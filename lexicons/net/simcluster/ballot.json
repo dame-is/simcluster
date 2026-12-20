@@ -1,0 +1,33 @@
+{
+	"lexicon": 1,
+	"id": "net.simcluster.ballot",
+	"defs": {
+		"main": {
+			"type": "record",
+			"key": "tid",
+			"description": "A member's vote in a poll. One counts per member a poll: if someone has more than one, the latest dated before the poll closed counts. Writing it again changes the vote; deleting it takes the vote back.",
+			"record": {
+				"type": "object",
+				"required": ["poll", "choice", "createdAt"],
+				"properties": {
+					"poll": {
+						"type": "string",
+						"format": "at-uri",
+						"description": "The poll, as a space record URI."
+					},
+					"choice": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 9,
+						"description": "Which answer, by its place in the poll's options, counting from 0."
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "datetime",
+						"description": "When this choice was made. Written again when the vote is changed."
+					}
+				}
+			}
+		}
+	}
+}

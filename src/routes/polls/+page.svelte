@@ -1,0 +1,651 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import { clock } from '#lib/data/clock.svelte.ts';
+	import { DURATIONS, isOpen, timeLeft } from '#lib/data/polls.ts';
+	import { POLL_OPTION, POLL_OPTIONS, POLL_QUESTION, store } from '#lib/data/store.svelte.ts';
+	import { count } from '#lib/data/text.ts';
+	import type { PollResults } from '#lib/data/types.ts';
+	import PollCard from '#lib/polls/PollCard.svelte';
+	import { roomById } from '#lib/rooms.ts';
+	import BusyButton from '#lib/ui/BusyButton.svelte';
+	import Byline from '#lib/ui/Byline.svelte';
+	import Compose, { bones as composeBones } from '#lib/ui/Compose.svelte';
+	import Disc from '#lib/ui/Disc.svelte';
+	import DockTools from '#lib/ui/DockTools.svelte';
+	import { fold, fresh, moved, thumb } from '#lib/ui/motion.ts';
+	import Roll from '#lib/ui/Roll.svelte';
+	import RoomShell from '#lib/ui/RoomShell.svelte';
+	import { display } from '#lib/ui/screen.svelte.ts';
+
+	const room = roomById('polls')!;
+
+	// The poll that is open is in the address, so a poll can be linked to.
+	const openId = $derived(page.url.searchParams.get('poll'));
+	const open = $derived(store.db.polls.find((poll) => poll.id === openId) ?? null);
+	const comments = $derived(
+		open ? store.db.comments.filter((comment) => comment.poll === open.id) : []
+	);
+	const linkTo = (id: string) => resolve(`/polls?poll=${encodeURIComponent(id)}`);
+
+	/** How many comments each poll has. */
+	const talk = $derived.by(() => {
+		const out = new Map<string, number>();
+		for (const { poll } of store.db.comments) out.set(poll, (out.get(poll) ?? 0) + 1);
+		return out;
+	});
+
+	// Newest first; or only those still taking votes.
+	let only = $state<'all' | 'open'>('all');
+	const polls = $derived(
+		store.db.polls
+			.filter((poll) => only === 'all' || isOpen(poll, clock.now))
+			.sort((a, b) => b.at - a.at)
+	);
+
+	// Beside an open poll: the others, as far as a short list goes.
+	const SHOWN = 6;
+	const others = $derived(
+		store.db.polls.filter((poll) => poll.id !== openId).sort((a, b) => b.at - a.at)
+	);
+
+	/* ── Asking ── */
+
+	let compose = $state<ReturnType<typeof Compose>>();
+	let question = $state('');
+	let options = $state(['', '']);
+	let results = $state<PollResults>('voters');
+	/** How long it runs: a place in DURATIONS, or 'date' for until a date and time. */
+	let length = $state('0');
+	let until = $state('');
+
+	/** When the poll would close if put up now: null for no end, NaN when the date is not one yet. */
+	function closesAt(now: number): number | null {
+		if (length === 'date') {
+			const at = until ? new Date(until).getTime() : Number.NaN;
+			return Number.isFinite(at) ? at : Number.NaN;
+		}
+		const ms = DURATIONS[Number(length)]?.ms ?? null;
+		return ms === null ? null : now + ms;
+	}
+
+	const filled = $derived(options.filter((option) => option.trim()).length);
+	const dateBad = $derived(
+		length === 'date' && until !== '' && !((closesAt(clock.now) ?? 0) > clock.now)
+	);
+	const ready = $derived(
+		!!question.trim() && filled >= 2 && (length !== 'date' || (until !== '' && !dateBad))
+	);
+
+	/** The earliest a poll can be set to close, for the date field: the next minute, local time. */
+	const soonest = $derived.by(() => {
+		const at = new Date(clock.now + 60_000);
+		at.setSeconds(0, 0);
+		return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+	});
+
+	// The poll that was put up last, so the button can say whether it is still on its way.
+	let sent = $state<string | null>(null);
+
+	function ask(event: SubmitEvent) {
+		event.preventDefault();
+		const closes = closesAt(Date.now());
+		if (closes !== null && !(closes > Date.now())) return;
+		const id = store.startPoll(question, options, results, closes);
+		if (!id) return;
+		sent = id;
+		question = '';
+		options = ['', ''];
+		results = 'voters';
+		length = '0';
+		until = '';
+		only = 'all';
+		compose?.close();
+	}
+
+	/* ── Commenting ── */
+
+	let body = $state('');
+	let said = $state<string | null>(null);
+
+	function comment(event: SubmitEvent) {
+		event.preventDefault();
+		if (!open) return;
+		const id = store.comment(open.id, body);
+		if (!id) return;
+		said = id;
+		body = '';
+	}
+</script>
+
+<RoomShell {room} title={open ? open.question : room.name}>
+	{#snippet bones()}
+		<div class="polls" data-view={openId ? 'poll' : undefined}>
+			<div class="column">
+				{#if !openId && !display.phone}
+					<div class="sort">
+						<i class="bone" data-shape="block" style:--bone-w="3.4em" style:--bone-h="32px"></i>
+						<i class="bone" data-shape="block" style:--bone-w="7em" style:--bone-h="32px"></i>
+					</div>
+				{/if}
+				<ul class="list">
+					{#each openId ? [3] : [3, 2, 4] as answers, i (i)}
+						<li class="card stand-in">
+							<span class="t"><i class="bone" style:--bone-w="{[64, 48, 72][i]}%"></i></span>
+							<div class="by">
+								<i class="bone" data-shape="disc" style:--bone-s="22px"></i>
+								<i class="bone" style:--bone-w="9em"></i>
+							</div>
+							{#each { length: answers }, k (k)}
+								<i class="bone" data-shape="block" style:--bone-h="40px"></i>
+							{/each}
+							<i class="bone" style:--bone-w="14em"></i>
+						</li>
+					{/each}
+				</ul>
+			</div>
+			{#if !openId}{@render composeBones(4)}{/if}
+		</div>
+	{/snippet}
+
+	{#if openId}
+		<div class="polls" data-view="poll">
+			<div class="column">
+				{#if open}
+					<PollCard poll={open} big />
+					<p class="small muted aside">
+						Votes are not secret: each one is kept in the voter’s own account, in the group’s space,
+						where any member’s app can read it.
+					</p>
+
+					<!-- A comment that turns up while the poll is open opens its own space and is tinted for a
+					     moment, and the count rolls up to take it in. Another poll starts both again. -->
+					{#key open.id}
+						<h3 id="comments">
+							<Roll value={comments.length} />
+							{comments.length === 1 ? 'comment' : 'comments'}
+						</h3>
+						{#each comments as c (c.id)}
+							<article class="card post" in:fresh>
+								<div class="by"><Disc author={c.by} size={26} /><Byline by={c.by} at={c.at} /></div>
+								<p class="text">{c.body}</p>
+							</article>
+						{/each}
+					{/key}
+
+					{#if store.me}
+						<div class="card form">
+							<form onsubmit={comment}>
+								<label class="label" for="poll-comment">Comment as {store.me.name}</label>
+								<textarea
+									id="poll-comment"
+									class="field"
+									rows="3"
+									maxlength="4000"
+									bind:value={body}
+									required></textarea>
+								<BusyButton
+									label="Post comment"
+									doing="Posting"
+									done="Posted"
+									busy={store.sending(said)}
+									ok={comments.some((c) => c.id === said)}
+									data-kind="primary"
+									type="submit"
+									disabled={!body.trim()}
+								/>
+							</form>
+						</div>
+					{/if}
+				{:else}
+					<div class="card post">
+						<h2>That poll is not here</h2>
+						<p class="muted">
+							It may have been deleted by whoever asked it, or taken down by the group.
+						</p>
+					</div>
+				{/if}
+			</div>
+
+			{#if others.length}
+				<aside class="side" aria-labelledby="polls-others">
+					<h3 id="polls-others">Other polls</h3>
+					<ul class="others">
+						{#each others.slice(0, SHOWN) as poll (poll.id)}
+							<li>
+								<a href={linkTo(poll.id)}>
+									<span class="t">{poll.question}</span>
+									<span class="small muted">
+										{count(poll.votes.length, 'vote')} · {timeLeft(poll, clock.now)}
+									</span>
+								</a>
+							</li>
+						{/each}
+					</ul>
+					{#if others.length > SHOWN}
+						<p class="small">
+							<a href={resolve('/polls')}>All {count(store.db.polls.length, 'poll')}</a>
+						</p>
+					{/if}
+				</aside>
+			{/if}
+		</div>
+	{:else}
+		<div class="polls">
+			<section class="column" aria-label="Polls">
+				<!-- On a phone these go to the dock, with the button that asks a question. -->
+				<DockTools label="Polls tools">
+					<div class="sort switch" role="group" aria-label="Show" {@attach thumb}>
+						<button
+							class="btn"
+							data-size="small"
+							type="button"
+							aria-pressed={only === 'all'}
+							onclick={() => (only = 'all')}
+						>
+							All
+						</button>
+						<button
+							class="btn"
+							data-size="small"
+							type="button"
+							aria-pressed={only === 'open'}
+							onclick={() => (only = 'open')}
+						>
+							Still open
+						</button>
+					</div>
+					{#if display.phone}
+						<button
+							class="btn add"
+							data-size="small"
+							data-kind="primary"
+							type="button"
+							onclick={() => compose?.open()}
+						>
+							<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+								<path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8" />
+							</svg>
+							<span>Ask <span class="more">something</span></span>
+						</button>
+					{/if}
+				</DockTools>
+
+				<ul class="list">
+					<!-- A new poll comes in at the top, and the rest part for it. -->
+					{#each polls as poll, i (poll.id)}
+						<li animate:moved={{ i }} in:fresh={{ parted: true }}>
+							<PollCard {poll} comments={talk.get(poll.id) ?? 0} href={linkTo(poll.id)} />
+						</li>
+					{/each}
+				</ul>
+				{#if !polls.length}
+					<p class="muted">
+						{only === 'open' && store.db.polls.length
+							? 'No polls are open just now.'
+							: 'Nobody has asked anything yet. Go first.'}
+					</p>
+				{/if}
+				{#if store.db.polls.length}
+					<p class="small muted aside">
+						Votes are not secret: each one is kept in the voter’s own account, in the group’s space,
+						where any member’s app can read it.
+					</p>
+				{/if}
+			</section>
+
+			<Compose
+				bind:this={compose}
+				title="Ask the group"
+				action="Ask something"
+				button={false}
+				note="By default nobody sees how the votes stand until they have voted, or until the poll ends."
+			>
+				{#if store.me}
+					<form onsubmit={ask}>
+						<div>
+							<label class="label" for="poll-question">Question</label>
+							<input
+								id="poll-question"
+								class="field"
+								maxlength={POLL_QUESTION}
+								bind:value={question}
+								required
+							/>
+						</div>
+
+						<fieldset>
+							<legend class="label">Answers</legend>
+							{#each options as _, i (i)}
+								<div class="option" in:fold>
+									<input
+										class="field"
+										aria-label="Answer {i + 1}"
+										placeholder="Answer {i + 1}"
+										maxlength={POLL_OPTION}
+										bind:value={options[i]}
+									/>
+									{#if options.length > 2}
+										<button
+											class="btn x"
+											data-kind="quiet"
+											data-size="small"
+											type="button"
+											onclick={() => (options = options.filter((_, k) => k !== i))}
+										>
+											<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+												<path
+													d="m4 4 8 8m0-8-8 8"
+													fill="none"
+													stroke="currentColor"
+													stroke-width="1.6"
+												/>
+											</svg>
+											<span class="sr-only">Remove answer {i + 1}</span>
+										</button>
+									{/if}
+								</div>
+							{/each}
+							{#if options.length < POLL_OPTIONS}
+								<button
+									class="btn"
+									data-size="small"
+									type="button"
+									onclick={() => (options = [...options, ''])}
+								>
+									Add an answer
+								</button>
+							{/if}
+						</fieldset>
+
+						<fieldset>
+							<legend class="label">Who sees the results while it is open</legend>
+							<label class="choice">
+								<input type="radio" name="poll-results" value="voters" bind:group={results} />
+								People who have voted
+							</label>
+							<label class="choice">
+								<input type="radio" name="poll-results" value="everyone" bind:group={results} />
+								Everyone, before they vote too
+							</label>
+						</fieldset>
+
+						<div>
+							<label class="label" for="poll-length">Open for</label>
+							<select id="poll-length" class="field" bind:value={length}>
+								{#each DURATIONS as { label }, i (label)}
+									<option value={String(i)}>{label}</option>
+								{/each}
+								<option value="date">Until a date…</option>
+							</select>
+						</div>
+						{#if length === 'date'}
+							<div in:fold out:fold>
+								<label class="label" for="poll-until">Closes at</label>
+								<input
+									id="poll-until"
+									class="field"
+									type="datetime-local"
+									min={soonest}
+									aria-invalid={dateBad}
+									bind:value={until}
+								/>
+								{#if dateBad}
+									<p class="small bad" in:fold out:fold>That time has already gone.</p>
+								{/if}
+							</div>
+						{/if}
+
+						<BusyButton
+							label="Put it up"
+							doing="Putting it up"
+							done="Up"
+							busy={store.sending(sent)}
+							ok={store.db.polls.some((p) => p.id === sent)}
+							data-kind="primary"
+							type="submit"
+							disabled={!ready}
+						/>
+					</form>
+				{/if}
+			</Compose>
+		</div>
+	{/if}
+</RoomShell>
+
+<style>
+	.polls {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) calc(var(--cell) * 9);
+		gap: var(--cell);
+		align-items: start;
+	}
+
+	.column {
+		display: grid;
+		gap: 12px;
+		max-width: calc(var(--cell) * 18);
+	}
+
+	.sort {
+		display: flex;
+		gap: 4px;
+		height: var(--cell);
+		align-items: start;
+	}
+
+	.list {
+		display: grid;
+		gap: 8px;
+	}
+
+	.stand-in {
+		display: grid;
+		gap: 10px;
+		padding: 16px 18px;
+	}
+
+	.t {
+		font-size: 1.14rem;
+		font-weight: 700;
+		line-height: 1.25;
+		overflow-wrap: anywhere;
+	}
+
+	.by {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+
+	.aside {
+		margin: 0 2px;
+	}
+
+	h3 {
+		margin-top: 8px;
+	}
+
+	.post {
+		display: grid;
+		gap: 10px;
+		padding: 18px 20px;
+	}
+
+	.post h2 {
+		font-size: 1.5rem;
+	}
+
+	.text {
+		overflow-wrap: anywhere;
+		white-space: pre-wrap;
+	}
+
+	.form {
+		padding: 18px;
+	}
+
+	form {
+		display: grid;
+		gap: 14px;
+		justify-items: start;
+	}
+
+	form > div,
+	fieldset {
+		width: 100%;
+	}
+
+	fieldset {
+		display: grid;
+		gap: 8px;
+		justify-items: start;
+		min-width: 0;
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+
+	legend {
+		padding: 0;
+	}
+
+	.option {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		width: 100%;
+	}
+
+	.option .field {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.x {
+		flex: none;
+		padding-inline: 8px;
+	}
+
+	.choice {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		font-size: 0.95rem;
+		cursor: pointer;
+	}
+
+	.choice input {
+		margin: 0;
+		accent-color: var(--room);
+	}
+
+	.bad {
+		margin-top: 4px;
+		color: var(--danger);
+	}
+
+	/* Beside an open poll: where else to go. It stays in view down a long poll. */
+	.side {
+		position: sticky;
+		top: calc(var(--bar-h) + var(--cell) / 2);
+		display: grid;
+		gap: 12px;
+		max-height: calc(100dvh - var(--bar-h) - var(--cell));
+		margin: -4px;
+		padding: 4px;
+		overflow-y: auto;
+		scrollbar-width: thin;
+	}
+
+	.side h3,
+	.side p {
+		margin: 0 0 0 10px;
+	}
+
+	.others {
+		display: grid;
+		gap: 2px;
+	}
+
+	.others a {
+		display: grid;
+		gap: 2px;
+		padding: 8px 10px;
+		color: inherit;
+		text-decoration: none;
+		border-radius: var(--radius-control);
+	}
+
+	.others a:hover {
+		background: var(--bg-secondary);
+	}
+
+	.others .t {
+		display: -webkit-box;
+		font-size: 0.96rem;
+		font-weight: 600;
+		line-height: 1.3;
+		overflow: hidden;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+	}
+
+	.side p a {
+		display: inline-block;
+		padding-block: 6px;
+	}
+
+	/* Too narrow for two columns that can both be read: the other polls go under the poll. */
+	@container (max-width: 920px) {
+		.polls[data-view='poll'] {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 24px;
+		}
+
+		.side {
+			position: static;
+			max-width: calc(var(--cell) * 18);
+			max-height: none;
+			margin: 0;
+			padding: 0;
+			overflow: visible;
+		}
+	}
+
+	@media (max-width: 760px) {
+		.polls {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 16px;
+		}
+
+		.polls[data-view='poll'] {
+			gap: 24px;
+		}
+
+		/* On the dock: what to show at one end, the button that asks at the other. */
+		.sort {
+			height: auto;
+		}
+
+		.add {
+			margin-left: auto;
+		}
+
+		.add span {
+			white-space: nowrap;
+		}
+
+		.post {
+			padding: 16px;
+		}
+	}
+
+	/* The narrowest phones have room for the one word. */
+	@media (max-width: 359px) {
+		.more {
+			display: none;
+		}
+	}
+</style>

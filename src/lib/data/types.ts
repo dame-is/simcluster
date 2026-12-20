@@ -32,7 +32,35 @@ export type GameId = 'circle' | 'reaction';
 
 export type Score = { id: string; game: GameId; value: number; by: Author; at: number };
 
+/**
+ * An answer to an icebreaker. `prompt` is the question's id: one of the
+ * site's own (src/lib/data/prompts.ts), or a question a member added, by
+ * its id in the rooms (`repo/rkey`).
+ */
 export type Answer = { id: string; prompt: string; text: string; by: Author; at: number };
+
+/** A question a member added to the icebreakers' rotation. */
+export type Question = { id: string; text: string; by: Author; at: number };
+
+/** Who sees how a poll stands while it is open: the people who have voted, or everyone. */
+export type PollResults = 'voters' | 'everyone';
+
+export type Poll = {
+	id: string;
+	question: string;
+	/** The answers to choose from, in order. A vote names one by its place here. */
+	options: string[];
+	results: PollResults;
+	/** When voting stops, or null for a poll that stays open. */
+	closes: number | null;
+	by: Author;
+	at: number;
+	/** The votes that count: one a member, cast before the poll closed. */
+	votes: { by: string; choice: number }[];
+};
+
+/** A comment on a poll. Kept as a reply (net.simcluster.reply) that points at the poll. */
+export type Comment = { id: string; poll: string; body: string; by: Author; at: number };
 
 /**
  * A colour on the whiteboard, as one of the palette's inks, so everyone sees
@@ -75,6 +103,10 @@ export type Db = {
 	experiments: Experiment[];
 	scores: Score[];
 	answers: Answer[];
+	/** The questions members have added to the icebreakers, oldest first. */
+	questions: Question[];
+	polls: Poll[];
+	comments: Comment[];
 	/** The whiteboard's strokes, oldest first: the order they are drawn in, which is what an eraser goes by. */
 	drawings: Drawing[];
 	/** The whiteboard's notes, lowest first. */

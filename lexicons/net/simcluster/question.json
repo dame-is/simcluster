@@ -1,0 +1,26 @@
+{
+	"lexicon": 1,
+	"id": "net.simcluster.question",
+	"defs": {
+		"main": {
+			"type": "record",
+			"key": "tid",
+			"description": "A question a member has added to the icebreakers. It joins the rotation: questions that have not come up yet go first, in the order they were added, and then every question takes its turn again.",
+			"record": {
+				"type": "object",
+				"required": ["text", "createdAt"],
+				"properties": {
+					"text": {
+						"type": "string",
+						"maxLength": 1500,
+						"maxGraphemes": 300
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "datetime"
+					}
+				}
+			}
+		}
+	}
+}

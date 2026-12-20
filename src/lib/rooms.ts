@@ -4,13 +4,14 @@
  * A room's place is a rectangle on the floor's grid, in cells: every room is
  * the same shape and they differ only in size. There are two arrangements.
  * The wide one gives the rooms sizes of their own. The tall one is for a
- * phone: the feed and the chat across the top, the hall, then six more two
- * abreast and three cells high, then the whiteboard and Landmarks across the
- * bottom, so the whole floor fits a phone's screen at a size that can be read
- * and pressed without zooming first. On the wide floor the feed and
- * Landmarks stand at either end, full height. Add a room here and it shows up on the
- * floor and in the bar's list of places; it still needs its page under
- * src/routes/.
+ * phone: the feed and the chat across the top, the hall, then eight more two
+ * abreast and three cells high, then Landmarks across the bottom, so the
+ * whole floor fits a phone's screen at a size that can be read and pressed
+ * without zooming first. On the wide floor the feed and Landmarks stand at
+ * either end, full height, and the arcade, icebreakers and polls stand three
+ * abreast under the chat, across the hall from it. Add a room here and it
+ * shows up on the floor and in the bar's list of places; it still needs its
+ * page under src/routes/.
  *
  * One room has rooms inside it: Landmarks, which holds the cluster's own
  * institutions (SUBROOMS below). They are drawn inside its tile on the floor
@@ -24,6 +25,7 @@ export type RoomId =
 	| 'lab'
 	| 'arcade'
 	| 'icebreakers'
+	| 'polls'
 	| 'map'
 	| 'directory'
 	| 'whiteboard'
@@ -59,7 +61,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-chat)',
 		on: 'var(--on-room-chat)',
 		keeps: true,
-		wide: { x: 8, y: 1, w: 9, h: 7 },
+		wide: { x: 8, y: 1, w: 14, h: 7 },
 		tall: { x: 7, y: 1, w: 4, h: 3 }
 	},
 	{
@@ -84,7 +86,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-forum)',
 		on: 'var(--on-room-forum)',
 		keeps: true,
-		wide: { x: 18, y: 1, w: 6, h: 8 },
+		wide: { x: 23, y: 1, w: 6, h: 8 },
 		tall: { x: 1, y: 6, w: 5, h: 3 }
 	},
 	{
@@ -96,7 +98,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-map)',
 		on: 'var(--on-room-map)',
 		keeps: false,
-		wide: { x: 25, y: 1, w: 9, h: 9 },
+		wide: { x: 30, y: 1, w: 9, h: 9 },
 		tall: { x: 7, y: 6, w: 4, h: 3 }
 	},
 	{
@@ -109,7 +111,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-lab)',
 		on: 'var(--on-room-lab)',
 		keeps: true,
-		wide: { x: 25, y: 12, w: 4, h: 4 },
+		wide: { x: 30, y: 12, w: 4, h: 4 },
 		tall: { x: 1, y: 10, w: 5, h: 3 }
 	},
 	{
@@ -137,6 +139,18 @@ export const ROOMS: Room[] = [
 		tall: { x: 1, y: 14, w: 5, h: 3 }
 	},
 	{
+		id: 'polls',
+		name: 'Polls',
+		path: '/polls',
+		blurb: 'Put a question to the group and see where everyone lands. Vote, then talk it over.',
+		doing: 'voting',
+		color: 'var(--room-polls)',
+		on: 'var(--on-room-polls)',
+		keeps: true,
+		wide: { x: 18, y: 10, w: 4, h: 6 },
+		tall: { x: 7, y: 14, w: 4, h: 3 }
+	},
+	{
 		id: 'directory',
 		name: 'Directory',
 		path: '/directory',
@@ -145,8 +159,8 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-directory)',
 		on: 'var(--on-room-directory)',
 		keeps: false,
-		wide: { x: 30, y: 12, w: 4, h: 4 },
-		tall: { x: 7, y: 14, w: 4, h: 3 }
+		wide: { x: 35, y: 12, w: 4, h: 4 },
+		tall: { x: 7, y: 18, w: 4, h: 3 }
 	},
 	{
 		id: 'whiteboard',
@@ -157,8 +171,8 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-whiteboard)',
 		on: 'var(--on-room-whiteboard)',
 		keeps: true,
-		wide: { x: 18, y: 10, w: 6, h: 6 },
-		tall: { x: 1, y: 18, w: 10, h: 3 }
+		wide: { x: 23, y: 10, w: 6, h: 6 },
+		tall: { x: 1, y: 18, w: 5, h: 3 }
 	},
 	{
 		id: 'landmarks',
@@ -170,7 +184,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-landmarks)',
 		on: 'var(--on-room-landmarks)',
 		keeps: false,
-		wide: { x: 35, y: 1, w: 6, h: 15 },
+		wide: { x: 40, y: 1, w: 6, h: 15 },
 		tall: { x: 1, y: 22, w: 10, h: 4 }
 	}
 ];
@@ -273,11 +287,11 @@ export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>([
  */
 export const FLOOR: Record<'wide' | 'tall', { cols: number; rows: number; halls: Cells[] }> = {
 	wide: {
-		cols: 42,
+		cols: 47,
 		rows: 17,
 		halls: [
-			{ x: 8, y: 8, w: 9, h: 2 },
-			{ x: 25, y: 10, w: 9, h: 2 }
+			{ x: 8, y: 8, w: 14, h: 2 },
+			{ x: 30, y: 10, w: 9, h: 2 }
 		]
 	},
 	tall: { cols: 12, rows: 27, halls: [{ x: 1, y: 4, w: 10, h: 2 }] }

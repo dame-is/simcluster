@@ -22,12 +22,13 @@ import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { SpaceClient } from '@atproto/lex-space';
 import type { Cid } from '@atproto/lex-data';
 import { clock } from '#lib/data/clock.svelte.ts';
-import type { NoteColor, Stroke } from '#lib/data/types.ts';
+import type { NoteColor, PollResults, Stroke } from '#lib/data/types.ts';
 import * as net from '#lib/lexicons/net.ts';
 import { COLLECTIONS, ROOMS_SPACE } from './config.ts';
 import { nameOf } from './names.svelte.ts';
 import { missingScope, notAllowed } from './xrpc.ts';
 import {
+	ballotKeys,
 	check,
 	keyOf,
 	make,
@@ -456,6 +457,46 @@ export class SharedRooms {
 
 	answer(prompt: string, text: string) {
 		return this.#fire(make.answer(prompt, text), true);
+	}
+
+	addQuestion(text: string) {
+		return this.#fire(make.question(text));
+	}
+
+	removeQuestion(rkey: string) {
+		void this.#remove(COLLECTIONS.question, rkey);
+	}
+
+	/* ── Polls ── */
+
+	startPoll(question: string, options: string[], results: PollResults, closes: number | null) {
+		return this.#fire(make.poll(question, options, results, closes));
+	}
+
+	/**
+	 * Vote in a poll: over this member's ballot there if they have one, so
+	 * changing a vote keeps one record. Always written whole (put, not
+	 * create), so a change made before the first vote has saved cannot fail
+	 * for finding the record already there.
+	 */
+	vote(poll: string, choice: number) {
+		const uri = uriOfId(COLLECTIONS.poll, poll);
+		if (!uri) return null;
+		const held = ballotKeys(this.#recs.values(), this.did, uri).at(-1);
+		return this.#fire(make.ballot(poll, choice, Date.now(), held), true);
+	}
+
+	/** Take back this member's vote in a poll: every ballot of theirs in it. */
+	unvote(poll: string) {
+		const uri = uriOfId(COLLECTIONS.poll, poll);
+		if (!uri) return;
+		for (const rkey of ballotKeys(this.#recs.values(), this.did, uri)) {
+			void this.#remove(COLLECTIONS.ballot, rkey);
+		}
+	}
+
+	comment(poll: string, body: string) {
+		return this.#fire(make.comment(poll, body));
 	}
 
 	/* ── The whiteboard ── */

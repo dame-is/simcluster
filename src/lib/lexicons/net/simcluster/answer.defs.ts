@@ -10,7 +10,7 @@ type $nsid = typeof $nsid;
 
 export { $nsid };
 
-/** An answer to one icebreaker question. Keyed by the question's id, so answering again replaces the answer. */
+/** An answer to one icebreaker question. Keyed by the question's id, so answering again replaces the answer. For a question a member added, the id is that question's record key. */
 type Main = {
 	$type: 'net.simcluster.answer';
 
@@ -18,18 +18,24 @@ type Main = {
 	 * The question's id, the same as the record key.
 	 */
 	prompt: string;
+
+	/**
+	 * For a question a member added (net.simcluster.question), that question as a space record URI. Absent for the site's own questions.
+	 */
+	question?: l.AtUriString;
 	text: string;
 	createdAt: l.DatetimeString;
 };
 
 export type { Main };
 
-/** An answer to one icebreaker question. Keyed by the question's id, so answering again replaces the answer. */
+/** An answer to one icebreaker question. Keyed by the question's id, so answering again replaces the answer. For a question a member added, the id is that question's record key. */
 const main = /*#__PURE__*/ l.record<'any', Main>(
 	'any',
 	$nsid,
 	/*#__PURE__*/ l.object({
 		prompt: /*#__PURE__*/ l.string({ maxLength: 64 }),
+		question: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'at-uri' })),
 		text: /*#__PURE__*/ l.string({ maxLength: 3000, maxGraphemes: 600 }),
 		createdAt: /*#__PURE__*/ l.string({ format: 'datetime' })
 	})

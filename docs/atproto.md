@@ -6,8 +6,8 @@ How signing in, the group and the shared rooms work, and what an admin has to se
 
 - **Sign-in** is atproto OAuth, run entirely in the browser. People sign in with their own handle at their own server. The site has no server of its own and never sees a password.
 - **The group** is `simcluster.canopy.site` (`did:plc:abqp36iodrdpajuied3h3spq`), an [Atmosphere Group](https://atmospheregroups.org/spec/) hosted by canopy.site. The `/group` page shows its profile and rules, and lets a signed-in person accept an invitation, ask to join (if the group allows it), confirm their membership, or leave.
-- **The rooms** (chat, forum, Lab, arcade scores, icebreaker answers, the whiteboard, and presence) are records in one space of the group: `at:space/did:plc:abqp36iodrdpajuied3h3spq/net.simcluster.rooms/self`. Each member's records live in their own repo, on their own server; the group's host decides who can read the space and who is in its writer set.
-- **Only members get into the rooms that keep things.** Signed out, the chat, forum, Lab, arcade, icebreakers and whiteboard show as locked: on the floor, in the header, and on each room's own page, each with a way to sign in. Signed in but not a member, they point to the group page to join or accept an invitation. A member gets into them once the rooms space exists. The lock is real: the group's host refuses to let anyone but members read the space. There is no demo or practice mode.
+- **The rooms** (chat, forum, polls, Lab, arcade scores, icebreaker answers and questions, the whiteboard, and presence) are records in one space of the group: `at:space/did:plc:abqp36iodrdpajuied3h3spq/net.simcluster.rooms/self`. Each member's records live in their own repo, on their own server; the group's host decides who can read the space and who is in its writer set.
+- **Only members get into the rooms that keep things.** Signed out, the chat, forum, polls, Lab, arcade, icebreakers and whiteboard show as locked: on the floor, in the header, and on each room's own page, each with a way to sign in. Signed in but not a member, they point to the group page to join or accept an invitation. A member gets into them once the rooms space exists. The lock is real: the group's host refuses to let anyone but members read the space. There is no demo or practice mode.
 - **Posting to Bluesky.** A signed-in person can write a Bluesky post or thread from the bar's Post button, with pictures, a link card or an embedded post, feed, list or starter pack. The site can also open the composer to reply to a post, quote one, or edit one of the person's own, and it can delete posts. Everything goes into their own account, like a post written in any other app. The permission is a box on the sign-in screen that they can untick; if they do, the composer asks the first time they post. See [Posting to Bluesky](#posting-to-bluesky).
 - **The Feed, the Map, the Directory and Landmarks are open to anyone.** They are drawn from public data (`static/graph/`, `static/landmarks/`, the posts the Directory's accounts are making (`docs/feed.md`), and what Bluesky and the landmarks' own bots publish), not from the group's space, so there is nothing in them to keep from visitors. They are listed in `OPEN_ROOMS` in `src/lib/rooms.ts`. Who is around (presence) is kept in the space, so visitors don't see it, even in these rooms.
 - **Following and blocking.** Anyone signed in, member or not, can follow, unfollow, block and unblock accounts on Bluesky from the Directory, from each account's page, and from the Map's panel for an account, and sees how they and that account stand: who follows whom, any block, and who they follow that follows the account too. See [Following and blocking](#following-and-blocking).
@@ -90,7 +90,7 @@ Each of these is shown to the person by their own server before they agree. The 
 
 Bluesky publishes permission sets that cover follows and blocks (`app.bsky.authFullApp`, and `app.bsky.authManageModeration` for blocks), but each also grants things the site has no use for, such as rewriting Bluesky preferences, so the site asks for these two and the profile read one by one.
 
-If the list changes in a later version, people who signed in before are asked to sign in again. Adding the whiteboard's two collections was such a change.
+If the list changes in a later version, people who signed in before are asked to sign in again. Adding the whiteboard's two collections was such a change, and so was adding `poll`, `ballot` and `question` for the polls and members' icebreaker questions.
 
 Posting to Bluesky needs two more, `POST_SCOPES` in the same file:
 
@@ -147,20 +147,23 @@ Two things about the host that this relies on, read in the reference group host'
 
 The lexicons are JSON files in `lexicons/net/simcluster/`, and `npm run lexicons` turns them into the schemas in `src/lib/lexicons/` (generated, not edited by hand).
 
-| Collection   | Key           | What it holds                                                                    |
-| ------------ | ------------- | -------------------------------------------------------------------------------- |
-| `message`    | TID           | A chat line.                                                                     |
-| `thread`     | TID           | A forum thread.                                                                  |
-| `reply`      | TID           | A reply; `thread` is the thread's space record URI.                              |
-| `experiment` | TID           | A Lab entry with a link.                                                         |
-| `vote`       | TID           | An upvote; `subject` is the experiment's space record URI.                       |
-| `score`      | TID           | An arcade score. Circle scores are stored in tenths of a percent, as an integer. |
-| `answer`     | the prompt id | An icebreaker answer. One a question: answering again replaces it.               |
-| `presence`   | `self`        | Which room someone is in, and when they last said so.                            |
-| `drawing`    | TID           | Up to 64 whiteboard strokes, sent together.                                      |
-| `note`       | TID           | A sticky note on the whiteboard: its words, where it is, its colour.             |
+| Collection   | Key             | What it holds                                                                                                      |
+| ------------ | --------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `message`    | TID             | A chat line.                                                                                                       |
+| `thread`     | TID             | A forum thread.                                                                                                    |
+| `reply`      | TID             | A reply to a forum thread, or a comment on a poll; `thread` is the thread's or the poll's space record URI.        |
+| `experiment` | TID             | A Lab entry with a link.                                                                                           |
+| `vote`       | TID             | An upvote; `subject` is the experiment's space record URI.                                                         |
+| `score`      | TID             | An arcade score. Circle scores are stored in tenths of a percent, as an integer.                                   |
+| `answer`     | the question id | An icebreaker answer. One a question: answering again replaces it. For a member's question, `question` is its URI. |
+| `question`   | TID             | An icebreaker question a member has added to the rotation.                                                         |
+| `poll`       | TID             | A poll: its question, two to ten answers, who sees the results while it is open, and when it closes, if it does.   |
+| `ballot`     | TID             | A vote in a poll: `poll` is the poll's URI and `choice` the answer's place in the list.                            |
+| `presence`   | `self`          | Which room someone is in, and when they last said so.                                                              |
+| `drawing`    | TID             | Up to 64 whiteboard strokes, sent together.                                                                        |
+| `note`       | TID             | A sticky note on the whiteboard: its words, where it is, its colour.                                               |
 
-The space type `net.simcluster.rooms` lists all ten.
+The space type `net.simcluster.rooms` lists all thirteen.
 
 The namespace, `net.simcluster`, is the group's domain, simcluster.net, reversed. Records keep the name they were written under, so it should stay put once members have written to the rooms. (Changing it means renaming the files and ids in `lexicons/`, changing `NS` in `src/lib/atproto/config.ts`, running `npm run lexicons`, and making a new rooms space of the new type.)
 
@@ -198,6 +201,38 @@ Undo takes back the last stroke you drew: from the batch not yet sent if there i
 A `note` is up to 200 characters, a place on the board and a colour. Only the person who put a note up can change it, move it or take it down. Moving or changing one writes `updatedAt` (one update, when the drag ends), and a note moved or changed later sits over one moved or changed earlier.
 
 The checks in `records.ts` apply here as well: a stroke's points are held to the board, its width to the range the board offers, and an unknown colour is drawn in the plain ink.
+
+### Polls
+
+A `poll` says who can see how the votes stand while it is open. With `voters`, the default, a member sees them once they have voted. With `everyone`, they show before voting too. Once a poll has closed they show to everyone either way. A value the site does not know is read as `voters`. `closesAt` is when voting stops; a poll without it runs until someone deletes it. A poll can't be changed once it is up, since the ballots point at its answers by their place in the list.
+
+A `ballot` is one member's vote. Voting again rewrites the same record, with a new `createdAt`, and taking the vote back deletes it. If a member's repo has more than one ballot for a poll (from another app, or two tabs at once), the one with the latest `createdAt` before the poll closed counts. Ballots dated after it closed are ignored, as are any whose `choice` is past the end of the list.
+
+Two things worth being clear about:
+
+- **Votes are not secret.** Every member can read the space, so anyone with a member's sign-in and a little code can see who voted for what. The site says so under each poll. Hiding the results until you vote is there so people answer before they see where everyone else landed, not to keep votes private.
+- **Closing goes by dates the voters' own apps write.** `createdAt` is whatever the app put there, so someone writing with another app could vote after a poll closed and date the ballot before it, and it would count. The site's own buttons stop working when a poll closes.
+
+Comments are `reply` records whose `thread` is the poll's URI, so they are read and checked the same way as forum replies. Comments on a poll that has gone are not shown. There is no way in the site yet to end a poll early or to delete one; its author can delete the record with another app.
+
+### Icebreaker questions
+
+The site has twelve questions of its own (`PROMPTS` in `src/lib/data/prompts.ts`), and members add more as `question` records. Which question is up on a date is worked out in each browser from all of them, the same way for everyone:
+
+- a question that has not come up yet, if one is waiting: the one added first;
+- otherwise, whichever has gone longest since it was last up.
+
+Dates turn over at each person's local midnight. A new question waits for the first date that had not yet begun anywhere in the world when it was added (going by UTC+14, the earliest time zone), so a date's question does not change once that date has begun somewhere. So a new question comes up the next day at the soonest, and more often the day after, or later if others are waiting. Before 20 December 2026 the site's questions went round in a fixed order, and the rotation carries on from that order, so the questions already shown for earlier dates stayed as they were.
+
+An answer to a member's question is keyed by that question's record key and has `question` set to its URI, so it can't be mistaken for an answer to one of the site's own.
+
+What can still move a date's question:
+
+- A question's place in line comes from its `createdAt`, which its author's app wrote. One dated in the past goes ahead of questions added before it.
+- If a question that has already come up is deleted (by its author with another app, or hidden by the group), every date after it moves along by one.
+- Changing `PROMPTS` in the code changes the order from then on.
+
+The page lets a member take a question back only until it comes up, and keeps each member to three waiting at a time, so that one long list can't fill the coming weeks. Another app could write more, and the rotation would still take them in turn. The rules live in `src/lib/data/prompts.ts`, which has tests.
 
 ### Moderation
 
@@ -334,6 +369,7 @@ Video, GIFs, the newer `app.bsky.embed.gallery` (up to 20 pictures; it is new, a
 - The first load reads every record in the space, from every member's server. That is fine for a group of tens or a few hundred people with a modest history; a big, busy group would want a sync service (`jetstream-spaces`) in front, which needs a server.
 - Scores are whatever members' browsers report. There is no cheating check.
 - Following, blocking and known followers were not tried with a real account either. The public reads were checked against Bluesky's AppView in December 2026, and the buttons were checked in a browser against a stand-in session that answered the writes and the known-followers read itself. A server other than Bluesky's own PDS has to support passing requests on (`atproto-proxy`) for known followers to show; where it doesn't, that line is left out and the rest works.
+- Polls and members' icebreaker questions were tried in a browser against a stand-in for the space, as the whiteboard was, and have unit tests for reading the records, counting votes and working out the rotation. They have not been tried with real accounts or the real space.
 - Any member can rub out any part of the whiteboard, as the eraser above describes. Taking that back means the group hiding the eraser's drawing, or its author undoing it.
 - The whiteboard repaints every stroke in view on each frame of a pan or zoom. I have only tried it with a handful of strokes; a board with many thousands might want its ink drawn once into tiles.
 - I could not test sign-in, joining or the shared rooms end to end while building this: that needs a real account and the rooms space. Reading a space in the browser with the same library calls (writer set, full pull, incremental pull) was tested against the group's public meta space. The sign-in box was tested up to "Is this you?" with public accounts, without going on to sign in. Who sees which locked state, and which screen after signing in, has unit tests (`src/lib/atproto/access.test.ts`, `src/lib/atproto/arrival.test.ts`). The screens were looked at with the group's answers stood in for, but the member and not-a-member views have not been seen with a real account. The whiteboard was tried in a browser against a stand-in for the space that used the same record code (`records.ts`), not against a real server.
@@ -388,6 +424,8 @@ src/lib/clients/
   OpenInLink, ClientLink         the same as a line of text, for the Map's panel;
                                  a link that follows the choice
 src/lib/data/store.svelte.ts     the one place rooms read and write
+src/lib/data/polls.ts            counting a poll's votes, who sees them, how long it has left (pure, tested)
+src/lib/data/prompts.ts          the icebreaker questions, and which is up on which date (pure, tested)
 src/lib/ui/SignIn.svelte         the sign-in box
 src/lib/feed/                    the Feed room, which reads Bluesky (docs/feed.md)
 src/lib/ui/Locked.svelte         what a room shows to someone it does not let in
