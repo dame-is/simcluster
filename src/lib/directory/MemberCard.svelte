@@ -1,5 +1,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import Crown from '#lib/landmarks/Crown.svelte';
+	import { crownsOf } from '#lib/landmarks/crowns.svelte.ts';
+	import { subColor, subroomById } from '#lib/rooms.ts';
 	import Avatar from './Avatar.svelte';
 	import { communityColor } from './load.ts';
 	import { TIER_NAME, type Directory, type Member } from './members.ts';
@@ -10,6 +13,7 @@
 
 	const profile = $derived(shown(profiles.get(member.did)));
 	const name = $derived(profile?.displayName?.trim() || member.handle);
+	const chicken = $derived(crownsOf(member.did));
 </script>
 
 <a class="member" href={resolve('/directory/[account]', { account: member.slug })}>
@@ -30,6 +34,21 @@
 			<span class="dot" aria-hidden="true">·</span>
 			{member.mutuals}
 			<span class="sr-only">mutuals here</span>
+			{#if chicken}
+				<span class="dot" aria-hidden="true">·</span>
+				<span
+					class="chicken"
+					style:--ink={subColor(subroomById('top-chicken'))}
+					title="Top Chicken {chicken.crowns.length === 1
+						? 'once'
+						: `${chicken.crowns.length} times`}"
+				>
+					<Crown size={11} />{chicken.crowns.length}
+					<span class="sr-only">
+						{chicken.crowns.length === 1 ? 'time' : 'times'} Top Chicken
+					</span>
+				</span>
+			{/if}
 		</span>
 	</span>
 </a>
@@ -103,5 +122,14 @@
 
 	.dot {
 		color: var(--text-faint);
+	}
+
+	/* In Top Chicken's own ink, deepened until small type reads in it. */
+	.chicken {
+		display: inline-flex;
+		gap: 3px;
+		align-items: center;
+		font-weight: 700;
+		color: color-mix(in srgb, var(--ink) var(--name-mix), var(--text-primary));
 	}
 </style>

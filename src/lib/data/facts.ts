@@ -56,5 +56,7 @@ export function roomFacts(room: RoomId, db: Db, me: Me | null, now: number): str
 				'The accounts of the simcluster and who follows whom',
 				'Zoom in, search, compare any two'
 			];
+		case 'landmarks':
+			return ['Top Chicken, Norvid’s museum and BiskBot', 'A room each, with their history'];
 	}
 }

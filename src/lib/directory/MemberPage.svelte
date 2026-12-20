@@ -1,6 +1,12 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { count, hostOf, safeUrl } from '#lib/data/text.ts';
+	import Crown from '#lib/landmarks/Crown.svelte';
+	import { crownsOf, holdsRecord, reigns } from '#lib/landmarks/crowns.svelte.ts';
+	import { fmt, shortDate } from '#lib/landmarks/format.ts';
+	import { loadPeople } from '#lib/landmarks/live.ts';
+	import type { Landmarked, PeopleFile } from '#lib/landmarks/people.ts';
+	import { subColor, subroomById } from '#lib/rooms.ts';
 	import Avatar from './Avatar.svelte';
 	import { communityColor, longDate } from './load.ts';
 	import MemberCard from './MemberCard.svelte';
@@ -38,6 +44,17 @@
 			.filter((link): link is { url: string; title: string | undefined } => !!link.url)
 	);
 
+	// What the Landmarks know of them: Top Chicken crowns (read live), pieces in the museum and BiskBot builds.
+	const chicken = $derived(crownsOf(member.did));
+	const crowned = $derived(reigns(member.did));
+	let people = $state<PeopleFile>();
+	loadPeople().then(
+		(file) => (people = file),
+		() => {}
+	);
+	const marks = $derived<Landmarked>(people?.accounts[member.did] ?? {});
+	const landmarked = $derived(!!chicken || !!marks.m || !!marks.b);
+
 	const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 	const since = $derived(
 		profile?.createdAt
@@ -56,6 +73,18 @@
 						{profile.pronouns}
 					</span>{/if}
 			</p>
+			{#if chicken}
+				<a
+					class="crown pill"
+					href={resolve('/landmarks/top-chicken')}
+					style:--ink={subColor(subroomById('top-chicken'))}
+				>
+					<Crown size={12} />
+					{crowned ? 'Today’s Top Chicken' : 'Top Chicken'}{chicken.crowns.length > 1
+						? ` ×${chicken.crowns.length}`
+						: ''}
+				</a>
+			{/if}
 			{#if profile && profile.handle !== member.handle}
 				<p class="small muted">
 					Listed here as @{member.handle}, the handle they had when the list was read.
@@ -137,52 +166,115 @@
 		{/if}
 	</article>
 
-	<aside class="card place">
-		<h3>In the cluster</h3>
-		<dl class="facts">
-			<div>
-				<dt>Label</dt>
-				<dd>
-					<i class="tier" data-tier={member.tier} aria-hidden="true"></i>
-					{TIER_NAME[member.tier]}
-				</dd>
-			</div>
-			{#if member.community}
+	<div class="side">
+		<aside class="card place">
+			<h3>In the cluster</h3>
+			<dl class="facts">
 				<div>
-					<dt>Community</dt>
+					<dt>Label</dt>
 					<dd>
-						<i
-							class="dot"
-							style:--c={communityColor(directory, member.community)}
-							aria-hidden="true"
-						></i>
-						{member.community}
+						<i class="tier" data-tier={member.tier} aria-hidden="true"></i>
+						{TIER_NAME[member.tier]}
 					</dd>
 				</div>
-			{/if}
-			<div>
-				<dt>Mutuals here</dt>
-				<dd class="mono">{member.mutuals} of {directory.members.length - 1}</dd>
-			</div>
-			{#if member.hosting}
+				{#if member.community}
+					<div>
+						<dt>Community</dt>
+						<dd>
+							<i
+								class="dot"
+								style:--c={communityColor(directory, member.community)}
+								aria-hidden="true"
+							></i>
+							{member.community}
+						</dd>
+					</div>
+				{/if}
 				<div>
-					<dt>Hosted on</dt>
-					<dd>{member.hosting}</dd>
+					<dt>Mutuals here</dt>
+					<dd class="mono">{member.mutuals} of {directory.members.length - 1}</dd>
 				</div>
-			{/if}
-			{#each member.facts as [label, value] (label)}
-				<div>
-					<dt>{label}</dt>
-					<dd>{value}</dd>
-				</div>
-			{/each}
-		</dl>
-		<p class="small muted">
-			From the graph read on {longDate(directory.gathered)}. The label is given by the labeler
-			<a href="https://bsky.app/profile/mods.ver.ooo" rel="noopener noreferrer">mods.ver.ooo</a>;
-			the community is the one the map draws.
-		</p>
-	</aside>
+				{#if member.hosting}
+					<div>
+						<dt>Hosted on</dt>
+						<dd>{member.hosting}</dd>
+					</div>
+				{/if}
+				{#each member.facts as [label, value] (label)}
+					<div>
+						<dt>{label}</dt>
+						<dd>{value}</dd>
+					</div>
+				{/each}
+			</dl>
+			<p class="small muted">
+				From the graph read on {longDate(directory.gathered)}. The label is given by the labeler
+				<a href="https://bsky.app/profile/mods.ver.ooo" rel="noopener noreferrer">mods.ver.ooo</a>;
+				the community is the one the map draws.
+			</p>
+		</aside>
+
+		{#if landmarked}
+			<aside class="card place" aria-labelledby="landmarks-title">
+				<h3 id="landmarks-title">In the Landmarks</h3>
+				<dl class="facts">
+					{#if chicken}
+						<div>
+							<dt>Top Chicken</dt>
+							<dd>
+								<a href={resolve('/landmarks/top-chicken')}>
+									{chicken.crowns.length === 1 ? 'Once' : `${chicken.crowns.length} times`}{crowned
+										? ', and today'
+										: ''}
+								</a>
+							</dd>
+						</div>
+						<div>
+							<dt>Most-liked crown</dt>
+							<dd>
+								{fmt(chicken.best.likes)} likes, {shortDate(chicken.best.at)}{holdsRecord(
+									member.did
+								)
+									? ': the record'
+									: ''}
+							</dd>
+						</div>
+						{#if chicken.crowns.length > 1}
+							<div>
+								<dt>Last crowned</dt>
+								<dd>{shortDate(chicken.last.at)}</dd>
+							</div>
+						{/if}
+					{/if}
+					{#if marks.m}
+						<div>
+							<dt>In Norvid’s museum</dt>
+							<dd>
+								<a href={resolve(`/landmarks/museum?artist=${encodeURIComponent(member.did)}`)}>
+									{count(marks.m, 'piece')}
+								</a>
+							</dd>
+						</div>
+					{/if}
+					{#if marks.b}
+						<div>
+							<dt>Built by BiskBot</dt>
+							<dd>
+								<a href={resolve(`/landmarks/bisk?who=${encodeURIComponent(member.did)}`)}>
+									{count(marks.s ?? 0, 'site')}, {count(marks.b, 'build')}
+								</a>
+							</dd>
+						</div>
+					{/if}
+				</dl>
+				<p class="small muted">
+					Crowns from Top Chicken’s own posts{people
+						? `; pieces and builds as of ${shortDate(people.gathered)}`
+						: ''}.
+				</p>
+			</aside>
+		{/if}
+	</div>
 
 	<section class="mutuals" aria-labelledby="mutuals-title">
 		<h3 id="mutuals-title">
@@ -306,10 +398,29 @@
 		color: var(--text-tertiary);
 	}
 
+	.side {
+		display: grid;
+		gap: 16px;
+		align-content: start;
+	}
+
 	.place {
 		display: grid;
 		gap: 12px;
 		padding: 20px;
+	}
+
+	.crown {
+		gap: 5px;
+		margin-top: 10px;
+		font-weight: 700;
+		text-decoration: none;
+		color: color-mix(in srgb, var(--ink) var(--name-mix), var(--text-primary));
+		border-color: color-mix(in srgb, var(--ink) 60%, var(--bg-elevated));
+	}
+
+	.crown:hover {
+		background: color-mix(in srgb, var(--ink) 12%, var(--bg-elevated));
 	}
 
 	.facts {
