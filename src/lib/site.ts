@@ -5,7 +5,7 @@ import type { Tier } from '#lib/directory/members.ts';
 export const SITE_NAME = 'simcluster';
 
 /** The group's own line about itself, from its Atmosphere profile. */
-export const SITE_LINE = 'A place for the simcluster to hang, collaborate, play, fight, and more.';
+export const SITE_LINE = 'A place for the simcluster to hang, collaborate, play, and more.';
 
 /** The code, on GitHub. Issues are opened there. */
 export const REPO_URL = 'https://github.com/dame-is/simcluster';
