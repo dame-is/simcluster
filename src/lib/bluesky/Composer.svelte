@@ -41,7 +41,7 @@
 	 * says how each is opened). After posting, it offers to see the post,
 	 * edit it while Bluesky still takes an edit, or delete it.
 	 *
-	 * In a wide window it hangs under the bar; on a phone it hangs from the top
+	 * In a wide window it hangs under the tools; on a phone it hangs from the top
 	 * of the screen, so the keyboard comes up under it.
 	 */
 
@@ -361,6 +361,7 @@
 	async function send() {
 		if (!canSend) return;
 		if (editing) return saveEdit(editing);
+		const intent = composer.intent;
 		const session = account.session;
 		const repo = account.did;
 		const at = slot;
@@ -418,6 +419,7 @@
 			await dropDraft(repo, at);
 			phase = { kind: 'done', posted, createdAt: tried.createdAt, edited: false, reply: !!context };
 			tried = null;
+			composer.tell({ kind: 'posted', intent, posts: posted });
 		} catch (e) {
 			failed(e, 'The post did not go through.');
 		}
@@ -437,13 +439,15 @@
 		try {
 			const out = await editPost(session, repo, { uri: open.uri, cid: open.cid }, next);
 			await dropDraft(repo, at);
+			const post = { uri: out.uri, cid: out.cid, url: postUrl(out.uri), record: next };
 			phase = {
 				kind: 'done',
-				posted: [{ uri: out.uri, cid: out.cid, url: postUrl(out.uri) }],
+				posted: [post],
 				createdAt: open.record.createdAt,
 				edited: true,
 				reply: !!open.record.reply
 			};
+			composer.tell({ kind: 'edited', post });
 		} catch (e) {
 			failed(e, 'The edit did not go through.');
 		}
@@ -505,6 +509,7 @@
 				posted.map((p) => p.uri)
 			);
 			phase = { kind: 'deleted', count: posted.length };
+			composer.tell({ kind: 'deleted', uris: posted.map((p) => p.uri) });
 		} catch (e) {
 			if (e instanceof NeedsPermission) account.cannotPost();
 			deleteError = e instanceof Error ? e.message : 'The post could not be deleted. Try again.';

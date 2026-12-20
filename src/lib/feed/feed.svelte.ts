@@ -247,6 +247,11 @@ class Feed {
 		if (!this.#visible) this.#later();
 	}
 
+	/** A post or delete the person made here, taken in now rather than when Jetstream brings it. */
+	take(change: Change) {
+		this.#apply(change);
+	}
+
 	#apply(change: Change) {
 		if (!this.#timeline.apply(change)) return;
 		// Changes come in bursts while a slice replays: read the timeline again once a frame.

@@ -14,7 +14,6 @@
 	import PostActions from './PostActions.svelte';
 	import PostEmbed from './PostEmbed.svelte';
 	import PostText from './PostText.svelte';
-	import ReplyBox from './ReplyBox.svelte';
 	import type { PostView } from './types.ts';
 
 	/**
@@ -31,8 +30,7 @@
 		view,
 		variant = 'feed',
 		context,
-		threaded = false,
-		onreplied
+		threaded = false
 	}: {
 		view: PostView;
 		variant?: 'feed' | 'focus' | 'reply' | 'parent';
@@ -40,10 +38,8 @@
 		context?: import('svelte').Snippet;
 		/** Whether a line runs down from its picture to the post under it (a reply's parent). */
 		threaded?: boolean;
-		onreplied?: (reply: PostView) => void;
 	} = $props();
 
-	let replying = $state(false);
 	let lifted = $state(false);
 
 	const author = $derived(view.author);
@@ -143,17 +139,7 @@
 			{/if}
 
 			{#if variant !== 'parent'}
-				<PostActions {view} {replying} onreply={() => (replying = !replying)} />
-				{#if replying}
-					<ReplyBox
-						parent={view}
-						oncancel={() => (replying = false)}
-						onsent={(reply) => {
-							replying = false;
-							onreplied?.(reply);
-						}}
-					/>
-				{/if}
+				<PostActions {view} />
 			{/if}
 		</div>
 	</div>
