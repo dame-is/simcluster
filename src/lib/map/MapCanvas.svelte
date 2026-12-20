@@ -29,6 +29,14 @@
   by how strong they are, and the picked account's run solid where it gave,
   dashed where it got, and heavier where both did.
 
+  With `marks` the map is on the live layer: each mark is an interaction
+  heard a moment ago, an arc from one account's dot to the other's in the
+  colour of the account that made it, which draws itself in and fades over
+  the seconds the owner keeps it in the list. With reduced motion it neither
+  draws in nor fades: it is there until the owner lets it go. `spokes` false
+  keeps an account's own links from showing when it is pointed at or picked,
+  so on that layer every line is an interaction.
+
   With `plainWheel` false a wheel scrolls the page as usual and zooms only
   with Ctrl or ⌘, which is also what a trackpad pinch sends, and one finger
   scrolls the page past the map. With it true (the Map room, where there is
@@ -40,6 +48,8 @@
 	export type MapTip = { title: string; lines: string[]; hint?: string };
 	/** An arrow from one community to another: how wide, 0 to 1, and what it says when pointed at. */
 	export type MapArrow = { from: number; to: number; strength: number; title: string };
+	/** An interaction heard a moment ago, from one account to another, in a colour. */
+	export type MapMark = { key: number; from: number; to: number; color: string };
 
 	/** How far out and in the map goes, as multiples of the zoom that fits it. */
 	const MIN_ZOOM = 0.6;
@@ -117,6 +127,10 @@
 		pickedGroup?: number | null;
 		/** The ties of an interaction layer, when they are what the map draws, and which of them get a line. */
 		ties?: Ties | null;
+		/** On the live layer: the interactions just heard. */
+		marks?: readonly MapMark[] | null;
+		/** Whether an account pointed at or picked shows its own links. */
+		spokes?: boolean;
 		tieLines?: TieLines;
 		/** An account pointed at outside the map, in a list beside it. */
 		preview: number;
@@ -149,6 +163,8 @@
 		flowColors,
 		pickedGroup = null,
 		ties = null,
+		marks = null,
+		spokes: withSpokes = true,
 		tieLines = 'strong',
 		preview,
 		linksMode,
@@ -389,7 +405,7 @@
 	const pointed = $derived(hover >= 0 ? hover : preview < view.ids.length ? preview : -1);
 	const around = $derived(selected < 0 && pointed >= 0 ? pointed : -1);
 	const shown = $derived.by(() => {
-		if (lit || around < 0) return lit;
+		if (lit || around < 0 || !withSpokes) return lit;
 		// On a layer about communities a dot stands for its community.
 		if (groupsOnly) {
 			const c = view.cluster[around];
@@ -400,7 +416,7 @@
 
 	const spokes = $derived.by(() => {
 		const hub = selected >= 0 ? selected : around;
-		if (hub < 0 || groupsOnly) return { own: '', both: '' };
+		if (hub < 0 || groupsOnly || !withSpokes) return { own: '', both: '' };
 		if (other < 0) {
 			return {
 				own: linkPath(
@@ -466,6 +482,32 @@
 			};
 		});
 	});
+	// On the live layer: each mark an arc from one dot to the other, bowed to its right so two
+	// accounts that answer each other draw apart, ending at the edge of the dot it reaches.
+	const markArcs = $derived(
+		(marks ?? []).flatMap((m) => {
+			const ax = view.x[m.from];
+			const ay = view.y[m.from];
+			const bx = view.x[m.to];
+			const by = view.y[m.to];
+			if (ax === undefined || bx === undefined) return [];
+			const dx = bx - ax;
+			const dy = by - ay;
+			const len = Math.max(1e-6, Math.hypot(dx, dy));
+			const cx = (ax + bx) / 2 - (dy / len) * 0.2 * len;
+			const cy = (ay + by) / 2 + (dx / len) * 0.2 * len;
+			return [
+				{
+					key: m.key,
+					d: `M${ax},${ay}Q${cx},${cy} ${bx},${by}`,
+					x: bx,
+					y: by,
+					r: view.r[m.to] * dot + 2.5 * px,
+					color: m.color
+				}
+			];
+		})
+	);
 	// On an interaction layer the hub's ties are sorted by which way they run.
 	const tieSpokes = $derived.by(() => {
 		const hub = selected >= 0 ? selected : around;
@@ -535,7 +577,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div
 	class="nx-canvas"
-	data-layer={groupsOnly ? 'groups' : ties ? 'ties' : undefined}
+	data-layer={groupsOnly ? 'groups' : ties ? 'ties' : marks ? 'live' : undefined}
 	data-wheel={plainWheel ? 'zoom' : undefined}
 	data-hover={hover >= 0 ? '' : undefined}
 	tabindex="0"
@@ -652,6 +694,17 @@
 						/>
 					{/each}
 				</g>
+				{#if markArcs.length}
+					<g class="nx-marks" aria-hidden="true">
+						{#each markArcs as mark (mark.key)}
+							<g class="nx-mark" style:--nx-mark-color={mark.color}>
+								<path d={mark.d} pathLength="1" class="nx-mark-edge" />
+								<path d={mark.d} pathLength="1" class="nx-mark-line" />
+								<circle cx={mark.x} cy={mark.y} r={mark.r} class="nx-mark-end" />
+							</g>
+						{/each}
+					</g>
+				{/if}
 				{#if arrows.length}
 					<g class="nx-flows">
 						{#each arrows as arrow (arrow.key)}

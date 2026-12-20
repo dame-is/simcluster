@@ -5,7 +5,9 @@
  * can read the schema and nothing else of note.
  *
  * Every request goes to Supabase's REST API (PostgREST) with the key in
- * `apikey` and the schema named in `Accept-Profile`. A read is checked
+ * `apikey` and the schema named in `Accept-Profile`. The one POST is the
+ * pulse, `rpc/pulse`, a function that only reads; a call names the schema
+ * in `Content-Profile` instead. A read is checked
  * before anything uses it: the HTTP status, that the body is a list of
  * rows, and each column against `SCHEMA` below, so a column renamed or
  * retyped on the server shows up as a clear error here rather than as a
@@ -216,6 +218,86 @@ export async function readRows<R extends Relation, C extends Column<R>>(
 		// A short page is the last. (A page as long as asked may be followed by nothing: one more request finds out.)
 		if (body.length < limit) return rows;
 	}
+}
+
+/**
+ * What `simcluster.pulse()` answers: how many members made a record in the
+ * last `minutes`, overall and by community.
+ */
+export type Pulse = {
+	/** When the database worked it out, in milliseconds. */
+	at: number;
+	minutes: number;
+	active: number;
+	members: number;
+	/** False when the consumer's heartbeat is more than three minutes old, so the count may be behind. */
+	fresh: boolean;
+	/** Active members by community (A, B, C), and `?` for members not on the saved graph. */
+	communities: Record<string, number>;
+};
+
+/** The headers a function call sends. */
+export function callHeaders(): Record<string, string> {
+	return {
+		apikey: PUBLISHABLE_KEY,
+		'Content-Profile': PROFILE,
+		'Content-Type': 'application/json',
+		Accept: 'application/json'
+	};
+}
+
+/**
+ * How many members are active now, from `rpc/pulse`. It is a POST, since
+ * the answer changes with every call. It asks for no sample of who is
+ * active, so the answer names no account.
+ */
+export async function readPulse(
+	minutes = 30,
+	options: Pick<ReadOptions, 'fetch' | 'signal'> = {}
+): Promise<Pulse> {
+	const body = await getJson(
+		'the pulse',
+		`${REST_URL}/rpc/pulse`,
+		{
+			method: 'POST',
+			headers: callHeaders(),
+			body: JSON.stringify({ p_minutes: minutes, p_sample: 0 }),
+			signal: options.signal
+		},
+		options.fetch
+	);
+	return checkPulse(body);
+}
+
+/** The pulse's answer checked, field by field. */
+export function checkPulse(body: unknown): Pulse {
+	const fail = (message: string) => new ReadError('shape', 'the pulse', `The pulse ${message}.`);
+	if (!body || typeof body !== 'object' || Array.isArray(body))
+		throw fail('came back as something other than an object');
+	const raw = body as Record<string, unknown>;
+	const field = <T>(name: string, type: ColumnType): T => {
+		const value = readValue(type, raw[name]);
+		if (value === undefined)
+			throw fail(`has ${name} as ${describe(raw[name])}, not ${EXPECTED[type]}`);
+		return value as T;
+	};
+	const groups = raw.communities;
+	if (!groups || typeof groups !== 'object' || Array.isArray(groups))
+		throw fail(`has communities as ${describe(groups)}, not an object`);
+	const communities: Record<string, number> = {};
+	for (const [name, n] of Object.entries(groups)) {
+		if (!Number.isSafeInteger(n) || (n as number) < 0)
+			throw fail(`has community ${name} as ${describe(n)}, not a whole number`);
+		communities[name] = n as number;
+	}
+	return {
+		at: field<number>('at', 'time'),
+		minutes: field<number>('minutes', 'int'),
+		active: field<number>('active', 'int'),
+		members: field<number>('members', 'int'),
+		fresh: field<boolean>('fresh', 'bool'),
+		communities
+	};
 }
 
 /** One request whose answer is JSON, with every way it can fail said in words. */

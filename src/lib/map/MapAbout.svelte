@@ -55,6 +55,7 @@
 	const onBlocks = $derived(layer === 'blocks');
 	const onTies = $derived(tieLayerOf(layer) !== null);
 	const onDays = $derived(layer === 'day');
+	const onLive = $derived(layer === 'live');
 
 	const titleId = $props.id();
 
@@ -237,6 +238,30 @@
 						onclick={() => switchLayer(onDays ? '' : 'day')}
 					>
 						{onDays ? `Back to ${sample.link.many} on the map` : 'Show a day on the map'}
+					</button>
+				</p>
+			</section>
+
+			<section class="nx-dialog-part">
+				<header>
+					<h3>As it happens</h3>
+					<span class="mono">From Jetstream, in your browser</span>
+				</header>
+				<p>
+					The live layer listens to Jetstream from this page and draws a short line each time one
+					account on the map replies to, quotes, mentions, reposts, likes or follows another. Blocks
+					are left out. Nothing is kept after you leave, and it stops while the page is out of
+					sight. The Live button beside the room’s name pauses it. Beside it, the cluster’s database
+					says how many members made any record in the last 30 minutes, asked again each minute.
+				</p>
+				<p>
+					<button
+						type="button"
+						class="btn"
+						data-size="small"
+						onclick={() => switchLayer(onLive ? '' : 'live')}
+					>
+						{onLive ? `Back to ${sample.link.many} on the map` : 'Listen as it happens'}
 					</button>
 				</p>
 			</section>

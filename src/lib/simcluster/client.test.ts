@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+	checkPulse,
 	PAGE_ROWS,
 	PUBLISHABLE_KEY,
 	ReadError,
 	readAddress,
+	readPulse,
 	readRows,
 	readValue,
 	REST_URL
@@ -249,5 +251,78 @@ describe('readValue', () => {
 		expect(readValue('text', null)).toBeUndefined();
 		expect(readValue('bool', 'true')).toBeUndefined();
 		expect(readValue('date', '2026-13-01')).toBeUndefined();
+	});
+});
+
+const PULSE = {
+	at: '2026-12-20T17:10:47.524941+00:00',
+	minutes: 30,
+	active: 147,
+	members: 536,
+	fresh: true,
+	communities: { A: 47, B: 73, C: 27 },
+	sample: []
+};
+
+describe('readPulse', () => {
+	it('posts to rpc/pulse with the schema in Content-Profile and asks for no sample', async () => {
+		const { fetcher, calls } = fake(json(PULSE));
+		const pulse = await readPulse(30, { fetch: fetcher });
+		expect(calls).toHaveLength(1);
+		expect(calls[0].url).toBe(`${REST_URL}/rpc/pulse`);
+		expect(calls[0].init.method).toBe('POST');
+		const headers = calls[0].init.headers as Record<string, string>;
+		expect(headers.apikey).toBe(PUBLISHABLE_KEY);
+		expect(headers['Content-Profile']).toBe('simcluster');
+		expect(headers['Content-Type']).toBe('application/json');
+		expect(headers.Authorization).toBeUndefined();
+		expect(JSON.parse(String(calls[0].init.body))).toEqual({ p_minutes: 30, p_sample: 0 });
+		expect(pulse).toEqual({
+			at: Date.parse('2026-12-20T17:10:47.524Z'),
+			minutes: 30,
+			active: 147,
+			members: 536,
+			fresh: true,
+			communities: { A: 47, B: 73, C: 27 }
+		});
+	});
+
+	it('keeps fresh false, so the room can say the count is stale', async () => {
+		const { fetcher } = fake(json({ ...PULSE, fresh: false }));
+		expect((await readPulse(30, { fetch: fetcher })).fresh).toBe(false);
+	});
+
+	it('says what is wrong with an answer of the wrong shape', () => {
+		expect(() => checkPulse([])).toThrow('The pulse came back as something other than an object.');
+		expect(() => checkPulse({ ...PULSE, active: '147' })).toThrow(
+			'The pulse has active as "147", not a whole number.'
+		);
+		expect(() => checkPulse({ ...PULSE, fresh: 'yes' })).toThrow(
+			'The pulse has fresh as "yes", not true or false.'
+		);
+		expect(() => checkPulse({ ...PULSE, at: 'soon' })).toThrow('The pulse has at as "soon"');
+		expect(() => checkPulse({ ...PULSE, communities: [1] })).toThrow(
+			'The pulse has communities as a list, not an object.'
+		);
+		expect(() => checkPulse({ ...PULSE, communities: { A: -1 } })).toThrow(
+			'The pulse has community A as -1, not a whole number.'
+		);
+		const { members: _, ...missing } = PULSE;
+		expect(() => checkPulse(missing)).toThrow('The pulse has members as missing');
+	});
+
+	it('names the pulse when the database refuses or can’t be reached', async () => {
+		const refused = fake(json({ code: 'PGRST202', message: 'Could not find the function' }, 404));
+		await expect(readPulse(30, { fetch: refused.fetcher })).rejects.toMatchObject({
+			problem: 'refused',
+			what: 'the pulse',
+			status: 404
+		});
+		const away = fake(new TypeError('Failed to fetch'));
+		const error = await readPulse(30, { fetch: away.fetcher }).catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(ReadError);
+		expect((error as ReadError).message).toBe(
+			'Couldn’t reach the cluster’s database to read the pulse. Check the connection and try again.'
+		);
 	});
 });
