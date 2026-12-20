@@ -134,7 +134,7 @@
 {/snippet}
 
 {#snippet shelf()}
-	<section class="block" aria-labelledby="shelf-title">
+	<section class="block card panel" aria-labelledby="shelf-title">
 		<h3 id="shelf-title">Made here, on plyr.fm</h3>
 		{#if room.shelf === null}
 			<div class="bones" aria-hidden="true">
@@ -247,7 +247,7 @@
 				</p>
 			{/if}
 
-			<section class="block" aria-labelledby="when-title">
+			<section class="block card panel" aria-labelledby="when-title">
 				<h3 id="when-title">
 					{room.window === 'today' ? 'Listens each hour' : 'Listens each day'}
 				</h3>
@@ -264,7 +264,7 @@
 				/>
 			</section>
 
-			<section class="block" aria-labelledby="tracks-title">
+			<section class="block card panel" aria-labelledby="tracks-title">
 				<h3 id="tracks-title">Most played {span}</h3>
 				<ChartList
 					rows={chart.tracks}
@@ -275,7 +275,7 @@
 			</section>
 
 			<div class="pair">
-				<section class="block" aria-labelledby="artists-title">
+				<section class="block card panel" aria-labelledby="artists-title">
 					<h3 id="artists-title">Artists</h3>
 					<ChartList
 						rows={chart.artists}
@@ -285,7 +285,7 @@
 						label="Artists played most {span}"
 					/>
 				</section>
-				<section class="block" aria-labelledby="albums-title">
+				<section class="block card panel" aria-labelledby="albums-title">
 					<h3 id="albums-title">Albums</h3>
 					<ChartList
 						rows={chart.albums}
@@ -301,7 +301,7 @@
 		{#if display.phone}{@render shelf()}{/if}
 
 		{#if room.current.length}
-			<section class="block" aria-labelledby="feed-title">
+			<section class="block card panel" aria-labelledby="feed-title">
 				<h3 id="feed-title">As it happens</h3>
 				<ol class="feed">
 					{#each feedList as play (play.uri)}
@@ -348,7 +348,7 @@
 		{/if}
 
 		{#if chart.listeners.length}
-			<section aria-labelledby="most-title">
+			<section class="block card panel" aria-labelledby="most-title">
 				<h3 id="most-title">Listening most {span}</h3>
 				<ol class="most">
 					{#each chart.listeners.slice(0, 8) as one (one.did)}
@@ -605,8 +605,6 @@
 	.status {
 		display: grid;
 		gap: 8px;
-		padding-bottom: 20px;
-		border-bottom: 1px solid var(--border-subtle);
 	}
 
 	.progress {
@@ -627,7 +625,6 @@
 	.most {
 		display: grid;
 		gap: 4px;
-		margin-top: 8px;
 	}
 
 	.most li {
@@ -649,10 +646,5 @@
 	.n {
 		font-size: calc(0.82rem * var(--mono-scale));
 		color: var(--text-tertiary);
-	}
-
-	.about {
-		padding-top: 16px;
-		border-top: 1px solid var(--border-subtle);
 	}
 </style>

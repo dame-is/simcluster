@@ -286,7 +286,7 @@
 		{/if}
 	</section>
 
-	<section class="block about" aria-labelledby="about-title">
+	<section class="block card panel about" aria-labelledby="about-title">
 		<h3 id="about-title">The museum elsewhere</h3>
 		<ul class="prose links">
 			<li>
