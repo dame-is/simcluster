@@ -1,6 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { HOME, LINKS, Mark, outlines, type Arrival, type Idle } from '#lib/ui/mark.ts';
+import {
+	CUT,
+	HOME,
+	LINKS,
+	Mark,
+	OUTWARD,
+	PART,
+	outlines,
+	type Arrival,
+	type Idle
+} from '#lib/ui/mark.ts';
 
 /*
  * src/lib/ui/Logo.svelte draws the mark standing still, and src/lib/ui/mark.ts
@@ -44,9 +54,53 @@ describe('the mark at rest', () => {
 		]);
 
 		expect(drawn).toEqual(HOME.map(([x, y]) => [x, y]));
-		// Nine follows inside a community, five across.
-		expect(LINKS.filter(([u, v]) => HOME[u][2] === HOME[v][2])).toHaveLength(9);
+		// Ten follows inside a community, five across.
+		expect(LINKS.filter(([u, v]) => HOME[u][2] === HOME[v][2])).toHaveLength(10);
 		expect(LINKS.filter(([u, v]) => HOME[u][2] !== HOME[v][2])).toHaveLength(5);
+	});
+
+	it('spells an S and a C in follows cut heavier than the rest inside them', () => {
+		const heavy = Math.max(...CUT.map(([wide]) => wide));
+		const letter = (k: number) =>
+			LINKS.filter(([u, v], l) => HOME[u][2] === k && HOME[v][2] === k && CUT[l][0] === heavy);
+		// Each letter is four accounts joined in a row, one after the next.
+		const row = (links: [number, number][]) =>
+			links.every(([u, v], n) => v === u + 1 && (n === 0 || u === links[n - 1][1]));
+
+		for (const k of [0, 1]) {
+			expect(letter(k)).toHaveLength(3);
+			expect(row(letter(k))).toBe(true);
+		}
+		// S: across to the left, down to the right, across to the left again.
+		const [s0, s1, s2, s3] = [0, 1, 2, 3].map((i) => HOME[letter(0)[0][0] + i]);
+		expect([s1[0] < s0[0], s2[0] > s1[0], s3[0] < s2[0]]).toEqual([true, true, true]);
+		expect([s1[1], s2[1], s3[1]].every((y, n) => y > [s0, s1, s2][n][1])).toBe(true);
+		// C: in from the right, down the left side, out to the right.
+		const [c0, c1, c2, c3] = [0, 1, 2, 3].map((i) => HOME[letter(1)[0][0] + i]);
+		expect([c1[0] < c0[0], c3[0] > c2[0]]).toEqual([true, true]);
+		expect(Math.abs(c2[0] - c1[0])).toBeLessThan(3);
+		expect(c2[1]).toBeGreaterThan(c1[1]);
+
+		// The lighter follows, and the least any follow may be on the page, stay under the letters.
+		for (const [wide, least] of CUT) {
+			expect(least).toBeLessThan(wide);
+			if (wide < heavy) expect(wide).toBeLessThan(heavy / 2);
+		}
+	});
+
+	it('gives each part of a community its own way out', () => {
+		// The third community stands in two places, so there is one part more than communities.
+		expect(new Set(PART).size).toBe(OUTWARD.length);
+		expect(OUTWARD).toHaveLength(4);
+		for (const [u, v] of LINKS) {
+			if (HOME[u][2] === HOME[v][2]) expect(PART[u]).toBe(PART[v]);
+			else expect(PART[u]).not.toBe(PART[v]);
+		}
+		// Out means away from the middle of the mark, for every account of the part.
+		HOME.forEach(([x, y], i) => {
+			const [ox, oy] = OUTWARD[PART[i]];
+			expect((x - 49) * ox + (y - 49) * oy).toBeGreaterThan(0);
+		});
 	});
 
 	it('works out the outlines the logo draws', () => {
@@ -61,6 +115,61 @@ describe('the mark at rest', () => {
 			// The mark is 88 units across, so this is within a hundredth of its width or so.
 			expect(off).toBeLessThan(1.2);
 		}
+	});
+});
+
+describe('drawing', () => {
+	/** Something to draw on that only remembers what it was told. */
+	const page = () => {
+		const kept = new Map<string, { told: Map<string, string> }[]>();
+		const part = () => {
+			const told = new Map<string, string>();
+			return { told, setAttribute: (name: string, value: string) => told.set(name, value) };
+		};
+		const svg = {
+			querySelectorAll(selector: string) {
+				if (!kept.has(selector)) kept.set(selector, Array.from({ length: LINKS.length }, part));
+				return kept.get(selector)!;
+			}
+		};
+		const widths = (selector: string) =>
+			kept.get(selector)!.map((path) => Number(path.told.get('stroke-width')));
+		return { svg: svg as unknown as SVGSVGElement, widths };
+	};
+
+	it('cuts each follow twice, as wide as it is drawn and at the least it may be', () => {
+		const mark = new Mark();
+		const { svg, widths } = page();
+		mark.attach(svg);
+		mark.draw();
+		const within = LINKS.map(([u, v]) => (HOME[u][2] === HOME[v][2] ? 1 : 0));
+
+		expect(widths('.cuts path')).toEqual(CUT.map(([wide], l) => wide * within[l]));
+		expect(widths('.least path')).toEqual(CUT.map(([, least], l) => least * within[l]));
+	});
+
+	it('cuts a follow across two communities while one end is visiting the other', () => {
+		const mark = new Mark({ rest: ['visit'] }, 5);
+		const { svg, widths } = page();
+		mark.attach(svg);
+		let widest = 0;
+		let narrowest = Infinity;
+		play(mark, 12, () => {
+			if (!mark.trip) return;
+			const { mover, host } = mark.trip;
+			const l = LINKS.findIndex(
+				([u, v]) => (u === mover && v === host) || (u === host && v === mover)
+			);
+			widest = Math.max(widest, widths('.cuts path')[l]);
+			// What the visitor follows at home is let go for as long as it is away.
+			const own = LINKS.findIndex(
+				([u, v], at) => at !== l && (u === mover || v === mover) && HOME[u][2] === HOME[v][2]
+			);
+			if (own >= 0) narrowest = Math.min(narrowest, widths('.least path')[own]);
+		});
+
+		expect(widest).toBe(CUT[0][0]);
+		expect(narrowest).toBe(0);
 	});
 });
 
