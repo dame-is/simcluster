@@ -22,6 +22,7 @@ This is an early build, and the header says so on every page.
 - Chat lines, threads, Lab entries, votes, scores and answers are stored in your browser's `localStorage`. Nobody else can read them. Two tabs of the same browser stay in step, which is the only sense in which the chat is live today.
 - Presence shows your own tabs. Six invented members (marked "sample") wander the rooms so the floor is not empty. They never write anything, and you can switch them off under "Early build" in the header.
 - The Map and Directory rooms read a saved snapshot of the graph from `static/graph/`: 537 accounts, as labelled on 19 December 2026. It does not update itself.
+- The Map's blocks layer counts blocks by community, never by account: the graph file holds how many blocks each community's accounts made on each community's, for groups of at least 10 accounts, and not who blocks whom.
 - The Map's interaction layers (replies, quotes, reposts, likes, and all four weighed together) read a second snapshot beside it: how often each of those accounts replied to, quoted, reposted or liked another's posts in the 90 days to 20 December 2026, one count per pair. It names no post and nobody outside the sample, and it does not update itself either.
 - Names, pictures and bios in the Directory are not stored here. They are read from Bluesky's public API in the visitor's browser each visit. An account that asks apps not to show it to signed-out visitors (Bluesky's `!no-unauthenticated` label) is listed by handle only.
 

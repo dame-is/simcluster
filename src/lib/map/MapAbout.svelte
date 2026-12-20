@@ -26,7 +26,7 @@
 	import type { Attachment } from 'svelte/attachments';
 	import Icon from '#lib/map/Icon.svelte';
 	import { day, fmt } from '#lib/map/format.ts';
-	import { viewBlocks, type GraphSample } from '#lib/map/networkGraph.ts';
+	import type { GraphSample } from '#lib/map/networkGraph.ts';
 	import {
 		alignInteractions,
 		ALL_LAYER,
@@ -62,14 +62,14 @@
 		else if (!open && node.open) node.close();
 	};
 
-	// Every block in the file, whichever accounts the map is showing.
-	const blocks = $derived(viewBlocks(sample, { ids: sample.nodes.map((_, i) => i) }));
+	// Every block in the file, whichever accounts the map is showing, counted as a whole.
+	const blocks = $derived(sample.blocks?.all ?? null);
 	const blockStats = $derived(
 		blocks
 			? [
 					{ value: fmt(blocks.count), label: 'blocks between its accounts' },
 					{
-						value: `${fmt(blocks.in.filter((list) => list.length).length)} of ${fmt(sample.nodes.length)}`,
+						value: `${fmt(blocks.blocked)} of ${fmt(blocks.accounts)}`,
 						label: 'accounts are blocked by another one here'
 					},
 					{ value: fmt(blocks.mutual), label: 'pairs block each other' },
@@ -163,10 +163,12 @@
 						<span class="mono">Read on {day(sample.blocks.gathered)}</span>
 					</header>
 					<p>
-						The same accounts, joined wherever one blocks another: a second layer over the map,
-						chosen from its Layer menu. The lines become blocks, a dot grows with the number of
-						accounts here that block it, and the panel lists who is blocked most, who blocks most,
-						and which communities block which.
+						How often the accounts of each community block those of each other community, and of
+						their own: a second layer over the map, chosen from its Layer menu. Arrows run between
+						communities that block each other more often than the map does overall, and the panel
+						compares every pair. Blocks are counted only for groups of at least {sample.blocks.min} accounts
+						and never for one account, so the map doesn’t show who blocks whom, and the file it reads
+						doesn’t hold it.
 					</p>
 					{@render stats(blockStats)}
 					<p>

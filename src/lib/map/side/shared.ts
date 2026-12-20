@@ -5,7 +5,8 @@
  */
 
 import { ancestorOf, type CommunityLevel } from '#lib/map/networkCommunities.ts';
-import type { GraphBlocks, GraphSample, GraphView } from '#lib/map/networkGraph.ts';
+import type { BlockViewSummary } from '#lib/map/networkBlocks.ts';
+import type { GraphSample, GraphView } from '#lib/map/networkGraph.ts';
 import {
 	countOf,
 	describeKinds,
@@ -58,10 +59,15 @@ export type SideProps = {
 	onLocate: (pos: number) => void;
 };
 
-export type BlocksSideProps = SideProps & {
-	blocks: GraphBlocks;
-	/** Open two accounts as a pair. */
-	onPair: (a: number, b: number) => void;
+/** The blocks layer's panel: communities only, so none of the props that pick an account. */
+export type BlocksSideProps = Pick<
+	SideProps,
+	'sample' | 'view' | 'colorBy' | 'clusterColor' | 'levels' | 'level' | 'spot' | 'onSpot'
+> & {
+	/** The view's figures, the day they were read, and the smallest group they count. */
+	blocks: BlockViewSummary;
+	gathered: string;
+	min: number;
 };
 
 export type TiesSideProps = SideProps & {

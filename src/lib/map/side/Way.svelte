@@ -2,14 +2,15 @@
   Ported from aturi.to (atpota-to/aturi, `testing` at ef585dd, NetworkBlocksSide.tsx).
   Copyright (C) dame. MIT here (see LICENSE); GPL-3.0-or-later in aturi.
 
-  A line as the map draws it for one way a block runs, beside the list it
-  stands for; with `tie`, the same for a tie on an interaction layer.
+  A line as the map draws it for one way blocks run between communities
+  (solid for the ones a community makes, dashed for the ones made on it),
+  beside the list it stands for; with `tie`, the same for a tie on an
+  interaction layer.
 -->
 <script lang="ts">
-	import type { BlockWay } from '#lib/map/networkGraph.ts';
 	import type { TieWay } from '#lib/map/networkInteractions.ts';
 
-	let { way, tie = false }: { way: BlockWay | TieWay; tie?: boolean } = $props();
+	let { way, tie = false }: { way: TieWay; tie?: boolean } = $props();
 </script>
 
 <svg
