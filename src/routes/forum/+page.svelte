@@ -11,6 +11,7 @@
 	import Byline from '#lib/ui/Byline.svelte';
 	import Compose, { bones as composeBones } from '#lib/ui/Compose.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
+	import { fades } from '#lib/ui/fades.ts';
 	import { fresh, moved } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
@@ -216,7 +217,7 @@
 			</div>
 
 			{#if voices.length || others.length}
-				<aside class="side">
+				<aside class="side" {@attach fades}>
 					{#if voices.length}
 						<section class="in" aria-labelledby="forum-in">
 							<h3 id="forum-in">In this thread</h3>
@@ -426,7 +427,6 @@
 		margin: -4px;
 		padding: 4px;
 		overflow-y: auto;
-		scrollbar-width: thin;
 	}
 
 	.side section {

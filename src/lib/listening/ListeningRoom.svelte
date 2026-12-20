@@ -7,6 +7,7 @@
 	import Columns from '#lib/landmarks/Columns.svelte';
 	import Who from '#lib/landmarks/Who.svelte';
 	import DockTools from '#lib/ui/DockTools.svelte';
+	import { fades } from '#lib/ui/fades.ts';
 	import { display } from '#lib/ui/screen.svelte.ts';
 	import ChartList from './ChartList.svelte';
 	import Listen from './Listen.svelte';
@@ -321,7 +322,7 @@
 		{/if}
 	</div>
 
-	<aside class="side">
+	<aside class="side" {@attach fades}>
 		{#if !display.phone}
 			<section class="status" aria-live="polite">
 				{@render state()}
@@ -418,7 +419,6 @@
 		margin: -4px;
 		padding: 4px;
 		overflow-y: auto;
-		scrollbar-width: thin;
 	}
 
 	@media (max-width: 760px) {

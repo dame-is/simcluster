@@ -16,6 +16,7 @@
 	import { SITE_LINE, SITE_NAME } from '#lib/site.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
 	import Disc from './Disc.svelte';
+	import { fades } from './fades.ts';
 	import Lock from './Lock.svelte';
 	import { thumb } from './motion.ts';
 	import { overview } from './overview.svelte.ts';
@@ -127,7 +128,6 @@
 			}
 		}
 		const words: Record<string, string> = {
-			'/group': 'members membership join invitation leave',
 			'/about': 'what is the simcluster help how it works'
 		};
 		for (const p of PAGES) {
@@ -319,15 +319,6 @@
 						stroke-width="1.5"
 						stroke-linejoin="round"
 					/>
-				{:else if item.id === '/group'}
-					<circle cx="6" cy="6" r="2.4" fill="none" stroke="currentColor" stroke-width="1.5" />
-					<path
-						d="M1.8 13c.5-2.3 2.1-3.5 4.2-3.5s3.7 1.2 4.2 3.5M10.4 3.8a2.4 2.4 0 0 1 0 4.4M12 9.9c1.2.5 2 1.5 2.3 3.1"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="1.5"
-						stroke-linecap="round"
-					/>
 				{:else if item.kind === 'page'}
 					<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" />
 					<path
@@ -479,7 +470,7 @@
 		/>
 	</div>
 
-	<div class="body" data-searching={searching ? '' : undefined}>
+	<div class="body" data-searching={searching ? '' : undefined} {@attach fades}>
 		{#if !searching}
 			<header class="about">
 				<p class="display name">{SITE_NAME}</p>

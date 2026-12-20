@@ -5,6 +5,7 @@
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { wantProfiles } from '#lib/directory/profiles.svelte.ts';
 	import { count, hostOf, timeAgo } from '#lib/data/text.ts';
+	import { fades } from '#lib/ui/fades.ts';
 	import { loadMembers, type Members } from './directory.ts';
 	import { fmt, monthName, monthShort, profileLink, recordLink, shortDate } from './format.ts';
 	import Frame from './Frame.svelte';
@@ -184,7 +185,7 @@
 						</span>
 					{/if}
 				</p>
-				<ol class="rooms">
+				<ol class="rooms" {@attach fades}>
 					{#each rooms as room (galleryKey(room))}
 						{const here = $derived(!!gallery && galleryKey(gallery) === galleryKey(room))}
 						<li style:--n={room.pieces.length}>

@@ -18,6 +18,7 @@
 	import { busy } from './busy.svelte.ts';
 	import Disc from './Disc.svelte';
 	import { dock } from './dock.svelte.ts';
+	import { fades } from './fades.ts';
 	import Lock from './Lock.svelte';
 	import Logo from './Logo.svelte';
 	import { fold } from './motion.ts';
@@ -304,7 +305,7 @@
 </div>
 
 <div id="site-go" class="pop go" popover bind:this={go} onbeforetoggle={anchor}>
-	<nav aria-label="Go to">
+	<nav aria-label="Go to" {@attach fades}>
 		<ul>
 			<li>
 				<a
@@ -880,18 +881,29 @@
 		gap: 8px;
 	}
 
-	/* The list of places, under the button that names this one. */
+	/*
+	 * The list of places, under the button that names this one. The box keeps
+	 * its edge and its shadow, and the list inside it is what scrolls, so the
+	 * list can fade at the edges where there are more places past them.
+	 */
 	.go {
 		inset: calc(var(--bar-h) - 4px) auto auto var(--x, var(--tool-edge));
 		width: min(300px, calc(100vw - 2 * var(--tool-edge)));
 		max-height: calc(100dvh - var(--bar-h) - 8px);
-		padding: 8px;
-		overflow-y: auto;
+		padding: 0;
+	}
+
+	.go:popover-open {
+		display: flex;
+		flex-direction: column;
 	}
 
 	.go nav {
 		display: grid;
 		gap: 2px;
+		padding: 8px;
+		overflow-y: auto;
+		overscroll-behavior: contain;
 	}
 
 	.go h3 {
@@ -1165,11 +1177,14 @@
 			inset: auto var(--dock-gap) calc(var(--dock-space) + 2px) var(--dock-gap);
 			width: auto;
 			max-height: calc(100dvh - var(--dock-space) - var(--inset-top) - 16px);
-			overflow-y: auto;
-			overscroll-behavior: contain;
 			border-radius: var(--radius-dock);
 			/* It comes up out of the dock, so it unrolls upward. */
 			--rolled: inset(100% -24px -24px -24px);
+		}
+
+		.pop:not(.go) {
+			overflow-y: auto;
+			overscroll-behavior: contain;
 		}
 
 		/* The page behind dims as the sheet comes, and clears as it goes. */

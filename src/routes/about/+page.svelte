@@ -15,6 +15,7 @@
 		SITE_NAME,
 		TANGLED_URL
 	} from '#lib/site.ts';
+	import { fades } from '#lib/ui/fades.ts';
 	import { EASE, play, still } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
@@ -303,7 +304,7 @@
 				</button>
 			{/if}
 		</div>
-		<div class="scroll" bind:this={scroller} {@attach essay}>
+		<div class="scroll" bind:this={scroller} {@attach essay} {@attach fades}>
 			<article>
 				<header>
 					<h1 class="display">What is the simcluster?</h1>

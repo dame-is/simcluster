@@ -486,6 +486,10 @@ select.field {
  * It unrolls upward out of the dock, as the bar's own menus do, and rolls
  * back down, quicker, when it is put away. What is cut away while it rolls
  * is set out a little past its edges, so its shadow is not cut with it.
+ *
+ * Its heading (.rise-head) stays put, and what is under it (.rise-body)
+ * scrolls inside the sheet's edge, fading where there is more
+ * (src/lib/ui/fades.ts).
  */
 .rise {
 	position: fixed;
@@ -493,9 +497,7 @@ select.field {
 	width: auto;
 	max-height: calc(100dvh - var(--dock-space) - var(--inset-top) - 16px);
 	margin: 0;
-	padding: 14px 16px 16px;
-	overflow-y: auto;
-	overscroll-behavior: contain;
+	padding: 0;
 	color: var(--text-primary);
 	background: var(--bg-elevated);
 	border: var(--edge) solid var(--border-strong);
@@ -508,7 +510,19 @@ select.field {
 }
 
 .rise:popover-open {
+	display: flex;
+	flex-direction: column;
 	animation: rise-open var(--motion-panel) var(--ease-soft);
+}
+
+.rise-head {
+	padding: 14px 16px 0;
+}
+
+.rise-body {
+	padding: 8px 16px 16px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
 }
 
 @keyframes rise-open {
@@ -530,6 +544,78 @@ select.field {
 	to {
 		clip-path: inset(100% -24px -24px -24px);
 		opacity: 0.3;
+	}
+}
+
+/* ─── Boxes that scroll ─── */
+
+/*
+ * A box that scrolls by itself, inside the page, fades out at an edge where
+ * there is more past it, and shows no scrollbar (src/lib/ui/fades.ts, which
+ * marks the box and says how deep each fade is). The fade is a mask, so it
+ * shows whatever paper is behind. A focused thing near an edge is scrolled
+ * clear of the fade.
+ *
+ * Where the system picks the colours, or the browser can't draw the mask,
+ * the box keeps its scrollbar and has no fades.
+ */
+@property --fade-top {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+
+@property --fade-right {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+
+@property --fade-bottom {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+
+@property --fade-left {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+
+/* How deep a fade can get: a cell, unless a box sets its own. */
+@property --fade-size {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 40px;
+}
+
+@media (forced-colors: none) {
+	@supports (mask-composite: intersect) {
+		[data-fades] {
+			scroll-padding: var(--fade-size);
+			scrollbar-width: none;
+			mask-image:
+				linear-gradient(
+					to bottom,
+					transparent,
+					#000 var(--fade-top),
+					#000 calc(100% - var(--fade-bottom)),
+					transparent
+				),
+				linear-gradient(
+					to right,
+					transparent,
+					#000 var(--fade-left),
+					#000 calc(100% - var(--fade-right)),
+					transparent
+				);
+			mask-composite: intersect;
+		}
+
+		[data-fades]::-webkit-scrollbar {
+			display: none;
+		}
 	}
 }
 
