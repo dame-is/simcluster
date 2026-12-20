@@ -12,7 +12,7 @@ How signing in, the group and the shared rooms work, and what an admin has to se
 
 ## Setting up the shared rooms
 
-This is the one step the code cannot do for you. An admin of the group creates the rooms space once, as the group, with this policy:
+This is the one step the code cannot do for you. An admin of the group creates the rooms space once, as the group, with this policy. For simcluster it was made on 20 December 2026 (`at:space/did:plc:abqp36iodrdpajuied3h3spq/net.simcluster.rooms/self`), so this section is for anyone running the site for another group, or making the space again.
 
 | Role     | Read | Write |
 | -------- | ---- | ----- |

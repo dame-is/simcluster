@@ -16,7 +16,7 @@ There is also an About page, which says what the simcluster is and where the nam
 
 ## Status
 
-The site is connected to atproto. The rooms that keep what people write (chat, forum, lab, arcade, icebreakers) are for members of the group, and are not switched on yet: they wait for an admin to make the group's rooms space. The Map and the Directory are open to anyone. `docs/atproto.md` has the details.
+The site is connected to atproto. The rooms that keep what people write (chat, forum, lab, arcade, icebreakers) are for members of the group, and keep it in the group's rooms space, which was made on 20 December 2026. The Map and the Directory are open to anyone. `docs/atproto.md` has the details.
 
 - **Sign-in** is atproto OAuth, in the browser, with any atproto account. The site never sees a password.
 - **The group** is the Atmosphere Group `simcluster.canopy.site`. The Group page shows its profile and rules, and lets a signed-in person accept an invitation, confirm their membership or leave. Admins still run the group in Canopy's console.
