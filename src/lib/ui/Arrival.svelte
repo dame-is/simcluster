@@ -1,0 +1,392 @@
+<script lang="ts">
+	import { tick, untrack } from 'svelte';
+	import { resolve } from '$app/paths';
+	import { access } from '#lib/atproto/access.svelte.ts';
+	import { account } from '#lib/atproto/account.svelte.ts';
+	import { arrivalFor, seenKey, worthTelling } from '#lib/atproto/arrival.ts';
+	import { group } from '#lib/atproto/group.svelte.ts';
+	import { clock } from '#lib/data/clock.svelte.ts';
+	import { timeAgo } from '#lib/data/text.ts';
+	import Avatar from '#lib/directory/Avatar.svelte';
+	import { loadDirectory } from '#lib/directory/load.ts';
+	import type { Member } from '#lib/directory/members.ts';
+	import { profiles, shown } from '#lib/directory/profiles.svelte.ts';
+	import { ROOMS } from '#lib/rooms.ts';
+	import { INVITED_TIERS, SITE_NAME } from '#lib/site.ts';
+	import Logo from './Logo.svelte';
+
+	/**
+	 * Where someone stands with the group, told once: as they come back from
+	 * signing in, and when an invitation waits for someone already signed in.
+	 * Which screen, and when, is src/lib/atproto/arrival.ts.
+	 */
+
+	const uid = $props.id();
+
+	/** Screens put away in this browser, by seenKey, newest first. */
+	const SEEN = 'simcluster:seen';
+
+	function readSeen(): string[] {
+		try {
+			const raw: unknown = JSON.parse(localStorage.getItem(SEEN) ?? '[]');
+			return Array.isArray(raw) ? raw.filter((k): k is string => typeof k === 'string') : [];
+		} catch {
+			return [];
+		}
+	}
+
+	function markSeen(key: string) {
+		try {
+			const kept = [key, ...readSeen().filter((k) => k !== key)].slice(0, 20);
+			localStorage.setItem(SEEN, JSON.stringify(kept));
+		} catch {
+			// It will be told again next visit, which is no harm.
+		}
+	}
+
+	let dialog = $state<HTMLDialogElement>();
+	let showing = $state(false);
+	/** Whether they joined or confirmed from here. */
+	let joined = $state(false);
+	/** Their account in the saved list the Directory reads: null when it is not there, undefined until read. */
+	let listed = $state<Member | null | undefined>(undefined);
+	let listedFor: string | null = null;
+	let shownKey: string | null = null;
+
+	const now = $derived(
+		arrivalFor({
+			access: access(),
+			standing: group.standing,
+			invites: group.invites,
+			policy: group.face?.joinPolicy,
+			tier: listed === undefined ? undefined : (listed?.tier ?? null),
+			joined
+		})
+	);
+
+	const groupName = $derived(group.face?.displayName ?? SITE_NAME);
+	const me = $derived(account.did ? shown(profiles.get(account.did)) : undefined);
+	const tiers = INVITED_TIERS.join(' or ');
+	/** The rooms joining opens, as a sentence names them: "chat, forum… and whiteboard". */
+	const roomNames = ROOMS.filter((room) => room.keeps).map((room) => room.name.toLowerCase());
+	const membersRooms =
+		roomNames.length > 1
+			? `${roomNames.slice(0, -1).join(', ')} and ${roomNames.at(-1)}`
+			: roomNames[0];
+	const firstInvited = $derived(
+		now.kind === 'outsider' && !!now.tier && INVITED_TIERS.includes(now.tier)
+	);
+
+	// For someone signed in who is not a member, read the saved list, to know whether they carry a label.
+	$effect(() => {
+		const did = account.did;
+		const outsider = access().kind === 'outsider';
+		untrack(() => {
+			if (did !== listedFor) {
+				listedFor = did;
+				listed = undefined;
+				joined = false;
+			}
+			if (!did || !outsider || listed !== undefined) return;
+			loadDirectory().then(
+				(directory) => {
+					if (account.did === did) listed = directory.members.find((m) => m.did === did) ?? null;
+				},
+				() => {
+					if (account.did === did) listed = null;
+				}
+			);
+		});
+	});
+
+	// Open once there is something to tell; close when there is nothing left to say.
+	$effect(() => {
+		const arrival = now;
+		const fresh = account.arrived;
+		const did = account.did;
+		untrack(() => {
+			if (showing) {
+				if (arrival.kind !== 'none') return;
+				if (dialog?.open) dialog.close();
+				else closed();
+				return;
+			}
+			if (!did || arrival.kind === 'wait') return;
+			const key = seenKey(arrival, did);
+			if (worthTelling(arrival, fresh, key !== null && readSeen().includes(key))) {
+				shownKey = key;
+				showing = true;
+				// Opened once its buttons are on the page, so focus goes to the first of them.
+				void tick().then(() => {
+					if (showing && !dialog?.open) dialog?.showModal();
+				});
+			}
+			// A sign-in is told about once it has an answer, whether there was anything to show or not.
+			account.arrived = false;
+		});
+	});
+
+	function closed() {
+		if (shownKey) markSeen(shownKey);
+		shownKey = null;
+		showing = false;
+	}
+
+	const close = () => dialog?.close();
+
+	function accept() {
+		joined = true;
+		void group.join();
+	}
+
+	function confirm() {
+		joined = true;
+		void group.confirm();
+	}
+</script>
+
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<dialog
+	class="arrival"
+	bind:this={dialog}
+	aria-labelledby="{uid}-title"
+	onclose={closed}
+	onclick={(event) => {
+		// A press on the backdrop puts it away.
+		if (event.target === dialog) close();
+	}}
+>
+	{#if showing}
+		<div class="body" data-kind={now.kind}>
+			<div class="faces" aria-hidden="true">
+				{#if account.did}
+					<Avatar did={account.did} name={account.name} src={me?.avatar} size={44} />
+				{/if}
+				<span class="tie"></span>
+				<span class="mark"><Logo /></span>
+			</div>
+
+			{#if now.kind === 'invited'}
+				<h2 id="{uid}-title" class="display">You’re invited</h2>
+				<p>{groupName} has invited you to join.</p>
+				{#if now.invite.message}<blockquote>{now.invite.message}</blockquote>{/if}
+				<p class="small muted">
+					Joining opens the {membersRooms} to you. It also puts a short confirmation in your own account,
+					saying you accepted. You can leave whenever you like, from the group page.
+				</p>
+				<div class="row">
+					<button class="btn" data-kind="primary" disabled={group.busy} onclick={accept}>
+						{group.busy ? 'Joining…' : 'Accept and join'}
+					</button>
+					<button class="btn" data-kind="quiet" disabled={group.busy} onclick={close}>
+						Not now
+					</button>
+				</div>
+			{:else if now.kind === 'joined'}
+				<h2 id="{uid}-title" class="display">You’re in</h2>
+				<p>
+					Welcome to {groupName}. What you write in the rooms is kept in your own account, and only
+					members can read it.
+				</p>
+				<div class="row">
+					<button class="btn" data-kind="primary" onclick={close}>Come in</button>
+					<a class="btn" href={resolve('/chat')} onclick={close}>Say hello in the chat</a>
+				</div>
+			{:else if now.kind === 'confirm'}
+				<h2 id="{uid}-title" class="display">One more step</h2>
+				<p>
+					{groupName} has made you a member, and the rooms are open to you. Confirm it, and a short note
+					goes into your own account saying you accepted. That is what puts you on the member list.
+				</p>
+				<div class="row">
+					<button class="btn" data-kind="primary" disabled={group.busy} onclick={confirm}>
+						{group.busy ? 'Confirming…' : 'Confirm my membership'}
+					</button>
+					<button class="btn" data-kind="quiet" disabled={group.busy} onclick={close}>Later</button>
+				</div>
+			{:else if now.kind === 'waiting'}
+				<h2 id="{uid}-title" class="display">Your request is waiting</h2>
+				<p>
+					You asked to join {groupName}
+					{timeAgo(Date.parse(now.since), clock.now)}. The rooms open to you once the group lets you
+					in.
+				</p>
+				<div class="row">
+					<button class="btn" data-kind="primary" onclick={close}>OK</button>
+					<a class="btn" data-kind="quiet" href={resolve('/group')} onclick={close}>The group</a>
+				</div>
+			{:else if now.kind === 'outsider'}
+				{#if now.policy === 'invite' && firstInvited}
+					<h2 id="{uid}-title" class="display">Your invitation hasn’t arrived yet</h2>
+					<p>
+						You’re in the Directory with the {now.tier} label, and the first invitations to {groupName}
+						are going to every account labelled {tiers}. Yours isn’t here yet. When it is, it will
+						show up the next time you open the site.
+					</p>
+					<p class="small muted">
+						Until then, the Feed, the Map, the Directory and Landmarks are open to everyone.
+					</p>
+				{:else if now.policy === 'invite'}
+					<h2 id="{uid}-title" class="display">You’re not a member yet</h2>
+					<p>
+						{groupName} takes members by invitation. The first invitations are going to the accounts labelled
+						{tiers} in the Directory, and yours isn’t one of them, so someone in the group would need
+						to invite you.
+					</p>
+					<p class="small muted">
+						The Feed, the Map, the Directory and Landmarks are open to everyone, and the About page
+						says how people become part of the simcluster.
+					</p>
+				{:else if now.policy === 'open'}
+					<h2 id="{uid}-title" class="display">You’re not a member yet</h2>
+					<p>Anyone can join {groupName}, and you’ll be in straight away.</p>
+				{:else if now.policy === 'approval'}
+					<h2 id="{uid}-title" class="display">You’re not a member yet</h2>
+					<p>
+						Ask to join {groupName}, and the group will decide. You can add a note for them on the
+						group page.
+					</p>
+				{:else}
+					<h2 id="{uid}-title" class="display">You’re not a member yet</h2>
+					<p>The group page says how {groupName} takes members.</p>
+				{/if}
+				<div class="row">
+					{#if now.policy === 'open'}
+						<button class="btn" data-kind="primary" disabled={group.busy} onclick={accept}>
+							{group.busy ? 'Joining…' : 'Join the group'}
+						</button>
+						<button class="btn" data-kind="quiet" onclick={close}>Not now</button>
+					{:else if now.policy === 'approval' || !now.policy}
+						<a class="btn" data-kind="primary" href={resolve('/group')} onclick={close}>
+							{now.policy ? 'Ask to join' : 'The group'}
+						</a>
+						<button class="btn" data-kind="quiet" onclick={close}>Not now</button>
+					{:else}
+						<button class="btn" data-kind="primary" onclick={close}>Look around</button>
+						{#if firstInvited && listed}
+							<a
+								class="btn"
+								href={resolve('/directory/[account]', { account: listed.slug })}
+								onclick={close}
+							>
+								See your card
+							</a>
+						{:else}
+							<a class="btn" href="{resolve('/about')}#joining" onclick={close}>
+								How membership works
+							</a>
+						{/if}
+						<button
+							class="btn"
+							data-kind="quiet"
+							disabled={account.busy}
+							onclick={() => account.signOut()}
+						>
+							Not you? Sign out
+						</button>
+					{/if}
+				</div>
+			{:else if now.kind === 'unknown'}
+				<h2 id="{uid}-title" class="display">We couldn’t check your membership</h2>
+				<p>{now.error}</p>
+				<div class="row">
+					<button
+						class="btn"
+						data-kind="primary"
+						disabled={group.busy}
+						onclick={() => group.loadStanding()}
+					>
+						Try again
+					</button>
+					<button class="btn" data-kind="quiet" onclick={close}>Close</button>
+				</div>
+			{/if}
+
+			{#if group.error && now.kind !== 'unknown'}
+				<p class="small error" role="alert">{group.error}</p>
+			{/if}
+		</div>
+	{/if}
+</dialog>
+
+<style>
+	.arrival {
+		width: min(480px, calc(100vw - 32px));
+		max-height: calc(100dvh - 32px);
+		margin: auto;
+		padding: 0;
+		color: var(--text-primary);
+		background: var(--bg-elevated);
+		border: var(--edge) solid var(--border-strong);
+		border-radius: var(--radius-card);
+		box-shadow: var(--shadow-pop);
+	}
+
+	.arrival::backdrop {
+		background: rgb(0 0 0 / 0.5);
+		backdrop-filter: blur(2px);
+	}
+
+	.body {
+		display: grid;
+		gap: 14px;
+		padding: 22px;
+	}
+
+	/* The person, a line to the group, and the group's mark: dashed until they are in it. */
+	.faces {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		margin-bottom: 2px;
+	}
+
+	.tie {
+		flex: 0 0 48px;
+		border-top: 2px dashed var(--border-strong);
+	}
+
+	[data-kind='joined'] .tie {
+		border-top-style: solid;
+		border-top-color: var(--text-primary);
+	}
+
+	[data-kind='outsider'] .tie,
+	[data-kind='unknown'] .tie {
+		opacity: 0.45;
+	}
+
+	.mark {
+		display: grid;
+		--logo-size: 44px;
+	}
+
+	h2 {
+		font-size: clamp(1.5rem, 5vw, 1.9rem);
+		line-height: 1.1;
+	}
+
+	p {
+		color: var(--text-secondary);
+	}
+
+	blockquote {
+		margin: 0;
+		padding-left: 12px;
+		color: var(--text-primary);
+		border-left: 3px solid var(--border-medium);
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+
+	.row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		margin-top: 4px;
+	}
+
+	.error {
+		color: var(--danger);
+	}
+</style>

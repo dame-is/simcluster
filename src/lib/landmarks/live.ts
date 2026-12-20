@@ -1,0 +1,211 @@
+import { asset } from '$app/paths';
+import {
+	BISK_COLLECTION,
+	mergeBuilds,
+	toBuild,
+	type BiskFile,
+	type BiskRecord,
+	type Build
+} from './bisk.ts';
+import {
+	artistBook,
+	hangingUri,
+	hangPieces,
+	threadPost,
+	type MuseumFile,
+	type ThreadPost
+} from './museum.ts';
+import type { PeopleFile } from './people.ts';
+import {
+	mergeCrowns,
+	parseCrown,
+	type Crown,
+	type PostRecord,
+	type TopChickenFile
+} from './topChicken.ts';
+
+/**
+ * The Landmarks' data: each room's file in static/landmarks/, read once a
+ * visit, topped up with whatever its source has published since the file
+ * was gathered. A top-up that fails leaves the file as it is: `live` says
+ * whether it worked.
+ */
+
+const APPVIEW = 'https://public.api.bsky.app/xrpc';
+
+export type Live<T> = T & { live: boolean };
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Json = Record<string, any>;
+
+async function getJson(url: string | URL): Promise<Json> {
+	const res = await fetch(url);
+	if (!res.ok) throw new Error(`${res.status}`);
+	return res.json();
+}
+
+/** A promise kept for the visit; a failed one is forgotten, so the next ask tries again. */
+function once<T>(make: () => Promise<T>): () => Promise<T> {
+	let pending: Promise<T> | undefined;
+	return () => {
+		if (!pending) {
+			pending = make();
+			pending.catch(() => (pending = undefined));
+		}
+		return pending;
+	};
+}
+
+const file = <T>(name: 'top-chicken' | 'museum' | 'bisk' | 'people') =>
+	getJson(asset(`landmarks/${name}.json`)).then(
+		(body) => body as T,
+		(error) => {
+			throw new Error(
+				`The room’s data didn’t load (${error instanceof Error ? error.message : error}).`
+			);
+		}
+	);
+
+async function topUp<T>(base: T, more: (base: T) => Promise<T>): Promise<Live<T>> {
+	try {
+		return { ...(await more(base)), live: true };
+	} catch {
+		return { ...base, live: false };
+	}
+}
+
+// ——— Top Chicken ———
+
+/** The crowns since the file, from the bot's own posts on Bluesky (newest first, a few pages at most). */
+async function newCrowns(base: TopChickenFile): Promise<TopChickenFile> {
+	const last = base.crowns.at(-1)?.at ?? '';
+	const found: Crown[] = [];
+	let cursor: string | undefined;
+	for (let page = 0; page < 4; page++) {
+		const url = new URL(`${APPVIEW}/app.bsky.feed.getAuthorFeed`);
+		url.searchParams.set('actor', base.bot);
+		url.searchParams.set('filter', 'posts_no_replies');
+		url.searchParams.set('limit', '50');
+		if (cursor) url.searchParams.set('cursor', cursor);
+		const body = await getJson(url);
+		const items = (body.feed ?? []) as Json[];
+		for (const item of items) {
+			if (item.reason || item.post?.author?.did !== base.bot) continue;
+			const crown = parseCrown(item.post.uri, item.post.record as PostRecord);
+			if (crown) found.push(crown);
+		}
+		const oldest = items.at(-1)?.post?.record?.createdAt;
+		cursor = body.cursor;
+		if (!cursor || !items.length || !oldest || oldest <= last) break;
+	}
+	return { ...base, crowns: mergeCrowns(base.crowns, found) };
+}
+
+export const loadTopChicken = once(async () =>
+	topUp(await file<TopChickenFile>('top-chicken'), newCrowns)
+);
+
+// ——— The museum ———
+
+/**
+ * The pieces hung in the open wing since the file: the thread below its last
+ * piece, read from the AppView, and Norvid's replies in it followed down.
+ */
+async function newPieces(base: MuseumFile): Promise<MuseumFile> {
+	const wing = base.wings.at(-1);
+	const last = wing?.pieces.at(-1);
+	if (!wing || !last) return base;
+	const artists = base.artists.map((a) => [...a] as typeof a);
+	const artistIndex = artistBook(artists);
+	const posts: ThreadPost[] = [];
+	let from = hangingUri(base, last);
+	for (let round = 0; round < 3; round++) {
+		const url = new URL(`${APPVIEW}/app.bsky.feed.getPostThread`);
+		url.searchParams.set('uri', from);
+		url.searchParams.set('depth', '60');
+		url.searchParams.set('parentHeight', '0');
+		const body = await getJson(url);
+		// Walk down the curator's own replies only; others' talk under a piece is not read.
+		let deepest: Json | null = null;
+		const walk = (node: Json, depth: number) => {
+			for (const reply of (node.replies ?? []) as Json[]) {
+				if (reply.post?.author?.did !== base.curator) continue;
+				posts.push(threadPost(reply.post));
+				if (!deepest || depth + 1 > deepest.depth)
+					deepest = { uri: reply.post.uri, depth: depth + 1 };
+				walk(reply, depth + 1);
+			}
+		};
+		walk(body.thread ?? {}, 0);
+		const end = deepest as Json | null;
+		if (!end || end.depth < 60) break;
+		from = end.uri;
+	}
+	const pieces = hangPieces(hangingUri(base, last), posts, base.curator, artistIndex);
+	if (!pieces.length) return base;
+	const known = new Set(wing.pieces.map((p) => p.r));
+	const fresh = pieces.filter((p) => !known.has(p.r));
+	return {
+		...base,
+		artists,
+		wings: [...base.wings.slice(0, -1), { ...wing, pieces: [...wing.pieces, ...fresh] }]
+	};
+}
+
+export const loadMuseum = once(async () => topUp(await file<MuseumFile>('museum'), newPieces));
+
+// ——— BiskBot ———
+
+async function pdsOf(did: string): Promise<string> {
+	const doc = await getJson(`https://plc.directory/${did}`);
+	const pds = (doc.service as Json[] | undefined)?.find((s) => s.id === '#atproto_pds');
+	if (!pds) throw new Error('no PDS');
+	return String(pds.serviceEndpoint).replace(/\/+$/, '');
+}
+
+/** The bot's records since the file, from its own repository, newest first until one the file has. */
+async function newBuilds(base: BiskFile): Promise<BiskFile> {
+	const pds = await pdsOf(base.bot);
+	const known = new Set(base.builds.map((b) => b.r));
+	const people = base.people.map((p) => [...p] as typeof p);
+	const index = new Map(
+		people.map(([did, handle], i) => [handle.includes('.') ? did : `${did} ${handle}`, i])
+	);
+	const person = ([did, handle]: [string, string]) => {
+		const key = handle.includes('.') ? did : `${did} ${handle}`;
+		let i = index.get(key);
+		if (i === undefined) {
+			i = people.push([did, handle]) - 1;
+			index.set(key, i);
+		}
+		return i;
+	};
+	const found: Build[] = [];
+	let cursor: string | undefined;
+	for (let page = 0; page < 4; page++) {
+		const url = new URL(`${pds}/xrpc/com.atproto.repo.listRecords`);
+		url.searchParams.set('repo', base.bot);
+		url.searchParams.set('collection', BISK_COLLECTION);
+		url.searchParams.set('limit', '25');
+		if (cursor) url.searchParams.set('cursor', cursor);
+		const body = await getJson(url);
+		const records = (body.records ?? []) as BiskRecord[];
+		let reached = false;
+		for (const record of records) {
+			// Only what is shown is kept: the brief and the rest of the record are dropped here.
+			if (known.has(record.uri.split('/').pop()!)) reached = true;
+			else {
+				const build = toBuild(record, person);
+				if (build) found.push(build);
+			}
+		}
+		cursor = body.cursor;
+		if (reached || !cursor || !records.length) break;
+	}
+	return { ...base, people, builds: mergeBuilds(base.builds, found) };
+}
+
+export const loadBisk = once(async () => topUp(await file<BiskFile>('bisk'), newBuilds));
+
+/** Pieces and builds by account, for the Directory (no top-up: the rooms show what is new). */
+export const loadPeople = once(() => file<PeopleFile>('people'));

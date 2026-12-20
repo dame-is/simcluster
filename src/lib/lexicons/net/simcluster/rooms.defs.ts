@@ -8,6 +8,8 @@ import * as SimclusterReply from './reply.defs.ts';
 import * as SimclusterExperiment from './experiment.defs.ts';
 import * as SimclusterAnswer from './answer.defs.ts';
 import * as SimclusterPresence from './presence.defs.ts';
+import * as SimclusterDrawing from './drawing.defs.ts';
+import * as SimclusterNote from './note.defs.ts';
 import * as SimclusterThread from './thread.defs.ts';
 import * as SimclusterScore from './score.defs.ts';
 import * as SimclusterVote from './vote.defs.ts';
@@ -18,7 +20,7 @@ type $nsid = typeof $nsid;
 
 export { $nsid };
 
-/** The shared rooms of the simcluster site: chat, forum, lab, arcade, icebreakers, and who is where. One per group: the group creates it, and its members write to it. */
+/** The shared rooms of the simcluster site: chat, forum, lab, arcade, icebreakers, the whiteboard, and who is where. One per group: the group creates it, and its members write to it. */
 const main = /*#__PURE__*/ l.space('literal:self', $nsid, [
 	/*#__PURE__*/ l.typedRef(() => SimclusterMessage.main),
 	/*#__PURE__*/ l.typedRef(() => SimclusterThread.main),
@@ -27,7 +29,9 @@ const main = /*#__PURE__*/ l.space('literal:self', $nsid, [
 	/*#__PURE__*/ l.typedRef(() => SimclusterVote.main),
 	/*#__PURE__*/ l.typedRef(() => SimclusterScore.main),
 	/*#__PURE__*/ l.typedRef(() => SimclusterAnswer.main),
-	/*#__PURE__*/ l.typedRef(() => SimclusterPresence.main)
+	/*#__PURE__*/ l.typedRef(() => SimclusterPresence.main),
+	/*#__PURE__*/ l.typedRef(() => SimclusterDrawing.main),
+	/*#__PURE__*/ l.typedRef(() => SimclusterNote.main)
 ]);
 
 export { main };

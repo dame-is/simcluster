@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FLOOR, ROOMS, roomForPath, type Cells } from './rooms.ts';
+import { FLOOR, ROOMS, roomForPath, SUBROOMS, subroomForPath, type Cells } from './rooms.ts';
 
 const overlap = (a: Cells, b: Cells) =>
 	a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -54,5 +54,23 @@ describe('roomForPath', () => {
 		expect(roomForPath('/arcade/circle')?.id).toBe('arcade');
 		expect(roomForPath('/')).toBeNull();
 		expect(roomForPath('/nowhere')).toBeNull();
+	});
+});
+
+describe('subroomForPath', () => {
+	it('finds the room inside a room that a path is in', () => {
+		expect(subroomForPath('/landmarks/museum')?.id).toBe('museum');
+		expect(subroomForPath('/landmarks/museum/')?.id).toBe('museum');
+		expect(subroomForPath('/landmarks/top-chicken')?.id).toBe('top-chicken');
+		expect(subroomForPath('/landmarks')).toBeNull();
+		expect(subroomForPath('/landmarks/nowhere')).toBeNull();
+		expect(subroomForPath('/museum')).toBeNull();
+	});
+
+	it('puts every inner room under its room', () => {
+		for (const sub of SUBROOMS) {
+			expect(sub.path.startsWith(`/${sub.parent}/`)).toBe(true);
+			expect(roomForPath(sub.path)?.id).toBe(sub.parent);
+		}
 	});
 });

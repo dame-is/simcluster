@@ -22,7 +22,9 @@
 							"lab",
 							"arcade",
 							"icebreakers",
-							"directory"
+							"directory",
+							"whiteboard",
+							"landmarks"
 						]
 					},
 					"updatedAt": {

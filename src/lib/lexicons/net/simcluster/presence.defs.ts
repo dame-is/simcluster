@@ -23,6 +23,8 @@ type Main = {
 		| 'arcade'
 		| 'icebreakers'
 		| 'directory'
+		| 'whiteboard'
+		| 'landmarks'
 		| l.UnknownString;
 	updatedAt: l.DatetimeString;
 };
@@ -45,7 +47,9 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 				'lab',
 				'arcade',
 				'icebreakers',
-				'directory'
+				'directory',
+				'whiteboard',
+				'landmarks'
 			];
 		}>({ maxLength: 64 }),
 		updatedAt: /*#__PURE__*/ l.string({ format: 'datetime' })
