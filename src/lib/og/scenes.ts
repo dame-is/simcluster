@@ -587,6 +587,52 @@ function targets(t: Tone): string {
 	);
 }
 
+/** Typing speed: lines of words, the ones typed gone quiet and the one in hand marked, the time left, and the field they go into. */
+function typing(t: Tone): string {
+	const rows = [
+		[58, 34, 82, 46, 70, 40],
+		[40, 76, 58, 90, 46],
+		[66, 44, 84, 38, 60, 48]
+	];
+	let out = panel(t, 0, 0, SCENE_W, SCENE_H);
+	rows.forEach((row, r) => {
+		const y = 46 + r * 52;
+		let x = 35;
+		row.forEach((w, i) => {
+			// The first line and the start of the second have been typed; the third word of the second is in hand.
+			const hand = r === 1 && i === 2;
+			const done = r === 0 || (r === 1 && i < 2);
+			if (hand) {
+				out +=
+					box(x - 8, y - 11, w + 16, 38, { fill: t.soft, r: 4 }) +
+					bar(x, y, 30, 16, t.ink) +
+					rule(x + 34, y - 5, x + 34, y + 21, t.ink, 2.5) +
+					bar(x + 38, y, w - 38, 16, t.strong);
+			} else {
+				out += bar(x, y, w, 16, done ? t.soft : t.strong);
+			}
+			x += w + 14;
+		});
+	});
+	out +=
+		box(35, 206, 410, 8, { fill: t.faint, r: 4 }) +
+		box(35, 206, 250, 8, { fill: t.ink, r: 4 }) +
+		box(35, 240, 410, 62, { fill: t.paper, stroke: t.strong, line: 2, r: 4 }) +
+		bar(55, 263, 30, 16, t.soft) +
+		rule(92, 257, 92, 285, t.ink, 2.5);
+	for (let i = 0; i < 5; i++) {
+		const kept = i < 3;
+		out += box(35 + i * 84, 334, 74, 50, {
+			fill: t.paper,
+			stroke: kept ? t.strong : t.edge,
+			line: 1.5,
+			r: 3
+		});
+		if (kept) out += bar(50 + i * 84, 354, 44, 10, t.strong);
+	}
+	return out;
+}
+
 /* ---------- The pages that are not rooms ---------- */
 
 /** About: the mark, which is the simcluster in small, eleven accounts in three communities. */
@@ -793,6 +839,7 @@ const SCENES: Record<Exclude<Scene, 'home' | 'map' | 'account'>, (t: Tone) => st
 	seconds,
 	numbers,
 	targets,
+	typing,
 	about,
 	group,
 	settings,
