@@ -1,7 +1,7 @@
 /**
  * The few shapes every share card is drawn from: boxes, rules, the drawn
  * grid, the site's mark, and the small signs the site already uses (the
- * padlock, the way in, the crown).
+ * padlock and the crown).
  */
 
 import { readFileSync } from 'node:fs';
@@ -76,23 +76,19 @@ export function grid(
 	ground: string,
 	area: { x: number; y: number; w: number; h: number },
 	cell: number,
-	options: { every?: number; ox?: number; oy?: number; strength?: number } = {}
+	every = 0
 ): string {
-	const { every = 0, ox = 0, oy = 0, strength = 1 } = options;
-	const fine = over(`rgba(${set['grid-rgb']}, ${Number(set['grid-alpha']) * strength})`, ground);
+	const fine = over(`rgba(${set['grid-rgb']}, ${set['grid-alpha']})`, ground);
 	const strong = over(set['grid-line-strong'], ground);
 	let light = '';
 	let heavy = '';
-	const first = (from: number, start: number) => Math.ceil((from - start) / cell);
-	for (let i = first(area.x, ox); ox + i * cell <= area.x + area.w; i++) {
-		const x = n(Math.round(ox + i * cell) + 0.5);
-		const d = `M${x} ${n(area.y)}V${n(area.y + area.h)}`;
+	for (let i = Math.ceil(area.x / cell); i * cell <= area.x + area.w; i++) {
+		const d = `M${n(Math.round(i * cell) + 0.5)} ${n(area.y)}V${n(area.y + area.h)}`;
 		if (every && i % every === 0) heavy += d;
 		else light += d;
 	}
-	for (let j = first(area.y, oy); oy + j * cell <= area.y + area.h; j++) {
-		const y = n(Math.round(oy + j * cell) + 0.5);
-		const d = `M${n(area.x)} ${y}H${n(area.x + area.w)}`;
+	for (let j = Math.ceil(area.y / cell); j * cell <= area.y + area.h; j++) {
+		const d = `M${n(area.x)} ${n(Math.round(j * cell) + 0.5)}H${n(area.x + area.w)}`;
 		if (every && j % every === 0) heavy += d;
 		else light += d;
 	}
@@ -142,19 +138,6 @@ export const crown = (x: number, y: number, size: number, fill: string) =>
 		size / 16,
 		`<path d="M1 3.5 4.5 7 8 1.5 11.5 7 15 3.5 13.5 11h-11Z" fill="${fill}"/>`
 	);
-
-/** The way in: the arrow on a room's tile, on a filled square `size` across. */
-export function wayIn(x: number, y: number, size: number, fill: string, on: string, r = 3): string {
-	return (
-		box(x, y, size, size, { fill, r }) +
-		place(
-			x + size / 2 - (8 * size) / 30,
-			y + size / 2 - (8 * size) / 30,
-			size / 30,
-			`<path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5" fill="none" stroke="${on}" stroke-width="1.6"/>`
-		)
-	);
-}
 
 /* ---------- The mark ---------- */
 
@@ -219,28 +202,6 @@ export const markInks = (set: Inks) => ({
 	inks: [set['data-1'], set['data-2'], set['data-3']] as [string, string, string],
 	tie: set['text-primary']
 });
-
-/**
- * A sheet raised off the page, with the shadow the site puts under whatever
- * pops up (--shadow-pop): a box, and the soft dark under it.
- */
-export function raised(
-	x: number,
-	y: number,
-	w: number,
-	h: number,
-	style: Look,
-	shadow: string,
-	depth = 1
-): string {
-	const id = `shadow-${[x, y, w, h].map((v) => Math.round(v)).join('-')}`;
-	return (
-		`<filter id="${id}" x="-20%" y="-20%" width="140%" height="150%">` +
-		`<feDropShadow dx="0" dy="${n(14 * depth)}" stdDeviation="${n(18 * depth)}" flood-color="${shadow}" flood-opacity="0.2"/></filter>` +
-		`<g filter="url(#${id})">${box(x, y, w, h, { fill: style.fill, r: style.r })}</g>` +
-		box(x, y, w, h, { ...style, fill: 'none' })
-	);
-}
 
 /** A whole card: its drawing, on a ground. */
 export const card = (ground: string, inner: string) =>

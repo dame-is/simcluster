@@ -1,7 +1,7 @@
 /**
- * The parts more than one direction of card uses: the page's name set as
- * large as it fits, the site's mark with its name beside it, and the line
- * that says who a room is for.
+ * The parts a card is put together from: the page's name set as large as
+ * it fits, its line, the site's mark with its name beside it, the line that
+ * says a room is for members, and what the saved list says about an account.
  */
 
 import { TIER_NAME, type Member } from '#lib/directory/members.ts';
@@ -51,11 +51,11 @@ export type Headline = {
 	size: number;
 	least: number;
 	fill: string;
-	face?: Face;
-	/** How many lines it may take. */
-	lines?: number;
-	anchor?: 'start' | 'middle';
 };
+
+/** The face a page's name is set in, and how many lines it may take. */
+const NAME_FACE: Face = 'display';
+const NAME_LINES = 3;
 
 /**
  * A page's name, as large as fits: on one line where that is no smaller
@@ -67,8 +67,8 @@ export function headline(
 	text: string,
 	o: Headline
 ): { svg: string; size: number; bottom: number; lines: string[] } {
-	const face = o.face ?? 'display';
-	const most = o.lines ?? 3;
+	const face = NAME_FACE;
+	const most = NAME_LINES;
 	let size = o.size;
 	let lines = [text];
 	const fits = (at: number) => {
@@ -78,7 +78,7 @@ export function headline(
 			: null;
 	};
 	const whole = width(text, face, o.size);
-	if (whole > o.max && (o.size * o.max) / whole < o.size * 0.75 && most > 1) {
+	if (whole > o.max && (o.size * o.max) / whole < o.size * 0.75) {
 		// Broken: the largest size at which it takes no more lines than it may.
 		for (size = o.size; size >= o.least; size -= 2) {
 			const tried = fits(size);
@@ -105,16 +105,7 @@ export function headline(
 	const cap = capHeight(face, size);
 	const leading = size * 1.02;
 	const svg = lines
-		.map((line, i) =>
-			write(line, {
-				x: o.x,
-				y: o.y + cap + i * leading,
-				face,
-				size,
-				fill: o.fill,
-				anchor: o.anchor
-			})
-		)
+		.map((line, i) => write(line, { x: o.x, y: o.y + cap + i * leading, face, size, fill: o.fill }))
 		.join('');
 	return { svg, size, bottom: o.y + cap + (lines.length - 1) * leading, lines };
 }
@@ -129,9 +120,6 @@ export type Passage = {
 	/** The sizes it may be set at, largest first. */
 	sizes: number[];
 	fill: string;
-	face?: Face;
-	/** How many lines it may take, where that is fewer than there is room for. */
-	most?: number;
 };
 
 /**
@@ -140,10 +128,10 @@ export type Passage = {
  * smallest and cut short. Returns the drawing and where its last baseline is.
  */
 export function passage(text: string, o: Passage): { svg: string; end: number } {
-	const face = o.face ?? 'sans';
+	const face: Face = 'sans';
 	for (const [i, size] of o.sizes.entries()) {
 		const leading = Math.round(size * 1.39);
-		const room = Math.max(1, Math.min(o.most ?? 6, Math.floor((o.until - o.y) / leading) + 1));
+		const room = Math.max(1, Math.floor((o.until - o.y) / leading) + 1);
 		const lines = wrap(text, face, size, o.max);
 		if (lines.length <= room || i === o.sizes.length - 1) {
 			return block(
@@ -157,65 +145,36 @@ export function passage(text: string, o: Passage): { svg: string; end: number } 
 }
 
 /** The site's mark with its name beside it, as the band of a card in the Directory has them. */
-export function lockup(
-	set: Inks,
-	x: number,
-	y: number,
-	size: number,
-	colours: { inks: [string, string, string]; tie: string; name: string } = {
-		...markInks(set),
-		name: set['text-primary']
-	},
-	lit?: number
-): string {
+export function lockup(set: Inks, x: number, y: number, size: number): string {
 	const type = size * 0.62;
 	return (
-		mark(x, y, size, colours, lit) +
+		mark(x, y, size, markInks(set)) +
 		write(SITE_NAME, {
 			x: x + size * 1.22,
 			y: y + size / 2 + capHeight('display', type) / 2,
 			face: 'display',
 			size: type,
-			fill: colours.name
+			fill: set['text-primary']
 		})
 	);
 }
-
-/** How wide a lockup is, for setting one from the right. */
-export const lockupWidth = (size: number) => size * 1.22 + width(SITE_NAME, 'display', size * 0.62);
 
 /**
  * Who a room is for, where it is for members: "Members only" with the
  * padlock, as Home says it on a room's tile. A page anyone may open says
  * nothing: being open is not something to call out. Returns nothing for one.
  */
-export function standing(
-	card: Card,
-	x: number,
-	y: number,
-	size: number,
-	fill: string,
-	anchor: 'start' | 'end' = 'start'
-): string {
+export function standing(card: Card, x: number, y: number, size: number, fill: string): string {
 	if (card.open) return '';
-	const words = 'Members only';
-	const sign = size * 1.25;
-	const left = anchor === 'end' ? x - sign - width(words, 'mono', size) : x;
 	return (
-		lock(left - size * 0.12, y - size * 0.98, size * 1.12, fill) +
-		write(words, { x: left + sign, y, face: 'mono', size, fill })
+		lock(x - size * 0.12, y - size * 0.98, size * 1.12, fill) +
+		write('Members only', { x: x + size * 1.25, y, face: 'mono', size, fill })
 	);
 }
 
 /** A label in small capitals, as a field on a card in the Directory is labelled. */
-export const label = (
-	text: string,
-	x: number,
-	y: number,
-	size: number,
-	fill: string,
-	anchor: 'start' | 'end' | 'middle' = 'start'
-) => write(text.toUpperCase(), { x, y, face: 'monoBold', size, fill, tracking: 0.07, anchor });
+export const label = (text: string, x: number, y: number, size: number, fill: string) =>
+	write(text.toUpperCase(), { x, y, face: 'monoBold', size, fill, tracking: 0.07 });
 
 /* ---------- An account ---------- */
 

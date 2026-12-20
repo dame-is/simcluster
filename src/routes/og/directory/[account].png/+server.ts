@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { dev } from '$app/env';
 import { accountCard } from '#lib/og/cards.ts';
-import { LOOK, lookNamed, renderCard } from '#lib/og/render.ts';
+import { renderCard, SHADE, shadeNamed } from '#lib/og/render.ts';
 import { world } from '#lib/og/world.ts';
 import type { EntryGenerator, RequestHandler } from './$types';
 
@@ -15,8 +15,8 @@ export const entries: EntryGenerator = () =>
 export const GET: RequestHandler = ({ params, url }) => {
 	const member = world().bySlug.get(params.account.toLowerCase());
 	if (!member) error(404, 'No such account');
-	const look = dev ? lookNamed(url.searchParams.get('look')) : LOOK;
-	return new Response(renderCard(accountCard(member), look) as BodyInit, {
+	const shade = dev ? shadeNamed(url.searchParams.get('shade')) : SHADE;
+	return new Response(renderCard(accountCard(member), shade) as BodyInit, {
 		headers: { 'content-type': 'image/png' }
 	});
 };

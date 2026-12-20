@@ -5,10 +5,11 @@
  * discs in the room's colour where its lines and its people will be (the
  * bones in src/app.css). A card's scene is that idea made into a picture:
  * the chat as lines of talk, the forum as a list of threads, the Directory
- * as cards. Nothing in one is real content. There are no names, no posts
- * and no numbers, since the site has no sample content anywhere else
- * either. The two that are real are the Map, which is the saved graph
- * drawn by the Map room's own code, and an account's place on it.
+ * as cards. Nothing in one is made up to look like content. There are no
+ * names, no posts and no numbers, since the site has no sample content
+ * anywhere else either. What is real is what the site itself holds: the
+ * Map, which is the saved graph drawn by the Map room's own code, an
+ * account's place on it, Home's floor, and the landmarks' names.
  *
  * Every scene is drawn in a box SCENE_W by SCENE_H and placed by whatever
  * uses it.
@@ -22,7 +23,7 @@ import { SITE_NAME } from '#lib/site.ts';
 import type { Card, Scene } from './cards.ts';
 import { box, crown, disc, grid, mark, markInks, n, path, place, rule, within } from './draw.ts';
 import { mix, type Inks } from './inks.ts';
-import { plan, planSize } from './plan.ts';
+import { plan, PLAN_ROOMS } from './plan.ts';
 import { write } from './type.ts';
 import { world } from './world.ts';
 
@@ -80,19 +81,19 @@ function chat(t: Tone): string {
 		[0, 84, [290]],
 		[3, 70, [220, 300]]
 	];
-	let out = '';
-	let y = 4;
+	let out = panel(t, 0, 0, SCENE_W, SCENE_H);
+	let y = 20;
 	for (const [who, name, text] of lines) {
-		out += person(t, 20, y + 18, 18, who) + bar(52, y + 2, name, 10, t.strong);
-		text.forEach((w, i) => (out += bar(52, y + 22 + i * 20, w, 12, t.soft)));
-		y += 44 + text.length * 20;
+		out += person(t, 38, y + 18, 18, who) + bar(70, y + 2, name, 10, t.strong);
+		text.forEach((w, i) => (out += bar(70, y + 22 + i * 20, w, 12, t.soft)));
+		y += 40 + text.length * 20;
 	}
 	return (
 		out +
-		panel(t, 0, 356, SCENE_W, 60) +
-		bar(18, 380, 150, 12, t.soft) +
-		box(390, 368, 74, 36, { fill: t.ink, r: 3 }) +
-		bar(408, 382, 38, 8, t.on)
+		rule(1, 356, SCENE_W - 1, 356, t.edge, 1.5) +
+		bar(20, 383, 150, 12, t.soft) +
+		box(388, 370, 74, 36, { fill: t.ink, r: 3 }) +
+		bar(406, 384, 38, 8, t.on)
 	);
 }
 
@@ -229,6 +230,45 @@ function icebreakers(t: Tone): string {
 	return out;
 }
 
+/** Two polls: the question, who asked it, and each answer with the share of the votes it has. */
+function polls(t: Tone): string {
+	const poll = (
+		y: number,
+		h: number,
+		who: number,
+		question: number,
+		answers: [number, number][]
+	) => {
+		let out =
+			panel(t, 0, y, SCENE_W, h) +
+			bar(20, y + 22, question, 15, t.strong) +
+			person(t, 30, y + 60, 10, who) +
+			bar(48, y + 56, 104, 9, t.soft);
+		answers.forEach(([share, name], i) => {
+			const top = y + 82 + i * 38;
+			// The answer in front is filled in the room's ink, as the one that won is.
+			const first = i === 0;
+			out +=
+				box(20, top, 440, 30, { fill: t.faint, r: 3 }) +
+				box(20, top, 440 * share, 30, { fill: first ? t.ink : t.soft, r: 3 }) +
+				bar(32, top + 10, name, 10, first ? t.on : t.strong) +
+				bar(418, top + 10, 30, 10, t.strong);
+		});
+		return out + bar(20, y + h - 26, 118, 9, t.soft);
+	};
+	return (
+		poll(0, 236, 2, 316, [
+			[0.58, 132],
+			[0.27, 84],
+			[0.15, 40]
+		]) +
+		poll(252, 168, 0, 244, [
+			[0.64, 150],
+			[0.36, 96]
+		])
+	);
+}
+
 /** The Directory's cards: the mark lit where the account is, its number, its picture, its name. */
 function directory(t: Tone): string {
 	let out = '';
@@ -277,6 +317,31 @@ function whiteboard(t: Tone): string {
 			.map((i) => box(164 + i * 40, 372, 24, 24, { fill: i ? t.soft : t.ink, r: 3 }))
 			.join('')
 	);
+}
+
+/** The board's asks: what each one wants, who asked and where it lives, and how far along it is. */
+function rainshare(t: Tone): string {
+	const titles = [286, 214, 318, 190];
+	let out = '';
+	titles.forEach((w, i) => {
+		const y = i * 109;
+		// The first is open and wears the room's ink. The rest are taken or done.
+		const open = i === 0;
+		out +=
+			panel(t, 0, y, SCENE_W, 93) +
+			bar(20, y + 22, w, 14, t.strong) +
+			person(t, 30, y + 63, 10, i + 1) +
+			bar(48, y + 59, 92, 9, t.soft) +
+			bar(152, y + 59, 64 + (i % 2) * 28, 9, t.soft) +
+			box(366, y + 30, 94, 32, {
+				fill: open ? t.ink : t.paper,
+				stroke: open ? t.ink : t.edge,
+				line: 1.5,
+				r: 16
+			}) +
+			bar(386, y + 41, 54, 10, open ? t.on : t.soft);
+	});
+	return out;
 }
 
 /** The three landmarks, as they stand on the Landmarks room's front: each a door in its own ink. */
@@ -438,6 +503,43 @@ function group(t: Tone): string {
 	return out;
 }
 
+/** Settings: who sees where you are, then the look of the site, light or dark and the palette it wears. */
+function settings(t: Tone): string {
+	let out =
+		panel(t, 0, 0, SCENE_W, 104) +
+		bar(20, 22, 196, 14, t.strong) +
+		bar(20, 52, 400, 10, t.soft) +
+		bar(20, 72, 268, 10, t.soft) +
+		panel(t, 0, 120, SCENE_W, 300) +
+		bar(20, 142, 132, 14, t.strong);
+	// System, light or dark: the one that is on is tinted.
+	for (let i = 0; i < 3; i++) {
+		const x = 20 + i * 148;
+		out +=
+			box(x, 172, 144, 34, {
+				fill: i ? t.paper : t.soft,
+				stroke: i ? t.edge : t.strong,
+				line: 1.5,
+				r: 3
+			}) + bar(x + 46, 184, 52, 10, i ? t.soft : t.strong);
+	}
+	// The palettes, each a row of its four inks. The site's own is the one picked.
+	const rows = [
+		t.people,
+		...[62, 40, 24].map((share) => [16, 9, -4, -12].map((d) => mix(t.ink, share + d, t.paper)))
+	];
+	rows.forEach((row, i) => {
+		const y = 220 + i * 48;
+		if (!i) out += box(12, y, 456, 44, { fill: t.faint, stroke: t.edge, line: 1.5, r: 3 });
+		out += box(20, y + 6, 70, 32, { fill: t.paper, stroke: t.edge, line: 1.5, r: 3 });
+		row.forEach((ink, k) => (out += box(27 + k * 15, y + 12, 11, 20, { fill: ink, r: 1.5 })));
+		out +=
+			bar(104, y + 10, [84, 132, 100, 124][i], 11, t.strong) +
+			bar(104, y + 28, [210, 180, 196, 150][i], 8, t.soft);
+	});
+	return out;
+}
+
 /* ---------- The map ---------- */
 
 /**
@@ -447,7 +549,7 @@ function group(t: Tone): string {
  * community stronger, the finer ones it is in stronger again, and a ring
  * round its own place.
  */
-export function mapScene(t: Tone, w: number, h: number, member?: Member): string {
+function mapScene(t: Tone, w: number, h: number, member?: Member): string {
 	const { directory, ground } = world();
 	if (!ground) return '';
 	const edge = 14;
@@ -506,22 +608,33 @@ export function mapScene(t: Tone, w: number, h: number, member?: Member): string
 	return `<g transform="translate(${n(ox)} ${n(oy)}) scale(${n(scale)})">${out}</g>`;
 }
 
-/** Home: the floor, every room in its tint. */
-function home(t: Tone): string {
-	const cell = SCENE_W / 36;
-	return plan({ x: 0, y: (SCENE_H - planSize(cell).h) / 2, cell, set: t.set });
+/**
+ * Home: the floor, every room in its tint, as large as fits a box w by h
+ * and in the middle of it. The clear cell round the floor's edge is left
+ * off, so it is the rooms that fill the box.
+ */
+function floor(t: Tone, w: number, h: number): string {
+	const cell = Math.min(w / PLAN_ROOMS.w, h / PLAN_ROOMS.h);
+	return plan({
+		x: (w - PLAN_ROOMS.w * cell) / 2 - PLAN_ROOMS.x * cell,
+		y: (h - PLAN_ROOMS.h * cell) / 2 - PLAN_ROOMS.y * cell,
+		cell,
+		set: t.set,
+		names: true
+	});
 }
 
-const SCENES: Record<Exclude<Scene, 'map' | 'account'>, (t: Tone) => string> = {
-	home,
+const SCENES: Record<Exclude<Scene, 'home' | 'map' | 'account'>, (t: Tone) => string> = {
 	chat,
 	feed,
 	forum,
 	lab,
 	arcade,
 	icebreakers,
+	polls,
 	directory,
 	whiteboard,
+	rainshare,
 	landmarks,
 	'top-chicken': topChicken,
 	museum,
@@ -529,19 +642,21 @@ const SCENES: Record<Exclude<Scene, 'map' | 'account'>, (t: Tone) => string> = {
 	circle,
 	reaction,
 	about,
-	group
+	group,
+	settings
 };
 
 /** Whether a card's scene is the map, which is drawn to the size it is given and has no panel of its own. */
 export const isMap = (card: Card) => card.scene === 'map' || card.scene === 'account';
 
 /**
- * A card's scene in a box w by h with its top left at 0, 0. The map is
- * drawn to the box. The rest are drawn at their own size and made to fit,
- * in the middle of it.
+ * A card's scene in a box w by h with its top left at 0, 0. The map and
+ * Home's floor are drawn to the box. The rest are drawn at their own size
+ * and made to fit, in the middle of it.
  */
 export function scene(card: Card, t: Tone, w = SCENE_W, h = SCENE_H): string {
 	if (card.scene === 'map' || card.scene === 'account') return mapScene(t, w, h, card.member);
+	if (card.scene === 'home') return floor(t, w, h);
 	const scale = Math.min(w / SCENE_W, h / SCENE_H);
 	return place((w - SCENE_W * scale) / 2, (h - SCENE_H * scale) / 2, scale, SCENES[card.scene](t));
 }

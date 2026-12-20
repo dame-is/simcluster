@@ -14,7 +14,7 @@ import {
 } from './cards.ts';
 import { inks, type Shade } from './inks.ts';
 import { standing } from './parts.ts';
-import { drawCard, LOOK, lookNamed, renderCard, type Direction } from './render.ts';
+import { drawCard, renderCard, SHADE, shadeNamed } from './render.ts';
 import { imagePath, shareTags, withTags } from './tags.ts';
 import { world } from './world.ts';
 
@@ -22,7 +22,7 @@ import { world } from './world.ts';
  * Every page has a share card: a picture, a title and a line for wherever a
  * link to it is posted. These keep that true as pages are added, keep the
  * tags pointing at pictures that are really made, and draw every card in
- * every look, which is also what finds a letter the fonts cannot set.
+ * light and in dark, which is also what finds a letter the fonts cannot set.
  */
 
 /** Every page the site has, as its address: one for each +page.svelte under src/routes. */
@@ -34,7 +34,6 @@ function pages(dir = 'src/routes', path = ''): string[] {
 	return found;
 }
 
-const DIRECTIONS: Direction[] = ['floor', 'ink', 'tile', 'card'];
 const SHADES: Shade[] = ['light', 'dark'];
 const { directory, bySlug } = world();
 
@@ -153,25 +152,20 @@ describe('the tags in a page’s head', () => {
 });
 
 describe('the pictures', () => {
-	it('draws every card in every look', () => {
+	it('draws every card, in light and in dark', () => {
 		const accounts = hardest.map(accountCard);
-		for (const direction of DIRECTIONS) {
-			for (const shade of SHADES) {
-				for (const card of [...CARDS, ...accounts]) {
-					const svg = drawCard(card, { direction, shade });
-					expect(svg, `${card.image} as ${direction}, ${shade}`).toMatch(
-						/^<svg[^>]+viewBox="0 0 1200 630"/
-					);
-					expect(svg).not.toContain('NaN');
-					expect(svg).not.toContain('undefined');
-				}
+		for (const shade of SHADES) {
+			for (const card of [...CARDS, ...accounts]) {
+				const svg = drawCard(card, shade);
+				expect(svg, `${card.image}, ${shade}`).toMatch(/^<svg[^>]+viewBox="0 0 1200 630"/);
+				expect(svg).not.toContain('NaN');
+				expect(svg).not.toContain('undefined');
 			}
 		}
 	});
 
-	it('wears a look there is, in colours the palette has', () => {
-		expect(DIRECTIONS).toContain(LOOK.direction);
-		expect(SHADES).toContain(LOOK.shade);
+	it('wears a shade there is, in colours the palette has', () => {
+		expect(SHADES).toContain(SHADE);
 		for (const shade of SHADES) {
 			const set = inks(shade);
 			for (const card of CARDS) {
@@ -181,11 +175,11 @@ describe('the pictures', () => {
 		}
 	});
 
-	it('finds a look by name, and falls back to its own', () => {
-		expect(lookNamed('ink')).toEqual({ direction: 'ink', shade: 'light' });
-		expect(lookNamed('tile-dark')).toEqual({ direction: 'tile', shade: 'dark' });
-		expect(lookNamed('nothing')).toBe(LOOK);
-		expect(lookNamed(null)).toBe(LOOK);
+	it('finds a shade by name, and falls back to its own', () => {
+		expect(shadeNamed('dark')).toBe('dark');
+		expect(shadeNamed('light')).toBe('light');
+		expect(shadeNamed('nothing')).toBe(SHADE);
+		expect(shadeNamed(null)).toBe(SHADE);
 	});
 
 	it('makes a PNG 1200 by 630', () => {

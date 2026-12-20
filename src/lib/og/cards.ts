@@ -19,7 +19,8 @@ import { OPEN_ROOMS, ROOMS, SUBROOMS, type RoomId, type SubroomId } from '#lib/r
 import { SITE_LINE, SITE_NAME } from '#lib/site.ts';
 
 /** Which drawing a card carries: one for Home, one for each room and each thing inside one, one for an account. */
-export type Scene = 'home' | RoomId | SubroomId | GameId | 'about' | 'group' | 'account';
+export type Scene =
+	'home' | RoomId | SubroomId | GameId | 'about' | 'group' | 'settings' | 'account';
 
 export type Card = {
 	/** The page's address on the site. */
@@ -60,7 +61,7 @@ export const HOME_CARD: Card = {
 	line: SITE_LINE,
 	title: SITE_NAME,
 	description: SITE_LINE,
-	alt: `The ${SITE_NAME} site’s floor plan: ten rooms set round the site’s mark.`,
+	alt: `The ${SITE_NAME} site’s floor plan: ${ROOMS.length} rooms set round the site’s mark.`,
 	within: null,
 	room: null,
 	ink: 'text-primary',
@@ -123,7 +124,11 @@ const GAME_CARDS: Card[] = (Object.keys(GAMES) as GameId[]).map((id) => {
 	};
 });
 
-/** The two pages off Home that are not rooms. Their lines are their own pages' descriptions. */
+/** What Settings holds, from its own headings: the page has no description to take a line from. */
+const SETTINGS_LINE =
+	'Who sees where you are, how the site looks, and which app Bluesky links open in. Kept in your browser, and in your own account once you sign in.';
+
+/** The pages off Home that are not rooms. About and the group say what their own pages' descriptions say. */
 const PAGE_CARDS: Card[] = [
 	{
 		path: '/about',
@@ -154,6 +159,21 @@ const PAGE_CARDS: Card[] = [
 		ink: 'text-primary',
 		on: 'bg-primary',
 		scene: 'group',
+		open: true
+	},
+	{
+		path: '/settings',
+		image: 'settings',
+		name: 'Settings',
+		line: SETTINGS_LINE,
+		title: titled('Settings'),
+		description: SETTINGS_LINE,
+		alt: `Settings on the ${SITE_NAME} site: who sees where you are, and how the site looks.`,
+		within: 'Yours',
+		room: null,
+		ink: 'text-primary',
+		on: 'bg-primary',
+		scene: 'settings',
 		open: true
 	}
 ];

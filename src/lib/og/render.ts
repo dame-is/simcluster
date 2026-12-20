@@ -5,43 +5,24 @@
 import { Resvg } from '@resvg/resvg-js';
 import type { Card } from './cards.ts';
 import { W } from './draw.ts';
-import { card as idCard } from './directions/card.ts';
-import { floor } from './directions/floor.ts';
-import { ink } from './directions/ink.ts';
-import { tile } from './directions/tile.ts';
-import { inks, type Inks, type Shade } from './inks.ts';
+import { inks, type Shade } from './inks.ts';
+import { tile } from './tile.ts';
 
-export type Direction = 'floor' | 'ink' | 'tile' | 'card';
-export type Look = { direction: Direction; shade: Shade };
+/** Whether the site's cards are drawn in the light palette or the dark one. */
+export const SHADE: Shade = 'light';
 
-const DIRECTIONS: Record<Direction, (card: Card, set: Inks, shade: Shade) => string> = {
-	floor,
-	ink,
-	tile,
-	card: idCard
-};
-
-/** The look the site's cards wear. */
-export const LOOK: Look = { direction: 'floor', shade: 'light' };
-
-/**
- * A look by name, as `?look=` gives it while the site is being worked on:
- * "ink", or "tile-dark". Anything else is the look the site wears.
- */
-export function lookNamed(name: string | null): Look {
-	const [direction, shade] = (name ?? '').split('-');
-	if (!(direction in DIRECTIONS)) return LOOK;
-	return { direction: direction as Direction, shade: shade === 'dark' ? 'dark' : 'light' };
-}
+/** A shade by name, as `?shade=` gives it while the site is being worked on. Anything but "light" or "dark" is the one the site's cards wear. */
+export const shadeNamed = (name: string | null): Shade =>
+	name === 'light' || name === 'dark' ? name : SHADE;
 
 /** A card's drawing, as SVG. */
-export function drawCard(card: Card, look: Look = LOOK): string {
-	return DIRECTIONS[look.direction](card, inks(look.shade), look.shade);
+export function drawCard(card: Card, shade: Shade = SHADE): string {
+	return tile(card, inks(shade));
 }
 
 /** A card's picture, as a PNG. */
-export function renderCard(card: Card, look: Look = LOOK): Uint8Array {
-	const svg = drawCard(card, look);
+export function renderCard(card: Card, shade: Shade = SHADE): Uint8Array {
+	const svg = drawCard(card, shade);
 	return new Resvg(svg, { fitTo: { mode: 'width', value: W }, font: { loadSystemFonts: false } })
 		.render()
 		.asPng();

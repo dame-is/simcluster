@@ -2,17 +2,29 @@
 
 A share card is what a link to the site shows when it is posted somewhere: a picture 1200 by 630, a title and a line. Every page has its own. Home's is also the one a page without a card would get.
 
-| Page                                 | Its card says                                                        | Picture                          |
-| ------------------------------------ | -------------------------------------------------------------------- | -------------------------------- |
-| Home                                 | The site's name and its line (`src/lib/site.ts`)                     | `/og/home.png`                   |
-| Each room                            | The room's name and blurb (`ROOMS` in `src/lib/rooms.ts`)            | `/og/<room>.png`                 |
-| Each landmark                        | Its name and blurb (`SUBROOMS`), under "Landmarks"                   | `/og/landmarks-<landmark>.png`   |
-| Each game                            | Its name and what it is (`GAMES` in `src/lib/arcade/board.ts`)       | `/og/arcade-<game>.png`          |
-| About, The group                     | The page's heading and a line about it                               | `/og/about.png`, `/og/group.png` |
-| Each account's page in the Directory | The account's handle and what the saved list says about it           | `/og/directory/<account>.png`    |
-| `/oauth/callback`                    | Nothing. Signing in comes back there and nobody should be sent to it | None                             |
+| Page                                 | Its card says                                                        | Picture                        |
+| ------------------------------------ | -------------------------------------------------------------------- | ------------------------------ |
+| Home                                 | The site's name and its line (`src/lib/site.ts`)                     | `/og/home.png`                 |
+| Each room                            | The room's name and blurb (`ROOMS` in `src/lib/rooms.ts`)            | `/og/<room>.png`               |
+| Each landmark                        | Its name and blurb (`SUBROOMS`), under "Landmarks"                   | `/og/landmarks-<landmark>.png` |
+| Each game                            | Its name and what it is (`GAMES` in `src/lib/arcade/board.ts`)       | `/og/arcade-<game>.png`        |
+| About, The group, Settings           | The page's heading and a line about it                               | `/og/about.png` and so on      |
+| Each account's page in the Directory | The account's handle and what the saved list says about it           | `/og/directory/<account>.png`  |
+| `/oauth/callback`                    | Nothing. Signing in comes back there and nobody should be sent to it | None                           |
 
 A room for members says "Members only" with the padlock, as its tile on Home does. A page anyone can open says nothing about who it is for.
+
+## What a card looks like
+
+A card is the page's tile from Home, drawn large (`src/lib/og/tile.ts`). The tile wears the room's tint and its edge on the site's grid paper. The page's name and its line are on the left, with the mark and the site's name at the foot. On the right is a sketch of what is in the room.
+
+- A room for members is hatched, as its tile on Home is for someone who has not signed in.
+- A landmark or a game says which room it is in above its name, and a landmark wears its own ink.
+- Home, About, The group and Settings are not rooms. They stand on a white tile edged in ink, which is the square the mark has in the middle of the floor.
+- Home's card has the mark over the site's name, and the floor itself on the right with every room named. The name is not written a second time at the foot.
+- An account's tile wears its community's ink, and the sketch is the account's place on the map.
+
+The sketches are in `src/lib/og/scenes.ts`. They are bars and discs where a room's lines and people would be, like the bones a room shows while it loads. None holds a made-up name, post or number, because the site has no sample content anywhere else. What is real in them is what the site itself holds: the Map is the saved graph, Home's floor is drawn from the rooms' cells, Landmarks names its three landmarks, and The group shows the group's handle.
 
 ## How a card is made
 
@@ -39,44 +51,31 @@ The card is headed by the handle without an @. The title beside the picture is `
 
 A handle too long for one line breaks before a dot, and one too long for the lines it has is cut short with an ellipsis. An account with no handle is headed by its DID. There are four in the list today.
 
-## The looks
+## Light or dark
 
-There are four, each in light and dark. All four draw every card from the same `Card`, so changing look changes nothing else.
-
-| Look    | What it is                                                                                                   | File                             |
-| ------- | ------------------------------------------------------------------------------------------------------------ | -------------------------------- |
-| `floor` | Home with the page's room picked: the whole floor, the room in its ink, and a sheet beside it with the words | `src/lib/og/directions/floor.ts` |
-| `ink`   | The page's colour from edge to edge, its name as large as fits, the floor small in outline in a corner       | `src/lib/og/directions/ink.ts`   |
-| `tile`  | The room's tile from Home drawn large, with a sketch of what is inside it                                    | `src/lib/og/directions/tile.ts`  |
-| `card`  | The Directory's card for an account, given to every page                                                     | `src/lib/og/directions/card.ts`  |
-
-The one the site wears is `LOOK` in `src/lib/og/render.ts`:
+A link has one picture, whoever is looking at it, so a card cannot follow the reader's light or dark setting. The shade is chosen once, in `src/lib/og/render.ts`:
 
 ```ts
-export const LOOK: Look = { direction: 'floor', shade: 'light' };
+export const SHADE: Shade = 'light';
 ```
 
-Change that line and build. With `npm run dev` running, any picture can be seen in any look by adding `?look=` to its address, for example `http://127.0.0.1:5173/og/chat.png?look=ink` or `…/og/directory/dame.is.png?look=tile-dark`. A build ignores `?look=`.
-
-A link has one picture, whoever is looking at it, so a card cannot follow the reader's light or dark setting. The shade is chosen once, in `LOOK`.
-
-When a look has been chosen for good, the other three files in `src/lib/og/directions/` and their lines in `render.ts` can be deleted. The sketches of the rooms in `src/lib/og/scenes.ts` are only used by `tile`. The map in that file is used by all four, for an account's card.
+Change it to `'dark'` and build. With `npm run dev` running, either shade can be seen by adding `?shade=dark` or `?shade=light` to a picture's address, for example `http://127.0.0.1:5173/og/chat.png?shade=dark`. A build ignores `?shade=`.
 
 ## Adding a page
 
-A new room, landmark or game gets a card from its entry in the site's lists. `tile` needs a sketch for it, which is a function in `src/lib/og/scenes.ts` added to `SCENES`. TypeScript reports the one that is missing.
+A new room, landmark or game gets a card from its entry in the site's lists, and a room shows up on Home's card as soon as it has cells. It needs a sketch, which is a function in `src/lib/og/scenes.ts` added to `SCENES`. TypeScript reports the one that is missing.
 
-A page that is none of those needs an entry in `PAGE_CARDS` in `src/lib/og/cards.ts`. `src/lib/og/cards.test.ts` fails while a page under `src/routes` has no card and is not in `NO_CARD`.
+A page that is none of those needs an entry in `PAGE_CARDS` in `src/lib/og/cards.ts` and a sketch. `src/lib/og/cards.test.ts` fails while a page under `src/routes` has no card and is not in `NO_CARD`.
 
 ## What it costs
 
-Measured on one machine on 20 December 2026, with the `floor` look in light:
+Measured on one machine on 20 December 2026:
 
-- `npm run build` took about 22 seconds, up from about 5. It draws 555 pictures: 18 for Home, the rooms and the other pages, and 537 for the accounts.
-- The pictures come to about 70 MB in `build/`. A room's is 70 to 90 KB and an account's is 120 to 140 KB, most of which is the map.
+- `npm run build` took about 21 seconds. With the pictures' routes and the hook taken out it took about 6. It draws 558 pictures: 21 for Home, the rooms and the other pages, and 537 for the accounts.
+- The pictures come to about 57 MB in `build/og/`. A room's is 40 to 95 KB and an account's is 100 to 115 KB, most of which is the map.
 
 If that is more than the accounts' pages are worth, remove `src/routes/og/directory/` and have `accountCard` in `cards.ts` give `image: 'directory'`. Every account's link then shows the Directory's picture with its own title and line.
 
 ## Not yet tried
 
-The tags and pictures have been checked in the built files. They have not been tried against a live site: no link has been posted to Bluesky, Mastodon, Discord, Slack, iMessage or X to see what each one shows. Most of them keep the first picture they fetch for a while, so a change of look may take time to show on links that were already posted.
+The tags and pictures have been checked in the built files. They have not been tried against a live site: no link has been posted to Bluesky, Mastodon, Discord, Slack, iMessage or X to see what each one shows. Most of them keep the first picture they fetch for a while, so a change to a card may take time to show on links that were already posted.

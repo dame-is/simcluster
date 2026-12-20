@@ -75,7 +75,7 @@ npm run lexicons # regenerate src/lib/lexicons from lexicons/
 
 The site builds to static files with `@sveltejs/adapter-static`, so any static host can serve it. Pages are rendered in the browser, since everything they show is in the browser. The build writes one small HTML file per account in the directory, so `/directory/<handle>` works without a server.
 
-The build also draws a share card for every page: the picture, title and line a link to it shows when it is posted somewhere. `docs/share-cards.md` has how they are made, the four looks they can wear and how to choose one.
+The build also draws a share card for every page: the picture, title and line a link to it shows when it is posted somewhere. `docs/share-cards.md` has what they look like and how they are made.
 
 It is deployed on Vercel, which the adapter recognises: there is no Vercel configuration in the repository.
 
