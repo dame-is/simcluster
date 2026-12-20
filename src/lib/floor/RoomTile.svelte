@@ -258,6 +258,15 @@
 		white-space: nowrap;
 	}
 
+	/* Side by side, each door has a third of the width, so its name gets as much of it as it can. */
+	@container (aspect-ratio > 1.4) {
+		.door {
+			gap: 6px;
+			padding: 0 8px;
+			font-size: 13px;
+		}
+	}
+
 	.who {
 		position: absolute;
 		left: 12px;

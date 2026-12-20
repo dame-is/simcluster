@@ -1,3 +1,10 @@
+import { groupColors } from '#lib/map/colors.ts';
+import {
+	ancestorOf,
+	communityLevels,
+	MAX_SPLIT,
+	type CommunityLevel
+} from '#lib/map/networkCommunities.ts';
 import type { GraphSample } from '#lib/map/networkGraph.ts';
 
 /**
@@ -5,6 +12,11 @@ import type { GraphSample } from '#lib/map/networkGraph.ts';
  * account, with the things worth knowing about it inside the cluster. All of
  * it comes from the snapshot (static/graph/simcluster.json); names, pictures
  * and bios are read live from Bluesky instead (profiles.svelte.ts).
+ *
+ * The file places each account in a community (A, B, C). The Map room can
+ * split those into finer ones (A4, then A4b), which it finds in the browser
+ * from the mutuals, and the directory finds the same ones the same way, so
+ * an account's card and the map call its place by one name.
  */
 
 /** Which of the two labels an account carries. */
@@ -13,6 +25,12 @@ export type Tier = 'simcluster' | 'simfriends';
 export type Member = {
 	/** The account's place in the file's `nodes`. */
 	index: number;
+	/**
+	 * The number on its card: its place in the file, counted from 1. The file
+	 * lists the simcluster label and then simfriends, each sorted by DID, so
+	 * the number is a serial and not a rank.
+	 */
+	number: number;
 	did: string;
 	/** The handle as it was when the graph was read. */
 	handle: string;
@@ -21,6 +39,12 @@ export type Member = {
 	tier: Tier;
 	/** The community the account falls in when everyone is drawn together: a letter. */
 	community: string;
+	/**
+	 * That community and the finer ones inside it that hold the account, as the
+	 * map names them, coarsest first: A, A4, A4b. Shorter where a community is
+	 * too small to split or did not divide.
+	 */
+	path: string[];
 	/** How many other accounts here it follows that follow it back. */
 	mutuals: number;
 	/** The kind of server the account lives on, as the file words it. */
@@ -31,12 +55,30 @@ export type Member = {
 	facts: [string, string][];
 };
 
+/** A community on any level of the map: one of the file's, or a finer one found inside it. */
+export type Group = {
+	/** What the map calls it: A, A4, A4b. */
+	name: string;
+	/** How many times the map is split before it shows: 0 for the file's own. */
+	level: number;
+	/** How many accounts it holds. */
+	size: number;
+	/** The colour the map draws it in: its community's ink, darker or lighter for each part. */
+	color: string;
+	/** The community it was found inside, where it has one. */
+	parent?: string;
+};
+
 export type Directory = {
 	/** The day the graph was read, as YYYY-MM-DD. */
 	gathered: string;
 	members: Member[];
 	/** The letters of the communities, in order. */
 	communities: string[];
+	/** The communities and the finer ones under them, as the map splits them; by position in `members`. */
+	levels: CommunityLevel[];
+	/** Every community on every level, by name, coarsest first. */
+	groups: Map<string, Group>;
 	/** For each account, by index, the indexes of its mutuals. */
 	mutuals: number[][];
 	bySlug: Map<string, Member>;
@@ -78,17 +120,48 @@ export function buildDirectory(sample: GraphSample): Directory {
 		}
 	});
 
+	// The finer communities, found as the map finds them: from each account's
+	// mutuals, most linked first, which is the order the map hands them over in.
+	const ranked = mutuals.map((list) =>
+		[...list].sort((a, b) => mutuals[b].length - mutuals[a].length || a - b)
+	);
+	const levels = everyone
+		? communityLevels({ adj: ranked, cluster: everyone.c, clusters: everyone.clusters }, MAX_SPLIT)
+		: [];
+	const groups = new Map<string, Group>();
+	levels.forEach((stack, level) => {
+		const colors = groupColors(levels, level);
+		const sizes = stack.clusters.map(() => 0);
+		for (const c of stack.cluster) sizes[c] += 1;
+		stack.clusters.forEach((name, c) => {
+			// A community carried over whole keeps its name, and its entry from the level above.
+			if (groups.has(name)) return;
+			const above = level ? levels[level - 1].clusters[stack.parent[c]] : undefined;
+			groups.set(name, { name, level, size: sizes[c], color: colors[c], parent: above });
+		});
+	});
+	const pathOf = (index: number) => [
+		...new Set(
+			levels.map((stack, level) => {
+				const finest = levels[levels.length - 1].cluster[index];
+				return stack.clusters[ancestorOf(levels, levels.length - 1, finest, level)];
+			})
+		)
+	];
+
 	const slugs = slugsFor(sample.nodes);
 	const members = sample.nodes.map((node, index): Member => {
 		const host = hosting < 0 ? undefined : sample.facets[hosting].values[node.f[hosting]];
 		const label = group < 0 ? undefined : sample.facets[group].values[node.f[group]]?.label;
 		return {
 			index,
+			number: index + 1,
 			did: node.did,
 			handle: node.handle,
 			slug: slugs[index],
 			tier: label === 'Simcluster' ? 'simcluster' : 'simfriends',
 			community: everyone?.clusters[everyone.c[index]] ?? '',
+			path: pathOf(index),
 			mutuals: mutuals[index].length,
 			hosting: host?.label ?? '',
 			independent: !!host && !host.muted,
@@ -100,6 +173,8 @@ export function buildDirectory(sample: GraphSample): Directory {
 		gathered: sample.gathered,
 		members,
 		communities: everyone?.clusters ?? [],
+		levels,
+		groups,
 		mutuals,
 		bySlug: new Map(members.map((member) => [key(member.slug), member]))
 	};
@@ -115,7 +190,7 @@ export function mutualsOf(directory: Directory, member: Member): Member[] {
 		.sort((a, b) => b.mutuals - a.mutuals || a.handle.localeCompare(b.handle));
 }
 
-export type Order = 'name' | 'mutuals';
+export type Order = 'name' | 'mutuals' | 'number';
 export type Filter = { query: string; tier: Tier | 'all'; community: string; order: Order };
 
 /**
@@ -131,7 +206,7 @@ export function filterMembers(
 	const words = filter.query.toLowerCase().split(/\s+/).filter(Boolean);
 	const kept = members.filter((member) => {
 		if (filter.tier !== 'all' && member.tier !== filter.tier) return false;
-		if (filter.community && member.community !== filter.community) return false;
+		if (filter.community && !member.path.includes(filter.community)) return false;
 		if (!words.length) return true;
 		const text = `${member.handle} ${nameOf(member) ?? ''}`.toLowerCase();
 		return words.every((word) => text.includes(word));
@@ -139,7 +214,9 @@ export function filterMembers(
 	return kept.sort((a, b) =>
 		filter.order === 'mutuals'
 			? b.mutuals - a.mutuals || a.handle.localeCompare(b.handle)
-			: a.handle.localeCompare(b.handle)
+			: filter.order === 'number'
+				? a.number - b.number
+				: a.handle.localeCompare(b.handle)
 	);
 }
 

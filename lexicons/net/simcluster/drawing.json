@@ -1,0 +1,59 @@
+{
+	"lexicon": 1,
+	"id": "net.simcluster.drawing",
+	"defs": {
+		"main": {
+			"type": "record",
+			"key": "tid",
+			"description": "Marker and eraser strokes on the whiteboard. Strokes one member draws within a few seconds of each other are kept in one record, to spare their server the writes.",
+			"record": {
+				"type": "object",
+				"required": ["strokes", "createdAt"],
+				"properties": {
+					"strokes": {
+						"type": "array",
+						"minLength": 1,
+						"maxLength": 64,
+						"items": { "type": "ref", "ref": "#stroke" },
+						"description": "In the order they were drawn."
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "datetime"
+					}
+				}
+			}
+		},
+		"stroke": {
+			"type": "object",
+			"required": ["tool", "width", "points"],
+			"properties": {
+				"tool": {
+					"type": "string",
+					"maxLength": 32,
+					"knownValues": ["marker", "eraser"],
+					"description": "A marker puts ink down. An eraser takes away the ink under it that was drawn before it, whoever drew it. It changes nobody's records: it is drawn over them."
+				},
+				"color": {
+					"type": "string",
+					"maxLength": 32,
+					"knownValues": ["ink", "data-1", "data-2", "data-3", "data-4"],
+					"description": "A marker's colour, as one of the site's palette inks: 'ink' is the colour of text, and 'data-1' to 'data-4' are the palette's four drawing inks. Each person sees it in the palette they have chosen. An eraser has none."
+				},
+				"width": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 256,
+					"description": "How thick the line is, in board units."
+				},
+				"points": {
+					"type": "array",
+					"minLength": 2,
+					"maxLength": 2000,
+					"items": { "type": "integer", "minimum": 0, "maximum": 6000 },
+					"description": "The line as x, y pairs one after another, in board units from the board's top left corner. The board is 6000 units across and 4000 down. One pair is a dot."
+				}
+			}
+		}
+	}
+}

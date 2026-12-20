@@ -4,11 +4,12 @@
  * A room's place is a rectangle on the floor's grid, in cells: every room is
  * the same shape and they differ only in size. There are two arrangements.
  * The wide one gives the rooms sizes of their own. The tall one is for a
- * phone: the chat across the top, the hall, then six rooms two abreast and
- * three cells high, and Landmarks across the foot, so the whole floor fits a
- * phone's screen at a size that can be read and pressed without zooming
- * first. Add a room here and it shows up on the floor and in the bar's list
- * of places; it still needs its page under src/routes/.
+ * phone: the chat across the top, the hall, then six more two abreast and
+ * three cells high, then the whiteboard and Landmarks across the bottom, so
+ * the whole floor fits a phone's screen at a size that can be read and
+ * pressed without zooming first. Add a room here and it shows up on the
+ * floor and in the bar's list of places; it still needs its page under
+ * src/routes/.
  *
  * One room has rooms inside it: Landmarks, which holds the cluster's own
  * institutions (SUBROOMS below). They are drawn inside its tile on the floor
@@ -16,7 +17,15 @@
  */
 
 export type RoomId =
-	'chat' | 'forum' | 'lab' | 'arcade' | 'icebreakers' | 'map' | 'directory' | 'landmarks';
+	| 'chat'
+	| 'forum'
+	| 'lab'
+	| 'arcade'
+	| 'icebreakers'
+	| 'map'
+	| 'directory'
+	| 'whiteboard'
+	| 'landmarks';
 
 /** A rectangle on the floor's grid, in cells from the top left. */
 export type Cells = { x: number; y: number; w: number; h: number };
@@ -60,7 +69,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-forum)',
 		on: 'var(--on-room-forum)',
 		keeps: true,
-		wide: { x: 11, y: 1, w: 6, h: 7 },
+		wide: { x: 11, y: 1, w: 6, h: 8 },
 		tall: { x: 1, y: 6, w: 5, h: 3 }
 	},
 	{
@@ -125,6 +134,18 @@ export const ROOMS: Room[] = [
 		tall: { x: 7, y: 14, w: 4, h: 3 }
 	},
 	{
+		id: 'whiteboard',
+		name: 'Whiteboard',
+		path: '/whiteboard',
+		blurb: 'One big board for everyone. Draw on it, stick a note up, rub something out.',
+		doing: 'drawing',
+		color: 'var(--room-whiteboard)',
+		on: 'var(--on-room-whiteboard)',
+		keeps: true,
+		wide: { x: 11, y: 10, w: 6, h: 6 },
+		tall: { x: 1, y: 18, w: 10, h: 3 }
+	},
+	{
 		id: 'landmarks',
 		name: 'Landmarks',
 		path: '/landmarks',
@@ -134,8 +155,8 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-landmarks)',
 		on: 'var(--on-room-landmarks)',
 		keeps: false,
-		wide: { x: 11, y: 9, w: 6, h: 7 },
-		tall: { x: 1, y: 18, w: 10, h: 4 }
+		wide: { x: 28, y: 1, w: 6, h: 15 },
+		tall: { x: 1, y: 22, w: 10, h: 4 }
 	}
 ];
 
@@ -231,14 +252,14 @@ export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>(['map', 'director
  */
 export const FLOOR: Record<'wide' | 'tall', { cols: number; rows: number; halls: Cells[] }> = {
 	wide: {
-		cols: 28,
+		cols: 35,
 		rows: 17,
 		halls: [
 			{ x: 1, y: 8, w: 9, h: 2 },
 			{ x: 18, y: 10, w: 9, h: 2 }
 		]
 	},
-	tall: { cols: 12, rows: 23, halls: [{ x: 1, y: 4, w: 10, h: 2 }] }
+	tall: { cols: 12, rows: 27, halls: [{ x: 1, y: 4, w: 10, h: 2 }] }
 };
 
 export type Arrangement = keyof typeof FLOOR;

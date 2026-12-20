@@ -18,6 +18,7 @@ describe('placeFor', () => {
 			'/arcade',
 			'/icebreakers',
 			'/directory',
+			'/whiteboard',
 			'/landmarks'
 		]) {
 			const place = placeFor(path);
