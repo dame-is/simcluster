@@ -26,6 +26,8 @@ The site is connected to atproto. The rooms that keep what people write (chat, f
 - The Map and Directory rooms read a saved snapshot of the graph from `static/graph/`: 537 accounts, as labelled on 19 December 2026. It does not update itself. That is public data, not anything in the group's space, so these two rooms are open to visitors (`OPEN_ROOMS` in `src/lib/rooms.ts`).
 - The Map's blocks layer counts blocks by community, never by account: the graph file holds how many blocks each community's accounts made on each community's, for groups of at least 10 accounts, and not who blocks whom.
 - The Map's interaction layers (replies, quotes, reposts, likes, and all four weighed together) read a second snapshot beside it: how often each of those accounts replied to, quoted, reposted or liked another's posts in the 90 days to 20 December 2026, one count per pair. It names no post and nobody outside the sample, and it does not update itself either.
+- Each account in the Directory has a card, on its own page and in small in the list: its picture, name and handle, a number, the label it carries, and the communities the Map finds it in, from the file's own (A, B, C) down to the finest. The mark on the card is lit where its community is, and the page's card has a small map with the account's place on it. The number is the account's place in the saved list: the simcluster label first, then simfriends, each in order of identifier. It is a serial, not a rank, and it can change when the list is read again. The labeler put its labels on in batches within a few minutes, so its records give no order of joining to number by.
+- The small card comes in four drawings while one is being chosen (`src/lib/directory/cards/`). The picker under the Directory's tools switches between them, and so does `?card=strip`, `stub`, `badge` or `seal` in the address. When one is picked, the others, the picker and `look.svelte.ts` can go.
 - Names, pictures and bios in the Directory are not stored here. They are read from Bluesky's public API in the visitor's browser each visit. An account that asks apps not to show it to signed-out visitors (Bluesky's `!no-unauthenticated` label) is listed by handle only.
 
 ## Run it
@@ -78,7 +80,7 @@ src/
     data/               the store, presence, text helpers
     arcade/             scoring for each game, and the scoreboard
     map/                the graph explorer
-    directory/          the list built from the graph, and live Bluesky profiles
+    directory/          the list built from the graph, the cards, and live Bluesky profiles
     ui/                 header, logo, room page frame, sign-in box, locked view, discs
     theme.svelte.ts     light or dark, and which palette
 lexicons/               the shared rooms' record types, as lexicon JSON
@@ -107,7 +109,7 @@ The type is Archivo, with a wide heavy cut for names, and Martian Mono for label
 
 ### The mark
 
-The mark is the Map in small: nine accounts in three outlines. Three, four and two accounts stand for communities A, B and C, roughly their shares of the saved graph (191, 253 and 93 of 537 accounts). `src/lib/ui/Logo.svelte` draws it in the three inks the Map gives those communities, so it changes with the palette.
+The mark is the Map in small: nine accounts in three outlines. Three, four and two accounts stand for communities A, B and C, roughly their shares of the saved graph (191, 253 and 93 of 537 accounts). `src/lib/ui/Logo.svelte` draws it in the three inks the Map gives those communities, so it changes with the palette. Given `lit`, it draws one community's outline in full and the other two faintly, which is how a card in the Directory shows where an account sits.
 
 A browser tab cannot see the page's palette, so `src/lib/assets/favicon.svg` is a simpler copy with the default palette's colours written into it, light or dark with the system. `src/lib/ui/logo.test.ts` fails if its shapes or colours drift from the mark or from `src/palettes.css`.
 

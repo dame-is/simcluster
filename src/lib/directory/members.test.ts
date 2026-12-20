@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import type { GraphSample } from '#lib/map/networkGraph.ts';
+import { communityLevels, MAX_SPLIT } from '#lib/map/networkCommunities.ts';
+import { buildView, parseGraph, type GraphSample } from '#lib/map/networkGraph.ts';
 import { buildDirectory, filterMembers, memberNamed, mutualsOf, slugsFor } from './members.ts';
 
 const sample: GraphSample = {
@@ -95,5 +97,58 @@ describe('buildDirectory', () => {
 				{ did: 'did:plc:4', handle: 'twin.example' }
 			])
 		).toEqual(['one.example', 'did:plc:2', 'did:plc:3', 'did:plc:4']);
+	});
+});
+
+describe('buildDirectory, numbers and places', () => {
+	const directory = buildDirectory(sample);
+
+	it('numbers the accounts from 1, in the file’s order', () => {
+		expect(directory.members.map((m) => m.number)).toEqual([1, 2, 3, 4]);
+	});
+
+	it('leaves a community too small to split under its one name', () => {
+		expect(directory.members.map((m) => m.path)).toEqual([['A'], ['A'], ['B'], ['B']]);
+		expect([...directory.groups.keys()]).toEqual(['A', 'B']);
+		expect(directory.groups.get('B')).toMatchObject({ level: 0, size: 2 });
+	});
+});
+
+// Read from the project's root, where the tests run.
+describe('the directory of the saved graph', () => {
+	const saved = parseGraph(JSON.parse(readFileSync('static/graph/simcluster.json', 'utf8')));
+	const directory = buildDirectory(saved);
+
+	it('finds the finer communities the map finds', () => {
+		const everyone = saved.views.find((view) => view.nodes === null)!;
+		const onMap = communityLevels(buildView(saved, everyone.id), MAX_SPLIT);
+		expect(directory.levels.map((level) => level.clusters)).toEqual(
+			onMap.map((level) => level.clusters)
+		);
+		expect(directory.levels.map((level) => level.cluster)).toEqual(
+			onMap.map((level) => level.cluster)
+		);
+	});
+
+	it('gives every account a number of its own and a path that starts at its community', () => {
+		const numbers = directory.members.map((m) => m.number);
+		expect(new Set(numbers).size).toBe(numbers.length);
+		expect(Math.min(...numbers)).toBe(1);
+		expect(Math.max(...numbers)).toBe(numbers.length);
+		for (const member of directory.members) {
+			expect(member.path[0]).toBe(member.community);
+			expect(member.path.length).toBeGreaterThan(0);
+			expect(member.path.length).toBeLessThanOrEqual(MAX_SPLIT + 1);
+			// Each name on the path is a community the one before it holds.
+			member.path.forEach((name, at) => {
+				expect(directory.groups.get(name)?.parent).toBe(at ? member.path[at - 1] : undefined);
+			});
+		}
+	});
+
+	it('counts each community’s accounts', () => {
+		for (const group of directory.groups.values()) {
+			expect(directory.members.filter((m) => m.path.includes(group.name))).toHaveLength(group.size);
+		}
 	});
 });

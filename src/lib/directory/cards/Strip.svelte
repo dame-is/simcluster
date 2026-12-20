@@ -1,0 +1,157 @@
+<script lang="ts">
+	import Logo from '#lib/ui/Logo.svelte';
+	import Avatar from '../Avatar.svelte';
+	import { cardNumber, communityColor } from '../load.ts';
+	import Tier from '../Tier.svelte';
+	import { mutualWord, type CardProps } from './types.ts';
+
+	/**
+	 * The small card as a strip over a face, the way the card on an account's
+	 * page is laid out: the mark lit where its community is, its number and
+	 * its label along the top, then its picture, name and handle, and the
+	 * communities it sits in, coarsest first, with its mutuals.
+	 */
+	let { directory, member, name, avatar, href }: CardProps = $props();
+
+	const top = $derived(directory.communities.indexOf(member.community));
+</script>
+
+<a class="member" {href} style:--c={communityColor(directory, member.community)}>
+	<span class="strip mono">
+		<Logo lit={top < 0 ? undefined : top} />
+		<span class="no">
+			<span class="k" aria-hidden="true">No.</span>
+			<span class="sr-only">Number</span>
+			{cardNumber(member.number)}
+		</span>
+		<span class="carries"><Tier {directory} {member} /></span>
+	</span>
+	<span class="face">
+		<Avatar did={member.did} {name} src={avatar} size={48} shape="photo" />
+		<span class="who">
+			<strong>{name}</strong>
+			<span class="handle mono">@{member.handle}</span>
+			<span class="where mono">
+				{#if member.path.length}
+					<span class="path">
+						<span class="sr-only">community</span>
+						{#each member.path as step, at (step)}
+							{#if at}<span class="in" aria-hidden="true">›</span><span class="sr-only">
+									,
+								</span>{/if}<span class={{ finest: at === member.path.length - 1 }}>{step}</span>
+						{/each}
+					</span>
+					<span class="dot" aria-hidden="true">·</span>
+				{/if}
+				{member.mutuals}
+				{mutualWord(member.mutuals)}
+			</span>
+		</span>
+	</span>
+</a>
+
+<style>
+	.member {
+		display: grid;
+		grid-template-rows: auto minmax(0, 1fr);
+		height: 100%;
+		overflow: hidden;
+		color: var(--text-primary);
+		text-decoration: none;
+		background: var(--bg-elevated);
+		border: var(--edge) solid var(--border-medium);
+		border-radius: var(--radius-card);
+	}
+
+	.member:hover {
+		border-color: var(--room);
+	}
+
+	/* The card's head: the mark, the number, and which label it carries. */
+	.strip {
+		display: flex;
+		gap: 7px;
+		align-items: center;
+		height: 30px;
+		padding: 0 12px 0 10px;
+		font-size: calc(0.76rem * var(--mono-scale));
+		color: var(--text-tertiary);
+		background: var(--bg-secondary);
+		border-bottom: var(--edge) solid var(--border-subtle);
+		--logo-size: 22px;
+	}
+
+	.no {
+		font-size: calc(0.84rem * var(--mono-scale));
+		font-weight: 700;
+		color: var(--text-primary);
+	}
+
+	.k {
+		font-size: calc(0.76rem * var(--mono-scale));
+		font-weight: 500;
+		color: var(--text-tertiary);
+	}
+
+	.carries {
+		margin-left: auto;
+	}
+
+	.face {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		gap: 12px;
+		align-items: center;
+		padding: 0 12px;
+	}
+
+	.who {
+		display: grid;
+		min-width: 0;
+		line-height: 1.25;
+	}
+
+	.who > * {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	strong {
+		font-size: 0.98rem;
+		font-weight: 650;
+	}
+
+	.handle {
+		font-size: calc(0.8rem * var(--mono-scale));
+		color: var(--text-tertiary);
+	}
+
+	.where {
+		display: flex;
+		gap: 5px;
+		align-items: baseline;
+		margin-top: 4px;
+		font-size: calc(0.76rem * var(--mono-scale));
+		color: var(--text-tertiary);
+	}
+
+	.path {
+		display: flex;
+		gap: 4px;
+		align-items: baseline;
+		font-weight: 600;
+		color: var(--text-secondary);
+	}
+
+	/* The finest community it sits in, in its community's ink, deepened until small type reads in it. */
+	.finest {
+		font-weight: 700;
+		color: color-mix(in srgb, var(--c) var(--name-mix), var(--text-primary));
+	}
+
+	.in,
+	.dot {
+		color: var(--text-faint);
+	}
+</style>
