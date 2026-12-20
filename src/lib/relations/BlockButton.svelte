@@ -20,6 +20,8 @@
 
 	const relation = $derived(relations.get(did));
 	const busy = $derived(relations.busy(did));
+	/** Signed in, but not allowed to block from here: the page around it offers to allow it. */
+	const unallowed = $derived(account.stale || account.following === 'no');
 	let asking = $state(false);
 
 	function press() {
@@ -38,7 +40,7 @@
 			class="btn"
 			type="button"
 			data-size={small ? 'small' : undefined}
-			disabled={account.stale || busy || !ownRecord(relation, 'block', account.did ?? '')}
+			disabled={unallowed || busy || !ownRecord(relation, 'block', account.did ?? '')}
 			aria-busy={busy ? 'true' : undefined}
 			onclick={() => relations.unblock(did)}
 		>
@@ -50,7 +52,7 @@
 			type="button"
 			data-size={small ? 'small' : undefined}
 			data-asking={asking ? '' : undefined}
-			disabled={account.stale || !relation || busy}
+			disabled={unallowed || !relation || busy}
 			aria-busy={busy ? 'true' : undefined}
 			aria-describedby={asking ? `block-why-${did}` : undefined}
 			onclick={press}

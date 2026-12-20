@@ -1,6 +1,12 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { account, cleanHandle, FindError, type Found } from '#lib/atproto/account.svelte.ts';
+	import {
+		account,
+		cleanHandle,
+		FindError,
+		type Choice,
+		type Found
+	} from '#lib/atproto/account.svelte.ts';
 	import { HOSTS } from '#lib/atproto/hosts.ts';
 	import { suggest, type Suggestion } from '#lib/atproto/typeahead.ts';
 	import Avatar from '#lib/directory/Avatar.svelte';
@@ -62,14 +68,40 @@
 					: greeting
 	);
 
-	/** What signing in always asks for, as the help below lists it. */
+	/** What signing in always asks for: taking part in the group, and nothing on Bluesky. */
 	const NEEDED = [
 		'Read and write in the group’s rooms and its Rainshare board, as you',
 		'Keep your settings for this site in a private space in your account',
 		'Join, confirm or leave groups for you, and see where you stand in them',
-		'Send reports and appeals to a group’s moderators',
-		'Like and repost on Bluesky from the Feed, and take either back',
-		'Follow and block on Bluesky when you ask it to, undo either, and see who you know in common'
+		'Send reports and appeals to a group’s moderators'
+	];
+
+	/**
+	 * What it may also do on Bluesky, each a box they can untick. `word` is
+	 * how the folded section names it; `on` and `off` are said under the box.
+	 */
+	const BLUESKY: { id: Choice; word: string; text: string; on: string; off: string }[] = [
+		{
+			id: 'react',
+			word: 'liking',
+			text: 'Like and repost from the Feed, and take either back',
+			on: 'The Feed reads posts as you see them too, so it knows what you’ve liked.',
+			off: 'Left off, the Feed shows posts as anyone sees them, and asks the first time you like or repost.'
+		},
+		{
+			id: 'follow',
+			word: 'following',
+			text: 'Follow and block when you ask it to, undo either, and see who you know in common',
+			on: 'Only when you press Follow or Block.',
+			off: 'Left off, an account’s page and the Directory offer to allow it when you want it.'
+		},
+		{
+			id: 'post',
+			word: 'posting',
+			text: 'Post and reply for you, and edit or delete your posts',
+			on: 'Any of your posts, not only those written here.',
+			off: 'Left off, the site asks the first time you post or reply from it.'
+		}
 	];
 
 	const profile = $derived(found ? shown(profiles.get(found.did)) : undefined);
@@ -186,31 +218,56 @@
 	}
 
 	/**
-	 * Whether to ask for posting to Bluesky as well. On unless they turned it
-	 * off last time in this browser; they can still allow it later, the
-	 * first time they post.
+	 * Which Bluesky parts to ask for as well. Each is on unless they turned
+	 * it off last time in this browser; whatever is left off can still be
+	 * allowed later, the first time it is wanted.
 	 */
-	const ASK_POSTING = 'simcluster:ask-posting';
-	let posting = $state(readPosting());
+	const REMEMBER: Record<Choice, string> = {
+		post: 'simcluster:ask-posting',
+		react: 'simcluster:ask-reacting',
+		follow: 'simcluster:ask-following'
+	};
+	let chosen = $state(readChosen());
 
-	function readPosting() {
+	function readChosen(): Record<Choice, boolean> {
+		const read = { post: true, react: true, follow: true };
 		try {
-			return localStorage.getItem(ASK_POSTING) !== '0';
+			for (const id of Object.keys(read) as Choice[]) {
+				read[id] = localStorage.getItem(REMEMBER[id]) !== '0';
+			}
 		} catch {
-			return true;
+			// All on, then.
 		}
+		return read;
 	}
+
+	/** The Bluesky section, folded: what is ticked, in a few words. */
+	const allowing = $derived.by(() => {
+		const words = BLUESKY.filter((item) => chosen[item.id]).map((item) => item.word);
+		if (!words.length) return 'Nothing for now. Each is asked for when you first need it.';
+		const said =
+			words.length === 1 ? words[0] : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
+		return said[0].toUpperCase() + said.slice(1);
+	});
 
 	function onward_() {
 		if (!found) return;
 		try {
-			localStorage.setItem(ASK_POSTING, posting ? '1' : '0');
+			for (const id of Object.keys(REMEMBER) as Choice[]) {
+				localStorage.setItem(REMEMBER[id], chosen[id] ? '1' : '0');
+			}
 		} catch {
 			// Asked again next time, then.
 		}
-		void account.signIn(found.handle ?? found.did, { posting });
+		void account.signIn(found.handle ?? found.did, { ...chosen });
 	}
 </script>
+
+{#snippet chevron()}
+	<svg class="fold-mark" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+		<path d="m4.5 6.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+	</svg>
+{/snippet}
 
 {#snippet out()}
 	<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
@@ -321,30 +378,62 @@
 		</div>
 		<fieldset class="perms" disabled={account.busy}>
 			<legend class="perms-title">What you’re allowing</legend>
-			<ul>
-				{#each NEEDED as need (need)}
-					<li>
-						<label class="perm">
-							<input type="checkbox" checked disabled />
-							<span class="perm-text">{need}</span>
-							<span class="perm-tag mono">Required</span>
-						</label>
-					</li>
-				{/each}
-				<li>
-					<label class="perm" data-optional>
-						<input type="checkbox" bind:checked={posting} aria-describedby="{uid}-posting" />
-						<span class="perm-text">
-							Post and reply on Bluesky for you, and edit or delete your posts
+			<details class="fold">
+				<summary>
+					<span class="fold-head">
+						<span class="fold-name">Taking part here</span>
+						<span class="fold-sub small muted">
+							The rooms, Rainshare, your settings and the group
 						</span>
-					</label>
-					<p id="{uid}-posting" class="perm-note small muted">
-						{posting
-							? 'Any of your posts, not only those written here.'
-							: 'Left off, the site asks the first time you post or reply from it.'}
-					</p>
-				</li>
-			</ul>
+					</span>
+					<span class="perm-tag mono">Required</span>
+					{@render chevron()}
+				</summary>
+				<ul class="fold-body">
+					{#each NEEDED as need (need)}
+						<li class="perm" data-fixed>
+							<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+								<path
+									d="m3 8.5 3 3 7-7"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="1.7"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+								/>
+							</svg>
+							<span class="perm-text">{need}</span>
+						</li>
+					{/each}
+				</ul>
+			</details>
+			<details class="fold">
+				<summary>
+					<span class="fold-head">
+						<span class="fold-name">Bluesky</span>
+						<span class="fold-sub small muted">{allowing}</span>
+					</span>
+					<span class="perm-tag mono">Optional</span>
+					{@render chevron()}
+				</summary>
+				<ul class="fold-body">
+					{#each BLUESKY as item (item.id)}
+						<li>
+							<label class="perm" data-optional>
+								<input
+									type="checkbox"
+									bind:checked={chosen[item.id]}
+									aria-describedby="{uid}-{item.id}"
+								/>
+								<span class="perm-text">{item.text}</span>
+							</label>
+							<p id="{uid}-{item.id}" class="perm-note small muted">
+								{chosen[item.id] ? item.on : item.off}
+							</p>
+						</li>
+					{/each}
+				</ul>
+			</details>
 			<p class="small muted">{found.host} shows you this again before you agree.</p>
 		</fieldset>
 		<button
@@ -481,18 +570,23 @@
 						Keep your settings for this site in a private space in your account, so your devices
 						share them
 					</li>
-					<li>Like and repost on Bluesky from the Feed, and take back a like or repost</li>
 					<li>Join, confirm or leave groups for you, and see where you stand in them</li>
 					<li>Send reports and appeals to a group’s moderators</li>
-					<li>Follow, unfollow, block and unblock accounts on Bluesky, when you ask it to</li>
-					<li>Ask Bluesky which people you follow also follow someone</li>
+				</ul>
+				<h3 class="then">If you allow it</h3>
+				<ul class="yes">
 					<li>
-						Post and reply on Bluesky for you, and edit or delete your posts, if you allow it when
-						you sign in or later
+						Like and repost on Bluesky from the Feed, take back a like or repost, and read posts as
+						you see them
 					</li>
 					<li>
+						Follow, unfollow, block and unblock accounts on Bluesky when you ask it to, and ask
+						Bluesky which people you follow also follow someone
+					</li>
+					<li>Post and reply on Bluesky for you, and edit or delete your posts</li>
+					<li>
 						Publish which app you open Bluesky links in, as a public record other apps can read, if
-						you ask it to in Settings (your server asks you first)
+						you ask it to in Settings
 					</li>
 				</ul>
 			</div>
@@ -695,7 +789,11 @@
 		font-size: calc(0.9rem * var(--mono-scale));
 	}
 
-	/* What signing in asks for: the needed parts ticked and fixed, posting up to them. */
+	/*
+	 * What signing in asks for, in two folds: what taking part needs, fixed,
+	 * and the Bluesky parts, each up to them. Folded, each says in a line
+	 * what is in it.
+	 */
 	.perms {
 		display: grid;
 		gap: 8px;
@@ -712,14 +810,67 @@
 		font-weight: 600;
 	}
 
-	.perms ul {
+	.fold {
+		border: var(--edge) solid var(--border-medium);
+		border-radius: var(--radius-card);
+	}
+
+	.fold summary {
+		display: grid;
+		grid-template-columns: 1fr auto auto;
+		align-items: center;
+		gap: 10px;
+		min-height: 44px;
+		padding: 8px 12px;
+		cursor: pointer;
+		list-style: none;
+		border-radius: inherit;
+	}
+
+	.fold summary::-webkit-details-marker {
+		display: none;
+	}
+
+	.fold summary:hover {
+		background: var(--surface-subtle);
+	}
+
+	.fold-head {
+		display: grid;
+		gap: 1px;
+		min-width: 0;
+	}
+
+	.fold-name {
+		font-size: 0.94rem;
+		font-weight: 600;
+	}
+
+	.fold-mark {
+		color: var(--text-tertiary);
+		transition: rotate 0.15s ease;
+	}
+
+	.fold[open] .fold-mark {
+		rotate: 180deg;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.fold-mark {
+			transition: none;
+		}
+	}
+
+	.fold-body {
 		display: grid;
 		gap: 2px;
+		padding: 2px 12px 8px;
+		border-top: 1px solid var(--border-subtle);
 	}
 
 	.perm {
 		display: grid;
-		grid-template-columns: auto 1fr auto;
+		grid-template-columns: auto 1fr;
 		align-items: start;
 		gap: 10px;
 		padding: 6px 0;
@@ -734,6 +885,13 @@
 		accent-color: var(--text-accent);
 	}
 
+	.perm[data-fixed] svg {
+		width: 18px;
+		height: 18px;
+		padding: 1px;
+		color: var(--status-live);
+	}
+
 	.perm[data-optional] {
 		cursor: pointer;
 	}
@@ -741,11 +899,10 @@
 	.perm-tag {
 		font-size: calc(0.76rem * var(--mono-scale));
 		color: var(--text-tertiary);
-		padding-top: 2px;
 	}
 
 	.perm-note {
-		margin: -4px 0 0 28px;
+		margin: -4px 0 4px 28px;
 	}
 
 	.hosts {
@@ -876,6 +1033,10 @@
 		margin-bottom: 8px;
 		font-size: 0.9rem;
 		color: var(--text-secondary);
+	}
+
+	.lists h3.then {
+		margin-top: 14px;
 	}
 
 	.lists ul {
