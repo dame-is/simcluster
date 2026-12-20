@@ -46,13 +46,13 @@
 	};
 
 	/**
-	 * The colours of a facet's values, from the site's graph palette
-	 * (src/app.css), passed through as variables so they follow the look:
+	 * The colours of a facet's values, from the palette's inks
+	 * (src/palettes.css), passed through as variables so they follow it:
 	 * one each for up to four values, and the quiet grey for the value a
 	 * facet marks as its background.
 	 */
-	const PALETTE = ['var(--g-mutual)', 'var(--g-following)', 'var(--g-follower)', 'var(--g-second)'];
-	const MUTED = 'var(--g-further)';
+	const PALETTE = ['var(--data-1)', 'var(--data-2)', 'var(--data-3)', 'var(--data-4)'];
+	const MUTED = 'var(--data-muted)';
 	const colorOfValue = (values: readonly GraphFacetValue[], value: number) =>
 		values[value].muted
 			? MUTED

@@ -17,6 +17,7 @@
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"test:unit": "vitest",
 		"test": "npm run test:unit -- --run",
+		"palettes": "node scripts/build-palettes.mjs",
 		"lint": "prettier --check .",
 		"format": "prettier --write ."
 	},

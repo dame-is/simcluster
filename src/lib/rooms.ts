@@ -22,8 +22,9 @@ export type Room = {
 	blurb: string;
 	/** What a person does there, for "3 chatting". */
 	doing: string;
-	/** The room's colour, a token set for light and for dark (src/app.css). */
+	/** The room's colour, and the colour of what is written on it: tokens every palette sets (src/palettes.css). */
 	color: string;
+	on: string;
 	wide: Cells;
 	tall: Cells;
 };
@@ -36,6 +37,7 @@ export const ROOMS: Room[] = [
 		blurb: 'One live room. Say hi, think out loud, see who is around.',
 		doing: 'chatting',
 		color: 'var(--room-chat)',
+		on: 'var(--on-room-chat)',
 		wide: { x: 1, y: 1, w: 9, h: 7 },
 		tall: { x: 1, y: 1, w: 10, h: 4 }
 	},
@@ -46,6 +48,7 @@ export const ROOMS: Room[] = [
 		blurb: 'Threads that keep. For the things worth coming back to.',
 		doing: 'reading',
 		color: 'var(--room-forum)',
+		on: 'var(--on-room-forum)',
 		wide: { x: 11, y: 1, w: 6, h: 15 },
 		tall: { x: 1, y: 7, w: 5, h: 9 }
 	},
@@ -56,6 +59,7 @@ export const ROOMS: Room[] = [
 		blurb: 'The simcluster as a social graph: who follows whom, and the communities inside it.',
 		doing: 'exploring',
 		color: 'var(--room-map)',
+		on: 'var(--on-room-map)',
 		wide: { x: 18, y: 1, w: 9, h: 9 },
 		tall: { x: 7, y: 7, w: 4, h: 4 }
 	},
@@ -67,6 +71,7 @@ export const ROOMS: Room[] = [
 			'Prototypes, experiments and odd little things members have made. Upvote the ones you like.',
 		doing: 'tinkering',
 		color: 'var(--room-lab)',
+		on: 'var(--on-room-lab)',
 		wide: { x: 18, y: 12, w: 4, h: 4 },
 		tall: { x: 7, y: 12, w: 4, h: 4 }
 	},
@@ -77,6 +82,7 @@ export const ROOMS: Room[] = [
 		blurb: 'Small games with a scoreboard. Draw a perfect circle. Test your reactions.',
 		doing: 'playing',
 		color: 'var(--room-arcade)',
+		on: 'var(--on-room-arcade)',
 		wide: { x: 1, y: 10, w: 4, h: 6 },
 		tall: { x: 1, y: 17, w: 5, h: 4 }
 	},
@@ -87,6 +93,7 @@ export const ROOMS: Room[] = [
 		blurb: 'A question at a time, to get to know the people here.',
 		doing: 'answering',
 		color: 'var(--room-icebreakers)',
+		on: 'var(--on-room-icebreakers)',
 		wide: { x: 6, y: 10, w: 4, h: 6 },
 		tall: { x: 7, y: 17, w: 4, h: 4 }
 	},
@@ -97,6 +104,7 @@ export const ROOMS: Room[] = [
 		blurb: 'Everyone in the simcluster, with a page each. Search for an account or browse.',
 		doing: 'browsing',
 		color: 'var(--room-directory)',
+		on: 'var(--on-room-directory)',
 		wide: { x: 23, y: 12, w: 4, h: 4 },
 		tall: { x: 1, y: 22, w: 10, h: 4 }
 	}

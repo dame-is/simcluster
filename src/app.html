@@ -6,14 +6,23 @@
 		<meta name="color-scheme" content="light dark" />
 		<meta name="text-scale" content="scale" />
 		<script>
-			// Light or dark, decided before anything is drawn: the visitor's choice
-			// if they made one, the system's otherwise (src/lib/theme.svelte.ts).
+			// What the page wears, decided before anything is drawn: the visitor's
+			// choices if they made any, the system's otherwise. Light or dark, and
+			// one of the palettes in src/palettes.css (src/lib/theme.svelte.ts).
 			try {
-				var kept = localStorage.getItem('simcluster:theme');
+				var root = document.documentElement;
+				var shade = localStorage.getItem('simcluster:theme');
 				var dark =
-					kept === 'dark' ||
-					(kept !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-				document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+					shade === 'dark' ||
+					(shade !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+				root.dataset.theme = dark ? 'dark' : 'light';
+				var palette = localStorage.getItem('simcluster:palette');
+				var known = /^(triadic|complementary|analogous|mono|grayscale|contrast)$/;
+				root.dataset.palette = known.test(palette)
+					? palette
+					: window.matchMedia('(prefers-contrast: more)').matches
+						? 'contrast'
+						: 'triadic';
 			} catch (e) {}
 		</script>
 		%sveltekit.head%

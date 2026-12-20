@@ -43,6 +43,7 @@ npm test         # unit tests (Vitest)
 npm run lint     # formatting check (Prettier)
 npm run format   # fix formatting
 npm run build    # static site into build/
+npm run palettes # rewrite src/palettes.css after changing a palette
 npm run preview  # serve build/ locally
 ```
 
@@ -54,7 +55,8 @@ It is deployed on Vercel, which the adapter recognises: there is no Vercel confi
 
 ```
 src/
-  app.css               every colour, size and font, as tokens
+  app.css               sizes, fonts, and what each colour token is for
+  palettes.css          every colour, for each palette in light and dark (generated)
   routes/
     +page.svelte        the floor
     chat/ forum/ lab/ icebreakers/ map/
@@ -69,9 +71,10 @@ src/
     map/                the graph explorer
     directory/          the list built from the graph, and live Bluesky profiles
     ui/                 header, room page frame, discs, name form
-    theme.svelte.ts     light or dark
+    theme.svelte.ts     light or dark, and which palette
 static/graph/           the saved graph the Map and Directory rooms read
-scripts/                the scripts that gathered and analysed that graph
+scripts/                the scripts that gathered and analysed that graph,
+                        and build-palettes.mjs, which writes the palettes
 ```
 
 Svelte 5 with runes, SvelteKit 3, TypeScript, d3 for pan and zoom. Imports from `src/lib` are written `#lib/…` with the file extension.
@@ -80,9 +83,15 @@ Svelte 5 with runes, SvelteKit 3, TypeScript, d3 for pan and zoom. Imports from 
 
 One cell is 40px (`--cell`). Each room's place on the floor is four numbers in `src/lib/rooms.ts`: column, row, width and height in cells, once for wide windows and once for tall ones. `src/lib/rooms.test.ts` fails if two rooms overlap, if one leaves the floor, or if a room covers a hall. Room pages sit on the same grid.
 
-### Light and dark
+### Palettes, light and dark
 
-Every colour, size and font is a token in `src/app.css`. `:root` holds the light values and `[data-theme='dark']` the dark ones. The site follows the system setting until you press the theme button in the header, which steps through system, light and dark and remembers the choice in your browser. Components use the tokens and nothing else, so a colour is changed in one place.
+There are six palettes, each tuned for light and for dark: triadic (the default), complementary, analogous, monochrome, grayscale and high contrast. The half-circle button in the header chooses a palette and system, light or dark, and remembers both in your browser. Until you choose, the shade follows the system, and the palette is high contrast where the system asks for more contrast.
+
+A palette is a tint for the paper and four inks. The rooms, people's discs and the Map's communities all take their colour from those four, and components use the tokens and nothing else, so a page never shows a colour from outside its palette.
+
+The palettes are written down in `scripts/build-palettes.mjs` as hues, chroma, and the contrast each ink must have with the paper. `npm run palettes` works the colours out in OKLCH and writes `src/palettes.css`. Don't edit that file by hand. `src/lib/palettes.test.ts` fails if the file is not what the script writes, or if text, a room's name or what is written on an ink falls below 4.5:1 (7:1 for text in high contrast), or an ink below 3:1 against the paper.
+
+Sizes, fonts and a note on what each token is for are in `src/app.css`.
 
 The type is Archivo, with a wide heavy cut for names, and Martian Mono for labels, counts and times.
 
@@ -92,7 +101,8 @@ Pull requests and forks are welcome. Some small ways in:
 
 - **A game.** Add a folder under `src/routes/arcade/`, put its scoring in `src/lib/arcade/` with a test, add its id to `GameId` in `src/lib/data/types.ts`, and list it in `GAMES` in `src/lib/arcade/board.ts` so it gets a scoreboard.
 - **An icebreaker question.** Add a line to `src/lib/data/prompts.ts`.
-- **A room.** Add it to `ROOMS` in `src/lib/rooms.ts`, give it a `--room-…` colour for light and for dark in `src/app.css`, and add its route. The floor, the header and the side panel read from that list.
+- **A room.** Add it to `ROOMS` in `src/lib/rooms.ts` and add its route. Then give it an ink: add its id to `ROOMS` in `scripts/build-palettes.mjs` and a number to each palette's `rooms`, and run `npm run palettes`. The floor, the header and the side panel read from the list in `rooms.ts`.
+- **A palette.** Add an entry to `PALETTES` in `scripts/build-palettes.mjs`, its id and name to `PALETTES` in `src/lib/theme.svelte.ts`, and its id to the list in `src/app.html`. Run `npm run palettes`, then `npm test` to see whether it holds its contrast.
 
 Before you open a pull request, run `npm run check`, `npm test` and `npm run lint`.
 

@@ -4,13 +4,14 @@
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { ROOMS, roomForPath } from '#lib/rooms.ts';
-	import { theme, THEMES } from '#lib/theme.svelte.ts';
+	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
 	import NameForm from './NameForm.svelte';
 
 	const here = $derived(roomForPath(page.url.pathname));
 	const onAbout = $derived(page.url.pathname.startsWith('/about'));
 
-	const themeName = (id: string) => THEMES.find((t) => t.id === id)?.name ?? id;
+	const paletteName = $derived(PALETTES.find((p) => p.id === theme.palette)?.name ?? '');
+	const themeName = $derived(THEMES.find((t) => t.id === theme.choice)?.name ?? '');
 
 	let who = $state<HTMLElement>();
 	let about = $state<HTMLElement>();
@@ -86,26 +87,13 @@
 			data-size="small"
 			data-kind="quiet"
 			type="button"
-			title="Theme: {themeName(theme.choice)}"
-			aria-label="Theme: {themeName(theme.choice)}. Switch to {themeName(theme.next())}."
-			onclick={() => theme.set(theme.next())}
+			popovertarget="site-look"
+			title="Appearance"
+			aria-label="Appearance: {paletteName}, {themeName.toLowerCase()}"
 		>
 			<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-				{#if theme.choice === 'light'}
-					<circle cx="8" cy="8" r="3" fill="currentColor" />
-					<path
-						d="M8 1v2M8 13v2M1 8h2M13 8h2M3.05 3.05l1.4 1.4M11.55 11.55l1.4 1.4M3.05 12.95l1.4-1.4M11.55 4.45l1.4-1.4"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="1.5"
-						stroke-linecap="round"
-					/>
-				{:else if theme.choice === 'dark'}
-					<path d="M13.5 9.8A6 6 0 0 1 6.2 2.5a6 6 0 1 0 7.3 7.3z" fill="currentColor" />
-				{:else}
-					<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" />
-					<path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor" />
-				{/if}
+				<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" />
+				<path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor" />
 			</svg>
 		</button>
 		<button class="btn" data-size="small" popovertarget="site-who">
@@ -129,6 +117,45 @@
 		A name is all there is for now. Signing in with your own handle comes with the shared version of
 		the site.
 	</p>
+</div>
+
+<div id="site-look" class="pop" popover>
+	<p class="pop-title">Appearance</p>
+	<div class="shades" role="group" aria-label="Light or dark">
+		{#each THEMES as t (t.id)}
+			<button
+				class="btn"
+				data-size="small"
+				type="button"
+				aria-pressed={theme.choice === t.id}
+				onclick={() => theme.set(t.id)}
+			>
+				{t.name}
+			</button>
+		{/each}
+	</div>
+	<ul class="palettes" aria-label="Palette">
+		{#each PALETTES as p (p.id)}
+			<li>
+				<button
+					class="palette"
+					type="button"
+					aria-pressed={theme.palette === p.id}
+					onclick={() => theme.setPalette(p.id)}
+				>
+					<!-- The chips wear the palette they stand for, whatever the page is wearing. -->
+					<span class="chips" data-palette={p.id} data-theme={theme.shade} aria-hidden="true">
+						<i style:background="var(--data-1)"></i>
+						<i style:background="var(--data-2)"></i>
+						<i style:background="var(--data-3)"></i>
+						<i style:background="var(--data-4)"></i>
+					</span>
+					<span class="palette-name">{p.name}</span>
+					<span class="palette-about">{p.about}</span>
+				</button>
+			</li>
+		{/each}
+	</ul>
 </div>
 
 <div id="site-about" class="pop" popover bind:this={about} ontoggle={() => (sure = false)}>
@@ -286,6 +313,68 @@
 	.theme {
 		width: 36px;
 		padding: 0;
+	}
+
+	.shades {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 4px;
+	}
+
+	.palettes {
+		display: grid;
+		gap: 2px;
+		margin: 0 -8px;
+	}
+
+	.palette {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		gap: 0 12px;
+		align-items: center;
+		width: 100%;
+		padding: 7px 8px;
+		text-align: left;
+		background: none;
+		border: var(--edge) solid transparent;
+		border-radius: var(--radius-control);
+		cursor: pointer;
+	}
+
+	.palette:hover {
+		background: var(--bg-secondary);
+	}
+
+	.palette[aria-pressed='true'] {
+		background: var(--accent-soft);
+		border-color: var(--accent-soft-border);
+	}
+
+	.chips {
+		grid-row: span 2;
+		display: flex;
+		gap: 3px;
+		padding: 5px;
+		background: var(--bg-primary);
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius-control);
+	}
+
+	.chips i {
+		width: 12px;
+		height: 22px;
+		border-radius: 1px;
+	}
+
+	.palette-name {
+		font-weight: 600;
+		line-height: 1.25;
+	}
+
+	.palette-about {
+		font-size: 0.82rem;
+		line-height: 1.25;
+		color: var(--text-tertiary);
 	}
 
 	/* About is a page, not a room: no colour square, and a little apart. */

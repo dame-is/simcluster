@@ -883,7 +883,8 @@ button.nx-row[aria-pressed='true'] .nx-row-bar {
 	border-radius: 10px;
 	font-size: 11px;
 	font-weight: 700;
-	color: var(--text-secondary);
+	/* Its community's ink (--c) where it has one, deepened until it reads. */
+	color: color-mix(in srgb, var(--c, var(--text-secondary)) var(--name-mix), var(--text-primary));
 	background: var(--bg-elevated);
 }
 

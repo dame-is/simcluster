@@ -57,7 +57,9 @@
 	{onclick}
 >
 	<span class="nx-row-top">
-		<span class="nx-letter" style:border-color={color} style:color aria-hidden="true">{label}</span>
+		<span class="nx-letter" style:border-color={color} style:--c={color} aria-hidden="true">
+			{label}
+		</span>
 		<span class="nx-row-label">
 			Community {label}
 			{#if share != null}

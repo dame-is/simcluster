@@ -95,9 +95,10 @@
 		background: var(--room);
 	}
 
+	/* In its community's ink, deepened until small type reads in it. */
 	.community {
 		font-weight: 700;
-		color: var(--c);
+		color: color-mix(in srgb, var(--c) var(--name-mix), var(--text-primary));
 	}
 
 	.dot {
