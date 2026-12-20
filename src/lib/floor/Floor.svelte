@@ -53,6 +53,7 @@
 	} from './geometry.ts';
 	import { AT_REST, CARRY, give, pulled, speedOf, type Sample, type Speed } from './glide.ts';
 	import Inspector from './Inspector.svelte';
+	import { press, WANDER } from './press.ts';
 	import RoomTile from './RoomTile.svelte';
 
 	/**
@@ -434,16 +435,23 @@
 		let samples: Sample[] = [];
 		/** When a finger last caught the floor on its way somewhere: lifting that finger is no press. */
 		let caught = 0;
+		/** Whether the mouse is pressing or dragging, and how the floor stood when it went down (press.ts). */
+		const pressing = press<{ at: Transform; placed: typeof placed; facing: string | null }>();
 		zoom = zoomBehavior<HTMLDivElement, unknown>()
 			.filter((event: Event) => !(event as MouseEvent).button)
+			.clickDistance(WANDER)
 			.on('start', (event) => {
-				if (!event.sourceEvent) return;
+				const source = event.sourceEvent;
+				if (!source) return;
 				if (halt()) caught = performance.now();
 				samples = [];
+				pressing.start(source, { at: t, placed, facing });
 			})
 			.on('zoom', (event) => {
 				const { k, x, y } = event.transform;
-				if (event.sourceEvent) {
+				const source = event.sourceEvent;
+				if (source) {
+					pressing.move(source);
 					placed = null;
 					samples.push({ at: performance.now(), x, y, k });
 					if (samples.length > 24) samples.shift();
@@ -452,7 +460,16 @@
 				t = { k, x, y };
 			})
 			.on('end', (event) => {
-				if (event.sourceEvent) release(speedOf(samples, performance.now()));
+				if (!event.sourceEvent) return;
+				const pressed = pressing.end();
+				if (pressed) {
+					// A press that wandered a little moved nothing: the floor is put back, and let go as from a still press.
+					put(pressed.at);
+					placed = pressed.placed;
+					facing = pressed.facing;
+					return release(AT_REST);
+				}
+				release(speedOf(samples, performance.now()));
 			});
 		/*
 		 * Where the window comes to rest on things, the floor's edges are soft:

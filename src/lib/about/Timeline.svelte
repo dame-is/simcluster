@@ -17,6 +17,7 @@
 	} from 'd3';
 	import { bounds, frame, into, type Insets, type Transform } from '#lib/floor/geometry.ts';
 	import { CARRY, pulled, speedOf, type Sample, type Speed } from '#lib/floor/glide.ts';
+	import { press, WANDER } from '#lib/floor/press.ts';
 	import { CELL } from '#lib/rooms.ts';
 	import { move, still, TRAVEL } from '#lib/ui/motion.ts';
 	import { display } from '#lib/ui/screen.svelte.ts';
@@ -327,17 +328,22 @@
 		const watcher = new ResizeObserver(measure);
 		watcher.observe(node);
 		let samples: Sample[] = [];
+		/** Whether the mouse is pressing or dragging, and how the canvas stood when it went down (src/lib/floor/press.ts). */
+		const pressing = press<{ at: Transform; asked: typeof asked }>();
 		zoom = zoomBehavior<HTMLDivElement, unknown>()
 			.filter((event: Event) => !(event as MouseEvent).button && event.type !== 'wheel')
 			.scaleExtent([0.1, MAX_K])
+			.clickDistance(WANDER)
 			.on('start', (event) => {
 				if (!event.sourceEvent) return;
 				halt();
 				samples = [];
+				pressing.start(event.sourceEvent, { at: t, asked });
 			})
 			.on('zoom', (event) => {
 				const { k, x, y } = event.transform;
 				if (event.sourceEvent) {
+					pressing.move(event.sourceEvent);
 					asked = null;
 					samples.push({ at: performance.now(), x, y, k });
 					if (samples.length > 24) samples.shift();
@@ -345,7 +351,15 @@
 				t = { k, x, y };
 			})
 			.on('end', (event) => {
-				if (event.sourceEvent) coast(speedOf(samples, performance.now()));
+				if (!event.sourceEvent) return;
+				const pressed = pressing.end();
+				if (pressed) {
+					// A press that wandered a little moved nothing: the canvas is put back, and goes no further.
+					put(pressed.at);
+					asked = pressed.asked;
+					return;
+				}
+				coast(speedOf(samples, performance.now()));
 			});
 		// Kept where the line stays in view, wherever the canvas is moved or sized.
 		zoom.constrain((transform: ZoomTransform) => {

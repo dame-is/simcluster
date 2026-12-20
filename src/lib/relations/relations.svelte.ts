@@ -2,7 +2,7 @@ import { untrack } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { account } from '#lib/atproto/account.svelte.ts';
 import { APPVIEW_AUDIENCE, BSKY_METHODS, GRAPH } from '#lib/atproto/config.ts';
-import { own, XrpcError } from '#lib/atproto/xrpc.ts';
+import { missingScope, own, XrpcError } from '#lib/atproto/xrpc.ts';
 import {
 	FIELD,
 	newRecord,
@@ -30,6 +30,11 @@ import {
  * undoing either deletes it: what any Bluesky app does. What is written
  * shows straight away; if their server refuses, it is taken back and the
  * page says why.
+ *
+ * Both, and the read of who they know in common, need the following
+ * permission (FOLLOW_SCOPES), which signing in may have left out. Then
+ * nothing is asked as them, the buttons are off, and the page offers to
+ * allow it (account.following).
  */
 
 const APPVIEW = 'https://public.api.bsky.app';
@@ -189,6 +194,7 @@ class Relations {
 		const viewer = this.#sync();
 		const session = account.session;
 		if (!viewer || !session || did === viewer || this.#askedKnown.has(did)) return;
+		if (account.following === 'no') return;
 		this.#askedKnown.add(did);
 		own(session, BSKY_METHODS.getProfile, { query: { actor: did }, proxy: APPVIEW_AUDIENCE })
 			.then((answer) => {
@@ -202,6 +208,7 @@ class Relations {
 				if (viewer !== this.#viewer) return;
 				console.warn('Known followers', e);
 				this.#known.set(did, null);
+				if (e instanceof XrpcError && missingScope(e.error)) account.cannotFollow();
 			});
 	}
 
@@ -236,6 +243,8 @@ class Relations {
 		if (viewer !== this.#viewer) return;
 		console.warn('Relations', e);
 		this.#relations.set(did, before);
+		// Not allowed after all: the page now says so, and offers to allow it.
+		if (e instanceof XrpcError && missingScope(e.error)) account.cannotFollow();
 		const text = sayGraph(e);
 		this.#errors.set(did, text);
 		setTimeout(() => {

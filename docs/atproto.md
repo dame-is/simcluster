@@ -69,17 +69,21 @@ Sign-in only works on that address. A Vercel branch alias such as `simcluster-gi
 
 1. **Your handle.** As they type, after a short pause and from two letters on, the box lists up to five matching accounts from Bluesky's public search (`app.bsky.actor.searchActorsTypeahead` at `public.api.bsky.app`). So Bluesky sees what is typed there, a little at a time. Accounts that have never used Bluesky can still sign in; they just are not listed.
 2. **Finding you…** On "Sign in", the site does the lookup that signing in itself does, with the OAuth library's own resolver: the handle to a DID (through `public.api.bsky.app`, because a browser cannot look up DNS), the DID document (from `plc.directory`, or from the account's domain for `did:web`), then the person's server's OAuth metadata, which names the server that will ask for their password.
-3. **Is this you?** Their name, picture and handle, then "What you're allowing": six ticked boxes that can't be unticked (the rooms and the Rainshare board, a private space for their settings, groups, reports to moderators, liking and reposting from the Feed, and following and blocking) and one that can, posting to Bluesky, which takes in replies from the Feed. Then a button that says where they are going: "Continue at bsky.social", or their own server's name. "Not you?" goes back. Only then does the page leave for their server. With the posting box ticked the sign-in asks for `POST_SCOPE`, and without it for `SCOPE` (both below). The box starts ticked unless the person unticked it the last time they signed in from this browser (`simcluster:ask-posting` in `localStorage`).
+3. **Is this you?** Their name, picture and handle, then "What you're allowing", in two folds that start closed. Each fold's heading says in a line what is inside it, so nothing is hidden by folding it:
+   - **Taking part here**, marked Required: the rooms and the Rainshare board, a private space for their settings, groups, and reports to moderators. Opened, it lists the four with a tick each; none can be turned off.
+   - **Bluesky**, marked Optional: three boxes they can untick, for liking and reposting from the Feed, following and blocking, and posting (which takes in replies, quotes, edits and deletes from the Feed). Folded, the heading names what is ticked ("Liking, following and posting", or "Nothing for now" with all three off). Each box has a line under it that says what ticking it means, or what happens if it is left off.
+
+   Then a button that says where they are going: "Continue at bsky.social", or their own server's name. "Not you?" goes back. Only then does the page leave for their server. The sign-in asks for `SCOPES` and, on top, `REACT_SCOPES`, `FOLLOW_SCOPES` and `POST_SCOPES` for whichever boxes are ticked (all below). Each box starts ticked unless the person unticked it the last time they signed in from this browser (`simcluster:ask-reacting`, `simcluster:ask-following` and `simcluster:ask-posting` in `localStorage`).
 
 "Make an account" lists a few hosts that let someone make an account on their own sign-in page and come straight back signed in (OAuth's `prompt=create`). The list is in `src/lib/atproto/hosts.ts`; each host's metadata was checked for this in December 2026, and hosts change their rules, so it is worth checking again now and then. A new account is not a member, so it lands on the "how to join" side of the lock.
 
-The info button opens "How signing in works", which says what the site can and cannot do with a sign-in. That list is written by hand from the scopes below, so it has to change when they do.
+The info button opens "How signing in works", which says what the site can and cannot do with a sign-in: what it can always do, then what it can do if the person allows it. That list is written by hand from the scopes below, so it has to change when they do.
 
 The person's own profile is read from Bluesky's public API too, to show their name once they are signed in.
 
 ### What signing in asks for
 
-Each of these is shown to the person by their own server before they agree. The list is `SCOPES` in `src/lib/atproto/config.ts`.
+Each of these is shown to the person by their own server before they agree. What every sign-in asks for is `SCOPES` in `src/lib/atproto/config.ts`, and it has nothing on Bluesky in it:
 
 - `atproto`: who they are.
 - `include:org.atgrp.authParticipate`: the Atmosphere Groups permission set for taking part in a group. It covers reading groups' public info, writing and deleting their own confirmation of membership, receiving invites, and asking to join, cancelling, leaving, and the spec's `org.atgrp.mod.*` methods, as themselves. Their server has to be able to look up that permission set's lexicon to grant it.
@@ -87,18 +91,30 @@ Each of these is shown to the person by their own server before they agree. The 
 - One `space:` permission for the rooms space only, with the rooms' collections listed by name, so their server does not need to look up the site's lexicons to grant it.
 - One `space:` permission for their own settings space: `space:net.simcluster.settings?skey=self&manage=create&collection=net.simcluster.preferences`. With no `authority` it means a space of their own, `manage=create` lets the site make it the first time something is saved, and the one collection is named for the same reason as above. See [Settings](#settings).
 - One more `space:` permission for the group's Rainshare board only (`dev.rainshare.board`, key `self`), with Rainshare's five collections listed by name the same way: `dev.rainshare.seed`, `take`, `delivery`, `comment` and `profile`.
+
+If this list grows in a later version, people who signed in before are asked to sign in again. Adding the whiteboard's two collections was such a change, and so were adding the settings space and adding `poll`, `ballot` and `question` for the polls and members' icebreaker questions, and adding the Rainshare board. A sign-in that asked for more than the list holds now is fine: what is checked is that it asked for every scope in `SCOPES` (`asksFor` in `scope.ts`), not that it asked for exactly them. "Sign in again" (`account.signInAgain()`) asks for `SCOPES` and for each Bluesky part the sign-in already had, so it takes nothing away.
+
+#### The Bluesky parts
+
+Each is asked for only if its box is left ticked at sign-in, or later, the first time the person wants it. Until then the site does nothing on Bluesky as them. The client metadata lists them all (`ALL_SCOPE`).
+
+Liking and reposting, `REACT_SCOPES`:
+
 - `repo:app.bsky.feed.like` and `repo:app.bsky.feed.repost`, to create and delete: liking and reposting from the Feed, and taking either back. These go to the person's own Bluesky repo, not to the group's space.
-- Two `rpc:` permissions at Bluesky's AppView (`did:web:api.bsky.app#bsky_appview`) only: `app.bsky.feed.getPosts` and `app.bsky.feed.getPostThread`. The Feed reads posts through the person's own server with these, so it knows what they have liked and reposted, and whom they mute or block. If their server won't pass the calls on, the Feed reads the public API instead and asks them to sign in again before they like anything.
+- Two `rpc:` permissions at Bluesky's AppView (`did:web:api.bsky.app#bsky_appview`) only: `app.bsky.feed.getPosts` and `app.bsky.feed.getPostThread`. The Feed reads posts through the person's own server with these, so it knows what they have liked and reposted, and whom they mute or block. They come with liking because liking without them could like a post twice. Without them, the Feed reads the public API, as it does for someone signed out, so posts from accounts they mute or block are not hidden.
+
+Following and blocking, `FOLLOW_SCOPES`:
+
 - Two `repo:` permissions, `repo:app.bsky.graph.follow?action=create&action=delete` and the same for `app.bsky.graph.block`: making and deleting their own follows and blocks, not updating them.
 - One more `rpc:` permission, `app.bsky.actor.getProfile` at Bluesky's AppView only (`did:web:api.bsky.app#bsky_appview`), for who they know in common with an account.
 
 Bluesky publishes permission sets that cover follows and blocks (`app.bsky.authFullApp`, and `app.bsky.authManageModeration` for blocks), but each also grants things the site has no use for, such as rewriting Bluesky preferences, so the site asks for these two and the profile read one by one.
 
-If the list changes in a later version, people who signed in before are asked to sign in again. Adding the whiteboard's two collections was such a change, and so were adding the settings space and adding `poll`, `ballot` and `question` for the polls and members' icebreaker questions, and adding the Rainshare board.
+`account.reacting` and `account.following` are `yes`, `no` or `unknown`, read from the granted scope like `account.posting` (`grantsReacting` and `grantsFollowing` in `scope.ts`, each needing every scope in its set). A sign-in from before these were optional asked for them all, so it reads as `yes` for both and nobody was sent back to sign in. When `reacting` is `no`, pressing like or repost opens a box over the Feed with "Allow at bsky.social", and the side column says liking is off, with the same button. When `following` is `no`, the Follow and Block buttons are off, and an account's page, the Map's panel and the top of the Directory say so with an "Allow at bsky.social" button. Either button signs in again asking for the part and everything the sign-in already has. A like, repost, follow or block refused for want of the scope (`ScopeMissing` and the like) turns the part to `no`, so the button appears.
 
 Posting to Bluesky needs two more, `POST_SCOPES` in the same file:
 
-- `repo:app.bsky.feed.post`, with no `action`, which [the permission spec](https://atproto.com/specs/permission) reads as create, update and delete. So it covers editing and deleting all of the person's posts, not only those made from this site. The Feed's Reply, Quote, Edit and Delete need it too. Likes, reposts, follows and blocks are in `SCOPES` above, and the profile isn't asked for.
+- `repo:app.bsky.feed.post`, with no `action`, which [the permission spec](https://atproto.com/specs/permission) reads as create, update and delete. So it covers editing and deleting all of the person's posts, not only those made from this site. The Feed's Reply, Quote, Edit and Delete need it too. Likes and reposts are in `REACT_SCOPES`, follows and blocks in `FOLLOW_SCOPES`, and the profile isn't asked for.
 - `blob:image/*`: upload pictures, for a post's pictures and a link card's.
 
 Signing in asks for them only when the posting box is left ticked. Otherwise the composer asks the first time someone posts (below), so a person who never posts need never grant them, and adding them did not send everyone who had signed in back to sign in again. The client metadata names all of them (`ALL_SCOPE`), because a server refuses a sign-in that asks for a scope the metadata does not list. A sign-in granted only `repo:app.bsky.feed.post?action=create`, as an earlier version of this branch asked, counts as not allowed to post, so the composer asks again.
@@ -352,6 +368,7 @@ As in the rooms: the group labels a record in the board's space with a `com.atpr
 - Blocking someone they follow leaves the follow record where it is; the site does not delete it. While a block stands, the site shows the block and not the follows.
 - What is written shows at once. If their server refuses, it is taken back and the reason shows beside the button for a few seconds.
 - Someone who signed in before these permissions were added is asked to sign in again (the Directory and each account's page say so), and until then the buttons are off.
+- Someone who left following and blocking unticked at sign-in sees the buttons off too, with a line beside them (on an account's page and in the Map's panel) or above the cards (in the Directory) that says so and offers "Allow at bsky.social". Who they know in common isn't read for them, since their server would refuse it. Who follows and blocks whom is still read signed out, so the pills and the Directory's filter by follows work as before.
 
 ## Where Bluesky links open
 
@@ -553,10 +570,10 @@ Video, GIFs, the newer `app.bsky.embed.gallery` (up to 20 pictures; it is new, a
 lexicons/net/simcluster/         the rooms' and the settings' lexicons (JSON)
 src/lib/lexicons/                generated from them
 src/lib/atproto/
-  config.ts                      the group, its host, the rooms and settings spaces, the sign-in, posting, declaring, announcing and notification scopes, the announcers
+  config.ts                      the group, its host, the rooms and settings spaces, the sign-in scopes, the Bluesky parts (liking, following, posting), the declaring, announcing and notification scopes, the announcers
   client-metadata.ts             the OAuth client metadata
-  account.svelte.ts              signing in and out, finding an account, making one, allowing posting, declaring, announcing and reading notifications
-  scope.ts                       whether a granted scope allows posting, editing and deleting, declaring, announcing, or reading notifications
+  account.svelte.ts              signing in and out, finding an account, making one, allowing liking, following, posting, declaring, announcing and reading notifications
+  scope.ts                       whether a granted scope allows liking, following, posting, declaring, announcing, or reading notifications, and whether a sign-in asked for all it needs
   typeahead.ts                   the accounts listed as a handle is typed
   hosts.ts                       where "Make an account" can send someone
   access.svelte.ts               who gets into which room, and why not

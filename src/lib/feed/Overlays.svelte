@@ -109,6 +109,18 @@
 				framed={false}
 				line="Sign in to {overlay.signIn} from here. It is done in your own Bluesky account, as if you did it on Bluesky."
 			/>
+		{:else if actions.standing === 'unallowed'}
+			<h2>Allow liking and reposting</h2>
+			<p>{actions.again}</p>
+			<button
+				class="btn"
+				data-kind="primary"
+				type="button"
+				disabled={account.busy}
+				onclick={() => account.allowReacting()}
+			>
+				{account.busy ? 'Opening…' : `Allow at ${account.server ?? 'your host'}`}
+			</button>
 		{:else}
 			<h2>Sign in again</h2>
 			<p>{actions.again}</p>
@@ -117,7 +129,7 @@
 				data-kind="primary"
 				type="button"
 				disabled={account.busy}
-				onclick={() => account.signIn(account.handle ?? account.did ?? '')}
+				onclick={() => account.signInAgain()}
 			>
 				Sign in again
 			</button>

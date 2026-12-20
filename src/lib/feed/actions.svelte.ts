@@ -19,6 +19,10 @@ import { parseAtUri, type PostView } from './types.ts';
  * (src/lib/bluesky/), and what it sends is taken in here too (sent.ts).
  *
  * What they do shows at once, and is taken back if their server refuses.
+ *
+ * Liking and reposting need their own permission (REACT_SCOPES), which
+ * signing in may have left out. Then pressing either asks them to allow it
+ * at their host first (Overlays.svelte).
  */
 
 /** Why something didn't happen, in words. */
@@ -40,18 +44,26 @@ class Actions {
 	/** What went wrong last, in words for the person. */
 	problem = $state<string | null>(null);
 
-	/** Whether the person can act from here, and if not, why not. */
-	get standing(): 'out' | 'stale' | 'blind' | 'ok' {
+	/**
+	 * Whether the person can like and repost from here, and if not, why not:
+	 * signed out, a sign-in from before the site asked for what it does now,
+	 * a sign-in that left liking out, or a server that won't let the site
+	 * read posts as them.
+	 */
+	get standing(): 'out' | 'stale' | 'unallowed' | 'blind' | 'ok' {
 		if (account.status !== 'in' || !account.session) return 'out';
 		if (account.stale) return 'stale';
+		if (account.reacting === 'no') return 'unallowed';
 		if (posts.blind) return 'blind';
 		return 'ok';
 	}
 
-	/** Why someone signed in has to sign in again before taking part, when they do. */
+	/** Why someone signed in can't like or repost yet, when they can't. */
 	get again(): string | null {
 		if (this.standing === 'stale')
 			return 'Your sign-in is from before the Feed could like and repost. Sign in again to allow it.';
+		if (this.standing === 'unallowed')
+			return `Liking and reposting from here need your OK at ${account.server ?? 'your host'}. It also lets the Feed see posts as you do, so it knows what you’ve already liked.`;
 		if (this.standing === 'blind')
 			return 'Your server wouldn’t let the site read posts as you, so it can’t tell what you have already liked or reposted. Signing in again may put that right.';
 		return null;
@@ -100,7 +112,7 @@ class Actions {
 			}
 		} catch (e) {
 			shift(had ? 1 : -1, had);
-			this.problem = why(e, 'like posts');
+			this.problem = this.#unallowed(e) ?? why(e, 'like posts');
 		} finally {
 			this.busy.delete(key);
 		}
@@ -133,10 +145,17 @@ class Actions {
 			}
 		} catch (e) {
 			shift(had ? 1 : -1, had);
-			this.problem = why(e, 'repost');
+			this.problem = this.#unallowed(e) ?? why(e, 'repost');
 		} finally {
 			this.busy.delete(key);
 		}
+	}
+
+	/** A like or repost refused for want of the permission: say so, and the next press asks for it. */
+	#unallowed(e: unknown): string | null {
+		if (!(e instanceof XrpcError && missingScope(e.error))) return null;
+		account.cannotReact();
+		return 'This sign-in can’t like or repost yet. Press again to allow it at your host.';
 	}
 
 	/**
