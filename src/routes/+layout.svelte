@@ -7,6 +7,8 @@
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { wantFaces } from '#lib/atproto/faces.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
+	import { declaration } from '#lib/clients/declaration.svelte.ts';
+	import LinkPicker from '#lib/clients/LinkPicker.svelte';
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { roomForPath } from '#lib/rooms.ts';
@@ -52,9 +54,13 @@
 	});
 
 	// Whoever is signed in keeps their settings in their own account; signed out, in this browser.
+	// Their public Aturi declaration says where their Bluesky links open, unless they picked here.
 	$effect(() => {
 		const session = account.session;
-		untrack(() => void settings.connect(session));
+		untrack(() => {
+			void settings.connect(session);
+			void declaration.connect(session);
+		});
 	});
 
 	// A member gets the rooms; for anyone else they stay shut. Before each time
@@ -100,6 +106,7 @@
 	{@render children()}
 </main>
 <Arrival />
+<LinkPicker />
 
 <style>
 	/* Each page leaves its own room for the dock: the floor and the rooms' paper run on under it. */

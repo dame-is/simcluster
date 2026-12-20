@@ -182,10 +182,27 @@ export const POST_SCOPES: string[] = ['repo:app.bsky.feed.post', 'blob:image/*']
 export const POST_SCOPE = [...SCOPES, ...POST_SCOPES].join(' ');
 
 /**
+ * Aturi's client declaration: a public record in a person's own repo, key
+ * `self`, saying which app they open each kind of atproto link in, for any
+ * app to read (src/lib/clients/declaration.svelte.ts). The same NSID as
+ * PREFERRED_CLIENTS_NSID in src/lib/clients/preferred-clients.ts.
+ */
+export const DECLARATION = 'to.aturi.client.declaration';
+
+/**
+ * Publishing which app the person opens Bluesky links in, as their Aturi
+ * declaration: making the record, or replacing it. Never part of signing
+ * in. The site asks for it the first time they press Publish on the
+ * Settings page, sending them to their server once more, with whatever
+ * else this sign-in already has.
+ */
+export const DECLARE_SCOPES: string[] = [`repo:${DECLARATION}?action=create&action=update`];
+
+/**
  * Everything the site may ask for, as its client metadata declares it. A
  * sign-in may ask for less than this, never for more.
  */
-export const ALL_SCOPE = POST_SCOPE;
+export const ALL_SCOPE = [...SCOPES, ...POST_SCOPES, ...DECLARE_SCOPES].join(' ');
 
 /** The places a person can be, as presence records name them. */
 export const PLACES = ['floor', ...ROOMS.map((room) => room.id)] as const;

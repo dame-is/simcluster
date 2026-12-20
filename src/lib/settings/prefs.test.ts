@@ -78,3 +78,26 @@ describe('recordOf', () => {
 		});
 	});
 });
+
+describe('the app Bluesky links open in', () => {
+	it('keeps asking each time as a choice', () => {
+		expect(prefsOf({ blueskyClient: 'ask' })).toEqual({ blueskyClient: 'ask' });
+	});
+
+	it('takes a choice out of the record when it is set to null', () => {
+		const record = recordOf(
+			{ $type: PREFERENCES, blueskyClient: 'mu', theme: 'dark' },
+			{ blueskyClient: null },
+			NOW
+		);
+		expect(record).not.toHaveProperty('blueskyClient');
+		expect(record.theme).toBe('dark');
+	});
+
+	it('lets a null laid over win, and counts it as a change', () => {
+		expect(merge({ blueskyClient: 'mu' }, { blueskyClient: null })).toEqual({
+			blueskyClient: null
+		});
+		expect(isEmpty({ blueskyClient: null })).toBe(false);
+	});
+});

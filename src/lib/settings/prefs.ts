@@ -10,7 +10,7 @@
  */
 
 import { PREFERENCES } from '#lib/atproto/config.ts';
-import { isClient } from '#lib/clients/clients.ts';
+import { isChoice } from '#lib/clients/clients.ts';
 import { PALETTES, THEMES, type PaletteId, type ThemeChoice } from '#lib/theme.svelte.ts';
 
 /** Whether other members see which room this person is in. */
@@ -20,8 +20,12 @@ export type Prefs = {
 	presence?: Presence;
 	theme?: ThemeChoice;
 	palette?: PaletteId;
-	/** The app Bluesky links open in (src/lib/clients). */
-	blueskyClient?: string;
+	/**
+	 * The app Bluesky links open in, or `ask` to be asked each time
+	 * (src/lib/clients). In a change, null takes the choice away, so the
+	 * person's Aturi declaration decides again, or the site asks.
+	 */
+	blueskyClient?: string | null;
 };
 
 export const PREF_KEYS = ['presence', 'theme', 'palette', 'blueskyClient'] as const;
@@ -44,7 +48,7 @@ export function prefsOf(value: unknown): Prefs {
 	if (isPresence(v.presence)) out.presence = v.presence;
 	if (isTheme(v.theme)) out.theme = v.theme;
 	if (isPalette(v.palette)) out.palette = v.palette;
-	if (isClient(v.blueskyClient)) out.blueskyClient = v.blueskyClient;
+	if (isChoice(v.blueskyClient)) out.blueskyClient = v.blueskyClient;
 	return out;
 }
 
@@ -61,8 +65,9 @@ export const isEmpty = (prefs: Prefs) => PREF_KEYS.every((key) => prefs[key] ===
 
 /**
  * The record to write: the one already there, with these choices put over
- * it and the time it was changed. Fields this copy does not know are kept,
- * so writing from here never takes away a choice made in a newer copy.
+ * it and the time it was changed. A choice set to null is taken out. Fields
+ * this copy does not know are kept, so writing from here never takes away a
+ * choice made in a newer copy.
  */
 export function recordOf(
 	current: Record<string, unknown> | null,
@@ -74,7 +79,8 @@ export function recordOf(
 		if (key !== '$type' && key !== 'updatedAt' && value !== undefined) kept[key] = value;
 	}
 	for (const key of PREF_KEYS) {
-		if (patch[key] !== undefined) kept[key] = patch[key];
+		if (patch[key] === null) delete kept[key];
+		else if (patch[key] !== undefined) kept[key] = patch[key];
 	}
 	return { ...kept, $type: PREFERENCES, updatedAt: new Date(now).toISOString() };
 }

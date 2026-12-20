@@ -4,7 +4,9 @@
  *
  * Signed out, the choices are kept in this browser, as they always were
  * (the theme in src/lib/theme.svelte.ts, the app Bluesky links open in in
- * src/lib/clients). Signed in, they are also kept in a personal space in the
+ * src/lib/clients). The app is the one choice that can be taken back
+ * (`blueskyClient: null`), so that the person's Aturi declaration decides
+ * again, or the site asks. Signed in, they are also kept in a personal space in the
  * person's own account (src/lib/atproto/settings-space.ts), and what the
  * account holds wins: it is read when they sign in, again whenever the page
  * is looked at after a while away, and before this tab says where they are.
@@ -22,7 +24,6 @@ import type { OAuthSession } from '@atproto/oauth-client-browser';
 import type { SettingsSpace } from '#lib/atproto/settings-space.ts';
 import { spaceFailure } from '#lib/atproto/xrpc.ts';
 import { client } from '#lib/clients/client.svelte.ts';
-import { DEFAULT_CLIENT } from '#lib/clients/clients.ts';
 import { theme } from '#lib/theme.svelte.ts';
 import { isEmpty, merge, PREF_KEYS, prefsOf, type Presence, type Prefs } from './prefs.ts';
 
@@ -178,8 +179,10 @@ class Settings {
 					this.#first = false;
 					this.#pending = merge(this.#unsynced(theirs), this.#pending);
 				}
-				// What was changed here and not yet saved wins over what was read.
-				this.#apply(merge(theirs, this.#pending));
+				// What was changed here and not yet saved wins over what was read. The
+				// account not naming an app means none is picked (another device may
+				// have taken the pick away), so that is put here too.
+				this.#apply(merge({ blueskyClient: null, ...theirs }, this.#pending));
 			}
 			this.known = true;
 			if (!this.#saving) this.sync = 'synced';
@@ -201,7 +204,7 @@ class Settings {
 		if (!theirs.presence && this.presence === 'hidden') out.presence = 'hidden';
 		if (!theirs.theme && theme.choice !== 'system') out.theme = theme.choice;
 		if (!theirs.palette && theme.picked) out.palette = theme.picked;
-		if (!theirs.blueskyClient && client.id !== DEFAULT_CLIENT) out.blueskyClient = client.id;
+		if (!theirs.blueskyClient && client.picked) out.blueskyClient = client.picked;
 		return out;
 	}
 
@@ -209,8 +212,9 @@ class Settings {
 	#apply(prefs: Prefs) {
 		if (prefs.theme && prefs.theme !== theme.choice) theme.set(prefs.theme);
 		if (prefs.palette && prefs.palette !== theme.picked) theme.setPalette(prefs.palette);
-		if (prefs.blueskyClient && prefs.blueskyClient !== client.id) {
-			client.choose(prefs.blueskyClient);
+		if (prefs.blueskyClient !== undefined && prefs.blueskyClient !== client.picked) {
+			if (prefs.blueskyClient === null) client.clear();
+			else client.choose(prefs.blueskyClient);
 		}
 		if (prefs.presence) {
 			this.presence = prefs.presence;

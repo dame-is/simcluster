@@ -389,7 +389,9 @@
 			x.com could not be reached that day.
 		</p>
 		<p class="aside">
-			Bluesky posts and profiles open in {client.current.name}.
+			{client.name
+				? `Bluesky posts and profiles open in ${client.name}.`
+				: 'Pressing a Bluesky post or profile asks which app to open it in.'}
 			<button class="change" type="button" popovertarget="about-client">Change</button>
 		</p>
 		<ClientChooser id="about-client" />

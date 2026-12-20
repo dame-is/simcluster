@@ -181,7 +181,7 @@
 						: 'Whoever wrote this asks that their posts be shown only to people who are signed in.'}
 				</p>
 				<a class="small" href={blueskyPost(main.uri)} target="_blank" rel="noopener noreferrer">
-					Open it in {client.current.name}
+					Open it {client.inApp}
 				</a>
 			</div>
 		{:else}

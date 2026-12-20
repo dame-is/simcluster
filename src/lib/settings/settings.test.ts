@@ -175,4 +175,38 @@ describe('settings', () => {
 		expect(again.settings.presence).toBe('hidden');
 		expect(again.settings.sync).toBe('error');
 	});
+
+	describe('the app Bluesky links open in', () => {
+		it('carries an app picked in this browser into the account', async () => {
+			const { settings, client } = await load();
+			client.choose('mu');
+			await settings.connect(session());
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(fake.state.writes).toEqual([{ blueskyClient: 'mu' }]);
+			expect(client.picked).toBe('mu');
+		});
+
+		it('takes the pick away here when another device took it away', async () => {
+			fake.state.record = { blueskyClient: 'mu' };
+			const { settings, client } = await load();
+			await settings.connect(session());
+			expect(client.picked).toBe('mu');
+			fake.state.record = { theme: 'dark' };
+			await settings.refresh();
+			expect(client.picked).toBe(null);
+		});
+
+		it('saves taking the pick back, and asking each time', async () => {
+			fake.state.record = { blueskyClient: 'mu' };
+			const { settings, client } = await load();
+			await settings.connect(session());
+			settings.set({ blueskyClient: null });
+			expect(client.picked).toBe(null);
+			await vi.advanceTimersByTimeAsync(1000);
+			settings.set({ blueskyClient: 'ask' });
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(fake.state.writes).toEqual([{ blueskyClient: null }, { blueskyClient: 'ask' }]);
+			expect(client.asking).toBe(true);
+		});
+	});
 });

@@ -12,7 +12,7 @@ How signing in, the group and the shared rooms work, and what an admin has to se
 - **The Feed, the Map, the Directory and Landmarks are open to anyone.** They are drawn from public data (`static/graph/`, `static/landmarks/`, the posts the Directory's accounts are making (`docs/feed.md`), and what Bluesky and the landmarks' own bots publish), not from the group's space, so there is nothing in them to keep from visitors. They are listed in `OPEN_ROOMS` in `src/lib/rooms.ts`. Who is around (presence) is kept in the space, so visitors don't see it, even in these rooms. A member can hide where they are from the other members on the Settings page.
 - **Settings** (whether other members see where you are, light or dark, the palette, and where Bluesky links open) are kept in the browser, and for someone signed in also in a personal space in their own account, so every device they sign in on shares them. See [Settings](#settings).
 - **Following and blocking.** Anyone signed in, member or not, can follow, unfollow, block and unblock accounts on Bluesky from the Directory, from each account's page, and from the Map's panel for an account, and sees how they and that account stand: who follows whom, any block, and who they follow that follows the account too. See [Following and blocking](#following-and-blocking).
-- **Bluesky links open in the app the visitor picks**, bsky.app until they pick another. See [Where Bluesky links open](#where-bluesky-links-open).
+- **Bluesky links open in the app the visitor picks.** Until they pick one, pressing a link to a Bluesky profile or post opens a short list of apps beside it, unless they are signed in and their Aturi client declaration names an app. The Settings page can publish the app picked here as that declaration. See [Where Bluesky links open](#where-bluesky-links-open).
 
 ## Setting up the shared rooms
 
@@ -100,6 +100,8 @@ Posting to Bluesky needs two more, `POST_SCOPES` in the same file:
 - `blob:image/*`: upload pictures, for a post's pictures and a link card's.
 
 Signing in asks for them only when the posting box is left ticked. Otherwise the composer asks the first time someone posts (below), so a person who never posts need never grant them, and adding them did not send everyone who had signed in back to sign in again. The client metadata names all of them (`ALL_SCOPE`), because a server refuses a sign-in that asks for a scope the metadata does not list. A sign-in granted only `repo:app.bsky.feed.post?action=create`, as an earlier version of this branch asked, counts as not allowed to post, so the composer asks again.
+
+Publishing an Aturi client declaration needs one more, `DECLARE_SCOPES`: `repo:to.aturi.client.declaration?action=create&action=update`. It is never asked for at sign-in, only when someone presses Publish on the Settings page ([below](#the-aturi-declaration)). Deleting the record is left out; that is done on Aturi. Asking for it keeps what was granted already, so allowing it doesn't take posting away, and allowing posting afterwards doesn't take it away either. `ALL_SCOPE` lists it too. Like the posting scopes, adding it sent no one back to sign in again.
 
 ## The group
 
@@ -247,12 +249,40 @@ The group can label a record in the rooms space with a `com.atproto.label.record
 
 ## Where Bluesky links open
 
-A link to a Bluesky profile or post opens in the app the visitor picks, from the arrow beside "Open in…" (on an account's page and in the Map's panel for an account), the "Change" link above the About page's sources, or the Settings page. The links to posts and accounts in the Feed and the Landmarks follow it too, except the Feed's "Copy the link", which copies the bsky.app address, since it is usually for passing to someone else. Until they pick one it is bsky.app. The choice is kept in the browser's local storage (`simcluster:client`), and for someone signed in also in their own settings space (see [Settings](#settings)). It is not sent anywhere else.
+A link to a Bluesky profile or post opens in an app the visitor chooses. The About page's sources, the Feed, the Landmarks, an account's page and the Map's panel for an account all follow the choice. The Feed's "Copy the link" doesn't: it copies the bsky.app address, since it is usually for passing to someone else.
 
-- **The list** is Aturi's catalog of Atmosphere apps, [`@aturi.to/waypoints`](https://www.npmjs.com/package/@aturi.to/waypoints) (MIT, no dependencies), version 0.1.4. The site lists the apps the catalog puts in its `bluesky-social` family and that can show both a profile and a post: in that version, six Bluesky clients (Anisota, Bluesky, Bluepy, Red Dwarf, Impro, Lea), five forks (Blacksky, Witchsky, Mu, Deer, Northsky) and Aturi's own page for a record, which, in the package's README, gives "a preview plus every client that can open it", for a visitor who would rather pick each time. Updating the package updates the list.
+Which app is decided in this order (`src/lib/clients/client.svelte.ts`):
+
+1. **An app picked on this site**, from the arrow beside "Open in…", the "Change" link above the About page's sources, the Settings page, or the list beside a link (below) with "Always use the app I pick" ticked. "Ask each time" can be picked the same ways. The pick is kept in the browser's local storage (`simcluster:client`) and, for someone signed in, in their settings space ([Settings](#settings)). It is not sent anywhere else.
+2. **Their Aturi client declaration**, for someone signed in who hasn't picked an app here: the app their public `to.aturi.client.declaration` record names for Bluesky links. Where it names one app for phones and tablets and another for computers, the browser's user agent decides which. See [The Aturi declaration](#the-aturi-declaration).
+3. **Asking.** With neither, links are written as bsky.app addresses, and a plain press on one opens a short list of apps beside it.
+
+### The list beside a link
+
+`src/lib/clients/LinkPicker.svelte` is one copy for the whole page, in the layout. While the site is asking, it hears every press on the page and takes a plain left press on a link that `targetOf` (in `clients.ts`) reads as a bsky.app profile or post. The link itself is unchanged, so a press with a modifier key or the middle button, opening it in a new tab, and copying its address all still go to bsky.app. Links to feeds, starter packs and hashtags are not taken.
+
+The list shows the six featured apps, with the rest under "More apps". Each is a link to the same post or profile in that app, opening in a new tab if the original link would have. Under them is a box, "Always use the app I pick", unticked each time the list opens. Ticked, the app pressed becomes the choice for every link and is saved like any other setting. In a wide window the list grows out of the link, above it if there is more room there; on a phone it comes up from the dock as a sheet. Escape or a press outside closes it and puts the focus back on the link.
+
+### The apps
+
+- **The list** is Aturi's catalog of Atmosphere apps, [`@aturi.to/waypoints`](https://www.npmjs.com/package/@aturi.to/waypoints) (MIT, no dependencies), version 0.1.4. The site lists the apps the catalog puts in its `bluesky-social` family and that can show both a profile and a post: in that version, six Bluesky clients (Anisota, Bluesky, Bluepy, Red Dwarf, Impro, Lea), five forks (Blacksky, Witchsky, Mu, Deer, Northsky) and Aturi's own page for a record, which, in the package's README, gives "a preview plus every client that can open it". The choosers list that one under "On Aturi's page". Updating the package updates the list.
 - **The order.** Six apps are listed first, in the order chosen for this site: Bluesky, Blacksky, Impro, Anisota, Mu, Lea (`FEATURED` in `src/lib/clients/clients.ts`). The rest are folded under "More apps", which opens by itself when the app chosen is one of them. Parfait (parfait.social) has its place in that order already, between Mu and Lea, but the catalog does not list it yet, so it does not show. Once a version of the package that lists it is out, updating the package is all it takes, as long as the catalog calls it `parfait`.
 - **The links** are made by the catalog too. A profile is linked by DID, so the link outlasts a change of handle. A bsky.app link (the About page's sources) is read with the catalog's `matchSupportedUrl`, then written back out for bsky.app; only if that gives the same address is it moved to the chosen app. Starter packs fail that check because the catalog does not recognise them, and feeds fail it because the catalog reads a feed's address as its maker's profile. Those stay on bsky.app.
 - **The marks** are the catalog's SVGs (`@aturi.to/waypoints/icons`), drawn in the text's colour. They are fetched the first time the list opens, not with the page: Anisota's alone is 34KB.
+
+### The Aturi declaration
+
+Aturi has a lexicon for saying which app a person opens links in: `to.aturi.client.declaration`, one public record with the key `self` in the person's own repo. It holds a list of preferences, one per category (`bluesky-social` or `atproto-explorer`), each naming one app, or one for phones and tablets and another for computers. Any app may read it, and Aturi's own rule is to read it without asking but write it only when the person presses Publish. This site follows the same rule and reads only the `bluesky-social` preference.
+
+As of December 2026 the lexicon is only on the `testing` branch of [atpota-to/aturi](https://github.com/atpota-to/aturi) (read at commit `8b498bf`). It is not on that repository's main branch, and `@aturi.to/waypoints` 0.1.4, the latest on npm, doesn't export the helpers for it. Aturi's lexicon activity figures, read through its MCP server in December 2026, showed none of this type written in the previous 30 days. Those figures may come from a sample, but few people, if any, seem to have one yet. The helpers are copied in for now: `src/lib/clients/preferred-clients.ts` is that commit's `packages/waypoints/src/preferredClients.ts` (MIT, copyright atpotato, LLC) with only its imports changed, and its tests came with it (`preferred-clients.test.ts`). Once a published version of the package exports them, the copy can go.
+
+**Reading.** `src/lib/clients/declaration.svelte.ts` reads the record from the person's own server (`com.atproto.repo.getRecord`) when they sign in or open the site signed in, and again when they come back to the tab more than 15 seconds after the last read. No record is not an error; it just means links ask, unless an app was picked here.
+
+**What the Settings page shows.** Under Bluesky links, a signed-in person sees what their declaration says, if anything, and a line saying it is public. When the app picked here isn't the one it names, there is a button: "Publish Blacksky as your declaration", say. Nothing is written until it is pressed. "Ask each time" can't be published. When something picked here overrides the declaration, "Follow my declaration here" removes the pick (`blueskyClient` leaves the settings record), so the declaration decides again. A link goes to Aturi's Clients tab (`https://aturi.to/account#clients`) for picking apps for phones and computers apart, or taking the record down. That tab is on the `testing` branch; I don't know whether aturi.to has it in production yet.
+
+**Publishing** (`publishBlueskyClient` in `src/lib/clients/declaration.ts`, with tests against a stand-in server) reads the record again, replaces only the `bluesky-social` preference, in the same place in the list, with one app for every device, and keeps every other preference and field as they were. It writes with `com.atproto.repo.putRecord` and `swapRecord` set to the CID it read. If another app wrote in between and the server answers `InvalidSwap`, it reads and tries once more. A phone and computer split for Bluesky links is replaced by the one app; the page says so beside the button when the record has one.
+
+**The permission.** `account.declaring` is `yes`, `no` or `unknown`, like `account.posting`, and starts as `no` for everyone, since sign-in never asks for it. Then the button reads "Allow at bsky.social and publish Blacksky" (or the person's own server). Pressing it keeps the app in `sessionStorage` (`simcluster:publish-declaration`, for 15 minutes) and signs in again asking for the permission. Once they are back and the record has been read, the publish finishes on its own. If a write is refused for want of the scope anyway, `declaring` becomes `no` and the button asks again.
 
 ## Settings
 
@@ -260,7 +290,7 @@ A link to a Bluesky profile or post opens in the app the visitor picks, from the
 
 - **Who sees where you are**, for members: Shown or Hidden ([above](#hiding-where-you-are)). It can't be changed until the tab knows the current choice. Someone who isn't a member is told what it will do once they are.
 - **Appearance**: system, light or dark, and the palette, with the same controls as the bar.
-- **Bluesky links**: the app they open in, with the same list as elsewhere.
+- **Bluesky links**: the app they open in, with the same list as elsewhere, plus "Ask each time" and, when they have one, their Aturi declaration. Signed in, it also shows what that declaration says, with a button to publish the app picked here ([The Aturi declaration](#the-aturi-declaration)).
 - **Where these are kept**: which of the cases below applies.
 
 ### Where they are kept
@@ -269,15 +299,15 @@ Signed out, in the browser, as before: `simcluster:theme`, `simcluster:palette` 
 
 Signed in, also in a personal space in the person's own account, `at:space/<their DID>/net.simcluster.settings/self`. It holds one record, collection `net.simcluster.preferences`, key `self`:
 
-| Field           | What it holds                                                 |
-| --------------- | ------------------------------------------------------------- |
-| `presence`      | `shown` or `hidden`                                           |
-| `theme`         | `system`, `light` or `dark`                                   |
-| `palette`       | the id of one of the six palettes                             |
-| `blueskyClient` | the id of the app Bluesky links open in, from Aturi's catalog |
-| `updatedAt`     | when it was last written                                      |
+| Field           | What it holds                                                           |
+| --------------- | ----------------------------------------------------------------------- |
+| `presence`      | `shown` or `hidden`                                                     |
+| `theme`         | `system`, `light` or `dark`                                             |
+| `palette`       | the id of one of the six palettes                                       |
+| `blueskyClient` | the id of the app Bluesky links open in, from Aturi's catalog, or `ask` |
+| `updatedAt`     | when it was last written                                                |
 
-Every field but `updatedAt` is optional, and a field left out means the person hasn't chosen. The lexicons are `lexicons/net/simcluster/settings.json` (the space type) and `preferences.json` (the record).
+Every field but `updatedAt` is optional, and a field left out means the person hasn't chosen. Without `blueskyClient`, links follow their Aturi declaration or ask ([above](#where-bluesky-links-open)). The lexicons are `lexicons/net/simcluster/settings.json` (the space type) and `preferences.json` (the record).
 
 A personal space can be read by its owner and by the apps they let in, and by no one else ([Spaces data](https://atproto.com/guides/spaces-data)). Their host keeps it like the rest of their data and can read it: it is private, not encrypted. Every request goes to the person's own server with their session (`src/lib/atproto/settings-space.ts`), so the site never needs a space credential for it.
 
@@ -288,7 +318,8 @@ Nothing is written for someone who doesn't change anything. The space is made th
 `src/lib/settings/settings.svelte.ts` does this, and `src/lib/settings/prefs.ts` reads and builds the record (no requests, with tests).
 
 - **Reading.** When someone signs in or opens the site signed in, when they come back to the tab more than 15 seconds after the last read, and before each presence write if the last read is more than 30 seconds old. What the account holds wins over what the browser had.
-- **The first read of a visit** adds to the account what was chosen in this browser and never in the account: a theme other than the system's, a palette, an app other than bsky.app, or Hidden. So signing in never undoes a choice. For presence it only goes that way: Hidden chosen while the account couldn't be reached stays Hidden.
+- **The first read of a visit** adds to the account what was chosen in this browser and never in the account: a theme other than the system's, a palette, an app or "Ask each time", or Hidden. So signing in never undoes a choice. For presence it only goes that way: Hidden chosen while the account couldn't be reached stays Hidden.
+- **The app for Bluesky links** is the one setting that can be removed rather than changed ("Follow my declaration here"). A save sends it as `null`, which drops the field, and another tab or device drops its own pick at its next read. A device that hasn't read since, opening a new visit, adds its pick back on that first read, as above.
 - **Saving.** A change holds on the page at once and goes to the account 600 milliseconds later, so a run of presses is one write. Each save reads the record first and changes only the fields changed here. Fields it doesn't know are kept, so an older tab won't drop a setting a later version adds.
 - **Two devices saving at the same moment** (one's write landing between the other's read and write) can undo the other's change, even to a different setting; the later write wins. The save doesn't use `swapRecord`. The worst case is a setting flipping back where the person can see it, which seemed better than a save that can fail.
 - **When it can't.** If the sign-in predates the permission, the page says so and offers to sign in again. If their host answers that it doesn't keep spaces, the page says that. Either way the choices stay in this browser. If a read or save fails for another reason, it is tried again every 30 seconds while the page is open, and nothing chosen meanwhile is lost.
@@ -401,6 +432,8 @@ Video, GIFs, the newer `app.bsky.embed.gallery` (up to 20 pictures; it is new, a
 - I could not test sign-in, joining or the shared rooms end to end while building this: that needs a real account and the rooms space. Reading a space in the browser with the same library calls (writer set, full pull, incremental pull) was tested against the group's public meta space. The sign-in box was tested up to "Is this you?" with public accounts, without going on to sign in. Who sees which locked state, and which screen after signing in, has unit tests (`src/lib/atproto/access.test.ts`, `src/lib/atproto/arrival.test.ts`). The screens were looked at with the group's answers stood in for, but the member and not-a-member views have not been seen with a real account. The whiteboard was tried in a browser against a stand-in for the space that used the same record code (`records.ts`), not against a real server.
 - Posting, editing and deleting have not been tried with a real account. They were tested with unit tests (`post.test.ts`, `edit.test.ts`, `cid.test.ts` in `src/lib/bluesky/`, against a pretend server and real records) and in a browser with the account and its server faked. The faked server kept the records and worked out their CIDs the same way. In the browser: a two-post thread with three pictures (one 13 MB, saved at 814 KB), a description, two content warnings and an embedded post; a draft with pictures surviving a reload; a reply in a thread limited to followers; a quote with a picture on a phone; an edit, with an added link refused and a changed description saved; a delete; and a failed post tried again under the same keys. The sign-in screen was tested up to the request sent to the server, with and without the posting box ticked. A real server's answers, and whether Bluesky's AppView shows the edits, have not been seen.
 - Settings have not been tried with a real account either. They were tested with unit tests (`src/lib/settings/`, and `settings-space.test.ts` against a stand-in for the space library) and type-checked against `@atproto/lex-space` 0.1.3. Not yet seen against a real server: whether it grants the settings scope as written, whether `createSpace` with an empty personal-space policy is accepted, and what a server without spaces actually answers (the site reads `MethodNotImplemented`, 404 and 501 as "no spaces"). Hiding presence has tests in `rooms.test.ts`, against the same stand-in as the rest of the rooms.
+- The Aturi declaration has not been tried with a real account or server. It was tested with unit tests (`src/lib/clients/declaration.test.ts` against a stand-in server, and the copied helpers' own tests against the published catalog) and the Settings page was looked at in a browser with the account and the record stood in for. Not yet seen: whether a server grants `repo:to.aturi.client.declaration` when asked partway through a session, what a real refusal for want of it looks like (the site takes a `ScopeMissingError`, `ScopeMissing` or `InsufficientScope` answer, or any 403, as one), and whether Aturi reads a record this site wrote the way it reads its own. The lexicon may also change before Aturi ships it, which would mean copying the helpers again.
+- The list beside a link was tried in Chromium, in a wide window and as a phone, signed out: it opens from the About page's sources, picks and remembers an app, and gives the focus back on Escape. Screen readers have not been tried with it.
 - Members' faces were checked against one real account's server, Bluesky's own (above). Servers run by others may answer differently, and a member whose server refuses a browser's request shows initials.
 - `npm audit` reports advisories in `zod` 3 and `minimatch`, which come in through the atproto packages and their build tooling. They cannot be updated without those packages moving first.
 
@@ -410,10 +443,10 @@ Video, GIFs, the newer `app.bsky.embed.gallery` (up to 20 pictures; it is new, a
 lexicons/net/simcluster/         the rooms' and the settings' lexicons (JSON)
 src/lib/lexicons/                generated from them
 src/lib/atproto/
-  config.ts                      the group, its host, the rooms and settings spaces, the sign-in and posting scopes
+  config.ts                      the group, its host, the rooms and settings spaces, the sign-in, posting and declaring scopes
   client-metadata.ts             the OAuth client metadata
-  account.svelte.ts              signing in and out, finding an account, making one, allowing posting
-  scope.ts                       whether a granted scope allows posting, editing and deleting
+  account.svelte.ts              signing in and out, finding an account, making one, allowing posting and declaring
+  scope.ts                       whether a granted scope allows posting, editing and deleting, or declaring
   typeahead.ts                   the accounts listed as a handle is typed
   hosts.ts                       where "Make an account" can send someone
   access.svelte.ts               who gets into which room, and why not
@@ -453,7 +486,11 @@ src/lib/relations/
   RelationLine, Relation
 src/lib/clients/
   clients.ts                     the apps a Bluesky link can open in, and the links (pure, tested)
-  client.svelte.ts               the visitor's choice, kept in the browser
+  client.svelte.ts               which app a link opens in: a pick here, the declaration, or asking
+  preferred-clients.ts           Aturi's declaration helpers, copied in until the package exports them (tested)
+  declaration.ts                 reading the declaration and publishing an app in it (tested)
+  declaration.svelte.ts          the signed-in person's declaration, read and published
+  LinkPicker.svelte              the list that opens beside a link while the site asks
   ClientChooser, OpenIn,         the list of apps; the profile button with it beside;
   OpenInLink, ClientLink         the same as a line of text, for the Map's panel;
                                  a link that follows the choice

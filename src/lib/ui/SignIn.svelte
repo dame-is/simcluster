@@ -490,6 +490,10 @@
 						Post and reply on Bluesky for you, and edit or delete your posts, if you allow it when
 						you sign in or later
 					</li>
+					<li>
+						Publish which app you open Bluesky links in, as a public record other apps can read, if
+						you ask it to in Settings (your server asks you first)
+					</li>
 				</ul>
 			</div>
 			<div>

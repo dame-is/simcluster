@@ -3,6 +3,9 @@
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { client } from '#lib/clients/client.svelte.ts';
 	import ClientChooser from '#lib/clients/ClientChooser.svelte';
+	import { isClient } from '#lib/clients/clients.ts';
+	import { declaration } from '#lib/clients/declaration.svelte.ts';
+	import { declares, describeEntry, splits } from '#lib/clients/declaration.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
 	import { SITE_NAME } from '#lib/site.ts';
 	import Appearance from '#lib/ui/Appearance.svelte';
@@ -18,6 +21,17 @@
 
 	const now = $derived(access());
 	const member = $derived(now.kind === 'member');
+
+	/** An app picked here that their declaration doesn't name yet: what Publish would publish. */
+	const toPublish = $derived(
+		client.picked && isClient(client.picked) && !declares(declaration.record, client.picked)
+			? client.picked
+			: null
+	);
+	/** Whether something picked here (an app, or asking) overrides what their declaration says. */
+	const differs = $derived(
+		client.picked !== null && client.declared !== null && client.picked !== client.declared.waypoint
+	);
 
 	const PRESENCE = [
 		{ id: 'shown', name: 'Shown' },
@@ -98,13 +112,123 @@
 
 	<section class="card" aria-labelledby="links-title">
 		<h2 id="links-title">Bluesky links</h2>
-		<p>Links to Bluesky profiles and posts open in <strong>{client.current.name}</strong>.</p>
+		{#if client.asking}
+			<p>
+				Pressing a link to a Bluesky profile or post asks which app to open it in, with a short list
+				beside the link.
+			</p>
+		{:else}
+			<p>
+				Links to Bluesky profiles and posts open in <strong>{client.name}</strong>{client.following
+					? ', as your Aturi declaration says'
+					: ''}.
+			</p>
+		{/if}
 		<div class="row">
 			<button class="btn" data-size="small" type="button" popovertarget="settings-client">
-				Choose another app
+				{client.asking ? 'Choose an app' : 'Choose another app'}
 			</button>
 		</div>
 		<ClientChooser id="settings-client" />
+
+		{#if account.status === 'in'}
+			<div class="declared">
+				<h3 id="declared-title">Your Aturi declaration</h3>
+				{#if declaration.status === 'reading'}
+					<p class="small muted">Reading it from your account…</p>
+				{:else if declaration.status === 'error'}
+					<p class="small muted">It couldn’t be read just now.</p>
+				{:else if declaration.entry}
+					<p>
+						You’ve declared <strong>{describeEntry(declaration.entry)}</strong> for Bluesky links.
+					</p>
+				{:else}
+					<p>You haven’t declared an app for Bluesky links.</p>
+				{/if}
+				<p class="small muted">
+					A declaration is a public record in your account that names the app you open links in.
+					Aturi reads it, and so can any other app. This site follows it whenever you haven’t picked
+					an app here.
+				</p>
+
+				{#if declaration.status === 'read' && toPublish}
+					<div class="row">
+						<button
+							class="btn"
+							data-kind="primary"
+							data-size="small"
+							type="button"
+							disabled={declaration.publishing === 'publishing' || account.busy}
+							onclick={() => declaration.publish(toPublish)}
+						>
+							{#if declaration.publishing === 'publishing'}
+								Publishing…
+							{:else if account.declaring === 'no'}
+								Allow at {account.server ?? 'your server'} and publish {client.name}
+							{:else}
+								Publish {client.name} as your declaration
+							{/if}
+						</button>
+						{#if differs}
+							<button
+								class="btn"
+								data-size="small"
+								type="button"
+								onclick={() => settings.set({ blueskyClient: null })}
+							>
+								Follow my declaration here
+							</button>
+						{/if}
+					</div>
+					<p class="small muted">
+						{#if declaration.record}
+							Publishing rewrites that public record. It replaces what it says for Bluesky links{splits(
+								declaration.entry
+							)
+								? ', including your separate choices for phones and computers'
+								: ''}, and leaves anything else in it as it is.
+						{:else}
+							Publishing creates that public record in your account.
+						{/if}
+						{#if account.declaring === 'no'}
+							Your server will ask you first to let this site write that one record.
+						{/if}
+					</p>
+				{:else if differs}
+					<div class="row">
+						<button
+							class="btn"
+							data-size="small"
+							type="button"
+							onclick={() => settings.set({ blueskyClient: null })}
+						>
+							Follow my declaration here
+						</button>
+					</div>
+				{/if}
+
+				{#if declaration.publishing === 'published'}
+					<p class="small" role="status">
+						Published. Apps that read declarations will open your links there.
+					</p>
+				{:else if declaration.publishing === 'failed'}
+					<p class="small" role="alert">
+						It couldn’t be published just now. Try again in a moment.
+					</p>
+				{/if}
+				<p class="small">
+					{#if declaration.record}
+						<a href="https://aturi.to/account#clients" rel="noopener noreferrer">
+							Change it on Aturi
+						</a>, where you can also pick apps for phones and computers apart, or take it down.
+					{:else}
+						You can also make one on
+						<a href="https://aturi.to/account#clients" rel="noopener noreferrer">Aturi</a>, where
+						you can pick apps for phones and computers apart.
+					{/if}
+				</p>
+			</div>
+		{/if}
 	</section>
 
 	<section class="card" aria-labelledby="kept-title">
@@ -211,5 +335,13 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 8px;
+	}
+
+	.declared {
+		display: grid;
+		gap: 10px;
+		margin-top: 8px;
+		padding-top: 16px;
+		border-top: 1px solid var(--border-subtle);
 	}
 </style>

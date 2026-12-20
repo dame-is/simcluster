@@ -104,7 +104,7 @@
 			</a>
 		{:else if slug === null}
 			<a class="btn" href={client.profile(person.did)} rel="noopener noreferrer">
-				Open {their} profile in {client.current.name}
+				Open {their} profile {client.inApp}
 			</a>
 		{:else}
 			<i class="bone" data-shape="block" style:--bone-w="10em" style:--bone-h="36px"></i>

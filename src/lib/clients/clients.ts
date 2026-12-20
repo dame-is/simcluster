@@ -15,6 +15,11 @@ import {
 	WAYPOINT_ORDER,
 	type WaypointData
 } from '@aturi.to/waypoints';
+import {
+	getPreferredClientUrl,
+	type ClientLinkTarget,
+	type DeclaredClient
+} from './preferred-clients.ts';
 
 export type Client = {
 	id: string;
@@ -27,13 +32,27 @@ export type Client = {
 	featured: boolean;
 };
 
-/** The app a link opens in until someone chooses another. */
+/**
+ * bsky.app: the app whose addresses the site writes its Bluesky links in,
+ * and where a link goes when nothing else can open it. Until someone picks
+ * an app or has declared one, links are written for it and pressing one
+ * asks which app to open it in (`ASK`).
+ */
 export const DEFAULT_CLIENT = 'bluesky';
+
+/**
+ * Asking each time: pressing a Bluesky link opens a short list of apps
+ * beside it (./LinkPicker.svelte). What happens until someone picks an app
+ * or has declared one, and a choice of its own for someone who would rather
+ * be asked whatever they declared.
+ */
+export const ASK = 'ask';
 
 /**
  * Aturi, which the catalog files with other Atmosphere apps, opens a record
  * on a page of its own that lists every app that can show it. It goes last,
- * under a heading of its own, for someone who would rather pick each time.
+ * under a heading of its own: a way to pick each time on Aturi's page,
+ * rather than in the list this site opens (`ASK`).
  */
 export const EVERY_APP = 'aturi';
 
@@ -43,7 +62,7 @@ const sentenceCase = (name: string) =>
 
 const groupName = (waypoint: WaypointData) =>
 	waypoint.id === EVERY_APP
-		? 'Pick each time'
+		? 'On Aturi’s page'
 		: sentenceCase(WAYPOINT_CATEGORIES_DATA[waypoint.category]?.name ?? waypoint.category);
 
 /** The app's address, read off the link it makes for a profile. */
@@ -129,37 +148,92 @@ export const clientById = (id: string | null | undefined): Client =>
 export const isClient = (id: unknown): id is string =>
 	typeof id === 'string' && CLIENTS.some((c) => c.id === id);
 
+/** Whether a value is a choice the site keeps: an app on the list, or asking each time. */
+export const isChoice = (value: unknown): value is string => value === ASK || isClient(value);
+
 /** An account's profile in an app: by DID, which outlasts a change of handle. */
 export function profileIn(clientId: string, did: string): string {
 	const waypoint = WAYPOINT_DESTINATIONS_DATA[clientById(clientId).id];
 	return waypoint?.getUrl(did, undefined, undefined, did) ?? `https://bsky.app/profile/${did}`;
 }
 
+/** What a bsky.app link points at, when another app could show it too. */
+export type Target = ClientLinkTarget & { kind: 'profile' | 'post'; handle: string };
+
 /**
- * A link to bsky.app, made into the same link in another app. Only a profile
- * or a post is changed, and only when the catalog reads every part of the
- * address: a feed or a starter pack is not something it models (it would
- * read a feed's address as its maker's profile), so those, and anything it
- * does not recognise, stay as they are.
+ * What a link to bsky.app points at, when it is something another app can
+ * show: a profile or a post, and only when the catalog reads every part of
+ * the address. A feed or a starter pack is not something it models (it
+ * would read a feed's address as its maker's profile), so those, and
+ * anything it does not recognise, give null.
  */
-export function linkIn(clientId: string, href: string): string {
+export function targetOf(href: string): Target | null {
 	let url: URL;
 	try {
 		url = new URL(href);
 	} catch {
-		return href;
+		return null;
 	}
-	if (url.host !== 'bsky.app') return href;
-	const match = matchSupportedUrl(url);
-	const parsed = match?.parsed;
-	if (!parsed || (parsed.type !== 'profile' && parsed.type !== 'post')) return href;
+	if (url.host !== 'bsky.app') return null;
+	const parsed = matchSupportedUrl(url)?.parsed;
+	if (!parsed?.handle || (parsed.type !== 'profile' && parsed.type !== 'post')) return null;
 	const bluesky = WAYPOINT_DESTINATIONS_DATA[DEFAULT_CLIENT];
-	const args = [parsed.handle, parsed.collection, parsed.rkey, parsed.did] as const;
 	// Read back for bsky.app, the address has to come out as it went in, or something was dropped.
 	if (
-		bluesky?.getUrl(...args)?.replace(/\/$/, '') !==
-		`${url.origin}${url.pathname}`.replace(/\/$/, '')
+		bluesky
+			?.getUrl(parsed.handle, parsed.collection, parsed.rkey, parsed.did)
+			?.replace(/\/$/, '') !== `${url.origin}${url.pathname}`.replace(/\/$/, '')
 	)
-		return href;
-	return WAYPOINT_DESTINATIONS_DATA[clientById(clientId).id]?.getUrl(...args) ?? href;
+		return null;
+	const did = parsed.did ?? (parsed.handle.startsWith('did:') ? parsed.handle : undefined);
+	return {
+		kind: parsed.type,
+		handle: parsed.handle,
+		did,
+		collection: parsed.collection,
+		rkey: parsed.rkey
+	};
+}
+
+/**
+ * A link to bsky.app, made into the same link in another app. Only a
+ * profile or a post is changed (`targetOf`); anything else stays as it is.
+ */
+export function linkIn(clientId: string, href: string): string {
+	const target = targetOf(href);
+	if (!target) return href;
+	return (
+		WAYPOINT_DESTINATIONS_DATA[clientById(clientId).id]?.getUrl(
+			target.handle,
+			target.collection,
+			target.rkey,
+			target.did
+		) ?? href
+	);
+}
+
+/**
+ * A link to bsky.app, made into the same link in an app someone declared
+ * (./preferred-clients.ts): from the declaration's own templates, with the
+ * catalog's filling any it leaves out. The link stays as it is when the app
+ * can't show it.
+ */
+export function linkInDeclared(declared: DeclaredClient, href: string): string {
+	const target = targetOf(href);
+	return (target && getPreferredClientUrl(declared, target)) || href;
+}
+
+/** An account's profile in an app someone declared, or on bsky.app when that app can't show it. */
+export function profileInDeclared(declared: DeclaredClient, did: string): string {
+	return getPreferredClientUrl(declared, { did, handle: did }) ?? profileIn(DEFAULT_CLIENT, did);
+}
+
+/** What to call an app someone declared: its name, or its address. */
+export function declaredName(declared: DeclaredClient): string {
+	if (declared.name?.trim()) return declared.name.trim();
+	try {
+		return new URL(declared.url).host.replace(/^www\./, '');
+	} catch {
+		return declared.url;
+	}
 }

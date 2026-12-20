@@ -27,9 +27,9 @@ type Main = {
 		'triadic' | 'complementary' | 'analogous' | 'mono' | 'grayscale' | 'contrast' | l.UnknownString;
 
 	/**
-	 * The app Bluesky links open in, by its id in Aturi's catalog of Atmosphere apps.
+	 * The app links to Bluesky profiles and posts open in: an id from Aturi's catalog of Atmosphere apps (@aturi.to/waypoints), or 'ask' to be asked each time. Missing: nothing picked here, so the person's to.aturi.client.declaration decides, or the site asks.
 	 */
-	blueskyClient?: string;
+	blueskyClient?: 'ask' | l.UnknownString;
 	updatedAt: l.DatetimeString;
 };
 
@@ -54,7 +54,9 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 				knownValues: ['triadic', 'complementary', 'analogous', 'mono', 'grayscale', 'contrast'];
 			}>({ maxLength: 64 })
 		),
-		blueskyClient: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ maxLength: 64 })),
+		blueskyClient: /*#__PURE__*/ l.optional(
+			/*#__PURE__*/ l.string<{ maxLength: 64; knownValues: ['ask'] }>({ maxLength: 64 })
+		),
 		updatedAt: /*#__PURE__*/ l.string({ format: 'datetime' })
 	})
 );

@@ -1,6 +1,14 @@
 <script lang="ts">
 	import { settings } from '#lib/settings/settings.svelte.ts';
-	import { CLIENT_GROUPS, CLIENTS, FEATURED_CLIENTS, type Client } from './clients.ts';
+	import {
+		ASK,
+		CLIENT_GROUPS,
+		CLIENTS,
+		clientById,
+		declaredName,
+		FEATURED_CLIENTS,
+		type Client
+	} from './clients.ts';
 	import { client } from './client.svelte.ts';
 
 	/**
@@ -11,8 +19,10 @@
 	 * the list stays open, so the arrow keys can go down it; a press outside,
 	 * Escape or Done puts it away.
 	 *
-	 * A few apps are listed first (FEATURED in ./clients.ts) and the rest are
-	 * folded under "More apps".
+	 * At the top, asking each time (the list that opens from a link,
+	 * ./LinkPicker.svelte), and for someone who has declared an app in their
+	 * Aturi declaration, following it. Then a few apps (FEATURED in
+	 * ./clients.ts), and the rest folded under "More apps".
 	 *
 	 * The apps' marks come from Aturi's catalog too, and are only fetched the
 	 * first time the list opens: one of them alone is 34KB.
@@ -27,7 +37,7 @@
 	/** Hang the list from the button that opened it, below it if there is room, above if not. */
 	function place(event: ToggleEvent) {
 		if (event.newState !== 'open' || !node) return;
-		more = !client.current.featured;
+		more = client.id !== null && client.picked === client.id && !clientById(client.id).featured;
 		// Open at the top, or as near it as shows the app chosen.
 		node.scrollTop = 0;
 		requestAnimationFrame(() =>
@@ -58,14 +68,44 @@
 	}
 </script>
 
+{#snippet way(value: string | null, on: boolean, name: string, note: string)}
+	<li>
+		<label class="app" data-on={on ? '' : undefined}>
+			<input
+				type="radio"
+				name="{id}-app"
+				value={value ?? ''}
+				checked={on}
+				onchange={() => settings.set({ blueskyClient: value })}
+			/>
+			<span class="mark" aria-hidden="true">
+				<svg viewBox="0 0 16 16" width="14" height="14">
+					{#if value === ASK}
+						<path
+							d="M3 4.5h10M3 8h10M3 11.5h6"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.6"
+						/>
+					{:else}
+						<path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.6" />
+					{/if}
+				</svg>
+			</span>
+			<span class="name">{name}</span>
+			<span class="host mono">{note}</span>
+		</label>
+	</li>
+{/snippet}
+
 {#snippet row(app: Client)}
 	<li>
-		<label class="app" data-on={client.id === app.id ? '' : undefined}>
+		<label class="app" data-on={client.picked === app.id ? '' : undefined}>
 			<input
 				type="radio"
 				name="{id}-app"
 				value={app.id}
-				checked={client.id === app.id}
+				checked={client.picked === app.id}
 				onchange={() => settings.set({ blueskyClient: app.id })}
 			/>
 			<span class="mark" aria-hidden="true">
@@ -99,6 +139,15 @@
 	</p>
 	<div role="radiogroup" aria-labelledby="{id}-title">
 		<ul>
+			{#if client.declared}
+				{@render way(
+					null,
+					client.following,
+					`As you declared: ${declaredName(client.declared)}`,
+					'Aturi'
+				)}
+			{/if}
+			{@render way(ASK, client.asking, 'Ask each time', 'a list by the link')}
 			{#each FEATURED_CLIENTS as app (app.id)}{@render row(app)}{/each}
 		</ul>
 		<details class="more" bind:open={more}>
