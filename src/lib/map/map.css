@@ -141,9 +141,12 @@
 	color: var(--text-primary);
 }
 
-/* On the live layer, in place of the status line: a dot that says whether
-   it is listening (it beats while it is, as the Feed's does), the word, and
-   how many members are active now. It opens .nx-live-pop. */
+/* On the live layer, in place of the status line: a mark that says whether
+   it is listening, the word, and how many members are active now. It opens
+   .nx-live-pop. The mark has a shape for each state as well as a colour,
+   since the site's status colours are close to some palettes' community
+   colours: a filled dot while listening (it beats, as the Feed's does), a
+   hollow ring while connecting or failing, two bars while paused. */
 .pill.nx-live-button {
 	flex: none;
 	min-height: 26px;
@@ -170,14 +173,26 @@
 	animation: nx-live-beat 2.4s var(--ease-soft) infinite;
 }
 
-.nx-live-button:is([data-state='connecting'], [data-state='paused'], [data-state='off']) i,
-.nx-live-line:is([data-state='connecting'], [data-state='paused'], [data-state='off']) i {
-	background: var(--text-faint);
+:is(.nx-live-button, .nx-live-line):is([data-state='connecting'], [data-state='trouble']) i {
+	color: var(--text-faint);
+	background: none;
+	box-shadow: inset 0 0 0 1.5px currentColor;
 }
 
-.nx-live-button[data-state='trouble'] i,
-.nx-live-line[data-state='trouble'] i {
-	background: var(--danger);
+:is(.nx-live-button, .nx-live-line)[data-state='trouble'] i {
+	color: var(--danger);
+}
+
+:is(.nx-live-button, .nx-live-line):is([data-state='paused'], [data-state='off']) i {
+	width: 7px;
+	color: var(--text-faint);
+	background: linear-gradient(
+		to right,
+		currentColor 0 2.5px,
+		transparent 2.5px 4.5px,
+		currentColor 4.5px
+	);
+	border-radius: 1px;
 }
 
 /* A stale count is greyed, as in the panel. */
