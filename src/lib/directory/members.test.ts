@@ -2,7 +2,14 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { communityLevels, MAX_SPLIT } from '#lib/map/networkCommunities.ts';
 import { buildView, parseGraph, type GraphSample } from '#lib/map/networkGraph.ts';
-import { buildDirectory, filterMembers, memberNamed, mutualsOf, slugsFor } from './members.ts';
+import {
+	buildDirectory,
+	filterMembers,
+	hostedOn,
+	memberNamed,
+	mutualsOf,
+	slugsFor
+} from './members.ts';
 
 const sample: GraphSample = {
 	id: 't',
@@ -49,6 +56,11 @@ describe('buildDirectory', () => {
 		expect(directory.communities).toEqual(['A', 'B']);
 	});
 
+	it('says where each account lives: its server by name if known, or the kind of host', () => {
+		expect(hostedOn(ada)).toBe('ada.example');
+		expect(hostedOn(bo)).toBe('Bluesky’s servers');
+	});
+
 	it('counts mutuals both ways from links stored once', () => {
 		expect(directory.members.map((m) => m.mutuals)).toEqual([2, 2, 2, 0]);
 		expect(mutualsOf(directory, cy).map((m) => m.handle)).toEqual(['ada.example', 'Bo.example']);
@@ -80,6 +92,23 @@ describe('buildDirectory', () => {
 		const nameOf = (m: { did: string }) => (m.did === 'did:plc:a' ? 'Ada Lovelace' : undefined);
 		expect(filterMembers(directory.members, filter)).toEqual([]);
 		expect(filterMembers(directory.members, filter, nameOf)).toEqual([ada]);
+	});
+
+	it('filters by who has joined the group, and keeps everyone without the member list', () => {
+		const all = { query: '', tier: 'all', community: '', order: 'name' } as const;
+		const roster = new Set(['did:plc:a', 'did:plc:c', 'did:plc:elsewhere']);
+		expect(filterMembers(directory.members, { ...all, joined: 'joined', roster })).toEqual([
+			ada,
+			cy
+		]);
+		expect(filterMembers(directory.members, { ...all, joined: 'notJoined', roster })).toEqual([
+			bo,
+			di
+		]);
+		expect(filterMembers(directory.members, { ...all, joined: 'all', roster })).toHaveLength(4);
+		expect(
+			filterMembers(directory.members, { ...all, joined: 'joined', roster: null })
+		).toHaveLength(4);
 	});
 
 	it('filters by how the signed-in person stands with each account', () => {

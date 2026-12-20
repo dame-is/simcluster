@@ -181,6 +181,13 @@ export function buildDirectory(sample: GraphSample): Directory {
 	};
 }
 
+/**
+ * Where an account lives, in a few words: its server's name, where the file
+ * gives one (accounts off Bluesky's own servers), or else the kind of host.
+ */
+export const hostedOn = (member: Member) =>
+	member.facts.find(([label]) => label === 'PDS')?.[1] ?? member.hosting;
+
 /** The account a page's name stands for. */
 export const memberNamed = (directory: Directory, slug: string) => directory.bySlug.get(key(slug));
 
@@ -192,6 +199,10 @@ export function mutualsOf(directory: Directory, member: Member): Member[] {
 }
 
 export type Order = 'name' | 'mutuals' | 'number';
+
+/** For a member of the group: everyone, only the accounts that have joined it, or only the rest. */
+export type JoinedFilter = 'all' | 'joined' | 'notJoined';
+
 export type Filter = {
 	query: string;
 	tier: Tier | 'all';
@@ -199,6 +210,10 @@ export type Filter = {
 	order: Order;
 	/** For someone signed in: only the accounts that stand with them one way. */
 	follow?: FollowFilter;
+	/** Only the accounts that have joined the group, or only those that haven't, going by `roster`. */
+	joined?: JoinedFilter;
+	/** The DIDs on the group's member list. Without it, the filter by joining keeps everyone. */
+	roster?: ReadonlySet<string> | null;
 };
 
 /**
@@ -215,10 +230,12 @@ export function filterMembers(
 ): Member[] {
 	const words = filter.query.toLowerCase().split(/\s+/).filter(Boolean);
 	const follow = filter.follow ?? 'all';
+	const joined = filter.roster ? (filter.joined ?? 'all') : 'all';
 	const kept = members.filter((member) => {
 		if (filter.tier !== 'all' && member.tier !== filter.tier) return false;
 		if (filter.community && !member.path.includes(filter.community)) return false;
 		if (follow !== 'all' && !keptBy(follow, relationOf(member))) return false;
+		if (joined !== 'all' && filter.roster!.has(member.did) !== (joined === 'joined')) return false;
 		if (!words.length) return true;
 		const text = `${member.handle} ${nameOf(member) ?? ''}`.toLowerCase();
 		return words.every((word) => text.includes(word));

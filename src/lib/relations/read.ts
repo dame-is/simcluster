@@ -161,6 +161,17 @@ export function ownRecord(relation: Relation | undefined, kind: GraphKind, viewe
 export const blocked = (r: Relation | undefined) =>
 	!!(r?.blocking || r?.blockedBy || r?.blockingByList || r?.blockedByList);
 
+/**
+ * One word on how an account stands with the person, for the small print
+ * beside a follow button: a block either way, or whether the account follows
+ * them. Whether they follow it is the button's to say.
+ */
+export function standingWord(r: Relation | undefined): string | null {
+	if (r?.blocking || r?.blockingByList) return 'Blocked';
+	if (r?.blockedBy || r?.blockedByList) return 'Blocks you';
+	return r?.followedBy ? 'Follows you' : null;
+}
+
 /** The Directory's filter by follows: everyone, or the accounts that stand with the person one way. */
 export type FollowFilter = 'all' | 'following' | 'followers' | 'mutual' | 'notFollowing';
 
