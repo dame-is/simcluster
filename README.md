@@ -100,7 +100,9 @@ A page with tools of its own puts them on the dock too. Whatever a page wraps in
 
 ### The grid
 
-One cell is 40px (`--cell`). Each room's place on the floor is four numbers in `src/lib/rooms.ts`: column, row, width and height in cells, once for wide windows and once for tall ones (the arrangement a phone gets). `src/lib/rooms.test.ts` fails if two rooms overlap, if one leaves the floor, or if a room covers a hall. Room pages sit on the same grid.
+One cell is 40px (`--cell`). Each room's place on the floor is four numbers in `src/lib/rooms.ts`: column, row, width and height in cells, once for wide windows and once for tall ones (the arrangement a phone gets). `src/lib/rooms.test.ts` fails if two rooms overlap, if one leaves the floor, or if a room covers a hall. Room pages sit on the same grid, on a sheet up to 28 cells wide.
+
+In a wide window a room uses the whole sheet: the room itself, and beside it a narrower column for what goes with it, such as who is here, the form for adding something, or the other threads next to an open one. On a phone that column goes underneath, or opens as a sheet, or is left out. The About page is one reading column, with its contents in the right margin when the window has one to spare.
 
 ### Palettes, light and dark
 
