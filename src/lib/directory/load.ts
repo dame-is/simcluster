@@ -14,6 +14,17 @@ export function loadDirectory(): Promise<Directory> {
 	return pending;
 }
 
+/**
+ * An account's name in the Directory's addresses (/directory/<slug>), or
+ * null when it is not in the list, or the list could not be read.
+ */
+export function slugOf(did: string): Promise<string | null> {
+	return loadDirectory().then(
+		(directory) => directory.members.find((m) => m.did === did)?.slug ?? null,
+		() => null
+	);
+}
+
 const inkOf = (directory: Directory, letter: string) =>
 	(Math.max(0, directory.communities.indexOf(letter)) % INKS) + 1;
 
