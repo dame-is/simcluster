@@ -7,7 +7,14 @@
 	import { client } from '#lib/clients/client.svelte.ts';
 	import ClientChooser from '#lib/clients/ClientChooser.svelte';
 	import type { Insets } from '#lib/floor/geometry.ts';
-	import { GROUP_URL, REPO_URL, SITE_NAME } from '#lib/site.ts';
+	import {
+		BLUESKY_HANDLE,
+		BLUESKY_URL,
+		GROUP_URL,
+		REPO_URL,
+		SITE_NAME,
+		TANGLED_URL
+	} from '#lib/site.ts';
 	import { EASE, play, still } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
@@ -430,6 +437,15 @@
 						<a href={GROUP_URL} rel="noopener noreferrer">simcluster.canopy.site</a>, and this is
 						that group’s site.
 					</p>
+					<p>
+						The site is a work in progress. Rooms are still being added, and parts of it have not
+						been tried with real accounts yet, so expect some of it to change and some of it to
+						break. The group’s account on Bluesky is
+						<a href={client.link(BLUESKY_URL)} rel="noopener noreferrer">@{BLUESKY_HANDLE}</a>, and
+						the code is open, on
+						<a href={REPO_URL} rel="noopener noreferrer">GitHub</a>{#if TANGLED_URL}{' '}and
+							<a href={TANGLED_URL} rel="noopener noreferrer">Tangled</a>{/if}.
+					</p>
 					<p data-moment="list">
 						The <a href={resolve('/map')}>Map</a> and the
 						<a href={resolve('/directory')}>Directory</a> show the 537 accounts that carried either label
@@ -447,8 +463,7 @@
 						group, who sign in with their atproto account. What they write there is kept in their
 						own account, in a space the group controls, and only members can read it. The Feed, the
 						Map, the Directory and Landmarks are open to anyone, because what they show is built
-						from public data. The
-						<a href={REPO_URL} rel="noopener noreferrer">code is open</a>.
+						from public data.
 					</p>
 					<p>
 						One other thing shares the name. simcluster.ai describes itself as “a social network

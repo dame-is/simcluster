@@ -7,7 +7,28 @@ export const SITE_NAME = 'simcluster';
 /** The group's own line about itself, from its Atmosphere profile. */
 export const SITE_LINE = 'A place for the simcluster to hang, collaborate, play, fight, and more.';
 
+/** The code, on GitHub. Issues are opened there. */
 export const REPO_URL = 'https://github.com/dame-is/simcluster';
+
+/**
+ * The code on Tangled, once it is there. Until then this is null and nothing
+ * links to it: give it the repository's address and a Tangled link stands
+ * beside every GitHub one (Home's note to a visitor, the About page).
+ */
+export const TANGLED_URL: string | null = null;
+
+/**
+ * The group's account on Bluesky. The link is written for bsky.app, and
+ * opens in whichever app the visitor reads Bluesky with (src/lib/clients).
+ */
+export const BLUESKY_HANDLE = 'simcluster.net';
+export const BLUESKY_URL = `https://bsky.app/profile/${BLUESKY_HANDLE}`;
+
+/**
+ * What state the site is in. Home says it on the mark's tile and in its note
+ * to a visitor, in these words.
+ */
+export const SITE_STATE = 'Work in progress';
 
 /** The group on Canopy, where membership lives. */
 export const GROUP_URL = 'https://simcluster.canopy.site';
