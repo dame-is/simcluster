@@ -1,6 +1,6 @@
 <!--
   Ported from aturi.to (atpota-to/aturi, `testing` at ef585dd, NetworkSide.tsx).
-  Copyright (C) dame. GPL-3.0-or-later.
+  Copyright (C) dame. MIT here (see LICENSE); GPL-3.0-or-later in aturi.
 
   A community in the Communities list: its letter, its size, the share of
   it the first facet sets apart, a bar of how its accounts divide by that

@@ -1,6 +1,6 @@
 <!--
   Ported from aturi.to (atpota-to/aturi, `testing` at ef585dd, NetworkBlocksSide.tsx).
-  Copyright (C) dame. GPL-3.0-or-later.
+  Copyright (C) dame. MIT here (see LICENSE); GPL-3.0-or-later in aturi.
 
   A line as the map draws it for one way a block runs, beside the list it stands for.
 -->

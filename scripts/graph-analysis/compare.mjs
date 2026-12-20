@@ -1,6 +1,6 @@
 /*
  * Ported from aturi.to (github.com/atpota-to/aturi, branch `testing` at ef585dd,
- * scripts/graph-analysis/compare.mjs). Copyright (C) dame. GPL-3.0-or-later.
+ * scripts/graph-analysis/compare.mjs). Copyright (C) dame. MIT here (see LICENSE); GPL-3.0-or-later in aturi.
  */
 
 /**

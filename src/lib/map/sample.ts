@@ -1,7 +1,7 @@
 /*
  * Ported from aturi.to (github.com/atpota-to/aturi, branch `testing` at ef585dd,
  * src/components/explore/network/useGraphSample.ts and NetworkPortrait.tsx).
- * Copyright (C) dame. GPL-3.0-or-later.
+ * Copyright (C) dame. MIT here (see LICENSE); GPL-3.0-or-later in aturi.
  */
 
 import { asset } from '$app/paths';

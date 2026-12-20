@@ -1,6 +1,6 @@
 <!--
   Ported from aturi.to (atpota-to/aturi, `testing` at ef585dd, NetworkSide.tsx).
-  Copyright (C) dame. GPL-3.0-or-later.
+  Copyright (C) dame. MIT here (see LICENSE); GPL-3.0-or-later in aturi.
 -->
 <script lang="ts">
 	import { profiles, thumb } from '#lib/map/profiles.svelte.ts';

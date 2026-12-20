@@ -1,7 +1,7 @@
 /*
  * Ported from aturi.to (github.com/atpota-to/aturi, branch `testing` at ef585dd,
  * src/components/explore/network/NetworkSide.tsx). Copyright (C) dame.
- * GPL-3.0-or-later.
+ * MIT here (see LICENSE); GPL-3.0-or-later in aturi.
  */
 
 import { ancestorOf, type CommunityLevel } from '#lib/map/networkCommunities.ts';

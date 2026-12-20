@@ -1,6 +1,6 @@
 /*
  * Ported from aturi.to (github.com/atpota-to/aturi, branch `testing` at ef585dd,
- * src/lib/__tests__/networkPortraits.test.ts). Copyright (C) dame. GPL-3.0-or-later.
+ * src/lib/__tests__/networkPortraits.test.ts). Copyright (C) dame. MIT here (see LICENSE); GPL-3.0-or-later in aturi.
  */
 
 import { test } from 'vitest';

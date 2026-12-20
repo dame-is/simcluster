@@ -1,7 +1,7 @@
 <!--
   Ported from aturi.to (atpota-to/aturi, `testing` at ef585dd,
   src/components/explore/network/NetworkBlocksSide.tsx). Copyright (C) dame.
-  GPL-3.0-or-later.
+  MIT here (see LICENSE); GPL-3.0-or-later in aturi.
 
   The blocks as a whole: who is blocked most, who blocks most, which
   communities block which, and when.

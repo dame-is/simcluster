@@ -102,4 +102,6 @@ The Map room is a port of the social graph explorer from [aturi](https://github.
 
 ## Licence
 
-No licence has been chosen for this repository yet. aturi's source is GPL-3.0-or-later, so the files ported from it under `src/lib/map/` and `scripts/` carry that notice at the top.
+MIT. See [LICENSE](LICENSE).
+
+The files under `src/lib/map/` and `scripts/` were ported from aturi, where the same code is published under GPL-3.0-or-later. Its author has released the copies in this repository under the MIT licence, and each of those files says so at the top.

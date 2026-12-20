@@ -1,7 +1,7 @@
 /*
  * Ported from aturi.to (github.com/atpota-to/aturi, branch `testing` at ef585dd,
  * src/styles/fieldnotes/network.css and the parts of graph.css the explorer
- * reused). Copyright (C) dame. GPL-3.0-or-later.
+ * reused). Copyright (C) dame. MIT here (see LICENSE); GPL-3.0-or-later in aturi.
  *
  * The Map room's explorer (src/lib/map/): its frame, the header and toolbar
  * over the map, the map itself, and the panel beside it. One stylesheet for

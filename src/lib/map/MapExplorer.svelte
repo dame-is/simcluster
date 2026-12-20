@@ -1,7 +1,7 @@
 <!--
   Ported from aturi.to (github.com/atpota-to/aturi, branch `testing` at ef585dd,
   src/components/explore/network/NetworkView.tsx and NetworkExplorer.tsx).
-  Copyright (C) dame. GPL-3.0-or-later.
+  Copyright (C) dame. MIT here (see LICENSE); GPL-3.0-or-later in aturi.
 
   The Map room's explorer: the map, the tools over it and the details
   beside it. One instance fills the room, and the same one takes the whole

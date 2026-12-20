@@ -1,7 +1,7 @@
 /*
  * Ported from aturi.to (github.com/atpota-to/aturi, branch `testing` at ef585dd:
  * helpers from src/components/explore/graph/shared.tsx and the network panels).
- * Copyright (C) dame. GPL-3.0-or-later.
+ * Copyright (C) dame. MIT here (see LICENSE); GPL-3.0-or-later in aturi.
  */
 
 export const fmt = (n: number) => n.toLocaleString('en-US');
