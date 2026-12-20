@@ -1,9 +1,13 @@
 /*
  * The simcluster mark, alive.
  *
- * The mark is nine accounts in three communities. Nothing about its shape is
+ * The mark is eleven accounts in three communities. Nothing about its shape is
  * stored: every frame the three outlines are worked out again from where the
  * accounts are, so they flex, part and join as the accounts move.
+ *
+ * The follows spell the site's initials. Four accounts of the first community
+ * are joined in a row that reads as an S, and four of the second as a C. The
+ * other follows inside those two are cut more lightly, so the letters lead.
  *
  * A mark draws lots for what it does: how it arrives, what it does at rest, how
  * it answers a pointer and a press, and the pace and size of each. Every draw
@@ -64,12 +68,14 @@ interface Plan {
 /** The parts of one drawing of the mark on the page. */
 interface View {
 	cuts: SVGPathElement[];
+	least: SVGPathElement[];
 	holes: SVGCircleElement[];
 	dots: SVGCircleElement[];
 	bead: SVGCircleElement;
 	ties: SVGPathElement;
 	hulls: SVGPathElement[];
 	width: number[];
+	floor: number[];
 }
 
 const R = 13.5; // how far an account's ground reaches
@@ -80,38 +86,83 @@ const CENTRE = [49, 49];
 
 // x, y and community (0, 1, 2) of each account when the mark is at rest.
 export const HOME: [number, number, number][] = [
-	[18, 26, 0],
-	[39, 20, 0],
-	[26, 46, 0],
-	[64, 18, 1],
-	[80, 36, 1],
-	[60, 44, 1],
-	[74, 62, 1],
-	[34, 70, 2],
-	[52, 80, 2]
+	// The first community, whose follows make an S.
+	[40, 18, 0],
+	[19, 22, 0],
+	[39, 45, 0],
+	[18, 50, 0],
+	// The second, whose follows make a C.
+	[80, 35, 1],
+	[60, 38, 1],
+	[59, 61, 1],
+	[78, 69, 1],
+	// The third: one account at the top right, two at the bottom.
+	[66, 18, 2],
+	[26, 75, 2],
+	[48, 80, 2]
 ];
-// Who follows whom: nine pairs inside a community, then five across.
+// Who follows whom: ten pairs inside a community, then five across.
 export const LINKS: [number, number][] = [
+	// The S, top to bottom.
 	[0, 1],
-	[0, 2],
 	[1, 2],
-	[3, 4],
+	[2, 3],
+	// The C, top to bottom.
 	[4, 5],
-	[4, 6],
 	[5, 6],
-	[3, 5],
-	[7, 8],
+	[6, 7],
+	[9, 10],
+	// The lighter follows: the other pairs that close up the S and the C.
+	[0, 2],
 	[1, 3],
-	[2, 7],
-	[8, 6],
+	[5, 7],
+	// From one community to another.
+	[0, 8],
+	[8, 4],
 	[2, 5],
-	[7, 5]
+	[3, 9],
+	[6, 10]
 ];
+/**
+ * How wide a follow is cut out of an outline: in the drawing's own units, and
+ * the least it may be on the page, in pixels. A small mark would lose its
+ * follows if they only shrank with it, so below a certain size they stop
+ * getting thinner. The lighter ones stay well under the rest at any size.
+ */
+const FULL: [number, number] = [3.2, 1.2];
+const LIGHTER: [number, number] = [1.2, 0.6];
+/**
+ * The cut of each follow, one of those two. A letter joins each of its
+ * accounts to the next, so a follow inside a community that skips an account
+ * is one of the lighter ones.
+ */
+export const CUT = LINKS.map(([u, v]) =>
+	HOME[u][2] === HOME[v][2] && Math.abs(u - v) > 1 ? LIGHTER : FULL
+);
 const N = HOME.length;
 const ACROSS = LINKS.filter(([u, v]) => HOME[u][2] !== HOME[v][2]);
-// The middle of each community's accounts, and which way that is from the middle of the mark.
-const MIDDLE = [0, 1, 2].map((k) => {
-	const own = HOME.filter((account) => account[2] === k);
+/**
+ * Which part of its community each account is in. A community need not stand
+ * all in one place: the third has an account at the top right and two at the
+ * bottom. A part is the accounts that follows inside a community join, and
+ * each part has its own way out from the middle of the mark.
+ */
+export const PART: number[] = (() => {
+	const part = HOME.map((_, i) => i);
+	for (let changed = true; changed;) {
+		changed = false;
+		for (const [u, v] of LINKS) {
+			if (HOME[u][2] !== HOME[v][2] || part[u] === part[v]) continue;
+			part[u] = part[v] = Math.min(part[u], part[v]);
+			changed = true;
+		}
+	}
+	const found = [...new Set(part)];
+	return part.map((p) => found.indexOf(p));
+})();
+// The middle of each part's accounts, and which way that is from the middle of the mark.
+const MIDDLE = [...new Set(PART)].map((p) => {
+	const own = HOME.filter((_, i) => PART[i] === p);
 	return [0, 1].map((axis) => own.reduce((sum, account) => sum + account[axis], 0) / own.length);
 });
 export const OUTWARD = MIDDLE.map(([x, y]) => {
@@ -152,8 +203,9 @@ const root4 = (v: number) => Math.sqrt(Math.sqrt(v));
 /**
  * The three outlines as path strings.
  * X, Y: where the accounts are. W: each account's share of each community
- * (nine rows of three). reach: how big each account's ground is, 1 as a rule
- * and 0 for one that is not there yet. step: how fine the grid is.
+ * (a row of three for each account). reach: how big each account's ground
+ * is, 1 as a rule and 0 for one that is not there yet. step: how fine the
+ * grid is.
  */
 export function outlines(
 	X: Float32Array,
@@ -471,7 +523,7 @@ const lastOf = (links: Timed[]) => Math.max(...links.map((link) => link.start + 
  * how much of each follow is drawn.
  */
 const ARRIVALS: Record<Arrival, (roll: Roll, away: number | null) => Plan> = {
-	/** Nine rings come in from all sides and join into three communities. */
+	/** The accounts come in as rings from all sides and join into three communities. */
 	gather(roll, away) {
 		const swirl = (roll() < 0.3 ? 0 : (roll() - 0.5) * 1.8) * (away === null ? 1 : 0.5);
 		const turn = rank(
@@ -511,16 +563,17 @@ const ARRIVALS: Record<Arrival, (roll: Roll, away: number | null) => Plan> = {
 		};
 	},
 
-	/** Three communities arrive from three directions, settle side by side, then open. */
+	/** The communities arrive part by part, each from its own direction, settle side by side, then open. */
 	dock(roll, away) {
 		const turn = rank(shuffled([0, 1, 2], roll));
 		const twist = (roll() - 0.5) * 1.4;
 		const gap = 0.1 + roll() * 0.1;
 		const far = 44 + roll() * 16;
 		const unfold = 0.55;
-		const groups = OUTWARD.map(([x, y], k) => {
+		const groups = OUTWARD.map(([x, y], p) => {
 			const angle = clear(Math.atan2(y, x) + twist + (roll() - 0.5) * 0.5, away);
-			const start = turn[k] * gap;
+			// The parts of a community set off together.
+			const start = turn[HOME[PART.indexOf(p)][2]] * gap;
 			const took = 0.7 + roll() * 0.2;
 			// A flight is all but over well before its time is up, so the opening starts then.
 			return {
@@ -532,8 +585,8 @@ const ARRIVALS: Record<Arrival, (roll: Roll, away: number | null) => Plan> = {
 			};
 		});
 		const links = LINKS.map(([u, v]) => {
-			const a = groups[HOME[u][2]];
-			const b = groups[HOME[v][2]];
+			const a = groups[PART[u]];
+			const b = groups[PART[v]];
 			return {
 				start: (a === b ? a.open + 0.25 : Math.max(a.open, b.open) + unfold - 0.1) + roll() * 0.12,
 				took: 0.3
@@ -543,14 +596,14 @@ const ARRIVALS: Record<Arrival, (roll: Roll, away: number | null) => Plan> = {
 			length: lastOf(links) + 0.6,
 			place(age, mark) {
 				for (let i = 0; i < N; i++) {
-					const k = HOME[i][2];
-					const group = groups[k];
+					const p = PART[i];
+					const group = groups[p];
 					const flown = span(age, group.start, group.took);
 					const away = far * (1 - settle(flown));
 					const out = ease(span(age, group.open, unfold));
 					const apart = 0.5 + 0.5 * out;
-					mark.TX[i] = MIDDLE[k][0] + (HOME[i][0] - MIDDLE[k][0]) * apart + group.dx * away;
-					mark.TY[i] = MIDDLE[k][1] + (HOME[i][1] - MIDDLE[k][1]) * apart + group.dy * away;
+					mark.TX[i] = MIDDLE[p][0] + (HOME[i][0] - MIDDLE[p][0]) * apart + group.dx * away;
+					mark.TY[i] = MIDDLE[p][1] + (HOME[i][1] - MIDDLE[p][1]) * apart + group.dy * away;
 					mark.size[i] = ease(flown / 0.3) * (0.94 + 0.06 * out);
 					mark.open[i] = ease(span(age, group.open + 0.12, unfold - 0.12));
 				}
@@ -658,7 +711,7 @@ export class Mark {
 	/** Where each account means to be. */
 	TX = new Float32Array(N);
 	TY = new Float32Array(N);
-	/** Each account's share of each community: nine rows of three. */
+	/** Each account's share of each community: a row of three for each account. */
 	W = new Float32Array(N * 3);
 	reach = new Float32Array(N);
 	/** How much of each account is there yet, and how open its hole is. */
@@ -949,9 +1002,10 @@ export class Mark {
 	/**
 	 * The page is waiting for something, or has stopped waiting. While it waits
 	 * the communities take turns stepping out from the middle and swelling,
-	 * round and round, and nothing else is begun. A mark that is still arriving
-	 * finishes arriving first. When the wait is over every account lights once,
-	 * and the mark settles to how it is drawn.
+	 * round and round, and nothing else is begun. A community in two parts
+	 * steps out both ways at once. A mark that is still arriving finishes
+	 * arriving first. When the wait is over every account lights once, and the
+	 * mark settles to how it is drawn.
 	 *
 	 * `sudden` puts it straight into its stride, for a mark that is on the page
 	 * only to wait.
@@ -1074,9 +1128,9 @@ export class Mark {
 			busy = true;
 			for (let k = 0; k < 3; k++) out[k] = this.turn(k) * this.level.wait * amount;
 			for (let i = 0; i < N; i++) {
-				const k = HOME[i][2];
-				TX[i] += OUTWARD[k][0] * this.round.step * out[k];
-				TY[i] += OUTWARD[k][1] * this.round.step * out[k];
+				const by = this.round.step * out[HOME[i][2]];
+				TX[i] += OUTWARD[PART[i]][0] * by;
+				TY[i] += OUTWARD[PART[i]][1] * by;
 			}
 		} else if (!wait) {
 			this.level.wait = 0;
@@ -1150,7 +1204,7 @@ export class Mark {
 					TY[i] -= (dy / d) * push;
 				} else {
 					// Spread: the communities move apart with a slight turn. Pressing squeezes them together.
-					const [ux, uy] = OUTWARD[HOME[i][2]];
+					const [ux, uy] = OUTWARD[PART[i]];
 					const by = (hard ? -3.4 : 7 * how.gain) * amount;
 					const hx = HOME[i][0] - CENTRE[0];
 					const hy = HOME[i][1] - CENTRE[1];
@@ -1169,8 +1223,8 @@ export class Mark {
 				busy = true;
 				const by = -this.clench.deep * amount * Math.sin(Math.PI * u);
 				for (let i = 0; i < N; i++) {
-					TX[i] += OUTWARD[HOME[i][2]][0] * by;
-					TY[i] += OUTWARD[HOME[i][2]][1] * by;
+					TX[i] += OUTWARD[PART[i]][0] * by;
+					TY[i] += OUTWARD[PART[i]][1] * by;
 				}
 			}
 		}
@@ -1277,12 +1331,14 @@ export class Mark {
 		const all = <T extends Element>(selector: string) => [...svg.querySelectorAll<T>(selector)];
 		const view: View = {
 			cuts: all<SVGPathElement>('.cuts path'),
+			least: all<SVGPathElement>('.least path'),
 			holes: all<SVGCircleElement>('mask circle'),
 			dots: all<SVGCircleElement>('.pulse circle:not(.bead)'),
 			bead: all<SVGCircleElement>('.bead')[0],
 			ties: all<SVGPathElement>('.ties')[0],
 			hulls: all<SVGPathElement>('.hull'),
-			width: LINKS.map(() => -1)
+			width: LINKS.map(() => -1),
+			floor: LINKS.map(() => -1)
 		};
 		// A follow that is half drawn ends round.
 		view.ties.setAttribute('stroke-linecap', 'round');
@@ -1347,6 +1403,7 @@ export class Mark {
 		let ties = '';
 		const cuts: string[] = [];
 		const widths: number[] = [];
+		const floors: number[] = [];
 		for (let l = 0; l < LINKS.length; l++) {
 			const [u, v] = this.flip[l] ? [LINKS[l][1], LINKS[l][0]] : LINKS[l];
 			const g = grow[l];
@@ -1359,7 +1416,9 @@ export class Mark {
 			// A follow is cut out of an outline only as far as both ends are in the same community.
 			let same = 0;
 			for (let k = 0; k < 3; k++) same += W[u * 3 + k] * W[v * 3 + k];
-			widths.push(Math.round(3.2 * same * Math.min(1, open[u], open[v]) * 10) / 10);
+			const cut = same * Math.min(1, open[u], open[v]);
+			widths.push(n1(CUT[l][0] * cut));
+			floors.push(n2(CUT[l][1] * cut));
 		}
 		// What is on its way from one account to the next, if anything is.
 		const hop = this.hop && this.hop.to !== this.hop.from ? this.hop : null;
@@ -1381,6 +1440,12 @@ export class Mark {
 				if (view.width[l] !== widths[l]) {
 					view.width[l] = widths[l];
 					view.cuts[l].setAttribute('stroke-width', String(widths[l]));
+				}
+				// The same follow again, at the least it may be on the page.
+				view.least[l].setAttribute('d', cuts[l]);
+				if (view.floor[l] !== floors[l]) {
+					view.floor[l] = floors[l];
+					view.least[l].setAttribute('stroke-width', String(floors[l]));
 				}
 			}
 			for (let i = 0; i < N; i++) {
