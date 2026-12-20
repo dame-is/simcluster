@@ -95,7 +95,8 @@
 	// And whether the member lets others see where they are: nothing is said until that is known.
 	$effect(() => {
 		const shared = store.shared;
-		const shown = settings.known ? settings.presence === 'shown' : null;
+		// A time hidden for running out shows them again: `hidden` turns false with the clock.
+		const shown = settings.known ? !settings.hidden : null;
 		untrack(() => {
 			if (shown !== null) shared?.show(shown);
 		});

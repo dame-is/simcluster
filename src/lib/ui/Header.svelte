@@ -16,6 +16,7 @@
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
 	import { HOME_NAME, PAGES, placeFor } from '#lib/place.ts';
 	import { ROOMS, subColor, subroomsOf } from '#lib/rooms.ts';
+	import PresenceChoice from '#lib/settings/PresenceChoice.svelte';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
 	import Appearance from './Appearance.svelte';
 	import { busy } from './busy.svelte.ts';
@@ -453,6 +454,9 @@
 		</div>
 		{#if now.kind === 'member'}
 			<p class="small">{group.memberLine}</p>
+			<div class="presence">
+				<PresenceChoice />
+			</div>
 		{:else if now.kind === 'outsider'}
 			<p class="small">
 				You’re not a member of {group.face?.displayName ?? 'the group'} yet, so the members’ rooms are
@@ -1011,6 +1015,12 @@
 	.pop-title {
 		font-size: 1.06rem;
 		font-weight: 700;
+	}
+
+	/* Who sees where you are, set apart from who you are. */
+	.presence {
+		padding-top: 12px;
+		border-top: var(--edge) solid var(--border-subtle);
 	}
 
 	.row {

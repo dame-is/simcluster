@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { nameOf, type Person } from '#lib/data/presence.svelte.ts';
 	import { roomById } from '#lib/rooms.ts';
+	import PresenceChoice from '#lib/settings/PresenceChoice.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fades } from '#lib/ui/fades.ts';
 	import Roll from '#lib/ui/Roll.svelte';
@@ -8,7 +9,8 @@
 	/**
 	 * Who is around, as a tool in the corner of Home: how many, and a list of
 	 * them that opens upward out of it. Each name in the list says where its
-	 * person is, and pressing one points them out among the rooms.
+	 * person is, and pressing one points them out among the rooms. Under the
+	 * list, who sees where you are.
 	 *
 	 * Only a member is shown who is around, so only a member has this.
 	 */
@@ -52,6 +54,9 @@
 			</li>
 		{/each}
 	</ul>
+	<div class="mine">
+		<PresenceChoice />
+	</div>
 </div>
 
 <style>
@@ -132,6 +137,12 @@
 		font-size: calc(0.82rem * var(--mono-scale));
 		font-weight: 500;
 		color: var(--text-tertiary);
+	}
+
+	.mine {
+		flex: none;
+		padding: 12px 16px 16px;
+		border-top: var(--edge) solid var(--border-subtle);
 	}
 
 	.swatch {

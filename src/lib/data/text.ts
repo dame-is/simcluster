@@ -59,6 +59,22 @@ export function timeAgo(at: number, now: number): string {
 	});
 }
 
+/** When `at`, still to come, will be, in a few words: "4:12 PM", "tomorrow at 9:30 AM", "Sat, Dec 27 at 4:12 PM". */
+export function timeAhead(at: number, now: number): string {
+	const when = new Date(at);
+	const time = when.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+	const tomorrow = new Date(now);
+	tomorrow.setDate(tomorrow.getDate() + 1);
+	if (when.toDateString() === new Date(now).toDateString()) return time;
+	if (when.toDateString() === tomorrow.toDateString()) return `tomorrow at ${time}`;
+	const day = when.toLocaleDateString(undefined, {
+		weekday: 'short',
+		month: 'short',
+		day: 'numeric'
+	});
+	return `${day} at ${time}`;
+}
+
 /** Up to two letters to stand for a name on a disc. */
 export function initials(name: string): string {
 	const words = name
@@ -88,3 +104,10 @@ export const onInk = (ink: number) => `var(--on-data-${ink})`;
 /** "1 thread", "3 threads". */
 export const count = (n: number, one: string, many = `${one}s`) =>
 	`${n.toLocaleString()} ${n === 1 ? one : many}`;
+
+/** "1st", "2nd", "3rd", "11th", "22nd". */
+export function ordinal(n: number): string {
+	const tens = n % 100;
+	const ending = tens >= 11 && tens <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+	return `${n.toLocaleString()}${ending}`;
+}

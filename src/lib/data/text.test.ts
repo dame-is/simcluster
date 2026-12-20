@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	cleanText,
+	ordinal,
 	inkFor,
 	inkColor,
 	INKS,
@@ -9,7 +10,8 @@ import {
 	hostOf,
 	initials,
 	safeUrl,
-	timeAgo
+	timeAgo,
+	timeAhead
 } from './text.ts';
 
 describe('cleanText', () => {
@@ -60,6 +62,28 @@ describe('timeAgo', () => {
 	});
 });
 
+describe('timeAhead', () => {
+	const now = new Date(2026, 11, 20, 10, 0).getTime();
+	const time = (at: number) =>
+		new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+
+	it('says only the time later today', () => {
+		const at = new Date(2026, 11, 20, 23, 30).getTime();
+		expect(timeAhead(at, now)).toBe(time(at));
+	});
+
+	it('says tomorrow', () => {
+		const at = new Date(2026, 11, 21, 9, 5).getTime();
+		expect(timeAhead(at, now)).toBe(`tomorrow at ${time(at)}`);
+	});
+
+	it('names the day further on', () => {
+		const at = new Date(2026, 11, 27, 10, 0).getTime();
+		expect(timeAhead(at, now)).toMatch(new RegExp(`^.+ at ${time(at)}$`));
+		expect(timeAhead(at, now)).not.toMatch(/^tomorrow/);
+	});
+});
+
 describe('initials', () => {
 	it('takes two letters', () => {
 		expect(initials('moss')).toBe('MO');
@@ -89,5 +113,25 @@ describe('count', () => {
 		expect(count(1, 'thread')).toBe('1 thread');
 		expect(count(3, 'thread')).toBe('3 threads');
 		expect(count(2, 'reply', 'replies')).toBe('2 replies');
+	});
+});
+
+describe('ordinal', () => {
+	it('gives each place its ending, the teens included', () => {
+		expect([1, 2, 3, 4, 10, 11, 12, 13, 21, 22, 23, 101, 111].map(ordinal)).toEqual([
+			'1st',
+			'2nd',
+			'3rd',
+			'4th',
+			'10th',
+			'11th',
+			'12th',
+			'13th',
+			'21st',
+			'22nd',
+			'23rd',
+			'101st',
+			'111th'
+		]);
 	});
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PREFERENCES } from '#lib/atproto/config.ts';
-import { isEmpty, later, merge, prefsOf, recordOf } from './prefs.ts';
+import { hiddenAt, isEmpty, later, merge, prefsOf, recordOf } from './prefs.ts';
 
 const NOW = Date.parse('2026-12-20T12:00:00Z');
 
@@ -137,5 +137,36 @@ describe('how far notifications have been read', () => {
 			recordOf({ $type: PREFERENCES, updatedAt: EARLY }, { notificationsSeen: LATE }, NOW)
 				.notificationsSeen
 		).toBe(LATE);
+	});
+});
+
+describe('hiding for a while', () => {
+	const UNTIL = '2026-12-20T13:00:00.000Z';
+
+	it('reads a time to be hidden until when it is a date, and not otherwise', () => {
+		expect(prefsOf({ presence: 'hidden', presenceUntil: UNTIL })).toEqual({
+			presence: 'hidden',
+			presenceUntil: UNTIL
+		});
+		expect(prefsOf({ presence: 'hidden', presenceUntil: 'soon' })).toEqual({ presence: 'hidden' });
+	});
+
+	it('takes the time out of the record when it is set to null', () => {
+		const record = recordOf(
+			{ $type: PREFERENCES, presence: 'hidden', presenceUntil: UNTIL, updatedAt: UNTIL },
+			{ presence: 'hidden', presenceUntil: null },
+			NOW
+		);
+		expect(record.presence).toBe('hidden');
+		expect('presenceUntil' in record).toBe(false);
+	});
+
+	it('is hidden until the time runs out, or for good without one', () => {
+		const until = Date.parse(UNTIL);
+		expect(hiddenAt('hidden', until, until - 1)).toBe(true);
+		expect(hiddenAt('hidden', until, until)).toBe(false);
+		expect(hiddenAt('hidden', null, until * 2)).toBe(true);
+		expect(hiddenAt('shown', until, until - 1)).toBe(false);
+		expect(hiddenAt(undefined, null, NOW)).toBe(false);
 	});
 });

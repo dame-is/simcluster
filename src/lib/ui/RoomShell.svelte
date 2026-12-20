@@ -3,6 +3,7 @@
 	import { gate } from '#lib/atproto/access.svelte.ts';
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { count } from '#lib/data/text.ts';
+	import PresencePop from '#lib/settings/PresencePop.svelte';
 	import { subColor, subOn, type Room, type Subroom } from '#lib/rooms.ts';
 	import { SITE_NAME } from '#lib/site.ts';
 	import Disc from './Disc.svelte';
@@ -14,8 +15,9 @@
 	import { travelling } from './travel.ts';
 
 	/**
-	 * A room's page: the room's name in its colour, who is in it, and the room
-	 * itself on ruled paper. The sheet's width is a whole number of cells and
+	 * A room's page: the room's name in its colour, who is in it (your own
+	 * disc among them opens who sees where you are), and the room itself on
+	 * ruled paper. The sheet's width is a whole number of cells and
 	 * the paper's lines start at its left edge, so anything laid out in cells
 	 * sits on the lines. Someone the room does not let in gets its name and
 	 * what would let them in, and nothing of the room.
@@ -99,7 +101,11 @@
 						<!-- The discs part for someone who comes in, and close up behind someone who leaves. -->
 						{#each here.slice(0, 6) as person (person.key)}
 							<span class="one" animate:moved in:pop={{ delay: 60 }} out:pop>
-								<Disc {person} size={26} />
+								{#if person.you}
+									<PresencePop><Disc {person} size={26} /></PresencePop>
+								{:else}
+									<Disc {person} size={26} />
+								{/if}
 							</span>
 						{/each}
 						{#if here.length > 6}
