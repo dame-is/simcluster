@@ -37,8 +37,8 @@
 
 @import './palettes.css';
 @import './motion.css';
-@import '@fontsource-variable/archivo/wdth.css';
-@import '@fontsource-variable/martian-mono/wdth.css';
+@import '@fontsource-variable/atkinson-hyperlegible-next/index.css';
+@import '@fontsource-variable/atkinson-hyperlegible-mono/index.css';
 
 :root {
 	/* The grid. Everything is laid out in units of --u; a cell is five of them. */
@@ -50,18 +50,20 @@
 	--radius-pill: 3px;
 
 	/*
-	 * Type: one family for reading, a wide heavy cut of it for names, and a
-	 * mono for everything that is a label, a count or a time.
+	 * Type: Atkinson Hyperlegible Next for reading, its heaviest weight for
+	 * names, and Atkinson Hyperlegible Mono for everything that is a label, a
+	 * count or a time. Neither has a width axis, so the axes are normal.
 	 */
-	--font-sans: 'Archivo Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
-	--sans-axes: 'wdth' 100;
-	--font-display: 'Archivo Variable', system-ui, sans-serif;
-	--display-axes: 'wdth' 122;
+	--font-sans:
+		'Atkinson Hyperlegible Next Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+	--sans-axes: normal;
+	--font-display: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+	--display-axes: normal;
 	--display-weight: 800;
-	--display-tracking: -0.025em;
-	--font-mono: 'Martian Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
-	--mono-axes: 'wdth' 82;
-	--mono-scale: 0.78;
+	--display-tracking: -0.02em;
+	--font-mono: 'Atkinson Hyperlegible Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
+	--mono-axes: normal;
+	--mono-scale: 0.84;
 
 	/*
 	 * The site's tools (src/lib/ui/Header.svelte), and how much of the window

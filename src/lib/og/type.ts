@@ -5,8 +5,8 @@
  * fonts. Each line is laid out here with the font files the site ships
  * (@fontsource-variable, the ones src/app.css brings in) and written into
  * the drawing as the shapes of its letters. The faces are the ones
- * src/app.css names: the wide heavy cut for names, the reading weight, and
- * the narrow mono for labels and counts.
+ * src/app.css names: the heaviest weight for names, the reading weight, and
+ * the mono for labels and counts.
  *
  * Read from the project's root, where the site is built and the tests run.
  */
@@ -15,21 +15,21 @@ import { readFileSync } from 'node:fs';
 import * as fontkit from 'fontkit';
 
 const FILES = {
-	archivo: 'node_modules/@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2',
-	mono: 'node_modules/@fontsource-variable/martian-mono/files/martian-mono-latin-wdth-normal.woff2'
+	sans: 'node_modules/@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-wght-normal.woff2',
+	mono: 'node_modules/@fontsource-variable/atkinson-hyperlegible-mono/files/atkinson-hyperlegible-mono-latin-wght-normal.woff2'
 };
 
 type Cut = { file: keyof typeof FILES; axes: Record<string, number>; tracking: number };
 
-/** The cuts a card is set in. `display` is src/app.css's --font-display with its axes, weight and tracking. */
+/** The cuts a card is set in. `display` is src/app.css's --font-display with its weight and tracking. */
 const FACES = {
-	display: { file: 'archivo', axes: { wght: 800, wdth: 122 }, tracking: -0.025 },
-	sans: { file: 'archivo', axes: { wght: 400, wdth: 100 }, tracking: 0 },
-	medium: { file: 'archivo', axes: { wght: 500, wdth: 100 }, tracking: 0 },
-	semi: { file: 'archivo', axes: { wght: 600, wdth: 100 }, tracking: 0 },
-	bold: { file: 'archivo', axes: { wght: 700, wdth: 100 }, tracking: -0.01 },
-	mono: { file: 'mono', axes: { wght: 500, wdth: 82 }, tracking: 0 },
-	monoBold: { file: 'mono', axes: { wght: 700, wdth: 82 }, tracking: 0 }
+	display: { file: 'sans', axes: { wght: 800 }, tracking: -0.02 },
+	sans: { file: 'sans', axes: { wght: 400 }, tracking: 0 },
+	medium: { file: 'sans', axes: { wght: 500 }, tracking: 0 },
+	semi: { file: 'sans', axes: { wght: 600 }, tracking: 0 },
+	bold: { file: 'sans', axes: { wght: 700 }, tracking: -0.01 },
+	mono: { file: 'mono', axes: { wght: 500 }, tracking: 0 },
+	monoBold: { file: 'mono', axes: { wght: 700 }, tracking: 0 }
 } satisfies Record<string, Cut>;
 
 export type Face = keyof typeof FACES;

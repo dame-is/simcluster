@@ -20,6 +20,11 @@ export const THEMES = [
 ] as const;
 
 export const PALETTES = [
+	{
+		id: 'riso',
+		name: 'Riso',
+		about: 'Risograph inks on warm paper: blue, fluorescent pink, mustard'
+	},
 	{ id: 'triadic', name: 'Triadic', about: 'Three hues, evenly spaced round the wheel' },
 	{ id: 'complementary', name: 'Complementary', about: 'Two opposite hues, each in two tones' },
 	{ id: 'analogous', name: 'Analogous', about: 'Three warm hues that sit side by side' },
@@ -32,7 +37,7 @@ export type ThemeChoice = (typeof THEMES)[number]['id'];
 export type Shade = 'light' | 'dark';
 export type PaletteId = (typeof PALETTES)[number]['id'];
 
-const DEFAULT_PALETTE: PaletteId = 'triadic';
+const DEFAULT_PALETTE: PaletteId = 'riso';
 const CONTRAST_PALETTE: PaletteId = 'contrast';
 
 const THEME_KEY = 'simcluster:theme';

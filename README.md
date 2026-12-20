@@ -170,7 +170,7 @@ In a wide window a room uses the whole sheet: the room itself, and beside it a n
 
 ### Palettes, light and dark
 
-There are six palettes, each tuned for light and for dark: triadic (the default), complementary, analogous, monochrome, grayscale and high contrast. The half-circle button among the site's tools (on a phone, Appearance in the account sheet) chooses a palette and system, light or dark, and remembers both in your browser, and in your account once you sign in. The overview and the Settings page have the same choices. Until you choose, the shade follows the system, and the palette is high contrast where the system asks for more contrast.
+There are seven palettes, each tuned for light and for dark: riso (the default: blue, fluorescent pink and mustard on warm paper), triadic, complementary, analogous, monochrome, grayscale and high contrast. The half-circle button among the site's tools (on a phone, Appearance in the account sheet) chooses a palette and system, light or dark, and remembers both in your browser, and in your account once you sign in. The overview and the Settings page have the same choices. Until you choose, the shade follows the system, and the palette is high contrast where the system asks for more contrast.
 
 A palette is a tint for the paper and four inks. The rooms, people's discs and the Map's communities all take their colour from those four, and components use the tokens and nothing else, so a page never shows a colour from outside its palette.
 
@@ -178,7 +178,7 @@ The palettes are written down in `scripts/build-palettes.mjs` as hues, chroma, a
 
 Sizes, fonts and a note on what each token is for are in `src/app.css`.
 
-The type is Archivo, with a wide heavy cut for names, and Martian Mono for labels, counts and times.
+The type is Atkinson Hyperlegible Next, in its heaviest weight for names, and Atkinson Hyperlegible Mono for labels, counts and times. It is the same in every palette.
 
 ### The mark
 

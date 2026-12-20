@@ -18,7 +18,7 @@ export type Shade = 'light' | 'dark';
 /** What one block of src/palettes.css sets, by name without the two dashes. */
 export type Inks = Record<string, string>;
 
-const PALETTE = 'triadic';
+const PALETTE = 'riso';
 let css: string | undefined;
 const read = new Map<Shade, Inks>();
 

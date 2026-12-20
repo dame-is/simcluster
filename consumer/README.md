@@ -21,6 +21,7 @@ consumer/
     config.ts        settings, from the environment
   sql/
     001_simcluster.sql   the schema: tables, views, the functions the consumer calls
+    002_status_where.sql for a schema made before 20 December 2026: see Setting it up, step 1
     test.sql             checks for it, on a local Postgres
     roles.sql            Supabase's roles, for that local Postgres only
   simcluster-consumer.service   a systemd unit
@@ -32,6 +33,8 @@ consumer/
 ### 1. The schema
 
 Run `consumer/sql/001_simcluster.sql` once, as a whole, in the project's SQL editor (or with the Supabase MCP's `apply_migration`). It runs in one transaction and creates everything under `simcluster`: it touches no other schema. It is not written to run twice; to start again, `drop schema simcluster cascade` first, which deletes everything the consumer has stored.
+
+A schema made before 20 December 2026 needs `consumer/sql/002_status_where.sql` as well. Supabase refuses an `update` or `delete` without a `where` from the Data API, inside functions too, and the first version had nine. A plain local Postgres doesn't, so the checks under Testing won't catch a new one.
 
 Then add `simcluster` to **Exposed schemas** under Project Settings → Data API, and save. Until then the Data API answers every request for the schema with an error, and the consumer stops at start with a message saying so.
 
