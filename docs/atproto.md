@@ -148,7 +148,7 @@ Coming back from signing in, the site asks the group host where the person stand
 | ------------------------------------------------- | ---------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------ |
 | A member who has confirmed                        | None: the rooms are open           |                                                  |                                                                                |
 | Invited                                           | You’re invited, with the note sent | Accept and join, or not now                      | `requestJoin`, which the host answers by admitting them; then the confirmation |
-| Just joined from that screen                      | You’re in                          | Come in, or go to the chat                       |                                                                                |
+| Just joined, wherever they joined from            | You’re in, with their badge        | Enter, or go to the chat                         |                                                                                |
 | A member without a confirmation                   | One more step                      | Confirm, or later                                | The confirmation                                                               |
 | Asked to join, waiting                            | Your request is waiting            | OK, or the group page                            |                                                                                |
 | Not invited, with a label in `INVITED_TIERS`      | Your invitation hasn’t arrived yet | Look around, see their card, sign out            |                                                                                |
@@ -157,6 +157,12 @@ Coming back from signing in, the site asks the group host where the person stand
 | The host could not be asked                       | We couldn’t check your membership  | Try again                                        |                                                                                |
 
 The two rows about a label are for an invite-only group, as this one is now; the row after them is for a group open to all, or one that approves who joins, as its profile gives the policy. Only in an invite-only group does the screen need to know whether the person carries a label, and only then does it read the saved list, in the browser.
+
+Someone who has just joined, or confirmed, is handed their badge on a screen of its own (`src/lib/ui/Welcome.svelte`), which fills the window. It opens out of the box the invitation was in. A slot feeds the badge out a push at a time, the badge drops and hangs, a light passes across it, and the words and Enter come up under it. Enter sends the badge to their disc among the site's tools while the paper parts down the middle onto the page they were on. The whole thing takes about three seconds and keeps nobody waiting: Enter has the focus from the start, a press anywhere else jumps to the badge handed over, and Escape goes in. Where a device asks for less motion nothing moves, and the badge is there with Enter under it. They see it wherever they joined from (this screen, a locked room, the Group page), which is what `group.joined` is for.
+
+The badge (`src/lib/directory/Badge.svelte`) is their card from the Directory in small. The number, the label and the colour along the top are from the saved list, the picture and the name are Bluesky's, and the day is the day they joined. Someone the saved list does not hold gets a badge with no number and no label, edged in ink. The bars along its foot are worked out from their DID (`src/lib/directory/bars.ts`, which has tests); they are for show, and nothing reads them. In a window with little room the badge is smaller, and in a very short one it goes without the bars. If the words still reach past the foot of the window, Enter stays at the foot and the rest scrolls under it.
+
+The welcome was looked at in a browser with the group's answers stood in for: at desktop and phone sizes, light and dark, with a mouse, a keyboard and less motion asked for. It has not been seen with a real account joining.
 
 Someone already signed in when they open the site (the session this browser keeps) sees the screen only for what waits on them: an invitation, or a membership to confirm. Putting it away is remembered in this browser (`simcluster:seen` in localStorage), so it comes back for a new invitation, or the next time they sign in, and not on every visit. The invitation stays on offer elsewhere: a locked room shows it with Accept and join, the note in the corner of Home and the account menu point to it, and the Group page has it with Turn it down.
 
@@ -659,6 +665,9 @@ src/lib/ui/SignIn.svelte         the sign-in box
 src/lib/feed/                    the Feed room, which reads Bluesky (docs/feed.md)
 src/lib/ui/Locked.svelte         what a room shows to someone it does not let in
 src/lib/ui/Arrival.svelte        where someone stands, told after signing in
+src/lib/ui/Welcome.svelte        the welcome for someone who has just joined: their badge handed over, and the way in
+src/lib/directory/Badge.svelte   the badge, a member's card in small
+src/lib/directory/bars.ts        the bars along a badge's foot, worked out from a DID (pure, tested)
 src/routes/group/                the group page
 src/routes/settings/             the settings page
 src/routes/oauth/callback/       where sign-in comes back to
