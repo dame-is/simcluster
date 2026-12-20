@@ -1,0 +1,78 @@
+name: Consumer
+
+# Tests the consumer on every branch that touches it, and on main puts it live on the droplet by
+# asking the droplet to run its copy of consumer/droplet/deploy.sh. The droplet fetches the commit
+# from GitHub, restarts the service only if the consumer's code changed, checks that it came up,
+# and goes back on its own if it didn't. consumer/README.md, "Deploying", has the rest.
+#
+# The DROPLET_DEPLOY_KEY secret can do nothing else: the droplet pins it to
+# consumer/droplet/ci-deploy.sh, which takes only a commit that is on main.
+#
+# "Run workflow" (Actions tab) deploys by hand: an older commit to roll back, or, after applying a
+# migration in Supabase, the file's name to say so.
+
+on:
+  push:
+    paths:
+      - 'consumer/**'
+      - '!consumer/**/*.md'
+      - 'static/graph/simcluster.json'
+      - 'src/lib/map/networkCommunities.ts'
+      - '.github/workflows/consumer.yml'
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full commit SHA on main (blank = the latest). An older one rolls back.
+        required: false
+        default: ''
+      migration:
+        description: A migration you have just applied in Supabase, such as 003_x.sql
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run consumer
+      - run: bash -n consumer/droplet/deploy.sh && bash -n consumer/droplet/ci-deploy.sh
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # One deploy at a time, never cancelled halfway. A run GitHub drops from the queue loses
+    # nothing: the one after it has its commits too.
+    concurrency:
+      group: consumer-deploy
+      cancel-in-progress: false
+    steps:
+      - name: Deploy
+        env:
+          KEY: ${{ secrets.DROPLET_DEPLOY_KEY }}
+          COMMIT: ${{ inputs.commit || github.sha }}
+          MIGRATION: ${{ inputs.migration }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::notice title=Deploys not set up::The DROPLET_DEPLOY_KEY secret isn't set, so nothing was deployed. See consumer/README.md."
+            exit 0
+          fi
+          install -m 700 -d ~/.ssh
+          (umask 077 && printf '%s\n' "$KEY" > ~/.ssh/deploy_key)
+          # The droplet's host key, pinned: never deploy to anything else.
+          echo "hook.atpota.to ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAtZe9/XzO1UEI7e+QcU3XLtEvA7BlXM+4SVcYsYw8UH" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+              -o ServerAliveInterval=30 -o ConnectTimeout=20 root@hook.atpota.to "consumer $COMMIT $MIGRATION"
