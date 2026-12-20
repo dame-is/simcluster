@@ -17,6 +17,15 @@ export const day = (iso: string) =>
 		timeZone: 'UTC'
 	});
 
+/** "Sat, Dec 19" from YYYY-MM-DD, in UTC. */
+export const shortDay = (iso: string) =>
+	new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', {
+		weekday: 'short',
+		day: 'numeric',
+		month: 'short',
+		timeZone: 'UTC'
+	});
+
 /** "Sep 2026" from YYYY-MM. */
 export const month = (ym: string) =>
 	ym
