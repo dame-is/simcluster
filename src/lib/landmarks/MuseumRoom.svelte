@@ -739,7 +739,7 @@
 
 	.label {
 		position: sticky;
-		top: calc(var(--bar-h) + var(--inset-top) + 16px);
+		top: calc(var(--room-top) + 16px);
 		display: grid;
 		gap: 14px;
 		padding: 20px;

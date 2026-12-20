@@ -127,8 +127,8 @@
 	/* Beside the feed: it stays in view down a long scroll, and scrolls by itself in a short window. */
 	.room-feed > :global(aside) {
 		position: sticky;
-		top: calc(var(--bar-h) + var(--cell) / 2);
-		max-height: calc(100dvh - var(--bar-h) - var(--cell));
+		top: calc(var(--room-top) + var(--cell) / 2);
+		max-height: calc(100dvh - var(--room-top) - var(--cell));
 		margin: -4px;
 		padding: 4px;
 		overflow-y: auto;

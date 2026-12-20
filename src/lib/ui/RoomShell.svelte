@@ -26,19 +26,25 @@
 	 * yet. Whichever way that comes out, the room or what would open it fades
 	 * in where the bones stood.
 	 *
-	 * The way out of the room is not here: it is among the site's tools, in
-	 * the same corner on every page (src/lib/ui/Header.svelte). They float
-	 * over the top of the paper, which runs up under them to the top of the
-	 * window.
+	 * The site's tools float over the top of the paper, in the same corner
+	 * on every page (src/lib/ui/Header.svelte), and the paper runs up under
+	 * them to the top of the window.
 	 *
-	 * The way back to the room's front page is here as well, once something
-	 * inside the room is open (a thread, a game, an account's page): an arrow
-	 * comes in before the name, and the name is the way. On a phone the
-	 * tools are a dock at the foot of the screen with no room to say where
-	 * up goes, so the name at the head of the page is where to see that this
-	 * is a level down, and to tap to go back up. A room inside a room, at its
+	 * The room's name is also the way up one level, with an arrow before it:
+	 * out of whatever the room has open (a thread, a game, an account's page)
+	 * to the room's front page, and from the front page to Home. On a phone
+	 * the tools are a dock at the foot of the screen with no room to say
+	 * where up goes, so the name at the head of the page is where to see how
+	 * far in this is, and to tap to go back up. A room inside a room, at its
 	 * own front page, has the room it is in named before it instead, with
 	 * the arrow, since its own name would lead nowhere new.
+	 *
+	 * The name stays at the top of the window as the page scrolls, so the
+	 * way up is always in reach: under the site's tools in a wide window, at
+	 * the very top on a phone. Once the page has moved, the paper is laid
+	 * behind it from edge to edge of the window, so what passes under it is
+	 * hidden and the room's rule is its lower edge. What a room keeps in view
+	 * as it scrolls stands below it (--room-top, src/app.css).
 	 *
 	 * A room inside a room (`sub`) has its own name, line and colour, and
 	 * lets in whoever its room lets in.
@@ -67,17 +73,20 @@
 
 	const here = $derived(presence.in(room.id));
 	/**
-	 * One level up from the page, when that is still in the room: its front
-	 * page, or the room a room inside it is in. Null on the room's own front
-	 * page, where up is Home, which is the site's tools' to offer.
+	 * One level up from the page: the room's front page from what it has
+	 * open, Home from the front page, or the room a room inside it is in.
+	 * Null only for a page that borrows the frame from another room.
 	 */
 	const up = $derived.by(() => {
 		const place = placeHere();
-		if (!place.up || place.up.href === '/' || place.room?.id !== room.id) return null;
-		return place.up;
+		return place.up && place.room?.id === room.id ? place.up : null;
 	});
-	/** Whether up is this name's own front page, so the name is the way there. */
-	const upByName = $derived(up?.href === (sub?.path ?? room.path));
+	/**
+	 * Whether the name is the way up. It is everywhere but at the front of a
+	 * room inside a room, where up is the room it is in, which is named
+	 * before it instead.
+	 */
+	const upByName = $derived(!(sub && up?.href === room.path));
 	const door = $derived(gate(room));
 	const name = $derived(sub?.name ?? room.name);
 	const blurb = $derived(sub?.blurb ?? room.blurb);
@@ -194,15 +203,53 @@
 		margin-inline: auto;
 	}
 
+	/* It stays at the top of the window, under the site's tools, over the room's own things. */
 	.bar {
-		position: relative;
+		position: sticky;
+		top: calc(var(--bar-h) + var(--inset-top));
+		z-index: 10;
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr) auto;
 		align-items: center;
 		gap: 0 20px;
-		height: calc(var(--cell) * 2);
+		height: var(--room-bar);
 		/* The rule's place. The rule itself is drawn over it, so that it can be drawn from one end. */
 		border-bottom: 2px solid transparent;
+	}
+
+	/*
+	 * The paper behind it, from one edge of the window to the other (the
+	 * room is the container that 100cqw measures). At the top of the page
+	 * the lines show through, as everywhere on the paper; once the page has
+	 * moved, the paper is there and what passes under the name is hidden.
+	 * Where the browser cannot tie the one to the other, it is always there.
+	 */
+	.bar::before {
+		position: absolute;
+		inset: 0 calc((100% - 100cqw) / 2) -2px;
+		z-index: -1;
+		content: '';
+		background: var(--bg-primary);
+	}
+
+	@supports (animation-timeline: scroll()) {
+		.bar::before {
+			opacity: 0;
+			animation: paper linear both;
+			animation-timeline: scroll(root);
+			animation-range: 0px 16px;
+		}
+	}
+
+	@keyframes paper {
+		to {
+			opacity: 1;
+		}
+	}
+
+	/* A link to a place on the page, or a field brought into view, stops clear of the name. */
+	:global(html):has(.paper > .sheet > .bar) {
+		scroll-padding-top: calc(var(--room-top) + 16px);
 	}
 
 	.bar::after {
@@ -396,7 +443,6 @@
 		.bar {
 			grid-template-columns: minmax(0, 1fr) auto;
 			gap: 0 12px;
-			height: calc(var(--cell) * 1.5);
 		}
 
 		.here {

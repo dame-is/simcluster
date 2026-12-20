@@ -490,11 +490,11 @@
 	/* Beside an open thread: who is in it and where else to go. It stays in view down a long thread. */
 	.side {
 		position: sticky;
-		top: calc(var(--bar-h) + var(--cell) / 2);
+		top: calc(var(--room-top) + var(--cell) / 2);
 		display: grid;
 		gap: calc(var(--cell) * 0.75);
 		/* In a short window it scrolls by itself, with room left for the ring round a link in it. */
-		max-height: calc(100dvh - var(--bar-h) - var(--cell));
+		max-height: calc(100dvh - var(--room-top) - var(--cell));
 		margin: -4px;
 		padding: 4px;
 		overflow-y: auto;
