@@ -8,16 +8,13 @@
 	import { composer } from '#lib/bluesky/composer.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { client } from '#lib/clients/client.svelte.ts';
-	import { clock } from '#lib/data/clock.svelte.ts';
 	import Faces from '#lib/floor/Faces.svelte';
 	import Minimap from '#lib/floor/Minimap.svelte';
 	import { presence } from '#lib/data/presence.svelte.ts';
-	import { promptOfDay } from '#lib/data/prompts.ts';
-	import { store } from '#lib/data/store.svelte.ts';
 	import NoteFilter from '#lib/notifications/NoteFilter.svelte';
 	import NoteList from '#lib/notifications/NoteList.svelte';
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
-	import { ABOUT, HOME_NAME, PAGES, placeFor } from '#lib/place.ts';
+	import { ABOUT, HOME_NAME, PAGES } from '#lib/place.ts';
 	import { ROOMS, subColor, subroomsOf } from '#lib/rooms.ts';
 	import PresenceChoice from '#lib/settings/PresenceChoice.svelte';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
@@ -26,6 +23,7 @@
 	import Disc from './Disc.svelte';
 	import { dock } from './dock.svelte.ts';
 	import { fades } from './fades.ts';
+	import { here } from './here.svelte.ts';
 	import HomeIcon from './HomeIcon.svelte';
 	import Lock from './Lock.svelte';
 	import Logo from './Logo.svelte';
@@ -43,7 +41,9 @@
 	 * On a phone they are a dock along the bottom, where a thumb reaches.
 	 *
 	 * The corner on the left is for getting about. Up goes one level up from
-	 * here: out of a thread to the forum, out of a room to Home. Beside it is
+	 * here: out of a thread to the forum, out of a room to Home. (Inside a
+	 * room, the room's name at the head of its page goes up as well:
+	 * RoomShell.svelte. On a phone that is where it can say so.) Beside it is
 	 * where you are, which opens the list of everywhere there is to go. Home
 	 * is the picture of that list, so the rooms are not also spelled out
 	 * along the top. Off Home the site's mark stands beside them, and opens
@@ -78,14 +78,7 @@
 	 * out).
 	 */
 
-	const place = $derived(
-		placeFor(
-			page.url.pathname,
-			page.url.search,
-			clock.now,
-			promptOfDay(clock.now, store.db.questions).id
-		)
-	);
+	const place = $derived(here());
 	const now = $derived(access());
 	const people = $derived(presence.people);
 	const others = $derived(people.filter((p) => !p.you));
