@@ -17,7 +17,7 @@ The simcluster’s own site: ten rooms laid out on one grid. Home is a canvas th
 
 Landmarks is a room with rooms inside it, one for each project the cluster has made its own: Top Chicken (the daily crown, every crown since it began), Norvid's museum (his art threads, hung as galleries you can walk through) and BiskBot (every site the bot has built, and who asked). Each is somebody else's project: the rooms read what it publishes and say whose it is. `docs/landmarks.md` has the details.
 
-There is also an About page, which says what the simcluster is, where the name came from, and how people become part of it, and a Settings page.
+There is also an About page, which says what the simcluster is, where the name came from, and how people become part of it, and a Settings page. The About page is an essay in a card over a canvas like Home's, and on the canvas is a timeline of every date the essay gives. The two keep step: reading the essay moves the timeline and draws its line as far as you have read, and pressing a moment on the timeline brings the essay to where that moment is told.
 
 ## Status
 
@@ -89,6 +89,7 @@ src/
     rooms.ts            the rooms, and which grid cells each one takes
     place.ts            where an address sits, and what is one level up from it
     floor/              Home's canvas: the room tiles, the mark in the middle, the card for what is picked, a person's ID card
+    about/              the About page's sources, and its timeline: the moments, how they are laid out, the canvas
     atproto/            sign-in, the group, the shared rooms, the settings space, members' faces (docs/atproto.md)
     settings/           your choices, kept in the browser and in your account
     bluesky/            the composer for posting to Bluesky
@@ -140,7 +141,7 @@ A page with tools of its own puts them on the dock too. Whatever a page wraps in
 
 One cell is 40px (`--cell`). Each room's place on the floor is four numbers in `src/lib/rooms.ts`: column, row, width and height in cells. There is one floor for every window. The square in the middle where the mark stands, the halls above and below it where people between rooms stand, and the floor's heart are in `FLOOR` in the same file. `src/lib/rooms.test.ts` fails if two rooms overlap, if one leaves the floor, if a room covers a hall, or if one comes within a cell of the mark. Room pages sit on the same grid, on a sheet up to 28 cells wide.
 
-In a wide window a room uses the whole sheet: the room itself, and beside it a narrower column for what goes with it, such as who is here, the form for adding something, or the other threads next to an open one. On a phone that column goes underneath, or opens as a sheet, or is left out. The About page is one reading column, with its contents in the right margin when the window has one to spare.
+In a wide window a room uses the whole sheet: the room itself, and beside it a narrower column for what goes with it, such as who is here, the form for adding something, or the other threads next to an open one. On a phone that column goes underneath, or opens as a sheet, or is left out. The About page has the whole window, as Home does: the timeline is drawn on the grid, and the essay is a card down the left side, or on a phone a sheet over the foot of the screen with the timeline above it.
 
 ### Palettes, light and dark
 
@@ -186,6 +187,7 @@ Pull requests and forks are welcome. Some small ways in:
 
 - **A game.** Add a folder under `src/routes/arcade/`, put its scoring in `src/lib/arcade/` with a test, add its id to `GameId` in `src/lib/data/types.ts`, and list it in `GAMES` in `src/lib/arcade/board.ts` so it gets a scoreboard. For its scores to be kept in the shared rooms, give it a range in `GAME_RANGE` in `src/lib/atproto/records.ts` and add it to `knownValues` in `lexicons/net/simcluster/score.json`.
 - **An icebreaker question.** Add a line to `src/lib/data/prompts.ts`.
+- **A date on the About page.** Add its source to `src/lib/about/sources.ts`, cite it in the essay, and add a moment to `MOMENTS` in `src/lib/about/timeline.ts`. The line is laid out from that list. `src/lib/about/timeline.test.ts` fails if a moment cites a source that is not listed, if it cannot be found in the section it names, or if two tiles would overlap.
 - **A room.** Add it to `ROOMS` in `src/lib/rooms.ts` and add its route. Then give it an ink: add its id to `ROOMS` in `scripts/build-palettes.mjs` and a number to each palette's `rooms`, and run `npm run palettes`. Home, the list of places and the overview read from the list in `rooms.ts`. If the room is for members, hand `RoomShell` a `bones` snippet in the shape of its page, to stand in while the rooms open.
 - **A palette.** Add an entry to `PALETTES` in `scripts/build-palettes.mjs`, its id and name to `PALETTES` in `src/lib/theme.svelte.ts`, and its id to the list in `src/app.html`. Run `npm run palettes`, then `npm test` to see whether it holds its contrast.
 
