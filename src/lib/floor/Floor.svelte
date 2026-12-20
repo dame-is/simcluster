@@ -2,7 +2,14 @@
 	import { tick, untrack } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { select, zoom as zoomBehavior, zoomIdentity, type ZoomBehavior } from 'd3';
+	import {
+		easeCubicOut,
+		select,
+		zoom as zoomBehavior,
+		zoomIdentity,
+		type ZoomBehavior,
+		type ZoomTransform
+	} from 'd3';
 	import { access, locked } from '#lib/atproto/access.svelte.ts';
 	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
 	import {
@@ -23,18 +30,27 @@
 	import Centre from './Centre.svelte';
 	import {
 		beside,
+		beyond,
+		bounds,
 		boxOf,
 		focus,
 		frame,
 		hallSpots,
 		inset,
+		middleOf,
 		near,
+		nearestTo,
 		onScreen,
 		READABLE,
+		resting,
+		scaled,
+		settle,
 		type Box,
 		type Insets,
+		type Thing,
 		type Transform
 	} from './geometry.ts';
+	import { AT_REST, CARRY, give, pulled, speedOf, type Sample, type Speed } from './glide.ts';
 	import Inspector from './Inspector.svelte';
 	import RoomTile from './RoomTile.svelte';
 
@@ -55,6 +71,17 @@
 	 * Fit all draws back to the whole of it. Someone who comes out of a room
 	 * in a window like that finds themselves beside the room.
 	 *
+	 * The floor is not left where a finger lets go of it. In a window that
+	 * shows part of it, it carries on the way it was thrown and comes to rest
+	 * on something, a room or the mark, in the middle of the window where the
+	 * floor reaches that far: the one the window is facing, which stands a
+	 * little forward and changes as the floor is dragged. Pulled past its
+	 * edge the floor gives and goes back. In a window that shows the whole
+	 * floor it is free: let go, it glides a little and stops. In both, the
+	 * wheel zooms it smoothly, not in steps. Someone who has asked for less
+	 * motion gets none of that: the floor stops where it is left, inside its
+	 * edges.
+	 *
 	 * Whatever is picked is described in a card that stands beside it and
 	 * goes where it goes. The floor is fitted, and a picked room centred, in
 	 * what the tools and the card leave clear. What the card says changes
@@ -71,6 +98,17 @@
 	/** How far out and in the floor goes: out as a multiple of the zoom that fits it, in as a plain scale. */
 	const MIN_ZOOM = 0.6;
 	const MAX_ZOOM = 3;
+	/**
+	 * The wheel: how large a turn is a notch of a mouse's wheel and not a
+	 * trackpad's stream of small ones, as a power of two the floor's size
+	 * changes by, and how long the floor takes over each kind, as the time it
+	 * closes most of the way in, in milliseconds.
+	 */
+	const NOTCH = 0.09;
+	const EASY = 55;
+	const CLOSE = 18;
+	/** How near the size the window opens at a floor has to be let go, as a share of it, to be drawn to that size. */
+	const NEAR_HOME = 0.15;
 	/** The card beside what is picked: how wide it is, how far from the thing it stands, and how far from the window's edge. */
 	const CARD = 320;
 	const GAP = 14;
@@ -101,6 +139,8 @@
 	let wasPlaced: 'home' | 'whole' | null = null;
 	// Where the window was last set, so a move that is already under way is not started again.
 	let placedAt: Transform | null = null;
+	// The window and what covers it, as they were when the floor was last set in them: a change of window is told from a change of view by it.
+	let sizedFor = '';
 	/**
 	 * What the window opens round, where it shows only part of the floor: the
 	 * room someone has just come out of, or whatever they last put down. With
@@ -157,16 +197,84 @@
 
 	const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+	type Extent = [[number, number], [number, number]];
+	/** How d3 keeps a transform within limits: its own way, or the one given it here. */
+	type Constrain = (
+		transform: ZoomTransform,
+		extent: Extent,
+		translateExtent: Extent
+	) => ZoomTransform;
+
+	/** Everything the window can come to rest on: the mark, and the rooms. */
+	const things: Thing[] = [
+		{ id: 'centre', box: boxOf(FLOOR.centre) },
+		...ROOMS.map((room) => ({ id: room.id as string, box: boxOf(room.cells) }))
+	];
+	const thingBy = (id: string) => things.find((thing) => thing.id === id) ?? things[0];
+	/**
+	 * Which of them the window is facing, where it shows part of the floor:
+	 * the one under its middle while it is dragged, and the one it came to
+	 * rest on after. Null is the mark.
+	 */
+	let facing = $state<string | null>(null);
+	/** The one that is drawn standing forward. Nothing is while the whole floor is in view, or while something is picked. */
+	const lit = $derived(snug && !allSeen && !picked ? (facing ?? 'centre') : null);
+	/** Whether the window comes to rest on things: it shows part of the floor, and nothing is picked. */
+	const rests = () => snug && !picked;
+	/** What the window faces at a transform: the thing it would come to rest on, let go there. */
+	const faced = (at: Transform) => resting(rooms, things, at, size.w, size.h, covered).thing;
+
 	/** Which of the floor's own moves is under way, counted, or 0 when none is. */
 	let moving = 0;
 	let moves = 0;
+	/** The frame a glide is waiting for, and the frame the wheel's zoom is: 0 when there is none. */
+	let gliding = 0;
+	let wheeling = 0;
+	/** Whether the glide under way began with the floor being let go, and not with a button or a key. */
+	let thrown = false;
+	/** Where the wheel is taking the floor's size, round which point of the window, and how quickly. */
+	let wheel: { k: number; x: number; y: number; over: number } | null = null;
+	/** The wait, once the wheel has stopped, before the floor is let go. */
+	let lull: ReturnType<typeof setTimeout> | undefined;
+	/** The limits d3 keeps a transform in by itself, which a window that shows the whole floor still uses. */
+	let hard: Constrain | undefined;
+	const FAR: Extent = [
+		[-whole.w * 0.5, -whole.h * 0.5],
+		[whole.w * 1.5, whole.h * 1.5]
+	];
 
+	const put = (to: Transform) => {
+		if (box && zoom) {
+			select(box).call(zoom.transform, zoomIdentity.translate(to.x, to.y).scale(to.k));
+		}
+	};
+
+	/** Stop whatever is moving the floor by itself, and say whether it was on its way from being thrown. */
+	function halt(): boolean {
+		const was = gliding !== 0 || wheeling !== 0;
+		const flying = gliding !== 0 && thrown;
+		cancelAnimationFrame(gliding);
+		cancelAnimationFrame(wheeling);
+		clearTimeout(lull);
+		gliding = wheeling = 0;
+		wheel = null;
+		thrown = false;
+		if (was) moving = 0;
+		return flying;
+	}
+
+	/** Take the floor somewhere in a set time, as a press of a button does: quick off the mark, and slowing as it arrives. */
 	function moveTo(to: Transform, ms = 0, then?: () => void) {
+		halt();
 		if (!box || !zoom) return then?.();
 		const target = zoomIdentity.translate(to.x, to.y).scale(to.k);
 		if (ms && !still()) {
 			const mine = (moving = ++moves);
-			const move = select(box).transition().duration(ms).call(zoom.transform, target);
+			const move = select(box)
+				.transition()
+				.duration(ms)
+				.ease(easeCubicOut)
+				.call(zoom.transform, target);
 			move.on('end.moving interrupt.moving cancel.moving', () => {
 				if (moving === mine) moving = 0;
 			});
@@ -175,6 +283,110 @@
 			select(box).call(zoom.transform, target);
 			then?.();
 		}
+	}
+
+	const sameView = (a: Transform, b: Transform) =>
+		Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5 && Math.abs(a.k - b.k) < 0.0005;
+
+	/**
+	 * Let the floor go somewhere by itself, from the speed it was let go at:
+	 * one movement that carries on the way it was going and is drawn in to
+	 * where it is headed (glide.ts). It takes as long as it takes, and a
+	 * finger put down stops it.
+	 */
+	function glideTo(to: Transform, speed: Speed = AT_REST, then?: () => void) {
+		halt();
+		if (!box || !zoom) return then?.();
+		const from = { k: t.k, x: t.x, y: t.y };
+		if (still() || (sameView(from, to) && !speed.x && !speed.y)) {
+			if (from.k !== to.k || from.x !== to.x || from.y !== to.y) put(to);
+			return then?.();
+		}
+		const mine = (moving = ++moves);
+		const began = performance.now();
+		let last = from;
+		const step = (now: number) => {
+			const ms = Math.max(0, now - began);
+			const at = {
+				k: pulled(from.k, to.k, 0, ms),
+				x: pulled(from.x, to.x, speed.x, ms),
+				y: pulled(from.y, to.y, speed.y, ms)
+			};
+			// There, once it is on the spot and no longer moving: one thrown hard passes the spot on its way back to it.
+			const slow = Math.abs(at.x - last.x) < 0.3 && Math.abs(at.y - last.y) < 0.3;
+			const there = ms > 1500 || (ms > 60 && slow && sameView(at, to));
+			last = at;
+			put(there ? to : at);
+			if (!there) return void (gliding = requestAnimationFrame(step));
+			gliding = 0;
+			thrown = false;
+			if (moving === mine) moving = 0;
+			then?.();
+		};
+		gliding = requestAnimationFrame(step);
+	}
+
+	/** A transform kept inside the limits of a window that shows the whole floor. */
+	function held(to: Transform): Transform {
+		if (!hard) return to;
+		const kept = hard(
+			zoomIdentity.translate(to.x, to.y).scale(to.k),
+			[
+				[0, 0],
+				[size.w, size.h]
+			],
+			FAR
+		);
+		return { k: kept.k, x: kept.x, y: kept.y };
+	}
+
+	/**
+	 * Bring the window to rest on a thing, from where it is headed. At the
+	 * size the window opens at, or near enough, that is one of its set views
+	 * again: the one it opens on, round that thing. At any other size it is
+	 * wherever takes least moving (`settle`).
+	 */
+	function land(thing: Thing, ahead: Transform, speed: Speed = AT_REST) {
+		facing = thing.id;
+		if (Math.abs(ahead.k / home.k - 1) >= NEAR_HOME) {
+			return glideTo(settle(rooms, thing.box, ahead, size.w, size.h, covered), speed);
+		}
+		const round = thing.id === 'centre' ? null : thing.box;
+		const opens = near(rooms, heart, round ?? heart, Math.max(size.w, 1), size.h, covered);
+		glideTo(opens, speed, () => {
+			about = round;
+			placed = 'home';
+			placedAt = home;
+		});
+	}
+
+	/**
+	 * Bring a window that shows part of the floor to rest, from where it is
+	 * headed: on the whole floor if it has been drawn back that far, and
+	 * otherwise on whatever it would be facing there.
+	 */
+	function rest(ahead: Transform, speed: Speed = AT_REST) {
+		if (ahead.k <= fit.k * 1.12) {
+			facing = null;
+			return glideTo(fit, speed, () => {
+				placed = 'whole';
+				placedAt = fit;
+			});
+		}
+		land(faced(ahead), ahead, speed);
+	}
+
+	/**
+	 * The floor has been let go, moving at `speed`. Where the window comes to
+	 * rest on things, it does. Otherwise the floor is free, and carries on a
+	 * little the way it was going, if it was going anywhere.
+	 */
+	function release(speed: Speed) {
+		if (!box || !zoom || !ready || still()) return;
+		const ahead = { k: t.k, x: t.x + speed.x * CARRY, y: t.y + speed.y * CARRY };
+		if (rests()) rest(ahead, speed);
+		else if (Math.hypot(speed.x, speed.y) >= 0.12) glideTo(held(ahead), speed);
+		thrown = gliding !== 0;
 	}
 
 	/**
@@ -217,38 +429,145 @@
 		const watcher = new ResizeObserver(measure);
 		watcher.observe(node);
 		measure();
+		/** Where the floor has been over the last moments of a drag, for how fast it is let go. */
+		let samples: Sample[] = [];
+		/** When a finger last caught the floor on its way somewhere: lifting that finger is no press. */
+		let caught = 0;
 		zoom = zoomBehavior<HTMLDivElement, unknown>()
 			.filter((event: Event) => !(event as MouseEvent).button)
+			.on('start', (event) => {
+				if (!event.sourceEvent) return;
+				if (halt()) caught = performance.now();
+				samples = [];
+			})
 			.on('zoom', (event) => {
 				const { k, x, y } = event.transform;
-				if (event.sourceEvent) placed = null;
+				if (event.sourceEvent) {
+					placed = null;
+					samples.push({ at: performance.now(), x, y, k });
+					if (samples.length > 24) samples.shift();
+					if (rests()) facing = faced({ k, x, y }).id;
+				}
 				t = { k, x, y };
+			})
+			.on('end', (event) => {
+				if (event.sourceEvent) release(speedOf(samples, performance.now()));
 			});
-		// A double click is two picks, not a zoom.
-		select(node).call(zoom).on('dblclick.zoom', null);
+		/*
+		 * Where the window comes to rest on things, the floor's edges are soft:
+		 * pulled past one, it gives, the less the further it is pulled, and
+		 * goes back when it is let go. A way the window already sees the whole
+		 * floor, there is nowhere for it to go and it does not move at all, so
+		 * a drag across an upright phone stays level. Someone who has asked
+		 * for less motion gets a plain stop. Everywhere else d3's own limits
+		 * hold.
+		 */
+		hard = zoom.constrain();
+		zoom.constrain((transform: ZoomTransform, extent, translateExtent) => {
+			if (!hard || !rests()) return hard ? hard(transform, extent, translateExtent) : transform;
+			const may = bounds(rooms, transform.k, size.w, size.h, covered);
+			const calm = still();
+			const soft = (value: number, [min, max]: [number, number], span: number) => {
+				const firm = calm || min === max;
+				return value < min
+					? min + (firm ? 0 : give(value - min, span))
+					: value > max
+						? max + (firm ? 0 : give(value - max, span))
+						: value;
+			};
+			const x = soft(transform.x, may.x, size.w);
+			const y = soft(transform.y, may.y, size.h);
+			return x === transform.x && y === transform.y
+				? transform
+				: zoomIdentity.translate(x, y).scale(transform.k);
+		});
+		// A double click is two picks, not a zoom, and the wheel is taken in hand below.
+		select(node).call(zoom).on('dblclick.zoom', null).on('wheel.zoom', null);
+		/*
+		 * The wheel. Each turn sets where the floor's size is going, and the
+		 * floor is brought there over a few frames, so a mouse's wheel zooms it
+		 * smoothly and not a notch at a time. A trackpad's turns are small and
+		 * come in a stream that is smooth already, so the floor keeps close
+		 * behind those. The measure of a turn is d3's. Once the wheel has been
+		 * still a moment the floor is let go, as it is after a drag.
+		 */
+		const turn = (event: WheelEvent) => {
+			if (!zoom) return;
+			event.preventDefault();
+			const by =
+				-event.deltaY *
+				(event.deltaMode === 1 ? 0.05 : event.deltaMode ? 1 : 0.002) *
+				(event.ctrlKey ? 10 : 1);
+			const edge = node.getBoundingClientRect();
+			const k = Math.max(minK, Math.min(MAX_ZOOM, (wheel?.k ?? t.k) * 2 ** by));
+			if (!wheel) halt();
+			clearTimeout(lull);
+			select(node).interrupt();
+			const over = event.ctrlKey || Math.abs(by) < NOTCH ? CLOSE : EASY;
+			wheel = { k, x: event.clientX - edge.left, y: event.clientY - edge.top, over };
+			placed = null;
+			if (still()) {
+				select(node).call(zoom.scaleTo, k, [wheel.x, wheel.y]);
+				wheel = null;
+				return;
+			}
+			if (wheeling) return;
+			moving = ++moves;
+			let then = performance.now();
+			const step = (now: number) => {
+				if (!wheel || !zoom) return void (wheeling = 0);
+				const share = 1 - Math.exp(-Math.max(0, now - then) / wheel.over);
+				then = now;
+				const next = t.k * (wheel.k / t.k) ** share;
+				const there = Math.abs(next / wheel.k - 1) < 0.002;
+				select(node).call(zoom.scaleTo, there ? wheel.k : next, [wheel.x, wheel.y]);
+				if (rests()) facing = faced(t).id;
+				if (!there) return void (wheeling = requestAnimationFrame(step));
+				wheeling = 0;
+				wheel = null;
+				moving = 0;
+				lull = setTimeout(() => release(AT_REST), 140);
+			};
+			wheeling = requestAnimationFrame(step);
+		};
+		node.addEventListener('wheel', turn, { passive: false });
+		// A press that only stopped the floor moving goes no further.
+		const swallow = (event: MouseEvent) => {
+			if (performance.now() - caught < 500) {
+				event.stopPropagation();
+				event.preventDefault();
+			}
+			caught = 0;
+		};
+		node.addEventListener('click', swallow, true);
 		/*
 		 * The floor is moved by its transform and never by scrolling. A browser
 		 * scrolls it all the same to show whatever takes the focus: a room that
 		 * is off the edge of the window and is reached with Tab. That scroll is
 		 * taken back and made a move of the floor, so the room comes into view
 		 * and everything placed by the transform stays where it is drawn. While
-		 * the floor is already on its way somewhere it is only taken back.
+		 * the floor is already on its way somewhere it is only taken back, and
+		 * so it is where the window comes to rest on things: there the room
+		 * that took the focus is what the window goes to (`onfocusin`).
 		 */
 		const unscroll = () => {
 			const dx = node.scrollLeft;
 			const dy = node.scrollTop;
 			if (!dx && !dy) return;
 			node.scrollLeft = node.scrollTop = 0;
-			if (!zoom || moving) return;
+			if (!zoom || moving || (rests() && !allSeen)) return;
 			placed = null;
 			select(node).call(zoom.translateBy, -dx / t.k, -dy / t.k);
 		};
 		node.addEventListener('scroll', unscroll);
 		return () => {
+			halt();
 			watcher.disconnect();
 			node.removeEventListener('scroll', unscroll);
+			node.removeEventListener('wheel', turn);
+			node.removeEventListener('click', swallow, true);
 			select(node).on('.zoom', null);
-			box = zoom = undefined;
+			box = zoom = hard = undefined;
 		};
 	}
 
@@ -261,13 +580,17 @@
 				[size.w, size.h]
 			])
 			.scaleExtent([minK, MAX_ZOOM])
-			.translateExtent([
-				[-whole.w * 0.5, -whole.h * 0.5],
-				[whole.w * 1.5, whole.h * 1.5]
-			]);
+			.translateExtent(FAR);
 		const to = placed === 'whole' ? fit : placed === 'home' ? home : null;
+		const sized = `${size.w} ${size.h} ${covered.top} ${covered.bottom}`;
 		untrack(() => {
-			if (!to) return;
+			const resized = sized !== sizedFor;
+			sizedFor = sized;
+			if (!to) {
+				// Left somewhere of its own, a window that rests on things stays on the one it was facing.
+				if (resized && rests() && facing && !allSeen) land(thingBy(facing), t);
+				return;
+			}
 			if (placedAt && placedAt.k === to.k && placedAt.x === to.x && placedAt.y === to.y) return;
 			placedAt = to;
 			moveTo(to);
@@ -281,7 +604,9 @@
 	 */
 	afterNavigate(({ from }) => {
 		const room = from && roomForPath(from.url.pathname);
-		if (room && placed === 'home') about = boxOf(room.cells);
+		if (!room || placed !== 'home') return;
+		about = boxOf(room.cells);
+		facing = room.id;
 	});
 
 	/** Set the window in one of its two views. */
@@ -291,18 +616,25 @@
 		moveTo(placedAt, ms);
 	}
 
+	/** Zoom by a step, about the middle of what is clear, and where the window comes to rest on things, come to rest. */
 	function zoomBy(factor: number) {
 		if (!box || !zoom) return;
 		placed = null;
-		if (still()) select(box).call(zoom.scaleBy, factor);
-		else select(box).transition().duration(160).call(zoom.scaleBy, factor);
+		const k = Math.max(minK, Math.min(MAX_ZOOM, t.k * factor));
+		const to = scaled(t, k, middleOf(size.w, size.h, covered));
+		if (rests()) rest(to);
+		else glideTo(held(to));
 	}
 
-	const fitAll = () => place('whole', 380);
+	function fitAll() {
+		facing = null;
+		place('whole', 380);
+	}
 
 	/** Back in from the whole floor, to the middle of it, in a window that opens on a part. */
 	function comeIn() {
 		about = null;
+		facing = null;
 		place('home', 380);
 	}
 
@@ -312,6 +644,7 @@
 		roomId = room.id;
 		personKey = null;
 		placed = null;
+		facing = room.id;
 		// On a phone the sheet is over the floor by now: the room goes to the middle of what it leaves.
 		await tick();
 		moveTo(focus(boxOf(room.cells), size.w, size.h, t, 0.56, MAX_ZOOM, around()), 420);
@@ -354,7 +687,10 @@
 		// Once the sheet has gone, so the floor is set in the screen it leaves.
 		void tick().then(() => {
 			covered = coveredNow();
-			if (snug) about = was;
+			if (snug) {
+				about = was;
+				facing = was ? nearestTo(things, { x: was.x + was.w / 2, y: was.y + was.h / 2 }).id : null;
+			}
 			place(snug ? 'home' : back, 380);
 		});
 	}
@@ -378,23 +714,50 @@
 		if (event.key === 'Escape' && picked && !event.defaultPrevented) clear();
 	}
 
+	/** The arrow keys, as the way each points across the floor: right and down are positive. */
+	const WAYS: Record<string, [number, number]> = {
+		ArrowLeft: [-1, 0],
+		ArrowRight: [1, 0],
+		ArrowUp: [0, -1],
+		ArrowDown: [0, 1]
+	};
+
 	function onkeydown(event: KeyboardEvent) {
 		if (event.key === 'Escape' && picked) return clear();
 		if (!box || !zoom || event.target !== event.currentTarget) return;
-		const step = 80 / t.k;
-		const pan: Record<string, [number, number]> = {
-			ArrowLeft: [step, 0],
-			ArrowRight: [-step, 0],
-			ArrowUp: [0, step],
-			ArrowDown: [0, -step]
-		};
-		if (pan[event.key]) {
+		const way = WAYS[event.key];
+		if (way) {
 			event.preventDefault();
+			if (rests() && !allSeen) {
+				// Where the window rests on things, an arrow goes to the next thing that way.
+				const next = beyond(things, thingBy(facing ?? 'centre'), way[0], way[1]);
+				if (next) land(next, t);
+				return;
+			}
+			halt();
 			placed = null;
-			select(box).call(zoom.translateBy, ...pan[event.key]);
+			const step = 80 / t.k;
+			select(box).call(zoom.translateBy, -way[0] * step, -way[1] * step);
 		} else if (event.key === '+' || event.key === '=') zoomBy(1.25);
 		else if (event.key === '-') zoomBy(0.8);
-		else if (event.key === '0') place('whole');
+		else if (event.key === '0') {
+			facing = null;
+			place('whole');
+		}
+	}
+
+	/**
+	 * Where the window rests on things, a room reached with Tab is one the
+	 * window goes to, as a room reached by dragging is. The people in the
+	 * halls are beside the mark.
+	 */
+	function onfocusin(event: FocusEvent) {
+		const target = event.target as HTMLElement;
+		if (!rests() || allSeen || !target.matches(':focus-visible')) return;
+		const id =
+			target.closest<HTMLElement>('.tile')?.dataset.room ??
+			(target.closest('.centre, .walker') ? 'centre' : null);
+		if (id && id !== lit) land(thingBy(id), t);
 	}
 
 	// The finer lines thin out as the cells get small, so a zoomed-out floor is not a grey mat.
@@ -444,8 +807,9 @@
 			onclick={(event) => {
 				if (event.target === event.currentTarget) clear();
 			}}
+			{onfocusin}
 		>
-			<Centre cells={FLOOR.centre} />
+			<Centre cells={FLOOR.centre} facing={lit === 'centre'} />
 
 			{#each ROOMS as room (room.id)}
 				<div class="slot" data-entering={entering === room.id ? '' : undefined}>
@@ -454,6 +818,7 @@
 						cells={room.cells}
 						people={people.filter((p) => p.place === room.id)}
 						picked={pickedRoom?.id === room.id}
+						facing={lit === room.id}
 						locked={locked(room)}
 						unseen={outside}
 						pending={checking}
@@ -506,7 +871,12 @@
 	  whole floor or back in from it.
 	-->
 	<div class="lower" {@attach lowerPart}>
-		<div class="controls" role="group" aria-label="Zoom" data-home={placed === 'home' || undefined}>
+		<div
+			class="controls"
+			role="group"
+			aria-label="Zoom"
+			data-opening={(placed === 'home' && !about) || undefined}
+		>
 			<button
 				class="btn step"
 				data-size="small"
@@ -797,7 +1167,7 @@
 		}
 
 		.controls .step,
-		.controls[data-home] {
+		.controls[data-opening] {
 			display: none;
 		}
 

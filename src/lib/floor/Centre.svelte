@@ -15,8 +15,12 @@
 	 *
 	 * The mark here is the one that waits while a page is on its way: on Home
 	 * there is no other.
+	 *
+	 * In a window that shows only part of the floor it can be the thing the
+	 * window is facing (`facing`), as a room can, and then it stands forward
+	 * as a room does.
 	 */
-	let { cells }: { cells: Cells } = $props();
+	let { cells, facing = false }: { cells: Cells; facing?: boolean } = $props();
 </script>
 
 <button
@@ -24,6 +28,7 @@
 	type="button"
 	aria-haspopup="dialog"
 	title="Search and overview"
+	data-facing={facing || undefined}
 	style:left="{cells.x * CELL}px"
 	style:top="{cells.y * CELL}px"
 	style:width="{cells.w * CELL}px"
@@ -52,7 +57,14 @@
 		--logo-size: 54cqw;
 		transition:
 			background var(--motion-quick) var(--ease-soft),
+			border-color var(--motion-panel) var(--ease-soft),
+			box-shadow var(--motion-panel) var(--ease-soft),
 			opacity var(--motion-panel) var(--ease-soft);
+	}
+
+	.centre[data-facing] {
+		border-color: var(--text-primary);
+		box-shadow: var(--shadow-pop);
 	}
 
 	@media (hover: hover) {
