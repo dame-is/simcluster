@@ -193,7 +193,7 @@
 	}
 
 	.who :global(> *) {
-		box-shadow: 0 0 0 2px var(--bg-primary);
+		box-shadow: 0 0 0 2px var(--behind, var(--bg-primary));
 		border-radius: 50%;
 	}
 

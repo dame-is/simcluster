@@ -208,11 +208,14 @@
 		fill: var(--text-secondary);
 	}
 
-	/* A halo in the page's colour keeps the line's name readable where it crosses a column. */
+	/*
+	 * A halo in the colour behind the chart keeps the line's name readable where
+	 * it crosses a column: the page's, or a card's when the chart is on one.
+	 */
 	.ref-label,
 	.peak {
 		paint-order: stroke;
-		stroke: var(--bg-primary);
+		stroke: var(--behind, var(--bg-primary));
 		stroke-width: 4px;
 		stroke-linejoin: round;
 	}

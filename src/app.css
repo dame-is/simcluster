@@ -419,10 +419,31 @@ select.field {
 	border-radius: var(--radius-pill);
 }
 
+/*
+ * Paper raised off the page. Whatever inside it is drawn in the colour
+ * behind it (a halo round a chart's labels, a ring between faces that
+ * overlap) reads --behind, so that it matches the card and not the page.
+ */
 .card {
+	--behind: var(--bg-elevated);
 	background: var(--bg-elevated);
 	border: var(--edge) solid var(--border-medium);
 	border-radius: var(--radius-card);
+}
+
+/*
+ * A section of a room on a card of its own, with room round its heading and
+ * what it heads, so a list or a chart is read against the card and not the
+ * paper's lines. A section that is already a run of cards stays on the paper.
+ */
+.panel {
+	padding: 20px 24px;
+}
+
+@media (max-width: 760px) {
+	.panel {
+		padding: 16px;
+	}
 }
 
 .muted {

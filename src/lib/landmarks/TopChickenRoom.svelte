@@ -155,7 +155,7 @@
 	{/if}
 </dl>
 
-<section class="block" aria-labelledby="likes-title">
+<section class="block card panel" aria-labelledby="likes-title">
 	<h3 id="likes-title">Likes on each winning post</h3>
 	<Columns
 		items={crowns}
@@ -177,7 +177,7 @@
 </section>
 
 <div class="two">
-	<section class="block" aria-labelledby="ranked-title">
+	<section class="block card panel" aria-labelledby="ranked-title">
 		<h3 id="ranked-title">Most crowned</h3>
 		<ol class="ranked">
 			{#each listed as chicken, i (chicken.did)}
@@ -205,7 +205,7 @@
 	</section>
 
 	<div class="side">
-		<section class="block" aria-labelledby="biggest-title">
+		<section class="block card panel" aria-labelledby="biggest-title">
 			<h3 id="biggest-title">Biggest crowns</h3>
 			<ol class="biggest">
 				{#each biggest as crown (crown.post)}
@@ -228,7 +228,7 @@
 			</ol>
 		</section>
 
-		<section class="block" aria-labelledby="record-title">
+		<section class="block card panel" aria-labelledby="record-title">
 			<h3 id="record-title">The record, each time it was broken</h3>
 			<ol class="steps">
 				{#each history as crown (crown.post)}
@@ -246,7 +246,7 @@
 	</div>
 </div>
 
-<section class="block about" aria-labelledby="about-title">
+<section class="block card panel about" aria-labelledby="about-title">
 	<h3 id="about-title">How it works</h3>
 	<div class="prose">
 		<p>
@@ -288,7 +288,7 @@
 	</p>
 </section>
 
-<details class="block every">
+<details class="block card panel every">
 	<summary><h3>Every crown, day by day</h3></summary>
 	{#each months as [month, list] (month)}
 		<table>
