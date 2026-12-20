@@ -109,9 +109,22 @@
 						type="button"
 						data-size="small"
 						disabled={account.busy}
-						onclick={() => account.signIn(account.handle ?? account.did ?? '')}
+						onclick={() => account.signInAgain()}
 					>
 						Sign in again
+					</button>
+				</p>
+			{:else if account.following === 'no'}
+				<p class="small stale">
+					Following, blocking and seeing who you know in common are off for this sign-in.
+					<button
+						class="btn"
+						type="button"
+						data-size="small"
+						disabled={account.busy}
+						onclick={() => account.allowFollowing()}
+					>
+						{account.busy ? 'Opening…' : `Allow at ${account.server ?? 'your host'}`}
 					</button>
 				</p>
 			{/if}

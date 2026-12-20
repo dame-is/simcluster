@@ -37,10 +37,12 @@
 		};
 	});
 
-	// Posts are read as whoever is signed in sees them, once it is known who that is.
+	// Posts are read as whoever is signed in sees them, once it is known who that is,
+	// unless their sign-in left liking out: then as anyone sees them.
 	$effect(() => {
 		if (account.status === 'starting') return;
-		const session = account.session && !account.stale ? account.session : null;
+		const session =
+			account.session && !account.stale && account.reacting !== 'no' ? account.session : null;
 		posts.seeAs(session ? account.did : null, session ? { session } : null);
 	});
 </script>
