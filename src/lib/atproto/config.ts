@@ -43,7 +43,9 @@ export const COLLECTIONS = {
 	vote: `${NS}.vote`,
 	score: `${NS}.score`,
 	answer: `${NS}.answer`,
-	presence: `${NS}.presence`
+	presence: `${NS}.presence`,
+	drawing: `${NS}.drawing`,
+	note: `${NS}.note`
 } as const;
 
 /** The group's rooms space. */
@@ -100,7 +102,8 @@ export const BSKY_METHODS = {
  *   group as they may see it (are they a member, what may they do), its
  *   member list, invites waiting for them, and turning one down.
  * - The rooms: read this group's rooms space, and write their own lines,
- *   threads, votes, scores, answers and presence in it. The collections are
+ *   threads, votes, scores, answers, whiteboard strokes and notes, and
+ *   presence in it. The collections are
  *   listed rather than left to the space type, so their server need not
  *   look the site's lexicons up to know what it is granting.
  * - Following and blocking on Bluesky: create and delete their own follow

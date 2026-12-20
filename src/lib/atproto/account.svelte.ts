@@ -99,6 +99,8 @@ class Account {
 	stale = $state(false);
 	/** The OAuth session, for making requests as the person. */
 	session = $state.raw<OAuthSession | null>(null);
+	/** True once a sign-in has just finished here, until the page has said where they stand (src/lib/ui/Arrival.svelte). */
+	arrived = $state(false);
 
 	/** Whether signing in can work at this address at all. */
 	readonly mode = mode();
@@ -162,7 +164,10 @@ class Account {
 			if (result) {
 				const scope = result.state === undefined ? (kept?.scope ?? '') : SCOPE;
 				this.#use(result.session, scope);
-				if (result.state !== undefined) await goto(backTo(result.state), { replaceState: true });
+				if (result.state !== undefined) {
+					this.arrived = true;
+					await goto(backTo(result.state), { replaceState: true });
+				}
 			} else {
 				this.#forget();
 				if (returning) await goto('/', { replaceState: true });
@@ -193,6 +198,7 @@ class Account {
 		this.did = null;
 		this.status = 'out';
 		this.stale = false;
+		this.arrived = false;
 		writeKept(null);
 	}
 

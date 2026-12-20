@@ -4,13 +4,17 @@
 	import ClientLink from '#lib/clients/ClientLink.svelte';
 	import OpenIn from '#lib/clients/OpenIn.svelte';
 	import { count, hostOf, safeUrl } from '#lib/data/text.ts';
+	import { crownsOf, holdsRecord, reigns } from '#lib/landmarks/crowns.svelte.ts';
+	import { fmt, shortDate } from '#lib/landmarks/format.ts';
+	import { loadPeople } from '#lib/landmarks/live.ts';
+	import type { Landmarked, PeopleFile } from '#lib/landmarks/people.ts';
 	import BlockButton from '#lib/relations/BlockButton.svelte';
 	import FollowButton from '#lib/relations/FollowButton.svelte';
 	import RelationLine from '#lib/relations/RelationLine.svelte';
-	import Avatar from './Avatar.svelte';
-	import { communityColor, longDate } from './load.ts';
-	import MemberCard from './MemberCard.svelte';
-	import { mutualsOf, TIER_NAME, type Directory, type Member } from './members.ts';
+	import IdCard from './IdCard.svelte';
+	import { longDate } from './load.ts';
+	import { mutualsOf, type Directory, type Member } from './members.ts';
+	import People from './People.svelte';
 	import {
 		asksForPrivacy,
 		failed,
@@ -21,10 +25,10 @@
 	} from './profiles.svelte.ts';
 
 	/**
-	 * One account's page: who they are on Bluesky, read live, beside where
-	 * they sit in the cluster, read from the graph file. Someone signed in
-	 * also sees how they and the account stand with each other, and can
-	 * follow or block it.
+	 * One account's page: its card, with what the graph file says about it,
+	 * beside who they are on Bluesky, read live, and what the Landmarks know
+	 * of them, and then their mutuals here. Someone signed in also sees how
+	 * they and the account stand with each other, and can follow or block it.
 	 */
 	let { directory, member }: { directory: Directory; member: Member } = $props();
 
@@ -52,6 +56,17 @@
 		return other ? resolve('/directory/[account]', { account: other.slug }) : undefined;
 	};
 
+	// What the Landmarks know of them: Top Chicken crowns (read live), pieces in the museum and BiskBot builds.
+	const chicken = $derived(crownsOf(member.did));
+	const crowned = $derived(reigns(member.did));
+	let people = $state<PeopleFile>();
+	loadPeople().then(
+		(file) => (people = file),
+		() => {}
+	);
+	const marks = $derived<Landmarked>(people?.accounts[member.did] ?? {});
+	const landmarked = $derived(!!chicken || !!marks.m || !!marks.b);
+
 	const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 	const since = $derived(
 		profile?.createdAt
@@ -61,66 +76,57 @@
 </script>
 
 <div class="page">
-	<article class="card who">
-		<Avatar did={member.did} {name} src={profile?.avatar} size={96} small={false} />
-		<div class="id">
-			<h2 class="display">{name}</h2>
-			<p class="handle mono">
-				@{profile?.handle ?? member.handle}{#if profile?.pronouns}<span class="pronouns">
-						{profile.pronouns}
-					</span>{/if}
-			</p>
-			{#if profile && profile.handle !== member.handle}
-				<p class="small muted">
-					Listed here as @{member.handle}, the handle they had when the list was read.
-				</p>
-			{/if}
-		</div>
+	<div class="front"><IdCard {directory} {member} {profile} {name} /></div>
 
-		<div class="about">
-			{#if raw === undefined && failed.has(member.did)}
-				<p class="muted">
-					Their Bluesky profile didn't load.
-					<button class="link" type="button" onclick={() => retryProfile(member.did)}>
-						Try again
-					</button>
-				</p>
-			{:else if raw === undefined}
-				<p class="muted">Reading their profile from Bluesky…</p>
-			{:else if raw === null}
-				<p class="muted">
-					Bluesky has no profile for this account right now. It may have been deactivated or deleted
-					since the list was read.
-				</p>
-			{:else if asksForPrivacy(raw)}
-				<p class="muted">
-					This account asks apps not to show its profile to people who are signed out, and profiles
-					here are read the way a signed-out visitor sees them, so only its handle is shown.
-				</p>
-			{:else}
-				{#if profile?.description?.trim()}
-					<p class="bio">{profile.description.trim()}</p>
-				{/if}
-				<dl class="counts">
-					<div>
-						<dt>Followers</dt>
-						<dd class="mono">{compact.format(profile?.followersCount ?? 0)}</dd>
-					</div>
-					<div>
-						<dt>Following</dt>
-						<dd class="mono">{compact.format(profile?.followsCount ?? 0)}</dd>
-					</div>
-					<div>
-						<dt>Posts</dt>
-						<dd class="mono">{compact.format(profile?.postsCount ?? 0)}</dd>
-					</div>
-					{#if since}<div>
-							<dt>On Bluesky since</dt>
-							<dd class="mono">{since}</dd>
-						</div>{/if}
-				</dl>
+	<div class="card about">
+		<h3>On Bluesky</h3>
+		{#if profile && profile.handle !== member.handle}
+			<p class="small muted">
+				Listed here as @{member.handle}, the handle they had when the list was read.
+			</p>
+		{/if}
+		{#if raw === undefined && failed.has(member.did)}
+			<p class="muted">
+				Their Bluesky profile didn't load.
+				<button class="link" type="button" onclick={() => retryProfile(member.did)}>
+					Try again
+				</button>
+			</p>
+		{:else if raw === undefined}
+			<p class="muted">Reading their profile from Bluesky…</p>
+		{:else if raw === null}
+			<p class="muted">
+				Bluesky has no profile for this account right now. It may have been deactivated or deleted
+				since the list was read.
+			</p>
+		{:else if asksForPrivacy(raw)}
+			<p class="muted">
+				This account asks apps not to show its profile to people who are signed out, and profiles
+				here are read the way a signed-out visitor sees them, so only its handle is shown.
+			</p>
+		{:else}
+			{#if profile?.description?.trim()}
+				<p class="bio">{profile.description.trim()}</p>
 			{/if}
-		</div>
+			<dl class="counts">
+				<div>
+					<dt>Followers</dt>
+					<dd class="mono">{compact.format(profile?.followersCount ?? 0)}</dd>
+				</div>
+				<div>
+					<dt>Following</dt>
+					<dd class="mono">{compact.format(profile?.followsCount ?? 0)}</dd>
+				</div>
+				<div>
+					<dt>Posts</dt>
+					<dd class="mono">{compact.format(profile?.postsCount ?? 0)}</dd>
+				</div>
+				{#if since}<div>
+						<dt>On Bluesky since</dt>
+						<dd class="mono">{since}</dd>
+					</div>{/if}
+			</dl>
+		{/if}
 
 		<div class="mine">
 			<RelationLine did={member.did} hrefFor={pageOf} />
@@ -131,7 +137,7 @@
 			<BlockButton did={member.did} handle={member.handle} small={false} />
 			<!-- The filled button is Follow, for someone who can; for anyone else it is this. -->
 			<OpenIn did={member.did} primary={account.status !== 'in' || account.did === member.did} />
-			<a class="btn" href={resolve(`/map?account=${encodeURIComponent(member.slug)}`)}>
+			<a class="btn" href={resolve(`/map?split=2&account=${encodeURIComponent(member.slug)}`)}>
 				Find on the map
 			</a>
 		</div>
@@ -151,54 +157,90 @@
 				</ul>
 			</div>
 		{/if}
-	</article>
 
-	<aside class="card place">
-		<h3>In the cluster</h3>
-		<dl class="facts">
-			<div>
-				<dt>Label</dt>
-				<dd>
-					<i class="tier" data-tier={member.tier} aria-hidden="true"></i>
-					{TIER_NAME[member.tier]}
-				</dd>
+		{#if landmarked}
+			<section class="links" aria-labelledby="landmarks-title">
+				<h3 id="landmarks-title">In the Landmarks</h3>
+				<dl class="facts">
+					{#if chicken}
+						<div>
+							<dt>Top Chicken</dt>
+							<dd>
+								<a href={resolve('/landmarks/top-chicken')}>
+									{chicken.crowns.length === 1 ? 'Once' : `${chicken.crowns.length} times`}{crowned
+										? ', reigning now'
+										: ''}
+								</a>
+							</dd>
+						</div>
+						<div>
+							<dt>Most-liked crown</dt>
+							<dd>
+								{fmt(chicken.best.likes)} likes, {shortDate(chicken.best.at)}{holdsRecord(
+									member.did
+								)
+									? ': the record'
+									: ''}
+							</dd>
+						</div>
+						<div>
+							<dt>{chicken.crowns.length === 1 ? 'Crowned' : 'Last crowned'}</dt>
+							<dd>{shortDate(chicken.last.at)}</dd>
+						</div>
+					{/if}
+					{#if marks.m}
+						<div>
+							<dt>In Norvid’s museum</dt>
+							<dd>
+								<a href={resolve(`/landmarks/museum?artist=${encodeURIComponent(member.did)}`)}>
+									{count(marks.m, 'piece')}
+								</a>
+							</dd>
+						</div>
+					{/if}
+					{#if marks.b}
+						<div>
+							<dt>Built by BiskBot</dt>
+							<dd>
+								<a href={resolve(`/landmarks/bisk?who=${encodeURIComponent(member.did)}`)}>
+									{count(marks.s ?? 0, 'site')}, {count(marks.b, 'build')}
+								</a>
+							</dd>
+						</div>
+					{/if}
+				</dl>
+				<p class="small muted">
+					Crowns from Top Chicken’s own posts{people
+						? `; pieces and builds as of ${shortDate(people.gathered)}`
+						: ''}.
+				</p>
+			</section>
+		{/if}
+
+		{#if member.facts.length}
+			<div class="links">
+				<h3>Where the account lives</h3>
+				<dl class="facts">
+					{#each member.facts as [label, value] (label)}
+						<div>
+							<dt>{label}</dt>
+							<dd>{value}</dd>
+						</div>
+					{/each}
+				</dl>
 			</div>
-			{#if member.community}
-				<div>
-					<dt>Community</dt>
-					<dd>
-						<i
-							class="dot"
-							style:--c={communityColor(directory, member.community)}
-							aria-hidden="true"
-						></i>
-						{member.community}
-					</dd>
-				</div>
-			{/if}
-			<div>
-				<dt>Mutuals here</dt>
-				<dd class="mono">{member.mutuals} of {directory.members.length - 1}</dd>
-			</div>
-			{#if member.hosting}
-				<div>
-					<dt>Hosted on</dt>
-					<dd>{member.hosting}</dd>
-				</div>
-			{/if}
-			{#each member.facts as [label, value] (label)}
-				<div>
-					<dt>{label}</dt>
-					<dd>{value}</dd>
-				</div>
-			{/each}
-		</dl>
-		<p class="small muted">
-			From the graph read on {longDate(directory.gathered)}. The label is given by the labeler
-			<ClientLink href="https://bsky.app/profile/mods.ver.ooo">mods.ver.ooo</ClientLink>; the
-			community is the one the map draws.
-		</p>
-	</aside>
+		{/if}
+	</div>
+
+	<p class="small muted source">
+		Drawn from the graph read on {longDate(directory.gathered)}. The label is the labeler
+		<ClientLink href="https://bsky.app/profile/mods.ver.ooo">mods.ver.ooo</ClientLink>’s. The number
+		is the account’s place in the saved list: the simcluster label first, then simfriends, each in
+		the order of an identifier that is in effect random. It is a serial, not a rank, and it can
+		change when the list is next read. The communities are the ones the
+		<a href={resolve('/map?split=2')}>map</a> finds from who is mutuals with whom. The finer ones are
+		less settled, and the map says how firm each is.
+	</p>
 
 	<section class="mutuals" aria-labelledby="mutuals-title">
 		<h3 id="mutuals-title">
@@ -209,11 +251,7 @@
 			{/if}
 		</h3>
 		{#if mutuals.length}
-			<ul class="people">
-				{#each listed as other (other.did)}
-					<li><MemberCard {directory} member={other} /></li>
-				{/each}
-			</ul>
+			<People {directory} members={listed} />
 			{#if mutuals.length > FIRST}
 				<button class="btn" data-size="small" type="button" onclick={() => (all = !all)}>
 					{all ? 'Show fewer' : `Show all ${mutuals.length}`}
@@ -228,52 +266,28 @@
 </div>
 
 <style>
+	/* The card and its small print on the left, who they are on Bluesky beside both, their mutuals under all of it. */
 	.page {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) calc(var(--cell) * 9);
-		gap: var(--cell);
+		grid-template-columns: minmax(0, 17fr) minmax(0, 10fr);
+		grid-template-areas:
+			'front about'
+			'source about'
+			'mutuals mutuals';
+		grid-template-rows: auto 1fr auto;
+		gap: 16px var(--cell);
 		align-items: start;
 	}
 
-	.who {
+	.front {
+		grid-area: front;
+	}
+
+	.about {
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr);
-		gap: 20px 24px;
-		padding: 24px;
-	}
-
-	.id {
-		align-self: center;
-		min-width: 0;
-	}
-
-	h2 {
-		font-size: clamp(1.5rem, 4vw, 2.1rem);
-		overflow-wrap: anywhere;
-	}
-
-	.handle {
-		margin-top: 6px;
-		font-size: calc(0.95rem * var(--mono-scale));
-		color: var(--text-secondary);
-		overflow-wrap: anywhere;
-	}
-
-	.pronouns {
-		margin-left: 10px;
-		color: var(--text-tertiary);
-	}
-
-	.about,
-	.mine,
-	.out,
-	.links {
-		grid-column: 1 / -1;
-	}
-
-	.mine:has(> :global(:empty)),
-	.mine:empty {
-		display: none;
+		grid-area: about;
+		gap: 16px;
+		padding: 20px;
 	}
 
 	.bio {
@@ -285,8 +299,7 @@
 	.counts {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 12px 32px;
-		margin-top: 16px;
+		gap: 12px 28px;
 	}
 
 	.counts dt {
@@ -304,6 +317,12 @@
 		flex-wrap: wrap;
 		gap: var(--u);
 		align-items: center;
+	}
+
+	/* Nothing to say for someone signed out, so no gap for it either. */
+	.mine:has(> :global(:empty)),
+	.mine:empty {
+		display: none;
 	}
 
 	.links {
@@ -329,22 +348,21 @@
 		color: var(--text-tertiary);
 	}
 
-	.place {
-		display: grid;
-		gap: 12px;
-		padding: 20px;
-	}
-
 	.facts {
 		display: grid;
+		margin-top: 4px;
 	}
 
 	.facts > div {
 		display: grid;
 		grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
 		gap: 12px;
-		padding: 8px 0;
-		border-top: 1px solid var(--border-subtle);
+		padding: 7px 0;
+		border-bottom: 1px solid var(--border-subtle);
+	}
+
+	.facts > div:last-child {
+		border-bottom: 0;
 	}
 
 	.facts dt {
@@ -353,50 +371,21 @@
 	}
 
 	.facts dd {
-		display: flex;
-		gap: 7px;
-		align-items: center;
 		font-size: 0.92rem;
 		font-weight: 600;
 		overflow-wrap: anywhere;
 	}
 
-	.facts dd.mono {
-		font-size: calc(0.92rem * var(--mono-scale));
-	}
-
-	.tier {
-		flex: none;
-		width: 9px;
-		height: 9px;
-		border: 1.5px solid var(--room);
-		border-radius: 1px;
-	}
-
-	.tier[data-tier='simcluster'] {
-		background: var(--room);
-	}
-
-	.dot {
-		flex: none;
-		width: 9px;
-		height: 9px;
-		background: var(--c);
-		border-radius: 50%;
+	.source {
+		grid-area: source;
 	}
 
 	.mutuals {
 		display: grid;
-		grid-column: 1 / -1;
+		grid-area: mutuals;
 		gap: 12px;
 		justify-items: start;
-	}
-
-	.people {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(calc(var(--cell) * 6), 1fr));
-		gap: var(--u);
-		width: 100%;
+		margin-top: var(--u);
 	}
 
 	.link {
@@ -413,10 +402,15 @@
 	@media (max-width: 900px) {
 		.page {
 			grid-template-columns: minmax(0, 1fr);
-			gap: 16px;
+			grid-template-areas:
+				'front'
+				'about'
+				'source'
+				'mutuals';
+			grid-template-rows: none;
 		}
 
-		.who {
+		.about {
 			padding: 16px;
 		}
 	}

@@ -13,6 +13,7 @@
 	import { wantProfiles } from '#lib/map/profiles.svelte.ts';
 	import AccountList from '#lib/map/side/AccountList.svelte';
 	import CommunitySpread from '#lib/map/side/CommunitySpread.svelte';
+	import CrownFacts from '#lib/map/side/CrownFacts.svelte';
 	import Fact from '#lib/map/side/Fact.svelte';
 	import Section from '#lib/map/side/Section.svelte';
 	import Who from '#lib/map/side/Who.svelte';
@@ -97,6 +98,7 @@
 		{#each node.facts ?? [] as [k, v] (k)}
 			<Fact {k} {v} />
 		{/each}
+		<CrownFacts did={node.did} />
 	</dl>
 	<div class="nx-links">
 		<button type="button" onclick={() => onLocate(selected)}>

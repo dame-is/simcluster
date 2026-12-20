@@ -28,8 +28,8 @@
 		if (invited)
 			return {
 				title: 'You’re invited',
-				text: `${groupName} has invited you to join. Accept on the group page and the rooms open to you.`,
-				action: 'See the invitation'
+				text: `${groupName} has invited you to join. Accept, and the rooms open to you.`,
+				action: 'The group'
 			};
 		if (requested)
 			return {
@@ -84,8 +84,23 @@
 			{#if gate.kind === 'outsider'}
 				<h2 class="display">{outsider.title}</h2>
 				<p>{outsider.text}</p>
+				{#if invited && group.invites[0]?.message}<blockquote>
+						{group.invites[0].message}
+					</blockquote>{/if}
 				<div class="row">
-					<a class="btn" data-kind="primary" href={resolve('/group')}>{outsider.action}</a>
+					{#if invited}
+						<button
+							class="btn"
+							data-kind="primary"
+							type="button"
+							disabled={group.busy}
+							onclick={() => group.join()}
+						>
+							{group.busy ? 'Joining…' : 'Accept and join'}
+						</button>
+					{:else}
+						<a class="btn" data-kind="primary" href={resolve('/group')}>{outsider.action}</a>
+					{/if}
 					<button
 						class="btn"
 						data-kind="quiet"
@@ -96,6 +111,7 @@
 						Not you? Sign out
 					</button>
 				</div>
+				{#if group.error}<p class="small error" role="alert">{group.error}</p>{/if}
 			{:else if gate.kind === 'unknown'}
 				<h2 class="display">We couldn’t check your membership</h2>
 				<p>{gate.error}</p>
@@ -184,6 +200,18 @@
 
 	.note > p:not(.badge) {
 		color: var(--text-secondary);
+	}
+
+	blockquote {
+		margin: 0;
+		padding-left: 12px;
+		border-left: 3px solid var(--border-medium);
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+
+	.error {
+		color: var(--danger);
 	}
 
 	.row {

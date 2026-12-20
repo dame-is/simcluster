@@ -5,7 +5,7 @@
 	import { select, zoom as zoomBehavior, zoomIdentity, type ZoomBehavior } from 'd3';
 	import { access, locked } from '#lib/atproto/access.svelte.ts';
 	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
-	import { CELL, FLOOR, ROOMS, type Room, type RoomId } from '#lib/rooms.ts';
+	import { CELL, FLOOR, ROOMS, subroomsOf, type Room, type RoomId } from '#lib/rooms.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { panels } from '#lib/ui/panel.svelte.ts';
 	import { display } from '#lib/ui/screen.svelte.ts';
@@ -298,6 +298,7 @@
 						picked={pickedRoom?.id === room.id}
 						locked={locked(room)}
 						unseen={outside}
+						inner={subroomsOf(room.id)}
 						onpick={() => pickRoom(room)}
 						onenter={() => enter(room)}
 					/>

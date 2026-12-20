@@ -126,7 +126,7 @@
 	}
 
 	/* In a narrow card the word gives way, and the icon says it alone. */
-	@container card (max-width: 270px) {
+	@container card (max-width: 380px) {
 		.follow[data-compact] {
 			width: 32px;
 			padding: 0;
@@ -143,7 +143,7 @@
 	}
 
 	@media (max-width: 760px) {
-		@container card (max-width: 270px) {
+		@container card (max-width: 380px) {
 			.follow[data-compact] {
 				width: 40px;
 			}

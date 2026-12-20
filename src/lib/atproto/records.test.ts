@@ -14,6 +14,7 @@ import {
 	voteKey,
 	type Rec
 } from './records.ts';
+import type { Stroke } from '#lib/data/types.ts';
 
 const ADA = 'did:plc:ada';
 const BO = 'did:plc:bo';
@@ -228,5 +229,144 @@ describe('presenceOf', () => {
 		};
 		const ahead = rec(BO, make.presence('chat', NOW + 5 * 60_000));
 		expect(presenceOf([nowhere, ahead], NOW)).toEqual([]);
+	});
+});
+
+describe('the whiteboard', () => {
+	const marker = (points: number[], color: Stroke['color'] = 'data-1', width = 8): Stroke => ({
+		tool: 'marker',
+		color,
+		width,
+		points
+	});
+	const eraser = (points: number[], width = 64): Stroke => ({
+		tool: 'eraser',
+		color: 'ink',
+		width,
+		points
+	});
+
+	it('writes strokes as one record, with no colour on an eraser', () => {
+		const write = make.drawing([marker([1, 2, 3, 4]), eraser([5, 6])], NOW);
+		expect(write?.collection).toBe(COLLECTIONS.drawing);
+		expect(write?.record).toEqual({
+			$type: COLLECTIONS.drawing,
+			strokes: [
+				{ tool: 'marker', color: 'data-1', width: 8, points: [1, 2, 3, 4] },
+				{ tool: 'eraser', width: 64, points: [5, 6] }
+			],
+			createdAt: iso(NOW)
+		});
+	});
+
+	it('refuses a drawing its lexicon would not take', () => {
+		expect(make.drawing([], NOW)).toBeNull();
+		expect(make.drawing([marker([-1, 0])], NOW)).toBeNull();
+		expect(make.drawing([marker([1.5, 2])], NOW)).toBeNull();
+		expect(make.drawing([marker(Array(2002).fill(1))], NOW)).toBeNull();
+		expect(make.drawing(Array(65).fill(marker([1, 1])), NOW)).toBeNull();
+	});
+
+	it('reads strokes back in the order they were drawn, across members', () => {
+		const db = toDb(
+			[
+				rec(BO, make.drawing([eraser([10, 10])], NOW - 1000)),
+				rec(ADA, make.drawing([marker([10, 10, 20, 20])], NOW - 5000))
+			],
+			names,
+			NOW
+		);
+		expect(db.drawings.map((d) => [d.by.name, d.strokes[0].tool])).toEqual([
+			['Ada', 'marker'],
+			['Bo', 'eraser']
+		]);
+	});
+
+	it('holds strokes to the board and to their tool’s widths', () => {
+		const raw = {
+			$type: COLLECTIONS.drawing,
+			strokes: [
+				{ tool: 'marker', color: 'data-9', width: 200, points: [0, 5000, 10, 20, 7] },
+				{ tool: 'eraser', color: 'data-2', width: 1, points: [3, 4] },
+				{ tool: 'spraycan', width: 8, points: [3, 4] }
+			],
+			createdAt: iso(NOW)
+		};
+		const [drawing] = toDb(
+			[{ repo: ADA, collection: COLLECTIONS.drawing, rkey: tid(NOW), value: raw }],
+			names,
+			NOW
+		).drawings;
+		expect(drawing.strokes).toEqual([
+			{ tool: 'marker', color: 'ink', width: 48, points: [0, 4000, 10, 20] },
+			{ tool: 'eraser', color: 'ink', width: 8, points: [3, 4] }
+		]);
+	});
+
+	it('waits to draw a drawing dated ahead of now', () => {
+		const ahead = rec(BO, make.drawing([eraser([10, 10])], NOW + 10 * 60_000));
+		const slightly = rec(ADA, make.drawing([marker([1, 1])], NOW + 30_000));
+		const db = toDb([ahead, slightly], names, NOW);
+		expect(db.drawings.map((d) => d.by.name)).toEqual(['Ada']);
+		expect(db.drawings[0].at).toBe(NOW);
+		expect(toDb([ahead], names, NOW + 10 * 60_000).drawings).toHaveLength(1);
+	});
+
+	it('leaves out a drawing the group hides', () => {
+		const drawing = rec(BO, make.drawing([eraser([10, 10])], NOW));
+		const label = {
+			repo: GROUP.did,
+			collection: 'com.atproto.label.record',
+			rkey: '1',
+			value: {
+				$type: 'com.atproto.label.record',
+				uri: uriOf(BO, drawing.collection, drawing.rkey),
+				val: '!hide'
+			}
+		};
+		expect(toDb([drawing, label], names, NOW).drawings).toEqual([]);
+	});
+
+	it('reads notes, held to the board, lowest first', () => {
+		const a = rec(ADA, make.note('first', 100, 100, 'data-2', NOW - 3000));
+		const b = rec(BO, make.note('second', 5990, 3990, 'data-3', NOW - 2000));
+		const moved = rec(
+			ADA,
+			make.renote(
+				a.rkey,
+				{ text: 'first', x: 300, y: 100, color: 'data-2', createdAt: iso(NOW - 3000) },
+				NOW - 1000
+			)
+		);
+		expect(toDb([a, b], names, NOW).notes.map((n) => n.text)).toEqual(['first', 'second']);
+		const db = toDb([moved, b], names, NOW);
+		expect(db.notes.map((n) => [n.text, n.x])).toEqual([
+			['second', 5760],
+			['first', 300]
+		]);
+		expect(db.notes[1].at).toBe(NOW - 3000);
+		expect(db.notes[1].moved).toBe(NOW - 1000);
+	});
+
+	it('gives a note of no colour it knows the first one', () => {
+		const raw = { $type: COLLECTIONS.note, text: 'hm', x: 0, y: 0, createdAt: iso(NOW) };
+		const db = toDb(
+			[{ repo: ADA, collection: COLLECTIONS.note, rkey: tid(NOW), value: raw }],
+			names,
+			NOW
+		);
+		expect(db.notes[0].color).toBe('data-1');
+	});
+
+	it('refuses a note its lexicon would not take', () => {
+		expect(make.note('x'.repeat(201), 0, 0, 'data-1', NOW)).toBeNull();
+		expect(make.note('hi', 0, 4001, 'data-1', NOW)).toBeNull();
+	});
+
+	it('checks a record once, however often the rooms are rebuilt', () => {
+		const drawing = rec(ADA, make.drawing([marker([1, 2, 3, 4])], NOW));
+		const first = toDb([drawing], names, NOW).drawings[0].strokes[0];
+		const again = toDb([drawing], names, NOW).drawings[0].strokes[0];
+		expect(again).toBe(first);
 	});
 });

@@ -23,6 +23,7 @@ The library code is the original's with only formatting changed, apart from the 
 | `src/lib/map/networkPortraits.ts`                                   | The portraits file's format                                                                                                  |
 | `src/lib/map/*.test.ts`                                             | Their tests, run by `npm test`                                                                                               |
 | `src/lib/map/MapExplorer.svelte`                                    | The header, key, toolbar, and the state that ties the map to the panel                                                       |
+| `src/lib/map/colors.ts`                                             | The colours the map gives the communities and their parts, which the Directory's cards use too                               |
 | `src/lib/map/MapCanvas.svelte`                                      | The map itself (SVG, d3-zoom)                                                                                                |
 | `src/lib/map/side/`                                                 | The panel beside the map: overview, account and pair; the blocks overview and community; and the same three for interactions |
 | `src/lib/map/MapAbout.svelte`                                       | "About this map": what the sample shows and how it was gathered                                                              |
