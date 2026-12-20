@@ -3,6 +3,7 @@
 	import { nameOf, type Person, type Place } from '#lib/data/presence.svelte.ts';
 	import { inkColor } from '#lib/data/text.ts';
 	import { FLOOR, ROOMS, roomById, type Room } from '#lib/rooms.ts';
+	import { HOME_PATH } from '#lib/ui/HomeIcon.svelte';
 	import { DOT, names, placeAll, VIEW } from './minimap.ts';
 	import { pathOf, seek } from './seek.svelte.ts';
 
@@ -108,9 +109,8 @@
 		onblur: () => (pointed = null)
 	});
 
-	// Home's glyph in the overview, four squares, drawn in the middle of the mark's square.
-	const GLYPH =
-		'M2.75 2.75h4.5v4.5h-4.5zM8.75 2.75h4.5v4.5h-4.5zM2.75 8.75h4.5v4.5h-4.5zM8.75 8.75h4.5v4.5h-4.5z';
+	// Home's house, as everywhere else Home is named, drawn in the middle of the mark's square.
+	const GLYPH = HOME_PATH;
 	const glyphSize = 2.2;
 	const glyphAt = {
 		x: FLOOR.centre.x + FLOOR.centre.w / 2 - glyphSize / 2,
@@ -276,6 +276,7 @@
 		fill: none;
 		stroke: var(--text-tertiary);
 		stroke-width: 1px;
+		stroke-linecap: round;
 		stroke-linejoin: round;
 		vector-effect: non-scaling-stroke;
 	}

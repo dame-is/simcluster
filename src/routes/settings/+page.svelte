@@ -114,8 +114,8 @@
 			</div>
 			<p class="small muted">
 				Kept in this browser only, since how much room a corner has depends on the screen. A phone
-				has no corner to spare, so there the minimap is in the overview instead, which the site’s
-				mark opens.
+				has no corner to spare, so there the minimap is at the top of the list of places, which the
+				name of where you are in the dock opens, and on Home in the list of who is around.
 			</p>
 		</section>
 	{/if}

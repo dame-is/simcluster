@@ -243,6 +243,44 @@
 	gap: 8px;
 }
 
+/*
+ * It unrolls downward from the button, as the site's own menus do, and
+ * rolls back up, quicker, when it is put away. The cut is set out a little
+ * past its edges, so its shadow is not cut with it.
+ */
+.nx-head-pop {
+	transition:
+		overlay var(--motion-quick) allow-discrete,
+		display var(--motion-quick) allow-discrete;
+	animation: nx-head-shut var(--motion-quick) var(--ease-exit) both;
+}
+
+.nx-head-pop:popover-open {
+	animation: nx-head-open var(--motion-panel) var(--ease-soft);
+}
+
+@keyframes nx-head-open {
+	from {
+		clip-path: inset(-24px -24px 100% -24px);
+	}
+
+	to {
+		clip-path: inset(-24px);
+	}
+}
+
+@keyframes nx-head-shut {
+	from {
+		clip-path: inset(-24px);
+		opacity: 1;
+	}
+
+	to {
+		clip-path: inset(-24px -24px 100% -24px);
+		opacity: 0.3;
+	}
+}
+
 .nx-head-pop p {
 	margin: 0;
 }

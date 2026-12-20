@@ -13,7 +13,11 @@ export type Arrival =
 	| { kind: 'wait' }
 	/** Nothing to tell: signed out, or a member who has confirmed. */
 	| { kind: 'none' }
-	/** They have just joined, or confirmed, here: they are handed their card (src/lib/ui/Welcome.svelte). */
+	/**
+	 * They are handed their badge (src/lib/ui/Welcome.svelte): they have just
+	 * joined or confirmed here, or they did before there was a welcome and
+	 * are having it now.
+	 */
 	| { kind: 'joined' }
 	/** A member whose own side of the membership is not written yet. */
 	| { kind: 'confirm' }
@@ -31,7 +35,7 @@ export type Facts = {
 	policy: JoinPolicy | undefined;
 	/** The label the saved list gives the account: null for none, undefined until it has been read. */
 	tier: Tier | null | undefined;
-	/** Whether they joined or confirmed here, this visit, and have not been welcomed yet. */
+	/** Whether they are owed the welcome: they joined or confirmed here this visit, or did before there was one. */
 	joined: boolean;
 };
 
@@ -68,6 +72,43 @@ export function seenKey(arrival: Arrival, did: string): string | null {
 	if (arrival.kind === 'confirm') return `confirm:${did}`;
 	return null;
 }
+
+/**
+ * When the welcome (src/lib/ui/Welcome.svelte) went live. Anyone whose
+ * confirmation is older than this joined before there was one, and was
+ * never handed their badge.
+ */
+export const WELCOME_SINCE = '2026-12-20T20:35:00Z';
+
+/**
+ * How long the site goes on making that up to them. After this it stops
+ * looking, and this, WELCOME_SINCE and what reads them can come out.
+ */
+export const WELCOME_OWED_UNTIL = '2027-03-01T00:00:00Z';
+
+/**
+ * When a confirmation was written, from the answer the person's own server
+ * gives for the record: null when it does not say.
+ */
+export function confirmedAtOf(answer: unknown): string | null {
+	const value = (answer as { value?: unknown } | null)?.value;
+	const at = (value as { createdAt?: unknown } | null)?.createdAt;
+	return typeof at === 'string' && !Number.isNaN(Date.parse(at)) ? at : null;
+}
+
+/**
+ * Whether a member who has confirmed is owed the welcome late: they
+ * confirmed before there was one. Someone whose confirmation could not be
+ * read (`confirmedAt` is null) is given the benefit of the doubt, which is
+ * one reason this has an end.
+ */
+export function owedWelcome(confirmedAt: string | null, now: number): boolean {
+	if (now >= Date.parse(WELCOME_OWED_UNTIL)) return false;
+	return confirmedAt === null || Date.parse(confirmedAt) < Date.parse(WELCOME_SINCE);
+}
+
+/** The name the welcome is remembered by in this browser, once someone has had it. */
+export const welcomedKey = (did: string) => `welcome:${did}`;
 
 /**
  * Whether to open the screen. Someone who has just joined is welcomed,
