@@ -13,6 +13,7 @@
 
 import { readFileSync } from 'node:fs';
 import { graphPass, rollUpBackfill } from './backfill.ts';
+import { matcher } from './collections.ts';
 import type { Config } from './config.ts';
 import { Stream } from './jetstream.ts';
 import type { Log } from './log.ts';
@@ -62,13 +63,16 @@ export class Consumer {
 	#labelsCursor: string | null = null;
 	#timers: ReturnType<typeof setInterval>[] = [];
 	#stopping = false;
+	#wants: (collection: string) => boolean;
 
 	constructor(config: Config, store: Store, log: Log) {
 		this.#config = config;
 		this.#store = store;
 		this.#log = log;
+		this.#wants = matcher(config.collections);
 		this.#stream = new Stream({
 			hosts: config.hosts,
+			collections: config.collections,
 			log,
 			onMessage: (m, lane, generation) => this.#take(m, lane, generation),
 			onGap: (from, to) => this.#gap(from, to)
@@ -162,6 +166,8 @@ export class Consumer {
 	#take(message: Message, lane: number, generation: number) {
 		switch (message.type) {
 			case 'commit':
+				// Jetstream sends only the collections asked for; this is in case it doesn't.
+				if (!this.#wants(message.row.collection)) break;
 				// An old record sent again (an imported archive, a moved repo) is
 				// stored only if it is a follow or block, for the graph.
 				if (message.row.late && message.row.kind !== 'follow' && message.row.kind !== 'block')
@@ -388,7 +394,8 @@ export class Consumer {
 				p_version: VERSION,
 				p_lanes: this.#stream.laneCount,
 				p_tracked: this.#tracked.length,
-				p_started: started
+				p_started: started,
+				p_collections: this.#config.collections
 			})
 		);
 	}

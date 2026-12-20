@@ -41,10 +41,21 @@ export function lanesOf<T>(all: readonly T[], most = MOST_PER_LANE): T[][] {
 	return lanes;
 }
 
-/** One lane's socket address. `cursor` is a sequence number or microseconds; Jetstream tells them apart by size. */
-export function addressOf(host: string, dids: readonly string[], cursor: number | null): string {
+/**
+ * One lane's socket address. `cursor` is a sequence number or microseconds;
+ * Jetstream tells them apart by size. `collections` narrows the commits
+ * (a name, or a prefix ending in .*); account and identity events come
+ * whatever it says. Without it, every collection.
+ */
+export function addressOf(
+	host: string,
+	dids: readonly string[],
+	cursor: number | null,
+	collections: readonly string[] = []
+): string {
 	const query = new URLSearchParams();
 	for (const kind of ['commit', 'identity', 'account']) query.append('kinds', kind);
+	for (const collection of collections) query.append('collections', collection);
 	for (const did of dids) query.append('dids', did);
 	if (cursor !== null) query.set('cursor', String(Math.floor(cursor)));
 	return `wss://${host}${PATH}?${query}`;
@@ -52,6 +63,8 @@ export function addressOf(host: string, dids: readonly string[], cursor: number 
 
 export type StreamOptions = {
 	hosts?: readonly string[];
+	/** The collections to ask for; all of them if empty. */
+	collections?: readonly string[];
 	log: Log;
 	/** Every message, with the lane it came on and the lanes' generation (it changes when they are rebuilt). */
 	onMessage: (message: Message, lane: number, generation: number) => void;
@@ -161,7 +174,7 @@ export class Stream {
 		if (this.#stopped) return;
 		const generation = this.#generation;
 		const host = this.#hosts[lane.host % this.#hosts.length];
-		const url = addressOf(host, lane.dids, cursor);
+		const url = addressOf(host, lane.dids, cursor, this.#options.collections);
 		const socket = this.#options.socket ? this.#options.socket(url) : new WebSocket(url);
 		lane.socket = socket;
 		const asked = cursor;

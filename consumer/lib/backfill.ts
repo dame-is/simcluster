@@ -18,6 +18,7 @@ import type { Config } from './config.ts';
 import type { Log } from './log.ts';
 import { didOrNull, BLOCK, FOLLOW, LIKE, POST, REPOST, storedRowOf, type Row } from './parse.ts';
 import { pdsOf, pool, readCollection, RepoError } from './net.ts';
+import { matcher } from './collections.ts';
 import { retry, type Store } from './store.ts';
 
 type Account = { did: string; pds: string | null; member: boolean };
@@ -75,7 +76,9 @@ export async function graphPass(opts: {
 			};
 			const once = async (pds: string) => {
 				const graph = await readGraph(store, account, pds, tracked, source);
-				const recent = withRecords ? await readRecent(store, account.did, pds, cutoff) : 0;
+				const recent = withRecords
+					? await readRecent(store, account.did, pds, cutoff, config.collections)
+					: 0;
 				return { ...graph, recent };
 			};
 			let got: Awaited<ReturnType<typeof once>>;
@@ -215,9 +218,16 @@ async function readGraph(
 }
 
 /** One account's posts, reposts and likes made since `cutoff`, stored as backfill. */
-async function readRecent(store: Store, did: string, pds: string, cutoff: number): Promise<number> {
+async function readRecent(
+	store: Store,
+	did: string,
+	pds: string,
+	cutoff: number,
+	collections: readonly string[]
+): Promise<number> {
 	let stored = 0;
-	for (const collection of [POST, REPOST, LIKE]) {
+	const wants = matcher(collections);
+	for (const collection of [POST, REPOST, LIKE].filter(wants)) {
 		const rows: Row[] = [];
 		await readCollection(pds, did, collection, (page) => {
 			let oldest = Infinity;

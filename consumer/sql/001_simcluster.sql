@@ -11,7 +11,7 @@ begin;
 
 create schema if not exists simcluster;
 comment on schema simcluster is
-	'The simcluster as Jetstream shows it: records by the accounts the labeler mods.ver.ooo labels simcluster or simcluster-friends, the follows and blocks between them, activity samples, daily roll-ups, and joins and leaves. Written by the simcluster consumer (consumer/ in dame-is/simcluster) with the service role. Public read.';
+	'The simcluster as Jetstream shows it: records (Bluesky''s, and any other collections listed in simcluster.coverage) by the accounts the labeler mods.ver.ooo labels simcluster or simcluster-friends, the follows and blocks between them, activity samples, daily roll-ups, and joins and leaves. Written by the simcluster consumer (consumer/ in dame-is/simcluster) with the service role. Public read.';
 
 -- New functions here are not callable by everyone unless granted below.
 alter default privileges in schema simcluster revoke execute on functions from public;
@@ -88,10 +88,10 @@ create table simcluster.events (
 	once text generated always as (case when op = 'update' then coalesce(rev, '') else '' end) stored
 );
 comment on table simcluster.events is
-	'One row for every record a tracked account made, changed or deleted, in any collection. Kept 7 days, except follows, unfollows, blocks and unblocks between tracked accounts, which are kept for good. Public read.';
+	'One row for every record a tracked account made, changed or deleted, in the collections the consumer tracks (simcluster.coverage says which, from when). Kept 7 days, except follows, unfollows, blocks and unblocks between tracked accounts, which are kept for good. Public read.';
 comment on column simcluster.events.at is 'When the network saw it (Jetstream''s time) for source live; the record''s own createdAt for backfill; when the consumer noticed for reconcile.';
 comment on column simcluster.events.made_at is 'The record''s createdAt, as the app that wrote it said. Not checked.';
-comment on column simcluster.events.kind is 'post, reply, quote, repost, like, follow, block, listitem or other for a create; unpost, unrepost, unlike, unfollow, unblock, unlistitem or delete for a delete; update for a change.';
+comment on column simcluster.events.kind is 'post, reply, quote, repost, like, follow, block, listitem, or other (any other collection) for a create; unpost, unrepost, unlike, unfollow, unblock, unlistitem or delete for a delete; update for a change.';
 comment on column simcluster.events.subject is 'The account it is about: whose post was replied to, quoted, reposted or liked, who was followed, blocked or listed. On a delete, the original''s subject where the consumer knew it.';
 comment on column simcluster.events.quoted is 'On a reply that also quotes a post, the quoted post''s author. A quote that is not a reply has it in subject instead.';
 comment on column simcluster.events.mentions is 'Accounts the post mentions, not counting its author.';
@@ -127,7 +127,7 @@ create table simcluster.activity (
 	groups jsonb not null
 );
 comment on table simcluster.activity is
-	'Every five minutes: how many members made any record in the 30 minutes up to at. groups has the same for each label, community and subgroup, as {"community:A": [active, members], ...}. Counted against membership as it is when sampled. Starts when the consumer first ran; no sample is taken for a window the stream missed (outages). Public read.';
+	'Every five minutes: how many members made any record in a tracked collection (simcluster.coverage) in the 30 minutes up to at. groups has the same for each label, community and subgroup, as {"community:A": [active, members], ...}. Counted against membership as it is when sampled. Starts when the consumer first ran; no sample is taken for a window the stream missed (outages). Public read.';
 
 create table simcluster.daily_flows (
 	day date not null,
@@ -189,6 +189,13 @@ create table simcluster.outages (
 );
 comment on table simcluster.outages is
 	'Stretches the stream could not replay (the consumer was away for longer than Jetstream keeps, about 36 hours). Activity samples are not taken across them. Public read.';
+
+create table simcluster.coverage (
+	since timestamptz primary key default now(),
+	collections text[] not null
+);
+comment on table simcluster.coverage is
+	'Which collections the consumer tracks, from when: a row each time the list changes (COLLECTIONS in its settings). app.bsky.* is every Bluesky record; any name ending in .* is every collection under it. Counts across a change are not comparable: adding an app adds its records to events, daily_records and what counts as active. Public read.';
 
 create table simcluster.status (
 	id boolean primary key default true check (id),
@@ -370,12 +377,20 @@ create function simcluster.report(
 	p_version text default null,
 	p_lanes integer default null,
 	p_tracked integer default null,
-	p_started boolean default false
+	p_started boolean default false,
+	p_collections text[] default null
 )
 returns simcluster.status
 language sql
 set search_path = ''
 as $$
+	insert into simcluster.coverage (since, collections)
+	select now(), p_collections
+	where p_collections is not null
+		and p_collections is distinct from (
+			select c.collections from simcluster.coverage c order by c.since desc limit 1
+		);
+
 	update simcluster.status
 	set version = coalesce(p_version, version),
 		lanes = coalesce(p_lanes, lanes),
@@ -1107,6 +1122,7 @@ alter table simcluster.closeness enable row level security;
 alter table simcluster.orbit enable row level security;
 alter table simcluster.outages enable row level security;
 alter table simcluster.status enable row level security;
+alter table simcluster.coverage enable row level security;
 
 create policy "public read" on simcluster.accounts for select to anon, authenticated using (true);
 create policy "public read" on simcluster.membership for select to anon, authenticated using (true);
@@ -1119,6 +1135,7 @@ create policy "public read" on simcluster.closeness for select to anon, authenti
 create policy "public read" on simcluster.orbit for select to anon, authenticated using (true);
 create policy "public read" on simcluster.outages for select to anon, authenticated using (true);
 create policy "public read" on simcluster.status for select to anon, authenticated using (true);
+create policy "public read" on simcluster.coverage for select to anon, authenticated using (true);
 
 grant usage on schema simcluster to anon, authenticated, service_role;
 
@@ -1131,7 +1148,7 @@ revoke all on all functions in schema simcluster from public;
 grant execute on function simcluster.pulse(integer, integer) to anon, authenticated, service_role;
 grant execute on function simcluster.graph_kind(text) to anon, authenticated, service_role;
 grant execute on function simcluster.ingest(jsonb, bigint, bigint, jsonb, text) to service_role;
-grant execute on function simcluster.report(text, integer, integer, boolean) to service_role;
+grant execute on function simcluster.report(text, integer, integer, boolean, text[]) to service_role;
 grant execute on function simcluster.note_outage(timestamptz, timestamptz, text) to service_role;
 grant execute on function simcluster.seed_accounts(jsonb) to service_role;
 grant execute on function simcluster.refresh_accounts(jsonb) to service_role;

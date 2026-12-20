@@ -1,6 +1,6 @@
 # The simcluster consumer
 
-A small Node program that watches Bluesky's Jetstream for every record made by the cluster's accounts and keeps what it sees in Supabase, in a schema of its own called `simcluster`. It is meant to run all the time on a server (a DigitalOcean droplet, say). The site reads the tables with the public key; only the consumer writes.
+A small Node program that watches Bluesky's Jetstream for every Bluesky record made by the cluster's accounts and keeps what it sees in Supabase, in a schema of its own called `simcluster`. It is meant to run all the time on a server (a DigitalOcean droplet, say). The site reads the tables with the public key; only the consumer writes.
 
 `docs/consumer.md` says what is stored, how the site can read it, and what the numbers can't tell you. This file is about setting it up and keeping it running.
 
@@ -47,6 +47,8 @@ cp consumer/.env.example consumer/.env
 ```
 
 Fill in `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (Project Settings → API Keys). A secret key (`sb_secret_…`) works in place of the legacy service role key, as `SUPABASE_SECRET_KEY`. Either one bypasses row level security, so it stays on the server and out of the site. The other settings in the file are commented out at their defaults.
+
+`COLLECTIONS` says which records to keep: collection names, or prefixes ending in `.*`, separated by commas. It is `app.bsky.*`, every Bluesky record, unless set. To add an app, add it to the list (`COLLECTIONS=app.bsky.*,fm.teal.*`) and restart. The list has to cover `app.bsky.graph.follow` and `app.bsky.graph.block`; the consumer won't start otherwise. Each new list is logged in `simcluster.coverage` with the time it took effect.
 
 ### 3. A first run, by hand
 

@@ -286,11 +286,23 @@ select pg_temp.eq((select count(*) from simcluster.events where rkey = 'keep1'):
 select simcluster.note_outage(now() + interval '1 hour', now() + interval '3 hours', 'test');
 select pg_temp.eq((select count(*) from simcluster.outages)::int, 1, 'outage noted');
 
+-- ——— Which collections are tracked ———
+
+select simcluster.report('test', 4, 6, true, array['app.bsky.*']);
+select simcluster.report('test', 4, 6, false, array['app.bsky.*']);
+select simcluster.report('test', 4, 6, false, null);
+select pg_temp.eq((select count(*) from simcluster.coverage)::int, 1, 'the same list is logged once');
+select simcluster.report('test', 4, 6, false, array['app.bsky.*', 'fm.teal.*']);
+select pg_temp.eq((select collections from simcluster.coverage order by since desc limit 1),
+	array['app.bsky.*', 'fm.teal.*'], 'a changed list is logged');
+select pg_temp.eq((select version from simcluster.status), 'test', 'report still writes the status');
+
 -- ——— Who may do what ———
 
 set role anon;
 select pg_temp.eq((simcluster.pulse(30, 5) ->> 'members')::int, 3, 'anon can read the pulse');
 select pg_temp.eq((select count(*) from simcluster.flows)::int > 0, true, 'anon can read flows');
+select pg_temp.eq((select count(*) from simcluster.coverage)::int, 2, 'anon can read coverage');
 do $$
 begin
 	perform simcluster.ingest('[]'::jsonb);

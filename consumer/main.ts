@@ -28,6 +28,7 @@ async function main() {
 	switch (command) {
 		case 'run': {
 			log.info(`simcluster consumer ${VERSION}, writing to ${config.restUrl} (${config.schema})`);
+			log.info(`keeping records in ${config.collections.join(', ')}`);
 			const consumer = new Consumer(config, store, log);
 			const stop = async (signal: string) => {
 				log.info(`${signal}: stopping`);

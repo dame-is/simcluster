@@ -4,6 +4,7 @@
  */
 
 import { fileURLToPath } from 'node:url';
+import { readCollections } from './collections.ts';
 import { HOSTS } from './jetstream.ts';
 
 export type Config = {
@@ -13,6 +14,8 @@ export type Config = {
 	key: string;
 	schema: string;
 	hosts: string[];
+	/** The collections kept: names, or prefixes ending in .* (collections.ts). */
+	collections: string[];
 	/** The labeler whose labels say who is in the cluster. */
 	labeler: string;
 	/** Where the saved graph is, for the accounts' communities. */
@@ -58,6 +61,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
 			env.JETSTREAM_HOSTS?.split(',')
 				.map((h) => h.trim())
 				.filter(Boolean) ?? HOSTS,
+		collections: readCollections(env.COLLECTIONS),
 		labeler: env.LABELER_DID?.trim() || DEFAULT_LABELER,
 		graphFile: env.GRAPH_FILE?.trim() || DEFAULT_GRAPH,
 		orbitMin: number(env, 'ORBIT_MIN', 50),
