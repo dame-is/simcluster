@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { fades } from '#lib/ui/fades.ts';
+	import { kept } from '#lib/ui/kept.svelte.ts';
+	import { rise } from '#lib/ui/motion.ts';
 	import SignIn from '#lib/ui/SignIn.svelte';
 	import { actions } from './actions.svelte.ts';
 	import { overlay } from './overlay.svelte.ts';
@@ -9,17 +11,21 @@
 	 * What opens over the Feed room: a post's pictures at full size, with
 	 * their descriptions, and the sign-in box for someone who pressed like,
 	 * repost or reply while signed out. Each is a modal dialog, so Escape or
-	 * a press on the veil puts it away. Also the line that says when Bluesky
-	 * turned down something the person tried.
+	 * a press on the veil puts it away. Each drops in as the veil comes up
+	 * (`dialog.drop` in src/motion.css), and keeps what it shows until it has
+	 * gone. Also the line that says when Bluesky turned down something the
+	 * person tried.
 	 */
 
 	let pictures = $state<HTMLDialogElement>();
 	let signing = $state<HTMLDialogElement>();
 
-	const picture = $derived(
-		overlay.pictures ? overlay.pictures.images[overlay.pictures.index] : null
-	);
-	const many = $derived((overlay.pictures?.images.length ?? 0) > 1);
+	/** The pictures being looked at, and what the sign-in box asks: each kept while its dialog goes. */
+	const looking = kept(() => overlay.pictures);
+	const asking = kept(() => overlay.signIn);
+
+	const picture = $derived(looking.current ? looking.current.images[looking.current.index] : null);
+	const many = $derived((looking.current?.images.length ?? 0) > 1);
 
 	$effect(() => {
 		if (!pictures) return;
@@ -53,7 +59,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <dialog
-	class="pictures"
+	class="pictures drop"
 	aria-label="Picture"
 	bind:this={pictures}
 	onclose={() => (overlay.pictures = null)}
@@ -63,14 +69,14 @@
 			pictures?.close();
 	}}
 >
-	{#if picture && overlay.pictures}
+	{#if picture && looking.current}
 		<figure>
 			<img src={picture.fullsize} alt={picture.alt} />
 			{#if picture.alt || many}
 				<figcaption {@attach fades}>
 					{#if many}
 						<span class="mono n">
-							{overlay.pictures.index + 1} of {overlay.pictures.images.length}
+							{looking.current.index + 1} of {looking.current.images.length}
 						</span>
 					{/if}
 					{#if picture.alt}<span class="alt">{picture.alt}</span>{/if}
@@ -95,7 +101,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <dialog
-	class="signing"
+	class="signing drop"
 	aria-label="Sign in"
 	bind:this={signing}
 	onclose={() => (overlay.signIn = null)}
@@ -103,11 +109,11 @@
 		if (event.target === event.currentTarget) signing?.close();
 	}}
 >
-	{#if overlay.signIn}
+	{#if asking.current}
 		{#if actions.standing === 'out'}
 			<SignIn
 				framed={false}
-				line="Sign in to {overlay.signIn} from here. It is done in your own Bluesky account, as if you did it on Bluesky."
+				line="Sign in to {asking.current} from here. It is done in your own Bluesky account, as if you did it on Bluesky."
 			/>
 		{:else if actions.standing === 'unallowed'}
 			<h2>Allow liking and reposting</h2>
@@ -147,7 +153,7 @@
 </dialog>
 
 {#if actions.problem}
-	<div class="problem" role="alert">
+	<div class="problem" role="alert" transition:rise>
 		<p>{actions.problem}</p>
 		<button
 			class="btn"
@@ -186,6 +192,12 @@
 		background: rgb(0 0 0 / 0.86);
 	}
 
+	/* The pictures do not drop in: they come up out of the dark where they are, and grow a little as they come. */
+	.pictures,
+	.pictures[open] {
+		translate: none;
+	}
+
 	figure {
 		display: grid;
 		grid-template-rows: minmax(0, 1fr) auto;
@@ -201,6 +213,19 @@
 		max-height: 100%;
 		object-fit: contain;
 		border-radius: var(--radius-card);
+		scale: 0.97;
+		transition: scale var(--motion-quick) var(--ease-exit);
+	}
+
+	.pictures[open] img {
+		scale: 1;
+		transition: scale var(--motion-panel) var(--ease-soft);
+	}
+
+	@starting-style {
+		.pictures[open] img {
+			scale: 0.94;
+		}
 	}
 
 	figcaption {
@@ -243,6 +268,27 @@
 
 	.signing::backdrop {
 		background: var(--veil);
+	}
+
+	/*
+	 * While the handle's suggestions are up, they hang past the foot of the
+	 * box, over the veil, as they do from the sheet the site's tools open.
+	 * Kept inside it, they were cut off at its edge.
+	 */
+	.signing:has(:global([role='listbox']:not([hidden]))) {
+		overflow: visible;
+	}
+
+	/* A phone: a sheet from the top of the screen, clear of the keyboard, as the site's own sign-in sheet is. */
+	@media (max-width: 760px) {
+		.signing {
+			position: fixed;
+			inset: calc(var(--inset-top) + var(--dock-gap)) var(--dock-gap) auto var(--dock-gap);
+			width: auto;
+			max-width: none;
+			max-height: calc(100dvh - var(--inset-top) - 2 * var(--dock-gap));
+			margin: 0;
+		}
 	}
 
 	.later {
