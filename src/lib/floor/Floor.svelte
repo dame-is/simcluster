@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { select, zoom as zoomBehavior, zoomIdentity, type ZoomBehavior } from 'd3';
@@ -7,7 +8,17 @@
 	import { CELL, FLOOR, ROOMS, type Room, type RoomId } from '#lib/rooms.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { panels } from '#lib/ui/panel.svelte.ts';
-	import { arrangementFor, boxOf, focus, frame, hallSpots, type Transform } from './geometry.ts';
+	import { display } from '#lib/ui/screen.svelte.ts';
+	import {
+		arrangementFor,
+		boxOf,
+		focus,
+		frame,
+		hallSpots,
+		inset,
+		type Insets,
+		type Transform
+	} from './geometry.ts';
 	import Inspector from './Inspector.svelte';
 	import RoomTile from './RoomTile.svelte';
 
@@ -17,6 +28,12 @@
 	 * by dragging and zooms by wheel, pinch or the buttons (d3-zoom, as the Map
 	 * room does), and whatever is picked is described in the panel beside it.
 	 * In a wide window the panel can be put away, and the floor takes its room.
+	 *
+	 * On a phone the floor has the whole screen, under the site's dock, and
+	 * the panel is a sheet that comes up over its foot when there is something
+	 * to say: a room or a person was picked, or the visitor is not in the
+	 * group yet. The floor is fitted, and a picked room centred, in what the
+	 * sheet and the dock leave clear.
 	 */
 
 	/** How far out and in the floor goes: out as a multiple of the zoom that fits it, in as a plain scale. */
@@ -26,6 +43,8 @@
 	const CONTROLS = 44;
 
 	let size = $state({ w: 0, h: 0 });
+	/** On a phone, how much of the floor's foot the sheet and the dock cover, and how much of its head the status bar does. */
+	let covered = $state<Insets>({ top: 0, bottom: 0 });
 	let t = $state<Transform>({ k: 1, x: 0, y: 0 });
 	// One thing is picked at a time: a room, or a person.
 	let roomId = $state<RoomId | null>(null);
@@ -37,15 +56,25 @@
 	const panel = panels.floor;
 
 	let box: HTMLDivElement | undefined;
+	let lower: HTMLDivElement | undefined;
 	let zoom: ZoomBehavior<HTMLDivElement, unknown> | undefined;
 	// Whether the window is still where Fit put it: then a resize fits again.
-	let fitted = true;
+	let fitted = $state(true);
+	// Whether it was, before a room was picked: then putting the room down fits it again.
+	let wasFitted = false;
+	// Where Fit last put the window, so a fit that is already under way is not started again.
+	let fitAt: Transform | null = null;
 
 	const ready = $derived(size.w > 0 && size.h > 0);
 	const arrangement = $derived(arrangementFor(size.w, size.h));
 	const floor = $derived(FLOOR[arrangement]);
 	const whole = $derived({ x: 0, y: 0, w: floor.cols * CELL, h: floor.rows * CELL });
-	const fit = $derived(frame(whole, Math.max(size.w, 1), Math.max(size.h - CONTROLS, 1)));
+	/** What stands over the floor's edges: the zoom buttons in a wide window, the sheet and the dock on a phone. */
+	const insets = $derived<Insets>(display.phone ? covered : { top: 0, bottom: CONTROLS });
+	// A phone has no width to spare, so the floor is fitted without half of the clear cell round it.
+	const fit = $derived(
+		frame(display.phone ? inset(whole, CELL / 2) : whole, Math.max(size.w, 1), size.h, 0, insets)
+	);
 	const minK = $derived(Math.min(fit.k * MIN_ZOOM, MAX_ZOOM));
 
 	const people = $derived(presence.people);
@@ -70,6 +99,34 @@
 			select(box).call(zoom.transform, target);
 			then?.();
 		}
+	}
+
+	/**
+	 * How much of the floor is covered, read from the page as it is laid out
+	 * now. The top is the lower part's scroll margin, which the stylesheet
+	 * sets to the status bar's height: a length the browser has worked out.
+	 */
+	function coveredNow(): Insets {
+		if (!lower) return { top: 0, bottom: 0 };
+		return {
+			top: parseFloat(getComputedStyle(lower).scrollMarginTop) || 0,
+			bottom: lower.offsetHeight
+		};
+	}
+
+	function lowerPart(node: HTMLDivElement) {
+		lower = node;
+		const measure = () => {
+			const now = coveredNow();
+			if (now.top !== covered.top || now.bottom !== covered.bottom) covered = now;
+		};
+		const watcher = new ResizeObserver(measure);
+		watcher.observe(node);
+		measure();
+		return () => {
+			watcher.disconnect();
+			lower = undefined;
+		};
 	}
 
 	function viewport(node: HTMLDivElement) {
@@ -107,7 +164,12 @@
 				[-whole.w * 0.5, -whole.h * 0.5],
 				[whole.w * 1.5, whole.h * 1.5]
 			]);
-		if (fitted) moveTo(fit);
+		const to = fit;
+		untrack(() => {
+			if (!fitted || (fitAt && fitAt.k === to.k && fitAt.x === to.x && fitAt.y === to.y)) return;
+			fitAt = to;
+			moveTo(to);
+		});
 	});
 
 	function zoomBy(factor: number) {
@@ -119,24 +181,40 @@
 
 	function fitAll() {
 		fitted = true;
+		fitAt = fit;
 		moveTo(fit, 380);
 	}
 
-	function pickRoom(room: Room) {
+	async function pickRoom(room: Room) {
 		if (roomId === room.id) return enter(room);
+		if (!picked) wasFitted = fitted;
 		roomId = room.id;
 		personKey = null;
 		fitted = false;
-		moveTo(focus(boxOf(room[arrangement]), size.w, size.h, t, 0.56, MAX_ZOOM), 420);
+		// On a phone the sheet is over the floor by now: the room goes to the middle of what it leaves.
+		await tick();
+		const over = display.phone ? coveredNow() : insets;
+		moveTo(focus(boxOf(room[arrangement]), size.w, size.h, t, 0.56, MAX_ZOOM, over), 420);
 	}
 
 	function pickPerson(person: Person) {
+		if (!picked) wasFitted = fitted;
 		personKey = person.key;
 		roomId = null;
 	}
 
+	/** Put down what was picked, and go back to the whole floor if that is where the pick started. */
 	function clear() {
+		if (!picked) return;
 		roomId = personKey = null;
+		if (wasFitted && !fitted) {
+			// Once the sheet has gone, so the floor is fitted to the screen it leaves.
+			void tick().then(() => {
+				if (display.phone) covered = coveredNow();
+				fitAll();
+			});
+		}
+		wasFitted = false;
 	}
 
 	/** Go in: the room grows to fill the window, then its page takes over. */
@@ -146,6 +224,11 @@
 		roomId = room.id;
 		personKey = null;
 		moveTo(frame(boxOf(room[arrangement]), size.w, size.h), 340, () => goto(resolve(room.path)));
+	}
+
+	/** The floor's own keys work from the sheet too, so Escape closes it wherever the focus is. */
+	function onescape(event: KeyboardEvent) {
+		if (event.key === 'Escape' && picked && !event.defaultPrevented) clear();
 	}
 
 	function onkeydown(event: KeyboardEvent) {
@@ -166,6 +249,7 @@
 		else if (event.key === '-') zoomBy(0.8);
 		else if (event.key === '0') {
 			fitted = true;
+			fitAt = fit;
 			moveTo(fit);
 		}
 	}
@@ -235,10 +319,45 @@
 				</button>
 			{/each}
 		</div>
+	</div>
 
-		<div class="controls" role="group" aria-label="Zoom">
+	<button
+		class="btn side-toggle"
+		data-size="small"
+		type="button"
+		aria-expanded={panel.open}
+		aria-controls={sideId}
+		aria-label={panel.open ? 'Hide the panel' : 'Show the panel'}
+		title={panel.open ? 'Hide the panel' : 'Show the panel'}
+		onclick={() => panel.toggle()}
+	>
+		<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+			<rect
+				x="1.75"
+				y="2.75"
+				width="12.5"
+				height="10.5"
+				rx="1.5"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.5"
+			/>
+			{#if panel.open}
+				<path
+					d="M10 3v10h3.5a.75.75 0 0 0 .75-.75v-8.5a.75.75 0 0 0-.75-.75z"
+					fill="currentColor"
+				/>
+			{:else}
+				<path d="M10 3v10" fill="none" stroke="currentColor" stroke-width="1.5" />
+			{/if}
+		</svg>
+	</button>
+
+	<!-- In a wide window these two stand apart: the buttons in the floor's corner, the panel beside it. On a phone they are one stack over its foot. -->
+	<div class="lower" {@attach lowerPart}>
+		<div class="controls" role="group" aria-label="Zoom" data-fitted={fitted || undefined}>
 			<button
-				class="btn"
+				class="btn step"
 				data-size="small"
 				type="button"
 				aria-label="Zoom out"
@@ -248,7 +367,7 @@
 				−
 			</button>
 			<button
-				class="btn"
+				class="btn step"
 				data-size="small"
 				type="button"
 				aria-label="Zoom in"
@@ -257,59 +376,31 @@
 			>
 				+
 			</button>
-			<button class="btn" data-size="small" type="button" onclick={fitAll}>Fit</button>
+			<button class="btn" data-size="small" type="button" onclick={fitAll}>
+				<span class="fit-long">Whole floor</span><span class="fit-short">Fit</span>
+			</button>
 		</div>
 
-		<button
-			class="btn side-toggle"
-			data-size="small"
-			type="button"
-			aria-expanded={panel.open}
-			aria-controls={sideId}
-			aria-label={panel.open ? 'Hide the panel' : 'Show the panel'}
-			title={panel.open ? 'Hide the panel' : 'Show the panel'}
-			onclick={() => panel.toggle()}
-		>
-			<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-				<rect
-					x="1.75"
-					y="2.75"
-					width="12.5"
-					height="10.5"
-					rx="1.5"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="1.5"
-				/>
-				{#if panel.open}
-					<path
-						d="M10 3v10h3.5a.75.75 0 0 0 .75-.75v-8.5a.75.75 0 0 0-.75-.75z"
-						fill="currentColor"
-					/>
-				{:else}
-					<path d="M10 3v10" fill="none" stroke="currentColor" stroke-width="1.5" />
-				{/if}
-			</svg>
-		</button>
+		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+		<aside id={sideId} class="side" aria-label="Details" onkeydown={onescape}>
+			<Inspector
+				room={pickedRoom}
+				person={pickedPerson}
+				onroom={pickRoom}
+				onperson={pickPerson}
+				onenter={enter}
+				onclose={clear}
+			/>
+		</aside>
 	</div>
-
-	<aside id={sideId} class="side" aria-label="Details">
-		<Inspector
-			room={pickedRoom}
-			person={pickedPerson}
-			onroom={pickRoom}
-			onperson={pickPerson}
-			onenter={enter}
-			onclose={clear}
-		/>
-	</aside>
 </div>
 
 <style>
 	.page {
+		position: relative;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) 320px;
-		height: calc(100dvh - var(--header-h));
+		height: calc(100dvh - var(--bar-h));
 	}
 
 	.floor {
@@ -402,6 +493,11 @@
 		background: var(--text-primary);
 	}
 
+	/* In a wide window the lower part is not a box: its two parts are placed on the page themselves. */
+	.lower {
+		display: contents;
+	}
+
 	.controls {
 		position: absolute;
 		left: 12px;
@@ -414,10 +510,14 @@
 		min-width: 34px;
 	}
 
+	.fit-long {
+		display: none;
+	}
+
 	.side-toggle {
 		position: absolute;
 		top: 12px;
-		right: 12px;
+		right: calc(320px + 12px);
 		width: 34px;
 		padding: 0;
 	}
@@ -430,6 +530,10 @@
 
 		.page[data-side='closed'] .side {
 			display: none;
+		}
+
+		.page[data-side='closed'] .side-toggle {
+			right: 12px;
 		}
 	}
 
@@ -445,32 +549,77 @@
 		border-left: var(--edge) solid var(--border-medium);
 	}
 
+	/*
+	 * A phone: the floor is the screen. Over its foot, from the bottom up:
+	 * the room left for the dock, the sheet when there is one, and a way back
+	 * to the whole floor once it has been moved.
+	 */
 	@media (max-width: 760px) {
 		.page {
 			grid-template-columns: minmax(0, 1fr);
-			grid-template-rows: minmax(0, 1fr) auto;
+		}
+
+		/* The whole floor on a phone is drawn under full size, so the tiles' small print starts larger. */
+		.world {
+			--status-size: 17px;
+		}
+
+		.lower {
+			/* Read by the floor, so nothing is fitted under a status bar: it moves nothing here. */
+			scroll-margin-top: var(--inset-top);
+			position: absolute;
+			inset: auto 0 0 0;
+			display: flex;
+			flex-direction: column;
+			align-items: flex-start;
+			gap: 8px;
+			padding: 0 var(--dock-gap) calc(var(--dock-space) + 2px);
+			pointer-events: none;
+		}
+
+		.lower > * {
+			pointer-events: auto;
+		}
+
+		/* Two fingers zoom a phone's floor; the one button left brings the whole of it back. */
+		.controls {
+			position: static;
+		}
+
+		.controls .step,
+		.controls[data-fitted] {
+			display: none;
+		}
+
+		.controls .btn {
+			box-shadow: var(--shadow-pop);
+		}
+
+		.fit-long {
+			display: inline;
+		}
+
+		.fit-short {
+			display: none;
 		}
 
 		.side {
-			max-height: 46dvh;
-			border-top: var(--edge) solid var(--border-medium);
-			border-left: 0;
+			align-self: stretch;
+			gap: 12px;
+			max-height: 52dvh;
+			padding: 14px 16px 16px;
+			background: var(--bg-elevated);
+			border: var(--edge) solid var(--border-strong);
+			border-radius: var(--radius-dock);
+			box-shadow: var(--shadow-pop);
 		}
 
-		/* On a phone the floor has the screen until something is picked, unless there is signing in to do. */
+		/* A member has the floor to themselves until they pick something. */
 		.page:not([data-picked]):not([data-outside]) .side {
 			display: none;
 		}
 
-		.page[data-outside]:not([data-picked]) {
-			grid-template-rows: minmax(160px, 1fr) auto;
-		}
-
-		.page[data-outside]:not([data-picked]) .side {
-			max-height: 64dvh;
-		}
-
-		/* So the panel comes and goes by itself there, and needs no button. */
+		/* The sheet comes and goes by itself there, and needs no button. */
 		.side-toggle {
 			display: none;
 		}

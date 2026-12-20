@@ -108,6 +108,42 @@
 
 	type SourceKey = (typeof SOURCES)[number]['key'];
 	const numberOf = (key: SourceKey) => SOURCES.findIndex((source) => source.key === key) + 1;
+
+	/**
+	 * The page's contents, for the margin of a wide window. They are read off
+	 * the page itself, so a section that is given an id is on the list, and the
+	 * one being read is marked.
+	 */
+	let parts = $state<{ id: string; title: string }[]>([]);
+	let reading = $state('');
+
+	function contents(article: HTMLElement) {
+		const sections = [...article.querySelectorAll<HTMLElement>('section[id]')];
+		parts = sections.map((section) => ({
+			id: section.id,
+			title: section.querySelector('h2')?.textContent?.trim() ?? ''
+		}));
+
+		// The section being read is the last one to have come up past a third of the way down the window.
+		const mark = () => {
+			const line = innerHeight / 3;
+			let now = '';
+			for (const section of sections) {
+				if (section.getBoundingClientRect().top <= line) now = section.id;
+			}
+			// The last section may never get that far up: at the foot of the page it is the one in view.
+			const root = document.documentElement;
+			if (now && innerHeight + scrollY >= root.scrollHeight - 2) now = sections.at(-1)?.id ?? now;
+			reading = now;
+		};
+		mark();
+		addEventListener('scroll', mark, { passive: true });
+		addEventListener('resize', mark);
+		return () => {
+			removeEventListener('scroll', mark);
+			removeEventListener('resize', mark);
+		};
+	}
 </script>
 
 <svelte:head>
@@ -126,7 +162,24 @@
 	</sup>
 {/snippet}
 
-<article class="about">
+<article class="about" {@attach contents}>
+	{#if parts.length}
+		<nav class="toc" aria-label="On this page">
+			<div>
+				<p class="kicker mono">On this page</p>
+				<ol>
+					{#each parts as part (part.id)}
+						<li>
+							<a href="#{part.id}" aria-current={part.id === reading ? 'location' : undefined}>
+								{part.title}
+							</a>
+						</li>
+					{/each}
+				</ol>
+			</div>
+		</nav>
+	{/if}
+
 	<header>
 		<p class="kicker mono">About</p>
 		<h1 class="display">What is the simcluster?</h1>
@@ -138,7 +191,7 @@
 		</p>
 	</header>
 
-	<section>
+	<section id="name">
 		<h2>Where the name comes from</h2>
 		<p>
 			SimClusters was a system built at Twitter and described in a paper at the KDD conference in
@@ -157,7 +210,7 @@
 		</p>
 	</section>
 
-	<section>
+	<section id="bluesky">
 		<h2>How the word reached Bluesky</h2>
 		<p>
 			The earliest use on Bluesky that turned up while this page was being written is from 9 April
@@ -175,7 +228,7 @@
 		</p>
 	</section>
 
-	<section>
+	<section id="scene">
 		<h2>From a word to a scene</h2>
 		<p>
 			In those posts a simcluster is whichever crowd the algorithm kept putting you with. By 2026
@@ -201,7 +254,7 @@
 		</p>
 	</section>
 
-	<section>
+	<section id="label">
 		<h2>The label</h2>
 		<p>
 			Ver (@ver.ooo) created the account @mods.ver.ooo in October 2026, and on 2 November it became
@@ -234,7 +287,7 @@
 		</p>
 	</section>
 
-	<section>
+	<section id="limits">
 		<h2>What the label does not say</h2>
 		<p>
 			It is a cut made on a follow graph, starting from seed accounts that are not public. Carrying
@@ -244,7 +297,7 @@
 		</p>
 	</section>
 
-	<section>
+	<section id="site">
 		<h2>This site</h2>
 		<p>
 			The simcluster has a group on the Atmosphere, at
@@ -275,7 +328,7 @@
 		</p>
 	</section>
 
-	<section class="sources">
+	<section id="sources" class="sources">
 		<h2>Sources</h2>
 		<p class="aside">
 			Read on 20 December 2026. The two tweets were read in their author’s own archive, because
@@ -295,7 +348,63 @@
 	.about {
 		max-width: calc(var(--cell) * 18 + 2 * var(--page-edge));
 		margin: 0 auto;
-		padding: var(--cell) var(--page-edge) calc(var(--cell) * 2);
+		padding: calc(var(--cell) + var(--inset-top)) var(--page-edge)
+			calc(var(--cell) * 2 + var(--dock-space));
+	}
+
+	/*
+	 * The essay keeps the middle of the page. In a window wide enough to have
+	 * a margin worth using, its contents stand in the one on the right: a
+	 * column the height of the essay, with the list staying in view down it.
+	 */
+	.toc {
+		display: none;
+	}
+
+	@media (min-width: 1280px) {
+		.about {
+			position: relative;
+		}
+
+		.toc {
+			position: absolute;
+			top: calc(var(--cell) + var(--inset-top));
+			bottom: 0;
+			left: 100%;
+			display: block;
+			width: calc(var(--cell) * 5);
+			margin-left: calc(var(--u) * 2);
+		}
+
+		.toc > div {
+			position: sticky;
+			top: calc(var(--bar-h) + var(--cell));
+		}
+	}
+
+	.toc ol {
+		display: grid;
+		border-left: var(--edge) solid var(--border-subtle);
+	}
+
+	.toc a {
+		display: block;
+		margin-left: calc(-1 * var(--edge));
+		padding: 5px 0 5px 12px;
+		font-size: 0.9rem;
+		line-height: 1.35;
+		color: var(--text-secondary);
+		text-decoration: none;
+		border-left: var(--edge) solid transparent;
+	}
+
+	.toc a:hover {
+		color: var(--text-primary);
+	}
+
+	.toc a[aria-current] {
+		color: var(--text-primary);
+		border-left-color: var(--text-primary);
 	}
 
 	.kicker {

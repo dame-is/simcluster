@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { resolve } from '$app/paths';
 	import { gate } from '#lib/atproto/access.svelte.ts';
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { count } from '#lib/data/text.ts';
@@ -11,11 +10,14 @@
 	import RoomNotice from './RoomNotice.svelte';
 
 	/**
-	 * A room's page: the way back to the floor, the room's name in its colour,
-	 * who is in it, and the room itself on ruled paper. The sheet's width is a
-	 * whole number of cells and the paper's lines start at its left edge, so
-	 * anything laid out in cells sits on the lines. Someone the room does not
-	 * let in gets its name and what would let them in, and nothing of the room.
+	 * A room's page: the room's name in its colour, who is in it, and the room
+	 * itself on ruled paper. The sheet's width is a whole number of cells and
+	 * the paper's lines start at its left edge, so anything laid out in cells
+	 * sits on the lines. Someone the room does not let in gets its name and
+	 * what would let them in, and nothing of the room.
+	 *
+	 * The way out of the room is not here: it is in the site's bar, in the
+	 * same place on every page (src/lib/ui/Header.svelte).
 	 */
 	let {
 		room,
@@ -35,31 +37,22 @@
 <div class="room" style:--room={room.color} style:--on-room={room.on}>
 	<div class="paper">
 		<div class="sheet">
-			<div class="bar">
-				<a class="back" href={resolve('/')}>
-					<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-						<path
-							d="M13 8H4m3.5-3.5L4 8l3.5 3.5"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="1.6"
-						/>
-					</svg>
-					The floor
-				</a>
+			<header class="bar">
 				<div class="name">
 					<i class="swatch" aria-hidden="true"></i>
 					<h1 class="display">{room.name}</h1>
 				</div>
 				<p class="blurb">{room.blurb}</p>
-				<div class="here" title="{count(here.length, 'person', 'people')} here now">
-					{#each here.slice(0, 6) as person (person.key)}
-						<Disc {person} size={26} />
-					{/each}
-					{#if here.length > 6}<span class="more">+{here.length - 6}</span>{/if}
-					<span class="sr-only">{count(here.length, 'person', 'people')} here now</span>
-				</div>
-			</div>
+				{#if here.length}
+					<div class="here" title="{count(here.length, 'person', 'people')} here now">
+						{#each here.slice(0, 6) as person (person.key)}
+							<Disc {person} size={26} />
+						{/each}
+						{#if here.length > 6}<span class="more">+{here.length - 6}</span>{/if}
+						<span class="sr-only">{count(here.length, 'person', 'people')} here now</span>
+					</div>
+				{/if}
+			</header>
 			{#if door.kind === 'open'}
 				{#if room.keeps}<RoomNotice />{/if}
 				<div class="body">
@@ -75,20 +68,21 @@
 <style>
 	.room {
 		container-type: inline-size;
-		min-height: calc(100dvh - var(--header-h));
+		min-height: calc(100dvh - var(--bar-h));
 	}
 
 	.paper {
 		/* As many whole cells as fit, up to 28. */
 		--w: round(down, min(100cqw - 2 * var(--page-edge), var(--cell) * 28), var(--cell));
-		min-height: calc(100dvh - var(--header-h));
-		padding-bottom: calc(var(--cell) * 2);
+		min-height: calc(100dvh - var(--bar-h));
+		padding-top: var(--inset-top);
+		padding-bottom: calc(var(--cell) * 2 + var(--dock-space));
 		background-color: var(--bg-primary);
 		background-image:
 			linear-gradient(var(--grid-line) 1px, transparent 1px),
 			linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
 		background-size: var(--cell) var(--cell);
-		background-position: calc((100cqw - var(--w)) / 2) -1px;
+		background-position: calc((100cqw - var(--w)) / 2) calc(var(--inset-top) - 1px);
 	}
 
 	.sheet {
@@ -98,37 +92,17 @@
 
 	.bar {
 		display: grid;
-		grid-template-columns: auto auto minmax(0, 1fr) auto;
+		grid-template-columns: auto minmax(0, 1fr) auto;
 		align-items: center;
 		gap: 0 20px;
 		height: calc(var(--cell) * 2);
 		border-bottom: 2px solid var(--room);
 	}
 
-	.back {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		height: 32px;
-		padding: 0 10px 0 8px;
-		font-size: 0.86rem;
-		font-weight: 600;
-		color: var(--text-secondary);
-		text-decoration: none;
-		background: var(--bg-elevated);
-		border: var(--edge) solid var(--border-medium);
-		border-radius: var(--radius-control);
-	}
-
-	.back:hover {
-		color: var(--text-primary);
-		border-color: var(--border-strong);
-	}
-
 	.name {
 		display: flex;
 		align-items: center;
-		gap: 10px;
+		gap: 12px;
 	}
 
 	.swatch {
@@ -139,7 +113,7 @@
 	}
 
 	h1 {
-		font-size: 1.8rem;
+		font-size: 1.9rem;
 		color: color-mix(in srgb, var(--room) var(--name-mix), var(--text-primary));
 	}
 
@@ -151,6 +125,7 @@
 	}
 
 	.here {
+		grid-column: 3;
 		display: flex;
 		align-items: center;
 		gap: 4px;
@@ -174,23 +149,34 @@
 		padding-top: var(--cell);
 	}
 
+	/* A phone: the name heads the screen, as a title does in an app, and the room starts close under it. */
 	@media (max-width: 760px) {
 		.paper {
 			--w: calc(100cqw - 2 * var(--page-edge));
-			padding-bottom: var(--cell);
+			padding-bottom: calc(var(--cell) / 2 + var(--dock-space));
 		}
 
 		.bar {
-			grid-template-columns: auto minmax(0, 1fr) auto;
+			grid-template-columns: minmax(0, 1fr) auto;
 			gap: 0 12px;
+			height: calc(var(--cell) * 1.5);
+		}
+
+		.here {
+			grid-column: 2;
 		}
 
 		.blurb {
 			display: none;
 		}
 
+		.swatch {
+			width: 16px;
+			height: 16px;
+		}
+
 		h1 {
-			font-size: 1.5rem;
+			font-size: 1.6rem;
 		}
 
 		.body {

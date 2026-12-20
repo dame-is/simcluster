@@ -2,10 +2,13 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { clock } from '#lib/data/clock.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
-	import { count } from '#lib/data/text.ts';
+	import { count, timeAgo } from '#lib/data/text.ts';
+	import type { Author } from '#lib/data/types.ts';
 	import { roomById } from '#lib/rooms.ts';
 	import Byline from '#lib/ui/Byline.svelte';
+	import Compose from '#lib/ui/Compose.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
 
@@ -36,6 +39,23 @@
 
 	const linkTo = (id: string) => resolve(`/forum?thread=${encodeURIComponent(id)}`);
 
+	// Everyone who has written in the open thread: whoever started it, then the rest in the order they joined.
+	const voices = $derived.by(() => {
+		if (!open) return [];
+		const seen = new Map<string, { by: Author; started: boolean; replies: number }>();
+		seen.set(open.by.id, { by: open.by, started: true, replies: 0 });
+		for (const { by } of replies) {
+			const one = seen.get(by.id) ?? { by, started: false, replies: 0 };
+			one.replies += 1;
+			seen.set(by.id, one);
+		}
+		return [...seen.values()];
+	});
+
+	// What stands beside an open thread: the other threads, as far as a short list goes.
+	const SHOWN = { voices: 6, others: 5 };
+	const others = $derived(threads.filter(({ thread }) => thread.id !== openId));
+
 	let title = $state('');
 	let body = $state('');
 	let answer = $state('');
@@ -56,49 +76,105 @@
 
 <RoomShell {room} title={open ? open.title : room.name}>
 	{#if openId}
-		<div class="thread">
-			<a class="up" href={resolve('/forum')}>All threads</a>
-			{#if open}
-				<article class="card post" data-first>
-					<h2 class="display">{open.title}</h2>
-					<div class="by">
-						<Disc author={open.by} size={26} /><Byline by={open.by} at={open.at} />
-					</div>
-					<p class="text">{open.body}</p>
-				</article>
-
-				<h3>{count(replies.length, 'reply', 'replies')}</h3>
-				{#each replies as r (r.id)}
-					<article class="card post">
-						<div class="by"><Disc author={r.by} size={26} /><Byline by={r.by} at={r.at} /></div>
-						<p class="text">{r.body}</p>
+		<div class="forum" data-view="thread">
+			<div class="thread">
+				{#if open}
+					<article class="card post" data-first>
+						<h2 class="display">{open.title}</h2>
+						<div class="by">
+							<Disc author={open.by} size={26} /><Byline by={open.by} at={open.at} />
+						</div>
+						<p class="text">{open.body}</p>
 					</article>
-				{/each}
 
-				<div class="card form">
-					{#if store.me}
-						<form onsubmit={reply}>
-							<label class="label" for="forum-reply">Reply as {store.me.name}</label>
-							<textarea
-								id="forum-reply"
-								class="field"
-								rows="4"
-								maxlength="4000"
-								bind:value={answer}
-								required></textarea>
-							<button class="btn" data-kind="primary" type="submit" disabled={!answer.trim()}>
-								Post reply
-							</button>
-						</form>
+					<h3>{count(replies.length, 'reply', 'replies')}</h3>
+					{#each replies as r (r.id)}
+						<article class="card post">
+							<div class="by"><Disc author={r.by} size={26} /><Byline by={r.by} at={r.at} /></div>
+							<p class="text">{r.body}</p>
+						</article>
+					{/each}
+
+					<div class="card form">
+						{#if store.me}
+							<form onsubmit={reply}>
+								<label class="label" for="forum-reply">Reply as {store.me.name}</label>
+								<textarea
+									id="forum-reply"
+									class="field"
+									rows="4"
+									maxlength="4000"
+									bind:value={answer}
+									required></textarea>
+								<button class="btn" data-kind="primary" type="submit" disabled={!answer.trim()}>
+									Post reply
+								</button>
+							</form>
+						{/if}
+					</div>
+				{:else}
+					<div class="card post">
+						<h2>That thread is not here</h2>
+						<p class="muted">
+							It may have been deleted by whoever started it, or taken down by the group.
+						</p>
+					</div>
+				{/if}
+			</div>
+
+			{#if voices.length || others.length}
+				<aside class="side">
+					{#if voices.length}
+						<section class="in" aria-labelledby="forum-in">
+							<h3 id="forum-in">In this thread</h3>
+							<ul class="voices">
+								{#each voices.slice(0, SHOWN.voices) as voice (voice.by.id)}
+									<li>
+										<Disc author={voice.by} size={26} />
+										<span class="who">{voice.by.name}</span>
+										<span class="small muted">
+											{#if voice.started}
+												started it{#if voice.replies}, {count(
+														voice.replies,
+														'reply',
+														'replies'
+													)}{/if}
+											{:else}
+												{count(voice.replies, 'reply', 'replies')}
+											{/if}
+										</span>
+									</li>
+								{/each}
+							</ul>
+							{#if voices.length > SHOWN.voices}
+								<p class="small muted">And {count(voices.length - SHOWN.voices, 'other')}.</p>
+							{/if}
+						</section>
 					{/if}
-				</div>
-			{:else}
-				<div class="card post">
-					<h2>That thread is not here</h2>
-					<p class="muted">
-						It may have been deleted by whoever started it, or taken down by the group.
-					</p>
-				</div>
+
+					{#if others.length}
+						<section aria-labelledby="forum-others">
+							<h3 id="forum-others">Other threads</h3>
+							<ul class="others">
+								{#each others.slice(0, SHOWN.others) as { thread, replies: n, last } (thread.id)}
+									<li>
+										<a href={linkTo(thread.id)}>
+											<span class="t">{thread.title}</span>
+											<span class="small muted">
+												{count(n, 'reply', 'replies')} · {timeAgo(last, clock.now)}
+											</span>
+										</a>
+									</li>
+								{/each}
+							</ul>
+							{#if others.length > SHOWN.others}
+								<p class="small">
+									<a href={resolve('/forum')}>All {count(threads.length, 'thread')}</a>
+								</p>
+							{/if}
+						</section>
+					{/if}
+				</aside>
 			{/if}
 		</div>
 	{:else}
@@ -119,8 +195,7 @@
 				</ul>
 			</section>
 
-			<aside class="card form">
-				<h2>Start a thread</h2>
+			<Compose title="Start a thread" action="New thread">
 				{#if store.me}
 					<form onsubmit={start}>
 						<div>
@@ -147,7 +222,7 @@
 						</button>
 					</form>
 				{/if}
-			</aside>
+			</Compose>
 		</div>
 	{/if}
 </RoomShell>
@@ -199,10 +274,6 @@
 		padding: 18px;
 	}
 
-	.form h2 {
-		font-size: 1.14rem;
-	}
-
 	form {
 		display: grid;
 		gap: 12px;
@@ -217,12 +288,6 @@
 		display: grid;
 		gap: 12px;
 		max-width: calc(var(--cell) * 18);
-	}
-
-	.up {
-		justify-self: start;
-		font-size: 0.9rem;
-		font-weight: 600;
 	}
 
 	.post {
@@ -255,10 +320,137 @@
 		margin-top: 8px;
 	}
 
+	/* Beside an open thread: who is in it and where else to go. It stays in view down a long thread. */
+	.side {
+		position: sticky;
+		top: calc(var(--bar-h) + var(--cell) / 2);
+		display: grid;
+		gap: calc(var(--cell) * 0.75);
+		/* In a short window it scrolls by itself, with room left for the ring round a link in it. */
+		max-height: calc(100dvh - var(--bar-h) - var(--cell));
+		margin: -4px;
+		padding: 4px;
+		overflow-y: auto;
+		scrollbar-width: thin;
+	}
+
+	.side section {
+		display: grid;
+		gap: 12px;
+	}
+
+	/* Everything in the column lines up with the words in the links, which are set in a little. */
+	.side h3,
+	.side p {
+		margin: 0 0 0 10px;
+	}
+
+	.voices {
+		display: grid;
+		gap: 8px;
+		padding-left: 10px;
+	}
+
+	.voices li {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+
+	.who {
+		flex: 1;
+		min-width: 0;
+		font-weight: 600;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.voices .small {
+		white-space: nowrap;
+	}
+
+	.others {
+		display: grid;
+		gap: 2px;
+	}
+
+	.others a {
+		display: grid;
+		gap: 2px;
+		padding: 8px 10px;
+		color: inherit;
+		text-decoration: none;
+		border-radius: var(--radius-control);
+	}
+
+	.others a:hover {
+		background: var(--bg-secondary);
+	}
+
+	/* The way to the rest of them is a line of its own, tall enough to press. */
+	.side p a {
+		display: inline-block;
+		padding-block: 6px;
+	}
+
+	.others .t {
+		display: -webkit-box;
+		font-size: 0.96rem;
+		font-weight: 600;
+		line-height: 1.3;
+		overflow: hidden;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+	}
+
+	/* Too narrow for two columns that can both be read: the other threads go under the thread. */
+	@container (max-width: 920px) {
+		.forum[data-view='thread'] {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 24px;
+		}
+
+		.side {
+			position: static;
+			max-width: calc(var(--cell) * 18);
+			max-height: none;
+			margin: 0;
+			padding: 0;
+			overflow: visible;
+		}
+
+		/* Whoever is in the thread has just been read, above. */
+		.side .in {
+			display: none;
+		}
+	}
+
 	@media (max-width: 760px) {
 		.forum {
 			grid-template-columns: minmax(0, 1fr);
 			gap: 16px;
+			/* Room for the button that starts a thread, so it never sits on the last one. */
+			padding-bottom: 56px;
+		}
+
+		/* An open thread has no such button. */
+		.forum[data-view='thread'] {
+			gap: 24px;
+			padding-bottom: 0;
+		}
+
+		.list a {
+			padding: 14px 16px;
+		}
+
+		.post {
+			padding: 16px;
+		}
+
+		.post h2 {
+			font-size: 1.3rem;
 		}
 	}
 </style>

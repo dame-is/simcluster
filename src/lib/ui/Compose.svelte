@@ -1,0 +1,145 @@
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+	import { display } from './screen.svelte.ts';
+
+	/**
+	 * Where a room takes something new: a thread, an experiment. In a wide
+	 * window it is a card that stays beside the list. On a phone the list has
+	 * the screen, and this is a button over its corner, by the thumb, that
+	 * opens the form as a sheet. The sheet hangs from the top of the screen,
+	 * so the keyboard comes up under it and not over it.
+	 *
+	 * A room with other tools on the dock puts the button there with them
+	 * (`button={false}`, and `open()` from its own).
+	 */
+	let {
+		title,
+		action,
+		note,
+		button = true,
+		children
+	}: {
+		/** What the card is headed: "Start a thread". */
+		title: string;
+		/** What the phone's button says: "New thread". */
+		action: string;
+		/** A line under the heading. */
+		note?: string;
+		/** Whether a phone gets the button over the corner, or the room opens the sheet itself. */
+		button?: boolean;
+		children: Snippet;
+	} = $props();
+
+	const uid = $props.id();
+	let sheet = $state<HTMLDialogElement>();
+
+	/** Bring the sheet up, on a phone. */
+	export function open() {
+		sheet?.showModal();
+	}
+
+	/** Put the sheet away, once what it was for is done. */
+	export function close() {
+		sheet?.close();
+	}
+</script>
+
+{#if display.phone}
+	{#if button}
+		<button class="btn fab" data-kind="primary" type="button" onclick={open}>
+			<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+				<path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8" />
+			</svg>
+			{action}
+		</button>
+	{/if}
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+	<dialog
+		class="sheet"
+		aria-labelledby="{uid}-title"
+		bind:this={sheet}
+		onclick={(event) => {
+			// A press on the veil round the sheet, not on the sheet.
+			if (event.target === event.currentTarget) close();
+		}}
+	>
+		<div class="body">
+			<div class="head">
+				<h2 id="{uid}-title">{title}</h2>
+				<button class="btn x" data-kind="quiet" data-size="small" type="button" onclick={close}>
+					<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+						<path d="m4 4 8 8m0-8-8 8" fill="none" stroke="currentColor" stroke-width="1.6" />
+					</svg>
+					<span class="sr-only">Close</span>
+				</button>
+			</div>
+			{#if note}<p class="small muted">{note}</p>{/if}
+			{@render children()}
+		</div>
+	</dialog>
+{:else}
+	<aside class="card body">
+		<h2>{title}</h2>
+		{#if note}<p class="small muted">{note}</p>{/if}
+		{@render children()}
+	</aside>
+{/if}
+
+<style>
+	.body {
+		display: grid;
+		gap: 12px;
+		padding: 18px;
+	}
+
+	h2 {
+		font-size: 1.14rem;
+	}
+
+	.fab {
+		position: fixed;
+		right: var(--page-edge);
+		bottom: calc(var(--dock-space) + 8px);
+		z-index: 25;
+		min-height: 48px;
+		padding: 0 18px 0 14px;
+		box-shadow: var(--shadow-pop);
+	}
+
+	.sheet {
+		position: fixed;
+		inset: calc(var(--inset-top) + var(--dock-gap)) var(--dock-gap) auto var(--dock-gap);
+		width: auto;
+		max-width: none;
+		max-height: calc(100dvh - var(--inset-top) - 2 * var(--dock-gap));
+		margin: 0;
+		padding: 0;
+		color: var(--text-primary);
+		background: var(--bg-elevated);
+		border: var(--edge) solid var(--border-strong);
+		border-radius: var(--radius-dock);
+		box-shadow: var(--shadow-pop);
+	}
+
+	.sheet::backdrop {
+		background: var(--veil);
+	}
+
+	.sheet .body {
+		padding: 14px 16px 16px;
+	}
+
+	.head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+	}
+
+	.x {
+		width: 40px;
+		margin: -6px -8px -6px 0;
+		padding: 0;
+		color: var(--text-secondary);
+	}
+</style>

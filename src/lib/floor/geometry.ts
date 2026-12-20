@@ -18,16 +18,45 @@ export const boxOf = (cells: Cells): Box => ({
 	h: cells.h * CELL
 });
 
+/**
+ * What lies over the window's top and bottom edges: a status bar, the zoom
+ * buttons, on a phone the dock and whatever sheet is up. The floor is
+ * fitted and centred in what they leave clear.
+ */
+export type Insets = { top: number; bottom: number };
+
+const NONE: Insets = { top: 0, bottom: 0 };
+
 /** The transform that shows a rectangle of the floor whole and centred in a window, `pad` clear on every side. */
-export function frame(box: Box, width: number, height: number, pad = 0): Transform {
-	const k = Math.max(0.05, Math.min((width - 2 * pad) / box.w, (height - 2 * pad) / box.h));
-	return { k, x: (width - box.w * k) / 2 - box.x * k, y: (height - box.h * k) / 2 - box.y * k };
+export function frame(
+	box: Box,
+	width: number,
+	height: number,
+	pad = 0,
+	insets: Insets = NONE
+): Transform {
+	const clear = Math.max(1, height - insets.top - insets.bottom);
+	const k = Math.max(0.05, Math.min((width - 2 * pad) / box.w, (clear - 2 * pad) / box.h));
+	return {
+		k,
+		x: (width - box.w * k) / 2 - box.x * k,
+		y: insets.top + (clear - box.h * k) / 2 - box.y * k
+	};
 }
+
+/** A rectangle with `by` taken off every side. */
+export const inset = (box: Box, by: number): Box => ({
+	x: box.x + by,
+	y: box.y + by,
+	w: box.w - 2 * by,
+	h: box.h - 2 * by
+});
 
 /**
  * The transform that brings a rectangle to the middle of the window for a
  * closer look: zoomed so it takes up `share` of the window's tighter side,
  * but never further out than the window already is, and never past `max`.
+ * The middle is the middle of what `insets` leave clear.
  */
 export function focus(
 	box: Box,
@@ -35,11 +64,17 @@ export function focus(
 	height: number,
 	now: Transform,
 	share = 0.5,
-	max = 2.5
+	max = 2.5,
+	insets: Insets = NONE
 ): Transform {
-	const fill = Math.min((width * share) / box.w, (height * share) / box.h);
+	const clear = Math.max(1, height - insets.top - insets.bottom);
+	const fill = Math.min((width * share) / box.w, (clear * share) / box.h);
 	const k = Math.min(max, Math.max(now.k, fill));
-	return { k, x: width / 2 - (box.x + box.w / 2) * k, y: height / 2 - (box.y + box.h / 2) * k };
+	return {
+		k,
+		x: width / 2 - (box.x + box.w / 2) * k,
+		y: insets.top + clear / 2 - (box.y + box.h / 2) * k
+	};
 }
 
 /** Which arrangement suits a window: rooms stacked for a tall one, side by side otherwise. */

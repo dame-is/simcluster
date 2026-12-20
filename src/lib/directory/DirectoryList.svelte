@@ -2,6 +2,8 @@
 	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { count } from '#lib/data/text.ts';
+	import DockTools from '#lib/ui/DockTools.svelte';
+	import { display } from '#lib/ui/screen.svelte.ts';
 	import { communityColor, longDate } from './load.ts';
 	import {
 		filterMembers,
@@ -19,8 +21,17 @@
 	 * A community is one of the file's (A, B, C) or a finer one inside it, and
 	 * the address can name one (`?community=A4b`), which is how a card's
 	 * communities link here.
+	 *
+	 * In a wide window the search and the filters are a row over the list. On
+	 * a phone the page keeps only the search field, at the top where the
+	 * keyboard leaves it in view. The dock has a button that goes to it from
+	 * anywhere down the list, and another that brings the filters up as a
+	 * sheet.
 	 */
 	let { directory }: { directory: Directory } = $props();
+
+	const uid = $props.id();
+	let field = $state<HTMLInputElement>();
 
 	// Read once, as the list opens: after that the buttons decide.
 	const asked = untrack(() => {
@@ -62,6 +73,13 @@
 		}))
 	);
 	const narrowed = $derived(query.trim() !== '' || tier !== 'all' || community !== '');
+	/** How many of the filters are narrowing the list, for the phone's button. */
+	const filtering = $derived((tier !== 'all' ? 1 : 0) + (community !== '' ? 1 : 0));
+
+	function toFind() {
+		window.scrollTo({ top: 0 });
+		field?.focus({ preventScroll: true });
+	}
 
 	function reset() {
 		query = '';
@@ -70,27 +88,8 @@
 	}
 </script>
 
-<div class="tools">
-	<label class="find">
-		<span class="sr-only">Find someone by name or handle</span>
-		<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-			<circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5" />
-			<path
-				d="m10.5 10.5 3.5 3.5"
-				stroke="currentColor"
-				stroke-width="1.5"
-				stroke-linecap="round"
-			/>
-		</svg>
-		<input
-			class="field"
-			type="search"
-			placeholder="Find someone by name or handle"
-			bind:value={query}
-		/>
-	</label>
-
-	<div class="seg" role="group" aria-label="Label">
+{#snippet labels()}
+	<div class="seg labels" role="group" aria-label="Label">
 		<button
 			class="btn"
 			data-size="small"
@@ -112,39 +111,41 @@
 			</button>
 		{/each}
 	</div>
+{/snippet}
 
-	{#if directory.communities.length > 1}
-		<div class="seg" role="group" aria-label="Community">
-			{#each directory.communities as name (name)}
-				<button
-					class="btn letter"
-					data-size="small"
-					type="button"
-					aria-pressed={letter === name}
-					aria-label="Community {name}"
-					title="Community {name}, as drawn on the map"
-					style:--c={communityColor(directory, name)}
-					onclick={() => (community = letter === name ? '' : name)}
-				>
-					<i aria-hidden="true"></i>{name}
-				</button>
-			{/each}
-		</div>
-		{#if letter && parts.length}
-			<label class="part">
-				<span class="sr-only">Part of community {letter}</span>
-				<select class="field" bind:value={community}>
-					<option value={letter}>All of {letter}</option>
-					{#each parts as group (group.name)}
-						<option value={group.name}>
-							{group.level > 1 ? '\u00a0\u00a0\u00a0' : ''}{group.name} · {group.size}
-						</option>
-					{/each}
-				</select>
-			</label>
-		{/if}
+{#snippet communities()}
+	<div class="seg" role="group" aria-label="Community">
+		{#each directory.communities as name (name)}
+			<button
+				class="btn letter"
+				data-size="small"
+				type="button"
+				aria-pressed={letter === name}
+				aria-label="Community {name}"
+				title="Community {name}, as drawn on the map"
+				style:--c={communityColor(directory, name)}
+				onclick={() => (community = letter === name ? '' : name)}
+			>
+				<i aria-hidden="true"></i>{name}
+			</button>
+		{/each}
+	</div>
+	{#if letter && parts.length}
+		<label class="part">
+			<span class="sr-only">Part of community {letter}</span>
+			<select class="field" bind:value={community}>
+				<option value={letter}>All of {letter}</option>
+				{#each parts as group (group.name)}
+					<option value={group.name}>
+						{group.level > 1 ? '\u00a0\u00a0\u00a0' : ''}{group.name} · {group.size}
+					</option>
+				{/each}
+			</select>
+		</label>
 	{/if}
+{/snippet}
 
+{#snippet ordering()}
 	<label class="order">
 		<span class="sr-only">Order</span>
 		<select class="field" bind:value={order}>
@@ -153,7 +154,103 @@
 			<option value="mutuals">Most mutuals here</option>
 		</select>
 	</label>
+{/snippet}
+
+<div class="tools">
+	<label class="find">
+		<span class="sr-only">Find someone by name or handle</span>
+		<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+			<circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+			<path
+				d="m10.5 10.5 3.5 3.5"
+				stroke="currentColor"
+				stroke-width="1.5"
+				stroke-linecap="round"
+			/>
+		</svg>
+		<input
+			class="field"
+			type="search"
+			placeholder="Find someone by name or handle"
+			bind:this={field}
+			bind:value={query}
+		/>
+	</label>
+
+	{#if !display.phone}
+		{@render labels()}
+		{#if directory.communities.length > 1}{@render communities()}{/if}
+		{@render ordering()}
+	{/if}
 </div>
+
+{#if display.phone}
+	<DockTools label="Directory tools">
+		<button
+			class="btn to-find"
+			data-size="small"
+			data-on={query.trim() ? '' : undefined}
+			type="button"
+			onclick={toFind}
+		>
+			<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+				<circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+				<path
+					d="m10.5 10.5 3.5 3.5"
+					stroke="currentColor"
+					stroke-width="1.5"
+					stroke-linecap="round"
+				/>
+			</svg>
+			<span>{query.trim() ? `“${query.trim()}”` : 'Find someone'}</span>
+		</button>
+		<button
+			class="btn to-filter"
+			data-size="small"
+			data-on={filtering ? '' : undefined}
+			type="button"
+			popovertarget="{uid}-filter"
+		>
+			<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+				<path
+					d="M4 7h9M19 7h1M4 17h1M11 17h9"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+					stroke-linecap="round"
+				/>
+				<circle cx="16" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="2" />
+				<circle cx="8" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="2" />
+			</svg>
+			Filter
+			{#if filtering}<span class="n mono">{filtering}</span>{/if}
+		</button>
+	</DockTools>
+
+	<div id="{uid}-filter" class="rise filter" popover>
+		<div class="filter-head">
+			<h2>Filter and order</h2>
+			<button
+				class="btn"
+				data-size="small"
+				data-kind="quiet"
+				type="button"
+				popovertarget="{uid}-filter"
+				popovertargetaction="hide"
+			>
+				Done
+			</button>
+		</div>
+		<h3>Label</h3>
+		{@render labels()}
+		{#if directory.communities.length > 1}
+			<h3>Community, as drawn on the map</h3>
+			{@render communities()}
+		{/if}
+		<h3>Order</h3>
+		{@render ordering()}
+	</div>
+{/if}
 
 <p class="tally mono" role="status">
 	{#if narrowed}
@@ -274,8 +371,79 @@
 			max-width: none;
 		}
 
+		/* The labels take a row of their own, and a second where one is too narrow. */
+		.labels {
+			flex: 1 1 100%;
+			flex-wrap: wrap;
+		}
+
+		.labels .btn {
+			flex: 1 1 auto;
+			padding-inline: 6px;
+		}
+
 		.order {
+			flex: 1 1 auto;
 			margin-left: 0;
+		}
+
+		.order select,
+		.part select {
+			width: 100%;
+		}
+
+		/* On the dock: a button with the look of the field it goes to, and one for the filters. */
+		.to-find {
+			flex: 1 1 0;
+			justify-content: flex-start;
+			min-width: 0;
+			font-weight: 400;
+			color: var(--text-tertiary);
+		}
+
+		.to-find span {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+
+		.to-find[data-on] {
+			font-weight: 600;
+			color: var(--text-primary);
+		}
+
+		.to-filter {
+			flex: none;
+		}
+
+		.to-filter[data-on] {
+			color: var(--accent-soft-fg);
+			background: var(--accent-soft);
+			border-color: var(--accent-soft-border);
+		}
+
+		.to-filter[data-on] .n {
+			color: inherit;
+		}
+
+		.filter:popover-open {
+			display: grid;
+			gap: 8px;
+		}
+
+		.filter-head {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 12px;
+		}
+
+		.filter h2 {
+			font-size: 1.02rem;
+		}
+
+		.filter h3 {
+			margin: 6px 0 0;
 		}
 	}
 </style>

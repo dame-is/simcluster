@@ -30,7 +30,8 @@
 		gap: 16px;
 		place-content: center;
 		justify-items: center;
-		min-height: calc(100dvh - var(--header-h));
+		min-height: calc(100dvh - var(--chrome-h));
+		margin-top: var(--inset-top);
 		padding: var(--page-edge);
 		text-align: center;
 	}

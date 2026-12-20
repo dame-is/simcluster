@@ -3,7 +3,10 @@
 	import { hostOf, safeUrl } from '#lib/data/text.ts';
 	import { roomById } from '#lib/rooms.ts';
 	import Byline from '#lib/ui/Byline.svelte';
+	import Compose from '#lib/ui/Compose.svelte';
+	import DockTools from '#lib/ui/DockTools.svelte';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
+	import { display } from '#lib/ui/screen.svelte.ts';
 
 	const room = roomById('lab')!;
 
@@ -19,35 +22,56 @@
 	let about = $state('');
 	const linkOk = $derived(safeUrl(url) !== null);
 
+	let compose = $state<ReturnType<typeof Compose>>();
+
 	function add(event: SubmitEvent) {
 		event.preventDefault();
-		if (store.addExperiment(title, about, url)) title = url = about = '';
+		if (!store.addExperiment(title, about, url)) return;
+		title = url = about = '';
+		compose?.close();
 	}
 </script>
 
 <RoomShell {room}>
 	<div class="lab">
 		<section aria-label="Experiments">
-			<div class="sort" role="group" aria-label="Order">
-				<button
-					class="btn"
-					data-size="small"
-					type="button"
-					aria-pressed={order === 'votes'}
-					onclick={() => (order = 'votes')}
-				>
-					Most upvoted
-				</button>
-				<button
-					class="btn"
-					data-size="small"
-					type="button"
-					aria-pressed={order === 'new'}
-					onclick={() => (order = 'new')}
-				>
-					Newest
-				</button>
-			</div>
+			<!-- On a phone these go to the dock, with the button that adds one. -->
+			<DockTools label="Lab tools">
+				<div class="sort" role="group" aria-label="Order">
+					<button
+						class="btn"
+						data-size="small"
+						type="button"
+						aria-pressed={order === 'votes'}
+						onclick={() => (order = 'votes')}
+					>
+						Most upvoted
+					</button>
+					<button
+						class="btn"
+						data-size="small"
+						type="button"
+						aria-pressed={order === 'new'}
+						onclick={() => (order = 'new')}
+					>
+						Newest
+					</button>
+				</div>
+				{#if display.phone}
+					<button
+						class="btn add"
+						data-size="small"
+						data-kind="primary"
+						type="button"
+						onclick={() => compose?.open()}
+					>
+						<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+							<path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8" />
+						</svg>
+						<span>Add <span class="more">yours</span></span>
+					</button>
+				{/if}
+			</DockTools>
 
 			<ul class="list">
 				{#each experiments as e (e.id)}
@@ -84,11 +108,13 @@
 			</ul>
 		</section>
 
-		<aside class="card form">
-			<h2>Add yours</h2>
-			<p class="small muted">
-				A prototype, a half-finished idea, a strange little page. Anything you made.
-			</p>
+		<Compose
+			bind:this={compose}
+			title="Add yours"
+			action="Add yours"
+			button={false}
+			note="A prototype, a half-finished idea, a strange little page. Anything you made."
+		>
 			{#if store.me}
 				<form onsubmit={add}>
 					<div>
@@ -120,7 +146,7 @@
 					</button>
 				</form>
 			{/if}
-		</aside>
+		</Compose>
 	</div>
 </RoomShell>
 
@@ -204,16 +230,6 @@
 		overflow-wrap: anywhere;
 	}
 
-	.form {
-		display: grid;
-		gap: 12px;
-		padding: 18px;
-	}
-
-	.form h2 {
-		font-size: 1.14rem;
-	}
-
 	form {
 		display: grid;
 		gap: 12px;
@@ -233,6 +249,31 @@
 		.lab {
 			grid-template-columns: minmax(0, 1fr);
 			gap: 16px;
+		}
+
+		/* On the dock: the order at one end, the button that adds one at the other. */
+		.sort {
+			height: auto;
+		}
+
+		.add {
+			margin-left: auto;
+		}
+
+		.add span {
+			white-space: nowrap;
+		}
+
+		.list .card {
+			gap: 12px;
+			padding: 12px 14px 12px 12px;
+		}
+	}
+
+	/* The narrowest phones have room for the one word. */
+	@media (max-width: 359px) {
+		.more {
+			display: none;
 		}
 	}
 </style>

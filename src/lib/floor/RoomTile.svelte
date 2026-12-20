@@ -158,7 +158,8 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 5px;
-		font-size: calc(14px * var(--mono-scale));
+		/* The floor sets --status-size where it is drawn small, so this stays readable there. */
+		font-size: calc(var(--status-size, 14px) * var(--mono-scale));
 		font-weight: 500;
 		color: var(--text-secondary);
 	}
