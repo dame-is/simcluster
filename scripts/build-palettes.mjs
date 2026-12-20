@@ -73,6 +73,21 @@ export const ROOMS = [
  */
 export const PALETTES = [
 	{
+		id: 'riso',
+		name: 'Riso',
+		ground: { h: 85, c: 1.8 },
+		inks: [
+			{ h: 263, c: 0.2, light: 6, dark: 6.2 },
+			{ h: 2, c: 0.24, light: 4.6, dark: 6.6 },
+			{ h: 88, c: 0.17, light: 3.1, dark: 11 },
+			{ h: 70, c: 0.025, light: 11, dark: 12.5 }
+		],
+		rooms: [0, 2, 1, 1, 2, 0, 1, 2, 0, 1, 3, 0, 3],
+		accent: 0,
+		danger: 1,
+		live: 0
+	},
+	{
 		id: 'triadic',
 		name: 'Triadic',
 		ground: { h: 285, c: 1 },

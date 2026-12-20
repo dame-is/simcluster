@@ -26,6 +26,7 @@
 						"type": "string",
 						"maxLength": 64,
 						"knownValues": [
+							"riso",
 							"triadic",
 							"complementary",
 							"analogous",

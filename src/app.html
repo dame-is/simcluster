@@ -17,12 +17,12 @@
 					(shade !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
 				root.dataset.theme = dark ? 'dark' : 'light';
 				var palette = localStorage.getItem('simcluster:palette');
-				var known = /^(triadic|complementary|analogous|mono|grayscale|contrast)$/;
+				var known = /^(riso|triadic|complementary|analogous|mono|grayscale|contrast)$/;
 				root.dataset.palette = known.test(palette)
 					? palette
 					: window.matchMedia('(prefers-contrast: more)').matches
 						? 'contrast'
-						: 'triadic';
+						: 'riso';
 			} catch (e) {}
 		</script>
 		<style>
@@ -40,16 +40,16 @@
 			 * written here are the default palette's, for when it is not.
 			 */
 			#splash {
-				--splash-1: var(--data-1, #6047d0);
-				--splash-2: var(--data-2, #b34800);
-				--splash-3: var(--data-3, #007f5b);
+				--splash-1: var(--data-1, #1c54cf);
+				--splash-2: var(--data-2, #d9006d);
+				--splash-3: var(--data-3, #ae8600);
 				position: fixed;
 				inset: 0;
 				z-index: 2000;
 				display: grid;
 				place-items: center;
-				color: var(--text-primary, #151423);
-				background: var(--bg-primary, #f5f5fa);
+				color: var(--text-primary, #1f1400);
+				background: var(--bg-primary, #f9f5ee);
 				/* Nothing under it can be pressed yet, and nothing should wait on it going. */
 				pointer-events: none;
 				opacity: 0;
@@ -57,11 +57,11 @@
 			}
 
 			[data-theme='dark'] #splash {
-				--splash-1: var(--data-1, #8e82ff);
-				--splash-2: var(--data-2, #f96d1a);
-				--splash-3: var(--data-3, #00b784);
-				color: var(--text-primary, #ececf5);
-				background: var(--bg-primary, #0e0e13);
+				--splash-1: var(--data-1, #588fff);
+				--splash-2: var(--data-2, #ff5c96);
+				--splash-3: var(--data-3, #f2bd00);
+				color: var(--text-primary, #f3ecdd);
+				background: var(--bg-primary, #130e04);
 			}
 
 			#splash svg {

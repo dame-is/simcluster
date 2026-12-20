@@ -10,8 +10,162 @@
  * one a page wears before either has run.
  */
 
-/* Triadic, light */
+/* Riso, light */
 :root,
+[data-palette='riso'] {
+	--bg-primary: #f9f5ee;
+	--bg-secondary: #f1ece1;
+	--bg-tertiary: #e9e1d2;
+	--bg-elevated: #ffffff;
+	--surface-subtle: #f5f0e7;
+	--text-primary: #1f1400;
+	--text-secondary: #4d3d1c;
+	--text-tertiary: #6d5f41;
+	--text-faint: #796e58;
+	--text-accent: #1f56d3;
+	--fill-primary: #1f1400;
+	--fill-primary-hover: #3f2d01;
+	--text-on-accent: #f9f5ee;
+	--border-subtle: rgba(31, 20, 0, 0.12);
+	--border-medium: rgba(31, 20, 0, 0.22);
+	--border-strong: rgba(31, 20, 0, 0.4);
+	--edge: 1px;
+	--accent-soft: #dce8ff;
+	--accent-soft-fg: #1f56d3;
+	--accent-soft-border: #a9c5f9;
+	--danger: #bd005f;
+	--danger-soft: rgba(189, 0, 95, 0.1);
+	--danger-border: rgba(189, 0, 95, 0.32);
+	--status-live: #1c54cf;
+	--go: #1c54cf;
+	--on-go: #ffffff;
+	--room-chat: #1c54cf;
+	--room-feed: #ae8600;
+	--room-listening: #d9006d;
+	--room-forum: #d9006d;
+	--room-map: #ae8600;
+	--room-lab: #1c54cf;
+	--room-arcade: #d9006d;
+	--room-icebreakers: #ae8600;
+	--room-polls: #1c54cf;
+	--room-directory: #d9006d;
+	--room-whiteboard: #3f3529;
+	--room-rainshare: #1c54cf;
+	--room-landmarks: #3f3529;
+	--on-room-chat: #ffffff;
+	--on-room-feed: #130e04;
+	--on-room-listening: #ffffff;
+	--on-room-forum: #ffffff;
+	--on-room-map: #130e04;
+	--on-room-lab: #ffffff;
+	--on-room-arcade: #ffffff;
+	--on-room-icebreakers: #130e04;
+	--on-room-polls: #ffffff;
+	--on-room-directory: #ffffff;
+	--on-room-whiteboard: #ffffff;
+	--on-room-rainshare: #ffffff;
+	--on-room-landmarks: #ffffff;
+	--tile-mix: 11%;
+	--tile-edge-mix: 68%;
+	--tile-edge-base: var(--bg-primary);
+	--name-mix: 55%;
+	--note-mix: 30%;
+	--data-1: #1c54cf;
+	--data-2: #d9006d;
+	--data-3: #ae8600;
+	--data-4: #3f3529;
+	--on-data-1: #ffffff;
+	--on-data-2: #ffffff;
+	--on-data-3: #130e04;
+	--on-data-4: #ffffff;
+	--data-muted: #8f836c;
+	--grid-line: rgba(31, 87, 211, 0.09);
+	--grid-line-strong: rgba(31, 87, 211, 0.2);
+	--grid-rgb: 31, 87, 211;
+	--grid-alpha: 0.09;
+	--shadow-pop: 0 12px 32px rgba(31, 20, 0, 0.16);
+	--shadow-tool: 0 1px 2px rgba(31, 20, 0, 0.07), 0 4px 14px rgba(31, 20, 0, 0.09);
+	color-scheme: light;
+}
+
+/* Riso, dark */
+[data-palette='riso'][data-theme='dark'] {
+	--bg-primary: #130e04;
+	--bg-secondary: #1c1506;
+	--bg-tertiary: #2c210a;
+	--bg-elevated: #1f1705;
+	--surface-subtle: #171105;
+	--text-primary: #f3ecdd;
+	--text-secondary: #cfc3aa;
+	--text-tertiary: #a59779;
+	--text-faint: #8c816a;
+	--text-accent: #72a2ff;
+	--fill-primary: #f3ecdd;
+	--fill-primary-hover: #ffffff;
+	--text-on-accent: #130e04;
+	--border-subtle: rgba(243, 236, 221, 0.1);
+	--border-medium: rgba(243, 236, 221, 0.18);
+	--border-strong: rgba(243, 236, 221, 0.36);
+	--edge: 1px;
+	--accent-soft: rgba(114, 162, 255, 0.16);
+	--accent-soft-fg: #c3d8ff;
+	--accent-soft-border: rgba(114, 162, 255, 0.42);
+	--danger: #ff75a1;
+	--danger-soft: rgba(255, 117, 161, 0.14);
+	--danger-border: rgba(255, 117, 161, 0.42);
+	--status-live: #588fff;
+	--go: #588fff;
+	--on-go: #130e04;
+	--room-chat: #588fff;
+	--room-feed: #f2bd00;
+	--room-listening: #ff5c96;
+	--room-forum: #ff5c96;
+	--room-map: #f2bd00;
+	--room-lab: #588fff;
+	--room-arcade: #ff5c96;
+	--room-icebreakers: #f2bd00;
+	--room-polls: #588fff;
+	--room-directory: #ff5c96;
+	--room-whiteboard: #dccfc0;
+	--room-rainshare: #588fff;
+	--room-landmarks: #dccfc0;
+	--on-room-chat: #130e04;
+	--on-room-feed: #130e04;
+	--on-room-listening: #130e04;
+	--on-room-forum: #130e04;
+	--on-room-map: #130e04;
+	--on-room-lab: #130e04;
+	--on-room-arcade: #130e04;
+	--on-room-icebreakers: #130e04;
+	--on-room-polls: #130e04;
+	--on-room-directory: #130e04;
+	--on-room-whiteboard: #130e04;
+	--on-room-rainshare: #130e04;
+	--on-room-landmarks: #130e04;
+	--tile-mix: 14%;
+	--tile-edge-mix: 58%;
+	--tile-edge-base: var(--bg-primary);
+	--name-mix: 70%;
+	--note-mix: 26%;
+	--data-1: #588fff;
+	--data-2: #ff5c96;
+	--data-3: #f2bd00;
+	--data-4: #dccfc0;
+	--on-data-1: #130e04;
+	--on-data-2: #130e04;
+	--on-data-3: #130e04;
+	--on-data-4: #130e04;
+	--data-muted: #7c715b;
+	--grid-line: rgba(116, 162, 255, 0.07);
+	--grid-line-strong: rgba(116, 162, 255, 0.15);
+	--grid-rgb: 116, 162, 255;
+	--grid-alpha: 0.07;
+	--shadow-pop: 0 14px 40px rgba(0, 0, 0, 0.55);
+	--shadow-tool: 0 1px 2px rgba(0, 0, 0, 0.5), 0 4px 14px rgba(0, 0, 0, 0.36);
+	color-scheme: dark;
+}
+
+/* Triadic, light */
 [data-palette='triadic'] {
 	--bg-primary: #f5f5fa;
 	--bg-secondary: #ececf2;
