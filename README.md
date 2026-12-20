@@ -236,7 +236,7 @@ Before you open a pull request, run `npm run check`, `npm test` and `npm run lin
 
 ## What inspired it
 
-The site was inspired in part by old-school websites and hangouts, and by newer takes on them. Among the newer ones are [Plot](https://plot.place), a living room for creative inquiry in Chinatown, Los Angeles, and [playhtml](https://playhtml.fun), a library that makes the parts of a web page live and shared, so that what one visitor changes stays changed for the next.
+The site was inspired in part by old-school websites and hangouts such as Neopets, RuneScape and Club Penguin, and by newer takes on them. Among the newer ones are [Plot](https://plot.place), a living room for creative inquiry in Chinatown, Los Angeles, and [playhtml](https://playhtml.fun), a library that makes the parts of a web page live and shared, so that what one visitor changes stays changed for the next.
 
 ## Where the Map came from
 
