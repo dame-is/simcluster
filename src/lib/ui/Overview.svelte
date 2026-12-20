@@ -8,6 +8,8 @@
 	import { composer } from '#lib/bluesky/composer.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
+	import { promptOfDay } from '#lib/data/prompts.ts';
+	import { store } from '#lib/data/store.svelte.ts';
 	import { HOME_NAME, PAGES, placeFor, type Up } from '#lib/place.ts';
 	import { ROOMS, roomById, subColor, subroomsOf } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
@@ -73,7 +75,14 @@
 	let byKeys = false;
 	let downOnVeil = false;
 
-	const place = $derived(placeFor(page.url.pathname, page.url.search, clock.now));
+	const place = $derived(
+		placeFor(
+			page.url.pathname,
+			page.url.search,
+			clock.now,
+			promptOfDay(clock.now, store.db.questions).id
+		)
+	);
 	const now = $derived(access());
 	const people = $derived(presence.people);
 	const groupName = $derived(group.face?.displayName ?? SITE_NAME);

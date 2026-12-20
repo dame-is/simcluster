@@ -13,6 +13,7 @@ describe('placeFor', () => {
 		for (const path of [
 			'/chat',
 			'/forum',
+			'/polls',
 			'/map',
 			'/lab',
 			'/arcade',
@@ -45,6 +46,10 @@ describe('placeFor', () => {
 
 	it('goes up to the room from what is open inside it', () => {
 		expect(placeFor('/forum', '?thread=abc').up).toEqual({ href: '/forum', label: 'All threads' });
+		expect(placeFor('/polls', '?poll=did:plc:abc/3k2').up).toEqual({
+			href: '/polls',
+			label: 'All polls'
+		});
 		expect(placeFor('/feed', '?post=did:plc:abc/3k2').up).toEqual({
 			href: '/feed',
 			label: 'The feed'
@@ -71,6 +76,14 @@ describe('placeFor', () => {
 		});
 		expect(placeFor('/icebreakers', `?q=${today.id}`, NOW).up?.href).toBe('/');
 		expect(placeFor('/icebreakers', '', NOW).up?.href).toBe('/');
+	});
+
+	it('takes today’s icebreaker from the rooms when they say which it is', () => {
+		const theirs = 'did:plc:bo/3lcbo2222222a';
+		expect(placeFor('/icebreakers', `?q=${theirs}`, NOW, theirs).up?.href).toBe('/');
+		expect(placeFor('/icebreakers', `?q=${promptOfDay(NOW).id}`, NOW, theirs).up?.href).toBe(
+			'/icebreakers'
+		);
 	});
 
 	it('does not read the map’s picked account as a level down', () => {

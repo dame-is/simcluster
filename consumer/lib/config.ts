@@ -1,0 +1,76 @@
+/**
+ * Settings, from the environment. Only the first two are needed; the rest
+ * have defaults. consumer/.env.example lists them all.
+ */
+
+import { fileURLToPath } from 'node:url';
+import { readCollections } from './collections.ts';
+import { HOSTS } from './jetstream.ts';
+
+export type Config = {
+	/** The Data API's address: SUPABASE_URL + /rest/v1, or SUPABASE_REST_URL as given (a local PostgREST). */
+	restUrl: string;
+	/** The service role key (legacy JWT) or a secret key (sb_secret_…). */
+	key: string;
+	schema: string;
+	hosts: string[];
+	/** The collections kept: names, or prefixes ending in .* (collections.ts). */
+	collections: string[];
+	/** The labeler whose labels say who is in the cluster. */
+	labeler: string;
+	/** Where the saved graph is, for the accounts' communities. */
+	graphFile: string;
+	/** An account outside the cluster goes in orbit when at least this many members follow it. */
+	orbitMin: number;
+	/** The UTC hour the daily read of follows and blocks starts. */
+	reconcileHour: number;
+	/** With no stored cursor, how far back the stream starts (Jetstream keeps about 36 hours). */
+	startHours: number;
+	/** How many days of records the first backfill reads. */
+	backfillDays: number;
+	/** Accounts read at once by the backfill and the daily read. */
+	concurrency: number;
+	appview: string;
+	plc: string;
+	logLevel: string;
+};
+
+const DEFAULT_LABELER = 'did:plc:oz2totnf4oo4sj3n7yxvot57'; // mods.ver.ooo
+const DEFAULT_GRAPH = fileURLToPath(new URL('../../static/graph/simcluster.json', import.meta.url));
+
+function number(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
+	const raw = env[name];
+	if (raw === undefined || raw === '') return fallback;
+	const n = Number(raw);
+	if (!Number.isFinite(n)) throw new Error(`${name} should be a number, not ${raw}`);
+	return n;
+}
+
+export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
+	const url = env.SUPABASE_URL?.trim().replace(/\/+$/, '');
+	const rest = env.SUPABASE_REST_URL?.trim().replace(/\/+$/, '');
+	const key = (env.SUPABASE_SERVICE_ROLE_KEY ?? env.SUPABASE_SECRET_KEY)?.trim();
+	if (!rest && !url)
+		throw new Error('Set SUPABASE_URL (or SUPABASE_REST_URL for a local PostgREST).');
+	if (!key) throw new Error('Set SUPABASE_SERVICE_ROLE_KEY (or SUPABASE_SECRET_KEY).');
+	return {
+		restUrl: rest || `${url}/rest/v1`,
+		key,
+		schema: env.SIMCLUSTER_SCHEMA?.trim() || 'simcluster',
+		hosts:
+			env.JETSTREAM_HOSTS?.split(',')
+				.map((h) => h.trim())
+				.filter(Boolean) ?? HOSTS,
+		collections: readCollections(env.COLLECTIONS),
+		labeler: env.LABELER_DID?.trim() || DEFAULT_LABELER,
+		graphFile: env.GRAPH_FILE?.trim() || DEFAULT_GRAPH,
+		orbitMin: number(env, 'ORBIT_MIN', 50),
+		reconcileHour: number(env, 'RECONCILE_HOUR_UTC', 4),
+		startHours: number(env, 'START_HOURS_BACK', 36),
+		backfillDays: number(env, 'BACKFILL_DAYS', 7),
+		concurrency: number(env, 'CONCURRENCY', 8),
+		appview: env.APPVIEW_URL?.trim().replace(/\/+$/, '') || 'https://public.api.bsky.app',
+		plc: env.PLC_URL?.trim().replace(/\/+$/, '') || 'https://plc.directory',
+		logLevel: env.LOG_LEVEL?.trim() || 'info'
+	};
+}

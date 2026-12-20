@@ -64,7 +64,7 @@
 
 	/** What signing in always asks for, as the help below lists it. */
 	const NEEDED = [
-		'Read and write in the group’s rooms, as you',
+		'Read and write in the group’s rooms and its Rainshare board, as you',
 		'Keep your settings for this site in a private space in your account',
 		'Join, confirm or leave groups for you, and see where you stand in them',
 		'Send reports and appeals to a group’s moderators',
@@ -476,7 +476,7 @@
 			<div>
 				<h3>{SITE_NAME} can</h3>
 				<ul class="yes">
-					<li>Read and write in the group’s rooms, as you</li>
+					<li>Read and write in the group’s rooms and its Rainshare board, as you</li>
 					<li>
 						Keep your settings for this site in a private space in your account, so your devices
 						share them

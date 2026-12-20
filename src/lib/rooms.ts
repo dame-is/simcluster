@@ -10,11 +10,11 @@
  *
  * There is one floor, for every window. The rooms are set round the mark
  * like the sails of a windmill, with the feed and the listening room down
- * one side. A window wide
- * enough shows the whole of it. A phone shows the part round the mark, at a
- * size that can be read and pressed, and the rest is a drag away
- * (src/lib/floor/Floor.svelte). Add a room here and it shows up on the floor
- * and in the lists of places; it still needs its page under src/routes/.
+ * one side. A window wide enough shows the whole of it. A phone shows the
+ * part round the mark, at a size that can be read and pressed, and the rest
+ * is a drag away (src/lib/floor/Floor.svelte). Add a room here and it shows
+ * up on the floor and in the lists of places; it still needs its page under
+ * src/routes/.
  *
  * One room has rooms inside it: Landmarks, which holds the cluster's own
  * institutions (SUBROOMS below). They are drawn inside its tile on the floor
@@ -29,9 +29,11 @@ export type RoomId =
 	| 'lab'
 	| 'arcade'
 	| 'icebreakers'
+	| 'polls'
 	| 'map'
 	| 'directory'
 	| 'whiteboard'
+	| 'rainshare'
 	| 'landmarks';
 
 /** A rectangle on the floor's grid, in cells from the top left. */
@@ -48,7 +50,13 @@ export type Room = {
 	/** The room's colour, and the colour of what is written on it: tokens every palette sets (src/palettes.css). */
 	color: string;
 	on: string;
-	/** Whether what people do here is kept in the group’s rooms space (the Feed, Map, Directory and Landmarks read public data instead). */
+	/**
+	 * Whether what people do here is kept in the group’s rooms space (the
+	 * Feed, Map, Directory and Landmarks read public data instead). Rainshare
+	 * keeps its asks in a space of its own, the group’s Rainshare board
+	 * (src/lib/rainshare/), so it says false here and reports on that space
+	 * itself; it is still for members only, because it is not in OPEN_ROOMS.
+	 */
 	keeps: boolean;
 	/** Where it is on the floor. */
 	cells: Cells;
@@ -76,7 +84,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-feed)',
 		on: 'var(--on-room-feed)',
 		keeps: false,
-		cells: { x: 1, y: 7, w: 6, h: 7 }
+		cells: { x: 1, y: 7, w: 6, h: 9 }
 	},
 	{
 		id: 'listening',
@@ -88,7 +96,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-listening)',
 		on: 'var(--on-room-listening)',
 		keeps: false,
-		cells: { x: 1, y: 15, w: 6, h: 6 }
+		cells: { x: 1, y: 17, w: 6, h: 4 }
 	},
 	{
 		id: 'forum',
@@ -110,7 +118,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-map)',
 		on: 'var(--on-room-map)',
 		keeps: false,
-		cells: { x: 22, y: 1, w: 13, h: 8 }
+		cells: { x: 22, y: 1, w: 6, h: 8 }
 	},
 	{
 		id: 'lab',
@@ -133,7 +141,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-arcade)',
 		on: 'var(--on-room-arcade)',
 		keeps: true,
-		cells: { x: 8, y: 7, w: 6, h: 7 }
+		cells: { x: 8, y: 7, w: 6, h: 4 }
 	},
 	{
 		id: 'icebreakers',
@@ -144,7 +152,18 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-icebreakers)',
 		on: 'var(--on-room-icebreakers)',
 		keeps: true,
-		cells: { x: 8, y: 15, w: 6, h: 6 }
+		cells: { x: 8, y: 17, w: 6, h: 4 }
+	},
+	{
+		id: 'polls',
+		name: 'Polls',
+		path: '/polls',
+		blurb: 'Put a question to the group and see where everyone lands. Vote, then talk it over.',
+		doing: 'voting',
+		color: 'var(--room-polls)',
+		on: 'var(--on-room-polls)',
+		keeps: true,
+		cells: { x: 8, y: 12, w: 6, h: 4 }
 	},
 	{
 		id: 'directory',
@@ -167,6 +186,18 @@ export const ROOMS: Room[] = [
 		on: 'var(--on-room-whiteboard)',
 		keeps: true,
 		cells: { x: 15, y: 16, w: 9, h: 5 }
+	},
+	{
+		id: 'rainshare',
+		name: 'Rainshare',
+		path: '/rainshare',
+		blurb:
+			'Things members want made or need a hand with. Point your agent at one and send a pull request.',
+		doing: 'helping',
+		color: 'var(--room-rainshare)',
+		on: 'var(--on-room-rainshare)',
+		keeps: false,
+		cells: { x: 29, y: 1, w: 6, h: 8 }
 	},
 	{
 		id: 'landmarks',
@@ -264,8 +295,9 @@ export function subroomForPath(pathname: string): Subroom | null {
  * publish), not from the
  * group's rooms space, so there is nothing in them to keep from visitors.
  * Every other room is for members, and the group's host enforces that by
- * letting nobody else read the space their writing is kept in. Listing a
- * room that keeps writing here does nothing.
+ * letting nobody else read the space their writing is kept in (for
+ * Rainshare, the group's Rainshare board). Listing a room that keeps writing
+ * here does nothing.
  */
 export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>([
 	'feed',

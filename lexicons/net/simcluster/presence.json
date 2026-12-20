@@ -19,12 +19,14 @@
 							"feed",
 							"listening",
 							"forum",
+							"polls",
 							"map",
 							"lab",
 							"arcade",
 							"icebreakers",
 							"directory",
 							"whiteboard",
+							"rainshare",
 							"landmarks"
 						]
 					},

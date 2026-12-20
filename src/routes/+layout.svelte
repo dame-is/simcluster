@@ -12,6 +12,7 @@
 	import MiniPlayer from '#lib/listening/MiniPlayer.svelte';
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
+	import { rainshare } from '#lib/rainshare/rainshare.svelte.ts';
 	import { roomForPath } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
 	import Arrival from '#lib/ui/Arrival.svelte';
@@ -70,6 +71,13 @@
 		const session = account.session;
 		const member = group.isMember;
 		untrack(() => void store.connect(session, member, { mayShow: () => settings.mayShow() }));
+	});
+
+	// The Rainshare board, opened in its room, is shut again on signing out.
+	$effect(() => {
+		const session = account.session;
+		const member = group.isMember;
+		untrack(() => rainshare.keep(session, member));
 	});
 
 	// The shared rooms hear where this tab is, and look for news more often in the chat and at the whiteboard.
