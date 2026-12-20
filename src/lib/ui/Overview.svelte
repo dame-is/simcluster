@@ -10,7 +10,7 @@
 	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
 	import { promptOfDay } from '#lib/data/prompts.ts';
 	import { store } from '#lib/data/store.svelte.ts';
-	import { HOME_NAME, PAGES, placeFor, type Up } from '#lib/place.ts';
+	import { ABOUT, HOME_NAME, PAGES, placeFor, type Up } from '#lib/place.ts';
 	import { ROOMS, roomById, subColor, subroomsOf } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
 	import { SITE_LINE, SITE_NAME } from '#lib/site.ts';
@@ -37,7 +37,7 @@
 	 * or a button as well, so it can be pressed.
 	 */
 
-	type Href = Up['href'] | (typeof PAGES)[number]['path'];
+	type Href = Up['href'] | typeof ABOUT.path | (typeof PAGES)[number]['path'];
 
 	type Item = Entry & {
 		id: string;
@@ -99,6 +99,15 @@
 				href: '/',
 				here: !place.up,
 				count: people.length
+			},
+			// What the simcluster is: first after Home, where someone new looks.
+			{
+				id: ABOUT.path,
+				kind: 'page',
+				label: ABOUT.name,
+				words: 'what is the simcluster help how it works info information',
+				href: ABOUT.path,
+				here: page.url.pathname.startsWith(ABOUT.path)
 			}
 		];
 		for (const room of ROOMS) {
@@ -128,7 +137,6 @@
 			}
 		}
 		const words: Record<string, string> = {
-			'/about': 'what is the simcluster help how it works',
 			'/notifications': 'announcements bell alerts inbox replies mentions bluesky'
 		};
 		for (const p of PAGES) {
@@ -328,6 +336,17 @@
 						stroke-width="1.5"
 						stroke-linejoin="round"
 					/>
+				{:else if item.id === '/settings'}
+					<!-- Two sliders, so that the circled i stays About's alone. -->
+					<path
+						d="M2.5 4.5h6m4 0h1M2.5 11.5h1m4 0h6"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.5"
+						stroke-linecap="round"
+					/>
+					<circle cx="10.5" cy="4.5" r="2" fill="none" stroke="currentColor" stroke-width="1.5" />
+					<circle cx="5.5" cy="11.5" r="2" fill="none" stroke="currentColor" stroke-width="1.5" />
 				{:else if item.kind === 'page'}
 					<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" />
 					<path
