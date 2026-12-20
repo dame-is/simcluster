@@ -6,21 +6,26 @@ import {
 	ANNOUNCEMENT,
 	DECLARATION,
 	DECLARE_SCOPES,
+	FOLLOW_SCOPES,
 	NOTIFY_METHOD,
 	NOTIFY_SCOPES,
 	OPTOUT,
 	OPTOUT_SCOPES,
 	POST_SCOPE,
+	REACT_SCOPES,
 	SCOPE,
 	SCOPES
 } from './config.ts';
 import {
+	asksFor,
 	grants,
 	grantsAnnouncing,
 	grantsDeclaring,
+	grantsFollowing,
 	grantsNotifying,
 	grantsOptingOut,
 	grantsPosting,
+	grantsReacting,
 	grantsRpc
 } from './scope.ts';
 
@@ -169,5 +174,57 @@ describe('the Crossings opt-out permission', () => {
 	it('names the record the consumer watches for', async () => {
 		const { OPTOUT: watched } = await import('../../../consumer/lib/collections.ts');
 		expect(OPTOUT).toBe(watched);
+	});
+});
+
+describe('the Bluesky permissions signing in may leave out', () => {
+	/** What signing in asked for before liking, reposting, following and blocking could be left out. */
+	const BEFORE = [...SCOPES, ...REACT_SCOPES, ...FOLLOW_SCOPES].join(' ');
+
+	it('are not part of what signing in always asks for', () => {
+		expect(SCOPE).not.toContain('app.bsky');
+		for (const scope of [...REACT_SCOPES, ...FOLLOW_SCOPES]) expect(SCOPES).not.toContain(scope);
+	});
+
+	it('are in the client metadata', () => {
+		const all = ALL_SCOPE.split(' ');
+		for (const scope of [...REACT_SCOPES, ...FOLLOW_SCOPES]) expect(all).toContain(scope);
+	});
+
+	it('read as granted from what asking for each asks for, and not from the other', () => {
+		expect(grantsReacting([SCOPE, ...REACT_SCOPES].join(' '))).toBe(true);
+		expect(grantsReacting([SCOPE, ...FOLLOW_SCOPES].join(' '))).toBe(false);
+		expect(grantsFollowing([SCOPE, ...FOLLOW_SCOPES].join(' '))).toBe(true);
+		expect(grantsFollowing([SCOPE, ...REACT_SCOPES].join(' '))).toBe(false);
+		expect(grantsReacting(SCOPE)).toBe(false);
+		expect(grantsFollowing(POST_SCOPE)).toBe(false);
+	});
+
+	it('read as granted for a sign-in from before they were optional', () => {
+		expect(grantsReacting(BEFORE)).toBe(true);
+		expect(grantsFollowing(BEFORE)).toBe(true);
+		expect(grantsReacting('atproto transition:generic')).toBe(true);
+	});
+
+	it('need every part: liking without reading posts as the person is no', () => {
+		const likes = REACT_SCOPES.filter((scope) => scope.startsWith('repo:'));
+		expect(grantsReacting([SCOPE, ...likes].join(' '))).toBe(false);
+		const graph = FOLLOW_SCOPES.filter((scope) => scope.startsWith('repo:'));
+		expect(grantsFollowing([SCOPE, ...graph].join(' '))).toBe(false);
+	});
+});
+
+describe('asksFor', () => {
+	it('is yes when a sign-in asked for all that signing in asks for now, or more', () => {
+		expect(asksFor(SCOPE, SCOPES)).toBe(true);
+		expect(asksFor(POST_SCOPE, SCOPES)).toBe(true);
+		// So nobody who signed in before the Bluesky parts were optional is sent back to sign in.
+		expect(asksFor([...SCOPES, ...REACT_SCOPES, ...FOLLOW_SCOPES].join(' '), SCOPES)).toBe(true);
+	});
+
+	it('is no when signing in now asks for something it didn’t', () => {
+		expect(asksFor(SCOPES.slice(1).join(' '), SCOPES)).toBe(false);
+		expect(asksFor('', SCOPES)).toBe(false);
+		expect(asksFor(undefined, SCOPES)).toBe(false);
 	});
 });

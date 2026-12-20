@@ -2,14 +2,24 @@
  * Reading what a sign-in was granted. A person's server answers each sign-in
  * with the scopes it granted (https://atproto.com/specs/permission), and the
  * site asks that answer about the things it asks for only when they are
- * wanted: may this sign-in make, edit and delete Bluesky posts? May it
- * publish the person's Aturi declaration? May it post an announcement, and
- * read their Bluesky notifications? May it opt them out of Crossings, and
- * back in?
+ * wanted: may this sign-in make, edit and delete Bluesky posts? Like and
+ * repost from the Feed? Follow and block? May it publish the person's Aturi
+ * declaration? May it post an announcement, and read their Bluesky
+ * notifications? May it opt them out of Crossings, and back in?
  * Pure, so it can be tested.
  */
 
-import { ANNOUNCEMENT, APPVIEW_AUDIENCE, DECLARATION, NOTIFY_METHOD, OPTOUT } from './config.ts';
+import {
+	ANNOUNCEMENT,
+	APPVIEW_AUDIENCE,
+	APPVIEW_METHODS,
+	BLUESKY,
+	BSKY_METHODS,
+	DECLARATION,
+	GRAPH,
+	NOTIFY_METHOD,
+	OPTOUT
+} from './config.ts';
 
 const POST = 'app.bsky.feed.post';
 
@@ -102,3 +112,35 @@ export const grantsNotifying = (granted: string | null | undefined) =>
 /** Whether a sign-in may opt the person out of Crossings and back in: make the record, and delete it. */
 export const grantsOptingOut = (granted: string | null | undefined) =>
 	grants(granted, 'create', OPTOUT) && grants(granted, 'delete', OPTOUT);
+
+/**
+ * Whether a sign-in may like and repost from the Feed: make and delete
+ * likes and reposts, and read posts as the person sees them through their
+ * server, which is how the Feed knows what they have already liked.
+ */
+export const grantsReacting = (granted: string | null | undefined) =>
+	[BLUESKY.like, BLUESKY.repost].every(
+		(collection) => grants(granted, 'create', collection) && grants(granted, 'delete', collection)
+	) && APPVIEW_METHODS.every((nsid) => grantsRpc(granted, nsid, APPVIEW_AUDIENCE));
+
+/**
+ * Whether a sign-in may follow and block: make and delete both kinds of
+ * record, and read a profile as the person sees it, for who they know in
+ * common with an account.
+ */
+export const grantsFollowing = (granted: string | null | undefined) =>
+	Object.values(GRAPH).every(
+		(collection) => grants(granted, 'create', collection) && grants(granted, 'delete', collection)
+	) && Object.values(BSKY_METHODS).every((nsid) => grantsRpc(granted, nsid, APPVIEW_AUDIENCE));
+
+/**
+ * Whether `asked`, the space-separated scopes a sign-in asked for, takes in
+ * every one of `wanted`. A sign-in that asked for more than signing in asks
+ * for now (as those from before the Bluesky parts were made optional did)
+ * still has all it needs; one that asked for less is from before the site
+ * wanted something, and has to sign in again.
+ */
+export function asksFor(asked: string | null | undefined, wanted: readonly string[]): boolean {
+	const had = new Set((asked ?? '').split(/\s+/).filter(Boolean));
+	return wanted.every((scope) => had.has(scope));
+}
