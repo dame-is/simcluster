@@ -7,6 +7,7 @@ const standing = (over: Partial<Standing> = {}): Standing => ({
 	confirmed: false,
 	roles: [],
 	actions: [],
+	labelSpaces: [],
 	request: null,
 	...over
 });

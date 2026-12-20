@@ -25,7 +25,8 @@ export type GroupFace = {
 	description?: string;
 	joinPolicy?: JoinPolicy;
 	memberCount?: number;
-	rules: { title: string; text?: string }[];
+	/** The group's rules. `uri` is the rule's own record, if the host gave it: a report cites a rule by it. */
+	rules: { title: string; text?: string; uri?: string }[];
 };
 
 export type Standing = {
@@ -35,6 +36,8 @@ export type Standing = {
 	roles: string[];
 	/** What their roles let them do as the group, in the host's words (admit, invite, space.create…). */
 	actions: string[];
+	/** The group's spaces their roles let them label in, by URI (the rooms, say): empty for most members. */
+	labelSpaces: string[];
 	/** Their waiting request to join, if they made one. */
 	request: { createdAt: string; message?: string } | null;
 };
@@ -70,7 +73,10 @@ export function readFace(answer: unknown): GroupFace | null {
 				: undefined,
 		rules: (Array.isArray(g.rules) ? g.rules : []).flatMap((r) => {
 			const title = str(obj(r)?.title, 640);
-			return title ? [{ title, text: str(obj(r)?.text) }] : [];
+			const uri = str(obj(r)?.uri, 8192);
+			return title
+				? [{ title, text: str(obj(r)?.text), ...(uri?.startsWith('at://') ? { uri } : {}) }]
+				: [];
 		})
 	};
 }
@@ -86,6 +92,10 @@ export function readStanding(answer: unknown): Standing {
 		actions: (Array.isArray(viewer?.actions) ? viewer.actions : []).filter(
 			(a): a is string => typeof a === 'string'
 		),
+		labelSpaces: (Array.isArray(viewer?.labelSpaces) ? viewer.labelSpaces : []).flatMap((s) => {
+			const space = typeof s === 'string' ? s : obj(s)?.space;
+			return typeof space === 'string' ? [space] : [];
+		}),
 		request:
 			request && typeof request.createdAt === 'string'
 				? { createdAt: request.createdAt, message: str(request.message) }

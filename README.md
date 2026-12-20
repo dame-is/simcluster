@@ -30,7 +30,8 @@ The site is connected to atproto. The rooms that keep what people write (chat, f
 
 - **Sign-in** is atproto OAuth, in the browser, with any atproto account. The site never sees a password.
 - **Posting to Bluesky.** Signed in, the Post button among the site's tools opens a composer that counts, links, mentions and tags the way Bluesky does. A post can have up to four pictures with descriptions and content warnings, and a link card or an embedded post, feed, list or starter pack; several posts go out together as a thread. The composer can also reply, quote, edit a post within Bluesky's five-minute window, and delete; the Feed's Reply and Quote buttons and its "…" menu open it for those. Posts go into the person's own account. The sign-in screen has a box for the posting permission, which replying, quoting, editing and deleting from the Feed need too. It can be unticked, and then the site asks the first time someone posts or replies. Not yet tried with a real account, and Bluesky's handling of edits was read from its reference code, not confirmed in production. See [docs/atproto.md](docs/atproto.md#posting-to-bluesky).
-- **The group** is the Atmosphere Group `simcluster.net`, whose address on Canopy is `simcluster.canopy.site`. The Group page shows its profile and rules, and lets a signed-in person accept an invitation, confirm their membership or leave. Admins still run the group in Canopy's console.
+- **The group** is the Atmosphere Group `simcluster.net`, whose address on Canopy is `simcluster.canopy.site`. The Group page shows its profile and rules, and lets a signed-in person accept an invitation, confirm their membership or leave. Roles, rules and invitations are still run in Canopy's console.
+- **Moderation.** A member can report a line in the chat, a thread or reply in the forum, a poll or a comment on one, or an icebreaker answer, from the "…" beside it. The report goes to the group's host. Admins and moderators get a back room (`/backroom`, in the account menu) with the reports, what the group has hidden in the rooms, and the member list. Hiding something, resolving a report and putting a member out are done as the group: the admin or moderator signs in to the group's own account at canopy.site, which checks their roles, and they stay signed in as themselves in the rooms. Hiding writes a `!hide` label into the rooms space, and every member's browser leaves the labelled record out. As the group's roles stood on 20 December 2026, moderators can read and resolve reports and put members out, but can't hide things in the rooms; an admin can give the role that in Canopy's console. Not yet tried with real accounts or against canopy.site. See [docs/atproto.md](docs/atproto.md#moderation).
 - **Who gets in.** For now the group takes members by invitation, and the first invitations go to every account with the simcluster or simfriends label in the Directory. Signing in ends on a screen that says where you stand: an invitation to accept, which writes your confirmation into your own account and ends with your badge handed to you and the way in; no invitation yet, for a labelled account; or how to get one, for anyone else. A member who has confirmed goes straight in. `docs/atproto.md` maps every case.
 - **Rainshare**: for a member, asks, the notes that someone is on one, pull requests turned in, and comments are Rainshare's own records (`dev.rainshare.*`) in the group's Rainshare board space, in each member's own account. The room uses Rainshare's code for them, copied into `src/lib/rainshare/kit.js` by `scripts/vendor-rainshare-kit.mjs`. Asking starts with what it is: something for this site, which points the ask at the site's own repository on GitHub (the default, and how members suggest what they'd like added or fixed; `/rainshare?suggest` opens the form for one), one of your projects, picked from the repos and open issues the form finds for you on Tangled, knotless and GitHub, or an idea. Members who signed in before the room was added are asked to sign in again, for the board's permission. Not yet tried with real accounts. See [docs/atproto.md](docs/atproto.md#asking).
 - **Members only, except the Feed, listening room, Map, Directory and Landmarks.** Signed out, Home shows the members' rooms locked and opens the sign-in box once in a tab (on a phone, the dock has a Sign in button), and each of those rooms' pages says it is for members. Signed in but not a member, they point to the Group page. Who is around shows only to members, even in the open rooms, and a member can hide where they are. There is no demo mode and no sample content.
@@ -104,6 +105,7 @@ src/
     rainshare/          the group's Rainshare board: the asks, one ask, asking
     about/              what the simcluster is
     group/              the group: profile, rules, your membership, members
+    backroom/           for admins and moderators: reports, what is hidden, members
     settings/           your settings, and where they are kept
     notifications/      every notification, and posting an announcement
     oauth/callback/     where signing in comes back to
@@ -115,7 +117,7 @@ src/
     floor/              Home's canvas: the room tiles, the mark in the middle, the card for what is picked, a person's ID card,
                         and the minimap of who is where
     about/              the About page's sources, and its timeline: the moments, how they are laid out, the canvas
-    atproto/            sign-in, the group, the shared rooms, the settings space, members' faces (docs/atproto.md)
+    atproto/            sign-in, the group, the shared rooms, moderation, the settings space, members' faces (docs/atproto.md)
     settings/           your choices, kept in the browser and in your account
     notifications/      the bell's notifications: from the rooms, announcements, Bluesky (docs/notifications.md)
     bluesky/            the composer for posting to Bluesky
@@ -124,6 +126,7 @@ src/
     arcade/             scoring for each game, the scoreboards and the standings
     board/              the whiteboard: its geometry, drawing on a canvas, the board itself
     polls/              a poll's card: its answers, voting and the results
+    moderation/         the "…" menu on what members write, the report form, the back room's queue
     map/                the graph explorer
     directory/          the list built from the graph, the cards, and live Bluesky profiles
     feed/               the Feed: Jetstream, the timeline, posts, taking part (docs/feed.md)

@@ -41,6 +41,7 @@ describe('placeFor', () => {
 			name: 'Settings',
 			up: { href: '/', label: HOME_NAME }
 		});
+		expect(placeFor('/backroom').name).toBe('Back room');
 		expect(placeFor('/oauth/callback').up?.href).toBe('/');
 	});
 

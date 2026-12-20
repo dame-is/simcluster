@@ -52,9 +52,13 @@ export const PAGES = [
 /**
  * Pages off Home that are not rooms and that the menus leave out. The group
  * page is reached from where membership comes up: the sign-in sheet, a shut
- * room, the arrival dialog.
+ * room, the arrival dialog. The back room is for the group's admins and
+ * moderators, from the account menu, which offers it only to them.
  */
-const UNLISTED = [{ path: '/group', name: 'The group' }] as const;
+const UNLISTED = [
+	{ path: '/group', name: 'The group' },
+	{ path: '/backroom', name: 'Back room' }
+] as const;
 
 /** What each room calls its own front page, when something inside it is open. */
 const INSIDE: Partial<Record<Room['id'], string>> = {

@@ -1,9 +1,11 @@
 <script lang="ts">
+	import { COLLECTIONS } from '#lib/atproto/config.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { isOpen, picksOf, seesResults, standing, timeLeft } from '#lib/data/polls.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { count } from '#lib/data/text.ts';
 	import type { Poll } from '#lib/data/types.ts';
+	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fold } from '#lib/ui/motion.ts';
@@ -119,7 +121,16 @@
 	{:else}
 		<a class="q" {href}>{poll.question}</a>
 	{/if}
-	<div class="by"><Disc author={poll.by} size={22} /><Byline by={poll.by} at={poll.at} /></div>
+	<div class="by">
+		<Disc author={poll.by} size={22} /><Byline by={poll.by} at={poll.at} />
+		<ModMenu
+			class="by-more"
+			collection={COLLECTIONS.poll}
+			id={poll.id}
+			by={poll.by}
+			what="this poll"
+		/>
+	</div>
 
 	{#if votable && !single}
 		<p class="small how">
@@ -335,6 +346,10 @@
 		display: flex;
 		align-items: center;
 		gap: 8px;
+	}
+
+	.by :global(.by-more) {
+		margin-left: auto;
 	}
 
 	.answers {

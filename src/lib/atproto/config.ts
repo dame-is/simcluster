@@ -134,6 +134,54 @@ export const GROUP_METHODS = {
 	leaveGroup: 'org.atgrp.leaveGroup'
 } as const;
 
+/**
+ * Moderation in the group (Atmosphere Groups, "Moderation"). A member
+ * reports something as themselves, with service auth, under the
+ * participation set every sign-in asks for. The other three are the group's
+ * own: the queue of what has been reported, one subject's history, and
+ * changing a subject's status, tags or notes. They need a session for the
+ * group's account (MODERATE_SCOPES), and the host allows them only as far as
+ * the roles of whoever signed in as the group allow.
+ */
+export const MOD_METHODS = {
+	submitReport: 'org.atgrp.mod.submitReport',
+	querySubjects: 'org.atgrp.mod.querySubjects',
+	querySubjectHistory: 'org.atgrp.mod.querySubjectHistory',
+	updateSubject: 'org.atgrp.mod.updateSubject'
+} as const;
+
+/**
+ * A label: a record the group writes in its own repo, in the same space as
+ * what it labels. Deleting it takes the label back. The rooms leave out what
+ * the group labels `!hide` or `!takedown` (src/lib/atproto/records.ts).
+ */
+export const LABEL = 'com.atproto.label.record';
+
+/** The group's side of a membership, keyed by the member's DID. Deleting it puts the member out. */
+export const MEMBERSHIP = 'org.atgrp.membership';
+
+/**
+ * What signing in as the group asks for, for an admin or moderator acting
+ * for it from the back room (src/routes/backroom) or a room's menu. This is
+ * a sign-in to the group's own account, at the group's host, which checks
+ * who is asking against their roles before it agrees, and keeps every
+ * request within what those roles allow from then on. It is never part of
+ * a person's own sign-in.
+ *
+ * - `atproto`: every sign-in asks for it.
+ * - The Atmosphere Groups moderation set: labels in the group's meta and
+ *   members spaces, putting a member out (deleting their membership), and
+ *   the queue of reports.
+ * - Labels in the rooms space, by name, so that a role with no more than
+ *   that need not hold labels everywhere. The moderation set alone covers
+ *   only the meta and members spaces.
+ */
+export const MODERATE_SCOPES: string[] = [
+	'atproto',
+	'include:org.atgrp.authModerate',
+	`space:${ROOMS_TYPE}?authority=${GROUP.did}&skey=self&collection=${LABEL}`
+];
+
 /** Bluesky's follow and block records, which the site writes and deletes in a person's own repo. */
 export const GRAPH = {
 	follow: 'app.bsky.graph.follow',
@@ -324,7 +372,8 @@ export const ALL_SCOPE = [
 	...DECLARE_SCOPES,
 	...ANNOUNCE_SCOPES,
 	...NOTIFY_SCOPES,
-	...OPTOUT_SCOPES
+	...OPTOUT_SCOPES,
+	...MODERATE_SCOPES.filter((scope) => scope !== 'atproto')
 ].join(' ');
 
 /** The places a person can be, as presence records name them. */

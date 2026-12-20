@@ -50,13 +50,17 @@ import type {
 	Stroke,
 	Thread
 } from '#lib/data/types.ts';
-import { COLLECTIONS, GROUP, PLACES, ROOMS_SPACE } from './config.ts';
+import { COLLECTIONS, PLACES } from './config.ts';
+import { idOf, keyOf, parseUri, uriOf, uriOfId, type Rec } from './addresses.ts';
+import { removed } from './labels.ts';
 import { tid } from './tid.ts';
 
-const lex = net.simcluster;
+// Where records are, and the group's labels, live apart so that the back room and the
+// rooms' menus can use them without loading the lexicons. Everything stays importable from here.
+export { idOf, keyOf, parseUri, uriOf, uriOfId, type Rec } from './addresses.ts';
+export { labelRecord, labelsOf, removed, REMOVES, type Label } from './labels.ts';
 
-/** A record as read from the space: whose repo it is in, where, and what it says. */
-export type Rec = { repo: string; collection: string; rkey: string; value: unknown };
+const lex = net.simcluster;
 
 /** A record to write into the signed-in person's own repo in the space. */
 export type Write = {
@@ -64,34 +68,6 @@ export type Write = {
 	rkey: string;
 	record: { $type: string; [key: string]: unknown };
 };
-
-/** The key a record is kept under in memory. */
-export const keyOf = (repo: string, collection: string, rkey: string) =>
-	`${repo} ${collection} ${rkey}`;
-
-/** A record's id in the rooms: its repo and key, which is unique within one collection. */
-export const idOf = (repo: string, rkey: string) => `${repo}/${rkey}`;
-
-/** A record's address in the space, as replies and votes point at it. */
-export const uriOf = (repo: string, collection: string, rkey: string) =>
-	`${ROOMS_SPACE}/${repo}/${collection}/${rkey}`;
-
-/** The repo, collection and key a URI in the rooms space points at; null for anything else. */
-export function parseUri(uri: string): { repo: string; collection: string; rkey: string } | null {
-	const prefix = `${ROOMS_SPACE}/`;
-	if (!uri.startsWith(prefix)) return null;
-	const parts = uri.slice(prefix.length).split('/');
-	if (parts.length !== 3 || parts.some((part) => !part)) return null;
-	const [repo, collection, rkey] = parts;
-	return repo.startsWith('did:') ? { repo, collection, rkey } : null;
-}
-
-/** The URI of something in the rooms, from its collection and its id (`repo/rkey`). */
-export function uriOfId(collection: string, id: string): string | null {
-	const at = id.lastIndexOf('/');
-	if (at < 1) return null;
-	return uriOf(id.slice(0, at), collection, id.slice(at + 1));
-}
 
 /* ── Record keys ── */
 
@@ -103,29 +79,6 @@ export { tid };
 export const PRESENCE_WINDOW = 4 * 60_000;
 /** A chat is the recent past: the newest lines kept. */
 export const CHAT_LINES = 400;
-
-const LABEL = 'com.atproto.label.record';
-/** The labels that take something out of the rooms when the group sets them. */
-const REMOVES = new Set(['!takedown', '!hide']);
-
-/**
- * The URIs the group has taken down or hidden. Only the group's own labels
- * count: it is the space's authority and its moderator. There is no standard
- * yet for taking a space label back, so a label stands until the group
- * deletes the record.
- */
-export function removed(recs: Iterable<Rec>): Set<string> {
-	const out = new Set<string>();
-	for (const rec of recs) {
-		if (rec.repo !== GROUP.did || rec.collection !== LABEL) continue;
-		const value = rec.value as Record<string, unknown> | null;
-		if (!value || value.$type !== LABEL) continue;
-		if (typeof value.uri === 'string' && typeof value.val === 'string' && REMOVES.has(value.val)) {
-			out.add(value.uri);
-		}
-	}
-	return out;
-}
 
 /** When something was written, as milliseconds; never later than now, so nobody can pin a post to the top. */
 function when(iso: string, now: number): number {
@@ -295,7 +248,7 @@ const oneLine = (text: string) => text.replace(/\s*\n\s*/g, ' ').trim();
  */
 export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now = Date.now()): Db {
 	const all = [...recs];
-	const gone = removed(all);
+	const gone = removed(all, now);
 	const names = new Map<string, Author>();
 	const by = (did: string) => {
 		let author = names.get(did);

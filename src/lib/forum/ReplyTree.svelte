@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { COLLECTIONS } from '#lib/atproto/config.ts';
 	import { store } from '#lib/data/store.svelte.ts';
+	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import { count } from '#lib/data/text.ts';
 	import type { Author } from '#lib/data/types.ts';
 	import { snippet } from '#lib/notifications/notes.ts';
@@ -143,6 +145,13 @@
 								</svg>
 								Reply<span class="sr-only"> to {reply.by.name}</span>
 							</button>
+							<ModMenu
+								class="acts-more"
+								collection={COLLECTIONS.reply}
+								id={node.id}
+								by={reply.by}
+								what="this reply"
+							/>
 						</div>
 						{#if forumUi.answering === node.id}
 							<form class="answer" onsubmit={(event) => send(event, node.id)}>
@@ -320,8 +329,14 @@
 
 	.acts {
 		display: flex;
+		align-items: center;
 		gap: 4px;
 		margin: -4px 0 -6px -8px;
+	}
+
+	/* Report, and Hide for a moderator, at the far end of the row. */
+	.acts :global(.acts-more) {
+		margin-left: auto;
 	}
 
 	.act {

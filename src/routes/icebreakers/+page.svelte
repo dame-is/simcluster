@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { COLLECTIONS } from '#lib/atproto/config.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { dateOf, dayOf, promptById, rotation, type Turn } from '#lib/data/prompts.ts';
 	import { QUESTION_TEXT, QUESTIONS_WAITING, store } from '#lib/data/store.svelte.ts';
+	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import { roomById } from '#lib/rooms.ts';
 	import BusyButton from '#lib/ui/BusyButton.svelte';
 	import Byline from '#lib/ui/Byline.svelte';
@@ -231,6 +233,13 @@
 						<li class="card" animate:moved={{ i }} in:fresh={{ parted: true }}>
 							<div class="by">
 								<Disc author={answer.by} size={26} /><Byline by={answer.by} at={answer.at} />
+								<ModMenu
+									class="by-more"
+									collection={COLLECTIONS.answer}
+									id={answer.id}
+									by={answer.by}
+									what="this answer"
+								/>
 							</div>
 							<p>{answer.text}</p>
 						</li>
@@ -423,6 +432,10 @@
 		display: flex;
 		align-items: center;
 		gap: 10px;
+	}
+
+	.by :global(.by-more) {
+		margin-left: auto;
 	}
 
 	.all {

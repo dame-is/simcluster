@@ -238,9 +238,10 @@ export const CARDS: Card[] = [
 /**
  * Pages that are left without a card on purpose: a link to one of them
  * shows nothing of its own. Signing in comes back to the first, and nobody
- * should be sent there.
+ * should be sent there. The back room is only for the group's admins and
+ * moderators, and has nothing to show anyone else.
  */
-export const NO_CARD: readonly string[] = ['/oauth/callback'];
+export const NO_CARD: readonly string[] = ['/oauth/callback', '/backroom'];
 
 const key = (path: string) => (path.length > 1 ? path.replace(/\/+$/, '') : path);
 const BY_PATH = new Map(CARDS.map((card) => [card.path, card]));

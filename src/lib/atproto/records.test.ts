@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { COLLECTIONS, GROUP, ROOMS_SPACE } from './config.ts';
+import { COLLECTIONS, GROUP, LABEL, ROOMS_SPACE } from './config.ts';
 import {
 	ballotKeys,
 	idOf,
+	labelRecord,
+	labelsOf,
 	make,
 	parseUri,
 	presenceOf,
@@ -344,6 +346,45 @@ describe('moderation', () => {
 	it('ignores labels from anyone but the group, and labels that remove nothing', () => {
 		expect(toDb([message, label(ADA, '!takedown')], names, NOW).messages).toHaveLength(1);
 		expect(toDb([message, label(GROUP.did, 'spoiler')], names, NOW).messages).toHaveLength(1);
+	});
+
+	it('lets a label lapse at its expiry', () => {
+		const lapsing = (exp: number): Rec => {
+			const base = label(GROUP.did, '!hide');
+			return { ...base, value: { ...(base.value as object), exp: iso(exp) } };
+		};
+		expect(toDb([message, lapsing(NOW + 60_000)], names, NOW).messages).toEqual([]);
+		expect(toDb([message, lapsing(NOW)], names, NOW).messages).toHaveLength(1);
+		expect(removed([lapsing(NOW - 1)], NOW)).toEqual(new Set());
+	});
+
+	it('lists the group’s labels with the key that takes each back, oldest first', () => {
+		const later = {
+			...label(GROUP.did, '!hide'),
+			value: {
+				$type: 'com.atproto.label.record',
+				uri,
+				val: '!hide',
+				cts: iso(NOW - 1000),
+				cid: 'bafyfake'
+			}
+		};
+		const earlier = { ...label(GROUP.did, 'spoiler'), rkey: 'aaa' };
+		(earlier.value as Record<string, unknown>).cts = iso(NOW - 5000);
+		const theirs = label(ADA, '!hide');
+		const broken: Rec = { ...label(GROUP.did, '!hide'), value: { $type: LABEL, val: '!hide' } };
+		expect(labelsOf([later, theirs, earlier, broken], NOW)).toEqual([
+			{ rkey: 'aaa', uri, val: 'spoiler', at: NOW - 5000 },
+			{ rkey: later.rkey, uri, val: '!hide', at: NOW - 1000, cid: 'bafyfake' }
+		]);
+	});
+
+	it('writes a label the way it reads one', () => {
+		const record = labelRecord(uri, '!hide', NOW);
+		expect(record).toEqual({ $type: LABEL, uri, val: '!hide', cts: iso(NOW) });
+		const written: Rec = { repo: GROUP.did, collection: LABEL, rkey: tid(NOW), value: record };
+		expect(removed([written], NOW)).toEqual(new Set([uri]));
+		expect(labelRecord(uri, '!hide', NOW, 'bafyx').cid).toBe('bafyx');
 	});
 });
 
