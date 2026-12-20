@@ -1,0 +1,143 @@
+# The simcluster consumer
+
+A small Node program that watches Bluesky's Jetstream for every Bluesky record made by the cluster's accounts and keeps what it sees in Supabase, in a schema of its own called `simcluster`. It is meant to run all the time on a server (a DigitalOcean droplet, say). The site reads the tables with the public key; only the consumer writes.
+
+`docs/consumer.md` says what is stored, how the site can read it, and what the numbers can't tell you. This file is about setting it up and keeping it running.
+
+It needs Node 22.18 or newer, because it runs its TypeScript as it is, and nothing from npm. Ubuntu's own `nodejs` package is older than that; NodeSource's packages or nvm have current versions. It does need the rest of this repository beside it: the saved graph in `static/graph/` and the Map's community code in `src/lib/map/networkCommunities.ts`, which it uses to give each account the community and subgroup the Map draws it in.
+
+```
+consumer/
+  main.ts            the commands
+  lib/
+    consumer.ts      the running program: the stream, the clock, the labeler, the daily read
+    jetstream.ts     sockets to Jetstream, one per lane of 150 accounts
+    parse.ts         Jetstream's messages into rows: what each record is, and whom it is about
+    members.ts       who is in the cluster, from the labeler mods.ver.ooo
+    seed.ts          communities and subgroups, from the saved graph
+    backfill.ts      reading follows, blocks and the last week's records from each account's PDS
+    store.ts         Supabase's Data API (PostgREST), over fetch
+    net.ts           DID documents, handles, listing a repo's records
+    config.ts        settings, from the environment
+  sql/
+    001_simcluster.sql   the schema: tables, views, the functions the consumer calls
+    test.sql             checks for it, on a local Postgres
+    roles.sql            Supabase's roles, for that local Postgres only
+  simcluster-consumer.service   a systemd unit
+  .env.example
+```
+
+## Setting it up
+
+### 1. The schema
+
+Run `consumer/sql/001_simcluster.sql` once, as a whole, in the project's SQL editor (or with the Supabase MCP's `apply_migration`). It runs in one transaction and creates everything under `simcluster`: it touches no other schema. It is not written to run twice; to start again, `drop schema simcluster cascade` first, which deletes everything the consumer has stored.
+
+Then add `simcluster` to **Exposed schemas** under Project Settings → Data API, and save. Until then the Data API answers every request for the schema with an error, and the consumer stops at start with a message saying so.
+
+What the schema allows:
+
+- Anyone with the project's public (anon) key can read every table and view, and call `simcluster.pulse()`. Row level security is on for every table, with one policy each: read, for `anon` and `authenticated`.
+- Only the service role can write, and only the service role can call the functions that write (`ingest`, `tick` and the rest).
+
+### 2. The settings
+
+```sh
+cp consumer/.env.example consumer/.env
+```
+
+Fill in `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (Project Settings → API Keys). A secret key (`sb_secret_…`) works in place of the legacy service role key, as `SUPABASE_SECRET_KEY`. Either one bypasses row level security, so it stays on the server and out of the site. The other settings in the file are commented out at their defaults.
+
+`COLLECTIONS` says which records to keep: collection names, or prefixes ending in `.*`, separated by commas. It is `app.bsky.*`, every Bluesky record, unless set. To add an app, add it to the list (`COLLECTIONS=app.bsky.*,fm.teal.*`) and restart. The list has to cover `app.bsky.graph.follow` and `app.bsky.graph.block`; the consumer won't start otherwise. Each new list is logged in `simcluster.coverage` with the time it took effect.
+
+### 3. A first run, by hand
+
+```sh
+node --env-file=consumer/.env consumer/main.ts
+```
+
+On an empty schema it:
+
+1. writes the 537 accounts in the saved graph, with their communities and subgroups;
+2. reads the labeler's labels in full (about 50 pages) and records who has which;
+3. opens the stream from 36 hours back, which is about as far as Jetstream keeps;
+4. reads every account's follows and blocks from its own PDS, and its posts, reposts and likes from the last 7 days, so the charts have a week behind them from the start;
+5. rolls up the days the backfill covered.
+
+In testing, against a local copy of the schema, the 36 hours of stream replayed in about two minutes while the backfill ran beside it, and the backfill took about four minutes. A droplet writing to Supabase over the internet will be slower, since each write is a round trip.
+
+Stop it with Ctrl-C. It writes what it is holding before it exits, and the next start carries on from where it stopped.
+
+### 4. Running it for good
+
+`consumer/simcluster-consumer.service` is a systemd unit. It expects the repository at `/opt/simcluster`, a user called `simcluster` to run as, and Node at `/usr/bin/node`; change those lines if yours differ.
+
+```sh
+sudo useradd --system --home /opt/simcluster --shell /usr/sbin/nologin simcluster
+sudo git clone https://github.com/dame-is/simcluster /opt/simcluster
+sudo cp /opt/simcluster/consumer/.env.example /opt/simcluster/consumer/.env   # and fill it in
+sudo chown -R simcluster: /opt/simcluster
+sudo chmod 600 /opt/simcluster/consumer/.env
+sudo cp /opt/simcluster/consumer/simcluster-consumer.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now simcluster-consumer
+journalctl -u simcluster-consumer -f
+```
+
+While it ran in testing, the process used 170 to 180 MB of memory during the backfill and under a quarter of one CPU. A droplet with 1 GB of memory should be enough. It writes nothing to disk; its log goes to the journal.
+
+## Keeping it running
+
+**Where is it?** `node --env-file=consumer/.env consumer/main.ts status` prints the status row (the cursor, the heartbeat, when the graph was last read) and the current pulse. The same row is `simcluster.status` in the table editor. If `heartbeat_at` is more than a few minutes old, the consumer is not running or can't reach Supabase.
+
+**Updating.** `git pull`, then `sudo systemctl restart simcluster-consumer`. If a new version changes the schema, the change comes as a new numbered file in `consumer/sql/`, to run before restarting.
+
+**When the saved graph is rebuilt**, run `node --env-file=consumer/.env consumer/main.ts seed` so the accounts get their new communities and subgroups. Accounts no longer in the file keep their row but lose their community.
+
+**Away for a while.** Jetstream keeps about 36 hours. Back within that, the consumer replays what it missed and nothing is lost. Away for longer, it starts from as far back as Jetstream goes and records the stretch it could not replay in `simcluster.outages`; no activity samples are taken across it. Follows and blocks made or undone in the gap are caught by the next daily read. One made in the gap is stored at the time its record says it was made; one undone in the gap is stored at the time the read noticed it was gone, since a deleted record leaves no date behind.
+
+**Other commands:**
+
+```sh
+node --env-file=consumer/.env consumer/main.ts backfill   # read every account's follows, blocks and last week's records now
+node --env-file=consumer/.env consumer/main.ts reconcile  # read every account's follows and blocks now (the daily read)
+node --env-file=consumer/.env consumer/main.ts labels     # read the labeler in full now
+node --env-file=consumer/.env consumer/main.ts tick       # take samples, roll up days and prune, once
+```
+
+`backfill`, `reconcile` and `labels` can run while the service runs: what they write is keyed so that writing it twice stores it once. `tick` is for testing; the service already runs it every minute.
+
+## What it does while running
+
+| Every      | What                                                                                                    |
+| ---------- | ------------------------------------------------------------------------------------------------------- |
+| second     | writes what came in on the stream, in batches of up to 500 rows, and moves the cursor                   |
+| 30 seconds | looks up handles and hosts again for accounts the stream said changed identity                          |
+| minute     | the clock (`simcluster.tick()`): activity samples, day roll-ups, closeness, pruning                     |
+| 2 minutes  | asks the labeler for labels newer than the last it saw                                                  |
+| 6 hours    | reads the labeler in full, in case a label was taken off without a negation to say so                   |
+| day        | from 04:00 UTC, reads every account's follows and blocks from its PDS (`RECONCILE_HOUR_UTC` changes it) |
+
+When someone gains or loses a label, the consumer closes its sockets and opens new ones with the new list of accounts, from the stored cursor; Jetstream v2 has no way to change the accounts on an open socket. A new account's follows and blocks are read from its PDS soon after.
+
+If writes fall behind and 100,000 rows are waiting, it closes the stream until they are written, then opens it again from the cursor. Old records sent again in bulk (an account importing an archive, say) are dropped before they wait, apart from follows and blocks, so in testing a burst of at least 30,000 old likes from one account no longer filled the queue.
+
+## Testing
+
+```sh
+npx vitest run consumer
+```
+
+runs the unit tests: parsing, lanes and reconnecting, labels, and a check that the subgroups come out the same as the Map's.
+
+The SQL has its own checks, for a local Postgres (not Supabase):
+
+```sh
+dropdb --if-exists sc_test; createdb sc_test
+psql -q -d sc_test -f consumer/sql/roles.sql   # complains harmlessly if the roles exist
+psql -q -v ON_ERROR_STOP=1 -d sc_test -f consumer/sql/001_simcluster.sql -f consumer/sql/test.sql
+```
+
+It ends with `simcluster schema: all checks passed`, or stops at the first check that fails.
+
+To run the whole consumer against a local database, put [PostgREST](https://postgrest.org) in front of it with `db-schemas = "simcluster"` and `db-anon-role = "anon"`, and set `SUPABASE_REST_URL` (for example `http://localhost:3000`) in place of `SUPABASE_URL`, with a JWT for the role `service_role` signed with PostgREST's `jwt-secret` as the key.

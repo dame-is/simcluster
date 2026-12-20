@@ -21,7 +21,7 @@ Landmarks is a room with rooms inside it, one for each project the cluster has m
 
 Rainshare is the group's board on [Rainshare](https://rainshare.dev), kept in a space of its own so only members see it. A member asks for something they'd like made or need help with, and another member copies the prompt for their agent, says they're on it, and turns in the pull request. The same asks show on rainshare.dev to members signed in there with their groups, and the room links out to it for anything it doesn't do itself. `docs/atproto.md` has the details.
 
-There is also an About page, which says what the simcluster is, where the name came from, and how people become part of it, and a Settings page.
+There is also an About page, which says what the simcluster is, where the name came from, and how people become part of it, and a Settings page. The About page is an essay in a card over a canvas like Home's, and on the canvas is a timeline of every date the essay gives. The two keep step: reading the essay moves the timeline and draws its line as far as you have read, and pressing a moment on the timeline brings the essay to where that moment is told.
 
 ## Status
 
@@ -47,6 +47,7 @@ The site is connected to atproto. The rooms that keep what people write (chat, f
 - Each account in the Directory has a card, on its own page and in small in the list: its picture, name and handle, a number, the label it carries, and the communities the Map finds it in, from the file's own (A, B, C) down to the finest. The mark on the card is lit where its community is, and the page's card has a small map with the account's place on it. The number is the account's place in the saved list: the simcluster label first, then simfriends, each in order of identifier. It is a serial, not a rank, and it can change when the list is read again. The labeler put its labels on in batches within a few minutes, so its records give no order of joining to number by.
 - **Following and blocking.** Signed in, anyone can follow, unfollow, block and unblock accounts on Bluesky from a Directory card (follow only), an account's page or the Map's panel for an account, and sees whether the account follows them, any block either way, and who they follow that follows it too. The Directory can be narrowed to the people they follow, the people who follow them, both, or neither. The follows and blocks are records in their own repo, as with any Bluesky app. `docs/atproto.md` has the details.
 - **Where Bluesky links open.** A link to a Bluesky profile or post (the button on an account's page, the link in the Map's panel, a known follower's name, the About page's sources, the posts and accounts in the Feed and the Landmarks) opens in the app the visitor picks. Until they pick one, pressing such a link opens a short list of apps beside it to choose from, with a box to remember the choice; for someone signed in whose [Aturi client declaration](docs/atproto.md#the-aturi-declaration) names an app, links open there instead. Bluesky, Blacksky, Impro, Anisota, Mu and Lea are listed first, and the rest under "More apps"; Parfait joins the first six once Aturi's catalog lists it. The list of apps, their marks and how each one spells a profile's or a post's address come from Aturi's catalog, [`@aturi.to/waypoints`](https://www.npmjs.com/package/@aturi.to/waypoints). The choice is kept in the browser's local storage, and for someone signed in also in their settings space. The Settings page shows a signed-in person's declaration and can publish the app picked here as it, only when they press Publish (their server asks first). The declaration's lexicon is so far only on a testing branch of Aturi, so its helpers are copied into `src/lib/clients/` until the package exports them, and publishing has not been tried with a real account. Starter packs and feeds still open on bsky.app: the catalog has no address for a starter pack in another app, and reads a feed's address as its maker's profile.
+- **The consumer** in `consumer/` is a separate program, for a server, that keeps a record of what the cluster does on the network in Supabase: every Bluesky record its accounts make (for 7 days; other apps can be added), the follows and blocks between them, how many members were active in each half hour, joins and leaves by label, and daily roll-ups by community and subgroup. It is built and tested against a local database but not yet running, and no room reads it yet. `docs/consumer.md` has what it keeps and how the site can read it.
 - Names, pictures and bios in the Directory are not stored here. They are read from Bluesky's public API in the visitor's browser each visit. An account that asks apps not to show it to signed-out visitors (Bluesky's `!no-unauthenticated` label) is listed by handle only.
 
 ## Run it
@@ -102,6 +103,7 @@ src/
     rooms.ts            the rooms, and which grid cells each one takes
     place.ts            where an address sits, and what is one level up from it
     floor/              Home's canvas: the room tiles, the mark in the middle, the card for what is picked, a person's ID card
+    about/              the About page's sources, and its timeline: the moments, how they are laid out, the canvas
     atproto/            sign-in, the group, the shared rooms, the settings space, members' faces (docs/atproto.md)
     settings/           your choices, kept in the browser and in your account
     bluesky/            the composer for posting to Bluesky
@@ -123,6 +125,8 @@ src/
                         and what shows while something is on its way
     theme.svelte.ts     light or dark, and which palette
 lexicons/               the shared rooms' record types, as lexicon JSON
+consumer/               a program for a server: everything the cluster's accounts do, from Jetstream
+                        into Supabase, for the Map's replay and a dashboard (consumer/README.md)
 static/graph/           the saved graph the Map and Directory rooms read
 static/landmarks/       the snapshots the Landmarks rooms start from
 scripts/                the scripts that gathered and analysed that graph,
@@ -157,7 +161,7 @@ A page with tools of its own puts them on the dock too. Whatever a page wraps in
 
 One cell is 40px (`--cell`). Each room's place on the floor is four numbers in `src/lib/rooms.ts`: column, row, width and height in cells. There is one floor for every window. The square in the middle where the mark stands, the halls above and below it where people between rooms stand, and the floor's heart are in `FLOOR` in the same file. `src/lib/rooms.test.ts` fails if two rooms overlap, if one leaves the floor, if a room covers a hall, or if one comes within a cell of the mark. Room pages sit on the same grid, on a sheet up to 28 cells wide.
 
-In a wide window a room uses the whole sheet: the room itself, and beside it a narrower column for what goes with it, such as who is here, the form for adding something, or the other threads next to an open one. On a phone that column goes underneath, or opens as a sheet, or is left out. The About page is one reading column, with its contents in the right margin when the window has one to spare.
+In a wide window a room uses the whole sheet: the room itself, and beside it a narrower column for what goes with it, such as who is here, the form for adding something, or the other threads next to an open one. On a phone that column goes underneath, or opens as a sheet, or is left out. The About page has the whole window, as Home does: the timeline is drawn on the grid, and the essay is a card down the left side, or on a phone a sheet over the foot of the screen with the timeline above it.
 
 ### Palettes, light and dark
 
@@ -203,6 +207,7 @@ Pull requests and forks are welcome. Some small ways in:
 
 - **A game.** Add a folder under `src/routes/arcade/`, put its scoring in `src/lib/arcade/` with a test, add its id to `GameId` in `src/lib/data/types.ts`, and list it in `GAMES` in `src/lib/arcade/board.ts` so it gets a scoreboard. For its scores to be kept in the shared rooms, give it a range in `GAME_RANGE` in `src/lib/atproto/records.ts` and add it to `knownValues` in `lexicons/net/simcluster/score.json`.
 - **An icebreaker question.** Members can add one on the Icebreakers page. The site's own questions are `PROMPTS` in `src/lib/data/prompts.ts`, but changing that list changes which question comes up on which day from then on, so adding from the page is the gentler way.
+- **A date on the About page.** Add its source to `src/lib/about/sources.ts`, cite it in the essay, and add a moment to `MOMENTS` in `src/lib/about/timeline.ts`. The line is laid out from that list. `src/lib/about/timeline.test.ts` fails if a moment cites a source that is not listed, if it cannot be found in the section it names, or if two tiles would overlap.
 - **A room.** Add it to `ROOMS` in `src/lib/rooms.ts` and add its route. Then give it an ink: add its id to `ROOMS` in `scripts/build-palettes.mjs` and a number to each palette's `rooms`, and run `npm run palettes`. Home, the list of places and the overview read from the list in `rooms.ts`. If the room is for members, hand `RoomShell` a `bones` snippet in the shape of its page, to stand in while the rooms open.
 - **A palette.** Add an entry to `PALETTES` in `scripts/build-palettes.mjs`, its id and name to `PALETTES` in `src/lib/theme.svelte.ts`, and its id to the list in `src/app.html`. Run `npm run palettes`, then `npm test` to see whether it holds its contrast.
 
