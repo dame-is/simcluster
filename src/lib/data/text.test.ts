@@ -9,7 +9,8 @@ import {
 	hostOf,
 	initials,
 	safeUrl,
-	timeAgo
+	timeAgo,
+	timeAhead
 } from './text.ts';
 
 describe('cleanText', () => {
@@ -57,6 +58,28 @@ describe('timeAgo', () => {
 	});
 	it('never reads as the future', () => {
 		expect(timeAgo(now + 60_000, now)).toBe('just now');
+	});
+});
+
+describe('timeAhead', () => {
+	const now = new Date(2026, 11, 20, 10, 0).getTime();
+	const time = (at: number) =>
+		new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+
+	it('says only the time later today', () => {
+		const at = new Date(2026, 11, 20, 23, 30).getTime();
+		expect(timeAhead(at, now)).toBe(time(at));
+	});
+
+	it('says tomorrow', () => {
+		const at = new Date(2026, 11, 21, 9, 5).getTime();
+		expect(timeAhead(at, now)).toBe(`tomorrow at ${time(at)}`);
+	});
+
+	it('names the day further on', () => {
+		const at = new Date(2026, 11, 27, 10, 0).getTime();
+		expect(timeAhead(at, now)).toMatch(new RegExp(`^.+ at ${time(at)}$`));
+		expect(timeAhead(at, now)).not.toMatch(/^tomorrow/);
 	});
 });
 

@@ -1,0 +1,123 @@
+<script lang="ts">
+	import { clock } from '#lib/data/clock.svelte.ts';
+	import { timeAhead } from '#lib/data/text.ts';
+	import { settings } from './settings.svelte.ts';
+
+	/**
+	 * Whether other members see where you are, and the way to change it, in
+	 * one small piece that goes wherever you are shown: the account menu,
+	 * your own disc in a room, the list of who is around, your card in the
+	 * halls, and Settings.
+	 *
+	 * It says how things stand (shown, or hidden until when), and hides you
+	 * for an hour, a day, a week or until you show yourself again. Hiding
+	 * again while hidden starts the time over. Nothing can be pressed until
+	 * the tab knows what you chose last (src/lib/settings/settings.svelte.ts).
+	 */
+
+	const HOUR = 60 * 60_000;
+	const SPANS = [
+		{ name: '1 hour', ms: HOUR },
+		{ name: '1 day', ms: 24 * HOUR },
+		{ name: '1 week', ms: 7 * 24 * HOUR },
+		{ name: 'Always', ms: null }
+	] as const;
+
+	const id = $props.id();
+	const hidden = $derived(settings.hidden);
+	const state = $derived.by(() => {
+		if (!settings.known) return 'Reading your settings…';
+		if (!hidden) return 'Members see where you are';
+		if (settings.presenceUntil === null) return 'Hidden until you show yourself';
+		return `Hidden until ${timeAhead(settings.presenceUntil, clock.now)}`;
+	});
+</script>
+
+<div class="choice">
+	<div class="state">
+		<p id="{id}-state" aria-live="polite">
+			<i class="dot" data-hidden={hidden || undefined} aria-hidden="true"></i>
+			{state}
+		</p>
+		{#if hidden}
+			<button
+				class="btn"
+				data-size="small"
+				data-kind="primary"
+				type="button"
+				onclick={() => settings.reveal()}
+			>
+				Show me
+			</button>
+		{/if}
+	</div>
+	<div class="spans" role="group" aria-labelledby="{id}-hide">
+		<p id="{id}-hide" class="small muted">{hidden ? 'Change how long' : 'Hide where you are'}</p>
+		<div class="row">
+			{#each SPANS as span (span.name)}
+				<button
+					class="btn"
+					data-size="small"
+					type="button"
+					disabled={!settings.known}
+					onclick={() => settings.hide(span.ms)}
+				>
+					{span.name}
+				</button>
+			{/each}
+		</div>
+	</div>
+</div>
+
+<style>
+	.choice {
+		display: grid;
+		gap: 10px;
+	}
+
+	.state {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px 12px;
+		align-items: center;
+		justify-content: space-between;
+		min-height: 30px;
+	}
+
+	.state p {
+		display: flex;
+		gap: 8px;
+		align-items: center;
+		font-weight: 600;
+	}
+
+	/* Shown: a live dot, as on the list of who is around. Hidden: the same dot, drawn as a dashed ring. */
+	.dot {
+		flex: none;
+		width: 8px;
+		height: 8px;
+		background: var(--status-live);
+		border-radius: 50%;
+	}
+
+	.dot[data-hidden] {
+		background: none;
+		outline: 1.5px dashed var(--text-secondary);
+		outline-offset: -1px;
+	}
+
+	.spans {
+		display: grid;
+		gap: 6px;
+	}
+
+	.row {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 4px;
+	}
+
+	.row .btn {
+		padding-inline: 4px;
+	}
+</style>

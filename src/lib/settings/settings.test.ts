@@ -176,6 +176,70 @@ describe('settings', () => {
 		expect(again.settings.sync).toBe('error');
 	});
 
+	describe('hiding for a while', () => {
+		const HOUR = 60 * 60_000;
+
+		it('hides for the time chosen, then shows again with nothing pressed', async () => {
+			const { settings } = await load();
+			await settings.connect(session());
+			settings.hide(HOUR);
+			expect(settings.hidden).toBe(true);
+			expect(await settings.mayShow()).toBe(false);
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(fake.state.writes).toEqual([
+				{ presence: 'hidden', presenceUntil: new Date(Date.now() - 1000 + HOUR).toISOString() }
+			]);
+			await vi.advanceTimersByTimeAsync(HOUR);
+			expect(settings.hidden).toBe(false);
+			expect(await settings.mayShow()).toBe(true);
+		});
+
+		it('hides until shown again, and shows again when asked', async () => {
+			const { settings } = await load();
+			await settings.connect(session());
+			settings.hide(null);
+			await vi.advanceTimersByTimeAsync(8 * 24 * HOUR);
+			expect(settings.hidden).toBe(true);
+			expect(await settings.mayShow()).toBe(false);
+			settings.reveal();
+			expect(await settings.mayShow()).toBe(true);
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(fake.state.writes).toEqual([
+				{ presence: 'hidden', presenceUntil: null },
+				{ presence: 'shown', presenceUntil: null }
+			]);
+		});
+
+		it('takes up a time set on another device, and its taking away', async () => {
+			const until = new Date(Date.now() + HOUR).toISOString();
+			fake.state.record = { presence: 'hidden', presenceUntil: until };
+			const { settings } = await load();
+			await settings.connect(session());
+			expect(settings.presenceUntil).toBe(Date.parse(until));
+			expect(settings.hidden).toBe(true);
+			// Hidden for good, from the other device.
+			fake.state.record = { presence: 'hidden' };
+			await settings.refresh();
+			expect(settings.presenceUntil).toBe(null);
+			expect(settings.hidden).toBe(true);
+		});
+
+		it('remembers the time, so a reload knows at once', async () => {
+			const { settings } = await load();
+			await settings.connect(session());
+			settings.hide(HOUR);
+			await vi.advanceTimersByTimeAsync(1000);
+			vi.resetModules();
+			fake.state.refuse = { error: 'Busy', status: 500 };
+			const again = await load();
+			void again.settings.connect(session());
+			await vi.advanceTimersByTimeAsync(0);
+			expect(again.settings.known).toBe(true);
+			expect(again.settings.hidden).toBe(true);
+			expect(again.settings.presenceUntil).toBe(settings.presenceUntil);
+		});
+	});
+
 	describe('the app Bluesky links open in', () => {
 		it('carries an app picked in this browser into the account', async () => {
 			const { settings, client } = await load();

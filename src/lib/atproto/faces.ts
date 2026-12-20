@@ -19,6 +19,8 @@ export type Face = {
 	avatar?: string;
 	/** Their picture as large as there is, for a card. */
 	photo?: string;
+	/** Set when they ask apps not to show them to anyone signed out. */
+	signedInOnly?: true;
 };
 
 /** Where a DID's document is published, or null for a kind of DID the site does not resolve. */
@@ -61,22 +63,21 @@ export function pdsOf(doc: unknown): string | null {
 const CID = /^b[a-z2-7]{20,100}$/;
 
 /**
- * What a profile record offers to show, or null when the person asks not to
- * be shown to apps that are not signed in to Bluesky (the
- * `!no-unauthenticated` self-label), which is how the site reads it, as the
- * Directory does.
+ * What a profile record offers to show. When the person asks not to be shown
+ * to anyone signed out (the `!no-unauthenticated` self-label) the face says
+ * so, and only a signed-in member is shown it (./faces.svelte.ts).
  */
-export function faceFromProfile(pds: string, did: string, value: unknown): Face | null {
+export function faceFromProfile(pds: string, did: string, value: unknown): Face {
 	if (!value || typeof value !== 'object') return {};
 	const v = value as Record<string, unknown>;
 	const labels = (v.labels as { values?: unknown } | undefined)?.values;
+	const face: Face = {};
 	if (
 		Array.isArray(labels) &&
 		labels.some((label) => (label as { val?: unknown })?.val === '!no-unauthenticated')
 	) {
-		return null;
+		face.signedInOnly = true;
 	}
-	const face: Face = {};
 	if (typeof v.displayName === 'string') {
 		const name = v.displayName.trim().slice(0, 64);
 		if (name) face.name = name;

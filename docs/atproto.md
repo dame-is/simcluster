@@ -208,7 +208,7 @@ Names and pictures come from each member's own profile record, read from their o
 
 A few things about this:
 
-- A profile that carries the `!no-unauthenticated` self-label shows no name or picture from it, the same as in the Directory. The handle from the group host's member list is used, and the disc shows initials.
+- A profile that carries the `!no-unauthenticated` self-label asks apps not to show the account to anyone signed out. Everyone in the rooms is signed in, so its name and picture are shown there, as the Feed's side does for signed-in members. Anywhere a face could reach someone signed out (an announcement's sender, say), it shows the handle from the group host's member list and initials instead. The Directory still lists such an account by handle only.
 - The picture is the original the member uploaded, not a thumbnail, since thumbnails come from Bluesky's CDN. The one I tried was 1023 pixels square and 256 KB, for a disc 44 pixels across. Fine for a group of tens; a large group would want something smaller.
 - Bluesky's own servers answer `getBlob` with a redirect to a storage address. I loaded one in Chromium in an `<img>` and it showed; servers run by others answer with the picture itself. `getRecord` and `plc.directory` both answer any origin (`access-control-allow-origin: *`), checked in December 2026.
 - A member with no profile record, or whose server cannot be reached, is shown by handle and initials. Each member is read once a visit, three at a time.
@@ -223,7 +223,11 @@ For a sense of cost, the reference PDS allows 5,000 points of space writes an ho
 
 ### Hiding where you are
 
-Under "Who sees where you are" on the Settings page, a member can choose Hidden instead of Shown. Then:
+A member can hide where they are for an hour, a day, a week, or until they show themselves again ("Always"), and show themselves again at any time. The same small control (`src/lib/settings/PresenceChoice.svelte`) is in every place they see themselves: the account menu among the site's tools, their own disc in a room's list of who is here, their row in the chat's "Here now", under the list of who is around on Home, their own ID card in the halls, and "Who sees where you are" on the Settings page. It says how things stand ("Hidden until 4:12 PM", say). Choosing a time while already hidden starts it over from then.
+
+The choice is `presence: "hidden"` in their preferences, with `presenceUntil` set to when it runs out, or left out for Always ([Settings](#settings)). When the time is up, each tab that is open sees it within half a minute (the site's clock ticks every 30 seconds) and says where they are again. Nothing is written for that: the record keeps the date that has gone by, and reads as shown. A tab that wasn't open when the time ran out shows them from the moment it opens.
+
+While hidden:
 
 - The tab writes no `presence` record, and deletes the one already there, from this visit or an earlier one. Other members stop seeing their disc at their next poll.
 - Until the tab knows the choice, it writes nothing at all: not when the page opens, and not after signing in. It knows once it has read their settings space (below), or if this browser remembers the answer for that account from an earlier visit (`simcluster:presence:<did>` in `localStorage`).
@@ -411,7 +415,7 @@ As of December 2026 the lexicon is only on the `testing` branch of [atpota-to/at
 
 `/settings` is a page of its own. It is in the list of places, and linked from the appearance popover ("All settings") and from the account menu. It has four parts:
 
-- **Who sees where you are**, for members: Shown or Hidden ([above](#hiding-where-you-are)). It can't be changed until the tab knows the current choice. Someone who isn't a member is told what it will do once they are.
+- **Who sees where you are**, for members: shown, or hidden for an hour, a day, a week or always ([above](#hiding-where-you-are)). It can't be changed until the tab knows the current choice. Someone who isn't a member is told what it will do once they are.
 - **Appearance**: system, light or dark, and the palette, with the same controls as the Appearance button among the site's tools.
 - **Bluesky links**: the app they open in, with the same list as elsewhere, plus "Ask each time" and, when they have one, their Aturi declaration. Signed in, it also shows what that declaration says, with a button to publish the app picked here ([The Aturi declaration](#the-aturi-declaration)).
 - **Where these are kept**: which of the cases below applies.
@@ -425,6 +429,7 @@ Signed in, also in a personal space in the person's own account, `at:space/<thei
 | Field               | What it holds                                                                                           |
 | ------------------- | ------------------------------------------------------------------------------------------------------- |
 | `presence`          | `shown` or `hidden`                                                                                     |
+| `presenceUntil`     | with `presence` hidden, when that runs out; left out for hidden until they choose otherwise             |
 | `theme`             | `system`, `light` or `dark`                                                                             |
 | `palette`           | the id of one of the six palettes                                                                       |
 | `blueskyClient`     | the id of the app Bluesky links open in, from Aturi's catalog, or `ask`                                 |
@@ -442,8 +447,9 @@ Nothing is written for someone who doesn't change anything, with one exception: 
 `src/lib/settings/settings.svelte.ts` does this, and `src/lib/settings/prefs.ts` reads and builds the record (no requests, with tests).
 
 - **Reading.** When someone signs in or opens the site signed in, when they come back to the tab more than 15 seconds after the last read, and before each presence write if the last read is more than 30 seconds old. What the account holds wins over what the browser had.
-- **The first read of a visit** adds to the account what was chosen in this browser and never in the account: a theme other than the system's, a palette, an app or "Ask each time", or Hidden, and how far the notifications were read here when that is further than the account has. So signing in never undoes a choice. For presence it only goes that way: Hidden chosen while the account couldn't be reached stays Hidden.
-- **The app for Bluesky links** is the one setting that can be removed rather than changed ("Follow my declaration here"). A save sends it as `null`, which drops the field, and another tab or device drops its own pick at its next read. A device that hasn't read since, opening a new visit, adds its pick back on that first read, as above.
+- **The first read of a visit** adds to the account what was chosen in this browser and never in the account: a theme other than the system's, a palette, an app or "Ask each time", or Hidden (with its time, if it has one and it hasn't run out), and how far the notifications were read here when that is further than the account has. So signing in never undoes a choice. For presence it only goes that way: Hidden chosen while the account couldn't be reached stays Hidden.
+- **A time to be hidden until** is taken away the same way when someone chooses Always or shows themselves again: a save sends `presenceUntil: null`, and another device that reads a record without it drops its own.
+- **The app for Bluesky links** is the other setting that can be removed rather than changed ("Follow my declaration here"). A save sends it as `null`, which drops the field, and another tab or device drops its own pick at its next read. A device that hasn't read since, opening a new visit, adds its pick back on that first read, as above.
 - **Saving.** A change holds on the page at once and goes to the account 600 milliseconds later, so a run of presses is one write. Each save reads the record first and changes only the fields changed here. Fields it doesn't know are kept, so an older tab won't drop a setting a later version adds.
 - **Two devices saving at the same moment** (one's write landing between the other's read and write) can undo the other's change, even to a different setting; the later write wins. The save doesn't use `swapRecord`. The worst case is a setting flipping back where the person can see it, which seemed better than a save that can fail. `notificationsSeen` is the exception: a save keeps whichever time is later, the record's or this browser's, so it never moves back.
 - **When it can't.** If the sign-in predates the permission, the page says so and offers to sign in again. If their host answers that it doesn't keep spaces, the page says that. Either way the choices stay in this browser. If a read or save fails for another reason, it is tried again every 30 seconds while the page is open, and nothing chosen meanwhile is lost.
