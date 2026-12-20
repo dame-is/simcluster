@@ -214,8 +214,8 @@ export function knownParts(known: Known, names = 2): { named: KnownFollower[]; o
 /** Words for a refusal from the person's server, or for a request that did not get there. */
 export function sayGraph(e: unknown): string {
 	if (e instanceof XrpcError) {
-		if (missingScope(e.error) || e.status === 401)
-			return 'Your sign-in doesn’t allow this yet. Sign in again to grant it.';
+		if (missingScope(e.error)) return 'Your sign-in doesn’t allow this yet.';
+		if (e.status === 401) return 'Your sign-in has run out. Sign in again to carry on.';
 		if (notAllowed(e.error) || e.status === 403) return 'Your server refused this.';
 		if (e.status === 429) return 'Your server asked to slow down. Try again in a minute.';
 		if (e.status >= 500) return 'Your server didn’t answer. Try again in a moment.';

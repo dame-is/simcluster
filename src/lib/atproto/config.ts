@@ -138,9 +138,10 @@ export const BSKY_METHODS = {
 } as const;
 
 /**
- * What signing in asks a person's server to let this site do, as OAuth
- * scopes (https://atproto.com/specs/permission). Each one is shown to them
- * before they agree:
+ * What signing in always asks a person's server to let this site do, as
+ * OAuth scopes (https://atproto.com/specs/permission): what taking part in
+ * the group needs, and nothing on Bluesky. Each one is shown to them before
+ * they agree:
  *
  * - `atproto`: who they are. Every atproto sign-in asks for it.
  * - The Atmosphere Groups participation set: read a group's public info,
@@ -161,14 +162,10 @@ export const BSKY_METHODS = {
  *   their own account (`manage=create`, which making any space needs),
  *   and read and write the one collection it holds. With no `authority`
  *   this is their own spaces only, never anyone else's.
- * - The Feed: like and repost posts and take that back, in their own
- *   Bluesky account. Replies are posts, so they come under posting, below.
- *   And two of Bluesky's AppView methods, asked through their server, so
- *   the feed knows what they have already liked or reposted.
- * - Following and blocking on Bluesky: create and delete their own follow
- *   and block records (no updates).
- * - One more Bluesky method, at Bluesky's AppView only: a profile as they
- *   see it, which is where Bluesky says who they follow that follows someone.
+ *
+ * What the site does on Bluesky is asked for on top of these, each part only
+ * if the person leaves it ticked on the sign-in screen, or later, the first
+ * time they use it: REACT_SCOPES, FOLLOW_SCOPES and POST_SCOPES, below.
  */
 export const SCOPES: string[] = [
 	'atproto',
@@ -182,17 +179,45 @@ export const SCOPES: string[] = [
 	`space:${RAINSHARE.type}?authority=${GROUP.did}&skey=self&${Object.values(RAINSHARE.collections)
 		.map((c) => `collection=${c}`)
 		.join('&')}`,
-	`space:${SETTINGS_TYPE}?skey=self&manage=create&collection=${PREFERENCES}`,
-	`repo:${BLUESKY.like}?action=create&action=delete`,
-	`repo:${BLUESKY.repost}?action=create&action=delete`,
-	...APPVIEW_METHODS.map((nsid) => `rpc:${nsid}?aud=${encodeURIComponent(APPVIEW_AUDIENCE)}`),
-	...Object.values(GRAPH).map((nsid) => `repo:${nsid}?action=create&action=delete`),
-	...Object.values(BSKY_METHODS).map(
-		(nsid) => `rpc:${nsid}?aud=${encodeURIComponent(APPVIEW_AUDIENCE)}`
-	)
+	`space:${SETTINGS_TYPE}?skey=self&manage=create&collection=${PREFERENCES}`
 ];
 
 export const SCOPE = SCOPES.join(' ');
+
+/** A Bluesky AppView method, asked through the person's server, at Bluesky's AppView only. */
+const appview = (nsid: string) => `rpc:${nsid}?aud=${encodeURIComponent(APPVIEW_AUDIENCE)}`;
+
+/**
+ * Liking and reposting from the Feed, which signing in asks for only when
+ * the person leaves it ticked on the sign-in screen. Otherwise the Feed asks
+ * the first time they like or repost from it. Either way it is:
+ *
+ * - Likes and reposts: create and delete their own, in their own Bluesky
+ *   account. Replies are posts, so they come under posting, below.
+ * - Two of Bluesky's AppView methods, asked through their server, so the
+ *   Feed sees posts as they do: what they have already liked or reposted,
+ *   and whom they mute or block. Without them the Feed reads posts as
+ *   anyone would, and has no use for liking.
+ */
+export const REACT_SCOPES: string[] = [
+	`repo:${BLUESKY.like}?action=create&action=delete`,
+	`repo:${BLUESKY.repost}?action=create&action=delete`,
+	...APPVIEW_METHODS.map(appview)
+];
+
+/**
+ * Following and blocking on Bluesky, asked for the same way: at sign-in if
+ * left ticked, otherwise when the person first wants it (an account's page,
+ * the Map's panel, or the Directory says so and offers it).
+ *
+ * - Create and delete their own follow and block records (no updates).
+ * - One more Bluesky method, at Bluesky's AppView only: a profile as they
+ *   see it, which is where Bluesky says who they follow that follows someone.
+ */
+export const FOLLOW_SCOPES: string[] = [
+	...Object.values(GRAPH).map((nsid) => `repo:${nsid}?action=create&action=delete`),
+	...Object.values(BSKY_METHODS).map(appview)
+];
 
 /**
  * Posting to Bluesky, which signing in asks for only when the person leaves
@@ -201,8 +226,9 @@ export const SCOPE = SCOPES.join(' ');
  * (src/lib/bluesky/). Either way it is:
  *
  * - `repo:app.bsky.feed.post`: make posts and replies, and edit or delete
- *   the person's posts (any of them, not only those made here). Likes,
- *   reposts, follows and blocks are in SCOPES; the profile isn't asked for.
+ *   the person's posts (any of them, not only those made here). Likes and
+ *   reposts are REACT_SCOPES, follows and blocks FOLLOW_SCOPES; the profile
+ *   isn't asked for.
  * - `blob:image/*`: upload pictures, for a post's pictures and a link card's.
  */
 export const POST_SCOPES: string[] = ['repo:app.bsky.feed.post', 'blob:image/*'];
@@ -284,6 +310,8 @@ export const NOTIFY_SCOPES: string[] = [
  */
 export const ALL_SCOPE = [
 	...SCOPES,
+	...REACT_SCOPES,
+	...FOLLOW_SCOPES,
 	...POST_SCOPES,
 	...DECLARE_SCOPES,
 	...ANNOUNCE_SCOPES,

@@ -477,7 +477,7 @@
 					data-size="small"
 					type="button"
 					disabled={account.busy}
-					onclick={() => account.signIn(account.handle ?? account.did ?? '')}
+					onclick={() => account.signInAgain()}
 				>
 					Sign in again
 				</button>

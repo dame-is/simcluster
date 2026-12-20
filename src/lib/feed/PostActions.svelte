@@ -14,7 +14,8 @@
 	 * opening the post on Bluesky or copying its address, and on the
 	 * person's own posts for editing or deleting it. Signed out, pressing one
 	 * brings up the sign-in box; with a sign-in from before the Feed, repost
-	 * and like bring up the box to sign in again. Reply, quote and edit open
+	 * and like bring up the box to sign in again, and with one that left
+	 * liking out, the box to allow it. Reply, quote and edit open
 	 * the composer, which asks for the posting permission itself if the
 	 * sign-in lacks it.
 	 */

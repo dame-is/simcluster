@@ -18,19 +18,23 @@ import {
 	ALL_SCOPE,
 	ANNOUNCE_SCOPES,
 	DECLARE_SCOPES,
+	FOLLOW_SCOPES,
 	NOTIFY_SCOPES,
 	OPTOUT_SCOPES,
-	POST_SCOPE,
 	POST_SCOPES,
+	REACT_SCOPES,
 	SCOPE,
 	SCOPES
 } from './config.ts';
 import {
+	asksFor,
 	grantsAnnouncing,
 	grantsDeclaring,
+	grantsFollowing,
 	grantsNotifying,
 	grantsOptingOut,
-	grantsPosting
+	grantsPosting,
+	grantsReacting
 } from './scope.ts';
 
 /** This browser's signed-in account, and the permissions asked for when it signed in. */
@@ -47,23 +51,27 @@ type Kept = { did: string; scope: string };
 
 /**
  * Set while this tab is away at the person's server having asked for
- * posting (signing in with it, or allowing it later), for publishing their
- * Aturi declaration, for posting announcements, for reading their
- * Bluesky notifications or for opting out of Crossings, so that the page
- * knows what it asked for when it comes back. In this tab only: it lasts
- * the trip there and back, and no
- * longer.
+ * posting, liking and reposting, or following and blocking (signing in with
+ * them, or allowing them later), for publishing their Aturi declaration,
+ * for posting announcements, for reading their Bluesky notifications or
+ * for opting out of Crossings, so that the page knows what it asked for
+ * when it comes back. In this tab only: it lasts the trip there and back,
+ * and no longer.
  */
 const ASKING_POST = 'simcluster:asking-post';
+const ASKING_REACT = 'simcluster:asking-react';
+const ASKING_FOLLOW = 'simcluster:asking-follow';
 const ASKING_DECLARE = 'simcluster:asking-declare';
 const ASKING_ANNOUNCE = 'simcluster:asking-announce';
 const ASKING_NOTIFY = 'simcluster:asking-notify';
 const ASKING_OPTOUT = 'simcluster:asking-optout';
 
 /** What can be allowed later, on top of signing in, and what each asks for. */
-type More = 'post' | 'declare' | 'announce' | 'notify' | 'optout';
+type More = 'post' | 'react' | 'follow' | 'declare' | 'announce' | 'notify' | 'optout';
 const MORE: Record<More, { key: string; scopes: string[] }> = {
 	post: { key: ASKING_POST, scopes: POST_SCOPES },
+	react: { key: ASKING_REACT, scopes: REACT_SCOPES },
+	follow: { key: ASKING_FOLLOW, scopes: FOLLOW_SCOPES },
 	declare: { key: ASKING_DECLARE, scopes: DECLARE_SCOPES },
 	announce: { key: ASKING_ANNOUNCE, scopes: ANNOUNCE_SCOPES },
 	notify: { key: ASKING_NOTIFY, scopes: NOTIFY_SCOPES },
@@ -72,6 +80,8 @@ const MORE: Record<More, { key: string; scopes: string[] }> = {
 type Asked = Record<More, boolean>;
 const NOT_ASKED: Asked = {
 	post: false,
+	react: false,
+	follow: false,
 	declare: false,
 	announce: false,
 	notify: false,
@@ -133,6 +143,15 @@ export type Status = 'starting' | 'out' | 'in';
  */
 export type Posting = 'unknown' | 'yes' | 'no';
 
+/**
+ * The Bluesky parts the sign-in screen offers, each a box the person can
+ * untick: posting, liking and reposting, and following and blocking. Any
+ * left out can be allowed later, the first time it is wanted.
+ */
+export type Choice = 'post' | 'react' | 'follow';
+export type Choices = Partial<Record<Choice, boolean>>;
+const CHOICES: readonly Choice[] = ['post', 'react', 'follow'];
+
 /** An account found from a handle, before signing in: who it is, and where they will sign in. */
 export type Found = {
 	did: string;
@@ -169,6 +188,10 @@ class Account {
 	session = $state.raw<OAuthSession | null>(null);
 	/** Whether this sign-in may post to Bluesky, and edit and delete posts. */
 	posting = $state<Posting>('unknown');
+	/** Whether this sign-in may like and repost from the Feed, and read posts as the person (src/lib/feed). */
+	reacting = $state<Posting>('unknown');
+	/** Whether this sign-in may follow and block, and read who they know in common (src/lib/relations). */
+	following = $state<Posting>('unknown');
 	/** Whether this sign-in may publish the person's Aturi declaration (src/lib/clients/declaration.svelte.ts). */
 	declaring = $state<Posting>('unknown');
 	/** Whether this sign-in may post announcements, for an announcer (src/lib/notifications). */
@@ -280,8 +303,12 @@ class Account {
 		this.did = session.did;
 		this.status = 'in';
 		this.error = null;
-		this.stale = scope !== SCOPE;
+		// Asking for more than signing in asks for now is fine: a sign-in from before the
+		// Bluesky parts were optional asked for them all, and still has what it needs.
+		this.stale = !asksFor(scope, SCOPES);
 		this.posting = 'unknown';
+		this.reacting = 'unknown';
+		this.following = 'unknown';
 		this.declaring = 'unknown';
 		this.announcing = 'unknown';
 		this.notifying = 'unknown';
@@ -294,6 +321,8 @@ class Account {
 				if (this.session !== session) return;
 				// Just back from allowing it: if the scope reads as no, let the server decide.
 				this.posting = grantsPosting(info.scope) ? 'yes' : asked.post ? 'unknown' : 'no';
+				this.reacting = grantsReacting(info.scope) ? 'yes' : asked.react ? 'unknown' : 'no';
+				this.following = grantsFollowing(info.scope) ? 'yes' : asked.follow ? 'unknown' : 'no';
 				this.declaring = grantsDeclaring(info.scope) ? 'yes' : asked.declare ? 'unknown' : 'no';
 				this.announcing = grantsAnnouncing(info.scope) ? 'yes' : asked.announce ? 'unknown' : 'no';
 				this.notifying = grantsNotifying(info.scope) ? 'yes' : asked.notify ? 'unknown' : 'no';
@@ -309,6 +338,8 @@ class Account {
 		this.status = 'out';
 		this.stale = false;
 		this.posting = 'unknown';
+		this.reacting = 'unknown';
+		this.following = 'unknown';
 		this.declaring = 'unknown';
 		this.announcing = 'unknown';
 		this.notifying = 'unknown';
@@ -350,14 +381,30 @@ class Account {
 	/**
 	 * Go to the person's server to sign in, with a handle (alice.bsky.social),
 	 * a DID, or their server's address. The page leaves and comes back to
-	 * /oauth/callback, then to where they were. With `posting`, it asks to
-	 * post to Bluesky for them as well (POST_SCOPES); without, the site asks
-	 * for that the first time they post from it.
+	 * /oauth/callback, then to where they were. It always asks for SCOPES,
+	 * and for each Bluesky part in `choices` as well: posting (POST_SCOPES),
+	 * liking and reposting (REACT_SCOPES), following and blocking
+	 * (FOLLOW_SCOPES). For any left out, the site asks the first time it is
+	 * wanted.
 	 */
-	signIn(input: string, options: { posting?: boolean } = {}) {
-		asking(ASKING_POST, !!options.posting);
-		if (!options.posting) return this.#go(cleanHandle(input), {});
-		return this.#go(cleanHandle(input), { scope: POST_SCOPE });
+	signIn(input: string, choices: Choices = {}) {
+		const chosen = CHOICES.filter((one) => choices[one]);
+		for (const one of CHOICES) asking(MORE[one].key, chosen.includes(one));
+		return this.#go(cleanHandle(input), { scope: this.#scopeOf(chosen) });
+	}
+
+	/**
+	 * Sign in again as the person signed in now, for a sign-in from before
+	 * the site wanted something (`stale`). It asks for what signing in asks
+	 * for now, and for whatever this sign-in was allowed on top, so signing
+	 * in again takes nothing away.
+	 */
+	signInAgain() {
+		const who = this.handle ?? this.did;
+		if (!who) return;
+		const kept = (Object.keys(MORE) as More[]).filter((one) => this.#has(one));
+		for (const one of Object.keys(MORE) as More[]) asking(MORE[one].key, kept.includes(one));
+		return this.#go(who, { scope: this.#scopeOf(kept) });
 	}
 
 	/**
@@ -376,6 +423,19 @@ class Account {
 	 */
 	allowPosting() {
 		return this.#allow('post');
+	}
+
+	/**
+	 * The same, to let the site like and repost for them from the Feed, and
+	 * read posts as they see them, so it knows what they have liked.
+	 */
+	allowReacting() {
+		return this.#allow('react');
+	}
+
+	/** The same, to follow and block for them, and see who they know in common with an account. */
+	allowFollowing() {
+		return this.#allow('follow');
 	}
 
 	/**
@@ -408,6 +468,8 @@ class Account {
 	#has(more: More): boolean {
 		const state = {
 			post: this.posting,
+			react: this.reacting,
+			follow: this.following,
 			declare: this.declaring,
 			announce: this.announcing,
 			notify: this.notifying,
@@ -431,17 +493,29 @@ class Account {
 	 * again without what it has would take that away.
 	 */
 	#scopeWith(more: More): string {
-		return [
-			...SCOPES,
-			...(Object.keys(MORE) as More[]).flatMap((one) =>
-				one === more || this.#has(one) ? MORE[one].scopes : []
-			)
-		].join(' ');
+		return this.#scopeOf(
+			(Object.keys(MORE) as More[]).filter((one) => one === more || this.#has(one))
+		);
+	}
+
+	/** Everything signing in asks for, and these on top. */
+	#scopeOf(extra: readonly More[]): string {
+		return [...SCOPES, ...extra.flatMap((one) => MORE[one].scopes)].join(' ');
 	}
 
 	/** The server refused a post, edit or delete: this sign-in may not after all. */
 	cannotPost() {
 		this.posting = 'no';
+	}
+
+	/** The server refused a like or repost, or to pass on a read of posts: this sign-in may not after all. */
+	cannotReact() {
+		this.reacting = 'no';
+	}
+
+	/** The server refused a follow or block: this sign-in may not after all. */
+	cannotFollow() {
+		this.following = 'no';
 	}
 
 	/** The server refused to write the declaration: this sign-in may not after all. */
