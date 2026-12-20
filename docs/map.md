@@ -1,0 +1,119 @@
+# The Map room
+
+The Map room (`/map`) draws the simcluster as a social graph: every account a dot, placed so that accounts with the same mutuals sit together, on the ground its community holds. You can pan and zoom it, find an account, pick one to see its links, pick a second to see what joins the two, split the communities into finer ones, and switch to a second layer that shows who blocks whom.
+
+## Where it came from
+
+The map, its data and its analysis were built for the Social graph explorer on aturi.to and ported from there:
+
+- Source: `github.com/atpota-to/aturi`, branch `testing`, commit `ef585dd`.
+- Licence of the ported code: GPL-3.0-or-later, copyright dame. Each ported file says so in a header comment, with the path it came from.
+
+The library code is the original's with only formatting changed. The interface was rewritten from React to Svelte 5 with the same behaviour and wording, and restyled with this site's tokens and shared classes.
+
+## What is where
+
+| Path                                                                | What it is                                                                                                   |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `src/routes/map/+page.svelte`                                       | The room: reads the address, loads the graph, shows the explorer                                             |
+| `src/lib/map/networkGraph.ts`                                       | The graph file's format and everything worked out from it: views, links, blocks, territories, labels, search |
+| `src/lib/map/networkCommunities.ts`                                 | Finer communities, found in the browser (Louvain)                                                            |
+| `src/lib/map/networkPortraits.ts`                                   | The portraits file's format                                                                                  |
+| `src/lib/map/*.test.ts`                                             | Their tests, run by `npm test`                                                                               |
+| `src/lib/map/MapExplorer.svelte`                                    | The header, key, toolbar, and the state that ties the map to the panel                                       |
+| `src/lib/map/MapCanvas.svelte`                                      | The map itself (SVG, d3-zoom)                                                                                |
+| `src/lib/map/side/`                                                 | The panel beside the map: overview, account, pair, and the same three for blocks                             |
+| `src/lib/map/MapAbout.svelte`                                       | "About this map": what the sample shows and how it was gathered                                              |
+| `src/lib/map/open.ts`                                               | The address: what is being looked at, and the full screen                                                    |
+| `src/lib/map/map.css`                                               | Every style the map has, under `nx-`                                                                         |
+| `static/graph/simcluster.json`                                      | The graph                                                                                                    |
+| `static/graph/simcluster-portraits.json`                            | A portrait of each community                                                                                 |
+| `scripts/build-graph-sample.mjs`, `scripts/gather-graph-blocks.mjs` | Build the graph file                                                                                         |
+| `scripts/graph-analysis/`                                           | Build the portraits file                                                                                     |
+
+## The address
+
+What is being looked at is in the query string, so a link reopens it:
+
+| Parameter | Meaning                                                                               |
+| --------- | ------------------------------------------------------------------------------------- |
+| `view`    | Which accounts are drawn: empty for all of them, `core` for the simcluster label only |
+| `layer`   | `blocks` for the blocks layer, empty for mutuals                                      |
+| `split`   | How many times the communities are split again: empty, `1` or `2`                     |
+| `account` | The handle or DID of the account picked                                               |
+| `with`    | The account it is compared with                                                       |
+
+`/map?account=<handle>` opens zoomed in on that account. Picking on the map replaces the address instead of adding to the history, so Back leaves the room in one step. The map takes the whole window while the address ends in `#graph`, so Back closes that too.
+
+How the map is drawn (colour by, which links, the two switches) is not in the address and starts from the defaults on each visit.
+
+## The data
+
+`static/graph/simcluster.json` holds 537 accounts: those the labeler `mods.ver.ooo` labels simcluster or simcluster-friends. For each it has the DID, the handle, the PDS host, some hosting history, a position, a community, the accounts it is mutuals with, and the blocks between accounts in the file. All of it was read from public endpoints, signed out, on 19 December 2026. The file's own `notes`, shown under "About this map", say how each part was gathered.
+
+It is a snapshot. Handles, follows and blocks change, and the file does not follow them until someone gathers it again.
+
+`static/graph/simcluster-portraits.json` holds figures for groups only. It names no account in the sample and quotes no post (see `scripts/graph-analysis/README.md`, "Privacy").
+
+The map makes one live request: when an account is picked, its display name and avatar are read from Bluesky's public AppView (`public.api.bsky.app`, `app.bsky.actor.getProfiles`). Nothing else leaves the browser, and nothing is sent anywhere about who is looking.
+
+In the panel, "Their page here" opens the account in the Directory room and "Their repo" goes to aturi.to. The original also linked to a live graph tab and a relationships tool on aturi; those are on its `testing` branch but not on `main`, so the links are left out until the pages are released.
+
+## Rebuilding the data
+
+None of this runs as part of the site's build. The files in `static/graph/` are committed, and change only when someone runs these by hand. Node 22.6 or later.
+
+### The graph
+
+```sh
+# From the snapshot the gathering scripts wrote ({ rows, meta }); that
+# snapshot is not in this repository.
+node scripts/build-graph-sample.mjs path/to/simcluster-members.json
+
+# Add the blocks layer. Reads the network: about ten minutes for 537 accounts.
+node scripts/gather-graph-blocks.mjs static/graph/simcluster.json
+```
+
+The snapshot comes from a set of Python scripts (named in the snapshot's own `meta`) that are not in this repository or in aturi's. Without a new snapshot the first command has nothing to read; the second can be rerun on the existing file.
+
+### The portraits
+
+```sh
+SAMPLE=static/graph/simcluster.json
+NODE="node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON"
+
+# 1. Read each account's recent posts, likes and follows into .graph-cache/.
+#    About an hour for 537 accounts. A rerun fetches only what is missing.
+node scripts/graph-analysis/gather.mjs $SAMPLE
+
+# 2. Draw posts for the tone ratings, in batches.
+node scripts/graph-analysis/tone-sample.mjs $SAMPLE
+
+# 3. Rate them (scripts/graph-analysis/README.md says how), then write the
+#    portraits and the long report.
+$NODE scripts/graph-analysis/portraits.mjs $SAMPLE
+$NODE scripts/graph-analysis/report.mjs $SAMPLE
+```
+
+Steps 1 and 2 need the network. What they read goes into `.graph-cache/<id>/`, which is ignored by git and must stay out of the repository: it holds individual accounts' posts and likes. Only the portraits file, which has group figures, is committed.
+
+`scripts/graph-analysis/README.md` has the detail: how tone is rated, what is compared with what, and what the privacy rules are.
+
+## Tests
+
+```sh
+npm test
+```
+
+runs the three map test files with the rest of the site's. They check the library against the shipped data: that the graph file parses, that every view builds, that the finer communities are stable, and that every portrait in the portraits file belongs to a community the map finds. If the graph is rebuilt and the communities move, the portraits test fails until the portraits are rebuilt too.
+
+## What changed in the port
+
+- The tool's page sections ("What the sample shows", "Blocks in the sample", "How it was gathered") are in a dialog, "About this map", because the room is the map and has no page under it.
+- One map instead of two: the original drew a second copy for full screen. Here the same one grows to the whole window, so the zoom and the search survive the change. It opens with the original's animation and closes without one.
+- The toolbar is one row at every width. The search box narrows first, then the menus and switches scroll sideways; the key in the header does the same. The counts of accounts and links are in the side panel, under the description, and no longer in the toolbar.
+- At 760px and narrower the panel goes under the map, the key is left out (the panel names each community in its colour), and the toolbar is behind a "Search and options" button in the header, where it drops down as a sheet.
+- The wheel zooms and a drag pans everywhere, as the original's full screen did, since the room has nothing to scroll.
+- Colours, type, corners and edges are this site's tokens, so the map follows the site in light and dark.
+- The icons are drawn in `Icon.svelte`; the original used an icon package.
+- The tests ran on Node's test runner; they run on vitest through a small shim (`testAssert.ts`) with their bodies unchanged.

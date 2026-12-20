@@ -1,0 +1,59 @@
+<script lang="ts">
+	import { colorFor, initials } from '#lib/data/text.ts';
+	import { thumb } from './profiles.svelte.ts';
+
+	/**
+	 * A person's picture, or a disc with their initials in a colour of their
+	 * own until one arrives (or when they have none, or ask not to be shown).
+	 */
+	let {
+		did,
+		name,
+		src,
+		size = 40,
+		small = true
+	}: { did: string; name: string; src?: string; size?: number; small?: boolean } = $props();
+
+	// A picture that fails to load falls back to the disc.
+	let broken = $state<string>();
+	const url = $derived(small ? thumb(src) : src);
+</script>
+
+<span class="avatar" style:--size="{size}px" style:--tint={colorFor(did)}>
+	{#if url && broken !== url}
+		<img
+			src={url}
+			alt=""
+			width={size}
+			height={size}
+			loading="lazy"
+			decoding="async"
+			onerror={() => (broken = url)}
+		/>
+	{:else}
+		<span class="mono" aria-hidden="true">{initials(name)}</span>
+	{/if}
+</span>
+
+<style>
+	.avatar {
+		display: inline-grid;
+		flex: none;
+		place-items: center;
+		width: var(--size);
+		height: var(--size);
+		overflow: hidden;
+		font-size: calc(var(--size) * 0.3);
+		font-weight: 700;
+		color: var(--on-disc);
+		background: var(--tint);
+		border-radius: 50%;
+	}
+
+	img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		background: var(--bg-tertiary);
+	}
+</style>

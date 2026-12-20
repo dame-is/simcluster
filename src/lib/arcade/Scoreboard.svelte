@@ -1,0 +1,73 @@
+<script lang="ts">
+	import { store } from '#lib/data/store.svelte.ts';
+	import type { GameId } from '#lib/data/types.ts';
+	import Disc from '#lib/ui/Disc.svelte';
+	import { GAMES, leaderboard } from './board.ts';
+
+	/** A game's best scores, one row a player. */
+	let { game, limit = 8 }: { game: GameId; limit?: number } = $props();
+
+	const rows = $derived(leaderboard(store.db.scores, game, limit));
+</script>
+
+<div class="board">
+	<h3>Scoreboard</h3>
+	{#if rows.length}
+		<ol>
+			{#each rows as score, i (score.id)}
+				<li data-you={score.by.id === store.me?.id || undefined}>
+					<span class="rank mono">{i + 1}</span>
+					<Disc author={score.by} size={22} />
+					<span class="who">{score.by.name}</span>
+					<span class="value mono">{GAMES[game].show(score.value)}</span>
+				</li>
+			{/each}
+		</ol>
+	{:else}
+		<p class="small muted">No scores yet. Be the first.</p>
+	{/if}
+	<p class="small muted">
+		Early build: scores are kept in this browser, so the board is yours alone for now.
+	</p>
+</div>
+
+<style>
+	.board {
+		display: grid;
+		gap: 8px;
+	}
+
+	ol {
+		display: grid;
+		gap: 2px;
+	}
+
+	li {
+		display: grid;
+		grid-template-columns: 20px auto minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 8px;
+		min-height: 34px;
+		padding: 0 8px;
+		border-radius: var(--radius-control);
+	}
+
+	li[data-you] {
+		background: var(--accent-soft);
+	}
+
+	.rank {
+		color: var(--text-tertiary);
+	}
+
+	.who {
+		font-weight: 600;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.value {
+		font-weight: 500;
+	}
+</style>

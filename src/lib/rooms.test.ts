@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { FLOOR, ROOMS, roomForPath, type Cells } from './rooms.ts';
+
+const overlap = (a: Cells, b: Cells) =>
+	a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+describe.each(['wide', 'tall'] as const)('the %s floor', (arrangement) => {
+	const floor = FLOOR[arrangement];
+	const rooms = ROOMS.map((room) => ({ name: room.name, cells: room[arrangement] }));
+
+	it('keeps every room inside the floor, a clear cell from its edge', () => {
+		for (const { cells } of rooms) {
+			expect(cells.x).toBeGreaterThanOrEqual(1);
+			expect(cells.y).toBeGreaterThanOrEqual(1);
+			expect(cells.x + cells.w).toBeLessThanOrEqual(floor.cols - 1);
+			expect(cells.y + cells.h).toBeLessThanOrEqual(floor.rows - 1);
+		}
+	});
+
+	it('has no two rooms on the same cell', () => {
+		rooms.forEach((a, i) => {
+			for (const b of rooms.slice(i + 1))
+				expect(overlap(a.cells, b.cells), `${a.name} and ${b.name}`).toBe(false);
+		});
+	});
+
+	it('keeps the halls clear of the rooms', () => {
+		for (const hall of floor.halls) {
+			for (const room of rooms) expect(overlap(hall, room.cells), room.name).toBe(false);
+		}
+	});
+
+	it('gives every room space for its name', () => {
+		for (const { cells } of rooms) {
+			expect(cells.w).toBeGreaterThanOrEqual(4);
+			expect(cells.h).toBeGreaterThanOrEqual(4);
+		}
+	});
+});
+
+describe('roomForPath', () => {
+	it('finds the room a path is in', () => {
+		expect(roomForPath('/chat')?.id).toBe('chat');
+		expect(roomForPath('/arcade/circle')?.id).toBe('arcade');
+		expect(roomForPath('/')).toBeNull();
+		expect(roomForPath('/nowhere')).toBeNull();
+	});
+});

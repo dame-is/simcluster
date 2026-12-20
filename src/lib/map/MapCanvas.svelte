@@ -1,0 +1,619 @@
+<!--
+  Ported from aturi.to (github.com/atpota-to/aturi, branch `testing` at ef585dd,
+  src/components/explore/network/NetworkCanvas.tsx). Copyright (C) dame.
+  GPL-3.0-or-later.
+
+  The map itself: every account a dot, as wide as it has links, coloured
+  by whatever the key says, on the ground its community holds. It pans by
+  dragging and zooms by wheel, pinch or the buttons (d3-zoom); zooming in
+  pulls the dots apart faster than it grows them, and names more of them.
+
+  Pointing at a dot names it and previews its links; a click picks it, and
+  the owner decides what that means (`onPick`). What is picked, compared
+  and spotlit all come in as props: this draws, and keeps only where the
+  window is and what the pointer is on.
+
+  With `blocks` the map is on its blocks layer: `view` is `blocksView`'s,
+  so every line is a block, drawn in the danger colour, and the picked
+  account's are told apart by which way they run (solid for the ones it
+  made, dashed for the ones made on it, dotted for those through a list).
+
+  With `plainWheel` false a wheel scrolls the page as usual and zooms only
+  with Ctrl or ⌘, which is also what a trackpad pinch sends, and one finger
+  scrolls the page past the map. With it true (the Map room, where there is
+  nothing to scroll) the wheel zooms and one finger pans.
+-->
+<script lang="ts" module>
+	export type LinksMode = 'near' | 'all' | 'none';
+	export type ZoomState = { atMin: boolean; atMax: boolean };
+	export type MapTip = { title: string; lines: string[]; hint?: string };
+
+	/** How far out and in the map goes, as multiples of the zoom that fits it. */
+	const MIN_ZOOM = 0.6;
+	const MAX_ZOOM = 16;
+	/** A community's shade: alternating, so neighbours are told apart without colour. */
+	const SHADES = [0.085, 0.04, 0.125, 0.06];
+</script>
+
+<script lang="ts">
+	import { untrack } from 'svelte';
+	import type { Attachment } from 'svelte/attachments';
+	import {
+		select,
+		zoom as zoomBehavior,
+		zoomIdentity,
+		type ZoomBehavior,
+		type ZoomTransform
+	} from 'd3';
+	import { reduceMotion } from '#lib/map/format.ts';
+	import {
+		allLinks,
+		areLinked,
+		BADGE_RISE,
+		badgesShown,
+		badgeWidth,
+		blockWay,
+		clusterAnchors,
+		dotGrowth,
+		dotScale,
+		fitTransform,
+		labelBudget,
+		labelPlan,
+		linkPath,
+		nearestLinks,
+		nodeAt,
+		territories,
+		type GraphBlocks,
+		type GraphSample,
+		type GraphTransform,
+		type GraphView
+	} from '#lib/map/networkGraph.ts';
+
+	type Props = {
+		sample: GraphSample;
+		view: GraphView;
+		/** Each account's colour, by position in the view. */
+		colors: readonly string[];
+		/** Each community's colour, where the map is coloured by community. */
+		clusterColors?: readonly string[];
+		/**
+		 * Each community's community in the file, where the view's are finer
+		 * ones found inside those: their ground is cut out of their parent's,
+		 * and the parent's edge is drawn over it.
+		 */
+		parents?: readonly number[];
+		/** The accounts kept at full strength; null for all of them. */
+		lit: ReadonlySet<number> | null;
+		selected: number;
+		other: number;
+		/** With a pair picked: the accounts linked to both. */
+		shared: readonly number[];
+		/** With a pair picked that isn't linked: the chain that joins them, ends included. */
+		chain: readonly number[] | null;
+		/** The view's blocks, when they are what the map draws. */
+		blocks?: GraphBlocks | null;
+		/** An account pointed at outside the map, in a list beside it. */
+		preview: number;
+		linksMode: LinksMode;
+		showTerritories: boolean;
+		showNames: boolean;
+		plainWheel: boolean;
+		/** The account the map opens on, or -1 to open on the whole of it. Read once. */
+		openOn: number;
+		label: string;
+		tipFor: (pos: number) => MapTip;
+		onPick: (pos: number) => void;
+		onZoom: (state: ZoomState) => void;
+	};
+
+	let {
+		sample,
+		view,
+		colors,
+		clusterColors,
+		parents,
+		lit,
+		selected,
+		other,
+		shared,
+		chain,
+		blocks = null,
+		preview,
+		linksMode,
+		showTerritories,
+		showNames,
+		plainWheel,
+		openOn,
+		label,
+		tipFor,
+		onPick,
+		onZoom
+	}: Props = $props();
+
+	let size = $state.raw({ w: 0, h: 0 });
+	let t = $state.raw<GraphTransform>({ k: 1, x: 0, y: 0 });
+	/** How many times the zoom behaviour has been set up: the fitting below waits for it. */
+	let zoomReady = $state(0);
+	// What the pointer is on, with the view it was on: another view's accounts are other accounts.
+	let pointing = $state.raw<{ view: GraphView | null; pos: number }>({ view: null, pos: -1 });
+
+	let svgEl: SVGSVGElement | null = null;
+	let zoomer: ZoomBehavior<SVGSVGElement, unknown> | null = null;
+	// Whether the window is still where Fit put it: then a resize, or another
+	// view, fits again instead of leaving the map off to one side.
+	let fitted = true;
+	let lastZoom: ZoomState = { atMin: false, atMax: false };
+	let fitFor: GraphView | null = null;
+
+	const hover = $derived(pointing.view === view ? pointing.pos : -1);
+	const setHover = (pos: number) => {
+		if (pos !== hover) pointing = { view, pos };
+	};
+
+	const measure: Attachment<HTMLDivElement> = (box) => {
+		const read = () => {
+			const w = Math.round(box.clientWidth);
+			const h = Math.round(box.clientHeight);
+			const now = untrack(() => size);
+			if (w !== now.w || h !== now.h) size = { w, h };
+		};
+		read();
+		const ro = new ResizeObserver(read);
+		ro.observe(box);
+		return () => ro.disconnect();
+	};
+
+	const ready = $derived(size.w > 0 && size.h > 0);
+	const fit = $derived(fitTransform(view, Math.max(size.w, 1), Math.max(size.h, 1), 18));
+
+	const zooming: Attachment<SVGSVGElement> = (svg) => {
+		const zoom = zoomBehavior<SVGSVGElement, unknown>()
+			.filter((event: Event) => {
+				if (event.type === 'wheel') {
+					const e = event as WheelEvent;
+					return plainWheel || e.ctrlKey || e.metaKey;
+				}
+				if (event.type.startsWith('touch')) {
+					return plainWheel || (event as TouchEvent).touches.length > 1;
+				}
+				return !(event as MouseEvent).button;
+			})
+			.on('zoom', (event: { transform: ZoomTransform; sourceEvent: Event | null }) => {
+				const { k, x, y } = event.transform;
+				if (event.sourceEvent) fitted = false;
+				t = { k, x, y };
+				const [min, max] = zoom.scaleExtent();
+				const next = { atMin: k <= min * 1.001, atMax: k >= max * 0.999 };
+				if (next.atMin !== lastZoom.atMin || next.atMax !== lastZoom.atMax) {
+					lastZoom = next;
+					onZoom(next);
+				}
+			});
+		zoomer = zoom;
+		svgEl = svg;
+		// A double click is two picks, not a zoom.
+		select(svg).call(zoom).on('dblclick.zoom', null);
+		untrack(() => (zoomReady += 1));
+		return () => {
+			select(svg).on('.zoom', null);
+			zoomer = null;
+			svgEl = null;
+		};
+	};
+
+	const moveTo = (to: ZoomTransform, ms: number) => {
+		if (!svgEl || !zoomer) return;
+		if (ms && !reduceMotion()) select(svgEl).transition().duration(ms).call(zoomer.transform, to);
+		else select(svgEl).call(zoomer.transform, to);
+	};
+
+	// Whenever the view or the box changes: the zoom's limits, and where the
+	// window sits. A new view starts fitted; a window the visitor has moved
+	// is left where they put it.
+	$effect(() => {
+		const f = fit;
+		if (!zoomReady || !ready) return;
+		untrack(() => {
+			if (!zoomer) return;
+			const first = fitFor === null;
+			if (fitFor !== view) {
+				fitFor = view;
+				fitted = true;
+			}
+			zoomer
+				.extent([
+					[0, 0],
+					[size.w, size.h]
+				])
+				.scaleExtent([f.k * MIN_ZOOM, f.k * MAX_ZOOM])
+				.translateExtent([
+					[-view.width * 0.5, -view.height * 0.5],
+					[view.width * 1.5, view.height * 1.5]
+				]);
+			// Opened by a link to an account: on that account, not on the whole map.
+			if (first && openOn >= 0 && openOn < view.ids.length) {
+				fitted = false;
+				const k = f.k * 2.4;
+				moveTo(
+					zoomIdentity
+						.translate(size.w / 2 - view.x[openOn] * k, size.h / 2 - view.y[openOn] * k)
+						.scale(k),
+					0
+				);
+				return;
+			}
+			if (fitted) moveTo(zoomIdentity.translate(f.x, f.y).scale(f.k), 0);
+		});
+	});
+
+	export function zoomBy(factor: number) {
+		if (!svgEl || !zoomer) return;
+		fitted = false;
+		if (reduceMotion()) select(svgEl).call(zoomer.scaleBy, factor);
+		else select(svgEl).transition().duration(160).call(zoomer.scaleBy, factor);
+	}
+
+	export function fitMap() {
+		fitted = true;
+		moveTo(zoomIdentity.translate(fit.x, fit.y).scale(fit.k), 380);
+	}
+
+	/** Bring an account to the middle, zoomed in far enough to read its neighbours' names. */
+	export function focusOn(pos: number) {
+		if (pos < 0 || pos >= view.ids.length) return;
+		fitted = false;
+		const k = Math.max(t.k, fit.k * 2.4);
+		moveTo(
+			zoomIdentity.translate(size.w / 2 - view.x[pos] * k, size.h / 2 - view.y[pos] * k).scale(k),
+			520
+		);
+	}
+
+	// On screen a dot is r·grow wide; in the drawing's own units, which the
+	// group below scales by k, that is r·dot.
+	const grow = $derived(dotScale(fit.k) * dotGrowth(t.k / fit.k));
+	const dot = $derived(grow / t.k);
+	const px = $derived(1 / t.k);
+
+	const worldOf = (e: { clientX: number; clientY: number }): [number, number] => {
+		const b = svgEl!.getBoundingClientRect();
+		return [(e.clientX - b.left - t.x) / t.k, (e.clientY - b.top - t.y) / t.k];
+	};
+	const onpointermove = (e: PointerEvent) => {
+		if (e.pointerType !== 'mouse' || !svgEl) return;
+		const [x, y] = worldOf(e);
+		setHover(e.buttons ? -1 : nodeAt(view, x, y, 9 * px, dot));
+	};
+	const onclick = (e: MouseEvent) => {
+		if (!svgEl) return;
+		const [x, y] = worldOf(e);
+		onPick(nodeAt(view, x, y, 12 * px, dot));
+	};
+	const onkeydown = (e: KeyboardEvent) => {
+		if (!svgEl || !zoomer || e.target !== e.currentTarget) return;
+		const step = 80 / t.k;
+		const pan: Record<string, [number, number]> = {
+			ArrowLeft: [step, 0],
+			ArrowRight: [-step, 0],
+			ArrowUp: [0, step],
+			ArrowDown: [0, -step]
+		};
+		if (pan[e.key]) {
+			e.preventDefault();
+			fitted = false;
+			select(svgEl).call(zoomer.translateBy, ...pan[e.key]);
+		} else if (e.key === '+' || e.key === '=') {
+			fitted = false;
+			select(svgEl).call(zoomer.scaleBy, 1.25);
+		} else if (e.key === '-') {
+			fitted = false;
+			select(svgEl).call(zoomer.scaleBy, 0.8);
+		} else if (e.key === '0') {
+			fitted = true;
+			moveTo(zoomIdentity.translate(fit.x, fit.y).scale(fit.k), 0);
+		}
+	};
+
+	const ground = $derived(territories(view, parents));
+	const edges = $derived.by(() => {
+		if (!parents) return null;
+		const count = Math.max(-1, ...parents) + 1;
+		return territories({
+			...view,
+			cluster: view.cluster.map((c) => parents[c]),
+			clusters: Array.from({ length: count }, () => '')
+		});
+	});
+	const badges = $derived(clusterAnchors(view, !!parents));
+	// The file's communities are few enough to badge them all; finer ones take turns with the zoom.
+	const badged = $derived(
+		parents ? badgesShown(view, badges, t.k) : view.clusters.map((_, c) => c)
+	);
+	const texture = $derived(
+		linksMode === 'none'
+			? ''
+			: linkPath(view, linksMode === 'all' ? allLinks(view) : nearestLinks(view, 2))
+	);
+
+	// What the pointer adds: nothing picked, the account under it and its
+	// links; something picked, only the one account, and its link to the
+	// picked one if there is one.
+	// A preview from another view's list may name a position this view does not have.
+	const pointed = $derived(hover >= 0 ? hover : preview < view.ids.length ? preview : -1);
+	const around = $derived(selected < 0 && pointed >= 0 ? pointed : -1);
+	const shown = $derived.by(() => {
+		if (lit || around < 0) return lit;
+		return new Set([
+			around,
+			...view.adj[around],
+			...(blocks ? [...blocks.listOut[around], ...blocks.listIn[around]] : [])
+		]);
+	});
+
+	const spokes = $derived.by(() => {
+		const hub = selected >= 0 ? selected : around;
+		if (hub < 0) return { own: '', both: '' };
+		if (other < 0) {
+			return {
+				own: linkPath(
+					view,
+					view.adj[hub].map((o) => [hub, o] as const)
+				),
+				both: ''
+			};
+		}
+		return {
+			own: '',
+			both: linkPath(view, [
+				...shared.map((s) => [hub, s] as const),
+				...shared.map((s) => [other, s] as const)
+			])
+		};
+	});
+	// On the blocks layer the hub's lines are sorted by which way each block runs.
+	const blockSpokes = $derived.by(() => {
+		const hub = selected >= 0 ? selected : around;
+		if (!blocks || hub < 0 || other >= 0) return null;
+		const to = (list: readonly number[]) =>
+			linkPath(
+				view,
+				list.map((o) => [hub, o] as const)
+			);
+		const made = new Set(blocks.out[hub]);
+		const taken = new Set(blocks.in[hub]);
+		return {
+			out: to(blocks.out[hub].filter((o) => !taken.has(o))),
+			in: to(blocks.in[hub].filter((o) => !made.has(o))),
+			both: to(blocks.out[hub].filter((o) => taken.has(o))),
+			list: to([...new Set([...blocks.listOut[hub], ...blocks.listIn[hub]])])
+		};
+	});
+	const WAYS = ['list', 'in', 'out', 'both'] as const;
+
+	// Dimmed dots are drawn first, so the ones at full strength sit over them.
+	const dotOrder = $derived.by(() => {
+		const all = view.ids.map((_, i) => i);
+		if (!shown) return all;
+		return [...all.filter((i) => !shown.has(i)), ...all.filter((i) => shown.has(i))];
+	});
+
+	// Names depend on the zoom alone, not on where the window is, so panning
+	// never makes one come and go.
+	const zoomStep = $derived(Math.round((t.k / fit.k) * 20) / 20);
+	const names = $derived.by(() => {
+		if (!ready) return [];
+		const first = [selected, other, pointed].filter((p) => p >= 0);
+		const budget = showNames ? labelBudget(zoomStep * fit.k, fit.k) * (shown ? 2 : 1) : 0;
+		return labelPlan(
+			sample,
+			view,
+			zoomStep * fit.k,
+			dotScale(fit.k) * dotGrowth(zoomStep),
+			budget,
+			first,
+			shown ?? undefined
+		);
+	});
+
+	const rings = $derived(
+		[
+			{ pos: pointed, kind: 'pointed' },
+			{ pos: other, kind: 'other' },
+			{ pos: selected, kind: 'picked' }
+		].filter((ring) => ring.pos >= 0 && ring.pos < view.ids.length)
+	);
+	// A block through a list is not one of the view's links, but is still a line between a pair.
+	const joined = (a: number, b: number) =>
+		blocks ? blockWay(blocks, a, b) !== null : areLinked(view, a, b);
+	const wayTo = (pos: number) =>
+		blocks ? (blockWay(blocks, selected, pos) ?? undefined) : undefined;
+	const pairLinked = $derived(selected >= 0 && other >= 0 && joined(selected, other));
+	const pointedLinked = $derived(
+		selected >= 0 && pointed >= 0 && pointed !== selected && joined(selected, pointed)
+	);
+
+	const tip = $derived(hover >= 0 ? tipFor(hover) : null);
+	const tipX = $derived(hover >= 0 ? view.x[hover] * t.k + t.x : 0);
+	const tipY = $derived(hover >= 0 ? view.y[hover] * t.k + t.y : 0);
+	const tipBelow = $derived(tipY < 96);
+	const tipR = $derived(hover >= 0 ? view.r[hover] * grow + 4 : 0);
+</script>
+
+<!-- The box takes the keyboard for panning and zooming; every account is also a button in the panel beside it. -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+<div
+	class="nx-canvas"
+	data-layer={blocks ? 'blocks' : undefined}
+	data-wheel={plainWheel ? 'zoom' : undefined}
+	data-hover={hover >= 0 ? '' : undefined}
+	tabindex="0"
+	role="group"
+	aria-label="{label} Arrow keys move the map, plus and minus zoom, zero fits it."
+	{onkeydown}
+	{@attach measure}
+>
+	{#if ready}
+		<!-- Clicks pick the account under the pointer; the panel's lists are the same picks for a keyboard. -->
+		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+		<svg
+			width={size.w}
+			height={size.h}
+			class="nx-svg"
+			role="img"
+			aria-label={label}
+			{onpointermove}
+			onpointerleave={() => setHover(-1)}
+			{onclick}
+			{@attach zooming}
+		>
+			<!-- --nx-fade thins the blocks' lines where the map is drawn small: on a phone they are as many in a ninth of the room. -->
+			<g
+				transform="translate({t.x},{t.y}) scale({t.k})"
+				style:--nx-px="{px}px"
+				style:--nx-fade={Math.min(1, t.k)}
+			>
+				{#if showTerritories}
+					<g class="nx-ground" aria-hidden="true">
+						{#each ground as d, c (c)}
+							<path
+								{d}
+								fill-rule="evenodd"
+								class="nx-terr"
+								style:fill={clusterColors?.[c]}
+								style:stroke={clusterColors?.[c]}
+								style:fill-opacity={clusterColors ? 0.13 : SHADES[c % SHADES.length]}
+							/>
+						{/each}
+						{#if edges}
+							{#each edges as d, c (c)}
+								<path {d} fill-rule="evenodd" class="nx-terr-edge" />
+							{/each}
+						{/if}
+					</g>
+				{/if}
+				{#if texture}
+					<path
+						d={texture}
+						class="nx-link"
+						data-all={linksMode === 'all' ? '' : undefined}
+						data-dim={shown ? '' : undefined}
+					/>
+				{/if}
+				{#if blockSpokes}
+					{#each WAYS as way (way)}
+						{#if blockSpokes[way]}
+							<path
+								d={blockSpokes[way]}
+								class="nx-link-on"
+								data-block={way}
+								data-preview={selected < 0 ? '' : undefined}
+							/>
+						{/if}
+					{/each}
+				{:else if spokes.own}
+					<path d={spokes.own} class="nx-link-on" data-preview={selected < 0 ? '' : undefined} />
+				{/if}
+				{#if spokes.both}
+					<path d={spokes.both} class="nx-link-on" data-shared="" />
+				{/if}
+				{#if selected >= 0 && other >= 0}
+					{#if chain && chain.length > 2 && !pairLinked}
+						<path
+							d={linkPath(
+								view,
+								chain.slice(1).map((p, i) => [chain[i], p] as const)
+							)}
+							class="nx-link-pair"
+							data-chain=""
+						/>
+					{/if}
+					{#if pairLinked}
+						<path
+							d={linkPath(view, [[selected, other]])}
+							class="nx-link-pair"
+							data-block={wayTo(other)}
+						/>
+					{/if}
+				{/if}
+				{#if pointedLinked && pointed !== other}
+					<path
+						d={linkPath(view, [[selected, pointed]])}
+						class="nx-link-pair"
+						data-pointed=""
+						data-block={wayTo(pointed)}
+					/>
+				{/if}
+				<g class="nx-dots">
+					{#each dotOrder as i (view.ids[i])}
+						<circle
+							cx={view.x[i]}
+							cy={view.y[i]}
+							r={view.r[i] * dot}
+							style:fill={colors[i]}
+							data-dim={shown && !shown.has(i) ? '' : undefined}
+						/>
+					{/each}
+				</g>
+				{#each rings as ring (ring.kind)}
+					<circle
+						cx={view.x[ring.pos]}
+						cy={view.y[ring.pos]}
+						r={view.r[ring.pos] * dot + 3.5 * px}
+						class="nx-ring"
+						data-kind={ring.kind}
+					/>
+				{/each}
+				{#if showTerritories}
+					{#each badged as c (c)}
+						<!-- Round for a letter, a pill for the longer names of finer communities. -->
+						<g
+							transform="translate({badges[c].x},{badges[c].y - BADGE_RISE * px}) scale({px})"
+							class="nx-badge"
+							aria-hidden="true"
+						>
+							<rect
+								x={-badgeWidth(view.clusters[c]) / 2}
+								y={-10}
+								width={badgeWidth(view.clusters[c])}
+								height={20}
+								rx={10}
+							/>
+							<text text-anchor="middle" dy="0.36em">{view.clusters[c]}</text>
+						</g>
+					{/each}
+				{/if}
+				<g class="nx-names" aria-hidden="true">
+					{#each names as name (name.pos)}
+						<text
+							x={view.x[name.pos] + (name.left ? -1 : 1) * (view.r[name.pos] * dot + 3.5 * px)}
+							y={view.y[name.pos] + 3.6 * px}
+							text-anchor={name.left ? 'end' : undefined}
+							data-on={name.pos === selected || name.pos === other || name.pos === pointed
+								? ''
+								: undefined}
+						>
+							{name.text}
+						</text>
+					{/each}
+				</g>
+			</g>
+		</svg>
+	{/if}
+	{#if tip}
+		<div
+			class="card nx-tip"
+			data-below={tipBelow ? '' : undefined}
+			style:left="{Math.min(Math.max(tipX, 130), Math.max(130, size.w - 130))}px"
+			style:top="{tipBelow ? tipY + tipR : tipY - tipR}px"
+			aria-hidden="true"
+		>
+			<span class="nx-tip-name">{tip.title}</span>
+			{#each tip.lines as line (line)}
+				<span class="nx-tip-rel">{line}</span>
+			{/each}
+			{#if tip.hint}
+				<span class="nx-tip-hint">{tip.hint}</span>
+			{/if}
+		</div>
+	{/if}
+</div>

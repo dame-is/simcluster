@@ -1,0 +1,242 @@
+<script lang="ts">
+	import { store } from '#lib/data/store.svelte.ts';
+	import { hostOf, safeUrl } from '#lib/data/text.ts';
+	import { roomById } from '#lib/rooms.ts';
+	import Byline from '#lib/ui/Byline.svelte';
+	import NameForm from '#lib/ui/NameForm.svelte';
+	import RoomShell from '#lib/ui/RoomShell.svelte';
+
+	const room = roomById('lab')!;
+
+	let order = $state<'votes' | 'new'>('votes');
+	const experiments = $derived(
+		[...store.db.experiments].sort((a, b) =>
+			order === 'votes' ? b.votes.length - a.votes.length || b.at - a.at : b.at - a.at
+		)
+	);
+
+	let title = $state('');
+	let url = $state('');
+	let about = $state('');
+	const linkOk = $derived(safeUrl(url) !== null);
+
+	function add(event: SubmitEvent) {
+		event.preventDefault();
+		if (store.addExperiment(title, about, url)) title = url = about = '';
+	}
+</script>
+
+<RoomShell {room}>
+	<div class="lab">
+		<section aria-label="Experiments">
+			<div class="sort" role="group" aria-label="Order">
+				<button
+					class="btn"
+					data-size="small"
+					type="button"
+					aria-pressed={order === 'votes'}
+					onclick={() => (order = 'votes')}
+				>
+					Most upvoted
+				</button>
+				<button
+					class="btn"
+					data-size="small"
+					type="button"
+					aria-pressed={order === 'new'}
+					onclick={() => (order = 'new')}
+				>
+					Newest
+				</button>
+			</div>
+
+			<ul class="list">
+				{#each experiments as e (e.id)}
+					{const mine = $derived(!!store.me && e.votes.includes(store.me.id))}
+					<li class="card">
+						<button
+							class="vote"
+							type="button"
+							aria-pressed={mine}
+							aria-label="{mine ? 'Take back your upvote for' : 'Upvote'} {e.title}. {e.votes
+								.length} so far."
+							disabled={!store.me}
+							title={store.me ? undefined : 'Pick a name to upvote'}
+							onclick={() => store.toggleVote(e.id)}
+						>
+							<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+								<path d="M8 3.5 13 10H3z" fill="currentColor" />
+							</svg>
+							<span class="mono">{e.votes.length}</span>
+						</button>
+						<div class="what">
+							<a
+								class="t"
+								href={e.url}
+								rel={e.url.startsWith('/') ? undefined : 'noopener noreferrer'}
+							>
+								{e.title}
+							</a>
+							<span class="host mono">{hostOf(e.url)}</span>
+							{#if e.about}<p>{e.about}</p>{/if}
+							<Byline by={e.by} at={e.at} />
+						</div>
+					</li>
+				{/each}
+			</ul>
+		</section>
+
+		<aside class="card form">
+			<h2>Add yours</h2>
+			<p class="small muted">
+				A prototype, a half-finished idea, a strange little page. Anything you made.
+			</p>
+			{#if store.me}
+				<form onsubmit={add}>
+					<div>
+						<label class="label" for="lab-title">Name</label>
+						<input id="lab-title" class="field" maxlength="80" bind:value={title} required />
+					</div>
+					<div>
+						<label class="label" for="lab-url">Link</label>
+						<input
+							id="lab-url"
+							class="field"
+							inputmode="url"
+							placeholder="https://"
+							aria-invalid={url.trim() !== '' && !linkOk}
+							bind:value={url}
+							required
+						/>
+						{#if url.trim() && !linkOk}
+							<p class="small bad">That does not look like a web link.</p>
+						{/if}
+					</div>
+					<div>
+						<label class="label" for="lab-about">What is it? (optional)</label>
+						<textarea id="lab-about" class="field" rows="3" maxlength="400" bind:value={about}
+						></textarea>
+					</div>
+					<button class="btn" data-kind="primary" type="submit" disabled={!title.trim() || !linkOk}>
+						Add to the lab
+					</button>
+				</form>
+			{:else}
+				<NameForm label="Pick a name to add something or upvote" />
+			{/if}
+		</aside>
+	</div>
+</RoomShell>
+
+<style>
+	.lab {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) calc(var(--cell) * 9);
+		gap: var(--cell);
+		align-items: start;
+	}
+
+	.sort {
+		display: flex;
+		gap: 4px;
+		height: var(--cell);
+		align-items: start;
+	}
+
+	.list {
+		display: grid;
+		gap: 8px;
+	}
+
+	.list .card {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		gap: 16px;
+		padding: 14px 18px 14px 14px;
+	}
+
+	.vote {
+		display: grid;
+		justify-items: center;
+		align-content: center;
+		gap: 2px;
+		width: 48px;
+		height: 56px;
+		font-weight: 500;
+		color: var(--text-secondary);
+		background: var(--bg-secondary);
+		border: var(--edge) solid var(--border-medium);
+		border-radius: var(--radius-control);
+		cursor: pointer;
+	}
+
+	.vote:hover:not(:disabled) {
+		border-color: var(--room);
+	}
+
+	.vote:disabled {
+		cursor: not-allowed;
+		opacity: 0.7;
+	}
+
+	.vote[aria-pressed='true'] {
+		color: var(--on-room);
+		background: var(--room);
+		border-color: var(--room);
+	}
+
+	.what {
+		display: grid;
+		gap: 4px;
+		justify-items: start;
+	}
+
+	.t {
+		font-size: 1.14rem;
+		font-weight: 700;
+		line-height: 1.25;
+		color: var(--text-primary);
+		overflow-wrap: anywhere;
+	}
+
+	.host {
+		color: var(--text-tertiary);
+	}
+
+	.what p {
+		color: var(--text-secondary);
+		overflow-wrap: anywhere;
+	}
+
+	.form {
+		display: grid;
+		gap: 12px;
+		padding: 18px;
+	}
+
+	.form h2 {
+		font-size: 1.14rem;
+	}
+
+	form {
+		display: grid;
+		gap: 12px;
+		justify-items: start;
+	}
+
+	form > div {
+		width: 100%;
+	}
+
+	.bad {
+		margin-top: 4px;
+		color: var(--danger);
+	}
+
+	@media (max-width: 760px) {
+		.lab {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 16px;
+		}
+	}
+</style>

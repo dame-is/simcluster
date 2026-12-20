@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import {
+	cleanName,
+	cleanText,
+	colorFor,
+	count,
+	hostOf,
+	initials,
+	safeUrl,
+	timeAgo
+} from './text.ts';
+
+describe('cleanName', () => {
+	it('trims, collapses space and caps the length', () => {
+		expect(cleanName('  moss   bank  ')).toBe('moss bank');
+		expect(cleanName('x'.repeat(40))).toHaveLength(24);
+		expect(cleanName('   ')).toBe('');
+	});
+});
+
+describe('cleanText', () => {
+	it('normalises line ends and drops runs of blank lines', () => {
+		expect(cleanText('a  \r\nb\n\n\n\nc\n')).toBe('a\nb\n\nc');
+	});
+	it('caps the length', () => {
+		expect(cleanText('abcdef', 3)).toBe('abc');
+	});
+});
+
+describe('safeUrl', () => {
+	it('keeps http and https links and paths on this site', () => {
+		expect(safeUrl('https://example.com/a')).toBe('https://example.com/a');
+		expect(safeUrl('http://example.com')).toBe('http://example.com/');
+		expect(safeUrl('/arcade/circle')).toBe('/arcade/circle');
+	});
+	it('adds https to a bare address', () => {
+		expect(safeUrl('example.com/thing')).toBe('https://example.com/thing');
+	});
+	it('refuses anything that could run or is not a link', () => {
+		expect(safeUrl('javascript:alert(1)')).toBeNull();
+		expect(safeUrl('data:text/html,hi')).toBeNull();
+		expect(safeUrl('//evil.example')).toBeNull();
+		expect(safeUrl('notalink')).toBeNull();
+		expect(safeUrl('   ')).toBeNull();
+	});
+});
+
+describe('hostOf', () => {
+	it('names where a link goes', () => {
+		expect(hostOf('https://www.example.com/a')).toBe('example.com');
+		expect(hostOf('/map')).toBe('this site');
+	});
+});
+
+describe('timeAgo', () => {
+	const now = Date.UTC(2026, 11, 20, 12);
+	it('reads in minutes, hours and days', () => {
+		expect(timeAgo(now - 10_000, now)).toBe('just now');
+		expect(timeAgo(now - 5 * 60_000, now)).toBe('5 min ago');
+		expect(timeAgo(now - 3 * 3_600_000, now)).toBe('3 h ago');
+		expect(timeAgo(now - 26 * 3_600_000, now)).toBe('yesterday');
+		expect(timeAgo(now - 4 * 86_400_000, now)).toBe('4 days ago');
+	});
+	it('never reads as the future', () => {
+		expect(timeAgo(now + 60_000, now)).toBe('just now');
+	});
+});
+
+describe('initials', () => {
+	it('takes two letters', () => {
+		expect(initials('moss')).toBe('MO');
+		expect(initials('quill pen')).toBe('QP');
+		expect(initials('dame.is')).toBe('DI');
+		expect(initials('')).toBe('?');
+	});
+});
+
+describe('colorFor', () => {
+	it('gives the same colour for the same id', () => {
+		expect(colorFor('abc')).toBe(colorFor('abc'));
+		expect(colorFor('abc')).toMatch(/^var\(--g-/);
+	});
+});
+
+describe('count', () => {
+	it('picks the singular or plural', () => {
+		expect(count(1, 'thread')).toBe('1 thread');
+		expect(count(3, 'thread')).toBe('3 threads');
+		expect(count(2, 'reply', 'replies')).toBe('2 replies');
+	});
+});
