@@ -22,6 +22,11 @@
   stops while it is not shown, and arrives again when it is. For anyone whose
   device asks for less motion it stays as written.
 
+  It waits, too. While `waiting` is set the communities take turns stepping
+  out, round and round, and when it is unset every account lights once: the
+  site's bar sets it while a page is on its way. With `loader` the mark does
+  nothing else: it is on the page only to wait (src/lib/ui/Loader.svelte).
+
   With `lit`, it says where someone is: that community's outline keeps its
   ink and the other two fade, so the mark reads as "this part of the map".
   A mark like that stands still. The Directory has one on every card, several
@@ -45,32 +50,49 @@
 	import type { Attachment } from 'svelte/attachments';
 	import { Mark, run } from '#lib/ui/mark.ts';
 
-	/**
-	 * The community to light, by its place among the three: 0 for A, 1 for B,
-	 * 2 for C. Left out, all three are lit and the mark moves.
-	 */
-	let { lit }: { lit?: number } = $props();
+	let {
+		lit,
+		waiting = false,
+		loader = false
+	}: {
+		/**
+		 * The community to light, by its place among the three: 0 for A, 1 for B,
+		 * 2 for C. Left out, all three are lit and the mark moves.
+		 */
+		lit?: number;
+		/** The page is waiting for something: the mark says so until it comes. */
+		waiting?: boolean;
+		/** A mark that only waits: no arrival, nothing at rest, no answer to a pointer. */
+		loader?: boolean;
+	} = $props();
 
 	// The cut-out is a mask, and a mask is found by its id: one for each mark on the page.
 	const id = $props.id();
 
-	// Settled once, as the mark is made: one that says where someone is does not move.
+	// Settled once, as the mark is made: one that says where someone is does not move,
+	// and one that is there only to wait does nothing else.
 	const still = untrack(() => lit !== undefined);
+	const only = untrack(() => loader);
 	const off = (community: number) => lit !== undefined && lit !== community;
 
 	// Everything the mark knows how to do. One of each is drawn when its moment comes.
 	const mark = still
 		? undefined
-		: new Mark({
-				arrive: ['gather', 'dock', 'bud', 'pop'],
-				rest: ['drift', 'breathe', 'signal', 'visit'],
-				point: ['lean', 'shy', 'spread'],
-				press: ['ripple', 'squeeze', 'signal'],
-				turns: true,
-				slow: 3,
-				// The name stands to the right of the mark, so nothing arrives from there.
-				away: 0
-			});
+		: new Mark(
+				only
+					? {}
+					: {
+							arrive: ['gather', 'dock', 'bud', 'pop'],
+							rest: ['drift', 'breathe', 'signal', 'visit'],
+							point: ['lean', 'shy', 'spread'],
+							press: ['ripple', 'squeeze', 'signal'],
+							turns: true,
+							slow: 3,
+							// The name stands to the right of the mark, so nothing arrives from there.
+							away: 0
+						}
+			);
+	if (only) mark?.wait(true, true);
 
 	/**
 	 * Hands the drawing to the mark, where there is one to hand it to. It
@@ -81,19 +103,21 @@
 		mark &&
 		((svg) => {
 			const calm = matchMedia('(prefers-reduced-motion: reduce)');
-			const letGo = mark.attach(svg);
+			// A loader is drawn larger than the bar's mark, so its outlines are worked out finer.
+			const letGo = mark.attach(svg, only ? 1.6 : 2.5);
 			// The whole link to the floor is what people point at, not the mark alone.
 			const hit = svg.closest('a') ?? svg;
 			// On a phone the mark is only shown on the floor, so it can be on the page and not drawn.
 			const drawn = () => svg.getClientRects().length > 0;
 			let seen = drawn();
-			// Whether it is due an arrival: at first, and again each time it comes back from not being drawn.
-			let due = true;
+			// Whether it is due an arrival: at first, and again each time it comes back from not being
+			// drawn. A mark that only waits never is, and answers nobody.
+			let due = !only;
 			let stop: (() => void) | undefined;
 			const set = () => {
 				const go = seen && !calm.matches;
 				if (go && !stop) {
-					const deaf = mark.listen(hit, svg);
+					const deaf = only ? undefined : mark.listen(hit, svg);
 					const halt = run(mark);
 					if (due) {
 						mark.visit();
@@ -102,7 +126,7 @@
 					}
 					stop = () => {
 						halt();
-						deaf();
+						deaf?.();
 					};
 				} else if (!go && stop) {
 					stop();
@@ -117,7 +141,7 @@
 			set();
 			const watch = new IntersectionObserver((entries) => {
 				seen = entries[entries.length - 1].isIntersecting;
-				if (!drawn()) due = true;
+				if (!drawn()) due = !only;
 				set();
 			});
 			watch.observe(svg);
@@ -130,11 +154,13 @@
 			};
 		});
 
-	// Going to another room is a moment too: the mark does one of its things soon after.
-	if (mark) {
+	if (mark && !only) {
+		// Going to another room is a moment too: the mark does one of its things soon after.
 		afterNavigate(({ type }) => {
 			if (type !== 'enter') mark.nudge();
 		});
+		// Whatever the page is waiting for, the mark waits with it.
+		$effect(() => mark.wait(waiting));
 	}
 </script>
 

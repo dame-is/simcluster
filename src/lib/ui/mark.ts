@@ -10,6 +10,11 @@
  * comes from one seed, so a visit can be played again, and no two visits are
  * quite alike.
  *
+ * It can also wait. While the page is waiting for something the communities
+ * take turns stepping out, round and round, and when it comes every account
+ * lights once. That is the same every time, since it has to be known for what
+ * it is; only its pace, which way round it goes and who goes first are drawn.
+ *
  * src/lib/ui/Logo.svelte draws the mark as it stands at rest and hands that
  * drawing to a Mark, which redraws it from then on.
  */
@@ -109,7 +114,7 @@ const MIDDLE = [0, 1, 2].map((k) => {
 	const own = HOME.filter((account) => account[2] === k);
 	return [0, 1].map((axis) => own.reduce((sum, account) => sum + account[axis], 0) / own.length);
 });
-const OUTWARD = MIDDLE.map(([x, y]) => {
+export const OUTWARD = MIDDLE.map(([x, y]) => {
 	const d = Math.hypot(x - CENTRE[0], y - CENTRE[1]);
 	return [(x - CENTRE[0]) / d, (y - CENTRE[1]) / d];
 });
@@ -700,7 +705,11 @@ export class Mark {
 	} | null = null;
 	plan: (Plan & { start: number }) | null = null;
 	act: { kind: Idle; until: number; drift: boolean } | null = null;
-	level = { drift: 0, breathe: 0 };
+	level = { drift: 0, breathe: 0, wait: 0 };
+	/** Whether the page is waiting for something. */
+	waiting = false;
+	/** How it waits: since when, how fast the turns go round, which way, and how far a turn reaches. */
+	round = { from: 0, rate: 4.6, way: 1, first: 0, step: 5.5, swell: 0.17 };
 	nextTrip = 0;
 	nextHop = 0;
 	nextAct = 0;
@@ -766,7 +775,7 @@ export class Mark {
 		this.hop = null;
 		this.plan = null;
 		this.act = null;
-		this.level = { drift: 0, breathe: 0 };
+		this.level = { drift: 0, breathe: 0, wait: 0 };
 		this.nextTrip = this.between(1.2, 2.4);
 		this.nextHop = this.between(0.5, 1.2);
 		this.nextAct = this.between(0.8, 1.8);
@@ -915,6 +924,7 @@ export class Mark {
 	/** How long until it next means to do something by itself, in seconds. */
 	quiet() {
 		const c = this.cfg;
+		if (this.waiting) return 0;
 		if (!c.rest.length) return Infinity;
 		if (c.turns) return Math.max(0, this.nextAct - this.t);
 		const next = Math.min(
@@ -934,6 +944,45 @@ export class Mark {
 		if (!this.plan && !this.act)
 			this.nextAct = Math.min(this.nextAct, this.t + this.between(0.3, 0.9));
 		this.onstir?.();
+	}
+
+	/**
+	 * The page is waiting for something, or has stopped waiting. While it waits
+	 * the communities take turns stepping out from the middle and swelling,
+	 * round and round, and nothing else is begun. A mark that is still arriving
+	 * finishes arriving first. When the wait is over every account lights once,
+	 * and the mark settles to how it is drawn.
+	 *
+	 * `sudden` puts it straight into its stride, for a mark that is on the page
+	 * only to wait.
+	 */
+	wait(on: boolean, sudden = false) {
+		if (on === this.waiting) return;
+		this.waiting = on;
+		if (on) {
+			this.round = {
+				from: this.t,
+				rate: (2 * Math.PI) / this.between(1.25, 1.5),
+				way: this.roll() < 0.5 ? -1 : 1,
+				first: Math.floor(this.roll() * 3),
+				step: this.between(5, 6.2),
+				swell: this.between(0.15, 0.19)
+			};
+			if (sudden) this.level.wait = 1;
+		} else {
+			// Only a wait that had got going is marked as over. A brief one just ebbs.
+			if (this.level.wait > 0.6) for (let i = 0; i < N; i++) this.land(i);
+			this.nextAct = this.t + this.between(1.6, 3);
+		}
+		this.onstir?.();
+	}
+
+	/** How far out community `k` is on its turn: 1 at the height of it, 0 between turns. */
+	turn(k: number): number {
+		const { from, rate, way, first } = this.round;
+		const phase = (this.t - from) * rate - (way * (((k - first + 3) % 3) * 2 * Math.PI)) / 3;
+		const up = (1 + Math.cos(phase)) / 2;
+		return up * up;
 	}
 
 	/* One step of time. Returns whether anything moved. */
@@ -969,7 +1018,7 @@ export class Mark {
 		}
 
 		// At rest: one thing at a time with quiet between, or everything allowed at once.
-		const idle = !this.plan && !this.pointer.over && !this.poke;
+		const idle = !this.plan && !this.pointer.over && !this.poke && !this.waiting;
 		let drift = false;
 		let breathe = false;
 		if (c.turns) {
@@ -1014,6 +1063,24 @@ export class Mark {
 		const toward = 1 - Math.exp(-dt / 0.45);
 		this.level.drift += ((drift ? 1 : 0) - this.level.drift) * toward;
 		this.level.breathe += ((breathe ? 1 : 0) - this.level.breathe) * toward;
+
+		// Waiting: each community in turn steps out from the middle, round and round.
+		// It comes on quickly, so a wait is seen at once, and goes a little slower.
+		const wait = this.waiting && !this.plan;
+		this.level.wait +=
+			((wait ? 1 : 0) - this.level.wait) * (1 - Math.exp(-dt / (wait ? 0.22 : 0.3)));
+		const out = [0, 0, 0];
+		if (this.level.wait > 0.004) {
+			busy = true;
+			for (let k = 0; k < 3; k++) out[k] = this.turn(k) * this.level.wait * amount;
+			for (let i = 0; i < N; i++) {
+				const k = HOME[i][2];
+				TX[i] += OUTWARD[k][0] * this.round.step * out[k];
+				TY[i] += OUTWARD[k][1] * this.round.step * out[k];
+			}
+		} else if (!wait) {
+			this.level.wait = 0;
+		}
 
 		// Visit: one account goes along a follow to the community at its other end.
 		if (this.trip) {
@@ -1186,7 +1253,7 @@ export class Mark {
 					this.level.breathe *
 					Math.sin((t - air.from) * air.rate - air.lag[k])
 				: 0;
-			this.reach[i] = this.size[i] * (1 + breath + this.swell[i]);
+			this.reach[i] = this.size[i] * (1 + breath + this.swell[i] + this.round.swell * out[k]);
 		}
 
 		if (busy) this.draw();

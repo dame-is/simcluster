@@ -1,4 +1,10 @@
+<script lang="ts" module>
+	export { bones };
+</script>
+
 <script lang="ts">
+	import { prefersReducedMotion } from 'svelte/motion';
+	import { fade } from 'svelte/transition';
 	import CrownCount from '#lib/landmarks/CrownCount.svelte';
 	import { crownsOf, reigns } from '#lib/landmarks/crowns.svelte.ts';
 	import Logo from '#lib/ui/Logo.svelte';
@@ -17,18 +23,68 @@
 	 * file; those three are Bluesky's, when it gives them. Anyone who has
 	 * been Top Chicken has their crowns on it too, read from Top Chicken's
 	 * own posts.
+	 *
+	 * While Bluesky's part is still being read (`pending`), the picture and
+	 * the name are bones, and they fade in where the bones stood.
 	 */
 	let {
 		directory,
 		member,
 		profile,
-		name
-	}: { directory: Directory; member: Member; profile?: Profile; name: string } = $props();
+		name,
+		pending = false
+	}: {
+		directory: Directory;
+		member: Member;
+		profile?: Profile;
+		name: string;
+		pending?: boolean;
+	} = $props();
 
 	const top = $derived(directory.communities.indexOf(member.community));
 	const chicken = $derived(crownsOf(member.did));
 	const reigning = $derived(reigns(member.did));
 </script>
+
+<!-- What stands in for a card when not even the list has been read. -->
+{#snippet bones()}
+	<div class="id">
+		<div class="band">
+			<span class="issuer">
+				<i class="bone" data-shape="disc" style:--bone-s="30px"></i>
+				<i class="bone" style:--bone-w="6em"></i>
+			</span>
+			<p class="number mono"><i class="bone" style:--bone-w="3.2em"></i></p>
+		</div>
+		<div class="face">
+			<div class="who">
+				<i class="bone" data-shape="block" style:--bone-w="112px" style:--bone-h="112px"></i>
+				<div class="name">
+					<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
+					<h2 class="display"><i class="bone" style:--bone-w="7em"></i></h2>
+					<p class="handle mono"><i class="bone" style:--bone-w="11em"></i></p>
+				</div>
+			</div>
+			<dl class="fields">
+				{#each [[3, 6], [6.5, 4.5]] as [k, v], i (i)}
+					<div>
+						<dt><i class="bone" style:--bone-w="{k}em"></i></dt>
+						<dd><i class="bone" style:--bone-w="{v}em"></i></dd>
+					</div>
+				{/each}
+			</dl>
+			<div class="place">
+				<i class="bone" style:--bone-w="6em"></i>
+				<i class="bone" data-shape="block" style:--bone-h="min(42vw, 220px)"></i>
+				<i class="bone" style:--bone-w="9em"></i>
+			</div>
+		</div>
+		<div class="strip mono">
+			<i class="bone" style:--bone-w="min(100%, 20em)"></i>
+			<i class="bone" style:--bone-w="9em"></i>
+		</div>
+	</div>
+{/snippet}
 
 <article class="id" style:--c={communityColor(directory, member.community)}>
 	<header class="band">
@@ -52,9 +108,19 @@
 				size={112}
 				small={false}
 				shape="photo"
+				{pending}
 			/>
 			<div class="name">
-				<h2 class="display">{name}</h2>
+				{#if pending}
+					<h2 class="display">
+						<span class="sr-only">{member.handle}</span>
+						<i class="bone" style:--bone-w="7em" aria-hidden="true"></i>
+					</h2>
+				{:else}
+					<h2 class="display" in:fade={{ duration: prefersReducedMotion.current ? 0 : 220 }}>
+						{name}
+					</h2>
+				{/if}
 				<p class="handle mono">
 					@{profile?.handle ?? member.handle}{#if profile?.pronouns}<span class="pronouns">
 							{profile.pronouns}

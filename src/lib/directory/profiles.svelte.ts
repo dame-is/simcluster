@@ -52,6 +52,13 @@ export function wantProfiles(dids: readonly string[]) {
 	pump();
 }
 
+/**
+ * Whether an account's profile is still on its way: asked for, and neither
+ * back nor given up on. Until it is, a page shows a bone where the name and
+ * the picture will be.
+ */
+export const unread = (did: string) => !profiles.has(did) && !failed.has(did);
+
 /** Ask again for an account whose read failed. */
 export function retryProfile(did: string) {
 	asked.delete(did);

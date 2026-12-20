@@ -1,7 +1,12 @@
+<script lang="ts" module>
+	import MemberCard, { bones as cardBones } from './MemberCard.svelte';
+
+	export { bones };
+</script>
+
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
-	import MemberCard from './MemberCard.svelte';
 	import type { Directory, Member } from './members.ts';
 
 	/**
@@ -43,6 +48,15 @@
 		return () => cancelAnimationFrame(frame);
 	});
 </script>
+
+<!-- What stands in for the grid before there is a list to fill it: so many cards with nothing on them. -->
+{#snippet bones(cards: number)}
+	<ul class="people">
+		{#each { length: cards }, i (i)}
+			<li>{@render cardBones()}</li>
+		{/each}
+	</ul>
+{/snippet}
 
 <ul class="people">
 	{#each members as member, at (member.did)}

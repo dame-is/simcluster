@@ -3,7 +3,7 @@
 	import { hostOf, safeUrl } from '#lib/data/text.ts';
 	import { roomById } from '#lib/rooms.ts';
 	import Byline from '#lib/ui/Byline.svelte';
-	import Compose from '#lib/ui/Compose.svelte';
+	import Compose, { bones as composeBones } from '#lib/ui/Compose.svelte';
 	import DockTools from '#lib/ui/DockTools.svelte';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
@@ -33,6 +33,34 @@
 </script>
 
 <RoomShell {room}>
+	{#snippet bones()}
+		<div class="lab">
+			<div>
+				<!-- On a phone the order is on the dock, which waits for the room. -->
+				{#if !display.phone}
+					<div class="sort">
+						<i class="bone" data-shape="block" style:--bone-w="7.4em" style:--bone-h="32px"></i>
+						<i class="bone" data-shape="block" style:--bone-w="4.8em" style:--bone-h="32px"></i>
+					</div>
+				{/if}
+				<ul class="list">
+					{#each [[44, 76], [61, 0], [36, 58], [52, 88]] as [name, about], i (i)}
+						<li class="card">
+							<i class="bone" data-shape="block" style:--bone-w="48px" style:--bone-h="56px"></i>
+							<div class="what">
+								<span class="t"><i class="bone" style:--bone-w="{name}%"></i></span>
+								<i class="bone" style:--bone-w="8em"></i>
+								{#if about}<i class="bone" style:--bone-w="{about}%"></i>{/if}
+								<i class="bone" style:--bone-w="10em"></i>
+							</div>
+						</li>
+					{/each}
+				</ul>
+			</div>
+			{@render composeBones(3)}
+		</div>
+	{/snippet}
+
 	<div class="lab">
 		<section aria-label="Experiments">
 			<!-- On a phone these go to the dock, with the button that adds one. -->
@@ -211,6 +239,11 @@
 		display: grid;
 		gap: 4px;
 		justify-items: start;
+	}
+
+	/* A name not yet read still takes the line a name does. */
+	span.t {
+		width: 100%;
 	}
 
 	.t {

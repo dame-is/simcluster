@@ -30,7 +30,11 @@
 	import { GRAPH_SAMPLES, loadGraphSample } from '#lib/map/sample.ts';
 	import { roomById } from '#lib/rooms.ts';
 	import { SITE_NAME } from '#lib/site.ts';
+	import PaneBones from '#lib/map/side/PaneBones.svelte';
+	import Loader from '#lib/ui/Loader.svelte';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
+	import { display } from '#lib/ui/screen.svelte.ts';
+	import Skeleton from '#lib/ui/Skeleton.svelte';
 
 	const room = roomById('map')!;
 	const SAMPLE = GRAPH_SAMPLES[0];
@@ -62,37 +66,85 @@
 	<RoomShell {room} />
 {:else}
 	<div class="room">
-		{#await reading}
-			<p class="wait" role="status">Reading the map…</p>
-		{:then sample}
-			{#if query.account && nodeNamed(sample, query.account) < 0}
-				<p class="notice" role="alert">
-					“{query.account}” isn’t in this graph. For now the map draws only the {sample.title} sample:
-					{fmt(sample.nodes.length)} accounts, read on {day(sample.gathered)}.
-				</p>
-			{/if}
-			<div class="explorer">
-				<MapExplorer
-					{sample}
-					viewId={viewFor(sample, query.view, query.account)}
-					layer={query.layer}
-					split={query.split}
-					account={query.account}
-					other={query.with}
-					{prefs}
-					onPrefs={(next) => (prefs = next)}
-					{full}
-					onQuery={setGraphQuery}
-					onFull={openGraph}
-					onClose={closeGraph}
-				/>
-			</div>
-		{:catch error}
-			<div class="wait" role="alert">
-				<p>{error instanceof Error ? error.message : 'The map’s data didn’t load.'}</p>
-				<button type="button" class="btn" data-size="small" onclick={retry}>Try again</button>
-			</div>
-		{/await}
+		<Skeleton of={reading} label="Reading the map…" fill>
+			<!--
+			  The explorer's own frame (src/lib/map/map.css), with the mark going
+			  round where the map will be drawn.
+			-->
+			{#snippet bones()}
+				<div class="nx">
+					<div class="nx-head">
+						<div class="nx-title">
+							<i class="nx-room"></i>
+							<h1 class="display">{room.name}</h1>
+							<span class="mono nx-status"><i class="bone" style:--bone-w="19em"></i></span>
+						</div>
+						{#if !display.phone}
+							<div class="nx-keys">
+								{#each { length: 3 }, i (i)}
+									<i class="bone" data-shape="block" style:--bone-w="7.4em" style:--bone-h="26px"
+									></i>
+								{/each}
+							</div>
+							<div class="row">
+								{#each [2.1, 2.1, 3.6, 4.6, 4.8, 6.6] as w, i (i)}
+									<i class="bone" data-shape="block" style:--bone-w="{w}em" style:--bone-h="32px"
+									></i>
+								{/each}
+							</div>
+						{/if}
+					</div>
+					{#if !display.phone}
+						<div class="nx-bar">
+							{#each [19, 9.5, 7.6, 9.4, 10, 6.8] as w, i (i)}
+								<i class="bone" data-shape="block" style:--bone-w="{w}em" style:--bone-h="32px"></i>
+							{/each}
+						</div>
+					{/if}
+					<div class="nx-body">
+						<div class="nx-canvas still">
+							<Loader label="Reading the map…" size={display.phone ? 96 : 132} />
+						</div>
+						<div class="nx-side"><div class="nx-pane"><PaneBones /></div></div>
+					</div>
+				</div>
+			{/snippet}
+
+			{#snippet children(sample)}
+				<div class="stack">
+					{#if query.account && nodeNamed(sample, query.account) < 0}
+						<p class="notice" role="alert">
+							“{query.account}” isn’t in this graph. For now the map draws only the {sample.title}
+							sample:
+							{fmt(sample.nodes.length)} accounts, read on {day(sample.gathered)}.
+						</p>
+					{/if}
+					<div class="explorer">
+						<MapExplorer
+							{sample}
+							viewId={viewFor(sample, query.view, query.account)}
+							layer={query.layer}
+							split={query.split}
+							account={query.account}
+							other={query.with}
+							{prefs}
+							onPrefs={(next) => (prefs = next)}
+							{full}
+							onQuery={setGraphQuery}
+							onFull={openGraph}
+							onClose={closeGraph}
+						/>
+					</div>
+				</div>
+			{/snippet}
+
+			{#snippet failed(error)}
+				<div class="wait" role="alert">
+					<p>{error instanceof Error ? error.message : 'The map’s data didn’t load.'}</p>
+					<button type="button" class="btn" data-size="small" onclick={retry}>Try again</button>
+				</div>
+			{/snippet}
+		</Skeleton>
 	</div>
 {/if}
 
@@ -107,6 +159,14 @@
 		padding-bottom: var(--dock-space);
 	}
 
+	/* A notice, if there is one, and the explorer under it with the rest of the height. */
+	.stack {
+		display: flex;
+		flex-direction: column;
+		height: 100%;
+		min-height: 0;
+	}
+
 	.explorer {
 		flex: 1;
 		min-height: 0;
@@ -114,14 +174,26 @@
 
 	.wait {
 		display: flex;
-		flex: 1;
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
 		gap: 12px;
+		height: 100%;
 		padding: var(--page-edge);
 		color: var(--text-tertiary);
 		text-align: center;
+	}
+
+	/* The bones of the explorer's frame: the window's controls in a row, and nothing to drag yet. */
+	.row {
+		display: flex;
+		gap: 6px;
+	}
+
+	.still {
+		display: grid;
+		place-items: center;
+		cursor: default;
 	}
 
 	.notice {

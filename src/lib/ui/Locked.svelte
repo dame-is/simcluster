@@ -9,11 +9,15 @@
 	import SignIn from './SignIn.svelte';
 
 	/**
-	 * What a room shows to someone it does not let in yet, and what would let
+	 * What a room shows to someone it does not let in, and what would let
 	 * them in: signing in, joining the group, or (for a member) the group
-	 * opening its rooms.
+	 * opening its rooms. While that is still being found out the room shows
+	 * its bones instead (src/lib/ui/RoomShell.svelte).
 	 */
-	let { room, gate }: { room: Room; gate: Exclude<Gate, { kind: 'open' }> } = $props();
+	let {
+		room,
+		gate
+	}: { room: Room; gate: Exclude<Gate, { kind: 'open' | 'checking' | 'opening' }> } = $props();
 
 	const groupName = $derived(group.face?.displayName ?? 'simcluster');
 	const policy = $derived(group.face?.joinPolicy);
@@ -72,11 +76,6 @@
 		</div>
 		<div class="card-side">
 			<SignIn line="Sign in with your Bluesky or Atmosphere handle to come into {into}." />
-		</div>
-	{:else if gate.kind === 'checking' || gate.kind === 'opening'}
-		<div class="note quiet" aria-live="polite">
-			<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-			<p>{gate.kind === 'opening' ? 'Opening the rooms…' : gate.text}</p>
 		</div>
 	{:else}
 		<div class="note">
@@ -219,45 +218,6 @@
 		flex-wrap: wrap;
 		gap: 8px;
 		margin-top: 4px;
-	}
-
-	.quiet {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		color: var(--text-secondary);
-	}
-
-	.dots {
-		display: inline-flex;
-		gap: 4px;
-	}
-
-	.dots i {
-		width: 6px;
-		height: 6px;
-		background: var(--room);
-		border-radius: 50%;
-		animation: blink 1.2s infinite ease-in-out;
-	}
-
-	.dots i:nth-child(2) {
-		animation-delay: 0.15s;
-	}
-
-	.dots i:nth-child(3) {
-		animation-delay: 0.3s;
-	}
-
-	@keyframes blink {
-		0%,
-		80%,
-		100% {
-			opacity: 0.25;
-		}
-		40% {
-			opacity: 1;
-		}
 	}
 
 	@media (max-width: 760px) {

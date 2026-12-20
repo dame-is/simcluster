@@ -1,4 +1,10 @@
+<script lang="ts" module>
+	export { bones };
+</script>
+
 <script lang="ts">
+	import { prefersReducedMotion } from 'svelte/motion';
+	import { fade } from 'svelte/transition';
 	import { resolve } from '$app/paths';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import FollowButton from '#lib/relations/FollowButton.svelte';
@@ -9,7 +15,7 @@
 	import Avatar from './Avatar.svelte';
 	import { cardNumber, communityColor } from './load.ts';
 	import type { Directory, Member } from './members.ts';
-	import { profiles, shown } from './profiles.svelte.ts';
+	import { profiles, shown, unread } from './profiles.svelte.ts';
 	import Tier from './Tier.svelte';
 
 	/**
@@ -18,10 +24,13 @@
 	 * its community is, its number and the label it carries, then its
 	 * picture, name and handle, and the communities it sits in, coarsest
 	 * first, with its mutuals. Anyone who has been Top Chicken has a crown
-	 * and the count beside their number. The name and picture are Bluesky's,
-	 * once they have arrived; until then the handle stands in for the name.
-	 * For someone signed in, the last line starts with whether the account
-	 * follows them, and a button beside the name follows it.
+	 * and the count beside their number. For someone signed in, the last
+	 * line starts with whether the account follows them, and a button beside
+	 * the name follows it.
+	 *
+	 * Everything but the name and the picture comes from the graph file, so
+	 * it is there from the start. Those two are Bluesky's, read by whoever
+	 * lists the cards (wantProfiles), and are bones until they arrive.
 	 */
 	let { directory, member }: { directory: Directory; member: Member } = $props();
 
@@ -48,7 +57,29 @@
 						: null
 	);
 	const error = $derived(relations.error(member.did));
+	const pending = $derived(unread(member.did));
+	/** About as wide as a name: most are near the length of the handle's first word. */
+	const guess = $derived(Math.min(11, Math.max(4, member.handle.split('.')[0].length * 0.62)));
 </script>
+
+<!-- What stands in for a card when not even the list has been read. -->
+{#snippet bones()}
+	<div class="member">
+		<span class="strip mono">
+			<i class="bone" data-shape="disc" style:--bone-s="22px"></i>
+			<i class="bone" style:--bone-w="4.5em"></i>
+			<span class="carries"><i class="bone" style:--bone-w="6em"></i></span>
+		</span>
+		<span class="face">
+			<i class="bone" data-shape="block" style:--bone-w="48px" style:--bone-h="48px"></i>
+			<span class="who">
+				<strong><i class="bone" style:--bone-w="58%"></i></strong>
+				<span class="handle mono"><i class="bone" style:--bone-w="76%"></i></span>
+				<span class="where mono"><i class="bone" style:--bone-w="9em"></i></span>
+			</span>
+		</span>
+	</div>
+{/snippet}
 
 <div class="member" style:--c={communityColor(directory, member.community)}>
 	<a class="open" href={resolve('/directory/[account]', { account: member.slug })}>
@@ -63,9 +94,13 @@
 			<span class="carries"><Tier {directory} {member} /></span>
 		</span>
 		<span class="face">
-			<Avatar did={member.did} {name} src={profile?.avatar} size={48} shape="photo" />
+			<Avatar did={member.did} {name} src={profile?.avatar} size={48} shape="photo" {pending} />
 			<span class="who">
-				<strong>{name}</strong>
+				{#if pending}
+					<strong><i class="bone" style:--bone-w="{guess}em" aria-hidden="true"></i></strong>
+				{:else}
+					<strong in:fade={{ duration: prefersReducedMotion.current ? 0 : 220 }}>{name}</strong>
+				{/if}
 				<span class="handle mono">@{member.handle}</span>
 				{#if error}
 					<span class="where error" role="status">{error}</span>

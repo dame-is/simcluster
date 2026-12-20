@@ -1,3 +1,10 @@
+<script lang="ts" module>
+	import { display } from '#lib/ui/screen.svelte.ts';
+	import People, { bones as peopleBones } from './People.svelte';
+
+	export { bones };
+</script>
+
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { page } from '$app/state';
@@ -6,7 +13,6 @@
 	import { relations } from '#lib/relations/relations.svelte.ts';
 	import { count } from '#lib/data/text.ts';
 	import DockTools from '#lib/ui/DockTools.svelte';
-	import { display } from '#lib/ui/screen.svelte.ts';
 	import { communityColor, longDate } from './load.ts';
 	import {
 		filterMembers,
@@ -16,7 +22,6 @@
 		type Order,
 		type Tier
 	} from './members.ts';
-	import People from './People.svelte';
 	import { profiles, shown, wantProfiles } from './profiles.svelte.ts';
 
 	/**
@@ -66,8 +71,6 @@
 			.sort((a, b) => a.name.localeCompare(b.name))
 	);
 
-	// Names and pictures for everyone listed, a few calls at a time.
-	$effect(() => wantProfiles(directory.members.map((member) => member.did)));
 	// How the person stands with everyone here, for the cards and the filter: 30 accounts a call.
 	$effect(() => {
 		if (signedIn) relations.want(directory.members.map((member) => member.did));
@@ -83,6 +86,14 @@
 			relationOf
 		)
 	);
+
+	// Names and pictures for everyone, a few calls at a time: the ones showing first, from the top.
+	// The order is read once, as the list stands when it opens. Searching or sorting asks for nothing
+	// again, so a read that failed is not tried again behind someone's back.
+	$effect(() => {
+		const showing = untrack(() => list);
+		wantProfiles([...showing, ...directory.members].map((member) => member.did));
+	});
 
 	const FOLLOW_WORDS: Record<FollowFilter, string> = {
 		all: 'Anyone',
@@ -135,6 +146,23 @@
 		follow = 'all';
 	}
 </script>
+
+<!--
+  What stands in for the page while the list is read: the search and the
+  filters, the line that counts, and a window's worth of cards.
+-->
+{#snippet bones()}
+	<div class="tools">
+		<i class="bone find" data-shape="block"></i>
+		{#if !display.phone}
+			<i class="bone" data-shape="block" style:--bone-w="22em"></i>
+			<i class="bone" data-shape="block" style:--bone-w="9.5em"></i>
+			<i class="bone order" data-shape="block" style:--bone-w="11em"></i>
+		{/if}
+	</div>
+	<p class="tally mono"><i class="bone" style:--bone-w="min(100%, 30em)"></i></p>
+	{@render peopleBones(display.phone ? 6 : 16)}
+{/snippet}
 
 {#snippet labels()}
 	<div class="seg labels" role="group" aria-label="Label">
