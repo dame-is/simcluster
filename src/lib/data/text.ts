@@ -1,0 +1,99 @@
+/** Small pure helpers for what people type and when they typed it. */
+
+/** A name as it will be shown: trimmed, inner space collapsed, no longer than 24. */
+export function cleanName(raw: string): string {
+	return raw.replace(/\s+/g, ' ').trim().slice(0, 24);
+}
+
+/** A post's text: line ends normalised, trailing space cut, never more than `max` characters. */
+export function cleanText(raw: string, max = 4000): string {
+	return raw
+		.replace(/\r\n?/g, '\n')
+		.replace(/[ \t]+$/gm, '')
+		.replace(/\n{3,}/g, '\n\n')
+		.trim()
+		.slice(0, max);
+}
+
+/**
+ * A link someone gave for their experiment, if it is one we will make
+ * clickable: an http(s) address, or a path on this site. Anything else
+ * (javascript:, data:, a bare word) is null.
+ */
+export function safeUrl(raw: string): string | null {
+	const text = raw.trim();
+	if (!text) return null;
+	if (/^\/(?!\/)/.test(text)) return text;
+	// "//host" would be read as a path by one reader and an address by another.
+	if (text.startsWith('//')) return null;
+	const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(text) ? text : `https://${text}`;
+	try {
+		const url = new URL(withScheme);
+		if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+		if (!url.hostname.includes('.') && url.hostname !== 'localhost') return null;
+		return url.href;
+	} catch {
+		return null;
+	}
+}
+
+/** The host of a link, for showing where it goes; a path on this site reads as "this site". */
+export function hostOf(url: string): string {
+	if (url.startsWith('/')) return 'this site';
+	try {
+		return new URL(url).hostname.replace(/^www\./, '');
+	} catch {
+		return url;
+	}
+}
+
+/** How long ago `at` was, in a few words. */
+export function timeAgo(at: number, now: number): string {
+	const s = Math.max(0, Math.round((now - at) / 1000));
+	if (s < 45) return 'just now';
+	const m = Math.round(s / 60);
+	if (m < 60) return `${m} min ago`;
+	const h = Math.round(m / 60);
+	if (h < 24) return `${h} h ago`;
+	const d = Math.round(h / 24);
+	if (d < 30) return d === 1 ? 'yesterday' : `${d} days ago`;
+	return new Date(at).toLocaleDateString(undefined, {
+		year: 'numeric',
+		month: 'short',
+		day: 'numeric'
+	});
+}
+
+/** Up to two letters to stand for a name on a disc. */
+export function initials(name: string): string {
+	const words = name
+		.trim()
+		.split(/[\s._-]+/)
+		.filter(Boolean);
+	if (!words.length) return '?';
+	const letters =
+		words.length === 1 ? [...words[0]].slice(0, 2) : [[...words[0]][0], [...words[1]][0]];
+	return letters.join('').toUpperCase();
+}
+
+const DISC_COLORS = [
+	'var(--g-mutual)',
+	'var(--g-following)',
+	'var(--g-follower)',
+	'var(--g-second)',
+	'var(--g-pin-1)',
+	'var(--g-pin-2)',
+	'var(--g-pin-3)',
+	'var(--g-pin-4)'
+];
+
+/** A colour for a person, the same every time for the same id. */
+export function colorFor(id: string): string {
+	let h = 0;
+	for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+	return DISC_COLORS[h % DISC_COLORS.length];
+}
+
+/** "1 thread", "3 threads". */
+export const count = (n: number, one: string, many = `${one}s`) =>
+	`${n.toLocaleString()} ${n === 1 ? one : many}`;

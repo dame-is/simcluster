@@ -1,0 +1,58 @@
+import { bestFor, GAMES } from '#lib/arcade/board.ts';
+import type { RoomId } from '#lib/rooms.ts';
+import { promptOfDay } from './prompts.ts';
+import { count, timeAgo } from './text.ts';
+import type { Db, Me } from './types.ts';
+
+/** A few lines on what is going on in a room, for the floor's panel. No previews: counts and the latest thing. */
+export function roomFacts(room: RoomId, db: Db, me: Me | null, now: number): string[] {
+	switch (room) {
+		case 'chat': {
+			const last = db.messages.at(-1);
+			return [
+				count(db.messages.length, 'message'),
+				...(last ? [`Last one ${timeAgo(last.at, now)}`] : [])
+			];
+		}
+		case 'forum': {
+			const newest = [...db.threads].sort((a, b) => b.at - a.at)[0];
+			return [
+				`${count(db.threads.length, 'thread')}, ${count(db.replies.length, 'reply', 'replies')}`,
+				...(newest ? [`Newest: ${newest.title}`] : [])
+			];
+		}
+		case 'lab': {
+			const top = [...db.experiments].sort(
+				(a, b) => b.votes.length - a.votes.length || b.at - a.at
+			)[0];
+			return [
+				count(db.experiments.length, 'experiment'),
+				...(top && top.votes.length ? [`Most upvoted: ${top.title}`] : [])
+			];
+		}
+		case 'arcade': {
+			const lines = [count(Object.keys(GAMES).length, 'game')];
+			for (const game of ['circle', 'reaction'] as const) {
+				const best = bestFor(db.scores, game, me?.id);
+				if (best)
+					lines.push(
+						`Your best at ${GAMES[game].name.toLowerCase()}: ${GAMES[game].show(best.value)}`
+					);
+			}
+			return lines;
+		}
+		case 'icebreakers': {
+			const prompt = promptOfDay(now);
+			const answers = db.answers.filter((answer) => answer.prompt === prompt.id).length;
+			return [
+				`Today: ${prompt.text}`,
+				answers ? `${count(answers, 'answer')} so far` : 'No answers yet'
+			];
+		}
+		case 'map':
+			return [
+				'The accounts of the simcluster and who follows whom',
+				'Zoom in, search, compare any two'
+			];
+	}
+}

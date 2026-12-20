@@ -1,0 +1,548 @@
+/*
+ * The site's one stylesheet of shared rules: the tokens, the type, and the
+ * few parts every room uses (buttons, fields, cards, tags). Anything a single
+ * component needs lives in that component's own <style>.
+ *
+ * Two ideas hold the look together. The grid: everything is laid out in
+ * cells, and the cells are drawn. And colour means something: the interface
+ * itself is ink on paper, and colour is kept for rooms and people.
+ *
+ * A "look" is one set of values for the tokens below. `:root` is the default
+ * (plot); the others are chosen with `data-look` on <html> (src/lib/look.ts).
+ * To change the site's colours or type, change a look here and nothing else.
+ */
+
+@import '@fontsource-variable/archivo/wdth.css';
+@import '@fontsource-variable/martian-mono/wdth.css';
+@import '@fontsource-variable/recursive/full.css';
+@import '@fontsource-variable/doto/full.css';
+@import '@fontsource-variable/instrument-sans/wght.css';
+@import '@fontsource-variable/jetbrains-mono/wght.css';
+
+/* ─── Plot: graph paper. Cool white, blue rules, ink for the interface, bright rooms. ─── */
+
+:root {
+	/* Paper and ink */
+	--bg-primary: #f4f6fa;
+	--bg-secondary: #e8ecf3;
+	--bg-tertiary: #dbe1eb;
+	--bg-elevated: #ffffff;
+	--surface-subtle: #eef1f7;
+
+	--text-primary: #0f1320;
+	--text-secondary: #384052;
+	--text-tertiary: #596274;
+	--text-faint: #8b93a3;
+	--text-accent: #1d4fd8;
+
+	/* The one filled button: ink, not a colour. */
+	--fill-primary: #0f1320;
+	--fill-primary-hover: #2b3247;
+	--text-on-accent: #ffffff;
+
+	--border-subtle: rgba(15, 19, 32, 0.12);
+	--border-medium: rgba(15, 19, 32, 0.22);
+	--border-strong: rgba(15, 19, 32, 0.4);
+	--edge: 1px;
+
+	/* Something switched on: a pressed toggle, the row that is open. */
+	--accent-soft: #e3eafc;
+	--accent-soft-fg: #1d4fd8;
+	--accent-soft-border: #b9c9f5;
+
+	--danger: #c2331f;
+	--danger-soft: rgba(194, 51, 31, 0.1);
+	--danger-border: rgba(194, 51, 31, 0.32);
+	--text-on-danger: #ffffff;
+	--status-live: #0b7d45;
+	--go: #0f8a52;
+
+	/* The rooms */
+	--room-chat: #6a3fd4;
+	--room-forum: #d2431a;
+	--room-map: #1d5fe0;
+	--room-lab: #a86500;
+	--room-arcade: #0b7d45;
+	--room-icebreakers: #bf2676;
+	/* Text on a room's or a person's colour. */
+	--on-room: #ffffff;
+	--on-disc: #ffffff;
+
+	/* A room on the floor: how much of its colour is in its fill, its edge and its name. */
+	--tile-mix: 11%;
+	--tile-edge-mix: 68%;
+	--tile-edge-base: var(--bg-primary);
+	--name-mix: 55%;
+
+	/* The colours for drawings: people's discs, and the map's communities and lines. */
+	--g-mutual: #1d5fe0;
+	--g-following: #d2431a;
+	--g-follower: #0b7d45;
+	--g-second: #6a3fd4;
+	--g-further: #6b7385;
+	--g-pin-1: #a86500;
+	--g-pin-2: #0a7c8c;
+	--g-pin-3: #bf2676;
+	--g-pin-4: #3d4a66;
+
+	/* The grid. Everything is laid out in units of --u; a cell is five of them. */
+	--u: 8px;
+	--cell: 40px;
+	--grid-line: rgba(29, 79, 216, 0.09);
+	--grid-line-strong: rgba(29, 79, 216, 0.2);
+	/* The same lines as three numbers, for where their strength is worked out (the floor). */
+	--grid-rgb: 29, 79, 216;
+	--grid-alpha: 0.09;
+
+	--radius-card: 4px;
+	--radius-control: 3px;
+	--radius-pill: 3px;
+	--shadow-pop: 0 12px 32px rgba(15, 19, 32, 0.16);
+
+	/*
+	 * Type: one family for reading, a wide heavy cut of it for names, and a
+	 * mono for everything that is a label, a count or a time.
+	 */
+	--font-sans: 'Archivo Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+	--sans-axes: 'wdth' 100;
+	--font-display: 'Archivo Variable', system-ui, sans-serif;
+	--display-axes: 'wdth' 122;
+	--display-weight: 800;
+	--display-tracking: -0.025em;
+	--font-mono: 'Martian Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
+	--mono-axes: 'wdth' 82;
+	--mono-scale: 0.78;
+
+	--header-h: 56px;
+	--page-edge: 24px;
+
+	--motion-press: 120ms;
+	--motion-quick: 180ms;
+	--motion-panel: 240ms;
+	--ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+
+	color-scheme: light;
+}
+
+/* ─── Ink: black on white, hard edges, rooms as blocks of flat colour. ─── */
+
+[data-look='ink'] {
+	--bg-primary: #ffffff;
+	--bg-secondary: #f2f2ee;
+	--bg-tertiary: #e3e3dd;
+	--bg-elevated: #ffffff;
+	--surface-subtle: #f2f2ee;
+
+	--text-primary: #0a0a0a;
+	--text-secondary: #2e2e2e;
+	--text-tertiary: #5a5a5a;
+	--text-faint: #8c8c8c;
+	--text-accent: #0a0a0a;
+
+	--fill-primary: #0a0a0a;
+	--fill-primary-hover: #383838;
+
+	--border-subtle: rgba(10, 10, 10, 0.22);
+	--border-medium: #0a0a0a;
+	--border-strong: #0a0a0a;
+	--edge: 1.5px;
+
+	--accent-soft: #0a0a0a;
+	--accent-soft-fg: #ffffff;
+	--accent-soft-border: #0a0a0a;
+
+	--room-chat: #b9a5ff;
+	--room-forum: #ff9575;
+	--room-map: #86b8ff;
+	--room-lab: #ffd84d;
+	--room-arcade: #74e3a5;
+	--room-icebreakers: #ff9fcf;
+	--on-room: #0a0a0a;
+
+	--tile-mix: 100%;
+	--tile-edge-mix: 0%;
+	--tile-edge-base: var(--text-primary);
+	--name-mix: 0%;
+
+	--g-mutual: #2f6fe8;
+	--g-following: #e8502a;
+	--g-follower: #12924f;
+	--g-second: #7d4fe6;
+	--g-further: #777777;
+	--g-pin-1: #b97a00;
+	--g-pin-2: #0b8fa0;
+	--g-pin-3: #d43a8c;
+	--g-pin-4: #333333;
+
+	--grid-line: rgba(10, 10, 10, 0.07);
+	--grid-line-strong: rgba(10, 10, 10, 0.17);
+	--grid-rgb: 10, 10, 10;
+	--grid-alpha: 0.07;
+
+	--radius-card: 0px;
+	--radius-control: 0px;
+	--radius-pill: 0px;
+	--shadow-pop: 5px 5px 0 rgba(10, 10, 10, 0.12);
+
+	/* One family that slides between a sans and a mono: prose is the sans, anything on the grid is the mono. */
+	--font-sans: 'Recursive Variable', system-ui, sans-serif;
+	--sans-axes: 'MONO' 0, 'CASL' 0;
+	--font-display: 'Recursive Variable', ui-monospace, monospace;
+	--display-axes: 'MONO' 1, 'CASL' 0.5;
+	--display-weight: 850;
+	--display-tracking: -0.04em;
+	--font-mono: 'Recursive Variable', ui-monospace, monospace;
+	--mono-axes: 'MONO' 1, 'CASL' 0;
+	--mono-scale: 0.88;
+}
+
+/* ─── Night: a graph on a dark ground. Names set in dots, like accounts on the map. ─── */
+
+[data-look='night'] {
+	--bg-primary: #0d0f14;
+	--bg-secondary: #14171f;
+	--bg-tertiary: #1f2430;
+	--bg-elevated: #171a22;
+	--surface-subtle: #11141b;
+
+	--text-primary: #eef1f6;
+	--text-secondary: #c3c9d6;
+	--text-tertiary: #949cad;
+	--text-faint: #666e80;
+	--text-accent: #8db4ff;
+
+	--fill-primary: #eef1f6;
+	--fill-primary-hover: #ffffff;
+	--text-on-accent: #0d0f14;
+
+	--border-subtle: rgba(255, 255, 255, 0.09);
+	--border-medium: rgba(255, 255, 255, 0.17);
+	--border-strong: rgba(255, 255, 255, 0.34);
+
+	--accent-soft: rgba(141, 180, 255, 0.16);
+	--accent-soft-fg: #b9d0ff;
+	--accent-soft-border: rgba(141, 180, 255, 0.42);
+
+	--danger: #ff7b6b;
+	--danger-soft: rgba(255, 123, 107, 0.14);
+	--danger-border: rgba(255, 123, 107, 0.42);
+	--text-on-danger: #1a0906;
+	--status-live: #5bd69a;
+	--go: #17a363;
+
+	--room-chat: #a58bff;
+	--room-forum: #ff8059;
+	--room-map: #6ea8ff;
+	--room-lab: #f2c14e;
+	--room-arcade: #5bd69a;
+	--room-icebreakers: #f78bc6;
+	--on-room: #0d0f14;
+	--on-disc: #0d0f14;
+
+	--tile-mix: 15%;
+	--tile-edge-mix: 60%;
+	--name-mix: 72%;
+
+	--g-mutual: #6ea8ff;
+	--g-following: #ff8059;
+	--g-follower: #5bd69a;
+	--g-second: #a58bff;
+	--g-further: #7d8596;
+	--g-pin-1: #f2c14e;
+	--g-pin-2: #4fd0e0;
+	--g-pin-3: #f78bc6;
+	--g-pin-4: #c3c9d6;
+
+	--grid-line: rgba(255, 255, 255, 0.045);
+	--grid-line-strong: rgba(255, 255, 255, 0.1);
+	--grid-rgb: 255, 255, 255;
+	--grid-alpha: 0.045;
+
+	--radius-card: 6px;
+	--radius-control: 5px;
+	--radius-pill: 4px;
+	--shadow-pop: 0 14px 40px rgba(0, 0, 0, 0.55);
+
+	--font-sans: 'Instrument Sans Variable', system-ui, sans-serif;
+	--sans-axes: normal;
+	--font-display: 'Doto Variable', ui-monospace, monospace;
+	--display-axes: 'ROND' 0;
+	--display-weight: 900;
+	--display-tracking: 0;
+	--display-stroke: 0.028em;
+	--font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+	--mono-axes: normal;
+	--mono-scale: 0.84;
+
+	color-scheme: dark;
+}
+
+/* On a phone the header is two rows: the name, then the rooms. */
+@media (max-width: 760px) {
+	:root {
+		--header-h: 97px;
+		--page-edge: 16px;
+	}
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html {
+	-webkit-text-size-adjust: 100%;
+	text-size-adjust: 100%;
+}
+
+body {
+	margin: 0;
+	min-height: 100dvh;
+	font-family: var(--font-sans);
+	font-variation-settings: var(--sans-axes);
+	font-size: 16px;
+	line-height: 1.5;
+	color: var(--text-primary);
+	background: var(--bg-primary);
+	-webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol,
+dl,
+dd,
+figure {
+	margin: 0;
+}
+
+ul,
+ol {
+	padding: 0;
+	list-style: none;
+}
+
+h1,
+h2 {
+	font-weight: 700;
+	line-height: 1.15;
+	letter-spacing: -0.01em;
+	text-wrap: balance;
+}
+
+/* The small headings over a list or a group: labels, so they are set as labels. */
+h3,
+h4,
+.mono {
+	font-family: var(--font-mono);
+	font-variation-settings: var(--mono-axes);
+	font-variant-ligatures: none;
+}
+
+h3,
+h4 {
+	font-size: calc(0.9rem * var(--mono-scale));
+	font-weight: 600;
+	line-height: 1.3;
+	color: var(--text-tertiary);
+}
+
+.mono {
+	font-size: calc(1em * var(--mono-scale));
+}
+
+/* Names: the site's, a room's, a game's, a big number. */
+.display {
+	font-family: var(--font-display);
+	font-variation-settings: var(--display-axes);
+	font-weight: var(--display-weight);
+	letter-spacing: var(--display-tracking);
+	/* A dot-matrix cut needs a little weight added at small sizes. */
+	-webkit-text-stroke: var(--display-stroke, 0) currentColor;
+}
+
+a {
+	color: var(--text-accent);
+	text-underline-offset: 2px;
+}
+
+a:hover {
+	color: var(--text-primary);
+}
+
+button,
+input,
+select,
+textarea {
+	font: inherit;
+	font-variation-settings: inherit;
+	color: inherit;
+}
+
+:focus-visible {
+	outline: 2px solid var(--text-accent);
+	outline-offset: 2px;
+}
+
+::selection {
+	color: var(--text-on-accent);
+	background: var(--fill-primary);
+}
+
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+}
+
+/* ─── Controls ─── */
+
+.btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	min-height: 40px;
+	padding: 0 16px;
+	font-weight: 600;
+	font-size: 0.94rem;
+	line-height: 1;
+	text-decoration: none;
+	white-space: nowrap;
+	color: var(--text-primary);
+	background: var(--bg-elevated);
+	border: var(--edge) solid var(--border-medium);
+	border-radius: var(--radius-control);
+	cursor: pointer;
+	transition:
+		background var(--motion-quick) var(--ease-soft),
+		border-color var(--motion-quick) var(--ease-soft),
+		transform var(--motion-press) var(--ease-soft);
+}
+
+.btn:hover {
+	color: var(--text-primary);
+	background: var(--bg-secondary);
+	border-color: var(--border-strong);
+}
+
+.btn:active {
+	transform: translateY(1px);
+}
+
+.btn:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+
+.btn[data-kind='primary'] {
+	color: var(--text-on-accent);
+	background: var(--fill-primary);
+	border-color: var(--fill-primary);
+}
+
+.btn[data-kind='primary']:hover {
+	color: var(--text-on-accent);
+	background: var(--fill-primary-hover);
+	border-color: var(--fill-primary-hover);
+}
+
+.btn[data-kind='quiet'] {
+	background: transparent;
+	border-color: transparent;
+}
+
+.btn[data-kind='quiet']:hover {
+	background: var(--bg-secondary);
+}
+
+.btn[data-size='small'] {
+	min-height: 32px;
+	padding: 0 10px;
+	font-size: 0.86rem;
+}
+
+.btn[aria-pressed='true'] {
+	color: var(--accent-soft-fg);
+	background: var(--accent-soft);
+	border-color: var(--accent-soft-border);
+}
+
+.field {
+	width: 100%;
+	min-height: 40px;
+	padding: 8px 12px;
+	background: var(--bg-elevated);
+	border: var(--edge) solid var(--border-medium);
+	border-radius: var(--radius-control);
+}
+
+.field::placeholder {
+	color: var(--text-faint);
+}
+
+.field:hover {
+	border-color: var(--border-strong);
+}
+
+textarea.field {
+	display: block;
+	resize: vertical;
+	line-height: 1.45;
+}
+
+.label {
+	display: block;
+	margin-bottom: 4px;
+	font-size: 0.86rem;
+	font-weight: 600;
+	color: var(--text-secondary);
+}
+
+/* A tag: a word about the thing it sits beside. */
+.pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 3px 7px;
+	font-family: var(--font-mono);
+	font-variation-settings: var(--mono-axes);
+	font-size: calc(0.8rem * var(--mono-scale));
+	font-weight: 500;
+	line-height: 1.2;
+	color: var(--text-secondary);
+	border: 1px solid var(--border-medium);
+	border-radius: var(--radius-pill);
+}
+
+.card {
+	background: var(--bg-elevated);
+	border: var(--edge) solid var(--border-medium);
+	border-radius: var(--radius-card);
+}
+
+.muted {
+	color: var(--text-tertiary);
+}
+
+.small {
+	font-size: 0.86rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
+}

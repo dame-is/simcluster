@@ -1,0 +1,251 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import { clock } from '#lib/data/clock.svelte.ts';
+	import { promptById, promptOfDay, PROMPTS } from '#lib/data/prompts.ts';
+	import { store } from '#lib/data/store.svelte.ts';
+	import { count } from '#lib/data/text.ts';
+	import { roomById } from '#lib/rooms.ts';
+	import Byline from '#lib/ui/Byline.svelte';
+	import Disc from '#lib/ui/Disc.svelte';
+	import NameForm from '#lib/ui/NameForm.svelte';
+	import RoomShell from '#lib/ui/RoomShell.svelte';
+
+	const room = roomById('icebreakers')!;
+
+	// Today's question, unless the address asks for another.
+	const today = $derived(promptOfDay(clock.now));
+	const prompt = $derived(promptById(page.url.searchParams.get('q') ?? '') ?? today);
+	const answers = $derived(
+		store.db.answers.filter((answer) => answer.prompt === prompt.id).sort((a, b) => b.at - a.at)
+	);
+	const mine = $derived(answers.find((answer) => answer.by.id === store.me?.id));
+	const tally = $derived(
+		Object.fromEntries(
+			PROMPTS.map((p) => [p.id, store.db.answers.filter((answer) => answer.prompt === p.id).length])
+		)
+	);
+
+	let draft = $state('');
+	let editing = $state(false);
+
+	function submit(event: SubmitEvent) {
+		event.preventDefault();
+		if (!store.answer(prompt.id, draft)) return;
+		draft = '';
+		editing = false;
+	}
+
+	function edit() {
+		draft = mine?.text ?? '';
+		editing = true;
+	}
+</script>
+
+<RoomShell {room}>
+	<div class="ice">
+		<section>
+			<div class="card question">
+				<p class="when mono">
+					{prompt.id === today.id ? "Today's question" : 'An earlier question'}
+				</p>
+				<h2 class="display">{prompt.text}</h2>
+
+				{#if !store.me}
+					<NameForm label="Pick a name to answer" />
+				{:else if mine && !editing}
+					<p class="small muted">
+						You answered this.
+						<button class="link" type="button" onclick={edit}>Change your answer</button>
+					</p>
+				{:else}
+					<form onsubmit={submit}>
+						<label class="label" for="ice-answer">Your answer, as {store.me.name}</label>
+						<textarea
+							id="ice-answer"
+							class="field"
+							rows="3"
+							maxlength="600"
+							bind:value={draft}
+							required></textarea>
+						<div class="actions">
+							<button class="btn" data-kind="primary" type="submit" disabled={!draft.trim()}>
+								{mine ? 'Save answer' : 'Answer'}
+							</button>
+							{#if editing}
+								<button
+									class="btn"
+									data-kind="quiet"
+									type="button"
+									onclick={() => (editing = false)}
+								>
+									Cancel
+								</button>
+							{/if}
+						</div>
+					</form>
+				{/if}
+			</div>
+
+			{#if answers.length}
+				<h3>{count(answers.length, 'answer')}</h3>
+				<ul class="answers">
+					{#each answers as answer (answer.id)}
+						<li class="card">
+							<div class="by">
+								<Disc author={answer.by} size={26} /><Byline by={answer.by} at={answer.at} />
+							</div>
+							<p>{answer.text}</p>
+						</li>
+					{/each}
+				</ul>
+			{:else}
+				<p class="muted">Nobody has answered this one yet. Go first.</p>
+			{/if}
+		</section>
+
+		<aside>
+			<h3>All the questions</h3>
+			<ol class="all">
+				{#each PROMPTS as p (p.id)}
+					<li>
+						<a
+							href={resolve(`/icebreakers?q=${p.id}`)}
+							aria-current={p.id === prompt.id ? 'true' : undefined}
+						>
+							<span>{p.text}</span>
+							<span class="n mono">{tally[p.id] || ''}</span>
+						</a>
+					</li>
+				{/each}
+			</ol>
+			<p class="small muted">A new question comes up each day, and they go round again.</p>
+		</aside>
+	</div>
+</RoomShell>
+
+<style>
+	.ice {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) calc(var(--cell) * 9);
+		gap: var(--cell);
+		align-items: start;
+	}
+
+	section,
+	aside {
+		display: grid;
+		gap: 12px;
+	}
+
+	.question {
+		display: grid;
+		gap: 14px;
+		padding: 24px;
+		border-color: color-mix(in srgb, var(--room) var(--tile-edge-mix), var(--tile-edge-base));
+		background: color-mix(in srgb, var(--room) var(--tile-mix), var(--bg-elevated));
+	}
+
+	.when {
+		font-weight: 600;
+		color: color-mix(in srgb, var(--room) var(--name-mix), var(--text-primary));
+	}
+
+	h2 {
+		font-size: clamp(1.5rem, 3cqw, 2.1rem);
+	}
+
+	form {
+		display: grid;
+		gap: 10px;
+	}
+
+	.actions {
+		display: flex;
+		gap: 8px;
+	}
+
+	.link {
+		padding: 0;
+		font-weight: 600;
+		color: var(--text-accent);
+		text-decoration: underline;
+		text-underline-offset: 2px;
+		background: none;
+		border: 0;
+		cursor: pointer;
+	}
+
+	h3 {
+		margin-top: 8px;
+	}
+
+	aside h3 {
+		margin: 0 0 0 10px;
+	}
+
+	aside > p {
+		margin-left: 10px;
+	}
+
+	.answers {
+		display: grid;
+		gap: 8px;
+	}
+
+	.answers .card {
+		display: grid;
+		gap: 8px;
+		padding: 14px 18px;
+	}
+
+	.answers p {
+		overflow-wrap: anywhere;
+		white-space: pre-wrap;
+	}
+
+	.by {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+
+	.all {
+		display: grid;
+		gap: 2px;
+	}
+
+	.all a {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: 10px;
+		padding: 8px 10px;
+		font-size: 0.94rem;
+		line-height: 1.35;
+		color: var(--text-secondary);
+		text-decoration: none;
+		border-radius: var(--radius-control);
+	}
+
+	.all a:hover {
+		color: var(--text-primary);
+		background: var(--bg-secondary);
+	}
+
+	.all a[aria-current] {
+		font-weight: 600;
+		color: var(--text-primary);
+		background: var(--accent-soft);
+	}
+
+	.n {
+		color: var(--text-tertiary);
+	}
+
+	@media (max-width: 760px) {
+		.ice {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 24px;
+		}
+	}
+</style>
