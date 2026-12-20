@@ -5,6 +5,7 @@
  */
 
 import { resolve } from '$app/paths';
+import { client } from '#lib/clients/client.svelte.ts';
 import { parseAtUri } from './types.ts';
 
 /** The `post` parameter for a post: `did/rkey`. */
@@ -23,8 +24,11 @@ export function uriFromKey(key: string | null): string | null {
 export const postHref = (uri: string) =>
 	resolve(`/feed?post=${postKey(uri).replace(/[^\w:.~/-]/g, encodeURIComponent)}`);
 
-/** The post on Bluesky. */
-export function blueskyPost(uri: string): string {
+/** The post on bsky.app: the address to copy and pass on, whichever app the visitor uses. */
+export function bskyAppPost(uri: string): string {
 	const parts = parseAtUri(uri);
 	return parts ? `https://bsky.app/profile/${parts.did}/post/${parts.rkey}` : 'https://bsky.app';
 }
+
+/** The post on Bluesky, in the app the visitor reads Bluesky with (#lib/clients). */
+export const blueskyPost = (uri: string) => client.link(bskyAppPost(uri));

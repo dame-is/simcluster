@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { actions } from './actions.svelte.ts';
-	import { blueskyPost } from './links.ts';
+	import { client } from '#lib/clients/client.svelte.ts';
+	import { blueskyPost, bskyAppPost } from './links.ts';
 	import { overlay } from './overlay.svelte.ts';
 	import type { PostView } from './types.ts';
 
@@ -40,7 +41,7 @@
 
 	async function copy() {
 		try {
-			await navigator.clipboard.writeText(blueskyPost(view.uri));
+			await navigator.clipboard.writeText(bskyAppPost(view.uri));
 			copied = true;
 			setTimeout(() => (copied = false), 1600);
 		} catch {
@@ -125,7 +126,9 @@
 		<span class="sr-only">More</span>
 	</button>
 	<div id="{uid}-more" class="menu" popover>
-		<a href={blueskyPost(view.uri)} rel="noopener noreferrer" target="_blank">Open on Bluesky</a>
+		<a href={blueskyPost(view.uri)} rel="noopener noreferrer" target="_blank">
+			Open in {client.current.name}
+		</a>
 		<button type="button" onclick={copy}>{copied ? 'Copied' : 'Copy the link'}</button>
 	</div>
 </div>

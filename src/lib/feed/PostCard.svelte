@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { client } from '#lib/clients/client.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { account } from '#lib/atproto/account.svelte.ts';
@@ -51,9 +52,7 @@
 	const at = $derived(Date.parse(view.record.createdAt) || Date.parse(view.indexedAt) || 0);
 	const says = $derived(decide(view, account.status === 'in'));
 	const home = $derived(
-		member
-			? resolve('/directory/[account]', { account: member.slug })
-			: `https://bsky.app/profile/${author.did}`
+		member ? resolve('/directory/[account]', { account: member.slug }) : client.profile(author.did)
 	);
 	const ring = $derived(
 		member && feed.directory ? communityColor(feed.directory, member.community) : undefined

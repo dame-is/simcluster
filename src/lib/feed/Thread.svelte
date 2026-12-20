@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { client } from '#lib/clients/client.svelte.ts';
 	import { untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { account } from '#lib/atproto/account.svelte.ts';
@@ -175,7 +176,7 @@
 						: 'Whoever wrote this asks that their posts be shown only to people who are signed in.'}
 				</p>
 				<a class="small" href={blueskyPost(main.uri)} target="_blank" rel="noopener noreferrer">
-					Open it on Bluesky
+					Open it in {client.current.name}
 				</a>
 			</div>
 		{:else}

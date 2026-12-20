@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { client } from '#lib/clients/client.svelte.ts';
 	import { page } from '$app/state';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { count, timeAgo } from '#lib/data/text.ts';
@@ -96,7 +97,7 @@
 	});
 
 	const askLink = (b: Build) =>
-		b.ask ? `https://bsky.app/profile/${file.people[b.p][0]}/post/${b.ask}` : null;
+		b.ask ? client.link(`https://bsky.app/profile/${file.people[b.p][0]}/post/${b.ask}`) : null;
 	const OUTCOME: Record<string, string> = {
 		partial: 'Partly done',
 		incomplete: 'Not finished',

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { client } from '#lib/clients/client.svelte.ts';
 	import { resolve } from '$app/paths';
 	import { feed } from './feed.svelte.ts';
 	import { segments } from './richtext.ts';
@@ -7,16 +8,15 @@
 	/**
 	 * A post's words, with its links, mentions and tags made into links. A
 	 * mention of someone in the cluster opens their page in the Directory;
-	 * anyone else, and every tag, opens on Bluesky.
+	 * anyone else opens in the app the visitor reads Bluesky with
+	 * (#lib/clients), and every tag on bsky.app.
 	 */
 	let { text, facets }: { text: string; facets?: Facet[] } = $props();
 
 	const parts = $derived(segments(text, facets));
 	const mentionHref = (did: string) => {
 		const member = feed.member(did);
-		return member
-			? resolve('/directory/[account]', { account: member.slug })
-			: `https://bsky.app/profile/${did}`;
+		return member ? resolve('/directory/[account]', { account: member.slug }) : client.profile(did);
 	};
 </script>
 

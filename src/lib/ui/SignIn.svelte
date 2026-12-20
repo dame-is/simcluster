@@ -420,6 +420,8 @@
 					<li>Like, repost and reply on Bluesky from the Feed, and take back a like or repost</li>
 					<li>Join, confirm or leave groups for you, and see where you stand in them</li>
 					<li>Send reports and appeals to a group’s moderators</li>
+					<li>Follow, unfollow, block and unblock accounts on Bluesky, when you ask it to</li>
+					<li>Ask Bluesky which people you follow also follow someone</li>
 				</ul>
 			</div>
 			<div>
@@ -427,7 +429,7 @@
 				<ul class="no">
 					<li>See your password</li>
 					<li>Delete your Bluesky posts</li>
-					<li>Follow, block or mute anyone</li>
+					<li>Mute anyone, change your Bluesky profile, or see your private settings</li>
 					<li>Read your messages</li>
 					<li>Change your email or handle</li>
 					<li>Delete your account</li>

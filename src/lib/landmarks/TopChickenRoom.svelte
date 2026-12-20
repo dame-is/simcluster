@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { client } from '#lib/clients/client.svelte.ts';
 	import { wantProfiles } from '#lib/directory/profiles.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { timeAgo } from '#lib/data/text.ts';
@@ -104,7 +105,10 @@
 				</p>
 			{/if}
 			<p class="small">
-				<a href={postLink(reigning.post) ?? profileLink(file.bot)} rel="noopener noreferrer">
+				<a
+					href={client.link(postLink(reigning.post) ?? profileLink(file.bot))}
+					rel="noopener noreferrer"
+				>
 					The announcement
 				</a>
 			</p>
@@ -209,7 +213,11 @@
 						<span class="likes mono">{fmt(crown.likes)}</span>
 						<Who did={crown.did} handle={crown.handle} {members} size={22} />
 						{#if crown.win && postLink(crown.win)}
-							<a class="mono day" href={postLink(crown.win)} rel="noopener noreferrer">
+							<a
+								class="mono day"
+								href={client.link(postLink(crown.win)!)}
+								rel="noopener noreferrer"
+							>
 								{shortDate(crown.at)}
 							</a>
 						{:else}
@@ -294,7 +302,9 @@
 						<td class="mono">{dayMonth(crown.at)}</td>
 						<td>
 							{#if crown.win && postLink(crown.win)}
-								<a href={postLink(crown.win)} rel="noopener noreferrer">@{crown.handle}</a>
+								<a href={client.link(postLink(crown.win)!)} rel="noopener noreferrer">
+									@{crown.handle}
+								</a>
 							{:else}
 								@{crown.handle}
 							{/if}
