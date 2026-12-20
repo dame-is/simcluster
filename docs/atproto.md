@@ -315,13 +315,27 @@ They are Rainshare's, not the site's, and the room makes them with Rainshare's o
 
 A member can:
 
-- ask, with a title, what they want in Markdown, a repository or issue it's about, and a size;
+- ask, for something on this site, for one of their projects, or for an idea (see [Asking](#asking) below);
 - copy the prompt for their agent, or read it first. If Rainshare's checks flag the ask (words aimed at agents rather than people), the room says so, and copying it takes a second press, as on rainshare.dev;
 - say they're on it, for Rainshare's default of a day, and take that back;
 - turn in a pull request, and comment;
 - for their own ask: close it, reopen it, delete it, and say which turn-in did it.
 
-For anything else (sending an ask straight to an agent, the full asking form, settings), the room links to the ask, the group's board, or the asking form on rainshare.dev.
+For anything else (sending an ask straight to an agent, Rainshare's settings), the room links to the ask, the group's board, or the asking form on rainshare.dev.
+
+### Asking
+
+The form (`src/lib/rainshare/AskForm.svelte`) starts by asking what it is, and writes the same record rainshare.dev's form would (`draft.ts` turns what was typed into the input for Rainshare's `records.seed`, with tests):
+
+- **Something for this site.** The ask points at the site's own repository, `REPO_URL` in `src/lib/site.ts` (dame-is/simcluster on GitHub), as a project that works and is still changing, so a helper's agent sends its pull request there. It can say which part of the site it's about (Home, a room, About, Group, Notifications or Settings), which is added to the end of what was written as a line like "Where on the site: the Polls room, at /polls." This is the default, and how members say what they'd like added to the site or fixed. Above the list, a card says how many suggestions there are and has a button that opens the form for one; in the list, an ask about the site's repository or one of its issues is marked "For this site". A link to `/rainshare?suggest` opens the form the same way, and the About page has one.
+- **A project of yours.** The form looks for the member's repos the first time it's picked: on Tangled and knotless by their DID, and on GitHub by a username (`finder.svelte.ts`). The username is the one they gave rainshare.dev in its settings (a public record in their own account, `dev.rainshare.preferences`), or one they type here, which is kept in this browser's `localStorage` (`simcluster:rainshare-github`). Only their own public GitHub repos are listed, without forks or archived ones; a repo in an organization can be pasted. Picking a repo lists its open issues, and picking an issue starts the title and what's wanted from the issue's own (cut at a paragraph, with a note, if it's over Rainshare's 10,000 characters). Picking another issue replaces what was started, and picking none takes it out, but neither touches what the member wrote. A pasted link to an issue is looked up the same way. Then how far along the project is.
+- **An idea.** No repository, and whose it will be: whoever builds it keeps it (more than one helper can try at once, unless that's unticked), or it's started for whoever asked.
+
+All three have a size, and under "More options" whether tests are wanted, which model families and how capable a model, tags, anything else, a link to a longer spec, and whether more than one helper can try at once, as rainshare.dev asks them. An idea someone else can run with leaves out tests and models, as rainshare.dev does.
+
+The lists come from Rainshare's kit, through each forge's public API from the member's browser: `api.tangled.org`, `knotless.dev`, `api.github.com`, and their own server and `plc.directory` for their Rainshare settings. Nothing is signed in to and nothing is written there. GitHub answers about 60 requests an hour for each address without a sign-in; listing repos, a repo's issues and an issue's words take one each.
+
+A suggestion for the site is a members-only ask, like any other on the board, and its pull request goes to a public repository. Rainshare's prompt tells the helper's agent so: describe the change itself in commits and the pull request, and don't quote the ask, name who asked, or mention the group, unless the helper says that's fine.
 
 ### Moderation
 
@@ -330,6 +344,7 @@ As in the rooms: the group labels a record in the board's space with a `com.atpr
 ### Not tried yet
 
 - None of it has been tried with real accounts: reading the board, writing an ask, a take, a turn-in or a comment, or whether members' servers grant the board's `space:` permission. The views were looked at in a browser with the space stood in for, and `board.ts` has unit tests.
+- The asking form was tried in a browser with the board and the forges stood in for (GitHub's, Tangled's and knotless's answers, and a member's Rainshare settings, written by hand to the shapes Rainshare's code reads). It hasn't been tried against the real forges from the site, so a change in one of their APIs would show only there. The room's list, with its suggestion card and "For this site" marks, was checked by the type checker and the build, not looked at with a real board.
 - Whether rainshare.dev shows asks made here, and the reverse, depends on both reading the same space with the same records, which they should, but that hasn't been seen.
 - The room reads the group's labels without asking for the label collection in its scope, as the rooms do. If a server ever refuses that, labels would stop being read and nothing would be taken out.
 - The kit is a copy. When Rainshare changes its records or its prompt, the copy has to be taken again.
@@ -578,6 +593,9 @@ src/lib/rainshare/
   board.ts                       the board from what was read; changing an ask (pure, tested)
   space.svelte.ts                the Rainshare board's space: polling, pulling, writing
   rainshare.svelte.ts            opening it for a member, closing it on signing out
+  AskForm.svelte                 the asking form: for the site, a project of yours, or an idea
+  draft.ts                       an ask being written, and the record input it becomes (pure, tested)
+  finder.svelte.ts               a member's repos on Tangled, knotless and GitHub, for the form
 src/routes/rainshare/            the Rainshare room
 scripts/vendor-rainshare-kit.mjs copies kit.js in from a Rainshare checkout
 src/lib/bluesky/
