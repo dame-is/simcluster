@@ -84,6 +84,17 @@ describe('make', () => {
 		expect(make.score('circle', 87.34, NOW)?.record.value).toBe(873);
 		expect(make.score('reaction', 211.6, NOW)?.record.value).toBe(212);
 	});
+
+	it('keeps the other games in whole units, within their ranges', () => {
+		expect(make.score('seconds', 0, NOW)?.record.value).toBe(0);
+		expect(make.score('seconds', 123.4, NOW)?.record.value).toBe(123);
+		expect(make.score('seconds', 60_001, NOW)).toBeNull();
+		expect(make.score('numbers', 12, NOW)?.record.value).toBe(12);
+		expect(make.score('numbers', 0, NOW)).toBeNull();
+		expect(make.score('numbers', 101, NOW)).toBeNull();
+		expect(make.score('targets', 456.7, NOW)?.record.value).toBe(457);
+		expect(make.score('targets', 10_001, NOW)).toBeNull();
+	});
 });
 
 describe('toDb', () => {
@@ -178,10 +189,37 @@ describe('toDb', () => {
 			rkey: tid(NOW),
 			value: { $type: COLLECTIONS.score, game: 'circle', value: 5000, createdAt: iso(NOW) }
 		};
-		const db = toDb([circle, reaction, silly], names, NOW);
-		expect(db.scores.map((s) => [s.game, s.value])).toEqual([
+		const seconds = rec(ADA, make.score('seconds', 48, NOW));
+		const numbers = rec(BO, make.score('numbers', 9, NOW));
+		const targets = rec(ADA, make.score('targets', 431, NOW));
+		const raw = (game: string, value: number): Rec => ({
+			repo: BO,
+			collection: COLLECTIONS.score,
+			rkey: tid(NOW),
+			value: { $type: COLLECTIONS.score, game, value, createdAt: iso(NOW) }
+		});
+		const db = toDb(
+			[
+				circle,
+				reaction,
+				silly,
+				seconds,
+				numbers,
+				targets,
+				raw('numbers', 500),
+				raw('targets', 0),
+				raw('pinball', 10)
+			],
+			names,
+			NOW
+		);
+		// Scores written at the same moment come in the order of whose they are; the order is not the point here.
+		expect(db.scores.map((s) => [s.game, s.value]).sort()).toEqual([
 			['circle', 91.2],
-			['reaction', 240]
+			['numbers', 9],
+			['reaction', 240],
+			['seconds', 48],
+			['targets', 431]
 		]);
 	});
 

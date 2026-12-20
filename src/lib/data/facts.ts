@@ -1,8 +1,8 @@
-import { bestFor, GAMES } from '#lib/arcade/board.ts';
+import { GAME_IDS, standings } from '#lib/arcade/board.ts';
 import type { RoomId } from '#lib/rooms.ts';
 import { promptOfDay } from './prompts.ts';
 import { isOpen } from './polls.ts';
-import { count, timeAgo } from './text.ts';
+import { count, ordinal, timeAgo } from './text.ts';
 import type { Db, Me } from './types.ts';
 
 /** A few lines on what is going on in a room, for the card of a room picked on Home. No previews: counts and the latest thing. */
@@ -40,15 +40,15 @@ export function roomFacts(room: RoomId, db: Db, me: Me | null, now: number): str
 			];
 		}
 		case 'arcade': {
-			const lines = [count(Object.keys(GAMES).length, 'game')];
-			for (const game of ['circle', 'reaction'] as const) {
-				const best = bestFor(db.scores, game, me?.id);
-				if (best)
-					lines.push(
-						`Your best at ${GAMES[game].name.toLowerCase()}: ${GAMES[game].show(best.value)}`
-					);
-			}
-			return lines;
+			const table = standings(db.scores, 0, Infinity);
+			const place = me ? table.findIndex((row) => row.by.id === me.id) : -1;
+			const last = db.scores.reduce((latest, s) => Math.max(latest, s.at), 0);
+			return [
+				count(GAME_IDS.length, 'game'),
+				...(table.length ? [`Top of the standings: ${table[0].by.name}`] : []),
+				...(place >= 0 ? [`You: ${ordinal(place + 1)} of ${table.length}`] : []),
+				...(last ? [`Last score ${timeAgo(last, now)}`] : [])
+			];
 		}
 		case 'icebreakers': {
 			const prompt = promptOfDay(now, db.questions);

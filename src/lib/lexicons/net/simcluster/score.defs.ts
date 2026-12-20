@@ -13,10 +13,10 @@ export { $nsid };
 /** A score in one of the arcade games. */
 type Main = {
 	$type: 'net.simcluster.score';
-	game: 'circle' | 'reaction' | l.UnknownString;
+	game: 'circle' | 'reaction' | 'seconds' | 'numbers' | 'targets' | l.UnknownString;
 
 	/**
-	 * For circle, how round the circle was in tenths of a percent (0 to 1000). For reaction, the average reaction time in milliseconds.
+	 * For circle, how round the circle was in tenths of a percent (0 to 1000). For reaction, the average reaction time in milliseconds. For seconds, how far from ten seconds the press was, in milliseconds. For numbers, how many digits long the longest number recalled was. For targets, the average time to hit each target, in milliseconds.
 	 */
 	value: number;
 	createdAt: l.DatetimeString;
@@ -29,9 +29,10 @@ const main = /*#__PURE__*/ l.record<'tid', Main>(
 	'tid',
 	$nsid,
 	/*#__PURE__*/ l.object({
-		game: /*#__PURE__*/ l.string<{ maxLength: 64; knownValues: ['circle', 'reaction'] }>({
-			maxLength: 64
-		}),
+		game: /*#__PURE__*/ l.string<{
+			maxLength: 64;
+			knownValues: ['circle', 'reaction', 'seconds', 'numbers', 'targets'];
+		}>({ maxLength: 64 }),
 		value: /*#__PURE__*/ l.integer({ minimum: 0 }),
 		createdAt: /*#__PURE__*/ l.string({ format: 'datetime' })
 	})

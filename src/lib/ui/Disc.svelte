@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
+	import { faceFor, wantFaces } from '#lib/atproto/faces.svelte.ts';
 	import { nameOf, type Person } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { inkColor, inkFor, initials, onInk } from '#lib/data/text.ts';
@@ -9,7 +11,8 @@
 	 * initials on a colour of their own. Given a `person` it is someone who
 	 * is around now (ringed for you, and the ring dashed when you have
 	 * hidden where you are); given an `author` it is whoever wrote something,
-	 * with their `picture` when the page knows it.
+	 * with the `picture` the page gives, or else their face as the site
+	 * knows it (src/lib/atproto/faces.svelte.ts), which it asks for.
 	 *
 	 * The colour stays under the picture, so a picture still on its way, or
 	 * one that will not load, shows as the disc it would have been.
@@ -28,10 +31,17 @@
 	const hidden = $derived(!!person?.you && !!person.hidden);
 	const label = $derived(`${name}${you ? (hidden ? ' (you, hidden)' : ' (you)') : ''}`);
 
+	// An author's face is read once a visit; yours comes with your sign-in, so it is not asked for here.
+	$effect(() => {
+		const id = author?.id;
+		if (!id || given || you) return;
+		untrack(() => wantFaces([id]));
+	});
+
 	// A picture that fails to load falls back to the initials.
 	let broken = $state<string>();
 	const picture = $derived.by(() => {
-		const src = person?.avatar ?? given;
+		const src = person?.avatar ?? given ?? (author ? faceFor(author.id)?.avatar : undefined);
 		return src && src !== broken ? src : undefined;
 	});
 </script>

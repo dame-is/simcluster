@@ -54,6 +54,7 @@
 		type ZoomBehavior,
 		type ZoomTransform
 	} from 'd3';
+	import { press, WANDER } from '#lib/floor/press.ts';
 	import { reduceMotion } from '#lib/map/format.ts';
 	import { ratioText, type BlockFlow } from '#lib/map/networkBlocks.ts';
 	import {
@@ -197,6 +198,9 @@
 	const ready = $derived(size.w > 0 && size.h > 0);
 	const fit = $derived(fitTransform(view, Math.max(size.w, 1), Math.max(size.h, 1), 18));
 
+	/** Whether the mouse is pressing or dragging, and how the map stood when it went down (src/lib/floor/press.ts). */
+	const pressing = press<{ at: ZoomTransform; fitted: boolean }>();
+
 	const zooming: Attachment<SVGSVGElement> = (svg) => {
 		const zoom = zoomBehavior<SVGSVGElement, unknown>()
 			.filter((event: Event) => {
@@ -209,9 +213,16 @@
 				}
 				return !(event as MouseEvent).button;
 			})
-			.on('zoom', (event: { transform: ZoomTransform; sourceEvent: Event | null }) => {
+			.clickDistance(WANDER)
+			.on('start', (event: { transform: ZoomTransform; sourceEvent: MouseEvent | null }) => {
+				pressing.start(event.sourceEvent, { at: event.transform, fitted });
+			})
+			.on('zoom', (event: { transform: ZoomTransform; sourceEvent: MouseEvent | null }) => {
 				const { k, x, y } = event.transform;
-				if (event.sourceEvent) fitted = false;
+				if (event.sourceEvent) {
+					pressing.move(event.sourceEvent);
+					fitted = false;
+				}
 				t = { k, x, y };
 				const [min, max] = zoom.scaleExtent();
 				const next = { atMin: k <= min * 1.001, atMax: k >= max * 0.999 };
@@ -219,6 +230,14 @@
 					lastZoom = next;
 					onZoom(next);
 				}
+			})
+			.on('end', (event: { sourceEvent: MouseEvent | null }) => {
+				if (!event.sourceEvent) return;
+				// A press that wandered a little moved nothing: the map is put back where it was, and the click picks from there.
+				const pressed = pressing.end();
+				if (!pressed) return;
+				select(svg).call(zoom.transform, pressed.at);
+				fitted = pressed.fitted;
 			});
 		zoomer = zoom;
 		svgEl = svg;
@@ -310,10 +329,27 @@
 		const b = svgEl!.getBoundingClientRect();
 		return [(e.clientX - b.left - t.x) / t.k, (e.clientY - b.top - t.y) / t.k];
 	};
+	/** Where the mouse went down, while it is down. */
+	let downAt: { x: number; y: number } | null = null;
+	const onpointerdown = (e: PointerEvent) => {
+		if (e.pointerType === 'mouse') downAt = { x: e.clientX, y: e.clientY };
+	};
 	const onpointermove = (e: PointerEvent) => {
 		if (e.pointerType !== 'mouse' || !svgEl) return;
+		if (e.buttons) {
+			/*
+			 * Dragging the map lets go of the dot pointed at. A press that only
+			 * wanders keeps it: letting go would redraw the dots in another
+			 * order under the mouse, and the browser would drop the click.
+			 */
+			if (!downAt || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > WANDER) {
+				setHover(-1);
+			}
+			return;
+		}
+		downAt = null;
 		const [x, y] = worldOf(e);
-		setHover(e.buttons ? -1 : nodeAt(view, x, y, 9 * px, dot));
+		setHover(nodeAt(view, x, y, 9 * px, dot));
 	};
 	const onclick = (e: MouseEvent) => {
 		if (!svgEl) return;
@@ -552,6 +588,7 @@
 			class="nx-svg"
 			role="img"
 			aria-label={label}
+			{onpointerdown}
 			{onpointermove}
 			onpointerleave={() => setHover(-1)}
 			{onclick}

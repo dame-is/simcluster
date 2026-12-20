@@ -61,11 +61,27 @@
 				data-size="small"
 				type="button"
 				disabled={account.busy}
-				onclick={() => account.signIn(account.handle ?? account.did ?? '')}
+				onclick={() => account.signInAgain()}
 			>
 				Sign in again
 			</button>
 		</section>
+	{:else if actions.standing === 'unallowed'}
+		<div class="you-off">
+			<p class="small muted">
+				Signed in as {account.handle ? `@${account.handle}` : account.name}. Liking and reposting
+				from here are off for this sign-in, so the Feed shows posts as anyone sees them.
+			</p>
+			<button
+				class="btn"
+				data-size="small"
+				type="button"
+				disabled={account.busy}
+				onclick={() => account.allowReacting()}
+			>
+				{account.busy ? 'Opening…' : `Allow at ${account.server ?? 'your host'}`}
+			</button>
+		</div>
 	{:else if actions.standing === 'ok'}
 		<p class="small muted">
 			Signed in as {account.handle ? `@${account.handle}` : account.name}. What you like, repost or
@@ -163,6 +179,12 @@
 		gap: 12px;
 		justify-items: start;
 		padding: 16px;
+	}
+
+	.you-off {
+		display: grid;
+		gap: 8px;
+		justify-items: start;
 	}
 
 	.busiest {

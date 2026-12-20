@@ -6,10 +6,10 @@
 	import { isClient } from '#lib/clients/clients.ts';
 	import { declaration } from '#lib/clients/declaration.svelte.ts';
 	import { declares, describeEntry, splits } from '#lib/clients/declaration.ts';
+	import PresenceChoice from '#lib/settings/PresenceChoice.svelte';
 	import { settings } from '#lib/settings/settings.svelte.ts';
 	import { SITE_NAME } from '#lib/site.ts';
 	import Appearance from '#lib/ui/Appearance.svelte';
-	import { thumb } from '#lib/ui/motion.ts';
 
 	/**
 	 * Everything a person can choose on the site, in one place: whether other
@@ -32,11 +32,6 @@
 	const differs = $derived(
 		client.picked !== null && client.declared !== null && client.picked !== client.declared.waypoint
 	);
-
-	const PRESENCE = [
-		{ id: 'shown', name: 'Shown' },
-		{ id: 'hidden', name: 'Hidden' }
-	] as const;
 </script>
 
 <svelte:head>
@@ -61,28 +56,12 @@
 	<section class="card" aria-labelledby="presence-title">
 		<h2 id="presence-title">Who sees where you are</h2>
 		{#if member}
-			<div
-				class="presence switch"
-				role="group"
-				aria-label="Where you are, to other members"
-				{@attach thumb}
-			>
-				{#each PRESENCE as p (p.id)}
-					<button
-						class="btn"
-						data-size="small"
-						type="button"
-						aria-pressed={settings.presence === p.id}
-						disabled={!settings.known}
-						onclick={() => settings.set({ presence: p.id })}
-					>
-						{p.name}
-					</button>
-				{/each}
+			<div class="presence">
+				<PresenceChoice />
 			</div>
 			{#if !settings.known}
-				<p class="small muted">Reading your settings…</p>
-			{:else if settings.presence === 'shown'}
+				<!-- The choice itself says it is still reading. -->
+			{:else if !settings.hidden}
 				<p>
 					Other members see your disc in the room you’re in, or in the halls between rooms, while
 					you have the site open.
@@ -91,6 +70,9 @@
 				<p>
 					Nobody sees where you are. The site stops saying which room you’re in, and takes back what
 					it last said. You still see yourself on Home, faded, with a dashed edge.
+					{#if settings.presenceUntil !== null}
+						When the time is up you’re shown again, on every device you’re signed in on.
+					{/if}
 				</p>
 			{/if}
 			<p class="small muted">
@@ -266,7 +248,7 @@
 					data-size="small"
 					type="button"
 					disabled={account.busy}
-					onclick={() => account.signIn(account.handle ?? account.did ?? '')}
+					onclick={() => account.signInAgain()}
 				>
 					Sign in again
 				</button>
@@ -325,10 +307,7 @@
 	}
 
 	.presence {
-		display: grid;
-		grid-template-columns: repeat(2, 1fr);
-		gap: 4px;
-		max-width: 280px;
+		max-width: 360px;
 	}
 
 	.row {

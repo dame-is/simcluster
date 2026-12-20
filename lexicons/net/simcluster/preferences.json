@@ -16,6 +16,11 @@
 						"knownValues": ["shown", "hidden"],
 						"description": "Whether other members see which room this person is in. Hidden: the site writes no presence record for them, and takes back any it wrote."
 					},
+					"presenceUntil": {
+						"type": "string",
+						"format": "datetime",
+						"description": "With presence hidden, when it stops being hidden: after this the site shows where the person is again. Missing while hidden: hidden until they choose otherwise. Ignored while presence is shown."
+					},
 					"theme": {
 						"type": "string",
 						"maxLength": 32,

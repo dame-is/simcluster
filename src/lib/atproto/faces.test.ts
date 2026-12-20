@@ -52,14 +52,15 @@ describe('faceFromProfile', () => {
 		});
 	});
 
-	it('shows nothing for someone who asks not to be shown signed out', () => {
+	it('marks the face of someone who asks not to be shown signed out', () => {
+		const url = `${PDS}/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(DID)}&cid=${CID}`;
 		expect(
 			faceFromProfile(PDS, DID, {
 				displayName: 'Ada',
 				avatar,
 				labels: { values: [{ val: '!no-unauthenticated' }] }
 			})
-		).toBeNull();
+		).toEqual({ name: 'Ada', avatar: url, photo: url, signedInOnly: true });
 	});
 
 	it('leaves out a picture it cannot trust', () => {

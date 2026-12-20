@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SCOPES } from '#lib/atproto/config.ts';
+import { ALL_SCOPE, FOLLOW_SCOPES } from '#lib/atproto/config.ts';
 import { XrpcError } from '#lib/atproto/xrpc.ts';
 import {
 	blocked,
@@ -212,26 +212,28 @@ describe('knownParts', () => {
 describe('sayGraph', () => {
 	it('tells a missing permission from a server that is down', () => {
 		const scope = new XrpcError('x', 403, 'ScopeMissingError', 'no');
+		const expired = new XrpcError('x', 401, null, 'expired');
 		const down = new XrpcError('x', 502, null, 'bad gateway');
-		expect(sayGraph(scope)).toMatch(/Sign in again/);
+		expect(sayGraph(scope)).toMatch(/doesn’t allow this yet/);
+		expect(sayGraph(expired)).toMatch(/Sign in again/);
 		expect(sayGraph(down)).toMatch(/didn’t answer/);
 		expect(sayGraph(new TypeError('Failed to fetch'))).toMatch(/didn’t go through/);
 	});
 });
 
-describe('the sign-in scopes', () => {
+describe('the following scopes', () => {
 	it('ask to create and delete follows and blocks, and not to update them', () => {
-		const graph = SCOPES.filter((s) => s.startsWith('repo:app.bsky.graph.'));
+		const graph = FOLLOW_SCOPES.filter((s) => s.startsWith('repo:app.bsky.graph.'));
 		expect(graph).toEqual([
 			'repo:app.bsky.graph.follow?action=create&action=delete',
 			'repo:app.bsky.graph.block?action=create&action=delete'
 		]);
 		// No repo permission without a collection, which would cover every record type.
-		expect(SCOPES.some((s) => /^repo(:\*|\?|$)/.test(s))).toBe(false);
+		expect(ALL_SCOPE.split(' ').some((s) => /^repo(:\*|\?|$)/.test(s))).toBe(false);
 	});
 
 	it('ask for profiles only at Bluesky’s AppView', () => {
-		expect(SCOPES).toContain(
+		expect(FOLLOW_SCOPES).toContain(
 			'rpc:app.bsky.actor.getProfile?aud=did%3Aweb%3Aapi.bsky.app%23bsky_appview'
 		);
 	});

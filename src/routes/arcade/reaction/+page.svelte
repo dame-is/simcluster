@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { bestFor, GAMES } from '#lib/arcade/board.ts';
+	import { GAMES } from '#lib/arcade/board.ts';
 	import { nextDelay, ROUNDS, summarise, verdictFor } from '#lib/arcade/reaction.ts';
-	import Scoreboard, { bones as boardBones } from '#lib/arcade/Scoreboard.svelte';
+	import GameSide, { bones as sideBones } from '#lib/arcade/GameSide.svelte';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { roomById } from '#lib/rooms.ts';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
@@ -23,7 +23,6 @@
 	let shownAt = 0;
 
 	const summary = $derived(summarise(times));
-	const best = $derived(bestFor(store.db.scores, 'reaction', store.me?.id));
 
 	// Leaving mid-wait must not leave the timer to fire into nothing.
 	$effect(() => () => clearTimeout(timer));
@@ -86,13 +85,7 @@
 				</p>
 			</section>
 			<aside>
-				<div class="card side">
-					<p class="best">
-						<span class="small"><i class="bone" style:--bone-w="5em"></i></span>
-						<strong class="mono"><i class="bone" style:--bone-w="3.4em"></i></strong>
-					</p>
-					{@render boardBones(5)}
-				</div>
+				{@render sideBones()}
 			</aside>
 		</div>
 	{/snippet}
@@ -157,13 +150,7 @@
 		</section>
 
 		<aside>
-			<div class="card side">
-				<p class="best">
-					<span class="small muted">Your best</span>
-					<strong class="mono">{best ? game.show(best.value) : 'none yet'}</strong>
-				</p>
-				<Scoreboard game="reaction" />
-			</div>
+			<GameSide game="reaction" />
 		</aside>
 	</div>
 </RoomShell>
@@ -272,21 +259,6 @@
 	.rounds li[data-done] {
 		color: var(--text-primary);
 		border-color: var(--border-medium);
-	}
-
-	.side {
-		display: grid;
-		gap: 16px;
-		padding: 18px;
-	}
-
-	.best {
-		display: grid;
-	}
-
-	.best strong {
-		font-size: 1.5rem;
-		font-weight: 500;
 	}
 
 	@media (max-width: 760px) {

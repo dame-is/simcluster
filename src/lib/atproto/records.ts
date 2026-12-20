@@ -197,7 +197,13 @@ const GAME_RANGE: Record<GameId, [number, number]> = {
 	// Tenths of a percent.
 	circle: [0, 1000],
 	// Milliseconds: a minute is not a reaction.
-	reaction: [1, 60_000]
+	reaction: [1, 60_000],
+	// Milliseconds either side of ten seconds. A minute off is not counting.
+	seconds: [0, 60_000],
+	// Digits: the game starts at three, and no one holds a hundred.
+	numbers: [1, 100],
+	// Milliseconds a target: ten seconds for one is not aiming.
+	targets: [1, 10_000]
 };
 
 const isGame = (game: string): game is GameId => Object.hasOwn(GAME_RANGE, game);
@@ -631,7 +637,7 @@ export const make = {
 			: null;
 	},
 
-	/** A score as the arcade gives it: circle in percent (to a tenth), reaction in milliseconds. */
+	/** A score as the arcade gives it: circle in percent (to a tenth), the rest in the whole units its game counts in. */
 	score: (game: GameId, value: number, now = Date.now()) => {
 		if (!Number.isFinite(value)) return null;
 		const [low, high] = GAME_RANGE[game];

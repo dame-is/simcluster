@@ -15,7 +15,9 @@
  * uses it.
  */
 
+import { GAME_IDS, GAMES } from '#lib/arcade/board.ts';
 import { GROUP } from '#lib/atproto/config.ts';
+import type { GameId } from '#lib/data/types.ts';
 import { outlinesIn } from '#lib/directory/ground.ts';
 import type { Member } from '#lib/directory/members.ts';
 import { SUBROOMS } from '#lib/rooms.ts';
@@ -166,46 +168,45 @@ function lab(t: Tone): string {
 	return out;
 }
 
-/** The art each game has on the Arcade's front page (src/routes/arcade/+page.svelte). */
-const GAME_ART = {
-	circle: 'M60 14c27 1 45 20 46 45 1 28-20 47-46 47-27 0-46-20-46-46 0-25 17-44 42-46',
-	reaction: 'M60 30v30l20 12'
-};
-
-function gameArt(
-	t: Tone,
-	game: 'circle' | 'reaction',
-	x: number,
-	y: number,
-	size: number,
-	stroke: string
-) {
+/** A game's picture from the Arcade's front page (GAMES in src/lib/arcade/board.ts), `size` across, in one ink. */
+function gameArt(game: GameId, x: number, y: number, size: number, stroke: string, line = 5) {
+	const art = GAMES[game].art;
 	const s = size / 120;
-	const round = { stroke, line: 5, cap: 'round' as const, join: 'round' as const };
+	const round = { stroke, line, cap: 'round' as const, join: 'round' as const };
 	const inner =
-		game === 'circle'
-			? path(GAME_ART.circle, round)
-			: disc(60, 60, 44, { stroke, line: 5 }) + path(GAME_ART.reaction, round);
+		(art.rings ?? []).map(([cx, cy, r]) => disc(cx, cy, r, { stroke, line })).join('') +
+		(art.lines ?? []).map((d) => path(d, round)).join('') +
+		(art.dots ?? []).map(([cx, cy, r]) => disc(cx, cy, r, { fill: stroke })).join('');
 	return `<g transform="translate(${n(x)} ${n(y)}) scale(${n(s)})">${inner}</g>`;
 }
 
-/** The two games side by side, each with its scoreboard under it. */
+/** The standings across the top, and each game under them with the top of its scoreboard. */
 function arcade(t: Tone): string {
-	let out = '';
-	(['circle', 'reaction'] as const).forEach((game, g) => {
-		const x = g * 248;
+	let out =
+		panel(t, 0, 0, SCENE_W, 150) + bar(20, 20, 120, 13, t.strong) + bar(330, 20, 130, 13, t.soft);
+	for (let row = 0; row < 3; row++) {
+		const y = 52 + row * 32;
 		out +=
-			panel(t, x, 0, 232, SCENE_H) +
-			box(x + 12, 12, 208, 196, { fill: t.faint, r: 3 }) +
-			gameArt(t, game, x + 46, 40, 140, t.ink) +
-			bar(x + 12, 226, g ? 124 : 140, 13, t.strong);
-		for (let row = 0; row < 4; row++) {
-			const y = 262 + row * 38;
+			bar(20, y + 6, 10, 10, t.soft) +
+			person(t, 52, y + 11, 11, row) +
+			bar(72, y + 6, [120, 92, 140][row], 10, row === 0 ? t.strong : t.soft);
+		for (let m = 0; m < 3; m++)
+			out += bar(352 + m * 40, y + 6, 18, 10, m <= 2 - row ? t.strong : t.faint);
+	}
+	const gap = 12;
+	const w = (SCENE_W - gap * (GAME_IDS.length - 1)) / GAME_IDS.length;
+	GAME_IDS.forEach((game, g) => {
+		const x = g * (w + gap);
+		out +=
+			panel(t, x, 166, w, SCENE_H - 166) +
+			box(x + 8, 174, w - 16, w - 16, { fill: t.faint, r: 3 }) +
+			gameArt(game, x + 16, 182, w - 32, t.ink, 7) +
+			bar(x + 8, 174 + w, w - 24 - (g % 2) * 12, 10, t.strong);
+		for (let row = 0; row < 3; row++) {
+			const y = 204 + w + row * 30;
 			out +=
-				bar(x + 12, y + 4, 12, 10, t.soft) +
-				person(t, x + 46, y + 9, 11, row + g) +
-				bar(x + 66, y + 4, [84, 64, 96, 72][row], 10, t.soft) +
-				bar(x + 176, y + 4, 44, 10, row === 0 ? t.strong : t.soft);
+				person(t, x + 16, y + 6, 7, row + g) +
+				bar(x + 28, y + 2, w - 40 - ((row + g) % 3) * 8, 8, row === 0 ? t.strong : t.soft);
 		}
 	});
 	return out;
@@ -492,7 +493,7 @@ function circle(t: Tone): string {
 			grid(t.set, t.paper, { x: 0, y: 0, w: SCENE_W, h: SCENE_H }, 30)
 		) +
 		disc(240, 210, 132, { stroke: t.edge, line: 2, dash: '7 9' }) +
-		`<g transform="translate(60 30) scale(3)">${path(GAME_ART.circle, { stroke: t.ink, line: 3.6, cap: 'round' })}</g>`
+		`<g transform="translate(60 30) scale(3)">${path(GAMES.circle.art.lines![0], { stroke: t.ink, line: 3.6, cap: 'round' })}</g>`
 	);
 }
 
@@ -502,7 +503,7 @@ function reaction(t: Tone): string {
 	let out =
 		panel(t, 0, 0, SCENE_W, SCENE_H) +
 		box(20, 20, 440, 300, { fill: go, r: 4 }) +
-		gameArt(t, 'reaction', 150, 80, 180, t.set['on-go']);
+		gameArt('reaction', 150, 80, 180, t.set['on-go']);
 	for (let i = 0; i < 5; i++) {
 		out += box(20 + i * 90, 346, 80, 54, {
 			fill: i < 3 ? mix(go, 18, t.paper) : t.paper,
@@ -513,6 +514,77 @@ function reaction(t: Tone): string {
 		if (i < 3) out += bar(36 + i * 90, 368, 48, 10, mix(go, 70, t.paper));
 	}
 	return out;
+}
+
+/** Ten seconds: the pad while the clock runs out of sight, a stopwatch on it, and the last few tries. */
+function seconds(t: Tone): string {
+	let out =
+		panel(t, 0, 0, SCENE_W, SCENE_H) +
+		box(20, 20, 440, 300, { fill: t.faint, stroke: t.edge, line: 1.5, r: 4 }) +
+		gameArt('seconds', 150, 74, 180, t.ink);
+	for (let i = 0; i < 5; i++) {
+		const done = i < 3;
+		out += box(20 + i * 90, 346, 80, 54, {
+			fill: t.paper,
+			stroke: done ? t.strong : t.edge,
+			line: 1.5,
+			r: 3
+		});
+		if (done) out += bar(36 + i * 90, 368, 48, 10, t.strong);
+	}
+	return out;
+}
+
+/** Number memory: a number as a row of boxes, the time it has left on show, and the box to type it back in. */
+function numbers(t: Tone): string {
+	let out = panel(t, 0, 0, SCENE_W, SCENE_H);
+	for (let i = 0; i < 7; i++) {
+		const x = 35 + i * 60;
+		out +=
+			box(x, 56, 50, 74, { fill: t.paper, stroke: t.edge, line: 1.5, r: 4 }) +
+			bar(x + 17, 74, 16, 38, t.strong);
+	}
+	out +=
+		box(35, 152, 410, 8, { fill: t.faint, r: 4 }) +
+		box(35, 152, 250, 8, { fill: t.ink, r: 4 }) +
+		box(70, 222, 340, 60, { fill: t.paper, stroke: t.strong, line: 2, r: 4 });
+	for (let i = 0; i < 4; i++) out += bar(150 + i * 34, 244, 22, 16, t.soft);
+	return (
+		out +
+		rule(292, 238, 292, 266, t.ink, 2.5) +
+		box(176, 314, 128, 46, { fill: t.ink, r: 4 }) +
+		bar(206, 333, 68, 9, t.on)
+	);
+}
+
+/** Target practice: a square of squared paper, a target on it, and where the last few were hit. */
+function targets(t: Tone): string {
+	const ring = (x: number, y: number, r: number, look: { fill?: string; stroke?: string }) =>
+		disc(x, y, r, { line: 3, ...look });
+	let out =
+		panel(t, 0, 0, SCENE_W, SCENE_H) +
+		within(
+			1,
+			1,
+			SCENE_W - 2,
+			SCENE_H - 2,
+			3,
+			grid(t.set, t.paper, { x: 0, y: 0, w: SCENE_W, h: SCENE_H }, 42)
+		);
+	(
+		[
+			[96, 92, 0.25],
+			[170, 300, 0.45],
+			[392, 120, 0.7]
+		] as const
+	).forEach(([x, y, o]) => (out += disc(x, y, 30, { stroke: t.ink, line: 3, opacity: o })));
+	return (
+		out +
+		ring(300, 250, 46, { fill: t.ink }) +
+		ring(300, 250, 34, { fill: t.on }) +
+		ring(300, 250, 22, { fill: t.ink }) +
+		ring(300, 250, 10, { fill: t.on })
+	);
 }
 
 /* ---------- The pages that are not rooms ---------- */
@@ -718,6 +790,9 @@ const SCENES: Record<Exclude<Scene, 'home' | 'map' | 'account'>, (t: Tone) => st
 	bisk,
 	circle,
 	reaction,
+	seconds,
+	numbers,
+	targets,
 	about,
 	group,
 	settings,

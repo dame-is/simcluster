@@ -37,18 +37,23 @@
 	const word = $derived(
 		failed ? 'Try again' : blocking ? 'Blocked' : following ? 'Following' : 'Follow'
 	);
+	/** Signed in, but not allowed to follow from here: the page around it offers to allow it. */
+	const unallowed = $derived(account.stale || account.following === 'no');
+
 	const title = $derived(
 		account.stale
 			? 'Sign in again to follow people from here'
-			: failed
-				? 'Whether you follow them could not be checked. Press to check again.'
-				: blocking
-					? 'You block them'
-					: stopped
-						? 'They block you, so you can’t follow them'
-						: following
-							? `Unfollow @${handle}`
-							: `Follow @${handle}`
+			: account.following === 'no'
+				? `Allow following at ${account.server ?? 'your host'} to follow people from here`
+				: failed
+					? 'Whether you follow them could not be checked. Press to check again.'
+					: blocking
+						? 'You block them'
+						: stopped
+							? 'They block you, so you can’t follow them'
+							: following
+								? `Unfollow @${handle}`
+								: `Follow @${handle}`
 	);
 
 	function press() {
@@ -67,7 +72,7 @@
 		data-kind={compact || following || stopped || failed ? undefined : 'primary'}
 		data-compact={compact ? '' : undefined}
 		data-on={following && !stopped ? '' : undefined}
-		disabled={account.stale || (!relation && !failed) || busy || stopped}
+		disabled={unallowed || (!relation && !failed) || busy || stopped}
 		aria-busy={busy || (!relation && !failed) ? 'true' : undefined}
 		{title}
 		onclick={press}
