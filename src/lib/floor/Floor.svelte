@@ -110,6 +110,13 @@
 	const CLOSE = 18;
 	/** How near the size the window opens at a floor has to be let go, as a share of it, to be drawn to that size. */
 	const NEAR_HOME = 0.15;
+	/**
+	 * How far a mouse may wander between going down and coming up, in pixels,
+	 * and still be a press. d3-zoom's own allowance is none: a hand that
+	 * shifted by a pixel had dragged the floor, the click was thrown away, and
+	 * a room had to be pressed twice. A finger has d3's own, which is wider.
+	 */
+	const WANDER = 5;
 	/** The card beside what is picked: how wide it is, how far from the thing it stands, and how far from the window's edge. */
 	const CARD = 320;
 	const GAP = 14;
@@ -434,16 +441,37 @@
 		let samples: Sample[] = [];
 		/** When a finger last caught the floor on its way somewhere: lifting that finger is no press. */
 		let caught = 0;
+		/**
+		 * Where the mouse went down, and how the floor stood then, until it has
+		 * gone further than WANDER: until then what it is doing is a press.
+		 */
+		let press: {
+			x: number;
+			y: number;
+			at: Transform;
+			placed: typeof placed;
+			facing: string | null;
+		} | null = null;
 		zoom = zoomBehavior<HTMLDivElement, unknown>()
 			.filter((event: Event) => !(event as MouseEvent).button)
+			.clickDistance(WANDER)
 			.on('start', (event) => {
-				if (!event.sourceEvent) return;
+				const source = event.sourceEvent;
+				if (!source) return;
 				if (halt()) caught = performance.now();
 				samples = [];
+				press =
+					source.type === 'mousedown'
+						? { x: source.clientX, y: source.clientY, at: t, placed, facing }
+						: null;
 			})
 			.on('zoom', (event) => {
 				const { k, x, y } = event.transform;
-				if (event.sourceEvent) {
+				const source = event.sourceEvent;
+				if (source) {
+					if (press && Math.hypot(source.clientX - press.x, source.clientY - press.y) > WANDER) {
+						press = null;
+					}
 					placed = null;
 					samples.push({ at: performance.now(), x, y, k });
 					if (samples.length > 24) samples.shift();
@@ -452,7 +480,17 @@
 				t = { k, x, y };
 			})
 			.on('end', (event) => {
-				if (event.sourceEvent) release(speedOf(samples, performance.now()));
+				if (!event.sourceEvent) return;
+				const pressed = press;
+				press = null;
+				if (pressed && samples.length) {
+					// A press that wandered a little moved nothing: the floor is put back, and let go as from a still press.
+					put(pressed.at);
+					placed = pressed.placed;
+					facing = pressed.facing;
+					return release(AT_REST);
+				}
+				release(speedOf(samples, performance.now()));
 			});
 		/*
 		 * Where the window comes to rest on things, the floor's edges are soft:
