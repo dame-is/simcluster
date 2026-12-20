@@ -134,6 +134,8 @@ Joining, cancelling and leaving use the spec's own methods (`org.atgrp.requestJo
 
 Membership has two sides. The group writes a membership record, which is what grants roles. The member writes a confirmation (`org.atgrp.confirmation`, key `self`) into their own repo in the group's members space. The site writes the confirmation when someone is admitted, offers a button to write it if the group added them without one, and deletes it when they leave.
 
+A member's browser reads the member list once a visit (`group.loadMembers`, with `listMembers`), for the names in the rooms. The Directory uses the same list to put a seal on the accounts that have joined and to filter by it, so only a member sees those. Whether the host lists someone who was admitted but hasn't written their confirmation yet is the host's to decide; the site shows whoever `listMembers` returns.
+
 Running the group (admitting, inviting, roles, rules, moderation) is not in the site. It stays in Canopy's console.
 
 ### Who gets in first
@@ -175,7 +177,7 @@ The lexicons are JSON files in `lexicons/net/simcluster/`, and `npm run lexicons
 | ------------ | --------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `message`    | TID             | A chat line.                                                                                                          |
 | `thread`     | TID             | A forum thread.                                                                                                       |
-| `reply`      | TID             | A reply to a forum thread, or a comment on a poll; `thread` is the thread's or the poll's space record URI.           |
+| `reply`      | TID             | A forum reply, or a comment on a poll: `thread` is the thread's or poll's URI, `parent` any reply it answers.         |
 | `experiment` | TID             | A Lab entry with a link.                                                                                              |
 | `vote`       | TID             | An upvote; `subject` is the experiment's space record URI.                                                            |
 | `score`      | TID             | An arcade score, an integer: circle in tenths of a percent, numbers in digits, the rest in milliseconds.              |
@@ -236,6 +238,18 @@ While hidden:
 - It hides which room they are in, and nothing else. Their chat lines, threads, strokes and notes still carry their name, and the group's member list still lists them.
 
 On their own screen, their disc stays on Home with a dashed outline and reads "you, hidden", so they can tell.
+
+### The forum
+
+A reply can answer another reply in the same thread. Its `reply` record then has `parent`, the URI of the reply it answers, beside `thread`, which still names the thread. Replies written before there was a `parent` answer the thread, as they always did. An app that doesn't know the field would show every reply in one list, in the order they were written, which is how the forum looked before. Adding the field changed no sign-in scope, since the collection is the same.
+
+When the rooms are read (`src/lib/atproto/records.ts`), a `parent` that names a reply in another thread, a comment on a poll, or the reply itself is dropped, and the reply answers the thread instead. A `parent` that names a reply the rooms don't have (deleted, or taken down by the group) is kept: the forum shows a stand-in where that reply was, with the replies to it under it. Replies that name each other in a ring, which only a record made by hand could do, are cut at the oldest. `src/lib/forum/tree.ts` builds the tree.
+
+Every reply can be folded away with the replies under it, by the arrow on its card or the line down the side of its replies, and opened again by pressing anywhere on the line it folds to. "Collapse all" folds every reply to the thread. Past five steps in, replies stop moving right and say who they answer. What is folded, and what has been written and not sent, is kept for the visit only.
+
+Links and mentions are not stored apart from the words. The forum finds them each time it shows a post, the way the Bluesky composer finds them (`src/lib/forum/richtext.ts`), so `example.com` is a link and `e.g.` is not. Only `http` and `https` links are made. A mention is marked, and opens the member's profile in the app the visitor reads Bluesky with, only when its handle belongs to someone on the group's member list now. That keeps the records simple, but a mention of a member who later changes their handle reads as plain text from then on, and they are no longer told about it. Bluesky's facets, which tie a mention to a DID, would avoid that; the chat doesn't use them either, and the forum follows the chat.
+
+Typing @ lists members to mention, people already in the thread first (`src/lib/forum/mentions.ts`). The list comes from the group's member list, which a member's browser reads anyway. Bluesky's public typeahead, which the Bluesky composer uses, is not asked, for the same reason faces are not read from Bluesky's AppView: it would see who is being looked for in a members-only group.
 
 ### The whiteboard
 
@@ -608,6 +622,14 @@ src/lib/atproto/
   faces.ts                       where a member's server is, and their name and picture from its profile (pure, tested)
   faces.svelte.ts                reading members' faces from their own servers, a few at a time
   settings-space.ts              the settings space in a person's own account: reading, writing, making it
+src/lib/forum/
+  tree.ts                        a thread's replies as a tree, and links to one reply (pure, tested)
+  richtext.ts                    a post's words as text, links and mentions of members (pure, tested)
+  mentions.ts                    members to mention as a name is typed (pure, tested)
+  ui.svelte.ts                   what is folded, being answered and not sent yet; who can be mentioned
+  ReplyTree.svelte               replies under the replies they answer, folding, answering in place
+  RichText.svelte                a post's words with their links and mentions
+  MentionField.svelte            a box to write in that lists members to mention after @
 src/lib/settings/
   prefs.ts                       reading and building the settings record (pure, tested)
   settings.svelte.ts             the choices, and keeping the browser and the account in step

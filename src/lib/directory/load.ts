@@ -34,6 +34,11 @@ export const placeColor = (directory: Directory, path: readonly string[]) =>
 export const communityOn = (directory: Directory, letter: string) =>
 	onInk(inkOf(directory, letter));
 
+const COMPACT = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+
+/** A count the way Bluesky's apps print one: 980, 1.2K, 34K. */
+export const compactCount = (n: number) => COMPACT.format(n);
+
 /** A number as it is printed on a card: at least three figures, "004". */
 export const cardNumber = (n: number) => String(n).padStart(3, '0');
 
