@@ -6,17 +6,21 @@
 	import { isClient } from '#lib/clients/clients.ts';
 	import { declaration } from '#lib/clients/declaration.svelte.ts';
 	import { declares, describeEntry, splits } from '#lib/clients/declaration.ts';
+	import { CORNER_MODES, corner } from '#lib/floor/corner.svelte.ts';
 	import PresenceChoice from '#lib/settings/PresenceChoice.svelte';
 	import { settings } from '#lib/settings/settings.svelte.ts';
 	import { SITE_NAME } from '#lib/site.ts';
 	import Appearance from '#lib/ui/Appearance.svelte';
+	import { thumb } from '#lib/ui/motion.ts';
 
 	/**
 	 * Everything a person can choose on the site, in one place: whether other
-	 * members see where they are, how the site looks, and where Bluesky links
-	 * open. And where all of that is kept: in this browser, and, once they
-	 * sign in, in a private space in their own account, so that every device
-	 * they sign in on shares it (src/lib/settings).
+	 * members see where they are, the minimap in the corner, how the site
+	 * looks, and where Bluesky links open. And where all of that is kept: in
+	 * this browser, and, once they sign in, in a private space in their own
+	 * account, so that every device they sign in on shares it
+	 * (src/lib/settings). The minimap is the exception, and stays in the
+	 * browser (src/lib/floor/corner.svelte.ts).
 	 */
 
 	const now = $derived(access());
@@ -86,6 +90,35 @@
 			</p>
 		{/if}
 	</section>
+
+	{#if member}
+		<section class="card" aria-labelledby="minimap-title">
+			<h2 id="minimap-title">Minimap</h2>
+			<p>
+				A small map of Home in the bottom corner of every page but Home and About, with a dot for
+				everyone who is around. Press a room to go into it, or someone to go to where they are.
+				Folded, it’s a button that says how many are around.
+			</p>
+			<div class="modes switch" role="group" aria-label="The minimap in the corner" {@attach thumb}>
+				{#each CORNER_MODES as mode (mode.id)}
+					<button
+						class="btn"
+						data-size="small"
+						type="button"
+						aria-pressed={corner.mode === mode.id}
+						onclick={() => corner.set(mode.id)}
+					>
+						{mode.name}
+					</button>
+				{/each}
+			</div>
+			<p class="small muted">
+				Kept in this browser only, since how much room a corner has depends on the screen. A phone
+				has no corner to spare, so there the minimap is in the overview instead, which the site’s
+				mark opens.
+			</p>
+		</section>
+	{/if}
 
 	<section class="card" aria-labelledby="look-title">
 		<h2 id="look-title">Appearance</h2>
@@ -307,6 +340,13 @@
 	}
 
 	.presence {
+		max-width: 360px;
+	}
+
+	.modes {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 4px;
 		max-width: 360px;
 	}
 
