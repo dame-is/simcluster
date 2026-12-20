@@ -4,6 +4,7 @@
 	import { CELL, subColor, type Cells, type Room, type Subroom } from '#lib/rooms.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import Lock from '#lib/ui/Lock.svelte';
+	import Roll from '#lib/ui/Roll.svelte';
 
 	/**
 	 * A room on the floor: a rectangle of cells in the room's colour, with its
@@ -21,6 +22,9 @@
 	 * members' room is drawn neither shut nor open: there is a bone where its
 	 * line will be, its way in is faint, and its doors wait. So a member
 	 * coming back is never shown locked doors that then open.
+	 *
+	 * A room that is shut says so when it is pressed: it shakes its head,
+	 * once. It is still picked, so the panel can say what would open it.
 	 */
 	let {
 		room,
@@ -64,10 +68,18 @@
 	// As many discs as fit beside the arrow; the rest are a number.
 	const room4 = $derived(Math.max(1, Math.floor((cells.w * CELL - 28 - 44) / 30)));
 	const shown = $derived(people.length > room4 ? people.slice(0, room4 - 1) : people);
+
+	/** Whether the line under the name is a count of who is in the room. */
+	const counted = $derived(!unsure && !locked && !unseen && people.length > 0);
+
+	/** Whether the room is saying no just now. */
+	let refusing = $state(false);
 </script>
 
 <div
 	class="tile"
+	data-room={room.id}
+	data-refusing={refusing || undefined}
 	data-picked={picked || undefined}
 	data-locked={shut || undefined}
 	data-pending={unsure || undefined}
@@ -77,6 +89,9 @@
 	style:height="{cells.h * CELL}px"
 	style:--room={room.color}
 	style:--on-room={room.on}
+	onanimationend={(event) => {
+		if (event.target === event.currentTarget) refusing = false;
+	}}
 >
 	<button
 		class="face"
@@ -85,14 +100,22 @@
 		aria-label="{room.name}. {status}. {picked
 			? 'Press again to go in.'
 			: 'Press for a closer look.'}"
-		onclick={onpick}
+		onclick={() => {
+			if (shut && !picked) refusing = true;
+			onpick();
+		}}
 	>
 		<span class="name display">{room.name}</span>
 		<span class="status mono">
 			{#if unsure}
 				<i class="bone" style:--bone-w="6.5em" aria-hidden="true"></i>
 			{:else}
-				{#if locked}<Lock size={12} />{/if}{status}
+				{#if locked}<Lock size={12} />{/if}
+				{#if counted}
+					<span><Roll value={people.length} /> {room.doing}</span>
+				{:else}
+					{status}
+				{/if}
 			{/if}
 		</span>
 	</button>
@@ -114,7 +137,7 @@
 				<Disc {person} size={26} />
 			{/each}
 			{#if shown.length < people.length}
-				<span class="more">+{people.length - shown.length}</span>
+				<span class="more">+<Roll value={people.length - shown.length} /></span>
 			{/if}
 		</div>
 	{/if}
@@ -158,6 +181,34 @@
 	.tile:hover,
 	.tile[data-picked] {
 		background: color-mix(in srgb, var(--room) 8%, var(--fill));
+	}
+
+	/*
+	 * A shut room, pressed: a shake of the head, side to side and smaller each
+	 * time. A press also brings the floor over to the room, so the shake waits
+	 * until that has all but arrived; in the middle of it, it would not be seen.
+	 */
+	.tile[data-refusing] {
+		animation: refuse var(--motion-travel) linear 300ms;
+	}
+
+	/* The floor says how far it is zoomed (--k), so the shake is the same few pixels on the screen at any zoom. */
+	@keyframes refuse {
+		20% {
+			translate: calc(-5px / var(--k, 1)) 0;
+		}
+
+		40% {
+			translate: calc(4px / var(--k, 1)) 0;
+		}
+
+		60% {
+			translate: calc(-3px / var(--k, 1)) 0;
+		}
+
+		80% {
+			translate: calc(2px / var(--k, 1)) 0;
+		}
 	}
 
 	.tile[data-picked] {

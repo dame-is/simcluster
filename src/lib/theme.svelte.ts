@@ -102,10 +102,31 @@ class Theme {
 		this.wear();
 	}
 
+	/**
+	 * Put the look on the page. Where the browser can, the page in its old
+	 * colours fades into the page in its new ones (a view transition with
+	 * nothing said about it, which is a cross-fade: src/motion.css). Where it
+	 * cannot, or less motion is asked for, the colours change in one frame.
+	 */
 	private wear() {
 		const root = document.documentElement;
-		root.dataset.theme = this.shade;
-		root.dataset.palette = this.palette;
+		const { shade, palette } = this;
+		if (root.dataset.theme === shade && root.dataset.palette === palette) return;
+		const put = () => {
+			root.dataset.theme = shade;
+			root.dataset.palette = palette;
+		};
+		if (
+			!('startViewTransition' in document) ||
+			document.visibilityState === 'hidden' ||
+			window.matchMedia('(prefers-reduced-motion: reduce)').matches
+		) {
+			return put();
+		}
+		const fade = document.startViewTransition(put);
+		// Cut short by another change, say: the colours are on either way.
+		fade.ready.catch(() => {});
+		fade.finished.catch(() => {});
 	}
 }
 

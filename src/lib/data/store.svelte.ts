@@ -66,6 +66,15 @@ class Store {
 		this.shared = new SharedRooms(session);
 	}
 
+	/**
+	 * Whether something the member wrote is still on its way to their own
+	 * server. It shows at once either way; this is for showing that it is
+	 * not saved yet.
+	 */
+	sending(id: string | null | undefined): boolean {
+		return !!id && (this.shared?.sending(id) ?? false);
+	}
+
 	/** The rooms, when they can take writing. */
 	#live(): SharedRooms | null {
 		const status = this.shared?.status;

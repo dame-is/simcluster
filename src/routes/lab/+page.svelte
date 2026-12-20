@@ -2,9 +2,12 @@
 	import { store } from '#lib/data/store.svelte.ts';
 	import { hostOf, safeUrl } from '#lib/data/text.ts';
 	import { roomById } from '#lib/rooms.ts';
+	import BusyButton from '#lib/ui/BusyButton.svelte';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Compose, { bones as composeBones } from '#lib/ui/Compose.svelte';
 	import DockTools from '#lib/ui/DockTools.svelte';
+	import { EASE, fold, fresh, moved, play, thumb, TRAVEL } from '#lib/ui/motion.ts';
+	import Roll from '#lib/ui/Roll.svelte';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
 
@@ -24,11 +27,27 @@
 
 	let compose = $state<ReturnType<typeof Compose>>();
 
+	// The experiment that was added last, so the button can say whether it is still on its way.
+	let sent = $state<string | null>(null);
+
 	function add(event: SubmitEvent) {
 		event.preventDefault();
-		if (!store.addExperiment(title, about, url)) return;
+		const id = store.addExperiment(title, about, url);
+		if (!id) return;
+		sent = id;
 		title = url = about = '';
 		compose?.close();
+	}
+
+	/** Give an upvote or take it back. Giving one makes its arrow hop; taking one back is quiet. */
+	function vote(button: HTMLButtonElement, id: string, held: boolean) {
+		store.toggleVote(id);
+		if (held) return;
+		play(
+			button.querySelector('svg'),
+			[{ translate: '0 0' }, { translate: '0 -5px' }, { translate: '0 0' }],
+			{ duration: TRAVEL, easing: EASE.soft }
+		);
 	}
 </script>
 
@@ -65,7 +84,7 @@
 		<section aria-label="Experiments">
 			<!-- On a phone these go to the dock, with the button that adds one. -->
 			<DockTools label="Lab tools">
-				<div class="sort" role="group" aria-label="Order">
+				<div class="sort switch" role="group" aria-label="Order" {@attach thumb}>
 					<button
 						class="btn"
 						data-size="small"
@@ -102,9 +121,10 @@
 			</DockTools>
 
 			<ul class="list">
-				{#each experiments as e (e.id)}
+				<!-- A change of order, or a vote that changes it, moves each card to its new place. -->
+				{#each experiments as e, i (e.id)}
 					{const mine = $derived(!!store.me && e.votes.includes(store.me.id))}
-					<li class="card">
+					<li class="card" animate:moved={{ i }} in:fresh={{ parted: true }}>
 						<button
 							class="vote"
 							type="button"
@@ -112,12 +132,12 @@
 							aria-label="{mine ? 'Take back your upvote for' : 'Upvote'} {e.title}. {e.votes
 								.length} so far."
 							disabled={!store.me}
-							onclick={() => store.toggleVote(e.id)}
+							onclick={(event) => vote(event.currentTarget, e.id, mine)}
 						>
 							<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
 								<path d="M8 3.5 13 10H3z" fill="currentColor" />
 							</svg>
-							<span class="mono">{e.votes.length}</span>
+							<span class="mono"><Roll value={e.votes.length} /></span>
 						</button>
 						<div class="what">
 							<a
@@ -161,7 +181,7 @@
 							required
 						/>
 						{#if url.trim() && !linkOk}
-							<p class="small bad">That does not look like a web link.</p>
+							<p class="small bad" in:fold out:fold>That does not look like a web link.</p>
 						{/if}
 					</div>
 					<div>
@@ -169,9 +189,16 @@
 						<textarea id="lab-about" class="field" rows="3" maxlength="400" bind:value={about}
 						></textarea>
 					</div>
-					<button class="btn" data-kind="primary" type="submit" disabled={!title.trim() || !linkOk}>
-						Add to the lab
-					</button>
+					<BusyButton
+						label="Add to the lab"
+						doing="Adding"
+						done="Added"
+						busy={store.sending(sent)}
+						ok={store.db.experiments.some((e) => e.id === sent)}
+						data-kind="primary"
+						type="submit"
+						disabled={!title.trim() || !linkOk}
+					/>
 				</form>
 			{/if}
 		</Compose>
@@ -218,6 +245,10 @@
 		border: var(--edge) solid var(--border-medium);
 		border-radius: var(--radius-control);
 		cursor: pointer;
+		transition:
+			color var(--motion-quick) var(--ease-soft),
+			background var(--motion-quick) var(--ease-soft),
+			border-color var(--motion-quick) var(--ease-soft);
 	}
 
 	.vote:hover:not(:disabled) {

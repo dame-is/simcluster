@@ -4,6 +4,7 @@
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import Avatar from '#lib/directory/Avatar.svelte';
 	import { profiles } from '#lib/directory/profiles.svelte.ts';
+	import BusyButton from '#lib/ui/BusyButton.svelte';
 	import { composer, slotOf, type Intent } from './composer.svelte.ts';
 	import { dropDraft, keepDraft, readDraft, type StoredDraft } from './drafts.ts';
 	import { canStillEdit, EDIT_OFFER_MS, editedRecord, openForEdit, type Opened } from './edit.ts';
@@ -529,17 +530,13 @@
 					: 'Say something on Bluesky';
 
 	const sendLabel = $derived(
-		sending
-			? editing
-				? 'Saving…'
-				: 'Posting…'
-			: editing
-				? 'Save edit'
-				: posts.length > 1
-					? `Post all ${posts.length}`
-					: context
-						? 'Reply'
-						: 'Post'
+		editing
+			? 'Save edit'
+			: posts.length > 1
+				? `Post all ${posts.length}`
+				: context
+					? 'Reply'
+					: 'Post'
 	);
 </script>
 
@@ -556,7 +553,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <dialog
-	class="composer"
+	class="composer drop"
 	aria-labelledby="{uid}-title"
 	bind:this={dialog}
 	onclose={() => composer.hide()}
@@ -811,9 +808,15 @@
 						{@render out()}
 					</button>
 				{:else}
-					<button class="btn" data-kind="primary" type="button" disabled={!canSend} onclick={send}>
-						{sendLabel}
-					</button>
+					<BusyButton
+						label={sendLabel}
+						doing={editing ? 'Saving' : 'Posting'}
+						busy={sending}
+						data-kind="primary"
+						type="button"
+						disabled={!canSend}
+						onclick={send}
+					/>
 				{/if}
 			</div>
 		{/if}

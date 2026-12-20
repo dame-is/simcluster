@@ -13,6 +13,7 @@
 	import { profiles, shown } from '#lib/directory/profiles.svelte.ts';
 	import { ROOMS } from '#lib/rooms.ts';
 	import { INVITED_TIERS, SITE_NAME } from '#lib/site.ts';
+	import BusyButton from './BusyButton.svelte';
 	import Logo from './Logo.svelte';
 
 	/**
@@ -175,9 +176,13 @@
 					saying you accepted. You can leave whenever you like, from the group page.
 				</p>
 				<div class="row">
-					<button class="btn" data-kind="primary" disabled={group.busy} onclick={accept}>
-						{group.busy ? 'Joining…' : 'Accept and join'}
-					</button>
+					<BusyButton
+						label="Accept and join"
+						doing="Joining"
+						busy={group.busy}
+						data-kind="primary"
+						onclick={accept}
+					/>
 					<button class="btn" data-kind="quiet" disabled={group.busy} onclick={close}>
 						Not now
 					</button>
@@ -199,9 +204,13 @@
 					goes into your own account saying you accepted. That is what puts you on the member list.
 				</p>
 				<div class="row">
-					<button class="btn" data-kind="primary" disabled={group.busy} onclick={confirm}>
-						{group.busy ? 'Confirming…' : 'Confirm my membership'}
-					</button>
+					<BusyButton
+						label="Confirm my membership"
+						doing="Confirming"
+						busy={group.busy}
+						data-kind="primary"
+						onclick={confirm}
+					/>
 					<button class="btn" data-kind="quiet" disabled={group.busy} onclick={close}>Later</button>
 				</div>
 			{:else if now.kind === 'waiting'}
@@ -252,9 +261,13 @@
 				{/if}
 				<div class="row">
 					{#if now.policy === 'open'}
-						<button class="btn" data-kind="primary" disabled={group.busy} onclick={accept}>
-							{group.busy ? 'Joining…' : 'Join the group'}
-						</button>
+						<BusyButton
+							label="Join the group"
+							doing="Joining"
+							busy={group.busy}
+							data-kind="primary"
+							onclick={accept}
+						/>
 						<button class="btn" data-kind="quiet" onclick={close}>Not now</button>
 					{:else if now.policy === 'approval' || !now.policy}
 						<a class="btn" data-kind="primary" href={resolve('/group')} onclick={close}>

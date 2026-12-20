@@ -36,6 +36,7 @@
  */
 
 @import './palettes.css';
+@import './motion.css';
 @import '@fontsource-variable/archivo/wdth.css';
 @import '@fontsource-variable/martian-mono/wdth.css';
 
@@ -86,10 +87,20 @@
 	/* What dims the page behind a sheet: the page's own colour, whichever look that is. */
 	--veil: color-mix(in srgb, var(--bg-primary) 70%, transparent);
 
+	/*
+	 * Motion: four lengths of time and three curves (src/motion.css says how
+	 * they are used). A press; something quick; a panel or a sheet; travel
+	 * from one place to another. Things arrive on the soft curve and leave,
+	 * quicker, on the exit one; what goes from one place to another and is
+	 * watched all the way takes the move one.
+	 */
 	--motion-press: 120ms;
 	--motion-quick: 180ms;
 	--motion-panel: 240ms;
+	--motion-travel: 340ms;
 	--ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+	--ease-exit: cubic-bezier(0.4, 0, 1, 1);
+	--ease-move: cubic-bezier(0.3, 0.1, 0.1, 1);
 }
 
 /* On a phone the bar is a dock along the bottom, clear of the home indicator. */
@@ -249,9 +260,11 @@ textarea {
 	border: var(--edge) solid var(--border-medium);
 	border-radius: var(--radius-control);
 	cursor: pointer;
+	/* Its strength changes too, so a button comes alive as a form fills in and does not snap. */
 	transition:
 		background var(--motion-quick) var(--ease-soft),
 		border-color var(--motion-quick) var(--ease-soft),
+		opacity var(--motion-quick) var(--ease-soft),
 		transform var(--motion-press) var(--ease-soft);
 }
 
@@ -428,6 +441,10 @@ select.field {
  * tools (the Directory's filters). It is a popover, so a press outside it or
  * Escape puts it away. The page behind is not dimmed: what is chosen here
  * changes it as you go.
+ *
+ * It unrolls upward out of the dock, as the bar's own menus do, and rolls
+ * back down, quicker, when it is put away. What is cut away while it rolls
+ * is set out a little past its edges, so its shadow is not cut with it.
  */
 .rise {
 	position: fixed;
@@ -443,24 +460,35 @@ select.field {
 	border: var(--edge) solid var(--border-strong);
 	border-radius: var(--radius-dock);
 	box-shadow: var(--shadow-pop);
-	opacity: 0;
-	translate: 0 12px;
 	transition:
-		opacity var(--motion-quick) var(--ease-soft),
-		translate var(--motion-quick) var(--ease-soft),
 		overlay var(--motion-quick) allow-discrete,
 		display var(--motion-quick) allow-discrete;
+	animation: rise-shut var(--motion-quick) var(--ease-exit) both;
 }
 
 .rise:popover-open {
-	opacity: 1;
-	translate: 0 0;
+	animation: rise-open var(--motion-panel) var(--ease-soft);
 }
 
-@starting-style {
-	.rise:popover-open {
-		opacity: 0;
-		translate: 0 12px;
+@keyframes rise-open {
+	from {
+		clip-path: inset(100% -24px -24px -24px);
+	}
+
+	to {
+		clip-path: inset(-24px);
+	}
+}
+
+@keyframes rise-shut {
+	from {
+		clip-path: inset(-24px);
+		opacity: 1;
+	}
+
+	to {
+		clip-path: inset(100% -24px -24px -24px);
+		opacity: 0.3;
 	}
 }
 

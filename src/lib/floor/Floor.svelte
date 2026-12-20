@@ -7,8 +7,10 @@
 	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
 	import { CELL, FLOOR, ROOMS, subroomsOf, type Room, type RoomId } from '#lib/rooms.ts';
 	import Disc from '#lib/ui/Disc.svelte';
+	import { swap } from '#lib/ui/motion.ts';
 	import { panels } from '#lib/ui/panel.svelte.ts';
 	import { display } from '#lib/ui/screen.svelte.ts';
+	import { travels } from '#lib/ui/travel.ts';
 	import {
 		arrangementFor,
 		boxOf,
@@ -27,7 +29,9 @@
 	 * around a disc, in the room they are in or in the halls between. It pans
 	 * by dragging and zooms by wheel, pinch or the buttons (d3-zoom, as the Map
 	 * room does), and whatever is picked is described in the panel beside it.
-	 * In a wide window the panel can be put away, and the floor takes its room.
+	 * In a wide window the panel can be put away: it slides off the side, and
+	 * the floor takes its room, fitting itself again as the room opens. What
+	 * the panel says changes with a short fade when the pick does.
 	 *
 	 * On a phone the floor has the whole screen, under the site's dock, and
 	 * the panel is a sheet that comes up over its foot when there is something
@@ -219,9 +223,14 @@
 		wasFitted = false;
 	}
 
-	/** Go in: the room grows to fill the window, then its page takes over. */
+	/**
+	 * Go in. Where the browser can show the room's page opening out of its
+	 * tile (src/lib/ui/travel.ts), it goes at once and that is the move.
+	 * Otherwise the room grows to fill the window, and then its page takes over.
+	 */
 	function enter(room: Room) {
 		if (entering) return;
+		if (travels()) return void goto(resolve(room.path));
 		entering = room.id;
 		roomId = room.id;
 		personKey = null;
@@ -274,6 +283,7 @@
 		aria-label="The floor: every room, and who is where. Arrow keys move it, plus and minus zoom, zero fits it."
 		tabindex="0"
 		style:--gs="{CELL * t.k}px"
+		style:--k={t.k}
 		style:--gx="{t.x}px"
 		style:--gy="{t.y}px"
 		style:--fine={fine}
@@ -387,24 +397,32 @@
 
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 		<aside id={sideId} class="side" aria-label="Details" onkeydown={onescape}>
-			<Inspector
-				room={pickedRoom}
-				person={pickedPerson}
-				onroom={pickRoom}
-				onperson={pickPerson}
-				onenter={enter}
-				onclose={clear}
-			/>
+			{#key pickedRoom?.id ?? pickedPerson?.key ?? ''}
+				<div class="says" in:swap out:swap>
+					<Inspector
+						room={pickedRoom}
+						person={pickedPerson}
+						onroom={pickRoom}
+						onperson={pickPerson}
+						onenter={enter}
+						onclose={clear}
+					/>
+				</div>
+			{/key}
 		</aside>
 	</div>
 </div>
 
 <style>
 	.page {
+		--side: 320px;
 		position: relative;
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 320px;
+		grid-template-columns: minmax(0, 1fr) var(--side);
 		height: calc(100dvh - var(--bar-h));
+		/* The panel goes off this edge when it is put away. */
+		overflow: hidden;
+		transition: grid-template-columns var(--motion-panel) var(--ease-soft);
 	}
 
 	.floor {
@@ -518,39 +536,72 @@
 		display: none;
 	}
 
+	/* The button keeps to the panel's edge, and goes across with it. */
 	.side-toggle {
 		position: absolute;
 		top: 12px;
-		right: calc(320px + 12px);
+		right: 12px;
 		width: 34px;
 		padding: 0;
+		translate: calc(var(--side) * -1) 0;
+		transition:
+			background var(--motion-quick) var(--ease-soft),
+			border-color var(--motion-quick) var(--ease-soft),
+			transform var(--motion-press) var(--ease-soft),
+			translate var(--motion-panel) var(--ease-soft);
 	}
 
-	/* The panel put away: the floor has the whole window. */
+	/*
+	 * The panel put away: its column closes, quicker than it opens, and the
+	 * floor has the whole window. The panel keeps its width and goes off the
+	 * page's edge, so nothing in it is squeezed on the way, and once it is
+	 * off it is out of reach of the keyboard too.
+	 */
 	@media (min-width: 761px) {
+		.side {
+			width: var(--side);
+			transition: visibility 0s;
+		}
+
 		.page[data-side='closed'] {
-			grid-template-columns: minmax(0, 1fr);
+			grid-template-columns: minmax(0, 1fr) 0px;
+			transition-duration: var(--motion-quick);
+			transition-timing-function: var(--ease-exit);
 		}
 
 		.page[data-side='closed'] .side {
-			display: none;
+			visibility: hidden;
+			transition: visibility 0s linear var(--motion-quick);
 		}
 
 		.page[data-side='closed'] .side-toggle {
-			right: 12px;
+			translate: 0 0;
+			transition-duration:
+				var(--motion-quick), var(--motion-quick), var(--motion-press), var(--motion-quick);
+			transition-timing-function:
+				var(--ease-soft), var(--ease-soft), var(--ease-soft), var(--ease-exit);
 		}
 	}
 
+	/* What it says now, and for a moment what it said before, stand in the one place. */
 	.side {
-		display: flex;
-		flex-direction: column;
-		gap: 14px;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		align-content: start;
 		min-height: 0;
 		padding: 18px 16px 24px;
 		overflow: auto;
 		overscroll-behavior: contain;
 		background: var(--bg-secondary);
 		border-left: var(--edge) solid var(--border-medium);
+	}
+
+	.says {
+		grid-area: 1 / 1;
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		min-width: 0;
 	}
 
 	/*
@@ -609,13 +660,27 @@
 
 		.side {
 			align-self: stretch;
-			gap: 12px;
 			max-height: 52dvh;
 			padding: 14px 16px 16px;
 			background: var(--bg-elevated);
 			border: var(--edge) solid var(--border-strong);
 			border-radius: var(--radius-dock);
 			box-shadow: var(--shadow-pop);
+			/* The sheet comes up a little way from the dock when there is something to say. */
+			transition:
+				opacity var(--motion-quick) var(--ease-soft),
+				translate var(--motion-quick) var(--ease-soft);
+		}
+
+		@starting-style {
+			.side {
+				opacity: 0;
+				translate: 0 12px;
+			}
+		}
+
+		.says {
+			gap: 12px;
 		}
 
 		/* A member has the floor to themselves until they pick something, and so does someone not known yet. */

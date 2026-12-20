@@ -1,0 +1,382 @@
+/*
+ * How the site moves, where the moving is shared between pages: going from
+ * one page to another, a button that is working, something that has just
+ * arrived. Motion that belongs to one component is in that component, and
+ * what a stylesheet cannot do alone is in src/lib/ui/motion.ts.
+ *
+ * The rules all of it keeps to:
+ *
+ *   Four lengths of time: a press, something quick, a panel, and travel
+ *   from one place to another (the --motion tokens in src/app.css). Nearly
+ *   everything takes one of them.
+ *   Leaving is quicker than arriving.
+ *   Only what is cheap to move moves: where a thing is, how big it is drawn,
+ *   how much of it shows. The few things that open their own space (a
+ *   notice, the floor's panel) are small and move alone.
+ *   Nothing waits for an animation: a press does what it does at once, and
+ *   the motion catches up.
+ *   One thing at a time. A list that comes in comes in over six steps at
+ *   most.
+ *   Where less motion is asked for there is none (the last rule in
+ *   src/app.css, and `still` in src/lib/ui/motion.ts).
+ */
+
+/* ─── Going from one page to another ─── */
+
+/*
+ * src/lib/ui/travel.ts says what kind of move each navigation is
+ * (data-travel on <html>), and the browser draws the page that is left and
+ * the page that is reached as two pictures, one over the other: a view
+ * transition. The rules here say how each picture moves. A browser that
+ * cannot do this changes pages in one frame, as the site always did.
+ *
+ *   enter      from the floor into a room: the room's page opens out of its
+ *              tile, and the tile's name goes up to be the page's
+ *   leave      back to the floor: the page closes into its tile
+ *   across     from one room to another: the pages move the way the two
+ *              rooms lie on the floor
+ *   deeper     into something a room holds, a thread or a game: it comes in
+ *              from the right
+ *   shallower  back out of it: the same, the other way
+ *   step       anywhere else: one page fades into the other
+ */
+
+/* The pictures never take a press that is meant for the page under them. */
+::view-transition {
+	pointer-events: none;
+}
+
+::view-transition-group(*) {
+	animation-duration: var(--motion-panel);
+	animation-timing-function: var(--ease-soft);
+}
+
+/*
+ * The site's bar is one thing on every page, so it is not part of either
+ * picture: it stays where it is, and what changes in it changes in place
+ * (src/lib/ui/Header.svelte gives it the name).
+ */
+html[data-travel]::view-transition-old(site-bar) {
+	display: none;
+}
+
+html[data-travel]::view-transition-new(site-bar) {
+	animation: none;
+}
+
+/*
+ * On a phone the bar is a dock, and a page can put its own tools in a strip
+ * along the top of it, which makes the dock taller. The dock takes its new
+ * height in one go, its foot where it was, and is not stretched from one
+ * height to the other: that would draw the taller dock from the old one's
+ * top down, and push the bar off the foot of the window for a moment.
+ */
+html[data-travel]::view-transition-group(site-bar) {
+	animation: none;
+}
+
+/*
+ * The tools are their own picture (Header.svelte names the strip). A page
+ * that brings tools to a dock that had none has them come up into it, and
+ * tools that give way to another page's are changed in place. The old
+ * page's are not shown: the dock under them has gone by then.
+ */
+html[data-travel]::view-transition-group(dock-tools) {
+	animation: none;
+}
+
+html[data-travel]::view-transition-old(dock-tools) {
+	display: none;
+}
+
+html[data-travel]::view-transition-new(dock-tools) {
+	animation: none;
+}
+
+html[data-travel]::view-transition-new(dock-tools):only-child {
+	animation: tools-in var(--motion-panel) var(--ease-soft) both;
+}
+
+@keyframes tools-in {
+	from {
+		opacity: 0;
+		translate: 0 6px;
+	}
+}
+
+/* A menu that was closing when the move began is gone at once, not caught half shut in the old picture. */
+html[data-travel] [popover]:not(:popover-open) {
+	display: none !important;
+	transition: none !important;
+}
+
+/* Where one picture lies over the other they are both whole, not blended. */
+html[data-travel]:not([data-travel='step'])::view-transition-old(root),
+html[data-travel]:not([data-travel='step'])::view-transition-new(root) {
+	mix-blend-mode: normal;
+}
+
+/* Into a room: the floor stays as it was, and the page opens over it from where the tile is. */
+html[data-travel='enter']::view-transition-old(root) {
+	animation: none;
+}
+
+html[data-travel='enter']::view-transition-new(root) {
+	animation: travel-open var(--motion-travel) var(--ease-move) both;
+}
+
+/* Back to the floor: the floor is there already, and the page closes down onto its tile. */
+html[data-travel='leave']::view-transition-new(root) {
+	animation: none;
+}
+
+html[data-travel='leave']::view-transition-old(root) {
+	z-index: 1;
+	animation: travel-shut calc(var(--motion-travel) - 40ms) var(--ease-move) both;
+}
+
+/* The name on the tile and the name at the head of the page are one name, which goes between them. */
+::view-transition-group(travel-name) {
+	animation-duration: var(--motion-travel);
+	animation-timing-function: var(--ease-move);
+}
+
+html[data-travel='leave']::view-transition-group(travel-name) {
+	z-index: 2;
+	animation-duration: calc(var(--motion-travel) - 40ms);
+}
+
+html[data-travel='enter'] .room .bar h1,
+html[data-travel='leave'] .room .bar h1,
+html[data-travel='leave'] .nx-title h1 {
+	view-transition-name: travel-name;
+}
+
+/*
+ * The Map's heading gives its name to the tile on the way out, and does not
+ * take it on the way in. It is drawn twice, once while the graph is being
+ * read and again with the map, and a heading that is taken away while the
+ * browser is carrying a name to it ends the whole move there and then. So
+ * the Map opens from its tile like any room, and the tile's name, with no
+ * heading to go to, is simply not drawn over the page that opens.
+ */
+html[data-travel='enter']::view-transition-old(travel-name):only-child {
+	display: none;
+}
+
+/* Where the tile is in the window: how far in from each edge (travel.ts measures it). */
+@keyframes travel-open {
+	from {
+		clip-path: inset(
+			var(--travel-top, 50%) var(--travel-right, 50%) var(--travel-bottom, 50%)
+				var(--travel-left, 50%) round var(--radius-card)
+		);
+	}
+
+	to {
+		clip-path: inset(0 round 0px);
+	}
+}
+
+@keyframes travel-shut {
+	from {
+		clip-path: inset(0 round 0px);
+		opacity: 1;
+	}
+
+	70% {
+		opacity: 1;
+	}
+
+	to {
+		clip-path: inset(
+			var(--travel-top, 50%) var(--travel-right, 50%) var(--travel-bottom, 50%)
+				var(--travel-left, 50%) round var(--radius-card)
+		);
+		opacity: 0;
+	}
+}
+
+/* Room to room, and in and out of what a room holds: the old page goes off one way and the new one comes in after it. */
+html[data-travel='across']::view-transition-old(root),
+html[data-travel='deeper']::view-transition-old(root),
+html[data-travel='shallower']::view-transition-old(root) {
+	animation: travel-away var(--motion-quick) var(--ease-exit) both;
+}
+
+html[data-travel='across']::view-transition-new(root),
+html[data-travel='deeper']::view-transition-new(root),
+html[data-travel='shallower']::view-transition-new(root) {
+	animation: travel-here var(--motion-panel) 60ms var(--ease-soft) both;
+}
+
+/* --travel-x and --travel-y are how far the new page starts from its place, and which way. */
+@keyframes travel-away {
+	to {
+		opacity: 0;
+		translate: calc(var(--travel-x, 0px) * -0.7) calc(var(--travel-y, 0px) * -0.7);
+	}
+}
+
+@keyframes travel-here {
+	from {
+		opacity: 0;
+		translate: var(--travel-x, 0px) var(--travel-y, 0px);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	::view-transition-group(*),
+	::view-transition-old(*),
+	::view-transition-new(*) {
+		animation: none !important;
+	}
+}
+
+/* ─── A button that is working ─── */
+
+/*
+ * While what a button started is under way, a short line runs along its
+ * foot (src/lib/ui/BusyButton.svelte says when). It is the colour of the
+ * button's words, so it shows on a filled button and a plain one alike.
+ */
+.btn[data-doing] {
+	position: relative;
+	overflow: hidden;
+	cursor: progress;
+}
+
+.btn[data-doing]::after {
+	position: absolute;
+	bottom: 0;
+	left: 0;
+	width: 34%;
+	height: 2px;
+	content: '';
+	background: currentColor;
+	opacity: 0.75;
+	animation: btn-run 720ms linear infinite;
+}
+
+/* From just off one end of the button to just off the other. */
+@keyframes btn-run {
+	from {
+		translate: -100% 0;
+	}
+
+	to {
+		translate: 295% 0;
+	}
+}
+
+/* ─── A sheet ─── */
+
+/*
+ * A dialog that comes down a little way into its place while the veil comes
+ * up behind it, and goes back up, quicker, when it is closed: the sheet a
+ * phone writes a new thread in, the box a post is written in. A browser that
+ * cannot keep a closed dialog drawn until it has gone opens and closes it at
+ * once, as before.
+ */
+dialog.drop {
+	opacity: 0;
+	translate: 0 -14px;
+	transition:
+		opacity var(--motion-quick) var(--ease-exit),
+		translate var(--motion-quick) var(--ease-exit),
+		overlay var(--motion-quick) allow-discrete,
+		display var(--motion-quick) allow-discrete;
+}
+
+dialog.drop[open] {
+	opacity: 1;
+	translate: 0 0;
+	transition:
+		opacity var(--motion-panel) var(--ease-soft),
+		translate var(--motion-panel) var(--ease-soft),
+		overlay var(--motion-panel) allow-discrete,
+		display var(--motion-panel) allow-discrete;
+}
+
+dialog.drop::backdrop {
+	opacity: 0;
+	transition:
+		opacity var(--motion-quick) var(--ease-exit),
+		overlay var(--motion-quick) allow-discrete,
+		display var(--motion-quick) allow-discrete;
+}
+
+dialog.drop[open]::backdrop {
+	opacity: 1;
+	transition:
+		opacity var(--motion-quick) var(--ease-soft),
+		overlay var(--motion-quick) allow-discrete,
+		display var(--motion-quick) allow-discrete;
+}
+
+@starting-style {
+	dialog.drop[open] {
+		opacity: 0;
+		translate: 0 -14px;
+	}
+
+	dialog.drop[open]::backdrop {
+		opacity: 0;
+	}
+}
+
+/* ─── A switch ─── */
+
+/*
+ * A few buttons of which one is pressed. The pressed look is a thumb that
+ * slides to whichever button is pressed (`thumb` in src/lib/ui/motion.ts
+ * puts it there). It goes between each button's paper and its words: the
+ * paper is drawn under the thumb, and the edge and the words over it, so the
+ * thumb is seen all the way across and never covers what a button says.
+ * Until the thumb is there, the pressed button wears the look itself, as
+ * any pressed button does.
+ */
+.switch {
+	position: relative;
+	isolation: isolate;
+}
+
+.switch > .thumb {
+	position: absolute;
+	top: 0;
+	left: 0;
+	background: var(--accent-soft);
+	border: var(--edge) solid var(--accent-soft-border);
+	border-radius: var(--radius-control);
+	pointer-events: none;
+	transition:
+		translate var(--motion-panel) var(--ease-move),
+		width var(--motion-panel) var(--ease-move);
+}
+
+.switch:has(> .thumb) > .btn {
+	position: relative;
+	background: transparent;
+	/* A press that moved the button would lift its paper over the thumb. */
+	transform: none;
+}
+
+.switch:has(> .thumb) > .btn::before {
+	position: absolute;
+	inset: calc(var(--edge) * -1);
+	z-index: -1;
+	content: '';
+	background: var(--bg-elevated);
+	border-radius: inherit;
+	transition: background var(--motion-quick) var(--ease-soft);
+}
+
+@media (hover: hover) {
+	.switch:has(> .thumb) > .btn:hover::before {
+		background: var(--bg-secondary);
+	}
+}
+
+.switch:has(> .thumb:not([hidden])) > .btn[aria-pressed='true'] {
+	border-color: transparent;
+}

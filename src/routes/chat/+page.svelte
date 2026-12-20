@@ -1,16 +1,35 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { nameOf, presence } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import type { Message } from '#lib/data/types.ts';
 	import { roomById } from '#lib/rooms.ts';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
+	import { EASE, fold, PANEL, play, pop, still } from '#lib/ui/motion.ts';
+	import Roll from '#lib/ui/Roll.svelte';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
+
+	/**
+	 * The chat: one log of lines, newest at the foot, and a box to say
+	 * something in.
+	 *
+	 * A new line does not just appear. The log moves up by the line's height
+	 * and the line comes in under it. Your own line shows at once, in grey
+	 * while it is on its way to your server and in ink once it is saved; if
+	 * your server refuses it, it is taken out of the log and its words go
+	 * back into the box.
+	 *
+	 * The log keeps to its foot only while you are there. Scrolled up to read
+	 * back, new lines do not pull you down: a tag over the foot counts them,
+	 * and takes you there when it is pressed.
+	 */
 
 	const room = roomById('chat')!;
 
 	let draft = $state('');
+	let field = $state<HTMLTextAreaElement>();
 	const here = $derived(presence.in('chat'));
 
 	// Lines from one person within five minutes run together under one name.
@@ -30,6 +49,18 @@
 		if (store.say(draft)) draft = '';
 	}
 
+	// A line the member's server refused: its words go back into the box, ahead of anything typed since.
+	$effect(() => {
+		if (!store.shared?.refused) return;
+		untrack(() => {
+			const text = store.shared?.takeRefused();
+			if (!text) return;
+			draft = draft.trim() ? `${text}\n${draft}` : text;
+			// The box's edge shows, for a moment, that something came back.
+			play(field, [{ borderColor: 'var(--danger)' }, {}], { duration: 900, easing: EASE.soft });
+		});
+	});
+
 	function onkeydown(event: KeyboardEvent) {
 		if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
 			event.preventDefault();
@@ -46,10 +77,72 @@
 		[92, 28]
 	];
 
-	// Keep the newest line in view whenever one arrives.
-	function latest(node: HTMLElement) {
-		void store.db.messages.length;
-		node.scrollTop = node.scrollHeight;
+	/** The log, as a window onto its lines. */
+	let log = $state<HTMLElement>();
+	/** Whether the reader is at the foot of the log, give or take a line. */
+	let atFoot = true;
+	/** How many lines have come in while the reader was further up. */
+	let unread = $state(0);
+	/** How many lines the log held, and how tall they stood, when it was last looked at. */
+	let held = 0;
+	let stood = 0;
+
+	const footOf = (node: HTMLElement) => node.scrollHeight - node.scrollTop - node.clientHeight;
+
+	function onscroll() {
+		if (!log) return;
+		atFoot = footOf(log) < 24;
+		if (atFoot) unread = 0;
+	}
+
+	function toFoot() {
+		log?.scrollTo({ top: log.scrollHeight, behavior: still() ? 'auto' : 'smooth' });
+	}
+
+	/**
+	 * Whenever lines arrive: at the foot, the log moves up to make room and
+	 * the new lines come in under it; further up, they are only counted.
+	 * Someone's own line always takes them to the foot.
+	 */
+	function follow(node: HTMLElement) {
+		const all = store.db.messages;
+		const last = all.at(-1);
+		untrack(() => {
+			const added = all.length - held;
+			const first = held === 0;
+			const mine = !!last && last.by.id === store.me?.id && store.sending(last.id);
+			held = all.length;
+			if (added > 0 && !first && !atFoot && !mine) {
+				unread += added;
+			} else if (atFoot || mine || first) {
+				node.scrollTop = node.scrollHeight;
+				atFoot = true;
+				unread = 0;
+				if (added > 0 && !first) arrive(node, added, mine);
+			}
+			stood = node.scrollHeight;
+		});
+	}
+
+	/** The log goes up by what the new lines add, and they come in with it. */
+	function arrive(node: HTMLElement, added: number, mine: boolean) {
+		const run = node.firstElementChild;
+		const up = Math.min(node.scrollHeight - stood, node.clientHeight);
+		if (!run || up <= 0) return;
+		const timing = { duration: PANEL, easing: EASE.move };
+		play(run, [{ transform: `translateY(${up}px)` }, { transform: 'none' }], timing);
+		// Someone else's line fades in a little way under its place. Your own comes up whole, out of the box's edge.
+		if (mine) return;
+		for (const line of [...run.children].slice(-added)) {
+			play(
+				line,
+				[
+					{ opacity: 0, transform: `translateY(${10 - up}px)` },
+					{ opacity: 1, transform: 'none' }
+				],
+				timing
+			);
+		}
 	}
 </script>
 
@@ -92,21 +185,43 @@
 
 	<div class="chat">
 		<section class="card log" aria-label="Messages">
-			<ol class="lines" {@attach latest}>
-				{#each lines as { message, lead } (message.id)}
-					<li class="line" data-lead={lead || undefined}>
-						{#if lead}
-							<Disc author={message.by} size={30} />
-							<div class="said">
-								<Byline by={message.by} at={message.at} />
-								<p>{message.text}</p>
-							</div>
-						{:else}
-							<p class="said">{message.text}</p>
-						{/if}
-					</li>
-				{/each}
-			</ol>
+			<div class="window">
+				<div class="lines" bind:this={log} {onscroll} {@attach follow}>
+					<ol class="run">
+						{#each lines as { message, lead } (message.id)}
+							<li
+								class="line"
+								data-lead={lead || undefined}
+								data-sending={store.sending(message.id) || undefined}
+							>
+								{#if lead}
+									<Disc author={message.by} size={30} />
+									<div class="said">
+										<Byline by={message.by} at={message.at} />
+										<p>{message.text}</p>
+									</div>
+								{:else}
+									<p class="said">{message.text}</p>
+								{/if}
+							</li>
+						{/each}
+					</ol>
+				</div>
+				{#if unread}
+					<button class="pill unread" type="button" in:pop out:pop onclick={toFoot}>
+						<Roll value={unread} /> new
+						<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+							<path
+								d="M8 3v9m-3.5-3.5L8 12l3.5-3.5"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.6"
+							/>
+						</svg>
+						<span class="sr-only">. Go to the newest line</span>
+					</button>
+				{/if}
+			</div>
 
 			<div class="compose">
 				{#if store.me}
@@ -119,6 +234,7 @@
 							maxlength="2000"
 							enterkeyhint="send"
 							placeholder={display.phone ? 'Say something' : `Say something as ${store.me.name}`}
+							bind:this={field}
 							bind:value={draft}
 							{onkeydown}></textarea>
 						<button class="btn" data-kind="primary" type="submit" disabled={!draft.trim()}>
@@ -133,8 +249,11 @@
 		<aside class="who" aria-label="Here now">
 			<h3>Here now</h3>
 			<ul>
+				<!-- Someone who comes in opens their own row, and it closes behind someone who leaves, so
+				     the rows under them and the note under the list move with it. Nobody changes places in
+				     this list, so its rows are not moved about. -->
 				{#each here as person (person.key)}
-					<li>
+					<li in:fold out:fold>
 						<Disc {person} size={26} />
 						<span>{nameOf(person)}</span>
 						{#if person.you}<span class="pill">you</span>{/if}
@@ -163,12 +282,33 @@
 		overflow: hidden;
 	}
 
+	/* The log's window: the lines scroll in it, and the tag for new ones sits over its foot. */
+	.window {
+		position: relative;
+		display: grid;
+		min-height: 0;
+	}
+
 	.lines {
 		display: flex;
 		flex-direction: column;
+		min-height: 0;
 		padding: 16px 20px;
 		overflow-y: auto;
 		overscroll-behavior: contain;
+	}
+
+	.unread {
+		position: absolute;
+		bottom: 10px;
+		left: 50%;
+		margin-left: -3.2em;
+		padding: 6px 10px;
+		color: var(--on-room);
+		background: var(--room);
+		border-color: var(--room);
+		box-shadow: var(--shadow-pop);
+		cursor: pointer;
 	}
 
 	/* The first line sits at the bottom of a short chat, as the latest always does. */
@@ -185,6 +325,15 @@
 		grid-template-columns: 30px minmax(0, 1fr);
 		gap: 12px;
 		padding: 14px 0 0;
+	}
+
+	/* Your own line is grey while it is on its way to your server, and turns to ink when it is saved. */
+	.line {
+		transition: color var(--motion-panel) var(--ease-soft);
+	}
+
+	.line[data-sending] {
+		color: var(--text-tertiary);
 	}
 
 	.said,

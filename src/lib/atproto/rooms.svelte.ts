@@ -11,8 +11,11 @@
  * changed in them. It stops asking while the tab is hidden.
  *
  * What a member writes shows at once, and is taken back if their server
- * refuses it. This file is loaded only for someone who can use the space, so
- * the space library is not part of what every visitor downloads.
+ * refuses it. Until their server has it, it is known to be on its way
+ * (`sending`), so a room can show it as not yet saved; a refused line of
+ * chat is handed back (`refused`), to go into the box it was typed in. This
+ * file is loaded only for someone who can use the space, so the space
+ * library is not part of what every visitor downloads.
  */
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';
@@ -93,6 +96,12 @@ export class SharedRooms {
 	#heads = new Map<string, Head>();
 	/** The member's writes not yet confirmed: the record, or null for a deletion. */
 	#pending = new Map<string, Rec | null>();
+	/** How many sends each thing (`repo/rkey`) has on their way: more than one when it is changed again before the first has saved. */
+	#unsaved = new Map<string, number>();
+	/** Counts every send that starts or settles, so whatever shows a thing as on its way looks again. */
+	#settled = $state(0);
+	/** A line of chat this member's server refused, with its words, until the chat takes it back. */
+	refused = $state.raw<{ id: string; text: string } | null>(null);
 	#cursor: string | undefined;
 	/** Repos whose last pull failed (their server was down, say), to try again next time. */
 	#retry = new Set<string>();
@@ -323,8 +332,11 @@ export class SharedRooms {
 			rkey: write.rkey,
 			value: write.record
 		};
+		const id = `${this.did}/${write.rkey}`;
 		this.#pending.set(key, rec);
 		this.#recs.set(key, rec);
+		this.#unsaved.set(id, (this.#unsaved.get(id) ?? 0) + 1);
+		this.#settled++;
 		this.#version++;
 		try {
 			const record = write.record as AnyRecord;
@@ -338,10 +350,32 @@ export class SharedRooms {
 			else this.#recs.delete(key);
 			this.#version++;
 			if (!quiet) this.error = this.#sayWhy(e);
+			// The words of a line of chat are not lost with it.
+			const { text } = write.record as { text?: unknown };
+			if (write.collection === COLLECTIONS.message && typeof text === 'string') {
+				this.refused = { id, text };
+			}
 			return false;
 		} finally {
 			if (this.#pending.get(key) === rec) this.#pending.delete(key);
+			const left = (this.#unsaved.get(id) ?? 1) - 1;
+			if (left > 0) this.#unsaved.set(id, left);
+			else this.#unsaved.delete(id);
+			this.#settled++;
 		}
+	}
+
+	/** Whether something this member wrote (`repo/rkey`) is still on its way to their server. */
+	sending(id: string): boolean {
+		void this.#settled;
+		return this.#unsaved.has(id);
+	}
+
+	/** Take the refused line of chat, once: its words, or null when there is none. */
+	takeRefused(): string | null {
+		const text = this.refused?.text ?? null;
+		this.refused = null;
+		return text;
 	}
 
 	async #remove(collection: string, rkey: string): Promise<boolean> {

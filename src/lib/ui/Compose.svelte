@@ -12,7 +12,8 @@
 	 * window it is a card that stays beside the list. On a phone the list has
 	 * the screen, and this is a button over its corner, by the thumb, that
 	 * opens the form as a sheet. The sheet hangs from the top of the screen,
-	 * so the keyboard comes up under it and not over it.
+	 * so the keyboard comes up under it and not over it. It drops into place
+	 * as the veil comes up behind it (`dialog.drop` in src/motion.css).
 	 *
 	 * A room with other tools on the dock puts the button there with them
 	 * (`button={false}`, and `open()` from its own).
@@ -82,7 +83,7 @@
 	{/if}
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 	<dialog
-		class="sheet"
+		class="sheet drop"
 		aria-labelledby="{uid}-title"
 		bind:this={sheet}
 		onclick={(event) => {

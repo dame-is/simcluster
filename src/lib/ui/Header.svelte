@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
@@ -8,7 +9,6 @@
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { presence } from '#lib/data/presence.svelte.ts';
-	import { count } from '#lib/data/text.ts';
 	import { FLOOR_NAME, PAGES, placeFor } from '#lib/place.ts';
 	import { ROOMS, subColor, subroomsOf } from '#lib/rooms.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
@@ -17,8 +17,11 @@
 	import { dock } from './dock.svelte.ts';
 	import Lock from './Lock.svelte';
 	import Logo from './Logo.svelte';
+	import { fold, thumb } from './motion.ts';
+	import Roll from './Roll.svelte';
 	import { display } from './screen.svelte.ts';
 	import SignIn from './SignIn.svelte';
+	import { depthOf } from './travel.ts';
 
 	/**
 	 * The site's bar, and the one place its way-finding lives. Along the top
@@ -33,6 +36,11 @@
 	 *
 	 * On a phone the dock also carries the page's own tools, in a strip above
 	 * the way-finding (dock.svelte.ts), so that they are in reach as well.
+	 *
+	 * The bar is the one thing that is on every page, so when the page changes
+	 * the bar changes in place: the way up opens beside the name or closes
+	 * again, the swatch takes the room's ink, and the names roll over to the
+	 * new ones (upward on the way in, downward on the way back out).
 	 */
 
 	const place = $derived(placeFor(page.url.pathname, page.url.search, clock.now));
@@ -42,6 +50,19 @@
 		const roles = group.standing?.roles.filter((role) => role !== 'member') ?? [];
 		const name = group.face?.displayName ?? 'the group';
 		return `You are a member of ${name}${roles.length ? ` (${roles.join(', ')})` : ''}.`;
+	});
+
+	/**
+	 * Which way the names roll: up going further in or across, down coming
+	 * back out towards the floor. It is worked out as the place changes, from
+	 * how deep the last place was, which is kept beside it.
+	 */
+	let depthWas = untrack(() => depthOf(place));
+	const way = $derived.by(() => {
+		const depth = depthOf(place);
+		const heading = depth < depthWas ? -1 : 1;
+		depthWas = depth;
+		return heading;
 	});
 
 	const paletteName = $derived(PALETTES.find((p) => p.id === theme.palette)?.name ?? '');
@@ -81,7 +102,7 @@
 </script>
 
 {#snippet appearance()}
-	<div class="shades" role="group" aria-label="Light or dark">
+	<div class="shades switch" role="group" aria-label="Light or dark" {@attach thumb}>
 		{#each THEMES as t (t.id)}
 			<button
 				class="btn"
@@ -144,7 +165,12 @@
 
 		<nav class="way" aria-label="Where you are">
 			{#if place.up}
-				<a class="up" href={resolve(place.up.href)}>
+				<a
+					class="up"
+					href={resolve(place.up.href)}
+					in:fold={{ axis: 'x' }}
+					out:fold={{ axis: 'x' }}
+				>
 					<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
 						<path
 							d="M13 8H4m3.5-3.5L4 8l3.5 3.5"
@@ -153,7 +179,9 @@
 							stroke-width="1.6"
 						/>
 					</svg>
-					<span class="up-name"><span class="sr-only">Up to </span>{place.up.label}</span>
+					<span class="up-name">
+						<span class="sr-only">Up to </span><Roll value={place.up.label} {way} />
+					</span>
 				</a>
 			{/if}
 			<button
@@ -164,9 +192,11 @@
 				style:--room={place.sub ? subColor(place.sub) : place.room?.color}
 			>
 				{#if place.room}
-					<i class="swatch" aria-hidden="true"></i>
+					<i class="swatch" aria-hidden="true" in:fold={{ axis: 'x' }} out:fold={{ axis: 'x' }}></i>
 				{/if}
-				<span class="place-name"><span class="sr-only">You are in </span>{place.name}</span>
+				<span class="place-name">
+					<span class="sr-only">You are in </span><Roll value={place.name} {way} />
+				</span>
 				<span class="sr-only">. Go somewhere else</span>
 				<svg class="chevron" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
 					<path d="m4 6.5 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" />
@@ -246,19 +276,23 @@
 					class="dest"
 					href={resolve('/')}
 					aria-current={place.up ? undefined : 'page'}
+					style:--i={0}
 					onclick={shut}
 				>
 					<span class="dest-mark"></span>
 					<span class="dest-name">{FLOOR_NAME}</span>
 					{#if people.length}
-						<span class="dest-note mono">{count(people.length, 'person', 'people')} around</span>
+						<span class="dest-note mono">
+							<Roll value={people.length} />
+							{people.length === 1 ? 'person' : 'people'} around
+						</span>
 					{/if}
 				</a>
 			</li>
 		</ul>
-		<h3>Rooms</h3>
+		<h3 style:--i={1}>Rooms</h3>
 		<ul>
-			{#each ROOMS as room (room.id)}
+			{#each ROOMS as room, i (room.id)}
 				{const inside = $derived(people.filter((p) => p.place === room.id).length)}
 				<li>
 					<a
@@ -266,6 +300,7 @@
 						href={resolve(room.path)}
 						aria-current={place.room?.id === room.id ? 'page' : undefined}
 						style:--room={room.color}
+						style:--i={i + 2}
 						onclick={shut}
 					>
 						<span class="dest-mark"><i class="swatch" aria-hidden="true"></i></span>
@@ -274,7 +309,7 @@
 							<span class="dest-note" title="Members only"><Lock size={12} /></span>
 							<span class="sr-only">(members only)</span>
 						{:else if inside}
-							<span class="dest-note mono">{inside} {room.doing}</span>
+							<span class="dest-note mono"><Roll value={inside} /> {room.doing}</span>
 						{/if}
 					</a>
 					{#if subroomsOf(room.id).length}
@@ -286,6 +321,7 @@
 										href={resolve(sub.path)}
 										aria-current={place.sub?.id === sub.id ? 'page' : undefined}
 										style:--room={subColor(sub)}
+										style:--i={i + 3}
 										onclick={shut}
 									>
 										<span class="dest-mark"><i class="swatch" aria-hidden="true"></i></span>
@@ -298,7 +334,7 @@
 				</li>
 			{/each}
 		</ul>
-		<h3>The simcluster</h3>
+		<h3 style:--i={8}>The simcluster</h3>
 		<ul>
 			{#each PAGES as p (p.path)}
 				<li>
@@ -306,6 +342,7 @@
 						class="dest"
 						href={resolve(p.path)}
 						aria-current={page.url.pathname.startsWith(p.path) ? 'page' : undefined}
+						style:--i={8}
 						onclick={shut}
 					>
 						<span class="dest-mark"></span>
@@ -434,6 +471,14 @@
 		border-bottom: var(--edge) solid var(--border-medium);
 	}
 
+	/*
+	 * While the page changes the bar is drawn apart from it, so it stays put
+	 * and what changes in it is seen changing (src/motion.css, src/lib/ui/travel.ts).
+	 */
+	:global(html[data-travel]) .site {
+		view-transition-name: site-bar;
+	}
+
 	.fade {
 		display: none;
 	}
@@ -524,6 +569,8 @@
 		height: 12px;
 		background: var(--room);
 		border-radius: min(3px, var(--radius-control));
+		/* From one room to the next, the swatch takes the new room's ink. */
+		transition: background var(--motion-panel) var(--ease-soft);
 	}
 
 	.tools {
@@ -590,26 +637,76 @@
 		border: var(--edge) solid var(--border-strong);
 		border-radius: var(--radius-card);
 		box-shadow: var(--shadow-pop);
-		opacity: 0;
-		translate: 0 -6px;
+		/*
+		 * It unrolls from the bar, out of the button that asked for it, and
+		 * rolls back up quicker than it came. Rolled up, all of it is cut away
+		 * from the far edge to the near one; open, nothing is, with room left
+		 * round it for its shadow. Once it is open the cut is gone, so the
+		 * handle suggestions can hang below the box.
+		 */
+		--rolled: inset(-24px -24px 100% -24px);
+		--open: inset(-24px);
 		transition:
-			opacity var(--motion-quick) var(--ease-soft),
-			translate var(--motion-quick) var(--ease-soft),
 			overlay var(--motion-quick) allow-discrete,
 			display var(--motion-quick) allow-discrete;
+		animation: pop-shut var(--motion-quick) var(--ease-exit) both;
 	}
 
 	.pop:popover-open {
 		display: grid;
 		gap: 12px;
-		opacity: 1;
-		translate: 0 0;
+		animation: pop-open var(--motion-panel) var(--ease-soft);
 	}
 
-	@starting-style {
-		.pop:popover-open {
+	@keyframes pop-open {
+		from {
+			clip-path: var(--rolled);
+		}
+
+		to {
+			clip-path: var(--open);
+		}
+	}
+
+	@keyframes pop-shut {
+		from {
+			clip-path: var(--open);
+			opacity: 1;
+		}
+
+		to {
+			clip-path: var(--rolled);
+			opacity: 0.3;
+		}
+	}
+
+	/* What is in it follows the unrolling in turn: the first eight things, and the rest with the eighth. */
+	.pop:not(.go):popover-open > :global(*),
+	.go:popover-open .dest,
+	.go:popover-open h3 {
+		animation: row-in var(--motion-quick) var(--ease-soft) both;
+		animation-delay: calc(50ms + min(var(--i, 0), 8) * 22ms);
+	}
+
+	.pop:popover-open > :global(:nth-child(2)) {
+		--i: 1;
+	}
+
+	.pop:popover-open > :global(:nth-child(3)) {
+		--i: 2;
+	}
+
+	.pop:popover-open > :global(:nth-child(4)) {
+		--i: 3;
+	}
+
+	.pop:popover-open > :global(:nth-child(n + 5)) {
+		--i: 4;
+	}
+
+	@keyframes row-in {
+		from {
 			opacity: 0;
-			translate: 0 -6px;
 		}
 	}
 
@@ -776,6 +873,20 @@
 	 * are, and you.
 	 */
 	@media (max-width: 760px) {
+		/* Here the dock is what stays put while the page changes, and the bar is a part of it. */
+		:global(html[data-travel]) .dock {
+			view-transition-name: site-bar;
+		}
+
+		:global(html[data-travel]) .site {
+			view-transition-name: none;
+		}
+
+		/* The page's tools come and go with the page, and the dock's own box does not (src/motion.css). */
+		:global(html[data-travel]) .dock-strip {
+			view-transition-name: dock-tools;
+		}
+
 		.dock {
 			position: fixed;
 			inset: auto var(--dock-gap) var(--dock-bottom) var(--dock-gap);
@@ -959,35 +1070,36 @@
 			overflow-y: auto;
 			overscroll-behavior: contain;
 			border-radius: var(--radius-dock);
-			translate: 0 12px;
+			/* It comes up out of the dock, so it unrolls upward. */
+			--rolled: inset(100% -24px -24px -24px);
+		}
+
+		/* The page behind dims as the sheet comes, and clears as it goes. */
+		.pop::backdrop {
+			background: var(--veil);
+			opacity: 0;
+			transition:
+				opacity var(--motion-quick) var(--ease-soft),
+				overlay var(--motion-quick) allow-discrete,
+				display var(--motion-quick) allow-discrete;
+		}
+
+		.pop:popover-open::backdrop {
+			opacity: 1;
 		}
 
 		@starting-style {
-			.pop:popover-open {
-				translate: 0 12px;
+			.pop:popover-open::backdrop {
+				opacity: 0;
 			}
 		}
 
-		.pop::backdrop {
-			background: var(--veil);
-		}
-
-		/* A sheet with a field in it sits at the top, where the keyboard will not cover it. */
+		/* A sheet with a field in it sits at the top, where the keyboard will not cover it, and unrolls downward. */
 		.pop[data-form] {
 			inset: calc(var(--inset-top) + var(--dock-gap)) var(--dock-gap) auto var(--dock-gap);
 			max-height: none;
 			overflow: visible;
-			translate: 0 -12px;
-		}
-
-		.pop[data-form]:popover-open {
-			translate: 0 0;
-		}
-
-		@starting-style {
-			.pop[data-form]:popover-open {
-				translate: 0 -12px;
-			}
+			--rolled: inset(-24px -24px 100% -24px);
 		}
 
 		.go {

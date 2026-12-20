@@ -7,9 +7,12 @@
 	import { count, timeAgo } from '#lib/data/text.ts';
 	import type { Author } from '#lib/data/types.ts';
 	import { roomById } from '#lib/rooms.ts';
+	import BusyButton from '#lib/ui/BusyButton.svelte';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Compose, { bones as composeBones } from '#lib/ui/Compose.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
+	import { fresh, moved } from '#lib/ui/motion.ts';
+	import Roll from '#lib/ui/Roll.svelte';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
 
 	const room = roomById('forum')!;
@@ -68,9 +71,16 @@
 		goto(linkTo(id));
 	}
 
+	// The reply that was sent last, so the button can say whether it is still on its way.
+	let sent = $state<string | null>(null);
+
 	function reply(event: SubmitEvent) {
 		event.preventDefault();
-		if (open && store.reply(open.id, answer)) answer = '';
+		if (!open) return;
+		const id = store.reply(open.id, answer);
+		if (!id) return;
+		sent = id;
+		answer = '';
 	}
 </script>
 
@@ -158,13 +168,18 @@
 						<p class="text">{open.body}</p>
 					</article>
 
-					<h3>{count(replies.length, 'reply', 'replies')}</h3>
-					{#each replies as r (r.id)}
-						<article class="card post">
-							<div class="by"><Disc author={r.by} size={26} /><Byline by={r.by} at={r.at} /></div>
-							<p class="text">{r.body}</p>
-						</article>
-					{/each}
+					<!-- A reply that turns up while the thread is open opens its own space and is tinted for a
+					     moment, and the count rolls up to take it in. Going to another thread starts both
+					     again, so its replies are not new and its count is not a change. -->
+					{#key open.id}
+						<h3><Roll value={replies.length} /> {replies.length === 1 ? 'reply' : 'replies'}</h3>
+						{#each replies as r (r.id)}
+							<article class="card post" in:fresh>
+								<div class="by"><Disc author={r.by} size={26} /><Byline by={r.by} at={r.at} /></div>
+								<p class="text">{r.body}</p>
+							</article>
+						{/each}
+					{/key}
 
 					<div class="card form">
 						{#if store.me}
@@ -177,9 +192,16 @@
 									maxlength="4000"
 									bind:value={answer}
 									required></textarea>
-								<button class="btn" data-kind="primary" type="submit" disabled={!answer.trim()}>
-									Post reply
-								</button>
+								<BusyButton
+									label="Post reply"
+									doing="Posting"
+									done="Posted"
+									busy={store.sending(sent)}
+									ok={replies.some((r) => r.id === sent)}
+									data-kind="primary"
+									type="submit"
+									disabled={!answer.trim()}
+								/>
 							</form>
 						{/if}
 					</div>
@@ -252,13 +274,14 @@
 		<div class="forum">
 			<section aria-label="Threads">
 				<ul class="list">
-					{#each threads as { thread, replies: n, last } (thread.id)}
-						<li class="card">
+					<!-- A thread someone has just written in goes up to the top, and the rest part for a new one. -->
+					{#each threads as { thread, replies: n, last }, i (thread.id)}
+						<li class="card" animate:moved={{ i }} in:fresh={{ parted: true }}>
 							<a href={linkTo(thread.id)}>
 								<span class="t">{thread.title}</span>
 								<span class="meta">
 									<Byline by={thread.by} at={last} />
-									<span class="pill">{count(n, 'reply', 'replies')}</span>
+									<span class="pill"><Roll value={n} /> {n === 1 ? 'reply' : 'replies'}</span>
 								</span>
 							</a>
 						</li>

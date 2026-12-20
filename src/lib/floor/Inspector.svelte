@@ -7,11 +7,11 @@
 	import { roomFacts } from '#lib/data/facts.ts';
 	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
-	import { count } from '#lib/data/text.ts';
 	import { ROOMS, roomById, subColor, subroomsOf, type Room } from '#lib/rooms.ts';
 	import { SITE_LINE, SITE_NAME } from '#lib/site.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import Lock from '#lib/ui/Lock.svelte';
+	import Roll from '#lib/ui/Roll.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
 	import SignIn from '#lib/ui/SignIn.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
@@ -93,7 +93,12 @@
 		{@render close()}
 	</div>
 	<p class="status mono" style:--room={room.color}>
-		{#if shut}<Lock size={12} />{/if}{status}
+		{#if shut}<Lock size={12} />{/if}
+		{#if !shut && now.kind === 'member' && inside.length}
+			<span><Roll value={inside.length} /> {room.doing}</span>
+		{:else}
+			{status}
+		{/if}
 	</p>
 	<p>{room.blurb}</p>
 	<div class="actions">
@@ -279,7 +284,10 @@
 
 				<section>
 					<h3>Around now</h3>
-					<p class="small muted">{count(people.length, 'person', 'people')} across the site.</p>
+					<p class="small muted">
+						<Roll value={people.length} />
+						{people.length === 1 ? 'person' : 'people'} across the site.
+					</p>
 					<ul class="rows">
 						{#each people as p (p.key)}
 							{@render row(p)}
