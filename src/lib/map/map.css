@@ -141,13 +141,9 @@
 	color: var(--text-primary);
 }
 
-/* On the live layer, in place of the status line: a mark that says whether
-   it is listening, the word, and how many members are active now. It opens
-   .nx-live-pop. The mark has a shape for each state as well as a colour,
-   since the site's status colours are close to some palettes' community
-   colours: a filled dot while listening (it beats, as the Feed's does), a
-   hollow ring while connecting or failing, two bars while paused. */
-.pill.nx-live-button {
+/* On the day and live layers the status line gives way to a short button
+   (MapDayButton.svelte, MapLiveButton.svelte) that opens .nx-head-pop. */
+.pill.nx-head-button {
 	flex: none;
 	min-height: 26px;
 	padding: 3px 9px 3px 8px;
@@ -156,10 +152,15 @@
 	background: var(--bg-elevated);
 }
 
-.pill.nx-live-button:hover {
+.pill.nx-head-button:hover {
 	border-color: var(--border-strong);
 }
 
+/* The live button's mark says whether it is listening. It has a shape for
+   each state as well as a colour, since the site's status colours are close
+   to some palettes' community colours: a filled dot while listening (it
+   beats, as the Feed's does), a hollow ring while connecting or failing, two
+   bars while paused. */
 .nx-live-button i,
 .nx-live-line i {
 	flex: none;
@@ -196,12 +197,20 @@
 }
 
 /* A stale count is greyed, as in the panel. */
-.nx-live-button[data-state='stale'] .nx-live-n {
+.nx-live-button[data-state='stale'] .nx-head-n {
 	color: var(--text-tertiary);
 }
 
-.nx-live-n {
+.nx-head-n {
 	color: var(--text-secondary);
+}
+
+.nx-day-button:is([data-state='reading'], [data-state='none']) .nx-head-n {
+	color: var(--text-tertiary);
+}
+
+.nx-day-button[data-state='error'] .nx-head-n {
+	color: var(--danger);
 }
 
 @keyframes nx-live-beat {
@@ -215,8 +224,8 @@
 	}
 }
 
-/* The box the button opens, hung under it (MapLiveButton.svelte sets where). */
-.nx-live-pop {
+/* The box the button opens, hung under it (pop.ts says where). */
+.nx-head-pop {
 	position: fixed;
 	inset: var(--y, 56px) auto auto var(--x, 16px);
 	width: var(--w, 300px);
@@ -229,16 +238,16 @@
 	box-shadow: var(--shadow-pop);
 }
 
-.nx-live-pop:popover-open {
+.nx-head-pop:popover-open {
 	display: grid;
 	gap: 8px;
 }
 
-.nx-live-pop p {
+.nx-head-pop p {
 	margin: 0;
 }
 
-.nx-live-line {
+.nx-head-line {
 	display: flex;
 	gap: 8px;
 	align-items: baseline;
@@ -250,7 +259,7 @@
 	transform: translateY(-1px);
 }
 
-.nx-live-actions {
+.nx-head-actions {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 8px;

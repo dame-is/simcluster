@@ -89,14 +89,6 @@
 	/** The layer of interactions as they happen, from Jetstream, with the pulse from the consumer's database. */
 	const LIVE_LAYER = 'live';
 	const REPLAY_LAYER = 'replay';
-	/** "Fri, Dec 18" from YYYY-MM-DD, as format.ts writes the long form. */
-	const shortDay = (iso: string) =>
-		new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', {
-			weekday: 'short',
-			day: 'numeric',
-			month: 'short',
-			timeZone: 'UTC'
-		});
 	const errorText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 	/** Every dot's radius on the blocks layer, at 1× zoom. */
 	const BLOCK_DOT = 2.8;
@@ -130,7 +122,7 @@
 		type MapTip,
 		type ZoomState
 	} from '#lib/map/MapCanvas.svelte';
-	import { day, fmt } from '#lib/map/format.ts';
+	import { day, fmt, shortDay } from '#lib/map/format.ts';
 	import { communityLevels } from '#lib/map/networkCommunities.ts';
 	import {
 		alignInteractions,
@@ -160,6 +152,7 @@
 	import {
 		dayArrows,
 		dayAsked,
+		dayBeside,
 		dayChoiceOf,
 		dayCount,
 		dayFigures,
@@ -188,6 +181,7 @@
 	import MapBlocksSide from '#lib/map/side/MapBlocksSide.svelte';
 	import MapDaySide from '#lib/map/side/MapDaySide.svelte';
 	import MapLiveSide, { type LiveGroup } from '#lib/map/side/MapLiveSide.svelte';
+	import MapDayButton from '#lib/map/MapDayButton.svelte';
 	import MapLiveButton from '#lib/map/MapLiveButton.svelte';
 	import MapTimeline from '#lib/map/MapTimeline.svelte';
 	import MapReplaySide from '#lib/map/side/MapReplaySide.svelte';
@@ -364,6 +358,13 @@
 		dayChoice === 'all'
 			? { one: 'interaction', many: 'interactions', did: 'interacted with' }
 			: DAY_KIND_WORDS[dayChoice]
+	);
+	// What the header's day button says: reading, failed, nothing counted yet, or the day drawn.
+	const dayState = $derived(
+		dayError ? 'error' : dayList && !dayList.length ? 'none' : dayFigs ? 'ready' : 'reading'
+	);
+	const dayNear = $derived(
+		dayList && dayShown ? dayBeside(dayList, dayShown.day) : { before: null, after: null }
 	);
 	// Leaving the day layer leaves its day behind, and the kind unless the next layer shows it, so
 	// the address says only what is shown.
@@ -947,23 +948,17 @@
 								onTies && tieName ? `one ${tieName.did} the other` : `two are ${many}`
 							}. The lists beside it hold every account and community as buttons.`
 	);
-	// What the line after the room's name adds for each layer. The live layer has its button instead.
+	// What the line after the room's name adds for each layer. The day and live layers have a button instead.
 	const status = $derived(
 		blocksAsked
 			? ' · blocks between communities'
-			: daysAsked
-				? dayFigs && dayShown
-					? ` · ${dayWords.many} on ${shortDay(dayShown.day)}`
-					: dayError
-						? ' · the day’s counts didn’t load'
-						: ' · reading the day’s counts…'
-				: tieLayer && tieName
-					? onTies && tieData
-						? ` · ${tieName.many}, last ${tieData.days} days`
-						: tieError
-							? ' · interactions didn’t load'
-							: ' · reading interactions…'
-					: ''
+			: tieLayer && tieName
+				? onTies && tieData
+					? ` · ${tieName.many}, last ${tieData.days} days`
+					: tieError
+						? ' · interactions didn’t load'
+						: ' · reading interactions…'
+				: ''
 	);
 
 	/* ── The whole window ── */
@@ -1167,6 +1162,25 @@
 					heard={live.heard.length}
 					onPause={(on) => live.pause(on)}
 					onReplay={() => changeLayer(REPLAY_LAYER)}
+					onLeave={() => changeLayer('')}
+				/>
+			{:else if daysAsked}
+				<!-- So does the day layer's, which keeps the sample's name and date in its box. -->
+				<MapDayButton
+					id="{uid}-day"
+					phase={dayState}
+					shown={dayShown?.day ?? null}
+					choice={dayChoice}
+					words={dayWords.many}
+					total={dayFigs?.total ?? null}
+					between={dayFigs?.between ?? null}
+					error={dayError}
+					sampleTitle={sample.title}
+					gathered={sample.gathered}
+					before={dayNear.before}
+					after={dayNear.after}
+					onDay={setDay}
+					onRetry={() => (dayTry += 1)}
 					onLeave={() => changeLayer('')}
 				/>
 			{:else}

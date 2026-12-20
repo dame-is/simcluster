@@ -5,6 +5,7 @@ import {
 	choiceTotal,
 	dayArrows,
 	dayAsked,
+	dayBeside,
 	dayChoiceOf,
 	dayCount,
 	dayFigures,
@@ -80,6 +81,28 @@ describe('dayAsked', () => {
 		expect(dayAsked(days, '')?.day).toBe('2026-12-15');
 		expect(dayAsked(days, '2026-11-01')?.day).toBe('2026-12-15');
 		expect(dayAsked([], '2026-12-14')).toBeNull();
+	});
+});
+
+describe('dayBeside', () => {
+	const days = daysOf(
+		['2026-12-14', '2026-12-15', '2026-12-17'].map((day) => ({
+			day,
+			kind: 'like',
+			inside: true,
+			n: 1
+		}))
+	);
+
+	it('gives the days with counts either side, skipping days without', () => {
+		expect(dayBeside(days, '2026-12-15')).toEqual({ before: '2026-12-14', after: '2026-12-17' });
+		expect(dayBeside(days, '2026-12-17')).toEqual({ before: '2026-12-15', after: null });
+		expect(dayBeside(days, '2026-12-14')).toEqual({ before: null, after: '2026-12-15' });
+	});
+
+	it('gives neither for a day without counts', () => {
+		expect(dayBeside(days, '2026-12-16')).toEqual({ before: null, after: null });
+		expect(dayBeside([], '2026-12-16')).toEqual({ before: null, after: null });
 	});
 });
 
