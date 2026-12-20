@@ -3,16 +3,26 @@
 	import { access, locked, whoGetsIn } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
+	import { client } from '#lib/clients/client.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { roomFacts } from '#lib/data/facts.ts';
 	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { subColor, subroomsOf, type Room } from '#lib/rooms.ts';
-	import { SITE_LINE, SITE_NAME } from '#lib/site.ts';
+	import {
+		BLUESKY_HANDLE,
+		BLUESKY_URL,
+		REPO_URL,
+		SITE_LINE,
+		SITE_NAME,
+		SITE_STATE,
+		TANGLED_URL
+	} from '#lib/site.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import Lock from '#lib/ui/Lock.svelte';
 	import Roll from '#lib/ui/Roll.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
+	import Wip from '#lib/ui/Wip.svelte';
 	import PresenceCard from './PresenceCard.svelte';
 
 	/**
@@ -26,6 +36,11 @@
 	 * corner of a wide window, and a phone's sheet. A member needs no such
 	 * word, and is shown who is around instead (Around.svelte, and the
 	 * overview the site's mark opens).
+	 *
+	 * Someone who is not signed in is also told, in a line at its foot, that
+	 * the site is a work in progress, and where to follow it: the group's
+	 * account on Bluesky, and the code. It is one line, because the floor is
+	 * fitted in what the note leaves clear.
 	 *
 	 * It does not list the rooms: the floor is that list, and the site's
 	 * tools have it in words. Signing in is the site's own button, not a box
@@ -184,6 +199,22 @@
 		{whoGetsIn(groupName)}
 		<a href={resolve('/about')}>What is the simcluster?</a>
 	</p>
+	<p class="follow mono">
+		<span class="state"><Wip size={12} />{SITE_STATE}</span>
+		<span class="links">
+			<a
+				href={client.link(BLUESKY_URL)}
+				rel="noopener noreferrer"
+				aria-label="@{BLUESKY_HANDLE} on Bluesky"
+			>
+				@{BLUESKY_HANDLE}
+			</a>
+			<a href={REPO_URL} rel="noopener noreferrer" aria-label="The code on GitHub">GitHub</a>
+			{#if TANGLED_URL}
+				<a href={TANGLED_URL} rel="noopener noreferrer" aria-label="The code on Tangled">Tangled</a>
+			{/if}
+		</span>
+	</p>
 {:else if now.kind === 'unknown'}
 	<p>{now.error}</p>
 	<div class="actions">
@@ -337,6 +368,30 @@
 		gap: 4px;
 		font-size: 0.94rem;
 		color: var(--text-secondary);
+	}
+
+	/* The line at the foot of the note to a visitor: the state the site is in, as the mark's tile has it, and where to follow it. */
+	.follow,
+	.links {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 14px;
+	}
+
+	/* Where the line is too narrow for both, the links go under the state together, not one by one. */
+	.follow {
+		padding-top: 8px;
+		font-size: calc(0.86rem * var(--mono-scale));
+		font-weight: 500;
+		color: var(--text-secondary);
+		border-top: 1px solid var(--border-subtle);
+	}
+
+	.state {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
 	}
 
 	/* A phone's sheet: what the room is and the way in, with the rest left for the room itself. */
