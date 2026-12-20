@@ -60,6 +60,8 @@ describe('placeFor', () => {
 			href: '/directory',
 			label: 'Everyone'
 		});
+		expect(placeFor('/map/crossings').up).toEqual({ href: '/map', label: 'The map' });
+		expect(placeFor('/map').up).toEqual({ href: '/', label: 'Home' });
 	});
 
 	it('still names the room when something inside it is open', () => {

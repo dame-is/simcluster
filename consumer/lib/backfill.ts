@@ -12,14 +12,20 @@
  * - The first time, the last few days of posts, reposts and likes as well,
  *   so the timeline and the roll-ups have a week from the start instead of
  *   the day and a half Jetstream keeps.
+ *
+ * - Whether the account has the record that takes it out of Crossings
+ *   (OPTOUT), told to simcluster.reconcile_optout(), so an opt-out the
+ *   stream missed is caught within a day. Best effort: a PDS that can't
+ *   list it, or a schema without consumer/sql/003_crossings.sql, leaves
+ *   things as they were and never fails the account's read.
  */
 
 import type { Config } from './config.ts';
 import type { Log } from './log.ts';
 import { didOrNull, BLOCK, FOLLOW, LIKE, POST, REPOST, storedRowOf, type Row } from './parse.ts';
 import { pdsOf, pool, readCollection, RepoError } from './net.ts';
-import { matcher } from './collections.ts';
-import { retry, type Store } from './store.ts';
+import { matcher, OPTOUT } from './collections.ts';
+import { retry, StoreError, type Store } from './store.ts';
 
 type Account = { did: string; pds: string | null; member: boolean };
 
@@ -57,6 +63,7 @@ export async function graphPass(opts: {
 	let gone = 0;
 	let records = 0;
 	const t0 = Date.now();
+	const optouts = { missing: false };
 
 	log.info(
 		`graph: reading ${todo.length} accounts' follows and blocks` +
@@ -76,6 +83,7 @@ export async function graphPass(opts: {
 			};
 			const once = async (pds: string) => {
 				const graph = await readGraph(store, account, pds, tracked, source);
+				await readOptout(store, log, account.did, pds, optouts);
 				const recent = withRecords
 					? await readRecent(store, account.did, pds, cutoff, config.collections)
 					: 0;
@@ -215,6 +223,60 @@ async function readGraph(
 		})
 	);
 	return { outside, blocksFailed };
+}
+
+/**
+ * Whether one account has an opt-out record, told to the database. Once
+ * the database turns out not to have reconcile_optout (no 003), the rest
+ * of the pass skips it.
+ */
+export async function readOptout(
+	store: Pick<Store, 'rpc'>,
+	log: Log,
+	did: string,
+	pds: string,
+	state: { missing: boolean },
+	get?: Parameters<typeof readCollection>[4]
+): Promise<boolean | null> {
+	if (state.missing) return null;
+	const started = new Date().toISOString();
+	let has = false;
+	let made: string | null = null;
+	try {
+		await readCollection(
+			pds,
+			did,
+			OPTOUT,
+			(page) => {
+				const first = page[0];
+				if (!first) return false;
+				has = true;
+				const at = (first.value as { createdAt?: unknown } | null)?.createdAt;
+				const ms = typeof at === 'string' ? Date.parse(at) : NaN;
+				made = Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+				return false;
+			},
+			get
+		);
+	} catch (e) {
+		log.debug(`graph: ${did}: opt-out not read: ${String((e as Error)?.message ?? e)}`);
+		return null;
+	}
+	try {
+		return await store.rpc<boolean>('reconcile_optout', {
+			p_did: did,
+			p_has: has,
+			p_made: made,
+			p_started: started
+		});
+	} catch (e) {
+		if (e instanceof StoreError && e.status === 404) {
+			state.missing = true;
+			return null;
+		}
+		log.warn(`graph: ${did}: opt-out not written: ${String((e as Error)?.message ?? e)}`);
+		return null;
+	}
 }
 
 /** One account's posts, reposts and likes made since `cutoff`, stored as backfill. */

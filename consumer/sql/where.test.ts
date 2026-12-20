@@ -2,7 +2,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { bareWrites } from './where.ts';
 
-const migrations = readdirSync(new URL('.', import.meta.url)).filter((f) => /^\d{3}_.*\.sql$/.test(f));
+const migrations = readdirSync(new URL('.', import.meta.url)).filter((f) =>
+	/^\d{3}_.*\.sql$/.test(f)
+);
 
 describe('updates and deletes without a where', () => {
 	it.each(migrations)('%s has none, which Supabase would refuse', (file) => {
@@ -25,6 +27,8 @@ describe('updates and deletes without a where', () => {
 	it('leaves alone the ones that are fine', () => {
 		expect(bareWrites('update only t as a set n = 1 from u where a.id = u.id;')).toEqual([]);
 		expect(bareWrites('with gone as (delete from t where old) select 1;')).toEqual([]);
-		expect(bareWrites('insert into t values (1) on conflict (id) do update set n = 2;')).toEqual([]);
+		expect(bareWrites('insert into t values (1) on conflict (id) do update set n = 2;')).toEqual(
+			[]
+		);
 	});
 });

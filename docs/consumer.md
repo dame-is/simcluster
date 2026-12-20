@@ -8,7 +8,7 @@ What the consumer in `consumer/` keeps about the cluster, how the site can read 
 - Who counts as the cluster comes from the labeler mods.ver.ooo: everyone it labels simcluster or simcluster-friends (536 accounts on 20 December 2026), plus anyone in the Map's saved graph (537). When the labeler adds or removes someone, the consumer records the join or the leave and starts or stops following them.
 - Raw records are kept for 7 days, enough to replay a week on the Map. Follows, unfollows, blocks and unblocks between cluster accounts are kept for good, and so is everything rolled up: activity every five minutes, daily flows between groups, daily records per app, how close each account sits to the cluster, and which outside accounts many members follow.
 - Every table is readable with the project's public key. Only the consumer, with the service role key, can write.
-- Nothing on the site reads it yet. The live Map layer, a pulse indicator and a community dashboard are what it was built for.
+- The one page on the site that reads it is Crossings (`/map/crossings`), a game across the Map's borders, through one function that returns team totals only. `docs/crossings.md` has it. The live Map layer, a pulse indicator and a community dashboard are what the rest was built for.
 
 ## Who is tracked
 

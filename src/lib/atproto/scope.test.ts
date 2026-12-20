@@ -8,6 +8,8 @@ import {
 	DECLARE_SCOPES,
 	NOTIFY_METHOD,
 	NOTIFY_SCOPES,
+	OPTOUT,
+	OPTOUT_SCOPES,
 	POST_SCOPE,
 	SCOPE,
 	SCOPES
@@ -17,6 +19,7 @@ import {
 	grantsAnnouncing,
 	grantsDeclaring,
 	grantsNotifying,
+	grantsOptingOut,
 	grantsPosting,
 	grantsRpc
 } from './scope.ts';
@@ -146,5 +149,25 @@ describe('the permissions asked for when wanted', () => {
 		expect(grantsAnnouncing([SCOPE, ...ANNOUNCE_SCOPES].join(' '))).toBe(true);
 		expect(grantsAnnouncing(`atproto repo:${ANNOUNCEMENT}?action=create`)).toBe(false);
 		expect(grantsAnnouncing(POST_SCOPE)).toBe(false);
+	});
+});
+
+describe('the Crossings opt-out permission', () => {
+	it('is yes for what opting out asks for, and no without it', () => {
+		expect(grantsOptingOut([SCOPE, ...OPTOUT_SCOPES].join(' '))).toBe(true);
+		expect(grantsOptingOut([SCOPE, ...DECLARE_SCOPES].join(' '))).toBe(false);
+		expect(grantsOptingOut(`atproto repo:${OPTOUT}?action=create`)).toBe(false);
+	});
+
+	it('is in the client metadata, and never in signing in', () => {
+		const all = ALL_SCOPE.split(' ');
+		for (const scope of OPTOUT_SCOPES) expect(all).toContain(scope);
+		expect(SCOPE).not.toContain(OPTOUT);
+		expect(POST_SCOPE).not.toContain(OPTOUT);
+	});
+
+	it('names the record the consumer watches for', async () => {
+		const { OPTOUT: watched } = await import('../../../consumer/lib/collections.ts');
+		expect(OPTOUT).toBe(watched);
 	});
 });

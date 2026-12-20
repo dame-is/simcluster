@@ -4,11 +4,12 @@
  * site asks that answer about the things it asks for only when they are
  * wanted: may this sign-in make, edit and delete Bluesky posts? May it
  * publish the person's Aturi declaration? May it post an announcement, and
- * read their Bluesky notifications?
+ * read their Bluesky notifications? May it opt them out of Crossings, and
+ * back in?
  * Pure, so it can be tested.
  */
 
-import { ANNOUNCEMENT, APPVIEW_AUDIENCE, DECLARATION, NOTIFY_METHOD } from './config.ts';
+import { ANNOUNCEMENT, APPVIEW_AUDIENCE, DECLARATION, NOTIFY_METHOD, OPTOUT } from './config.ts';
 
 const POST = 'app.bsky.feed.post';
 
@@ -97,3 +98,7 @@ export const grantsAnnouncing = (granted: string | null | undefined) =>
 /** Whether a sign-in may read the person's Bluesky notifications, from Bluesky's AppView. */
 export const grantsNotifying = (granted: string | null | undefined) =>
 	grantsRpc(granted, NOTIFY_METHOD, APPVIEW_AUDIENCE);
+
+/** Whether a sign-in may opt the person out of Crossings and back in: make the record, and delete it. */
+export const grantsOptingOut = (granted: string | null | undefined) =>
+	grants(granted, 'create', OPTOUT) && grants(granted, 'delete', OPTOUT);

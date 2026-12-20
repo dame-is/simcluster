@@ -19,12 +19,19 @@ import {
 	ANNOUNCE_SCOPES,
 	DECLARE_SCOPES,
 	NOTIFY_SCOPES,
+	OPTOUT_SCOPES,
 	POST_SCOPE,
 	POST_SCOPES,
 	SCOPE,
 	SCOPES
 } from './config.ts';
-import { grantsAnnouncing, grantsDeclaring, grantsNotifying, grantsPosting } from './scope.ts';
+import {
+	grantsAnnouncing,
+	grantsDeclaring,
+	grantsNotifying,
+	grantsOptingOut,
+	grantsPosting
+} from './scope.ts';
 
 /** This browser's signed-in account, and the permissions asked for when it signed in. */
 const KEY = 'simcluster:account';
@@ -41,26 +48,35 @@ type Kept = { did: string; scope: string };
 /**
  * Set while this tab is away at the person's server having asked for
  * posting (signing in with it, or allowing it later), for publishing their
- * Aturi declaration, for posting announcements or for reading their
- * Bluesky notifications, so that the page knows what it asked for when it
- * comes back. In this tab only: it lasts the trip there and back, and no
+ * Aturi declaration, for posting announcements, for reading their
+ * Bluesky notifications or for opting out of Crossings, so that the page
+ * knows what it asked for when it comes back. In this tab only: it lasts
+ * the trip there and back, and no
  * longer.
  */
 const ASKING_POST = 'simcluster:asking-post';
 const ASKING_DECLARE = 'simcluster:asking-declare';
 const ASKING_ANNOUNCE = 'simcluster:asking-announce';
 const ASKING_NOTIFY = 'simcluster:asking-notify';
+const ASKING_OPTOUT = 'simcluster:asking-optout';
 
 /** What can be allowed later, on top of signing in, and what each asks for. */
-type More = 'post' | 'declare' | 'announce' | 'notify';
+type More = 'post' | 'declare' | 'announce' | 'notify' | 'optout';
 const MORE: Record<More, { key: string; scopes: string[] }> = {
 	post: { key: ASKING_POST, scopes: POST_SCOPES },
 	declare: { key: ASKING_DECLARE, scopes: DECLARE_SCOPES },
 	announce: { key: ASKING_ANNOUNCE, scopes: ANNOUNCE_SCOPES },
-	notify: { key: ASKING_NOTIFY, scopes: NOTIFY_SCOPES }
+	notify: { key: ASKING_NOTIFY, scopes: NOTIFY_SCOPES },
+	optout: { key: ASKING_OPTOUT, scopes: OPTOUT_SCOPES }
 };
 type Asked = Record<More, boolean>;
-const NOT_ASKED: Asked = { post: false, declare: false, announce: false, notify: false };
+const NOT_ASKED: Asked = {
+	post: false,
+	declare: false,
+	announce: false,
+	notify: false,
+	optout: false
+};
 
 function asking(key: string, set?: boolean): boolean {
 	try {
@@ -159,6 +175,8 @@ class Account {
 	announcing = $state<Posting>('unknown');
 	/** Whether this sign-in may read the person's Bluesky notifications (src/lib/notifications). */
 	notifying = $state<Posting>('unknown');
+	/** Whether this sign-in may opt the person out of Crossings and back in (src/lib/crossings/optout.svelte.ts). */
+	optingOut = $state<Posting>('unknown');
 	/** True once a sign-in has just finished here, until the page has said where they stand (src/lib/ui/Arrival.svelte). */
 	arrived = $state(false);
 
@@ -267,6 +285,7 @@ class Account {
 		this.declaring = 'unknown';
 		this.announcing = 'unknown';
 		this.notifying = 'unknown';
+		this.optingOut = 'unknown';
 		writeKept({ did: session.did, scope });
 		wantProfiles([session.did]);
 		// What the server granted, as it said when it signed them in.
@@ -278,6 +297,7 @@ class Account {
 				this.declaring = grantsDeclaring(info.scope) ? 'yes' : asked.declare ? 'unknown' : 'no';
 				this.announcing = grantsAnnouncing(info.scope) ? 'yes' : asked.announce ? 'unknown' : 'no';
 				this.notifying = grantsNotifying(info.scope) ? 'yes' : asked.notify ? 'unknown' : 'no';
+				this.optingOut = grantsOptingOut(info.scope) ? 'yes' : asked.optout ? 'unknown' : 'no';
 			},
 			() => {}
 		);
@@ -292,6 +312,7 @@ class Account {
 		this.declaring = 'unknown';
 		this.announcing = 'unknown';
 		this.notifying = 'unknown';
+		this.optingOut = 'unknown';
 		this.arrived = false;
 		writeKept(null);
 	}
@@ -389,9 +410,19 @@ class Account {
 			post: this.posting,
 			declare: this.declaring,
 			announce: this.announcing,
-			notify: this.notifying
+			notify: this.notifying,
+			optout: this.optingOut
 		}[more];
 		return state === 'yes';
+	}
+
+	/**
+	 * The same, to let the site opt the person out of Crossings and back in:
+	 * make or delete the one record that says so. They come back to the page
+	 * they were on.
+	 */
+	allowOptingOut() {
+		return this.#allow('optout');
 	}
 
 	/**
@@ -426,6 +457,11 @@ class Account {
 	/** The server refused to pass on a read of Bluesky notifications: this sign-in may not after all. */
 	cannotNotify() {
 		this.notifying = 'no';
+	}
+
+	/** The server refused to make or delete the opt-out: this sign-in may not after all. */
+	cannotOptOut() {
+		this.optingOut = 'no';
 	}
 
 	async #go(input: string, options: { prompt?: 'create'; scope?: string }) {

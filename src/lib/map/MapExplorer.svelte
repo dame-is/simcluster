@@ -91,6 +91,7 @@
 
 <script lang="ts">
 	import { flushSync, untrack } from 'svelte';
+	import { resolve } from '$app/paths';
 	import FindBox from '#lib/map/FindBox.svelte';
 	import Icon, { type IconName } from '#lib/map/Icon.svelte';
 	import MapAbout from '#lib/map/MapAbout.svelte';
@@ -782,6 +783,8 @@
 			<span class="mono nx-status">
 				{sample.title} sample · read on {day(sample.gathered)}{status}
 			</span>
+			<!-- The game the three communities play across their borders (src/routes/map/crossings). -->
+			<a class="nx-link" href={resolve('/map/crossings')}>Crossings</a>
 		</div>
 		<ul
 			class="nx-keys"

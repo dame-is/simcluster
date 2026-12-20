@@ -1,0 +1,21 @@
+{
+	"lexicon": 1,
+	"id": "net.simcluster.optout",
+	"defs": {
+		"main": {
+			"type": "record",
+			"key": "tid",
+			"description": "Leave this account out of Crossings, the simcluster's game played across the Map's communities. While the account has any record of this kind, nothing it does counts for any team, and its earlier crossings are deleted. Deleting them all comes back in: from then on, what the account does counts again. Each opt-out is a new record, so that every change shows on the network. A public record in the account's own repo, not in a space, so the game's counter can see it.",
+			"record": {
+				"type": "object",
+				"required": ["createdAt"],
+				"properties": {
+					"createdAt": {
+						"type": "string",
+						"format": "datetime"
+					}
+				}
+			}
+		}
+	}
+}

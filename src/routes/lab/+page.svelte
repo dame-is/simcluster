@@ -161,7 +161,7 @@
 			title="Add yours"
 			action="Add yours"
 			button={false}
-			note="A prototype, a half-finished idea, a strange little page. Anything you made."
+			note="A prototype, a half-finished idea, a strange little page. Anything you made. During a Crossings season, upvotes from members of other Map communities lay planks on their bridge."
 		>
 			{#if store.me}
 				<form onsubmit={add}>

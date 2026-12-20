@@ -1,17 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { matcher, readCollections } from './collections.ts';
+import { matcher, OPTOUT, readCollections } from './collections.ts';
 import { addressOf } from './jetstream.ts';
 
 describe('readCollections', () => {
-	it('is Bluesky alone when unset', () => {
-		expect(readCollections(undefined)).toEqual(['app.bsky.*']);
-		expect(readCollections('  ')).toEqual(['app.bsky.*']);
+	it('is Bluesky, and the Crossings opt-out, when unset', () => {
+		expect(readCollections(undefined)).toEqual(['app.bsky.*', OPTOUT]);
+		expect(readCollections('  ')).toEqual(['app.bsky.*', OPTOUT]);
+	});
+
+	it('always keeps the Crossings opt-out, so nobody who left is counted', () => {
+		expect(readCollections('app.bsky.*,fm.teal.*')).toEqual(['app.bsky.*', 'fm.teal.*', OPTOUT]);
+		expect(readCollections('app.bsky.*,net.simcluster.*')).toEqual([
+			'app.bsky.*',
+			'net.simcluster.*'
+		]);
 	});
 
 	it('trims, drops repeats and sorts, so the same list reads the same', () => {
 		expect(readCollections(' fm.teal.* , app.bsky.*,fm.teal.*,sh.tangled.repo ')).toEqual([
 			'app.bsky.*',
 			'fm.teal.*',
+			OPTOUT,
 			'sh.tangled.repo'
 		]);
 	});
@@ -27,8 +36,8 @@ describe('readCollections', () => {
 		expect(() => readCollections('app.bsky.feed.*')).toThrow(/has to include/);
 		expect(
 			readCollections('app.bsky.feed.*,app.bsky.graph.follow,app.bsky.graph.block')
-		).toHaveLength(3);
-		expect(readCollections('app.bsky.graph.*,app.bsky.feed.post')).toHaveLength(2);
+		).toHaveLength(4);
+		expect(readCollections('app.bsky.graph.*,app.bsky.feed.post')).toHaveLength(3);
 	});
 });
 
