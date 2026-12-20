@@ -43,14 +43,13 @@
 		display: grid;
 		align-content: center;
 		justify-items: center;
-		gap: 5cqh;
 		padding: 0;
 		color: var(--text-primary);
 		background: var(--bg-elevated);
 		border: 1.5px solid var(--border-strong);
 		border-radius: var(--radius-card);
 		cursor: pointer;
-		--logo-size: 52cqw;
+		--logo-size: 54cqw;
 		transition:
 			background var(--motion-quick) var(--ease-soft),
 			opacity var(--motion-panel) var(--ease-soft);
@@ -66,7 +65,19 @@
 		outline-offset: 4px;
 	}
 
+	/*
+	 * Everything inside the tile is sized as a share of the tile, so the mark
+	 * and its name keep their proportions at any zoom and in either
+	 * arrangement. Those lengths have to be set on what is inside it: on the
+	 * tile itself they would be measured against the window, which is how the
+	 * name once stood 45px under the mark instead of 7.
+	 *
+	 * The space is small because the mark narrows to a point at its foot, and
+	 * the name's line has room of its own above its letters. With it the two
+	 * read as one thing, standing in the middle of the square.
+	 */
 	.name {
+		margin-top: 3cqh;
 		font-size: clamp(15px, 11cqw, 28px);
 		line-height: 1;
 	}
