@@ -1,6 +1,6 @@
 # simcluster
 
-The simcluster’s own site: ten rooms laid out on one grid. The home page is the floor, a canvas you can drag and zoom, where each room is a rectangle and each person who is around is a disc in the room they are in.
+The simcluster’s own site: eleven rooms laid out on one grid. The home page is the floor, a canvas you can drag and zoom, where each room is a rectangle and each person who is around is a disc in the room they are in.
 
 | Room        | What it is                                                                                 |
 | ----------- | ------------------------------------------------------------------------------------------ |
@@ -13,20 +13,24 @@ The simcluster’s own site: ten rooms laid out on one grid. The home page is th
 | Icebreakers | One question a day, answered by whoever feels like it.                                     |
 | Directory   | Every account in the cluster, searchable, with a page each.                                |
 | Whiteboard  | One big board to draw on, put sticky notes up and rub things out.                          |
+| Rainshare   | What members want made or need a hand with. Point your agent at one and send a PR.         |
 | Landmarks   | The cluster's own institutions, with a room each inside it.                                |
 
 Landmarks is a room with rooms inside it, one for each project the cluster has made its own: Top Chicken (the daily crown, every crown since it began), Norvid's museum (his art threads, hung as galleries you can walk through) and BiskBot (every site the bot has built, and who asked). Each is somebody else's project: the rooms read what it publishes and say whose it is. `docs/landmarks.md` has the details.
+
+Rainshare is the group's board on [Rainshare](https://rainshare.dev), kept in a space of its own so only members see it. A member asks for something they'd like made or need help with, and another member copies the prompt for their agent, says they're on it, and turns in the pull request. The same asks show on rainshare.dev to members signed in there with their groups, and the room links out to it for anything it doesn't do itself. `docs/atproto.md` has the details.
 
 There is also an About page, which says what the simcluster is, where the name came from, and how people become part of it.
 
 ## Status
 
-The site is connected to atproto. The rooms that keep what people write (chat, forum, lab, arcade, icebreakers, whiteboard) are for members of the group, and keep it in the group's rooms space, which was made on 20 December 2026. The Feed, the Map, the Directory and Landmarks are open to anyone. `docs/atproto.md` has the details.
+The site is connected to atproto. The rooms that keep what people write (chat, forum, lab, arcade, icebreakers, whiteboard) are for members of the group, and keep it in the group's rooms space, which was made on 20 December 2026. Rainshare is for members too, and keeps its asks in the group's Rainshare board space, made the same day. The Feed, the Map, the Directory and Landmarks are open to anyone. `docs/atproto.md` has the details.
 
 - **Sign-in** is atproto OAuth, in the browser, with any atproto account. The site never sees a password.
 - **Posting to Bluesky.** Signed in, the Post button in the bar opens a composer that counts, links, mentions and tags the way Bluesky does. A post can have up to four pictures with descriptions and content warnings, and a link card or an embedded post, feed, list or starter pack; several posts go out together as a thread. The composer can also reply, quote, edit a post within Bluesky's five-minute window, and delete; the Feed's Reply and Quote buttons and its "…" menu open it for those. Posts go into the person's own account. The sign-in screen has a box for the posting permission, which replying, quoting, editing and deleting from the Feed need too. It can be unticked, and then the site asks the first time someone posts or replies. Not yet tried with a real account, and Bluesky's handling of edits was read from its reference code, not confirmed in production. See [docs/atproto.md](docs/atproto.md#posting-to-bluesky).
 - **The group** is the Atmosphere Group `simcluster.canopy.site`. The Group page shows its profile and rules, and lets a signed-in person accept an invitation, confirm their membership or leave. Admins still run the group in Canopy's console.
 - **Who gets in.** For now the group takes members by invitation, and the first invitations go to every account with the simcluster or simfriends label in the Directory. Signing in ends on a screen that says where you stand: an invitation to accept, which writes your confirmation into your own account; no invitation yet, for a labelled account; or how to get one, for anyone else. A member who has confirmed goes straight in. `docs/atproto.md` maps every case.
+- **Rainshare**: for a member, asks, the notes that someone is on one, pull requests turned in, and comments are Rainshare's own records (`dev.rainshare.*`) in the group's Rainshare board space, in each member's own account. The room uses Rainshare's code for them, copied into `src/lib/rainshare/kit.js` by `scripts/vendor-rainshare-kit.mjs`. Members who signed in before the room was added are asked to sign in again, for the board's permission. Not yet tried with real accounts.
 - **Members only, except the Feed, Map, Directory and Landmarks.** Signed out, the floor shows the members' rooms locked, with a sign-in box beside it (on a phone, a Sign in button in the dock), and each of those rooms' pages says it is for members. Signed in but not a member, they point to the Group page. Who is around shows only to members, even in the open rooms. There is no demo mode and no sample content.
 - **The rooms**: for a member, chat lines, threads, Lab entries, votes, scores, answers, whiteboard drawings and notes, and presence are records in the group's rooms space (`net.simcluster.rooms`), kept in each member's own account. Only members can read the space; the group's host enforces that. An admin has to create the space once.
 - **Sign-in** follows Anisota's: a handle (with matching accounts listed as you type), then "Is this you?" with the server you are about to sign in at, then that server's own page. Someone without an account can make one at a host from the same box.
@@ -80,6 +84,7 @@ src/
     arcade/             the arcade, one folder per game
     directory/          the list, and [account]/ for each account's page
     landmarks/          the front, and top-chicken/ museum/ bisk/ inside it
+    rainshare/          the group's Rainshare board: the asks, one ask, asking
     about/              what the simcluster is
     group/              the group: profile, rules, your membership, members
     oauth/callback/     where signing in comes back to
@@ -97,6 +102,7 @@ src/
     directory/          the list built from the graph, the cards, and live Bluesky profiles
     feed/               the Feed: Jetstream, the timeline, posts, taking part (docs/feed.md)
     landmarks/          reading each landmark's posts and records, and their rooms
+    rainshare/          the Rainshare board's space, the board built from it, and Rainshare's kit
     relations/          following and blocking: how you and an account stand, and the buttons
     clients/            where Bluesky links open: the apps from Aturi's catalog, and the chooser
     ui/                 the bar, logo, room page frame, compose box, sign-in box, locked view, discs,
@@ -107,7 +113,8 @@ static/graph/           the saved graph the Map and Directory rooms read
 static/landmarks/       the snapshots the Landmarks rooms start from
 scripts/                the scripts that gathered and analysed that graph,
                         gather-landmarks.ts, which writes static/landmarks/,
-                        and build-palettes.mjs, which writes the palettes
+                        build-palettes.mjs, which writes the palettes,
+                        and vendor-rainshare-kit.mjs, which copies in Rainshare's kit
 ```
 
 Svelte 5 with runes, SvelteKit 3, TypeScript, d3 for pan and zoom. Imports from `src/lib` are written `#lib/…` with the file extension.

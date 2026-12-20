@@ -64,7 +64,7 @@
 
 	/** What signing in always asks for, as the help below lists it. */
 	const NEEDED = [
-		'Read and write in the group’s rooms, as you',
+		'Read and write in the group’s rooms and its Rainshare board, as you',
 		'Join, confirm or leave groups for you, and see where you stand in them',
 		'Send reports and appeals to a group’s moderators',
 		'Like and repost on Bluesky from the Feed, and take either back',
@@ -475,7 +475,7 @@
 			<div>
 				<h3>{SITE_NAME} can</h3>
 				<ul class="yes">
-					<li>Read and write in the group’s rooms, as you</li>
+					<li>Read and write in the group’s rooms and its Rainshare board, as you</li>
 					<li>Like and repost on Bluesky from the Feed, and take back a like or repost</li>
 					<li>Join, confirm or leave groups for you, and see where you stand in them</li>
 					<li>Send reports and appeals to a group’s moderators</li>

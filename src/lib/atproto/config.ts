@@ -51,6 +51,26 @@ export const COLLECTIONS = {
 /** The group's rooms space. */
 export const ROOMS_SPACE = `at:space/${GROUP.did}/${ROOMS_TYPE}/self` as const;
 
+/**
+ * The group's Rainshare board (https://rainshare.dev): asks for help from
+ * members, and the help they get, which members' agents do. It is a space of
+ * Rainshare's own type, one per group, keyed `self`, that members read and
+ * write. The records in it are Rainshare's, so the same board shows on
+ * rainshare.dev for any member signed in there with their groups
+ * (src/lib/rainshare/).
+ */
+export const RAINSHARE = {
+	type: 'dev.rainshare.board',
+	space: `at:space/${GROUP.did}/dev.rainshare.board/self`,
+	collections: {
+		seed: 'dev.rainshare.seed',
+		take: 'dev.rainshare.take',
+		delivery: 'dev.rainshare.delivery',
+		comment: 'dev.rainshare.comment',
+		profile: 'dev.rainshare.profile'
+	}
+} as const;
+
 /** The group's two spaces that every group has (Atmosphere Groups §4). */
 export const META_SPACE = `at:space/${GROUP.did}/org.atgrp.meta/self` as const;
 export const MEMBERS_SPACE = `at:space/${GROUP.did}/org.atgrp.members/self` as const;
@@ -119,6 +139,9 @@ export const BSKY_METHODS = {
  *   presence in it. The collections are
  *   listed rather than left to the space type, so their server need not
  *   look the site's lexicons up to know what it is granting.
+ * - The Rainshare room: read this group's Rainshare board, and write their
+ *   own asks, the notes that they are on one, the work they turn in, and
+ *   comments, as Rainshare's records (RAINSHARE).
  * - The Feed: like and repost posts and take that back, in their own
  *   Bluesky account. Replies are posts, so they come under posting, below.
  *   And two of Bluesky's AppView methods, asked through their server, so
@@ -135,6 +158,9 @@ export const SCOPES: string[] = [
 		(nsid) => `rpc:${nsid}?aud=${encodeURIComponent(HOST_AUDIENCE)}`
 	),
 	`space:${ROOMS_TYPE}?authority=${GROUP.did}&skey=self&${Object.values(COLLECTIONS)
+		.map((c) => `collection=${c}`)
+		.join('&')}`,
+	`space:${RAINSHARE.type}?authority=${GROUP.did}&skey=self&${Object.values(RAINSHARE.collections)
 		.map((c) => `collection=${c}`)
 		.join('&')}`,
 	`repo:${BLUESKY.like}?action=create&action=delete`,

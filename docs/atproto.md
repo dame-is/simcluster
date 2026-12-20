@@ -9,6 +9,7 @@ How signing in, the group and the shared rooms work, and what an admin has to se
 - **The rooms** (chat, forum, Lab, arcade scores, icebreaker answers, the whiteboard, and presence) are records in one space of the group: `at:space/did:plc:abqp36iodrdpajuied3h3spq/net.simcluster.rooms/self`. Each member's records live in their own repo, on their own server; the group's host decides who can read the space and who is in its writer set.
 - **Only members get into the rooms that keep things.** Signed out, the chat, forum, Lab, arcade, icebreakers and whiteboard show as locked: on the floor, in the header, and on each room's own page, each with a way to sign in. Signed in but not a member, they point to the group page to join or accept an invitation. A member gets into them once the rooms space exists. The lock is real: the group's host refuses to let anyone but members read the space. There is no demo or practice mode.
 - **Posting to Bluesky.** A signed-in person can write a Bluesky post or thread from the bar's Post button, with pictures, a link card or an embedded post, feed, list or starter pack. The site can also open the composer to reply to a post, quote one, or edit one of the person's own, and it can delete posts. Everything goes into their own account, like a post written in any other app. The permission is a box on the sign-in screen that they can untick; if they do, the composer asks the first time they post. See [Posting to Bluesky](#posting-to-bluesky).
+- **Rainshare** is the group's board on [Rainshare](https://rainshare.dev), in a second space of the group: `at:space/did:plc:abqp36iodrdpajuied3h3spq/dev.rainshare.board/self`. It holds Rainshare's own records, so the same asks show on rainshare.dev to members signed in there with their groups. Only members can read it. See [The Rainshare room](#the-rainshare-room).
 - **The Feed, the Map, the Directory and Landmarks are open to anyone.** They are drawn from public data (`static/graph/`, `static/landmarks/`, the posts the Directory's accounts are making (`docs/feed.md`), and what Bluesky and the landmarks' own bots publish), not from the group's space, so there is nothing in them to keep from visitors. They are listed in `OPEN_ROOMS` in `src/lib/rooms.ts`. Who is around (presence) is kept in the space, so visitors don't see it, even in these rooms.
 - **Following and blocking.** Anyone signed in, member or not, can follow, unfollow, block and unblock accounts on Bluesky from the Directory, from each account's page, and from the Map's panel for an account, and sees how they and that account stand: who follows whom, any block, and who they follow that follows the account too. See [Following and blocking](#following-and-blocking).
 - **Bluesky links open in the app the visitor picks**, bsky.app until they pick another. See [Where Bluesky links open](#where-bluesky-links-open).
@@ -67,7 +68,7 @@ Sign-in only works on that address. A Vercel branch alias such as `simcluster-gi
 
 1. **Your handle.** As they type, after a short pause and from two letters on, the box lists up to five matching accounts from Bluesky's public search (`app.bsky.actor.searchActorsTypeahead` at `public.api.bsky.app`). So Bluesky sees what is typed there, a little at a time. Accounts that have never used Bluesky can still sign in; they just are not listed.
 2. **Finding you…** On "Sign in", the site does the lookup that signing in itself does, with the OAuth library's own resolver: the handle to a DID (through `public.api.bsky.app`, because a browser cannot look up DNS), the DID document (from `plc.directory`, or from the account's domain for `did:web`), then the person's server's OAuth metadata, which names the server that will ask for their password.
-3. **Is this you?** Their name, picture and handle, then "What you're allowing": five ticked boxes that can't be unticked (the rooms, groups, reports to moderators, liking and reposting from the Feed, and following and blocking) and one that can, posting to Bluesky, which takes in replies from the Feed. Then a button that says where they are going: "Continue at bsky.social", or their own server's name. "Not you?" goes back. Only then does the page leave for their server. With the posting box ticked the sign-in asks for `POST_SCOPE`, and without it for `SCOPE` (both below). The box starts ticked unless the person unticked it the last time they signed in from this browser (`simcluster:ask-posting` in `localStorage`).
+3. **Is this you?** Their name, picture and handle, then "What you're allowing": five ticked boxes that can't be unticked (the rooms and the Rainshare board, groups, reports to moderators, liking and reposting from the Feed, and following and blocking) and one that can, posting to Bluesky, which takes in replies from the Feed. Then a button that says where they are going: "Continue at bsky.social", or their own server's name. "Not you?" goes back. Only then does the page leave for their server. With the posting box ticked the sign-in asks for `POST_SCOPE`, and without it for `SCOPE` (both below). The box starts ticked unless the person unticked it the last time they signed in from this browser (`simcluster:ask-posting` in `localStorage`).
 
 "Make an account" lists a few hosts that let someone make an account on their own sign-in page and come straight back signed in (OAuth's `prompt=create`). The list is in `src/lib/atproto/hosts.ts`; each host's metadata was checked for this in December 2026, and hosts change their rules, so it is worth checking again now and then. A new account is not a member, so it lands on the "how to join" side of the lock.
 
@@ -83,6 +84,7 @@ Each of these is shown to the person by their own server before they agree. The 
 - `include:org.atgrp.authParticipate`: the Atmosphere Groups permission set for taking part in a group. It covers reading groups' public info, writing and deleting their own confirmation of membership, receiving invites, and asking to join, cancelling, leaving, and the spec's `org.atgrp.mod.*` methods, as themselves. Their server has to be able to look up that permission set's lexicon to grant it.
 - Four `rpc:` permissions for the group host's own methods, at canopy.site only: `getGroup`, `listMembers`, `getActorInvites` and `declineInvite` (all `org.atgrp.internal.*`).
 - One `space:` permission for the rooms space only, with the rooms' collections listed by name, so their server does not need to look up the site's lexicons to grant it.
+- One more `space:` permission for the group's Rainshare board only (`dev.rainshare.board`, key `self`), with Rainshare's five collections listed by name the same way: `dev.rainshare.seed`, `take`, `delivery`, `comment` and `profile`.
 - `repo:app.bsky.feed.like` and `repo:app.bsky.feed.repost`, to create and delete: liking and reposting from the Feed, and taking either back. These go to the person's own Bluesky repo, not to the group's space.
 - Two `rpc:` permissions at Bluesky's AppView (`did:web:api.bsky.app#bsky_appview`) only: `app.bsky.feed.getPosts` and `app.bsky.feed.getPostThread`. The Feed reads posts through the person's own server with these, so it knows what they have liked and reposted, and whom they mute or block. If their server won't pass the calls on, the Feed reads the public API instead and asks them to sign in again before they like anything.
 - Two `repo:` permissions, `repo:app.bsky.graph.follow?action=create&action=delete` and the same for `app.bsky.graph.block`: making and deleting their own follows and blocks, not updating them.
@@ -90,7 +92,7 @@ Each of these is shown to the person by their own server before they agree. The 
 
 Bluesky publishes permission sets that cover follows and blocks (`app.bsky.authFullApp`, and `app.bsky.authManageModeration` for blocks), but each also grants things the site has no use for, such as rewriting Bluesky preferences, so the site asks for these two and the profile read one by one.
 
-If the list changes in a later version, people who signed in before are asked to sign in again. Adding the whiteboard's two collections was such a change.
+If the list changes in a later version, people who signed in before are asked to sign in again. Adding the whiteboard's two collections was such a change, and so was adding the Rainshare board.
 
 Posting to Bluesky needs two more, `POST_SCOPES` in the same file:
 
@@ -202,6 +204,53 @@ The checks in `records.ts` apply here as well: a stroke's points are held to the
 ### Moderation
 
 The group can label a record in the rooms space with a `com.atproto.label.record` of its own. A record labelled `!takedown` or `!hide` by the group is left out of the rooms. For the whiteboard, that takes the drawing's eraser strokes away with its ink. Labels from anyone else are ignored. There is no standard yet for taking a space label back, so a label stands until the group deletes it. Removing a member's access altogether happens at the group host.
+
+## The Rainshare room
+
+[Rainshare](https://rainshare.dev) is a board where people ask for things they'd like made, and others point their agents at them and send pull requests. It has boards for groups: a space of the type `dev.rainshare.board`, key `self`, that the group makes and whose members read and write. The Rainshare room is this group's board, inside the site.
+
+### The space
+
+It was made on 20 December 2026, with the same policy as the rooms space: members and admins read and write, and `publicRead` is false. To make it again, or for another group, an admin creates a space of the type `dev.rainshare.board` with the key `self` and that policy. Until it exists, or if a member can't read it, the room says the group has no board to open.
+
+Rainshare's repo has the space type's lexicon (`dev.rainshare.board`), which lists its collections, and publishes it when Rainshare is deployed. The site's sign-in names the collections anyway, as it does for the rooms, so a member's server need not look the lexicon up.
+
+### Records
+
+They are Rainshare's, not the site's, and the room makes them with Rainshare's own code: `src/lib/rainshare/kit.js`, a bundle Rainshare builds (`npm run build:kit` in Rainshare's repo) that `node scripts/vendor-rainshare-kit.mjs` copies in from a checkout beside this one. Its types are written by hand in `kit.d.ts`. So an ask made here is the same record an ask made on rainshare.dev would be, and the prompt the room gives an agent is the one Rainshare gives.
+
+| Collection               | What it holds                                                                                             |
+| ------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `dev.rainshare.seed`     | An ask: a title, what's wanted, where the work is, its size, and that it's the group's.                   |
+| `dev.rainshare.take`     | That someone's agent is on an ask, until a day they give.                                                 |
+| `dev.rainshare.delivery` | Work turned in: the link to a pull request.                                                               |
+| `dev.rainshare.comment`  | A comment on an ask.                                                                                      |
+| `dev.rainshare.profile`  | Rainshare's profile record. The room doesn't write it; it's in the scope because the space type lists it. |
+
+### What the room does
+
+`src/lib/rainshare/space.svelte.ts` reads the space the way `rooms.svelte.ts` reads the rooms: the writer set from the group's host, then each changed repo from its owner's server, every 20 seconds while the tab is visible. It is loaded only when a member first opens the room, and closed when they sign out. `board.ts` puts the board together from what was read (pure, with tests): each ask with its takes, turn-ins and comments, where it stands, and nothing the group has taken out.
+
+A member can:
+
+- ask, with a title, what they want in Markdown, a repository or issue it's about, and a size;
+- copy the prompt for their agent, or read it first. If Rainshare's checks flag the ask (words aimed at agents rather than people), the room says so, and copying it takes a second press, as on rainshare.dev;
+- say they're on it, for Rainshare's default of a day, and take that back;
+- turn in a pull request, and comment;
+- for their own ask: close it, reopen it, delete it, and say which turn-in did it.
+
+For anything else (sending an ask straight to an agent, the full asking form, settings), the room links to the ask, the group's board, or the asking form on rainshare.dev.
+
+### Moderation
+
+As in the rooms: the group labels a record in the board's space with a `com.atproto.label.record` of its own, `!takedown` or `!hide`, or labels a member's DID to take out everything they wrote. Labels from anyone else are ignored. `labelSpaces` in `org.atgrp.internal.getGroup` lists the board's space for the group's admins, so they can label there.
+
+### Not tried yet
+
+- None of it has been tried with real accounts: reading the board, writing an ask, a take, a turn-in or a comment, or whether members' servers grant the board's `space:` permission. The views were looked at in a browser with the space stood in for, and `board.ts` has unit tests.
+- Whether rainshare.dev shows asks made here, and the reverse, depends on both reading the same space with the same records, which they should, but that hasn't been seen.
+- The room reads the group's labels without asking for the label collection in its scope, as the rooms do. If a server ever refuses that, labels would stop being read and nothing would be taken out.
+- The kit is a copy. When Rainshare changes its records or its prompt, the copy has to be taken again.
 
 ## Following and blocking
 
@@ -338,6 +387,7 @@ Video, GIFs, the newer `app.bsky.embed.gallery` (up to 20 pictures; it is new, a
 - The whiteboard repaints every stroke in view on each frame of a pan or zoom. I have only tried it with a handful of strokes; a board with many thousands might want its ink drawn once into tiles.
 - I could not test sign-in, joining or the shared rooms end to end while building this: that needs a real account and the rooms space. Reading a space in the browser with the same library calls (writer set, full pull, incremental pull) was tested against the group's public meta space. The sign-in box was tested up to "Is this you?" with public accounts, without going on to sign in. Who sees which locked state, and which screen after signing in, has unit tests (`src/lib/atproto/access.test.ts`, `src/lib/atproto/arrival.test.ts`). The screens were looked at with the group's answers stood in for, but the member and not-a-member views have not been seen with a real account. The whiteboard was tried in a browser against a stand-in for the space that used the same record code (`records.ts`), not against a real server.
 - Posting, editing and deleting have not been tried with a real account. They were tested with unit tests (`post.test.ts`, `edit.test.ts`, `cid.test.ts` in `src/lib/bluesky/`, against a pretend server and real records) and in a browser with the account and its server faked. The faked server kept the records and worked out their CIDs the same way. In the browser: a two-post thread with three pictures (one 13 MB, saved at 814 KB), a description, two content warnings and an embedded post; a draft with pictures surviving a reload; a reply in a thread limited to followers; a quote with a picture on a phone; an edit, with an added link refused and a changed description saved; a delete; and a failed post tried again under the same keys. The sign-in screen was tested up to the request sent to the server, with and without the posting box ticked. A real server's answers, and whether Bluesky's AppView shows the edits, have not been seen.
+- Rainshare's records here can be read by rainshare.dev and any other tool a member signs in to with the board's permission, since that's what the space is for. Only members can sign in to it.
 - `npm audit` reports advisories in `zod` 3 and `minimatch`, which come in through the atproto packages and their build tooling. They cannot be updated without those packages moving first.
 
 ## Files
@@ -360,6 +410,13 @@ src/lib/atproto/
   tid.ts                         record keys
   rooms.svelte.ts                the shared rooms: polling, pulling, writing, presence
   names.svelte.ts                what to call an account
+src/lib/rainshare/
+  kit.js, kit.d.ts               Rainshare's code for its records and its prompt, copied in, and its types
+  board.ts                       the board from what was read; changing an ask (pure, tested)
+  space.svelte.ts                the Rainshare board's space: polling, pulling, writing
+  rainshare.svelte.ts            opening it for a member, closing it on signing out
+src/routes/rainshare/            the Rainshare room
+scripts/vendor-rainshare-kit.mjs copies kit.js in from a Rainshare checkout
 src/lib/bluesky/
   richtext.ts                    counting, finding mentions, links and tags, facets (pure, tested)
   embed.ts                       which link gets the card or embed, and the embed records (tested)

@@ -73,6 +73,9 @@ export function roomFacts(room: RoomId, db: Db, me: Me | null, now: number): str
 				`Last change ${timeAgo(last, now)}`
 			];
 		}
+		case 'rainshare':
+			// Its asks are in a space of its own, opened only on its page, so it says what it is for.
+			return ['What members want made or need a hand with', 'Point your agent at one'];
 		case 'landmarks':
 			return ['Top Chicken, Norvid’s museum and BiskBot', 'A room each, with their history'];
 	}

@@ -4,10 +4,10 @@
  * A room's place is a rectangle on the floor's grid, in cells: every room is
  * the same shape and they differ only in size. There are two arrangements.
  * The wide one gives the rooms sizes of their own. The tall one is for a
- * phone: the feed and the chat across the top, the hall, then six more two
- * abreast and three cells high, then the whiteboard and Landmarks across the
- * bottom, so the whole floor fits a phone's screen at a size that can be read
- * and pressed without zooming first. On the wide floor the feed and
+ * phone: the feed and the chat across the top, the hall, then eight more two
+ * abreast and three cells high, the whiteboard and Rainshare last of them, then
+ * Landmarks across the bottom, so the whole floor fits a phone's screen at a
+ * size that can be read and pressed without zooming first. On the wide floor the feed and
  * Landmarks stand at either end, full height. Add a room here and it shows up on the
  * floor and in the bar's list of places; it still needs its page under
  * src/routes/.
@@ -27,6 +27,7 @@ export type RoomId =
 	| 'map'
 	| 'directory'
 	| 'whiteboard'
+	| 'rainshare'
 	| 'landmarks';
 
 /** A rectangle on the floor's grid, in cells from the top left. */
@@ -43,7 +44,13 @@ export type Room = {
 	/** The room's colour, and the colour of what is written on it: tokens every palette sets (src/palettes.css). */
 	color: string;
 	on: string;
-	/** Whether what people do here is kept in the group’s rooms space (the Feed, Map, Directory and Landmarks read public data instead). */
+	/**
+	 * Whether what people do here is kept in the group’s rooms space (the
+	 * Feed, Map, Directory and Landmarks read public data instead). Rainshare
+	 * keeps its asks in a space of its own, the group’s Rainshare board
+	 * (src/lib/rainshare/), so it says false here and reports on that space
+	 * itself; it is still for members only, because it is not in OPEN_ROOMS.
+	 */
 	keeps: boolean;
 	wide: Cells;
 	tall: Cells;
@@ -96,7 +103,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-map)',
 		on: 'var(--on-room-map)',
 		keeps: false,
-		wide: { x: 25, y: 1, w: 9, h: 9 },
+		wide: { x: 25, y: 1, w: 9, h: 4 },
 		tall: { x: 7, y: 6, w: 4, h: 3 }
 	},
 	{
@@ -158,7 +165,20 @@ export const ROOMS: Room[] = [
 		on: 'var(--on-room-whiteboard)',
 		keeps: true,
 		wide: { x: 18, y: 10, w: 6, h: 6 },
-		tall: { x: 1, y: 18, w: 10, h: 3 }
+		tall: { x: 1, y: 18, w: 5, h: 3 }
+	},
+	{
+		id: 'rainshare',
+		name: 'Rainshare',
+		path: '/rainshare',
+		blurb:
+			'Things members want made or need a hand with. Point your agent at one and send a pull request.',
+		doing: 'helping',
+		color: 'var(--room-rainshare)',
+		on: 'var(--on-room-rainshare)',
+		keeps: false,
+		wide: { x: 25, y: 6, w: 9, h: 4 },
+		tall: { x: 7, y: 18, w: 4, h: 3 }
 	},
 	{
 		id: 'landmarks',
@@ -256,8 +276,9 @@ export function subroomForPath(pathname: string): Subroom | null {
  * are making, and what Bluesky and the projects publish), not from the
  * group's rooms space, so there is nothing in them to keep from visitors.
  * Every other room is for members, and the group's host enforces that by
- * letting nobody else read the space their writing is kept in. Listing a
- * room that keeps writing here does nothing.
+ * letting nobody else read the space their writing is kept in (for
+ * Rainshare, the group's Rainshare board). Listing a room that keeps writing
+ * here does nothing.
  */
 export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>([
 	'feed',

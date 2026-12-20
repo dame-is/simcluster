@@ -1,0 +1,182 @@
+import { describe, expect, it } from 'vitest';
+import { GROUP, RAINSHARE } from '#lib/atproto/config.ts';
+import { boardFrom, changed, httpLink, isOpen, type Raw } from './board.ts';
+import { LABEL, recordUri } from './kit.js';
+
+const NOW = Date.parse('2026-12-20T12:00:00Z');
+const ME = 'did:plc:me';
+const KAI = 'did:plc:kai';
+const C = RAINSHARE.collections;
+let n = 0;
+
+const at = (hoursAgo: number) => new Date(NOW - hoursAgo * 3600_000).toISOString();
+const uriOf = (raw: Raw) => recordUri(RAINSHARE.space, raw.repo, raw.collection, raw.rkey);
+const cid = () => `bafyreib${String(++n).padStart(4, '0')}`;
+
+function seed(
+	repo: string,
+	title: string,
+	hoursAgo: number,
+	more: Record<string, unknown> = {}
+): Raw {
+	return {
+		repo,
+		collection: C.seed,
+		rkey: `3seed${++n}`,
+		cid: cid(),
+		value: {
+			$type: C.seed,
+			title,
+			audience: { $type: `${C.seed}#group`, group: GROUP.did },
+			createdAt: at(hoursAgo),
+			...more
+		}
+	};
+}
+
+function about(collection: string, repo: string, of: Raw, more: Record<string, unknown> = {}): Raw {
+	return {
+		repo,
+		collection,
+		rkey: `3rec${++n}`,
+		cid: cid(),
+		value: {
+			$type: collection,
+			seed: { uri: uriOf(of), cid: of.cid },
+			createdAt: at(1),
+			...more
+		}
+	};
+}
+
+const label = (repo: string, uri: string, val = '!takedown', more = {}): Raw => ({
+	repo,
+	collection: LABEL,
+	rkey: `3lab${++n}`,
+	cid: cid(),
+	value: { $type: LABEL, uri, val, ...more }
+});
+
+describe('boardFrom', () => {
+	it('puts each ask together with what points at it, newest first', () => {
+		const older = seed(KAI, 'Fix the map’s zoom', 30);
+		const newer = seed(ME, 'A dark mode for the arcade', 2);
+		const take = about(C.take, KAI, newer, { until: at(-72) });
+		const comment = about(C.comment, KAI, older, { text: 'Which zoom?' });
+		const board = boardFrom([older, newer, take, comment], { viewer: ME, now: NOW });
+
+		expect(board.map((a) => a.value.title)).toEqual([
+			'A dark mode for the arcade',
+			'Fix the map’s zoom'
+		]);
+		expect(board[0].takes).toHaveLength(1);
+		expect(board[0].mine).toBe(true);
+		expect(board[0].id).toBe(`${ME}/${newer.rkey}`);
+		expect(board[0].uri).toBe(uriOf(newer));
+		expect(board[0].space).toBe(RAINSHARE.space);
+		expect(board[0].group?.did).toBe(GROUP.did);
+		expect(board[1].comments?.map((c) => c.value.text)).toEqual(['Which zoom?']);
+		expect(board[1].mine).toBe(false);
+	});
+
+	it('says where each ask stands', () => {
+		const open = seed(ME, 'Open', 5);
+		const onIt = seed(ME, 'On it', 4);
+		const turnedIn = seed(ME, 'Turned in', 3);
+		const closed = seed(ME, 'Closed', 2, { state: 'closed' });
+		const done = seed(ME, 'Done', 1, { state: 'sprouted' });
+		const board = boardFrom(
+			[
+				open,
+				onIt,
+				turnedIn,
+				closed,
+				done,
+				about(C.take, KAI, onIt, { until: at(-48) }),
+				about(C.delivery, KAI, turnedIn, { url: 'https://github.com/dame-is/simcluster/pull/1' })
+			],
+			{ viewer: ME, now: NOW }
+		);
+		const status = Object.fromEntries(board.map((a) => [a.value.title, a.status]));
+		expect(status).toEqual({
+			Open: 'open',
+			'On it': 'on-it',
+			'Turned in': 'turned-in',
+			Closed: 'closed',
+			Done: 'done'
+		});
+		expect(
+			board
+				.filter(isOpen)
+				.map((a) => a.value.title)
+				.sort()
+		).toEqual(['On it', 'Open', 'Turned in']);
+	});
+
+	it('leaves out what the group took down, and only the group’s own labels count', () => {
+		const spam = seed(KAI, 'Buy my thing', 3);
+		const fine = seed(KAI, 'A real ask', 2);
+		const troll = seed('did:plc:troll', 'Another', 1);
+		const board = boardFrom(
+			[
+				spam,
+				fine,
+				troll,
+				label(GROUP.did, uriOf(spam)),
+				label(GROUP.did, 'did:plc:troll', '!hide'),
+				label(ME, uriOf(fine)),
+				label(GROUP.did, uriOf(fine), '!takedown', { neg: true })
+			],
+			{ now: NOW }
+		);
+		expect(board.map((a) => a.value.title)).toEqual(['A real ask']);
+	});
+
+	it('leaves out records it can’t show', () => {
+		const ok = seed(KAI, 'Fine', 2);
+		const untitled = seed(KAI, '', 1);
+		const wrongType = { ...seed(KAI, 'Says it is a take', 1) };
+		wrongType.value = { ...(wrongType.value as object), $type: C.take };
+		const stray = about(C.comment, KAI, ok, { text: '' });
+		const board = boardFrom([ok, untitled, wrongType, stray], { now: NOW });
+		expect(board.map((a) => a.value.title)).toEqual(['Fine']);
+		expect(board[0].comments).toEqual([]);
+	});
+
+	it('never dates an ask later than now', () => {
+		const ahead = seed(KAI, 'From the future', -48);
+		expect(boardFrom([ahead], { now: NOW })[0].at).toBe(NOW);
+	});
+});
+
+describe('changed', () => {
+	const ask = () => boardFrom([seed(ME, 'Mine', 3)], { viewer: ME, now: NOW })[0];
+
+	it('closes an ask and keeps it the group’s, and when it was asked', () => {
+		const before = ask();
+		const after = changed(before, { state: 'closed' });
+		expect(after.state).toBe('closed');
+		expect(after.title).toBe('Mine');
+		expect(after.createdAt).toBe(before.value.createdAt);
+		expect(after.audience).toEqual({ $type: `${C.seed}#group`, group: GROUP.did });
+		expect(after.updatedAt).toBeTruthy();
+	});
+
+	it('reopens a closed ask', () => {
+		const closed = ask();
+		closed.value = changed(closed, { state: 'closed' });
+		expect(changed(closed, { state: 'open' }).state).toBeUndefined();
+	});
+});
+
+describe('httpLink', () => {
+	it('lets through only http and https', () => {
+		expect(httpLink('https://github.com/dame-is/simcluster/pull/2')).toBe(
+			'https://github.com/dame-is/simcluster/pull/2'
+		);
+		expect(httpLink('javascript:alert(1)')).toBeNull();
+		expect(httpLink('data:text/html,hi')).toBeNull();
+		expect(httpLink('not a link')).toBeNull();
+		expect(httpLink(42)).toBeNull();
+	});
+});

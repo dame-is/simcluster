@@ -24,6 +24,7 @@ type Main = {
 		| 'icebreakers'
 		| 'directory'
 		| 'whiteboard'
+		| 'rainshare'
 		| 'landmarks'
 		| l.UnknownString;
 	updatedAt: l.DatetimeString;
@@ -49,6 +50,7 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 				'icebreakers',
 				'directory',
 				'whiteboard',
+				'rainshare',
 				'landmarks'
 			];
 		}>({ maxLength: 64 }),
