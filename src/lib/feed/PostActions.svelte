@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { composer } from '#lib/bluesky/composer.svelte.ts';
 	import { actions } from './actions.svelte.ts';
 	import { client } from '#lib/clients/client.svelte.ts';
 	import { blueskyPost, bskyAppPost } from './links.ts';
@@ -8,19 +9,11 @@
 	/**
 	 * Reply, repost and like, with their counts, and a menu for opening the
 	 * post on Bluesky or copying its address. Signed out, pressing one brings
-	 * up the sign-in box; with a sign-in from before the Feed, the box to
-	 * sign in again.
+	 * up the sign-in box; with a sign-in from before the Feed, repost and
+	 * like bring up the box to sign in again. Reply opens the composer, which
+	 * asks for the posting permission itself if the sign-in lacks it.
 	 */
-	let {
-		view,
-		onreply,
-		replying = false
-	}: {
-		view: PostView;
-		/** Open or close the reply box under the post. */
-		onreply?: () => void;
-		replying?: boolean;
-	} = $props();
+	let { view }: { view: PostView } = $props();
 
 	const uid = $props.id();
 	let copied = $state(false);
@@ -31,6 +24,11 @@
 	const liked = $derived(!!view.viewer?.like);
 	const reposted = $derived(!!view.viewer?.repost);
 	const closed = $derived(!!view.viewer?.replyDisabled);
+
+	function reply() {
+		if (actions.standing === 'out') overlay.askToSignIn('reply');
+		else composer.reply(view.uri);
+	}
 
 	/** Whether the person can do this from here; if not, ask them to sign in (again). */
 	function ready(doing: string): boolean {
@@ -54,10 +52,10 @@
 	<button
 		class="act"
 		type="button"
-		aria-expanded={onreply ? replying : undefined}
+		aria-haspopup="dialog"
 		disabled={closed}
 		title={closed ? 'Replies are closed on this post' : 'Reply'}
-		onclick={() => ready('reply') && onreply?.()}
+		onclick={reply}
 	>
 		<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true">
 			<path

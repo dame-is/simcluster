@@ -86,6 +86,11 @@ class Posts {
 		if (view) this.views.set(uri, change(view));
 	}
 
+	/** A post the person has just deleted: shown as gone, as the AppView will soon have it. */
+	gone(uri: string) {
+		if (this.views.has(uri)) this.views.set(uri, null);
+	}
+
 	#ask(uris: string[], again: boolean) {
 		for (const uri of uris) {
 			if (this.#queued.has(uri) || (!again && this.views.has(uri))) continue;

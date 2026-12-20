@@ -3,6 +3,7 @@
 	import { untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { account } from '#lib/atproto/account.svelte.ts';
+	import { composer } from '#lib/bluesky/composer.svelte.ts';
 	import { getThread } from './appview.ts';
 	import { blueskyPost, postHref } from './links.ts';
 	import { decide } from './moderation.ts';
@@ -28,7 +29,7 @@
 	let focus = $state<string | null>(null);
 	let above = $state<(string | 'gap')[]>([]);
 	let below = $state<{ uri: string; under: string[]; more: number }[]>([]);
-	/** Replies the person has written on this page, shown first until the AppView has them. */
+	/** Replies the person has written to this post, shown first until the AppView has them. */
 	let mine = $state<string[]>([]);
 	let problem = $state('');
 
@@ -111,9 +112,13 @@
 
 	const visible = (v: PostView | null): v is PostView => !!v && !decide(v, signedIn).hide;
 
-	function replied(reply: PostView) {
-		mine = [reply.uri, ...mine];
-	}
+	// A reply to this post, sent from the composer (sent.ts puts its view in `posts`).
+	$effect(() =>
+		composer.listen((sent) => {
+			if (sent.kind !== 'posted' || sent.intent.kind !== 'reply' || !sent.posts.length) return;
+			if (sent.intent.uri === focus) mine = [sent.posts[0].uri, ...mine];
+		})
+	);
 
 	const replies = $derived<Reply[]>(
 		below
@@ -197,7 +202,7 @@
 				</ol>
 			{/if}
 
-			<PostCard view={main} variant="focus" onreplied={replied} />
+			<PostCard view={main} variant="focus" />
 
 			{#if written.length || replies.length}
 				<h2 class="sr-only">Replies</h2>

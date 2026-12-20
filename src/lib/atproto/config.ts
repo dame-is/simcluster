@@ -75,13 +75,12 @@ export const APPVIEW_AUDIENCE = 'did:web:api.bsky.app#bsky_appview';
 export const APPVIEW_METHODS = ['app.bsky.feed.getPosts', 'app.bsky.feed.getPostThread'] as const;
 
 /**
- * The Bluesky records the Feed room writes for a person: likes, reposts,
- * and replies. Replies are posts, so they need posting allowed (POST_SCOPES).
+ * The Bluesky records the Feed room writes for a person: likes and reposts.
+ * Its replies are written by the composer, under posting (POST_SCOPES).
  */
 export const BLUESKY = {
 	like: 'app.bsky.feed.like',
-	repost: 'app.bsky.feed.repost',
-	post: 'app.bsky.feed.post'
+	repost: 'app.bsky.feed.repost'
 } as const;
 
 /** The spec's methods a person calls as themselves, with service auth. */
@@ -152,7 +151,7 @@ export const SCOPE = SCOPES.join(' ');
  * Posting to Bluesky, which signing in asks for only when the person leaves
  * it ticked on the sign-in screen. Otherwise, the first time they post or
  * reply from the site they are sent to their server once more to allow it
- * (src/lib/bluesky/, and the Feed's reply box). Either way it is:
+ * (src/lib/bluesky/). Either way it is:
  *
  * - `repo:app.bsky.feed.post`: make posts and replies, and edit or delete
  *   the person's posts (any of them, not only those made here). Likes,

@@ -61,8 +61,9 @@ This is not all of Bluesky's moderation. The room does not read the person's mod
 ## Taking part
 
 - **Like and repost** write an `app.bsky.feed.like` or `app.bsky.feed.repost` record to the person's own repo. The button changes at once and changes back if their server says no. Pressing it again deletes the record.
-- **Reply** writes an `app.bsky.feed.post` with the right root and parent. Links, @handles and #tags are made live the way Bluesky's app makes them; a handle is looked up in the Directory first, then on Bluesky's public API. The language is taken from the browser. A reply is text only, up to 300 characters (counted as Bluesky counts them).
-- The scopes this needs are listed in `docs/atproto.md`. Adding them means everyone who signed in before the Feed existed is asked to sign in again the next time they come. A reply is a post, so it needs posting allowed: a box on the sign-in screen that the person can untick. Without it, pressing Reply shows a line saying so and a button to allow it at their host.
+- **Reply** opens the site's composer on that post (`composer.reply`, see "Posting to Bluesky" in `docs/atproto.md`), so a reply can have pictures, a link card or an embedded post, can go on as a thread, and is kept as a draft until it is sent. Signed out, it brings up the sign-in box instead.
+- What the composer sends shows here before the AppView has it (`src/lib/feed/sent.ts`). A reply appears first under the post on its thread page and the post's reply count goes up by one; then both are read again from the AppView, which is what brings a reply's pictures or card, since the record only points at them. Deleting the reply from the composer's panel takes it away and the count back down. Editing a post changes its words in place.
+- The scopes this needs are listed in `docs/atproto.md`. Adding them means everyone who signed in before the Feed existed is asked to sign in again the next time they come. A reply is a post, so it needs posting allowed: a box on the sign-in screen that the person can untick. Without it, the composer says so and offers to allow it at their host.
 - None of this has been tried with a real account yet. The calls follow the documented record types and the same OAuth session the rooms use, but the first real like, repost and reply are still to come.
 
 ## What it costs a visitor
@@ -74,7 +75,7 @@ This is not all of Bluesky's moderation. The room does not read the person's mod
 ## Not yet
 
 - **Everything else people post.** The same Jetstream connection can carry any collection. In an hour of testing these accounts wrote records in about 45 collections besides Bluesky's: music scrobbles, livestreams, code, photos and more. Adding a collection to the filter is a one-line change. Drawing each kind of record well is the real work.
-- Quotes, pictures in a reply, and deleting a reply, from the Feed. The composer (`src/lib/bluesky/`, see `docs/atproto.md`) does all three, but the Feed doesn't open it yet. Video, and notifications.
+- Quoting a post, and editing or deleting a reply once the composer's panel is closed. The composer can do both (`composer.quote`, `composer.edit`), but the Feed has no buttons for them yet. Video, and notifications.
 - History older than Jetstream's day and a half would need something that keeps posts, such as a feed generator, and that means a server.
 
 ## Files
@@ -87,13 +88,14 @@ src/lib/feed/
   feed.svelte.ts                   the room's state: the stream, the choices, new posts
   appview.ts, posts.svelte.ts      reading posts and threads from the AppView
   moderation.ts                    which labels hide or cover what (tested)
-  richtext.ts                      facets: drawing them, and making them for a reply (tested)
-  actions.svelte.ts                like, repost and reply
+  richtext.ts                      facets, drawn as links, mentions and tags (tested)
+  actions.svelte.ts                like and repost
+  sent.ts                          what the composer sent, shown before the AppView has it (tested)
   links.ts                         addresses for posts, here and on Bluesky
   FeedRoom.svelte                  starting and stopping the stream, and the layout
   FeedList.svelte, FeedSide.svelte the timeline and the column beside it
   FeedChoose.svelte                the choices, beside the feed or on the phone's sheet
-  PostCard.svelte, PostText.svelte, PostEmbed.svelte, PostActions.svelte, ReplyBox.svelte
+  PostCard.svelte, PostText.svelte, PostEmbed.svelte, PostActions.svelte
   Thread.svelte                    one post, what it answers, and its replies
   Overlays.svelte, overlay.svelte.ts   pictures at full size, and the sign-in box
 ```

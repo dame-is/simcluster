@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detect, facetsFor, graphemes, segments, shortLink, webLink } from './richtext.ts';
+import { segments, shortLink, webLink } from './richtext.ts';
 import type { Facet } from './types.ts';
 
 const bytes = (s: string) => new TextEncoder().encode(s).length;
@@ -84,54 +84,7 @@ describe('segments', () => {
 	});
 });
 
-describe('detect', () => {
-	it('finds links with a scheme, and trims what follows them', () => {
-		const text = 'see https://example.com/a?b=c. And (https://x.test/y)';
-		const found = detect(text).filter((f) => f.kind === 'link');
-		expect(found.map((f) => f.kind === 'link' && f.url)).toEqual([
-			'https://example.com/a?b=c',
-			'https://x.test/y'
-		]);
-		const [first] = found;
-		expect(new TextEncoder().encode(text).subarray(first.start, first.end)).toEqual(
-			new TextEncoder().encode('https://example.com/a?b=c')
-		);
-	});
-
-	it('does not take a word with a dot in it for a link', () => {
-		expect(detect('read file.txt or e.g. this')).toEqual([]);
-	});
-
-	it('finds mentions by handle, and tags that are more than a number', () => {
-		const text = 'hi @Alice.bsky.social, #first #1 #two!';
-		expect(
-			detect(text).map((f) => (f.kind === 'mention' ? f.handle : f.kind === 'tag' ? f.tag : f.url))
-		).toEqual(['alice.bsky.social', 'first', 'two']);
-	});
-
-	it('counts bytes after emoji', () => {
-		const text = '🌀 @a.test';
-		const [mention] = detect(text);
-		expect(mention).toMatchObject({ kind: 'mention', start: 5, end: 12 });
-	});
-
-	it('makes facets, and drops mentions whose handle was not found', () => {
-		const found = detect('@a.test @b.test https://x.test');
-		const facets = facetsFor(found, new Map([['a.test', 'did:plc:a']]));
-		expect(facets.map((f) => f.features[0].$type)).toEqual([
-			'app.bsky.richtext.facet#mention',
-			'app.bsky.richtext.facet#link'
-		]);
-	});
-});
-
-describe('graphemes and links', () => {
-	it('counts what a reader sees as one character', () => {
-		expect(graphemes('abc')).toBe(3);
-		expect(graphemes('👩‍👩‍👧')).toBe(1);
-		expect(graphemes('café')).toBe(4);
-	});
-
+describe('short links', () => {
 	it('writes a link short, without its scheme', () => {
 		expect(shortLink('https://www.example.com/a')).toBe('example.com/a');
 		expect(shortLink('https://example.com/a-very-long-path-that-goes-on-and-on', 20)).toBe(
