@@ -5,13 +5,13 @@
 		make the S and the C drawn heavier, so the letters still read where a tab
 		gets 32 pixels. At 16 they do not, and it is three colours and their accounts.
 		A tab cannot see the page's palette, so the colours are written out here: the
-		triadic palette's first three inks and its text colour, light and dark,
+		default palette's first three inks and its text colour, light and dark,
 		following the browser. src/lib/ui/logo.test.ts fails if the shapes or the
 		colours drift from the mark or from src/palettes.css.
 	-->
 	<style>
-		.a{fill:#6047d0}.b{fill:#b34800}.c{fill:#007f5b}.tie{stroke:#151423}
-		@media (prefers-color-scheme:dark){.a{fill:#8e82ff}.b{fill:#f96d1a}.c{fill:#00b784}.tie{stroke:#ececf5}}
+		.a{fill:#1c54cf}.b{fill:#d9006d}.c{fill:#ae8600}.tie{stroke:#1f1400}
+		@media (prefers-color-scheme:dark){.a{fill:#588fff}.b{fill:#ff5c96}.c{fill:#f2bd00}.tie{stroke:#f3ecdd}}
 	</style>
 	<mask id="graph" maskUnits="userSpaceOnUse" x="5" y="5" width="88" height="88">
 		<rect x="5" y="5" width="88" height="88" fill="white"/>

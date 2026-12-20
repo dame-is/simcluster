@@ -24,7 +24,14 @@ type Main = {
 	 */
 	theme?: 'system' | 'light' | 'dark' | l.UnknownString;
 	palette?:
-		'triadic' | 'complementary' | 'analogous' | 'mono' | 'grayscale' | 'contrast' | l.UnknownString;
+		| 'riso'
+		| 'triadic'
+		| 'complementary'
+		| 'analogous'
+		| 'mono'
+		| 'grayscale'
+		| 'contrast'
+		| l.UnknownString;
 
 	/**
 	 * The app links to Bluesky profiles and posts open in: an id from Aturi's catalog of Atmosphere apps (@aturi.to/waypoints), or 'ask' to be asked each time. Missing: nothing picked here, so the person's to.aturi.client.declaration decides, or the site asks.
@@ -51,7 +58,15 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 		palette: /*#__PURE__*/ l.optional(
 			/*#__PURE__*/ l.string<{
 				maxLength: 64;
-				knownValues: ['triadic', 'complementary', 'analogous', 'mono', 'grayscale', 'contrast'];
+				knownValues: [
+					'riso',
+					'triadic',
+					'complementary',
+					'analogous',
+					'mono',
+					'grayscale',
+					'contrast'
+				];
 			}>({ maxLength: 64 })
 		),
 		blueskyClient: /*#__PURE__*/ l.optional(
