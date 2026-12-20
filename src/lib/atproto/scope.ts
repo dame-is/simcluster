@@ -1,12 +1,12 @@
 /**
  * Reading what a sign-in was granted. A person's server answers each sign-in
  * with the scopes it granted (https://atproto.com/specs/permission), and the
- * site asks that answer two questions: may this sign-in make, edit and
- * delete Bluesky posts? And may it publish the person's Aturi declaration?
- * Pure, so it can be tested.
+ * site asks that answer three questions: may this sign-in make, edit and
+ * delete Bluesky posts? May it publish the person's Aturi declaration? And
+ * may it opt them out of Crossings, and back in? Pure, so it can be tested.
  */
 
-import { DECLARATION } from './config.ts';
+import { DECLARATION, OPTOUT } from './config.ts';
 
 const POST = 'app.bsky.feed.post';
 
@@ -64,3 +64,7 @@ export const grantsPosting = (granted: string | null | undefined) =>
 /** Whether a sign-in may publish the person's Aturi declaration: make it, and replace it. */
 export const grantsDeclaring = (granted: string | null | undefined) =>
 	grants(granted, 'create', DECLARATION) && grants(granted, 'update', DECLARATION);
+
+/** Whether a sign-in may opt the person out of Crossings and back in: make the record, and delete it. */
+export const grantsOptingOut = (granted: string | null | undefined) =>
+	grants(granted, 'create', OPTOUT) && grants(granted, 'delete', OPTOUT);

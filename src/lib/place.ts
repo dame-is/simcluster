@@ -50,7 +50,8 @@ const INSIDE: Partial<Record<Room['id'], string>> = {
 	polls: 'All polls',
 	arcade: 'All games',
 	directory: 'Everyone',
-	icebreakers: 'Today’s question'
+	icebreakers: 'Today’s question',
+	map: 'The map'
 };
 
 /**

@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { PREFERRED_CLIENTS_NSID } from '#lib/clients/preferred-clients.ts';
-import { ALL_SCOPE, DECLARATION, DECLARE_SCOPES, POST_SCOPE, SCOPE, SCOPES } from './config.ts';
-import { grants, grantsDeclaring, grantsPosting } from './scope.ts';
+import {
+	ALL_SCOPE,
+	DECLARATION,
+	DECLARE_SCOPES,
+	OPTOUT,
+	OPTOUT_SCOPES,
+	POST_SCOPE,
+	SCOPE,
+	SCOPES
+} from './config.ts';
+import { grants, grantsDeclaring, grantsOptingOut, grantsPosting } from './scope.ts';
 
 describe('grants', () => {
 	it('reads both ways of writing a repo permission', () => {
@@ -73,5 +82,25 @@ describe('the declaration permission', () => {
 		for (const scope of DECLARE_SCOPES) expect(all).toContain(scope);
 		expect(SCOPE).not.toContain(DECLARATION);
 		expect(POST_SCOPE).not.toContain(DECLARATION);
+	});
+});
+
+describe('the Crossings opt-out permission', () => {
+	it('is yes for what opting out asks for, and no without it', () => {
+		expect(grantsOptingOut([SCOPE, ...OPTOUT_SCOPES].join(' '))).toBe(true);
+		expect(grantsOptingOut([SCOPE, ...DECLARE_SCOPES].join(' '))).toBe(false);
+		expect(grantsOptingOut(`atproto repo:${OPTOUT}?action=create`)).toBe(false);
+	});
+
+	it('is in the client metadata, and never in signing in', () => {
+		const all = ALL_SCOPE.split(' ');
+		for (const scope of OPTOUT_SCOPES) expect(all).toContain(scope);
+		expect(SCOPE).not.toContain(OPTOUT);
+		expect(POST_SCOPE).not.toContain(OPTOUT);
+	});
+
+	it('names the record the consumer watches for', async () => {
+		const { OPTOUT: watched } = await import('../../../consumer/lib/collections.ts');
+		expect(OPTOUT).toBe(watched);
 	});
 });

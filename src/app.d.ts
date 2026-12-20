@@ -11,6 +11,9 @@ declare global {
 
 	/** The site's own origin, fixed when it is built, or null when it was not known (vite.config.ts). */
 	const __SITE_ORIGIN__: string | null;
+
+	/** The Supabase project the Crossings board is read from, with its public key, or null (vite.config.ts). */
+	const __SUPABASE__: { url: string; key: string } | null;
 }
 
 export {};

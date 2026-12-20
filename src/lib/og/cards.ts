@@ -178,8 +178,35 @@ const PAGE_CARDS: Card[] = [
 	}
 ];
 
+/** Crossings, the game on the Map (src/routes/map/crossings), drawn on the map's own scene. */
+const CROSSINGS_LINE =
+	'A game the three communities on the Map play by talking across their borders. Replies back and forth, and new mutual follows, lay planks on the bridges between them.';
+
+const CROSSINGS_CARD: Card = {
+	path: '/map/crossings',
+	image: 'map-crossings',
+	name: 'Crossings',
+	line: CROSSINGS_LINE,
+	title: titled('Crossings'),
+	description: CROSSINGS_LINE,
+	alt: `Crossings, a game in the Map room on the ${SITE_NAME} site. ${CROSSINGS_LINE}`,
+	within: 'Map',
+	room: 'map',
+	ink: 'room-map',
+	on: 'on-room-map',
+	scene: 'map',
+	open: OPEN_ROOMS.has('map')
+};
+
 /** Every page with a card that does not depend on who it is about, Home first. */
-export const CARDS: Card[] = [HOME_CARD, ...ROOM_CARDS, ...SUB_CARDS, ...GAME_CARDS, ...PAGE_CARDS];
+export const CARDS: Card[] = [
+	HOME_CARD,
+	...ROOM_CARDS,
+	...SUB_CARDS,
+	...GAME_CARDS,
+	CROSSINGS_CARD,
+	...PAGE_CARDS
+];
 
 /**
  * Pages that are left without a card on purpose: a link to one of them

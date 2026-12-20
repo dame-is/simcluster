@@ -14,8 +14,16 @@ import type { BrowserOAuthClient, OAuthSession } from '@atproto/oauth-client-bro
 import { goto } from '$app/navigation';
 import { profiles, wantProfiles } from '#lib/directory/profiles.svelte.ts';
 import { CALLBACK_PATH, isLoopback, webClientMetadata } from './client-metadata.ts';
-import { ALL_SCOPE, DECLARE_SCOPES, POST_SCOPE, POST_SCOPES, SCOPE, SCOPES } from './config.ts';
-import { grantsDeclaring, grantsPosting } from './scope.ts';
+import {
+	ALL_SCOPE,
+	DECLARE_SCOPES,
+	OPTOUT_SCOPES,
+	POST_SCOPE,
+	POST_SCOPES,
+	SCOPE,
+	SCOPES
+} from './config.ts';
+import { grantsDeclaring, grantsOptingOut, grantsPosting } from './scope.ts';
 
 /** This browser's signed-in account, and the permissions asked for when it signed in. */
 const KEY = 'simcluster:account';
@@ -31,13 +39,14 @@ type Kept = { did: string; scope: string };
 
 /**
  * Set while this tab is away at the person's server having asked for
- * posting (signing in with it, or allowing it later), or for publishing
- * their Aturi declaration, so that the page knows what it asked for when it
- * comes back. In this tab only: it lasts the trip there and back, and no
+ * posting (signing in with it, or allowing it later), for publishing
+ * their Aturi declaration, or for opting out of Crossings, so that the page
+ * knows what it asked for when it comes back. In this tab only: it lasts the trip there and back, and no
  * longer.
  */
 const ASKING_POST = 'simcluster:asking-post';
 const ASKING_DECLARE = 'simcluster:asking-declare';
+const ASKING_OPTOUT = 'simcluster:asking-optout';
 
 function asking(key: string, set?: boolean): boolean {
 	try {
@@ -132,6 +141,8 @@ class Account {
 	posting = $state<Posting>('unknown');
 	/** Whether this sign-in may publish the person's Aturi declaration (src/lib/clients/declaration.svelte.ts). */
 	declaring = $state<Posting>('unknown');
+	/** Whether this sign-in may opt the person out of Crossings and back in (src/lib/crossings/optout.svelte.ts). */
+	optingOut = $state<Posting>('unknown');
 	/** True once a sign-in has just finished here, until the page has said where they stand (src/lib/ui/Arrival.svelte). */
 	arrived = $state(false);
 
@@ -197,8 +208,10 @@ class Account {
 		const returning = location.pathname === CALLBACK_PATH;
 		const askedToPost = returning && asking(ASKING_POST);
 		const askedToDeclare = returning && asking(ASKING_DECLARE);
+		const askedToOptOut = returning && asking(ASKING_OPTOUT);
 		asking(ASKING_POST, false);
 		asking(ASKING_DECLARE, false);
+		asking(ASKING_OPTOUT, false);
 		if (!this.mode || (!kept && !returning)) {
 			this.status = 'out';
 			if (returning) await goto('/', { replaceState: true });
@@ -209,7 +222,11 @@ class Account {
 			const result = await client.init();
 			if (result) {
 				const scope = result.state === undefined ? (kept?.scope ?? '') : SCOPE;
-				this.#use(result.session, scope, { post: askedToPost, declare: askedToDeclare });
+				this.#use(result.session, scope, {
+					post: askedToPost,
+					declare: askedToDeclare,
+					optOut: askedToOptOut
+				});
 				if (result.state !== undefined) {
 					this.arrived = true;
 					await goto(backTo(result.state), { replaceState: true });
@@ -229,7 +246,11 @@ class Account {
 		}
 	}
 
-	#use(session: OAuthSession, scope: string, asked = { post: false, declare: false }) {
+	#use(
+		session: OAuthSession,
+		scope: string,
+		asked = { post: false, declare: false, optOut: false }
+	) {
 		this.session = session;
 		this.did = session.did;
 		this.status = 'in';
@@ -237,6 +258,7 @@ class Account {
 		this.stale = scope !== SCOPE;
 		this.posting = 'unknown';
 		this.declaring = 'unknown';
+		this.optingOut = 'unknown';
 		writeKept({ did: session.did, scope });
 		wantProfiles([session.did]);
 		// What the server granted, as it said when it signed them in.
@@ -246,6 +268,7 @@ class Account {
 				// Just back from allowing it: if the scope reads as no, let the server decide.
 				this.posting = grantsPosting(info.scope) ? 'yes' : asked.post ? 'unknown' : 'no';
 				this.declaring = grantsDeclaring(info.scope) ? 'yes' : asked.declare ? 'unknown' : 'no';
+				this.optingOut = grantsOptingOut(info.scope) ? 'yes' : asked.optOut ? 'unknown' : 'no';
 			},
 			() => {}
 		);
@@ -258,6 +281,7 @@ class Account {
 		this.stale = false;
 		this.posting = 'unknown';
 		this.declaring = 'unknown';
+		this.optingOut = 'unknown';
 		this.arrived = false;
 		writeKept(null);
 	}
@@ -339,15 +363,28 @@ class Account {
 	}
 
 	/**
+	 * The same, to let the site opt the person out of Crossings and back in:
+	 * make or delete the one record that says so. They come back to the page
+	 * they were on.
+	 */
+	allowOptingOut() {
+		const who = this.handle ?? this.did;
+		if (!who) return;
+		asking(ASKING_OPTOUT, true);
+		return this.#go(who, { scope: this.#scopeWith('optout') });
+	}
+
+	/**
 	 * What to ask for when allowing one more thing: everything signing in
 	 * asks for, what this sign-in already has, and the new thing. Asking
 	 * again without what it has would take that away.
 	 */
-	#scopeWith(more: 'post' | 'declare'): string {
+	#scopeWith(more: 'post' | 'declare' | 'optout'): string {
 		return [
 			...SCOPES,
 			...(more === 'post' || this.posting === 'yes' ? POST_SCOPES : []),
-			...(more === 'declare' || this.declaring === 'yes' ? DECLARE_SCOPES : [])
+			...(more === 'declare' || this.declaring === 'yes' ? DECLARE_SCOPES : []),
+			...(more === 'optout' || this.optingOut === 'yes' ? OPTOUT_SCOPES : [])
 		].join(' ');
 	}
 
@@ -359,6 +396,11 @@ class Account {
 	/** The server refused to write the declaration: this sign-in may not after all. */
 	cannotDeclare() {
 		this.declaring = 'no';
+	}
+
+	/** The server refused to make or delete the opt-out: this sign-in may not after all. */
+	cannotOptOut() {
+		this.optingOut = 'no';
 	}
 
 	async #go(input: string, options: { prompt?: 'create'; scope?: string }) {
@@ -384,6 +426,7 @@ class Account {
 		} catch (e) {
 			asking(ASKING_POST, false);
 			asking(ASKING_DECLARE, false);
+			asking(ASKING_OPTOUT, false);
 			// Back from the sign-in page with the browser's back button: nothing went wrong.
 			if (e instanceof Error && e.message === 'User navigated back') return;
 			console.warn('Sign-in', e);

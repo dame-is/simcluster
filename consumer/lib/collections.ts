@@ -8,9 +8,17 @@
  * Jetstream is given the list and sends nothing else (account and identity
  * events still come), and the consumer checks each record against it too.
  * The list in use is logged in simcluster.coverage whenever it changes.
+ *
+ * One collection is always kept, whatever the setting: OPTOUT, the record
+ * someone writes in their own repo to leave Crossings (docs/crossings.md).
+ * Leaving it out of the setting by mistake would mean ignoring people who
+ * asked not to be counted.
  */
 
 import { BLOCK, FOLLOW } from './parse.ts';
+
+/** The record that takes an account out of Crossings (lexicons/net/simcluster/optout.json). */
+export const OPTOUT = 'net.simcluster.optout';
 
 export const DEFAULT_COLLECTIONS = ['app.bsky.*'];
 
@@ -19,15 +27,15 @@ const PATTERN = /^[a-zA-Z][a-zA-Z0-9-]*(\.[a-zA-Z0-9-]+)+(\.\*)?$|^[a-zA-Z][a-zA
 
 /** The list from the setting: trimmed, checked, without repeats, sorted (so the same list logs the same). */
 export function readCollections(raw: string | undefined): string[] {
-	if (raw === undefined || raw.trim() === '') return [...DEFAULT_COLLECTIONS];
-	const list = [
-		...new Set(
-			raw
-				.split(',')
-				.map((s) => s.trim())
-				.filter(Boolean)
-		)
-	].sort();
+	const given =
+		raw === undefined || raw.trim() === ''
+			? DEFAULT_COLLECTIONS
+			: raw
+					.split(',')
+					.map((s) => s.trim())
+					.filter(Boolean);
+	const named = [...new Set(given)];
+	const list = (matcher(named)(OPTOUT) ? named : [...named, OPTOUT]).sort();
 	for (const name of list) {
 		if (!PATTERN.test(name)) {
 			throw new Error(

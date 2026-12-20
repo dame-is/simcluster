@@ -228,10 +228,26 @@ export const DECLARATION = 'to.aturi.client.declaration';
 export const DECLARE_SCOPES: string[] = [`repo:${DECLARATION}?action=create&action=update`];
 
 /**
+ * Opting out of Crossings, the game on the Map (src/lib/crossings,
+ * docs/crossings.md): a public record in a person's own repo that the
+ * consumer watches for. Making one opts them out; deleting every one opts
+ * them back in.
+ */
+export const OPTOUT = `${NS}.optout`;
+
+/**
+ * Making and deleting those records. Never part of signing in. The site
+ * asks for it the first time someone presses the button on the Crossings
+ * page, sending them to their server once more, with whatever else this
+ * sign-in already has.
+ */
+export const OPTOUT_SCOPES: string[] = [`repo:${OPTOUT}?action=create&action=delete`];
+
+/**
  * Everything the site may ask for, as its client metadata declares it. A
  * sign-in may ask for less than this, never for more.
  */
-export const ALL_SCOPE = [...SCOPES, ...POST_SCOPES, ...DECLARE_SCOPES].join(' ');
+export const ALL_SCOPE = [...SCOPES, ...POST_SCOPES, ...DECLARE_SCOPES, ...OPTOUT_SCOPES].join(' ');
 
 /** The places a person can be, as presence records name them. */
 export const PLACES = ['floor', ...ROOMS.map((room) => room.id)] as const;

@@ -21,9 +21,44 @@ function siteOrigin(): string | null {
 	return null;
 }
 
+/**
+ * Where the site reads the Crossings board (src/lib/crossings): the
+ * consumer's Supabase project, with the key anyone may hold. Set
+ * PUBLIC_SUPABASE_URL and PUBLIC_SUPABASE_PUBLISHABLE_KEY (an sb_publishable_
+ * key; the older anon key works too, as PUBLIC_SUPABASE_ANON_KEY). The key
+ * ends up in the site's code for every visitor to read, so a secret or
+ * service-role key stops the build. With none, the Crossings page says it
+ * isn't connected.
+ */
+function supabase(): { url: string; key: string } | null {
+	const env = process.env;
+	const url = env.PUBLIC_SUPABASE_URL?.trim().replace(/\/+$/, '');
+	const key = (env.PUBLIC_SUPABASE_PUBLISHABLE_KEY || env.PUBLIC_SUPABASE_ANON_KEY)?.trim();
+	if (!url || !key) return null;
+	if (key.startsWith('sb_secret_') || jwtRole(key) === 'service_role') {
+		throw new Error(
+			'The Supabase key given to the site is a secret one. The site is public: give it the publishable (or anon) key.'
+		);
+	}
+	return { url, key };
+}
+
+/** The role an old-style Supabase key (a JWT) carries, if it is one. */
+function jwtRole(key: string): string | null {
+	const part = key.split('.')[1];
+	if (!part) return null;
+	try {
+		const claims = JSON.parse(Buffer.from(part, 'base64url').toString('utf8'));
+		return typeof claims?.role === 'string' ? claims.role : null;
+	} catch {
+		return null;
+	}
+}
+
 export default defineConfig({
 	define: {
-		__SITE_ORIGIN__: JSON.stringify(siteOrigin())
+		__SITE_ORIGIN__: JSON.stringify(siteOrigin()),
+		__SUPABASE__: JSON.stringify(supabase())
 	},
 	// Locally the site signs in as a loopback client, which has to be served from 127.0.0.1.
 	server: { host: '127.0.0.1' },

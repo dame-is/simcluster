@@ -1,7 +1,8 @@
 /**
  * The consumer: keeps the stream open for every tracked account, writes
  * what it brings to Supabase in batches, and does what has to happen on a
- * clock (simcluster.tick), checks the labeler for joins and leaves, and
+ * clock (simcluster.tick, and crossings_tick for Crossings when the schema
+ * has it: crossings.ts), checks the labeler for joins and leaves, and
  * reads everyone's follows and blocks once a day.
  *
  * The cursor. Each batch carries the Jetstream time up to which every lane
@@ -15,6 +16,7 @@ import { readFileSync } from 'node:fs';
 import { graphPass, rollUpBackfill } from './backfill.ts';
 import { matcher } from './collections.ts';
 import type { Config } from './config.ts';
+import { CrossingsClock } from './crossings.ts';
 import { Stream } from './jetstream.ts';
 import type { Log } from './log.ts';
 import { labelerEndpoint, readLabels } from './members.ts';
@@ -64,12 +66,14 @@ export class Consumer {
 	#timers: ReturnType<typeof setInterval>[] = [];
 	#stopping = false;
 	#wants: (collection: string) => boolean;
+	#crossings: CrossingsClock;
 
 	constructor(config: Config, store: Store, log: Log) {
 		this.#config = config;
 		this.#store = store;
 		this.#log = log;
 		this.#wants = matcher(config.collections);
+		this.#crossings = new CrossingsClock(store, log);
 		this.#stream = new Stream({
 			hosts: config.hosts,
 			collections: config.collections,
@@ -99,6 +103,7 @@ export class Consumer {
 
 		this.#every(FLUSH_MS, () => this.#flush());
 		this.#every(TICK_MS, () => this.#tick());
+		this.#every(TICK_MS, () => this.#crossings.tick());
 		this.#every(LABELS_MS, () => this.#readLabels(false));
 		this.#every(FULL_LABELS_MS, () => this.#readLabels(true));
 		this.#every(IDENTITY_MS, () => this.#refreshIdentities());

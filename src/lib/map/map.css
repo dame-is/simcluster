@@ -114,6 +114,19 @@
 	white-space: nowrap;
 }
 
+/* The way to Crossings, beside the status line. */
+.nx-link {
+	flex: none;
+	font-size: 0.86rem;
+	font-weight: 600;
+	color: var(--text-secondary);
+	text-underline-offset: 3px;
+}
+
+.nx-link:hover {
+	color: var(--text-primary);
+}
+
 .nx-keys {
 	display: flex;
 	align-items: center;
