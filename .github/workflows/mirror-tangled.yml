@@ -1,12 +1,17 @@
 name: Mirror to Tangled
 
-# Pushes main to https://tangled.org/dame.is/simcluster whenever main changes on GitHub.
+# Pushes main to https://tangled.org/simcluster.net/simcluster whenever main changes on GitHub.
+# GitHub is where the work happens: issues and pull requests are opened there, and the repository
+# on Tangled is a copy of main.
 #
-# The TANGLED_SSH_KEY secret is the private half of an SSH key whose public half is added
-# to the dame.is account on Tangled (Settings → Keys). Not a force push: if someone
-# pushes to main on Tangled directly, this fails instead of erasing their commits.
+# The TANGLED_SSH_KEY secret is the private half of an SSH key made for this alone. Its public half
+# goes on the simcluster.net account on Tangled, which owns the repository: sign in to Tangled as
+# the group and add it under Settings → Keys. Without the secret the job warns and skips.
 #
-# "Run workflow" (Actions tab) mirrors by hand.
+# Not a force push: if someone pushes to main on Tangled directly, this fails instead of erasing
+# their commits.
+#
+# "Run workflow" (Actions tab) mirrors by hand, for example once the key is in.
 
 on:
   push:
@@ -43,4 +48,4 @@ jobs:
           echo "Using key $(ssh-keygen -lf ~/.ssh/tangled_key)"
           ssh-keyscan -t ed25519 tangled.org >> ~/.ssh/known_hosts
           export GIT_SSH_COMMAND="ssh -i ~/.ssh/tangled_key -o IdentitiesOnly=yes -o BatchMode=yes"
-          git push git@tangled.org:dame.is/simcluster HEAD:refs/heads/main
+          git push git@tangled.org:simcluster.net/simcluster HEAD:refs/heads/main

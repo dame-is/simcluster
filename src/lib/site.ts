@@ -11,11 +11,12 @@ export const SITE_LINE = 'A place for the simcluster to hang, collaborate, play,
 export const REPO_URL = 'https://github.com/dame-is/simcluster';
 
 /**
- * The code on Tangled, once it is there. Until then this is null and nothing
- * links to it: give it the repository's address and a Tangled link stands
- * beside every GitHub one (Home's note to a visitor, the About page).
+ * The code on Tangled, under the group's own account. It is a copy of main,
+ * pushed there from GitHub by .github/workflows/mirror-tangled.yml, so issues
+ * and pull requests stay on GitHub. A Tangled link stands beside every GitHub
+ * one (Home's note to a visitor, the About page); null takes them away.
  */
-export const TANGLED_URL: string | null = null;
+export const TANGLED_URL: string | null = 'https://tangled.org/simcluster.net/simcluster';
 
 /**
  * The group's account on Bluesky. The link is written for bsky.app, and
