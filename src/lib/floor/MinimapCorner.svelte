@@ -26,6 +26,9 @@
 	 * not drawn at all. The map is at the head of the list of places that
 	 * the dock opens instead (src/lib/ui/Header.svelte), and on Home in the
 	 * list of who is around (Around.svelte).
+	 *
+	 * Until it is known who is around, it says it is still looking, as
+	 * Home's does, and does not say that nobody else is.
 	 */
 
 	/** Pages with the whole window and tools of their own in the corner. */
@@ -49,8 +52,10 @@
 		{#if corner.mode === 'open'}
 			<section id="{uid}-map" class="card" aria-labelledby="{uid}-title" in:rise={{ y: 8 }}>
 				<header class="head">
-					<i class="live" aria-hidden="true"></i>
-					<h2 id="{uid}-title" class="title"><Roll value={people.length} /> around</h2>
+					<i class="live" data-looking={!presence.known || undefined} aria-hidden="true"></i>
+					<h2 id="{uid}-title" class="title">
+						{#if presence.known}<Roll value={people.length} /> around{:else}Looking around…{/if}
+					</h2>
 					<button
 						class="btn fold"
 						data-kind="quiet"
@@ -72,8 +77,10 @@
 
 				{#if others.length}
 					<Faces people={others} bind:lit />
-				{:else}
+				{:else if presence.known}
 					<p class="alone small muted">Nobody else is around right now.</p>
+				{:else}
+					<p class="alone small muted">Looking for who else is around…</p>
 				{/if}
 			</section>
 		{:else}
@@ -84,8 +91,12 @@
 				aria-expanded="false"
 				onclick={() => corner.set('open')}
 			>
-				<i class="live" aria-hidden="true"></i>
-				<span><Roll value={people.length} /> around</span>
+				<i class="live" data-looking={!presence.known || undefined} aria-hidden="true"></i>
+				{#if presence.known}
+					<span><Roll value={people.length} /> around</span>
+				{:else}
+					<span>Looking around…</span>
+				{/if}
 				<span class="sr-only">. Show the map of who is where</span>
 				<svg class="chevron" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
 					<path d="m4 9.5 4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" />

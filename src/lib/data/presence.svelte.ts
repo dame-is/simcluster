@@ -47,6 +47,15 @@ class Presence {
 	}
 
 	/**
+	 * Whether it is known yet who is around. Until it is, `people` holds
+	 * only whoever has been found so far, so whatever shows how many there
+	 * are, or that a room is empty, says it is still looking instead.
+	 */
+	get known(): boolean {
+		return store.shared?.looked ?? false;
+	}
+
+	/**
 	 * Everyone there is to show: the member using this tab first, then the
 	 * members who have said lately where they are. Nobody, until the rooms
 	 * are open to this person.

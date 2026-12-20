@@ -18,6 +18,7 @@ import {
 	type Rec
 } from './records.ts';
 import type { Stroke } from '#lib/data/types.ts';
+import { tidTime } from './tid.ts';
 
 /** A poll's votes without when they were cast: who, and for what. */
 const who = (votes: { by: string; picks: number[] }[]) =>
@@ -42,6 +43,14 @@ describe('tid', () => {
 		expect(a).toMatch(/^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/);
 		expect(b > a).toBe(true);
 		expect(c > b).toBe(true);
+	});
+
+	it('reads back the time a key was made, and nothing from what is not a key', () => {
+		expect(tidTime(tid(NOW + 5000))).toBe(NOW + 5000);
+		// A TID made elsewhere, read as @atproto/common-web's TID class reads it: 2023-06-30T15:03:01.887007Z.
+		expect(tidTime('3jzfcijpj2z2a')).toBe(1688137381887.007);
+		expect(tidTime('0000000001')).toBeNull();
+		expect(tidTime('zzzzzzzzzzzzz')).toBeNull();
 	});
 });
 
