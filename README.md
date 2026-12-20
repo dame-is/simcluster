@@ -1,6 +1,6 @@
 # simcluster
 
-The simcluster’s own site: thirteen rooms laid out on one grid. Home is a canvas that fills the window and can be dragged and zoomed. Each room is a rectangle on it, the site's mark stands in the square in the middle, and each person who is around is a disc in the room they are in, with their picture when they have one. Tapping a disc brings up their ID card, and the card opens their full profile.
+The simcluster’s own site: thirteen rooms laid out on one grid. Home is a canvas that fills the window and can be dragged and zoomed. Each room is a rectangle on it, the site's mark stands in the square in the middle, and each person who is around is a disc in the room they are in, with their picture when they have one. Under each room's name is a glimpse of the room, a pane that runs on past the foot of its rectangle: the Map's is the map itself, and the others are sketches of their pages in outline, bars and discs where the lines and the people would be, like the share cards' (`src/lib/floor/views.ts`). A room someone can't go into yet has its pane frosted. What is in a pane sits a little behind the rectangle and lags it when the floor is dragged, except for anyone who has asked for less motion. Tapping a disc brings up their ID card, and the card opens their full profile.
 
 | Room           | What it is                                                                                                        |
 | -------------- | ----------------------------------------------------------------------------------------------------------------- |

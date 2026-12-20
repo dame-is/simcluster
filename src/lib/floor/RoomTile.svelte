@@ -5,6 +5,8 @@
 	import Disc from '#lib/ui/Disc.svelte';
 	import Lock from '#lib/ui/Lock.svelte';
 	import Roll from '#lib/ui/Roll.svelte';
+	import RoomView from './RoomView.svelte';
+	import { hasView } from './views.ts';
 
 	/**
 	 * A room on the floor: a rectangle of cells in the room's colour, with its
@@ -125,6 +127,14 @@
 				{/if}
 			{/if}
 		</span>
+		{#if hasView(room.id)}
+			<RoomView
+				id={room.id}
+				centre={{ x: (cells.x + cells.w / 2) * CELL, y: (cells.y + cells.h / 2) * CELL }}
+				{shut}
+				pending={unsure}
+			/>
+		{/if}
 	</button>
 	{#if inner.length && !locked}
 		<ul class="inner" aria-label="Inside {room.name}">

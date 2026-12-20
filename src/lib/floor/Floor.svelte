@@ -827,6 +827,8 @@
 		style:--k={t.k}
 		style:--gx="{t.x}px"
 		style:--gy="{t.y}px"
+		style:--vw="{size.w}px"
+		style:--vh="{size.h}px"
 		style:--fine={fine}
 		style:--home-k={home.k}
 		{onkeydown}
