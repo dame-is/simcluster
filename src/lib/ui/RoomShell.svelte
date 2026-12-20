@@ -27,7 +27,7 @@
 	<meta name="description" content={room.blurb} />
 </svelte:head>
 
-<div class="room" style:--room={room.color}>
+<div class="room" style:--room={room.color} style:--on-room={room.on}>
 	<div class="paper">
 		<div class="sheet">
 			<div class="bar">

@@ -11,7 +11,8 @@
 
   The map, its data and its analysis were ported from aturi.to's Social
   graph explorer (github.com/atpota-to/aturi, branch `testing` at ef585dd,
-  src/components/tools/SocialGraph.tsx; GPL-3.0-or-later). See docs/map.md.
+  src/components/tools/SocialGraph.tsx), where the code is GPL-3.0-or-later. Here
+  it is under this repository's MIT licence. See docs/map.md.
 -->
 <script lang="ts">
 	import { page } from '$app/state';

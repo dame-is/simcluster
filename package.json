@@ -2,6 +2,7 @@
 	"name": "simcluster",
 	"version": "0.0.1",
 	"private": true,
+	"license": "MIT",
 	"type": "module",
 	"imports": {
 		"#lib": "./src/lib/index.js",
@@ -16,6 +17,7 @@
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"test:unit": "vitest",
 		"test": "npm run test:unit -- --run",
+		"palettes": "node scripts/build-palettes.mjs",
 		"lint": "prettier --check .",
 		"format": "prettier --write ."
 	},

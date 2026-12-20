@@ -1,7 +1,7 @@
 /*
  * Ported from aturi.to (github.com/atpota-to/aturi, branch `testing` at ef585dd,
  * src/styles/fieldnotes/network.css and the parts of graph.css the explorer
- * reused). Copyright (C) dame. GPL-3.0-or-later.
+ * reused). Copyright (C) dame. MIT here (see LICENSE); GPL-3.0-or-later in aturi.
  *
  * The Map room's explorer (src/lib/map/): its frame, the header and toolbar
  * over the map, the map itself, and the panel beside it. One stylesheet for
@@ -224,7 +224,10 @@
 	gap: 6px;
 }
 
+/* Placed, so a menu's hidden name stays inside the strip that scrolls and
+   can't widen the page. */
 .nx-select {
+	position: relative;
 	flex: none;
 }
 
@@ -416,6 +419,24 @@
 	padding: 14px max(16px, env(safe-area-inset-right, 0px)) 16px 16px;
 	border-left: var(--edge) solid var(--border-medium);
 	background: var(--bg-secondary);
+}
+
+/* The panel put away (a wide window only): the map has the whole room. */
+@media (min-width: 761px) {
+	.nx-body[data-side='closed'] {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.nx-body[data-side='closed'] > .nx-side {
+		display: none;
+	}
+}
+
+/* The button that puts it away is lit while the panel is out. */
+.btn.nx-side-toggle[aria-expanded='true'] {
+	color: var(--accent-soft-fg);
+	background: var(--accent-soft);
+	border-color: var(--accent-soft-border);
 }
 
 /* ─── The map ─── */
@@ -883,7 +904,8 @@ button.nx-row[aria-pressed='true'] .nx-row-bar {
 	border-radius: 10px;
 	font-size: 11px;
 	font-weight: 700;
-	color: var(--text-secondary);
+	/* Its community's ink (--c) where it has one, deepened until it reads. */
+	color: color-mix(in srgb, var(--c, var(--text-secondary)) var(--name-mix), var(--text-primary));
 	background: var(--bg-elevated);
 }
 
@@ -1411,6 +1433,11 @@ button.nx-row[aria-pressed='true'] .nx-row-bar {
 
 	.btn.nx-sheet-toggle {
 		display: inline-flex;
+	}
+
+	/* The panel is under the map on a phone, and stays. */
+	.btn.nx-side-toggle {
+		display: none;
 	}
 
 	.btn.nx-sheet-toggle[aria-expanded='true'] {

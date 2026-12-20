@@ -1,7 +1,7 @@
 <!--
   Ported from aturi.to (github.com/atpota-to/aturi, branch `testing` at ef585dd,
   the sections under the map in src/components/tools/SocialGraph.tsx).
-  Copyright (C) dame. GPL-3.0-or-later.
+  Copyright (C) dame. MIT here (see LICENSE); GPL-3.0-or-later in aturi.
 
   What the map is drawn from, in a dialog: what the sample shows, the blocks
   in it, and how each part of it was gathered. In the tool these sat under

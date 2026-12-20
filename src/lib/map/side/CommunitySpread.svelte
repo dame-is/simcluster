@@ -1,6 +1,6 @@
 <!--
   Ported from aturi.to (atpota-to/aturi, `testing` at ef585dd, NetworkSide.tsx).
-  Copyright (C) dame. GPL-3.0-or-later.
+  Copyright (C) dame. MIT here (see LICENSE); GPL-3.0-or-later in aturi.
 
   How a set of accounts (an account's links, or the accounts that block it)
   spreads over the communities: a row for each, with how much of it the set

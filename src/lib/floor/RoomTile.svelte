@@ -39,6 +39,7 @@
 	style:width="{cells.w * CELL}px"
 	style:height="{cells.h * CELL}px"
 	style:--room={room.color}
+	style:--on-room={room.on}
 >
 	<button
 		class="face"

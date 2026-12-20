@@ -1,7 +1,7 @@
 <!--
   Ported from aturi.to (github.com/atpota-to/aturi, branch `testing` at ef585dd,
   src/components/explore/network/NetworkCanvas.tsx). Copyright (C) dame.
-  GPL-3.0-or-later.
+  MIT here (see LICENSE); GPL-3.0-or-later in aturi.
 
   The map itself: every account a dot, as wide as it has links, coloured
   by whatever the key says, on the ground its community holds. It pans by

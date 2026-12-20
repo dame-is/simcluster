@@ -1,7 +1,7 @@
 /*
  * Ported from aturi.to (github.com/atpota-to/aturi, branch `testing` at ef585dd:
  * useProfiles in src/components/explore/network/NetworkSide.tsx and profilesFor
- * in src/utils/atproto/graphData.ts). Copyright (C) dame. GPL-3.0-or-later.
+ * in src/utils/atproto/graphData.ts). Copyright (C) dame. MIT here (see LICENSE); GPL-3.0-or-later in aturi.
  */
 
 import { SvelteMap } from 'svelte/reactivity';

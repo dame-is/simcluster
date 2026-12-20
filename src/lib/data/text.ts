@@ -76,23 +76,19 @@ export function initials(name: string): string {
 	return letters.join('').toUpperCase();
 }
 
-const DISC_COLORS = [
-	'var(--g-mutual)',
-	'var(--g-following)',
-	'var(--g-follower)',
-	'var(--g-second)',
-	'var(--g-pin-1)',
-	'var(--g-pin-2)',
-	'var(--g-pin-3)',
-	'var(--g-pin-4)'
-];
+/** How many inks a palette has for drawings: --data-1 to --data-4 (src/palettes.css). */
+export const INKS = 4;
 
-/** A colour for a person, the same every time for the same id. */
-export function colorFor(id: string): string {
+/** An ink for a person, 1 to INKS, the same every time for the same id. */
+export function inkFor(id: string): number {
 	let h = 0;
 	for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
-	return DISC_COLORS[h % DISC_COLORS.length];
+	return (h % INKS) + 1;
 }
+
+/** An ink as a colour, and the colour of what is written on it. Both follow the palette. */
+export const inkColor = (ink: number) => `var(--data-${ink})`;
+export const onInk = (ink: number) => `var(--on-data-${ink})`;
 
 /** "1 thread", "3 threads". */
 export const count = (n: number, one: string, many = `${one}s`) =>

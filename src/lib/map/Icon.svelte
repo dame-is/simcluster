@@ -37,7 +37,8 @@
 			{ path: 'M12 2v4M12 18v4M2 12h4M18 12h4' }
 		],
 		ban: [{ circle: [12, 12, 9] }, { path: 'M5.6 5.6l12.8 12.8' }],
-		info: [{ circle: [12, 12, 9] }, { path: 'M12 11v6M12 7.5v.5' }]
+		info: [{ circle: [12, 12, 9] }, { path: 'M12 11v6M12 7.5v.5' }],
+		panel: [{ rect: [3, 4.5, 18, 15, 2] }, { path: 'M15 4.5v15' }]
 	} satisfies Record<string, Shape[]>;
 
 	export type IconName = keyof typeof ICONS;

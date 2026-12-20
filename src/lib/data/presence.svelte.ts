@@ -16,7 +16,7 @@
 import { SvelteMap } from 'svelte/reactivity';
 import { ROOMS, type RoomId } from '#lib/rooms.ts';
 import { store } from './store.svelte.ts';
-import { colorFor } from './text.ts';
+import { inkFor } from './text.ts';
 
 /** Where a person is: in a room, or on the floor between them. */
 export type Place = RoomId | 'floor';
@@ -27,7 +27,8 @@ export type Person = {
 	name: string;
 	place: Place;
 	/** The colour of their disc. */
-	color: string;
+	/** Which of the palette's inks their disc is: 1 to INKS (text.ts). */
+	ink: number;
 	you: boolean;
 	sample: boolean;
 };
@@ -120,7 +121,7 @@ class Presence {
 				key: 'you',
 				name: me?.name ?? '',
 				place: this.place,
-				color: colorFor(me?.id ?? this.#tab),
+				ink: inkFor(me?.id ?? this.#tab),
 				you: true,
 				sample: false
 			}
@@ -135,7 +136,7 @@ class Presence {
 				key: `tab:${said.tab}`,
 				name: said.name,
 				place: said.place,
-				color: colorFor(said.id),
+				ink: inkFor(said.id),
 				you: said.id === me?.id,
 				sample: false
 			});
@@ -146,7 +147,7 @@ class Presence {
 					key: `sample:${i}`,
 					name: SAMPLE_NAMES[i],
 					place,
-					color: colorFor(SAMPLE_NAMES[i]),
+					ink: inkFor(SAMPLE_NAMES[i]),
 					you: false,
 					sample: true
 				});

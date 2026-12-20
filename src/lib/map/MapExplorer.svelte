@@ -1,7 +1,7 @@
 <!--
   Ported from aturi.to (github.com/atpota-to/aturi, branch `testing` at ef585dd,
   src/components/explore/network/NetworkView.tsx and NetworkExplorer.tsx).
-  Copyright (C) dame. GPL-3.0-or-later.
+  Copyright (C) dame. MIT here (see LICENSE); GPL-3.0-or-later in aturi.
 
   The Map room's explorer: the map, the tools over it and the details
   beside it. One instance fills the room, and the same one takes the whole
@@ -46,13 +46,13 @@
 	};
 
 	/**
-	 * The colours of a facet's values, from the site's graph palette
-	 * (src/app.css), passed through as variables so they follow the look:
+	 * The colours of a facet's values, from the palette's inks
+	 * (src/palettes.css), passed through as variables so they follow it:
 	 * one each for up to four values, and the quiet grey for the value a
 	 * facet marks as its background.
 	 */
-	const PALETTE = ['var(--g-mutual)', 'var(--g-following)', 'var(--g-follower)', 'var(--g-second)'];
-	const MUTED = 'var(--g-further)';
+	const PALETTE = ['var(--data-1)', 'var(--data-2)', 'var(--data-3)', 'var(--data-4)'];
+	const MUTED = 'var(--data-muted)';
 	const colorOfValue = (values: readonly GraphFacetValue[], value: number) =>
 		values[value].muted
 			? MUTED
@@ -124,6 +124,7 @@
 	import MapBlocksSide from '#lib/map/side/MapBlocksSide.svelte';
 	import MapSide from '#lib/map/side/MapSide.svelte';
 	import { sameSpot, type Spot } from '#lib/map/side/shared.ts';
+	import { panels } from '#lib/ui/panel.svelte.ts';
 	import './map.css';
 
 	type Props = {
@@ -162,6 +163,9 @@
 	const uid = $props.id();
 	const titleId = `${uid}-title`;
 	const barId = `${uid}-tools`;
+	const sideId = `${uid}-side`;
+	// In a wide window the panel beside the map can be put away.
+	const side = panels.map;
 
 	const base = $derived(buildView(sample, viewId));
 	const level = $derived(splitLevel(split));
@@ -605,6 +609,19 @@
 			</button>
 			<button
 				type="button"
+				class="btn nx-tool nx-side-toggle"
+				data-size="small"
+				aria-expanded={side.open}
+				aria-controls={sideId}
+				aria-label={side.open ? 'Hide the panel' : 'Show the panel'}
+				title={side.open ? 'Hide the panel' : 'Show the panel'}
+				onclick={() => side.toggle()}
+			>
+				<Icon name="panel" />
+				<span class="nx-tool-label" aria-hidden="true">Panel</span>
+			</button>
+			<button
+				type="button"
 				class="btn nx-tool"
 				data-size="small"
 				onclick={() => (about = true)}
@@ -747,7 +764,11 @@
 		</div>
 	</div>
 
-	<div class="nx-body" data-picked={selected >= 0 ? '' : undefined}>
+	<div
+		class="nx-body"
+		data-picked={selected >= 0 ? '' : undefined}
+		data-side={side.open ? undefined : 'closed'}
+	>
 		<MapCanvas
 			bind:this={canvas}
 			{sample}
@@ -772,7 +793,7 @@
 			onPick={pick}
 			onZoom={(next) => (zoom = next)}
 		/>
-		<div class="nx-side">
+		<div id={sideId} class="nx-side">
 			{#if onBlocks}
 				<MapBlocksSide
 					{sample}

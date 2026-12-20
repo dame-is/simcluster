@@ -1,8 +1,16 @@
 /**
- * Light or dark. The site follows the system until the visitor chooses, and
- * the choice is kept in this browser. src/app.html sets `data-theme` on
- * <html> before the first paint, so a reload never flashes the other one;
- * from then on this module keeps it in step.
+ * What the site wears: light or dark, and one of a few palettes.
+ *
+ * Both follow the system until the visitor chooses, and each choice is kept
+ * in this browser. Left alone, the shade follows the system's light or dark
+ * and the palette is the first one, or the high-contrast one where the
+ * system asks for more contrast. src/app.html sets `data-theme` and
+ * `data-palette` on <html> before the first paint, so a reload never flashes
+ * another look; from then on this module keeps them in step.
+ *
+ * The palettes' colours are in src/palettes.css, written from
+ * scripts/build-palettes.mjs. The list here names them for the picker, in
+ * the same order.
  */
 
 export const THEMES = [
@@ -11,57 +19,93 @@ export const THEMES = [
 	{ id: 'dark', name: 'Dark' }
 ] as const;
 
+export const PALETTES = [
+	{ id: 'triadic', name: 'Triadic', about: 'Three hues, evenly spaced round the wheel' },
+	{ id: 'complementary', name: 'Complementary', about: 'Two opposite hues, each in two tones' },
+	{ id: 'analogous', name: 'Analogous', about: 'Three warm hues that sit side by side' },
+	{ id: 'mono', name: 'Monochrome', about: 'One hue in four tones' },
+	{ id: 'grayscale', name: 'Grayscale', about: 'No colour at all' },
+	{ id: 'contrast', name: 'High contrast', about: 'Black and white, with strong edges' }
+] as const;
+
 export type ThemeChoice = (typeof THEMES)[number]['id'];
 export type Shade = 'light' | 'dark';
+export type PaletteId = (typeof PALETTES)[number]['id'];
 
-const KEY = 'simcluster:theme';
+const DEFAULT_PALETTE: PaletteId = 'triadic';
+const CONTRAST_PALETTE: PaletteId = 'contrast';
+
+const THEME_KEY = 'simcluster:theme';
+const PALETTE_KEY = 'simcluster:palette';
 const isChoice = (v: unknown): v is ThemeChoice => THEMES.some((t) => t.id === v);
+const isPalette = (v: unknown): v is PaletteId => PALETTES.some((p) => p.id === v);
 
 const inBrowser = typeof document !== 'undefined';
 const dark = inBrowser ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+const more = inBrowser ? window.matchMedia('(prefers-contrast: more)') : null;
 
-function stored(): ThemeChoice {
+function kept<T>(key: string, is: (v: unknown) => v is T): T | null {
 	try {
-		const kept = localStorage.getItem(KEY);
-		return isChoice(kept) ? kept : 'system';
+		const value = localStorage.getItem(key);
+		return is(value) ? value : null;
 	} catch {
-		return 'system';
+		return null;
+	}
+}
+
+function keep(key: string, value: string | null) {
+	try {
+		if (value === null) localStorage.removeItem(key);
+		else localStorage.setItem(key, value);
+	} catch {
+		// The choice just won't be remembered.
 	}
 }
 
 class Theme {
-	/** What the visitor asked for. */
-	choice = $state<ThemeChoice>(inBrowser ? stored() : 'system');
+	/** Light, dark or the system's: what the visitor asked for. */
+	choice = $state<ThemeChoice>(inBrowser ? (kept(THEME_KEY, isChoice) ?? 'system') : 'system');
 	/** What the system is showing right now. */
 	system = $state<Shade>(dark?.matches ? 'dark' : 'light');
 	/** What the page is wearing. */
 	shade = $derived<Shade>(this.choice === 'system' ? this.system : this.choice);
+
+	/** The palette the visitor picked, or null while they have not. */
+	picked = $state<PaletteId | null>(inBrowser ? kept(PALETTE_KEY, isPalette) : null);
+	/** Whether the system asks for more contrast. */
+	wantsContrast = $state(more?.matches ?? false);
+	/** The palette the page is wearing. */
+	palette = $derived<PaletteId>(
+		this.picked ?? (this.wantsContrast ? CONTRAST_PALETTE : DEFAULT_PALETTE)
+	);
 
 	constructor() {
 		dark?.addEventListener('change', (event) => {
 			this.system = event.matches ? 'dark' : 'light';
 			this.wear();
 		});
+		more?.addEventListener('change', (event) => {
+			this.wantsContrast = event.matches;
+			this.wear();
+		});
 	}
 
 	set(choice: ThemeChoice) {
 		this.choice = choice;
-		try {
-			if (choice === 'system') localStorage.removeItem(KEY);
-			else localStorage.setItem(KEY, choice);
-		} catch {
-			// The choice just won't be remembered.
-		}
+		keep(THEME_KEY, choice === 'system' ? null : choice);
 		this.wear();
 	}
 
-	/** The next choice round the loop: system, light, dark. */
-	next(): ThemeChoice {
-		return THEMES[(THEMES.findIndex((t) => t.id === this.choice) + 1) % THEMES.length].id;
+	setPalette(palette: PaletteId) {
+		this.picked = palette;
+		keep(PALETTE_KEY, palette);
+		this.wear();
 	}
 
 	private wear() {
-		document.documentElement.dataset.theme = this.shade;
+		const root = document.documentElement;
+		root.dataset.theme = this.shade;
+		root.dataset.palette = this.palette;
 	}
 }
 

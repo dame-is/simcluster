@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /*
  * Ported from aturi.to (github.com/atpota-to/aturi, branch `testing` at ef585dd,
- * scripts/graph-analysis/portraits.mjs). Copyright (C) dame. GPL-3.0-or-later.
+ * scripts/graph-analysis/portraits.mjs). Copyright (C) dame. MIT here (see LICENSE); GPL-3.0-or-later in aturi.
  */
 /**
  * Writes the community portraits the explorer's side panel shows
