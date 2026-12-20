@@ -1,7 +1,7 @@
 /**
  * What a notification is, wherever it comes from: an announcement, something
- * in the group's rooms, or something on Bluesky from someone in the
- * cluster. Each source turns what it read into these (./group.ts,
+ * in the group's rooms, or something on Bluesky, from someone in the cluster
+ * or not. Each source turns what it read into these (./group.ts,
  * ./announcements.ts, ./bluesky.ts), and the panel shows them in one list,
  * newest first.
  *
@@ -40,10 +40,49 @@ export type Note = {
 	/**
 	 * Whether it is about the person themselves (a reply to them, a vote in
 	 * their poll) rather than news from around the group (a new thread).
-	 * Only these, and announcements, count towards the number on the bell.
 	 */
 	personal: boolean;
+	/** For one from Bluesky: whether whoever did it is in the cluster. */
+	cluster?: boolean;
 };
+
+/**
+ * Which notifications a list shows: all of them; the simcluster's (the
+ * rooms, announcements, and the cluster on Bluesky); all of Bluesky's; or
+ * announcements.
+ */
+export type Filter = 'all' | 'simcluster' | 'bluesky' | 'announcements';
+export const FILTERS: readonly Filter[] = ['all', 'simcluster', 'bluesky', 'announcements'];
+
+/** Whether a notification is the simcluster's: the rooms', an announcement, or from the cluster on Bluesky. */
+export const fromCluster = (note: Note) => note.source !== 'bluesky' || note.cluster === true;
+
+/** Whether a list narrowed to `filter` shows a notification. */
+export function shows(filter: Filter, note: Note): boolean {
+	if (filter === 'simcluster') return fromCluster(note);
+	if (filter === 'bluesky') return note.source === 'bluesky';
+	if (filter === 'announcements') return note.source === 'announcement';
+	return true;
+}
+
+/**
+ * Whether a notification counts towards the number on the bell: an
+ * announcement, something in the rooms about the person, or something on
+ * Bluesky from the cluster. News from around the group and Bluesky from
+ * elsewhere are listed without counting.
+ */
+export const counts = (note: Note) =>
+	note.source === 'announcement' ||
+	(note.source === 'group' && note.personal) ||
+	(note.source === 'bluesky' && note.cluster === true);
+
+/**
+ * Whether a notification is new: dated after `seen`, how far the list here
+ * was read, and for one from Bluesky also after `blueskySeen`, how far the
+ * person has read in their Bluesky app.
+ */
+export const isNewSince = (note: Note, seen: number, blueskySeen = 0) =>
+	note.at > seen && (note.source !== 'bluesky' || note.at > blueskySeen);
 
 /** How many names a notification spells out before "and N others". */
 export const NAMES_SHOWN = 2;
@@ -78,9 +117,9 @@ export function together(...lists: readonly (readonly Note[])[]): Note[] {
 		.sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
-/** How many are new since `seen`, of those that count towards the bell. */
-export const unread = (notes: readonly Note[], seen: number) =>
-	notes.filter((note) => note.at > seen && (note.personal || note.source !== 'group')).length;
+/** How many are new, of those that count towards the bell. */
+export const unread = (notes: readonly Note[], seen: number, blueskySeen = 0) =>
+	notes.filter((note) => counts(note) && isNewSince(note, seen, blueskySeen)).length;
 
 /**
  * A local calendar day for a time, which events are gathered by: three
