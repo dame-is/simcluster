@@ -1,31 +1,33 @@
 # simcluster
 
-The simcluster's own site: seven rooms laid out on one grid. The home page is the floor, a canvas you can drag and zoom, where each room is a rectangle and each person who is around is a disc in the room they are in.
+The simcluster's own site: eight rooms laid out on one grid. The home page is the floor, a canvas you can drag and zoom, where each room is a rectangle and each person who is around is a disc in the room they are in.
 
-| Room        | What it is                                                            |
-| ----------- | --------------------------------------------------------------------- |
-| Chat        | One live room.                                                        |
-| Forum       | Threads and replies, for things that do not need an answer today.     |
-| Map         | The social graph of the cluster, as an explorer you can pan and zoom. |
-| Lab         | Projects, prototypes and experiments by members, with upvotes.        |
-| Arcade      | Small games with a scoreboard: draw a circle, test your reactions.    |
-| Icebreakers | One question a day, answered by whoever feels like it.                |
-| Directory   | Every account in the cluster, searchable, with a page each.           |
+| Room        | What it is                                                                          |
+| ----------- | ----------------------------------------------------------------------------------- |
+| Chat        | One live room.                                                                      |
+| Feed        | What the cluster posts on Bluesky, live. Signed in, like, repost and reply from it. |
+| Forum       | Threads and replies, for things that do not need an answer today.                   |
+| Map         | The social graph of the cluster, as an explorer you can pan and zoom.               |
+| Lab         | Projects, prototypes and experiments by members, with upvotes.                      |
+| Arcade      | Small games with a scoreboard: draw a circle, test your reactions.                  |
+| Icebreakers | One question a day, answered by whoever feels like it.                              |
+| Directory   | Every account in the cluster, searchable, with a page each.                         |
 
 There is also an About page, which says what the simcluster is and where the name came from.
 
 ## Status
 
-The site is connected to atproto. The rooms that keep what people write (chat, forum, lab, arcade, icebreakers) are for members of the group, and keep it in the group's rooms space, which was made on 20 December 2026. The Map and the Directory are open to anyone. `docs/atproto.md` has the details.
+The site is connected to atproto. The rooms that keep what people write (chat, forum, lab, arcade, icebreakers) are for members of the group, and keep it in the group's rooms space, which was made on 20 December 2026. The Feed, the Map and the Directory are open to anyone. `docs/atproto.md` has the details.
 
 - **Sign-in** is atproto OAuth, in the browser, with any atproto account. The site never sees a password.
 - **The group** is the Atmosphere Group `simcluster.canopy.site`. The Group page shows its profile and rules, and lets a signed-in person accept an invitation, confirm their membership or leave. Admins still run the group in Canopy's console.
-- **Members only, except the Map and Directory.** Signed out, the floor shows the members' rooms locked, with a sign-in box beside it (on a phone, a Sign in button in the dock), and each of those rooms' pages says it is for members. Signed in but not a member, they point to the Group page. Who is around shows only to members, even in the open rooms. There is no demo mode and no sample content.
+- **Members only, except the Feed, Map and Directory.** Signed out, the floor shows the members' rooms locked, with a sign-in box beside it (on a phone, a Sign in button in the dock), and each of those rooms' pages says it is for members. Signed in but not a member, they point to the Group page. Who is around shows only to members, even in the open rooms. There is no demo mode and no sample content.
 - **The rooms**: for a member, chat lines, threads, Lab entries, votes, scores, answers and presence are records in the group's rooms space (`net.simcluster.rooms`), kept in each member's own account. Only members can read the space; the group's host enforces that. An admin has to create the space once.
 - **Sign-in** follows Anisota's: a handle (with matching accounts listed as you type), then "Is this you?" with the server you are about to sign in at, then that server's own page. Someone without an account can make one at a host from the same box.
 - The Map and Directory rooms read a saved snapshot of the graph from `static/graph/`: 537 accounts, as labelled on 19 December 2026. It does not update itself. That is public data, not anything in the group's space, so these two rooms are open to visitors (`OPEN_ROOMS` in `src/lib/rooms.ts`).
 - The Map's blocks layer counts blocks by community, never by account: the graph file holds how many blocks each community's accounts made on each community's, for groups of at least 10 accounts, and not who blocks whom.
 - The Map's interaction layers (replies, quotes, reposts, likes, and all four weighed together) read a second snapshot beside it: how often each of those accounts replied to, quoted, reposted or liked another's posts in the 90 days to 20 December 2026, one count per pair. It names no post and nobody outside the sample, and it does not update itself either.
+- The Feed reads every post and repost by those 537 accounts from Bluesky's Jetstream, in the visitor's browser, and the posts themselves from Bluesky's public AppView. Nothing is stored here, and it reaches back about a day and a half at most. Signed in, anyone can like, repost and reply, and those go into their own Bluesky account. `docs/feed.md` has how it works and what it can't do yet.
 - Names, pictures and bios in the Directory are not stored here. They are read from Bluesky's public API in the visitor's browser each visit. An account that asks apps not to show it to signed-out visitors (Bluesky's `!no-unauthenticated` label) is listed by handle only.
 
 ## Run it
@@ -64,7 +66,7 @@ src/
   palettes.css          every colour, for each palette in light and dark (generated)
   routes/
     +page.svelte        the floor
-    chat/ forum/ lab/ icebreakers/ map/
+    chat/ feed/ forum/ lab/ icebreakers/ map/
     arcade/             the arcade, one folder per game
     directory/          the list, and [account]/ for each account's page
     about/              what the simcluster is
@@ -80,6 +82,7 @@ src/
     arcade/             scoring for each game, and the scoreboard
     map/                the graph explorer
     directory/          the list built from the graph, and live Bluesky profiles
+    feed/               the Feed: Jetstream, the timeline, posts, like, repost, reply (docs/feed.md)
     ui/                 the bar, logo, room page frame, compose box, sign-in box, locked view, discs
     theme.svelte.ts     light or dark, and which palette
 lexicons/               the shared rooms' record types, as lexicon JSON
@@ -98,7 +101,7 @@ One control does the way-finding, in `src/lib/ui/Header.svelte`. Its first half 
 
 In a wide window the control sits in a bar along the top, with appearance and your account at the right. At 760px and under, the bar becomes a dock along the bottom of the screen, within reach of a thumb, and what it opens comes up from it as a sheet. A sheet with a field to type in (signing in, starting a thread) opens at the top instead, clear of the keyboard. Pages leave room for the dock with `--dock-space`; the sizes are in `src/app.css`.
 
-A page with tools of its own puts them on the dock too. Whatever a page wraps in `src/lib/ui/DockTools.svelte` stays where it was written in a wide window, and on a phone is drawn in a strip above the way-finding: the Map's zoom, search and options, the Directory's search and filters, the Lab's order and its button for adding one. A tool with more to it than a button opens upward from the strip as a sheet (the class `rise` in `src/app.css`).
+A page with tools of its own puts them on the dock too. Whatever a page wraps in `src/lib/ui/DockTools.svelte` stays where it was written in a wide window, and on a phone is drawn in a strip above the way-finding: the Map's zoom, search and options, the Directory's search and filters, what the Feed shows, the Lab's order and its button for adding one. A tool with more to it than a button opens upward from the strip as a sheet (the class `rise` in `src/app.css`).
 
 ### The grid
 

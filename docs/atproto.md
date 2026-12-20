@@ -8,7 +8,7 @@ How signing in, the group and the shared rooms work, and what an admin has to se
 - **The group** is `simcluster.canopy.site` (`did:plc:abqp36iodrdpajuied3h3spq`), an [Atmosphere Group](https://atmospheregroups.org/spec/) hosted by canopy.site. The `/group` page shows its profile and rules, and lets a signed-in person accept an invitation, ask to join (if the group allows it), confirm their membership, or leave.
 - **The rooms** (chat, forum, Lab, arcade scores, icebreaker answers, and presence) are records in one space of the group: `at:space/did:plc:abqp36iodrdpajuied3h3spq/net.simcluster.rooms/self`. Each member's records live in their own repo, on their own server; the group's host decides who can read the space and who is in its writer set.
 - **Only members get into the rooms that keep things.** Signed out, the chat, forum, Lab, arcade and icebreakers show as locked: on the floor, in the header, and on each room's own page, each with a way to sign in. Signed in but not a member, they point to the group page to join or accept an invitation. A member gets into them once the rooms space exists. The lock is real: the group's host refuses to let anyone but members read the space. There is no demo or practice mode.
-- **The Map and the Directory are open to anyone.** They are drawn from public Bluesky data in `static/graph/`, not from the group's space, so there is nothing in them to keep from visitors. They are listed in `OPEN_ROOMS` in `src/lib/rooms.ts`. Who is around (presence) is kept in the space, so visitors don't see it, even in these two rooms.
+- **The Feed, the Map and the Directory are open to anyone.** The Map and the Directory are drawn from public Bluesky data in `static/graph/`, and the Feed from public Bluesky posts as they are made (`docs/feed.md`), not from the group's space, so there is nothing in them to keep from visitors. They are listed in `OPEN_ROOMS` in `src/lib/rooms.ts`. Who is around (presence) is kept in the space, so visitors don't see it, even in these three rooms.
 
 ## Setting up the shared rooms
 
@@ -80,6 +80,9 @@ Each of these is shown to the person by their own server before they agree. The 
 - `include:org.atgrp.authParticipate`: the Atmosphere Groups permission set for taking part in a group. It covers reading groups' public info, writing and deleting their own confirmation of membership, receiving invites, and asking to join, cancelling, leaving, and the spec's `org.atgrp.mod.*` methods, as themselves. Their server has to be able to look up that permission set's lexicon to grant it.
 - Four `rpc:` permissions for the group host's own methods, at canopy.site only: `getGroup`, `listMembers`, `getActorInvites` and `declineInvite` (all `org.atgrp.internal.*`).
 - One `space:` permission for the rooms space only, with the rooms' collections listed by name, so their server does not need to look up the site's lexicons to grant it.
+- `repo:app.bsky.feed.like` and `repo:app.bsky.feed.repost`, to create and delete: liking and reposting from the Feed, and taking either back. These go to the person's own Bluesky repo, not to the group's space.
+- `repo:app.bsky.feed.post`, to create only: replying from the Feed. The permission itself would allow any post, not only replies; the site only writes replies. It can't delete a post, so a reply sent from here is deleted in Bluesky's app.
+- Two `rpc:` permissions at Bluesky's AppView (`did:web:api.bsky.app#bsky_appview`) only: `app.bsky.feed.getPosts` and `app.bsky.feed.getPostThread`. The Feed reads posts through the person's own server with these, so it knows what they have liked and reposted, and whom they mute or block. If their server won't pass the calls on, the Feed reads the public API instead and asks them to sign in again before they like anything.
 
 If the list changes in a later version, people who signed in before are asked to sign in again.
 
@@ -168,6 +171,7 @@ src/lib/atproto/
   names.svelte.ts                what to call an account
 src/lib/data/store.svelte.ts     the one place rooms read and write
 src/lib/ui/SignIn.svelte         the sign-in box
+src/lib/feed/                    the Feed room, which reads Bluesky (docs/feed.md)
 src/lib/ui/Locked.svelte         what a room shows to someone it does not let in
 src/routes/group/                the group page
 src/routes/oauth/callback/       where sign-in comes back to

@@ -3,7 +3,7 @@
  *
  * The site has three levels: the floor, the rooms (and the two pages that
  * are not rooms, the group and About), and whatever a room opens inside
- * itself: a thread, a game, an account's page, an earlier question. The
+ * itself: a thread, a post, a game, an account's page, an earlier question. The
  * site's bar (src/lib/ui/Header.svelte) reads this to name where the visitor
  * is and to give them one button that always goes up exactly one level.
  *
@@ -36,6 +36,7 @@ export const PAGES = [
 
 /** What each room calls its own front page, when something inside it is open. */
 const INSIDE: Partial<Record<Room['id'], string>> = {
+	feed: 'The feed',
 	forum: 'All threads',
 	arcade: 'All games',
 	directory: 'Everyone',
@@ -61,6 +62,7 @@ export function placeFor(pathname: string, search = '', now = Date.now()): Place
 	const deeper =
 		parts.length > 1 ||
 		(room.id === 'forum' && query.has('thread')) ||
+		(room.id === 'feed' && query.has('post')) ||
 		(room.id === 'icebreakers' && !!asked && asked !== promptOfDay(now).id);
 	const front = INSIDE[room.id];
 	return {

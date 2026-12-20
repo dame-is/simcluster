@@ -1,0 +1,242 @@
+<script lang="ts">
+	import { actions } from './actions.svelte.ts';
+	import { blueskyPost } from './links.ts';
+	import { overlay } from './overlay.svelte.ts';
+	import type { PostView } from './types.ts';
+
+	/**
+	 * Reply, repost and like, with their counts, and a menu for opening the
+	 * post on Bluesky or copying its address. Signed out, pressing one brings
+	 * up the sign-in box; with a sign-in from before the Feed, the box to
+	 * sign in again.
+	 */
+	let {
+		view,
+		onreply,
+		replying = false
+	}: {
+		view: PostView;
+		/** Open or close the reply box under the post. */
+		onreply?: () => void;
+		replying?: boolean;
+	} = $props();
+
+	const uid = $props.id();
+	let copied = $state(false);
+
+	const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+	const n = (value: number | undefined) => (value ? compact.format(value) : '');
+
+	const liked = $derived(!!view.viewer?.like);
+	const reposted = $derived(!!view.viewer?.repost);
+	const closed = $derived(!!view.viewer?.replyDisabled);
+
+	/** Whether the person can do this from here; if not, ask them to sign in (again). */
+	function ready(doing: string): boolean {
+		if (actions.standing === 'ok') return true;
+		overlay.askToSignIn(doing);
+		return false;
+	}
+
+	async function copy() {
+		try {
+			await navigator.clipboard.writeText(blueskyPost(view.uri));
+			copied = true;
+			setTimeout(() => (copied = false), 1600);
+		} catch {
+			// The menu still has the link itself.
+		}
+	}
+</script>
+
+<div class="actions" role="group" aria-label="Reply, repost and like">
+	<button
+		class="act"
+		type="button"
+		aria-expanded={onreply ? replying : undefined}
+		disabled={closed}
+		title={closed ? 'Replies are closed on this post' : 'Reply'}
+		onclick={() => ready('reply') && onreply?.()}
+	>
+		<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true">
+			<path
+				d="M3.5 4.5h13v9h-7l-4 3v-3h-2z"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.5"
+				stroke-linejoin="round"
+			/>
+		</svg>
+		<span class="mono">{n(view.replyCount)}</span>
+		<span class="sr-only">{view.replyCount ?? 0} replies. Reply</span>
+	</button>
+
+	<button
+		class="act"
+		type="button"
+		aria-pressed={reposted}
+		data-on={reposted || undefined}
+		disabled={actions.busy.has(`repost ${view.uri}`)}
+		title={reposted ? 'Undo repost' : 'Repost'}
+		onclick={() => ready('repost') && actions.toggleRepost(view)}
+	>
+		<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true">
+			<path
+				d="M5 8V6.5h9.5M12 4l2.5 2.5L12 9M15 12v1.5H5.5M8 16l-2.5-2.5L8 11"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.5"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			/>
+		</svg>
+		<span class="mono">{n(view.repostCount)}</span>
+		<span class="sr-only">{view.repostCount ?? 0} reposts</span>
+	</button>
+
+	<button
+		class="act"
+		type="button"
+		aria-pressed={liked}
+		data-on={liked || undefined}
+		disabled={actions.busy.has(`like ${view.uri}`)}
+		title={liked ? 'Unlike' : 'Like'}
+		onclick={() => ready('like posts') && actions.toggleLike(view)}
+	>
+		<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true">
+			<path
+				d="M10 16.2s-6-3.6-6-8A3.3 3.3 0 0 1 10 6a3.3 3.3 0 0 1 6 2.2c0 4.4-6 8-6 8z"
+				fill={liked ? 'currentColor' : 'none'}
+				stroke="currentColor"
+				stroke-width="1.5"
+				stroke-linejoin="round"
+			/>
+		</svg>
+		<span class="mono">{n(view.likeCount)}</span>
+		<span class="sr-only">{view.likeCount ?? 0} likes</span>
+	</button>
+
+	<button class="act more" type="button" popovertarget="{uid}-more" title="More">
+		<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true">
+			<circle cx="5" cy="10" r="1.4" fill="currentColor" />
+			<circle cx="10" cy="10" r="1.4" fill="currentColor" />
+			<circle cx="15" cy="10" r="1.4" fill="currentColor" />
+		</svg>
+		<span class="sr-only">More</span>
+	</button>
+	<div id="{uid}-more" class="menu" popover>
+		<a href={blueskyPost(view.uri)} rel="noopener noreferrer" target="_blank">Open on Bluesky</a>
+		<button type="button" onclick={copy}>{copied ? 'Copied' : 'Copy the link'}</button>
+	</div>
+</div>
+
+<style>
+	.actions {
+		position: relative;
+		display: flex;
+		gap: 4px;
+		align-items: center;
+		margin: 6px 0 -6px -8px;
+	}
+
+	.act {
+		display: inline-flex;
+		gap: 5px;
+		align-items: center;
+		min-width: 64px;
+		height: 34px;
+		padding: 0 8px;
+		color: var(--text-tertiary);
+		cursor: pointer;
+		background: none;
+		border: 0;
+		border-radius: var(--radius-control);
+		transition:
+			color var(--motion-quick) var(--ease-soft),
+			background var(--motion-quick) var(--ease-soft);
+	}
+
+	.act .mono {
+		font-size: calc(0.82rem * var(--mono-scale));
+		font-weight: 600;
+	}
+
+	@media (hover: hover) {
+		.act:hover:not(:disabled) {
+			color: var(--text-primary);
+			background: var(--bg-secondary);
+		}
+	}
+
+	.act:disabled {
+		cursor: default;
+		opacity: 0.5;
+	}
+
+	/* What someone has done is shown in the room's ink. */
+	.act[data-on] {
+		color: color-mix(in srgb, var(--room) var(--name-mix), var(--text-primary));
+	}
+
+	.act[data-on] svg {
+		color: var(--room);
+	}
+
+	.more {
+		min-width: 0;
+		margin-left: auto;
+	}
+
+	/* Under the button where the browser can place it there; in the middle of the window where it can't. */
+	.menu {
+		inset: 0;
+		width: max-content;
+		height: max-content;
+		margin: auto;
+		padding: 6px;
+		min-width: 180px;
+		color: var(--text-primary);
+		background: var(--bg-elevated);
+		border: var(--edge) solid var(--border-strong);
+		border-radius: var(--radius-card);
+		box-shadow: var(--shadow-pop);
+	}
+
+	@supports (position-area: bottom) {
+		.menu {
+			inset: auto;
+			margin: 4px 0 0;
+			position-area: bottom span-left;
+		}
+	}
+
+	.menu:popover-open {
+		display: grid;
+	}
+
+	.menu a,
+	.menu button {
+		display: block;
+		padding: 8px 10px;
+		font: inherit;
+		font-size: 0.92rem;
+		color: var(--text-primary);
+		text-align: left;
+		text-decoration: none;
+		cursor: pointer;
+		background: none;
+		border: 0;
+		border-radius: var(--radius-control);
+	}
+
+	.menu a:hover,
+	.menu button:hover {
+		background: var(--bg-secondary);
+	}
+
+	@media (max-width: 760px) {
+		.act {
+			height: 40px;
+		}
+	}
+</style>
