@@ -192,7 +192,7 @@ Names and pictures come from each member's own profile record, read from their o
 
 A few things about this:
 
-- A profile that carries the `!no-unauthenticated` self-label shows no name or picture from it, the same as in the Directory. The handle from the group host's member list is used, and the disc shows initials.
+- A profile that carries the `!no-unauthenticated` self-label asks apps not to show the account to anyone signed out. Everyone in the rooms is signed in, so its name and picture are shown there, as the Feed's side does for signed-in members. Anywhere a face could reach someone signed out (an announcement's sender, say), it shows the handle from the group host's member list and initials instead. The Directory still lists such an account by handle only.
 - The picture is the original the member uploaded, not a thumbnail, since thumbnails come from Bluesky's CDN. The one I tried was 1023 pixels square and 256 KB, for a disc 44 pixels across. Fine for a group of tens; a large group would want something smaller.
 - Bluesky's own servers answer `getBlob` with a redirect to a storage address. I loaded one in Chromium in an `<img>` and it showed; servers run by others answer with the picture itself. `getRecord` and `plc.directory` both answer any origin (`access-control-allow-origin: *`), checked in December 2026.
 - A member with no profile record, or whose server cannot be reached, is shown by handle and initials. Each member is read once a visit, three at a time.

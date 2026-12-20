@@ -10,7 +10,7 @@
 	import Avatar from '#lib/directory/Avatar.svelte';
 	import { loadDirectory } from '#lib/directory/load.ts';
 	import type { Member } from '#lib/directory/members.ts';
-	import { profiles, shown } from '#lib/directory/profiles.svelte.ts';
+	import { profiles } from '#lib/directory/profiles.svelte.ts';
 	import { ROOMS } from '#lib/rooms.ts';
 	import { INVITED_TIERS, SITE_NAME } from '#lib/site.ts';
 	import BusyButton from './BusyButton.svelte';
@@ -66,7 +66,8 @@
 	);
 
 	const groupName = $derived(group.face?.displayName ?? SITE_NAME);
-	const me = $derived(account.did ? shown(profiles.get(account.did)) : undefined);
+	// Your own picture, whatever your profile asks of signed-out apps: this is you, signed in.
+	const me = $derived(account.did ? profiles.get(account.did) : undefined);
 	const tiers = INVITED_TIERS.join(' or ');
 	/** The rooms joining opens, as a sentence names them: "chat, forum… and whiteboard". */
 	const roomNames = ROOMS.filter((room) => room.keeps).map((room) => room.name.toLowerCase());

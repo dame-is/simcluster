@@ -1,5 +1,6 @@
 import { SvelteMap } from 'svelte/reactivity';
 import { profiles, shown, thumb } from '#lib/directory/profiles.svelte.ts';
+import { account } from './account.svelte.ts';
 import { didDocUrl, faceFromProfile, pdsOf, type Face } from './faces.ts';
 
 /**
@@ -8,6 +9,10 @@ import { didDocUrl, faceFromProfile, pdsOf, type Face } from './faces.ts';
  * the Map has shown), and otherwise from each member's own server
  * (./faces.ts says why not Bluesky's AppView). Each is read once a visit,
  * and only for someone the page is showing.
+ *
+ * Someone who asks apps not to show them to anyone signed out (Bluesky's
+ * `!no-unauthenticated` label) has their face shown to signed-in members,
+ * as the Feed's side does, and not to anyone else.
  */
 
 export type { Face };
@@ -23,9 +28,11 @@ const TIMEOUT_MS = 10_000;
 
 /** A member's face, as far as it is known. Undefined until it is, or when there is none to show. */
 export function faceFor(did: string): Face | undefined {
+	const signedIn = account.status === 'in';
 	if (profiles.has(did)) {
-		// Bluesky's answer stands, including when it says to show nothing.
-		const profile = shown(profiles.get(did));
+		// Bluesky's answer stands, including when it says there is nothing to show.
+		const raw = profiles.get(did);
+		const profile = signedIn ? raw : shown(raw);
 		if (!profile) return undefined;
 		return {
 			name: profile.displayName?.trim().slice(0, 64) || undefined,
@@ -33,7 +40,8 @@ export function faceFor(did: string): Face | undefined {
 			photo: profile.avatar
 		};
 	}
-	return read.get(did) ?? undefined;
+	const face = read.get(did) ?? undefined;
+	return face && (signedIn || !face.signedInOnly) ? face : undefined;
 }
 
 /** Read the faces of these members, if they have not been read and are not known already. */
