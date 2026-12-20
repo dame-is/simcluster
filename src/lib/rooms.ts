@@ -9,7 +9,7 @@
  * src/routes/.
  */
 
-export type RoomId = 'chat' | 'forum' | 'lab' | 'arcade' | 'icebreakers' | 'map';
+export type RoomId = 'chat' | 'forum' | 'lab' | 'arcade' | 'icebreakers' | 'map' | 'directory';
 
 /** A rectangle on the floor's grid, in cells from the top left. */
 export type Cells = { x: number; y: number; w: number; h: number };
@@ -22,7 +22,7 @@ export type Room = {
 	blurb: string;
 	/** What a person does there, for "3 chatting". */
 	doing: string;
-	/** The room's colour, a token each look sets (src/app.css). */
+	/** The room's colour, a token set for light and for dark (src/app.css). */
 	color: string;
 	wide: Cells;
 	tall: Cells;
@@ -56,7 +56,7 @@ export const ROOMS: Room[] = [
 		blurb: 'The simcluster as a social graph: who follows whom, and the communities inside it.',
 		doing: 'exploring',
 		color: 'var(--room-map)',
-		wide: { x: 18, y: 1, w: 8, h: 7 },
+		wide: { x: 18, y: 1, w: 9, h: 9 },
 		tall: { x: 7, y: 7, w: 4, h: 4 }
 	},
 	{
@@ -67,7 +67,7 @@ export const ROOMS: Room[] = [
 			'Prototypes, experiments and odd little things members have made. Upvote the ones you like.',
 		doing: 'tinkering',
 		color: 'var(--room-lab)',
-		wide: { x: 18, y: 10, w: 8, h: 6 },
+		wide: { x: 18, y: 12, w: 4, h: 4 },
 		tall: { x: 7, y: 12, w: 4, h: 4 }
 	},
 	{
@@ -89,6 +89,16 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-icebreakers)',
 		wide: { x: 6, y: 10, w: 4, h: 6 },
 		tall: { x: 7, y: 17, w: 4, h: 4 }
+	},
+	{
+		id: 'directory',
+		name: 'Directory',
+		path: '/directory',
+		blurb: 'Everyone in the simcluster, with a page each. Search for an account or browse.',
+		doing: 'browsing',
+		color: 'var(--room-directory)',
+		wide: { x: 23, y: 12, w: 4, h: 4 },
+		tall: { x: 1, y: 22, w: 10, h: 4 }
 	}
 ];
 
@@ -99,14 +109,14 @@ export const ROOMS: Room[] = [
  */
 export const FLOOR: Record<'wide' | 'tall', { cols: number; rows: number; halls: Cells[] }> = {
 	wide: {
-		cols: 27,
+		cols: 28,
 		rows: 17,
 		halls: [
 			{ x: 1, y: 8, w: 9, h: 2 },
-			{ x: 18, y: 8, w: 8, h: 2 }
+			{ x: 18, y: 10, w: 9, h: 2 }
 		]
 	},
-	tall: { cols: 12, rows: 22, halls: [{ x: 1, y: 5, w: 10, h: 2 }] }
+	tall: { cols: 12, rows: 27, halls: [{ x: 1, y: 5, w: 10, h: 2 }] }
 };
 
 export type Arrangement = keyof typeof FLOOR;

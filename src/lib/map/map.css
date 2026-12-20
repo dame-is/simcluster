@@ -1,0 +1,1504 @@
+/*
+ * Ported from aturi.to (github.com/atpota-to/aturi, branch `testing` at ef585dd,
+ * src/styles/fieldnotes/network.css and the parts of graph.css the explorer
+ * reused). Copyright (C) dame. GPL-3.0-or-later.
+ *
+ * The Map room's explorer (src/lib/map/): its frame, the header and toolbar
+ * over the map, the map itself, and the panel beside it. One stylesheet for
+ * all of its components, every class under `nx-`, so the panel's parts can
+ * be shared between them without each restating the rules.
+ *
+ * Buttons, fields, tags and boxes are the site's own (.btn, .field, .pill,
+ * .card, .mono, .display in src/app.css); what is here places them and
+ * draws what only the map has. Every colour, face, edge and corner is a
+ * token, so the map follows whichever look the site is in, and a change of
+ * look repaints it without a reload. The only literal corners are true
+ * circles: a dot, a face, a community's round badge.
+ *
+ * The map is one SVG group scaled by the zoom, so anything that should
+ * keep its size on screen (a line's width, a name's type) is set in
+ * --nx-px, which MapCanvas keeps at one screen pixel in the drawing's own
+ * units.
+ */
+
+/* ─── The frame ─── */
+
+.nx {
+	/* The room's colour, and as in every room, what is switched on is in it (RoomShell does the same for the others). */
+	--room: var(--room-map);
+	--accent-soft: color-mix(in srgb, var(--room) 16%, var(--bg-elevated));
+	--accent-soft-fg: var(--text-primary);
+	--accent-soft-border: color-mix(in srgb, var(--room) 60%, var(--bg-elevated));
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+	height: 100%;
+	color: var(--text-primary);
+	background: var(--bg-primary);
+	outline: none;
+}
+
+/* The whole window, over the site's header: it grows out of the button
+   that opened it (MapExplorer sets --nx-from to that button's box), or
+   from a little inside the window's edges. A clip rather than a transform,
+   so what is pinned inside stays pinned to the screen. */
+.nx[data-full] {
+	--nx-from: inset(4% 4% 4% 4% round var(--radius-card));
+	position: fixed;
+	inset: 0;
+	z-index: 1000;
+	height: auto;
+	padding-top: env(safe-area-inset-top, 0px);
+	animation: nx-open 340ms cubic-bezier(0.2, 0, 0, 1) backwards;
+}
+
+@keyframes nx-open {
+	from {
+		clip-path: var(--nx-from);
+		opacity: 0.4;
+	}
+
+	to {
+		clip-path: inset(0 0 0 0 round 0);
+		opacity: 1;
+	}
+}
+
+.nx-icon {
+	flex: none;
+}
+
+/* ─── The header: what this is, the key, and the window's controls ─── */
+
+/* Three columns that never wrap under each other: what this is, the key,
+   the window's controls. A key too long for its column scrolls sideways. */
+.nx-head {
+	display: grid;
+	grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 8px 18px;
+	padding: 10px max(16px, env(safe-area-inset-right, 0px)) 10px
+		max(16px, env(safe-area-inset-left, 0px));
+	border-bottom: var(--edge) solid var(--border-medium);
+}
+
+.nx-title {
+	display: flex;
+	align-items: center;
+	gap: 4px 8px;
+	min-width: 0;
+}
+
+/* The room's name in the room's colour, with its swatch, as the other rooms head their pages. */
+.nx-room {
+	flex: none;
+	width: 14px;
+	height: 14px;
+	border-radius: min(4px, var(--radius-control));
+	background: var(--room);
+}
+
+.nx-title h1 {
+	margin-right: 4px;
+	font-size: 1.2rem;
+	color: color-mix(in srgb, var(--room) var(--name-mix), var(--text-primary));
+}
+
+.nx-status {
+	overflow: hidden;
+	font-size: calc(0.86rem * var(--mono-scale));
+	color: var(--text-tertiary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.nx-keys {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	/* Room for a focus ring, which a box that scrolls would otherwise cut. */
+	margin: -3px;
+	padding: 3px;
+	overflow-x: auto;
+	scrollbar-color: var(--border-medium) transparent;
+	scrollbar-width: thin;
+}
+
+.nx-keys li {
+	display: inline-flex;
+	flex: none;
+}
+
+/* A key entry names a colour and narrows the map to it: the site's tag, as a switch. */
+.pill.nx-key,
+.pill.nx-only {
+	min-height: 26px;
+	font-size: calc(0.86rem * var(--mono-scale));
+	background: none;
+	cursor: pointer;
+}
+
+.pill.nx-key:hover,
+.pill.nx-only:hover {
+	border-color: var(--border-strong);
+	background: var(--bg-tertiary);
+}
+
+.pill.nx-key[aria-pressed='true'] {
+	color: var(--accent-soft-fg);
+	background: var(--accent-soft);
+	border-color: var(--accent-soft-border);
+}
+
+.nx-swatch {
+	display: inline-block;
+	flex: none;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+}
+
+/* A key entry for a community split finer: a strip of its parts' shades. */
+.nx-swatch[data-wide] {
+	width: 22px;
+	border-radius: var(--radius-control);
+}
+
+.nx-tools {
+	display: flex;
+	gap: 6px;
+}
+
+/* The site's small button, a little tighter: there are a dozen in a row. */
+.btn.nx-tool {
+	gap: 4px;
+	min-width: 32px;
+	padding: 0 8px;
+}
+
+/* Only a phone has the toolbar behind a button. */
+.btn.nx-sheet-toggle {
+	display: none;
+}
+
+/* ─── The toolbar ─── */
+
+.nx-bar-anchor {
+	display: contents;
+}
+
+/* One row at every width: the search box gives up its width first, then the
+   menus and switches scroll sideways. Nothing wraps. */
+.nx-bar {
+	position: relative;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	gap: 6px 10px;
+	padding: 8px max(16px, env(safe-area-inset-right, 0px)) 8px
+		max(16px, env(safe-area-inset-left, 0px));
+	border-bottom: var(--edge) solid var(--border-medium);
+	background: var(--bg-primary);
+}
+
+.nx-bar-strip {
+	display: flex;
+	flex: 0 1 auto;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+	/* Room for a focus ring, which a box that scrolls would otherwise cut. */
+	margin: -3px;
+	padding: 3px;
+	overflow-x: auto;
+	scrollbar-color: var(--border-medium) transparent;
+	scrollbar-width: thin;
+}
+
+.nx-bar-group {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 6px;
+}
+
+.nx-select {
+	flex: none;
+}
+
+/* What the map is narrowed to, and the way back, at the row's end. */
+.nx-bar .pill.nx-only {
+	flex: none;
+	max-width: 300px;
+	margin-left: auto;
+}
+
+.pill.nx-only span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The site's field, at the toolbar's height and no wider than its words. */
+.nx-select .field {
+	width: auto;
+	min-height: 32px;
+	padding: 0 6px;
+	font-size: 0.8rem;
+}
+
+/* Its hidden name is placed against the button, inside the strip that scrolls. */
+.nx-bar .btn.nx-tool {
+	position: relative;
+	font-size: 0.8rem;
+}
+
+.nx-order .field {
+	min-height: 26px;
+	padding: 0 6px;
+	font-size: 0.75rem;
+}
+
+/* ─── Finding an account ─── */
+
+/* The search field's box sizes the wrapper its matches hang from. */
+/* It starts wide and is the first thing in the row to shrink. */
+.nx-find {
+	position: relative;
+	flex: 0 1000 320px;
+	min-width: 180px;
+}
+
+.field.nx-search {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-height: 32px;
+	padding: 0 6px 0 10px;
+}
+
+.field.nx-search:focus-within {
+	border-color: var(--text-accent);
+}
+
+.nx-search input {
+	flex: 1;
+	min-width: 0;
+	padding: 5px 0;
+	font-size: 0.86rem;
+	background: none;
+	border: 0;
+	outline: none;
+}
+
+.nx-search input::placeholder {
+	color: var(--text-faint);
+}
+
+.nx-search-icon {
+	display: inline-flex;
+	flex: none;
+	color: var(--text-tertiary);
+}
+
+.nx-search-count {
+	font-size: calc(0.8rem * var(--mono-scale));
+	color: var(--text-tertiary);
+	white-space: nowrap;
+}
+
+.card.nx-pop {
+	position: absolute;
+	top: calc(100% + 6px);
+	left: 0;
+	z-index: 5;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	width: min(340px, calc(100vw - 32px));
+	max-height: min(60vh, 480px);
+	padding: 8px;
+	box-shadow: var(--shadow-pop);
+}
+
+.card.nx-pop[hidden] {
+	display: none;
+}
+
+.nx-pop-list {
+	min-height: 0;
+	overflow: auto;
+}
+
+.nx-pop-note {
+	padding: 2px 4px;
+	font-size: 0.78rem;
+	color: var(--text-tertiary);
+}
+
+/* An account in a list: in the matches, and in the panel's lists. */
+.nx-person {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	padding: 6px;
+	text-align: left;
+	color: var(--text-primary);
+	background: none;
+	border: 0;
+	border-radius: var(--radius-control);
+	cursor: pointer;
+}
+
+.nx-person:hover,
+.nx-option[aria-selected='true'] {
+	background: var(--bg-tertiary);
+}
+
+.nx-person-face {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 28px;
+	height: 28px;
+	border: 1px solid var(--border-subtle);
+	border-radius: 50%;
+	font-size: 0.8rem;
+	font-weight: 650;
+	color: var(--text-secondary);
+	background: var(--bg-tertiary);
+}
+
+.nx-person:hover .nx-person-face,
+.nx-option[aria-selected='true'] .nx-person-face {
+	background: var(--bg-elevated);
+}
+
+.nx-person-names {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.nx-person-name {
+	overflow: hidden;
+	font-size: 0.86rem;
+	font-weight: 600;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.nx-person-sub {
+	overflow: hidden;
+	font-size: 0.75rem;
+	color: var(--text-tertiary);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+/* ─── The map and the panel beside it ─── */
+
+.nx-body {
+	display: grid;
+	flex: 1;
+	grid-template-columns: minmax(0, 1fr) 320px;
+	min-height: 0;
+}
+
+.nx-side {
+	min-height: 0;
+	overflow: auto;
+	overscroll-behavior: contain;
+	padding: 14px max(16px, env(safe-area-inset-right, 0px)) 16px 16px;
+	border-left: var(--edge) solid var(--border-medium);
+	background: var(--bg-secondary);
+}
+
+/* ─── The map ─── */
+
+.nx-canvas {
+	position: relative;
+	min-width: 0;
+	min-height: 0;
+	overflow: hidden;
+	background: var(--bg-primary);
+	cursor: grab;
+	/* Where a page scrolls under the map, one finger scrolls past it and two zoom it. */
+	touch-action: pan-x pan-y;
+}
+
+/* In the room there is nothing to scroll: every gesture is the map's. */
+.nx-canvas[data-wheel='zoom'] {
+	touch-action: none;
+}
+
+.nx-canvas:active {
+	cursor: grabbing;
+}
+
+.nx-canvas[data-hover] {
+	cursor: pointer;
+}
+
+.nx-canvas:focus {
+	outline: none;
+}
+
+.nx-canvas:focus-visible {
+	outline: 2px solid var(--text-accent);
+	outline-offset: -2px;
+}
+
+.nx-svg {
+	display: block;
+}
+
+/* The ground each community holds: a tint of the text colour, alternating
+   in strength (MapCanvas), or the community's own colour when the map is
+   coloured by community. */
+.nx-terr {
+	fill: var(--text-primary);
+	stroke: var(--border-strong);
+	stroke-width: var(--nx-px);
+	stroke-linejoin: round;
+}
+
+/* The edge of a file's community, over the finer communities that tile it. */
+.nx-terr-edge {
+	fill: none;
+	stroke: var(--text-secondary);
+	stroke-width: calc(var(--nx-px) * 1.6);
+	stroke-linejoin: round;
+	stroke-opacity: 0.7;
+}
+
+.nx-badge rect {
+	fill: var(--bg-elevated);
+	stroke: var(--border-strong);
+}
+
+.nx-badge text {
+	font-size: 11px;
+	font-weight: 700;
+	fill: var(--text-secondary);
+}
+
+/* The links as texture: enough to show where the graph is dense, faint
+   enough that the dots stay the subject. Every link at once is some tens
+   of thousands of lines, so each is fainter still. */
+.nx-link,
+.nx-link-on,
+.nx-link-pair {
+	fill: none;
+	pointer-events: none;
+}
+
+.nx-link {
+	stroke: var(--text-tertiary);
+	stroke-width: calc(var(--nx-px) * 0.7);
+	opacity: 0.3;
+}
+
+.nx-link[data-all] {
+	stroke-width: calc(var(--nx-px) * 0.5);
+	opacity: 0.07;
+}
+
+.nx-link[data-dim] {
+	opacity: 0.1;
+}
+
+.nx-link[data-all][data-dim] {
+	opacity: 0.035;
+}
+
+/* The picked account's own links, and with a pair picked, the links from
+   each of the two to the accounts they share. */
+.nx-link-on {
+	stroke: var(--text-secondary);
+	stroke-width: calc(var(--nx-px) * 0.7);
+	opacity: 0.26;
+}
+
+.nx-link-on[data-preview] {
+	opacity: 0.16;
+}
+
+.nx-link-on[data-shared] {
+	stroke: var(--text-accent);
+	opacity: 0.5;
+}
+
+/* The link between the two picked accounts, or dashed, the chain that
+   joins them when nothing shorter does. */
+.nx-link-pair {
+	stroke: var(--text-accent);
+	stroke-width: calc(var(--nx-px) * 2.4);
+	stroke-linecap: round;
+}
+
+.nx-link-pair[data-chain] {
+	stroke-dasharray: calc(var(--nx-px) * 6) calc(var(--nx-px) * 5);
+}
+
+.nx-link-pair[data-pointed] {
+	stroke: var(--text-primary);
+	stroke-width: calc(var(--nx-px) * 1.6);
+}
+
+/* ─── The blocks layer ───
+   The same map with blocks for lines, in the danger colour. For the account
+   picked or pointed at, a line says which way its block runs: solid for one
+   the account made, dashed for one made on it, heavier where both did,
+   dotted for a block that comes through a list. The panel's lists carry the
+   same lines (.nx-way). */
+
+.nx-canvas[data-layer='blocks'] .nx-link[data-all] {
+	stroke: var(--danger);
+	stroke-width: calc(var(--nx-px) * 0.6);
+	opacity: calc(0.28 * var(--nx-fade, 1));
+}
+
+.nx-canvas[data-layer='blocks'] .nx-link[data-dim] {
+	opacity: calc(0.08 * var(--nx-fade, 1));
+}
+
+.nx-link-on[data-block] {
+	stroke: var(--danger);
+	stroke-width: calc(var(--nx-px) * 1.1);
+	opacity: 0.8;
+}
+
+.nx-link-on[data-block][data-preview] {
+	opacity: 0.55;
+}
+
+.nx-link-on[data-block='both'] {
+	stroke-width: calc(var(--nx-px) * 2.1);
+}
+
+.nx-link-pair[data-block] {
+	stroke: var(--danger);
+}
+
+.nx-link-on[data-block='in'],
+.nx-link-pair[data-block='in'] {
+	stroke-dasharray: calc(var(--nx-px) * 5) calc(var(--nx-px) * 3.5);
+}
+
+.nx-link-on[data-block='list'],
+.nx-link-pair[data-block='list'] {
+	stroke-linecap: round;
+	stroke-dasharray: calc(var(--nx-px) * 0.5) calc(var(--nx-px) * 4);
+}
+
+.nx-link-on[data-block='list'] {
+	opacity: 0.6;
+}
+
+.nx-way {
+	flex: none;
+	vertical-align: middle;
+}
+
+.nx-way line {
+	stroke: var(--danger);
+	stroke-width: 1.6;
+}
+
+.nx-way[data-block='both'] line {
+	stroke-width: 2.8;
+}
+
+.nx-way[data-block='in'] line {
+	stroke-dasharray: 5 3.5;
+}
+
+.nx-way[data-block='list'] line {
+	stroke-linecap: round;
+	stroke-dasharray: 0.5 4;
+}
+
+.nx-dots circle {
+	stroke: var(--bg-primary);
+	stroke-width: calc(var(--nx-px) * 0.8);
+	transition: opacity 140ms ease-out;
+}
+
+.nx-dots circle[data-dim] {
+	opacity: 0.16;
+}
+
+.nx-ring {
+	fill: none;
+	stroke: var(--text-primary);
+	stroke-width: calc(var(--nx-px) * 2);
+	pointer-events: none;
+}
+
+.nx-ring[data-kind='other'] {
+	stroke: var(--text-accent);
+}
+
+.nx-ring[data-kind='pointed'] {
+	stroke: var(--text-secondary);
+	stroke-width: calc(var(--nx-px) * 1.4);
+}
+
+/* Names carry a halo of the page colour so they read over links and dots. */
+.nx-names text {
+	font-size: calc(var(--nx-px) * 10.5);
+	fill: var(--text-secondary);
+	stroke: var(--bg-primary);
+	stroke-width: calc(var(--nx-px) * 3);
+	stroke-linejoin: round;
+	paint-order: stroke;
+	pointer-events: none;
+}
+
+.nx-names text[data-on] {
+	font-weight: 650;
+	fill: var(--text-primary);
+}
+
+/* Whose dot it is: above the dot, or below it near the top, and never in
+   the pointer's way. */
+.card.nx-tip {
+	position: absolute;
+	z-index: 3;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	width: max-content;
+	max-width: 260px;
+	padding: 7px 10px;
+	box-shadow: var(--shadow-pop);
+	font-size: 0.8rem;
+	color: var(--text-secondary);
+	pointer-events: none;
+	transform: translate(-50%, calc(-100% - 8px));
+}
+
+.card.nx-tip[data-below] {
+	transform: translate(-50%, 8px);
+}
+
+.nx-tip-name {
+	font-weight: 650;
+	color: var(--text-primary);
+	overflow-wrap: anywhere;
+}
+
+.nx-tip-hint {
+	font-size: 0.75rem;
+	color: var(--text-tertiary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.nx-dots circle {
+		transition: none;
+	}
+}
+
+/* ─── The panel ─── */
+
+.nx-pane {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	min-width: 0;
+}
+
+.nx-detail {
+	gap: 10px;
+}
+
+.btn.nx-close {
+	position: absolute;
+	top: -4px;
+	right: -4px;
+	min-width: 28px;
+	min-height: 28px;
+	padding: 0;
+	color: var(--text-tertiary);
+}
+
+.btn.nx-close:hover {
+	color: var(--text-primary);
+	background: var(--bg-tertiary);
+}
+
+.nx-pane > .nx-close + * {
+	padding-right: 28px;
+}
+
+.nx-about h2 {
+	margin-bottom: 4px;
+	font-size: 1rem;
+}
+
+.nx-text {
+	font-size: 0.875rem;
+	color: var(--text-secondary);
+}
+
+.nx-count {
+	margin-top: 6px;
+	font-size: calc(0.8rem * var(--mono-scale));
+	color: var(--text-tertiary);
+}
+
+/* A part of the panel under its heading, which is the site's small label (h3 in src/app.css). */
+.nx-section {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	min-width: 0;
+}
+
+.nx-section > header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	min-height: 26px;
+}
+
+.nx-section > header > span {
+	font-size: calc(0.8rem * var(--mono-scale));
+	color: var(--text-tertiary);
+}
+
+/* Rows reach 8px past the text on both sides, so their hover and pressed
+   backgrounds have room while the text keeps the panel's edge. */
+.nx-list {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin: 0 -8px;
+}
+
+.nx-row {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+	width: 100%;
+	padding: 6px 8px;
+	text-align: left;
+	color: var(--text-secondary);
+	background: none;
+	border: 0;
+	border-radius: var(--radius-control);
+}
+
+button.nx-row {
+	cursor: pointer;
+}
+
+button.nx-row:hover {
+	background: var(--bg-tertiary);
+}
+
+.nx-row-top {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 0.86rem;
+}
+
+.nx-row-label {
+	flex: 1;
+	min-width: 0;
+	color: var(--text-primary);
+	overflow-wrap: anywhere;
+}
+
+.nx-row-label small {
+	font-size: 0.75rem;
+	color: var(--text-tertiary);
+}
+
+.nx-row-n {
+	font-weight: 600;
+	color: var(--text-primary);
+}
+
+.nx-row-bar {
+	display: block;
+	height: 4px;
+	overflow: hidden;
+	border-radius: var(--radius-control);
+	background: var(--bg-tertiary);
+}
+
+button.nx-row:hover .nx-row-bar {
+	background: var(--border-subtle);
+}
+
+.nx-row-bar > span {
+	display: block;
+	height: 100%;
+	border-radius: var(--radius-control);
+	background: var(--text-tertiary);
+}
+
+.nx-row-note {
+	overflow: hidden;
+	font-size: 0.75rem;
+	color: var(--text-tertiary);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+/* The row the map is narrowed to: switched on, in the colours the site
+   gives anything switched on, with its words in that colour's own ink. */
+button.nx-row[aria-pressed='true'] {
+	color: var(--accent-soft-fg);
+	background: var(--accent-soft);
+}
+
+button.nx-row[aria-pressed='true']
+	:is(.nx-row-label, .nx-row-label small, .nx-row-n, .nx-row-note) {
+	color: inherit;
+}
+
+button.nx-row[aria-pressed='true'] .nx-row-bar {
+	background: color-mix(in srgb, currentColor 22%, transparent);
+}
+
+/* A community's letter, as its badge on the map: round for a letter, longer for a finer community's name. */
+.nx-letter {
+	display: grid;
+	place-items: center;
+	flex: none;
+	min-width: 20px;
+	height: 20px;
+	padding: 0 4px;
+	border: 1.5px solid var(--border-strong);
+	border-radius: 10px;
+	font-size: 11px;
+	font-weight: 700;
+	color: var(--text-secondary);
+	background: var(--bg-elevated);
+}
+
+/* Split finer: the communities found inside one, under it and set in, on a
+   rule that ties them to it. */
+.nx-list.nx-parts {
+	margin: 2px 0 4px 18px;
+	padding-left: 6px;
+	border-left: 1.5px solid var(--border-subtle);
+}
+
+/* A community heading the finer ones inside it: its name and size, no bar. */
+.nx-community[data-compact] {
+	gap: 2px;
+}
+
+/* A community's make-up as one bar, a segment per kind. */
+.nx-stack {
+	display: flex;
+	gap: 1px;
+	height: 6px;
+	overflow: hidden;
+	border-radius: var(--radius-control);
+}
+
+.nx-stack > span {
+	min-width: 2px;
+}
+
+.field.nx-filter {
+	min-height: 32px;
+	padding: 4px 10px;
+	font-size: 0.86rem;
+}
+
+.nx-more,
+.nx-back,
+.nx-links button {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 0;
+	background: none;
+	border: 0;
+	cursor: pointer;
+}
+
+.nx-more {
+	align-self: flex-start;
+	font-size: 0.8rem;
+	color: var(--text-accent);
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+
+.nx-back {
+	align-self: flex-start;
+	max-width: 100%;
+	font-size: 0.8rem;
+	color: var(--text-secondary);
+	overflow-wrap: anywhere;
+	text-align: left;
+}
+
+.nx-back:hover {
+	color: var(--text-primary);
+}
+
+.nx-links {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 16px;
+	font-size: 0.875rem;
+}
+
+/* Beside links, and dressed as they are. */
+.nx-links button {
+	color: var(--text-accent);
+	text-decoration: underline;
+	text-underline-offset: 2px;
+	overflow-wrap: anywhere;
+	text-align: left;
+}
+
+.nx-links button:hover {
+	color: var(--text-primary);
+}
+
+/* Two to a row: a host's name or a month needs more room than a count. */
+.nx-facts {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 6px;
+}
+
+.nx-facts div {
+	padding: 6px 8px;
+	border-radius: var(--radius-control);
+	background: var(--bg-tertiary);
+}
+
+.nx-facts dt {
+	font-size: 0.75rem;
+	color: var(--text-tertiary);
+	overflow-wrap: anywhere;
+}
+
+.nx-facts dd {
+	font-size: 0.875rem;
+	font-weight: 650;
+	font-variant-numeric: tabular-nums;
+	overflow-wrap: anywhere;
+}
+
+.nx-hint {
+	font-size: 0.78rem;
+	color: var(--text-tertiary);
+}
+
+/* Who an account is: its picture, its name and its handle. */
+.nx-who {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+}
+
+.nx-avatar {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 40px;
+	height: 40px;
+	border-radius: 50%;
+	object-fit: cover;
+	font-weight: 650;
+	color: var(--text-secondary);
+	background: var(--bg-tertiary);
+}
+
+.nx-who-names {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.nx-who-dn {
+	font-weight: 650;
+	color: var(--text-primary);
+	overflow-wrap: anywhere;
+}
+
+.nx-who-hd {
+	font-size: calc(0.82rem * var(--mono-scale));
+	color: var(--text-tertiary);
+	overflow-wrap: anywhere;
+}
+
+/* A picked community's portrait, under its row and set in on a rule, as
+   the finer communities are: figures in a small table, the community's
+   column first and the comparison's quieter beside it. */
+.nx-portrait {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	margin: 6px 8px 12px 18px;
+	padding-left: 10px;
+	border-left: 1.5px solid var(--accent-soft-border);
+}
+
+.nx-portrait-wait {
+	margin: 4px 8px 8px 18px;
+}
+
+.nx-figs {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.8rem;
+	font-variant-numeric: tabular-nums;
+}
+
+/* A table's caption is a small label, as the headings beside it are (h4 in src/app.css). */
+.nx-figs caption {
+	margin-bottom: 4px;
+	font-size: calc(0.9rem * var(--mono-scale));
+	font-weight: 600;
+	line-height: 1.3;
+	text-align: left;
+	color: var(--text-tertiary);
+}
+
+.nx-portrait-part h4 {
+	margin-bottom: 4px;
+}
+
+.nx-figs th,
+.nx-figs td {
+	padding: 3px 0;
+	border-top: 1px solid var(--border-subtle);
+	vertical-align: baseline;
+}
+
+.nx-figs thead th {
+	padding-top: 0;
+	border-top: 0;
+	font-size: 0.7rem;
+	font-weight: 650;
+	color: var(--text-tertiary);
+}
+
+.nx-figs thead td {
+	border-top: 0;
+}
+
+.nx-figs tbody th {
+	font-weight: 400;
+	text-align: left;
+	color: var(--text-secondary);
+	overflow-wrap: anywhere;
+}
+
+/* The names take all the width the figures leave them. */
+.nx-figs tbody th,
+.nx-figs thead td {
+	width: 100%;
+}
+
+.nx-figs td,
+.nx-figs thead th {
+	padding-left: 12px;
+	text-align: right;
+	white-space: nowrap;
+}
+
+.nx-figs tbody td:nth-child(2) {
+	font-weight: 650;
+	color: var(--text-primary);
+}
+
+.nx-figs tbody td:nth-child(3) {
+	color: var(--text-tertiary);
+}
+
+.nx-mark {
+	margin-left: 3px;
+	font-size: 0.65rem;
+	color: var(--text-secondary);
+}
+
+.nx-portrait-list {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	font-size: 0.8rem;
+	color: var(--text-secondary);
+}
+
+.nx-portrait-words {
+	font-size: 0.8rem;
+	color: var(--text-secondary);
+	overflow-wrap: anywhere;
+}
+
+.nx-portrait-notes {
+	font-size: 0.75rem;
+	color: var(--text-tertiary);
+}
+
+.nx-portrait-notes summary {
+	cursor: pointer;
+	color: var(--text-secondary);
+}
+
+.nx-portrait-notes p {
+	margin: 6px 0 0;
+}
+
+.nx-pair {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+/* Whether the two picked accounts are joined, in a line. */
+.nx-verdict {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 8px 10px;
+	border: var(--edge) solid var(--border-subtle);
+	border-radius: var(--radius-control);
+	font-size: 0.875rem;
+	font-weight: 650;
+	color: var(--text-secondary);
+	background: var(--bg-tertiary);
+}
+
+.nx-verdict[data-linked] {
+	color: var(--accent-soft-fg);
+	background: var(--accent-soft);
+	border-color: var(--accent-soft-border);
+}
+
+.nx-verdict[data-block] {
+	color: var(--danger);
+	background: var(--danger-soft);
+	border-color: var(--danger-border);
+}
+
+/* ─── About this map ─── */
+
+.card.nx-dialog {
+	width: min(760px, calc(100vw - 32px));
+	max-height: min(86dvh, 900px);
+	padding: 0;
+	color: var(--text-primary);
+	box-shadow: var(--shadow-pop);
+}
+
+/* A veil of the page's own colour, whichever look that is. */
+.nx-dialog::backdrop {
+	background: color-mix(in srgb, var(--bg-primary) 72%, transparent);
+}
+
+.nx-dialog-body {
+	display: flex;
+	flex-direction: column;
+	gap: 22px;
+	padding: 18px 20px 22px;
+}
+
+.nx-dialog-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.nx-dialog-head h2 {
+	font-size: 1.2rem;
+}
+
+.nx-dialog-head .btn.nx-close {
+	position: static;
+}
+
+.nx-dialog-part {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.nx-dialog-part > header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 4px 12px;
+	padding-bottom: 6px;
+	border-bottom: var(--edge) solid var(--border-subtle);
+}
+
+.nx-dialog-part > header > span {
+	font-size: calc(0.8rem * var(--mono-scale));
+	color: var(--text-tertiary);
+}
+
+.nx-dialog-part > p {
+	max-width: 72ch;
+	font-size: 0.94rem;
+	color: var(--text-secondary);
+}
+
+.nx-highlights {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+	gap: 8px;
+}
+
+.card.nx-figure {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 10px 12px;
+}
+
+.nx-figure-value {
+	font-size: 1.3rem;
+	line-height: 1.2;
+	font-variant-numeric: tabular-nums;
+}
+
+.nx-figure-label {
+	font-size: 0.8rem;
+	line-height: 1.4;
+	color: var(--text-secondary);
+}
+
+.nx-notes {
+	display: grid;
+	gap: 14px;
+}
+
+.nx-notes dt {
+	font-size: calc(0.9rem * var(--mono-scale));
+	font-weight: 600;
+	color: var(--text-tertiary);
+}
+
+.nx-notes dd {
+	max-width: 82ch;
+	font-size: 0.875rem;
+	line-height: 1.6;
+	color: var(--text-secondary);
+	overflow-wrap: anywhere;
+}
+
+/* ─── Narrower windows ─── */
+
+@media (max-width: 1100px) {
+	/* Icons only for the buttons, their names kept for screen readers. */
+	.nx-bar .nx-tool-label {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+	}
+
+	.nx-head .nx-tool-label {
+		display: none;
+	}
+}
+
+@media (max-width: 760px) {
+	/* The panel goes under the map. */
+	.nx-body {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: minmax(0, 1fr) auto;
+	}
+
+	/* The overview is a list to scroll; an account or a pair was asked for,
+	   so it gets a little more of the screen. */
+	.nx-side {
+		max-height: 36dvh;
+		padding-right: 16px;
+		border-top: var(--edge) solid var(--border-medium);
+		border-left: 0;
+	}
+
+	.nx-body[data-picked] > .nx-side {
+		max-height: 42dvh;
+	}
+
+	/* With the whole window on a phone the map has the screen until an
+	   account is picked; the overview is one tap away, in the room. */
+	.nx[data-full] .nx-body:not([data-picked]) > .nx-side {
+		display: none;
+	}
+
+	.nx-find {
+		flex: 1 1 100%;
+	}
+
+	/* Five menus don't fit a narrow row with their words whole. */
+	.nx-bar .nx-bar-group {
+		flex-wrap: wrap;
+	}
+
+	.nx-bar .nx-select {
+		flex: 1 1 9rem;
+	}
+
+	.nx-bar .nx-select .field {
+		width: 100%;
+	}
+
+	/* A phone gives the header two short lines: the room's name beside the
+	   window's controls, then the line saying what is drawn. The key goes:
+	   the panel under the map names each community in its colour, and its
+	   lines are worth more as map. */
+	.nx-head {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		gap: 6px 8px;
+		padding-top: 8px;
+		padding-bottom: 8px;
+	}
+
+	.nx-title {
+		display: contents;
+	}
+
+	.nx-room {
+		grid-area: 1 / 1;
+	}
+
+	.nx-title h1 {
+		grid-area: 1 / 2;
+		margin-right: 0;
+	}
+
+	.nx-tools {
+		grid-area: 1 / 3;
+		gap: 4px;
+		margin-left: 0;
+	}
+
+	.nx-status {
+		grid-area: 2 / 1 / auto / -1;
+		white-space: normal;
+	}
+
+	.nx-keys {
+		display: none;
+	}
+
+	.nx-head .btn.nx-tool {
+		min-width: 40px;
+		min-height: 40px;
+		padding: 0 6px;
+	}
+
+	.btn.nx-sheet-toggle {
+		display: inline-flex;
+	}
+
+	.btn.nx-sheet-toggle[aria-expanded='true'] {
+		color: var(--accent-soft-fg);
+		background: var(--accent-soft);
+		border-color: var(--accent-soft-border);
+	}
+
+	/* The search and options leave the page's flow for a sheet that drops
+	   from under the header when its button asks for it, so the map keeps
+	   the screen the rest of the time. */
+	.nx-bar-anchor {
+		position: relative;
+		z-index: 4;
+		display: block;
+		height: 0;
+	}
+
+	.nx-bar {
+		position: absolute;
+		top: 0;
+		right: 0;
+		left: 0;
+		display: none;
+		flex-wrap: wrap;
+		gap: 10px 8px;
+		padding-top: 12px;
+		padding-bottom: 14px;
+		background: var(--bg-secondary);
+		box-shadow: var(--shadow-pop);
+	}
+
+	.nx[data-sheet] .nx-bar {
+		display: flex;
+	}
+
+	/* One row each: the search, the menus, what the drawing shows. The
+	   strip stops being a box, so its groups are the sheet's own rows. The
+	   switches keep their names here, where there's room. */
+	.nx-bar-strip {
+		display: contents;
+	}
+
+	.nx-bar .pill.nx-only {
+		max-width: 100%;
+		margin-left: 0;
+	}
+
+	.nx-bar .nx-tool-label {
+		position: static;
+		width: auto;
+		height: auto;
+		overflow: visible;
+		clip: auto;
+	}
+
+	.nx-bar .nx-bar-group {
+		flex: 1 1 100%;
+	}
+
+	.nx-bar .nx-bar-group[role='group'] > .nx-tool {
+		flex: 1 1 0;
+	}
+
+	/* Touch targets, and 16px text in the fields so iOS doesn't zoom the
+	   page when one takes focus. */
+	.nx-bar .btn.nx-tool,
+	.nx-bar .nx-select .field {
+		min-width: 44px;
+		min-height: 44px;
+	}
+
+	.field.nx-search {
+		min-height: 44px;
+	}
+
+	.nx-search input,
+	.field.nx-filter {
+		font-size: 16px;
+	}
+
+	.nx-more,
+	.nx-back,
+	.nx-links button {
+		min-height: 40px;
+	}
+
+	.nx-dialog-body {
+		padding: 14px 14px 18px;
+	}
+}

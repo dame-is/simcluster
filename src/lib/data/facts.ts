@@ -49,6 +49,8 @@ export function roomFacts(room: RoomId, db: Db, me: Me | null, now: number): str
 				answers ? `${count(answers, 'answer')} so far` : 'No answers yet'
 			];
 		}
+		case 'directory':
+			return ['Every account the labels cover, with a page each', 'Search by name or handle'];
 		case 'map':
 			return [
 				'The accounts of the simcluster and who follows whom',

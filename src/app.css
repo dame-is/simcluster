@@ -7,19 +7,17 @@
  * cells, and the cells are drawn. And colour means something: the interface
  * itself is ink on paper, and colour is kept for rooms and people.
  *
- * A "look" is one set of values for the tokens below. `:root` is the default
- * (plot); the others are chosen with `data-look` on <html> (src/lib/look.ts).
- * To change the site's colours or type, change a look here and nothing else.
+ * The tokens below are the whole look. `:root` holds the light values and
+ * `[data-theme='dark']` the dark ones; which applies is decided before the
+ * first paint (src/app.html) and follows the system unless the visitor has
+ * chosen (src/lib/theme.svelte.ts). To change the site's colours or type,
+ * change the tokens here and nothing else.
  */
 
 @import '@fontsource-variable/archivo/wdth.css';
 @import '@fontsource-variable/martian-mono/wdth.css';
-@import '@fontsource-variable/recursive/full.css';
-@import '@fontsource-variable/doto/full.css';
-@import '@fontsource-variable/instrument-sans/wght.css';
-@import '@fontsource-variable/jetbrains-mono/wght.css';
 
-/* ─── Plot: graph paper. Cool white, blue rules, ink for the interface, bright rooms. ─── */
+/* ─── Light: graph paper. Cool white, blue rules, ink for the interface, bright rooms. ─── */
 
 :root {
 	/* Paper and ink */
@@ -64,6 +62,7 @@
 	--room-lab: #a86500;
 	--room-arcade: #0b7d45;
 	--room-icebreakers: #bf2676;
+	--room-directory: #0a7a86;
 	/* Text on a room's or a person's colour. */
 	--on-room: #ffffff;
 	--on-disc: #ffffff;
@@ -124,155 +123,70 @@
 	color-scheme: light;
 }
 
-/* ─── Ink: black on white, hard edges, rooms as blocks of flat colour. ─── */
+/* ─── Dark: the same paper at night. Blue rules on a blue-black ground, rooms lit. ─── */
 
-[data-look='ink'] {
-	--bg-primary: #ffffff;
-	--bg-secondary: #f2f2ee;
-	--bg-tertiary: #e3e3dd;
-	--bg-elevated: #ffffff;
-	--surface-subtle: #f2f2ee;
+[data-theme='dark'] {
+	--bg-primary: #0b0e15;
+	--bg-secondary: #121722;
+	--bg-tertiary: #1c2332;
+	--bg-elevated: #131824;
+	--surface-subtle: #0f131c;
 
-	--text-primary: #0a0a0a;
-	--text-secondary: #2e2e2e;
-	--text-tertiary: #5a5a5a;
-	--text-faint: #8c8c8c;
-	--text-accent: #0a0a0a;
+	--text-primary: #e9edf5;
+	--text-secondary: #bcc4d3;
+	--text-tertiary: #8f98aa;
+	--text-faint: #626b7d;
+	--text-accent: #8fb2ff;
 
-	--fill-primary: #0a0a0a;
-	--fill-primary-hover: #383838;
-
-	--border-subtle: rgba(10, 10, 10, 0.22);
-	--border-medium: #0a0a0a;
-	--border-strong: #0a0a0a;
-	--edge: 1.5px;
-
-	--accent-soft: #0a0a0a;
-	--accent-soft-fg: #ffffff;
-	--accent-soft-border: #0a0a0a;
-
-	--room-chat: #b9a5ff;
-	--room-forum: #ff9575;
-	--room-map: #86b8ff;
-	--room-lab: #ffd84d;
-	--room-arcade: #74e3a5;
-	--room-icebreakers: #ff9fcf;
-	--on-room: #0a0a0a;
-
-	--tile-mix: 100%;
-	--tile-edge-mix: 0%;
-	--tile-edge-base: var(--text-primary);
-	--name-mix: 0%;
-
-	--g-mutual: #2f6fe8;
-	--g-following: #e8502a;
-	--g-follower: #12924f;
-	--g-second: #7d4fe6;
-	--g-further: #777777;
-	--g-pin-1: #b97a00;
-	--g-pin-2: #0b8fa0;
-	--g-pin-3: #d43a8c;
-	--g-pin-4: #333333;
-
-	--grid-line: rgba(10, 10, 10, 0.07);
-	--grid-line-strong: rgba(10, 10, 10, 0.17);
-	--grid-rgb: 10, 10, 10;
-	--grid-alpha: 0.07;
-
-	--radius-card: 0px;
-	--radius-control: 0px;
-	--radius-pill: 0px;
-	--shadow-pop: 5px 5px 0 rgba(10, 10, 10, 0.12);
-
-	/* One family that slides between a sans and a mono: prose is the sans, anything on the grid is the mono. */
-	--font-sans: 'Recursive Variable', system-ui, sans-serif;
-	--sans-axes: 'MONO' 0, 'CASL' 0;
-	--font-display: 'Recursive Variable', ui-monospace, monospace;
-	--display-axes: 'MONO' 1, 'CASL' 0.5;
-	--display-weight: 850;
-	--display-tracking: -0.04em;
-	--font-mono: 'Recursive Variable', ui-monospace, monospace;
-	--mono-axes: 'MONO' 1, 'CASL' 0;
-	--mono-scale: 0.88;
-}
-
-/* ─── Night: a graph on a dark ground. Names set in dots, like accounts on the map. ─── */
-
-[data-look='night'] {
-	--bg-primary: #0d0f14;
-	--bg-secondary: #14171f;
-	--bg-tertiary: #1f2430;
-	--bg-elevated: #171a22;
-	--surface-subtle: #11141b;
-
-	--text-primary: #eef1f6;
-	--text-secondary: #c3c9d6;
-	--text-tertiary: #949cad;
-	--text-faint: #666e80;
-	--text-accent: #8db4ff;
-
-	--fill-primary: #eef1f6;
+	--fill-primary: #e9edf5;
 	--fill-primary-hover: #ffffff;
-	--text-on-accent: #0d0f14;
+	--text-on-accent: #0b0e15;
 
-	--border-subtle: rgba(255, 255, 255, 0.09);
-	--border-medium: rgba(255, 255, 255, 0.17);
-	--border-strong: rgba(255, 255, 255, 0.34);
+	--border-subtle: rgba(233, 237, 245, 0.1);
+	--border-medium: rgba(233, 237, 245, 0.18);
+	--border-strong: rgba(233, 237, 245, 0.36);
 
-	--accent-soft: rgba(141, 180, 255, 0.16);
-	--accent-soft-fg: #b9d0ff;
-	--accent-soft-border: rgba(141, 180, 255, 0.42);
+	--accent-soft: rgba(110, 160, 255, 0.16);
+	--accent-soft-fg: #b6ccff;
+	--accent-soft-border: rgba(110, 160, 255, 0.42);
 
 	--danger: #ff7b6b;
 	--danger-soft: rgba(255, 123, 107, 0.14);
 	--danger-border: rgba(255, 123, 107, 0.42);
 	--text-on-danger: #1a0906;
-	--status-live: #5bd69a;
-	--go: #17a363;
+	--status-live: #52d394;
+	--go: #14a060;
 
-	--room-chat: #a58bff;
-	--room-forum: #ff8059;
-	--room-map: #6ea8ff;
-	--room-lab: #f2c14e;
-	--room-arcade: #5bd69a;
-	--room-icebreakers: #f78bc6;
-	--on-room: #0d0f14;
-	--on-disc: #0d0f14;
+	--room-chat: #a48aff;
+	--room-forum: #ff7d55;
+	--room-map: #6aa5ff;
+	--room-lab: #f0b84a;
+	--room-arcade: #52d394;
+	--room-icebreakers: #f585c2;
+	--room-directory: #45cfdc;
+	--on-room: #0b0e15;
+	--on-disc: #0b0e15;
 
-	--tile-mix: 15%;
-	--tile-edge-mix: 60%;
-	--name-mix: 72%;
+	--tile-mix: 14%;
+	--tile-edge-mix: 58%;
+	--name-mix: 78%;
 
-	--g-mutual: #6ea8ff;
-	--g-following: #ff8059;
-	--g-follower: #5bd69a;
-	--g-second: #a58bff;
+	--g-mutual: #6aa5ff;
+	--g-following: #ff7d55;
+	--g-follower: #52d394;
+	--g-second: #a48aff;
 	--g-further: #7d8596;
-	--g-pin-1: #f2c14e;
-	--g-pin-2: #4fd0e0;
-	--g-pin-3: #f78bc6;
-	--g-pin-4: #c3c9d6;
+	--g-pin-1: #f0b84a;
+	--g-pin-2: #45cfdc;
+	--g-pin-3: #f585c2;
+	--g-pin-4: #bcc4d3;
 
-	--grid-line: rgba(255, 255, 255, 0.045);
-	--grid-line-strong: rgba(255, 255, 255, 0.1);
-	--grid-rgb: 255, 255, 255;
-	--grid-alpha: 0.045;
+	--grid-line: rgba(110, 160, 255, 0.07);
+	--grid-line-strong: rgba(110, 160, 255, 0.15);
+	--grid-rgb: 110, 160, 255;
+	--grid-alpha: 0.07;
 
-	--radius-card: 6px;
-	--radius-control: 5px;
-	--radius-pill: 4px;
 	--shadow-pop: 0 14px 40px rgba(0, 0, 0, 0.55);
-
-	--font-sans: 'Instrument Sans Variable', system-ui, sans-serif;
-	--sans-axes: normal;
-	--font-display: 'Doto Variable', ui-monospace, monospace;
-	--display-axes: 'ROND' 0;
-	--display-weight: 900;
-	--display-tracking: 0;
-	--display-stroke: 0.028em;
-	--font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
-	--mono-axes: normal;
-	--mono-scale: 0.84;
 
 	color-scheme: dark;
 }
@@ -362,8 +276,6 @@ h4 {
 	font-variation-settings: var(--display-axes);
 	font-weight: var(--display-weight);
 	letter-spacing: var(--display-tracking);
-	/* A dot-matrix cut needs a little weight added at small sizes. */
-	-webkit-text-stroke: var(--display-stroke, 0) currentColor;
 }
 
 a {

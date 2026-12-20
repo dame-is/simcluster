@@ -3,11 +3,14 @@
 	import { page } from '$app/state';
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
-	import { look, LOOKS } from '#lib/look.svelte.ts';
 	import { ROOMS, roomForPath } from '#lib/rooms.ts';
+	import { theme, THEMES } from '#lib/theme.svelte.ts';
 	import NameForm from './NameForm.svelte';
 
 	const here = $derived(roomForPath(page.url.pathname));
+	const onAbout = $derived(page.url.pathname.startsWith('/about'));
+
+	const themeName = (id: string) => THEMES.find((t) => t.id === id)?.name ?? id;
 
 	let who = $state<HTMLElement>();
 	let about = $state<HTMLElement>();
@@ -59,12 +62,51 @@
 					</a>
 				</li>
 			{/each}
+			<li>
+				<a class="mono plain" href={resolve('/about')} aria-current={onAbout ? 'page' : undefined}>
+					About
+				</a>
+			</li>
 		</ul>
 	</nav>
 
 	<div class="tools">
-		<button class="btn" data-size="small" data-kind="quiet" popovertarget="site-about">
-			<span class="live" aria-hidden="true"></span>Early build
+		<button
+			class="btn"
+			data-size="small"
+			data-kind="quiet"
+			popovertarget="site-about"
+			aria-label="Early build"
+		>
+			<span class="live" aria-hidden="true"></span>
+			<span aria-hidden="true">Early<span class="roomy">&nbsp;build</span></span>
+		</button>
+		<button
+			class="btn theme"
+			data-size="small"
+			data-kind="quiet"
+			type="button"
+			title="Theme: {themeName(theme.choice)}"
+			aria-label="Theme: {themeName(theme.choice)}. Switch to {themeName(theme.next())}."
+			onclick={() => theme.set(theme.next())}
+		>
+			<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+				{#if theme.choice === 'light'}
+					<circle cx="8" cy="8" r="3" fill="currentColor" />
+					<path
+						d="M8 1v2M8 13v2M1 8h2M13 8h2M3.05 3.05l1.4 1.4M11.55 11.55l1.4 1.4M3.05 12.95l1.4-1.4M11.55 4.45l1.4-1.4"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.5"
+						stroke-linecap="round"
+					/>
+				{:else if theme.choice === 'dark'}
+					<path d="M13.5 9.8A6 6 0 0 1 6.2 2.5a6 6 0 1 0 7.3 7.3z" fill="currentColor" />
+				{:else}
+					<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" />
+					<path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor" />
+				{/if}
+			</svg>
 		</button>
 		<button class="btn" data-size="small" popovertarget="site-who">
 			{store.me ? store.me.name : 'Pick a name'}
@@ -95,24 +137,6 @@
 		Everything you write here (messages, threads, votes, scores) is saved in this browser only.
 		Nobody else can see it yet, and you will not see theirs.
 	</p>
-	<div class="looks">
-		<p class="label">Look</p>
-		<div class="seg" role="group" aria-label="Look">
-			{#each LOOKS as option (option.id)}
-				<button
-					class="btn"
-					data-size="small"
-					type="button"
-					aria-pressed={look.id === option.id}
-					title={option.about}
-					onclick={() => look.set(option.id)}
-				>
-					{option.name}
-				</button>
-			{/each}
-		</div>
-		<p class="small muted">Three colour and type directions to compare. One will stay.</p>
-	</div>
 	<label class="check">
 		<input
 			type="checkbox"
@@ -259,18 +283,15 @@
 		display: block;
 	}
 
-	.looks .label {
-		margin-bottom: 6px;
+	.theme {
+		width: 36px;
+		padding: 0;
 	}
 
-	.seg {
-		display: flex;
-		gap: 4px;
-		margin-bottom: 6px;
-	}
-
-	.seg .btn {
-		flex: 1;
+	/* About is a page, not a room: no colour square, and a little apart. */
+	nav a.plain {
+		margin-left: 8px;
+		--room: var(--text-primary);
 	}
 
 	/* On a phone the rooms get a row of their own under the name. */
@@ -298,6 +319,10 @@
 		nav a[aria-current='page'] {
 			background: none;
 			border-color: var(--room);
+		}
+
+		.roomy {
+			display: none;
 		}
 	}
 </style>

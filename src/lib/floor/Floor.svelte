@@ -19,6 +19,8 @@
 	/** How far out and in the floor goes: out as a multiple of the zoom that fits it, in as a plain scale. */
 	const MIN_ZOOM = 0.6;
 	const MAX_ZOOM = 3;
+	/** The strip the zoom buttons take along the bottom: the floor is fitted above it, so they never cover a room. */
+	const CONTROLS = 44;
 
 	let size = $state({ w: 0, h: 0 });
 	let t = $state<Transform>({ k: 1, x: 0, y: 0 });
@@ -36,7 +38,7 @@
 	const arrangement = $derived(arrangementFor(size.w, size.h));
 	const floor = $derived(FLOOR[arrangement]);
 	const whole = $derived({ x: 0, y: 0, w: floor.cols * CELL, h: floor.rows * CELL });
-	const fit = $derived(frame(whole, Math.max(size.w, 1), Math.max(size.h, 1)));
+	const fit = $derived(frame(whole, Math.max(size.w, 1), Math.max(size.h - CONTROLS, 1)));
 	const minK = $derived(Math.min(fit.k * MIN_ZOOM, MAX_ZOOM));
 
 	const people = $derived(presence.people);

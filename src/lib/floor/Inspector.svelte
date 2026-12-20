@@ -128,7 +128,7 @@
 	<div class="head">
 		<h2 class="display">The floor</h2>
 	</div>
-	<p>{SITE_LINE}</p>
+	<p>{SITE_LINE} <a href={resolve('/about')}>What is the simcluster?</a></p>
 	<p class="muted small">
 		Drag to move around, scroll or pinch to zoom. Pick a room to see who is in it, or a person to
 		see where they are.

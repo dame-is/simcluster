@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest';
+import type { GraphSample } from '#lib/map/networkGraph.ts';
+import { buildDirectory, filterMembers, memberNamed, mutualsOf, slugsFor } from './members.ts';
+
+const sample: GraphSample = {
+	id: 't',
+	title: 'T',
+	gathered: '2026-12-19',
+	summary: '',
+	link: { one: 'mutual', many: 'mutuals', sentence: 'follow each other' },
+	highlights: [],
+	facets: [
+		{
+			key: 'hosting',
+			label: 'Kind of host',
+			values: [{ label: 'Personal host' }, { label: 'Bluesky’s servers', muted: true }]
+		},
+		{ key: 'group', label: 'Label', values: [{ label: 'Simcluster' }, { label: 'Simfriends' }] }
+	],
+	nodes: [
+		{ did: 'did:plc:a', handle: 'ada.example', f: [0, 0], facts: [['PDS', 'ada.example']] },
+		{ did: 'did:plc:b', handle: 'Bo.example', f: [1, 0] },
+		{ did: 'did:plc:c', handle: 'cy.example', f: [1, 1] },
+		{ did: 'did:plc:d', handle: 'di.example', f: [1, 1] }
+	],
+	views: [
+		{ id: 'full', label: 'All', nodes: null, x: [], y: [], c: [0, 0, 1, 1], clusters: ['A', 'B'] },
+		{ id: 'core', label: 'Core', nodes: [0, 1], x: [], y: [], c: [0, 0], clusters: ['A'] }
+	],
+	// ada with bo and cy, bo with cy; di knows nobody.
+	links: [[1, 2], [2], [], []],
+	notes: []
+};
+
+describe('buildDirectory', () => {
+	const directory = buildDirectory(sample);
+	const [ada, bo, cy, di] = directory.members;
+
+	it('reads each account’s label, community and host from the file', () => {
+		expect(ada.tier).toBe('simcluster');
+		expect(cy.tier).toBe('simfriends');
+		expect([ada.community, cy.community]).toEqual(['A', 'B']);
+		expect(ada.independent).toBe(true);
+		expect(bo.independent).toBe(false);
+		expect(bo.hosting).toBe('Bluesky’s servers');
+		expect(ada.facts).toEqual([['PDS', 'ada.example']]);
+		expect(directory.communities).toEqual(['A', 'B']);
+	});
+
+	it('counts mutuals both ways from links stored once', () => {
+		expect(directory.members.map((m) => m.mutuals)).toEqual([2, 2, 2, 0]);
+		expect(mutualsOf(directory, cy).map((m) => m.handle)).toEqual(['ada.example', 'Bo.example']);
+		expect(mutualsOf(directory, di)).toEqual([]);
+	});
+
+	it('finds an account by handle whatever its case', () => {
+		expect(memberNamed(directory, 'bo.example')).toBe(bo);
+		expect(memberNamed(directory, ' ADA.example ')).toBe(ada);
+		expect(memberNamed(directory, 'nobody.example')).toBeUndefined();
+	});
+
+	it('filters by label, community and words, and orders', () => {
+		const all = { query: '', tier: 'all', community: '', order: 'name' } as const;
+		expect(filterMembers(directory.members, all).map((m) => m.handle)).toEqual([
+			'ada.example',
+			'Bo.example',
+			'cy.example',
+			'di.example'
+		]);
+		expect(filterMembers(directory.members, { ...all, tier: 'simfriends' })).toEqual([cy, di]);
+		expect(filterMembers(directory.members, { ...all, community: 'A' })).toEqual([ada, bo]);
+		expect(filterMembers(directory.members, { ...all, query: 'CY' })).toEqual([cy]);
+		expect(filterMembers(directory.members, { ...all, order: 'mutuals' }).at(-1)).toBe(di);
+	});
+
+	it('searches the names people go by as well as handles', () => {
+		const filter = { query: 'lovelace', tier: 'all', community: '', order: 'name' } as const;
+		const nameOf = (m: { did: string }) => (m.did === 'did:plc:a' ? 'Ada Lovelace' : undefined);
+		expect(filterMembers(directory.members, filter)).toEqual([]);
+		expect(filterMembers(directory.members, filter, nameOf)).toEqual([ada]);
+	});
+
+	it('names each page by handle, or by DID where the handle is shared or invalid', () => {
+		expect(directory.members.map((m) => m.slug)).toEqual([
+			'ada.example',
+			'Bo.example',
+			'cy.example',
+			'di.example'
+		]);
+		expect(
+			slugsFor([
+				{ did: 'did:plc:1', handle: 'one.example' },
+				{ did: 'did:plc:2', handle: 'handle.invalid' },
+				{ did: 'did:plc:3', handle: 'Twin.example' },
+				{ did: 'did:plc:4', handle: 'twin.example' }
+			])
+		).toEqual(['one.example', 'did:plc:2', 'did:plc:3', 'did:plc:4']);
+	});
+});

@@ -3,14 +3,17 @@
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="color-scheme" content="light dark" />
 		<meta name="text-scale" content="scale" />
 		<script>
-			// The look chosen in this browser, set before anything is drawn (src/lib/look.svelte.ts).
+			// Light or dark, decided before anything is drawn: the visitor's choice
+			// if they made one, the system's otherwise (src/lib/theme.svelte.ts).
 			try {
-				var look =
-					new URLSearchParams(location.search).get('look') ||
-					localStorage.getItem('simcluster:look');
-				if (look) document.documentElement.dataset.look = look;
+				var kept = localStorage.getItem('simcluster:theme');
+				var dark =
+					kept === 'dark' ||
+					(kept !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+				document.documentElement.dataset.theme = dark ? 'dark' : 'light';
 			} catch (e) {}
 		</script>
 		%sveltekit.head%
