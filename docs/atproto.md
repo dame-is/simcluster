@@ -138,7 +138,17 @@ Running the group (admitting, inviting, roles, rules, moderation) is not in the 
 
 ### Who gets in first
 
-For now the group takes members by invitation, and its admins invite every account with the simcluster or simfriends label in the saved list the Directory reads (`INVITED_TIERS` in `src/lib/site.ts`). They do that in Canopy's console; the site sends no invitations. Anyone else needs someone in the group to invite them.
+For now the group takes members by invitation, and its admins invite every account with the simcluster or simfriends label in the saved list the Directory reads (`INVITED_TIERS` in `src/lib/site.ts`). They do that as the group, in Canopy's console or with a tool that acts for an admin; the site sends no invitations. Anyone else needs someone in the group to invite them. The first round went out on 20 December 2026, to all 536 accounts in the saved list other than the admin's own.
+
+Members also carry roles that say where they sit in the cluster. Only `member` opens anything (the rooms and the Rainshare board); the others grant nothing yet:
+
+| Role                            | Who holds it                                                          |
+| ------------------------------- | --------------------------------------------------------------------- |
+| `simcluster`, `simfriend`       | The label the account carries in the saved list                       |
+| `group-a`, `group-b`, `group-c` | The community (A, B, C) the saved list places it in, as the Map shows |
+| `member`                        | Everyone, given by the host on joining (the group's default role)     |
+
+An invitation carries no roles; it only says who may join. When someone accepts, the host makes them a member with the default role, `member`, and an admin gives them the other two afterwards. Giving a member roles replaces the ones they had, so `member` (and `admin`, for an admin) has to be in the list given.
 
 ### What someone sees when they sign in
 
