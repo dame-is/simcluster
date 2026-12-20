@@ -1,35 +1,60 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import Logo from '#lib/ui/Logo.svelte';
 	import Avatar from './Avatar.svelte';
-	import { communityColor } from './load.ts';
-	import { TIER_NAME, type Directory, type Member } from './members.ts';
+	import { cardNumber, communityColor } from './load.ts';
+	import type { Directory, Member } from './members.ts';
 	import { profiles, shown } from './profiles.svelte.ts';
+	import Tier from './Tier.svelte';
 
-	/** One account as a row that opens its page: picture, name, handle, and where it sits in the cluster. */
+	/**
+	 * One account as a small card that opens its page, laid out the way the
+	 * card on that page is: a strip along the top with the mark, lit where
+	 * its community is, its number and the label it carries, then its
+	 * picture, name and handle, and the communities it sits in, coarsest
+	 * first, with its mutuals. The name and picture are Bluesky's, once they
+	 * have arrived; until then the handle stands in for the name.
+	 */
 	let { directory, member }: { directory: Directory; member: Member } = $props();
 
 	const profile = $derived(shown(profiles.get(member.did)));
 	const name = $derived(profile?.displayName?.trim() || member.handle);
+	const top = $derived(directory.communities.indexOf(member.community));
 </script>
 
-<a class="member" href={resolve('/directory/[account]', { account: member.slug })}>
-	<Avatar did={member.did} {name} src={profile?.avatar} size={44} />
-	<span class="who">
-		<strong>{name}</strong>
-		<span class="handle mono">@{member.handle}</span>
-		<span class="where mono">
-			<i class="tier" data-tier={member.tier} aria-hidden="true"></i>
-			{TIER_NAME[member.tier]}
-			{#if member.community}
-				<span class="dot" aria-hidden="true">·</span>
-				<span class="community" style:--c={communityColor(directory, member.community)}>
-					<span class="sr-only">community</span>
-					{member.community}
-				</span>
-			{/if}
-			<span class="dot" aria-hidden="true">·</span>
-			{member.mutuals}
-			<span class="sr-only">mutuals here</span>
+<a
+	class="member"
+	href={resolve('/directory/[account]', { account: member.slug })}
+	style:--c={communityColor(directory, member.community)}
+>
+	<span class="strip mono">
+		<Logo lit={top < 0 ? undefined : top} />
+		<span class="no">
+			<span class="k" aria-hidden="true">No.</span>
+			<span class="sr-only">Number</span>
+			{cardNumber(member.number)}
+		</span>
+		<span class="carries"><Tier {directory} {member} /></span>
+	</span>
+	<span class="face">
+		<Avatar did={member.did} {name} src={profile?.avatar} size={48} shape="photo" />
+		<span class="who">
+			<strong>{name}</strong>
+			<span class="handle mono">@{member.handle}</span>
+			<span class="where mono">
+				{#if member.path.length}
+					<span class="path">
+						<span class="sr-only">community</span>
+						{#each member.path as step, at (step)}
+							{#if at}<span class="in" aria-hidden="true">›</span>{/if}
+							<span class={{ finest: at === member.path.length - 1 }}>{step}</span>
+						{/each}
+					</span>
+					<span class="dot" aria-hidden="true">·</span>
+				{/if}
+				{member.mutuals}
+				{member.mutuals === 1 ? 'mutual' : 'mutuals'}
+			</span>
 		</span>
 	</span>
 </a>
@@ -37,11 +62,9 @@
 <style>
 	.member {
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr);
-		gap: 12px;
-		align-items: center;
-		height: calc(var(--cell) * 2 - var(--u));
-		padding: 0 12px;
+		grid-template-rows: auto minmax(0, 1fr);
+		height: 100%;
+		overflow: hidden;
 		color: var(--text-primary);
 		text-decoration: none;
 		background: var(--bg-elevated);
@@ -51,6 +74,44 @@
 
 	.member:hover {
 		border-color: var(--room);
+	}
+
+	/* The card's head: the mark, the number, and which label it carries. */
+	.strip {
+		display: flex;
+		gap: 7px;
+		align-items: center;
+		height: 30px;
+		padding: 0 12px 0 10px;
+		font-size: calc(0.76rem * var(--mono-scale));
+		color: var(--text-tertiary);
+		background: var(--bg-secondary);
+		border-bottom: var(--edge) solid var(--border-subtle);
+		--logo-size: 22px;
+	}
+
+	.no {
+		font-size: calc(0.84rem * var(--mono-scale));
+		font-weight: 700;
+		color: var(--text-primary);
+	}
+
+	.k {
+		font-size: calc(0.76rem * var(--mono-scale));
+		font-weight: 500;
+		color: var(--text-tertiary);
+	}
+
+	.carries {
+		margin-left: auto;
+	}
+
+	.face {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		gap: 12px;
+		align-items: center;
+		padding: 0 12px;
 	}
 
 	.who {
@@ -78,29 +139,27 @@
 	.where {
 		display: flex;
 		gap: 5px;
-		align-items: center;
-		margin-top: 3px;
+		align-items: baseline;
+		margin-top: 4px;
 		font-size: calc(0.76rem * var(--mono-scale));
 		color: var(--text-tertiary);
 	}
 
-	.tier {
-		width: 8px;
-		height: 8px;
-		border: 1.5px solid var(--room);
-		border-radius: 1px;
+	.path {
+		display: flex;
+		gap: 4px;
+		align-items: baseline;
+		font-weight: 600;
+		color: var(--text-secondary);
 	}
 
-	.tier[data-tier='simcluster'] {
-		background: var(--room);
-	}
-
-	/* In its community's ink, deepened until small type reads in it. */
-	.community {
+	/* The finest community it sits in, in its community's ink, deepened until small type reads in it. */
+	.finest {
 		font-weight: 700;
 		color: color-mix(in srgb, var(--c) var(--name-mix), var(--text-primary));
 	}
 
+	.in,
 	.dot {
 		color: var(--text-faint);
 	}

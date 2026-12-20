@@ -1,0 +1,269 @@
+<script lang="ts">
+	import Logo from '#lib/ui/Logo.svelte';
+	import Avatar from './Avatar.svelte';
+	import GroupPath from './GroupPath.svelte';
+	import { cardNumber, communityColor, shortDate } from './load.ts';
+	import Locator from './Locator.svelte';
+	import type { Directory, Member } from './members.ts';
+	import type { Profile } from './profiles.svelte.ts';
+	import Tier from './Tier.svelte';
+
+	/**
+	 * An account as a card to carry: its picture, name and handle, its
+	 * number, its label, and where it sits on the map, in words and drawn.
+	 * Everything but the picture, the name and the pronouns is from the graph
+	 * file; those three are Bluesky's, when it gives them.
+	 */
+	let {
+		directory,
+		member,
+		profile,
+		name
+	}: { directory: Directory; member: Member; profile?: Profile; name: string } = $props();
+
+	const top = $derived(directory.communities.indexOf(member.community));
+</script>
+
+<article class="id" style:--c={communityColor(directory, member.community)}>
+	<header class="band">
+		<span class="issuer">
+			<Logo lit={top < 0 ? undefined : top} />
+			<span class="display">simcluster</span>
+		</span>
+		<p class="number mono">
+			<span class="k" aria-hidden="true">No.</span>
+			<span class="sr-only">Number</span>
+			{cardNumber(member.number)}
+		</p>
+	</header>
+
+	<div class="face">
+		<div class="who">
+			<Avatar
+				did={member.did}
+				{name}
+				src={profile?.avatar}
+				size={112}
+				small={false}
+				shape="photo"
+			/>
+			<div class="name">
+				<h2 class="display">{name}</h2>
+				<p class="handle mono">
+					@{profile?.handle ?? member.handle}{#if profile?.pronouns}<span class="pronouns">
+							{profile.pronouns}
+						</span>{/if}
+				</p>
+			</div>
+		</div>
+
+		<dl class="fields">
+			<div>
+				<dt>Label</dt>
+				<dd>
+					<Tier {directory} {member} />
+				</dd>
+			</div>
+			<div>
+				<dt>Mutuals here</dt>
+				<dd class="mono">{member.mutuals} of {directory.members.length - 1}</dd>
+			</div>
+			{#if member.hosting}
+				<div class="wide">
+					<dt>Hosted on</dt>
+					<dd>{member.hosting}</dd>
+				</div>
+			{/if}
+		</dl>
+
+		{#if member.path.length}
+			<figure class="place">
+				<figcaption>Community</figcaption>
+				<Locator {directory} {member} />
+				<p class="path"><GroupPath {directory} path={member.path} /></p>
+			</figure>
+		{/if}
+	</div>
+
+	<footer class="strip mono">
+		<span class="did">{member.did}</span>
+		<span>As labelled {shortDate(directory.gathered)}</span>
+	</footer>
+</article>
+
+<style>
+	.id {
+		display: grid;
+		overflow: hidden;
+		background: var(--bg-elevated);
+		border: var(--edge) solid var(--border-strong);
+		border-top: 5px solid var(--c);
+		border-radius: var(--radius-card);
+	}
+
+	.band {
+		display: flex;
+		gap: 16px;
+		align-items: center;
+		justify-content: space-between;
+		padding: 12px 20px;
+		border-bottom: var(--edge) solid var(--border-subtle);
+	}
+
+	.issuer {
+		display: flex;
+		gap: 9px;
+		align-items: center;
+		font-size: 1.05rem;
+		--logo-size: 30px;
+	}
+
+	.number {
+		display: flex;
+		gap: 7px;
+		align-items: baseline;
+		font-size: calc(1.5rem * var(--mono-scale));
+		font-weight: 700;
+		line-height: 1;
+	}
+
+	.k {
+		font-size: calc(0.8rem * var(--mono-scale));
+		font-weight: 500;
+		color: var(--text-tertiary);
+	}
+
+	/* The face: who it is and what the list says on the left, where it sits on the right. */
+	.face {
+		display: grid;
+		grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+		grid-template-areas:
+			'who place'
+			'fields place';
+		grid-template-rows: auto 1fr;
+		gap: 18px 28px;
+		padding: 20px;
+	}
+
+	.who {
+		display: grid;
+		grid-area: who;
+		gap: 14px;
+		justify-items: start;
+	}
+
+	h2 {
+		font-size: clamp(1.35rem, 3.2vw, 1.75rem);
+		line-height: 1.1;
+		overflow-wrap: anywhere;
+	}
+
+	.handle {
+		margin-top: 6px;
+		font-size: calc(0.92rem * var(--mono-scale));
+		color: var(--text-secondary);
+		overflow-wrap: anywhere;
+	}
+
+	.pronouns {
+		margin-left: 10px;
+		color: var(--text-tertiary);
+	}
+
+	.fields {
+		display: grid;
+		grid-area: fields;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 14px 20px;
+	}
+
+	.wide {
+		grid-column: 1 / -1;
+	}
+
+	/* What a field is called: small capitals in the mono, as on a card. */
+	dt,
+	figcaption {
+		font-family: var(--font-mono);
+		font-variation-settings: var(--mono-axes);
+		font-size: calc(0.74rem * var(--mono-scale));
+		font-weight: 600;
+		color: var(--text-tertiary);
+		text-transform: uppercase;
+		letter-spacing: 0.07em;
+	}
+
+	/* One height of line for every value, whichever face it is set in, so two side by side sit level. */
+	dd {
+		margin-top: 3px;
+		font-size: 0.98rem;
+		font-weight: 600;
+		line-height: 1.5rem;
+		overflow-wrap: anywhere;
+	}
+
+	dd.mono {
+		font-size: calc(0.98rem * var(--mono-scale));
+	}
+
+	.place {
+		display: grid;
+		grid-area: place;
+		gap: 10px;
+		align-content: start;
+		padding-left: 28px;
+		border-left: var(--edge) solid var(--border-subtle);
+	}
+
+	.path {
+		line-height: 1;
+	}
+
+	.strip {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 16px;
+		justify-content: space-between;
+		padding: 9px 20px;
+		font-size: calc(0.74rem * var(--mono-scale));
+		color: var(--text-tertiary);
+		letter-spacing: 0.03em;
+		background: var(--bg-secondary);
+		border-top: var(--edge) solid var(--border-subtle);
+	}
+
+	.did {
+		overflow-wrap: anywhere;
+	}
+
+	@media (max-width: 640px) {
+		.face {
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-areas:
+				'who'
+				'fields'
+				'place';
+			grid-template-rows: auto;
+			padding: 16px;
+		}
+
+		/* On a narrow card the picture and the name sit side by side, and the map goes under a rule. */
+		.who {
+			grid-template-columns: auto minmax(0, 1fr);
+			align-items: center;
+		}
+
+		.place {
+			padding-top: 16px;
+			padding-left: 0;
+			border-top: var(--edge) solid var(--border-subtle);
+			border-left: 0;
+		}
+
+		.band,
+		.strip {
+			padding-right: 16px;
+			padding-left: 16px;
+		}
+	}
+</style>
