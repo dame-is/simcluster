@@ -1,0 +1,161 @@
+import { describe, expect, it, vi } from 'vitest';
+import { addressOf, lanesOf, Stream } from './jetstream.ts';
+import { quiet } from './log.ts';
+import type { Message } from './parse.ts';
+
+const dids = (n: number) =>
+	Array.from({ length: n }, (_, i) => `did:plc:${String(i).padStart(24, 'a')}`);
+
+describe('lanesOf', () => {
+	it('splits 537 accounts into four even lanes', () => {
+		const lanes = lanesOf(dids(537));
+		expect(lanes.map((l) => l.length)).toEqual([135, 135, 135, 132]);
+	});
+	it('keeps the address under 8 KB', () => {
+		for (const lane of lanesOf(dids(537))) {
+			expect(
+				addressOf('jetstream.us-east.bsky.network', lane, Date.now() * 1000).length
+			).toBeLessThan(7000);
+		}
+	});
+});
+
+describe('addressOf', () => {
+	it('asks for commits, identity and account events, all collections', () => {
+		const url = new URL(addressOf('host.example', ['did:plc:a', 'did:plc:b'], 123));
+		expect(url.searchParams.getAll('kinds')).toEqual(['commit', 'identity', 'account']);
+		expect(url.searchParams.getAll('dids')).toEqual(['did:plc:a', 'did:plc:b']);
+		expect(url.searchParams.has('collections')).toBe(false);
+		expect(url.searchParams.get('cursor')).toBe('123');
+	});
+});
+
+/** A socket the test drives by hand. */
+class FakeSocket {
+	static all: FakeSocket[] = [];
+	url: string;
+	readyState = 1;
+	onmessage: ((e: { data: string }) => void) | null = null;
+	onclose: (() => void) | null = null;
+	onerror: (() => void) | null = null;
+	constructor(url: string) {
+		this.url = url;
+		FakeSocket.all.push(this);
+	}
+	send(payload: Record<string, unknown>) {
+		this.onmessage?.({ data: JSON.stringify({ $type: 'message', payload }) });
+	}
+	close() {
+		this.readyState = 3;
+		this.onclose?.();
+	}
+}
+
+const commitAt = (time: string, seq: number) => ({
+	$type: 'network.bsky.jetstream.subscribeEvents#commit',
+	did: 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa',
+	collection: 'app.bsky.feed.post',
+	rkey: String(seq),
+	operation: 'create',
+	record: { text: 'x', createdAt: time },
+	seq,
+	time
+});
+
+describe('Stream', () => {
+	it('carries on from the sequence number on the same host, and from the time on the other', () => {
+		vi.useFakeTimers();
+		FakeSocket.all = [];
+		const got: Message[] = [];
+		const stream = new Stream({
+			log: quiet,
+			hosts: ['east', 'west'],
+			onMessage: (m) => got.push(m),
+			socket: (url) => new FakeSocket(url) as unknown as WebSocket,
+			now: () => Date.parse('2026-12-20T12:00:00Z')
+		});
+		stream.start(['did:plc:a'], 1_000_000);
+		expect(FakeSocket.all).toHaveLength(1);
+		expect(new URL(FakeSocket.all[0].url).searchParams.get('cursor')).toBe('1000000');
+
+		FakeSocket.all[0].send(commitAt('2026-12-20T11:59:59.500000Z', 42));
+		expect(got).toHaveLength(1);
+		const t = Date.parse('2026-12-20T11:59:59.5Z') * 1000;
+		expect(stream.lastTimes()).toEqual([t]);
+
+		// First failure: same host, from the sequence number.
+		FakeSocket.all[0].close();
+		vi.advanceTimersByTime(3000);
+		expect(FakeSocket.all).toHaveLength(2);
+		expect(FakeSocket.all[1].url).toContain('wss://east/');
+		expect(new URL(FakeSocket.all[1].url).searchParams.get('cursor')).toBe('42');
+
+		// Second in a row: the other host, from a little before the time.
+		FakeSocket.all[1].close();
+		vi.advanceTimersByTime(5000);
+		expect(FakeSocket.all).toHaveLength(3);
+		expect(FakeSocket.all[2].url).toContain('wss://west/');
+		expect(new URL(FakeSocket.all[2].url).searchParams.get('cursor')).toBe(String(t - 2_000_000));
+
+		stream.stop();
+		vi.useRealTimers();
+	});
+
+	it('counts a caught-up, quiet lane as seen up to just before now', () => {
+		FakeSocket.all = [];
+		let now = Date.parse('2026-12-20T12:00:00Z');
+		const stream = new Stream({
+			log: quiet,
+			onMessage: () => {},
+			socket: (url) => new FakeSocket(url) as unknown as WebSocket,
+			now: () => now
+		});
+		stream.start(['did:plc:a'], 0);
+		expect(stream.seenUs()).toBe(0);
+		FakeSocket.all[0].send(commitAt('2026-12-20T11:59:58.000000Z', 1));
+		expect(stream.seenUs()).toBe(Date.parse('2026-12-20T11:59:58Z') * 1000);
+		now += 5 * 60_000;
+		expect(stream.seenUs()).toBe((now - 10_000) * 1000);
+		FakeSocket.all[0].close();
+		expect(stream.seenUs()).toBe(Date.parse('2026-12-20T11:59:58Z') * 1000);
+		stream.stop();
+	});
+
+	it('reports what Jetstream could not replay', () => {
+		FakeSocket.all = [];
+		const gaps: [number, number][] = [];
+		const asked = Date.parse('2026-12-17T00:00:00Z') * 1000;
+		const stream = new Stream({
+			log: quiet,
+			onMessage: () => {},
+			onGap: (from, to) => gaps.push([from, to]),
+			socket: (url) => new FakeSocket(url) as unknown as WebSocket
+		});
+		stream.start(['did:plc:a'], asked);
+		FakeSocket.all[0].send({
+			$type: 'network.bsky.jetstream.subscribeEvents#info',
+			name: 'OutdatedCursor',
+			message: 'requested timestamp cursor below retention floor'
+		});
+		FakeSocket.all[0].send(commitAt('2026-12-19T03:11:35.000000Z', 7));
+		expect(gaps).toEqual([[asked, Date.parse('2026-12-19T03:11:35Z') * 1000]]);
+		stream.stop();
+	});
+
+	it('ignores a closed generation’s sockets', () => {
+		FakeSocket.all = [];
+		const got: Message[] = [];
+		const stream = new Stream({
+			log: quiet,
+			onMessage: (m) => got.push(m),
+			socket: (url) => new FakeSocket(url) as unknown as WebSocket
+		});
+		stream.start(['did:plc:a'], 0);
+		const old = FakeSocket.all[0];
+		stream.start(['did:plc:a', 'did:plc:b'], 0);
+		old.send(commitAt('2026-12-20T11:00:00.000000Z', 1));
+		expect(got).toHaveLength(0);
+		expect(stream.generation).toBe(2);
+		stream.stop();
+	});
+});
