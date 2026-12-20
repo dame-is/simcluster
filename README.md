@@ -66,6 +66,8 @@ npm run lexicons # regenerate src/lib/lexicons from lexicons/
 
 The site builds to static files with `@sveltejs/adapter-static`, so any static host can serve it. Pages are rendered in the browser, since everything they show is in the browser. The build writes one small HTML file per account in the directory, so `/directory/<handle>` works without a server.
 
+The build also draws a share card for every page: the picture, title and line a link to it shows when it is posted somewhere. `docs/share-cards.md` has how they are made, the four looks they can wear and how to choose one.
+
 It is deployed on Vercel, which the adapter recognises: there is no Vercel configuration in the repository.
 
 ## How the code is laid out
@@ -83,6 +85,8 @@ src/
     about/              what the simcluster is
     group/              the group: profile, rules, your membership, members
     oauth/callback/     where signing in comes back to
+    og/                 the share cards' pictures, drawn when the site is built
+  hooks.server.ts       writes each page's share card tags into its head
   lib/
     rooms.ts            the rooms, and which grid cells each one takes
     place.ts            where an address sits, and what is one level up from it
@@ -99,6 +103,7 @@ src/
     landmarks/          reading each landmark's posts and records, and their rooms
     relations/          following and blocking: how you and an account stand, and the buttons
     clients/            where Bluesky links open: the apps from Aturi's catalog, and the chooser
+    og/                 share cards: what each page's says, and how it is drawn (docs/share-cards.md)
     ui/                 the site's tools, the overview, logo, room page frame, compose box, sign-in box,
                         locked view, discs,
                         and what shows while something is on its way
