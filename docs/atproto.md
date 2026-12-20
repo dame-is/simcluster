@@ -10,6 +10,7 @@ How signing in, the group and the shared rooms work, and what an admin has to se
 - **Only members get into the rooms that keep things.** Signed out, the chat, forum, Lab, arcade and icebreakers show as locked: on the floor, in the header, and on each room's own page, each with a way to sign in. Signed in but not a member, they point to the group page to join or accept an invitation. A member gets into them once the rooms space exists. The lock is real: the group's host refuses to let anyone but members read the space. There is no demo or practice mode.
 - **The Map and the Directory are open to anyone.** They are drawn from public Bluesky data in `static/graph/`, not from the group's space, so there is nothing in them to keep from visitors. They are listed in `OPEN_ROOMS` in `src/lib/rooms.ts`. Who is around (presence) is kept in the space, so visitors don't see it, even in these two rooms.
 - **Following and blocking.** Anyone signed in, member or not, can follow, unfollow, block and unblock accounts on Bluesky from the Directory, from each account's page, and from the Map's panel for an account, and sees how they and that account stand: who follows whom, any block, and who they follow that follows the account too. See [Following and blocking](#following-and-blocking).
+- **Bluesky links open in the app the visitor picks**, bsky.app until they pick another. See [Where Bluesky links open](#where-bluesky-links-open).
 
 ## Setting up the shared rooms
 
@@ -165,6 +166,14 @@ The group can label a record in the rooms space with a `com.atproto.label.record
 - What is written shows at once. If their server refuses, it is taken back and the reason shows beside the button for a few seconds.
 - Someone who signed in before these permissions were added is asked to sign in again (the Directory and each account's page say so), and until then the buttons are off.
 
+## Where Bluesky links open
+
+A link to a Bluesky profile or post opens in the app the visitor picks, from the button beside "Open in…" on an account's page or the "Change" link above the About page's sources. Until they pick one it is bsky.app. The choice is kept in the browser's local storage (`simcluster:client`) and is not sent anywhere.
+
+- **The list** is Aturi's catalog of Atmosphere apps, [`@aturi.to/waypoints`](https://www.npmjs.com/package/@aturi.to/waypoints) (MIT, no dependencies), version 0.1.4. The site lists the apps the catalog puts in its `bluesky-social` family and that can show both a profile and a post: in that version, six Bluesky clients (Anisota, Bluesky, Bluepy, Red Dwarf, Impro, Lea), five forks (Blacksky, Witchsky, Mu, Deer, Northsky) and Aturi's own page for a record, which, in the package's README, gives "a preview plus every client that can open it", for a visitor who would rather pick each time. Updating the package updates the list.
+- **The links** are made by the catalog too. A profile is linked by DID, so the link outlasts a change of handle. A bsky.app link (the About page's sources) is read with the catalog's `matchSupportedUrl`, then written back out for bsky.app; only if that gives the same address is it moved to the chosen app. Starter packs fail that check because the catalog does not recognise them, and feeds fail it because the catalog reads a feed's address as its maker's profile. Those stay on bsky.app.
+- **The marks** are the catalog's SVGs (`@aturi.to/waypoints/icons`), drawn in the text's colour. They are fetched the first time the list opens, not with the page: Anisota's alone is 34KB.
+
 ## Limits worth knowing
 
 - The first load reads every record in the space, from every member's server. That is fine for a group of tens or a few hundred people with a modest history; a big, busy group would want a sync service (`jetstream-spaces`) in front, which needs a server.
@@ -195,6 +204,11 @@ src/lib/relations/
   relations.svelte.ts            reading them, and following, unfollowing, blocking, unblocking
   FollowButton, BlockButton,     the controls; Relation puts them together for the Map's panel
   RelationLine, Relation
+src/lib/clients/
+  clients.ts                     the apps a Bluesky link can open in, and the links (pure, tested)
+  client.svelte.ts               the visitor's choice, kept in the browser
+  ClientChooser, OpenIn,         the list of apps; the profile button with it beside;
+  ClientLink                     a link that follows the choice
 src/lib/data/store.svelte.ts     the one place rooms read and write
 src/lib/ui/SignIn.svelte         the sign-in box
 src/lib/ui/Locked.svelte         what a room shows to someone it does not let in

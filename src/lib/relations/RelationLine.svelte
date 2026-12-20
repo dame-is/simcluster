@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { account } from '#lib/atproto/account.svelte.ts';
+	import { client } from '#lib/clients/client.svelte.ts';
 	import Avatar from '#lib/directory/Avatar.svelte';
 	import { knownParts, relationWords, type KnownFollower } from './read.ts';
 	import { relations } from './relations.svelte.ts';
@@ -10,7 +11,8 @@
 	 * too (Bluesky's "known followers"). Nothing for someone signed out.
 	 *
 	 * `hrefFor` gives a page on this site for one of those people, when they
-	 * have one; anyone else links to their profile on Bluesky.
+	 * have one; anyone else links to their profile in the app the visitor
+	 * reads Bluesky with (#lib/clients).
 	 */
 	let {
 		did,
@@ -36,7 +38,8 @@
 
 	/**
 	 * "Followed by Ada, Bo and 3 others you follow", in pieces, each name a
-	 * link: to their page here if they have one, else to Bluesky.
+	 * link: to their page here if they have one, else to them in the app
+	 * the visitor reads Bluesky with.
 	 */
 	const sentence = $derived.by(() => {
 		if (!parts) return [];
@@ -47,7 +50,7 @@
 			const here = hrefFor(person.did);
 			pieces.push({
 				text: nameOf(person),
-				href: here ?? `https://bsky.app/profile/${person.did}`,
+				href: here ?? client.profile(person.did),
 				away: !here
 			});
 		});

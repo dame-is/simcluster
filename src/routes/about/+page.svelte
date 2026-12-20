@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { client } from '#lib/clients/client.svelte.ts';
+	import ClientChooser from '#lib/clients/ClientChooser.svelte';
 	import { GROUP_URL, REPO_URL, SITE_NAME } from '#lib/site.ts';
 
 	/**
@@ -334,10 +336,15 @@
 			Read on 20 December 2026. The two tweets were read in their author’s own archive, because
 			x.com could not be reached that day.
 		</p>
+		<p class="aside">
+			Bluesky posts and profiles open in {client.current.name}.
+			<button class="change" type="button" popovertarget="about-client">Change</button>
+		</p>
+		<ClientChooser id="about-client" />
 		<ol>
 			{#each SOURCES as source, i (source.key)}
 				<li id="source-{i + 1}">
-					<a href={source.href} rel="noopener noreferrer">{source.text}</a>
+					<a href={client.link(source.href)} rel="noopener noreferrer">{source.text}</a>
 				</li>
 			{/each}
 		</ol>
@@ -453,6 +460,22 @@
 	.aside {
 		font-size: 0.92rem;
 		color: var(--text-tertiary);
+	}
+
+	/* Reads as a link in the sentence, and opens the list of apps. */
+	.change {
+		padding: 0;
+		font: inherit;
+		color: var(--text-accent);
+		text-decoration: underline;
+		text-underline-offset: 2px;
+		background: none;
+		border: 0;
+		cursor: pointer;
+	}
+
+	.change:hover {
+		color: var(--text-primary);
 	}
 
 	.cite {

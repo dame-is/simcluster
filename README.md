@@ -27,6 +27,7 @@ The site is connected to atproto. The rooms that keep what people write (chat, f
 - The Map's blocks layer counts blocks by community, never by account: the graph file holds how many blocks each community's accounts made on each community's, for groups of at least 10 accounts, and not who blocks whom.
 - The Map's interaction layers (replies, quotes, reposts, likes, and all four weighed together) read a second snapshot beside it: how often each of those accounts replied to, quoted, reposted or liked another's posts in the 90 days to 20 December 2026, one count per pair. It names no post and nobody outside the sample, and it does not update itself either.
 - **Following and blocking.** Signed in, anyone can follow, unfollow, block and unblock accounts on Bluesky from a Directory card (follow only), an account's page or the Map's panel for an account, and sees whether the account follows them, any block either way, and who they follow that follows it too. The follows and blocks are records in their own repo, as with any Bluesky app. `docs/atproto.md` has the details.
+- **Where Bluesky links open.** A link to a Bluesky profile or post (the button on an account's page, a known follower's name, the About page's sources) opens in the app the visitor picks: bsky.app until they choose another, such as Deer, Blacksky or Red Dwarf. The list of apps, their marks and how each one spells a profile's or a post's address come from Aturi's catalog, [`@aturi.to/waypoints`](https://www.npmjs.com/package/@aturi.to/waypoints). The choice is kept in the browser's local storage. Starter packs and feeds still open on bsky.app: the catalog has no address for a starter pack in another app, and reads a feed's address as its maker's profile.
 - Names, pictures and bios in the Directory are not stored here. They are read from Bluesky's public API in the visitor's browser each visit. An account that asks apps not to show it to signed-out visitors (Bluesky's `!no-unauthenticated` label) is listed by handle only.
 
 ## Run it
@@ -82,6 +83,7 @@ src/
     map/                the graph explorer
     directory/          the list built from the graph, and live Bluesky profiles
     relations/          following and blocking: how you and an account stand, and the buttons
+    clients/            where Bluesky links open: the apps from Aturi's catalog, and the chooser
     ui/                 the bar, logo, room page frame, compose box, sign-in box, locked view, discs
     theme.svelte.ts     light or dark, and which palette
 lexicons/               the shared rooms' record types, as lexicon JSON

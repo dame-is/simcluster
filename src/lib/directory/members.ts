@@ -142,6 +142,3 @@ export function filterMembers(
 			: a.handle.localeCompare(b.handle)
 	);
 }
-
-/** The account on Bluesky, by DID so the link survives a change of handle. */
-export const blueskyUrl = (member: Pick<Member, 'did'>) => `https://bsky.app/profile/${member.did}`;

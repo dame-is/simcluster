@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { account } from '#lib/atproto/account.svelte.ts';
+	import ClientLink from '#lib/clients/ClientLink.svelte';
+	import OpenIn from '#lib/clients/OpenIn.svelte';
 	import { count, hostOf, safeUrl } from '#lib/data/text.ts';
 	import BlockButton from '#lib/relations/BlockButton.svelte';
 	import FollowButton from '#lib/relations/FollowButton.svelte';
@@ -8,7 +10,7 @@
 	import Avatar from './Avatar.svelte';
 	import { communityColor, longDate } from './load.ts';
 	import MemberCard from './MemberCard.svelte';
-	import { blueskyUrl, mutualsOf, TIER_NAME, type Directory, type Member } from './members.ts';
+	import { mutualsOf, TIER_NAME, type Directory, type Member } from './members.ts';
 	import {
 		asksForPrivacy,
 		failed,
@@ -128,17 +130,7 @@
 			<FollowButton did={member.did} handle={member.handle} small={false} />
 			<BlockButton did={member.did} handle={member.handle} small={false} />
 			<!-- The filled button is Follow, for someone who can; for anyone else it is this. -->
-			<a
-				class="btn"
-				data-kind={account.status === 'in' && account.did !== member.did ? undefined : 'primary'}
-				href={blueskyUrl(member)}
-				rel="noopener noreferrer"
-			>
-				Open on Bluesky
-				<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-					<path d="M6 3h7v7M13 3 4 12" fill="none" stroke="currentColor" stroke-width="1.6" />
-				</svg>
-			</a>
+			<OpenIn did={member.did} primary={account.status !== 'in' || account.did === member.did} />
 			<a class="btn" href={resolve(`/map?account=${encodeURIComponent(member.slug)}`)}>
 				Find on the map
 			</a>
@@ -203,8 +195,8 @@
 		</dl>
 		<p class="small muted">
 			From the graph read on {longDate(directory.gathered)}. The label is given by the labeler
-			<a href="https://bsky.app/profile/mods.ver.ooo" rel="noopener noreferrer">mods.ver.ooo</a>;
-			the community is the one the map draws.
+			<ClientLink href="https://bsky.app/profile/mods.ver.ooo">mods.ver.ooo</ClientLink>; the
+			community is the one the map draws.
 		</p>
 	</aside>
 
