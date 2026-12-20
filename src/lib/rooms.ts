@@ -1,20 +1,25 @@
 /**
- * The rooms, and where each sits on the floor (the home page's canvas).
+ * The rooms, and where each sits on the floor: the canvas the home page is
+ * (the page is called Home; in the code its canvas is the floor).
  *
  * A room's place is a rectangle on the floor's grid, in cells: every room is
- * the same shape and they differ only in size. There are two arrangements.
- * The wide one gives the rooms sizes of their own. The tall one is for a
- * phone: the feed and the chat across the top, the hall, then six more two
- * abreast and three cells high, then the whiteboard and Landmarks across the
- * bottom, so the whole floor fits a phone's screen at a size that can be read
- * and pressed without zooming first. On the wide floor the feed and
- * Landmarks stand at either end, full height. Add a room here and it shows up on the
- * floor and in the bar's list of places; it still needs its page under
+ * the same shape and they differ only in size. The middle of the floor is
+ * not a room. It is the site's mark, in a square of its own (CENTRE below),
+ * with the rooms set round it and the halls on either side of it, so the
+ * people who are between rooms stand by the mark.
+ *
+ * There are two arrangements. The wide one sets the rooms round the mark
+ * like the sails of a windmill, with the feed down one side. The tall one is
+ * for a phone: the rooms two abreast and three cells high, the mark between
+ * the third pair and the fourth, and the whiteboard and Landmarks at the
+ * foot, taller, so the whole floor fits a phone's screen at a size that can
+ * be read and pressed without zooming first. Add a room here and it shows up
+ * on the floor and in the lists of places; it still needs its page under
  * src/routes/.
  *
  * One room has rooms inside it: Landmarks, which holds the cluster's own
  * institutions (SUBROOMS below). They are drawn inside its tile on the floor
- * and listed under it in the bar.
+ * and listed under it wherever the rooms are listed.
  */
 
 export type RoomId =
@@ -59,8 +64,8 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-chat)',
 		on: 'var(--on-room-chat)',
 		keeps: true,
-		wide: { x: 8, y: 1, w: 9, h: 7 },
-		tall: { x: 7, y: 1, w: 4, h: 3 }
+		wide: { x: 1, y: 1, w: 10, h: 5 },
+		tall: { x: 8, y: 1, w: 5, h: 3 }
 	},
 	{
 		id: 'feed',
@@ -72,8 +77,8 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-feed)',
 		on: 'var(--on-room-feed)',
 		keeps: false,
-		wide: { x: 1, y: 1, w: 6, h: 15 },
-		tall: { x: 1, y: 1, w: 5, h: 3 }
+		wide: { x: 1, y: 7, w: 6, h: 14 },
+		tall: { x: 1, y: 1, w: 6, h: 3 }
 	},
 	{
 		id: 'forum',
@@ -84,8 +89,8 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-forum)',
 		on: 'var(--on-room-forum)',
 		keeps: true,
-		wide: { x: 18, y: 1, w: 6, h: 8 },
-		tall: { x: 1, y: 6, w: 5, h: 3 }
+		wide: { x: 12, y: 1, w: 9, h: 5 },
+		tall: { x: 1, y: 5, w: 6, h: 3 }
 	},
 	{
 		id: 'map',
@@ -96,8 +101,8 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-map)',
 		on: 'var(--on-room-map)',
 		keeps: false,
-		wide: { x: 25, y: 1, w: 9, h: 9 },
-		tall: { x: 7, y: 6, w: 4, h: 3 }
+		wide: { x: 22, y: 1, w: 13, h: 8 },
+		tall: { x: 8, y: 5, w: 5, h: 3 }
 	},
 	{
 		id: 'lab',
@@ -109,8 +114,8 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-lab)',
 		on: 'var(--on-room-lab)',
 		keeps: true,
-		wide: { x: 25, y: 12, w: 4, h: 4 },
-		tall: { x: 1, y: 10, w: 5, h: 3 }
+		wide: { x: 22, y: 10, w: 6, h: 5 },
+		tall: { x: 1, y: 9, w: 6, h: 3 }
 	},
 	{
 		id: 'arcade',
@@ -121,8 +126,8 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-arcade)',
 		on: 'var(--on-room-arcade)',
 		keeps: true,
-		wide: { x: 8, y: 10, w: 4, h: 6 },
-		tall: { x: 7, y: 10, w: 4, h: 3 }
+		wide: { x: 8, y: 7, w: 6, h: 7 },
+		tall: { x: 8, y: 9, w: 5, h: 3 }
 	},
 	{
 		id: 'icebreakers',
@@ -133,8 +138,8 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-icebreakers)',
 		on: 'var(--on-room-icebreakers)',
 		keeps: true,
-		wide: { x: 13, y: 10, w: 4, h: 6 },
-		tall: { x: 1, y: 14, w: 5, h: 3 }
+		wide: { x: 8, y: 15, w: 6, h: 6 },
+		tall: { x: 1, y: 18, w: 6, h: 3 }
 	},
 	{
 		id: 'directory',
@@ -145,8 +150,8 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-directory)',
 		on: 'var(--on-room-directory)',
 		keeps: false,
-		wide: { x: 30, y: 12, w: 4, h: 4 },
-		tall: { x: 7, y: 14, w: 4, h: 3 }
+		wide: { x: 29, y: 10, w: 6, h: 5 },
+		tall: { x: 8, y: 18, w: 5, h: 3 }
 	},
 	{
 		id: 'whiteboard',
@@ -157,8 +162,8 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-whiteboard)',
 		on: 'var(--on-room-whiteboard)',
 		keeps: true,
-		wide: { x: 18, y: 10, w: 6, h: 6 },
-		tall: { x: 1, y: 18, w: 10, h: 3 }
+		wide: { x: 15, y: 16, w: 9, h: 5 },
+		tall: { x: 1, y: 22, w: 6, h: 6 }
 	},
 	{
 		id: 'landmarks',
@@ -170,8 +175,8 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-landmarks)',
 		on: 'var(--on-room-landmarks)',
 		keeps: false,
-		wide: { x: 35, y: 1, w: 6, h: 15 },
-		tall: { x: 1, y: 22, w: 10, h: 4 }
+		wide: { x: 25, y: 16, w: 10, h: 5 },
+		tall: { x: 8, y: 22, w: 5, h: 6 }
 	}
 ];
 
@@ -268,19 +273,35 @@ export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>([
 
 /**
  * The floor for each arrangement: its size in cells, a clear cell all round
- * the rooms, and the halls, the two-cell strips left open between rooms
- * where the people who are on the floor itself stand.
+ * the rooms, the square in the middle where the site's mark stands, and the
+ * halls, the open strips beside the mark where the people who are between
+ * rooms stand. On the wide floor the halls are above the mark and below it;
+ * on the tall one they are either side of it, two deep.
  */
-export const FLOOR: Record<'wide' | 'tall', { cols: number; rows: number; halls: Cells[] }> = {
+export const FLOOR: Record<
+	'wide' | 'tall',
+	{ cols: number; rows: number; centre: Cells; halls: Cells[] }
+> = {
 	wide: {
-		cols: 42,
-		rows: 17,
+		cols: 36,
+		rows: 22,
+		centre: { x: 15, y: 8, w: 6, h: 6 },
 		halls: [
-			{ x: 8, y: 8, w: 9, h: 2 },
-			{ x: 25, y: 10, w: 9, h: 2 }
+			{ x: 15, y: 6, w: 6, h: 2 },
+			{ x: 15, y: 14, w: 6, h: 2 }
 		]
 	},
-	tall: { cols: 12, rows: 27, halls: [{ x: 1, y: 4, w: 10, h: 2 }] }
+	tall: {
+		cols: 14,
+		rows: 29,
+		centre: { x: 5, y: 13, w: 4, h: 4 },
+		halls: [
+			{ x: 1, y: 13, w: 3.5, h: 2 },
+			{ x: 9.5, y: 13, w: 3.5, h: 2 },
+			{ x: 1, y: 15, w: 3.5, h: 2 },
+			{ x: 9.5, y: 15, w: 3.5, h: 2 }
+		]
+	}
 };
 
 export type Arrangement = keyof typeof FLOOR;
@@ -290,7 +311,7 @@ export const CELL = 40;
 
 export const roomById = (id: string): Room | undefined => ROOMS.find((room) => room.id === id);
 
-/** The room a path is in, or null on the floor and anywhere else. */
+/** The room a path is in, or null on the home page and anywhere else. */
 export function roomForPath(pathname: string): Room | null {
 	const first = pathname.split('/').filter(Boolean)[0] ?? '';
 	return roomById(first) ?? null;

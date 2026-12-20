@@ -30,6 +30,25 @@ describe.each(['wide', 'tall'] as const)('the %s floor', (arrangement) => {
 		}
 	});
 
+	it('stands the mark in a square in the middle of the floor', () => {
+		// The middle to within half a cell: the tall floor has one more row above the mark than below it.
+		const { centre } = floor;
+		expect(centre.w).toBe(centre.h);
+		expect(Math.abs(centre.x + centre.w / 2 - floor.cols / 2)).toBeLessThanOrEqual(0.5);
+		expect(Math.abs(centre.y + centre.h / 2 - floor.rows / 2)).toBeLessThanOrEqual(0.5);
+	});
+
+	it('keeps the mark a clear cell from every room', () => {
+		const grown = (c: Cells): Cells => ({ x: c.x - 0.5, y: c.y - 0.5, w: c.w + 1, h: c.h + 1 });
+		for (const room of rooms)
+			expect(overlap(grown(floor.centre), grown(room.cells)), room.name).toBe(false);
+	});
+
+	it('keeps the halls beside the mark, not under it', () => {
+		expect(floor.halls.length).toBeGreaterThan(0);
+		for (const hall of floor.halls) expect(overlap(hall, floor.centre)).toBe(false);
+	});
+
 	it('gives every room space for its name, who is in it and the way in', () => {
 		// Four cells across holds the longest name. Down, a tile needs three: the name and
 		// what is going on, then the discs and the arrow. The wide floor keeps a fourth.

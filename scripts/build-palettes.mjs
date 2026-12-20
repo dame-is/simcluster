@@ -394,6 +394,12 @@ export function tokens(palette, shade) {
 	set('--grid-alpha', String(fine));
 
 	set('--shadow-pop', `${tone.shadow} ${rgba(dark ? BLACK : text, dark ? 0.55 : 0.16)}`);
+	// What a tool that floats over the page casts: enough to lift it off whatever is under it.
+	set(
+		'--shadow-tool',
+		`0 1px 2px ${rgba(dark ? BLACK : text, dark ? 0.5 : 0.07)}, ` +
+			`0 4px 14px ${rgba(dark ? BLACK : text, dark ? 0.36 : 0.09)}`
+	);
 	set('color-scheme', shade);
 	return out;
 }

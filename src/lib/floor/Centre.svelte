@@ -1,0 +1,73 @@
+<script lang="ts">
+	import { navigating } from '$app/state';
+	import { CELL, type Cells } from '#lib/rooms.ts';
+	import { SITE_NAME } from '#lib/site.ts';
+	import { busy } from '#lib/ui/busy.svelte.ts';
+	import Logo from '#lib/ui/Logo.svelte';
+	import { overview } from '#lib/ui/overview.svelte.ts';
+
+	/**
+	 * The square in the middle of the rooms: the site's mark, drawn large,
+	 * with the site's name under it. It is a tile on the same grid as the
+	 * rooms and moves with them. Pressing it opens the overview
+	 * (src/lib/ui/Overview.svelte), as the small mark beside the way-finding
+	 * does on every other page.
+	 *
+	 * The mark here is the one that waits while a page is on its way: on Home
+	 * there is no other.
+	 */
+	let { cells }: { cells: Cells } = $props();
+</script>
+
+<button
+	class="centre"
+	type="button"
+	aria-haspopup="dialog"
+	title="Search and overview"
+	style:left="{cells.x * CELL}px"
+	style:top="{cells.y * CELL}px"
+	style:width="{cells.w * CELL}px"
+	style:height="{cells.h * CELL}px"
+	onclick={() => overview.show()}
+>
+	<!-- Its name is under it, so its accounts arrive from every side but that one. -->
+	<Logo detail={1.2} away={Math.PI / 2} waiting={busy.any || navigating.to !== null} />
+	<span class="name display">{SITE_NAME}</span>
+	<span class="sr-only">: search and overview</span>
+</button>
+
+<style>
+	.centre {
+		position: absolute;
+		container-type: size;
+		display: grid;
+		align-content: center;
+		justify-items: center;
+		gap: 5cqh;
+		padding: 0;
+		color: var(--text-primary);
+		background: var(--bg-elevated);
+		border: 1.5px solid var(--border-strong);
+		border-radius: var(--radius-card);
+		cursor: pointer;
+		--logo-size: 52cqw;
+		transition:
+			background var(--motion-quick) var(--ease-soft),
+			opacity var(--motion-panel) var(--ease-soft);
+	}
+
+	@media (hover: hover) {
+		.centre:hover {
+			background: var(--bg-secondary);
+		}
+	}
+
+	.centre:focus-visible {
+		outline-offset: 4px;
+	}
+
+	.name {
+		font-size: clamp(15px, 11cqw, 28px);
+		line-height: 1;
+	}
+</style>

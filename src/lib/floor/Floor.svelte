@@ -5,19 +5,23 @@
 	import { select, zoom as zoomBehavior, zoomIdentity, type ZoomBehavior } from 'd3';
 	import { access, locked } from '#lib/atproto/access.svelte.ts';
 	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
-	import { CELL, FLOOR, ROOMS, subroomsOf, type Room, type RoomId } from '#lib/rooms.ts';
+	import { CELL, FLOOR, roomById, ROOMS, subroomsOf, type Room, type RoomId } from '#lib/rooms.ts';
 	import Disc from '#lib/ui/Disc.svelte';
-	import { swap } from '#lib/ui/motion.ts';
-	import { panels } from '#lib/ui/panel.svelte.ts';
+	import { rise, swap } from '#lib/ui/motion.ts';
 	import { display } from '#lib/ui/screen.svelte.ts';
 	import { travels } from '#lib/ui/travel.ts';
+	import Around from './Around.svelte';
+	import Centre from './Centre.svelte';
 	import {
 		arrangementFor,
+		beside,
 		boxOf,
 		focus,
 		frame,
 		hallSpots,
 		inset,
+		onScreen,
+		type Box,
 		type Insets,
 		type Transform
 	} from './geometry.ts';
@@ -25,39 +29,44 @@
 	import RoomTile from './RoomTile.svelte';
 
 	/**
-	 * The floor: every room a rectangle on one grid, and everyone who is
-	 * around a disc, in the room they are in or in the halls between. It pans
-	 * by dragging and zooms by wheel, pinch or the buttons (d3-zoom, as the Map
-	 * room does), and whatever is picked is described in the panel beside it.
-	 * In a wide window the panel can be put away: it slides off the side, and
-	 * the floor takes its room, fitting itself again as the room opens. What
-	 * the panel says changes with a short fade when the pick does.
+	 * Home: every room a rectangle on one grid, the site's mark in the square
+	 * in the middle of them, and everyone who is around a disc, in the room
+	 * they are in or in the halls beside the mark. In the code this canvas is
+	 * the floor. It has the whole window: the site's tools float over its top
+	 * corners (src/lib/ui/Header.svelte) and its own over its bottom ones, the
+	 * zoom on the left and who is around on the right. It pans by dragging and
+	 * zooms by wheel, pinch or the buttons (d3-zoom, as the Map room does).
 	 *
-	 * On a phone the floor has the whole screen, under the site's dock, and
-	 * the panel is a sheet that comes up over its foot when there is something
-	 * to say: a room or a person was picked, or the visitor is not in the
-	 * group yet. The floor is fitted, and a picked room centred, in what the
-	 * sheet and the dock leave clear.
+	 * Whatever is picked is described in a card that stands beside it and
+	 * goes where it goes. The floor is fitted, and a picked room centred, in
+	 * what the tools and the card leave clear. What the card says changes
+	 * with a short fade when the pick does.
+	 *
+	 * On a phone the floor is under the site's dock, and the card is a sheet
+	 * that comes up over its foot when there is something to say: a room or a
+	 * person was picked, or the visitor is not in the group yet. In a wide
+	 * window someone who is not in the group is told so in the corner where a
+	 * member has who is around.
 	 */
 
 	/** How far out and in the floor goes: out as a multiple of the zoom that fits it, in as a plain scale. */
 	const MIN_ZOOM = 0.6;
 	const MAX_ZOOM = 3;
-	/** The strip the zoom buttons take along the bottom: the floor is fitted above it, so they never cover a room. */
-	const CONTROLS = 44;
+	/** The card beside what is picked: how wide it is, how far from the thing it stands, and how far from the window's edge. */
+	const CARD = 320;
+	const GAP = 14;
+	const MARGIN = 12;
 
 	let size = $state({ w: 0, h: 0 });
-	/** On a phone, how much of the floor's foot the sheet and the dock cover, and how much of its head the status bar does. */
+	/** How much of the floor's head the site's tools (or a phone's status bar) cover, and how much of its foot its own tools, a phone's dock and the sheet do. */
 	let covered = $state<Insets>({ top: 0, bottom: 0 });
 	let t = $state<Transform>({ k: 1, x: 0, y: 0 });
 	// One thing is picked at a time: a room, or a person.
 	let roomId = $state<RoomId | null>(null);
 	let personKey = $state<string | null>(null);
 	let entering = $state<RoomId | null>(null);
-
-	const uid = $props.id();
-	const sideId = `${uid}-side`;
-	const panel = panels.floor;
+	/** How tall the card is, so it can be kept inside the window. */
+	let cardH = $state(0);
 
 	let box: HTMLDivElement | undefined;
 	let lower: HTMLDivElement | undefined;
@@ -73,12 +82,8 @@
 	const arrangement = $derived(arrangementFor(size.w, size.h));
 	const floor = $derived(FLOOR[arrangement]);
 	const whole = $derived({ x: 0, y: 0, w: floor.cols * CELL, h: floor.rows * CELL });
-	/** What stands over the floor's edges: the zoom buttons in a wide window, the sheet and the dock on a phone. */
-	const insets = $derived<Insets>(display.phone ? covered : { top: 0, bottom: CONTROLS });
-	// A phone has no width to spare, so the floor is fitted without half of the clear cell round it.
-	const fit = $derived(
-		frame(display.phone ? inset(whole, CELL / 2) : whole, Math.max(size.w, 1), size.h, 0, insets)
-	);
+	// Fitted without half of the clear cell round it: the tools it is fitted between keep it off the window's edges already.
+	const fit = $derived(frame(inset(whole, CELL / 2), Math.max(size.w, 1), size.h, 0, covered));
 	const minK = $derived(Math.min(fit.k * MIN_ZOOM, MAX_ZOOM));
 
 	const people = $derived(presence.people);
@@ -88,18 +93,46 @@
 	const pickedRoom = $derived(ROOMS.find((r) => r.id === roomId) ?? null);
 	const pickedPerson = $derived(people.find((p) => p.key === personKey) ?? null);
 	const picked = $derived(pickedRoom !== null || pickedPerson !== null);
+	const now = $derived(access());
 	/** Whether it is still being found out who this is, and what they are to the group. */
-	const checking = $derived(access().kind === 'checking');
-	/** Whether this person is outside the group, so the panel has something to say to them. */
-	const outside = $derived(access().kind !== 'member');
+	const checking = $derived(now.kind === 'checking');
+	/** Whether this person is outside the group, so there is something to say to them. */
+	const outside = $derived(now.kind !== 'member');
+
+	/** Where a person is on the floor: the room they are in, or where they stand in the halls. */
+	function placeOf(person: Person): Box | null {
+		const room = roomById(person.place);
+		if (room) return boxOf(room[arrangement]);
+		const spot = spots[hall.findIndex((p) => p.key === person.key)];
+		return spot ? { x: spot.x - 30, y: spot.y - 15, w: 60, h: 48 } : null;
+	}
+
+	/** What is picked, as a rectangle of the floor. */
+	const thing = $derived(
+		pickedRoom ? boxOf(pickedRoom[arrangement]) : pickedPerson ? placeOf(pickedPerson) : null
+	);
+	/** In a wide window, where the card stands: beside the thing, wherever the floor has been moved to. */
+	const card = $derived(
+		thing && !display.phone && !entering
+			? beside(onScreen(thing, t), { w: CARD, h: cardH }, size.w, size.h, GAP, MARGIN, covered)
+			: null
+	);
 
 	const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+	/** Which of the floor's own moves is under way, counted, or 0 when none is. */
+	let moving = 0;
+	let moves = 0;
 
 	function moveTo(to: Transform, ms = 0, then?: () => void) {
 		if (!box || !zoom) return then?.();
 		const target = zoomIdentity.translate(to.x, to.y).scale(to.k);
 		if (ms && !still()) {
+			const mine = (moving = ++moves);
 			const move = select(box).transition().duration(ms).call(zoom.transform, target);
+			move.on('end.moving interrupt.moving cancel.moving', () => {
+				if (moving === mine) moving = 0;
+			});
 			if (then) move.on('end', then);
 		} else {
 			select(box).call(zoom.transform, target);
@@ -109,8 +142,10 @@
 
 	/**
 	 * How much of the floor is covered, read from the page as it is laid out
-	 * now. The top is the lower part's scroll margin, which the stylesheet
-	 * sets to the status bar's height: a length the browser has worked out.
+	 * now. The foot is the lower part's height. The head is its scroll
+	 * margin, which the stylesheet sets to the height of the strip the site's
+	 * tools stand in and of a phone's status bar: lengths the browser has
+	 * worked out.
 	 */
 	function coveredNow(): Insets {
 		if (!lower) return { top: 0, bottom: 0 };
@@ -120,11 +155,15 @@
 		};
 	}
 
+	/** What a picked thing is centred in: what is clear, less the room the card takes beside it in a wide window. */
+	const around = (): Insets =>
+		display.phone ? coveredNow() : { ...coveredNow(), right: CARD + GAP + MARGIN };
+
 	function lowerPart(node: HTMLDivElement) {
 		lower = node;
 		const measure = () => {
-			const now = coveredNow();
-			if (now.top !== covered.top || now.bottom !== covered.bottom) covered = now;
+			const here = coveredNow();
+			if (here.top !== covered.top || here.bottom !== covered.bottom) covered = here;
 		};
 		const watcher = new ResizeObserver(measure);
 		watcher.observe(node);
@@ -150,8 +189,27 @@
 			});
 		// A double click is two picks, not a zoom.
 		select(node).call(zoom).on('dblclick.zoom', null);
+		/*
+		 * The floor is moved by its transform and never by scrolling. A browser
+		 * scrolls it all the same to show whatever takes the focus: a room that
+		 * is off the edge of the window and is reached with Tab. That scroll is
+		 * taken back and made a move of the floor, so the room comes into view
+		 * and everything placed by the transform stays where it is drawn. While
+		 * the floor is already on its way somewhere it is only taken back.
+		 */
+		const unscroll = () => {
+			const dx = node.scrollLeft;
+			const dy = node.scrollTop;
+			if (!dx && !dy) return;
+			node.scrollLeft = node.scrollTop = 0;
+			if (!zoom || moving) return;
+			fitted = false;
+			select(node).call(zoom.translateBy, -dx / t.k, -dy / t.k);
+		};
+		node.addEventListener('scroll', unscroll);
 		return () => {
 			watcher.disconnect();
+			node.removeEventListener('scroll', unscroll);
 			select(node).on('.zoom', null);
 			box = zoom = undefined;
 		};
@@ -199,14 +257,27 @@
 		fitted = false;
 		// On a phone the sheet is over the floor by now: the room goes to the middle of what it leaves.
 		await tick();
-		const over = display.phone ? coveredNow() : insets;
-		moveTo(focus(boxOf(room[arrangement]), size.w, size.h, t, 0.56, MAX_ZOOM, over), 420);
+		moveTo(focus(boxOf(room[arrangement]), size.w, size.h, t, 0.56, MAX_ZOOM, around()), 420);
 	}
 
-	function pickPerson(person: Person) {
+	async function pickPerson(person: Person) {
 		if (!picked) wasFitted = fitted;
 		personKey = person.key;
 		roomId = null;
+		// Where they are is brought into view, at the zoom the floor is at, if it is not in view already.
+		await tick();
+		const where = placeOf(person);
+		if (!where) return;
+		const clear = around();
+		const seen = onScreen(where, t);
+		const inView =
+			seen.x >= 0 &&
+			seen.y >= clear.top &&
+			seen.x + seen.w <= size.w - (clear.right ?? 0) &&
+			seen.y + seen.h <= size.h - clear.bottom;
+		if (inView) return;
+		fitted = false;
+		moveTo(focus(where, size.w, size.h, t, 0.56, t.k, clear), 420);
 	}
 
 	/** Put down what was picked, and go back to the whole floor if that is where the pick started. */
@@ -216,7 +287,7 @@
 		if (wasFitted && !fitted) {
 			// Once the sheet has gone, so the floor is fitted to the screen it leaves.
 			void tick().then(() => {
-				if (display.phone) covered = coveredNow();
+				covered = coveredNow();
 				fitAll();
 			});
 		}
@@ -237,7 +308,7 @@
 		moveTo(frame(boxOf(room[arrangement]), size.w, size.h), 340, () => goto(resolve(room.path)));
 	}
 
-	/** The floor's own keys work from the sheet too, so Escape closes it wherever the focus is. */
+	/** The floor's own keys work from the card too, so Escape closes it wherever the focus is. */
 	function onescape(event: KeyboardEvent) {
 		if (event.key === 'Escape' && picked && !event.defaultPrevented) clear();
 	}
@@ -269,18 +340,29 @@
 	const fine = $derived(Math.max(0, Math.min(1, (CELL * t.k - 9) / 9)));
 </script>
 
-<div
-	class="page"
-	data-picked={picked ? '' : undefined}
-	data-outside={(outside && !checking) || undefined}
-	data-side={panel.open ? undefined : 'closed'}
->
+<!-- What is said about a room or a person, or, with neither, to someone who is not in the group. -->
+{#snippet says(room: Room | null, person: Person | null)}
+	{#key room?.id ?? person?.key ?? ''}
+		<div class="says" in:swap out:swap>
+			<Inspector
+				{room}
+				{person}
+				onroom={pickRoom}
+				onperson={pickPerson}
+				onenter={enter}
+				onclose={clear}
+			/>
+		</div>
+	{/key}
+{/snippet}
+
+<div class="page" data-picked={picked ? '' : undefined}>
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 	<div
 		class="floor"
 		data-entering={entering ? '' : undefined}
 		role="group"
-		aria-label="The floor: every room, and who is where. Arrow keys move it, plus and minus zoom, zero fits it."
+		aria-label="Home: every room, and who is where. Arrow keys move it, plus and minus zoom, zero fits it."
 		tabindex="0"
 		style:--gs="{CELL * t.k}px"
 		style:--k={t.k}
@@ -301,6 +383,8 @@
 				if (event.target === event.currentTarget) clear();
 			}}
 		>
+			<Centre cells={floor.centre} />
+
 			{#each ROOMS as room (room.id)}
 				<div class="slot" data-entering={entering === room.id ? '' : undefined}>
 					<RoomTile
@@ -335,39 +419,30 @@
 		</div>
 	</div>
 
-	<button
-		class="btn side-toggle"
-		data-size="small"
-		type="button"
-		aria-expanded={panel.open}
-		aria-controls={sideId}
-		aria-label={panel.open ? 'Hide the panel' : 'Show the panel'}
-		title={panel.open ? 'Hide the panel' : 'Show the panel'}
-		onclick={() => panel.toggle()}
-	>
-		<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-			<rect
-				x="1.75"
-				y="2.75"
-				width="12.5"
-				height="10.5"
-				rx="1.5"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="1.5"
-			/>
-			{#if panel.open}
-				<path
-					d="M10 3v10h3.5a.75.75 0 0 0 .75-.75v-8.5a.75.75 0 0 0-.75-.75z"
-					fill="currentColor"
-				/>
-			{:else}
-				<path d="M10 3v10" fill="none" stroke="currentColor" stroke-width="1.5" />
-			{/if}
-		</svg>
-	</button>
+	<!-- In a wide window, what is picked is described beside it. -->
+	{#if card}
+		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+		<aside
+			class="card"
+			aria-label="Details"
+			data-side={card.side}
+			data-notch={card.notch === null ? undefined : ''}
+			style:translate="{Math.round(card.x)}px {Math.round(card.y)}px"
+			style:--notch="{card.notch ?? 0}px"
+			bind:offsetHeight={cardH}
+			onkeydown={onescape}
+			in:rise={{ y: 0 }}
+		>
+			<div class="card-body">{@render says(pickedRoom, pickedPerson)}</div>
+		</aside>
+	{/if}
 
-	<!-- In a wide window these two stand apart: the buttons in the floor's corner, the panel beside it. On a phone they are one stack over its foot. -->
+	<!--
+	  The floor's own tools, over its foot. In a wide window: the zoom in one
+	  corner, and in the other who is around, or a word to someone who is not
+	  in the group. On a phone: a stack, the way back to the whole floor over
+	  the sheet.
+	-->
 	<div class="lower" {@attach lowerPart}>
 		<div class="controls" role="group" aria-label="Zoom" data-fitted={fitted || undefined}>
 			<button
@@ -390,45 +465,37 @@
 			>
 				+
 			</button>
-			<button class="btn" data-size="small" type="button" onclick={fitAll}>
-				<span class="fit-long">Whole floor</span><span class="fit-short">Fit</span>
-			</button>
+			<button class="btn" data-size="small" type="button" onclick={fitAll}>Fit all</button>
 		</div>
 
-		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-		<aside id={sideId} class="side" aria-label="Details" onkeydown={onescape}>
-			{#key pickedRoom?.id ?? pickedPerson?.key ?? ''}
-				<div class="says" in:swap out:swap>
-					<Inspector
-						room={pickedRoom}
-						person={pickedPerson}
-						onroom={pickRoom}
-						onperson={pickPerson}
-						onenter={enter}
-						onclose={clear}
-					/>
-				</div>
-			{/key}
-		</aside>
+		{#if display.phone}
+			<!-- A member has the floor to themselves until they pick something, and so does someone not known yet. -->
+			{#if picked || (outside && !checking)}
+				<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+				<aside class="sheet" aria-label="Details" onkeydown={onescape}>
+					{@render says(pickedRoom, pickedPerson)}
+				</aside>
+			{/if}
+		{:else if now.kind === 'member'}
+			<Around {people} onperson={pickPerson} />
+		{:else if !checking}
+			<aside class="note" aria-label="About this place">{@render says(null, null)}</aside>
+		{/if}
 	</div>
 </div>
 
 <style>
+	/* The whole window: the page is pulled up under the strip the site's tools stand in. */
 	.page {
-		--side: 320px;
 		position: relative;
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) var(--side);
-		height: calc(100dvh - var(--bar-h));
-		/* The panel goes off this edge when it is put away. */
-		overflow: hidden;
-		transition: grid-template-columns var(--motion-panel) var(--ease-soft);
+		height: 100dvh;
+		margin-top: calc(var(--bar-h) * -1);
+		overflow: clip;
 	}
 
 	.floor {
-		position: relative;
-		min-width: 0;
-		min-height: 0;
+		position: absolute;
+		inset: 0;
 		overflow: hidden;
 		cursor: grab;
 		touch-action: none;
@@ -477,8 +544,9 @@
 		display: contents;
 	}
 
-	/* Going in: the other rooms and the halls step back as the one room grows. */
+	/* Going in: the other rooms, the mark and the halls step back as the one room grows. */
 	.floor[data-entering] .slot:not([data-entering]) :global(.tile),
+	.floor[data-entering] :global(.centre),
 	.floor[data-entering] .walker {
 		opacity: 0;
 	}
@@ -515,85 +583,64 @@
 		background: var(--text-primary);
 	}
 
-	/* In a wide window the lower part is not a box: its two parts are placed on the page themselves. */
-	.lower {
-		display: contents;
-	}
-
-	.controls {
-		position: absolute;
-		left: 12px;
-		bottom: 12px;
-		display: flex;
-		gap: 4px;
-	}
-
-	.controls .btn {
-		min-width: 34px;
-	}
-
-	.fit-long {
-		display: none;
-	}
-
-	/* The button keeps to the panel's edge, and goes across with it. */
-	.side-toggle {
-		position: absolute;
-		top: 12px;
-		right: 12px;
-		width: 34px;
-		padding: 0;
-		translate: calc(var(--side) * -1) 0;
-		transition:
-			background var(--motion-quick) var(--ease-soft),
-			border-color var(--motion-quick) var(--ease-soft),
-			transform var(--motion-press) var(--ease-soft),
-			translate var(--motion-panel) var(--ease-soft);
-	}
+	/* ─── The card beside what is picked ─── */
 
 	/*
-	 * The panel put away: its column closes, quicker than it opens, and the
-	 * floor has the whole window. The panel keeps its width and goes off the
-	 * page's edge, so nothing in it is squeezed on the way, and once it is
-	 * off it is out of reach of the keyboard too.
+	 * It is placed from the window's corner, by where the thing it describes
+	 * is drawn, and so goes with the floor as the floor is moved. A notch on
+	 * the edge nearest the thing points at it, when the two stand side by side.
 	 */
-	@media (min-width: 761px) {
-		.side {
-			width: var(--side);
-			transition: visibility 0s;
-		}
+	.card {
+		position: absolute;
+		top: 0;
+		left: 0;
+		z-index: 2;
+		width: 320px;
+		background: var(--bg-elevated);
+		border: var(--edge) solid var(--border-strong);
+		border-radius: var(--radius-card);
+		box-shadow: var(--shadow-pop);
+	}
 
-		.page[data-side='closed'] {
-			grid-template-columns: minmax(0, 1fr) 0px;
-			transition-duration: var(--motion-quick);
-			transition-timing-function: var(--ease-exit);
-		}
+	.card[data-notch]::before {
+		position: absolute;
+		top: calc(var(--notch) - 6px);
+		width: 11px;
+		height: 11px;
+		content: '';
+		background: var(--bg-elevated);
+		border: var(--edge) solid var(--border-strong);
+		rotate: 45deg;
+	}
 
-		.page[data-side='closed'] .side {
-			visibility: hidden;
-			transition: visibility 0s linear var(--motion-quick);
-		}
+	.card[data-side='right']::before {
+		left: calc(-6px - var(--edge) / 2);
+		border-top-color: transparent;
+		border-right-color: transparent;
+	}
 
-		.page[data-side='closed'] .side-toggle {
-			translate: 0 0;
-			transition-duration:
-				var(--motion-quick), var(--motion-quick), var(--motion-press), var(--motion-quick);
-			transition-timing-function:
-				var(--ease-soft), var(--ease-soft), var(--ease-soft), var(--ease-exit);
-		}
+	.card[data-side='left']::before {
+		right: calc(-6px - var(--edge) / 2);
+		border-bottom-color: transparent;
+		border-left-color: transparent;
 	}
 
 	/* What it says now, and for a moment what it said before, stand in the one place. */
-	.side {
+	.card-body,
+	.sheet,
+	.note {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		align-content: start;
-		min-height: 0;
-		padding: 18px 16px 24px;
+	}
+
+	.card-body {
+		position: relative;
+		max-height: calc(100dvh - var(--bar-h) - 72px);
+		padding: 16px 16px 18px;
 		overflow: auto;
 		overscroll-behavior: contain;
-		background: var(--bg-secondary);
-		border-left: var(--edge) solid var(--border-medium);
+		border-radius: inherit;
 	}
 
 	.says {
@@ -604,64 +651,88 @@
 		min-width: 0;
 	}
 
+	/* ─── The floor's own tools ─── */
+
+	.lower {
+		/* Read by the floor, so nothing is fitted under the site's tools or a status bar: it moves nothing here. */
+		scroll-margin-top: calc(var(--bar-h) + var(--inset-top));
+		position: absolute;
+		inset: auto 0 0 0;
+		z-index: 1;
+		display: flex;
+		align-items: flex-end;
+		justify-content: space-between;
+		gap: 12px;
+		padding: 0 var(--tool-edge) var(--tool-edge);
+		pointer-events: none;
+	}
+
+	.lower > :global(*) {
+		pointer-events: auto;
+	}
+
+	.controls {
+		display: flex;
+		gap: 4px;
+	}
+
+	.controls .btn {
+		min-width: 34px;
+		min-height: 34px;
+		box-shadow: var(--shadow-tool);
+	}
+
+	/* A word to someone who is not in the group, in the corner where a member has who is around. */
+	.note {
+		max-width: min(420px, 60vw);
+		padding: 10px 14px 11px;
+		font-size: 0.86rem;
+		background: var(--bg-elevated);
+		border: var(--edge) solid var(--border-medium);
+		border-radius: var(--radius-card);
+		box-shadow: var(--shadow-tool);
+	}
+
+	.note .says {
+		gap: 8px;
+	}
+
 	/*
 	 * A phone: the floor is the screen. Over its foot, from the bottom up:
 	 * the room left for the dock, the sheet when there is one, and a way back
 	 * to the whole floor once it has been moved.
 	 */
 	@media (max-width: 760px) {
-		.page {
-			grid-template-columns: minmax(0, 1fr);
-		}
-
 		/* The whole floor on a phone is drawn under full size, so the tiles' small print starts larger. */
 		.world {
-			--status-size: 17px;
+			--status-size: 18px;
 		}
 
 		.lower {
-			/* Read by the floor, so nothing is fitted under a status bar: it moves nothing here. */
-			scroll-margin-top: var(--inset-top);
-			position: absolute;
-			inset: auto 0 0 0;
-			display: flex;
 			flex-direction: column;
 			align-items: flex-start;
+			justify-content: flex-start;
 			gap: 8px;
 			padding: 0 var(--dock-gap) calc(var(--dock-space) + 2px);
-			pointer-events: none;
-		}
-
-		.lower > * {
-			pointer-events: auto;
 		}
 
 		/* Two fingers zoom a phone's floor; the one button left brings the whole of it back. */
-		.controls {
-			position: static;
-		}
-
 		.controls .step,
 		.controls[data-fitted] {
 			display: none;
 		}
 
 		.controls .btn {
+			min-height: 40px;
 			box-shadow: var(--shadow-pop);
 		}
 
-		.fit-long {
-			display: inline;
-		}
-
-		.fit-short {
-			display: none;
-		}
-
-		.side {
+		.sheet {
 			align-self: stretch;
 			max-height: 52dvh;
 			padding: 14px 16px 16px;
+			overflow: auto;
+			overscroll-behavior: contain;
 			background: var(--bg-elevated);
 			border: var(--edge) solid var(--border-strong);
 			border-radius: var(--radius-dock);
@@ -673,7 +744,7 @@
 		}
 
 		@starting-style {
-			.side {
+			.sheet {
 				opacity: 0;
 				translate: 0 12px;
 			}
@@ -681,16 +752,6 @@
 
 		.says {
 			gap: 12px;
-		}
-
-		/* A member has the floor to themselves until they pick something, and so does someone not known yet. */
-		.page:not([data-picked]):not([data-outside]) .side {
-			display: none;
-		}
-
-		/* The sheet comes and goes by itself there, and needs no button. */
-		.side-toggle {
-			display: none;
 		}
 	}
 </style>
