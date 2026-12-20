@@ -199,9 +199,10 @@
 	</div>
 	<div class="tally-row mono">
 		<p class="tally"><i class="bone" style:--bone-w="min(100%, 30em)"></i></p>
-		<span class="views-bone">
-			<i class="bone" data-shape="block" style:--bone-h="32px"></i>
-		</span>
+		<div class="ends">
+			<span class="pack"><i class="bone"></i></span>
+			<span class="views-bone"><i class="bone" data-shape="block"></i></span>
+		</div>
 	</div>
 	{@render peopleBones(display.phone ? 6 : 16, directoryView.current)}
 {/snippet}
@@ -685,6 +686,11 @@
 
 	.views-bone .bone {
 		--bone-w: 17em;
+		--bone-h: 32px;
+	}
+
+	.pack .bone {
+		--bone-w: 24em;
 	}
 
 	.link {
@@ -743,9 +749,17 @@
 			margin-left: 0;
 		}
 
+		/*
+		 * The buttons grow to a cell's height here, so they take a band two cells
+		 * high: near its top, with room under them before the list, which still
+		 * starts on one of the paper's lines.
+		 */
 		.views,
 		.views-bone {
 			flex: 1 1 100%;
+			align-items: flex-start;
+			height: calc(var(--cell) * 2);
+			padding-top: calc(var(--u) * 1.5);
 		}
 
 		.views .btn {
@@ -754,6 +768,11 @@
 
 		.views-bone .bone {
 			--bone-w: 100%;
+			--bone-h: 40px;
+		}
+
+		.pack .bone {
+			--bone-w: 20em;
 		}
 
 		/* On the dock: a button with the look of the field it goes to, and one for the filters. */
