@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { resolve } from '$app/paths';
+	import { openToAll } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { GROUP, HOST, ROOMS_TYPE } from '#lib/atproto/config.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
@@ -7,7 +9,10 @@
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { count, initials, inkColor, inkFor, onInk, timeAgo } from '#lib/data/text.ts';
-	import { GROUP_URL, REPO_URL, SITE_NAME, SITE_LINE } from '#lib/site.ts';
+	import { loadDirectory } from '#lib/directory/load.ts';
+	import type { Member } from '#lib/directory/members.ts';
+	import { ROOMS } from '#lib/rooms.ts';
+	import { GROUP_URL, INVITED_TIERS, REPO_URL, SITE_NAME, SITE_LINE } from '#lib/site.ts';
 	import SignIn from '#lib/ui/SignIn.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 
@@ -15,6 +20,13 @@
 	 * The group behind the site, as Atmosphere Groups has it: its profile and
 	 * rules, the signed-in person's place in it (joining, confirming,
 	 * leaving), and its members, for a member.
+	 *
+	 * The group is invite-only in the protocol's terms, but nobody applies
+	 * and members can't invite (only the admin role can): the invitations go
+	 * to the accounts with a label in INVITED_TIERS. So for someone who isn't
+	 * invited, the page says how the label is come by rather than who to ask,
+	 * and for someone who carries one, that their invitation is on its way.
+	 * The sign-in screen (src/lib/ui/Arrival.svelte) says the same.
 	 */
 
 	const face = $derived(group.face);
@@ -31,6 +43,47 @@
 		approval: 'Anyone can ask to join; the group decides.',
 		invite: 'Members join by invitation.'
 	} as const;
+	const tiers = INVITED_TIERS.join(' or ');
+
+	/** Their account in the saved list the Directory reads: null when it is not there, undefined until read. */
+	let listed = $state<Member | null | undefined>(undefined);
+	let listedFor: string | null = null;
+	/** Signed in and not a member, with no invitation or request to show: what the card says then depends on the policy, and in an invite-only group on the label. */
+	const outsider = $derived(
+		!!standing && !standing.member && !standing.request && !group.invites.length
+	);
+	const labelled = $derived(!!listed && INVITED_TIERS.includes(listed.tier));
+
+	// For someone signed in who is not a member, read the saved list, to know whether they carry a label.
+	$effect(() => {
+		const did = account.did;
+		const wanted = outsider && policy === 'invite';
+		untrack(() => {
+			if (did !== listedFor) {
+				listedFor = did;
+				listed = undefined;
+			}
+			if (!did || !wanted || listed !== undefined) return;
+			loadDirectory().then(
+				(directory) => {
+					if (account.did === did) listed = directory.members.find((m) => m.did === did) ?? null;
+				},
+				() => {
+					if (account.did === did) listed = null;
+				}
+			);
+		});
+	});
+	/** Whether the "You" card waits on the saved list before it says anything. */
+	const reading = $derived(outsider && policy === 'invite' && listed === undefined);
+
+	/** The rooms as a sentence names them: "chat, forum… and whiteboard". */
+	const sentence = (names: string[]) =>
+		names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? '');
+	/** What follows the i-th of n names in such a sentence. */
+	const after = (i: number, n: number) => (i < n - 2 ? ', ' : i === n - 2 ? ' and ' : '.');
+	const membersRooms = sentence(ROOMS.filter((room) => !openToAll(room)).map((room) => room.name));
+	const openRooms = ROOMS.filter(openToAll);
 
 	let message = $state('');
 	// Leaving asks twice.
@@ -55,7 +108,12 @@
 		<p class="mono muted handle">@{face?.handle ?? GROUP.handle}</p>
 		<p class="lede">{face?.description ?? SITE_LINE}</p>
 		<p class="small muted">
-			{#if policy}{POLICY[policy]}{/if}
+			{#if policy === 'invite'}
+				Invitations go to the accounts labelled {tiers} on Bluesky.
+				<a href="{resolve('/about')}#joining">How the label works</a>.
+			{:else if policy}
+				{POLICY[policy]}
+			{/if}
 			{#if face?.memberCount !== undefined}
 				{count(face.memberCount, 'member')}.
 			{/if}
@@ -65,7 +123,7 @@
 	<section class="card you" aria-labelledby="you-title">
 		<h2 id="you-title">You</h2>
 
-		<Skeleton ready={!checking} label="Checking your place in the group…">
+		<Skeleton ready={!checking && !reading} label="Checking your place in the group…">
 			{#snippet bones()}
 				<div class="stack">
 					<p>
@@ -201,11 +259,39 @@
 							</button>
 						</div>
 					</form>
+				{:else if labelled && listed}
+					<p>
+						Your invitation hasn’t arrived yet. You’re in the Directory with the {listed.tier} label,
+						so one is meant for you. When it comes, it will be here to accept, and the site will tell
+						you the next time you open it.
+					</p>
+					<div class="row">
+						<a
+							class="btn"
+							data-size="small"
+							href={resolve('/directory/[account]', { account: listed.slug })}
+						>
+							See your card
+						</a>
+					</div>
 				{:else}
 					<p>
-						You are not a member. This group takes members by invitation: if you would like to join,
-						ask someone in it to invite <strong>@{account.handle ?? account.name}</strong>.
+						You’re not a member yet, and there’s no form to fill in. Invitations follow the labels,
+						which an algorithm works out from who follows whom on Bluesky.
 					</p>
+					<p>
+						So the way in is the ordinary one: follow people in the simcluster, reply to them, and
+						join the conversations they’re already having. The labels are meant to be worked out
+						again each month.
+					</p>
+					<div class="row">
+						<a class="btn" data-size="small" href="{resolve('/about')}#joining">
+							How the label works
+						</a>
+						<a class="btn" data-size="small" data-kind="quiet" href={resolve('/directory')}>
+							Find people in the Directory
+						</a>
+					</div>
 				{/if}
 
 				{#if group.error && standing}<p class="small error" role="alert">{group.error}</p>{/if}
@@ -223,11 +309,19 @@
 			</p>
 		{:else if !standing?.member}
 			<p>
-				The chat, forum, polls, lab, arcade, icebreakers and whiteboard are for members only.
-				{account.status === 'in'
-					? 'Join the group to get in.'
-					: 'Sign in to see whether you’re one.'}
-				The map and the directory are open to everyone.
+				The {membersRooms} are for members only.
+				{#if account.status !== 'in'}
+					Sign in to see whether you’re one.
+				{:else if group.invites.length}
+					Accept your invitation to get in.
+				{:else if policy === 'open' || policy === 'approval'}
+					Join the group to get in.
+				{/if}
+				Open to everyone:
+				{#each openRooms as room, i (room.id)}<a href={resolve(room.path)}>{room.name}</a>{after(
+						i,
+						openRooms.length
+					)}{/each}
 			</p>
 		{:else if store.shared?.status === 'live' || store.shared?.status === 'error'}
 			<p>
