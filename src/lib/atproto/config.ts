@@ -74,7 +74,10 @@ export const APPVIEW_AUDIENCE = 'did:web:api.bsky.app#bsky_appview';
 /** The AppView's methods the Feed room asks through the person's server. */
 export const APPVIEW_METHODS = ['app.bsky.feed.getPosts', 'app.bsky.feed.getPostThread'] as const;
 
-/** The Bluesky records the Feed room writes for a person: likes, reposts, and replies. */
+/**
+ * The Bluesky records the Feed room writes for a person: likes, reposts,
+ * and replies. Replies are posts, so they need posting allowed (POST_SCOPES).
+ */
 export const BLUESKY = {
 	like: 'app.bsky.feed.like',
 	repost: 'app.bsky.feed.repost',
@@ -116,10 +119,10 @@ export const BSKY_METHODS = {
  *   presence in it. The collections are
  *   listed rather than left to the space type, so their server need not
  *   look the site's lexicons up to know what it is granting.
- * - The Feed: like and repost posts and take that back, and post replies,
- *   in their own Bluesky account. Replies can be made but not deleted from
- *   here. And two of Bluesky's AppView methods, asked through their server,
- *   so the feed knows what they have already liked or reposted.
+ * - The Feed: like and repost posts and take that back, in their own
+ *   Bluesky account. Replies are posts, so they come under posting, below.
+ *   And two of Bluesky's AppView methods, asked through their server, so
+ *   the feed knows what they have already liked or reposted.
  * - Following and blocking on Bluesky: create and delete their own follow
  *   and block records (no updates).
  * - One more Bluesky method, at Bluesky's AppView only: a profile as they
@@ -136,7 +139,6 @@ export const SCOPES: string[] = [
 		.join('&')}`,
 	`repo:${BLUESKY.like}?action=create&action=delete`,
 	`repo:${BLUESKY.repost}?action=create&action=delete`,
-	`repo:${BLUESKY.post}?action=create`,
 	...APPVIEW_METHODS.map((nsid) => `rpc:${nsid}?aud=${encodeURIComponent(APPVIEW_AUDIENCE)}`),
 	...Object.values(GRAPH).map((nsid) => `repo:${nsid}?action=create&action=delete`),
 	...Object.values(BSKY_METHODS).map(
@@ -145,6 +147,28 @@ export const SCOPES: string[] = [
 ];
 
 export const SCOPE = SCOPES.join(' ');
+
+/**
+ * Posting to Bluesky, which signing in asks for only when the person leaves
+ * it ticked on the sign-in screen. Otherwise, the first time they post or
+ * reply from the site they are sent to their server once more to allow it
+ * (src/lib/bluesky/, and the Feed's reply box). Either way it is:
+ *
+ * - `repo:app.bsky.feed.post`: make posts and replies, and edit or delete
+ *   the person's posts (any of them, not only those made here). Likes,
+ *   reposts, follows and blocks are in SCOPES; the profile isn't asked for.
+ * - `blob:image/*`: upload pictures, for a post's pictures and a link card's.
+ */
+export const POST_SCOPES: string[] = ['repo:app.bsky.feed.post', 'blob:image/*'];
+
+/** What signing in asks for with posting: everything signing in does, and posting. */
+export const POST_SCOPE = [...SCOPES, ...POST_SCOPES].join(' ');
+
+/**
+ * Everything the site may ask for, as its client metadata declares it. A
+ * sign-in may ask for less than this, never for more.
+ */
+export const ALL_SCOPE = POST_SCOPE;
 
 /** The places a person can be, as presence records name them. */
 export const PLACES = ['floor', ...ROOMS.map((room) => room.id)] as const;

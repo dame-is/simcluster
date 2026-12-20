@@ -62,7 +62,7 @@ This is not all of Bluesky's moderation. The room does not read the person's mod
 
 - **Like and repost** write an `app.bsky.feed.like` or `app.bsky.feed.repost` record to the person's own repo. The button changes at once and changes back if their server says no. Pressing it again deletes the record.
 - **Reply** writes an `app.bsky.feed.post` with the right root and parent. Links, @handles and #tags are made live the way Bluesky's app makes them; a handle is looked up in the Directory first, then on Bluesky's public API. The language is taken from the browser. A reply is text only, up to 300 characters (counted as Bluesky counts them).
-- The scopes this needs are listed in `docs/atproto.md`. Adding them means everyone who signed in before the Feed existed is asked to sign in again the next time they come.
+- The scopes this needs are listed in `docs/atproto.md`. Adding them means everyone who signed in before the Feed existed is asked to sign in again the next time they come. A reply is a post, so it needs posting allowed: a box on the sign-in screen that the person can untick. Without it, pressing Reply shows a line saying so and a button to allow it at their host.
 - None of this has been tried with a real account yet. The calls follow the documented record types and the same OAuth session the rooms use, but the first real like, repost and reply are still to come.
 
 ## What it costs a visitor
@@ -74,7 +74,7 @@ This is not all of Bluesky's moderation. The room does not read the person's mod
 ## Not yet
 
 - **Everything else people post.** The same Jetstream connection can carry any collection. In an hour of testing these accounts wrote records in about 45 collections besides Bluesky's: music scrobbles, livestreams, code, photos and more. Adding a collection to the filter is a one-line change. Drawing each kind of record well is the real work.
-- Quote posts, pictures or video in a reply, deleting a reply from here, and notifications.
+- Quotes, pictures in a reply, and deleting a reply, from the Feed. The composer (`src/lib/bluesky/`, see `docs/atproto.md`) does all three, but the Feed doesn't open it yet. Video, and notifications.
 - History older than Jetstream's day and a half would need something that keeps posts, such as a feed generator, and that means a server.
 
 ## Files

@@ -8,6 +8,8 @@
 	/**
 	 * Writing a reply. It goes to the person's own Bluesky account, with
 	 * links, @handles and #tags made live the way Bluesky's app makes them.
+	 * A reply is a post, so when the sign-in doesn't allow posting, the box
+	 * offers to allow it instead.
 	 */
 	let {
 		parent,
@@ -51,41 +53,67 @@
 	}
 </script>
 
-<form class="reply" onsubmit={send}>
-	<label class="sr-only" for="{uid}-text">Reply to {to}</label>
-	<textarea
-		id="{uid}-text"
-		class="field"
-		rows="3"
-		placeholder="Reply to {to}"
-		bind:this={field}
-		bind:value={text}
-		{onkeydown}
-		disabled={sending}></textarea>
-	<div class="row">
-		<span class="as small muted">
-			As {account.handle ? `@${account.handle}` : account.name}, on Bluesky
-		</span>
-		<span class="left mono" data-over={left < 0 || undefined} aria-live="polite">
-			{left}
-			<span class="sr-only">characters left</span>
-		</span>
-		{#if oncancel}
-			<button class="btn" data-size="small" data-kind="quiet" type="button" onclick={oncancel}>
-				Cancel
+{#if account.posting === 'no'}
+	<div class="reply allow">
+		<p class="small">
+			A reply is a post, and this sign-in doesn’t allow posting to Bluesky. Your host asks you once,
+			then you come back here.
+		</p>
+		<div class="row">
+			{#if oncancel}
+				<button class="btn" data-size="small" data-kind="quiet" type="button" onclick={oncancel}>
+					Cancel
+				</button>
+			{/if}
+			<button
+				class="btn"
+				data-size="small"
+				data-kind="primary"
+				type="button"
+				disabled={account.busy}
+				onclick={() => account.allowPosting()}
+			>
+				{account.busy ? 'Opening…' : `Allow at ${account.server ?? 'your host'}`}
 			</button>
-		{/if}
-		<button
-			class="btn"
-			data-size="small"
-			data-kind="primary"
-			type="submit"
-			disabled={!text.trim() || left < 0 || sending}
-		>
-			{sending ? 'Replying…' : 'Reply'}
-		</button>
+		</div>
 	</div>
-</form>
+{:else}
+	<form class="reply" onsubmit={send}>
+		<label class="sr-only" for="{uid}-text">Reply to {to}</label>
+		<textarea
+			id="{uid}-text"
+			class="field"
+			rows="3"
+			placeholder="Reply to {to}"
+			bind:this={field}
+			bind:value={text}
+			{onkeydown}
+			disabled={sending}></textarea>
+		<div class="row">
+			<span class="as small muted">
+				As {account.handle ? `@${account.handle}` : account.name}, on Bluesky
+			</span>
+			<span class="left mono" data-over={left < 0 || undefined} aria-live="polite">
+				{left}
+				<span class="sr-only">characters left</span>
+			</span>
+			{#if oncancel}
+				<button class="btn" data-size="small" data-kind="quiet" type="button" onclick={oncancel}>
+					Cancel
+				</button>
+			{/if}
+			<button
+				class="btn"
+				data-size="small"
+				data-kind="primary"
+				type="submit"
+				disabled={!text.trim() || left < 0 || sending}
+			>
+				{sending ? 'Replying…' : 'Reply'}
+			</button>
+		</div>
+	</form>
+{/if}
 
 <style>
 	.reply {
@@ -96,6 +124,15 @@
 
 	textarea {
 		min-height: 84px;
+	}
+
+	.allow p {
+		margin: 0;
+		color: var(--text-secondary);
+	}
+
+	.allow .row {
+		justify-content: flex-end;
 	}
 
 	.row {

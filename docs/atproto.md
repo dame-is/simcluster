@@ -8,6 +8,7 @@ How signing in, the group and the shared rooms work, and what an admin has to se
 - **The group** is `simcluster.canopy.site` (`did:plc:abqp36iodrdpajuied3h3spq`), an [Atmosphere Group](https://atmospheregroups.org/spec/) hosted by canopy.site. The `/group` page shows its profile and rules, and lets a signed-in person accept an invitation, ask to join (if the group allows it), confirm their membership, or leave.
 - **The rooms** (chat, forum, Lab, arcade scores, icebreaker answers, the whiteboard, and presence) are records in one space of the group: `at:space/did:plc:abqp36iodrdpajuied3h3spq/net.simcluster.rooms/self`. Each member's records live in their own repo, on their own server; the group's host decides who can read the space and who is in its writer set.
 - **Only members get into the rooms that keep things.** Signed out, the chat, forum, Lab, arcade, icebreakers and whiteboard show as locked: on the floor, in the header, and on each room's own page, each with a way to sign in. Signed in but not a member, they point to the group page to join or accept an invitation. A member gets into them once the rooms space exists. The lock is real: the group's host refuses to let anyone but members read the space. There is no demo or practice mode.
+- **Posting to Bluesky.** A signed-in person can write a Bluesky post or thread from the bar's Post button, with pictures, a link card or an embedded post, feed, list or starter pack. The site can also open the composer to reply to a post, quote one, or edit one of the person's own, and it can delete posts. Everything goes into their own account, like a post written in any other app. The permission is a box on the sign-in screen that they can untick; if they do, the composer asks the first time they post. See [Posting to Bluesky](#posting-to-bluesky).
 - **The Feed, the Map, the Directory and Landmarks are open to anyone.** They are drawn from public data (`static/graph/`, `static/landmarks/`, the posts the Directory's accounts are making (`docs/feed.md`), and what Bluesky and the landmarks' own bots publish), not from the group's space, so there is nothing in them to keep from visitors. They are listed in `OPEN_ROOMS` in `src/lib/rooms.ts`. Who is around (presence) is kept in the space, so visitors don't see it, even in these rooms.
 - **Following and blocking.** Anyone signed in, member or not, can follow, unfollow, block and unblock accounts on Bluesky from the Directory, from each account's page, and from the Map's panel for an account, and sees how they and that account stand: who follows whom, any block, and who they follow that follows the account too. See [Following and blocking](#following-and-blocking).
 - **Bluesky links open in the app the visitor picks**, bsky.app until they pick another. See [Where Bluesky links open](#where-bluesky-links-open).
@@ -66,7 +67,7 @@ Sign-in only works on that address. A Vercel branch alias such as `simcluster-gi
 
 1. **Your handle.** As they type, after a short pause and from two letters on, the box lists up to five matching accounts from Bluesky's public search (`app.bsky.actor.searchActorsTypeahead` at `public.api.bsky.app`). So Bluesky sees what is typed there, a little at a time. Accounts that have never used Bluesky can still sign in; they just are not listed.
 2. **Finding you…** On "Sign in", the site does the lookup that signing in itself does, with the OAuth library's own resolver: the handle to a DID (through `public.api.bsky.app`, because a browser cannot look up DNS), the DID document (from `plc.directory`, or from the account's domain for `did:web`), then the person's server's OAuth metadata, which names the server that will ask for their password.
-3. **Is this you?** Their name, picture and handle, with a button that says where they are going: "Continue at bsky.social", or their own server's name. "Not you?" goes back. Only then does the page leave for their server.
+3. **Is this you?** Their name, picture and handle, then "What you're allowing": five ticked boxes that can't be unticked (the rooms, groups, reports to moderators, liking and reposting from the Feed, and following and blocking) and one that can, posting to Bluesky, which takes in replies from the Feed. Then a button that says where they are going: "Continue at bsky.social", or their own server's name. "Not you?" goes back. Only then does the page leave for their server. With the posting box ticked the sign-in asks for `POST_SCOPE`, and without it for `SCOPE` (both below). The box starts ticked unless the person unticked it the last time they signed in from this browser (`simcluster:ask-posting` in `localStorage`).
 
 "Make an account" lists a few hosts that let someone make an account on their own sign-in page and come straight back signed in (OAuth's `prompt=create`). The list is in `src/lib/atproto/hosts.ts`; each host's metadata was checked for this in December 2026, and hosts change their rules, so it is worth checking again now and then. A new account is not a member, so it lands on the "how to join" side of the lock.
 
@@ -83,7 +84,6 @@ Each of these is shown to the person by their own server before they agree. The 
 - Four `rpc:` permissions for the group host's own methods, at canopy.site only: `getGroup`, `listMembers`, `getActorInvites` and `declineInvite` (all `org.atgrp.internal.*`).
 - One `space:` permission for the rooms space only, with the rooms' collections listed by name, so their server does not need to look up the site's lexicons to grant it.
 - `repo:app.bsky.feed.like` and `repo:app.bsky.feed.repost`, to create and delete: liking and reposting from the Feed, and taking either back. These go to the person's own Bluesky repo, not to the group's space.
-- `repo:app.bsky.feed.post`, to create only: replying from the Feed. The permission itself would allow any post, not only replies; the site only writes replies. It can't delete a post, so a reply sent from here is deleted in Bluesky's app.
 - Two `rpc:` permissions at Bluesky's AppView (`did:web:api.bsky.app#bsky_appview`) only: `app.bsky.feed.getPosts` and `app.bsky.feed.getPostThread`. The Feed reads posts through the person's own server with these, so it knows what they have liked and reposted, and whom they mute or block. If their server won't pass the calls on, the Feed reads the public API instead and asks them to sign in again before they like anything.
 - Two `repo:` permissions, `repo:app.bsky.graph.follow?action=create&action=delete` and the same for `app.bsky.graph.block`: making and deleting their own follows and blocks, not updating them.
 - One more `rpc:` permission, `app.bsky.actor.getProfile` at Bluesky's AppView only (`did:web:api.bsky.app#bsky_appview`), for who they know in common with an account.
@@ -91,6 +91,13 @@ Each of these is shown to the person by their own server before they agree. The 
 Bluesky publishes permission sets that cover follows and blocks (`app.bsky.authFullApp`, and `app.bsky.authManageModeration` for blocks), but each also grants things the site has no use for, such as rewriting Bluesky preferences, so the site asks for these two and the profile read one by one.
 
 If the list changes in a later version, people who signed in before are asked to sign in again. Adding the whiteboard's two collections was such a change.
+
+Posting to Bluesky needs two more, `POST_SCOPES` in the same file:
+
+- `repo:app.bsky.feed.post`, with no `action`, which [the permission spec](https://atproto.com/specs/permission) reads as create, update and delete. So it covers editing and deleting all of the person's posts, not only those made from this site. Replies from the Feed are posts, so they need it too: without it, the Feed's reply box says so and offers to allow it. Likes, reposts, follows and blocks are in `SCOPES` above, and the profile isn't asked for.
+- `blob:image/*`: upload pictures, for a post's pictures and a link card's.
+
+Signing in asks for them only when the posting box is left ticked. Otherwise the composer asks the first time someone posts (below), so a person who never posts need never grant them, and adding them did not send everyone who had signed in back to sign in again. The client metadata names all of them (`ALL_SCOPE`), because a server refuses a sign-in that asks for a scope the metadata does not list. A sign-in granted only `repo:app.bsky.feed.post?action=create`, as an earlier version of this branch asked, counts as not allowed to post, so the composer asks again.
 
 ## The group
 
@@ -224,6 +231,93 @@ A link to a Bluesky profile or post opens in the app the visitor picks, from the
 - **The links** are made by the catalog too. A profile is linked by DID, so the link outlasts a change of handle. A bsky.app link (the About page's sources) is read with the catalog's `matchSupportedUrl`, then written back out for bsky.app; only if that gives the same address is it moved to the chosen app. Starter packs fail that check because the catalog does not recognise them, and feeds fail it because the catalog reads a feed's address as its maker's profile. Those stay on bsky.app.
 - **The marks** are the catalog's SVGs (`@aturi.to/waypoints/icons`), drawn in the text's colour. They are fetched the first time the list opens, not with the page: Anisota's alone is 34KB.
 
+## Posting to Bluesky
+
+The Post button in the bar (signed in only; on a phone, the pencil in the dock) opens `src/lib/bluesky/Composer.svelte` in a dialog. Its code is loaded the first time it opens. The rest of the site can open it for something in particular, by a post's AT URI (`src/lib/bluesky/composer.svelte.ts`):
+
+```ts
+composer.reply(uri); // a reply to that post
+composer.quote(uri); // a new post quoting it
+composer.edit(uri); // an edit of one of the signed-in person's own posts
+```
+
+Nothing calls those three yet. They are there for the feeds and profile pages to come. Deleting is `deletePosts(session, repo, uris)` in `src/lib/bluesky/post.ts`; for now only the composer calls it, after posting.
+
+### What it does with the text
+
+The rules are in `src/lib/bluesky/richtext.ts` and follow `@atproto/api` 0.34 (`RichText` and `detectFacets`) and the Bluesky app's composer:
+
+- **Counting.** The limit is 300 graphemes (what a reader sees as one character, so 🦋 or é counts once), counted with `Intl.Segmenter`, and 3000 bytes of UTF-8. The count is of the text as it will be sent: blank lines at the top and space at the end are cut, three or more line breaks in a row become two, and each link counts as its short form.
+- **Links** are found by the same patterns as `detectFacets`, including bare domains such as `example.com`, checked against the list of real top-level domains (the `tlds` package). In the posted text a long link is shortened to its host and the first 13 characters of its path, then `...`, as the Bluesky app does; the link facet keeps the full address.
+- **Mentions** (`@handle`) are looked up to a DID with `com.atproto.identity.resolveHandle` at `public.api.bsky.app`. A handle that belongs to nobody is marked in the composer with a wavy underline and posted as plain text, with no facet. Typing `@` and two letters lists accounts, from the same search the sign-in box uses.
+- **Tags** (`#word`, up to 64 characters) and cashtags (`$TICKER`) become tag facets.
+- **Facet offsets** are UTF-8 byte offsets, as the lexicon requires, not JavaScript string positions.
+
+The text is shown with its mentions, links and tags marked as it is typed. The textarea sits over a copy of its own text in which those are drawn, so what is written is never rewritten under the caret.
+
+Two choices differ from `detectFacets`: the top-level domain check ignores case (`detectFacets` misses `WWW.EXAMPLE.COM`), and when two spans overlap the later one is dropped.
+
+`src/lib/bluesky/richtext.test.ts` holds the cases. While building this, the detection was also run side by side with `detectFacetsWithoutResolution` from `@atproto/api` 0.34.2 on 17 strings (emoji, a Japanese hashtag, links with trailing punctuation and brackets, cashtags, mentions in brackets, internationalised domains, a 65-character tag). 16 gave the same facets byte for byte; the 17th was the uppercase domain above.
+
+### Pictures
+
+Up to four pictures a post, which is what `app.bsky.embed.images` holds. They come from the Pictures button, or are pasted or dropped onto a post. Each is drawn again on a canvas and saved anew (`src/lib/bluesky/images.ts`). That turns it the right way up and leaves behind what the file carried besides the picture, such as a phone photo's location. It also makes the picture at most 2000 pixels on its longer side and at most 1,000,000 bytes: PNG first for kinds that can be see-through, if that fits, then JPEG at falling quality and size. The lexicon now allows 2,000,000 bytes ("formerly limited to 1 MB", it says), but a server still checking against the older lexicon would refuse more than 1,000,000. HEIC pictures open only in browsers that can decode them; elsewhere the composer says so.
+
+Each picture has a description (alt text), written under the tray after pressing ALT. A picture without one can still be posted, and the composer notes how many have none. A post with pictures can carry content warnings, which are self-labels on the record: one of `sexual`, `nudity` or `porn` (shown as Suggestive, Nudity and Adult content), and `graphic-media`. They are offered only with pictures, as the Bluesky app does. Each picture's `aspectRatio` is sent with it.
+
+Pictures are uploaded with `com.atproto.repo.uploadBlob` when the person presses Post, not before. A post with pictures gets no link card: the link stays in the text.
+
+### Embeds
+
+What goes under a post is made from its first link, or from the post it was opened to quote (`src/lib/bluesky/embed.ts`):
+
+- A link to a post, feed, list or starter pack on `bsky.app` embeds that record (`app.bsky.embed.record`). Its `uri` and `cid` come from the public AppView at `public.api.bsky.app`: `app.bsky.feed.getPosts`, `getFeedGenerator`, `app.bsky.graph.getList` or `getStarterPack`.
+- Any other link gets a link card (`app.bsky.embed.external`). The title, description and picture come from Bluesky's card service, `cardyb.bsky.app`, which the Bluesky app uses too. The picture is fetched through Cardyb's image proxy, made smaller in the browser if it is over 950,000 bytes, and uploaded when they post. If any of that fails, the card goes without a picture.
+- A record and pictures together, or a record and a card, become `app.bsky.embed.recordWithMedia`.
+- When the composer was opened to quote a post, links to other records in the text are left as links.
+
+The × on a card or embed takes it away, and the composer then tries the next link. If nothing can be made for a link, the composer says so and the link is posted as it is.
+
+So, while someone writes, Bluesky's public API sees what they type after an `@` (a little at a time, for the list of accounts), the handles they mention, the records their links point to, and the post they reply to or quote. Cardyb sees the other links they write. Pictures stay in the browser until they press Post, and then go only to their own server.
+
+### Replies and threads
+
+A reply names the thread's first post and the post it answers (`reply.root` and `reply.parent`); the root comes from the parent's own record. Above the editor the composer shows the post being answered. If the thread limits who can reply (a threadgate on its first post), it says who may: people the first post mentions, people its author follows, people who follow its author, or people on lists its author chose. The public AppView can't say whether the person is one of them, so the composer only warns. When replies are off altogether it does not offer to post. The thread's author is never warned about their own thread.
+
+"Add to thread" adds another post under the last, up to 25 (a number this site chose). The whole thread goes in one `com.atproto.repo.applyWrites` call, which the server writes as a single commit: all the posts or none. Each post after the first replies to the one before, so it has to name that post's CID before anything is sent. The browser works the CIDs out itself, by encoding each record as DAG-CBOR and hashing it (`src/lib/bluesky/cid.ts`, with `@atproto/lex-cbor` and `@atproto/lex-json`). `src/lib/bluesky/cid.test.ts` checks that against four real posts fetched from their servers, with pictures, a link card, a quote with pictures, and facets (`src/lib/bluesky/fixtures/records.json`); all four came out the same. If a server ever answers with a different CID, the console says so, and the replies in that thread would name a version of their parent that does not exist.
+
+### Editing
+
+Bluesky added edits in late 2026: `app.bsky.feed.defs#postView` has an `editedAt` field, "present if the post has been edited". The rules here come from Bluesky's reference AppView, `packages/bsky/src/data-plane/server/indexing/post-edit.ts` in `bluesky-social/atproto`, read in December 2026. It shows an edit only when it is the post's first, comes within five minutes of when the AppView took the post in, and changes nothing but the text, its languages, the pictures' descriptions and content warnings, which may be added but not taken off. The mentions, links and tags have to stay the same, in the same order, though they may move with the words around them. An edit outside the rules is still written to the person's repo, but the AppView goes on showing the old version.
+
+I could not confirm that Bluesky's production AppView applies edits this way. Neither atproto.com nor docs.bsky.app said anything about edits when I looked, so this rests on the reference code and the lexicon.
+
+`src/lib/bluesky/edit.ts` holds a copy of the AppView's check (`editProblem`) and refuses, in words, an edit it would ignore, before anything is written. Opening a post for editing reads it from the person's repo and from the AppView (to see whether it was edited already, and when it was taken in). Its text is rebuilt as it would have been typed, with shortened links written out in full again; a post with a link on words other than its address can't be edited here. The composer offers an edit for four and a half minutes, counted from when the AppView took the post in, or from when it was written if the AppView doesn't have it yet. That leaves half a minute for a slow network or clock. The new version is written with `com.atproto.repo.putRecord` and `swapRecord`, so an edit made somewhere else in the meantime is not overwritten.
+
+After posting a single post, the composer offers Edit while the time lasts.
+
+### Deleting
+
+After posting, the composer offers Delete, which asks once and then deletes the post, or every post of the thread, with `com.atproto.repo.deleteRecord`, last post first so that a thread stopped halfway keeps its beginning. A post that is already gone is not an error: Bluesky's PDS answers a delete of a missing record as done (checked in its source).
+
+### Asking for the permission
+
+`account.posting` (in `account.svelte.ts`) is `yes`, `no`, or `unknown`, read from the scope the person's server granted (`session.getTokenInfo()`, parsed by `src/lib/atproto/scope.ts`). It is `yes` only when the sign-in may create, update and delete posts. When it is `no`, the composer's button says "Allow at bsky.social" (or the person's own server). Pressing it saves the draft, marks the tab in `sessionStorage` with what the composer was open for, and signs in again asking for `POST_SCOPE`. The person agrees at their server, comes back, and the composer opens again on the same reply, quote or post, with the draft in it.
+
+If a post, edit or delete is refused for want of the scope anyway (`ScopeMissingError` from the OAuth library), `posting` becomes `no` and the same button appears.
+
+### Sending
+
+`src/lib/bluesky/post.ts` builds the records and sends them. Pictures are uploaded first, then the posts in one `applyWrites`. The record keys are TIDs made in the browser before the first try, and the time each post was written is fixed then too. If a try fails without a clear answer (a timeout, say), the composer reads the first post back with `com.atproto.repo.getRecord` before saying it failed, and trying again unchanged uses the same keys and times, so a thread cannot go out twice. Pictures are uploaded again on a retry. Each picture is prepared once, so the retry sends the same bytes and gets the same CID back. `langs` is the browser's first language, or one chosen from the browser's list when it has more than one.
+
+### Drafts
+
+What is being written is kept in this browser's IndexedDB (`src/lib/bluesky/drafts.ts`, database `simcluster-drafts`), pictures included, for each account and each thing being written: a new post or thread, a reply to a given post, a quote of one, an edit of one. Closing the composer, reloading, or going to the server to allow posting loses nothing. A draft goes when it is posted or discarded, and past 20 drafts for an account the oldest is dropped. Where IndexedDB can't be used (some private windows), drafts last only as long as the page.
+
+### Not in it
+
+Video, GIFs, the newer `app.bsky.embed.gallery` (up to 20 pictures; it is new, and apps that don't know it yet would show nothing), choosing who can reply or quote (threadgates and postgates), checking whether a post's author has turned quoting off, and adding content warnings in an edit, which the AppView would allow. The Feed room has its own reply box (`src/lib/feed/ReplyBox.svelte`, text only) and does not open the composer yet, so there is nowhere on the site to quote, edit or delete from but the composer's own panel after posting.
+
 ## Limits worth knowing
 
 - The first load reads every record in the space, from every member's server. That is fine for a group of tens or a few hundred people with a modest history; a big, busy group would want a sync service (`jetstream-spaces`) in front, which needs a server.
@@ -232,6 +326,7 @@ A link to a Bluesky profile or post opens in the app the visitor picks, from the
 - Any member can rub out any part of the whiteboard, as the eraser above describes. Taking that back means the group hiding the eraser's drawing, or its author undoing it.
 - The whiteboard repaints every stroke in view on each frame of a pan or zoom. I have only tried it with a handful of strokes; a board with many thousands might want its ink drawn once into tiles.
 - I could not test sign-in, joining or the shared rooms end to end while building this: that needs a real account and the rooms space. Reading a space in the browser with the same library calls (writer set, full pull, incremental pull) was tested against the group's public meta space. The sign-in box was tested up to "Is this you?" with public accounts, without going on to sign in. Who sees which locked state, and which screen after signing in, has unit tests (`src/lib/atproto/access.test.ts`, `src/lib/atproto/arrival.test.ts`). The screens were looked at with the group's answers stood in for, but the member and not-a-member views have not been seen with a real account. The whiteboard was tried in a browser against a stand-in for the space that used the same record code (`records.ts`), not against a real server.
+- Posting, editing and deleting have not been tried with a real account. They were tested with unit tests (`post.test.ts`, `edit.test.ts`, `cid.test.ts` in `src/lib/bluesky/`, against a pretend server and real records) and in a browser with the account and its server faked. The faked server kept the records and worked out their CIDs the same way. In the browser: a two-post thread with three pictures (one 13 MB, saved at 814 KB), a description, two content warnings and an embedded post; a draft with pictures surviving a reload; a reply in a thread limited to followers; a quote with a picture on a phone; an edit, with an added link refused and a changed description saved; a delete; and a failed post tried again under the same keys. The sign-in screen was tested up to the request sent to the server, with and without the posting box ticked. A real server's answers, and whether Bluesky's AppView shows the edits, have not been seen.
 - `npm audit` reports advisories in `zod` 3 and `minimatch`, which come in through the atproto packages and their build tooling. They cannot be updated without those packages moving first.
 
 ## Files
@@ -240,9 +335,10 @@ A link to a Bluesky profile or post opens in the app the visitor picks, from the
 lexicons/net/simcluster/         the rooms' lexicons (JSON)
 src/lib/lexicons/                generated from them
 src/lib/atproto/
-  config.ts                      the group, its host, the rooms space, the sign-in scopes
+  config.ts                      the group, its host, the rooms space, the sign-in and posting scopes
   client-metadata.ts             the OAuth client metadata
-  account.svelte.ts              signing in and out, finding an account, making one
+  account.svelte.ts              signing in and out, finding an account, making one, allowing posting
+  scope.ts                       whether a granted scope allows posting, editing and deleting
   typeahead.ts                   the accounts listed as a handle is typed
   hosts.ts                       where "Make an account" can send someone
   access.svelte.ts               who gets into which room, and why not
@@ -250,8 +346,25 @@ src/lib/atproto/
   xrpc.ts, host.ts               calls to a person's own server, and to the group host
   group.svelte.ts                the group: profile, standing, join, confirm, leave, members
   records.ts                     records to and from the rooms' data (pure, tested)
+  tid.ts                         record keys
   rooms.svelte.ts                the shared rooms: polling, pulling, writing, presence
   names.svelte.ts                what to call an account
+src/lib/bluesky/
+  richtext.ts                    counting, finding mentions, links and tags, facets (pure, tested)
+  embed.ts                       which link gets the card or embed, and the embed records (tested)
+  images.ts                      making pictures ready to upload
+  cid.ts                         a record's CID, worked out in the browser (tested)
+  remote.ts                      handles, posts, feeds, lists, starter packs and link cards, from Bluesky
+  previews.ts                    what each link becomes, fetched once
+  post.ts                        building records and sending threads; reading, editing, deleting (tested)
+  edit.ts                        the AppView's rules for edits, and opening a post to edit (tested)
+  drafts.ts                      drafts in IndexedDB
+  composer.svelte.ts             whether the composer is open, and for what
+  post-state.svelte.ts           one post being written
+  Composer.svelte                the composer: a thread of posts, replies, edits, after posting
+  PostEditor.svelte              one post's editor
+  Pictures.svelte                a post's pictures, descriptions and content warnings
+  Embedded.svelte                a card or embedded record, as the composer shows it
 src/lib/relations/
   read.ts                        Bluesky's answers about two accounts, and follow and block records (pure, tested)
   relations.svelte.ts            reading them, and following, unfollowing, blocking, unblocking

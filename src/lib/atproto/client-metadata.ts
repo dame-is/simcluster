@@ -4,7 +4,7 @@
  * the site is asking for (https://atproto.com/specs/oauth).
  */
 
-import { SCOPE } from './config.ts';
+import { ALL_SCOPE } from './config.ts';
 
 /** Where a sign-in comes back to. */
 export const CALLBACK_PATH = '/oauth/callback';
@@ -19,7 +19,8 @@ export function webClientMetadata(origin: string) {
 		client_name: 'simcluster',
 		client_uri: origin,
 		redirect_uris: [`${origin}${CALLBACK_PATH}`] as [string],
-		scope: SCOPE,
+		// Everything the site may ask for. Signing in asks for less (config.ts).
+		scope: ALL_SCOPE,
 		grant_types: ['authorization_code', 'refresh_token'] as ['authorization_code', 'refresh_token'],
 		response_types: ['code'] as ['code'],
 		token_endpoint_auth_method: 'none' as const,

@@ -4,6 +4,7 @@
 	import { navigating, page } from '$app/state';
 	import { access, locked } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
+	import { composer } from '#lib/bluesky/composer.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { presence } from '#lib/data/presence.svelte.ts';
@@ -62,6 +63,11 @@
 	};
 	// Going somewhere puts away whatever was open.
 	afterNavigate(shut);
+
+	// Back from allowing posting at their server: the composer opens again, with the draft.
+	$effect(() => {
+		if (account.status === 'in') composer.resume();
+	});
 
 	// Where the page already holds the box for signing in, the button leads
 	// to it, so that there are never two of them on the screen.
@@ -169,6 +175,26 @@
 		</nav>
 
 		<div class="tools">
+			{#if account.status === 'in'}
+				<button
+					class="btn compose"
+					data-size="small"
+					type="button"
+					aria-haspopup="dialog"
+					onclick={() => composer.show()}
+				>
+					<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+						<path
+							d="M10.5 2.5 13.5 5.5 6 13H3v-3zM9 4l3 3"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.5"
+							stroke-linejoin="round"
+						/>
+					</svg>
+					<span class="compose-name">Post<span class="sr-only"> to Bluesky</span></span>
+				</button>
+			{/if}
 			<button
 				class="btn theme"
 				data-size="small"
@@ -359,6 +385,13 @@
 	</details>
 </div>
 
+<!-- Loaded the first time someone opens it. -->
+{#if composer.wanted}
+	{#await import('#lib/bluesky/Composer.svelte') then loaded}
+		<loaded.default />
+	{/await}
+{/if}
+
 <div id="site-look" class="pop" popover bind:this={look}>
 	<p class="pop-title">Appearance</p>
 	{@render appearance()}
@@ -504,6 +537,10 @@
 	.theme {
 		width: 36px;
 		padding: 0;
+	}
+
+	.compose {
+		gap: 6px;
 	}
 
 	.who {
@@ -857,6 +894,30 @@
 
 		.theme {
 			display: none;
+		}
+
+		.compose {
+			width: 44px;
+			min-height: 44px;
+			padding: 0;
+			background: none;
+			border-color: transparent;
+		}
+
+		/* A narrow phone has no room for the name beside the button that writes a post. */
+		@media (max-width: 400px) {
+			.site:has(.compose) .brand .display {
+				display: none;
+			}
+		}
+
+		.compose-name {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
 		}
 
 		.who {

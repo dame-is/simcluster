@@ -20,6 +20,11 @@ import { parseAtUri, type PostRecord, type PostView } from './types.ts';
 
 /** Why something didn't happen, in words. */
 function why(e: unknown, doing: string): string {
+	if (e instanceof XrpcError && missingScope(e.error) && doing === 'reply') {
+		// The reply box offers to allow it once this is set.
+		account.cannotPost();
+		return 'The reply wasn’t sent: this sign-in doesn’t allow posting to Bluesky.';
+	}
 	if (e instanceof XrpcError && missingScope(e.error))
 		return `Your sign-in is from before the feed could ${doing}. Sign in again to allow it.`;
 	if (e instanceof XrpcError && e.status === 401)
@@ -48,7 +53,7 @@ class Actions {
 	/** Why someone signed in has to sign in again before taking part, when they do. */
 	get again(): string | null {
 		if (this.standing === 'stale')
-			return 'Your sign-in is from before the Feed could like, repost and reply. Sign in again to allow it.';
+			return 'Your sign-in is from before the Feed could like and repost. Sign in again to allow it.';
 		if (this.standing === 'blind')
 			return 'Your server wouldn’t let the site read posts as you, so it can’t tell what you have already liked or reposted. Signing in again may put that right.';
 		return null;
@@ -144,7 +149,8 @@ class Actions {
 	async reply(parent: PostView, raw: string): Promise<PostView | null> {
 		const text = raw.trim();
 		const key = `reply ${parent.uri}`;
-		if (this.standing !== 'ok' || this.busy.has(key) || !text) return null;
+		if (this.standing !== 'ok' || account.posting === 'no' || this.busy.has(key) || !text)
+			return null;
 		if (graphemes(text) > MAX_GRAPHEMES) {
 			this.problem = `A reply can be ${MAX_GRAPHEMES} characters at most.`;
 			return null;
