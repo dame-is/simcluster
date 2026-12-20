@@ -12,7 +12,7 @@ The bell shows for anyone signed in, and for a visitor only while there is an an
 
 ### Who can post one
 
-An announcer is an account listed in `ANNOUNCERS` in `src/lib/atproto/config.ts`, by DID. The list is empty to begin with. Adding someone is an edit to that list and a new build.
+An announcer is an account listed in `ANNOUNCERS` in `src/lib/atproto/config.ts`, by DID. For now it has one, @dame.is. Adding someone is an edit to that list and a new build.
 
 The list is needed because a signed-out visitor has no way to ask the group host who the group's admins are, and announcements are meant for visitors too. A group admin who isn't on the list sees, on the Notifications page, that they aren't, with their DID ready to copy into the list.
 

@@ -239,7 +239,9 @@ export const DECLARE_SCOPES: string[] = [`repo:${DECLARATION}?action=create&acti
 export const ANNOUNCEMENT = `${NS}.announcement` as const;
 
 /** The accounts whose announcements the site shows, by DID. */
-export const ANNOUNCERS: readonly `did:${string}:${string}`[] = [];
+export const ANNOUNCERS: readonly `did:${string}:${string}`[] = [
+	'did:plc:gq4fo3u6tqzzdkjlwzpb23tj' // dame.is
+];
 
 /**
  * Posting and taking down an announcement, for an announcer. Never part of
