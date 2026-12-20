@@ -26,7 +26,11 @@ consumer/
     003_crossings.sql    Crossings, the game on the Map: optional, see docs/crossings.md
     test.sql             checks for it, on a local Postgres
     test_crossings.sql   checks for 003, on a local Postgres
+    where.ts             finds updates and deletes with no where, for the unit tests
     roles.sql            Supabase's roles, for that local Postgres only
+  droplet/
+    deploy.sh        puts a commit live on the droplet
+    ci-deploy.sh     the only thing GitHub Actions can ask the droplet to run
   simcluster-consumer.service   a systemd unit
   .env.example
 ```
@@ -37,7 +41,7 @@ consumer/
 
 Run `consumer/sql/001_simcluster.sql` once, as a whole, in the project's SQL editor (or with the Supabase MCP's `apply_migration`). It runs in one transaction and creates everything under `simcluster`: it touches no other schema. It is not written to run twice; to start again, `drop schema simcluster cascade` first, which deletes everything the consumer has stored.
 
-A schema made before 20 December 2026 needs `consumer/sql/002_status_where.sql` as well. Supabase refuses an `update` or `delete` without a `where` from the Data API, inside functions too, and the first version had nine. A plain local Postgres doesn't, so the checks under Testing won't catch a new one.
+A schema made before 20 December 2026 needs `consumer/sql/002_status_where.sql` as well. Supabase refuses an `update` or `delete` without a `where` from the Data API, inside functions too, and the first version had nine. A plain local Postgres doesn't, so a unit test reads the files for them instead.
 
 `consumer/sql/003_crossings.sql` adds Crossings, the game on the Map, and can be run then or any time later. `docs/crossings.md` has what it does and how to run a season.
 
@@ -98,9 +102,9 @@ While it ran in testing, the process used 170 to 180 MB of memory during the bac
 
 **Where is it?** `node --env-file=consumer/.env consumer/main.ts status` prints the status row (the cursor, the heartbeat, when the graph was last read) and the current pulse. The same row is `simcluster.status` in the table editor. If `heartbeat_at` is more than a few minutes old, the consumer is not running or can't reach Supabase.
 
-**Updating.** `git pull`, then `sudo systemctl restart simcluster-consumer`. If a new version changes the schema, the change comes as a new numbered file in `consumer/sql/`, to run before restarting.
+**Updating.** A push to `main` that touches the consumer goes live by itself: see Deploying. Without that set up, `git pull`, then `sudo systemctl restart simcluster-consumer`. If a new version changes the schema, the change comes as a new numbered file in `consumer/sql/`, to run before restarting.
 
-**When the saved graph is rebuilt**, run `node --env-file=consumer/.env consumer/main.ts seed` so the accounts get their new communities and subgroups. Accounts no longer in the file keep their row but lose their community.
+**When the saved graph is rebuilt**, a deploy writes the accounts' new communities and subgroups. By hand, run `node --env-file=consumer/.env consumer/main.ts seed`. Accounts no longer in the file keep their row but lose their community.
 
 **Away for a while.** Jetstream keeps about 36 hours. Back within that, the consumer replays what it missed and nothing is lost. Away for longer, it starts from as far back as Jetstream goes and records the stretch it could not replay in `simcluster.outages`; no activity samples are taken across it. Follows and blocks made or undone in the gap are caught by the next daily read. One made in the gap is stored at the time its record says it was made; one undone in the gap is stored at the time the read noticed it was gone, since a deleted record leaves no date behind.
 
@@ -114,6 +118,46 @@ node --env-file=consumer/.env consumer/main.ts tick       # take samples, roll u
 ```
 
 `backfill`, `reconcile` and `labels` can run while the service runs: what they write is keyed so that writing it twice stores it once. `tick` is for testing; the service already runs it every minute.
+
+## Deploying
+
+`.github/workflows/consumer.yml` runs the consumer's tests on every branch that touches it. On `main`, once they pass, it asks the droplet to deploy the commit. The droplet then:
+
+1. fetches the commit from GitHub itself, and moves `/opt/simcluster` to it;
+2. restarts the service if `main.ts` or `lib/` changed (tests don't count), and leaves it alone if not;
+3. waits up to three minutes for the new process to start, write to Supabase and move its cursor, and goes back to the commit before if it doesn't;
+4. runs `seed` if the saved graph, or the code that works out the communities, changed.
+
+A restart loses nothing: the consumer carries on from its cursor.
+
+Two things are never done for you, and a deploy that needs one stops before changing anything, with a red run that says what to do:
+
+- **A new migration.** Apply the file in Supabase. Then open Actions → Consumer → Run workflow, and give its name (`003_x.sql`) under `migration`. That notes it as applied and deploys. Until then later pushes wait too, so nothing runs against a schema it doesn't fit.
+- **A changed systemd unit.** Read it, copy it to `/etc/systemd/system/` on the droplet, run `systemctl daemon-reload`, and run the workflow again.
+
+**To roll back**, run the workflow with an older commit's full SHA. To stop the consumer, `systemctl stop simcluster-consumer` on the droplet: deploys then update its code and leave it stopped.
+
+On the droplet, `/opt/simcluster-deploy/deploy.sh [commit]` does the same by hand, for any branch, and `/opt/simcluster-deploy/deploys.log` has a line for each deploy.
+
+### What a push to main can do
+
+The service role key in `.env` reads and writes the whole Supabase project, and the consumer runs with it. So anyone who can change the consumer on `main` can use that key.
+
+That is as far as it goes on the droplet. The GitHub key is pinned to `ci-deploy.sh`, which takes only a commit on `main`. What comes from the repository runs as the user `simcluster`. The two scripts run as root, so the droplet has its own copies in `/opt/simcluster-deploy`, owned by root. A push doesn't change those: after editing them here, read the change and copy them over.
+
+### Setting it up
+
+On the droplet, as root, with the consumer already running from `/opt/simcluster`:
+
+```sh
+install -d -m 755 /opt/simcluster-deploy
+install -m 755 /opt/simcluster/consumer/droplet/*.sh /opt/simcluster-deploy/
+ls /opt/simcluster/consumer/sql | grep '^[0-9]' > /opt/simcluster-deploy/applied   # if they all have been
+ssh-keygen -t ed25519 -N '' -C 'github-actions-deploy dame-is/simcluster' -f /root/simcluster-actions-key
+echo "restrict,command=\"/opt/simcluster-deploy/ci-deploy.sh\" $(cat /root/simcluster-actions-key.pub)" >> /root/.ssh/authorized_keys
+```
+
+Then save the private half, `/root/simcluster-actions-key`, as the repository secret `DROPLET_DEPLOY_KEY` (Settings → Secrets and variables → Actions) and delete the file. Without the secret the workflow only runs the tests.
 
 ## What it does while running
 
@@ -137,7 +181,7 @@ If writes fall behind and 100,000 rows are waiting, it closes the stream until t
 npx vitest run consumer
 ```
 
-runs the unit tests: parsing, lanes and reconnecting, labels, and a check that the subgroups come out the same as the Map's.
+runs the unit tests: parsing, lanes and reconnecting, labels, a check that the subgroups come out the same as the Map's, and one that no migration has an `update` or `delete` without a `where`.
 
 The SQL has its own checks, for a local Postgres (not Supabase):
 

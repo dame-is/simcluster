@@ -154,23 +154,29 @@
 				referrerpolicy="no-referrer"
 			></iframe>
 		{/if}
-		<h3>Every change, newest first</h3>
-		<ol class="log">
-			{#each [...site.builds].reverse() as build (build.r)}
-				<li>
-					<div class="log-head">
-						<span class="mono when">{shortDate(build.t * 1000)}</span>
-						{@render asker(build.p)}
-						{#if build.d !== 'success'}<span class="pill">{OUTCOME[build.d] ?? build.d}</span>{/if}
-					</div>
-					{#if build.n}<p class="log-note">{build.n}</p>{/if}
-					{#if askLink(build)}
-						<a class="small" href={askLink(build)} rel="noopener noreferrer">The ask, on Bluesky</a>
-					{/if}
-				</li>
-			{/each}
-		</ol>
-		<p class="small muted">Notes are the bot’s own, from its records.</p>
+		<div class="card panel changes">
+			<h3>Every change, newest first</h3>
+			<ol class="log">
+				{#each [...site.builds].reverse() as build (build.r)}
+					<li>
+						<div class="log-head">
+							<span class="mono when">{shortDate(build.t * 1000)}</span>
+							{@render asker(build.p)}
+							{#if build.d !== 'success'}<span class="pill">
+									{OUTCOME[build.d] ?? build.d}
+								</span>{/if}
+						</div>
+						{#if build.n}<p class="log-note">{build.n}</p>{/if}
+						{#if askLink(build)}
+							<a class="small" href={askLink(build)} rel="noopener noreferrer">
+								The ask, on Bluesky
+							</a>
+						{/if}
+					</li>
+				{/each}
+			</ol>
+			<p class="small muted">Notes are the bot’s own, from its records.</p>
+		</div>
 	</section>
 {:else if siteName}
 	<section>
@@ -234,7 +240,7 @@
 		</ol>
 	</section>
 
-	<section class="block" aria-labelledby="weeks-title">
+	<section class="block card panel" aria-labelledby="weeks-title">
 		<h3 id="weeks-title">Builds shipped each week</h3>
 		<Columns
 			items={weeks}
@@ -310,7 +316,7 @@
 		{/if}
 	</section>
 
-	<section class="block" aria-labelledby="who-title">
+	<section class="block card panel askers" aria-labelledby="who-title">
 		<h3 id="who-title">Who asks</h3>
 		<ol class="ranked">
 			{#each listedPeople as person, i (person.p)}
@@ -331,7 +337,7 @@
 		{/if}
 	</section>
 
-	<section class="block" aria-labelledby="about-title">
+	<section class="block card panel" aria-labelledby="about-title">
 		<h3 id="about-title">From the bot’s records</h3>
 		<p class="small muted prose">
 			The bot keeps a public record of each request it acts on, in its own atproto repository. This
@@ -483,9 +489,13 @@
 		line-clamp: 3;
 	}
 
+	/* Who asks: as wide as its rows need, its button with them. */
+	.askers {
+		max-width: calc(var(--cell) * 16);
+	}
+
 	.ranked {
 		display: grid;
-		max-width: calc(var(--cell) * 16);
 	}
 
 	.ranked li {
@@ -540,6 +550,11 @@
 		background: #fff;
 		border: var(--edge) solid var(--border-medium);
 		border-radius: var(--radius-card);
+	}
+
+	.changes {
+		display: grid;
+		gap: 14px;
 	}
 
 	.log {

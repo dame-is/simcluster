@@ -2,7 +2,7 @@
  * Where a page is, and what is one level up from it.
  *
  * The site has three levels: Home, the rooms (and the pages that are not
- * rooms: the group, About and Settings), and whatever a room opens inside
+ * rooms: the group, About, Notifications and Settings), and whatever a room opens inside
  * itself: a thread, a post, a game, an account's page, an earlier question.
  * A room with rooms inside it (Landmarks) adds a level: its rooms are under
  * it, and what they open is under them. The site's tools
@@ -36,12 +36,19 @@ export const HOME_NAME = 'Home';
 
 const HOME: Up = { href: '/', label: HOME_NAME };
 
-/** The pages off Home that are not rooms. */
+/** The pages off Home that are not rooms, as the site's menus list them. */
 export const PAGES = [
-	{ path: '/group', name: 'The group' },
 	{ path: '/about', name: 'About' },
+	{ path: '/notifications', name: 'Notifications' },
 	{ path: '/settings', name: 'Settings' }
 ] as const;
+
+/**
+ * Pages off Home that are not rooms and that the menus leave out. The group
+ * page is reached from where membership comes up: the sign-in sheet, a shut
+ * room, the arrival dialog.
+ */
+const UNLISTED = [{ path: '/group', name: 'The group' }] as const;
 
 /** What each room calls its own front page, when something inside it is open. */
 const INSIDE: Partial<Record<Room['id'], string>> = {
@@ -71,7 +78,7 @@ export function placeFor(
 
 	const room = roomForPath(pathname);
 	if (!room) {
-		const page = PAGES.find((p) => p.path === `/${parts[0]}`);
+		const page = [...PAGES, ...UNLISTED].find((p) => p.path === `/${parts[0]}`);
 		return { room: null, name: page?.name ?? 'simcluster', up: HOME };
 	}
 

@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import DockTools from '#lib/ui/DockTools.svelte';
+	import { fades } from '#lib/ui/fades.ts';
 	import { display } from '#lib/ui/screen.svelte.ts';
 	import FeedChoose from './FeedChoose.svelte';
 	import FeedList from './FeedList.svelte';
@@ -89,7 +90,7 @@
 		</DockTools>
 
 		<div id="{uid}-filter" class="rise filter" popover>
-			<div class="filter-head">
+			<div class="filter-head rise-head">
 				<h2>What to show</h2>
 				<button
 					class="btn"
@@ -102,7 +103,7 @@
 					Done
 				</button>
 			</div>
-			<FeedChoose headed />
+			<div class="rise-body" {@attach fades}><FeedChoose headed /></div>
 		</div>
 	{/if}
 {/if}
@@ -129,7 +130,6 @@
 		margin: -4px;
 		padding: 4px;
 		overflow-y: auto;
-		scrollbar-width: thin;
 	}
 
 	@media (max-width: 760px) {
@@ -177,11 +177,6 @@
 
 	.state[data-state='trouble'] i {
 		background: var(--danger);
-	}
-
-	.filter:popover-open {
-		display: grid;
-		gap: 8px;
 	}
 
 	.filter-head {

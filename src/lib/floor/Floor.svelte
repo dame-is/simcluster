@@ -23,6 +23,7 @@
 		type RoomId
 	} from '#lib/rooms.ts';
 	import Disc from '#lib/ui/Disc.svelte';
+	import { fades } from '#lib/ui/fades.ts';
 	import { rise, swap } from '#lib/ui/motion.ts';
 	import { display } from '#lib/ui/screen.svelte.ts';
 	import { travels } from '#lib/ui/travel.ts';
@@ -859,7 +860,7 @@
 			onkeydown={onescape}
 			in:rise={{ y: 0 }}
 		>
-			<div class="card-body">{@render says(pickedRoom, pickedPerson)}</div>
+			<div class="card-body" {@attach fades}>{@render says(pickedRoom, pickedPerson)}</div>
 		</aside>
 	{/if}
 
@@ -908,7 +909,7 @@
 			{#if picked || (outside && !checking)}
 				<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 				<aside class="sheet" aria-label="Details" onkeydown={onescape}>
-					{@render says(pickedRoom, pickedPerson)}
+					<div class="card-body" {@attach fades}>{@render says(pickedRoom, pickedPerson)}</div>
 				</aside>
 			{/if}
 		{:else if now.kind === 'member'}
@@ -1187,14 +1188,11 @@
 			box-shadow: var(--shadow-pop);
 		}
 
+		/* Like the card, the sheet keeps its edge and shadow, and what it says scrolls inside them. */
 		.sheet {
 			/* Read by what fills it (PresenceCard), to reach its top edge. */
 			--says-top: 14px;
 			align-self: stretch;
-			max-height: 52dvh;
-			padding: 14px 16px 16px;
-			overflow: auto;
-			overscroll-behavior: contain;
 			background: var(--bg-elevated);
 			border: var(--edge) solid var(--border-strong);
 			border-radius: var(--radius-dock);
@@ -1203,6 +1201,11 @@
 			transition:
 				opacity var(--motion-quick) var(--ease-soft),
 				translate var(--motion-quick) var(--ease-soft);
+		}
+
+		.sheet .card-body {
+			max-height: 52dvh;
+			padding: 14px 16px 16px;
 		}
 
 		@starting-style {

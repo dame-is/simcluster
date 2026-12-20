@@ -6,6 +6,7 @@
 	import { roomById } from '#lib/rooms.ts';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
+	import { fades } from '#lib/ui/fades.ts';
 	import { EASE, fold, PANEL, play, pop, still } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
@@ -186,7 +187,7 @@
 	<div class="chat">
 		<section class="card log" aria-label="Messages">
 			<div class="window">
-				<div class="lines" bind:this={log} {onscroll} {@attach follow}>
+				<div class="lines" bind:this={log} {onscroll} {@attach follow} {@attach fades}>
 					<ol class="run">
 						{#each lines as { message, lead } (message.id)}
 							<li

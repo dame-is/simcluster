@@ -141,6 +141,7 @@
 	import { rawCount, sameSpot, tieText, tieWords, type Spot } from '#lib/map/side/shared.ts';
 	import { hasInteractions, loadInteractions } from '#lib/map/sample.ts';
 	import DockTools from '#lib/ui/DockTools.svelte';
+	import { fades, wheelSideways } from '#lib/ui/fades.ts';
 	import { display } from '#lib/ui/screen.svelte.ts';
 	import { panels } from '#lib/ui/panel.svelte.ts';
 	import './map.css';
@@ -785,7 +786,12 @@
 			<!-- The game the three communities play across their borders (src/routes/map/crossings). -->
 			<a class="nx-link" href={resolve('/map/crossings')}>Crossings</a>
 		</div>
-		<ul class="nx-keys" aria-label={colorBy >= 0 ? sample.facets[colorBy].label : 'Community'}>
+		<ul
+			class="nx-keys"
+			{@attach fades}
+			{@attach wheelSideways}
+			aria-label={colorBy >= 0 ? sample.facets[colorBy].label : 'Community'}
+		>
 			{#each keyItems as item (item.label)}
 				<li>
 					<button
@@ -845,7 +851,7 @@
 						Done
 					</button>
 				</div>
-				<div class="nx-bar-strip">
+				<div class="nx-bar-strip" {@attach fades} {@attach wheelSideways}>
 					<span class="nx-bar-group">
 						{#if blockView || offersTies}
 							<label class="nx-select">
@@ -1015,83 +1021,85 @@
 			onZoom={(next) => (zoom = next)}
 		/>
 		<div id={sideId} class="nx-side">
-			{#if tieLayer && !(onTies && ix && tieData)}
-				<aside class="nx-pane" aria-live="polite">
-					{#if tieError}
-						<p class="nx-text">{tieError}</p>
-						<p>
-							<button type="button" class="btn" data-size="small" onclick={() => (tieTry += 1)}>
-								Try again
-							</button>
-						</p>
-					{:else}
-						<p class="sr-only">Reading the interactions…</p>
-						<div aria-hidden="true"><PaneBones /></div>
-					{/if}
-				</aside>
-			{:else if onTies && ix && tieData && tieLayer}
-				<MapTiesSide
-					{sample}
-					{view}
-					{colorBy}
-					{valueColor}
-					clusterColor={colorOfGroup}
-					{levels}
-					{level}
-					{selected}
-					{other}
-					{shared}
-					{chain}
-					spot={liveSpot}
-					onSpot={setSpot}
-					onOpen={open}
-					onCompare={compare}
-					onPreview={setPreview}
-					onLocate={locate}
-					{ix}
-					ties={onTies}
-					layer={tieLayer}
-					gathered={tieData.gathered}
-					days={tieData.days}
-					weights={prefs.weights}
-					onWeights={(weights) => onPrefs({ ...prefs, weights })}
-					onPair={pair}
-				/>
-			{:else if blocksAsked && blockView && sample.blocks}
-				<MapBlocksSide
-					{sample}
-					{view}
-					{colorBy}
-					clusterColor={colorOfGroup}
-					{levels}
-					{level}
-					spot={liveSpot}
-					onSpot={setSpot}
-					blocks={blockView}
-					gathered={sample.blocks.gathered}
-					min={sample.blocks.min}
-				/>
-			{:else}
-				<MapSide
-					{sample}
-					{view}
-					{colorBy}
-					{valueColor}
-					clusterColor={colorOfGroup}
-					{levels}
-					{level}
-					{selected}
-					{other}
-					{shared}
-					{chain}
-					spot={liveSpot}
-					onSpot={setSpot}
-					onOpen={open}
-					onCompare={compare}
-					onPreview={setPreview}
-					onLocate={locate}
-				/>
-			{/if}
+			<div class="nx-side-scroll" {@attach fades}>
+				{#if tieLayer && !(onTies && ix && tieData)}
+					<aside class="nx-pane" aria-live="polite">
+						{#if tieError}
+							<p class="nx-text">{tieError}</p>
+							<p>
+								<button type="button" class="btn" data-size="small" onclick={() => (tieTry += 1)}>
+									Try again
+								</button>
+							</p>
+						{:else}
+							<p class="sr-only">Reading the interactions…</p>
+							<div aria-hidden="true"><PaneBones /></div>
+						{/if}
+					</aside>
+				{:else if onTies && ix && tieData && tieLayer}
+					<MapTiesSide
+						{sample}
+						{view}
+						{colorBy}
+						{valueColor}
+						clusterColor={colorOfGroup}
+						{levels}
+						{level}
+						{selected}
+						{other}
+						{shared}
+						{chain}
+						spot={liveSpot}
+						onSpot={setSpot}
+						onOpen={open}
+						onCompare={compare}
+						onPreview={setPreview}
+						onLocate={locate}
+						{ix}
+						ties={onTies}
+						layer={tieLayer}
+						gathered={tieData.gathered}
+						days={tieData.days}
+						weights={prefs.weights}
+						onWeights={(weights) => onPrefs({ ...prefs, weights })}
+						onPair={pair}
+					/>
+				{:else if blocksAsked && blockView && sample.blocks}
+					<MapBlocksSide
+						{sample}
+						{view}
+						{colorBy}
+						clusterColor={colorOfGroup}
+						{levels}
+						{level}
+						spot={liveSpot}
+						onSpot={setSpot}
+						blocks={blockView}
+						gathered={sample.blocks.gathered}
+						min={sample.blocks.min}
+					/>
+				{:else}
+					<MapSide
+						{sample}
+						{view}
+						{colorBy}
+						{valueColor}
+						clusterColor={colorOfGroup}
+						{levels}
+						{level}
+						{selected}
+						{other}
+						{shared}
+						{chain}
+						spot={liveSpot}
+						onSpot={setSpot}
+						onOpen={open}
+						onCompare={compare}
+						onPreview={setPreview}
+						onLocate={locate}
+					/>
+				{/if}
+			</div>
 		</div>
 	</div>
 

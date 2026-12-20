@@ -63,7 +63,7 @@ That keeps the game's own tables from adding to what the public key can read, bu
 ### Once
 
 1. Run `consumer/sql/003_crossings.sql` in the Supabase SQL editor, after 001 (and 002 where that applies). It runs in one transaction and only adds.
-2. Restart the consumer, so it runs the new code. It calls `simcluster.crossings_tick()` every minute. If the migration isn't in yet, it logs that once, asks again every hour, and starts counting when the function appears, without another restart. `COLLECTIONS` always includes `net.simcluster.optout` from now on, whatever it is set to.
+2. Put the new consumer on the droplet. A push to main deploys it (consumer/README.md, Deploying), but the first run after 003 lands stops with "Migration needed", because the droplet hasn't been told the migration is in. Once step 1 is done, open Actions → Consumer → Run workflow, leave the commit blank, and put `003_crossings.sql` under `migration`. That notes it as applied, deploys, and restarts the consumer. From then on it calls `simcluster.crossings_tick()` every minute. If the migration isn't in yet, it logs that once, asks again every hour, and starts counting when the function appears, without another restart. `COLLECTIONS` always includes `net.simcluster.optout` from now on, whatever it is set to.
 3. Give the site the project's address and public key, at build time: `PUBLIC_SUPABASE_URL` and `PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or the older anon key as `PUBLIC_SUPABASE_ANON_KEY`). On Vercel these are environment variables, and a new deployment picks them up. The build stops if it's given a secret or service-role key. Without them, the page says it isn't connected and shows the rules.
 
 ### A season

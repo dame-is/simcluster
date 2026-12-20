@@ -1,0 +1,336 @@
+import { describe, expect, it } from 'vitest';
+import type { Db, Poll } from '#lib/data/types.ts';
+import { groupNotes, mentions, WINDOW_MS } from './group.ts';
+import { dayKey, snippet, together, unread, whoLine, type Note } from './notes.ts';
+
+const ME = 'did:plc:me';
+const ADA = { id: 'did:plc:ada', name: 'Ada' };
+const BO = { id: 'did:plc:bo', name: 'Bo' };
+const CY = { id: 'did:plc:cy', name: 'Cy' };
+const YOU = { id: ME, name: 'You' };
+
+/** Noon UTC on 20 December 2026; the tests gather by UTC days. */
+const NOW = Date.parse('2026-12-20T12:00:00Z');
+const H = 3_600_000;
+const DAY = 24 * H;
+
+const empty = (): Db => ({
+	v: 1,
+	messages: [],
+	threads: [],
+	replies: [],
+	experiments: [],
+	scores: [],
+	answers: [],
+	questions: [],
+	polls: [],
+	comments: [],
+	drawings: [],
+	notes: []
+});
+
+const notes = (db: Db, handle?: string) =>
+	groupNotes(db, ME, {
+		now: NOW,
+		handle,
+		offset: 0,
+		nameOf: (did) => ({ [ADA.id]: 'Ada', [BO.id]: 'Bo', [CY.id]: 'Cy' })[did] ?? did
+	});
+
+const kinds = (list: Note[]) => list.map((n) => n.kind);
+
+const poll = (over: Partial<Poll> = {}): Poll => ({
+	id: `${ME}/poll1`,
+	question: 'Tea or coffee?',
+	options: ['Tea', 'Coffee'],
+	method: 'single',
+	results: 'voters',
+	closes: null,
+	by: YOU,
+	at: NOW - 10 * H,
+	votes: [],
+	...over
+});
+
+describe('the forum', () => {
+	const db = empty();
+	db.threads.push(
+		{ id: `${ME}/t1`, title: 'My thread', body: 'Mine', by: YOU, at: NOW - 30 * H },
+		{ id: `${ADA.id}/t2`, title: 'Ada’s thread', body: 'Hers', by: ADA, at: NOW - 30 * H }
+	);
+	db.replies.push(
+		{ id: 'r1', thread: `${ME}/t1`, body: 'First', by: ADA, at: NOW - 3 * H },
+		{ id: 'r2', thread: `${ME}/t1`, body: 'Second', by: BO, at: NOW - 2 * H },
+		{ id: 'r3', thread: `${ME}/t1`, body: 'Again', by: ADA, at: NOW - 1 * H },
+		{ id: 'r4', thread: `${ME}/t1`, body: 'My own', by: YOU, at: NOW - 1 * H },
+		// In Ada's thread: Bo before I replied, then me, then Cy.
+		{ id: 'r5', thread: `${ADA.id}/t2`, body: 'Before', by: BO, at: NOW - 6 * H },
+		{ id: 'r6', thread: `${ADA.id}/t2`, body: 'Me', by: YOU, at: NOW - 5 * H },
+		{ id: 'r7', thread: `${ADA.id}/t2`, body: 'After', by: CY, at: NOW - 4 * H }
+	);
+
+	it('gathers the replies to my thread on one day, latest first, each person once', () => {
+		const reply = notes(db).find((n) => n.kind === 'reply')!;
+		expect(reply.who.map((w) => w.name)).toEqual(['Ada', 'Bo']);
+		expect(reply.count).toBe(2);
+		expect(reply.verb).toBe('replied to your thread');
+		expect(reply.subject).toBe('My thread');
+		expect(reply.quote).toBe('Again');
+		expect(reply.at).toBe(NOW - H);
+		expect(reply.href).toBe(`/forum?thread=${encodeURIComponent(`${ME}/t1`)}`);
+		expect(reply.personal).toBe(true);
+	});
+
+	it('tells me of replies after mine in someone else’s thread, and not before', () => {
+		const also = notes(db).filter((n) => n.kind === 'also-reply');
+		expect(also).toHaveLength(1);
+		expect(also[0].who).toEqual([CY]);
+		expect(also[0].subject).toBe('Ada’s thread');
+	});
+
+	it('lists threads others start as news from around the group, not mine', () => {
+		const started = notes(db).filter((n) => n.kind === 'thread');
+		expect(started.map((n) => n.subject)).toEqual(['Ada’s thread']);
+		expect(started[0].personal).toBe(false);
+	});
+
+	it('keeps a reply on another day apart', () => {
+		const later = empty();
+		later.threads.push(db.threads[0]);
+		later.replies.push(
+			{ id: 'a', thread: `${ME}/t1`, body: 'Yesterday', by: ADA, at: NOW - DAY },
+			{ id: 'b', thread: `${ME}/t1`, body: 'Today', by: BO, at: NOW - H }
+		);
+		expect(notes(later).map((n) => n.quote)).toEqual(['Today', 'Yesterday']);
+	});
+});
+
+describe('polls', () => {
+	it('gathers votes in my poll by day, with the voters’ names', () => {
+		const db = empty();
+		db.polls.push(
+			poll({
+				votes: [
+					{ by: ADA.id, picks: [0], at: NOW - 3 * H },
+					{ by: BO.id, picks: [1], at: NOW - 2 * H },
+					{ by: ME, picks: [0], at: NOW - H },
+					// A vote from before votes had dates is not told.
+					{ by: CY.id, picks: [0] }
+				]
+			})
+		);
+		const votes = notes(db).filter((n) => n.kind === 'votes');
+		expect(votes).toHaveLength(1);
+		expect(votes[0].who.map((w) => w.name)).toEqual(['Bo', 'Ada']);
+		expect(votes[0].verb).toBe('voted in your poll');
+	});
+
+	it('tells me of comments on my poll, and later ones on a poll I commented on', () => {
+		const db = empty();
+		db.polls.push(poll(), poll({ id: `${ADA.id}/p2`, question: 'Cats?', by: ADA }));
+		db.comments.push(
+			{ id: 'c1', poll: `${ME}/poll1`, body: 'Tea!', by: BO, at: NOW - 2 * H },
+			{ id: 'c2', poll: `${ADA.id}/p2`, body: 'Early', by: BO, at: NOW - 5 * H },
+			{ id: 'c3', poll: `${ADA.id}/p2`, body: 'Mine', by: YOU, at: NOW - 4 * H },
+			{ id: 'c4', poll: `${ADA.id}/p2`, body: 'Late', by: CY, at: NOW - 3 * H }
+		);
+		const list = notes(db);
+		expect(list.find((n) => n.kind === 'comment')?.quote).toBe('Tea!');
+		expect(list.filter((n) => n.kind === 'also-comment').map((n) => n.quote)).toEqual(['Late']);
+		// Ada's poll is news from around the group.
+		expect(list.find((n) => n.kind === 'poll')?.subject).toBe('Cats?');
+	});
+
+	it('says when my poll, or one I voted in, has closed, and how it came out', () => {
+		const db = empty();
+		db.polls.push(
+			poll({
+				closes: NOW - H,
+				votes: [
+					{ by: ADA.id, picks: [1], at: NOW - 3 * H },
+					{ by: BO.id, picks: [1], at: NOW - 3 * H },
+					{ by: CY.id, picks: [0], at: NOW - 3 * H }
+				]
+			}),
+			poll({
+				id: `${ADA.id}/p2`,
+				by: ADA,
+				closes: NOW - 2 * H,
+				votes: [
+					{ by: ME, picks: [0], at: NOW - 4 * H },
+					{ by: BO.id, picks: [1], at: NOW - 4 * H }
+				]
+			}),
+			// Closes later: nothing to say yet.
+			poll({ id: `${ADA.id}/p3`, by: ADA, closes: NOW + H, votes: [{ by: ME, picks: [0] }] }),
+			// Closed, but I neither asked nor voted.
+			poll({ id: `${ADA.id}/p4`, by: ADA, closes: NOW - H })
+		);
+		const closed = notes(db).filter((n) => n.kind === 'poll-closed');
+		expect(closed.map((n) => [n.verb, n.quote])).toEqual([
+			['Your poll has closed', 'Coffee won, with 67%. 3 votes.'],
+			['A poll you voted in has closed', 'Tea and Coffee tied. 2 votes.']
+		]);
+		expect(closed[0].who).toEqual([]);
+	});
+});
+
+describe('the Lab, icebreakers, arcade and chat', () => {
+	it('gathers upvotes on my project, and lists others’ projects as news', () => {
+		const db = empty();
+		db.experiments.push(
+			{
+				id: `${ME}/e1`,
+				title: 'Toy',
+				about: '',
+				url: 'https://example.com',
+				by: YOU,
+				at: NOW - DAY * 3,
+				votes: [ADA.id, ME],
+				voted: [
+					{ by: ADA.id, at: NOW - H },
+					{ by: ME, at: NOW - H }
+				]
+			},
+			{
+				id: `${BO.id}/e2`,
+				title: 'Bo’s',
+				about: 'A thing',
+				url: '/x',
+				by: BO,
+				at: NOW - 2 * H,
+				votes: []
+			}
+		);
+		const list = notes(db);
+		expect(list.find((n) => n.kind === 'upvotes')?.who).toEqual([ADA]);
+		expect(list.find((n) => n.kind === 'experiment')).toMatchObject({
+			subject: 'Bo’s',
+			quote: 'A thing',
+			personal: false
+		});
+	});
+
+	it('tells me of answers to my question, and when it came up', () => {
+		const db = empty();
+		// Added two days ago: it comes up today at the latest.
+		const question = { id: `${ME}/q1`, text: 'Best snack?', by: YOU, at: NOW - 2 * DAY };
+		db.questions.push(question);
+		db.answers.push(
+			{ id: 'a1', prompt: question.id, text: 'Crisps', by: ADA, at: NOW - H },
+			{ id: 'a2', prompt: question.id, text: 'Mine', by: YOU, at: NOW - H },
+			{ id: 'a3', prompt: 'site-question', text: 'Other', by: BO, at: NOW - H }
+		);
+		const list = notes(db);
+		expect(list.filter((n) => n.kind === 'answer').map((n) => n.quote)).toEqual(['Crisps']);
+		const up = list.find((n) => n.kind === 'question-up');
+		expect(up?.verb).toMatch(/^Your question (is today’s|was the day’s) icebreaker$/);
+		expect(up?.at).toBeLessThanOrEqual(NOW);
+	});
+
+	it('tells me when someone beats my best, whichever way better goes', () => {
+		const db = empty();
+		db.scores.push(
+			{ id: 's1', game: 'circle', value: 90, by: YOU, at: NOW - 5 * H },
+			{ id: 's2', game: 'circle', value: 95, by: ADA, at: NOW - 2 * H },
+			{ id: 's3', game: 'circle', value: 85, by: BO, at: NOW - 2 * H },
+			// Better, but before I set mine.
+			{ id: 's4', game: 'circle', value: 99, by: CY, at: NOW - 6 * H },
+			{ id: 's5', game: 'reaction', value: 250, by: YOU, at: NOW - 5 * H },
+			{ id: 's6', game: 'reaction', value: 200, by: BO, at: NOW - H },
+			{ id: 's7', game: 'reaction', value: 300, by: ADA, at: NOW - H }
+		);
+		const beaten = notes(db).filter((n) => n.kind === 'beat');
+		expect(beaten.map((n) => [n.who.map((w) => w.name), n.verb])).toEqual([
+			[['Bo'], 'beat your best at Reaction time'],
+			[['Ada'], 'beat your best at Perfect circle']
+		]);
+		expect(beaten[1].subject).toBe('95.0%, against your 90.0%');
+	});
+
+	it('finds my handle in the chat, as a word of its own', () => {
+		expect(mentions('hi @me.test!', 'me.test')).toBe(true);
+		expect(mentions('@ME.test what do you think', 'me.test')).toBe(true);
+		expect(mentions('(@me.test)', 'me.test')).toBe(true);
+		expect(mentions('see @me.test.', 'me.test')).toBe(true);
+		expect(mentions('@me.testing', 'me.test')).toBe(false);
+		expect(mentions('@me.test.example', 'me.test')).toBe(false);
+		expect(mentions('mail me@me.test', 'me.test')).toBe(false);
+		expect(mentions('@me.test', null)).toBe(false);
+
+		const db = empty();
+		db.messages.push(
+			{ id: 'm1', by: ADA, text: 'ask @me.test', at: NOW - H },
+			{ id: 'm2', by: BO, text: 'or @me.test', at: NOW - H },
+			{ id: 'm3', by: YOU, text: 'I am @me.test', at: NOW - H }
+		);
+		// Each mention stands alone.
+		expect(kinds(notes(db, 'me.test'))).toEqual(['mention', 'mention']);
+		expect(notes(db)).toEqual([]);
+	});
+});
+
+describe('what is looked at', () => {
+	it('is the last 30 days, and nothing dated later than now', () => {
+		const db = empty();
+		db.threads.push(
+			{ id: 'old', title: 'Old', body: '', by: ADA, at: NOW - WINDOW_MS - 1 },
+			{ id: 'new', title: 'New', body: '', by: ADA, at: NOW - WINDOW_MS + H },
+			{ id: 'ahead', title: 'Ahead', body: '', by: ADA, at: NOW + H }
+		);
+		expect(notes(db).map((n) => n.subject)).toEqual(['New']);
+	});
+});
+
+describe('the helpers', () => {
+	it('names who did it', () => {
+		expect(whoLine([])).toBe('');
+		expect(whoLine(['Ada'])).toBe('Ada');
+		expect(whoLine(['Ada', 'Bo'])).toBe('Ada and Bo');
+		expect(whoLine(['Ada', 'Bo', 'Cy'])).toBe('Ada, Bo and one other');
+		expect(whoLine(['Ada', 'Bo'], 5)).toBe('Ada, Bo and 3 others');
+	});
+
+	it('cuts text at a word', () => {
+		expect(snippet('short')).toBe('short');
+		expect(snippet('one  two\nthree')).toBe('one two three');
+		expect(snippet('a quick brown fox jumps over', 20)).toBe('a quick brown fox…');
+	});
+
+	it('counts as new only what is about you, and announcements', () => {
+		const note = (over: Partial<Note>): Note => ({
+			id: Math.random().toString(),
+			source: 'group',
+			kind: 'x',
+			at: NOW,
+			who: [],
+			count: 0,
+			verb: '',
+			personal: false,
+			...over
+		});
+		const list = [
+			note({ personal: true }),
+			note({ personal: false }),
+			note({ source: 'announcement' }),
+			note({ source: 'bluesky', personal: true }),
+			note({ personal: true, at: NOW - DAY })
+		];
+		expect(unread(list, NOW - H)).toBe(3);
+	});
+
+	it('puts every source together, newest first, each once', () => {
+		const a = { id: 'a', at: 1 } as Note;
+		const b = { id: 'b', at: 3 } as Note;
+		const c = { id: 'c', at: 2 } as Note;
+		expect(together([a, b], [c, a]).map((n) => n.id)).toEqual(['b', 'c', 'a']);
+	});
+
+	it('gathers by the local day', () => {
+		const late = Date.parse('2026-12-20T23:30:00Z');
+		expect(dayKey(late, 0)).toBe(dayKey(NOW, 0));
+		// An hour behind UTC (offset 60), it is still the 20th; an hour ahead (-60), the 21st.
+		expect(dayKey(late, 60)).toBe(dayKey(NOW, 0));
+		expect(dayKey(late, -60)).toBe(dayKey(NOW, 0) + 1);
+	});
+});

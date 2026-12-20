@@ -298,7 +298,7 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 	const answers: Answer[] = [];
 	const drawings: Drawing[] = [];
 	const notes: Note[] = [];
-	const votes: { voter: string; subject: string }[] = [];
+	const votes: { voter: string; subject: string; at: number }[] = [];
 	const questions: Question[] = [];
 	const polls: Poll[] = [];
 	const comments: Comment[] = [];
@@ -359,7 +359,11 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 				break;
 			}
 			case 'vote':
-				votes.push({ voter: repo, subject: valid.value.subject });
+				votes.push({
+					voter: repo,
+					subject: valid.value.subject,
+					at: when(valid.value.createdAt, now)
+				});
 				break;
 			case 'score': {
 				const game = isGame(valid.value.game) ? valid.value.game : null;
@@ -462,9 +466,11 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 	const byUri = new Map(
 		experiments.map((e) => [uriOfId(COLLECTIONS.experiment, e.id)!, e] as const)
 	);
-	for (const { voter, subject } of votes) {
+	for (const { voter, subject, at } of votes) {
 		const experiment = byUri.get(subject);
-		if (experiment && !experiment.votes.includes(voter)) experiment.votes.push(voter);
+		if (!experiment || experiment.votes.includes(voter)) continue;
+		experiment.votes.push(voter);
+		(experiment.voted ??= []).push({ by: voter, at });
 	}
 
 	// Ballots: for each member and poll, the latest one cast before the poll closed, for an answer it has.
@@ -485,7 +491,9 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 			counted.set(key, { ...ballot, picks, poll });
 		}
 	}
-	for (const { poll, voter, picks } of counted.values()) poll.votes.push({ by: voter, picks });
+	for (const { poll, voter, picks, at } of counted.values()) {
+		poll.votes.push({ by: voter, picks, at: Math.min(at, now) });
+	}
 
 	// Comments on polls still here, and answers to members' questions still here.
 	const pollIds = new Set(polls.map((p) => p.id));

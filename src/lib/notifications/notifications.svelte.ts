@@ -1,0 +1,442 @@
+/**
+ * Notifications: announcements for everyone, what happens in the group's
+ * rooms for a member, and, for someone who allows it, their Bluesky
+ * notifications from the cluster. The bell among the site's tools and the
+ * Notifications page both read this (src/lib/ui/Bell.svelte,
+ * src/routes/notifications/).
+ *
+ * - Announcements are read from each announcer's own server (ANNOUNCERS in
+ *   src/lib/atproto/config.ts) when the site opens, and every few minutes
+ *   while the tab is looked at. They are public records, so this works
+ *   signed out.
+ * - The rooms' notifications are worked out from what the rooms already
+ *   read (./group.ts). Nothing more is fetched for them.
+ * - Bluesky's are asked of Bluesky's AppView through the person's own
+ *   server, once they have allowed it (account.notifying), every minute
+ *   while the tab is looked at, and narrowed to the cluster (./bluesky.ts).
+ *
+ * What is new is what is dated after the last time the list was looked at
+ * (./seen.svelte.ts), which a signed-in person's settings carry to their
+ * other devices.
+ */
+
+import { untrack } from 'svelte';
+import { account } from '#lib/atproto/account.svelte.ts';
+import { ANNOUNCEMENT, ANNOUNCERS, NOTIFY_METHOD } from '#lib/atproto/config.ts';
+import { didDocUrl, pdsOf } from '#lib/atproto/faces.ts';
+import { group } from '#lib/atproto/group.svelte.ts';
+import { nameOf } from '#lib/atproto/names.svelte.ts';
+import { missingScope, own, refusalOf, remote } from '#lib/atproto/xrpc.ts';
+import { clock } from '#lib/data/clock.svelte.ts';
+import { store } from '#lib/data/store.svelte.ts';
+import { profiles, shown, thumb, wantProfiles } from '#lib/directory/profiles.svelte.ts';
+import { ask, getPosts, POSTS_PER_CALL } from '#lib/feed/appview.ts';
+import { settings } from '#lib/settings/settings.svelte.ts';
+import {
+	ANNOUNCEMENT_MAX,
+	PER_ANNOUNCER,
+	announcementNotes,
+	makeAnnouncement,
+	readAnnouncements,
+	type Announcement
+} from './announcements.ts';
+import { REASONS, blueskyNotes, readItems, subjectsOf, type BlueskyItem } from './bluesky.ts';
+import { groupNotes, WINDOW_MS } from './group.ts';
+import { together, unread, type Note, type Who } from './notes.ts';
+import { seen } from './seen.svelte.ts';
+
+export { ANNOUNCEMENT_MAX };
+
+/** How often announcements are read again while the tab is looked at. */
+const ANNOUNCE_MS = 5 * 60_000;
+/** How often Bluesky is asked for new notifications while the tab is looked at. */
+const BLUESKY_MS = 60_000;
+/** How many pages of Bluesky notifications are read the first time, at most. */
+const FIRST_PAGES = 4;
+/** How many Bluesky notifications are kept at once. */
+const KEEP = 400;
+const TIMEOUT_MS = 10_000;
+
+/**
+ * `off`: not signed in. `ask`: this sign-in may not read them; allowing it
+ * would. `loading`: the first read is under way. `live`: read, and asked
+ * again every minute. `error`: the last read failed; it is tried again.
+ */
+export type BlueskyStatus = 'off' | 'ask' | 'loading' | 'live' | 'error';
+
+/** An announcer's server, found once a visit. */
+const servers = new Map<string, Promise<string | null>>();
+
+function serverOf(did: string): Promise<string | null> {
+	let found = servers.get(did);
+	if (!found) {
+		const url = didDocUrl(did);
+		found = url
+			? fetch(url, { credentials: 'omit', signal: AbortSignal.timeout(TIMEOUT_MS) })
+					.then((res) => (res.ok ? res.json() : null))
+					.then(pdsOf)
+					.catch(() => null)
+			: Promise.resolve(null);
+		servers.set(did, found);
+		// A server that could not be found is looked for again next time.
+		void found.then((pds) => (pds ? null : servers.delete(did)));
+	}
+	return found;
+}
+
+/** What to call someone the Bluesky profiles this browser has know about. */
+function whoFor(did: string): Who {
+	const profile = shown(profiles.get(did));
+	return {
+		id: did,
+		name: profile?.displayName?.trim() || profile?.handle || nameOf(did),
+		...(profile?.handle ? { handle: profile.handle } : {}),
+		...(profile?.avatar ? { avatar: thumb(profile.avatar) } : {})
+	};
+}
+
+class Notifications {
+	/** The announcements showing, newest first. */
+	announcements = $state.raw<Announcement[]>([]);
+	/** True once announcements have been read at least once this visit. */
+	announced = $state(false);
+
+	/** The person's Bluesky notifications as Bluesky gave them, newest first, before the cluster is picked out. */
+	#items = $state.raw<BlueskyItem[]>([]);
+	/** The words of the person's own posts their likes and reposts are about. */
+	#posts = $state.raw<ReadonlyMap<string, string>>(new Map());
+	/** Who is in the cluster: the Directory's accounts, with their pages. */
+	#directory = $state.raw<ReadonlyMap<string, string> | null>(null);
+	bluesky = $state<BlueskyStatus>('off');
+	/** What went wrong with Bluesky last, in words. */
+	blueskyError = $state<string | null>(null);
+
+	/** How far the list had been read when it was last opened: what is after this shows as new while it is open. */
+	lastSeen = $state(0);
+	/** How many places are showing the list now (the bell's panel, the page). */
+	#watching = $state(0);
+
+	/** True while an announcement is being posted or taken down. */
+	busy = $state(false);
+	/** What went wrong posting or taking down an announcement. */
+	error = $state<string | null>(null);
+
+	#announceTimer: ReturnType<typeof setTimeout> | undefined;
+	#announceAt = 0;
+	#blueskyTimer: ReturnType<typeof setTimeout> | undefined;
+	#blueskyFor: string | null = null;
+	#started = false;
+
+	/** Whether the signed-in person is one of the site's announcers. */
+	get announcer(): boolean {
+		return !!account.did && (ANNOUNCERS as readonly string[]).includes(account.did);
+	}
+
+	/** Every notification there is for this person, newest first. */
+	notes = $derived.by((): Note[] => {
+		const now = clock.now;
+		const lists: Note[][] = [announcementNotes(this.announcements, whoFor)];
+		const me = store.me;
+		if (me) {
+			lists.push(groupNotes(store.db, me.id, { now, handle: account.handle, nameOf }));
+		}
+		const directory = this.#directory;
+		if (this.bluesky !== 'off' && this.bluesky !== 'ask' && directory) {
+			const members = new Set(group.members?.map((m) => m.did) ?? []);
+			lists.push(
+				blueskyNotes(this.#items, {
+					inCluster: (did) => directory.has(did) || members.has(did),
+					directoryHref: (did) => {
+						const slug = directory.get(did);
+						return slug ? `/directory/${encodeURIComponent(slug)}` : null;
+					},
+					posts: this.#posts
+				})
+			);
+		}
+		return together(...lists);
+	});
+
+	/** How many are new, of those that count towards the bell. */
+	unread = $derived(unread(this.notes, seen.at));
+
+	/** Whether a notification is new: dated after the list was last looked at. */
+	isNew(note: Note): boolean {
+		return note.at > this.lastSeen;
+	}
+
+	/** Start reading announcements, and keep up with whoever signs in. Once per page load. */
+	start() {
+		if (this.#started || typeof window === 'undefined') return;
+		this.#started = true;
+		document.addEventListener('visibilitychange', this.#wake);
+		void this.#announce();
+		$effect.root(() => {
+			// Bluesky, for whoever is signed in and allows it.
+			$effect(() => {
+				const session = account.session;
+				const allows = account.notifying;
+				untrack(() => this.#keepBluesky(session?.did ?? null, allows));
+			});
+			// The list moves on while it is being looked at.
+			$effect(() => {
+				if (this.#watching > 0 && this.notes.length) untrack(() => this.#markSeen());
+			});
+		});
+	}
+
+	/**
+	 * Something is showing the list: what is new is kept as new while it
+	 * shows, and the bell is cleared. Returns what to call when it stops.
+	 */
+	watch(): () => void {
+		this.lastSeen = seen.at;
+		this.#watching++;
+		this.#markSeen();
+		let done = false;
+		return () => {
+			if (done) return;
+			done = true;
+			this.#watching--;
+		};
+	}
+
+	#markSeen() {
+		const newest = this.notes.reduce((most, note) => Math.max(most, note.at), 0);
+		if (!seen.advance(newest)) return;
+		if (account.status === 'in')
+			settings.set({ notificationsSeen: new Date(newest).toISOString() });
+	}
+
+	#wake = () => {
+		if (document.visibilityState !== 'visible') return;
+		if (Date.now() - this.#announceAt > ANNOUNCE_MS / 2) void this.#announce();
+		if (this.#blueskyFor && this.bluesky !== 'ask') void this.#pollBluesky(this.#blueskyFor, false);
+	};
+
+	/* ── Announcements ── */
+
+	async #announce() {
+		clearTimeout(this.#announceTimer);
+		this.#announceAt = Date.now();
+		try {
+			if (ANNOUNCERS.length) wantProfiles(ANNOUNCERS);
+			const now = Date.now();
+			const lists = await Promise.all(
+				ANNOUNCERS.map(async (did) => {
+					const pds = await serverOf(did);
+					if (!pds) return null;
+					try {
+						const answer = await remote(pds, 'com.atproto.repo.listRecords', {
+							query: { repo: did, collection: ANNOUNCEMENT, limit: PER_ANNOUNCER },
+							signal: AbortSignal.timeout(TIMEOUT_MS)
+						});
+						return readAnnouncements(did, answer, now);
+					} catch (e) {
+						console.warn('Announcements', did, e);
+						return null;
+					}
+				})
+			);
+			// An announcer whose server did not answer keeps what was read from it before.
+			const kept = new Map<string, Announcement[]>();
+			for (const one of this.announcements) kept.set(one.did, [...(kept.get(one.did) ?? []), one]);
+			this.announcements = ANNOUNCERS.flatMap((did, i) => lists[i] ?? kept.get(did) ?? [])
+				.filter((one) => one.until === null || one.until > now)
+				.sort((a, b) => b.at - a.at);
+		} finally {
+			this.announced = true;
+			if (document.visibilityState === 'visible') {
+				this.#announceTimer = setTimeout(() => void this.#announce(), ANNOUNCE_MS);
+			}
+		}
+	}
+
+	/**
+	 * Post an announcement, as the signed-in announcer: a public record in
+	 * their own repo. True once their server has it.
+	 */
+	async announce(text: string, link: string, until: number | null): Promise<boolean> {
+		const session = account.session;
+		if (!session || !this.announcer || this.busy) return false;
+		if (account.announcing === 'no') {
+			void account.allowAnnouncing();
+			return false;
+		}
+		const made = makeAnnouncement(text, link, until);
+		if (!made) return false;
+		this.busy = true;
+		this.error = null;
+		try {
+			await own(session, 'com.atproto.repo.createRecord', {
+				body: {
+					repo: session.did,
+					collection: ANNOUNCEMENT,
+					rkey: made.rkey,
+					record: made.record,
+					validate: false
+				}
+			});
+			const [one] = readAnnouncements(
+				session.did,
+				{
+					records: [{ uri: `at://${session.did}/${ANNOUNCEMENT}/${made.rkey}`, value: made.record }]
+				},
+				Date.now()
+			);
+			if (one) this.announcements = [one, ...this.announcements];
+			return true;
+		} catch (e) {
+			this.#refused(e, 'The announcement could not be posted.');
+			return false;
+		} finally {
+			this.busy = false;
+		}
+	}
+
+	/** Take down one of the signed-in announcer's own announcements. */
+	async withdraw(one: Announcement): Promise<boolean> {
+		const session = account.session;
+		if (!session || one.did !== session.did || this.busy) return false;
+		if (account.announcing === 'no') {
+			void account.allowAnnouncing();
+			return false;
+		}
+		this.busy = true;
+		this.error = null;
+		try {
+			await own(session, 'com.atproto.repo.deleteRecord', {
+				body: { repo: session.did, collection: ANNOUNCEMENT, rkey: one.rkey }
+			});
+			this.announcements = this.announcements.filter((a) => a.uri !== one.uri);
+			return true;
+		} catch (e) {
+			this.#refused(e, 'The announcement could not be taken down.');
+			return false;
+		} finally {
+			this.busy = false;
+		}
+	}
+
+	#refused(e: unknown, fallback: string) {
+		console.warn('Announcement', e);
+		const { error, status } = refusalOf(e);
+		if (missingScope(error) || status === 403) {
+			account.cannotAnnounce();
+			this.error = 'Your sign-in does not allow posting announcements yet.';
+		} else {
+			this.error = fallback;
+		}
+	}
+
+	/* ── Bluesky ── */
+
+	#keepBluesky(did: string | null, allows: 'yes' | 'no' | 'unknown') {
+		clearTimeout(this.#blueskyTimer);
+		if (did !== this.#blueskyFor) {
+			this.#blueskyFor = did;
+			this.#items = [];
+			this.#posts = new Map();
+			this.blueskyError = null;
+		}
+		if (!did) {
+			this.bluesky = 'off';
+			return;
+		}
+		if (allows === 'no') {
+			this.bluesky = 'ask';
+			return;
+		}
+		if (this.bluesky === 'live') return;
+		this.bluesky = 'loading';
+		// Until the scope is read the answer is unknown: wait a moment before trying, so a
+		// sign-in without it does not ask, then wait for the server to say no.
+		const wait = allows === 'unknown' ? 1500 : 0;
+		this.#blueskyTimer = setTimeout(() => void this.#pollBluesky(did, true), wait);
+	}
+
+	async #cluster(): Promise<ReadonlyMap<string, string>> {
+		if (this.#directory) return this.#directory;
+		const { loadDirectory } = await import('#lib/directory/load.ts');
+		const directory = await loadDirectory();
+		this.#directory = new Map(directory.members.map((m) => [m.did, m.slug]));
+		return this.#directory;
+	}
+
+	async #pollBluesky(did: string, first: boolean) {
+		clearTimeout(this.#blueskyTimer);
+		const session = account.session;
+		if (!session || session.did !== did || did !== this.#blueskyFor) return;
+		if (account.notifying === 'no') {
+			this.bluesky = 'ask';
+			return;
+		}
+		try {
+			await this.#cluster();
+			const now = Date.now();
+			const since = now - WINDOW_MS;
+			const read: BlueskyItem[] = [];
+			let cursor: string | undefined;
+			const pages = first || !this.#items.length ? FIRST_PAGES : 1;
+			for (let page = 0; page < pages; page++) {
+				// Only the reasons the site shows. Whatever else comes back is left out when it is read.
+				const answer = await ask<{ cursor?: string }>({ session }, NOTIFY_METHOD, {
+					limit: 100,
+					...(cursor ? { cursor } : {}),
+					reasons: [...REASONS]
+				});
+				const items = readItems(answer, now);
+				read.push(...items);
+				cursor = typeof answer?.cursor === 'string' && answer.cursor ? answer.cursor : undefined;
+				if (!cursor || !items.length || items.at(-1)!.at < since) break;
+			}
+			if (did !== this.#blueskyFor) return;
+			const byUri = new Map(this.#items.map((item) => [`${item.reason} ${item.uri}`, item]));
+			for (const item of read) byUri.set(`${item.reason} ${item.uri}`, item);
+			this.#items = [...byUri.values()]
+				.filter((item) => item.at > since)
+				.sort((a, b) => b.at - a.at)
+				.slice(0, KEEP);
+			this.bluesky = 'live';
+			this.blueskyError = null;
+			void this.#readPosts(did);
+		} catch (e) {
+			if (did !== this.#blueskyFor) return;
+			console.warn('Bluesky notifications', e);
+			const { error, status } = refusalOf(e);
+			if (missingScope(error) || status === 401 || status === 403) {
+				account.cannotNotify();
+				this.bluesky = 'ask';
+				return;
+			}
+			this.bluesky = this.#items.length ? 'live' : 'error';
+			this.blueskyError = 'Bluesky did not answer just now. It is asked again in a minute.';
+		}
+		if (document.visibilityState === 'visible') {
+			this.#blueskyTimer = setTimeout(() => void this.#pollBluesky(did, false), BLUESKY_MS);
+		}
+	}
+
+	/** The words of the person's posts that their likes and reposts are about, through their own server. */
+	async #readPosts(did: string) {
+		const session = account.session;
+		const want = subjectsOf(this.#items).filter((uri) => !this.#posts.has(uri));
+		if (!session || !want.length) return;
+		const found = new Map(this.#posts);
+		for (let i = 0; i < want.length; i += POSTS_PER_CALL) {
+			try {
+				const posts = await getPosts({ session }, want.slice(i, i + POSTS_PER_CALL));
+				for (const post of posts) {
+					const text = (post.record as { text?: unknown } | undefined)?.text;
+					found.set(post.uri, typeof text === 'string' ? text : '');
+				}
+			} catch (e) {
+				console.warn('Bluesky notifications: posts', e);
+				break;
+			}
+		}
+		if (did === this.#blueskyFor) this.#posts = found;
+	}
+}
+
+export const notifications = new Notifications();

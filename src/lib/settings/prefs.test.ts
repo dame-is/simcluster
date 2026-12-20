@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PREFERENCES } from '#lib/atproto/config.ts';
-import { isEmpty, merge, prefsOf, recordOf } from './prefs.ts';
+import { isEmpty, later, merge, prefsOf, recordOf } from './prefs.ts';
 
 const NOW = Date.parse('2026-12-20T12:00:00Z');
 
@@ -99,5 +99,43 @@ describe('the app Bluesky links open in', () => {
 			blueskyClient: null
 		});
 		expect(isEmpty({ blueskyClient: null })).toBe(false);
+	});
+});
+
+describe('how far notifications have been read', () => {
+	const EARLY = '2026-12-19T10:00:00.000Z';
+	const LATE = '2026-12-20T10:00:00.000Z';
+
+	it('is read when it is a date, and not otherwise', () => {
+		expect(prefsOf({ notificationsSeen: LATE })).toEqual({ notificationsSeen: LATE });
+		expect(prefsOf({ notificationsSeen: 'yesterday' })).toEqual({});
+		expect(prefsOf({ notificationsSeen: 12 })).toEqual({});
+	});
+
+	it('takes the later of two, whichever side it is on', () => {
+		expect(later(EARLY, LATE)).toBe(LATE);
+		expect(later(LATE, EARLY)).toBe(LATE);
+		expect(later(undefined, EARLY)).toBe(EARLY);
+		expect(later(EARLY, undefined)).toBe(EARLY);
+		expect(merge({ notificationsSeen: LATE }, { notificationsSeen: EARLY })).toEqual({
+			notificationsSeen: LATE
+		});
+		expect(merge({ notificationsSeen: EARLY }, { notificationsSeen: LATE })).toEqual({
+			notificationsSeen: LATE
+		});
+	});
+
+	it('is never written back to an earlier date than the record holds', () => {
+		const record = recordOf(
+			{ $type: PREFERENCES, notificationsSeen: LATE, updatedAt: EARLY },
+			{ notificationsSeen: EARLY, theme: 'dark' },
+			NOW
+		);
+		expect(record.notificationsSeen).toBe(LATE);
+		expect(record.theme).toBe('dark');
+		expect(
+			recordOf({ $type: PREFERENCES, updatedAt: EARLY }, { notificationsSeen: LATE }, NOW)
+				.notificationsSeen
+		).toBe(LATE);
 	});
 });

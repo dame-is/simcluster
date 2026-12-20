@@ -8,12 +8,18 @@
 	 * Someone as a disc: their picture when one is known, otherwise their
 	 * initials on a colour of their own. Given a `person` it is someone who
 	 * is around now (ringed for you, and the ring dashed when you have
-	 * hidden where you are); given an `author` it is whoever wrote something.
+	 * hidden where you are); given an `author` it is whoever wrote something,
+	 * with their `picture` when the page knows it.
 	 *
 	 * The colour stays under the picture, so a picture still on its way, or
 	 * one that will not load, shows as the disc it would have been.
 	 */
-	let { person, author, size = 28 }: { person?: Person; author?: Author; size?: number } = $props();
+	let {
+		person,
+		author,
+		picture: given,
+		size = 28
+	}: { person?: Person; author?: Author; picture?: string; size?: number } = $props();
 
 	const name = $derived(person ? nameOf(person) : (author?.name ?? ''));
 	const letters = $derived(initials(person ? person.name : (author?.name ?? '')));
@@ -24,7 +30,10 @@
 
 	// A picture that fails to load falls back to the initials.
 	let broken = $state<string>();
-	const picture = $derived(person?.avatar && person.avatar !== broken ? person.avatar : undefined);
+	const picture = $derived.by(() => {
+		const src = person?.avatar ?? given;
+		return src && src !== broken ? src : undefined;
+	});
 </script>
 
 <span

@@ -2,15 +2,27 @@ import { describe, expect, it } from 'vitest';
 import { PREFERRED_CLIENTS_NSID } from '#lib/clients/preferred-clients.ts';
 import {
 	ALL_SCOPE,
+	ANNOUNCE_SCOPES,
+	ANNOUNCEMENT,
 	DECLARATION,
 	DECLARE_SCOPES,
+	NOTIFY_METHOD,
+	NOTIFY_SCOPES,
 	OPTOUT,
 	OPTOUT_SCOPES,
 	POST_SCOPE,
 	SCOPE,
 	SCOPES
 } from './config.ts';
-import { grants, grantsDeclaring, grantsOptingOut, grantsPosting } from './scope.ts';
+import {
+	grants,
+	grantsAnnouncing,
+	grantsDeclaring,
+	grantsNotifying,
+	grantsOptingOut,
+	grantsPosting,
+	grantsRpc
+} from './scope.ts';
 
 describe('grants', () => {
 	it('reads both ways of writing a repo permission', () => {
@@ -82,6 +94,61 @@ describe('the declaration permission', () => {
 		for (const scope of DECLARE_SCOPES) expect(all).toContain(scope);
 		expect(SCOPE).not.toContain(DECLARATION);
 		expect(POST_SCOPE).not.toContain(DECLARATION);
+	});
+});
+
+describe('grantsRpc', () => {
+	const APPVIEW = 'did:web:api.bsky.app#bsky_appview';
+
+	it('reads both ways of writing an rpc permission, with the audience escaped or not', () => {
+		expect(
+			grantsRpc(
+				`rpc:${NOTIFY_METHOD}?aud=did:web:api.bsky.app%23bsky_appview`,
+				NOTIFY_METHOD,
+				APPVIEW
+			)
+		).toBe(true);
+		expect(grantsRpc(`rpc?lxm=${NOTIFY_METHOD}&aud=${APPVIEW}`, NOTIFY_METHOD, APPVIEW)).toBe(true);
+		expect(
+			grantsRpc(
+				`rpc?lxm=${NOTIFY_METHOD}&aud=did:web:api.bsky.app%23bsky_appview`,
+				NOTIFY_METHOD,
+				APPVIEW
+			)
+		).toBe(true);
+		expect(grantsRpc('rpc:*?aud=did:web:api.bsky.app%23bsky_appview', NOTIFY_METHOD, APPVIEW)).toBe(
+			true
+		);
+		expect(grantsRpc(`rpc:${NOTIFY_METHOD}?aud=*`, NOTIFY_METHOD, APPVIEW)).toBe(true);
+		expect(grantsRpc('transition:generic', NOTIFY_METHOD, APPVIEW)).toBe(true);
+	});
+
+	it('is no for another method, another service, or no audience', () => {
+		expect(grantsRpc(`rpc:app.bsky.feed.getPosts?aud=*`, NOTIFY_METHOD, APPVIEW)).toBe(false);
+		expect(
+			grantsRpc(`rpc:${NOTIFY_METHOD}?aud=did:web:example.com%23x`, NOTIFY_METHOD, APPVIEW)
+		).toBe(false);
+		expect(grantsRpc(`rpc:${NOTIFY_METHOD}`, NOTIFY_METHOD, APPVIEW)).toBe(false);
+		expect(grantsRpc(`repo:${NOTIFY_METHOD}`, NOTIFY_METHOD, APPVIEW)).toBe(false);
+	});
+});
+
+describe('the permissions asked for when wanted', () => {
+	it('are in the client metadata, and never in signing in', () => {
+		const all = ALL_SCOPE.split(' ');
+		for (const scope of [...ANNOUNCE_SCOPES, ...NOTIFY_SCOPES]) expect(all).toContain(scope);
+		expect(SCOPE).not.toContain(ANNOUNCEMENT);
+		expect(SCOPE).not.toContain(NOTIFY_METHOD);
+		expect(POST_SCOPE).not.toContain(ANNOUNCEMENT);
+		expect(POST_SCOPE).not.toContain(NOTIFY_METHOD);
+	});
+
+	it('read as granted from what asking for them asks for, and not otherwise', () => {
+		expect(grantsNotifying([SCOPE, ...NOTIFY_SCOPES].join(' '))).toBe(true);
+		expect(grantsNotifying(POST_SCOPE)).toBe(false);
+		expect(grantsAnnouncing([SCOPE, ...ANNOUNCE_SCOPES].join(' '))).toBe(true);
+		expect(grantsAnnouncing(`atproto repo:${ANNOUNCEMENT}?action=create`)).toBe(false);
+		expect(grantsAnnouncing(POST_SCOPE)).toBe(false);
 	});
 });
 

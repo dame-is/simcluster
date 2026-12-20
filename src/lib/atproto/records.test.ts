@@ -17,6 +17,9 @@ import {
 } from './records.ts';
 import type { Stroke } from '#lib/data/types.ts';
 
+/** A poll's votes without when they were cast: who, and for what. */
+const who = (votes: { by: string; picks: number[] }[]) =>
+	votes.map(({ by, picks }) => ({ by, picks }));
 const ADA = 'did:plc:ada';
 const BO = 'did:plc:bo';
 const NOW = Date.parse('2026-12-20T12:00:00.000Z');
@@ -116,6 +119,10 @@ describe('toDb', () => {
 		];
 		const db = toDb([experiment, ...votes], names, NOW);
 		expect(db.experiments[0].votes).toEqual([ADA, BO]);
+		expect(db.experiments[0].voted).toEqual([
+			{ by: ADA, at: NOW - 8000 },
+			{ by: BO, at: NOW - 7000 }
+		]);
 		expect(voteKey(votes, BO, uriOfId(COLLECTIONS.experiment, id)!)).toBe(votes[1].rkey);
 		expect(voteKey(votes, 'did:plc:nobody', uriOfId(COLLECTIONS.experiment, id)!)).toBeNull();
 	});
@@ -433,10 +440,12 @@ describe('polls', () => {
 			rec(BO, make.ballot(pollId, 1, NOW - 40_000)),
 			rec(ADA, make.ballot(pollId, 2, NOW - 30_000))
 		];
-		expect(one([poll, ...ballots]).votes).toEqual([
+		expect(who(one([poll, ...ballots]).votes)).toEqual([
 			{ by: BO, picks: [1] },
 			{ by: ADA, picks: [2] }
 		]);
+		// When each counted vote was cast, for the notifications.
+		expect(one([poll, ...ballots]).votes.map((v) => v.at)).toEqual([NOW - 40_000, NOW - 30_000]);
 		expect(ballotKeys(ballots, BO, pollUri)).toEqual([ballots[0].rkey, ballots[1].rkey].sort());
 		expect(ballotKeys(ballots, CY, pollUri)).toEqual([]);
 	});
@@ -445,7 +454,7 @@ describe('polls', () => {
 		const first = make.ballot(pollId, 0, NOW - 50_000)!;
 		const again = make.ballot(pollId, 2, NOW - 10_000, first.rkey)!;
 		expect(again.rkey).toBe(first.rkey);
-		expect(one([poll, rec(BO, again)]).votes).toEqual([{ by: BO, picks: [2] }]);
+		expect(who(one([poll, rec(BO, again)]).votes)).toEqual([{ by: BO, picks: [2] }]);
 	});
 
 	it('does not count a ballot cast after the poll closed, nor for an answer it does not have', () => {
@@ -460,7 +469,7 @@ describe('polls', () => {
 		];
 		const db = toDb([closed, ...ballots], names, NOW);
 		expect(db.polls[0].closes).toBe(NOW - 20_000);
-		expect(db.polls[0].votes).toEqual([{ by: BO, picks: [0] }]);
+		expect(who(db.polls[0].votes)).toEqual([{ by: BO, picks: [0] }]);
 	});
 
 	it('refuses a ballot its lexicon would not take, or for no poll', () => {
@@ -468,7 +477,7 @@ describe('polls', () => {
 		expect(make.ballot(pollId, 1.5, NOW)).toBeNull();
 		expect(make.ballot('not-an-id', 0, NOW)).toBeNull();
 		const stray = rec(BO, make.ballot(idOf(ADA, 'missing'), 0, NOW));
-		expect(one([poll, stray]).votes).toEqual([]);
+		expect(who(one([poll, stray]).votes)).toEqual([]);
 	});
 
 	it('writes how a poll is voted in only when it is not one answer each, and reads anything unknown as one', () => {
@@ -505,8 +514,8 @@ describe('polls', () => {
 				createdAt: iso(NOW - 1000)
 			}
 		});
-		expect(one([ranked, messy(rankedId)]).votes).toEqual([{ by: BO, picks: [2, 0, 1] }]);
-		expect(one([poll, messy(pollId)]).votes).toEqual([{ by: BO, picks: [2] }]);
+		expect(who(one([ranked, messy(rankedId)]).votes)).toEqual([{ by: BO, picks: [2, 0, 1] }]);
+		expect(who(one([poll, messy(pollId)]).votes)).toEqual([{ by: BO, picks: [2] }]);
 	});
 
 	it('keeps comments on a poll apart from the forum’s replies', () => {
