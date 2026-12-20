@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { account } from '#lib/atproto/account.svelte.ts';
+	import { fades } from '#lib/ui/fades.ts';
 	import SignIn from '#lib/ui/SignIn.svelte';
 	import { actions } from './actions.svelte.ts';
 	import { overlay } from './overlay.svelte.ts';
@@ -66,7 +67,7 @@
 		<figure>
 			<img src={picture.fullsize} alt={picture.alt} />
 			{#if picture.alt || many}
-				<figcaption>
+				<figcaption {@attach fades}>
 					{#if many}
 						<span class="mono n">
 							{overlay.pictures.index + 1} of {overlay.pictures.images.length}

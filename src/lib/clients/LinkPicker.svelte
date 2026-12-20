@@ -2,6 +2,7 @@
 	import { flushSync } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { settings } from '#lib/settings/settings.svelte.ts';
+	import { fades } from '#lib/ui/fades.ts';
 	import {
 		CLIENT_GROUPS,
 		CLIENTS,
@@ -33,6 +34,8 @@
 	 */
 
 	let node = $state<HTMLElement>();
+	/** What in it scrolls: everything under the heading. */
+	let body = $state<HTMLElement>();
 	/** The bsky.app link pressed, and what it points at. */
 	let href = $state('');
 	let target = $state<Target | null>(null);
@@ -72,7 +75,9 @@
 		if (!node) return;
 		const width = Math.min(320, innerWidth - 32);
 		const below = innerHeight - rect.bottom;
-		const up = below < node.scrollHeight + 28 && rect.top > below;
+		// As tall as it would stand with nothing cut off: the list in it may already be scrolling.
+		const tall = node.scrollHeight - (body?.clientHeight ?? 0) + (body?.scrollHeight ?? 0);
+		const up = below < tall + 28 && rect.top > below;
 		const x = Math.max(16, Math.min(rect.left, innerWidth - width - 16));
 		node.style.setProperty('--x', `${x}px`);
 		node.style.setProperty('--top', up ? 'auto' : `${rect.bottom + 6}px`);
@@ -159,25 +164,29 @@
 		</button>
 	</div>
 	{#if target}
-		<ul>
-			{#each FEATURED_CLIENTS as app (app.id)}{@render row(app)}{/each}
-		</ul>
-		<details class="more" bind:open={more}>
-			<summary>More apps</summary>
-			{#each CLIENT_GROUPS as group (group.name)}
-				<h3 class="small muted">{group.name}</h3>
-				<ul>
-					{#each group.clients as app (app.id)}{@render row(app)}{/each}
-				</ul>
-			{/each}
-		</details>
-		<label class="remember">
-			<input type="checkbox" bind:checked={remember} />
-			<span>Always use the app I pick</span>
-		</label>
-		<p class="small muted">
-			Or choose in <a href={resolve('/settings')} onclick={() => node?.hidePopover()}>Settings</a>.
-		</p>
+		<div class="body" bind:this={body} {@attach fades}>
+			<ul>
+				{#each FEATURED_CLIENTS as app (app.id)}{@render row(app)}{/each}
+			</ul>
+			<details class="more" bind:open={more}>
+				<summary>More apps</summary>
+				{#each CLIENT_GROUPS as group (group.name)}
+					<h3 class="small muted">{group.name}</h3>
+					<ul>
+						{#each group.clients as app (app.id)}{@render row(app)}{/each}
+					</ul>
+				{/each}
+			</details>
+			<label class="remember">
+				<input type="checkbox" bind:checked={remember} />
+				<span>Always use the app I pick</span>
+			</label>
+			<p class="small muted">
+				Or choose in <a href={resolve('/settings')} onclick={() => node?.hidePopover()}>
+					Settings
+				</a>.
+			</p>
+		</div>
 	{/if}
 </div>
 
@@ -188,9 +197,7 @@
 		width: min(320px, calc(100vw - 32px));
 		max-height: max(240px, var(--room, 70dvh));
 		margin: 0;
-		padding: 12px 14px 14px;
-		overflow-y: auto;
-		overscroll-behavior: contain;
+		padding: 0;
 		font-size: 1rem;
 		line-height: 1.5;
 		color: var(--text-primary);
@@ -208,9 +215,10 @@
 			display var(--motion-quick) allow-discrete;
 	}
 
+	/* The heading and its button stay put, and the list under them scrolls. */
 	.pick:popover-open {
-		display: grid;
-		gap: 8px;
+		display: flex;
+		flex-direction: column;
 		opacity: 1;
 		scale: 1;
 	}
@@ -235,6 +243,15 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 12px;
+		padding: 12px 14px 0;
+	}
+
+	.body {
+		display: grid;
+		gap: 8px;
+		padding: 8px 14px 14px;
+		overflow-y: auto;
+		overscroll-behavior: contain;
 	}
 
 	h2 {

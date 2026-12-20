@@ -14,6 +14,7 @@
 	import Compose, { bones as composeBones } from '#lib/ui/Compose.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
 	import DockTools from '#lib/ui/DockTools.svelte';
+	import { fades } from '#lib/ui/fades.ts';
 	import { fold, fresh, moved, thumb } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
@@ -265,7 +266,7 @@
 			</div>
 
 			{#if others.length}
-				<aside class="side" aria-labelledby="polls-others">
+				<aside class="side" aria-labelledby="polls-others" {@attach fades}>
 					<h3 id="polls-others">Other polls</h3>
 					<ul class="others">
 						{#each others.slice(0, SHOWN) as poll (poll.id)}
@@ -723,7 +724,6 @@
 		margin: -4px;
 		padding: 4px;
 		overflow-y: auto;
-		scrollbar-width: thin;
 	}
 
 	.side h3,

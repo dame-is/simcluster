@@ -37,6 +37,7 @@
 	import Byline from '#lib/ui/Byline.svelte';
 	import Compose, { bones as composeBones } from '#lib/ui/Compose.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
+	import { fades } from '#lib/ui/fades.ts';
 	import { fresh, moved } from '#lib/ui/motion.ts';
 
 	import RoomShell from '#lib/ui/RoomShell.svelte';
@@ -510,7 +511,7 @@
 			</div>
 
 			{#if open}
-				<aside class="side">
+				<aside class="side" {@attach fades}>
 					{#if actError}
 						<p class="notice" role="alert"><span>{actError}</span></p>
 					{/if}
@@ -597,7 +598,7 @@
 							{/if}
 							<details open={copied === 'no'}>
 								<summary class="small">Read the prompt</summary>
-								<pre class="prompt">{prompt}</pre>
+								<div class="prompt"><pre {@attach fades}>{prompt}</pre></div>
 							</details>
 
 							{#if !open.mine}
@@ -1035,15 +1036,20 @@
 		overflow-wrap: anywhere;
 	}
 
+	/* The paper is on the box, so the words can fade inside it where there are more. */
 	.prompt {
+		margin: 8px 0 0.8rem;
+		background: var(--bg-secondary);
+		border-radius: var(--radius-control);
+	}
+
+	.prompt pre {
 		max-height: 18em;
-		margin-top: 8px;
+		margin: 0;
 		padding: 10px;
 		overflow: auto;
 		font-size: 0.8rem;
 		white-space: pre-wrap;
-		background: var(--bg-secondary);
-		border-radius: var(--radius-control);
 	}
 
 	.turn-in {
@@ -1065,7 +1071,6 @@
 		margin: -4px;
 		padding: 4px;
 		overflow-y: auto;
-		scrollbar-width: thin;
 	}
 
 	.voices {

@@ -16,6 +16,7 @@
 	import { SITE_LINE, SITE_NAME } from '#lib/site.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
 	import Disc from './Disc.svelte';
+	import { fades } from './fades.ts';
 	import Lock from './Lock.svelte';
 	import { thumb } from './motion.ts';
 	import { overview } from './overview.svelte.ts';
@@ -469,7 +470,7 @@
 		/>
 	</div>
 
-	<div class="body" data-searching={searching ? '' : undefined}>
+	<div class="body" data-searching={searching ? '' : undefined} {@attach fades}>
 		{#if !searching}
 			<header class="about">
 				<p class="display name">{SITE_NAME}</p>

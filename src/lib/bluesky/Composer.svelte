@@ -5,6 +5,7 @@
 	import Avatar from '#lib/directory/Avatar.svelte';
 	import { profiles } from '#lib/directory/profiles.svelte.ts';
 	import BusyButton from '#lib/ui/BusyButton.svelte';
+	import { fades } from '#lib/ui/fades.ts';
 	import { composer, slotOf, type Intent } from './composer.svelte.ts';
 	import { dropDraft, keepDraft, readDraft, type StoredDraft } from './drafts.ts';
 	import { canStillEdit, EDIT_OFFER_MS, editedRecord, openForEdit, type Opened } from './edit.ts';
@@ -573,7 +574,7 @@
 		}
 	}}
 >
-	<div class="body">
+	<div class="body" {@attach fades}>
 		<div class="head">
 			<h2 id="{uid}-title" class="display">{TITLES[composer.intent.kind]}</h2>
 			<button
@@ -835,7 +836,7 @@
 		max-height: calc(100dvh - var(--bar-h) - 48px);
 		margin: calc(var(--bar-h) + 24px) auto auto;
 		padding: 0;
-		overflow-y: auto;
+		overflow: hidden;
 		color: var(--text-primary);
 		background: var(--bg-elevated);
 		border: var(--edge) solid var(--border-strong);
@@ -847,10 +848,18 @@
 		background: var(--veil);
 	}
 
+	/* The box keeps its edge and shadow, and what is in it scrolls inside them. */
+	.composer[open] {
+		display: flex;
+		flex-direction: column;
+	}
+
 	.body {
 		display: grid;
 		gap: 14px;
 		padding: 18px;
+		overflow-y: auto;
+		overscroll-behavior: contain;
 	}
 
 	.head {
