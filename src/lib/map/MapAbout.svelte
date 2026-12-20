@@ -4,8 +4,9 @@
   Copyright (C) dame. MIT here (see LICENSE); GPL-3.0-or-later in aturi.
 
   What the map is drawn from, in a dialog: what the sample shows, the blocks
-  and interactions in it, the day layer read from the cluster's database,
-  and how each part of it was gathered. In the tool these sat under
+  and interactions in it, the day layer and the replay read from the
+  cluster's database, the live layer from Jetstream, and how each part of
+  it was gathered. In the tool these sat under
   the map; the Map room has no page under its map, so they open over it.
 -->
 <script lang="ts" module>
@@ -56,6 +57,7 @@
 	const onTies = $derived(tieLayerOf(layer) !== null);
 	const onDays = $derived(layer === 'day');
 	const onLive = $derived(layer === 'live');
+	const onReplay = $derived(layer === 'replay');
 
 	const titleId = $props.id();
 
@@ -262,6 +264,30 @@
 						onclick={() => switchLayer(onLive ? '' : 'live')}
 					>
 						{onLive ? `Back to ${sample.link.many} on the map` : 'Listen as it happens'}
+					</button>
+				</p>
+			</section>
+
+			<section class="nx-dialog-part">
+				<header>
+					<h3>The past week</h3>
+					<span class="mono">From the cluster’s database</span>
+				</header>
+				<p>
+					The replay layer plays back the same interactions from the week before you open it, read
+					an hour at a time from the database, with a bar under the map to drag or play at a minute,
+					5 minutes or 15 minutes a second. The bar draws how many members were active every five
+					minutes (that count began at 06:30 UTC on 19 December 2026) and marks any stretch the
+					database missed. Blocks are left out here too.
+				</p>
+				<p>
+					<button
+						type="button"
+						class="btn"
+						data-size="small"
+						onclick={() => switchLayer(onReplay ? '' : 'replay')}
+					>
+						{onReplay ? `Back to ${sample.link.many} on the map` : 'Replay the past week'}
 					</button>
 				</p>
 			</section>

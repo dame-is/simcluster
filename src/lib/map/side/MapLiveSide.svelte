@@ -171,7 +171,9 @@
 						label={kindName(k)}
 						count={counts.kinds[k]}
 						of={topKind}
-						note={picked ? undefined : `${fmt(off[k])} more with accounts not on the map`}
+						note={picked || !off[k]
+							? undefined
+							: `${fmt(off[k])} more with accounts not on the map`}
 						pressed={choice === k}
 						onclick={() => onKind(choice === k ? 'all' : k)}
 					/>
