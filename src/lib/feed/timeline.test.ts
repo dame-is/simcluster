@@ -106,6 +106,40 @@ describe('readMessage', () => {
 		expect(read.change?.at).toBe(Date.parse(base.time));
 	});
 
+	it('leaves out posts and reposts dated more than a day before they arrived', () => {
+		const post = (createdAt: string) =>
+			readMessage(
+				message({
+					...base,
+					operation: 'create',
+					collection: 'app.bsky.feed.post',
+					rkey: '3k1',
+					record: { text: 'an old one, sent again', createdAt }
+				})
+			);
+		expect(post('2023-01-19T05:18:06.910Z').change).toBeNull();
+		expect(post('2026-12-19T04:59:00.000Z').change).toBeNull();
+		// A few hours late (made offline, say) still counts, at its own date.
+		expect(post('2026-12-19T23:00:00.000Z').change?.at).toBe(
+			Date.parse('2026-12-19T23:00:00.000Z')
+		);
+		const repost = readMessage(
+			message({
+				...base,
+				operation: 'create',
+				collection: 'app.bsky.feed.repost',
+				rkey: '3k9',
+				record: {
+					subject: { uri: `at://${A}/app.bsky.feed.post/3k1`, cid: 'c' },
+					createdAt: '2024-05-01T00:00:00.000Z'
+				}
+			})
+		);
+		expect(repost.change).toBeNull();
+		// The stream's place is still read, so the cursor moves on past them.
+		expect(repost.seq).toBe(42);
+	});
+
 	it('reads a delete, and Jetstream’s notes about the stream', () => {
 		const gone = readMessage(
 			message({ ...base, operation: 'delete', collection: 'app.bsky.feed.post', rkey: '3k1' })

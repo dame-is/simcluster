@@ -31,6 +31,8 @@ with `jetstream.us-west.bsky.network` as the other host. Each message is a commi
 
 **Coming and going.** Leaving the room keeps the stream open for a minute, so opening a thread and coming back doesn't start over. A hidden tab lets go of its sockets after a minute and picks up from its cursors when it is shown again. A dropped socket reconnects with a growing wait, and every second failure in a row it tries the other host.
 
+**Old posts sent again.** A post or repost dated more than a day before Jetstream saw it is left out. While building this, one account's 3,779 posts, going back to January 2023, came through again in a single second (an imported archive or a moved repo, most likely; the stream doesn't say which), and they filled the counts beside the feed. A post that is a few hours late, made offline say, still shows, at its own date. The rule is `OLD_MS` in `src/lib/feed/timeline.ts`.
+
 **Deletes.** A post or repost deleted while the room is open disappears from it, and stays gone if a later replay brings the original back.
 
 The code that keeps the posts, reposts and deletes in order, and decides what is shown, is pure and tested: `src/lib/feed/timeline.ts`.

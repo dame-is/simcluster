@@ -242,17 +242,26 @@
 		min-width: 0;
 	}
 
+	/*
+	 * Who wrote it, in two lines beside the picture: the name, with their
+	 * label and community and how long ago, and under it their handle, whole
+	 * wherever it fits. The two lines stand about as tall as the picture.
+	 */
 	.by {
-		display: flex;
-		gap: 0 8px;
+		display: grid;
+		grid-template-columns: minmax(0, max-content) auto minmax(0, 1fr) auto;
+		grid-template-areas:
+			'name where . time'
+			'handle handle handle handle';
+		column-gap: 8px;
+		row-gap: 2px;
 		align-items: baseline;
 		min-width: 0;
 		line-height: 1.3;
 	}
 
 	.name {
-		flex: none;
-		max-width: 60%;
+		grid-area: name;
 		overflow: hidden;
 		font-weight: 650;
 		color: var(--text-primary);
@@ -266,10 +275,10 @@
 	}
 
 	.handle {
-		flex: 0 1 auto;
+		grid-area: handle;
 		min-width: 0;
 		overflow: hidden;
-		font-size: calc(0.82rem * var(--mono-scale));
+		font-size: calc(0.86rem * var(--mono-scale));
 		color: var(--text-tertiary);
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -277,7 +286,7 @@
 
 	.where {
 		display: inline-flex;
-		flex: none;
+		grid-area: where;
 		gap: 4px;
 		align-items: center;
 		align-self: center;
@@ -301,8 +310,8 @@
 	}
 
 	.time {
-		flex: none;
-		margin-left: auto;
+		grid-area: time;
+		justify-self: end;
 		font-size: calc(0.8rem * var(--mono-scale));
 		color: var(--text-tertiary);
 		text-decoration: none;
@@ -315,7 +324,7 @@
 	}
 
 	.text {
-		margin-top: 4px;
+		margin-top: 6px;
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 	}
@@ -348,12 +357,6 @@
 	/* Global, so it reaches the buttons and the reply box, which are other components. */
 	.post[data-variant='focus'] .main > :global(:not(.by)) {
 		grid-column: 1 / -1;
-	}
-
-	.post[data-variant='focus'] .by {
-		flex-direction: column;
-		gap: 2px;
-		align-items: flex-start;
 	}
 
 	.post[data-variant='focus'] .name,
@@ -429,10 +432,6 @@
 
 		.context {
 			margin-left: 52px;
-		}
-
-		.name {
-			max-width: 50%;
 		}
 	}
 </style>
