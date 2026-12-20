@@ -5,6 +5,7 @@
 	import { store } from '#lib/data/store.svelte.ts';
 	import { ROOMS, roomForPath } from '#lib/rooms.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
+	import Logo from './Logo.svelte';
 	import NameForm from './NameForm.svelte';
 
 	const here = $derived(roomForPath(page.url.pathname));
@@ -31,21 +32,7 @@
 
 <header class="site">
 	<a class="brand" href={resolve('/')} aria-label="simcluster, the floor">
-		<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
-			<rect
-				x="1.5"
-				y="1.5"
-				width="21"
-				height="21"
-				rx="2"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="1.5"
-			/>
-			<circle cx="8" cy="9" r="2.6" fill="var(--room-chat)" />
-			<circle cx="16" cy="8" r="2" fill="var(--room-forum)" />
-			<circle cx="13" cy="16" r="3" fill="var(--room-arcade)" />
-		</svg>
+		<Logo />
 		<span class="display">simcluster</span>
 	</a>
 
@@ -207,8 +194,11 @@
 		text-decoration: none;
 	}
 
-	.brand svg {
-		flex: none;
+	/* On a phone the name shares its row with the buttons, so the mark gives a little back. */
+	@media (max-width: 760px) {
+		.brand {
+			--logo-size: 24px;
+		}
 	}
 
 	nav {
