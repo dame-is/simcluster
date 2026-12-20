@@ -1,11 +1,20 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { select, zoom as zoomBehavior, zoomIdentity, type ZoomBehavior } from 'd3';
 	import { access, locked } from '#lib/atproto/access.svelte.ts';
 	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
-	import { CELL, FLOOR, roomById, ROOMS, subroomsOf, type Room, type RoomId } from '#lib/rooms.ts';
+	import {
+		CELL,
+		FLOOR,
+		roomById,
+		roomForPath,
+		ROOMS,
+		subroomsOf,
+		type Room,
+		type RoomId
+	} from '#lib/rooms.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { rise, swap } from '#lib/ui/motion.ts';
 	import { display } from '#lib/ui/screen.svelte.ts';
@@ -13,14 +22,15 @@
 	import Around from './Around.svelte';
 	import Centre from './Centre.svelte';
 	import {
-		arrangementFor,
 		beside,
 		boxOf,
 		focus,
 		frame,
 		hallSpots,
 		inset,
+		near,
 		onScreen,
+		READABLE,
 		type Box,
 		type Insets,
 		type Transform
@@ -37,6 +47,14 @@
 	 * zoom on the left and who is around on the right. It pans by dragging and
 	 * zooms by wheel, pinch or the buttons (d3-zoom, as the Map room does).
 	 *
+	 * There is one floor, and how much of it a window opens on depends on the
+	 * window. One that can show the whole floor at a size that can be read
+	 * does. One that cannot, a phone's, opens on the floor's heart: the mark
+	 * and the rooms round it, large enough to read and press, with the rooms
+	 * either side running off the screen's edges. The rest is a drag away, and
+	 * Fit all draws back to the whole of it. Someone who comes out of a room
+	 * in a window like that finds themselves beside the room.
+	 *
 	 * Whatever is picked is described in a card that stands beside it and
 	 * goes where it goes. The floor is fitted, and a picked room centred, in
 	 * what the tools and the card leave clear. What the card says changes
@@ -44,7 +62,8 @@
 	 *
 	 * On a phone the floor is under the site's dock, and the card is a sheet
 	 * that comes up over its foot when there is something to say: a room or a
-	 * person was picked, or the visitor is not in the group yet. In a wide
+	 * person was picked, or the visitor is not in the group yet. Putting the
+	 * room down leaves the window beside it. In a wide
 	 * window someone who is not in the group is told so in the corner where a
 	 * member has who is around.
 	 */
@@ -71,24 +90,42 @@
 	let box: HTMLDivElement | undefined;
 	let lower: HTMLDivElement | undefined;
 	let zoom: ZoomBehavior<HTMLDivElement, unknown> | undefined;
-	// Whether the window is still where Fit put it: then a resize fits again.
-	let fitted = $state(true);
-	// Whether it was, before a room was picked: then putting the room down fits it again.
-	let wasFitted = false;
-	// Where Fit last put the window, so a fit that is already under way is not started again.
-	let fitAt: Transform | null = null;
+	/**
+	 * Which of its two set views the window is in, until something moves it:
+	 * `home`, the one it opens on, or `whole`, where Fit all puts it. In a
+	 * window that can show the whole floor the two are the same. While it is
+	 * in one, a resize sets it there again.
+	 */
+	let placed = $state<'home' | 'whole' | null>('home');
+	// Which it was in before something was picked: putting that down goes back to it.
+	let wasPlaced: 'home' | 'whole' | null = null;
+	// Where the window was last set, so a move that is already under way is not started again.
+	let placedAt: Transform | null = null;
+	/**
+	 * What the window opens round, where it shows only part of the floor: the
+	 * room someone has just come out of, or whatever they last put down. With
+	 * neither, the floor's heart.
+	 */
+	let about = $state<Box | null>(null);
 
 	const ready = $derived(size.w > 0 && size.h > 0);
-	const arrangement = $derived(arrangementFor(size.w, size.h));
-	const floor = $derived(FLOOR[arrangement]);
-	const whole = $derived({ x: 0, y: 0, w: floor.cols * CELL, h: floor.rows * CELL });
-	// Fitted without half of the clear cell round it: the tools it is fitted between keep it off the window's edges already.
-	const fit = $derived(frame(inset(whole, CELL / 2), Math.max(size.w, 1), size.h, 0, covered));
+	const whole: Box = { x: 0, y: 0, w: FLOOR.cols * CELL, h: FLOOR.rows * CELL };
+	// The floor without half of the clear cell round it: the tools it is set between keep it off the window's edges already.
+	const rooms = inset(whole, CELL / 2);
+	const heart = boxOf(FLOOR.heart);
+	const fit = $derived(frame(rooms, Math.max(size.w, 1), size.h, 0, covered));
+	/** Whether the window is too small to show the whole floor at a size that can be read. */
+	const snug = $derived(fit.k < READABLE);
+	const home = $derived(
+		snug ? near(rooms, heart, about ?? heart, Math.max(size.w, 1), size.h, covered) : fit
+	);
+	/** Whether the whole floor is what the window is set on. */
+	const allSeen = $derived(placed === 'whole' || (placed === 'home' && !snug));
 	const minK = $derived(Math.min(fit.k * MIN_ZOOM, MAX_ZOOM));
 
 	const people = $derived(presence.people);
 	const hall = $derived(people.filter((p) => p.place === 'floor'));
-	const spots = $derived(hallSpots(floor.halls, hall.length));
+	const spots = $derived(hallSpots(FLOOR.halls, hall.length));
 
 	const pickedRoom = $derived(ROOMS.find((r) => r.id === roomId) ?? null);
 	const pickedPerson = $derived(people.find((p) => p.key === personKey) ?? null);
@@ -102,14 +139,14 @@
 	/** Where a person is on the floor: the room they are in, or where they stand in the halls. */
 	function placeOf(person: Person): Box | null {
 		const room = roomById(person.place);
-		if (room) return boxOf(room[arrangement]);
+		if (room) return boxOf(room.cells);
 		const spot = spots[hall.findIndex((p) => p.key === person.key)];
 		return spot ? { x: spot.x - 30, y: spot.y - 15, w: 60, h: 48 } : null;
 	}
 
 	/** What is picked, as a rectangle of the floor. */
 	const thing = $derived(
-		pickedRoom ? boxOf(pickedRoom[arrangement]) : pickedPerson ? placeOf(pickedPerson) : null
+		pickedRoom ? boxOf(pickedRoom.cells) : pickedPerson ? placeOf(pickedPerson) : null
 	);
 	/** In a wide window, where the card stands: beside the thing, wherever the floor has been moved to. */
 	const card = $derived(
@@ -184,7 +221,7 @@
 			.filter((event: Event) => !(event as MouseEvent).button)
 			.on('zoom', (event) => {
 				const { k, x, y } = event.transform;
-				if (event.sourceEvent) fitted = false;
+				if (event.sourceEvent) placed = null;
 				t = { k, x, y };
 			});
 		// A double click is two picks, not a zoom.
@@ -203,7 +240,7 @@
 			if (!dx && !dy) return;
 			node.scrollLeft = node.scrollTop = 0;
 			if (!zoom || moving) return;
-			fitted = false;
+			placed = null;
 			select(node).call(zoom.translateBy, -dx / t.k, -dy / t.k);
 		};
 		node.addEventListener('scroll', unscroll);
@@ -215,7 +252,7 @@
 		};
 	}
 
-	// The window or the arrangement changed: the limits follow, and a floor still fitted is fitted again.
+	// The window changed, or what it opens round did: the limits follow, and a window still in one of its set views is set there again.
 	$effect(() => {
 		if (!zoom || !ready) return;
 		zoom
@@ -228,40 +265,60 @@
 				[-whole.w * 0.5, -whole.h * 0.5],
 				[whole.w * 1.5, whole.h * 1.5]
 			]);
-		const to = fit;
+		const to = placed === 'whole' ? fit : placed === 'home' ? home : null;
 		untrack(() => {
-			if (!fitted || (fitAt && fitAt.k === to.k && fitAt.x === to.x && fitAt.y === to.y)) return;
-			fitAt = to;
+			if (!to) return;
+			if (placedAt && placedAt.k === to.k && placedAt.x === to.x && placedAt.y === to.y) return;
+			placedAt = to;
 			moveTo(to);
 		});
 	});
 
+	/**
+	 * Coming out of a room, a window that shows part of the floor opens beside
+	 * that room: it is where the person was, and its tile is what the page
+	 * they left closes onto (src/lib/ui/travel.ts).
+	 */
+	afterNavigate(({ from }) => {
+		const room = from && roomForPath(from.url.pathname);
+		if (room && placed === 'home') about = boxOf(room.cells);
+	});
+
+	/** Set the window in one of its two views. */
+	function place(which: 'home' | 'whole', ms = 0) {
+		placed = which;
+		placedAt = which === 'whole' ? fit : home;
+		moveTo(placedAt, ms);
+	}
+
 	function zoomBy(factor: number) {
 		if (!box || !zoom) return;
-		fitted = false;
+		placed = null;
 		if (still()) select(box).call(zoom.scaleBy, factor);
 		else select(box).transition().duration(160).call(zoom.scaleBy, factor);
 	}
 
-	function fitAll() {
-		fitted = true;
-		fitAt = fit;
-		moveTo(fit, 380);
+	const fitAll = () => place('whole', 380);
+
+	/** Back in from the whole floor, to the middle of it, in a window that opens on a part. */
+	function comeIn() {
+		about = null;
+		place('home', 380);
 	}
 
 	async function pickRoom(room: Room) {
 		if (roomId === room.id) return enter(room);
-		if (!picked) wasFitted = fitted;
+		if (!picked) wasPlaced = placed;
 		roomId = room.id;
 		personKey = null;
-		fitted = false;
+		placed = null;
 		// On a phone the sheet is over the floor by now: the room goes to the middle of what it leaves.
 		await tick();
-		moveTo(focus(boxOf(room[arrangement]), size.w, size.h, t, 0.56, MAX_ZOOM, around()), 420);
+		moveTo(focus(boxOf(room.cells), size.w, size.h, t, 0.56, MAX_ZOOM, around()), 420);
 	}
 
 	async function pickPerson(person: Person) {
-		if (!picked) wasFitted = fitted;
+		if (!picked) wasPlaced = placed;
 		personKey = person.key;
 		roomId = null;
 		// Where they are is brought into view, at the zoom the floor is at, if it is not in view already.
@@ -276,22 +333,30 @@
 			seen.x + seen.w <= size.w - (clear.right ?? 0) &&
 			seen.y + seen.h <= size.h - clear.bottom;
 		if (inView) return;
-		fitted = false;
+		placed = null;
 		moveTo(focus(where, size.w, size.h, t, 0.56, t.k, clear), 420);
 	}
 
-	/** Put down what was picked, and go back to the whole floor if that is where the pick started. */
+	/**
+	 * Put down what was picked. If the pick started from one of the window's
+	 * set views, it goes back to one: the view it started from, where the
+	 * window shows the whole floor, and otherwise the view it opens on, moved
+	 * to stand by what was put down. The whole floor on a phone is for finding
+	 * a room, and by then the room has been found.
+	 */
 	function clear() {
 		if (!picked) return;
+		const was = thing;
+		const back = wasPlaced;
 		roomId = personKey = null;
-		if (wasFitted && !fitted) {
-			// Once the sheet has gone, so the floor is fitted to the screen it leaves.
-			void tick().then(() => {
-				covered = coveredNow();
-				fitAll();
-			});
-		}
-		wasFitted = false;
+		wasPlaced = null;
+		if (!back || placed) return;
+		// Once the sheet has gone, so the floor is set in the screen it leaves.
+		void tick().then(() => {
+			covered = coveredNow();
+			if (snug) about = was;
+			place(snug ? 'home' : back, 380);
+		});
 	}
 
 	/**
@@ -305,7 +370,7 @@
 		entering = room.id;
 		roomId = room.id;
 		personKey = null;
-		moveTo(frame(boxOf(room[arrangement]), size.w, size.h), 340, () => goto(resolve(room.path)));
+		moveTo(frame(boxOf(room.cells), size.w, size.h), 340, () => goto(resolve(room.path)));
 	}
 
 	/** The floor's own keys work from the card too, so Escape closes it wherever the focus is. */
@@ -325,15 +390,11 @@
 		};
 		if (pan[event.key]) {
 			event.preventDefault();
-			fitted = false;
+			placed = null;
 			select(box).call(zoom.translateBy, ...pan[event.key]);
 		} else if (event.key === '+' || event.key === '=') zoomBy(1.25);
 		else if (event.key === '-') zoomBy(0.8);
-		else if (event.key === '0') {
-			fitted = true;
-			fitAt = fit;
-			moveTo(fit);
-		}
+		else if (event.key === '0') place('whole');
 	}
 
 	// The finer lines thin out as the cells get small, so a zoomed-out floor is not a grey mat.
@@ -369,6 +430,7 @@
 		style:--gx="{t.x}px"
 		style:--gy="{t.y}px"
 		style:--fine={fine}
+		style:--home-k={home.k}
 		{onkeydown}
 		{@attach viewport}
 	>
@@ -383,13 +445,13 @@
 				if (event.target === event.currentTarget) clear();
 			}}
 		>
-			<Centre cells={floor.centre} />
+			<Centre cells={FLOOR.centre} />
 
 			{#each ROOMS as room (room.id)}
 				<div class="slot" data-entering={entering === room.id ? '' : undefined}>
 					<RoomTile
 						{room}
-						cells={room[arrangement]}
+						cells={room.cells}
 						people={people.filter((p) => p.place === room.id)}
 						picked={pickedRoom?.id === room.id}
 						locked={locked(room)}
@@ -440,11 +502,11 @@
 	<!--
 	  The floor's own tools, over its foot. In a wide window: the zoom in one
 	  corner, and in the other who is around, or a word to someone who is not
-	  in the group. On a phone: a stack, the way back to the whole floor over
-	  the sheet.
+	  in the group. On a phone: the sheet, and over it one button, out to the
+	  whole floor or back in from it.
 	-->
 	<div class="lower" {@attach lowerPart}>
-		<div class="controls" role="group" aria-label="Zoom" data-fitted={fitted || undefined}>
+		<div class="controls" role="group" aria-label="Zoom" data-home={placed === 'home' || undefined}>
 			<button
 				class="btn step"
 				data-size="small"
@@ -465,7 +527,11 @@
 			>
 				+
 			</button>
-			<button class="btn" data-size="small" type="button" onclick={fitAll}>Fit all</button>
+			{#if display.phone && allSeen}
+				<button class="btn" data-size="small" type="button" onclick={comeIn}>Zoom in</button>
+			{:else}
+				<button class="btn" data-size="small" type="button" onclick={fitAll}>Fit all</button>
+			{/if}
 		</div>
 
 		{#if display.phone}
@@ -538,6 +604,13 @@
 		top: 0;
 		left: 0;
 		transform-origin: 0 0;
+		/*
+		 * The tiles' small print is written larger where the floor opens small,
+		 * so that on the screen it is as large in a phone as in a wide window.
+		 * It goes by the size the floor opens at, not the size it is at now, so
+		 * nothing is set again while the floor is being zoomed.
+		 */
+		--status-size: clamp(14px, 11px / var(--home-k, 1), 21px);
 	}
 
 	.slot {
@@ -699,15 +772,10 @@
 
 	/*
 	 * A phone: the floor is the screen. Over its foot, from the bottom up:
-	 * the room left for the dock, the sheet when there is one, and a way back
-	 * to the whole floor once it has been moved.
+	 * the room left for the dock, the sheet when there is one, and a button
+	 * once the floor has been moved.
 	 */
 	@media (max-width: 760px) {
-		/* The whole floor on a phone is drawn under full size, so the tiles' small print starts larger. */
-		.world {
-			--status-size: 18px;
-		}
-
 		.lower {
 			flex-direction: column;
 			align-items: flex-start;
@@ -716,9 +784,20 @@
 			padding: 0 var(--dock-gap) calc(var(--dock-space) + 2px);
 		}
 
-		/* Two fingers zoom a phone's floor; the one button left brings the whole of it back. */
+		/*
+		 * Two fingers zoom a phone's floor, so one button is left, and only once
+		 * the floor has been moved from where it opened. It stands over the
+		 * lower part and is no part of its height: the floor is not set again
+		 * as the button comes and goes.
+		 */
+		.controls {
+			position: absolute;
+			bottom: calc(100% + 8px);
+			left: var(--dock-gap);
+		}
+
 		.controls .step,
-		.controls[data-fitted] {
+		.controls[data-home] {
 			display: none;
 		}
 

@@ -196,13 +196,8 @@
 		{/if}
 	</section>
 {:else if now.kind === 'out'}
-	{#if display.phone}
-		<!-- The dock under this has the button that signs in. -->
-		<div class="head">
-			<h2 class="display">{SITE_NAME}</h2>
-		</div>
-		<p>{SITE_LINE}</p>
-	{/if}
+	<!-- A phone's sheet says what the place is. The mark over it has its name, and the dock under it the button that signs in. -->
+	{#if display.phone}<p>{SITE_LINE}</p>{/if}
 	<p class={['small', display.phone && 'muted']}>
 		{whoGetsIn(groupName)}
 		<a href={resolve('/about')}>What is the simcluster?</a>

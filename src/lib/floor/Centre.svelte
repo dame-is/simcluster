@@ -67,8 +67,8 @@
 
 	/*
 	 * Everything inside the tile is sized as a share of the tile, so the mark
-	 * and its name keep their proportions at any zoom and in either
-	 * arrangement. Those lengths have to be set on what is inside it: on the
+	 * and its name keep their proportions whatever size the square is. Those
+	 * lengths have to be set on what is inside it: on the
 	 * tile itself they would be measured against the window, which is how the
 	 * name once stood 45px under the mark instead of 7.
 	 *

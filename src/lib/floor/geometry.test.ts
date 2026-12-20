@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { CELL } from '#lib/rooms.ts';
+import { CELL, FLOOR, ROOMS } from '#lib/rooms.ts';
 import {
-	arrangementFor,
 	beside,
 	boxOf,
 	focus,
 	frame,
 	hallSpots,
 	inset,
-	onScreen
+	near,
+	onScreen,
+	READABLE
 } from './geometry.ts';
 
 describe('boxOf', () => {
@@ -170,12 +171,80 @@ describe('beside', () => {
 	});
 });
 
-describe('arrangementFor', () => {
-	it('stacks the rooms for a tall window', () => {
-		expect(arrangementFor(390, 700)).toBe('tall');
-		expect(arrangementFor(1440, 800)).toBe('wide');
-		expect(arrangementFor(800, 800)).toBe('wide');
-		expect(arrangementFor(0, 0)).toBe('wide');
+describe('near', () => {
+	// The floor as the page hands it over: without half of the clear cell round the rooms.
+	const floor = inset({ x: 0, y: 0, w: FLOOR.cols * CELL, h: FLOOR.rows * CELL }, CELL / 2);
+	const heart = boxOf(FLOOR.heart);
+	const room = (id: string) => boxOf(ROOMS.find((r) => r.id === id)!.cells);
+	/** What part of the floor a window shows, in cells, under a transform. */
+	const seen = (t: { k: number; x: number; y: number }, width: number, height: number) => ({
+		left: -t.x / t.k / CELL,
+		right: (width - t.x) / t.k / CELL,
+		top: -t.y / t.k / CELL,
+		bottom: (height - t.y) / t.k / CELL
+	});
+
+	it('opens a phone on the heart: as wide as the screen, the mark in the middle', () => {
+		const t = near(floor, heart, heart, 390, 844, { top: 0, bottom: 76 });
+		expect(t.k).toBeCloseTo(390 / heart.w);
+		const view = seen(t, 390, 844);
+		expect(view.left).toBeCloseTo(FLOOR.heart.x);
+		expect(view.right).toBeCloseTo(FLOOR.heart.x + FLOOR.heart.w);
+		// The floor is shorter than the screen at that size, and stands in the middle of what is clear.
+		const above = t.y + floor.y * t.k;
+		const below = 844 - 76 - (t.y + (floor.y + floor.h) * t.k);
+		expect(above).toBeCloseTo(below);
+		expect(above).toBeGreaterThan(0);
+	});
+
+	it('shows the same part of the floor on a narrow phone and a wide one', () => {
+		for (const [width, height] of [
+			[360, 740],
+			[390, 844],
+			[430, 932]
+		]) {
+			const view = seen(near(floor, heart, heart, width, height, { top: 0, bottom: 76 }), width, 0);
+			expect(view.left).toBeCloseTo(FLOOR.heart.x);
+			expect(view.right).toBeCloseTo(FLOOR.heart.x + FLOOR.heart.w);
+		}
+	});
+
+	it('draws the floor smaller for a short screen, so the heart is still whole', () => {
+		const t = near(floor, heart, heart, 320, 568, { top: 0, bottom: 76 });
+		expect(t.k).toBeCloseTo((568 - 76) / heart.h);
+		const view = seen(t, 320, 568 - 76);
+		expect(view.top).toBeCloseTo(FLOOR.heart.y);
+		expect(view.bottom).toBeCloseTo(FLOOR.heart.y + FLOOR.heart.h);
+	});
+
+	it('never draws it smaller than can be read, or larger than life', () => {
+		// A phone on its side: too short for the heart at any size that can be read.
+		expect(near(floor, heart, heart, 844, 390, { top: 56, bottom: 46 }).k).toBe(READABLE);
+		// A tall, fairly wide window: the heart would fit at more than full size.
+		expect(near(floor, heart, heart, 740, 1400).k).toBe(1);
+	});
+
+	it('opens beside the room someone has come out of', () => {
+		const lab = room('lab');
+		const t = near(floor, heart, lab, 390, 844, { top: 0, bottom: 76 });
+		expect(lab.x * t.k + t.x + (lab.w * t.k) / 2).toBeCloseTo(195);
+		// At the same size as it opens on the heart.
+		expect(t.k).toBe(near(floor, heart, heart, 390, 844, { top: 0, bottom: 76 }).k);
+	});
+
+	it('stops at the floor’s edge', () => {
+		const chat = near(floor, heart, room('chat'), 390, 844, { top: 0, bottom: 76 });
+		expect(seen(chat, 390, 844).left).toBeCloseTo(0.5);
+		const directory = near(floor, heart, room('directory'), 390, 844, { top: 0, bottom: 76 });
+		expect(seen(directory, 390, 844).right).toBeCloseTo(FLOOR.cols - 0.5);
+	});
+
+	it('keeps clear of what covers the window', () => {
+		const t = near(floor, heart, heart, 390, 844, { top: 50, bottom: 400 });
+		// What is clear is 394 tall: the floor is drawn to fit it, and sits in it.
+		expect(t.k).toBe(READABLE);
+		const mark = boxOf(FLOOR.centre);
+		expect(mark.y * t.k + t.y + (mark.h * t.k) / 2).toBeCloseTo(50 + 394 / 2);
 	});
 });
 

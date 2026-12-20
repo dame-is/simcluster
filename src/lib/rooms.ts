@@ -4,18 +4,16 @@
  *
  * A room's place is a rectangle on the floor's grid, in cells: every room is
  * the same shape and they differ only in size. The middle of the floor is
- * not a room. It is the site's mark, in a square of its own (CENTRE below),
- * with the rooms set round it and the halls on either side of it, so the
+ * not a room. It is the site's mark, in a square of its own (FLOOR below),
+ * with the rooms set round it and the halls above and below it, so the
  * people who are between rooms stand by the mark.
  *
- * There are two arrangements. The wide one sets the rooms round the mark
- * like the sails of a windmill, with the feed down one side. The tall one is
- * for a phone: the rooms two abreast and three cells high, the mark between
- * the third pair and the fourth, and the whiteboard and Landmarks at the
- * foot, taller, so the whole floor fits a phone's screen at a size that can
- * be read and pressed without zooming first. Add a room here and it shows up
- * on the floor and in the lists of places; it still needs its page under
- * src/routes/.
+ * There is one floor, for every window. The rooms are set round the mark
+ * like the sails of a windmill, with the feed down one side. A window wide
+ * enough shows the whole of it. A phone shows the part round the mark, at a
+ * size that can be read and pressed, and the rest is a drag away
+ * (src/lib/floor/Floor.svelte). Add a room here and it shows up on the floor
+ * and in the lists of places; it still needs its page under src/routes/.
  *
  * One room has rooms inside it: Landmarks, which holds the cluster's own
  * institutions (SUBROOMS below). They are drawn inside its tile on the floor
@@ -50,8 +48,8 @@ export type Room = {
 	on: string;
 	/** Whether what people do here is kept in the group’s rooms space (the Feed, Map, Directory and Landmarks read public data instead). */
 	keeps: boolean;
-	wide: Cells;
-	tall: Cells;
+	/** Where it is on the floor. */
+	cells: Cells;
 };
 
 export const ROOMS: Room[] = [
@@ -64,8 +62,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-chat)',
 		on: 'var(--on-room-chat)',
 		keeps: true,
-		wide: { x: 1, y: 1, w: 10, h: 5 },
-		tall: { x: 8, y: 1, w: 5, h: 3 }
+		cells: { x: 1, y: 1, w: 10, h: 5 }
 	},
 	{
 		id: 'feed',
@@ -77,8 +74,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-feed)',
 		on: 'var(--on-room-feed)',
 		keeps: false,
-		wide: { x: 1, y: 7, w: 6, h: 14 },
-		tall: { x: 1, y: 1, w: 6, h: 3 }
+		cells: { x: 1, y: 7, w: 6, h: 14 }
 	},
 	{
 		id: 'forum',
@@ -89,8 +85,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-forum)',
 		on: 'var(--on-room-forum)',
 		keeps: true,
-		wide: { x: 12, y: 1, w: 9, h: 5 },
-		tall: { x: 1, y: 5, w: 6, h: 3 }
+		cells: { x: 12, y: 1, w: 9, h: 5 }
 	},
 	{
 		id: 'map',
@@ -101,8 +96,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-map)',
 		on: 'var(--on-room-map)',
 		keeps: false,
-		wide: { x: 22, y: 1, w: 13, h: 8 },
-		tall: { x: 8, y: 5, w: 5, h: 3 }
+		cells: { x: 22, y: 1, w: 13, h: 8 }
 	},
 	{
 		id: 'lab',
@@ -114,8 +108,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-lab)',
 		on: 'var(--on-room-lab)',
 		keeps: true,
-		wide: { x: 22, y: 10, w: 6, h: 5 },
-		tall: { x: 1, y: 9, w: 6, h: 3 }
+		cells: { x: 22, y: 10, w: 6, h: 5 }
 	},
 	{
 		id: 'arcade',
@@ -126,8 +119,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-arcade)',
 		on: 'var(--on-room-arcade)',
 		keeps: true,
-		wide: { x: 8, y: 7, w: 6, h: 7 },
-		tall: { x: 8, y: 9, w: 5, h: 3 }
+		cells: { x: 8, y: 7, w: 6, h: 7 }
 	},
 	{
 		id: 'icebreakers',
@@ -138,8 +130,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-icebreakers)',
 		on: 'var(--on-room-icebreakers)',
 		keeps: true,
-		wide: { x: 8, y: 15, w: 6, h: 6 },
-		tall: { x: 1, y: 18, w: 6, h: 3 }
+		cells: { x: 8, y: 15, w: 6, h: 6 }
 	},
 	{
 		id: 'directory',
@@ -150,8 +141,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-directory)',
 		on: 'var(--on-room-directory)',
 		keeps: false,
-		wide: { x: 29, y: 10, w: 6, h: 5 },
-		tall: { x: 8, y: 18, w: 5, h: 3 }
+		cells: { x: 29, y: 10, w: 6, h: 5 }
 	},
 	{
 		id: 'whiteboard',
@@ -162,8 +152,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-whiteboard)',
 		on: 'var(--on-room-whiteboard)',
 		keeps: true,
-		wide: { x: 15, y: 16, w: 9, h: 5 },
-		tall: { x: 1, y: 22, w: 6, h: 6 }
+		cells: { x: 15, y: 16, w: 9, h: 5 }
 	},
 	{
 		id: 'landmarks',
@@ -175,8 +164,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-landmarks)',
 		on: 'var(--on-room-landmarks)',
 		keeps: false,
-		wide: { x: 25, y: 16, w: 10, h: 5 },
-		tall: { x: 8, y: 22, w: 5, h: 6 }
+		cells: { x: 25, y: 16, w: 10, h: 5 }
 	}
 ];
 
@@ -272,39 +260,31 @@ export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>([
 ]);
 
 /**
- * The floor for each arrangement: its size in cells, a clear cell all round
- * the rooms, the square in the middle where the site's mark stands, and the
- * halls, the open strips beside the mark where the people who are between
- * rooms stand. On the wide floor the halls are above the mark and below it;
- * on the tall one they are either side of it, two deep.
+ * The floor: its size in cells, a clear cell all round the rooms, the square
+ * in the middle where the site's mark stands, and the halls, the open strips
+ * above the mark and below it where the people who are between rooms stand.
+ *
+ * Its heart is what a window opens on when it is too small to show the
+ * whole floor at a size that can be read, as a phone's is: the mark, the
+ * rooms above and below it whole, and the near edges of the rooms either
+ * side, which say there is more that way.
  */
-export const FLOOR: Record<
-	'wide' | 'tall',
-	{ cols: number; rows: number; centre: Cells; halls: Cells[] }
-> = {
-	wide: {
-		cols: 36,
-		rows: 22,
-		centre: { x: 15, y: 8, w: 6, h: 6 },
-		halls: [
-			{ x: 15, y: 6, w: 6, h: 2 },
-			{ x: 15, y: 14, w: 6, h: 2 }
-		]
-	},
-	tall: {
-		cols: 14,
-		rows: 29,
-		centre: { x: 5, y: 13, w: 4, h: 4 },
-		halls: [
-			{ x: 1, y: 13, w: 3.5, h: 2 },
-			{ x: 9.5, y: 13, w: 3.5, h: 2 },
-			{ x: 1, y: 15, w: 3.5, h: 2 },
-			{ x: 9.5, y: 15, w: 3.5, h: 2 }
-		]
-	}
+export const FLOOR: {
+	cols: number;
+	rows: number;
+	centre: Cells;
+	halls: Cells[];
+	heart: Cells;
+} = {
+	cols: 36,
+	rows: 22,
+	centre: { x: 15, y: 8, w: 6, h: 6 },
+	halls: [
+		{ x: 15, y: 6, w: 6, h: 2 },
+		{ x: 15, y: 14, w: 6, h: 2 }
+	],
+	heart: { x: 11.5, y: 0.5, w: 13, h: 21 }
 };
-
-export type Arrangement = keyof typeof FLOOR;
 
 /** A cell's side on the floor, in the floor's own units (a screen pixel at 1× zoom). */
 export const CELL = 40;

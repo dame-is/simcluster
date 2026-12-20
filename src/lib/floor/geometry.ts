@@ -90,9 +90,43 @@ export function focus(
 	};
 }
 
-/** Which arrangement suits a window: rooms stacked for a tall one, side by side otherwise. */
-export const arrangementFor = (width: number, height: number): 'wide' | 'tall' =>
-	width > 0 && height > 0 && width / height < 0.85 ? 'tall' : 'wide';
+/**
+ * How small the whole floor can be drawn and still be read. A window that
+ * would have to draw it smaller shows part of it instead (`near`).
+ */
+export const READABLE = 0.5;
+
+/**
+ * The transform for a window too small to show the whole floor at a size
+ * that can be read: part of the floor, drawn so that its `heart` would fit
+ * the window, no smaller than can be read and no larger than life. `about`
+ * is what the window is centred on: the heart itself, or the room someone
+ * has just come out of. Each way, the window stops at the floor's edge,
+ * since there is nothing past it to show; a way the floor is shorter than
+ * the window, it is centred.
+ */
+export function near(
+	floor: Box,
+	heart: Box,
+	about: Box,
+	width: number,
+	height: number,
+	insets: Insets = NONE
+): Transform {
+	const clear = clearOf(width, height, insets);
+	const k = Math.max(READABLE, Math.min(1, clear.w / heart.w, clear.h / heart.h));
+	/** One way: where the clear part of the window starts and how long it is, the same for the floor, and the middle of what it is about. */
+	const along = (start: number, room: number, from: number, length: number, middle: number) => {
+		if (length * k <= room) return start + (room - length * k) / 2 - from * k;
+		const wanted = start + room / 2 - middle * k;
+		return Math.max(start + room - (from + length) * k, Math.min(start - from * k, wanted));
+	};
+	return {
+		k,
+		x: along(clear.left, clear.w, floor.x, floor.w, about.x + about.w / 2),
+		y: along(clear.top, clear.h, floor.y, floor.h, about.y + about.h / 2)
+	};
+}
 
 /** How far apart people stand in a hall, in cells. */
 const STEP = 1.5;
