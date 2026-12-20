@@ -13,19 +13,29 @@
   and spotlit all come in as props: this draws, and keeps only where the
   window is and what the pointer is on.
 
-  With `blocksLayer` the map is on its blocks layer, which is about
-  communities and never about one account: no account's lines, and arrows
-  (`flows`) from the middle of one community to the middle of another, in
-  the colour of the one making the blocks (`flowColors`, or a neutral ink
-  when the dots are coloured by something else), as thick as it blocks the
-  other out of proportion. With a community picked (`pickedGroup`) its arrows run solid
-  where it blocks and dashed where it is blocked. Pointing at a dot lights
-  its community.
+  With `groupsOnly` the map is on a layer about communities and never about
+  one account (the blocks layer, and the day layer): no account's lines or
+  names, and arrows (`flows`) from the middle of one community to the
+  middle of another, in the colour of the one they start from
+  (`flowColors`, or a neutral ink when the dots are coloured by something
+  else), as thick as the layer says (`strength`). On the blocks layer that
+  is how far the one blocks the other out of proportion; on the day layer,
+  its share of the day. With a community picked (`pickedGroup`) its arrows
+  run solid where they leave it and dashed where they reach it. Pointing
+  at a dot lights its community.
 
   With `ties` the map is on one of its interaction layers: `view` is
   `tiesView`'s, the lines are ties drawn in the accent colour in three bands
   by how strong they are, and the picked account's run solid where it gave,
   dashed where it got, and heavier where both did.
+
+  With `marks` the map is on the live layer: each mark is an interaction
+  heard a moment ago, an arc from one account's dot to the other's in the
+  colour of the account that made it, which draws itself in and fades over
+  the seconds the owner keeps it in the list. With reduced motion it neither
+  draws in nor fades: it is there until the owner lets it go. `spokes` false
+  keeps an account's own links from showing when it is pointed at or picked,
+  so on that layer every line is an interaction.
 
   With `plainWheel` false a wheel scrolls the page as usual and zooms only
   with Ctrl or ⌘, which is also what a trackpad pinch sends, and one finger
@@ -36,6 +46,15 @@
 	export type LinksMode = 'near' | 'all' | 'none';
 	export type ZoomState = { atMin: boolean; atMax: boolean };
 	export type MapTip = { title: string; lines: string[]; hint?: string };
+	/** An arrow from one community to another: how wide, 0 to 1, and what it says when pointed at. */
+	export type MapArrow = { from: number; to: number; strength: number; title: string };
+	/**
+	 * An interaction from one account to another, in a colour. Without a
+	 * strength it draws itself in and fades on its own (the live layer); with
+	 * one, from 0 to 1, it stands at that strength and is redrawn as it
+	 * changes (the replay).
+	 */
+	export type MapMark = { key: number; from: number; to: number; color: string; strength?: number };
 
 	/** How far out and in the map goes, as multiples of the zoom that fits it. */
 	const MIN_ZOOM = 0.6;
@@ -56,7 +75,6 @@
 	} from 'd3';
 	import { press, WANDER } from '#lib/floor/press.ts';
 	import { reduceMotion } from '#lib/map/format.ts';
-	import { ratioText, type BlockFlow } from '#lib/map/networkBlocks.ts';
 	import {
 		tieBands,
 		tieWay,
@@ -106,16 +124,19 @@
 		shared: readonly number[];
 		/** With a pair picked that isn't linked: the chain that joins them, ends included. */
 		chain: readonly number[] | null;
-		/** Whether the map is on its blocks layer. */
-		blocksLayer?: boolean;
-		/** There: the arrows between communities, where each community's middle is, its name and colour, and the one picked. */
-		flows?: readonly BlockFlow[] | null;
+		/** Whether the map is on a layer about communities only (blocks, or a day's interactions). */
+		groupsOnly?: boolean;
+		/** There: the arrows between communities, where each community's middle is, its colour, and the one picked. */
+		flows?: readonly MapArrow[] | null;
 		flowCentres?: readonly { x: number; y: number }[] | null;
-		flowNames?: readonly string[];
 		flowColors?: readonly string[];
 		pickedGroup?: number | null;
 		/** The ties of an interaction layer, when they are what the map draws, and which of them get a line. */
 		ties?: Ties | null;
+		/** On the live layer: the interactions just heard. */
+		marks?: readonly MapMark[] | null;
+		/** Whether an account pointed at or picked shows its own links. */
+		spokes?: boolean;
 		tieLines?: TieLines;
 		/** An account pointed at outside the map, in a list beside it. */
 		preview: number;
@@ -142,13 +163,14 @@
 		other,
 		shared,
 		chain,
-		blocksLayer = false,
+		groupsOnly = false,
 		flows = null,
 		flowCentres = null,
-		flowNames = [],
 		flowColors,
 		pickedGroup = null,
 		ties = null,
+		marks = null,
+		spokes: withSpokes = true,
 		tieLines = 'strong',
 		preview,
 		linksMode,
@@ -424,9 +446,9 @@
 	const pointed = $derived(hover >= 0 ? hover : preview < view.ids.length ? preview : -1);
 	const around = $derived(selected < 0 && pointed >= 0 ? pointed : -1);
 	const shown = $derived.by(() => {
-		if (lit || around < 0) return lit;
-		// On the blocks layer a dot stands for its community.
-		if (blocksLayer) {
+		if (lit || around < 0 || !withSpokes) return lit;
+		// On a layer about communities a dot stands for its community.
+		if (groupsOnly) {
 			const c = view.cluster[around];
 			return new Set(view.ids.flatMap((_, i) => (view.cluster[i] === c ? [i] : [])));
 		}
@@ -435,7 +457,7 @@
 
 	const spokes = $derived.by(() => {
 		const hub = selected >= 0 ? selected : around;
-		if (hub < 0 || blocksLayer) return { own: '', both: '' };
+		if (hub < 0 || groupsOnly || !withSpokes) return { own: '', both: '' };
 		if (other < 0) {
 			return {
 				own: linkPath(
@@ -453,11 +475,11 @@
 			])
 		};
 	});
-	// On the blocks layer: an arrow for each flow, bowed to its right so the two ways between
-	// a pair run apart, from near one community's middle to near the other's, in the colour of
-	// the one blocking and as wide on screen as it blocks the other out of proportion, with an
-	// edge of the background round it so it stands clear of its own community's dots. Worked out
-	// at the zoom, so it keeps its size.
+	// On a layer about communities: an arrow for each flow, bowed to its right so the two ways
+	// between a pair run apart, from near one community's middle to near the other's, in the
+	// colour of the one it leaves and as wide on screen as its strength, with an edge of the
+	// background round it so it stands clear of its own community's dots. Worked out at the
+	// zoom, so it keeps its size.
 	const arrows = $derived.by(() => {
 		if (!flows || !flowCentres) return [];
 		return flows.map((f) => {
@@ -478,7 +500,7 @@
 			const s = at(gap);
 			const e = at(1 - gap);
 			const tip = at(1 - gap + 0.01);
-			const w = (0.9 + 1.1 * Math.min(f.ratio, 6)) * px;
+			const w = (0.9 + 6.6 * Math.min(1, Math.max(0, f.strength))) * px;
 			const ux = tip.x - e.x;
 			const uy = tip.y - e.y;
 			const ul = Math.max(1e-9, Math.hypot(ux, uy));
@@ -497,10 +519,37 @@
 				edge: w + 2.6 * px,
 				color: flowColors?.[f.from],
 				way,
-				title: `${flowNames[f.from] ?? ''} blocks ${flowNames[f.to] ?? ''}: ${ratioText(f.ratio, f.n)} the average rate, ${f.n.toLocaleString('en-US')} ${f.n === 1 ? 'block' : 'blocks'}`
+				title: f.title
 			};
 		});
 	});
+	// On the live layer: each mark an arc from one dot to the other, bowed to its right so two
+	// accounts that answer each other draw apart, ending at the edge of the dot it reaches.
+	const markArcs = $derived(
+		(marks ?? []).flatMap((m) => {
+			const ax = view.x[m.from];
+			const ay = view.y[m.from];
+			const bx = view.x[m.to];
+			const by = view.y[m.to];
+			if (ax === undefined || bx === undefined) return [];
+			const dx = bx - ax;
+			const dy = by - ay;
+			const len = Math.max(1e-6, Math.hypot(dx, dy));
+			const cx = (ax + bx) / 2 - (dy / len) * 0.2 * len;
+			const cy = (ay + by) / 2 + (dx / len) * 0.2 * len;
+			return [
+				{
+					key: m.key,
+					d: `M${ax},${ay}Q${cx},${cy} ${bx},${by}`,
+					x: bx,
+					y: by,
+					r: view.r[m.to] * dot + 2.5 * px,
+					color: m.color,
+					strength: m.strength
+				}
+			];
+		})
+	);
 	// On an interaction layer the hub's ties are sorted by which way they run.
 	const tieSpokes = $derived.by(() => {
 		const hub = selected >= 0 ? selected : around;
@@ -529,8 +578,8 @@
 	// never makes one come and go.
 	const zoomStep = $derived(Math.round((t.k / fit.k) * 20) / 20);
 	const names = $derived.by(() => {
-		// The blocks layer names no account, not even the one pointed at.
-		if (!ready || blocksLayer) return [];
+		// A layer about communities names no account, not even the one pointed at.
+		if (!ready || groupsOnly) return [];
 		const first = [selected, other, pointed].filter((p) => p >= 0);
 		const budget = showNames ? labelBudget(zoomStep * fit.k, fit.k) * (shown ? 2 : 1) : 0;
 		return labelPlan(
@@ -549,7 +598,7 @@
 			{ pos: pointed, kind: 'pointed' },
 			{ pos: other, kind: 'other' },
 			{ pos: selected, kind: 'picked' }
-		].filter((ring) => !blocksLayer && ring.pos >= 0 && ring.pos < view.ids.length)
+		].filter((ring) => !groupsOnly && ring.pos >= 0 && ring.pos < view.ids.length)
 	);
 	const joined = (a: number, b: number) =>
 		ties ? tieWay(ties, a, b) !== null : areLinked(view, a, b);
@@ -570,7 +619,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div
 	class="nx-canvas"
-	data-layer={blocksLayer ? 'blocks' : ties ? 'ties' : undefined}
+	data-layer={groupsOnly ? 'groups' : ties ? 'ties' : marks ? 'live' : undefined}
 	data-wheel={plainWheel ? 'zoom' : undefined}
 	data-hover={hover >= 0 ? '' : undefined}
 	tabindex="0"
@@ -688,6 +737,22 @@
 						/>
 					{/each}
 				</g>
+				{#if markArcs.length}
+					<g class="nx-marks" aria-hidden="true">
+						{#each markArcs as mark (mark.key)}
+							<g
+								class="nx-mark"
+								data-still={mark.strength === undefined ? undefined : ''}
+								style:--nx-mark-color={mark.color}
+								style:opacity={mark.strength}
+							>
+								<path d={mark.d} pathLength="1" class="nx-mark-edge" />
+								<path d={mark.d} pathLength="1" class="nx-mark-line" />
+								<circle cx={mark.x} cy={mark.y} r={mark.r} class="nx-mark-end" />
+							</g>
+						{/each}
+					</g>
+				{/if}
 				{#if arrows.length}
 					<g class="nx-flows">
 						{#each arrows as arrow (arrow.key)}

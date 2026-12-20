@@ -511,3 +511,10 @@ export function ratioText(ratio: number, n: number): string {
 	if (ratio < 0.1) return 'under 0.1×';
 	return `${ratio < 10 ? ratio.toFixed(1) : Math.round(ratio)}×`;
 }
+
+/** How wide the map draws a flow's arrow, 0 to 1: wider the further out of proportion, up to 6×. */
+export const blockStrength = (ratio: number) => Math.min(Math.max(ratio, 0), 6) / 6;
+
+/** What a flow's arrow says when pointed at. */
+export const blockFlowTitle = (f: BlockFlow, names: readonly string[]) =>
+	`${names[f.from] ?? ''} blocks ${names[f.to] ?? ''}: ${ratioText(f.ratio, f.n)} the average rate, ${f.n.toLocaleString('en-US')} ${f.n === 1 ? 'block' : 'blocks'}`;
