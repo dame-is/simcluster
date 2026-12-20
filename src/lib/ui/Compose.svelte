@@ -8,11 +8,15 @@
 	 * the screen, and this is a button over its corner, by the thumb, that
 	 * opens the form as a sheet. The sheet hangs from the top of the screen,
 	 * so the keyboard comes up under it and not over it.
+	 *
+	 * A room with other tools on the dock puts the button there with them
+	 * (`button={false}`, and `open()` from its own).
 	 */
 	let {
 		title,
 		action,
 		note,
+		button = true,
 		children
 	}: {
 		/** What the card is headed: "Start a thread". */
@@ -21,11 +25,18 @@
 		action: string;
 		/** A line under the heading. */
 		note?: string;
+		/** Whether a phone gets the button over the corner, or the room opens the sheet itself. */
+		button?: boolean;
 		children: Snippet;
 	} = $props();
 
 	const uid = $props.id();
 	let sheet = $state<HTMLDialogElement>();
+
+	/** Bring the sheet up, on a phone. */
+	export function open() {
+		sheet?.showModal();
+	}
 
 	/** Put the sheet away, once what it was for is done. */
 	export function close() {
@@ -34,12 +45,14 @@
 </script>
 
 {#if display.phone}
-	<button class="btn fab" data-kind="primary" type="button" onclick={() => sheet?.showModal()}>
-		<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-			<path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8" />
-		</svg>
-		{action}
-	</button>
+	{#if button}
+		<button class="btn fab" data-kind="primary" type="button" onclick={open}>
+			<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+				<path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8" />
+			</svg>
+			{action}
+		</button>
+	{/if}
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 	<dialog
 		class="sheet"

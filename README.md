@@ -96,6 +96,8 @@ One control does the way-finding, in `src/lib/ui/Header.svelte`. Its first half 
 
 In a wide window the control sits in a bar along the top, with appearance and your account at the right. At 760px and under, the bar becomes a dock along the bottom of the screen, within reach of a thumb, and what it opens comes up from it as a sheet. A sheet with a field to type in (signing in, starting a thread) opens at the top instead, clear of the keyboard. Pages leave room for the dock with `--dock-space`; the sizes are in `src/app.css`.
 
+A page with tools of its own puts them on the dock too. Whatever a page wraps in `src/lib/ui/DockTools.svelte` stays where it was written in a wide window, and on a phone is drawn in a strip above the way-finding: the Map's zoom, search and options, the Directory's search and filters, the Lab's order and its button for adding one. A tool with more to it than a button opens upward from the strip as a sheet (the class `rise` in `src/app.css`).
+
 ### The grid
 
 One cell is 40px (`--cell`). Each room's place on the floor is four numbers in `src/lib/rooms.ts`: column, row, width and height in cells, once for wide windows and once for tall ones (the arrangement a phone gets). `src/lib/rooms.test.ts` fails if two rooms overlap, if one leaves the floor, or if a room covers a hall. Room pages sit on the same grid.

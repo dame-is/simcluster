@@ -18,9 +18,15 @@
   and the panel.
 
   What is only passing (the search, what the key narrows the map to, the
-  zoom, the options sheet on a phone) lives here.
+  zoom, the sheets on a phone) lives here.
 
-  Escape undoes one thing at a time (the options sheet, the account
+  On a phone the tools are not in the header: they go to the strip on the
+  site's dock, by the thumb (DockTools.svelte), or to a bar of the map's own
+  at the foot while it has the whole window. Find opens the search under
+  the header, where the keyboard leaves it in view; Options brings the menus
+  and switches up from the dock.
+
+  Escape undoes one thing at a time (a sheet, the account
   compared with, the account picked, what the key narrowed the map to) and
   closes the full screen once there is nothing left to undo.
 -->
@@ -99,7 +105,7 @@
 </script>
 
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { flushSync, untrack } from 'svelte';
 	import FindBox from '#lib/map/FindBox.svelte';
 	import Icon, { type IconName } from '#lib/map/Icon.svelte';
 	import MapAbout from '#lib/map/MapAbout.svelte';
@@ -123,6 +129,8 @@
 	import { insetOf, openerOf, type GraphQuery } from '#lib/map/open.ts';
 	import MapBlocksSide from '#lib/map/side/MapBlocksSide.svelte';
 	import MapSide from '#lib/map/side/MapSide.svelte';
+	import DockTools from '#lib/ui/DockTools.svelte';
+	import { display } from '#lib/ui/screen.svelte.ts';
 	import { sameSpot, type Spot } from '#lib/map/side/shared.ts';
 	import { panels } from '#lib/ui/panel.svelte.ts';
 	import './map.css';
@@ -163,6 +171,7 @@
 	const uid = $props.id();
 	const titleId = `${uid}-title`;
 	const barId = `${uid}-tools`;
+	const optsId = `${uid}-options`;
 	const sideId = `${uid}-side`;
 	// In a wide window the panel beside the map can be put away.
 	const side = panels.map;
@@ -192,8 +201,8 @@
 	let canvas = $state<ReturnType<typeof MapCanvas>>();
 	let zoom = $state.raw<ZoomState>({ atMin: false, atMax: false });
 	let query = $state('');
-	/** On a phone: whether the search and options are up as a sheet under the header. */
-	let sheet = $state(false);
+	/** On a phone: which sheet is up. The search drops from the header; the options come up from the dock. */
+	let sheet = $state<'' | 'find' | 'options'>('');
 	let about = $state(false);
 	const openOn = untrack(() => selected);
 
@@ -374,7 +383,14 @@
 		open(pos);
 		query = '';
 		locate(pos);
-		sheet = false;
+		sheet = '';
+	};
+
+	// The field takes the focus in the same press that asked for it, or a phone keeps its keyboard down.
+	const toggleFind = () => {
+		const next = sheet === 'find' ? '' : 'find';
+		flushSync(() => (sheet = next));
+		if (next) root?.querySelector<HTMLInputElement>('.nx-find input')?.focus();
 	};
 
 	/* ── The key: what each colour is, and a way to narrow the map to it ── */
@@ -490,7 +506,7 @@
 		if (e.key !== 'Escape') return;
 		// Escape in a field with something typed clears it first, as fields do.
 		if (isEditable(e.target) && (e.target as HTMLInputElement).value) return;
-		if (sheet) sheet = false;
+		if (sheet) sheet = '';
 		else if (other >= 0) onQuery({ with: '' });
 		else if (selected >= 0) onQuery({ account: '', with: '' });
 		else if (liveSpot) setSpot(null);
@@ -522,11 +538,102 @@
 	</button>
 {/snippet}
 
+{#snippet tools()}
+	<!-- Only a phone has the search and the options behind buttons. -->
+	<button
+		type="button"
+		class="btn nx-tool nx-sheet-toggle"
+		data-size="small"
+		aria-expanded={sheet === 'find'}
+		aria-controls={barId}
+		aria-label={searching ? `Find an account: ${fmt(matches.length)} found` : 'Find an account'}
+		onclick={toggleFind}
+	>
+		<Icon name="search" />
+		{#if searching}<span>{fmt(matches.length)}</span>{/if}
+	</button>
+	<button
+		type="button"
+		class="btn nx-tool nx-sheet-toggle"
+		data-size="small"
+		aria-expanded={sheet === 'options'}
+		aria-controls={optsId}
+		aria-label="Map options"
+		onclick={() => (sheet = sheet === 'options' ? '' : 'options')}
+	>
+		<Icon name="sliders" />
+	</button>
+	<button
+		type="button"
+		class="btn nx-tool"
+		data-size="small"
+		onclick={() => canvas?.zoomBy(0.8)}
+		disabled={zoom.atMin}
+		aria-label="Zoom out"
+	>
+		<Icon name="minus" />
+	</button>
+	<button
+		type="button"
+		class="btn nx-tool"
+		data-size="small"
+		onclick={() => canvas?.zoomBy(1.25)}
+		disabled={zoom.atMax}
+		aria-label="Zoom in"
+	>
+		<Icon name="plus" />
+	</button>
+	<button
+		type="button"
+		class="btn nx-tool"
+		data-size="small"
+		onclick={() => canvas?.fitMap()}
+		aria-label="Fit the map to the screen"
+	>
+		<Icon name="fit" />
+		<span class="nx-tool-label" aria-hidden="true">Fit</span>
+	</button>
+	<button
+		type="button"
+		class="btn nx-tool nx-side-toggle"
+		data-size="small"
+		aria-expanded={side.open}
+		aria-controls={sideId}
+		aria-label={side.open ? 'Hide the panel' : 'Show the panel'}
+		title={side.open ? 'Hide the panel' : 'Show the panel'}
+		onclick={() => side.toggle()}
+	>
+		<Icon name="panel" />
+		<span class="nx-tool-label" aria-hidden="true">Panel</span>
+	</button>
+	<button
+		type="button"
+		class="btn nx-tool"
+		data-size="small"
+		onclick={() => (about = true)}
+		aria-label="About this map"
+	>
+		<Icon name="info" />
+		<span class="nx-tool-label" aria-hidden="true">About</span>
+	</button>
+	<!-- One button for both, so the focus has somewhere to come back to. -->
+	<button
+		type="button"
+		class="btn nx-tool"
+		data-size="small"
+		onclick={full ? onClose : onFull}
+		aria-label={full ? 'Close full screen' : 'Full screen'}
+	>
+		<Icon name={full ? 'x' : 'full'} />
+		<span class="nx-tool-label" aria-hidden="true">{full ? 'Close' : 'Full screen'}</span>
+	</button>
+{/snippet}
+
 <div
 	bind:this={root}
 	class="nx"
 	data-full={full ? '' : undefined}
-	data-sheet={sheet ? '' : undefined}
+	data-sheet={sheet || undefined}
 	role={full ? 'dialog' : 'region'}
 	aria-modal={full ? 'true' : undefined}
 	aria-labelledby={titleId}
@@ -564,88 +671,13 @@
 				</li>
 			{/each}
 		</ul>
-		<div class="nx-tools">
-			<button
-				type="button"
-				class="btn nx-tool nx-sheet-toggle"
-				data-size="small"
-				aria-expanded={sheet}
-				aria-controls={barId}
-				aria-label="Search and options"
-				onclick={() => (sheet = !sheet)}
-			>
-				<Icon name={searching ? 'search' : 'sliders'} />
-				{#if searching}<span>{fmt(matches.length)}</span>{/if}
-			</button>
-			<button
-				type="button"
-				class="btn nx-tool"
-				data-size="small"
-				onclick={() => canvas?.zoomBy(0.8)}
-				disabled={zoom.atMin}
-				aria-label="Zoom out"
-			>
-				<Icon name="minus" />
-			</button>
-			<button
-				type="button"
-				class="btn nx-tool"
-				data-size="small"
-				onclick={() => canvas?.zoomBy(1.25)}
-				disabled={zoom.atMax}
-				aria-label="Zoom in"
-			>
-				<Icon name="plus" />
-			</button>
-			<button
-				type="button"
-				class="btn nx-tool"
-				data-size="small"
-				onclick={() => canvas?.fitMap()}
-				aria-label="Fit the map to the screen"
-			>
-				<Icon name="fit" />
-				<span class="nx-tool-label" aria-hidden="true">Fit</span>
-			</button>
-			<button
-				type="button"
-				class="btn nx-tool nx-side-toggle"
-				data-size="small"
-				aria-expanded={side.open}
-				aria-controls={sideId}
-				aria-label={side.open ? 'Hide the panel' : 'Show the panel'}
-				title={side.open ? 'Hide the panel' : 'Show the panel'}
-				onclick={() => side.toggle()}
-			>
-				<Icon name="panel" />
-				<span class="nx-tool-label" aria-hidden="true">Panel</span>
-			</button>
-			<button
-				type="button"
-				class="btn nx-tool"
-				data-size="small"
-				onclick={() => (about = true)}
-				aria-label="About this map"
-			>
-				<Icon name="info" />
-				<span class="nx-tool-label" aria-hidden="true">About</span>
-			</button>
-			<!-- One button for both, so the focus has somewhere to come back to. -->
-			<button
-				type="button"
-				class="btn nx-tool"
-				data-size="small"
-				onclick={full ? onClose : onFull}
-				aria-label={full ? 'Close full screen' : 'Full screen'}
-			>
-				<Icon name={full ? 'x' : 'full'} />
-				<span class="nx-tool-label" aria-hidden="true">{full ? 'Close' : 'Full screen'}</span>
-			</button>
-		</div>
+		{#if !display.phone}
+			<div class="nx-tools">{@render tools()}</div>
+		{/if}
 	</div>
 
 	<div class="nx-bar-anchor">
-		<div id={barId} class="nx-bar" role="toolbar" aria-label="Map tools">
+		<div id={barId} class="nx-bar" role="toolbar" aria-label="Search and options">
 			<FindBox
 				{query}
 				onQuery={(q) => (query = q)}
@@ -660,107 +692,122 @@
 				onPreview={setPreview}
 			/>
 			<!-- The search stays out of the strip that scrolls sideways, so its list of matches isn't cut off. -->
-			<div class="nx-bar-strip">
-				<span class="nx-bar-group">
-					{#if blocks}
-						<label class="nx-select">
-							<span class="sr-only">Layer</span>
+			<!-- The menus and switches: part of the row in a wide window, a sheet of their own on a phone. -->
+			<div id={optsId} class="nx-opts">
+				<div class="nx-opts-head">
+					<h2>Map options</h2>
+					<button
+						type="button"
+						class="btn"
+						data-size="small"
+						data-kind="quiet"
+						onclick={() => (sheet = '')}
+					>
+						Done
+					</button>
+				</div>
+				<div class="nx-bar-strip">
+					<span class="nx-bar-group">
+						{#if blocks}
+							<label class="nx-select">
+								<span class="sr-only">Layer</span>
+								<select
+									class="field"
+									value={onBlocks ? 'blocks' : ''}
+									onchange={(e) => onQuery({ layer: e.currentTarget.value })}
+								>
+									<option value="">Layer: {many}</option>
+									<option value="blocks">Layer: blocks</option>
+								</select>
+							</label>
+						{/if}
+						{#if sample.views.length > 1}
+							<label class="nx-select">
+								<span class="sr-only">Accounts shown</span>
+								<select
+									class="field"
+									value={view.id}
+									onchange={(e) => changeView(e.currentTarget.value)}
+								>
+									{#each sample.views as v (v.id)}
+										<option value={v.id}>{v.label}</option>
+									{/each}
+								</select>
+							</label>
+						{/if}
+						<label
+							class="nx-select"
+							title="Split each community again by the links inside it, to see the smaller groups within"
+						>
+							<span class="sr-only">How finely the communities are split</span>
 							<select
 								class="field"
-								value={onBlocks ? 'blocks' : ''}
-								onchange={(e) => onQuery({ layer: e.currentTarget.value })}
+								value={String(level)}
+								onchange={(e) => changeSplit(e.currentTarget.value)}
 							>
-								<option value="">Layer: {many}</option>
-								<option value="blocks">Layer: blocks</option>
-							</select>
-						</label>
-					{/if}
-					{#if sample.views.length > 1}
-						<label class="nx-select">
-							<span class="sr-only">Accounts shown</span>
-							<select
-								class="field"
-								value={view.id}
-								onchange={(e) => changeView(e.currentTarget.value)}
-							>
-								{#each sample.views as v (v.id)}
-									<option value={v.id}>{v.label}</option>
+								{#each SPLITS.slice(0, MAX_SPLIT + 1) as name, at (name)}
+									<option value={String(at)}>Communities: {name}</option>
 								{/each}
 							</select>
 						</label>
-					{/if}
-					<label
-						class="nx-select"
-						title="Split each community again by the links inside it, to see the smaller groups within"
-					>
-						<span class="sr-only">How finely the communities are split</span>
-						<select
-							class="field"
-							value={String(level)}
-							onchange={(e) => changeSplit(e.currentTarget.value)}
-						>
-							{#each SPLITS.slice(0, MAX_SPLIT + 1) as name, at (name)}
-								<option value={String(at)}>Communities: {name}</option>
-							{/each}
-						</select>
-					</label>
-					<label class="nx-select">
-						<span class="sr-only">Colour by</span>
-						<select
-							class="field"
-							value={String(colorBy)}
-							onchange={(e) => onPrefs({ ...prefs, colorBy: Number(e.currentTarget.value) })}
-						>
-							{#each colorable as { f, i } (f.key)}
-								<option value={String(i)}>Colour: {f.label.toLowerCase()}</option>
-							{/each}
-							<option value="-1">Colour: community</option>
-						</select>
-					</label>
-					<!-- Blocks are few enough to draw every one. -->
-					{#if !onBlocks}
 						<label class="nx-select">
-							<span class="sr-only">Links drawn</span>
+							<span class="sr-only">Colour by</span>
 							<select
 								class="field"
-								value={prefs.links}
-								onchange={(e) => onPrefs({ ...prefs, links: e.currentTarget.value as LinksMode })}
+								value={String(colorBy)}
+								onchange={(e) => onPrefs({ ...prefs, colorBy: Number(e.currentTarget.value) })}
 							>
-								<option value="near">Closest links</option>
-								<option value="all">Every link</option>
-								<option value="none">No links</option>
+								{#each colorable as { f, i } (f.key)}
+									<option value={String(i)}>Colour: {f.label.toLowerCase()}</option>
+								{/each}
+								<option value="-1">Colour: community</option>
 							</select>
 						</label>
-					{/if}
-				</span>
-				<span class="nx-bar-group" role="group" aria-label="Show">
-					{@render toggle(
-						prefs.territories,
-						(on) => onPrefs({ ...prefs, territories: on }),
-						'Communities',
-						'Shade the ground each community holds',
-						'shapes'
-					)}
-					{@render toggle(
-						prefs.names,
-						(on) => onPrefs({ ...prefs, names: on }),
-						'Names',
-						`Name the most ${onBlocks ? 'blocked' : 'linked'} accounts; zooming in names more`,
-						'type'
-					)}
-				</span>
+						<!-- Blocks are few enough to draw every one. -->
+						{#if !onBlocks}
+							<label class="nx-select">
+								<span class="sr-only">Links drawn</span>
+								<select
+									class="field"
+									value={prefs.links}
+									onchange={(e) => onPrefs({ ...prefs, links: e.currentTarget.value as LinksMode })}
+								>
+									<option value="near">Closest links</option>
+									<option value="all">Every link</option>
+									<option value="none">No links</option>
+								</select>
+							</label>
+						{/if}
+					</span>
+					<span class="nx-bar-group" role="group" aria-label="Show">
+						{@render toggle(
+							prefs.territories,
+							(on) => onPrefs({ ...prefs, territories: on }),
+							'Communities',
+							'Shade the ground each community holds',
+							'shapes'
+						)}
+						{@render toggle(
+							prefs.names,
+							(on) => onPrefs({ ...prefs, names: on }),
+							'Names',
+							`Name the most ${onBlocks ? 'blocked' : 'linked'} accounts; zooming in names more`,
+							'type'
+						)}
+					</span>
+				</div>
+				{#if spotLabel && spotted}
+					<button
+						type="button"
+						class="pill nx-only"
+						onclick={() => setSpot(null)}
+						title="Show every account again"
+					>
+						<Icon name="x" size={13} />
+						<span>Only {spotLabel}: {fmt(spotted.size)}</span>
+					</button>
+				{/if}
 			</div>
-			{#if spotLabel && spotted}
-				<button
-					type="button"
-					class="pill nx-only"
-					onclick={() => setSpot(null)}
-					title="Show every account again"
-				>
-					<Icon name="x" size={13} />
-					<span>Only {spotLabel}: {fmt(spotted.size)}</span>
-				</button>
-			{/if}
 		</div>
 	</div>
 
@@ -839,6 +886,15 @@
 			{/if}
 		</div>
 	</div>
+
+	<!-- A phone's tools: on the site's dock, or at the map's own foot once the map is over the dock. -->
+	{#if display.phone}
+		{#if full}
+			<div class="nx-foot" role="toolbar" aria-label="Map tools">{@render tools()}</div>
+		{:else}
+			<DockTools label="Map tools">{@render tools()}</DockTools>
+		{/if}
+	{/if}
 
 	<MapAbout
 		{sample}

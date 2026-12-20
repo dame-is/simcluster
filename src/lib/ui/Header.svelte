@@ -12,9 +12,11 @@
 	import { ROOMS } from '#lib/rooms.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
 	import Disc from './Disc.svelte';
+	import { dock } from './dock.svelte.ts';
 	import FloorMark from './FloorMark.svelte';
 	import Lock from './Lock.svelte';
 	import Logo from './Logo.svelte';
+	import { display } from './screen.svelte.ts';
 	import SignIn from './SignIn.svelte';
 
 	/**
@@ -27,6 +29,9 @@
 	 * where you are, which opens the list of everywhere there is to go. The
 	 * floor is the picture of that list, so the rooms are not also spelled out
 	 * along the bar.
+	 *
+	 * On a phone the dock also carries the page's own tools, in a strip above
+	 * the way-finding (dock.svelte.ts), so that they are in reach as well.
 	 */
 
 	const place = $derived(placeFor(page.url.pathname, page.url.search, clock.now));
@@ -112,80 +117,95 @@
 <!-- A phone's page runs on under the dock. This keeps its last lines from showing round it. -->
 <div class="fade" aria-hidden="true"></div>
 
-<header class="site" data-floor={place.up ? undefined : ''}>
-	<a class="brand" href={resolve('/')} aria-label="simcluster, the floor">
-		<Logo />
-		<span class="display">simcluster</span>
-	</a>
-
-	<nav class="way" aria-label="Where you are">
-		{#if place.up}
-			<a class="up" href={resolve(place.up.href)}>
-				<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-					<path
-						d="M13 8H4m3.5-3.5L4 8l3.5 3.5"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="1.6"
-					/>
-				</svg>
-				<span class="up-name"><span class="sr-only">Up to </span>{place.up.label}</span>
-			</a>
-		{/if}
-		<button
-			class="place"
-			type="button"
-			popovertarget="site-go"
-			bind:this={placeButton}
+<div class="dock">
+	{#if display.phone && dock.tools}
+		<div
+			class="dock-strip"
+			role="toolbar"
+			aria-label={dock.label}
+			data-room={place.room ? '' : undefined}
 			style:--room={place.room?.color}
 		>
-			{#if place.room}
-				<i class="swatch" aria-hidden="true"></i>
-			{:else if !place.up}
-				<FloorMark height={14} />
-			{/if}
-			<span class="place-name"><span class="sr-only">You are in </span>{place.name}</span>
-			<span class="sr-only">. Go somewhere else</span>
-			<svg class="chevron" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-				<path d="m4 6.5 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" />
-			</svg>
-		</button>
-	</nav>
+			{@render dock.tools()}
+		</div>
+	{/if}
+	<header class="site" data-floor={place.up ? undefined : ''}>
+		<a class="brand" href={resolve('/')} aria-label="simcluster, the floor">
+			<Logo />
+			<span class="display">simcluster</span>
+		</a>
 
-	<div class="tools">
-		<button
-			class="btn theme"
-			data-size="small"
-			data-kind="quiet"
-			type="button"
-			popovertarget="site-look"
-			title="Appearance"
-			aria-label="Appearance: {paletteName}, {themeName.toLowerCase()}"
-		>
-			<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-				<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" />
-				<path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor" />
-			</svg>
-		</button>
-		<button
-			class="btn who"
-			data-size="small"
-			data-out={account.status === 'out' || undefined}
-			type="button"
-			popovertarget="site-who"
-			onclick={toForm}
-		>
-			{#if account.status === 'in'}
-				<Disc author={{ id: account.did ?? '', name: account.name }} size={24} />
-				<span class="who-name">{account.name}</span>
-			{:else if account.status === 'starting'}
-				<span class="muted">…</span><span class="sr-only">Checking whether you are signed in</span>
-			{:else}
-				Sign in
+		<nav class="way" aria-label="Where you are">
+			{#if place.up}
+				<a class="up" href={resolve(place.up.href)}>
+					<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+						<path
+							d="M13 8H4m3.5-3.5L4 8l3.5 3.5"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.6"
+						/>
+					</svg>
+					<span class="up-name"><span class="sr-only">Up to </span>{place.up.label}</span>
+				</a>
 			{/if}
-		</button>
-	</div>
-</header>
+			<button
+				class="place"
+				type="button"
+				popovertarget="site-go"
+				bind:this={placeButton}
+				style:--room={place.room?.color}
+			>
+				{#if place.room}
+					<i class="swatch" aria-hidden="true"></i>
+				{:else if !place.up}
+					<FloorMark height={14} />
+				{/if}
+				<span class="place-name"><span class="sr-only">You are in </span>{place.name}</span>
+				<span class="sr-only">. Go somewhere else</span>
+				<svg class="chevron" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+					<path d="m4 6.5 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" />
+				</svg>
+			</button>
+		</nav>
+
+		<div class="tools">
+			<button
+				class="btn theme"
+				data-size="small"
+				data-kind="quiet"
+				type="button"
+				popovertarget="site-look"
+				title="Appearance"
+				aria-label="Appearance: {paletteName}, {themeName.toLowerCase()}"
+			>
+				<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+					<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" />
+					<path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor" />
+				</svg>
+			</button>
+			<button
+				class="btn who"
+				data-size="small"
+				data-out={account.status === 'out' || undefined}
+				type="button"
+				popovertarget="site-who"
+				onclick={toForm}
+			>
+				{#if account.status === 'in'}
+					<Disc author={{ id: account.did ?? '', name: account.name }} size={24} />
+					<span class="who-name">{account.name}</span>
+				{:else if account.status === 'starting'}
+					<span class="muted">…</span><span class="sr-only">
+						Checking whether you are signed in
+					</span>
+				{:else}
+					Sign in
+				{/if}
+			</button>
+		</div>
+	</header>
+</div>
 
 <div id="site-go" class="pop go" popover bind:this={go} onbeforetoggle={anchor}>
 	<nav aria-label="Go to">
@@ -340,6 +360,11 @@
 		transform: none;
 	}
 
+	/* In a wide window the dock is only the bar: the wrapper makes no box. */
+	.dock {
+		display: contents;
+	}
+
 	.site {
 		position: sticky;
 		top: 0;
@@ -411,10 +436,12 @@
 		flex: none;
 	}
 
-	.up:hover,
-	.place:hover {
-		color: var(--text-primary);
-		background: var(--bg-secondary);
+	@media (hover: hover) {
+		.up:hover,
+		.place:hover {
+			color: var(--text-primary);
+			background: var(--bg-secondary);
+		}
 	}
 
 	.up-name,
@@ -431,7 +458,7 @@
 		transition: rotate var(--motion-quick) var(--ease-soft);
 	}
 
-	.site:has(~ #site-go:popover-open) .chevron {
+	.dock:has(~ #site-go:popover-open) .chevron {
 		rotate: 180deg;
 	}
 
@@ -655,17 +682,41 @@
 	 * are, and you.
 	 */
 	@media (max-width: 760px) {
-		.site {
+		.dock {
 			position: fixed;
 			inset: auto var(--dock-gap) var(--dock-bottom) var(--dock-gap);
 			z-index: 30;
-			gap: 4px;
-			height: var(--dock-h);
-			padding: 0 6px;
+			display: block;
 			background: var(--bg-elevated);
 			border: var(--edge) solid var(--border-strong);
 			border-radius: var(--radius-dock);
 			box-shadow: var(--shadow-pop);
+		}
+
+		/* The page's tools, when it has put some here: one row, over a hairline. */
+		.dock-strip {
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			height: var(--dock-tools);
+			padding: 0 6px;
+			border-bottom: 1px solid var(--border-medium);
+		}
+
+		/* In a room, what is switched on is in the room's colour, as on its page. */
+		.dock-strip[data-room] {
+			--accent-soft: color-mix(in srgb, var(--room) 16%, var(--bg-elevated));
+			--accent-soft-fg: var(--text-primary);
+			--accent-soft-border: color-mix(in srgb, var(--room) 60%, var(--bg-elevated));
+		}
+
+		.site {
+			position: static;
+			gap: 4px;
+			height: calc(var(--dock-h) - 2 * var(--edge));
+			padding: 0 6px;
+			background: none;
+			border: 0;
 		}
 
 		.fade {
@@ -676,7 +727,7 @@
 			height: calc(var(--dock-space) + 8px);
 			background: linear-gradient(
 				to top,
-				var(--bg-primary) calc(var(--dock-bottom) + var(--dock-h) / 2),
+				var(--bg-primary) calc(var(--dock-space) - var(--dock-gap) - var(--dock-h) / 2),
 				transparent
 			);
 			pointer-events: none;
@@ -743,7 +794,7 @@
 			rotate: 180deg;
 		}
 
-		.site:has(~ #site-go:popover-open) .chevron {
+		.dock:has(~ #site-go:popover-open) .chevron {
 			rotate: 0deg;
 		}
 

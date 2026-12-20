@@ -178,8 +178,18 @@
 	padding: 0 8px;
 }
 
-/* Only a phone has the toolbar behind a button. */
+/* Only a phone has the search and the options behind buttons. */
 .btn.nx-sheet-toggle {
+	display: none;
+}
+
+/* The menus and switches are part of the toolbar's row here; only a phone
+   gives them a box, and a heading, of their own. */
+.nx-opts {
+	display: contents;
+}
+
+.nx-opts-head {
 	display: none;
 }
 
@@ -246,9 +256,10 @@
 
 /* The site's field, at the toolbar's height and no wider than its words. */
 .nx-select .field {
+	--caret-gap: 8px;
 	width: auto;
 	min-height: 32px;
-	padding: 0 6px;
+	padding: 0 calc(var(--caret-gap) * 2 + 10px) 0 8px;
 	font-size: 0.8rem;
 }
 
@@ -259,8 +270,9 @@
 }
 
 .nx-order .field {
+	--caret-gap: 7px;
 	min-height: 26px;
-	padding: 0 6px;
+	padding: 0 calc(var(--caret-gap) * 2 + 10px) 0 7px;
 	font-size: 0.75rem;
 }
 
@@ -1381,54 +1393,55 @@ button.nx-row[aria-pressed='true'] .nx-row-bar {
 		flex: 1 1 9rem;
 	}
 
+	/* In the sheet there is room for the words a little larger, and for the caret to stand in from the edge. */
 	.nx-bar .nx-select .field {
+		--caret-gap: 10px;
 		width: 100%;
+		padding-left: 10px;
+		font-size: 0.86rem;
 	}
 
-	/* A phone gives the header two short lines: the room's name beside the
-	   window's controls, then the line saying what is drawn. The key goes:
-	   the panel under the map names each community in its colour, and its
-	   lines are worth more as map. */
+	/* A phone's header is the room's name and the line saying what is
+	   drawn. The tools are on the dock, by the thumb. The key goes: the
+	   panel under the map names each community in its colour, and its lines
+	   are worth more as map. */
 	.nx-head {
-		display: grid;
-		grid-template-columns: auto minmax(0, 1fr) auto;
-		gap: 6px 8px;
-		padding-top: 8px;
-		padding-bottom: 8px;
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+		padding-top: 10px;
+		padding-bottom: 10px;
 	}
 
+	/* The line saying what is drawn goes under the name where it doesn't fit beside it. */
 	.nx-title {
-		display: contents;
-	}
-
-	.nx-room {
-		grid-area: 1 / 1;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 2px 8px;
 	}
 
 	.nx-title h1 {
-		grid-area: 1 / 2;
 		margin-right: 0;
-	}
-
-	.nx-tools {
-		grid-area: 1 / 3;
-		gap: 4px;
-		margin-left: 0;
-	}
-
-	.nx-status {
-		grid-area: 2 / 1 / auto / -1;
-		white-space: normal;
 	}
 
 	.nx-keys {
 		display: none;
 	}
 
-	.nx-head .btn.nx-tool {
-		min-width: 40px;
+	/* The tools, in the strip on the site's dock or at the map's own foot:
+	   a row of squares that share the width. */
+	.dock-strip .btn.nx-tool,
+	.nx-foot .btn.nx-tool {
+		flex: 1 1 0;
+		gap: 4px;
+		min-width: 36px;
 		min-height: 40px;
-		padding: 0 6px;
+		padding: 0 4px;
+	}
+
+	.dock-strip .nx-tool-label,
+	.nx-foot .nx-tool-label {
+		display: none;
 	}
 
 	.btn.nx-sheet-toggle {
@@ -1446,9 +1459,23 @@ button.nx-row[aria-pressed='true'] .nx-row-bar {
 		border-color: var(--accent-soft-border);
 	}
 
-	/* The search and options leave the page's flow for a sheet that drops
-	   from under the header when its button asks for it, so the map keeps
-	   the screen the rest of the time. */
+	/* With the whole window the map is over the dock, so it carries the
+	   tools at its own foot, clear of the home indicator. */
+	.nx-foot {
+		display: flex;
+		flex: none;
+		align-items: center;
+		gap: 6px;
+		padding: 6px max(8px, env(safe-area-inset-right, 0px))
+			max(6px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
+		background: var(--bg-elevated);
+		border-top: var(--edge) solid var(--border-medium);
+	}
+
+	/* The search and the options leave the page's flow for two sheets, so
+	   the map keeps the screen the rest of the time. The search drops from
+	   under the header, where the keyboard leaves it in view. The options
+	   come up from the dock. */
 	.nx-bar-anchor {
 		position: relative;
 		z-index: 4;
@@ -1457,21 +1484,70 @@ button.nx-row[aria-pressed='true'] .nx-row-bar {
 	}
 
 	.nx-bar {
+		display: none;
+	}
+
+	.nx[data-sheet='find'] .nx-bar {
 		position: absolute;
 		top: 0;
 		right: 0;
 		left: 0;
-		display: none;
-		flex-wrap: wrap;
-		gap: 10px 8px;
+		display: flex;
 		padding-top: 12px;
 		padding-bottom: 14px;
 		background: var(--bg-secondary);
 		box-shadow: var(--shadow-pop);
 	}
 
-	.nx[data-sheet] .nx-bar {
+	.nx[data-sheet='find'] .nx-opts {
+		display: none;
+	}
+
+	.nx[data-sheet='options'] .nx-bar {
+		position: static;
+		display: block;
+		padding: 0;
+		border: 0;
+	}
+
+	.nx[data-sheet='options'] .nx-find {
+		display: none;
+	}
+
+	.nx-opts {
+		--nx-foot: var(--dock-space);
+		position: fixed;
+		inset: auto var(--dock-gap) calc(var(--nx-foot) + 2px) var(--dock-gap);
 		display: flex;
+		flex-wrap: wrap;
+		gap: 10px 8px;
+		max-height: calc(100dvh - var(--nx-foot) - 24px);
+		padding: 10px 14px 14px;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		background: var(--bg-elevated);
+		border: var(--edge) solid var(--border-strong);
+		border-radius: var(--radius-dock);
+		box-shadow: var(--shadow-pop);
+	}
+
+	/* Over the map's own foot, when the map has the whole window. */
+	.nx[data-full] .nx-opts {
+		--nx-foot: calc(52px + max(6px, env(safe-area-inset-bottom, 0px)));
+		right: 8px;
+		left: 8px;
+	}
+
+	.nx-opts-head {
+		display: flex;
+		flex: 1 1 100%;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+	}
+
+	.nx-opts-head h2 {
+		font-size: 1.02rem;
 	}
 
 	/* One row each: the search, the menus, what the drawing shows. The
