@@ -137,11 +137,10 @@
 					<time datetime={new Date(at).toISOString()}>{full}</time>
 				</p>
 			{/if}
-
-			{#if variant !== 'parent'}
-				<PostActions {view} />
-			{/if}
 		</div>
+		{#if variant !== 'parent'}
+			<div class="foot"><PostActions {view} /></div>
+		{/if}
 	</div>
 </article>
 
@@ -224,6 +223,12 @@
 	}
 
 	.main {
+		min-width: 0;
+	}
+
+	/* The buttons, under the words; on a phone, across the whole card. */
+	.foot {
+		grid-column: 2;
 		min-width: 0;
 	}
 
@@ -413,6 +418,10 @@
 
 		.body {
 			gap: 10px;
+		}
+
+		.foot {
+			grid-column: 1 / -1;
 		}
 
 		.context {
