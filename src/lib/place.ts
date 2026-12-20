@@ -3,11 +3,13 @@
  *
  * The site has three levels: Home, the rooms (and the pages that are not
  * rooms: the group, About, Notifications and Settings), and whatever a room opens inside
- * itself: a thread, a post, a game, an account's page, an earlier question.
+ * itself: a thread, a post, a game, an account's page, an earlier question,
+ * an ask.
  * A room with rooms inside it (Landmarks) adds a level: its rooms are under
  * it, and what they open is under them. The site's tools
  * (src/lib/ui/Header.svelte) read this to name where the visitor is and to
- * give them one button that always goes up exactly one level.
+ * give them one button that always goes up exactly one level, and so does
+ * a room's heading (src/lib/ui/RoomShell.svelte), which leads up too.
  *
  * Home is the page with every room on it. In the code its canvas is called
  * the floor (src/lib/floor/), and someone on it is "on the floor".
@@ -68,7 +70,8 @@ const INSIDE: Partial<Record<Room['id'], string>> = {
 	arcade: 'All games',
 	directory: 'Everyone',
 	icebreakers: 'Today’s question',
-	map: 'The map'
+	map: 'The map',
+	rainshare: 'Everything asked'
 };
 
 /**
@@ -110,6 +113,7 @@ export function placeFor(
 		(room.id === 'forum' && query.has('thread')) ||
 		(room.id === 'feed' && query.has('post')) ||
 		(room.id === 'polls' && query.has('poll')) ||
+		(room.id === 'rainshare' && query.has('ask')) ||
 		(room.id === 'icebreakers' && !!asked && asked !== today);
 	const front = INSIDE[room.id];
 	return {

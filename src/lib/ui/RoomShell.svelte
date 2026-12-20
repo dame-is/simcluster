@@ -1,10 +1,12 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { resolve } from '$app/paths';
 	import { gate } from '#lib/atproto/access.svelte.ts';
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import HereNow from '#lib/floor/HereNow.svelte';
 	import { subColor, subOn, type Room, type Subroom } from '#lib/rooms.ts';
 	import { SITE_NAME } from '#lib/site.ts';
+	import { here as placeHere } from './here.svelte.ts';
 	import Locked from './Locked.svelte';
 	import RoomNotice from './RoomNotice.svelte';
 	import Skeleton from './Skeleton.svelte';
@@ -28,6 +30,15 @@
 	 * the same corner on every page (src/lib/ui/Header.svelte). They float
 	 * over the top of the paper, which runs up under them to the top of the
 	 * window.
+	 *
+	 * The way back to the room's front page is here as well, once something
+	 * inside the room is open (a thread, a game, an account's page): an arrow
+	 * comes in before the name, and the name is the way. On a phone the
+	 * tools are a dock at the foot of the screen with no room to say where
+	 * up goes, so the name at the head of the page is where to see that this
+	 * is a level down, and to tap to go back up. A room inside a room, at its
+	 * own front page, has the room it is in named before it instead, with
+	 * the arrow, since its own name would lead nowhere new.
 	 *
 	 * A room inside a room (`sub`) has its own name, line and colour, and
 	 * lets in whoever its room lets in.
@@ -55,6 +66,18 @@
 	} = $props();
 
 	const here = $derived(presence.in(room.id));
+	/**
+	 * One level up from the page, when that is still in the room: its front
+	 * page, or the room a room inside it is in. Null on the room's own front
+	 * page, where up is Home, which is the site's tools' to offer.
+	 */
+	const up = $derived.by(() => {
+		const place = placeHere();
+		if (!place.up || place.up.href === '/' || place.room?.id !== room.id) return null;
+		return place.up;
+	});
+	/** Whether up is this name's own front page, so the name is the way there. */
+	const upByName = $derived(up?.href === (sub?.path ?? room.path));
 	const door = $derived(gate(room));
 	const name = $derived(sub?.name ?? room.name);
 	const blurb = $derived(sub?.blurb ?? room.blurb);
@@ -87,7 +110,23 @@
 	<div class="paper">
 		<div class="sheet">
 			<header class="bar">
-				<div class="name">
+				<div class="name" data-up={up && upByName ? '' : undefined}>
+					{#if up}
+						<!-- With the name, the whole of it is the link (its ::after is stretched over it). -->
+						<a class="up" data-crumb={upByName ? undefined : ''} href={resolve(up.href)}>
+							<svg viewBox="0 0 16 16" aria-hidden="true">
+								<path
+									d="M13 8H4m3.5-3.5L4 8l3.5 3.5"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="1.6"
+								/>
+							</svg>
+							<span class={{ 'sr-only': upByName }}>
+								<span class="sr-only">Up to </span>{up.label}
+							</span>
+						</a>
+					{/if}
 					<i class="swatch" aria-hidden="true"></i>
 					<h1 class="display">{name}</h1>
 				</div>
@@ -229,9 +268,81 @@
 	}
 
 	.name {
+		position: relative;
 		display: flex;
 		align-items: center;
 		gap: 12px;
+		min-width: 0;
+	}
+
+	/*
+	 * The way up. Beside the name it is the arrow alone, and the name is
+	 * part of it: the link is stretched over both, so tapping anywhere on
+	 * the name goes up. Before a room inside a room it is a small link of its
+	 * own, naming the room it goes to.
+	 */
+	.up {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		gap: 6px;
+		margin-right: -4px;
+		color: var(--text-secondary);
+		text-decoration: none;
+		transition: color var(--motion-quick) var(--ease-soft);
+	}
+
+	.up svg {
+		flex: none;
+		width: 22px;
+		height: 22px;
+	}
+
+	.name[data-up] .up::after {
+		position: absolute;
+		inset: -6px -8px;
+		content: '';
+		border-radius: var(--radius-control);
+	}
+
+	.name[data-up] .up:focus-visible {
+		outline: none;
+	}
+
+	.name[data-up] .up:focus-visible::after {
+		outline: 2px solid var(--text-accent);
+		outline-offset: 0;
+	}
+
+	.up[data-crumb] {
+		margin-right: 4px;
+		font-weight: 600;
+		white-space: nowrap;
+	}
+
+	.up[data-crumb] svg {
+		width: 16px;
+		height: 16px;
+	}
+
+	@media (hover: hover) {
+		.up:hover,
+		.name[data-up]:hover .up {
+			color: var(--text-primary);
+		}
+
+		.name[data-up]:hover h1 {
+			text-decoration: underline;
+			text-decoration-thickness: 2px;
+			text-underline-offset: 4px;
+		}
+	}
+
+	h1 {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	.swatch {
@@ -299,6 +410,11 @@
 		.swatch {
 			width: 16px;
 			height: 16px;
+		}
+
+		.up svg {
+			width: 20px;
+			height: 20px;
 		}
 
 		h1 {
