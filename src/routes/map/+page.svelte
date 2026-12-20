@@ -1,8 +1,8 @@
 <!--
   The Map room: the simcluster's social graph as a map you can pan, zoom
   and pick accounts on. The explorer is the room; it fills the window under
-  the site's header, and takes the whole window while the address ends in
-  `#graph`.
+  the site's bar (over the dock, on a phone), and takes the whole window
+  while the address ends in `#graph`.
 
   The address holds what is being looked at (`?view=`, `?layer=`, `?split=`,
   `?account=`, `?with=`), so a link reopens it, and picking on the map
@@ -97,12 +97,14 @@
 {/if}
 
 <style>
-	/* The room is exactly the window under the header: the map scrolls inside itself, never the page. */
+	/* The room is exactly the window less the site's bar: the map scrolls inside itself, never the page. */
 	.room {
 		display: flex;
 		flex-direction: column;
-		height: calc(100dvh - var(--header-h));
+		height: calc(100dvh - var(--bar-h));
 		min-height: 0;
+		padding-top: var(--inset-top);
+		padding-bottom: var(--dock-space);
 	}
 
 	.explorer {

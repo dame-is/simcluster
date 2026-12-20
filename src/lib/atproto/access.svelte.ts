@@ -79,5 +79,5 @@ export function gate(room: Room): Gate {
 	}
 }
 
-/** Whether a room shows as locked: on the floor, in the header, in the panel. */
+/** Whether a room shows as locked: on the floor, in the bar's list of places, in the panel. */
 export const locked = (room: Room) => !openToAll(room) && access().kind !== 'member';

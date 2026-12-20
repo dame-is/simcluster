@@ -6,6 +6,7 @@
 	import Byline from '#lib/ui/Byline.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
+	import { display } from '#lib/ui/screen.svelte.ts';
 
 	const room = roomById('chat')!;
 
@@ -71,14 +72,15 @@
 							class="field"
 							rows="1"
 							maxlength="2000"
-							placeholder="Say something as {store.me.name}"
+							enterkeyhint="send"
+							placeholder={display.phone ? 'Say something' : `Say something as ${store.me.name}`}
 							bind:value={draft}
 							{onkeydown}></textarea>
 						<button class="btn" data-kind="primary" type="submit" disabled={!draft.trim()}>
 							Send
 						</button>
 					</form>
-					<p class="small muted">Enter sends. Shift and Enter starts a new line.</p>
+					<p class="small muted keys">Enter sends. Shift and Enter starts a new line.</p>
 				{/if}
 			</div>
 		</section>
@@ -110,8 +112,8 @@
 	.log {
 		display: grid;
 		grid-template-rows: minmax(0, 1fr) auto;
-		/* What is left of the window under the header, the room's bar and the space round the card. */
-		height: calc(100dvh - var(--header-h) - var(--cell) * 5);
+		/* What is left of the window under the site's bar, the room's name and the space round the card. */
+		height: calc(100dvh - var(--bar-h) - var(--cell) * 5);
 		min-height: calc(var(--cell) * 8);
 		overflow: hidden;
 	}
@@ -199,8 +201,23 @@
 			gap: 16px;
 		}
 
+		/* The card runs from under the room's name to just over the dock, with what is typed nearest the thumb. */
 		.log {
-			height: calc(100dvh - var(--header-h) - var(--cell) * 3.5);
+			height: calc(100dvh - var(--chrome-h) - var(--cell) * 2.5);
+			min-height: calc(var(--cell) * 6);
+		}
+
+		.lines {
+			padding: 12px 14px;
+		}
+
+		.compose {
+			padding: 10px;
+		}
+
+		/* A phone's keyboard has no Shift and Enter to explain. */
+		.keys {
+			display: none;
 		}
 
 		.who {

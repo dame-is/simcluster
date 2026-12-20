@@ -1,0 +1,71 @@
+/**
+ * Where a page is, and what is one level up from it.
+ *
+ * The site has three levels: the floor, the rooms (and the two pages that
+ * are not rooms, the group and About), and whatever a room opens inside
+ * itself: a thread, a game, an account's page, an earlier question. The
+ * site's bar (src/lib/ui/Header.svelte) reads this to name where the visitor
+ * is and to give them one button that always goes up exactly one level.
+ *
+ * Pure, so it can be tested without a browser.
+ */
+
+import { promptOfDay } from '#lib/data/prompts.ts';
+import { roomForPath, type Room } from '#lib/rooms.ts';
+
+export type Up = { href: '/' | Room['path']; label: string };
+
+export type Place = {
+	/** The room the page is in, or null on the floor and on the pages that are not rooms. */
+	room: Room | null;
+	/** What this place is called in the bar. */
+	name: string;
+	/** One level up, or null on the floor, which has nothing above it. */
+	up: Up | null;
+};
+
+export const FLOOR_NAME = 'The floor';
+
+const FLOOR: Up = { href: '/', label: FLOOR_NAME };
+
+/** The pages off the floor that are not rooms. */
+export const PAGES = [
+	{ path: '/group', name: 'The group' },
+	{ path: '/about', name: 'About' }
+] as const;
+
+/** What each room calls its own front page, when something inside it is open. */
+const INSIDE: Partial<Record<Room['id'], string>> = {
+	forum: 'All threads',
+	arcade: 'All games',
+	directory: 'Everyone',
+	icebreakers: 'Today’s question'
+};
+
+/**
+ * The place a page's address names. `now` decides which icebreaker is
+ * today's, since asking for that one by name is not a level down.
+ */
+export function placeFor(pathname: string, search = '', now = Date.now()): Place {
+	const parts = pathname.split('/').filter(Boolean);
+	if (!parts.length) return { room: null, name: FLOOR_NAME, up: null };
+
+	const room = roomForPath(pathname);
+	if (!room) {
+		const page = PAGES.find((p) => p.path === `/${parts[0]}`);
+		return { room: null, name: page?.name ?? 'simcluster', up: FLOOR };
+	}
+
+	const query = new URLSearchParams(search);
+	const asked = query.get('q');
+	const deeper =
+		parts.length > 1 ||
+		(room.id === 'forum' && query.has('thread')) ||
+		(room.id === 'icebreakers' && !!asked && asked !== promptOfDay(now).id);
+	const front = INSIDE[room.id];
+	return {
+		room,
+		name: room.name,
+		up: deeper && front ? { href: room.path, label: front } : FLOOR
+	};
+}

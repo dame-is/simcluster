@@ -62,8 +62,29 @@
 	--mono-axes: 'wdth' 82;
 	--mono-scale: 0.78;
 
-	--header-h: 56px;
+	/*
+	 * The site's bar (src/lib/ui/Header.svelte), and how much of the window it
+	 * takes. In a wide window it runs along the top: --bar-h. On a phone it is
+	 * a dock that floats over the foot of the page: --dock-space is what a
+	 * page leaves clear for it at the bottom, and --inset-top what a status
+	 * bar or a notch takes at the top once the site is on a home screen.
+	 * --chrome-h is both together, for anything sized to what is left.
+	 * --dock-tools is the strip a page's own tools take on the dock, when it
+	 * has put any there (src/lib/ui/DockTools.svelte).
+	 */
+	--bar-h: 56px;
+	--dock-h: 0px;
+	--dock-tools: 0px;
+	--dock-gap: 0px;
+	--dock-bottom: 0px;
+	--dock-space: 0px;
+	--inset-top: 0px;
+	--chrome-h: calc(var(--bar-h) + var(--dock-space) + var(--inset-top));
+	--radius-dock: 6px;
 	--page-edge: 24px;
+
+	/* What dims the page behind a sheet: the page's own colour, whichever look that is. */
+	--veil: color-mix(in srgb, var(--bg-primary) 70%, transparent);
 
 	--motion-press: 120ms;
 	--motion-quick: 180ms;
@@ -71,11 +92,21 @@
 	--ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* On a phone the header is two rows: the name, then the rooms. */
+/* On a phone the bar is a dock along the bottom, clear of the home indicator. */
 @media (max-width: 760px) {
 	:root {
-		--header-h: 97px;
+		--bar-h: 0px;
+		--dock-h: 56px;
+		--dock-gap: 8px;
+		--dock-bottom: max(var(--dock-gap), env(safe-area-inset-bottom, 0px));
+		--dock-space: calc(var(--dock-h) + var(--dock-tools) + var(--dock-gap) + var(--dock-bottom));
+		--inset-top: env(safe-area-inset-top, 0px);
 		--page-edge: 16px;
+	}
+
+	/* A page with tools on the dock has a taller dock to keep clear of. */
+	:root:has(.dock-strip) {
+		--dock-tools: 52px;
 	}
 }
 
@@ -88,6 +119,9 @@
 html {
 	-webkit-text-size-adjust: 100%;
 	text-size-adjust: 100%;
+	/* A link to a place on a page stops clear of the bar. */
+	scroll-padding-top: calc(var(--bar-h) + var(--inset-top) + 16px);
+	scroll-padding-bottom: var(--dock-space);
 }
 
 body {
@@ -100,6 +134,7 @@ body {
 	color: var(--text-primary);
 	background: var(--bg-primary);
 	-webkit-font-smoothing: antialiased;
+	-webkit-tap-highlight-color: transparent;
 }
 
 h1,
@@ -220,10 +255,13 @@ textarea {
 		transform var(--motion-press) var(--ease-soft);
 }
 
-.btn:hover {
-	color: var(--text-primary);
-	background: var(--bg-secondary);
-	border-color: var(--border-strong);
+/* Hovering is for a pointer that can: a touch would leave it stuck on the last thing pressed. */
+@media (hover: hover) {
+	.btn:hover {
+		color: var(--text-primary);
+		background: var(--bg-secondary);
+		border-color: var(--border-strong);
+	}
 }
 
 .btn:active {
@@ -241,10 +279,12 @@ textarea {
 	border-color: var(--fill-primary);
 }
 
-.btn[data-kind='primary']:hover {
-	color: var(--text-on-accent);
-	background: var(--fill-primary-hover);
-	border-color: var(--fill-primary-hover);
+@media (hover: hover) {
+	.btn[data-kind='primary']:hover {
+		color: var(--text-on-accent);
+		background: var(--fill-primary-hover);
+		border-color: var(--fill-primary-hover);
+	}
 }
 
 .btn[data-kind='quiet'] {
@@ -252,8 +292,10 @@ textarea {
 	border-color: transparent;
 }
 
-.btn[data-kind='quiet']:hover {
-	background: var(--bg-secondary);
+@media (hover: hover) {
+	.btn[data-kind='quiet']:hover {
+		background: var(--bg-secondary);
+	}
 }
 
 .btn[data-size='small'] {
@@ -289,6 +331,35 @@ textarea.field {
 	display: block;
 	resize: vertical;
 	line-height: 1.45;
+}
+
+/*
+ * A menu draws its own caret, so that it stands the same distance in from
+ * the edge in every browser and takes the page's colours: two short strokes
+ * that meet. --caret-gap is that distance, and a tight menu asks for less.
+ */
+select.field {
+	--caret-gap: 12px;
+	appearance: none;
+	padding-right: calc(var(--caret-gap) * 2 + 10px);
+	text-overflow: ellipsis;
+	background-image:
+		linear-gradient(45deg, transparent 38%, var(--text-secondary) 42% 58%, transparent 62%),
+		linear-gradient(-45deg, transparent 38%, var(--text-secondary) 42% 58%, transparent 62%);
+	background-repeat: no-repeat;
+	background-position:
+		right calc(var(--caret-gap) + 5px) top 50%,
+		right var(--caret-gap) top 50%;
+	background-size: 5px 5px;
+	cursor: pointer;
+}
+
+/* Where the system picks the colours, it draws the caret too. */
+@media (forced-colors: active) {
+	select.field {
+		appearance: auto;
+		background-image: none;
+	}
 }
 
 .label {
@@ -327,6 +398,70 @@ textarea.field {
 
 .small {
 	font-size: 0.86rem;
+}
+
+/*
+ * A phone: a finger needs more to press than a pointer does, so the controls
+ * grow to 44px (the small ones to 40px), and fields keep 16px type so that
+ * iOS does not zoom the page when one takes the keyboard.
+ */
+@media (max-width: 760px) {
+	.btn,
+	.field {
+		min-height: 44px;
+	}
+
+	.btn[data-size='small'] {
+		min-height: 40px;
+		padding: 0 12px;
+		font-size: 0.9rem;
+	}
+
+	.field,
+	select.field {
+		font-size: 16px;
+	}
+}
+
+/*
+ * A sheet of choices that comes up from the dock on a phone, for a page's
+ * tools (the Directory's filters). It is a popover, so a press outside it or
+ * Escape puts it away. The page behind is not dimmed: what is chosen here
+ * changes it as you go.
+ */
+.rise {
+	position: fixed;
+	inset: auto var(--dock-gap) calc(var(--dock-space) + 2px) var(--dock-gap);
+	width: auto;
+	max-height: calc(100dvh - var(--dock-space) - var(--inset-top) - 16px);
+	margin: 0;
+	padding: 14px 16px 16px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	color: var(--text-primary);
+	background: var(--bg-elevated);
+	border: var(--edge) solid var(--border-strong);
+	border-radius: var(--radius-dock);
+	box-shadow: var(--shadow-pop);
+	opacity: 0;
+	translate: 0 12px;
+	transition:
+		opacity var(--motion-quick) var(--ease-soft),
+		translate var(--motion-quick) var(--ease-soft),
+		overlay var(--motion-quick) allow-discrete,
+		display var(--motion-quick) allow-discrete;
+}
+
+.rise:popover-open {
+	opacity: 1;
+	translate: 0 0;
+}
+
+@starting-style {
+	.rise:popover-open {
+		opacity: 0;
+		translate: 0 12px;
+	}
 }
 
 @media (prefers-reduced-motion: reduce) {

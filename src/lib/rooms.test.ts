@@ -30,11 +30,21 @@ describe.each(['wide', 'tall'] as const)('the %s floor', (arrangement) => {
 		}
 	});
 
-	it('gives every room space for its name', () => {
+	it('gives every room space for its name, who is in it and the way in', () => {
+		// Four cells across holds the longest name. Down, a tile needs three: the name and
+		// what is going on, then the discs and the arrow. The wide floor keeps a fourth.
 		for (const { cells } of rooms) {
 			expect(cells.w).toBeGreaterThanOrEqual(4);
-			expect(cells.h).toBeGreaterThanOrEqual(4);
+			expect(cells.h).toBeGreaterThanOrEqual(arrangement === 'tall' ? 3 : 4);
 		}
+	});
+
+	it('leaves a clear cell between any two rooms', () => {
+		const grown = (c: Cells): Cells => ({ x: c.x - 0.5, y: c.y - 0.5, w: c.w + 1, h: c.h + 1 });
+		rooms.forEach((a, i) => {
+			for (const b of rooms.slice(i + 1))
+				expect(overlap(grown(a.cells), grown(b.cells)), `${a.name} and ${b.name}`).toBe(false);
+		});
 	});
 });
 

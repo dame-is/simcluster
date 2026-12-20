@@ -2,11 +2,13 @@
  * The rooms, and where each sits on the floor (the home page's canvas).
  *
  * A room's place is a rectangle on the floor's grid, in cells: every room is
- * the same shape and they differ only in size. There are two arrangements,
- * one for a wide window and one for a tall one, so a phone gets rooms it can
- * read without zooming first. Add a room here and it shows up on the floor,
- * in the header, and in the panel; it still needs its page under
- * src/routes/.
+ * the same shape and they differ only in size. There are two arrangements.
+ * The wide one gives the rooms sizes of their own. The tall one is for a
+ * phone: the chat across the top, the hall, then the other six two abreast
+ * and three cells high, so the whole floor fits a phone's screen at a size
+ * that can be read and pressed without zooming first. Add a room here and it
+ * shows up on the floor and in the bar's list of places; it still needs its
+ * page under src/routes/.
  */
 
 export type RoomId = 'chat' | 'forum' | 'lab' | 'arcade' | 'icebreakers' | 'map' | 'directory';
@@ -42,7 +44,7 @@ export const ROOMS: Room[] = [
 		on: 'var(--on-room-chat)',
 		keeps: true,
 		wide: { x: 1, y: 1, w: 9, h: 7 },
-		tall: { x: 1, y: 1, w: 10, h: 4 }
+		tall: { x: 1, y: 1, w: 10, h: 3 }
 	},
 	{
 		id: 'forum',
@@ -54,7 +56,7 @@ export const ROOMS: Room[] = [
 		on: 'var(--on-room-forum)',
 		keeps: true,
 		wide: { x: 11, y: 1, w: 6, h: 15 },
-		tall: { x: 1, y: 7, w: 5, h: 9 }
+		tall: { x: 1, y: 6, w: 5, h: 3 }
 	},
 	{
 		id: 'map',
@@ -66,7 +68,7 @@ export const ROOMS: Room[] = [
 		on: 'var(--on-room-map)',
 		keeps: false,
 		wide: { x: 18, y: 1, w: 9, h: 9 },
-		tall: { x: 7, y: 7, w: 4, h: 4 }
+		tall: { x: 7, y: 6, w: 4, h: 3 }
 	},
 	{
 		id: 'lab',
@@ -79,7 +81,7 @@ export const ROOMS: Room[] = [
 		on: 'var(--on-room-lab)',
 		keeps: true,
 		wide: { x: 18, y: 12, w: 4, h: 4 },
-		tall: { x: 7, y: 12, w: 4, h: 4 }
+		tall: { x: 1, y: 10, w: 5, h: 3 }
 	},
 	{
 		id: 'arcade',
@@ -91,7 +93,7 @@ export const ROOMS: Room[] = [
 		on: 'var(--on-room-arcade)',
 		keeps: true,
 		wide: { x: 1, y: 10, w: 4, h: 6 },
-		tall: { x: 1, y: 17, w: 5, h: 4 }
+		tall: { x: 7, y: 10, w: 4, h: 3 }
 	},
 	{
 		id: 'icebreakers',
@@ -103,7 +105,7 @@ export const ROOMS: Room[] = [
 		on: 'var(--on-room-icebreakers)',
 		keeps: true,
 		wide: { x: 6, y: 10, w: 4, h: 6 },
-		tall: { x: 7, y: 17, w: 4, h: 4 }
+		tall: { x: 1, y: 14, w: 5, h: 3 }
 	},
 	{
 		id: 'directory',
@@ -115,7 +117,7 @@ export const ROOMS: Room[] = [
 		on: 'var(--on-room-directory)',
 		keeps: false,
 		wide: { x: 23, y: 12, w: 4, h: 4 },
-		tall: { x: 1, y: 22, w: 10, h: 4 }
+		tall: { x: 7, y: 14, w: 4, h: 3 }
 	}
 ];
 
@@ -143,7 +145,7 @@ export const FLOOR: Record<'wide' | 'tall', { cols: number; rows: number; halls:
 			{ x: 18, y: 10, w: 9, h: 2 }
 		]
 	},
-	tall: { cols: 12, rows: 27, halls: [{ x: 1, y: 5, w: 10, h: 2 }] }
+	tall: { cols: 12, rows: 18, halls: [{ x: 1, y: 4, w: 10, h: 2 }] }
 };
 
 export type Arrangement = keyof typeof FLOOR;

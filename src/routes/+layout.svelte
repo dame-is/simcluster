@@ -63,12 +63,14 @@
 </svelte:head>
 
 <Header />
-<main>
+<main id="main" tabindex="-1">
 	{@render children()}
 </main>
 
 <style>
+	/* Each page leaves its own room for the dock: the floor and the rooms' paper run on under it. */
 	main {
-		min-height: calc(100dvh - var(--header-h));
+		min-height: calc(100dvh - var(--bar-h));
+		outline: none;
 	}
 </style>

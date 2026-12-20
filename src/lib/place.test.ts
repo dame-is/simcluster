@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import { PROMPTS, promptOfDay } from './data/prompts.ts';
+import { FLOOR_NAME, placeFor } from './place.ts';
+
+const NOW = Date.UTC(2026, 11, 20, 12);
+
+describe('placeFor', () => {
+	it('puts nothing above the floor', () => {
+		expect(placeFor('/')).toEqual({ room: null, name: FLOOR_NAME, up: null });
+	});
+
+	it('puts the floor above every room', () => {
+		for (const path of [
+			'/chat',
+			'/forum',
+			'/map',
+			'/lab',
+			'/arcade',
+			'/icebreakers',
+			'/directory'
+		]) {
+			const place = placeFor(path);
+			expect(place.room?.path, path).toBe(path);
+			expect(place.name).toBe(place.room?.name);
+			expect(place.up, path).toEqual({ href: '/', label: FLOOR_NAME });
+		}
+	});
+
+	it('puts the floor above the pages that are not rooms', () => {
+		expect(placeFor('/group')).toEqual({
+			room: null,
+			name: 'The group',
+			up: { href: '/', label: FLOOR_NAME }
+		});
+		expect(placeFor('/about').name).toBe('About');
+		expect(placeFor('/oauth/callback').up?.href).toBe('/');
+	});
+
+	it('goes up to the room from what is open inside it', () => {
+		expect(placeFor('/forum', '?thread=abc').up).toEqual({ href: '/forum', label: 'All threads' });
+		expect(placeFor('/arcade/circle').up).toEqual({ href: '/arcade', label: 'All games' });
+		expect(placeFor('/directory/someone.example').up).toEqual({
+			href: '/directory',
+			label: 'Everyone'
+		});
+	});
+
+	it('still names the room when something inside it is open', () => {
+		expect(placeFor('/arcade/reaction').name).toBe('Arcade');
+		expect(placeFor('/forum', '?thread=abc').room?.id).toBe('forum');
+	});
+
+	it('treats an earlier icebreaker as a level down, and today’s as the room itself', () => {
+		const today = promptOfDay(NOW);
+		const earlier = PROMPTS.find((p) => p.id !== today.id)!;
+		expect(placeFor('/icebreakers', `?q=${earlier.id}`, NOW).up).toEqual({
+			href: '/icebreakers',
+			label: 'Today’s question'
+		});
+		expect(placeFor('/icebreakers', `?q=${today.id}`, NOW).up?.href).toBe('/');
+		expect(placeFor('/icebreakers', '', NOW).up?.href).toBe('/');
+	});
+
+	it('does not read the map’s picked account as a level down', () => {
+		expect(placeFor('/map', '?account=someone.example').up?.href).toBe('/');
+	});
+
+	it('ignores a trailing slash', () => {
+		expect(placeFor('/forum/').up?.href).toBe('/');
+		expect(placeFor('/arcade/circle/').up?.href).toBe('/arcade');
+	});
+});

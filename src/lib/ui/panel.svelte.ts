@@ -2,9 +2,10 @@
  * Whether a side panel is open. The floor's panel and the Map's are each
  * remembered on their own, in this browser. A panel starts open.
  *
- * Only a wide window lets a panel be closed: on a phone the panels sit under
- * what they describe and come and go by themselves, so the components that
- * use this hide their toggle there and ignore what is kept.
+ * Only a wide window lets a panel be closed: on a phone the Map's panel sits
+ * under the map and the floor's is a sheet over the foot of it, and each
+ * comes and goes by itself, so the components that use this hide their
+ * toggle there and ignore what is kept.
  */
 
 const KEY = 'simcluster:panel:';
