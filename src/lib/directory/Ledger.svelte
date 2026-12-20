@@ -128,7 +128,7 @@
 		</span>
 		<span class="cell followers num" role={sorting ? 'columnheader' : undefined}>Followers</span>
 		{#if standingOf()}<span class="cell you" role={sorting ? 'columnheader' : undefined}>
-				You and them
+				<span class="words">You and them</span>
 			</span>{/if}
 	</div>
 {/snippet}
@@ -175,7 +175,15 @@
 					{const error = $derived(relations.error(member.did))}
 					<div class="row" role="row" style:--c={communityColor(directory, member.community)}>
 						<span class="cell no" role="cell">
-							{cardNumber(member.number)}{#if group.roster?.has(member.did)}<Joined />{/if}
+							<span class="ref">
+								{cardNumber(member.number)}{#if group.roster?.has(member.did)}<Joined />{/if}
+							</span>
+							{#if member.path.length}
+								<span class="where">
+									<span class="sr-only">Community</span>
+									{member.path.at(-1)}
+								</span>
+							{/if}
 						</span>
 						<span class="cell name" role="cell">
 							<Avatar
@@ -197,7 +205,7 @@
 										</span>
 									{/if}
 								</a>
-								<span class="under mono" aria-hidden="true">
+								<span class="under mono">
 									@{member.handle}{#if tag}<span class="tag"> · {tag}</span>{/if}
 								</span>
 							</span>
@@ -375,6 +383,20 @@
 		color: var(--text-secondary);
 	}
 
+	.ref {
+		display: flex;
+		gap: 5px;
+		align-items: center;
+	}
+
+	/* The finest community, under the number, for a ledger with no room for a column of them. */
+	.where {
+		display: none;
+		font-size: calc(0.76rem * var(--mono-scale));
+		font-weight: 700;
+		color: color-mix(in srgb, var(--c) var(--name-mix), var(--text-primary));
+	}
+
 	.head .cell {
 		display: flex;
 		align-items: center;
@@ -523,49 +545,59 @@
 		text-overflow: ellipsis;
 	}
 
-	/* Narrower: the handle goes under the name. */
+	/*
+	 * Narrower: the handle goes under the name, and the communities' column
+	 * gives way. Its finest code says the rest (B4a sits in B4, in B), so
+	 * that code alone goes under the number, which has room to spare.
+	 */
 	@container ledger (max-width: 860px) {
 		.ledger {
-			--cols: var(--no) minmax(0, 1fr) var(--label) var(--place) var(--mutuals) var(--followers);
+			--cols: var(--no) minmax(0, 1fr) var(--label) var(--mutuals) var(--followers);
 		}
 
 		.ledger[data-you] {
-			--cols: var(--no) minmax(0, 1fr) var(--label) var(--place) var(--mutuals) var(--followers)
-				var(--you);
+			--cols: var(--no) minmax(0, 1fr) var(--label) var(--mutuals) var(--followers) var(--you);
 		}
 
-		.row .cell.handle {
+		.row .cell.handle,
+		.row .cell.place {
 			display: none;
 		}
 
-		.under {
+		.under,
+		.where {
 			display: block;
+		}
+
+		.cell.no {
+			display: grid;
+			gap: 1px;
+			align-content: center;
+			line-height: 1.15;
 		}
 	}
 
 	/*
-	 * A phone: the label and the followers give way, the communities shorten
-	 * to the finest, and how the account stands with you goes under its name
-	 * beside the handle, leaving the follow button its column.
+	 * Narrower still, where the name needs all the room it can get. The
+	 * label gives way, and how the account stands with you goes under its
+	 * name beside the handle, leaving the follow button a column just its
+	 * width, with no words over it.
 	 */
-	@container ledger (max-width: 560px) {
+	@container ledger (max-width: 720px) {
 		.ledger {
 			--no: calc(var(--cell) * 1.2);
-			--place: calc(var(--cell) * 2);
-			--mutuals: calc(var(--cell) * 1.8);
-			--you: calc(var(--cell) * 1.2);
+			--mutuals: calc(var(--cell) * 1.7);
+			--followers: calc(var(--cell) * 1.7);
+			--you: calc(40px + 2 * var(--pad));
 			--pad: 6px;
-			--cols: var(--no) minmax(0, 1fr) var(--place) var(--mutuals);
+			--cols: var(--no) minmax(0, 1fr) var(--mutuals) var(--followers);
 		}
 
 		.ledger[data-you] {
-			--cols: var(--no) minmax(0, 1fr) var(--place) var(--mutuals) var(--you);
+			--cols: var(--no) minmax(0, 1fr) var(--mutuals) var(--followers) var(--you);
 		}
 
 		.row .cell.labelled,
-		.row .cell.followers,
-		.place .step:not(.finest),
-		.place .in,
 		.cell.you .tag,
 		.cell.you .error {
 			display: none;
@@ -577,6 +609,30 @@
 
 		.follow {
 			width: 40px;
+		}
+
+		.head .you .words {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip: rect(0 0 0 0);
+			white-space: nowrap;
+		}
+	}
+
+	/* A phone: the followers go too. */
+	@container ledger (max-width: 520px) {
+		.ledger {
+			--cols: var(--no) minmax(0, 1fr) var(--mutuals);
+		}
+
+		.ledger[data-you] {
+			--cols: var(--no) minmax(0, 1fr) var(--mutuals) var(--you);
+		}
+
+		.row .cell.followers {
+			display: none;
 		}
 	}
 </style>
