@@ -1,0 +1,74 @@
+<script lang="ts">
+	import { moderation } from '#lib/atproto/moderation.svelte.ts';
+	import { rise } from '#lib/ui/motion.ts';
+
+	/**
+	 * The line at the foot of the window after acting for the group: what
+	 * was done, with Undo where it can be taken back, or what went wrong.
+	 * The back room says these in its own page as well; this is for a room's
+	 * menu, which has nowhere to say them once it is put away.
+	 */
+</script>
+
+{#if moderation.error}
+	<div class="note" data-kind="problem" role="alert" transition:rise>
+		<p>{moderation.error}</p>
+		<button
+			class="btn"
+			data-kind="quiet"
+			data-size="small"
+			type="button"
+			onclick={() => moderation.dismiss()}
+		>
+			OK
+		</button>
+	</div>
+{:else if moderation.done}
+	<div class="note" role="status" transition:rise>
+		<p>{moderation.done.text}</p>
+		{#if moderation.done.undo}
+			<button
+				class="btn"
+				data-kind="quiet"
+				data-size="small"
+				type="button"
+				disabled={moderation.busy}
+				onclick={() => moderation.done?.undo?.()}
+			>
+				Undo
+			</button>
+		{/if}
+	</div>
+{/if}
+
+<style>
+	.note {
+		position: fixed;
+		right: var(--page-edge);
+		bottom: calc(var(--dock-space) + 8px);
+		left: var(--page-edge);
+		z-index: 30;
+		display: flex;
+		gap: 12px;
+		align-items: center;
+		justify-content: space-between;
+		max-width: 520px;
+		padding: 10px 12px 10px 16px;
+		margin: 0 auto;
+		color: var(--text-primary);
+		background: var(--bg-elevated);
+		border: var(--edge) solid var(--border-strong);
+		border-radius: var(--radius-dock);
+		box-shadow: var(--shadow-pop);
+	}
+
+	.note[data-kind='problem'] {
+		border-color: var(--danger-border);
+	}
+
+	@media (min-width: 761px) {
+		.note {
+			bottom: 20px;
+		}
+	}
+</style>

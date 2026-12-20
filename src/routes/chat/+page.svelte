@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { COLLECTIONS } from '#lib/atproto/config.ts';
 	import { nameOf, presence } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import type { Message } from '#lib/data/types.ts';
+	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import { roomById } from '#lib/rooms.ts';
 	import PresencePop from '#lib/settings/PresencePop.svelte';
 	import Byline from '#lib/ui/Byline.svelte';
@@ -205,6 +207,15 @@
 								{:else}
 									<p class="said">{message.text}</p>
 								{/if}
+								{#if !store.sending(message.id)}
+									<ModMenu
+										class="line-menu"
+										collection={COLLECTIONS.message}
+										id={message.id}
+										by={message.by}
+										what="this line"
+									/>
+								{/if}
 							</li>
 						{/each}
 					</ol>
@@ -327,14 +338,47 @@
 	}
 
 	.line {
-		padding-left: 42px;
+		padding: 0 32px 0 42px;
 	}
 
 	.line[data-lead] {
 		display: grid;
 		grid-template-columns: 30px minmax(0, 1fr);
 		gap: 12px;
-		padding: 14px 0 0;
+		padding: 14px 32px 0 0;
+	}
+
+	/*
+	 * A line's menu (Report, and Hide for a moderator) waits at its right
+	 * edge and shows itself while the line is pointed at or has the focus,
+	 * or its menu is open. Where nothing can point, it is always there.
+	 */
+	.line {
+		position: relative;
+	}
+
+	.line :global(.line-menu) {
+		position: absolute;
+		top: 0;
+		right: 0;
+		opacity: 0;
+		transition: opacity var(--motion-quick) var(--ease-soft);
+	}
+
+	.line[data-lead] :global(.line-menu) {
+		top: 14px;
+	}
+
+	.line:hover :global(.line-menu),
+	.line:focus-within :global(.line-menu),
+	.line :global(.line-menu:has(+ :popover-open)) {
+		opacity: 1;
+	}
+
+	@media (hover: none) {
+		.line :global(.line-menu) {
+			opacity: 0.7;
+		}
 	}
 
 	/* Your own line is grey while it is on its way to your server, and turns to ink when it is saved. */

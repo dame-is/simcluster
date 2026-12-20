@@ -24,14 +24,16 @@ import type { Cid } from '@atproto/lex-data';
 import { clock } from '#lib/data/clock.svelte.ts';
 import type { NoteColor, PollMethod, PollResults, Stroke } from '#lib/data/types.ts';
 import * as net from '#lib/lexicons/net.ts';
-import { COLLECTIONS, ROOMS_SPACE } from './config.ts';
+import { COLLECTIONS, GROUP, LABEL, ROOMS_SPACE } from './config.ts';
 import { nameOf } from './names.svelte.ts';
 import { missingScope, notAllowed, refusalOf as codeOf } from './xrpc.ts';
 import {
 	ballotKeys,
 	check,
 	keyOf,
+	labelsOf,
 	make,
+	parseUri,
 	presenceOf,
 	toDb,
 	uriOfId,
@@ -147,6 +149,57 @@ export class SharedRooms {
 		void this.#version;
 		return presenceOf(this.#recs.values(), clock.now);
 	});
+
+	/** The labels the group has put on things in the rooms, that still stand (src/lib/atproto/moderation.svelte.ts). */
+	labels = $derived.by(() => {
+		void this.#version;
+		return labelsOf(this.#recs.values(), clock.now);
+	});
+
+	/**
+	 * Whatever the rooms hold at a URI in the space, checked, even if the
+	 * group has hidden it: for an admin or moderator to see what a label or
+	 * a report is about. Null for anything not read, or that does not fit.
+	 */
+	peek(uri: string) {
+		void this.#version;
+		const at = parseUri(uri);
+		const rec = at && this.#recs.get(keyOf(at.repo, at.collection, at.rkey));
+		return rec ? check(rec) : null;
+	}
+
+	/**
+	 * A label record the group is writing (`record`) or deleting (null),
+	 * shown at once, as a member's own writes are: `send` makes the request,
+	 * as the group (src/lib/atproto/moderation.svelte.ts). If it fails, what
+	 * was there before comes back and the failure is passed on.
+	 */
+	async asGroup(
+		rkey: string,
+		record: Record<string, unknown> | null,
+		send: () => Promise<unknown>
+	) {
+		const key = keyOf(GROUP.did, LABEL, rkey);
+		const before = this.#recs.get(key) ?? null;
+		const rec: Rec | null = record
+			? { repo: GROUP.did, collection: LABEL, rkey, value: record }
+			: null;
+		this.#pending.set(key, rec);
+		if (rec) this.#recs.set(key, rec);
+		else this.#recs.delete(key);
+		this.#version++;
+		try {
+			await send();
+			this.#schedule(300);
+		} catch (e) {
+			if (before) this.#recs.set(key, before);
+			else this.#recs.delete(key);
+			this.#version++;
+			throw e;
+		} finally {
+			if (this.#pending.get(key) === rec) this.#pending.delete(key);
+		}
+	}
 
 	/** Stop reading and writing: signed out, or no longer a member. */
 	close() {

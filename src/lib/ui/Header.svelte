@@ -7,6 +7,7 @@
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { composer } from '#lib/bluesky/composer.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
+	import { moderation } from '#lib/atproto/moderation.svelte.ts';
 	import { client } from '#lib/clients/client.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import Faces from '#lib/floor/Faces.svelte';
@@ -621,6 +622,9 @@
 		{/if}
 		<div class="row">
 			<a class="btn" data-size="small" href={resolve('/group')} onclick={shut}>The group</a>
+			{#if moderation.moderates}
+				<a class="btn" data-size="small" href={resolve('/backroom')} onclick={shut}>Back room</a>
+			{/if}
 			<a class="btn" data-size="small" href={resolve('/settings')} onclick={shut}>Settings</a>
 			{#if account.stale}
 				<button

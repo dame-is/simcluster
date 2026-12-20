@@ -7,10 +7,13 @@
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { wantFaces } from '#lib/atproto/faces.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
+	import { moderation } from '#lib/atproto/moderation.svelte.ts';
 	import { declaration } from '#lib/clients/declaration.svelte.ts';
 	import LinkPicker from '#lib/clients/LinkPicker.svelte';
 	import MinimapCorner from '#lib/floor/MinimapCorner.svelte';
 	import MiniPlayer from '#lib/listening/MiniPlayer.svelte';
+	import ModNote from '#lib/moderation/ModNote.svelte';
+	import ReportDialog from '#lib/moderation/ReportDialog.svelte';
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { rainshare } from '#lib/rainshare/rainshare.svelte.ts';
@@ -103,6 +106,23 @@
 		});
 	});
 
+	// Back from signing in as the group to hide something in the rooms: it is hidden once they are open.
+	$effect(() => {
+		void account.groupSession;
+		void store.shared?.status;
+		untrack(() => moderation.finishHiding());
+	});
+
+	// Whoever signs out, or stops acting as the group, leaves nothing of the group's queue behind.
+	$effect(() => {
+		const asGroup = account.groupSession;
+		const person = account.session;
+		untrack(() => {
+			if (!asGroup) moderation.forget();
+			if (!person) moderation.reporting = null;
+		});
+	});
+
 	// The faces of whoever is around, for their discs and cards.
 	$effect(() => {
 		const others = presence.people.filter((person) => !person.you).map((person) => person.did);
@@ -122,6 +142,10 @@
 <LinkPicker />
 <MiniPlayer />
 <MinimapCorner />
+{#if account.did}
+	<ReportDialog />
+	<ModNote />
+{/if}
 
 <style>
 	/*

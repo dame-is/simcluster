@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { COLLECTIONS } from '#lib/atproto/config.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { count, timeAgo } from '#lib/data/text.ts';
@@ -12,6 +13,7 @@
 	import RichText from '#lib/forum/RichText.svelte';
 	import { allIds, anchorOf, idOfAnchor, pathTo, replyTree } from '#lib/forum/tree.ts';
 	import { forumUi } from '#lib/forum/ui.svelte.ts';
+	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import { roomById } from '#lib/rooms.ts';
 	import BusyButton from '#lib/ui/BusyButton.svelte';
 	import Byline from '#lib/ui/Byline.svelte';
@@ -211,6 +213,13 @@
 						<h2 class="display">{open.title}</h2>
 						<div class="by">
 							<Disc author={open.by} size={26} /><Byline by={open.by} at={open.at} />
+							<ModMenu
+								class="by-more"
+								collection={COLLECTIONS.thread}
+								id={open.id}
+								by={open.by}
+								what="this thread"
+							/>
 						</div>
 						<RichText text={open.body} />
 					</article>
@@ -455,6 +464,10 @@
 		display: flex;
 		align-items: center;
 		gap: 10px;
+	}
+
+	.by :global(.by-more) {
+		margin-left: auto;
 	}
 
 	/* The heading over the replies, in the bones; the real one sits in .replies-head. */

@@ -123,6 +123,8 @@ Publishing an Aturi client declaration needs one more, `DECLARE_SCOPES`: `repo:t
 
 Two more are asked for the same way, when first wanted, and `ALL_SCOPE` lists both ([docs/notifications.md](notifications.md)). `ANNOUNCE_SCOPES`, `repo:net.simcluster.announcement?action=create&action=delete`, is asked of an announcer the first time they post an announcement. `NOTIFY_SCOPES`, `rpc:app.bsky.notification.listNotifications?aud=did:web:api.bsky.app%23bsky_appview`, lets the site read someone's Bluesky notifications through their own server, and is asked when they press "Allow" in the notifications. It covers that one method, so the site can't mark anything as read on Bluesky. Each keeps whatever else was granted.
 
+Acting for the group asks for `MODERATE_SCOPES`, in a second sign-in, to the group's own account ([Moderation](#acting-as-the-group)). They are never part of a person's own sign-in. `ALL_SCOPE` lists them all the same, because the client metadata has to name every scope the site asks any server for.
+
 ## The group
 
 `src/lib/atproto/group.svelte.ts` talks to the group host in two ways:
@@ -136,7 +138,7 @@ Membership has two sides. The group writes a membership record, which is what gr
 
 A member's browser reads the member list once a visit (`group.loadMembers`, with `listMembers`), for the names in the rooms. The Directory uses the same list to put a seal on the accounts that have joined and to filter by it, so only a member sees those. Whether the host lists someone who was admitted but hasn't written their confirmation yet is the host's to decide; the site shows whoever `listMembers` returns.
 
-Running the group (admitting, inviting, roles, rules, moderation) is not in the site. It stays in Canopy's console.
+Admitting, inviting, roles and rules are not in the site. They stay in Canopy's console. Reports, hiding things in the rooms and putting a member out are in the site's back room, for admins and moderators ([Moderation](#moderation)).
 
 ### Who gets in first
 
@@ -327,7 +329,68 @@ The page lets a member take a question back only until it comes up, and keeps ea
 
 ### Moderation
 
-The group can label a record in the rooms space with a `com.atproto.label.record` of its own. A record labelled `!takedown` or `!hide` by the group is left out of the rooms. For the whiteboard, that takes the drawing's eraser strokes away with its ink. Labels from anyone else are ignored. There is no standard yet for taking a space label back, so a label stands until the group deletes it. Removing a member's access altogether happens at the group host.
+The group can label a record in the rooms space with a `com.atproto.label.record` of its own. A record labelled `!takedown` or `!hide` by the group is left out of the rooms. For the whiteboard, that takes the drawing's eraser strokes away with its ink. Labels from anyone else are ignored, and so is a label whose `exp` has passed. There is no standard yet for taking a space label back, so a label stands until the group deletes it. `src/lib/atproto/labels.ts` reads them.
+
+Members report things, and admins and moderators act on them as the group, from a room's "…" menu or from the back room (`/backroom`).
+
+#### Reporting
+
+The "…" beside a line in the chat, a forum thread or reply, a poll, a comment on a poll, or an icebreaker answer (`src/lib/moderation/ModMenu.svelte`) has Report for any member except whoever wrote it. The form asks for one of the spec's reason types (rude, spam, misleading, sexual or graphic, breaks a rule, something else) and takes an optional note of up to 2,000 characters. It sends `org.atgrp.mod.submitReport` to the group's host with service auth from the member's own server. That method is in `org.atgrp.authParticipate`, which every sign-in already asks for, so reporting needed no new permission and sent nobody back to sign in.
+
+"Breaks a rule" is offered only when the group has rules. The rule's title goes at the top of the note, and the rule's record goes in `rule` when `getGroup` gives one; the group had no rules on 20 December 2026, so I haven't seen what it gives.
+
+The report names the record by its address in the rooms space (`at:space/…/<repo>/<collection>/<rkey>`), which is how the group's labels name it too. I don't know yet whether canopy.site takes that form as a report's subject. If it doesn't, it answers `InvalidSubject`, and the form says "That isn't in this group."
+
+#### Acting as the group
+
+Everything else is done by the group's own account, as the Atmosphere Groups spec has it for group actions. The site starts an OAuth sign-in for the group's account; the group's host has the person prove who they are through their own server, checks their roles, and asks them to agree. The session it gives is held to what that person's roles allow.
+
+The site keeps that session beside the person's own (`account.groupSession` in `account.svelte.ts`). The OAuth library remembers one current account per browser, so when the group's sign-in comes back the site points the library at the person again, and notes which person the group session belongs to (`simcluster:as-group` in local storage). A group session that belongs to someone else, or that turns up with nobody signed in, is signed out. Signing out of the site signs out of both. Someone who signs in to the site with the group's own handle is signed out of it again and told to use their own account.
+
+The group sign-in asks for `MODERATE_SCOPES`:
+
+- `atproto`.
+- `include:org.atgrp.authModerate`, the spec's moderation set: labels in the group's meta and members spaces, deleting memberships, and the queue methods (`querySubjects`, `querySubjectHistory`, `updateSubject`).
+- `space:net.simcluster.rooms?authority=<the group>&skey=self&collection=com.atproto.label.record`, for labels in the rooms, which the set leaves out.
+
+canopy.site's authorization server metadata lists only `atproto` under `scopes_supported`, so I can't tell from it whether it grants the other two.
+
+#### Hiding and showing
+
+Hide writes a label with `val: "!hide"` into the group's repo in the rooms space (`com.atproto.space.createRecord`), naming the record's URI and the time. The moderator's own rooms leave the record out at once and put it back if the host refuses; other members' browsers leave it out when they next pull. Undo, and Show again in the back room, delete every label that hides it.
+
+Pressing Hide while not signed in as the group says so in the menu first. "Sign in as the group" goes to canopy.site, and on coming back the site hides the record, if that is within 15 minutes and the rooms still have it (`simcluster:hide-after` in session storage).
+
+#### The back room
+
+The account menu has Back room for anyone whose roles let them read reports, resolve them, put members out or label in the rooms. `powersOf` in `src/lib/atproto/moderation.ts` works that out from the host's answer about the person (`viewer.actions` and `viewer.labelSpaces`). Anyone else who opens the page is told it isn't for their roles. The page decides only what to offer; the host decides what is allowed.
+
+It has:
+
+- The reports, once signed in as the group, open or resolved (`querySubjects`). Each shows what was reported and what it says, as far as the rooms still have it, and how many reports it has had. It can be resolved or opened again with a note for the other moderators (`updateSubject`), given a note on its own, hidden or shown again if it is in the rooms, and its history read (`querySubjectHistory`), with who did what where the host says.
+- What the group has hidden in the rooms, from the labels every member already reads, with Show again. This list shows without the group sign-in; Show again needs it.
+- The members, with Put out (signed in as the group), which asks twice. It deletes the group's membership record for that member in the members space, and the host then takes them out of the spaces' writer sets. Only an invitation brings them back.
+- A link to Canopy's console for roles, rules, invitations and the group's profile.
+
+#### Who can do what
+
+As the group's roles stood when I read its configuration on 20 December 2026:
+
+- **admin** can label in every space, so admins get all of it.
+- **moderator** has `eject`, `mod.read` and `mod.resolve`, through `include:org.atgrp.authModerate`. That set covers labels in the meta and members spaces only, so on its own a moderator could read and resolve reports and put members out, but not hide things in the rooms.
+- On 20 December 2026 the moderator role was given `space:net.simcluster.rooms?skey=self&collection=com.atproto.label.record` as well, so that moderators can hide things in the rooms and nowhere else. Canopy's summary of the role doesn't list a `label` action for it, as it does for the admin's `space:*` grant, so I don't know yet whether the host counts it. Whether a moderator sees Hide depends on the host listing the rooms in their `viewer.labelSpaces`, and whether it works depends on the host granting the rooms label scope at the group sign-in. Nobody held the role that day, so neither has been seen. If it doesn't take, the menu offers moderators Report and nothing else, and the back room says why.
+- The moderator role's `canAssign` is empty. I don't know whether the host takes that to mean a moderator can't put out a plain member.
+
+Labels on a whole account go in the members space, which the rooms don't read, so the back room offers Put out rather than an account label. Labels the group defines for itself (warnings, say, rather than hiding) are not in the site.
+
+#### What was and wasn't tried
+
+None of this has been tried with real accounts or against canopy.site. It has unit tests (`moderation.test.ts` for powers, the queue, history and what a record says; `records.test.ts` for reading and writing labels) and was looked at in Chromium with the account, the group's answers, the rooms and the queue stood in for: the menu in the chat and the forum as an admin and as a moderator, the report form, and the back room signed in as the group and not, in a desktop window and a phone-sized one, and as a plain member. Not yet seen:
+
+- whether canopy.site grants `MODERATE_SCOPES` as written, or only some of them;
+- whether the queue methods work sent straight to the group's own server (canopy.site, which holds the group's account) with the group session and no `atproto-proxy` header;
+- whether it takes the rooms' `at:space` addresses as report subjects;
+- whether the group session can create and delete label records in the rooms space.
 
 ## The Rainshare room
 
@@ -601,6 +664,7 @@ Video, GIFs, the newer `app.bsky.embed.gallery` (up to 20 pictures; it is new, a
 - Posting, editing and deleting have not been tried with a real account. They were tested with unit tests (`post.test.ts`, `edit.test.ts`, `cid.test.ts` in `src/lib/bluesky/`, against a pretend server and real records) and in a browser with the account and its server faked. The faked server kept the records and worked out their CIDs the same way. In the browser: a two-post thread with three pictures (one 13 MB, saved at 814 KB), a description, two content warnings and an embedded post; a draft with pictures surviving a reload; a reply in a thread limited to followers; a quote with a picture on a phone; an edit, with an added link refused and a changed description saved; a delete; and a failed post tried again under the same keys. The sign-in screen was tested up to the request sent to the server, with and without the posting box ticked. A real server's answers, and whether Bluesky's AppView shows the edits, have not been seen.
 - Settings have not been tried with a real account either. They were tested with unit tests (`src/lib/settings/`, and `settings-space.test.ts` against a stand-in for the space library) and type-checked against `@atproto/lex-space` 0.1.3. Not yet seen against a real server: whether it grants the settings scope as written, whether `createSpace` with an empty personal-space policy is accepted, and what a server without spaces actually answers (the site reads `MethodNotImplemented`, 404 and 501 as "no spaces"). Hiding presence has tests in `rooms.test.ts`, against the same stand-in as the rest of the rooms.
 - The Aturi declaration has not been tried with a real account or server. It was tested with unit tests (`src/lib/clients/declaration.test.ts` against a stand-in server, and the copied helpers' own tests against the published catalog) and the Settings page was looked at in a browser with the account and the record stood in for. Not yet seen: whether a server grants `repo:to.aturi.client.declaration` when asked partway through a session, what a real refusal for want of it looks like (the site takes a `ScopeMissingError`, `ScopeMissing` or `InsufficientScope` answer, or any 403, as one), and whether Aturi reads a record this site wrote the way it reads its own. The lexicon may also change before Aturi ships it, which would mean copying the helpers again.
+- Reporting, the back room and hiding as the group have not been tried with real accounts or against canopy.site. [Moderation](#what-was-and-wasnt-tried) has what was tried and what is still unknown.
 - Notifications, announcements and reading Bluesky notifications have not been tried with a real account or server. [docs/notifications.md](notifications.md#what-was-and-wasnt-tried) has what was tried and what is still unknown.
 - The list beside a link was tried in Chromium, in a wide window and as a phone, signed out: it opens from the About page's sources, picks and remembers an app, and gives the focus back on Escape. Screen readers have not been tried with it.
 - Members' faces were checked against one real account's server, Bluesky's own (above). Servers run by others may answer differently, and a member whose server refuses a browser's request shows initials.
@@ -615,7 +679,7 @@ src/lib/lexicons/                generated from them
 src/lib/atproto/
   config.ts                      the group, its host, the rooms and settings spaces, the sign-in scopes, the Bluesky parts (liking, following, posting), the declaring, announcing and notification scopes, the announcers
   client-metadata.ts             the OAuth client metadata
-  account.svelte.ts              signing in and out, finding an account, making one, allowing liking, following, posting, declaring, announcing and reading notifications
+  account.svelte.ts              signing in and out, finding an account, making one, allowing liking, following, posting, declaring, announcing and reading notifications, and signing in as the group
   scope.ts                       whether a granted scope allows liking, following, posting, declaring, announcing, or reading notifications, and whether a sign-in asked for all it needs
   typeahead.ts                   the accounts listed as a handle is typed
   hosts.ts                       where "Make an account" can send someone
@@ -624,6 +688,10 @@ src/lib/atproto/
   xrpc.ts, host.ts               calls to a person's own server, and to the group host
   group.svelte.ts                the group: profile, standing, join, confirm, leave, members
   records.ts                     records to and from the rooms' data (pure, tested)
+  addresses.ts                   where a record is in the rooms: its key in memory, its id, its URI
+  labels.ts                      the group's labels in the rooms: reading them, what they hide, writing one (pure, tested in records.test.ts)
+  moderation.ts                  what someone may do for the group, reasons for a report, the queue and its history, what a record says, what is hidden (pure, tested)
+  moderation.svelte.ts           acting for the group (hiding, showing, putting out, the queue) and reporting as a member
   tid.ts                         record keys
   rooms.svelte.ts                the shared rooms: polling, pulling, writing, presence
   names.svelte.ts                what to call an account
@@ -692,7 +760,13 @@ src/lib/ui/Arrival.svelte        where someone stands, told after signing in
 src/lib/ui/Welcome.svelte        the welcome for someone who has just joined: their badge handed over, and the way in
 src/lib/directory/Badge.svelte   the badge, a member's card in small
 src/lib/directory/bars.ts        the bars along a badge's foot, worked out from a DID (pure, tested)
+src/lib/moderation/
+  ModMenu.svelte                 the "…" beside something in the rooms: Report, and Hide for whoever may
+  ReportDialog.svelte            the report form
+  ModNote.svelte                 what was just done, with Undo, or what went wrong
+  QueueItem.svelte               one reported thing in the back room
 src/routes/group/                the group page
+src/routes/backroom/             the back room, for admins and moderators
 src/routes/settings/             the settings page
 src/routes/oauth/callback/       where sign-in comes back to
 src/routes/oauth-client-metadata.json/   the metadata document, built per address

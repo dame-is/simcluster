@@ -2,11 +2,13 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { COLLECTIONS } from '#lib/atproto/config.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { DURATIONS, isOpen, timeLeft } from '#lib/data/polls.ts';
 	import { POLL_OPTION, POLL_OPTIONS, POLL_QUESTION, store } from '#lib/data/store.svelte.ts';
 	import { count } from '#lib/data/text.ts';
 	import type { PollMethod, PollResults } from '#lib/data/types.ts';
+	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import PollCard from '#lib/polls/PollCard.svelte';
 	import { roomById } from '#lib/rooms.ts';
 	import BusyButton from '#lib/ui/BusyButton.svelte';
@@ -225,7 +227,16 @@
 						</h3>
 						{#each comments as c (c.id)}
 							<article class="card post" in:fresh>
-								<div class="by"><Disc author={c.by} size={26} /><Byline by={c.by} at={c.at} /></div>
+								<div class="by">
+									<Disc author={c.by} size={26} /><Byline by={c.by} at={c.at} />
+									<ModMenu
+										class="by-more"
+										collection={COLLECTIONS.reply}
+										id={c.id}
+										by={c.by}
+										what="this comment"
+									/>
+								</div>
 								<p class="text">{c.body}</p>
 							</article>
 						{/each}
@@ -541,6 +552,10 @@
 		display: flex;
 		align-items: center;
 		gap: 10px;
+	}
+
+	.by :global(.by-more) {
+		margin-left: auto;
 	}
 
 	.aside {
