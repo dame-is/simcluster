@@ -20,7 +20,11 @@ export type Relation = {
 	followedBy?: string;
 	/** Their block of the account, in their own repo. */
 	blocking?: string;
-	/** The account's block of them. */
+	/**
+	 * The account's block of them. UNNAMED when Bluesky said there is one
+	 * without naming the record, as a profile read as the person does
+	 * (mergeViewer). It is never undone from here, so the URI isn't needed.
+	 */
 	blockedBy?: string;
 	/** A moderation list they subscribe to blocks the account: the subscription, not a block of their own. */
 	blockingByList?: string;
@@ -89,21 +93,42 @@ export function readRelationships(answer: unknown, viewer: string): Map<string, 
 	return found;
 }
 
+/** What `blockedBy` holds when Bluesky said the account blocks the person but not with which record. */
+export const UNNAMED = 'unnamed';
+
+/** What a profile read as the person says about how the two stand. */
+export type ViewerRead = {
+	/** The relation, without who blocks whom from the account's side: see `blockedBy`. */
+	relation: Relation;
+	/**
+	 * Whether the account blocks the person, directly or with a list. A
+	 * profile gives only yes or no here (`viewerState.blockedBy` is a
+	 * boolean), unlike getRelationships, which names the record.
+	 */
+	blockedBy: boolean;
+	known: Known;
+};
+
 /**
  * What a profile read as the person (`app.bsky.actor.getProfile` through
  * their server) says about them and the account: the same relation, and who
  * they know in common. Null when the answer is about someone else or says
  * nothing about the person.
  */
-export function readViewer(
-	answer: unknown,
-	did: string
-): { relation: Relation; known: Known } | null {
+export function readViewer(answer: unknown, did: string): ViewerRead | null {
 	const body = obj(answer);
 	const viewer = obj(body?.viewer);
 	if (!body || body.did !== did || !viewer) return null;
-	// Here a list that blocks is given as the list itself, not its URI.
-	const relation = relationFrom(viewer, (v) => obj(v)?.uri);
+	// Here a list that blocks is given as the list itself, not its URI. And
+	// blockedBy is a yes or no, not a record, so it is read on its own below.
+	const relation = relationFrom(
+		{ ...viewer, blockedBy: undefined, blockedByList: undefined },
+		(v) => obj(v)?.uri
+	);
+	// A block by a list may also come as `blocking`, holding the list's address: the list says it.
+	if (relation.blockingByList && recordOf(relation.blocking)?.collection !== GRAPH.block) {
+		delete relation.blocking;
+	}
 	const raw = obj(viewer.knownFollowers);
 	const count = raw?.count;
 	const followers = (Array.isArray(raw?.followers) ? raw.followers : []).flatMap(
@@ -126,6 +151,7 @@ export function readViewer(
 	);
 	return {
 		relation,
+		blockedBy: viewer.blockedBy === true,
 		known: {
 			count:
 				typeof count === 'number' && Number.isSafeInteger(count) && count >= 0
@@ -134,6 +160,22 @@ export function readViewer(
 			followers: followers.slice(0, 5)
 		}
 	};
+}
+
+/**
+ * The relation to keep once a profile has been read as the person: what it
+ * says, which is newer than the public answer, with the account's block of
+ * them carried over from what was known before. A profile only says yes or
+ * no to that, so a block the public answer named keeps its record, and one
+ * it didn't is kept as UNNAMED. A no takes any block from that side away.
+ */
+export function mergeViewer(before: Relation | undefined, read: ViewerRead): Relation {
+	const out: Relation = { ...read.relation };
+	if (!read.blockedBy) return out;
+	if (before?.blockedBy) out.blockedBy = before.blockedBy;
+	if (before?.blockedByList) out.blockedByList = before.blockedByList;
+	if (!out.blockedBy && !out.blockedByList) out.blockedBy = UNNAMED;
+	return out;
 }
 
 /** A new follow or block of `subject`, as a record for the person's own repo. */

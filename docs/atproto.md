@@ -123,6 +123,8 @@ Publishing an Aturi client declaration needs one more, `DECLARE_SCOPES`: `repo:t
 
 Two more are asked for the same way, when first wanted, and `ALL_SCOPE` lists both ([docs/notifications.md](notifications.md)). `ANNOUNCE_SCOPES`, `repo:net.simcluster.announcement?action=create&action=delete`, is asked of an announcer the first time they post an announcement. `NOTIFY_SCOPES`, `rpc:app.bsky.notification.listNotifications?aud=did:web:api.bsky.app%23bsky_appview`, lets the site read someone's Bluesky notifications through their own server, and is asked when they press "Allow" in the notifications. It covers that one method, so the site can't mark anything as read on Bluesky. Each keeps whatever else was granted.
 
+Seeing whom someone mutes needs `MUTE_SCOPES`: two `rpc:` permissions at Bluesky's AppView only, `app.bsky.graph.getMutes` (the accounts they mute) and `app.bsky.graph.getListMutes` (the lists they mute). Both are about the person alone, so asking them tells Bluesky nothing about who is in the rooms. It is never asked for at sign-in, only when someone who wants muted people hidden presses "Allow" on the Settings page ([Blocks and mutes](#blocks-and-mutes)). `account.readingMutes` reads it from the granted scope (`grantsReadingMutes`, needing both). Blocks need no permission: they are public records, read signed out.
+
 ## The group
 
 `src/lib/atproto/group.svelte.ts` talks to the group host in two ways:
@@ -247,6 +249,37 @@ While hidden:
 
 On their own screen, their disc stays on Home with a dashed outline and reads "you, hidden", so they can tell.
 
+### Blocks and mutes
+
+Members' Bluesky blocks hold in the rooms, both ways, as they do on Bluesky. If one member blocks another, or is blocked by them, directly or with a moderation list, neither sees the other in the rooms: what they wrote is left out, and their disc isn't shown, on Home, in a room, in the minimap or in "Here now". Mutes hold one way, if the member chooses (`mutes` in their preferences, [below](#where-they-are-kept)): someone they mute is hidden from them and isn't told, and still sees them. Hide is the default, but nothing is hidden for a mute until the member lets the site see whom they mute.
+
+`src/lib/blocks/hidden.ts` decides who is hidden and what of the rooms goes with them (no requests, with tests), and `hidden.svelte.ts` reads what it decides from (tested against stand-in servers in `hidden.store.test.ts`). `rooms.svelte.ts` takes a `hides` function and leaves out whatever it names, before anything else reads the rooms, so the chat, the forum, the whiteboard, polls, notifications and presence all see the same thing.
+
+**What goes, and what stays.** Everything a hidden person wrote is left out: chat lines, threads and replies, Lab links, scores, answers, polls and comments, strokes and notes. A thread or poll of theirs takes the replies or comments under it along. A reply of theirs that others answered leaves a stand-in, as a deleted one does. Two things stay, so the rooms add up the same for everyone:
+
+- Their votes in polls and the Lab still count, as a like from a blocked account still counts on Bluesky. The names come off what the notifications read, so nobody is told a hidden person voted.
+- A question they added to the icebreakers keeps its place in the rotation, without their name. Taking it out would move every question after it by a day for that one member, who would then be answering a different question from everyone else.
+
+The forum's mention suggestions leave hidden people out too.
+
+**How it reads blocks and mutes without telling Bluesky who is in the group.** The rooms don't look members up on Bluesky's AppView ([Reading](#reading)), and this doesn't either:
+
+- A block is an `app.bsky.graph.block` record in the blocker's own repo, and public. The member's own blocks are read from their own server, and each other member's from that member's server, signed out, with `com.atproto.repo.listRecords`, the same servers their faces come from. For someone else's blocks it stops at the first page that names the member.
+- A block with a moderation list is an `app.bsky.graph.listblock` record naming the list, read the same way. Who is on a list is read from Bluesky's public AppView with `app.bsky.graph.getList`, signed out. That tells Bluesky a list is being read, not by which account or why. For someone else's list it stops once it finds the member; for the member's own it reads them all.
+- Mutes are private, so they are read as the member, through their own server ([What signing in asks for](#the-bluesky-parts)): `getMutes` and `getListMutes`, then who is on each muted list as above. Only while they want muted people hidden.
+
+A block made here, from an account's page in the Directory, holds at once (`relations.blockedHere`). For the rest:
+
+- **First load.** Until both sides' blocks have been read, a member's writing and disc are held back, so someone who blocks you isn't shown even for a moment. Four servers are read at once. If a member's server doesn't answer, they are shown, and asked again at the next round: a server that is down shouldn't hide someone for good. A mute not read yet hides nobody.
+- **Afterwards**, while the page is visible: every three minutes the first page of each account's blocks is read again, and their list blocks, and the member's mutes. Bluesky's servers list the newest records first (checked against `bsky.social` in December 2026), so a new block shows up there. Every twenty minutes every page is read again, and every list, which is how an unblock is heard of: the first page alone can't tell an unblock from a block further on.
+- **Limits.** Up to 100 pages of 100 are read for each account's blocks and for each list, so a block beyond the ten-thousandth record, or a list member beyond the ten-thousandth, is missed. A server that lists records oldest first gets new blocks noticed at the twenty-minute read.
+
+**Only the rooms.** The group page still lists every member, as the group host gives it. The Directory, the Map and the listening room show public Bluesky records and leave nobody out for this. The Feed leaves out blocked and muted accounts its own way, when it reads as the member ([The Bluesky parts](#the-bluesky-parts)).
+
+**It is cooperative.** The rooms are one space that every member can read in full. Each member's copy of the site hides people for them; nothing stops a member using another app from reading everything in the space, a blocked person's writing and presence included. The Settings page says so. Hiding where you are ([above](#hiding-where-you-are)) is the only way to keep your presence from everyone, since then no record is written.
+
+**Blocks have no switch.** The side that protects is enforced by the other person's copy: if Ada blocks Bo, it is Bo's copy of the site that keeps Ada's writing from Bo, and Ada's that keeps Bo's from Ada. Bo's copy can't know a setting Ada made in private. A published opt-out would be possible, but a block on Bluesky already means both ways, so the site doesn't offer one.
+
 ### The forum
 
 A reply can answer another reply in the same thread. Its `reply` record then has `parent`, the URI of the reply it answers, beside `thread`, which still names the thread. Replies written before there was a `parent` answer the thread, as they always did. An app that doesn't know the field would show every reply in one list, in the order they were written, which is how the forum looked before. Adding the field changed no sign-in scope, since the collection is the same.
@@ -327,7 +360,7 @@ The page lets a member take a question back only until it comes up, and keeps ea
 
 ### Moderation
 
-The group can label a record in the rooms space with a `com.atproto.label.record` of its own. A record labelled `!takedown` or `!hide` by the group is left out of the rooms. For the whiteboard, that takes the drawing's eraser strokes away with its ink. Labels from anyone else are ignored. There is no standard yet for taking a space label back, so a label stands until the group deletes it. Removing a member's access altogether happens at the group host.
+The group can label a record in the rooms space with a `com.atproto.label.record` of its own. A record labelled `!takedown` or `!hide` by the group is left out of the rooms. For the whiteboard, that takes the drawing's eraser strokes away with its ink. Labels from anyone else are ignored. There is no standard yet for taking a space label back, so a label stands until the group deletes it. Removing a member's access altogether happens at the group host. Members' own Bluesky blocks and mutes hide people from each other, each for themselves ([Blocks and mutes](#blocks-and-mutes)).
 
 ## The Rainshare room
 
@@ -400,12 +433,13 @@ As in the rooms: the group labels a record in the board's space with a `com.atpr
 - **Who follows and blocks whom** is public on Bluesky, so it is read signed out, from Bluesky's public AppView, the same place the Directory reads profiles: `app.bsky.graph.getRelationships`, for the signed-in person and up to 30 other accounts a call. The Directory asks about everyone in it, which is 18 calls for 537 accounts. The answer has the URI of each follow and block record, which is what undoing one needs.
 - **The Directory's filter by follows** reads those same answers: "You follow", "Follow you", "You follow each other" and "You don't follow", each with how many it keeps. An account with a block either way is kept by none of them, since a block hides follows; and while answers are still coming in, the counts show "…" and the line above the list says how many are left.
 - **Who they know in common** (Bluesky's "known followers") is not public. The site asks the person's own server to pass `app.bsky.actor.getProfile` on to Bluesky's AppView, signed as them (the `atproto-proxy` header), and reads `viewer.knownFollowers`: how many people they follow follow the account, and the first five. It does this for one account at a time, on that account's page and in the Map's panel, not for every card in the Directory. That request tells Bluesky which profile the person looked at here, the way opening it on bsky.app would.
+- **"Blocks you"** comes from the public answer, which names the other account's block record (`blockedBy`, or `blockedByList` for a list). Read as the person, `getProfile` says only that the account blocks them (`viewer.blockedBy` is `true` or `false`, with no record), so the known-followers read keeps what the public answer said, or marks it `unnamed` when there was nothing to keep (`mergeViewer` in `read.ts`). Before, reading known followers wiped "Blocks you" off the page.
 - Bluesky's public answers are cached for up to 30 seconds (`cache-control: public, max-age=30` in December 2026). So once someone follows, unfollows, blocks or unblocks an account here, the page keeps what it knows about that account for the rest of the visit and does not let a later read overwrite it.
 
 ### Writing
 
 - **Follow**: `com.atproto.repo.createRecord` in the person's own repo, collection `app.bsky.graph.follow`, with the account's DID as `subject`. **Unfollow** deletes that record (`com.atproto.repo.deleteRecord`). Pressing "Following" unfollows straight away, without asking again.
-- **Block** and **unblock** are the same with `app.bsky.graph.block`. Blocking takes two presses, with what a block does said between them. A block that comes from a moderation list the person subscribes to is left alone: it is undone on the list, in a Bluesky app.
+- **Block** and **unblock** are the same with `app.bsky.graph.block`. Blocking takes two presses, with what a block does said between them. Either holds in the rooms at once ([Blocks and mutes](#blocks-and-mutes)). A block that comes from a moderation list the person subscribes to is left alone: it is undone on the list, in a Bluesky app.
 - Blocking someone they follow leaves the follow record where it is; the site does not delete it. While a block stands, the site shows the block and not the follows.
 - What is written shows at once. If their server refuses, it is taken back and the reason shows beside the button for a few seconds.
 - Someone who signed in before these permissions were added is asked to sign in again (the Directory and each account's page say so), and until then the buttons are off.
@@ -450,9 +484,11 @@ As of December 2026 the lexicon is only on the `testing` branch of [atpota-to/at
 
 ## Settings
 
-`/settings` is a page of its own. It is in the list of places, and linked from the appearance popover ("All settings") and from the account menu. It has four parts:
+`/settings` is a page of its own. It is in the list of places, and linked from the appearance popover ("All settings") and from the account menu. It has these parts:
 
 - **Who sees where you are**, for members: shown, or hidden for an hour, a day, a week or always ([above](#hiding-where-you-are)). It can't be changed until the tab knows the current choice. Someone who isn't a member is told what it will do once they are.
+- **Blocks and mutes**, for members: what blocks do in the rooms, Hide them or Show them for people they mute, with "Allow at …" when the site can't see their mutes yet, and who is hidden from them now: by name for those they block or mute, a count for those who block them ([Blocks and mutes](#blocks-and-mutes)).
+- **Minimap**, for members: the small map of Home in the corner, open, folded or off. Kept in the browser only.
 - **Appearance**: system, light or dark, and the palette, with the same controls as the Appearance button among the site's tools.
 - **Bluesky links**: the app they open in, with the same list as elsewhere, plus "Ask each time" and, when they have one, their Aturi declaration. Signed in, it also shows what that declaration says, with a button to publish the app picked here ([The Aturi declaration](#the-aturi-declaration)).
 - **Where these are kept**: which of the cases below applies.
@@ -463,15 +499,16 @@ Signed out, in the browser, as before: `simcluster:theme`, `simcluster:palette` 
 
 Signed in, also in a personal space in the person's own account, `at:space/<their DID>/net.simcluster.settings/self`. It holds one record, collection `net.simcluster.preferences`, key `self`:
 
-| Field               | What it holds                                                                                           |
-| ------------------- | ------------------------------------------------------------------------------------------------------- |
-| `presence`          | `shown` or `hidden`                                                                                     |
-| `presenceUntil`     | with `presence` hidden, when that runs out; left out for hidden until they choose otherwise             |
-| `theme`             | `system`, `light` or `dark`                                                                             |
-| `palette`           | the id of one of the six palettes                                                                       |
-| `blueskyClient`     | the id of the app Bluesky links open in, from Aturi's catalog, or `ask`                                 |
-| `notificationsSeen` | how far the notifications have been read ([docs/notifications.md](notifications.md#what-has-been-read)) |
-| `updatedAt`         | when it was last written                                                                                |
+| Field               | What it holds                                                                                                |
+| ------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `presence`          | `shown` or `hidden`                                                                                          |
+| `presenceUntil`     | with `presence` hidden, when that runs out; left out for hidden until they choose otherwise                  |
+| `theme`             | `system`, `light` or `dark`                                                                                  |
+| `palette`           | the id of one of the six palettes                                                                            |
+| `blueskyClient`     | the id of the app Bluesky links open in, from Aturi's catalog, or `ask`                                      |
+| `mutes`             | `hide` or `show`: whether people they mute on Bluesky are hidden from them in the rooms; left out means hide |
+| `notificationsSeen` | how far the notifications have been read ([docs/notifications.md](notifications.md#what-has-been-read))      |
+| `updatedAt`         | when it was last written                                                                                     |
 
 Every field but `updatedAt` is optional, and a field left out means the person hasn't chosen. Without `blueskyClient`, links follow their Aturi declaration or ask ([above](#where-bluesky-links-open)). The lexicons are `lexicons/net/simcluster/settings.json` (the space type) and `preferences.json` (the record).
 
@@ -603,6 +640,7 @@ Video, GIFs, the newer `app.bsky.embed.gallery` (up to 20 pictures; it is new, a
 - The Aturi declaration has not been tried with a real account or server. It was tested with unit tests (`src/lib/clients/declaration.test.ts` against a stand-in server, and the copied helpers' own tests against the published catalog) and the Settings page was looked at in a browser with the account and the record stood in for. Not yet seen: whether a server grants `repo:to.aturi.client.declaration` when asked partway through a session, what a real refusal for want of it looks like (the site takes a `ScopeMissingError`, `ScopeMissing` or `InsufficientScope` answer, or any 403, as one), and whether Aturi reads a record this site wrote the way it reads its own. The lexicon may also change before Aturi ships it, which would mean copying the helpers again.
 - Notifications, announcements and reading Bluesky notifications have not been tried with a real account or server. [docs/notifications.md](notifications.md#what-was-and-wasnt-tried) has what was tried and what is still unknown.
 - The list beside a link was tried in Chromium, in a wide window and as a phone, signed out: it opens from the About page's sources, picks and remembers an app, and gives the focus back on Escape. Screen readers have not been tried with it.
+- Blocks and mutes have not been tried with real accounts or the real space. They have unit tests (`src/lib/blocks/`, against stand-in servers for the reads), and the answers they read were checked against Bluesky's servers signed out in December 2026: `listRecords` order on `bsky.social`, and `getList`, including what a deleted list answers. Not yet seen: `getMutes` and `getListMutes` passed on by a real server with the permission granted, and how long the reads take with a few hundred members.
 - Members' faces were checked against one real account's server, Bluesky's own (above). Servers run by others may answer differently, and a member whose server refuses a browser's request shows initials.
 - Rainshare's records here can be read by rainshare.dev and any other tool a member signs in to with the board's permission, since that's what the space is for. Only members can sign in to it.
 - `npm audit` reports advisories in `zod` 3 and `minimatch`, which come in through the atproto packages and their build tooling. They cannot be updated without those packages moving first.

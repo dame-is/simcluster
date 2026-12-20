@@ -261,7 +261,7 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 	}
 
 	// ── Icebreakers ──
-	const mine = db.questions.filter((q) => q.by.id === me);
+	const mine = db.questions.filter((q) => q.by?.id === me);
 	if (mine.length) {
 		const ids = new Map(mine.map((q) => [q.id, q]));
 		for (const answer of db.answers) {

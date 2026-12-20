@@ -31,6 +31,13 @@ describe('prefsOf', () => {
 		expect(prefsOf(null)).toEqual({});
 		expect(prefsOf('dark')).toEqual({});
 	});
+
+	it('reads whether people they mute are hidden', () => {
+		expect(prefsOf({ mutes: 'show' })).toEqual({ mutes: 'show' });
+		expect(prefsOf({ mutes: 'hide' })).toEqual({ mutes: 'hide' });
+		expect(prefsOf({ mutes: 'sometimes' })).toEqual({});
+		expect(prefsOf({ mutes: true })).toEqual({});
+	});
 });
 
 describe('merge', () => {
@@ -50,6 +57,12 @@ describe('merge', () => {
 });
 
 describe('recordOf', () => {
+	it('writes whether people they mute are hidden, and keeps it when other things change', () => {
+		const shown = recordOf(null, { mutes: 'show' }, NOW);
+		expect(shown.mutes).toBe('show');
+		expect(recordOf(shown, { theme: 'dark' }, NOW).mutes).toBe('show');
+	});
+
 	it('puts the change over the record there, and dates it', () => {
 		expect(
 			recordOf(

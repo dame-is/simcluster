@@ -293,6 +293,41 @@ describe('SharedRooms', () => {
 		rooms.close();
 	});
 
+	it('leaves out whoever is hidden from the member: what they wrote, and where they are', async () => {
+		const at = Date.now() - 1000;
+		seed(ADA, make.message('from ada', at - 1000));
+		seed(BO, make.message('from bo', at));
+		seed(ADA, make.presence('lab', at));
+		seed(BO, make.presence('chat', at));
+		seed(ADA, make.experiment('Toy', '', 'https://example.com/', at));
+		const rooms = await open({ hides: (did) => did === BO });
+		const toy = rooms.db.experiments[0].id;
+		seed(BO, make.vote(toy, at));
+		await vi.advanceTimersByTimeAsync(20_000);
+		expect(texts(rooms)).toEqual(['from ada']);
+		expect(rooms.here.map((h) => h.did)).toEqual([ADA]);
+		// Their upvote still counts, without their name for the notifications.
+		expect(rooms.db.experiments[0].votes).toEqual([BO]);
+		expect(rooms.db.experiments[0].voted).toEqual([]);
+		rooms.close();
+	});
+
+	it('lists everyone who has written but the member and the group, the same list until someone new does', async () => {
+		seed(BO, make.message('from bo', Date.now() - 2000));
+		seed(ADA, make.message('from ada', Date.now() - 1000));
+		const rooms = await open();
+		rooms.say('mine');
+		const first = rooms.writers;
+		expect(first).toEqual([ADA, BO]);
+		seed(ADA, make.message('again'));
+		await vi.advanceTimersByTimeAsync(20_000);
+		expect(rooms.writers).toBe(first);
+		seed('did:plc:cy', make.message('new here'));
+		await vi.advanceTimersByTimeAsync(20_000);
+		expect(rooms.writers).toEqual([ADA, BO, 'did:plc:cy']);
+		rooms.close();
+	});
+
 	it('reports a space it cannot find, and stops asking', async () => {
 		fake.state.missing = true;
 		const rooms = await open();

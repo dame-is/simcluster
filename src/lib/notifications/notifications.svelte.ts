@@ -26,9 +26,9 @@
 import { untrack } from 'svelte';
 import { account } from '#lib/atproto/account.svelte.ts';
 import { ANNOUNCEMENT, ANNOUNCERS, NOTIFY_METHOD } from '#lib/atproto/config.ts';
-import { didDocUrl, pdsOf } from '#lib/atproto/faces.ts';
 import { group } from '#lib/atproto/group.svelte.ts';
 import { nameOf } from '#lib/atproto/names.svelte.ts';
+import { serverOf } from '#lib/atproto/servers.ts';
 import { missingScope, own, refusalOf, remote } from '#lib/atproto/xrpc.ts';
 import { clock } from '#lib/data/clock.svelte.ts';
 import { store } from '#lib/data/store.svelte.ts';
@@ -92,26 +92,6 @@ function readFilter(): Filter {
  * again every minute. `error`: the last read failed; it is tried again.
  */
 export type BlueskyStatus = 'off' | 'ask' | 'loading' | 'live' | 'error';
-
-/** An announcer's server, found once a visit. */
-const servers = new Map<string, Promise<string | null>>();
-
-function serverOf(did: string): Promise<string | null> {
-	let found = servers.get(did);
-	if (!found) {
-		const url = didDocUrl(did);
-		found = url
-			? fetch(url, { credentials: 'omit', signal: AbortSignal.timeout(TIMEOUT_MS) })
-					.then((res) => (res.ok ? res.json() : null))
-					.then(pdsOf)
-					.catch(() => null)
-			: Promise.resolve(null);
-		servers.set(did, found);
-		// A server that could not be found is looked for again next time.
-		void found.then((pds) => (pds ? null : servers.delete(did)));
-	}
-	return found;
-}
 
 /** What to call someone the Bluesky profiles this browser has know about. */
 function whoFor(did: string): Who {

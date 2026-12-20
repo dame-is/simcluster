@@ -7,6 +7,7 @@
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { wantFaces } from '#lib/atproto/faces.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
+	import { hidden } from '#lib/blocks/hidden.svelte.ts';
 	import { declaration } from '#lib/clients/declaration.svelte.ts';
 	import LinkPicker from '#lib/clients/LinkPicker.svelte';
 	import MinimapCorner from '#lib/floor/MinimapCorner.svelte';
@@ -70,10 +71,28 @@
 
 	// A member gets the rooms; for anyone else they stay shut. Before each time
 	// the rooms say where this tab is, they check that the member still lets them.
+	// Whoever is hidden from the member, by a block either way or a mute, is left
+	// out of what the rooms show them, and of who is around (src/lib/blocks).
 	$effect(() => {
 		const session = account.session;
 		const member = group.isMember;
-		untrack(() => void store.connect(session, member, { mayShow: () => settings.mayShow() }));
+		untrack(
+			() =>
+				void store.connect(session, member, {
+					mayShow: () => settings.mayShow(),
+					hides: (did) => hidden.hides(did)
+				})
+		);
+	});
+
+	// For a member, the blocks either way between them and everyone who has
+	// written in the rooms are read, and whom they mute, if they want people
+	// they mute hidden and have let the site see that (src/lib/blocks).
+	$effect(() => {
+		const session = group.isMember ? account.session : null;
+		const writers = store.shared?.writers ?? [];
+		const mutes = settings.mutes === 'hide' && account.readingMutes !== 'no';
+		untrack(() => hidden.keep(session, writers, mutes));
 	});
 
 	// The Rainshare board, opened in its room, is shut again on signing out.

@@ -16,6 +16,12 @@ import { PALETTES, THEMES, type PaletteId, type ThemeChoice } from '#lib/theme.s
 /** Whether other members see which room this person is in. */
 export type Presence = 'shown' | 'hidden';
 
+/**
+ * Whether what people this person mutes on Bluesky write in the rooms, and
+ * their discs, are hidden from them (src/lib/blocks). Not chosen: hidden.
+ */
+export type Mutes = 'hide' | 'show';
+
 export type Prefs = {
 	presence?: Presence;
 	/**
@@ -38,6 +44,8 @@ export type Prefs = {
 	 * each came from, so a device that read less never sends it back.
 	 */
 	notificationsSeen?: string;
+	/** Whether people the person mutes on Bluesky are hidden from them in the rooms. */
+	mutes?: Mutes;
 };
 
 export const PREF_KEYS = [
@@ -46,11 +54,13 @@ export const PREF_KEYS = [
 	'theme',
 	'palette',
 	'blueskyClient',
-	'notificationsSeen'
+	'notificationsSeen',
+	'mutes'
 ] as const;
 export type PrefKey = (typeof PREF_KEYS)[number];
 
 const isPresence = (v: unknown): v is Presence => v === 'shown' || v === 'hidden';
+const isMutes = (v: unknown): v is Mutes => v === 'hide' || v === 'show';
 const isTheme = (v: unknown): v is ThemeChoice => THEMES.some((t) => t.id === v);
 const isPalette = (v: unknown): v is PaletteId => PALETTES.some((p) => p.id === v);
 const isDate = (v: unknown): v is string =>
@@ -79,6 +89,7 @@ export function prefsOf(value: unknown): Prefs {
 	if (isPalette(v.palette)) out.palette = v.palette;
 	if (isChoice(v.blueskyClient)) out.blueskyClient = v.blueskyClient;
 	if (isDate(v.notificationsSeen)) out.notificationsSeen = v.notificationsSeen;
+	if (isMutes(v.mutes)) out.mutes = v.mutes;
 	return out;
 }
 

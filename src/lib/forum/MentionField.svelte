@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { completeMention, partialMention } from '#lib/bluesky/richtext.ts';
+	import { hidden } from '#lib/blocks/hidden.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { suggestMembers, type Mentionable } from './mentions.ts';
@@ -55,8 +56,15 @@
 	let scrolled = $state(0);
 
 	const partial = $derived(focused ? partialMention(value, caret) : null);
+	// Nobody hidden from the member is offered: a block either way, or a mute they chose to hide.
 	const options = $derived<Mentionable[]>(
-		partial ? suggestMembers(people.all, partial.query, { first, exclude: store.me?.id }) : []
+		partial
+			? suggestMembers(
+					people.all.filter((person) => !hidden.why(person.did)),
+					partial.query,
+					{ first, exclude: store.me?.id }
+				)
+			: []
 	);
 	const listing = $derived(!!partial && partial.start !== shutAt && options.length > 0);
 	const query = $derived(partial?.query ?? null);

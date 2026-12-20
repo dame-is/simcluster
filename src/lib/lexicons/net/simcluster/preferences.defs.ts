@@ -20,6 +20,11 @@ type Main = {
 	presence?: 'shown' | 'hidden' | l.UnknownString;
 
 	/**
+	 * With presence hidden, when it stops being hidden: after this the site shows where the person is again. Missing while hidden: hidden until they choose otherwise. Ignored while presence is shown.
+	 */
+	presenceUntil?: l.DatetimeString;
+
+	/**
 	 * Light, dark, or whichever the device is showing.
 	 */
 	theme?: 'system' | 'light' | 'dark' | l.UnknownString;
@@ -42,6 +47,11 @@ type Main = {
 	 * How far this person has read their notifications on the site: anything after this is new to them. It only moves forward.
 	 */
 	notificationsSeen?: l.DatetimeString;
+
+	/**
+	 * Whether the accounts this person mutes on Bluesky are hidden from them in the group's rooms: what those accounts write there, and where they are. Missing: hidden. Blocks are not a choice here: the site always hides an account the person blocks, or that blocks them.
+	 */
+	mutes?: 'hide' | 'show' | l.UnknownString;
 	updatedAt: l.DatetimeString;
 };
 
@@ -55,6 +65,7 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 		presence: /*#__PURE__*/ l.optional(
 			/*#__PURE__*/ l.string<{ maxLength: 32; knownValues: ['shown', 'hidden'] }>({ maxLength: 32 })
 		),
+		presenceUntil: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'datetime' })),
 		theme: /*#__PURE__*/ l.optional(
 			/*#__PURE__*/ l.string<{ maxLength: 32; knownValues: ['system', 'light', 'dark'] }>({
 				maxLength: 32
@@ -78,6 +89,9 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 			/*#__PURE__*/ l.string<{ maxLength: 64; knownValues: ['ask'] }>({ maxLength: 64 })
 		),
 		notificationsSeen: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'datetime' })),
+		mutes: /*#__PURE__*/ l.optional(
+			/*#__PURE__*/ l.string<{ maxLength: 32; knownValues: ['hide', 'show'] }>({ maxLength: 32 })
+		),
 		updatedAt: /*#__PURE__*/ l.string({ format: 'datetime' })
 	})
 );

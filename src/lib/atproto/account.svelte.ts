@@ -19,6 +19,7 @@ import {
 	ANNOUNCE_SCOPES,
 	DECLARE_SCOPES,
 	FOLLOW_SCOPES,
+	MUTE_SCOPES,
 	NOTIFY_SCOPES,
 	OPTOUT_SCOPES,
 	POST_SCOPES,
@@ -34,7 +35,8 @@ import {
 	grantsNotifying,
 	grantsOptingOut,
 	grantsPosting,
-	grantsReacting
+	grantsReacting,
+	grantsReadingMutes
 } from './scope.ts';
 
 /** This browser's signed-in account, and the permissions asked for when it signed in. */
@@ -53,9 +55,9 @@ type Kept = { did: string; scope: string };
  * Set while this tab is away at the person's server having asked for
  * posting, liking and reposting, or following and blocking (signing in with
  * them, or allowing them later), for publishing their Aturi declaration,
- * for posting announcements, for reading their Bluesky notifications or
- * for opting out of Crossings, so that the page knows what it asked for
- * when it comes back. In this tab only: it lasts the trip there and back,
+ * for posting announcements, for reading their Bluesky notifications, for
+ * opting out of Crossings or for seeing whom they mute, so that the page
+ * knows what it asked for when it comes back. In this tab only: it lasts the trip there and back,
  * and no longer.
  */
 const ASKING_POST = 'simcluster:asking-post';
@@ -65,9 +67,10 @@ const ASKING_DECLARE = 'simcluster:asking-declare';
 const ASKING_ANNOUNCE = 'simcluster:asking-announce';
 const ASKING_NOTIFY = 'simcluster:asking-notify';
 const ASKING_OPTOUT = 'simcluster:asking-optout';
+const ASKING_MUTES = 'simcluster:asking-mutes';
 
 /** What can be allowed later, on top of signing in, and what each asks for. */
-type More = 'post' | 'react' | 'follow' | 'declare' | 'announce' | 'notify' | 'optout';
+type More = 'post' | 'react' | 'follow' | 'declare' | 'announce' | 'notify' | 'optout' | 'mutes';
 const MORE: Record<More, { key: string; scopes: string[] }> = {
 	post: { key: ASKING_POST, scopes: POST_SCOPES },
 	react: { key: ASKING_REACT, scopes: REACT_SCOPES },
@@ -75,7 +78,8 @@ const MORE: Record<More, { key: string; scopes: string[] }> = {
 	declare: { key: ASKING_DECLARE, scopes: DECLARE_SCOPES },
 	announce: { key: ASKING_ANNOUNCE, scopes: ANNOUNCE_SCOPES },
 	notify: { key: ASKING_NOTIFY, scopes: NOTIFY_SCOPES },
-	optout: { key: ASKING_OPTOUT, scopes: OPTOUT_SCOPES }
+	optout: { key: ASKING_OPTOUT, scopes: OPTOUT_SCOPES },
+	mutes: { key: ASKING_MUTES, scopes: MUTE_SCOPES }
 };
 type Asked = Record<More, boolean>;
 const NOT_ASKED: Asked = {
@@ -85,7 +89,8 @@ const NOT_ASKED: Asked = {
 	declare: false,
 	announce: false,
 	notify: false,
-	optout: false
+	optout: false,
+	mutes: false
 };
 
 function asking(key: string, set?: boolean): boolean {
@@ -200,6 +205,8 @@ class Account {
 	notifying = $state<Posting>('unknown');
 	/** Whether this sign-in may opt the person out of Crossings and back in (src/lib/crossings/optout.svelte.ts). */
 	optingOut = $state<Posting>('unknown');
+	/** Whether this sign-in may read whom the person mutes on Bluesky, and which lists (src/lib/blocks). */
+	readingMutes = $state<Posting>('unknown');
 	/** True once a sign-in has just finished here, until the page has said where they stand (src/lib/ui/Arrival.svelte). */
 	arrived = $state(false);
 
@@ -313,6 +320,7 @@ class Account {
 		this.announcing = 'unknown';
 		this.notifying = 'unknown';
 		this.optingOut = 'unknown';
+		this.readingMutes = 'unknown';
 		writeKept({ did: session.did, scope });
 		wantProfiles([session.did]);
 		// What the server granted, as it said when it signed them in.
@@ -327,6 +335,7 @@ class Account {
 				this.announcing = grantsAnnouncing(info.scope) ? 'yes' : asked.announce ? 'unknown' : 'no';
 				this.notifying = grantsNotifying(info.scope) ? 'yes' : asked.notify ? 'unknown' : 'no';
 				this.optingOut = grantsOptingOut(info.scope) ? 'yes' : asked.optout ? 'unknown' : 'no';
+				this.readingMutes = grantsReadingMutes(info.scope) ? 'yes' : asked.mutes ? 'unknown' : 'no';
 			},
 			() => {}
 		);
@@ -344,6 +353,7 @@ class Account {
 		this.announcing = 'unknown';
 		this.notifying = 'unknown';
 		this.optingOut = 'unknown';
+		this.readingMutes = 'unknown';
 		this.arrived = false;
 		writeKept(null);
 	}
@@ -473,7 +483,8 @@ class Account {
 			declare: this.declaring,
 			announce: this.announcing,
 			notify: this.notifying,
-			optout: this.optingOut
+			optout: this.optingOut,
+			mutes: this.readingMutes
 		}[more];
 		return state === 'yes';
 	}
@@ -485,6 +496,14 @@ class Account {
 	 */
 	allowOptingOut() {
 		return this.#allow('optout');
+	}
+
+	/**
+	 * The same, to let the site see whom the person mutes on Bluesky, so it
+	 * can hide those people from them in the rooms (src/lib/blocks).
+	 */
+	allowReadingMutes() {
+		return this.#allow('mutes');
 	}
 
 	/**
@@ -536,6 +555,11 @@ class Account {
 	/** The server refused to make or delete the opt-out: this sign-in may not after all. */
 	cannotOptOut() {
 		this.optingOut = 'no';
+	}
+
+	/** The server refused to pass on a read of profiles: this sign-in may not see whom they mute after all. */
+	cannotReadMutes() {
+		this.readingMutes = 'no';
 	}
 
 	async #go(input: string, options: { prompt?: 'create'; scope?: string }) {

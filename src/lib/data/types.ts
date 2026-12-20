@@ -54,8 +54,12 @@ export type Score = { id: string; game: GameId; value: number; by: Author; at: n
  */
 export type Answer = { id: string; prompt: string; text: string; by: Author; at: number };
 
-/** A question a member added to the icebreakers' rotation. */
-export type Question = { id: string; text: string; by: Author; at: number };
+/**
+ * A question a member added to the icebreakers' rotation. `by` is left out
+ * when its author is hidden from the member looking (src/lib/blocks): the
+ * question keeps its turn, without their name.
+ */
+export type Question = { id: string; text: string; by?: Author; at: number };
 
 /** Who sees how a poll stands while it is open: the people who have voted, or everyone. */
 export type PollResults = 'voters' | 'everyone';

@@ -51,6 +51,12 @@
 						"format": "datetime",
 						"description": "How far this person has read their notifications on the site: anything after this is new to them. It only moves forward."
 					},
+					"mutes": {
+						"type": "string",
+						"maxLength": 32,
+						"knownValues": ["hide", "show"],
+						"description": "Whether the accounts this person mutes on Bluesky are hidden from them in the group's rooms: what those accounts write there, and where they are. Missing: hidden. Blocks are not a choice here: the site always hides an account the person blocks, or that blocks them."
+					},
 					"updatedAt": {
 						"type": "string",
 						"format": "datetime"
