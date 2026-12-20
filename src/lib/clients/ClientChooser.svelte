@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { CLIENT_GROUPS, CLIENTS } from './clients.ts';
+	import { CLIENT_GROUPS, CLIENTS, FEATURED_CLIENTS, type Client } from './clients.ts';
 	import { client } from './client.svelte.ts';
 
 	/**
@@ -10,6 +10,9 @@
 	 * the list stays open, so the arrow keys can go down it; a press outside,
 	 * Escape or Done puts it away.
 	 *
+	 * A few apps are listed first (FEATURED in ./clients.ts) and the rest are
+	 * folded under "More apps".
+	 *
 	 * The apps' marks come from Aturi's catalog too, and are only fetched the
 	 * first time the list opens: one of them alone is 34KB.
 	 */
@@ -17,10 +20,18 @@
 
 	let node = $state<HTMLElement>();
 	let marks = $state<Record<string, string>>({});
+	/** Whether "More apps" is unfolded: it is whenever the app chosen is one of them. */
+	let more = $state(false);
 
 	/** Hang the list from the button that opened it, below it if there is room, above if not. */
 	function place(event: ToggleEvent) {
 		if (event.newState !== 'open' || !node) return;
+		more = !client.current.featured;
+		// Open at the top, or as near it as shows the app chosen.
+		node.scrollTop = 0;
+		requestAnimationFrame(() =>
+			node?.querySelector('.app[data-on]')?.scrollIntoView({ block: 'nearest' })
+		);
 		const trigger = document.querySelector(`[popovertarget="${CSS.escape(id)}"]`);
 		const rect = trigger?.getBoundingClientRect();
 		if (rect) {
@@ -46,6 +57,26 @@
 	}
 </script>
 
+{#snippet row(app: Client)}
+	<li>
+		<label class="app" data-on={client.id === app.id ? '' : undefined}>
+			<input
+				type="radio"
+				name="{id}-app"
+				value={app.id}
+				checked={client.id === app.id}
+				onchange={() => client.choose(app.id)}
+			/>
+			<span class="mark" aria-hidden="true">
+				<!-- The marks are fixed markup from the catalog's package, not anything a person wrote. -->
+				{#if marks[app.id]}{@html marks[app.id]}{:else}{app.name.slice(0, 1)}{/if}
+			</span>
+			<span class="name">{app.name}</span>
+			<span class="host mono">{app.host}</span>
+		</label>
+	</li>
+{/snippet}
+
 <div {id} class="choose" popover bind:this={node} onbeforetoggle={place}>
 	<div class="head">
 		<h2 id="{id}-title">Open Bluesky links in</h2>
@@ -64,34 +95,24 @@
 		For every link to a Bluesky profile or post on this site. It’s kept in this browser.
 	</p>
 	<div role="radiogroup" aria-labelledby="{id}-title">
-		{#each CLIENT_GROUPS as group (group.name)}
-			<h3>{group.name}</h3>
-			<ul>
-				{#each group.clients as app (app.id)}
-					<li>
-						<label class="app" data-on={client.id === app.id ? '' : undefined}>
-							<input
-								type="radio"
-								name="{id}-app"
-								value={app.id}
-								checked={client.id === app.id}
-								onchange={() => client.choose(app.id)}
-							/>
-							<span class="mark" aria-hidden="true">
-								<!-- The marks are fixed markup from the catalog's package, not anything a person wrote. -->
-								{#if marks[app.id]}{@html marks[app.id]}{:else}{app.name.slice(0, 1)}{/if}
-							</span>
-							<span class="name">{app.name}</span>
-							<span class="host mono">{app.host}</span>
-						</label>
-					</li>
-				{/each}
-			</ul>
-		{/each}
+		<ul>
+			{#each FEATURED_CLIENTS as app (app.id)}{@render row(app)}{/each}
+		</ul>
+		<details class="more" bind:open={more}>
+			<summary>More apps</summary>
+			{#each CLIENT_GROUPS as group (group.name)}
+				<h3>{group.name}</h3>
+				<ul>
+					{#each group.clients as app (app.id)}{@render row(app)}{/each}
+				</ul>
+			{/each}
+		</details>
 	</div>
 	<p class="small muted">
-		The list is <a href="https://aturi.to" rel="noopener noreferrer">Aturi’s</a> catalog of Atmosphere
-		apps. Starter packs and feeds open on bsky.app whichever you choose.
+		The apps and their marks come from <a href="https://aturi.to" rel="noopener noreferrer">
+			Aturi’s
+		</a>
+		catalog of Atmosphere apps. Starter packs and feeds open on bsky.app whichever you choose.
 	</p>
 </div>
 
@@ -105,6 +126,9 @@
 		padding: 14px 16px 16px;
 		overflow-y: auto;
 		overscroll-behavior: contain;
+		/* Its own type, whatever the row or panel it was put in. */
+		font-size: 1rem;
+		line-height: 1.5;
 		color: var(--text-primary);
 		background: var(--bg-elevated);
 		border: var(--edge) solid var(--border-strong);
@@ -142,6 +166,56 @@
 
 	h3 {
 		margin: 8px 0 4px;
+	}
+
+	.more {
+		margin-top: 4px;
+		padding-top: 6px;
+		border-top: 1px solid var(--border-subtle);
+	}
+
+	.more summary {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 36px;
+		padding: 0 10px;
+		font-weight: 600;
+		color: var(--text-secondary);
+		border-radius: var(--radius-control);
+		cursor: pointer;
+		list-style: none;
+	}
+
+	.more summary::-webkit-details-marker {
+		display: none;
+	}
+
+	/* A chevron that turns down when the list unfolds. */
+	.more summary::before {
+		content: '';
+		width: 6px;
+		height: 6px;
+		border: solid currentColor;
+		border-width: 0 1.5px 1.5px 0;
+		rotate: -45deg;
+		transition: rotate var(--motion-quick) var(--ease-soft);
+	}
+
+	.more[open] summary::before {
+		rotate: 45deg;
+	}
+
+	@media (hover: hover) {
+		.more summary:hover {
+			color: var(--text-primary);
+			background: var(--bg-secondary);
+		}
+	}
+
+	.more summary:focus-visible {
+		outline: 2px solid var(--text-accent);
+		outline-offset: 1px;
 	}
 
 	ul {

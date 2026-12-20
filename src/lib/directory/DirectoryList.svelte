@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { account } from '#lib/atproto/account.svelte.ts';
+	import { FOLLOW_FILTERS, keptBy, type FollowFilter } from '#lib/relations/read.ts';
+	import { relations } from '#lib/relations/relations.svelte.ts';
 	import { count } from '#lib/data/text.ts';
 	import DockTools from '#lib/ui/DockTools.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
@@ -33,14 +35,54 @@
 	let tier = $state<Tier | 'all'>('all');
 	let community = $state('');
 	let order = $state<Order>('name');
+	let follow = $state<FollowFilter>('all');
+
+	const signedIn = $derived(account.status === 'in' && !!account.did);
+	/** The filter by follows only means something to someone signed in. */
+	const following = $derived(signedIn ? follow : 'all');
 
 	// Names and pictures for everyone listed, a few calls at a time.
 	$effect(() => wantProfiles(directory.members.map((member) => member.did)));
+	// How the person stands with everyone here, for the cards and the filter: 30 accounts a call.
+	$effect(() => {
+		if (signedIn) relations.want(directory.members.map((member) => member.did));
+	});
 
 	const nameOf = (member: Member) => shown(profiles.get(member.did))?.displayName;
+	const relationOf = (member: Member) => relations.get(member.did);
 	const list = $derived(
-		filterMembers(directory.members, { query, tier, community, order }, nameOf)
+		filterMembers(
+			directory.members,
+			{ query, tier, community, order, follow: following },
+			nameOf,
+			relationOf
+		)
 	);
+
+	const FOLLOW_WORDS: Record<FollowFilter, string> = {
+		all: 'Anyone',
+		following: 'You follow',
+		followers: 'Follow you',
+		mutual: 'You follow each other',
+		notFollowing: 'You don’t follow'
+	};
+
+	/** How many each filter by follows keeps, and how many accounts are still being read. */
+	const followCounts = $derived.by(() => {
+		const counts = Object.fromEntries(FOLLOW_FILTERS.map((f) => [f, 0])) as Record<
+			FollowFilter,
+			number
+		>;
+		let reading = 0;
+		if (!signedIn) return { counts, reading };
+		for (const member of directory.members) {
+			if (member.did === account.did) continue;
+			const relation = relations.get(member.did);
+			if (!relation && !relations.failed(member.did)) reading++;
+			for (const f of FOLLOW_FILTERS) if (keptBy(f, relation)) counts[f]++;
+		}
+		return { counts, reading };
+	});
 
 	const tiers = $derived(
 		(['simcluster', 'simfriends'] as const).map((id) => ({
@@ -48,9 +90,13 @@
 			size: directory.members.filter((member) => member.tier === id).length
 		}))
 	);
-	const narrowed = $derived(query.trim() !== '' || tier !== 'all' || community !== '');
+	const narrowed = $derived(
+		query.trim() !== '' || tier !== 'all' || community !== '' || following !== 'all'
+	);
 	/** How many of the filters are narrowing the list, for the phone's button. */
-	const filtering = $derived((tier !== 'all' ? 1 : 0) + (community !== '' ? 1 : 0));
+	const filtering = $derived(
+		(tier !== 'all' ? 1 : 0) + (community !== '' ? 1 : 0) + (following !== 'all' ? 1 : 0)
+	);
 
 	function toFind() {
 		window.scrollTo({ top: 0 });
@@ -61,6 +107,7 @@
 		query = '';
 		tier = 'all';
 		community = '';
+		follow = 'all';
 	}
 </script>
 
@@ -108,6 +155,25 @@
 	</div>
 {/snippet}
 
+{#snippet follows()}
+	<div class="seg follows" role="group" aria-label="Who you follow, and who follows you">
+		{#each FOLLOW_FILTERS as f (f)}
+			{#if f !== 'all'}
+				<button
+					class="btn"
+					data-size="small"
+					type="button"
+					aria-pressed={follow === f}
+					onclick={() => (follow = follow === f ? 'all' : f)}
+				>
+					{FOLLOW_WORDS[f]}
+					<span class="n mono">{followCounts.reading ? '…' : followCounts.counts[f]}</span>
+				</button>
+			{/if}
+		{/each}
+	</div>
+{/snippet}
+
 {#snippet ordering()}
 	<label class="order">
 		<span class="sr-only">Order</span>
@@ -143,6 +209,7 @@
 		{@render labels()}
 		{#if directory.communities.length > 1}{@render communities()}{/if}
 		{@render ordering()}
+		{#if signedIn}{@render follows()}{/if}
 	{/if}
 </div>
 
@@ -209,6 +276,10 @@
 			<h3>Community, as drawn on the map</h3>
 			{@render communities()}
 		{/if}
+		{#if signedIn}
+			<h3>You and them</h3>
+			{@render follows()}
+		{/if}
 		<h3>Order</h3>
 		{@render ordering()}
 	</div>
@@ -232,6 +303,9 @@
 <p class="tally mono" role="status">
 	{#if narrowed}
 		{count(list.length, 'account')} of {directory.members.length}
+		{#if following !== 'all' && followCounts.reading}
+			<span>(still reading who follows whom: {followCounts.reading} to go)</span>
+		{/if}
 		<button class="link" type="button" onclick={reset}>Show everyone</button>
 	{:else}
 		{count(list.length, 'account')}, as labelled on {longDate(directory.gathered)}
@@ -308,6 +382,12 @@
 		width: auto;
 	}
 
+	/* For someone signed in, a row of its own under the others. */
+	.follows {
+		flex: 1 1 100%;
+		flex-wrap: wrap;
+	}
+
 	.again {
 		display: flex;
 		flex-wrap: wrap;
@@ -378,6 +458,11 @@
 
 		.order select {
 			width: 100%;
+		}
+
+		.follows .btn {
+			flex: 1 1 auto;
+			padding-inline: 8px;
 		}
 
 		/* On the dock: a button with the look of the field it goes to, and one for the filters. */

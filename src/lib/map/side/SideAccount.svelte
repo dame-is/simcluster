@@ -17,6 +17,8 @@
 	import Section from '#lib/map/side/Section.svelte';
 	import Who from '#lib/map/side/Who.svelte';
 	import Relation from '#lib/relations/Relation.svelte';
+	import ClientChooser from '#lib/clients/ClientChooser.svelte';
+	import OpenInLink from '#lib/clients/OpenInLink.svelte';
 	import { communityName, type SideProps } from '#lib/map/side/shared.ts';
 
 	let {
@@ -32,6 +34,9 @@
 		onPreview,
 		onLocate
 	}: SideProps = $props();
+
+	// Names the list of apps the "Open in" link opens.
+	const uid = $props.id();
 
 	const node = $derived(sample.nodes[view.ids[selected]]);
 	// Their page in the Directory room is named the way that room names it.
@@ -93,13 +98,15 @@
 			<Fact {k} {v} />
 		{/each}
 	</dl>
-	<p class="nx-links">
+	<div class="nx-links">
 		<button type="button" onclick={() => onLocate(selected)}>
 			<Icon name="locate" size={13} /> Find on the map
 		</button>
 		<a href={resolve('/directory/[account]', { account: slug })}>Their page here</a>
 		<a href={repoUrl(node.did)}>Their repo</a>
-	</p>
+		<OpenInLink did={node.did} chooser="{uid}-apps" />
+	</div>
+	<ClientChooser id="{uid}-apps" />
 
 	<Section title="Where their {many} are">
 		<CommunitySpread

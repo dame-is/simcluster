@@ -1,4 +1,5 @@
 import type { GraphSample } from '#lib/map/networkGraph.ts';
+import { keptBy, type FollowFilter, type Relation } from '#lib/relations/read.ts';
 
 /**
  * The directory's view of the graph file the Map room draws: one entry per
@@ -116,22 +117,33 @@ export function mutualsOf(directory: Directory, member: Member): Member[] {
 }
 
 export type Order = 'name' | 'mutuals';
-export type Filter = { query: string; tier: Tier | 'all'; community: string; order: Order };
+export type Filter = {
+	query: string;
+	tier: Tier | 'all';
+	community: string;
+	order: Order;
+	/** For someone signed in: only the accounts that stand with them one way. */
+	follow?: FollowFilter;
+};
 
 /**
  * The members a filter leaves, in order. `nameOf` gives an account's display
  * name where one is known, so a search finds people by the name they go by
- * as well as by handle.
+ * as well as by handle. `relationOf` gives how the signed-in person stands
+ * with an account, for the filter by follows.
  */
 export function filterMembers(
 	members: readonly Member[],
 	filter: Filter,
-	nameOf: (member: Member) => string | undefined = () => undefined
+	nameOf: (member: Member) => string | undefined = () => undefined,
+	relationOf: (member: Member) => Relation | undefined = () => undefined
 ): Member[] {
 	const words = filter.query.toLowerCase().split(/\s+/).filter(Boolean);
+	const follow = filter.follow ?? 'all';
 	const kept = members.filter((member) => {
 		if (filter.tier !== 'all' && member.tier !== filter.tier) return false;
 		if (filter.community && member.community !== filter.community) return false;
+		if (follow !== 'all' && !keptBy(follow, relationOf(member))) return false;
 		if (!words.length) return true;
 		const text = `${member.handle} ${nameOf(member) ?? ''}`.toLowerCase();
 		return words.every((word) => text.includes(word));

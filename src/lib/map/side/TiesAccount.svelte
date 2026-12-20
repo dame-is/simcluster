@@ -23,6 +23,8 @@
 	import Way from '#lib/map/side/Way.svelte';
 	import Who from '#lib/map/side/Who.svelte';
 	import Relation from '#lib/relations/Relation.svelte';
+	import ClientChooser from '#lib/clients/ClientChooser.svelte';
+	import OpenInLink from '#lib/clients/OpenInLink.svelte';
 	import {
 		communityName,
 		SHORT,
@@ -48,6 +50,9 @@
 		onPreview,
 		onLocate
 	}: TiesSideProps = $props();
+
+	// Names the list of apps the "Open in" link opens.
+	const uid = $props.id();
 
 	const node = $derived(sample.nodes[view.ids[selected]]);
 	const slugs = $derived(slugsFor(sample.nodes));
@@ -141,13 +146,15 @@
 			to {day(s.since)}.
 		</p>
 	{/each}
-	<p class="nx-links">
+	<div class="nx-links">
 		<button type="button" onclick={() => onLocate(selected)}>
 			<Icon name="locate" size={13} /> Find on the map
 		</button>
 		<a href={resolve('/directory/[account]', { account: slug })}>Their page here</a>
 		<a href={repoUrl(node.did)}>Their repo</a>
-	</p>
+		<OpenInLink did={node.did} chooser="{uid}-apps" />
+	</div>
+	<ClientChooser id="{uid}-apps" />
 
 	{#if reached.size > 0 && view.clusters.length > 1}
 		<Section title="Where the accounts they {words.verb} are">

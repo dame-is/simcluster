@@ -155,6 +155,7 @@ The group can label a record in the rooms space with a `com.atproto.label.record
 ### Reading
 
 - **Who follows and blocks whom** is public on Bluesky, so it is read signed out, from Bluesky's public AppView, the same place the Directory reads profiles: `app.bsky.graph.getRelationships`, for the signed-in person and up to 30 other accounts a call. The Directory asks about everyone in it, which is 18 calls for 537 accounts. The answer has the URI of each follow and block record, which is what undoing one needs.
+- **The Directory's filter by follows** reads those same answers: "You follow", "Follow you", "You follow each other" and "You don't follow", each with how many it keeps. An account with a block either way is kept by none of them, since a block hides follows; and while answers are still coming in, the counts show "…" and the line above the list says how many are left.
 - **Who they know in common** (Bluesky's "known followers") is not public. The site asks the person's own server to pass `app.bsky.actor.getProfile` on to Bluesky's AppView, signed as them (the `atproto-proxy` header), and reads `viewer.knownFollowers`: how many people they follow follow the account, and the first five. It does this for one account at a time, on that account's page and in the Map's panel, not for every card in the Directory. That request tells Bluesky which profile the person looked at here, the way opening it on bsky.app would.
 - Bluesky's public answers are cached for up to 30 seconds (`cache-control: public, max-age=30` in December 2026). So once someone follows, unfollows, blocks or unblocks an account here, the page keeps what it knows about that account for the rest of the visit and does not let a later read overwrite it.
 
@@ -168,9 +169,10 @@ The group can label a record in the rooms space with a `com.atproto.label.record
 
 ## Where Bluesky links open
 
-A link to a Bluesky profile or post opens in the app the visitor picks, from the button beside "Open in…" on an account's page or the "Change" link above the About page's sources. Until they pick one it is bsky.app. The choice is kept in the browser's local storage (`simcluster:client`) and is not sent anywhere.
+A link to a Bluesky profile or post opens in the app the visitor picks, from the arrow beside "Open in…" (on an account's page and in the Map's panel for an account) or the "Change" link above the About page's sources. Until they pick one it is bsky.app. The choice is kept in the browser's local storage (`simcluster:client`) and is not sent anywhere.
 
 - **The list** is Aturi's catalog of Atmosphere apps, [`@aturi.to/waypoints`](https://www.npmjs.com/package/@aturi.to/waypoints) (MIT, no dependencies), version 0.1.4. The site lists the apps the catalog puts in its `bluesky-social` family and that can show both a profile and a post: in that version, six Bluesky clients (Anisota, Bluesky, Bluepy, Red Dwarf, Impro, Lea), five forks (Blacksky, Witchsky, Mu, Deer, Northsky) and Aturi's own page for a record, which, in the package's README, gives "a preview plus every client that can open it", for a visitor who would rather pick each time. Updating the package updates the list.
+- **The order.** Six apps are listed first, in the order chosen for this site: Bluesky, Blacksky, Impro, Anisota, Mu, Lea (`FEATURED` in `src/lib/clients/clients.ts`). The rest are folded under "More apps", which opens by itself when the app chosen is one of them. Parfait (parfait.social) has its place in that order already, between Mu and Lea, but the catalog does not list it yet, so it does not show. Once a version of the package that lists it is out, updating the package is all it takes, as long as the catalog calls it `parfait`.
 - **The links** are made by the catalog too. A profile is linked by DID, so the link outlasts a change of handle. A bsky.app link (the About page's sources) is read with the catalog's `matchSupportedUrl`, then written back out for bsky.app; only if that gives the same address is it moved to the chosen app. Starter packs fail that check because the catalog does not recognise them, and feeds fail it because the catalog reads a feed's address as its maker's profile. Those stay on bsky.app.
 - **The marks** are the catalog's SVGs (`@aturi.to/waypoints/icons`), drawn in the text's colour. They are fetched the first time the list opens, not with the page: Anisota's alone is 34KB.
 
@@ -208,7 +210,8 @@ src/lib/clients/
   clients.ts                     the apps a Bluesky link can open in, and the links (pure, tested)
   client.svelte.ts               the visitor's choice, kept in the browser
   ClientChooser, OpenIn,         the list of apps; the profile button with it beside;
-  ClientLink                     a link that follows the choice
+  OpenInLink, ClientLink         the same as a line of text, for the Map's panel;
+                                 a link that follows the choice
 src/lib/data/store.svelte.ts     the one place rooms read and write
 src/lib/ui/SignIn.svelte         the sign-in box
 src/lib/ui/Locked.svelte         what a room shows to someone it does not let in

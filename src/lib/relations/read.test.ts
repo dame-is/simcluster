@@ -3,6 +3,8 @@ import { SCOPES } from '#lib/atproto/config.ts';
 import { XrpcError } from '#lib/atproto/xrpc.ts';
 import {
 	blocked,
+	FOLLOW_FILTERS,
+	keptBy,
 	knownParts,
 	newRecord,
 	ownRecord,
@@ -167,6 +169,31 @@ describe('blocked', () => {
 		expect(blocked({ following: 'x', followedBy: 'y' })).toBe(false);
 		expect(blocked({ blockedByList: 'x' })).toBe(true);
 		expect(blocked(undefined)).toBe(false);
+	});
+});
+
+describe('keptBy', () => {
+	const f = follow(ME);
+	const back = follow(THEM);
+	const kept = (r: Parameters<typeof keptBy>[1]) =>
+		FOLLOW_FILTERS.filter((filter) => keptBy(filter, r));
+
+	it('sorts follows into each filter', () => {
+		expect(kept({ following: f })).toEqual(['all', 'following']);
+		expect(kept({ followedBy: back })).toEqual(['all', 'followers', 'notFollowing']);
+		expect(kept({ following: f, followedBy: back })).toEqual([
+			'all',
+			'following',
+			'followers',
+			'mutual'
+		]);
+		expect(kept({})).toEqual(['all', 'notFollowing']);
+	});
+
+	it('keeps an account not read yet, or with a block, under everyone only', () => {
+		expect(kept(undefined)).toEqual(['all']);
+		expect(kept({ following: f, blocking: block(ME) })).toEqual(['all']);
+		expect(kept({ blockedByList: 'at://did:plc:x/app.bsky.graph.listblock/4' })).toEqual(['all']);
 	});
 });
 

@@ -5,6 +5,8 @@ import {
 	clientById,
 	DEFAULT_CLIENT,
 	EVERY_APP,
+	FEATURED,
+	FEATURED_CLIENTS,
 	isClient,
 	linkIn,
 	profileIn
@@ -27,9 +29,27 @@ describe('the list of apps', () => {
 		expect(clientById(DEFAULT_CLIENT).host).toBe('bsky.app');
 	});
 
-	it('keeps each group together', () => {
-		const order = CLIENT_GROUPS.flatMap((g) => g.clients.map((c) => c.id));
+	it('lists the featured apps first, in their order', () => {
+		// Parfait is waiting for the catalog to list it; until then it is skipped.
+		expect(FEATURED_CLIENTS.map((c) => c.id)).toEqual(
+			FEATURED.filter((id) => id !== 'parfait' || isClient(id))
+		);
+		expect(FEATURED_CLIENTS.map((c) => c.id).slice(0, 5)).toEqual([
+			'bluesky',
+			'blacksky',
+			'impro',
+			'anisota',
+			'mu'
+		]);
+		expect(FEATURED_CLIENTS.at(-1)?.id).toBe('lea');
+	});
+
+	it('keeps each group together, after the featured apps', () => {
+		const order = [...FEATURED_CLIENTS, ...CLIENT_GROUPS.flatMap((g) => g.clients)].map(
+			(c) => c.id
+		);
 		expect(order).toEqual(CLIENTS.map((c) => c.id));
+		expect(CLIENT_GROUPS.flatMap((g) => g.clients).some((c) => c.featured)).toBe(false);
 		expect(new Set(CLIENT_GROUPS.map((g) => g.name)).size).toBe(CLIENT_GROUPS.length);
 	});
 

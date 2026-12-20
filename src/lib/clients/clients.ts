@@ -23,6 +23,8 @@ export type Client = {
 	host: string;
 	/** Which kind of app it is, in the catalog's words (Bluesky clients, Bluesky forks…). */
 	group: string;
+	/** One of the apps listed first (FEATURED), rather than under "More apps". */
+	featured: boolean;
 };
 
 /** The app a link opens in until someone chooses another. */
@@ -53,14 +55,41 @@ function hostOf(waypoint: WaypointData): string {
 	}
 }
 
-/** Where an app goes in the list: by the catalog's own order of kinds, with Aturi's page last. */
-const rank = (waypoint: WaypointData) =>
-	waypoint.id === EVERY_APP ? Infinity : CATEGORY_ORDER.indexOf(waypoint.category);
+/**
+ * The apps listed first, in this order. Every other app the catalog has for
+ * Bluesky goes under "More apps".
+ *
+ * Parfait (parfait.social) has its place here already, but it shows only
+ * once Aturi's catalog lists it: the site takes each app and how to link to
+ * it from the catalog, and version 0.1.4 does not have it. When a version
+ * that does comes out, update the package; if the catalog gives Parfait
+ * another id than `parfait`, change it here.
+ */
+export const FEATURED: readonly string[] = [
+	'bluesky',
+	'blacksky',
+	'impro',
+	'anisota',
+	'mu',
+	'parfait',
+	'lea'
+];
+
+/**
+ * Where an app goes in the list: the featured ones first, in their order,
+ * then the rest by the catalog's own order of kinds, with Aturi's page last.
+ */
+function rank(waypoint: WaypointData): number {
+	const featured = FEATURED.indexOf(waypoint.id);
+	if (featured >= 0) return featured - FEATURED.length;
+	return waypoint.id === EVERY_APP ? Infinity : CATEGORY_ORDER.indexOf(waypoint.category);
+}
 
 /**
  * The apps that show Bluesky's posts and profiles: those the catalog puts in
  * its `bluesky-social` family, which is how it says two apps read the same
- * records. Grouped by kind, in the catalog's order within each.
+ * records. The featured ones first, then the rest grouped by kind, in the
+ * catalog's order within each.
  */
 export const CLIENTS: readonly Client[] = WAYPOINT_ORDER.map((id) => WAYPOINT_DESTINATIONS_DATA[id])
 	.filter(
@@ -71,12 +100,21 @@ export const CLIENTS: readonly Client[] = WAYPOINT_ORDER.map((id) => WAYPOINT_DE
 			w.supportedTypes.includes('post')
 	)
 	.sort((a, b) => rank(a) - rank(b))
-	.map((w) => ({ id: w.id, name: w.name, host: hostOf(w), group: groupName(w) }));
+	.map((w) => ({
+		id: w.id,
+		name: w.name,
+		host: hostOf(w),
+		group: groupName(w),
+		featured: FEATURED.includes(w.id)
+	}));
 
-/** The apps in their groups, in order. */
-export const CLIENT_GROUPS: readonly { name: string; clients: Client[] }[] = CLIENTS.reduce<
-	{ name: string; clients: Client[] }[]
->((groups, client) => {
+/** The apps listed first. */
+export const FEATURED_CLIENTS: readonly Client[] = CLIENTS.filter((c) => c.featured);
+
+/** The other apps, in their groups, in order. */
+export const CLIENT_GROUPS: readonly { name: string; clients: Client[] }[] = CLIENTS.filter(
+	(c) => !c.featured
+).reduce<{ name: string; clients: Client[] }[]>((groups, client) => {
 	const last = groups.at(-1);
 	if (last?.name === client.group) last.clients.push(client);
 	else groups.push({ name: client.group, clients: [client] });

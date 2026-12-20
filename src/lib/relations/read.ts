@@ -161,6 +161,31 @@ export function ownRecord(relation: Relation | undefined, kind: GraphKind, viewe
 export const blocked = (r: Relation | undefined) =>
 	!!(r?.blocking || r?.blockedBy || r?.blockingByList || r?.blockedByList);
 
+/** The Directory's filter by follows: everyone, or the accounts that stand with the person one way. */
+export type FollowFilter = 'all' | 'following' | 'followers' | 'mutual' | 'notFollowing';
+
+export const FOLLOW_FILTERS: readonly FollowFilter[] = [
+	'all',
+	'following',
+	'followers',
+	'mutual',
+	'notFollowing'
+];
+
+/**
+ * Whether a filter by follows keeps an account. One not read yet is kept by
+ * none but "all", and so is one with a block either way: a block hides
+ * follows, here as on Bluesky (relationWords).
+ */
+export function keptBy(filter: FollowFilter, r: Relation | undefined): boolean {
+	if (filter === 'all') return true;
+	if (!r || blocked(r)) return false;
+	if (filter === 'following') return !!r.following;
+	if (filter === 'followers') return !!r.followedBy;
+	if (filter === 'mutual') return !!(r.following && r.followedBy);
+	return !r.following;
+}
+
 /** What to say about how the two stand, a few words at a time; nothing when there is nothing. */
 export function relationWords(r: Relation | undefined): string[] {
 	if (!r) return [];
