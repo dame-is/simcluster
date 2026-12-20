@@ -234,6 +234,10 @@ Pull requests and forks are welcome. Open pull requests and issues on GitHub: th
 
 Before you open a pull request, run `npm run check`, `npm test` and `npm run lint`.
 
+## What inspired it
+
+The site was inspired in part by old-school websites and hangouts, and by newer takes on them. Among the newer ones are [Plot](https://plot.place), a living room for creative inquiry in Chinatown, Los Angeles, and [playhtml](https://playhtml.fun), a library that makes the parts of a web page live and shared, so that what one visitor changes stays changed for the next.
+
 ## Where the Map came from
 
 The Map room is a port of the social graph explorer from [aturi](https://github.com/atpota-to/aturi) (the `testing` branch), rewritten from React to Svelte. The layout, community detection and labelling code are the same TypeScript, and the graph in `static/graph/` is the snapshot gathered there. `docs/map.md` describes what was carried over and how to rebuild the data.
