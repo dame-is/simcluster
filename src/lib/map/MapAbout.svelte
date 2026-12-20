@@ -40,6 +40,7 @@
 		type InteractionFile
 	} from '#lib/map/networkInteractions.ts';
 	import { hasInteractions, loadInteractions } from '#lib/map/sample.ts';
+	import { LINKS_LAYER } from '#lib/map/open.ts';
 
 	let {
 		sample,
@@ -184,7 +185,7 @@
 							type="button"
 							class="btn"
 							data-size="small"
-							onclick={() => switchLayer(onBlocks ? '' : 'blocks')}
+							onclick={() => switchLayer(onBlocks ? LINKS_LAYER : 'blocks')}
 						>
 							{onBlocks ? `Back to ${sample.link.many} on the map` : 'Show the blocks on the map'}
 						</button>
@@ -211,7 +212,7 @@
 							type="button"
 							class="btn"
 							data-size="small"
-							onclick={() => switchLayer(onTies ? '' : ALL_LAYER)}
+							onclick={() => switchLayer(onTies ? LINKS_LAYER : ALL_LAYER)}
 						>
 							{onTies
 								? `Back to ${sample.link.many} on the map`
@@ -240,7 +241,7 @@
 						type="button"
 						class="btn"
 						data-size="small"
-						onclick={() => switchLayer(onDays ? '' : 'day')}
+						onclick={() => switchLayer(onDays ? LINKS_LAYER : 'day')}
 					>
 						{onDays ? `Back to ${sample.link.many} on the map` : 'Show a day on the map'}
 					</button>
@@ -253,18 +254,19 @@
 					<span class="mono">From Jetstream, in your browser</span>
 				</header>
 				<p>
-					The live layer listens to Jetstream from this page and draws a short line each time one
-					account on the map replies to, quotes, mentions, reposts, likes or follows another. Blocks
-					are left out. Nothing is kept after you leave, and it stops while the page is out of
-					sight. The Live button beside the room’s name pauses it. Beside it, the cluster’s database
-					says how many members made any record in the last 30 minutes, asked again each minute.
+					The live layer, the one the map opens on, listens to Jetstream from this page and draws a
+					short line each time one account on the map replies to, quotes, mentions, reposts, likes
+					or follows another. Blocks are left out. Nothing is kept after you leave, and it stops
+					while the page is out of sight. The Live button beside the room’s name pauses it. Beside
+					it, the cluster’s database says how many members made any record in the last 30 minutes,
+					asked again each minute.
 				</p>
 				<p>
 					<button
 						type="button"
 						class="btn"
 						data-size="small"
-						onclick={() => switchLayer(onLive ? '' : 'live')}
+						onclick={() => switchLayer(onLive ? LINKS_LAYER : 'live')}
 					>
 						{onLive ? `Back to ${sample.link.many} on the map` : 'Listen as it happens'}
 					</button>
@@ -288,7 +290,7 @@
 						type="button"
 						class="btn"
 						data-size="small"
-						onclick={() => switchLayer(onReplay ? '' : 'replay')}
+						onclick={() => switchLayer(onReplay ? LINKS_LAYER : 'replay')}
 					>
 						{onReplay ? `Back to ${sample.link.many} on the map` : 'Replay the past week'}
 					</button>
