@@ -901,8 +901,8 @@
 	<!--
 	  The floor's own tools, over its foot. In a wide window: the zoom in one
 	  corner, and in the other who is around, or a word to someone who is not
-	  in the group. On a phone: the sheet, and over it one button, out to the
-	  whole floor or back in from it.
+	  in the group. On a phone: the sheet, and over it a button out to the
+	  whole floor or back in from it, and who is around.
 	-->
 	<div class="lower" {@attach lowerPart}>
 		<div
@@ -945,6 +945,12 @@
 				<aside class="sheet" aria-label="Details" onkeydown={onescape}>
 					<div class="card-body" {@attach fades}>{@render says(pickedRoom, pickedPerson)}</div>
 				</aside>
+			{/if}
+			<!-- Who is around, across from the button out to the whole floor. -->
+			{#if now.kind === 'member'}
+				<div class="around">
+					<Around {people} onperson={pickPerson} />
+				</div>
 			{/if}
 		{:else if now.kind === 'member'}
 			<Around {people} onperson={pickPerson} />
@@ -1188,8 +1194,9 @@
 
 	/*
 	 * A phone: the floor is the screen. Over its foot, from the bottom up:
-	 * the room left for the dock, the sheet when there is one, and a button
-	 * once the floor has been moved.
+	 * the room left for the dock, the sheet when there is one, and over that
+	 * a button on either side: out to the whole floor once it has been moved,
+	 * and who is around, for a member.
 	 */
 	@media (max-width: 760px) {
 		.lower {
@@ -1215,6 +1222,13 @@
 		.controls .step,
 		.controls[data-opening] {
 			display: none;
+		}
+
+		/* Who is around stands in the other corner, the same way, and is there from the start. */
+		.around {
+			position: absolute;
+			right: var(--dock-gap);
+			bottom: calc(100% + 8px);
 		}
 
 		.controls .btn {

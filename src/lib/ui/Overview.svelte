@@ -20,6 +20,7 @@
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
 	import Disc from './Disc.svelte';
 	import { fades } from './fades.ts';
+	import { HOME_PATH } from './HomeIcon.svelte';
 	import Lock from './Lock.svelte';
 	import { thumb } from './motion.ts';
 	import { overview } from './overview.svelte.ts';
@@ -361,10 +362,11 @@
 			<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
 				{#if item.kind === 'home'}
 					<path
-						d="M2.75 2.75h4.5v4.5h-4.5zM8.75 2.75h4.5v4.5h-4.5zM2.75 8.75h4.5v4.5h-4.5zM8.75 8.75h4.5v4.5h-4.5z"
+						d={HOME_PATH}
 						fill="none"
 						stroke="currentColor"
 						stroke-width="1.5"
+						stroke-linecap="round"
 						stroke-linejoin="round"
 					/>
 				{:else if item.id === '/notifications'}

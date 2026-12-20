@@ -43,7 +43,7 @@ export type Experiment = {
 	voted?: { by: string; at: number }[];
 };
 
-export type GameId = 'circle' | 'reaction' | 'seconds' | 'numbers' | 'targets';
+export type GameId = 'circle' | 'reaction' | 'seconds' | 'numbers' | 'targets' | 'typing';
 
 export type Score = { id: string; game: GameId; value: number; by: Author; at: number };
 

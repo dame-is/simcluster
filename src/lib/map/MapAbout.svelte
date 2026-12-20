@@ -28,6 +28,7 @@
 	import type { Attachment } from 'svelte/attachments';
 	import Icon from '#lib/map/Icon.svelte';
 	import { day, fmt } from '#lib/map/format.ts';
+	import { kept } from '#lib/ui/kept.svelte.ts';
 	import type { GraphSample } from '#lib/map/networkGraph.ts';
 	import {
 		alignInteractions,
@@ -63,6 +64,8 @@
 	const titleId = $props.id();
 
 	// Shown as a modal, so it has the top layer, the focus and Escape; this follows `open` both ways.
+	// It drops in and goes back up (`dialog.drop` in src/motion.css), and what it says stays until it has gone.
+	const drawn = kept(() => open || null);
 	const modal: Attachment<HTMLDialogElement> = (node) => {
 		if (open && !node.open) node.showModal();
 		else if (!open && node.open) node.close();
@@ -128,14 +131,14 @@
 <!-- A click on the backdrop closes it; Escape does the same for a keyboard. -->
 <dialog
 	{@attach modal}
-	class="card nx-dialog"
+	class="card nx-dialog drop"
 	aria-labelledby={titleId}
 	onclose={() => (open = false)}
 	onclick={(e) => {
 		if (e.target === e.currentTarget) open = false;
 	}}
 >
-	{#if open}
+	{#if drawn.current}
 		<div class="nx-dialog-body">
 			<header class="nx-dialog-head">
 				<h2 id={titleId}>About this map</h2>

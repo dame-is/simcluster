@@ -19,7 +19,8 @@ export type Game = {
 		| '/arcade/reaction'
 		| '/arcade/seconds'
 		| '/arcade/numbers'
-		| '/arcade/targets';
+		| '/arcade/targets'
+		| '/arcade/typing';
 	about: string;
 	better: 'higher' | 'lower';
 	show: (value: number) => string;
@@ -78,6 +79,24 @@ export const GAMES: Record<GameId, Game> = {
 				[60, 60, 26]
 			],
 			dots: [[60, 60, 9]]
+		}
+	},
+	typing: {
+		name: 'Typing speed',
+		path: '/arcade/typing',
+		about:
+			'Thirty seconds of common words. Type as many as you can: only the ones you get right count.',
+		better: 'higher',
+		show: (value) => `${Math.round(value)} wpm`,
+		art: {
+			lines: ['M10 34h100v52H10Z', 'M42 70h36'],
+			dots: [
+				[30, 52, 4],
+				[45, 52, 4],
+				[60, 52, 4],
+				[75, 52, 4],
+				[90, 52, 4]
+			]
 		}
 	}
 };

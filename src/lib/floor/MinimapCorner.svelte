@@ -1,16 +1,13 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { access } from '#lib/atproto/access.svelte.ts';
-	import { nameOf, presence } from '#lib/data/presence.svelte.ts';
-	import { roomById } from '#lib/rooms.ts';
-	import Disc from '#lib/ui/Disc.svelte';
+	import { presence } from '#lib/data/presence.svelte.ts';
 	import { rise } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
 	import { corner } from './corner.svelte.ts';
+	import Faces from './Faces.svelte';
 	import Minimap from './Minimap.svelte';
-	import { pathOf, seek } from './seek.svelte.ts';
 
 	/**
 	 * The minimap in the bottom corner of the window, for a member, on every
@@ -26,7 +23,9 @@
 	 * turn it off and on again.
 	 *
 	 * On a phone the corners are the dock's and the room's, so there it is
-	 * not drawn at all, and the map is in the overview instead.
+	 * not drawn at all. The map is at the head of the list of places that
+	 * the dock opens instead (src/lib/ui/Header.svelte), and on Home in the
+	 * list of who is around (Around.svelte).
 	 */
 
 	/** Pages with the whole window and tools of their own in the corner. */
@@ -43,11 +42,6 @@
 	);
 	/** Whoever a disc under the map is pointing out on it. */
 	let lit = $state<string | null>(null);
-
-	const whereIs = (place: string) => {
-		const room = roomById(place);
-		return room ? `in ${room.name}` : 'between rooms, on Home';
-	};
 </script>
 
 {#if shown}
@@ -77,24 +71,7 @@
 				<Minimap {people} here={presence.place} {lit} />
 
 				{#if others.length}
-					<ul class="faces" aria-label="Go to where someone is">
-						{#each others as person (person.key)}
-							<li>
-								<a
-									class="face"
-									href={resolve(pathOf(person.place))}
-									aria-label="Go to {nameOf(person)}, {whereIs(person.place)}"
-									onclick={() => seek.find(person.did)}
-									onpointerenter={() => (lit = person.key)}
-									onpointerleave={() => (lit = null)}
-									onfocus={() => (lit = person.key)}
-									onblur={() => (lit = null)}
-								>
-									<Disc {person} size={26} />
-								</a>
-							</li>
-						{/each}
-					</ul>
+					<Faces people={others} bind:lit />
 				{:else}
 					<p class="alone small muted">Nobody else is around right now.</p>
 				{/if}
@@ -197,47 +174,7 @@
 		color: var(--text-tertiary);
 	}
 
-	/* Everyone else, as discs that wrap: a few rows at most, then they scroll. */
-	.faces {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px;
-		max-height: calc(3 * 34px);
-		margin: 0 -2px;
-		padding: 2px;
-		overflow-y: auto;
-		overscroll-behavior: contain;
-		list-style: none;
-	}
-
-	.face {
-		display: grid;
-		place-items: center;
-		width: 32px;
-		height: 32px;
-		text-decoration: none;
-		border-radius: 50%;
-		transition: transform var(--motion-quick) var(--ease-soft);
-	}
-
-	.face:hover,
-	.face:focus-visible {
-		transform: scale(1.1);
-	}
-
-	.face:focus-visible {
-		outline: 2px solid var(--text-accent);
-		outline-offset: 1px;
-	}
-
 	.alone {
 		margin: 0;
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.face:hover,
-		.face:focus-visible {
-			transform: none;
-		}
 	}
 </style>
