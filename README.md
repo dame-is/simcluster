@@ -1,34 +1,43 @@
 # simcluster
 
-The simcluster’s own site: ten rooms laid out on one grid. The home page is the floor, a canvas you can drag and zoom, where each room is a rectangle and each person who is around is a disc in the room they are in.
+The simcluster’s own site: twelve rooms laid out on one grid. Home is a canvas that fills the window and can be dragged and zoomed. Each room is a rectangle on it, the site's mark stands in the square in the middle, and each person who is around is a disc in the room they are in, with their picture when they have one. Tapping a disc brings up their ID card, and the card opens their full profile.
 
-| Room        | What it is                                                                                 |
-| ----------- | ------------------------------------------------------------------------------------------ |
-| Chat        | One live room.                                                                             |
-| Feed        | What the cluster posts on Bluesky, live. Signed in, like, repost, reply and quote from it. |
-| Forum       | Threads and replies, for things that do not need an answer today.                          |
-| Map         | The social graph of the cluster, as an explorer you can pan and zoom.                      |
-| Lab         | Projects, prototypes and experiments by members, with upvotes.                             |
-| Arcade      | Small games with a scoreboard: draw a circle, test your reactions.                         |
-| Icebreakers | One question a day, answered by whoever feels like it.                                     |
-| Directory   | Every account in the cluster, searchable, with a page each.                                |
-| Whiteboard  | One big board to draw on, put sticky notes up and rub things out.                          |
-| Landmarks   | The cluster's own institutions, with a room each inside it.                                |
+| Room        | What it is                                                                                    |
+| ----------- | --------------------------------------------------------------------------------------------- |
+| Chat        | One live room.                                                                                |
+| Feed        | What the cluster posts on Bluesky, live. Signed in, like, repost, reply and quote from it.    |
+| Forum       | Threads and replies, for things that do not need an answer today.                             |
+| Map         | The social graph of the cluster, as an explorer you can pan and zoom.                         |
+| Lab         | Projects, prototypes and experiments by members, with upvotes.                                |
+| Arcade      | Small games with a scoreboard: draw a circle, test your reactions.                            |
+| Icebreakers | One question a day, answered by whoever feels like it. Members add questions to the rotation. |
+| Polls       | Questions put to the group, with a vote and comments on each.                                 |
+| Directory   | Every account in the cluster, searchable, with a page each.                                   |
+| Whiteboard  | One big board to draw on, put sticky notes up and rub things out.                             |
+| Rainshare   | What members want made or need a hand with. Point your agent at one and send a PR.            |
+| Landmarks   | The cluster's own institutions, with a room each inside it.                                   |
 
 Landmarks is a room with rooms inside it, one for each project the cluster has made its own: Top Chicken (the daily crown, every crown since it began), Norvid's museum (his art threads, hung as galleries you can walk through) and BiskBot (every site the bot has built, and who asked). Each is somebody else's project: the rooms read what it publishes and say whose it is. `docs/landmarks.md` has the details.
 
-There is also an About page, which says what the simcluster is, where the name came from, and how people become part of it.
+Rainshare is the group's board on [Rainshare](https://rainshare.dev), kept in a space of its own so only members see it. A member asks for something they'd like made or need help with, and another member copies the prompt for their agent, says they're on it, and turns in the pull request. The same asks show on rainshare.dev to members signed in there with their groups, and the room links out to it for anything it doesn't do itself. `docs/atproto.md` has the details.
+
+There is also an About page, which says what the simcluster is, where the name came from, and how people become part of it, and a Settings page.
 
 ## Status
 
-The site is connected to atproto. The rooms that keep what people write (chat, forum, lab, arcade, icebreakers, whiteboard) are for members of the group, and keep it in the group's rooms space, which was made on 20 December 2026. The Feed, the Map, the Directory and Landmarks are open to anyone. `docs/atproto.md` has the details.
+The site is connected to atproto. The rooms that keep what people write (chat, forum, polls, lab, arcade, icebreakers, whiteboard) are for members of the group, and keep it in the group's rooms space, which was made on 20 December 2026. Rainshare is for members too, and keeps its asks in the group's Rainshare board space, made the same day. The Feed, the Map, the Directory and Landmarks are open to anyone. `docs/atproto.md` has the details.
 
 - **Sign-in** is atproto OAuth, in the browser, with any atproto account. The site never sees a password.
-- **Posting to Bluesky.** Signed in, the Post button in the bar opens a composer that counts, links, mentions and tags the way Bluesky does. A post can have up to four pictures with descriptions and content warnings, and a link card or an embedded post, feed, list or starter pack; several posts go out together as a thread. The composer can also reply, quote, edit a post within Bluesky's five-minute window, and delete; the Feed's Reply and Quote buttons and its "…" menu open it for those. Posts go into the person's own account. The sign-in screen has a box for the posting permission, which replying, quoting, editing and deleting from the Feed need too. It can be unticked, and then the site asks the first time someone posts or replies. Not yet tried with a real account, and Bluesky's handling of edits was read from its reference code, not confirmed in production. See [docs/atproto.md](docs/atproto.md#posting-to-bluesky).
+- **Posting to Bluesky.** Signed in, the Post button among the site's tools opens a composer that counts, links, mentions and tags the way Bluesky does. A post can have up to four pictures with descriptions and content warnings, and a link card or an embedded post, feed, list or starter pack; several posts go out together as a thread. The composer can also reply, quote, edit a post within Bluesky's five-minute window, and delete; the Feed's Reply and Quote buttons and its "…" menu open it for those. Posts go into the person's own account. The sign-in screen has a box for the posting permission, which replying, quoting, editing and deleting from the Feed need too. It can be unticked, and then the site asks the first time someone posts or replies. Not yet tried with a real account, and Bluesky's handling of edits was read from its reference code, not confirmed in production. See [docs/atproto.md](docs/atproto.md#posting-to-bluesky).
 - **The group** is the Atmosphere Group `simcluster.canopy.site`. The Group page shows its profile and rules, and lets a signed-in person accept an invitation, confirm their membership or leave. Admins still run the group in Canopy's console.
 - **Who gets in.** For now the group takes members by invitation, and the first invitations go to every account with the simcluster or simfriends label in the Directory. Signing in ends on a screen that says where you stand: an invitation to accept, which writes your confirmation into your own account; no invitation yet, for a labelled account; or how to get one, for anyone else. A member who has confirmed goes straight in. `docs/atproto.md` maps every case.
-- **Members only, except the Feed, Map, Directory and Landmarks.** Signed out, the floor shows the members' rooms locked, with a sign-in box beside it (on a phone, a Sign in button in the dock), and each of those rooms' pages says it is for members. Signed in but not a member, they point to the Group page. Who is around shows only to members, even in the open rooms. There is no demo mode and no sample content.
-- **The rooms**: for a member, chat lines, threads, Lab entries, votes, scores, answers, whiteboard drawings and notes, and presence are records in the group's rooms space (`net.simcluster.rooms`), kept in each member's own account. Only members can read the space; the group's host enforces that. An admin has to create the space once.
+- **Rainshare**: for a member, asks, the notes that someone is on one, pull requests turned in, and comments are Rainshare's own records (`dev.rainshare.*`) in the group's Rainshare board space, in each member's own account. The room uses Rainshare's code for them, copied into `src/lib/rainshare/kit.js` by `scripts/vendor-rainshare-kit.mjs`. Members who signed in before the room was added are asked to sign in again, for the board's permission. Not yet tried with real accounts.
+- **Members only, except the Feed, Map, Directory and Landmarks.** Signed out, Home shows the members' rooms locked and opens the sign-in box once in a tab (on a phone, the dock has a Sign in button), and each of those rooms' pages says it is for members. Signed in but not a member, they point to the Group page. Who is around shows only to members, even in the open rooms, and a member can hide where they are. There is no demo mode and no sample content.
+- **Settings.** The Settings page holds whether other members see where you are, light or dark, the palette, and where Bluesky links open. Signed out they are kept in the browser. Signed in they are also kept in a personal space in your own account (`net.simcluster.settings`), so every device you sign in on shares them. Nothing is written there until you change something. Hiding where you are stops your tabs writing presence and deletes the record already there; it doesn't hide what you write. Not yet tried with a real account. See [docs/atproto.md](docs/atproto.md#settings).
+- **The rooms**: for a member, chat lines, threads, Lab entries, votes, scores, icebreaker answers and questions, polls with their votes and comments, whiteboard drawings and notes, and presence are records in the group's rooms space (`net.simcluster.rooms`), kept in each member's own account. Only members can read the space; the group's host enforces that. An admin has to create the space once.
+- **Polls.** A member puts a question to the group with two to ten answers, and chooses whether it runs with no end or until a set time. Under "Advanced" they can let people pick several answers, or rank them (counted by instant runoff), and show how the votes stand to everyone rather than only to people who have voted (the default). Votes can be changed or taken back while a poll is open. Each poll has its own comments, and whoever asked it can delete it. Votes are not secret: any member's app can read who voted for what, and the page says so. Closing goes by the dates members' apps write, so it holds only as far as those apps are honest. Tried in a browser against a stand-in for the space, not yet with real accounts. See [docs/atproto.md](docs/atproto.md#polls).
+- **Icebreaker questions from members.** Anyone in the group can add a question. New ones come up in the order they were added, one a day, then go round with the rest. The page shows what is coming up, and you can take your own question back until its day. Each person can have three waiting at once. See [docs/atproto.md](docs/atproto.md#icebreaker-questions).
+- **Signing in again.** Polls and members' questions are three new kinds of record, and the sign-in names every kind the site writes, so anyone who signed in before them is asked to sign in again.
 - **Sign-in** follows Anisota's: a handle (with matching accounts listed as you type), then "Is this you?" with the server you are about to sign in at, then that server's own page. Someone without an account can make one at a host from the same box.
 - The Map and Directory rooms read a saved snapshot of the graph from `static/graph/`: 537 accounts, as labelled on 19 December 2026. It does not update itself. That is public data, not anything in the group's space, so these two rooms are open to visitors (`OPEN_ROOMS` in `src/lib/rooms.ts`).
 - The Map's blocks layer counts blocks by community, never by account: the graph file holds how many blocks each community's accounts made on each community's, for groups of at least 10 accounts, and not who blocks whom.
@@ -37,7 +46,7 @@ The site is connected to atproto. The rooms that keep what people write (chat, f
 - Landmarks start from snapshots in `static/landmarks/`, gathered on 20 December 2026 by `scripts/gather-landmarks.ts`, and top themselves up from each project's own posts and records in the visitor's browser, so a new crown, piece or build shows without a new snapshot. A person's page in the Directory shows their Top Chicken crowns, their pieces in the museum and their BiskBot builds.
 - Each account in the Directory has a card, on its own page and in small in the list: its picture, name and handle, a number, the label it carries, and the communities the Map finds it in, from the file's own (A, B, C) down to the finest. The mark on the card is lit where its community is, and the page's card has a small map with the account's place on it. The number is the account's place in the saved list: the simcluster label first, then simfriends, each in order of identifier. It is a serial, not a rank, and it can change when the list is read again. The labeler put its labels on in batches within a few minutes, so its records give no order of joining to number by.
 - **Following and blocking.** Signed in, anyone can follow, unfollow, block and unblock accounts on Bluesky from a Directory card (follow only), an account's page or the Map's panel for an account, and sees whether the account follows them, any block either way, and who they follow that follows it too. The Directory can be narrowed to the people they follow, the people who follow them, both, or neither. The follows and blocks are records in their own repo, as with any Bluesky app. `docs/atproto.md` has the details.
-- **Where Bluesky links open.** A link to a Bluesky profile or post (the button on an account's page, the link in the Map's panel, a known follower's name, the About page's sources, the posts and accounts in the Feed and the Landmarks) opens in the app the visitor picks: bsky.app until they choose another. Bluesky, Blacksky, Impro, Anisota, Mu and Lea are listed first, and the rest under "More apps"; Parfait joins the first six once Aturi's catalog lists it. The list of apps, their marks and how each one spells a profile's or a post's address come from Aturi's catalog, [`@aturi.to/waypoints`](https://www.npmjs.com/package/@aturi.to/waypoints). The choice is kept in the browser's local storage. Starter packs and feeds still open on bsky.app: the catalog has no address for a starter pack in another app, and reads a feed's address as its maker's profile.
+- **Where Bluesky links open.** A link to a Bluesky profile or post (the button on an account's page, the link in the Map's panel, a known follower's name, the About page's sources, the posts and accounts in the Feed and the Landmarks) opens in the app the visitor picks. Until they pick one, pressing such a link opens a short list of apps beside it to choose from, with a box to remember the choice; for someone signed in whose [Aturi client declaration](docs/atproto.md#the-aturi-declaration) names an app, links open there instead. Bluesky, Blacksky, Impro, Anisota, Mu and Lea are listed first, and the rest under "More apps"; Parfait joins the first six once Aturi's catalog lists it. The list of apps, their marks and how each one spells a profile's or a post's address come from Aturi's catalog, [`@aturi.to/waypoints`](https://www.npmjs.com/package/@aturi.to/waypoints). The choice is kept in the browser's local storage, and for someone signed in also in their settings space. The Settings page shows a signed-in person's declaration and can publish the app picked here as it, only when they press Publish (their server asks first). The declaration's lexicon is so far only on a testing branch of Aturi, so its helpers are copied into `src/lib/clients/` until the package exports them, and publishing has not been tried with a real account. Starter packs and feeds still open on bsky.app: the catalog has no address for a starter pack in another app, and reads a feed's address as its maker's profile.
 - **The consumer** in `consumer/` is a separate program, for a server, that keeps a record of what the cluster does on the network in Supabase: every Bluesky record its accounts make (for 7 days; other apps can be added), the follows and blocks between them, how many members were active in each half hour, joins and leaves by label, and daily roll-ups by community and subgroup. It is built and tested against a local database but not yet running, and no room reads it yet. `docs/consumer.md` has what it keeps and how the site can read it.
 - Names, pictures and bios in the Directory are not stored here. They are read from Bluesky's public API in the visitor's browser each visit. An account that asks apps not to show it to signed-out visitors (Bluesky's `!no-unauthenticated` label) is listed by handle only.
 
@@ -76,31 +85,37 @@ src/
   app.css               sizes, fonts, and what each colour token is for
   palettes.css          every colour, for each palette in light and dark (generated)
   routes/
-    +page.svelte        the floor
-    chat/ feed/ forum/ lab/ icebreakers/ map/ whiteboard/
+    +page.svelte        Home: the canvas of rooms
+    chat/ feed/ forum/ lab/ icebreakers/ map/ polls/ whiteboard/
     arcade/             the arcade, one folder per game
     directory/          the list, and [account]/ for each account's page
     landmarks/          the front, and top-chicken/ museum/ bisk/ inside it
+    rainshare/          the group's Rainshare board: the asks, one ask, asking
     about/              what the simcluster is
     group/              the group: profile, rules, your membership, members
+    settings/           your settings, and where they are kept
     oauth/callback/     where signing in comes back to
   lib/
     rooms.ts            the rooms, and which grid cells each one takes
     place.ts            where an address sits, and what is one level up from it
-    floor/              the canvas, the room tiles, the side panel
-    atproto/            sign-in, the group, the shared rooms (docs/atproto.md)
+    floor/              Home's canvas: the room tiles, the mark in the middle, the card for what is picked, a person's ID card
+    atproto/            sign-in, the group, the shared rooms, the settings space, members' faces (docs/atproto.md)
+    settings/           your choices, kept in the browser and in your account
     bluesky/            the composer for posting to Bluesky
     lexicons/           generated from lexicons/ by npm run lexicons
-    data/               the store, presence, text helpers
+    data/               the store, presence, text helpers, the icebreaker rotation, poll tallies
     arcade/             scoring for each game, and the scoreboard
     board/              the whiteboard: its geometry, drawing on a canvas, the board itself
+    polls/              a poll's card: its answers, voting and the results
     map/                the graph explorer
     directory/          the list built from the graph, the cards, and live Bluesky profiles
     feed/               the Feed: Jetstream, the timeline, posts, taking part (docs/feed.md)
     landmarks/          reading each landmark's posts and records, and their rooms
+    rainshare/          the Rainshare board's space, the board built from it, and Rainshare's kit
     relations/          following and blocking: how you and an account stand, and the buttons
-    clients/            where Bluesky links open: the apps from Aturi's catalog, and the chooser
-    ui/                 the bar, logo, room page frame, compose box, sign-in box, locked view, discs,
+    clients/            where Bluesky links open: the apps from Aturi's catalog, the chooser, the list beside a link, the Aturi declaration
+    ui/                 the site's tools, the overview, logo, room page frame, compose box, sign-in box,
+                        locked view, discs,
                         and what shows while something is on its way
     theme.svelte.ts     light or dark, and which palette
 lexicons/               the shared rooms' record types, as lexicon JSON
@@ -110,30 +125,41 @@ static/graph/           the saved graph the Map and Directory rooms read
 static/landmarks/       the snapshots the Landmarks rooms start from
 scripts/                the scripts that gathered and analysed that graph,
                         gather-landmarks.ts, which writes static/landmarks/,
-                        and build-palettes.mjs, which writes the palettes
+                        build-palettes.mjs, which writes the palettes,
+                        and vendor-rainshare-kit.mjs, which copies in Rainshare's kit
 ```
 
 Svelte 5 with runes, SvelteKit 3, TypeScript, d3 for pan and zoom. Imports from `src/lib` are written `#lib/…` with the file extension.
 
 ### Getting about
 
-The site has three levels: the floor, a room or page, and something inside a room (a thread, a game, an account's page). Landmarks has rooms inside it, and each counts as a room of its own: the way up from Top Chicken is Landmarks, and from a piece in the museum it is the museum's front. `src/lib/place.ts` works out where an address sits and what is one level up from it.
+The site has three levels: Home, a room or page, and something inside a room (a thread, a game, an account's page). Landmarks has rooms inside it, and each counts as a room of its own: the way up from Top Chicken is Landmarks, and from a piece in the museum it is the museum's front. `src/lib/place.ts` works out where an address sits and what is one level up from it.
 
-One control does the way-finding, in `src/lib/ui/Header.svelte`. Its first half goes up one level and says where that is ("The floor", "All threads"). Its second half names where you are and opens the list of every place. The rooms are not listed anywhere else in the frame: the floor is the picture of them, and its side panel describes the room you pick.
+One control does the way-finding, in `src/lib/ui/Header.svelte`. Its first half goes up one level and says where that is ("Home", "All threads"). Its second half names where you are and opens the list of every place. The rooms are not listed anywhere else in the frame: Home is the picture of them, and a card beside the room you pick describes it.
 
-In a wide window the control sits in a bar along the top, with appearance and your account at the right. At 760px and under, the bar becomes a dock along the bottom of the screen, within reach of a thumb, and what it opens comes up from it as a sheet. A sheet with a field to type in (signing in, starting a thread) opens at the top instead, clear of the keyboard. Pages leave room for the dock with `--dock-space`; the sizes are in `src/app.css`.
+There is no bar. In a wide window the site's tools float in the top corners of the page: the way-finding on the left, and Post, appearance and your account on the right. The strip they stand in is `--bar-h` tall, shows nothing of its own, and takes no presses between the two corners. Home's canvas and the rooms' paper pull themselves up to run under it. Once a page has been scrolled, its paper is laid over that strip, so the tools are not read against the lines passing under them. Home has tools of its own in its bottom corners: zoom on the left, and on the right who is around, for a member, or which rooms are open, for anyone else.
+
+The site's mark opens the overview (`src/lib/ui/Overview.svelte`), a sheet with a search box at its head. With nothing typed it is the site at a glance: every place and how many are there, who is around, your account, and appearance. Typed into, it finds rooms, people and things to do (post, sign in or out, change the shade or the palette). The arrow keys move through the list and Enter takes the one that is lit. On Home the mark is the square in the middle of the rooms; on every other page it is a small button beside the way-finding. Ctrl+K, or ⌘K on a Mac, opens it from anywhere. What answers what is typed is decided in `src/lib/ui/overview.ts`.
+
+At 760px and under, the tools become a dock along the bottom of the screen, within reach of a thumb, and what it opens comes up from it as a sheet. The way up is an arrow there, with the mark beside it. A sheet with a field to type in (signing in, starting a thread, the overview) opens at the top instead, clear of the keyboard. Pages leave room for the dock with `--dock-space`; the sizes are in `src/app.css`.
+
+How much of the floor a window opens on depends on the window (`src/lib/floor/Floor.svelte`, with the arithmetic in `src/lib/floor/geometry.ts`). One that can show the whole floor at half size or more does. A smaller one, which is to say a phone, opens on the floor's heart instead: the mark with the rooms above and below it whole, at a size that can be read and pressed, and the rooms either side running off the edges of the screen. The rest is a drag away, and two fingers zoom. Once the floor has been moved a Fit all button draws back to the whole of it, and from there Zoom in goes back. Coming out of a room, or putting down a room that was picked, leaves a window like that beside the room.
+
+The floor is not left where it is let go (`src/lib/floor/glide.ts` for how it moves, `geometry.ts` for where it stops). In a window that shows part of it, it carries on the way it was thrown and comes to rest on a room or the mark, in the middle of the window where the floor reaches that far. Which one that is depends on how far the floor would have to move and how near the middle the thing would then be, so a room the floor's edge keeps out of the middle can still be come to rest on. The one the window is facing stands a little forward, and changes as the floor is dragged. Pulled past its edge the floor gives and goes back; a way the window already sees the whole floor, it does not move. Arrow keys go from one thing to the next, and a room reached with Tab is brought to the window. In a window that shows the whole floor there is nothing to come to rest on: a drag glides a little and stops. Everywhere, the wheel zooms smoothly, not a notch at a time, and the zoom buttons ease. With reduced motion asked for, the floor stops where it is left, inside its edges.
+
+The page is called Home, and in the code its canvas is still the floor: `src/lib/floor/`, `FLOOR` in `src/lib/rooms.ts`, and the place `floor` in the presence record of someone who is between rooms.
 
 A page with tools of its own puts them on the dock too. Whatever a page wraps in `src/lib/ui/DockTools.svelte` stays where it was written in a wide window, and on a phone is drawn in a strip above the way-finding: the Map's zoom, search and options, the Directory's search and filters, what the Feed shows, the Lab's order and its button for adding one. A tool with more to it than a button opens upward from the strip as a sheet (the class `rise` in `src/app.css`).
 
 ### The grid
 
-One cell is 40px (`--cell`). Each room's place on the floor is four numbers in `src/lib/rooms.ts`: column, row, width and height in cells, once for wide windows and once for tall ones (the arrangement a phone gets). `src/lib/rooms.test.ts` fails if two rooms overlap, if one leaves the floor, or if a room covers a hall. Room pages sit on the same grid, on a sheet up to 28 cells wide.
+One cell is 40px (`--cell`). Each room's place on the floor is four numbers in `src/lib/rooms.ts`: column, row, width and height in cells. There is one floor for every window. The square in the middle where the mark stands, the halls above and below it where people between rooms stand, and the floor's heart are in `FLOOR` in the same file. `src/lib/rooms.test.ts` fails if two rooms overlap, if one leaves the floor, if a room covers a hall, or if one comes within a cell of the mark. Room pages sit on the same grid, on a sheet up to 28 cells wide.
 
 In a wide window a room uses the whole sheet: the room itself, and beside it a narrower column for what goes with it, such as who is here, the form for adding something, or the other threads next to an open one. On a phone that column goes underneath, or opens as a sheet, or is left out. The About page is one reading column, with its contents in the right margin when the window has one to spare.
 
 ### Palettes, light and dark
 
-There are six palettes, each tuned for light and for dark: triadic (the default), complementary, analogous, monochrome, grayscale and high contrast. The half-circle button in the bar (on a phone, Appearance in the account sheet) chooses a palette and system, light or dark, and remembers both in your browser. Until you choose, the shade follows the system, and the palette is high contrast where the system asks for more contrast.
+There are six palettes, each tuned for light and for dark: triadic (the default), complementary, analogous, monochrome, grayscale and high contrast. The half-circle button among the site's tools (on a phone, Appearance in the account sheet) chooses a palette and system, light or dark, and remembers both in your browser, and in your account once you sign in. The overview and the Settings page have the same choices. Until you choose, the shade follows the system, and the palette is high contrast where the system asks for more contrast.
 
 A palette is a tint for the paper and four inks. The rooms, people's discs and the Map's communities all take their colour from those four, and components use the tokens and nothing else, so a page never shows a colour from outside its palette.
 
@@ -145,11 +171,11 @@ The type is Archivo, with a wide heavy cut for names, and Martian Mono for label
 
 ### The mark
 
-The mark is the Map in small: nine accounts in three outlines. Three, four and two accounts stand for communities A, B and C, roughly their shares of the saved graph (191, 253 and 93 of 537 accounts). `src/lib/ui/Logo.svelte` draws it in the three inks the Map gives those communities, so it changes with the palette. Given `lit`, it draws one community's outline in full and the other two faintly, which is how a card in the Directory shows where an account sits.
+The mark is the Map in small: eleven accounts in three outlines. Its follows carry the site's initials. Four accounts of the first community are joined in a row that reads as an S, and four of the second as a C. The other follows inside those two are cut more lightly, so the letters lead, and the third community is three accounts in two places, which keeps the whole in balance. A small mark would lose its follows if they only shrank with it, so each is cut a second time at a width in pixels that does not shrink: 1.2px for most, 0.6px for the lighter ones. `src/lib/ui/Logo.svelte` draws it in the three inks the Map gives those communities, so it changes with the palette. Given `lit`, it draws one community's outline in full and the other two faintly, which is how a card in the Directory shows where an account sits.
 
-A browser tab cannot see the page's palette, so `src/lib/assets/favicon.svg` is a simpler copy with the default palette's colours written into it, light or dark with the system. `src/lib/ui/logo.test.ts` fails if its shapes or colours drift from the mark or from `src/palettes.css`.
+A browser tab cannot see the page's palette, so `src/lib/assets/favicon.svg` is a simpler copy with the default palette's colours written into it, light or dark with the system. It leaves the lighter follows out and draws the rest heavier, so the letters read where a tab gets 32 pixels. At 16 they do not. `src/lib/ui/logo.test.ts` fails if its shapes or colours drift from the mark or from `src/palettes.css`.
 
-The mark moves. `Logo.svelte` holds it standing still, and `src/lib/ui/mark.ts` takes that drawing over once it is on the page: every frame it works the three outlines out again from where the nine accounts are, so they flex, part and join as the accounts move. It draws lots for what happens. One of four arrivals plays when the site opens (`gather`, `dock`, `bud`, `pop`). At rest it does one thing at a time with quiet between (`drift`, `breathe`, `signal`, `visit`), and it works nothing out while it is quiet. A pointer gets one of three answers (`lean`, `shy`, `spread`) and a press one of three (`ripple`, `squeeze`, `signal`). The pace, the order and the directions are drawn from a seed as well, so no two visits are quite alike. To leave something out, take its name off the list in `Logo.svelte`. It works nothing out while it is not shown either, which on a phone is every page but the floor, and it arrives again when it comes back. Where a device asks for less motion, the mark stays as drawn. `src/lib/ui/mark.test.ts` checks that every arrival ends with the mark as the logo draws it.
+The mark moves. `Logo.svelte` holds it standing still, and `src/lib/ui/mark.ts` takes that drawing over once it is on the page: every frame it works the three outlines out again from where the eleven accounts are, so they flex, part and join as the accounts move. It draws lots for what happens. One of four arrivals plays when the site opens (`gather`, `dock`, `bud`, `pop`). At rest it does one thing at a time with quiet between (`drift`, `breathe`, `signal`, `visit`), and it works nothing out while it is quiet. A pointer gets one of three answers (`lean`, `shy`, `spread`) and a press one of three (`ripple`, `squeeze`, `signal`). The pace, the order and the directions are drawn from a seed as well, so no two visits are quite alike. To leave something out, take its name off the list in `Logo.svelte`. It works nothing out while it is not shown either, as when Home has been dragged until its middle is out of the window, and it arrives again when it comes back. The one on Home is drawn large, so it asks for finer outlines (`detail`), and its accounts arrive from every side but the one its name is on (`away`). Where a device asks for less motion, the mark stays as drawn. `src/lib/ui/mark.test.ts` checks that every arrival ends with the mark as the logo draws it.
 
 ### Waiting
 
@@ -161,7 +187,7 @@ A bone is the class `bone` in `src/app.css`. By itself it is a line of words, as
 
 A component that knows its own layout exports its bones from its module script, so whatever waits for it can show them: `import DirectoryList, { bones } from '#lib/directory/DirectoryList.svelte'`. The room frame (`src/lib/ui/RoomShell.svelte`) takes a room's `bones` and shows them while the site finds out who you are and opens the rooms. A room that gives it none gets a few lines.
 
-The mark waits as well. `mark.ts` has a waiting loop: the communities step out in turn, and when the wait is over every account lights once. The mark in the bar does this while a `Skeleton` is showing its bones or a `Loader` is on the page, and while a page is on its way. Nothing has to tell it, because both hold a count in `src/lib/ui/busy.svelte.ts`.
+The mark waits as well. `mark.ts` has a waiting loop: the communities step out in turn, and when the wait is over every account lights once. The site's mark does this while a `Skeleton` is showing its bones or a `Loader` is on the page, and while a page is on its way. Nothing has to tell it, because both hold a count in `src/lib/ui/busy.svelte.ts`.
 
 `src/lib/ui/Loader.svelte` is the mark doing only that, at whatever size, with a line under it saying what is being waited for. It is for a wait with no layout to stand in for: the Map's canvas while the graph is read, the page a sign-in comes back to. With `cover` it stands over the whole screen, as a splash.
 
@@ -174,8 +200,8 @@ Where a device asks for less motion, bones stand still, the two change over with
 Pull requests and forks are welcome. Some small ways in:
 
 - **A game.** Add a folder under `src/routes/arcade/`, put its scoring in `src/lib/arcade/` with a test, add its id to `GameId` in `src/lib/data/types.ts`, and list it in `GAMES` in `src/lib/arcade/board.ts` so it gets a scoreboard. For its scores to be kept in the shared rooms, give it a range in `GAME_RANGE` in `src/lib/atproto/records.ts` and add it to `knownValues` in `lexicons/net/simcluster/score.json`.
-- **An icebreaker question.** Add a line to `src/lib/data/prompts.ts`.
-- **A room.** Add it to `ROOMS` in `src/lib/rooms.ts` and add its route. Then give it an ink: add its id to `ROOMS` in `scripts/build-palettes.mjs` and a number to each palette's `rooms`, and run `npm run palettes`. The floor and the bar's list of places read from the list in `rooms.ts`. If the room is for members, hand `RoomShell` a `bones` snippet in the shape of its page, to stand in while the rooms open.
+- **An icebreaker question.** Members can add one on the Icebreakers page. The site's own questions are `PROMPTS` in `src/lib/data/prompts.ts`, but changing that list changes which question comes up on which day from then on, so adding from the page is the gentler way.
+- **A room.** Add it to `ROOMS` in `src/lib/rooms.ts` and add its route. Then give it an ink: add its id to `ROOMS` in `scripts/build-palettes.mjs` and a number to each palette's `rooms`, and run `npm run palettes`. Home, the list of places and the overview read from the list in `rooms.ts`. If the room is for members, hand `RoomShell` a `bones` snippet in the shape of its page, to stand in while the rooms open.
 - **A palette.** Add an entry to `PALETTES` in `scripts/build-palettes.mjs`, its id and name to `PALETTES` in `src/lib/theme.svelte.ts`, and its id to the list in `src/app.html`. Run `npm run palettes`, then `npm test` to see whether it holds its contrast.
 
 Before you open a pull request, run `npm run check`, `npm test` and `npm run lint`.

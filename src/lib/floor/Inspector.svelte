@@ -1,30 +1,35 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { access, locked, openToAll } from '#lib/atproto/access.svelte.ts';
+	import { access, locked, whoGetsIn } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { roomFacts } from '#lib/data/facts.ts';
 	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
-	import { ROOMS, roomById, subColor, subroomsOf, type Room } from '#lib/rooms.ts';
+	import { subColor, subroomsOf, type Room } from '#lib/rooms.ts';
 	import { SITE_LINE, SITE_NAME } from '#lib/site.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import Lock from '#lib/ui/Lock.svelte';
 	import Roll from '#lib/ui/Roll.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
-	import SignIn from '#lib/ui/SignIn.svelte';
-	import Skeleton from '#lib/ui/Skeleton.svelte';
+	import PresenceCard from './PresenceCard.svelte';
 
 	/**
-	 * The panel beside the floor: the whole floor when nothing is picked, a
-	 * room's details when one is, a person's when they are. To someone who is
-	 * not in the group yet, it is where to sign in, or how to join.
+	 * What Home says about whatever is picked on it: a room's details when a
+	 * room is, a person's ID card when a person is. It is what the card beside
+	 * the picked thing holds, and on a phone the sheet over the floor's foot,
+	 * which says less.
 	 *
-	 * It does not list the rooms: the floor is that list, and the site's bar
-	 * has it in words. On a phone the panel is a sheet over the floor's foot,
-	 * so it says less there, and signing in is a button that opens the box
-	 * rather than the box itself.
+	 * With nothing picked it speaks only to someone who is not in the group:
+	 * which rooms are open to them, and how to join. That is the note in the
+	 * corner of a wide window, and a phone's sheet. A member needs no such
+	 * word, and is shown who is around instead (Around.svelte, and the
+	 * overview the site's mark opens).
+	 *
+	 * It does not list the rooms: the floor is that list, and the site's
+	 * tools have it in words. Signing in is the site's own button, not a box
+	 * here.
 	 */
 	let {
 		room,
@@ -43,16 +48,11 @@
 	} = $props();
 
 	const now = $derived(access());
-	const groupName = $derived(group.face?.displayName ?? 'simcluster');
+	const groupName = $derived(group.face?.displayName ?? SITE_NAME);
 	const people = $derived(presence.people);
 	const inside = $derived(room ? people.filter((p) => p.place === room.id) : []);
 	const shut = $derived(room ? locked(room) : false);
 	const facts = $derived(room && !shut ? roomFacts(room.id, store.db, store.me, clock.now) : []);
-	const where = $derived(person ? (roomById(person.place) ?? null) : null);
-	// "Map and Directory", for telling visitors which rooms they can go into.
-	const openNames = new Intl.ListFormat('en', { type: 'conjunction' }).format(
-		ROOMS.filter(openToAll).map((r) => r.name)
-	);
 	// Who is around shows only to members, so an open room tells a visitor that it is open instead.
 	const status = $derived(
 		!room
@@ -72,7 +72,7 @@
 		<button class="row" type="button" onclick={() => onperson(p)}>
 			<Disc person={p} size={26} />
 			<span class="row-name">{nameOf(p)}</span>
-			{#if p.you}<span class="pill">you</span>{/if}
+			{#if p.you}<span class="pill">{p.hidden ? 'you, hidden' : 'you'}</span>{/if}
 		</button>
 	</li>
 {/snippet}
@@ -176,137 +176,51 @@
 		</section>
 	{/if}
 {:else if person}
-	<div class="head">
-		<Disc {person} size={36} />
-		<h2 class="display">{nameOf(person)}</h2>
-		{@render close()}
-	</div>
-	{#if person.you}
-		<p>This is you. Other members see your disc wherever you are.</p>
-	{/if}
-	<section>
-		<h3>Where</h3>
-		{#if where}
-			<button class="row" type="button" style:--room={where.color} onclick={() => onroom(where)}>
-				<i class="swatch" aria-hidden="true"></i>
-				<span class="row-name">In {where.name}</span>
-			</button>
-		{:else}
-			<p class="muted small">On the floor, between rooms.</p>
-		{/if}
-	</section>
+	<PresenceCard {person} {onroom} {close} />
 {:else if now.kind === 'out'}
-	{#if display.phone}
-		<!-- The dock under this has the button that signs in. -->
-		<div class="head">
-			<h2 class="display">{SITE_NAME}</h2>
-		</div>
-		<p>{SITE_LINE}</p>
-	{:else}
-		<SignIn line="Sign in with your Bluesky or Atmosphere handle to come into the simcluster." />
-	{/if}
-	<p class="small muted">
-		{openNames
-			? `${openNames} ${openNames.includes(' and ') ? 'are' : 'is'} open to anyone. The other rooms are for members of ${groupName}.`
-			: `Every room here is for members of ${groupName}.`}
+	<!-- A phone's sheet says what the place is. The mark over it has its name, and the dock under it the button that signs in. -->
+	{#if display.phone}<p>{SITE_LINE}</p>{/if}
+	<p class={['small', display.phone && 'muted']}>
+		{whoGetsIn(groupName)}
 		<a href={resolve('/about')}>What is the simcluster?</a>
 	</p>
-{:else}
-	<div class="head">
-		<h2 class="display">The floor</h2>
+{:else if now.kind === 'unknown'}
+	<p>{now.error}</p>
+	<div class="actions">
+		<button
+			class="btn"
+			data-kind="primary"
+			data-size="small"
+			type="button"
+			disabled={group.busy}
+			onclick={() => group.loadStanding()}
+		>
+			Try again
+		</button>
 	</div>
-	<!-- Until it is known who this is, bones stand where the floor's own panel will be. -->
-	<Skeleton ready={now.kind !== 'checking'} label={now.kind === 'checking' ? now.text : ''}>
-		{#snippet bones()}
-			<div class="stack">
-				<p>
-					<i class="bone"></i>
-					<i class="bone" style:--bone-w="64%"></i>
-				</p>
-				<p class="small">
-					<i class="bone"></i>
-					<i class="bone" style:--bone-w="82%"></i>
-				</p>
-				<section>
-					<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
-					<h3><i class="bone" style:--bone-w="6.5em"></i></h3>
-					<ul class="rows">
-						{#each [7, 5, 8.5] as w, i (i)}
-							<li class="row">
-								<i class="bone" data-shape="disc" style:--bone-s="26px"></i>
-								<span class="row-name"><i class="bone" style:--bone-w="{w}em"></i></span>
-							</li>
-						{/each}
-					</ul>
-				</section>
-			</div>
-		{/snippet}
-
-		<div class="stack">
-			{#if now.kind === 'unknown'}
-				<p>{now.error}</p>
-				<div class="actions">
-					<button
-						class="btn"
-						data-kind="primary"
-						type="button"
-						disabled={group.busy}
-						onclick={() => group.loadStanding()}
-					>
-						Try again
-					</button>
-				</div>
-			{:else if now.kind === 'outsider'}
-				<p>
-					You’re signed in as {account.handle ? `@${account.handle}` : account.name}, but you’re not
-					a member of {groupName} yet, so the members’ rooms are shut to you.
-				</p>
-				<div class="actions">
-					<a class="btn" data-kind="primary" href={resolve('/group')}>
-						{group.invites.length ? 'See your invitation' : 'How to join'}
-					</a>
-					<button
-						class="btn"
-						data-kind="quiet"
-						type="button"
-						disabled={account.busy}
-						onclick={() => account.signOut()}
-					>
-						Not you? Sign out
-					</button>
-				</div>
-			{:else if now.kind === 'member'}
-				<p>{SITE_LINE} <a href={resolve('/about')}>What is the simcluster?</a></p>
-				<p class="muted small">
-					Drag to move around, scroll or pinch to zoom. Pick a room to see who is in it, and pick it
-					again to go in.
-				</p>
-
-				<section>
-					<h3>Around now</h3>
-					<p class="small muted">
-						<Roll value={people.length} />
-						{people.length === 1 ? 'person' : 'people'} across the site.
-					</p>
-					<ul class="rows">
-						{#each people as p (p.key)}
-							{@render row(p)}
-						{/each}
-					</ul>
-				</section>
-			{/if}
-		</div>
-	</Skeleton>
+{:else if now.kind === 'outsider'}
+	<p>
+		You’re signed in as {account.handle ? `@${account.handle}` : account.name}, but you’re not a
+		member of {groupName} yet, so the members’ rooms are shut to you.
+	</p>
+	<div class="actions">
+		<a class="btn" data-kind="primary" data-size="small" href={resolve('/group')}>
+			{group.invites.length ? 'See your invitation' : 'How to join'}
+		</a>
+		<button
+			class="btn"
+			data-kind="quiet"
+			data-size="small"
+			type="button"
+			disabled={account.busy}
+			onclick={() => account.signOut()}
+		>
+			Not you? Sign out
+		</button>
+	</div>
 {/if}
 
 <style>
-	/* What the panel holds where it is waited for, spaced as the panel spaces things. */
-	.stack {
-		display: flex;
-		flex-direction: column;
-		gap: 14px;
-	}
-
 	.head {
 		display: flex;
 		align-items: center;
@@ -376,12 +290,7 @@
 	}
 
 	button.row:hover {
-		background: var(--bg-tertiary);
-	}
-
-	/* A row of bones is not there to be pressed. */
-	li.row {
-		cursor: default;
+		background: var(--bg-secondary);
 	}
 
 	.row.sub {
@@ -432,10 +341,6 @@
 
 	/* A phone's sheet: what the room is and the way in, with the rest left for the room itself. */
 	@media (max-width: 760px) {
-		.stack {
-			gap: 12px;
-		}
-
 		h2 {
 			font-size: 1.3rem;
 		}

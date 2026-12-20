@@ -5,10 +5,15 @@
 	import { page } from '$app/state';
 	import favicon from '#lib/assets/favicon.svg';
 	import { account } from '#lib/atproto/account.svelte.ts';
+	import { wantFaces } from '#lib/atproto/faces.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
+	import { declaration } from '#lib/clients/declaration.svelte.ts';
+	import LinkPicker from '#lib/clients/LinkPicker.svelte';
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
+	import { rainshare } from '#lib/rainshare/rainshare.svelte.ts';
 	import { roomForPath } from '#lib/rooms.ts';
+	import { settings } from '#lib/settings/settings.svelte.ts';
 	import Arrival from '#lib/ui/Arrival.svelte';
 	import Header from '#lib/ui/Header.svelte';
 	import { dismissSplash } from '#lib/ui/splash.ts';
@@ -49,11 +54,29 @@
 		if (group.isMember && group.members === null) untrack(() => void group.loadMembers());
 	});
 
-	// A member gets the rooms; for anyone else they stay shut.
+	// Whoever is signed in keeps their settings in their own account; signed out, in this browser.
+	// Their public Aturi declaration says where their Bluesky links open, unless they picked here.
+	$effect(() => {
+		const session = account.session;
+		untrack(() => {
+			void settings.connect(session);
+			void declaration.connect(session);
+		});
+	});
+
+	// A member gets the rooms; for anyone else they stay shut. Before each time
+	// the rooms say where this tab is, they check that the member still lets them.
 	$effect(() => {
 		const session = account.session;
 		const member = group.isMember;
-		untrack(() => void store.connect(session, member));
+		untrack(() => void store.connect(session, member, { mayShow: () => settings.mayShow() }));
+	});
+
+	// The Rainshare board, opened in its room, is shut again on signing out.
+	$effect(() => {
+		const session = account.session;
+		const member = group.isMember;
+		untrack(() => rainshare.keep(session, member));
 	});
 
 	// The shared rooms hear where this tab is, and look for news more often in the chat and at the whiteboard.
@@ -64,6 +87,21 @@
 			shared?.go(place);
 			shared?.quicken(place === 'chat' || place === 'whiteboard');
 		});
+	});
+
+	// And whether the member lets others see where they are: nothing is said until that is known.
+	$effect(() => {
+		const shared = store.shared;
+		const shown = settings.known ? settings.presence === 'shown' : null;
+		untrack(() => {
+			if (shown !== null) shared?.show(shown);
+		});
+	});
+
+	// The faces of whoever is around, for their discs and cards.
+	$effect(() => {
+		const others = presence.people.filter((person) => !person.you).map((person) => person.did);
+		untrack(() => wantFaces(others));
 	});
 </script>
 
@@ -76,9 +114,14 @@
 	{@render children()}
 </main>
 <Arrival />
+<LinkPicker />
 
 <style>
-	/* Each page leaves its own room for the dock: the floor and the rooms' paper run on under it. */
+	/*
+	 * What is left of the window under the strip the site's tools stand in.
+	 * Home's canvas and the rooms' paper pull themselves up under that strip,
+	 * and each page leaves its own room for a phone's dock.
+	 */
 	main {
 		min-height: calc(100dvh - var(--bar-h));
 		outline: none;

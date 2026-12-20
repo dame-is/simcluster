@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PALETTES } from '#lib/theme.svelte.ts';
-import { HOME, LINKS, OUTWARD } from './mark.ts';
+import { CUT, HOME, LINKS, OUTWARD, PART } from './mark.ts';
 
 /*
  * The mark is drawn three times: src/lib/ui/Logo.svelte for the page,
@@ -25,6 +25,17 @@ const paths = (source: string) => [...source.matchAll(/\sd="([^"]+)"/g)].map(([,
 const accounts = (source: string) =>
 	[...source.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)"/g)].map(([, x, y]) => `${x},${y}`);
 
+type Place = number | string;
+const line = (ax: Place, ay: Place, bx: Place, by: Place) => `M${ax} ${ay}L${bx} ${by}`;
+
+/** The follows inside a community that are cut at a given weight: the heaviest, or the rest. */
+function inside(heaviest: boolean): string {
+	const most = Math.max(...CUT.map(([wide]) => wide));
+	return LINKS.filter(([u, v], l) => HOME[u][2] === HOME[v][2] && (CUT[l][0] === most) === heaviest)
+		.map(([u, v]) => line(HOME[u][0], HOME[u][1], HOME[v][0], HOME[v][1]))
+		.join('');
+}
+
 /** What one block of src/palettes.css sets. */
 function tokens(selector: string): Record<string, string> {
 	const body = css.split(`${selector} {`)[1]?.split('}')[0];
@@ -35,10 +46,17 @@ function tokens(selector: string): Record<string, string> {
 }
 
 describe('the mark', () => {
-	it('is nine accounts in three outlines', () => {
-		expect(accounts(logo)).toHaveLength(9);
-		expect(new Set(accounts(logo)).size).toBe(9);
+	it('is eleven accounts in three outlines', () => {
+		expect(accounts(logo)).toHaveLength(11);
+		expect(new Set(accounts(logo)).size).toBe(11);
 		expect(paths(logo).filter((d) => d.endsWith('Z'))).toHaveLength(3);
+	});
+
+	it('keeps its follows from thinning away when it is small', () => {
+		// Each follow is cut twice, in the two groups src/lib/ui/mark.ts looks for, and
+		// the second cut keeps its width whatever size the mark is.
+		expect(logo).toContain("['cuts', 'least']");
+		expect(logo).toContain("'non-scaling-stroke'");
 	});
 
 	it('takes every colour from the palette', () => {
@@ -60,9 +78,10 @@ describe('the favicon', () => {
 	it('is the same drawing as the mark', () => {
 		const shared = paths(logo).filter((d) => paths(favicon).includes(d));
 
-		// The strokes between the outlines, then the three outlines.
-		expect(paths(favicon)).toHaveLength(4);
-		expect(shared).toEqual(paths(favicon));
+		// The follows that make the letters, the strokes between the outlines, then the three outlines.
+		expect(paths(favicon)).toHaveLength(5);
+		expect(paths(favicon)[0]).toBe(inside(true));
+		expect(shared).toEqual(paths(favicon).slice(1));
 		expect(accounts(favicon)).toEqual(accounts(logo));
 	});
 
@@ -92,21 +111,27 @@ describe('the splash', () => {
 	const drawing = shell.slice(shell.indexOf('<div id="splash"'), shell.indexOf('</svg>'));
 	const styles = shell.slice(shell.indexOf('<style>'), shell.indexOf('</style>'));
 	const tenth = (n: number) => String(Math.round(n * 10) / 10);
-	const line = (ax: number, ay: number, bx: number, by: number) =>
-		`M${tenth(ax)} ${tenth(ay)}L${tenth(bx)} ${tenth(by)}`;
 
 	it('is the same drawing as the mark', () => {
 		const hulls = paths(logo).filter((d) => d.endsWith('Z'));
 
 		expect(accounts(drawing)).toEqual(accounts(logo));
-		expect(paths(drawing).filter((d) => d.endsWith('Z'))).toEqual(hulls);
+		// A community in two parts is two paths here, so each can step out its own way.
+		expect(
+			paths(drawing)
+				.filter((d) => d.endsWith('Z'))
+				.join('')
+		).toBe(hulls.join(''));
 	});
 
-	it('cuts the follows inside a community out of its outline', () => {
-		const inside = LINKS.filter(([u, v]) => HOME[u][2] === HOME[v][2]);
-		const cuts = inside.map(([u, v]) => line(HOME[u][0], HOME[u][1], HOME[v][0], HOME[v][1]));
+	it('cuts the follows inside a community out of its outline, the letters heavier', () => {
+		const widths = [...drawing.matchAll(/stroke-width="([\d.]+)"\s+stroke-linecap/g)].map(
+			([, width]) => Number(width)
+		);
 
-		expect(paths(drawing)[0]).toBe(cuts.join(''));
+		expect(paths(drawing)[0]).toBe(inside(true));
+		expect(paths(drawing)[1]).toBe(inside(false));
+		expect(widths).toEqual([...new Set(CUT)].map(([wide]) => wide));
 	});
 
 	// An outline covers its end of a tie, so the tie starts just outside the
@@ -119,18 +144,25 @@ describe('the splash', () => {
 			const [bx, by] = HOME[v];
 			const d = Math.hypot(bx - ax, by - ay);
 			const [ux, uy] = [(bx - ax) / d, (by - ay) / d];
-			return line(ax + ux * clear, ay + uy * clear, bx - ux * clear, by - uy * clear);
+			const [fromX, fromY] = [ax + ux * clear, ay + uy * clear].map(tenth);
+			const [toX, toY] = [bx - ux * clear, by - uy * clear].map(tenth);
+			return line(fromX, fromY, toX, toY);
 		});
 
-		expect(paths(drawing)[1]).toBe(ties.join(''));
+		expect(paths(drawing)[2]).toBe(ties.join(''));
 	});
 
 	it('steps each community out the way the mark does', () => {
 		const step = 3.4;
 		const turns = [...drawing.matchAll(/--dx: (-?[\d.]+)px; --dy: (-?[\d.]+)px; --turn: (\d)/g)];
 
+		// A group for each part, each going its own way on its community's turn.
 		expect(turns.map(([, x, y, turn]) => [x, y, turn])).toEqual(
-			OUTWARD.map(([x, y], k) => [tenth(x * step), tenth(y * step), String(k)])
+			OUTWARD.map(([x, y], part) => [
+				tenth(x * step),
+				tenth(y * step),
+				String(HOME[PART.indexOf(part)][2])
+			])
 		);
 	});
 

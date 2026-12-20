@@ -122,3 +122,28 @@ const NOT_ALLOWED = new Set([
 ]);
 
 export const notAllowed = (error: string | null | undefined) => !!error && NOT_ALLOWED.has(error);
+
+/** The protocol's name for a failure, and its HTTP status, when the server gave them. */
+export function refusalOf(e: unknown): { error?: string; status?: number } {
+	if (!e || typeof e !== 'object') return {};
+	const { error, status } = e as { error?: unknown; status?: unknown };
+	return {
+		error: typeof error === 'string' ? error : undefined,
+		status: typeof status === 'number' ? status : undefined
+	};
+}
+
+/**
+ * What a failed read or write of a person's own space means for them:
+ * `denied` when this sign-in may not use it (they signed in before the
+ * site asked for it, say), `unsupported` when their host does not keep
+ * spaces, and `error` for anything that might work if tried again.
+ */
+export function spaceFailure(e: unknown): 'denied' | 'unsupported' | 'error' {
+	const { error, status } = refusalOf(e);
+	if (missingScope(error) || error === 'AppNotAuthorized' || status === 401 || status === 403) {
+		return 'denied';
+	}
+	if (error === 'MethodNotImplemented' || status === 404 || status === 501) return 'unsupported';
+	return 'error';
+}

@@ -3,13 +3,18 @@
  */
 
 export * as answer from './simcluster/answer.ts';
+export * as ballot from './simcluster/ballot.ts';
 export * as drawing from './simcluster/drawing.ts';
 export * as experiment from './simcluster/experiment.ts';
 export * as message from './simcluster/message.ts';
 export * as note from './simcluster/note.ts';
+export * as poll from './simcluster/poll.ts';
+export * as preferences from './simcluster/preferences.ts';
 export * as presence from './simcluster/presence.ts';
+export * as question from './simcluster/question.ts';
 export * as reply from './simcluster/reply.ts';
 export * as rooms from './simcluster/rooms.ts';
 export * as score from './simcluster/score.ts';
+export * as settings from './simcluster/settings.ts';
 export * as thread from './simcluster/thread.ts';
 export * as vote from './simcluster/vote.ts';

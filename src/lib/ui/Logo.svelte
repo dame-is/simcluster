@@ -1,18 +1,28 @@
 <!--
-  The site's mark: the Map in small, nine accounts in three communities.
+  The site's mark: the Map in small, eleven accounts in three communities.
 
-  Three accounts stand for community A, four for B and two for C, roughly the
-  shares those communities have of the saved graph (191, 253 and 93 of its 537
-  accounts). Each group sits inside a soft outline. A line inside an outline
-  joins two accounts that follow each other, and the short strokes between
-  outlines are the same thing across two communities.
+  Each group sits inside a soft outline. A line inside an outline joins two
+  accounts that follow each other, and the short strokes between outlines are
+  the same thing across two communities.
+
+  The follows carry the site's initials. Four accounts of the first community
+  are joined in a row that reads as an S, and four of the second as a C. The
+  other follows inside those two are cut more lightly, so the letters lead.
+  The third community is three accounts in two places, one at the top right
+  and two at the bottom, which is what keeps the whole in balance.
+
+  A small mark would lose its follows if they only shrank with it, so each is
+  cut a second time at the least it may be on the page, a width in pixels
+  that does not shrink. src/lib/ui/mark.ts has both widths for every follow.
 
   It wears the palette. The outlines are the inks the Map gives its first
   three communities, the strokes between them are the colour of the text the
   mark sits in, and the graph is cut out of the outlines, so whatever is
   behind the mark shows through.
 
-  It is 28px square unless whatever places it sets --logo-size.
+  It is 28px square unless whatever places it sets --logo-size. One drawn
+  much larger than that, as the one in the middle of the home page is, asks
+  for its outlines to be worked out finer (`detail`).
 
   It moves. What is written here is the mark standing still. Once it is on the
   page, src/lib/ui/mark.ts takes the drawing over and works the outlines out
@@ -24,7 +34,7 @@
 
   It waits, too. While `waiting` is set the communities take turns stepping
   out, round and round, and when it is unset every account lights once: the
-  site's bar sets it while a page is on its way. With `loader` the mark does
+  site's tools set it while a page is on its way. With `loader` the mark does
   nothing else: it is on the page only to wait (src/lib/ui/Loader.svelte).
 
   With `lit`, it says where someone is: that community's outline keeps its
@@ -36,12 +46,16 @@
   src/lib/ui/logo.test.ts fails if the two drift apart.
 -->
 <script module lang="ts">
-	import { HOME, LINKS } from '#lib/ui/mark.ts';
+	import { CUT, HOME, LINKS } from '#lib/ui/mark.ts';
 
-	// The follows inside one community as a single stroke, which is all a mark that stands still needs cut out.
-	const WITHIN = LINKS.filter(([u, v]) => HOME[u][2] === HOME[v][2])
-		.map(([u, v]) => `M${HOME[u][0]} ${HOME[u][1]}L${HOME[v][0]} ${HOME[v][1]}`)
-		.join('');
+	// The follows inside a community as one stroke for each weight they are cut at,
+	// which is all a mark that stands still needs cut out.
+	const WITHIN = [...new Set(CUT)].map((cut) => ({
+		cut,
+		d: LINKS.filter(([u, v], l) => CUT[l] === cut && HOME[u][2] === HOME[v][2])
+			.map(([u, v]) => `M${HOME[u][0]} ${HOME[u][1]}L${HOME[v][0]} ${HOME[v][1]}`)
+			.join('')
+	}));
 </script>
 
 <script lang="ts">
@@ -53,7 +67,9 @@
 	let {
 		lit,
 		waiting = false,
-		loader = false
+		loader = false,
+		detail = 2.5,
+		away = null
 	}: {
 		/**
 		 * The community to light, by its place among the three: 0 for A, 1 for B,
@@ -64,6 +80,14 @@
 		waiting?: boolean;
 		/** A mark that only waits: no arrival, nothing at rest, no answer to a pointer. */
 		loader?: boolean;
+		/** How finely the outlines are worked out, in the drawing's own units: smaller for a mark drawn large. */
+		detail?: number;
+		/**
+		 * The side its accounts do not arrive from, as the direction it lies in
+		 * (0 is to the right, a quarter turn is below), for a mark with its name
+		 * on that side. Left out, they come from anywhere.
+		 */
+		away?: number | null;
 	} = $props();
 
 	// The cut-out is a mask, and a mask is found by its id: one for each mark on the page.
@@ -73,6 +97,7 @@
 	// and one that is there only to wait does nothing else.
 	const still = untrack(() => lit !== undefined);
 	const only = untrack(() => loader);
+	const step = untrack(() => detail);
 	const off = (community: number) => lit !== undefined && lit !== community;
 
 	// Everything the mark knows how to do. One of each is drawn when its moment comes.
@@ -88,8 +113,7 @@
 							press: ['ripple', 'squeeze', 'signal'],
 							turns: true,
 							slow: 3,
-							// The name stands to the right of the mark, so nothing arrives from there.
-							away: 0
+							away: untrack(() => away)
 						}
 			);
 	if (only) mark?.wait(true, true);
@@ -103,11 +127,11 @@
 		mark &&
 		((svg) => {
 			const calm = matchMedia('(prefers-reduced-motion: reduce)');
-			// A loader is drawn larger than the bar's mark, so its outlines are worked out finer.
-			const letGo = mark.attach(svg, only ? 1.6 : 2.5);
-			// The whole link to the floor is what people point at, not the mark alone.
-			const hit = svg.closest('a') ?? svg;
-			// On a phone the mark is only shown on the floor, so it can be on the page and not drawn.
+			// A loader is drawn larger than a small mark, so its outlines are worked out finer.
+			const letGo = mark.attach(svg, only ? 1.6 : step);
+			// The whole button the mark is in is what people point at, not the mark alone.
+			const hit = svg.closest('a, button') ?? svg;
+			// A mark can be on the page and not drawn: one that is put away while a menu is shut, say.
 			const drawn = () => svg.getClientRects().length > 0;
 			let seen = drawn();
 			// Whether it is due an arrival: at first, and again each time it comes back from not being
@@ -175,28 +199,44 @@
 	<!-- The mask reaches well past the mark, because an arriving account starts outside it. -->
 	<mask id="{id}-graph" maskUnits="userSpaceOnUse" x="-80" y="-80" width="258" height="258">
 		<rect x="-80" y="-80" width="258" height="258" fill="white" />
-		<!-- A follow is cut out of an outline only where both its accounts are in one community. -->
-		<g class="cuts" fill="none" stroke="black" stroke-linecap="round">
-			{#if still}
-				<path d={WITHIN} stroke-width="3.2" />
-			{:else}
-				{#each LINKS as [u, v], l (l)}
-					<path
-						d="M{HOME[u][0]} {HOME[u][1]}L{HOME[v][0]} {HOME[v][1]}"
-						stroke-width={HOME[u][2] === HOME[v][2] ? 3.2 : 0}
-					/>
-				{/each}
-			{/if}
-		</g>
-		<circle cx="18" cy="26" r="5.2" />
-		<circle cx="39" cy="20" r="5.2" />
-		<circle cx="26" cy="46" r="5.2" />
-		<circle cx="64" cy="18" r="5.2" />
-		<circle cx="80" cy="36" r="5.2" />
-		<circle cx="60" cy="44" r="5.2" />
-		<circle cx="74" cy="62" r="5.2" />
-		<circle cx="34" cy="70" r="5.2" />
-		<circle cx="52" cy="80" r="5.2" />
+		<!--
+			A follow is cut out of an outline only where both its accounts are in one
+			community. It is cut twice: at a width that grows and shrinks with the
+			mark, and at the least it may be on the page, which stays as it is. The
+			wider of the two is what shows.
+		-->
+		{#each ['cuts', 'least'] as kind, at (kind)}
+			<g class={kind} fill="none" stroke="black" stroke-linecap="round">
+				{#if still}
+					{#each WITHIN as { cut, d } (d)}
+						<path
+							{d}
+							stroke-width={cut[at]}
+							vector-effect={at ? 'non-scaling-stroke' : undefined}
+						/>
+					{/each}
+				{:else}
+					{#each LINKS as [u, v], l (l)}
+						<path
+							d="M{HOME[u][0]} {HOME[u][1]}L{HOME[v][0]} {HOME[v][1]}"
+							stroke-width={HOME[u][2] === HOME[v][2] ? CUT[l][at] : 0}
+							vector-effect={at ? 'non-scaling-stroke' : undefined}
+						/>
+					{/each}
+				{/if}
+			</g>
+		{/each}
+		<circle cx="40" cy="18" r="5.2" />
+		<circle cx="19" cy="22" r="5.2" />
+		<circle cx="39" cy="45" r="5.2" />
+		<circle cx="18" cy="50" r="5.2" />
+		<circle cx="80" cy="35" r="5.2" />
+		<circle cx="60" cy="38" r="5.2" />
+		<circle cx="59" cy="61" r="5.2" />
+		<circle cx="78" cy="69" r="5.2" />
+		<circle cx="66" cy="18" r="5.2" />
+		<circle cx="26" cy="75" r="5.2" />
+		<circle cx="48" cy="80" r="5.2" />
 	</mask>
 	<!-- What shows through an account's hole when something reaches it, and what travels between two. -->
 	{#if !still}
@@ -208,26 +248,26 @@
 	<g mask="url(#{id}-graph)">
 		<path
 			class="ties"
-			d="M48.1 19.3L54.7 18.7M29 54.9L31 61.1M60.3 73.2L65.6 68.9M40.1 45.2L46.7 44.8M43.2 60.8L51 53"
+			d="M49.8 18L56.4 18M70.8 23.8L75 28.9M46.3 42.6L52.6 40.5M21 59.4L23 65.7M55.1 67.7L51.8 73.4"
 			fill="none"
 			stroke="currentColor"
 			stroke-width="2.6"
 		/>
 		<path
 			class="hull"
-			d="M36.9 8.2C38.2 8 39.5 8 40.8 8.1C42.1 8.3 43.4 8.6 44.6 9.1C45.9 9.6 47.3 10 48.1 10.9C48.8 11.9 48.9 13.4 49.1 14.7C49.3 16 49.3 17.3 49.4 18.6C49.5 19.9 49.6 21.2 49.6 22.5C49.6 23.9 49.7 25.2 49.4 26.5C49 27.7 48.3 28.9 47.6 30C46.9 31.1 45.9 32 45.1 33C44.4 34.1 43.6 35.2 43 36.4C42.4 37.5 42 38.8 41.7 40.1C41.4 41.3 41.5 42.7 41.4 44C41.2 45.3 41.2 46.6 40.9 47.9C40.5 49.1 40.2 50.6 39.4 51.5C38.6 52.5 37.4 53.1 36.2 53.7C35.1 54.3 33.7 54.5 32.5 55C31.2 55.4 30 55.9 28.8 56.3C27.5 56.7 26.3 57.2 25 57.5C23.7 57.8 22.3 58.4 21.2 58.1C20.1 57.8 19.1 56.5 18.2 55.5C17.3 54.6 16.5 53.5 15.8 52.4C15.1 51.3 14.6 50 14.2 48.8C13.8 47.6 13.6 46.2 13.4 44.9C13.2 43.6 13.2 42.3 12.9 41C12.5 39.8 12 38.6 11.3 37.4C10.7 36.3 9.7 35.3 9 34.2C8.3 33.1 7.6 32 7.1 30.8C6.7 29.6 6.3 28.2 6.2 26.9C6.1 25.7 6.3 24.3 6.7 23.1C7.1 21.8 7.6 20.6 8.4 19.5C9.1 18.4 10 17.4 11 16.6C12.1 15.8 13.3 15.2 14.5 14.7C15.7 14.3 17 14 18.3 13.9C19.6 13.7 21 13.9 22.3 13.8C23.6 13.7 25 13.6 26.2 13.2C27.4 12.8 28.5 12.1 29.7 11.4C30.8 10.8 31.9 9.9 33.1 9.4C34.3 8.9 35.6 8.5 36.9 8.2Z"
+			d="M38.1 6.1C37.2 6.3 36.2 6.5 35.2 6.8C34.3 7.1 33.4 7.6 32.5 8C31.6 8.3 30.7 8.8 29.8 9.2C28.8 9.5 27.9 9.8 26.9 10C25.9 10.1 24.9 10.1 23.9 10C22.9 10 21.9 9.9 20.9 9.9C20 9.9 19 9.9 18 10.1C17 10.3 16 10.5 15.1 10.9C14.2 11.3 13.3 11.7 12.5 12.3C11.7 12.9 10.9 13.5 10.3 14.3C9.6 15 9.1 15.9 8.6 16.7C8.2 17.6 7.8 18.6 7.6 19.5C7.3 20.5 7.2 21.5 7.2 22.5C7.2 23.5 7.4 24.5 7.6 25.4C7.9 26.4 8.2 27.3 8.7 28.2C9.1 29.1 9.6 30 10.1 30.8C10.5 31.7 11.1 32.6 11.4 33.5C11.7 34.4 11.9 35.5 11.8 36.4C11.6 37.3 11.1 38.3 10.6 39.1C10.1 40 9.5 40.8 9 41.6C8.4 42.5 7.9 43.3 7.5 44.2C7.1 45.1 6.7 46.1 6.5 47C6.3 48 6.2 49 6.2 50C6.2 50.9 6.3 52 6.6 52.9C6.8 53.9 7.2 54.8 7.6 55.7C8 56.6 8.6 57.4 9.2 58.2C9.8 59 10.4 59.8 11.2 60.4C11.9 61.1 12.7 61.8 13.6 62.1C14.5 62.4 15.5 62.4 16.5 62.2C17.5 62.1 18.4 61.6 19.3 61.3C20.3 61 21.2 60.7 22.2 60.5C23.2 60.2 24.1 59.9 25.1 59.7C26 59.5 27 59.2 28 59.1C29 59 30 58.9 31 59C32 59 33 59.1 33.9 59.3C34.9 59.4 35.9 59.6 36.9 59.8C37.9 59.9 38.9 60.3 39.8 60C40.7 59.8 41.5 59 42.2 58.3C42.9 57.6 43.4 56.7 44 55.9C44.6 55.1 45.2 54.4 45.8 53.6C46.4 52.8 47 52 47.5 51.1C48 50.3 48.4 49.3 48.6 48.4C48.8 47.4 48.6 46.4 48.5 45.4C48.3 44.4 48 43.5 47.7 42.5C47.4 41.6 47.1 40.6 46.8 39.7C46.6 38.7 46.2 37.8 46.1 36.8C45.9 35.8 45.7 34.8 45.8 33.9C45.8 32.9 45.9 31.8 46.3 30.9C46.6 30 47.1 29.1 47.7 28.3C48.2 27.5 49 26.8 49.6 26C50.1 25.2 50.8 24.4 51.1 23.5C51.3 22.6 51.1 21.5 51.1 20.5C51.1 19.5 51.1 18.5 51.1 17.5C51.1 16.5 51.1 15.6 51.1 14.6C51.1 13.6 51.2 12.5 50.9 11.6C50.7 10.7 50.1 9.8 49.4 9.1C48.7 8.5 47.7 8.1 46.8 7.7C45.9 7.2 45 6.9 44 6.6C43.1 6.3 42.1 6.1 41.1 6.1C40.1 6 39.1 6 38.1 6.1Z"
 			fill="var(--data-1)"
 			data-off={off(0) ? '' : undefined}
 		/>
 		<path
 			class="hull"
-			d="M62.4 6.2C63.7 6.1 65 6.2 66.3 6.5C67.6 6.8 68.8 7.3 70 7.9C71.1 8.6 72.1 9.5 73 10.4C73.9 11.4 74.7 12.5 75.3 13.7C75.9 14.8 76.2 16.1 76.7 17.4C77.3 18.6 77.7 19.9 78.5 20.9C79.3 21.8 80.6 22.5 81.7 23.2C82.8 23.9 84.1 24.3 85.2 25.1C86.3 25.8 87.3 26.7 88.2 27.6C89.1 28.6 90 29.6 90.6 30.8C91.1 31.9 91.5 33.3 91.7 34.6C91.8 35.9 91.8 37.2 91.5 38.5C91.3 39.8 90.8 41 90.2 42.2C89.6 43.4 88.7 44.4 87.9 45.4C87.1 46.5 86 47.3 85.4 48.5C84.8 49.6 84.4 51 84.4 52.2C84.3 53.5 84.8 54.8 85 56.1C85.3 57.4 85.8 58.7 85.9 60C86 61.3 85.9 62.6 85.7 63.9C85.4 65.2 84.9 66.5 84.3 67.6C83.6 68.7 82.7 69.7 81.7 70.6C80.8 71.5 79.7 72.3 78.5 72.9C77.4 73.5 76.1 73.8 74.8 74.1C73.5 74.3 72.1 74.6 70.8 74.4C69.6 74.2 68.4 73.7 67.4 73C66.4 72.3 65.7 71 64.8 70C64 69 63.2 67.9 62.3 66.9C61.4 65.9 60.5 64.9 59.6 64C58.7 63.1 57.5 62.3 56.7 61.3C55.9 60.3 55.6 58.9 54.8 57.9C53.9 56.9 52.7 56.2 51.8 55.3C50.8 54.4 49.9 53.4 49.1 52.4C48.2 51.4 47.4 50.3 46.8 49.2C46.2 48 45.6 46.8 45.4 45.5C45.1 44.3 45.2 42.8 45.4 41.6C45.7 40.3 46.2 39 46.8 37.9C47.4 36.7 48.4 35.8 49.2 34.7C50 33.7 51 32.7 51.6 31.6C52.3 30.5 52.8 29.2 53.2 28C53.5 26.7 53.6 25.4 53.6 24C53.7 22.7 53.6 21.4 53.5 20.1C53.4 18.8 53.3 17.5 53.2 16.2C53.1 14.8 52.6 13.4 52.9 12.2C53.2 11 54.1 9.9 55 9.1C56 8.2 57.3 7.7 58.6 7.3C59.8 6.8 61.1 6.4 62.4 6.2Z"
+			d="M81.9 22.3C81 22.4 80.1 23.2 79.3 23.7C78.5 24.2 77.8 25 77 25.6C76.2 26.2 75.5 26.9 74.7 27.5C73.9 28.1 73.1 28.7 72.2 29.2C71.4 29.7 70.4 30.1 69.5 30.3C68.5 30.5 67.5 30.6 66.5 30.6C65.5 30.5 64.5 30.3 63.6 30.1C62.6 29.9 61.7 29.6 60.7 29.3C59.7 29 58.8 28.7 57.8 28.4C56.9 28.1 55.9 27.5 55 27.5C54.1 27.5 53.2 28 52.5 28.5C51.8 29.1 51.2 30.1 50.7 30.9C50.3 31.8 49.9 32.8 49.8 33.7C49.7 34.7 49.9 35.7 50.1 36.7C50.3 37.7 50.7 38.6 50.9 39.6C51.2 40.5 51.5 41.5 51.8 42.4C52.1 43.4 52.4 44.3 52.5 45.3C52.7 46.3 52.7 47.3 52.6 48.3C52.5 49.3 52.3 50.3 51.9 51.2C51.6 52.1 51 52.9 50.5 53.8C50 54.6 49.4 55.4 48.8 56.2C48.2 57 47.6 57.8 46.9 58.6C46.3 59.3 45.2 60.1 45.1 60.9C44.9 61.7 45.3 62.7 45.9 63.4C46.4 64.1 47.5 64.5 48.3 65.1C49.1 65.6 50 66.1 50.8 66.7C51.7 67.2 52.6 67.7 53.4 68.2C54.3 68.7 55.1 69.2 56 69.7C56.8 70.2 57.7 70.7 58.5 71.3C59.3 71.8 60.1 72.4 60.9 73.1C61.7 73.7 62.3 74.4 63 75.1C63.7 75.8 64.3 76.7 65.1 77.3C65.9 77.8 66.9 78.1 67.9 78.4C68.8 78.8 69.7 79.1 70.7 79.4C71.6 79.8 72.6 80.1 73.5 80.4C74.5 80.6 75.5 80.8 76.5 80.9C77.4 80.9 78.5 80.9 79.4 80.7C80.4 80.6 81.4 80.3 82.3 79.9C83.2 79.5 84.1 79 84.9 78.4C85.7 77.8 86.4 77.1 87 76.3C87.6 75.6 88.2 74.7 88.6 73.8C89 72.9 89.3 71.9 89.5 71C89.7 70 89.8 69 89.7 68C89.6 67 89.4 66 89.1 65.1C88.8 64.1 88.4 63.2 87.9 62.4C87.4 61.5 86.8 60.7 86.1 60C85.5 59.2 84.7 58.6 84 57.9C83.2 57.3 82.4 56.7 81.6 56C80.9 55.4 79.9 54.7 79.5 53.9C79.1 53.1 79 52.1 79.2 51.3C79.5 50.4 80.4 49.7 81.2 49C81.9 48.4 82.8 47.9 83.7 47.4C84.5 46.8 85.4 46.3 86.1 45.7C86.9 45.1 87.7 44.4 88.3 43.7C89 42.9 89.6 42.1 90.1 41.3C90.6 40.4 91 39.5 91.3 38.5C91.6 37.6 91.7 36.6 91.8 35.6C91.8 34.6 91.7 33.6 91.5 32.6C91.3 31.7 91 30.7 90.6 29.8C90.2 28.9 89.6 28.1 89 27.3C88.5 26.5 87.7 25.8 87 25.1C86.3 24.4 85.5 23.7 84.6 23.3C83.8 22.8 82.8 22.3 81.9 22.3Z"
 			fill="var(--data-2)"
 			data-off={off(1) ? '' : undefined}
 		/>
 		<path
 			class="hull"
-			d="M38.6 57.2C39.9 57.2 41.1 57.7 42.2 58.3C43.3 58.9 44.1 60.1 45.1 61C46.1 61.8 47.1 62.7 48.3 63.3C49.4 63.9 50.8 64.1 52 64.5C53.2 65 54.5 65.4 55.5 66.1C56.6 66.9 57.4 68 58.3 68.9C59.2 69.9 60.1 70.9 60.9 71.9C61.8 72.9 62.8 73.9 63.4 75C64.1 76.1 64.9 77.3 64.9 78.5C65 79.7 64.4 81.1 63.9 82.3C63.5 83.6 62.9 84.8 62.2 85.9C61.5 87 60.5 88 59.5 88.8C58.5 89.7 57.4 90.4 56.2 90.9C55 91.4 53.6 91.6 52.3 91.7C51 91.7 49.7 91.5 48.4 91.2C47.2 90.8 46 90.2 44.8 89.5C43.7 88.8 42.7 87.9 41.7 87.1C40.7 86.3 39.8 85.3 38.7 84.6C37.6 83.9 36.3 83.4 35 83C33.8 82.5 32.4 82.4 31.2 81.9C30 81.4 28.8 80.8 27.7 80C26.7 79.3 25.7 78.3 24.8 77.3C24 76.3 23.3 75.1 22.8 73.9C22.4 72.7 22 71.4 21.9 70.1C21.8 68.8 21.8 67.4 22.1 66.1C22.4 64.9 22.9 63.5 23.7 62.6C24.6 61.8 26.1 61.6 27.3 61.1C28.6 60.6 29.9 60.3 31.1 59.8C32.4 59.4 33.6 58.9 34.9 58.5C36.1 58.1 37.4 57.3 38.6 57.2Z"
+			d="M65.6 6.1C64.7 6.1 63.7 6.3 62.7 6.5C61.8 6.7 60.8 7 59.9 7.4C59 7.7 58 8.1 57.3 8.7C56.5 9.3 55.8 10 55.5 10.9C55.1 11.8 55.1 12.8 55.1 13.8C55 14.8 55.1 15.8 55.1 16.7C55.1 17.7 55 18.7 55 19.7C55.1 20.6 54.8 21.8 55.2 22.6C55.6 23.3 56.7 23.8 57.5 24.2C58.4 24.6 59.4 24.8 60.4 25C61.3 25.3 62.2 25.6 63.2 25.9C64.1 26.1 65.1 26.4 66 26.5C67 26.6 68 26.6 69 26.3C69.9 26 70.7 25.4 71.5 24.9C72.3 24.3 73.1 23.7 73.8 23.1C74.6 22.5 75.4 21.9 76.1 21.2C76.8 20.5 77.7 19.9 78.1 19.1C78.6 18.3 78.7 17.2 78.6 16.3C78.5 15.4 77.9 14.5 77.4 13.6C76.9 12.8 76.4 11.9 75.8 11.2C75.2 10.4 74.5 9.7 73.7 9.1C73 8.5 72.2 7.9 71.3 7.5C70.4 7 69.5 6.7 68.5 6.5C67.6 6.2 66.6 6.1 65.6 6.1ZM26.9 63.4C25.9 63.6 24.9 63.8 24 64.1C23 64.4 22 64.7 21.1 65C20.1 65.3 19.1 65.5 18.2 65.9C17.3 66.3 16.3 66.8 15.7 67.5C15.1 68.2 14.8 69.3 14.5 70.2C14.2 71.2 14.1 72.2 14.1 73.2C14 74.2 14.1 75.2 14.2 76.2C14.4 77.2 14.6 78.2 15 79.1C15.4 80 15.9 80.9 16.5 81.7C17 82.5 17.7 83.3 18.5 84C19.2 84.6 20.1 85.2 21 85.6C21.9 86.1 22.9 86.4 23.8 86.6C24.8 86.9 25.8 87 26.8 87C27.8 87.1 28.8 87 29.8 86.9C30.8 86.9 31.8 86.7 32.8 86.8C33.8 86.8 34.8 87 35.8 87.3C36.7 87.6 37.6 88.2 38.5 88.6C39.4 89.1 40.2 89.6 41.1 90.1C42 90.5 43 90.9 43.9 91.2C44.9 91.5 45.9 91.7 46.9 91.8C47.9 91.9 48.9 91.8 49.9 91.7C50.8 91.5 51.8 91.2 52.7 90.8C53.7 90.4 54.6 89.9 55.4 89.3C56.2 88.7 56.9 88 57.6 87.3C58.2 86.5 58.8 85.7 59.4 84.8C59.9 84 60.5 83.1 60.7 82.2C61 81.2 61.1 80.1 60.8 79.2C60.6 78.3 59.8 77.5 59.1 76.8C58.4 76.1 57.5 75.5 56.7 74.9C55.9 74.3 55 73.8 54.2 73.3C53.3 72.8 52.5 72.2 51.6 71.7C50.7 71.2 49.9 70.7 49 70.2C48.2 69.7 47.3 69.2 46.4 68.6C45.6 68.1 44.8 67.5 44 66.9C43.2 66.3 42.5 65.4 41.7 65C40.8 64.5 39.8 64.3 38.8 64C37.9 63.8 36.8 63.8 35.8 63.6C34.8 63.5 33.9 63.3 32.9 63.1C31.9 63 30.9 62.9 29.9 63C28.9 63 27.9 63.2 26.9 63.4Z"
 			fill="var(--data-3)"
 			data-off={off(2) ? '' : undefined}
 		/>

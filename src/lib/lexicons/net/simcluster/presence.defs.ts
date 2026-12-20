@@ -18,12 +18,14 @@ type Main = {
 		| 'chat'
 		| 'feed'
 		| 'forum'
+		| 'polls'
 		| 'map'
 		| 'lab'
 		| 'arcade'
 		| 'icebreakers'
 		| 'directory'
 		| 'whiteboard'
+		| 'rainshare'
 		| 'landmarks'
 		| l.UnknownString;
 	updatedAt: l.DatetimeString;
@@ -43,12 +45,14 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 				'chat',
 				'feed',
 				'forum',
+				'polls',
 				'map',
 				'lab',
 				'arcade',
 				'icebreakers',
 				'directory',
 				'whiteboard',
+				'rainshare',
 				'landmarks'
 			];
 		}>({ maxLength: 64 }),

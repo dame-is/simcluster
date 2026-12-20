@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { COLLECTIONS, GROUP, ROOMS_SPACE } from './config.ts';
 import {
+	ballotKeys,
 	idOf,
 	make,
 	parseUri,
@@ -368,5 +369,221 @@ describe('the whiteboard', () => {
 		const first = toDb([drawing], names, NOW).drawings[0].strokes[0];
 		const again = toDb([drawing], names, NOW).drawings[0].strokes[0];
 		expect(again).toBe(first);
+	});
+});
+
+describe('polls', () => {
+	const CY = 'did:plc:cy';
+	const poll = rec(
+		ADA,
+		make.poll('Tea or coffee?', ['Tea', 'Coffee', 'Neither'], 'voters', null, NOW - 60_000)
+	);
+	const pollId = idOf(ADA, poll.rkey);
+	const pollUri = uriOfId(COLLECTIONS.poll, pollId)!;
+	const one = (recs: Rec[]) => toDb(recs, names, NOW).polls[0];
+
+	it('writes a poll that fits its lexicon, with an end only when it has one', () => {
+		expect(poll.value).toEqual({
+			$type: COLLECTIONS.poll,
+			question: 'Tea or coffee?',
+			options: ['Tea', 'Coffee', 'Neither'],
+			results: 'voters',
+			createdAt: iso(NOW - 60_000)
+		});
+		const timed = make.poll('Q', ['a', 'b'], 'everyone', NOW + 3_600_000, NOW);
+		expect(timed?.record.closesAt).toBe(iso(NOW + 3_600_000));
+	});
+
+	it('refuses a poll with fewer than two answers or more than ten', () => {
+		expect(make.poll('Q', ['only'], 'voters', null, NOW)).toBeNull();
+		expect(
+			make.poll(
+				'Q',
+				Array.from({ length: 11 }, (_, i) => `${i}`),
+				'voters',
+				null,
+				NOW
+			)
+		).toBeNull();
+		expect(make.poll('Q', ['a', 'x'.repeat(101)], 'voters', null, NOW)).toBeNull();
+	});
+
+	it('reads a poll back, and anything but "everyone" as "voters"', () => {
+		expect(one([poll])).toMatchObject({
+			id: pollId,
+			question: 'Tea or coffee?',
+			options: ['Tea', 'Coffee', 'Neither'],
+			method: 'single',
+			results: 'voters',
+			closes: null,
+			votes: []
+		});
+		const odd = { ...poll, value: { ...(poll.value as object), results: 'admins' } };
+		expect(one([odd]).results).toBe('voters');
+	});
+
+	it('leaves out a poll with a blank answer', () => {
+		const blank = { ...poll, value: { ...(poll.value as object), options: ['Tea', '  '] } };
+		expect(toDb([blank], names, NOW).polls).toEqual([]);
+	});
+
+	it('counts one vote a member: their latest', () => {
+		const ballots = [
+			rec(BO, make.ballot(pollId, 0, NOW - 50_000)),
+			rec(BO, make.ballot(pollId, 1, NOW - 40_000)),
+			rec(ADA, make.ballot(pollId, 2, NOW - 30_000))
+		];
+		expect(one([poll, ...ballots]).votes).toEqual([
+			{ by: BO, picks: [1] },
+			{ by: ADA, picks: [2] }
+		]);
+		expect(ballotKeys(ballots, BO, pollUri)).toEqual([ballots[0].rkey, ballots[1].rkey].sort());
+		expect(ballotKeys(ballots, CY, pollUri)).toEqual([]);
+	});
+
+	it('changes a vote when a ballot is written again under its key', () => {
+		const first = make.ballot(pollId, 0, NOW - 50_000)!;
+		const again = make.ballot(pollId, 2, NOW - 10_000, first.rkey)!;
+		expect(again.rkey).toBe(first.rkey);
+		expect(one([poll, rec(BO, again)]).votes).toEqual([{ by: BO, picks: [2] }]);
+	});
+
+	it('does not count a ballot cast after the poll closed, nor for an answer it does not have', () => {
+		const closed = rec(ADA, make.poll('Q', ['a', 'b'], 'voters', NOW - 20_000, NOW - 60_000));
+		const id = idOf(ADA, closed.rkey);
+		const ballots = [
+			rec(BO, make.ballot(id, 0, NOW - 30_000)),
+			// Bo changed their mind after it closed: the earlier vote still stands.
+			rec(BO, make.ballot(id, 1, NOW - 10_000)),
+			rec(CY, make.ballot(id, 1, NOW - 10_000)),
+			rec(ADA, make.ballot(id, 5, NOW - 30_000))
+		];
+		const db = toDb([closed, ...ballots], names, NOW);
+		expect(db.polls[0].closes).toBe(NOW - 20_000);
+		expect(db.polls[0].votes).toEqual([{ by: BO, picks: [0] }]);
+	});
+
+	it('refuses a ballot its lexicon would not take, or for no poll', () => {
+		expect(make.ballot(pollId, 10, NOW)).toBeNull();
+		expect(make.ballot(pollId, 1.5, NOW)).toBeNull();
+		expect(make.ballot('not-an-id', 0, NOW)).toBeNull();
+		const stray = rec(BO, make.ballot(idOf(ADA, 'missing'), 0, NOW));
+		expect(one([poll, stray]).votes).toEqual([]);
+	});
+
+	it('writes how a poll is voted in only when it is not one answer each, and reads anything unknown as one', () => {
+		const ranked = rec(ADA, make.poll('Q', ['a', 'b'], 'voters', null, NOW - 60_000, 'ranked'));
+		expect((ranked.value as { method?: string }).method).toBe('ranked');
+		expect(one([ranked]).method).toBe('ranked');
+		const odd = { ...poll, value: { ...(poll.value as object), method: 'score' } };
+		expect(one([odd]).method).toBe('single');
+	});
+
+	it('writes further answers after the first, and refuses one named twice', () => {
+		expect(make.ballot(pollId, [2, 0, 1], NOW)?.record).toMatchObject({ choice: 2, more: [0, 1] });
+		expect(make.ballot(pollId, [1], NOW)?.record).not.toHaveProperty('more');
+		expect(make.ballot(pollId, [1, 1], NOW)).toBeNull();
+		expect(make.ballot(pollId, [], NOW)).toBeNull();
+	});
+
+	it('counts the answers a poll can take: the first only in a single-answer poll, the rest once each', () => {
+		const ranked = rec(
+			ADA,
+			make.poll('Q', ['a', 'b', 'c'], 'voters', null, NOW - 60_000, 'ranked')
+		);
+		const rankedId = idOf(ADA, ranked.rkey);
+		// Written by another app: an answer twice, and one the poll does not have.
+		const messy = (to: string): Rec => ({
+			repo: BO,
+			collection: COLLECTIONS.ballot,
+			rkey: '3laaaaaaaaaaa',
+			value: {
+				$type: COLLECTIONS.ballot,
+				poll: uriOfId(COLLECTIONS.poll, to),
+				choice: 2,
+				more: [0, 2, 7, 1],
+				createdAt: iso(NOW - 1000)
+			}
+		});
+		expect(one([ranked, messy(rankedId)]).votes).toEqual([{ by: BO, picks: [2, 0, 1] }]);
+		expect(one([poll, messy(pollId)]).votes).toEqual([{ by: BO, picks: [2] }]);
+	});
+
+	it('keeps comments on a poll apart from the forum’s replies', () => {
+		const comment = rec(BO, make.comment(pollId, 'Tea, always', NOW - 5000));
+		const stray = rec(BO, make.comment(idOf(ADA, 'missing'), 'Hm', NOW - 5000));
+		const db = toDb([poll, comment, stray], names, NOW);
+		expect(comment.collection).toBe(COLLECTIONS.reply);
+		expect(db.replies).toEqual([]);
+		expect(db.comments.map((c) => [c.poll, c.body, c.by.name])).toEqual([
+			[pollId, 'Tea, always', 'Bo']
+		]);
+	});
+
+	it('takes a poll’s votes and comments with it when the group takes it down', () => {
+		const label: Rec = {
+			repo: GROUP.did,
+			collection: 'com.atproto.label.record',
+			rkey: '3l',
+			value: { $type: 'com.atproto.label.record', uri: pollUri, val: '!takedown', cts: iso(NOW) }
+		};
+		const db = toDb(
+			[
+				poll,
+				rec(BO, make.ballot(pollId, 0, NOW - 1000)),
+				rec(BO, make.comment(pollId, 'x', NOW)),
+				label
+			],
+			names,
+			NOW
+		);
+		expect(db.polls).toEqual([]);
+		expect(db.comments).toEqual([]);
+	});
+});
+
+describe('icebreaker questions from members', () => {
+	const question = rec(BO, make.question('What did you\nlearn this week?', NOW - 60_000));
+	const questionId = idOf(BO, question.rkey);
+
+	it('reads a member’s question as one line', () => {
+		const db = toDb([question], names, NOW);
+		expect(db.questions.map((q) => [q.id, q.text, q.by.name])).toEqual([
+			[questionId, 'What did you learn this week?', 'Bo']
+		]);
+	});
+
+	it('keeps only questions whose key is a TID, so none can share a key with the site’s own', () => {
+		const sly = { ...question, rkey: 'rabbit-hole' };
+		expect(toDb([sly], names, NOW).questions).toEqual([]);
+	});
+
+	it('answers a member’s question under its key, naming it in full', () => {
+		const answer = make.answer(questionId, 'Sourdough', NOW)!;
+		expect(answer.rkey).toBe(question.rkey);
+		expect(answer.record).toMatchObject({
+			prompt: question.rkey,
+			question: uriOfId(COLLECTIONS.question, questionId)
+		});
+		const db = toDb([question, rec(ADA, answer)], names, NOW);
+		expect(db.answers.map((a) => [a.prompt, a.text])).toEqual([[questionId, 'Sourdough']]);
+	});
+
+	it('drops answers to a question that is gone, or that name another question than their key', () => {
+		const answer = rec(ADA, make.answer(questionId, 'Sourdough', NOW));
+		expect(toDb([answer], names, NOW).answers).toEqual([]);
+		const crossed = {
+			...answer,
+			value: {
+				...(answer.value as object),
+				question: uriOfId(COLLECTIONS.question, idOf(BO, 'other'))
+			}
+		};
+		expect(toDb([question, crossed], names, NOW).answers).toEqual([]);
+	});
+
+	it('still keeps answers to the site’s own questions', () => {
+		const db = toDb([rec(ADA, make.answer('rabbit-hole', 'Moss', NOW))], names, NOW);
+		expect(db.answers.map((a) => a.prompt)).toEqual(['rabbit-hole']);
 	});
 });
