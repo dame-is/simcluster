@@ -2,9 +2,9 @@
  * Whether a side panel is open, remembered in this browser. The Map's is
  * the only one there is. A panel starts open.
  *
- * Only a wide window lets a panel be closed: on a phone the Map's panel sits
- * under the map and comes and goes by itself, so the component that uses
- * this hides its toggle there and ignores what is kept.
+ * This is a wide window's panel. On a phone the Map's panel sits under the
+ * map and starts shut on every visit, so the component that uses this
+ * ignores what is kept there and follows src/lib/map/phonePanel.ts instead.
  */
 
 const KEY = 'simcluster:panel:';

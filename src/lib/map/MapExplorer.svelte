@@ -177,7 +177,7 @@
 		type GraphSample,
 		type GraphView
 	} from '#lib/map/networkGraph.ts';
-	import { insetOf, openerOf, type GraphQuery } from '#lib/map/open.ts';
+	import { DEFAULT_LAYER, LINKS_LAYER, insetOf, openerOf, type GraphQuery } from '#lib/map/open.ts';
 	import MapBlocksSide from '#lib/map/side/MapBlocksSide.svelte';
 	import MapDaySide from '#lib/map/side/MapDaySide.svelte';
 	import MapLiveSide, { type LiveGroup } from '#lib/map/side/MapLiveSide.svelte';
@@ -207,12 +207,13 @@
 	import { fades, wheelSideways } from '#lib/ui/fades.ts';
 	import { display } from '#lib/ui/screen.svelte.ts';
 	import { panels } from '#lib/ui/panel.svelte.ts';
+	import { panelPicked, panelToggled, type PanelWhy } from '#lib/map/phonePanel.ts';
 	import './map.css';
 
 	type Props = {
 		sample: GraphSample;
 		viewId: string;
-		/** `blocks` for the blocks layer, `day` for a day's interactions, `live` for interactions as they happen, `replies`, `quotes`, `reposts`, `likes` or `interactions` for the interaction layers; anything else is the links. */
+		/** `live` (the default) for interactions as they happen, `blocks` for the blocks layer, `day` for a day's interactions, `replay` for the past week, `replies`, `quotes`, `reposts`, `likes` or `interactions` for the interaction layers; `links`, or anything else, is the links. */
 		layer?: string;
 		/** How many times the communities are split again: '' for the file's own, '1' or '2'. */
 		split?: string;
@@ -235,7 +236,7 @@
 	let {
 		sample,
 		viewId,
-		layer = '',
+		layer = DEFAULT_LAYER,
 		split = '',
 		account,
 		other: otherName,
@@ -255,7 +256,8 @@
 	const barId = `${uid}-tools`;
 	const optsId = `${uid}-options`;
 	const sideId = `${uid}-side`;
-	// In a wide window the panel beside the map can be put away.
+	// In a wide window the panel beside the map can be put away, and that is kept. On a phone it
+	// starts shut under the map, and a pick or the Panel button brings it up (phonePanel.ts).
 	const side = panels.map;
 
 	// The day layer counts the communities of the view with every account, and no finer. The live
@@ -484,6 +486,28 @@
 	const changeSplit = (value: string) => {
 		if (spot?.kind === 'cluster' && spot.level > Number(value)) setSpot(null);
 		onQuery({ split: value === '0' ? '' : value });
+	};
+
+	// What the panel is describing, if anything: an account (and the one it is compared with), or
+	// a community or a value of the key. A new one brings the phone's panel up.
+	const pickKey = $derived(
+		selected >= 0
+			? `account ${selected} ${other}`
+			: liveSpot?.kind === 'cluster'
+				? `community ${liveSpot.level} ${liveSpot.cluster}`
+				: liveSpot
+					? `value ${liveSpot.facet} ${liveSpot.value}`
+					: ''
+	);
+	let phoneWhy = $state<PanelWhy>(untrack(() => panelPicked(null, pickKey !== '')));
+	$effect(() => {
+		const picked = pickKey !== '';
+		untrack(() => (phoneWhy = panelPicked(phoneWhy, picked)));
+	});
+	const sideUp = $derived(display.phone ? phoneWhy !== null : side.open);
+	const toggleSide = () => {
+		if (display.phone) phoneWhy = panelToggled(phoneWhy);
+		else side.toggle();
 	};
 
 	const colorable = $derived(sample.facets.map((f, i) => ({ f, i })).filter(({ f }) => !f.list));
@@ -1099,11 +1123,11 @@
 		type="button"
 		class="btn nx-tool nx-side-toggle"
 		data-size="small"
-		aria-expanded={side.open}
+		aria-expanded={sideUp}
 		aria-controls={sideId}
-		aria-label={side.open ? 'Hide the panel' : 'Show the panel'}
-		title={side.open ? 'Hide the panel' : 'Show the panel'}
-		onclick={() => side.toggle()}
+		aria-label={sideUp ? 'Hide the panel' : 'Show the panel'}
+		title={sideUp ? 'Hide the panel' : 'Show the panel'}
+		onclick={toggleSide}
 	>
 		<Icon name="panel" />
 		<span class="nx-tool-label" aria-hidden="true">Panel</span>
@@ -1162,7 +1186,7 @@
 					heard={live.heard.length}
 					onPause={(on) => live.pause(on)}
 					onReplay={() => changeLayer(REPLAY_LAYER)}
-					onLeave={() => changeLayer('')}
+					onLeave={() => changeLayer(LINKS_LAYER)}
 				/>
 			{:else if daysAsked}
 				<!-- So does the day layer's, which keeps the sample's name and date in its box. -->
@@ -1181,7 +1205,7 @@
 					after={dayNear.after}
 					onDay={setDay}
 					onRetry={() => (dayTry += 1)}
-					onLeave={() => changeLayer('')}
+					onLeave={() => changeLayer(LINKS_LAYER)}
 				/>
 			{:else}
 				<span class="mono nx-status">
@@ -1275,10 +1299,10 @@
 												? REPLAY_LAYER
 												: tieLayer
 													? layer
-													: ''}
+													: LINKS_LAYER}
 								onchange={(e) => changeLayer(e.currentTarget.value)}
 							>
-								<option value="">Layer: {many}</option>
+								<option value={LINKS_LAYER}>Layer: {many}</option>
 								{#if blockDepth(blockView) >= 0}
 									<option value="blocks">Layer: blocks</option>
 								{/if}
@@ -1471,7 +1495,7 @@
 		class="nx-body"
 		data-picked={selected >= 0 ? '' : undefined}
 		data-replay={replayAsked ? '' : undefined}
-		data-side={side.open ? undefined : 'closed'}
+		data-side={sideUp ? undefined : 'closed'}
 	>
 		<MapCanvas
 			bind:this={canvas}

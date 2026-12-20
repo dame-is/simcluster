@@ -14,6 +14,10 @@
  * address rather than adding an entry: Back leaves the room in one step
  * however much was explored.
  *
+ * The map opens on the live layer: an address that names no layer means it,
+ * and choosing it again takes `layer` out of the address. The links of the
+ * file (mutuals, for the simcluster sample) are `layer=links`.
+ *
  * The map is full screen while the address ends in `#graph`, so Back closes
  * it.
  *
@@ -25,12 +29,18 @@ import { goto } from '$app/navigation';
 
 const HASH = '#graph';
 
+/** The layer the map opens on, and the one an address without `layer` means. */
+export const DEFAULT_LAYER = 'live';
+/** The file's links (mutuals, for the simcluster sample), which the map opened on before live did. */
+export const LINKS_LAYER = 'links';
+
 let pushed = false;
 let opener: HTMLElement | null = null;
 /** The query a change still on its way is writing, so a second change made before it lands builds on it. */
 let intended: string | null = null;
 
 /**
+ * `layer` is never '': it is DEFAULT_LAYER where the address names none.
  * `split` is how many times the communities are split again: '' (the
  * file's own), '1' or '2'. `day` (YYYY-MM-DD, UTC) belongs to the day
  * layer. `at` (`2026-12-19T14:05Z`, UTC) is the replay's playhead. `kind`
@@ -66,7 +76,7 @@ export function readGraphQuery(url: {
 	const get = (key: string) => url.searchParams.get(key) ?? '';
 	return {
 		view: get('view'),
-		layer: get('layer'),
+		layer: get('layer') || DEFAULT_LAYER,
 		split: get('split'),
 		account: get('account'),
 		with: get('with'),
@@ -78,14 +88,23 @@ export function readGraphQuery(url: {
 
 const settle = { replace: true, reset: false } as const;
 
-export function setGraphQuery(next: Partial<GraphQuery>) {
-	const params = new URLSearchParams(intended ?? window.location.search);
+/**
+ * The query string for `search` with `next` written over it: an empty value
+ * takes its key out, and so does the default layer, so the address says
+ * only what differs from opening the map.
+ */
+export function graphSearch(search: string, next: Partial<GraphQuery>): string {
+	const params = new URLSearchParams(search);
 	for (const [key, value] of Object.entries(next)) {
-		if (value) params.set(key, value);
+		if (value && !(key === 'layer' && value === DEFAULT_LAYER)) params.set(key, value);
 		else params.delete(key);
 	}
 	const query = params.toString();
-	const search = query ? `?${query}` : '';
+	return query ? `?${query}` : '';
+}
+
+export function setGraphQuery(next: Partial<GraphQuery>) {
+	const search = graphSearch(intended ?? window.location.search, next);
 	const url = `${window.location.pathname}${search}${window.location.hash}`;
 	if (url === `${window.location.pathname}${window.location.search}${window.location.hash}`) {
 		return;

@@ -590,15 +590,13 @@
 	padding: 14px max(16px, env(safe-area-inset-right, 0px)) 16px 16px;
 }
 
-/* The panel put away (a wide window only): the map has the whole room. */
-@media (min-width: 761px) {
-	.nx-body[data-side='closed'] {
-		grid-template-columns: minmax(0, 1fr);
-	}
+/* The panel put away (in a wide window, or not yet asked for on a phone): the map has the whole room. */
+.nx-body[data-side='closed'] {
+	grid-template-columns: minmax(0, 1fr);
+}
 
-	.nx-body[data-side='closed'] > .nx-side {
-		display: none;
-	}
+.nx-body[data-side='closed'] > .nx-side {
+	display: none;
 }
 
 /* The button that puts it away is lit while the panel is out. */
@@ -2153,12 +2151,6 @@ button.nx-row[aria-pressed='true'] .nx-row-bar {
 		height: 40px;
 	}
 
-	/* With the whole window on a phone the map has the screen until an
-	   account is picked; the overview is one tap away, in the room. */
-	.nx[data-full] .nx-body:not([data-picked]) > .nx-side {
-		display: none;
-	}
-
 	.nx-find {
 		flex: 1 1 100%;
 	}
@@ -2233,13 +2225,16 @@ button.nx-row[aria-pressed='true'] .nx-row-bar {
 		display: none;
 	}
 
-	.btn.nx-sheet-toggle {
-		display: inline-flex;
+	/* Eight squares fit from 360px at 36px each; a narrower phone (320px) has them 31px wide. */
+	@media (max-width: 359px) {
+		.dock-strip .btn.nx-tool,
+		.nx-foot .btn.nx-tool {
+			min-width: 30px;
+		}
 	}
 
-	/* The panel is under the map on a phone, and stays. */
-	.btn.nx-side-toggle {
-		display: none;
+	.btn.nx-sheet-toggle {
+		display: inline-flex;
 	}
 
 	.btn.nx-sheet-toggle[aria-expanded='true'] {

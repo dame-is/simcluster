@@ -7,7 +7,8 @@
   The address holds what is being looked at (`?view=`, `?layer=`, `?split=`,
   `?account=`, `?with=`, and on the day layer `?day=` and `?kind=`), so a link reopens it, and picking on the map
   replaces the address rather than adding to it, so Back never has to walk
-  through every dot that was clicked (src/lib/map/open.ts).
+  through every dot that was clicked (src/lib/map/open.ts). With no `?layer=`
+  the map is live; the mutuals are `?layer=links`.
 
   The map, its data and its analysis were ported from aturi.to's Social
   graph explorer (github.com/atpota-to/aturi, branch `testing` at ef585dd,
