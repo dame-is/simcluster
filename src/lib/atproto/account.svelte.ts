@@ -1,0 +1,230 @@
+/**
+ * Signing in, with atproto OAuth: the person's own server (their PDS) asks
+ * them whether to let this site act for them, and with what permissions
+ * (src/lib/atproto/config.ts lists them). The site is a browser-only OAuth
+ * client: the session lives in this browser's IndexedDB, bound to a key that
+ * cannot be read out of it, and nothing passes through a server of ours.
+ *
+ * The OAuth library is loaded only when it is needed: to sign in, to come
+ * back from signing in, or to pick up a session this browser already has.
+ * A visitor who never signs in never downloads it.
+ */
+
+import type { BrowserOAuthClient, OAuthSession } from '@atproto/oauth-client-browser';
+import { goto } from '$app/navigation';
+import { profiles, wantProfiles } from '#lib/directory/profiles.svelte.ts';
+import { CALLBACK_PATH, isLoopback, webClientMetadata } from './client-metadata.ts';
+import { SCOPE } from './config.ts';
+
+/** This browser's signed-in account, and the permissions asked for when it signed in. */
+const KEY = 'simcluster:account';
+
+/**
+ * Who turns a handle into an account before signing in. A browser cannot ask
+ * DNS itself, so this is Bluesky's public API, the same place the Directory
+ * reads profiles from: it learns the handle being signed in with.
+ */
+const HANDLE_RESOLVER = 'https://public.api.bsky.app';
+
+type Kept = { did: string; scope: string };
+
+function readKept(): Kept | null {
+	try {
+		const raw: unknown = JSON.parse(localStorage.getItem(KEY) ?? 'null');
+		if (!raw || typeof raw !== 'object') return null;
+		const { did, scope } = raw as Record<string, unknown>;
+		return typeof did === 'string' && did.startsWith('did:')
+			? { did, scope: typeof scope === 'string' ? scope : '' }
+			: null;
+	} catch {
+		return null;
+	}
+}
+
+function writeKept(kept: Kept | null) {
+	try {
+		if (kept) localStorage.setItem(KEY, JSON.stringify(kept));
+		else localStorage.removeItem(KEY);
+	} catch {
+		// The session still works this visit; it just won't be picked up next time.
+	}
+}
+
+/** A path on this site to come back to, or the floor. */
+function backTo(state: string | null | undefined): string {
+	return state && state.startsWith('/') && !state.startsWith('//') ? state : '/';
+}
+
+/** How this copy of the site signs in: as a public web client, as a loopback client, or not at all. */
+function mode(): 'web' | 'loopback' | null {
+	if (typeof location === 'undefined') return null;
+	if (isLoopback(location.hostname)) return 'loopback';
+	if (__SITE_ORIGIN__ && location.origin === __SITE_ORIGIN__) return 'web';
+	return null;
+}
+
+export type Status = 'starting' | 'out' | 'in';
+
+class Account {
+	/** `starting` until the page knows whether this browser is signed in. */
+	status = $state<Status>('starting');
+	did = $state<string | null>(null);
+	/** True while signing in or out. */
+	busy = $state(false);
+	/** What went wrong last, in words for the person. */
+	error = $state<string | null>(null);
+	/** True when the site now asks for more than this session was granted: signing in again fixes it. */
+	stale = $state(false);
+	/** The OAuth session, for making requests as the person. */
+	session = $state.raw<OAuthSession | null>(null);
+
+	/** Whether signing in can work at this address at all. */
+	readonly mode = mode();
+
+	#client: Promise<BrowserOAuthClient> | null = null;
+	#started = false;
+
+	/** The person's handle, once their profile has been read. */
+	get handle(): string | null {
+		return (this.did && profiles.get(this.did)?.handle) || null;
+	}
+
+	/** What to call them: their display name, else their handle, else their DID cut short. */
+	get name(): string {
+		if (!this.did) return '';
+		const profile = profiles.get(this.did);
+		return profile?.displayName?.trim() || profile?.handle || `${this.did.slice(0, 16)}…`;
+	}
+
+	/** Where sign-in does work, when it doesn't here. */
+	get home(): string | null {
+		return this.mode ? null : __SITE_ORIGIN__;
+	}
+
+	#load(): Promise<BrowserOAuthClient> {
+		this.#client ??= import('@atproto/oauth-client-browser').then((lib) => {
+			const clientMetadata =
+				this.mode === 'loopback'
+					? lib.buildAtprotoLoopbackClientMetadata({
+							scope: SCOPE,
+							redirect_uris: [`http://127.0.0.1:${location.port}${CALLBACK_PATH}`]
+						})
+					: webClientMetadata(__SITE_ORIGIN__!);
+			return new lib.BrowserOAuthClient({
+				clientMetadata,
+				handleResolver: HANDLE_RESOLVER,
+				responseMode: 'fragment',
+				// A session revoked or run out elsewhere: this browser is signed out.
+				onSessionDeleted: (sub) => {
+					if (sub === this.did) this.#forget();
+				}
+			});
+		});
+		return this.#client;
+	}
+
+	/** Pick up a session this browser has, or finish signing in. Once per page load. */
+	async start() {
+		if (this.#started) return;
+		this.#started = true;
+		const kept = readKept();
+		const returning = location.pathname === CALLBACK_PATH;
+		if (!this.mode || (!kept && !returning)) {
+			this.status = 'out';
+			if (returning) await goto('/', { replaceState: true });
+			return;
+		}
+		try {
+			const client = await this.#load();
+			const result = await client.init();
+			if (result) {
+				const scope = result.state === undefined ? (kept?.scope ?? '') : SCOPE;
+				this.#use(result.session, scope);
+				if (result.state !== undefined) await goto(backTo(result.state), { replaceState: true });
+			} else {
+				this.#forget();
+				if (returning) await goto('/', { replaceState: true });
+			}
+		} catch (e) {
+			this.#forget();
+			const state = (e as { state?: string } | null)?.state;
+			this.error = returning
+				? 'Signing in did not finish. You can try again.'
+				: 'Your sign-in could not be picked up. You can sign in again.';
+			console.warn('Sign-in', e);
+			if (returning) await goto(backTo(state), { replaceState: true });
+		}
+	}
+
+	#use(session: OAuthSession, scope: string) {
+		this.session = session;
+		this.did = session.did;
+		this.status = 'in';
+		this.error = null;
+		this.stale = scope !== SCOPE;
+		writeKept({ did: session.did, scope });
+		wantProfiles([session.did]);
+	}
+
+	#forget() {
+		this.session = null;
+		this.did = null;
+		this.status = 'out';
+		this.stale = false;
+		writeKept(null);
+	}
+
+	/**
+	 * Go to the person's server to sign in, with a handle (alice.bsky.social),
+	 * a DID, or their server's address. The page leaves and comes back to
+	 * /oauth/callback, then to where they were.
+	 */
+	async signIn(input: string) {
+		const handle = input.trim().replace(/^@/, '');
+		if (!handle || this.busy) return;
+		if (!this.mode) {
+			this.error = 'Signing in works on the site’s own address.';
+			return;
+		}
+		// A loopback sign-in comes back to 127.0.0.1, and the session must be kept there too.
+		if (this.mode === 'loopback' && location.hostname !== '127.0.0.1') {
+			location.replace(location.href.replace(location.hostname, '127.0.0.1'));
+			return;
+		}
+		this.busy = true;
+		this.error = null;
+		try {
+			const client = await this.#load();
+			await client.signIn(handle, {
+				scope: SCOPE,
+				state: location.pathname + location.search
+			});
+		} catch (e) {
+			// Back from the sign-in page with the browser's back button: nothing went wrong.
+			if (e instanceof Error && e.message === 'User navigated back') return;
+			console.warn('Sign-in', e);
+			this.error = /resolve|not found|handle/i.test(String(e))
+				? `No account was found for “${handle}”. Check the handle and try again.`
+				: 'Signing in did not start. Check the handle and try again.';
+		} finally {
+			this.busy = false;
+		}
+	}
+
+	/** Sign out: the person's server forgets the session, and so does this browser. */
+	async signOut() {
+		const session = this.session;
+		this.busy = true;
+		try {
+			await session?.signOut();
+		} catch (e) {
+			// Forget it here anyway: the token cannot be used without this browser's key.
+			console.warn('Sign-out', e);
+		} finally {
+			this.#forget();
+			this.busy = false;
+		}
+	}
+}
+
+export const account = new Account();

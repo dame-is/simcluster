@@ -1,19 +1,23 @@
 /**
  * Who is where.
  *
- * Each open tab says which room it is in, a few times a minute, on a
- * BroadcastChannel; every tab keeps what it has heard lately. That is real
- * presence, but only among one browser's tabs, which is as far as a site
- * with no server can see. A shared presence service slots in here: publish
- * `announce`, feed what comes back into `heard`.
+ * In the shared rooms, each member's tab keeps a presence record in the
+ * rooms space saying which room they are in, rewritten every minute and a
+ * half while the tab is open (src/lib/atproto/rooms.svelte.ts). Someone
+ * whose record has not been rewritten for a few minutes has gone.
  *
- * So the floor can be seen with people on it, there is also a sample cast:
- * six invented members who wander between rooms. They are marked as samples
- * wherever they are named, they never write anything, and one switch
- * (`presence.samples`) turns them off.
+ * In the practice rooms, each open tab says which room it is in, a few
+ * times a minute, on a BroadcastChannel; every tab keeps what it has heard
+ * lately. That is real presence, but only among one browser's tabs. So the
+ * floor can be seen with people on it, there is also a sample cast: six
+ * invented members who wander between rooms. They are marked as samples
+ * wherever they are named, they never write anything, one switch
+ * (`presence.samples`) turns them off, and they never appear in the shared
+ * rooms.
  */
 
 import { SvelteMap } from 'svelte/reactivity';
+import { nameOf as accountName } from '#lib/atproto/names.svelte.ts';
 import { ROOMS, type RoomId } from '#lib/rooms.ts';
 import { store } from './store.svelte.ts';
 import { colorFor } from './text.ts';
@@ -112,7 +116,11 @@ class Presence {
 		}
 	}
 
-	/** Everyone there is to show: this tab first, then the person's other tabs, then the samples. */
+	/**
+	 * Everyone there is to show: this tab first. In the shared rooms, then
+	 * the members who have said lately where they are. In the practice
+	 * rooms, then the person's other tabs, then the samples.
+	 */
 	get people(): Person[] {
 		const me = store.me;
 		const out: Person[] = [
@@ -125,6 +133,21 @@ class Presence {
 				sample: false
 			}
 		];
+		if (store.mode === 'shared') {
+			for (const here of store.shared?.here ?? []) {
+				// Their own presence is this tab's, or another of theirs that is a moment behind.
+				if (here.did === me?.id) continue;
+				out.push({
+					key: `did:${here.did}`,
+					name: accountName(here.did),
+					place: here.place,
+					color: colorFor(here.did),
+					you: false,
+					sample: false
+				});
+			}
+			return out;
+		}
 		const seen = new Set<string>();
 		for (const said of this.#heard.values()) {
 			// The same person in the same place twice is one person there.

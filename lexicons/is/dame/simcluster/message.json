@@ -1,0 +1,26 @@
+{
+	"lexicon": 1,
+	"id": "is.dame.simcluster.message",
+	"defs": {
+		"main": {
+			"type": "record",
+			"key": "tid",
+			"description": "A line in the chat room.",
+			"record": {
+				"type": "object",
+				"required": ["text", "createdAt"],
+				"properties": {
+					"text": {
+						"type": "string",
+						"maxLength": 10000,
+						"maxGraphemes": 2000
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "datetime"
+					}
+				}
+			}
+		}
+	}
+}

@@ -1,0 +1,370 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import { account } from '#lib/atproto/account.svelte.ts';
+	import { GROUP, HOST, ROOMS_TYPE } from '#lib/atproto/config.ts';
+	import { group } from '#lib/atproto/group.svelte.ts';
+	import { nameOf } from '#lib/atproto/names.svelte.ts';
+	import { roomsNote } from '#lib/atproto/standing.svelte.ts';
+	import { clock } from '#lib/data/clock.svelte.ts';
+	import { store } from '#lib/data/store.svelte.ts';
+	import { colorFor, count, initials, timeAgo } from '#lib/data/text.ts';
+	import { GROUP_URL, REPO_URL, SITE_NAME, SITE_LINE } from '#lib/site.ts';
+	import SignIn from '#lib/ui/SignIn.svelte';
+
+	/**
+	 * The group behind the site, as Atmosphere Groups has it: its profile and
+	 * rules, the signed-in person's place in it (joining, confirming,
+	 * leaving), and its members, for a member.
+	 */
+
+	const face = $derived(group.face);
+	const standing = $derived(group.standing);
+	const checking = $derived(
+		account.status === 'starting' || (account.status === 'in' && group.loadedFor !== account.did)
+	);
+	const note = $derived(roomsNote());
+	const isAdmin = $derived(!!standing?.roles.includes('admin'));
+	const policy = $derived(face?.joinPolicy);
+	const invite = $derived(group.invites[0]);
+
+	const POLICY = {
+		open: 'Anyone can join.',
+		approval: 'Anyone can ask to join; the group decides.',
+		invite: 'Members join by invitation.'
+	} as const;
+
+	let message = $state('');
+	// Leaving asks twice.
+	let leaving = $state(false);
+
+	const members = $derived(
+		[...(group.members ?? [])].sort((a, b) =>
+			nameOf(a.did).localeCompare(nameOf(b.did), undefined, { sensitivity: 'base' })
+		)
+	);
+</script>
+
+<svelte:head>
+	<title>The group · {SITE_NAME}</title>
+	<meta name="description" content={face?.description ?? SITE_LINE} />
+</svelte:head>
+
+<div class="page">
+	<section class="intro">
+		<p class="kicker mono">An Atmosphere Group</p>
+		<h1 class="display">{face?.displayName ?? SITE_NAME}</h1>
+		<p class="mono muted handle">@{face?.handle ?? GROUP.handle}</p>
+		<p class="lede">{face?.description ?? SITE_LINE}</p>
+		<p class="small muted">
+			{#if policy}{POLICY[policy]}{/if}
+			{#if face?.memberCount !== undefined}
+				{count(face.memberCount, 'member')}.
+			{/if}
+		</p>
+	</section>
+
+	<section class="card you" aria-labelledby="you-title">
+		<h2 id="you-title">You</h2>
+
+		{#if account.status === 'out'}
+			<p>
+				Sign in to see whether you are a member, to take up an invitation, and to use the group’s
+				shared rooms.
+			</p>
+			<SignIn />
+		{:else if checking}
+			<p class="muted" aria-live="polite">Checking your place in the group…</p>
+		{:else if !standing}
+			<p>{group.error ?? 'Your place in the group could not be checked.'}</p>
+			<button class="btn" data-size="small" onclick={() => group.loadStanding()}>Try again</button>
+		{:else if standing.member}
+			<p>
+				You are a member, signed in as <strong>{account.name}</strong>{#if standing.roles.length},
+					with the {standing.roles.length === 1 ? 'role' : 'roles'}
+					<span class="mono">{standing.roles.join(', ')}</span>{/if}.
+			</p>
+			{#if !standing.confirmed}
+				<p>
+					The group has added you. Confirm it to say you are in, which puts you on the member list
+					the way the protocol counts it.
+				</p>
+				<div class="row">
+					<button
+						class="btn"
+						data-kind="primary"
+						disabled={group.busy}
+						onclick={() => group.confirm()}
+					>
+						Confirm my membership
+					</button>
+				</div>
+			{/if}
+			<div class="row">
+				<button
+					class="btn"
+					data-size="small"
+					disabled={group.busy}
+					onclick={() => {
+						if (!leaving) return (leaving = true);
+						leaving = false;
+						void group.leave();
+					}}
+				>
+					{leaving ? 'Press again to leave the group' : 'Leave the group'}
+				</button>
+				{#if leaving}
+					<button class="btn" data-size="small" data-kind="quiet" onclick={() => (leaving = false)}>
+						Stay
+					</button>
+				{/if}
+			</div>
+		{:else if standing.request}
+			<p>
+				You asked to join {timeAgo(Date.parse(standing.request.createdAt), clock.now)}. The group
+				has not answered yet.
+			</p>
+			<div class="row">
+				<button
+					class="btn"
+					data-size="small"
+					disabled={group.busy}
+					onclick={() => group.cancelRequest()}
+				>
+					Withdraw my request
+				</button>
+			</div>
+		{:else if group.invites.length}
+			<p>The group has invited you to join.</p>
+			{#if invite?.message}<blockquote>{invite.message}</blockquote>{/if}
+			<div class="row">
+				<button class="btn" data-kind="primary" disabled={group.busy} onclick={() => group.join()}>
+					Accept and join
+				</button>
+				<button
+					class="btn"
+					data-kind="quiet"
+					disabled={group.busy}
+					onclick={() => group.declineInvite()}
+				>
+					Turn it down
+				</button>
+			</div>
+		{:else if policy === 'open' || policy === 'approval'}
+			<p>
+				You are not a member yet.
+				{policy === 'open'
+					? 'Anyone can join: you will be in straight away.'
+					: 'Ask to join and the group will decide.'}
+			</p>
+			<form
+				class="join"
+				onsubmit={(event) => {
+					event.preventDefault();
+					void group.join({ message });
+				}}
+			>
+				{#if policy === 'approval'}
+					<label class="label" for="join-message">A note for the group (if you like)</label>
+					<textarea id="join-message" class="field" rows="2" maxlength="300" bind:value={message}
+					></textarea>
+				{/if}
+				<div class="row">
+					<button class="btn" data-kind="primary" type="submit" disabled={group.busy}>
+						{policy === 'open' ? 'Join the group' : 'Ask to join'}
+					</button>
+				</div>
+			</form>
+		{:else}
+			<p>
+				You are not a member. This group takes members by invitation: if you would like to join, ask
+				someone in it to invite <strong>@{account.handle ?? account.name}</strong>.
+			</p>
+		{/if}
+
+		{#if group.error && standing}<p class="small error" role="alert">{group.error}</p>{/if}
+	</section>
+
+	<section class="card" aria-labelledby="rooms-title">
+		<h2 id="rooms-title">The rooms</h2>
+		{#if store.mode === 'shared' && !note}
+			<p>You are in the group’s shared rooms. What you write there, the group sees.</p>
+		{:else if note}
+			<p>{note.text}</p>
+		{:else}
+			<p>The rooms are in practice mode: what you write stays in this browser.</p>
+		{/if}
+		{#if isAdmin && store.shared?.status === 'missing'}
+			<p class="small">
+				As an admin: the shared rooms need a space of type <code>{ROOMS_TYPE}</code>, key
+				<code>self</code>, in the group, that the <code>member</code> role can read and write.
+				<a href="{REPO_URL}/blob/main/docs/atproto.md">How to make it</a>.
+			</p>
+		{/if}
+	</section>
+
+	{#if face?.rules.length}
+		<section class="card" aria-labelledby="rules-title">
+			<h2 id="rules-title">Rules</h2>
+			<ol class="rules">
+				{#each face.rules as rule, i (i)}
+					<li>
+						<strong>{rule.title}</strong>
+						{#if rule.text}<p class="small">{rule.text}</p>{/if}
+					</li>
+				{/each}
+			</ol>
+		</section>
+	{/if}
+
+	{#if standing?.member}
+		<section class="card" aria-labelledby="members-title">
+			<h2 id="members-title">Members</h2>
+			{#if group.members === null}
+				<p class="muted">Reading the member list…</p>
+			{:else}
+				<ul class="members">
+					{#each members as member (member.did)}
+						<li>
+							<span class="disc" style:--c={colorFor(member.did)} aria-hidden="true">
+								{initials(nameOf(member.did))}
+							</span>
+							<span class="who">
+								<span class="name">{nameOf(member.did)}</span>
+								{#if member.handle && member.handle !== nameOf(member.did)}
+									<span class="small muted mono">@{member.handle}</span>
+								{/if}
+							</span>
+							{#each member.roles.filter((role) => role !== 'member') as role (role)}
+								<span class="pill">{role}</span>
+							{/each}
+						</li>
+					{/each}
+				</ul>
+				<p class="small muted">Only members can see this list.</p>
+			{/if}
+		</section>
+	{/if}
+
+	<p class="small muted foot">
+		The group lives at <a href={GROUP_URL}>{new URL(GROUP_URL).host}</a>, on the group host
+		{new URL(HOST.origin).host}, where admins run it. Membership follows the
+		<a href="https://atmospheregroups.org/spec/">Atmosphere Groups</a> draft, which is still in
+		beta.
+		<a href={resolve('/about')}>About the simcluster</a>.
+	</p>
+</div>
+
+<style>
+	.page {
+		display: grid;
+		gap: 20px;
+		width: min(720px, calc(100% - 2 * var(--page-edge)));
+		margin: 0 auto;
+		padding: 40px 0 64px;
+	}
+
+	.intro {
+		display: grid;
+		gap: 6px;
+	}
+
+	.kicker {
+		font-size: calc(0.8rem * var(--mono-scale));
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+		color: var(--text-tertiary);
+	}
+
+	h1 {
+		font-size: 2.4rem;
+	}
+
+	.lede {
+		font-size: 1.1rem;
+	}
+
+	.card {
+		display: grid;
+		gap: 12px;
+		padding: 20px;
+	}
+
+	h2 {
+		font-size: 1.15rem;
+	}
+
+	.row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+
+	.join {
+		display: grid;
+		gap: 8px;
+	}
+
+	blockquote {
+		padding-left: 12px;
+		border-left: 3px solid var(--border-medium);
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+
+	.error {
+		color: var(--danger);
+	}
+
+	.rules {
+		display: grid;
+		gap: 10px;
+		padding-left: 1.4em;
+		list-style: decimal;
+	}
+
+	.members {
+		display: grid;
+		gap: 10px;
+	}
+
+	.members li {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+
+	.disc {
+		display: inline-grid;
+		flex: none;
+		place-items: center;
+		width: 30px;
+		height: 30px;
+		font-size: 0.75rem;
+		font-weight: 700;
+		color: var(--on-disc);
+		background: var(--c);
+		border-radius: 50%;
+	}
+
+	.who {
+		display: grid;
+		flex: 1;
+		min-width: 0;
+	}
+
+	.name {
+		font-weight: 600;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	code {
+		font-family: var(--font-mono, monospace);
+		font-size: 0.92em;
+	}
+
+	.foot {
+		padding-top: 8px;
+	}
+</style>

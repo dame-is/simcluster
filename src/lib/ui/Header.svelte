@@ -1,14 +1,27 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { account } from '#lib/atproto/account.svelte.ts';
+	import { ROOMS_PUBLIC_READ } from '#lib/atproto/config.ts';
+	import { group } from '#lib/atproto/group.svelte.ts';
+	import { roomsNote } from '#lib/atproto/standing.svelte.ts';
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { ROOMS, roomForPath } from '#lib/rooms.ts';
 	import { theme, THEMES } from '#lib/theme.svelte.ts';
 	import NameForm from './NameForm.svelte';
+	import SignIn from './SignIn.svelte';
 
 	const here = $derived(roomForPath(page.url.pathname));
 	const onAbout = $derived(page.url.pathname.startsWith('/about'));
+	const onGroup = $derived(page.url.pathname.startsWith('/group'));
+	const shared = $derived(store.mode === 'shared');
+	const note = $derived(roomsNote());
+	const memberLine = $derived.by(() => {
+		const roles = group.standing?.roles.filter((role) => role !== 'member') ?? [];
+		const name = group.face?.displayName ?? 'the group';
+		return `You are a member of ${name}${roles.length ? ` (${roles.join(', ')})` : ''}.`;
+	});
 
 	const themeName = (id: string) => THEMES.find((t) => t.id === id)?.name ?? id;
 
@@ -63,6 +76,11 @@
 				</li>
 			{/each}
 			<li>
+				<a class="mono plain" href={resolve('/group')} aria-current={onGroup ? 'page' : undefined}>
+					Group
+				</a>
+			</li>
+			<li>
 				<a class="mono plain" href={resolve('/about')} aria-current={onAbout ? 'page' : undefined}>
 					About
 				</a>
@@ -76,10 +94,12 @@
 			data-size="small"
 			data-kind="quiet"
 			popovertarget="site-about"
-			aria-label="Early build"
+			aria-label={shared ? 'Shared rooms' : 'Practice rooms'}
 		>
-			<span class="live" aria-hidden="true"></span>
-			<span aria-hidden="true">Early<span class="roomy">&nbsp;build</span></span>
+			<span class="live" data-practice={!shared || undefined} aria-hidden="true"></span>
+			<span aria-hidden="true">
+				{shared ? 'Shared' : 'Practice'}<span class="roomy">&nbsp;rooms</span>
+			</span>
 		</button>
 		<button
 			class="btn theme"
@@ -108,52 +128,99 @@
 				{/if}
 			</svg>
 		</button>
-		<button class="btn" data-size="small" popovertarget="site-who">
-			{store.me ? store.me.name : 'Pick a name'}
+		<button class="btn who" data-size="small" popovertarget="site-who">
+			{#if account.status === 'in'}
+				{account.name}
+			{:else if account.status === 'starting'}
+				<span class="muted">…</span><span class="sr-only">Checking whether you are signed in</span>
+			{:else}
+				Sign in
+			{/if}
 		</button>
 	</div>
 </header>
 
 <div id="site-who" class="pop" popover bind:this={who}>
-	{#if store.me}
-		<p class="pop-title">You are {store.me.name}</p>
+	{#if account.status === 'in'}
+		<div>
+			<p class="pop-title">{account.name}</p>
+			{#if account.handle && account.handle !== account.name}
+				<p class="small muted mono">@{account.handle}</p>
+			{/if}
+		</div>
+		{#if group.standing?.member}<p class="small">{memberLine}</p>{/if}
+		{#if note}<p class="small">{note.text}</p>{/if}
+		{#if account.stale}
+			<p class="small">
+				This site now asks for more than your sign-in allows. Sign out and in again to grant it.
+			</p>
+		{/if}
+		<div class="row">
+			<a class="btn" data-size="small" href={resolve('/group')} onclick={() => who?.hidePopover()}>
+				The group
+			</a>
+			<button
+				class="btn"
+				data-size="small"
+				type="button"
+				disabled={account.busy}
+				onclick={() => account.signOut()}
+			>
+				Sign out
+			</button>
+		</div>
 	{:else}
-		<p class="pop-title">Join in</p>
+		<p class="pop-title">Sign in</p>
+		<SignIn />
+		<hr />
+		<p class="small muted">
+			Or try the rooms without an account: give a name, and what you write stays in this browser.
+		</p>
+		<NameForm
+			label={store.practiceName ? 'Your practice name' : 'A name to practise with'}
+			action="Save"
+			ondone={() => who?.hidePopover()}
+		/>
 	{/if}
-	<NameForm
-		label={store.me ? 'Change your name' : 'What should we call you?'}
-		action={store.me ? 'Save' : 'Join in'}
-		ondone={() => who?.hidePopover()}
-	/>
-	<p class="small muted">
-		A name is all there is for now. Signing in with your own handle comes with the shared version of
-		the site.
-	</p>
 </div>
 
 <div id="site-about" class="pop" popover bind:this={about} ontoggle={() => (sure = false)}>
-	<p class="pop-title">This is an early build</p>
-	<p class="small">
-		Everything you write here (messages, threads, votes, scores) is saved in this browser only.
-		Nobody else can see it yet, and you will not see theirs.
-	</p>
-	<label class="check">
-		<input
-			type="checkbox"
-			checked={presence.samples}
-			onchange={(event) => presence.setSamples(event.currentTarget.checked)}
-		/>
-		<span>
-			<strong>Show sample members</strong>
-			<span class="small muted">
-				Six invented members who wander the rooms, so you can see how presence looks. They are
-				marked as samples and never write anything.
+	{#if shared}
+		<p class="pop-title">The shared rooms</p>
+		<p class="small">
+			You are in the group’s rooms. Each thing you write is a record in your own account, inside the
+			group’s rooms space, and {ROOMS_PUBLIC_READ ? 'anyone' : 'only members'} can read it. The group
+			can take posts down.
+		</p>
+		{#if store.shared?.error}
+			<p class="small error" role="alert">{store.shared.error}</p>
+			<button class="btn" data-size="small" onclick={() => store.shared?.dismiss()}>OK</button>
+		{/if}
+	{:else}
+		<p class="pop-title">The practice rooms</p>
+		<p class="small">
+			Everything you write here (messages, threads, votes, scores) is saved in this browser only.
+			Nobody else can see it, and you will not see theirs.
+		</p>
+		{#if note}<p class="small">{note.text}</p>{/if}
+		<label class="check">
+			<input
+				type="checkbox"
+				checked={presence.samples}
+				onchange={(event) => presence.setSamples(event.currentTarget.checked)}
+			/>
+			<span>
+				<strong>Show sample members</strong>
+				<span class="small muted">
+					Six invented members who wander the rooms, so you can see how presence looks. They are
+					marked as samples and never write anything.
+				</span>
 			</span>
-		</span>
-	</label>
-	<button class="btn" data-size="small" onclick={clear}>
-		{sure ? 'Press again to clear it all' : 'Clear what I wrote here'}
-	</button>
+		</label>
+		<button class="btn" data-size="small" onclick={clear}>
+			{sure ? 'Press again to clear it all' : 'Clear what I wrote here'}
+		</button>
+	{/if}
 </div>
 
 <style>
@@ -239,6 +306,34 @@
 		height: 8px;
 		background: var(--status-live);
 		border-radius: 50%;
+	}
+
+	.live[data-practice] {
+		background: none;
+		box-shadow: inset 0 0 0 1.5px var(--text-tertiary);
+	}
+
+	.who {
+		max-width: 16em;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+
+	hr {
+		margin: 4px 0;
+		border: 0;
+		border-top: 1px solid var(--border-subtle);
+	}
+
+	.error {
+		color: var(--danger);
 	}
 
 	.pop {

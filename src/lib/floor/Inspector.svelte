@@ -3,6 +3,7 @@
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { roomFacts } from '#lib/data/facts.ts';
 	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
+	import { account } from '#lib/atproto/account.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { count } from '#lib/data/text.ts';
 	import { ROOMS, roomById, type Room } from '#lib/rooms.ts';
@@ -104,13 +105,15 @@
 			This is you{person.name ? '' : ', without a name yet'}. Other people see your disc wherever
 			you are.
 		</p>
-		<button class="btn" type="button" popovertarget="site-who">
-			{person.name ? 'Change your name' : 'Pick a name'}
-		</button>
+		{#if store.mode === 'practice' && account.status !== 'in'}
+			<button class="btn" type="button" popovertarget="site-who">
+				{person.name ? 'Change your name' : 'Pick a name'}
+			</button>
+		{/if}
 	{:else if person.sample}
 		<p>
 			A sample member: invented, to show how the floor looks with people on it. Turn the samples off
-			under “Early build” in the header.
+			under “Practice rooms” in the header.
 		</p>
 	{/if}
 	<section>

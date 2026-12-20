@@ -263,8 +263,11 @@
 			<a href="{REPO_URL}/issues" rel="noopener noreferrer">the repository</a>.
 		</p>
 		<p>
-			The other rooms are an early build. There is no sign-in yet, and what you write in them is
-			kept in your own browser. The <a href={REPO_URL} rel="noopener noreferrer">code is open</a>.
+			The other rooms are meant for the group. Members sign in with their atproto account, and what
+			they write is kept in their own account, in a space the group controls and decides who can
+			read. Everyone else, and everyone until the group has set that space up, gets practice rooms
+			that keep what they write in their own browser. The
+			<a href={REPO_URL} rel="noopener noreferrer">code is open</a>.
 		</p>
 		<p>
 			One other thing shares the name. simcluster.ai describes itself as “a social network game for

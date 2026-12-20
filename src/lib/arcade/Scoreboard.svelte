@@ -26,9 +26,11 @@
 	{:else}
 		<p class="small muted">No scores yet. Be the first.</p>
 	{/if}
-	<p class="small muted">
-		Early build: scores are kept in this browser, so the board is yours alone for now.
-	</p>
+	{#if store.mode === 'practice'}
+		<p class="small muted">
+			In practice, scores are kept in this browser, so the board is yours alone.
+		</p>
+	{/if}
 </div>
 
 <style>

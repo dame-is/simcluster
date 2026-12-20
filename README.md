@@ -16,15 +16,14 @@ There is also an About page, which says what the simcluster is and where the nam
 
 ## Status
 
-This is an early build, and the header says so on every page.
+The site is connected to atproto, but the shared rooms are not switched on yet. `docs/atproto.md` has the details.
 
-- There is no sign-in. You pick a display name, and it is kept in your browser.
-- Chat lines, threads, Lab entries, votes, scores and answers are stored in your browser's `localStorage`. Nobody else can read them. Two tabs of the same browser stay in step, which is the only sense in which the chat is live today.
-- Presence shows your own tabs. Six invented members (marked "sample") wander the rooms so the floor is not empty. They never write anything, and you can switch them off under "Early build" in the header.
+- **Sign-in** is atproto OAuth, in the browser, with any atproto account. The site never sees a password.
+- **The group** is the Atmosphere Group `simcluster.canopy.site`. The Group page shows its profile and rules, and lets a signed-in person accept an invitation, confirm their membership or leave. Admins still run the group in Canopy's console.
+- **The shared rooms**: for a signed-in member, chat lines, threads, Lab entries, votes, scores, answers and presence are records in the group's rooms space, kept in each member's own account. They need an admin to create that space once; until then, and for anyone who is not a signed-in member, the rooms are the **practice rooms**.
+- **The practice rooms** keep everything in the browser's `localStorage`, where nobody else can read it. Two tabs of the same browser stay in step. Six invented members (marked "sample") wander the practice rooms so the floor is not empty; they never write anything, never appear in the shared rooms, and can be switched off from the header.
 - The Map and Directory rooms read a saved snapshot of the graph from `static/graph/`: 537 accounts, as labelled on 19 December 2026. It does not update itself.
 - Names, pictures and bios in the Directory are not stored here. They are read from Bluesky's public API in the visitor's browser each visit. An account that asks apps not to show it to signed-out visitors (Bluesky's `!no-unauthenticated` label) is listed by handle only.
-
-The group itself lives on the Atmosphere as `simcluster.canopy.site`. Connecting the site to real accounts and shared data has not been designed yet.
 
 ## Run it
 
@@ -35,6 +34,8 @@ npm install
 npm run dev
 ```
 
+The dev server is at `http://127.0.0.1:5173`. Signing in works there as a loopback client; `docs/atproto.md` explains the production setup (`PUBLIC_SITE_ORIGIN`, and what to know about Vercel previews).
+
 Other commands:
 
 ```sh
@@ -44,6 +45,7 @@ npm run lint     # formatting check (Prettier)
 npm run format   # fix formatting
 npm run build    # static site into build/
 npm run preview  # serve build/ locally
+npm run lexicons # regenerate src/lib/lexicons from lexicons/
 ```
 
 The site builds to static files with `@sveltejs/adapter-static`, so any static host can serve it. Pages are rendered in the browser, since everything they show is in the browser. The build writes one small HTML file per account in the directory, so `/directory/<handle>` works without a server.
@@ -61,15 +63,20 @@ src/
     arcade/             the arcade, one folder per game
     directory/          the list, and [account]/ for each account's page
     about/              what the simcluster is
+    group/              the group: profile, rules, your membership, members
+    oauth/callback/     where signing in comes back to
   lib/
     rooms.ts            the rooms, and which grid cells each one takes
     floor/              the canvas, the room tiles, the side panel
-    data/               the local store, presence, seed content, text helpers
+    atproto/            sign-in, the group, the shared rooms (docs/atproto.md)
+    lexicons/           generated from lexicons/ by npm run lexicons
+    data/               the store (practice or shared), presence, seed content, text helpers
     arcade/             scoring for each game, and the scoreboard
     map/                the graph explorer
     directory/          the list built from the graph, and live Bluesky profiles
     ui/                 header, room page frame, discs, name form
     theme.svelte.ts     light or dark
+lexicons/               the shared rooms' record types, as lexicon JSON
 static/graph/           the saved graph the Map and Directory rooms read
 scripts/                the scripts that gathered and analysed that graph
 ```
@@ -90,7 +97,7 @@ The type is Archivo, with a wide heavy cut for names, and Martian Mono for label
 
 Pull requests and forks are welcome. Some small ways in:
 
-- **A game.** Add a folder under `src/routes/arcade/`, put its scoring in `src/lib/arcade/` with a test, add its id to `GameId` in `src/lib/data/types.ts`, and list it in `GAMES` in `src/lib/arcade/board.ts` so it gets a scoreboard.
+- **A game.** Add a folder under `src/routes/arcade/`, put its scoring in `src/lib/arcade/` with a test, add its id to `GameId` in `src/lib/data/types.ts`, and list it in `GAMES` in `src/lib/arcade/board.ts` so it gets a scoreboard. For its scores to be kept in the shared rooms, give it a range in `GAME_RANGE` in `src/lib/atproto/records.ts` and add it to `knownValues` in `lexicons/is/dame/simcluster/score.json`.
 - **An icebreaker question.** Add a line to `src/lib/data/prompts.ts`.
 - **A room.** Add it to `ROOMS` in `src/lib/rooms.ts`, give it a `--room-…` colour for light and for dark in `src/app.css`, and add its route. The floor, the header and the side panel read from that list.
 

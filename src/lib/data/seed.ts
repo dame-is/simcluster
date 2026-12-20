@@ -14,7 +14,7 @@ export function seed(now: number): Db {
 				id: 'seed-hello',
 				by: HOUSE,
 				at: now,
-				text: 'Welcome to the chat. This is an early build: what you write is saved in this browser only, so for now nobody else can read it.'
+				text: 'Welcome to the practice chat. What you write here is saved in this browser only, so nobody else can read it. Members who sign in get the group’s shared rooms instead.'
 			}
 		],
 		threads: [
@@ -25,7 +25,7 @@ export function seed(now: number): Db {
 				title: 'Start here: what this site is',
 				body: [
 					'This is the simcluster group site. It has six rooms: a live chat, this forum, a lab for experiments, an arcade, icebreakers, and the map of our social graph.',
-					'It is an early build. Posts, votes and scores are kept in your own browser for now, so each person sees only their own. Wiring the rooms to a shared store is the next step.',
+					'These are the practice rooms: posts, votes and scores are kept in your own browser, so each person sees only their own. Members of the group who sign in with their atproto account get the shared rooms, where everyone in the group sees the same thing.',
 					`The code is open: ${REPO_URL}. Fork it, send a pull request, add a room.`
 				].join('\n\n')
 			},

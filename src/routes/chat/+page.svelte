@@ -98,10 +98,14 @@
 					</li>
 				{/each}
 			</ul>
-			<p class="small muted">
-				Early build: the chat is saved in this browser, so it is only live between your own tabs.
-				Open a second tab to see it move.
-			</p>
+			{#if store.mode === 'practice'}
+				<p class="small muted">
+					In practice the chat is saved in this browser, so it is only live between your own tabs.
+					Open a second tab to see it move.
+				</p>
+			{:else}
+				<p class="small muted">Members who have the site open, by where they last were.</p>
+			{/if}
 		</aside>
 	</div>
 </RoomShell>

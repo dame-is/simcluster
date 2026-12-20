@@ -43,10 +43,10 @@
 
 	function start(event: SubmitEvent) {
 		event.preventDefault();
-		const thread = store.startThread(title, body);
-		if (!thread) return;
+		const id = store.startThread(title, body);
+		if (!id) return;
 		title = body = '';
-		goto(linkTo(thread.id));
+		goto(linkTo(id));
 	}
 
 	function reply(event: SubmitEvent) {

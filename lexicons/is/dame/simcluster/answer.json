@@ -1,0 +1,31 @@
+{
+	"lexicon": 1,
+	"id": "is.dame.simcluster.answer",
+	"defs": {
+		"main": {
+			"type": "record",
+			"key": "any",
+			"description": "An answer to one icebreaker question. Keyed by the question's id, so answering again replaces the answer.",
+			"record": {
+				"type": "object",
+				"required": ["prompt", "text", "createdAt"],
+				"properties": {
+					"prompt": {
+						"type": "string",
+						"maxLength": 64,
+						"description": "The question's id, the same as the record key."
+					},
+					"text": {
+						"type": "string",
+						"maxLength": 3000,
+						"maxGraphemes": 600
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "datetime"
+					}
+				}
+			}
+		}
+	}
+}

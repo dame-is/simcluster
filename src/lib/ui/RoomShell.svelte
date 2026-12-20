@@ -6,6 +6,7 @@
 	import type { Room } from '#lib/rooms.ts';
 	import { SITE_NAME } from '#lib/site.ts';
 	import Disc from './Disc.svelte';
+	import RoomNotice from './RoomNotice.svelte';
 
 	/**
 	 * A room's page: the way back to the floor, the room's name in its colour,
@@ -20,6 +21,9 @@
 	}: { room: Room; title?: string; children: Snippet } = $props();
 
 	const here = $derived(presence.in(room.id));
+
+	/** The rooms whose writing is kept, practice or shared; the Map and Directory read public data. */
+	const KEEPS = new Set(['chat', 'forum', 'lab', 'arcade', 'icebreakers']);
 </script>
 
 <svelte:head>
@@ -55,6 +59,7 @@
 					<span class="sr-only">{count(here.length, 'person', 'people')} here now</span>
 				</div>
 			</div>
+			{#if KEEPS.has(room.id)}<RoomNotice />{/if}
 			<div class="body">
 				{@render children()}
 			</div>
