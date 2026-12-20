@@ -16,7 +16,7 @@ The simcluster’s own site: nine rooms laid out on one grid. The home page is t
 
 Landmarks is a room with rooms inside it, one for each project the cluster has made its own: Top Chicken (the daily crown, every crown since it began), Norvid's museum (his art threads, hung as galleries you can walk through) and BiskBot (every site the bot has built, and who asked). Each is somebody else's project: the rooms read what it publishes and say whose it is. `docs/landmarks.md` has the details.
 
-There is also an About page, which says what the simcluster is and where the name came from.
+There is also an About page, which says what the simcluster is, where the name came from, and how people become part of it.
 
 ## Status
 
@@ -24,6 +24,7 @@ The site is connected to atproto. The rooms that keep what people write (chat, f
 
 - **Sign-in** is atproto OAuth, in the browser, with any atproto account. The site never sees a password.
 - **The group** is the Atmosphere Group `simcluster.canopy.site`. The Group page shows its profile and rules, and lets a signed-in person accept an invitation, confirm their membership or leave. Admins still run the group in Canopy's console.
+- **Who gets in.** For now the group takes members by invitation, and the first invitations go to every account with the simcluster or simfriends label in the Directory. Signing in ends on a screen that says where you stand: an invitation to accept, which writes your confirmation into your own account; no invitation yet, for a labelled account; or how to get one, for anyone else. A member who has confirmed goes straight in. `docs/atproto.md` maps every case.
 - **Members only, except the Map, Directory and Landmarks.** Signed out, the floor shows the members' rooms locked, with a sign-in box beside it (on a phone, a Sign in button in the dock), and each of those rooms' pages says it is for members. Signed in but not a member, they point to the Group page. Who is around shows only to members, even in the open rooms. There is no demo mode and no sample content.
 - **The rooms**: for a member, chat lines, threads, Lab entries, votes, scores, answers, whiteboard drawings and notes, and presence are records in the group's rooms space (`net.simcluster.rooms`), kept in each member's own account. Only members can read the space; the group's host enforces that. An admin has to create the space once.
 - **Sign-in** follows Anisota's: a handle (with matching accounts listed as you type), then "Is this you?" with the server you are about to sign in at, then that server's own page. Someone without an account can make one at a host from the same box.
