@@ -213,29 +213,41 @@
 </div>
 
 <style>
+	/*
+	 * Each action is a small outlined control, drawn like the site's small
+	 * buttons, so it reads as something to press and not only as a count.
+	 */
 	.actions {
 		position: relative;
 		display: flex;
-		gap: 4px;
+		gap: 6px;
 		align-items: center;
-		margin: 6px 0 -6px -8px;
+		margin: 0 0 2px;
 	}
 
 	.act {
 		display: inline-flex;
-		gap: 5px;
+		flex: none;
+		gap: 6px;
 		align-items: center;
-		min-width: 64px;
-		height: 34px;
-		padding: 0 8px;
-		color: var(--text-tertiary);
+		justify-content: center;
+		min-width: 40px;
+		height: 32px;
+		padding: 0 10px;
+		color: var(--text-secondary);
 		cursor: pointer;
-		background: none;
-		border: 0;
+		background: var(--bg-elevated);
+		border: var(--edge) solid var(--border-medium);
 		border-radius: var(--radius-control);
 		transition:
 			color var(--motion-quick) var(--ease-soft),
-			background var(--motion-quick) var(--ease-soft);
+			background var(--motion-quick) var(--ease-soft),
+			border-color var(--motion-quick) var(--ease-soft),
+			transform var(--motion-press) var(--ease-soft);
+	}
+
+	.act svg {
+		flex: none;
 	}
 
 	.act .mono {
@@ -243,21 +255,42 @@
 		font-weight: 600;
 	}
 
+	.act .mono:empty {
+		display: none;
+	}
+
 	@media (hover: hover) {
 		.act:hover:not(:disabled) {
 			color: var(--text-primary);
 			background: var(--bg-secondary);
+			border-color: var(--border-strong);
 		}
 	}
 
-	.act:disabled {
-		cursor: default;
-		opacity: 0.5;
+	/* A touch has no hover, so a press shows itself as it lands. */
+	.act:active:not(:disabled) {
+		background: var(--bg-secondary);
+		transform: translateY(1px);
 	}
 
-	/* What someone has done is shown in the room's ink. */
+	.act:disabled {
+		cursor: not-allowed;
+		opacity: 0.45;
+	}
+
+	/* What someone has done is shown in the room's ink, on a wash of it. */
 	.act[data-on] {
 		color: color-mix(in srgb, var(--room) var(--name-mix), var(--text-primary));
+		background: color-mix(in srgb, var(--room) 9%, var(--bg-elevated));
+		border-color: color-mix(in srgb, var(--room) 45%, var(--border-medium));
+	}
+
+	@media (hover: hover) {
+		.act[data-on]:hover:not(:disabled) {
+			color: color-mix(in srgb, var(--room) var(--name-mix), var(--text-primary));
+			background: color-mix(in srgb, var(--room) 15%, var(--bg-elevated));
+			border-color: var(--room);
+		}
 	}
 
 	.act[data-on] svg {
@@ -265,8 +298,10 @@
 	}
 
 	.more {
-		min-width: 0;
 		margin-left: auto;
+		color: var(--text-tertiary);
+		background: none;
+		border-color: transparent;
 	}
 
 	/* Under the button where the browser can place it there; in the middle of the window where it can't. */
@@ -332,9 +367,27 @@
 		font-size: 0.92rem;
 	}
 
+	/*
+	 * On a phone a finger needs more to press than a pointer does, and the
+	 * row has no room to spare: the four share it equally, whatever their
+	 * counts, and the menu keeps a fixed corner.
+	 */
 	@media (max-width: 760px) {
+		.actions {
+			gap: 5px;
+		}
+
 		.act {
+			flex: 1 1 0;
+			gap: 5px;
+			min-width: 0;
 			height: 40px;
+			padding: 0 4px;
+		}
+
+		.more {
+			flex: 0 0 36px;
+			margin-left: 0;
 		}
 	}
 </style>
