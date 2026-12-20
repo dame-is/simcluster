@@ -22,7 +22,7 @@ import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { SpaceClient } from '@atproto/lex-space';
 import type { Cid } from '@atproto/lex-data';
 import { clock } from '#lib/data/clock.svelte.ts';
-import type { NoteColor, PollResults, Stroke } from '#lib/data/types.ts';
+import type { NoteColor, PollMethod, PollResults, Stroke } from '#lib/data/types.ts';
 import * as net from '#lib/lexicons/net.ts';
 import { COLLECTIONS, ROOMS_SPACE } from './config.ts';
 import { nameOf } from './names.svelte.ts';
@@ -469,8 +469,28 @@ export class SharedRooms {
 
 	/* ── Polls ── */
 
-	startPoll(question: string, options: string[], results: PollResults, closes: number | null) {
-		return this.#fire(make.poll(question, options, results, closes));
+	startPoll(
+		question: string,
+		options: string[],
+		results: PollResults,
+		closes: number | null,
+		method: PollMethod
+	) {
+		return this.#fire(make.poll(question, options, results, closes, Date.now(), method));
+	}
+
+	/**
+	 * Delete one of this member's polls, and their own ballots in it. Other
+	 * members' ballots and comments stay in their own repos, where nobody
+	 * else can delete them, but with the poll gone the rooms leave them out.
+	 */
+	async removePoll(rkey: string): Promise<boolean> {
+		const uri = uriOfId(COLLECTIONS.poll, `${this.did}/${rkey}`);
+		if (!uri || !(await this.#remove(COLLECTIONS.poll, rkey))) return false;
+		for (const held of ballotKeys(this.#recs.values(), this.did, uri)) {
+			void this.#remove(COLLECTIONS.ballot, held);
+		}
+		return true;
 	}
 
 	/**
@@ -479,11 +499,11 @@ export class SharedRooms {
 	 * create), so a change made before the first vote has saved cannot fail
 	 * for finding the record already there.
 	 */
-	vote(poll: string, choice: number) {
+	vote(poll: string, picks: readonly number[]) {
 		const uri = uriOfId(COLLECTIONS.poll, poll);
 		if (!uri) return null;
 		const held = ballotKeys(this.#recs.values(), this.did, uri).at(-1);
-		return this.#fire(make.ballot(poll, choice, Date.now(), held), true);
+		return this.#fire(make.ballot(poll, picks, Date.now(), held), true);
 	}
 
 	/** Take back this member's vote in a poll: every ballot of theirs in it. */

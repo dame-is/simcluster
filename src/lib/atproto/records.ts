@@ -15,8 +15,10 @@
  * would otherwise rub out everything drawn under it until next year.
  *
  * A poll counts one ballot a member: the latest they cast before it closed,
- * for an answer the poll has. Comments on a poll are replies that point at
- * it, as replies in the forum point at their thread.
+ * whose first answer the poll has. Further answers the poll does not have,
+ * or that come twice, are dropped, and a single-answer poll keeps only the
+ * first. Comments on a poll are replies that point at it, as replies in the
+ * forum point at their thread.
  */
 
 import * as net from '#lib/lexicons/net.ts';
@@ -35,6 +37,7 @@ import type {
 	Note,
 	NoteColor,
 	Poll,
+	PollMethod,
 	PollResults,
 	Question,
 	Reply,
@@ -254,6 +257,20 @@ const TID = /^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/;
 const resultsOf = (value: string | undefined): PollResults =>
 	value === 'everyone' ? 'everyone' : 'voters';
 
+/** How a poll is voted in, as the polls room reads `method`: anything it does not know is "single". */
+const methodOf = (value: string | undefined): PollMethod =>
+	value === 'multiple' || value === 'ranked' ? value : 'single';
+
+/**
+ * The answers a ballot counts for in a poll: the first, if the poll has it,
+ * and then the rest it has, each once; only the first in a single-answer poll.
+ */
+export function picksOf(poll: Pick<Poll, 'options' | 'method'>, raw: readonly number[]): number[] {
+	if (!(raw[0] < poll.options.length)) return [];
+	if (poll.method === 'single') return [raw[0]];
+	return [...new Set(raw)].filter((pick) => pick < poll.options.length);
+}
+
 /** One line of a poll: line breaks become spaces. */
 const oneLine = (text: string) => text.replace(/\s*\n\s*/g, ' ').trim();
 
@@ -285,7 +302,7 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 	const questions: Question[] = [];
 	const polls: Poll[] = [];
 	const comments: Comment[] = [];
-	const ballots: { voter: string; poll: string; choice: number; at: number; rkey: string }[] = [];
+	const ballots: { voter: string; poll: string; picks: number[]; at: number; rkey: string }[] = [];
 
 	for (const raw of all) {
 		const valid = check(raw);
@@ -396,6 +413,7 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 					by: by(repo),
 					question,
 					options,
+					method: methodOf(valid.value.method),
 					results: resultsOf(valid.value.results),
 					closes: Number.isFinite(closes) ? closes : null,
 					at: when(valid.value.createdAt, now),
@@ -407,7 +425,7 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 				ballots.push({
 					voter: repo,
 					poll: valid.value.poll,
-					choice: valid.value.choice,
+					picks: [valid.value.choice, ...(valid.value.more ?? [])],
 					// As written, not held to now: whether it came before the poll closed goes by this.
 					at: Date.parse(valid.value.createdAt),
 					rkey
@@ -453,19 +471,21 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 	const pollByUri = new Map(polls.map((p) => [uriOfId(COLLECTIONS.poll, p.id)!, p] as const));
 	const counted = new Map<
 		string,
-		{ poll: Poll; voter: string; choice: number; at: number; rkey: string }
+		{ poll: Poll; voter: string; picks: number[]; at: number; rkey: string }
 	>();
 	for (const ballot of ballots) {
 		const poll = pollByUri.get(ballot.poll);
-		if (!poll || !Number.isFinite(ballot.at) || ballot.choice >= poll.options.length) continue;
+		if (!poll || !Number.isFinite(ballot.at)) continue;
 		if (poll.closes !== null && ballot.at > poll.closes) continue;
+		const picks = picksOf(poll, ballot.picks);
+		if (!picks.length) continue;
 		const key = `${ballot.voter} ${ballot.poll}`;
 		const held = counted.get(key);
 		if (!held || ballot.at > held.at || (ballot.at === held.at && ballot.rkey > held.rkey)) {
-			counted.set(key, { ...ballot, poll });
+			counted.set(key, { ...ballot, picks, poll });
 		}
 	}
-	for (const { poll, voter, choice } of counted.values()) poll.votes.push({ by: voter, choice });
+	for (const { poll, voter, picks } of counted.values()) poll.votes.push({ by: voter, picks });
 
 	// Comments on polls still here, and answers to members' questions still here.
 	const pollIds = new Set(polls.map((p) => p.id));
@@ -652,34 +672,47 @@ export const make = {
 			createdAt: stamp(now)
 		}),
 
-	/** A poll. `closes` is when voting stops, or null to leave it open. */
+	/**
+	 * A poll. `closes` is when voting stops, or null to leave it open. A
+	 * single-answer poll is written without `method`, which reads the same.
+	 */
 	poll: (
 		question: string,
 		options: readonly string[],
 		results: PollResults,
 		closes: number | null,
-		now = Date.now()
+		now = Date.now(),
+		method: PollMethod = 'single'
 	) =>
 		fit(COLLECTIONS.poll, tid(now), {
 			$type: COLLECTIONS.poll,
 			question,
 			options: [...options],
+			...(method === 'single' ? {} : { method }),
 			results,
 			...(closes === null ? {} : { closesAt: stamp(closes) }),
 			createdAt: stamp(now)
 		}),
 
 	/**
-	 * A vote for answer `choice` in the poll with id `poll`. Under `rkey`, it
-	 * is written over the member's earlier ballot, which changes their vote.
+	 * A vote in the poll with id `poll`: for one answer, or for several by
+	 * their places in its list, in order of preference if it is ranked.
+	 * Under `rkey`, it is written over the member's earlier ballot, which
+	 * changes their vote.
 	 */
-	ballot: (poll: string, choice: number, now = Date.now(), rkey = tid(now)) => {
+	ballot: (poll: string, picks: number | readonly number[], now = Date.now(), rkey = tid(now)) => {
 		const uri = uriOfId(COLLECTIONS.poll, poll);
-		return uri && Number.isInteger(choice)
+		const [choice, ...more] = typeof picks === 'number' ? [picks] : picks;
+		const whole = [choice, ...more].every(Number.isInteger);
+		return uri &&
+			choice !== undefined &&
+			whole &&
+			new Set(more).add(choice).size === more.length + 1
 			? fit(COLLECTIONS.ballot, rkey, {
 					$type: COLLECTIONS.ballot,
 					poll: uri,
 					choice,
+					...(more.length ? { more } : {}),
 					createdAt: stamp(now)
 				})
 			: null;

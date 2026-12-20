@@ -45,18 +45,30 @@ export type Question = { id: string; text: string; by: Author; at: number };
 /** Who sees how a poll stands while it is open: the people who have voted, or everyone. */
 export type PollResults = 'voters' | 'everyone';
 
+/**
+ * How a poll is voted in: one answer each, as many as each member likes,
+ * or answers ranked in order of preference and counted by instant runoff.
+ */
+export type PollMethod = 'single' | 'multiple' | 'ranked';
+
 export type Poll = {
 	id: string;
 	question: string;
 	/** The answers to choose from, in order. A vote names one by its place here. */
 	options: string[];
+	method: PollMethod;
 	results: PollResults;
 	/** When voting stops, or null for a poll that stays open. */
 	closes: number | null;
 	by: Author;
 	at: number;
-	/** The votes that count: one a member, cast before the poll closed. */
-	votes: { by: string; choice: number }[];
+	/**
+	 * The votes that count: one a member, cast before the poll closed. Each
+	 * names answers by their place in `options`: one in a single-answer
+	 * poll, any number (at least one) otherwise, in order of preference in a
+	 * ranked poll.
+	 */
+	votes: { by: string; picks: number[] }[];
 };
 
 /** A comment on a poll. Kept as a reply (net.simcluster.reply) that points at the poll. */

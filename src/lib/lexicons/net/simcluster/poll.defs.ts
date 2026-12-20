@@ -10,7 +10,7 @@ type $nsid = typeof $nsid;
 
 export { $nsid };
 
-/** A poll in the polls room: a question and the answers to choose from. Members vote with ballots (net.simcluster.ballot) and comment with replies (net.simcluster.reply) that point at it. */
+/** A poll in the polls room: a question and the answers to choose from. Members vote with ballots (net.simcluster.ballot) and comment with replies (net.simcluster.reply) that point at it. Deleting it takes its ballots and comments out of the room with it. */
 type Main = {
 	$type: 'net.simcluster.poll';
 	question: string;
@@ -19,6 +19,11 @@ type Main = {
 	 * The answers to choose from, in the order they are shown. A ballot names one by its place in this list, counting from 0.
 	 */
 	options: string[];
+
+	/**
+	 * How members vote: 'single', one answer each (the default, and how an unknown value is read); 'multiple', as many answers as they like; 'ranked', some or all of the answers in order of preference, counted by instant runoff.
+	 */
+	method?: 'single' | 'multiple' | 'ranked' | l.UnknownString;
 
 	/**
 	 * Who sees how the votes stand while the poll is open: 'voters', only people who have voted (the default, and how an unknown value is read), or 'everyone'. Once it has closed, everyone sees them. This is what the site shows, not a secret: ballots are records any member can read.
@@ -34,7 +39,7 @@ type Main = {
 
 export type { Main };
 
-/** A poll in the polls room: a question and the answers to choose from. Members vote with ballots (net.simcluster.ballot) and comment with replies (net.simcluster.reply) that point at it. */
+/** A poll in the polls room: a question and the answers to choose from. Members vote with ballots (net.simcluster.ballot) and comment with replies (net.simcluster.reply) that point at it. Deleting it takes its ballots and comments out of the room with it. */
 const main = /*#__PURE__*/ l.record<'tid', Main>(
 	'tid',
 	$nsid,
@@ -44,6 +49,11 @@ const main = /*#__PURE__*/ l.record<'tid', Main>(
 			minLength: 2,
 			maxLength: 10
 		}),
+		method: /*#__PURE__*/ l.optional(
+			/*#__PURE__*/ l.string<{ maxLength: 32; knownValues: ['single', 'multiple', 'ranked'] }>({
+				maxLength: 32
+			})
+		),
 		results: /*#__PURE__*/ l.optional(
 			/*#__PURE__*/ l.string<{ maxLength: 32; knownValues: ['voters', 'everyone'] }>({
 				maxLength: 32

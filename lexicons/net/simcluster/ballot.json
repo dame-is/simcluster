@@ -19,7 +19,17 @@
 						"type": "integer",
 						"minimum": 0,
 						"maximum": 9,
-						"description": "Which answer, by its place in the poll's options, counting from 0."
+						"description": "Which answer, by its place in the poll's options, counting from 0. In a ranked poll, the first preference; in a poll that takes several answers, one of them."
+					},
+					"more": {
+						"type": "array",
+						"maxLength": 9,
+						"items": {
+							"type": "integer",
+							"minimum": 0,
+							"maximum": 9
+						},
+						"description": "Further answers after `choice`, by their place in the poll's options: in order of preference in a ranked poll, in any order in a poll that takes several. Left out, and ignored, in a poll with one answer each. An answer named twice counts once, where it first comes."
 					},
 					"createdAt": {
 						"type": "string",

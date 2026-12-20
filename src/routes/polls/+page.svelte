@@ -1,11 +1,12 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { DURATIONS, isOpen, timeLeft } from '#lib/data/polls.ts';
 	import { POLL_OPTION, POLL_OPTIONS, POLL_QUESTION, store } from '#lib/data/store.svelte.ts';
 	import { count } from '#lib/data/text.ts';
-	import type { PollResults } from '#lib/data/types.ts';
+	import type { PollMethod, PollResults } from '#lib/data/types.ts';
 	import PollCard from '#lib/polls/PollCard.svelte';
 	import { roomById } from '#lib/rooms.ts';
 	import BusyButton from '#lib/ui/BusyButton.svelte';
@@ -55,6 +56,19 @@
 	let question = $state('');
 	let options = $state(['', '']);
 	let results = $state<PollResults>('voters');
+	let method = $state<PollMethod>('single');
+
+	/** The ways a poll can be voted in, as the form offers them, with a short name for the fold. */
+	const METHODS: { value: PollMethod; label: string; short: string; hint?: string }[] = [
+		{ value: 'single', label: 'One answer each', short: 'one answer each' },
+		{ value: 'multiple', label: 'As many answers as they like', short: 'several answers' },
+		{
+			value: 'ranked',
+			label: 'Rank the answers in order',
+			short: 'ranked',
+			hint: 'Counted by instant runoff: the answer with the fewest first choices goes out and its votes move to their next choice, until one answer has more than half.'
+		}
+	];
 	/** How long it runs: a place in DURATIONS, or 'date' for until a date and time. */
 	let length = $state('0');
 	let until = $state('');
@@ -91,16 +105,31 @@
 		event.preventDefault();
 		const closes = closesAt(Date.now());
 		if (closes !== null && !(closes > Date.now())) return;
-		const id = store.startPoll(question, options, results, closes);
+		const id = store.startPoll(question, options, results, closes, method);
 		if (!id) return;
 		sent = id;
 		question = '';
 		options = ['', ''];
 		results = 'voters';
+		method = 'single';
 		length = '0';
 		until = '';
 		only = 'all';
 		compose?.close();
+	}
+
+	/* ── Deleting ── */
+
+	/** The poll whose delete is waiting to be confirmed, so moving to another poll does not carry it over. */
+	let confirming = $state<string | null>(null);
+	const ownPoll = $derived(!!open && !!store.me && open.by.id === store.me.id);
+
+	/** Delete the open poll. Like every write here it goes at once, and comes back with a reason if refused. */
+	function remove() {
+		if (!open) return;
+		void store.removePoll(open.id);
+		confirming = null;
+		void goto(resolve('/polls'));
 	}
 
 	/* ── Commenting ── */
@@ -153,6 +182,34 @@
 			<div class="column">
 				{#if open}
 					<PollCard poll={open} big />
+					{#if ownPoll}
+						<div class="small yours">
+							{#if confirming === open.id}
+								<p>
+									Delete this poll? Its votes and comments stop showing here, for everyone, and it
+									can’t be brought back.
+								</p>
+								<div class="row">
+									<button class="btn danger" data-size="small" type="button" onclick={remove}>
+										Delete it
+									</button>
+									<button
+										class="btn"
+										data-kind="quiet"
+										data-size="small"
+										type="button"
+										onclick={() => (confirming = null)}
+									>
+										Keep it
+									</button>
+								</div>
+							{:else}
+								<button class="link" type="button" onclick={() => (confirming = open.id)}>
+									Delete this poll…
+								</button>
+							{/if}
+						</div>
+					{/if}
 					<p class="small muted aside">
 						Votes are not secret: each one is kept in the voter’s own account, in the group’s space,
 						where any member’s app can read it.
@@ -358,17 +415,44 @@
 							{/if}
 						</fieldset>
 
-						<fieldset>
-							<legend class="label">Who sees the results while it is open</legend>
-							<label class="choice">
-								<input type="radio" name="poll-results" value="voters" bind:group={results} />
-								People who have voted
-							</label>
-							<label class="choice">
-								<input type="radio" name="poll-results" value="everyone" bind:group={results} />
-								Everyone, before they vote too
-							</label>
-						</fieldset>
+						<details class="advanced">
+							<summary>
+								<span>Advanced</span>
+								<span class="mono muted">
+									{METHODS.find((m) => m.value === method)?.short} · {results === 'voters'
+										? 'results after voting'
+										: 'results for all'}
+								</span>
+							</summary>
+							<div class="advanced-body">
+								<fieldset>
+									<legend class="label">How people vote</legend>
+									{#each METHODS as m (m.value)}
+										<label class="choice">
+											<input type="radio" name="poll-method" value={m.value} bind:group={method} />
+											{m.label}
+										</label>
+									{/each}
+									{#if method === 'ranked'}
+										<p class="small muted hint" in:fold out:fold>
+											{METHODS.find((m) => m.value === 'ranked')?.hint}
+										</p>
+									{/if}
+								</fieldset>
+
+								<fieldset>
+									<legend class="label">Who sees the results while it is open</legend>
+									<label class="choice">
+										<input type="radio" name="poll-results" value="voters" bind:group={results} />
+										People who have voted
+									</label>
+									<label class="choice">
+										<input type="radio" name="poll-results" value="everyone" bind:group={results} />
+										Everyone, before they vote too
+									</label>
+								</fieldset>
+							</div>
+						</details>
 
 						<div>
 							<label class="label" for="poll-length">Open for</label>
@@ -543,6 +627,90 @@
 	.bad {
 		margin-top: 4px;
 		color: var(--danger);
+	}
+
+	.yours {
+		display: grid;
+		gap: 8px;
+		margin: 0 2px;
+		color: var(--text-secondary);
+	}
+
+	.yours .row {
+		display: flex;
+		gap: 6px;
+	}
+
+	.yours .link {
+		justify-self: start;
+		padding: 0;
+		font: inherit;
+		font-weight: 600;
+		color: var(--danger);
+		text-decoration: underline;
+		text-underline-offset: 2px;
+		background: none;
+		border: 0;
+		cursor: pointer;
+	}
+
+	.danger {
+		color: var(--danger);
+		border-color: var(--danger-border);
+	}
+
+	.danger:hover {
+		background: var(--danger-soft);
+	}
+
+	/* The less usual settings, folded away, with what they are set to on the fold. */
+	.advanced {
+		width: 100%;
+		border-top: 1px solid var(--border-subtle);
+		border-bottom: 1px solid var(--border-subtle);
+	}
+
+	.advanced summary {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 4px 12px;
+		min-height: 44px;
+		font-weight: 600;
+		cursor: pointer;
+		list-style: none;
+	}
+
+	.advanced summary::-webkit-details-marker {
+		display: none;
+	}
+
+	.advanced summary > span:first-child::after {
+		display: inline-block;
+		margin-left: 6px;
+		content: '+';
+		color: var(--text-tertiary);
+	}
+
+	.advanced[open] summary > span:first-child::after {
+		content: '−';
+	}
+
+	.advanced summary .mono {
+		font-size: calc(0.84rem * var(--mono-scale));
+		font-weight: 500;
+	}
+
+	.advanced-body {
+		display: grid;
+		gap: 14px;
+		padding: 4px 0 14px;
+	}
+
+	.hint {
+		max-width: 36em;
+		margin-left: 24px;
 	}
 
 	/* Beside an open poll: where else to go. It stays in view down a long poll. */

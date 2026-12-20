@@ -20,9 +20,14 @@ type Main = {
 	poll: l.AtUriString;
 
 	/**
-	 * Which answer, by its place in the poll's options, counting from 0.
+	 * Which answer, by its place in the poll's options, counting from 0. In a ranked poll, the first preference; in a poll that takes several answers, one of them.
 	 */
 	choice: number;
+
+	/**
+	 * Further answers after `choice`, by their place in the poll's options: in order of preference in a ranked poll, in any order in a poll that takes several. Left out, and ignored, in a poll with one answer each. An answer named twice counts once, where it first comes.
+	 */
+	more?: number[];
 
 	/**
 	 * When this choice was made. Written again when the vote is changed.
@@ -39,6 +44,9 @@ const main = /*#__PURE__*/ l.record<'tid', Main>(
 	/*#__PURE__*/ l.object({
 		poll: /*#__PURE__*/ l.string({ format: 'at-uri' }),
 		choice: /*#__PURE__*/ l.integer({ minimum: 0, maximum: 9 }),
+		more: /*#__PURE__*/ l.optional(
+			/*#__PURE__*/ l.array(/*#__PURE__*/ l.integer({ minimum: 0, maximum: 9 }), { maxLength: 9 })
+		),
 		createdAt: /*#__PURE__*/ l.string({ format: 'datetime' })
 	})
 );

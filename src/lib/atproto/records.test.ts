@@ -413,6 +413,7 @@ describe('polls', () => {
 			id: pollId,
 			question: 'Tea or coffee?',
 			options: ['Tea', 'Coffee', 'Neither'],
+			method: 'single',
 			results: 'voters',
 			closes: null,
 			votes: []
@@ -433,8 +434,8 @@ describe('polls', () => {
 			rec(ADA, make.ballot(pollId, 2, NOW - 30_000))
 		];
 		expect(one([poll, ...ballots]).votes).toEqual([
-			{ by: BO, choice: 1 },
-			{ by: ADA, choice: 2 }
+			{ by: BO, picks: [1] },
+			{ by: ADA, picks: [2] }
 		]);
 		expect(ballotKeys(ballots, BO, pollUri)).toEqual([ballots[0].rkey, ballots[1].rkey].sort());
 		expect(ballotKeys(ballots, CY, pollUri)).toEqual([]);
@@ -444,7 +445,7 @@ describe('polls', () => {
 		const first = make.ballot(pollId, 0, NOW - 50_000)!;
 		const again = make.ballot(pollId, 2, NOW - 10_000, first.rkey)!;
 		expect(again.rkey).toBe(first.rkey);
-		expect(one([poll, rec(BO, again)]).votes).toEqual([{ by: BO, choice: 2 }]);
+		expect(one([poll, rec(BO, again)]).votes).toEqual([{ by: BO, picks: [2] }]);
 	});
 
 	it('does not count a ballot cast after the poll closed, nor for an answer it does not have', () => {
@@ -459,7 +460,7 @@ describe('polls', () => {
 		];
 		const db = toDb([closed, ...ballots], names, NOW);
 		expect(db.polls[0].closes).toBe(NOW - 20_000);
-		expect(db.polls[0].votes).toEqual([{ by: BO, choice: 0 }]);
+		expect(db.polls[0].votes).toEqual([{ by: BO, picks: [0] }]);
 	});
 
 	it('refuses a ballot its lexicon would not take, or for no poll', () => {
@@ -468,6 +469,44 @@ describe('polls', () => {
 		expect(make.ballot('not-an-id', 0, NOW)).toBeNull();
 		const stray = rec(BO, make.ballot(idOf(ADA, 'missing'), 0, NOW));
 		expect(one([poll, stray]).votes).toEqual([]);
+	});
+
+	it('writes how a poll is voted in only when it is not one answer each, and reads anything unknown as one', () => {
+		const ranked = rec(ADA, make.poll('Q', ['a', 'b'], 'voters', null, NOW - 60_000, 'ranked'));
+		expect((ranked.value as { method?: string }).method).toBe('ranked');
+		expect(one([ranked]).method).toBe('ranked');
+		const odd = { ...poll, value: { ...(poll.value as object), method: 'score' } };
+		expect(one([odd]).method).toBe('single');
+	});
+
+	it('writes further answers after the first, and refuses one named twice', () => {
+		expect(make.ballot(pollId, [2, 0, 1], NOW)?.record).toMatchObject({ choice: 2, more: [0, 1] });
+		expect(make.ballot(pollId, [1], NOW)?.record).not.toHaveProperty('more');
+		expect(make.ballot(pollId, [1, 1], NOW)).toBeNull();
+		expect(make.ballot(pollId, [], NOW)).toBeNull();
+	});
+
+	it('counts the answers a poll can take: the first only in a single-answer poll, the rest once each', () => {
+		const ranked = rec(
+			ADA,
+			make.poll('Q', ['a', 'b', 'c'], 'voters', null, NOW - 60_000, 'ranked')
+		);
+		const rankedId = idOf(ADA, ranked.rkey);
+		// Written by another app: an answer twice, and one the poll does not have.
+		const messy = (to: string): Rec => ({
+			repo: BO,
+			collection: COLLECTIONS.ballot,
+			rkey: '3laaaaaaaaaaa',
+			value: {
+				$type: COLLECTIONS.ballot,
+				poll: uriOfId(COLLECTIONS.poll, to),
+				choice: 2,
+				more: [0, 2, 7, 1],
+				createdAt: iso(NOW - 1000)
+			}
+		});
+		expect(one([ranked, messy(rankedId)]).votes).toEqual([{ by: BO, picks: [2, 0, 1] }]);
+		expect(one([poll, messy(pollId)]).votes).toEqual([{ by: BO, picks: [2] }]);
 	});
 
 	it('keeps comments on a poll apart from the forum’s replies', () => {

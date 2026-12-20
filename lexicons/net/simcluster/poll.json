@@ -5,7 +5,7 @@
 		"main": {
 			"type": "record",
 			"key": "tid",
-			"description": "A poll in the polls room: a question and the answers to choose from. Members vote with ballots (net.simcluster.ballot) and comment with replies (net.simcluster.reply) that point at it.",
+			"description": "A poll in the polls room: a question and the answers to choose from. Members vote with ballots (net.simcluster.ballot) and comment with replies (net.simcluster.reply) that point at it. Deleting it takes its ballots and comments out of the room with it.",
 			"record": {
 				"type": "object",
 				"required": ["question", "options", "createdAt"],
@@ -25,6 +25,12 @@
 							"maxGraphemes": 100
 						},
 						"description": "The answers to choose from, in the order they are shown. A ballot names one by its place in this list, counting from 0."
+					},
+					"method": {
+						"type": "string",
+						"maxLength": 32,
+						"knownValues": ["single", "multiple", "ranked"],
+						"description": "How members vote: 'single', one answer each (the default, and how an unknown value is read); 'multiple', as many answers as they like; 'ranked', some or all of the answers in order of preference, counted by instant runoff."
 					},
 					"results": {
 						"type": "string",

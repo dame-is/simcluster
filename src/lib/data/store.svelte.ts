@@ -15,7 +15,7 @@ import { placeNote, type Pt } from '#lib/board/board.ts';
 import { cleanText, safeUrl } from './text.ts';
 import { isOpen } from './polls.ts';
 import { dayOf, rotation } from './prompts.ts';
-import type { Db, GameId, Me, NoteColor, PollResults, Stroke } from './types.ts';
+import type { Db, GameId, Me, NoteColor, PollMethod, PollResults, Stroke } from './types.ts';
 
 /** What the rooms hold before they have been read, or when they cannot be. */
 const EMPTY: Db = Object.freeze({
@@ -122,20 +122,37 @@ class Store {
 		rawQuestion: string,
 		rawOptions: readonly string[],
 		results: PollResults,
-		closes: number | null
+		closes: number | null,
+		method: PollMethod = 'single'
 	): string | null {
 		const question = oneLine(rawQuestion, POLL_QUESTION);
 		const options = rawOptions.map((raw) => oneLine(raw, POLL_OPTION)).filter(Boolean);
 		if (!question || options.length < 2 || options.length > POLL_OPTIONS) return null;
 		if (closes !== null && !(closes > Date.now())) return null;
-		return this.#live()?.startPoll(question, options, results, closes) ?? null;
+		return this.#live()?.startPoll(question, options, results, closes, method) ?? null;
 	}
 
-	/** Vote in a poll that is still open, or change the vote. */
-	vote(poll: string, choice: number): string | null {
+	/**
+	 * Vote in a poll that is still open, or change the vote: one answer, or
+	 * in a poll that takes several or is ranked, a list of them (in order of
+	 * preference, if ranked), each once.
+	 */
+	vote(poll: string, picks: number | readonly number[]): string | null {
 		const it = this.db.polls.find((p) => p.id === poll);
-		if (!it || !isOpen(it, Date.now()) || !(choice >= 0 && choice < it.options.length)) return null;
-		return this.#live()?.vote(poll, choice) ?? null;
+		const list = typeof picks === 'number' ? [picks] : [...picks];
+		if (!it || !isOpen(it, Date.now()) || !list.length) return null;
+		if (it.method === 'single' && list.length > 1) return null;
+		const fits = list.every(
+			(pick) => Number.isInteger(pick) && pick >= 0 && pick < it.options.length
+		);
+		if (!fits || new Set(list).size !== list.length) return null;
+		return this.#live()?.vote(poll, list) ?? null;
+	}
+
+	/** Delete one of the member's own polls. False if it is not theirs, or the delete failed. */
+	async removePoll(id: string): Promise<boolean> {
+		const rkey = this.#ownKey(id);
+		return rkey ? ((await this.#live()?.removePoll(rkey)) ?? false) : false;
 	}
 
 	/** Take back a vote in a poll that is still open. */

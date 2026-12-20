@@ -147,21 +147,21 @@ Two things about the host that this relies on, read in the reference group host'
 
 The lexicons are JSON files in `lexicons/net/simcluster/`, and `npm run lexicons` turns them into the schemas in `src/lib/lexicons/` (generated, not edited by hand).
 
-| Collection   | Key             | What it holds                                                                                                      |
-| ------------ | --------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `message`    | TID             | A chat line.                                                                                                       |
-| `thread`     | TID             | A forum thread.                                                                                                    |
-| `reply`      | TID             | A reply to a forum thread, or a comment on a poll; `thread` is the thread's or the poll's space record URI.        |
-| `experiment` | TID             | A Lab entry with a link.                                                                                           |
-| `vote`       | TID             | An upvote; `subject` is the experiment's space record URI.                                                         |
-| `score`      | TID             | An arcade score. Circle scores are stored in tenths of a percent, as an integer.                                   |
-| `answer`     | the question id | An icebreaker answer. One a question: answering again replaces it. For a member's question, `question` is its URI. |
-| `question`   | TID             | An icebreaker question a member has added to the rotation.                                                         |
-| `poll`       | TID             | A poll: its question, two to ten answers, who sees the results while it is open, and when it closes, if it does.   |
-| `ballot`     | TID             | A vote in a poll: `poll` is the poll's URI and `choice` the answer's place in the list.                            |
-| `presence`   | `self`          | Which room someone is in, and when they last said so.                                                              |
-| `drawing`    | TID             | Up to 64 whiteboard strokes, sent together.                                                                        |
-| `note`       | TID             | A sticky note on the whiteboard: its words, where it is, its colour.                                               |
+| Collection   | Key             | What it holds                                                                                                         |
+| ------------ | --------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `message`    | TID             | A chat line.                                                                                                          |
+| `thread`     | TID             | A forum thread.                                                                                                       |
+| `reply`      | TID             | A reply to a forum thread, or a comment on a poll; `thread` is the thread's or the poll's space record URI.           |
+| `experiment` | TID             | A Lab entry with a link.                                                                                              |
+| `vote`       | TID             | An upvote; `subject` is the experiment's space record URI.                                                            |
+| `score`      | TID             | An arcade score. Circle scores are stored in tenths of a percent, as an integer.                                      |
+| `answer`     | the question id | An icebreaker answer. One a question: answering again replaces it. For a member's question, `question` is its URI.    |
+| `question`   | TID             | An icebreaker question a member has added to the rotation.                                                            |
+| `poll`       | TID             | A poll: its question, two to ten answers, how people vote, who sees the results while it is open, and when it closes. |
+| `ballot`     | TID             | A vote in a poll: `poll` is the poll's URI, `choice` an answer's place in the list, and `more` any further answers.   |
+| `presence`   | `self`          | Which room someone is in, and when they last said so.                                                                 |
+| `drawing`    | TID             | Up to 64 whiteboard strokes, sent together.                                                                           |
+| `note`       | TID             | A sticky note on the whiteboard: its words, where it is, its colour.                                                  |
 
 The space type `net.simcluster.rooms` lists all thirteen.
 
@@ -204,16 +204,36 @@ The checks in `records.ts` apply here as well: a stroke's points are held to the
 
 ### Polls
 
-A `poll` says who can see how the votes stand while it is open. With `voters`, the default, a member sees them once they have voted. With `everyone`, they show before voting too. Once a poll has closed they show to everyone either way. A value the site does not know is read as `voters`. `closesAt` is when voting stops; a poll without it runs until someone deletes it. A poll can't be changed once it is up, since the ballots point at its answers by their place in the list.
+A `poll` has a `method`, which says how people vote:
 
-A `ballot` is one member's vote. Voting again rewrites the same record, with a new `createdAt`, and taking the vote back deletes it. If a member's repo has more than one ballot for a poll (from another app, or two tabs at once), the one with the latest `createdAt` before the poll closed counts. Ballots dated after it closed are ignored, as are any whose `choice` is past the end of the list.
+- `single`: one answer each. This is the default, and a poll without `method`, or with a value the site does not know, is read this way.
+- `multiple`: as many answers as each member likes. Each answer's share is of the members who voted, so the shares can add up to more than 100%.
+- `ranked`: each member ranks some or all of the answers, and the votes are counted by instant runoff (below).
+
+It also says who can see how the votes stand while it is open. With `voters`, the default, a member sees them once they have voted. With `everyone`, they show before voting too. Once a poll has closed they show to everyone either way. A value the site does not know is read as `voters`. `closesAt` is when voting stops; a poll without it stays open. A poll can't be changed once it is up, since the ballots point at its answers by their place in the list. The site's form keeps the method and who sees the results under "Advanced".
+
+A `ballot` is one member's vote. `choice` is an answer by its place in the list, and `more` lists any further answers: in order of preference after `choice` in a ranked poll, in any order where several may be picked. A single-answer poll counts `choice` only. That layout means an app that only knows about `choice` still reads every ballot, and counts a ranked vote as its first preference. Voting again rewrites the same record, with a new `createdAt`, and taking the vote back deletes it. If a member's repo has more than one ballot for a poll (from another app, or two tabs at once), the one with the latest `createdAt` before the poll closed counts. Ballots dated after it closed are ignored, as is any whose `choice` is past the end of the list. Further answers that are past the end, or that come twice, are dropped.
+
+A ranked poll is counted like this (`runoff` in `src/lib/data/polls.ts`, with tests):
+
+1. Each vote counts for its highest-ranked answer that is still in.
+2. If an answer has more than half of the votes still counting, it wins. A vote whose answers are all out no longer counts, so this is half of the votes still in play, not of every vote cast.
+3. Otherwise the answer with the fewest goes out, and the count runs again. Answers with no votes all go out together.
+4. When answers tie for fewest, the one with fewer in the latest earlier round where they differed goes out. If they tied in every round, a draw decides. The draw is seeded from the poll's id, so every member's app draws the same answer.
+5. If the last two answers tie, the poll is a tie, and both are shown as level.
+
+The card shows the last round's shares and says which round each other answer went out in. On the poll's own page, "How it was counted" lists every round. There are other ways to count ranked votes (Borda counts, Condorcet methods), and they can pick a different winner from the same ballots. Instant runoff is what "ranked-choice voting" usually means in public elections that use a ranked ballot to pick one winner.
 
 Two things worth being clear about:
 
-- **Votes are not secret.** Every member can read the space, so anyone with a member's sign-in and a little code can see who voted for what. The site says so under each poll. Hiding the results until you vote is there so people answer before they see where everyone else landed, not to keep votes private.
+- **Votes are not secret.** Every member can read the space, so anyone with a member's sign-in and a little code can see who voted for what, and how they ranked the answers. The site says so under each poll. Hiding the results until you vote is there so people answer before they see where everyone else landed, not to keep votes private.
 - **Closing goes by dates the voters' own apps write.** `createdAt` is whatever the app put there, so someone writing with another app could vote after a poll closed and date the ballot before it, and it would count. The site's own buttons stop working when a poll closes.
 
-Comments are `reply` records whose `thread` is the poll's URI, so they are read and checked the same way as forum replies. Comments on a poll that has gone are not shown. There is no way in the site yet to end a poll early or to delete one; its author can delete the record with another app.
+Comments are `reply` records whose `thread` is the poll's URI, so they are read and checked the same way as forum replies.
+
+Whoever asked a poll can delete it from its page. That deletes the `poll` record and their own ballot in it. Other members' ballots and comments stay in their own repos, since nobody can delete another member's records, but with the poll gone the rooms leave them out. (If the same member ever wrote a new poll under the same record key, which this site never does, those old ballots and comments would attach to it.) There is still no way to end a poll early.
+
+`method` and `more` were added after the first polls, as optional fields. They are not new collections, so the sign-in did not change and nobody had to sign in again for them.
 
 ### Icebreaker questions
 
@@ -424,7 +444,7 @@ src/lib/clients/
   OpenInLink, ClientLink         the same as a line of text, for the Map's panel;
                                  a link that follows the choice
 src/lib/data/store.svelte.ts     the one place rooms read and write
-src/lib/data/polls.ts            counting a poll's votes, who sees them, how long it has left (pure, tested)
+src/lib/data/polls.ts            counting a poll's votes (instant runoff for ranked ones), who sees them, how long it has left (pure, tested)
 src/lib/data/prompts.ts          the icebreaker questions, and which is up on which date (pure, tested)
 src/lib/ui/SignIn.svelte         the sign-in box
 src/lib/feed/                    the Feed room, which reads Bluesky (docs/feed.md)
