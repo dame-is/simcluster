@@ -4,6 +4,7 @@
 	import { suggest, type Suggestion } from '#lib/atproto/typeahead.ts';
 	import { hostOf } from '#lib/data/text.ts';
 	import Avatar from '#lib/directory/Avatar.svelte';
+	import { fades } from '#lib/ui/fades.ts';
 	import Embedded from './Embedded.svelte';
 	import Pictures from './Pictures.svelte';
 	import type { PostState } from './post-state.svelte.ts';
@@ -281,7 +282,7 @@
 	{/if}
 
 	<div class="editor">
-		<div class="scroller" bind:this={scroller}>
+		<div class="scroller" bind:this={scroller} {@attach fades}>
 			<div class="stack" data-later={index > 0 || undefined}>
 				<div class="mirror" aria-hidden="true">
 					{#each pieces as piece, i (i)}

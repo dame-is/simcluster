@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { settings } from '#lib/settings/settings.svelte.ts';
+	import { fades } from '#lib/ui/fades.ts';
 	import {
 		ASK,
 		CLIENT_GROUPS,
@@ -30,6 +31,7 @@
 	let { id }: { id: string } = $props();
 
 	let node = $state<HTMLElement>();
+	let body = $state<HTMLElement>();
 	let marks = $state<Record<string, string>>({});
 	/** Whether "More apps" is unfolded: it is whenever the app chosen is one of them. */
 	let more = $state(false);
@@ -39,7 +41,7 @@
 		if (event.newState !== 'open' || !node) return;
 		more = client.id !== null && client.picked === client.id && !clientById(client.id).featured;
 		// Open at the top, or as near it as shows the app chosen.
-		node.scrollTop = 0;
+		if (body) body.scrollTop = 0;
 		requestAnimationFrame(() =>
 			node?.querySelector('.app[data-on]')?.scrollIntoView({ block: 'nearest' })
 		);
@@ -132,40 +134,42 @@
 			Done
 		</button>
 	</div>
-	<p class="small muted">
-		For every link to a Bluesky profile or post on this site. It’s kept {settings.inAccount
-			? 'in your account, for every device you sign in on'
-			: 'in this browser'}.
-	</p>
-	<div role="radiogroup" aria-labelledby="{id}-title">
-		<ul>
-			{#if client.declared}
-				{@render way(
-					null,
-					client.following,
-					`As you declared: ${declaredName(client.declared)}`,
-					'Aturi'
-				)}
-			{/if}
-			{@render way(ASK, client.asking, 'Ask each time', 'a list by the link')}
-			{#each FEATURED_CLIENTS as app (app.id)}{@render row(app)}{/each}
-		</ul>
-		<details class="more" bind:open={more}>
-			<summary>More apps</summary>
-			{#each CLIENT_GROUPS as group (group.name)}
-				<h3>{group.name}</h3>
-				<ul>
-					{#each group.clients as app (app.id)}{@render row(app)}{/each}
-				</ul>
-			{/each}
-		</details>
+	<div class="body" bind:this={body} {@attach fades}>
+		<p class="small muted">
+			For every link to a Bluesky profile or post on this site. It’s kept {settings.inAccount
+				? 'in your account, for every device you sign in on'
+				: 'in this browser'}.
+		</p>
+		<div role="radiogroup" aria-labelledby="{id}-title">
+			<ul>
+				{#if client.declared}
+					{@render way(
+						null,
+						client.following,
+						`As you declared: ${declaredName(client.declared)}`,
+						'Aturi'
+					)}
+				{/if}
+				{@render way(ASK, client.asking, 'Ask each time', 'a list by the link')}
+				{#each FEATURED_CLIENTS as app (app.id)}{@render row(app)}{/each}
+			</ul>
+			<details class="more" bind:open={more}>
+				<summary>More apps</summary>
+				{#each CLIENT_GROUPS as group (group.name)}
+					<h3>{group.name}</h3>
+					<ul>
+						{#each group.clients as app (app.id)}{@render row(app)}{/each}
+					</ul>
+				{/each}
+			</details>
+		</div>
+		<p class="small muted">
+			The apps and their marks come from <a href="https://aturi.to" rel="noopener noreferrer">
+				Aturi’s
+			</a>
+			catalog of Atmosphere apps. Starter packs and feeds open on bsky.app whichever you choose.
+		</p>
 	</div>
-	<p class="small muted">
-		The apps and their marks come from <a href="https://aturi.to" rel="noopener noreferrer">
-			Aturi’s
-		</a>
-		catalog of Atmosphere apps. Starter packs and feeds open on bsky.app whichever you choose.
-	</p>
 </div>
 
 <style>
@@ -175,9 +179,7 @@
 		width: min(340px, calc(100vw - 32px));
 		max-height: max(240px, var(--room, 70dvh));
 		margin: 0;
-		padding: 14px 16px 16px;
-		overflow-y: auto;
-		overscroll-behavior: contain;
+		padding: 0;
 		/* Its own type, whatever the row or panel it was put in. */
 		font-size: 1rem;
 		line-height: 1.5;
@@ -193,9 +195,10 @@
 			display var(--motion-quick) allow-discrete;
 	}
 
+	/* The heading and its button stay put, and what is under them scrolls. */
 	.choose:popover-open {
-		display: grid;
-		gap: 8px;
+		display: flex;
+		flex-direction: column;
 		opacity: 1;
 	}
 
@@ -210,6 +213,15 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 12px;
+		padding: 14px 16px 0;
+	}
+
+	.body {
+		display: grid;
+		gap: 8px;
+		padding: 8px 16px 16px;
+		overflow-y: auto;
+		overscroll-behavior: contain;
 	}
 
 	h2 {

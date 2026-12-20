@@ -20,6 +20,7 @@
 	import { busy } from './busy.svelte.ts';
 	import Disc from './Disc.svelte';
 	import { dock } from './dock.svelte.ts';
+	import { fades } from './fades.ts';
 	import Lock from './Lock.svelte';
 	import Logo from './Logo.svelte';
 	import { fold } from './motion.ts';
@@ -348,7 +349,7 @@
 </div>
 
 <div id="site-go" class="pop go" popover bind:this={go} onbeforetoggle={anchor}>
-	<nav aria-label="Go to">
+	<nav aria-label="Go to" {@attach fades}>
 		<ul>
 			<li>
 				<a
@@ -547,7 +548,9 @@
 			All
 		</a>
 	</div>
-	<NoteList limit={8} compact onpick={shut} />
+	<div class="notes-body" {@attach fades}>
+		<NoteList limit={8} compact onpick={shut} />
+	</div>
 </div>
 
 <div id="site-look" class="pop" popover bind:this={look}>
@@ -822,12 +825,26 @@
 		animation: arrive var(--motion-panel) var(--ease-soft);
 	}
 
-	/* The notifications are a longer read than the other panels: wider, and they scroll. */
+	/*
+	 * The notifications are a longer read than the other panels: wider, and
+	 * they scroll. As with the list of places, the box keeps its edge and its
+	 * shadow, its heading stays put, and the list under it is what scrolls,
+	 * fading at an edge with more past it.
+	 */
 	.notes {
 		width: min(420px, calc(100vw - 2 * var(--tool-edge)));
 		max-height: calc(100dvh - var(--bar-h) - 16px);
-		overflow-y: auto;
-		overscroll-behavior: contain;
+	}
+
+	/* Stronger than the rule that pads every panel, which comes later. */
+	.pop.notes {
+		padding: 0;
+	}
+
+	.pop.notes:popover-open {
+		display: flex;
+		flex-direction: column;
+		gap: 0;
 	}
 
 	.notes-head {
@@ -835,6 +852,14 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 8px;
+		padding: 16px 16px 4px;
+	}
+
+	.notes-body {
+		min-height: 0;
+		padding: 8px 16px 16px;
+		overflow-y: auto;
+		overscroll-behavior: contain;
 	}
 
 	/* Signed out, signing in is the one thing to do here. */
@@ -988,18 +1013,29 @@
 		gap: 8px;
 	}
 
-	/* The list of places, under the button that names this one. */
+	/*
+	 * The list of places, under the button that names this one. The box keeps
+	 * its edge and its shadow, and the list inside it is what scrolls, so the
+	 * list can fade at the edges where there are more places past them.
+	 */
 	.go {
 		inset: calc(var(--bar-h) - 4px) auto auto var(--x, var(--tool-edge));
 		width: min(300px, calc(100vw - 2 * var(--tool-edge)));
 		max-height: calc(100dvh - var(--bar-h) - 8px);
-		padding: 8px;
-		overflow-y: auto;
+		padding: 0;
+	}
+
+	.go:popover-open {
+		display: flex;
+		flex-direction: column;
 	}
 
 	.go nav {
 		display: grid;
 		gap: 2px;
+		padding: 8px;
+		overflow-y: auto;
+		overscroll-behavior: contain;
 	}
 
 	.go h3 {
@@ -1285,11 +1321,14 @@
 			inset: auto var(--dock-gap) calc(var(--dock-space) + 2px) var(--dock-gap);
 			width: auto;
 			max-height: calc(100dvh - var(--dock-space) - var(--inset-top) - 16px);
-			overflow-y: auto;
-			overscroll-behavior: contain;
 			border-radius: var(--radius-dock);
 			/* It comes up out of the dock, so it unrolls upward. */
 			--rolled: inset(100% -24px -24px -24px);
+		}
+
+		.pop:not(.go, .notes) {
+			overflow-y: auto;
+			overscroll-behavior: contain;
 		}
 
 		/* The page behind dims as the sheet comes, and clears as it goes. */

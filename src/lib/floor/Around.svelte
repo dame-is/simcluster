@@ -2,6 +2,7 @@
 	import { nameOf, type Person } from '#lib/data/presence.svelte.ts';
 	import { roomById } from '#lib/rooms.ts';
 	import Disc from '#lib/ui/Disc.svelte';
+	import { fades } from '#lib/ui/fades.ts';
 	import Roll from '#lib/ui/Roll.svelte';
 
 	/**
@@ -27,7 +28,7 @@
 
 <div id="{uid}-list" class="who rise" popover bind:this={list}>
 	<h3>Around now</h3>
-	<ul>
+	<ul class="rise-body" {@attach fades}>
 		{#each people as person (person.key)}
 			{const room = $derived(roomById(person.place))}
 			<li>
@@ -82,17 +83,18 @@
 		inset: auto var(--tool-edge) calc(var(--tool-edge) + 40px) auto;
 		width: min(300px, calc(100vw - 2 * var(--tool-edge)));
 		max-height: min(60dvh, 480px);
-		padding: 10px 8px 8px;
+		padding: 10px 0 0;
 		border-radius: var(--radius-card);
 	}
 
 	h3 {
-		margin: 0 8px 6px;
+		margin: 0 16px 6px;
 	}
 
 	ul {
 		display: grid;
 		gap: 1px;
+		padding: 0 8px 8px;
 	}
 
 	.row {

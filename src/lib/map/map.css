@@ -122,8 +122,6 @@
 	margin: -3px;
 	padding: 3px;
 	overflow-x: auto;
-	scrollbar-color: var(--border-medium) transparent;
-	scrollbar-width: thin;
 }
 
 .nx-keys li {
@@ -223,8 +221,6 @@
 	margin: -3px;
 	padding: 3px;
 	overflow-x: auto;
-	scrollbar-color: var(--border-medium) transparent;
-	scrollbar-width: thin;
 }
 
 .nx-bar-group {
@@ -426,13 +422,20 @@
 	min-height: 0;
 }
 
+/* The panel keeps its paper and its edge, and what is in it scrolls inside them, fading where there is more. */
 .nx-side {
+	display: flex;
+	flex-direction: column;
 	min-height: 0;
+	overflow: hidden;
+	border-left: var(--edge) solid var(--border-medium);
+	background: var(--bg-secondary);
+}
+
+.nx-side-scroll {
 	overflow: auto;
 	overscroll-behavior: contain;
 	padding: 14px max(16px, env(safe-area-inset-right, 0px)) 16px 16px;
-	border-left: var(--edge) solid var(--border-medium);
-	background: var(--bg-secondary);
 }
 
 /* The panel put away (a wide window only): the map has the whole room. */
@@ -1610,9 +1613,12 @@ button.nx-row[aria-pressed='true'] .nx-row-bar {
 	   so it gets a little more of the screen. */
 	.nx-side {
 		max-height: 36dvh;
-		padding-right: 16px;
 		border-top: var(--edge) solid var(--border-medium);
 		border-left: 0;
+	}
+
+	.nx-side-scroll {
+		padding-right: 16px;
 	}
 
 	.nx-body[data-picked] > .nx-side {

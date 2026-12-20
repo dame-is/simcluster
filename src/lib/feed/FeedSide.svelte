@@ -4,6 +4,7 @@
 	import Avatar from '#lib/directory/Avatar.svelte';
 	import { profiles, shown, wantProfiles } from '#lib/directory/profiles.svelte.ts';
 	import { count } from '#lib/data/text.ts';
+	import { fades } from '#lib/ui/fades.ts';
 	import SignIn from '#lib/ui/SignIn.svelte';
 	import { actions } from './actions.svelte.ts';
 	import FeedChoose from './FeedChoose.svelte';
@@ -22,7 +23,7 @@
 	$effect(() => wantProfiles(feed.busiest.map((b) => b.did)));
 </script>
 
-<aside class="side">
+<aside class="side" {@attach fades}>
 	<section class="status" aria-live="polite">
 		<p class="state mono" data-state={feed.status} data-paused={!feed.connected || undefined}>
 			<i aria-hidden="true"></i>

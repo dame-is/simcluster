@@ -105,7 +105,9 @@
 						<div class="nx-canvas still">
 							<Loader label="Reading the map…" size={display.phone ? 96 : 132} />
 						</div>
-						<div class="nx-side"><div class="nx-pane"><PaneBones /></div></div>
+						<div class="nx-side">
+							<div class="nx-side-scroll"><div class="nx-pane"><PaneBones /></div></div>
+						</div>
 					</div>
 				</div>
 			{/snippet}
