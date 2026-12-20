@@ -21,7 +21,6 @@
 
 import { tick } from 'svelte';
 import type { onNavigate } from '$app/navigation';
-import { arrangementFor } from '#lib/floor/geometry.ts';
 import { placeFor, type Place } from '#lib/place.ts';
 import type { Room } from '#lib/rooms.ts';
 import { still } from './motion.ts';
@@ -59,13 +58,9 @@ export function moveBetween(from: URL, to: URL, now = Date.now()): Move | null {
 }
 
 /** Which way one room lies from another on the floor, as a step one long: right and down are positive. */
-export function heading(
-	from: Room,
-	to: Room,
-	arrangement: 'wide' | 'tall'
-): { x: number; y: number } {
-	const a = from[arrangement];
-	const b = to[arrangement];
+export function heading(from: Room, to: Room): { x: number; y: number } {
+	const a = from.cells;
+	const b = to.cells;
 	const dx = b.x + b.w / 2 - (a.x + a.w / 2);
 	const dy = b.y + b.h / 2 - (a.y + a.h / 2);
 	const far = Math.hypot(dx, dy) || 1;
@@ -141,7 +136,7 @@ export function travel(navigation: Navigation): void | Promise<void> {
 		named = aim(tileOf(move.room));
 		if (!document.querySelector('.tile')) kind = 'step';
 	} else if (move.kind === 'across') {
-		const way = heading(move.from, move.to, arrangementFor(window.innerWidth, window.innerHeight));
+		const way = heading(move.from, move.to);
 		root.style.setProperty('--travel-x', `${Math.round(way.x * FAR)}px`);
 		root.style.setProperty('--travel-y', `${Math.round(way.y * FAR)}px`);
 	} else if (move.kind === 'deeper' || move.kind === 'shallower') {

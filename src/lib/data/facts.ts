@@ -5,7 +5,7 @@ import { isOpen } from './polls.ts';
 import { count, timeAgo } from './text.ts';
 import type { Db, Me } from './types.ts';
 
-/** A few lines on what is going on in a room, for the floor's panel. No previews: counts and the latest thing. */
+/** A few lines on what is going on in a room, for the card of a room picked on Home. No previews: counts and the latest thing. */
 export function roomFacts(room: RoomId, db: Db, me: Me | null, now: number): string[] {
 	switch (room) {
 		case 'chat': {

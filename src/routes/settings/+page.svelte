@@ -1,0 +1,347 @@
+<script lang="ts">
+	import { access } from '#lib/atproto/access.svelte.ts';
+	import { account } from '#lib/atproto/account.svelte.ts';
+	import { client } from '#lib/clients/client.svelte.ts';
+	import ClientChooser from '#lib/clients/ClientChooser.svelte';
+	import { isClient } from '#lib/clients/clients.ts';
+	import { declaration } from '#lib/clients/declaration.svelte.ts';
+	import { declares, describeEntry, splits } from '#lib/clients/declaration.ts';
+	import { settings } from '#lib/settings/settings.svelte.ts';
+	import { SITE_NAME } from '#lib/site.ts';
+	import Appearance from '#lib/ui/Appearance.svelte';
+	import { thumb } from '#lib/ui/motion.ts';
+
+	/**
+	 * Everything a person can choose on the site, in one place: whether other
+	 * members see where they are, how the site looks, and where Bluesky links
+	 * open. And where all of that is kept: in this browser, and, once they
+	 * sign in, in a private space in their own account, so that every device
+	 * they sign in on shares it (src/lib/settings).
+	 */
+
+	const now = $derived(access());
+	const member = $derived(now.kind === 'member');
+
+	/** An app picked here that their declaration doesn't name yet: what Publish would publish. */
+	const toPublish = $derived(
+		client.picked && isClient(client.picked) && !declares(declaration.record, client.picked)
+			? client.picked
+			: null
+	);
+	/** Whether something picked here (an app, or asking) overrides what their declaration says. */
+	const differs = $derived(
+		client.picked !== null && client.declared !== null && client.picked !== client.declared.waypoint
+	);
+
+	const PRESENCE = [
+		{ id: 'shown', name: 'Shown' },
+		{ id: 'hidden', name: 'Hidden' }
+	] as const;
+</script>
+
+<svelte:head>
+	<title>Settings · {SITE_NAME}</title>
+</svelte:head>
+
+<div class="page">
+	<section class="intro">
+		<p class="kicker mono">Yours</p>
+		<h1 class="display">Settings</h1>
+		<p class="lede">
+			{#if settings.inAccount}
+				Kept in your own account, so every device you sign in on shares them.
+			{:else if account.status === 'in'}
+				Kept in this browser for now.
+			{:else}
+				Kept in this browser. Sign in and they follow you to every device you sign in on.
+			{/if}
+		</p>
+	</section>
+
+	<section class="card" aria-labelledby="presence-title">
+		<h2 id="presence-title">Who sees where you are</h2>
+		{#if member}
+			<div
+				class="presence switch"
+				role="group"
+				aria-label="Where you are, to other members"
+				{@attach thumb}
+			>
+				{#each PRESENCE as p (p.id)}
+					<button
+						class="btn"
+						data-size="small"
+						type="button"
+						aria-pressed={settings.presence === p.id}
+						disabled={!settings.known}
+						onclick={() => settings.set({ presence: p.id })}
+					>
+						{p.name}
+					</button>
+				{/each}
+			</div>
+			{#if !settings.known}
+				<p class="small muted">Reading your settings…</p>
+			{:else if settings.presence === 'shown'}
+				<p>
+					Other members see your disc in the room you’re in, or in the halls between rooms, while
+					you have the site open.
+				</p>
+			{:else}
+				<p>
+					Nobody sees where you are. The site stops saying which room you’re in, and takes back what
+					it last said. You still see yourself on Home, faded, with a dashed edge.
+				</p>
+			{/if}
+			<p class="small muted">
+				Hiding where you are doesn’t hide what you do: a line in the chat or a stroke on the
+				whiteboard still shows who made it, and when.
+			</p>
+		{:else}
+			<p>
+				Only members of the group see who is around, and each member chooses whether they are seen.
+				Once you’re a member, this is where you choose.
+			</p>
+		{/if}
+	</section>
+
+	<section class="card" aria-labelledby="look-title">
+		<h2 id="look-title">Appearance</h2>
+		<Appearance />
+	</section>
+
+	<section class="card" aria-labelledby="links-title">
+		<h2 id="links-title">Bluesky links</h2>
+		{#if client.asking}
+			<p>
+				Pressing a link to a Bluesky profile or post asks which app to open it in, with a short list
+				beside the link.
+			</p>
+		{:else}
+			<p>
+				Links to Bluesky profiles and posts open in <strong>{client.name}</strong>{client.following
+					? ', as your Aturi declaration says'
+					: ''}.
+			</p>
+		{/if}
+		<div class="row">
+			<button class="btn" data-size="small" type="button" popovertarget="settings-client">
+				{client.asking ? 'Choose an app' : 'Choose another app'}
+			</button>
+		</div>
+		<ClientChooser id="settings-client" />
+
+		{#if account.status === 'in'}
+			<div class="declared">
+				<h3 id="declared-title">Your Aturi declaration</h3>
+				{#if declaration.status === 'reading'}
+					<p class="small muted">Reading it from your account…</p>
+				{:else if declaration.status === 'error'}
+					<p class="small muted">It couldn’t be read just now.</p>
+				{:else if declaration.entry}
+					<p>
+						You’ve declared <strong>{describeEntry(declaration.entry)}</strong> for Bluesky links.
+					</p>
+				{:else}
+					<p>You haven’t declared an app for Bluesky links.</p>
+				{/if}
+				<p class="small muted">
+					A declaration is a public record in your account that names the app you open links in.
+					Aturi reads it, and so can any other app. This site follows it whenever you haven’t picked
+					an app here.
+				</p>
+
+				{#if declaration.status === 'read' && toPublish}
+					<div class="row">
+						<button
+							class="btn"
+							data-kind="primary"
+							data-size="small"
+							type="button"
+							disabled={declaration.publishing === 'publishing' || account.busy}
+							onclick={() => declaration.publish(toPublish)}
+						>
+							{#if declaration.publishing === 'publishing'}
+								Publishing…
+							{:else if account.declaring === 'no'}
+								Allow at {account.server ?? 'your server'} and publish {client.name}
+							{:else}
+								Publish {client.name} as your declaration
+							{/if}
+						</button>
+						{#if differs}
+							<button
+								class="btn"
+								data-size="small"
+								type="button"
+								onclick={() => settings.set({ blueskyClient: null })}
+							>
+								Follow my declaration here
+							</button>
+						{/if}
+					</div>
+					<p class="small muted">
+						{#if declaration.record}
+							Publishing rewrites that public record. It replaces what it says for Bluesky links{splits(
+								declaration.entry
+							)
+								? ', including your separate choices for phones and computers'
+								: ''}, and leaves anything else in it as it is.
+						{:else}
+							Publishing creates that public record in your account.
+						{/if}
+						{#if account.declaring === 'no'}
+							Your server will ask you first to let this site write that one record.
+						{/if}
+					</p>
+				{:else if differs}
+					<div class="row">
+						<button
+							class="btn"
+							data-size="small"
+							type="button"
+							onclick={() => settings.set({ blueskyClient: null })}
+						>
+							Follow my declaration here
+						</button>
+					</div>
+				{/if}
+
+				{#if declaration.publishing === 'published'}
+					<p class="small" role="status">
+						Published. Apps that read declarations will open your links there.
+					</p>
+				{:else if declaration.publishing === 'failed'}
+					<p class="small" role="alert">
+						It couldn’t be published just now. Try again in a moment.
+					</p>
+				{/if}
+				<p class="small">
+					{#if declaration.record}
+						<a href="https://aturi.to/account#clients" rel="noopener noreferrer">
+							Change it on Aturi
+						</a>, where you can also pick apps for phones and computers apart, or take it down.
+					{:else}
+						You can also make one on
+						<a href="https://aturi.to/account#clients" rel="noopener noreferrer">Aturi</a>, where
+						you can pick apps for phones and computers apart.
+					{/if}
+				</p>
+			</div>
+		{/if}
+	</section>
+
+	<section class="card" aria-labelledby="kept-title">
+		<h2 id="kept-title">Where these are kept</h2>
+		{#if account.status !== 'in'}
+			<p>
+				In this browser only. Signed in, they’re kept in a private space in your own account as
+				well, and every device you sign in on shares them.
+			</p>
+			<div class="row">
+				<button class="btn" data-size="small" type="button" popovertarget="site-who">
+					Sign in
+				</button>
+			</div>
+		{:else if settings.sync === 'reading'}
+			<p class="muted">Reading them from your account…</p>
+		{:else if settings.inAccount}
+			<p>
+				In a private space in your own account, at your host, and in this browser. Change something
+				here and your other devices take it up the next time you look at them.
+			</p>
+			<p class="small muted">
+				Only you, and apps you let in, can read that space. Your host keeps it as it keeps the rest
+				of your account: private, but not encrypted. Choices you haven’t made aren’t written down,
+				and nothing is written until you change something.
+			</p>
+		{:else if settings.sync === 'denied'}
+			<p>
+				In this browser for now. You signed in before the site could keep settings in your account.
+				Sign in again to let it.
+			</p>
+			<div class="row">
+				<button
+					class="btn"
+					data-size="small"
+					type="button"
+					disabled={account.busy}
+					onclick={() => account.signIn(account.handle ?? account.did ?? '')}
+				>
+					Sign in again
+				</button>
+			</div>
+		{:else if settings.sync === 'unsupported'}
+			<p>
+				In this browser. Your host doesn’t keep private spaces yet, so they can’t go in your
+				account.
+			</p>
+		{:else}
+			<p>
+				In this browser for now: your account couldn’t be reached just now. What you change holds
+				here, and goes to your account once it can be reached.
+			</p>
+		{/if}
+	</section>
+</div>
+
+<style>
+	.page {
+		display: grid;
+		gap: 20px;
+		width: min(720px, calc(100% - 2 * var(--page-edge)));
+		margin: 0 auto;
+		padding: calc(40px + var(--inset-top)) 0 calc(64px + var(--dock-space));
+	}
+
+	.intro {
+		display: grid;
+		gap: 6px;
+	}
+
+	.kicker {
+		font-size: calc(0.8rem * var(--mono-scale));
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+		color: var(--text-tertiary);
+	}
+
+	h1 {
+		font-size: 2.4rem;
+	}
+
+	.lede {
+		font-size: 1.1rem;
+	}
+
+	.card {
+		display: grid;
+		gap: 12px;
+		padding: 20px;
+	}
+
+	h2 {
+		font-size: 1.15rem;
+	}
+
+	.presence {
+		display: grid;
+		grid-template-columns: repeat(2, 1fr);
+		gap: 4px;
+		max-width: 280px;
+	}
+
+	.row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+
+	.declared {
+		display: grid;
+		gap: 10px;
+		margin-top: 8px;
+		padding-top: 16px;
+		border-top: 1px solid var(--border-subtle);
+	}
+</style>

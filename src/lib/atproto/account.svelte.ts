@@ -14,8 +14,8 @@ import type { BrowserOAuthClient, OAuthSession } from '@atproto/oauth-client-bro
 import { goto } from '$app/navigation';
 import { profiles, wantProfiles } from '#lib/directory/profiles.svelte.ts';
 import { CALLBACK_PATH, isLoopback, webClientMetadata } from './client-metadata.ts';
-import { ALL_SCOPE, POST_SCOPE, SCOPE } from './config.ts';
-import { grantsPosting } from './scope.ts';
+import { ALL_SCOPE, DECLARE_SCOPES, POST_SCOPE, POST_SCOPES, SCOPE, SCOPES } from './config.ts';
+import { grantsDeclaring, grantsPosting } from './scope.ts';
 
 /** This browser's signed-in account, and the permissions asked for when it signed in. */
 const KEY = 'simcluster:account';
@@ -31,17 +31,19 @@ type Kept = { did: string; scope: string };
 
 /**
  * Set while this tab is away at the person's server having asked for
- * posting (signing in with it, or allowing it later), so that the page
- * knows what it asked for when it comes back. In this tab
- * only: it lasts the trip there and back, and no longer.
+ * posting (signing in with it, or allowing it later), or for publishing
+ * their Aturi declaration, so that the page knows what it asked for when it
+ * comes back. In this tab only: it lasts the trip there and back, and no
+ * longer.
  */
 const ASKING_POST = 'simcluster:asking-post';
+const ASKING_DECLARE = 'simcluster:asking-declare';
 
-function asking(set?: boolean): boolean {
+function asking(key: string, set?: boolean): boolean {
 	try {
-		if (set === true) sessionStorage.setItem(ASKING_POST, '1');
-		else if (set === false) sessionStorage.removeItem(ASKING_POST);
-		return sessionStorage.getItem(ASKING_POST) === '1';
+		if (set === true) sessionStorage.setItem(key, '1');
+		else if (set === false) sessionStorage.removeItem(key);
+		return sessionStorage.getItem(key) === '1';
 	} catch {
 		return false;
 	}
@@ -128,6 +130,8 @@ class Account {
 	session = $state.raw<OAuthSession | null>(null);
 	/** Whether this sign-in may post to Bluesky, and edit and delete posts. */
 	posting = $state<Posting>('unknown');
+	/** Whether this sign-in may publish the person's Aturi declaration (src/lib/clients/declaration.svelte.ts). */
+	declaring = $state<Posting>('unknown');
 	/** True once a sign-in has just finished here, until the page has said where they stand (src/lib/ui/Arrival.svelte). */
 	arrived = $state(false);
 
@@ -191,8 +195,10 @@ class Account {
 		this.#started = true;
 		const kept = readKept();
 		const returning = location.pathname === CALLBACK_PATH;
-		const askedToPost = returning && asking();
-		asking(false);
+		const askedToPost = returning && asking(ASKING_POST);
+		const askedToDeclare = returning && asking(ASKING_DECLARE);
+		asking(ASKING_POST, false);
+		asking(ASKING_DECLARE, false);
 		if (!this.mode || (!kept && !returning)) {
 			this.status = 'out';
 			if (returning) await goto('/', { replaceState: true });
@@ -203,7 +209,7 @@ class Account {
 			const result = await client.init();
 			if (result) {
 				const scope = result.state === undefined ? (kept?.scope ?? '') : SCOPE;
-				this.#use(result.session, scope, askedToPost);
+				this.#use(result.session, scope, { post: askedToPost, declare: askedToDeclare });
 				if (result.state !== undefined) {
 					this.arrived = true;
 					await goto(backTo(result.state), { replaceState: true });
@@ -223,13 +229,14 @@ class Account {
 		}
 	}
 
-	#use(session: OAuthSession, scope: string, askedToPost = false) {
+	#use(session: OAuthSession, scope: string, asked = { post: false, declare: false }) {
 		this.session = session;
 		this.did = session.did;
 		this.status = 'in';
 		this.error = null;
 		this.stale = scope !== SCOPE;
 		this.posting = 'unknown';
+		this.declaring = 'unknown';
 		writeKept({ did: session.did, scope });
 		wantProfiles([session.did]);
 		// What the server granted, as it said when it signed them in.
@@ -237,7 +244,8 @@ class Account {
 			(info) => {
 				if (this.session !== session) return;
 				// Just back from allowing it: if the scope reads as no, let the server decide.
-				this.posting = grantsPosting(info.scope) ? 'yes' : askedToPost ? 'unknown' : 'no';
+				this.posting = grantsPosting(info.scope) ? 'yes' : asked.post ? 'unknown' : 'no';
+				this.declaring = grantsDeclaring(info.scope) ? 'yes' : asked.declare ? 'unknown' : 'no';
 			},
 			() => {}
 		);
@@ -249,6 +257,7 @@ class Account {
 		this.status = 'out';
 		this.stale = false;
 		this.posting = 'unknown';
+		this.declaring = 'unknown';
 		this.arrived = false;
 		writeKept(null);
 	}
@@ -291,7 +300,7 @@ class Account {
 	 * for that the first time they post from it.
 	 */
 	signIn(input: string, options: { posting?: boolean } = {}) {
-		asking(!!options.posting);
+		asking(ASKING_POST, !!options.posting);
 		if (!options.posting) return this.#go(cleanHandle(input), {});
 		return this.#go(cleanHandle(input), { scope: POST_SCOPE });
 	}
@@ -313,13 +322,43 @@ class Account {
 	allowPosting() {
 		const who = this.handle ?? this.did;
 		if (!who) return;
-		asking(true);
-		return this.#go(who, { scope: POST_SCOPE });
+		asking(ASKING_POST, true);
+		return this.#go(who, { scope: this.#scopeWith('post') });
+	}
+
+	/**
+	 * The same, to let the site publish the person's Aturi declaration: the
+	 * one public record saying which app they open Bluesky links in. They
+	 * come back to the page they were on.
+	 */
+	allowDeclaring() {
+		const who = this.handle ?? this.did;
+		if (!who) return;
+		asking(ASKING_DECLARE, true);
+		return this.#go(who, { scope: this.#scopeWith('declare') });
+	}
+
+	/**
+	 * What to ask for when allowing one more thing: everything signing in
+	 * asks for, what this sign-in already has, and the new thing. Asking
+	 * again without what it has would take that away.
+	 */
+	#scopeWith(more: 'post' | 'declare'): string {
+		return [
+			...SCOPES,
+			...(more === 'post' || this.posting === 'yes' ? POST_SCOPES : []),
+			...(more === 'declare' || this.declaring === 'yes' ? DECLARE_SCOPES : [])
+		].join(' ');
 	}
 
 	/** The server refused a post, edit or delete: this sign-in may not after all. */
 	cannotPost() {
 		this.posting = 'no';
+	}
+
+	/** The server refused to write the declaration: this sign-in may not after all. */
+	cannotDeclare() {
+		this.declaring = 'no';
 	}
 
 	async #go(input: string, options: { prompt?: 'create'; scope?: string }) {
@@ -343,7 +382,8 @@ class Account {
 				state: location.pathname + location.search
 			});
 		} catch (e) {
-			asking(false);
+			asking(ASKING_POST, false);
+			asking(ASKING_DECLARE, false);
 			// Back from the sign-in page with the browser's back button: nothing went wrong.
 			if (e instanceof Error && e.message === 'User navigated back') return;
 			console.warn('Sign-in', e);

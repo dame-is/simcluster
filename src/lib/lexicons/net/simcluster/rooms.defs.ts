@@ -13,8 +13,8 @@ import * as SimclusterNote from './note.defs.ts';
 import * as SimclusterPoll from './poll.defs.ts';
 import * as SimclusterBallot from './ballot.defs.ts';
 import * as SimclusterQuestion from './question.defs.ts';
-import * as SimclusterThread from './thread.defs.ts';
 import * as SimclusterScore from './score.defs.ts';
+import * as SimclusterThread from './thread.defs.ts';
 import * as SimclusterVote from './vote.defs.ts';
 
 const $nsid = 'net.simcluster.rooms';

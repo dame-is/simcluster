@@ -59,8 +59,8 @@ export const ROOMS = [
  *           rooms inside it are drawn in the other three (src/lib/rooms.ts).
  *           The feed, at the other end, takes an ink that neither the chat
  *           nor the arcade beside it wears. The polls take the chat's ink:
- *           the chat is across the hall, and every room that touches the
- *           polls, on either floor, wears another.
+ *           the feed, the arcade and the icebreakers round them all wear
+ *           others.
  *   accent  the ink that links, the focus ring and the grid lines take
  *   danger, live  the inks for "this deletes something" and "this is on"
  *   more    true for the high-contrast palette: stronger edges, no tints
@@ -397,6 +397,12 @@ export function tokens(palette, shade) {
 	set('--grid-alpha', String(fine));
 
 	set('--shadow-pop', `${tone.shadow} ${rgba(dark ? BLACK : text, dark ? 0.55 : 0.16)}`);
+	// What a tool that floats over the page casts: enough to lift it off whatever is under it.
+	set(
+		'--shadow-tool',
+		`0 1px 2px ${rgba(dark ? BLACK : text, dark ? 0.5 : 0.07)}, ` +
+			`0 4px 14px ${rgba(dark ? BLACK : text, dark ? 0.36 : 0.09)}`
+	);
 	set('color-scheme', shade);
 	return out;
 }

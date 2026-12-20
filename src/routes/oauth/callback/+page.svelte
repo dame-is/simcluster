@@ -20,7 +20,7 @@
 <div class="back">
 	{#if account.error}
 		<p role="alert">{account.error}</p>
-		<a class="btn" href={resolve('/')}>Back to the floor</a>
+		<a class="btn" href={resolve('/')}>Back home</a>
 	{:else}
 		<Loader label="Signing you in…" size={96} />
 	{/if}

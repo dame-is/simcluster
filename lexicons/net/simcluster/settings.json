@@ -1,0 +1,13 @@
+{
+	"lexicon": 1,
+	"id": "net.simcluster.settings",
+	"defs": {
+		"main": {
+			"type": "space",
+			"key": "literal:self",
+			"title": "simcluster settings",
+			"description": "A person's own settings for the simcluster site, so that every device they sign in on shares them. One per account: the person's own server holds it as a personal space, which only they, and apps they let in, can read.",
+			"collections": ["net.simcluster.preferences"]
+		}
+	}
+}

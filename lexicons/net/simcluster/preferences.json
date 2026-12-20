@@ -1,0 +1,51 @@
+{
+	"lexicon": 1,
+	"id": "net.simcluster.preferences",
+	"defs": {
+		"main": {
+			"type": "record",
+			"key": "literal:self",
+			"description": "What a person has chosen on the simcluster site. Every choice is optional: one that is missing has not been made, and the site's default applies.",
+			"record": {
+				"type": "object",
+				"required": ["updatedAt"],
+				"properties": {
+					"presence": {
+						"type": "string",
+						"maxLength": 32,
+						"knownValues": ["shown", "hidden"],
+						"description": "Whether other members see which room this person is in. Hidden: the site writes no presence record for them, and takes back any it wrote."
+					},
+					"theme": {
+						"type": "string",
+						"maxLength": 32,
+						"knownValues": ["system", "light", "dark"],
+						"description": "Light, dark, or whichever the device is showing."
+					},
+					"palette": {
+						"type": "string",
+						"maxLength": 64,
+						"knownValues": [
+							"triadic",
+							"complementary",
+							"analogous",
+							"mono",
+							"grayscale",
+							"contrast"
+						]
+					},
+					"blueskyClient": {
+						"type": "string",
+						"maxLength": 64,
+						"description": "The app links to Bluesky profiles and posts open in: an id from Aturi's catalog of Atmosphere apps (@aturi.to/waypoints), or 'ask' to be asked each time. Missing: nothing picked here, so the person's to.aturi.client.declaration decides, or the site asks.",
+						"knownValues": ["ask"]
+					},
+					"updatedAt": {
+						"type": "string",
+						"format": "datetime"
+					}
+				}
+			}
+		}
+	}
+}

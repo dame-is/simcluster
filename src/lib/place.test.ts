@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { PROMPTS, promptOfDay } from './data/prompts.ts';
-import { FLOOR_NAME, placeFor } from './place.ts';
+import { HOME_NAME, placeFor } from './place.ts';
 
 const NOW = Date.UTC(2026, 11, 20, 12);
 
 describe('placeFor', () => {
-	it('puts nothing above the floor', () => {
-		expect(placeFor('/')).toEqual({ room: null, name: FLOOR_NAME, up: null });
+	it('puts nothing above Home', () => {
+		expect(placeFor('/')).toEqual({ room: null, name: HOME_NAME, up: null });
 	});
 
-	it('puts the floor above every room', () => {
+	it('puts Home above every room', () => {
 		for (const path of [
 			'/chat',
 			'/forum',
@@ -25,17 +25,22 @@ describe('placeFor', () => {
 			const place = placeFor(path);
 			expect(place.room?.path, path).toBe(path);
 			expect(place.name).toBe(place.room?.name);
-			expect(place.up, path).toEqual({ href: '/', label: FLOOR_NAME });
+			expect(place.up, path).toEqual({ href: '/', label: HOME_NAME });
 		}
 	});
 
-	it('puts the floor above the pages that are not rooms', () => {
+	it('puts Home above the pages that are not rooms', () => {
 		expect(placeFor('/group')).toEqual({
 			room: null,
 			name: 'The group',
-			up: { href: '/', label: FLOOR_NAME }
+			up: { href: '/', label: HOME_NAME }
 		});
 		expect(placeFor('/about').name).toBe('About');
+		expect(placeFor('/settings')).toEqual({
+			room: null,
+			name: 'Settings',
+			up: { href: '/', label: HOME_NAME }
+		});
 		expect(placeFor('/oauth/callback').up?.href).toBe('/');
 	});
 
@@ -49,7 +54,7 @@ describe('placeFor', () => {
 			href: '/feed',
 			label: 'The feed'
 		});
-		expect(placeFor('/feed').up).toEqual({ href: '/', label: 'The floor' });
+		expect(placeFor('/feed').up).toEqual({ href: '/', label: 'Home' });
 		expect(placeFor('/arcade/circle').up).toEqual({ href: '/arcade', label: 'All games' });
 		expect(placeFor('/directory/someone.example').up).toEqual({
 			href: '/directory',
