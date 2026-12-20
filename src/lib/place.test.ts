@@ -17,7 +17,9 @@ describe('placeFor', () => {
 			'/lab',
 			'/arcade',
 			'/icebreakers',
-			'/directory'
+			'/directory',
+			'/whiteboard',
+			'/landmarks'
 		]) {
 			const place = placeFor(path);
 			expect(place.room?.path, path).toBe(path);
@@ -63,6 +65,31 @@ describe('placeFor', () => {
 
 	it('does not read the map’s picked account as a level down', () => {
 		expect(placeFor('/map', '?account=someone.example').up?.href).toBe('/');
+	});
+
+	it('puts a room inside a room under the room that holds it', () => {
+		const place = placeFor('/landmarks/top-chicken');
+		expect(place.room?.id).toBe('landmarks');
+		expect(place.sub?.id).toBe('top-chicken');
+		expect(place.name).toBe('Top Chicken');
+		expect(place.up).toEqual({ href: '/landmarks', label: 'Landmarks' });
+	});
+
+	it('goes up to a room inside a room from what is open in it', () => {
+		expect(placeFor('/landmarks/museum', '?piece=abc').up).toEqual({
+			href: '/landmarks/museum',
+			label: 'The museum'
+		});
+		expect(placeFor('/landmarks/museum', '?artist=someone.example').up?.href).toBe(
+			'/landmarks/museum'
+		);
+		expect(placeFor('/landmarks/bisk', '?site=pancakeart').up).toEqual({
+			href: '/landmarks/bisk',
+			label: 'All sites'
+		});
+		expect(placeFor('/landmarks/museum', '?gallery=1-2026-03').up?.href).toBe('/landmarks/museum');
+		expect(placeFor('/landmarks/museum', '?wing=2').up?.href).toBe('/landmarks');
+		expect(placeFor('/landmarks/museum/').name).toBe('Museum');
 	});
 
 	it('ignores a trailing slash', () => {

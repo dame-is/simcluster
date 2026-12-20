@@ -11,7 +11,8 @@
 
 	/**
 	 * A person's picture, or a disc with their initials in a colour of their
-	 * own when they have none (or ask not to be shown).
+	 * own when they have none (or ask not to be shown). On a card it is a
+	 * `photo`: squared off, the way one sits on an ID.
 	 *
 	 * Until it is known which, and while a picture is on its way, it is a
 	 * bone: `pending` says nothing is known about them yet. What arrives
@@ -23,6 +24,7 @@
 		src,
 		size = 40,
 		small = true,
+		shape = 'disc',
 		pending = false
 	}: {
 		did: string;
@@ -30,6 +32,7 @@
 		src?: string;
 		size?: number;
 		small?: boolean;
+		shape?: 'disc' | 'photo';
 		/** Whether their profile is still being read. */
 		pending?: boolean;
 	} = $props();
@@ -52,6 +55,7 @@
 
 <span
 	class="avatar"
+	data-shape={shape}
 	data-shows={pending ? undefined : picture ? 'picture' : 'initials'}
 	style:--size="{size}px"
 	style:--tint={inkColor(ink)}
@@ -82,9 +86,7 @@
 		-->
 		<i
 			class="bone"
-			data-shape="disc"
 			data-still={pending ? undefined : ''}
-			style:--bone-s="100%"
 			aria-hidden="true"
 			out:fade={{ duration: swap() }}
 		></i>
@@ -109,6 +111,18 @@
 
 	.avatar > * {
 		grid-area: 1 / 1;
+	}
+
+	.avatar[data-shape='photo'] {
+		border-radius: var(--radius-card);
+	}
+
+	/* The bone fills whatever shape the avatar is, which cuts it to that shape. */
+	.bone {
+		width: 100%;
+		height: 100%;
+		margin: 0;
+		border-radius: 0;
 	}
 
 	.avatar[data-shows='initials'] {

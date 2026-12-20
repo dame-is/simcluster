@@ -9,12 +9,11 @@
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { count } from '#lib/data/text.ts';
 	import { FLOOR_NAME, PAGES, placeFor } from '#lib/place.ts';
-	import { ROOMS } from '#lib/rooms.ts';
+	import { ROOMS, subColor, subroomsOf } from '#lib/rooms.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
 	import { busy } from './busy.svelte.ts';
 	import Disc from './Disc.svelte';
 	import { dock } from './dock.svelte.ts';
-	import FloorMark from './FloorMark.svelte';
 	import Lock from './Lock.svelte';
 	import Logo from './Logo.svelte';
 	import { display } from './screen.svelte.ts';
@@ -156,12 +155,10 @@
 				type="button"
 				popovertarget="site-go"
 				bind:this={placeButton}
-				style:--room={place.room?.color}
+				style:--room={place.sub ? subColor(place.sub) : place.room?.color}
 			>
 				{#if place.room}
 					<i class="swatch" aria-hidden="true"></i>
-				{:else if !place.up}
-					<FloorMark height={14} />
 				{/if}
 				<span class="place-name"><span class="sr-only">You are in </span>{place.name}</span>
 				<span class="sr-only">. Go somewhere else</span>
@@ -225,7 +222,7 @@
 					aria-current={place.up ? undefined : 'page'}
 					onclick={shut}
 				>
-					<span class="dest-mark"><FloorMark height={12} /></span>
+					<span class="dest-mark"></span>
 					<span class="dest-name">{FLOOR_NAME}</span>
 					{#if people.length}
 						<span class="dest-note mono">{count(people.length, 'person', 'people')} around</span>
@@ -254,6 +251,24 @@
 							<span class="dest-note mono">{inside} {room.doing}</span>
 						{/if}
 					</a>
+					{#if subroomsOf(room.id).length}
+						<ul class="inner" aria-label="Inside {room.name}">
+							{#each subroomsOf(room.id) as sub (sub.id)}
+								<li>
+									<a
+										class="dest"
+										href={resolve(sub.path)}
+										aria-current={place.sub?.id === sub.id ? 'page' : undefined}
+										style:--room={subColor(sub)}
+										onclick={shut}
+									>
+										<span class="dest-mark"><i class="swatch" aria-hidden="true"></i></span>
+										<span class="dest-name">{sub.name}</span>
+									</a>
+								</li>
+							{/each}
+						</ul>
+					{/if}
 				</li>
 			{/each}
 		</ul>
@@ -623,6 +638,24 @@
 		justify-items: center;
 	}
 
+	/* The rooms inside a room hang under it, on a rule that ties them to it. */
+	.inner {
+		margin: 2px 0 4px 20px;
+		padding-left: 6px;
+		border-left: 1.5px solid var(--border-medium);
+	}
+
+	.inner .dest {
+		min-height: 34px;
+		font-weight: 550;
+	}
+
+	.inner .swatch {
+		width: 9px;
+		height: 9px;
+		border-radius: 50%;
+	}
+
 	.dest-note {
 		display: inline-flex;
 		font-size: calc(0.82rem * var(--mono-scale));
@@ -903,6 +936,10 @@
 		.dest {
 			min-height: 48px;
 			font-size: 1.02rem;
+		}
+
+		.inner .dest {
+			min-height: 44px;
 		}
 
 		.look-fold {

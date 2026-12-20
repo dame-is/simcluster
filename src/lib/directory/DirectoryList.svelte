@@ -1,12 +1,13 @@
 <script lang="ts" module>
 	import { display } from '#lib/ui/screen.svelte.ts';
-	import MemberCard, { bones as cardBones } from './MemberCard.svelte';
+	import People, { bones as peopleBones } from './People.svelte';
 
 	export { bones };
 </script>
 
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { page } from '$app/state';
 	import { count } from '#lib/data/text.ts';
 	import DockTools from '#lib/ui/DockTools.svelte';
 	import { communityColor, longDate } from './load.ts';
@@ -22,6 +23,9 @@
 
 	/**
 	 * Everyone in the directory, narrowed by a search, a label or a community.
+	 * A community is one of the file's (A, B, C) or a finer one inside it, and
+	 * the address can name one (`?community=A4b`), which is how a card's
+	 * communities link here.
 	 *
 	 * In a wide window the search and the filters are a row over the list. On
 	 * a phone the page keeps only the search field, at the top where the
@@ -34,10 +38,30 @@
 	const uid = $props.id();
 	let field = $state<HTMLInputElement>();
 
+	// Read once, as the list opens: after that the buttons decide.
+	const asked = untrack(() => {
+		const name = page.url.searchParams.get('community') ?? '';
+		return directory.groups.has(name) ? name : '';
+	});
+
 	let query = $state('');
 	let tier = $state<Tier | 'all'>('all');
-	let community = $state('');
+	let community = $state(asked);
 	let order = $state<Order>('name');
+
+	/** The file's community a community sits in: A for A4b. */
+	function letterOf(name: string): string {
+		let at = directory.groups.get(name);
+		while (at?.parent) at = directory.groups.get(at.parent);
+		return at?.name ?? '';
+	}
+	const letter = $derived(letterOf(community));
+	// The finer communities inside the letter picked, each under the one it was found in.
+	const parts = $derived(
+		[...directory.groups.values()]
+			.filter((group) => group.level > 0 && letterOf(group.name) === letter)
+			.sort((a, b) => a.name.localeCompare(b.name))
+	);
 
 	const nameOf = (member: Member) => shown(profiles.get(member.did))?.displayName;
 	const list = $derived(
@@ -88,11 +112,7 @@
 		{/if}
 	</div>
 	<p class="tally mono"><i class="bone" style:--bone-w="min(100%, 30em)"></i></p>
-	<ul class="people">
-		{#each { length: display.phone ? 6 : 16 }, i (i)}
-			<li>{@render cardBones()}</li>
-		{/each}
-	</ul>
+	{@render peopleBones(display.phone ? 6 : 16)}
 {/snippet}
 
 {#snippet labels()}
@@ -122,21 +142,34 @@
 
 {#snippet communities()}
 	<div class="seg" role="group" aria-label="Community">
-		{#each directory.communities as letter (letter)}
+		{#each directory.communities as name (name)}
 			<button
 				class="btn letter"
 				data-size="small"
 				type="button"
-				aria-pressed={community === letter}
-				aria-label="Community {letter}"
-				title="Community {letter}, as drawn on the map"
-				style:--c={communityColor(directory, letter)}
-				onclick={() => (community = community === letter ? '' : letter)}
+				aria-pressed={letter === name}
+				aria-label="Community {name}"
+				title="Community {name}, as drawn on the map"
+				style:--c={communityColor(directory, name)}
+				onclick={() => (community = letter === name ? '' : name)}
 			>
-				<i aria-hidden="true"></i>{letter}
+				<i aria-hidden="true"></i>{name}
 			</button>
 		{/each}
 	</div>
+	{#if letter && parts.length}
+		<label class="part">
+			<span class="sr-only">Part of community {letter}</span>
+			<select class="field" bind:value={community}>
+				<option value={letter}>All of {letter}</option>
+				{#each parts as group (group.name)}
+					<option value={group.name}>
+						{group.level > 1 ? '\u00a0\u00a0\u00a0' : ''}{group.name} · {group.size}
+					</option>
+				{/each}
+			</select>
+		</label>
+	{/if}
 {/snippet}
 
 {#snippet ordering()}
@@ -144,6 +177,7 @@
 		<span class="sr-only">Order</span>
 		<select class="field" bind:value={order}>
 			<option value="name">Handle, A to Z</option>
+			<option value="number">Number</option>
 			<option value="mutuals">Most mutuals here</option>
 		</select>
 	</label>
@@ -255,11 +289,7 @@
 </p>
 
 {#if list.length}
-	<ul class="people">
-		{#each list as member (member.did)}
-			<li><MemberCard {directory} {member} /></li>
-		{/each}
-	</ul>
+	<People {directory} members={list} />
 {:else}
 	<p class="none">
 		Nobody here matches that. Handles are as they were when the list was read, so someone who has
@@ -320,8 +350,21 @@
 		margin-left: auto;
 	}
 
-	.order select {
+	.order select,
+	.part select {
 		width: auto;
+	}
+
+	/*
+	 * Every control in the row is one height. Left alone the compact buttons
+	 * are 32px, a select 40px and a text field 42px, since a field's height
+	 * comes from its line of type and its padding.
+	 */
+	.tools .btn,
+	.tools .field {
+		height: 40px;
+		min-height: 0;
+		padding-block: 0;
 	}
 
 	.tally {
@@ -342,18 +385,6 @@
 		cursor: pointer;
 		background: none;
 		border: 0;
-	}
-
-	.people {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(calc(var(--cell) * 6), 1fr));
-		gap: var(--u);
-	}
-
-	/* Rows far down the list are not laid out until they are near the window. */
-	.people li {
-		content-visibility: auto;
-		contain-intrinsic-size: auto calc(var(--cell) * 2 - var(--u));
 	}
 
 	.none {
@@ -383,7 +414,8 @@
 			margin-left: 0;
 		}
 
-		.order select {
+		.order select,
+		.part select {
 			width: 100%;
 		}
 

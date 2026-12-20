@@ -1,18 +1,20 @@
 <script lang="ts" module>
-	import MemberCard, { bones as cardBones } from './MemberCard.svelte';
+	import IdCard, { bones as cardBones } from './IdCard.svelte';
+	import People, { bones as peopleBones } from './People.svelte';
 
 	export { bones };
 </script>
 
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { prefersReducedMotion } from 'svelte/motion';
-	import { fade } from 'svelte/transition';
 	import { count, hostOf, safeUrl } from '#lib/data/text.ts';
+	import { crownsOf, holdsRecord, reigns } from '#lib/landmarks/crowns.svelte.ts';
+	import { fmt, shortDate } from '#lib/landmarks/format.ts';
+	import { loadPeople } from '#lib/landmarks/live.ts';
+	import type { Landmarked, PeopleFile } from '#lib/landmarks/people.ts';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
-	import Avatar from './Avatar.svelte';
-	import { communityColor, longDate } from './load.ts';
-	import { blueskyUrl, mutualsOf, TIER_NAME, type Directory, type Member } from './members.ts';
+	import { longDate } from './load.ts';
+	import { blueskyUrl, mutualsOf, type Directory, type Member } from './members.ts';
 	import {
 		asksForPrivacy,
 		profiles,
@@ -23,11 +25,13 @@
 	} from './profiles.svelte.ts';
 
 	/**
-	 * One account's page: who they are on Bluesky, read live, beside where
-	 * they sit in the cluster, read from the graph file.
+	 * One account's page: its card, with what the graph file says about it,
+	 * beside who they are on Bluesky, read live, and what the Landmarks know
+	 * of them, and then their mutuals here.
 	 *
-	 * The cluster's side is there as soon as the page is. Bluesky's side (the
-	 * name, the picture, the bio and the counts) is bones until it is read.
+	 * What the graph file says is there as soon as the page is. Bluesky's
+	 * side (the name and the picture on the card, the bio and the counts
+	 * beside it) is bones until it is read.
 	 */
 	let { directory, member }: { directory: Directory; member: Member } = $props();
 
@@ -50,6 +54,17 @@
 			.filter((link): link is { url: string; title: string | undefined } => !!link.url)
 	);
 
+	// What the Landmarks know of them: Top Chicken crowns (read live), pieces in the museum and BiskBot builds.
+	const chicken = $derived(crownsOf(member.did));
+	const crowned = $derived(reigns(member.did));
+	let people = $state<PeopleFile>();
+	loadPeople().then(
+		(file) => (people = file),
+		() => {}
+	);
+	const marks = $derived<Landmarked>(people?.accounts[member.did] ?? {});
+	const landmarked = $derived(!!chicken || !!marks.m || !!marks.b);
+
 	const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 	const since = $derived(
 		profile?.createdAt
@@ -60,96 +75,63 @@
 
 <!-- What stands in for a bio and the counts under it. -->
 {#snippet aboutBones()}
-	<p class="bio wait">
-		<i class="bone"></i>
-		<i class="bone" style:--bone-w="72%"></i>
-	</p>
-	<dl class="counts">
-		{#each [4.4, 4.6, 2.6, 8.6] as w, i (i)}
-			<div>
-				<dt><i class="bone" style:--bone-w="{w}em"></i></dt>
-				<dd class="mono"><i class="bone" style:--bone-w="2.4em"></i></dd>
-			</div>
-		{/each}
-	</dl>
+	<div class="read">
+		<p class="bio wait">
+			<i class="bone"></i>
+			<i class="bone" style:--bone-w="72%"></i>
+		</p>
+		<dl class="counts">
+			{#each [4.4, 4.6, 2.6, 8.6] as w, i (i)}
+				<div>
+					<dt><i class="bone" style:--bone-w="{w}em"></i></dt>
+					<dd class="mono"><i class="bone" style:--bone-w="2.4em"></i></dd>
+				</div>
+			{/each}
+		</dl>
+	</div>
 {/snippet}
 
 <!-- What stands in for the whole page when not even the list has been read. -->
 {#snippet bones()}
 	<div class="page">
-		<div class="card who">
-			<i class="bone" data-shape="disc" style:--bone-s="96px"></i>
-			<div class="id">
-				<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
-				<h2 class="display"><i class="bone" style:--bone-w="min(100%, 8em)"></i></h2>
-				<p class="handle mono"><i class="bone" style:--bone-w="min(100%, 13em)"></i></p>
-			</div>
-			<div class="about">{@render aboutBones()}</div>
+		<div class="front">{@render cardBones()}</div>
+
+		<div class="card about">
+			<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
+			<h3><i class="bone" style:--bone-w="6em"></i></h3>
+			{@render aboutBones()}
 			<div class="out">
 				<i class="bone" data-shape="block" style:--bone-w="10.5em"></i>
 				<i class="bone" data-shape="block" style:--bone-w="8.5em"></i>
 			</div>
 		</div>
 
-		<div class="card place">
-			<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
-			<h3><i class="bone" style:--bone-w="7em"></i></h3>
-			<dl class="facts">
-				{#each [[3, 5.5], [5.5, 2], [6.5, 4.5], [5, 7]] as [k, v], i (i)}
-					<div>
-						<dt><i class="bone" style:--bone-w="{k}em"></i></dt>
-						<dd><i class="bone" style:--bone-w="{v}em"></i></dd>
-					</div>
-				{/each}
-			</dl>
-			<p class="small">
-				<i class="bone"></i>
-				<i class="bone"></i>
-				<i class="bone" style:--bone-w="40%"></i>
-			</p>
-		</div>
+		<p class="small source">
+			<i class="bone"></i>
+			<i class="bone"></i>
+			<i class="bone" style:--bone-w="40%"></i>
+		</p>
 
 		<div class="mutuals">
 			<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
 			<h3><i class="bone" style:--bone-w="18em"></i></h3>
-			<ul class="people">
-				{#each { length: 6 }, i (i)}
-					<li>{@render cardBones()}</li>
-				{/each}
-			</ul>
+			{@render peopleBones(6)}
 		</div>
 	</div>
 {/snippet}
 
 <div class="page">
-	<article class="card who">
-		<Avatar did={member.did} {name} src={profile?.avatar} size={96} small={false} {pending} />
-		<div class="id">
-			{#if pending}
-				<!-- The handle is all that is known so far, so it is what a screen reader is given. -->
-				<h2 class="display">
-					<span class="sr-only">{member.handle}</span>
-					<i class="bone" style:--bone-w="min(100%, 8em)" aria-hidden="true"></i>
-				</h2>
-			{:else}
-				<h2 class="display" in:fade={{ duration: prefersReducedMotion.current ? 0 : 220 }}>
-					{name}
-				</h2>
-			{/if}
-			<p class="handle mono">
-				@{profile?.handle ?? member.handle}{#if profile?.pronouns}<span class="pronouns">
-						{profile.pronouns}
-					</span>{/if}
-			</p>
-			{#if profile && profile.handle !== member.handle}
-				<p class="small muted">
-					Listed here as @{member.handle}, the handle they had when the list was read.
-				</p>
-			{/if}
-		</div>
+	<div class="front"><IdCard {directory} {member} {profile} {name} {pending} /></div>
 
-		<div class="about">
-			<Skeleton ready={!pending} label="Reading their profile from Bluesky…" bones={aboutBones}>
+	<div class="card about">
+		<h3>On Bluesky</h3>
+		{#if profile && profile.handle !== member.handle}
+			<p class="small muted">
+				Listed here as @{member.handle}, the handle they had when the list was read.
+			</p>
+		{/if}
+		<Skeleton ready={!pending} label="Reading their profile from Bluesky…" bones={aboutBones}>
+			<div class="read">
 				{#if raw === undefined}
 					<p class="muted">
 						Their Bluesky profile didn't load.
@@ -190,8 +172,8 @@
 							</div>{/if}
 					</dl>
 				{/if}
-			</Skeleton>
-		</div>
+			</div>
+		</Skeleton>
 
 		<div class="out">
 			<a class="btn" data-kind="primary" href={blueskyUrl(member)} rel="noopener noreferrer">
@@ -200,7 +182,7 @@
 					<path d="M6 3h7v7M13 3 4 12" fill="none" stroke="currentColor" stroke-width="1.6" />
 				</svg>
 			</a>
-			<a class="btn" href={resolve(`/map?account=${encodeURIComponent(member.slug)}`)}>
+			<a class="btn" href={resolve(`/map?split=2&account=${encodeURIComponent(member.slug)}`)}>
 				Find on the map
 			</a>
 		</div>
@@ -220,54 +202,90 @@
 				</ul>
 			</div>
 		{/if}
-	</article>
 
-	<aside class="card place">
-		<h3>In the cluster</h3>
-		<dl class="facts">
-			<div>
-				<dt>Label</dt>
-				<dd>
-					<i class="tier" data-tier={member.tier} aria-hidden="true"></i>
-					{TIER_NAME[member.tier]}
-				</dd>
+		{#if landmarked}
+			<section class="links" aria-labelledby="landmarks-title">
+				<h3 id="landmarks-title">In the Landmarks</h3>
+				<dl class="facts">
+					{#if chicken}
+						<div>
+							<dt>Top Chicken</dt>
+							<dd>
+								<a href={resolve('/landmarks/top-chicken')}>
+									{chicken.crowns.length === 1 ? 'Once' : `${chicken.crowns.length} times`}{crowned
+										? ', reigning now'
+										: ''}
+								</a>
+							</dd>
+						</div>
+						<div>
+							<dt>Most-liked crown</dt>
+							<dd>
+								{fmt(chicken.best.likes)} likes, {shortDate(chicken.best.at)}{holdsRecord(
+									member.did
+								)
+									? ': the record'
+									: ''}
+							</dd>
+						</div>
+						<div>
+							<dt>{chicken.crowns.length === 1 ? 'Crowned' : 'Last crowned'}</dt>
+							<dd>{shortDate(chicken.last.at)}</dd>
+						</div>
+					{/if}
+					{#if marks.m}
+						<div>
+							<dt>In Norvid’s museum</dt>
+							<dd>
+								<a href={resolve(`/landmarks/museum?artist=${encodeURIComponent(member.did)}`)}>
+									{count(marks.m, 'piece')}
+								</a>
+							</dd>
+						</div>
+					{/if}
+					{#if marks.b}
+						<div>
+							<dt>Built by BiskBot</dt>
+							<dd>
+								<a href={resolve(`/landmarks/bisk?who=${encodeURIComponent(member.did)}`)}>
+									{count(marks.s ?? 0, 'site')}, {count(marks.b, 'build')}
+								</a>
+							</dd>
+						</div>
+					{/if}
+				</dl>
+				<p class="small muted">
+					Crowns from Top Chicken’s own posts{people
+						? `; pieces and builds as of ${shortDate(people.gathered)}`
+						: ''}.
+				</p>
+			</section>
+		{/if}
+
+		{#if member.facts.length}
+			<div class="links">
+				<h3>Where the account lives</h3>
+				<dl class="facts">
+					{#each member.facts as [label, value] (label)}
+						<div>
+							<dt>{label}</dt>
+							<dd>{value}</dd>
+						</div>
+					{/each}
+				</dl>
 			</div>
-			{#if member.community}
-				<div>
-					<dt>Community</dt>
-					<dd>
-						<i
-							class="dot"
-							style:--c={communityColor(directory, member.community)}
-							aria-hidden="true"
-						></i>
-						{member.community}
-					</dd>
-				</div>
-			{/if}
-			<div>
-				<dt>Mutuals here</dt>
-				<dd class="mono">{member.mutuals} of {directory.members.length - 1}</dd>
-			</div>
-			{#if member.hosting}
-				<div>
-					<dt>Hosted on</dt>
-					<dd>{member.hosting}</dd>
-				</div>
-			{/if}
-			{#each member.facts as [label, value] (label)}
-				<div>
-					<dt>{label}</dt>
-					<dd>{value}</dd>
-				</div>
-			{/each}
-		</dl>
-		<p class="small muted">
-			From the graph read on {longDate(directory.gathered)}. The label is given by the labeler
-			<a href="https://bsky.app/profile/mods.ver.ooo" rel="noopener noreferrer">mods.ver.ooo</a>;
-			the community is the one the map draws.
-		</p>
-	</aside>
+		{/if}
+	</div>
+
+	<p class="small muted source">
+		Drawn from the graph read on {longDate(directory.gathered)}. The label is the labeler
+		<a href="https://bsky.app/profile/mods.ver.ooo" rel="noopener noreferrer">mods.ver.ooo</a>’s.
+		The number is the account’s place in the saved list: the simcluster label first, then
+		simfriends, each in the order of an identifier that is in effect random. It is a serial, not a
+		rank, and it can change when the list is next read. The communities are the ones the
+		<a href={resolve('/map?split=2')}>map</a> finds from who is mutuals with whom. The finer ones are
+		less settled, and the map says how firm each is.
+	</p>
 
 	<section class="mutuals" aria-labelledby="mutuals-title">
 		<h3 id="mutuals-title">
@@ -278,11 +296,7 @@
 			{/if}
 		</h3>
 		{#if mutuals.length}
-			<ul class="people">
-				{#each listed as other (other.did)}
-					<li><MemberCard {directory} member={other} /></li>
-				{/each}
-			</ul>
+			<People {directory} members={listed} />
 			{#if mutuals.length > FIRST}
 				<button class="btn" data-size="small" type="button" onclick={() => (all = !all)}>
 					{all ? 'Show fewer' : `Show all ${mutuals.length}`}
@@ -297,46 +311,34 @@
 </div>
 
 <style>
+	/* The card and its small print on the left, who they are on Bluesky beside both, their mutuals under all of it. */
 	.page {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) calc(var(--cell) * 9);
-		gap: var(--cell);
+		grid-template-columns: minmax(0, 17fr) minmax(0, 10fr);
+		grid-template-areas:
+			'front about'
+			'source about'
+			'mutuals mutuals';
+		grid-template-rows: auto 1fr auto;
+		gap: 16px var(--cell);
 		align-items: start;
 	}
 
-	.who {
+	.front {
+		grid-area: front;
+	}
+
+	.about {
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr);
-		gap: 20px 24px;
-		padding: 24px;
+		grid-area: about;
+		gap: 16px;
+		padding: 20px;
 	}
 
-	.id {
-		align-self: center;
-		min-width: 0;
-	}
-
-	h2 {
-		font-size: clamp(1.5rem, 4vw, 2.1rem);
-		overflow-wrap: anywhere;
-	}
-
-	.handle {
-		margin-top: 6px;
-		font-size: calc(0.95rem * var(--mono-scale));
-		color: var(--text-secondary);
-		overflow-wrap: anywhere;
-	}
-
-	.pronouns {
-		margin-left: 10px;
-		color: var(--text-tertiary);
-	}
-
-	.about,
-	.out,
-	.links {
-		grid-column: 1 / -1;
+	/* What Bluesky says of them, spaced as the panel spaces everything else. */
+	.read {
+		display: grid;
+		gap: 16px;
 	}
 
 	.bio {
@@ -345,7 +347,6 @@
 		overflow-wrap: anywhere;
 	}
 
-	/* Bones for a bio: the spaces between them are not part of anyone's words. */
 	.bio.wait {
 		white-space: normal;
 	}
@@ -353,8 +354,7 @@
 	.counts {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 12px 32px;
-		margin-top: 16px;
+		gap: 12px 28px;
 	}
 
 	.counts dt {
@@ -396,22 +396,21 @@
 		color: var(--text-tertiary);
 	}
 
-	.place {
-		display: grid;
-		gap: 12px;
-		padding: 20px;
-	}
-
 	.facts {
 		display: grid;
+		margin-top: 4px;
 	}
 
 	.facts > div {
 		display: grid;
 		grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
 		gap: 12px;
-		padding: 8px 0;
-		border-top: 1px solid var(--border-subtle);
+		padding: 7px 0;
+		border-bottom: 1px solid var(--border-subtle);
+	}
+
+	.facts > div:last-child {
+		border-bottom: 0;
 	}
 
 	.facts dt {
@@ -420,50 +419,21 @@
 	}
 
 	.facts dd {
-		display: flex;
-		gap: 7px;
-		align-items: center;
 		font-size: 0.92rem;
 		font-weight: 600;
 		overflow-wrap: anywhere;
 	}
 
-	.facts dd.mono {
-		font-size: calc(0.92rem * var(--mono-scale));
-	}
-
-	.tier {
-		flex: none;
-		width: 9px;
-		height: 9px;
-		border: 1.5px solid var(--room);
-		border-radius: 1px;
-	}
-
-	.tier[data-tier='simcluster'] {
-		background: var(--room);
-	}
-
-	.dot {
-		flex: none;
-		width: 9px;
-		height: 9px;
-		background: var(--c);
-		border-radius: 50%;
+	.source {
+		grid-area: source;
 	}
 
 	.mutuals {
 		display: grid;
-		grid-column: 1 / -1;
+		grid-area: mutuals;
 		gap: 12px;
 		justify-items: start;
-	}
-
-	.people {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(calc(var(--cell) * 6), 1fr));
-		gap: var(--u);
-		width: 100%;
+		margin-top: var(--u);
 	}
 
 	.link {
@@ -480,10 +450,15 @@
 	@media (max-width: 900px) {
 		.page {
 			grid-template-columns: minmax(0, 1fr);
-			gap: 16px;
+			grid-template-areas:
+				'front'
+				'about'
+				'source'
+				'mutuals';
+			grid-template-rows: none;
 		}
 
-		.who {
+		.about {
 			padding: 16px;
 		}
 	}

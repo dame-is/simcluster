@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import type { Person } from '#lib/data/presence.svelte.ts';
-	import { CELL, type Cells, type Room } from '#lib/rooms.ts';
+	import { CELL, subColor, type Cells, type Room, type Subroom } from '#lib/rooms.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import Lock from '#lib/ui/Lock.svelte';
 
@@ -13,10 +13,14 @@
 	 * open room says so instead of how many are in it, since who is around
 	 * shows only to members.
 	 *
+	 * A room with rooms inside it draws them as doors in its middle, stacked
+	 * in a tall tile and side by side in a wide one, and each door goes
+	 * straight in.
+	 *
 	 * While it is still being found out who is looking (`pending`), a
 	 * members' room is drawn neither shut nor open: there is a bone where its
-	 * line will be, and its way in is faint. So a member coming back is never
-	 * shown locked doors that then open.
+	 * line will be, its way in is faint, and its doors wait. So a member
+	 * coming back is never shown locked doors that then open.
 	 */
 	let {
 		room,
@@ -26,6 +30,7 @@
 		locked = false,
 		unseen = false,
 		pending = false,
+		inner = [],
 		onpick,
 		onenter
 	}: {
@@ -36,6 +41,7 @@
 		locked?: boolean;
 		unseen?: boolean;
 		pending?: boolean;
+		inner?: Subroom[];
 		onpick: () => void;
 		onenter: () => void;
 	} = $props();
@@ -90,6 +96,18 @@
 			{/if}
 		</span>
 	</button>
+	{#if inner.length && !locked}
+		<ul class="inner" aria-label="Inside {room.name}">
+			{#each inner as sub (sub.id)}
+				<li>
+					<a class="door" href={resolve(sub.path)} style:--sub={subColor(sub)}>
+						<i aria-hidden="true"></i>
+						<span class="door-name">{sub.name}</span>
+					</a>
+				</li>
+			{/each}
+		</ul>
+	{/if}
 	{#if !shut}
 		<div class="who" aria-hidden="true">
 			{#each shown as person (person.key)}
@@ -220,6 +238,71 @@
 	.tile[data-locked] .enter:hover {
 		color: var(--on-room);
 		background: var(--room);
+	}
+
+	/* Doors to the rooms inside: under the name, clear of the discs and the way in. */
+	.inner {
+		position: absolute;
+		inset: 66px 12px 50px;
+		display: grid;
+		grid-auto-rows: minmax(0, 1fr);
+		gap: 6px;
+	}
+
+	@container (aspect-ratio > 1.4) {
+		.inner {
+			grid-auto-flow: column;
+			grid-auto-columns: minmax(0, 1fr);
+			grid-auto-rows: auto;
+		}
+	}
+
+	.inner li {
+		display: grid;
+		min-height: 0;
+	}
+
+	.door {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+		padding: 0 10px;
+		font-size: 14px;
+		font-weight: 700;
+		color: color-mix(in srgb, var(--sub) var(--name-mix), var(--text-primary));
+		text-decoration: none;
+		background: var(--bg-elevated);
+		border: 1.5px solid color-mix(in srgb, var(--sub) 55%, var(--tile-edge-base));
+		border-radius: var(--radius-control);
+	}
+
+	.door:hover {
+		color: var(--text-primary);
+		background: color-mix(in srgb, var(--sub) 14%, var(--bg-elevated));
+	}
+
+	.door i {
+		flex: none;
+		width: 9px;
+		height: 9px;
+		background: var(--sub);
+		border-radius: 50%;
+	}
+
+	.door-name {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	/* Side by side, each door has a third of the width, so its name gets as much of it as it can. */
+	@container (aspect-ratio > 1.4) {
+		.door {
+			gap: 6px;
+			padding: 0 8px;
+			font-size: 13px;
+		}
 	}
 
 	.who {

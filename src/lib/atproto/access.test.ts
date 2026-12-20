@@ -64,7 +64,7 @@ describe('access', () => {
 describe('gate', () => {
 	it('keeps the kept rooms shut to someone signed out, and to someone not in the group', () => {
 		fake.account.status = 'out';
-		for (const id of ['chat', 'forum', 'lab', 'arcade', 'icebreakers']) {
+		for (const id of ['chat', 'forum', 'lab', 'arcade', 'icebreakers', 'whiteboard']) {
 			expect(gate(room(id)).kind, id).toBe('out');
 			expect(locked(room(id)), id).toBe(true);
 		}

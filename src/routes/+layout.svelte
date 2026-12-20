@@ -8,6 +8,7 @@
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { roomForPath } from '#lib/rooms.ts';
+	import Arrival from '#lib/ui/Arrival.svelte';
 	import Header from '#lib/ui/Header.svelte';
 	import { dismissSplash } from '#lib/ui/splash.ts';
 	import type { LayoutProps } from './$types';
@@ -50,13 +51,13 @@
 		untrack(() => void store.connect(session, member));
 	});
 
-	// The shared rooms hear where this tab is, and look for news more often in the chat.
+	// The shared rooms hear where this tab is, and look for news more often in the chat and at the whiteboard.
 	$effect(() => {
 		const shared = store.shared;
 		const place = presence.place;
 		untrack(() => {
 			shared?.go(place);
-			shared?.quicken(place === 'chat');
+			shared?.quicken(place === 'chat' || place === 'whiteboard');
 		});
 	});
 </script>
@@ -69,6 +70,7 @@
 <main id="main" tabindex="-1">
 	{@render children()}
 </main>
+<Arrival />
 
 <style>
 	/* Each page leaves its own room for the dock: the floor and the rooms' paper run on under it. */

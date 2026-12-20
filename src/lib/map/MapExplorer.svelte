@@ -37,8 +37,9 @@
   closes the full screen once there is nothing left to undo.
 -->
 <script lang="ts" module>
+	import { groupColors, PALETTE } from '#lib/map/colors.ts';
 	import type { LinksMode } from '#lib/map/MapCanvas.svelte';
-	import { ancestorOf, MAX_SPLIT, type CommunityLevel } from '#lib/map/networkCommunities.ts';
+	import { ancestorOf, MAX_SPLIT } from '#lib/map/networkCommunities.ts';
 	import type { GraphFacetValue } from '#lib/map/networkGraph.ts';
 	import { EVEN_WEIGHTS, type KindWeights, type TieLines } from '#lib/map/networkInteractions.ts';
 
@@ -64,45 +65,15 @@
 	};
 
 	/**
-	 * The colours of a facet's values, from the palette's inks
-	 * (src/palettes.css), passed through as variables so they follow it:
+	 * The colours of a facet's values, from the palette's inks (colors.ts):
 	 * one each for up to four values, and the quiet grey for the value a
 	 * facet marks as its background.
 	 */
-	const PALETTE = ['var(--data-1)', 'var(--data-2)', 'var(--data-3)', 'var(--data-4)'];
 	const MUTED = 'var(--data-muted)';
 	const colorOfValue = (values: readonly GraphFacetValue[], value: number) =>
 		values[value].muted
 			? MUTED
 			: PALETTE[values.slice(0, value).filter((v) => !v.muted).length % PALETTE.length];
-	const colorOfCluster = (c: number) => PALETTE[c % PALETTE.length];
-
-	/**
-	 * Each community's colour on a level (`at`) of a stack of finer ones: the
-	 * colour of the file's community it sits in, darker or lighter for each of
-	 * its parts, so A's parts read as one family on the map. The parts are
-	 * shaded out of order (0, 2, 4…, then 1, 3, 5…), so two listed side by side,
-	 * often neighbours on the map too, are not two near-identical shades.
-	 */
-	function groupColors(levels: readonly CommunityLevel[], at: number): string[] {
-		const top = levels[at].clusters.map((_, c) => ancestorOf(levels, at, c, 0));
-		const count = new Map<number, number>();
-		const rank = top.map((t) => {
-			const r = count.get(t) ?? 0;
-			count.set(t, r + 1);
-			return r;
-		});
-		return top.map((t, c) => {
-			const base = colorOfCluster(t);
-			const k = count.get(t)!;
-			if (k < 2) return base;
-			const i = rank[c];
-			const step = i % 2 ? Math.ceil(k / 2) + (i - 1) / 2 : i / 2;
-			const shade = (2 * step) / (k - 1) - 1;
-			if (shade < 0) return `color-mix(in oklab, ${base}, black ${Math.round(-shade * 35)}%)`;
-			return shade > 0 ? `color-mix(in oklab, ${base}, white ${Math.round(shade * 45)}%)` : base;
-		});
-	}
 
 	/** How many times the address asks for the communities to be split: 0 (the file's own) to MAX_SPLIT. */
 	const splitLevel = (split: string) =>

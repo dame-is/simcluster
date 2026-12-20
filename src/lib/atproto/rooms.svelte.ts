@@ -19,11 +19,13 @@ import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { SpaceClient } from '@atproto/lex-space';
 import type { Cid } from '@atproto/lex-data';
 import { clock } from '#lib/data/clock.svelte.ts';
+import type { NoteColor, Stroke } from '#lib/data/types.ts';
 import * as net from '#lib/lexicons/net.ts';
 import { COLLECTIONS, ROOMS_SPACE } from './config.ts';
 import { nameOf } from './names.svelte.ts';
 import { missingScope, notAllowed } from './xrpc.ts';
 import {
+	check,
 	keyOf,
 	make,
 	presenceOf,
@@ -43,7 +45,7 @@ import {
  */
 export type RoomsStatus = 'opening' | 'live' | 'missing' | 'denied' | 'error';
 
-/** How often to ask what changed: in the chat, elsewhere. */
+/** How often to ask what changed: in the chat and at the whiteboard, elsewhere. */
 const FAST_MS = 5_000;
 const SLOW_MS = 20_000;
 /** The longest wait after failures. */
@@ -139,7 +141,7 @@ export class SharedRooms {
 		document.removeEventListener('visibilitychange', this.#onVisibility);
 	}
 
-	/** Ask more often while someone is in the chat. */
+	/** Ask more often while someone is in the chat or at the whiteboard. */
 	quicken(fast: boolean) {
 		if (fast === this.#fast) return;
 		this.#fast = fast;
@@ -420,6 +422,62 @@ export class SharedRooms {
 
 	answer(prompt: string, text: string) {
 		return this.#fire(make.answer(prompt, text), true);
+	}
+
+	/* ── The whiteboard ── */
+
+	/** Put strokes on the whiteboard, as one record. */
+	draw(strokes: readonly Stroke[]) {
+		return this.#fire(make.drawing(strokes));
+	}
+
+	/**
+	 * Take back this member's last stroke: out of the record it is in, or
+	 * the record with it when it was the only one there. Their records are
+	 * keyed by when this site made them, so the last key is the last drawn.
+	 * False when they have drawn nothing.
+	 */
+	unstroke(): boolean {
+		let last: { rkey: string; value: ReturnType<typeof net.simcluster.drawing.$parse> } | null =
+			null;
+		for (const rec of this.#recs.values()) {
+			if (rec.repo !== this.did || rec.collection !== COLLECTIONS.drawing) continue;
+			if (last && rec.rkey < last.rkey) continue;
+			const valid = check(rec);
+			if (valid?.kind === 'drawing') last = { rkey: rec.rkey, value: valid.value };
+		}
+		if (!last) return false;
+		const { strokes, createdAt } = last.value;
+		if (strokes.length > 1) {
+			void this.#send(make.redraw(last.rkey, strokes.slice(0, -1), createdAt), true);
+		} else {
+			void this.#remove(COLLECTIONS.drawing, last.rkey);
+		}
+		return true;
+	}
+
+	addNote(text: string, x: number, y: number, color: NoteColor) {
+		return this.#fire(make.note(text, x, y, color));
+	}
+
+	/** Move or change one of this member's notes. False when it is not one of theirs, or not here. */
+	editNote(rkey: string, change: { text?: string; x?: number; y?: number; color?: NoteColor }) {
+		const rec = this.#recs.get(keyOf(this.did, COLLECTIONS.note, rkey));
+		const valid = rec ? check(rec) : null;
+		if (valid?.kind !== 'note') return false;
+		const { text, x, y, color, createdAt } = valid.value;
+		const was = {
+			text,
+			x,
+			y,
+			color: (color ?? 'data-1') as NoteColor,
+			createdAt
+		};
+		return this.#fire(make.renote(rkey, { ...was, ...change }), true) !== null;
+	}
+
+	removeNote(rkey: string) {
+		void this.#remove(COLLECTIONS.note, rkey);
 	}
 
 	/** Let go of the last message. */
