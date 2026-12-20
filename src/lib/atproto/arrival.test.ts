@@ -109,9 +109,14 @@ describe('worthTelling', () => {
 	});
 
 	it('never opens for nothing, or while it is still finding out', () => {
-		for (const kind of ['wait', 'none', 'joined'] as const) {
+		for (const kind of ['wait', 'none'] as const) {
 			expect(worthTelling({ kind }, true, false)).toBe(false);
 		}
+	});
+
+	it('welcomes someone who has just joined, wherever they joined from', () => {
+		expect(worthTelling({ kind: 'joined' }, false, false)).toBe(true);
+		expect(worthTelling({ kind: 'joined' }, true, false)).toBe(true);
 	});
 
 	it('opens for someone already signed in only for what waits on them and was not put away', () => {

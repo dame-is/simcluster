@@ -1,6 +1,7 @@
 <script lang="ts" module>
 	import { display } from '#lib/ui/screen.svelte.ts';
 	import People, { bones as peopleBones } from './People.svelte';
+	import { directoryView, VIEWS } from './view.svelte.ts';
 
 	export { bones };
 </script>
@@ -9,17 +10,20 @@
 	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { account } from '#lib/atproto/account.svelte.ts';
+	import { group } from '#lib/atproto/group.svelte.ts';
 	import { client } from '#lib/clients/client.svelte.ts';
 	import { FOLLOW_FILTERS, keptBy, type FollowFilter } from '#lib/relations/read.ts';
 	import { relations } from '#lib/relations/relations.svelte.ts';
 	import { count } from '#lib/data/text.ts';
 	import DockTools from '#lib/ui/DockTools.svelte';
 	import { fades } from '#lib/ui/fades.ts';
+	import Joined from './Joined.svelte';
 	import { communityColor, longDate } from './load.ts';
 	import {
 		filterMembers,
 		TIER_NAME,
 		type Directory,
+		type JoinedFilter,
 		type Member,
 		type Order,
 		type Tier
@@ -37,6 +41,12 @@
 	 * keyboard leaves it in view. The dock has a button that goes to it from
 	 * anywhere down the list, and another that brings the filters up as a
 	 * sheet.
+	 *
+	 * Just over the list, beside the count, are three ways to lay it out:
+	 * cards, a list of fuller cards, or a ledger (view.svelte.ts remembers
+	 * which). A member of the group can also narrow it to the accounts that
+	 * have joined the group, or to those that haven't, since only a member
+	 * can read the group's member list.
 	 */
 	let { directory }: { directory: Directory } = $props();
 
@@ -54,10 +64,14 @@
 	let community = $state(asked);
 	let order = $state<Order>('name');
 	let follow = $state<FollowFilter>('all');
+	let joined = $state<JoinedFilter>('all');
 
 	const signedIn = $derived(account.status === 'in' && !!account.did);
 	/** The filter by follows only means something to someone signed in. */
 	const following = $derived(signedIn ? follow : 'all');
+	/** Who is in the group, for a member, who alone can read the list; otherwise null. */
+	const roster = $derived(group.roster);
+	const joining = $derived(roster ? joined : 'all');
 
 	/** The file's community a community sits in: A for A4b. */
 	function letterOf(name: string): string {
@@ -83,7 +97,7 @@
 	const list = $derived(
 		filterMembers(
 			directory.members,
-			{ query, tier, community, order, follow: following },
+			{ query, tier, community, order, follow: following, joined: joining, roster },
 			nameOf,
 			relationOf
 		)
@@ -130,6 +144,11 @@
 		return { counts, reading };
 	});
 
+	/** How many here have joined the group, and how many haven't, for a member to see. */
+	const joinedCount = $derived(
+		roster ? directory.members.filter((member) => roster.has(member.did)).length : 0
+	);
+
 	const tiers = $derived(
 		(['simcluster', 'simfriends'] as const).map((id) => ({
 			id,
@@ -137,11 +156,18 @@
 		}))
 	);
 	const narrowed = $derived(
-		query.trim() !== '' || tier !== 'all' || community !== '' || following !== 'all'
+		query.trim() !== '' ||
+			tier !== 'all' ||
+			community !== '' ||
+			following !== 'all' ||
+			joining !== 'all'
 	);
 	/** How many of the filters are narrowing the list, for the phone's button. */
 	const filtering = $derived(
-		(tier !== 'all' ? 1 : 0) + (community !== '' ? 1 : 0) + (following !== 'all' ? 1 : 0)
+		(tier !== 'all' ? 1 : 0) +
+			(community !== '' ? 1 : 0) +
+			(following !== 'all' ? 1 : 0) +
+			(joining !== 'all' ? 1 : 0)
 	);
 
 	function toFind() {
@@ -154,6 +180,7 @@
 		tier = 'all';
 		community = '';
 		follow = 'all';
+		joined = 'all';
 	}
 </script>
 
@@ -170,8 +197,81 @@
 			<i class="bone order" data-shape="block" style:--bone-w="11em"></i>
 		{/if}
 	</div>
-	<p class="tally mono"><i class="bone" style:--bone-w="min(100%, 30em)"></i></p>
-	{@render peopleBones(display.phone ? 6 : 16)}
+	<div class="tally-row mono">
+		<p class="tally"><i class="bone" style:--bone-w="min(100%, 30em)"></i></p>
+		<div class="ends">
+			<span class="pack"><i class="bone"></i></span>
+			<span class="views-bone"><i class="bone" data-shape="block"></i></span>
+		</div>
+	</div>
+	{@render peopleBones(display.phone ? 6 : 16, directoryView.current)}
+{/snippet}
+
+<!-- The three ways to lay the list out. -->
+{#snippet views()}
+	<div class="seg views" role="group" aria-label="Show as">
+		{#each VIEWS as v (v.id)}
+			<button
+				class="btn"
+				data-size="small"
+				type="button"
+				aria-pressed={directoryView.current === v.id}
+				title={v.title}
+				onclick={() => directoryView.set(v.id)}
+			>
+				<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+					{#if v.id === 'cards'}
+						<g fill="none" stroke="currentColor" stroke-width="1.5">
+							<rect x="2" y="2" width="5" height="5" rx="1" />
+							<rect x="9" y="2" width="5" height="5" rx="1" />
+							<rect x="2" y="9" width="5" height="5" rx="1" />
+							<rect x="9" y="9" width="5" height="5" rx="1" />
+						</g>
+					{:else if v.id === 'list'}
+						<g fill="none" stroke="currentColor" stroke-width="1.5">
+							<rect x="2" y="2.25" width="12" height="5" rx="1" />
+							<rect x="2" y="8.75" width="12" height="5" rx="1" />
+						</g>
+					{:else}
+						<path
+							d="M2 3.5h12M2 6.5h12M2 9.5h12M2 12.5h12"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.5"
+							stroke-linecap="round"
+						/>
+					{/if}
+				</svg>
+				{v.name}
+			</button>
+		{/each}
+	</div>
+{/snippet}
+
+<!-- For a member: whether they have joined the group. -->
+{#snippet membership()}
+	<div class="seg joined" role="group" aria-label="Whether they have joined the group">
+		<button
+			class="btn"
+			data-size="small"
+			type="button"
+			aria-pressed={joined === 'joined'}
+			title="Accounts on the group's member list"
+			onclick={() => (joined = joined === 'joined' ? 'all' : 'joined')}
+		>
+			<Joined size={12} />
+			Joined the group <span class="n mono">{joinedCount}</span>
+		</button>
+		<button
+			class="btn"
+			data-size="small"
+			type="button"
+			aria-pressed={joined === 'notJoined'}
+			onclick={() => (joined = joined === 'notJoined' ? 'all' : 'notJoined')}
+		>
+			Not joined <span class="n mono">{directory.members.length - joinedCount}</span>
+		</button>
+	</div>
 {/snippet}
 
 {#snippet labels()}
@@ -286,7 +386,12 @@
 		{@render labels()}
 		{#if directory.communities.length > 1}{@render communities()}{/if}
 		{@render ordering()}
-		{#if signedIn}{@render follows()}{/if}
+		{#if signedIn}
+			<div class="mine">
+				{#if roster}{@render membership()}{/if}
+				{@render follows()}
+			</div>
+		{/if}
 	{/if}
 </div>
 
@@ -354,6 +459,10 @@
 				<h3>Community, as drawn on the map</h3>
 				{@render communities()}
 			{/if}
+			{#if roster}
+				<h3>The group</h3>
+				{@render membership()}
+			{/if}
 			{#if signedIn}
 				<h3>You and them</h3>
 				{@render follows()}
@@ -404,13 +513,22 @@
 			{count(list.length, 'account')}, as labelled on {longDate(directory.gathered)}
 		{/if}
 	</p>
-	<a class="link pack" href={client.link(STARTER_PACK)} rel="noopener noreferrer">
-		Starter pack for everyone labelled simcluster
-	</a>
+	<div class="ends">
+		<a class="link pack" href={client.link(STARTER_PACK)} rel="noopener noreferrer">
+			Starter pack for everyone labelled simcluster
+		</a>
+		{@render views()}
+	</div>
 </div>
 
 {#if list.length}
-	<People {directory} members={list} />
+	<People
+		{directory}
+		members={list}
+		view={directoryView.current}
+		{order}
+		onorder={(by) => (order = by)}
+	/>
 {:else}
 	<p class="none">
 		Nobody here matches that. Handles are as they were when the list was read, so someone who has
@@ -476,9 +594,20 @@
 		width: auto;
 	}
 
-	/* For someone signed in, a row of its own under the others. */
-	.follows {
+	/*
+	 * For someone signed in, a row of its own under the others: the filter by
+	 * follows, and before it, for a member, the one by joining the group.
+	 */
+	.mine {
+		display: flex;
 		flex: 1 1 100%;
+		flex-wrap: wrap;
+		gap: var(--u);
+		align-items: center;
+	}
+
+	.follows,
+	.joined {
 		flex-wrap: wrap;
 	}
 
@@ -512,7 +641,10 @@
 		color: var(--text-tertiary);
 	}
 
-	/* The count, and the starter pack at the far end: under it where the window is too narrow. */
+	/*
+	 * The count, then the starter pack and the ways to lay the list out at the
+	 * far end: under it where the window is too narrow.
+	 */
 	.tally-row {
 		display: flex;
 		flex-wrap: wrap;
@@ -522,11 +654,43 @@
 		font-size: calc(0.86rem * var(--mono-scale));
 	}
 
+	/* The starter pack and the ways to lay out the list, at the right, and under the count together. */
+	.ends {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 24px;
+		align-items: center;
+		justify-content: flex-end;
+		margin-left: auto;
+	}
+
 	/* A cell high, like the count, so the cards stay on the lines when it drops under it. */
 	.pack {
 		display: inline-flex;
 		align-items: center;
 		min-height: var(--cell);
+	}
+
+	.views,
+	.views-bone {
+		display: flex;
+		align-items: center;
+		min-height: var(--cell);
+		font-family: var(--font-sans);
+		font-variation-settings: normal;
+	}
+
+	.views .btn {
+		gap: 6px;
+	}
+
+	.views-bone .bone {
+		--bone-w: 17em;
+		--bone-h: 32px;
+	}
+
+	.pack .bone {
+		--bone-w: 24em;
 	}
 
 	.link {
@@ -572,9 +736,43 @@
 			width: 100%;
 		}
 
-		.follows .btn {
+		.follows .btn,
+		.joined .btn {
 			flex: 1 1 auto;
 			padding-inline: 8px;
+		}
+
+		/* The starter pack on a line of its own, and the ways to lay out the list across the next. */
+		.ends {
+			flex: 1 1 100%;
+			justify-content: flex-start;
+			margin-left: 0;
+		}
+
+		/*
+		 * The buttons grow to a cell's height here, so they take a band two cells
+		 * high: near its top, with room under them before the list, which still
+		 * starts on one of the paper's lines.
+		 */
+		.views,
+		.views-bone {
+			flex: 1 1 100%;
+			align-items: flex-start;
+			height: calc(var(--cell) * 2);
+			padding-top: calc(var(--u) * 1.5);
+		}
+
+		.views .btn {
+			flex: 1 1 0;
+		}
+
+		.views-bone .bone {
+			--bone-w: 100%;
+			--bone-h: 40px;
+		}
+
+		.pack .bone {
+			--bone-w: 20em;
 		}
 
 		/* On the dock: a button with the look of the field it goes to, and one for the filters. */

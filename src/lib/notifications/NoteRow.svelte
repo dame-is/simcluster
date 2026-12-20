@@ -31,6 +31,7 @@
 		follow: 'follow',
 		reply: 'reply',
 		'also-reply': 'reply',
+		'reply-to-you': 'reply',
 		comment: 'reply',
 		'also-comment': 'reply',
 		mention: 'mention',

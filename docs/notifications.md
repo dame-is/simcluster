@@ -56,15 +56,17 @@ Nothing is fetched or written for these. Every member's browser already reads th
 
 About you, and counted on the bell:
 
-- replies in your threads, and later replies in threads you replied in
+- replies in your threads, replies to your replies, and later replies in threads you replied in
 - comments on your polls, and later comments where you commented
 - votes in your polls, and your poll, or one you voted in, closing, with how it came out
 - upvotes on your Lab projects
 - answers to your icebreaker questions, and the day your question comes up
 - someone beating your best score in an arcade game
-- your handle in the chat
+- your handle in the chat, or in a thread or a reply in the forum
 
-From around the group, listed but not counted: new threads, new polls and new Lab projects by other people.
+A forum reply that could be more than one of these counts as the one most about you: a mention, then a reply to your reply, then a reply in your thread. Each mention is a notification of its own, as in the chat. A notification about a reply opens the thread at that reply, opening whatever it is folded under.
+
+From around the group, listed but not counted: new threads, new polls and new Lab projects by other people. A new thread that mentions you is about you instead.
 
 Only the last 30 days are looked at, and at most 100 are kept. What several people did to one thing on one local day is one notification ("Ada and Bo voted in your poll"), as Bluesky does with likes.
 

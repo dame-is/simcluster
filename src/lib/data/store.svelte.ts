@@ -107,10 +107,13 @@ class Store {
 		return title && body ? (this.#live()?.startThread(title, body) ?? null) : null;
 	}
 
-	reply(thread: string, rawBody: string): string | null {
+	/** Reply in a thread: to the thread itself, or to the reply in it with id `parent`. */
+	reply(thread: string, rawBody: string, parent: string | null = null): string | null {
 		const body = cleanText(rawBody);
 		if (!body || !this.db.threads.some((t) => t.id === thread)) return null;
-		return this.#live()?.reply(thread, body) ?? null;
+		if (parent !== null && !this.db.replies.some((r) => r.id === parent && r.thread === thread))
+			return null;
+		return this.#live()?.reply(thread, body, parent) ?? null;
 	}
 
 	/* ── Polls ── */

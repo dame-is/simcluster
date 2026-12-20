@@ -7,6 +7,7 @@ import {
 	blockDepth,
 	blockFlow,
 	blockFlows,
+	blockFlowTitle,
 	blockLevelFor,
 	blocksOfView,
 	blocksProblem,
@@ -15,6 +16,7 @@ import {
 	insideShare,
 	MIN_BLOCK_GROUP,
 	ratioText,
+	blockStrength,
 	summarizeBlocks,
 	type BlockSummary,
 	type RawBlocks
@@ -269,4 +271,20 @@ test('the built-in sample carries blocks by community only, for groups of ten or
 			row.forEach((n, j) => assert.ok(n <= top.n[parent[i]][parent[j]], 'inside its parents'))
 		);
 	}
+});
+
+test('an arrow is as wide as before the arrows were shared with the day layer', () => {
+	// The map drew 0.9 + 1.1 × min(ratio, 6) pixels; it now draws 0.9 + 6.6 × strength.
+	for (const ratio of [0, 0.5, 1, 2.5, 6, 9]) {
+		assert.equal(
+			Number((0.9 + 6.6 * blockStrength(ratio)).toFixed(9)),
+			Number((0.9 + 1.1 * Math.min(ratio, 6)).toFixed(9))
+		);
+	}
+	const flow = { from: 0, to: 1, n: 7, by: 3, on: 4, list: 0, rate: 0.01, ratio: 2.14 };
+	assert.equal(blockFlowTitle(flow, ['A', 'B']), 'A blocks B: 2.1× the average rate, 7 blocks');
+	assert.equal(
+		blockFlowTitle({ ...flow, n: 1, ratio: 0.05 }, ['A', 'B']),
+		'A blocks B: under 0.1× the average rate, 1 block'
+	);
 });

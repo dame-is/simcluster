@@ -19,6 +19,11 @@
  * or that come twice, are dropped, and a single-answer poll keeps only the
  * first. Comments on a poll are replies that point at it, as replies in the
  * forum point at their thread.
+ *
+ * A reply in the forum can answer another reply in the same thread
+ * (`parent`). One that names a reply in another thread, or a comment on a
+ * poll, answers its thread instead. One whose parent is gone keeps naming
+ * it, so the forum can keep the replies under it together.
  */
 
 import * as net from '#lib/lexicons/net.ts';
@@ -344,7 +349,12 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 					at: when(valid.value.createdAt, now)
 				};
 				if (to?.collection === COLLECTIONS.thread) {
-					replies.push({ ...reply, thread: idOf(to.repo, to.rkey) });
+					const above = valid.value.parent ? parseUri(valid.value.parent) : null;
+					replies.push({
+						...reply,
+						thread: idOf(to.repo, to.rkey),
+						parent: above?.collection === COLLECTIONS.reply ? idOf(above.repo, above.rkey) : null
+					});
 				} else if (to?.collection === COLLECTIONS.poll) {
 					comments.push({ ...reply, poll: idOf(to.repo, to.rkey) });
 				}
@@ -501,6 +511,21 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 		poll.votes.push({ by: voter, picks, at: Math.min(at, now) });
 	}
 
+	// A reply answers a reply in its own thread, or else the thread. A parent not read at all may
+	// be one that is gone, and is kept; one that is a comment on a poll is not.
+	const threadOf = new Map(replies.map((r) => [r.id, r.thread] as const));
+	const commentIds = new Set(comments.map((c) => c.id));
+	for (const reply of replies) {
+		if (reply.parent === null) continue;
+		const where = threadOf.get(reply.parent);
+		if (
+			reply.parent === reply.id ||
+			commentIds.has(reply.parent) ||
+			(where && where !== reply.thread)
+		)
+			reply.parent = null;
+	}
+
 	// Comments on polls still here, and answers to members' questions still here.
 	const pollIds = new Set(polls.map((p) => p.id));
 	const questionIds = new Set(questions.map((q) => q.id));
@@ -603,17 +628,21 @@ export const make = {
 			createdAt: stamp(now)
 		}),
 
-	/** A reply to the thread with id `thread` (`repo/rkey`). */
-	reply: (thread: string, body: string, now = Date.now()) => {
+	/**
+	 * A reply in the thread with id `thread` (`repo/rkey`): to the thread
+	 * itself, or to the reply in it with id `parent`.
+	 */
+	reply: (thread: string, body: string, now = Date.now(), parent: string | null = null) => {
 		const uri = uriOfId(COLLECTIONS.thread, thread);
-		return uri
-			? fit(COLLECTIONS.reply, tid(now), {
-					$type: COLLECTIONS.reply,
-					thread: uri,
-					body,
-					createdAt: stamp(now)
-				})
-			: null;
+		const above = parent === null ? null : uriOfId(COLLECTIONS.reply, parent);
+		if (!uri || (parent !== null && !above)) return null;
+		return fit(COLLECTIONS.reply, tid(now), {
+			$type: COLLECTIONS.reply,
+			thread: uri,
+			...(above ? { parent: above } : {}),
+			body,
+			createdAt: stamp(now)
+		});
 	},
 
 	experiment: (title: string, about: string, url: string, now = Date.now()) =>

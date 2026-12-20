@@ -13,7 +13,7 @@ export type Arrival =
 	| { kind: 'wait' }
 	/** Nothing to tell: signed out, or a member who has confirmed. */
 	| { kind: 'none' }
-	/** They have just joined, or confirmed, from the screen itself. */
+	/** They have just joined, or confirmed, here: they are handed their card (src/lib/ui/Welcome.svelte). */
 	| { kind: 'joined' }
 	/** A member whose own side of the membership is not written yet. */
 	| { kind: 'confirm' }
@@ -31,7 +31,7 @@ export type Facts = {
 	policy: JoinPolicy | undefined;
 	/** The label the saved list gives the account: null for none, undefined until it has been read. */
 	tier: Tier | null | undefined;
-	/** Whether they joined or confirmed from the screen, this visit. */
+	/** Whether they joined or confirmed here, this visit, and have not been welcomed yet. */
 	joined: boolean;
 };
 
@@ -70,12 +70,13 @@ export function seenKey(arrival: Arrival, did: string): string | null {
 }
 
 /**
- * Whether to open the screen. Coming back from signing in, anything there is
- * to tell. Otherwise only what waits on them and has not been put away in
- * this browser.
+ * Whether to open the screen. Someone who has just joined is welcomed,
+ * wherever they joined from: the screen, a locked room, the Group page.
+ * Coming back from signing in, anything there is to tell. Otherwise only what
+ * waits on them and has not been put away in this browser.
  */
 export function worthTelling(arrival: Arrival, fresh: boolean, seen: boolean): boolean {
-	if (arrival.kind === 'wait' || arrival.kind === 'none' || arrival.kind === 'joined') return false;
-	if (fresh) return true;
+	if (arrival.kind === 'wait' || arrival.kind === 'none') return false;
+	if (arrival.kind === 'joined' || fresh) return true;
 	return (arrival.kind === 'invited' || arrival.kind === 'confirm') && !seen;
 }

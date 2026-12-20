@@ -7,10 +7,12 @@
  * Where the map's state is kept, and opening and closing its full screen.
  *
  * What is being looked at (the view, the layer, how finely its communities
- * are split, the account picked, the account it is compared with) is in the
- * query string, so a link reopens it, and a change replaces the address
- * rather than adding an entry: Back leaves the room in one step however much
- * was explored.
+ * are split, the account picked, the account it is compared with, the day
+ * on the day layer, the moment on the replay, and the kind of interaction
+ * on the day, live and replay layers)
+ * is in the query string, so a link reopens it, and a change replaces the
+ * address rather than adding an entry: Back leaves the room in one step
+ * however much was explored.
  *
  * The map is full screen while the address ends in `#graph`, so Back closes
  * it.
@@ -28,15 +30,33 @@ let opener: HTMLElement | null = null;
 /** The query a change still on its way is writing, so a second change made before it lands builds on it. */
 let intended: string | null = null;
 
-/** `split` is how many times the communities are split again: '' (the file's own), '1' or '2'. */
+/**
+ * `split` is how many times the communities are split again: '' (the
+ * file's own), '1' or '2'. `day` (YYYY-MM-DD, UTC) belongs to the day
+ * layer. `at` (`2026-12-19T14:05Z`, UTC) is the replay's playhead. `kind`
+ * (`likes`, `blocks`…, or '' for every kind) belongs to the day layer, and
+ * to the live and replay layers, which never offer `blocks`.
+ */
 export type GraphQuery = {
 	view: string;
 	layer: string;
 	split: string;
 	account: string;
 	with: string;
+	day: string;
+	kind: string;
+	at: string;
 };
-export const GRAPH_QUERY_KEYS = ['view', 'layer', 'split', 'account', 'with'] as const;
+export const GRAPH_QUERY_KEYS = [
+	'view',
+	'layer',
+	'split',
+	'account',
+	'with',
+	'day',
+	'kind',
+	'at'
+] as const;
 
 export const isGraphHash = (hash: string) => hash === HASH;
 
@@ -49,7 +69,10 @@ export function readGraphQuery(url: {
 		layer: get('layer'),
 		split: get('split'),
 		account: get('account'),
-		with: get('with')
+		with: get('with'),
+		day: get('day'),
+		kind: get('kind'),
+		at: get('at')
 	};
 }
 
