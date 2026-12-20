@@ -9,6 +9,7 @@
 	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { account } from '#lib/atproto/account.svelte.ts';
+	import { client } from '#lib/clients/client.svelte.ts';
 	import { FOLLOW_FILTERS, keptBy, type FollowFilter } from '#lib/relations/read.ts';
 	import { relations } from '#lib/relations/relations.svelte.ts';
 	import { count } from '#lib/data/text.ts';
@@ -94,6 +95,14 @@
 		const showing = untrack(() => list);
 		wantProfiles([...showing, ...directory.members].map((member) => member.did));
 	});
+
+	/**
+	 * The labeler's starter pack, for following everyone with the simcluster
+	 * label at once. In its own words it "follows the label" (228 accounts on
+	 * 20 December 2026), so it has nobody labelled simfriends. Apps have no
+	 * address for a starter pack, so client.link leaves it on bsky.app for now.
+	 */
+	const STARTER_PACK = 'https://bsky.app/starter-pack/mods.ver.ooo/3simcluster22';
 
 	const FOLLOW_WORDS: Record<FollowFilter, string> = {
 		all: 'Anyone',
@@ -367,17 +376,22 @@
 	</p>
 {/if}
 
-<p class="tally mono" role="status">
-	{#if narrowed}
-		{count(list.length, 'account')} of {directory.members.length}
-		{#if following !== 'all' && followCounts.reading}
-			<span>(still reading who follows whom: {followCounts.reading} to go)</span>
+<div class="tally-row mono">
+	<p class="tally" role="status">
+		{#if narrowed}
+			{count(list.length, 'account')} of {directory.members.length}
+			{#if following !== 'all' && followCounts.reading}
+				<span>(still reading who follows whom: {followCounts.reading} to go)</span>
+			{/if}
+			<button class="link" type="button" onclick={reset}>Show everyone</button>
+		{:else}
+			{count(list.length, 'account')}, as labelled on {longDate(directory.gathered)}
 		{/if}
-		<button class="link" type="button" onclick={reset}>Show everyone</button>
-	{:else}
-		{count(list.length, 'account')}, as labelled on {longDate(directory.gathered)}
-	{/if}
-</p>
+	</p>
+	<a class="link pack" href={client.link(STARTER_PACK)} rel="noopener noreferrer">
+		Starter pack for everyone labelled simcluster
+	</a>
+</div>
 
 {#if list.length}
 	<People {directory} members={list} />
@@ -480,6 +494,23 @@
 		height: var(--cell);
 		font-size: calc(0.86rem * var(--mono-scale));
 		color: var(--text-tertiary);
+	}
+
+	/* The count, and the starter pack at the far end: under it where the window is too narrow. */
+	.tally-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 24px;
+		align-items: center;
+		justify-content: space-between;
+		font-size: calc(0.86rem * var(--mono-scale));
+	}
+
+	/* A cell high, like the count, so the cards stay on the lines when it drops under it. */
+	.pack {
+		display: inline-flex;
+		align-items: center;
+		min-height: var(--cell);
 	}
 
 	.link {
