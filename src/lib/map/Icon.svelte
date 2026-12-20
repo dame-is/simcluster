@@ -37,6 +37,7 @@
 			{ path: 'M12 2v4M12 18v4M2 12h4M18 12h4' }
 		],
 		ban: [{ circle: [12, 12, 9] }, { path: 'M5.6 5.6l12.8 12.8' }],
+		tie: [{ path: 'M4 8.5h15M15.5 5l3.5 3.5-3.5 3.5M20 15.5H5M8.5 12 5 15.5 8.5 19' }],
 		info: [{ circle: [12, 12, 9] }, { path: 'M12 11v6M12 7.5v.5' }],
 		panel: [{ rect: [3, 4.5, 18, 15, 2] }, { path: 'M15 4.5v15' }]
 	} satisfies Record<string, Shape[]>;

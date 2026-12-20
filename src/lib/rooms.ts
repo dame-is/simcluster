@@ -122,15 +122,14 @@ export const ROOMS: Room[] = [
 ];
 
 /**
- * Rooms anyone may go into without signing in. None: every room is for the
- * group's members. For the rooms whose writing is kept in the group's rooms
- * space, that is enforced by the group's host, which lets nobody else read
- * the space. The Map and Directory are different: what they show comes from
- * public Bluesky data in static/graph/, which anyone can download, so
- * locking them only keeps them out of sight. To open either to visitors,
- * add it here. Listing a room that keeps writing here does nothing.
+ * Rooms anyone may go into, signed in or not: the Map and the Directory.
+ * What they show is built from public Bluesky data in static/graph/, not
+ * from the group's rooms space, so there is nothing in them to keep from
+ * visitors. Every other room is for members, and the group's host enforces
+ * that by letting nobody else read the space their writing is kept in.
+ * Listing a room that keeps writing here does nothing.
  */
-export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>([]);
+export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>(['map', 'directory']);
 
 /**
  * The floor for each arrangement: its size in cells, a clear cell all round

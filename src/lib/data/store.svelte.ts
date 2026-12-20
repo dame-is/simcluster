@@ -4,8 +4,8 @@
  * so they never need to know how that works.
  *
  * Only members get in. Until someone has signed in and the group has said
- * they are a member, there is nothing here: no rooms are open, nothing is
- * read, and every room shows as locked (src/lib/atproto/access.svelte.ts).
+ * they are a member, there is nothing here: nothing is read, and the rooms
+ * that keep things show as locked (src/lib/atproto/access.svelte.ts).
  */
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';

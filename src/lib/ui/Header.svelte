@@ -286,8 +286,8 @@
 			<p class="small">{memberLine}</p>
 		{:else if now.kind === 'outsider'}
 			<p class="small">
-				You’re not a member of {group.face?.displayName ?? 'the group'} yet, so the rooms are shut to
-				you.
+				You’re not a member of {group.face?.displayName ?? 'the group'} yet, so the members’ rooms are
+				shut to you.
 				{group.invites.length ? 'You have an invitation waiting.' : ''}
 			</p>
 		{:else if now.kind === 'unknown'}

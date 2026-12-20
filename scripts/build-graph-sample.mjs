@@ -23,8 +23,10 @@
  * (src/lib/map/networkGraph.ts).
  *
  * The sample's blocks layer is not in the snapshot: gather-graph-blocks.mjs
- * reads it from the network and writes it into the built file. Building
- * again keeps it for as long as the accounts are the same ones.
+ * reads it from the network and writes a summary of it, by community, into
+ * the built file. Building again keeps it for as long as the accounts,
+ * their links and their communities are the same, since those decide the
+ * groups it counts.
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -214,20 +216,24 @@ const sample = {
 	]
 };
 
-// Blocks index the accounts by position, so they carry over only onto the same accounts in the same order.
+// The blocks are counted by community, and the finer communities are found from the
+// links, so they carry over only onto the same accounts, links and communities.
+const groups = (file) =>
+	JSON.stringify([
+		file.nodes.map((n) => n.did),
+		file.links,
+		file.views.map((v) => [v.id, v.nodes, v.c, v.clusters])
+	]);
 let blocks = 'no blocks layer';
 if (existsSync(OUT)) {
 	const before = JSON.parse(readFileSync(OUT, 'utf8'));
-	if (
-		before.blocks &&
-		before.nodes.length === nodes.length &&
-		before.nodes.every((n, i) => n.did === nodes[i].did)
-	) {
+	if (before.blocks && groups(before) === groups(sample)) {
 		sample.blocks = before.blocks;
 		sample.notes.push(...before.notes.filter(([term]) => term === 'Blocks'));
 		blocks = 'blocks layer kept';
 	} else if (before.blocks) {
-		blocks = 'blocks layer dropped: the accounts changed, so run scripts/gather-graph-blocks.mjs';
+		blocks =
+			'blocks layer dropped: the accounts or their communities changed, so run scripts/gather-graph-blocks.mjs (with --cached to count the blocks already read)';
 	}
 }
 

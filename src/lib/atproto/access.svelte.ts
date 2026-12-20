@@ -1,12 +1,13 @@
 /**
- * Who gets in. The rooms are the group's, so the site asks two things of
- * everyone: are they signed in, and is the group's host saying they are a
- * member? Until both are yes, every room shows as locked, with what would
- * open it (src/lib/ui/Locked.svelte).
+ * Who gets in. The rooms that keep what people write are the group's, so
+ * for those the site asks two things: is this person signed in, and is the
+ * group's host saying they are a member? Until both are yes, those rooms
+ * show as locked, with what would open them (src/lib/ui/Locked.svelte).
+ * The Map and the Directory are open to everyone (OPEN_ROOMS in
+ * src/lib/rooms.ts).
  *
  * This is what the page shows, not what keeps the rooms private: the group's
- * host does that, by letting nobody but members read the rooms space. See
- * OPEN_ROOMS in src/lib/rooms.ts for the two rooms where that differs.
+ * host does that, by letting nobody but members read the rooms space.
  */
 
 import { store } from '#lib/data/store.svelte.ts';

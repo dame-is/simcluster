@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { access, locked } from '#lib/atproto/access.svelte.ts';
+	import { access, locked, openToAll } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
@@ -8,7 +8,7 @@
 	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { count } from '#lib/data/text.ts';
-	import { roomById, type Room } from '#lib/rooms.ts';
+	import { ROOMS, roomById, type Room } from '#lib/rooms.ts';
 	import { SITE_LINE, SITE_NAME } from '#lib/site.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import Lock from '#lib/ui/Lock.svelte';
@@ -48,14 +48,21 @@
 	const shut = $derived(room ? locked(room) : false);
 	const facts = $derived(room && !shut ? roomFacts(room.id, store.db, store.me, clock.now) : []);
 	const where = $derived(person ? (roomById(person.place) ?? null) : null);
+	// "Map and Directory", for telling visitors which rooms they can go into.
+	const openNames = new Intl.ListFormat('en', { type: 'conjunction' }).format(
+		ROOMS.filter(openToAll).map((r) => r.name)
+	);
+	// Who is around shows only to members, so an open room tells a visitor that it is open instead.
 	const status = $derived(
 		!room
 			? ''
 			: shut
 				? 'Members only'
-				: inside.length
-					? `${inside.length} ${room.doing}`
-					: 'Nobody here right now'
+				: now.kind !== 'member'
+					? 'Open to all'
+					: inside.length
+						? `${inside.length} ${room.doing}`
+						: 'Nobody here right now'
 	);
 </script>
 
@@ -121,7 +128,9 @@
 	</div>
 
 	{#if !shut}
-		{#if inside.length}
+		{#if now.kind !== 'member'}
+			<p class="muted small">Who is around shows only to members.</p>
+		{:else if inside.length}
 			<section>
 				<h3>Here now</h3>
 				<ul class="rows">
@@ -168,17 +177,15 @@
 			<h2 class="display">{SITE_NAME}</h2>
 		</div>
 		<p>{SITE_LINE}</p>
-		<p class="small muted">
-			Every room is private to members of {groupName}.
-			<a href={resolve('/about')}>What is the simcluster?</a>
-		</p>
 	{:else}
 		<SignIn line="Sign in with your Bluesky or Atmosphere handle to come into the simcluster." />
-		<p class="small muted">
-			Every room here is private to members of {groupName}.
-			<a href={resolve('/about')}>What is the simcluster?</a>
-		</p>
 	{/if}
+	<p class="small muted">
+		{openNames
+			? `${openNames} ${openNames.includes(' and ') ? 'are' : 'is'} open to anyone. The other rooms are for members of ${groupName}.`
+			: `Every room here is for members of ${groupName}.`}
+		<a href={resolve('/about')}>What is the simcluster?</a>
+	</p>
 {:else if now.kind !== 'member'}
 	<div class="head">
 		<h2 class="display">The floor</h2>
@@ -201,7 +208,7 @@
 	{:else}
 		<p>
 			You’re signed in as {account.handle ? `@${account.handle}` : account.name}, but you’re not a
-			member of {groupName} yet, so the rooms are shut to you.
+			member of {groupName} yet, so the members’ rooms are shut to you.
 		</p>
 		<div class="actions">
 			<a class="btn" data-kind="primary" href={resolve('/group')}>

@@ -297,6 +297,7 @@
 						people={people.filter((p) => p.place === room.id)}
 						picked={pickedRoom?.id === room.id}
 						locked={locked(room)}
+						unseen={outside}
 						onpick={() => pickRoom(room)}
 						onenter={() => enter(room)}
 					/>

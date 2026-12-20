@@ -586,53 +586,47 @@
 }
 
 /* ─── The blocks layer ───
-   The same map with blocks for lines, in the danger colour. For the account
-   picked or pointed at, a line says which way its block runs: solid for one
-   the account made, dashed for one made on it, heavier where both did,
-   dotted for a block that comes through a list. The panel's lists carry the
-   same lines (.nx-way). */
+   Counted by community, never by account: no account's lines or names, and
+   an arrow from one community's middle to another's where the one blocks
+   the other out of proportion, thicker the more it does. It takes the
+   colour of the community making the blocks (--nx-flow-color), at full
+   strength so a community's shade stays its own, or a neutral ink when the
+   dots are coloured by something else, and has an edge of the background
+   so it stands clear of the dots it starts on. With a community picked its
+   arrows run solid where it blocks and dashed where it is blocked, as the
+   panel's marks do (.nx-way). Colour on this layer always means a
+   community: the grid of who blocks whom is shaded in a neutral ink. */
 
-.nx-canvas[data-layer='blocks'] .nx-link[data-all] {
-	stroke: var(--danger);
-	stroke-width: calc(var(--nx-px) * 0.6);
-	opacity: calc(0.28 * var(--nx-fade, 1));
+.nx-canvas[data-layer='blocks'] .nx-dots circle:not([data-dim]) {
+	opacity: 0.66;
 }
 
-.nx-canvas[data-layer='blocks'] .nx-link[data-dim] {
-	opacity: calc(0.08 * var(--nx-fade, 1));
-}
-
-.nx-link-on[data-block] {
-	stroke: var(--danger);
-	stroke-width: calc(var(--nx-px) * 1.1);
-	opacity: 0.8;
-}
-
-.nx-link-on[data-block][data-preview] {
-	opacity: 0.55;
-}
-
-.nx-link-on[data-block='both'] {
-	stroke-width: calc(var(--nx-px) * 2.1);
-}
-
-.nx-link-pair[data-block] {
-	stroke: var(--danger);
-}
-
-.nx-link-on[data-block='in'],
-.nx-link-pair[data-block='in'] {
-	stroke-dasharray: calc(var(--nx-px) * 5) calc(var(--nx-px) * 3.5);
-}
-
-.nx-link-on[data-block='list'],
-.nx-link-pair[data-block='list'] {
+.nx-flow-edge {
+	fill: none;
+	stroke: var(--bg-primary);
 	stroke-linecap: round;
-	stroke-dasharray: calc(var(--nx-px) * 0.5) calc(var(--nx-px) * 4);
 }
 
-.nx-link-on[data-block='list'] {
-	opacity: 0.6;
+.nx-flow-edge-head {
+	fill: var(--bg-primary);
+	stroke: var(--bg-primary);
+	stroke-width: calc(var(--nx-px) * 2.6);
+	stroke-linejoin: round;
+}
+
+.nx-flow-line {
+	fill: none;
+	stroke: var(--nx-flow-color, var(--text-secondary));
+	stroke-linecap: round;
+}
+
+.nx-flow-head {
+	fill: var(--nx-flow-color, var(--text-secondary));
+}
+
+.nx-flow[data-way='in'] .nx-flow-line {
+	stroke-linecap: butt;
+	stroke-dasharray: calc(var(--nx-px) * 7) calc(var(--nx-px) * 4.5);
 }
 
 .nx-way {
@@ -641,21 +635,271 @@
 }
 
 .nx-way line {
-	stroke: var(--danger);
+	stroke: var(--text-secondary);
 	stroke-width: 1.6;
-}
-
-.nx-way[data-block='both'] line {
-	stroke-width: 2.8;
 }
 
 .nx-way[data-block='in'] line {
 	stroke-dasharray: 5 3.5;
 }
 
-.nx-way[data-block='list'] line {
-	stroke-linecap: round;
-	stroke-dasharray: 0.5 4;
+/* A community picked on the blocks layer: its letter beside its name. */
+.nx-group-head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.nx-group-head h2 {
+	margin: 0;
+	font-size: 1rem;
+}
+
+.nx-group-head .nx-count {
+	margin: 2px 0 0;
+}
+
+/* Who blocks whom, community by community: a cell for each pair, darker the
+   further above the average rate (one hue, light to dark), striped where
+   there are too few blocks to say much. */
+.nx-heat {
+	width: 100%;
+	border-collapse: separate;
+	border-spacing: 2px;
+	table-layout: fixed;
+	font-size: 0.7rem;
+}
+
+.nx-heat th {
+	overflow: hidden;
+	padding: 0;
+	font-weight: 600;
+	color: var(--text-tertiary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.nx-heat thead th {
+	padding-bottom: 2px;
+	text-align: center;
+}
+
+.nx-heat thead th:first-child {
+	width: 3.4em;
+}
+
+.nx-heat tbody th {
+	text-align: left;
+}
+
+.nx-heat-pick {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	width: 100%;
+	padding: 1px 2px;
+	font: inherit;
+	color: var(--text-secondary);
+	background: none;
+	border: 0;
+	border-radius: 3px;
+	cursor: pointer;
+}
+
+.nx-heat-pick:hover,
+.nx-heat-pick[aria-pressed='true'] {
+	color: var(--text-primary);
+	background: var(--bg-tertiary);
+}
+
+.nx-heat-pick .nx-swatch {
+	width: 7px;
+	height: 7px;
+}
+
+.nx-heat td {
+	height: 17px;
+	padding: 0;
+	border-radius: 3px;
+	background-color: color-mix(
+		in oklab,
+		var(--text-secondary) calc(var(--heat, 0) * 88%),
+		var(--bg-elevated)
+	);
+}
+
+.nx-heat td[data-few] {
+	background-image: repeating-linear-gradient(
+		135deg,
+		transparent 0 3px,
+		color-mix(in oklab, var(--bg-elevated) 70%, transparent) 3px 5px
+	);
+}
+
+.nx-heat td[data-none] {
+	background-color: transparent;
+	box-shadow: inset 0 0 0 var(--edge) var(--border-subtle);
+}
+
+.nx-heat tr[data-on] td,
+.nx-heat td[data-on] {
+	outline: 1.5px solid var(--text-primary);
+	box-shadow: inset 0 0 0 1.5px var(--bg-elevated);
+}
+
+.nx-heat-key {
+	position: relative;
+	margin: 8px 2px 18px 3.6em;
+}
+
+.nx-heat-ramp {
+	height: 8px;
+	border-radius: 4px;
+	background: linear-gradient(
+		90deg,
+		var(--bg-elevated),
+		color-mix(in oklab, var(--text-secondary) 44%, var(--bg-elevated)),
+		color-mix(in oklab, var(--text-secondary) 88%, var(--bg-elevated))
+	);
+	box-shadow: inset 0 0 0 var(--edge) var(--border-subtle);
+}
+
+.nx-heat-tick {
+	position: absolute;
+	top: 11px;
+	font-size: 0.7rem;
+	color: var(--text-tertiary);
+	transform: translateX(-50%);
+	white-space: nowrap;
+}
+
+.nx-heat-tick:first-of-type {
+	transform: none;
+}
+
+.nx-heat-tick:last-of-type {
+	transform: translateX(-100%);
+}
+
+/* ─── The interaction layers ───
+   The same map with ties for lines, in ink (colour belongs to the
+   communities), in three bands:
+   the faint mass of single likes and passing replies, the middle, and the
+   strongest tenth. For the account picked or pointed at, a line says which
+   way the tie runs, as on the blocks layer: solid for what it gave, dashed
+   for what it got, heavier where both. */
+
+.nx-canvas[data-layer='ties'] .nx-link {
+	stroke: var(--text-primary);
+}
+
+.nx-link[data-band='0'] {
+	stroke-width: calc(var(--nx-px) * 0.5);
+	opacity: calc(0.08 * var(--nx-fade, 1) * var(--nx-thin, 1));
+}
+
+.nx-link[data-band='1'] {
+	stroke-width: calc(var(--nx-px) * 0.8);
+	opacity: calc(0.18 * var(--nx-fade, 1) * var(--nx-thin, 1));
+}
+
+.nx-link[data-band='2'] {
+	stroke-width: calc(var(--nx-px) * 1.4);
+	opacity: calc(0.36 * var(--nx-fade, 1) * var(--nx-thin, 1));
+}
+
+.nx-link[data-band][data-dim] {
+	opacity: calc(0.04 * var(--nx-fade, 1) * var(--nx-thin, 1));
+}
+
+.nx-link-on[data-tie] {
+	stroke: var(--text-primary);
+	stroke-width: calc(var(--nx-px) * 1.1);
+	opacity: 0.55;
+}
+
+.nx-link-on[data-tie][data-preview] {
+	opacity: 0.38;
+}
+
+.nx-link-on[data-tie='both'] {
+	stroke-width: calc(var(--nx-px) * 2.1);
+}
+
+.nx-link-on[data-tie='in'],
+.nx-link-pair[data-tie='in'] {
+	stroke-dasharray: calc(var(--nx-px) * 5) calc(var(--nx-px) * 3.5);
+}
+
+.nx-way[data-tie] line {
+	stroke: var(--text-primary);
+	stroke-width: 1.6;
+}
+
+.nx-way[data-tie='both'] line {
+	stroke-width: 2.8;
+}
+
+.nx-way[data-tie='in'] line {
+	stroke-dasharray: 5 3.5;
+}
+
+/* What passed between two accounts, kind by kind, a column for each. */
+.nx-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.86rem;
+	table-layout: fixed;
+}
+
+.nx-table th,
+.nx-table td {
+	padding: 5px 0 5px 10px;
+	text-align: right;
+	border-bottom: var(--edge) solid var(--border-subtle);
+}
+
+.nx-table th:first-child,
+.nx-table td:first-child {
+	width: 30%;
+	padding-left: 0;
+	text-align: left;
+	color: var(--text-secondary);
+}
+
+.nx-table thead th {
+	overflow: hidden;
+	font-weight: 600;
+	color: var(--text-tertiary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* How much each kind counts on the layer with all four. */
+.nx-weights {
+	display: grid;
+	gap: 6px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.nx-weight {
+	display: grid;
+	grid-template-columns: 5.5em 1fr 3.2em;
+	align-items: center;
+	gap: 10px;
+	font-size: 0.86rem;
+}
+
+.nx-weight input {
+	width: 100%;
+	accent-color: var(--text-accent);
+}
+
+.nx-weight output {
+	text-align: right;
+	color: var(--text-secondary);
 }
 
 .nx-dots circle {
@@ -888,6 +1132,11 @@ button.nx-row:hover .nx-row-bar {
 	color: var(--text-tertiary);
 	white-space: nowrap;
 	text-overflow: ellipsis;
+}
+
+/* On the blocks layer a row's note says who the blocks involve, at some length. */
+.nx-pane[data-wrap] .nx-row-note {
+	white-space: normal;
 }
 
 /* The row the map is narrowed to: switched on, in the colours the site
@@ -1222,12 +1471,6 @@ button.nx-row[aria-pressed='true'] .nx-row-bar {
 	color: var(--accent-soft-fg);
 	background: var(--accent-soft);
 	border-color: var(--accent-soft-border);
-}
-
-.nx-verdict[data-block] {
-	color: var(--danger);
-	background: var(--danger-soft);
-	border-color: var(--danger-border);
 }
 
 /* ─── About this map ─── */
