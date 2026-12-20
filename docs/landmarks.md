@@ -43,7 +43,7 @@ Node 22.18 or later runs the script as it is. It reads only public endpoints, si
 
 **The front** (`/landmarks`) has a door to each room with a line or two of what is going on in it, read live.
 
-**Top Chicken** (`/landmarks/top-chicken`) shows today's chicken and the winning post, the numbers (crowns, chickens, the record, the middle value, the longest run of days), the likes on every winning post as a chart, the most crowned, the biggest crowns, the record each time it was broken, how it works, and every crown day by day as a table, which holds the chart's numbers too. The Directory's cards and pages show each account's crowns.
+**Top Chicken** (`/landmarks/top-chicken`) shows the reigning chicken and the winning post, the numbers (crowns, chickens, the record, the middle value, the longest run of days), the likes on every winning post as a chart, the most crowned, the biggest crowns, the record each time it was broken, how it works, and every crown day by day as a table, which holds the chart's numbers too. The Directory's cards and pages show each account's crowns.
 
 **The museum** (`/landmarks/museum`) is laid out as a plan: each thread a wing, each month a gallery, each as wide as it is full. What is open is in the address: `?gallery=1-2026-03` is a month's wall, `?piece=<rkey>` one piece on its plinth, `?artist=<did>` everything by one person. From a piece, Previous and Next (or the arrow keys) walk through the whole museum in the order Norvid hung it, crossing from one wing to the next; "Walk on by itself" moves on every nine seconds; "Wander" goes anywhere.
 

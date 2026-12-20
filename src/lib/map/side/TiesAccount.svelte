@@ -18,6 +18,7 @@
 	import { wantProfiles } from '#lib/map/profiles.svelte.ts';
 	import AccountList from '#lib/map/side/AccountList.svelte';
 	import CommunitySpread from '#lib/map/side/CommunitySpread.svelte';
+	import CrownFacts from '#lib/map/side/CrownFacts.svelte';
 	import Fact from '#lib/map/side/Fact.svelte';
 	import Section from '#lib/map/side/Section.svelte';
 	import Way from '#lib/map/side/Way.svelte';
@@ -120,6 +121,7 @@
 		<Fact k="Not {many}" v="{fmt(strangers)} of those they share a tie with" />
 		<Fact k={cap(many)} v={fmt(view.degree[selected])} />
 		<Fact k="Community" v={communityName(levels, level, view.cluster[selected])} />
+		<CrownFacts did={node.did} />
 	</dl>
 	{#if unread}
 		<p class="nx-hint">

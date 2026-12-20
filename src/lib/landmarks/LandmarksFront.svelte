@@ -106,7 +106,7 @@
 					<p>{sub.blurb}</p>
 					{#if sub.id === 'top-chicken' && reigning}
 						<p class="now">
-							<span class="mono tag">Today</span>
+							<span class="mono tag">Now</span>
 							{reigningName}, {fmt(reigning.likes)} likes
 						</p>
 					{/if}

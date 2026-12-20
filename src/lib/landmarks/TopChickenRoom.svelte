@@ -27,7 +27,7 @@
 	} from './topChicken.ts';
 	import Who from './Who.svelte';
 
-	/** The Top Chicken room: today's chicken, the record, everyone crowned and how it works. */
+	/** The Top Chicken room: the reigning chicken, the record, everyone crowned and how it works. */
 	let { file }: { file: Live<TopChickenFile> } = $props();
 
 	let members = $state<Members>();
@@ -90,7 +90,7 @@
 {#if reigning}
 	<section class="reign card" aria-labelledby="reign-title">
 		<div class="crowned">
-			<h2 id="reign-title" class="display">Today’s Top Chicken</h2>
+			<h2 id="reign-title" class="display">The reigning Top Chicken</h2>
 			<Who did={reigning.did} handle={reigning.handle} {members} size={56} line={false} />
 			<p class="why">
 				Crowned {timeAgo(Date.parse(reigning.at), clock.now)} for a post with

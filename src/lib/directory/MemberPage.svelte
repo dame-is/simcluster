@@ -80,7 +80,7 @@
 					style:--ink={subColor(subroomById('top-chicken'))}
 				>
 					<Crown size={12} />
-					{crowned ? 'Today’s Top Chicken' : 'Top Chicken'}{chicken.crowns.length > 1
+					{crowned ? 'Reigning Top Chicken' : 'Top Chicken'}{chicken.crowns.length > 1
 						? ` ×${chicken.crowns.length}`
 						: ''}
 				</a>
@@ -223,9 +223,13 @@
 							<dt>Top Chicken</dt>
 							<dd>
 								<a href={resolve('/landmarks/top-chicken')}>
-									{chicken.crowns.length === 1 ? 'Once' : `${chicken.crowns.length} times`}{crowned
-										? ', and today'
-										: ''}
+									{crowned
+										? chicken.crowns.length === 1
+											? 'Once, reigning now'
+											: `${chicken.crowns.length} times, reigning now`
+										: chicken.crowns.length === 1
+											? 'Once'
+											: `${chicken.crowns.length} times`}
 								</a>
 							</dd>
 						</div>

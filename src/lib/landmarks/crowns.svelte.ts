@@ -31,7 +31,7 @@ export function crownsOf(did: string): Chicken | undefined {
 	return crowns.get(did);
 }
 
-/** Whether an account is today's Top Chicken. */
+/** Whether an account holds the latest crown: the Top Chicken until the next is announced. */
 export function reigns(did: string): boolean {
 	start();
 	return reigningDid === did;
