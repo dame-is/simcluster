@@ -8,6 +8,7 @@
 	import ClientChooser from '#lib/clients/ClientChooser.svelte';
 	import type { Insets } from '#lib/floor/geometry.ts';
 	import { GROUP_URL, REPO_URL, SITE_NAME } from '#lib/site.ts';
+	import { fades } from '#lib/ui/fades.ts';
 	import { EASE, play, still } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
@@ -296,7 +297,7 @@
 				</button>
 			{/if}
 		</div>
-		<div class="scroll" bind:this={scroller} {@attach essay}>
+		<div class="scroll" bind:this={scroller} {@attach essay} {@attach fades}>
 			<article>
 				<header>
 					<h1 class="display">What is the simcluster?</h1>

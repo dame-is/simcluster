@@ -11,6 +11,7 @@
 <script lang="ts">
 	import Icon from '#lib/map/Icon.svelte';
 	import { fmt } from '#lib/map/format.ts';
+	import { fades } from '#lib/ui/fades.ts';
 
 	/** How many matches the list shows. */
 	const FOUND = 8;
@@ -103,7 +104,7 @@
 		{/if}
 	</div>
 	<div class="card nx-pop" hidden={!expanded}>
-		<ul id={listId} class="nx-pop-list" role="listbox" aria-label="Accounts found">
+		<ul id={listId} class="nx-pop-list" {@attach fades} role="listbox" aria-label="Accounts found">
 			{#if expanded}
 				{#each shown as pos, i (pos)}
 					{const row = $derived(rowFor(pos))}

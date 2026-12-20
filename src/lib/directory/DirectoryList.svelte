@@ -14,6 +14,7 @@
 	import { relations } from '#lib/relations/relations.svelte.ts';
 	import { count } from '#lib/data/text.ts';
 	import DockTools from '#lib/ui/DockTools.svelte';
+	import { fades } from '#lib/ui/fades.ts';
 	import { communityColor, longDate } from './load.ts';
 	import {
 		filterMembers,
@@ -333,7 +334,7 @@
 	</DockTools>
 
 	<div id="{uid}-filter" class="rise filter" popover>
-		<div class="filter-head">
+		<div class="filter-head rise-head">
 			<h2>Filter and order</h2>
 			<button
 				class="btn"
@@ -346,18 +347,20 @@
 				Done
 			</button>
 		</div>
-		<h3>Label</h3>
-		{@render labels()}
-		{#if directory.communities.length > 1}
-			<h3>Community, as drawn on the map</h3>
-			{@render communities()}
-		{/if}
-		{#if signedIn}
-			<h3>You and them</h3>
-			{@render follows()}
-		{/if}
-		<h3>Order</h3>
-		{@render ordering()}
+		<div class="rise-body filter-body" {@attach fades}>
+			<h3>Label</h3>
+			{@render labels()}
+			{#if directory.communities.length > 1}
+				<h3>Community, as drawn on the map</h3>
+				{@render communities()}
+			{/if}
+			{#if signedIn}
+				<h3>You and them</h3>
+				{@render follows()}
+			{/if}
+			<h3>Order</h3>
+			{@render ordering()}
+		</div>
 	</div>
 {/if}
 
@@ -595,7 +598,7 @@
 			color: inherit;
 		}
 
-		.filter:popover-open {
+		.filter-body {
 			display: grid;
 			gap: 8px;
 		}
