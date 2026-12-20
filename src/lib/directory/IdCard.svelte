@@ -58,7 +58,7 @@
 		</div>
 		<div class="face">
 			<div class="who">
-				<i class="bone" data-shape="block" style:--bone-w="112px" style:--bone-h="112px"></i>
+				<i class="bone photo" data-shape="block"></i>
 				<div class="name">
 					<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
 					<h2 class="display"><i class="bone" style:--bone-w="7em"></i></h2>
@@ -74,9 +74,9 @@
 				{/each}
 			</dl>
 			<div class="place">
-				<i class="bone" style:--bone-w="6em"></i>
-				<i class="bone" data-shape="block" style:--bone-h="min(42vw, 220px)"></i>
-				<i class="bone" style:--bone-w="9em"></i>
+				<i class="bone caption" style:--bone-w="6em"></i>
+				<i class="bone map" data-shape="block" style:--bone-h="min(42vw, 220px)"></i>
+				<i class="bone path" style:--bone-w="9em"></i>
 			</div>
 		</div>
 		<div class="strip mono">
@@ -232,6 +232,12 @@
 		justify-items: start;
 	}
 
+	/* The picture's bone, the picture's size. */
+	.photo {
+		--bone-w: 112px;
+		--bone-h: 112px;
+	}
+
 	h2 {
 		font-size: clamp(1.35rem, 3.2vw, 1.75rem);
 		line-height: 1.1;
@@ -316,6 +322,11 @@
 		overflow-wrap: anywhere;
 	}
 
+	/*
+	 * On a narrow card everything stacks, and it is kept short enough that the
+	 * map is on the first screen of a phone: a smaller picture beside the name,
+	 * the fields two by two, and a little less air between them all.
+	 */
 	@media (max-width: 640px) {
 		.face {
 			grid-template-columns: minmax(0, 1fr);
@@ -324,23 +335,73 @@
 				'fields'
 				'place';
 			grid-template-rows: auto;
-			padding: 16px;
+			gap: 12px;
+			padding: 14px 16px;
 		}
 
-		/* On a narrow card the picture and the name sit side by side, and the map goes under a rule. */
 		.who {
 			grid-template-columns: auto minmax(0, 1fr);
 			align-items: center;
 		}
 
+		.who > :global(.avatar),
+		.photo {
+			--bone-w: 64px;
+			--bone-h: 64px;
+			width: 64px;
+			height: 64px;
+			font-size: 19px;
+		}
+
+		.fields {
+			gap: 10px 16px;
+		}
+
+		/* The host is a short phrase, so here it takes a column like the rest and the fields stay two by two. */
+		.wide {
+			grid-column: auto;
+		}
+
+		dd {
+			margin-top: 2px;
+			line-height: 1.4rem;
+		}
+
+		/* The map under a rule, and its key beside its caption, read like the fields above it. */
 		.place {
-			padding-top: 16px;
+			grid-template-columns: auto minmax(0, 1fr);
+			grid-template-areas:
+				'caption path'
+				'map map';
+			gap: 8px 16px;
+			align-items: center;
+			padding-top: 12px;
 			padding-left: 0;
 			border-top: var(--edge) solid var(--border-subtle);
 			border-left: 0;
 		}
 
-		.band,
+		figcaption,
+		.caption {
+			grid-area: caption;
+		}
+
+		.place > :global(.locator),
+		.map {
+			grid-area: map;
+		}
+
+		.path {
+			grid-area: path;
+			justify-self: end;
+			text-align: right;
+		}
+
+		.band {
+			padding: 9px 16px;
+			--logo-size: 26px;
+		}
+
 		.strip {
 			padding-right: 16px;
 			padding-left: 16px;
