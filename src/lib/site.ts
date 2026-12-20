@@ -30,7 +30,13 @@ export const BLUESKY_URL = `https://bsky.app/profile/${BLUESKY_HANDLE}`;
  */
 export const SITE_STATE = 'Work in progress';
 
-/** The group on Canopy, where membership lives. */
+/**
+ * The group on Canopy, where membership lives: the address Canopy gave it.
+ * The group's handle is simcluster.net now (GROUP in src/lib/atproto/config.ts),
+ * but Canopy keeps serving the group at this address unless it is told to
+ * serve it at the handle's own domain, which would make this address
+ * redirect there. If that is ever turned on, change this.
+ */
 export const GROUP_URL = 'https://simcluster.canopy.site';
 
 /**
