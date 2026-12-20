@@ -13,7 +13,6 @@
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
 	import Disc from './Disc.svelte';
 	import { dock } from './dock.svelte.ts';
-	import FloorMark from './FloorMark.svelte';
 	import Lock from './Lock.svelte';
 	import Logo from './Logo.svelte';
 	import { display } from './screen.svelte.ts';
@@ -158,8 +157,6 @@
 			>
 				{#if place.room}
 					<i class="swatch" aria-hidden="true"></i>
-				{:else if !place.up}
-					<FloorMark height={14} />
 				{/if}
 				<span class="place-name"><span class="sr-only">You are in </span>{place.name}</span>
 				<span class="sr-only">. Go somewhere else</span>
@@ -217,7 +214,7 @@
 					aria-current={place.up ? undefined : 'page'}
 					onclick={shut}
 				>
-					<span class="dest-mark"><FloorMark height={12} /></span>
+					<span class="dest-mark"></span>
 					<span class="dest-name">{FLOOR_NAME}</span>
 					{#if people.length}
 						<span class="dest-note mono">{count(people.length, 'person', 'people')} around</span>
