@@ -8,6 +8,7 @@
 	import Disc from './Disc.svelte';
 	import Locked from './Locked.svelte';
 	import RoomNotice from './RoomNotice.svelte';
+	import Skeleton from './Skeleton.svelte';
 
 	/**
 	 * A room's page: the room's name in its colour, who is in it, and the room
@@ -15,6 +16,12 @@
 	 * the paper's lines start at its left edge, so anything laid out in cells
 	 * sits on the lines. Someone the room does not let in gets its name and
 	 * what would let them in, and nothing of the room.
+	 *
+	 * While the site is still finding out whether to let someone in (picking
+	 * up their sign-in, asking the group, reading the rooms for the first
+	 * time), the room shows its `bones`: its own layout with nothing in it
+	 * yet. Whichever way that comes out, the room or what would open it fades
+	 * in where the bones stood.
 	 *
 	 * The way out of the room is not here: it is in the site's bar, in the
 	 * same place on every page (src/lib/ui/Header.svelte).
@@ -26,13 +33,25 @@
 		room,
 		sub,
 		title = sub?.name ?? room.name,
+		bones: standin,
 		children
-	}: { room: Room; sub?: Subroom; title?: string; children?: Snippet } = $props();
+	}: {
+		room: Room;
+		sub?: Subroom;
+		title?: string;
+		/** What stands in for the room while it is not yet known whether to open it. */
+		bones?: Snippet;
+		children?: Snippet;
+	} = $props();
 
 	const here = $derived(presence.in(room.id));
 	const door = $derived(gate(room));
 	const name = $derived(sub?.name ?? room.name);
 	const blurb = $derived(sub?.blurb ?? room.blurb);
+	/** What is being found out, in words, while it is. */
+	const finding = $derived(
+		door.kind === 'checking' ? door.text : door.kind === 'opening' ? 'Opening the rooms…' : null
+	);
 </script>
 
 <svelte:head>
@@ -63,14 +82,30 @@
 					</div>
 				{/if}
 			</header>
-			{#if door.kind === 'open'}
-				{#if room.keeps}<RoomNotice />{/if}
-				<div class="body">
-					{@render children?.()}
-				</div>
-			{:else}
-				<Locked {room} gate={door} />
-			{/if}
+			<Skeleton ready={finding === null} label={finding ?? ''}>
+				{#snippet bones()}
+					<div class="body">
+						{#if standin}
+							{@render standin()}
+						{:else}
+							<div class="plain">
+								<i class="bone" style:--bone-w="38%"></i>
+								<i class="bone"></i>
+								<i class="bone" style:--bone-w="86%"></i>
+								<i class="bone" style:--bone-w="62%"></i>
+							</div>
+						{/if}
+					</div>
+				{/snippet}
+				{#if door.kind === 'open'}
+					{#if room.keeps}<RoomNotice />{/if}
+					<div class="body">
+						{@render children?.()}
+					</div>
+				{:else if door.kind !== 'checking' && door.kind !== 'opening'}
+					<Locked {room} gate={door} />
+				{/if}
+			</Skeleton>
 		</div>
 	</div>
 </div>
@@ -157,6 +192,11 @@
 
 	.body {
 		padding-top: var(--cell);
+	}
+
+	/* A room that has not said what it looks like: a few lines. */
+	.plain {
+		max-width: calc(var(--cell) * 14);
 	}
 
 	/* A phone: the name heads the screen, as a title does in an app, and the room starts close under it. */

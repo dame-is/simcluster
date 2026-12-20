@@ -592,7 +592,7 @@
 		{#if phase.kind === 'loading'}
 			<div class="waiting" aria-live="polite">
 				<span class="bone"></span>
-				<span class="bone short"></span>
+				<span class="bone" style:--bone-w="60%"></span>
 				<span class="sr-only">Finding the post…</span>
 			</div>
 		{:else if phase.kind === 'blocked'}
@@ -867,29 +867,6 @@
 		display: grid;
 		gap: 10px;
 		padding: 6px 0 12px;
-	}
-
-	.bone {
-		height: 14px;
-		border-radius: var(--radius-control);
-		background: var(--bg-tertiary);
-		animation: wait 1.2s var(--ease-soft) infinite alternate;
-	}
-
-	.bone.short {
-		width: 60%;
-	}
-
-	@keyframes wait {
-		to {
-			opacity: 0.45;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.bone {
-			animation: none;
-		}
 	}
 
 	.replying {

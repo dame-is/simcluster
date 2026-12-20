@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { bestFor, GAMES } from '#lib/arcade/board.ts';
 	import { nextDelay, ROUNDS, summarise, verdictFor } from '#lib/arcade/reaction.ts';
-	import Scoreboard from '#lib/arcade/Scoreboard.svelte';
+	import Scoreboard, { bones as boardBones } from '#lib/arcade/Scoreboard.svelte';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { roomById } from '#lib/rooms.ts';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
@@ -66,6 +66,37 @@
 </script>
 
 <RoomShell {room} title={game.name}>
+	{#snippet bones()}
+		<div class="game">
+			<section>
+				<div class="top">
+					<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
+					<h2><i class="bone" style:--bone-w="7.5em"></i></h2>
+					<span class="round mono"><i class="bone" style:--bone-w="7em"></i></span>
+				</div>
+				<div class="pad card" data-waiting></div>
+				<ol class="rounds">
+					{#each { length: ROUNDS }, i (i)}
+						<li class="mono"><i class="bone" style:--bone-w="60%"></i></li>
+					{/each}
+				</ol>
+				<p class="small">
+					<i class="bone"></i>
+					<i class="bone" style:--bone-w="38%"></i>
+				</p>
+			</section>
+			<aside>
+				<div class="card side">
+					<p class="best">
+						<span class="small"><i class="bone" style:--bone-w="5em"></i></span>
+						<strong class="mono"><i class="bone" style:--bone-w="3.4em"></i></strong>
+					</p>
+					{@render boardBones(5)}
+				</div>
+			</aside>
+		</div>
+	{/snippet}
+
 	<div class="game">
 		<section>
 			<div class="top">
@@ -193,6 +224,15 @@
 		line-height: 1.05;
 		letter-spacing: var(--display-tracking);
 		color: var(--text-primary);
+	}
+
+	/* The pad before the room is open: there to see, not yet to press. */
+	.pad[data-waiting] {
+		cursor: default;
+	}
+
+	.rounds .bone {
+		margin-inline: auto;
 	}
 
 	.pad[data-phase='waiting'] {

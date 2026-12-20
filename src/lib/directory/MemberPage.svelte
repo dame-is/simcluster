@@ -1,3 +1,10 @@
+<script lang="ts" module>
+	import IdCard, { bones as cardBones } from './IdCard.svelte';
+	import People, { bones as peopleBones } from './People.svelte';
+
+	export { bones };
+</script>
+
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { account } from '#lib/atproto/account.svelte.ts';
@@ -11,16 +18,15 @@
 	import BlockButton from '#lib/relations/BlockButton.svelte';
 	import FollowButton from '#lib/relations/FollowButton.svelte';
 	import RelationLine from '#lib/relations/RelationLine.svelte';
-	import IdCard from './IdCard.svelte';
+	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import { longDate } from './load.ts';
 	import { mutualsOf, type Directory, type Member } from './members.ts';
-	import People from './People.svelte';
 	import {
 		asksForPrivacy,
-		failed,
 		profiles,
 		retryProfile,
 		shown,
+		unread,
 		wantProfiles
 	} from './profiles.svelte.ts';
 
@@ -29,6 +35,10 @@
 	 * beside who they are on Bluesky, read live, and what the Landmarks know
 	 * of them, and then their mutuals here. Someone signed in also sees how
 	 * they and the account stand with each other, and can follow or block it.
+	 *
+	 * What the graph file says is there as soon as the page is. Bluesky's
+	 * side (the name and the picture on the card, the bio and the counts
+	 * beside it) is bones until it is read.
 	 */
 	let { directory, member }: { directory: Directory; member: Member } = $props();
 
@@ -42,6 +52,7 @@
 	$effect(() => wantProfiles([member.did, ...listed.map((m) => m.did)]));
 
 	const raw = $derived(profiles.get(member.did));
+	const pending = $derived(unread(member.did));
 	const profile = $derived(shown(raw));
 	const name = $derived(profile?.displayName?.trim() || member.handle);
 	const links = $derived(
@@ -75,8 +86,55 @@
 	);
 </script>
 
+<!-- What stands in for a bio and the counts under it. -->
+{#snippet aboutBones()}
+	<div class="read">
+		<p class="bio wait">
+			<i class="bone"></i>
+			<i class="bone" style:--bone-w="72%"></i>
+		</p>
+		<dl class="counts">
+			{#each [4.4, 4.6, 2.6, 8.6] as w, i (i)}
+				<div>
+					<dt><i class="bone" style:--bone-w="{w}em"></i></dt>
+					<dd class="mono"><i class="bone" style:--bone-w="2.4em"></i></dd>
+				</div>
+			{/each}
+		</dl>
+	</div>
+{/snippet}
+
+<!-- What stands in for the whole page when not even the list has been read. -->
+{#snippet bones()}
+	<div class="page">
+		<div class="front">{@render cardBones()}</div>
+
+		<div class="card about">
+			<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
+			<h3><i class="bone" style:--bone-w="6em"></i></h3>
+			{@render aboutBones()}
+			<div class="out">
+				<i class="bone" data-shape="block" style:--bone-w="10.5em"></i>
+				<i class="bone" data-shape="block" style:--bone-w="8.5em"></i>
+			</div>
+		</div>
+
+		<p class="small source">
+			<i class="bone"></i>
+			<i class="bone"></i>
+			<i class="bone" style:--bone-w="40%"></i>
+		</p>
+
+		<div class="mutuals">
+			<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
+			<h3><i class="bone" style:--bone-w="18em"></i></h3>
+			{@render peopleBones(6)}
+		</div>
+	</div>
+{/snippet}
+
 <div class="page">
-	<div class="front"><IdCard {directory} {member} {profile} {name} /></div>
+	<div class="front"><IdCard {directory} {member} {profile} {name} {pending} /></div>
 
 	<div class="card about">
 		<h3>On Bluesky</h3>
@@ -85,48 +143,51 @@
 				Listed here as @{member.handle}, the handle they had when the list was read.
 			</p>
 		{/if}
-		{#if raw === undefined && failed.has(member.did)}
-			<p class="muted">
-				Their Bluesky profile didn't load.
-				<button class="link" type="button" onclick={() => retryProfile(member.did)}>
-					Try again
-				</button>
-			</p>
-		{:else if raw === undefined}
-			<p class="muted">Reading their profile from Bluesky…</p>
-		{:else if raw === null}
-			<p class="muted">
-				Bluesky has no profile for this account right now. It may have been deactivated or deleted
-				since the list was read.
-			</p>
-		{:else if asksForPrivacy(raw)}
-			<p class="muted">
-				This account asks apps not to show its profile to people who are signed out, and profiles
-				here are read the way a signed-out visitor sees them, so only its handle is shown.
-			</p>
-		{:else}
-			{#if profile?.description?.trim()}
-				<p class="bio">{profile.description.trim()}</p>
-			{/if}
-			<dl class="counts">
-				<div>
-					<dt>Followers</dt>
-					<dd class="mono">{compact.format(profile?.followersCount ?? 0)}</dd>
-				</div>
-				<div>
-					<dt>Following</dt>
-					<dd class="mono">{compact.format(profile?.followsCount ?? 0)}</dd>
-				</div>
-				<div>
-					<dt>Posts</dt>
-					<dd class="mono">{compact.format(profile?.postsCount ?? 0)}</dd>
-				</div>
-				{#if since}<div>
-						<dt>On Bluesky since</dt>
-						<dd class="mono">{since}</dd>
-					</div>{/if}
-			</dl>
-		{/if}
+		<Skeleton ready={!pending} label="Reading their profile from Bluesky…" bones={aboutBones}>
+			<div class="read">
+				{#if raw === undefined}
+					<p class="muted">
+						Their Bluesky profile didn't load.
+						<button class="link" type="button" onclick={() => retryProfile(member.did)}>
+							Try again
+						</button>
+					</p>
+				{:else if raw === null}
+					<p class="muted">
+						Bluesky has no profile for this account right now. It may have been deactivated or
+						deleted since the list was read.
+					</p>
+				{:else if asksForPrivacy(raw)}
+					<p class="muted">
+						This account asks apps not to show its profile to people who are signed out, and
+						profiles here are read the way a signed-out visitor sees them, so only its handle is
+						shown.
+					</p>
+				{:else}
+					{#if profile?.description?.trim()}
+						<p class="bio">{profile.description.trim()}</p>
+					{/if}
+					<dl class="counts">
+						<div>
+							<dt>Followers</dt>
+							<dd class="mono">{compact.format(profile?.followersCount ?? 0)}</dd>
+						</div>
+						<div>
+							<dt>Following</dt>
+							<dd class="mono">{compact.format(profile?.followsCount ?? 0)}</dd>
+						</div>
+						<div>
+							<dt>Posts</dt>
+							<dd class="mono">{compact.format(profile?.postsCount ?? 0)}</dd>
+						</div>
+						{#if since}<div>
+								<dt>On Bluesky since</dt>
+								<dd class="mono">{since}</dd>
+							</div>{/if}
+					</dl>
+				{/if}
+			</div>
+		</Skeleton>
 
 		<div class="mine">
 			<RelationLine did={member.did} hrefFor={pageOf} />
@@ -290,10 +351,20 @@
 		padding: 20px;
 	}
 
+	/* What Bluesky says of them, spaced as the panel spaces everything else. */
+	.read {
+		display: grid;
+		gap: 16px;
+	}
+
 	.bio {
 		max-width: 62ch;
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
+	}
+
+	.bio.wait {
+		white-space: normal;
 	}
 
 	.counts {

@@ -14,6 +14,7 @@
 	import Lock from '#lib/ui/Lock.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
 	import SignIn from '#lib/ui/SignIn.svelte';
+	import Skeleton from '#lib/ui/Skeleton.svelte';
 
 	/**
 	 * The panel beside the floor: the whole floor when nothing is picked, a
@@ -205,67 +206,99 @@
 			: `Every room here is for members of ${groupName}.`}
 		<a href={resolve('/about')}>What is the simcluster?</a>
 	</p>
-{:else if now.kind !== 'member'}
-	<div class="head">
-		<h2 class="display">The floor</h2>
-	</div>
-	{#if now.kind === 'checking'}
-		<p class="muted" aria-live="polite">{now.text}</p>
-	{:else if now.kind === 'unknown'}
-		<p>{now.error}</p>
-		<div class="actions">
-			<button
-				class="btn"
-				data-kind="primary"
-				type="button"
-				disabled={group.busy}
-				onclick={() => group.loadStanding()}
-			>
-				Try again
-			</button>
-		</div>
-	{:else}
-		<p>
-			You’re signed in as {account.handle ? `@${account.handle}` : account.name}, but you’re not a
-			member of {groupName} yet, so the members’ rooms are shut to you.
-		</p>
-		<div class="actions">
-			<a class="btn" data-kind="primary" href={resolve('/group')}>
-				{group.invites.length ? 'See your invitation' : 'How to join'}
-			</a>
-			<button
-				class="btn"
-				data-kind="quiet"
-				type="button"
-				disabled={account.busy}
-				onclick={() => account.signOut()}
-			>
-				Not you? Sign out
-			</button>
-		</div>
-	{/if}
 {:else}
 	<div class="head">
 		<h2 class="display">The floor</h2>
 	</div>
-	<p>{SITE_LINE} <a href={resolve('/about')}>What is the simcluster?</a></p>
-	<p class="muted small">
-		Drag to move around, scroll or pinch to zoom. Pick a room to see who is in it, and pick it again
-		to go in.
-	</p>
+	<!-- Until it is known who this is, bones stand where the floor's own panel will be. -->
+	<Skeleton ready={now.kind !== 'checking'} label={now.kind === 'checking' ? now.text : ''}>
+		{#snippet bones()}
+			<div class="stack">
+				<p>
+					<i class="bone"></i>
+					<i class="bone" style:--bone-w="64%"></i>
+				</p>
+				<p class="small">
+					<i class="bone"></i>
+					<i class="bone" style:--bone-w="82%"></i>
+				</p>
+				<section>
+					<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
+					<h3><i class="bone" style:--bone-w="6.5em"></i></h3>
+					<ul class="rows">
+						{#each [7, 5, 8.5] as w, i (i)}
+							<li class="row">
+								<i class="bone" data-shape="disc" style:--bone-s="26px"></i>
+								<span class="row-name"><i class="bone" style:--bone-w="{w}em"></i></span>
+							</li>
+						{/each}
+					</ul>
+				</section>
+			</div>
+		{/snippet}
 
-	<section>
-		<h3>Around now</h3>
-		<p class="small muted">{count(people.length, 'person', 'people')} across the site.</p>
-		<ul class="rows">
-			{#each people as p (p.key)}
-				{@render row(p)}
-			{/each}
-		</ul>
-	</section>
+		<div class="stack">
+			{#if now.kind === 'unknown'}
+				<p>{now.error}</p>
+				<div class="actions">
+					<button
+						class="btn"
+						data-kind="primary"
+						type="button"
+						disabled={group.busy}
+						onclick={() => group.loadStanding()}
+					>
+						Try again
+					</button>
+				</div>
+			{:else if now.kind === 'outsider'}
+				<p>
+					You’re signed in as {account.handle ? `@${account.handle}` : account.name}, but you’re not
+					a member of {groupName} yet, so the members’ rooms are shut to you.
+				</p>
+				<div class="actions">
+					<a class="btn" data-kind="primary" href={resolve('/group')}>
+						{group.invites.length ? 'See your invitation' : 'How to join'}
+					</a>
+					<button
+						class="btn"
+						data-kind="quiet"
+						type="button"
+						disabled={account.busy}
+						onclick={() => account.signOut()}
+					>
+						Not you? Sign out
+					</button>
+				</div>
+			{:else if now.kind === 'member'}
+				<p>{SITE_LINE} <a href={resolve('/about')}>What is the simcluster?</a></p>
+				<p class="muted small">
+					Drag to move around, scroll or pinch to zoom. Pick a room to see who is in it, and pick it
+					again to go in.
+				</p>
+
+				<section>
+					<h3>Around now</h3>
+					<p class="small muted">{count(people.length, 'person', 'people')} across the site.</p>
+					<ul class="rows">
+						{#each people as p (p.key)}
+							{@render row(p)}
+						{/each}
+					</ul>
+				</section>
+			{/if}
+		</div>
+	</Skeleton>
 {/if}
 
 <style>
+	/* What the panel holds where it is waited for, spaced as the panel spaces things. */
+	.stack {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+	}
+
 	.head {
 		display: flex;
 		align-items: center;
@@ -334,8 +367,13 @@
 		cursor: pointer;
 	}
 
-	.row:hover {
+	button.row:hover {
 		background: var(--bg-tertiary);
+	}
+
+	/* A row of bones is not there to be pressed. */
+	li.row {
+		cursor: default;
 	}
 
 	.row.sub {
@@ -386,6 +424,10 @@
 
 	/* A phone's sheet: what the room is and the way in, with the rest left for the room itself. */
 	@media (max-width: 760px) {
+		.stack {
+			gap: 12px;
+		}
+
 		h2 {
 			font-size: 1.3rem;
 		}

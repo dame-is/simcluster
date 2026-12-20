@@ -2,10 +2,11 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { loadDirectory } from '#lib/directory/load.ts';
-	import MemberPage from '#lib/directory/MemberPage.svelte';
+	import MemberPage, { bones } from '#lib/directory/MemberPage.svelte';
 	import { memberNamed } from '#lib/directory/members.ts';
 	import { roomById } from '#lib/rooms.ts';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
+	import Skeleton from '#lib/ui/Skeleton.svelte';
 
 	const room = roomById('directory')!;
 	const ready = loadDirectory();
@@ -13,25 +14,26 @@
 </script>
 
 <RoomShell {room} title={account.startsWith('did:') ? 'Directory' : `@${account}`}>
-	{#await ready}
-		<p class="muted">Reading the list…</p>
-	{:then directory}
-		{const member = $derived(memberNamed(directory, account))}
-		{#if member}
-			{#key member.did}
-				<MemberPage {directory} {member} />
-			{/key}
-		{:else}
-			<h2 class="display">Nobody here by that name</h2>
-			<p class="missing">
-				<span class="mono">{account}</span> is not in the list as it was last read. If they changed
-				their handle since, they are under the old one in the
-				<a href={resolve('/directory')}>directory</a>.
-			</p>
-		{/if}
-	{:catch}
-		<p>The list didn't load. Reload the page to try again.</p>
-	{/await}
+	<Skeleton of={ready} label="Reading the list…" {bones}>
+		{#snippet children(directory)}
+			{const member = $derived(memberNamed(directory, account))}
+			{#if member}
+				{#key member.did}
+					<MemberPage {directory} {member} />
+				{/key}
+			{:else}
+				<h2 class="display">Nobody here by that name</h2>
+				<p class="missing">
+					<span class="mono">{account}</span> is not in the list as it was last read. If they
+					changed their handle since, they are under the old one in the
+					<a href={resolve('/directory')}>directory</a>.
+				</p>
+			{/if}
+		{/snippet}
+		{#snippet failed()}
+			<p>The list didn't load. Reload the page to try again.</p>
+		{/snippet}
+	</Skeleton>
 </RoomShell>
 
 <style>

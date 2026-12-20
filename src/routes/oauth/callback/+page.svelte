@@ -2,11 +2,13 @@
 	import { resolve } from '$app/paths';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { SITE_NAME } from '#lib/site.ts';
+	import Loader from '#lib/ui/Loader.svelte';
 
 	/**
 	 * Where a sign-in comes back to from the person's own server. The layout
 	 * finishes it (src/lib/atproto/account.svelte.ts) and goes on to where
-	 * they started; this page is what shows for the moment that takes.
+	 * they started; this page is what shows for the moment that takes: the
+	 * mark, waiting.
 	 */
 </script>
 
@@ -20,7 +22,7 @@
 		<p role="alert">{account.error}</p>
 		<a class="btn" href={resolve('/')}>Back to the floor</a>
 	{:else}
-		<p aria-live="polite">Signing you in…</p>
+		<Loader label="Signing you in…" size={96} />
 	{/if}
 </div>
 

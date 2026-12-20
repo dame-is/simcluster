@@ -176,3 +176,107 @@ describe('at rest', () => {
 		expect(answers).toEqual(new Set(['lean', 'shy', 'spread', 'ripple', 'squeeze', 'signal']));
 	});
 });
+
+describe('waiting', () => {
+	/** The community standing furthest from where it is drawn. */
+	const out = (mark: Mark) => {
+		const far = [0, 1, 2].map((k) => {
+			const own = HOME.map((_, i) => i).filter((i) => HOME[i][2] === k);
+			return (
+				own.reduce(
+					(sum, i) => sum + Math.hypot(mark.X[i] - HOME[i][0], mark.Y[i] - HOME[i][1]),
+					0
+				) / own.length
+			);
+		});
+		return far.indexOf(Math.max(...far));
+	};
+
+	it('goes round the communities by turns, the same way all the while', () => {
+		for (const seed of [1, 2, 3, 4, 5, 6]) {
+			const mark = new Mark({}, seed);
+			mark.draw = () => {};
+			mark.wait(true, true);
+			// The first turn starts from a standstill, so the count begins once it is under way.
+			play(mark, 1);
+			const turns: number[] = [];
+			const still = play(mark, 8, () => {
+				const k = out(mark);
+				if (k !== turns.at(-1)) turns.push(k);
+			});
+
+			// It never stops while there is something to wait for.
+			expect(still).toBe(0);
+			expect(new Set(turns)).toEqual(new Set([0, 1, 2]));
+			expect(turns.length).toBeGreaterThan(12);
+			const way = (mark.round.way + 3) % 3;
+			expect(turns.every((k, i) => i === 0 || (k - turns[i - 1] + 3) % 3 === way)).toBe(true);
+			// Nobody strays far: the mark is still the mark.
+			expect(astray(mark)).toBeLessThan(9);
+		}
+	});
+
+	it('draws which way round, and who goes first, from the seed', () => {
+		const marks = Array.from({ length: 40 }, (_, seed) => {
+			const mark = new Mark({}, seed + 1);
+			mark.wait(true);
+			return mark.round;
+		});
+
+		expect(new Set(marks.map((round) => round.way))).toEqual(new Set([-1, 1]));
+		expect(new Set(marks.map((round) => round.first))).toEqual(new Set([0, 1, 2]));
+	});
+
+	it('lights every account once when the wait is over, and ends up as drawn', () => {
+		const mark = new Mark({}, 9);
+		mark.draw = () => {};
+		mark.wait(true, true);
+		play(mark, 3);
+		mark.wait(false);
+
+		expect([...mark.blink].every((lit) => lit === 1)).toBe(true);
+		play(mark, 5);
+		expect(astray(mark)).toBeLessThan(0.05);
+		expect([...mark.reach].every((reach) => Math.abs(reach - 1) < 0.001)).toBe(true);
+		expect([...mark.blink].every((lit) => lit === 0)).toBe(true);
+		// With nothing left to do it works nothing out.
+		expect(mark.tick(1 / 60)).toBe(false);
+	});
+
+	it('lets a wait that was over at once pass without a sign', () => {
+		const mark = new Mark({}, 9);
+		mark.draw = () => {};
+		mark.wait(true);
+		play(mark, 0.05);
+		mark.wait(false);
+
+		expect([...mark.blink].every((lit) => lit === 0)).toBe(true);
+		play(mark, 3);
+		expect(astray(mark)).toBeLessThan(0.05);
+	});
+
+	it('finishes arriving before it starts to wait', () => {
+		const mark = new Mark({ arrive: ['pop'] }, 2);
+		mark.draw = () => {};
+		mark.wait(true);
+		mark.arrive();
+		play(mark, 0.5);
+
+		expect(mark.plan).not.toBeNull();
+		expect(mark.level.wait).toBe(0);
+		play(mark, 8);
+		expect(mark.plan).toBeNull();
+		expect(mark.level.wait).toBeGreaterThan(0.95);
+	});
+
+	it('begins nothing else while it waits', () => {
+		const mark = new Mark({ rest: IDLE, turns: true }, 11);
+		mark.draw = () => {};
+		mark.wait(true, true);
+		play(mark, 60);
+
+		expect(mark.act).toBeNull();
+		expect(mark.trip).toBeNull();
+		expect(mark.hop).toBeNull();
+	});
+});

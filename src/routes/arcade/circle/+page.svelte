@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { bestFor, GAMES } from '#lib/arcade/board.ts';
 	import { scoreCircle, verdictFor, type CircleResult, type Point } from '#lib/arcade/circle.ts';
-	import Scoreboard from '#lib/arcade/Scoreboard.svelte';
+	import Scoreboard, { bones as boardBones } from '#lib/arcade/Scoreboard.svelte';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { roomById } from '#lib/rooms.ts';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
@@ -61,6 +61,31 @@
 </script>
 
 <RoomShell {room} title={game.name}>
+	{#snippet bones()}
+		<div class="game">
+			<section>
+				<div class="top">
+					<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
+					<h2><i class="bone" style:--bone-w="8.5em"></i></h2>
+				</div>
+				<div class="pad card" data-waiting></div>
+				<p class="small">
+					<i class="bone"></i>
+					<i class="bone" style:--bone-w="46%"></i>
+				</p>
+			</section>
+			<aside>
+				<div class="card side">
+					<p class="best">
+						<span class="small"><i class="bone" style:--bone-w="5em"></i></span>
+						<strong class="mono"><i class="bone" style:--bone-w="3.4em"></i></strong>
+					</p>
+					{@render boardBones(5)}
+				</div>
+			</aside>
+		</div>
+	{/snippet}
+
 	<div class="game">
 		<section>
 			<div class="top">
@@ -153,6 +178,15 @@
 
 	.pad[data-drawing] {
 		border-color: var(--room);
+	}
+
+	/* The pad before the room is open: there to see, not yet to draw on. */
+	.pad[data-waiting] {
+		cursor: default;
+	}
+
+	.top h2:not(.display) {
+		width: 100%;
 	}
 
 	svg {

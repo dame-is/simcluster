@@ -37,6 +37,15 @@
 		}
 	}
 
+	// The bones of a chat: for each speaker a name's width in pixels, then how much of the line each thing said fills.
+	const SAID = [
+		[92, 58],
+		[64, 34, 72],
+		[118, 46],
+		[76, 82, 40],
+		[92, 28]
+	];
+
 	// Keep the newest line in view whenever one arrives.
 	function latest(node: HTMLElement) {
 		void store.db.messages.length;
@@ -45,6 +54,42 @@
 </script>
 
 <RoomShell {room}>
+	{#snippet bones()}
+		<div class="chat">
+			<div class="card log">
+				<div class="lines">
+					{#each SAID as [name, ...said], i (i)}
+						<div class="line" data-lead>
+							<i class="bone" data-shape="disc" style:--bone-s="30px"></i>
+							<div>
+								<i class="bone" style:--bone-w="{name}px"></i>
+								{#each said as w, j (j)}
+									<i class="bone" style:--bone-w="{w}%"></i>
+								{/each}
+							</div>
+						</div>
+					{/each}
+				</div>
+				<div class="compose">
+					<i class="bone" data-shape="block"></i>
+					<p class="small keys"><i class="bone" style:--bone-w="19em"></i></p>
+				</div>
+			</div>
+			<div class="who">
+				<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
+				<h3><i class="bone" style:--bone-w="5.5em"></i></h3>
+				<ul>
+					{#each [54, 40, 62] as w (w)}
+						<li>
+							<i class="bone" data-shape="disc" style:--bone-s="26px"></i>
+							<i class="bone" style:--bone-w="{w}%"></i>
+						</li>
+					{/each}
+				</ul>
+			</div>
+		</div>
+	{/snippet}
+
 	<div class="chat">
 		<section class="card log" aria-label="Messages">
 			<ol class="lines" {@attach latest}>

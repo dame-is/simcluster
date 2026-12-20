@@ -8,7 +8,7 @@
 	import type { Author } from '#lib/data/types.ts';
 	import { roomById } from '#lib/rooms.ts';
 	import Byline from '#lib/ui/Byline.svelte';
-	import Compose from '#lib/ui/Compose.svelte';
+	import Compose, { bones as composeBones } from '#lib/ui/Compose.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
 
@@ -75,6 +75,77 @@
 </script>
 
 <RoomShell {room} title={open ? open.title : room.name}>
+	{#snippet bones()}
+		{#if openId}
+			<div class="forum" data-view="thread">
+				<div class="thread">
+					<div class="card post" data-first>
+						<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
+						<h2><i class="bone" style:--bone-w="68%"></i></h2>
+						<div class="by">
+							<i class="bone" data-shape="disc" style:--bone-s="26px"></i>
+							<i class="bone" style:--bone-w="11em"></i>
+						</div>
+						<div>
+							<i class="bone"></i>
+							<i class="bone" style:--bone-w="94%"></i>
+							<i class="bone" style:--bone-w="57%"></i>
+						</div>
+					</div>
+					<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
+					<h3><i class="bone" style:--bone-w="5em"></i></h3>
+					{#each [[88, 46], [72]] as lines, i (i)}
+						<div class="card post">
+							<div class="by">
+								<i class="bone" data-shape="disc" style:--bone-s="26px"></i>
+								<i class="bone" style:--bone-w="{i ? 9 : 12}em"></i>
+							</div>
+							<div>
+								{#each lines as w (w)}
+									<i class="bone" style:--bone-w="{w}%"></i>
+								{/each}
+							</div>
+						</div>
+					{/each}
+				</div>
+				<div class="side">
+					<section>
+						<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
+						<h3><i class="bone" style:--bone-w="7.5em"></i></h3>
+						<ul class="others">
+							{#each [78, 60, 86] as w (w)}
+								<li>
+									<span class="other">
+										<span class="t"><i class="bone" style:--bone-w="{w}%"></i></span>
+										<span class="small"><i class="bone" style:--bone-w="8em"></i></span>
+									</span>
+								</li>
+							{/each}
+						</ul>
+					</section>
+				</div>
+			</div>
+		{:else}
+			<div class="forum">
+				<ul class="list">
+					{#each [52, 74, 38, 63, 46] as w (w)}
+						<li class="card">
+							<span class="entry">
+								<span class="t"><i class="bone" style:--bone-w="{w}%"></i></span>
+								<span class="meta">
+									<i class="bone" style:--bone-w="10em"></i>
+									<i class="bone" data-shape="block" style:--bone-w="4.5em" style:--bone-h="22px"
+									></i>
+								</span>
+							</span>
+						</li>
+					{/each}
+				</ul>
+				{@render composeBones()}
+			</div>
+		{/if}
+	{/snippet}
+
 	{#if openId}
 		<div class="forum" data-view="thread">
 			<div class="thread">
@@ -240,7 +311,8 @@
 		gap: 8px;
 	}
 
-	.list a {
+	.list a,
+	.list .entry {
 		display: grid;
 		gap: 6px;
 		padding: 14px 18px;
@@ -249,7 +321,7 @@
 		border-radius: inherit;
 	}
 
-	.list .card:hover {
+	.list .card:has(a):hover {
 		border-color: var(--room);
 	}
 
@@ -375,7 +447,8 @@
 		gap: 2px;
 	}
 
-	.others a {
+	.others a,
+	.others .other {
 		display: grid;
 		gap: 2px;
 		padding: 8px 10px;
@@ -441,7 +514,8 @@
 			padding-bottom: 0;
 		}
 
-		.list a {
+		.list a,
+		.list .entry {
 			padding: 14px 16px;
 		}
 
