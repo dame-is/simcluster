@@ -74,6 +74,10 @@ class Posts {
 		);
 	}
 
+	get(uri: string) {
+		return this.views.get(uri);
+	}
+
 	/** A view read some other way (a thread), kept for the feed too. */
 	put(view: PostView) {
 		this.#wanted.add(view.uri);
@@ -84,6 +88,11 @@ class Posts {
 	patch(uri: string, change: (view: PostView) => PostView) {
 		const view = this.views.get(uri);
 		if (view) this.views.set(uri, change(view));
+	}
+
+	/** A post the person has just deleted: shown as gone, as the AppView will soon have it. */
+	gone(uri: string) {
+		if (this.views.has(uri)) this.views.set(uri, null);
 	}
 
 	#ask(uris: string[], again: boolean) {

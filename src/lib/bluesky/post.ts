@@ -129,7 +129,8 @@ export type ThreadDraft = {
 	createdAt: string;
 };
 
-export type Posted = { uri: string; cid: string; url: string };
+/** A post that went out: where it is, its version, its bsky.app address, and the record as written. */
+export type Posted = { uri: string; cid: string; url: string; record: PostRecord };
 
 export const newKey = () => tid();
 
@@ -261,7 +262,7 @@ export async function publishThread(
 			rkey,
 			value: record
 		});
-		made.push({ uri, cid, url: postUrl(uri) });
+		made.push({ uri, cid, url: postUrl(uri), record });
 		reply = { root: reply?.root ?? { uri, cid }, parent: { uri, cid } };
 	}
 
@@ -284,7 +285,9 @@ export async function publishThread(
 		// The batch is all or nothing: if the first post is there, they all are.
 		if (await landed(session, repo, thread.rkeys[0])) {
 			const there = await Promise.all(thread.rkeys.map((rkey) => landed(session, repo, rkey)));
-			return there.map((ref, i) => (ref ? { ...ref, url: postUrl(ref.uri) } : made[i]));
+			return there.map((ref, i) =>
+				ref ? { ...ref, url: postUrl(ref.uri), record: made[i].record } : made[i]
+			);
 		}
 		console.warn('Post', e);
 		if (e instanceof XrpcError && e.status >= 400 && e.status < 500) {

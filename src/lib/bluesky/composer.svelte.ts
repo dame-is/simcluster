@@ -8,16 +8,31 @@
  *     composer.quote(uri);
  *     composer.edit(uri); // one of the signed-in person's own posts
  *
+ * A page that shows posts can hear what goes out, to show it at once:
+ *
+ *     const stop = composer.listen((sent) => { … });
+ *
  * Its code, Composer.svelte and what it uses, is loaded the first time it
  * opens, so a visitor who never posts never downloads it. Drafts are kept
  * per account and per thing being written (drafts.ts).
  */
+
+import type { Posted } from './post.ts';
 
 export type Intent =
 	| { kind: 'new' }
 	| { kind: 'reply'; uri: string }
 	| { kind: 'quote'; uri: string }
 	| { kind: 'edit'; uri: string };
+
+/**
+ * What went out from the composer: a post or thread (with what it was
+ * written for), an edit, or posts deleted from its panel after posting.
+ */
+export type Sent =
+	| { kind: 'posted'; intent: Intent; posts: Posted[] }
+	| { kind: 'edited'; post: Posted }
+	| { kind: 'deleted'; uris: string[] };
 
 /** The draft slot an intent writes to. */
 export const slotOf = (intent: Intent) =>
@@ -51,6 +66,24 @@ class Composer {
 	intent = $state.raw<Intent>({ kind: 'new' });
 	/** Goes up each time it is asked to open, so asking again for the same thing is noticed. */
 	asked = $state(0);
+	#heard = new Set<(sent: Sent) => void>();
+
+	/** Hear what goes out from here from now on. Gives back a function that stops. */
+	listen(hear: (sent: Sent) => void): () => void {
+		this.#heard.add(hear);
+		return () => void this.#heard.delete(hear);
+	}
+
+	/** Composer.svelte says what went out. */
+	tell(sent: Sent) {
+		for (const hear of this.#heard) {
+			try {
+				hear(sent);
+			} catch (e) {
+				console.warn('Composer: a listener failed', e);
+			}
+		}
+	}
 
 	show(intent: Intent = { kind: 'new' }) {
 		this.intent = intent;
