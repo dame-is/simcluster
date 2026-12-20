@@ -6,8 +6,9 @@ How signing in, the group and the shared rooms work, and what an admin has to se
 
 - **Sign-in** is atproto OAuth, run entirely in the browser. People sign in with their own handle at their own server. The site has no server of its own and never sees a password.
 - **The group** is `simcluster.canopy.site` (`did:plc:abqp36iodrdpajuied3h3spq`), an [Atmosphere Group](https://atmospheregroups.org/spec/) hosted by canopy.site. The `/group` page shows its profile and rules, and lets a signed-in person accept an invitation, ask to join (if the group allows it), confirm their membership, or leave.
-- **The rooms** (chat, forum, Lab, arcade scores, icebreaker answers, and presence) are records in one space of the group: `at:space/did:plc:abqp36iodrdpajuied3h3spq/is.dame.simcluster.rooms/self`. Each member's records live in their own repo, on their own server; the group's host decides who can read the space and who is in its writer set.
-- Anyone who is not a signed-in member, and everyone until that space exists, gets the **practice rooms**: the old behaviour, saved in their own browser only. The header and each room say which one is in use.
+- **The rooms** (chat, forum, Lab, arcade scores, icebreaker answers, and presence) are records in one space of the group: `at:space/did:plc:abqp36iodrdpajuied3h3spq/net.simcluster.rooms/self`. Each member's records live in their own repo, on their own server; the group's host decides who can read the space and who is in its writer set.
+- **Only members get in.** Signed out, every room shows as locked: on the floor, in the header, and on the room's own page, each with a way to sign in. Signed in but not a member, the rooms point to the group page to join or accept an invitation. A member gets into the Map and the Directory straight away, and into the other rooms once the rooms space exists. There is no demo or practice mode.
+- That lock means different things for different rooms. For the chat, forum, Lab, arcade and icebreakers, the group's host refuses to let anyone but members read the space, so the lock is real. The Map and the Directory are drawn from public Bluesky data in `static/graph/`, which anyone can download, so for them the lock only keeps the page out of sight. `OPEN_ROOMS` in `src/lib/rooms.ts` is where to open either of them to visitors.
 
 ## Setting up the shared rooms
 
@@ -18,9 +19,9 @@ This is the one step the code cannot do for you. An admin of the group creates t
 | `member` | yes  | yes   |
 | `admin`  | yes  | yes   |
 
-- Space type: `is.dame.simcluster.rooms`
+- Space type: `net.simcluster.rooms`
 - Space key: `self`
-- `publicRead`: false (members only). If you would rather anyone could read the rooms, set it to true and also set `ROOMS_PUBLIC_READ = true` in `src/lib/atproto/config.ts`, so that visitors try to read it.
+- `publicRead`: false (members only). The site treats the rooms as members-only and never reads them for anyone else, so making the space public would only make the records readable by other tools.
 
 As a `com.atproto.space.createSpace` policy for the group host, that is:
 
@@ -34,7 +35,7 @@ As a `com.atproto.space.createSpace` policy for the group host, that is:
 }
 ```
 
-Canopy's console, or any tool that can create a space in a group as an admin, will do it. Nothing in the site needs to change afterwards: the next time a member opens it, their rooms are shared.
+Canopy's console, or any tool that can create a space in a group as an admin, will do it. Nothing in the site needs to change afterwards: the next time a member opens it, the rooms open for them.
 
 Things worth checking after it is made, which I could not test here:
 
@@ -57,7 +58,19 @@ Sign-in only works on that address. A Vercel branch alias such as `simcluster-gi
 
 **Locally**, `npm run dev` serves the site on `http://127.0.0.1:5173`, and it signs in as a loopback client, which needs no metadata document. It has to be `127.0.0.1`, not `localhost`; going to `localhost` and pressing sign in sends you to `127.0.0.1` first.
 
-To turn a handle into an account before sending someone to their server, the browser asks Bluesky's public API (`public.api.bsky.app`), because a browser cannot look up DNS itself. That means Bluesky learns the handle being signed in with. The person's own profile is read from the same place, to show their name.
+### The sign-in box
+
+`src/lib/ui/SignIn.svelte` takes a person through it a step at a time. The wording and the steps follow Anisota's sign-in (anisota.net), which the group pointed to as the model.
+
+1. **Your handle.** As they type, after a short pause and from two letters on, the box lists up to five matching accounts from Bluesky's public search (`app.bsky.actor.searchActorsTypeahead` at `public.api.bsky.app`). So Bluesky sees what is typed there, a little at a time. Accounts that have never used Bluesky can still sign in; they just are not listed.
+2. **Finding you…** On "Sign in", the site does the lookup that signing in itself does, with the OAuth library's own resolver: the handle to a DID (through `public.api.bsky.app`, because a browser cannot look up DNS), the DID document (from `plc.directory`, or from the account's domain for `did:web`), then the person's server's OAuth metadata, which names the server that will ask for their password.
+3. **Is this you?** Their name, picture and handle, with a button that says where they are going: "Continue at bsky.social", or their own server's name. "Not you?" goes back. Only then does the page leave for their server.
+
+"Make an account" lists a few hosts that let someone make an account on their own sign-in page and come straight back signed in (OAuth's `prompt=create`). The list is in `src/lib/atproto/hosts.ts`; each host's metadata was checked for this in December 2026, and hosts change their rules, so it is worth checking again now and then. A new account is not a member, so it lands on the "how to join" side of the lock.
+
+The info button opens "How signing in works", which says what the site can and cannot do with a sign-in. That list is written by hand from the scopes below, so it has to change when they do.
+
+The person's own profile is read from Bluesky's public API too, to show their name once they are signed in.
 
 ### What signing in asks for
 
@@ -68,7 +81,7 @@ Each of these is shown to the person by their own server before they agree. The 
 - Four `rpc:` permissions for the group host's own methods, at canopy.site only: `getGroup`, `listMembers`, `getActorInvites` and `declineInvite` (all `org.atgrp.internal.*`).
 - One `space:` permission for the rooms space only, with the rooms' collections listed by name, so their server does not need to look up the site's lexicons to grant it.
 
-If the list changes in a later version, people who signed in before are told to sign out and in again.
+If the list changes in a later version, people who signed in before are asked to sign in again.
 
 ## The group
 
@@ -87,7 +100,7 @@ Running the group (admitting, inviting, roles, rules, moderation) is not in the 
 
 ### Records
 
-The lexicons are JSON files in `lexicons/is/dame/simcluster/`, and `npm run lexicons` turns them into the schemas in `src/lib/lexicons/` (generated, not edited by hand).
+The lexicons are JSON files in `lexicons/net/simcluster/`, and `npm run lexicons` turns them into the schemas in `src/lib/lexicons/` (generated, not edited by hand).
 
 | Collection   | Key           | What it holds                                                                    |
 | ------------ | ------------- | -------------------------------------------------------------------------------- |
@@ -100,11 +113,11 @@ The lexicons are JSON files in `lexicons/is/dame/simcluster/`, and `npm run lexi
 | `answer`     | the prompt id | An icebreaker answer. One a question: answering again replaces it.               |
 | `presence`   | `self`        | Which room someone is in, and when they last said so.                            |
 
-The space type `is.dame.simcluster.rooms` lists all eight.
+The space type `net.simcluster.rooms` lists all eight.
 
-**The namespace is a choice to confirm.** `is.dame.simcluster` was picked from the repository's name. Records written under it keep that name, so if it should be something else (a domain the group controls, say), change it before anyone writes to the shared rooms: rename the files and ids in `lexicons/`, change `NS` in `src/lib/atproto/config.ts`, and run `npm run lexicons`.
+The namespace, `net.simcluster`, is the group's domain, simcluster.net, reversed. Records keep the name they were written under, so it should stay put once members have written to the rooms. (Changing it means renaming the files and ids in `lexicons/`, changing `NS` in `src/lib/atproto/config.ts`, running `npm run lexicons`, and making a new rooms space of the new type.)
 
-Publishing the lexicons is optional, since the sign-in scopes name the collections. To publish them, the account that should own the namespace writes each schema as a `com.atproto.lexicon.schema` record, and a DNS TXT record at `_lexicon.simcluster.dame.is` gives that account's DID.
+Publishing the lexicons is optional, since the sign-in scopes name the collections. To publish them, the account that should own the namespace writes each schema as a `com.atproto.lexicon.schema` record (record key: the NSID), and a DNS TXT record at `_lexicon.simcluster.net` with the value `did=<that account's DID>` points to it.
 
 ### Reading
 
@@ -133,25 +146,29 @@ The group can label a record in the rooms space with a `com.atproto.label.record
 
 - The first load reads every record in the space, from every member's server. That is fine for a group of tens or a few hundred people with a modest history; a big, busy group would want a sync service (`jetstream-spaces`) in front, which needs a server.
 - Scores are whatever members' browsers report. There is no cheating check.
-- I could not test sign-in, joining or the shared rooms end to end while building this: that needs a real account and the rooms space. Reading a space in the browser with the same library calls (writer set, full pull, incremental pull) was tested against the group's public meta space.
+- I could not test sign-in, joining or the shared rooms end to end while building this: that needs a real account and the rooms space. Reading a space in the browser with the same library calls (writer set, full pull, incremental pull) was tested against the group's public meta space. The sign-in box was tested up to "Is this you?" with public accounts, without going on to sign in. Who sees which locked state has unit tests (`src/lib/atproto/access.test.ts`), but the member and not-a-member views have not been seen with a real account.
 - `npm audit` reports advisories in `zod` 3 and `minimatch`, which come in through the atproto packages and their build tooling. They cannot be updated without those packages moving first.
 
 ## Files
 
 ```
-lexicons/is/dame/simcluster/     the rooms' lexicons (JSON)
+lexicons/net/simcluster/         the rooms' lexicons (JSON)
 src/lib/lexicons/                generated from them
 src/lib/atproto/
   config.ts                      the group, its host, the rooms space, the sign-in scopes
   client-metadata.ts             the OAuth client metadata
-  account.svelte.ts              signing in and out
+  account.svelte.ts              signing in and out, finding an account, making one
+  typeahead.ts                   the accounts listed as a handle is typed
+  hosts.ts                       where "Make an account" can send someone
+  access.svelte.ts               who gets into which room, and why not
   xrpc.ts, host.ts               calls to a person's own server, and to the group host
   group.svelte.ts                the group: profile, standing, join, confirm, leave, members
   records.ts                     records to and from the rooms' data (pure, tested)
   rooms.svelte.ts                the shared rooms: polling, pulling, writing, presence
   names.svelte.ts                what to call an account
-  standing.svelte.ts             which rooms are in use, and why, in a sentence
-src/lib/data/store.svelte.ts     the one place rooms read and write: practice or shared
+src/lib/data/store.svelte.ts     the one place rooms read and write
+src/lib/ui/SignIn.svelte         the sign-in box
+src/lib/ui/Locked.svelte         what a room shows to someone it does not let in
 src/routes/group/                the group page
 src/routes/oauth/callback/       where sign-in comes back to
 src/routes/oauth-client-metadata.json/   the metadata document, built per address

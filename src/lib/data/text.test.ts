@@ -1,22 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-	cleanName,
-	cleanText,
-	colorFor,
-	count,
-	hostOf,
-	initials,
-	safeUrl,
-	timeAgo
-} from './text.ts';
-
-describe('cleanName', () => {
-	it('trims, collapses space and caps the length', () => {
-		expect(cleanName('  moss   bank  ')).toBe('moss bank');
-		expect(cleanName('x'.repeat(40))).toHaveLength(24);
-		expect(cleanName('   ')).toBe('');
-	});
-});
+import { cleanText, colorFor, count, hostOf, initials, safeUrl, timeAgo } from './text.ts';
 
 describe('cleanText', () => {
 	it('normalises line ends and drops runs of blank lines', () => {

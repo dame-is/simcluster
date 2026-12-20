@@ -7,7 +7,6 @@
 	import { roomById } from '#lib/rooms.ts';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
-	import NameForm from '#lib/ui/NameForm.svelte';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
 
 	const room = roomById('forum')!;
@@ -91,16 +90,13 @@
 								Post reply
 							</button>
 						</form>
-					{:else}
-						<NameForm label="Pick a name to reply" />
 					{/if}
 				</div>
 			{:else}
 				<div class="card post">
 					<h2>That thread is not here</h2>
 					<p class="muted">
-						Threads are saved in the browser they were written in for now, so a link to one only
-						works there.
+						It may have been deleted by whoever started it, or taken down by the group.
 					</p>
 				</div>
 			{/if}
@@ -150,8 +146,6 @@
 							Post thread
 						</button>
 					</form>
-				{:else}
-					<NameForm label="Pick a name to post" />
 				{/if}
 			</aside>
 		</div>

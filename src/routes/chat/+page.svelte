@@ -5,7 +5,6 @@
 	import { roomById } from '#lib/rooms.ts';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
-	import NameForm from '#lib/ui/NameForm.svelte';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
 
 	const room = roomById('chat')!;
@@ -80,8 +79,6 @@
 						</button>
 					</form>
 					<p class="small muted">Enter sends. Shift and Enter starts a new line.</p>
-				{:else}
-					<NameForm label="Pick a name to join the chat" />
 				{/if}
 			</div>
 		</section>
@@ -94,18 +91,10 @@
 						<Disc {person} size={26} />
 						<span>{nameOf(person)}</span>
 						{#if person.you}<span class="pill">you</span>{/if}
-						{#if person.sample}<span class="pill">sample</span>{/if}
 					</li>
 				{/each}
 			</ul>
-			{#if store.mode === 'practice'}
-				<p class="small muted">
-					In practice the chat is saved in this browser, so it is only live between your own tabs.
-					Open a second tab to see it move.
-				</p>
-			{:else}
-				<p class="small muted">Members who have the site open, by where they last were.</p>
-			{/if}
+			<p class="small muted">Members who have the site open, by where they last were.</p>
 		</aside>
 	</div>
 </RoomShell>

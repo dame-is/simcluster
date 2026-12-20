@@ -4,40 +4,30 @@
 
 import { l } from '@atproto/lex-schema';
 
-const $nsid = 'is.dame.simcluster.presence';
+const $nsid = 'net.simcluster.thread';
 
 type $nsid = typeof $nsid;
 
 export { $nsid };
 
-/** Which room someone is in. Rewritten while they have the site open; read as gone once updatedAt is a few minutes old. */
+/** A thread in the forum room. */
 type Main = {
-	$type: 'is.dame.simcluster.presence';
-	place:
-		| 'floor'
-		| 'chat'
-		| 'forum'
-		| 'map'
-		| 'lab'
-		| 'arcade'
-		| 'icebreakers'
-		| 'directory'
-		| l.UnknownString;
-	updatedAt: l.DatetimeString;
+	$type: 'net.simcluster.thread';
+	title: string;
+	body: string;
+	createdAt: l.DatetimeString;
 };
 
 export type { Main };
 
-/** Which room someone is in. Rewritten while they have the site open; read as gone once updatedAt is a few minutes old. */
-const main = /*#__PURE__*/ l.record<'literal:self', Main>(
-	'literal:self',
+/** A thread in the forum room. */
+const main = /*#__PURE__*/ l.record<'tid', Main>(
+	'tid',
 	$nsid,
 	/*#__PURE__*/ l.object({
-		place: /*#__PURE__*/ l.string<{
-			maxLength: 64;
-			knownValues: ['floor', 'chat', 'forum', 'map', 'lab', 'arcade', 'icebreakers', 'directory'];
-		}>({ maxLength: 64 }),
-		updatedAt: /*#__PURE__*/ l.string({ format: 'datetime' })
+		title: /*#__PURE__*/ l.string({ maxLength: 700, maxGraphemes: 140 }),
+		body: /*#__PURE__*/ l.string({ maxLength: 20000, maxGraphemes: 4000 }),
+		createdAt: /*#__PURE__*/ l.string({ format: 'datetime' })
 	})
 );
 

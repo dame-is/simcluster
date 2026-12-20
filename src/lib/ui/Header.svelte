@@ -1,22 +1,18 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { access, locked } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
-	import { ROOMS_PUBLIC_READ } from '#lib/atproto/config.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
-	import { roomsNote } from '#lib/atproto/standing.svelte.ts';
-	import { presence } from '#lib/data/presence.svelte.ts';
-	import { store } from '#lib/data/store.svelte.ts';
 	import { ROOMS, roomForPath } from '#lib/rooms.ts';
 	import { theme, THEMES } from '#lib/theme.svelte.ts';
-	import NameForm from './NameForm.svelte';
+	import Lock from './Lock.svelte';
 	import SignIn from './SignIn.svelte';
 
 	const here = $derived(roomForPath(page.url.pathname));
 	const onAbout = $derived(page.url.pathname.startsWith('/about'));
 	const onGroup = $derived(page.url.pathname.startsWith('/group'));
-	const shared = $derived(store.mode === 'shared');
-	const note = $derived(roomsNote());
+	const now = $derived(access());
 	const memberLine = $derived.by(() => {
 		const roles = group.standing?.roles.filter((role) => role !== 'member') ?? [];
 		const name = group.face?.displayName ?? 'the group';
@@ -26,19 +22,6 @@
 	const themeName = (id: string) => THEMES.find((t) => t.id === id)?.name ?? id;
 
 	let who = $state<HTMLElement>();
-	let about = $state<HTMLElement>();
-	// Clearing asks twice: the second press is the one that does it.
-	let sure = $state(false);
-
-	function clear() {
-		if (!sure) {
-			sure = true;
-			return;
-		}
-		store.reset();
-		sure = false;
-		about?.hidePopover();
-	}
 </script>
 
 <header class="site">
@@ -72,6 +55,10 @@
 						style:--room={room.color}
 					>
 						<i aria-hidden="true"></i>{room.name}
+						{#if locked(room)}
+							<span class="shut" title="Members only"><Lock size={11} /></span>
+							<span class="sr-only">(members only)</span>
+						{/if}
 					</a>
 				</li>
 			{/each}
@@ -89,18 +76,6 @@
 	</nav>
 
 	<div class="tools">
-		<button
-			class="btn"
-			data-size="small"
-			data-kind="quiet"
-			popovertarget="site-about"
-			aria-label={shared ? 'Shared rooms' : 'Practice rooms'}
-		>
-			<span class="live" data-practice={!shared || undefined} aria-hidden="true"></span>
-			<span aria-hidden="true">
-				{shared ? 'Shared' : 'Practice'}<span class="roomy">&nbsp;rooms</span>
-			</span>
-		</button>
 		<button
 			class="btn theme"
 			data-size="small"
@@ -148,17 +123,39 @@
 				<p class="small muted mono">@{account.handle}</p>
 			{/if}
 		</div>
-		{#if group.standing?.member}<p class="small">{memberLine}</p>{/if}
-		{#if note}<p class="small">{note.text}</p>{/if}
+		{#if now.kind === 'member'}
+			<p class="small">{memberLine}</p>
+		{:else if now.kind === 'outsider'}
+			<p class="small">
+				You’re not a member of {group.face?.displayName ?? 'the group'} yet, so the rooms are shut to
+				you.
+				{group.invites.length ? 'You have an invitation waiting.' : ''}
+			</p>
+		{:else if now.kind === 'unknown'}
+			<p class="small">{now.error}</p>
+		{:else if now.kind === 'checking'}
+			<p class="small muted">{now.text}</p>
+		{/if}
 		{#if account.stale}
 			<p class="small">
-				This site now asks for more than your sign-in allows. Sign out and in again to grant it.
+				This site now asks for more than your sign-in allows. Sign in again to grant it.
 			</p>
 		{/if}
 		<div class="row">
 			<a class="btn" data-size="small" href={resolve('/group')} onclick={() => who?.hidePopover()}>
 				The group
 			</a>
+			{#if account.stale}
+				<button
+					class="btn"
+					data-size="small"
+					type="button"
+					disabled={account.busy}
+					onclick={() => account.signIn(account.handle ?? account.did ?? '')}
+				>
+					Sign in again
+				</button>
+			{/if}
 			<button
 				class="btn"
 				data-size="small"
@@ -170,56 +167,7 @@
 			</button>
 		</div>
 	{:else}
-		<p class="pop-title">Sign in</p>
-		<SignIn />
-		<hr />
-		<p class="small muted">
-			Or try the rooms without an account: give a name, and what you write stays in this browser.
-		</p>
-		<NameForm
-			label={store.practiceName ? 'Your practice name' : 'A name to practise with'}
-			action="Save"
-			ondone={() => who?.hidePopover()}
-		/>
-	{/if}
-</div>
-
-<div id="site-about" class="pop" popover bind:this={about} ontoggle={() => (sure = false)}>
-	{#if shared}
-		<p class="pop-title">The shared rooms</p>
-		<p class="small">
-			You are in the group’s rooms. Each thing you write is a record in your own account, inside the
-			group’s rooms space, and {ROOMS_PUBLIC_READ ? 'anyone' : 'only members'} can read it. The group
-			can take posts down.
-		</p>
-		{#if store.shared?.error}
-			<p class="small error" role="alert">{store.shared.error}</p>
-			<button class="btn" data-size="small" onclick={() => store.shared?.dismiss()}>OK</button>
-		{/if}
-	{:else}
-		<p class="pop-title">The practice rooms</p>
-		<p class="small">
-			Everything you write here (messages, threads, votes, scores) is saved in this browser only.
-			Nobody else can see it, and you will not see theirs.
-		</p>
-		{#if note}<p class="small">{note.text}</p>{/if}
-		<label class="check">
-			<input
-				type="checkbox"
-				checked={presence.samples}
-				onchange={(event) => presence.setSamples(event.currentTarget.checked)}
-			/>
-			<span>
-				<strong>Show sample members</strong>
-				<span class="small muted">
-					Six invented members who wander the rooms, so you can see how presence looks. They are
-					marked as samples and never write anything.
-				</span>
-			</span>
-		</label>
-		<button class="btn" data-size="small" onclick={clear}>
-			{sure ? 'Press again to clear it all' : 'Clear what I wrote here'}
-		</button>
+		<SignIn framed={false} />
 	{/if}
 </div>
 
@@ -263,6 +211,8 @@
 	}
 
 	nav a {
+		/* Holds its hidden "(members only)", which would otherwise widen the page from the scrolled row. */
+		position: relative;
 		display: inline-flex;
 		align-items: center;
 		gap: 8px;
@@ -288,6 +238,12 @@
 		border-color: var(--border-medium);
 	}
 
+	nav .shut {
+		display: inline-flex;
+		margin-left: -2px;
+		color: var(--text-faint);
+	}
+
 	nav i {
 		width: 10px;
 		height: 10px;
@@ -299,18 +255,6 @@
 		display: flex;
 		align-items: center;
 		gap: 6px;
-	}
-
-	.live {
-		width: 8px;
-		height: 8px;
-		background: var(--status-live);
-		border-radius: 50%;
-	}
-
-	.live[data-practice] {
-		background: none;
-		box-shadow: inset 0 0 0 1.5px var(--text-tertiary);
 	}
 
 	.who {
@@ -326,20 +270,12 @@
 		gap: 8px;
 	}
 
-	hr {
-		margin: 4px 0;
-		border: 0;
-		border-top: 1px solid var(--border-subtle);
-	}
-
-	.error {
-		color: var(--danger);
-	}
-
 	.pop {
 		position: fixed;
 		inset: 60px var(--page-edge) auto auto;
-		width: min(360px, calc(100vw - 2 * var(--page-edge)));
+		width: min(380px, calc(100vw - 2 * var(--page-edge)));
+		/* The handle suggestions hang below the box. */
+		overflow: visible;
 		margin: 0;
 		padding: 16px;
 		color: var(--text-primary);
@@ -357,25 +293,6 @@
 	.pop-title {
 		font-size: 1.06rem;
 		font-weight: 700;
-	}
-
-	.check {
-		display: grid;
-		grid-template-columns: auto 1fr;
-		gap: 10px;
-		align-items: start;
-		cursor: pointer;
-	}
-
-	.check input {
-		width: 18px;
-		height: 18px;
-		margin: 3px 0 0;
-		accent-color: var(--fill-primary);
-	}
-
-	.check span span {
-		display: block;
 	}
 
 	.theme {
@@ -414,10 +331,6 @@
 		nav a[aria-current='page'] {
 			background: none;
 			border-color: var(--room);
-		}
-
-		.roomy {
-			display: none;
 		}
 	}
 </style>

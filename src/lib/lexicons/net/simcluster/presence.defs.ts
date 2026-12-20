@@ -4,34 +4,40 @@
 
 import { l } from '@atproto/lex-schema';
 
-const $nsid = 'is.dame.simcluster.reply';
+const $nsid = 'net.simcluster.presence';
 
 type $nsid = typeof $nsid;
 
 export { $nsid };
 
-/** A reply to a forum thread, in the same space. */
+/** Which room someone is in. Rewritten while they have the site open; read as gone once updatedAt is a few minutes old. */
 type Main = {
-	$type: 'is.dame.simcluster.reply';
-
-	/**
-	 * The thread replied to, as a space record URI.
-	 */
-	thread: l.AtUriString;
-	body: string;
-	createdAt: l.DatetimeString;
+	$type: 'net.simcluster.presence';
+	place:
+		| 'floor'
+		| 'chat'
+		| 'forum'
+		| 'map'
+		| 'lab'
+		| 'arcade'
+		| 'icebreakers'
+		| 'directory'
+		| l.UnknownString;
+	updatedAt: l.DatetimeString;
 };
 
 export type { Main };
 
-/** A reply to a forum thread, in the same space. */
-const main = /*#__PURE__*/ l.record<'tid', Main>(
-	'tid',
+/** Which room someone is in. Rewritten while they have the site open; read as gone once updatedAt is a few minutes old. */
+const main = /*#__PURE__*/ l.record<'literal:self', Main>(
+	'literal:self',
 	$nsid,
 	/*#__PURE__*/ l.object({
-		thread: /*#__PURE__*/ l.string({ format: 'at-uri' }),
-		body: /*#__PURE__*/ l.string({ maxLength: 20000, maxGraphemes: 4000 }),
-		createdAt: /*#__PURE__*/ l.string({ format: 'datetime' })
+		place: /*#__PURE__*/ l.string<{
+			maxLength: 64;
+			knownValues: ['floor', 'chat', 'forum', 'map', 'lab', 'arcade', 'icebreakers', 'directory'];
+		}>({ maxLength: 64 }),
+		updatedAt: /*#__PURE__*/ l.string({ format: 'datetime' })
 	})
 );
 

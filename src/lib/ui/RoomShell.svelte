@@ -1,18 +1,21 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { resolve } from '$app/paths';
+	import { gate } from '#lib/atproto/access.svelte.ts';
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { count } from '#lib/data/text.ts';
 	import type { Room } from '#lib/rooms.ts';
 	import { SITE_NAME } from '#lib/site.ts';
 	import Disc from './Disc.svelte';
+	import Locked from './Locked.svelte';
 	import RoomNotice from './RoomNotice.svelte';
 
 	/**
 	 * A room's page: the way back to the floor, the room's name in its colour,
 	 * who is in it, and the room itself on ruled paper. The sheet's width is a
 	 * whole number of cells and the paper's lines start at its left edge, so
-	 * anything laid out in cells sits on the lines.
+	 * anything laid out in cells sits on the lines. Someone the room does not
+	 * let in gets its name and what would let them in, and nothing of the room.
 	 */
 	let {
 		room,
@@ -21,9 +24,7 @@
 	}: { room: Room; title?: string; children: Snippet } = $props();
 
 	const here = $derived(presence.in(room.id));
-
-	/** The rooms whose writing is kept, practice or shared; the Map and Directory read public data. */
-	const KEEPS = new Set(['chat', 'forum', 'lab', 'arcade', 'icebreakers']);
+	const door = $derived(gate(room));
 </script>
 
 <svelte:head>
@@ -59,10 +60,14 @@
 					<span class="sr-only">{count(here.length, 'person', 'people')} here now</span>
 				</div>
 			</div>
-			{#if KEEPS.has(room.id)}<RoomNotice />{/if}
-			<div class="body">
-				{@render children()}
-			</div>
+			{#if door.kind === 'open'}
+				{#if room.keeps}<RoomNotice />{/if}
+				<div class="body">
+					{@render children()}
+				</div>
+			{:else}
+				<Locked {room} gate={door} />
+			{/if}
 		</div>
 	</div>
 </div>

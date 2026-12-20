@@ -1,6 +1,6 @@
 {
 	"lexicon": 1,
-	"id": "is.dame.simcluster.score",
+	"id": "net.simcluster.score",
 	"defs": {
 		"main": {
 			"type": "record",

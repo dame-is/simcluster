@@ -1,6 +1,6 @@
 {
 	"lexicon": 1,
-	"id": "is.dame.simcluster.message",
+	"id": "net.simcluster.message",
 	"defs": {
 		"main": {
 			"type": "record",

@@ -1,0 +1,102 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { roomById, type Room } from '#lib/rooms.ts';
+
+// Stand-ins for who is signed in, what the group said, and how the rooms are doing.
+const fake = vi.hoisted(() => ({
+	account: { status: 'starting' as 'starting' | 'out' | 'in', did: null as string | null },
+	group: {
+		loadedFor: null as string | null,
+		standing: null as { member: boolean } | null,
+		error: null as string | null
+	},
+	store: { shared: null as { status: string; error: string | null } | null }
+}));
+
+vi.mock('./account.svelte.ts', () => ({ account: fake.account }));
+vi.mock('./group.svelte.ts', () => ({ group: fake.group }));
+vi.mock('#lib/data/store.svelte.ts', () => ({ store: fake.store }));
+
+const { access, gate, locked } = await import('./access.svelte.ts');
+
+const room = (id: string) => roomById(id) as Room;
+const ME = 'did:plc:me';
+
+function signedIn(member: boolean | null) {
+	fake.account.status = 'in';
+	fake.account.did = ME;
+	fake.group.loadedFor = ME;
+	fake.group.standing = member === null ? null : { member };
+}
+
+beforeEach(() => {
+	fake.account.status = 'starting';
+	fake.account.did = null;
+	fake.group.loadedFor = null;
+	fake.group.standing = null;
+	fake.group.error = null;
+	fake.store.shared = null;
+});
+
+describe('access', () => {
+	it('is checking while the sign-in is picked up, then while the group is asked', () => {
+		expect(access().kind).toBe('checking');
+		fake.account.status = 'in';
+		fake.account.did = ME;
+		expect(access().kind).toBe('checking');
+	});
+
+	it('is out when nobody is signed in', () => {
+		fake.account.status = 'out';
+		expect(access().kind).toBe('out');
+	});
+
+	it('tells a member from someone who is not, and says when it could not ask', () => {
+		signedIn(true);
+		expect(access().kind).toBe('member');
+		signedIn(false);
+		expect(access().kind).toBe('outsider');
+		signedIn(null);
+		fake.group.error = 'The group host could not be reached.';
+		expect(access()).toEqual({ kind: 'unknown', error: 'The group host could not be reached.' });
+	});
+});
+
+describe('gate', () => {
+	it('keeps every room shut to someone signed out, and to someone not in the group', () => {
+		fake.account.status = 'out';
+		for (const id of ['chat', 'forum', 'map', 'lab', 'arcade', 'icebreakers', 'directory']) {
+			expect(gate(room(id)).kind, id).toBe('out');
+			expect(locked(room(id)), id).toBe(true);
+		}
+		signedIn(false);
+		expect(gate(room('chat')).kind).toBe('outsider');
+		expect(gate(room('map')).kind).toBe('outsider');
+	});
+
+	it('lets a member into the rooms that read public data at once', () => {
+		signedIn(true);
+		expect(gate(room('map')).kind).toBe('open');
+		expect(gate(room('directory')).kind).toBe('open');
+		expect(locked(room('chat'))).toBe(false);
+	});
+
+	it('lets a member into the kept rooms once the rooms space is open to them', () => {
+		signedIn(true);
+		expect(gate(room('chat')).kind).toBe('opening');
+		fake.store.shared = { status: 'opening', error: null };
+		expect(gate(room('chat')).kind).toBe('opening');
+		fake.store.shared = { status: 'live', error: null };
+		expect(gate(room('forum')).kind).toBe('open');
+		// A failed read after the first still shows the room, with the error above it.
+		fake.store.shared = { status: 'error', error: 'Trying again.' };
+		expect(gate(room('forum')).kind).toBe('open');
+	});
+
+	it('says when the group has no rooms space, or the sign-in may not use it', () => {
+		signedIn(true);
+		fake.store.shared = { status: 'missing', error: null };
+		expect(gate(room('lab')).kind).toBe('closed');
+		fake.store.shared = { status: 'denied', error: 'Sign in again to grant it.' };
+		expect(gate(room('lab'))).toEqual({ kind: 'denied', error: 'Sign in again to grant it.' });
+	});
+});

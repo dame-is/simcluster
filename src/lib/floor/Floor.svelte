@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { select, zoom as zoomBehavior, zoomIdentity, type ZoomBehavior } from 'd3';
+	import { access, locked } from '#lib/atproto/access.svelte.ts';
 	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
 	import { CELL, FLOOR, ROOMS, type Room, type RoomId } from '#lib/rooms.ts';
 	import Disc from '#lib/ui/Disc.svelte';
@@ -48,6 +49,8 @@
 	const pickedRoom = $derived(ROOMS.find((r) => r.id === roomId) ?? null);
 	const pickedPerson = $derived(people.find((p) => p.key === personKey) ?? null);
 	const picked = $derived(pickedRoom !== null || pickedPerson !== null);
+	/** Whether this person is outside the group, so the panel has something to say to them. */
+	const outside = $derived(access().kind !== 'member');
 
 	const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -165,7 +168,7 @@
 	const fine = $derived(Math.max(0, Math.min(1, (CELL * t.k - 9) / 9)));
 </script>
 
-<div class="page" data-picked={picked ? '' : undefined}>
+<div class="page" data-picked={picked ? '' : undefined} data-outside={outside || undefined}>
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 	<div
 		class="floor"
@@ -198,6 +201,7 @@
 						cells={room[arrangement]}
 						people={people.filter((p) => p.place === room.id)}
 						picked={pickedRoom?.id === room.id}
+						locked={locked(room)}
 						onpick={() => pickRoom(room)}
 						onenter={() => enter(room)}
 					/>
@@ -390,9 +394,17 @@
 			border-left: 0;
 		}
 
-		/* On a phone the floor has the screen until something is picked. */
-		.page:not([data-picked]) .side {
+		/* On a phone the floor has the screen until something is picked, unless there is signing in to do. */
+		.page:not([data-picked]):not([data-outside]) .side {
 			display: none;
+		}
+
+		.page[data-outside]:not([data-picked]) {
+			grid-template-rows: minmax(160px, 1fr) auto;
+		}
+
+		.page[data-outside]:not([data-picked]) .side {
+			max-height: 64dvh;
 		}
 	}
 </style>

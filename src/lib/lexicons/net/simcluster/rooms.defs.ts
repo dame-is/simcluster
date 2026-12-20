@@ -12,7 +12,7 @@ import * as SimclusterThread from './thread.defs.ts';
 import * as SimclusterScore from './score.defs.ts';
 import * as SimclusterVote from './vote.defs.ts';
 
-const $nsid = 'is.dame.simcluster.rooms';
+const $nsid = 'net.simcluster.rooms';
 
 type $nsid = typeof $nsid;
 

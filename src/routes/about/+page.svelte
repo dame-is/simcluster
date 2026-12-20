@@ -263,10 +263,10 @@
 			<a href="{REPO_URL}/issues" rel="noopener noreferrer">the repository</a>.
 		</p>
 		<p>
-			The other rooms are meant for the group. Members sign in with their atproto account, and what
-			they write is kept in their own account, in a space the group controls and decides who can
-			read. Everyone else, and everyone until the group has set that space up, gets practice rooms
-			that keep what they write in their own browser. The
+			Every room is for members of the group, who sign in with their atproto account. What they
+			write in the chat, forum, lab, arcade and icebreakers is kept in their own account, in a space
+			the group controls, and only members can read it. The Map and the Directory are members-only
+			too, though what they show is built from public Bluesky data. The
 			<a href={REPO_URL} rel="noopener noreferrer">code is open</a>.
 		</p>
 		<p>

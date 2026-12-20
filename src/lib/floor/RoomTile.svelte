@@ -3,17 +3,20 @@
 	import type { Person } from '#lib/data/presence.svelte.ts';
 	import { CELL, type Cells, type Room } from '#lib/rooms.ts';
 	import Disc from '#lib/ui/Disc.svelte';
+	import Lock from '#lib/ui/Lock.svelte';
 
 	/**
 	 * A room on the floor: a rectangle of cells in the room's colour, with its
 	 * name, how many are in it, and their discs. Pressing it picks it; the
-	 * arrow goes in.
+	 * arrow goes in. A room someone may not go into yet is hatched and
+	 * padlocked, with nobody shown in it.
 	 */
 	let {
 		room,
 		cells,
 		people,
 		picked,
+		locked = false,
 		onpick,
 		onenter
 	}: {
@@ -21,11 +24,14 @@
 		cells: Cells;
 		people: Person[];
 		picked: boolean;
+		locked?: boolean;
 		onpick: () => void;
 		onenter: () => void;
 	} = $props();
 
-	const status = $derived(people.length ? `${people.length} ${room.doing}` : 'Quiet');
+	const status = $derived(
+		locked ? 'Members only' : people.length ? `${people.length} ${room.doing}` : 'Quiet'
+	);
 	// As many discs as fit beside the arrow; the rest are a number.
 	const room4 = $derived(Math.max(1, Math.floor((cells.w * CELL - 28 - 44) / 30)));
 	const shown = $derived(people.length > room4 ? people.slice(0, room4 - 1) : people);
@@ -34,6 +40,7 @@
 <div
 	class="tile"
 	data-picked={picked || undefined}
+	data-locked={locked || undefined}
 	style:left="{cells.x * CELL}px"
 	style:top="{cells.y * CELL}px"
 	style:width="{cells.w * CELL}px"
@@ -50,28 +57,41 @@
 		onclick={onpick}
 	>
 		<span class="name display">{room.name}</span>
-		<span class="status mono">{status}</span>
+		<span class="status mono">
+			{#if locked}<Lock size={12} />{/if}{status}
+		</span>
 	</button>
-	<div class="who" aria-hidden="true">
-		{#each shown as person (person.key)}
-			<Disc {person} size={26} />
-		{/each}
-		{#if shown.length < people.length}
-			<span class="more">+{people.length - shown.length}</span>
-		{/if}
-	</div>
+	{#if !locked}
+		<div class="who" aria-hidden="true">
+			{#each shown as person (person.key)}
+				<Disc {person} size={26} />
+			{/each}
+			{#if shown.length < people.length}
+				<span class="more">+{people.length - shown.length}</span>
+			{/if}
+		</div>
+	{/if}
 	<a
 		class="enter"
 		href={resolve(room.path)}
-		aria-label="Go into {room.name}"
+		aria-label={locked ? `${room.name} is for members` : `Go into ${room.name}`}
 		onclick={(event) => {
 			event.preventDefault();
 			onenter();
 		}}
 	>
-		<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-			<path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" />
-		</svg>
+		{#if locked}
+			<Lock size={14} />
+		{:else}
+			<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+				<path
+					d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="1.6"
+				/>
+			</svg>
+		{/if}
 	</a>
 </div>
 
@@ -124,9 +144,32 @@
 	}
 
 	.status {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
 		font-size: calc(14px * var(--mono-scale));
 		font-weight: 500;
 		color: var(--text-secondary);
+	}
+
+	/* Locked: hatched in the room's colour, the padlock where the way in was. */
+	.tile[data-locked] {
+		background-image: repeating-linear-gradient(
+			-45deg,
+			transparent 0 9px,
+			color-mix(in srgb, var(--room) 14%, transparent) 9px 10.5px
+		);
+	}
+
+	.tile[data-locked] .enter {
+		color: var(--text-secondary);
+		background: var(--bg-elevated);
+		border: 1.5px solid color-mix(in srgb, var(--room) 50%, var(--border-medium));
+	}
+
+	.tile[data-locked] .enter:hover {
+		color: var(--on-room);
+		background: var(--room);
 	}
 
 	.who {

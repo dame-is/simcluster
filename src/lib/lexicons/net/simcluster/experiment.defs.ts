@@ -4,7 +4,7 @@
 
 import { l } from '@atproto/lex-schema';
 
-const $nsid = 'is.dame.simcluster.experiment';
+const $nsid = 'net.simcluster.experiment';
 
 type $nsid = typeof $nsid;
 
@@ -12,7 +12,7 @@ export { $nsid };
 
 /** A project, prototype or experiment listed in the lab room. */
 type Main = {
-	$type: 'is.dame.simcluster.experiment';
+	$type: 'net.simcluster.experiment';
 	title: string;
 	about?: string;
 

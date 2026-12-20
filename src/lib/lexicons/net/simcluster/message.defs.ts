@@ -4,33 +4,23 @@
 
 import { l } from '@atproto/lex-schema';
 
-const $nsid = 'is.dame.simcluster.answer';
+const $nsid = 'net.simcluster.message';
 
 type $nsid = typeof $nsid;
 
 export { $nsid };
 
-/** An answer to one icebreaker question. Keyed by the question's id, so answering again replaces the answer. */
-type Main = {
-	$type: 'is.dame.simcluster.answer';
-
-	/**
-	 * The question's id, the same as the record key.
-	 */
-	prompt: string;
-	text: string;
-	createdAt: l.DatetimeString;
-};
+/** A line in the chat room. */
+type Main = { $type: 'net.simcluster.message'; text: string; createdAt: l.DatetimeString };
 
 export type { Main };
 
-/** An answer to one icebreaker question. Keyed by the question's id, so answering again replaces the answer. */
-const main = /*#__PURE__*/ l.record<'any', Main>(
-	'any',
+/** A line in the chat room. */
+const main = /*#__PURE__*/ l.record<'tid', Main>(
+	'tid',
 	$nsid,
 	/*#__PURE__*/ l.object({
-		prompt: /*#__PURE__*/ l.string({ maxLength: 64 }),
-		text: /*#__PURE__*/ l.string({ maxLength: 3000, maxGraphemes: 600 }),
+		text: /*#__PURE__*/ l.string({ maxLength: 10000, maxGraphemes: 2000 }),
 		createdAt: /*#__PURE__*/ l.string({ format: 'datetime' })
 	})
 );

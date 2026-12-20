@@ -26,11 +26,11 @@ export const HOST = {
 export const HOST_AUDIENCE = `${HOST.did}#atgrp`;
 
 /**
- * The site's own lexicons, under one namespace. The JSON is in /lexicons at
- * the top of the repository, and `npm run lexicons` turns it into the
- * schemas in src/lib/lexicons.
+ * The site's own lexicons, under one namespace: simcluster.net, the group's
+ * domain, reversed. The JSON is in /lexicons at the top of the repository,
+ * and `npm run lexicons` turns it into the schemas in src/lib/lexicons.
  */
-export const NS = 'is.dame.simcluster';
+export const NS = 'net.simcluster';
 
 /** The space type of the rooms: one space of it per group, keyed `self`. */
 export const ROOMS_TYPE = `${NS}.rooms` as const;
@@ -48,15 +48,6 @@ export const COLLECTIONS = {
 
 /** The group's rooms space. */
 export const ROOMS_SPACE = `at:space/${GROUP.did}/${ROOMS_TYPE}/self` as const;
-
-/**
- * Whether the rooms space lets anyone read it (its policy's `publicRead`).
- * When it does, visitors who are not members see the shared rooms and only
- * members write; when it does not, everyone but members gets the practice
- * rooms. This must match how the group made the space: set it to `true`
- * only if the space is public, or every visitor makes a request that fails.
- */
-export const ROOMS_PUBLIC_READ = false;
 
 /** The group's two spaces that every group has (Atmosphere Groups §4). */
 export const META_SPACE = `at:space/${GROUP.did}/org.atgrp.meta/self` as const;

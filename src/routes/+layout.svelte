@@ -40,7 +40,7 @@
 		if (group.isMember && group.members === null) untrack(() => void group.loadMembers());
 	});
 
-	// A member gets the shared rooms; everyone else, the practice rooms.
+	// A member gets the rooms; for anyone else they stay shut.
 	$effect(() => {
 		const session = account.session;
 		const member = group.isMember;

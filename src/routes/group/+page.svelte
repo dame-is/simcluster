@@ -4,7 +4,6 @@
 	import { GROUP, HOST, ROOMS_TYPE } from '#lib/atproto/config.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { nameOf } from '#lib/atproto/names.svelte.ts';
-	import { roomsNote } from '#lib/atproto/standing.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { colorFor, count, initials, timeAgo } from '#lib/data/text.ts';
@@ -22,7 +21,6 @@
 	const checking = $derived(
 		account.status === 'starting' || (account.status === 'in' && group.loadedFor !== account.did)
 	);
-	const note = $derived(roomsNote());
 	const isAdmin = $derived(!!standing?.roles.includes('admin'));
 	const policy = $derived(face?.joinPolicy);
 	const invite = $derived(group.invites[0]);
@@ -67,11 +65,10 @@
 		<h2 id="you-title">You</h2>
 
 		{#if account.status === 'out'}
-			<p>
-				Sign in to see whether you are a member, to take up an invitation, and to use the group’s
-				shared rooms.
-			</p>
-			<SignIn />
+			<SignIn
+				framed={false}
+				line="Sign in with your Bluesky or Atmosphere handle to see whether you’re a member, or to take up an invitation."
+			/>
 		{:else if checking}
 			<p class="muted" aria-live="polite">Checking your place in the group…</p>
 		{:else if !standing}
@@ -186,12 +183,37 @@
 
 	<section class="card" aria-labelledby="rooms-title">
 		<h2 id="rooms-title">The rooms</h2>
-		{#if store.mode === 'shared' && !note}
-			<p>You are in the group’s shared rooms. What you write there, the group sees.</p>
-		{:else if note}
-			<p>{note.text}</p>
+		{#if !standing?.member}
+			<p>
+				The rooms (chat, forum, lab, arcade, icebreakers, the map and the directory) are for members
+				only.
+				{account.status === 'in'
+					? 'Join the group to get in.'
+					: 'Sign in to see whether you’re one.'}
+			</p>
+		{:else if store.shared?.status === 'live' || store.shared?.status === 'error'}
+			<p>
+				You’re in. What you write in the rooms is kept in your own account, inside the group’s rooms
+				space, and only members can read it. The group can take posts down.
+			</p>
+		{:else if store.shared?.status === 'missing'}
+			<p>
+				The group hasn’t opened its shared rooms yet. The map and the directory are open to you.
+			</p>
+		{:else if store.shared?.status === 'denied'}
+			<p>{store.shared.error}</p>
+			<div class="row">
+				<button
+					class="btn"
+					data-size="small"
+					disabled={account.busy}
+					onclick={() => account.signIn(account.handle ?? account.did ?? '')}
+				>
+					Sign in again
+				</button>
+			</div>
 		{:else}
-			<p>The rooms are in practice mode: what you write stays in this browser.</p>
+			<p class="muted">Opening the rooms…</p>
 		{/if}
 		{#if isAdmin && store.shared?.status === 'missing'}
 			<p class="small">

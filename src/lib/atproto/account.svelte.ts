@@ -65,6 +65,28 @@ function mode(): 'web' | 'loopback' | null {
 
 export type Status = 'starting' | 'out' | 'in';
 
+/** An account found from a handle, before signing in: who it is, and where they will sign in. */
+export type Found = {
+	did: string;
+	/** Their handle, checked both ways; null when it does not check out. */
+	handle: string | null;
+	/** The host name of the server that will ask for their password (bsky.social, say). */
+	host: string;
+};
+
+/** Why a handle could not be looked up. */
+export class FindError extends Error {
+	constructor(readonly reason: 'missing' | 'offline' | 'unsupported' | 'elsewhere') {
+		super(reason);
+	}
+}
+
+/** A handle as typed, made ready to look up: no @, no spaces, lower case. */
+export function cleanHandle(raw: string): string {
+	const handle = raw.trim().replace(/^@+/, '').replace(/\s+/g, '');
+	return handle.startsWith('did:') ? handle : handle.toLowerCase();
+}
+
 class Account {
 	/** `starting` until the page knows whether this browser is signed in. */
 	status = $state<Status>('starting');
@@ -175,13 +197,54 @@ class Account {
 	}
 
 	/**
+	 * Find the account behind a handle, and the server that will sign them in,
+	 * without signing in yet: the same lookup signing in does, so what is
+	 * shown is where they will go. The handle goes to the handle resolver
+	 * above; the account's DID document comes from the PLC directory (or the
+	 * account's own domain), and the rest from their server.
+	 */
+	async find(input: string): Promise<Found> {
+		const handle = cleanHandle(input);
+		if (!this.mode) throw new FindError('elsewhere');
+		const client = await this.#load();
+		let did: string;
+		let checked: string | null;
+		try {
+			const identity = await client.oauthResolver.resolveIdentity(handle);
+			did = identity.did;
+			checked = identity.handle && identity.handle !== 'handle.invalid' ? identity.handle : null;
+		} catch (e) {
+			console.warn('Find', e);
+			throw new FindError(navigator.onLine === false ? 'offline' : 'missing');
+		}
+		try {
+			const { metadata } = await client.oauthResolver.resolveFromIdentity(did);
+			return { did, handle: checked, host: new URL(metadata.issuer).host };
+		} catch (e) {
+			console.warn('Find', e);
+			throw new FindError(navigator.onLine === false ? 'offline' : 'unsupported');
+		}
+	}
+
+	/**
 	 * Go to the person's server to sign in, with a handle (alice.bsky.social),
 	 * a DID, or their server's address. The page leaves and comes back to
 	 * /oauth/callback, then to where they were.
 	 */
-	async signIn(input: string) {
-		const handle = input.trim().replace(/^@/, '');
-		if (!handle || this.busy) return;
+	signIn(input: string) {
+		return this.#go(cleanHandle(input), {});
+	}
+
+	/**
+	 * Make a new account at a host (its address, https://bsky.social say) and
+	 * come back signed in with it. The host's own page does the making.
+	 */
+	create(service: string) {
+		return this.#go(service, { prompt: 'create' });
+	}
+
+	async #go(input: string, options: { prompt?: 'create' }) {
+		if (!input || this.busy) return;
 		if (!this.mode) {
 			this.error = 'Signing in works on the site’s own address.';
 			return;
@@ -195,7 +258,8 @@ class Account {
 		this.error = null;
 		try {
 			const client = await this.#load();
-			await client.signIn(handle, {
+			await client.signIn(input, {
+				...options,
 				scope: SCOPE,
 				state: location.pathname + location.search
 			});
@@ -203,9 +267,9 @@ class Account {
 			// Back from the sign-in page with the browser's back button: nothing went wrong.
 			if (e instanceof Error && e.message === 'User navigated back') return;
 			console.warn('Sign-in', e);
-			this.error = /resolve|not found|handle/i.test(String(e))
-				? `No account was found for “${handle}”. Check the handle and try again.`
-				: 'Signing in did not start. Check the handle and try again.';
+			this.error = options.prompt
+				? 'That host could not be reached just now. Try again, or pick another.'
+				: 'Signing in did not start. Try again in a moment.';
 		} finally {
 			this.busy = false;
 		}

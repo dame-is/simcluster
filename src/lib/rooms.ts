@@ -24,6 +24,8 @@ export type Room = {
 	doing: string;
 	/** The room's colour, a token set for light and for dark (src/app.css). */
 	color: string;
+	/** Whether what people do here is kept in the group's rooms space (the Map and Directory read public files instead). */
+	keeps: boolean;
 	wide: Cells;
 	tall: Cells;
 };
@@ -36,6 +38,7 @@ export const ROOMS: Room[] = [
 		blurb: 'One live room. Say hi, think out loud, see who is around.',
 		doing: 'chatting',
 		color: 'var(--room-chat)',
+		keeps: true,
 		wide: { x: 1, y: 1, w: 9, h: 7 },
 		tall: { x: 1, y: 1, w: 10, h: 4 }
 	},
@@ -46,6 +49,7 @@ export const ROOMS: Room[] = [
 		blurb: 'Threads that keep. For the things worth coming back to.',
 		doing: 'reading',
 		color: 'var(--room-forum)',
+		keeps: true,
 		wide: { x: 11, y: 1, w: 6, h: 15 },
 		tall: { x: 1, y: 7, w: 5, h: 9 }
 	},
@@ -56,6 +60,7 @@ export const ROOMS: Room[] = [
 		blurb: 'The simcluster as a social graph: who follows whom, and the communities inside it.',
 		doing: 'exploring',
 		color: 'var(--room-map)',
+		keeps: false,
 		wide: { x: 18, y: 1, w: 9, h: 9 },
 		tall: { x: 7, y: 7, w: 4, h: 4 }
 	},
@@ -67,6 +72,7 @@ export const ROOMS: Room[] = [
 			'Prototypes, experiments and odd little things members have made. Upvote the ones you like.',
 		doing: 'tinkering',
 		color: 'var(--room-lab)',
+		keeps: true,
 		wide: { x: 18, y: 12, w: 4, h: 4 },
 		tall: { x: 7, y: 12, w: 4, h: 4 }
 	},
@@ -77,6 +83,7 @@ export const ROOMS: Room[] = [
 		blurb: 'Small games with a scoreboard. Draw a perfect circle. Test your reactions.',
 		doing: 'playing',
 		color: 'var(--room-arcade)',
+		keeps: true,
 		wide: { x: 1, y: 10, w: 4, h: 6 },
 		tall: { x: 1, y: 17, w: 5, h: 4 }
 	},
@@ -87,6 +94,7 @@ export const ROOMS: Room[] = [
 		blurb: 'A question at a time, to get to know the people here.',
 		doing: 'answering',
 		color: 'var(--room-icebreakers)',
+		keeps: true,
 		wide: { x: 6, y: 10, w: 4, h: 6 },
 		tall: { x: 7, y: 17, w: 4, h: 4 }
 	},
@@ -97,10 +105,22 @@ export const ROOMS: Room[] = [
 		blurb: 'Everyone in the simcluster, with a page each. Search for an account or browse.',
 		doing: 'browsing',
 		color: 'var(--room-directory)',
+		keeps: false,
 		wide: { x: 23, y: 12, w: 4, h: 4 },
 		tall: { x: 1, y: 22, w: 10, h: 4 }
 	}
 ];
+
+/**
+ * Rooms anyone may go into without signing in. None: every room is for the
+ * group's members. For the rooms whose writing is kept in the group's rooms
+ * space, that is enforced by the group's host, which lets nobody else read
+ * the space. The Map and Directory are different: what they show comes from
+ * public Bluesky data in static/graph/, which anyone can download, so
+ * locking them only keeps them out of sight. To open either to visitors,
+ * add it here. Listing a room that keeps writing here does nothing.
+ */
+export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>([]);
 
 /**
  * The floor for each arrangement: its size in cells, a clear cell all round

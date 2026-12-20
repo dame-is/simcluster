@@ -1,6 +1,7 @@
 /**
  * The shared rooms: the group's rooms space, read and written as the
- * signed-in member (https://atproto.com/guides/spaces-data).
+ * signed-in member (https://atproto.com/guides/spaces-data). Only members
+ * get this far: the group's host does not let anyone else read the space.
  *
  * Each member's lines, threads, votes and scores are records in their own
  * repo in the space, kept by their own server; the group's host keeps the
@@ -15,10 +16,10 @@
  */
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';
-import { SpaceClient, SpaceReader } from '@atproto/lex-space';
+import { SpaceClient } from '@atproto/lex-space';
 import type { Cid } from '@atproto/lex-data';
 import { clock } from '#lib/data/clock.svelte.ts';
-import * as is from '#lib/lexicons/is.ts';
+import * as net from '#lib/lexicons/net.ts';
 import { COLLECTIONS, ROOMS_SPACE } from './config.ts';
 import { nameOf } from './names.svelte.ts';
 import { missingScope, notAllowed } from './xrpc.ts';
@@ -52,10 +53,8 @@ const BEAT_MS = 90_000;
 /** How many repos are pulled at once. */
 const LANES = 4;
 
-type Space =
-	| SpaceClient<typeof is.dame.simcluster.rooms.main>
-	| SpaceReader<typeof is.dame.simcluster.rooms.main>;
-type Head = NonNullable<Parameters<SpaceReader['pullRepo']>[0]['head']>;
+type Space = SpaceClient<typeof net.simcluster.rooms.main>;
+type Head = NonNullable<Parameters<SpaceClient['pullRepo']>[0]['head']>;
 type AnyRecord = Parameters<SpaceClient['createRecord']>[0];
 
 /** The protocol's name for a failure, when the server gave one. */
@@ -82,8 +81,8 @@ export class SharedRooms {
 	status = $state<RoomsStatus>('opening');
 	/** What went wrong last, in words for the person. */
 	error = $state<string | null>(null);
-	/** The signed-in member who writes here, or null when this is a read-only view. */
-	readonly did: string | null;
+	/** The signed-in member who reads and writes here. */
+	readonly did: string;
 
 	#space: Space;
 	/** Every record read, plus the member's own that are on their way. */
@@ -106,24 +105,17 @@ export class SharedRooms {
 	#placeTimer: ReturnType<typeof setTimeout> | undefined;
 	#fast = false;
 
-	constructor(session: OAuthSession | null) {
-		const schema = is.dame.simcluster.rooms.main;
-		if (session) {
-			this.did = session.did;
-			// The session is the agent: requests go to the member's own server, signed with their key.
-			const agent = {
-				did: session.did,
-				fetchHandler: (path: `/${string}`, init: RequestInit) => session.fetchHandler(path, init)
-			};
-			this.#space = SpaceClient.openSpace(schema, ROOMS_SPACE, { agent });
-		} else {
-			this.did = null;
-			// A space the group made readable by anyone needs no credential.
-			this.#space = SpaceReader.openSpace(schema, ROOMS_SPACE);
-		}
+	constructor(session: OAuthSession) {
+		this.did = session.did;
+		// The session is the agent: requests go to the member's own server, signed with their key.
+		const agent = {
+			did: session.did,
+			fetchHandler: (path: `/${string}`, init: RequestInit) => session.fetchHandler(path, init)
+		};
+		this.#space = SpaceClient.openSpace(net.simcluster.rooms.main, ROOMS_SPACE, { agent });
 		document.addEventListener('visibilitychange', this.#onVisibility);
 		void this.#sync();
-		if (this.did) this.#beat = setInterval(() => this.#sayWhere(), BEAT_MS);
+		this.#beat = setInterval(() => this.#sayWhere(), BEAT_MS);
 	}
 
 	/** The rooms' data, rebuilt when a record changes or a name arrives. */
@@ -234,7 +226,7 @@ export class SharedRooms {
 				this.error =
 					error === 'AppNotAuthorized'
 						? 'The group’s rooms space does not let this site in.'
-						: 'Your sign-in does not allow the rooms yet. Sign out and in again to grant it.';
+						: 'Your sign-in does not allow the rooms yet. Sign in again to grant it.';
 				this.close();
 				return;
 			}
@@ -320,7 +312,7 @@ export class SharedRooms {
 	 */
 	async #send(write: Write | null, replace = false, quiet = false): Promise<boolean> {
 		const space = this.#space;
-		if (!write || !this.did || !(space instanceof SpaceClient)) return false;
+		if (!write) return false;
 		const key = keyOf(this.did, write.collection, write.rkey);
 		const before = this.#recs.get(key) ?? null;
 		const rec: Rec = {
@@ -352,7 +344,6 @@ export class SharedRooms {
 
 	async #remove(collection: string, rkey: string): Promise<boolean> {
 		const space = this.#space;
-		if (!this.did || !(space instanceof SpaceClient)) return false;
 		const key = keyOf(this.did, collection, rkey);
 		const before = this.#recs.get(key) ?? null;
 		this.#pending.set(key, null);
@@ -389,7 +380,7 @@ export class SharedRooms {
 	 * is taken back, with a message, if the member's server refuses it.
 	 */
 	#fire(write: Write | null, replace = false): string | null {
-		if (!write || !this.did || !(this.#space instanceof SpaceClient)) return null;
+		if (!write) return null;
 		void this.#send(write, replace);
 		return `${this.did}/${write.rkey}`;
 	}
@@ -409,14 +400,13 @@ export class SharedRooms {
 	/** Add an experiment, with the member's own upvote on it once it is saved. */
 	addExperiment(title: string, about: string, url: string) {
 		const write = make.experiment(title, about, url);
-		if (!write || !this.did || !(this.#space instanceof SpaceClient)) return null;
+		if (!write) return null;
 		const id = `${this.did}/${write.rkey}`;
 		void this.#send(write).then((ok) => ok && this.#send(make.vote(id)));
 		return id;
 	}
 
 	toggleVote(experiment: string) {
-		if (!this.did) return;
 		const subject = uriOfId(COLLECTIONS.experiment, experiment);
 		if (!subject) return;
 		const held = voteKey(this.#recs.values(), this.did, subject);
@@ -446,7 +436,7 @@ export class SharedRooms {
 	}
 
 	#sayWhere() {
-		if (!this.did || this.status !== 'live' || document.visibilityState === 'hidden') return;
+		if (this.status !== 'live' || document.visibilityState === 'hidden') return;
 		// Presence is best effort: a failed beat is not worth a message.
 		void this.#send(make.presence(this.#place), true, true);
 	}

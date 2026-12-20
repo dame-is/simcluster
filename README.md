@@ -16,13 +16,14 @@ There is also an About page, which says what the simcluster is and where the nam
 
 ## Status
 
-The site is connected to atproto, but the shared rooms are not switched on yet. `docs/atproto.md` has the details.
+The site is connected to atproto, and every room is for members of the group. The rooms that keep what people write are not switched on yet: they wait for an admin to make the group's rooms space. `docs/atproto.md` has the details.
 
 - **Sign-in** is atproto OAuth, in the browser, with any atproto account. The site never sees a password.
 - **The group** is the Atmosphere Group `simcluster.canopy.site`. The Group page shows its profile and rules, and lets a signed-in person accept an invitation, confirm their membership or leave. Admins still run the group in Canopy's console.
-- **The shared rooms**: for a signed-in member, chat lines, threads, Lab entries, votes, scores, answers and presence are records in the group's rooms space, kept in each member's own account. They need an admin to create that space once; until then, and for anyone who is not a signed-in member, the rooms are the **practice rooms**.
-- **The practice rooms** keep everything in the browser's `localStorage`, where nobody else can read it. Two tabs of the same browser stay in step. Six invented members (marked "sample") wander the practice rooms so the floor is not empty; they never write anything, never appear in the shared rooms, and can be switched off from the header.
-- The Map and Directory rooms read a saved snapshot of the graph from `static/graph/`: 537 accounts, as labelled on 19 December 2026. It does not update itself.
+- **Members only.** Signed out, the floor shows every room locked, with a sign-in box beside it, and each room's page says it is for members. Signed in but not a member, the rooms point to the Group page. There is no demo mode and no sample content.
+- **The rooms**: for a member, chat lines, threads, Lab entries, votes, scores, answers and presence are records in the group's rooms space (`net.simcluster.rooms`), kept in each member's own account. Only members can read the space; the group's host enforces that. An admin has to create the space once.
+- **Sign-in** follows Anisota's: a handle (with matching accounts listed as you type), then "Is this you?" with the server you are about to sign in at, then that server's own page. Someone without an account can make one at a host from the same box.
+- The Map and Directory rooms read a saved snapshot of the graph from `static/graph/`: 537 accounts, as labelled on 19 December 2026. It does not update itself. Those files are public, so locking these two rooms only hides them from the page; `OPEN_ROOMS` in `src/lib/rooms.ts` opens them to visitors.
 - Names, pictures and bios in the Directory are not stored here. They are read from Bluesky's public API in the visitor's browser each visit. An account that asks apps not to show it to signed-out visitors (Bluesky's `!no-unauthenticated` label) is listed by handle only.
 
 ## Run it
@@ -70,11 +71,11 @@ src/
     floor/              the canvas, the room tiles, the side panel
     atproto/            sign-in, the group, the shared rooms (docs/atproto.md)
     lexicons/           generated from lexicons/ by npm run lexicons
-    data/               the store (practice or shared), presence, seed content, text helpers
+    data/               the store, presence, text helpers
     arcade/             scoring for each game, and the scoreboard
     map/                the graph explorer
     directory/          the list built from the graph, and live Bluesky profiles
-    ui/                 header, room page frame, discs, name form
+    ui/                 header, room page frame, sign-in box, locked view, discs
     theme.svelte.ts     light or dark
 lexicons/               the shared rooms' record types, as lexicon JSON
 static/graph/           the saved graph the Map and Directory rooms read

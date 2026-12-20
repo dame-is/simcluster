@@ -4,31 +4,35 @@
 
 import { l } from '@atproto/lex-schema';
 
-const $nsid = 'is.dame.simcluster.vote';
+const $nsid = 'net.simcluster.score';
 
 type $nsid = typeof $nsid;
 
 export { $nsid };
 
-/** An upvote for a lab experiment. Deleting it takes the upvote back. */
+/** A score in one of the arcade games. */
 type Main = {
-	$type: 'is.dame.simcluster.vote';
+	$type: 'net.simcluster.score';
+	game: 'circle' | 'reaction' | l.UnknownString;
 
 	/**
-	 * The experiment upvoted, as a space record URI.
+	 * For circle, how round the circle was in tenths of a percent (0 to 1000). For reaction, the average reaction time in milliseconds.
 	 */
-	subject: l.AtUriString;
+	value: number;
 	createdAt: l.DatetimeString;
 };
 
 export type { Main };
 
-/** An upvote for a lab experiment. Deleting it takes the upvote back. */
+/** A score in one of the arcade games. */
 const main = /*#__PURE__*/ l.record<'tid', Main>(
 	'tid',
 	$nsid,
 	/*#__PURE__*/ l.object({
-		subject: /*#__PURE__*/ l.string({ format: 'at-uri' }),
+		game: /*#__PURE__*/ l.string<{ maxLength: 64; knownValues: ['circle', 'reaction'] }>({
+			maxLength: 64
+		}),
+		value: /*#__PURE__*/ l.integer({ minimum: 0 }),
 		createdAt: /*#__PURE__*/ l.string({ format: 'datetime' })
 	})
 );

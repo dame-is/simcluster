@@ -11,7 +11,7 @@
  * out.
  */
 
-import * as is from '#lib/lexicons/is.ts';
+import * as net from '#lib/lexicons/net.ts';
 import { safeUrl } from '#lib/data/text.ts';
 import type {
 	Answer,
@@ -26,7 +26,7 @@ import type {
 } from '#lib/data/types.ts';
 import { COLLECTIONS, GROUP, PLACES, ROOMS_SPACE } from './config.ts';
 
-const lex = is.dame.simcluster;
+const lex = net.simcluster;
 
 /** A record as read from the space: whose repo it is in, where, and what it says. */
 export type Rec = { repo: string; collection: string; rkey: string; value: unknown };

@@ -1,6 +1,6 @@
 {
 	"lexicon": 1,
-	"id": "is.dame.simcluster.rooms",
+	"id": "net.simcluster.rooms",
 	"defs": {
 		"main": {
 			"type": "space",
@@ -8,14 +8,14 @@
 			"title": "simcluster rooms",
 			"description": "The shared rooms of the simcluster site: chat, forum, lab, arcade, icebreakers, and who is where. One per group: the group creates it, and its members write to it.",
 			"collections": [
-				"is.dame.simcluster.message",
-				"is.dame.simcluster.thread",
-				"is.dame.simcluster.reply",
-				"is.dame.simcluster.experiment",
-				"is.dame.simcluster.vote",
-				"is.dame.simcluster.score",
-				"is.dame.simcluster.answer",
-				"is.dame.simcluster.presence"
+				"net.simcluster.message",
+				"net.simcluster.thread",
+				"net.simcluster.reply",
+				"net.simcluster.experiment",
+				"net.simcluster.vote",
+				"net.simcluster.score",
+				"net.simcluster.answer",
+				"net.simcluster.presence"
 			]
 		}
 	}

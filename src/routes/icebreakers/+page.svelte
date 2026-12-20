@@ -8,7 +8,6 @@
 	import { roomById } from '#lib/rooms.ts';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
-	import NameForm from '#lib/ui/NameForm.svelte';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
 
 	const room = roomById('icebreakers')!;
@@ -51,14 +50,12 @@
 				</p>
 				<h2 class="display">{prompt.text}</h2>
 
-				{#if !store.me}
-					<NameForm label="Pick a name to answer" />
-				{:else if mine && !editing}
+				{#if mine && !editing}
 					<p class="small muted">
 						You answered this.
 						<button class="link" type="button" onclick={edit}>Change your answer</button>
 					</p>
-				{:else}
+				{:else if store.me}
 					<form onsubmit={submit}>
 						<label class="label" for="ice-answer">Your answer, as {store.me.name}</label>
 						<textarea

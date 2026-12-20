@@ -4,29 +4,31 @@
 
 import { l } from '@atproto/lex-schema';
 
-const $nsid = 'is.dame.simcluster.thread';
+const $nsid = 'net.simcluster.vote';
 
 type $nsid = typeof $nsid;
 
 export { $nsid };
 
-/** A thread in the forum room. */
+/** An upvote for a lab experiment. Deleting it takes the upvote back. */
 type Main = {
-	$type: 'is.dame.simcluster.thread';
-	title: string;
-	body: string;
+	$type: 'net.simcluster.vote';
+
+	/**
+	 * The experiment upvoted, as a space record URI.
+	 */
+	subject: l.AtUriString;
 	createdAt: l.DatetimeString;
 };
 
 export type { Main };
 
-/** A thread in the forum room. */
+/** An upvote for a lab experiment. Deleting it takes the upvote back. */
 const main = /*#__PURE__*/ l.record<'tid', Main>(
 	'tid',
 	$nsid,
 	/*#__PURE__*/ l.object({
-		title: /*#__PURE__*/ l.string({ maxLength: 700, maxGraphemes: 140 }),
-		body: /*#__PURE__*/ l.string({ maxLength: 20000, maxGraphemes: 4000 }),
+		subject: /*#__PURE__*/ l.string({ format: 'at-uri' }),
 		createdAt: /*#__PURE__*/ l.string({ format: 'datetime' })
 	})
 );
