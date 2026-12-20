@@ -111,6 +111,8 @@ The mark is the Map in small: nine accounts in three outlines. Three, four and t
 
 A browser tab cannot see the page's palette, so `src/lib/assets/favicon.svg` is a simpler copy with the default palette's colours written into it, light or dark with the system. `src/lib/ui/logo.test.ts` fails if its shapes or colours drift from the mark or from `src/palettes.css`.
 
+The mark moves. `Logo.svelte` holds it standing still, and `src/lib/ui/mark.ts` takes that drawing over once it is on the page: every frame it works the three outlines out again from where the nine accounts are, so they flex, part and join as the accounts move. It draws lots for what happens. One of four arrivals plays when the site opens (`gather`, `dock`, `bud`, `pop`). At rest it does one thing at a time with quiet between (`drift`, `breathe`, `signal`, `visit`), and it works nothing out while it is quiet. A pointer gets one of three answers (`lean`, `shy`, `spread`) and a press one of three (`ripple`, `squeeze`, `signal`). The pace, the order and the directions are drawn from a seed as well, so no two visits are quite alike. To leave something out, take its name off the list in `Logo.svelte`. Where a device asks for less motion, the mark stays as drawn. `src/lib/ui/mark.test.ts` checks that every arrival ends with the mark as the logo draws it.
+
 ## Contributing
 
 Pull requests and forks are welcome. Some small ways in:
