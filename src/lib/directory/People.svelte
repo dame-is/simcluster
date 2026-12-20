@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { cardLook } from './look.svelte.ts';
 	import MemberCard from './MemberCard.svelte';
 	import type { Directory, Member } from './members.ts';
 
@@ -45,7 +44,7 @@
 	});
 </script>
 
-<ul class="people" data-look={cardLook.current}>
+<ul class="people">
 	{#each members as member, at (member.did)}
 		<li>
 			{#if at < FIRST || made.has(member.did)}<MemberCard {directory} {member} />{/if}
@@ -54,30 +53,17 @@
 </ul>
 
 <style>
-	/* How narrow a card may get and how tall it is, which depend on the drawing. */
 	.people {
-		--col: calc(var(--cell) * 6);
-		--row: calc(var(--cell) * 3 - var(--u));
-
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(var(--col), 100%), 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(calc(var(--cell) * 6), 100%), 1fr));
 		gap: var(--u);
 		width: 100%;
 	}
 
-	.people[data-look='stub'],
-	.people[data-look='seal'] {
-		--col: calc(var(--cell) * 7);
-		--row: calc(var(--cell) * 2 - var(--u));
-	}
-
-	.people[data-look='badge'] {
-		--col: calc(var(--cell) * 4.25);
-		--row: calc(var(--cell) * 6 - var(--u));
-	}
-
-	/* Cards far down the list are not laid out until they are near the window. */
+	/* Every cell is a card's height, and cards far down the list are not laid out until they are near the window. */
 	li {
+		--row: calc(var(--cell) * 3 - var(--u));
+
 		height: var(--row);
 		content-visibility: auto;
 		contain-intrinsic-size: auto var(--row);

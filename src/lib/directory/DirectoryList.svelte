@@ -3,7 +3,6 @@
 	import { page } from '$app/state';
 	import { count } from '#lib/data/text.ts';
 	import { communityColor, longDate } from './load.ts';
-	import { cardLook, LOOKS } from './look.svelte.ts';
 	import {
 		filterMembers,
 		TIER_NAME,
@@ -156,29 +155,14 @@
 	</label>
 </div>
 
-<div class="under">
-	<p class="tally mono" role="status">
-		{#if narrowed}
-			{count(list.length, 'account')} of {directory.members.length}
-			<button class="link" type="button" onclick={reset}>Show everyone</button>
-		{:else}
-			{count(list.length, 'account')}, as labelled on {longDate(directory.gathered)}
-		{/if}
-	</p>
-	<!-- Here while a drawing of the card is being chosen (look.svelte.ts). -->
-	<div class="looks mono" role="group" aria-label="Card design">
-		<span aria-hidden="true">Card</span>
-		{#each LOOKS as look (look.id)}
-			<button
-				type="button"
-				aria-pressed={cardLook.current === look.id}
-				onclick={() => cardLook.set(look.id)}
-			>
-				{look.name}
-			</button>
-		{/each}
-	</div>
-</div>
+<p class="tally mono" role="status">
+	{#if narrowed}
+		{count(list.length, 'account')} of {directory.members.length}
+		<button class="link" type="button" onclick={reset}>Show everyone</button>
+	{:else}
+		{count(list.length, 'account')}, as labelled on {longDate(directory.gathered)}
+	{/if}
+</p>
 
 {#if list.length}
 	<People {directory} members={list} />
@@ -259,54 +243,13 @@
 		padding-block: 0;
 	}
 
-	.under {
-		display: flex;
-		flex-wrap: wrap;
-		column-gap: calc(var(--u) * 2);
-		align-items: center;
-		justify-content: space-between;
-		min-height: var(--cell);
-		font-size: calc(0.86rem * var(--mono-scale));
-		color: var(--text-tertiary);
-	}
-
 	.tally {
 		display: flex;
 		gap: 12px;
 		align-items: center;
-		min-height: var(--cell);
-	}
-
-	.looks {
-		display: flex;
-		gap: 2px;
-		align-items: center;
-		min-height: var(--cell);
-	}
-
-	.looks span {
-		margin-right: 8px;
-	}
-
-	.looks button {
-		min-height: 28px;
-		padding: 0 9px;
-		font: inherit;
-		color: var(--text-secondary);
-		cursor: pointer;
-		background: none;
-		border: var(--edge) solid transparent;
-		border-radius: var(--radius-control);
-	}
-
-	.looks button:hover {
-		border-color: var(--border-medium);
-	}
-
-	.looks button[aria-pressed='true'] {
-		color: var(--accent-soft-fg);
-		background: var(--accent-soft);
-		border-color: var(--accent-soft-border);
+		height: var(--cell);
+		font-size: calc(0.86rem * var(--mono-scale));
+		color: var(--text-tertiary);
 	}
 
 	.link {

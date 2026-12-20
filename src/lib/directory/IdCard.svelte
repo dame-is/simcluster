@@ -80,7 +80,7 @@
 			<figure class="place">
 				<figcaption>Community</figcaption>
 				<Locator {directory} {member} />
-				<p class="path"><GroupPath {directory} path={member.path} sizes links /></p>
+				<p class="path"><GroupPath {directory} path={member.path} /></p>
 			</figure>
 		{/if}
 	</div>

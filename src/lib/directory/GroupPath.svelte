@@ -6,28 +6,14 @@
 
 	/**
 	 * Where an account sits, as the map names it: its community and the finer
-	 * ones found inside it, coarsest first. All in the community's ink, a
-	 * little stronger at each step, which is how the card's small map shades
-	 * the same three, so this is that map's key. `sizes` adds how many
-	 * accounts each one holds, and `links` makes each one open the directory
-	 * narrowed to it.
+	 * ones found inside it, coarsest first, each with how many accounts it
+	 * holds. All in the community's ink, a little stronger at each step,
+	 * which is how the card's small map shades the same three, so this is
+	 * that map's key. Each one opens the directory narrowed to it.
 	 */
-	let {
-		directory,
-		path,
-		sizes = false,
-		links = false
-	}: { directory: Directory; path: readonly string[]; sizes?: boolean; links?: boolean } = $props();
+	let { directory, path }: { directory: Directory; path: readonly string[] } = $props();
 
 	const sizeOf = (name: string) => directory.groups.get(name)?.size ?? 0;
-	const spoken = $derived(
-		path
-			.map((name, at) => {
-				const size = sizes ? ` (${count(sizeOf(name), 'account')})` : '';
-				return `${at ? 'then ' : 'community '}${name}${size}`;
-			})
-			.join(', ')
-	);
 </script>
 
 <span
@@ -35,24 +21,16 @@
 	style:--c={communityColor(directory, path[0] ?? '')}
 	style:--on={communityOn(directory, path[0] ?? '')}
 >
-	{#if !links}<span class="sr-only">{spoken}</span>{/if}
 	{#each path as name, at (name)}
 		{#if at}<span class="in" aria-hidden="true">›</span>{/if}
-		{#if links}
-			<a
-				class="step"
-				href={resolve(`/directory?community=${encodeURIComponent(name)}`)}
-				aria-label="Community {name}, {count(sizeOf(name), 'account')}: see them in the directory"
-			>
-				<span class="badge mono" data-depth={at}>{name}</span>
-				{#if sizes}<span class="n mono">{sizeOf(name)}</span>{/if}
-			</a>
-		{:else}
-			<span class="step" aria-hidden="true">
-				<span class="badge mono" data-depth={at}>{name}</span>
-				{#if sizes}<span class="n mono">{sizeOf(name)}</span>{/if}
-			</span>
-		{/if}
+		<a
+			class="step"
+			href={resolve(`/directory?community=${encodeURIComponent(name)}`)}
+			aria-label="Community {name}, {count(sizeOf(name), 'account')}: see them in the directory"
+		>
+			<span class="badge mono" data-depth={at}>{name}</span>
+			<span class="n mono">{sizeOf(name)}</span>
+		</a>
 	{/each}
 </span>
 
@@ -72,7 +50,7 @@
 		border-radius: 11px;
 	}
 
-	a.step:hover .n {
+	.step:hover .n {
 		color: var(--text-primary);
 		text-decoration: underline;
 		text-underline-offset: 2px;
