@@ -18,7 +18,12 @@
   communities that block each other more often than the map does overall.
   A click picks a community, never an account, and the panel counts blocks
   by community (networkBlocks.ts). It goes no finer than the file has
-  figures for. The interaction layers (replies, quotes, reposts, likes,
+  figures for. The day layer is the same kind of layer, drawn from the
+  consumer's database instead of a file: arrows between communities for
+  one UTC day's interactions, one kind or all of them, read when the layer
+  is asked for (networkDays.ts, stored.ts). Its counts are for the whole
+  map's communities, so it shows the view with every account, unsplit.
+  The interaction layers (replies, quotes, reposts, likes,
   and all four weighed together) do the same with ties, read from a file
   of their own the first time one of them is asked for
   (networkInteractions.ts).
@@ -79,6 +84,17 @@
 	const splitLevel = (split: string) =>
 		Math.max(0, Math.min(MAX_SPLIT, Math.floor(Number(split)) || 0));
 	const SPLITS = ['broad', 'finer', 'finest'];
+	/** The layer of one day's interactions between communities, from the consumer's database. */
+	const DAY_LAYER = 'day';
+	/** "Fri, Dec 18" from YYYY-MM-DD, as format.ts writes the long form. */
+	const shortDay = (iso: string) =>
+		new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', {
+			weekday: 'short',
+			day: 'numeric',
+			month: 'short',
+			timeZone: 'UTC'
+		});
+	const errorText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 	/** Every dot's radius on the blocks layer, at 1× zoom. */
 	const BLOCK_DOT = 2.8;
 
@@ -95,7 +111,7 @@
 	import FindBox from '#lib/map/FindBox.svelte';
 	import Icon, { type IconName } from '#lib/map/Icon.svelte';
 	import MapAbout from '#lib/map/MapAbout.svelte';
-	import MapCanvas, { type MapTip, type ZoomState } from '#lib/map/MapCanvas.svelte';
+	import MapCanvas, { type MapArrow, type MapTip, type ZoomState } from '#lib/map/MapCanvas.svelte';
 	import { day, fmt } from '#lib/map/format.ts';
 	import { communityLevels } from '#lib/map/networkCommunities.ts';
 	import {
@@ -115,12 +131,29 @@
 	import {
 		blockDepth,
 		blockFlow,
+		blockFlowTitle,
 		blockLevelFor,
 		blocksOfView,
+		blockStrength,
 		flowsDrawn,
 		groupBlocks,
 		ratioText
 	} from '#lib/map/networkBlocks.ts';
+	import {
+		dayArrows,
+		dayAsked,
+		dayChoiceOf,
+		dayCount,
+		dayFigures,
+		DAY_KIND_WORDS,
+		DAY_KINDS,
+		dayStrength,
+		kindsText,
+		shareText,
+		type DayRow,
+		type DaySummary
+	} from '#lib/map/networkDays.ts';
+	import { loadDay, loadDays } from '#lib/map/stored.ts';
 	import {
 		areLinked,
 		buildView,
@@ -135,6 +168,7 @@
 	} from '#lib/map/networkGraph.ts';
 	import { insetOf, openerOf, type GraphQuery } from '#lib/map/open.ts';
 	import MapBlocksSide from '#lib/map/side/MapBlocksSide.svelte';
+	import MapDaySide from '#lib/map/side/MapDaySide.svelte';
 	import MapSide from '#lib/map/side/MapSide.svelte';
 	import MapTiesSide from '#lib/map/side/MapTiesSide.svelte';
 	import PaneBones from '#lib/map/side/PaneBones.svelte';
@@ -149,12 +183,15 @@
 	type Props = {
 		sample: GraphSample;
 		viewId: string;
-		/** `blocks` for the blocks layer, `replies`, `quotes`, `reposts`, `likes` or `interactions` for the interaction layers; anything else is the links. */
+		/** `blocks` for the blocks layer, `day` for a day's interactions, `replies`, `quotes`, `reposts`, `likes` or `interactions` for the interaction layers; anything else is the links. */
 		layer?: string;
 		/** How many times the communities are split again: '' for the file's own, '1' or '2'. */
 		split?: string;
 		account: string;
 		other: string;
+		/** On the day layer: the day (YYYY-MM-DD, UTC; '' for the latest) and the kind ('' for all). */
+		day?: string;
+		kind?: string;
 		prefs: GraphPrefs;
 		onPrefs: (next: GraphPrefs) => void;
 		/** Whether the map has the whole window. */
@@ -171,6 +208,8 @@
 		split = '',
 		account,
 		other: otherName,
+		day: dayName = '',
+		kind = '',
 		prefs,
 		onPrefs,
 		full,
@@ -187,12 +226,21 @@
 	// In a wide window the panel beside the map can be put away.
 	const side = panels.map;
 
-	const base = $derived(buildView(sample, viewId));
+	// The day layer counts the communities of the view with every account, and no finer.
+	const daysAsked = $derived(layer === DAY_LAYER);
+	const wholeId = $derived((sample.views.find((v) => v.nodes === null) ?? sample.views[0]).id);
+	const base = $derived(buildView(sample, daysAsked ? wholeId : viewId));
 	// The blocks layer: the file's figures for this view, which go only as fine as its groups are large.
 	const blockView = $derived(blocksOfView(sample.blocks, base.id));
 	const blocksAsked = $derived(layer === 'blocks' && blockDepth(blockView) >= 0);
+	// A layer about communities, never one account: the blocks, or a day's interactions.
+	const groupsOnly = $derived(blocksAsked || daysAsked);
 	const level = $derived(
-		blocksAsked ? Math.min(splitLevel(split), blockDepth(blockView)) : splitLevel(split)
+		blocksAsked
+			? Math.min(splitLevel(split), blockDepth(blockView))
+			: daysAsked
+				? 0
+				: splitLevel(split)
 	);
 	const levels = $derived(communityLevels(base, level));
 	// The view with the communities asked for: the file's, or finer ones inside them.
@@ -234,17 +282,63 @@
 	);
 	const tieName = $derived(tieLayer ? tieWords(tieLayer) : null);
 
+	// The day layer: the days there are counts for, read once, then the day shown.
+	let dayList = $state.raw<DaySummary[] | null>(null);
+	let dayRows = $state.raw<{ day: string; rows: DayRow[] } | null>(null);
+	let dayError = $state<string | null>(null);
+	let dayTry = $state(0);
+	$effect(() => {
+		void dayTry;
+		if (!daysAsked || dayList) return;
+		let live = true;
+		dayError = null;
+		loadDays().then(
+			(days) => live && (dayList = days),
+			(e) => live && (dayError = errorText(e, 'The days didn’t load.'))
+		);
+		return () => (live = false);
+	});
+	const dayChoice = $derived(dayChoiceOf(kind));
+	const dayShown = $derived(daysAsked && dayList ? dayAsked(dayList, dayName) : null);
+	$effect(() => {
+		void dayTry;
+		const shown = dayShown?.day;
+		if (!shown || dayRows?.day === shown) return;
+		let live = true;
+		dayError = null;
+		loadDay(shown).then(
+			(rows) => live && (dayRows = { day: shown, rows }),
+			(e) => live && (dayError = errorText(e, 'The day’s counts didn’t load.'))
+		);
+		return () => (live = false);
+	});
+	const dayFigs = $derived(
+		dayShown && dayRows?.day === dayShown.day
+			? dayFigures(dayRows.rows, view.clusters, dayChoice)
+			: null
+	);
+	const dayWords = $derived(
+		dayChoice === 'all'
+			? { one: 'interaction', many: 'interactions', did: 'interacted with' }
+			: DAY_KIND_WORDS[dayChoice]
+	);
+	// Leaving the day layer leaves its day and kind behind, so the address says only what is shown.
+	const changeLayer = (next: string) =>
+		onQuery({ layer: next, ...(next === DAY_LAYER ? {} : { day: '', kind: '' }) });
+	const setDay = (next: string) => onQuery({ day: next });
+	const setKind = (next: string) => onQuery({ kind: next === 'all' ? '' : next });
+
 	// What the map draws: the links' view, the same one with ties for links, or on the blocks
 	// layer with every dot one size, so no account stands out from its community.
 	const drawn = $derived(
 		onTies
 			? tiesView(view, onTies)
-			: blocksAsked
+			: groupsOnly
 				? { ...view, r: view.r.map(() => BLOCK_DOT) }
 				: view
 	);
-	// The blocks layer picks communities, not accounts: one picked elsewhere waits for the way back.
-	const selected = $derived(blocksAsked ? -1 : findNode(sample, view, account));
+	// A layer about communities picks communities, not accounts: one picked elsewhere waits for the way back.
+	const selected = $derived(groupsOnly ? -1 : findNode(sample, view, account));
 	const found = $derived(selected >= 0 ? findNode(sample, view, otherName) : -1);
 	const other = $derived(found === selected ? -1 : found);
 
@@ -330,10 +424,10 @@
 	// On the blocks layer: the community picked (from the key, a list or a click), on its own
 	// level, which may be coarser than the map's, and the arrows to draw at that level.
 	const blockAt = $derived(
-		blocksAsked && liveSpot?.kind === 'cluster' && liveSpot.level <= level ? liveSpot.level : level
+		groupsOnly && liveSpot?.kind === 'cluster' && liveSpot.level <= level ? liveSpot.level : level
 	);
 	const pickedGroup = $derived(
-		blocksAsked && liveSpot?.kind === 'cluster' && liveSpot.level <= level ? liveSpot.cluster : null
+		groupsOnly && liveSpot?.kind === 'cluster' && liveSpot.level <= level ? liveSpot.cluster : null
 	);
 	const flowLevel = $derived(
 		blocksAsked ? (blockAt === level ? onBlocks : blockLevelFor(blockView, levels, blockAt)) : null
@@ -347,8 +441,34 @@
 						: { ...view, cluster: levels[blockAt].cluster, clusters: levels[blockAt].clusters },
 					blockAt > 0
 				)
-			: null
+			: daysAsked
+				? clusterCentres(view)
+				: null
 	);
+	// The arrows the map draws: the blocks out of proportion, or the day's interactions between
+	// communities, every one to and from the community picked where one is.
+	const arrows = $derived.by((): MapArrow[] | null => {
+		if (flows && flowLevel)
+			return flows.map((f) => ({
+				from: f.from,
+				to: f.to,
+				strength: blockStrength(f.ratio),
+				title: blockFlowTitle(f, flowLevel.clusters)
+			}));
+		if (!dayFigs || !dayShown) return null;
+		const names = view.clusters;
+		return dayArrows(dayFigs)
+			.filter((f) => pickedGroup === null || f.from === pickedGroup || f.to === pickedGroup)
+			.map((f) => ({
+				from: f.from,
+				to: f.to,
+				strength: dayStrength(f.share),
+				title:
+					dayChoice === 'all'
+						? `${names[f.from]} → ${names[f.to]}: ${dayCount('all', f.n)} on ${day(dayShown.day)} (${kindsText(f.kinds)}), ${shareText(f.share)} of the day’s with each kind counted the same`
+						: `${names[f.from]} → ${names[f.to]}: ${dayCount(dayChoice, f.n)} on ${day(dayShown.day)}, ${shareText(f.share)} of the day’s ${dayWords.many} in the cluster`
+			}));
+	});
 
 	const nameAt = (pos: number) =>
 		sample.nodes[view.ids[pos]].handle || sample.nodes[view.ids[pos]].did;
@@ -399,7 +519,7 @@
 	// compared with it, and a second click on that one opens it instead.
 	// Empty ground undoes the last thing picked.
 	const pick = (pos: number) => {
-		if (blocksAsked) {
+		if (groupsOnly) {
 			const next: Spot | null =
 				pos < 0 ? null : { kind: 'cluster', cluster: view.cluster[pos], level };
 			setSpot(next && !sameSpot(liveSpot, next) ? next : null);
@@ -450,8 +570,39 @@
 		};
 	};
 
+	// On the day layer, as on the blocks layer, a dot stands for its community.
+	const dayTip = (pos: number): MapTip => {
+		const c = view.cluster[pos];
+		const size = view.cluster.filter((cl) => cl === c).length;
+		const lines = [`${fmt(size)} accounts`];
+		if (dayFigs) {
+			lines.push(
+				`To other communities: ${dayCount(dayChoice, dayFigs.given[c])}`,
+				`From them: ${dayCount(dayChoice, dayFigs.got[c])}`
+			);
+			if (pickedGroup !== null && pickedGroup !== c) {
+				const n = (from: number, to: number) =>
+					dayFigs.flows.find((f) => f.from === from && f.to === to)?.n ?? 0;
+				const names = view.clusters;
+				lines.push(
+					`${names[pickedGroup]} → ${names[c]}: ${dayCount(dayChoice, n(pickedGroup, c))}`,
+					`${names[c]} → ${names[pickedGroup]}: ${dayCount(dayChoice, n(c, pickedGroup))}`
+				);
+			}
+		}
+		return {
+			title: `Community ${view.clusters[c]}`,
+			lines,
+			hint:
+				pickedGroup === c
+					? 'Click to show every community'
+					: `Click for community ${view.clusters[c]}`
+		};
+	};
+
 	const tipFor = (pos: number): MapTip => {
 		if (blocksAsked) return blockTip(pos);
+		if (daysAsked) return dayTip(pos);
 		const node = sample.nodes[view.ids[pos]];
 		const lines = onTies
 			? [
@@ -500,7 +651,7 @@
 
 	const locate = (pos: number) => canvas?.focusOn(pos);
 	const choose = (pos: number) => {
-		if (blocksAsked) setSpot({ kind: 'cluster', cluster: view.cluster[pos], level });
+		if (groupsOnly) setSpot({ kind: 'cluster', cluster: view.cluster[pos], level });
 		else open(pos);
 		query = '';
 		locate(pos);
@@ -577,22 +728,30 @@
 	);
 
 	const label = $derived(
-		blocksAsked
-			? `Map of ${fmt(view.ids.length)} accounts in ${view.clusters.length} communities, with arrows where one community blocks another more often than the map does overall. A click picks a community; the panel beside it lists every community as a button.`
-			: `Map of ${fmt(view.ids.length)} accounts in ${view.clusters.length} communities, joined where ${
-					onTies && tieName ? `one ${tieName.did} the other` : `two are ${many}`
-				}. The lists beside it hold every account and community as buttons.`
+		daysAsked
+			? `Map of ${fmt(view.ids.length)} accounts in ${view.clusters.length} communities, with arrows for the ${dayWords.many} between communities on ${dayShown ? day(dayShown.day) : 'one day'}. A click picks a community; the panel beside it counts every pair.`
+			: blocksAsked
+				? `Map of ${fmt(view.ids.length)} accounts in ${view.clusters.length} communities, with arrows where one community blocks another more often than the map does overall. A click picks a community; the panel beside it lists every community as a button.`
+				: `Map of ${fmt(view.ids.length)} accounts in ${view.clusters.length} communities, joined where ${
+						onTies && tieName ? `one ${tieName.did} the other` : `two are ${many}`
+					}. The lists beside it hold every account and community as buttons.`
 	);
 	const status = $derived(
 		blocksAsked
 			? ' · blocks between communities'
-			: tieLayer && tieName
-				? onTies && tieData
-					? ` · ${tieName.many}, last ${tieData.days} days`
-					: tieError
-						? ' · interactions didn’t load'
-						: ' · reading interactions…'
-				: ''
+			: daysAsked
+				? dayFigs && dayShown
+					? ` · ${dayWords.many} on ${shortDay(dayShown.day)}`
+					: dayError
+						? ' · the day’s counts didn’t load'
+						: ' · reading the day’s counts…'
+				: tieLayer && tieName
+					? onTies && tieData
+						? ` · ${tieName.many}, last ${tieData.days} days`
+						: tieError
+							? ' · interactions didn’t load'
+							: ' · reading interactions…'
+					: ''
 	);
 
 	/* ── The whole window ── */
@@ -827,7 +986,7 @@
 				{matches}
 				rowFor={(pos) => ({
 					handle: nameAt(pos),
-					sub: blocksAsked
+					sub: groupsOnly
 						? `Community ${view.clusters[view.cluster[pos]]}`
 						: onTies
 							? tieCounts(pos)
@@ -853,33 +1012,72 @@
 				</div>
 				<div class="nx-bar-strip" {@attach fades} {@attach wheelSideways}>
 					<span class="nx-bar-group">
-						{#if blockView || offersTies}
-							<label class="nx-select">
-								<span class="sr-only">Layer</span>
+						<label class="nx-select">
+							<span class="sr-only">Layer</span>
+							<select
+								class="field"
+								value={blocksAsked ? 'blocks' : daysAsked ? DAY_LAYER : tieLayer ? layer : ''}
+								onchange={(e) => changeLayer(e.currentTarget.value)}
+							>
+								<option value="">Layer: {many}</option>
+								{#if blockDepth(blockView) >= 0}
+									<option value="blocks">Layer: blocks</option>
+								{/if}
+								{#if offersTies}
+									{#each INTERACTION_KINDS as tieKind (tieKind)}
+										<option value={KIND_LAYERS[tieKind]}>Layer: {KIND_LAYERS[tieKind]}</option>
+									{/each}
+									<option value={ALL_LAYER}>Layer: all interactions</option>
+								{/if}
+								<option value={DAY_LAYER}>Layer: one day</option>
+							</select>
+						</label>
+						{#if daysAsked}
+							<label class="nx-select" title="Days are whole days in UTC">
+								<span class="sr-only">Day</span>
 								<select
 									class="field"
-									value={blocksAsked ? 'blocks' : tieLayer ? layer : ''}
-									onchange={(e) => onQuery({ layer: e.currentTarget.value })}
+									value={dayShown?.day ?? ''}
+									disabled={!dayList?.length}
+									onchange={(e) => setDay(e.currentTarget.value)}
 								>
-									<option value="">Layer: {many}</option>
-									{#if blockDepth(blockView) >= 0}
-										<option value="blocks">Layer: blocks</option>
-									{/if}
-									{#if offersTies}
-										{#each INTERACTION_KINDS as kind (kind)}
-											<option value={KIND_LAYERS[kind]}>Layer: {KIND_LAYERS[kind]}</option>
+									{#if dayList?.length}
+										{#each [...dayList].reverse() as d (d.day)}
+											<option value={d.day}>Day: {shortDay(d.day)}</option>
 										{/each}
-										<option value={ALL_LAYER}>Layer: all interactions</option>
+									{:else}
+										<option value="">
+											Day: {dayList ? 'none yet' : dayError ? 'didn’t load' : 'reading…'}
+										</option>
 									{/if}
+								</select>
+							</label>
+							<label class="nx-select">
+								<span class="sr-only">Kind of interaction</span>
+								<select
+									class="field"
+									value={dayChoice}
+									onchange={(e) => setKind(e.currentTarget.value)}
+								>
+									<option value="all">Kind: all but blocks</option>
+									{#each DAY_KINDS as dayKind (dayKind)}
+										<option value={dayKind}>Kind: {DAY_KIND_WORDS[dayKind].many}</option>
+									{/each}
 								</select>
 							</label>
 						{/if}
 						{#if sample.views.length > 1}
-							<label class="nx-select">
+							<label
+								class="nx-select"
+								title={daysAsked
+									? 'The day’s counts are for the communities of the map with every account'
+									: undefined}
+							>
 								<span class="sr-only">Accounts shown</span>
 								<select
 									class="field"
 									value={view.id}
+									disabled={daysAsked}
 									onchange={(e) => changeView(e.currentTarget.value)}
 								>
 									{#each sample.views as v (v.id)}
@@ -892,7 +1090,9 @@
 							class="nx-select"
 							title={blocksAsked
 								? `Blocks are counted only for groups of at least ${sample.blocks?.min ?? 0} accounts, so this layer goes no finer than ${SPLITS[blockDepth(blockView)]}`
-								: 'Split each community again by the links inside it, to see the smaller groups within'}
+								: daysAsked
+									? 'The day’s counts are for the broad communities only'
+									: 'Split each community again by the links inside it, to see the smaller groups within'}
 						>
 							<span class="sr-only">How finely the communities are split</span>
 							<select
@@ -901,7 +1101,10 @@
 								onchange={(e) => changeSplit(e.currentTarget.value)}
 							>
 								{#each SPLITS.slice(0, MAX_SPLIT + 1) as name, at (name)}
-									<option value={String(at)} disabled={blocksAsked && at > blockDepth(blockView)}>
+									<option
+										value={String(at)}
+										disabled={(blocksAsked && at > blockDepth(blockView)) || (daysAsked && at > 0)}
+									>
 										Communities: {name}
 									</option>
 								{/each}
@@ -920,7 +1123,7 @@
 								<option value="-1">Colour: community</option>
 							</select>
 						</label>
-						<!-- The blocks layer draws no account's lines, only arrows between communities. -->
+						<!-- A layer about communities draws no account's lines, only arrows between communities. -->
 						{#if tieLayer}
 							<label class="nx-select">
 								<span class="sr-only">Ties drawn</span>
@@ -934,7 +1137,7 @@
 									<option value="none">No ties</option>
 								</select>
 							</label>
-						{:else if !blocksAsked}
+						{:else if !groupsOnly}
 							<label class="nx-select">
 								<span class="sr-only">Links drawn</span>
 								<select
@@ -958,14 +1161,14 @@
 							'shapes'
 						)}
 						{@render toggle(
-							prefs.names && !blocksAsked,
+							prefs.names && !groupsOnly,
 							(on) => onPrefs({ ...prefs, names: on }),
 							'Names',
-							blocksAsked
-								? 'No names on the blocks layer: it counts communities, not accounts'
+							groupsOnly
+								? `No names on the ${blocksAsked ? 'blocks' : 'day'} layer: it counts communities, not accounts`
 								: `Name the most ${tieName ? tieName.did : 'linked'} accounts; zooming in names more`,
 							'type',
-							blocksAsked
+							groupsOnly
 						)}
 					</span>
 				</div>
@@ -1001,18 +1204,17 @@
 			{other}
 			{shared}
 			{chain}
-			blocksLayer={blocksAsked}
-			{flows}
+			{groupsOnly}
+			flows={arrows}
 			{flowCentres}
-			flowNames={blocksAsked ? levels[blockAt].clusters : undefined}
-			flowColors={blocksAsked && colorBy < 0 ? levelColors[blockAt] : undefined}
+			flowColors={groupsOnly && colorBy < 0 ? levelColors[blockAt] : undefined}
 			{pickedGroup}
 			ties={onTies}
 			tieLines={prefs.ties}
 			{preview}
-			linksMode={blocksAsked ? 'none' : prefs.links}
+			linksMode={groupsOnly ? 'none' : prefs.links}
 			showTerritories={prefs.territories}
-			showNames={prefs.names && !blocksAsked}
+			showNames={prefs.names && !groupsOnly}
 			plainWheel
 			{openOn}
 			{label}
@@ -1064,6 +1266,24 @@
 						onWeights={(weights) => onPrefs({ ...prefs, weights })}
 						onPair={pair}
 					/>
+				{:else if daysAsked}
+					<MapDaySide
+						{sample}
+						{view}
+						{colorBy}
+						clusterColor={colorOfGroup}
+						{level}
+						spot={liveSpot}
+						onSpot={setSpot}
+						days={dayList}
+						shown={dayShown}
+						figures={dayFigs}
+						choice={dayChoice}
+						error={dayError}
+						onRetry={() => (dayTry += 1)}
+						onDay={setDay}
+						onKind={setKind}
+					/>
 				{:else if blocksAsked && blockView && sample.blocks}
 					<MapBlocksSide
 						{sample}
@@ -1112,5 +1332,5 @@
 		{/if}
 	{/if}
 
-	<MapAbout {sample} bind:open={about} {layer} onLayer={(next) => onQuery({ layer: next })} />
+	<MapAbout {sample} bind:open={about} {layer} onLayer={changeLayer} />
 </div>

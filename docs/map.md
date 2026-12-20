@@ -1,6 +1,6 @@
 # The Map room
 
-The Map room (`/map`) draws the simcluster as a social graph: every account a dot, placed so that accounts with the same mutuals sit together, on the ground its community holds. You can pan and zoom it, find an account, pick one to see its links, pick a second to see what joins the two, split the communities into finer ones, and switch layers: one shows how often each community blocks each other community, and five more show who replies to, quotes, reposts and likes whom, one kind at a time or all four weighed together.
+The Map room (`/map`) draws the simcluster as a social graph: every account a dot, placed so that accounts with the same mutuals sit together, on the ground its community holds. You can pan and zoom it, find an account, pick one to see its links, pick a second to see what joins the two, split the communities into finer ones, and switch layers: one shows how often each community blocks each other community, five more show who replies to, quotes, reposts and likes whom, one kind at a time or all four weighed together, and the last shows one day's interactions between communities, read from the cluster's database.
 
 ## Where it came from
 
@@ -13,42 +13,47 @@ The library code is the original's with only formatting changed, apart from the 
 
 ## What is where
 
-| Path                                                                | What it is                                                                                                                   |
-| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `src/routes/map/+page.svelte`                                       | The room: reads the address, loads the graph, shows the explorer                                                             |
-| `src/lib/map/networkGraph.ts`                                       | The graph file's format and everything worked out from it: views, links, territories, labels, search                         |
-| `src/lib/map/networkBlocks.ts`                                      | The blocks layer: blocks counted by community, the format they take in the graph file, and rates from them                   |
-| `src/lib/map/networkCommunities.ts`                                 | Finer communities, found in the browser (Louvain)                                                                            |
-| `src/lib/map/networkInteractions.ts`                                | The interactions file's format, and the interaction layers worked out from it: ties, weights, lines, counts                  |
-| `src/lib/map/networkPortraits.ts`                                   | The portraits file's format                                                                                                  |
-| `src/lib/map/*.test.ts`                                             | Their tests, run by `npm test`                                                                                               |
-| `src/lib/map/MapExplorer.svelte`                                    | The header, key, toolbar, and the state that ties the map to the panel                                                       |
-| `src/lib/map/colors.ts`                                             | The colours the map gives the communities and their parts, which the Directory's cards use too                               |
-| `src/lib/map/MapCanvas.svelte`                                      | The map itself (SVG, d3-zoom)                                                                                                |
-| `src/lib/map/side/`                                                 | The panel beside the map: overview, account and pair; the blocks overview and community; and the same three for interactions |
-| `src/lib/map/MapAbout.svelte`                                       | "About this map": what the sample shows and how it was gathered                                                              |
-| `src/lib/map/open.ts`                                               | The address: what is being looked at, and the full screen                                                                    |
-| `src/lib/map/map.css`                                               | Every style the map has, under `nx-`                                                                                         |
-| `static/graph/simcluster.json`                                      | The graph, with its blocks counted by community                                                                              |
-| `static/graph/simcluster-portraits.json`                            | A portrait of each community                                                                                                 |
-| `static/graph/simcluster-interactions.json`                         | Who replied to, quoted, reposted and liked whom, and how often                                                               |
-| `scripts/build-graph-sample.mjs`, `scripts/gather-graph-blocks.mjs` | Build the graph file                                                                                                         |
-| `scripts/gather-graph-interactions.mjs`                             | Build the interactions file                                                                                                  |
-| `scripts/graph-analysis/`                                           | Build the portraits file                                                                                                     |
+| Path                                                                | What it is                                                                                                                                          |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/routes/map/+page.svelte`                                       | The room: reads the address, loads the graph, shows the explorer                                                                                    |
+| `src/lib/map/networkGraph.ts`                                       | The graph file's format and everything worked out from it: views, links, territories, labels, search                                                |
+| `src/lib/map/networkBlocks.ts`                                      | The blocks layer: blocks counted by community, the format they take in the graph file, and rates from them                                          |
+| `src/lib/map/networkCommunities.ts`                                 | Finer communities, found in the browser (Louvain)                                                                                                   |
+| `src/lib/map/networkInteractions.ts`                                | The interactions file's format, and the interaction layers worked out from it: ties, weights, lines, counts                                         |
+| `src/lib/map/networkPortraits.ts`                                   | The portraits file's format                                                                                                                         |
+| `src/lib/map/networkDays.ts`                                        | The day layer: a day's counts summed by community, their shares, and the arrows drawn from them                                                     |
+| `src/lib/map/stored.ts`                                             | The day layer's two reads from the cluster's database, kept for the visit                                                                           |
+| `src/lib/simcluster/client.ts`                                      | A read-only client for the consumer's `simcluster` schema in Supabase: what may be read, paging, and a check of every row                           |
+| `src/lib/map/*.test.ts`, `src/lib/simcluster/*.test.ts`             | Their tests, run by `npm test`                                                                                                                      |
+| `src/lib/map/MapExplorer.svelte`                                    | The header, key, toolbar, and the state that ties the map to the panel                                                                              |
+| `src/lib/map/colors.ts`                                             | The colours the map gives the communities and their parts, which the Directory's cards use too                                                      |
+| `src/lib/map/MapCanvas.svelte`                                      | The map itself (SVG, d3-zoom), with the arrows between communities on the blocks and day layers                                                     |
+| `src/lib/map/side/`                                                 | The panel beside the map: overview, account and pair; the blocks overview and community; the same three for interactions; and the day layer's panel |
+| `src/lib/map/MapAbout.svelte`                                       | "About this map": what the sample shows and how it was gathered                                                                                     |
+| `src/lib/map/open.ts`                                               | The address: what is being looked at, and the full screen                                                                                           |
+| `src/lib/map/map.css`                                               | Every style the map has, under `nx-`                                                                                                                |
+| `static/graph/simcluster.json`                                      | The graph, with its blocks counted by community                                                                                                     |
+| `static/graph/simcluster-portraits.json`                            | A portrait of each community                                                                                                                        |
+| `static/graph/simcluster-interactions.json`                         | Who replied to, quoted, reposted and liked whom, and how often                                                                                      |
+| `scripts/build-graph-sample.mjs`, `scripts/gather-graph-blocks.mjs` | Build the graph file                                                                                                                                |
+| `scripts/gather-graph-interactions.mjs`                             | Build the interactions file                                                                                                                         |
+| `scripts/graph-analysis/`                                           | Build the portraits file                                                                                                                            |
 
 ## The address
 
 What is being looked at is in the query string, so a link reopens it:
 
-| Parameter | Meaning                                                                                                               |
-| --------- | --------------------------------------------------------------------------------------------------------------------- |
-| `view`    | Which accounts are drawn: empty for all of them, `core` for the simcluster label only                                 |
-| `layer`   | Empty for mutuals, `blocks`, or `replies`, `quotes`, `reposts`, `likes` or `interactions` (all four weighed together) |
-| `split`   | How many times the communities are split again: empty, `1` or `2`                                                     |
-| `account` | The handle or DID of the account picked (not used on the blocks layer, which picks communities)                       |
-| `with`    | The account it is compared with                                                                                       |
+| Parameter | Meaning                                                                                                                       |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `view`    | Which accounts are drawn: empty for all of them, `core` for the simcluster label only                                         |
+| `layer`   | Empty for mutuals, `blocks`, `replies`, `quotes`, `reposts`, `likes`, `interactions` (all four weighed together) or `day`     |
+| `split`   | How many times the communities are split again: empty, `1` or `2`                                                             |
+| `account` | The handle or DID of the account picked (not used on the blocks and day layers, which pick communities)                       |
+| `with`    | The account it is compared with                                                                                               |
+| `day`     | On the day layer, the UTC day shown, as `2026-12-18`. Empty for the latest day with counts                                    |
+| `kind`    | On the day layer, `replies`, `quotes`, `mentions`, `reposts`, `likes`, `follows` or `blocks`. Empty for every kind but blocks |
 
-`/map?account=<handle>` opens zoomed in on that account. Picking on the map replaces the address instead of adding to the history, so Back leaves the room in one step. The map takes the whole window while the address ends in `#graph`, so Back closes that too.
+`/map?account=<handle>` opens zoomed in on that account. Leaving the day layer drops `day` and `kind` from the address, and `view` and `split` are kept but not used while it is shown. Picking on the map replaces the address instead of adding to the history, so Back leaves the room in one step. The map takes the whole window while the address ends in `#graph`, so Back closes that too.
 
 How the map is drawn (colour by, which links or ties, the two switches, and how much each kind of interaction counts) is not in the address and starts from the defaults on each visit.
 
@@ -76,7 +81,19 @@ Likes outnumber replies many times over, so a plain sum of the four would be the
 
 `static/graph/simcluster-portraits.json` holds figures for groups only. It names no account in the sample and quotes no post (see `scripts/graph-analysis/README.md`, "Privacy").
 
-The map makes one live request: when an account is picked, its display name and avatar are read from Bluesky's public AppView (`public.api.bsky.app`, `app.bsky.actor.getProfiles`). Nothing else leaves the browser, and nothing is sent anywhere about who is looking.
+#### One day, from the cluster's database
+
+The day layer reads the tables the consumer keeps in Supabase (`docs/consumer.md`), not a file in `static/`. It makes two requests through `src/lib/simcluster/client.ts`, with the project's publishable key, which is public by design and can only read: `daily_cluster_flows` once a visit, for the days there are counts for, and `daily_community_flows` for the day shown, without the rows for accounts outside the cluster. Both are summed by community before they leave the database. Neither has a row for an account, and the layer never names one.
+
+A day is a whole UTC day. The consumer adds it once its stream has passed midnight UTC, so today is never offered, and a visitor who keeps the page open past midnight sees the new day only after reloading. The menu offers only days with at least one count, inside the cluster, of a kind the layer shows; on 20 December 2026 that was 14 to 19 December. The first of those came from the consumer's backfill, which read each account's records from its repo a week back, so a like or follow undone before the backfill ran is missing from them. Undoing records (unlike, unfollow and the like) are counted apart by the consumer and are not taken off.
+
+The communities are the consumer's: A, B and C of the view with every account, which it works out from the saved graph with the Map's own code. So the layer always draws that view at its broadest. The view menu and the finer splits are turned off while it is shown. A member who joined after the graph was saved is in a group called `?`, which the map has no place for; the panel gives their count on its own line. If the graph is rebuilt and the communities move, days rolled up before then still count the old ones.
+
+One kind is shown at a time (replies, quotes, mentions, reposts, likes, follows or blocks), or every kind but blocks together. Together, each kind's count is first turned into its share of that kind's total inside the cluster that day, and the shares are averaged, so the likes (15,827 to 19,342 a day inside the cluster from 14 to 19 December) don't hide the replies. A kind with no count that day is left out of the average.
+
+An arrow runs from one community to another, wider the larger the pair's share of the day; the width grows with the square root of the share and stops growing at 30%. The arrows are drawn and coloured as on the blocks layer, and a picked community shows only its own. Blocks keep that layer's rule of no arrow under 5 in a day. From 14 to 19 December no pair of communities made more than 3 blocks on the other in a day, so the blocks choice has drawn no arrow yet; its counts are in the panel.
+
+The map makes live requests in two places: the day layer's reads above, and, when an account is picked, its display name and avatar from Bluesky's public AppView (`public.api.bsky.app`, `app.bsky.actor.getProfiles`). Nothing else leaves the browser, and nothing is sent anywhere about who is looking.
 
 In the panel, "Their page here" opens the account in the Directory room and "Their repo" goes to aturi.to. The original also linked to a live graph tab and a relationships tool on aturi; those are on its `testing` branch but not on `main`, so the links are left out until the pages are released.
 
@@ -144,7 +161,7 @@ Steps 1 and 2 need the network. What they read goes into `.graph-cache/<id>/`, w
 npm test
 ```
 
-runs the five map test files with the rest of the site's. They check the library against the shipped data: that the graph file parses, that every view builds, that the finer communities are stable, that the blocks in the graph file are counts by community with no account in them and fit the communities the map finds, that every portrait in the portraits file belongs to a community the map finds, and that the interactions file names only accounts in the graph and gives every view ties of each kind. If the graph is rebuilt and the communities move, the blocks and portraits tests fail until those are counted again.
+runs the map's test files with the rest of the site's. Most check the library against the shipped data: that the graph file parses, that every view builds, that the finer communities are stable, that the blocks in the graph file are counts by community with no account in them and fit the communities the map finds, that every portrait in the portraits file belongs to a community the map finds, and that the interactions file names only accounts in the graph and gives every view ties of each kind. If the graph is rebuilt and the communities move, the blocks and portraits tests fail until those are counted again. `networkDays.test.ts` checks the day layer's sums, shares and arrows on made-up rows, and `src/lib/simcluster/client.test.ts` checks the client's addresses, headers, paging and errors against a fake `fetch`, so neither reads the database.
 
 ## What changed in the port
 

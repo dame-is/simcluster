@@ -13,14 +13,16 @@
   and spotlit all come in as props: this draws, and keeps only where the
   window is and what the pointer is on.
 
-  With `blocksLayer` the map is on its blocks layer, which is about
-  communities and never about one account: no account's lines, and arrows
-  (`flows`) from the middle of one community to the middle of another, in
-  the colour of the one making the blocks (`flowColors`, or a neutral ink
-  when the dots are coloured by something else), as thick as it blocks the
-  other out of proportion. With a community picked (`pickedGroup`) its arrows run solid
-  where it blocks and dashed where it is blocked. Pointing at a dot lights
-  its community.
+  With `groupsOnly` the map is on a layer about communities and never about
+  one account (the blocks layer, and the day layer): no account's lines or
+  names, and arrows (`flows`) from the middle of one community to the
+  middle of another, in the colour of the one they start from
+  (`flowColors`, or a neutral ink when the dots are coloured by something
+  else), as thick as the layer says (`strength`). On the blocks layer that
+  is how far the one blocks the other out of proportion; on the day layer,
+  its share of the day. With a community picked (`pickedGroup`) its arrows
+  run solid where they leave it and dashed where they reach it. Pointing
+  at a dot lights its community.
 
   With `ties` the map is on one of its interaction layers: `view` is
   `tiesView`'s, the lines are ties drawn in the accent colour in three bands
@@ -36,6 +38,8 @@
 	export type LinksMode = 'near' | 'all' | 'none';
 	export type ZoomState = { atMin: boolean; atMax: boolean };
 	export type MapTip = { title: string; lines: string[]; hint?: string };
+	/** An arrow from one community to another: how wide, 0 to 1, and what it says when pointed at. */
+	export type MapArrow = { from: number; to: number; strength: number; title: string };
 
 	/** How far out and in the map goes, as multiples of the zoom that fits it. */
 	const MIN_ZOOM = 0.6;
@@ -56,7 +60,6 @@
 	} from 'd3';
 	import { press, WANDER } from '#lib/floor/press.ts';
 	import { reduceMotion } from '#lib/map/format.ts';
-	import { ratioText, type BlockFlow } from '#lib/map/networkBlocks.ts';
 	import {
 		tieBands,
 		tieWay,
@@ -106,12 +109,11 @@
 		shared: readonly number[];
 		/** With a pair picked that isn't linked: the chain that joins them, ends included. */
 		chain: readonly number[] | null;
-		/** Whether the map is on its blocks layer. */
-		blocksLayer?: boolean;
-		/** There: the arrows between communities, where each community's middle is, its name and colour, and the one picked. */
-		flows?: readonly BlockFlow[] | null;
+		/** Whether the map is on a layer about communities only (blocks, or a day's interactions). */
+		groupsOnly?: boolean;
+		/** There: the arrows between communities, where each community's middle is, its colour, and the one picked. */
+		flows?: readonly MapArrow[] | null;
 		flowCentres?: readonly { x: number; y: number }[] | null;
-		flowNames?: readonly string[];
 		flowColors?: readonly string[];
 		pickedGroup?: number | null;
 		/** The ties of an interaction layer, when they are what the map draws, and which of them get a line. */
@@ -142,10 +144,9 @@
 		other,
 		shared,
 		chain,
-		blocksLayer = false,
+		groupsOnly = false,
 		flows = null,
 		flowCentres = null,
-		flowNames = [],
 		flowColors,
 		pickedGroup = null,
 		ties = null,
@@ -425,8 +426,8 @@
 	const around = $derived(selected < 0 && pointed >= 0 ? pointed : -1);
 	const shown = $derived.by(() => {
 		if (lit || around < 0) return lit;
-		// On the blocks layer a dot stands for its community.
-		if (blocksLayer) {
+		// On a layer about communities a dot stands for its community.
+		if (groupsOnly) {
 			const c = view.cluster[around];
 			return new Set(view.ids.flatMap((_, i) => (view.cluster[i] === c ? [i] : [])));
 		}
@@ -435,7 +436,7 @@
 
 	const spokes = $derived.by(() => {
 		const hub = selected >= 0 ? selected : around;
-		if (hub < 0 || blocksLayer) return { own: '', both: '' };
+		if (hub < 0 || groupsOnly) return { own: '', both: '' };
 		if (other < 0) {
 			return {
 				own: linkPath(
@@ -453,11 +454,11 @@
 			])
 		};
 	});
-	// On the blocks layer: an arrow for each flow, bowed to its right so the two ways between
-	// a pair run apart, from near one community's middle to near the other's, in the colour of
-	// the one blocking and as wide on screen as it blocks the other out of proportion, with an
-	// edge of the background round it so it stands clear of its own community's dots. Worked out
-	// at the zoom, so it keeps its size.
+	// On a layer about communities: an arrow for each flow, bowed to its right so the two ways
+	// between a pair run apart, from near one community's middle to near the other's, in the
+	// colour of the one it leaves and as wide on screen as its strength, with an edge of the
+	// background round it so it stands clear of its own community's dots. Worked out at the
+	// zoom, so it keeps its size.
 	const arrows = $derived.by(() => {
 		if (!flows || !flowCentres) return [];
 		return flows.map((f) => {
@@ -478,7 +479,7 @@
 			const s = at(gap);
 			const e = at(1 - gap);
 			const tip = at(1 - gap + 0.01);
-			const w = (0.9 + 1.1 * Math.min(f.ratio, 6)) * px;
+			const w = (0.9 + 6.6 * Math.min(1, Math.max(0, f.strength))) * px;
 			const ux = tip.x - e.x;
 			const uy = tip.y - e.y;
 			const ul = Math.max(1e-9, Math.hypot(ux, uy));
@@ -497,7 +498,7 @@
 				edge: w + 2.6 * px,
 				color: flowColors?.[f.from],
 				way,
-				title: `${flowNames[f.from] ?? ''} blocks ${flowNames[f.to] ?? ''}: ${ratioText(f.ratio, f.n)} the average rate, ${f.n.toLocaleString('en-US')} ${f.n === 1 ? 'block' : 'blocks'}`
+				title: f.title
 			};
 		});
 	});
@@ -529,8 +530,8 @@
 	// never makes one come and go.
 	const zoomStep = $derived(Math.round((t.k / fit.k) * 20) / 20);
 	const names = $derived.by(() => {
-		// The blocks layer names no account, not even the one pointed at.
-		if (!ready || blocksLayer) return [];
+		// A layer about communities names no account, not even the one pointed at.
+		if (!ready || groupsOnly) return [];
 		const first = [selected, other, pointed].filter((p) => p >= 0);
 		const budget = showNames ? labelBudget(zoomStep * fit.k, fit.k) * (shown ? 2 : 1) : 0;
 		return labelPlan(
@@ -549,7 +550,7 @@
 			{ pos: pointed, kind: 'pointed' },
 			{ pos: other, kind: 'other' },
 			{ pos: selected, kind: 'picked' }
-		].filter((ring) => !blocksLayer && ring.pos >= 0 && ring.pos < view.ids.length)
+		].filter((ring) => !groupsOnly && ring.pos >= 0 && ring.pos < view.ids.length)
 	);
 	const joined = (a: number, b: number) =>
 		ties ? tieWay(ties, a, b) !== null : areLinked(view, a, b);
@@ -570,7 +571,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div
 	class="nx-canvas"
-	data-layer={blocksLayer ? 'blocks' : ties ? 'ties' : undefined}
+	data-layer={groupsOnly ? 'groups' : ties ? 'ties' : undefined}
 	data-wheel={plainWheel ? 'zoom' : undefined}
 	data-hover={hover >= 0 ? '' : undefined}
 	tabindex="0"

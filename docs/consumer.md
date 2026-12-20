@@ -1,6 +1,6 @@
 # The consumer and the simcluster schema
 
-What the consumer in `consumer/` keeps about the cluster, how the site can read it, and what the numbers can and can't tell you. Written December 2026, before any room reads it. The numbers below come from test runs against a local copy of the schema on 20 December 2026, mostly from one day's data, and will drift. `consumer/README.md` has the setup.
+What the consumer in `consumer/` keeps about the cluster, how the site can read it, and what the numbers can and can't tell you. Written December 2026, before any room read it; Crossings and the Map's day layer read it now. The numbers below come from test runs against a local copy of the schema on 20 December 2026, mostly from one day's data, and will drift. `consumer/README.md` has the setup.
 
 ## In short
 
@@ -8,7 +8,7 @@ What the consumer in `consumer/` keeps about the cluster, how the site can read 
 - Who counts as the cluster comes from the labeler mods.ver.ooo: everyone it labels simcluster or simcluster-friends (536 accounts on 20 December 2026), plus anyone in the Map's saved graph (537). When the labeler adds or removes someone, the consumer records the join or the leave and starts or stops following them.
 - Raw records are kept for 7 days, enough to replay a week on the Map. Follows, unfollows, blocks and unblocks between cluster accounts are kept for good, and so is everything rolled up: activity every five minutes, daily flows between groups, daily records per app, how close each account sits to the cluster, and which outside accounts many members follow.
 - Every table is readable with the project's public key. Only the consumer, with the service role key, can write.
-- The one page on the site that reads it is Crossings (`/map/crossings`), a game across the Map's borders, through one function that returns team totals only. `docs/crossings.md` has it. The live Map layer, a pulse indicator and a community dashboard are what the rest was built for.
+- Two parts of the site read it. Crossings (`/map/crossings`), a game across the Map's borders, calls one function that returns team totals only; `docs/crossings.md` has it. The Map's day layer reads the daily counts between communities. The live Map layer, a pulse indicator and a community dashboard are what the rest was built for.
 
 ## Who is tracked
 
@@ -65,6 +65,15 @@ For a sense of what is being left out: in a test with every app kept, the cluste
 ## Reading it from the site
 
 The site needs the project URL and its public (anon or publishable) key, which are safe in the browser. Every request names the schema in a header: `Accept-Profile: simcluster` for reads, `Content-Profile: simcluster` for calling a function. Supabase returns at most 1,000 rows per request by default, so longer reads go in pages with `limit` and `offset`, or narrower filters.
+
+**The Map's reader.** `src/lib/simcluster/client.ts` does the Map's reading. It uses the URL and key a build was given in `PUBLIC_SUPABASE_URL` and `PUBLIC_SUPABASE_PUBLISHABLE_KEY`, the same ones Crossings uses, and the cluster's own project and publishable key when a build has none. It sends `apikey` and `Accept-Profile: simcluster` and no `Authorization` header, so every request goes as `anon`. It lists the relations and columns the site may read, with a type for each; asking for any other column fails before a request is made. It reads in pages of 1,000 until a page comes back short, checks every row against those types, and throws a `ReadError` that names the relation and says what went wrong: the database couldn't be reached, it refused (with PostgREST's message and code), a row had the wrong shape, or more rows came back than the caller allowed. It has no way to write.
+
+So far it reads two views, both for the Map's day layer (`docs/map.md`, "One day, from the cluster's database"):
+
+- `daily_cluster_flows`, once a visit, for the days there are counts for: every row of the kinds the layer shows, which leaves out list additions. That was 74 of its 76 rows on 20 December 2026.
+- `daily_community_flows` for one day, without the rows whose `to_community` is `outside`: 55 rows for 18 December.
+
+Only whole UTC days are in either, and a day is added once the consumer's stream has passed midnight UTC. Neither names an account.
 
 The last week of activity:
 
