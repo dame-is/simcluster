@@ -435,7 +435,7 @@
 					<h2>This site</h2>
 					<p>
 						The simcluster has a group on the Atmosphere, at
-						<a href={GROUP_URL} rel="noopener noreferrer">simcluster.canopy.site</a>, and this is
+						<a href={GROUP_URL} rel="noopener noreferrer">{new URL(GROUP_URL).host}</a>, and this is
 						that group’s site.
 					</p>
 					<p>

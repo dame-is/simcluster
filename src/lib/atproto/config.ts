@@ -6,10 +6,18 @@
 
 import { ROOMS } from '#lib/rooms.ts';
 
-/** The group, as Atmosphere Groups knows it (https://atmospheregroups.org). */
+/**
+ * The group, as Atmosphere Groups knows it (https://atmospheregroups.org).
+ * The site names it by its DID wherever that matters: the scopes, the calls
+ * to the host, the spaces' addresses. The handle is only shown, and used in
+ * links to rainshare.dev, so changing it changes nothing about signing in.
+ * It was the group's Canopy address, simcluster.canopy.site, until
+ * 20 December 2026; Canopy keeps that address for the group (GROUP_URL in
+ * src/lib/site.ts).
+ */
 export const GROUP = {
 	did: 'did:plc:abqp36iodrdpajuied3h3spq',
-	handle: 'simcluster.canopy.site'
+	handle: 'simcluster.net'
 } as const;
 
 /**
