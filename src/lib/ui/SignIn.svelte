@@ -191,7 +191,7 @@
 	</svg>
 {/snippet}
 
-<div class="signin" data-framed={framed || undefined}>
+<div class="signin" data-signin data-framed={framed || undefined}>
 	<div class="head">
 		<h2 class="display" aria-live="polite">{account.mode ? title : 'Sign in'}</h2>
 		<button

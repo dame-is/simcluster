@@ -3,6 +3,7 @@
 	import { hostOf, safeUrl } from '#lib/data/text.ts';
 	import { roomById } from '#lib/rooms.ts';
 	import Byline from '#lib/ui/Byline.svelte';
+	import Compose from '#lib/ui/Compose.svelte';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
 
 	const room = roomById('lab')!;
@@ -19,9 +20,13 @@
 	let about = $state('');
 	const linkOk = $derived(safeUrl(url) !== null);
 
+	let compose = $state<ReturnType<typeof Compose>>();
+
 	function add(event: SubmitEvent) {
 		event.preventDefault();
-		if (store.addExperiment(title, about, url)) title = url = about = '';
+		if (!store.addExperiment(title, about, url)) return;
+		title = url = about = '';
+		compose?.close();
 	}
 </script>
 
@@ -84,11 +89,12 @@
 			</ul>
 		</section>
 
-		<aside class="card form">
-			<h2>Add yours</h2>
-			<p class="small muted">
-				A prototype, a half-finished idea, a strange little page. Anything you made.
-			</p>
+		<Compose
+			bind:this={compose}
+			title="Add yours"
+			action="Add yours"
+			note="A prototype, a half-finished idea, a strange little page. Anything you made."
+		>
 			{#if store.me}
 				<form onsubmit={add}>
 					<div>
@@ -120,7 +126,7 @@
 					</button>
 				</form>
 			{/if}
-		</aside>
+		</Compose>
 	</div>
 </RoomShell>
 
@@ -204,16 +210,6 @@
 		overflow-wrap: anywhere;
 	}
 
-	.form {
-		display: grid;
-		gap: 12px;
-		padding: 18px;
-	}
-
-	.form h2 {
-		font-size: 1.14rem;
-	}
-
 	form {
 		display: grid;
 		gap: 12px;
@@ -233,6 +229,17 @@
 		.lab {
 			grid-template-columns: minmax(0, 1fr);
 			gap: 16px;
+			/* Room for the button that adds one, so it never sits on the last. */
+			padding-bottom: 56px;
+		}
+
+		.sort {
+			height: auto;
+		}
+
+		.list .card {
+			gap: 12px;
+			padding: 12px 14px 12px 12px;
 		}
 	}
 </style>

@@ -8,16 +8,22 @@
 	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { count } from '#lib/data/text.ts';
-	import { ROOMS, roomById, type Room } from '#lib/rooms.ts';
-	import { SITE_LINE } from '#lib/site.ts';
+	import { roomById, type Room } from '#lib/rooms.ts';
+	import { SITE_LINE, SITE_NAME } from '#lib/site.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import Lock from '#lib/ui/Lock.svelte';
+	import { display } from '#lib/ui/screen.svelte.ts';
 	import SignIn from '#lib/ui/SignIn.svelte';
 
 	/**
 	 * The panel beside the floor: the whole floor when nothing is picked, a
 	 * room's details when one is, a person's when they are. To someone who is
 	 * not in the group yet, it is where to sign in, or how to join.
+	 *
+	 * It does not list the rooms: the floor is that list, and the site's bar
+	 * has it in words. On a phone the panel is a sheet over the floor's foot,
+	 * so it says less there, and signing in is a button that opens the box
+	 * rather than the box itself.
 	 */
 	let {
 		room,
@@ -42,8 +48,14 @@
 	const shut = $derived(room ? locked(room) : false);
 	const facts = $derived(room && !shut ? roomFacts(room.id, store.db, store.me, clock.now) : []);
 	const where = $derived(person ? (roomById(person.place) ?? null) : null);
-	const headcount = $derived(
-		Object.fromEntries(ROOMS.map((r) => [r.id, people.filter((p) => p.place === r.id).length]))
+	const status = $derived(
+		!room
+			? ''
+			: shut
+				? 'Members only'
+				: inside.length
+					? `${inside.length} ${room.doing}`
+					: 'Nobody here right now'
 	);
 </script>
 
@@ -57,71 +69,70 @@
 	</li>
 {/snippet}
 
-{#snippet rooms()}
-	<section>
-		<h3>Rooms</h3>
-		<ul class="rows">
-			{#each ROOMS as r (r.id)}
-				<li>
-					<button class="row" type="button" style:--room={r.color} onclick={() => onroom(r)}>
-						<i class="swatch" aria-hidden="true"></i>
-						<span class="row-name">{r.name}</span>
-						{#if locked(r)}
-							<span class="row-n" title="Members only"><Lock size={12} /></span>
-						{:else}
-							<span class="row-n mono">{headcount[r.id] || ''}</span>
-						{/if}
-					</button>
-				</li>
-			{/each}
-		</ul>
-	</section>
+{#snippet close()}
+	<button class="btn close" data-kind="quiet" data-size="small" type="button" onclick={onclose}>
+		<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+			<path d="m4 4 8 8m0-8-8 8" fill="none" stroke="currentColor" stroke-width="1.6" />
+		</svg>
+		<span class="sr-only">Close</span>
+	</button>
 {/snippet}
 
 {#if room}
 	<div class="head" style:--room={room.color}>
 		<i class="swatch" aria-hidden="true"></i>
 		<h2 class="display">{room.name}</h2>
-		<button class="btn close" data-kind="quiet" data-size="small" type="button" onclick={onclose}>
-			Close
-		</button>
+		{@render close()}
 	</div>
+	<p class="status mono" style:--room={room.color}>
+		{#if shut}<Lock size={12} />{/if}{status}
+	</p>
 	<p>{room.blurb}</p>
-	{#if shut}
-		<p class="shut small" style:--room={room.color}>
-			<Lock size={12} />
-			{now.kind === 'out'
-				? 'For members of the group. Sign in to go in.'
-				: 'For members of the group.'}
-		</p>
-	{/if}
-	<a
-		class="btn"
-		data-kind={shut ? undefined : 'primary'}
-		href={resolve(room.path)}
-		onclick={(event) => {
-			event.preventDefault();
-			onenter(room);
-		}}
-	>
-		{shut ? `Go to ${room.name}` : `Go into ${room.name}`}
-	</a>
+	<div class="actions">
+		{#if shut && now.kind === 'out'}
+			<button class="btn go" data-kind="primary" type="button" popovertarget="site-who">
+				Sign in to go in
+			</button>
+		{:else if shut && now.kind === 'outsider'}
+			<a class="btn go" data-kind="primary" href={resolve('/group')}>
+				{group.invites.length ? 'See your invitation' : 'How to join'}
+			</a>
+		{:else}
+			<a
+				class="btn go"
+				data-kind={shut ? undefined : 'primary'}
+				href={resolve(room.path)}
+				onclick={(event) => {
+					event.preventDefault();
+					onenter(room);
+				}}
+			>
+				{shut ? `Go to ${room.name}` : `Go into ${room.name}`}
+				<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+					<path
+						d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.6"
+					/>
+				</svg>
+			</a>
+		{/if}
+	</div>
 
 	{#if !shut}
-		<section>
-			<h3>Here now</h3>
-			{#if inside.length}
+		{#if inside.length}
+			<section>
+				<h3>Here now</h3>
 				<ul class="rows">
 					{#each inside as p (p.key)}
 						{@render row(p)}
 					{/each}
 				</ul>
-			{:else}
-				<p class="muted small">Nobody is in here right now.</p>
-			{/if}
-		</section>
+			</section>
+		{/if}
 
-		<section>
+		<section class="lately">
 			<h3>Lately</h3>
 			<ul class="facts">
 				{#each facts as fact (fact)}
@@ -134,9 +145,7 @@
 	<div class="head">
 		<Disc {person} size={36} />
 		<h2 class="display">{nameOf(person)}</h2>
-		<button class="btn close" data-kind="quiet" data-size="small" type="button" onclick={onclose}>
-			Close
-		</button>
+		{@render close()}
 	</div>
 	{#if person.you}
 		<p>This is you. Other members see your disc wherever you are.</p>
@@ -153,12 +162,23 @@
 		{/if}
 	</section>
 {:else if now.kind === 'out'}
-	<SignIn line="Sign in with your Bluesky or Atmosphere handle to come into the simcluster." />
-	<p class="small muted">
-		Every room here is private to members of {groupName}.
-		<a href={resolve('/about')}>What is the simcluster?</a>
-	</p>
-	{@render rooms()}
+	{#if display.phone}
+		<!-- The dock under this has the button that signs in. -->
+		<div class="head">
+			<h2 class="display">{SITE_NAME}</h2>
+		</div>
+		<p>{SITE_LINE}</p>
+		<p class="small muted">
+			Every room is private to members of {groupName}.
+			<a href={resolve('/about')}>What is the simcluster?</a>
+		</p>
+	{:else}
+		<SignIn line="Sign in with your Bluesky or Atmosphere handle to come into the simcluster." />
+		<p class="small muted">
+			Every room here is private to members of {groupName}.
+			<a href={resolve('/about')}>What is the simcluster?</a>
+		</p>
+	{/if}
 {:else if now.kind !== 'member'}
 	<div class="head">
 		<h2 class="display">The floor</h2>
@@ -198,18 +218,15 @@
 			</button>
 		</div>
 	{/if}
-	{@render rooms()}
 {:else}
 	<div class="head">
 		<h2 class="display">The floor</h2>
 	</div>
 	<p>{SITE_LINE} <a href={resolve('/about')}>What is the simcluster?</a></p>
 	<p class="muted small">
-		Drag to move around, scroll or pinch to zoom. Pick a room to see who is in it, or a person to
-		see where they are.
+		Drag to move around, scroll or pinch to zoom. Pick a room to see who is in it, and pick it again
+		to go in.
 	</p>
-
-	{@render rooms()}
 
 	<section>
 		<h3>Around now</h3>
@@ -237,7 +254,11 @@
 	}
 
 	.close {
-		display: none;
+		flex: none;
+		width: 32px;
+		margin: -4px -6px -4px 0;
+		padding: 0;
+		color: var(--text-secondary);
 	}
 
 	h3 {
@@ -255,6 +276,16 @@
 		height: 14px;
 		background: var(--room);
 		border-radius: min(3px, var(--radius-control));
+	}
+
+	.status {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin-top: -8px;
+		font-size: calc(0.9rem * var(--mono-scale));
+		font-weight: 500;
+		color: color-mix(in srgb, var(--room) var(--name-mix), var(--text-primary));
 	}
 
 	.rows {
@@ -290,25 +321,14 @@
 		white-space: nowrap;
 	}
 
-	.row-n {
-		color: var(--text-tertiary);
-	}
-
-	.shut {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		color: color-mix(in srgb, var(--room) var(--name-mix), var(--text-primary));
-	}
-
 	.actions {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 8px;
 	}
 
-	.row-n {
-		display: inline-flex;
+	.go {
+		flex: 1;
 	}
 
 	.facts {
@@ -318,9 +338,24 @@
 		color: var(--text-secondary);
 	}
 
+	/* A phone's sheet: what the room is and the way in, with the rest left for the room itself. */
 	@media (max-width: 760px) {
+		h2 {
+			font-size: 1.3rem;
+		}
+
 		.close {
-			display: inline-flex;
+			width: 40px;
+			margin: -6px -10px -6px 0;
+		}
+
+		.go {
+			min-height: 48px;
+			font-size: 1rem;
+		}
+
+		.lately {
+			display: none;
 		}
 	}
 </style>

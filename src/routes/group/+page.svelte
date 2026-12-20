@@ -287,7 +287,7 @@
 		gap: 20px;
 		width: min(720px, calc(100% - 2 * var(--page-edge)));
 		margin: 0 auto;
-		padding: 40px 0 64px;
+		padding: calc(40px + var(--inset-top)) 0 calc(64px + var(--dock-space));
 	}
 
 	.intro {

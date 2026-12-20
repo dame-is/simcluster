@@ -1,19 +1,37 @@
 <script lang="ts">
+	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { access, locked } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
-	import { ROOMS, roomForPath } from '#lib/rooms.ts';
+	import { clock } from '#lib/data/clock.svelte.ts';
+	import { presence } from '#lib/data/presence.svelte.ts';
+	import { count } from '#lib/data/text.ts';
+	import { FLOOR_NAME, PAGES, placeFor } from '#lib/place.ts';
+	import { ROOMS } from '#lib/rooms.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
+	import Disc from './Disc.svelte';
+	import FloorMark from './FloorMark.svelte';
 	import Lock from './Lock.svelte';
 	import Logo from './Logo.svelte';
 	import SignIn from './SignIn.svelte';
 
-	const here = $derived(roomForPath(page.url.pathname));
-	const onAbout = $derived(page.url.pathname.startsWith('/about'));
-	const onGroup = $derived(page.url.pathname.startsWith('/group'));
+	/**
+	 * The site's bar, and the one place its way-finding lives. Along the top
+	 * of a wide window; on a phone, a dock along the bottom, where a thumb
+	 * reaches.
+	 *
+	 * It holds two things for getting about. Up goes one level up from here:
+	 * out of a thread to the forum, out of a room to the floor. Beside it is
+	 * where you are, which opens the list of everywhere there is to go. The
+	 * floor is the picture of that list, so the rooms are not also spelled out
+	 * along the bar.
+	 */
+
+	const place = $derived(placeFor(page.url.pathname, page.url.search, clock.now));
 	const now = $derived(access());
+	const people = $derived(presence.people);
 	const memberLine = $derived.by(() => {
 		const roles = group.standing?.roles.filter((role) => role !== 'member') ?? [];
 		const name = group.face?.displayName ?? 'the group';
@@ -23,131 +41,35 @@
 	const paletteName = $derived(PALETTES.find((p) => p.id === theme.palette)?.name ?? '');
 	const themeName = $derived(THEMES.find((t) => t.id === theme.choice)?.name ?? '');
 
+	let go = $state<HTMLElement>();
 	let who = $state<HTMLElement>();
+	let look = $state<HTMLElement>();
+	let placeButton = $state<HTMLElement>();
+
+	// The list of places opens under the button that asked for it.
+	function anchor() {
+		const left = placeButton?.getBoundingClientRect().left;
+		if (left !== undefined) go?.style.setProperty('--x', `${Math.round(left)}px`);
+	}
+
+	const shut = () => {
+		for (const pop of [go, who, look]) if (pop?.matches(':popover-open')) pop.hidePopover();
+	};
+	// Going somewhere puts away whatever was open.
+	afterNavigate(shut);
+
+	// Where the page already holds the box for signing in, the button leads
+	// to it, so that there are never two of them on the screen.
+	function toForm(event: MouseEvent) {
+		const form = document.querySelector<HTMLElement>('main [data-signin]');
+		if (account.status === 'in' || !form?.getClientRects().length) return;
+		event.preventDefault();
+		form.scrollIntoView({ block: 'center' });
+		form.querySelector<HTMLElement>('input, .go')?.focus({ preventScroll: true });
+	}
 </script>
 
-<header class="site">
-	<a class="brand" href={resolve('/')} aria-label="simcluster, the floor">
-		<Logo />
-		<span class="display">simcluster</span>
-	</a>
-
-	<nav aria-label="Rooms">
-		<ul>
-			{#each ROOMS as room (room.id)}
-				<li>
-					<a
-						class="mono"
-						href={resolve(room.path)}
-						aria-current={here?.id === room.id ? 'page' : undefined}
-						style:--room={room.color}
-					>
-						<i aria-hidden="true"></i>{room.name}
-						{#if locked(room)}
-							<span class="shut" title="Members only"><Lock size={11} /></span>
-							<span class="sr-only">(members only)</span>
-						{/if}
-					</a>
-				</li>
-			{/each}
-			<li>
-				<a class="mono plain" href={resolve('/group')} aria-current={onGroup ? 'page' : undefined}>
-					Group
-				</a>
-			</li>
-			<li>
-				<a class="mono plain" href={resolve('/about')} aria-current={onAbout ? 'page' : undefined}>
-					About
-				</a>
-			</li>
-		</ul>
-	</nav>
-
-	<div class="tools">
-		<button
-			class="btn theme"
-			data-size="small"
-			data-kind="quiet"
-			type="button"
-			popovertarget="site-look"
-			title="Appearance"
-			aria-label="Appearance: {paletteName}, {themeName.toLowerCase()}"
-		>
-			<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-				<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" />
-				<path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor" />
-			</svg>
-		</button>
-		<button class="btn who" data-size="small" popovertarget="site-who">
-			{#if account.status === 'in'}
-				{account.name}
-			{:else if account.status === 'starting'}
-				<span class="muted">…</span><span class="sr-only">Checking whether you are signed in</span>
-			{:else}
-				Sign in
-			{/if}
-		</button>
-	</div>
-</header>
-
-<div id="site-who" class="pop" popover bind:this={who}>
-	{#if account.status === 'in'}
-		<div>
-			<p class="pop-title">{account.name}</p>
-			{#if account.handle && account.handle !== account.name}
-				<p class="small muted mono">@{account.handle}</p>
-			{/if}
-		</div>
-		{#if now.kind === 'member'}
-			<p class="small">{memberLine}</p>
-		{:else if now.kind === 'outsider'}
-			<p class="small">
-				You’re not a member of {group.face?.displayName ?? 'the group'} yet, so the rooms are shut to
-				you.
-				{group.invites.length ? 'You have an invitation waiting.' : ''}
-			</p>
-		{:else if now.kind === 'unknown'}
-			<p class="small">{now.error}</p>
-		{:else if now.kind === 'checking'}
-			<p class="small muted">{now.text}</p>
-		{/if}
-		{#if account.stale}
-			<p class="small">
-				This site now asks for more than your sign-in allows. Sign in again to grant it.
-			</p>
-		{/if}
-		<div class="row">
-			<a class="btn" data-size="small" href={resolve('/group')} onclick={() => who?.hidePopover()}>
-				The group
-			</a>
-			{#if account.stale}
-				<button
-					class="btn"
-					data-size="small"
-					type="button"
-					disabled={account.busy}
-					onclick={() => account.signIn(account.handle ?? account.did ?? '')}
-				>
-					Sign in again
-				</button>
-			{/if}
-			<button
-				class="btn"
-				data-size="small"
-				type="button"
-				disabled={account.busy}
-				onclick={() => account.signOut()}
-			>
-				Sign out
-			</button>
-		</div>
-	{:else}
-		<SignIn framed={false} />
-	{/if}
-</div>
-
-<div id="site-look" class="pop" popover>
-	<p class="pop-title">Appearance</p>
+{#snippet appearance()}
 	<div class="shades" role="group" aria-label="Light or dark">
 		{#each THEMES as t (t.id)}
 			<button
@@ -183,25 +105,261 @@
 			</li>
 		{/each}
 	</ul>
+{/snippet}
+
+<a class="skip" href="#main">Skip to the page</a>
+
+<!-- A phone's page runs on under the dock. This keeps its last lines from showing round it. -->
+<div class="fade" aria-hidden="true"></div>
+
+<header class="site" data-floor={place.up ? undefined : ''}>
+	<a class="brand" href={resolve('/')} aria-label="simcluster, the floor">
+		<Logo />
+		<span class="display">simcluster</span>
+	</a>
+
+	<nav class="way" aria-label="Where you are">
+		{#if place.up}
+			<a class="up" href={resolve(place.up.href)}>
+				<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+					<path
+						d="M13 8H4m3.5-3.5L4 8l3.5 3.5"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.6"
+					/>
+				</svg>
+				<span class="up-name"><span class="sr-only">Up to </span>{place.up.label}</span>
+			</a>
+		{/if}
+		<button
+			class="place"
+			type="button"
+			popovertarget="site-go"
+			bind:this={placeButton}
+			style:--room={place.room?.color}
+		>
+			{#if place.room}
+				<i class="swatch" aria-hidden="true"></i>
+			{:else if !place.up}
+				<FloorMark height={14} />
+			{/if}
+			<span class="place-name"><span class="sr-only">You are in </span>{place.name}</span>
+			<span class="sr-only">. Go somewhere else</span>
+			<svg class="chevron" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+				<path d="m4 6.5 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" />
+			</svg>
+		</button>
+	</nav>
+
+	<div class="tools">
+		<button
+			class="btn theme"
+			data-size="small"
+			data-kind="quiet"
+			type="button"
+			popovertarget="site-look"
+			title="Appearance"
+			aria-label="Appearance: {paletteName}, {themeName.toLowerCase()}"
+		>
+			<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+				<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" />
+				<path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor" />
+			</svg>
+		</button>
+		<button
+			class="btn who"
+			data-size="small"
+			data-out={account.status === 'out' || undefined}
+			type="button"
+			popovertarget="site-who"
+			onclick={toForm}
+		>
+			{#if account.status === 'in'}
+				<Disc author={{ id: account.did ?? '', name: account.name }} size={24} />
+				<span class="who-name">{account.name}</span>
+			{:else if account.status === 'starting'}
+				<span class="muted">…</span><span class="sr-only">Checking whether you are signed in</span>
+			{:else}
+				Sign in
+			{/if}
+		</button>
+	</div>
+</header>
+
+<div id="site-go" class="pop go" popover bind:this={go} onbeforetoggle={anchor}>
+	<nav aria-label="Go to">
+		<ul>
+			<li>
+				<a
+					class="dest"
+					href={resolve('/')}
+					aria-current={place.up ? undefined : 'page'}
+					onclick={shut}
+				>
+					<span class="dest-mark"><FloorMark height={12} /></span>
+					<span class="dest-name">{FLOOR_NAME}</span>
+					{#if people.length}
+						<span class="dest-note mono">{count(people.length, 'person', 'people')} around</span>
+					{/if}
+				</a>
+			</li>
+		</ul>
+		<h3>Rooms</h3>
+		<ul>
+			{#each ROOMS as room (room.id)}
+				{const inside = $derived(people.filter((p) => p.place === room.id).length)}
+				<li>
+					<a
+						class="dest"
+						href={resolve(room.path)}
+						aria-current={place.room?.id === room.id ? 'page' : undefined}
+						style:--room={room.color}
+						onclick={shut}
+					>
+						<span class="dest-mark"><i class="swatch" aria-hidden="true"></i></span>
+						<span class="dest-name">{room.name}</span>
+						{#if locked(room)}
+							<span class="dest-note" title="Members only"><Lock size={12} /></span>
+							<span class="sr-only">(members only)</span>
+						{:else if inside}
+							<span class="dest-note mono">{inside} {room.doing}</span>
+						{/if}
+					</a>
+				</li>
+			{/each}
+		</ul>
+		<h3>The simcluster</h3>
+		<ul>
+			{#each PAGES as p (p.path)}
+				<li>
+					<a
+						class="dest"
+						href={resolve(p.path)}
+						aria-current={page.url.pathname.startsWith(p.path) ? 'page' : undefined}
+						onclick={shut}
+					>
+						<span class="dest-mark"></span>
+						<span class="dest-name">{p.name}</span>
+					</a>
+				</li>
+			{/each}
+		</ul>
+	</nav>
+</div>
+
+<div
+	id="site-who"
+	class="pop"
+	data-form={account.status === 'in' ? undefined : ''}
+	popover
+	bind:this={who}
+>
+	{#if account.status === 'in'}
+		<div>
+			<p class="pop-title">{account.name}</p>
+			{#if account.handle && account.handle !== account.name}
+				<p class="small muted mono">@{account.handle}</p>
+			{/if}
+		</div>
+		{#if now.kind === 'member'}
+			<p class="small">{memberLine}</p>
+		{:else if now.kind === 'outsider'}
+			<p class="small">
+				You’re not a member of {group.face?.displayName ?? 'the group'} yet, so the rooms are shut to
+				you.
+				{group.invites.length ? 'You have an invitation waiting.' : ''}
+			</p>
+		{:else if now.kind === 'unknown'}
+			<p class="small">{now.error}</p>
+		{:else if now.kind === 'checking'}
+			<p class="small muted">{now.text}</p>
+		{/if}
+		{#if account.stale}
+			<p class="small">
+				This site now asks for more than your sign-in allows. Sign in again to grant it.
+			</p>
+		{/if}
+		<div class="row">
+			<a class="btn" data-size="small" href={resolve('/group')} onclick={shut}>The group</a>
+			{#if account.stale}
+				<button
+					class="btn"
+					data-size="small"
+					type="button"
+					disabled={account.busy}
+					onclick={() => account.signIn(account.handle ?? account.did ?? '')}
+				>
+					Sign in again
+				</button>
+			{/if}
+			<button
+				class="btn"
+				data-size="small"
+				type="button"
+				disabled={account.busy}
+				onclick={() => account.signOut()}
+			>
+				Sign out
+			</button>
+		</div>
+	{:else}
+		<SignIn framed={false} />
+	{/if}
+	<!-- On a phone the dock has no room for a button of its own for this. -->
+	<details class="look-fold">
+		<summary>
+			<span>Appearance</span>
+			<span class="mono muted">{paletteName} · {themeName.toLowerCase()}</span>
+		</summary>
+		<div class="look-body">{@render appearance()}</div>
+	</details>
+</div>
+
+<div id="site-look" class="pop" popover bind:this={look}>
+	<p class="pop-title">Appearance</p>
+	{@render appearance()}
 </div>
 
 <style>
+	/* For the keyboard: past the bar, to the page. */
+	.skip {
+		position: fixed;
+		top: 8px;
+		left: 8px;
+		z-index: 40;
+		padding: 8px 12px;
+		font-weight: 600;
+		color: var(--text-on-accent);
+		background: var(--fill-primary);
+		border-radius: var(--radius-control);
+		transform: translateY(-200%);
+	}
+
+	.skip:focus {
+		transform: none;
+	}
+
 	.site {
 		position: sticky;
 		top: 0;
 		z-index: 20;
-		display: grid;
-		grid-template-columns: auto minmax(0, 1fr) auto;
+		display: flex;
 		align-items: center;
-		gap: 0 24px;
-		height: var(--header-h);
+		gap: 20px;
+		height: var(--bar-h);
 		padding: 0 var(--page-edge);
 		background: var(--bg-primary);
 		border-bottom: var(--edge) solid var(--border-medium);
 	}
 
+	.fade {
+		display: none;
+	}
+
 	.brand {
 		display: inline-flex;
+		flex: none;
 		align-items: center;
 		gap: 10px;
 		font-size: 1.12rem;
@@ -209,87 +367,116 @@
 		text-decoration: none;
 	}
 
-	/* On a phone the name shares its row with the buttons, so the mark gives a little back. */
-	@media (max-width: 760px) {
-		.brand {
-			--logo-size: 24px;
-		}
-	}
+	/* ─── Up, and where you are: two halves of one control ─── */
 
-	nav {
-		min-width: 0;
-		overflow-x: auto;
-		scrollbar-width: none;
-	}
-
-	nav ul {
+	.way {
 		display: flex;
-		gap: 4px;
-	}
-
-	nav a {
-		/* Holds its hidden "(members only)", which would otherwise widen the page from the scrolled row. */
-		position: relative;
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		height: 36px;
-		padding: 0 10px;
-		font-size: calc(0.92rem * var(--mono-scale));
-		font-weight: 500;
-		color: var(--text-secondary);
-		text-decoration: none;
-		white-space: nowrap;
-		border: 1px solid transparent;
+		min-width: 0;
+		background: var(--bg-elevated);
+		border: var(--edge) solid var(--border-medium);
 		border-radius: var(--radius-control);
 	}
 
-	nav a:hover {
+	.up,
+	.place {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+		height: 34px;
+		padding: 0 12px;
+		font-size: 0.9rem;
+		font-weight: 600;
+		line-height: 1;
+		white-space: nowrap;
+		color: var(--text-primary);
+		text-decoration: none;
+		background: none;
+		border: 0;
+		border-radius: calc(var(--radius-control) - 1px);
+		cursor: pointer;
+		transition: background var(--motion-quick) var(--ease-soft);
+	}
+
+	.up {
+		flex: none;
+		padding-left: 9px;
+		color: var(--text-secondary);
+		border-right: 1px solid var(--border-medium);
+		border-top-right-radius: 0;
+		border-bottom-right-radius: 0;
+	}
+
+	.up svg {
+		flex: none;
+	}
+
+	.up:hover,
+	.place:hover {
 		color: var(--text-primary);
 		background: var(--bg-secondary);
 	}
 
-	nav a[aria-current='page'] {
-		color: var(--text-primary);
-		background: var(--bg-elevated);
-		border-color: var(--border-medium);
+	.up-name,
+	.place-name {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
-	nav .shut {
-		display: inline-flex;
+	.chevron {
+		flex: none;
 		margin-left: -2px;
-		color: var(--text-faint);
+		color: var(--text-tertiary);
+		transition: rotate var(--motion-quick) var(--ease-soft);
 	}
 
-	nav i {
-		width: 10px;
-		height: 10px;
+	.site:has(~ #site-go:popover-open) .chevron {
+		rotate: 180deg;
+	}
+
+	.swatch {
+		flex: none;
+		width: 12px;
+		height: 12px;
 		background: var(--room);
-		border-radius: min(2px, var(--radius-control));
+		border-radius: min(3px, var(--radius-control));
 	}
 
 	.tools {
 		display: flex;
+		flex: none;
 		align-items: center;
 		gap: 6px;
+		margin-left: auto;
+	}
+
+	.theme {
+		width: 36px;
+		padding: 0;
 	}
 
 	.who {
+		gap: 8px;
 		max-width: 16em;
+	}
+
+	.who:has(:global(.disc)) {
+		padding-left: 4px;
+	}
+
+	.who-name {
+		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 
-	.row {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-	}
+	/* ─── What the bar opens ─── */
 
 	.pop {
 		position: fixed;
-		inset: 60px var(--page-edge) auto auto;
+		inset: calc(var(--bar-h) + 4px) var(--page-edge) auto auto;
 		width: min(380px, calc(100vw - 2 * var(--page-edge)));
 		/* The handle suggestions hang below the box. */
 		overflow: visible;
@@ -300,11 +487,27 @@
 		border: var(--edge) solid var(--border-strong);
 		border-radius: var(--radius-card);
 		box-shadow: var(--shadow-pop);
+		opacity: 0;
+		translate: 0 -6px;
+		transition:
+			opacity var(--motion-quick) var(--ease-soft),
+			translate var(--motion-quick) var(--ease-soft),
+			overlay var(--motion-quick) allow-discrete,
+			display var(--motion-quick) allow-discrete;
 	}
 
 	.pop:popover-open {
 		display: grid;
 		gap: 12px;
+		opacity: 1;
+		translate: 0 0;
+	}
+
+	@starting-style {
+		.pop:popover-open {
+			opacity: 0;
+			translate: 0 -6px;
+		}
 	}
 
 	.pop-title {
@@ -312,9 +515,74 @@
 		font-weight: 700;
 	}
 
-	.theme {
-		width: 36px;
-		padding: 0;
+	.row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+
+	/* The list of places, under the button that names this one. */
+	.go {
+		inset: calc(var(--bar-h) + 4px) auto auto var(--x, var(--page-edge));
+		width: min(300px, calc(100vw - 2 * var(--page-edge)));
+		max-height: calc(100dvh - var(--bar-h) - 16px);
+		padding: 8px;
+		overflow-y: auto;
+	}
+
+	.go nav {
+		display: grid;
+		gap: 2px;
+	}
+
+	.go h3 {
+		margin: 10px 8px 4px;
+	}
+
+	.go ul {
+		display: grid;
+		gap: 1px;
+	}
+
+	.dest {
+		display: grid;
+		grid-template-columns: 26px minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 8px;
+		min-height: 40px;
+		padding: 0 10px 0 8px;
+		font-weight: 600;
+		color: var(--text-primary);
+		text-decoration: none;
+		border: var(--edge) solid transparent;
+		border-radius: var(--radius-control);
+	}
+
+	.dest:hover {
+		background: var(--bg-secondary);
+	}
+
+	.dest[aria-current='page'] {
+		background: var(--accent-soft);
+		border-color: var(--accent-soft-border);
+	}
+
+	.dest-mark {
+		display: grid;
+		justify-items: center;
+	}
+
+	.dest-note {
+		display: inline-flex;
+		font-size: calc(0.82rem * var(--mono-scale));
+		font-weight: 500;
+		color: var(--text-tertiary);
+	}
+
+	/* ─── Appearance ─── */
+
+	.look-fold {
+		display: none;
 	}
 
 	.shades {
@@ -379,37 +647,219 @@
 		color: var(--text-tertiary);
 	}
 
-	/* About is a page, not a room: no colour square, and a little apart. */
-	nav a.plain {
-		margin-left: 8px;
-		--room: var(--text-primary);
-	}
-
-	/* On a phone the rooms get a row of their own under the name. */
+	/*
+	 * ─── A phone ───
+	 * The bar is a dock that floats over the foot of the page, and what it
+	 * opens comes up from it as a sheet. Left to right: the way up (on the
+	 * floor, the site's name, since there is nowhere further up), where you
+	 * are, and you.
+	 */
 	@media (max-width: 760px) {
 		.site {
-			grid-template-columns: minmax(0, 1fr) auto;
-			grid-template-rows: 52px 44px;
-			align-content: start;
+			position: fixed;
+			inset: auto var(--dock-gap) var(--dock-bottom) var(--dock-gap);
+			z-index: 30;
+			gap: 4px;
+			height: var(--dock-h);
+			padding: 0 6px;
+			background: var(--bg-elevated);
+			border: var(--edge) solid var(--border-strong);
+			border-radius: var(--radius-dock);
+			box-shadow: var(--shadow-pop);
 		}
 
-		nav {
-			grid-column: 1 / -1;
-			grid-row: 2;
-			margin: 0 calc(-1 * var(--page-edge));
-			padding: 0 var(--page-edge);
+		.fade {
+			position: fixed;
+			inset: auto 0 0;
+			z-index: 29;
+			display: block;
+			height: calc(var(--dock-space) + 8px);
+			background: linear-gradient(
+				to top,
+				var(--bg-primary) calc(var(--dock-bottom) + var(--dock-h) / 2),
+				transparent
+			);
+			pointer-events: none;
+		}
+
+		.brand {
+			--logo-size: 26px;
+			gap: 8px;
+			padding: 0 6px 0 4px;
+			font-size: 1.02rem;
+		}
+
+		.site:not([data-floor]) .brand {
+			display: none;
+		}
+
+		/* Signed out, the sheet over the dock already says the name, and the button that signs in needs the width. */
+		.site:has(.who[data-out]) .brand .display {
+			display: none;
+		}
+
+		.way {
+			flex: 1;
+			background: none;
+			border: 0;
+		}
+
+		.up,
+		.place {
+			height: 44px;
+			padding: 0 10px;
+			font-size: 0.94rem;
+			border-radius: var(--radius-control);
+		}
+
+		/* On a narrow phone the two names give way together, a little each. */
+		.up {
+			flex: 0 1 auto;
+			padding-left: 8px;
+			border-right: 0;
+		}
+
+		.place {
+			flex: 0 1 auto;
+		}
+
+		/* A hairline between the two, standing clear of the dock's edges. */
+		.up + .place {
+			position: relative;
+			margin-left: 9px;
+		}
+
+		.up + .place::before {
+			content: '';
+			position: absolute;
+			left: -5px;
+			top: 10px;
+			bottom: 10px;
+			border-left: 1px solid var(--border-medium);
+		}
+
+		/* The list comes up from the dock, so the arrow points up. */
+		.chevron {
+			rotate: 180deg;
+		}
+
+		.site:has(~ #site-go:popover-open) .chevron {
+			rotate: 0deg;
+		}
+
+		.theme {
+			display: none;
+		}
+
+		.who {
+			min-height: 44px;
+		}
+
+		.who:has(:global(.disc)) {
+			width: 44px;
+			padding: 0;
+			background: none;
+			border-color: transparent;
+		}
+
+		.who :global(.disc) {
+			--s: 32px !important;
+		}
+
+		.who-name {
+			display: none;
+		}
+
+		/* Signed out, signing in is the one thing to do here. */
+		.who[data-out] {
+			padding: 0 14px;
+			color: var(--text-on-accent);
+			background: var(--fill-primary);
+			border-color: var(--fill-primary);
+		}
+
+		.pop,
+		.go {
+			inset: auto var(--dock-gap) calc(var(--dock-space) + 2px) var(--dock-gap);
+			width: auto;
+			max-height: calc(100dvh - var(--dock-space) - var(--inset-top) - 16px);
+			overflow-y: auto;
+			overscroll-behavior: contain;
+			border-radius: var(--radius-dock);
+			translate: 0 12px;
+		}
+
+		@starting-style {
+			.pop:popover-open {
+				translate: 0 12px;
+			}
+		}
+
+		.pop::backdrop {
+			background: var(--veil);
+		}
+
+		/* A sheet with a field in it sits at the top, where the keyboard will not cover it. */
+		.pop[data-form] {
+			inset: calc(var(--inset-top) + var(--dock-gap)) var(--dock-gap) auto var(--dock-gap);
+			max-height: none;
+			overflow: visible;
+			translate: 0 -12px;
+		}
+
+		.pop[data-form]:popover-open {
+			translate: 0 0;
+		}
+
+		@starting-style {
+			.pop[data-form]:popover-open {
+				translate: 0 -12px;
+			}
+		}
+
+		.go {
+			padding: 8px;
+		}
+
+		.dest {
+			min-height: 48px;
+			font-size: 1.02rem;
+		}
+
+		.look-fold {
+			display: block;
+			padding-top: 12px;
 			border-top: 1px solid var(--border-subtle);
 		}
 
-		nav a {
-			height: 43px;
-			border-radius: 0;
-			border-width: 0 0 2px;
+		.look-fold summary {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 12px;
+			min-height: 44px;
+			font-weight: 600;
+			cursor: pointer;
+			list-style: none;
 		}
 
-		nav a[aria-current='page'] {
-			background: none;
-			border-color: var(--room);
+		.look-fold summary::-webkit-details-marker {
+			display: none;
+		}
+
+		.look-fold summary .mono {
+			font-size: calc(0.84rem * var(--mono-scale));
+			font-weight: 500;
+		}
+
+		.look-body {
+			display: grid;
+			gap: 12px;
+			padding-top: 8px;
+		}
+
+		.palette {
+			min-height: 48px;
 		}
 	}
 </style>

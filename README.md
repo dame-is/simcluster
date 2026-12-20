@@ -20,7 +20,7 @@ The site is connected to atproto, and every room is for members of the group. Th
 
 - **Sign-in** is atproto OAuth, in the browser, with any atproto account. The site never sees a password.
 - **The group** is the Atmosphere Group `simcluster.canopy.site`. The Group page shows its profile and rules, and lets a signed-in person accept an invitation, confirm their membership or leave. Admins still run the group in Canopy's console.
-- **Members only.** Signed out, the floor shows every room locked, with a sign-in box beside it, and each room's page says it is for members. Signed in but not a member, the rooms point to the Group page. There is no demo mode and no sample content.
+- **Members only.** Signed out, the floor shows every room locked, with a sign-in box beside it (on a phone, a Sign in button in the dock), and each room's page says it is for members. Signed in but not a member, the rooms point to the Group page. There is no demo mode and no sample content.
 - **The rooms**: for a member, chat lines, threads, Lab entries, votes, scores, answers and presence are records in the group's rooms space (`net.simcluster.rooms`), kept in each member's own account. Only members can read the space; the group's host enforces that. An admin has to create the space once.
 - **Sign-in** follows Anisota's: a handle (with matching accounts listed as you type), then "Is this you?" with the server you are about to sign in at, then that server's own page. Someone without an account can make one at a host from the same box.
 - The Map and Directory rooms read a saved snapshot of the graph from `static/graph/`: 537 accounts, as labelled on 19 December 2026. It does not update itself. Those files are public, so locking these two rooms only hides them from the page; `OPEN_ROOMS` in `src/lib/rooms.ts` opens them to visitors.
@@ -70,6 +70,7 @@ src/
     oauth/callback/     where signing in comes back to
   lib/
     rooms.ts            the rooms, and which grid cells each one takes
+    place.ts            where an address sits, and what is one level up from it
     floor/              the canvas, the room tiles, the side panel
     atproto/            sign-in, the group, the shared rooms (docs/atproto.md)
     lexicons/           generated from lexicons/ by npm run lexicons
@@ -77,7 +78,7 @@ src/
     arcade/             scoring for each game, and the scoreboard
     map/                the graph explorer
     directory/          the list built from the graph, and live Bluesky profiles
-    ui/                 header, logo, room page frame, sign-in box, locked view, discs
+    ui/                 the bar, logo, room page frame, compose box, sign-in box, locked view, discs
     theme.svelte.ts     light or dark, and which palette
 lexicons/               the shared rooms' record types, as lexicon JSON
 static/graph/           the saved graph the Map and Directory rooms read
@@ -87,13 +88,21 @@ scripts/                the scripts that gathered and analysed that graph,
 
 Svelte 5 with runes, SvelteKit 3, TypeScript, d3 for pan and zoom. Imports from `src/lib` are written `#lib/…` with the file extension.
 
+### Getting about
+
+The site has three levels: the floor, a room or page, and something inside a room (a thread, a game, an account's page). `src/lib/place.ts` works out where an address sits and what is one level up from it.
+
+One control does the way-finding, in `src/lib/ui/Header.svelte`. Its first half goes up one level and says where that is ("The floor", "All threads"). Its second half names where you are and opens the list of every place. The rooms are not listed anywhere else in the frame: the floor is the picture of them, and its side panel describes the room you pick.
+
+In a wide window the control sits in a bar along the top, with appearance and your account at the right. At 760px and under, the bar becomes a dock along the bottom of the screen, within reach of a thumb, and what it opens comes up from it as a sheet. A sheet with a field to type in (signing in, starting a thread) opens at the top instead, clear of the keyboard. Pages leave room for the dock with `--dock-space`; the sizes are in `src/app.css`.
+
 ### The grid
 
-One cell is 40px (`--cell`). Each room's place on the floor is four numbers in `src/lib/rooms.ts`: column, row, width and height in cells, once for wide windows and once for tall ones. `src/lib/rooms.test.ts` fails if two rooms overlap, if one leaves the floor, or if a room covers a hall. Room pages sit on the same grid.
+One cell is 40px (`--cell`). Each room's place on the floor is four numbers in `src/lib/rooms.ts`: column, row, width and height in cells, once for wide windows and once for tall ones (the arrangement a phone gets). `src/lib/rooms.test.ts` fails if two rooms overlap, if one leaves the floor, or if a room covers a hall. Room pages sit on the same grid.
 
 ### Palettes, light and dark
 
-There are six palettes, each tuned for light and for dark: triadic (the default), complementary, analogous, monochrome, grayscale and high contrast. The half-circle button in the header chooses a palette and system, light or dark, and remembers both in your browser. Until you choose, the shade follows the system, and the palette is high contrast where the system asks for more contrast.
+There are six palettes, each tuned for light and for dark: triadic (the default), complementary, analogous, monochrome, grayscale and high contrast. The half-circle button in the bar (on a phone, Appearance in the account sheet) chooses a palette and system, light or dark, and remembers both in your browser. Until you choose, the shade follows the system, and the palette is high contrast where the system asks for more contrast.
 
 A palette is a tint for the paper and four inks. The rooms, people's discs and the Map's communities all take their colour from those four, and components use the tokens and nothing else, so a page never shows a colour from outside its palette.
 
@@ -115,7 +124,7 @@ Pull requests and forks are welcome. Some small ways in:
 
 - **A game.** Add a folder under `src/routes/arcade/`, put its scoring in `src/lib/arcade/` with a test, add its id to `GameId` in `src/lib/data/types.ts`, and list it in `GAMES` in `src/lib/arcade/board.ts` so it gets a scoreboard. For its scores to be kept in the shared rooms, give it a range in `GAME_RANGE` in `src/lib/atproto/records.ts` and add it to `knownValues` in `lexicons/is/dame/simcluster/score.json`.
 - **An icebreaker question.** Add a line to `src/lib/data/prompts.ts`.
-- **A room.** Add it to `ROOMS` in `src/lib/rooms.ts` and add its route. Then give it an ink: add its id to `ROOMS` in `scripts/build-palettes.mjs` and a number to each palette's `rooms`, and run `npm run palettes`. The floor, the header and the side panel read from the list in `rooms.ts`.
+- **A room.** Add it to `ROOMS` in `src/lib/rooms.ts` and add its route. Then give it an ink: add its id to `ROOMS` in `scripts/build-palettes.mjs` and a number to each palette's `rooms`, and run `npm run palettes`. The floor and the bar's list of places read from the list in `rooms.ts`.
 - **A palette.** Add an entry to `PALETTES` in `scripts/build-palettes.mjs`, its id and name to `PALETTES` in `src/lib/theme.svelte.ts`, and its id to the list in `src/app.html`. Run `npm run palettes`, then `npm test` to see whether it holds its contrast.
 
 Before you open a pull request, run `npm run check`, `npm test` and `npm run lint`.

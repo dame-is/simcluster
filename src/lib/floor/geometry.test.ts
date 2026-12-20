@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CELL } from '#lib/rooms.ts';
-import { arrangementFor, boxOf, focus, frame, hallSpots } from './geometry.ts';
+import { arrangementFor, boxOf, focus, frame, hallSpots, inset } from './geometry.ts';
 
 describe('boxOf', () => {
 	it('turns cells into floor units', () => {
@@ -34,6 +34,21 @@ describe('frame', () => {
 		expect((box.x + box.w / 2) * t.k + t.x).toBeCloseTo(200);
 		expect((box.y + box.h / 2) * t.k + t.y).toBeCloseTo(200);
 	});
+
+	it('fits and centres between what covers the top and the bottom', () => {
+		const box = { x: 0, y: 0, w: 400, h: 400 };
+		const t = frame(box, 400, 800, 0, { top: 100, bottom: 300 });
+		// 400 clear, from 100 down to 500.
+		expect(t.k).toBeCloseTo(1);
+		expect(t.y).toBeCloseTo(100);
+		expect(box.h * t.k + t.y).toBeCloseTo(500);
+	});
+});
+
+describe('inset', () => {
+	it('takes the same off every side', () => {
+		expect(inset({ x: 0, y: 0, w: 100, h: 60 }, 10)).toEqual({ x: 10, y: 10, w: 80, h: 40 });
+	});
 });
 
 describe('focus', () => {
@@ -44,6 +59,12 @@ describe('focus', () => {
 		expect(t.k).toBeCloseTo(2.5);
 		expect((box.x + box.w / 2) * t.k + t.x).toBeCloseTo(500);
 		expect((box.y + box.h / 2) * t.k + t.y).toBeCloseTo(400);
+	});
+
+	it('centres in what is left clear', () => {
+		const t = focus(box, 1000, 800, { k: 1, x: 0, y: 0 }, 0.5, 3, { top: 0, bottom: 400 });
+		expect((box.x + box.w / 2) * t.k + t.x).toBeCloseTo(500);
+		expect((box.y + box.h / 2) * t.k + t.y).toBeCloseTo(200);
 	});
 
 	it('never zooms out from where the window already is', () => {

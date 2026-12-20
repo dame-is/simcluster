@@ -13,7 +13,6 @@
 </script>
 
 <RoomShell {room} title={account.startsWith('did:') ? 'Directory' : `@${account}`}>
-	<a class="up" href={resolve('/directory')}>Directory</a>
 	{#await ready}
 		<p class="muted">Reading the list…</p>
 	{:then directory}
@@ -36,13 +35,6 @@
 </RoomShell>
 
 <style>
-	.up {
-		display: inline-block;
-		margin-bottom: var(--u);
-		font-size: 0.9rem;
-		font-weight: 600;
-	}
-
 	h2 {
 		font-size: 1.5rem;
 	}

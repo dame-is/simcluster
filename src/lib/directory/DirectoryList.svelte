@@ -63,7 +63,7 @@
 		/>
 	</label>
 
-	<div class="seg" role="group" aria-label="Label">
+	<div class="seg labels" role="group" aria-label="Label">
 		<button
 			class="btn"
 			data-size="small"
@@ -236,8 +236,24 @@
 			max-width: none;
 		}
 
+		/* The labels take a row of their own, and a second where one is too narrow. */
+		.labels {
+			flex: 1 1 100%;
+			flex-wrap: wrap;
+		}
+
+		.labels .btn {
+			flex: 1 1 auto;
+			padding-inline: 6px;
+		}
+
 		.order {
+			flex: 1 1 auto;
 			margin-left: 0;
+		}
+
+		.order select {
+			width: 100%;
 		}
 	}
 </style>

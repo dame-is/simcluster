@@ -6,6 +6,7 @@
 	import { count } from '#lib/data/text.ts';
 	import { roomById } from '#lib/rooms.ts';
 	import Byline from '#lib/ui/Byline.svelte';
+	import Compose from '#lib/ui/Compose.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
 
@@ -57,7 +58,6 @@
 <RoomShell {room} title={open ? open.title : room.name}>
 	{#if openId}
 		<div class="thread">
-			<a class="up" href={resolve('/forum')}>All threads</a>
 			{#if open}
 				<article class="card post" data-first>
 					<h2 class="display">{open.title}</h2>
@@ -119,8 +119,7 @@
 				</ul>
 			</section>
 
-			<aside class="card form">
-				<h2>Start a thread</h2>
+			<Compose title="Start a thread" action="New thread">
 				{#if store.me}
 					<form onsubmit={start}>
 						<div>
@@ -147,7 +146,7 @@
 						</button>
 					</form>
 				{/if}
-			</aside>
+			</Compose>
 		</div>
 	{/if}
 </RoomShell>
@@ -199,10 +198,6 @@
 		padding: 18px;
 	}
 
-	.form h2 {
-		font-size: 1.14rem;
-	}
-
 	form {
 		display: grid;
 		gap: 12px;
@@ -217,12 +212,6 @@
 		display: grid;
 		gap: 12px;
 		max-width: calc(var(--cell) * 18);
-	}
-
-	.up {
-		justify-self: start;
-		font-size: 0.9rem;
-		font-weight: 600;
 	}
 
 	.post {
@@ -259,6 +248,20 @@
 		.forum {
 			grid-template-columns: minmax(0, 1fr);
 			gap: 16px;
+			/* Room for the button that starts a thread, so it never sits on the last one. */
+			padding-bottom: 56px;
+		}
+
+		.list a {
+			padding: 14px 16px;
+		}
+
+		.post {
+			padding: 16px;
+		}
+
+		.post h2 {
+			font-size: 1.3rem;
 		}
 	}
 </style>

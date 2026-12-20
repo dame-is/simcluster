@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
 	import { bestFor, GAMES } from '#lib/arcade/board.ts';
 	import { nextDelay, ROUNDS, summarise, verdictFor } from '#lib/arcade/reaction.ts';
 	import Scoreboard from '#lib/arcade/Scoreboard.svelte';
@@ -70,7 +69,6 @@
 	<div class="game">
 		<section>
 			<div class="top">
-				<a class="up" href={resolve('/arcade')}>Arcade</a>
 				<h2 class="display">{game.name}</h2>
 				<span class="round mono">
 					{phase === 'done'
@@ -157,11 +155,6 @@
 		align-items: baseline;
 		gap: 12px;
 		height: var(--cell);
-	}
-
-	.up {
-		font-size: 0.9rem;
-		font-weight: 600;
 	}
 
 	h2 {

@@ -295,7 +295,8 @@
 	.about {
 		max-width: calc(var(--cell) * 18 + 2 * var(--page-edge));
 		margin: 0 auto;
-		padding: var(--cell) var(--page-edge) calc(var(--cell) * 2);
+		padding: calc(var(--cell) + var(--inset-top)) var(--page-edge)
+			calc(var(--cell) * 2 + var(--dock-space));
 	}
 
 	.kicker {
