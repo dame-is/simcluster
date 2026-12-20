@@ -1,24 +1,19 @@
-<script lang="ts" module>
-	/** Which notifications a list shows: all, those about you in the rooms, the rooms', or Bluesky's. */
-	export type Filter = 'all' | 'you' | 'group' | 'bluesky';
-</script>
-
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { access } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import type { Snippet } from 'svelte';
-	import type { Note } from './notes.ts';
+	import { shows, type Filter, type Note } from './notes.ts';
 	import { notifications } from './notifications.svelte.ts';
 	import NoteRow from './NoteRow.svelte';
 
 	/**
 	 * The notifications, newest first: announcements pinned at the top, then
-	 * everything else. The bell's panel shows the first few (`limit`); the
-	 * Notifications page shows them all, and can narrow them (`filter`).
+	 * everything else, narrowed to `filter` (./notes.ts). The bell's panel
+	 * shows the first few (`limit`); the Notifications page shows them all.
 	 * Under them, for someone signed in who has not allowed it, an offer to
-	 * show their Bluesky notifications from the cluster as well.
+	 * show their Bluesky notifications as well.
 	 */
 	let {
 		limit,
@@ -46,27 +41,21 @@
 		notifications.notes.filter(
 			(n) =>
 				n.source === 'announcement' &&
-				(!compact || notifications.isNew(n) || n.at > Date.now() - PINNED_MS)
+				shows(filter, n) &&
+				// Narrowed to announcements, the panel shows them all.
+				(!compact ||
+					filter === 'announcements' ||
+					notifications.isNew(n) ||
+					n.at > Date.now() - PINNED_MS)
 		)
 	);
-	const rest = $derived.by(() => {
-		const list = notifications.notes.filter((n) => n.source !== 'announcement');
-		const narrowed =
-			filter === 'you'
-				? list.filter((n) => n.personal && n.source === 'group')
-				: filter === 'group'
-					? list.filter((n) => n.source === 'group')
-					: filter === 'bluesky'
-						? list.filter((n) => n.source === 'bluesky')
-						: list;
-		return limit === undefined
-			? narrowed
-			: narrowed.slice(0, Math.max(0, limit - announced.length));
-	});
-	const more = $derived(
-		limit !== undefined &&
-			notifications.notes.filter((n) => n.source !== 'announcement').length > rest.length
+	const narrowed = $derived(
+		notifications.notes.filter((n) => n.source !== 'announcement' && shows(filter, n))
 	);
+	const rest = $derived(
+		limit === undefined ? narrowed : narrowed.slice(0, Math.max(0, limit - announced.length))
+	);
+	const more = $derived(limit !== undefined && narrowed.length > rest.length);
 
 	let notNow = $state(readNotNow());
 	function readNotNow(): boolean {
@@ -88,17 +77,17 @@
 	const offer = $derived(
 		account.status === 'in' &&
 			notifications.bluesky === 'ask' &&
-			(filter === 'all' || filter === 'bluesky') &&
+			filter !== 'announcements' &&
 			!(compact && notNow)
 	);
 	const waiting = $derived(
-		(now.kind === 'member' && store.loading) ||
-			(notifications.bluesky === 'loading' && filter !== 'group' && filter !== 'you')
+		(now.kind === 'member' && store.loading && (filter === 'all' || filter === 'simcluster')) ||
+			(notifications.bluesky === 'loading' && filter !== 'announcements')
 	);
 </script>
 
 <div class="list" data-compact={compact || undefined}>
-	{#if announced.length && filter === 'all'}
+	{#if announced.length}
 		<ul class="pinned" aria-label="Announcements">
 			{#each announced as note (note.id)}
 				<li>
@@ -128,16 +117,20 @@
 				</div>
 			{/each}
 		</div>
+	{:else if filter === 'announcements'}
+		{#if !announced.length}
+			<p class="empty small muted">No announcements right now.</p>
+		{/if}
 	{:else}
 		<p class="empty small muted">
 			{#if filter === 'bluesky'}
 				{notifications.bluesky === 'live'
-					? 'Nothing from the cluster on Bluesky in the last 30 days.'
+					? 'Nothing on Bluesky in the last 30 days.'
 					: notifications.bluesky === 'error'
 						? (notifications.blueskyError ?? 'Bluesky did not answer just now.')
 						: account.status === 'in'
-							? 'Allow it below to see likes, replies, mentions and follows from the cluster here.'
-							: 'Sign in to see likes, replies, mentions and follows from the cluster here.'}
+							? 'Allow it below to see your Bluesky notifications here.'
+							: 'Sign in to see your Bluesky notifications here.'}
 			{:else if now.kind === 'member'}
 				Nothing yet. Replies to you, votes in your polls, and what’s new in the rooms will show
 				here.
@@ -156,8 +149,8 @@
 	{#if offer}
 		<div class="offer">
 			<p class="small">
-				<strong>Bluesky, too?</strong> See likes, replies, mentions and follows from people in the cluster
-				here. The site only reads them, and leaves your Bluesky app’s count as it is.
+				<strong>Bluesky, too?</strong> See your Bluesky notifications here, with those from people in
+				the cluster marked. The site only reads them: nothing is marked as read in your Bluesky app.
 			</p>
 			<div class="row">
 				<button

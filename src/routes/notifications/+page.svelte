@@ -5,38 +5,25 @@
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { graphemes } from '#lib/bluesky/richtext.ts';
 	import { announcementProblem } from '#lib/notifications/announcements.ts';
-	import NoteList, { type Filter } from '#lib/notifications/NoteList.svelte';
+	import NoteFilter from '#lib/notifications/NoteFilter.svelte';
+	import NoteList from '#lib/notifications/NoteList.svelte';
 	import type { Note } from '#lib/notifications/notes.ts';
 	import { ANNOUNCEMENT_MAX, notifications } from '#lib/notifications/notifications.svelte.ts';
 	import { SITE_NAME } from '#lib/site.ts';
 	import BusyButton from '#lib/ui/BusyButton.svelte';
-	import { thumb } from '#lib/ui/motion.ts';
 
 	/**
-	 * Every notification, with a way to narrow them: what is about you in the
-	 * rooms, what is new around the group, and what came from Bluesky. For the
-	 * site's announcers, the place to post an announcement and take one down
-	 * (src/lib/notifications). While the page is open, what is on it counts as
-	 * read, as it does while the bell's panel is open.
+	 * Every notification, with a way to narrow them to the simcluster's,
+	 * Bluesky's or announcements (the same choice as in the bell's panel).
+	 * For the site's announcers, the place to post an announcement and take
+	 * one down (src/lib/notifications). While the page is open, what is on it
+	 * counts as read here, as it does while the bell's panel is open; nothing
+	 * is marked as read on Bluesky.
 	 */
 
 	const now = $derived(access());
 	const member = $derived(now.kind === 'member');
 	const signedIn = $derived(account.status === 'in');
-
-	let filter = $state<Filter>('all');
-	const FILTERS = $derived(
-		[
-			{ id: 'all', name: 'All', shown: true },
-			{ id: 'you', name: 'About you', shown: member },
-			{ id: 'group', name: 'Around the group', shown: member },
-			{ id: 'bluesky', name: 'Bluesky', shown: signedIn }
-		].filter((f) => f.shown) as { id: Filter; name: string }[]
-	);
-	// A filter that is no longer offered (signed out, say) goes back to all of them.
-	$effect(() => {
-		if (!FILTERS.some((f) => f.id === filter)) filter = 'all';
-	});
 
 	onMount(() => notifications.watch());
 
@@ -224,24 +211,10 @@
 		</section>
 	{/if}
 
-	{#if FILTERS.length > 1}
-		<div class="filters switch" role="group" aria-label="Which notifications" {@attach thumb}>
-			{#each FILTERS as f (f.id)}
-				<button
-					class="btn"
-					data-size="small"
-					type="button"
-					aria-pressed={filter === f.id}
-					onclick={() => (filter = f.id)}
-				>
-					{f.name}
-				</button>
-			{/each}
-		</div>
-	{/if}
+	<NoteFilter />
 
 	<section class="card list" aria-label="Notifications">
-		<NoteList {filter}>
+		<NoteList filter={notifications.view}>
 			{#snippet announcement(note)}
 				{#if mine(note)}
 					<div class="row takedown">
@@ -296,8 +269,9 @@
 				{#if !member}Only members see these.{/if}
 			</li>
 			<li>
-				<strong>Bluesky</strong>: likes, reposts, replies, quotes, mentions and follows, but only
-				from people in the Directory or the group.
+				<strong>Bluesky</strong>: all your Bluesky notifications. Those from people in the Directory
+				or the group are marked <span class="tag mono">simcluster</span> and count on the bell; the
+				rest are listed, quieter, without counting.
 				{#if notifications.bluesky === 'live'}
 					Read from your account every minute while the site is open.
 				{:else if notifications.bluesky === 'ask'}
@@ -307,13 +281,14 @@
 				{:else if !signedIn}
 					Sign in to see these.
 				{/if}
-				The site only reads them, so what your Bluesky app counts as unread stays as it is.
+				The site only reads them. It never marks anything as read on Bluesky, and its permission wouldn’t
+				let it. What you’ve already seen in your Bluesky app doesn’t show as new here.
 			</li>
 		</ul>
 		<p class="small muted">
 			{#if signedIn}
-				What you’ve read is kept in your account’s private settings, so the bell agrees on every
-				device you sign in on.
+				What you’ve read here is kept in your account’s private settings, so the bell agrees on
+				every device you sign in on.
 			{:else}
 				What you’ve read is kept in this browser.
 			{/if}
@@ -419,11 +394,14 @@
 		user-select: all;
 	}
 
-	.filters {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px;
-		justify-self: start;
+	.tag {
+		padding: 1px 6px;
+		font-size: calc(0.78rem * var(--mono-scale));
+		font-weight: 600;
+		color: var(--accent-soft-fg);
+		background: var(--accent-soft);
+		border: 1px solid var(--accent-soft-border);
+		border-radius: 999px;
 	}
 
 	.sources {

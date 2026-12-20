@@ -11,6 +11,7 @@
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { promptOfDay } from '#lib/data/prompts.ts';
 	import { store } from '#lib/data/store.svelte.ts';
+	import NoteFilter from '#lib/notifications/NoteFilter.svelte';
 	import NoteList from '#lib/notifications/NoteList.svelte';
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
 	import { ABOUT, HOME_NAME, PAGES, placeFor } from '#lib/place.ts';
@@ -596,11 +597,12 @@
 			href={resolve('/notifications')}
 			onclick={shut}
 		>
-			All
+			Full page
 		</a>
 	</div>
+	<div class="notes-filter"><NoteFilter compact /></div>
 	<div class="notes-body" {@attach fades}>
-		<NoteList limit={8} compact onpick={shut} />
+		<NoteList limit={8} compact filter={notifications.view} onpick={shut} />
 	</div>
 </div>
 
@@ -912,6 +914,10 @@
 		justify-content: space-between;
 		gap: 8px;
 		padding: 16px 16px 4px;
+	}
+
+	.notes-filter:not(:empty) {
+		padding: 4px 16px 0;
 	}
 
 	.notes-body {
