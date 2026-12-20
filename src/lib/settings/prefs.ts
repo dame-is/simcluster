@@ -26,14 +26,35 @@ export type Prefs = {
 	 * person's Aturi declaration decides again, or the site asks.
 	 */
 	blueskyClient?: string | null;
+	/**
+	 * How far the person has read their notifications (src/lib/notifications),
+	 * as an ISO date. It only moves forward: of two, the later wins, wherever
+	 * each came from, so a device that read less never sends it back.
+	 */
+	notificationsSeen?: string;
 };
 
-export const PREF_KEYS = ['presence', 'theme', 'palette', 'blueskyClient'] as const;
+export const PREF_KEYS = [
+	'presence',
+	'theme',
+	'palette',
+	'blueskyClient',
+	'notificationsSeen'
+] as const;
 export type PrefKey = (typeof PREF_KEYS)[number];
 
 const isPresence = (v: unknown): v is Presence => v === 'shown' || v === 'hidden';
 const isTheme = (v: unknown): v is ThemeChoice => THEMES.some((t) => t.id === v);
 const isPalette = (v: unknown): v is PaletteId => PALETTES.some((p) => p.id === v);
+const isDate = (v: unknown): v is string =>
+	typeof v === 'string' && v.length <= 64 && Number.isFinite(Date.parse(v));
+
+/** The later of two dates as the record holds them, either of which may be missing. */
+export function later(a: string | undefined, b: string | undefined): string | undefined {
+	if (a === undefined) return b;
+	if (b === undefined) return a;
+	return Date.parse(b) > Date.parse(a) ? b : a;
+}
 
 /**
  * The choices a record holds that this copy of the site understands.
@@ -49,15 +70,21 @@ export function prefsOf(value: unknown): Prefs {
 	if (isTheme(v.theme)) out.theme = v.theme;
 	if (isPalette(v.palette)) out.palette = v.palette;
 	if (isChoice(v.blueskyClient)) out.blueskyClient = v.blueskyClient;
+	if (isDate(v.notificationsSeen)) out.notificationsSeen = v.notificationsSeen;
 	return out;
 }
 
-/** `over` laid on `under`: whatever `over` has chosen wins. */
+/**
+ * `over` laid on `under`: whatever `over` has chosen wins, except how far
+ * notifications have been read, where the later wins.
+ */
 export function merge(under: Prefs, over: Prefs): Prefs {
 	const out: Prefs = { ...under };
 	for (const key of PREF_KEYS) {
 		if (over[key] !== undefined) Object.assign(out, { [key]: over[key] });
 	}
+	const seen = later(under.notificationsSeen, over.notificationsSeen);
+	if (seen !== undefined) out.notificationsSeen = seen;
 	return out;
 }
 
@@ -82,5 +109,11 @@ export function recordOf(
 		if (patch[key] === null) delete kept[key];
 		else if (patch[key] !== undefined) kept[key] = patch[key];
 	}
+	// Read on another device since this one read: what is there may be later than what is sent.
+	const seen = later(
+		isDate(current?.notificationsSeen) ? current.notificationsSeen : undefined,
+		patch.notificationsSeen
+	);
+	if (seen !== undefined) kept.notificationsSeen = seen;
 	return { ...kept, $type: PREFERENCES, updatedAt: new Date(now).toISOString() };
 }

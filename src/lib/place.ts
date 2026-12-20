@@ -2,7 +2,7 @@
  * Where a page is, and what is one level up from it.
  *
  * The site has three levels: Home, the rooms (and the pages that are not
- * rooms: the group, About and Settings), and whatever a room opens inside
+ * rooms: the group, About, Notifications and Settings), and whatever a room opens inside
  * itself: a thread, a post, a game, an account's page, an earlier question.
  * A room with rooms inside it (Landmarks) adds a level: its rooms are under
  * it, and what they open is under them. The site's tools
@@ -40,6 +40,7 @@ const HOME: Up = { href: '/', label: HOME_NAME };
 export const PAGES = [
 	{ path: '/group', name: 'The group' },
 	{ path: '/about', name: 'About' },
+	{ path: '/notifications', name: 'Notifications' },
 	{ path: '/settings', name: 'Settings' }
 ] as const;
 

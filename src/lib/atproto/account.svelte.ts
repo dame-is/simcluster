@@ -14,8 +14,17 @@ import type { BrowserOAuthClient, OAuthSession } from '@atproto/oauth-client-bro
 import { goto } from '$app/navigation';
 import { profiles, wantProfiles } from '#lib/directory/profiles.svelte.ts';
 import { CALLBACK_PATH, isLoopback, webClientMetadata } from './client-metadata.ts';
-import { ALL_SCOPE, DECLARE_SCOPES, POST_SCOPE, POST_SCOPES, SCOPE, SCOPES } from './config.ts';
-import { grantsDeclaring, grantsPosting } from './scope.ts';
+import {
+	ALL_SCOPE,
+	ANNOUNCE_SCOPES,
+	DECLARE_SCOPES,
+	NOTIFY_SCOPES,
+	POST_SCOPE,
+	POST_SCOPES,
+	SCOPE,
+	SCOPES
+} from './config.ts';
+import { grantsAnnouncing, grantsDeclaring, grantsNotifying, grantsPosting } from './scope.ts';
 
 /** This browser's signed-in account, and the permissions asked for when it signed in. */
 const KEY = 'simcluster:account';
@@ -31,13 +40,27 @@ type Kept = { did: string; scope: string };
 
 /**
  * Set while this tab is away at the person's server having asked for
- * posting (signing in with it, or allowing it later), or for publishing
- * their Aturi declaration, so that the page knows what it asked for when it
+ * posting (signing in with it, or allowing it later), for publishing their
+ * Aturi declaration, for posting announcements or for reading their
+ * Bluesky notifications, so that the page knows what it asked for when it
  * comes back. In this tab only: it lasts the trip there and back, and no
  * longer.
  */
 const ASKING_POST = 'simcluster:asking-post';
 const ASKING_DECLARE = 'simcluster:asking-declare';
+const ASKING_ANNOUNCE = 'simcluster:asking-announce';
+const ASKING_NOTIFY = 'simcluster:asking-notify';
+
+/** What can be allowed later, on top of signing in, and what each asks for. */
+type More = 'post' | 'declare' | 'announce' | 'notify';
+const MORE: Record<More, { key: string; scopes: string[] }> = {
+	post: { key: ASKING_POST, scopes: POST_SCOPES },
+	declare: { key: ASKING_DECLARE, scopes: DECLARE_SCOPES },
+	announce: { key: ASKING_ANNOUNCE, scopes: ANNOUNCE_SCOPES },
+	notify: { key: ASKING_NOTIFY, scopes: NOTIFY_SCOPES }
+};
+type Asked = Record<More, boolean>;
+const NOT_ASKED: Asked = { post: false, declare: false, announce: false, notify: false };
 
 function asking(key: string, set?: boolean): boolean {
 	try {
@@ -132,6 +155,10 @@ class Account {
 	posting = $state<Posting>('unknown');
 	/** Whether this sign-in may publish the person's Aturi declaration (src/lib/clients/declaration.svelte.ts). */
 	declaring = $state<Posting>('unknown');
+	/** Whether this sign-in may post announcements, for an announcer (src/lib/notifications). */
+	announcing = $state<Posting>('unknown');
+	/** Whether this sign-in may read the person's Bluesky notifications (src/lib/notifications). */
+	notifying = $state<Posting>('unknown');
 	/** True once a sign-in has just finished here, until the page has said where they stand (src/lib/ui/Arrival.svelte). */
 	arrived = $state(false);
 
@@ -195,10 +222,11 @@ class Account {
 		this.#started = true;
 		const kept = readKept();
 		const returning = location.pathname === CALLBACK_PATH;
-		const askedToPost = returning && asking(ASKING_POST);
-		const askedToDeclare = returning && asking(ASKING_DECLARE);
-		asking(ASKING_POST, false);
-		asking(ASKING_DECLARE, false);
+		const asked = { ...NOT_ASKED };
+		for (const more of Object.keys(MORE) as More[]) {
+			asked[more] = returning && asking(MORE[more].key);
+			asking(MORE[more].key, false);
+		}
 		if (!this.mode || (!kept && !returning)) {
 			this.status = 'out';
 			if (returning) await goto('/', { replaceState: true });
@@ -209,7 +237,7 @@ class Account {
 			const result = await client.init();
 			if (result) {
 				const scope = result.state === undefined ? (kept?.scope ?? '') : SCOPE;
-				this.#use(result.session, scope, { post: askedToPost, declare: askedToDeclare });
+				this.#use(result.session, scope, asked);
 				if (result.state !== undefined) {
 					this.arrived = true;
 					await goto(backTo(result.state), { replaceState: true });
@@ -229,7 +257,7 @@ class Account {
 		}
 	}
 
-	#use(session: OAuthSession, scope: string, asked = { post: false, declare: false }) {
+	#use(session: OAuthSession, scope: string, asked: Asked = NOT_ASKED) {
 		this.session = session;
 		this.did = session.did;
 		this.status = 'in';
@@ -237,6 +265,8 @@ class Account {
 		this.stale = scope !== SCOPE;
 		this.posting = 'unknown';
 		this.declaring = 'unknown';
+		this.announcing = 'unknown';
+		this.notifying = 'unknown';
 		writeKept({ did: session.did, scope });
 		wantProfiles([session.did]);
 		// What the server granted, as it said when it signed them in.
@@ -246,6 +276,8 @@ class Account {
 				// Just back from allowing it: if the scope reads as no, let the server decide.
 				this.posting = grantsPosting(info.scope) ? 'yes' : asked.post ? 'unknown' : 'no';
 				this.declaring = grantsDeclaring(info.scope) ? 'yes' : asked.declare ? 'unknown' : 'no';
+				this.announcing = grantsAnnouncing(info.scope) ? 'yes' : asked.announce ? 'unknown' : 'no';
+				this.notifying = grantsNotifying(info.scope) ? 'yes' : asked.notify ? 'unknown' : 'no';
 			},
 			() => {}
 		);
@@ -258,6 +290,8 @@ class Account {
 		this.stale = false;
 		this.posting = 'unknown';
 		this.declaring = 'unknown';
+		this.announcing = 'unknown';
+		this.notifying = 'unknown';
 		this.arrived = false;
 		writeKept(null);
 	}
@@ -320,10 +354,7 @@ class Account {
 	 * is being asked.
 	 */
 	allowPosting() {
-		const who = this.handle ?? this.did;
-		if (!who) return;
-		asking(ASKING_POST, true);
-		return this.#go(who, { scope: this.#scopeWith('post') });
+		return this.#allow('post');
 	}
 
 	/**
@@ -332,10 +363,35 @@ class Account {
 	 * come back to the page they were on.
 	 */
 	allowDeclaring() {
+		return this.#allow('declare');
+	}
+
+	/** The same, for an announcer, to post an announcement and take one down. */
+	allowAnnouncing() {
+		return this.#allow('announce');
+	}
+
+	/** The same, to read the person's Bluesky notifications for the notifications panel. */
+	allowNotifying() {
+		return this.#allow('notify');
+	}
+
+	#allow(more: More) {
 		const who = this.handle ?? this.did;
 		if (!who) return;
-		asking(ASKING_DECLARE, true);
-		return this.#go(who, { scope: this.#scopeWith('declare') });
+		asking(MORE[more].key, true);
+		return this.#go(who, { scope: this.#scopeWith(more) });
+	}
+
+	/** Whether this sign-in has been granted one of the things allowed later. */
+	#has(more: More): boolean {
+		const state = {
+			post: this.posting,
+			declare: this.declaring,
+			announce: this.announcing,
+			notify: this.notifying
+		}[more];
+		return state === 'yes';
 	}
 
 	/**
@@ -343,11 +399,12 @@ class Account {
 	 * asks for, what this sign-in already has, and the new thing. Asking
 	 * again without what it has would take that away.
 	 */
-	#scopeWith(more: 'post' | 'declare'): string {
+	#scopeWith(more: More): string {
 		return [
 			...SCOPES,
-			...(more === 'post' || this.posting === 'yes' ? POST_SCOPES : []),
-			...(more === 'declare' || this.declaring === 'yes' ? DECLARE_SCOPES : [])
+			...(Object.keys(MORE) as More[]).flatMap((one) =>
+				one === more || this.#has(one) ? MORE[one].scopes : []
+			)
 		].join(' ');
 	}
 
@@ -359,6 +416,16 @@ class Account {
 	/** The server refused to write the declaration: this sign-in may not after all. */
 	cannotDeclare() {
 		this.declaring = 'no';
+	}
+
+	/** The server refused to write or delete an announcement: this sign-in may not after all. */
+	cannotAnnounce() {
+		this.announcing = 'no';
+	}
+
+	/** The server refused to pass on a read of Bluesky notifications: this sign-in may not after all. */
+	cannotNotify() {
+		this.notifying = 'no';
 	}
 
 	async #go(input: string, options: { prompt?: 'create'; scope?: string }) {
@@ -382,8 +449,7 @@ class Account {
 				state: location.pathname + location.search
 			});
 		} catch (e) {
-			asking(ASKING_POST, false);
-			asking(ASKING_DECLARE, false);
+			for (const one of Object.values(MORE)) asking(one.key, false);
 			// Back from the sign-in page with the browser's back button: nothing went wrong.
 			if (e instanceof Error && e.message === 'User navigated back') return;
 			console.warn('Sign-in', e);

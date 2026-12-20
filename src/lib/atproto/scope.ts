@@ -1,12 +1,14 @@
 /**
  * Reading what a sign-in was granted. A person's server answers each sign-in
  * with the scopes it granted (https://atproto.com/specs/permission), and the
- * site asks that answer two questions: may this sign-in make, edit and
- * delete Bluesky posts? And may it publish the person's Aturi declaration?
+ * site asks that answer about the things it asks for only when they are
+ * wanted: may this sign-in make, edit and delete Bluesky posts? May it
+ * publish the person's Aturi declaration? May it post an announcement, and
+ * read their Bluesky notifications?
  * Pure, so it can be tested.
  */
 
-import { DECLARATION } from './config.ts';
+import { ANNOUNCEMENT, APPVIEW_AUDIENCE, DECLARATION, NOTIFY_METHOD } from './config.ts';
 
 const POST = 'app.bsky.feed.post';
 
@@ -64,3 +66,34 @@ export const grantsPosting = (granted: string | null | undefined) =>
 /** Whether a sign-in may publish the person's Aturi declaration: make it, and replace it. */
 export const grantsDeclaring = (granted: string | null | undefined) =>
 	grants(granted, 'create', DECLARATION) && grants(granted, 'update', DECLARATION);
+
+/**
+ * Whether `granted` lets a sign-in call method `nsid` at service `aud`
+ * through the person's server: an `rpc` permission naming the method (or
+ * every method) for that service (or every service), or the old
+ * `transition:generic`.
+ */
+export function grantsRpc(granted: string | null | undefined, nsid: string, aud: string): boolean {
+	for (const scope of (granted ?? '').split(/\s+/).filter(Boolean)) {
+		if (scope === 'transition:generic') return true;
+		const { resource, params, positional } = parse(scope);
+		if (resource !== 'rpc') continue;
+		const methods = positional !== null ? [positional] : params.getAll('lxm');
+		const audiences = params.getAll('aud');
+		if (
+			methods.some((m) => m === nsid || m === '*') &&
+			audiences.some((a) => a === aud || a === '*')
+		) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/** Whether a sign-in may post an announcement and take one down. */
+export const grantsAnnouncing = (granted: string | null | undefined) =>
+	grants(granted, 'create', ANNOUNCEMENT) && grants(granted, 'delete', ANNOUNCEMENT);
+
+/** Whether a sign-in may read the person's Bluesky notifications, from Bluesky's AppView. */
+export const grantsNotifying = (granted: string | null | undefined) =>
+	grantsRpc(granted, NOTIFY_METHOD, APPVIEW_AUDIENCE);

@@ -24,6 +24,7 @@ import type { OAuthSession } from '@atproto/oauth-client-browser';
 import type { SettingsSpace } from '#lib/atproto/settings-space.ts';
 import { spaceFailure } from '#lib/atproto/xrpc.ts';
 import { client } from '#lib/clients/client.svelte.ts';
+import { seen } from '#lib/notifications/seen.svelte.ts';
 import { theme } from '#lib/theme.svelte.ts';
 import { isEmpty, merge, PREF_KEYS, prefsOf, type Presence, type Prefs } from './prefs.ts';
 
@@ -119,6 +120,7 @@ class Settings {
 		this.#readAt = 0;
 		this.#first = true;
 		this.#writes++;
+		seen.use(session?.did ?? null);
 		if (!session) {
 			this.presence = 'shown';
 			this.known = true;
@@ -205,6 +207,9 @@ class Settings {
 		if (!theirs.theme && theme.choice !== 'system') out.theme = theme.choice;
 		if (!theirs.palette && theme.picked) out.palette = theme.picked;
 		if (!theirs.blueskyClient && client.picked) out.blueskyClient = client.picked;
+		// Read further in this browser than the account says: the account catches up.
+		const theirSeen = theirs.notificationsSeen ? Date.parse(theirs.notificationsSeen) : 0;
+		if (seen.at > theirSeen) out.notificationsSeen = new Date(seen.at).toISOString();
 		return out;
 	}
 
@@ -216,6 +221,7 @@ class Settings {
 			if (prefs.blueskyClient === null) client.clear();
 			else client.choose(prefs.blueskyClient);
 		}
+		if (prefs.notificationsSeen) seen.advance(Date.parse(prefs.notificationsSeen));
 		if (prefs.presence) {
 			this.presence = prefs.presence;
 			if (this.#session) keepPresence(this.#session.did, prefs.presence);

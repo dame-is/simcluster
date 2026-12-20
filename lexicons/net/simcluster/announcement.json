@@ -1,0 +1,36 @@
+{
+	"lexicon": 1,
+	"id": "net.simcluster.announcement",
+	"defs": {
+		"main": {
+			"type": "record",
+			"key": "tid",
+			"description": "An announcement to everyone who visits the simcluster site. It lives in its author's own repo, outside any space, so anyone can read it. The site shows only those written by the accounts it lists as announcers.",
+			"record": {
+				"type": "object",
+				"required": ["text", "createdAt"],
+				"properties": {
+					"text": {
+						"type": "string",
+						"maxLength": 3000,
+						"maxGraphemes": 600
+					},
+					"link": {
+						"type": "string",
+						"maxLength": 2000,
+						"description": "Where to read more: an https address, or a path on the site (/polls, say)."
+					},
+					"until": {
+						"type": "string",
+						"format": "datetime",
+						"description": "When it stops being shown. Missing: it is shown until its author deletes it."
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "datetime"
+					}
+				}
+			}
+		}
+	}
+}

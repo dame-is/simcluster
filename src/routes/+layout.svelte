@@ -13,6 +13,7 @@
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { rainshare } from '#lib/rainshare/rainshare.svelte.ts';
+	import { notifications } from '#lib/notifications/notifications.svelte.ts';
 	import { roomForPath } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
 	import Arrival from '#lib/ui/Arrival.svelte';
@@ -28,6 +29,7 @@
 	onMount(() => {
 		void account.start();
 		void group.loadFace();
+		notifications.start();
 		dismissSplash();
 	});
 

@@ -128,7 +128,8 @@
 		}
 		const words: Record<string, string> = {
 			'/group': 'members membership join invitation leave',
-			'/about': 'what is the simcluster help how it works'
+			'/about': 'what is the simcluster help how it works',
+			'/notifications': 'announcements bell alerts inbox replies mentions bluesky'
 		};
 		for (const p of PAGES) {
 			list.push({
@@ -327,6 +328,14 @@
 						stroke="currentColor"
 						stroke-width="1.5"
 						stroke-linecap="round"
+					/>
+				{:else if item.id === '/notifications'}
+					<path
+						d="M4 11.5V7a4 4 0 0 1 8 0v4.5l1 1.2H3zM6.5 14a1.6 1.6 0 0 0 3 0"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.5"
+						stroke-linejoin="round"
 					/>
 				{:else if item.kind === 'page'}
 					<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" />

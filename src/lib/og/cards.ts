@@ -20,7 +20,15 @@ import { SITE_LINE, SITE_NAME } from '#lib/site.ts';
 
 /** Which drawing a card carries: one for Home, one for each room and each thing inside one, one for an account. */
 export type Scene =
-	'home' | RoomId | SubroomId | GameId | 'about' | 'group' | 'settings' | 'account';
+	| 'home'
+	| RoomId
+	| SubroomId
+	| GameId
+	| 'about'
+	| 'group'
+	| 'settings'
+	| 'notifications'
+	| 'account';
 
 export type Card = {
 	/** The page's address on the site. */
@@ -128,6 +136,10 @@ const GAME_CARDS: Card[] = (Object.keys(GAMES) as GameId[]).map((id) => {
 const SETTINGS_LINE =
 	'Who sees where you are, how the site looks, and which app Bluesky links open in. Kept in your browser, and in your own account once you sign in.';
 
+/** What Notifications holds: the page says it in its own words once it knows who is looking. */
+const NOTIFICATIONS_LINE =
+	'Announcements for everyone, what happens in the rooms for members, and Bluesky notifications from the cluster for anyone who allows it.';
+
 /** The pages off Home that are not rooms. About and the group say what their own pages' descriptions say. */
 const PAGE_CARDS: Card[] = [
 	{
@@ -174,6 +186,21 @@ const PAGE_CARDS: Card[] = [
 		ink: 'text-primary',
 		on: 'bg-primary',
 		scene: 'settings',
+		open: true
+	},
+	{
+		path: '/notifications',
+		image: 'notifications',
+		name: 'Notifications',
+		line: NOTIFICATIONS_LINE,
+		title: titled('Notifications'),
+		description: NOTIFICATIONS_LINE,
+		alt: `Notifications on the ${SITE_NAME} site: announcements, and what happens in the group.`,
+		within: 'Yours',
+		room: null,
+		ink: 'text-primary',
+		on: 'bg-primary',
+		scene: 'notifications',
 		open: true
 	}
 ];
