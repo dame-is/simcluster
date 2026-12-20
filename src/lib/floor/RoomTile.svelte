@@ -9,7 +9,9 @@
 	 * A room on the floor: a rectangle of cells in the room's colour, with its
 	 * name, how many are in it, and their discs. Pressing it picks it; the
 	 * arrow goes in. A room someone may not go into yet is hatched and
-	 * padlocked, with nobody shown in it.
+	 * padlocked, with nobody shown in it. To someone outside the group, an
+	 * open room says so instead of how many are in it, since who is around
+	 * shows only to members.
 	 */
 	let {
 		room,
@@ -17,6 +19,7 @@
 		people,
 		picked,
 		locked = false,
+		unseen = false,
 		onpick,
 		onenter
 	}: {
@@ -25,12 +28,19 @@
 		people: Person[];
 		picked: boolean;
 		locked?: boolean;
+		unseen?: boolean;
 		onpick: () => void;
 		onenter: () => void;
 	} = $props();
 
 	const status = $derived(
-		locked ? 'Members only' : people.length ? `${people.length} ${room.doing}` : 'Quiet'
+		locked
+			? 'Members only'
+			: unseen
+				? 'Open to all'
+				: people.length
+					? `${people.length} ${room.doing}`
+					: 'Quiet'
 	);
 	// As many discs as fit beside the arrow; the rest are a number.
 	const room4 = $derived(Math.max(1, Math.floor((cells.w * CELL - 28 - 44) / 30)));

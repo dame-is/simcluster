@@ -185,11 +185,11 @@
 		<h2 id="rooms-title">The rooms</h2>
 		{#if !standing?.member}
 			<p>
-				The rooms (chat, forum, lab, arcade, icebreakers, the map and the directory) are for members
-				only.
+				The chat, forum, lab, arcade and icebreakers are for members only.
 				{account.status === 'in'
 					? 'Join the group to get in.'
 					: 'Sign in to see whether you’re one.'}
+				The map and the directory are open to everyone.
 			</p>
 		{:else if store.shared?.status === 'live' || store.shared?.status === 'error'}
 			<p>
@@ -197,9 +197,7 @@
 				space, and only members can read it. The group can take posts down.
 			</p>
 		{:else if store.shared?.status === 'missing'}
-			<p>
-				The group hasn’t opened its shared rooms yet. The map and the directory are open to you.
-			</p>
+			<p>The group hasn’t opened its shared rooms yet. The map and the directory work already.</p>
 		{:else if store.shared?.status === 'denied'}
 			<p>{store.shared.error}</p>
 			<div class="row">

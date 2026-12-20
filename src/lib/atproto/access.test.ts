@@ -62,15 +62,25 @@ describe('access', () => {
 });
 
 describe('gate', () => {
-	it('keeps every room shut to someone signed out, and to someone not in the group', () => {
+	it('keeps the kept rooms shut to someone signed out, and to someone not in the group', () => {
 		fake.account.status = 'out';
-		for (const id of ['chat', 'forum', 'map', 'lab', 'arcade', 'icebreakers', 'directory']) {
+		for (const id of ['chat', 'forum', 'lab', 'arcade', 'icebreakers']) {
 			expect(gate(room(id)).kind, id).toBe('out');
 			expect(locked(room(id)), id).toBe(true);
 		}
 		signedIn(false);
 		expect(gate(room('chat')).kind).toBe('outsider');
-		expect(gate(room('map')).kind).toBe('outsider');
+		expect(locked(room('chat'))).toBe(true);
+	});
+
+	it('lets anyone into the Map and the Directory, signed in or not', () => {
+		for (const setUp of [() => (fake.account.status = 'out'), () => signedIn(false)]) {
+			setUp();
+			for (const id of ['map', 'directory']) {
+				expect(gate(room(id)).kind, id).toBe('open');
+				expect(locked(room(id)), id).toBe(false);
+			}
+		}
 	});
 
 	it('lets a member into the rooms that read public data at once', () => {

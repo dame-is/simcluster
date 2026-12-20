@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { access, locked } from '#lib/atproto/access.svelte.ts';
+	import { access, locked, openToAll } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
@@ -42,6 +42,10 @@
 	const shut = $derived(room ? locked(room) : false);
 	const facts = $derived(room && !shut ? roomFacts(room.id, store.db, store.me, clock.now) : []);
 	const where = $derived(person ? (roomById(person.place) ?? null) : null);
+	// "Map and Directory", for telling visitors which rooms they can go into.
+	const openNames = new Intl.ListFormat('en', { type: 'conjunction' }).format(
+		ROOMS.filter(openToAll).map((r) => r.name)
+	);
 	const headcount = $derived(
 		Object.fromEntries(ROOMS.map((r) => [r.id, people.filter((p) => p.place === r.id).length]))
 	);
@@ -108,18 +112,22 @@
 	</a>
 
 	{#if !shut}
-		<section>
-			<h3>Here now</h3>
-			{#if inside.length}
-				<ul class="rows">
-					{#each inside as p (p.key)}
-						{@render row(p)}
-					{/each}
-				</ul>
-			{:else}
-				<p class="muted small">Nobody is in here right now.</p>
-			{/if}
-		</section>
+		{#if now.kind === 'member'}
+			<section>
+				<h3>Here now</h3>
+				{#if inside.length}
+					<ul class="rows">
+						{#each inside as p (p.key)}
+							{@render row(p)}
+						{/each}
+					</ul>
+				{:else}
+					<p class="muted small">Nobody is in here right now.</p>
+				{/if}
+			</section>
+		{:else}
+			<p class="muted small">Open to everyone. Who is around shows only to members.</p>
+		{/if}
 
 		<section>
 			<h3>Lately</h3>
@@ -155,7 +163,9 @@
 {:else if now.kind === 'out'}
 	<SignIn line="Sign in with your Bluesky or Atmosphere handle to come into the simcluster." />
 	<p class="small muted">
-		Every room here is private to members of {groupName}.
+		{openNames
+			? `${openNames} ${openNames.includes(' and ') ? 'are' : 'is'} open to anyone. The other rooms are for members of ${groupName}.`
+			: `Every room here is for members of ${groupName}.`}
 		<a href={resolve('/about')}>What is the simcluster?</a>
 	</p>
 	{@render rooms()}
@@ -181,7 +191,7 @@
 	{:else}
 		<p>
 			You’re signed in as {account.handle ? `@${account.handle}` : account.name}, but you’re not a
-			member of {groupName} yet, so the rooms are shut to you.
+			member of {groupName} yet, so the members’ rooms are shut to you.
 		</p>
 		<div class="actions">
 			<a class="btn" data-kind="primary" href={resolve('/group')}>
