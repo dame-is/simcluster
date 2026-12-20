@@ -198,7 +198,7 @@
 			<BlockButton did={member.did} handle={member.handle} small={false} />
 			<!-- The filled button is Follow, for someone who can; for anyone else it is this. -->
 			<OpenIn did={member.did} primary={account.status !== 'in' || account.did === member.did} />
-			<a class="btn" href={resolve(`/map?split=2&account=${encodeURIComponent(member.slug)}`)}>
+			<a class="btn" href={resolve(`/map?account=${encodeURIComponent(member.slug)}`)}>
 				Find on the map
 			</a>
 		</div>
@@ -299,8 +299,8 @@
 		is the account’s place in the saved list: the simcluster label first, then simfriends, each in
 		the order of an identifier that is in effect random. It is a serial, not a rank, and it can
 		change when the list is next read. The communities are the ones the
-		<a href={resolve('/map?split=2')}>map</a> finds from who is mutuals with whom. The finer ones are
-		less settled, and the map says how firm each is.
+		<a href={resolve('/map?layer=links')}>map</a> finds from who is mutuals with whom. The finer ones
+		are less settled, and the map says how firm each is.
 	</p>
 
 	<section class="mutuals" aria-labelledby="mutuals-title">

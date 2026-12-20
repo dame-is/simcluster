@@ -116,6 +116,16 @@ export function daysOf(rows: readonly ClusterDayRow[]): DaySummary[] {
 export const choiceTotal = (counts: Record<DayKind, number>, choice: DayChoice) =>
 	choice === 'all' ? ALL_DAY_KINDS.reduce((sum, k) => sum + counts[k], 0) : counts[choice];
 
+/** The days with counts either side of `day`, oldest first in `days`; null past either end, or if `day` has none. */
+export function dayBeside(
+	days: readonly DaySummary[],
+	day: string
+): { before: string | null; after: string | null } {
+	const i = days.findIndex((d) => d.day === day);
+	if (i < 0) return { before: null, after: null };
+	return { before: days[i - 1]?.day ?? null, after: days[i + 1]?.day ?? null };
+}
+
 /** The day the address names, if there are counts for it; otherwise the latest there are. */
 export function dayAsked(days: readonly DaySummary[], asked: string): DaySummary | null {
 	return days.find((d) => d.day === asked) ?? days[days.length - 1] ?? null;

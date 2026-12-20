@@ -12,6 +12,7 @@
 	import type { Pulse } from '#lib/simcluster/client.ts';
 	import { fmt } from '#lib/map/format.ts';
 	import { streamText, type StreamState } from '#lib/map/live.ts';
+	import { hang } from '#lib/map/pop.ts';
 
 	let {
 		id,
@@ -46,17 +47,6 @@
 	let button = $state<HTMLElement>();
 	let box = $state<HTMLElement>();
 
-	// The box opens under the button, kept inside the window.
-	function anchor() {
-		if (!button || !box) return;
-		const at = button.getBoundingClientRect();
-		const width = Math.min(320, window.innerWidth - 16);
-		const left = Math.max(8, Math.min(at.left, window.innerWidth - width - 8));
-		box.style.setProperty('--x', `${Math.round(left)}px`);
-		box.style.setProperty('--y', `${Math.round(at.bottom + 6)}px`);
-		box.style.setProperty('--w', `${Math.round(width)}px`);
-	}
-
 	const stale = $derived(pulse !== null && !pulse.fresh);
 	const look = $derived(stale && stream === 'live' ? 'stale' : stream);
 	const said = $derived(
@@ -81,7 +71,7 @@
 <button
 	bind:this={button}
 	type="button"
-	class="pill nx-live-button"
+	class="pill nx-head-button nx-live-button"
 	data-state={look}
 	popovertarget={id}
 	aria-label="{said}. Details"
@@ -90,12 +80,12 @@
 	<i aria-hidden="true"></i>
 	<span>Live</span>
 	{#if pulse}
-		<span class="mono nx-live-n" aria-hidden="true">{fmt(pulse.active)}</span>
+		<span class="mono nx-head-n" aria-hidden="true">{fmt(pulse.active)}</span>
 	{/if}
 </button>
 
-<div {id} class="nx-live-pop" popover bind:this={box} onbeforetoggle={anchor}>
-	<p class="mono nx-live-line" data-state={look}>
+<div {id} class="nx-head-pop" popover bind:this={box} onbeforetoggle={() => hang(button, box)}>
+	<p class="mono nx-head-line nx-live-line" data-state={look}>
 		<i aria-hidden="true"></i>
 		<span>{streamText(stream, listened, gapped)}</span>
 	</p>
@@ -120,7 +110,7 @@
 	{:else if pulseError}
 		<p class="nx-hint">{pulseError}</p>
 	{/if}
-	<div class="nx-live-actions">
+	<div class="nx-head-actions">
 		<button type="button" class="btn" data-size="small" onclick={() => onPause(!paused)}>
 			{paused ? 'Resume' : 'Pause'}
 		</button>
