@@ -1116,7 +1116,8 @@
 		align-items: flex-end;
 		justify-content: space-between;
 		gap: 12px;
-		padding: 0 var(--tool-edge) var(--tool-edge);
+		/* In a wide window --dock-space is only what the little player takes, while it is out. */
+		padding: 0 var(--tool-edge) calc(var(--tool-edge) + var(--dock-space));
 		pointer-events: none;
 	}
 

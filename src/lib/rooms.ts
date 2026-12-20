@@ -9,7 +9,8 @@
  * people who are between rooms stand by the mark.
  *
  * There is one floor, for every window. The rooms are set round the mark
- * like the sails of a windmill, with the feed down one side. A window wide
+ * like the sails of a windmill, with the feed and the listening room down
+ * one side. A window wide
  * enough shows the whole of it. A phone shows the part round the mark, at a
  * size that can be read and pressed, and the rest is a drag away
  * (src/lib/floor/Floor.svelte). Add a room here and it shows up on the floor
@@ -23,6 +24,7 @@
 export type RoomId =
 	| 'chat'
 	| 'feed'
+	| 'listening'
 	| 'forum'
 	| 'lab'
 	| 'arcade'
@@ -74,7 +76,19 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-feed)',
 		on: 'var(--on-room-feed)',
 		keeps: false,
-		cells: { x: 1, y: 7, w: 6, h: 14 }
+		cells: { x: 1, y: 7, w: 6, h: 7 }
+	},
+	{
+		id: 'listening',
+		name: 'Listening room',
+		path: '/listening',
+		blurb:
+			'What the simcluster is listening to, from teal.fm and Rocksky. And music made here, to play.',
+		doing: 'listening',
+		color: 'var(--room-listening)',
+		on: 'var(--on-room-listening)',
+		keeps: false,
+		cells: { x: 1, y: 15, w: 6, h: 6 }
 	},
 	{
 		id: 'forum',
@@ -243,10 +257,11 @@ export function subroomForPath(pathname: string): Subroom | null {
 }
 
 /**
- * Rooms anyone may go into, signed in or not: the Feed, the Map, the
- * Directory and Landmarks. What they show is built from public Bluesky data
- * (static/graph/ and static/landmarks/, the posts the Directory's accounts
- * are making, and what Bluesky and the projects publish), not from the
+ * Rooms anyone may go into, signed in or not: the Feed, the listening room,
+ * the Map, the Directory and Landmarks. What they show is built from public
+ * atproto data (static/graph/ and static/landmarks/, the posts and plays the
+ * Directory's accounts are making, and what Bluesky and the projects
+ * publish), not from the
  * group's rooms space, so there is nothing in them to keep from visitors.
  * Every other room is for members, and the group's host enforces that by
  * letting nobody else read the space their writing is kept in. Listing a
@@ -254,6 +269,7 @@ export function subroomForPath(pathname: string): Subroom | null {
  */
 export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>([
 	'feed',
+	'listening',
 	'map',
 	'directory',
 	'landmarks'

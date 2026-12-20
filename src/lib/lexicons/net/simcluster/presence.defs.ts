@@ -17,6 +17,7 @@ type Main = {
 		| 'floor'
 		| 'chat'
 		| 'feed'
+		| 'listening'
 		| 'forum'
 		| 'map'
 		| 'lab'
@@ -42,6 +43,7 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 				'floor',
 				'chat',
 				'feed',
+				'listening',
 				'forum',
 				'map',
 				'lab',

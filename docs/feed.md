@@ -75,7 +75,7 @@ This is not all of Bluesky's moderation. The room does not read the person's mod
 
 ## Not yet
 
-- **Everything else people post.** The same Jetstream connection can carry any collection. In an hour of testing these accounts wrote records in about 45 collections besides Bluesky's: music scrobbles, livestreams, code, photos and more. Adding a collection to the filter is a one-line change. Drawing each kind of record well is the real work.
+- **Everything else people post.** The same Jetstream connection can carry any collection. In an hour of testing these accounts wrote records in about 45 collections besides Bluesky's: music scrobbles, livestreams, code, photos and more. Adding a collection to the filter is a one-line change. Drawing each kind of record well is the real work. The listening room now reads two of the scrobblers (`docs/listening.md`), on its own socket.
 - Video, and notifications.
 - Seeing your own posts in the timeline when you are not in the Directory. The timeline is the Directory's, so that is by design for now.
 - History older than Jetstream's day and a half would need something that keeps posts, such as a feed generator, and that means a server.

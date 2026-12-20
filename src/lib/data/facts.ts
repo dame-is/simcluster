@@ -54,6 +54,11 @@ export function roomFacts(room: RoomId, db: Db, me: Me | null, now: number): str
 				'Every account in the Directory, posting on Bluesky',
 				'Live, and back as far as about a day and a half'
 			];
+		case 'listening':
+			return [
+				'What the cluster plays, from teal.fm and Rocksky',
+				'Playing now, today and this week, and music made here'
+			];
 		case 'directory':
 			return ['Every account the labels cover, with a page each', 'Search by name or handle'];
 		case 'map':

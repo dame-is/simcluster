@@ -1,7 +1,15 @@
 import { loadDirectory } from '#lib/directory/load.ts';
 import type { Directory, Member, Tier } from '#lib/directory/members.ts';
 import { Slice } from './jetstream.ts';
-import { Timeline, type Change, type Item, type Replies } from './timeline.ts';
+import {
+	POST,
+	readMessage,
+	REPOST,
+	Timeline,
+	type Change,
+	type Item,
+	type Replies
+} from './timeline.ts';
 
 /**
  * The Feed room's state: the cluster's accounts (the Directory's list), the
@@ -17,6 +25,9 @@ import { Timeline, type Change, type Item, type Replies } from './timeline.ts';
  * read. While the room is closed or the tab hidden the sockets close after
  * a little while, and open again from where they were.
  */
+
+/** The record types the Feed reads. */
+const COLLECTIONS = [POST, REPOST];
 
 /** How far back the room starts. */
 const FIRST_MS = 60 * 60_000;
@@ -60,8 +71,8 @@ class Feed {
 	#version = $state(0);
 	/** Where each shown post sat when it was shown, so a repost doesn't move it from under a reader. */
 	#placed = new Map<string, number>();
-	#live: Slice | null = null;
-	#back: Slice | null = null;
+	#live: Slice<Change> | null = null;
+	#back: Slice<Change> | null = null;
 	#members = new Map<string, Member>();
 	#linger: ReturnType<typeof setTimeout> | undefined;
 	#open = 0;
@@ -199,6 +210,8 @@ class Feed {
 		const dids = this.directory.members.map((member) => member.did);
 		this.#back = new Slice({
 			dids,
+			collections: COLLECTIONS,
+			read: readMessage,
 			from,
 			until,
 			onChange: (change) => this.#apply(change),
@@ -226,6 +239,8 @@ class Feed {
 		this.since = from;
 		this.#live = new Slice({
 			dids,
+			collections: COLLECTIONS,
+			read: readMessage,
 			from,
 			until: null,
 			onChange: (change) => this.#apply(change),

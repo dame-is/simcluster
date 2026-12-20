@@ -74,14 +74,17 @@
 	 * notch takes at the top once the site is on a home screen. --chrome-h is
 	 * both together, for anything sized to what is left. --dock-tools is the
 	 * strip a page's own tools take on the dock, when it has put any there
-	 * (src/lib/ui/DockTools.svelte).
+	 * (src/lib/ui/DockTools.svelte). --player-space is what the little
+	 * player takes at the foot of every page while it is out
+	 * (src/lib/listening/MiniPlayer.svelte), and it counts in --dock-space.
 	 */
 	--bar-h: 56px;
 	--dock-h: 0px;
 	--dock-tools: 0px;
 	--dock-gap: 0px;
 	--dock-bottom: 0px;
-	--dock-space: 0px;
+	--player-space: 0px;
+	--dock-space: var(--player-space);
 	--inset-top: 0px;
 	--chrome-h: calc(var(--bar-h) + var(--dock-space) + var(--inset-top));
 	--radius-dock: 6px;
@@ -107,6 +110,11 @@
 	--ease-move: cubic-bezier(0.3, 0.1, 0.1, 1);
 }
 
+/* The little player, while it is out, takes the foot of every page. */
+:root:has(.mini-player) {
+	--player-space: 88px;
+}
+
 /* On a phone the bar is a dock along the bottom, clear of the home indicator. */
 @media (max-width: 760px) {
 	:root {
@@ -114,7 +122,9 @@
 		--dock-h: 56px;
 		--dock-gap: 8px;
 		--dock-bottom: max(var(--dock-gap), env(safe-area-inset-bottom, 0px));
-		--dock-space: calc(var(--dock-h) + var(--dock-tools) + var(--dock-gap) + var(--dock-bottom));
+		--dock-space: calc(
+			var(--dock-h) + var(--dock-tools) + var(--dock-gap) + var(--dock-bottom) + var(--player-space)
+		);
 		--inset-top: env(safe-area-inset-top, 0px);
 		--page-edge: 16px;
 	}
@@ -122,6 +132,10 @@
 	/* A page with tools on the dock has a taller dock to keep clear of. */
 	:root:has(.dock-strip) {
 		--dock-tools: 52px;
+	}
+
+	:root:has(.mini-player) {
+		--player-space: 96px;
 	}
 }
 

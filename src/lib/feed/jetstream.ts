@@ -17,17 +17,21 @@
  *
  * Nothing here is sent anywhere but Jetstream, and what it is sent is
  * public: the DIDs in the Directory and the two collections.
+ *
+ * The listening room reads its own collections the same way
+ * (src/lib/listening/), so a slice is told which collections to ask for and
+ * how to read a message; the Feed's are the defaults below.
  */
 
-import { POST, readMessage, REPOST, type Change } from './timeline.ts';
+import type { Message } from './timeline.ts';
 
 /** Bluesky's public Jetstream v2 hosts, tried in turn when one can't be reached. */
 export const HOSTS = ['jetstream.us-east.bsky.network', 'jetstream.us-west.bsky.network'];
 
 const PATH = '/xrpc/network.bsky.jetstream.subscribeEvents';
 
-/** The record types the Feed reads. */
-export const COLLECTIONS = [POST, REPOST];
+/** One message read, as far as a slice needs it: the change in it, when the network saw it, where it puts the stream. */
+export type Heard<C> = Omit<Message, 'change'> & { change: C | null };
 
 /** The most accounts in one lane: the address stays near 6 KB. */
 export const MOST_PER_LANE = 150;
@@ -52,22 +56,31 @@ export function lanesOf<T>(all: readonly T[], most = MOST_PER_LANE): T[][] {
  * from the stream or a time in microseconds; Jetstream tells them apart by
  * size.
  */
-export function addressOf(host: string, dids: readonly string[], cursor: number | null): string {
+export function addressOf(
+	host: string,
+	dids: readonly string[],
+	cursor: number | null,
+	collections: readonly string[]
+): string {
 	const query = new URLSearchParams();
 	query.append('kinds', 'commit');
-	for (const collection of COLLECTIONS) query.append('collections', collection);
+	for (const collection of collections) query.append('collections', collection);
 	for (const did of dids) query.append('dids', did);
 	if (cursor !== null) query.set('cursor', String(Math.floor(cursor)));
 	return `wss://${host}${PATH}?${query}`;
 }
 
-export type SliceOptions = {
+export type SliceOptions<C> = {
 	dids: readonly string[];
+	/** The record types to ask for. */
+	collections: readonly string[];
+	/** How to read one message from the stream. */
+	read: (raw: unknown) => Heard<C>;
 	/** Where the slice starts, in milliseconds. */
 	from: number;
 	/** Where it ends, or null to stay live. */
 	until: number | null;
-	onChange: (change: Change) => void;
+	onChange: (change: C) => void;
 	/** How far the slice has got, 0 to 1, as it goes. */
 	onProgress?: (fraction: number) => void;
 	/** Every lane has caught up with the network (live) or reached the end of the slice (earlier). */
@@ -100,15 +113,15 @@ class Lane {
 	}
 }
 
-export class Slice {
-	readonly #options: SliceOptions;
+export class Slice<C> {
+	readonly #options: SliceOptions<C>;
 	readonly #lanes: Lane[];
 	#stopped = false;
 	#paused = false;
 	#settled = false;
 	#troubled = false;
 
-	constructor(options: SliceOptions) {
+	constructor(options: SliceOptions<C>) {
 		this.#options = options;
 		this.#lanes = lanesOf(options.dids).map((dids) => new Lane(dids, options.from));
 	}
@@ -157,7 +170,9 @@ export class Slice {
 		const cursor = lane.seq ?? lane.last * 1000;
 		let socket: WebSocket;
 		try {
-			socket = new WebSocket(addressOf(host, lane.dids, cursor), ['xrpc.v1.json']);
+			socket = new WebSocket(addressOf(host, lane.dids, cursor, this.#options.collections), [
+				'xrpc.v1.json'
+			]);
 		} catch {
 			this.#failed(lane);
 			return;
@@ -186,7 +201,7 @@ export class Slice {
 		} catch {
 			return;
 		}
-		const message = readMessage(raw);
+		const message = this.#options.read(raw);
 		if (message.info?.name === 'OutdatedCursor') this.#options.onFloor?.();
 		if (message.time !== null) lane.last = Math.max(lane.last, message.time);
 		if (message.seq !== null) lane.seq = message.seq;
