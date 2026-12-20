@@ -13,6 +13,12 @@
  * Whiteboard strokes are held to the board and to their tool's widths, and
  * a drawing dated ahead of now waits until then: an eraser dated next year
  * would otherwise rub out everything drawn under it until next year.
+ *
+ * A poll counts one ballot a member: the latest they cast before it closed,
+ * whose first answer the poll has. Further answers the poll does not have,
+ * or that come twice, are dropped, and a single-answer poll keeps only the
+ * first. Comments on a poll are replies that point at it, as replies in the
+ * forum point at their thread.
  */
 
 import * as net from '#lib/lexicons/net.ts';
@@ -21,6 +27,7 @@ import { safeUrl } from '#lib/data/text.ts';
 import type {
 	Answer,
 	Author,
+	Comment,
 	Db,
 	Drawing,
 	Experiment,
@@ -29,6 +36,10 @@ import type {
 	Message,
 	Note,
 	NoteColor,
+	Poll,
+	PollMethod,
+	PollResults,
+	Question,
 	Reply,
 	Score,
 	Stroke,
@@ -128,6 +139,9 @@ type Checked = {
 	presence: ReturnType<typeof lex.presence.$parse>;
 	drawing: ReturnType<typeof lex.drawing.$parse>;
 	note: ReturnType<typeof lex.note.$parse>;
+	poll: ReturnType<typeof lex.poll.$parse>;
+	ballot: ReturnType<typeof lex.ballot.$parse>;
+	question: ReturnType<typeof lex.question.$parse>;
 };
 
 const SCHEMAS: { [K in keyof Checked]: { $safeParse(v: unknown): unknown } } = {
@@ -140,7 +154,10 @@ const SCHEMAS: { [K in keyof Checked]: { $safeParse(v: unknown): unknown } } = {
 	answer: lex.answer,
 	presence: lex.presence,
 	drawing: lex.drawing,
-	note: lex.note
+	note: lex.note,
+	poll: lex.poll,
+	ballot: lex.ballot,
+	question: lex.question
 };
 
 const KIND = new Map(
@@ -233,10 +250,35 @@ function strokesOf(value: { strokes: LexStroke[] }): Stroke[] {
 /** How far ahead of now a drawing may be dated and still be drawn: a clock a minute fast is let off. */
 const AHEAD = 60_000;
 
+/** A record key as this site makes them (src/lib/atproto/tid.ts), and as a member's question must have. */
+const TID = /^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/;
+
+/** What a poll's `results` says, as the polls room reads it: anything but "everyone" is "voters". */
+const resultsOf = (value: string | undefined): PollResults =>
+	value === 'everyone' ? 'everyone' : 'voters';
+
+/** How a poll is voted in, as the polls room reads `method`: anything it does not know is "single". */
+const methodOf = (value: string | undefined): PollMethod =>
+	value === 'multiple' || value === 'ranked' ? value : 'single';
+
+/**
+ * The answers a ballot counts for in a poll: the first, if the poll has it,
+ * and then the rest it has, each once; only the first in a single-answer poll.
+ */
+export function picksOf(poll: Pick<Poll, 'options' | 'method'>, raw: readonly number[]): number[] {
+	if (!(raw[0] < poll.options.length)) return [];
+	if (poll.method === 'single') return [raw[0]];
+	return [...new Set(raw)].filter((pick) => pick < poll.options.length);
+}
+
+/** One line of a poll: line breaks become spaces. */
+const oneLine = (text: string) => text.replace(/\s*\n\s*/g, ' ').trim();
+
 /**
  * The rooms' data from every record in the space. `nameOf` gives the name to
  * show for an account. Records the group has removed are left out, and so
- * are replies and votes whose thread or experiment is gone.
+ * are replies, votes, comments and ballots whose thread, experiment or poll
+ * is gone, and answers to a member's question that is gone.
  */
 export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now = Date.now()): Db {
 	const all = [...recs];
@@ -257,6 +299,10 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 	const drawings: Drawing[] = [];
 	const notes: Note[] = [];
 	const votes: { voter: string; subject: string }[] = [];
+	const questions: Question[] = [];
+	const polls: Poll[] = [];
+	const comments: Comment[] = [];
+	const ballots: { voter: string; poll: string; picks: number[]; at: number; rkey: string }[] = [];
 
 	for (const raw of all) {
 		const valid = check(raw);
@@ -283,15 +329,19 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 				});
 				break;
 			case 'reply': {
+				// A reply in the forum, or a comment on a poll: which one goes by what it points at.
 				const to = parseUri(valid.value.thread);
-				if (!to || to.collection !== COLLECTIONS.thread) break;
-				replies.push({
+				const reply = {
 					id,
-					thread: idOf(to.repo, to.rkey),
 					by: by(repo),
 					body: valid.value.body,
 					at: when(valid.value.createdAt, now)
-				});
+				};
+				if (to?.collection === COLLECTIONS.thread) {
+					replies.push({ ...reply, thread: idOf(to.repo, to.rkey) });
+				} else if (to?.collection === COLLECTIONS.poll) {
+					comments.push({ ...reply, poll: idOf(to.repo, to.rkey) });
+				}
 				break;
 			}
 			case 'experiment': {
@@ -325,15 +375,60 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 				});
 				break;
 			}
-			case 'answer':
+			case 'answer': {
 				// One answer a question a person: the record is kept under the question's id.
 				if (valid.value.prompt !== rkey) break;
+				// A member's question is named in full, so an answer can't be passed off as one to
+				// another member's question that happens to have the same key.
+				let prompt = rkey;
+				if (valid.value.question !== undefined) {
+					const to = parseUri(valid.value.question);
+					if (to?.collection !== COLLECTIONS.question || to.rkey !== rkey) break;
+					prompt = idOf(to.repo, to.rkey);
+				}
 				answers.push({
 					id,
-					prompt: rkey,
+					prompt,
 					text: valid.value.text,
 					by: by(repo),
 					at: when(valid.value.createdAt, now)
+				});
+				break;
+			}
+			case 'question': {
+				// Answers to it are kept under its key, so it must be a key no question of the site's is.
+				if (!TID.test(rkey)) break;
+				const text = oneLine(valid.value.text);
+				if (!text) break;
+				questions.push({ id, text, by: by(repo), at: when(valid.value.createdAt, now) });
+				break;
+			}
+			case 'poll': {
+				const options = valid.value.options.map(oneLine);
+				const question = oneLine(valid.value.question);
+				if (!question || options.some((option) => !option)) break;
+				const closes = valid.value.closesAt ? Date.parse(valid.value.closesAt) : Number.NaN;
+				polls.push({
+					id,
+					by: by(repo),
+					question,
+					options,
+					method: methodOf(valid.value.method),
+					results: resultsOf(valid.value.results),
+					closes: Number.isFinite(closes) ? closes : null,
+					at: when(valid.value.createdAt, now),
+					votes: []
+				});
+				break;
+			}
+			case 'ballot':
+				ballots.push({
+					voter: repo,
+					poll: valid.value.poll,
+					picks: [valid.value.choice, ...(valid.value.more ?? [])],
+					// As written, not held to now: whether it came before the poll closed goes by this.
+					at: Date.parse(valid.value.createdAt),
+					rkey
 				});
 				break;
 			case 'drawing': {
@@ -372,6 +467,34 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 		if (experiment && !experiment.votes.includes(voter)) experiment.votes.push(voter);
 	}
 
+	// Ballots: for each member and poll, the latest one cast before the poll closed, for an answer it has.
+	const pollByUri = new Map(polls.map((p) => [uriOfId(COLLECTIONS.poll, p.id)!, p] as const));
+	const counted = new Map<
+		string,
+		{ poll: Poll; voter: string; picks: number[]; at: number; rkey: string }
+	>();
+	for (const ballot of ballots) {
+		const poll = pollByUri.get(ballot.poll);
+		if (!poll || !Number.isFinite(ballot.at)) continue;
+		if (poll.closes !== null && ballot.at > poll.closes) continue;
+		const picks = picksOf(poll, ballot.picks);
+		if (!picks.length) continue;
+		const key = `${ballot.voter} ${ballot.poll}`;
+		const held = counted.get(key);
+		if (!held || ballot.at > held.at || (ballot.at === held.at && ballot.rkey > held.rkey)) {
+			counted.set(key, { ...ballot, picks, poll });
+		}
+	}
+	for (const { poll, voter, picks } of counted.values()) poll.votes.push({ by: voter, picks });
+
+	// Comments on polls still here, and answers to members' questions still here.
+	const pollIds = new Set(polls.map((p) => p.id));
+	const questionIds = new Set(questions.map((q) => q.id));
+	const kept = {
+		comments: comments.filter((c) => pollIds.has(c.poll)),
+		answers: answers.filter((a) => !a.prompt.includes('/') || questionIds.has(a.prompt))
+	};
+
 	const order = <T extends { at: number; id: string }>(a: T, b: T) =>
 		a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 	messages.sort(order);
@@ -379,7 +502,10 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 	replies.sort(order);
 	experiments.sort(order);
 	scores.sort(order);
-	answers.sort(order);
+	kept.answers.sort(order);
+	questions.sort(order);
+	polls.sort(order);
+	kept.comments.sort(order);
 	drawings.sort(order);
 	notes.sort((a, b) => a.moved - b.moved || order(a, b));
 
@@ -390,7 +516,10 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 		replies,
 		experiments,
 		scores,
-		answers,
+		answers: kept.answers,
+		questions,
+		polls,
+		comments: kept.comments,
 		drawings,
 		notes
 	};
@@ -422,6 +551,20 @@ export function voteKey(recs: Iterable<Rec>, did: string, subject: string): stri
 		if (valid?.kind === 'vote' && valid.value.subject === subject) return raw.rkey;
 	}
 	return null;
+}
+
+/**
+ * The keys of `did`'s ballots in a poll, oldest key first. The site keeps
+ * one a poll, but another app might have written more.
+ */
+export function ballotKeys(recs: Iterable<Rec>, did: string, poll: string): string[] {
+	const keys: string[] = [];
+	for (const raw of recs) {
+		if (raw.repo !== did || raw.collection !== COLLECTIONS.ballot) continue;
+		const valid = check(raw);
+		if (valid?.kind === 'ballot' && valid.value.poll === poll) keys.push(raw.rkey);
+	}
+	return keys.sort();
 }
 
 /* ── Writing ── */
@@ -494,14 +637,99 @@ export const make = {
 		});
 	},
 
-	/** An answer, kept under the question's id so answering again replaces it. */
-	answer: (prompt: string, text: string, now = Date.now()) =>
-		fit(COLLECTIONS.answer, prompt, {
-			$type: COLLECTIONS.answer,
-			prompt,
+	/**
+	 * An answer, kept under the question's id so answering again replaces it.
+	 * For a question a member added (an id in the rooms, `repo/rkey`), that is
+	 * the question's key, and the record names the question in full.
+	 */
+	answer: (prompt: string, text: string, now = Date.now()) => {
+		if (!prompt.includes('/')) {
+			return fit(COLLECTIONS.answer, prompt, {
+				$type: COLLECTIONS.answer,
+				prompt,
+				text,
+				createdAt: stamp(now)
+			});
+		}
+		const question = uriOfId(COLLECTIONS.question, prompt);
+		const rkey = prompt.slice(prompt.lastIndexOf('/') + 1);
+		return question && TID.test(rkey)
+			? fit(COLLECTIONS.answer, rkey, {
+					$type: COLLECTIONS.answer,
+					prompt: rkey,
+					question,
+					text,
+					createdAt: stamp(now)
+				})
+			: null;
+	},
+
+	/** A question for the icebreakers' rotation. */
+	question: (text: string, now = Date.now()) =>
+		fit(COLLECTIONS.question, tid(now), {
+			$type: COLLECTIONS.question,
 			text,
 			createdAt: stamp(now)
 		}),
+
+	/**
+	 * A poll. `closes` is when voting stops, or null to leave it open. A
+	 * single-answer poll is written without `method`, which reads the same.
+	 */
+	poll: (
+		question: string,
+		options: readonly string[],
+		results: PollResults,
+		closes: number | null,
+		now = Date.now(),
+		method: PollMethod = 'single'
+	) =>
+		fit(COLLECTIONS.poll, tid(now), {
+			$type: COLLECTIONS.poll,
+			question,
+			options: [...options],
+			...(method === 'single' ? {} : { method }),
+			results,
+			...(closes === null ? {} : { closesAt: stamp(closes) }),
+			createdAt: stamp(now)
+		}),
+
+	/**
+	 * A vote in the poll with id `poll`: for one answer, or for several by
+	 * their places in its list, in order of preference if it is ranked.
+	 * Under `rkey`, it is written over the member's earlier ballot, which
+	 * changes their vote.
+	 */
+	ballot: (poll: string, picks: number | readonly number[], now = Date.now(), rkey = tid(now)) => {
+		const uri = uriOfId(COLLECTIONS.poll, poll);
+		const [choice, ...more] = typeof picks === 'number' ? [picks] : picks;
+		const whole = [choice, ...more].every(Number.isInteger);
+		return uri &&
+			choice !== undefined &&
+			whole &&
+			new Set(more).add(choice).size === more.length + 1
+			? fit(COLLECTIONS.ballot, rkey, {
+					$type: COLLECTIONS.ballot,
+					poll: uri,
+					choice,
+					...(more.length ? { more } : {}),
+					createdAt: stamp(now)
+				})
+			: null;
+	},
+
+	/** A comment on the poll with id `poll`: a reply that points at it. */
+	comment: (poll: string, body: string, now = Date.now()) => {
+		const uri = uriOfId(COLLECTIONS.poll, poll);
+		return uri
+			? fit(COLLECTIONS.reply, tid(now), {
+					$type: COLLECTIONS.reply,
+					thread: uri,
+					body,
+					createdAt: stamp(now)
+				})
+			: null;
+	},
 
 	presence: (place: string, now = Date.now()) =>
 		fit(COLLECTIONS.presence, 'self', {

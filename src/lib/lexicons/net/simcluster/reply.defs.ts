@@ -10,12 +10,12 @@ type $nsid = typeof $nsid;
 
 export { $nsid };
 
-/** A reply to a forum thread, in the same space. */
+/** A reply to a forum thread, or a comment on a poll, in the same space. */
 type Main = {
 	$type: 'net.simcluster.reply';
 
 	/**
-	 * The thread replied to, as a space record URI.
+	 * The thread replied to, or the poll commented on, as a space record URI.
 	 */
 	thread: l.AtUriString;
 	body: string;
@@ -24,7 +24,7 @@ type Main = {
 
 export type { Main };
 
-/** A reply to a forum thread, in the same space. */
+/** A reply to a forum thread, or a comment on a poll, in the same space. */
 const main = /*#__PURE__*/ l.record<'tid', Main>(
 	'tid',
 	$nsid,

@@ -6,9 +6,15 @@
  * (src/lib/atproto/rooms.svelte.ts). Someone whose record has not been
  * rewritten for a few minutes has gone. Nobody but members can read those
  * records, so to anyone else the floor is empty.
+ *
+ * A member can hide where they are (src/lib/settings): then their tabs write
+ * no record and take back the one there was, so the others do not see
+ * them at all. They still see themselves, marked as hidden.
  */
 
+import { faceFor } from '#lib/atproto/faces.svelte.ts';
 import { nameOf as accountName } from '#lib/atproto/names.svelte.ts';
+import { settings } from '#lib/settings/settings.svelte.ts';
 import type { RoomId } from '#lib/rooms.ts';
 import { store } from './store.svelte.ts';
 import { inkFor } from './text.ts';
@@ -19,11 +25,16 @@ export type Place = RoomId | 'floor';
 export type Person = {
 	/** Unique among the people shown. */
 	key: string;
+	did: string;
 	name: string;
+	/** Their picture, small, when one is known (src/lib/atproto/faces.svelte.ts). */
+	avatar?: string;
 	place: Place;
 	/** Which of the palette's inks their disc is: 1 to INKS (text.ts). */
 	ink: number;
 	you: boolean;
+	/** Set for you when you have hidden where you are: only you see your disc. */
+	hidden?: boolean;
 };
 
 class Presence {
@@ -44,14 +55,25 @@ class Presence {
 		const me = store.me;
 		if (!me) return [];
 		const out: Person[] = [
-			{ key: 'you', name: me.name, place: this.place, ink: inkFor(me.id), you: true }
+			{
+				key: 'you',
+				did: me.id,
+				name: me.name,
+				avatar: faceFor(me.id)?.avatar,
+				place: this.place,
+				ink: inkFor(me.id),
+				you: true,
+				hidden: settings.presence === 'hidden'
+			}
 		];
 		for (const here of store.shared?.here ?? []) {
 			// Their own presence is this tab's, or another of theirs that is a moment behind.
 			if (here.did === me.id) continue;
 			out.push({
 				key: `did:${here.did}`,
+				did: here.did,
 				name: accountName(here.did),
+				avatar: faceFor(here.did)?.avatar,
 				place: here.place,
 				ink: inkFor(here.did),
 				you: false

@@ -1,10 +1,11 @@
 import { bestFor, GAMES } from '#lib/arcade/board.ts';
 import type { RoomId } from '#lib/rooms.ts';
 import { promptOfDay } from './prompts.ts';
+import { isOpen } from './polls.ts';
 import { count, timeAgo } from './text.ts';
 import type { Db, Me } from './types.ts';
 
-/** A few lines on what is going on in a room, for the floor's panel. No previews: counts and the latest thing. */
+/** A few lines on what is going on in a room, for the card of a room picked on Home. No previews: counts and the latest thing. */
 export function roomFacts(room: RoomId, db: Db, me: Me | null, now: number): string[] {
 	switch (room) {
 		case 'chat': {
@@ -19,6 +20,14 @@ export function roomFacts(room: RoomId, db: Db, me: Me | null, now: number): str
 			return [
 				`${count(db.threads.length, 'thread')}, ${count(db.replies.length, 'reply', 'replies')}`,
 				...(newest ? [`Newest: ${newest.title}`] : [])
+			];
+		}
+		case 'polls': {
+			const open = db.polls.filter((poll) => isOpen(poll, now)).length;
+			const newest = db.polls.at(-1);
+			return [
+				`${count(db.polls.length, 'poll')}, ${open.toLocaleString()} open`,
+				...(newest ? [`Newest: ${newest.question}`] : [])
 			];
 		}
 		case 'lab': {
@@ -42,7 +51,7 @@ export function roomFacts(room: RoomId, db: Db, me: Me | null, now: number): str
 			return lines;
 		}
 		case 'icebreakers': {
-			const prompt = promptOfDay(now);
+			const prompt = promptOfDay(now, db.questions);
 			const answers = db.answers.filter((answer) => answer.prompt === prompt.id).length;
 			return [
 				`Today: ${prompt.text}`,

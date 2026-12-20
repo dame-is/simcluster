@@ -25,12 +25,17 @@
 	 *
 	 * A room that is shut says so when it is pressed: it shakes its head,
 	 * once. It is still picked, so the panel can say what would open it.
+	 *
+	 * In a window that shows only part of the floor, one room at a time is
+	 * the one the window is facing (`facing`): it stands a little forward of
+	 * the rest, and it is where the floor comes to rest when it is let go.
 	 */
 	let {
 		room,
 		cells,
 		people,
 		picked,
+		facing = false,
 		locked = false,
 		unseen = false,
 		pending = false,
@@ -42,6 +47,7 @@
 		cells: Cells;
 		people: Person[];
 		picked: boolean;
+		facing?: boolean;
 		locked?: boolean;
 		unseen?: boolean;
 		pending?: boolean;
@@ -81,6 +87,7 @@
 	data-room={room.id}
 	data-refusing={refusing || undefined}
 	data-picked={picked || undefined}
+	data-facing={facing || undefined}
 	data-locked={shut || undefined}
 	data-pending={unsure || undefined}
 	style:left="{cells.x * CELL}px"
@@ -175,7 +182,15 @@
 		border-radius: var(--radius-card);
 		transition:
 			background var(--motion-quick) var(--ease-soft),
+			border-color var(--motion-panel) var(--ease-soft),
+			box-shadow var(--motion-panel) var(--ease-soft),
 			opacity var(--motion-panel) var(--ease-soft);
+	}
+
+	/* The one the window is facing stands forward: its edge in the room's own colour, and a shadow under it. */
+	.tile[data-facing] {
+		border-color: var(--room);
+		box-shadow: var(--shadow-pop);
 	}
 
 	.tile:hover,

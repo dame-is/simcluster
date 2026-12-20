@@ -1,22 +1,28 @@
 /**
- * What to call an account in the rooms: its handle, from the group host's
- * member list, or its DID cut short until that list is read. If this browser
- * has already read the account's Bluesky profile (the Directory reads
- * public ones), the name it goes by there is used instead, unless it asks
- * not to be shown to signed-out apps.
+ * What to call an account in the rooms: the name it goes by, when its face
+ * has been read (./faces.svelte.ts: from the Bluesky profile this browser
+ * already has, or from the member's own server), unless it asks not to be
+ * shown to signed-out apps; otherwise its handle, from the group host's
+ * member list, or its DID cut short until that list is read.
  *
  * The rooms do not look members up on Bluesky themselves: that would tell
  * Bluesky's public API who is in a members-only group.
  */
 
-import { profiles, shown } from '#lib/directory/profiles.svelte.ts';
+import { profiles } from '#lib/directory/profiles.svelte.ts';
+import { faceFor } from './faces.svelte.ts';
 import { group } from './group.svelte.ts';
 
 export function nameOf(did: string): string {
-	const profile = profiles.get(did);
-	const name = shown(profile)?.displayName?.trim();
-	if (name) return name.slice(0, 64);
-	const handle = profile?.handle ?? group.members?.find((m) => m.did === did)?.handle;
+	const name = faceFor(did)?.name;
+	if (name) return name;
+	const handle = profiles.get(did)?.handle ?? handleOf(did);
 	if (handle && handle !== 'handle.invalid') return handle;
 	return `${did.slice(0, 18)}…`;
+}
+
+/** An account's handle from the group's member list, when the list has been read and has it. */
+export function handleOf(did: string): string | null {
+	const handle = group.members?.find((m) => m.did === did)?.handle;
+	return handle && handle !== 'handle.invalid' ? handle : null;
 }

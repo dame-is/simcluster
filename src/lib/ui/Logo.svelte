@@ -20,7 +20,9 @@
   mark sits in, and the graph is cut out of the outlines, so whatever is
   behind the mark shows through.
 
-  It is 28px square unless whatever places it sets --logo-size.
+  It is 28px square unless whatever places it sets --logo-size. One drawn
+  much larger than that, as the one in the middle of the home page is, asks
+  for its outlines to be worked out finer (`detail`).
 
   It moves. What is written here is the mark standing still. Once it is on the
   page, src/lib/ui/mark.ts takes the drawing over and works the outlines out
@@ -32,7 +34,7 @@
 
   It waits, too. While `waiting` is set the communities take turns stepping
   out, round and round, and when it is unset every account lights once: the
-  site's bar sets it while a page is on its way. With `loader` the mark does
+  site's tools set it while a page is on its way. With `loader` the mark does
   nothing else: it is on the page only to wait (src/lib/ui/Loader.svelte).
 
   With `lit`, it says where someone is: that community's outline keeps its
@@ -65,7 +67,9 @@
 	let {
 		lit,
 		waiting = false,
-		loader = false
+		loader = false,
+		detail = 2.5,
+		away = null
 	}: {
 		/**
 		 * The community to light, by its place among the three: 0 for A, 1 for B,
@@ -76,6 +80,14 @@
 		waiting?: boolean;
 		/** A mark that only waits: no arrival, nothing at rest, no answer to a pointer. */
 		loader?: boolean;
+		/** How finely the outlines are worked out, in the drawing's own units: smaller for a mark drawn large. */
+		detail?: number;
+		/**
+		 * The side its accounts do not arrive from, as the direction it lies in
+		 * (0 is to the right, a quarter turn is below), for a mark with its name
+		 * on that side. Left out, they come from anywhere.
+		 */
+		away?: number | null;
 	} = $props();
 
 	// The cut-out is a mask, and a mask is found by its id: one for each mark on the page.
@@ -85,6 +97,7 @@
 	// and one that is there only to wait does nothing else.
 	const still = untrack(() => lit !== undefined);
 	const only = untrack(() => loader);
+	const step = untrack(() => detail);
 	const off = (community: number) => lit !== undefined && lit !== community;
 
 	// Everything the mark knows how to do. One of each is drawn when its moment comes.
@@ -100,8 +113,7 @@
 							press: ['ripple', 'squeeze', 'signal'],
 							turns: true,
 							slow: 3,
-							// The name stands to the right of the mark, so nothing arrives from there.
-							away: 0
+							away: untrack(() => away)
 						}
 			);
 	if (only) mark?.wait(true, true);
@@ -115,11 +127,11 @@
 		mark &&
 		((svg) => {
 			const calm = matchMedia('(prefers-reduced-motion: reduce)');
-			// A loader is drawn larger than the bar's mark, so its outlines are worked out finer.
-			const letGo = mark.attach(svg, only ? 1.6 : 2.5);
-			// The whole link to the floor is what people point at, not the mark alone.
-			const hit = svg.closest('a') ?? svg;
-			// On a phone the mark is only shown on the floor, so it can be on the page and not drawn.
+			// A loader is drawn larger than a small mark, so its outlines are worked out finer.
+			const letGo = mark.attach(svg, only ? 1.6 : step);
+			// The whole button the mark is in is what people point at, not the mark alone.
+			const hit = svg.closest('a, button') ?? svg;
+			// A mark can be on the page and not drawn: one that is put away while a menu is shut, say.
 			const drawn = () => svg.getClientRects().length > 0;
 			let seen = drawn();
 			// Whether it is due an arrival: at first, and again each time it comes back from not being

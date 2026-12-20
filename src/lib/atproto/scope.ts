@@ -1,10 +1,12 @@
 /**
  * Reading what a sign-in was granted. A person's server answers each sign-in
  * with the scopes it granted (https://atproto.com/specs/permission), and the
- * site asks that answer one question: may this sign-in make, edit and delete
- * Bluesky posts?
+ * site asks that answer two questions: may this sign-in make, edit and
+ * delete Bluesky posts? And may it publish the person's Aturi declaration?
  * Pure, so it can be tested.
  */
+
+import { DECLARATION } from './config.ts';
 
 const POST = 'app.bsky.feed.post';
 
@@ -30,11 +32,15 @@ export type PostAction = 'create' | 'update' | 'delete';
 
 /**
  * Whether `granted`, a space-separated scope list, lets a sign-in do
- * `action` to Bluesky posts: a `repo` permission for app.bsky.feed.post (or
- * every collection) that allows it, or the old `transition:generic`, which
- * allows nearly everything.
+ * `action` to records of a collection (Bluesky posts unless another is
+ * named): a `repo` permission for it (or every collection) that allows it,
+ * or the old `transition:generic`, which allows nearly everything.
  */
-export function grants(granted: string | null | undefined, action: PostAction): boolean {
+export function grants(
+	granted: string | null | undefined,
+	action: PostAction,
+	collection = POST
+): boolean {
 	for (const scope of (granted ?? '').split(/\s+/).filter(Boolean)) {
 		if (scope === 'transition:generic') return true;
 		const { resource, params, positional } = parse(scope);
@@ -42,7 +48,7 @@ export function grants(granted: string | null | undefined, action: PostAction): 
 		const collections = positional !== null ? [positional] : params.getAll('collection');
 		const actions = params.getAll('action');
 		if (
-			collections.some((c) => c === POST || c === '*') &&
+			collections.some((c) => c === collection || c === '*') &&
 			(!actions.length || actions.includes(action))
 		) {
 			return true;
@@ -54,3 +60,7 @@ export function grants(granted: string | null | undefined, action: PostAction): 
 /** Whether a sign-in may make, edit and delete posts: all three, which the site asks for together. */
 export const grantsPosting = (granted: string | null | undefined) =>
 	grants(granted, 'create') && grants(granted, 'update') && grants(granted, 'delete');
+
+/** Whether a sign-in may publish the person's Aturi declaration: make it, and replace it. */
+export const grantsDeclaring = (granted: string | null | undefined) =>
+	grants(granted, 'create', DECLARATION) && grants(granted, 'update', DECLARATION);

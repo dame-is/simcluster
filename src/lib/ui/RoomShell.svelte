@@ -26,8 +26,10 @@
 	 * yet. Whichever way that comes out, the room or what would open it fades
 	 * in where the bones stood.
 	 *
-	 * The way out of the room is not here: it is in the site's bar, in the
-	 * same place on every page (src/lib/ui/Header.svelte).
+	 * The way out of the room is not here: it is among the site's tools, in
+	 * the same corner on every page (src/lib/ui/Header.svelte). They float
+	 * over the top of the paper, which runs up under them to the top of the
+	 * window.
 	 *
 	 * A room inside a room (`sub`) has its own name, line and colour, and
 	 * lets in whoever its room lets in.
@@ -136,23 +138,27 @@
 </div>
 
 <style>
+	/* The whole window: the page is pulled up under the strip the site's tools stand in. */
 	.room {
 		container-type: inline-size;
-		min-height: calc(100dvh - var(--bar-h));
+		min-height: 100dvh;
+		margin-top: calc(var(--bar-h) * -1);
 	}
 
 	.paper {
 		/* As many whole cells as fit, up to 28. */
 		--w: round(down, min(100cqw - 2 * var(--page-edge), var(--cell) * 28), var(--cell));
-		min-height: calc(100dvh - var(--bar-h));
-		padding-top: var(--inset-top);
+		/* Where the sheet starts: under the site's tools, and under a phone's status bar. */
+		--head: calc(var(--bar-h) + var(--inset-top));
+		min-height: 100dvh;
+		padding-top: var(--head);
 		padding-bottom: calc(var(--cell) * 2 + var(--dock-space));
 		background-color: var(--bg-primary);
 		background-image:
 			linear-gradient(var(--grid-line) 1px, transparent 1px),
 			linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
 		background-size: var(--cell) var(--cell);
-		background-position: calc((100cqw - var(--w)) / 2) calc(var(--inset-top) - 1px);
+		background-position: calc((100cqw - var(--w)) / 2) calc(var(--head) - 1px);
 	}
 
 	.sheet {
