@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Score } from '#lib/data/types.ts';
-import { bestFor, GAMES, leaderboard } from './board.ts';
+import { bestFor, GAME_IDS, GAMES, leaderboard, standings } from './board.ts';
 
 const score = (id: string, game: Score['game'], who: string, value: number, at = 0): Score => ({
 	id,
@@ -36,6 +36,80 @@ describe('leaderboard', () => {
 	it('stops at the limit', () => {
 		expect(leaderboard(scores, 'circle', 1)).toHaveLength(1);
 	});
+
+	it('counts only scores made since a time, when given one', () => {
+		const dated = [
+			score('old', 'circle', 'a', 99, 100),
+			score('new', 'circle', 'a', 70, 900),
+			score('b', 'circle', 'b', 80, 950)
+		];
+		expect(leaderboard(dated, 'circle').map((s) => s.id)).toEqual(['old', 'b']);
+		expect(leaderboard(dated, 'circle', 10, 500).map((s) => s.id)).toEqual(['b', 'new']);
+		expect(leaderboard(dated, 'circle', 10, 1000)).toEqual([]);
+	});
+});
+
+describe('standings', () => {
+	const scores = [
+		// circle: c, a, b
+		score('1', 'circle', 'a', 90),
+		score('2', 'circle', 'b', 80),
+		score('3', 'circle', 'c', 95),
+		// reaction: a, c, b
+		score('4', 'reaction', 'a', 200),
+		score('5', 'reaction', 'b', 300),
+		score('6', 'reaction', 'c', 250),
+		// seconds: a, d
+		score('7', 'seconds', 'a', 40),
+		score('8', 'seconds', 'd', 900)
+	];
+
+	it('gives the top three on each board first, second and third, and ranks by them', () => {
+		const table = standings(scores);
+		expect(table.map((row) => [row.by.id, row.medals, row.played])).toEqual([
+			['a', [2, 1, 0], 3],
+			['c', [1, 1, 0], 2],
+			['d', [0, 1, 0], 1],
+			['b', [0, 0, 2], 2]
+		]);
+	});
+
+	it('keeps players with no medals, after those with them', () => {
+		const crowd = ['p', 'q', 'r', 's'].map((who, i) => score(who, 'circle', who, 90 - i));
+		expect(standings(crowd).map((row) => [row.by.id, row.medals])).toEqual([
+			['p', [1, 0, 0]],
+			['q', [0, 1, 0]],
+			['r', [0, 0, 1]],
+			['s', [0, 0, 0]]
+		]);
+	});
+
+	it('puts more games played ahead, medals being equal', () => {
+		const crowd = [
+			...['p', 'q', 'r'].map((who, i) => score(`c${who}`, 'circle', who, 90 - i)),
+			...['p', 'q', 'r'].map((who, i) => score(`r${who}`, 'reaction', who, 200 + i)),
+			score('s1', 'circle', 's', 10),
+			score('s2', 'reaction', 's', 900),
+			score('s3', 'numbers', 'z', 1),
+			score('s4', 'numbers', 'y', 1),
+			score('s5', 'numbers', 'x', 1),
+			score('s6', 'numbers', 's', 1)
+		];
+		const last = standings(crowd).at(-1)!;
+		expect(last.by.id).toBe('s');
+		expect(last.medals).toEqual([0, 0, 0]);
+		expect(last.played).toBe(3);
+	});
+
+	it('counts the same stretch of time as the boards', () => {
+		const dated = [score('old', 'circle', 'a', 99, 100), score('new', 'circle', 'b', 50, 900)];
+		expect(standings(dated, 500).map((row) => row.by.id)).toEqual(['b']);
+	});
+
+	it('stops at the limit, and is empty with no scores', () => {
+		expect(standings(scores, 0, 2)).toHaveLength(2);
+		expect(standings([])).toEqual([]);
+	});
 });
 
 describe('bestFor', () => {
@@ -51,5 +125,14 @@ describe('GAMES', () => {
 	it('shows each score in its own unit', () => {
 		expect(GAMES.circle.show(91.234)).toBe('91.2%');
 		expect(GAMES.reaction.show(243.6)).toBe('244 ms');
+		expect(GAMES.seconds.show(37)).toBe('37 ms off');
+		expect(GAMES.seconds.show(1234)).toBe('1.23 s off');
+		expect(GAMES.numbers.show(1)).toBe('1 digit');
+		expect(GAMES.numbers.show(9)).toBe('9 digits');
+		expect(GAMES.targets.show(412.4)).toBe('412 ms');
+	});
+
+	it('has a page under the Arcade for each game, named for it', () => {
+		for (const id of GAME_IDS) expect(GAMES[id].path).toBe(`/arcade/${id}`);
 	});
 });

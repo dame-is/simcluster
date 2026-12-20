@@ -136,7 +136,8 @@ export const ROOMS: Room[] = [
 		id: 'arcade',
 		name: 'Arcade',
 		path: '/arcade',
-		blurb: 'Small games with a scoreboard. Draw a perfect circle. Test your reactions.',
+		blurb:
+			'Small games with scoreboards. Draw a circle, test your reactions, count ten seconds, remember a number, hit some targets.',
 		doing: 'playing',
 		color: 'var(--room-arcade)',
 		on: 'var(--on-room-arcade)',
