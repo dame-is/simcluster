@@ -15,7 +15,13 @@
 		beat: 'M5 2.5h6v3.5a3 3 0 0 1-6 0zM5 4H2.5c0 2 1 3 2.6 3.1M11 4h2.5c0 2-1 3-2.6 3.1M8 9v2.5M5.5 13.5h5',
 		thread: 'M3 4h10M3 8h10M3 12h6',
 		lab: 'M6 2.5v4L2.8 12a1 1 0 0 0 .9 1.5h8.6a1 1 0 0 0 .9-1.5L10 6.5v-4M5 2.5h6',
-		announcement: 'M2.5 6.5v3h2l5 3v-9l-5 3zM12 5.5a3.5 3.5 0 0 1 0 5'
+		announcement: 'M2.5 6.5v3h2l5 3v-9l-5 3zM12 5.5a3.5 3.5 0 0 1 0 5',
+		post: 'M3.5 2.5h6l3 3v8h-9zM9.5 2.5v3h3M5.5 8.5h5M5.5 11h3',
+		pack: 'M2.5 5.5h11v8h-11zM5.5 5.5v-2h5v2M2.5 8.5h11',
+		verified: 'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM5.6 8.1l1.7 1.7 3.1-3.5',
+		unverified: 'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM6 6l4 4M10 6l-4 4',
+		contact:
+			'M3 2.5h10v11H3zM8 8.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM5 12c.4-1.4 1.5-2.2 3-2.2s2.6.8 3 2.2'
 	};
 
 	/** Which mark a kind wears. */
@@ -39,7 +45,14 @@
 		'question-up': 'question',
 		beat: 'beat',
 		thread: 'thread',
-		announcement: 'announcement'
+		announcement: 'announcement',
+		'like-via-repost': 'like',
+		'repost-via-repost': 'repost',
+		'subscribed-post': 'post',
+		'starterpack-joined': 'pack',
+		verified: 'verified',
+		unverified: 'unverified',
+		'contact-match': 'contact'
 	};
 </script>
 
@@ -56,7 +69,9 @@
 	 * One notification: who did what, to what, and when. The whole row goes
 	 * to where it happened. New ones (dated after the list was last looked
 	 * at) are tinted and dotted. An announcement is drawn whole, as a note
-	 * pinned up, rather than as a line.
+	 * pinned up, rather than as a line. One from Bluesky says whether it is
+	 * from the cluster: if so it wears the Feed's ink and a simcluster tag,
+	 * and if not it is drawn quieter, with no ink.
 	 */
 	let {
 		note,
@@ -78,6 +93,8 @@
 		return to.startsWith('https://bsky.app/') ? client.link(to) : to;
 	});
 	const external = $derived(!!href && /^https?:\/\//.test(href));
+	/** From Bluesky, and from someone outside the cluster. */
+	const elsewhere = $derived(note.source === 'bluesky' && !note.cluster);
 	const room = $derived(ROOMS.find((r) => r.id === note.room));
 	const where = $derived(
 		note.source === 'bluesky'
@@ -133,6 +150,7 @@
 		this={href ? 'a' : 'div'}
 		class="note"
 		data-fresh={fresh || undefined}
+		data-elsewhere={elsewhere || undefined}
 		style:--room={room?.color}
 		{href}
 		target={external ? '_blank' : undefined}
@@ -172,8 +190,11 @@
 				<span class="quote">{note.quote}</span>
 			{/if}
 			<span class="meta mono">
-				{#if room || note.source === 'bluesky'}<i class="swatch" aria-hidden="true"></i>{/if}
+				{#if room}<i class="swatch" aria-hidden="true"></i>{/if}
 				{where}
+				{#if note.source === 'bluesky' && note.cluster}
+					<span class="tag">simcluster</span>
+				{/if}
 				<span aria-hidden="true">·</span>
 				<time datetime={new Date(note.at).toISOString()} title={stamp}>{when}</time>
 			</span>
@@ -317,6 +338,42 @@
 		height: 8px;
 		background: var(--room, var(--text-tertiary));
 		border-radius: 2px;
+	}
+
+	/* Bluesky from the cluster says so. */
+	.tag {
+		padding: 1px 6px;
+		font-weight: 600;
+		line-height: 1.4;
+		color: var(--accent-soft-fg);
+		background: var(--bg-elevated);
+		border: 1px solid var(--accent-soft-border);
+		border-radius: 999px;
+	}
+
+	/*
+	 * Bluesky from outside the cluster is there, but steps back: quieter
+	 * words, and when it is new, the dot without the tint.
+	 */
+	.note[data-elsewhere][data-fresh] {
+		background: none;
+		border-color: transparent;
+	}
+
+	a.note[data-elsewhere][data-fresh]:hover {
+		background: var(--bg-secondary);
+	}
+
+	.note[data-elsewhere] .line {
+		color: var(--text-secondary);
+	}
+
+	.note[data-elsewhere] .line strong {
+		font-weight: 600;
+	}
+
+	.note[data-elsewhere] .face {
+		opacity: 0.8;
 	}
 
 	.dot {

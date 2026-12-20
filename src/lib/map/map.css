@@ -114,7 +114,21 @@
 	white-space: nowrap;
 }
 
-/* The way to Crossings, beside the status line. */
+/* The key and, after it, the way to Crossings. The key gives way first:
+   it scrolls sideways where the row is short. */
+.nx-key-row {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	min-width: 0;
+}
+
+.nx-key-row .nx-keys {
+	flex: 0 1 auto;
+	min-width: 0;
+}
+
+/* The way to Crossings, after the key. */
 .nx-link {
 	flex: none;
 	font-size: 0.86rem;
@@ -125,6 +139,122 @@
 
 .nx-link:hover {
 	color: var(--text-primary);
+}
+
+/* On the live layer, in place of the status line: a mark that says whether
+   it is listening, the word, and how many members are active now. It opens
+   .nx-live-pop. The mark has a shape for each state as well as a colour,
+   since the site's status colours are close to some palettes' community
+   colours: a filled dot while listening (it beats, as the Feed's does), a
+   hollow ring while connecting or failing, two bars while paused. */
+.pill.nx-live-button {
+	flex: none;
+	min-height: 26px;
+	padding: 3px 9px 3px 8px;
+	color: var(--text-primary);
+	cursor: pointer;
+	background: var(--bg-elevated);
+}
+
+.pill.nx-live-button:hover {
+	border-color: var(--border-strong);
+}
+
+.nx-live-button i,
+.nx-live-line i {
+	flex: none;
+	width: 8px;
+	height: 8px;
+	background: var(--status-live);
+	border-radius: 50%;
+}
+
+.nx-live-button[data-state='live'] i {
+	animation: nx-live-beat 2.4s var(--ease-soft) infinite;
+}
+
+:is(.nx-live-button, .nx-live-line):is([data-state='connecting'], [data-state='trouble']) i {
+	color: var(--text-faint);
+	background: none;
+	box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
+:is(.nx-live-button, .nx-live-line)[data-state='trouble'] i {
+	color: var(--danger);
+}
+
+:is(.nx-live-button, .nx-live-line):is([data-state='paused'], [data-state='off']) i {
+	width: 7px;
+	color: var(--text-faint);
+	background: linear-gradient(
+		to right,
+		currentColor 0 2.5px,
+		transparent 2.5px 4.5px,
+		currentColor 4.5px
+	);
+	border-radius: 1px;
+}
+
+/* A stale count is greyed, as in the panel. */
+.nx-live-button[data-state='stale'] .nx-live-n {
+	color: var(--text-tertiary);
+}
+
+.nx-live-n {
+	color: var(--text-secondary);
+}
+
+@keyframes nx-live-beat {
+	0%,
+	100% {
+		box-shadow: 0 0 0 0 color-mix(in srgb, var(--status-live) 50%, transparent);
+	}
+
+	50% {
+		box-shadow: 0 0 0 5px transparent;
+	}
+}
+
+/* The box the button opens, hung under it (MapLiveButton.svelte sets where). */
+.nx-live-pop {
+	position: fixed;
+	inset: var(--y, 56px) auto auto var(--x, 16px);
+	width: var(--w, 300px);
+	margin: 0;
+	padding: 14px 16px;
+	color: var(--text-primary);
+	background: var(--bg-elevated);
+	border: var(--edge) solid var(--border-strong);
+	border-radius: var(--radius-card);
+	box-shadow: var(--shadow-pop);
+}
+
+.nx-live-pop:popover-open {
+	display: grid;
+	gap: 8px;
+}
+
+.nx-live-pop p {
+	margin: 0;
+}
+
+.nx-live-line {
+	display: flex;
+	gap: 8px;
+	align-items: baseline;
+	font-size: calc(0.86rem * var(--mono-scale));
+	color: var(--text-secondary);
+}
+
+.nx-live-line i {
+	transform: translateY(-1px);
+}
+
+.nx-live-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	padding-top: 4px;
 }
 
 .nx-keys {
@@ -602,6 +732,7 @@
 }
 
 /* ─── The blocks layer ───
+   (And the day layer, which draws its arrows the same way.)
    Counted by community, never by account: no account's lines or names, and
    an arrow from one community's middle to another's where the one blocks
    the other out of proportion, thicker the more it does. It takes the
@@ -613,7 +744,7 @@
    panel's marks do (.nx-way). Colour on this layer always means a
    community: the grid of who blocks whom is shaded in a neutral ink. */
 
-.nx-canvas[data-layer='blocks'] .nx-dots circle:not([data-dim]) {
+.nx-canvas[data-layer='groups'] .nx-dots circle:not([data-dim]) {
 	opacity: 0.66;
 }
 
@@ -795,6 +926,176 @@
 
 .nx-heat-tick:last-of-type {
 	transform: translateX(-100%);
+}
+
+/* ─── The day layer ───
+   Drawn like the blocks layer (data-layer='groups' on the canvas): arrows
+   between communities, wider for a larger share of one day's interactions.
+   In the panel, the days there are counts for, as a row of bars to pick
+   from, the newest at the end. */
+
+.nx-days {
+	display: flex;
+	gap: 3px;
+	align-items: stretch;
+	height: 72px;
+	margin: 0 -2px;
+	overflow-x: auto;
+}
+
+.nx-day {
+	display: flex;
+	flex: 1 0 30px;
+	flex-direction: column;
+	justify-content: flex-end;
+	gap: 4px;
+	min-width: 30px;
+	padding: 2px 2px 0;
+	font: inherit;
+	font-size: 0.7rem;
+	color: var(--text-tertiary);
+	background: none;
+	border: 0;
+	border-radius: var(--radius-control);
+	cursor: pointer;
+}
+
+.nx-day:hover {
+	color: var(--text-primary);
+	background: var(--bg-tertiary);
+}
+
+.nx-day:focus-visible {
+	outline: 2px solid var(--text-primary);
+	outline-offset: 1px;
+}
+
+.nx-day-bar {
+	display: block;
+	width: 100%;
+	height: var(--nx-day-h, 0%);
+	min-height: 2px;
+	border-radius: 2px 2px 0 0;
+	background: color-mix(in oklab, var(--text-secondary) 45%, var(--bg-elevated));
+}
+
+.nx-day-name {
+	white-space: nowrap;
+}
+
+.nx-day[aria-pressed='true'] {
+	font-weight: 600;
+	color: var(--text-primary);
+}
+
+.nx-day[aria-pressed='true'] .nx-day-bar {
+	background: var(--text-primary);
+}
+
+/* ─── The live layer ───
+   Each interaction heard is an arc from the dot that made it to the dot it
+   is about, with a ring round the second. It draws itself in, holds, and
+   fades over the six seconds the explorer keeps it (MARK_MS in live.ts).
+   With reduced motion it neither draws in nor fades: it is there, still,
+   until it is let go. (The site's own rule would cut the fade to nothing
+   and hide the mark at once, so the animation is taken off here.) */
+
+.nx-mark {
+	animation: nx-mark-fade 6s ease-in forwards;
+}
+
+.nx-mark-edge,
+.nx-mark-line,
+.nx-mark-end {
+	fill: none;
+	stroke: var(--nx-mark-color, var(--text-primary));
+	stroke-linecap: round;
+}
+
+/* An edge of the paper under the arc, so it stands clear of dots its own colour. */
+.nx-mark-edge {
+	stroke: var(--bg-primary);
+	stroke-width: calc(6 * var(--nx-px));
+	stroke-opacity: 0.85;
+}
+
+.nx-mark-edge,
+.nx-mark-line {
+	stroke-dasharray: 1;
+	animation: nx-mark-draw 0.45s ease-out;
+}
+
+.nx-mark-line {
+	stroke-width: calc(2.6 * var(--nx-px));
+}
+
+.nx-mark-end {
+	stroke-width: calc(2 * var(--nx-px));
+}
+
+@keyframes nx-mark-draw {
+	from {
+		stroke-dashoffset: 1;
+	}
+
+	to {
+		stroke-dashoffset: 0;
+	}
+}
+
+@keyframes nx-mark-fade {
+	0%,
+	55% {
+		opacity: 1;
+	}
+
+	to {
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.nx-mark,
+	.nx-mark-edge,
+	.nx-mark-line {
+		animation: none;
+	}
+}
+
+/* Paused, the marks on the map hold still, whole, until the listening goes on. */
+[data-live-paused] :is(.nx-mark, .nx-mark-edge, .nx-mark-line) {
+	animation: none;
+}
+
+/* How many members are active now, large, and greyed when stale (the panel says why). */
+.nx-pulse {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	margin: 0 0 10px;
+	font-size: 0.86rem;
+	color: var(--text-secondary);
+}
+
+.nx-pulse-n {
+	font-size: calc(1.6rem * var(--mono-scale));
+	font-weight: 600;
+	color: var(--text-primary);
+}
+
+.nx-pulse[data-stale] .nx-pulse-n {
+	color: var(--text-tertiary);
+}
+
+.nx-stale {
+	margin-top: 0;
+}
+
+/* The latest heard: the face is the colour of the account that made it. */
+.nx-heard-face {
+	width: 12px;
+	height: 12px;
+	border: 0;
 }
 
 /* ─── The interaction layers ───
@@ -1684,12 +1985,22 @@ button.nx-row[aria-pressed='true'] .nx-row-bar {
 		gap: 2px 8px;
 	}
 
+	.nx-title {
+		flex: 1 1 auto;
+	}
+
 	.nx-title h1 {
 		margin-right: 0;
 	}
 
 	.nx-keys {
 		display: none;
+	}
+
+	/* With the key gone, the row holds only the way to Crossings, at the far end, and the line beside the name gives way to it. */
+	.nx-key-row {
+		flex: none;
+		margin-left: auto;
 	}
 
 	/* The tools, in the strip on the site's dock or at the map's own foot:

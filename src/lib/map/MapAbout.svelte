@@ -4,7 +4,8 @@
   Copyright (C) dame. MIT here (see LICENSE); GPL-3.0-or-later in aturi.
 
   What the map is drawn from, in a dialog: what the sample shows, the blocks
-  and interactions in it, and how each part of it was gathered. In the tool these sat under
+  and interactions in it, the day layer read from the cluster's database,
+  and how each part of it was gathered. In the tool these sat under
   the map; the Map room has no page under its map, so they open over it.
 -->
 <script lang="ts" module>
@@ -53,6 +54,8 @@
 
 	const onBlocks = $derived(layer === 'blocks');
 	const onTies = $derived(tieLayerOf(layer) !== null);
+	const onDays = $derived(layer === 'day');
+	const onLive = $derived(layer === 'live');
 
 	const titleId = $props.id();
 
@@ -212,6 +215,56 @@
 					</p>
 				</section>
 			{/if}
+
+			<section class="nx-dialog-part">
+				<header>
+					<h3>Day by day</h3>
+					<span class="mono">From the cluster’s database</span>
+				</header>
+				<p>
+					The day layer, in the Layer menu, is read live from a database that a program on a server
+					keeps up to date from Bluesky’s Jetstream: every record the cluster’s accounts make,
+					rolled up each UTC day into counts from community to community. It draws arrows for one
+					day’s replies, quotes, mentions, reposts, likes, follows or blocks, or for every kind but
+					blocks weighed the same. Like the blocks layer it counts communities and never one
+					account. Its communities are the broad ones of the map with every account, as they were
+					when the graph above was read; members who joined since are counted but not drawn.
+				</p>
+				<p>
+					<button
+						type="button"
+						class="btn"
+						data-size="small"
+						onclick={() => switchLayer(onDays ? '' : 'day')}
+					>
+						{onDays ? `Back to ${sample.link.many} on the map` : 'Show a day on the map'}
+					</button>
+				</p>
+			</section>
+
+			<section class="nx-dialog-part">
+				<header>
+					<h3>As it happens</h3>
+					<span class="mono">From Jetstream, in your browser</span>
+				</header>
+				<p>
+					The live layer listens to Jetstream from this page and draws a short line each time one
+					account on the map replies to, quotes, mentions, reposts, likes or follows another. Blocks
+					are left out. Nothing is kept after you leave, and it stops while the page is out of
+					sight. The Live button beside the room’s name pauses it. Beside it, the cluster’s database
+					says how many members made any record in the last 30 minutes, asked again each minute.
+				</p>
+				<p>
+					<button
+						type="button"
+						class="btn"
+						data-size="small"
+						onclick={() => switchLayer(onLive ? '' : 'live')}
+					>
+						{onLive ? `Back to ${sample.link.many} on the map` : 'Listen as it happens'}
+					</button>
+				</p>
+			</section>
 
 			{#if sample.notes.length > 0}
 				<section class="nx-dialog-part">

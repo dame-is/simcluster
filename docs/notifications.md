@@ -4,9 +4,20 @@ A bell among the site's tools, beside the theme button, opens a panel of the lat
 
 - **Announcements**, written on the site by its announcers, for everyone, signed in or not.
 - **The rooms**, for members: what happened in the group's rooms that is about them, and what is new.
-- **Bluesky**, for anyone signed in who allows it: their Bluesky notifications, but only those from accounts in the cluster.
+- **Bluesky**, for anyone signed in who allows it: all their Bluesky notifications, with those from accounts in the cluster marked.
 
-The bell shows for anyone signed in, and for a visitor only while there is an announcement. A number on it counts what is new since the list was last opened.
+The bell shows for anyone signed in, and for a visitor only while there is an announcement. A number on it counts what is new since the list was last opened, of what is the simcluster's: announcements, what is about you in the rooms, and Bluesky notifications from the cluster. Bluesky notifications from anyone else, and news from around the group, are listed without adding to it.
+
+### Filters
+
+Above the list, in the panel and on the page, four buttons narrow it:
+
+- **All**: everything.
+- **simcluster**: the rooms, announcements, and Bluesky notifications from people in the cluster.
+- **Bluesky**: every Bluesky notification, from the cluster or not.
+- **Announcements**: only those.
+
+The panel and the page share the choice, and the browser remembers it (`simcluster:notifications-filter` in `localStorage`). Someone signed out has only announcements, so the buttons aren't shown to them.
 
 ## Announcements
 
@@ -65,7 +76,11 @@ Votes needed a time for this, so the records code now keeps when each vote and L
 
 ### What it shows
 
-Likes, reposts, follows, replies, mentions and quotes, from accounts in the Directory (the saved list of 537 accounts) or in the group's member list. Everything else Bluesky has for the person stays in their Bluesky app. Likes and reposts of one post on one day are gathered into one, and so are the day's follows. A reply, mention or quote shows on its own, with its words, and opens in the Feed. A follow opens the account's Directory page, or its Bluesky profile if it isn't in the Directory.
+Every kind of notification Bluesky's lexicon names: likes, reposts, follows, replies, mentions, quotes, likes and reposts of the person's reposts, posts from accounts they subscribed to, people joining through their starter pack, verification given or taken back, and contact matches. A kind Bluesky adds later is left out until the site learns it.
+
+Each is marked by whether whoever did it is in the cluster: an account in the Directory (the saved list of 537 accounts) or in the group's member list. Those from the cluster wear the Feed's ink and a small "simcluster" tag, and count on the bell. The rest are drawn quieter, with no ink, and when they are new they get the dot without the tint.
+
+Likes and reposts of one post on one day are gathered into one, as Bluesky does, and so are the day's follows. Those from the cluster and those from elsewhere are gathered apart, so a post liked by two people in the cluster and ten others shows as two lines, one of each. A reply, mention, quote or subscribed post shows on its own, with its words, and opens in the Feed, which can show any post. A follow and the other kinds about an account open the account's Directory page, or its Bluesky profile if it isn't in the Directory. Several follows from outside the cluster on one day open nothing, since there is no one page for them.
 
 ### The permission
 
@@ -73,15 +88,19 @@ Reading them needs `NOTIFY_SCOPES`: `rpc:app.bsky.notification.listNotifications
 
 ### Reading
 
-The browser calls `app.bsky.notification.listNotifications` through the person's server with the `atproto-proxy` header, asking only for the six reasons above. The first read takes up to four pages of 100; after that it reads one page every minute while the tab is in front. It keeps up to 400, from the last 30 days. For likes and reposts it reads the person's own posts that they are about (`app.bsky.feed.getPosts`, 25 at a time), to show a line of each.
+The browser calls `app.bsky.notification.listNotifications` through the person's server with the `atproto-proxy` header, asking for the kinds above. The first read takes up to four pages of 100; after that it reads one page every minute while the tab is in front. It keeps up to 400, from the last 30 days. For someone with many notifications that can be less than 30 days. For likes and reposts it reads the posts they are about (`app.bsky.feed.getPosts`, 25 at a time), to show a line of each.
 
-The site never calls `app.bsky.notification.updateSeen`, so reading notifications here leaves the unread count in the person's Bluesky app as it was.
+### Nothing is marked as read on Bluesky
+
+The site never calls `app.bsky.notification.updateSeen`, the method that moves what Bluesky counts as read, and the permission it asks for wouldn't let it: that covers `listNotifications` and nothing else. So reading notifications here, from the cluster or not, leaves the unread count in the person's Bluesky app as it was.
+
+It goes the other way, read only. Each answer says how far the person has read in their Bluesky app (`seenAt`), and a Bluesky notification from before that isn't new here and doesn't count on the bell. Something already seen in the Bluesky app isn't counted twice.
 
 If the server answers that the sign-in lacks the permission, or with 401 or 403, the site counts it as not allowed and offers it again.
 
 ## What has been read
 
-How far the list has been read is one time: the newest notification shown when the panel or the page was last open. Anything dated after it is new. Opening the panel or the page moves it on, and so does anything that arrives while either is open. What was new when it opened keeps its dot until it is opened again.
+How far the list has been read is one time: the newest notification shown when the panel or the page was last open. Anything dated after it is new, except a Bluesky notification from before the person's `seenAt` in their Bluesky app (above). Opening the panel or the page moves it on, and so does anything that arrives while either is open. What was new when it opened keeps its dot until it is opened again.
 
 It is kept in the browser's `localStorage` (`simcluster:notifications-seen`, and one key per account), and for someone signed in also in their settings space, as `notificationsSeen` on the `net.simcluster.preferences` record ([docs/atproto.md](atproto.md#settings)). So reading on one device clears the bell on the others at their next read of the settings. It only moves forward: when two devices disagree, the later time wins.
 
@@ -90,10 +109,13 @@ It is kept in the browser's `localStorage` (`simcluster:notifications-seen`, and
 None of this has been tried with a real account. In particular, these have not been seen against a real server:
 
 - whether a server grants the announcing and Bluesky permissions when asked partway through a session, and what its refusal looks like (the site takes a missing-scope answer, or any 401 or 403, as one)
-- whether Bluesky's AppView honours the `reasons` filter as the lexicon describes; if it doesn't, the site drops the other reasons itself, but fewer of a page's 100 would be from the cluster
+- whether Bluesky's AppView honours the `reasons` filter as the lexicon describes; since the site now asks for every kind the lexicon names, the filter only keeps out kinds added later, which the site drops itself anyway
+- what the newer kinds (likes and reposts of reposts, subscribed posts, starter pack joins, verification, contact matches) look like in a real answer; they were read from the lexicon and written to match it, and the wording for contact matches in particular is a guess at what Bluesky means by it
 - what an announcer's server answers for `listRecords` on a collection it hasn't seen before
 
-What was tried: unit tests for building notifications from the rooms (`group.test.ts`), for reading announcements and Bluesky's answer (`sources.test.ts`), for the new permissions (`src/lib/atproto/scope.test.ts`) and for keeping `notificationsSeen` (`src/lib/settings/prefs.test.ts`). The bell, the panel and the page were looked at in Chromium, wide and as a phone, light and dark, signed out, with an announcer's DID document and server stood in for. That covered an announcement showing, one past its `until` left out, the count clearing once the panel had been opened and staying clear after a reload, and no bell when nothing is announced. The member view, the Bluesky list and the announcement form have not been seen with real data, since nobody could sign in from where this was built.
+What was tried: unit tests for building notifications from the rooms (`group.test.ts`), for reading announcements and Bluesky's answer (`sources.test.ts`), for the new permissions (`src/lib/atproto/scope.test.ts`) and for keeping `notificationsSeen` (`src/lib/settings/prefs.test.ts`). The bell, the panel and the page were looked at in Chromium, wide and as a phone, light and dark, signed out, with an announcer's DID document and server stood in for. That covered an announcement showing, one past its `until` left out, the count clearing once the panel had been opened and staying clear after a reload, and no bell when nothing is announced.
+
+The Bluesky list and the filters were looked at with a stand-in session planted in the page, whose server answered with made-up notifications from two Directory accounts and two strangers. That covered the cluster's marked and the rest quieter, the bell counting only the two new ones from the cluster (and not one from before the stand-in's `seenAt`), the simcluster filter leaving out the strangers, and the Bluesky filter on the page. The member view and the announcement form have not been seen with real data, since nobody could sign in from where this was built.
 
 ## Files
 
@@ -103,11 +125,12 @@ src/lib/notifications/
   notes.ts                     what a notification is; counting what is new (pure)
   group.ts                     notifications from the rooms (pure, tested)
   announcements.ts             reading and making announcements (pure, tested)
-  bluesky.ts                   reading Bluesky's notifications, narrowed to the cluster (pure, tested)
+  bluesky.ts                   reading Bluesky's notifications, marking the cluster's (pure, tested)
   seen.svelte.ts               how far the list has been read, in this browser
   notifications.svelte.ts      everything together: reading, polling, posting, marking read
   NoteRow.svelte               one notification
   NoteList.svelte              the list, as the panel and the page show it
+  NoteFilter.svelte            All, simcluster, Bluesky, Announcements
 src/lib/ui/Header.svelte       the bell and its panel
 src/routes/notifications/      the page, and the announcement form
 ```

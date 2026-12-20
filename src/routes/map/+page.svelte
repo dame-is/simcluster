@@ -5,7 +5,7 @@
   while the address ends in `#graph`.
 
   The address holds what is being looked at (`?view=`, `?layer=`, `?split=`,
-  `?account=`, `?with=`), so a link reopens it, and picking on the map
+  `?account=`, `?with=`, and on the day layer `?day=` and `?kind=`), so a link reopens it, and picking on the map
   replaces the address rather than adding to it, so Back never has to walk
   through every dot that was clicked (src/lib/map/open.ts).
 
@@ -129,6 +129,8 @@
 							split={query.split}
 							account={query.account}
 							other={query.with}
+							day={query.day}
+							kind={query.kind}
 							{prefs}
 							onPrefs={(next) => (prefs = next)}
 							{full}
