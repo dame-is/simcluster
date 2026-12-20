@@ -47,13 +47,13 @@
 		untrack(() => void store.connect(session, member));
 	});
 
-	// The shared rooms hear where this tab is, and look for news more often in the chat.
+	// The shared rooms hear where this tab is, and look for news more often in the chat and at the whiteboard.
 	$effect(() => {
 		const shared = store.shared;
 		const place = presence.place;
 		untrack(() => {
 			shared?.go(place);
-			shared?.quicken(place === 'chat');
+			shared?.quicken(place === 'chat' || place === 'whiteboard');
 		});
 	});
 </script>

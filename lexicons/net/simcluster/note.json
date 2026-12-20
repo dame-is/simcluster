@@ -1,0 +1,49 @@
+{
+	"lexicon": 1,
+	"id": "net.simcluster.note",
+	"defs": {
+		"main": {
+			"type": "record",
+			"key": "tid",
+			"description": "A sticky note on the whiteboard. Whoever wrote it can move it, change it or take it down.",
+			"record": {
+				"type": "object",
+				"required": ["text", "x", "y", "createdAt"],
+				"properties": {
+					"text": {
+						"type": "string",
+						"maxLength": 2000,
+						"maxGraphemes": 200
+					},
+					"x": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 6000,
+						"description": "Where its top left corner is, in board units from the board's left edge. A note is 240 units square."
+					},
+					"y": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 4000,
+						"description": "Where its top left corner is, in board units from the board's top edge."
+					},
+					"color": {
+						"type": "string",
+						"maxLength": 32,
+						"knownValues": ["data-1", "data-2", "data-3", "data-4"],
+						"description": "Which of the palette's four drawing inks tints the note. Each person sees it in the palette they have chosen."
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "datetime"
+					},
+					"updatedAt": {
+						"type": "string",
+						"format": "datetime",
+						"description": "When it was last moved or changed. A note moved or changed later sits over one moved or changed earlier."
+					}
+				}
+			}
+		}
+	}
+}
