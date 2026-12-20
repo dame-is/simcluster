@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -6,13 +7,18 @@
 	import { store } from '#lib/data/store.svelte.ts';
 	import { count, timeAgo } from '#lib/data/text.ts';
 	import type { Author } from '#lib/data/types.ts';
+	import MentionField from '#lib/forum/MentionField.svelte';
+	import ReplyTree from '#lib/forum/ReplyTree.svelte';
+	import RichText from '#lib/forum/RichText.svelte';
+	import { allIds, anchorOf, idOfAnchor, pathTo, replyTree } from '#lib/forum/tree.ts';
+	import { forumUi } from '#lib/forum/ui.svelte.ts';
 	import { roomById } from '#lib/rooms.ts';
 	import BusyButton from '#lib/ui/BusyButton.svelte';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Compose, { bones as composeBones } from '#lib/ui/Compose.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fades } from '#lib/ui/fades.ts';
-	import { fresh, moved } from '#lib/ui/motion.ts';
+	import { fresh, moved, still } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
 
@@ -26,6 +32,8 @@
 			? store.db.replies.filter((reply) => reply.thread === open.id).sort((a, b) => a.at - b.at)
 			: []
 	);
+	// Each reply under the one it answers (src/lib/forum/tree.ts).
+	const tree = $derived(replyTree(replies));
 
 	// Threads by what happened last in them, newest first.
 	const threads = $derived(
@@ -60,9 +68,47 @@
 	const SHOWN = { voices: 6, others: 5 };
 	const others = $derived(threads.filter(({ thread }) => thread.id !== openId));
 
+	// The people in the thread, to list first when someone types @.
+	const first = $derived(voices.map((voice) => voice.by.id));
+
+	/* ── Folding ── */
+
+	const treeIds = $derived(allIds(tree));
+	const anyFolded = $derived(treeIds.some((id) => forumUi.collapsed.has(id)));
+
+	/** Fold every reply to the thread away, with what is under each; or, with any folded, open them all. */
+	function foldAll() {
+		if (anyFolded) for (const id of treeIds) forumUi.collapsed.delete(id);
+		else for (const node of tree) forumUi.collapsed.add(node.id);
+	}
+
+	/* ── A link to one reply (#reply-…), as notifications give ── */
+
+	const target = $derived(page.url.hash ? idOfAnchor(tree, page.url.hash) : null);
+	/** The thread and anchor last gone to, so a reply is only brought into view once. */
+	let reached = '';
+
+	// What it is under is opened, and it is brought into view: on arriving, and once the rooms are read.
+	$effect(() => {
+		const id = target;
+		const key = `${openId} ${page.url.hash}`;
+		if (!id || key === reached) return;
+		reached = key;
+		untrack(() => {
+			for (const above of pathTo(tree, id) ?? []) forumUi.collapsed.delete(above);
+			forumUi.collapsed.delete(id);
+		});
+		void tick().then(() =>
+			document
+				.getElementById(anchorOf(id))
+				?.scrollIntoView({ block: 'center', behavior: still() ? 'auto' : 'smooth' })
+		);
+	});
+
 	let title = $state('');
 	let body = $state('');
-	let answer = $state('');
+	/** What is written to the thread itself and not sent yet; replies to replies keep their own. */
+	const answer = $derived(open ? (forumUi.drafts.get(open.id) ?? '') : '');
 
 	function start(event: SubmitEvent) {
 		event.preventDefault();
@@ -81,7 +127,7 @@
 		const id = store.reply(open.id, answer);
 		if (!id) return;
 		sent = id;
-		answer = '';
+		forumUi.drafts.delete(open.id);
 	}
 </script>
 
@@ -166,33 +212,43 @@
 						<div class="by">
 							<Disc author={open.by} size={26} /><Byline by={open.by} at={open.at} />
 						</div>
-						<p class="text">{open.body}</p>
+						<RichText text={open.body} />
 					</article>
 
 					<!-- A reply that turns up while the thread is open opens its own space and is tinted for a
 					     moment, and the count rolls up to take it in. Going to another thread starts both
 					     again, so its replies are not new and its count is not a change. -->
 					{#key open.id}
-						<h3><Roll value={replies.length} /> {replies.length === 1 ? 'reply' : 'replies'}</h3>
-						{#each replies as r (r.id)}
-							<article class="card post" in:fresh>
-								<div class="by"><Disc author={r.by} size={26} /><Byline by={r.by} at={r.at} /></div>
-								<p class="text">{r.body}</p>
-							</article>
-						{/each}
+						<div class="replies-head">
+							<h3><Roll value={replies.length} /> {replies.length === 1 ? 'reply' : 'replies'}</h3>
+							{#if replies.length > 1}
+								<button
+									class="btn"
+									data-kind="quiet"
+									data-size="small"
+									type="button"
+									onclick={foldAll}
+								>
+									{anyFolded ? 'Expand all' : 'Collapse all'}
+								</button>
+							{/if}
+						</div>
+						<ReplyTree nodes={tree} thread={open.id} {first} {target} />
 					{/key}
 
 					<div class="card form">
 						{#if store.me}
 							<form onsubmit={reply}>
-								<label class="label" for="forum-reply">Reply as {store.me.name}</label>
-								<textarea
+								<label class="label" for="forum-reply">
+									Reply to the thread as {store.me.name}
+								</label>
+								<MentionField
 									id="forum-reply"
-									class="field"
-									rows="4"
-									maxlength="4000"
-									bind:value={answer}
-									required></textarea>
+									rows={4}
+									required
+									{first}
+									bind:value={() => answer, (v) => open && forumUi.drafts.set(open.id, v)}
+								/>
 								<BusyButton
 									label="Post reply"
 									doing="Posting"
@@ -299,13 +355,7 @@
 						</div>
 						<div>
 							<label class="label" for="forum-body">What is on your mind?</label>
-							<textarea
-								id="forum-body"
-								class="field"
-								rows="6"
-								maxlength="4000"
-								bind:value={body}
-								required></textarea>
+							<MentionField id="forum-body" rows={6} required bind:value={body} />
 						</div>
 						<button
 							class="btn"
@@ -407,13 +457,21 @@
 		gap: 10px;
 	}
 
-	.text {
-		overflow-wrap: anywhere;
-		white-space: pre-wrap;
+	/* The heading over the replies, in the bones; the real one sits in .replies-head. */
+	.thread > h3 {
+		margin-top: 8px;
 	}
 
-	h3 {
+	.replies-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
 		margin-top: 8px;
+	}
+
+	.replies-head .btn {
+		margin-right: -10px;
 	}
 
 	/* Beside an open thread: who is in it and where else to go. It stays in view down a long thread. */

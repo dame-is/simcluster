@@ -436,8 +436,9 @@ export class SharedRooms {
 		return this.#fire(make.thread(title, body));
 	}
 
-	reply(thread: string, body: string) {
-		return this.#fire(make.reply(thread, body));
+	/** A reply in a thread: to the thread, or to the reply in it with id `parent`. */
+	reply(thread: string, body: string, parent: string | null = null) {
+		return this.#fire(make.reply(thread, body, Date.now(), parent));
 	}
 
 	/** Add an experiment, with the member's own upvote on it once it is saved. */
