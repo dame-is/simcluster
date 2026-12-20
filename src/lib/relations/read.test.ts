@@ -1,0 +1,209 @@
+import { describe, expect, it } from 'vitest';
+import { SCOPES } from '#lib/atproto/config.ts';
+import { XrpcError } from '#lib/atproto/xrpc.ts';
+import {
+	blocked,
+	knownParts,
+	newRecord,
+	ownRecord,
+	readRelationships,
+	readViewer,
+	recordOf,
+	relationWords,
+	sayGraph
+} from './read.ts';
+
+const ME = 'did:plc:me';
+const THEM = 'did:plc:them';
+const follow = (repo: string, rkey = '3abc') => `at://${repo}/app.bsky.graph.follow/${rkey}`;
+const block = (repo: string, rkey = '3def') => `at://${repo}/app.bsky.graph.block/${rkey}`;
+
+describe('recordOf', () => {
+	it('takes a record address apart', () => {
+		expect(recordOf(follow(ME, '3lazy'))).toEqual({
+			repo: ME,
+			collection: 'app.bsky.graph.follow',
+			rkey: '3lazy'
+		});
+	});
+
+	it('refuses what is not one', () => {
+		expect(recordOf('https://bsky.app')).toBeNull();
+		expect(recordOf(`at://${ME}/app.bsky.graph.follow`)).toBeNull();
+		expect(recordOf(`at://${ME}/app.bsky.graph.follow/a/b`)).toBeNull();
+		expect(recordOf(42)).toBeNull();
+		expect(recordOf('pending')).toBeNull();
+	});
+});
+
+describe('readRelationships', () => {
+	it('reads each account Bluesky knows, and leaves out the rest', () => {
+		const found = readRelationships(
+			{
+				actor: ME,
+				relationships: [
+					{ $type: 'app.bsky.graph.defs#relationship', did: THEM, following: follow(ME) },
+					{ $type: 'app.bsky.graph.defs#relationship', did: 'did:plc:none' },
+					{ $type: 'app.bsky.graph.defs#notFoundActor', actor: 'did:plc:gone', notFound: true },
+					{
+						did: 'did:plc:blocks',
+						blockedBy: block('did:plc:blocks'),
+						followedBy: 'not a uri'
+					}
+				]
+			},
+			ME
+		);
+		expect([...found.keys()]).toEqual([THEM, 'did:plc:none', 'did:plc:blocks']);
+		expect(found.get(THEM)).toEqual({ following: follow(ME) });
+		expect(found.get('did:plc:none')).toEqual({});
+		expect(found.get('did:plc:blocks')).toEqual({ blockedBy: block('did:plc:blocks') });
+	});
+
+	it('ignores an answer about someone else', () => {
+		const answer = {
+			actor: 'did:plc:other',
+			relationships: [{ did: THEM, following: follow(ME) }]
+		};
+		expect(readRelationships(answer, ME).size).toBe(0);
+		expect(readRelationships(null, ME).size).toBe(0);
+	});
+});
+
+describe('readViewer', () => {
+	const profile = (viewer: unknown) => ({ did: THEM, handle: 'them.test', viewer });
+
+	it('reads the relation and who they know in common', () => {
+		const read = readViewer(
+			profile({
+				following: follow(ME),
+				blockingByList: { uri: 'at://did:plc:list/app.bsky.graph.listblock/3x', name: 'A list' },
+				knownFollowers: {
+					count: 7,
+					followers: [
+						{ did: 'did:plc:a', handle: 'a.test', displayName: '  Ada  ' },
+						{ did: 'did:plc:b', handle: 'b.test', avatar: 'javascript:alert(1)' },
+						{ handle: 'no-did.test' }
+					]
+				}
+			}),
+			THEM
+		);
+		expect(read?.relation).toEqual({
+			following: follow(ME),
+			blockingByList: 'at://did:plc:list/app.bsky.graph.listblock/3x'
+		});
+		expect(read?.known).toEqual({
+			count: 7,
+			followers: [
+				{ did: 'did:plc:a', handle: 'a.test', displayName: 'Ada', avatar: undefined },
+				{ did: 'did:plc:b', handle: 'b.test', displayName: undefined, avatar: undefined }
+			]
+		});
+	});
+
+	it('counts at least the people it names', () => {
+		const read = readViewer(
+			profile({
+				knownFollowers: { count: 'many', followers: [{ did: 'did:plc:a', handle: 'a' }] }
+			}),
+			THEM
+		);
+		expect(read?.known.count).toBe(1);
+	});
+
+	it('says nothing without a viewer, or about someone else', () => {
+		expect(readViewer({ did: THEM, handle: 'them.test' }, THEM)).toBeNull();
+		expect(readViewer(profile({}), 'did:plc:other')).toBeNull();
+	});
+});
+
+describe('newRecord', () => {
+	it('makes a follow and a block of the subject', () => {
+		const now = new Date('2026-12-20T10:00:00.000Z');
+		expect(newRecord('follow', THEM, now)).toEqual({
+			$type: 'app.bsky.graph.follow',
+			subject: THEM,
+			createdAt: '2026-12-20T10:00:00.000Z'
+		});
+		expect(newRecord('block', THEM, now).$type).toBe('app.bsky.graph.block');
+	});
+});
+
+describe('ownRecord', () => {
+	it('finds the person’s own follow or block to delete', () => {
+		expect(ownRecord({ following: follow(ME, '3k') }, 'follow', ME)?.rkey).toBe('3k');
+		expect(ownRecord({ blocking: block(ME, '3b') }, 'block', ME)?.rkey).toBe('3b');
+	});
+
+	it('will not touch a record that is not theirs, or not of that kind', () => {
+		expect(ownRecord({ following: follow(THEM) }, 'follow', ME)).toBeNull();
+		expect(ownRecord({ following: block(ME) }, 'follow', ME)).toBeNull();
+		expect(ownRecord({ following: 'pending' }, 'follow', ME)).toBeNull();
+		expect(ownRecord(undefined, 'block', ME)).toBeNull();
+	});
+});
+
+describe('relationWords', () => {
+	it('says how the two stand', () => {
+		expect(relationWords(undefined)).toEqual([]);
+		expect(relationWords({})).toEqual([]);
+		expect(relationWords({ following: 'x' })).toEqual(['You follow them']);
+		expect(relationWords({ followedBy: 'x' })).toEqual(['Follows you']);
+		expect(relationWords({ following: 'x', followedBy: 'y' })).toEqual(['You follow each other']);
+	});
+
+	it('puts a block first, and leaves follows unsaid beside one', () => {
+		expect(relationWords({ blocking: 'x', following: 'y' })).toEqual(['You block them']);
+		expect(relationWords({ blockedBy: 'x', followedBy: 'y' })).toEqual(['Blocks you']);
+		expect(relationWords({ blockedByList: 'x' })).toEqual(['Blocks you']);
+		expect(relationWords({ blockingByList: 'x' })).toEqual(['Blocked by a list you use']);
+		expect(relationWords({ blocking: 'x', blockedBy: 'y' })).toEqual(['You block each other']);
+	});
+});
+
+describe('blocked', () => {
+	it('is any block, either way', () => {
+		expect(blocked({ following: 'x', followedBy: 'y' })).toBe(false);
+		expect(blocked({ blockedByList: 'x' })).toBe(true);
+		expect(blocked(undefined)).toBe(false);
+	});
+});
+
+describe('knownParts', () => {
+	const a = { did: 'did:plc:a', handle: 'a' };
+	const b = { did: 'did:plc:b', handle: 'b' };
+	const c = { did: 'did:plc:c', handle: 'c' };
+
+	it('names the first two and counts the rest', () => {
+		expect(knownParts({ count: 9, followers: [a, b, c] })).toEqual({ named: [a, b], others: 7 });
+		expect(knownParts({ count: 1, followers: [a] })).toEqual({ named: [a], others: 0 });
+		expect(knownParts({ count: 3, followers: [] })).toEqual({ named: [], others: 3 });
+	});
+});
+
+describe('sayGraph', () => {
+	it('tells a missing permission from a server that is down', () => {
+		const scope = new XrpcError('x', 403, 'ScopeMissingError', 'no');
+		const down = new XrpcError('x', 502, null, 'bad gateway');
+		expect(sayGraph(scope)).toMatch(/Sign in again/);
+		expect(sayGraph(down)).toMatch(/didn’t answer/);
+		expect(sayGraph(new TypeError('Failed to fetch'))).toMatch(/didn’t go through/);
+	});
+});
+
+describe('the sign-in scopes', () => {
+	it('ask to create and delete follows and blocks, and nothing more in the repo', () => {
+		const repo = SCOPES.filter((s) => s.startsWith('repo'));
+		expect(repo).toEqual([
+			'repo:app.bsky.graph.follow?action=create&action=delete',
+			'repo:app.bsky.graph.block?action=create&action=delete'
+		]);
+	});
+
+	it('ask for profiles only at Bluesky’s AppView', () => {
+		expect(SCOPES).toContain(
+			'rpc:app.bsky.actor.getProfile?aud=did%3Aweb%3Aapi.bsky.app%23bsky_appview'
+		);
+	});
+});

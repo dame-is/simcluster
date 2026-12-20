@@ -22,6 +22,7 @@
 	import Section from '#lib/map/side/Section.svelte';
 	import Way from '#lib/map/side/Way.svelte';
 	import Who from '#lib/map/side/Who.svelte';
+	import Relation from '#lib/relations/Relation.svelte';
 	import {
 		communityName,
 		SHORT,
@@ -49,7 +50,13 @@
 	}: TiesSideProps = $props();
 
 	const node = $derived(sample.nodes[view.ids[selected]]);
-	const slug = $derived(slugsFor(sample.nodes)[view.ids[selected]]);
+	const slugs = $derived(slugsFor(sample.nodes));
+	const slug = $derived(slugs[view.ids[selected]]);
+	// Someone the signed-in person knows in common with this account, if they are in the graph too.
+	const pageOf = (did: string) => {
+		const at = sample.nodes.findIndex((n) => n.did === did);
+		return at < 0 ? undefined : resolve('/directory/[account]', { account: slugs[at] });
+	};
 	$effect(() => wantProfiles([node.did]));
 	const members = $derived(clusterMembers(view));
 	const words = $derived(tieWords(layer));
@@ -109,6 +116,7 @@
 		<Icon name="x" size={16} />
 	</button>
 	<Who did={node.did} handle={node.handle} />
+	<Relation did={node.did} handle={node.handle} hrefFor={pageOf} />
 	<dl class="nx-facts">
 		<Fact k="{cap(words.did)} by" v="{fmt(got.size)} of {fmt(view.ids.length - 1)} here" />
 		<Fact k={words.gave} v={unread ? 'Not read' : `${fmt(gave.size)} here`} />

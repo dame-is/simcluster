@@ -69,6 +69,25 @@ export const GROUP_METHODS = {
 } as const;
 
 /**
+ * Bluesky's AppView, as a service a person's own server can pass a request
+ * on to, signed as them (the `atproto-proxy` header). The site asks it one
+ * thing that way: a profile as the person sees it, for who they know in
+ * common (src/lib/relations).
+ */
+export const BSKY_APPVIEW = 'did:web:api.bsky.app#bsky_appview';
+
+/** Bluesky's follow and block records, which the site writes and deletes in a person's own repo. */
+export const GRAPH = {
+	follow: 'app.bsky.graph.follow',
+	block: 'app.bsky.graph.block'
+} as const;
+
+/** The AppView method read as the person, through their server. */
+export const BSKY_METHODS = {
+	getProfile: 'app.bsky.actor.getProfile'
+} as const;
+
+/**
  * What signing in asks a person's server to let this site do, as OAuth
  * scopes (https://atproto.com/specs/permission). Each one is shown to them
  * before they agree:
@@ -84,6 +103,11 @@ export const GROUP_METHODS = {
  *   threads, votes, scores, answers and presence in it. The collections are
  *   listed rather than left to the space type, so their server need not
  *   look the site's lexicons up to know what it is granting.
+ * - Following and blocking on Bluesky: create and delete their own follow
+ *   and block records, and nothing else in their repo (no updates, no other
+ *   record types).
+ * - One Bluesky method, at Bluesky's AppView only: a profile as they see
+ *   it, which is where Bluesky says who they follow that follows someone.
  */
 export const SCOPES: string[] = [
 	'atproto',
@@ -93,7 +117,11 @@ export const SCOPES: string[] = [
 	),
 	`space:${ROOMS_TYPE}?authority=${GROUP.did}&skey=self&${Object.values(COLLECTIONS)
 		.map((c) => `collection=${c}`)
-		.join('&')}`
+		.join('&')}`,
+	...Object.values(GRAPH).map((nsid) => `repo:${nsid}?action=create&action=delete`),
+	...Object.values(BSKY_METHODS).map(
+		(nsid) => `rpc:${nsid}?aud=${encodeURIComponent(BSKY_APPVIEW)}`
+	)
 ];
 
 export const SCOPE = SCOPES.join(' ');

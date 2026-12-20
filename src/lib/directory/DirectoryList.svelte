@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { account } from '#lib/atproto/account.svelte.ts';
 	import { count } from '#lib/data/text.ts';
 	import DockTools from '#lib/ui/DockTools.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
@@ -213,6 +214,21 @@
 	</div>
 {/if}
 
+{#if account.status === 'in' && account.stale}
+	<p class="again small">
+		Following people from here needs a permission your sign-in doesn’t have yet.
+		<button
+			class="btn"
+			type="button"
+			data-size="small"
+			disabled={account.busy}
+			onclick={() => account.signIn(account.handle ?? account.did ?? '')}
+		>
+			Sign in again
+		</button>
+	</p>
+{/if}
+
 <p class="tally mono" role="status">
 	{#if narrowed}
 		{count(list.length, 'account')} of {directory.members.length}
@@ -290,6 +306,15 @@
 
 	.order select {
 		width: auto;
+	}
+
+	.again {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px 12px;
+		align-items: center;
+		margin-top: var(--u);
+		color: var(--text-secondary);
 	}
 
 	.tally {
