@@ -128,6 +128,8 @@ class Account {
 	session = $state.raw<OAuthSession | null>(null);
 	/** Whether this sign-in may post to Bluesky, and edit and delete posts. */
 	posting = $state<Posting>('unknown');
+	/** True once a sign-in has just finished here, until the page has said where they stand (src/lib/ui/Arrival.svelte). */
+	arrived = $state(false);
 
 	/** Whether signing in can work at this address at all. */
 	readonly mode = mode();
@@ -202,7 +204,10 @@ class Account {
 			if (result) {
 				const scope = result.state === undefined ? (kept?.scope ?? '') : SCOPE;
 				this.#use(result.session, scope, askedToPost);
-				if (result.state !== undefined) await goto(backTo(result.state), { replaceState: true });
+				if (result.state !== undefined) {
+					this.arrived = true;
+					await goto(backTo(result.state), { replaceState: true });
+				}
 			} else {
 				this.#forget();
 				if (returning) await goto('/', { replaceState: true });
@@ -244,6 +249,7 @@ class Account {
 		this.status = 'out';
 		this.stale = false;
 		this.posting = 'unknown';
+		this.arrived = false;
 		writeKept(null);
 	}
 

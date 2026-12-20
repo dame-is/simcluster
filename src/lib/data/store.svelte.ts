@@ -11,8 +11,9 @@
 import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { account } from '#lib/atproto/account.svelte.ts';
 import type { SharedRooms } from '#lib/atproto/rooms.svelte.ts';
+import { placeNote, type Pt } from '#lib/board/board.ts';
 import { cleanText, safeUrl } from './text.ts';
-import type { Db, GameId, Me } from './types.ts';
+import type { Db, GameId, Me, NoteColor, Stroke } from './types.ts';
 
 /** What the rooms hold before they have been read, or when they cannot be. */
 const EMPTY: Db = Object.freeze({
@@ -22,7 +23,9 @@ const EMPTY: Db = Object.freeze({
 	replies: [],
 	experiments: [],
 	scores: [],
-	answers: []
+	answers: [],
+	drawings: [],
+	notes: []
 }) as Db;
 
 class Store {
@@ -121,6 +124,56 @@ class Store {
 		const text = cleanText(raw, 600);
 		return text ? (this.#live()?.answer(prompt, text) ?? null) : null;
 	}
+
+	/* ── Whiteboard ── */
+
+	/** Strokes, kept together as one record (src/lib/board/board.ts makes them). */
+	draw(strokes: readonly Stroke[]): string | null {
+		return strokes.length ? (this.#live()?.draw(strokes) ?? null) : null;
+	}
+
+	/** Take back the member's last stroke that has been written. False when there is none. */
+	undoStroke(): boolean {
+		return this.#live()?.unstroke() ?? false;
+	}
+
+	/** A sticky note, with its top left corner at `at` on the board. */
+	addNote(raw: string, at: Pt, color: NoteColor): string | null {
+		const text = cleanText(raw, NOTE_TEXT);
+		if (!text) return null;
+		const { x, y } = placeNote(at.x, at.y);
+		return this.#live()?.addNote(text, x, y, color) ?? null;
+	}
+
+	/** Move or change a note, if it is the member's own. */
+	editNote(id: string, change: { text?: string; at?: Pt; color?: NoteColor }): boolean {
+		const rkey = this.#ownKey(id);
+		if (!rkey) return false;
+		const next: { text?: string; x?: number; y?: number; color?: NoteColor } = {};
+		if (change.text !== undefined) {
+			const text = cleanText(change.text, NOTE_TEXT);
+			if (!text) return false;
+			next.text = text;
+		}
+		if (change.at) Object.assign(next, placeNote(change.at.x, change.at.y));
+		if (change.color) next.color = change.color;
+		return this.#live()?.editNote(rkey, next) ?? false;
+	}
+
+	/** Take one of the member's own notes down. */
+	removeNote(id: string) {
+		const rkey = this.#ownKey(id);
+		if (rkey) this.#live()?.removeNote(rkey);
+	}
+
+	/** The record key of something the member wrote, from its id (`repo/rkey`); null if it is someone else's. */
+	#ownKey(id: string): string | null {
+		const me = this.me;
+		return me && id.startsWith(`${me.id}/`) ? id.slice(me.id.length + 1) : null;
+	}
 }
+
+/** How long a sticky note's writing can be, in characters. */
+export const NOTE_TEXT = 200;
 
 export const store = new Store();

@@ -9,19 +9,29 @@
  * it is shown, and links are checked again the way the Lab checks a link
  * typed into it. What the group itself labels `!takedown` or `!hide` is left
  * out.
+ *
+ * Whiteboard strokes are held to the board and to their tool's widths, and
+ * a drawing dated ahead of now waits until then: an eraser dated next year
+ * would otherwise rub out everything drawn under it until next year.
  */
 
 import * as net from '#lib/lexicons/net.ts';
+import { BOARD, INKS, NOTE_COLORS, placeNote, WIDTHS } from '#lib/board/board.ts';
 import { safeUrl } from '#lib/data/text.ts';
 import type {
 	Answer,
 	Author,
 	Db,
+	Drawing,
 	Experiment,
 	GameId,
+	Ink,
 	Message,
+	Note,
+	NoteColor,
 	Reply,
 	Score,
+	Stroke,
 	Thread
 } from '#lib/data/types.ts';
 import { COLLECTIONS, GROUP, PLACES, ROOMS_SPACE } from './config.ts';
@@ -116,6 +126,8 @@ type Checked = {
 	score: ReturnType<typeof lex.score.$parse>;
 	answer: ReturnType<typeof lex.answer.$parse>;
 	presence: ReturnType<typeof lex.presence.$parse>;
+	drawing: ReturnType<typeof lex.drawing.$parse>;
+	note: ReturnType<typeof lex.note.$parse>;
 };
 
 const SCHEMAS: { [K in keyof Checked]: { $safeParse(v: unknown): unknown } } = {
@@ -126,7 +138,9 @@ const SCHEMAS: { [K in keyof Checked]: { $safeParse(v: unknown): unknown } } = {
 	vote: lex.vote,
 	score: lex.score,
 	answer: lex.answer,
-	presence: lex.presence
+	presence: lex.presence,
+	drawing: lex.drawing,
+	note: lex.note
 };
 
 const KIND = new Map(
@@ -135,13 +149,31 @@ const KIND = new Map(
 
 type Valid = { [K in keyof Checked]: { kind: K; rec: Rec; value: Checked[K] } }[keyof Checked];
 
+/**
+ * What each record read came to when it was checked, so that it is checked
+ * once and not every time the rooms are rebuilt. A record read is never
+ * changed afterwards (a new version is a new object), so it can be kept by
+ * the object itself.
+ */
+const CHECKED = new WeakMap<object, { collection: string; value: unknown }>();
+
 /** A record checked against its lexicon, or null when it is not one of the rooms' or does not fit. */
 export function check(rec: Rec): Valid | null {
 	const kind = KIND.get(rec.collection as (typeof COLLECTIONS)[keyof Checked]);
 	if (!kind) return null;
-	const result = SCHEMAS[kind].$safeParse(rec.value) as
-		{ success: true; value: unknown } | { success: false };
-	return result.success ? ({ kind, rec, value: result.value } as Valid) : null;
+	const raw = rec.value;
+	const keep = typeof raw === 'object' && raw !== null;
+	const known = keep ? CHECKED.get(raw) : undefined;
+	let value: unknown;
+	if (known && known.collection === rec.collection) {
+		value = known.value;
+	} else {
+		const result = SCHEMAS[kind].$safeParse(raw) as
+			{ success: true; value: unknown } | { success: false };
+		value = result.success ? result.value : null;
+		if (keep) CHECKED.set(raw, { collection: rec.collection, value });
+	}
+	return value === null ? null : ({ kind, rec, value } as Valid);
 }
 
 const GAME_RANGE: Record<GameId, [number, number]> = {
@@ -155,6 +187,51 @@ const isGame = (game: string): game is GameId => Object.hasOwn(GAME_RANGE, game)
 
 /** A stored score as the arcade counts it: circle scores are kept in tenths of a percent. */
 const scoreValue = (game: GameId, stored: number) => (game === 'circle' ? stored / 10 : stored);
+
+/** A stroke as its lexicon has it: what is read, and what is written. */
+type LexStroke = { tool: string; color?: string; width: number; points: number[] };
+
+const isInk = (color: string | undefined): color is Ink =>
+	color !== undefined && (INKS as readonly string[]).includes(color);
+const isNoteColor = (color: string | undefined): color is NoteColor =>
+	color !== undefined && (NOTE_COLORS as readonly string[]).includes(color);
+
+/**
+ * A stroke as the whiteboard draws it, or null for a tool this site does
+ * not know. Its width is held to its tool's range, an odd number left over
+ * is dropped, and a point below the board is brought up onto it (the
+ * lexicon holds every number to the board's width, and the board is less
+ * tall than it is wide). A marker of no colour this site knows is in ink.
+ */
+export function strokeOf(raw: LexStroke): Stroke | null {
+	if (raw.tool !== 'marker' && raw.tool !== 'eraser') return null;
+	const [low, high] = WIDTHS[raw.tool].range;
+	let points = raw.points.length % 2 ? raw.points.slice(0, -1) : raw.points;
+	if (points.some((v, i) => i % 2 === 1 && v > BOARD.h))
+		points = points.map((v, i) => (i % 2 === 1 ? Math.min(v, BOARD.h) : v));
+	if (!points.length) return null;
+	return {
+		tool: raw.tool,
+		color: raw.tool === 'marker' && isInk(raw.color) ? raw.color : 'ink',
+		width: Math.max(low, Math.min(high, raw.width)),
+		points
+	};
+}
+
+/** Each drawing's strokes as the whiteboard draws them, worked out once per record read (as CHECKED is). */
+const STROKES = new WeakMap<object, Stroke[]>();
+
+function strokesOf(value: { strokes: LexStroke[] }): Stroke[] {
+	let strokes = STROKES.get(value);
+	if (!strokes) {
+		strokes = value.strokes.map(strokeOf).filter((s): s is Stroke => s !== null);
+		STROKES.set(value, strokes);
+	}
+	return strokes;
+}
+
+/** How far ahead of now a drawing may be dated and still be drawn: a clock a minute fast is let off. */
+const AHEAD = 60_000;
 
 /**
  * The rooms' data from every record in the space. `nameOf` gives the name to
@@ -177,6 +254,8 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 	const experiments: Experiment[] = [];
 	const scores: Score[] = [];
 	const answers: Answer[] = [];
+	const drawings: Drawing[] = [];
+	const notes: Note[] = [];
 	const votes: { voter: string; subject: string }[] = [];
 
 	for (const raw of all) {
@@ -257,6 +336,30 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 					at: when(valid.value.createdAt, now)
 				});
 				break;
+			case 'drawing': {
+				// Ordered by when they were drawn, since an eraser rubs out only what came before it.
+				const at = Date.parse(valid.value.createdAt);
+				if (!Number.isFinite(at) || at > now + AHEAD) break;
+				const strokes = strokesOf(valid.value);
+				if (strokes.length) drawings.push({ id, by: by(repo), at: Math.min(at, now), strokes });
+				break;
+			}
+			case 'note': {
+				const { text, color, createdAt, updatedAt } = valid.value;
+				const { x, y } = placeNote(valid.value.x, valid.value.y);
+				const at = when(createdAt, now);
+				notes.push({
+					id,
+					by: by(repo),
+					text,
+					x,
+					y,
+					color: isNoteColor(color) ? color : NOTE_COLORS[0],
+					at,
+					moved: updatedAt ? Math.max(at, when(updatedAt, now)) : at
+				});
+				break;
+			}
 		}
 	}
 
@@ -277,6 +380,8 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 	experiments.sort(order);
 	scores.sort(order);
 	answers.sort(order);
+	drawings.sort(order);
+	notes.sort((a, b) => a.moved - b.moved || order(a, b));
 
 	return {
 		v: 1,
@@ -285,7 +390,9 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 		replies,
 		experiments,
 		scores,
-		answers
+		answers,
+		drawings,
+		notes
 	};
 }
 
@@ -400,6 +507,52 @@ export const make = {
 		fit(COLLECTIONS.presence, 'self', {
 			$type: COLLECTIONS.presence,
 			place,
+			updatedAt: stamp(now)
+		}),
+
+	/** Strokes on the whiteboard, as one record. An eraser's stroke is written without a colour. */
+	drawing: (strokes: readonly Stroke[], now = Date.now()) =>
+		make.redraw(
+			tid(now),
+			strokes.map(({ tool, color, width, points }) =>
+				tool === 'marker' ? { tool, color, width, points } : { tool, width, points }
+			),
+			stamp(now)
+		),
+
+	/** A drawing written again under its own key, with these strokes: how a stroke is taken back. */
+	redraw: (rkey: string, strokes: readonly LexStroke[], createdAt: string) =>
+		fit(COLLECTIONS.drawing, rkey, {
+			$type: COLLECTIONS.drawing,
+			strokes: strokes.map(({ tool, color, width, points }) => ({
+				tool,
+				...(color === undefined ? {} : { color }),
+				width,
+				points: [...points]
+			})),
+			createdAt
+		}),
+
+	/** A sticky note with its top left corner at (x, y), in board units. */
+	note: (text: string, x: number, y: number, color: NoteColor, now = Date.now()) =>
+		fit(COLLECTIONS.note, tid(now), {
+			$type: COLLECTIONS.note,
+			text,
+			x,
+			y,
+			color,
+			createdAt: stamp(now)
+		}),
+
+	/** A note written again under its own key, moved or changed. */
+	renote: (
+		rkey: string,
+		note: { text: string; x: number; y: number; color: NoteColor; createdAt: string },
+		now = Date.now()
+	) =>
+		fit(COLLECTIONS.note, rkey, {
+			$type: COLLECTIONS.note,
+			...note,
 			updatedAt: stamp(now)
 		})
 };

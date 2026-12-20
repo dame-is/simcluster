@@ -48,18 +48,24 @@ async function answer<T>(nsid: string, res: Response): Promise<T> {
 	throw new XrpcError(nsid, res.status, error, message);
 }
 
-/** A call to the person's own server, signed by their session. */
+/**
+ * A call to the person's own server, signed by their session. With `proxy`
+ * (a service's DID and fragment), their server passes the call on to that
+ * service, signed as them, and hands back its answer.
+ */
 export async function own<T>(
 	session: Fetcher,
 	nsid: string,
-	options: { query?: Query; body?: unknown } = {}
+	options: { query?: Query; body?: unknown; proxy?: string } = {}
 ): Promise<T> {
+	const headers: Record<string, string> = {};
+	if (options.proxy) headers['atproto-proxy'] = options.proxy;
 	const init: RequestInit =
 		options.body === undefined
-			? { method: 'GET' }
+			? { method: 'GET', headers }
 			: {
 					method: 'POST',
-					headers: { 'content-type': 'application/json' },
+					headers: { ...headers, 'content-type': 'application/json' },
 					body: JSON.stringify(options.body)
 				};
 	const res = await session.fetchHandler(`/xrpc/${nsid}${search(options.query)}`, init);

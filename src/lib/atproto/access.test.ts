@@ -64,7 +64,7 @@ describe('access', () => {
 describe('gate', () => {
 	it('keeps the kept rooms shut to someone signed out, and to someone not in the group', () => {
 		fake.account.status = 'out';
-		for (const id of ['chat', 'forum', 'lab', 'arcade', 'icebreakers']) {
+		for (const id of ['chat', 'forum', 'lab', 'arcade', 'icebreakers', 'whiteboard']) {
 			expect(gate(room(id)).kind, id).toBe('out');
 			expect(locked(room(id)), id).toBe(true);
 		}
@@ -73,10 +73,10 @@ describe('gate', () => {
 		expect(locked(room('chat'))).toBe(true);
 	});
 
-	it('lets anyone into the Map and the Directory, signed in or not', () => {
+	it('lets anyone into the Feed, the Map and the Directory, signed in or not', () => {
 		for (const setUp of [() => (fake.account.status = 'out'), () => signedIn(false)]) {
 			setUp();
-			for (const id of ['map', 'directory']) {
+			for (const id of ['feed', 'map', 'directory']) {
 				expect(gate(room(id)).kind, id).toBe('open');
 				expect(locked(room(id)), id).toBe(false);
 			}
@@ -85,6 +85,7 @@ describe('gate', () => {
 
 	it('lets a member into the rooms that read public data at once', () => {
 		signedIn(true);
+		expect(gate(room('feed')).kind).toBe('open');
 		expect(gate(room('map')).kind).toBe('open');
 		expect(gate(room('directory')).kind).toBe('open');
 		expect(locked(room('chat'))).toBe(false);

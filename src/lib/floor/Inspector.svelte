@@ -8,7 +8,7 @@
 	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { count } from '#lib/data/text.ts';
-	import { ROOMS, roomById, type Room } from '#lib/rooms.ts';
+	import { ROOMS, roomById, subColor, subroomsOf, type Room } from '#lib/rooms.ts';
 	import { SITE_LINE, SITE_NAME } from '#lib/site.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import Lock from '#lib/ui/Lock.svelte';
@@ -126,6 +126,25 @@
 			</a>
 		{/if}
 	</div>
+
+	{#if subroomsOf(room.id).length}
+		<section>
+			<h3>Inside</h3>
+			<ul class="rows">
+				{#each subroomsOf(room.id) as sub (sub.id)}
+					<li>
+						<a class="row sub" href={resolve(sub.path)} style:--room={subColor(sub)}>
+							<i class="swatch" aria-hidden="true"></i>
+							<span class="sub-text">
+								<span class="row-name">{sub.name}</span>
+								<span class="sub-blurb small">{sub.blurb}</span>
+							</span>
+						</a>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
 
 	{#if !shut}
 		{#if now.kind !== 'member'}
@@ -317,6 +336,26 @@
 
 	.row:hover {
 		background: var(--bg-tertiary);
+	}
+
+	.row.sub {
+		align-items: flex-start;
+		padding-block: 8px;
+		color: var(--text-primary);
+		text-decoration: none;
+	}
+
+	.row.sub .swatch {
+		margin-top: 5px;
+	}
+
+	.sub-text {
+		display: grid;
+		min-width: 0;
+	}
+
+	.sub-blurb {
+		color: var(--text-secondary);
 	}
 
 	.row-name {

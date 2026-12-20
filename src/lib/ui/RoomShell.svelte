@@ -3,7 +3,7 @@
 	import { gate } from '#lib/atproto/access.svelte.ts';
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { count } from '#lib/data/text.ts';
-	import type { Room } from '#lib/rooms.ts';
+	import { subColor, subOn, type Room, type Subroom } from '#lib/rooms.ts';
 	import { SITE_NAME } from '#lib/site.ts';
 	import Disc from './Disc.svelte';
 	import Locked from './Locked.svelte';
@@ -18,31 +18,41 @@
 	 *
 	 * The way out of the room is not here: it is in the site's bar, in the
 	 * same place on every page (src/lib/ui/Header.svelte).
+	 *
+	 * A room inside a room (`sub`) has its own name, line and colour, and
+	 * lets in whoever its room lets in.
 	 */
 	let {
 		room,
-		title = room.name,
+		sub,
+		title = sub?.name ?? room.name,
 		children
-	}: { room: Room; title?: string; children?: Snippet } = $props();
+	}: { room: Room; sub?: Subroom; title?: string; children?: Snippet } = $props();
 
 	const here = $derived(presence.in(room.id));
 	const door = $derived(gate(room));
+	const name = $derived(sub?.name ?? room.name);
+	const blurb = $derived(sub?.blurb ?? room.blurb);
 </script>
 
 <svelte:head>
 	<title>{title} · {SITE_NAME}</title>
-	<meta name="description" content={room.blurb} />
+	<meta name="description" content={blurb} />
 </svelte:head>
 
-<div class="room" style:--room={room.color} style:--on-room={room.on}>
+<div
+	class="room"
+	style:--room={sub ? subColor(sub) : room.color}
+	style:--on-room={sub ? subOn(sub) : room.on}
+>
 	<div class="paper">
 		<div class="sheet">
 			<header class="bar">
 				<div class="name">
 					<i class="swatch" aria-hidden="true"></i>
-					<h1 class="display">{room.name}</h1>
+					<h1 class="display">{name}</h1>
 				</div>
-				<p class="blurb">{room.blurb}</p>
+				<p class="blurb">{blurb}</p>
 				{#if here.length}
 					<div class="here" title="{count(here.length, 'person', 'people')} here now">
 						{#each here.slice(0, 6) as person (person.key)}

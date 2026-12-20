@@ -16,12 +16,15 @@
 						"knownValues": [
 							"floor",
 							"chat",
+							"feed",
 							"forum",
 							"map",
 							"lab",
 							"arcade",
 							"icebreakers",
-							"directory"
+							"directory",
+							"whiteboard",
+							"landmarks"
 						]
 					},
 					"updatedAt": {

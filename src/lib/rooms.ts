@@ -4,14 +4,30 @@
  * A room's place is a rectangle on the floor's grid, in cells: every room is
  * the same shape and they differ only in size. There are two arrangements.
  * The wide one gives the rooms sizes of their own. The tall one is for a
- * phone: the chat across the top, the hall, then the other six two abreast
- * and three cells high, so the whole floor fits a phone's screen at a size
- * that can be read and pressed without zooming first. Add a room here and it
- * shows up on the floor and in the bar's list of places; it still needs its
- * page under src/routes/.
+ * phone: the feed and the chat across the top, the hall, then six more two
+ * abreast and three cells high, then the whiteboard and Landmarks across the
+ * bottom, so the whole floor fits a phone's screen at a size that can be read
+ * and pressed without zooming first. On the wide floor the feed and
+ * Landmarks stand at either end, full height. Add a room here and it shows up on the
+ * floor and in the bar's list of places; it still needs its page under
+ * src/routes/.
+ *
+ * One room has rooms inside it: Landmarks, which holds the cluster's own
+ * institutions (SUBROOMS below). They are drawn inside its tile on the floor
+ * and listed under it in the bar.
  */
 
-export type RoomId = 'chat' | 'forum' | 'lab' | 'arcade' | 'icebreakers' | 'map' | 'directory';
+export type RoomId =
+	| 'chat'
+	| 'feed'
+	| 'forum'
+	| 'lab'
+	| 'arcade'
+	| 'icebreakers'
+	| 'map'
+	| 'directory'
+	| 'whiteboard'
+	| 'landmarks';
 
 /** A rectangle on the floor's grid, in cells from the top left. */
 export type Cells = { x: number; y: number; w: number; h: number };
@@ -27,7 +43,7 @@ export type Room = {
 	/** The room's colour, and the colour of what is written on it: tokens every palette sets (src/palettes.css). */
 	color: string;
 	on: string;
-	/** Whether what people do here is kept in the group's rooms space (the Map and Directory read public files instead). */
+	/** Whether what people do here is kept in the group’s rooms space (the Feed, Map, Directory and Landmarks read public data instead). */
 	keeps: boolean;
 	wide: Cells;
 	tall: Cells;
@@ -43,8 +59,21 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-chat)',
 		on: 'var(--on-room-chat)',
 		keeps: true,
-		wide: { x: 1, y: 1, w: 9, h: 7 },
-		tall: { x: 1, y: 1, w: 10, h: 3 }
+		wide: { x: 8, y: 1, w: 9, h: 7 },
+		tall: { x: 7, y: 1, w: 4, h: 3 }
+	},
+	{
+		id: 'feed',
+		name: 'Feed',
+		path: '/feed',
+		blurb:
+			'What the simcluster is posting on Bluesky, as it is posted. Sign in to like, repost and reply from here.',
+		doing: 'scrolling',
+		color: 'var(--room-feed)',
+		on: 'var(--on-room-feed)',
+		keeps: false,
+		wide: { x: 1, y: 1, w: 6, h: 15 },
+		tall: { x: 1, y: 1, w: 5, h: 3 }
 	},
 	{
 		id: 'forum',
@@ -55,7 +84,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-forum)',
 		on: 'var(--on-room-forum)',
 		keeps: true,
-		wide: { x: 11, y: 1, w: 6, h: 15 },
+		wide: { x: 18, y: 1, w: 6, h: 8 },
 		tall: { x: 1, y: 6, w: 5, h: 3 }
 	},
 	{
@@ -67,7 +96,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-map)',
 		on: 'var(--on-room-map)',
 		keeps: false,
-		wide: { x: 18, y: 1, w: 9, h: 9 },
+		wide: { x: 25, y: 1, w: 9, h: 9 },
 		tall: { x: 7, y: 6, w: 4, h: 3 }
 	},
 	{
@@ -80,7 +109,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-lab)',
 		on: 'var(--on-room-lab)',
 		keeps: true,
-		wide: { x: 18, y: 12, w: 4, h: 4 },
+		wide: { x: 25, y: 12, w: 4, h: 4 },
 		tall: { x: 1, y: 10, w: 5, h: 3 }
 	},
 	{
@@ -92,7 +121,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-arcade)',
 		on: 'var(--on-room-arcade)',
 		keeps: true,
-		wide: { x: 1, y: 10, w: 4, h: 6 },
+		wide: { x: 8, y: 10, w: 4, h: 6 },
 		tall: { x: 7, y: 10, w: 4, h: 3 }
 	},
 	{
@@ -104,7 +133,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-icebreakers)',
 		on: 'var(--on-room-icebreakers)',
 		keeps: true,
-		wide: { x: 6, y: 10, w: 4, h: 6 },
+		wide: { x: 13, y: 10, w: 4, h: 6 },
 		tall: { x: 1, y: 14, w: 5, h: 3 }
 	},
 	{
@@ -116,20 +145,126 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-directory)',
 		on: 'var(--on-room-directory)',
 		keeps: false,
-		wide: { x: 23, y: 12, w: 4, h: 4 },
+		wide: { x: 30, y: 12, w: 4, h: 4 },
 		tall: { x: 7, y: 14, w: 4, h: 3 }
+	},
+	{
+		id: 'whiteboard',
+		name: 'Whiteboard',
+		path: '/whiteboard',
+		blurb: 'One big board for everyone. Draw on it, stick a note up, rub something out.',
+		doing: 'drawing',
+		color: 'var(--room-whiteboard)',
+		on: 'var(--on-room-whiteboard)',
+		keeps: true,
+		wide: { x: 18, y: 10, w: 6, h: 6 },
+		tall: { x: 1, y: 18, w: 10, h: 3 }
+	},
+	{
+		id: 'landmarks',
+		name: 'Landmarks',
+		path: '/landmarks',
+		blurb:
+			'The cluster’s own institutions, with a room each: Top Chicken, Norvid’s museum and BiskBot.',
+		doing: 'visiting',
+		color: 'var(--room-landmarks)',
+		on: 'var(--on-room-landmarks)',
+		keeps: false,
+		wide: { x: 35, y: 1, w: 6, h: 15 },
+		tall: { x: 1, y: 22, w: 10, h: 4 }
 	}
 ];
 
+export type SubroomId = 'top-chicken' | 'museum' | 'bisk';
+
 /**
- * Rooms anyone may go into, signed in or not: the Map and the Directory.
- * What they show is built from public Bluesky data in static/graph/, not
- * from the group's rooms space, so there is nothing in them to keep from
- * visitors. Every other room is for members, and the group's host enforces
- * that by letting nobody else read the space their writing is kept in.
- * Listing a room that keeps writing here does nothing.
+ * A room inside a room. It has its own page and its own colour, one of the
+ * inks for drawings, but people in it are in the room that holds it.
  */
-export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>(['map', 'directory']);
+export type Subroom = {
+	id: SubroomId;
+	/** The room it is in. Only Landmarks has rooms inside it so far. */
+	parent: 'landmarks';
+	name: string;
+	path: `/landmarks/${SubroomId}`;
+	/** One line on what it is. */
+	blurb: string;
+	/** The ink it wears: --data-1 to --data-3 (src/palettes.css). */
+	ink: 1 | 2 | 3;
+	/** What it calls its own front page, when something inside it is open. */
+	front: string;
+	/** The query keys that open something inside it, a level down. */
+	inside: readonly string[];
+};
+
+/**
+ * The landmarks. Each one is somebody else's project: these rooms read what
+ * the project publishes on atproto and show it, and say whose it is
+ * (src/lib/landmarks/).
+ */
+export const SUBROOMS: Subroom[] = [
+	{
+		id: 'top-chicken',
+		parent: 'landmarks',
+		name: 'Top Chicken',
+		path: '/landmarks/top-chicken',
+		blurb:
+			'The day’s most-liked post from anyone under 7,000 followers, crowned every day since May 2026.',
+		ink: 2,
+		front: 'Top Chicken',
+		inside: []
+	},
+	{
+		id: 'museum',
+		parent: 'landmarks',
+		name: 'Museum',
+		path: '/landmarks/museum',
+		blurb: 'Norvid’s simcluster art threads, hung as a museum: two wings, a piece a post.',
+		ink: 1,
+		front: 'The museum',
+		inside: ['piece', 'artist', 'gallery']
+	},
+	{
+		id: 'bisk',
+		parent: 'landmarks',
+		name: 'BiskBot',
+		path: '/landmarks/bisk',
+		blurb: 'Tag @buildthis.bisks.net with an idea and it builds the site. Everything it has built.',
+		ink: 3,
+		front: 'All sites',
+		inside: ['site']
+	}
+];
+
+export const subroomsOf = (id: RoomId) => SUBROOMS.filter((sub) => sub.parent === id);
+export const subroomById = (id: SubroomId) => SUBROOMS.find((sub) => sub.id === id)!;
+
+/** A subroom's colour, and the colour of what is written on it. */
+export const subColor = (sub: Subroom) => `var(--data-${sub.ink})`;
+export const subOn = (sub: Subroom) => `var(--on-data-${sub.ink})`;
+
+/** The subroom a path is in, or null. */
+export function subroomForPath(pathname: string): Subroom | null {
+	const [first, second] = pathname.split('/').filter(Boolean);
+	return SUBROOMS.find((sub) => sub.path === `/${first}/${second}`) ?? null;
+}
+
+/**
+ * Rooms anyone may go into, signed in or not: the Feed, the Map, the
+ * Directory and Landmarks. What they show is built from public Bluesky data
+ * (static/graph/ and static/landmarks/, the posts the Directory's accounts
+ * are making, and what Bluesky and the projects publish), not from the
+ * group's rooms space, so there is nothing in them to keep from visitors.
+ * Every other room is for members, and the group's host enforces that by
+ * letting nobody else read the space their writing is kept in. Listing a
+ * room that keeps writing here does nothing.
+ */
+export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>([
+	'feed',
+	'map',
+	'directory',
+	'landmarks'
+]);
 
 /**
  * The floor for each arrangement: its size in cells, a clear cell all round
@@ -138,14 +273,14 @@ export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>(['map', 'director
  */
 export const FLOOR: Record<'wide' | 'tall', { cols: number; rows: number; halls: Cells[] }> = {
 	wide: {
-		cols: 28,
+		cols: 42,
 		rows: 17,
 		halls: [
-			{ x: 1, y: 8, w: 9, h: 2 },
-			{ x: 18, y: 10, w: 9, h: 2 }
+			{ x: 8, y: 8, w: 9, h: 2 },
+			{ x: 25, y: 10, w: 9, h: 2 }
 		]
 	},
-	tall: { cols: 12, rows: 18, halls: [{ x: 1, y: 4, w: 10, h: 2 }] }
+	tall: { cols: 12, rows: 27, halls: [{ x: 1, y: 4, w: 10, h: 2 }] }
 };
 
 export type Arrangement = keyof typeof FLOOR;

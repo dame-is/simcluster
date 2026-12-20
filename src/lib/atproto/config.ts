@@ -43,7 +43,9 @@ export const COLLECTIONS = {
 	vote: `${NS}.vote`,
 	score: `${NS}.score`,
 	answer: `${NS}.answer`,
-	presence: `${NS}.presence`
+	presence: `${NS}.presence`,
+	drawing: `${NS}.drawing`,
+	note: `${NS}.note`
 } as const;
 
 /** The group's rooms space. */
@@ -61,11 +63,43 @@ export const HOST_METHODS = {
 	declineInvite: 'org.atgrp.internal.declineInvite'
 } as const;
 
+/**
+ * Bluesky's AppView, which a person's server passes questions on to for
+ * them, signed as them (service proxying, the `atproto-proxy` header): so
+ * the Feed room can see which posts they have liked or reposted, and so an
+ * account's page can say who they follow that follows it (src/lib/relations).
+ */
+export const APPVIEW_AUDIENCE = 'did:web:api.bsky.app#bsky_appview';
+
+/** The AppView's methods the Feed room asks through the person's server. */
+export const APPVIEW_METHODS = ['app.bsky.feed.getPosts', 'app.bsky.feed.getPostThread'] as const;
+
+/**
+ * The Bluesky records the Feed room writes for a person: likes, reposts,
+ * and replies. Replies are posts, so they need posting allowed (POST_SCOPES).
+ */
+export const BLUESKY = {
+	like: 'app.bsky.feed.like',
+	repost: 'app.bsky.feed.repost',
+	post: 'app.bsky.feed.post'
+} as const;
+
 /** The spec's methods a person calls as themselves, with service auth. */
 export const GROUP_METHODS = {
 	requestJoin: 'org.atgrp.requestJoin',
 	cancelJoinRequest: 'org.atgrp.cancelJoinRequest',
 	leaveGroup: 'org.atgrp.leaveGroup'
+} as const;
+
+/** Bluesky's follow and block records, which the site writes and deletes in a person's own repo. */
+export const GRAPH = {
+	follow: 'app.bsky.graph.follow',
+	block: 'app.bsky.graph.block'
+} as const;
+
+/** The AppView method src/lib/relations reads as the person, through their server: a profile as they see it. */
+export const BSKY_METHODS = {
+	getProfile: 'app.bsky.actor.getProfile'
 } as const;
 
 /**
@@ -81,9 +115,18 @@ export const GROUP_METHODS = {
  *   group as they may see it (are they a member, what may they do), its
  *   member list, invites waiting for them, and turning one down.
  * - The rooms: read this group's rooms space, and write their own lines,
- *   threads, votes, scores, answers and presence in it. The collections are
+ *   threads, votes, scores, answers, whiteboard strokes and notes, and
+ *   presence in it. The collections are
  *   listed rather than left to the space type, so their server need not
  *   look the site's lexicons up to know what it is granting.
+ * - The Feed: like and repost posts and take that back, in their own
+ *   Bluesky account. Replies are posts, so they come under posting, below.
+ *   And two of Bluesky's AppView methods, asked through their server, so
+ *   the feed knows what they have already liked or reposted.
+ * - Following and blocking on Bluesky: create and delete their own follow
+ *   and block records (no updates).
+ * - One more Bluesky method, at Bluesky's AppView only: a profile as they
+ *   see it, which is where Bluesky says who they follow that follows someone.
  */
 export const SCOPES: string[] = [
 	'atproto',
@@ -93,20 +136,27 @@ export const SCOPES: string[] = [
 	),
 	`space:${ROOMS_TYPE}?authority=${GROUP.did}&skey=self&${Object.values(COLLECTIONS)
 		.map((c) => `collection=${c}`)
-		.join('&')}`
+		.join('&')}`,
+	`repo:${BLUESKY.like}?action=create&action=delete`,
+	`repo:${BLUESKY.repost}?action=create&action=delete`,
+	...APPVIEW_METHODS.map((nsid) => `rpc:${nsid}?aud=${encodeURIComponent(APPVIEW_AUDIENCE)}`),
+	...Object.values(GRAPH).map((nsid) => `repo:${nsid}?action=create&action=delete`),
+	...Object.values(BSKY_METHODS).map(
+		(nsid) => `rpc:${nsid}?aud=${encodeURIComponent(APPVIEW_AUDIENCE)}`
+	)
 ];
 
 export const SCOPE = SCOPES.join(' ');
 
 /**
  * Posting to Bluesky, which signing in asks for only when the person leaves
- * it ticked on the sign-in screen. Otherwise, the first time they post from
- * the site they are sent to their server once more to allow it
- * (src/lib/bluesky/). Either way it is:
+ * it ticked on the sign-in screen. Otherwise, the first time they post or
+ * reply from the site they are sent to their server once more to allow it
+ * (src/lib/bluesky/, and the Feed's reply box). Either way it is:
  *
- * - `repo:app.bsky.feed.post`: make posts, and edit or delete the person's
- *   posts (any of them, not only those made here). Nothing else on Bluesky:
- *   not likes, reposts, follows or the profile.
+ * - `repo:app.bsky.feed.post`: make posts and replies, and edit or delete
+ *   the person's posts (any of them, not only those made here). Likes,
+ *   reposts, follows and blocks are in SCOPES; the profile isn't asked for.
  * - `blob:image/*`: upload pictures, for a post's pictures and a link card's.
  */
 export const POST_SCOPES: string[] = ['repo:app.bsky.feed.post', 'blob:image/*'];

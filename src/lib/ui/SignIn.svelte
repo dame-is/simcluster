@@ -66,7 +66,9 @@
 	const NEEDED = [
 		'Read and write in the group’s rooms, as you',
 		'Join, confirm or leave groups for you, and see where you stand in them',
-		'Send reports and appeals to a group’s moderators'
+		'Send reports and appeals to a group’s moderators',
+		'Like and repost on Bluesky from the Feed, and take either back',
+		'Follow and block on Bluesky when you ask it to, undo either, and see who you know in common'
 	];
 
 	const profile = $derived(found ? shown(profiles.get(found.did)) : undefined);
@@ -324,19 +326,21 @@
 						<label class="perm">
 							<input type="checkbox" checked disabled />
 							<span class="perm-text">{need}</span>
-							<span class="perm-tag mono">Needed</span>
+							<span class="perm-tag mono">Required</span>
 						</label>
 					</li>
 				{/each}
 				<li>
 					<label class="perm" data-optional>
 						<input type="checkbox" bind:checked={posting} aria-describedby="{uid}-posting" />
-						<span class="perm-text">Post to Bluesky for you, and edit or delete your posts</span>
+						<span class="perm-text">
+							Post and reply on Bluesky for you, and edit or delete your posts
+						</span>
 					</label>
 					<p id="{uid}-posting" class="perm-note small muted">
 						{posting
-							? 'Not likes, reposts or follows.'
-							: 'Left off, the site asks the first time you post from it.'}
+							? 'Any of your posts, not only those written here.'
+							: 'Left off, the site asks the first time you post or reply from it.'}
 					</p>
 				</li>
 			</ul>
@@ -472,11 +476,14 @@
 				<h3>{SITE_NAME} can</h3>
 				<ul class="yes">
 					<li>Read and write in the group’s rooms, as you</li>
+					<li>Like and repost on Bluesky from the Feed, and take back a like or repost</li>
 					<li>Join, confirm or leave groups for you, and see where you stand in them</li>
 					<li>Send reports and appeals to a group’s moderators</li>
+					<li>Follow, unfollow, block and unblock accounts on Bluesky, when you ask it to</li>
+					<li>Ask Bluesky which people you follow also follow someone</li>
 					<li>
-						Post to Bluesky for you, and edit or delete your posts, if you allow it when you sign in
-						or later
+						Post and reply on Bluesky for you, and edit or delete your posts, if you allow it when
+						you sign in or later
 					</li>
 				</ul>
 			</div>
@@ -484,7 +491,7 @@
 				<h3>It can’t</h3>
 				<ul class="no">
 					<li>See your password</li>
-					<li>Like, repost or follow on Bluesky</li>
+					<li>Mute anyone, change your Bluesky profile, or see your private settings</li>
 					<li>Read your messages</li>
 					<li>Change your email or handle</li>
 					<li>Delete your account</li>
