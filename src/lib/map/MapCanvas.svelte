@@ -18,6 +18,11 @@
   account's are told apart by which way they run (solid for the ones it
   made, dashed for the ones made on it, dotted for those through a list).
 
+  With `ties` the map is on one of its interaction layers: `view` is
+  `tiesView`'s, the lines are ties drawn in the accent colour in three bands
+  by how strong they are, and the picked account's run solid where it gave,
+  dashed where it got, and heavier where both did.
+
   With `plainWheel` false a wheel scrolls the page as usual and zooms only
   with Ctrl or ⌘, which is also what a trackpad pinch sends, and one finger
   scrolls the page past the map. With it true (the Map room, where there is
@@ -46,6 +51,13 @@
 		type ZoomTransform
 	} from 'd3';
 	import { reduceMotion } from '#lib/map/format.ts';
+	import {
+		tieBands,
+		tieWay,
+		type TieLines,
+		type Ties,
+		type TieWay
+	} from '#lib/map/networkInteractions.ts';
 	import {
 		allLinks,
 		areLinked,
@@ -92,6 +104,9 @@
 		chain: readonly number[] | null;
 		/** The view's blocks, when they are what the map draws. */
 		blocks?: GraphBlocks | null;
+		/** The ties of an interaction layer, when they are what the map draws, and which of them get a line. */
+		ties?: Ties | null;
+		tieLines?: TieLines;
 		/** An account pointed at outside the map, in a list beside it. */
 		preview: number;
 		linksMode: LinksMode;
@@ -118,6 +133,8 @@
 		shared,
 		chain,
 		blocks = null,
+		ties = null,
+		tieLines = 'strong',
 		preview,
 		linksMode,
 		showTerritories,
@@ -330,9 +347,24 @@
 		parents ? badgesShown(view, badges, t.k) : view.clusters.map((_, c) => c)
 	);
 	const texture = $derived(
-		linksMode === 'none'
+		ties || linksMode === 'none'
 			? ''
 			: linkPath(view, linksMode === 'all' ? allLinks(view) : nearestLinks(view, 2))
+	);
+	// On an interaction layer: the ties drawn, faintest band first. Past some
+	// thousands of lines (every like is tens of thousands) each is drawn
+	// fainter, so the crowd still shows through them (--nx-thin).
+	const tiePairs = $derived(ties ? tieBands(ties, tieLines) : []);
+	const bands = $derived(tiePairs.map((pairs) => linkPath(view, pairs)));
+	const thin = $derived(
+		Math.min(
+			1,
+			6000 /
+				Math.max(
+					1,
+					tiePairs.reduce((sum, b) => sum + b.length, 0)
+				)
+		) ** 0.8
 	);
 
 	// What the pointer adds: nothing picked, the account under it and its
@@ -389,6 +421,22 @@
 		};
 	});
 	const WAYS = ['list', 'in', 'out', 'both'] as const;
+	// On an interaction layer the hub's ties are sorted by which way they run.
+	const tieSpokes = $derived.by(() => {
+		const hub = selected >= 0 ? selected : around;
+		if (!ties || hub < 0 || other >= 0) return null;
+		const by: Record<TieWay, [number, number][]> = { out: [], in: [], both: [] };
+		for (const o of view.adj[hub]) {
+			const way = tieWay(ties, hub, o);
+			if (way) by[way].push([hub, o]);
+		}
+		return {
+			in: linkPath(view, by.in),
+			out: linkPath(view, by.out),
+			both: linkPath(view, by.both)
+		};
+	});
+	const TIE_WAYS = ['in', 'out', 'both'] as const;
 
 	// Dimmed dots are drawn first, so the ones at full strength sit over them.
 	const dotOrder = $derived.by(() => {
@@ -424,9 +472,14 @@
 	);
 	// A block through a list is not one of the view's links, but is still a line between a pair.
 	const joined = (a: number, b: number) =>
-		blocks ? blockWay(blocks, a, b) !== null : areLinked(view, a, b);
+		blocks
+			? blockWay(blocks, a, b) !== null
+			: ties
+				? tieWay(ties, a, b) !== null
+				: areLinked(view, a, b);
 	const wayTo = (pos: number) =>
 		blocks ? (blockWay(blocks, selected, pos) ?? undefined) : undefined;
+	const tieTo = (pos: number) => (ties ? (tieWay(ties, selected, pos) ?? undefined) : undefined);
 	const pairLinked = $derived(selected >= 0 && other >= 0 && joined(selected, other));
 	const pointedLinked = $derived(
 		selected >= 0 && pointed >= 0 && pointed !== selected && joined(selected, pointed)
@@ -443,7 +496,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div
 	class="nx-canvas"
-	data-layer={blocks ? 'blocks' : undefined}
+	data-layer={blocks ? 'blocks' : ties ? 'ties' : undefined}
 	data-wheel={plainWheel ? 'zoom' : undefined}
 	data-hover={hover >= 0 ? '' : undefined}
 	tabindex="0"
@@ -471,6 +524,7 @@
 				transform="translate({t.x},{t.y}) scale({t.k})"
 				style:--nx-px="{px}px"
 				style:--nx-fade={Math.min(1, t.k)}
+				style:--nx-thin={thin}
 			>
 				{#if showTerritories}
 					<g class="nx-ground" aria-hidden="true">
@@ -499,7 +553,23 @@
 						data-dim={shown ? '' : undefined}
 					/>
 				{/if}
-				{#if blockSpokes}
+				{#each bands as d, band (band)}
+					{#if d}
+						<path {d} class="nx-link" data-band={band} data-dim={shown ? '' : undefined} />
+					{/if}
+				{/each}
+				{#if tieSpokes}
+					{#each TIE_WAYS as way (way)}
+						{#if tieSpokes[way]}
+							<path
+								d={tieSpokes[way]}
+								class="nx-link-on"
+								data-tie={way}
+								data-preview={selected < 0 ? '' : undefined}
+							/>
+						{/if}
+					{/each}
+				{:else if blockSpokes}
 					{#each WAYS as way (way)}
 						{#if blockSpokes[way]}
 							<path
@@ -532,6 +602,7 @@
 							d={linkPath(view, [[selected, other]])}
 							class="nx-link-pair"
 							data-block={wayTo(other)}
+							data-tie={tieTo(other)}
 						/>
 					{/if}
 				{/if}
@@ -541,6 +612,7 @@
 						class="nx-link-pair"
 						data-pointed=""
 						data-block={wayTo(pointed)}
+						data-tie={tieTo(pointed)}
 					/>
 				{/if}
 				<g class="nx-dots">

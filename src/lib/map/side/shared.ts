@@ -6,6 +6,16 @@
 
 import { ancestorOf, type CommunityLevel } from '#lib/map/networkCommunities.ts';
 import type { GraphBlocks, GraphSample, GraphView } from '#lib/map/networkGraph.ts';
+import {
+	countOf,
+	describeKinds,
+	kindsBetween,
+	KIND_WORDS,
+	type KindWeights,
+	type TieLayer,
+	type Ties,
+	type ViewInteractions
+} from '#lib/map/networkInteractions.ts';
 
 /**
  * What the map is narrowed to from the key or a list: one value of a facet,
@@ -53,6 +63,52 @@ export type BlocksSideProps = SideProps & {
 	/** Open two accounts as a pair. */
 	onPair: (a: number, b: number) => void;
 };
+
+export type TiesSideProps = SideProps & {
+	ix: ViewInteractions;
+	ties: Ties;
+	layer: TieLayer;
+	/** The day the interactions were read, and how many days before it they cover. */
+	gathered: string;
+	days: number;
+	weights: KindWeights;
+	onWeights: (next: KindWeights) => void;
+	/** Open two accounts as a pair. */
+	onPair: (a: number, b: number) => void;
+};
+
+/**
+ * Words for a tie layer. `did` follows a name ("replied to", and with "by"
+ * the other way), `gave` heads a list of whom an account did it to, and
+ * `verb` is the plain form ("reply to the most accounts").
+ */
+export function tieWords(layer: TieLayer) {
+	if (layer === 'all')
+		return {
+			one: 'interaction',
+			many: 'interactions',
+			did: 'interacted with',
+			gave: 'Interacts with',
+			verb: 'interact with'
+		};
+	const w = KIND_WORDS[layer];
+	const gave = { reply: 'Replies to', quote: 'Quotes', repost: 'Reposts', like: 'Likes' }[layer];
+	const verb = { reply: 'reply to', quote: 'quote', repost: 'repost', like: 'like' }[layer];
+	return { one: w.one, many: w.many, did: w.did, gave, verb };
+}
+
+/** What one account did to another on a layer: "12 replies", or with all four, "40 likes, 3 replies". */
+export function tieText(ix: ViewInteractions, ties: Ties, from: number, to: number): string {
+	if (ties.layer !== 'all') return countOf(ties.layer, ix.out[ties.layer][from].get(to) ?? 0);
+	return describeKinds(kindsBetween(ix, from, to), ties.values);
+}
+
+/** How many interactions a layer counts in a set of per-kind counts: one kind's, or every kind it weighs above nothing. */
+export const rawCount = (counts: KindWeights, ties: Ties) =>
+	(Object.keys(counts) as (keyof KindWeights)[]).reduce(
+		(sum, k) => sum + (ties.values[k] > 0 ? counts[k] : 0),
+		0
+	);
 
 /** A row in a list of accounts. */
 export type AccountRowData = { pos: number; handle: string; sub: string };

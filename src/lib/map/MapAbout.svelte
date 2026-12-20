@@ -4,7 +4,7 @@
   Copyright (C) dame. MIT here (see LICENSE); GPL-3.0-or-later in aturi.
 
   What the map is drawn from, in a dialog: what the sample shows, the blocks
-  in it, and how each part of it was gathered. In the tool these sat under
+  and interactions in it, and how each part of it was gathered. In the tool these sat under
   the map; the Map room has no page under its map, so they open over it.
 -->
 <script lang="ts" module>
@@ -16,6 +16,10 @@
 	 */
 	const finerNote = (many: string) =>
 		`Not in the file: found in the browser when the map’s Communities menu asks for them. Each community is split again by the same method (Louvain, resolution 1), using only the ${many} among its own accounts, so every finer community sits inside one of the file’s; the finest are each of those split once more. A community under ${MIN_SPLIT} accounts is left whole. Each split is run ${RUNS} times with the accounts in a different order and the best run kept; a finer community’s firmness is how often two of its members were put together by the other runs.`;
+
+	/** How the layer with all four kinds weighs them, for the notes. */
+	const weighNote =
+		'Worked out in the browser. Each kind is first given the same share of the total, whatever its count: likes far outnumber replies, so a plain sum would show little but likes. One reply then counts for as many likes as there are likes to every reply among the accounts drawn, and likewise for quotes and reposts. The sliders under “How much each kind counts” scale those shares, and are not kept between visits. A dot’s width counts the accounts that interacted with it in any way still counted, not how often.';
 </script>
 
 <script lang="ts">
@@ -23,19 +27,32 @@
 	import Icon from '#lib/map/Icon.svelte';
 	import { day, fmt } from '#lib/map/format.ts';
 	import { viewBlocks, type GraphSample } from '#lib/map/networkGraph.ts';
+	import {
+		alignInteractions,
+		ALL_LAYER,
+		countOf,
+		INTERACTION_KINDS,
+		tieLayerOf,
+		viewInteractions,
+		type InteractionFile
+	} from '#lib/map/networkInteractions.ts';
+	import { hasInteractions, loadInteractions } from '#lib/map/sample.ts';
 
 	let {
 		sample,
 		open = $bindable(false),
-		onBlocks,
+		layer,
 		onLayer
 	}: {
 		sample: GraphSample;
 		open?: boolean;
-		/** Whether the map is on its blocks layer. */
-		onBlocks: boolean;
+		/** The layer the map is on, as the address names it. */
+		layer: string;
 		onLayer: (layer: string) => void;
 	} = $props();
+
+	const onBlocks = $derived(layer === 'blocks');
+	const onTies = $derived(tieLayerOf(layer) !== null);
 
 	const titleId = $props.id();
 
@@ -60,12 +77,33 @@
 				]
 			: []
 	);
+	// The interactions, read once the dialog is open (the map may not have needed them yet).
+	let ties = $state.raw<InteractionFile | null>(null);
+	$effect(() => {
+		if (!open || ties || !hasInteractions(sample.id)) return;
+		loadInteractions(sample.id).then(
+			(file) => (ties = file),
+			() => {}
+		);
+	});
+	const tieTotals = $derived.by(() => {
+		if (!ties) return null;
+		const ix = viewInteractions(alignInteractions(sample, ties), {
+			ids: sample.nodes.map((_, i) => i)
+		});
+		return INTERACTION_KINDS.map((k) => {
+			const [value, ...rest] = countOf(k, ix.total[k]).split(' ');
+			return { value, label: `${rest.join(' ')} between its accounts` };
+		});
+	});
 	const notes = $derived([
 		...sample.notes,
-		['Finer communities', finerNote(sample.link.many)] as const
+		...(ties ? ([['Interactions', ties.note]] as const) : []),
+		['Finer communities', finerNote(sample.link.many)] as const,
+		...(ties ? ([['All interactions', weighNote]] as const) : [])
 	]);
-	const switchLayer = () => {
-		onLayer(onBlocks ? '' : 'blocks');
+	const switchLayer = (next: string) => {
+		onLayer(next);
 		open = false;
 	};
 </script>
@@ -132,8 +170,42 @@
 					</p>
 					{@render stats(blockStats)}
 					<p>
-						<button type="button" class="btn" data-size="small" onclick={switchLayer}>
+						<button
+							type="button"
+							class="btn"
+							data-size="small"
+							onclick={() => switchLayer(onBlocks ? '' : 'blocks')}
+						>
 							{onBlocks ? `Back to ${sample.link.many} on the map` : 'Show the blocks on the map'}
+						</button>
+					</p>
+				</section>
+			{/if}
+
+			{#if ties && tieTotals}
+				<section class="nx-dialog-part">
+					<header>
+						<h3>Interactions in the sample</h3>
+						<span class="mono">{ties.days} days to {day(ties.gathered)}</span>
+					</header>
+					<p>
+						How often each account replied to, quoted, reposted or liked another one’s posts. Each
+						is a layer of its own in the Layer menu, and “all interactions” weighs the four
+						together. The lines become ties, heavier where more passed; a dot grows with the number
+						of accounts here that interacted with it; and the panel lists who got and gave the most,
+						the strongest ties, and which communities reach which.
+					</p>
+					{@render stats(tieTotals)}
+					<p>
+						<button
+							type="button"
+							class="btn"
+							data-size="small"
+							onclick={() => switchLayer(onTies ? '' : ALL_LAYER)}
+						>
+							{onTies
+								? `Back to ${sample.link.many} on the map`
+								: 'Show all interactions on the map'}
 						</button>
 					</p>
 				</section>

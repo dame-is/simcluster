@@ -15,7 +15,10 @@
   On the blocks layer (a file that has blocks, and `layer` asking for them)
   the same accounts sit where they were and everything that read links
   reads blocks: the lines, the dots' widths, the names, the search's order
-  and the panel.
+  and the panel. The interaction layers (replies, quotes, reposts, likes,
+  and all four weighed together) do the same with ties, read from a file
+  of their own the first time one of them is asked for
+  (networkInteractions.ts).
 
   What is only passing (the search, what the key narrows the map to, the
   zoom, the options sheet on a phone) lives here.
@@ -28,12 +31,16 @@
 	import type { LinksMode } from '#lib/map/MapCanvas.svelte';
 	import { ancestorOf, MAX_SPLIT, type CommunityLevel } from '#lib/map/networkCommunities.ts';
 	import type { GraphFacetValue } from '#lib/map/networkGraph.ts';
+	import { EVEN_WEIGHTS, type KindWeights, type TieLines } from '#lib/map/networkInteractions.ts';
 
 	/** How the map is drawn. Kept by the room, so it outlives a change of view. */
 	export type GraphPrefs = {
 		/** The facet the dots are coloured by, or -1 for their community. */
 		colorBy: number;
 		links: LinksMode;
+		/** Which ties an interaction layer draws, and how much each kind counts on the one with all four. */
+		ties: TieLines;
+		weights: KindWeights;
 		territories: boolean;
 		names: boolean;
 	};
@@ -41,6 +48,8 @@
 	export const DEFAULT_PREFS: GraphPrefs = {
 		colorBy: -1,
 		links: 'near',
+		ties: 'strong',
+		weights: EVEN_WEIGHTS,
 		territories: true,
 		names: true
 	};
@@ -107,6 +116,20 @@
 	import { day, fmt } from '#lib/map/format.ts';
 	import { communityLevels } from '#lib/map/networkCommunities.ts';
 	import {
+		alignInteractions,
+		countOf,
+		INTERACTION_KINDS,
+		KIND_LAYERS,
+		kindTotals,
+		kindValues,
+		ALL_LAYER,
+		tieLayerOf,
+		tiesView,
+		viewInteractions,
+		weighTies,
+		type InteractionFile
+	} from '#lib/map/networkInteractions.ts';
+	import {
 		areLinked,
 		blocksView,
 		blockWay,
@@ -123,14 +146,16 @@
 	import { insetOf, openerOf, type GraphQuery } from '#lib/map/open.ts';
 	import MapBlocksSide from '#lib/map/side/MapBlocksSide.svelte';
 	import MapSide from '#lib/map/side/MapSide.svelte';
-	import { sameSpot, type Spot } from '#lib/map/side/shared.ts';
+	import MapTiesSide from '#lib/map/side/MapTiesSide.svelte';
+	import { rawCount, sameSpot, tieText, tieWords, type Spot } from '#lib/map/side/shared.ts';
+	import { hasInteractions, loadInteractions } from '#lib/map/sample.ts';
 	import { panels } from '#lib/ui/panel.svelte.ts';
 	import './map.css';
 
 	type Props = {
 		sample: GraphSample;
 		viewId: string;
-		/** `blocks` for the blocks layer; anything else is the links. */
+		/** `blocks` for the blocks layer, `replies`, `quotes`, `reposts`, `likes` or `interactions` for the interaction layers; anything else is the links. */
 		layer?: string;
 		/** How many times the communities are split again: '' for the file's own, '1' or '2'. */
 		split?: string;
@@ -182,8 +207,37 @@
 	);
 	const blocks = $derived(viewBlocks(sample, base));
 	const onBlocks = $derived(layer === 'blocks' && blocks ? blocks : null);
-	// What the map draws: the links' view, or the same one with blocks for links.
-	const drawn = $derived(onBlocks ? blocksView(view, onBlocks) : view);
+
+	// The interaction layers, read the first time one is asked for.
+	const offersTies = $derived(hasInteractions(sample.id));
+	const tieLayer = $derived(offersTies ? tieLayerOf(layer) : null);
+	let tieFile = $state.raw<{ id: string; file: InteractionFile } | null>(null);
+	let tieError = $state<string | null>(null);
+	let tieTry = $state(0);
+	$effect(() => {
+		const id = sample.id;
+		const asked = tieLayer !== null;
+		void tieTry;
+		if (!asked || tieFile?.id === id) return;
+		tieError = null;
+		loadInteractions(id).then(
+			(file) => (tieFile = { id, file }),
+			(e) => (tieError = e instanceof Error ? e.message : 'The interactions didn’t load.')
+		);
+	});
+	const tieData = $derived(
+		tieFile?.id === sample.id ? alignInteractions(sample, tieFile.file) : null
+	);
+	const ix = $derived(tieData ? viewInteractions(tieData, base) : null);
+	const onTies = $derived(
+		tieLayer && ix ? weighTies(ix, tieLayer, kindValues(ix, tieLayer, prefs.weights)) : null
+	);
+	const tieName = $derived(tieLayer ? tieWords(tieLayer) : null);
+
+	// What the map draws: the links' view, or the same one with blocks or ties for links.
+	const drawn = $derived(
+		onBlocks ? blocksView(view, onBlocks) : onTies ? tiesView(view, onTies) : view
+	);
 	const selected = $derived(findNode(sample, view, account));
 	const found = $derived(selected >= 0 ? findNode(sample, view, otherName) : -1);
 	const other = $derived(found === selected ? -1 : found);
@@ -234,7 +288,12 @@
 
 	const shared = $derived(selected >= 0 && other >= 0 ? sharedLinks(view, selected, other) : []);
 	const chain = $derived(
-		!onBlocks && selected >= 0 && other >= 0 && !shared.length && !areLinked(view, selected, other)
+		!onBlocks &&
+			!onTies &&
+			selected >= 0 &&
+			other >= 0 &&
+			!shared.length &&
+			!areLinked(view, selected, other)
 			? pathBetween(view, selected, other)
 			: null
 	);
@@ -310,6 +369,18 @@
 		onBlocks
 			? `Blocked by ${fmt(onBlocks.in[pos].length)} here · blocks ${fmt(onBlocks.out[pos].length)}`
 			: '';
+	// On an interaction layer: from and to how many accounts, and how much.
+	const tieCounts = (pos: number) => {
+		if (!onTies || !ix || !tieLayer) return '';
+		const n = rawCount(kindTotals(ix, pos, 'in'), onTies);
+		const amount =
+			tieLayer === 'all'
+				? `${fmt(n)} ${n === 1 ? 'interaction' : 'interactions'}`
+				: countOf(tieLayer, n);
+		const to = ix.unread.has(pos) ? 'not read' : `to ${fmt(onTies.out[pos].size)}`;
+		return `${amount} from ${fmt(onTies.in[pos].size)} here · ${to}`;
+	};
+	const layerCounts = (pos: number) => (onBlocks ? blockCounts(pos) : tieCounts(pos));
 
 	// A click on the map: an account opens; with one open, another is
 	// compared with it, and a second click on that one opens it instead.
@@ -328,18 +399,35 @@
 
 	const tipFor = (pos: number): MapTip => {
 		const node = sample.nodes[view.ids[pos]];
-		const lines = onBlocks
-			? [
-					blockCounts(pos),
-					`${fmt(view.degree[pos])} ${view.degree[pos] === 1 ? one : many} · community ${view.clusters[view.cluster[pos]]}`
-				]
-			: [
-					`${fmt(view.degree[pos])} ${view.degree[pos] === 1 ? one : many} here · community ${view.clusters[view.cluster[pos]]}`
-				];
+		const lines =
+			onBlocks || onTies
+				? [
+						layerCounts(pos),
+						`${fmt(view.degree[pos])} ${view.degree[pos] === 1 ? one : many} · community ${view.clusters[view.cluster[pos]]}`
+					]
+				: [
+						`${fmt(view.degree[pos])} ${view.degree[pos] === 1 ? one : many} here · community ${view.clusters[view.cluster[pos]]}`
+					];
 		if (colorBy >= 0) lines.push(sample.facets[colorBy].values[node.f[colorBy]].label);
 		if (selected >= 0 && pos !== selected) {
 			const common = sharedLinks(view, selected, pos).length;
-			if (onBlocks) {
+			if (onTies && ix && tieName) {
+				const who = `@${nameAt(selected)}`;
+				const to = onTies.out[pos].has(selected);
+				const from = onTies.in[pos].has(selected);
+				const linked = areLinked(view, selected, pos);
+				lines.push(
+					to || from
+						? [
+								to ? `To ${who}: ${tieText(ix, onTies, pos, selected)}` : '',
+								from ? `from ${who}: ${tieText(ix, onTies, selected, pos)}` : ''
+							]
+								.filter(Boolean)
+								.join(' · ')
+						: `No ${tieName.many} with ${who}`,
+					linked ? `A ${one} of ${who}` : `Not a ${one} of ${who}`
+				);
+			} else if (onBlocks) {
 				const way = blockWay(onBlocks, selected, pos);
 				const who = `@${nameAt(selected)}`;
 				const said = {
@@ -441,8 +529,23 @@
 
 	const label = $derived(
 		`Map of ${fmt(view.ids.length)} accounts in ${view.clusters.length} communities, joined where ${
-			onBlocks ? 'one blocks the other' : `two are ${many}`
+			onBlocks
+				? 'one blocks the other'
+				: onTies && tieName
+					? `one ${tieName.did} the other`
+					: `two are ${many}`
 		}. The lists beside it hold every account and community as buttons.`
+	);
+	const status = $derived(
+		onBlocks
+			? ' · blocks'
+			: tieLayer && tieName
+				? onTies && tieData
+					? ` · ${tieName.many}, last ${tieData.days} days`
+					: tieError
+						? ' · interactions didn’t load'
+						: ' · reading interactions…'
+				: ''
 	);
 
 	/* ── The whole window ── */
@@ -538,7 +641,7 @@
 			<i class="nx-room" aria-hidden="true"></i>
 			<h1 id={titleId} class="display">Map</h1>
 			<span class="mono nx-status">
-				{sample.title} sample · read on {day(sample.gathered)}{onBlocks ? ' · blocks' : ''}
+				{sample.title} sample · read on {day(sample.gathered)}{status}
 			</span>
 		</div>
 		<ul class="nx-keys" aria-label={colorBy >= 0 ? sample.facets[colorBy].label : 'Community'}>
@@ -652,9 +755,10 @@
 				{matches}
 				rowFor={(pos) => ({
 					handle: nameAt(pos),
-					sub: onBlocks
-						? blockCounts(pos)
-						: `${fmt(view.degree[pos])} ${many} · community ${view.clusters[view.cluster[pos]]}`
+					sub:
+						onBlocks || onTies
+							? layerCounts(pos)
+							: `${fmt(view.degree[pos])} ${many} · community ${view.clusters[view.cluster[pos]]}`
 				})}
 				onChoose={choose}
 				onPreview={setPreview}
@@ -662,16 +766,24 @@
 			<!-- The search stays out of the strip that scrolls sideways, so its list of matches isn't cut off. -->
 			<div class="nx-bar-strip">
 				<span class="nx-bar-group">
-					{#if blocks}
+					{#if blocks || offersTies}
 						<label class="nx-select">
 							<span class="sr-only">Layer</span>
 							<select
 								class="field"
-								value={onBlocks ? 'blocks' : ''}
+								value={onBlocks ? 'blocks' : tieLayer ? layer : ''}
 								onchange={(e) => onQuery({ layer: e.currentTarget.value })}
 							>
 								<option value="">Layer: {many}</option>
-								<option value="blocks">Layer: blocks</option>
+								{#if blocks}
+									<option value="blocks">Layer: blocks</option>
+								{/if}
+								{#if offersTies}
+									{#each INTERACTION_KINDS as kind (kind)}
+										<option value={KIND_LAYERS[kind]}>Layer: {KIND_LAYERS[kind]}</option>
+									{/each}
+									<option value={ALL_LAYER}>Layer: all interactions</option>
+								{/if}
 							</select>
 						</label>
 					{/if}
@@ -718,7 +830,20 @@
 						</select>
 					</label>
 					<!-- Blocks are few enough to draw every one. -->
-					{#if !onBlocks}
+					{#if tieLayer}
+						<label class="nx-select">
+							<span class="sr-only">Ties drawn</span>
+							<select
+								class="field"
+								value={prefs.ties}
+								onchange={(e) => onPrefs({ ...prefs, ties: e.currentTarget.value as TieLines })}
+							>
+								<option value="strong">Strongest ties</option>
+								<option value="all">Every tie</option>
+								<option value="none">No ties</option>
+							</select>
+						</label>
+					{:else if !onBlocks}
 						<label class="nx-select">
 							<span class="sr-only">Links drawn</span>
 							<select
@@ -745,7 +870,7 @@
 						prefs.names,
 						(on) => onPrefs({ ...prefs, names: on }),
 						'Names',
-						`Name the most ${onBlocks ? 'blocked' : 'linked'} accounts; zooming in names more`,
+						`Name the most ${onBlocks ? 'blocked' : tieName ? tieName.did : 'linked'} accounts; zooming in names more`,
 						'type'
 					)}
 				</span>
@@ -782,6 +907,8 @@
 			{shared}
 			{chain}
 			blocks={onBlocks}
+			ties={onTies}
+			tieLines={prefs.ties}
 			{preview}
 			linksMode={onBlocks ? 'all' : prefs.links}
 			showTerritories={prefs.territories}
@@ -794,7 +921,48 @@
 			onZoom={(next) => (zoom = next)}
 		/>
 		<div id={sideId} class="nx-side">
-			{#if onBlocks}
+			{#if tieLayer && !(onTies && ix && tieData)}
+				<aside class="nx-pane" aria-live="polite">
+					{#if tieError}
+						<p class="nx-text">{tieError}</p>
+						<p>
+							<button type="button" class="btn" data-size="small" onclick={() => (tieTry += 1)}>
+								Try again
+							</button>
+						</p>
+					{:else}
+						<p class="nx-hint">Reading the interactions…</p>
+					{/if}
+				</aside>
+			{:else if onTies && ix && tieData && tieLayer}
+				<MapTiesSide
+					{sample}
+					{view}
+					{colorBy}
+					{valueColor}
+					clusterColor={colorOfGroup}
+					{levels}
+					{level}
+					{selected}
+					{other}
+					{shared}
+					{chain}
+					spot={liveSpot}
+					onSpot={setSpot}
+					onOpen={open}
+					onCompare={compare}
+					onPreview={setPreview}
+					onLocate={locate}
+					{ix}
+					ties={onTies}
+					layer={tieLayer}
+					gathered={tieData.gathered}
+					days={tieData.days}
+					weights={prefs.weights}
+					onWeights={(weights) => onPrefs({ ...prefs, weights })}
+					onPair={pair}
+				/>
+			{:else if onBlocks}
 				<MapBlocksSide
 					{sample}
 					{view}
@@ -840,10 +1008,5 @@
 		</div>
 	</div>
 
-	<MapAbout
-		{sample}
-		bind:open={about}
-		onBlocks={!!onBlocks}
-		onLayer={(next) => onQuery({ layer: next })}
-	/>
+	<MapAbout {sample} bind:open={about} {layer} onLayer={(next) => onQuery({ layer: next })} />
 </div>

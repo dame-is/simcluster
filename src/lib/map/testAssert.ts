@@ -7,6 +7,7 @@
 import { expect } from 'vitest';
 import graph from '../../../static/graph/simcluster.json?raw';
 import portraits from '../../../static/graph/simcluster-portraits.json?raw';
+import interactions from '../../../static/graph/simcluster-interactions.json?raw';
 
 type Assert = {
 	equal(actual: unknown, expected: unknown, message?: string): void;
@@ -48,6 +49,7 @@ export default assert;
  */
 const FILES: Record<string, string> = {
 	'simcluster.json': graph,
-	'simcluster-portraits.json': portraits
+	'simcluster-portraits.json': portraits,
+	'simcluster-interactions.json': interactions
 };
 export const readData = (name: string) => JSON.parse(FILES[name]);

@@ -1,6 +1,6 @@
 # The Map room
 
-The Map room (`/map`) draws the simcluster as a social graph: every account a dot, placed so that accounts with the same mutuals sit together, on the ground its community holds. You can pan and zoom it, find an account, pick one to see its links, pick a second to see what joins the two, split the communities into finer ones, and switch to a second layer that shows who blocks whom.
+The Map room (`/map`) draws the simcluster as a social graph: every account a dot, placed so that accounts with the same mutuals sit together, on the ground its community holds. You can pan and zoom it, find an account, pick one to see its links, pick a second to see what joins the two, split the communities into finer ones, and switch layers: one shows who blocks whom, and five more show who replies to, quotes, reposts and likes whom, one kind at a time or all four weighed together.
 
 ## Where it came from
 
@@ -18,40 +18,51 @@ The library code is the original's with only formatting changed. The interface w
 | `src/routes/map/+page.svelte`                                       | The room: reads the address, loads the graph, shows the explorer                                             |
 | `src/lib/map/networkGraph.ts`                                       | The graph file's format and everything worked out from it: views, links, blocks, territories, labels, search |
 | `src/lib/map/networkCommunities.ts`                                 | Finer communities, found in the browser (Louvain)                                                            |
+| `src/lib/map/networkInteractions.ts`                                | The interactions file's format, and the interaction layers worked out from it: ties, weights, lines, counts  |
 | `src/lib/map/networkPortraits.ts`                                   | The portraits file's format                                                                                  |
 | `src/lib/map/*.test.ts`                                             | Their tests, run by `npm test`                                                                               |
 | `src/lib/map/MapExplorer.svelte`                                    | The header, key, toolbar, and the state that ties the map to the panel                                       |
 | `src/lib/map/MapCanvas.svelte`                                      | The map itself (SVG, d3-zoom)                                                                                |
-| `src/lib/map/side/`                                                 | The panel beside the map: overview, account, pair, and the same three for blocks                             |
+| `src/lib/map/side/`                                                 | The panel beside the map: overview, account, pair, and the same three for blocks and for interactions        |
 | `src/lib/map/MapAbout.svelte`                                       | "About this map": what the sample shows and how it was gathered                                              |
 | `src/lib/map/open.ts`                                               | The address: what is being looked at, and the full screen                                                    |
 | `src/lib/map/map.css`                                               | Every style the map has, under `nx-`                                                                         |
 | `static/graph/simcluster.json`                                      | The graph                                                                                                    |
 | `static/graph/simcluster-portraits.json`                            | A portrait of each community                                                                                 |
+| `static/graph/simcluster-interactions.json`                         | Who replied to, quoted, reposted and liked whom, and how often                                               |
 | `scripts/build-graph-sample.mjs`, `scripts/gather-graph-blocks.mjs` | Build the graph file                                                                                         |
+| `scripts/gather-graph-interactions.mjs`                             | Build the interactions file                                                                                  |
 | `scripts/graph-analysis/`                                           | Build the portraits file                                                                                     |
 
 ## The address
 
 What is being looked at is in the query string, so a link reopens it:
 
-| Parameter | Meaning                                                                               |
-| --------- | ------------------------------------------------------------------------------------- |
-| `view`    | Which accounts are drawn: empty for all of them, `core` for the simcluster label only |
-| `layer`   | `blocks` for the blocks layer, empty for mutuals                                      |
-| `split`   | How many times the communities are split again: empty, `1` or `2`                     |
-| `account` | The handle or DID of the account picked                                               |
-| `with`    | The account it is compared with                                                       |
+| Parameter | Meaning                                                                                                               |
+| --------- | --------------------------------------------------------------------------------------------------------------------- |
+| `view`    | Which accounts are drawn: empty for all of them, `core` for the simcluster label only                                 |
+| `layer`   | Empty for mutuals, `blocks`, or `replies`, `quotes`, `reposts`, `likes` or `interactions` (all four weighed together) |
+| `split`   | How many times the communities are split again: empty, `1` or `2`                                                     |
+| `account` | The handle or DID of the account picked                                                                               |
+| `with`    | The account it is compared with                                                                                       |
 
 `/map?account=<handle>` opens zoomed in on that account. Picking on the map replaces the address instead of adding to the history, so Back leaves the room in one step. The map takes the whole window while the address ends in `#graph`, so Back closes that too.
 
-How the map is drawn (colour by, which links, the two switches) is not in the address and starts from the defaults on each visit.
+How the map is drawn (colour by, which links or ties, the two switches, and how much each kind of interaction counts) is not in the address and starts from the defaults on each visit.
 
 ## The data
 
 `static/graph/simcluster.json` holds 537 accounts: those the labeler `mods.ver.ooo` labels simcluster or simcluster-friends. For each it has the DID, the handle, the PDS host, some hosting history, a position, a community, the accounts it is mutuals with, and the blocks between accounts in the file. All of it was read from public endpoints, signed out, on 19 December 2026. The file's own `notes`, shown under "About this map", say how each part was gathered.
 
 It is a snapshot. Handles, follows and blocks change, and the file does not follow them until someone gathers it again.
+
+`static/graph/simcluster-interactions.json` holds, for the same accounts, how many times each one replied to, quoted, reposted and liked another one's posts in the 90 days to 20 December 2026, as one count per pair and kind. It was read from each account's own repo. It keeps no post, no link to a post and nothing about accounts outside the sample, and actions on one's own posts are left out. It names accounts by DID, so it still lines up if the graph file is rebuilt in another order. It is several times the size of the graph file, so the map reads it only when one of the interaction layers is picked, or "About this map" is opened; the Directory room never reads it. Its `note`, shown under "About this map", says how it was read, how many accounts could not be read, and how many made so many records that only the latest 50,000 of a kind were counted.
+
+Like the blocks, these counts come from public records that anyone can read from the network, but gathered into one file they are easier to read than they were. They say how often, never what was said.
+
+#### How "all interactions" weighs the kinds
+
+Likes outnumber replies many times over, so a plain sum of the four would be the likes layer again. Instead each kind is first given the same share of the total, whatever its count, so that one reply counts for as many likes as there are likes to every reply, and so on for quotes and reposts. Sliders in the panel scale those shares (0 leaves a kind out). On every interaction layer a dot's width counts the accounts that interacted with it, not how often, so one keen follower doesn't make anyone large, and the lines come in three bands: the faint half of all ties, the middle, and the strongest tenth.
 
 `static/graph/simcluster-portraits.json` holds figures for groups only. It names no account in the sample and quotes no post (see `scripts/graph-analysis/README.md`, "Privacy").
 
@@ -75,6 +86,17 @@ node scripts/gather-graph-blocks.mjs static/graph/simcluster.json
 ```
 
 The snapshot comes from a set of Python scripts (named in the snapshot's own `meta`) that are not in this repository or in aturi's. Without a new snapshot the first command has nothing to read; the second can be rerun on the existing file.
+
+### The interactions
+
+```sh
+# Each account's posts, reposts and likes of the last 90 days, from its own
+# PDS. About ten minutes for 537 accounts. Writes
+# static/graph/simcluster-interactions.json and leaves the graph file alone.
+node scripts/gather-graph-interactions.mjs static/graph/simcluster.json [--days 90]
+```
+
+Each account's counts are kept in `.graph-cache/simcluster/interactions/` as they come in, so a stopped run carries on where it stopped, and a second run retries only the accounts that failed. The window ends when the first run started; delete that folder to read a new one.
 
 ### The portraits
 
@@ -105,7 +127,7 @@ Steps 1 and 2 need the network. What they read goes into `.graph-cache/<id>/`, w
 npm test
 ```
 
-runs the three map test files with the rest of the site's. They check the library against the shipped data: that the graph file parses, that every view builds, that the finer communities are stable, and that every portrait in the portraits file belongs to a community the map finds. If the graph is rebuilt and the communities move, the portraits test fails until the portraits are rebuilt too.
+runs the four map test files with the rest of the site's. They check the library against the shipped data: that the graph file parses, that every view builds, that the finer communities are stable, that every portrait in the portraits file belongs to a community the map finds, and that the interactions file names only accounts in the graph and gives every view ties of each kind. If the graph is rebuilt and the communities move, the portraits test fails until the portraits are rebuilt too.
 
 ## What changed in the port
 
