@@ -1,12 +1,17 @@
 <script lang="ts">
 	import { store } from '#lib/data/store.svelte.ts';
+	import { fold } from './motion.ts';
 
-	/** A line under a room's name when the rooms could not be read, or a write did not save. */
+	/**
+	 * A line under a room's name when the rooms could not be read, or a write
+	 * did not save. It opens its own space and closes it again, so the room
+	 * below it is moved down and back up, not jolted.
+	 */
 	const failed = $derived(store.shared?.error ?? null);
 </script>
 
 {#if failed}
-	<p class="notice" role="alert">
+	<p class="notice" role="alert" in:fold out:fold>
 		<span>{failed}</span>
 		<button class="btn" data-size="small" data-kind="quiet" onclick={() => store.shared?.dismiss()}>
 			OK

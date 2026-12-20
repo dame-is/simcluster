@@ -1,6 +1,7 @@
 <script lang="ts">
 	import '../app.css';
 	import { onMount, untrack } from 'svelte';
+	import { onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import favicon from '#lib/assets/favicon.svg';
 	import { account } from '#lib/atproto/account.svelte.ts';
@@ -11,6 +12,7 @@
 	import Arrival from '#lib/ui/Arrival.svelte';
 	import Header from '#lib/ui/Header.svelte';
 	import { dismissSplash } from '#lib/ui/splash.ts';
+	import { travel } from '#lib/ui/travel.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -22,6 +24,9 @@
 		void group.loadFace();
 		dismissSplash();
 	});
+
+	// Going from one page to another is shown as a move, where the browser can draw one.
+	onNavigate(travel);
 
 	// Wherever this tab goes, say so: that is what presence is.
 	$effect(() => {

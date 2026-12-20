@@ -5,6 +5,7 @@
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import type { Room } from '#lib/rooms.ts';
 	import { REPO_URL } from '#lib/site.ts';
+	import BusyButton from './BusyButton.svelte';
 	import Lock from './Lock.svelte';
 	import SignIn from './SignIn.svelte';
 
@@ -88,15 +89,14 @@
 					</blockquote>{/if}
 				<div class="row">
 					{#if invited}
-						<button
-							class="btn"
+						<BusyButton
+							label="Accept and join"
+							doing="Joining"
+							busy={group.busy}
 							data-kind="primary"
 							type="button"
-							disabled={group.busy}
 							onclick={() => group.join()}
-						>
-							{group.busy ? 'Joining…' : 'Accept and join'}
-						</button>
+						/>
 					{:else}
 						<a class="btn" data-kind="primary" href={resolve('/group')}>{outsider.action}</a>
 					{/if}

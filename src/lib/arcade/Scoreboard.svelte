@@ -6,9 +6,15 @@
 	import { store } from '#lib/data/store.svelte.ts';
 	import type { GameId } from '#lib/data/types.ts';
 	import Disc from '#lib/ui/Disc.svelte';
+	import { moved, rise } from '#lib/ui/motion.ts';
+	import Roll from '#lib/ui/Roll.svelte';
 	import { GAMES, leaderboard } from './board.ts';
 
-	/** A game's best scores, one row a player. */
+	/**
+	 * A game's best scores, one row a player. A row is its player's, whichever
+	 * score of theirs it shows, so a better score moves their row up the board
+	 * and rolls its figure over.
+	 */
 	let { game, limit = 8 }: { game: GameId; limit?: number } = $props();
 
 	const rows = $derived(leaderboard(store.db.scores, game, limit));
@@ -36,12 +42,17 @@
 	<h3>Scoreboard</h3>
 	{#if rows.length}
 		<ol>
-			{#each rows as score, i (score.id)}
-				<li data-you={score.by.id === store.me?.id || undefined}>
+			{#each rows as score, i (score.by.id)}
+				<li
+					data-you={score.by.id === store.me?.id || undefined}
+					animate:moved={{ i }}
+					in:rise={{ y: 0, delay: 100 }}
+					out:rise
+				>
 					<span class="rank mono">{i + 1}</span>
 					<Disc author={score.by} size={22} />
 					<span class="who">{score.by.name}</span>
-					<span class="value mono">{GAMES[game].show(score.value)}</span>
+					<span class="value mono"><Roll value={GAMES[game].show(score.value)} /></span>
 				</li>
 			{/each}
 		</ol>

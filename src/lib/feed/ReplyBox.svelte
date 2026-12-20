@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { account } from '#lib/atproto/account.svelte.ts';
+	import BusyButton from '#lib/ui/BusyButton.svelte';
 	import { actions } from './actions.svelte.ts';
 	import { graphemes, MAX_GRAPHEMES } from './richtext.ts';
 	import type { PostView } from './types.ts';
@@ -102,15 +103,15 @@
 					Cancel
 				</button>
 			{/if}
-			<button
-				class="btn"
+			<BusyButton
+				label="Reply"
+				doing="Replying"
+				busy={sending}
 				data-size="small"
 				data-kind="primary"
 				type="submit"
-				disabled={!text.trim() || left < 0 || sending}
-			>
-				{sending ? 'Replying…' : 'Reply'}
-			</button>
+				disabled={!text.trim() || left < 0}
+			/>
 		</div>
 	</form>
 {/if}

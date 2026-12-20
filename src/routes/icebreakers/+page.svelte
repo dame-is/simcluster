@@ -4,10 +4,11 @@
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { promptById, promptOfDay, PROMPTS } from '#lib/data/prompts.ts';
 	import { store } from '#lib/data/store.svelte.ts';
-	import { count } from '#lib/data/text.ts';
 	import { roomById } from '#lib/rooms.ts';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
+	import { fresh, moved } from '#lib/ui/motion.ts';
+	import Roll from '#lib/ui/Roll.svelte';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
 
 	const room = roomById('icebreakers')!;
@@ -132,11 +133,17 @@
 				{/if}
 			</div>
 
-			{#if answers.length}
-				<h3>{count(answers.length, 'answer')}</h3>
-				<ul class="answers">
-					{#each answers as answer (answer.id)}
-						<li class="card">
+			<!-- An answer that turns up while the question is open comes in at the top, where the others
+			     part for it, and is tinted for a moment, and the count rolls up to take it in. The list
+			     is there before the first answer is, so that one does it too. Another question starts
+			     both again, so its answers are not new and its count is not a change. -->
+			{#key prompt.id}
+				{#if answers.length}
+					<h3><Roll value={answers.length} /> {answers.length === 1 ? 'answer' : 'answers'}</h3>
+				{/if}
+				<ul class="answers" style:display={answers.length ? undefined : 'none'}>
+					{#each answers as answer, i (answer.id)}
+						<li class="card" animate:moved={{ i }} in:fresh={{ parted: true }}>
 							<div class="by">
 								<Disc author={answer.by} size={26} /><Byline by={answer.by} at={answer.at} />
 							</div>
@@ -144,7 +151,8 @@
 						</li>
 					{/each}
 				</ul>
-			{:else}
+			{/key}
+			{#if !answers.length}
 				<p class="muted">Nobody has answered this one yet. Go first.</p>
 			{/if}
 		</section>
@@ -159,7 +167,9 @@
 							aria-current={p.id === prompt.id ? 'true' : undefined}
 						>
 							<span>{p.text}</span>
-							<span class="n mono">{tally[p.id] || ''}</span>
+							<span class="n mono">
+								{#if tally[p.id]}<Roll value={tally[p.id]} />{/if}
+							</span>
 						</a>
 					</li>
 				{/each}

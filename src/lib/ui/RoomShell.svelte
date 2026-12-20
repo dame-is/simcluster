@@ -7,8 +7,11 @@
 	import { SITE_NAME } from '#lib/site.ts';
 	import Disc from './Disc.svelte';
 	import Locked from './Locked.svelte';
+	import { moved, pop } from './motion.ts';
+	import Roll from './Roll.svelte';
 	import RoomNotice from './RoomNotice.svelte';
 	import Skeleton from './Skeleton.svelte';
+	import { travelling } from './travel.ts';
 
 	/**
 	 * A room's page: the room's name in its colour, who is in it, and the room
@@ -28,6 +31,13 @@
 	 *
 	 * A room inside a room (`sub`) has its own name, line and colour, and
 	 * lets in whoever its room lets in.
+	 *
+	 * A room that has just been walked into sets itself down: the rule under
+	 * its name is drawn from the left, and its cards come up in turn, the
+	 * first six of them. It does this once, as it arrives, so what turns up
+	 * later (the room's own things, where bones stood) is not set down again.
+	 * Going in and out of something the room holds does not do it at all: the
+	 * room is already there.
 	 */
 	let {
 		room,
@@ -52,6 +62,15 @@
 	const finding = $derived(
 		door.kind === 'checking' ? door.text : door.kind === 'opening' ? 'Opening the rooms…' : null
 	);
+
+	/** How long a room has to set itself down: the last card's wait, and its coming up. */
+	const SETTING = 640;
+	const came = travelling();
+	let arriving = $state(came !== 'deeper' && came !== 'shallower');
+	$effect(() => {
+		const timer = setTimeout(() => (arriving = false), SETTING);
+		return () => clearTimeout(timer);
+	});
 </script>
 
 <svelte:head>
@@ -61,6 +80,7 @@
 
 <div
 	class="room"
+	data-arriving={arriving ? '' : undefined}
 	style:--room={sub ? subColor(sub) : room.color}
 	style:--on-room={sub ? subOn(sub) : room.on}
 >
@@ -74,10 +94,15 @@
 				<p class="blurb">{blurb}</p>
 				{#if here.length}
 					<div class="here" title="{count(here.length, 'person', 'people')} here now">
+						<!-- The discs part for someone who comes in, and close up behind someone who leaves. -->
 						{#each here.slice(0, 6) as person (person.key)}
-							<Disc {person} size={26} />
+							<span class="one" animate:moved in:pop={{ delay: 60 }} out:pop>
+								<Disc {person} size={26} />
+							</span>
 						{/each}
-						{#if here.length > 6}<span class="more">+{here.length - 6}</span>{/if}
+						{#if here.length > 6}
+							<span class="more">+<Roll value={here.length - 6} /></span>
+						{/if}
 						<span class="sr-only">{count(here.length, 'person', 'people')} here now</span>
 					</div>
 				{/if}
@@ -136,12 +161,76 @@
 	}
 
 	.bar {
+		position: relative;
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr) auto;
 		align-items: center;
 		gap: 0 20px;
 		height: calc(var(--cell) * 2);
-		border-bottom: 2px solid var(--room);
+		/* The rule's place. The rule itself is drawn over it, so that it can be drawn from one end. */
+		border-bottom: 2px solid transparent;
+	}
+
+	.bar::after {
+		position: absolute;
+		inset: auto 0 -2px 0;
+		height: 2px;
+		content: '';
+		background: var(--room);
+		transform-origin: 0 50%;
+	}
+
+	/* Arriving: the name is there, the rule is drawn under it, and the cards come up after. */
+	.room[data-arriving] .bar > * {
+		animation: appear var(--motion-quick) var(--ease-soft) both;
+	}
+
+	.room[data-arriving] .bar::after {
+		animation: rule var(--motion-travel) var(--ease-move) both;
+	}
+
+	.room[data-arriving] .body :global(.card) {
+		animation: set-down var(--motion-panel) var(--ease-soft) both;
+		animation-delay: 110ms;
+	}
+
+	.room[data-arriving] .body :global(.card:nth-child(2)) {
+		animation-delay: 155ms;
+	}
+
+	.room[data-arriving] .body :global(.card:nth-child(3)) {
+		animation-delay: 200ms;
+	}
+
+	.room[data-arriving] .body :global(.card:nth-child(4)) {
+		animation-delay: 245ms;
+	}
+
+	.room[data-arriving] .body :global(.card:nth-child(5)) {
+		animation-delay: 290ms;
+	}
+
+	.room[data-arriving] .body :global(.card:nth-child(n + 6)) {
+		animation-delay: 335ms;
+	}
+
+	@keyframes appear {
+		from {
+			opacity: 0;
+		}
+	}
+
+	@keyframes rule {
+		from {
+			transform: scaleX(0);
+		}
+	}
+
+	@keyframes set-down {
+		from {
+			opacity: 0;
+			translate: 0 10px;
+		}
 	}
 
 	.name {
@@ -174,6 +263,10 @@
 		display: flex;
 		align-items: center;
 		gap: 4px;
+	}
+
+	.one {
+		display: inline-flex;
 	}
 
 	.more {
