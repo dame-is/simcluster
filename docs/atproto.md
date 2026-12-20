@@ -6,9 +6,9 @@ How signing in, the group and the shared rooms work, and what an admin has to se
 
 - **Sign-in** is atproto OAuth, run entirely in the browser. People sign in with their own handle at their own server. The site has no server of its own and never sees a password.
 - **The group** is `simcluster.canopy.site` (`did:plc:abqp36iodrdpajuied3h3spq`), an [Atmosphere Group](https://atmospheregroups.org/spec/) hosted by canopy.site. The `/group` page shows its profile and rules, and lets a signed-in person accept an invitation, ask to join (if the group allows it), confirm their membership, or leave.
-- **The rooms** (chat, forum, Lab, arcade scores, icebreaker answers, and presence) are records in one space of the group: `at:space/did:plc:abqp36iodrdpajuied3h3spq/net.simcluster.rooms/self`. Each member's records live in their own repo, on their own server; the group's host decides who can read the space and who is in its writer set.
-- **Only members get into the rooms that keep things.** Signed out, the chat, forum, Lab, arcade and icebreakers show as locked: on the floor, in the header, and on each room's own page, each with a way to sign in. Signed in but not a member, they point to the group page to join or accept an invitation. A member gets into them once the rooms space exists. The lock is real: the group's host refuses to let anyone but members read the space. There is no demo or practice mode.
-- **The Map and the Directory are open to anyone.** They are drawn from public Bluesky data in `static/graph/`, not from the group's space, so there is nothing in them to keep from visitors. They are listed in `OPEN_ROOMS` in `src/lib/rooms.ts`. Who is around (presence) is kept in the space, so visitors don't see it, even in these two rooms.
+- **The rooms** (chat, forum, Lab, arcade scores, icebreaker answers, the whiteboard, and presence) are records in one space of the group: `at:space/did:plc:abqp36iodrdpajuied3h3spq/net.simcluster.rooms/self`. Each member's records live in their own repo, on their own server; the group's host decides who can read the space and who is in its writer set.
+- **Only members get into the rooms that keep things.** Signed out, the chat, forum, Lab, arcade, icebreakers and whiteboard show as locked: on the floor, in the header, and on each room's own page, each with a way to sign in. Signed in but not a member, they point to the group page to join or accept an invitation. A member gets into them once the rooms space exists. The lock is real: the group's host refuses to let anyone but members read the space. There is no demo or practice mode.
+- **The Map, the Directory and Landmarks are open to anyone.** They are drawn from public data (`static/graph/`, `static/landmarks/`, and what Bluesky and the landmarks' own bots publish), not from the group's space, so there is nothing in them to keep from visitors. They are listed in `OPEN_ROOMS` in `src/lib/rooms.ts`. Who is around (presence) is kept in the space, so visitors don't see it, even in these rooms.
 
 ## Setting up the shared rooms
 
@@ -81,7 +81,7 @@ Each of these is shown to the person by their own server before they agree. The 
 - Four `rpc:` permissions for the group host's own methods, at canopy.site only: `getGroup`, `listMembers`, `getActorInvites` and `declineInvite` (all `org.atgrp.internal.*`).
 - One `space:` permission for the rooms space only, with the rooms' collections listed by name, so their server does not need to look up the site's lexicons to grant it.
 
-If the list changes in a later version, people who signed in before are asked to sign in again.
+If the list changes in a later version, people who signed in before are asked to sign in again. Adding the whiteboard's two collections was such a change.
 
 ## The group
 
@@ -141,8 +141,10 @@ The lexicons are JSON files in `lexicons/net/simcluster/`, and `npm run lexicons
 | `score`      | TID           | An arcade score. Circle scores are stored in tenths of a percent, as an integer. |
 | `answer`     | the prompt id | An icebreaker answer. One a question: answering again replaces it.               |
 | `presence`   | `self`        | Which room someone is in, and when they last said so.                            |
+| `drawing`    | TID           | Up to 64 whiteboard strokes, sent together.                                      |
+| `note`       | TID           | A sticky note on the whiteboard: its words, where it is, its colour.             |
 
-The space type `net.simcluster.rooms` lists all eight.
+The space type `net.simcluster.rooms` lists all ten.
 
 The namespace, `net.simcluster`, is the group's domain, simcluster.net, reversed. Records keep the name they were written under, so it should stay put once members have written to the rooms. (Changing it means renaming the files and ids in `lexicons/`, changing `NS` in `src/lib/atproto/config.ts`, running `npm run lexicons`, and making a new rooms space of the new type.)
 
@@ -155,7 +157,7 @@ There is no live stream of a space to a browser yet. `src/lib/atproto/rooms.svel
 1. Ask the group's host for the writer set, from a cursor, which lists only the repos that changed since the last time.
 2. Pull each changed repo from its owner's server: the whole repo the first time (checked against its latest commit), and only the changes after that.
 
-It asks every 5 seconds while someone is in the chat, every 20 seconds elsewhere, and not at all while the tab is hidden. One member's server being down does not hold up anyone else's records; that repo is tried again next time.
+It asks every 5 seconds while someone is in the chat or at the whiteboard, every 20 seconds elsewhere, and not at all while the tab is hidden. One member's server being down does not hold up anyone else's records; that repo is tried again next time.
 
 Every record read is checked against its lexicon before it is shown. Lab links are checked again the way the Lab checks a link typed into it, so a member cannot add a `javascript:` link. Dates later than now are shown as now. Scores outside a game's range are dropped. All of this lives in `src/lib/atproto/records.ts`, which makes no requests and has tests.
 
@@ -167,15 +169,31 @@ What a member writes shows straight away and is sent to their own server, which 
 
 For a sense of cost, the reference PDS allows 5,000 points of space writes an hour (a create costs 3, an update 2, a delete 1). Presence uses about 80 of those an hour per open tab.
 
+### The whiteboard
+
+The board is 6,000 units across and 4,000 down, and everything on it is one of two records.
+
+A `drawing` holds strokes. Each stroke is a tool (marker or eraser), a colour, a width, and its points as whole numbers. Lines are thinned before they are sent, and a very long one is split into several strokes. The board does not write a record per stroke: it keeps what someone draws and sends it as one `drawing` once they have stopped for a second and a half, when the batch reaches 64 strokes or 6,000 numbers, or when they hide the tab or leave the page. A record costs 3 points of the write allowance above, so drawing costs 3 points for each pause rather than for each stroke.
+
+The eraser is a stroke too. It is painted with the paper instead of ink, and rubs out ink that was drawn before it, whoever drew it, going by each drawing's `createdAt`. Ink drawn after it goes over the patch. A member cannot change or delete anyone else's records, so this is how one person's eraser reaches another's drawing: the drawing stays in its owner's repo as it was, and only the picture changes. Because of that, a drawing dated more than a minute ahead is held back until its time comes. Otherwise someone could date an eraser stroke years ahead and rub out everything drawn until then, with nothing able to cover it.
+
+Undo takes back the last stroke you drew: from the batch not yet sent if there is one, otherwise by rewriting your latest `drawing` without its last stroke, or deleting it when that was the only one. Pressed again, it keeps going back through your drawings. A long line that was split takes one undo for each piece.
+
+A `note` is up to 200 characters, a place on the board and a colour. Only the person who put a note up can change it, move it or take it down. Moving or changing one writes `updatedAt` (one update, when the drag ends), and a note moved or changed later sits over one moved or changed earlier.
+
+The checks in `records.ts` apply here as well: a stroke's points are held to the board, its width to the range the board offers, and an unknown colour is drawn in the plain ink.
+
 ### Moderation
 
-The group can label a record in the rooms space with a `com.atproto.label.record` of its own. A record labelled `!takedown` or `!hide` by the group is left out of the rooms. Labels from anyone else are ignored. There is no standard yet for taking a space label back, so a label stands until the group deletes it. Removing a member's access altogether happens at the group host.
+The group can label a record in the rooms space with a `com.atproto.label.record` of its own. A record labelled `!takedown` or `!hide` by the group is left out of the rooms. For the whiteboard, that takes the drawing's eraser strokes away with its ink. Labels from anyone else are ignored. There is no standard yet for taking a space label back, so a label stands until the group deletes it. Removing a member's access altogether happens at the group host.
 
 ## Limits worth knowing
 
 - The first load reads every record in the space, from every member's server. That is fine for a group of tens or a few hundred people with a modest history; a big, busy group would want a sync service (`jetstream-spaces`) in front, which needs a server.
 - Scores are whatever members' browsers report. There is no cheating check.
-- I could not test sign-in, joining or the shared rooms end to end while building this: that needs a real account and the rooms space. Reading a space in the browser with the same library calls (writer set, full pull, incremental pull) was tested against the group's public meta space. The sign-in box was tested up to "Is this you?" with public accounts, without going on to sign in. Who sees which locked state, and which screen after signing in, has unit tests (`src/lib/atproto/access.test.ts`, `src/lib/atproto/arrival.test.ts`). The screens were looked at with the group's answers stood in for, but the member and not-a-member views have not been seen with a real account.
+- Any member can rub out any part of the whiteboard, as the eraser above describes. Taking that back means the group hiding the eraser's drawing, or its author undoing it.
+- The whiteboard repaints every stroke in view on each frame of a pan or zoom. I have only tried it with a handful of strokes; a board with many thousands might want its ink drawn once into tiles.
+- I could not test sign-in, joining or the shared rooms end to end while building this: that needs a real account and the rooms space. Reading a space in the browser with the same library calls (writer set, full pull, incremental pull) was tested against the group's public meta space. The sign-in box was tested up to "Is this you?" with public accounts, without going on to sign in. Who sees which locked state, and which screen after signing in, has unit tests (`src/lib/atproto/access.test.ts`, `src/lib/atproto/arrival.test.ts`). The screens were looked at with the group's answers stood in for, but the member and not-a-member views have not been seen with a real account. The whiteboard was tried in a browser against a stand-in for the space that used the same record code (`records.ts`), not against a real server.
 - `npm audit` reports advisories in `zod` 3 and `minimatch`, which come in through the atproto packages and their build tooling. They cannot be updated without those packages moving first.
 
 ## Files

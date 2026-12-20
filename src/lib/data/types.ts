@@ -34,6 +34,39 @@ export type Score = { id: string; game: GameId; value: number; by: Author; at: n
 
 export type Answer = { id: string; prompt: string; text: string; by: Author; at: number };
 
+/**
+ * A colour on the whiteboard, as one of the palette's inks, so everyone sees
+ * it in the palette they chose: `ink` is the colour of text, `data-1` to
+ * `data-4` the palette's drawing inks (src/palettes.css).
+ */
+export type Ink = 'ink' | 'data-1' | 'data-2' | 'data-3' | 'data-4';
+
+/** A sticky note's tint: one of the four drawing inks. */
+export type NoteColor = Exclude<Ink, 'ink'>;
+
+/**
+ * One line on the whiteboard. A marker puts ink down; an eraser takes away
+ * the ink under it that was drawn before it. `points` are x, y pairs one
+ * after another, in board units (src/lib/board/board.ts).
+ */
+export type Stroke = { tool: 'marker' | 'eraser'; color: Ink; width: number; points: number[] };
+
+/** Strokes one member drew close together, kept as one record. */
+export type Drawing = { id: string; by: Author; at: number; strokes: Stroke[] };
+
+export type Note = {
+	id: string;
+	by: Author;
+	text: string;
+	/** Its top left corner, in board units. */
+	x: number;
+	y: number;
+	color: NoteColor;
+	at: number;
+	/** When it was last moved or changed (or written): the later, the higher it sits. */
+	moved: number;
+};
+
 export type Db = {
 	v: 1;
 	messages: Message[];
@@ -42,4 +75,8 @@ export type Db = {
 	experiments: Experiment[];
 	scores: Score[];
 	answers: Answer[];
+	/** The whiteboard's strokes, oldest first: the order they are drawn in, which is what an eraser goes by. */
+	drawings: Drawing[];
+	/** The whiteboard's notes, lowest first. */
+	notes: Note[];
 };

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import CrownCount from '#lib/landmarks/CrownCount.svelte';
+	import { crownsOf, reigns } from '#lib/landmarks/crowns.svelte.ts';
 	import Logo from '#lib/ui/Logo.svelte';
 	import Avatar from './Avatar.svelte';
 	import GroupPath from './GroupPath.svelte';
@@ -12,7 +14,9 @@
 	 * An account as a card to carry: its picture, name and handle, its
 	 * number, its label, and where it sits on the map, in words and drawn.
 	 * Everything but the picture, the name and the pronouns is from the graph
-	 * file; those three are Bluesky's, when it gives them.
+	 * file; those three are Bluesky's, when it gives them. Anyone who has
+	 * been Top Chicken has their crowns on it too, read from Top Chicken's
+	 * own posts.
 	 */
 	let {
 		directory,
@@ -22,6 +26,8 @@
 	}: { directory: Directory; member: Member; profile?: Profile; name: string } = $props();
 
 	const top = $derived(directory.communities.indexOf(member.community));
+	const chicken = $derived(crownsOf(member.did));
+	const reigning = $derived(reigns(member.did));
 </script>
 
 <article class="id" style:--c={communityColor(directory, member.community)}>
@@ -68,6 +74,14 @@
 				<dt>Mutuals here</dt>
 				<dd class="mono">{member.mutuals} of {directory.members.length - 1}</dd>
 			</div>
+			{#if chicken}
+				<div>
+					<dt>Top Chicken</dt>
+					<dd>
+						<CrownCount count={chicken.crowns.length} size={14} />{#if reigning}, reigning{/if}
+					</dd>
+				</div>
+			{/if}
 			{#if member.hosting}
 				<div class="wide">
 					<dt>Hosted on</dt>

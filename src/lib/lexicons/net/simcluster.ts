@@ -3,8 +3,10 @@
  */
 
 export * as answer from './simcluster/answer.ts';
+export * as drawing from './simcluster/drawing.ts';
 export * as experiment from './simcluster/experiment.ts';
 export * as message from './simcluster/message.ts';
+export * as note from './simcluster/note.ts';
 export * as presence from './simcluster/presence.ts';
 export * as reply from './simcluster/reply.ts';
 export * as rooms from './simcluster/rooms.ts';

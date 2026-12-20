@@ -185,7 +185,7 @@
 		<h2 id="rooms-title">The rooms</h2>
 		{#if !standing?.member}
 			<p>
-				The chat, forum, lab, arcade and icebreakers are for members only.
+				The chat, forum, lab, arcade, icebreakers and whiteboard are for members only.
 				{account.status === 'in'
 					? 'Join the group to get in.'
 					: 'Sign in to see whether you’re one.'}

@@ -11,6 +11,7 @@
 	import { loadDirectory } from '#lib/directory/load.ts';
 	import type { Member } from '#lib/directory/members.ts';
 	import { profiles, shown } from '#lib/directory/profiles.svelte.ts';
+	import { ROOMS } from '#lib/rooms.ts';
 	import { INVITED_TIERS, SITE_NAME } from '#lib/site.ts';
 	import Logo from './Logo.svelte';
 
@@ -66,6 +67,12 @@
 	const groupName = $derived(group.face?.displayName ?? SITE_NAME);
 	const me = $derived(account.did ? shown(profiles.get(account.did)) : undefined);
 	const tiers = INVITED_TIERS.join(' or ');
+	/** The rooms joining opens, as a sentence names them: "chat, forum… and whiteboard". */
+	const roomNames = ROOMS.filter((room) => room.keeps).map((room) => room.name.toLowerCase());
+	const membersRooms =
+		roomNames.length > 1
+			? `${roomNames.slice(0, -1).join(', ')} and ${roomNames.at(-1)}`
+			: roomNames[0];
 	const firstInvited = $derived(
 		now.kind === 'outsider' && !!now.tier && INVITED_TIERS.includes(now.tier)
 	);
@@ -164,9 +171,8 @@
 				<p>{groupName} has invited you to join.</p>
 				{#if now.invite.message}<blockquote>{now.invite.message}</blockquote>{/if}
 				<p class="small muted">
-					Joining opens the chat, forum, lab, arcade and icebreakers to you. It also puts a short
-					confirmation in your own account, saying you accepted. You can leave whenever you like,
-					from the group page.
+					Joining opens the {membersRooms} to you. It also puts a short confirmation in your own account,
+					saying you accepted. You can leave whenever you like, from the group page.
 				</p>
 				<div class="row">
 					<button class="btn" data-kind="primary" disabled={group.busy} onclick={accept}>

@@ -208,6 +208,22 @@ describe.each(cases)('$id in $shade', ({ id, key }) => {
 		}
 	});
 
+	it('has sticky notes whose writing reads, in every ink', () => {
+		// A note is an ink thinned into a card, with text on it (src/lib/board/Board.svelte).
+		const card = c.solid('--bg-elevated');
+		const share = parseFloat(blocks[key]['--note-mix']) / 100;
+		for (const n of INKS) {
+			const note = mix(c.solid(`--data-${n}`), card, share);
+			expect(contrast(c.solid('--text-primary'), note), `text on note ${n}`).toBeGreaterThanOrEqual(
+				text
+			);
+			expect(
+				contrast(c.solid('--text-secondary'), note),
+				`a byline on note ${n}`
+			).toBeGreaterThanOrEqual(4.5);
+		}
+	});
+
 	it('takes every room ink from its four', () => {
 		const inks = INKS.map((n) => blocks[key][`--data-${n}`]);
 		for (const room of ROOMS) expect(inks, room.id).toContain(blocks[key][`--room-${room.id}`]);
