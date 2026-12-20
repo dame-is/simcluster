@@ -10,6 +10,9 @@
 	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
 	import { promptOfDay } from '#lib/data/prompts.ts';
 	import { store } from '#lib/data/store.svelte.ts';
+	import { corner } from '#lib/floor/corner.svelte.ts';
+	import Minimap from '#lib/floor/Minimap.svelte';
+	import { pathOf, seek } from '#lib/floor/seek.svelte.ts';
 	import { ABOUT, HOME_NAME, PAGES, placeFor, type Up } from '#lib/place.ts';
 	import { ROOMS, roomById, subColor, subroomsOf } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
@@ -35,6 +38,13 @@
 	 * The box at the top is what the keys work: Up and Down move through the
 	 * list, Enter takes the one that is lit. Everything in the list is a link
 	 * or a button as well, so it can be pressed.
+	 *
+	 * For a member, who is around comes with the minimap: Home drawn small,
+	 * with everyone on it (src/lib/floor/Minimap.svelte). A room on it goes
+	 * into that room, and a person in the list, lit by the keys or the
+	 * pointer, is pointed out on it. Taking a person goes to where they are:
+	 * the room they are in, or Home, where they are picked, when they are
+	 * between rooms (src/lib/floor/seek.svelte.ts).
 	 */
 
 	type Href = Up['href'] | typeof ABOUT.path | (typeof PAGES)[number]['path'];
@@ -60,7 +70,7 @@
 		person?: Person;
 		/** A look that is the one being worn. */
 		on?: boolean;
-		glyph?: 'post' | 'door' | 'shade' | 'palette';
+		glyph?: 'post' | 'door' | 'shade' | 'palette' | 'map';
 	};
 
 	/** How many people the list shows before anything is typed. */
@@ -75,6 +85,8 @@
 	/** Whether the keys moved it there, so the list scrolls to keep it in view. */
 	let byKeys = false;
 	let downOnVeil = false;
+	let body = $state<HTMLElement>();
+	let where = $state<HTMLElement>();
 
 	const place = $derived(
 		placeFor(
@@ -162,8 +174,8 @@
 					id: p.key,
 					kind: 'person',
 					label: nameOf(p),
-					words: `around ${room ? room.name : 'between rooms home'}`,
-					href: room?.path ?? '/',
+					words: `around go to find join where is with ${room ? room.name : 'between rooms home'}`,
+					href: pathOf(p.place),
 					color: room?.color,
 					doing: room ? `in ${room.name}` : 'between rooms',
 					person: p
@@ -227,6 +239,19 @@
 				run: () => settings.set({ palette: p.id })
 			});
 		}
+		// The minimap in the corner is a member's, and a wide window's: a phone has no corner for it.
+		if (now.kind === 'member' && !display.phone) {
+			const shown = corner.mode !== 'off';
+			list.push({
+				id: 'minimap',
+				kind: 'do',
+				label: shown ? 'Hide the minimap in the corner' : 'Show the minimap in the corner',
+				words: 'map corner who where around people everyone widget',
+				glyph: 'map',
+				stay: true,
+				run: () => corner.set(shown ? 'off' : 'open')
+			});
+		}
 		return list;
 	});
 
@@ -244,6 +269,14 @@
 	const options = $derived([...found.places, ...found.people, ...found.things]);
 	const placeOf = $derived(new Map(options.map((item, i) => [item.id, i])));
 	const lit = $derived(Math.min(active, Math.max(0, options.length - 1)));
+	/** The person the keys or the pointer have lit in the list, to point out on the minimap. */
+	const litPerson = $derived(options[lit]?.person?.key ?? null);
+
+	/** Go where something in the list goes: to a person, that is where they are, and they are looked for there. */
+	function went(item: Item) {
+		if (item.person) seek.find(item.person.did);
+		close();
+	}
 
 	/* ── Open and shut ── */
 
@@ -306,7 +339,13 @@
 		const at = lit;
 		if (!byKeys) return;
 		byKeys = false;
-		document.getElementById(`${uid}-o${at}`)?.scrollIntoView({ block: 'nearest' });
+		const row = document.getElementById(`${uid}-o${at}`);
+		row?.scrollIntoView({ block: 'nearest' });
+		// A person lit by the keys is lit on the map too, so the map comes into view with
+		// them when both fit at once.
+		if (!row || !options[at]?.person || !where || !body) return;
+		const span = row.getBoundingClientRect().bottom - where.getBoundingClientRect().top;
+		if (span <= body.clientHeight) where.scrollIntoView({ block: 'nearest' });
 	});
 </script>
 
@@ -375,6 +414,16 @@
 				{:else if item.glyph === 'shade'}
 					<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" />
 					<path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor" />
+				{:else if item.glyph === 'map'}
+					<!-- A corner of the screen with the floor in it, and someone on the floor. -->
+					<path
+						d="M2.75 2.75h10.5v10.5H2.75zM7.25 7.25h6M7.25 7.25v6"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.5"
+						stroke-linejoin="round"
+					/>
+					<circle cx="10.25" cy="10.25" r="1.25" fill="currentColor" />
 				{:else}
 					<path
 						d="M3 2.75h2.5v10.5H3zM6.75 2.75h2.5v10.5h-2.5zM10.5 2.75H13v10.5h-2.5z"
@@ -419,7 +468,7 @@
 			aria-current={item.here ? 'page' : undefined}
 			tabindex="-1"
 			href={resolve(item.href)}
-			onclick={close}
+			onclick={() => went(item)}
 			onpointermove={() => (active = i)}
 		>
 			{@render glyph(item)}
@@ -498,7 +547,7 @@
 		/>
 	</div>
 
-	<div class="body" data-searching={searching ? '' : undefined} {@attach fades}>
+	<div class="body" data-searching={searching ? '' : undefined} bind:this={body} {@attach fades}>
 		{#if !searching}
 			<header class="about">
 				<p class="display name">{SITE_NAME}</p>
@@ -515,6 +564,14 @@
 			</header>
 		{/if}
 
+		<!-- Not in the list: the keys move through the people under it, and light them on it. -->
+		{#if !searching && now.kind === 'member'}
+			<section class="where" aria-labelledby="{uid}-around" bind:this={where}>
+				<h3 id="{uid}-around">Around now</h3>
+				<Minimap {people} here={presence.place} lit={litPerson} onjump={close} />
+			</section>
+		{/if}
+
 		<div id="{uid}-list" class="list" role="listbox" aria-label="Places, people and things to do">
 			{#if found.places.length}
 				<div class="group go" role="group" aria-labelledby="{uid}-go">
@@ -526,7 +583,8 @@
 			{/if}
 			{#if !searching || found.people.length}
 				<div class="group around" role="group" aria-labelledby="{uid}-around">
-					<h3 id="{uid}-around">Around now</h3>
+					<!-- Over the minimap, when it is drawn. -->
+					{#if searching || now.kind !== 'member'}<h3 id="{uid}-around">Around now</h3>{/if}
 					{#if now.kind !== 'member'}
 						<p class="small muted">Who is around shows only to members.</p>
 					{:else if !around.length}
@@ -753,14 +811,14 @@
 
 	/*
 	 * Two columns under the lines about the site: the places down the left,
-	 * and on the right who is around, you, and the look. The last of those
-	 * takes whatever height the places have over the other two, so the three
+	 * and on the right the minimap, who is around, you, and the look. The
+	 * last row takes whatever height the places have over the rest, so those
 	 * stand together at the top of their column.
 	 */
 	.body {
 		display: grid;
 		grid-template-columns: minmax(0, 11fr) minmax(0, 10fr);
-		grid-template-rows: auto auto auto 1fr;
+		grid-template-rows: auto auto auto auto 1fr;
 		align-content: start;
 		gap: 4px 24px;
 		min-height: 0;
@@ -810,13 +868,24 @@
 
 	.go {
 		grid-column: 1;
-		grid-row: 2 / span 3;
+		grid-row: 2 / span 4;
 	}
 
+	.where,
 	.you,
 	.around,
 	.look {
 		grid-column: 2;
+	}
+
+	/* The minimap, under the heading the people under it share. */
+	.where {
+		display: grid;
+		padding: 0 8px 4px;
+	}
+
+	.where h3 {
+		margin: 0 0 6px;
 	}
 
 	.body[data-searching] .group {
@@ -1104,11 +1173,28 @@
 		}
 
 		.go,
+		.where,
 		.you,
 		.around,
 		.look {
 			grid-column: 1;
 			grid-row: auto;
+		}
+
+		/* The places first, as in a wide window's left column, then the minimap and who is around. */
+		.body:not([data-searching]) .go {
+			order: 1;
+		}
+
+		.where {
+			order: 2;
+			padding-top: 10px;
+		}
+
+		.body:not([data-searching]) .around,
+		.body:not([data-searching]) .you,
+		.body:not([data-searching]) .look {
+			order: 3;
 		}
 
 		.body:not([data-searching]) .around h3 {
