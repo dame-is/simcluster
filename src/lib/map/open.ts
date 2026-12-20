@@ -7,10 +7,11 @@
  * Where the map's state is kept, and opening and closing its full screen.
  *
  * What is being looked at (the view, the layer, how finely its communities
- * are split, the account picked, the account it is compared with, and on
- * the day layer the day and the kind of interaction) is in the query string, so a link reopens it, and a change replaces the address
- * rather than adding an entry: Back leaves the room in one step however much
- * was explored.
+ * are split, the account picked, the account it is compared with, the day
+ * on the day layer, and the kind of interaction on the day and live layers)
+ * is in the query string, so a link reopens it, and a change replaces the
+ * address rather than adding an entry: Back leaves the room in one step
+ * however much was explored.
  *
  * The map is full screen while the address ends in `#graph`, so Back closes
  * it.
@@ -30,8 +31,9 @@ let intended: string | null = null;
 
 /**
  * `split` is how many times the communities are split again: '' (the
- * file's own), '1' or '2'. `day` (YYYY-MM-DD, UTC) and `kind` (`likes`,
- * `blocks`…, or '' for every kind) belong to the day layer.
+ * file's own), '1' or '2'. `day` (YYYY-MM-DD, UTC) belongs to the day
+ * layer. `kind` (`likes`, `blocks`…, or '' for every kind) belongs to the
+ * day layer and the live layer, which never offers `blocks`.
  */
 export type GraphQuery = {
 	view: string;
