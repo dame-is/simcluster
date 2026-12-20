@@ -152,6 +152,8 @@ class Group {
 	standing = $state<Standing | null>(null);
 	/** The members, for a member who may see them. */
 	members = $state<Member[] | null>(null);
+	/** The same, by DID, for telling at a glance whether someone is in: null until the list is read. */
+	roster = $derived(this.members ? new Set(this.members.map((m) => m.did)) : null);
 	/** Invitations waiting for the signed-in person. */
 	invites = $state<Invite[]>([]);
 	/** True while an action is under way. */
