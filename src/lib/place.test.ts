@@ -40,6 +40,11 @@ describe('placeFor', () => {
 
 	it('goes up to the room from what is open inside it', () => {
 		expect(placeFor('/forum', '?thread=abc').up).toEqual({ href: '/forum', label: 'All threads' });
+		expect(placeFor('/feed', '?post=did:plc:abc/3k2').up).toEqual({
+			href: '/feed',
+			label: 'The feed'
+		});
+		expect(placeFor('/feed').up).toEqual({ href: '/', label: 'The floor' });
 		expect(placeFor('/arcade/circle').up).toEqual({ href: '/arcade', label: 'All games' });
 		expect(placeFor('/directory/someone.example').up).toEqual({
 			href: '/directory',

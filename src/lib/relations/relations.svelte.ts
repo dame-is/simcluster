@@ -1,7 +1,7 @@
 import { untrack } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { account } from '#lib/atproto/account.svelte.ts';
-import { BSKY_APPVIEW, BSKY_METHODS, GRAPH } from '#lib/atproto/config.ts';
+import { APPVIEW_AUDIENCE, BSKY_METHODS, GRAPH } from '#lib/atproto/config.ts';
 import { own, XrpcError } from '#lib/atproto/xrpc.ts';
 import {
 	FIELD,
@@ -190,7 +190,7 @@ class Relations {
 		const session = account.session;
 		if (!viewer || !session || did === viewer || this.#askedKnown.has(did)) return;
 		this.#askedKnown.add(did);
-		own(session, BSKY_METHODS.getProfile, { query: { actor: did }, proxy: BSKY_APPVIEW })
+		own(session, BSKY_METHODS.getProfile, { query: { actor: did }, proxy: APPVIEW_AUDIENCE })
 			.then((answer) => {
 				if (viewer !== this.#viewer) return;
 				const read = readViewer(answer, did);

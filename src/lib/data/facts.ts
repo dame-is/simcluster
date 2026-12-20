@@ -49,6 +49,11 @@ export function roomFacts(room: RoomId, db: Db, me: Me | null, now: number): str
 				answers ? `${count(answers, 'answer')} so far` : 'No answers yet'
 			];
 		}
+		case 'feed':
+			return [
+				'Every account in the Directory, posting on Bluesky',
+				'Live, and back as far as about a day and a half'
+			];
 		case 'directory':
 			return ['Every account the labels cover, with a page each', 'Search by name or handle'];
 		case 'map':

@@ -220,12 +220,14 @@ describe('sayGraph', () => {
 });
 
 describe('the sign-in scopes', () => {
-	it('ask to create and delete follows and blocks, and nothing more in the repo', () => {
-		const repo = SCOPES.filter((s) => s.startsWith('repo'));
-		expect(repo).toEqual([
+	it('ask to create and delete follows and blocks, and not to update them', () => {
+		const graph = SCOPES.filter((s) => s.startsWith('repo:app.bsky.graph.'));
+		expect(graph).toEqual([
 			'repo:app.bsky.graph.follow?action=create&action=delete',
 			'repo:app.bsky.graph.block?action=create&action=delete'
 		]);
+		// No repo permission without a collection, which would cover every record type.
+		expect(SCOPES.some((s) => /^repo(:\*|\?|$)/.test(s))).toBe(false);
 	});
 
 	it('ask for profiles only at Bluesky’s AppView', () => {

@@ -417,6 +417,7 @@
 				<h3>{SITE_NAME} can</h3>
 				<ul class="yes">
 					<li>Read and write in the group’s rooms, as you</li>
+					<li>Like, repost and reply on Bluesky from the Feed, and take back a like or repost</li>
 					<li>Join, confirm or leave groups for you, and see where you stand in them</li>
 					<li>Send reports and appeals to a group’s moderators</li>
 					<li>Follow, unfollow, block and unblock accounts on Bluesky, when you ask it to</li>
@@ -427,8 +428,8 @@
 				<h3>It can’t</h3>
 				<ul class="no">
 					<li>See your password</li>
-					<li>Post, like or repost on Bluesky</li>
-					<li>Change your Bluesky profile or see your private settings</li>
+					<li>Delete your Bluesky posts</li>
+					<li>Mute anyone, change your Bluesky profile, or see your private settings</li>
 					<li>Read your messages</li>
 					<li>Change your email or handle</li>
 					<li>Delete your account</li>

@@ -223,7 +223,9 @@
 						are going to every account labelled {tiers}. Yours isn’t here yet. When it is, it will
 						show up the next time you open the site.
 					</p>
-					<p class="small muted">Until then, the Map and the Directory are open to everyone.</p>
+					<p class="small muted">
+						Until then, the Feed, the Map, the Directory and Landmarks are open to everyone.
+					</p>
 				{:else if now.policy === 'invite'}
 					<h2 id="{uid}-title" class="display">You’re not a member yet</h2>
 					<p>
@@ -232,8 +234,8 @@
 						to invite you.
 					</p>
 					<p class="small muted">
-						The Map and the Directory are open to everyone, and the About page says how people
-						become part of the simcluster.
+						The Feed, the Map, the Directory and Landmarks are open to everyone, and the About page
+						says how people become part of the simcluster.
 					</p>
 				{:else if now.policy === 'open'}
 					<h2 id="{uid}-title" class="display">You’re not a member yet</h2>

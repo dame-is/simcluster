@@ -63,6 +63,24 @@ export const HOST_METHODS = {
 	declineInvite: 'org.atgrp.internal.declineInvite'
 } as const;
 
+/**
+ * Bluesky's AppView, which a person's server passes questions on to for
+ * them, signed as them (service proxying, the `atproto-proxy` header): so
+ * the Feed room can see which posts they have liked or reposted, and so an
+ * account's page can say who they follow that follows it (src/lib/relations).
+ */
+export const APPVIEW_AUDIENCE = 'did:web:api.bsky.app#bsky_appview';
+
+/** The AppView's methods the Feed room asks through the person's server. */
+export const APPVIEW_METHODS = ['app.bsky.feed.getPosts', 'app.bsky.feed.getPostThread'] as const;
+
+/** The Bluesky records the Feed room writes for a person: likes, reposts, and replies. */
+export const BLUESKY = {
+	like: 'app.bsky.feed.like',
+	repost: 'app.bsky.feed.repost',
+	post: 'app.bsky.feed.post'
+} as const;
+
 /** The spec's methods a person calls as themselves, with service auth. */
 export const GROUP_METHODS = {
 	requestJoin: 'org.atgrp.requestJoin',
@@ -70,21 +88,13 @@ export const GROUP_METHODS = {
 	leaveGroup: 'org.atgrp.leaveGroup'
 } as const;
 
-/**
- * Bluesky's AppView, as a service a person's own server can pass a request
- * on to, signed as them (the `atproto-proxy` header). The site asks it one
- * thing that way: a profile as the person sees it, for who they know in
- * common (src/lib/relations).
- */
-export const BSKY_APPVIEW = 'did:web:api.bsky.app#bsky_appview';
-
 /** Bluesky's follow and block records, which the site writes and deletes in a person's own repo. */
 export const GRAPH = {
 	follow: 'app.bsky.graph.follow',
 	block: 'app.bsky.graph.block'
 } as const;
 
-/** The AppView method read as the person, through their server. */
+/** The AppView method src/lib/relations reads as the person, through their server: a profile as they see it. */
 export const BSKY_METHODS = {
 	getProfile: 'app.bsky.actor.getProfile'
 } as const;
@@ -106,11 +116,14 @@ export const BSKY_METHODS = {
  *   presence in it. The collections are
  *   listed rather than left to the space type, so their server need not
  *   look the site's lexicons up to know what it is granting.
+ * - The Feed: like and repost posts and take that back, and post replies,
+ *   in their own Bluesky account. Replies can be made but not deleted from
+ *   here. And two of Bluesky's AppView methods, asked through their server,
+ *   so the feed knows what they have already liked or reposted.
  * - Following and blocking on Bluesky: create and delete their own follow
- *   and block records, and nothing else in their repo (no updates, no other
- *   record types).
- * - One Bluesky method, at Bluesky's AppView only: a profile as they see
- *   it, which is where Bluesky says who they follow that follows someone.
+ *   and block records (no updates).
+ * - One more Bluesky method, at Bluesky's AppView only: a profile as they
+ *   see it, which is where Bluesky says who they follow that follows someone.
  */
 export const SCOPES: string[] = [
 	'atproto',
@@ -121,9 +134,13 @@ export const SCOPES: string[] = [
 	`space:${ROOMS_TYPE}?authority=${GROUP.did}&skey=self&${Object.values(COLLECTIONS)
 		.map((c) => `collection=${c}`)
 		.join('&')}`,
+	`repo:${BLUESKY.like}?action=create&action=delete`,
+	`repo:${BLUESKY.repost}?action=create&action=delete`,
+	`repo:${BLUESKY.post}?action=create`,
+	...APPVIEW_METHODS.map((nsid) => `rpc:${nsid}?aud=${encodeURIComponent(APPVIEW_AUDIENCE)}`),
 	...Object.values(GRAPH).map((nsid) => `repo:${nsid}?action=create&action=delete`),
 	...Object.values(BSKY_METHODS).map(
-		(nsid) => `rpc:${nsid}?aud=${encodeURIComponent(BSKY_APPVIEW)}`
+		(nsid) => `rpc:${nsid}?aud=${encodeURIComponent(APPVIEW_AUDIENCE)}`
 	)
 ];
 
