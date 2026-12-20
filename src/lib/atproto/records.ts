@@ -203,7 +203,9 @@ const GAME_RANGE: Record<GameId, [number, number]> = {
 	// Digits: the game starts at three, and no one holds a hundred.
 	numbers: [1, 100],
 	// Milliseconds a target: ten seconds for one is not aiming.
-	targets: [1, 10_000]
+	targets: [1, 10_000],
+	// Words a minute: four hundred is past anyone's hands.
+	typing: [1, 400]
 };
 
 const isGame = (game: string): game is GameId => Object.hasOwn(GAME_RANGE, game);

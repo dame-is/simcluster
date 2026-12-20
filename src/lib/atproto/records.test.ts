@@ -94,6 +94,9 @@ describe('make', () => {
 		expect(make.score('numbers', 101, NOW)).toBeNull();
 		expect(make.score('targets', 456.7, NOW)?.record.value).toBe(457);
 		expect(make.score('targets', 10_001, NOW)).toBeNull();
+		expect(make.score('typing', 87.6, NOW)?.record.value).toBe(88);
+		expect(make.score('typing', 0.4, NOW)).toBeNull();
+		expect(make.score('typing', 401, NOW)).toBeNull();
 	});
 });
 
@@ -192,6 +195,7 @@ describe('toDb', () => {
 		const seconds = rec(ADA, make.score('seconds', 48, NOW));
 		const numbers = rec(BO, make.score('numbers', 9, NOW));
 		const targets = rec(ADA, make.score('targets', 431, NOW));
+		const typing = rec(BO, make.score('typing', 72, NOW));
 		const raw = (game: string, value: number): Rec => ({
 			repo: BO,
 			collection: COLLECTIONS.score,
@@ -206,8 +210,10 @@ describe('toDb', () => {
 				seconds,
 				numbers,
 				targets,
+				typing,
 				raw('numbers', 500),
 				raw('targets', 0),
+				raw('typing', 900),
 				raw('pinball', 10)
 			],
 			names,
@@ -219,7 +225,8 @@ describe('toDb', () => {
 			['numbers', 9],
 			['reaction', 240],
 			['seconds', 48],
-			['targets', 431]
+			['targets', 431],
+			['typing', 72]
 		]);
 	});
 

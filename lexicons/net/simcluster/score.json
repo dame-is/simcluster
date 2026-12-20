@@ -13,12 +13,12 @@
 					"game": {
 						"type": "string",
 						"maxLength": 64,
-						"knownValues": ["circle", "reaction", "seconds", "numbers", "targets"]
+						"knownValues": ["circle", "reaction", "seconds", "numbers", "targets", "typing"]
 					},
 					"value": {
 						"type": "integer",
 						"minimum": 0,
-						"description": "For circle, how round the circle was in tenths of a percent (0 to 1000). For reaction, the average reaction time in milliseconds. For seconds, how far from ten seconds the press was, in milliseconds. For numbers, how many digits long the longest number recalled was. For targets, the average time to hit each target, in milliseconds."
+						"description": "For circle, how round the circle was in tenths of a percent (0 to 1000). For reaction, the average reaction time in milliseconds. For seconds, how far from ten seconds the press was, in milliseconds. For numbers, how many digits long the longest number recalled was. For targets, the average time to hit each target, in milliseconds. For typing, how fast words were typed over thirty seconds, in words a minute, counting five characters as a word and only what was typed right."
 					},
 					"createdAt": {
 						"type": "string",

@@ -130,6 +130,7 @@ describe('GAMES', () => {
 		expect(GAMES.numbers.show(1)).toBe('1 digit');
 		expect(GAMES.numbers.show(9)).toBe('9 digits');
 		expect(GAMES.targets.show(412.4)).toBe('412 ms');
+		expect(GAMES.typing.show(87.6)).toBe('88 wpm');
 	});
 
 	it('has a page under the Arcade for each game, named for it', () => {
