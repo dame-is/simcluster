@@ -7,7 +7,10 @@
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { composer } from '#lib/bluesky/composer.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
+	import { client } from '#lib/clients/client.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
+	import Faces from '#lib/floor/Faces.svelte';
+	import Minimap from '#lib/floor/Minimap.svelte';
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { promptOfDay } from '#lib/data/prompts.ts';
 	import { store } from '#lib/data/store.svelte.ts';
@@ -23,6 +26,7 @@
 	import Disc from './Disc.svelte';
 	import { dock } from './dock.svelte.ts';
 	import { fades } from './fades.ts';
+	import HomeIcon from './HomeIcon.svelte';
 	import Lock from './Lock.svelte';
 	import Logo from './Logo.svelte';
 	import { fold } from './motion.ts';
@@ -58,6 +62,15 @@
 	 * On a phone the dock also carries the page's own tools, in a strip above
 	 * the way-finding (dock.svelte.ts), so that they are in reach as well.
 	 *
+	 * A phone has no corner to spare for the minimap (src/lib/floor/), so for
+	 * a member the list of places starts with it there: the rooms drawn
+	 * small with everyone in them, and everyone else as discs under it. A
+	 * room or a disc goes straight there, as anything else in the list does.
+	 *
+	 * Your own disc opens who you are, and first in it is your profile: your
+	 * page in the Directory, or, when you are not in the list it reads, your
+	 * profile in the app you read Bluesky with.
+	 *
 	 * The tools are the one thing that is on every page, so when the page
 	 * changes they change in place: the mark and the way up open beside the
 	 * name or close again, the swatch takes the room's ink, and the names roll
@@ -75,6 +88,33 @@
 	);
 	const now = $derived(access());
 	const people = $derived(presence.people);
+	const others = $derived(people.filter((p) => !p.you));
+	/** The minimap heads the list of places on a phone, for a member. */
+	const mapInList = $derived(display.phone && now.kind === 'member' && people.length > 0);
+
+	/**
+	 * Where your profile is, found out the first time who you are is opened:
+	 * your name in the Directory's addresses, or null when you are not in it.
+	 * The Directory's code is loaded then too, not with every page.
+	 */
+	let mine = $state<{ did: string; slug: string | null }>();
+	function whoToggled(event: ToggleEvent) {
+		const did = account.did;
+		if (event.newState !== 'open' || !did || mine?.did === did) return;
+		import('#lib/directory/load.ts')
+			.then(({ slugOf }) => slugOf(did))
+			.catch(() => null)
+			.then((slug) => {
+				if (account.did === did) mine = { did, slug };
+			});
+	}
+	const profile = $derived.by(() => {
+		const did = account.did;
+		if (!did || mine?.did !== did) return undefined;
+		return mine.slug
+			? { href: resolve('/directory/[account]', { account: mine.slug }), outside: false }
+			: { href: client.profile(did), outside: true };
+	});
 
 	/**
 	 * Which way the names roll: up going further in or across, down coming
@@ -255,6 +295,9 @@
 					{#if place.room}
 						<i class="swatch" aria-hidden="true" in:fold={{ axis: 'x' }} out:fold={{ axis: 'x' }}
 						></i>
+					{:else if !place.up}
+						<!-- Home has a house where a room has its ink. -->
+						<span class="house" in:fold={{ axis: 'x' }} out:fold={{ axis: 'x' }}><HomeIcon /></span>
 					{/if}
 					<span class="place-name">
 						<span class="sr-only">You are in </span><Roll value={place.name} {way} />
@@ -375,6 +418,15 @@
 
 <div id="site-go" class="pop go" popover bind:this={go} onbeforetoggle={anchor}>
 	<nav aria-label="Go to" {@attach fades}>
+		{#if mapInList}
+			<section class="around" aria-labelledby="site-go-around" style:--i={0}>
+				<h3 id="site-go-around"><i class="live" aria-hidden="true"></i>{people.length} around</h3>
+				<Minimap {people} here={presence.place} onjump={shut} />
+				{#if others.length}
+					<div class="around-faces"><Faces people={others} size={30} onjump={shut} /></div>
+				{/if}
+			</section>
+		{/if}
 		<ul>
 			<li>
 				<a
@@ -384,7 +436,7 @@
 					style:--i={0}
 					onclick={shut}
 				>
-					<span class="dest-mark"></span>
+					<span class="dest-mark"><HomeIcon /></span>
 					<span class="dest-name">{HOME_NAME}</span>
 					{#if people.length}
 						<span class="dest-note mono">
@@ -491,14 +543,50 @@
 	data-form={account.status === 'in' ? undefined : ''}
 	popover
 	bind:this={who}
+	ontoggle={whoToggled}
 >
 	{#if account.status === 'in'}
-		<div>
-			<p class="pop-title">{account.name}</p>
-			{#if account.handle && account.handle !== account.name}
-				<p class="small muted mono">@{account.handle}</p>
+		<!-- Who you are, and the way to your profile: a link once it is known where that is. -->
+		{#snippet me()}
+			<Disc author={{ id: account.did ?? '', name: account.name }} size={40} />
+			<span class="me-text">
+				<span class="pop-title">{account.name}</span>
+				{#if account.handle && account.handle !== account.name}
+					<span class="small muted mono">@{account.handle}</span>
+				{/if}
+			</span>
+			{#if profile}
+				<span class="me-go small">
+					{profile.outside ? `Profile ${client.inApp}` : 'Your profile'}
+					<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+						{#if profile.outside}
+							<path
+								d="M6 3.5h6.5V10M12.25 3.75 4 12"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.5"
+							/>
+						{:else}
+							<path
+								d="M3 8h9.5M9 4.5 12.5 8 9 11.5"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.5"
+							/>
+						{/if}
+					</svg>
+				</span>
+			{:else}
+				<i class="bone me-go" style:--bone-w="5.5em" aria-hidden="true"></i>
 			{/if}
-		</div>
+		{/snippet}
+		{#if profile && !profile.outside}
+			<a class="me" href={profile.href} onclick={shut}>{@render me()}</a>
+		{:else if profile}
+			<a class="me" href={profile.href} rel="noopener noreferrer" onclick={shut}>{@render me()}</a>
+		{:else}
+			<div class="me">{@render me()}</div>
+		{/if}
 		{#if now.kind === 'member'}
 			<p class="small">{group.memberLine}</p>
 			<div class="presence">
@@ -831,6 +919,12 @@
 		transition: background var(--motion-panel) var(--ease-soft);
 	}
 
+	.house {
+		display: inline-flex;
+		flex: none;
+		color: var(--text-secondary);
+	}
+
 	/* ─── The corner for you ─── */
 
 	.tools {
@@ -1046,6 +1140,7 @@
 	 * field, covered by the Appearance row under them.
 	 */
 	.pop:not(.go):popover-open > :global(*),
+	.go:popover-open .around,
 	.go:popover-open .dest,
 	.go:popover-open h3 {
 		animation: row-in var(--motion-quick) var(--ease-soft) backwards;
@@ -1077,6 +1172,44 @@
 	.pop-title {
 		font-size: 1.06rem;
 		font-weight: 700;
+	}
+
+	/* Who you are, at the head of what your disc opens, and the way to your profile. */
+	.me {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		margin: -6px -8px 0;
+		padding: 6px 8px;
+		color: inherit;
+		text-decoration: none;
+		border: var(--edge) solid transparent;
+		border-radius: var(--radius-control);
+	}
+
+	a.me:hover {
+		background: var(--bg-secondary);
+	}
+
+	.me-text {
+		display: grid;
+		flex: 1;
+		min-width: 0;
+	}
+
+	.me-text > * {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.me-go {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		gap: 4px;
+		font-weight: 600;
+		color: var(--text-accent);
 	}
 
 	/* Who sees where you are, set apart from who you are. */
@@ -1118,6 +1251,34 @@
 
 	.go h3 {
 		margin: 10px 8px 4px;
+	}
+
+	/* On a phone, for a member: the minimap at the head of the list, set off from the places under it. */
+	.around {
+		display: grid;
+		gap: 8px;
+		margin-bottom: 4px;
+		padding: 0 8px 12px;
+		border-bottom: var(--edge) solid var(--border-subtle);
+	}
+
+	.go .around h3 {
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		margin: 6px 0 0;
+	}
+
+	.live {
+		width: 8px;
+		height: 8px;
+		background: var(--status-live);
+		border-radius: 50%;
+	}
+
+	/* For a thumb. */
+	.around-faces {
+		--face: 40px;
 	}
 
 	.go ul {

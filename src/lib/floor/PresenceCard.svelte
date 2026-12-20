@@ -6,7 +6,7 @@
 	import { client } from '#lib/clients/client.svelte.ts';
 	import { nameOf, type Person } from '#lib/data/presence.svelte.ts';
 	import Avatar from '#lib/directory/Avatar.svelte';
-	import { loadDirectory } from '#lib/directory/load.ts';
+	import { slugOf } from '#lib/directory/load.ts';
 	import { profiles } from '#lib/directory/profiles.svelte.ts';
 	import { roomById, type Room } from '#lib/rooms.ts';
 	import PresenceChoice from '#lib/settings/PresenceChoice.svelte';
@@ -39,14 +39,9 @@
 	$effect(() => {
 		const did = person.did;
 		slug = undefined;
-		loadDirectory().then(
-			(directory) => {
-				if (person.did === did) slug = directory.members.find((m) => m.did === did)?.slug ?? null;
-			},
-			() => {
-				if (person.did === did) slug = null;
-			}
-		);
+		void slugOf(did).then((found) => {
+			if (person.did === did) slug = found;
+		});
 	});
 </script>
 
