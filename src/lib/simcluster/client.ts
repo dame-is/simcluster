@@ -89,6 +89,31 @@ export const SCHEMA = {
 		kind: 'text',
 		inside: 'bool',
 		n: 'int'
+	},
+	/** Every five minutes: how many members made any record in the 30 minutes up to `at`, of how many. No sample is taken across an outage. */
+	activity: {
+		at: 'time',
+		active: 'int',
+		members: 'int'
+	},
+	/** Stretches the consumer's stream could not replay. */
+	outages: {
+		started: 'time',
+		ended: 'time',
+		note: 'text?'
+	},
+	/**
+	 * Interactions between tracked accounts, one row per account touched: the
+	 * last 7 days (follows and blocks for longer). It names accounts, so the
+	 * Map asks it only for the kinds it shows, never for blocks
+	 * (src/lib/map/stored.ts).
+	 */
+	flows: {
+		id: 'int',
+		at: 'time',
+		actor: 'text',
+		subject: 'text',
+		kind: 'text'
 	}
 } as const satisfies Record<string, Record<string, ColumnType>>;
 

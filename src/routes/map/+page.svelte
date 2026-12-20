@@ -131,6 +131,7 @@
 							other={query.with}
 							day={query.day}
 							kind={query.kind}
+							at={query.at}
 							{prefs}
 							onPrefs={(next) => (prefs = next)}
 							{full}

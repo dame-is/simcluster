@@ -1,6 +1,6 @@
 # The consumer and the simcluster schema
 
-What the consumer in `consumer/` keeps about the cluster, how the site can read it, and what the numbers can and can't tell you. Written December 2026, before any room read it; Crossings and the Map's day and live layers read it now. The numbers below come from test runs against a local copy of the schema on 20 December 2026, mostly from one day's data, and will drift. `consumer/README.md` has the setup.
+What the consumer in `consumer/` keeps about the cluster, how the site can read it, and what the numbers can and can't tell you. Written December 2026, before any room read it; Crossings and the Map's day, live and replay layers read it now. The numbers below come from test runs against a local copy of the schema on 20 December 2026, mostly from one day's data, and will drift. `consumer/README.md` has the setup.
 
 ## In short
 
@@ -8,7 +8,7 @@ What the consumer in `consumer/` keeps about the cluster, how the site can read 
 - Who counts as the cluster comes from the labeler mods.ver.ooo: everyone it labels simcluster or simcluster-friends (536 accounts on 20 December 2026), plus anyone in the Map's saved graph (537). When the labeler adds or removes someone, the consumer records the join or the leave and starts or stops following them.
 - Raw records are kept for 7 days, enough to replay a week on the Map. Follows, unfollows, blocks and unblocks between cluster accounts are kept for good, and so is everything rolled up: activity every five minutes, daily flows between groups, daily records per app, how close each account sits to the cluster, and which outside accounts many members follow.
 - Every table is readable with the project's public key. Only the consumer, with the service role key, can write.
-- Two parts of the site read it. Crossings (`/map/crossings`), a game across the Map's borders, calls one function that returns team totals only; `docs/crossings.md` has it. The Map's day layer reads the daily counts between communities, and its live layer asks the pulse how many members are active; the lines that layer draws come from Jetstream in the browser, not from here. A timeline and a community dashboard are what the rest was built for.
+- Two parts of the site read it. Crossings (`/map/crossings`), a game across the Map's borders, calls one function that returns team totals only; `docs/crossings.md` has it. The Map's day layer reads the daily counts between communities. Its live layer asks the pulse how many members are active; the lines that layer draws come from Jetstream in the browser, not from here. Its replay reads `activity`, `outages` and, an hour at a time, `flows` without blocks. A community dashboard is what the rest was built for.
 
 ## Who is tracked
 
@@ -57,7 +57,7 @@ For a sense of what is being left out: in a test with every app kept, the cluste
 ## Views
 
 - `interactions`: every reply, quote, mention, repost, like, follow and block by a tracked account, one row per account it touches, with both sides' label, community and group.
-- `flows`: the same, between tracked accounts only. This is what the Map's replay would draw.
+- `flows`: the same, between tracked accounts only. The Map's replay draws it, without the blocks.
 - `graph_changes`: follows, unfollows, blocks and unblocks between tracked accounts, newest first.
 - `daily_community_flows` and `daily_cluster_flows`: `daily_flows` summed to communities, and to the two labels.
 - `activity_groups`: `activity` with its groups spread out, one row per sample and group.
@@ -68,12 +68,15 @@ The site needs the project URL and its public (anon or publishable) key, which a
 
 **The Map's reader.** `src/lib/simcluster/client.ts` does the Map's reading. It uses the URL and key a build was given in `PUBLIC_SUPABASE_URL` and `PUBLIC_SUPABASE_PUBLISHABLE_KEY`, the same ones Crossings uses, and the cluster's own project and publishable key when a build has none. It sends `apikey` and `Accept-Profile: simcluster` and no `Authorization` header, so every request goes as `anon`. It lists the relations and columns the site may read, with a type for each; asking for any other column fails before a request is made. It reads in pages of 1,000 until a page comes back short, checks every row against those types, and throws a `ReadError` that names the relation and says what went wrong: the database couldn't be reached, it refused (with PostgREST's message and code), a row had the wrong shape, or more rows came back than the caller allowed. Besides the views it calls one function, `rpc/pulse`, which only reads; that call is a POST with `Content-Profile: simcluster`, and its answer is checked the same way. It has no way to write.
 
-So far it reads two views for the Map's day layer (`docs/map.md`, "One day, from the cluster's database"), and the pulse for its live layer:
+It reads two views for the Map's day layer (`docs/map.md`, "One day, from the cluster's database"), the pulse for its live layer, and three relations for its replay (`docs/map.md`, "The past week, replayed"):
 
 - `daily_cluster_flows`, once a visit, for the days there are counts for: every row of the kinds the layer shows, which leaves out list additions. That was 74 of its 76 rows on 20 December 2026.
 - `daily_community_flows` for one day, without the rows whose `to_community` is `outside`: 55 rows for 18 December.
+- `activity` from the start of the week shown, once when the replay opens: `at`, `active` and `members`. That was 449 rows at 19:50 UTC on 20 December 2026, from the first sample at 06:30 UTC on 19 December.
+- `outages` that ended after the start of that week, once when the replay opens. There were none on 20 December 2026.
+- `flows` an hour at a time, of the kinds reply, quote, mention, repost, like and follow: `id`, `at`, `actor`, `subject` and `kind`. The hour from 15:00 UTC on 20 December 2026 had 976 rows of those kinds; the one from 19:00 had 1,504, so it took two requests.
 
-Only whole UTC days are in either view, and a day is added once the consumer's stream has passed midnight UTC. Neither names an account, and the Map asks the pulse for no sample, so it reads no account from the database at all.
+Only whole UTC days are in the two daily views, and a day is added once the consumer's stream has passed midnight UTC. Neither names an account, and the Map asks the pulse for no sample. `flows` does name accounts, by DID: the replay draws a line from one account to another, as the live layer does, so it reads `actor` and `subject` rather than their groups. It never asks `flows` for blocks or list additions, so the Map shows a block only as a count between communities.
 
 The last week of activity:
 
@@ -112,7 +115,7 @@ As it answered in testing (with the sample shortened):
 
 The Map's live layer sends `{"p_minutes": 30, "p_sample": 0}` when it opens and once a minute while it is open and the page is in view. It shows `active` of `members` and the count for each community, greys the number and says "stale" when `fresh` is false, and keeps the last answer if a later call fails. During testing on 20 December 2026 it read between 181 and 189 active of 536.
 
-**The live Map layer.** The motion comes from Jetstream in the visitor's browser, the way the Feed reads it (`docs/feed.md`); `docs/map.md`, "As it happens, from Jetstream", has the details. It asks for the posts, likes, reposts and follows collections. An earlier draft of this paragraph listed blocks too; the Map leaves them out, so the live layer never shows a block between two accounts, and blocks stay a count between communities on the blocks and day layers. It turns records into interactions by the same rules as the `interactions` view, in the browser. That shows an interaction within a second or so of it happening and costs nothing per visitor. The database is for everything before the page was opened: the scrubber reads `flows` for the hour or so on screen (about 1,000 rows an hour at the rate measured below; select only `at`, `kind` and the two groups), and the seven-day ghost reads `daily_flows`, about 500 rows a day.
+**The live Map layer.** The motion comes from Jetstream in the visitor's browser, the way the Feed reads it (`docs/feed.md`); `docs/map.md`, "As it happens, from Jetstream", has the details. It asks for the posts, likes, reposts and follows collections. An earlier draft of this paragraph listed blocks too; the Map leaves them out, so the live layer never shows a block between two accounts, and blocks stay a count between communities on the blocks and day layers. It turns records into interactions by the same rules as the `interactions` view, in the browser. That shows an interaction within a second or so of it happening and costs nothing per visitor. The database is for everything before the page was opened, which is the replay's part: `flows` an hour at a time, as listed above.
 
 Supabase Realtime could push each event from the database instead, but Supabase counts a broadcast as one message sent plus one per person receiving it, and the Pro plan includes 5 million messages a month (as its documentation read in December 2026). At about 24,000 interactions a day between members, ten people watching at any moment would come to about 8 million a month. Jetstream does the same job at no cost to the project.
 
