@@ -371,10 +371,12 @@
 			of them.{@render cite('compare')}
 		</p>
 		<p>
-			The group behind this site is a separate thing again. Neither the label nor time in the scene
-			makes you a member of it. When this page was written it took members by invitation: ask
-			someone in it to invite you. The <a href={resolve('/group')}>Group page</a> shows how it takes members
-			now, and is where you accept an invitation or ask to join.
+			The group behind this site is a separate thing again, with members of its own. For now it
+			takes them by invitation, and the first invitations go to every account with either label in
+			the Directory, simcluster or simfriends. Sign in here and the site checks for one. If an
+			invitation is waiting, you can accept it on the spot, and a short confirmation goes into your
+			own account saying so. Anyone else needs someone in the group to invite them. How it takes
+			members now is on the <a href={resolve('/group')}>Group page</a>.
 		</p>
 	</section>
 

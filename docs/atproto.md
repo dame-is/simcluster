@@ -96,6 +96,35 @@ Membership has two sides. The group writes a membership record, which is what gr
 
 Running the group (admitting, inviting, roles, rules, moderation) is not in the site. It stays in Canopy's console.
 
+### Who gets in first
+
+For now the group takes members by invitation, and its admins invite every account with the simcluster or simfriends label in the saved list the Directory reads (`INVITED_TIERS` in `src/lib/site.ts`). They do that in Canopy's console; the site sends no invitations. Anyone else needs someone in the group to invite them.
+
+### What someone sees when they sign in
+
+Coming back from signing in, the site asks the group host where the person stands and tells them once, in a screen over the page they started from. The screen is `src/lib/ui/Arrival.svelte`; which one it shows, and when, is `src/lib/atproto/arrival.ts`, which has tests.
+
+| Where they stand                                  | Screen                             | What they can do                                 | What it writes                                                                 |
+| ------------------------------------------------- | ---------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------ |
+| A member who has confirmed                        | None: the rooms are open           |                                                  |                                                                                |
+| Invited                                           | You’re invited, with the note sent | Accept and join, or not now                      | `requestJoin`, which the host answers by admitting them; then the confirmation |
+| Just joined from that screen                      | You’re in                          | Come in, or go to the chat                       |                                                                                |
+| A member without a confirmation                   | One more step                      | Confirm, or later                                | The confirmation                                                               |
+| Asked to join, waiting                            | Your request is waiting            | OK, or the group page                            |                                                                                |
+| Not invited, with a label in `INVITED_TIERS`      | Your invitation hasn’t arrived yet | Look around, see their card, sign out            |                                                                                |
+| Not invited, without one                          | You’re not a member yet            | Look around, read how membership works, sign out |                                                                                |
+| Not invited, in a group open to all, or that asks | You’re not a member yet            | Join (open), or ask to join on the group page    | For open: `requestJoin`, then the confirmation                                 |
+| The host could not be asked                       | We couldn’t check your membership  | Try again                                        |                                                                                |
+
+The two rows about a label are for an invite-only group, as this one is now; the row after them is for a group open to all, or one that approves who joins, as its profile gives the policy. Only in an invite-only group does the screen need to know whether the person carries a label, and only then does it read the saved list, in the browser.
+
+Someone already signed in when they open the site (the session this browser keeps) sees the screen only for what waits on them: an invitation, or a membership to confirm. Putting it away is remembered in this browser (`simcluster:seen` in localStorage), so it comes back for a new invitation, or the next time they sign in, and not on every visit. The invitation stays on offer elsewhere: a locked room shows it with Accept and join, the floor's panel and the account menu point to it, and the Group page has it with Turn it down.
+
+Two things about the host that this relies on, read in the reference group host's code (`group_join.rs` and `group_invites.rs`, as of 9 December 2026; canopy.site may run a later version):
+
+- `getActorInvites` gives no invite URI, so the site calls `requestJoin` without one. The host then redeems the invitation waiting for the caller, whatever the join policy.
+- An invitation is written into the invitee's inbox space, but the host keeps its own list, which is what `getActorInvites` reads and `requestJoin` redeems. So someone whose server has no inbox space yet can still be invited and accept here.
+
 ## The rooms
 
 ### Records
@@ -146,7 +175,7 @@ The group can label a record in the rooms space with a `com.atproto.label.record
 
 - The first load reads every record in the space, from every member's server. That is fine for a group of tens or a few hundred people with a modest history; a big, busy group would want a sync service (`jetstream-spaces`) in front, which needs a server.
 - Scores are whatever members' browsers report. There is no cheating check.
-- I could not test sign-in, joining or the shared rooms end to end while building this: that needs a real account and the rooms space. Reading a space in the browser with the same library calls (writer set, full pull, incremental pull) was tested against the group's public meta space. The sign-in box was tested up to "Is this you?" with public accounts, without going on to sign in. Who sees which locked state has unit tests (`src/lib/atproto/access.test.ts`), but the member and not-a-member views have not been seen with a real account.
+- I could not test sign-in, joining or the shared rooms end to end while building this: that needs a real account and the rooms space. Reading a space in the browser with the same library calls (writer set, full pull, incremental pull) was tested against the group's public meta space. The sign-in box was tested up to "Is this you?" with public accounts, without going on to sign in. Who sees which locked state, and which screen after signing in, has unit tests (`src/lib/atproto/access.test.ts`, `src/lib/atproto/arrival.test.ts`). The screens were looked at with the group's answers stood in for, but the member and not-a-member views have not been seen with a real account.
 - `npm audit` reports advisories in `zod` 3 and `minimatch`, which come in through the atproto packages and their build tooling. They cannot be updated without those packages moving first.
 
 ## Files
@@ -161,6 +190,7 @@ src/lib/atproto/
   typeahead.ts                   the accounts listed as a handle is typed
   hosts.ts                       where "Make an account" can send someone
   access.svelte.ts               who gets into which room, and why not
+  arrival.ts                     which screen someone sees after signing in (pure, tested)
   xrpc.ts, host.ts               calls to a person's own server, and to the group host
   group.svelte.ts                the group: profile, standing, join, confirm, leave, members
   records.ts                     records to and from the rooms' data (pure, tested)
@@ -169,6 +199,7 @@ src/lib/atproto/
 src/lib/data/store.svelte.ts     the one place rooms read and write
 src/lib/ui/SignIn.svelte         the sign-in box
 src/lib/ui/Locked.svelte         what a room shows to someone it does not let in
+src/lib/ui/Arrival.svelte        where someone stands, told after signing in
 src/routes/group/                the group page
 src/routes/oauth/callback/       where sign-in comes back to
 src/routes/oauth-client-metadata.json/   the metadata document, built per address

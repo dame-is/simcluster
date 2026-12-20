@@ -8,6 +8,7 @@
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { roomForPath } from '#lib/rooms.ts';
+	import Arrival from '#lib/ui/Arrival.svelte';
 	import Header from '#lib/ui/Header.svelte';
 	import type { LayoutProps } from './$types';
 
@@ -66,6 +67,7 @@
 <main id="main" tabindex="-1">
 	{@render children()}
 </main>
+<Arrival />
 
 <style>
 	/* Each page leaves its own room for the dock: the floor and the rooms' paper run on under it. */
