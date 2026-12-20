@@ -1,7 +1,8 @@
 /**
  * Reading what a sign-in was granted. A person's server answers each sign-in
  * with the scopes it granted (https://atproto.com/specs/permission), and the
- * site asks that answer one question: may this sign-in make Bluesky posts?
+ * site asks that answer one question: may this sign-in make, edit and delete
+ * Bluesky posts?
  * Pure, so it can be tested.
  */
 
@@ -25,13 +26,15 @@ function parse(scope: string): {
 	};
 }
 
+export type PostAction = 'create' | 'update' | 'delete';
+
 /**
- * Whether `granted`, a space-separated scope list, lets a sign-in create
- * posts: a `repo` permission for app.bsky.feed.post (or every collection)
- * that allows creating, or the old `transition:generic`, which allows
- * nearly everything.
+ * Whether `granted`, a space-separated scope list, lets a sign-in do
+ * `action` to Bluesky posts: a `repo` permission for app.bsky.feed.post (or
+ * every collection) that allows it, or the old `transition:generic`, which
+ * allows nearly everything.
  */
-export function grantsPosting(granted: string | null | undefined): boolean {
+export function grants(granted: string | null | undefined, action: PostAction): boolean {
 	for (const scope of (granted ?? '').split(/\s+/).filter(Boolean)) {
 		if (scope === 'transition:generic') return true;
 		const { resource, params, positional } = parse(scope);
@@ -40,10 +43,14 @@ export function grantsPosting(granted: string | null | undefined): boolean {
 		const actions = params.getAll('action');
 		if (
 			collections.some((c) => c === POST || c === '*') &&
-			(!actions.length || actions.includes('create'))
+			(!actions.length || actions.includes(action))
 		) {
 			return true;
 		}
 	}
 	return false;
 }
+
+/** Whether a sign-in may make, edit and delete posts: all three, which the site asks for together. */
+export const grantsPosting = (granted: string | null | undefined) =>
+	grants(granted, 'create') && grants(granted, 'update') && grants(granted, 'delete');

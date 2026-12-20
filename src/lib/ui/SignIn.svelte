@@ -62,6 +62,13 @@
 					: greeting
 	);
 
+	/** What signing in always asks for, as the help below lists it. */
+	const NEEDED = [
+		'Read and write in the group’s rooms, as you',
+		'Join, confirm or leave groups for you, and see where you stand in them',
+		'Send reports and appeals to a group’s moderators'
+	];
+
 	const profile = $derived(found ? shown(profiles.get(found.did)) : undefined);
 	const foundName = $derived(
 		profile?.displayName?.trim() || (found?.handle ?? `${found?.did.slice(0, 18)}…`)
@@ -175,8 +182,30 @@
 		input?.focus();
 	}
 
+	/**
+	 * Whether to ask for posting to Bluesky as well. On unless they turned it
+	 * off last time in this browser; they can still allow it later, the
+	 * first time they post.
+	 */
+	const ASK_POSTING = 'simcluster:ask-posting';
+	let posting = $state(readPosting());
+
+	function readPosting() {
+		try {
+			return localStorage.getItem(ASK_POSTING) !== '0';
+		} catch {
+			return true;
+		}
+	}
+
 	function onward_() {
-		if (found) void account.signIn(found.handle ?? found.did);
+		if (!found) return;
+		try {
+			localStorage.setItem(ASK_POSTING, posting ? '1' : '0');
+		} catch {
+			// Asked again next time, then.
+		}
+		void account.signIn(found.handle ?? found.did, { posting });
 	}
 </script>
 
@@ -287,6 +316,32 @@
 				{#if found.handle}<span class="mono muted">@{found.handle}</span>{/if}
 			</span>
 		</div>
+		<fieldset class="perms" disabled={account.busy}>
+			<legend class="perms-title">What you’re allowing</legend>
+			<ul>
+				{#each NEEDED as need (need)}
+					<li>
+						<label class="perm">
+							<input type="checkbox" checked disabled />
+							<span class="perm-text">{need}</span>
+							<span class="perm-tag mono">Needed</span>
+						</label>
+					</li>
+				{/each}
+				<li>
+					<label class="perm" data-optional>
+						<input type="checkbox" bind:checked={posting} aria-describedby="{uid}-posting" />
+						<span class="perm-text">Post to Bluesky for you, and edit or delete your posts</span>
+					</label>
+					<p id="{uid}-posting" class="perm-note small muted">
+						{posting
+							? 'Not likes, reposts or follows.'
+							: 'Left off, the site asks the first time you post from it.'}
+					</p>
+				</li>
+			</ul>
+			<p class="small muted">{found.host} shows you this again before you agree.</p>
+		</fieldset>
 		<button
 			class="btn go"
 			data-kind="primary"
@@ -419,14 +474,17 @@
 					<li>Read and write in the group’s rooms, as you</li>
 					<li>Join, confirm or leave groups for you, and see where you stand in them</li>
 					<li>Send reports and appeals to a group’s moderators</li>
-					<li>Post to Bluesky for you, if you allow that the first time you post from here</li>
+					<li>
+						Post to Bluesky for you, and edit or delete your posts, if you allow it when you sign in
+						or later
+					</li>
 				</ul>
 			</div>
 			<div>
 				<h3>It can’t</h3>
 				<ul class="no">
 					<li>See your password</li>
-					<li>Like or follow on Bluesky, or change or delete your posts</li>
+					<li>Like, repost or follow on Bluesky</li>
 					<li>Read your messages</li>
 					<li>Change your email or handle</li>
 					<li>Delete your account</li>
@@ -619,6 +677,59 @@
 
 	.who-text .mono {
 		font-size: calc(0.9rem * var(--mono-scale));
+	}
+
+	/* What signing in asks for: the needed parts ticked and fixed, posting up to them. */
+	.perms {
+		display: grid;
+		gap: 8px;
+		min-width: 0;
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+
+	.perms-title {
+		margin-bottom: 4px;
+		padding: 0;
+		font-size: 0.9rem;
+		font-weight: 600;
+	}
+
+	.perms ul {
+		display: grid;
+		gap: 2px;
+	}
+
+	.perm {
+		display: grid;
+		grid-template-columns: auto 1fr auto;
+		align-items: start;
+		gap: 10px;
+		padding: 6px 0;
+		font-size: 0.94rem;
+		line-height: 1.35;
+	}
+
+	.perm input {
+		width: 18px;
+		height: 18px;
+		margin: 1px 0 0;
+		accent-color: var(--text-accent);
+	}
+
+	.perm[data-optional] {
+		cursor: pointer;
+	}
+
+	.perm-tag {
+		font-size: calc(0.76rem * var(--mono-scale));
+		color: var(--text-tertiary);
+		padding-top: 2px;
+	}
+
+	.perm-note {
+		margin: -4px 0 0 28px;
 	}
 
 	.hosts {

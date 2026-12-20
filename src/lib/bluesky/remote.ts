@@ -1,23 +1,22 @@
 /**
  * What the composer reads from Bluesky's public services, without the
- * person's sign-in: who a handle belongs to and the post a link quotes (from
- * the public AppView, where the Directory reads profiles), and a card for any
- * other link (from Cardyb, the service the Bluesky app makes its link cards
- * with). So Bluesky sees the handles mentioned and the links put in a post,
- * as it would if the post were written in its own app.
+ * person's sign-in: who a handle belongs to, the posts, feeds, lists and
+ * starter packs a post embeds or replies to (from the public AppView, where
+ * the Directory reads profiles), and a card for any other link (from Cardyb,
+ * the service the Bluesky app makes its link cards with). So Bluesky sees
+ * the handles mentioned and the links put in a post, as it would if the
+ * post were written in its own app.
  *
  * Every read here answers null rather than throwing: a card that cannot be
  * made, or a handle that belongs to nobody, is an ordinary outcome.
  */
 
-import type { PostLink } from './embed.ts';
+import { atUri, type RecordLink, type StrongRef } from './embed.ts';
+import { fitThumb } from './images.ts';
 
 const APPVIEW = 'https://public.api.bsky.app';
 const CARDYB = 'https://cardyb.bsky.app';
 const TIMEOUT_MS = 8_000;
-
-/** A link card's thumbnail may be 1,000,000 bytes at most; this leaves some room. */
-export const THUMB_BYTES = 950_000;
 
 async function getJson(url: string, signal?: AbortSignal): Promise<Record<string, unknown> | null> {
 	const timeout = AbortSignal.timeout(TIMEOUT_MS);
@@ -56,36 +55,186 @@ export function resolveHandle(handle: string): Promise<string | null> {
 	return asked;
 }
 
-/** A post to quote: enough to show it, and its address and version for the record. */
-export type Quoted = {
+export type Author = { did: string; handle: string; displayName?: string; avatar?: string };
+
+/**
+ * Who may reply under a thread, from its threadgate: some of `mention`
+ * (people the first post mentions), `following` (people its author
+ * follows), `follower` (people who follow its author) and `list` (people
+ * on lists its author chose). Empty: nobody may.
+ */
+export type Gate = { rules: ('mention' | 'following' | 'follower' | 'list')[] };
+
+/** A post, as much of it as the composer shows: to quote, or to reply to. */
+export type ShownPost = {
+	kind: 'post';
 	uri: string;
 	cid: string;
-	author: { did: string; handle: string; displayName?: string; avatar?: string };
+	author: Author;
 	text: string;
 	at: string;
+	/** Its pictures' small copies, from Bluesky's image server. */
+	images: { thumb: string; alt: string }[];
+	/** The first post of the thread it replies in, or null when it starts one. */
+	root: StrongRef | null;
+	/** Present when its thread limits who can reply. Only a thread's first post carries it. */
+	gate: Gate | null;
+	/** When Bluesky took it in, and when it took in an edit, if it was edited. */
+	indexedAt: string;
+	editedAt: string | null;
 };
 
-/** The post a bsky.app link names, or null when it cannot be found. */
-export async function fetchQuote(link: PostLink, signal?: AbortSignal): Promise<Quoted | null> {
-	const did = link.actor.startsWith('did:') ? link.actor : await resolveHandle(link.actor);
-	if (!did) return null;
-	const params = new URLSearchParams({ uris: `at://${did}/app.bsky.feed.post/${link.rkey}` });
-	const body = await getJson(`${APPVIEW}/xrpc/app.bsky.feed.getPosts?${params}`, signal);
-	const post = Array.isArray(body?.posts) ? (body.posts[0] as Record<string, unknown>) : null;
-	if (!post || !str(post.uri) || !str(post.cid)) return null;
-	const author = (post.author ?? {}) as Record<string, unknown>;
-	const record = (post.record ?? {}) as Record<string, unknown>;
+/** A feed, list or starter pack, as much as the composer shows. */
+export type ShownRecord = {
+	kind: 'feed' | 'list' | 'pack';
+	uri: string;
+	cid: string;
+	name: string;
+	description: string;
+	avatar?: string;
+	creator: Author;
+};
+
+export type Embeddable = ShownPost | ShownRecord;
+
+const obj = (value: unknown) =>
+	value && typeof value === 'object' && !Array.isArray(value)
+		? (value as Record<string, unknown>)
+		: {};
+
+function author(value: unknown, fallback: Partial<Author> = {}): Author {
+	const a = obj(value);
 	return {
-		uri: str(post.uri),
-		cid: str(post.cid),
-		author: {
-			did: str(author.did) || did,
-			handle: str(author.handle) || link.actor,
-			displayName: str(author.displayName).trim() || undefined,
-			avatar: str(author.avatar) || undefined
-		},
+		did: str(a.did) || fallback.did || '',
+		handle: str(a.handle) || fallback.handle || '',
+		displayName: str(a.displayName).trim() || undefined,
+		avatar: str(a.avatar) || undefined
+	};
+}
+
+function strongRef(value: unknown): StrongRef | null {
+	const r = obj(value);
+	return str(r.uri) && str(r.cid) ? { uri: str(r.uri), cid: str(r.cid) } : null;
+}
+
+const RULES: Record<string, Gate['rules'][number]> = {
+	'app.bsky.feed.threadgate#mentionRule': 'mention',
+	'app.bsky.feed.threadgate#followingRule': 'following',
+	'app.bsky.feed.threadgate#followerRule': 'follower',
+	'app.bsky.feed.threadgate#listRule': 'list'
+};
+
+function gate(view: unknown): Gate | null {
+	const record = obj(obj(view).record);
+	// A threadgate with no allow list leaves replies open (it may only hide some).
+	if (!Array.isArray(record.allow)) return null;
+	const rules = record.allow.flatMap((rule) => {
+		const kind = RULES[str(obj(rule).$type)];
+		return kind ? [kind] : [];
+	});
+	return { rules: [...new Set(rules)] };
+}
+
+/** A post view from the AppView (app.bsky.feed.defs#postView), as the composer needs it. */
+export function shownPost(view: unknown): ShownPost | null {
+	const post = obj(view);
+	const uri = str(post.uri);
+	const cid = str(post.cid);
+	if (!uri || !cid) return null;
+	const record = obj(post.record);
+	const embed = obj(post.embed);
+	const media =
+		str(embed.$type) === 'app.bsky.embed.recordWithMedia#view' ? obj(embed.media) : embed;
+	const images =
+		str(media.$type) === 'app.bsky.embed.images#view' && Array.isArray(media.images)
+			? media.images.map((image) => ({ thumb: str(obj(image).thumb), alt: str(obj(image).alt) }))
+			: [];
+	return {
+		kind: 'post',
+		uri,
+		cid,
+		author: author(post.author, { did: uri.split('/')[2] }),
 		text: str(record.text),
-		at: str(record.createdAt)
+		at: str(record.createdAt),
+		images: images.filter((image) => image.thumb),
+		root: strongRef(obj(record.reply).root),
+		gate: post.threadgate ? gate(post.threadgate) : null,
+		indexedAt: str(post.indexedAt),
+		editedAt: str(post.editedAt) || null
+	};
+}
+
+/** Posts by their AT URIs, from the public AppView, keyed by URI. Missing ones are left out. */
+export async function fetchPosts(uris: readonly string[], signal?: AbortSignal) {
+	const params = new URLSearchParams();
+	for (const uri of uris.slice(0, 25)) params.append('uris', uri);
+	const body = await getJson(`${APPVIEW}/xrpc/app.bsky.feed.getPosts?${params}`, signal);
+	const out = new Map<string, ShownPost>();
+	for (const view of Array.isArray(body?.posts) ? body.posts : []) {
+		const post = shownPost(view);
+		if (post) out.set(post.uri, post);
+	}
+	return out;
+}
+
+/** What a reply needs: the post replied to, the thread's first post, and who may reply there. */
+export type ReplyContext = {
+	parent: ShownPost;
+	root: StrongRef;
+	rootAuthor: string;
+	gate: Gate | null;
+};
+
+/** The context for replying to the post at `uri`, or null when it cannot be found. */
+export async function fetchReplyContext(uri: string, signal?: AbortSignal) {
+	const parent = (await fetchPosts([uri], signal)).get(uri);
+	if (!parent) return null;
+	const root = parent.root ?? { uri: parent.uri, cid: parent.cid };
+	// Who may reply is set on the thread's first post.
+	const first = parent.root ? (await fetchPosts([root.uri], signal)).get(root.uri) : parent;
+	const context: ReplyContext = {
+		parent,
+		root,
+		rootAuthor: root.uri.split('/')[2],
+		gate: first?.gate ?? null
+	};
+	return context;
+}
+
+async function didOf(actor: string) {
+	return actor.startsWith('did:') ? actor : await resolveHandle(actor);
+}
+
+/** The record a bsky.app link names, or null when it cannot be found. */
+export async function fetchRecord(
+	link: RecordLink,
+	signal?: AbortSignal
+): Promise<Embeddable | null> {
+	const did = await didOf(link.actor);
+	if (!did) return null;
+	const uri = atUri(link, did);
+	if (link.kind === 'post') return (await fetchPosts([uri], signal)).get(uri) ?? null;
+
+	const query =
+		link.kind === 'feed'
+			? `app.bsky.feed.getFeedGenerator?feed=${encodeURIComponent(uri)}`
+			: link.kind === 'list'
+				? `app.bsky.graph.getList?limit=1&list=${encodeURIComponent(uri)}`
+				: `app.bsky.graph.getStarterPack?starterPack=${encodeURIComponent(uri)}`;
+	const body = await getJson(`${APPVIEW}/xrpc/${query}`, signal);
+	const view = obj(
+		link.kind === 'feed' ? body?.view : link.kind === 'list' ? body?.list : body?.starterPack
+	);
+	if (!str(view.uri) || !str(view.cid)) return null;
+	const record = obj(view.record);
+	return {
+		kind: link.kind,
+		uri: str(view.uri),
+		cid: str(view.cid),
+		name: (str(view.displayName) || str(view.name) || str(record.name)).trim(),
+		description: (str(view.description) || str(record.description)).trim(),
+		avatar: str(view.avatar) || undefined,
+		creator: author(view.creator, { did })
 	};
 }
 
@@ -118,35 +267,8 @@ export async function fetchThumb(image: string): Promise<Blob | null> {
 		if (!res.ok) return null;
 		const blob = await res.blob();
 		if (!blob.type.startsWith('image/')) return null;
-		return await fit(blob);
+		return await fitThumb(blob);
 	} catch {
 		return null;
-	}
-}
-
-const KEEP = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
-
-async function fit(blob: Blob): Promise<Blob | null> {
-	if (blob.size <= THUMB_BYTES && KEEP.has(blob.type)) return blob;
-	const bitmap = await createImageBitmap(blob);
-	try {
-		for (const side of [2000, 1400, 1000, 700]) {
-			const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
-			const canvas = document.createElement('canvas');
-			canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-			canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-			const context = canvas.getContext('2d');
-			if (!context) return null;
-			context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-			for (const quality of [0.85, 0.7, 0.55]) {
-				const out = await new Promise<Blob | null>((done) =>
-					canvas.toBlob(done, 'image/jpeg', quality)
-				);
-				if (out && out.size <= THUMB_BYTES) return out;
-			}
-		}
-		return null;
-	} finally {
-		bitmap.close();
 	}
 }

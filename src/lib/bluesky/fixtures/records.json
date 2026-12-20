@@ -1,0 +1,157 @@
+{
+	"recordWithMedia": {
+		"uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3n4xmoj7k2c26",
+		"cid": "bafyreicatyri7qgjjw4phkwlojznfzrh2zlpxalocgacjytjqn3fctdsse",
+		"value": {
+			"text": "No cheating. Share the last photo of the sky from your camera roll.",
+			"$type": "app.bsky.feed.post",
+			"embed": {
+				"$type": "app.bsky.embed.recordWithMedia",
+				"media": {
+					"$type": "app.bsky.embed.images",
+					"images": [
+						{
+							"alt": "A pink, purple, and blue sunset above some silhouetted trees. Power lines run through the line of sight ",
+							"image": {
+								"ref": {
+									"$link": "bafkreidcrxytg3ts5k4fvwulxnt2kpbge3tsdp5ryyubotjnon6hlmbcgi"
+								},
+								"size": 1966638,
+								"$type": "blob",
+								"mimeType": "image/jpeg"
+							},
+							"aspectRatio": {
+								"width": 4000,
+								"height": 4000
+							}
+						}
+					]
+				},
+				"record": {
+					"$type": "app.bsky.embed.record",
+					"record": {
+						"cid": "bafyreicyulymga5hvo4ua23iidpwjyoylglomhny7p5k57p3ie3nm7hhqa",
+						"uri": "at://did:plc:v4ohdv3xxwoqbitlvaifelue/app.bsky.feed.post/3n4xa7dpjls2r"
+					}
+				}
+			},
+			"langs": ["en"],
+			"createdAt": "2026-12-18T18:27:26.546Z"
+		}
+	},
+	"external": {
+		"uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3n4vrtm2sg227",
+		"cid": "bafyreihkegp5fxw5smktkea3ibhkufwtxf5c2k7i67ja7ycjwoviaa7awe",
+		"value": {
+			"text": "Hi, Jim! Strikes are temporary and eventually fade away, and you can always find out if you're in danger of suspension by checking your moderation inbox, in Settings. A fuller explanation here:",
+			"$type": "app.bsky.feed.post",
+			"embed": {
+				"$type": "app.bsky.embed.external",
+				"external": {
+					"uri": "https://bsky.social/about/blog/10-30-2026-moderation-inbox",
+					"thumb": {
+						"ref": {
+							"$link": "bafkreiceqonzec6xl3uekqkmxt44qpwj7raanms3ibkjlgevat2g7hnjq4"
+						},
+						"size": 493064,
+						"$type": "blob",
+						"mimeType": "image/jpeg"
+					},
+					"title": "Introducing the moderation inbox - Bluesky",
+					"description": "Starting today, the moderation inbox is available in beta in the Bluesky app."
+				}
+			},
+			"langs": ["en"],
+			"reply": {
+				"root": {
+					"cid": "bafyreienbzvdh6xuzkpkx6pwztbesw22vimz6xeckwunfspjvvzz4ojgea",
+					"uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3n4sllz2yc22e"
+				},
+				"parent": {
+					"cid": "bafyreic3yiazg4ilxresmhi6zrthfxysngqmpsticbalzsjbebarihhhyi",
+					"uri": "at://did:plc:whiguuofhonb3fi52mlzuabb/app.bsky.feed.post/3n4vmhkwohk2o"
+				}
+			},
+			"createdAt": "2026-12-18T00:54:26.544Z"
+		}
+	},
+	"imagesFacets": {
+		"uri": "at://did:plc:cz73r7iyiqn26upot4jtjdhk/app.bsky.feed.post/3n4swkrfzrs2x",
+		"cid": "bafyreih6rtvfakmrjhcxkbhbmhp7cee7omyqfv3ep63cku6p7ajpevinam",
+		"value": {
+			"text": "Internet Friends\n\nView full comic at: \nxkcd.com/3338/",
+			"$type": "app.bsky.feed.post",
+			"embed": {
+				"$type": "app.bsky.embed.images",
+				"images": [
+					{
+						"alt": "Comic. [Person 1 logs on to AOL] [Person 1 in bubble tumbling, then joins bubble with other people. They exchange A/S/L and talk until they learn PERSON 1 is only 11yo and punt from chat.] [Person 1 passes someone talking about chemtrails, gets a cool picture of space, learns about a game] [Early memes] [Passes early internet scams, trades mp3s, paper on encryption, learns about open source clients and joins forum community.] [Meme] [Conversation about Narnia books evolves to fantasy recipe discussion with Person 2 with shoulder-length hair.] PERSON 1 thinks “If we ever meet up IRL…” PERSON 2 thinks “This tag system is really well structured.” [Person 1 and 2 conversation from LOTR to supervolcano.] [Many more memes. Along the way, Person with white hat pitches future of email that did not happen, and Person 1 and 2 talk on the internet about personal things they’ve never shared before] [Person 1 and 2 finally meet up in person, look at trees, and hold hands.] [Worldwide rickroll] [Person 1’s friend gets sucked into conspiracy theories but thinks centralized platforms will resolve.] [Spawning of social media] [Screen time report: You spent an average of 5 hrs/day refreshing feed.] [Stream of endless memes] [Visits old forum. Everyone is now having different conversations.] [Discussion of how AI “writing” actually hinders communication] [People question what is even real anymore] [Person 1 likes picture of trees shown by an AI, then is bombarded by AI slop and scams] [AI agent tries to solve Person 1’s loneliness, and Person 1 realizes he misses friends. He returns to the forum.] [People in forum lament problems of connecting now, and White Hat returns with their earlier solution to a problem that now exists to build a new network of verified connections.] [Return to conversations about A/S/L, sharing games, and information about meteor showers.] [Person 1 and 2’s computer desks are empty because they drive to meet their internet friends IRL to watch meteor showers.]",
+						"image": {
+							"ref": {
+								"$link": "bafkreigwbaxjxu3s2ede3ojbt2tjxx76cotlbyj57t727ffgvq46gsf3bu"
+							},
+							"size": 306293,
+							"$type": "blob",
+							"mimeType": "image/jpeg"
+						},
+						"aspectRatio": {
+							"width": 1480,
+							"height": 983
+						}
+					}
+				]
+			},
+			"langs": ["en"],
+			"facets": [
+				{
+					"index": {
+						"byteEnd": 53,
+						"byteStart": 39
+					},
+					"features": [
+						{
+							"uri": "https://xkcd.com/3338/",
+							"$type": "app.bsky.richtext.facet#link"
+						}
+					]
+				}
+			],
+			"createdAt": "2026-12-16T21:40:59.656Z"
+		}
+	},
+	"replyFacets": {
+		"uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3n4nwwfjtgk2n",
+		"cid": "bafyreigvxhkzs7zdkir5afwzzb3ublkkm74yaeyundcfp5qzstc53cubq4",
+		"value": {
+			"text": "Flashes is not built or maintained by Bluesky. You can send them product feedback at @flashes.blue",
+			"$type": "app.bsky.feed.post",
+			"langs": ["en"],
+			"reply": {
+				"root": {
+					"cid": "bafyreifo2mflkxwztnzm3d5ltx4ieuzz4odndavxvxudihzcpcp7cuss6u",
+					"uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3n4nsllwo622v"
+				},
+				"parent": {
+					"cid": "bafyreigkifdpiw7obz7tttwhk7wmjag333wi7myadximqnb3okejqljlv4",
+					"uri": "at://did:plc:ajj7d7ycbnz4s2ywasabxtvg/app.bsky.feed.post/3n4nvuizgg225"
+				}
+			},
+			"facets": [
+				{
+					"$type": "app.bsky.richtext.facet",
+					"index": {
+						"byteEnd": 98,
+						"byteStart": 85
+					},
+					"features": [
+						{
+							"did": "did:plc:24kqkpfy6z7avtgu3qg57vvl",
+							"$type": "app.bsky.richtext.facet#mention"
+						}
+					]
+				}
+			],
+			"createdAt": "2026-12-14T22:04:11.163Z"
+		}
+	}
+}

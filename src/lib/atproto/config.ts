@@ -99,17 +99,19 @@ export const SCOPES: string[] = [
 export const SCOPE = SCOPES.join(' ');
 
 /**
- * Posting to Bluesky, which signing in does not ask for. The first time
- * someone posts from the site, they are sent to their server once more to
- * allow it (src/lib/bluesky/), and only then:
+ * Posting to Bluesky, which signing in asks for only when the person leaves
+ * it ticked on the sign-in screen. Otherwise, the first time they post from
+ * the site they are sent to their server once more to allow it
+ * (src/lib/bluesky/). Either way it is:
  *
- * - `repo:app.bsky.feed.post?action=create`: make new posts. Not edit or
- *   delete them, and nothing else on Bluesky.
- * - `blob:image/*`: upload a picture, for the card under a post with a link.
+ * - `repo:app.bsky.feed.post`: make posts, and edit or delete the person's
+ *   posts (any of them, not only those made here). Nothing else on Bluesky:
+ *   not likes, reposts, follows or the profile.
+ * - `blob:image/*`: upload pictures, for a post's pictures and a link card's.
  */
-export const POST_SCOPES: string[] = ['repo:app.bsky.feed.post?action=create', 'blob:image/*'];
+export const POST_SCOPES: string[] = ['repo:app.bsky.feed.post', 'blob:image/*'];
 
-/** What signing in to post asks for: everything signing in does, and posting. */
+/** What signing in asks for with posting: everything signing in does, and posting. */
 export const POST_SCOPE = [...SCOPES, ...POST_SCOPES].join(' ');
 
 /**

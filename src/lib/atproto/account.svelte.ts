@@ -30,8 +30,9 @@ const HANDLE_RESOLVER = 'https://public.api.bsky.app';
 type Kept = { did: string; scope: string };
 
 /**
- * Set while this tab is away at the person's server to allow posting, so
- * that the page knows what it asked for when it comes back. In this tab
+ * Set while this tab is away at the person's server having asked for
+ * posting (signing in with it, or allowing it later), so that the page
+ * knows what it asked for when it comes back. In this tab
  * only: it lasts the trip there and back, and no longer.
  */
 const ASKING_POST = 'simcluster:asking-post';
@@ -84,9 +85,10 @@ function mode(): 'web' | 'loopback' | null {
 export type Status = 'starting' | 'out' | 'in';
 
 /**
- * Whether this sign-in may post to Bluesky: `yes`, `no` (signing in to post
- * would allow it), or `unknown` until the sign-in's scope has been read, or
- * when it could not be read. Unknown is tried: the server says if it is no.
+ * Whether this sign-in may post to Bluesky, and edit and delete posts:
+ * `yes`, `no` (signing in to post would allow it), or `unknown` until the
+ * sign-in's scope has been read, or when it could not be read. Unknown is
+ * tried: the server says if it is no.
  */
 export type Posting = 'unknown' | 'yes' | 'no';
 
@@ -124,7 +126,7 @@ class Account {
 	stale = $state(false);
 	/** The OAuth session, for making requests as the person. */
 	session = $state.raw<OAuthSession | null>(null);
-	/** Whether this sign-in may post to Bluesky. */
+	/** Whether this sign-in may post to Bluesky, and edit and delete posts. */
 	posting = $state<Posting>('unknown');
 
 	/** Whether signing in can work at this address at all. */
@@ -278,10 +280,14 @@ class Account {
 	/**
 	 * Go to the person's server to sign in, with a handle (alice.bsky.social),
 	 * a DID, or their server's address. The page leaves and comes back to
-	 * /oauth/callback, then to where they were.
+	 * /oauth/callback, then to where they were. With `posting`, it asks to
+	 * post to Bluesky for them as well (POST_SCOPES); without, the site asks
+	 * for that the first time they post from it.
 	 */
-	signIn(input: string) {
-		return this.#go(cleanHandle(input), {});
+	signIn(input: string, options: { posting?: boolean } = {}) {
+		asking(!!options.posting);
+		if (!options.posting) return this.#go(cleanHandle(input), {});
+		return this.#go(cleanHandle(input), { scope: POST_SCOPE });
 	}
 
 	/**
@@ -293,9 +299,10 @@ class Account {
 	}
 
 	/**
-	 * Go to the person's server to let the site post to Bluesky for them, as
-	 * well as everything signing in already allows, and come back to where
-	 * they were. Their server shows them what is being asked.
+	 * Go to the person's server to let the site post to Bluesky for them (and
+	 * edit or delete their posts), as well as everything signing in already
+	 * allows, and come back to where they were. Their server shows them what
+	 * is being asked.
 	 */
 	allowPosting() {
 		const who = this.handle ?? this.did;
@@ -304,7 +311,7 @@ class Account {
 		return this.#go(who, { scope: POST_SCOPE });
 	}
 
-	/** The server refused a post: this sign-in may not post after all. */
+	/** The server refused a post, edit or delete: this sign-in may not after all. */
 	cannotPost() {
 		this.posting = 'no';
 	}
