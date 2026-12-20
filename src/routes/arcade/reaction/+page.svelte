@@ -5,7 +5,6 @@
 	import Scoreboard from '#lib/arcade/Scoreboard.svelte';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { roomById } from '#lib/rooms.ts';
-	import NameForm from '#lib/ui/NameForm.svelte';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
 
 	const room = roomById('arcade')!;
@@ -20,7 +19,6 @@
 
 	let phase = $state<Phase>('idle');
 	let times = $state<number[]>([]);
-	let unsaved = $state<number | null>(null);
 
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let shownAt = 0;
@@ -62,13 +60,7 @@
 		}
 		phase = 'done';
 		const average = summarise(times)!.average;
-		if (store.me) store.addScore('reaction', average);
-		else unsaved = average;
-	}
-
-	function keep() {
-		if (unsaved !== null) store.addScore('reaction', unsaved);
-		unsaved = null;
+		store.addScore('reaction', average);
 	}
 
 	const last = $derived(times.at(-1));
@@ -141,9 +133,6 @@
 					<span class="small muted">Your best</span>
 					<strong class="mono">{best ? game.show(best.value) : 'none yet'}</strong>
 				</p>
-				{#if !store.me}
-					<NameForm label="Pick a name to keep your scores" action="Keep them" ondone={keep} />
-				{/if}
 				<Scoreboard game="reaction" />
 			</div>
 		</aside>

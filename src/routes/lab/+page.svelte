@@ -3,7 +3,6 @@
 	import { hostOf, safeUrl } from '#lib/data/text.ts';
 	import { roomById } from '#lib/rooms.ts';
 	import Byline from '#lib/ui/Byline.svelte';
-	import NameForm from '#lib/ui/NameForm.svelte';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
 
 	const room = roomById('lab')!;
@@ -61,7 +60,6 @@
 							aria-label="{mine ? 'Take back your upvote for' : 'Upvote'} {e.title}. {e.votes
 								.length} so far."
 							disabled={!store.me}
-							title={store.me ? undefined : 'Pick a name to upvote'}
 							onclick={() => store.toggleVote(e.id)}
 						>
 							<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -121,8 +119,6 @@
 						Add to the lab
 					</button>
 				</form>
-			{:else}
-				<NameForm label="Pick a name to add something or upvote" />
 			{/if}
 		</aside>
 	</div>

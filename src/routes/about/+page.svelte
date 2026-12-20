@@ -263,8 +263,11 @@
 			<a href="{REPO_URL}/issues" rel="noopener noreferrer">the repository</a>.
 		</p>
 		<p>
-			The other rooms are an early build. There is no sign-in yet, and what you write in them is
-			kept in your own browser. The <a href={REPO_URL} rel="noopener noreferrer">code is open</a>.
+			Every room is for members of the group, who sign in with their atproto account. What they
+			write in the chat, forum, lab, arcade and icebreakers is kept in their own account, in a space
+			the group controls, and only members can read it. The Map and the Directory are members-only
+			too, though what they show is built from public Bluesky data. The
+			<a href={REPO_URL} rel="noopener noreferrer">code is open</a>.
 		</p>
 		<p>
 			One other thing shares the name. simcluster.ai describes itself as “a social network game for

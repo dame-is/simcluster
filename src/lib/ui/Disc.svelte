@@ -6,7 +6,7 @@
 
 	/**
 	 * Someone as a disc: their colour, their initials. Given a `person` it is
-	 * someone who is around now (dashed for a sample member, ringed for you);
+	 * someone who is around now (ringed for you);
 	 * given an `author` it is whoever wrote something.
 	 */
 	let { person, author, size = 28 }: { person?: Person; author?: Author; size?: number } = $props();
@@ -15,15 +15,12 @@
 	const letters = $derived(initials(person ? person.name : (author?.name ?? '')));
 	const ink = $derived(person?.ink ?? inkFor(author?.id ?? ''));
 	const you = $derived(person ? person.you : !!author && author.id === store.me?.id);
-	const label = $derived(
-		`${name}${you ? ' (you)' : ''}${person?.sample ? ' (sample member)' : ''}`
-	);
+	const label = $derived(`${name}${you ? ' (you)' : ''}`);
 </script>
 
 <span
 	class="disc"
 	data-you={(person && you) || undefined}
-	data-sample={person?.sample || undefined}
 	style:--c={inkColor(ink)}
 	style:--on={onInk(ink)}
 	style:--s="{size}px"
@@ -48,15 +45,6 @@
 		background: var(--c);
 		border-radius: 50%;
 		user-select: none;
-	}
-
-	/* A sample member is drawn, not filled. Their initials take the ink the way
-	   a room's name does: deepened until it reads. */
-	.disc[data-sample] {
-		color: color-mix(in srgb, var(--c) var(--name-mix), var(--text-primary));
-		background: color-mix(in srgb, var(--c) 14%, var(--bg-elevated));
-		outline: 1.5px dashed var(--c);
-		outline-offset: -1.5px;
 	}
 
 	.disc[data-you] {

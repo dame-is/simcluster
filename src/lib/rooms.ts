@@ -25,6 +25,8 @@ export type Room = {
 	/** The room's colour, and the colour of what is written on it: tokens every palette sets (src/palettes.css). */
 	color: string;
 	on: string;
+	/** Whether what people do here is kept in the group's rooms space (the Map and Directory read public files instead). */
+	keeps: boolean;
 	wide: Cells;
 	tall: Cells;
 };
@@ -38,6 +40,7 @@ export const ROOMS: Room[] = [
 		doing: 'chatting',
 		color: 'var(--room-chat)',
 		on: 'var(--on-room-chat)',
+		keeps: true,
 		wide: { x: 1, y: 1, w: 9, h: 7 },
 		tall: { x: 1, y: 1, w: 10, h: 4 }
 	},
@@ -49,6 +52,7 @@ export const ROOMS: Room[] = [
 		doing: 'reading',
 		color: 'var(--room-forum)',
 		on: 'var(--on-room-forum)',
+		keeps: true,
 		wide: { x: 11, y: 1, w: 6, h: 15 },
 		tall: { x: 1, y: 7, w: 5, h: 9 }
 	},
@@ -60,6 +64,7 @@ export const ROOMS: Room[] = [
 		doing: 'exploring',
 		color: 'var(--room-map)',
 		on: 'var(--on-room-map)',
+		keeps: false,
 		wide: { x: 18, y: 1, w: 9, h: 9 },
 		tall: { x: 7, y: 7, w: 4, h: 4 }
 	},
@@ -72,6 +77,7 @@ export const ROOMS: Room[] = [
 		doing: 'tinkering',
 		color: 'var(--room-lab)',
 		on: 'var(--on-room-lab)',
+		keeps: true,
 		wide: { x: 18, y: 12, w: 4, h: 4 },
 		tall: { x: 7, y: 12, w: 4, h: 4 }
 	},
@@ -83,6 +89,7 @@ export const ROOMS: Room[] = [
 		doing: 'playing',
 		color: 'var(--room-arcade)',
 		on: 'var(--on-room-arcade)',
+		keeps: true,
 		wide: { x: 1, y: 10, w: 4, h: 6 },
 		tall: { x: 1, y: 17, w: 5, h: 4 }
 	},
@@ -94,6 +101,7 @@ export const ROOMS: Room[] = [
 		doing: 'answering',
 		color: 'var(--room-icebreakers)',
 		on: 'var(--on-room-icebreakers)',
+		keeps: true,
 		wide: { x: 6, y: 10, w: 4, h: 6 },
 		tall: { x: 7, y: 17, w: 4, h: 4 }
 	},
@@ -105,10 +113,22 @@ export const ROOMS: Room[] = [
 		doing: 'browsing',
 		color: 'var(--room-directory)',
 		on: 'var(--on-room-directory)',
+		keeps: false,
 		wide: { x: 23, y: 12, w: 4, h: 4 },
 		tall: { x: 1, y: 22, w: 10, h: 4 }
 	}
 ];
+
+/**
+ * Rooms anyone may go into without signing in. None: every room is for the
+ * group's members. For the rooms whose writing is kept in the group's rooms
+ * space, that is enforced by the group's host, which lets nobody else read
+ * the space. The Map and Directory are different: what they show comes from
+ * public Bluesky data in static/graph/, which anyone can download, so
+ * locking them only keeps them out of sight. To open either to visitors,
+ * add it here. Listing a room that keeps writing here does nothing.
+ */
+export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>([]);
 
 /**
  * The floor for each arrangement: its size in cells, a clear cell all round

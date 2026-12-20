@@ -1,10 +1,5 @@
 /** Small pure helpers for what people type and when they typed it. */
 
-/** A name as it will be shown: trimmed, inner space collapsed, no longer than 24. */
-export function cleanName(raw: string): string {
-	return raw.replace(/\s+/g, ' ').trim().slice(0, 24);
-}
-
 /** A post's text: line ends normalised, trailing space cut, never more than `max` characters. */
 export function cleanText(raw: string, max = 4000): string {
 	return raw

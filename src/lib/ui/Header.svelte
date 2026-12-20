@@ -1,51 +1,34 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { presence } from '#lib/data/presence.svelte.ts';
-	import { store } from '#lib/data/store.svelte.ts';
+	import { access, locked } from '#lib/atproto/access.svelte.ts';
+	import { account } from '#lib/atproto/account.svelte.ts';
+	import { group } from '#lib/atproto/group.svelte.ts';
 	import { ROOMS, roomForPath } from '#lib/rooms.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
-	import NameForm from './NameForm.svelte';
+	import Lock from './Lock.svelte';
+	import Logo from './Logo.svelte';
+	import SignIn from './SignIn.svelte';
 
 	const here = $derived(roomForPath(page.url.pathname));
 	const onAbout = $derived(page.url.pathname.startsWith('/about'));
+	const onGroup = $derived(page.url.pathname.startsWith('/group'));
+	const now = $derived(access());
+	const memberLine = $derived.by(() => {
+		const roles = group.standing?.roles.filter((role) => role !== 'member') ?? [];
+		const name = group.face?.displayName ?? 'the group';
+		return `You are a member of ${name}${roles.length ? ` (${roles.join(', ')})` : ''}.`;
+	});
 
 	const paletteName = $derived(PALETTES.find((p) => p.id === theme.palette)?.name ?? '');
 	const themeName = $derived(THEMES.find((t) => t.id === theme.choice)?.name ?? '');
 
 	let who = $state<HTMLElement>();
-	let about = $state<HTMLElement>();
-	// Clearing asks twice: the second press is the one that does it.
-	let sure = $state(false);
-
-	function clear() {
-		if (!sure) {
-			sure = true;
-			return;
-		}
-		store.reset();
-		sure = false;
-		about?.hidePopover();
-	}
 </script>
 
 <header class="site">
 	<a class="brand" href={resolve('/')} aria-label="simcluster, the floor">
-		<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
-			<rect
-				x="1.5"
-				y="1.5"
-				width="21"
-				height="21"
-				rx="2"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="1.5"
-			/>
-			<circle cx="8" cy="9" r="2.6" fill="var(--room-chat)" />
-			<circle cx="16" cy="8" r="2" fill="var(--room-forum)" />
-			<circle cx="13" cy="16" r="3" fill="var(--room-arcade)" />
-		</svg>
+		<Logo />
 		<span class="display">simcluster</span>
 	</a>
 
@@ -60,9 +43,18 @@
 						style:--room={room.color}
 					>
 						<i aria-hidden="true"></i>{room.name}
+						{#if locked(room)}
+							<span class="shut" title="Members only"><Lock size={11} /></span>
+							<span class="sr-only">(members only)</span>
+						{/if}
 					</a>
 				</li>
 			{/each}
+			<li>
+				<a class="mono plain" href={resolve('/group')} aria-current={onGroup ? 'page' : undefined}>
+					Group
+				</a>
+			</li>
 			<li>
 				<a class="mono plain" href={resolve('/about')} aria-current={onAbout ? 'page' : undefined}>
 					About
@@ -72,16 +64,6 @@
 	</nav>
 
 	<div class="tools">
-		<button
-			class="btn"
-			data-size="small"
-			data-kind="quiet"
-			popovertarget="site-about"
-			aria-label="Early build"
-		>
-			<span class="live" aria-hidden="true"></span>
-			<span aria-hidden="true">Early<span class="roomy">&nbsp;build</span></span>
-		</button>
 		<button
 			class="btn theme"
 			data-size="small"
@@ -96,27 +78,72 @@
 				<path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor" />
 			</svg>
 		</button>
-		<button class="btn" data-size="small" popovertarget="site-who">
-			{store.me ? store.me.name : 'Pick a name'}
+		<button class="btn who" data-size="small" popovertarget="site-who">
+			{#if account.status === 'in'}
+				{account.name}
+			{:else if account.status === 'starting'}
+				<span class="muted">…</span><span class="sr-only">Checking whether you are signed in</span>
+			{:else}
+				Sign in
+			{/if}
 		</button>
 	</div>
 </header>
 
 <div id="site-who" class="pop" popover bind:this={who}>
-	{#if store.me}
-		<p class="pop-title">You are {store.me.name}</p>
+	{#if account.status === 'in'}
+		<div>
+			<p class="pop-title">{account.name}</p>
+			{#if account.handle && account.handle !== account.name}
+				<p class="small muted mono">@{account.handle}</p>
+			{/if}
+		</div>
+		{#if now.kind === 'member'}
+			<p class="small">{memberLine}</p>
+		{:else if now.kind === 'outsider'}
+			<p class="small">
+				You’re not a member of {group.face?.displayName ?? 'the group'} yet, so the rooms are shut to
+				you.
+				{group.invites.length ? 'You have an invitation waiting.' : ''}
+			</p>
+		{:else if now.kind === 'unknown'}
+			<p class="small">{now.error}</p>
+		{:else if now.kind === 'checking'}
+			<p class="small muted">{now.text}</p>
+		{/if}
+		{#if account.stale}
+			<p class="small">
+				This site now asks for more than your sign-in allows. Sign in again to grant it.
+			</p>
+		{/if}
+		<div class="row">
+			<a class="btn" data-size="small" href={resolve('/group')} onclick={() => who?.hidePopover()}>
+				The group
+			</a>
+			{#if account.stale}
+				<button
+					class="btn"
+					data-size="small"
+					type="button"
+					disabled={account.busy}
+					onclick={() => account.signIn(account.handle ?? account.did ?? '')}
+				>
+					Sign in again
+				</button>
+			{/if}
+			<button
+				class="btn"
+				data-size="small"
+				type="button"
+				disabled={account.busy}
+				onclick={() => account.signOut()}
+			>
+				Sign out
+			</button>
+		</div>
 	{:else}
-		<p class="pop-title">Join in</p>
+		<SignIn framed={false} />
 	{/if}
-	<NameForm
-		label={store.me ? 'Change your name' : 'What should we call you?'}
-		action={store.me ? 'Save' : 'Join in'}
-		ondone={() => who?.hidePopover()}
-	/>
-	<p class="small muted">
-		A name is all there is for now. Signing in with your own handle comes with the shared version of
-		the site.
-	</p>
 </div>
 
 <div id="site-look" class="pop" popover>
@@ -158,31 +185,6 @@
 	</ul>
 </div>
 
-<div id="site-about" class="pop" popover bind:this={about} ontoggle={() => (sure = false)}>
-	<p class="pop-title">This is an early build</p>
-	<p class="small">
-		Everything you write here (messages, threads, votes, scores) is saved in this browser only.
-		Nobody else can see it yet, and you will not see theirs.
-	</p>
-	<label class="check">
-		<input
-			type="checkbox"
-			checked={presence.samples}
-			onchange={(event) => presence.setSamples(event.currentTarget.checked)}
-		/>
-		<span>
-			<strong>Show sample members</strong>
-			<span class="small muted">
-				Six invented members who wander the rooms, so you can see how presence looks. They are
-				marked as samples and never write anything.
-			</span>
-		</span>
-	</label>
-	<button class="btn" data-size="small" onclick={clear}>
-		{sure ? 'Press again to clear it all' : 'Clear what I wrote here'}
-	</button>
-</div>
-
 <style>
 	.site {
 		position: sticky;
@@ -207,8 +209,11 @@
 		text-decoration: none;
 	}
 
-	.brand svg {
-		flex: none;
+	/* On a phone the name shares its row with the buttons, so the mark gives a little back. */
+	@media (max-width: 760px) {
+		.brand {
+			--logo-size: 24px;
+		}
 	}
 
 	nav {
@@ -223,6 +228,8 @@
 	}
 
 	nav a {
+		/* Holds its hidden "(members only)", which would otherwise widen the page from the scrolled row. */
+		position: relative;
 		display: inline-flex;
 		align-items: center;
 		gap: 8px;
@@ -248,6 +255,12 @@
 		border-color: var(--border-medium);
 	}
 
+	nav .shut {
+		display: inline-flex;
+		margin-left: -2px;
+		color: var(--text-faint);
+	}
+
 	nav i {
 		width: 10px;
 		height: 10px;
@@ -261,17 +274,25 @@
 		gap: 6px;
 	}
 
-	.live {
-		width: 8px;
-		height: 8px;
-		background: var(--status-live);
-		border-radius: 50%;
+	.who {
+		max-width: 16em;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
 	}
 
 	.pop {
 		position: fixed;
 		inset: 60px var(--page-edge) auto auto;
-		width: min(360px, calc(100vw - 2 * var(--page-edge)));
+		width: min(380px, calc(100vw - 2 * var(--page-edge)));
+		/* The handle suggestions hang below the box. */
+		overflow: visible;
 		margin: 0;
 		padding: 16px;
 		color: var(--text-primary);
@@ -289,25 +310,6 @@
 	.pop-title {
 		font-size: 1.06rem;
 		font-weight: 700;
-	}
-
-	.check {
-		display: grid;
-		grid-template-columns: auto 1fr;
-		gap: 10px;
-		align-items: start;
-		cursor: pointer;
-	}
-
-	.check input {
-		width: 18px;
-		height: 18px;
-		margin: 3px 0 0;
-		accent-color: var(--fill-primary);
-	}
-
-	.check span span {
-		display: block;
 	}
 
 	.theme {
@@ -408,10 +410,6 @@
 		nav a[aria-current='page'] {
 			background: none;
 			border-color: var(--room);
-		}
-
-		.roomy {
-			display: none;
 		}
 	}
 </style>

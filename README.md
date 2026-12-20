@@ -16,17 +16,17 @@ There is also an About page, which says what the simcluster is and where the nam
 
 ## Status
 
-This is an early build, and the header says so on every page.
+The site is connected to atproto, and every room is for members of the group. The rooms that keep what people write are not switched on yet: they wait for an admin to make the group's rooms space. `docs/atproto.md` has the details.
 
-- There is no sign-in. You pick a display name, and it is kept in your browser.
-- Chat lines, threads, Lab entries, votes, scores and answers are stored in your browser's `localStorage`. Nobody else can read them. Two tabs of the same browser stay in step, which is the only sense in which the chat is live today.
-- Presence shows your own tabs. Six invented members (marked "sample") wander the rooms so the floor is not empty. They never write anything, and you can switch them off under "Early build" in the header.
-- The Map and Directory rooms read a saved snapshot of the graph from `static/graph/`: 537 accounts, as labelled on 19 December 2026. It does not update itself.
+- **Sign-in** is atproto OAuth, in the browser, with any atproto account. The site never sees a password.
+- **The group** is the Atmosphere Group `simcluster.canopy.site`. The Group page shows its profile and rules, and lets a signed-in person accept an invitation, confirm their membership or leave. Admins still run the group in Canopy's console.
+- **Members only.** Signed out, the floor shows every room locked, with a sign-in box beside it, and each room's page says it is for members. Signed in but not a member, the rooms point to the Group page. There is no demo mode and no sample content.
+- **The rooms**: for a member, chat lines, threads, Lab entries, votes, scores, answers and presence are records in the group's rooms space (`net.simcluster.rooms`), kept in each member's own account. Only members can read the space; the group's host enforces that. An admin has to create the space once.
+- **Sign-in** follows Anisota's: a handle (with matching accounts listed as you type), then "Is this you?" with the server you are about to sign in at, then that server's own page. Someone without an account can make one at a host from the same box.
+- The Map and Directory rooms read a saved snapshot of the graph from `static/graph/`: 537 accounts, as labelled on 19 December 2026. It does not update itself. Those files are public, so locking these two rooms only hides them from the page; `OPEN_ROOMS` in `src/lib/rooms.ts` opens them to visitors.
 - The Map's blocks layer counts blocks by community, never by account: the graph file holds how many blocks each community's accounts made on each community's, for groups of at least 10 accounts, and not who blocks whom.
 - The Map's interaction layers (replies, quotes, reposts, likes, and all four weighed together) read a second snapshot beside it: how often each of those accounts replied to, quoted, reposted or liked another's posts in the 90 days to 20 December 2026, one count per pair. It names no post and nobody outside the sample, and it does not update itself either.
 - Names, pictures and bios in the Directory are not stored here. They are read from Bluesky's public API in the visitor's browser each visit. An account that asks apps not to show it to signed-out visitors (Bluesky's `!no-unauthenticated` label) is listed by handle only.
-
-The group itself lives on the Atmosphere as `simcluster.canopy.site`. Connecting the site to real accounts and shared data has not been designed yet.
 
 ## Run it
 
@@ -36,6 +36,8 @@ You need Node 22.17 or newer.
 npm install
 npm run dev
 ```
+
+The dev server is at `http://127.0.0.1:5173`. Signing in works there as a loopback client; `docs/atproto.md` explains the production setup (`PUBLIC_SITE_ORIGIN`, and what to know about Vercel previews).
 
 Other commands:
 
@@ -47,6 +49,7 @@ npm run format   # fix formatting
 npm run build    # static site into build/
 npm run palettes # rewrite src/palettes.css after changing a palette
 npm run preview  # serve build/ locally
+npm run lexicons # regenerate src/lib/lexicons from lexicons/
 ```
 
 The site builds to static files with `@sveltejs/adapter-static`, so any static host can serve it. Pages are rendered in the browser, since everything they show is in the browser. The build writes one small HTML file per account in the directory, so `/directory/<handle>` works without a server.
@@ -65,15 +68,20 @@ src/
     arcade/             the arcade, one folder per game
     directory/          the list, and [account]/ for each account's page
     about/              what the simcluster is
+    group/              the group: profile, rules, your membership, members
+    oauth/callback/     where signing in comes back to
   lib/
     rooms.ts            the rooms, and which grid cells each one takes
     floor/              the canvas, the room tiles, the side panel
-    data/               the local store, presence, seed content, text helpers
+    atproto/            sign-in, the group, the shared rooms (docs/atproto.md)
+    lexicons/           generated from lexicons/ by npm run lexicons
+    data/               the store, presence, text helpers
     arcade/             scoring for each game, and the scoreboard
     map/                the graph explorer
     directory/          the list built from the graph, and live Bluesky profiles
-    ui/                 header, room page frame, discs, name form
+    ui/                 header, logo, room page frame, sign-in box, locked view, discs
     theme.svelte.ts     light or dark, and which palette
+lexicons/               the shared rooms' record types, as lexicon JSON
 static/graph/           the saved graph the Map and Directory rooms read
 scripts/                the scripts that gathered and analysed that graph,
                         and build-palettes.mjs, which writes the palettes
@@ -97,11 +105,17 @@ Sizes, fonts and a note on what each token is for are in `src/app.css`.
 
 The type is Archivo, with a wide heavy cut for names, and Martian Mono for labels, counts and times.
 
+### The mark
+
+The mark is the Map in small: nine accounts in three outlines. Three, four and two accounts stand for communities A, B and C, roughly their shares of the saved graph (191, 253 and 93 of 537 accounts). `src/lib/ui/Logo.svelte` draws it in the three inks the Map gives those communities, so it changes with the palette.
+
+A browser tab cannot see the page's palette, so `src/lib/assets/favicon.svg` is a simpler copy with the default palette's colours written into it, light or dark with the system. `src/lib/ui/logo.test.ts` fails if its shapes or colours drift from the mark or from `src/palettes.css`.
+
 ## Contributing
 
 Pull requests and forks are welcome. Some small ways in:
 
-- **A game.** Add a folder under `src/routes/arcade/`, put its scoring in `src/lib/arcade/` with a test, add its id to `GameId` in `src/lib/data/types.ts`, and list it in `GAMES` in `src/lib/arcade/board.ts` so it gets a scoreboard.
+- **A game.** Add a folder under `src/routes/arcade/`, put its scoring in `src/lib/arcade/` with a test, add its id to `GameId` in `src/lib/data/types.ts`, and list it in `GAMES` in `src/lib/arcade/board.ts` so it gets a scoreboard. For its scores to be kept in the shared rooms, give it a range in `GAME_RANGE` in `src/lib/atproto/records.ts` and add it to `knownValues` in `lexicons/is/dame/simcluster/score.json`.
 - **An icebreaker question.** Add a line to `src/lib/data/prompts.ts`.
 - **A room.** Add it to `ROOMS` in `src/lib/rooms.ts` and add its route. Then give it an ink: add its id to `ROOMS` in `scripts/build-palettes.mjs` and a number to each palette's `rooms`, and run `npm run palettes`. The floor, the header and the side panel read from the list in `rooms.ts`.
 - **A palette.** Add an entry to `PALETTES` in `scripts/build-palettes.mjs`, its id and name to `PALETTES` in `src/lib/theme.svelte.ts`, and its id to the list in `src/app.html`. Run `npm run palettes`, then `npm test` to see whether it holds its contrast.

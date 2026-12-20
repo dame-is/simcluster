@@ -1,0 +1,107 @@
+/**
+ * Small XRPC helpers for the calls the site makes by hand: to a person's own
+ * server through their OAuth session, and to the group host with service
+ * auth or none. (Space reads and writes go through @atproto/lex-space.)
+ */
+
+/** A server's refusal, with the protocol's error name when it gave one. */
+export class XrpcError extends Error {
+	constructor(
+		readonly nsid: string,
+		readonly status: number,
+		readonly error: string | null,
+		message: string
+	) {
+		super(message);
+		this.name = 'XrpcError';
+	}
+}
+
+/** Anything that can make requests to a person's own server: an OAuth session. */
+export type Fetcher = { fetchHandler(url: `/${string}`, init?: RequestInit): Promise<Response> };
+
+type Query = Record<string, string | number | undefined>;
+
+function search(query?: Query): string {
+	if (!query) return '';
+	const params = new URLSearchParams();
+	for (const [key, value] of Object.entries(query)) {
+		if (value !== undefined) params.set(key, String(value));
+	}
+	const s = params.toString();
+	return s ? `?${s}` : '';
+}
+
+async function answer<T>(nsid: string, res: Response): Promise<T> {
+	const text = await res.text();
+	let body: unknown = null;
+	try {
+		body = text ? JSON.parse(text) : null;
+	} catch {
+		// Not JSON: a proxy's error page, say. Reported as a failure below.
+	}
+	if (res.ok) return body as T;
+	const named = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+	const error = typeof named.error === 'string' ? named.error : null;
+	const message =
+		typeof named.message === 'string' ? named.message : `${nsid} failed (${res.status})`;
+	throw new XrpcError(nsid, res.status, error, message);
+}
+
+/** A call to the person's own server, signed by their session. */
+export async function own<T>(
+	session: Fetcher,
+	nsid: string,
+	options: { query?: Query; body?: unknown } = {}
+): Promise<T> {
+	const init: RequestInit =
+		options.body === undefined
+			? { method: 'GET' }
+			: {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify(options.body)
+				};
+	const res = await session.fetchHandler(`/xrpc/${nsid}${search(options.query)}`, init);
+	return answer<T>(nsid, res);
+}
+
+/** A call to another server, with a bearer token or none. */
+export async function remote<T>(
+	origin: string,
+	nsid: string,
+	options: { query?: Query; body?: unknown; token?: string; signal?: AbortSignal } = {}
+): Promise<T> {
+	const headers: Record<string, string> = {};
+	if (options.token) headers.authorization = `Bearer ${options.token}`;
+	if (options.body !== undefined) headers['content-type'] = 'application/json';
+	const res = await fetch(`${origin}/xrpc/${nsid}${search(options.query)}`, {
+		method: options.body === undefined ? 'GET' : 'POST',
+		headers,
+		body: options.body === undefined ? undefined : JSON.stringify(options.body),
+		credentials: 'omit',
+		signal: options.signal
+	});
+	return answer<T>(nsid, res);
+}
+
+/**
+ * The names servers give a session that lacks a permission it needs:
+ * `ScopeMissingError` is the reference PDS's, `ScopeMissing` a group host's.
+ * Signing in again, to grant it, is what helps.
+ */
+const SCOPE_MISSING = new Set(['ScopeMissing', 'ScopeMissingError', 'InsufficientScope']);
+
+export const missingScope = (error: string | null | undefined) =>
+	!!error && SCOPE_MISSING.has(error);
+
+/** Names that mean the person may not do or see this: their roles, not their sign-in. */
+const NOT_ALLOWED = new Set([
+	'NotAuthorized',
+	'Forbidden',
+	'AccountNotAuthorized',
+	'NotAllowed',
+	'CredentialRevoked'
+]);
+
+export const notAllowed = (error: string | null | undefined) => !!error && NOT_ALLOWED.has(error);

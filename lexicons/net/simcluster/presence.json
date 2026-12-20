@@ -1,0 +1,35 @@
+{
+	"lexicon": 1,
+	"id": "net.simcluster.presence",
+	"defs": {
+		"main": {
+			"type": "record",
+			"key": "literal:self",
+			"description": "Which room someone is in. Rewritten while they have the site open; read as gone once updatedAt is a few minutes old.",
+			"record": {
+				"type": "object",
+				"required": ["place", "updatedAt"],
+				"properties": {
+					"place": {
+						"type": "string",
+						"maxLength": 64,
+						"knownValues": [
+							"floor",
+							"chat",
+							"forum",
+							"map",
+							"lab",
+							"arcade",
+							"icebreakers",
+							"directory"
+						]
+					},
+					"updatedAt": {
+						"type": "string",
+						"format": "datetime"
+					}
+				}
+			}
+		}
+	}
+}

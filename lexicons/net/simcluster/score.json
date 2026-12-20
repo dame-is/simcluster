@@ -1,0 +1,31 @@
+{
+	"lexicon": 1,
+	"id": "net.simcluster.score",
+	"defs": {
+		"main": {
+			"type": "record",
+			"key": "tid",
+			"description": "A score in one of the arcade games.",
+			"record": {
+				"type": "object",
+				"required": ["game", "value", "createdAt"],
+				"properties": {
+					"game": {
+						"type": "string",
+						"maxLength": 64,
+						"knownValues": ["circle", "reaction"]
+					},
+					"value": {
+						"type": "integer",
+						"minimum": 0,
+						"description": "For circle, how round the circle was in tenths of a percent (0 to 1000). For reaction, the average reaction time in milliseconds."
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "datetime"
+					}
+				}
+			}
+		}
+	}
+}

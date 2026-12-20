@@ -5,7 +5,6 @@
 	import Scoreboard from '#lib/arcade/Scoreboard.svelte';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { roomById } from '#lib/rooms.ts';
-	import NameForm from '#lib/ui/NameForm.svelte';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
 
 	const room = roomById('arcade')!;
@@ -16,8 +15,6 @@
 	let line = $state('');
 	let drawing = $state(false);
 	let result = $state<CircleResult | null>(null);
-	// A score made before the player had a name, kept until they pick one.
-	let unsaved = $state<number | null>(null);
 
 	const best = $derived(bestFor(store.db.scores, 'circle', store.me?.id));
 
@@ -60,13 +57,7 @@
 		drawing = false;
 		result = scoreCircle(points);
 		if (!result.ok) return;
-		if (store.me) store.addScore('circle', result.score);
-		else unsaved = result.score;
-	}
-
-	function keep() {
-		if (unsaved !== null) store.addScore('circle', unsaved);
-		unsaved = null;
+		store.addScore('circle', result.score);
 	}
 </script>
 
@@ -118,9 +109,6 @@
 					<span class="small muted">Your best</span>
 					<strong class="mono">{best ? game.show(best.value) : 'none yet'}</strong>
 				</p>
-				{#if !store.me}
-					<NameForm label="Pick a name to keep your scores" action="Keep them" ondone={keep} />
-				{/if}
 				<Scoreboard game="circle" />
 			</div>
 		</aside>

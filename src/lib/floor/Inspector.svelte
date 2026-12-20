@@ -1,5 +1,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { access, locked } from '#lib/atproto/access.svelte.ts';
+	import { account } from '#lib/atproto/account.svelte.ts';
+	import { group } from '#lib/atproto/group.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { roomFacts } from '#lib/data/facts.ts';
 	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
@@ -8,10 +11,13 @@
 	import { ROOMS, roomById, type Room } from '#lib/rooms.ts';
 	import { SITE_LINE } from '#lib/site.ts';
 	import Disc from '#lib/ui/Disc.svelte';
+	import Lock from '#lib/ui/Lock.svelte';
+	import SignIn from '#lib/ui/SignIn.svelte';
 
 	/**
 	 * The panel beside the floor: the whole floor when nothing is picked, a
-	 * room's details when one is, a person's when they are.
+	 * room's details when one is, a person's when they are. To someone who is
+	 * not in the group yet, it is where to sign in, or how to join.
 	 */
 	let {
 		room,
@@ -29,9 +35,12 @@
 		onclose: () => void;
 	} = $props();
 
+	const now = $derived(access());
+	const groupName = $derived(group.face?.displayName ?? 'simcluster');
 	const people = $derived(presence.people);
 	const inside = $derived(room ? people.filter((p) => p.place === room.id) : []);
-	const facts = $derived(room ? roomFacts(room.id, store.db, store.me, clock.now) : []);
+	const shut = $derived(room ? locked(room) : false);
+	const facts = $derived(room && !shut ? roomFacts(room.id, store.db, store.me, clock.now) : []);
 	const where = $derived(person ? (roomById(person.place) ?? null) : null);
 	const headcount = $derived(
 		Object.fromEntries(ROOMS.map((r) => [r.id, people.filter((p) => p.place === r.id).length]))
@@ -44,9 +53,29 @@
 			<Disc person={p} size={26} />
 			<span class="row-name">{nameOf(p)}</span>
 			{#if p.you}<span class="pill">you</span>{/if}
-			{#if p.sample}<span class="pill">sample</span>{/if}
 		</button>
 	</li>
+{/snippet}
+
+{#snippet rooms()}
+	<section>
+		<h3>Rooms</h3>
+		<ul class="rows">
+			{#each ROOMS as r (r.id)}
+				<li>
+					<button class="row" type="button" style:--room={r.color} onclick={() => onroom(r)}>
+						<i class="swatch" aria-hidden="true"></i>
+						<span class="row-name">{r.name}</span>
+						{#if locked(r)}
+							<span class="row-n" title="Members only"><Lock size={12} /></span>
+						{:else}
+							<span class="row-n mono">{headcount[r.id] || ''}</span>
+						{/if}
+					</button>
+				</li>
+			{/each}
+		</ul>
+	</section>
 {/snippet}
 
 {#if room}
@@ -58,39 +87,49 @@
 		</button>
 	</div>
 	<p>{room.blurb}</p>
+	{#if shut}
+		<p class="shut small" style:--room={room.color}>
+			<Lock size={12} />
+			{now.kind === 'out'
+				? 'For members of the group. Sign in to go in.'
+				: 'For members of the group.'}
+		</p>
+	{/if}
 	<a
 		class="btn"
-		data-kind="primary"
+		data-kind={shut ? undefined : 'primary'}
 		href={resolve(room.path)}
 		onclick={(event) => {
 			event.preventDefault();
 			onenter(room);
 		}}
 	>
-		Go into {room.name}
+		{shut ? `Go to ${room.name}` : `Go into ${room.name}`}
 	</a>
 
-	<section>
-		<h3>Here now</h3>
-		{#if inside.length}
-			<ul class="rows">
-				{#each inside as p (p.key)}
-					{@render row(p)}
+	{#if !shut}
+		<section>
+			<h3>Here now</h3>
+			{#if inside.length}
+				<ul class="rows">
+					{#each inside as p (p.key)}
+						{@render row(p)}
+					{/each}
+				</ul>
+			{:else}
+				<p class="muted small">Nobody is in here right now.</p>
+			{/if}
+		</section>
+
+		<section>
+			<h3>Lately</h3>
+			<ul class="facts">
+				{#each facts as fact (fact)}
+					<li>{fact}</li>
 				{/each}
 			</ul>
-		{:else}
-			<p class="muted small">Nobody is in here right now.</p>
-		{/if}
-	</section>
-
-	<section>
-		<h3>Lately</h3>
-		<ul class="facts">
-			{#each facts as fact (fact)}
-				<li>{fact}</li>
-			{/each}
-		</ul>
-	</section>
+		</section>
+	{/if}
 {:else if person}
 	<div class="head">
 		<Disc {person} size={36} />
@@ -100,18 +139,7 @@
 		</button>
 	</div>
 	{#if person.you}
-		<p>
-			This is you{person.name ? '' : ', without a name yet'}. Other people see your disc wherever
-			you are.
-		</p>
-		<button class="btn" type="button" popovertarget="site-who">
-			{person.name ? 'Change your name' : 'Pick a name'}
-		</button>
-	{:else if person.sample}
-		<p>
-			A sample member: invented, to show how the floor looks with people on it. Turn the samples off
-			under “Early build” in the header.
-		</p>
+		<p>This is you. Other members see your disc wherever you are.</p>
 	{/if}
 	<section>
 		<h3>Where</h3>
@@ -124,6 +152,53 @@
 			<p class="muted small">On the floor, between rooms.</p>
 		{/if}
 	</section>
+{:else if now.kind === 'out'}
+	<SignIn line="Sign in with your Bluesky or Atmosphere handle to come into the simcluster." />
+	<p class="small muted">
+		Every room here is private to members of {groupName}.
+		<a href={resolve('/about')}>What is the simcluster?</a>
+	</p>
+	{@render rooms()}
+{:else if now.kind !== 'member'}
+	<div class="head">
+		<h2 class="display">The floor</h2>
+	</div>
+	{#if now.kind === 'checking'}
+		<p class="muted" aria-live="polite">{now.text}</p>
+	{:else if now.kind === 'unknown'}
+		<p>{now.error}</p>
+		<div class="actions">
+			<button
+				class="btn"
+				data-kind="primary"
+				type="button"
+				disabled={group.busy}
+				onclick={() => group.loadStanding()}
+			>
+				Try again
+			</button>
+		</div>
+	{:else}
+		<p>
+			You’re signed in as {account.handle ? `@${account.handle}` : account.name}, but you’re not a
+			member of {groupName} yet, so the rooms are shut to you.
+		</p>
+		<div class="actions">
+			<a class="btn" data-kind="primary" href={resolve('/group')}>
+				{group.invites.length ? 'See your invitation' : 'How to join'}
+			</a>
+			<button
+				class="btn"
+				data-kind="quiet"
+				type="button"
+				disabled={account.busy}
+				onclick={() => account.signOut()}
+			>
+				Not you? Sign out
+			</button>
+		</div>
+	{/if}
+	{@render rooms()}
 {:else}
 	<div class="head">
 		<h2 class="display">The floor</h2>
@@ -134,20 +209,7 @@
 		see where they are.
 	</p>
 
-	<section>
-		<h3>Rooms</h3>
-		<ul class="rows">
-			{#each ROOMS as r (r.id)}
-				<li>
-					<button class="row" type="button" style:--room={r.color} onclick={() => onroom(r)}>
-						<i class="swatch" aria-hidden="true"></i>
-						<span class="row-name">{r.name}</span>
-						<span class="row-n mono">{headcount[r.id] || ''}</span>
-					</button>
-				</li>
-			{/each}
-		</ul>
-	</section>
+	{@render rooms()}
 
 	<section>
 		<h3>Around now</h3>
@@ -230,6 +292,23 @@
 
 	.row-n {
 		color: var(--text-tertiary);
+	}
+
+	.shut {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		color: color-mix(in srgb, var(--room) var(--name-mix), var(--text-primary));
+	}
+
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+
+	.row-n {
+		display: inline-flex;
 	}
 
 	.facts {

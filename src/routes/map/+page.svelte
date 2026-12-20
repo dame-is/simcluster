@@ -16,6 +16,7 @@
 -->
 <script lang="ts">
 	import { page } from '$app/state';
+	import { gate } from '#lib/atproto/access.svelte.ts';
 	import MapExplorer, { DEFAULT_PREFS, type GraphPrefs } from '#lib/map/MapExplorer.svelte';
 	import { day, fmt } from '#lib/map/format.ts';
 	import { nodeNamed, viewFor } from '#lib/map/networkGraph.ts';
@@ -29,57 +30,71 @@
 	import { GRAPH_SAMPLES, loadGraphSample } from '#lib/map/sample.ts';
 	import { roomById } from '#lib/rooms.ts';
 	import { SITE_NAME } from '#lib/site.ts';
+	import RoomShell from '#lib/ui/RoomShell.svelte';
 
 	const room = roomById('map')!;
 	const SAMPLE = GRAPH_SAMPLES[0];
+	const door = $derived(gate(room));
 
-	// The graph is one file, fetched when the room opens; a failed read can be tried again.
-	let reading = $state(loadGraphSample(SAMPLE.id));
-	const retry = () => (reading = loadGraphSample(SAMPLE.id));
+	// The graph is one file, fetched once the room lets you in (loadGraphSample keeps it for the
+	// visit, and forgets a failed read, so trying again reads it afresh).
+	let tries = $state(0);
+	const reading = $derived.by(() => {
+		void tries; // read here so that Try again asks once more
+		return door.kind === 'open' ? loadGraphSample(SAMPLE.id) : null;
+	});
+	const retry = () => tries++;
 
 	const query = $derived(readGraphQuery(page.url));
 	const full = $derived(isGraphHash(page.url.hash));
 	let prefs = $state.raw<GraphPrefs>(DEFAULT_PREFS);
 </script>
 
+<!-- Shut, the room is drawn like the others, and RoomShell gives the page its title. -->
 <svelte:head>
-	<title>{room.name} · {SITE_NAME}</title>
-	<meta name="description" content={room.blurb} />
+	{#if reading}
+		<title>{room.name} · {SITE_NAME}</title>
+		<meta name="description" content={room.blurb} />
+	{/if}
 </svelte:head>
 
-<div class="room">
-	{#await reading}
-		<p class="wait" role="status">Reading the map…</p>
-	{:then sample}
-		{#if query.account && nodeNamed(sample, query.account) < 0}
-			<p class="notice" role="alert">
-				“{query.account}” isn’t in this graph. For now the map draws only the {sample.title} sample:
-				{fmt(sample.nodes.length)} accounts, read on {day(sample.gathered)}.
-			</p>
-		{/if}
-		<div class="explorer">
-			<MapExplorer
-				{sample}
-				viewId={viewFor(sample, query.view, query.account)}
-				layer={query.layer}
-				split={query.split}
-				account={query.account}
-				other={query.with}
-				{prefs}
-				onPrefs={(next) => (prefs = next)}
-				{full}
-				onQuery={setGraphQuery}
-				onFull={openGraph}
-				onClose={closeGraph}
-			/>
-		</div>
-	{:catch error}
-		<div class="wait" role="alert">
-			<p>{error instanceof Error ? error.message : 'The map’s data didn’t load.'}</p>
-			<button type="button" class="btn" data-size="small" onclick={retry}>Try again</button>
-		</div>
-	{/await}
-</div>
+{#if !reading}
+	<RoomShell {room} />
+{:else}
+	<div class="room">
+		{#await reading}
+			<p class="wait" role="status">Reading the map…</p>
+		{:then sample}
+			{#if query.account && nodeNamed(sample, query.account) < 0}
+				<p class="notice" role="alert">
+					“{query.account}” isn’t in this graph. For now the map draws only the {sample.title} sample:
+					{fmt(sample.nodes.length)} accounts, read on {day(sample.gathered)}.
+				</p>
+			{/if}
+			<div class="explorer">
+				<MapExplorer
+					{sample}
+					viewId={viewFor(sample, query.view, query.account)}
+					layer={query.layer}
+					split={query.split}
+					account={query.account}
+					other={query.with}
+					{prefs}
+					onPrefs={(next) => (prefs = next)}
+					{full}
+					onQuery={setGraphQuery}
+					onFull={openGraph}
+					onClose={closeGraph}
+				/>
+			</div>
+		{:catch error}
+			<div class="wait" role="alert">
+				<p>{error instanceof Error ? error.message : 'The map’s data didn’t load.'}</p>
+				<button type="button" class="btn" data-size="small" onclick={retry}>Try again</button>
+			</div>
+		{/await}
+	</div>
+{/if}
 
 <style>
 	/* The room is exactly the window under the header: the map scrolls inside itself, never the page. */

@@ -1,0 +1,102 @@
+/**
+ * Where the site meets the Atmosphere: which group it belongs to, where that
+ * group is hosted, the space its rooms live in, and what signing in asks for.
+ * Everything here is public, and the same for every visitor.
+ */
+
+import { ROOMS } from '#lib/rooms.ts';
+
+/** The group, as Atmosphere Groups knows it (https://atmospheregroups.org). */
+export const GROUP = {
+	did: 'did:plc:abqp36iodrdpajuied3h3spq',
+	handle: 'simcluster.canopy.site'
+} as const;
+
+/**
+ * The group host: the server that holds the group's account and spaces, and
+ * answers for it. Its DID names an `#atgrp` service, which is what service
+ * auth from a member's own server is minted for.
+ */
+export const HOST = {
+	did: 'did:web:canopy.site',
+	origin: 'https://canopy.site'
+} as const;
+
+/** The audience a member's server signs service auth for, to call the host as themselves. */
+export const HOST_AUDIENCE = `${HOST.did}#atgrp`;
+
+/**
+ * The site's own lexicons, under one namespace: simcluster.net, the group's
+ * domain, reversed. The JSON is in /lexicons at the top of the repository,
+ * and `npm run lexicons` turns it into the schemas in src/lib/lexicons.
+ */
+export const NS = 'net.simcluster';
+
+/** The space type of the rooms: one space of it per group, keyed `self`. */
+export const ROOMS_TYPE = `${NS}.rooms` as const;
+
+export const COLLECTIONS = {
+	message: `${NS}.message`,
+	thread: `${NS}.thread`,
+	reply: `${NS}.reply`,
+	experiment: `${NS}.experiment`,
+	vote: `${NS}.vote`,
+	score: `${NS}.score`,
+	answer: `${NS}.answer`,
+	presence: `${NS}.presence`
+} as const;
+
+/** The group's rooms space. */
+export const ROOMS_SPACE = `at:space/${GROUP.did}/${ROOMS_TYPE}/self` as const;
+
+/** The group's two spaces that every group has (Atmosphere Groups §4). */
+export const META_SPACE = `at:space/${GROUP.did}/org.atgrp.meta/self` as const;
+export const MEMBERS_SPACE = `at:space/${GROUP.did}/org.atgrp.members/self` as const;
+
+/** Methods of the group host that answer a member about themselves. */
+export const HOST_METHODS = {
+	getGroup: 'org.atgrp.internal.getGroup',
+	listMembers: 'org.atgrp.internal.listMembers',
+	getActorInvites: 'org.atgrp.internal.getActorInvites',
+	declineInvite: 'org.atgrp.internal.declineInvite'
+} as const;
+
+/** The spec's methods a person calls as themselves, with service auth. */
+export const GROUP_METHODS = {
+	requestJoin: 'org.atgrp.requestJoin',
+	cancelJoinRequest: 'org.atgrp.cancelJoinRequest',
+	leaveGroup: 'org.atgrp.leaveGroup'
+} as const;
+
+/**
+ * What signing in asks a person's server to let this site do, as OAuth
+ * scopes (https://atproto.com/specs/permission). Each one is shown to them
+ * before they agree:
+ *
+ * - `atproto`: who they are. Every atproto sign-in asks for it.
+ * - The Atmosphere Groups participation set: read a group's public info,
+ *   write and delete their own confirmation of membership, receive invites,
+ *   and ask to join, cancel that, or leave, as themselves.
+ * - Four of the group host's methods, at this group's host only: the
+ *   group as they may see it (are they a member, what may they do), its
+ *   member list, invites waiting for them, and turning one down.
+ * - The rooms: read this group's rooms space, and write their own lines,
+ *   threads, votes, scores, answers and presence in it. The collections are
+ *   listed rather than left to the space type, so their server need not
+ *   look the site's lexicons up to know what it is granting.
+ */
+export const SCOPES: string[] = [
+	'atproto',
+	'include:org.atgrp.authParticipate',
+	...Object.values(HOST_METHODS).map(
+		(nsid) => `rpc:${nsid}?aud=${encodeURIComponent(HOST_AUDIENCE)}`
+	),
+	`space:${ROOMS_TYPE}?authority=${GROUP.did}&skey=self&${Object.values(COLLECTIONS)
+		.map((c) => `collection=${c}`)
+		.join('&')}`
+];
+
+export const SCOPE = SCOPES.join(' ');
+
+/** The places a person can be, as presence records name them. */
+export const PLACES = ['floor', ...ROOMS.map((room) => room.id)] as const;

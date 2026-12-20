@@ -8,6 +8,9 @@ declare global {
 		// interface PageState {}
 		// interface Platform {}
 	}
+
+	/** The site's own origin, fixed when it is built, or null when it was not known (vite.config.ts). */
+	const __SITE_ORIGIN__: string | null;
 }
 
 export {};

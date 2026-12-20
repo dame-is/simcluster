@@ -1,0 +1,31 @@
+{
+	"lexicon": 1,
+	"id": "net.simcluster.reply",
+	"defs": {
+		"main": {
+			"type": "record",
+			"key": "tid",
+			"description": "A reply to a forum thread, in the same space.",
+			"record": {
+				"type": "object",
+				"required": ["thread", "body", "createdAt"],
+				"properties": {
+					"thread": {
+						"type": "string",
+						"format": "at-uri",
+						"description": "The thread replied to, as a space record URI."
+					},
+					"body": {
+						"type": "string",
+						"maxLength": 20000,
+						"maxGraphemes": 4000
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "datetime"
+					}
+				}
+			}
+		}
+	}
+}

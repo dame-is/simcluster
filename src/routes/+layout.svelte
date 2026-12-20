@@ -1,17 +1,60 @@
 <script lang="ts">
 	import '../app.css';
+	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import favicon from '#lib/assets/favicon.svg';
+	import { account } from '#lib/atproto/account.svelte.ts';
+	import { group } from '#lib/atproto/group.svelte.ts';
 	import { presence } from '#lib/data/presence.svelte.ts';
+	import { store } from '#lib/data/store.svelte.ts';
 	import { roomForPath } from '#lib/rooms.ts';
 	import Header from '#lib/ui/Header.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
 
+	// Pick up a sign-in this browser has (or finish one), and read the group's public face.
+	onMount(() => {
+		void account.start();
+		void group.loadFace();
+	});
+
 	// Wherever this tab goes, say so: that is what presence is.
 	$effect(() => {
 		presence.go(roomForPath(page.url.pathname)?.id ?? 'floor');
+	});
+
+	// Whoever signs in, ask the group what they are to it; whoever signs out, forget it.
+	let standingOf: string | null = null;
+	$effect(() => {
+		const did = account.did;
+		untrack(() => {
+			if (standingOf && standingOf !== did) group.forget(standingOf);
+			standingOf = did;
+			if (did) void group.loadStanding();
+		});
+	});
+
+	// A member reads the member list once, for the names in the rooms.
+	$effect(() => {
+		if (group.isMember && group.members === null) untrack(() => void group.loadMembers());
+	});
+
+	// A member gets the rooms; for anyone else they stay shut.
+	$effect(() => {
+		const session = account.session;
+		const member = group.isMember;
+		untrack(() => void store.connect(session, member));
+	});
+
+	// The shared rooms hear where this tab is, and look for news more often in the chat.
+	$effect(() => {
+		const shared = store.shared;
+		const place = presence.place;
+		untrack(() => {
+			shared?.go(place);
+			shared?.quicken(place === 'chat');
+		});
 	});
 </script>
 

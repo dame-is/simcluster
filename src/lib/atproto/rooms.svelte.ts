@@ -1,0 +1,443 @@
+/**
+ * The shared rooms: the group's rooms space, read and written as the
+ * signed-in member (https://atproto.com/guides/spaces-data). Only members
+ * get this far: the group's host does not let anyone else read the space.
+ *
+ * Each member's lines, threads, votes and scores are records in their own
+ * repo in the space, kept by their own server; the group's host keeps the
+ * list of who has written (the writer set) and decides who may read. There
+ * is no live stream of a space to a browser yet, so this asks the host every
+ * few seconds which repos have changed and pulls only those, and only what
+ * changed in them. It stops asking while the tab is hidden.
+ *
+ * What a member writes shows at once, and is taken back if their server
+ * refuses it. This file is loaded only for someone who can use the space, so
+ * the space library is not part of what every visitor downloads.
+ */
+
+import type { OAuthSession } from '@atproto/oauth-client-browser';
+import { SpaceClient } from '@atproto/lex-space';
+import type { Cid } from '@atproto/lex-data';
+import { clock } from '#lib/data/clock.svelte.ts';
+import * as net from '#lib/lexicons/net.ts';
+import { COLLECTIONS, ROOMS_SPACE } from './config.ts';
+import { nameOf } from './names.svelte.ts';
+import { missingScope, notAllowed } from './xrpc.ts';
+import {
+	keyOf,
+	make,
+	presenceOf,
+	toDb,
+	uriOfId,
+	voteKey,
+	type Rec,
+	type Write
+} from './records.ts';
+
+/**
+ * `opening`: the first read is under way. `live`: reading (and, for a
+ * member, writing). `missing`: there is no rooms space this person can read,
+ * either because the group has not made one or because it does not let them
+ * in. `denied`: the space is there but this sign-in may not use it.
+ * `error`: the last read failed; it is tried again.
+ */
+export type RoomsStatus = 'opening' | 'live' | 'missing' | 'denied' | 'error';
+
+/** How often to ask what changed: in the chat, elsewhere. */
+const FAST_MS = 5_000;
+const SLOW_MS = 20_000;
+/** The longest wait after failures. */
+const BACKOFF_MS = 60_000;
+/** How often a member says where they are while the tab is open. */
+const BEAT_MS = 90_000;
+/** How many repos are pulled at once. */
+const LANES = 4;
+
+type Space = SpaceClient<typeof net.simcluster.rooms.main>;
+type Head = NonNullable<Parameters<SpaceClient['pullRepo']>[0]['head']>;
+type AnyRecord = Parameters<SpaceClient['createRecord']>[0];
+
+/** The protocol's name for a failure, when the server gave one. */
+function codeOf(e: unknown): { error?: string; status?: number } {
+	if (!e || typeof e !== 'object') return {};
+	const { error, status } = e as { error?: unknown; status?: unknown };
+	return {
+		error: typeof error === 'string' ? error : undefined,
+		status: typeof status === 'number' ? status : undefined
+	};
+}
+
+/** Run `work` on each item, a few at a time. */
+async function lanes<T>(items: T[], work: (item: T) => Promise<void>) {
+	let next = 0;
+	await Promise.all(
+		Array.from({ length: Math.min(LANES, items.length) }, async () => {
+			while (next < items.length) await work(items[next++]);
+		})
+	);
+}
+
+export class SharedRooms {
+	status = $state<RoomsStatus>('opening');
+	/** What went wrong last, in words for the person. */
+	error = $state<string | null>(null);
+	/** The signed-in member who reads and writes here. */
+	readonly did: string;
+
+	#space: Space;
+	/** Every record read, plus the member's own that are on their way. */
+	#recs = new Map<string, Rec>();
+	#cids = new Map<string, Cid>();
+	#heads = new Map<string, Head>();
+	/** The member's writes not yet confirmed: the record, or null for a deletion. */
+	#pending = new Map<string, Rec | null>();
+	#cursor: string | undefined;
+	/** Repos whose last pull failed (their server was down, say), to try again next time. */
+	#retry = new Set<string>();
+	#version = $state(0);
+
+	#closed = false;
+	#running = false;
+	#failures = 0;
+	#timer: ReturnType<typeof setTimeout> | undefined;
+	#beat: ReturnType<typeof setInterval> | undefined;
+	#place = 'floor';
+	#placeTimer: ReturnType<typeof setTimeout> | undefined;
+	#fast = false;
+
+	constructor(session: OAuthSession) {
+		this.did = session.did;
+		// The session is the agent: requests go to the member's own server, signed with their key.
+		const agent = {
+			did: session.did,
+			fetchHandler: (path: `/${string}`, init: RequestInit) => session.fetchHandler(path, init)
+		};
+		this.#space = SpaceClient.openSpace(net.simcluster.rooms.main, ROOMS_SPACE, { agent });
+		document.addEventListener('visibilitychange', this.#onVisibility);
+		void this.#sync();
+		this.#beat = setInterval(() => this.#sayWhere(), BEAT_MS);
+	}
+
+	/** The rooms' data, rebuilt when a record changes or a name arrives. */
+	db = $derived.by(() => {
+		void this.#version;
+		return toDb(this.#recs.values(), nameOf);
+	});
+
+	/** Who is around, by their presence records. */
+	here = $derived.by(() => {
+		void this.#version;
+		return presenceOf(this.#recs.values(), clock.now);
+	});
+
+	/** Stop reading and writing: signed out, or no longer a member. */
+	close() {
+		this.#closed = true;
+		clearTimeout(this.#timer);
+		clearTimeout(this.#placeTimer);
+		clearInterval(this.#beat);
+		document.removeEventListener('visibilitychange', this.#onVisibility);
+	}
+
+	/** Ask more often while someone is in the chat. */
+	quicken(fast: boolean) {
+		if (fast === this.#fast) return;
+		this.#fast = fast;
+		if (fast) this.#schedule(500);
+	}
+
+	#onVisibility = () => {
+		if (document.visibilityState === 'visible') {
+			this.#schedule(0);
+			this.#sayWhere();
+		} else {
+			clearTimeout(this.#timer);
+		}
+	};
+
+	#schedule(ms?: number) {
+		clearTimeout(this.#timer);
+		if (this.#closed || document.visibilityState === 'hidden') return;
+		const wait =
+			ms ??
+			(this.#failures
+				? Math.min(BACKOFF_MS, FAST_MS * 2 ** this.#failures)
+				: this.#fast
+					? FAST_MS
+					: SLOW_MS);
+		this.#timer = setTimeout(() => void this.#sync(), wait);
+	}
+
+	/** Ask which repos changed since last time, and pull those. */
+	async #sync() {
+		if (this.#running || this.#closed) return;
+		this.#running = true;
+		try {
+			const dirty = new Set<string>(this.#retry);
+			let top = this.#cursor;
+			for await (const writer of this.#space.writers(
+				this.#cursor ? { cursor: this.#cursor } : {}
+			)) {
+				if (!top || writer.spaceRev > top) top = writer.spaceRev;
+				if (writer.$type === 'com.atproto.space.defs#repoRemoved') {
+					this.#replace(writer.repo, []);
+					this.#heads.delete(writer.repo);
+					this.#retry.delete(writer.repo);
+					dirty.delete(writer.repo);
+				} else if (this.#heads.get(writer.repo)?.rev !== writer.repoRev) {
+					dirty.add(writer.repo);
+				}
+			}
+			// One member's server being down holds up nobody else's lines.
+			await lanes([...dirty], (repo) =>
+				this.#pull(repo).then(
+					() => void this.#retry.delete(repo),
+					(e) => {
+						console.warn('Rooms pull', repo, e);
+						this.#retry.add(repo);
+					}
+				)
+			);
+			this.#cursor = top;
+			if (this.#closed) return;
+			if (this.status !== 'live') {
+				this.status = 'live';
+				this.#sayWhere();
+			}
+			this.error = null;
+			this.#failures = 0;
+		} catch (e) {
+			if (this.#closed) return;
+			console.warn('Rooms', e);
+			const { error, status } = codeOf(e);
+			if (error === 'SpaceNotFound' || error === 'SpaceDeleted') {
+				this.status = 'missing';
+				this.close();
+				return;
+			}
+			if (notAllowed(error)) {
+				// The space is there, but the person's roles do not let them read it.
+				this.status = 'missing';
+				this.close();
+				return;
+			}
+			if (error === 'AppNotAuthorized' || missingScope(error) || status === 403) {
+				this.status = 'denied';
+				this.error =
+					error === 'AppNotAuthorized'
+						? 'The group’s rooms space does not let this site in.'
+						: 'Your sign-in does not allow the rooms yet. Sign in again to grant it.';
+				this.close();
+				return;
+			}
+			this.#failures++;
+			if (this.status !== 'live') this.status = 'error';
+			this.error = 'The rooms could not be read just now. Trying again.';
+		} finally {
+			this.#running = false;
+			this.#schedule();
+		}
+	}
+
+	/** Bring one repo up to date: what changed since last time, or all of it. */
+	async #pull(repo: string) {
+		const lookup = (collection: string, rkey: string) =>
+			this.#cids.get(keyOf(repo, collection, rkey)) ?? null;
+		const head = this.#heads.get(repo);
+		const pulled = await this.#space.pullRepo(
+			head
+				? { repo: repo as `did:${string}:${string}`, head, lookup }
+				: { repo: repo as `did:${string}:${string}`, lookup }
+		);
+		if (pulled.type === 'changes') {
+			for (const { collection, rkey, cid, record } of pulled.changes) {
+				const key = keyOf(repo, collection, rkey);
+				if (cid && record) {
+					this.#recs.set(key, { repo, collection, rkey, value: record });
+					this.#cids.set(key, cid);
+				} else {
+					this.#recs.delete(key);
+					this.#cids.delete(key);
+				}
+			}
+			this.#heads.set(repo, pulled.head);
+		} else if (pulled.type === 'snapshot') {
+			this.#replace(
+				repo,
+				pulled.records.map(({ collection, rkey, record, cid }) => ({
+					rec: { repo, collection, rkey, value: record },
+					cid
+				}))
+			);
+			this.#heads.set(repo, pulled.head);
+		} else {
+			// Its server no longer has the repo.
+			this.#replace(repo, []);
+			this.#heads.delete(repo);
+		}
+		this.#reapply();
+		this.#version++;
+	}
+
+	/** Swap all of one repo's records for these. */
+	#replace(repo: string, records: { rec: Rec; cid: Cid }[]) {
+		const prefix = `${repo} `;
+		for (const key of [...this.#recs.keys()]) {
+			if (key.startsWith(prefix)) {
+				this.#recs.delete(key);
+				this.#cids.delete(key);
+			}
+		}
+		for (const { rec, cid } of records) {
+			const key = keyOf(repo, rec.collection, rec.rkey);
+			this.#recs.set(key, rec);
+			this.#cids.set(key, cid);
+		}
+		this.#version++;
+	}
+
+	/** Lay the member's unconfirmed writes back over what was read, so nothing flickers out. */
+	#reapply() {
+		for (const [key, rec] of this.#pending) {
+			if (rec) this.#recs.set(key, rec);
+			else this.#recs.delete(key);
+		}
+	}
+
+	/* ── Writing, as the signed-in member ── */
+
+	/**
+	 * Show a write at once and send it. `replace` writes under a fixed key
+	 * (an answer, presence); otherwise a new record is made under its TID.
+	 */
+	async #send(write: Write | null, replace = false, quiet = false): Promise<boolean> {
+		const space = this.#space;
+		if (!write) return false;
+		const key = keyOf(this.did, write.collection, write.rkey);
+		const before = this.#recs.get(key) ?? null;
+		const rec: Rec = {
+			repo: this.did,
+			collection: write.collection,
+			rkey: write.rkey,
+			value: write.record
+		};
+		this.#pending.set(key, rec);
+		this.#recs.set(key, rec);
+		this.#version++;
+		try {
+			const record = write.record as AnyRecord;
+			if (replace) await space.putRecord(record, write.rkey);
+			else await space.createRecord(record, write.rkey);
+			this.#schedule(300);
+			return true;
+		} catch (e) {
+			console.warn('Rooms write', e);
+			if (before) this.#recs.set(key, before);
+			else this.#recs.delete(key);
+			this.#version++;
+			if (!quiet) this.error = this.#sayWhy(e);
+			return false;
+		} finally {
+			if (this.#pending.get(key) === rec) this.#pending.delete(key);
+		}
+	}
+
+	async #remove(collection: string, rkey: string): Promise<boolean> {
+		const space = this.#space;
+		const key = keyOf(this.did, collection, rkey);
+		const before = this.#recs.get(key) ?? null;
+		this.#pending.set(key, null);
+		this.#recs.delete(key);
+		this.#version++;
+		try {
+			await space.deleteRecord(collection as AnyRecord['$type'], rkey);
+			this.#schedule(300);
+			return true;
+		} catch (e) {
+			console.warn('Rooms delete', e);
+			if (before) this.#recs.set(key, before);
+			this.#version++;
+			this.error = this.#sayWhy(e);
+			return false;
+		} finally {
+			if (this.#pending.get(key) === null) this.#pending.delete(key);
+		}
+	}
+
+	#sayWhy(e: unknown): string {
+		const { error, status } = codeOf(e);
+		if (status === 429)
+			return 'Your server says you have written a lot just now. Wait a little and try again.';
+		if (missingScope(error) || status === 401)
+			return 'Your sign-in does not allow writing here yet. Sign out and in again to grant it.';
+		if (notAllowed(error) || status === 403) return 'The group does not let you write here.';
+		return 'That did not save. Try again in a moment.';
+	}
+
+	/**
+	 * Send a write and give the new thing's id (`repo/rkey`) straight away,
+	 * or null when there is nothing to send. Whether it saved shows later: it
+	 * is taken back, with a message, if the member's server refuses it.
+	 */
+	#fire(write: Write | null, replace = false): string | null {
+		if (!write) return null;
+		void this.#send(write, replace);
+		return `${this.did}/${write.rkey}`;
+	}
+
+	say(text: string) {
+		return this.#fire(make.message(text));
+	}
+
+	startThread(title: string, body: string) {
+		return this.#fire(make.thread(title, body));
+	}
+
+	reply(thread: string, body: string) {
+		return this.#fire(make.reply(thread, body));
+	}
+
+	/** Add an experiment, with the member's own upvote on it once it is saved. */
+	addExperiment(title: string, about: string, url: string) {
+		const write = make.experiment(title, about, url);
+		if (!write) return null;
+		const id = `${this.did}/${write.rkey}`;
+		void this.#send(write).then((ok) => ok && this.#send(make.vote(id)));
+		return id;
+	}
+
+	toggleVote(experiment: string) {
+		const subject = uriOfId(COLLECTIONS.experiment, experiment);
+		if (!subject) return;
+		const held = voteKey(this.#recs.values(), this.did, subject);
+		if (held) void this.#remove(COLLECTIONS.vote, held);
+		else this.#fire(make.vote(experiment));
+	}
+
+	addScore(game: Parameters<typeof make.score>[0], value: number) {
+		return this.#fire(make.score(game, value));
+	}
+
+	answer(prompt: string, text: string) {
+		return this.#fire(make.answer(prompt, text), true);
+	}
+
+	/** Let go of the last message. */
+	dismiss() {
+		this.error = null;
+	}
+
+	/** Say where this tab is, a moment after it gets there (so passing through a room says nothing). */
+	go(place: string) {
+		if (place === this.#place) return;
+		this.#place = place;
+		clearTimeout(this.#placeTimer);
+		this.#placeTimer = setTimeout(() => this.#sayWhere(), 2_000);
+	}
+
+	#sayWhere() {
+		if (this.status !== 'live' || document.visibilityState === 'hidden') return;
+		// Presence is best effort: a failed beat is not worth a message.
+		void this.#send(make.presence(this.#place), true, true);
+	}
+}
