@@ -51,6 +51,18 @@ export const COLLECTIONS = {
 /** The group's rooms space. */
 export const ROOMS_SPACE = `at:space/${GROUP.did}/${ROOMS_TYPE}/self` as const;
 
+/**
+ * Each person's own settings: a personal space in their own account, keyed
+ * `self`, holding one record of what they have chosen (src/lib/settings).
+ * Only they can read it. Nobody else's settings are ever asked for.
+ */
+export const SETTINGS_TYPE = `${NS}.settings` as const;
+export const PREFERENCES = `${NS}.preferences` as const;
+
+/** A person's settings space. */
+export const settingsSpace = (did: `did:${string}:${string}`) =>
+	`at:space/${did}/${SETTINGS_TYPE}/self` as const;
+
 /** The group's two spaces that every group has (Atmosphere Groups §4). */
 export const META_SPACE = `at:space/${GROUP.did}/org.atgrp.meta/self` as const;
 export const MEMBERS_SPACE = `at:space/${GROUP.did}/org.atgrp.members/self` as const;
@@ -119,6 +131,10 @@ export const BSKY_METHODS = {
  *   presence in it. The collections are
  *   listed rather than left to the space type, so their server need not
  *   look the site's lexicons up to know what it is granting.
+ * - Their settings: make a personal space of the site's settings type in
+ *   their own account (`manage=create`, which making any space needs),
+ *   and read and write the one collection it holds. With no `authority`
+ *   this is their own spaces only, never anyone else's.
  * - The Feed: like and repost posts and take that back, in their own
  *   Bluesky account. Replies are posts, so they come under posting, below.
  *   And two of Bluesky's AppView methods, asked through their server, so
@@ -137,6 +153,7 @@ export const SCOPES: string[] = [
 	`space:${ROOMS_TYPE}?authority=${GROUP.did}&skey=self&${Object.values(COLLECTIONS)
 		.map((c) => `collection=${c}`)
 		.join('&')}`,
+	`space:${SETTINGS_TYPE}?skey=self&manage=create&collection=${PREFERENCES}`,
 	`repo:${BLUESKY.like}?action=create&action=delete`,
 	`repo:${BLUESKY.repost}?action=create&action=delete`,
 	...APPVIEW_METHODS.map((nsid) => `rpc:${nsid}?aud=${encodeURIComponent(APPVIEW_AUDIENCE)}`),

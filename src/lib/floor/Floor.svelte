@@ -4,7 +4,7 @@
 	import { resolve } from '$app/paths';
 	import { select, zoom as zoomBehavior, zoomIdentity, type ZoomBehavior } from 'd3';
 	import { access, locked } from '#lib/atproto/access.svelte.ts';
-	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
+	import { presence, type Person } from '#lib/data/presence.svelte.ts';
 	import { CELL, FLOOR, ROOMS, subroomsOf, type Room, type RoomId } from '#lib/rooms.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { swap } from '#lib/ui/motion.ts';
@@ -329,7 +329,6 @@
 					onclick={() => pickPerson(person)}
 				>
 					<Disc {person} size={30} />
-					<span class="walker-name mono">{nameOf(person)}</span>
 				</button>
 			{/each}
 		</div>
@@ -483,36 +482,47 @@
 		opacity: 0;
 	}
 
+	/*
+	 * Someone in the halls: only their disc, since a name seldom fits there.
+	 * The button is larger than the disc, so a thumb finds it; pressed, their
+	 * card comes up in the panel, and the disc stays ringed while it is up.
+	 */
 	.walker {
 		position: absolute;
 		display: grid;
-		justify-items: center;
-		gap: 3px;
-		width: 60px;
-		margin: -15px 0 0 -30px;
+		place-items: center;
+		width: 44px;
+		height: 44px;
+		margin: -22px 0 0 -22px;
 		padding: 0;
 		background: none;
 		border: 0;
+		border-radius: 50%;
 		cursor: pointer;
-		transition: opacity var(--motion-panel) var(--ease-soft);
+		transition:
+			opacity var(--motion-panel) var(--ease-soft),
+			transform var(--motion-quick) var(--ease-soft);
 	}
 
-	.walker-name {
-		max-width: 100%;
-		padding: 0 4px;
-		font-size: calc(13px * var(--mono-scale));
-		font-weight: 500;
-		line-height: 1.3;
-		color: var(--text-secondary);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		background: var(--bg-primary);
+	.walker:hover {
+		transform: scale(1.08);
 	}
 
-	.walker[data-picked] .walker-name {
-		color: var(--bg-primary);
-		background: var(--text-primary);
+	.walker[data-picked] {
+		transform: scale(1.12);
+	}
+
+	.walker[data-picked] :global(.disc) {
+		box-shadow:
+			0 0 0 2px var(--bg-primary),
+			0 0 0 4px var(--text-primary);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.walker:hover,
+		.walker[data-picked] {
+			transform: none;
+		}
 	}
 
 	/* In a wide window the lower part is not a box: its two parts are placed on the page themselves. */

@@ -1,8 +1,8 @@
 /**
  * Where a page is, and what is one level up from it.
  *
- * The site has three levels: the floor, the rooms (and the two pages that
- * are not rooms, the group and About), and whatever a room opens inside
+ * The site has three levels: the floor, the rooms (and the pages that are
+ * not rooms: the group, About and Settings), and whatever a room opens inside
  * itself: a thread, a post, a game, an account's page, an earlier question.
  * A room with rooms inside it (Landmarks) adds a level: its rooms are under
  * it, and what they open is under them. The site's bar
@@ -35,7 +35,8 @@ const FLOOR: Up = { href: '/', label: FLOOR_NAME };
 /** The pages off the floor that are not rooms. */
 export const PAGES = [
 	{ path: '/group', name: 'The group' },
-	{ path: '/about', name: 'About' }
+	{ path: '/about', name: 'About' },
+	{ path: '/settings', name: 'Settings' }
 ] as const;
 
 /** What each room calls its own front page, when something inside it is open. */

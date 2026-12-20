@@ -35,6 +35,11 @@ describe('placeFor', () => {
 			up: { href: '/', label: FLOOR_NAME }
 		});
 		expect(placeFor('/about').name).toBe('About');
+		expect(placeFor('/settings')).toEqual({
+			room: null,
+			name: 'Settings',
+			up: { href: '/', label: FLOOR_NAME }
+		});
 		expect(placeFor('/oauth/callback').up?.href).toBe('/');
 	});
 

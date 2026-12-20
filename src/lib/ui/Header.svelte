@@ -12,12 +12,13 @@
 	import { FLOOR_NAME, PAGES, placeFor } from '#lib/place.ts';
 	import { ROOMS, subColor, subroomsOf } from '#lib/rooms.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
+	import Appearance from './Appearance.svelte';
 	import { busy } from './busy.svelte.ts';
 	import Disc from './Disc.svelte';
 	import { dock } from './dock.svelte.ts';
 	import Lock from './Lock.svelte';
 	import Logo from './Logo.svelte';
-	import { fold, thumb } from './motion.ts';
+	import { fold } from './motion.ts';
 	import Roll from './Roll.svelte';
 	import { display } from './screen.svelte.ts';
 	import SignIn from './SignIn.svelte';
@@ -100,44 +101,6 @@
 		form.querySelector<HTMLElement>('input, .go')?.focus({ preventScroll: true });
 	}
 </script>
-
-{#snippet appearance()}
-	<div class="shades switch" role="group" aria-label="Light or dark" {@attach thumb}>
-		{#each THEMES as t (t.id)}
-			<button
-				class="btn"
-				data-size="small"
-				type="button"
-				aria-pressed={theme.choice === t.id}
-				onclick={() => theme.set(t.id)}
-			>
-				{t.name}
-			</button>
-		{/each}
-	</div>
-	<ul class="palettes" aria-label="Palette">
-		{#each PALETTES as p (p.id)}
-			<li>
-				<button
-					class="palette"
-					type="button"
-					aria-pressed={theme.palette === p.id}
-					onclick={() => theme.setPalette(p.id)}
-				>
-					<!-- The chips wear the palette they stand for, whatever the page is wearing. -->
-					<span class="chips" data-palette={p.id} data-theme={theme.shade} aria-hidden="true">
-						<i style:background="var(--data-1)"></i>
-						<i style:background="var(--data-2)"></i>
-						<i style:background="var(--data-3)"></i>
-						<i style:background="var(--data-4)"></i>
-					</span>
-					<span class="palette-name">{p.name}</span>
-					<span class="palette-about">{p.about}</span>
-				</button>
-			</li>
-		{/each}
-	</ul>
-{/snippet}
 
 <a class="skip" href="#main">Skip to the page</a>
 
@@ -388,6 +351,7 @@
 		{/if}
 		<div class="row">
 			<a class="btn" data-size="small" href={resolve('/group')} onclick={shut}>The group</a>
+			<a class="btn" data-size="small" href={resolve('/settings')} onclick={shut}>Settings</a>
 			{#if account.stale}
 				<button
 					class="btn"
@@ -418,7 +382,18 @@
 			<span>Appearance</span>
 			<span class="mono muted">{paletteName} · {themeName.toLowerCase()}</span>
 		</summary>
-		<div class="look-body">{@render appearance()}</div>
+		<div class="look-body">
+			<Appearance />
+			<a
+				class="btn more"
+				data-size="small"
+				data-kind="quiet"
+				href={resolve('/settings')}
+				onclick={shut}
+			>
+				All settings
+			</a>
+		</div>
 	</details>
 </div>
 
@@ -431,7 +406,16 @@
 
 <div id="site-look" class="pop" popover bind:this={look}>
 	<p class="pop-title">Appearance</p>
-	{@render appearance()}
+	<Appearance />
+	<a
+		class="btn more"
+		data-size="small"
+		data-kind="quiet"
+		href={resolve('/settings')}
+		onclick={shut}
+	>
+		All settings
+	</a>
 </div>
 
 <style>
@@ -799,70 +783,12 @@
 
 	/* ─── Appearance ─── */
 
+	.more {
+		justify-self: start;
+	}
+
 	.look-fold {
 		display: none;
-	}
-
-	.shades {
-		display: grid;
-		grid-template-columns: repeat(3, 1fr);
-		gap: 4px;
-	}
-
-	.palettes {
-		display: grid;
-		gap: 2px;
-		margin: 0 -8px;
-	}
-
-	.palette {
-		display: grid;
-		grid-template-columns: auto minmax(0, 1fr);
-		gap: 0 12px;
-		align-items: center;
-		width: 100%;
-		padding: 7px 8px;
-		text-align: left;
-		background: none;
-		border: var(--edge) solid transparent;
-		border-radius: var(--radius-control);
-		cursor: pointer;
-	}
-
-	.palette:hover {
-		background: var(--bg-secondary);
-	}
-
-	.palette[aria-pressed='true'] {
-		background: var(--accent-soft);
-		border-color: var(--accent-soft-border);
-	}
-
-	.chips {
-		grid-row: span 2;
-		display: flex;
-		gap: 3px;
-		padding: 5px;
-		background: var(--bg-primary);
-		border: 1px solid var(--border-strong);
-		border-radius: var(--radius-control);
-	}
-
-	.chips i {
-		width: 12px;
-		height: 22px;
-		border-radius: 1px;
-	}
-
-	.palette-name {
-		font-weight: 600;
-		line-height: 1.25;
-	}
-
-	.palette-about {
-		font-size: 0.82rem;
-		line-height: 1.25;
-		color: var(--text-tertiary);
 	}
 
 	/*
@@ -1145,10 +1071,6 @@
 			display: grid;
 			gap: 12px;
 			padding-top: 8px;
-		}
-
-		.palette {
-			min-height: 48px;
 		}
 	}
 </style>

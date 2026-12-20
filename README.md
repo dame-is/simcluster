@@ -1,6 +1,6 @@
 # simcluster
 
-The simcluster’s own site: ten rooms laid out on one grid. The home page is the floor, a canvas you can drag and zoom, where each room is a rectangle and each person who is around is a disc in the room they are in.
+The simcluster’s own site: ten rooms laid out on one grid. The home page is the floor, a canvas you can drag and zoom, where each room is a rectangle and each member who is around is a disc in the room they are in, with their picture when they have one. Tapping a disc brings up their ID card, and the card opens their full profile.
 
 | Room        | What it is                                                                                 |
 | ----------- | ------------------------------------------------------------------------------------------ |
@@ -17,7 +17,7 @@ The simcluster’s own site: ten rooms laid out on one grid. The home page is th
 
 Landmarks is a room with rooms inside it, one for each project the cluster has made its own: Top Chicken (the daily crown, every crown since it began), Norvid's museum (his art threads, hung as galleries you can walk through) and BiskBot (every site the bot has built, and who asked). Each is somebody else's project: the rooms read what it publishes and say whose it is. `docs/landmarks.md` has the details.
 
-There is also an About page, which says what the simcluster is, where the name came from, and how people become part of it.
+There is also an About page, which says what the simcluster is, where the name came from, and how people become part of it, and a Settings page.
 
 ## Status
 
@@ -27,7 +27,8 @@ The site is connected to atproto. The rooms that keep what people write (chat, f
 - **Posting to Bluesky.** Signed in, the Post button in the bar opens a composer that counts, links, mentions and tags the way Bluesky does. A post can have up to four pictures with descriptions and content warnings, and a link card or an embedded post, feed, list or starter pack; several posts go out together as a thread. The composer can also reply, quote, edit a post within Bluesky's five-minute window, and delete; the Feed's Reply and Quote buttons and its "…" menu open it for those. Posts go into the person's own account. The sign-in screen has a box for the posting permission, which replying, quoting, editing and deleting from the Feed need too. It can be unticked, and then the site asks the first time someone posts or replies. Not yet tried with a real account, and Bluesky's handling of edits was read from its reference code, not confirmed in production. See [docs/atproto.md](docs/atproto.md#posting-to-bluesky).
 - **The group** is the Atmosphere Group `simcluster.canopy.site`. The Group page shows its profile and rules, and lets a signed-in person accept an invitation, confirm their membership or leave. Admins still run the group in Canopy's console.
 - **Who gets in.** For now the group takes members by invitation, and the first invitations go to every account with the simcluster or simfriends label in the Directory. Signing in ends on a screen that says where you stand: an invitation to accept, which writes your confirmation into your own account; no invitation yet, for a labelled account; or how to get one, for anyone else. A member who has confirmed goes straight in. `docs/atproto.md` maps every case.
-- **Members only, except the Feed, Map, Directory and Landmarks.** Signed out, the floor shows the members' rooms locked, with a sign-in box beside it (on a phone, a Sign in button in the dock), and each of those rooms' pages says it is for members. Signed in but not a member, they point to the Group page. Who is around shows only to members, even in the open rooms. There is no demo mode and no sample content.
+- **Members only, except the Feed, Map, Directory and Landmarks.** Signed out, the floor shows the members' rooms locked, with a sign-in box beside it (on a phone, a Sign in button in the dock), and each of those rooms' pages says it is for members. Signed in but not a member, they point to the Group page. Who is around shows only to members, even in the open rooms, and a member can hide where they are. There is no demo mode and no sample content.
+- **Settings.** The Settings page holds whether other members see where you are, light or dark, the palette, and where Bluesky links open. Signed out they are kept in the browser. Signed in they are also kept in a personal space in your own account (`net.simcluster.settings`), so every device you sign in on shares them. Nothing is written there until you change something. Hiding where you are stops your tabs writing presence and deletes the record already there; it doesn't hide what you write. Not yet tried with a real account. See [docs/atproto.md](docs/atproto.md#settings).
 - **The rooms**: for a member, chat lines, threads, Lab entries, votes, scores, answers, whiteboard drawings and notes, and presence are records in the group's rooms space (`net.simcluster.rooms`), kept in each member's own account. Only members can read the space; the group's host enforces that. An admin has to create the space once.
 - **Sign-in** follows Anisota's: a handle (with matching accounts listed as you type), then "Is this you?" with the server you are about to sign in at, then that server's own page. Someone without an account can make one at a host from the same box.
 - The Map and Directory rooms read a saved snapshot of the graph from `static/graph/`: 537 accounts, as labelled on 19 December 2026. It does not update itself. That is public data, not anything in the group's space, so these two rooms are open to visitors (`OPEN_ROOMS` in `src/lib/rooms.ts`).
@@ -37,7 +38,7 @@ The site is connected to atproto. The rooms that keep what people write (chat, f
 - Landmarks start from snapshots in `static/landmarks/`, gathered on 20 December 2026 by `scripts/gather-landmarks.ts`, and top themselves up from each project's own posts and records in the visitor's browser, so a new crown, piece or build shows without a new snapshot. A person's page in the Directory shows their Top Chicken crowns, their pieces in the museum and their BiskBot builds.
 - Each account in the Directory has a card, on its own page and in small in the list: its picture, name and handle, a number, the label it carries, and the communities the Map finds it in, from the file's own (A, B, C) down to the finest. The mark on the card is lit where its community is, and the page's card has a small map with the account's place on it. The number is the account's place in the saved list: the simcluster label first, then simfriends, each in order of identifier. It is a serial, not a rank, and it can change when the list is read again. The labeler put its labels on in batches within a few minutes, so its records give no order of joining to number by.
 - **Following and blocking.** Signed in, anyone can follow, unfollow, block and unblock accounts on Bluesky from a Directory card (follow only), an account's page or the Map's panel for an account, and sees whether the account follows them, any block either way, and who they follow that follows it too. The Directory can be narrowed to the people they follow, the people who follow them, both, or neither. The follows and blocks are records in their own repo, as with any Bluesky app. `docs/atproto.md` has the details.
-- **Where Bluesky links open.** A link to a Bluesky profile or post (the button on an account's page, the link in the Map's panel, a known follower's name, the About page's sources, the posts and accounts in the Feed and the Landmarks) opens in the app the visitor picks: bsky.app until they choose another. Bluesky, Blacksky, Impro, Anisota, Mu and Lea are listed first, and the rest under "More apps"; Parfait joins the first six once Aturi's catalog lists it. The list of apps, their marks and how each one spells a profile's or a post's address come from Aturi's catalog, [`@aturi.to/waypoints`](https://www.npmjs.com/package/@aturi.to/waypoints). The choice is kept in the browser's local storage. Starter packs and feeds still open on bsky.app: the catalog has no address for a starter pack in another app, and reads a feed's address as its maker's profile.
+- **Where Bluesky links open.** A link to a Bluesky profile or post (the button on an account's page, the link in the Map's panel, a known follower's name, the About page's sources, the posts and accounts in the Feed and the Landmarks) opens in the app the visitor picks: bsky.app until they choose another. Bluesky, Blacksky, Impro, Anisota, Mu and Lea are listed first, and the rest under "More apps"; Parfait joins the first six once Aturi's catalog lists it. The list of apps, their marks and how each one spells a profile's or a post's address come from Aturi's catalog, [`@aturi.to/waypoints`](https://www.npmjs.com/package/@aturi.to/waypoints). The choice is kept in the browser's local storage, and for someone signed in also in their settings space. Starter packs and feeds still open on bsky.app: the catalog has no address for a starter pack in another app, and reads a feed's address as its maker's profile.
 - Names, pictures and bios in the Directory are not stored here. They are read from Bluesky's public API in the visitor's browser each visit. An account that asks apps not to show it to signed-out visitors (Bluesky's `!no-unauthenticated` label) is listed by handle only.
 
 ## Run it
@@ -82,12 +83,14 @@ src/
     landmarks/          the front, and top-chicken/ museum/ bisk/ inside it
     about/              what the simcluster is
     group/              the group: profile, rules, your membership, members
+    settings/           your settings, and where they are kept
     oauth/callback/     where signing in comes back to
   lib/
     rooms.ts            the rooms, and which grid cells each one takes
     place.ts            where an address sits, and what is one level up from it
-    floor/              the canvas, the room tiles, the side panel
-    atproto/            sign-in, the group, the shared rooms (docs/atproto.md)
+    floor/              the canvas, the room tiles, the side panel, a person's card
+    atproto/            sign-in, the group, the shared rooms, the settings space, members' faces (docs/atproto.md)
+    settings/           your choices, kept in the browser and in your account
     bluesky/            the composer for posting to Bluesky
     lexicons/           generated from lexicons/ by npm run lexicons
     data/               the store, presence, text helpers
@@ -130,7 +133,7 @@ In a wide window a room uses the whole sheet: the room itself, and beside it a n
 
 ### Palettes, light and dark
 
-There are six palettes, each tuned for light and for dark: triadic (the default), complementary, analogous, monochrome, grayscale and high contrast. The half-circle button in the bar (on a phone, Appearance in the account sheet) chooses a palette and system, light or dark, and remembers both in your browser. Until you choose, the shade follows the system, and the palette is high contrast where the system asks for more contrast.
+There are six palettes, each tuned for light and for dark: triadic (the default), complementary, analogous, monochrome, grayscale and high contrast. The half-circle button in the bar (on a phone, Appearance in the account sheet) chooses a palette and system, light or dark, and remembers both in your browser, and in your account once you sign in. The Settings page has the same controls. Until you choose, the shade follows the system, and the palette is high contrast where the system asks for more contrast.
 
 A palette is a tint for the paper and four inks. The rooms, people's discs and the Map's communities all take their colour from those four, and components use the tokens and nothing else, so a page never shows a colour from outside its palette.
 

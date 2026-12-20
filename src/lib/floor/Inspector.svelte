@@ -7,7 +7,7 @@
 	import { roomFacts } from '#lib/data/facts.ts';
 	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
-	import { ROOMS, roomById, subColor, subroomsOf, type Room } from '#lib/rooms.ts';
+	import { ROOMS, subColor, subroomsOf, type Room } from '#lib/rooms.ts';
 	import { SITE_LINE, SITE_NAME } from '#lib/site.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import Lock from '#lib/ui/Lock.svelte';
@@ -15,10 +15,11 @@
 	import { display } from '#lib/ui/screen.svelte.ts';
 	import SignIn from '#lib/ui/SignIn.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
+	import PresenceCard from './PresenceCard.svelte';
 
 	/**
 	 * The panel beside the floor: the whole floor when nothing is picked, a
-	 * room's details when one is, a person's when they are. To someone who is
+	 * room's details when one is, a person's card when they are. To someone who is
 	 * not in the group yet, it is where to sign in, or how to join.
 	 *
 	 * It does not list the rooms: the floor is that list, and the site's bar
@@ -48,7 +49,6 @@
 	const inside = $derived(room ? people.filter((p) => p.place === room.id) : []);
 	const shut = $derived(room ? locked(room) : false);
 	const facts = $derived(room && !shut ? roomFacts(room.id, store.db, store.me, clock.now) : []);
-	const where = $derived(person ? (roomById(person.place) ?? null) : null);
 	// "Map and Directory", for telling visitors which rooms they can go into.
 	const openNames = new Intl.ListFormat('en', { type: 'conjunction' }).format(
 		ROOMS.filter(openToAll).map((r) => r.name)
@@ -72,7 +72,7 @@
 		<button class="row" type="button" onclick={() => onperson(p)}>
 			<Disc person={p} size={26} />
 			<span class="row-name">{nameOf(p)}</span>
-			{#if p.you}<span class="pill">you</span>{/if}
+			{#if p.you}<span class="pill">{p.hidden ? 'you, hidden' : 'you'}</span>{/if}
 		</button>
 	</li>
 {/snippet}
@@ -176,25 +176,7 @@
 		</section>
 	{/if}
 {:else if person}
-	<div class="head">
-		<Disc {person} size={36} />
-		<h2 class="display">{nameOf(person)}</h2>
-		{@render close()}
-	</div>
-	{#if person.you}
-		<p>This is you. Other members see your disc wherever you are.</p>
-	{/if}
-	<section>
-		<h3>Where</h3>
-		{#if where}
-			<button class="row" type="button" style:--room={where.color} onclick={() => onroom(where)}>
-				<i class="swatch" aria-hidden="true"></i>
-				<span class="row-name">In {where.name}</span>
-			</button>
-		{:else}
-			<p class="muted small">On the floor, between rooms.</p>
-		{/if}
-	</section>
+	<PresenceCard {person} {onroom} {close} />
 {:else if now.kind === 'out'}
 	{#if display.phone}
 		<!-- The dock under this has the button that signs in. -->

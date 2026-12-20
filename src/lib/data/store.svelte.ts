@@ -10,7 +10,7 @@
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { account } from '#lib/atproto/account.svelte.ts';
-import type { SharedRooms } from '#lib/atproto/rooms.svelte.ts';
+import type { SharedRooms, SharedRoomsOptions } from '#lib/atproto/rooms.svelte.ts';
 import { placeNote, type Pt } from '#lib/board/board.ts';
 import { cleanText, safeUrl } from './text.ts';
 import type { Db, GameId, Me, NoteColor, Stroke } from './types.ts';
@@ -52,9 +52,10 @@ class Store {
 
 	/**
 	 * Open the rooms for a signed-in member, or close them for anyone else.
-	 * The space library is loaded only then.
+	 * The space library is loaded only then. `options` go to the rooms when
+	 * they open (src/lib/atproto/rooms.svelte.ts).
 	 */
-	async connect(session: OAuthSession | null, member: boolean) {
+	async connect(session: OAuthSession | null, member: boolean, options?: SharedRoomsOptions) {
 		const want = session && member ? session.did : null;
 		if (want === this.#want) return;
 		this.#want = want;
@@ -63,7 +64,7 @@ class Store {
 		if (!want || !session) return;
 		const { SharedRooms } = await import('#lib/atproto/rooms.svelte.ts');
 		if (this.#want !== want) return;
-		this.shared = new SharedRooms(session);
+		this.shared = new SharedRooms(session, options);
 	}
 
 	/**

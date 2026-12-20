@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { settings } from '#lib/settings/settings.svelte.ts';
 	import { CLIENT_GROUPS, CLIENTS, FEATURED_CLIENTS, type Client } from './clients.ts';
 	import { client } from './client.svelte.ts';
 
@@ -65,7 +66,7 @@
 				name="{id}-app"
 				value={app.id}
 				checked={client.id === app.id}
-				onchange={() => client.choose(app.id)}
+				onchange={() => settings.set({ blueskyClient: app.id })}
 			/>
 			<span class="mark" aria-hidden="true">
 				<!-- The marks are fixed markup from the catalog's package, not anything a person wrote. -->
@@ -92,7 +93,9 @@
 		</button>
 	</div>
 	<p class="small muted">
-		For every link to a Bluesky profile or post on this site. It’s kept in this browser.
+		For every link to a Bluesky profile or post on this site. It’s kept {settings.inAccount
+			? 'in your account, for every device you sign in on'
+			: 'in this browser'}.
 	</p>
 	<div role="radiogroup" aria-labelledby="{id}-title">
 		<ul>
