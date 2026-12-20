@@ -64,7 +64,8 @@
 
 	/** What signing in always asks for, as the help below lists it. */
 	const NEEDED = [
-		'Read and write in the group’s rooms, as you',
+		'Read and write in the group’s rooms and its Rainshare board, as you',
+		'Keep your settings for this site in a private space in your account',
 		'Join, confirm or leave groups for you, and see where you stand in them',
 		'Send reports and appeals to a group’s moderators',
 		'Like and repost on Bluesky from the Feed, and take either back',
@@ -475,7 +476,11 @@
 			<div>
 				<h3>{SITE_NAME} can</h3>
 				<ul class="yes">
-					<li>Read and write in the group’s rooms, as you</li>
+					<li>Read and write in the group’s rooms and its Rainshare board, as you</li>
+					<li>
+						Keep your settings for this site in a private space in your account, so your devices
+						share them
+					</li>
 					<li>Like and repost on Bluesky from the Feed, and take back a like or repost</li>
 					<li>Join, confirm or leave groups for you, and see where you stand in them</li>
 					<li>Send reports and appeals to a group’s moderators</li>
@@ -485,13 +490,17 @@
 						Post and reply on Bluesky for you, and edit or delete your posts, if you allow it when
 						you sign in or later
 					</li>
+					<li>
+						Publish which app you open Bluesky links in, as a public record other apps can read, if
+						you ask it to in Settings (your server asks you first)
+					</li>
 				</ul>
 			</div>
 			<div>
 				<h3>It can’t</h3>
 				<ul class="no">
 					<li>See your password</li>
-					<li>Mute anyone, change your Bluesky profile, or see your private settings</li>
+					<li>Mute anyone, change your Bluesky profile, or see your Bluesky settings</li>
 					<li>Read your messages</li>
 					<li>Change your email or handle</li>
 					<li>Delete your account</li>

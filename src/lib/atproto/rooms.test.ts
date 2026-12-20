@@ -121,9 +121,9 @@ function seed(repo: string, write: Write | null) {
 	fake.put(repo, write.collection, write.rkey, write.record);
 }
 
-async function open() {
+async function open(options: import('./rooms.svelte.ts').SharedRoomsOptions = {}) {
 	const { SharedRooms } = await import('./rooms.svelte.ts');
-	const rooms = new SharedRooms(session);
+	const rooms = new SharedRooms(session, options);
 	await vi.advanceTimersByTimeAsync(0);
 	return rooms;
 }
@@ -133,6 +133,10 @@ const texts = (rooms: { db: { messages: { text: string }[] } }) =>
 
 /** The member's writes, leaving out presence, which is written whenever they are around. */
 const writes = () => fake.state.writes.filter((w) => w.collection !== COLLECTIONS.presence);
+
+/** The member's presence writes, by what they did. */
+const presenceWrites = () =>
+	fake.state.writes.filter((w) => w.collection === COLLECTIONS.presence).map((w) => w.op);
 
 beforeEach(() => {
 	vi.useFakeTimers();
@@ -235,11 +239,57 @@ describe('SharedRooms', () => {
 
 	it('says where the member is once live, under one key', async () => {
 		const rooms = await open();
+		rooms.show(true);
 		rooms.go('chat');
 		await vi.advanceTimersByTimeAsync(2500);
 		const presence = fake.state.writes.filter((w) => w.collection === COLLECTIONS.presence);
 		expect(presence.length).toBeGreaterThanOrEqual(1);
 		expect(new Set(presence.map((w) => `${w.op} ${w.rkey}`))).toEqual(new Set(['put self']));
+		rooms.close();
+	});
+
+	it('says nothing about where the member is until their settings say whether to', async () => {
+		const rooms = await open();
+		rooms.go('chat');
+		await vi.advanceTimersByTimeAsync(100_000);
+		expect(presenceWrites()).toEqual([]);
+		rooms.show(true);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(presenceWrites()).toEqual(['put']);
+		rooms.close();
+	});
+
+	it('takes back where the member is when they hide, and says no more', async () => {
+		const rooms = await open();
+		rooms.show(true);
+		await vi.advanceTimersByTimeAsync(0);
+		rooms.show(false);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(presenceWrites()).toEqual(['put', 'delete']);
+		expect(fake.state.repos.get(ME)?.records.has(`${COLLECTIONS.presence}/self`)).toBe(false);
+		rooms.go('forum');
+		await vi.advanceTimersByTimeAsync(200_000);
+		expect(presenceWrites()).toEqual(['put', 'delete']);
+		rooms.close();
+	});
+
+	it('takes back what an earlier visit said, for someone hidden', async () => {
+		seed(ME, make.presence('lab', Date.now() - 60_000));
+		const rooms = await open();
+		rooms.show(false);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(presenceWrites()).toEqual(['delete']);
+		rooms.close();
+	});
+
+	it('asks again before each beat whether it still may say', async () => {
+		let may = true;
+		const rooms = await open({ mayShow: async () => may });
+		rooms.show(true);
+		await vi.advanceTimersByTimeAsync(0);
+		may = false;
+		await vi.advanceTimersByTimeAsync(200_000);
+		expect(presenceWrites()).toEqual(['put']);
 		rooms.close();
 	});
 

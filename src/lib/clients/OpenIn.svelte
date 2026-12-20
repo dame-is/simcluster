@@ -31,7 +31,7 @@
 		href={client.profile(did)}
 		rel="noopener noreferrer"
 	>
-		Open in {client.current.name}
+		Open {client.inApp}
 		<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
 			<path d="M6 3h7v7M13 3 4 12" fill="none" stroke="currentColor" stroke-width="1.6" />
 		</svg>

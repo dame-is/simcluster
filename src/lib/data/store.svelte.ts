@@ -10,10 +10,12 @@
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { account } from '#lib/atproto/account.svelte.ts';
-import type { SharedRooms } from '#lib/atproto/rooms.svelte.ts';
+import type { SharedRooms, SharedRoomsOptions } from '#lib/atproto/rooms.svelte.ts';
 import { placeNote, type Pt } from '#lib/board/board.ts';
 import { cleanText, safeUrl } from './text.ts';
-import type { Db, GameId, Me, NoteColor, Stroke } from './types.ts';
+import { isOpen } from './polls.ts';
+import { dayOf, rotation } from './prompts.ts';
+import type { Db, GameId, Me, NoteColor, PollMethod, PollResults, Stroke } from './types.ts';
 
 /** What the rooms hold before they have been read, or when they cannot be. */
 const EMPTY: Db = Object.freeze({
@@ -24,6 +26,9 @@ const EMPTY: Db = Object.freeze({
 	experiments: [],
 	scores: [],
 	answers: [],
+	questions: [],
+	polls: [],
+	comments: [],
 	drawings: [],
 	notes: []
 }) as Db;
@@ -52,9 +57,10 @@ class Store {
 
 	/**
 	 * Open the rooms for a signed-in member, or close them for anyone else.
-	 * The space library is loaded only then.
+	 * The space library is loaded only then. `options` go to the rooms when
+	 * they open (src/lib/atproto/rooms.svelte.ts).
 	 */
-	async connect(session: OAuthSession | null, member: boolean) {
+	async connect(session: OAuthSession | null, member: boolean, options?: SharedRoomsOptions) {
 		const want = session && member ? session.did : null;
 		if (want === this.#want) return;
 		this.#want = want;
@@ -63,7 +69,7 @@ class Store {
 		if (!want || !session) return;
 		const { SharedRooms } = await import('#lib/atproto/rooms.svelte.ts');
 		if (this.#want !== want) return;
-		this.shared = new SharedRooms(session);
+		this.shared = new SharedRooms(session, options);
 	}
 
 	/**
@@ -107,6 +113,61 @@ class Store {
 		return this.#live()?.reply(thread, body) ?? null;
 	}
 
+	/* ── Polls ── */
+
+	/**
+	 * Put a poll up. Blank answers are left out, and it needs two at least.
+	 * `closes` is when voting stops, or null for no end.
+	 */
+	startPoll(
+		rawQuestion: string,
+		rawOptions: readonly string[],
+		results: PollResults,
+		closes: number | null,
+		method: PollMethod = 'single'
+	): string | null {
+		const question = oneLine(rawQuestion, POLL_QUESTION);
+		const options = rawOptions.map((raw) => oneLine(raw, POLL_OPTION)).filter(Boolean);
+		if (!question || options.length < 2 || options.length > POLL_OPTIONS) return null;
+		if (closes !== null && !(closes > Date.now())) return null;
+		return this.#live()?.startPoll(question, options, results, closes, method) ?? null;
+	}
+
+	/**
+	 * Vote in a poll that is still open, or change the vote: one answer, or
+	 * in a poll that takes several or is ranked, a list of them (in order of
+	 * preference, if ranked), each once.
+	 */
+	vote(poll: string, picks: number | readonly number[]): string | null {
+		const it = this.db.polls.find((p) => p.id === poll);
+		const list = typeof picks === 'number' ? [picks] : [...picks];
+		if (!it || !isOpen(it, Date.now()) || !list.length) return null;
+		if (it.method === 'single' && list.length > 1) return null;
+		const fits = list.every(
+			(pick) => Number.isInteger(pick) && pick >= 0 && pick < it.options.length
+		);
+		if (!fits || new Set(list).size !== list.length) return null;
+		return this.#live()?.vote(poll, list) ?? null;
+	}
+
+	/** Delete one of the member's own polls. False if it is not theirs, or the delete failed. */
+	async removePoll(id: string): Promise<boolean> {
+		const rkey = this.#ownKey(id);
+		return rkey ? ((await this.#live()?.removePoll(rkey)) ?? false) : false;
+	}
+
+	/** Take back a vote in a poll that is still open. */
+	unvote(poll: string) {
+		const it = this.db.polls.find((p) => p.id === poll);
+		if (it && isOpen(it, Date.now())) this.#live()?.unvote(poll);
+	}
+
+	comment(poll: string, rawBody: string): string | null {
+		const body = cleanText(rawBody);
+		if (!body || !this.db.polls.some((p) => p.id === poll)) return null;
+		return this.#live()?.comment(poll, body) ?? null;
+	}
+
 	/* ── Lab ── */
 
 	addExperiment(rawTitle: string, rawAbout: string, rawUrl: string): string | null {
@@ -132,6 +193,27 @@ class Store {
 	answer(prompt: string, raw: string): string | null {
 		const text = cleanText(raw, 600);
 		return text ? (this.#live()?.answer(prompt, text) ?? null) : null;
+	}
+
+	/** Add a question to the rotation, unless the member already has QUESTIONS_WAITING waiting. */
+	addQuestion(raw: string): string | null {
+		const text = oneLine(raw, QUESTION_TEXT);
+		if (!text || this.waiting(Date.now()) >= QUESTIONS_WAITING) return null;
+		return this.#live()?.addQuestion(text) ?? null;
+	}
+
+	/** How many of the member's own questions have not come up yet. */
+	waiting(now: number): number {
+		const me = this.me;
+		if (!me) return 0;
+		const { waiting } = rotation(this.db.questions, dayOf(now));
+		return waiting.filter((turn) => turn.prompt.by?.id === me.id).length;
+	}
+
+	/** Take back one of the member's own questions. The page offers it only until the question has come up. */
+	removeQuestion(id: string) {
+		const rkey = this.#ownKey(id);
+		if (rkey) this.#live()?.removeQuestion(rkey);
 	}
 
 	/* ── Whiteboard ── */
@@ -184,5 +266,24 @@ class Store {
 
 /** How long a sticky note's writing can be, in characters. */
 export const NOTE_TEXT = 200;
+
+/** How long a poll's question and each of its answers can be, and how many answers it can have. */
+export const POLL_QUESTION = 300;
+export const POLL_OPTION = 100;
+export const POLL_OPTIONS = 10;
+
+/** How long an icebreaker question a member adds can be. */
+export const QUESTION_TEXT = 300;
+
+/**
+ * How many questions one member can have waiting to come up. They come up
+ * in the order they were added, so without a limit one member with a list
+ * could fill the coming weeks. Another app could write more; this site
+ * would still take them in turn.
+ */
+export const QUESTIONS_WAITING = 3;
+
+/** Text that is one line: cleaned, with its line breaks made spaces. */
+const oneLine = (raw: string, max: number) => cleanText(raw.replace(/\s*\n\s*/g, ' '), max);
 
 export const store = new Store();

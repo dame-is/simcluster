@@ -1,13 +1,13 @@
 /**
  * Where a page is, and what is one level up from it.
  *
- * The site has three levels: Home, the rooms (and the two pages that are not
- * rooms, the group and About), and whatever a room opens inside itself: a
- * thread, a post, a game, an account's page, an earlier question. A room
- * with rooms inside it (Landmarks) adds a level: its rooms are under it, and
- * what they open is under them. The site's tools (src/lib/ui/Header.svelte)
- * read this to name where the visitor is and to give them one button that
- * always goes up exactly one level.
+ * The site has three levels: Home, the rooms (and the pages that are not
+ * rooms: the group, About and Settings), and whatever a room opens inside
+ * itself: a thread, a post, a game, an account's page, an earlier question.
+ * A room with rooms inside it (Landmarks) adds a level: its rooms are under
+ * it, and what they open is under them. The site's tools
+ * (src/lib/ui/Header.svelte) read this to name where the visitor is and to
+ * give them one button that always goes up exactly one level.
  *
  * Home is the page with every room on it. In the code its canvas is called
  * the floor (src/lib/floor/), and someone on it is "on the floor".
@@ -39,23 +39,32 @@ const HOME: Up = { href: '/', label: HOME_NAME };
 /** The pages off Home that are not rooms. */
 export const PAGES = [
 	{ path: '/group', name: 'The group' },
-	{ path: '/about', name: 'About' }
+	{ path: '/about', name: 'About' },
+	{ path: '/settings', name: 'Settings' }
 ] as const;
 
 /** What each room calls its own front page, when something inside it is open. */
 const INSIDE: Partial<Record<Room['id'], string>> = {
 	feed: 'The feed',
 	forum: 'All threads',
+	polls: 'All polls',
 	arcade: 'All games',
 	directory: 'Everyone',
 	icebreakers: 'Today’s question'
 };
 
 /**
- * The place a page's address names. `now` decides which icebreaker is
- * today's, since asking for that one by name is not a level down.
+ * The place a page's address names. `today` is the id of today's
+ * icebreaker, since asking for that one by name is not a level down. It
+ * comes from the rooms, which know members' questions; without it, today's
+ * is worked out from `now` and the site's own questions.
  */
-export function placeFor(pathname: string, search = '', now = Date.now()): Place {
+export function placeFor(
+	pathname: string,
+	search = '',
+	now = Date.now(),
+	today = promptOfDay(now).id
+): Place {
 	const parts = pathname.split('/').filter(Boolean);
 	if (!parts.length) return { room: null, name: HOME_NAME, up: null };
 
@@ -82,7 +91,8 @@ export function placeFor(pathname: string, search = '', now = Date.now()): Place
 		parts.length > 1 ||
 		(room.id === 'forum' && query.has('thread')) ||
 		(room.id === 'feed' && query.has('post')) ||
-		(room.id === 'icebreakers' && !!asked && asked !== promptOfDay(now).id);
+		(room.id === 'polls' && query.has('poll')) ||
+		(room.id === 'icebreakers' && !!asked && asked !== today);
 	const front = INSIDE[room.id];
 	return {
 		room,

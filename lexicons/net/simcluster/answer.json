@@ -5,7 +5,7 @@
 		"main": {
 			"type": "record",
 			"key": "any",
-			"description": "An answer to one icebreaker question. Keyed by the question's id, so answering again replaces the answer.",
+			"description": "An answer to one icebreaker question. Keyed by the question's id, so answering again replaces the answer. For a question a member added, the id is that question's record key.",
 			"record": {
 				"type": "object",
 				"required": ["prompt", "text", "createdAt"],
@@ -14,6 +14,11 @@
 						"type": "string",
 						"maxLength": 64,
 						"description": "The question's id, the same as the record key."
+					},
+					"question": {
+						"type": "string",
+						"format": "at-uri",
+						"description": "For a question a member added (net.simcluster.question), that question as a space record URI. Absent for the site's own questions."
 					},
 					"text": {
 						"type": "string",

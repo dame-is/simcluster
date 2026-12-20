@@ -8,8 +8,11 @@
 	import { composer } from '#lib/bluesky/composer.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
+	import { promptOfDay } from '#lib/data/prompts.ts';
+	import { store } from '#lib/data/store.svelte.ts';
 	import { HOME_NAME, PAGES, placeFor, type Up } from '#lib/place.ts';
 	import { ROOMS, roomById, subColor, subroomsOf } from '#lib/rooms.ts';
+	import { settings } from '#lib/settings/settings.svelte.ts';
 	import { SITE_LINE, SITE_NAME } from '#lib/site.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
 	import Disc from './Disc.svelte';
@@ -72,7 +75,14 @@
 	let byKeys = false;
 	let downOnVeil = false;
 
-	const place = $derived(placeFor(page.url.pathname, page.url.search, clock.now));
+	const place = $derived(
+		placeFor(
+			page.url.pathname,
+			page.url.search,
+			clock.now,
+			promptOfDay(clock.now, store.db.questions).id
+		)
+	);
 	const now = $derived(access());
 	const people = $derived(presence.people);
 	const groupName = $derived(group.face?.displayName ?? SITE_NAME);
@@ -193,7 +203,7 @@
 				glyph: 'shade',
 				on: theme.choice === t.id,
 				stay: true,
-				run: () => theme.set(t.id)
+				run: () => settings.set({ theme: t.id })
 			});
 		}
 		for (const p of PALETTES) {
@@ -205,7 +215,7 @@
 				glyph: 'palette',
 				on: theme.palette === p.id,
 				stay: true,
-				run: () => theme.setPalette(p.id)
+				run: () => settings.set({ palette: p.id })
 			});
 		}
 		return list;
@@ -608,7 +618,7 @@
 							data-size="small"
 							type="button"
 							aria-pressed={theme.choice === t.id}
-							onclick={() => theme.set(t.id)}
+							onclick={() => settings.set({ theme: t.id })}
 						>
 							{t.name}
 						</button>
@@ -622,7 +632,7 @@
 								type="button"
 								title={p.about}
 								aria-pressed={theme.palette === p.id}
-								onclick={() => theme.setPalette(p.id)}
+								onclick={() => settings.set({ palette: p.id })}
 							>
 								<!-- The chips wear the palette they stand for, whatever the page is wearing. -->
 								<span class="chips" data-palette={p.id} data-theme={theme.shade} aria-hidden="true">

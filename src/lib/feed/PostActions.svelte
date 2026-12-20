@@ -199,7 +199,7 @@
 			</button>
 		{:else}
 			<a href={blueskyPost(view.uri)} rel="noopener noreferrer" target="_blank">
-				Open in {client.current.name}
+				Open {client.inApp}
 			</a>
 			<button type="button" onclick={copy}>{copied ? 'Copied' : 'Copy the link'}</button>
 			{#if editable}

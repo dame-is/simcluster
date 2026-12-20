@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_SCOPE, POST_SCOPE, SCOPE, SCOPES } from './config.ts';
-import { grants, grantsPosting } from './scope.ts';
+import { PREFERRED_CLIENTS_NSID } from '#lib/clients/preferred-clients.ts';
+import { ALL_SCOPE, DECLARATION, DECLARE_SCOPES, POST_SCOPE, SCOPE, SCOPES } from './config.ts';
+import { grants, grantsDeclaring, grantsPosting } from './scope.ts';
 
 describe('grants', () => {
 	it('reads both ways of writing a repo permission', () => {
@@ -45,5 +46,32 @@ describe('the scopes', () => {
 		expect(all).toContain('repo:app.bsky.feed.post');
 		expect(all).toContain('blob:image/*');
 		expect(SCOPE).not.toContain('app.bsky.feed.post');
+	});
+});
+
+describe('grantsDeclaring', () => {
+	it('is yes for what publishing asks for, on top of anything else', () => {
+		expect(grantsDeclaring([SCOPE, ...DECLARE_SCOPES].join(' '))).toBe(true);
+		expect(grantsDeclaring([POST_SCOPE, ...DECLARE_SCOPES].join(' '))).toBe(true);
+		expect(grantsDeclaring('atproto transition:generic')).toBe(true);
+	});
+
+	it('is no without it, or with only one of making and replacing', () => {
+		expect(grantsDeclaring(SCOPE)).toBe(false);
+		expect(grantsDeclaring(POST_SCOPE)).toBe(false);
+		expect(grantsDeclaring(`atproto repo:${DECLARATION}?action=create`)).toBe(false);
+	});
+
+	it('names the same record as Aturi’s helpers', () => {
+		expect(DECLARATION).toBe(PREFERRED_CLIENTS_NSID);
+	});
+});
+
+describe('the declaration permission', () => {
+	it('is in the client metadata, and never in signing in', () => {
+		const all = ALL_SCOPE.split(' ');
+		for (const scope of DECLARE_SCOPES) expect(all).toContain(scope);
+		expect(SCOPE).not.toContain(DECLARATION);
+		expect(POST_SCOPE).not.toContain(DECLARATION);
 	});
 });

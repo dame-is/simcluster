@@ -11,7 +11,7 @@
 </script>
 
 <span class="open-link">
-	<a href={client.profile(did)} rel="noopener noreferrer">Open in {client.current.name}</a>
+	<a href={client.profile(did)} rel="noopener noreferrer">Open {client.inApp}</a>
 	<button
 		class="pick"
 		type="button"

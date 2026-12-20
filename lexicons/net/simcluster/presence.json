@@ -18,12 +18,14 @@
 							"chat",
 							"feed",
 							"forum",
+							"polls",
 							"map",
 							"lab",
 							"arcade",
 							"icebreakers",
 							"directory",
 							"whiteboard",
+							"rainshare",
 							"landmarks"
 						]
 					},

@@ -7,17 +7,18 @@
 	import { roomFacts } from '#lib/data/facts.ts';
 	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
-	import { roomById, subColor, subroomsOf, type Room } from '#lib/rooms.ts';
+	import { subColor, subroomsOf, type Room } from '#lib/rooms.ts';
 	import { SITE_LINE, SITE_NAME } from '#lib/site.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import Lock from '#lib/ui/Lock.svelte';
 	import Roll from '#lib/ui/Roll.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
+	import PresenceCard from './PresenceCard.svelte';
 
 	/**
 	 * What Home says about whatever is picked on it: a room's details when a
-	 * room is, a person's when a person is. It is what the card beside the
-	 * picked thing holds, and on a phone the sheet over the floor's foot,
+	 * room is, a person's ID card when a person is. It is what the card beside
+	 * the picked thing holds, and on a phone the sheet over the floor's foot,
 	 * which says less.
 	 *
 	 * With nothing picked it speaks only to someone who is not in the group:
@@ -52,7 +53,6 @@
 	const inside = $derived(room ? people.filter((p) => p.place === room.id) : []);
 	const shut = $derived(room ? locked(room) : false);
 	const facts = $derived(room && !shut ? roomFacts(room.id, store.db, store.me, clock.now) : []);
-	const where = $derived(person ? (roomById(person.place) ?? null) : null);
 	// Who is around shows only to members, so an open room tells a visitor that it is open instead.
 	const status = $derived(
 		!room
@@ -72,7 +72,7 @@
 		<button class="row" type="button" onclick={() => onperson(p)}>
 			<Disc person={p} size={26} />
 			<span class="row-name">{nameOf(p)}</span>
-			{#if p.you}<span class="pill">you</span>{/if}
+			{#if p.you}<span class="pill">{p.hidden ? 'you, hidden' : 'you'}</span>{/if}
 		</button>
 	</li>
 {/snippet}
@@ -176,25 +176,7 @@
 		</section>
 	{/if}
 {:else if person}
-	<div class="head">
-		<Disc {person} size={36} />
-		<h2 class="display">{nameOf(person)}</h2>
-		{@render close()}
-	</div>
-	{#if person.you}
-		<p>This is you. Other members see your disc wherever you are.</p>
-	{/if}
-	<section>
-		<h3>Where</h3>
-		{#if where}
-			<button class="row" type="button" style:--room={where.color} onclick={() => onroom(where)}>
-				<i class="swatch" aria-hidden="true"></i>
-				<span class="row-name">In {where.name}</span>
-			</button>
-		{:else}
-			<p class="muted small">Between rooms.</p>
-		{/if}
-	</section>
+	<PresenceCard {person} {onroom} {close} />
 {:else if now.kind === 'out'}
 	<!-- A phone's sheet says what the place is. The mark over it has its name, and the dock under it the button that signs in. -->
 	{#if display.phone}<p>{SITE_LINE}</p>{/if}

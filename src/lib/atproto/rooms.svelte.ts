@@ -22,12 +22,13 @@ import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { SpaceClient } from '@atproto/lex-space';
 import type { Cid } from '@atproto/lex-data';
 import { clock } from '#lib/data/clock.svelte.ts';
-import type { NoteColor, Stroke } from '#lib/data/types.ts';
+import type { NoteColor, PollMethod, PollResults, Stroke } from '#lib/data/types.ts';
 import * as net from '#lib/lexicons/net.ts';
 import { COLLECTIONS, ROOMS_SPACE } from './config.ts';
 import { nameOf } from './names.svelte.ts';
-import { missingScope, notAllowed } from './xrpc.ts';
+import { missingScope, notAllowed, refusalOf as codeOf } from './xrpc.ts';
 import {
+	ballotKeys,
 	check,
 	keyOf,
 	make,
@@ -59,18 +60,18 @@ const BEAT_MS = 90_000;
 const LANES = 4;
 
 type Space = SpaceClient<typeof net.simcluster.rooms.main>;
+
+export type SharedRoomsOptions = {
+	/**
+	 * Asked just before each time this tab says where the member is: whether
+	 * it still may. src/lib/settings answers, reading the member's settings
+	 * again first if it has not lately, so hiding on another device holds
+	 * here before this tab says anything more.
+	 */
+	mayShow?: () => Promise<boolean>;
+};
 type Head = NonNullable<Parameters<SpaceClient['pullRepo']>[0]['head']>;
 type AnyRecord = Parameters<SpaceClient['createRecord']>[0];
-
-/** The protocol's name for a failure, when the server gave one. */
-function codeOf(e: unknown): { error?: string; status?: number } {
-	if (!e || typeof e !== 'object') return {};
-	const { error, status } = e as { error?: unknown; status?: unknown };
-	return {
-		error: typeof error === 'string' ? error : undefined,
-		status: typeof status === 'number' ? status : undefined
-	};
-}
 
 /** Run `work` on each item, a few at a time. */
 async function lanes<T>(items: T[], work: (item: T) => Promise<void>) {
@@ -115,9 +116,15 @@ export class SharedRooms {
 	#place = 'floor';
 	#placeTimer: ReturnType<typeof setTimeout> | undefined;
 	#fast = false;
+	/** Whether others may see where this member is: null until their settings say. */
+	#shown: boolean | null = null;
+	#mayShow: () => Promise<boolean>;
+	/** The presence write on its way, if one is. */
+	#saying: Promise<unknown> = Promise.resolve();
 
-	constructor(session: OAuthSession) {
+	constructor(session: OAuthSession, options: SharedRoomsOptions = {}) {
 		this.did = session.did;
+		this.#mayShow = options.mayShow ?? (async () => true);
 		// The session is the agent: requests go to the member's own server, signed with their key.
 		const agent = {
 			did: session.did,
@@ -378,7 +385,7 @@ export class SharedRooms {
 		return text;
 	}
 
-	async #remove(collection: string, rkey: string): Promise<boolean> {
+	async #remove(collection: string, rkey: string, quiet = false): Promise<boolean> {
 		const space = this.#space;
 		const key = keyOf(this.did, collection, rkey);
 		const before = this.#recs.get(key) ?? null;
@@ -393,7 +400,7 @@ export class SharedRooms {
 			console.warn('Rooms delete', e);
 			if (before) this.#recs.set(key, before);
 			this.#version++;
-			this.error = this.#sayWhy(e);
+			if (!quiet) this.error = this.#sayWhy(e);
 			return false;
 		} finally {
 			if (this.#pending.get(key) === null) this.#pending.delete(key);
@@ -456,6 +463,66 @@ export class SharedRooms {
 
 	answer(prompt: string, text: string) {
 		return this.#fire(make.answer(prompt, text), true);
+	}
+
+	addQuestion(text: string) {
+		return this.#fire(make.question(text));
+	}
+
+	removeQuestion(rkey: string) {
+		void this.#remove(COLLECTIONS.question, rkey);
+	}
+
+	/* ── Polls ── */
+
+	startPoll(
+		question: string,
+		options: string[],
+		results: PollResults,
+		closes: number | null,
+		method: PollMethod
+	) {
+		return this.#fire(make.poll(question, options, results, closes, Date.now(), method));
+	}
+
+	/**
+	 * Delete one of this member's polls, and their own ballots in it. Other
+	 * members' ballots and comments stay in their own repos, where nobody
+	 * else can delete them, but with the poll gone the rooms leave them out.
+	 */
+	async removePoll(rkey: string): Promise<boolean> {
+		const uri = uriOfId(COLLECTIONS.poll, `${this.did}/${rkey}`);
+		if (!uri || !(await this.#remove(COLLECTIONS.poll, rkey))) return false;
+		for (const held of ballotKeys(this.#recs.values(), this.did, uri)) {
+			void this.#remove(COLLECTIONS.ballot, held);
+		}
+		return true;
+	}
+
+	/**
+	 * Vote in a poll: over this member's ballot there if they have one, so
+	 * changing a vote keeps one record. Always written whole (put, not
+	 * create), so a change made before the first vote has saved cannot fail
+	 * for finding the record already there.
+	 */
+	vote(poll: string, picks: readonly number[]) {
+		const uri = uriOfId(COLLECTIONS.poll, poll);
+		if (!uri) return null;
+		const held = ballotKeys(this.#recs.values(), this.did, uri).at(-1);
+		return this.#fire(make.ballot(poll, picks, Date.now(), held), true);
+	}
+
+	/** Take back this member's vote in a poll: every ballot of theirs in it. */
+	unvote(poll: string) {
+		const uri = uriOfId(COLLECTIONS.poll, poll);
+		if (!uri) return;
+		for (const rkey of ballotKeys(this.#recs.values(), this.did, uri)) {
+			void this.#remove(COLLECTIONS.ballot, rkey);
+		}
+	}
+
+	comment(poll: string, body: string) {
+		return this.#fire(make.comment(poll, body));
 	}
 
 	/* ── The whiteboard ── */
@@ -527,9 +594,43 @@ export class SharedRooms {
 		this.#placeTimer = setTimeout(() => this.#sayWhere(), 2_000);
 	}
 
+	/**
+	 * Whether others may see where this member is, from their settings.
+	 * Until this is called the rooms say nothing about it. Hidden takes back
+	 * what was said; shown says it at once.
+	 */
+	show(shown: boolean) {
+		if (shown === this.#shown) return;
+		this.#shown = shown;
+		this.#sayWhere();
+	}
+
 	#sayWhere() {
-		if (this.status !== 'live' || document.visibilityState === 'hidden') return;
-		// Presence is best effort: a failed beat is not worth a message.
-		void this.#send(make.presence(this.#place), true, true);
+		if (this.status !== 'live' || this.#shown === null) return;
+		if (!this.#shown) return void this.#unsay();
+		if (document.visibilityState === 'hidden') return;
+		const place = this.#place;
+		// One after another, so that what was said last is what lands last.
+		this.#saying = this.#saying
+			.catch(() => undefined)
+			.then(() => this.#mayShow())
+			.then((may) => {
+				// Hidden while that was being asked, or since: say nothing.
+				if (!may || !this.#shown || this.#closed) return;
+				// Presence is best effort: a failed beat is not worth a message.
+				return this.#send(make.presence(place), true, true);
+			});
+	}
+
+	/**
+	 * Take back what this member said about where they are, once anything on
+	 * its way has landed (so the deletion cannot arrive before it). Nothing
+	 * is sent when there is nothing to take back.
+	 */
+	async #unsay() {
+		await this.#saying.catch(() => undefined);
+		if (this.#closed || this.#shown !== false) return;
+		if (!this.#recs.has(keyOf(this.did, COLLECTIONS.presence, 'self'))) return;
+		await this.#remove(COLLECTIONS.presence, 'self', true);
 	}
 }
