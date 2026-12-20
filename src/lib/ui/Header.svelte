@@ -1037,11 +1037,18 @@
 		}
 	}
 
-	/* What is in it follows the unrolling in turn: the first eight things, and the rest with the eighth. */
+	/*
+	 * What is in it follows the unrolling in turn: the first eight things, and
+	 * the rest with the eighth. Each is held back before its turn and let go
+	 * once it has come in. One held after it had come in would be a layer of
+	 * its own for as long as the box was open, drawn over whatever hangs out
+	 * of the things before it: the handle suggestions under the sign-in
+	 * field, covered by the Appearance row under them.
+	 */
 	.pop:not(.go):popover-open > :global(*),
 	.go:popover-open .dest,
 	.go:popover-open h3 {
-		animation: row-in var(--motion-quick) var(--ease-soft) both;
+		animation: row-in var(--motion-quick) var(--ease-soft) backwards;
 		animation-delay: calc(50ms + min(var(--i, 0), 8) * 22ms);
 	}
 
