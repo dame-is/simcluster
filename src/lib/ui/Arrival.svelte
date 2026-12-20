@@ -14,12 +14,24 @@
 	import { ROOMS } from '#lib/rooms.ts';
 	import { INVITED_TIERS, SITE_NAME } from '#lib/site.ts';
 	import BusyButton from './BusyButton.svelte';
+	import { kept } from './kept.svelte.ts';
 	import Logo from './Logo.svelte';
+	import { still } from './motion.ts';
+	import Welcome, { type Inset } from './Welcome.svelte';
 
 	/**
 	 * Where someone stands with the group, told once: as they come back from
 	 * signing in, and when an invitation waits for someone already signed in.
 	 * Which screen, and when, is src/lib/atproto/arrival.ts.
+	 *
+	 * Someone who has just joined is not told in a box. The box opens out to
+	 * fill the window, their badge is handed to them there, and they are
+	 * asked in (src/lib/ui/Welcome.svelte). That happens wherever they joined
+	 * from: this screen, a locked room, the Group page.
+	 *
+	 * The box drops in as the veil comes up, and goes back up when it is put
+	 * away (`dialog.drop` in src/motion.css), saying what it said until it has
+	 * gone. The welcome has its own way in and out, and is not dropped.
 	 */
 
 	const uid = $props.id();
@@ -47,8 +59,10 @@
 
 	let dialog = $state<HTMLDialogElement>();
 	let showing = $state(false);
-	/** Whether they joined or confirmed from here. */
-	let joined = $state(false);
+	/** The welcome, while it is the screen: asked to see them in when the dialog is asked to close. */
+	let welcome = $state<Welcome>();
+	/** Where the box stood as the welcome took its place, for the welcome to open out of. */
+	let from = $state.raw<Inset | null>(null);
 	/** Their account in the saved list the Directory reads: null when it is not there, undefined until read. */
 	let listed = $state<Member | null | undefined>(undefined);
 	let listedFor: string | null = null;
@@ -61,9 +75,24 @@
 			invites: group.invites,
 			policy: group.face?.joinPolicy,
 			tier: listed === undefined ? undefined : (listed?.tier ?? null),
-			joined
+			joined: group.joined
 		})
 	);
+	const welcoming = $derived(showing && now.kind === 'joined');
+	/**
+	 * What the box tells, while it is up and for the moment it takes to go:
+	 * put away because there was nothing left to say (they signed out, say),
+	 * it would otherwise empty as it went.
+	 */
+	const said = kept(() => (showing && now.kind !== 'joined' ? now : null));
+	const told = $derived(said.current);
+	/**
+	 * Whether the dialog is dressed as the welcome, kept on while it closes.
+	 * Closing it ends the welcome in the same moment, and a dialog that lost
+	 * the welcome's dress before the browser drew it closing would go as the
+	 * box goes, an empty box rising away, rather than at once.
+	 */
+	const dressed = kept(() => welcoming || null);
 
 	const groupName = $derived(group.face?.displayName ?? SITE_NAME);
 	// Your own picture, whatever your profile asks of signed-out apps: this is you, signed in.
@@ -76,7 +105,7 @@
 			? `${roomNames.slice(0, -1).join(', ')} and ${roomNames.at(-1)}`
 			: roomNames[0];
 	const firstInvited = $derived(
-		now.kind === 'outsider' && !!now.tier && INVITED_TIERS.includes(now.tier)
+		told?.kind === 'outsider' && !!told.tier && INVITED_TIERS.includes(told.tier)
 	);
 
 	// For someone signed in who is not a member, read the saved list, to know whether they carry a label.
@@ -87,7 +116,6 @@
 			if (did !== listedFor) {
 				listedFor = did;
 				listed = undefined;
-				joined = false;
 			}
 			if (!did || !outsider || listed !== undefined) return;
 			loadDirectory().then(
@@ -128,38 +156,61 @@
 		});
 	});
 
+	// Before the welcome takes the box's place, note where the box stands in the window.
+	let was: string | null = null;
+	$effect.pre(() => {
+		const kind = now.kind;
+		untrack(() => {
+			if (kind === 'joined' && was !== 'joined') {
+				const box = showing && dialog?.open ? dialog.getBoundingClientRect() : null;
+				from =
+					box && box.width > 0
+						? {
+								top: Math.max(0, box.top),
+								right: Math.max(0, document.documentElement.clientWidth - box.right),
+								bottom: Math.max(0, window.innerHeight - box.bottom),
+								left: Math.max(0, box.left)
+							}
+						: null;
+			}
+			was = kind;
+		});
+	});
+
 	function closed() {
 		if (shownKey) markSeen(shownKey);
 		shownKey = null;
 		showing = false;
+		// They have been welcomed: it is not told twice.
+		group.joined = false;
+		from = null;
 	}
 
 	const close = () => dialog?.close();
-
-	function accept() {
-		joined = true;
-		void group.join();
-	}
-
-	function confirm() {
-		joined = true;
-		void group.confirm();
-	}
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <dialog
-	class="arrival"
+	class="arrival drop"
 	bind:this={dialog}
+	data-welcome={dressed.current ? '' : undefined}
 	aria-labelledby="{uid}-title"
 	onclose={closed}
+	oncancel={(event) => {
+		// Escape, from the welcome, is going in: the doors part before the screen is put away.
+		if (!welcoming || !welcome || still()) return;
+		event.preventDefault();
+		welcome.enter();
+	}}
 	onclick={(event) => {
 		// A press on the backdrop puts it away.
 		if (event.target === dialog) close();
 	}}
 >
-	{#if showing}
-		<div class="body" data-kind={now.kind}>
+	{#if welcoming}
+		<Welcome bind:this={welcome} titleId="{uid}-title" {groupName} {from} onenter={close} />
+	{:else if told}
+		<div class="body" data-kind={told.kind}>
 			<div class="faces" aria-hidden="true">
 				{#if account.did}
 					<Avatar did={account.did} name={account.name} src={me?.avatar} size={44} />
@@ -168,10 +219,10 @@
 				<span class="mark"><Logo /></span>
 			</div>
 
-			{#if now.kind === 'invited'}
+			{#if told.kind === 'invited'}
 				<h2 id="{uid}-title" class="display">You’re invited</h2>
 				<p>{groupName} has invited you to join.</p>
-				{#if now.invite.message}<blockquote>{now.invite.message}</blockquote>{/if}
+				{#if told.invite.message}<blockquote>{told.invite.message}</blockquote>{/if}
 				<p class="small muted">
 					Joining opens the {membersRooms} to you. It also puts a short confirmation in your own account,
 					saying you accepted. You can leave whenever you like, from the group page.
@@ -182,23 +233,13 @@
 						doing="Joining"
 						busy={group.busy}
 						data-kind="primary"
-						onclick={accept}
+						onclick={() => group.join()}
 					/>
 					<button class="btn" data-kind="quiet" disabled={group.busy} onclick={close}>
 						Not now
 					</button>
 				</div>
-			{:else if now.kind === 'joined'}
-				<h2 id="{uid}-title" class="display">You’re in</h2>
-				<p>
-					Welcome to {groupName}. What you write in the rooms is kept in your own account, and only
-					members can read it.
-				</p>
-				<div class="row">
-					<button class="btn" data-kind="primary" onclick={close}>Come in</button>
-					<a class="btn" href={resolve('/chat')} onclick={close}>Say hello in the chat</a>
-				</div>
-			{:else if now.kind === 'confirm'}
+			{:else if told.kind === 'confirm'}
 				<h2 id="{uid}-title" class="display">One more step</h2>
 				<p>
 					{groupName} has made you a member, and the rooms are open to you. Confirm it, and a short note
@@ -210,33 +251,33 @@
 						doing="Confirming"
 						busy={group.busy}
 						data-kind="primary"
-						onclick={confirm}
+						onclick={() => group.confirm()}
 					/>
 					<button class="btn" data-kind="quiet" disabled={group.busy} onclick={close}>Later</button>
 				</div>
-			{:else if now.kind === 'waiting'}
+			{:else if told.kind === 'waiting'}
 				<h2 id="{uid}-title" class="display">Your request is waiting</h2>
 				<p>
 					You asked to join {groupName}
-					{timeAgo(Date.parse(now.since), clock.now)}. The rooms open to you once the group lets you
-					in.
+					{timeAgo(Date.parse(told.since), clock.now)}. The rooms open to you once the group lets
+					you in.
 				</p>
 				<div class="row">
 					<button class="btn" data-kind="primary" onclick={close}>OK</button>
 					<a class="btn" data-kind="quiet" href={resolve('/group')} onclick={close}>The group</a>
 				</div>
-			{:else if now.kind === 'outsider'}
-				{#if now.policy === 'invite' && firstInvited}
+			{:else if told.kind === 'outsider'}
+				{#if told.policy === 'invite' && firstInvited}
 					<h2 id="{uid}-title" class="display">Your invitation hasn’t arrived yet</h2>
 					<p>
-						You’re in the Directory with the {now.tier} label, and the first invitations to {groupName}
+						You’re in the Directory with the {told.tier} label, and the first invitations to {groupName}
 						are going to every account labelled {tiers}. Yours isn’t here yet. When it is, it will
 						show up the next time you open the site.
 					</p>
 					<p class="small muted">
 						Until then, the Feed, the Map, the Directory and Landmarks are open to everyone.
 					</p>
-				{:else if now.policy === 'invite'}
+				{:else if told.policy === 'invite'}
 					<h2 id="{uid}-title" class="display">You’re not a member yet</h2>
 					<p>
 						{groupName} takes members by invitation. The first invitations are going to the accounts labelled
@@ -247,10 +288,10 @@
 						The Feed, the Map, the Directory and Landmarks are open to everyone, and the About page
 						says how people become part of the simcluster.
 					</p>
-				{:else if now.policy === 'open'}
+				{:else if told.policy === 'open'}
 					<h2 id="{uid}-title" class="display">You’re not a member yet</h2>
 					<p>Anyone can join {groupName}, and you’ll be in straight away.</p>
-				{:else if now.policy === 'approval'}
+				{:else if told.policy === 'approval'}
 					<h2 id="{uid}-title" class="display">You’re not a member yet</h2>
 					<p>
 						Ask to join {groupName}, and the group will decide. You can add a note for them on the
@@ -261,18 +302,18 @@
 					<p>The group page says how {groupName} takes members.</p>
 				{/if}
 				<div class="row">
-					{#if now.policy === 'open'}
+					{#if told.policy === 'open'}
 						<BusyButton
 							label="Join the group"
 							doing="Joining"
 							busy={group.busy}
 							data-kind="primary"
-							onclick={accept}
+							onclick={() => group.join()}
 						/>
 						<button class="btn" data-kind="quiet" onclick={close}>Not now</button>
-					{:else if now.policy === 'approval' || !now.policy}
+					{:else if told.policy === 'approval' || !told.policy}
 						<a class="btn" data-kind="primary" href={resolve('/group')} onclick={close}>
-							{now.policy ? 'Ask to join' : 'The group'}
+							{told.policy ? 'Ask to join' : 'The group'}
 						</a>
 						<button class="btn" data-kind="quiet" onclick={close}>Not now</button>
 					{:else}
@@ -300,9 +341,9 @@
 						</button>
 					{/if}
 				</div>
-			{:else if now.kind === 'unknown'}
+			{:else if told.kind === 'unknown'}
 				<h2 id="{uid}-title" class="display">We couldn’t check your membership</h2>
-				<p>{now.error}</p>
+				<p>{told.error}</p>
 				<div class="row">
 					<button
 						class="btn"
@@ -316,7 +357,7 @@
 				</div>
 			{/if}
 
-			{#if group.error && now.kind !== 'unknown'}
+			{#if group.error && told.kind !== 'unknown'}
 				<p class="small error" role="alert">{group.error}</p>
 			{/if}
 		</div>
@@ -341,6 +382,34 @@
 		backdrop-filter: blur(2px);
 	}
 
+	/*
+	 * The welcome is not a box: the dialog is the whole window, and what
+	 * fills it is the welcome's own paper (src/lib/ui/Welcome.svelte). The
+	 * page is not dimmed behind it, because when that paper parts the page is
+	 * what is seen, as it is.
+	 */
+	.arrival[data-welcome] {
+		inset: 0;
+		width: 100%;
+		max-width: none;
+		height: 100dvh;
+		max-height: none;
+		margin: 0;
+		overflow: hidden;
+		background: none;
+		border: 0;
+		border-radius: 0;
+		box-shadow: none;
+		/* The welcome opens and parts on its own, and once parted it is simply gone. */
+		transition: none;
+	}
+
+	/* The veil clears as the box opens out, so the page is there when the welcome parts. */
+	.arrival[data-welcome]::backdrop {
+		opacity: 0;
+		transition: opacity var(--motion-travel) var(--ease-soft);
+	}
+
 	.body {
 		display: grid;
 		gap: 14px;
@@ -358,11 +427,6 @@
 	.tie {
 		flex: 0 0 48px;
 		border-top: 2px dashed var(--border-strong);
-	}
-
-	[data-kind='joined'] .tie {
-		border-top-style: solid;
-		border-top-color: var(--text-primary);
 	}
 
 	[data-kind='outsider'] .tie,

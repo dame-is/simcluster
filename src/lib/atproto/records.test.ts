@@ -94,6 +94,9 @@ describe('make', () => {
 		expect(make.score('numbers', 101, NOW)).toBeNull();
 		expect(make.score('targets', 456.7, NOW)?.record.value).toBe(457);
 		expect(make.score('targets', 10_001, NOW)).toBeNull();
+		expect(make.score('typing', 87.6, NOW)?.record.value).toBe(88);
+		expect(make.score('typing', 0.4, NOW)).toBeNull();
+		expect(make.score('typing', 401, NOW)).toBeNull();
 	});
 });
 
@@ -118,6 +121,85 @@ describe('toDb', () => {
 		const db = toDb([thread, reply, stray], names, NOW);
 		expect(db.threads).toHaveLength(1);
 		expect(db.replies.filter((r) => r.thread === threadId).map((r) => r.body)).toEqual(['Hi Ada']);
+	});
+
+	describe('replies to replies', () => {
+		const thread = rec(ADA, make.thread('Hello', 'Body', NOW - 9000));
+		const threadId = idOf(ADA, thread.rkey);
+		const first = rec(BO, make.reply(threadId, 'Hi Ada', NOW - 8000));
+		const firstId = idOf(BO, first.rkey);
+
+		it('writes the reply answered as a space URI, and reads it back as its id', () => {
+			const write = make.reply(threadId, 'Hi Bo', NOW - 7000, firstId);
+			expect(write?.record.parent).toBe(uriOf(BO, COLLECTIONS.reply, first.rkey));
+			const db = toDb([thread, first, rec(ADA, write)], names, NOW);
+			expect(db.replies.map((r) => [r.body, r.parent])).toEqual([
+				['Hi Ada', null],
+				['Hi Bo', firstId]
+			]);
+		});
+
+		it('writes no parent for a reply to the thread, and refuses a parent that is not an id', () => {
+			expect(make.reply(threadId, 'Hi', NOW)?.record).not.toHaveProperty('parent');
+			expect(make.reply(threadId, 'Hi', NOW, 'no-slash')).toBeNull();
+		});
+
+		it('keeps naming a parent that is gone, so the replies under it stay together', () => {
+			const orphan = rec(ADA, make.reply(threadId, 'Still here', NOW - 7000, idOf(BO, 'gone')));
+			const db = toDb([thread, orphan], names, NOW);
+			expect(db.replies[0].parent).toBe(idOf(BO, 'gone'));
+		});
+
+		it('keeps naming a parent the group took down', () => {
+			const answer = rec(ADA, make.reply(threadId, 'Answer', NOW - 7000, firstId));
+			const label: Rec = {
+				repo: GROUP.did,
+				collection: 'com.atproto.label.record',
+				rkey: 'l1',
+				value: {
+					$type: 'com.atproto.label.record',
+					uri: uriOf(BO, COLLECTIONS.reply, first.rkey),
+					val: '!takedown'
+				}
+			};
+			const db = toDb([thread, first, answer, label], names, NOW);
+			expect(db.replies.map((r) => [r.body, r.parent])).toEqual([['Answer', firstId]]);
+		});
+
+		it('answers the thread instead when the parent is in another thread, or is a poll comment', () => {
+			const other = rec(BO, make.thread('Other', 'Elsewhere', NOW - 9000));
+			const there = rec(BO, make.reply(idOf(BO, other.rkey), 'There', NOW - 8000));
+			const poll = rec(BO, make.poll('Tea?', ['Yes', 'No'], 'voters', null, NOW - 9000));
+			const comment = rec(BO, make.comment(idOf(BO, poll.rkey), 'Tea', NOW - 8000));
+			const across = rec(ADA, make.reply(threadId, 'Across', NOW - 7000, idOf(BO, there.rkey)));
+			const atPoll = rec(ADA, make.reply(threadId, 'Poll', NOW - 6000, idOf(BO, comment.rkey)));
+			const db = toDb([thread, other, there, poll, comment, across, atPoll], names, NOW);
+			const parentOf = (body: string) => db.replies.find((r) => r.body === body)?.parent;
+			expect(parentOf('Across')).toBeNull();
+			expect(parentOf('Poll')).toBeNull();
+		});
+
+		it('answers the thread instead when a reply names itself, or names something not a reply', () => {
+			const self: Rec = {
+				repo: ADA,
+				collection: COLLECTIONS.reply,
+				rkey: '3selfselfself2',
+				value: {
+					$type: COLLECTIONS.reply,
+					thread: uriOf(ADA, COLLECTIONS.thread, thread.rkey),
+					parent: uriOf(ADA, COLLECTIONS.reply, '3selfselfself2'),
+					body: 'Me',
+					createdAt: iso(NOW - 5000)
+				}
+			};
+			const odd = rec(ADA, make.reply(threadId, 'Odd', NOW - 4000));
+			(odd.value as Record<string, unknown>).parent = uriOf(ADA, COLLECTIONS.thread, thread.rkey);
+			const db = toDb([thread, self, odd], names, NOW);
+			expect(db.replies.map((r) => [r.body, r.parent])).toEqual([
+				['Me', null],
+				['Odd', null]
+			]);
+		});
 	});
 
 	it('counts one vote a person an experiment', () => {
@@ -192,6 +274,7 @@ describe('toDb', () => {
 		const seconds = rec(ADA, make.score('seconds', 48, NOW));
 		const numbers = rec(BO, make.score('numbers', 9, NOW));
 		const targets = rec(ADA, make.score('targets', 431, NOW));
+		const typing = rec(BO, make.score('typing', 72, NOW));
 		const raw = (game: string, value: number): Rec => ({
 			repo: BO,
 			collection: COLLECTIONS.score,
@@ -206,8 +289,10 @@ describe('toDb', () => {
 				seconds,
 				numbers,
 				targets,
+				typing,
 				raw('numbers', 500),
 				raw('targets', 0),
+				raw('typing', 900),
 				raw('pinball', 10)
 			],
 			names,
@@ -219,7 +304,8 @@ describe('toDb', () => {
 			['numbers', 9],
 			['reaction', 240],
 			['seconds', 48],
-			['targets', 431]
+			['targets', 431],
+			['typing', 72]
 		]);
 	});
 
