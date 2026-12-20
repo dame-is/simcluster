@@ -109,7 +109,11 @@
 <LinkPicker />
 
 <style>
-	/* Each page leaves its own room for the dock: the floor and the rooms' paper run on under it. */
+	/*
+	 * What is left of the window under the strip the site's tools stand in.
+	 * Home's canvas and the rooms' paper pull themselves up under that strip,
+	 * and each page leaves its own room for a phone's dock.
+	 */
 	main {
 		min-height: calc(100dvh - var(--bar-h));
 		outline: none;

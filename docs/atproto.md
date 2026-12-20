@@ -7,8 +7,8 @@ How signing in, the group and the shared rooms work, and what an admin has to se
 - **Sign-in** is atproto OAuth, run entirely in the browser. People sign in with their own handle at their own server. The site has no server of its own and never sees a password.
 - **The group** is `simcluster.canopy.site` (`did:plc:abqp36iodrdpajuied3h3spq`), an [Atmosphere Group](https://atmospheregroups.org/spec/) hosted by canopy.site. The `/group` page shows its profile and rules, and lets a signed-in person accept an invitation, ask to join (if the group allows it), confirm their membership, or leave.
 - **The rooms** (chat, forum, Lab, arcade scores, icebreaker answers, the whiteboard, and presence) are records in one space of the group: `at:space/did:plc:abqp36iodrdpajuied3h3spq/net.simcluster.rooms/self`. Each member's records live in their own repo, on their own server; the group's host decides who can read the space and who is in its writer set.
-- **Only members get into the rooms that keep things.** Signed out, the chat, forum, Lab, arcade, icebreakers and whiteboard show as locked: on the floor, in the header, and on each room's own page, each with a way to sign in. Signed in but not a member, they point to the group page to join or accept an invitation. A member gets into them once the rooms space exists. The lock is real: the group's host refuses to let anyone but members read the space. There is no demo or practice mode.
-- **Posting to Bluesky.** A signed-in person can write a Bluesky post or thread from the bar's Post button, with pictures, a link card or an embedded post, feed, list or starter pack. The site can also open the composer to reply to a post, quote one, or edit one of the person's own, and it can delete posts. Everything goes into their own account, like a post written in any other app. The permission is a box on the sign-in screen that they can untick; if they do, the composer asks the first time they post. See [Posting to Bluesky](#posting-to-bluesky).
+- **Only members get into the rooms that keep things.** Signed out, the chat, forum, Lab, arcade, icebreakers and whiteboard show as locked: on Home, in the list of places, and on each room's own page, each with a way to sign in. Signed in but not a member, they point to the group page to join or accept an invitation. A member gets into them once the rooms space exists. The lock is real: the group's host refuses to let anyone but members read the space. There is no demo or practice mode.
+- **Posting to Bluesky.** A signed-in person can write a Bluesky post or thread from the Post button among the site's tools, with pictures, a link card or an embedded post, feed, list or starter pack. The site can also open the composer to reply to a post, quote one, or edit one of the person's own, and it can delete posts. Everything goes into their own account, like a post written in any other app. The permission is a box on the sign-in screen that they can untick; if they do, the composer asks the first time they post. See [Posting to Bluesky](#posting-to-bluesky).
 - **The Feed, the Map, the Directory and Landmarks are open to anyone.** They are drawn from public data (`static/graph/`, `static/landmarks/`, the posts the Directory's accounts are making (`docs/feed.md`), and what Bluesky and the landmarks' own bots publish), not from the group's space, so there is nothing in them to keep from visitors. They are listed in `OPEN_ROOMS` in `src/lib/rooms.ts`. Who is around (presence) is kept in the space, so visitors don't see it, even in these rooms. A member can hide where they are from the other members on the Settings page.
 - **Settings** (whether other members see where you are, light or dark, the palette, and where Bluesky links open) are kept in the browser, and for someone signed in also in a personal space in their own account, so every device they sign in on shares them. See [Settings](#settings).
 - **Following and blocking.** Anyone signed in, member or not, can follow, unfollow, block and unblock accounts on Bluesky from the Directory, from each account's page, and from the Map's panel for an account, and sees how they and that account stand: who follows whom, any block, and who they follow that follows the account too. See [Following and blocking](#following-and-blocking).
@@ -138,7 +138,7 @@ Coming back from signing in, the site asks the group host where the person stand
 
 The two rows about a label are for an invite-only group, as this one is now; the row after them is for a group open to all, or one that approves who joins, as its profile gives the policy. Only in an invite-only group does the screen need to know whether the person carries a label, and only then does it read the saved list, in the browser.
 
-Someone already signed in when they open the site (the session this browser keeps) sees the screen only for what waits on them: an invitation, or a membership to confirm. Putting it away is remembered in this browser (`simcluster:seen` in localStorage), so it comes back for a new invitation, or the next time they sign in, and not on every visit. The invitation stays on offer elsewhere: a locked room shows it with Accept and join, the floor's panel and the account menu point to it, and the Group page has it with Turn it down.
+Someone already signed in when they open the site (the session this browser keeps) sees the screen only for what waits on them: an invitation, or a membership to confirm. Putting it away is remembered in this browser (`simcluster:seen` in localStorage), so it comes back for a new invitation, or the next time they sign in, and not on every visit. The invitation stays on offer elsewhere: a locked room shows it with Accept and join, the note in the corner of Home and the account menu point to it, and the Group page has it with Turn it down.
 
 Two things about the host that this relies on, read in the reference group host's code (`group_join.rs` and `group_invites.rs`, as of 9 December 2026; canopy.site may run a later version):
 
@@ -202,13 +202,13 @@ For a sense of cost, the reference PDS allows 5,000 points of space writes an ho
 
 Under "Who sees where you are" on the Settings page, a member can choose Hidden instead of Shown. Then:
 
-- The tab writes no `presence` record, and deletes the one already there, from this visit or an earlier one. Other members see them leave the floor at their next poll.
+- The tab writes no `presence` record, and deletes the one already there, from this visit or an earlier one. Other members stop seeing their disc at their next poll.
 - Until the tab knows the choice, it writes nothing at all: not when the page opens, and not after signing in. It knows once it has read their settings space (below), or if this browser remembers the answer for that account from an earlier visit (`simcluster:presence:<did>` in `localStorage`).
 - Before each presence write, the tab reads the settings space again if it last read it more than 30 seconds ago, so hiding on one device stops the others. A tab elsewhere that read the settings just before the change can write once more in that half minute. Each tab that knows the choice deletes the record on its next 90-second beat if it finds one, so a stray write does not last.
 - They still see who else is around. Hiding is not traded for anything.
 - It hides which room they are in, and nothing else. Their chat lines, threads, strokes and notes still carry their name, and the group's member list still lists them.
 
-On their own screen, their disc stays on the floor with a dashed outline and reads "you, hidden", so they can tell.
+On their own screen, their disc stays on Home with a dashed outline and reads "you, hidden", so they can tell.
 
 ### The whiteboard
 
@@ -289,7 +289,7 @@ As of December 2026 the lexicon is only on the `testing` branch of [atpota-to/at
 `/settings` is a page of its own. It is in the list of places, and linked from the appearance popover ("All settings") and from the account menu. It has four parts:
 
 - **Who sees where you are**, for members: Shown or Hidden ([above](#hiding-where-you-are)). It can't be changed until the tab knows the current choice. Someone who isn't a member is told what it will do once they are.
-- **Appearance**: system, light or dark, and the palette, with the same controls as the bar.
+- **Appearance**: system, light or dark, and the palette, with the same controls as the Appearance button among the site's tools.
 - **Bluesky links**: the app they open in, with the same list as elsewhere, plus "Ask each time" and, when they have one, their Aturi declaration. Signed in, it also shows what that declaration says, with a button to publish the app picked here ([The Aturi declaration](#the-aturi-declaration)).
 - **Where these are kept**: which of the cases below applies.
 
@@ -326,7 +326,7 @@ Nothing is written for someone who doesn't change anything. The space is made th
 
 ## Posting to Bluesky
 
-The Post button in the bar (signed in only; on a phone, the pencil in the dock) opens `src/lib/bluesky/Composer.svelte` in a dialog. Its code is loaded the first time it opens. The rest of the site can open it for something in particular, by a post's AT URI (`src/lib/bluesky/composer.svelte.ts`):
+The Post button among the site's tools (signed in only; on a phone, the pencil in the dock) opens `src/lib/bluesky/Composer.svelte` in a dialog. Its code is loaded the first time it opens. The rest of the site can open it for something in particular, by a post's AT URI (`src/lib/bluesky/composer.svelte.ts`):
 
 ```ts
 composer.reply(uri); // a reply to that post

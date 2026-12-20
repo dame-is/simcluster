@@ -13,8 +13,9 @@
 	/**
 	 * Someone on the floor as an ID card, the way they come up when their disc
 	 * is pressed: their picture, their name and handle, and where they are
-	 * now. It comes up out of the foot of the panel, as a card drawn from a
-	 * pocket (no movement where less is asked for).
+	 * now. It fills the card that rises beside them (or a phone's sheet), and
+	 * its band, in the colour of the room they are in, runs to that card's
+	 * edges.
 	 *
 	 * From it, their full profile: their page in the Directory, when they are
 	 * in the list it reads, or otherwise their profile in the app this
@@ -46,7 +47,7 @@
 	});
 </script>
 
-<article class="card" style:--c={where?.color ?? 'var(--border-strong)'} aria-labelledby={titleId}>
+<article class="id" style:--c={where?.color ?? 'var(--border-strong)'} aria-labelledby={titleId}>
 	<header class="band">
 		<p class="issuer mono">
 			<span>simcluster</span>
@@ -89,7 +90,8 @@
 	{#if person.you}
 		<p class="note small">
 			{#if person.hidden}
-				Only you see this. You’ve hidden where you are, so other members don’t see you on the floor.
+				Only you see this. You’ve hidden where you are, so other members don’t see you anywhere on
+				Home.
 			{:else}
 				Other members see your disc wherever you are.
 			{/if}
@@ -113,33 +115,10 @@
 </article>
 
 <style>
-	.card {
+	/* What holds it has the border and the padding: the band reaches out over that padding to its edges. */
+	.id {
 		display: grid;
-		overflow: hidden;
-		background: var(--bg-elevated);
-		border: var(--edge) solid var(--border-strong);
-		border-top: 5px solid var(--c);
-		border-radius: var(--radius-card);
-		transform-origin: 50% 100%;
-		animation: draw var(--motion-travel) var(--ease-soft) both;
-	}
-
-	/* Drawn up out of a pocket: from a little below, tipped, and a touch small. */
-	@keyframes draw {
-		from {
-			opacity: 0;
-			transform: translateY(28px) rotate(-2deg) scale(0.94);
-		}
-		to {
-			opacity: 1;
-			transform: none;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.card {
-			animation: none;
-		}
+		margin: calc(var(--says-top, 16px) * -1) -16px -16px;
 	}
 
 	.band {
@@ -148,6 +127,7 @@
 		align-items: center;
 		justify-content: space-between;
 		padding: 6px 8px 6px 16px;
+		border-top: 5px solid var(--c);
 		border-bottom: var(--edge) solid var(--border-subtle);
 	}
 

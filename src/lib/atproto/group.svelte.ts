@@ -165,6 +165,13 @@ class Group {
 		return !!this.standing?.member;
 	}
 
+	/** What a member is told they are to the group: "You are a member of simcluster (admin)." */
+	get memberLine(): string {
+		const roles = this.standing?.roles.filter((role) => role !== 'member') ?? [];
+		const name = this.face?.displayName ?? 'the group';
+		return `You are a member of ${name}${roles.length ? ` (${roles.join(', ')})` : ''}.`;
+	}
+
 	/** Read the group's public face. Works signed out. */
 	async loadFace() {
 		try {

@@ -80,23 +80,21 @@ describe('heading', () => {
 	const lab = roomById('lab')!;
 
 	it('is one step long', () => {
-		for (const arrangement of ['wide', 'tall'] as const) {
-			const { x, y } = heading(chat, lab, arrangement);
-			expect(Math.hypot(x, y)).toBeCloseTo(1);
-		}
+		const { x, y } = heading(chat, lab);
+		expect(Math.hypot(x, y)).toBeCloseTo(1);
 	});
 
 	it('points the other way coming back', () => {
-		const there = heading(chat, lab, 'wide');
-		const back = heading(lab, chat, 'wide');
+		const there = heading(chat, lab);
+		const back = heading(lab, chat);
 		expect(back.x).toBeCloseTo(-there.x);
 		expect(back.y).toBeCloseTo(-there.y);
 	});
 
 	it('points from the one room’s middle to the other’s', () => {
-		const a = chat.wide;
-		const b = lab.wide;
-		const { x, y } = heading(chat, lab, 'wide');
+		const a = chat.cells;
+		const b = lab.cells;
+		const { x, y } = heading(chat, lab);
 		expect(Math.sign(x)).toBe(Math.sign(b.x + b.w / 2 - (a.x + a.w / 2)));
 		expect(Math.sign(y)).toBe(Math.sign(b.y + b.h / 2 - (a.y + a.h / 2)));
 	});

@@ -64,14 +64,17 @@
 	--mono-scale: 0.78;
 
 	/*
-	 * The site's bar (src/lib/ui/Header.svelte), and how much of the window it
-	 * takes. In a wide window it runs along the top: --bar-h. On a phone it is
-	 * a dock that floats over the foot of the page: --dock-space is what a
-	 * page leaves clear for it at the bottom, and --inset-top what a status
-	 * bar or a notch takes at the top once the site is on a home screen.
-	 * --chrome-h is both together, for anything sized to what is left.
-	 * --dock-tools is the strip a page's own tools take on the dock, when it
-	 * has put any there (src/lib/ui/DockTools.svelte).
+	 * The site's tools (src/lib/ui/Header.svelte), and how much of the window
+	 * they take. In a wide window they float in the top two corners, in a
+	 * strip that is --bar-h tall and --tool-edge in from the sides. The strip
+	 * has nothing of its own to show, and a page either starts under it or
+	 * pulls itself up to run beneath it. On a phone they are a dock that
+	 * floats over the foot of the page: --dock-space is what a page leaves
+	 * clear for it at the bottom, and --inset-top what a status bar or a
+	 * notch takes at the top once the site is on a home screen. --chrome-h is
+	 * both together, for anything sized to what is left. --dock-tools is the
+	 * strip a page's own tools take on the dock, when it has put any there
+	 * (src/lib/ui/DockTools.svelte).
 	 */
 	--bar-h: 56px;
 	--dock-h: 0px;
@@ -83,6 +86,7 @@
 	--chrome-h: calc(var(--bar-h) + var(--dock-space) + var(--inset-top));
 	--radius-dock: 6px;
 	--page-edge: 24px;
+	--tool-edge: 12px;
 
 	/* What dims the page behind a sheet: the page's own colour, whichever look that is. */
 	--veil: color-mix(in srgb, var(--bg-primary) 70%, transparent);
@@ -130,7 +134,7 @@
 html {
 	-webkit-text-size-adjust: 100%;
 	text-size-adjust: 100%;
-	/* A link to a place on a page stops clear of the bar. */
+	/* A link to a place on a page stops clear of the tools. */
 	scroll-padding-top: calc(var(--bar-h) + var(--inset-top) + 16px);
 	scroll-padding-bottom: var(--dock-space);
 }

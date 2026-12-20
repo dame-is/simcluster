@@ -90,7 +90,7 @@
 			{:else}
 				<p>
 					Nobody sees where you are. The site stops saying which room you’re in, and takes back what
-					it last said. You still see yourself on the floor, faded, with a dashed edge.
+					it last said. You still see yourself on Home, faded, with a dashed edge.
 				</p>
 			{/if}
 			<p class="small muted">

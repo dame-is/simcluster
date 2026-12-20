@@ -41,7 +41,7 @@
 	 * says how each is opened). After posting, it offers to see the post,
 	 * edit it while Bluesky still takes an edit, or delete it.
 	 *
-	 * In a wide window it hangs under the bar; on a phone it hangs from the top
+	 * In a wide window it hangs under the tools; on a phone it hangs from the top
 	 * of the screen, so the keyboard comes up under it.
 	 */
 

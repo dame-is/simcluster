@@ -1,11 +1,10 @@
 /**
- * Whether a side panel is open. The floor's panel and the Map's are each
- * remembered on their own, in this browser. A panel starts open.
+ * Whether a side panel is open, remembered in this browser. The Map's is
+ * the only one there is. A panel starts open.
  *
  * Only a wide window lets a panel be closed: on a phone the Map's panel sits
- * under the map and the floor's is a sheet over the foot of it, and each
- * comes and goes by itself, so the components that use this hide their
- * toggle there and ignore what is kept.
+ * under the map and comes and goes by itself, so the component that uses
+ * this hides its toggle there and ignores what is kept.
  */
 
 const KEY = 'simcluster:panel:';
@@ -39,6 +38,5 @@ class SidePanel {
 }
 
 export const panels = {
-	floor: new SidePanel('floor'),
 	map: new SidePanel('map')
 };

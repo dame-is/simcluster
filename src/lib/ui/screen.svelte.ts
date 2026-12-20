@@ -1,9 +1,10 @@
 /**
- * Whether the window is a phone's: narrow enough that the site's bar is a
- * dock along the bottom and panels are sheets over the page. The same
- * width the stylesheets turn at (760px), for the few things a stylesheet
- * cannot decide: how much of the floor a sheet covers, and whether a panel
- * holds the sign-in box or a button that opens it.
+ * Whether the window is a phone's: narrow enough that the site's tools are
+ * a dock along the bottom and what they open are sheets over the page. The
+ * same width the stylesheets turn at (760px), for the few things a
+ * stylesheet cannot decide: whether what is picked on Home is described in a
+ * card beside it or a sheet over the foot of the screen, and what a page
+ * says where it has less room.
  */
 
 const PHONE = '(max-width: 760px)';
