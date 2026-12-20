@@ -228,10 +228,51 @@ export const DECLARATION = 'to.aturi.client.declaration';
 export const DECLARE_SCOPES: string[] = [`repo:${DECLARATION}?action=create&action=update`];
 
 /**
+ * Announcements: things the site's announcers want everyone who visits to
+ * see, signed in or not (src/lib/notifications). Each is a public record
+ * in its author's own repo, outside any space, so a visitor's browser can
+ * read it from the author's server. The site reads only the accounts listed
+ * here, which is what makes someone an announcer: the group host does not
+ * tell a signed-out visitor who the group's admins are, so the list has to
+ * be written down. Adding someone is a change to this list and a new build.
+ */
+export const ANNOUNCEMENT = `${NS}.announcement` as const;
+
+/** The accounts whose announcements the site shows, by DID. */
+export const ANNOUNCERS: readonly `did:${string}:${string}`[] = [
+	'did:plc:gq4fo3u6tqzzdkjlwzpb23tj' // dame.is
+];
+
+/**
+ * Posting and taking down an announcement, for an announcer. Never part of
+ * signing in: the site asks for it the first time they post one, as it
+ * does for declaring. No updates: a correction is a new announcement.
+ */
+export const ANNOUNCE_SCOPES: string[] = [`repo:${ANNOUNCEMENT}?action=create&action=delete`];
+
+/**
+ * Reading the person's Bluesky notifications, through their server, from
+ * Bluesky's AppView only. Never part of signing in either: the
+ * notifications panel asks for it the first time someone opens its Bluesky
+ * part. The site only reads: it never marks their notifications as seen on
+ * Bluesky (`updateSeen`), so the Bluesky app's own count is untouched.
+ */
+export const NOTIFY_METHOD = 'app.bsky.notification.listNotifications';
+export const NOTIFY_SCOPES: string[] = [
+	`rpc:${NOTIFY_METHOD}?aud=${encodeURIComponent(APPVIEW_AUDIENCE)}`
+];
+
+/**
  * Everything the site may ask for, as its client metadata declares it. A
  * sign-in may ask for less than this, never for more.
  */
-export const ALL_SCOPE = [...SCOPES, ...POST_SCOPES, ...DECLARE_SCOPES].join(' ');
+export const ALL_SCOPE = [
+	...SCOPES,
+	...POST_SCOPES,
+	...DECLARE_SCOPES,
+	...ANNOUNCE_SCOPES,
+	...NOTIFY_SCOPES
+].join(' ');
 
 /** The places a person can be, as presence records name them. */
 export const PLACES = ['floor', ...ROOMS.map((room) => room.id)] as const;

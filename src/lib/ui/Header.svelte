@@ -11,6 +11,8 @@
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { promptOfDay } from '#lib/data/prompts.ts';
 	import { store } from '#lib/data/store.svelte.ts';
+	import NoteList from '#lib/notifications/NoteList.svelte';
+	import { notifications } from '#lib/notifications/notifications.svelte.ts';
 	import { HOME_NAME, PAGES, placeFor } from '#lib/place.ts';
 	import { ROOMS, subColor, subroomsOf } from '#lib/rooms.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
@@ -43,8 +45,9 @@
 	 * type into. On Home the mark is in the middle of the rooms and does the
 	 * same. Ctrl or ⌘ with K opens it from anywhere.
 	 *
-	 * The corner on the right is for you: writing a post, how the site looks,
-	 * and who you are signed in as.
+	 * The corner on the right is for you: writing a post, your notifications,
+	 * how the site looks, and who you are signed in as. The bell is there for
+	 * anyone signed in, and for a visitor while there is an announcement.
 	 *
 	 * On a phone the dock also carries the page's own tools, in a strip above
 	 * the way-finding (dock.svelte.ts), so that they are in reach as well.
@@ -86,6 +89,7 @@
 	let go = $state<HTMLElement>();
 	let who = $state<HTMLElement>();
 	let look = $state<HTMLElement>();
+	let notes = $state<HTMLElement>();
 	let placeButton = $state<HTMLElement>();
 
 	// The list of places opens under the button that asked for it.
@@ -95,7 +99,7 @@
 	}
 
 	const shut = () => {
-		for (const pop of [go, who, look]) if (pop?.matches(':popover-open')) pop.hidePopover();
+		for (const pop of [go, who, look, notes]) if (pop?.matches(':popover-open')) pop.hidePopover();
 	};
 	// Going somewhere puts away whatever was open. Arriving at the site is not going somewhere: nothing is open yet.
 	afterNavigate(({ type }) => {
@@ -143,6 +147,22 @@
 			who?.showPopover();
 		});
 	});
+
+	/** The bell: for anyone signed in, and for a visitor only while there is something announced. */
+	const bell = $derived(account.status === 'in' || notifications.announcements.length > 0);
+	const fresh = $derived(notifications.unread);
+
+	/** While the panel is open, what is in it counts as read, and what was new stays marked as new. */
+	let stopWatching: (() => void) | null = null;
+	function notesToggled(event: ToggleEvent) {
+		if (event.newState === 'open') {
+			stopWatching?.();
+			stopWatching = notifications.watch();
+		} else {
+			stopWatching?.();
+			stopWatching = null;
+		}
+	}
 
 	/** ⌘K where the keyboard has a ⌘, Ctrl K where it does not: the overview, from anywhere. */
 	const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -260,6 +280,30 @@
 						/>
 					</svg>
 					<span class="compose-name">Post<span class="sr-only"> to Bluesky</span></span>
+				</button>
+			{/if}
+			{#if bell}
+				<button
+					class="btn bell"
+					data-size="small"
+					type="button"
+					popovertarget="site-notes"
+					title="Notifications"
+					aria-label={fresh ? `Notifications, ${fresh} new` : 'Notifications'}
+					in:fold={{ axis: 'x' }}
+				>
+					<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+						<path
+							d="M4 11.5V7a4 4 0 0 1 8 0v4.5l1 1.2H3zM6.5 14a1.6 1.6 0 0 0 3 0"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.5"
+							stroke-linejoin="round"
+						/>
+					</svg>
+					{#if fresh}
+						<span class="count mono" aria-hidden="true">{fresh > 9 ? '9+' : fresh}</span>
+					{/if}
 				</button>
 			{/if}
 			<button
@@ -483,6 +527,31 @@
 		<loaded.default />
 	{/await}
 {/if}
+
+<div
+	id="site-notes"
+	class="pop notes"
+	popover
+	bind:this={notes}
+	ontoggle={notesToggled}
+	aria-label="Notifications"
+>
+	<div class="notes-head">
+		<p class="pop-title">Notifications</p>
+		<a
+			class="btn"
+			data-size="small"
+			data-kind="quiet"
+			href={resolve('/notifications')}
+			onclick={shut}
+		>
+			All
+		</a>
+	</div>
+	<div class="notes-body" {@attach fades}>
+		<NoteList limit={8} compact onpick={shut} />
+	</div>
+</div>
 
 <div id="site-look" class="pop" popover bind:this={look}>
 	<p class="pop-title">Appearance</p>
@@ -728,6 +797,69 @@
 	.theme {
 		width: 38px;
 		padding: 0;
+	}
+
+	.bell {
+		position: relative;
+		width: 38px;
+		padding: 0;
+	}
+
+	/* How many are new: a small tab on the bell's corner. */
+	.count {
+		position: absolute;
+		top: -6px;
+		right: -6px;
+		display: grid;
+		place-items: center;
+		min-width: 18px;
+		height: 18px;
+		padding: 0 4px;
+		font-size: calc(0.7rem * var(--mono-scale));
+		font-weight: 700;
+		line-height: 1;
+		color: var(--text-on-accent);
+		background: var(--fill-primary);
+		border: 2px solid var(--bg-primary);
+		border-radius: 9px;
+		animation: arrive var(--motion-panel) var(--ease-soft);
+	}
+
+	/*
+	 * The notifications are a longer read than the other panels: wider, and
+	 * they scroll. As with the list of places, the box keeps its edge and its
+	 * shadow, its heading stays put, and the list under it is what scrolls,
+	 * fading at an edge with more past it.
+	 */
+	.notes {
+		width: min(420px, calc(100vw - 2 * var(--tool-edge)));
+		max-height: calc(100dvh - var(--bar-h) - 16px);
+	}
+
+	/* Stronger than the rule that pads every panel, which comes later. */
+	.pop.notes {
+		padding: 0;
+	}
+
+	.pop.notes:popover-open {
+		display: flex;
+		flex-direction: column;
+		gap: 0;
+	}
+
+	.notes-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		padding: 16px 16px 4px;
+	}
+
+	.notes-body {
+		min-height: 0;
+		padding: 8px 16px 16px;
+		overflow-y: auto;
+		overscroll-behavior: contain;
 	}
 
 	/* Signed out, signing in is the one thing to do here. */
@@ -1137,6 +1269,18 @@
 			display: none;
 		}
 
+		.bell {
+			width: 44px;
+			background: none;
+			border-color: transparent;
+		}
+
+		.count {
+			top: 2px;
+			right: 2px;
+			border-color: var(--bg-elevated);
+		}
+
 		.compose {
 			width: 44px;
 			padding: 0;
@@ -1182,7 +1326,7 @@
 			--rolled: inset(100% -24px -24px -24px);
 		}
 
-		.pop:not(.go) {
+		.pop:not(.go, .notes) {
 			overflow-y: auto;
 			overscroll-behavior: contain;
 		}

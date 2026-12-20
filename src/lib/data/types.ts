@@ -26,6 +26,8 @@ export type Experiment = {
 	at: number;
 	/** The ids of the people who upvoted it. */
 	votes: string[];
+	/** When each of them upvoted it, where the rooms know (src/lib/notifications reads this). */
+	voted?: { by: string; at: number }[];
 };
 
 export type GameId = 'circle' | 'reaction';
@@ -68,7 +70,7 @@ export type Poll = {
 	 * poll, any number (at least one) otherwise, in order of preference in a
 	 * ranked poll.
 	 */
-	votes: { by: string; picks: number[] }[];
+	votes: { by: string; picks: number[]; at?: number }[];
 };
 
 /** A comment on a poll. Kept as a reply (net.simcluster.reply) that points at the poll. */

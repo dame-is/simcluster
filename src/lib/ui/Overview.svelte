@@ -128,7 +128,8 @@
 			}
 		}
 		const words: Record<string, string> = {
-			'/about': 'what is the simcluster help how it works'
+			'/about': 'what is the simcluster help how it works',
+			'/notifications': 'announcements bell alerts inbox replies mentions bluesky'
 		};
 		for (const p of PAGES) {
 			list.push({
@@ -314,6 +315,14 @@
 				{#if item.kind === 'home'}
 					<path
 						d="M2.75 2.75h4.5v4.5h-4.5zM8.75 2.75h4.5v4.5h-4.5zM2.75 8.75h4.5v4.5h-4.5zM8.75 8.75h4.5v4.5h-4.5z"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.5"
+						stroke-linejoin="round"
+					/>
+				{:else if item.id === '/notifications'}
+					<path
+						d="M4 11.5V7a4 4 0 0 1 8 0v4.5l1 1.2H3zM6.5 14a1.6 1.6 0 0 0 3 0"
 						fill="none"
 						stroke="currentColor"
 						stroke-width="1.5"

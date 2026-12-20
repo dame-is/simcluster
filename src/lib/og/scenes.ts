@@ -585,6 +585,37 @@ function settings(t: Tone): string {
 	return out;
 }
 
+/**
+ * Notifications: an announcement across the top, then a list, each with
+ * whoever it was and what they did, the newest marked as new.
+ */
+function notifications(t: Tone): string {
+	let out =
+		box(0, 0, SCENE_W, 96, { fill: t.faint, stroke: t.strong, line: 1.5, r: 4 }) +
+		bar(20, 20, 120, 10, t.strong) +
+		bar(20, 44, 410, 11, t.soft) +
+		bar(20, 64, 300, 11, t.soft) +
+		panel(t, 0, 112, SCENE_W, 308);
+	const rows: [number, number, number, boolean][] = [
+		[0, 150, 260, true],
+		[2, 110, 300, true],
+		[1, 170, 220, false],
+		[3, 130, 280, false],
+		[0, 96, 240, false]
+	];
+	rows.forEach(([who, name, text, fresh], i) => {
+		const y = 124 + i * 58;
+		if (fresh) out += box(8, y, SCENE_W - 16, 52, { fill: t.faint, r: 3 });
+		out +=
+			person(t, 40, y + 26, 16, who) +
+			bar(68, y + 12, name, 10, t.strong) +
+			bar(68, y + 30, text, 9, t.soft);
+		if (fresh) out += disc(SCENE_W - 28, y + 26, 5, { fill: t.ink });
+		if (i < rows.length - 1) out += rule(20, y + 55, SCENE_W - 20, y + 55, t.faint, 1);
+	});
+	return out;
+}
+
 /* ---------- The map ---------- */
 
 /**
@@ -689,7 +720,8 @@ const SCENES: Record<Exclude<Scene, 'home' | 'map' | 'account'>, (t: Tone) => st
 	reaction,
 	about,
 	group,
-	settings
+	settings,
+	notifications
 };
 
 /** Whether a card's scene is the map, which is drawn to the size it is given and has no panel of its own. */

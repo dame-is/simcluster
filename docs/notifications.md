@@ -1,0 +1,111 @@
+# Notifications
+
+A bell among the site's tools, beside the theme button, opens a panel of the latest notifications, and the Notifications page (`/notifications`) has all of them. There are three kinds:
+
+- **Announcements**, written on the site by its announcers, for everyone, signed in or not.
+- **The rooms**, for members: what happened in the group's rooms that is about them, and what is new.
+- **Bluesky**, for anyone signed in who allows it: their Bluesky notifications, but only those from accounts in the cluster.
+
+The bell shows for anyone signed in, and for a visitor only while there is an announcement. A number on it counts what is new since the list was last opened.
+
+## Announcements
+
+### Who can post one
+
+An announcer is an account listed in `ANNOUNCERS` in `src/lib/atproto/config.ts`, by DID. For now it has one, @dame.is. Adding someone is an edit to that list and a new build.
+
+The list is needed because a signed-out visitor has no way to ask the group host who the group's admins are, and announcements are meant for visitors too. A group admin who isn't on the list sees, on the Notifications page, that they aren't, with their DID ready to copy into the list.
+
+### The record
+
+An announcement is a public record in the announcer's own repo, collection `net.simcluster.announcement`, keyed by TID (`lexicons/net/simcluster/announcement.json`):
+
+| Field       | What it holds                                                     |
+| ----------- | ----------------------------------------------------------------- |
+| `text`      | up to 600 characters (graphemes) and 3000 bytes                   |
+| `link`      | optional: an `https` address, or a path on the site like `/polls` |
+| `until`     | optional: when it stops showing                                   |
+| `createdAt` | when it was written                                               |
+
+It is not in a space, so anyone can read it. Each visitor's browser finds each announcer's server from their DID document and reads their latest 20 with `com.atproto.repo.listRecords`, when the site opens and every five minutes while the tab is in front. An announcement past its `until` is left out, and so is a link that isn't `https` or a site path. A date in the future is read as now. If an announcer's server can't be reached, what was read from it last time stays up.
+
+Announcements stay pinned above everything else. In the bell's panel, those older than 14 days give way to the rest unless they are new to the person.
+
+### Posting and taking down
+
+An announcer gets a form at the top of the Notifications page: the words, with a count, an optional link, and how long to show it (until they take it down, a day, a week or a month). The draft is kept in the tab's `sessionStorage` until it is posted.
+
+Posting needs one more permission, `ANNOUNCE_SCOPES`: `repo:net.simcluster.announcement?action=create&action=delete`. It is never asked for at sign-in. The first time an announcer posts, the button reads "Allow at <their server>", and pressing it sends them to their server to allow it and back to the page, with the draft still there. Like posting to Bluesky and the Aturi declaration, asking for it keeps every permission already granted.
+
+Under each of their own announcements an announcer has "Take down", which asks once more and then deletes the record. Someone who isn't its author can't take one down, since it is in its author's repo.
+
+## The rooms
+
+Nothing is fetched or written for these. Every member's browser already reads the rooms' records (src/lib/data/store.svelte.ts), so each works out its own notifications from them (`src/lib/notifications/group.ts`).
+
+About you, and counted on the bell:
+
+- replies in your threads, and later replies in threads you replied in
+- comments on your polls, and later comments where you commented
+- votes in your polls, and your poll, or one you voted in, closing, with how it came out
+- upvotes on your Lab projects
+- answers to your icebreaker questions, and the day your question comes up
+- someone beating your best score in an arcade game
+- your handle in the chat
+
+From around the group, listed but not counted: new threads, new polls and new Lab projects by other people.
+
+Only the last 30 days are looked at, and at most 100 are kept. What several people did to one thing on one local day is one notification ("Ada and Bo voted in your poll"), as Bluesky does with likes.
+
+Votes needed a time for this, so the records code now keeps when each vote and Lab upvote was written (`at` on a poll vote, `voted` on an experiment). That changes nothing in the records themselves.
+
+## Bluesky
+
+### What it shows
+
+Likes, reposts, follows, replies, mentions and quotes, from accounts in the Directory (the saved list of 537 accounts) or in the group's member list. Everything else Bluesky has for the person stays in their Bluesky app. Likes and reposts of one post on one day are gathered into one, and so are the day's follows. A reply, mention or quote shows on its own, with its words, and opens in the Feed. A follow opens the account's Directory page, or its Bluesky profile if it isn't in the Directory.
+
+### The permission
+
+Reading them needs `NOTIFY_SCOPES`: `rpc:app.bsky.notification.listNotifications?aud=did:web:api.bsky.app%23bsky_appview`. That is a permission to call one method on Bluesky's AppView through the person's own server, and nothing else. Like the announcing permission, it is never asked for at sign-in. The list offers "Allow at <their server>" to anyone signed in who hasn't allowed it, and the bell's panel has "Not now", remembered in the browser. So nobody already signed in is sent back to sign in again.
+
+### Reading
+
+The browser calls `app.bsky.notification.listNotifications` through the person's server with the `atproto-proxy` header, asking only for the six reasons above. The first read takes up to four pages of 100; after that it reads one page every minute while the tab is in front. It keeps up to 400, from the last 30 days. For likes and reposts it reads the person's own posts that they are about (`app.bsky.feed.getPosts`, 25 at a time), to show a line of each.
+
+The site never calls `app.bsky.notification.updateSeen`, so reading notifications here leaves the unread count in the person's Bluesky app as it was.
+
+If the server answers that the sign-in lacks the permission, or with 401 or 403, the site counts it as not allowed and offers it again.
+
+## What has been read
+
+How far the list has been read is one time: the newest notification shown when the panel or the page was last open. Anything dated after it is new. Opening the panel or the page moves it on, and so does anything that arrives while either is open. What was new when it opened keeps its dot until it is opened again.
+
+It is kept in the browser's `localStorage` (`simcluster:notifications-seen`, and one key per account), and for someone signed in also in their settings space, as `notificationsSeen` on the `net.simcluster.preferences` record ([docs/atproto.md](atproto.md#settings)). So reading on one device clears the bell on the others at their next read of the settings. It only moves forward: when two devices disagree, the later time wins.
+
+## What was and wasn't tried
+
+None of this has been tried with a real account. In particular, these have not been seen against a real server:
+
+- whether a server grants the announcing and Bluesky permissions when asked partway through a session, and what its refusal looks like (the site takes a missing-scope answer, or any 401 or 403, as one)
+- whether Bluesky's AppView honours the `reasons` filter as the lexicon describes; if it doesn't, the site drops the other reasons itself, but fewer of a page's 100 would be from the cluster
+- what an announcer's server answers for `listRecords` on a collection it hasn't seen before
+
+What was tried: unit tests for building notifications from the rooms (`group.test.ts`), for reading announcements and Bluesky's answer (`sources.test.ts`), for the new permissions (`src/lib/atproto/scope.test.ts`) and for keeping `notificationsSeen` (`src/lib/settings/prefs.test.ts`). The bell, the panel and the page were looked at in Chromium, wide and as a phone, light and dark, signed out, with an announcer's DID document and server stood in for. That covered an announcement showing, one past its `until` left out, the count clearing once the panel had been opened and staying clear after a reload, and no bell when nothing is announced. The member view, the Bluesky list and the announcement form have not been seen with real data, since nobody could sign in from where this was built.
+
+## Files
+
+```
+lexicons/net/simcluster/announcement.json   the announcement record
+src/lib/notifications/
+  notes.ts                     what a notification is; counting what is new (pure)
+  group.ts                     notifications from the rooms (pure, tested)
+  announcements.ts             reading and making announcements (pure, tested)
+  bluesky.ts                   reading Bluesky's notifications, narrowed to the cluster (pure, tested)
+  seen.svelte.ts               how far the list has been read, in this browser
+  notifications.svelte.ts      everything together: reading, polling, posting, marking read
+  NoteRow.svelte               one notification
+  NoteList.svelte              the list, as the panel and the page show it
+src/lib/ui/Header.svelte       the bell and its panel
+src/routes/notifications/      the page, and the announcement form
+```
