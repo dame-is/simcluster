@@ -1,0 +1,147 @@
+# The consumer and the simcluster schema
+
+What the consumer in `consumer/` keeps about the cluster, how the site can read it, and what the numbers can and can't tell you. Written December 2026, before any room reads it. The numbers below come from test runs against a local copy of the schema on 20 December 2026, mostly from one day's data, and will drift. `consumer/README.md` has the setup.
+
+## In short
+
+- A program on a server listens to Bluesky's Jetstream for every Bluesky record made, changed or deleted by the cluster's accounts, and writes them to Supabase, in a schema called `simcluster`. Other apps' records are left out unless they are added to its list.
+- Who counts as the cluster comes from the labeler mods.ver.ooo: everyone it labels simcluster or simcluster-friends (536 accounts on 20 December 2026), plus anyone in the Map's saved graph (537). When the labeler adds or removes someone, the consumer records the join or the leave and starts or stops following them.
+- Raw records are kept for 7 days, enough to replay a week on the Map. Follows, unfollows, blocks and unblocks between cluster accounts are kept for good, and so is everything rolled up: activity every five minutes, daily flows between groups, daily records per app, how close each account sits to the cluster, and which outside accounts many members follow.
+- Every table is readable with the project's public key. Only the consumer, with the service role key, can write.
+- Nothing on the site reads it yet. The live Map layer, a pulse indicator and a community dashboard are what it was built for.
+
+## Who is tracked
+
+`simcluster.accounts` has one row per account the consumer follows. `labels` is what the labeler says now; `member` is true when it has either label. `community` and `subgroup` are where the Map draws the account (A, B or C, and A1 to C4), worked out from the saved graph with the Map's own code, so a subgroup called B2 here is the B2 on the Map. An account that joined after the graph was saved has a label but no community until the graph is rebuilt and `seed` is run again; the views call its group `?`.
+
+`simcluster.membership` is the history of joins and leaves: one row each time a label goes on or comes off, at the label's own time where the labeler gives one. On the first run every current member gets a join at the time their label was made. The labeler put its labels on in batches between 18 and 20 December 2026, so those first joins say when the labeler caught up, not when anyone became part of the cluster. The one account in the saved graph with no label gets a leave at the time the consumer first ran.
+
+The consumer asks the labeler for new labels every two minutes and reads all of them again every six hours, in case one was taken off without a negation to say so.
+
+## What is kept
+
+| Table           | One row for                                                                      | Kept                                                         |
+| --------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `events`        | each record a tracked account made, changed or deleted, in a tracked collection  | 7 days; follows and blocks between tracked accounts for good |
+| `graph_records` | each follow or block between tracked accounts, as it stands and as it was        | current, and gone ones for 30 days                           |
+| `activity`      | each five minutes: members active in the 30 minutes before, overall and by group | for good                                                     |
+| `daily_flows`   | each UTC day, kind of interaction and pair of groups                             | for good                                                     |
+| `daily_records` | each UTC day, group and collection                                               | for good                                                     |
+| `closeness`     | each day and tracked account: how tied to the cluster it is                      | for good                                                     |
+| `orbit`         | each day and outside account that at least 50 members follow                     | for good                                                     |
+| `membership`    | each label put on or taken off                                                   | for good                                                     |
+| `outages`       | each stretch the stream could not replay                                         | for good                                                     |
+| `coverage`      | each change to the list of collections kept                                      | for good                                                     |
+| `status`        | one row: the consumer's cursor and heartbeat                                     |                                                              |
+
+Every table and column has a comment in the database saying what it holds; the table editor shows them.
+
+**Events.** `kind` says what a record is: post, reply, quote, repost, like, follow, block, listitem, or other for any other collection in the list (another app's, once one is added). Deletes are unpost, unlike, unfollow and the like; changes are update. `subject` is the account it is about, read from the record itself: whose post was replied to, quoted, reposted or liked, who was followed or blocked. A reply that also quotes a post has the quoted author in `quoted`, and a post's mentions are in `mentions`. A deleted record carries nothing but its key, so a delete's subject comes from what the consumer already knew: the graph for follows and blocks, the stored create for anything from the last 7 days. An unlike of a like older than that has no subject.
+
+**Activity.** Every five minutes, `activity` counts the members who made at least one record of any kind in the 30 minutes before, and `groups` has the same count for each label, community and subgroup, beside how many members are in it. Membership is counted as it is at the moment of the sample.
+
+**Closeness.** Once a day, for every tracked account: how many members it follows, how many follow it, how many of those are mutual, how many it blocks and how many block it, the replies, quotes, mentions, reposts and likes it gave members and got from them in the 7 days before, and how many records it made. Charted over time, this is how far into the cluster or out of it someone is drifting, and it keeps going for accounts that have lost their label.
+
+**Orbit.** Once a day, after reading every member's follows, the outside accounts that at least 50 members follow, with how many do and how many interactions members gave them in the 7 days before. These are the people drawing near. In the test reads on 20 December 2026, about 1,400 outside accounts had 50 or more member followers. A lower threshold keeps far more rows a day: 4,487 accounts at 25, 14,678 at 10. `ORBIT_MIN` sets it.
+
+**Rolled up by group.** `daily_flows` counts interactions between groups per UTC day, where an account's group is its subgroup (A1), its community where it has none, `?` for a member not on the saved graph, and `outside` for an account the consumer doesn't follow. `daily_records` counts records per group and collection per day: what the cluster posts and which apps it uses. These two, `activity`, and the views made from them (`daily_community_flows`, `daily_cluster_flows`, `activity_groups`) never name an account: a public dashboard can show them without singling anyone out.
+
+## Which records
+
+The consumer keeps the collections named in its `COLLECTIONS` setting, which is `app.bsky.*`, every Bluesky record, unless it is changed. A name ending in `.*` covers every collection under it, so adding an app is a matter of adding it to the list, for example `app.bsky.*,fm.teal.*,sh.tangled.repo`, and restarting. Jetstream is asked for those collections only, so other records never reach the server. The list has to include Bluesky's follows and blocks, which the graph is built from.
+
+Each time the list changes, `coverage` gets a row with the new list and the time. Counts on either side of a change aren't comparable: adding an app adds its records to `events` and `daily_records`, and to what counts as being active. A chart can mark the change from `coverage`.
+
+For a sense of what is being left out: in a test with every app kept, the cluster's accounts made 76,110 records in a day, 58,754 of them Bluesky's. Most of the rest were teal.fm's (11,871, a record for each song someone played, 7,905 of them from one account), then Popfeed, Rocksky, Streamplace, Tangled and smaller apps. It made little difference to the pulse: 147 members were active in the half hour to 16:55 UTC counting every app, and 143 counting Bluesky's records alone.
+
+## Views
+
+- `interactions`: every reply, quote, mention, repost, like, follow and block by a tracked account, one row per account it touches, with both sides' label, community and group.
+- `flows`: the same, between tracked accounts only. This is what the Map's replay would draw.
+- `graph_changes`: follows, unfollows, blocks and unblocks between tracked accounts, newest first.
+- `daily_community_flows` and `daily_cluster_flows`: `daily_flows` summed to communities, and to the two labels.
+- `activity_groups`: `activity` with its groups spread out, one row per sample and group.
+
+## Reading it from the site
+
+The site needs the project URL and its public (anon or publishable) key, which are safe in the browser. Every request names the schema in a header: `Accept-Profile: simcluster` for reads, `Content-Profile: simcluster` for calling a function. Supabase returns at most 1,000 rows per request by default, so longer reads go in pages with `limit` and `offset`, or narrower filters.
+
+The last week of activity:
+
+```
+GET https://<project>.supabase.co/rest/v1/activity?select=at,active,members&at=gte.2026-12-13&order=at
+apikey: <public key>
+Accept-Profile: simcluster
+```
+
+**The pulse.** `simcluster.pulse()` answers "how many members were active in the last 30 minutes", with up to 50 of them in random order for the site to show. It is a POST because it changes every call:
+
+```
+POST https://<project>.supabase.co/rest/v1/rpc/pulse
+apikey: <public key>
+Content-Profile: simcluster
+Content-Type: application/json
+
+{"p_minutes": 30, "p_sample": 12}
+```
+
+As it answered in testing (with the sample shortened):
+
+```json
+{
+	"at": "2026-12-20T17:10:47.524941+00:00",
+	"minutes": 30,
+	"active": 147,
+	"members": 536,
+	"fresh": true,
+	"communities": { "A": 47, "B": 73, "C": 27 },
+	"sample": [{ "did": "did:plc:…", "handle": "…", "community": "B", "subgroup": "B2" }]
+}
+```
+
+`fresh` is false when the consumer's heartbeat is more than three minutes old; the site should then say the number is stale rather than show a quiet cluster. The chart of the pulse over time is `activity`.
+
+**The live Map layer.** The motion itself should come from Jetstream in the visitor's browser, the way the Feed reads it (`docs/feed.md`), with the likes, reposts, posts, follows and blocks collections. That shows an interaction within a second or so of it happening and costs nothing per visitor. The database is for everything before the page was opened: the scrubber reads `flows` for the hour or so on screen (about 1,000 rows an hour at the rate measured below; select only `at`, `kind` and the two groups), and the seven-day ghost reads `daily_flows`, about 500 rows a day.
+
+Supabase Realtime could push each event from the database instead, but Supabase counts a broadcast as one message sent plus one per person receiving it, and the Pro plan includes 5 million messages a month (as its documentation read in December 2026). At about 24,000 interactions a day between members, ten people watching at any moment would come to about 8 million a month. Jetstream does the same job at no cost to the project.
+
+## How big it gets
+
+From the test runs on 20 December 2026, counting the 24 hours to 16:52 UTC:
+
+- The tracked accounts made 58,754 Bluesky records (76,110 counting every app).
+- 23,650 of those were interactions between tracked accounts: 18,437 likes, 1,813 follows, 1,523 replies, 870 reposts, 587 list additions, 289 quotes, and a few dozen mentions, blocks and deletes. That is a little above the Map's 90-day snapshot, which averaged about 18,600 likes, replies, reposts and quotes a day.
+- An `events` row took about 600 bytes with its indexes, so the 7 days kept come to about 250 MB with Bluesky's records alone, and about 320 MB with every app.
+- `graph_records` held about 93,000 follows and blocks between tracked accounts: 24 MB.
+- Follows, unfollows, blocks and unblocks between tracked accounts, which are kept for good, came to 2,388 on 19 December and 1,639 on 20 December (to 16:52 UTC), the days after the labeler put its labels on. On 13 to 18 December the backfill found 20 to 86 a day; that undercounts, since a follow undone since then leaves nothing to find, but it suggests the two labelling days were unusual.
+- The rest of what is kept for good adds about 650 KB a day at the defaults: `activity` (288 rows of about 900 bytes, since each carries every group's count), `orbit` (about 1,400 rows), `closeness` (537 rows) and the two daily roll-ups (about 560 rows). With follows back near 100 a day, that is roughly 250 MB a year, estimated from row sizes on a fresh table.
+
+All of it lives in the same Supabase project as the site's other tables, so it shares that project's disk.
+
+## What it can't tell you
+
+**Active means any record in a tracked collection.** With the default list that is any Bluesky record: a post or a like, but also a profile edit or a list change, and list tools add and remove list items in bulk. Adding an app that writes records on its own changes what active means. teal.fm, for one, writes a record for each song played, so with it in the list someone listening to music counts as active.
+
+**A week behind it at the start, and partly.** The first run reads the last 7 days of posts, reposts, likes, follows and blocks from each account's own server. Other Bluesky collections, and other apps' if any are in the list, aren't read back, so `daily_records` for those days has posts, reposts, likes, follows and blocks only. `activity` starts 36 hours before the first run, from what Jetstream still has, and there is nothing before that.
+
+**Gaps.** Jetstream keeps about 36 hours. If the consumer is down for longer, the stretch it couldn't replay goes in `outages` and has no activity samples. Follows and blocks made or undone during it are found by the next daily read of every account's follows and blocks (from 04:00 UTC): one made in the gap is stored at its own time, one undone in the gap at the time the read noticed.
+
+**New members' incoming follows.** The stream keeps a follow only if the account followed is already tracked. When someone joins, the follows members made of them earlier are in those members' repos and turn up at the next daily read. If a member unfollows the newcomer before then, the unfollow is stored without a subject and nobody sees it as an unfollow of them.
+
+**Old records sent again.** When an account imports an archive or moves to a new server, Jetstream can send thousands of its old records at once. In testing, at least 30,000 of one account's old likes came through in one burst. A record dated more than a day before Jetstream saw it isn't stored as news, so it doesn't fill the activity counts or the Map's replay. Old follows and blocks still update the graph.
+
+**Servers that don't answer.** The daily read goes to each account's own PDS. From the test container, 3 of 537 couldn't be reached (one connection failed, two answered 503), which may have been the container's network rather than those servers. One Bluesky-hosted PDS kept answering 500 to every listing of one account's blocks while listing its follows fine; that account's follows are still read. Accounts that can't be read keep the follows and blocks they had, and are tried again the next day. Closeness and orbit wait unless at least 90% of accounts were read.
+
+**Joins are the labeler's.** The cluster is whoever mods.ver.ooo labels. A join or leave here is a label going on or off, at the time the labeler gives; the consumer doesn't decide who belongs.
+
+## What anyone can read
+
+Everything here was public on the network already: Jetstream and each account's repo serve the same records to anyone who asks. Gathered in one place it is easier to query, though. `events` and `graph_records` name accounts, including who blocks whom, and `closeness` has how many members each account blocks and is blocked by. The Map's blocks layer has so far shown blocks only by community. To keep the database to the same rule, the read policies on those two tables can leave out blocks for the public key, for example:
+
+```sql
+drop policy "public read" on simcluster.graph_records;
+create policy "public read, no blocks" on simcluster.graph_records
+	for select to anon, authenticated using (kind = 'follow');
+```
+
+and the same on `events` with `using (kind not in ('block', 'unblock'))`. The views follow the tables' policies, since they run as the reader. The rolled-up tables would still count blocks by group.

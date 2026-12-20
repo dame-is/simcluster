@@ -1,0 +1,28 @@
+# The simcluster consumer as a systemd service. consumer/README.md has the steps.
+# Change WorkingDirectory, User and the path to node if yours differ.
+
+[Unit]
+Description=simcluster consumer: Jetstream to Supabase
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=simcluster
+WorkingDirectory=/opt/simcluster
+ExecStart=/usr/bin/node --env-file=consumer/.env consumer/main.ts run
+Restart=always
+RestartSec=10
+# On stop it writes what it is holding first.
+KillSignal=SIGTERM
+TimeoutStopSec=60
+
+# It reads the repository and writes nothing to disk.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+
+[Install]
+WantedBy=multi-user.target
