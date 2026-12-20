@@ -602,6 +602,7 @@
 }
 
 /* ─── The blocks layer ───
+   (And the day layer, which draws its arrows the same way.)
    Counted by community, never by account: no account's lines or names, and
    an arrow from one community's middle to another's where the one blocks
    the other out of proportion, thicker the more it does. It takes the
@@ -613,7 +614,7 @@
    panel's marks do (.nx-way). Colour on this layer always means a
    community: the grid of who blocks whom is shaded in a neutral ink. */
 
-.nx-canvas[data-layer='blocks'] .nx-dots circle:not([data-dim]) {
+.nx-canvas[data-layer='groups'] .nx-dots circle:not([data-dim]) {
 	opacity: 0.66;
 }
 
@@ -795,6 +796,70 @@
 
 .nx-heat-tick:last-of-type {
 	transform: translateX(-100%);
+}
+
+/* ─── The day layer ───
+   Drawn like the blocks layer (data-layer='groups' on the canvas): arrows
+   between communities, wider for a larger share of one day's interactions.
+   In the panel, the days there are counts for, as a row of bars to pick
+   from, the newest at the end. */
+
+.nx-days {
+	display: flex;
+	gap: 3px;
+	align-items: stretch;
+	height: 72px;
+	margin: 0 -2px;
+	overflow-x: auto;
+}
+
+.nx-day {
+	display: flex;
+	flex: 1 0 30px;
+	flex-direction: column;
+	justify-content: flex-end;
+	gap: 4px;
+	min-width: 30px;
+	padding: 2px 2px 0;
+	font: inherit;
+	font-size: 0.7rem;
+	color: var(--text-tertiary);
+	background: none;
+	border: 0;
+	border-radius: var(--radius-control);
+	cursor: pointer;
+}
+
+.nx-day:hover {
+	color: var(--text-primary);
+	background: var(--bg-tertiary);
+}
+
+.nx-day:focus-visible {
+	outline: 2px solid var(--text-primary);
+	outline-offset: 1px;
+}
+
+.nx-day-bar {
+	display: block;
+	width: 100%;
+	height: var(--nx-day-h, 0%);
+	min-height: 2px;
+	border-radius: 2px 2px 0 0;
+	background: color-mix(in oklab, var(--text-secondary) 45%, var(--bg-elevated));
+}
+
+.nx-day-name {
+	white-space: nowrap;
+}
+
+.nx-day[aria-pressed='true'] {
+	font-weight: 600;
+	color: var(--text-primary);
+}
+
+.nx-day[aria-pressed='true'] .nx-day-bar {
+	background: var(--text-primary);
 }
 
 /* ─── The interaction layers ───
