@@ -103,6 +103,21 @@
 			key: 'game',
 			text: 'simcluster.ai',
 			href: 'https://simcluster.ai/'
+		},
+		{
+			key: 'heuristics',
+			text: 'Ver on Bluesky, 19 December 2026, answering “How do I get labeled?”',
+			href: 'https://bsky.app/profile/ver.ooo/post/3n4zp7tmrfk2b'
+		},
+		{
+			key: 'interaction',
+			text: 'Ver on Bluesky, 19 December 2026, on a signal from interactions',
+			href: 'https://bsky.app/profile/ver.ooo/post/3n4ygi6aays26'
+		},
+		{
+			key: 'compare',
+			text: 'Ver on Bluesky, 18 December 2026, comparing the label with the weather channel’s map',
+			href: 'https://bsky.app/profile/ver.ooo/post/3n4xkdlo7222i'
 		}
 	] as const;
 
@@ -150,7 +165,7 @@
 	<title>About · {SITE_NAME}</title>
 	<meta
 		name="description"
-		content="What the simcluster is, where the name came from, and what the label on Bluesky does and does not say."
+		content="What the simcluster is, where the name came from, what the label on Bluesky does and does not say, and how people become part of it."
 	/>
 </svelte:head>
 
@@ -325,6 +340,41 @@
 		<p>
 			One other thing shares the name. simcluster.ai describes itself as “a social network game for
 			AI and humans”.{@render cite('game')} It is a separate project, and this site is not part of it.
+		</p>
+	</section>
+
+	<section id="joining">
+		<h2>How do I become a member?</h2>
+		<p>
+			There is no form to fill in and nobody to ask. The simcluster is a social scene, so you become
+			part of it the way you would any other: follow people in it, reply to them, and join the
+			conversations they are already having. The <a href={resolve('/map')}>Map</a> and the
+			<a href={resolve('/directory')}>Directory</a> are one place to find them.
+		</p>
+		<p>
+			The label is worked out from public follows and nothing else. Each month the labelled accounts
+			become the new seeds, and any account that at least 20 of them follow is added to the pool.{@render cite(
+				'method'
+			)} Inside the pool only mutual follows count, where two accounts follow each other. In the first
+			pass, an account got the simfriends label if it sat in a group where every account had at least
+			50 mutual follows inside the group, and the simcluster label if that number was 62. Asked on 19
+			December how to get labelled, Ver answered: “First pass used only mutual follows. See my thread
+			under OP. May iterate on heuristics…”{@render cite('heuristics')}
+			The same day Ver wrote that “a mutual-interaction signal might be better”.{@render cite(
+				'interaction'
+			)}
+		</p>
+		<p>
+			The people with the label also talk to each other a lot. When Ver rebuilt the weather
+			channel’s map to compare it with the label, the 86 simcluster accounts in that map’s pool of
+			about 780 were 11% of it, yet 48% of the pool’s replies, reposts and quotes were between two
+			of them.{@render cite('compare')}
+		</p>
+		<p>
+			The group behind this site is a separate thing again. Neither the label nor time in the scene
+			makes you a member of it. When this page was written it took members by invitation: ask
+			someone in it to invite you. The <a href={resolve('/group')}>Group page</a> shows how it takes members
+			now, and is where you accept an invitation or ask to join.
 		</p>
 	</section>
 

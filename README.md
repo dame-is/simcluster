@@ -12,7 +12,7 @@ The simcluster's own site: seven rooms laid out on one grid. The home page is th
 | Icebreakers | One question a day, answered by whoever feels like it.                |
 | Directory   | Every account in the cluster, searchable, with a page each.           |
 
-There is also an About page, which says what the simcluster is and where the name came from.
+There is also an About page, which says what the simcluster is, where the name came from, and how people become part of it.
 
 ## Status
 
