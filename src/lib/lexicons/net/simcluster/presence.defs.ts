@@ -22,6 +22,7 @@ type Main = {
 		| 'arcade'
 		| 'icebreakers'
 		| 'directory'
+		| 'whiteboard'
 		| l.UnknownString;
 	updatedAt: l.DatetimeString;
 };
@@ -35,7 +36,17 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 	/*#__PURE__*/ l.object({
 		place: /*#__PURE__*/ l.string<{
 			maxLength: 64;
-			knownValues: ['floor', 'chat', 'forum', 'map', 'lab', 'arcade', 'icebreakers', 'directory'];
+			knownValues: [
+				'floor',
+				'chat',
+				'forum',
+				'map',
+				'lab',
+				'arcade',
+				'icebreakers',
+				'directory',
+				'whiteboard'
+			];
 		}>({ maxLength: 64 }),
 		updatedAt: /*#__PURE__*/ l.string({ format: 'datetime' })
 	})

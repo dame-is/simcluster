@@ -17,7 +17,8 @@ describe('placeFor', () => {
 			'/lab',
 			'/arcade',
 			'/icebreakers',
-			'/directory'
+			'/directory',
+			'/whiteboard'
 		]) {
 			const place = placeFor(path);
 			expect(place.room?.path, path).toBe(path);
