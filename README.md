@@ -1,19 +1,20 @@
 # simcluster
 
-The simcluster’s own site: ten rooms laid out on one grid. Home is a canvas that fills the window and can be dragged and zoomed. Each room is a rectangle on it, the site's mark stands in the square in the middle, and each person who is around is a disc in the room they are in, with their picture when they have one. Tapping a disc brings up their ID card, and the card opens their full profile.
+The simcluster’s own site: eleven rooms laid out on one grid. Home is a canvas that fills the window and can be dragged and zoomed. Each room is a rectangle on it, the site's mark stands in the square in the middle, and each person who is around is a disc in the room they are in, with their picture when they have one. Tapping a disc brings up their ID card, and the card opens their full profile.
 
-| Room        | What it is                                                                                 |
-| ----------- | ------------------------------------------------------------------------------------------ |
-| Chat        | One live room.                                                                             |
-| Feed        | What the cluster posts on Bluesky, live. Signed in, like, repost, reply and quote from it. |
-| Forum       | Threads and replies, for things that do not need an answer today.                          |
-| Map         | The social graph of the cluster, as an explorer you can pan and zoom.                      |
-| Lab         | Projects, prototypes and experiments by members, with upvotes.                             |
-| Arcade      | Small games with a scoreboard: draw a circle, test your reactions.                         |
-| Icebreakers | One question a day, answered by whoever feels like it.                                     |
-| Directory   | Every account in the cluster, searchable, with a page each.                                |
-| Whiteboard  | One big board to draw on, put sticky notes up and rub things out.                          |
-| Landmarks   | The cluster's own institutions, with a room each inside it.                                |
+| Room        | What it is                                                                                    |
+| ----------- | --------------------------------------------------------------------------------------------- |
+| Chat        | One live room.                                                                                |
+| Feed        | What the cluster posts on Bluesky, live. Signed in, like, repost, reply and quote from it.    |
+| Forum       | Threads and replies, for things that do not need an answer today.                             |
+| Map         | The social graph of the cluster, as an explorer you can pan and zoom.                         |
+| Lab         | Projects, prototypes and experiments by members, with upvotes.                                |
+| Arcade      | Small games with a scoreboard: draw a circle, test your reactions.                            |
+| Icebreakers | One question a day, answered by whoever feels like it. Members add questions to the rotation. |
+| Polls       | Questions put to the group, with a vote and comments on each.                                 |
+| Directory   | Every account in the cluster, searchable, with a page each.                                   |
+| Whiteboard  | One big board to draw on, put sticky notes up and rub things out.                             |
+| Landmarks   | The cluster's own institutions, with a room each inside it.                                   |
 
 Landmarks is a room with rooms inside it, one for each project the cluster has made its own: Top Chicken (the daily crown, every crown since it began), Norvid's museum (his art threads, hung as galleries you can walk through) and BiskBot (every site the bot has built, and who asked). Each is somebody else's project: the rooms read what it publishes and say whose it is. `docs/landmarks.md` has the details.
 
@@ -21,7 +22,7 @@ There is also an About page, which says what the simcluster is, where the name c
 
 ## Status
 
-The site is connected to atproto. The rooms that keep what people write (chat, forum, lab, arcade, icebreakers, whiteboard) are for members of the group, and keep it in the group's rooms space, which was made on 20 December 2026. The Feed, the Map, the Directory and Landmarks are open to anyone. `docs/atproto.md` has the details.
+The site is connected to atproto. The rooms that keep what people write (chat, forum, polls, lab, arcade, icebreakers, whiteboard) are for members of the group, and keep it in the group's rooms space, which was made on 20 December 2026. The Feed, the Map, the Directory and Landmarks are open to anyone. `docs/atproto.md` has the details.
 
 - **Sign-in** is atproto OAuth, in the browser, with any atproto account. The site never sees a password.
 - **Posting to Bluesky.** Signed in, the Post button among the site's tools opens a composer that counts, links, mentions and tags the way Bluesky does. A post can have up to four pictures with descriptions and content warnings, and a link card or an embedded post, feed, list or starter pack; several posts go out together as a thread. The composer can also reply, quote, edit a post within Bluesky's five-minute window, and delete; the Feed's Reply and Quote buttons and its "…" menu open it for those. Posts go into the person's own account. The sign-in screen has a box for the posting permission, which replying, quoting, editing and deleting from the Feed need too. It can be unticked, and then the site asks the first time someone posts or replies. Not yet tried with a real account, and Bluesky's handling of edits was read from its reference code, not confirmed in production. See [docs/atproto.md](docs/atproto.md#posting-to-bluesky).
@@ -29,7 +30,10 @@ The site is connected to atproto. The rooms that keep what people write (chat, f
 - **Who gets in.** For now the group takes members by invitation, and the first invitations go to every account with the simcluster or simfriends label in the Directory. Signing in ends on a screen that says where you stand: an invitation to accept, which writes your confirmation into your own account; no invitation yet, for a labelled account; or how to get one, for anyone else. A member who has confirmed goes straight in. `docs/atproto.md` maps every case.
 - **Members only, except the Feed, Map, Directory and Landmarks.** Signed out, Home shows the members' rooms locked and opens the sign-in box once in a tab (on a phone, the dock has a Sign in button), and each of those rooms' pages says it is for members. Signed in but not a member, they point to the Group page. Who is around shows only to members, even in the open rooms, and a member can hide where they are. There is no demo mode and no sample content.
 - **Settings.** The Settings page holds whether other members see where you are, light or dark, the palette, and where Bluesky links open. Signed out they are kept in the browser. Signed in they are also kept in a personal space in your own account (`net.simcluster.settings`), so every device you sign in on shares them. Nothing is written there until you change something. Hiding where you are stops your tabs writing presence and deletes the record already there; it doesn't hide what you write. Not yet tried with a real account. See [docs/atproto.md](docs/atproto.md#settings).
-- **The rooms**: for a member, chat lines, threads, Lab entries, votes, scores, answers, whiteboard drawings and notes, and presence are records in the group's rooms space (`net.simcluster.rooms`), kept in each member's own account. Only members can read the space; the group's host enforces that. An admin has to create the space once.
+- **The rooms**: for a member, chat lines, threads, Lab entries, votes, scores, icebreaker answers and questions, polls with their votes and comments, whiteboard drawings and notes, and presence are records in the group's rooms space (`net.simcluster.rooms`), kept in each member's own account. Only members can read the space; the group's host enforces that. An admin has to create the space once.
+- **Polls.** A member puts a question to the group with two to ten answers, and chooses whether it runs with no end or until a set time. Under "Advanced" they can let people pick several answers, or rank them (counted by instant runoff), and show how the votes stand to everyone rather than only to people who have voted (the default). Votes can be changed or taken back while a poll is open. Each poll has its own comments, and whoever asked it can delete it. Votes are not secret: any member's app can read who voted for what, and the page says so. Closing goes by the dates members' apps write, so it holds only as far as those apps are honest. Tried in a browser against a stand-in for the space, not yet with real accounts. See [docs/atproto.md](docs/atproto.md#polls).
+- **Icebreaker questions from members.** Anyone in the group can add a question. New ones come up in the order they were added, one a day, then go round with the rest. The page shows what is coming up, and you can take your own question back until its day. Each person can have three waiting at once. See [docs/atproto.md](docs/atproto.md#icebreaker-questions).
+- **Signing in again.** Polls and members' questions are three new kinds of record, and the sign-in names every kind the site writes, so anyone who signed in before them is asked to sign in again.
 - **Sign-in** follows Anisota's: a handle (with matching accounts listed as you type), then "Is this you?" with the server you are about to sign in at, then that server's own page. Someone without an account can make one at a host from the same box.
 - The Map and Directory rooms read a saved snapshot of the graph from `static/graph/`: 537 accounts, as labelled on 19 December 2026. It does not update itself. That is public data, not anything in the group's space, so these two rooms are open to visitors (`OPEN_ROOMS` in `src/lib/rooms.ts`).
 - The Map's blocks layer counts blocks by community, never by account: the graph file holds how many blocks each community's accounts made on each community's, for groups of at least 10 accounts, and not who blocks whom.
@@ -77,7 +81,7 @@ src/
   palettes.css          every colour, for each palette in light and dark (generated)
   routes/
     +page.svelte        Home: the canvas of rooms
-    chat/ feed/ forum/ lab/ icebreakers/ map/ whiteboard/
+    chat/ feed/ forum/ lab/ icebreakers/ map/ polls/ whiteboard/
     arcade/             the arcade, one folder per game
     directory/          the list, and [account]/ for each account's page
     landmarks/          the front, and top-chicken/ museum/ bisk/ inside it
@@ -93,9 +97,10 @@ src/
     settings/           your choices, kept in the browser and in your account
     bluesky/            the composer for posting to Bluesky
     lexicons/           generated from lexicons/ by npm run lexicons
-    data/               the store, presence, text helpers
+    data/               the store, presence, text helpers, the icebreaker rotation, poll tallies
     arcade/             scoring for each game, and the scoreboard
     board/              the whiteboard: its geometry, drawing on a canvas, the board itself
+    polls/              a poll's card: its answers, voting and the results
     map/                the graph explorer
     directory/          the list built from the graph, the cards, and live Bluesky profiles
     feed/               the Feed: Jetstream, the timeline, posts, taking part (docs/feed.md)
@@ -185,7 +190,7 @@ Where a device asks for less motion, bones stand still, the two change over with
 Pull requests and forks are welcome. Some small ways in:
 
 - **A game.** Add a folder under `src/routes/arcade/`, put its scoring in `src/lib/arcade/` with a test, add its id to `GameId` in `src/lib/data/types.ts`, and list it in `GAMES` in `src/lib/arcade/board.ts` so it gets a scoreboard. For its scores to be kept in the shared rooms, give it a range in `GAME_RANGE` in `src/lib/atproto/records.ts` and add it to `knownValues` in `lexicons/net/simcluster/score.json`.
-- **An icebreaker question.** Add a line to `src/lib/data/prompts.ts`.
+- **An icebreaker question.** Members can add one on the Icebreakers page. The site's own questions are `PROMPTS` in `src/lib/data/prompts.ts`, but changing that list changes which question comes up on which day from then on, so adding from the page is the gentler way.
 - **A room.** Add it to `ROOMS` in `src/lib/rooms.ts` and add its route. Then give it an ink: add its id to `ROOMS` in `scripts/build-palettes.mjs` and a number to each palette's `rooms`, and run `npm run palettes`. Home, the list of places and the overview read from the list in `rooms.ts`. If the room is for members, hand `RoomShell` a `bones` snippet in the shape of its page, to stand in while the rooms open.
 - **A palette.** Add an entry to `PALETTES` in `scripts/build-palettes.mjs`, its id and name to `PALETTES` in `src/lib/theme.svelte.ts`, and its id to the list in `src/app.html`. Run `npm run palettes`, then `npm test` to see whether it holds its contrast.
 

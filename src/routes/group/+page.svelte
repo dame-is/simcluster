@@ -223,7 +223,7 @@
 			</p>
 		{:else if !standing?.member}
 			<p>
-				The chat, forum, lab, arcade, icebreakers and whiteboard are for members only.
+				The chat, forum, polls, lab, arcade, icebreakers and whiteboard are for members only.
 				{account.status === 'in'
 					? 'Join the group to get in.'
 					: 'Sign in to see whether you’re one.'}

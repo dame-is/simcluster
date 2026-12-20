@@ -5,7 +5,7 @@
 		"main": {
 			"type": "record",
 			"key": "tid",
-			"description": "A reply to a forum thread, in the same space.",
+			"description": "A reply to a forum thread, or a comment on a poll, in the same space.",
 			"record": {
 				"type": "object",
 				"required": ["thread", "body", "createdAt"],
@@ -13,7 +13,7 @@
 					"thread": {
 						"type": "string",
 						"format": "at-uri",
-						"description": "The thread replied to, as a space record URI."
+						"description": "The thread replied to, or the poll commented on, as a space record URI."
 					},
 					"body": {
 						"type": "string",

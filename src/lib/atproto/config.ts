@@ -45,7 +45,10 @@ export const COLLECTIONS = {
 	answer: `${NS}.answer`,
 	presence: `${NS}.presence`,
 	drawing: `${NS}.drawing`,
-	note: `${NS}.note`
+	note: `${NS}.note`,
+	poll: `${NS}.poll`,
+	ballot: `${NS}.ballot`,
+	question: `${NS}.question`
 } as const;
 
 /** The group's rooms space. */
@@ -127,8 +130,8 @@ export const BSKY_METHODS = {
  *   group as they may see it (are they a member, what may they do), its
  *   member list, invites waiting for them, and turning one down.
  * - The rooms: read this group's rooms space, and write their own lines,
- *   threads, votes, scores, answers, whiteboard strokes and notes, and
- *   presence in it. The collections are
+ *   threads, votes, scores, answers, whiteboard strokes and notes, polls,
+ *   ballots, icebreaker questions and presence in it. The collections are
  *   listed rather than left to the space type, so their server need not
  *   look the site's lexicons up to know what it is granting.
  * - Their settings: make a personal space of the site's settings type in

@@ -18,6 +18,7 @@ type Main = {
 		| 'chat'
 		| 'feed'
 		| 'forum'
+		| 'polls'
 		| 'map'
 		| 'lab'
 		| 'arcade'
@@ -43,6 +44,7 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 				'chat',
 				'feed',
 				'forum',
+				'polls',
 				'map',
 				'lab',
 				'arcade',

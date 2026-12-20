@@ -333,9 +333,9 @@
 			<a href="{REPO_URL}/issues" rel="noopener noreferrer">the repository</a>.
 		</p>
 		<p>
-			The chat, forum, lab, arcade, icebreakers and whiteboard are for members of the group, who
-			sign in with their atproto account. What they write there is kept in their own account, in a
-			space the group controls, and only members can read it. The Feed, the Map, the Directory and
+			The chat, forum, polls, lab, arcade, icebreakers and whiteboard are for members of the group,
+			who sign in with their atproto account. What they write there is kept in their own account, in
+			a space the group controls, and only members can read it. The Feed, the Map, the Directory and
 			Landmarks are open to anyone, because what they show is built from public data. The
 			<a href={REPO_URL} rel="noopener noreferrer">code is open</a>.
 		</p>

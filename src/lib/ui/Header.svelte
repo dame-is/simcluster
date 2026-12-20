@@ -9,6 +9,8 @@
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { presence } from '#lib/data/presence.svelte.ts';
+	import { promptOfDay } from '#lib/data/prompts.ts';
+	import { store } from '#lib/data/store.svelte.ts';
 	import { HOME_NAME, PAGES, placeFor } from '#lib/place.ts';
 	import { ROOMS, subColor, subroomsOf } from '#lib/rooms.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
@@ -53,7 +55,14 @@
 	 * out).
 	 */
 
-	const place = $derived(placeFor(page.url.pathname, page.url.search, clock.now));
+	const place = $derived(
+		placeFor(
+			page.url.pathname,
+			page.url.search,
+			clock.now,
+			promptOfDay(clock.now, store.db.questions).id
+		)
+	);
 	const now = $derived(access());
 	const people = $derived(presence.people);
 

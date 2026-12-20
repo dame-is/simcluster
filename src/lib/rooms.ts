@@ -27,6 +27,7 @@ export type RoomId =
 	| 'lab'
 	| 'arcade'
 	| 'icebreakers'
+	| 'polls'
 	| 'map'
 	| 'directory'
 	| 'whiteboard'
@@ -119,7 +120,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-arcade)',
 		on: 'var(--on-room-arcade)',
 		keeps: true,
-		cells: { x: 8, y: 7, w: 6, h: 7 }
+		cells: { x: 8, y: 7, w: 6, h: 4 }
 	},
 	{
 		id: 'icebreakers',
@@ -130,7 +131,18 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-icebreakers)',
 		on: 'var(--on-room-icebreakers)',
 		keeps: true,
-		cells: { x: 8, y: 15, w: 6, h: 6 }
+		cells: { x: 8, y: 17, w: 6, h: 4 }
+	},
+	{
+		id: 'polls',
+		name: 'Polls',
+		path: '/polls',
+		blurb: 'Put a question to the group and see where everyone lands. Vote, then talk it over.',
+		doing: 'voting',
+		color: 'var(--room-polls)',
+		on: 'var(--on-room-polls)',
+		keeps: true,
+		cells: { x: 8, y: 12, w: 6, h: 4 }
 	},
 	{
 		id: 'directory',
