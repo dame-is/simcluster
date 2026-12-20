@@ -68,5 +68,7 @@ export function roomFacts(room: RoomId, db: Db, me: Me | null, now: number): str
 				`Last change ${timeAgo(last, now)}`
 			];
 		}
+		case 'landmarks':
+			return ['Top Chicken, Norvid’s museum and BiskBot', 'A room each, with their history'];
 	}
 }

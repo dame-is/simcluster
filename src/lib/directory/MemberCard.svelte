@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import CrownCount from '#lib/landmarks/CrownCount.svelte';
+	import { crownsOf } from '#lib/landmarks/crowns.svelte.ts';
 	import Logo from '#lib/ui/Logo.svelte';
 	import Avatar from './Avatar.svelte';
 	import { cardNumber, communityColor } from './load.ts';
@@ -12,13 +14,15 @@
 	 * card on that page is: a strip along the top with the mark, lit where
 	 * its community is, its number and the label it carries, then its
 	 * picture, name and handle, and the communities it sits in, coarsest
-	 * first, with its mutuals. The name and picture are Bluesky's, once they
-	 * have arrived; until then the handle stands in for the name.
+	 * first, with its mutuals. Anyone who has been Top Chicken has a crown
+	 * and the count beside their number. The name and picture are Bluesky's,
+	 * once they have arrived; until then the handle stands in for the name.
 	 */
 	let { directory, member }: { directory: Directory; member: Member } = $props();
 
 	const profile = $derived(shown(profiles.get(member.did)));
 	const name = $derived(profile?.displayName?.trim() || member.handle);
+	const chicken = $derived(crownsOf(member.did));
 	const top = $derived(directory.communities.indexOf(member.community));
 </script>
 
@@ -34,6 +38,7 @@
 			<span class="sr-only">Number</span>
 			{cardNumber(member.number)}
 		</span>
+		{#if chicken}<CrownCount count={chicken.crowns.length} />{/if}
 		<span class="carries"><Tier {directory} {member} /></span>
 	</span>
 	<span class="face">

@@ -1,6 +1,10 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { count, hostOf, safeUrl } from '#lib/data/text.ts';
+	import { crownsOf, holdsRecord, reigns } from '#lib/landmarks/crowns.svelte.ts';
+	import { fmt, shortDate } from '#lib/landmarks/format.ts';
+	import { loadPeople } from '#lib/landmarks/live.ts';
+	import type { Landmarked, PeopleFile } from '#lib/landmarks/people.ts';
 	import IdCard from './IdCard.svelte';
 	import { longDate } from './load.ts';
 	import { blueskyUrl, mutualsOf, type Directory, type Member } from './members.ts';
@@ -16,7 +20,8 @@
 
 	/**
 	 * One account's page: its card, with what the graph file says about it,
-	 * beside who they are on Bluesky, read live, and then their mutuals here.
+	 * beside who they are on Bluesky, read live, and what the Landmarks know
+	 * of them, and then their mutuals here.
 	 */
 	let { directory, member }: { directory: Directory; member: Member } = $props();
 
@@ -37,6 +42,17 @@
 			.map((link) => ({ url: safeUrl(link.url), title: link.title?.trim() }))
 			.filter((link): link is { url: string; title: string | undefined } => !!link.url)
 	);
+
+	// What the Landmarks know of them: Top Chicken crowns (read live), pieces in the museum and BiskBot builds.
+	const chicken = $derived(crownsOf(member.did));
+	const crowned = $derived(reigns(member.did));
+	let people = $state<PeopleFile>();
+	loadPeople().then(
+		(file) => (people = file),
+		() => {}
+	);
+	const marks = $derived<Landmarked>(people?.accounts[member.did] ?? {});
+	const landmarked = $derived(!!chicken || !!marks.m || !!marks.b);
 
 	const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 	const since = $derived(
@@ -125,6 +141,65 @@
 					{/each}
 				</ul>
 			</div>
+		{/if}
+
+		{#if landmarked}
+			<section class="links" aria-labelledby="landmarks-title">
+				<h3 id="landmarks-title">In the Landmarks</h3>
+				<dl class="facts">
+					{#if chicken}
+						<div>
+							<dt>Top Chicken</dt>
+							<dd>
+								<a href={resolve('/landmarks/top-chicken')}>
+									{chicken.crowns.length === 1 ? 'Once' : `${chicken.crowns.length} times`}{crowned
+										? ', reigning now'
+										: ''}
+								</a>
+							</dd>
+						</div>
+						<div>
+							<dt>Most-liked crown</dt>
+							<dd>
+								{fmt(chicken.best.likes)} likes, {shortDate(chicken.best.at)}{holdsRecord(
+									member.did
+								)
+									? ': the record'
+									: ''}
+							</dd>
+						</div>
+						<div>
+							<dt>{chicken.crowns.length === 1 ? 'Crowned' : 'Last crowned'}</dt>
+							<dd>{shortDate(chicken.last.at)}</dd>
+						</div>
+					{/if}
+					{#if marks.m}
+						<div>
+							<dt>In Norvid’s museum</dt>
+							<dd>
+								<a href={resolve(`/landmarks/museum?artist=${encodeURIComponent(member.did)}`)}>
+									{count(marks.m, 'piece')}
+								</a>
+							</dd>
+						</div>
+					{/if}
+					{#if marks.b}
+						<div>
+							<dt>Built by BiskBot</dt>
+							<dd>
+								<a href={resolve(`/landmarks/bisk?who=${encodeURIComponent(member.did)}`)}>
+									{count(marks.s ?? 0, 'site')}, {count(marks.b, 'build')}
+								</a>
+							</dd>
+						</div>
+					{/if}
+				</dl>
+				<p class="small muted">
+					Crowns from Top Chicken’s own posts{people
+						? `; pieces and builds as of ${shortDate(people.gathered)}`
+						: ''}.
+				</p>
+			</section>
 		{/if}
 
 		{#if member.facts.length}
