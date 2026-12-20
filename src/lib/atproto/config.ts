@@ -45,7 +45,10 @@ export const COLLECTIONS = {
 	answer: `${NS}.answer`,
 	presence: `${NS}.presence`,
 	drawing: `${NS}.drawing`,
-	note: `${NS}.note`
+	note: `${NS}.note`,
+	poll: `${NS}.poll`,
+	ballot: `${NS}.ballot`,
+	question: `${NS}.question`
 } as const;
 
 /** The group's rooms space. */
@@ -62,6 +65,26 @@ export const PREFERENCES = `${NS}.preferences` as const;
 /** A person's settings space. */
 export const settingsSpace = (did: `did:${string}:${string}`) =>
 	`at:space/${did}/${SETTINGS_TYPE}/self` as const;
+
+/**
+ * The group's Rainshare board (https://rainshare.dev): asks for help from
+ * members, and the help they get, which members' agents do. It is a space of
+ * Rainshare's own type, one per group, keyed `self`, that members read and
+ * write. The records in it are Rainshare's, so the same board shows on
+ * rainshare.dev for any member signed in there with their groups
+ * (src/lib/rainshare/).
+ */
+export const RAINSHARE = {
+	type: 'dev.rainshare.board',
+	space: `at:space/${GROUP.did}/dev.rainshare.board/self`,
+	collections: {
+		seed: 'dev.rainshare.seed',
+		take: 'dev.rainshare.take',
+		delivery: 'dev.rainshare.delivery',
+		comment: 'dev.rainshare.comment',
+		profile: 'dev.rainshare.profile'
+	}
+} as const;
 
 /** The group's two spaces that every group has (Atmosphere Groups §4). */
 export const META_SPACE = `at:space/${GROUP.did}/org.atgrp.meta/self` as const;
@@ -127,10 +150,13 @@ export const BSKY_METHODS = {
  *   group as they may see it (are they a member, what may they do), its
  *   member list, invites waiting for them, and turning one down.
  * - The rooms: read this group's rooms space, and write their own lines,
- *   threads, votes, scores, answers, whiteboard strokes and notes, and
- *   presence in it. The collections are
+ *   threads, votes, scores, answers, whiteboard strokes and notes, polls,
+ *   ballots, icebreaker questions and presence in it. The collections are
  *   listed rather than left to the space type, so their server need not
  *   look the site's lexicons up to know what it is granting.
+ * - The Rainshare room: read this group's Rainshare board, and write their
+ *   own asks, the notes that they are on one, the work they turn in, and
+ *   comments, as Rainshare's records (RAINSHARE).
  * - Their settings: make a personal space of the site's settings type in
  *   their own account (`manage=create`, which making any space needs),
  *   and read and write the one collection it holds. With no `authority`
@@ -151,6 +177,9 @@ export const SCOPES: string[] = [
 		(nsid) => `rpc:${nsid}?aud=${encodeURIComponent(HOST_AUDIENCE)}`
 	),
 	`space:${ROOMS_TYPE}?authority=${GROUP.did}&skey=self&${Object.values(COLLECTIONS)
+		.map((c) => `collection=${c}`)
+		.join('&')}`,
+	`space:${RAINSHARE.type}?authority=${GROUP.did}&skey=self&${Object.values(RAINSHARE.collections)
 		.map((c) => `collection=${c}`)
 		.join('&')}`,
 	`space:${SETTINGS_TYPE}?skey=self&manage=create&collection=${PREFERENCES}`,

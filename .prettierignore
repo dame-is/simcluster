@@ -7,3 +7,6 @@ bun.lockb
 
 # Miscellaneous
 /static/
+
+# Rainshare's kit, copied in as it is built there (scripts/vendor-rainshare-kit.mjs)
+/src/lib/rainshare/kit.js
