@@ -53,6 +53,7 @@
 	} from './geometry.ts';
 	import { AT_REST, CARRY, give, pulled, speedOf, type Sample, type Speed } from './glide.ts';
 	import Inspector from './Inspector.svelte';
+	import { press, WANDER } from './press.ts';
 	import RoomTile from './RoomTile.svelte';
 
 	/**
@@ -110,13 +111,6 @@
 	const CLOSE = 18;
 	/** How near the size the window opens at a floor has to be let go, as a share of it, to be drawn to that size. */
 	const NEAR_HOME = 0.15;
-	/**
-	 * How far a mouse may wander between going down and coming up, in pixels,
-	 * and still be a press. d3-zoom's own allowance is none: a hand that
-	 * shifted by a pixel had dragged the floor, the click was thrown away, and
-	 * a room had to be pressed twice. A finger has d3's own, which is wider.
-	 */
-	const WANDER = 5;
 	/** The card beside what is picked: how wide it is, how far from the thing it stands, and how far from the window's edge. */
 	const CARD = 320;
 	const GAP = 14;
@@ -441,17 +435,8 @@
 		let samples: Sample[] = [];
 		/** When a finger last caught the floor on its way somewhere: lifting that finger is no press. */
 		let caught = 0;
-		/**
-		 * Where the mouse went down, and how the floor stood then, until it has
-		 * gone further than WANDER: until then what it is doing is a press.
-		 */
-		let press: {
-			x: number;
-			y: number;
-			at: Transform;
-			placed: typeof placed;
-			facing: string | null;
-		} | null = null;
+		/** Whether the mouse is pressing or dragging, and how the floor stood when it went down (press.ts). */
+		const pressing = press<{ at: Transform; placed: typeof placed; facing: string | null }>();
 		zoom = zoomBehavior<HTMLDivElement, unknown>()
 			.filter((event: Event) => !(event as MouseEvent).button)
 			.clickDistance(WANDER)
@@ -460,18 +445,13 @@
 				if (!source) return;
 				if (halt()) caught = performance.now();
 				samples = [];
-				press =
-					source.type === 'mousedown'
-						? { x: source.clientX, y: source.clientY, at: t, placed, facing }
-						: null;
+				pressing.start(source, { at: t, placed, facing });
 			})
 			.on('zoom', (event) => {
 				const { k, x, y } = event.transform;
 				const source = event.sourceEvent;
 				if (source) {
-					if (press && Math.hypot(source.clientX - press.x, source.clientY - press.y) > WANDER) {
-						press = null;
-					}
+					pressing.move(source);
 					placed = null;
 					samples.push({ at: performance.now(), x, y, k });
 					if (samples.length > 24) samples.shift();
@@ -481,9 +461,8 @@
 			})
 			.on('end', (event) => {
 				if (!event.sourceEvent) return;
-				const pressed = press;
-				press = null;
-				if (pressed && samples.length) {
+				const pressed = pressing.end();
+				if (pressed) {
 					// A press that wandered a little moved nothing: the floor is put back, and let go as from a still press.
 					put(pressed.at);
 					placed = pressed.placed;
