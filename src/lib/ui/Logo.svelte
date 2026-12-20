@@ -18,8 +18,9 @@
   page, src/lib/ui/mark.ts takes the drawing over and works the outlines out
   again from where the accounts are, so they flex as the accounts move. It
   draws lots for how the mark arrives, what it does now and then at rest, and
-  how it answers a pointer or a press, so no two visits are quite alike. For
-  anyone whose device asks for less motion it stays as written.
+  how it answers a pointer or a press, so no two visits are quite alike. It
+  stops while it is not shown, and arrives again when it is. For anyone whose
+  device asks for less motion it stays as written.
 
   src/lib/assets/favicon.svg is the same drawing for a browser tab, and
   src/lib/ui/logo.test.ts fails if the two drift apart.
@@ -44,37 +45,56 @@
 		away: 0
 	});
 
-	/** Hands the drawing to the mark, which arrives and keeps going unless less motion is asked for. */
+	/**
+	 * Hands the drawing to the mark. It arrives when it first shows, and keeps
+	 * going while it can be seen, unless less motion is asked for.
+	 */
 	const alive: Attachment<SVGSVGElement> = (svg) => {
 		const calm = matchMedia('(prefers-reduced-motion: reduce)');
 		const letGo = mark.attach(svg);
+		// The whole link to the floor is what people point at, not the mark alone.
+		const hit = svg.closest('a') ?? svg;
+		// On a phone the mark is only shown on the floor, so it can be on the page and not drawn.
+		const drawn = () => svg.getClientRects().length > 0;
+		let seen = drawn();
+		// Whether it is due an arrival: at first, and again each time it comes back from not being drawn.
+		let due = true;
 		let stop: (() => void) | undefined;
-		const start = () => {
-			if (calm.matches) {
-				// Still, and as written, unless it had already been moving.
-				if (stop) {
-					stop();
-					stop = undefined;
+		const set = () => {
+			const go = seen && !calm.matches;
+			if (go && !stop) {
+				const deaf = mark.listen(hit, svg);
+				const halt = run(mark);
+				if (due) {
+					mark.visit();
+					mark.draw();
+					due = false;
+				}
+				stop = () => {
+					halt();
+					deaf();
+				};
+			} else if (!go && stop) {
+				stop();
+				stop = undefined;
+				// Asked for less motion while it was moving: back to how it stands.
+				if (calm.matches) {
 					mark.rest();
 					mark.draw();
 				}
-				return;
 			}
-			if (stop) return;
-			// The whole link to the floor is what people point at, not the mark alone.
-			const deaf = mark.listen(svg.closest('a') ?? svg, svg);
-			const halt = run(mark);
-			mark.visit();
-			mark.draw();
-			stop = () => {
-				halt();
-				deaf();
-			};
 		};
-		start();
-		calm.addEventListener('change', start);
+		set();
+		const watch = new IntersectionObserver((entries) => {
+			seen = entries[entries.length - 1].isIntersecting;
+			if (!drawn()) due = true;
+			set();
+		});
+		watch.observe(svg);
+		calm.addEventListener('change', set);
 		return () => {
-			calm.removeEventListener('change', start);
+			watch.disconnect();
+			calm.removeEventListener('change', set);
 			stop?.();
 			letGo();
 		};
