@@ -5,6 +5,7 @@
 	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
 	import { CELL, FLOOR, ROOMS, type Room, type RoomId } from '#lib/rooms.ts';
 	import Disc from '#lib/ui/Disc.svelte';
+	import { panels } from '#lib/ui/panel.svelte.ts';
 	import { arrangementFor, boxOf, focus, frame, hallSpots, type Transform } from './geometry.ts';
 	import Inspector from './Inspector.svelte';
 	import RoomTile from './RoomTile.svelte';
@@ -14,6 +15,7 @@
 	 * around a disc, in the room they are in or in the halls between. It pans
 	 * by dragging and zooms by wheel, pinch or the buttons (d3-zoom, as the Map
 	 * room does), and whatever is picked is described in the panel beside it.
+	 * In a wide window the panel can be put away, and the floor takes its room.
 	 */
 
 	/** How far out and in the floor goes: out as a multiple of the zoom that fits it, in as a plain scale. */
@@ -28,6 +30,10 @@
 	let roomId = $state<RoomId | null>(null);
 	let personKey = $state<string | null>(null);
 	let entering = $state<RoomId | null>(null);
+
+	const uid = $props.id();
+	const sideId = `${uid}-side`;
+	const panel = panels.floor;
 
 	let box: HTMLDivElement | undefined;
 	let zoom: ZoomBehavior<HTMLDivElement, unknown> | undefined;
@@ -165,7 +171,11 @@
 	const fine = $derived(Math.max(0, Math.min(1, (CELL * t.k - 9) / 9)));
 </script>
 
-<div class="page" data-picked={picked ? '' : undefined}>
+<div
+	class="page"
+	data-picked={picked ? '' : undefined}
+	data-side={panel.open ? undefined : 'closed'}
+>
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 	<div
 		class="floor"
@@ -243,9 +253,41 @@
 			</button>
 			<button class="btn" data-size="small" type="button" onclick={fitAll}>Fit</button>
 		</div>
+
+		<button
+			class="btn side-toggle"
+			data-size="small"
+			type="button"
+			aria-expanded={panel.open}
+			aria-controls={sideId}
+			aria-label={panel.open ? 'Hide the panel' : 'Show the panel'}
+			title={panel.open ? 'Hide the panel' : 'Show the panel'}
+			onclick={() => panel.toggle()}
+		>
+			<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+				<rect
+					x="1.75"
+					y="2.75"
+					width="12.5"
+					height="10.5"
+					rx="1.5"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="1.5"
+				/>
+				{#if panel.open}
+					<path
+						d="M10 3v10h3.5a.75.75 0 0 0 .75-.75v-8.5a.75.75 0 0 0-.75-.75z"
+						fill="currentColor"
+					/>
+				{:else}
+					<path d="M10 3v10" fill="none" stroke="currentColor" stroke-width="1.5" />
+				{/if}
+			</svg>
+		</button>
 	</div>
 
-	<aside class="side" aria-label="Details">
+	<aside id={sideId} class="side" aria-label="Details">
 		<Inspector
 			room={pickedRoom}
 			person={pickedPerson}
@@ -366,6 +408,25 @@
 		min-width: 34px;
 	}
 
+	.side-toggle {
+		position: absolute;
+		top: 12px;
+		right: 12px;
+		width: 34px;
+		padding: 0;
+	}
+
+	/* The panel put away: the floor has the whole window. */
+	@media (min-width: 761px) {
+		.page[data-side='closed'] {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.page[data-side='closed'] .side {
+			display: none;
+		}
+	}
+
 	.side {
 		display: flex;
 		flex-direction: column;
@@ -392,6 +453,11 @@
 
 		/* On a phone the floor has the screen until something is picked. */
 		.page:not([data-picked]) .side {
+			display: none;
+		}
+
+		/* So the panel comes and goes by itself there, and needs no button. */
+		.side-toggle {
 			display: none;
 		}
 	}

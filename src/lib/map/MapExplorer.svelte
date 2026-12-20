@@ -124,6 +124,7 @@
 	import MapBlocksSide from '#lib/map/side/MapBlocksSide.svelte';
 	import MapSide from '#lib/map/side/MapSide.svelte';
 	import { sameSpot, type Spot } from '#lib/map/side/shared.ts';
+	import { panels } from '#lib/ui/panel.svelte.ts';
 	import './map.css';
 
 	type Props = {
@@ -162,6 +163,9 @@
 	const uid = $props.id();
 	const titleId = `${uid}-title`;
 	const barId = `${uid}-tools`;
+	const sideId = `${uid}-side`;
+	// In a wide window the panel beside the map can be put away.
+	const side = panels.map;
 
 	const base = $derived(buildView(sample, viewId));
 	const level = $derived(splitLevel(split));
@@ -605,6 +609,19 @@
 			</button>
 			<button
 				type="button"
+				class="btn nx-tool nx-side-toggle"
+				data-size="small"
+				aria-expanded={side.open}
+				aria-controls={sideId}
+				aria-label={side.open ? 'Hide the panel' : 'Show the panel'}
+				title={side.open ? 'Hide the panel' : 'Show the panel'}
+				onclick={() => side.toggle()}
+			>
+				<Icon name="panel" />
+				<span class="nx-tool-label" aria-hidden="true">Panel</span>
+			</button>
+			<button
+				type="button"
 				class="btn nx-tool"
 				data-size="small"
 				onclick={() => (about = true)}
@@ -747,7 +764,11 @@
 		</div>
 	</div>
 
-	<div class="nx-body" data-picked={selected >= 0 ? '' : undefined}>
+	<div
+		class="nx-body"
+		data-picked={selected >= 0 ? '' : undefined}
+		data-side={side.open ? undefined : 'closed'}
+	>
 		<MapCanvas
 			bind:this={canvas}
 			{sample}
@@ -772,7 +793,7 @@
 			onPick={pick}
 			onZoom={(next) => (zoom = next)}
 		/>
-		<div class="nx-side">
+		<div id={sideId} class="nx-side">
 			{#if onBlocks}
 				<MapBlocksSide
 					{sample}
