@@ -1,10 +1,12 @@
 <script lang="ts">
-	import { nameOf, type Person } from '#lib/data/presence.svelte.ts';
+	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
 	import { roomById } from '#lib/rooms.ts';
 	import PresenceChoice from '#lib/settings/PresenceChoice.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fades } from '#lib/ui/fades.ts';
 	import Roll from '#lib/ui/Roll.svelte';
+	import { display } from '#lib/ui/screen.svelte.ts';
+	import Minimap from './Minimap.svelte';
 
 	/**
 	 * Who is around, as a tool in the corner of Home: how many, and a list of
@@ -12,12 +14,18 @@
 	 * person is, and pressing one points them out among the rooms. Under the
 	 * list, who sees where you are.
 	 *
+	 * On a phone the floor is too big to see at once, so the list there comes
+	 * up from the dock as a sheet with the minimap at its head: everyone at a
+	 * glance, and a room or a disc on it to go straight there.
+	 *
 	 * Only a member is shown who is around, so only a member has this.
 	 */
 	let { people, onperson }: { people: Person[]; onperson: (person: Person) => void } = $props();
 
 	const uid = $props.id();
 	let list = $state<HTMLElement>();
+	/** Whoever a name in the list is pointing out on the map. */
+	let lit = $state<string | null>(null);
 </script>
 
 <button class="btn around" data-size="small" type="button" popovertarget="{uid}-list">
@@ -30,30 +38,41 @@
 
 <div id="{uid}-list" class="who rise" popover bind:this={list}>
 	<h3>Around now</h3>
-	<ul class="rise-body" {@attach fades}>
-		{#each people as person (person.key)}
-			{const room = $derived(roomById(person.place))}
-			<li>
-				<button
-					class="row"
-					type="button"
-					style:--room={room?.color}
-					onclick={() => {
-						list?.hidePopover();
-						onperson(person);
-					}}
-				>
-					<Disc {person} size={26} />
-					<span class="row-name">{nameOf(person)}</span>
-					{#if person.you}<span class="pill">you</span>{/if}
-					<span class="where mono">
-						{#if room}<i class="swatch" aria-hidden="true"></i>{/if}
-						{room ? room.name : 'between rooms'}
-					</span>
-				</button>
-			</li>
-		{/each}
-	</ul>
+	<div class="rise-body" {@attach fades}>
+		{#if display.phone}
+			<div class="map">
+				<Minimap {people} here={presence.place} {lit} onjump={() => list?.hidePopover()} />
+			</div>
+		{/if}
+		<ul>
+			{#each people as person (person.key)}
+				{const room = $derived(roomById(person.place))}
+				<li>
+					<button
+						class="row"
+						type="button"
+						style:--room={room?.color}
+						onclick={() => {
+							list?.hidePopover();
+							onperson(person);
+						}}
+						onpointerenter={() => (lit = person.key)}
+						onpointerleave={() => (lit = null)}
+						onfocus={() => (lit = person.key)}
+						onblur={() => (lit = null)}
+					>
+						<Disc {person} size={26} />
+						<span class="row-name">{nameOf(person)}</span>
+						{#if person.you}<span class="pill">you</span>{/if}
+						<span class="where mono">
+							{#if room}<i class="swatch" aria-hidden="true"></i>{/if}
+							{room ? room.name : 'between rooms'}
+						</span>
+					</button>
+				</li>
+			{/each}
+		</ul>
+	</div>
 	<div class="mine">
 		<PresenceChoice />
 	</div>
@@ -96,10 +115,17 @@
 		margin: 0 16px 6px;
 	}
 
+	.rise-body {
+		padding: 0 8px 8px;
+	}
+
+	.map {
+		padding: 2px 8px 10px;
+	}
+
 	ul {
 		display: grid;
 		gap: 1px;
-		padding: 0 8px 8px;
 	}
 
 	.row {
@@ -150,5 +176,25 @@
 		height: 8px;
 		background: var(--room);
 		border-radius: min(2px, var(--radius-control));
+	}
+
+	/* A phone: a sheet up from the dock, the width of it, as the site's other sheets are. */
+	@media (max-width: 760px) {
+		.around {
+			min-height: 40px;
+			box-shadow: var(--shadow-pop);
+		}
+
+		.who {
+			inset: auto var(--dock-gap) calc(var(--dock-space) + 2px) var(--dock-gap);
+			width: auto;
+			max-height: calc(100dvh - var(--dock-space) - var(--inset-top) - 16px);
+			padding-top: 14px;
+			border-radius: var(--radius-dock);
+		}
+
+		.row {
+			min-height: 48px;
+		}
 	}
 </style>
