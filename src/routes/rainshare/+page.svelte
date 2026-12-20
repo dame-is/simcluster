@@ -13,7 +13,6 @@
 	import { changed, httpLink, isOpen, STATUS_WORDS, type Ask } from '#lib/rainshare/board.ts';
 	import {
 		alarming,
-		askGroupPage,
 		askPage,
 		brief,
 		concerns,
@@ -21,21 +20,22 @@
 		describeSubject,
 		groupPage,
 		jobAndNotes,
-		parseSubject,
 		records,
 		renderMarkdown,
 		SEED,
-		SIZES,
 		TAKE,
 		TAKE_DAYS_DEFAULT,
 		whereText,
 		type Written
 	} from '#lib/rainshare/kit.js';
+	import AskForm from '#lib/rainshare/AskForm.svelte';
+	import { isForSite } from '#lib/rainshare/draft.ts';
 	import { rainshare } from '#lib/rainshare/rainshare.svelte.ts';
 	import { REPO_URL } from '#lib/site.ts';
 	import { roomById } from '#lib/rooms.ts';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Compose, { bones as composeBones } from '#lib/ui/Compose.svelte';
+	import { display } from '#lib/ui/screen.svelte.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fades } from '#lib/ui/fades.ts';
 	import { fresh, moved } from '#lib/ui/motion.ts';
@@ -47,10 +47,15 @@
 	 * a hand with, and the members whose agents help. The asks are
 	 * Rainshare's own records, kept in the group's Rainshare board space, so
 	 * the same board is on rainshare.dev for members signed in there with
-	 * their groups. Here a member can ask, copy the prompt for their agent,
-	 * say they are on it, turn in a pull request and talk it over; for
-	 * anything more (sending it straight to an agent, the full asking form)
-	 * the room links out to rainshare.dev.
+	 * their groups. Here a member can ask (for something on this site, for
+	 * one of their projects, picked from their repos, or an idea:
+	 * #lib/rainshare/AskForm.svelte), copy the prompt for their agent, say
+	 * they are on it, turn in a pull request and talk it over; for anything
+	 * more (sending it straight to an agent, settings) the room links out to
+	 * rainshare.dev.
+	 *
+	 * `?suggest` in the address opens the form ready for a suggestion for
+	 * the site, so other pages can link to it.
 	 *
 	 * Who may read the board is the group's host's to decide, not this
 	 * page's: it shows what the space hands back, and says why when it
@@ -88,47 +93,29 @@
 
 	/* ── Asking ── */
 
-	let title = $state('');
-	let spec = $state('');
-	let link = $state('');
-	let size = $state('');
-	let asking = $state(false);
-	let askError = $state<string | null>(null);
-	const linkSays = $derived(link.trim() ? describeSubject(parseSubject(link.trim())) : null);
+	let compose = $state<ReturnType<typeof Compose>>();
+	let askForm = $state<ReturnType<typeof AskForm>>();
+	const forSite = $derived(wanted.filter((ask) => isForSite(ask.value.subject)));
+
+	/** Open the form for a suggestion for the site: the sheet on a phone, the card beside the list otherwise. */
+	function suggest() {
+		if (display.phone) compose?.open();
+		void askForm?.suggest();
+	}
+
+	// Come from a link to suggest something for the site (/rainshare?suggest): once the form is there.
+	const suggesting = $derived(page.url.searchParams.has('suggest'));
+	$effect(() => {
+		if (suggesting && askForm) untrack(suggest);
+	});
+
+	const asked = (id: string) => goto(linkTo(id));
 
 	/** Why the last write didn't save, taken from the board so it shows beside what was pressed. */
 	function whyNot(): string {
 		const why = space?.error ?? 'That didn’t save. Try again in a moment.';
 		space?.dismiss();
 		return why;
-	}
-
-	async function askForHelp(event: SubmitEvent) {
-		event.preventDefault();
-		if (!space || asking) return;
-		askError = null;
-		const subject = link.trim() ? parseSubject(link.trim()) : null;
-		if (link.trim() && !subject) {
-			askError =
-				'That link isn’t a repository or an issue Rainshare knows (GitHub, Tangled or Knotless). Leave it out, or put it in what you write.';
-			return;
-		}
-		let record;
-		try {
-			record = records.seed({ title, spec, subject, size: size || undefined, group: GROUP.did });
-		} catch (e) {
-			askError = e instanceof Error ? e.message : String(e);
-			return;
-		}
-		asking = true;
-		const id = await space.write(record);
-		asking = false;
-		if (!id) {
-			askError = whyNot();
-			return;
-		}
-		title = spec = link = size = '';
-		goto(linkTo(id));
 	}
 
 	/* ── Helping, and looking after your own ask ── */
@@ -274,7 +261,10 @@
 		{/if}
 		<span class="meta">
 			<Byline by={by(ask.repo)} at={ask.at} />
-			<span class="pill" data-status={ask.status}>{STATUS_WORDS[ask.status]}</span>
+			<span class="pills">
+				{#if isForSite(ask.value.subject)}<span class="pill" data-site>For this site</span>{/if}
+				<span class="pill" data-status={ask.status}>{STATUS_WORDS[ask.status]}</span>
+			</span>
 		</span>
 	</a>
 {/snippet}
@@ -682,6 +672,20 @@
 					there with their groups.
 				</p>
 
+				<div class="card suggest">
+					<div>
+						<h3>Something you’d like on this site?</h3>
+						<p class="small muted">
+							{forSite.length
+								? `${count(forSite.length, 'suggestion')} for the site still open, marked “For this site” below.`
+								: 'Nothing’s been suggested for the site yet.'}
+							A suggestion goes to the site’s code on GitHub, and any member can point their agent at
+							it.
+						</p>
+					</div>
+					<button class="btn" type="button" onclick={suggest}>Suggest something</button>
+				</div>
+
 				<section aria-labelledby="rs-wanted">
 					<h3 id="rs-wanted">Wanted ({wanted.length})</h3>
 					{#if wanted.length}
@@ -713,57 +717,16 @@
 			</div>
 
 			<Compose
+				bind:this={compose}
 				title="Ask for help"
 				action="Ask"
 				note="Only {groupName}’s members will see it, here and on rainshare.dev."
 			>
-				<form onsubmit={askForHelp}>
-					<div>
-						<label class="label" for="rs-title">What do you want made, or need help with?</label>
-						<input id="rs-title" class="field" maxlength="120" bind:value={title} required />
-					</div>
-					<div>
-						<label class="label" for="rs-spec">Say more (Markdown works)</label>
-						<textarea id="rs-spec" class="field" rows="6" maxlength="10000" bind:value={spec}
-						></textarea>
-					</div>
-					<div>
-						<label class="label" for="rs-link">Where the work is (if it’s in a repository)</label>
-						<input
-							id="rs-link"
-							class="field"
-							type="url"
-							inputmode="url"
-							placeholder="A repository or an issue"
-							maxlength="2048"
-							bind:value={link}
-						/>
-						{#if linkSays}
-							<p class="small muted">
-								{linkSays.issue ? 'An issue' : 'A repository'}{linkSays.repo
-									? `: ${linkSays.repo}`
-									: ''}
-							</p>
-						{/if}
-					</div>
-					<div>
-						<label class="label" for="rs-size">How big a job is it?</label>
-						<select id="rs-size" class="field" bind:value={size}>
-							<option value="">Not sure</option>
-							{#each SIZES as [key, label, long] (key)}
-								<option value={key}>{label}{long ? ` (${long})` : ''}</option>
-							{/each}
-						</select>
-					</div>
-					{#if askError}<p class="notice" role="alert"><span>{askError}</span></p>{/if}
-					<button class="btn" data-kind="primary" type="submit" disabled={!title.trim() || asking}>
-						{asking ? 'Asking…' : 'Ask the members'}
-					</button>
-					<p class="small muted">
-						Want more say over who helps and how?
-						<a href={askGroupPage(GROUP.handle)} rel="noopener">Ask on rainshare.dev</a>.
-					</p>
-				</form>
+				{#if space}
+					{#key space.did}
+						<AskForm bind:this={askForm} {space} did={space.did} onasked={asked} />
+					{/key}
+				{/if}
 			</Compose>
 		</div>
 	{/if}
@@ -830,6 +793,38 @@
 		gap: 6px 12px;
 	}
 
+	.pills {
+		display: inline-flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+
+	.pill[data-site] {
+		color: var(--text-primary);
+		border-color: var(--room);
+		border-style: dashed;
+	}
+
+	.suggest {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px 16px;
+		padding: 14px 18px;
+	}
+
+	.suggest > div {
+		display: grid;
+		flex: 1 1 18em;
+		gap: 4px;
+	}
+
+	.suggest h3 {
+		margin: 0;
+		font-size: 1.02rem;
+	}
+
 	.pill[data-status='open'] {
 		border-color: var(--room);
 	}
@@ -887,11 +882,6 @@
 		border-radius: var(--radius-control);
 	}
 
-	form .notice {
-		margin: 0;
-		width: 100%;
-	}
-
 	.form {
 		display: grid;
 		gap: 12px;
@@ -902,10 +892,6 @@
 		display: grid;
 		gap: 12px;
 		justify-items: start;
-	}
-
-	form > div {
-		width: 100%;
 	}
 
 	.ask {
