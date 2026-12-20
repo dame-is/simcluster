@@ -10,6 +10,7 @@ var SEED = NS + ".seed";
 var TAKE = NS + ".take";
 var DELIVERY = NS + ".delivery";
 var COMMENT = NS + ".comment";
+var PREFERENCES = NS + ".preferences";
 var BOARD = NS + ".board";
 var siteFrom = (v) => {
 	try {
@@ -247,11 +248,88 @@ var OWNERS = [["helper", "Whoever builds it keeps it"], ["requester", "Started f
 var labelOf = (list, v) => (list.find((x) => x[0] === v) || [, v])[1];
 var audienceOf = (record) => String(record?.audience?.$type || "").split("#")[1] || "anyone";
 // core/net.js
+var APPVIEW = "https://public.api.bsky.app";
+var PDS_TIMEOUT = 8e3;
+var PLC = "https://plc.directory";
+var NetError = class extends Error {
+	constructor(name, message, status) {
+		super(message || name);
+		this.name = name;
+		this.status = status;
+	}
+};
+async function getJSON(url, { timeout = 15e3, headers } = {}) {
+	const ctl = typeof AbortController === "function" ? new AbortController() : null;
+	const t = ctl && setTimeout(() => ctl.abort(), timeout);
+	try {
+		const r = await fetch(url, {
+			headers: {
+				accept: "application/json",
+				...headers
+			},
+			signal: ctl?.signal
+		});
+		if (!r.ok) {
+			const body = await r.json().catch(() => ({}));
+			throw new NetError(body.error || "HTTP" + r.status, body.message || `${r.status} from ${new URL(url).host}`, r.status);
+		}
+		return await r.json();
+	} catch (e) {
+		if (e?.name === "AbortError") throw new NetError("Timeout", "No answer from " + new URL(url).host);
+		throw e;
+	} finally {
+		if (t) clearTimeout(t);
+	}
+}
+var q = (params) => new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== "").flatMap(([k, v]) => Array.isArray(v) ? v.map((x) => [k, x]) : [[k, v]])).toString();
+var xrpc = (base, nsid, params = {}, opts) => getJSON(`${base.replace(/\/+$/, "")}/xrpc/${nsid}?${q(params)}`, opts);
+var docs = /* @__PURE__ */ new Map();
+var handles = /* @__PURE__ */ new Map();
+function didDoc(did) {
+	if (!docs.has(did)) {
+		const p = did.startsWith("did:plc:") ? getJSON(`${PLC}/${did}`) : /^did:web:[a-z0-9.-]+(%3a\d{1,5})?$/i.test(did) ? getJSON(`https://${did.slice(8).replace(/%3a/i, ":")}/.well-known/did.json`) : Promise.reject(new NetError("BadDid", "Unsupported DID: " + did));
+		docs.set(did, p);
+		p.catch(() => docs.delete(did));
+	}
+	return docs.get(did);
+}
+var pdsUrl = (raw) => {
+	try {
+		const u = new URL(String(raw));
+		if (u.protocol === "https:" || u.protocol === "http:" && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname)) return u.origin;
+	} catch (_) {}
+	return null;
+};
+async function pdsOf(did) {
+	const s = ((await didDoc(did))?.service || []).find((x) => x.id === "#atproto_pds" || x.id === did + "#atproto_pds");
+	const pds = s?.serviceEndpoint && pdsUrl(s.serviceEndpoint);
+	if (!pds) throw new NetError("NoPds", "No server listed for " + did);
+	return pds;
+}
+/** A handle as atproto allows it: a domain name. Anything else (it comes from a DID document anyone can write) is ignored. */
+var isHandle = (s) => /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$/i.test(String(s || "")) && String(s).length <= 253;
+async function handleOf(did) {
+	const aka = (await didDoc(did).catch(() => null))?.alsoKnownAs;
+	const h = Array.isArray(aka) ? aka.find((a) => typeof a === "string" && a.startsWith("at://"))?.slice(5) : null;
+	return isHandle(h) ? h.toLowerCase() : null;
+}
+var isDid = (s) => /^did:(plc|web):[A-Za-z0-9._:%-]+$/.test(String(s || ""));
 /** An at:// URI whose parts are all what atproto allows, so it's safe to put in a link or a command. */
 var safeAtUri = (u) => {
 	const p = parseUri(u);
 	return p && /^did:[a-z]+:[A-Za-z0-9._:%-]+$/.test(p.repo) && /^[a-zA-Z][a-zA-Z0-9.-]*$/.test(p.collection) && isRkey(p.rkey) ? String(u) : null;
 };
+var normalizeHandle = (raw) => String(raw || "").trim().replace(/^@/, "").toLowerCase();
+async function resolveHandle(raw) {
+	const h = normalizeHandle(raw);
+	if (isDid(h)) return h;
+	if (!handles.has(h)) {
+		const p = xrpc(APPVIEW, "com.atproto.identity.resolveHandle", { handle: h }).then((r) => r.did);
+		handles.set(h, p);
+		p.catch(() => handles.delete(h));
+	}
+	return handles.get(h);
+}
 var parseUri = (uri) => {
 	const m = String(uri || "").match(/^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/);
 	return m ? {
@@ -260,16 +338,47 @@ var parseUri = (uri) => {
 		rkey: m[3]
 	} : null;
 };
+var recordUri$1 = (repo, collection, rkey) => `at://${repo}/${collection}/${rkey}`;
 /** A record key as atproto allows it. Keys end up in links, file names and shell commands, so nothing else gets through. */
 var isRkey = (s) => /^[A-Za-z0-9._:~-]{1,512}$/.test(String(s ?? "")) && s !== "." && s !== "..";
+var valueOf = (r) => r && typeof r.value === "object" && r.value !== null && !Array.isArray(r.value) ? r.value : null;
+async function getRecord(did, collection, rkey) {
+	if (!isDid(did) || !isRkey(rkey)) throw new NetError("RecordNotFound", "No such record", 400);
+	const r = await xrpc(await pdsOf(did), "com.atproto.repo.getRecord", {
+		repo: did,
+		collection,
+		rkey
+	}, { timeout: PDS_TIMEOUT });
+	const at = parseUri(r?.uri);
+	if (at && (at.repo !== did || at.collection !== collection || at.rkey !== rkey) || !valueOf(r)) throw new NetError("RecordNotFound", "No such record", 404);
+	return {
+		uri: recordUri$1(did, collection, rkey),
+		cid: typeof r.cid === "string" ? r.cid : null,
+		repo: did,
+		collection,
+		rkey,
+		value: r.value
+	};
+}
+async function getRecordOrNull(did, collection, rkey) {
+	try {
+		return await getRecord(did, collection, rkey);
+	} catch (e) {
+		if (e.status === 400 || e.status === 404 || e.name === "RecordNotFound") return null;
+		throw e;
+	}
+}
 // core/subjects.js
+var BOBBIN = "https://api.tangled.org";
 var TANGLED = "https://tangled.org";
+var TICKET = "org.tangled.track.ticket";
 var KEY$1 = "[A-Za-z0-9._:~-]+";
 var KNOTLESS = "https://knotless.dev";
 var K_REPO = "dev.knotless.repo";
 var K_ISSUE = "dev.knotless.issue";
 var K_PULL = "dev.knotless.pull";
 var KNOTLESS_NAME = /^[A-Za-z0-9._:-]+\/[A-Za-z0-9._-]+$/;
+var GITHUB_API = "https://api.github.com";
 var T = (kind) => `${SEED}#${kind}`;
 var kindOf = (subject) => String(subject?.$type || "").split("#")[1] || null;
 function safeHttp(raw) {
@@ -456,6 +565,55 @@ function cloneUrlOf(subject) {
 	}
 	return null;
 }
+var textOf = (v) => typeof v === "string" ? v : v?.text || "";
+/** Someone's Tangled repos: [{ uri, name, repoDid, url, description }]. */
+async function tangledRepos(did) {
+	const r = await xrpc(BOBBIN, "org.tangled.repo.listRepos", {
+		subject: did,
+		limit: 100
+	});
+	const handle = await handleOf(did).catch(() => null);
+	return (r.items || []).map((x) => ({
+		uri: x.uri,
+		repoDid: parseUri(x.uri)?.repo,
+		name: x.value?.declaration?.name,
+		description: x.value?.description || ""
+	})).filter((x) => x.repoDid && x.name).map((x) => ({
+		...x,
+		url: `${TANGLED}/${handle || did}/${x.name}`
+	}));
+}
+/** A Tangled repo's open issues: [{ uri, cid, title, body, createdAt }]. */
+async function tangledIssues(repoDid) {
+	return ((await xrpc("https://api.tangled.org", "org.tangled.repo.listIssues", {
+		subject: repoDid,
+		state: "open",
+		limit: 100
+	})).items || []).map((x) => ({
+		uri: x.uri,
+		cid: x.cid,
+		title: textOf(x.value?.title) || "Untitled issue",
+		body: textOf(x.value?.body),
+		createdAt: x.value?.createdAt
+	}));
+}
+/** The DID of the repo at a tangled.org address (…/<owner>/<name>, with anything after it). */
+async function tangledRepoDid(page) {
+	const m = String(page || "").match(/^https:\/\/tangled\.(?:org|sh)\/@?([^/?#]+)\/([^/?#]+)/);
+	if (!m) return null;
+	return parseUri((await xrpc("https://api.tangled.org", "org.tangled.repo.getRepoByName", {
+		owner: await resolveHandle(decode(m[1])),
+		name: decode(m[2]).replace(/\.git$/, "")
+	})).uri)?.repo || null;
+}
+/** The record behind a Tangled issue or pull request, from its page address or its own URI. */
+async function tangledTicket(link) {
+	const at = parseUri(link);
+	if (at) return at.collection === "org.tangled.track.ticket" ? String(link) : null;
+	const m = String(link || "").match(new RegExp(`^https://tangled\\.(?:org|sh)/[^/?#]+/[^/?#]+/(?:issues|pulls)/(${KEY$1})`));
+	const repoDid = m ? await tangledRepoDid(link) : null;
+	return repoDid ? `at://${repoDid}/${TICKET}/${m[1]}` : null;
+}
 var knotlessRepo = (page) => {
 	const m = String(page || "").match(/^https:\/\/knotless\.dev\/@?([^/?#]+)\/([^/?#]+)/);
 	return m ? `at://${decode(m[1])}/${K_REPO}/${decode(m[2]).replace(/\.git$/, "")}` : null;
@@ -468,6 +626,166 @@ function knotlessRef(link) {
 		repo: knotlessRepo(m[1]),
 		uri: `at://${decode(m[3])}/dev.knotless.${m[2].toLowerCase()}/${m[4]}`
 	} : null;
+}
+var knotlessPage = (page, uri) => {
+	const at = parseUri(uri);
+	return at && page ? `${page}/${at.collection === K_PULL ? "pull" : "issue"}/${at.repo}/${at.rkey}` : null;
+};
+var threads = /* @__PURE__ */ new Map();
+function knotlessThread(repo, uri, { fresh = false } = {}) {
+	const key = repo + " " + uri, had = threads.get(key);
+	if (had && !fresh && Date.now() - had.at < 2e4) return had.p;
+	const p = xrpc(KNOTLESS, "dev.knotless.getThread", {
+		repo,
+		uri,
+		filesOnly: true
+	});
+	threads.set(key, {
+		at: Date.now(),
+		p
+	});
+	p.catch(() => threads.delete(key));
+	return p;
+}
+/** Someone's public knotless repos: [{ uri, name, url, description }]. */
+async function knotlessRepos(did) {
+	return ((await xrpc("https://knotless.dev", "dev.knotless.getActorRepos", { actor: did })).repos || []).filter((x) => x.uri && x.name && !x.private).map((x) => ({
+		uri: x.uri,
+		name: x.name,
+		description: x.description || "",
+		url: `${KNOTLESS}/${x.owner?.handle || x.owner?.did || did}/${x.name}`
+	}));
+}
+/** A knotless repo's open issues: [{ uri, title, createdAt }]. `repo` is its record's URI. */
+async function knotlessIssues(repo) {
+	return ((await xrpc("https://knotless.dev", "dev.knotless.listItems", {
+		repo,
+		kind: "issue",
+		state: "open",
+		limit: 100
+	})).items || []).map((x) => ({
+		uri: x.uri,
+		title: x.title || "Untitled issue",
+		body: "",
+		createdAt: x.createdAt
+	}));
+}
+/** The subject for an issue picked from one of those repos. */
+var knotlessIssueSubject = (repoUrl, uri) => ({
+	$type: T("knotlessIssue"),
+	url: knotlessPage(repoUrl, uri),
+	repoUrl,
+	uri
+});
+/** One of someone's Tangled repos, as tangledRepos lists it. */
+var tangledRepoSubject = (r) => ({
+	$type: T("repo"),
+	url: r.url,
+	forge: "tangled",
+	repoDid: r.repoDid,
+	name: String(r.url).replace(TANGLED + "/", "")
+});
+/** An issue on a Tangled repo, as tangledIssues lists it. `repoUrl` is the repo's page, where known. */
+var tangledIssueSubject = (repoDid, issue, repoUrl) => ({
+	$type: T("tangledIssue"),
+	uri: issue.uri,
+	cid: issue.cid,
+	repo: repoDid,
+	...repoUrl ? { repoUrl } : {}
+});
+/** One of someone's knotless repos, as knotlessRepos lists it. */
+var knotlessRepoSubject = (r) => ({
+	$type: T("repo"),
+	url: r.url,
+	forge: "knotless",
+	name: String(r.url).replace(KNOTLESS + "/", "")
+});
+/**
+* Someone's own public GitHub repos, most recently pushed first: [{ name, url, description }],
+* `name` being "owner/name". Forks and archived repos are left out, since an ask about one
+* belongs on the repo it came from, or nowhere. Repos of the organizations they're in aren't
+* listed: those can be pasted.
+*/
+var githubRepoName = (n) => REPO_NAME.test(String(n || "")) && !String(n).split("/").some((p) => /^\.+$/.test(p));
+async function githubRepos(login) {
+	if (!GITHUB_LOGIN.test(String(login || ""))) return [];
+	const r = await getJSON(`${GITHUB_API}/users/${encodeURIComponent(login)}/repos?type=owner&sort=pushed&per_page=100`);
+	return (Array.isArray(r) ? r : []).filter((x) => x && !x.fork && !x.archived && githubRepoName(x.full_name)).map((x) => ({
+		name: x.full_name,
+		url: `https://github.com/${x.full_name}`,
+		description: typeof x.description === "string" ? x.description : ""
+	}));
+}
+/**
+* A GitHub repo's open issues, most recently updated first: [{ number, title, body, url, createdAt }].
+* GitHub lists pull requests among issues; they're left out.
+*/
+async function githubIssues(repo) {
+	if (!githubRepoName(repo)) return [];
+	const r = await getJSON(`${GITHUB_API}/repos/${repo}/issues?state=open&sort=updated&direction=desc&per_page=100`);
+	return (Array.isArray(r) ? r : []).filter((x) => x && !x.pull_request && Number.isInteger(x.number) && x.number > 0).map((x) => ({
+		number: x.number,
+		title: typeof x.title === "string" && x.title.trim() ? x.title : "Untitled issue",
+		body: typeof x.body === "string" ? x.body : "",
+		url: `https://github.com/${repo}/issues/${x.number}`,
+		createdAt: x.created_at
+	}));
+}
+/** One of someone's GitHub repos, as githubRepos lists it. */
+var githubRepoSubject = (r) => ({
+	$type: T("repo"),
+	url: `https://github.com/${r.name}`,
+	forge: "github",
+	name: r.name
+});
+/** An issue on a GitHub repo ("owner/name"), as githubIssues lists it. */
+var githubIssueSubject = (repo, issue) => ({
+	$type: T("githubIssue"),
+	url: `https://github.com/${repo}/issues/${issue.number}`,
+	repo,
+	number: issue.number
+});
+async function subjectInfo(subject) {
+	const kind = kindOf(subject);
+	try {
+		if (kind === "githubIssue") {
+			const n = parseInt(subject.number, 10);
+			if (!REPO_NAME.test(subject.repo || "") || !(n > 0)) return null;
+			const r = await getJSON(`${GITHUB_API}/repos/${subject.repo}/issues/${n}`);
+			return {
+				title: r.title,
+				body: r.body || "",
+				state: r.state,
+				url: r.html_url
+			};
+		}
+		if (kind === "knotlessIssue") {
+			const ref = knotlessRef(subject.url) || (subject.uri && subject.repoUrl ? {
+				repo: knotlessRepo(subject.repoUrl),
+				uri: subject.uri
+			} : null);
+			if (!ref?.repo) return null;
+			const r = await knotlessThread(ref.repo, ref.uri);
+			return {
+				title: r.item?.title || "",
+				body: r.body || "",
+				state: r.item?.state === "open" ? "open" : r.item?.state ? "closed" : null,
+				url: subject.url || null
+			};
+		}
+		if (kind === "tangledIssue") {
+			const uri = await tangledTicket(subject.uri || subject.url);
+			if (!uri) return null;
+			const r = await xrpc(BOBBIN, "org.tangled.track.getTicketView", { uri });
+			return {
+				title: textOf(r.title),
+				body: textOf(r.body),
+				state: r.state === "open" ? "open" : r.state ? "closed" : null,
+				url: subject.url || null
+			};
+		}
+	} catch (_) {}
+	return null;
 }
 /** A page to open for a delivered pull request: its link, or one worked out from its record and the seed's repo. */
 function pullPageOf({ url, pull } = {}, subject) {
@@ -523,6 +841,21 @@ function clip(s, max) {
 	if (!seg) return t.slice(0, max);
 	const parts = [...seg.segment(t)];
 	return parts.length <= max ? t : parts.slice(0, max).map((p) => p.segment).join("").trim();
+}
+/**
+* An issue's body as the start of an ask. The ask holds up to 10,000 characters (the lexicon's
+* limit, and the form's). A longer body is cut at a paragraph or line, never silently: a note at
+* the end says the rest is on the issue, so neither the person posting nor a helper's agent
+* takes the start for the whole of it.
+*/
+function specFromIssue(body, url, max = 1e4) {
+	const t = String(body ?? "").replace(/\r\n?/g, "\n").trim();
+	if (t.length <= max) return t;
+	const note = `\n\n(This is the start of the issue. The rest is on the issue itself${url ? `: ${url}` : ""})`;
+	let cut = t.slice(0, max - note.length);
+	const at = Math.max(cut.lastIndexOf("\n\n"), cut.lastIndexOf("\n"));
+	cut = at > cut.length * .5 ? cut.slice(0, at) : cut.replace(/\s+\S*$/, "");
+	return cut.trimEnd() + note;
 }
 var known = (list, v) => list.some((x) => x[0] === v) ? v : void 0;
 /** A tag the way it's stored: lower case, words joined by dashes. */
@@ -1661,6 +1994,13 @@ var records = {
 	comment,
 	strongRef
 };
+/**
+* The GitHub username someone gave Rainshare in its settings (their preferences, a public record
+* in their own account), or null if they haven't, or it can't be read just now.
+*/
+async function githubLoginOf(did) {
+	return githubLogin((await getRecordOrNull(did, PREFERENCES, "self").catch(() => null))?.value?.github);
+}
 var b64url = (s) => {
 	const bytes = new TextEncoder().encode(s);
 	let bin = "";
@@ -1677,4 +2017,4 @@ var askPage = (uri) => {
 var groupPage = (who) => `${SITE}/group/${encodeURIComponent(who)}`;
 /** Asking a group's members on rainshare.dev, with the group already picked. */
 var askGroupPage = (who) => `${SITE}/new?group=${encodeURIComponent(who)}`;
-export { BOARD, COMMENT, DELIVERY, FAMILIES, HANDLE, KIT_VERSION, LABEL, LEVELS, PROFILE, SEED, SITE, SIZES, STAGES, TAKE, TAKE_DAYS_DEFAULT, TESTS, alarming, askGroupPage, askPage, boardOf, brief, concerns, describeSubject, groupPage, isTakenOut, jobAndNotes, modelsText, nounOf, parseSpace, parseSubject, progressOf, recordUri, records, renderMarkdown, splitSpaceUri, standing, stateText, takenOut, whatItIs, whereText };
+export { BOARD, COMMENT, DELIVERY, FAMILIES, HANDLE, KIT_VERSION, LABEL, LEVELS, OWNERS, PREFERENCES, PROFILE, SEED, SITE, SIZES, STAGES, TAKE, TAKE_DAYS_DEFAULT, TESTS, alarming, askGroupPage, askPage, boardOf, brief, concerns, describeSubject, githubIssueSubject, githubIssues, githubLogin, githubLoginOf, githubRepoSubject, githubRepos, groupPage, isTakenOut, jobAndNotes, kindOf, knotlessIssueSubject, knotlessIssues, knotlessRepoSubject, knotlessRepos, modelsText, nounOf, parseSpace, parseSubject, progressOf, recordUri, records, renderMarkdown, specFromIssue, splitSpaceUri, standing, stateText, subjectInfo, takenOut, tangledIssueSubject, tangledIssues, tangledRepoSubject, tangledRepos, whatItIs, whereText };

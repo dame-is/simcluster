@@ -15,8 +15,19 @@ export const COMMENT: 'dev.rainshare.comment';
 export const PROFILE: 'dev.rainshare.profile';
 export const BOARD: 'dev.rainshare.board';
 export const LABEL: 'com.atproto.label.record';
+export const PREFERENCES: 'dev.rainshare.preferences';
 /** How big a job is: [key, label, how long]. */
 export const SIZES: readonly (readonly [string, string, string?])[];
+/** Whether tests are wanted: [key, label]. */
+export const TESTS: readonly (readonly [string, string])[];
+/** Model families an ask can prefer: [key, label]. */
+export const FAMILIES: readonly (readonly [string, string])[];
+/** How capable a model an ask wants: [key, label, what it means]. */
+export const LEVELS: readonly (readonly [string, string, string?])[];
+/** How far along a project is, 'seed' being an idea with no repo: [key, label, what it means]. */
+export const STAGES: readonly (readonly [string, string, string])[];
+/** For an idea with no repo, who keeps what's built: [key, label]. */
+export const OWNERS: readonly (readonly [string, string])[];
 export const TAKE_DAYS_DEFAULT: number;
 
 /** What an ask is about: a repository, or an issue on a forge. */
@@ -47,8 +58,14 @@ export type SeedInput = {
 	specUrl?: string;
 	subject?: Subject | null;
 	size?: string;
+	/** How far along a project is (STAGES); left out for an idea. */
+	stage?: string;
 	owner?: 'helper' | 'requester';
 	parallel?: boolean;
+	/** Tags, comma-separated or as a list. */
+	tags?: string | string[];
+	/** How it should be done: model families and level, tests, and anything else. */
+	wants?: { families?: string[]; level?: string; tests?: string; notes?: string };
 	state?: string;
 	/** The group's DID: it is for the group's members. */
 	group?: string;
@@ -119,6 +136,72 @@ export function describeSubject(
 ): { forge: string; repo?: string; href?: string; label?: string; issue?: boolean } | null;
 /** Markdown to HTML, with everything escaped first: links to http(s) only. */
 export function renderMarkdown(text: string): string;
+/** What kind of subject it is: 'repo', 'githubIssue', 'tangledIssue' or 'knotlessIssue'. */
+export function kindOf(subject: Subject | null | undefined): string | null;
+
+/* ── The asking form: someone's repos, a repo's open issues, and what an issue says ── */
+
+/** A repo of someone's on a forge, as the lists below give it. */
+export type TangledRepo = {
+	uri: string;
+	repoDid: string;
+	name: string;
+	url: string;
+	description: string;
+};
+export type KnotlessRepo = { uri: string; name: string; url: string; description: string };
+/** `name` is "owner/name". */
+export type GithubRepo = { name: string; url: string; description: string };
+export type TangledIssue = {
+	uri: string;
+	cid: string;
+	title: string;
+	body: string;
+	createdAt?: string;
+};
+export type KnotlessIssue = { uri: string; title: string; body: string; createdAt?: string };
+export type GithubIssue = {
+	number: number;
+	title: string;
+	body: string;
+	url: string;
+	createdAt?: string;
+};
+
+/** Someone's Tangled repos, by their DID. */
+export function tangledRepos(did: string): Promise<TangledRepo[]>;
+/** A Tangled repo's open issues, by the repo's DID. */
+export function tangledIssues(repoDid: string): Promise<TangledIssue[]>;
+/** Someone's public knotless repos, by their DID. */
+export function knotlessRepos(did: string): Promise<KnotlessRepo[]>;
+/** A knotless repo's open issues, by the repo record's URI. */
+export function knotlessIssues(repo: string): Promise<KnotlessIssue[]>;
+/** Someone's own public GitHub repos (no forks, nothing archived), by their username. */
+export function githubRepos(login: string): Promise<GithubRepo[]>;
+/** A GitHub repo's open issues, without pull requests, by "owner/name". */
+export function githubIssues(repo: string): Promise<GithubIssue[]>;
+
+export function tangledRepoSubject(repo: TangledRepo): Subject;
+export function tangledIssueSubject(
+	repoDid: string,
+	issue: TangledIssue,
+	repoUrl?: string
+): Subject;
+export function knotlessRepoSubject(repo: KnotlessRepo): Subject;
+export function knotlessIssueSubject(repoUrl: string, uri: string): Subject;
+export function githubRepoSubject(repo: { name: string }): Subject;
+export function githubIssueSubject(repo: string, issue: { number: number }): Subject;
+
+/** An issue's title, words and state, where its forge's public API has them; null if it can't be read. */
+export function subjectInfo(
+	subject: Subject | null | undefined
+): Promise<{ title: string; body: string; state: string | null; url: string | null } | null>;
+/** An issue's words as the start of an ask: cut at a paragraph if they're too long, with a note that the rest is on the issue. */
+export function specFromIssue(body: string, url?: string | null, max?: number): string;
+/** A GitHub username as typed ("@kai", "github.com/kai"), or null if it can't be one. */
+export function githubLogin(typed: unknown): string | null;
+/** The GitHub username someone gave Rainshare in its settings, from their own account; null if none. */
+export function githubLoginOf(did: string): Promise<string | null>;
 
 export function boardOf(group: string): string;
 export function splitSpaceUri(
