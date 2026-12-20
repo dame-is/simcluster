@@ -9,6 +9,7 @@
 	import { count, initials, inkColor, inkFor, onInk, timeAgo } from '#lib/data/text.ts';
 	import { GROUP_URL, REPO_URL, SITE_NAME, SITE_LINE } from '#lib/site.ts';
 	import SignIn from '#lib/ui/SignIn.svelte';
+	import Skeleton from '#lib/ui/Skeleton.svelte';
 
 	/**
 	 * The group behind the site, as Atmosphere Groups has it: its profile and
@@ -64,126 +65,163 @@
 	<section class="card you" aria-labelledby="you-title">
 		<h2 id="you-title">You</h2>
 
-		{#if account.status === 'out'}
-			<SignIn
-				framed={false}
-				line="Sign in with your Bluesky or Atmosphere handle to see whether you’re a member, or to take up an invitation."
-			/>
-		{:else if checking}
-			<p class="muted" aria-live="polite">Checking your place in the group…</p>
-		{:else if !standing}
-			<p>{group.error ?? 'Your place in the group could not be checked.'}</p>
-			<button class="btn" data-size="small" onclick={() => group.loadStanding()}>Try again</button>
-		{:else if standing.member}
-			<p>
-				You are a member, signed in as <strong>{account.name}</strong>{#if standing.roles.length},
-					with the {standing.roles.length === 1 ? 'role' : 'roles'}
-					<span class="mono">{standing.roles.join(', ')}</span>{/if}.
-			</p>
-			{#if !standing.confirmed}
-				<p>
-					The group has added you. Confirm it to say you are in, which puts you on the member list
-					the way the protocol counts it.
-				</p>
-				<div class="row">
-					<button
-						class="btn"
-						data-kind="primary"
-						disabled={group.busy}
-						onclick={() => group.confirm()}
-					>
-						Confirm my membership
-					</button>
+		<Skeleton ready={!checking} label="Checking your place in the group…">
+			{#snippet bones()}
+				<div class="stack">
+					<p>
+						<i class="bone"></i>
+						<i class="bone" style:--bone-w="58%"></i>
+					</p>
+					<i class="bone" data-shape="block" style:--bone-w="9.5em" style:--bone-h="32px"></i>
 				</div>
-			{/if}
-			<div class="row">
-				<button
-					class="btn"
-					data-size="small"
-					disabled={group.busy}
-					onclick={() => {
-						if (!leaving) return (leaving = true);
-						leaving = false;
-						void group.leave();
-					}}
-				>
-					{leaving ? 'Press again to leave the group' : 'Leave the group'}
-				</button>
-				{#if leaving}
-					<button class="btn" data-size="small" data-kind="quiet" onclick={() => (leaving = false)}>
-						Stay
-					</button>
-				{/if}
-			</div>
-		{:else if standing.request}
-			<p>
-				You asked to join {timeAgo(Date.parse(standing.request.createdAt), clock.now)}. The group
-				has not answered yet.
-			</p>
-			<div class="row">
-				<button
-					class="btn"
-					data-size="small"
-					disabled={group.busy}
-					onclick={() => group.cancelRequest()}
-				>
-					Withdraw my request
-				</button>
-			</div>
-		{:else if group.invites.length}
-			<p>The group has invited you to join.</p>
-			{#if invite?.message}<blockquote>{invite.message}</blockquote>{/if}
-			<div class="row">
-				<button class="btn" data-kind="primary" disabled={group.busy} onclick={() => group.join()}>
-					Accept and join
-				</button>
-				<button
-					class="btn"
-					data-kind="quiet"
-					disabled={group.busy}
-					onclick={() => group.declineInvite()}
-				>
-					Turn it down
-				</button>
-			</div>
-		{:else if policy === 'open' || policy === 'approval'}
-			<p>
-				You are not a member yet.
-				{policy === 'open'
-					? 'Anyone can join: you will be in straight away.'
-					: 'Ask to join and the group will decide.'}
-			</p>
-			<form
-				class="join"
-				onsubmit={(event) => {
-					event.preventDefault();
-					void group.join({ message });
-				}}
-			>
-				{#if policy === 'approval'}
-					<label class="label" for="join-message">A note for the group (if you like)</label>
-					<textarea id="join-message" class="field" rows="2" maxlength="300" bind:value={message}
-					></textarea>
-				{/if}
-				<div class="row">
-					<button class="btn" data-kind="primary" type="submit" disabled={group.busy}>
-						{policy === 'open' ? 'Join the group' : 'Ask to join'}
-					</button>
-				</div>
-			</form>
-		{:else}
-			<p>
-				You are not a member. This group takes members by invitation: if you would like to join, ask
-				someone in it to invite <strong>@{account.handle ?? account.name}</strong>.
-			</p>
-		{/if}
+			{/snippet}
 
-		{#if group.error && standing}<p class="small error" role="alert">{group.error}</p>{/if}
+			<div class="stack">
+				{#if account.status === 'out'}
+					<SignIn
+						framed={false}
+						line="Sign in with your Bluesky or Atmosphere handle to see whether you’re a member, or to take up an invitation."
+					/>
+				{:else if !standing}
+					<p>{group.error ?? 'Your place in the group could not be checked.'}</p>
+					<button class="btn" data-size="small" onclick={() => group.loadStanding()}>
+						Try again
+					</button>
+				{:else if standing.member}
+					<p>
+						You are a member, signed in as <strong>
+							{account.name}
+						</strong>{#if standing.roles.length}, with the {standing.roles.length === 1
+								? 'role'
+								: 'roles'}
+							<span class="mono">{standing.roles.join(', ')}</span>{/if}.
+					</p>
+					{#if !standing.confirmed}
+						<p>
+							The group has added you. Confirm it to say you are in, which puts you on the member
+							list the way the protocol counts it.
+						</p>
+						<div class="row">
+							<button
+								class="btn"
+								data-kind="primary"
+								disabled={group.busy}
+								onclick={() => group.confirm()}
+							>
+								Confirm my membership
+							</button>
+						</div>
+					{/if}
+					<div class="row">
+						<button
+							class="btn"
+							data-size="small"
+							disabled={group.busy}
+							onclick={() => {
+								if (!leaving) return (leaving = true);
+								leaving = false;
+								void group.leave();
+							}}
+						>
+							{leaving ? 'Press again to leave the group' : 'Leave the group'}
+						</button>
+						{#if leaving}
+							<button
+								class="btn"
+								data-size="small"
+								data-kind="quiet"
+								onclick={() => (leaving = false)}
+							>
+								Stay
+							</button>
+						{/if}
+					</div>
+				{:else if standing.request}
+					<p>
+						You asked to join {timeAgo(Date.parse(standing.request.createdAt), clock.now)}. The
+						group has not answered yet.
+					</p>
+					<div class="row">
+						<button
+							class="btn"
+							data-size="small"
+							disabled={group.busy}
+							onclick={() => group.cancelRequest()}
+						>
+							Withdraw my request
+						</button>
+					</div>
+				{:else if group.invites.length}
+					<p>The group has invited you to join.</p>
+					{#if invite?.message}<blockquote>{invite.message}</blockquote>{/if}
+					<div class="row">
+						<button
+							class="btn"
+							data-kind="primary"
+							disabled={group.busy}
+							onclick={() => group.join()}
+						>
+							Accept and join
+						</button>
+						<button
+							class="btn"
+							data-kind="quiet"
+							disabled={group.busy}
+							onclick={() => group.declineInvite()}
+						>
+							Turn it down
+						</button>
+					</div>
+				{:else if policy === 'open' || policy === 'approval'}
+					<p>
+						You are not a member yet.
+						{policy === 'open'
+							? 'Anyone can join: you will be in straight away.'
+							: 'Ask to join and the group will decide.'}
+					</p>
+					<form
+						class="join"
+						onsubmit={(event) => {
+							event.preventDefault();
+							void group.join({ message });
+						}}
+					>
+						{#if policy === 'approval'}
+							<label class="label" for="join-message">A note for the group (if you like)</label>
+							<textarea
+								id="join-message"
+								class="field"
+								rows="2"
+								maxlength="300"
+								bind:value={message}></textarea>
+						{/if}
+						<div class="row">
+							<button class="btn" data-kind="primary" type="submit" disabled={group.busy}>
+								{policy === 'open' ? 'Join the group' : 'Ask to join'}
+							</button>
+						</div>
+					</form>
+				{:else}
+					<p>
+						You are not a member. This group takes members by invitation: if you would like to join,
+						ask someone in it to invite <strong>@{account.handle ?? account.name}</strong>.
+					</p>
+				{/if}
+
+				{#if group.error && standing}<p class="small error" role="alert">{group.error}</p>{/if}
+			</div>
+		</Skeleton>
 	</section>
 
 	<section class="card" aria-labelledby="rooms-title">
 		<h2 id="rooms-title">The rooms</h2>
-		{#if !standing?.member}
+		{#if checking}
+			<!-- Which of the lines below is theirs is not known yet. The card above says what is waited for. -->
+			<p aria-hidden="true">
+				<i class="bone"></i>
+				<i class="bone" style:--bone-w="74%"></i>
+			</p>
+		{:else if !standing?.member}
 			<p>
 				The chat, forum, lab, arcade and icebreakers are for members only.
 				{account.status === 'in'
@@ -211,7 +249,12 @@
 				</button>
 			</div>
 		{:else}
-			<p class="muted">Opening the rooms…</p>
+			<!-- A member whose rooms are being read: the line that says they are in is on its way. -->
+			<p role="status">
+				<span class="sr-only">Opening the rooms…</span>
+				<i class="bone" aria-hidden="true"></i>
+				<i class="bone" style:--bone-w="74%" aria-hidden="true"></i>
+			</p>
 		{/if}
 		{#if isAdmin && store.shared?.status === 'missing'}
 			<p class="small">
@@ -239,34 +282,47 @@
 	{#if standing?.member}
 		<section class="card" aria-labelledby="members-title">
 			<h2 id="members-title">Members</h2>
-			{#if group.members === null}
-				<p class="muted">Reading the member list…</p>
-			{:else}
-				<ul class="members">
-					{#each members as member (member.did)}
-						<li>
-							<span
-								class="disc"
-								style:--c={inkColor(inkFor(member.did))}
-								style:--on={onInk(inkFor(member.did))}
-								aria-hidden="true"
-							>
-								{initials(nameOf(member.did))}
-							</span>
-							<span class="who">
-								<span class="name">{nameOf(member.did)}</span>
-								{#if member.handle && member.handle !== nameOf(member.did)}
-									<span class="small muted mono">@{member.handle}</span>
-								{/if}
-							</span>
-							{#each member.roles.filter((role) => role !== 'member') as role (role)}
-								<span class="pill">{role}</span>
+			<Skeleton ready={group.members !== null} label="Reading the member list…">
+				{#snippet bones()}
+					<div class="stack">
+						<ul class="members">
+							{#each [9, 6.5, 11, 7.5, 8.5, 6] as w, i (i)}
+								<li>
+									<i class="bone" data-shape="disc" style:--bone-s="30px"></i>
+									<span class="who"><i class="bone" style:--bone-w="{w}em"></i></span>
+								</li>
 							{/each}
-						</li>
-					{/each}
-				</ul>
-				<p class="small muted">Only members can see this list.</p>
-			{/if}
+						</ul>
+					</div>
+				{/snippet}
+
+				<div class="stack">
+					<ul class="members">
+						{#each members as member (member.did)}
+							<li>
+								<span
+									class="disc"
+									style:--c={inkColor(inkFor(member.did))}
+									style:--on={onInk(inkFor(member.did))}
+									aria-hidden="true"
+								>
+									{initials(nameOf(member.did))}
+								</span>
+								<span class="who">
+									<span class="name">{nameOf(member.did)}</span>
+									{#if member.handle && member.handle !== nameOf(member.did)}
+										<span class="small muted mono">@{member.handle}</span>
+									{/if}
+								</span>
+								{#each member.roles.filter((role) => role !== 'member') as role (role)}
+									<span class="pill">{role}</span>
+								{/each}
+							</li>
+						{/each}
+					</ul>
+					<p class="small muted">Only members can see this list.</p>
+				</div>
+			</Skeleton>
 		</section>
 	{/if}
 
@@ -316,6 +372,12 @@
 
 	h2 {
 		font-size: 1.15rem;
+	}
+
+	/* What a card holds, where it is waited for: spaced as the card spaces things. */
+	.stack {
+		display: grid;
+		gap: 12px;
 	}
 
 	.row {

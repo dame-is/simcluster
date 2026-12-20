@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { bestFor, GAMES } from '#lib/arcade/board.ts';
-	import Scoreboard from '#lib/arcade/Scoreboard.svelte';
+	import Scoreboard, { bones as boardBones } from '#lib/arcade/Scoreboard.svelte';
 	import { store } from '#lib/data/store.svelte.ts';
 	import type { GameId } from '#lib/data/types.ts';
 	import { roomById } from '#lib/rooms.ts';
@@ -12,6 +12,27 @@
 </script>
 
 <RoomShell {room}>
+	{#snippet bones()}
+		<ul class="games">
+			{#each games as id (id)}
+				<li class="card">
+					<i class="bone art" data-shape="block"></i>
+					<div class="about">
+						<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
+						<h2><i class="bone" style:--bone-w="62%"></i></h2>
+						<div class="lines">
+							<i class="bone"></i>
+							<i class="bone" style:--bone-w="72%"></i>
+						</div>
+						<p class="small"><i class="bone" style:--bone-w="11em"></i></p>
+						<i class="bone" data-shape="block" style:--bone-w="4.6em"></i>
+					</div>
+					{@render boardBones(3)}
+				</li>
+			{/each}
+		</ul>
+	{/snippet}
+
 	<ul class="games">
 		{#each games as id (id)}
 			{const game = $derived(GAMES[id])}
@@ -85,6 +106,18 @@
 
 	.art svg {
 		width: 70%;
+	}
+
+	/* The picture's place while there is no picture: the same square, with no ink of its own. */
+	.bone.art {
+		height: auto;
+		border: 0;
+	}
+
+	.lines,
+	.about h2,
+	.about .small {
+		width: 100%;
 	}
 
 	.about {

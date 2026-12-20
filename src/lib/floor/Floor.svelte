@@ -84,6 +84,8 @@
 	const pickedRoom = $derived(ROOMS.find((r) => r.id === roomId) ?? null);
 	const pickedPerson = $derived(people.find((p) => p.key === personKey) ?? null);
 	const picked = $derived(pickedRoom !== null || pickedPerson !== null);
+	/** Whether it is still being found out who this is, and what they are to the group. */
+	const checking = $derived(access().kind === 'checking');
 	/** Whether this person is outside the group, so the panel has something to say to them. */
 	const outside = $derived(access().kind !== 'member');
 
@@ -261,7 +263,7 @@
 <div
 	class="page"
 	data-picked={picked ? '' : undefined}
-	data-outside={outside || undefined}
+	data-outside={(outside && !checking) || undefined}
 	data-side={panel.open ? undefined : 'closed'}
 >
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -298,6 +300,7 @@
 						picked={pickedRoom?.id === room.id}
 						locked={locked(room)}
 						unseen={outside}
+						pending={checking}
 						onpick={() => pickRoom(room)}
 						onenter={() => enter(room)}
 					/>
@@ -614,7 +617,7 @@
 			box-shadow: var(--shadow-pop);
 		}
 
-		/* A member has the floor to themselves until they pick something. */
+		/* A member has the floor to themselves until they pick something, and so does someone not known yet. */
 		.page:not([data-picked]):not([data-outside]) .side {
 			display: none;
 		}

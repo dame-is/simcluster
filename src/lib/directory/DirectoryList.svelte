@@ -1,9 +1,15 @@
+<script lang="ts" module>
+	import { display } from '#lib/ui/screen.svelte.ts';
+	import MemberCard, { bones as cardBones } from './MemberCard.svelte';
+
+	export { bones };
+</script>
+
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { count } from '#lib/data/text.ts';
 	import DockTools from '#lib/ui/DockTools.svelte';
-	import { display } from '#lib/ui/screen.svelte.ts';
 	import { communityColor, longDate } from './load.ts';
-	import MemberCard from './MemberCard.svelte';
 	import {
 		filterMembers,
 		TIER_NAME,
@@ -33,13 +39,18 @@
 	let community = $state('');
 	let order = $state<Order>('name');
 
-	// Names and pictures for everyone listed, a few calls at a time.
-	$effect(() => wantProfiles(directory.members.map((member) => member.did)));
-
 	const nameOf = (member: Member) => shown(profiles.get(member.did))?.displayName;
 	const list = $derived(
 		filterMembers(directory.members, { query, tier, community, order }, nameOf)
 	);
+
+	// Names and pictures for everyone, a few calls at a time: the ones showing first, from the top.
+	// The order is read once, as the list stands when it opens. Searching or sorting asks for nothing
+	// again, so a read that failed is not tried again behind someone's back.
+	$effect(() => {
+		const showing = untrack(() => list);
+		wantProfiles([...showing, ...directory.members].map((member) => member.did));
+	});
 
 	const tiers = $derived(
 		(['simcluster', 'simfriends'] as const).map((id) => ({
@@ -62,6 +73,27 @@
 		community = '';
 	}
 </script>
+
+<!--
+  What stands in for the page while the list is read: the search and the
+  filters, the line that counts, and a window's worth of cards.
+-->
+{#snippet bones()}
+	<div class="tools">
+		<i class="bone find" data-shape="block"></i>
+		{#if !display.phone}
+			<i class="bone" data-shape="block" style:--bone-w="22em" style:--bone-h="32px"></i>
+			<i class="bone" data-shape="block" style:--bone-w="9.5em" style:--bone-h="32px"></i>
+			<i class="bone order" data-shape="block" style:--bone-w="11em"></i>
+		{/if}
+	</div>
+	<p class="tally mono"><i class="bone" style:--bone-w="min(100%, 30em)"></i></p>
+	<ul class="people">
+		{#each { length: display.phone ? 6 : 16 }, i (i)}
+			<li>{@render cardBones()}</li>
+		{/each}
+	</ul>
+{/snippet}
 
 {#snippet labels()}
 	<div class="seg labels" role="group" aria-label="Label">

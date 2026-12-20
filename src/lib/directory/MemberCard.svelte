@@ -1,21 +1,53 @@
+<script lang="ts" module>
+	export { bones };
+</script>
+
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { prefersReducedMotion } from 'svelte/motion';
+	import { fade } from 'svelte/transition';
 	import Avatar from './Avatar.svelte';
 	import { communityColor } from './load.ts';
 	import { TIER_NAME, type Directory, type Member } from './members.ts';
-	import { profiles, shown } from './profiles.svelte.ts';
+	import { profiles, shown, unread } from './profiles.svelte.ts';
 
-	/** One account as a row that opens its page: picture, name, handle, and where it sits in the cluster. */
+	/**
+	 * One account as a row that opens its page: picture, name, handle, and
+	 * where it sits in the cluster.
+	 *
+	 * The handle and the place come from the graph file, so they are there
+	 * from the start. The name and the picture are read from Bluesky by
+	 * whoever lists the cards (wantProfiles), and are bones until they arrive.
+	 */
 	let { directory, member }: { directory: Directory; member: Member } = $props();
 
 	const profile = $derived(shown(profiles.get(member.did)));
 	const name = $derived(profile?.displayName?.trim() || member.handle);
+	const pending = $derived(unread(member.did));
+	/** About as wide as a name: most are near the length of the handle's first word. */
+	const guess = $derived(Math.min(11, Math.max(4, member.handle.split('.')[0].length * 0.62)));
 </script>
 
+<!-- What stands in for a card when not even the list has been read. -->
+{#snippet bones()}
+	<div class="member">
+		<i class="bone" data-shape="disc" style:--bone-s="44px"></i>
+		<span class="who">
+			<strong><i class="bone" style:--bone-w="58%"></i></strong>
+			<span class="handle mono"><i class="bone" style:--bone-w="76%"></i></span>
+			<span class="where mono"><i class="bone" style:--bone-w="9em"></i></span>
+		</span>
+	</div>
+{/snippet}
+
 <a class="member" href={resolve('/directory/[account]', { account: member.slug })}>
-	<Avatar did={member.did} {name} src={profile?.avatar} size={44} />
+	<Avatar did={member.did} {name} src={profile?.avatar} size={44} {pending} />
 	<span class="who">
-		<strong>{name}</strong>
+		{#if pending}
+			<strong><i class="bone" style:--bone-w="{guess}em" aria-hidden="true"></i></strong>
+		{:else}
+			<strong in:fade={{ duration: prefersReducedMotion.current ? 0 : 220 }}>{name}</strong>
+		{/if}
 		<span class="handle mono">@{member.handle}</span>
 		<span class="where mono">
 			<i class="tier" data-tier={member.tier} aria-hidden="true"></i>
@@ -49,7 +81,7 @@
 		border-radius: var(--radius-card);
 	}
 
-	.member:hover {
+	a.member:hover {
 		border-color: var(--room);
 	}
 

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { page } from '$app/state';
+	import { navigating, page } from '$app/state';
 	import { access, locked } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
@@ -11,6 +11,7 @@
 	import { FLOOR_NAME, PAGES, placeFor } from '#lib/place.ts';
 	import { ROOMS } from '#lib/rooms.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
+	import { busy } from './busy.svelte.ts';
 	import Disc from './Disc.svelte';
 	import { dock } from './dock.svelte.ts';
 	import FloorMark from './FloorMark.svelte';
@@ -131,7 +132,8 @@
 	{/if}
 	<header class="site" data-floor={place.up ? undefined : ''}>
 		<a class="brand" href={resolve('/')} aria-label="simcluster, the floor">
-			<Logo />
+			<!-- The mark waits while anything on the page is waited for, or the next page is. -->
+			<Logo waiting={busy.any || navigating.to !== null} />
 			<span class="display">simcluster</span>
 		</a>
 
@@ -196,9 +198,15 @@
 					<Disc author={{ id: account.did ?? '', name: account.name }} size={24} />
 					<span class="who-name">{account.name}</span>
 				{:else if account.status === 'starting'}
-					<span class="muted">…</span><span class="sr-only">
-						Checking whether you are signed in
+					<!--
+					  This lasts past the first moment only when the browser kept a
+					  sign-in, so what is on its way is most likely a face and a name.
+					-->
+					<i class="bone disc" data-shape="disc" aria-hidden="true"></i>
+					<span class="who-name">
+						<i class="bone" style:--bone-w="5.5em" aria-hidden="true"></i>
 					</span>
+					<span class="sr-only">Checking whether you are signed in</span>
 				{:else}
 					Sign in
 				{/if}
@@ -497,6 +505,22 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+
+	/* Whoever it turns out to be comes in where the bones stood. */
+	.who > :global(.disc),
+	.who-name {
+		animation: arrive var(--motion-panel) var(--ease-soft);
+	}
+
+	.who .bone.disc {
+		--bone-s: 24px;
+	}
+
+	@keyframes arrive {
+		from {
+			opacity: 0;
+		}
 	}
 
 	/* ─── What the bar opens ─── */
@@ -815,6 +839,10 @@
 
 		.who :global(.disc) {
 			--s: 32px !important;
+		}
+
+		.who .bone.disc {
+			--bone-s: 32px;
 		}
 
 		.who-name {

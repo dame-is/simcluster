@@ -9,14 +9,17 @@
 	import { store } from '#lib/data/store.svelte.ts';
 	import { roomForPath } from '#lib/rooms.ts';
 	import Header from '#lib/ui/Header.svelte';
+	import { dismissSplash } from '#lib/ui/splash.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
 
 	// Pick up a sign-in this browser has (or finish one), and read the group's public face.
+	// There is a page now, so the splash that stood in for one can go.
 	onMount(() => {
 		void account.start();
 		void group.loadFace();
+		dismissSplash();
 	});
 
 	// Wherever this tab goes, say so: that is what presence is.

@@ -80,7 +80,8 @@ src/
     arcade/             scoring for each game, and the scoreboard
     map/                the graph explorer
     directory/          the list built from the graph, and live Bluesky profiles
-    ui/                 the bar, logo, room page frame, compose box, sign-in box, locked view, discs
+    ui/                 the bar, logo, room page frame, compose box, sign-in box, locked view, discs,
+                        and what shows while something is on its way
     theme.svelte.ts     light or dark, and which palette
 lexicons/               the shared rooms' record types, as lexicon JSON
 static/graph/           the saved graph the Map and Directory rooms read
@@ -126,13 +127,31 @@ A browser tab cannot see the page's palette, so `src/lib/assets/favicon.svg` is 
 
 The mark moves. `Logo.svelte` holds it standing still, and `src/lib/ui/mark.ts` takes that drawing over once it is on the page: every frame it works the three outlines out again from where the nine accounts are, so they flex, part and join as the accounts move. It draws lots for what happens. One of four arrivals plays when the site opens (`gather`, `dock`, `bud`, `pop`). At rest it does one thing at a time with quiet between (`drift`, `breathe`, `signal`, `visit`), and it works nothing out while it is quiet. A pointer gets one of three answers (`lean`, `shy`, `spread`) and a press one of three (`ripple`, `squeeze`, `signal`). The pace, the order and the directions are drawn from a seed as well, so no two visits are quite alike. To leave something out, take its name off the list in `Logo.svelte`. Where a device asks for less motion, the mark stays as drawn. `src/lib/ui/mark.test.ts` checks that every arrival ends with the mark as the logo draws it.
 
+### Waiting
+
+The pages are drawn in the browser, and most of what they show arrives after they do: who you are, whether you are a member, the rooms' records, the saved graph, people's Bluesky profiles. While something is on its way the page shows its own layout with bones where the words and pictures will be, and what arrives fades in where the bones stood.
+
+A bone is the class `bone` in `src/app.css`. By itself it is a line of words, as wide as `--bone-w` says. `data-shape="disc"` makes it a picture or a person, and `data-shape="block"` a button or a field. It takes the ink of the room it is in. One pale band crosses the whole window, so a page of bones is swept together and not bone by bone.
+
+`src/lib/ui/Skeleton.svelte` changes the two over. Give it `ready`, or a promise as `of`, and a `bones` snippet. Bones hold back for 140ms, so something that arrives at once is simply there, with no bones before it and no fading in. Later than that, the two cross over in 220ms. A promise that has come back once is not waited for again, so going back to a page shows it as it was. `label` is what a screen reader is told in the meantime.
+
+A component that knows its own layout exports its bones from its module script, so whatever waits for it can show them: `import DirectoryList, { bones } from '#lib/directory/DirectoryList.svelte'`. The room frame (`src/lib/ui/RoomShell.svelte`) takes a room's `bones` and shows them while the site finds out who you are and opens the rooms. A room that gives it none gets a few lines.
+
+The mark waits as well. `mark.ts` has a waiting loop: the communities step out in turn, and when the wait is over every account lights once. The mark in the bar does this while a `Skeleton` is showing its bones or a `Loader` is on the page, and while a page is on its way. Nothing has to tell it, because both hold a count in `src/lib/ui/busy.svelte.ts`.
+
+`src/lib/ui/Loader.svelte` is the mark doing only that, at whatever size, with a line under it saying what is being waited for. It is for a wait with no layout to stand in for: the Map's canvas while the graph is read, the page a sign-in comes back to. With `cover` it stands over the whole screen, as a splash.
+
+The splash a visitor may see first is not Svelte's to draw, because it is for the moment before the site's code has arrived. It is written into `src/app.html`: the same drawing, with each community stepping out by CSS alone, in the palette once the stylesheet is in and in the default palette's colours until then. It holds back for 320ms, so a visit that loads quickly never sees it, and the layout takes it away as soon as there is a page (`src/lib/ui/splash.ts`). If the code has not come after ten seconds, it says so and offers to load the page again. `logo.test.ts` fails if its shapes, its directions or its colours drift from the mark.
+
+Where a device asks for less motion, bones stand still, the two change over without fading, and the mark and the splash stay as drawn.
+
 ## Contributing
 
 Pull requests and forks are welcome. Some small ways in:
 
 - **A game.** Add a folder under `src/routes/arcade/`, put its scoring in `src/lib/arcade/` with a test, add its id to `GameId` in `src/lib/data/types.ts`, and list it in `GAMES` in `src/lib/arcade/board.ts` so it gets a scoreboard. For its scores to be kept in the shared rooms, give it a range in `GAME_RANGE` in `src/lib/atproto/records.ts` and add it to `knownValues` in `lexicons/is/dame/simcluster/score.json`.
 - **An icebreaker question.** Add a line to `src/lib/data/prompts.ts`.
-- **A room.** Add it to `ROOMS` in `src/lib/rooms.ts` and add its route. Then give it an ink: add its id to `ROOMS` in `scripts/build-palettes.mjs` and a number to each palette's `rooms`, and run `npm run palettes`. The floor and the bar's list of places read from the list in `rooms.ts`.
+- **A room.** Add it to `ROOMS` in `src/lib/rooms.ts` and add its route. Then give it an ink: add its id to `ROOMS` in `scripts/build-palettes.mjs` and a number to each palette's `rooms`, and run `npm run palettes`. The floor and the bar's list of places read from the list in `rooms.ts`. If the room is for members, hand `RoomShell` a `bones` snippet in the shape of its page, to stand in while the rooms open.
 - **A palette.** Add an entry to `PALETTES` in `scripts/build-palettes.mjs`, its id and name to `PALETTES` in `src/lib/theme.svelte.ts`, and its id to the list in `src/app.html`. Run `npm run palettes`, then `npm test` to see whether it holds its contrast.
 
 Before you open a pull request, run `npm run check`, `npm test` and `npm run lint`.

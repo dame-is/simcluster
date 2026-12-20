@@ -42,6 +42,54 @@
 </script>
 
 <RoomShell {room}>
+	{#snippet bones()}
+		<div class="ice">
+			<section>
+				<div class="card question">
+					<p class="when mono"><i class="bone" style:--bone-w="11em"></i></p>
+					<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
+					<h2>
+						<i class="bone" style:--bone-w="92%"></i>
+						<i class="bone" style:--bone-w="54%"></i>
+					</h2>
+					<div class="form">
+						<span class="label"><i class="bone" style:--bone-w="13em"></i></span>
+						<i class="bone" data-shape="block" style:--bone-h="88px"></i>
+						<i class="bone" data-shape="block" style:--bone-w="6em"></i>
+					</div>
+				</div>
+				<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
+				<h3><i class="bone" style:--bone-w="6em"></i></h3>
+				<ul class="answers">
+					{#each [[94, 38], [66], [88, 71]] as lines, i (i)}
+						<li class="card">
+							<div class="by">
+								<i class="bone" data-shape="disc" style:--bone-s="26px"></i>
+								<i class="bone" style:--bone-w="{[11, 9, 13][i]}em"></i>
+							</div>
+							<div>
+								{#each lines as w (w)}
+									<i class="bone" style:--bone-w="{w}%"></i>
+								{/each}
+							</div>
+						</li>
+					{/each}
+				</ul>
+			</section>
+			<aside>
+				<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
+				<h3><i class="bone" style:--bone-w="9em"></i></h3>
+				<ol class="all">
+					{#each [82, 64, 91, 55, 73, 68, 86, 47] as w (w)}
+						<li>
+							<span class="q"><i class="bone" style:--bone-w="{w}%"></i></span>
+						</li>
+					{/each}
+				</ol>
+			</aside>
+		</div>
+	{/snippet}
+
 	<div class="ice">
 		<section>
 			<div class="card question">
@@ -152,9 +200,14 @@
 		font-size: clamp(1.5rem, 3cqw, 2.1rem);
 	}
 
-	form {
+	form,
+	.form {
 		display: grid;
 		gap: 10px;
+	}
+
+	.form .label {
+		margin: 0;
 	}
 
 	.actions {
@@ -212,7 +265,8 @@
 		gap: 2px;
 	}
 
-	.all a {
+	.all a,
+	.all .q {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto;
 		gap: 10px;

@@ -21,33 +21,58 @@
   how it answers a pointer or a press, so no two visits are quite alike. For
   anyone whose device asks for less motion it stays as written.
 
+  It waits, too. While `waiting` is set the communities take turns stepping
+  out, round and round, and when it is unset every account lights once: the
+  site's bar sets it while a page is on its way. With `loader` the mark does
+  nothing else: it is on the page only to wait (src/lib/ui/Loader.svelte).
+
   src/lib/assets/favicon.svg is the same drawing for a browser tab, and
   src/lib/ui/logo.test.ts fails if the two drift apart.
 -->
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import type { Attachment } from 'svelte/attachments';
 	import { HOME, LINKS, Mark, run } from '#lib/ui/mark.ts';
 
+	let {
+		waiting = false,
+		loader = false
+	}: {
+		/** The page is waiting for something: the mark says so until it comes. */
+		waiting?: boolean;
+		/** A mark that only waits: no arrival, nothing at rest, no answer to a pointer. */
+		loader?: boolean;
+	} = $props();
+
 	// The cut-out is a mask, and a mask is found by its id: one for each mark on the page.
 	const id = $props.id();
 
+	// What a mark is for is settled when it is made.
+	const only = untrack(() => loader);
+
 	// Everything the mark knows how to do. One of each is drawn when its moment comes.
-	const mark = new Mark({
-		arrive: ['gather', 'dock', 'bud', 'pop'],
-		rest: ['drift', 'breathe', 'signal', 'visit'],
-		point: ['lean', 'shy', 'spread'],
-		press: ['ripple', 'squeeze', 'signal'],
-		turns: true,
-		slow: 3,
-		// The name stands to the right of the mark, so nothing arrives from there.
-		away: 0
-	});
+	const mark = new Mark(
+		only
+			? {}
+			: {
+					arrive: ['gather', 'dock', 'bud', 'pop'],
+					rest: ['drift', 'breathe', 'signal', 'visit'],
+					point: ['lean', 'shy', 'spread'],
+					press: ['ripple', 'squeeze', 'signal'],
+					turns: true,
+					slow: 3,
+					// The name stands to the right of the mark, so nothing arrives from there.
+					away: 0
+				}
+	);
+	if (only) mark.wait(true, true);
 
 	/** Hands the drawing to the mark, which arrives and keeps going unless less motion is asked for. */
 	const alive: Attachment<SVGSVGElement> = (svg) => {
 		const calm = matchMedia('(prefers-reduced-motion: reduce)');
-		const letGo = mark.attach(svg);
+		// A loader is drawn larger than the bar's mark, so its outlines are worked out finer.
+		const letGo = mark.attach(svg, only ? 1.6 : 2.5);
 		let stop: (() => void) | undefined;
 		const start = () => {
 			if (calm.matches) {
@@ -61,6 +86,10 @@
 				return;
 			}
 			if (stop) return;
+			if (only) {
+				stop = run(mark);
+				return;
+			}
 			// The whole link to the floor is what people point at, not the mark alone.
 			const deaf = mark.listen(svg.closest('a') ?? svg, svg);
 			const halt = run(mark);
@@ -82,7 +111,12 @@
 
 	// Going to another room is a moment too: the mark does one of its things soon after.
 	afterNavigate(({ type }) => {
-		if (type !== 'enter') mark.nudge();
+		if (type !== 'enter' && !only) mark.nudge();
+	});
+
+	// Whatever the page is waiting for, the mark waits with it.
+	$effect(() => {
+		if (!only) mark.wait(waiting);
 	});
 </script>
 

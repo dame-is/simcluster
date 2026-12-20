@@ -70,7 +70,12 @@
 <!-- Under the picked community's row: its portrait, found by exactly the accounts it holds. -->
 {#snippet portraitFor(at: number, c: number)}
 	{#await portraits}
-		<p class="nx-hint nx-portrait-wait">Loading its portrait…</p>
+		<p class="nx-portrait-wait" role="status">
+			<span class="sr-only">Loading its portrait…</span>
+			<i class="bone" style:--bone-w="38%" aria-hidden="true"></i>
+			<i class="bone" aria-hidden="true"></i>
+			<i class="bone" style:--bone-w="84%" aria-hidden="true"></i>
+		</p>
 	{:then file}
 		{#if file}
 			{const dids = $derived(didsOf(at, c))}

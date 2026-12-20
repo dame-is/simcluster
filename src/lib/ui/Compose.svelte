@@ -1,6 +1,11 @@
+<script lang="ts" module>
+	import { display } from './screen.svelte.ts';
+
+	export { bones };
+</script>
+
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { display } from './screen.svelte.ts';
 
 	/**
 	 * Where a room takes something new: a thread, an experiment. In a wide
@@ -43,6 +48,28 @@
 		sheet?.close();
 	}
 </script>
+
+<!--
+  What stands in for the card until the room is open: a heading, `fields`
+  things to fill in, the last of them the tall one, and a button. A phone
+  has only the button over the corner, which waits for the room.
+-->
+{#snippet bones(fields: number = 2)}
+	{#if !display.phone}
+		<div class="card body">
+			<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
+			<h2><i class="bone" style:--bone-w="8em"></i></h2>
+			{#each { length: fields }, i (i)}
+				<div>
+					<span class="label"><i class="bone" style:--bone-w="{[3.2, 9, 6][i % 3]}em"></i></span>
+					<i class="bone" data-shape="block" style:--bone-h={i === fields - 1 ? '96px' : '40px'}
+					></i>
+				</div>
+			{/each}
+			<i class="bone" data-shape="block" style:--bone-w="7.5em"></i>
+		</div>
+	{/if}
+{/snippet}
 
 {#if display.phone}
 	{#if button}

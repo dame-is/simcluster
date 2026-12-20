@@ -165,6 +165,7 @@
 	import MapBlocksSide from '#lib/map/side/MapBlocksSide.svelte';
 	import MapSide from '#lib/map/side/MapSide.svelte';
 	import MapTiesSide from '#lib/map/side/MapTiesSide.svelte';
+	import PaneBones from '#lib/map/side/PaneBones.svelte';
 	import { rawCount, sameSpot, tieText, tieWords, type Spot } from '#lib/map/side/shared.ts';
 	import { hasInteractions, loadInteractions } from '#lib/map/sample.ts';
 	import DockTools from '#lib/ui/DockTools.svelte';
@@ -1050,7 +1051,8 @@
 							</button>
 						</p>
 					{:else}
-						<p class="nx-hint">Reading the interactions…</p>
+						<p class="sr-only">Reading the interactions…</p>
+						<div aria-hidden="true"><PaneBones /></div>
 					{/if}
 				</aside>
 			{:else if onTies && ix && tieData && tieLayer}

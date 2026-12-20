@@ -464,12 +464,88 @@ select.field {
 	}
 }
 
+/* ─── Waiting ─── */
+
+/*
+ * A bone stands in for something that has not arrived yet: a line of words,
+ * a picture, a button. It is the paper a shade nearer the ink (in a room,
+ * nearer the room's ink), with a paler band passing over it. The band
+ * crosses the window, not each bone, so a page of bones is swept as one.
+ *
+ * By itself a bone is a line of words: as tall as the letters, and taking up
+ * a whole line of the type it sits in, so a page of bones is laid out like
+ * the page that replaces it. --bone-w is how much of the line it fills. A
+ * disc stands in for a picture or a person (--bone-s across), and a block
+ * for anything with a height of its own, such as a button or a field
+ * (--bone-h).
+ *
+ * Bones say nothing to a screen reader. src/lib/ui/Skeleton.svelte shows
+ * them until what they stand for arrives, and says what is being waited for.
+ */
+.bone {
+	--bone: color-mix(in srgb, var(--room, var(--text-primary)) 12%, transparent);
+	--bone-lit: color-mix(in srgb, var(--bg-elevated) 62%, transparent);
+	display: block;
+	width: var(--bone-w, 100%);
+	max-width: 100%;
+	height: 0.7em;
+	margin-block: calc((1lh - 0.7em) / 2);
+	border-radius: var(--radius-pill);
+	background: linear-gradient(100deg, transparent 43%, var(--bone-lit) 50%, transparent 57%) -120vw
+		0 / 200vw 100% fixed var(--bone);
+	animation: bone-sweep 2s linear infinite;
+}
+
+.bone[data-shape='disc'] {
+	flex: none;
+	width: var(--bone-s, 28px);
+	height: var(--bone-s, 28px);
+	margin-block: 0;
+	border-radius: 50%;
+}
+
+.bone[data-shape='block'] {
+	height: var(--bone-h, 40px);
+	margin-block: 0;
+	border-radius: var(--radius-control);
+}
+
+/*
+ * A bone that may stand a long while is still: a picture far down a list is
+ * not fetched until it is scrolled to, and nothing should keep moving for it.
+ */
+.bone[data-still] {
+	animation: none;
+}
+
+/* One pass over the window, and a moment's rest before the next. */
+@keyframes bone-sweep {
+	to {
+		background-position-x: 80vw;
+	}
+}
+
+/* Where the system picks the colours a tint would not show, so a bone is an outline. */
+@media (forced-colors: active) {
+	.bone {
+		background: none;
+		border: 1px solid CanvasText;
+		animation: none;
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
 	*,
 	*::before,
 	*::after {
 		animation-duration: 0.01ms !important;
+		/* Once, so that nothing that would have gone round and round flickers instead. */
+		animation-iteration-count: 1 !important;
 		transition-duration: 0.01ms !important;
 		scroll-behavior: auto !important;
+	}
+
+	.bone {
+		animation: none;
 	}
 }

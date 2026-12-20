@@ -12,6 +12,11 @@
 	 * padlocked, with nobody shown in it. To someone outside the group, an
 	 * open room says so instead of how many are in it, since who is around
 	 * shows only to members.
+	 *
+	 * While it is still being found out who is looking (`pending`), a
+	 * members' room is drawn neither shut nor open: there is a bone where its
+	 * line will be, and its way in is faint. So a member coming back is never
+	 * shown locked doors that then open.
 	 */
 	let {
 		room,
@@ -20,6 +25,7 @@
 		picked,
 		locked = false,
 		unseen = false,
+		pending = false,
 		onpick,
 		onenter
 	}: {
@@ -29,18 +35,25 @@
 		picked: boolean;
 		locked?: boolean;
 		unseen?: boolean;
+		pending?: boolean;
 		onpick: () => void;
 		onenter: () => void;
 	} = $props();
 
+	/** Not known yet whether this person may go in. */
+	const unsure = $derived(locked && pending);
+	/** Shut, and known to be. */
+	const shut = $derived(locked && !pending);
 	const status = $derived(
-		locked
-			? 'Members only'
-			: unseen
-				? 'Open to all'
-				: people.length
-					? `${people.length} ${room.doing}`
-					: 'Quiet'
+		unsure
+			? 'Finding out whether you can go in'
+			: locked
+				? 'Members only'
+				: unseen
+					? 'Open to all'
+					: people.length
+						? `${people.length} ${room.doing}`
+						: 'Quiet'
 	);
 	// As many discs as fit beside the arrow; the rest are a number.
 	const room4 = $derived(Math.max(1, Math.floor((cells.w * CELL - 28 - 44) / 30)));
@@ -50,7 +63,8 @@
 <div
 	class="tile"
 	data-picked={picked || undefined}
-	data-locked={locked || undefined}
+	data-locked={shut || undefined}
+	data-pending={unsure || undefined}
 	style:left="{cells.x * CELL}px"
 	style:top="{cells.y * CELL}px"
 	style:width="{cells.w * CELL}px"
@@ -69,10 +83,14 @@
 	>
 		<span class="name display">{room.name}</span>
 		<span class="status mono">
-			{#if locked}<Lock size={12} />{/if}{status}
+			{#if unsure}
+				<i class="bone" style:--bone-w="6.5em" aria-hidden="true"></i>
+			{:else}
+				{#if locked}<Lock size={12} />{/if}{status}
+			{/if}
 		</span>
 	</button>
-	{#if !locked}
+	{#if !shut}
 		<div class="who" aria-hidden="true">
 			{#each shown as person (person.key)}
 				<Disc {person} size={26} />
@@ -85,13 +103,13 @@
 	<a
 		class="enter"
 		href={resolve(room.path)}
-		aria-label={locked ? `${room.name} is for members` : `Go into ${room.name}`}
+		aria-label={shut ? `${room.name} is for members` : `Go into ${room.name}`}
 		onclick={(event) => {
 			event.preventDefault();
 			onenter();
 		}}
 	>
-		{#if locked}
+		{#if shut}
 			<Lock size={14} />
 		{:else}
 			<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -164,13 +182,33 @@
 		color: var(--text-secondary);
 	}
 
-	/* Locked: hatched in the room's colour, the padlock where the way in was. */
-	.tile[data-locked] {
+	/*
+	 * Locked: hatched in the room's colour, the padlock where the way in was.
+	 * The hatching is a layer of its own, so that it can come in gently once
+	 * it is known the room is shut.
+	 */
+	.tile::before {
+		position: absolute;
+		inset: 0;
+		content: '';
 		background-image: repeating-linear-gradient(
 			-45deg,
 			transparent 0 9px,
 			color-mix(in srgb, var(--room) 14%, transparent) 9px 10.5px
 		);
+		border-radius: inherit;
+		opacity: 0;
+		transition: opacity var(--motion-panel) var(--ease-soft);
+		pointer-events: none;
+	}
+
+	.tile[data-locked]::before {
+		opacity: 1;
+	}
+
+	/* Not known yet whether this one is shut: the way in is there, but faint. */
+	.tile[data-pending] .enter {
+		opacity: 0.45;
 	}
 
 	.tile[data-locked] .enter {
@@ -212,6 +250,7 @@
 		color: var(--bg-primary);
 		background: var(--text-primary);
 		border-radius: var(--radius-control);
+		transition: opacity var(--motion-panel) var(--ease-soft);
 	}
 
 	.enter:hover {

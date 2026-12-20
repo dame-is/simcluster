@@ -1,3 +1,7 @@
+<script lang="ts" module>
+	export { bones };
+</script>
+
 <script lang="ts">
 	import { store } from '#lib/data/store.svelte.ts';
 	import type { GameId } from '#lib/data/types.ts';
@@ -9,6 +13,24 @@
 
 	const rows = $derived(leaderboard(store.db.scores, game, limit));
 </script>
+
+<!-- What stands in for a scoreboard until the scores have been read. -->
+{#snippet bones(rows: number = 4)}
+	<div class="board">
+		<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
+		<h3><i class="bone" style:--bone-w="6.5em"></i></h3>
+		<ol>
+			{#each { length: rows }, i (i)}
+				<li>
+					<i class="bone" style:--bone-w="1ch"></i>
+					<i class="bone" data-shape="disc" style:--bone-s="22px"></i>
+					<i class="bone" style:--bone-w="{[58, 42, 66, 48, 36][i % 5]}%"></i>
+					<i class="bone" style:--bone-w="3em"></i>
+				</li>
+			{/each}
+		</ol>
+	</div>
+{/snippet}
 
 <div class="board">
 	<h3>Scoreboard</h3>
