@@ -121,6 +121,8 @@ export type PostView = {
 	likeCount?: number;
 	quoteCount?: number;
 	indexedAt: string;
+	/** When its author last edited it, if they have (Bluesky allows one edit, soon after posting). */
+	editedAt?: string;
 	viewer?: Viewer;
 	labels?: Label[];
 };

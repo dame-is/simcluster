@@ -74,6 +74,10 @@ class Posts {
 		);
 	}
 
+	get(uri: string) {
+		return this.views.get(uri);
+	}
+
 	/** A view read some other way (a thread), kept for the feed too. */
 	put(view: PostView) {
 		this.#wanted.add(view.uri);

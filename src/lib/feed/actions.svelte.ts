@@ -2,18 +2,21 @@ import { SvelteSet } from 'svelte/reactivity';
 import { account } from '#lib/atproto/account.svelte.ts';
 import { BLUESKY } from '#lib/atproto/config.ts';
 import { missingScope, own, XrpcError } from '#lib/atproto/xrpc.ts';
-import { composer } from '#lib/bluesky/composer.svelte.ts';
+import { composer, type Sent } from '#lib/bluesky/composer.svelte.ts';
 import { profiles } from '#lib/directory/profiles.svelte.ts';
+import { feed } from './feed.svelte.ts';
 import { posts } from './posts.svelte.ts';
 import { takeSent } from './sent.ts';
+import { POST } from './timeline.ts';
 import { parseAtUri, type PostView } from './types.ts';
 
 /**
  * What a signed-in person does to a post from the Feed room: like it,
- * repost it, or take either back. Each is a record written to (or deleted
- * from) their own repo on their own server, the same record Bluesky's app
- * would write, so it shows on Bluesky as theirs. Replying opens the site's
- * composer (src/lib/bluesky/), and what it sends is taken in here too.
+ * repost it, take either back, or delete a post of their own. Each is a
+ * record written to (or deleted from) their own repo on their own server,
+ * the same record Bluesky's app would write, so it shows on Bluesky as
+ * theirs. Replying, quoting and editing open the site's composer
+ * (src/lib/bluesky/), and what it sends is taken in here too (sent.ts).
  *
  * What they do shows at once, and is taken back if their server refuses.
  */
@@ -135,18 +138,51 @@ class Actions {
 			this.busy.delete(key);
 		}
 	}
+
+	/**
+	 * Delete one of the person's own posts. That needs posting allowed, which
+	 * signing in may have left out; then their server refuses, and the post's
+	 * menu offers to allow it.
+	 */
+	async deletePost(view: PostView): Promise<boolean> {
+		const key = `delete ${view.uri}`;
+		if (this.standing === 'out' || this.busy.has(key)) return false;
+		if (parseAtUri(view.uri)?.did !== account.did) return false;
+		this.busy.add(key);
+		this.problem = null;
+		try {
+			await this.#delete(POST, view.uri);
+			take({ kind: 'deleted', uris: [view.uri] });
+			return true;
+		} catch (e) {
+			if (e instanceof XrpcError && missingScope(e.error)) {
+				account.cannotPost();
+				this.problem =
+					'This sign-in can’t delete posts. Choose Delete… again to allow it at your host.';
+			} else this.problem = why(e, 'delete');
+			return false;
+		} finally {
+			this.busy.delete(key);
+		}
+	}
 }
 
 export const actions = new Actions();
 
-composer.listen((sent) =>
-	takeSent(sent, posts, (did) => {
-		const profile = profiles.get(did);
-		return {
-			did,
-			handle: profile?.handle ?? (did === account.did ? account.handle : null) ?? did,
-			displayName: profile?.displayName,
-			avatar: profile?.avatar
-		};
-	})
-);
+function take(sent: Sent) {
+	takeSent(sent, {
+		posts,
+		timeline: (change) => feed.take(change),
+		author: (did) => {
+			const profile = profiles.get(did);
+			return {
+				did,
+				handle: profile?.handle ?? (did === account.did ? account.handle : null) ?? did,
+				displayName: profile?.displayName,
+				avatar: profile?.avatar
+			};
+		}
+	});
+}
+
+composer.listen(take);

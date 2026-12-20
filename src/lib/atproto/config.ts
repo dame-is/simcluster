@@ -76,7 +76,8 @@ export const APPVIEW_METHODS = ['app.bsky.feed.getPosts', 'app.bsky.feed.getPost
 
 /**
  * The Bluesky records the Feed room writes for a person: likes and reposts.
- * Its replies are written by the composer, under posting (POST_SCOPES).
+ * Its replies, quotes and edits are written by the composer, and its deletes
+ * by the Feed, both under posting (POST_SCOPES).
  */
 export const BLUESKY = {
 	like: 'app.bsky.feed.like',

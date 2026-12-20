@@ -500,7 +500,6 @@
 		const session = account.session;
 		const repo = account.did;
 		if (!session || !repo || deleting) return;
-		const intent = composer.intent;
 		deleting = true;
 		deleteError = null;
 		try {
@@ -510,7 +509,7 @@
 				posted.map((p) => p.uri)
 			);
 			phase = { kind: 'deleted', count: posted.length };
-			composer.tell({ kind: 'deleted', intent, uris: posted.map((p) => p.uri) });
+			composer.tell({ kind: 'deleted', uris: posted.map((p) => p.uri) });
 		} catch (e) {
 			if (e instanceof NeedsPermission) account.cannotPost();
 			deleteError = e instanceof Error ? e.message : 'The post could not be deleted. Try again.';

@@ -1,5 +1,8 @@
 <script lang="ts">
+	import { account } from '#lib/atproto/account.svelte.ts';
 	import { composer } from '#lib/bluesky/composer.svelte.ts';
+	import { canStillEdit } from '#lib/bluesky/edit-window.ts';
+	import { clock } from '#lib/data/clock.svelte.ts';
 	import { actions } from './actions.svelte.ts';
 	import { client } from '#lib/clients/client.svelte.ts';
 	import { blueskyPost, bskyAppPost } from './links.ts';
@@ -7,16 +10,21 @@
 	import type { PostView } from './types.ts';
 
 	/**
-	 * Reply, repost and like, with their counts, and a menu for opening the
-	 * post on Bluesky or copying its address. Signed out, pressing one brings
-	 * up the sign-in box; with a sign-in from before the Feed, repost and
-	 * like bring up the box to sign in again. Reply opens the composer, which
-	 * asks for the posting permission itself if the sign-in lacks it.
+	 * Reply, repost, quote and like, with their counts, and a menu for
+	 * opening the post on Bluesky or copying its address, and on the
+	 * person's own posts for editing or deleting it. Signed out, pressing one
+	 * brings up the sign-in box; with a sign-in from before the Feed, repost
+	 * and like bring up the box to sign in again. Reply, quote and edit open
+	 * the composer, which asks for the posting permission itself if the
+	 * sign-in lacks it.
 	 */
 	let { view }: { view: PostView } = $props();
 
 	const uid = $props.id();
 	let copied = $state(false);
+	let menu = $state<HTMLElement>();
+	/** Whether the menu is asking if the post should really go. */
+	let confirming = $state(false);
 
 	const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 	const n = (value: number | undefined) => (value ? compact.format(value) : '');
@@ -24,10 +32,31 @@
 	const liked = $derived(!!view.viewer?.like);
 	const reposted = $derived(!!view.viewer?.repost);
 	const closed = $derived(!!view.viewer?.replyDisabled);
+	const unquotable = $derived(!!view.viewer?.embeddingDisabled);
+	const mine = $derived(account.status === 'in' && view.author.did === account.did);
+	/** Bluesky shows one edit, within five minutes of the post going up (edit-window.ts). */
+	const editable = $derived(
+		mine && !view.editedAt && canStillEdit(view.indexedAt || view.record.createdAt, clock.now)
+	);
+	const deleting = $derived(actions.busy.has(`delete ${view.uri}`));
 
 	function reply() {
 		if (actions.standing === 'out') overlay.askToSignIn('reply');
 		else composer.reply(view.uri);
+	}
+
+	function quote() {
+		if (actions.standing === 'out') overlay.askToSignIn('quote posts');
+		else composer.quote(view.uri);
+	}
+
+	function edit() {
+		menu?.hidePopover();
+		composer.edit(view.uri);
+	}
+
+	async function remove() {
+		if (await actions.deletePost(view)) menu?.hidePopover();
 	}
 
 	/** Whether the person can do this from here; if not, ask them to sign in (again). */
@@ -48,7 +77,7 @@
 	}
 </script>
 
-<div class="actions" role="group" aria-label="Reply, repost and like">
+<div class="actions" role="group" aria-label="Reply, repost, quote and like">
 	<button
 		class="act"
 		type="button"
@@ -96,6 +125,28 @@
 	<button
 		class="act"
 		type="button"
+		aria-haspopup="dialog"
+		disabled={unquotable}
+		title={unquotable ? 'Its author has turned quoting off' : 'Quote'}
+		onclick={quote}
+	>
+		<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true">
+			<path
+				d="M8.5 6C6.3 6.7 5 8.3 5 10.5V14h3.5v-3.5H5M15 6c-2.2.7-3.5 2.3-3.5 4.5V14H15v-3.5h-3.5"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.5"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			/>
+		</svg>
+		<span class="mono">{n(view.quoteCount)}</span>
+		<span class="sr-only">{view.quoteCount ?? 0} quotes. Quote</span>
+	</button>
+
+	<button
+		class="act"
+		type="button"
 		aria-pressed={liked}
 		data-on={liked || undefined}
 		disabled={actions.busy.has(`like ${view.uri}`)}
@@ -123,11 +174,41 @@
 		</svg>
 		<span class="sr-only">More</span>
 	</button>
-	<div id="{uid}-more" class="menu" popover>
-		<a href={blueskyPost(view.uri)} rel="noopener noreferrer" target="_blank">
-			Open in {client.current.name}
-		</a>
-		<button type="button" onclick={copy}>{copied ? 'Copied' : 'Copy the link'}</button>
+	<div
+		id="{uid}-more"
+		class="menu"
+		popover
+		bind:this={menu}
+		ontoggle={(event) => {
+			if ((event as ToggleEvent).newState === 'closed') confirming = false;
+		}}
+	>
+		{#if confirming && account.posting === 'no'}
+			<p>Deleting a post needs the site to be allowed to post for you.</p>
+			<button type="button" disabled={account.busy} onclick={() => account.allowPosting()}>
+				{account.busy ? 'Opening…' : `Allow at ${account.server ?? 'your host'}`}
+			</button>
+			<button type="button" onclick={() => (confirming = false)}>Not now</button>
+		{:else if confirming}
+			<p>Delete this post? It goes from Bluesky too.</p>
+			<button type="button" class="danger" disabled={deleting} onclick={remove}>
+				{deleting ? 'Deleting…' : 'Delete it'}
+			</button>
+			<button type="button" disabled={deleting} onclick={() => (confirming = false)}>
+				Keep it
+			</button>
+		{:else}
+			<a href={blueskyPost(view.uri)} rel="noopener noreferrer" target="_blank">
+				Open in {client.current.name}
+			</a>
+			<button type="button" onclick={copy}>{copied ? 'Copied' : 'Copy the link'}</button>
+			{#if editable}
+				<button type="button" aria-haspopup="dialog" onclick={edit}>Edit</button>
+			{/if}
+			{#if mine}
+				<button type="button" class="danger" onclick={() => (confirming = true)}>Delete…</button>
+			{/if}
+		{/if}
 	</div>
 </div>
 
@@ -231,8 +312,24 @@
 	}
 
 	.menu a:hover,
-	.menu button:hover {
+	.menu button:hover:not(:disabled) {
 		background: var(--bg-secondary);
+	}
+
+	.menu button:disabled {
+		cursor: default;
+		opacity: 0.6;
+	}
+
+	.menu .danger {
+		color: var(--danger);
+	}
+
+	.menu p {
+		max-width: 240px;
+		margin: 0;
+		padding: 8px 10px 6px;
+		font-size: 0.92rem;
 	}
 
 	@media (max-width: 760px) {

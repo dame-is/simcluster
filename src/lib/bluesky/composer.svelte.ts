@@ -32,7 +32,7 @@ export type Intent =
 export type Sent =
 	| { kind: 'posted'; intent: Intent; posts: Posted[] }
 	| { kind: 'edited'; post: Posted }
-	| { kind: 'deleted'; intent: Intent; uris: string[] };
+	| { kind: 'deleted'; uris: string[] };
 
 /** The draft slot an intent writes to. */
 export const slotOf = (intent: Intent) =>

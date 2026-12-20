@@ -94,7 +94,7 @@ If the list changes in a later version, people who signed in before are asked to
 
 Posting to Bluesky needs two more, `POST_SCOPES` in the same file:
 
-- `repo:app.bsky.feed.post`, with no `action`, which [the permission spec](https://atproto.com/specs/permission) reads as create, update and delete. So it covers editing and deleting all of the person's posts, not only those made from this site. The Feed's Reply button opens the composer, so its replies need it too. Likes, reposts, follows and blocks are in `SCOPES` above, and the profile isn't asked for.
+- `repo:app.bsky.feed.post`, with no `action`, which [the permission spec](https://atproto.com/specs/permission) reads as create, update and delete. So it covers editing and deleting all of the person's posts, not only those made from this site. The Feed's Reply, Quote, Edit and Delete need it too. Likes, reposts, follows and blocks are in `SCOPES` above, and the profile isn't asked for.
 - `blob:image/*`: upload pictures, for a post's pictures and a link card's.
 
 Signing in asks for them only when the posting box is left ticked. Otherwise the composer asks the first time someone posts (below), so a person who never posts need never grant them, and adding them did not send everyone who had signed in back to sign in again. The client metadata names all of them (`ALL_SCOPE`), because a server refuses a sign-in that asks for a scope the metadata does not list. A sign-in granted only `repo:app.bsky.feed.post?action=create`, as an earlier version of this branch asked, counts as not allowed to post, so the composer asks again.
@@ -241,18 +241,18 @@ composer.quote(uri); // a new post quoting it
 composer.edit(uri); // an edit of one of the signed-in person's own posts
 ```
 
-The Feed's Reply button calls `composer.reply`. Nothing calls `quote` or `edit` yet. Deleting is `deletePosts(session, repo, uris)` in `src/lib/bluesky/post.ts`; for now only the composer calls it, after posting.
+The Feed's Reply and Quote buttons call `composer.reply` and `composer.quote`, and Edit in a post's "…" menu calls `composer.edit`. Deleting is `deletePosts(session, repo, uris)` in `src/lib/bluesky/post.ts`, which the composer calls after posting; the Feed's Delete deletes the record itself (`actions.deletePost` in `src/lib/feed/actions.svelte.ts`).
 
 A page that shows posts can hear what the composer sends, so it can show a post before the AppView has it:
 
 ```ts
 const stop = composer.listen((sent) => {
 	// sent.kind is 'posted' (with the intent and each post's uri, cid and record),
-	// 'edited' (the new version) or 'deleted' (the URIs, and the intent).
+	// 'edited' (the new version) or 'deleted' (the URIs).
 });
 ```
 
-The Feed does this in `src/lib/feed/sent.ts`.
+The Feed does this in `src/lib/feed/sent.ts`, and puts what was posted into its timeline straight away.
 
 ### What it does with the text
 
@@ -327,7 +327,7 @@ What is being written is kept in this browser's IndexedDB (`src/lib/bluesky/draf
 
 ### Not in it
 
-Video, GIFs, the newer `app.bsky.embed.gallery` (up to 20 pictures; it is new, and apps that don't know it yet would show nothing), choosing who can reply or quote (threadgates and postgates), checking whether a post's author has turned quoting off, and adding content warnings in an edit, which the AppView would allow. Nothing on the site offers a quote or an edit yet, so editing and deleting are only reachable from the composer's own panel after posting.
+Video, GIFs, the newer `app.bsky.embed.gallery` (up to 20 pictures; it is new, and apps that don't know it yet would show nothing), choosing who can reply or quote (threadgates and postgates), and adding content warnings in an edit, which the AppView would allow. The composer doesn't check whether a post's author has turned quoting off; the Feed's Quote button does, from the AppView's `viewer.embeddingDisabled`, so it is only a pasted link that can try to quote such a post.
 
 ## Limits worth knowing
 

@@ -250,6 +250,11 @@
 				</p>
 			{/if}
 		{/if}
+	{:else if phase === 'ok' && focus}
+		<!-- Deleted while it was open: from here (sent.ts), or found gone when read again. -->
+		<div class="card note">
+			<p>This post isn’t on Bluesky any more.</p>
+		</div>
 	{/if}
 </div>
 
