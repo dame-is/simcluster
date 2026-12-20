@@ -11,7 +11,7 @@
  */
 
 import { store } from '#lib/data/store.svelte.ts';
-import { OPEN_ROOMS, type Room } from '#lib/rooms.ts';
+import { OPEN_ROOMS, ROOMS, type Room } from '#lib/rooms.ts';
 import { account } from './account.svelte.ts';
 import { group } from './group.svelte.ts';
 
@@ -57,6 +57,18 @@ export function access(): Access {
 /** Whether a room is open to everyone, signed in or not. */
 export const openToAll = (room: Room) => !room.keeps && OPEN_ROOMS.has(room.id);
 
+/**
+ * Which rooms are open and which are not, in a sentence, for telling a
+ * visitor what they can go into: "Feed, Map, Directory and Landmarks are
+ * open to anyone. The other rooms are for members of simcluster."
+ */
+export function whoGetsIn(groupName: string): string {
+	const open = ROOMS.filter(openToAll).map((room) => room.name);
+	if (!open.length) return `Every room here is for members of ${groupName}.`;
+	const names = new Intl.ListFormat('en', { type: 'conjunction' }).format(open);
+	return `${names} ${open.length > 1 ? 'are' : 'is'} open to anyone. The other rooms are for members of ${groupName}.`;
+}
+
 /** Whether this person may go into a room, and if not, why not. */
 export function gate(room: Room): Gate {
 	if (openToAll(room)) return { kind: 'open' };
@@ -79,5 +91,5 @@ export function gate(room: Room): Gate {
 	}
 }
 
-/** Whether a room shows as locked: on the floor, in the bar's list of places, in the panel. */
+/** Whether a room shows as locked: on the home page, in the lists of places, on the card of a picked room. */
 export const locked = (room: Room) => !openToAll(room) && access().kind !== 'member';

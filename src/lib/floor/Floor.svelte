@@ -1,105 +1,283 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { select, zoom as zoomBehavior, zoomIdentity, type ZoomBehavior } from 'd3';
+	import {
+		easeCubicOut,
+		select,
+		zoom as zoomBehavior,
+		zoomIdentity,
+		type ZoomBehavior,
+		type ZoomTransform
+	} from 'd3';
 	import { access, locked } from '#lib/atproto/access.svelte.ts';
 	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
-	import { CELL, FLOOR, ROOMS, subroomsOf, type Room, type RoomId } from '#lib/rooms.ts';
+	import {
+		CELL,
+		FLOOR,
+		roomById,
+		roomForPath,
+		ROOMS,
+		subroomsOf,
+		type Room,
+		type RoomId
+	} from '#lib/rooms.ts';
 	import Disc from '#lib/ui/Disc.svelte';
-	import { swap } from '#lib/ui/motion.ts';
-	import { panels } from '#lib/ui/panel.svelte.ts';
+	import { rise, swap } from '#lib/ui/motion.ts';
 	import { display } from '#lib/ui/screen.svelte.ts';
 	import { travels } from '#lib/ui/travel.ts';
+	import Around from './Around.svelte';
+	import Centre from './Centre.svelte';
 	import {
-		arrangementFor,
+		beside,
+		beyond,
+		bounds,
 		boxOf,
 		focus,
 		frame,
 		hallSpots,
 		inset,
+		middleOf,
+		near,
+		nearestTo,
+		onScreen,
+		READABLE,
+		resting,
+		scaled,
+		settle,
+		type Box,
 		type Insets,
+		type Thing,
 		type Transform
 	} from './geometry.ts';
+	import { AT_REST, CARRY, give, pulled, speedOf, type Sample, type Speed } from './glide.ts';
 	import Inspector from './Inspector.svelte';
 	import RoomTile from './RoomTile.svelte';
 
 	/**
-	 * The floor: every room a rectangle on one grid, and everyone who is
-	 * around a disc, in the room they are in or in the halls between. It pans
-	 * by dragging and zooms by wheel, pinch or the buttons (d3-zoom, as the Map
-	 * room does), and whatever is picked is described in the panel beside it.
-	 * In a wide window the panel can be put away: it slides off the side, and
-	 * the floor takes its room, fitting itself again as the room opens. What
-	 * the panel says changes with a short fade when the pick does.
+	 * Home: every room a rectangle on one grid, the site's mark in the square
+	 * in the middle of them, and everyone who is around a disc, in the room
+	 * they are in or in the halls beside the mark. In the code this canvas is
+	 * the floor. It has the whole window: the site's tools float over its top
+	 * corners (src/lib/ui/Header.svelte) and its own over its bottom ones, the
+	 * zoom on the left and who is around on the right. It pans by dragging and
+	 * zooms by wheel, pinch or the buttons (d3-zoom, as the Map room does).
 	 *
-	 * On a phone the floor has the whole screen, under the site's dock, and
-	 * the panel is a sheet that comes up over its foot when there is something
-	 * to say: a room or a person was picked, or the visitor is not in the
-	 * group yet. The floor is fitted, and a picked room centred, in what the
-	 * sheet and the dock leave clear.
+	 * There is one floor, and how much of it a window opens on depends on the
+	 * window. One that can show the whole floor at a size that can be read
+	 * does. One that cannot, a phone's, opens on the floor's heart: the mark
+	 * and the rooms round it, large enough to read and press, with the rooms
+	 * either side running off the screen's edges. The rest is a drag away, and
+	 * Fit all draws back to the whole of it. Someone who comes out of a room
+	 * in a window like that finds themselves beside the room.
+	 *
+	 * The floor is not left where a finger lets go of it. In a window that
+	 * shows part of it, it carries on the way it was thrown and comes to rest
+	 * on something, a room or the mark, in the middle of the window where the
+	 * floor reaches that far: the one the window is facing, which stands a
+	 * little forward and changes as the floor is dragged. Pulled past its
+	 * edge the floor gives and goes back. In a window that shows the whole
+	 * floor it is free: let go, it glides a little and stops. In both, the
+	 * wheel zooms it smoothly, not in steps. Someone who has asked for less
+	 * motion gets none of that: the floor stops where it is left, inside its
+	 * edges.
+	 *
+	 * Whatever is picked is described in a card that stands beside it and
+	 * goes where it goes. The floor is fitted, and a picked room centred, in
+	 * what the tools and the card leave clear. What the card says changes
+	 * with a short fade when the pick does.
+	 *
+	 * On a phone the floor is under the site's dock, and the card is a sheet
+	 * that comes up over its foot when there is something to say: a room or a
+	 * person was picked, or the visitor is not in the group yet. Putting the
+	 * room down leaves the window beside it. In a wide
+	 * window someone who is not in the group is told so in the corner where a
+	 * member has who is around.
 	 */
 
 	/** How far out and in the floor goes: out as a multiple of the zoom that fits it, in as a plain scale. */
 	const MIN_ZOOM = 0.6;
 	const MAX_ZOOM = 3;
-	/** The strip the zoom buttons take along the bottom: the floor is fitted above it, so they never cover a room. */
-	const CONTROLS = 44;
+	/**
+	 * The wheel: how large a turn is a notch of a mouse's wheel and not a
+	 * trackpad's stream of small ones, as a power of two the floor's size
+	 * changes by, and how long the floor takes over each kind, as the time it
+	 * closes most of the way in, in milliseconds.
+	 */
+	const NOTCH = 0.09;
+	const EASY = 55;
+	const CLOSE = 18;
+	/** How near the size the window opens at a floor has to be let go, as a share of it, to be drawn to that size. */
+	const NEAR_HOME = 0.15;
+	/** The card beside what is picked: how wide it is, how far from the thing it stands, and how far from the window's edge. */
+	const CARD = 320;
+	const GAP = 14;
+	const MARGIN = 12;
 
 	let size = $state({ w: 0, h: 0 });
-	/** On a phone, how much of the floor's foot the sheet and the dock cover, and how much of its head the status bar does. */
+	/** How much of the floor's head the site's tools (or a phone's status bar) cover, and how much of its foot its own tools, a phone's dock and the sheet do. */
 	let covered = $state<Insets>({ top: 0, bottom: 0 });
 	let t = $state<Transform>({ k: 1, x: 0, y: 0 });
 	// One thing is picked at a time: a room, or a person.
 	let roomId = $state<RoomId | null>(null);
 	let personKey = $state<string | null>(null);
 	let entering = $state<RoomId | null>(null);
-
-	const uid = $props.id();
-	const sideId = `${uid}-side`;
-	const panel = panels.floor;
+	/** How tall the card is, so it can be kept inside the window. */
+	let cardH = $state(0);
 
 	let box: HTMLDivElement | undefined;
 	let lower: HTMLDivElement | undefined;
 	let zoom: ZoomBehavior<HTMLDivElement, unknown> | undefined;
-	// Whether the window is still where Fit put it: then a resize fits again.
-	let fitted = $state(true);
-	// Whether it was, before a room was picked: then putting the room down fits it again.
-	let wasFitted = false;
-	// Where Fit last put the window, so a fit that is already under way is not started again.
-	let fitAt: Transform | null = null;
+	/**
+	 * Which of its two set views the window is in, until something moves it:
+	 * `home`, the one it opens on, or `whole`, where Fit all puts it. In a
+	 * window that can show the whole floor the two are the same. While it is
+	 * in one, a resize sets it there again.
+	 */
+	let placed = $state<'home' | 'whole' | null>('home');
+	// Which it was in before something was picked: putting that down goes back to it.
+	let wasPlaced: 'home' | 'whole' | null = null;
+	// Where the window was last set, so a move that is already under way is not started again.
+	let placedAt: Transform | null = null;
+	// The window and what covers it, as they were when the floor was last set in them: a change of window is told from a change of view by it.
+	let sizedFor = '';
+	/**
+	 * What the window opens round, where it shows only part of the floor: the
+	 * room someone has just come out of, or whatever they last put down. With
+	 * neither, the floor's heart.
+	 */
+	let about = $state<Box | null>(null);
 
 	const ready = $derived(size.w > 0 && size.h > 0);
-	const arrangement = $derived(arrangementFor(size.w, size.h));
-	const floor = $derived(FLOOR[arrangement]);
-	const whole = $derived({ x: 0, y: 0, w: floor.cols * CELL, h: floor.rows * CELL });
-	/** What stands over the floor's edges: the zoom buttons in a wide window, the sheet and the dock on a phone. */
-	const insets = $derived<Insets>(display.phone ? covered : { top: 0, bottom: CONTROLS });
-	// A phone has no width to spare, so the floor is fitted without half of the clear cell round it.
-	const fit = $derived(
-		frame(display.phone ? inset(whole, CELL / 2) : whole, Math.max(size.w, 1), size.h, 0, insets)
+	const whole: Box = { x: 0, y: 0, w: FLOOR.cols * CELL, h: FLOOR.rows * CELL };
+	// The floor without half of the clear cell round it: the tools it is set between keep it off the window's edges already.
+	const rooms = inset(whole, CELL / 2);
+	const heart = boxOf(FLOOR.heart);
+	const fit = $derived(frame(rooms, Math.max(size.w, 1), size.h, 0, covered));
+	/** Whether the window is too small to show the whole floor at a size that can be read. */
+	const snug = $derived(fit.k < READABLE);
+	const home = $derived(
+		snug ? near(rooms, heart, about ?? heart, Math.max(size.w, 1), size.h, covered) : fit
 	);
+	/** Whether the whole floor is what the window is set on. */
+	const allSeen = $derived(placed === 'whole' || (placed === 'home' && !snug));
 	const minK = $derived(Math.min(fit.k * MIN_ZOOM, MAX_ZOOM));
 
 	const people = $derived(presence.people);
 	const hall = $derived(people.filter((p) => p.place === 'floor'));
-	const spots = $derived(hallSpots(floor.halls, hall.length));
+	const spots = $derived(hallSpots(FLOOR.halls, hall.length));
 
 	const pickedRoom = $derived(ROOMS.find((r) => r.id === roomId) ?? null);
 	const pickedPerson = $derived(people.find((p) => p.key === personKey) ?? null);
 	const picked = $derived(pickedRoom !== null || pickedPerson !== null);
+	const now = $derived(access());
 	/** Whether it is still being found out who this is, and what they are to the group. */
-	const checking = $derived(access().kind === 'checking');
-	/** Whether this person is outside the group, so the panel has something to say to them. */
-	const outside = $derived(access().kind !== 'member');
+	const checking = $derived(now.kind === 'checking');
+	/** Whether this person is outside the group, so there is something to say to them. */
+	const outside = $derived(now.kind !== 'member');
+
+	/** Where a person is on the floor: the room they are in, or where they stand in the halls. */
+	function placeOf(person: Person): Box | null {
+		const room = roomById(person.place);
+		if (room) return boxOf(room.cells);
+		const spot = spots[hall.findIndex((p) => p.key === person.key)];
+		return spot ? { x: spot.x - 30, y: spot.y - 15, w: 60, h: 48 } : null;
+	}
+
+	/** What is picked, as a rectangle of the floor. */
+	const thing = $derived(
+		pickedRoom ? boxOf(pickedRoom.cells) : pickedPerson ? placeOf(pickedPerson) : null
+	);
+	/** In a wide window, where the card stands: beside the thing, wherever the floor has been moved to. */
+	const card = $derived(
+		thing && !display.phone && !entering
+			? beside(onScreen(thing, t), { w: CARD, h: cardH }, size.w, size.h, GAP, MARGIN, covered)
+			: null
+	);
 
 	const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+	type Extent = [[number, number], [number, number]];
+	/** How d3 keeps a transform within limits: its own way, or the one given it here. */
+	type Constrain = (
+		transform: ZoomTransform,
+		extent: Extent,
+		translateExtent: Extent
+	) => ZoomTransform;
+
+	/** Everything the window can come to rest on: the mark, and the rooms. */
+	const things: Thing[] = [
+		{ id: 'centre', box: boxOf(FLOOR.centre) },
+		...ROOMS.map((room) => ({ id: room.id as string, box: boxOf(room.cells) }))
+	];
+	const thingBy = (id: string) => things.find((thing) => thing.id === id) ?? things[0];
+	/**
+	 * Which of them the window is facing, where it shows part of the floor:
+	 * the one under its middle while it is dragged, and the one it came to
+	 * rest on after. Null is the mark.
+	 */
+	let facing = $state<string | null>(null);
+	/** The one that is drawn standing forward. Nothing is while the whole floor is in view, or while something is picked. */
+	const lit = $derived(snug && !allSeen && !picked ? (facing ?? 'centre') : null);
+	/** Whether the window comes to rest on things: it shows part of the floor, and nothing is picked. */
+	const rests = () => snug && !picked;
+	/** What the window faces at a transform: the thing it would come to rest on, let go there. */
+	const faced = (at: Transform) => resting(rooms, things, at, size.w, size.h, covered).thing;
+
+	/** Which of the floor's own moves is under way, counted, or 0 when none is. */
+	let moving = 0;
+	let moves = 0;
+	/** The frame a glide is waiting for, and the frame the wheel's zoom is: 0 when there is none. */
+	let gliding = 0;
+	let wheeling = 0;
+	/** Whether the glide under way began with the floor being let go, and not with a button or a key. */
+	let thrown = false;
+	/** Where the wheel is taking the floor's size, round which point of the window, and how quickly. */
+	let wheel: { k: number; x: number; y: number; over: number } | null = null;
+	/** The wait, once the wheel has stopped, before the floor is let go. */
+	let lull: ReturnType<typeof setTimeout> | undefined;
+	/** The limits d3 keeps a transform in by itself, which a window that shows the whole floor still uses. */
+	let hard: Constrain | undefined;
+	const FAR: Extent = [
+		[-whole.w * 0.5, -whole.h * 0.5],
+		[whole.w * 1.5, whole.h * 1.5]
+	];
+
+	const put = (to: Transform) => {
+		if (box && zoom) {
+			select(box).call(zoom.transform, zoomIdentity.translate(to.x, to.y).scale(to.k));
+		}
+	};
+
+	/** Stop whatever is moving the floor by itself, and say whether it was on its way from being thrown. */
+	function halt(): boolean {
+		const was = gliding !== 0 || wheeling !== 0;
+		const flying = gliding !== 0 && thrown;
+		cancelAnimationFrame(gliding);
+		cancelAnimationFrame(wheeling);
+		clearTimeout(lull);
+		gliding = wheeling = 0;
+		wheel = null;
+		thrown = false;
+		if (was) moving = 0;
+		return flying;
+	}
+
+	/** Take the floor somewhere in a set time, as a press of a button does: quick off the mark, and slowing as it arrives. */
 	function moveTo(to: Transform, ms = 0, then?: () => void) {
+		halt();
 		if (!box || !zoom) return then?.();
 		const target = zoomIdentity.translate(to.x, to.y).scale(to.k);
 		if (ms && !still()) {
-			const move = select(box).transition().duration(ms).call(zoom.transform, target);
+			const mine = (moving = ++moves);
+			const move = select(box)
+				.transition()
+				.duration(ms)
+				.ease(easeCubicOut)
+				.call(zoom.transform, target);
+			move.on('end.moving interrupt.moving cancel.moving', () => {
+				if (moving === mine) moving = 0;
+			});
 			if (then) move.on('end', then);
 		} else {
 			select(box).call(zoom.transform, target);
@@ -107,10 +285,116 @@
 		}
 	}
 
+	const sameView = (a: Transform, b: Transform) =>
+		Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5 && Math.abs(a.k - b.k) < 0.0005;
+
+	/**
+	 * Let the floor go somewhere by itself, from the speed it was let go at:
+	 * one movement that carries on the way it was going and is drawn in to
+	 * where it is headed (glide.ts). It takes as long as it takes, and a
+	 * finger put down stops it.
+	 */
+	function glideTo(to: Transform, speed: Speed = AT_REST, then?: () => void) {
+		halt();
+		if (!box || !zoom) return then?.();
+		const from = { k: t.k, x: t.x, y: t.y };
+		if (still() || (sameView(from, to) && !speed.x && !speed.y)) {
+			if (from.k !== to.k || from.x !== to.x || from.y !== to.y) put(to);
+			return then?.();
+		}
+		const mine = (moving = ++moves);
+		const began = performance.now();
+		let last = from;
+		const step = (now: number) => {
+			const ms = Math.max(0, now - began);
+			const at = {
+				k: pulled(from.k, to.k, 0, ms),
+				x: pulled(from.x, to.x, speed.x, ms),
+				y: pulled(from.y, to.y, speed.y, ms)
+			};
+			// There, once it is on the spot and no longer moving: one thrown hard passes the spot on its way back to it.
+			const slow = Math.abs(at.x - last.x) < 0.3 && Math.abs(at.y - last.y) < 0.3;
+			const there = ms > 1500 || (ms > 60 && slow && sameView(at, to));
+			last = at;
+			put(there ? to : at);
+			if (!there) return void (gliding = requestAnimationFrame(step));
+			gliding = 0;
+			thrown = false;
+			if (moving === mine) moving = 0;
+			then?.();
+		};
+		gliding = requestAnimationFrame(step);
+	}
+
+	/** A transform kept inside the limits of a window that shows the whole floor. */
+	function held(to: Transform): Transform {
+		if (!hard) return to;
+		const kept = hard(
+			zoomIdentity.translate(to.x, to.y).scale(to.k),
+			[
+				[0, 0],
+				[size.w, size.h]
+			],
+			FAR
+		);
+		return { k: kept.k, x: kept.x, y: kept.y };
+	}
+
+	/**
+	 * Bring the window to rest on a thing, from where it is headed. At the
+	 * size the window opens at, or near enough, that is one of its set views
+	 * again: the one it opens on, round that thing. At any other size it is
+	 * wherever takes least moving (`settle`).
+	 */
+	function land(thing: Thing, ahead: Transform, speed: Speed = AT_REST) {
+		facing = thing.id;
+		if (Math.abs(ahead.k / home.k - 1) >= NEAR_HOME) {
+			return glideTo(settle(rooms, thing.box, ahead, size.w, size.h, covered), speed);
+		}
+		const round = thing.id === 'centre' ? null : thing.box;
+		const opens = near(rooms, heart, round ?? heart, Math.max(size.w, 1), size.h, covered);
+		glideTo(opens, speed, () => {
+			about = round;
+			placed = 'home';
+			placedAt = home;
+		});
+	}
+
+	/**
+	 * Bring a window that shows part of the floor to rest, from where it is
+	 * headed: on the whole floor if it has been drawn back that far, and
+	 * otherwise on whatever it would be facing there.
+	 */
+	function rest(ahead: Transform, speed: Speed = AT_REST) {
+		if (ahead.k <= fit.k * 1.12) {
+			facing = null;
+			return glideTo(fit, speed, () => {
+				placed = 'whole';
+				placedAt = fit;
+			});
+		}
+		land(faced(ahead), ahead, speed);
+	}
+
+	/**
+	 * The floor has been let go, moving at `speed`. Where the window comes to
+	 * rest on things, it does. Otherwise the floor is free, and carries on a
+	 * little the way it was going, if it was going anywhere.
+	 */
+	function release(speed: Speed) {
+		if (!box || !zoom || !ready || still()) return;
+		const ahead = { k: t.k, x: t.x + speed.x * CARRY, y: t.y + speed.y * CARRY };
+		if (rests()) rest(ahead, speed);
+		else if (Math.hypot(speed.x, speed.y) >= 0.12) glideTo(held(ahead), speed);
+		thrown = gliding !== 0;
+	}
+
 	/**
 	 * How much of the floor is covered, read from the page as it is laid out
-	 * now. The top is the lower part's scroll margin, which the stylesheet
-	 * sets to the status bar's height: a length the browser has worked out.
+	 * now. The foot is the lower part's height. The head is its scroll
+	 * margin, which the stylesheet sets to the height of the strip the site's
+	 * tools stand in and of a phone's status bar: lengths the browser has
+	 * worked out.
 	 */
 	function coveredNow(): Insets {
 		if (!lower) return { top: 0, bottom: 0 };
@@ -120,11 +404,15 @@
 		};
 	}
 
+	/** What a picked thing is centred in: what is clear, less the room the card takes beside it in a wide window. */
+	const around = (): Insets =>
+		display.phone ? coveredNow() : { ...coveredNow(), right: CARD + GAP + MARGIN };
+
 	function lowerPart(node: HTMLDivElement) {
 		lower = node;
 		const measure = () => {
-			const now = coveredNow();
-			if (now.top !== covered.top || now.bottom !== covered.bottom) covered = now;
+			const here = coveredNow();
+			if (here.top !== covered.top || here.bottom !== covered.bottom) covered = here;
 		};
 		const watcher = new ResizeObserver(measure);
 		watcher.observe(node);
@@ -141,23 +429,149 @@
 		const watcher = new ResizeObserver(measure);
 		watcher.observe(node);
 		measure();
+		/** Where the floor has been over the last moments of a drag, for how fast it is let go. */
+		let samples: Sample[] = [];
+		/** When a finger last caught the floor on its way somewhere: lifting that finger is no press. */
+		let caught = 0;
 		zoom = zoomBehavior<HTMLDivElement, unknown>()
 			.filter((event: Event) => !(event as MouseEvent).button)
+			.on('start', (event) => {
+				if (!event.sourceEvent) return;
+				if (halt()) caught = performance.now();
+				samples = [];
+			})
 			.on('zoom', (event) => {
 				const { k, x, y } = event.transform;
-				if (event.sourceEvent) fitted = false;
+				if (event.sourceEvent) {
+					placed = null;
+					samples.push({ at: performance.now(), x, y, k });
+					if (samples.length > 24) samples.shift();
+					if (rests()) facing = faced({ k, x, y }).id;
+				}
 				t = { k, x, y };
+			})
+			.on('end', (event) => {
+				if (event.sourceEvent) release(speedOf(samples, performance.now()));
 			});
-		// A double click is two picks, not a zoom.
-		select(node).call(zoom).on('dblclick.zoom', null);
+		/*
+		 * Where the window comes to rest on things, the floor's edges are soft:
+		 * pulled past one, it gives, the less the further it is pulled, and
+		 * goes back when it is let go. A way the window already sees the whole
+		 * floor, there is nowhere for it to go and it does not move at all, so
+		 * a drag across an upright phone stays level. Someone who has asked
+		 * for less motion gets a plain stop. Everywhere else d3's own limits
+		 * hold.
+		 */
+		hard = zoom.constrain();
+		zoom.constrain((transform: ZoomTransform, extent, translateExtent) => {
+			if (!hard || !rests()) return hard ? hard(transform, extent, translateExtent) : transform;
+			const may = bounds(rooms, transform.k, size.w, size.h, covered);
+			const calm = still();
+			const soft = (value: number, [min, max]: [number, number], span: number) => {
+				const firm = calm || min === max;
+				return value < min
+					? min + (firm ? 0 : give(value - min, span))
+					: value > max
+						? max + (firm ? 0 : give(value - max, span))
+						: value;
+			};
+			const x = soft(transform.x, may.x, size.w);
+			const y = soft(transform.y, may.y, size.h);
+			return x === transform.x && y === transform.y
+				? transform
+				: zoomIdentity.translate(x, y).scale(transform.k);
+		});
+		// A double click is two picks, not a zoom, and the wheel is taken in hand below.
+		select(node).call(zoom).on('dblclick.zoom', null).on('wheel.zoom', null);
+		/*
+		 * The wheel. Each turn sets where the floor's size is going, and the
+		 * floor is brought there over a few frames, so a mouse's wheel zooms it
+		 * smoothly and not a notch at a time. A trackpad's turns are small and
+		 * come in a stream that is smooth already, so the floor keeps close
+		 * behind those. The measure of a turn is d3's. Once the wheel has been
+		 * still a moment the floor is let go, as it is after a drag.
+		 */
+		const turn = (event: WheelEvent) => {
+			if (!zoom) return;
+			event.preventDefault();
+			const by =
+				-event.deltaY *
+				(event.deltaMode === 1 ? 0.05 : event.deltaMode ? 1 : 0.002) *
+				(event.ctrlKey ? 10 : 1);
+			const edge = node.getBoundingClientRect();
+			const k = Math.max(minK, Math.min(MAX_ZOOM, (wheel?.k ?? t.k) * 2 ** by));
+			if (!wheel) halt();
+			clearTimeout(lull);
+			select(node).interrupt();
+			const over = event.ctrlKey || Math.abs(by) < NOTCH ? CLOSE : EASY;
+			wheel = { k, x: event.clientX - edge.left, y: event.clientY - edge.top, over };
+			placed = null;
+			if (still()) {
+				select(node).call(zoom.scaleTo, k, [wheel.x, wheel.y]);
+				wheel = null;
+				return;
+			}
+			if (wheeling) return;
+			moving = ++moves;
+			let then = performance.now();
+			const step = (now: number) => {
+				if (!wheel || !zoom) return void (wheeling = 0);
+				const share = 1 - Math.exp(-Math.max(0, now - then) / wheel.over);
+				then = now;
+				const next = t.k * (wheel.k / t.k) ** share;
+				const there = Math.abs(next / wheel.k - 1) < 0.002;
+				select(node).call(zoom.scaleTo, there ? wheel.k : next, [wheel.x, wheel.y]);
+				if (rests()) facing = faced(t).id;
+				if (!there) return void (wheeling = requestAnimationFrame(step));
+				wheeling = 0;
+				wheel = null;
+				moving = 0;
+				lull = setTimeout(() => release(AT_REST), 140);
+			};
+			wheeling = requestAnimationFrame(step);
+		};
+		node.addEventListener('wheel', turn, { passive: false });
+		// A press that only stopped the floor moving goes no further.
+		const swallow = (event: MouseEvent) => {
+			if (performance.now() - caught < 500) {
+				event.stopPropagation();
+				event.preventDefault();
+			}
+			caught = 0;
+		};
+		node.addEventListener('click', swallow, true);
+		/*
+		 * The floor is moved by its transform and never by scrolling. A browser
+		 * scrolls it all the same to show whatever takes the focus: a room that
+		 * is off the edge of the window and is reached with Tab. That scroll is
+		 * taken back and made a move of the floor, so the room comes into view
+		 * and everything placed by the transform stays where it is drawn. While
+		 * the floor is already on its way somewhere it is only taken back, and
+		 * so it is where the window comes to rest on things: there the room
+		 * that took the focus is what the window goes to (`onfocusin`).
+		 */
+		const unscroll = () => {
+			const dx = node.scrollLeft;
+			const dy = node.scrollTop;
+			if (!dx && !dy) return;
+			node.scrollLeft = node.scrollTop = 0;
+			if (!zoom || moving || (rests() && !allSeen)) return;
+			placed = null;
+			select(node).call(zoom.translateBy, -dx / t.k, -dy / t.k);
+		};
+		node.addEventListener('scroll', unscroll);
 		return () => {
+			halt();
 			watcher.disconnect();
+			node.removeEventListener('scroll', unscroll);
+			node.removeEventListener('wheel', turn);
+			node.removeEventListener('click', swallow, true);
 			select(node).on('.zoom', null);
-			box = zoom = undefined;
+			box = zoom = hard = undefined;
 		};
 	}
 
-	// The window or the arrangement changed: the limits follow, and a floor still fitted is fitted again.
+	// The window changed, or what it opens round did: the limits follow, and a window still in one of its set views is set there again.
 	$effect(() => {
 		if (!zoom || !ready) return;
 		zoom
@@ -166,61 +580,119 @@
 				[size.w, size.h]
 			])
 			.scaleExtent([minK, MAX_ZOOM])
-			.translateExtent([
-				[-whole.w * 0.5, -whole.h * 0.5],
-				[whole.w * 1.5, whole.h * 1.5]
-			]);
-		const to = fit;
+			.translateExtent(FAR);
+		const to = placed === 'whole' ? fit : placed === 'home' ? home : null;
+		const sized = `${size.w} ${size.h} ${covered.top} ${covered.bottom}`;
 		untrack(() => {
-			if (!fitted || (fitAt && fitAt.k === to.k && fitAt.x === to.x && fitAt.y === to.y)) return;
-			fitAt = to;
+			const resized = sized !== sizedFor;
+			sizedFor = sized;
+			if (!to) {
+				// Left somewhere of its own, a window that rests on things stays on the one it was facing.
+				if (resized && rests() && facing && !allSeen) land(thingBy(facing), t);
+				return;
+			}
+			if (placedAt && placedAt.k === to.k && placedAt.x === to.x && placedAt.y === to.y) return;
+			placedAt = to;
 			moveTo(to);
 		});
 	});
 
+	/**
+	 * Coming out of a room, a window that shows part of the floor opens beside
+	 * that room: it is where the person was, and its tile is what the page
+	 * they left closes onto (src/lib/ui/travel.ts).
+	 */
+	afterNavigate(({ from }) => {
+		const room = from && roomForPath(from.url.pathname);
+		if (!room || placed !== 'home') return;
+		about = boxOf(room.cells);
+		facing = room.id;
+	});
+
+	/** Set the window in one of its two views. */
+	function place(which: 'home' | 'whole', ms = 0) {
+		placed = which;
+		placedAt = which === 'whole' ? fit : home;
+		moveTo(placedAt, ms);
+	}
+
+	/** Zoom by a step, about the middle of what is clear, and where the window comes to rest on things, come to rest. */
 	function zoomBy(factor: number) {
 		if (!box || !zoom) return;
-		fitted = false;
-		if (still()) select(box).call(zoom.scaleBy, factor);
-		else select(box).transition().duration(160).call(zoom.scaleBy, factor);
+		placed = null;
+		const k = Math.max(minK, Math.min(MAX_ZOOM, t.k * factor));
+		const to = scaled(t, k, middleOf(size.w, size.h, covered));
+		if (rests()) rest(to);
+		else glideTo(held(to));
 	}
 
 	function fitAll() {
-		fitted = true;
-		fitAt = fit;
-		moveTo(fit, 380);
+		facing = null;
+		place('whole', 380);
+	}
+
+	/** Back in from the whole floor, to the middle of it, in a window that opens on a part. */
+	function comeIn() {
+		about = null;
+		facing = null;
+		place('home', 380);
 	}
 
 	async function pickRoom(room: Room) {
 		if (roomId === room.id) return enter(room);
-		if (!picked) wasFitted = fitted;
+		if (!picked) wasPlaced = placed;
 		roomId = room.id;
 		personKey = null;
-		fitted = false;
+		placed = null;
+		facing = room.id;
 		// On a phone the sheet is over the floor by now: the room goes to the middle of what it leaves.
 		await tick();
-		const over = display.phone ? coveredNow() : insets;
-		moveTo(focus(boxOf(room[arrangement]), size.w, size.h, t, 0.56, MAX_ZOOM, over), 420);
+		moveTo(focus(boxOf(room.cells), size.w, size.h, t, 0.56, MAX_ZOOM, around()), 420);
 	}
 
-	function pickPerson(person: Person) {
-		if (!picked) wasFitted = fitted;
+	async function pickPerson(person: Person) {
+		if (!picked) wasPlaced = placed;
 		personKey = person.key;
 		roomId = null;
+		// Where they are is brought into view, at the zoom the floor is at, if it is not in view already.
+		await tick();
+		const where = placeOf(person);
+		if (!where) return;
+		const clear = around();
+		const seen = onScreen(where, t);
+		const inView =
+			seen.x >= 0 &&
+			seen.y >= clear.top &&
+			seen.x + seen.w <= size.w - (clear.right ?? 0) &&
+			seen.y + seen.h <= size.h - clear.bottom;
+		if (inView) return;
+		placed = null;
+		moveTo(focus(where, size.w, size.h, t, 0.56, t.k, clear), 420);
 	}
 
-	/** Put down what was picked, and go back to the whole floor if that is where the pick started. */
+	/**
+	 * Put down what was picked. If the pick started from one of the window's
+	 * set views, it goes back to one: the view it started from, where the
+	 * window shows the whole floor, and otherwise the view it opens on, moved
+	 * to stand by what was put down. The whole floor on a phone is for finding
+	 * a room, and by then the room has been found.
+	 */
 	function clear() {
 		if (!picked) return;
+		const was = thing;
+		const back = wasPlaced;
 		roomId = personKey = null;
-		if (wasFitted && !fitted) {
-			// Once the sheet has gone, so the floor is fitted to the screen it leaves.
-			void tick().then(() => {
-				if (display.phone) covered = coveredNow();
-				fitAll();
-			});
-		}
-		wasFitted = false;
+		wasPlaced = null;
+		if (!back || placed) return;
+		// Once the sheet has gone, so the floor is set in the screen it leaves.
+		void tick().then(() => {
+			covered = coveredNow();
+			if (snug) {
+				about = was;
+				facing = was ? nearestTo(things, { x: was.x + was.w / 2, y: was.y + was.h / 2 }).id : null;
+			}
+			place(snug ? 'home' : back, 380);
+		});
 	}
 
 	/**
@@ -234,59 +706,94 @@
 		entering = room.id;
 		roomId = room.id;
 		personKey = null;
-		moveTo(frame(boxOf(room[arrangement]), size.w, size.h), 340, () => goto(resolve(room.path)));
+		moveTo(frame(boxOf(room.cells), size.w, size.h), 340, () => goto(resolve(room.path)));
 	}
 
-	/** The floor's own keys work from the sheet too, so Escape closes it wherever the focus is. */
+	/** The floor's own keys work from the card too, so Escape closes it wherever the focus is. */
 	function onescape(event: KeyboardEvent) {
 		if (event.key === 'Escape' && picked && !event.defaultPrevented) clear();
 	}
 
+	/** The arrow keys, as the way each points across the floor: right and down are positive. */
+	const WAYS: Record<string, [number, number]> = {
+		ArrowLeft: [-1, 0],
+		ArrowRight: [1, 0],
+		ArrowUp: [0, -1],
+		ArrowDown: [0, 1]
+	};
+
 	function onkeydown(event: KeyboardEvent) {
 		if (event.key === 'Escape' && picked) return clear();
 		if (!box || !zoom || event.target !== event.currentTarget) return;
-		const step = 80 / t.k;
-		const pan: Record<string, [number, number]> = {
-			ArrowLeft: [step, 0],
-			ArrowRight: [-step, 0],
-			ArrowUp: [0, step],
-			ArrowDown: [0, -step]
-		};
-		if (pan[event.key]) {
+		const way = WAYS[event.key];
+		if (way) {
 			event.preventDefault();
-			fitted = false;
-			select(box).call(zoom.translateBy, ...pan[event.key]);
+			if (rests() && !allSeen) {
+				// Where the window rests on things, an arrow goes to the next thing that way.
+				const next = beyond(things, thingBy(facing ?? 'centre'), way[0], way[1]);
+				if (next) land(next, t);
+				return;
+			}
+			halt();
+			placed = null;
+			const step = 80 / t.k;
+			select(box).call(zoom.translateBy, -way[0] * step, -way[1] * step);
 		} else if (event.key === '+' || event.key === '=') zoomBy(1.25);
 		else if (event.key === '-') zoomBy(0.8);
 		else if (event.key === '0') {
-			fitted = true;
-			fitAt = fit;
-			moveTo(fit);
+			facing = null;
+			place('whole');
 		}
+	}
+
+	/**
+	 * Where the window rests on things, a room reached with Tab is one the
+	 * window goes to, as a room reached by dragging is. The people in the
+	 * halls are beside the mark.
+	 */
+	function onfocusin(event: FocusEvent) {
+		const target = event.target as HTMLElement;
+		if (!rests() || allSeen || !target.matches(':focus-visible')) return;
+		const id =
+			target.closest<HTMLElement>('.tile')?.dataset.room ??
+			(target.closest('.centre, .walker') ? 'centre' : null);
+		if (id && id !== lit) land(thingBy(id), t);
 	}
 
 	// The finer lines thin out as the cells get small, so a zoomed-out floor is not a grey mat.
 	const fine = $derived(Math.max(0, Math.min(1, (CELL * t.k - 9) / 9)));
 </script>
 
-<div
-	class="page"
-	data-picked={picked ? '' : undefined}
-	data-outside={(outside && !checking) || undefined}
-	data-side={panel.open ? undefined : 'closed'}
->
+<!-- What is said about a room or a person, or, with neither, to someone who is not in the group. -->
+{#snippet says(room: Room | null, person: Person | null)}
+	{#key room?.id ?? person?.key ?? ''}
+		<div class="says" in:swap out:swap>
+			<Inspector
+				{room}
+				{person}
+				onroom={pickRoom}
+				onperson={pickPerson}
+				onenter={enter}
+				onclose={clear}
+			/>
+		</div>
+	{/key}
+{/snippet}
+
+<div class="page" data-picked={picked ? '' : undefined}>
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 	<div
 		class="floor"
 		data-entering={entering ? '' : undefined}
 		role="group"
-		aria-label="The floor: every room, and who is where. Arrow keys move it, plus and minus zoom, zero fits it."
+		aria-label="Home: every room, and who is where. Arrow keys move it, plus and minus zoom, zero fits it."
 		tabindex="0"
 		style:--gs="{CELL * t.k}px"
 		style:--k={t.k}
 		style:--gx="{t.x}px"
 		style:--gy="{t.y}px"
 		style:--fine={fine}
+		style:--home-k={home.k}
 		{onkeydown}
 		{@attach viewport}
 	>
@@ -300,14 +807,18 @@
 			onclick={(event) => {
 				if (event.target === event.currentTarget) clear();
 			}}
+			{onfocusin}
 		>
+			<Centre cells={FLOOR.centre} facing={lit === 'centre'} />
+
 			{#each ROOMS as room (room.id)}
 				<div class="slot" data-entering={entering === room.id ? '' : undefined}>
 					<RoomTile
 						{room}
-						cells={room[arrangement]}
+						cells={room.cells}
 						people={people.filter((p) => p.place === room.id)}
 						picked={pickedRoom?.id === room.id}
+						facing={lit === room.id}
 						locked={locked(room)}
 						unseen={outside}
 						pending={checking}
@@ -335,41 +846,37 @@
 		</div>
 	</div>
 
-	<button
-		class="btn side-toggle"
-		data-size="small"
-		type="button"
-		aria-expanded={panel.open}
-		aria-controls={sideId}
-		aria-label={panel.open ? 'Hide the panel' : 'Show the panel'}
-		title={panel.open ? 'Hide the panel' : 'Show the panel'}
-		onclick={() => panel.toggle()}
-	>
-		<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-			<rect
-				x="1.75"
-				y="2.75"
-				width="12.5"
-				height="10.5"
-				rx="1.5"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="1.5"
-			/>
-			{#if panel.open}
-				<path
-					d="M10 3v10h3.5a.75.75 0 0 0 .75-.75v-8.5a.75.75 0 0 0-.75-.75z"
-					fill="currentColor"
-				/>
-			{:else}
-				<path d="M10 3v10" fill="none" stroke="currentColor" stroke-width="1.5" />
-			{/if}
-		</svg>
-	</button>
+	<!-- In a wide window, what is picked is described beside it. -->
+	{#if card}
+		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+		<aside
+			class="card"
+			aria-label="Details"
+			data-side={card.side}
+			data-notch={card.notch === null ? undefined : ''}
+			style:translate="{Math.round(card.x)}px {Math.round(card.y)}px"
+			style:--notch="{card.notch ?? 0}px"
+			bind:offsetHeight={cardH}
+			onkeydown={onescape}
+			in:rise={{ y: 0 }}
+		>
+			<div class="card-body">{@render says(pickedRoom, pickedPerson)}</div>
+		</aside>
+	{/if}
 
-	<!-- In a wide window these two stand apart: the buttons in the floor's corner, the panel beside it. On a phone they are one stack over its foot. -->
+	<!--
+	  The floor's own tools, over its foot. In a wide window: the zoom in one
+	  corner, and in the other who is around, or a word to someone who is not
+	  in the group. On a phone: the sheet, and over it one button, out to the
+	  whole floor or back in from it.
+	-->
 	<div class="lower" {@attach lowerPart}>
-		<div class="controls" role="group" aria-label="Zoom" data-fitted={fitted || undefined}>
+		<div
+			class="controls"
+			role="group"
+			aria-label="Zoom"
+			data-opening={(placed === 'home' && !about) || undefined}
+		>
 			<button
 				class="btn step"
 				data-size="small"
@@ -390,45 +897,41 @@
 			>
 				+
 			</button>
-			<button class="btn" data-size="small" type="button" onclick={fitAll}>
-				<span class="fit-long">Whole floor</span><span class="fit-short">Fit</span>
-			</button>
+			{#if display.phone && allSeen}
+				<button class="btn" data-size="small" type="button" onclick={comeIn}>Zoom in</button>
+			{:else}
+				<button class="btn" data-size="small" type="button" onclick={fitAll}>Fit all</button>
+			{/if}
 		</div>
 
-		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-		<aside id={sideId} class="side" aria-label="Details" onkeydown={onescape}>
-			{#key pickedRoom?.id ?? pickedPerson?.key ?? ''}
-				<div class="says" in:swap out:swap>
-					<Inspector
-						room={pickedRoom}
-						person={pickedPerson}
-						onroom={pickRoom}
-						onperson={pickPerson}
-						onenter={enter}
-						onclose={clear}
-					/>
-				</div>
-			{/key}
-		</aside>
+		{#if display.phone}
+			<!-- A member has the floor to themselves until they pick something, and so does someone not known yet. -->
+			{#if picked || (outside && !checking)}
+				<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+				<aside class="sheet" aria-label="Details" onkeydown={onescape}>
+					{@render says(pickedRoom, pickedPerson)}
+				</aside>
+			{/if}
+		{:else if now.kind === 'member'}
+			<Around {people} onperson={pickPerson} />
+		{:else if !checking}
+			<aside class="note" aria-label="About this place">{@render says(null, null)}</aside>
+		{/if}
 	</div>
 </div>
 
 <style>
+	/* The whole window: the page is pulled up under the strip the site's tools stand in. */
 	.page {
-		--side: 320px;
 		position: relative;
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) var(--side);
-		height: calc(100dvh - var(--bar-h));
-		/* The panel goes off this edge when it is put away. */
-		overflow: hidden;
-		transition: grid-template-columns var(--motion-panel) var(--ease-soft);
+		height: 100dvh;
+		margin-top: calc(var(--bar-h) * -1);
+		overflow: clip;
 	}
 
 	.floor {
-		position: relative;
-		min-width: 0;
-		min-height: 0;
+		position: absolute;
+		inset: 0;
 		overflow: hidden;
 		cursor: grab;
 		touch-action: none;
@@ -471,14 +974,22 @@
 		top: 0;
 		left: 0;
 		transform-origin: 0 0;
+		/*
+		 * The tiles' small print is written larger where the floor opens small,
+		 * so that on the screen it is as large in a phone as in a wide window.
+		 * It goes by the size the floor opens at, not the size it is at now, so
+		 * nothing is set again while the floor is being zoomed.
+		 */
+		--status-size: clamp(14px, 11px / var(--home-k, 1), 21px);
 	}
 
 	.slot {
 		display: contents;
 	}
 
-	/* Going in: the other rooms and the halls step back as the one room grows. */
+	/* Going in: the other rooms, the mark and the halls step back as the one room grows. */
 	.floor[data-entering] .slot:not([data-entering]) :global(.tile),
+	.floor[data-entering] :global(.centre),
 	.floor[data-entering] .walker {
 		opacity: 0;
 	}
@@ -515,85 +1026,64 @@
 		background: var(--text-primary);
 	}
 
-	/* In a wide window the lower part is not a box: its two parts are placed on the page themselves. */
-	.lower {
-		display: contents;
-	}
-
-	.controls {
-		position: absolute;
-		left: 12px;
-		bottom: 12px;
-		display: flex;
-		gap: 4px;
-	}
-
-	.controls .btn {
-		min-width: 34px;
-	}
-
-	.fit-long {
-		display: none;
-	}
-
-	/* The button keeps to the panel's edge, and goes across with it. */
-	.side-toggle {
-		position: absolute;
-		top: 12px;
-		right: 12px;
-		width: 34px;
-		padding: 0;
-		translate: calc(var(--side) * -1) 0;
-		transition:
-			background var(--motion-quick) var(--ease-soft),
-			border-color var(--motion-quick) var(--ease-soft),
-			transform var(--motion-press) var(--ease-soft),
-			translate var(--motion-panel) var(--ease-soft);
-	}
+	/* ─── The card beside what is picked ─── */
 
 	/*
-	 * The panel put away: its column closes, quicker than it opens, and the
-	 * floor has the whole window. The panel keeps its width and goes off the
-	 * page's edge, so nothing in it is squeezed on the way, and once it is
-	 * off it is out of reach of the keyboard too.
+	 * It is placed from the window's corner, by where the thing it describes
+	 * is drawn, and so goes with the floor as the floor is moved. A notch on
+	 * the edge nearest the thing points at it, when the two stand side by side.
 	 */
-	@media (min-width: 761px) {
-		.side {
-			width: var(--side);
-			transition: visibility 0s;
-		}
+	.card {
+		position: absolute;
+		top: 0;
+		left: 0;
+		z-index: 2;
+		width: 320px;
+		background: var(--bg-elevated);
+		border: var(--edge) solid var(--border-strong);
+		border-radius: var(--radius-card);
+		box-shadow: var(--shadow-pop);
+	}
 
-		.page[data-side='closed'] {
-			grid-template-columns: minmax(0, 1fr) 0px;
-			transition-duration: var(--motion-quick);
-			transition-timing-function: var(--ease-exit);
-		}
+	.card[data-notch]::before {
+		position: absolute;
+		top: calc(var(--notch) - 6px);
+		width: 11px;
+		height: 11px;
+		content: '';
+		background: var(--bg-elevated);
+		border: var(--edge) solid var(--border-strong);
+		rotate: 45deg;
+	}
 
-		.page[data-side='closed'] .side {
-			visibility: hidden;
-			transition: visibility 0s linear var(--motion-quick);
-		}
+	.card[data-side='right']::before {
+		left: calc(-6px - var(--edge) / 2);
+		border-top-color: transparent;
+		border-right-color: transparent;
+	}
 
-		.page[data-side='closed'] .side-toggle {
-			translate: 0 0;
-			transition-duration:
-				var(--motion-quick), var(--motion-quick), var(--motion-press), var(--motion-quick);
-			transition-timing-function:
-				var(--ease-soft), var(--ease-soft), var(--ease-soft), var(--ease-exit);
-		}
+	.card[data-side='left']::before {
+		right: calc(-6px - var(--edge) / 2);
+		border-bottom-color: transparent;
+		border-left-color: transparent;
 	}
 
 	/* What it says now, and for a moment what it said before, stand in the one place. */
-	.side {
+	.card-body,
+	.sheet,
+	.note {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		align-content: start;
-		min-height: 0;
-		padding: 18px 16px 24px;
+	}
+
+	.card-body {
+		position: relative;
+		max-height: calc(100dvh - var(--bar-h) - 72px);
+		padding: 16px 16px 18px;
 		overflow: auto;
 		overscroll-behavior: contain;
-		background: var(--bg-secondary);
-		border-left: var(--edge) solid var(--border-medium);
+		border-radius: inherit;
 	}
 
 	.says {
@@ -604,64 +1094,94 @@
 		min-width: 0;
 	}
 
+	/* ─── The floor's own tools ─── */
+
+	.lower {
+		/* Read by the floor, so nothing is fitted under the site's tools or a status bar: it moves nothing here. */
+		scroll-margin-top: calc(var(--bar-h) + var(--inset-top));
+		position: absolute;
+		inset: auto 0 0 0;
+		z-index: 1;
+		display: flex;
+		align-items: flex-end;
+		justify-content: space-between;
+		gap: 12px;
+		padding: 0 var(--tool-edge) var(--tool-edge);
+		pointer-events: none;
+	}
+
+	.lower > :global(*) {
+		pointer-events: auto;
+	}
+
+	.controls {
+		display: flex;
+		gap: 4px;
+	}
+
+	.controls .btn {
+		min-width: 34px;
+		min-height: 34px;
+		box-shadow: var(--shadow-tool);
+	}
+
+	/* A word to someone who is not in the group, in the corner where a member has who is around. */
+	.note {
+		max-width: min(420px, 60vw);
+		padding: 10px 14px 11px;
+		font-size: 0.86rem;
+		background: var(--bg-elevated);
+		border: var(--edge) solid var(--border-medium);
+		border-radius: var(--radius-card);
+		box-shadow: var(--shadow-tool);
+	}
+
+	.note .says {
+		gap: 8px;
+	}
+
 	/*
 	 * A phone: the floor is the screen. Over its foot, from the bottom up:
-	 * the room left for the dock, the sheet when there is one, and a way back
-	 * to the whole floor once it has been moved.
+	 * the room left for the dock, the sheet when there is one, and a button
+	 * once the floor has been moved.
 	 */
 	@media (max-width: 760px) {
-		.page {
-			grid-template-columns: minmax(0, 1fr);
-		}
-
-		/* The whole floor on a phone is drawn under full size, so the tiles' small print starts larger. */
-		.world {
-			--status-size: 17px;
-		}
-
 		.lower {
-			/* Read by the floor, so nothing is fitted under a status bar: it moves nothing here. */
-			scroll-margin-top: var(--inset-top);
-			position: absolute;
-			inset: auto 0 0 0;
-			display: flex;
 			flex-direction: column;
 			align-items: flex-start;
+			justify-content: flex-start;
 			gap: 8px;
 			padding: 0 var(--dock-gap) calc(var(--dock-space) + 2px);
-			pointer-events: none;
 		}
 
-		.lower > * {
-			pointer-events: auto;
-		}
-
-		/* Two fingers zoom a phone's floor; the one button left brings the whole of it back. */
+		/*
+		 * Two fingers zoom a phone's floor, so one button is left, and only once
+		 * the floor has been moved from where it opened. It stands over the
+		 * lower part and is no part of its height: the floor is not set again
+		 * as the button comes and goes.
+		 */
 		.controls {
-			position: static;
+			position: absolute;
+			bottom: calc(100% + 8px);
+			left: var(--dock-gap);
 		}
 
 		.controls .step,
-		.controls[data-fitted] {
+		.controls[data-opening] {
 			display: none;
 		}
 
 		.controls .btn {
+			min-height: 40px;
 			box-shadow: var(--shadow-pop);
 		}
 
-		.fit-long {
-			display: inline;
-		}
-
-		.fit-short {
-			display: none;
-		}
-
-		.side {
+		.sheet {
 			align-self: stretch;
 			max-height: 52dvh;
 			padding: 14px 16px 16px;
+			overflow: auto;
+			overscroll-behavior: contain;
 			background: var(--bg-elevated);
 			border: var(--edge) solid var(--border-strong);
 			border-radius: var(--radius-dock);
@@ -673,7 +1193,7 @@
 		}
 
 		@starting-style {
-			.side {
+			.sheet {
 				opacity: 0;
 				translate: 0 12px;
 			}
@@ -681,16 +1201,6 @@
 
 		.says {
 			gap: 12px;
-		}
-
-		/* A member has the floor to themselves until they pick something, and so does someone not known yet. */
-		.page:not([data-picked]):not([data-outside]) .side {
-			display: none;
-		}
-
-		/* The sheet comes and goes by itself there, and needs no button. */
-		.side-toggle {
-			display: none;
 		}
 	}
 </style>

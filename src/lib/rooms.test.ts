@@ -4,9 +4,9 @@ import { FLOOR, ROOMS, roomForPath, SUBROOMS, subroomForPath, type Cells } from 
 const overlap = (a: Cells, b: Cells) =>
 	a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-describe.each(['wide', 'tall'] as const)('the %s floor', (arrangement) => {
-	const floor = FLOOR[arrangement];
-	const rooms = ROOMS.map((room) => ({ name: room.name, cells: room[arrangement] }));
+describe('the floor', () => {
+	const floor = FLOOR;
+	const rooms = ROOMS.map((room) => ({ id: room.id, name: room.name, cells: room.cells }));
 
 	it('keeps every room inside the floor, a clear cell from its edge', () => {
 		for (const { cells } of rooms) {
@@ -30,12 +30,30 @@ describe.each(['wide', 'tall'] as const)('the %s floor', (arrangement) => {
 		}
 	});
 
+	it('stands the mark in a square in the middle of the floor', () => {
+		const { centre } = floor;
+		expect(centre.w).toBe(centre.h);
+		expect(centre.x + centre.w / 2).toBe(floor.cols / 2);
+		expect(centre.y + centre.h / 2).toBe(floor.rows / 2);
+	});
+
+	it('keeps the mark a clear cell from every room', () => {
+		const grown = (c: Cells): Cells => ({ x: c.x - 0.5, y: c.y - 0.5, w: c.w + 1, h: c.h + 1 });
+		for (const room of rooms)
+			expect(overlap(grown(floor.centre), grown(room.cells)), room.name).toBe(false);
+	});
+
+	it('keeps the halls beside the mark, not under it', () => {
+		expect(floor.halls.length).toBeGreaterThan(0);
+		for (const hall of floor.halls) expect(overlap(hall, floor.centre)).toBe(false);
+	});
+
 	it('gives every room space for its name, who is in it and the way in', () => {
 		// Four cells across holds the longest name. Down, a tile needs three: the name and
-		// what is going on, then the discs and the arrow. The wide floor keeps a fourth.
+		// what is going on, then the discs and the arrow. The floor keeps a fourth.
 		for (const { cells } of rooms) {
 			expect(cells.w).toBeGreaterThanOrEqual(4);
-			expect(cells.h).toBeGreaterThanOrEqual(arrangement === 'tall' ? 3 : 4);
+			expect(cells.h).toBeGreaterThanOrEqual(4);
 		}
 	});
 
@@ -44,6 +62,51 @@ describe.each(['wide', 'tall'] as const)('the %s floor', (arrangement) => {
 		rooms.forEach((a, i) => {
 			for (const b of rooms.slice(i + 1))
 				expect(overlap(grown(a.cells), grown(b.cells)), `${a.name} and ${b.name}`).toBe(false);
+		});
+	});
+
+	describe('its heart, which a phone opens on', () => {
+		const { heart, centre } = floor;
+		const within = (c: Cells) =>
+			c.x >= heart.x &&
+			c.y >= heart.y &&
+			c.x + c.w <= heart.x + heart.w &&
+			c.y + c.h <= heart.y + heart.h;
+		/** How much of a room the heart takes in, across. */
+		const across = (c: Cells) =>
+			Math.max(0, Math.min(c.x + c.w, heart.x + heart.w) - Math.max(c.x, heart.x));
+
+		it('is round the mark, and as tall as the rooms are', () => {
+			expect(heart.x + heart.w / 2).toBe(centre.x + centre.w / 2);
+			expect(heart.y).toBe(0.5);
+			expect(heart.y + heart.h).toBe(floor.rows - 0.5);
+		});
+
+		it('takes in the mark, the halls, and the rooms above and below the mark whole', () => {
+			expect(within(centre)).toBe(true);
+			for (const hall of floor.halls) expect(within(hall)).toBe(true);
+			const column = rooms.filter(
+				({ cells }) => cells.x < centre.x + centre.w && centre.x < cells.x + cells.w
+			);
+			expect(column.map((room) => room.id).sort()).toEqual(['forum', 'whiteboard']);
+			for (const room of column) expect(within(room.cells), room.name).toBe(true);
+		});
+
+		it('shows the edge of a room on either side, so there is plainly more that way', () => {
+			const partly = rooms.filter(({ cells }) => !within(cells) && overlap(cells, heart));
+			const left = partly.filter(({ cells }) => cells.x < heart.x);
+			const right = partly.filter(({ cells }) => cells.x + cells.w > heart.x + heart.w);
+			expect(left.length).toBeGreaterThan(0);
+			expect(right.length).toBeGreaterThan(0);
+			// Enough of each to be seen for a room, and never a sliver.
+			for (const room of partly) expect(across(room.cells), room.name).toBeGreaterThanOrEqual(2);
+		});
+
+		it('shows no sliver of a room it does not mean to', () => {
+			for (const { cells, name } of rooms) {
+				if (!overlap(cells, heart)) continue;
+				expect(across(cells), name).toBeGreaterThanOrEqual(2);
+			}
 		});
 	});
 });
