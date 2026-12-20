@@ -59,14 +59,14 @@ describe('the forum', () => {
 		{ id: `${ADA.id}/t2`, title: 'Ada’s thread', body: 'Hers', by: ADA, at: NOW - 30 * H }
 	);
 	db.replies.push(
-		{ id: 'r1', thread: `${ME}/t1`, body: 'First', by: ADA, at: NOW - 3 * H },
-		{ id: 'r2', thread: `${ME}/t1`, body: 'Second', by: BO, at: NOW - 2 * H },
-		{ id: 'r3', thread: `${ME}/t1`, body: 'Again', by: ADA, at: NOW - 1 * H },
-		{ id: 'r4', thread: `${ME}/t1`, body: 'My own', by: YOU, at: NOW - 1 * H },
+		{ id: 'r1', thread: `${ME}/t1`, parent: null, body: 'First', by: ADA, at: NOW - 3 * H },
+		{ id: 'r2', thread: `${ME}/t1`, parent: null, body: 'Second', by: BO, at: NOW - 2 * H },
+		{ id: 'r3', thread: `${ME}/t1`, parent: null, body: 'Again', by: ADA, at: NOW - 1 * H },
+		{ id: 'r4', thread: `${ME}/t1`, parent: null, body: 'My own', by: YOU, at: NOW - 1 * H },
 		// In Ada's thread: Bo before I replied, then me, then Cy.
-		{ id: 'r5', thread: `${ADA.id}/t2`, body: 'Before', by: BO, at: NOW - 6 * H },
-		{ id: 'r6', thread: `${ADA.id}/t2`, body: 'Me', by: YOU, at: NOW - 5 * H },
-		{ id: 'r7', thread: `${ADA.id}/t2`, body: 'After', by: CY, at: NOW - 4 * H }
+		{ id: 'r5', thread: `${ADA.id}/t2`, parent: null, body: 'Before', by: BO, at: NOW - 6 * H },
+		{ id: 'r6', thread: `${ADA.id}/t2`, parent: null, body: 'Me', by: YOU, at: NOW - 5 * H },
+		{ id: 'r7', thread: `${ADA.id}/t2`, parent: null, body: 'After', by: CY, at: NOW - 4 * H }
 	);
 
 	it('gathers the replies to my thread on one day, latest first, each person once', () => {
@@ -77,7 +77,8 @@ describe('the forum', () => {
 		expect(reply.subject).toBe('My thread');
 		expect(reply.quote).toBe('Again');
 		expect(reply.at).toBe(NOW - H);
-		expect(reply.href).toBe(`/forum?thread=${encodeURIComponent(`${ME}/t1`)}`);
+		// Straight to the latest of them.
+		expect(reply.href).toBe(`/forum?thread=${encodeURIComponent(`${ME}/t1`)}#reply-r3`);
 		expect(reply.personal).toBe(true);
 	});
 
@@ -98,8 +99,8 @@ describe('the forum', () => {
 		const later = empty();
 		later.threads.push(db.threads[0]);
 		later.replies.push(
-			{ id: 'a', thread: `${ME}/t1`, body: 'Yesterday', by: ADA, at: NOW - DAY },
-			{ id: 'b', thread: `${ME}/t1`, body: 'Today', by: BO, at: NOW - H }
+			{ id: 'a', thread: `${ME}/t1`, parent: null, body: 'Yesterday', by: ADA, at: NOW - DAY },
+			{ id: 'b', thread: `${ME}/t1`, parent: null, body: 'Today', by: BO, at: NOW - H }
 		);
 		expect(notes(later).map((n) => n.quote)).toEqual(['Today', 'Yesterday']);
 	});
@@ -246,6 +247,113 @@ describe('the Lab, icebreakers, arcade and chat', () => {
 			[['Ada'], 'beat your best at Perfect circle']
 		]);
 		expect(beaten[1].subject).toBe('95.0%, against your 90.0%');
+	});
+
+	describe('nested replies and mentions', () => {
+		const forum = () => {
+			const db = empty();
+			db.threads.push(
+				{ id: `${ADA.id}/t1`, title: 'Ada’s thread', body: 'Hers', by: ADA, at: NOW - 30 * H },
+				{ id: `${ME}/t2`, title: 'My thread', body: 'Mine', by: YOU, at: NOW - 30 * H }
+			);
+			db.replies.push(
+				{ id: 'mine', thread: `${ADA.id}/t1`, parent: null, body: 'Me', by: YOU, at: NOW - 9 * H },
+				{ id: 'bo1', thread: `${ADA.id}/t1`, parent: null, body: 'Bo', by: BO, at: NOW - 8 * H }
+			);
+			return db;
+		};
+
+		it('tells me when someone answers my reply, not only my thread', () => {
+			const db = forum();
+			db.replies.push({
+				id: 'cy1',
+				thread: `${ADA.id}/t1`,
+				parent: 'mine',
+				body: 'To you',
+				by: CY,
+				at: NOW - 2 * H
+			});
+			const note = notes(db).find((n) => n.kind === 'reply-to-you')!;
+			expect(note.who.map((w) => w.name)).toEqual(['Cy']);
+			expect(note.verb).toBe('replied to you in');
+			expect(note.subject).toBe('Ada’s thread');
+			expect(note.personal).toBe(true);
+			expect(note.href).toBe(`/forum?thread=${encodeURIComponent(`${ADA.id}/t1`)}#reply-cy1`);
+			// Said once, not again as "also replied".
+			expect(notes(db).filter((n) => n.quote === 'To you')).toHaveLength(1);
+		});
+
+		it('does not count a reply to someone else’s reply as one to me', () => {
+			const db = forum();
+			db.replies.push({
+				id: 'cy1',
+				thread: `${ADA.id}/t1`,
+				parent: 'bo1',
+				body: 'To Bo',
+				by: CY,
+				at: NOW - 2 * H
+			});
+			expect(kinds(notes(db)).filter((k) => k.includes('reply'))).toEqual(['also-reply']);
+		});
+
+		it('tells me when a reply mentions me, above its being a reply to me or my thread', () => {
+			const db = forum();
+			db.replies.push(
+				{
+					id: 'cy1',
+					thread: `${ADA.id}/t1`,
+					parent: 'mine',
+					body: 'Right, @me.test?',
+					by: CY,
+					at: NOW - 2 * H
+				},
+				{ id: 'bo2', thread: `${ME}/t2`, parent: null, body: 'cc @me.test', by: BO, at: NOW - H }
+			);
+			const got = notes(db, 'me.test');
+			expect(
+				got.filter((n) => n.kind === 'mention').map((n) => [n.who[0].name, n.verb, n.subject])
+			).toEqual([
+				['Bo', 'mentioned you in', 'My thread'],
+				['Cy', 'mentioned you in', 'Ada’s thread']
+			]);
+			// Neither is said again as a reply to me or to my thread.
+			expect(kinds(got)).not.toContain('reply-to-you');
+			expect(kinds(got)).not.toContain('reply');
+		});
+
+		it('makes a new thread that mentions me about me, and one that does not news', () => {
+			const db = forum();
+			db.threads.push(
+				{ id: `${BO.id}/t3`, title: 'For @me.test', body: 'Hi', by: BO, at: NOW - H },
+				{
+					id: `${CY.id}/t4`,
+					title: 'Plans',
+					body: 'What do you think, @me.test?',
+					by: CY,
+					at: NOW - H
+				}
+			);
+			const got = notes(db, 'me.test').filter((n) => n.at === NOW - H);
+			expect(got.map((n) => [n.kind, n.verb, n.subject, n.personal]).sort()).toEqual([
+				['mention', 'mentioned you in a new thread', 'For @me.test', true],
+				['mention', 'mentioned you in a new thread', 'Plans', true]
+			]);
+			// Without my handle known, they are news like any other thread.
+			expect(kinds(notes(db).filter((n) => n.at === NOW - H))).toEqual(['thread', 'thread']);
+		});
+
+		it('does not tell me about my own mention of myself', () => {
+			const db = forum();
+			db.replies.push({
+				id: 'me2',
+				thread: `${ADA.id}/t1`,
+				parent: null,
+				body: 'I am @me.test',
+				by: YOU,
+				at: NOW - H
+			});
+			expect(kinds(notes(db, 'me.test'))).not.toContain('mention');
+		});
 	});
 
 	it('finds my handle in the chat, as a word of its own', () => {

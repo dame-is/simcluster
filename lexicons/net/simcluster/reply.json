@@ -5,7 +5,7 @@
 		"main": {
 			"type": "record",
 			"key": "tid",
-			"description": "A reply to a forum thread, or a comment on a poll, in the same space.",
+			"description": "A reply to a forum thread, or a comment on a poll, in the same space. In the forum a reply can answer another reply, which `parent` names.",
 			"record": {
 				"type": "object",
 				"required": ["thread", "body", "createdAt"],
@@ -14,6 +14,11 @@
 						"type": "string",
 						"format": "at-uri",
 						"description": "The thread replied to, or the poll commented on, as a space record URI."
+					},
+					"parent": {
+						"type": "string",
+						"format": "at-uri",
+						"description": "The reply this one answers, as a space record URI, when it answers a reply in the thread rather than the thread itself. Left out, it answers the thread. Readers ignore it on a comment on a poll."
 					},
 					"body": {
 						"type": "string",

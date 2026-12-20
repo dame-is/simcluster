@@ -1,0 +1,433 @@
+<script lang="ts">
+	import { store } from '#lib/data/store.svelte.ts';
+	import { count } from '#lib/data/text.ts';
+	import type { Author } from '#lib/data/types.ts';
+	import { snippet } from '#lib/notifications/notes.ts';
+	import Byline from '#lib/ui/Byline.svelte';
+	import Disc from '#lib/ui/Disc.svelte';
+	import { fresh, PANEL, still } from '#lib/ui/motion.ts';
+	import MentionField from './MentionField.svelte';
+	import ReplyTree from './ReplyTree.svelte';
+	import RichText from './RichText.svelte';
+	import { anchorOf, type TreeNode } from './tree.ts';
+	import { forumUi } from './ui.svelte.ts';
+
+	/**
+	 * Replies at one level of a thread, each with the replies to it under
+	 * it, set in a step, down to INDENTS steps; deeper than that they stay
+	 * in line and say who they answer. The line down the side of a reply's
+	 * replies folds them away with it, as the arrow on its card does. A
+	 * folded reply is one line: who wrote it, its first words, and how many
+	 * replies went with it. Pressing anywhere on that line opens it again.
+	 *
+	 * A reply that arrives while the thread is open opens its own space and
+	 * is tinted for a moment, as replies always have been here. One sent from
+	 * under another reply is brought into view, since it goes at the end of
+	 * that reply's replies and may be out of sight.
+	 */
+	let {
+		nodes,
+		thread,
+		depth = 0,
+		above = null,
+		first = [],
+		target = null
+	}: {
+		nodes: readonly TreeNode[];
+		/** The thread's id. */
+		thread: string;
+		/** How many replies up the thread these are: 0 for replies to the thread itself. */
+		depth?: number;
+		/** Who wrote the reply these answer, if they answer one. */
+		above?: Author | null;
+		/** The DIDs of the people in the thread, to list first when mentioning. */
+		first?: readonly string[];
+		/** The reply the address points to, marked so it can be found. */
+		target?: string | null;
+	} = $props();
+
+	/** How many steps in replies are set before they stay in line. */
+	const INDENTS = 5;
+
+	function send(event: SubmitEvent, parent: string) {
+		event.preventDefault();
+		const id = store.reply(thread, forumUi.drafts.get(parent) ?? '', parent);
+		if (!id) return;
+		forumUi.drafts.delete(parent);
+		forumUi.answering = null;
+		forumUi.collapsed.delete(parent);
+		forumUi.reveal = id;
+	}
+
+	/** Bring a reply just sent into view, once it has opened its space. */
+	const reveal = (id: string) => (node: HTMLElement) => {
+		if (forumUi.reveal !== id) return;
+		forumUi.reveal = null;
+		const timer = setTimeout(
+			() => node.scrollIntoView({ block: 'nearest', behavior: still() ? 'auto' : 'smooth' }),
+			still() ? 0 : PANEL + 20
+		);
+		return () => clearTimeout(timer);
+	};
+</script>
+
+<ol class="tree">
+	{#each nodes as node (node.id)}
+		{const folded = $derived(forumUi.collapsed.has(node.id))}
+		{const anchor = $derived(anchorOf(node.id))}
+		{const reply = $derived(node.reply)}
+		{const who = $derived(
+			reply ? `the reply from ${reply.by.name}` : 'the reply that is no longer here'
+		)}
+		{const draft = $derived(forumUi.drafts.get(node.id) ?? '')}
+		<li
+			class="node"
+			id={anchor}
+			data-target={target === node.id || undefined}
+			{@attach reveal(node.id)}
+		>
+			<article
+				class="card post"
+				data-folded={folded || undefined}
+				data-gone={!reply || undefined}
+				in:fresh
+			>
+				<div class="by">
+					{#if reply}
+						<Disc author={reply.by} size={folded ? 22 : 26} />
+						<Byline by={reply.by} at={reply.at} />
+						{#if depth > INDENTS && above}
+							<span class="to small muted">to {above.name}</span>
+						{/if}
+					{:else}
+						<span class="small muted">A reply that is no longer here</span>
+					{/if}
+					{#if folded}
+						{#if reply}<span class="gist small muted">{snippet(reply.body, 120)}</span>{/if}
+						{#if node.under}<span class="pill">+{node.under}</span>{/if}
+					{/if}
+					<button
+						class="fold"
+						type="button"
+						aria-expanded={!folded}
+						title={folded ? 'Open' : 'Fold away'}
+						onclick={() => forumUi.toggle(node.id)}
+					>
+						<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+							<path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" />
+						</svg>
+						<span class="sr-only">
+							{folded ? 'Open' : 'Fold away'}
+							{who}{node.under ? `, with ${count(node.under, 'reply', 'replies')} under it` : ''}
+						</span>
+					</button>
+				</div>
+
+				{#if reply && !folded}
+					<RichText text={reply.body} />
+					{#if store.me}
+						<div class="acts">
+							<button
+								class="act"
+								type="button"
+								aria-expanded={forumUi.answering === node.id}
+								onclick={() => forumUi.answer(node.id)}
+							>
+								<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+									<path
+										d="M6.5 4 3 7.5 6.5 11M3.5 7.5h6a3.5 3.5 0 0 1 3.5 3.5v1"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="1.5"
+									/>
+								</svg>
+								Reply<span class="sr-only"> to {reply.by.name}</span>
+							</button>
+						</div>
+						{#if forumUi.answering === node.id}
+							<form class="answer" onsubmit={(event) => send(event, node.id)}>
+								<label class="label" for="{anchor}-field">
+									Reply to {reply.by.name} as {store.me.name}
+								</label>
+								<MentionField
+									id="{anchor}-field"
+									rows={3}
+									focus
+									required
+									{first}
+									bind:value={() => draft, (v) => forumUi.drafts.set(node.id, v)}
+									oncancel={() => forumUi.answer(null)}
+								/>
+								<div class="answer-acts">
+									<button
+										class="btn"
+										data-kind="primary"
+										data-size="small"
+										type="submit"
+										disabled={!draft.trim()}
+									>
+										Post reply
+									</button>
+									<button
+										class="btn"
+										data-kind="quiet"
+										data-size="small"
+										type="button"
+										onclick={() => forumUi.answer(null)}
+									>
+										Cancel
+									</button>
+								</div>
+							</form>
+						{/if}
+					{/if}
+				{/if}
+			</article>
+
+			{#if !folded}
+				<div
+					class="kids"
+					data-flat={depth + 1 > INDENTS || undefined}
+					data-empty={!node.children.length || undefined}
+				>
+					{#if node.children.length}
+						<!-- A wider place to press than the arrow, for a pointer; the arrow is the way for everything else. -->
+						<button
+							class="rail"
+							type="button"
+							tabindex="-1"
+							aria-hidden="true"
+							title="Fold away"
+							onclick={() => forumUi.toggle(node.id)}
+						></button>
+					{/if}
+					<!-- Always drawn, even with nothing in it, so the first reply to come in is tinted like the rest. -->
+					<ReplyTree
+						nodes={node.children}
+						{thread}
+						depth={depth + 1}
+						above={reply?.by ?? null}
+						{first}
+						{target}
+					/>
+				</div>
+			{/if}
+		</li>
+	{/each}
+</ol>
+
+<style>
+	.tree,
+	.node {
+		display: grid;
+		gap: 12px;
+	}
+
+	.node {
+		scroll-margin-block: calc(var(--bar-h) + 24px) 24px;
+	}
+
+	.post {
+		position: relative;
+		display: grid;
+		gap: 10px;
+		padding: 18px 20px;
+	}
+
+	.by {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-width: 0;
+	}
+
+	.to {
+		white-space: nowrap;
+	}
+
+	.fold {
+		display: inline-grid;
+		flex: none;
+		place-items: center;
+		width: 30px;
+		height: 30px;
+		margin: -6px -8px -6px auto;
+		padding: 0;
+		color: var(--text-tertiary);
+		background: none;
+		border: 0;
+		border-radius: var(--radius-control);
+		cursor: pointer;
+	}
+
+	.fold svg {
+		transition: rotate var(--motion-quick) var(--ease-soft);
+	}
+
+	@media (hover: hover) {
+		.fold:hover {
+			color: var(--text-primary);
+			background: var(--bg-secondary);
+		}
+	}
+
+	/* Folded: one line, and the whole of it opens it again. */
+	.post[data-folded] {
+		gap: 0;
+		padding-block: 10px;
+		cursor: pointer;
+	}
+
+	.post[data-folded] .fold svg {
+		rotate: -90deg;
+	}
+
+	.post[data-folded] .fold::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+	}
+
+	@media (hover: hover) {
+		.post[data-folded]:hover {
+			border-color: var(--border-strong);
+		}
+	}
+
+	.gist {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.post[data-gone] {
+		background: transparent;
+		border-style: dashed;
+	}
+
+	.post[data-gone]:not([data-folded]) {
+		padding-block: 12px;
+	}
+
+	/* The reply the address points to. */
+	.node[data-target] > .post {
+		border-color: var(--room);
+		box-shadow: 0 0 0 1px var(--room);
+	}
+
+	.acts {
+		display: flex;
+		gap: 4px;
+		margin: -4px 0 -6px -8px;
+	}
+
+	.act {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 32px;
+		padding: 0 8px;
+		font-size: 0.86rem;
+		font-weight: 600;
+		color: var(--text-secondary);
+		background: none;
+		border: 0;
+		border-radius: var(--radius-control);
+		cursor: pointer;
+	}
+
+	@media (hover: hover) {
+		.act:hover {
+			color: var(--text-primary);
+			background: var(--bg-secondary);
+		}
+	}
+
+	.act[aria-expanded='true'] {
+		color: var(--text-primary);
+		background: var(--bg-secondary);
+	}
+
+	.answer {
+		display: grid;
+		gap: 10px;
+		margin-top: 4px;
+	}
+
+	.answer .label {
+		margin-bottom: 0;
+	}
+
+	.answer-acts {
+		display: flex;
+		gap: 8px;
+	}
+
+	/* The replies to a reply: a step in, with a line down the side to fold them by. */
+	.kids {
+		--indent: 22px;
+		position: relative;
+		padding-left: var(--indent);
+	}
+
+	.kids[data-empty] {
+		display: none;
+	}
+
+	.kids[data-flat] {
+		padding-left: 0;
+	}
+
+	.kids[data-flat] > .rail {
+		display: none;
+	}
+
+	.rail {
+		position: absolute;
+		inset: -12px auto 0 0;
+		width: var(--indent);
+		padding: 0;
+		background: none;
+		border: 0;
+		cursor: pointer;
+	}
+
+	.rail::before {
+		content: '';
+		position: absolute;
+		inset: 0 auto 0 calc(var(--indent) / 2 - 1px);
+		width: 2px;
+		background: var(--border-medium);
+		border-radius: 1px;
+		transition: background var(--motion-quick) var(--ease-soft);
+	}
+
+	@media (hover: hover) {
+		.rail:hover::before {
+			background: var(--room, var(--text-accent));
+		}
+	}
+
+	@media (max-width: 760px) {
+		.post {
+			padding: 16px;
+		}
+
+		.post[data-folded] {
+			padding-block: 8px;
+		}
+
+		.kids {
+			--indent: 14px;
+		}
+
+		.fold {
+			width: 40px;
+			height: 40px;
+			margin-block: -10px;
+		}
+	}
+</style>
