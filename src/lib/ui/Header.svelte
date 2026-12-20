@@ -26,6 +26,7 @@
 	import Disc from './Disc.svelte';
 	import { dock } from './dock.svelte.ts';
 	import { fades } from './fades.ts';
+	import HomeIcon from './HomeIcon.svelte';
 	import Lock from './Lock.svelte';
 	import Logo from './Logo.svelte';
 	import { fold } from './motion.ts';
@@ -294,6 +295,9 @@
 					{#if place.room}
 						<i class="swatch" aria-hidden="true" in:fold={{ axis: 'x' }} out:fold={{ axis: 'x' }}
 						></i>
+					{:else if !place.up}
+						<!-- Home has a house where a room has its ink. -->
+						<span class="house" in:fold={{ axis: 'x' }} out:fold={{ axis: 'x' }}><HomeIcon /></span>
 					{/if}
 					<span class="place-name">
 						<span class="sr-only">You are in </span><Roll value={place.name} {way} />
@@ -432,7 +436,7 @@
 					style:--i={0}
 					onclick={shut}
 				>
-					<span class="dest-mark"></span>
+					<span class="dest-mark"><HomeIcon /></span>
 					<span class="dest-name">{HOME_NAME}</span>
 					{#if people.length}
 						<span class="dest-note mono">
@@ -913,6 +917,12 @@
 		border-radius: min(3px, var(--radius-control));
 		/* From one room to the next, the swatch takes the new room's ink. */
 		transition: background var(--motion-panel) var(--ease-soft);
+	}
+
+	.house {
+		display: inline-flex;
+		flex: none;
+		color: var(--text-secondary);
 	}
 
 	/* ─── The corner for you ─── */
