@@ -34,6 +34,7 @@
 	import { overview } from './overview.svelte.ts';
 	import Roll from './Roll.svelte';
 	import { display } from './screen.svelte.ts';
+	import SheetClose from './SheetClose.svelte';
 	import SignIn from './SignIn.svelte';
 	import { depthOf } from './travel.ts';
 
@@ -418,6 +419,11 @@
 </div>
 
 <div id="site-go" class="pop go" popover bind:this={go} onbeforetoggle={anchor}>
+	<!-- On a phone only: a heading, and the way to put the sheet away. -->
+	<div class="go-head">
+		<p class="pop-title">Go to</p>
+		<SheetClose target="site-go" />
+	</div>
 	<nav aria-label="Go to" {@attach fades}>
 		{#if mapInList}
 			<section class="around" aria-labelledby="site-go-around" style:--i={0}>
@@ -581,13 +587,18 @@
 				<i class="bone me-go" style:--bone-w="5.5em" aria-hidden="true"></i>
 			{/if}
 		{/snippet}
-		{#if profile && !profile.outside}
-			<a class="me" href={profile.href} onclick={shut}>{@render me()}</a>
-		{:else if profile}
-			<a class="me" href={profile.href} rel="noopener noreferrer" onclick={shut}>{@render me()}</a>
-		{:else}
-			<div class="me">{@render me()}</div>
-		{/if}
+		<div class="me-row">
+			{#if profile && !profile.outside}
+				<a class="me" href={profile.href} onclick={shut}>{@render me()}</a>
+			{:else if profile}
+				<a class="me" href={profile.href} rel="noopener noreferrer" onclick={shut}>
+					{@render me()}
+				</a>
+			{:else}
+				<div class="me">{@render me()}</div>
+			{/if}
+			<SheetClose target="site-who" />
+		</div>
 		{#if now.kind === 'member'}
 			<p class="small">{group.memberLine}</p>
 			<div class="presence">
@@ -691,6 +702,7 @@
 		>
 			Full page
 		</a>
+		<SheetClose target="site-notes" />
 	</div>
 	<div class="notes-filter"><NoteFilter compact /></div>
 	<div class="notes-body" {@attach fades}>
@@ -1014,6 +1026,10 @@
 		padding: 16px 16px 4px;
 	}
 
+	.notes-head .pop-title {
+		margin-right: auto;
+	}
+
 	.notes-filter:not(:empty) {
 		padding: 4px 16px 0;
 	}
@@ -1179,6 +1195,17 @@
 	}
 
 	/* Who you are, at the head of what your disc opens, and the way to your profile. */
+	.me-row {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.me-row > .me {
+		flex: 1;
+		min-width: 0;
+	}
+
 	.me {
 		display: flex;
 		align-items: center;
@@ -1243,6 +1270,11 @@
 	.go:popover-open {
 		display: flex;
 		flex-direction: column;
+	}
+
+	/* The list's heading and its way out: on a phone only, where the list is a sheet (below). */
+	.go-head {
+		display: none;
 	}
 
 	.go nav {
@@ -1616,6 +1648,15 @@
 
 		.go {
 			padding: 8px;
+		}
+
+		.go-head {
+			display: flex;
+			flex: none;
+			align-items: center;
+			justify-content: space-between;
+			gap: 8px;
+			padding: 8px 16px 0;
 		}
 
 		.dest {

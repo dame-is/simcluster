@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { arrivalFor, seenKey, worthTelling, type Facts } from './arrival.ts';
+import {
+	arrivalFor,
+	confirmedAtOf,
+	owedWelcome,
+	seenKey,
+	WELCOME_OWED_UNTIL,
+	WELCOME_SINCE,
+	welcomedKey,
+	worthTelling,
+	type Facts
+} from './arrival.ts';
 import type { Standing } from './group.svelte.ts';
 
 const standing = (over: Partial<Standing> = {}): Standing => ({
@@ -138,5 +148,54 @@ describe('seenKey', () => {
 			seenKey({ kind: 'invited', invite: { createdAt: '2027-01-01T00:00:00Z' } }, 'did:plc:me')
 		).not.toBe(key);
 		expect(seenKey({ kind: 'outsider', policy: 'invite', tier: null }, 'did:plc:me')).toBeNull();
+	});
+});
+
+describe('confirmedAtOf', () => {
+	it('reads when a confirmation was written from the record their server gives', () => {
+		const record = { $type: 'org.atgrp.confirmation', createdAt: '2026-12-14T09:30:00.000Z' };
+		expect(confirmedAtOf({ uri: 'at://x', cid: 'y', value: record })).toBe(record.createdAt);
+	});
+
+	it('says nothing for an answer that has no date in it, or one that is not a date', () => {
+		expect(confirmedAtOf(null)).toBeNull();
+		expect(confirmedAtOf({})).toBeNull();
+		expect(confirmedAtOf({ value: { $type: 'org.atgrp.confirmation' } })).toBeNull();
+		expect(confirmedAtOf({ value: { createdAt: 12 } })).toBeNull();
+		expect(confirmedAtOf({ value: { createdAt: 'last week' } })).toBeNull();
+	});
+});
+
+describe('owedWelcome', () => {
+	const since = Date.parse(WELCOME_SINCE);
+	const until = Date.parse(WELCOME_OWED_UNTIL);
+	const soon = since + 24 * 60 * 60 * 1000;
+
+	it('is owed to someone who confirmed before there was a welcome', () => {
+		expect(owedWelcome('2026-12-14T09:30:00.000Z', soon)).toBe(true);
+		expect(owedWelcome(new Date(since - 1).toISOString(), soon)).toBe(true);
+	});
+
+	it('is not owed to someone who confirmed once there was one: they had it then', () => {
+		expect(owedWelcome(WELCOME_SINCE, soon)).toBe(false);
+		expect(owedWelcome(new Date(soon - 1000).toISOString(), soon)).toBe(false);
+	});
+
+	it('gives the benefit of the doubt when the confirmation could not be read', () => {
+		expect(owedWelcome(null, soon)).toBe(true);
+	});
+
+	it('stops being owed to anyone once the time for making it up has passed', () => {
+		expect(until).toBeGreaterThan(since);
+		expect(owedWelcome('2026-12-14T09:30:00.000Z', until - 1)).toBe(true);
+		expect(owedWelcome('2026-12-14T09:30:00.000Z', until)).toBe(false);
+		expect(owedWelcome(null, until + 1)).toBe(false);
+	});
+});
+
+describe('welcomedKey', () => {
+	it('is one name for each account, and none of the names a screen is put away under', () => {
+		expect(welcomedKey('did:plc:a')).not.toBe(welcomedKey('did:plc:b'));
+		expect(welcomedKey('did:plc:a')).not.toBe(seenKey({ kind: 'confirm' }, 'did:plc:a'));
 	});
 });

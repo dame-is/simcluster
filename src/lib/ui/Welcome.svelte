@@ -43,16 +43,26 @@
 	 *
 	 * Once handed over, the badge leans towards a mouse and catches the light
 	 * where the pointer is.
+	 *
+	 * Someone who joined before there was any of this has it the next time
+	 * they are here (`late`), with words that say so and the day they did
+	 * join on the badge.
 	 */
 	let {
 		titleId,
 		groupName,
+		late = false,
+		since = null,
 		from = null,
 		onenter
 	}: {
 		/** The id its heading takes, which names the dialog. */
 		titleId: string;
 		groupName: string;
+		/** Whether they joined a while ago, and are only now being handed their badge. */
+		late?: boolean;
+		/** When they joined, as their confirmation has it: null when that is not known. */
+		since?: string | null;
 		/** Where the box it takes over from stood. Left out, it fades in. */
 		from?: Inset | null;
 		/** Called when they have gone in, for the screen to be put away. */
@@ -92,12 +102,13 @@
 	/** One with very little, a small phone or a phone on its side, gets it without the strip along its foot. */
 	const short = $derived((innerHeight.current ?? 800) < 600);
 
-	/** Today, as the saved list writes a day. */
-	const today = (() => {
-		const now = new Date();
+	/** The day they joined, where they are, as the saved list writes a day: null when it is not known. */
+	const day = $derived.by(() => {
+		const at = since ? new Date(since) : null;
+		if (!at || Number.isNaN(at.getTime())) return null;
 		const two = (n: number) => String(n).padStart(2, '0');
-		return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
-	})();
+		return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+	});
 
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -262,7 +273,7 @@
 								pending={!!did && unread(did)}
 								{directory}
 								{member}
-								joined={today}
+								joined={day}
 								size={small ? 'small' : 'full'}
 								foot={!short}
 								fresh
@@ -274,13 +285,21 @@
 		</div>
 
 		<div class="words" bind:this={words}>
-			<h2 id={titleId} class="display" style:--i="0">You’re in</h2>
-			<p id="{titleId}-line" style:--i="1">
-				Welcome to {groupName}{called ? `, ${called}` : ''}. This is your badge{#if member}, No. {cardNumber(
-						member.number
-					)}{/if}. What you write in the rooms is kept in your own account, and only members can
-				read it.
-			</p>
+			{#if late}
+				<h2 id={titleId} class="display" style:--i="0">Here’s your badge</h2>
+				<p id="{titleId}-line" style:--i="1">
+					You joined {groupName} before badges were handed out{called ? `, ${called}` : ''}. This
+					one is yours{#if member}, No. {cardNumber(member.number)}{/if}.
+				</p>
+			{:else}
+				<h2 id={titleId} class="display" style:--i="0">You’re in</h2>
+				<p id="{titleId}-line" style:--i="1">
+					Welcome to {groupName}{called ? `, ${called}` : ''}. This is your badge{#if member}, No. {cardNumber(
+							member.number
+						)}{/if}. What you write in the rooms is kept in your own account, and only members can
+					read it.
+				</p>
+			{/if}
 			<div
 				class="row"
 				style:--i="2"

@@ -141,13 +141,9 @@
 	color: var(--text-primary);
 }
 
-/* On the live layer, in place of the status line: a mark that says whether
-   it is listening, the word, and how many members are active now. It opens
-   .nx-live-pop. The mark has a shape for each state as well as a colour,
-   since the site's status colours are close to some palettes' community
-   colours: a filled dot while listening (it beats, as the Feed's does), a
-   hollow ring while connecting or failing, two bars while paused. */
-.pill.nx-live-button {
+/* On the day and live layers the status line gives way to a short button
+   (MapDayButton.svelte, MapLiveButton.svelte) that opens .nx-head-pop. */
+.pill.nx-head-button {
 	flex: none;
 	min-height: 26px;
 	padding: 3px 9px 3px 8px;
@@ -156,10 +152,15 @@
 	background: var(--bg-elevated);
 }
 
-.pill.nx-live-button:hover {
+.pill.nx-head-button:hover {
 	border-color: var(--border-strong);
 }
 
+/* The live button's mark says whether it is listening. It has a shape for
+   each state as well as a colour, since the site's status colours are close
+   to some palettes' community colours: a filled dot while listening (it
+   beats, as the Feed's does), a hollow ring while connecting or failing, two
+   bars while paused. */
 .nx-live-button i,
 .nx-live-line i {
 	flex: none;
@@ -196,12 +197,20 @@
 }
 
 /* A stale count is greyed, as in the panel. */
-.nx-live-button[data-state='stale'] .nx-live-n {
+.nx-live-button[data-state='stale'] .nx-head-n {
 	color: var(--text-tertiary);
 }
 
-.nx-live-n {
+.nx-head-n {
 	color: var(--text-secondary);
+}
+
+.nx-day-button:is([data-state='reading'], [data-state='none']) .nx-head-n {
+	color: var(--text-tertiary);
+}
+
+.nx-day-button[data-state='error'] .nx-head-n {
+	color: var(--danger);
 }
 
 @keyframes nx-live-beat {
@@ -215,8 +224,8 @@
 	}
 }
 
-/* The box the button opens, hung under it (MapLiveButton.svelte sets where). */
-.nx-live-pop {
+/* The box the button opens, hung under it (pop.ts says where). */
+.nx-head-pop {
 	position: fixed;
 	inset: var(--y, 56px) auto auto var(--x, 16px);
 	width: var(--w, 300px);
@@ -229,7 +238,7 @@
 	box-shadow: var(--shadow-pop);
 }
 
-.nx-live-pop:popover-open {
+.nx-head-pop:popover-open {
 	display: grid;
 	gap: 8px;
 }
@@ -239,18 +248,18 @@
  * rolls back up, quicker, when it is put away. The cut is set out a little
  * past its edges, so its shadow is not cut with it.
  */
-.nx-live-pop {
+.nx-head-pop {
 	transition:
 		overlay var(--motion-quick) allow-discrete,
 		display var(--motion-quick) allow-discrete;
-	animation: nx-live-shut var(--motion-quick) var(--ease-exit) both;
+	animation: nx-head-shut var(--motion-quick) var(--ease-exit) both;
 }
 
-.nx-live-pop:popover-open {
-	animation: nx-live-open var(--motion-panel) var(--ease-soft);
+.nx-head-pop:popover-open {
+	animation: nx-head-open var(--motion-panel) var(--ease-soft);
 }
 
-@keyframes nx-live-open {
+@keyframes nx-head-open {
 	from {
 		clip-path: inset(-24px -24px 100% -24px);
 	}
@@ -260,7 +269,7 @@
 	}
 }
 
-@keyframes nx-live-shut {
+@keyframes nx-head-shut {
 	from {
 		clip-path: inset(-24px);
 		opacity: 1;
@@ -272,11 +281,11 @@
 	}
 }
 
-.nx-live-pop p {
+.nx-head-pop p {
 	margin: 0;
 }
 
-.nx-live-line {
+.nx-head-line {
 	display: flex;
 	gap: 8px;
 	align-items: baseline;
@@ -288,7 +297,7 @@
 	transform: translateY(-1px);
 }
 
-.nx-live-actions {
+.nx-head-actions {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 8px;
@@ -619,15 +628,13 @@
 	padding: 14px max(16px, env(safe-area-inset-right, 0px)) 16px 16px;
 }
 
-/* The panel put away (a wide window only): the map has the whole room. */
-@media (min-width: 761px) {
-	.nx-body[data-side='closed'] {
-		grid-template-columns: minmax(0, 1fr);
-	}
+/* The panel put away (in a wide window, or not yet asked for on a phone): the map has the whole room. */
+.nx-body[data-side='closed'] {
+	grid-template-columns: minmax(0, 1fr);
+}
 
-	.nx-body[data-side='closed'] > .nx-side {
-		display: none;
-	}
+.nx-body[data-side='closed'] > .nx-side {
+	display: none;
 }
 
 /* The button that puts it away is lit while the panel is out. */
@@ -2182,12 +2189,6 @@ button.nx-row[aria-pressed='true'] .nx-row-bar {
 		height: 40px;
 	}
 
-	/* With the whole window on a phone the map has the screen until an
-	   account is picked; the overview is one tap away, in the room. */
-	.nx[data-full] .nx-body:not([data-picked]) > .nx-side {
-		display: none;
-	}
-
 	.nx-find {
 		flex: 1 1 100%;
 	}
@@ -2262,13 +2263,16 @@ button.nx-row[aria-pressed='true'] .nx-row-bar {
 		display: none;
 	}
 
-	.btn.nx-sheet-toggle {
-		display: inline-flex;
+	/* Eight squares fit from 360px at 36px each; a narrower phone (320px) has them 31px wide. */
+	@media (max-width: 359px) {
+		.dock-strip .btn.nx-tool,
+		.nx-foot .btn.nx-tool {
+			min-width: 30px;
+		}
 	}
 
-	/* The panel is under the map on a phone, and stays. */
-	.btn.nx-side-toggle {
-		display: none;
+	.btn.nx-sheet-toggle {
+		display: inline-flex;
 	}
 
 	.btn.nx-sheet-toggle[aria-expanded='true'] {

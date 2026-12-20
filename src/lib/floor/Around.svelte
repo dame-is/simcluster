@@ -6,6 +6,7 @@
 	import { fades } from '#lib/ui/fades.ts';
 	import Roll from '#lib/ui/Roll.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
+	import SheetClose from '#lib/ui/SheetClose.svelte';
 	import Minimap from './Minimap.svelte';
 
 	/**
@@ -37,7 +38,10 @@
 </button>
 
 <div id="{uid}-list" class="who rise" popover bind:this={list}>
-	<h3>Around now</h3>
+	<div class="head">
+		<h3>Around now</h3>
+		<SheetClose target="{uid}-list" />
+	</div>
 	<div class="rise-body" {@attach fades}>
 		{#if display.phone}
 			<div class="map">
@@ -111,8 +115,16 @@
 		border-radius: var(--radius-card);
 	}
 
-	h3 {
+	.head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
 		margin: 0 16px 6px;
+	}
+
+	.head h3 {
+		margin: 0;
 	}
 
 	.rise-body {

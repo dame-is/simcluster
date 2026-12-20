@@ -12,6 +12,7 @@
  */
 
 import { account } from './account.svelte.ts';
+import { confirmedAtOf } from './arrival.ts';
 import { GROUP, GROUP_METHODS, HOST_METHODS, MEMBERS_SPACE } from './config.ts';
 import { asAnyone, asPerson, forgetTokens } from './host.ts';
 import { missingScope, notAllowed, own, XrpcError } from './xrpc.ts';
@@ -173,11 +174,19 @@ class Group {
 	/** Whether the person's standing has been read for who is signed in now. */
 	loadedFor = $state<string | null>(null);
 	/**
-	 * True once the person has joined or confirmed from this page, wherever on
-	 * it they pressed, until they have been handed their card and gone in
-	 * (src/lib/ui/Arrival.svelte).
+	 * Set while the person is owed the handing over of their badge, until
+	 * they have had it and gone in (src/lib/ui/Arrival.svelte). 'new' once
+	 * they have joined or confirmed from this page, wherever on it they
+	 * pressed. 'late' for someone who confirmed before there was a welcome
+	 * and is having it now (owedWelcome in arrival.ts).
 	 */
-	joined = $state(false);
+	welcome = $state<'new' | 'late' | null>(null);
+	/**
+	 * When they wrote their side of the membership, as their own account has
+	 * it: undefined until it has been asked for, null when it could not be
+	 * read.
+	 */
+	confirmedAt = $state<string | null | undefined>(undefined);
 
 	get isMember() {
 		return !!this.standing?.member;
@@ -276,16 +285,46 @@ class Group {
 	/** Write the person's side of the membership. */
 	async #confirm() {
 		const session = account.session!;
+		const createdAt = new Date().toISOString();
 		await own(session, 'com.atproto.space.putRecord', {
 			body: {
 				space: MEMBERS_SPACE,
 				repo: session.did,
 				collection: 'org.atgrp.confirmation',
 				rkey: 'self',
-				record: { $type: 'org.atgrp.confirmation', createdAt: new Date().toISOString() }
+				record: { $type: 'org.atgrp.confirmation', createdAt }
 			}
 		});
-		this.joined = true;
+		this.confirmedAt = createdAt;
+		this.welcome = 'new';
+	}
+
+	/**
+	 * Read when the person's confirmation was written, from their own account,
+	 * where it is kept. The sign-in lets the site read it: the participation
+	 * set covers reading that one collection in a group's members space.
+	 * Null when it cannot be read.
+	 */
+	async loadConfirmedAt(): Promise<string | null> {
+		const session = account.session;
+		if (!session) return null;
+		let at: string | null = null;
+		try {
+			at = confirmedAtOf(
+				await own(session, 'com.atproto.space.getRecord', {
+					query: {
+						space: MEMBERS_SPACE,
+						repo: session.did,
+						collection: 'org.atgrp.confirmation',
+						rkey: 'self'
+					}
+				})
+			);
+		} catch (e) {
+			console.warn('Confirmation', e);
+		}
+		if (account.did === session.did) this.confirmedAt = at;
+		return at;
 	}
 
 	/**
@@ -347,6 +386,8 @@ class Group {
 				}
 			}).catch((e) => console.warn('Confirmation', e));
 			this.members = null;
+			this.welcome = null;
+			this.confirmedAt = undefined;
 		});
 	}
 
@@ -357,7 +398,8 @@ class Group {
 		this.members = null;
 		this.invites = [];
 		this.loadedFor = null;
-		this.joined = false;
+		this.welcome = null;
+		this.confirmedAt = undefined;
 	}
 }
 

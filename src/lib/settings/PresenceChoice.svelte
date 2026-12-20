@@ -6,8 +6,8 @@
 	/**
 	 * Whether other members see where you are, and the way to change it, in
 	 * one small piece that goes wherever you are shown: the account menu,
-	 * your own disc in a room, the list of who is around, your card in the
-	 * halls, and Settings.
+	 * who is in a room (its discs), the list of who is around, your card in
+	 * the halls, your row in the chat, and Settings.
 	 *
 	 * It says how things stand (shown, or hidden until when), and hides you
 	 * for an hour, a day, a week or until you show yourself again. Hiding
