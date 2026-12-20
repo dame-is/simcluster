@@ -8,6 +8,7 @@
 	import { fades } from '#lib/ui/fades.ts';
 	import { moved, pop } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
+	import SheetClose from '#lib/ui/SheetClose.svelte';
 	import Minimap from './Minimap.svelte';
 	import { seek } from './seek.svelte.ts';
 
@@ -98,9 +99,12 @@
 </button>
 
 <div id="{id}-pop" class="sheet" popover bind:this={sheet} onbeforetoggle={place}>
+	<div class="head">
+		<h3 id="{id}-here">In {name} now</h3>
+		<SheetClose target="{id}-pop" />
+	</div>
 	<div class="scroll" {@attach fades}>
 		<section aria-labelledby="{id}-here">
-			<h3 id="{id}-here">In {name} now</h3>
 			<ul class="list">
 				{#each here as person (person.key)}
 					{const profile = $derived(profileOf(person.did))}
@@ -274,11 +278,25 @@
 		}
 	}
 
+	/* The heading stays put, with the way to put the sheet away on a phone, and the rest scrolls under it. */
+	.head {
+		display: flex;
+		flex: none;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		padding: 14px 16px 6px;
+	}
+
+	.head h3 {
+		margin: 0;
+	}
+
 	.scroll {
 		display: grid;
 		gap: 14px;
 		min-height: 0;
-		padding: 14px 8px 12px;
+		padding: 0 8px 12px;
 		overflow-y: auto;
 		overscroll-behavior: contain;
 	}
