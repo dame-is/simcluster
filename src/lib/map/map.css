@@ -573,31 +573,41 @@
 
 /* ─── The blocks layer ───
    Counted by community, never by account: no account's lines or names, and
-   an arrow in the danger colour from one community's middle to another's
-   where the one blocks the other out of proportion, thicker and darker the
-   more it does. With a community picked its arrows run solid where it
-   blocks and dashed where it is blocked, as the panel's marks do (.nx-way). */
+   an arrow from one community's middle to another's where the one blocks
+   the other out of proportion, thicker the more it does. It takes the
+   colour of the community making the blocks (--nx-flow-color), at full
+   strength so a community's shade stays its own, or a neutral ink when the
+   dots are coloured by something else, and has an edge of the background
+   so it stands clear of the dots it starts on. With a community picked its
+   arrows run solid where it blocks and dashed where it is blocked, as the
+   panel's marks do (.nx-way). Colour on this layer always means a
+   community: the grid of who blocks whom is shaded in a neutral ink. */
 
 .nx-canvas[data-layer='blocks'] .nx-dots circle:not([data-dim]) {
 	opacity: 0.66;
 }
 
-.nx-flows {
-	filter: drop-shadow(0 0 1.5px var(--bg-primary));
+.nx-flow-edge {
+	fill: none;
+	stroke: var(--bg-primary);
+	stroke-linecap: round;
 }
 
-.nx-flow {
-	opacity: calc(0.42 + 0.5 * var(--nx-strength, 1));
+.nx-flow-edge-head {
+	fill: var(--bg-primary);
+	stroke: var(--bg-primary);
+	stroke-width: calc(var(--nx-px) * 2.6);
+	stroke-linejoin: round;
 }
 
 .nx-flow-line {
 	fill: none;
-	stroke: var(--danger);
+	stroke: var(--nx-flow-color, var(--text-secondary));
 	stroke-linecap: round;
 }
 
 .nx-flow-head {
-	fill: var(--danger);
+	fill: var(--nx-flow-color, var(--text-secondary));
 }
 
 .nx-flow[data-way='in'] .nx-flow-line {
@@ -611,7 +621,7 @@
 }
 
 .nx-way line {
-	stroke: var(--danger);
+	stroke: var(--text-secondary);
 	stroke-width: 1.6;
 }
 
@@ -699,7 +709,7 @@
 	border-radius: 3px;
 	background-color: color-mix(
 		in oklab,
-		var(--danger) calc(var(--heat, 0) * 100%),
+		var(--text-secondary) calc(var(--heat, 0) * 88%),
 		var(--bg-elevated)
 	);
 }
@@ -720,7 +730,7 @@
 .nx-heat tr[data-on] td,
 .nx-heat td[data-on] {
 	outline: 1.5px solid var(--text-primary);
-	outline-offset: -1px;
+	box-shadow: inset 0 0 0 1.5px var(--bg-elevated);
 }
 
 .nx-heat-key {
@@ -734,8 +744,8 @@
 	background: linear-gradient(
 		90deg,
 		var(--bg-elevated),
-		color-mix(in oklab, var(--danger) 50%, var(--bg-elevated)),
-		var(--danger)
+		color-mix(in oklab, var(--text-secondary) 44%, var(--bg-elevated)),
+		color-mix(in oklab, var(--text-secondary) 88%, var(--bg-elevated))
 	);
 	box-shadow: inset 0 0 0 var(--edge) var(--border-subtle);
 }

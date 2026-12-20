@@ -61,7 +61,7 @@
 		return 'So which community an account is in makes little difference to where its blocks fall.';
 	});
 
-	// Darker the further above the average, by the square root so the average itself is half way.
+	// Stronger the further above the average, by the square root so the average itself is half way.
 	const heat = (f: BlockFlow) => Math.sqrt(Math.min(f.ratio, TOP) / TOP);
 	const grid = $derived.by(() => {
 		const average = averageRate(figures);

@@ -977,6 +977,7 @@
 			{flows}
 			{flowCentres}
 			flowNames={blocksAsked ? levels[blockAt].clusters : undefined}
+			flowColors={blocksAsked && colorBy < 0 ? levelColors[blockAt] : undefined}
 			{pickedGroup}
 			ties={onTies}
 			tieLines={prefs.ties}

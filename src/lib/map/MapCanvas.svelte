@@ -16,8 +16,9 @@
   With `blocksLayer` the map is on its blocks layer, which is about
   communities and never about one account: no account's lines, and arrows
   (`flows`) from the middle of one community to the middle of another, in
-  the danger colour, as thick as the one blocks the other out of
-  proportion. With a community picked (`pickedGroup`) its arrows run solid
+  the colour of the one making the blocks (`flowColors`, or a neutral ink
+  when the dots are coloured by something else), as thick as it blocks the
+  other out of proportion. With a community picked (`pickedGroup`) its arrows run solid
   where it blocks and dashed where it is blocked. Pointing at a dot lights
   its community.
 
@@ -106,10 +107,11 @@
 		chain: readonly number[] | null;
 		/** Whether the map is on its blocks layer. */
 		blocksLayer?: boolean;
-		/** There: the arrows between communities, where each community's middle is, its name, and the one picked. */
+		/** There: the arrows between communities, where each community's middle is, its name and colour, and the one picked. */
 		flows?: readonly BlockFlow[] | null;
 		flowCentres?: readonly { x: number; y: number }[] | null;
 		flowNames?: readonly string[];
+		flowColors?: readonly string[];
 		pickedGroup?: number | null;
 		/** The ties of an interaction layer, when they are what the map draws, and which of them get a line. */
 		ties?: Ties | null;
@@ -143,6 +145,7 @@
 		flows = null,
 		flowCentres = null,
 		flowNames = [],
+		flowColors,
 		pickedGroup = null,
 		ties = null,
 		tieLines = 'strong',
@@ -415,11 +418,12 @@
 		};
 	});
 	// On the blocks layer: an arrow for each flow, bowed to its right so the two ways between
-	// a pair run apart, from near one community's middle to near the other's, as wide on screen
-	// as the one blocks the other out of proportion. Worked out at the zoom, so it keeps its size.
+	// a pair run apart, from near one community's middle to near the other's, in the colour of
+	// the one blocking and as wide on screen as it blocks the other out of proportion, with an
+	// edge of the background round it so it stands clear of its own community's dots. Worked out
+	// at the zoom, so it keeps its size.
 	const arrows = $derived.by(() => {
 		if (!flows || !flowCentres) return [];
-		const top = Math.max(1, ...flows.map((f) => f.ratio));
 		return flows.map((f) => {
 			const a = flowCentres[f.from];
 			const b = flowCentres[f.to];
@@ -454,7 +458,8 @@
 				d: `M${s.x},${s.y}Q${cx},${cy} ${back.x},${back.y}`,
 				head: `M${point.x},${point.y}L${back.x - hy * head * 0.55},${back.y + hx * head * 0.55}L${back.x + hy * head * 0.55},${back.y - hx * head * 0.55}Z`,
 				w,
-				strength: Math.min(1, f.ratio / top),
+				edge: w + 2.6 * px,
+				color: flowColors?.[f.from],
 				way,
 				title: `${flowNames[f.from] ?? ''} blocks ${flowNames[f.to] ?? ''}: ${ratioText(f.ratio, f.n)} the average rate, ${f.n.toLocaleString('en-US')} ${f.n === 1 ? 'block' : 'blocks'}`
 			};
@@ -649,8 +654,10 @@
 				{#if arrows.length}
 					<g class="nx-flows">
 						{#each arrows as arrow (arrow.key)}
-							<g class="nx-flow" data-way={arrow.way} style:--nx-strength={arrow.strength}>
+							<g class="nx-flow" data-way={arrow.way} style:--nx-flow-color={arrow.color}>
 								<title>{arrow.title}</title>
+								<path d={arrow.d} class="nx-flow-edge" stroke-width={arrow.edge} />
+								<path d={arrow.head} class="nx-flow-edge-head" />
 								<path d={arrow.d} class="nx-flow-line" stroke-width={arrow.w} />
 								<path d={arrow.head} class="nx-flow-head" />
 							</g>
