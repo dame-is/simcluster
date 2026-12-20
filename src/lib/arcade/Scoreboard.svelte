@@ -9,15 +9,17 @@
 	import { moved, rise } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
 	import { GAMES, leaderboard } from './board.ts';
+	import { period } from './period.svelte.ts';
 
 	/**
 	 * A game's best scores, one row a player. A row is its player's, whichever
 	 * score of theirs it shows, so a better score moves their row up the board
-	 * and rolls its figure over.
+	 * and rolls its figure over. It counts the stretch of time the Arcade is
+	 * set to (period.svelte.ts): all time, or the last seven days.
 	 */
 	let { game, limit = 8 }: { game: GameId; limit?: number } = $props();
 
-	const rows = $derived(leaderboard(store.db.scores, game, limit));
+	const rows = $derived(leaderboard(store.db.scores, game, limit, period.since));
 </script>
 
 <!-- What stands in for a scoreboard until the scores have been read. -->
@@ -57,7 +59,9 @@
 			{/each}
 		</ol>
 	{:else}
-		<p class="small muted">No scores yet. Be the first.</p>
+		<p class="small muted">
+			{period.span === 'week' ? 'No scores in the last 7 days.' : 'No scores yet. Be the first.'}
+		</p>
 	{/if}
 </div>
 

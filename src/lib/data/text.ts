@@ -88,3 +88,10 @@ export const onInk = (ink: number) => `var(--on-data-${ink})`;
 /** "1 thread", "3 threads". */
 export const count = (n: number, one: string, many = `${one}s`) =>
 	`${n.toLocaleString()} ${n === 1 ? one : many}`;
+
+/** "1st", "2nd", "3rd", "11th", "22nd". */
+export function ordinal(n: number): string {
+	const tens = n % 100;
+	const ending = tens >= 11 && tens <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+	return `${n.toLocaleString()}${ending}`;
+}

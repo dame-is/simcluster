@@ -162,7 +162,7 @@ The lexicons are JSON files in `lexicons/net/simcluster/`, and `npm run lexicons
 | `reply`      | TID             | A reply to a forum thread, or a comment on a poll; `thread` is the thread's or the poll's space record URI.           |
 | `experiment` | TID             | A Lab entry with a link.                                                                                              |
 | `vote`       | TID             | An upvote; `subject` is the experiment's space record URI.                                                            |
-| `score`      | TID             | An arcade score. Circle scores are stored in tenths of a percent, as an integer.                                      |
+| `score`      | TID             | An arcade score, an integer: circle in tenths of a percent, numbers in digits, the rest in milliseconds.              |
 | `answer`     | the question id | An icebreaker answer. One a question: answering again replaces it. For a member's question, `question` is its URI.    |
 | `question`   | TID             | An icebreaker question a member has added to the rotation.                                                            |
 | `poll`       | TID             | A poll: its question, two to ten answers, how people vote, who sees the results while it is open, and when it closes. |
