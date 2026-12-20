@@ -1,9 +1,9 @@
 /**
  * Notifications: announcements for everyone, what happens in the group's
  * rooms for a member, and, for someone who allows it, their Bluesky
- * notifications from the cluster. The bell among the site's tools and the
- * Notifications page both read this (src/lib/ui/Bell.svelte,
- * src/routes/notifications/).
+ * notifications, with those from the cluster marked. The bell among the
+ * site's tools and the Notifications page both read this
+ * (src/lib/ui/Header.svelte, src/routes/notifications/).
  *
  * - Announcements are read from each announcer's own server (ANNOUNCERS in
  *   src/lib/atproto/config.ts) when the site opens, and every few minutes
@@ -13,11 +13,14 @@
  *   read (./group.ts). Nothing more is fetched for them.
  * - Bluesky's are asked of Bluesky's AppView through the person's own
  *   server, once they have allowed it (account.notifying), every minute
- *   while the tab is looked at, and narrowed to the cluster (./bluesky.ts).
+ *   while the tab is looked at (./bluesky.ts). Those from the cluster
+ *   count towards the bell; the rest are listed without counting.
  *
  * What is new is what is dated after the last time the list was looked at
  * (./seen.svelte.ts), which a signed-in person's settings carry to their
- * other devices.
+ * other devices, and for Bluesky's, also after what the person has read in
+ * their Bluesky app. Nothing here tells Bluesky what has been read: the
+ * permission asked for covers listNotifications and nothing else.
  */
 
 import { untrack } from 'svelte';
@@ -40,9 +43,24 @@ import {
 	readAnnouncements,
 	type Announcement
 } from './announcements.ts';
-import { REASONS, blueskyNotes, readItems, subjectsOf, type BlueskyItem } from './bluesky.ts';
+import {
+	REASONS,
+	blueskyNotes,
+	readItems,
+	readSeenAt,
+	subjectsOf,
+	type BlueskyItem
+} from './bluesky.ts';
 import { groupNotes, WINDOW_MS } from './group.ts';
-import { together, unread, type Note, type Who } from './notes.ts';
+import {
+	FILTERS,
+	isNewSince,
+	together,
+	unread,
+	type Filter,
+	type Note,
+	type Who
+} from './notes.ts';
 import { seen } from './seen.svelte.ts';
 
 export { ANNOUNCEMENT_MAX };
@@ -56,6 +74,17 @@ const FIRST_PAGES = 4;
 /** How many Bluesky notifications are kept at once. */
 const KEEP = 400;
 const TIMEOUT_MS = 10_000;
+/** Where the list's filter is remembered, in this browser. */
+const FILTER_KEY = 'simcluster:notifications-filter';
+
+function readFilter(): Filter {
+	try {
+		const kept = localStorage.getItem(FILTER_KEY);
+		return (FILTERS as readonly (string | null)[]).includes(kept) ? (kept as Filter) : 'all';
+	} catch {
+		return 'all';
+	}
+}
 
 /**
  * `off`: not signed in. `ask`: this sign-in may not read them; allowing it
@@ -110,6 +139,15 @@ class Notifications {
 	bluesky = $state<BlueskyStatus>('off');
 	/** What went wrong with Bluesky last, in words. */
 	blueskyError = $state<string | null>(null);
+	/**
+	 * How far the person has read in their Bluesky app, as Bluesky last said:
+	 * a Bluesky notification from before it is not new here. Only read; the
+	 * site never moves it.
+	 */
+	blueskySeen = $state(0);
+
+	/** Which notifications the panel and the page show, as last picked in this browser. */
+	filter = $state<Filter>(readFilter());
 
 	/** How far the list had been read when it was last opened: what is after this shows as new while it is open. */
 	lastSeen = $state(0);
@@ -158,11 +196,26 @@ class Notifications {
 	});
 
 	/** How many are new, of those that count towards the bell. */
-	unread = $derived(unread(this.notes, seen.at));
+	unread = $derived(unread(this.notes, seen.at, this.blueskySeen));
 
-	/** Whether a notification is new: dated after the list was last looked at. */
+	/** Whether a notification is new: dated after the list was last looked at, and for Bluesky's, after the Bluesky app was. */
 	isNew(note: Note): boolean {
-		return note.at > this.lastSeen;
+		return isNewSince(note, this.lastSeen, this.blueskySeen);
+	}
+
+	/** The filter as it applies now: someone signed out has only announcements, so sees them all. */
+	get view(): Filter {
+		return account.status === 'in' ? this.filter : 'all';
+	}
+
+	/** Pick which notifications to show, and remember it in this browser. */
+	choose(filter: Filter) {
+		this.filter = filter;
+		try {
+			localStorage.setItem(FILTER_KEY, filter);
+		} catch {
+			// Kept for this visit.
+		}
 	}
 
 	/** Start reading announcements, and keep up with whoever signs in. Once per page load. */
@@ -337,6 +390,7 @@ class Notifications {
 			this.#blueskyFor = did;
 			this.#items = [];
 			this.#posts = new Map();
+			this.blueskySeen = 0;
 			this.blueskyError = null;
 		}
 		if (!did) {
@@ -379,12 +433,13 @@ class Notifications {
 			let cursor: string | undefined;
 			const pages = first || !this.#items.length ? FIRST_PAGES : 1;
 			for (let page = 0; page < pages; page++) {
-				// Only the reasons the site shows. Whatever else comes back is left out when it is read.
+				// The reasons the site knows. A kind Bluesky adds later is left out until the site learns it.
 				const answer = await ask<{ cursor?: string }>({ session }, NOTIFY_METHOD, {
 					limit: 100,
 					...(cursor ? { cursor } : {}),
 					reasons: [...REASONS]
 				});
+				if (page === 0) this.blueskySeen = Math.max(this.blueskySeen, readSeenAt(answer));
 				const items = readItems(answer, now);
 				read.push(...items);
 				cursor = typeof answer?.cursor === 'string' && answer.cursor ? answer.cursor : undefined;
@@ -417,7 +472,7 @@ class Notifications {
 		}
 	}
 
-	/** The words of the person's posts that their likes and reposts are about, through their own server. */
+	/** The words of the posts that likes and reposts are about, through the person's own server. */
 	async #readPosts(did: string) {
 		const session = account.session;
 		const want = subjectsOf(this.#items).filter((uri) => !this.#posts.has(uri));

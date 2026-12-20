@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { Db, Poll } from '#lib/data/types.ts';
 import { groupNotes, mentions, WINDOW_MS } from './group.ts';
-import { dayKey, snippet, together, unread, whoLine, type Note } from './notes.ts';
+import {
+	dayKey,
+	fromCluster,
+	isNewSince,
+	shows,
+	snippet,
+	together,
+	unread,
+	whoLine,
+	type Note
+} from './notes.ts';
 
 const ME = 'did:plc:me';
 const ADA = { id: 'did:plc:ada', name: 'Ada' };
@@ -297,26 +307,55 @@ describe('the helpers', () => {
 		expect(snippet('a quick brown fox jumps over', 20)).toBe('a quick brown fox…');
 	});
 
-	it('counts as new only what is about you, and announcements', () => {
-		const note = (over: Partial<Note>): Note => ({
-			id: Math.random().toString(),
-			source: 'group',
-			kind: 'x',
-			at: NOW,
-			who: [],
-			count: 0,
-			verb: '',
-			personal: false,
-			...over
-		});
+	const note = (over: Partial<Note>): Note => ({
+		id: Math.random().toString(),
+		source: 'group',
+		kind: 'x',
+		at: NOW,
+		who: [],
+		count: 0,
+		verb: '',
+		personal: false,
+		...over
+	});
+
+	it('counts on the bell what is about you, announcements, and Bluesky from the cluster', () => {
 		const list = [
 			note({ personal: true }),
 			note({ personal: false }),
 			note({ source: 'announcement' }),
-			note({ source: 'bluesky', personal: true }),
+			note({ source: 'bluesky', personal: true, cluster: true }),
+			note({ source: 'bluesky', personal: true, cluster: false }),
 			note({ personal: true, at: NOW - DAY })
 		];
 		expect(unread(list, NOW - H)).toBe(3);
+	});
+
+	it('leaves out of the count what was already read in the Bluesky app, and only that', () => {
+		const list = [
+			note({ source: 'bluesky', personal: true, cluster: true, at: NOW - 30 * 60_000 }),
+			note({ source: 'bluesky', personal: true, cluster: true, at: NOW }),
+			note({ personal: true, at: NOW - 30 * 60_000 })
+		];
+		// Read in Bluesky up to ten minutes ago; read here up to an hour ago.
+		expect(unread(list, NOW - H, NOW - 10 * 60_000)).toBe(2);
+		expect(isNewSince(list[0], NOW - H, NOW - 10 * 60_000)).toBe(false);
+		expect(isNewSince(list[2], NOW - H, NOW - 10 * 60_000)).toBe(true);
+		expect(isNewSince(list[1], NOW, 0)).toBe(false);
+	});
+
+	it('narrows the list to the simcluster, Bluesky or announcements', () => {
+		const room = note({ personal: true });
+		const news = note({ personal: false });
+		const told = note({ source: 'announcement' });
+		const ours = note({ source: 'bluesky', cluster: true });
+		const theirs = note({ source: 'bluesky', cluster: false });
+		const all = [room, news, told, ours, theirs];
+		expect(all.filter((n) => shows('all', n))).toEqual(all);
+		expect(all.filter((n) => shows('simcluster', n))).toEqual([room, news, told, ours]);
+		expect(all.filter((n) => shows('bluesky', n))).toEqual([ours, theirs]);
+		expect(all.filter((n) => shows('announcements', n))).toEqual([told]);
+		expect(fromCluster(theirs)).toBe(false);
 	});
 
 	it('puts every source together, newest first, each once', () => {

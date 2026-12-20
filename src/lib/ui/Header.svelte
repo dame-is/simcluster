@@ -11,9 +11,10 @@
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { promptOfDay } from '#lib/data/prompts.ts';
 	import { store } from '#lib/data/store.svelte.ts';
+	import NoteFilter from '#lib/notifications/NoteFilter.svelte';
 	import NoteList from '#lib/notifications/NoteList.svelte';
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
-	import { HOME_NAME, PAGES, placeFor } from '#lib/place.ts';
+	import { ABOUT, HOME_NAME, PAGES, placeFor } from '#lib/place.ts';
 	import { ROOMS, subColor, subroomsOf } from '#lib/rooms.ts';
 	import PresenceChoice from '#lib/settings/PresenceChoice.svelte';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
@@ -46,9 +47,13 @@
 	 * type into. On Home the mark is in the middle of the rooms and does the
 	 * same. Ctrl or ⌘ with K opens it from anywhere.
 	 *
-	 * The corner on the right is for you: writing a post, your notifications,
-	 * how the site looks, and who you are signed in as. The bell is there for
-	 * anyone signed in, and for a visitor while there is an announcement.
+	 * The corner on the right is for you: what the simcluster is (the ⓘ, to
+	 * the About page), writing a post, your notifications, how the site looks,
+	 * and who you are signed in as. The bell is there for anyone signed in,
+	 * and for a visitor while there is an announcement. On a phone the ⓘ is
+	 * in the dock on Home only: in a room the dock also holds the site's mark
+	 * and the way up, and the room's name needs the room more. There, About
+	 * is second in the list of places, just under Home.
 	 *
 	 * On a phone the dock also carries the page's own tools, in a strip above
 	 * the way-finding (dock.svelte.ts), so that they are in reach as well.
@@ -263,6 +268,25 @@
 		</div>
 
 		<div class="tools">
+			<a
+				class="btn about"
+				data-size="small"
+				href={resolve(ABOUT.path)}
+				title="About the simcluster"
+				aria-label="About the simcluster"
+				aria-current={page.url.pathname.startsWith(ABOUT.path) ? 'page' : undefined}
+			>
+				<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+					<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" />
+					<path
+						d="M8 7.2v4M8 4.6v.2"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.7"
+						stroke-linecap="round"
+					/>
+				</svg>
+			</a>
 			{#if account.status === 'in'}
 				<button
 					class="btn compose"
@@ -372,8 +396,32 @@
 					{/if}
 				</a>
 			</li>
+			<li>
+				<a
+					class="dest"
+					href={resolve(ABOUT.path)}
+					aria-current={page.url.pathname.startsWith(ABOUT.path) ? 'page' : undefined}
+					style:--i={1}
+					onclick={shut}
+				>
+					<span class="dest-mark">
+						<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+							<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" />
+							<path
+								d="M8 7.2v4M8 4.6v.2"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.7"
+								stroke-linecap="round"
+							/>
+						</svg>
+					</span>
+					<span class="dest-name">{ABOUT.name}</span>
+					<span class="dest-note">What is the simcluster?</span>
+				</a>
+			</li>
 		</ul>
-		<h3 style:--i={1}>Rooms</h3>
+		<h3 style:--i={2}>Rooms</h3>
 		<ul>
 			{#each ROOMS as room, i (room.id)}
 				{const inside = $derived(people.filter((p) => p.place === room.id).length)}
@@ -383,7 +431,7 @@
 						href={resolve(room.path)}
 						aria-current={place.room?.id === room.id ? 'page' : undefined}
 						style:--room={room.color}
-						style:--i={i + 2}
+						style:--i={i + 3}
 						onclick={shut}
 					>
 						<span class="dest-mark"><i class="swatch" aria-hidden="true"></i></span>
@@ -404,7 +452,7 @@
 										href={resolve(sub.path)}
 										aria-current={place.sub?.id === sub.id ? 'page' : undefined}
 										style:--room={subColor(sub)}
-										style:--i={i + 3}
+										style:--i={i + 4}
 										onclick={shut}
 									>
 										<span class="dest-mark"><i class="swatch" aria-hidden="true"></i></span>
@@ -549,11 +597,12 @@
 			href={resolve('/notifications')}
 			onclick={shut}
 		>
-			All
+			Full page
 		</a>
 	</div>
+	<div class="notes-filter"><NoteFilter compact /></div>
 	<div class="notes-body" {@attach fades}>
-		<NoteList limit={8} compact onpick={shut} />
+		<NoteList limit={8} compact filter={notifications.view} onpick={shut} />
 	</div>
 </div>
 
@@ -798,9 +847,17 @@
 		box-shadow: var(--shadow-tool);
 	}
 
-	.theme {
+	.theme,
+	.about {
 		width: 38px;
 		padding: 0;
+	}
+
+	/* On the About page, the ⓘ is lit, as the place it names is in the list of places. */
+	.about[aria-current='page'] {
+		color: var(--accent-soft-fg);
+		background: var(--accent-soft);
+		border-color: var(--accent-soft-border);
 	}
 
 	.bell {
@@ -857,6 +914,10 @@
 		justify-content: space-between;
 		gap: 8px;
 		padding: 16px 16px 4px;
+	}
+
+	.notes-filter:not(:empty) {
+		padding: 4px 16px 0;
 	}
 
 	.notes-body {
@@ -1083,6 +1144,7 @@
 	.dest-mark {
 		display: grid;
 		justify-items: center;
+		color: var(--text-secondary);
 	}
 
 	/* The rooms inside a room hang under it, on a rule that ties them to it. */
@@ -1279,10 +1341,21 @@
 			display: none;
 		}
 
+		/* Off Home the dock has the mark and the way up as well, and no room left for it: About is under Home in the list of places. */
+		.site:not([data-home]) .about {
+			display: none;
+		}
+
+		.about,
 		.bell {
 			width: 44px;
 			background: none;
 			border-color: transparent;
+		}
+
+		.about[aria-current='page'] {
+			background: var(--accent-soft);
+			border-color: var(--accent-soft-border);
 		}
 
 		.count {
