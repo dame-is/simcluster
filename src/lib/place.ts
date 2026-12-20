@@ -36,9 +36,15 @@ export const HOME_NAME = 'Home';
 
 const HOME: Up = { href: '/', label: HOME_NAME };
 
-/** The pages off Home that are not rooms, as the site's menus list them. */
+/**
+ * The page that says what the simcluster is. It is the first thing someone
+ * new looks for, so the menus list it right under Home, ahead of the rooms,
+ * and the site's tools have a button for it (the ⓘ).
+ */
+export const ABOUT = { path: '/about', name: 'About' } as const;
+
+/** The other pages off Home that are not rooms, as the site's menus list them, after the rooms. */
 export const PAGES = [
-	{ path: '/about', name: 'About' },
 	{ path: '/notifications', name: 'Notifications' },
 	{ path: '/settings', name: 'Settings' }
 ] as const;
@@ -78,7 +84,7 @@ export function placeFor(
 
 	const room = roomForPath(pathname);
 	if (!room) {
-		const page = [...PAGES, ...UNLISTED].find((p) => p.path === `/${parts[0]}`);
+		const page = [ABOUT, ...PAGES, ...UNLISTED].find((p) => p.path === `/${parts[0]}`);
 		return { room: null, name: page?.name ?? 'simcluster', up: HOME };
 	}
 
