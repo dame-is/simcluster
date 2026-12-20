@@ -47,8 +47,8 @@
 		directory?: Directory;
 		/** Their entry in the saved list: null when they are not on it, undefined until it has been read. */
 		member: Member | null | undefined;
-		/** The day they joined, as YYYY-MM-DD. */
-		joined: string;
+		/** The day they joined, as YYYY-MM-DD. Left off the badge when it is not known. */
+		joined?: string | null;
 		/** `small` is for a window with little room. */
 		size?: 'full' | 'small';
 		/** The strip along its foot, with the bars and their DID. Left off where there is very little room. */
@@ -101,24 +101,28 @@
 			/>
 		</div>
 
-		<dl class="fields">
-			{#if member !== null}
-				<div>
-					<dt>Label</dt>
-					<dd>
-						{#if member && directory}
-							<Tier {directory} {member} />
-						{:else}
-							<i class="bone" style:--bone-w="5.5em" aria-hidden="true"></i>
-						{/if}
-					</dd>
-				</div>
-			{/if}
-			<div>
-				<dt>Joined</dt>
-				<dd class="mono">{shortDate(joined)}</dd>
-			</div>
-		</dl>
+		{#if member !== null || joined}
+			<dl class="fields">
+				{#if member !== null}
+					<div>
+						<dt>Label</dt>
+						<dd>
+							{#if member && directory}
+								<Tier {directory} {member} />
+							{:else}
+								<i class="bone" style:--bone-w="5.5em" aria-hidden="true"></i>
+							{/if}
+						</dd>
+					</div>
+				{/if}
+				{#if joined}
+					<div>
+						<dt>Joined</dt>
+						<dd class="mono">{shortDate(joined)}</dd>
+					</div>
+				{/if}
+			</dl>
+		{/if}
 
 		<div class="who">
 			{#if pending}
