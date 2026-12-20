@@ -13,10 +13,19 @@
   and spotlit all come in as props: this draws, and keeps only where the
   window is and what the pointer is on.
 
-  With `blocks` the map is on its blocks layer: `view` is `blocksView`'s,
-  so every line is a block, drawn in the danger colour, and the picked
-  account's are told apart by which way they run (solid for the ones it
-  made, dashed for the ones made on it, dotted for those through a list).
+  With `blocksLayer` the map is on its blocks layer, which is about
+  communities and never about one account: no account's lines, and arrows
+  (`flows`) from the middle of one community to the middle of another, in
+  the colour of the one making the blocks (`flowColors`, or a neutral ink
+  when the dots are coloured by something else), as thick as it blocks the
+  other out of proportion. With a community picked (`pickedGroup`) its arrows run solid
+  where it blocks and dashed where it is blocked. Pointing at a dot lights
+  its community.
+
+  With `ties` the map is on one of its interaction layers: `view` is
+  `tiesView`'s, the lines are ties drawn in the accent colour in three bands
+  by how strong they are, and the picked account's run solid where it gave,
+  dashed where it got, and heavier where both did.
 
   With `plainWheel` false a wheel scrolls the page as usual and zooms only
   with Ctrl or ⌘, which is also what a trackpad pinch sends, and one finger
@@ -46,13 +55,20 @@
 		type ZoomTransform
 	} from 'd3';
 	import { reduceMotion } from '#lib/map/format.ts';
+	import { ratioText, type BlockFlow } from '#lib/map/networkBlocks.ts';
+	import {
+		tieBands,
+		tieWay,
+		type TieLines,
+		type Ties,
+		type TieWay
+	} from '#lib/map/networkInteractions.ts';
 	import {
 		allLinks,
 		areLinked,
 		BADGE_RISE,
 		badgesShown,
 		badgeWidth,
-		blockWay,
 		clusterAnchors,
 		dotGrowth,
 		dotScale,
@@ -63,7 +79,6 @@
 		nearestLinks,
 		nodeAt,
 		territories,
-		type GraphBlocks,
 		type GraphSample,
 		type GraphTransform,
 		type GraphView
@@ -90,8 +105,17 @@
 		shared: readonly number[];
 		/** With a pair picked that isn't linked: the chain that joins them, ends included. */
 		chain: readonly number[] | null;
-		/** The view's blocks, when they are what the map draws. */
-		blocks?: GraphBlocks | null;
+		/** Whether the map is on its blocks layer. */
+		blocksLayer?: boolean;
+		/** There: the arrows between communities, where each community's middle is, its name and colour, and the one picked. */
+		flows?: readonly BlockFlow[] | null;
+		flowCentres?: readonly { x: number; y: number }[] | null;
+		flowNames?: readonly string[];
+		flowColors?: readonly string[];
+		pickedGroup?: number | null;
+		/** The ties of an interaction layer, when they are what the map draws, and which of them get a line. */
+		ties?: Ties | null;
+		tieLines?: TieLines;
 		/** An account pointed at outside the map, in a list beside it. */
 		preview: number;
 		linksMode: LinksMode;
@@ -117,7 +141,14 @@
 		other,
 		shared,
 		chain,
-		blocks = null,
+		blocksLayer = false,
+		flows = null,
+		flowCentres = null,
+		flowNames = [],
+		flowColors,
+		pickedGroup = null,
+		ties = null,
+		tieLines = 'strong',
 		preview,
 		linksMode,
 		showTerritories,
@@ -330,9 +361,24 @@
 		parents ? badgesShown(view, badges, t.k) : view.clusters.map((_, c) => c)
 	);
 	const texture = $derived(
-		linksMode === 'none'
+		ties || linksMode === 'none'
 			? ''
 			: linkPath(view, linksMode === 'all' ? allLinks(view) : nearestLinks(view, 2))
+	);
+	// On an interaction layer: the ties drawn, faintest band first. Past some
+	// thousands of lines (every like is tens of thousands) each is drawn
+	// fainter, so the crowd still shows through them (--nx-thin).
+	const tiePairs = $derived(ties ? tieBands(ties, tieLines) : []);
+	const bands = $derived(tiePairs.map((pairs) => linkPath(view, pairs)));
+	const thin = $derived(
+		Math.min(
+			1,
+			6000 /
+				Math.max(
+					1,
+					tiePairs.reduce((sum, b) => sum + b.length, 0)
+				)
+		) ** 0.8
 	);
 
 	// What the pointer adds: nothing picked, the account under it and its
@@ -343,16 +389,17 @@
 	const around = $derived(selected < 0 && pointed >= 0 ? pointed : -1);
 	const shown = $derived.by(() => {
 		if (lit || around < 0) return lit;
-		return new Set([
-			around,
-			...view.adj[around],
-			...(blocks ? [...blocks.listOut[around], ...blocks.listIn[around]] : [])
-		]);
+		// On the blocks layer a dot stands for its community.
+		if (blocksLayer) {
+			const c = view.cluster[around];
+			return new Set(view.ids.flatMap((_, i) => (view.cluster[i] === c ? [i] : [])));
+		}
+		return new Set([around, ...view.adj[around]]);
 	});
 
 	const spokes = $derived.by(() => {
 		const hub = selected >= 0 ? selected : around;
-		if (hub < 0) return { own: '', both: '' };
+		if (hub < 0 || blocksLayer) return { own: '', both: '' };
 		if (other < 0) {
 			return {
 				own: linkPath(
@@ -370,25 +417,70 @@
 			])
 		};
 	});
-	// On the blocks layer the hub's lines are sorted by which way each block runs.
-	const blockSpokes = $derived.by(() => {
+	// On the blocks layer: an arrow for each flow, bowed to its right so the two ways between
+	// a pair run apart, from near one community's middle to near the other's, in the colour of
+	// the one blocking and as wide on screen as it blocks the other out of proportion, with an
+	// edge of the background round it so it stands clear of its own community's dots. Worked out
+	// at the zoom, so it keeps its size.
+	const arrows = $derived.by(() => {
+		if (!flows || !flowCentres) return [];
+		return flows.map((f) => {
+			const a = flowCentres[f.from];
+			const b = flowCentres[f.to];
+			const dx = b.x - a.x;
+			const dy = b.y - a.y;
+			const len = Math.max(1e-6, Math.hypot(dx, dy));
+			const bow = 0.18 * len;
+			const cx = (a.x + b.x) / 2 - (dy / len) * bow;
+			const cy = (a.y + b.y) / 2 + (dx / len) * bow;
+			// Where a point on the curve is, and which way it runs, a share `u` of the way along.
+			const at = (u: number) => ({
+				x: (1 - u) ** 2 * a.x + 2 * (1 - u) * u * cx + u * u * b.x,
+				y: (1 - u) ** 2 * a.y + 2 * (1 - u) * u * cy + u * u * b.y
+			});
+			const gap = Math.min(0.3, (16 * px) / len);
+			const s = at(gap);
+			const e = at(1 - gap);
+			const tip = at(1 - gap + 0.01);
+			const w = (0.9 + 1.1 * Math.min(f.ratio, 6)) * px;
+			const ux = tip.x - e.x;
+			const uy = tip.y - e.y;
+			const ul = Math.max(1e-9, Math.hypot(ux, uy));
+			const head = Math.max(6 * px, 2.6 * w);
+			const hx = ux / ul;
+			const hy = uy / ul;
+			const back = { x: e.x - hx * head * 0.3, y: e.y - hy * head * 0.3 };
+			const point = { x: e.x + hx * head * 0.7, y: e.y + hy * head * 0.7 };
+			const way =
+				pickedGroup === null ? undefined : f.from === pickedGroup ? 'out' : ('in' as const);
+			return {
+				key: `${f.from}:${f.to}`,
+				d: `M${s.x},${s.y}Q${cx},${cy} ${back.x},${back.y}`,
+				head: `M${point.x},${point.y}L${back.x - hy * head * 0.55},${back.y + hx * head * 0.55}L${back.x + hy * head * 0.55},${back.y - hx * head * 0.55}Z`,
+				w,
+				edge: w + 2.6 * px,
+				color: flowColors?.[f.from],
+				way,
+				title: `${flowNames[f.from] ?? ''} blocks ${flowNames[f.to] ?? ''}: ${ratioText(f.ratio, f.n)} the average rate, ${f.n.toLocaleString('en-US')} ${f.n === 1 ? 'block' : 'blocks'}`
+			};
+		});
+	});
+	// On an interaction layer the hub's ties are sorted by which way they run.
+	const tieSpokes = $derived.by(() => {
 		const hub = selected >= 0 ? selected : around;
-		if (!blocks || hub < 0 || other >= 0) return null;
-		const to = (list: readonly number[]) =>
-			linkPath(
-				view,
-				list.map((o) => [hub, o] as const)
-			);
-		const made = new Set(blocks.out[hub]);
-		const taken = new Set(blocks.in[hub]);
+		if (!ties || hub < 0 || other >= 0) return null;
+		const by: Record<TieWay, [number, number][]> = { out: [], in: [], both: [] };
+		for (const o of view.adj[hub]) {
+			const way = tieWay(ties, hub, o);
+			if (way) by[way].push([hub, o]);
+		}
 		return {
-			out: to(blocks.out[hub].filter((o) => !taken.has(o))),
-			in: to(blocks.in[hub].filter((o) => !made.has(o))),
-			both: to(blocks.out[hub].filter((o) => taken.has(o))),
-			list: to([...new Set([...blocks.listOut[hub], ...blocks.listIn[hub]])])
+			in: linkPath(view, by.in),
+			out: linkPath(view, by.out),
+			both: linkPath(view, by.both)
 		};
 	});
-	const WAYS = ['list', 'in', 'out', 'both'] as const;
+	const TIE_WAYS = ['in', 'out', 'both'] as const;
 
 	// Dimmed dots are drawn first, so the ones at full strength sit over them.
 	const dotOrder = $derived.by(() => {
@@ -401,7 +493,8 @@
 	// never makes one come and go.
 	const zoomStep = $derived(Math.round((t.k / fit.k) * 20) / 20);
 	const names = $derived.by(() => {
-		if (!ready) return [];
+		// The blocks layer names no account, not even the one pointed at.
+		if (!ready || blocksLayer) return [];
 		const first = [selected, other, pointed].filter((p) => p >= 0);
 		const budget = showNames ? labelBudget(zoomStep * fit.k, fit.k) * (shown ? 2 : 1) : 0;
 		return labelPlan(
@@ -420,13 +513,11 @@
 			{ pos: pointed, kind: 'pointed' },
 			{ pos: other, kind: 'other' },
 			{ pos: selected, kind: 'picked' }
-		].filter((ring) => ring.pos >= 0 && ring.pos < view.ids.length)
+		].filter((ring) => !blocksLayer && ring.pos >= 0 && ring.pos < view.ids.length)
 	);
-	// A block through a list is not one of the view's links, but is still a line between a pair.
 	const joined = (a: number, b: number) =>
-		blocks ? blockWay(blocks, a, b) !== null : areLinked(view, a, b);
-	const wayTo = (pos: number) =>
-		blocks ? (blockWay(blocks, selected, pos) ?? undefined) : undefined;
+		ties ? tieWay(ties, a, b) !== null : areLinked(view, a, b);
+	const tieTo = (pos: number) => (ties ? (tieWay(ties, selected, pos) ?? undefined) : undefined);
 	const pairLinked = $derived(selected >= 0 && other >= 0 && joined(selected, other));
 	const pointedLinked = $derived(
 		selected >= 0 && pointed >= 0 && pointed !== selected && joined(selected, pointed)
@@ -443,7 +534,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div
 	class="nx-canvas"
-	data-layer={blocks ? 'blocks' : undefined}
+	data-layer={blocksLayer ? 'blocks' : ties ? 'ties' : undefined}
 	data-wheel={plainWheel ? 'zoom' : undefined}
 	data-hover={hover >= 0 ? '' : undefined}
 	tabindex="0"
@@ -466,11 +557,12 @@
 			{onclick}
 			{@attach zooming}
 		>
-			<!-- --nx-fade thins the blocks' lines where the map is drawn small: on a phone they are as many in a ninth of the room. -->
+			<!-- --nx-fade thins the ties' lines where the map is drawn small: on a phone they are as many in a ninth of the room. -->
 			<g
 				transform="translate({t.x},{t.y}) scale({t.k})"
 				style:--nx-px="{px}px"
 				style:--nx-fade={Math.min(1, t.k)}
+				style:--nx-thin={thin}
 			>
 				{#if showTerritories}
 					<g class="nx-ground" aria-hidden="true">
@@ -499,13 +591,18 @@
 						data-dim={shown ? '' : undefined}
 					/>
 				{/if}
-				{#if blockSpokes}
-					{#each WAYS as way (way)}
-						{#if blockSpokes[way]}
+				{#each bands as d, band (band)}
+					{#if d}
+						<path {d} class="nx-link" data-band={band} data-dim={shown ? '' : undefined} />
+					{/if}
+				{/each}
+				{#if tieSpokes}
+					{#each TIE_WAYS as way (way)}
+						{#if tieSpokes[way]}
 							<path
-								d={blockSpokes[way]}
+								d={tieSpokes[way]}
 								class="nx-link-on"
-								data-block={way}
+								data-tie={way}
 								data-preview={selected < 0 ? '' : undefined}
 							/>
 						{/if}
@@ -531,7 +628,7 @@
 						<path
 							d={linkPath(view, [[selected, other]])}
 							class="nx-link-pair"
-							data-block={wayTo(other)}
+							data-tie={tieTo(other)}
 						/>
 					{/if}
 				{/if}
@@ -540,7 +637,7 @@
 						d={linkPath(view, [[selected, pointed]])}
 						class="nx-link-pair"
 						data-pointed=""
-						data-block={wayTo(pointed)}
+						data-tie={tieTo(pointed)}
 					/>
 				{/if}
 				<g class="nx-dots">
@@ -554,6 +651,19 @@
 						/>
 					{/each}
 				</g>
+				{#if arrows.length}
+					<g class="nx-flows">
+						{#each arrows as arrow (arrow.key)}
+							<g class="nx-flow" data-way={arrow.way} style:--nx-flow-color={arrow.color}>
+								<title>{arrow.title}</title>
+								<path d={arrow.d} class="nx-flow-edge" stroke-width={arrow.edge} />
+								<path d={arrow.head} class="nx-flow-edge-head" />
+								<path d={arrow.d} class="nx-flow-line" stroke-width={arrow.w} />
+								<path d={arrow.head} class="nx-flow-head" />
+							</g>
+						{/each}
+					</g>
+				{/if}
 				{#each rings as ring (ring.kind)}
 					<circle
 						cx={view.x[ring.pos]}
