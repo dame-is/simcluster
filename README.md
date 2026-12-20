@@ -95,6 +95,12 @@ Sizes, fonts and a note on what each token is for are in `src/app.css`.
 
 The type is Archivo, with a wide heavy cut for names, and Martian Mono for labels, counts and times.
 
+### The mark
+
+The mark is the Map in small: nine accounts in three outlines. Three, four and two accounts stand for communities A, B and C, roughly their shares of the saved graph (191, 253 and 93 of 537 accounts). `src/lib/ui/Logo.svelte` draws it in the three inks the Map gives those communities, so it changes with the palette.
+
+A browser tab cannot see the page's palette, so `src/lib/assets/favicon.svg` is a simpler copy with the default palette's colours written into it, light or dark with the system. `src/lib/ui/logo.test.ts` fails if its shapes or colours drift from the mark or from `src/palettes.css`.
+
 ## Contributing
 
 Pull requests and forks are welcome. Some small ways in:
