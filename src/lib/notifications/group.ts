@@ -4,11 +4,14 @@
  * Nothing more is fetched and nothing is written: every member's browser
  * reads the same records, so each can work out its own notifications.
  *
- * About you: replies to your threads and comments on your polls, and later
- * ones where you have replied or commented; votes in your polls, and your
- * polls and the ones you voted in closing; upvotes on your Lab projects;
- * answers to your icebreaker questions, and your question coming up; someone
- * beating your best in the arcade; your handle in the chat.
+ * About you: replies to your threads, to your replies in the forum, and
+ * comments on your polls, and later ones where you have replied or
+ * commented; votes in your polls, and your polls and the ones you voted in
+ * closing; upvotes on your Lab projects; answers to your icebreaker
+ * questions, and your question coming up; someone beating your best in the
+ * arcade; your handle in the chat, or in a thread or a reply in the forum.
+ * A reply that could be more than one of these is the one most about you:
+ * a mention, then a reply to you, then a reply to your thread.
  *
  * From around the group: new threads, polls and Lab projects.
  *
@@ -22,6 +25,7 @@ import { bestFor, GAMES } from '#lib/arcade/board.ts';
 import { standing } from '#lib/data/polls.ts';
 import { dayOf, rotation } from '#lib/data/prompts.ts';
 import type { Author, Db, GameId, Poll } from '#lib/data/types.ts';
+import { anchorOf } from '#lib/forum/tree.ts';
 import { dayKey, snippet, type Note } from './notes.ts';
 
 const DAY = 86_400_000;
@@ -34,7 +38,7 @@ export const MOST = 100;
 
 export type GroupOptions = {
 	now: number;
-	/** The member's handle, for finding them mentioned in the chat. */
+	/** The member's handle, for finding them mentioned in the chat and the forum. */
 	handle?: string | null;
 	/** What to call someone known only by their DID (a voter). */
 	nameOf?: (did: string) => string;
@@ -50,6 +54,8 @@ type Event = Omit<Note, 'id' | 'who' | 'count' | 'source'> & {
 };
 
 const forumHref = (id: string) => `/forum?thread=${encodeURIComponent(id)}`;
+/** A reply, in its thread: the forum opens what it is folded under and brings it into view. */
+const replyHref = (thread: string, reply: string) => `${forumHref(thread)}#${anchorOf(reply)}`;
 const pollHref = (id: string) => `/polls?poll=${encodeURIComponent(id)}`;
 const questionHref = (id: string) => `/icebreakers?q=${encodeURIComponent(id)}`;
 
@@ -88,6 +94,7 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 
 	// ── The forum ──
 	const threads = new Map(db.threads.map((t) => [t.id, t]));
+	const authorOf = new Map(db.replies.map((r) => [r.id, r.by.id]));
 	const firstReply = new Map<string, number>();
 	for (const reply of db.replies) {
 		if (reply.by.id !== me) continue;
@@ -101,11 +108,20 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 			by: reply.by,
 			subject: snippet(thread.title, 80),
 			quote: snippet(reply.body),
-			href: forumHref(thread.id),
+			href: replyHref(thread.id, reply.id),
 			room: 'forum' as const,
 			personal: true
 		};
-		if (thread.by.id === me) {
+		if (mentions(reply.body, handle)) {
+			add({ ...base, key: `mention ${reply.id}`, kind: 'mention', verb: 'mentioned you in' });
+		} else if (reply.parent !== null && authorOf.get(reply.parent) === me) {
+			add({
+				...base,
+				key: `reply-to-you ${thread.id}`,
+				kind: 'reply-to-you',
+				verb: 'replied to you in'
+			});
+		} else if (thread.by.id === me) {
 			add({ ...base, key: `reply ${thread.id}`, kind: 'reply', verb: 'replied to your thread' });
 		} else if ((firstReply.get(thread.id) ?? Infinity) < reply.at) {
 			add({ ...base, key: `also-reply ${thread.id}`, kind: 'also-reply', verb: 'also replied in' });
@@ -113,17 +129,19 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 	}
 	for (const thread of db.threads) {
 		if (thread.by.id === me) continue;
+		// A new thread is news from around the group, unless it mentions you.
+		const mentioned = mentions(`${thread.title}\n${thread.body}`, handle);
 		add({
-			key: `thread ${thread.id}`,
-			kind: 'thread',
+			key: `${mentioned ? 'mention' : 'thread'} ${thread.id}`,
+			kind: mentioned ? 'mention' : 'thread',
 			at: thread.at,
 			by: thread.by,
-			verb: 'started a thread',
+			verb: mentioned ? 'mentioned you in a new thread' : 'started a thread',
 			subject: snippet(thread.title, 80),
 			quote: snippet(thread.body),
 			href: forumHref(thread.id),
 			room: 'forum',
-			personal: false
+			personal: mentioned
 		});
 	}
 

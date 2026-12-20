@@ -14,7 +14,20 @@ export type Message = { id: string; by: Author; text: string; at: number };
 
 export type Thread = { id: string; title: string; body: string; by: Author; at: number };
 
-export type Reply = { id: string; thread: string; body: string; by: Author; at: number };
+/**
+ * A reply in a forum thread. `parent` is the reply it answers (`repo/rkey`),
+ * or null when it answers the thread itself. A parent that is no longer
+ * there (deleted, or taken down) is still named, so the replies under it
+ * keep their place.
+ */
+export type Reply = {
+	id: string;
+	thread: string;
+	parent: string | null;
+	body: string;
+	by: Author;
+	at: number;
+};
 
 export type Experiment = {
 	id: string;

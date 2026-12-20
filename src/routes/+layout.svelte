@@ -9,6 +9,7 @@
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { declaration } from '#lib/clients/declaration.svelte.ts';
 	import LinkPicker from '#lib/clients/LinkPicker.svelte';
+	import MinimapCorner from '#lib/floor/MinimapCorner.svelte';
 	import MiniPlayer from '#lib/listening/MiniPlayer.svelte';
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
@@ -120,6 +121,7 @@
 <Arrival />
 <LinkPicker />
 <MiniPlayer />
+<MinimapCorner />
 
 <style>
 	/*

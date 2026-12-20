@@ -55,6 +55,7 @@
 	import Inspector from './Inspector.svelte';
 	import { press, WANDER } from './press.ts';
 	import RoomTile from './RoomTile.svelte';
+	import { seek } from './seek.svelte.ts';
 
 	/**
 	 * Home: every room a rectangle on one grid, the site's mark in the square
@@ -687,6 +688,22 @@
 		placed = null;
 		moveTo(focus(where, size.w, size.h, t, 0.56, t.k, clear), 420);
 	}
+
+	/**
+	 * Someone looked for from the minimap or the overview who is between
+	 * rooms is pointed out here, as pressing their disc would (seek.svelte.ts).
+	 * Someone in a room is looked for on that room's page instead.
+	 */
+	$effect(() => {
+		const did = seek.did;
+		if (!did || !ready) return;
+		const person = people.find((p) => p.did === did && p.place === 'floor');
+		if (!person) return;
+		untrack(() => {
+			seek.found();
+			void pickPerson(person);
+		});
+	});
 
 	/**
 	 * Put down what was picked. If the pick started from one of the window's

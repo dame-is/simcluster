@@ -7,12 +7,15 @@
 	import { fade } from 'svelte/transition';
 	import { resolve } from '$app/paths';
 	import { account } from '#lib/atproto/account.svelte.ts';
+	import { group } from '#lib/atproto/group.svelte.ts';
 	import FollowButton from '#lib/relations/FollowButton.svelte';
+	import { standingWord } from '#lib/relations/read.ts';
 	import { relations } from '#lib/relations/relations.svelte.ts';
 	import CrownCount from '#lib/landmarks/CrownCount.svelte';
 	import { crownsOf } from '#lib/landmarks/crowns.svelte.ts';
 	import Logo from '#lib/ui/Logo.svelte';
 	import Avatar from './Avatar.svelte';
+	import Joined from './Joined.svelte';
 	import { cardNumber, communityColor } from './load.ts';
 	import type { Directory, Member } from './members.ts';
 	import { profiles, shown, unread } from './profiles.svelte.ts';
@@ -24,9 +27,10 @@
 	 * its community is, its number and the label it carries, then its
 	 * picture, name and handle, and the communities it sits in, coarsest
 	 * first, with its mutuals. Anyone who has been Top Chicken has a crown
-	 * and the count beside their number. For someone signed in, the last
-	 * line starts with whether the account follows them, and a button beside
-	 * the name follows it.
+	 * and the count beside their number. Where a member of the group is
+	 * looking, a seal beside the number marks anyone who has joined it. For
+	 * someone signed in, the last line starts with whether the account
+	 * follows them, and a button beside the name follows it.
 	 *
 	 * Everything but the name and the picture comes from the graph file, so
 	 * it is there from the start. Those two are Bluesky's, read by whoever
@@ -40,22 +44,14 @@
 	const top = $derived(directory.communities.indexOf(member.community));
 
 	const self = $derived(account.status === 'in' && account.did === member.did);
+	/** On the group's member list, which only a member can see. */
+	const joined = $derived(!!group.roster?.has(member.did));
 	const relation = $derived(relations.get(member.did));
 	/**
 	 * A word about the two of them, first on the card's last line. The button
 	 * says whether they follow the account; this says the other way, or a block.
 	 */
-	const tag = $derived(
-		self
-			? 'You'
-			: relation?.blocking || relation?.blockingByList
-				? 'Blocked'
-				: relation?.blockedBy || relation?.blockedByList
-					? 'Blocks you'
-					: relation?.followedBy
-						? 'Follows you'
-						: null
-	);
+	const tag = $derived(self ? 'You' : standingWord(relation));
 	const error = $derived(relations.error(member.did));
 	const pending = $derived(unread(member.did));
 	/** About as wide as a name: most are near the length of the handle's first word. */
@@ -90,6 +86,7 @@
 				<span class="sr-only">Number</span>
 				{cardNumber(member.number)}
 			</span>
+			{#if joined}<Joined />{/if}
 			{#if chicken}<CrownCount count={chicken.crowns.length} />{/if}
 			<span class="carries"><Tier {directory} {member} /></span>
 		</span>

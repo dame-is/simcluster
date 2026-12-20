@@ -134,6 +134,8 @@ Joining, cancelling and leaving use the spec's own methods (`org.atgrp.requestJo
 
 Membership has two sides. The group writes a membership record, which is what grants roles. The member writes a confirmation (`org.atgrp.confirmation`, key `self`) into their own repo in the group's members space. The site writes the confirmation when someone is admitted, offers a button to write it if the group added them without one, and deletes it when they leave.
 
+A member's browser reads the member list once a visit (`group.loadMembers`, with `listMembers`), for the names in the rooms. The Directory uses the same list to put a seal on the accounts that have joined and to filter by it, so only a member sees those. Whether the host lists someone who was admitted but hasn't written their confirmation yet is the host's to decide; the site shows whoever `listMembers` returns.
+
 Running the group (admitting, inviting, roles, rules, moderation) is not in the site. It stays in Canopy's console.
 
 ### Who gets in first
@@ -148,7 +150,7 @@ Coming back from signing in, the site asks the group host where the person stand
 | ------------------------------------------------- | ---------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------ |
 | A member who has confirmed                        | None: the rooms are open           |                                                  |                                                                                |
 | Invited                                           | You’re invited, with the note sent | Accept and join, or not now                      | `requestJoin`, which the host answers by admitting them; then the confirmation |
-| Just joined from that screen                      | You’re in                          | Come in, or go to the chat                       |                                                                                |
+| Just joined, wherever they joined from            | You’re in, with their badge        | Enter, or go to the chat                         |                                                                                |
 | A member without a confirmation                   | One more step                      | Confirm, or later                                | The confirmation                                                               |
 | Asked to join, waiting                            | Your request is waiting            | OK, or the group page                            |                                                                                |
 | Not invited, with a label in `INVITED_TIERS`      | Your invitation hasn’t arrived yet | Look around, see their card, sign out            |                                                                                |
@@ -157,6 +159,12 @@ Coming back from signing in, the site asks the group host where the person stand
 | The host could not be asked                       | We couldn’t check your membership  | Try again                                        |                                                                                |
 
 The two rows about a label are for an invite-only group, as this one is now; the row after them is for a group open to all, or one that approves who joins, as its profile gives the policy. Only in an invite-only group does the screen need to know whether the person carries a label, and only then does it read the saved list, in the browser.
+
+Someone who has just joined, or confirmed, is handed their badge on a screen of its own (`src/lib/ui/Welcome.svelte`), which fills the window. It opens out of the box the invitation was in. A slot feeds the badge out a push at a time, the badge drops and hangs, a light passes across it, and the words and Enter come up under it. Enter sends the badge to their disc among the site's tools while the paper parts down the middle onto the page they were on. The whole thing takes about three seconds and keeps nobody waiting: Enter has the focus from the start, a press anywhere else jumps to the badge handed over, and Escape goes in. Where a device asks for less motion nothing moves, and the badge is there with Enter under it. They see it wherever they joined from (this screen, a locked room, the Group page), which is what `group.joined` is for.
+
+The badge (`src/lib/directory/Badge.svelte`) is their card from the Directory in small. The number, the label and the colour along the top are from the saved list, the picture and the name are Bluesky's, and the day is the day they joined. Someone the saved list does not hold gets a badge with no number and no label, edged in ink. The bars along its foot are worked out from their DID (`src/lib/directory/bars.ts`, which has tests); they are for show, and nothing reads them. In a window with little room the badge is smaller, and in a very short one it goes without the bars. If the words still reach past the foot of the window, Enter stays at the foot and the rest scrolls under it.
+
+The welcome was looked at in a browser with the group's answers stood in for: at desktop and phone sizes, light and dark, with a mouse, a keyboard and less motion asked for. It has not been seen with a real account joining.
 
 Someone already signed in when they open the site (the session this browser keeps) sees the screen only for what waits on them: an invitation, or a membership to confirm. Putting it away is remembered in this browser (`simcluster:seen` in localStorage), so it comes back for a new invitation, or the next time they sign in, and not on every visit. The invitation stays on offer elsewhere: a locked room shows it with Accept and join, the note in the corner of Home and the account menu point to it, and the Group page has it with Turn it down.
 
@@ -175,7 +183,7 @@ The lexicons are JSON files in `lexicons/net/simcluster/`, and `npm run lexicons
 | ------------ | --------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `message`    | TID             | A chat line.                                                                                                          |
 | `thread`     | TID             | A forum thread.                                                                                                       |
-| `reply`      | TID             | A reply to a forum thread, or a comment on a poll; `thread` is the thread's or the poll's space record URI.           |
+| `reply`      | TID             | A forum reply, or a comment on a poll: `thread` is the thread's or poll's URI, `parent` any reply it answers.         |
 | `experiment` | TID             | A Lab entry with a link.                                                                                              |
 | `vote`       | TID             | An upvote; `subject` is the experiment's space record URI.                                                            |
 | `score`      | TID             | An arcade score, an integer: circle in tenths of a percent, numbers in digits, typing in words a minute, else in ms.  |
@@ -236,6 +244,18 @@ While hidden:
 - It hides which room they are in, and nothing else. Their chat lines, threads, strokes and notes still carry their name, and the group's member list still lists them.
 
 On their own screen, their disc stays on Home with a dashed outline and reads "you, hidden", so they can tell.
+
+### The forum
+
+A reply can answer another reply in the same thread. Its `reply` record then has `parent`, the URI of the reply it answers, beside `thread`, which still names the thread. Replies written before there was a `parent` answer the thread, as they always did. An app that doesn't know the field would show every reply in one list, in the order they were written, which is how the forum looked before. Adding the field changed no sign-in scope, since the collection is the same.
+
+When the rooms are read (`src/lib/atproto/records.ts`), a `parent` that names a reply in another thread, a comment on a poll, or the reply itself is dropped, and the reply answers the thread instead. A `parent` that names a reply the rooms don't have (deleted, or taken down by the group) is kept: the forum shows a stand-in where that reply was, with the replies to it under it. Replies that name each other in a ring, which only a record made by hand could do, are cut at the oldest. `src/lib/forum/tree.ts` builds the tree.
+
+Every reply can be folded away with the replies under it, by the arrow on its card or the line down the side of its replies, and opened again by pressing anywhere on the line it folds to. "Collapse all" folds every reply to the thread. Past five steps in, replies stop moving right and say who they answer. What is folded, and what has been written and not sent, is kept for the visit only.
+
+Links and mentions are not stored apart from the words. The forum finds them each time it shows a post, the way the Bluesky composer finds them (`src/lib/forum/richtext.ts`), so `example.com` is a link and `e.g.` is not. Only `http` and `https` links are made. A mention is marked, and opens the member's profile in the app the visitor reads Bluesky with, only when its handle belongs to someone on the group's member list now. That keeps the records simple, but a mention of a member who later changes their handle reads as plain text from then on, and they are no longer told about it. Bluesky's facets, which tie a mention to a DID, would avoid that; the chat doesn't use them either, and the forum follows the chat.
+
+Typing @ lists members to mention, people already in the thread first (`src/lib/forum/mentions.ts`). The list comes from the group's member list, which a member's browser reads anyway. Bluesky's public typeahead, which the Bluesky composer uses, is not asked, for the same reason faces are not read from Bluesky's AppView: it would see who is being looked for in a members-only group.
 
 ### The whiteboard
 
@@ -608,6 +628,14 @@ src/lib/atproto/
   faces.ts                       where a member's server is, and their name and picture from its profile (pure, tested)
   faces.svelte.ts                reading members' faces from their own servers, a few at a time
   settings-space.ts              the settings space in a person's own account: reading, writing, making it
+src/lib/forum/
+  tree.ts                        a thread's replies as a tree, and links to one reply (pure, tested)
+  richtext.ts                    a post's words as text, links and mentions of members (pure, tested)
+  mentions.ts                    members to mention as a name is typed (pure, tested)
+  ui.svelte.ts                   what is folded, being answered and not sent yet; who can be mentioned
+  ReplyTree.svelte               replies under the replies they answer, folding, answering in place
+  RichText.svelte                a post's words with their links and mentions
+  MentionField.svelte            a box to write in that lists members to mention after @
 src/lib/settings/
   prefs.ts                       reading and building the settings record (pure, tested)
   settings.svelte.ts             the choices, and keeping the browser and the account in step
@@ -659,6 +687,9 @@ src/lib/ui/SignIn.svelte         the sign-in box
 src/lib/feed/                    the Feed room, which reads Bluesky (docs/feed.md)
 src/lib/ui/Locked.svelte         what a room shows to someone it does not let in
 src/lib/ui/Arrival.svelte        where someone stands, told after signing in
+src/lib/ui/Welcome.svelte        the welcome for someone who has just joined: their badge handed over, and the way in
+src/lib/directory/Badge.svelte   the badge, a member's card in small
+src/lib/directory/bars.ts        the bars along a badge's foot, worked out from a DID (pure, tested)
 src/routes/group/                the group page
 src/routes/settings/             the settings page
 src/routes/oauth/callback/       where sign-in comes back to

@@ -152,6 +152,8 @@ class Group {
 	standing = $state<Standing | null>(null);
 	/** The members, for a member who may see them. */
 	members = $state<Member[] | null>(null);
+	/** The same, by DID, for telling at a glance whether someone is in: null until the list is read. */
+	roster = $derived(this.members ? new Set(this.members.map((m) => m.did)) : null);
 	/** Invitations waiting for the signed-in person. */
 	invites = $state<Invite[]>([]);
 	/** True while an action is under way. */
@@ -160,6 +162,12 @@ class Group {
 	error = $state<string | null>(null);
 	/** Whether the person's standing has been read for who is signed in now. */
 	loadedFor = $state<string | null>(null);
+	/**
+	 * True once the person has joined or confirmed from this page, wherever on
+	 * it they pressed, until they have been handed their card and gone in
+	 * (src/lib/ui/Arrival.svelte).
+	 */
+	joined = $state(false);
 
 	get isMember() {
 		return !!this.standing?.member;
@@ -267,6 +275,7 @@ class Group {
 				record: { $type: 'org.atgrp.confirmation', createdAt: new Date().toISOString() }
 			}
 		});
+		this.joined = true;
 	}
 
 	/**
@@ -338,6 +347,7 @@ class Group {
 		this.members = null;
 		this.invites = [];
 		this.loadedFor = null;
+		this.joined = false;
 	}
 }
 
