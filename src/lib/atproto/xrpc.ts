@@ -66,6 +66,17 @@ export async function own<T>(
 	return answer<T>(nsid, res);
 }
 
+/** A file sent to the person's own server, which keeps it and answers with a reference to it. */
+export async function uploadBlob<T>(session: Fetcher, blob: Blob): Promise<T> {
+	const nsid = 'com.atproto.repo.uploadBlob';
+	const res = await session.fetchHandler(`/xrpc/${nsid}`, {
+		method: 'POST',
+		headers: { 'content-type': blob.type || 'application/octet-stream' },
+		body: blob
+	});
+	return answer<T>(nsid, res);
+}
+
 /** A call to another server, with a bearer token or none. */
 export async function remote<T>(
 	origin: string,

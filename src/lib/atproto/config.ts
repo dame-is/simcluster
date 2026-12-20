@@ -98,5 +98,25 @@ export const SCOPES: string[] = [
 
 export const SCOPE = SCOPES.join(' ');
 
+/**
+ * Posting to Bluesky, which signing in does not ask for. The first time
+ * someone posts from the site, they are sent to their server once more to
+ * allow it (src/lib/bluesky/), and only then:
+ *
+ * - `repo:app.bsky.feed.post?action=create`: make new posts. Not edit or
+ *   delete them, and nothing else on Bluesky.
+ * - `blob:image/*`: upload a picture, for the card under a post with a link.
+ */
+export const POST_SCOPES: string[] = ['repo:app.bsky.feed.post?action=create', 'blob:image/*'];
+
+/** What signing in to post asks for: everything signing in does, and posting. */
+export const POST_SCOPE = [...SCOPES, ...POST_SCOPES].join(' ');
+
+/**
+ * Everything the site may ask for, as its client metadata declares it. A
+ * sign-in may ask for less than this, never for more.
+ */
+export const ALL_SCOPE = POST_SCOPE;
+
 /** The places a person can be, as presence records name them. */
 export const PLACES = ['floor', ...ROOMS.map((room) => room.id)] as const;

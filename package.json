@@ -44,6 +44,7 @@
 		"@atproto/oauth-client-browser": "^0.6.1",
 		"@fontsource-variable/archivo": "^5.3.1",
 		"@fontsource-variable/martian-mono": "^5.3.1",
-		"d3": "^7.9.2"
+		"d3": "^7.9.2",
+		"tlds": "^1.261.0"
 	}
 }

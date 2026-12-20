@@ -419,13 +419,14 @@
 					<li>Read and write in the group’s rooms, as you</li>
 					<li>Join, confirm or leave groups for you, and see where you stand in them</li>
 					<li>Send reports and appeals to a group’s moderators</li>
+					<li>Post to Bluesky for you, if you allow that the first time you post from here</li>
 				</ul>
 			</div>
 			<div>
 				<h3>It can’t</h3>
 				<ul class="no">
 					<li>See your password</li>
-					<li>Post, like or follow on Bluesky</li>
+					<li>Like or follow on Bluesky, or change or delete your posts</li>
 					<li>Read your messages</li>
 					<li>Change your email or handle</li>
 					<li>Delete your account</li>

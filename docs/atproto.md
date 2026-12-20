@@ -8,6 +8,7 @@ How signing in, the group and the shared rooms work, and what an admin has to se
 - **The group** is `simcluster.canopy.site` (`did:plc:abqp36iodrdpajuied3h3spq`), an [Atmosphere Group](https://atmospheregroups.org/spec/) hosted by canopy.site. The `/group` page shows its profile and rules, and lets a signed-in person accept an invitation, ask to join (if the group allows it), confirm their membership, or leave.
 - **The rooms** (chat, forum, Lab, arcade scores, icebreaker answers, and presence) are records in one space of the group: `at:space/did:plc:abqp36iodrdpajuied3h3spq/net.simcluster.rooms/self`. Each member's records live in their own repo, on their own server; the group's host decides who can read the space and who is in its writer set.
 - **Only members get into the rooms that keep things.** Signed out, the chat, forum, Lab, arcade and icebreakers show as locked: on the floor, in the header, and on each room's own page, each with a way to sign in. Signed in but not a member, they point to the group page to join or accept an invitation. A member gets into them once the rooms space exists. The lock is real: the group's host refuses to let anyone but members read the space. There is no demo or practice mode.
+- **Posting to Bluesky.** A signed-in person can write a Bluesky post from the bar's Post button. It goes into their own account with `com.atproto.repo.createRecord`, like a post written in any other app. The permission to post is asked for the first time they post, not when they sign in. See [Posting to Bluesky](#posting-to-bluesky).
 - **The Map and the Directory are open to anyone.** They are drawn from public Bluesky data in `static/graph/`, not from the group's space, so there is nothing in them to keep from visitors. They are listed in `OPEN_ROOMS` in `src/lib/rooms.ts`. Who is around (presence) is kept in the space, so visitors don't see it, even in these two rooms.
 
 ## Setting up the shared rooms
@@ -83,6 +84,8 @@ Each of these is shown to the person by their own server before they agree. The 
 
 If the list changes in a later version, people who signed in before are asked to sign in again.
 
+Posting to Bluesky needs two more, `POST_SCOPES` in the same file: `repo:app.bsky.feed.post?action=create` (make posts, but not change or delete them) and `blob:image/*` (upload a link card's picture). Signing in does not ask for them. The composer asks the first time someone posts (below), so a person who never posts never grants them, and adding them did not send everyone who had signed in back to sign in again. The client metadata names all of them (`ALL_SCOPE`), because a server refuses a sign-in that asks for a scope the metadata does not list.
+
 ## The group
 
 `src/lib/atproto/group.svelte.ts` talks to the group host in two ways:
@@ -142,11 +145,59 @@ For a sense of cost, the reference PDS allows 5,000 points of space writes an ho
 
 The group can label a record in the rooms space with a `com.atproto.label.record` of its own. A record labelled `!takedown` or `!hide` by the group is left out of the rooms. Labels from anyone else are ignored. There is no standard yet for taking a space label back, so a label stands until the group deletes it. Removing a member's access altogether happens at the group host.
 
+## Posting to Bluesky
+
+The Post button in the bar (signed in only; on a phone, the pencil in the dock) opens `src/lib/bluesky/Composer.svelte` in a dialog. Its code is loaded the first time it opens.
+
+### What it does with the text
+
+The rules are in `src/lib/bluesky/richtext.ts` and follow `@atproto/api` 0.34 (`RichText` and `detectFacets`) and the Bluesky app's composer:
+
+- **Counting.** The limit is 300 graphemes (what a reader sees as one character, so 🦋 or é counts once), counted with `Intl.Segmenter`, and 3000 bytes of UTF-8. The count is of the text as it will be sent: blank lines at the top and space at the end are cut, three or more line breaks in a row become two, and each link counts as its short form.
+- **Links** are found by the same patterns as `detectFacets`, including bare domains such as `example.com`, checked against the list of real top-level domains (the `tlds` package). In the posted text a long link is shortened to its host and the first 13 characters of its path, then `...`, as the Bluesky app does; the link facet keeps the full address.
+- **Mentions** (`@handle`) are looked up to a DID with `com.atproto.identity.resolveHandle` at `public.api.bsky.app`. A handle that belongs to nobody is marked in the composer with a wavy underline and posted as plain text, with no facet. Typing `@` and two letters lists accounts, from the same search the sign-in box uses.
+- **Tags** (`#word`, up to 64 characters) and cashtags (`$TICKER`) become tag facets.
+- **Facet offsets** are UTF-8 byte offsets, as the lexicon requires, not JavaScript string positions.
+
+The text is shown with its mentions, links and tags marked as it is typed. The textarea sits over a copy of its own text in which those are drawn, so what is written is never rewritten under the caret.
+
+Two choices differ from `detectFacets`: the top-level domain check ignores case (`detectFacets` misses `WWW.EXAMPLE.COM`), and when two spans overlap the later one is dropped.
+
+`src/lib/bluesky/richtext.test.ts` holds the cases. While building this, the detection was also run side by side with `detectFacetsWithoutResolution` from `@atproto/api` 0.34.2 on 17 strings (emoji, a Japanese hashtag, links with trailing punctuation and brackets, cashtags, mentions in brackets, internationalised domains, a 65-character tag). 16 gave the same facets byte for byte; the 17th was the uppercase domain above.
+
+### Embeds
+
+A post gets one embed, made from the first link in it (`src/lib/bluesky/embed.ts`):
+
+- A link to a post on `bsky.app` quotes that post (`app.bsky.embed.record`). Its `uri` and `cid` come from `app.bsky.feed.getPosts` at `public.api.bsky.app`.
+- Any other link gets a link card (`app.bsky.embed.external`). The title, description and picture come from Bluesky's card service, `cardyb.bsky.app`, which the Bluesky app uses too. The picture is fetched through Cardyb's image proxy, made smaller in the browser if it is over 950,000 bytes (the lexicon's limit is 1,000,000), and uploaded to the person's server with `com.atproto.repo.uploadBlob` when they post. If any of that fails, the card is posted without a picture.
+
+The × on a card or quote takes it away, and the composer then tries the next link. If Cardyb has nothing for a link, the composer says so and the link is posted without a card.
+
+So, while someone writes, Bluesky's public API sees what they type after an `@` (a little at a time, for the list of accounts), the handles they mention and the posts they quote, and Cardyb sees the links they paste. Nothing else leaves the browser before they press Post.
+
+### Asking for the permission
+
+`account.posting` (in `account.svelte.ts`) is `yes`, `no`, or `unknown`, read from the scope the person's server granted (`session.getTokenInfo()`, parsed by `src/lib/atproto/scope.ts`). When it is `no`, the composer's button says "Allow at bsky.social" (or the person's own server). Pressing it keeps the draft in `localStorage`, marks the tab in `sessionStorage`, and signs in again asking for `POST_SCOPE`. The person agrees at their server, comes back, and the composer opens again with the draft in it.
+
+If a post is refused for want of the scope anyway (`ScopeMissingError` from the OAuth library), `posting` becomes `no` and the same button appears.
+
+### Sending
+
+`src/lib/bluesky/post.ts` builds the record and sends it. The record key is a TID made in the browser before the first try. If a try fails without a clear answer (a timeout, say), the composer reads the record back with `com.atproto.repo.getRecord` before saying it failed, and trying again uses the same key, so a post cannot go out twice. `langs` is the browser's first language, or one chosen from the browser's list when it has more than one.
+
+The draft is kept in `localStorage` for each account until it is posted or discarded.
+
+### Not in it
+
+Pictures and video, replies and threads, quoting a feed or a list, labels for adult content, who can reply (threadgates), drafts kept anywhere but this browser, and editing or deleting a post. The permission it asks for covers making posts only.
+
 ## Limits worth knowing
 
 - The first load reads every record in the space, from every member's server. That is fine for a group of tens or a few hundred people with a modest history; a big, busy group would want a sync service (`jetstream-spaces`) in front, which needs a server.
 - Scores are whatever members' browsers report. There is no cheating check.
 - I could not test sign-in, joining or the shared rooms end to end while building this: that needs a real account and the rooms space. Reading a space in the browser with the same library calls (writer set, full pull, incremental pull) was tested against the group's public meta space. The sign-in box was tested up to "Is this you?" with public accounts, without going on to sign in. Who sees which locked state has unit tests (`src/lib/atproto/access.test.ts`), but the member and not-a-member views have not been seen with a real account.
+- Posting has not been tried with a real account. It was tested with unit tests (`src/lib/bluesky/post.test.ts`, against a pretend server) and in a browser with the account and its server faked: the record sent had the facets at the right byte offsets, the shortened link text, the card and its uploaded picture. Asking for the permission at a real server, and a real server's answer, have not been seen.
 - `npm audit` reports advisories in `zod` 3 and `minimatch`, which come in through the atproto packages and their build tooling. They cannot be updated without those packages moving first.
 
 ## Files
@@ -155,17 +206,26 @@ The group can label a record in the rooms space with a `com.atproto.label.record
 lexicons/net/simcluster/         the rooms' lexicons (JSON)
 src/lib/lexicons/                generated from them
 src/lib/atproto/
-  config.ts                      the group, its host, the rooms space, the sign-in scopes
+  config.ts                      the group, its host, the rooms space, the sign-in and posting scopes
   client-metadata.ts             the OAuth client metadata
-  account.svelte.ts              signing in and out, finding an account, making one
+  account.svelte.ts              signing in and out, finding an account, making one, allowing posting
+  scope.ts                       whether a granted scope allows posting
   typeahead.ts                   the accounts listed as a handle is typed
   hosts.ts                       where "Make an account" can send someone
   access.svelte.ts               who gets into which room, and why not
   xrpc.ts, host.ts               calls to a person's own server, and to the group host
   group.svelte.ts                the group: profile, standing, join, confirm, leave, members
   records.ts                     records to and from the rooms' data (pure, tested)
+  tid.ts                         record keys
   rooms.svelte.ts                the shared rooms: polling, pulling, writing, presence
   names.svelte.ts                what to call an account
+src/lib/bluesky/
+  richtext.ts                    counting, finding mentions, links and tags, facets (pure, tested)
+  embed.ts                       which link gets the card or quote, and the embed records
+  remote.ts                      handles, quoted posts, link cards and their pictures, from Bluesky
+  post.ts                        building the post record and sending it
+  composer.svelte.ts             whether the composer is open, and the kept draft
+  Composer.svelte                the composer
 src/lib/data/store.svelte.ts     the one place rooms read and write
 src/lib/ui/SignIn.svelte         the sign-in box
 src/lib/ui/Locked.svelte         what a room shows to someone it does not let in

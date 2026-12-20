@@ -19,6 +19,7 @@ There is also an About page, which says what the simcluster is and where the nam
 The site is connected to atproto. The rooms that keep what people write (chat, forum, lab, arcade, icebreakers) are for members of the group, and keep it in the group's rooms space, which was made on 20 December 2026. The Map and the Directory are open to anyone. `docs/atproto.md` has the details.
 
 - **Sign-in** is atproto OAuth, in the browser, with any atproto account. The site never sees a password.
+- **Posting to Bluesky.** Signed in, the Post button in the bar opens a composer that counts, links, mentions and tags the way Bluesky does, and adds a link card or a quoted post from the first link. The post goes into the person's own account. Permission to post is asked for the first time someone posts, not at sign-in. Not yet tried with a real account. See [docs/atproto.md](docs/atproto.md#posting-to-bluesky).
 - **The group** is the Atmosphere Group `simcluster.canopy.site`. The Group page shows its profile and rules, and lets a signed-in person accept an invitation, confirm their membership or leave. Admins still run the group in Canopy's console.
 - **Members only, except the Map and Directory.** Signed out, the floor shows the members' rooms locked, with a sign-in box beside it (on a phone, a Sign in button in the dock), and each of those rooms' pages says it is for members. Signed in but not a member, they point to the Group page. Who is around shows only to members, even in the open rooms. There is no demo mode and no sample content.
 - **The rooms**: for a member, chat lines, threads, Lab entries, votes, scores, answers and presence are records in the group's rooms space (`net.simcluster.rooms`), kept in each member's own account. Only members can read the space; the group's host enforces that. An admin has to create the space once.
@@ -75,6 +76,7 @@ src/
     place.ts            where an address sits, and what is one level up from it
     floor/              the canvas, the room tiles, the side panel
     atproto/            sign-in, the group, the shared rooms (docs/atproto.md)
+    bluesky/            the composer for posting to Bluesky
     lexicons/           generated from lexicons/ by npm run lexicons
     data/               the store, presence, text helpers
     arcade/             scoring for each game, and the scoreboard

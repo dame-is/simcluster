@@ -14,7 +14,8 @@ import type { BrowserOAuthClient, OAuthSession } from '@atproto/oauth-client-bro
 import { goto } from '$app/navigation';
 import { profiles, wantProfiles } from '#lib/directory/profiles.svelte.ts';
 import { CALLBACK_PATH, isLoopback, webClientMetadata } from './client-metadata.ts';
-import { SCOPE } from './config.ts';
+import { ALL_SCOPE, POST_SCOPE, SCOPE } from './config.ts';
+import { grantsPosting } from './scope.ts';
 
 /** This browser's signed-in account, and the permissions asked for when it signed in. */
 const KEY = 'simcluster:account';
@@ -27,6 +28,23 @@ const KEY = 'simcluster:account';
 const HANDLE_RESOLVER = 'https://public.api.bsky.app';
 
 type Kept = { did: string; scope: string };
+
+/**
+ * Set while this tab is away at the person's server to allow posting, so
+ * that the page knows what it asked for when it comes back. In this tab
+ * only: it lasts the trip there and back, and no longer.
+ */
+const ASKING_POST = 'simcluster:asking-post';
+
+function asking(set?: boolean): boolean {
+	try {
+		if (set === true) sessionStorage.setItem(ASKING_POST, '1');
+		else if (set === false) sessionStorage.removeItem(ASKING_POST);
+		return sessionStorage.getItem(ASKING_POST) === '1';
+	} catch {
+		return false;
+	}
+}
 
 function readKept(): Kept | null {
 	try {
@@ -65,6 +83,13 @@ function mode(): 'web' | 'loopback' | null {
 
 export type Status = 'starting' | 'out' | 'in';
 
+/**
+ * Whether this sign-in may post to Bluesky: `yes`, `no` (signing in to post
+ * would allow it), or `unknown` until the sign-in's scope has been read, or
+ * when it could not be read. Unknown is tried: the server says if it is no.
+ */
+export type Posting = 'unknown' | 'yes' | 'no';
+
 /** An account found from a handle, before signing in: who it is, and where they will sign in. */
 export type Found = {
 	did: string;
@@ -99,6 +124,8 @@ class Account {
 	stale = $state(false);
 	/** The OAuth session, for making requests as the person. */
 	session = $state.raw<OAuthSession | null>(null);
+	/** Whether this sign-in may post to Bluesky. */
+	posting = $state<Posting>('unknown');
 
 	/** Whether signing in can work at this address at all. */
 	readonly mode = mode();
@@ -118,6 +145,15 @@ class Account {
 		return profile?.displayName?.trim() || profile?.handle || `${this.did.slice(0, 16)}…`;
 	}
 
+	/** The host name of the server that signs this person in (bsky.social, say), once signed in. */
+	get server(): string | null {
+		try {
+			return this.session ? new URL(this.session.serverMetadata.issuer).host : null;
+		} catch {
+			return null;
+		}
+	}
+
 	/** Where sign-in does work, when it doesn't here. */
 	get home(): string | null {
 		return this.mode ? null : __SITE_ORIGIN__;
@@ -128,7 +164,7 @@ class Account {
 			const clientMetadata =
 				this.mode === 'loopback'
 					? lib.buildAtprotoLoopbackClientMetadata({
-							scope: SCOPE,
+							scope: ALL_SCOPE,
 							redirect_uris: [`http://127.0.0.1:${location.port}${CALLBACK_PATH}`]
 						})
 					: webClientMetadata(__SITE_ORIGIN__!);
@@ -151,6 +187,8 @@ class Account {
 		this.#started = true;
 		const kept = readKept();
 		const returning = location.pathname === CALLBACK_PATH;
+		const askedToPost = returning && asking();
+		asking(false);
 		if (!this.mode || (!kept && !returning)) {
 			this.status = 'out';
 			if (returning) await goto('/', { replaceState: true });
@@ -161,7 +199,7 @@ class Account {
 			const result = await client.init();
 			if (result) {
 				const scope = result.state === undefined ? (kept?.scope ?? '') : SCOPE;
-				this.#use(result.session, scope);
+				this.#use(result.session, scope, askedToPost);
 				if (result.state !== undefined) await goto(backTo(result.state), { replaceState: true });
 			} else {
 				this.#forget();
@@ -178,14 +216,24 @@ class Account {
 		}
 	}
 
-	#use(session: OAuthSession, scope: string) {
+	#use(session: OAuthSession, scope: string, askedToPost = false) {
 		this.session = session;
 		this.did = session.did;
 		this.status = 'in';
 		this.error = null;
 		this.stale = scope !== SCOPE;
+		this.posting = 'unknown';
 		writeKept({ did: session.did, scope });
 		wantProfiles([session.did]);
+		// What the server granted, as it said when it signed them in.
+		session.getTokenInfo(false).then(
+			(info) => {
+				if (this.session !== session) return;
+				// Just back from allowing it: if the scope reads as no, let the server decide.
+				this.posting = grantsPosting(info.scope) ? 'yes' : askedToPost ? 'unknown' : 'no';
+			},
+			() => {}
+		);
 	}
 
 	#forget() {
@@ -193,6 +241,7 @@ class Account {
 		this.did = null;
 		this.status = 'out';
 		this.stale = false;
+		this.posting = 'unknown';
 		writeKept(null);
 	}
 
@@ -243,7 +292,24 @@ class Account {
 		return this.#go(service, { prompt: 'create' });
 	}
 
-	async #go(input: string, options: { prompt?: 'create' }) {
+	/**
+	 * Go to the person's server to let the site post to Bluesky for them, as
+	 * well as everything signing in already allows, and come back to where
+	 * they were. Their server shows them what is being asked.
+	 */
+	allowPosting() {
+		const who = this.handle ?? this.did;
+		if (!who) return;
+		asking(true);
+		return this.#go(who, { scope: POST_SCOPE });
+	}
+
+	/** The server refused a post: this sign-in may not post after all. */
+	cannotPost() {
+		this.posting = 'no';
+	}
+
+	async #go(input: string, options: { prompt?: 'create'; scope?: string }) {
 		if (!input || this.busy) return;
 		if (!this.mode) {
 			this.error = 'Signing in works on the site’s own address.';
@@ -259,11 +325,12 @@ class Account {
 		try {
 			const client = await this.#load();
 			await client.signIn(input, {
-				...options,
-				scope: SCOPE,
+				...(options.prompt ? { prompt: options.prompt } : {}),
+				scope: options.scope ?? SCOPE,
 				state: location.pathname + location.search
 			});
 		} catch (e) {
+			asking(false);
 			// Back from the sign-in page with the browser's back button: nothing went wrong.
 			if (e instanceof Error && e.message === 'User navigated back') return;
 			console.warn('Sign-in', e);
