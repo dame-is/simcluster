@@ -7,7 +7,7 @@ The Map room (`/map`) draws the simcluster as a social graph: every account a do
 The map, its data and its analysis were built for the Social graph explorer on aturi.to and ported from there:
 
 - Source: `github.com/atpota-to/aturi`, branch `testing`, commit `ef585dd`.
-- Licence of the ported code: GPL-3.0-or-later, copyright dame. Each ported file says so in a header comment, with the path it came from.
+- Licence of the ported code: MIT in this repository (see `LICENSE`), copyright dame. In aturi the same code is GPL-3.0-or-later. Each ported file says so in a header comment, with the path it came from.
 
 The library code is the original's with only formatting changed. The interface was rewritten from React to Svelte 5 with the same behaviour and wording, and restyled with this site's tokens and shared classes.
 

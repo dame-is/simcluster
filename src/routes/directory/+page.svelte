@@ -5,11 +5,11 @@
 	import RoomShell from '#lib/ui/RoomShell.svelte';
 
 	const room = roomById('directory')!;
-	const ready = loadDirectory();
 </script>
 
+<!-- The list is read once the room lets you in (loadDirectory keeps it for the visit). -->
 <RoomShell {room}>
-	{#await ready}
+	{#await loadDirectory()}
 		<p class="muted">Reading the list…</p>
 	{:then directory}
 		<DirectoryList {directory} />

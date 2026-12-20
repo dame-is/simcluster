@@ -1,7 +1,7 @@
 <!--
   Ported from aturi.to (atpota-to/aturi, `testing` at ef585dd,
   src/components/explore/network/NetworkBlocksSide.tsx). Copyright (C) dame.
-  GPL-3.0-or-later.
+  MIT here (see LICENSE); GPL-3.0-or-later in aturi.
 
   One account on the blocks layer: who blocks it, who it blocks, and the
   blocks that come through a list.

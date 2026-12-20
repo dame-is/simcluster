@@ -1,6 +1,6 @@
 <!--
   Ported from aturi.to (atpota-to/aturi, `testing` at ef585dd, NetworkSide.tsx).
-  Copyright (C) dame. GPL-3.0-or-later.
+  Copyright (C) dame. MIT here (see LICENSE); GPL-3.0-or-later in aturi.
 
   The graph as a whole, before an account is picked: its communities, its
   kinds, and its most linked accounts, every one of them a button.

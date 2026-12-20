@@ -1,7 +1,7 @@
 <!--
   Ported from aturi.to (atpota-to/aturi, `testing` at ef585dd,
   src/components/explore/network/NetworkSide.tsx). Copyright (C) dame.
-  GPL-3.0-or-later.
+  MIT here (see LICENSE); GPL-3.0-or-later in aturi.
 
   Beside the map: the graph as a whole until an account is picked, then
   that account and its links, then, with a second account picked, what

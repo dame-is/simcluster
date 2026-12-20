@@ -7,96 +7,46 @@
  * cells, and the cells are drawn. And colour means something: the interface
  * itself is ink on paper, and colour is kept for rooms and people.
  *
- * The tokens below are the whole look. `:root` holds the light values and
- * `[data-theme='dark']` the dark ones; which applies is decided before the
+ * Colour is in src/palettes.css, which this file brings in: a few palettes,
+ * each a small set of inks on a tinted paper, each tuned for light and for
+ * dark. That file is written by scripts/build-palettes.mjs, so a colour is
+ * changed there. Which palette and shade a page wears is decided before the
  * first paint (src/app.html) and follows the system unless the visitor has
- * chosen (src/lib/theme.svelte.ts). To change the site's colours or type,
- * change the tokens here and nothing else.
+ * chosen (src/lib/theme.svelte.ts).
+ *
+ * What the colour tokens are for:
+ *
+ *   --bg-*, --surface-subtle    paper: the page, panels on it, what is raised
+ *   --text-*                    ink: body text down to the faintest label,
+ *                               and --text-accent for links and the focus ring
+ *   --fill-primary              the one filled button: ink, not a colour
+ *   --border-*, --edge          rules, and how thick the ones round boxes are
+ *   --accent-soft*              something switched on: a pressed toggle
+ *   --danger*                   something that deletes
+ *   --status-live, --go         something that is on; the reaction game's go
+ *   --room-*, --on-room-*       each room's ink, and what is written on it
+ *   --tile-mix, --name-mix…     how much of a room's ink is in its tile
+ *   --data-1…4, --on-data-*     the inks for drawings: the map's communities
+ *                               and people's discs. --data-muted is the grey
+ *                               for whatever a drawing treats as background.
+ *   --grid-*                    the drawn grid
+ *
+ * Everything else that sets the look (the grid's size, the type, corners,
+ * motion) is below and is the same in every palette.
  */
 
+@import './palettes.css';
 @import '@fontsource-variable/archivo/wdth.css';
 @import '@fontsource-variable/martian-mono/wdth.css';
 
-/* ─── Light: graph paper. Cool white, blue rules, ink for the interface, bright rooms. ─── */
-
 :root {
-	/* Paper and ink */
-	--bg-primary: #f4f6fa;
-	--bg-secondary: #e8ecf3;
-	--bg-tertiary: #dbe1eb;
-	--bg-elevated: #ffffff;
-	--surface-subtle: #eef1f7;
-
-	--text-primary: #0f1320;
-	--text-secondary: #384052;
-	--text-tertiary: #596274;
-	--text-faint: #8b93a3;
-	--text-accent: #1d4fd8;
-
-	/* The one filled button: ink, not a colour. */
-	--fill-primary: #0f1320;
-	--fill-primary-hover: #2b3247;
-	--text-on-accent: #ffffff;
-
-	--border-subtle: rgba(15, 19, 32, 0.12);
-	--border-medium: rgba(15, 19, 32, 0.22);
-	--border-strong: rgba(15, 19, 32, 0.4);
-	--edge: 1px;
-
-	/* Something switched on: a pressed toggle, the row that is open. */
-	--accent-soft: #e3eafc;
-	--accent-soft-fg: #1d4fd8;
-	--accent-soft-border: #b9c9f5;
-
-	--danger: #c2331f;
-	--danger-soft: rgba(194, 51, 31, 0.1);
-	--danger-border: rgba(194, 51, 31, 0.32);
-	--text-on-danger: #ffffff;
-	--status-live: #0b7d45;
-	--go: #0f8a52;
-
-	/* The rooms */
-	--room-chat: #6a3fd4;
-	--room-forum: #d2431a;
-	--room-map: #1d5fe0;
-	--room-lab: #a86500;
-	--room-arcade: #0b7d45;
-	--room-icebreakers: #bf2676;
-	--room-directory: #0a7a86;
-	/* Text on a room's or a person's colour. */
-	--on-room: #ffffff;
-	--on-disc: #ffffff;
-
-	/* A room on the floor: how much of its colour is in its fill, its edge and its name. */
-	--tile-mix: 11%;
-	--tile-edge-mix: 68%;
-	--tile-edge-base: var(--bg-primary);
-	--name-mix: 55%;
-
-	/* The colours for drawings: people's discs, and the map's communities and lines. */
-	--g-mutual: #1d5fe0;
-	--g-following: #d2431a;
-	--g-follower: #0b7d45;
-	--g-second: #6a3fd4;
-	--g-further: #6b7385;
-	--g-pin-1: #a86500;
-	--g-pin-2: #0a7c8c;
-	--g-pin-3: #bf2676;
-	--g-pin-4: #3d4a66;
-
 	/* The grid. Everything is laid out in units of --u; a cell is five of them. */
 	--u: 8px;
 	--cell: 40px;
-	--grid-line: rgba(29, 79, 216, 0.09);
-	--grid-line-strong: rgba(29, 79, 216, 0.2);
-	/* The same lines as three numbers, for where their strength is worked out (the floor). */
-	--grid-rgb: 29, 79, 216;
-	--grid-alpha: 0.09;
 
 	--radius-card: 4px;
 	--radius-control: 3px;
 	--radius-pill: 3px;
-	--shadow-pop: 0 12px 32px rgba(15, 19, 32, 0.16);
 
 	/*
 	 * Type: one family for reading, a wide heavy cut of it for names, and a
@@ -119,76 +69,6 @@
 	--motion-quick: 180ms;
 	--motion-panel: 240ms;
 	--ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
-
-	color-scheme: light;
-}
-
-/* ─── Dark: the same paper at night. Blue rules on a blue-black ground, rooms lit. ─── */
-
-[data-theme='dark'] {
-	--bg-primary: #0b0e15;
-	--bg-secondary: #121722;
-	--bg-tertiary: #1c2332;
-	--bg-elevated: #131824;
-	--surface-subtle: #0f131c;
-
-	--text-primary: #e9edf5;
-	--text-secondary: #bcc4d3;
-	--text-tertiary: #8f98aa;
-	--text-faint: #626b7d;
-	--text-accent: #8fb2ff;
-
-	--fill-primary: #e9edf5;
-	--fill-primary-hover: #ffffff;
-	--text-on-accent: #0b0e15;
-
-	--border-subtle: rgba(233, 237, 245, 0.1);
-	--border-medium: rgba(233, 237, 245, 0.18);
-	--border-strong: rgba(233, 237, 245, 0.36);
-
-	--accent-soft: rgba(110, 160, 255, 0.16);
-	--accent-soft-fg: #b6ccff;
-	--accent-soft-border: rgba(110, 160, 255, 0.42);
-
-	--danger: #ff7b6b;
-	--danger-soft: rgba(255, 123, 107, 0.14);
-	--danger-border: rgba(255, 123, 107, 0.42);
-	--text-on-danger: #1a0906;
-	--status-live: #52d394;
-	--go: #14a060;
-
-	--room-chat: #a48aff;
-	--room-forum: #ff7d55;
-	--room-map: #6aa5ff;
-	--room-lab: #f0b84a;
-	--room-arcade: #52d394;
-	--room-icebreakers: #f585c2;
-	--room-directory: #45cfdc;
-	--on-room: #0b0e15;
-	--on-disc: #0b0e15;
-
-	--tile-mix: 14%;
-	--tile-edge-mix: 58%;
-	--name-mix: 78%;
-
-	--g-mutual: #6aa5ff;
-	--g-following: #ff7d55;
-	--g-follower: #52d394;
-	--g-second: #a48aff;
-	--g-further: #7d8596;
-	--g-pin-1: #f0b84a;
-	--g-pin-2: #45cfdc;
-	--g-pin-3: #f585c2;
-	--g-pin-4: #bcc4d3;
-
-	--grid-line: rgba(110, 160, 255, 0.07);
-	--grid-line-strong: rgba(110, 160, 255, 0.15);
-	--grid-rgb: 110, 160, 255;
-	--grid-alpha: 0.07;
-
-	--shadow-pop: 0 14px 40px rgba(0, 0, 0, 0.55);
-
-	color-scheme: dark;
 }
 
 /* On a phone the header is two rows: the name, then the rooms. */

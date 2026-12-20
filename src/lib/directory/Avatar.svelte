@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { colorFor, initials } from '#lib/data/text.ts';
+	import { inkColor, inkFor, initials, onInk } from '#lib/data/text.ts';
 	import { thumb } from './profiles.svelte.ts';
 
 	/**
@@ -17,9 +17,10 @@
 	// A picture that fails to load falls back to the disc.
 	let broken = $state<string>();
 	const url = $derived(small ? thumb(src) : src);
+	const ink = $derived(inkFor(did));
 </script>
 
-<span class="avatar" style:--size="{size}px" style:--tint={colorFor(did)}>
+<span class="avatar" style:--size="{size}px" style:--tint={inkColor(ink)} style:--on={onInk(ink)}>
 	{#if url && broken !== url}
 		<img
 			src={url}
@@ -45,7 +46,7 @@
 		overflow: hidden;
 		font-size: calc(var(--size) * 0.3);
 		font-weight: 700;
-		color: var(--on-disc);
+		color: var(--on);
 		background: var(--tint);
 		border-radius: 50%;
 	}

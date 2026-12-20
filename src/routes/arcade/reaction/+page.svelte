@@ -94,9 +94,9 @@
 				<span role="status">
 					{#if phase === 'idle'}
 						<strong>Press to start</strong>
-						<span>When this turns green, press as fast as you can.</span>
+						<span>When this lights up, press as fast as you can.</span>
 					{:else if phase === 'waiting'}
-						<strong>Wait for green</strong>
+						<strong>Wait for it</strong>
 					{:else if phase === 'go'}
 						<strong>Press!</strong>
 					{:else if phase === 'early'}
@@ -213,7 +213,7 @@
 	}
 
 	.pad[data-phase='go'] strong {
-		color: #ffffff;
+		color: var(--on-go);
 	}
 
 	.pad[data-phase='early'] {

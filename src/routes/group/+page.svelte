@@ -6,7 +6,7 @@
 	import { nameOf } from '#lib/atproto/names.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
-	import { colorFor, count, initials, timeAgo } from '#lib/data/text.ts';
+	import { count, initials, inkColor, inkFor, onInk, timeAgo } from '#lib/data/text.ts';
 	import { GROUP_URL, REPO_URL, SITE_NAME, SITE_LINE } from '#lib/site.ts';
 	import SignIn from '#lib/ui/SignIn.svelte';
 
@@ -247,7 +247,12 @@
 				<ul class="members">
 					{#each members as member (member.did)}
 						<li>
-							<span class="disc" style:--c={colorFor(member.did)} aria-hidden="true">
+							<span
+								class="disc"
+								style:--c={inkColor(inkFor(member.did))}
+								style:--on={onInk(inkFor(member.did))}
+								aria-hidden="true"
+							>
 								{initials(nameOf(member.did))}
 							</span>
 							<span class="who">
@@ -363,7 +368,7 @@
 		height: 30px;
 		font-size: 0.75rem;
 		font-weight: 700;
-		color: var(--on-disc);
+		color: var(--on);
 		background: var(--c);
 		border-radius: 50%;
 	}

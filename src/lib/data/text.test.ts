@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { cleanText, colorFor, count, hostOf, initials, safeUrl, timeAgo } from './text.ts';
+import {
+	cleanText,
+	inkFor,
+	inkColor,
+	INKS,
+	onInk,
+	count,
+	hostOf,
+	initials,
+	safeUrl,
+	timeAgo
+} from './text.ts';
 
 describe('cleanText', () => {
 	it('normalises line ends and drops runs of blank lines', () => {
@@ -58,10 +69,18 @@ describe('initials', () => {
 	});
 });
 
-describe('colorFor', () => {
-	it('gives the same colour for the same id', () => {
-		expect(colorFor('abc')).toBe(colorFor('abc'));
-		expect(colorFor('abc')).toMatch(/^var\(--g-/);
+describe('inkFor', () => {
+	it('gives the same ink for the same id, from 1 to INKS', () => {
+		expect(inkFor('abc')).toBe(inkFor('abc'));
+		for (const id of ['', 'a', 'abc', 'did:plc:xyz', 'moss']) {
+			expect(inkFor(id)).toBeGreaterThanOrEqual(1);
+			expect(inkFor(id)).toBeLessThanOrEqual(INKS);
+		}
+	});
+
+	it('names the ink and what is written on it as palette tokens', () => {
+		expect(inkColor(2)).toBe('var(--data-2)');
+		expect(onInk(2)).toBe('var(--on-data-2)');
 	});
 });
 

@@ -1,7 +1,7 @@
 <!--
   Ported from aturi.to (atpota-to/aturi, `testing` at ef585dd, FindBox in
   src/components/explore/network/NetworkView.tsx). Copyright (C) dame.
-  GPL-3.0-or-later.
+  MIT here (see LICENSE); GPL-3.0-or-later in aturi.
 
   Find an account by its handle: the matches drop down under the field,
   most linked first, and the map fades everything else back as you type.

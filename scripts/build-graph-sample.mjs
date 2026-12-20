@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /*
  * Ported from aturi.to (github.com/atpota-to/aturi, branch `testing` at ef585dd,
- * scripts/build-graph-sample.mjs). Copyright (C) dame. GPL-3.0-or-later.
+ * scripts/build-graph-sample.mjs). Copyright (C) dame. MIT here (see LICENSE); GPL-3.0-or-later in aturi.
  */
 /**
  * Builds the social graph explorer's built-in sample

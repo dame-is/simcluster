@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /*
  * Ported from aturi.to (github.com/atpota-to/aturi, branch `testing` at ef585dd,
- * scripts/gather-graph-blocks.mjs). Copyright (C) dame. GPL-3.0-or-later.
+ * scripts/gather-graph-blocks.mjs). Copyright (C) dame. MIT here (see LICENSE); GPL-3.0-or-later in aturi.
  */
 /**
  * Adds the blocks layer to a graph file the social graph explorer reads

@@ -1,7 +1,7 @@
 <!--
   Ported from aturi.to (atpota-to/aturi, `testing` at ef585dd,
   src/components/explore/network/NetworkBlocksSide.tsx). Copyright (C) dame.
-  GPL-3.0-or-later.
+  MIT here (see LICENSE); GPL-3.0-or-later in aturi.
 
   Beside the map while it shows blocks: what MapSide is for links, for who
   blocks whom. The whole of it until an account is picked (who is blocked

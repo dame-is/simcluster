@@ -11,7 +11,7 @@
 import { nameOf as accountName } from '#lib/atproto/names.svelte.ts';
 import type { RoomId } from '#lib/rooms.ts';
 import { store } from './store.svelte.ts';
-import { colorFor } from './text.ts';
+import { inkFor } from './text.ts';
 
 /** Where a person is: in a room, or on the floor between them. */
 export type Place = RoomId | 'floor';
@@ -21,8 +21,8 @@ export type Person = {
 	key: string;
 	name: string;
 	place: Place;
-	/** The colour of their disc. */
-	color: string;
+	/** Which of the palette's inks their disc is: 1 to INKS (text.ts). */
+	ink: number;
 	you: boolean;
 };
 
@@ -44,7 +44,7 @@ class Presence {
 		const me = store.me;
 		if (!me) return [];
 		const out: Person[] = [
-			{ key: 'you', name: me.name, place: this.place, color: colorFor(me.id), you: true }
+			{ key: 'you', name: me.name, place: this.place, ink: inkFor(me.id), you: true }
 		];
 		for (const here of store.shared?.here ?? []) {
 			// Their own presence is this tab's, or another of theirs that is a moment behind.
@@ -53,7 +53,7 @@ class Presence {
 				key: `did:${here.did}`,
 				name: accountName(here.did),
 				place: here.place,
-				color: colorFor(here.did),
+				ink: inkFor(here.did),
 				you: false
 			});
 		}
