@@ -7,14 +7,20 @@
 
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { account } from '#lib/atproto/account.svelte.ts';
+	import ClientLink from '#lib/clients/ClientLink.svelte';
+	import OpenIn from '#lib/clients/OpenIn.svelte';
 	import { count, hostOf, safeUrl } from '#lib/data/text.ts';
 	import { crownsOf, holdsRecord, reigns } from '#lib/landmarks/crowns.svelte.ts';
 	import { fmt, shortDate } from '#lib/landmarks/format.ts';
 	import { loadPeople } from '#lib/landmarks/live.ts';
 	import type { Landmarked, PeopleFile } from '#lib/landmarks/people.ts';
+	import BlockButton from '#lib/relations/BlockButton.svelte';
+	import FollowButton from '#lib/relations/FollowButton.svelte';
+	import RelationLine from '#lib/relations/RelationLine.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import { longDate } from './load.ts';
-	import { blueskyUrl, mutualsOf, type Directory, type Member } from './members.ts';
+	import { mutualsOf, type Directory, type Member } from './members.ts';
 	import {
 		asksForPrivacy,
 		profiles,
@@ -27,7 +33,8 @@
 	/**
 	 * One account's page: its card, with what the graph file says about it,
 	 * beside who they are on Bluesky, read live, and what the Landmarks know
-	 * of them, and then their mutuals here.
+	 * of them, and then their mutuals here. Someone signed in also sees how
+	 * they and the account stand with each other, and can follow or block it.
 	 *
 	 * What the graph file says is there as soon as the page is. Bluesky's
 	 * side (the name and the picture on the card, the bio and the counts
@@ -53,6 +60,12 @@
 			.map((link) => ({ url: safeUrl(link.url), title: link.title?.trim() }))
 			.filter((link): link is { url: string; title: string | undefined } => !!link.url)
 	);
+
+	/** A page here for someone the person knows in common with this account, if they have one. */
+	const pageOf = (did: string) => {
+		const other = directory.members.find((m) => m.did === did);
+		return other ? resolve('/directory/[account]', { account: other.slug }) : undefined;
+	};
 
 	// What the Landmarks know of them: Top Chicken crowns (read live), pieces in the museum and BiskBot builds.
 	const chicken = $derived(crownsOf(member.did));
@@ -146,8 +159,9 @@
 					</p>
 				{:else if asksForPrivacy(raw)}
 					<p class="muted">
-						This account asks apps not to show its profile to people who are signed out, and nobody
-						signs in here, so only its handle is shown.
+						This account asks apps not to show its profile to people who are signed out, and
+						profiles here are read the way a signed-out visitor sees them, so only its handle is
+						shown.
 					</p>
 				{:else}
 					{#if profile?.description?.trim()}
@@ -175,13 +189,15 @@
 			</div>
 		</Skeleton>
 
+		<div class="mine">
+			<RelationLine did={member.did} hrefFor={pageOf} />
+		</div>
+
 		<div class="out">
-			<a class="btn" data-kind="primary" href={blueskyUrl(member)} rel="noopener noreferrer">
-				Open on Bluesky
-				<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-					<path d="M6 3h7v7M13 3 4 12" fill="none" stroke="currentColor" stroke-width="1.6" />
-				</svg>
-			</a>
+			<FollowButton did={member.did} handle={member.handle} small={false} />
+			<BlockButton did={member.did} handle={member.handle} small={false} />
+			<!-- The filled button is Follow, for someone who can; for anyone else it is this. -->
+			<OpenIn did={member.did} primary={account.status !== 'in' || account.did === member.did} />
 			<a class="btn" href={resolve(`/map?split=2&account=${encodeURIComponent(member.slug)}`)}>
 				Find on the map
 			</a>
@@ -279,10 +295,10 @@
 
 	<p class="small muted source">
 		Drawn from the graph read on {longDate(directory.gathered)}. The label is the labeler
-		<a href="https://bsky.app/profile/mods.ver.ooo" rel="noopener noreferrer">mods.ver.ooo</a>’s.
-		The number is the account’s place in the saved list: the simcluster label first, then
-		simfriends, each in the order of an identifier that is in effect random. It is a serial, not a
-		rank, and it can change when the list is next read. The communities are the ones the
+		<ClientLink href="https://bsky.app/profile/mods.ver.ooo">mods.ver.ooo</ClientLink>’s. The number
+		is the account’s place in the saved list: the simcluster label first, then simfriends, each in
+		the order of an identifier that is in effect random. It is a serial, not a rank, and it can
+		change when the list is next read. The communities are the ones the
 		<a href={resolve('/map?split=2')}>map</a> finds from who is mutuals with whom. The finer ones are
 		less settled, and the map says how firm each is.
 	</p>
@@ -371,6 +387,13 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--u);
+		align-items: center;
+	}
+
+	/* Nothing to say for someone signed out, so no gap for it either. */
+	.mine:has(> :global(:empty)),
+	.mine:empty {
+		display: none;
 	}
 
 	.links {

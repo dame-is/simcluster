@@ -1,4 +1,6 @@
-/** Small helpers for writing the Landmarks' numbers and dates, in the site's en-US forms. */
+/** Small helpers for writing the Landmarks' numbers and dates, in the site's en-US forms, and their links. */
+
+import { client } from '#lib/clients/client.svelte.ts';
 
 export const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 
@@ -36,10 +38,15 @@ export function ordinal(n: number): string {
 	return `${n}${suffix}`;
 }
 
-/** Bluesky's web address for an account. */
-export const profileLink = (did: string) => `https://bsky.app/profile/${did}`;
+/** An account's web address, in the app the visitor reads Bluesky with (bsky.app until they pick another). */
+export const profileLink = (actor: string) => client.link(`https://bsky.app/profile/${actor}`);
 
-/** Bluesky's web address for a record: a post, a feed or a list. Null for anything else. */
+/**
+ * A record's web address: a post in the app the visitor reads Bluesky with,
+ * a feed, a list or a starter pack on bsky.app, since the other apps have no
+ * address for those that can be worked out (#lib/clients). Null for anything
+ * else.
+ */
 export function recordLink(uri: string): string | null {
 	const m = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/.exec(uri);
 	if (!m) return null;
@@ -51,7 +58,9 @@ export function recordLink(uri: string): string | null {
 		'app.bsky.graph.starterpack': 'starter-pack'
 	}[collection];
 	if (!kind) return null;
-	return kind === 'starter-pack'
-		? `https://bsky.app/starter-pack/${did}/${rkey}`
-		: `https://bsky.app/profile/${did}/${kind}/${rkey}`;
+	return client.link(
+		kind === 'starter-pack'
+			? `https://bsky.app/starter-pack/${did}/${rkey}`
+			: `https://bsky.app/profile/${did}/${kind}/${rkey}`
+	);
 }

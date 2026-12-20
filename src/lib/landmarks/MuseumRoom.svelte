@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { client } from '#lib/clients/client.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { clock } from '#lib/data/clock.svelte.ts';
@@ -160,7 +161,7 @@
 	};
 	const wingName = (n: number) => (n === 1 ? 'The first thread' : 'Thread 2.0');
 	const threadLink = (n: number) =>
-		`https://bsky.app/profile/${file.curator}/post/${wingOf(n).root}`;
+		client.link(`https://bsky.app/profile/${file.curator}/post/${wingOf(n).root}`);
 
 	const galleryIndex = $derived(gallery ? halls.indexOf(gallery) : -1);
 	const galleryTitle = (g: Gallery) => `${monthName(g.month)}, wing ${g.wing}`;

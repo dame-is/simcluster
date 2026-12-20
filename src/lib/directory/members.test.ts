@@ -82,6 +82,26 @@ describe('buildDirectory', () => {
 		expect(filterMembers(directory.members, filter, nameOf)).toEqual([ada]);
 	});
 
+	it('filters by how the signed-in person stands with each account', () => {
+		const all = { query: '', tier: 'all', community: '', order: 'name' } as const;
+		const follow = 'at://did:plc:me/app.bsky.graph.follow/1';
+		const back = 'at://did:plc:x/app.bsky.graph.follow/2';
+		const relationOf = (m: { did: string }) =>
+			({
+				'did:plc:a': { following: follow, followedBy: back },
+				'did:plc:b': { following: follow },
+				'did:plc:c': { followedBy: back }
+			})[m.did];
+		const by = (f: 'following' | 'followers' | 'mutual' | 'notFollowing') =>
+			filterMembers(directory.members, { ...all, follow: f }, undefined, relationOf);
+		expect(by('following')).toEqual([ada, bo]);
+		expect(by('followers')).toEqual([ada, cy]);
+		expect(by('mutual')).toEqual([ada]);
+		// Di's account has not been read yet, so only the list of everyone keeps it.
+		expect(by('notFollowing')).toEqual([cy]);
+		expect(filterMembers(directory.members, all, undefined, relationOf)).toHaveLength(4);
+	});
+
 	it('names each page by handle, or by DID where the handle is shared or invalid', () => {
 		expect(directory.members.map((m) => m.slug)).toEqual([
 			'ada.example',

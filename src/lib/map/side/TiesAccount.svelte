@@ -23,6 +23,9 @@
 	import Section from '#lib/map/side/Section.svelte';
 	import Way from '#lib/map/side/Way.svelte';
 	import Who from '#lib/map/side/Who.svelte';
+	import Relation from '#lib/relations/Relation.svelte';
+	import ClientChooser from '#lib/clients/ClientChooser.svelte';
+	import OpenInLink from '#lib/clients/OpenInLink.svelte';
 	import {
 		communityName,
 		SHORT,
@@ -49,8 +52,17 @@
 		onLocate
 	}: TiesSideProps = $props();
 
+	// Names the list of apps the "Open in" link opens.
+	const uid = $props.id();
+
 	const node = $derived(sample.nodes[view.ids[selected]]);
-	const slug = $derived(slugsFor(sample.nodes)[view.ids[selected]]);
+	const slugs = $derived(slugsFor(sample.nodes));
+	const slug = $derived(slugs[view.ids[selected]]);
+	// Someone the signed-in person knows in common with this account, if they are in the graph too.
+	const pageOf = (did: string) => {
+		const at = sample.nodes.findIndex((n) => n.did === did);
+		return at < 0 ? undefined : resolve('/directory/[account]', { account: slugs[at] });
+	};
 	$effect(() => wantProfiles([node.did]));
 	const members = $derived(clusterMembers(view));
 	const words = $derived(tieWords(layer));
@@ -110,6 +122,7 @@
 		<Icon name="x" size={16} />
 	</button>
 	<Who did={node.did} handle={node.handle} />
+	<Relation did={node.did} handle={node.handle} hrefFor={pageOf} />
 	<dl class="nx-facts">
 		<Fact k="{cap(words.did)} by" v="{fmt(got.size)} of {fmt(view.ids.length - 1)} here" />
 		<Fact k={words.gave} v={unread ? 'Not read' : `${fmt(gave.size)} here`} />
@@ -135,13 +148,15 @@
 			to {day(s.since)}.
 		</p>
 	{/each}
-	<p class="nx-links">
+	<div class="nx-links">
 		<button type="button" onclick={() => onLocate(selected)}>
 			<Icon name="locate" size={13} /> Find on the map
 		</button>
 		<a href={resolve('/directory/[account]', { account: slug })}>Their page here</a>
 		<a href={repoUrl(node.did)}>Their repo</a>
-	</p>
+		<OpenInLink did={node.did} chooser="{uid}-apps" />
+	</div>
+	<ClientChooser id="{uid}-apps" />
 
 	{#if reached.size > 0 && view.clusters.length > 1}
 		<Section title="Where the accounts they {words.verb} are">

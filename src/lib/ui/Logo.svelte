@@ -154,17 +154,14 @@
 			};
 		});
 
-	// Going to another room is a moment too: the mark does one of its things soon after.
 	if (mark && !only) {
+		// Going to another room is a moment too: the mark does one of its things soon after.
 		afterNavigate(({ type }) => {
 			if (type !== 'enter') mark.nudge();
 		});
+		// Whatever the page is waiting for, the mark waits with it.
+		$effect(() => mark.wait(waiting));
 	}
-
-	// Whatever the page is waiting for, the mark waits with it.
-	$effect(() => {
-		if (!only) mark?.wait(waiting);
-	});
 </script>
 
 <svg

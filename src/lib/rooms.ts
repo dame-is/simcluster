@@ -4,10 +4,11 @@
  * A room's place is a rectangle on the floor's grid, in cells: every room is
  * the same shape and they differ only in size. There are two arrangements.
  * The wide one gives the rooms sizes of their own. The tall one is for a
- * phone: the chat across the top, the hall, then six more two abreast and
- * three cells high, then the whiteboard and Landmarks across the bottom, so
- * the whole floor fits a phone's screen at a size that can be read and
- * pressed without zooming first. Add a room here and it shows up on the
+ * phone: the feed and the chat across the top, the hall, then six more two
+ * abreast and three cells high, then the whiteboard and Landmarks across the
+ * bottom, so the whole floor fits a phone's screen at a size that can be read
+ * and pressed without zooming first. On the wide floor the feed and
+ * Landmarks stand at either end, full height. Add a room here and it shows up on the
  * floor and in the bar's list of places; it still needs its page under
  * src/routes/.
  *
@@ -18,6 +19,7 @@
 
 export type RoomId =
 	| 'chat'
+	| 'feed'
 	| 'forum'
 	| 'lab'
 	| 'arcade'
@@ -41,7 +43,7 @@ export type Room = {
 	/** The room's colour, and the colour of what is written on it: tokens every palette sets (src/palettes.css). */
 	color: string;
 	on: string;
-	/** Whether what people do here is kept in the group's rooms space (the Map and Directory read public files instead). */
+	/** Whether what people do here is kept in the group’s rooms space (the Feed, Map, Directory and Landmarks read public data instead). */
 	keeps: boolean;
 	wide: Cells;
 	tall: Cells;
@@ -57,8 +59,21 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-chat)',
 		on: 'var(--on-room-chat)',
 		keeps: true,
-		wide: { x: 1, y: 1, w: 9, h: 7 },
-		tall: { x: 1, y: 1, w: 10, h: 3 }
+		wide: { x: 8, y: 1, w: 9, h: 7 },
+		tall: { x: 7, y: 1, w: 4, h: 3 }
+	},
+	{
+		id: 'feed',
+		name: 'Feed',
+		path: '/feed',
+		blurb:
+			'What the simcluster is posting on Bluesky, as it is posted. Sign in to like, repost and reply from here.',
+		doing: 'scrolling',
+		color: 'var(--room-feed)',
+		on: 'var(--on-room-feed)',
+		keeps: false,
+		wide: { x: 1, y: 1, w: 6, h: 15 },
+		tall: { x: 1, y: 1, w: 5, h: 3 }
 	},
 	{
 		id: 'forum',
@@ -69,7 +84,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-forum)',
 		on: 'var(--on-room-forum)',
 		keeps: true,
-		wide: { x: 11, y: 1, w: 6, h: 8 },
+		wide: { x: 18, y: 1, w: 6, h: 8 },
 		tall: { x: 1, y: 6, w: 5, h: 3 }
 	},
 	{
@@ -81,7 +96,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-map)',
 		on: 'var(--on-room-map)',
 		keeps: false,
-		wide: { x: 18, y: 1, w: 9, h: 9 },
+		wide: { x: 25, y: 1, w: 9, h: 9 },
 		tall: { x: 7, y: 6, w: 4, h: 3 }
 	},
 	{
@@ -94,7 +109,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-lab)',
 		on: 'var(--on-room-lab)',
 		keeps: true,
-		wide: { x: 18, y: 12, w: 4, h: 4 },
+		wide: { x: 25, y: 12, w: 4, h: 4 },
 		tall: { x: 1, y: 10, w: 5, h: 3 }
 	},
 	{
@@ -106,7 +121,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-arcade)',
 		on: 'var(--on-room-arcade)',
 		keeps: true,
-		wide: { x: 1, y: 10, w: 4, h: 6 },
+		wide: { x: 8, y: 10, w: 4, h: 6 },
 		tall: { x: 7, y: 10, w: 4, h: 3 }
 	},
 	{
@@ -118,7 +133,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-icebreakers)',
 		on: 'var(--on-room-icebreakers)',
 		keeps: true,
-		wide: { x: 6, y: 10, w: 4, h: 6 },
+		wide: { x: 13, y: 10, w: 4, h: 6 },
 		tall: { x: 1, y: 14, w: 5, h: 3 }
 	},
 	{
@@ -130,7 +145,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-directory)',
 		on: 'var(--on-room-directory)',
 		keeps: false,
-		wide: { x: 23, y: 12, w: 4, h: 4 },
+		wide: { x: 30, y: 12, w: 4, h: 4 },
 		tall: { x: 7, y: 14, w: 4, h: 3 }
 	},
 	{
@@ -142,7 +157,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-whiteboard)',
 		on: 'var(--on-room-whiteboard)',
 		keeps: true,
-		wide: { x: 11, y: 10, w: 6, h: 6 },
+		wide: { x: 18, y: 10, w: 6, h: 6 },
 		tall: { x: 1, y: 18, w: 10, h: 3 }
 	},
 	{
@@ -155,7 +170,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-landmarks)',
 		on: 'var(--on-room-landmarks)',
 		keeps: false,
-		wide: { x: 28, y: 1, w: 6, h: 15 },
+		wide: { x: 35, y: 1, w: 6, h: 15 },
 		tall: { x: 1, y: 22, w: 10, h: 4 }
 	}
 ];
@@ -235,15 +250,21 @@ export function subroomForPath(pathname: string): Subroom | null {
 }
 
 /**
- * Rooms anyone may go into, signed in or not: the Map, the Directory and
- * Landmarks. What they show is built from public Bluesky data (static/graph/
- * and static/landmarks/, and what Bluesky and the projects publish), not
- * from the group's rooms space, so there is nothing in them to keep from
- * visitors. Every other room is for members, and the group's host enforces
- * that by letting nobody else read the space their writing is kept in.
- * Listing a room that keeps writing here does nothing.
+ * Rooms anyone may go into, signed in or not: the Feed, the Map, the
+ * Directory and Landmarks. What they show is built from public Bluesky data
+ * (static/graph/ and static/landmarks/, the posts the Directory's accounts
+ * are making, and what Bluesky and the projects publish), not from the
+ * group's rooms space, so there is nothing in them to keep from visitors.
+ * Every other room is for members, and the group's host enforces that by
+ * letting nobody else read the space their writing is kept in. Listing a
+ * room that keeps writing here does nothing.
  */
-export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>(['map', 'directory', 'landmarks']);
+export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>([
+	'feed',
+	'map',
+	'directory',
+	'landmarks'
+]);
 
 /**
  * The floor for each arrangement: its size in cells, a clear cell all round
@@ -252,11 +273,11 @@ export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>(['map', 'director
  */
 export const FLOOR: Record<'wide' | 'tall', { cols: number; rows: number; halls: Cells[] }> = {
 	wide: {
-		cols: 35,
+		cols: 42,
 		rows: 17,
 		halls: [
-			{ x: 1, y: 8, w: 9, h: 2 },
-			{ x: 18, y: 10, w: 9, h: 2 }
+			{ x: 8, y: 8, w: 9, h: 2 },
+			{ x: 25, y: 10, w: 9, h: 2 }
 		]
 	},
 	tall: { cols: 12, rows: 27, halls: [{ x: 1, y: 4, w: 10, h: 2 }] }

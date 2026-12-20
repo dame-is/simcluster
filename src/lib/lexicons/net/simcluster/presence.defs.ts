@@ -16,6 +16,7 @@ type Main = {
 	place:
 		| 'floor'
 		| 'chat'
+		| 'feed'
 		| 'forum'
 		| 'map'
 		| 'lab'
@@ -40,6 +41,7 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 			knownValues: [
 				'floor',
 				'chat',
+				'feed',
 				'forum',
 				'map',
 				'lab',
