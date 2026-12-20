@@ -180,8 +180,9 @@
 		class="menu"
 		popover
 		bind:this={menu}
-		ontoggle={(event) => {
-			if ((event as ToggleEvent).newState === 'closed') confirming = false;
+		onbeforetoggle={(event) => {
+			// Asked afresh each time it opens. Not as it closes: it would change its words while it rolled up.
+			if ((event as ToggleEvent).newState === 'open') confirming = false;
 		}}
 	>
 		{#if confirming && account.posting === 'no'}
@@ -328,8 +329,43 @@
 		}
 	}
 
+	/*
+	 * It unrolls downward from the button, as the site's other menus do, and
+	 * rolls back up, quicker, when it is put away. What is cut away while it
+	 * rolls is set out a little past its edges, so its shadow is not cut too.
+	 */
+	.menu {
+		transition:
+			overlay var(--motion-quick) allow-discrete,
+			display var(--motion-quick) allow-discrete;
+		animation: menu-shut var(--motion-quick) var(--ease-exit) both;
+	}
+
 	.menu:popover-open {
 		display: grid;
+		animation: menu-open var(--motion-panel) var(--ease-soft);
+	}
+
+	@keyframes menu-open {
+		from {
+			clip-path: inset(-24px -24px 100% -24px);
+		}
+
+		to {
+			clip-path: inset(-24px);
+		}
+	}
+
+	@keyframes menu-shut {
+		from {
+			clip-path: inset(-24px);
+			opacity: 1;
+		}
+
+		to {
+			clip-path: inset(-24px -24px 100% -24px);
+			opacity: 0.3;
+		}
 	}
 
 	.menu a,

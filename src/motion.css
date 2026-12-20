@@ -274,9 +274,18 @@ html[data-travel='shallower']::view-transition-new(root) {
 /*
  * A dialog that comes down a little way into its place while the veil comes
  * up behind it, and goes back up, quicker, when it is closed: the sheet a
- * phone writes a new thread in, the box a post is written in. A browser that
- * cannot keep a closed dialog drawn until it has gone opens and closes it at
- * once, as before.
+ * phone writes a new thread in, the box a post is written in, the box that
+ * asks someone signed out to sign in, the notes on how signing in works and
+ * on what the Map is drawn from, the box that says where someone stands with
+ * the group. Every modal dialog on the site is one of these, or moves its
+ * own way (the welcome, src/lib/ui/Welcome.svelte).
+ *
+ * Its veil and its box are drawn for a moment after it is closed, so what is
+ * in it has to stay that long too: a dialog that empties when it closes keeps
+ * what it showed with `kept` (src/lib/ui/kept.svelte.ts).
+ *
+ * A browser that cannot keep a closed dialog drawn until it has gone opens
+ * and closes it at once, as before.
  */
 dialog.drop {
 	opacity: 0;
