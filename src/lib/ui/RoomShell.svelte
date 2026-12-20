@@ -3,26 +3,21 @@
 	import { resolve } from '$app/paths';
 	import { gate } from '#lib/atproto/access.svelte.ts';
 	import { presence } from '#lib/data/presence.svelte.ts';
-	import { seek } from '#lib/floor/seek.svelte.ts';
-	import { count } from '#lib/data/text.ts';
-	import PresencePop from '#lib/settings/PresencePop.svelte';
+	import HereNow from '#lib/floor/HereNow.svelte';
 	import { subColor, subOn, type Room, type Subroom } from '#lib/rooms.ts';
 	import { SITE_NAME } from '#lib/site.ts';
-	import Disc from './Disc.svelte';
 	import { here as placeHere } from './here.svelte.ts';
 	import Locked from './Locked.svelte';
-	import { moved, pop } from './motion.ts';
-	import Roll from './Roll.svelte';
 	import RoomNotice from './RoomNotice.svelte';
 	import Skeleton from './Skeleton.svelte';
 	import { travelling } from './travel.ts';
 
 	/**
-	 * A room's page: the room's name in its colour, who is in it (your own
-	 * disc among them opens who sees where you are), and the room itself on
-	 * ruled paper. The sheet's width is a whole number of cells and
-	 * the paper's lines start at its left edge, so anything laid out in cells
-	 * sits on the lines. Someone the room does not let in gets its name and
+	 * A room's page: the room's name in its colour, who is in it (their discs
+	 * open who is here by name, the minimap and who sees where you are:
+	 * src/lib/floor/HereNow.svelte), and the room itself on ruled paper. The
+	 * sheet's width is a whole number of cells and the paper's lines start at
+	 * its left edge, so anything laid out in cells sits on the lines. Someone the room does not let in gets its name and
 	 * what would let them in, and nothing of the room.
 	 *
 	 * While the site is still finding out whether to let someone in (picking
@@ -54,9 +49,6 @@
 	 * later (the room's own things, where bones stood) is not set down again.
 	 * Going in and out of something the room holds does not do it at all: the
 	 * room is already there.
-	 *
-	 * Someone who came here from the minimap or the overview to find a person
-	 * sees that person's disc ringed for a moment (src/lib/floor/seek.svelte.ts).
 	 */
 	let {
 		room,
@@ -140,27 +132,8 @@
 				</div>
 				<p class="blurb">{blurb}</p>
 				{#if here.length}
-					<div class="here" title="{count(here.length, 'person', 'people')} here now">
-						<!-- The discs part for someone who comes in, and close up behind someone who leaves. -->
-						{#each here.slice(0, 6) as person (person.key)}
-							<span
-								class="one"
-								data-sought={seek.did === person.did || undefined}
-								animate:moved
-								in:pop={{ delay: 60 }}
-								out:pop
-							>
-								{#if person.you}
-									<PresencePop><Disc {person} size={26} /></PresencePop>
-								{:else}
-									<Disc {person} size={26} />
-								{/if}
-							</span>
-						{/each}
-						{#if here.length > 6}
-							<span class="more">+<Roll value={here.length - 6} /></span>
-						{/if}
-						<span class="sr-only">{count(here.length, 'person', 'people')} here now</span>
+					<div class="here">
+						<HereNow {here} name={room.name} />
 					</div>
 				{/if}
 			</header>
@@ -395,43 +368,6 @@
 		grid-column: 3;
 		display: flex;
 		align-items: center;
-		gap: 4px;
-	}
-
-	.one {
-		display: inline-flex;
-		border-radius: 50%;
-	}
-
-	/* The one who was looked for: ringed in the room's ink, with a ripple going out from it a few times. */
-	.one[data-sought] {
-		box-shadow:
-			0 0 0 2px var(--bg-primary),
-			0 0 0 4px var(--room);
-		animation: sought 1s var(--ease-soft) 3;
-	}
-
-	@keyframes sought {
-		from {
-			box-shadow:
-				0 0 0 2px var(--bg-primary),
-				0 0 0 4px var(--room),
-				0 0 0 4px color-mix(in srgb, var(--room) 60%, transparent);
-		}
-
-		to {
-			box-shadow:
-				0 0 0 2px var(--bg-primary),
-				0 0 0 4px var(--room),
-				0 0 0 14px transparent;
-		}
-	}
-
-	.more {
-		margin-left: 2px;
-		font-size: 0.8rem;
-		font-weight: 700;
-		color: var(--text-secondary);
 	}
 
 	/* A room's page in the room's colour: what is switched on in it is the room's. */
