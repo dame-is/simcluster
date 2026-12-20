@@ -365,7 +365,8 @@ begin
 		set cursor_us = greatest(cursor_us, p_cursor),
 			seen_us = greatest(seen_us, p_seen, p_cursor),
 			live_since = least(live_since, earliest),
-			heartbeat_at = now();
+			heartbeat_at = now()
+		where id;
 	end if;
 
 	return stored;
@@ -397,6 +398,7 @@ as $$
 		tracked = coalesce(p_tracked, tracked),
 		started_at = case when p_started then now() else started_at end,
 		heartbeat_at = now()
+	where id
 	returning *;
 $$;
 
@@ -558,7 +560,8 @@ begin
 
 	update simcluster.status
 	set labels_cursor = coalesce(p_cursor, labels_cursor),
-		labels_read_at = now();
+		labels_read_at = now()
+	where id;
 
 	return jsonb_build_object(
 		'added', added,
@@ -657,7 +660,7 @@ returns void
 language sql
 set search_path = ''
 as $$
-	update simcluster.status set graph_read_at = p_at;
+	update simcluster.status set graph_read_at = p_at where id;
 $$;
 
 -- Accounts outside the cluster that many members follow, from the daily
@@ -1013,7 +1016,7 @@ begin
 		and ((subject is null and gone_at < now() - interval '2 days') or gone_at < now() - interval '30 days');
 	get diagnostics graph_gone = row_count;
 
-	update simcluster.status set pruned_at = now();
+	update simcluster.status set pruned_at = now() where id;
 	return jsonb_build_object('events', events_gone, 'graph', graph_gone);
 end;
 $$;
@@ -1042,6 +1045,7 @@ declare
 begin
 	update simcluster.status
 	set seen_us = greatest(seen_us, p_seen), heartbeat_at = p_now
+	where id
 	returning * into s;
 
 	if s.seen_us is null or s.live_since is null then
@@ -1066,7 +1070,7 @@ begin
 			perform simcluster.sample_activity(mark);
 			sampled := sampled + 1;
 		end if;
-		update simcluster.status set sampled_through = mark;
+		update simcluster.status set sampled_through = mark where id;
 		mark := mark + interval '5 minutes';
 	end loop;
 
@@ -1080,7 +1084,7 @@ begin
 	d := first_day;
 	while d is not null and d < (caught at time zone 'UTC')::date and rolled < 3 loop
 		perform simcluster.rollup_day(d);
-		update simcluster.status set rolled_through = d;
+		update simcluster.status set rolled_through = d where id;
 		rolled := rolled + 1;
 		d := d + 1;
 	end loop;
@@ -1090,7 +1094,7 @@ begin
 		and (s.closeness_through is null or s.closeness_through < (caught at time zone 'UTC')::date) then
 		d := (caught at time zone 'UTC')::date;
 		snapped := simcluster.snapshot_closeness(d);
-		update simcluster.status set closeness_through = d;
+		update simcluster.status set closeness_through = d where id;
 	end if;
 
 	-- Old events, hourly.
