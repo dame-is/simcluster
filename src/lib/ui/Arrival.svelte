@@ -3,7 +3,14 @@
 	import { resolve } from '$app/paths';
 	import { access } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
-	import { arrivalFor, seenKey, worthTelling } from '#lib/atproto/arrival.ts';
+	import {
+		arrivalFor,
+		owedWelcome,
+		seenKey,
+		WELCOME_OWED_UNTIL,
+		welcomedKey,
+		worthTelling
+	} from '#lib/atproto/arrival.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { timeAgo } from '#lib/data/text.ts';
@@ -27,6 +34,9 @@
 	 * fill the window, their badge is handed to them there, and they are
 	 * asked in (src/lib/ui/Welcome.svelte). That happens wherever they joined
 	 * from: this screen, a locked room, the Group page.
+	 *
+	 * Someone who joined before there was a welcome has it the next time they
+	 * are here, once in each browser, until WELCOME_OWED_UNTIL.
 	 */
 
 	const uid = $props.id();
@@ -70,7 +80,7 @@
 			invites: group.invites,
 			policy: group.face?.joinPolicy,
 			tier: listed === undefined ? undefined : (listed?.tier ?? null),
-			joined: group.joined
+			joined: group.welcome !== null
 		})
 	);
 	const welcoming = $derived(showing && now.kind === 'joined');
@@ -137,6 +147,25 @@
 		});
 	});
 
+	// A member who has not had the welcome in this browser: find out when they joined, and whether they are owed it.
+	let askedFor: string | null = null;
+	$effect(() => {
+		const did = account.did;
+		const settled = access().kind === 'member' && !!group.standing?.confirmed;
+		untrack(() => {
+			if (!did || !settled || group.welcome || askedFor === did) return;
+			askedFor = did;
+			if (Date.now() >= Date.parse(WELCOME_OWED_UNTIL) || readSeen().includes(welcomedKey(did)))
+				return;
+			void group.loadConfirmedAt().then((at) => {
+				if (account.did !== did || group.welcome) return;
+				if (owedWelcome(at, Date.now())) group.welcome = 'late';
+				// They joined since, and had it then, in whichever browser that was: it is not looked up here again.
+				else markSeen(welcomedKey(did));
+			});
+		});
+	});
+
 	// Before the welcome takes the box's place, note where the box stands in the window.
 	let was: string | null = null;
 	$effect.pre(() => {
@@ -162,8 +191,9 @@
 		if (shownKey) markSeen(shownKey);
 		shownKey = null;
 		showing = false;
-		// They have been welcomed: it is not told twice.
-		group.joined = false;
+		// They have been welcomed: it is not told twice, now or on another visit in this browser.
+		if (group.welcome && account.did) markSeen(welcomedKey(account.did));
+		group.welcome = null;
 		from = null;
 	}
 
@@ -189,7 +219,15 @@
 	}}
 >
 	{#if welcoming}
-		<Welcome bind:this={welcome} titleId="{uid}-title" {groupName} {from} onenter={close} />
+		<Welcome
+			bind:this={welcome}
+			titleId="{uid}-title"
+			{groupName}
+			late={group.welcome === 'late'}
+			since={group.confirmedAt ?? null}
+			{from}
+			onenter={close}
+		/>
 	{:else if showing}
 		<div class="body" data-kind={now.kind}>
 			<div class="faces" aria-hidden="true">
