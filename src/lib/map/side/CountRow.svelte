@@ -12,6 +12,7 @@
 		label,
 		hint,
 		count,
+		value,
 		of,
 		fill,
 		note,
@@ -22,6 +23,8 @@
 		label: string;
 		hint?: string;
 		count: number;
+		/** What to show for the count, where it is not a plain number. */
+		value?: string;
 		/** What a full bar stands for. */
 		of: number;
 		/** The bar's length as a share of full, where it measures something other than `count` of `of`. */
@@ -43,7 +46,7 @@
 			{label}
 			{#if hint}<small> {hint}</small>{/if}
 		</span>
-		<span class="mono nx-row-n">{fmt(count)}</span>
+		<span class="mono nx-row-n">{value ?? fmt(count)}</span>
 	</span>
 	<span class="nx-row-bar" aria-hidden="true">
 		<span style:width="{width}%" style:background={swatch}></span>
