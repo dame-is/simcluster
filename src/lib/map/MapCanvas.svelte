@@ -48,8 +48,13 @@
 	export type MapTip = { title: string; lines: string[]; hint?: string };
 	/** An arrow from one community to another: how wide, 0 to 1, and what it says when pointed at. */
 	export type MapArrow = { from: number; to: number; strength: number; title: string };
-	/** An interaction heard a moment ago, from one account to another, in a colour. */
-	export type MapMark = { key: number; from: number; to: number; color: string };
+	/**
+	 * An interaction from one account to another, in a colour. Without a
+	 * strength it draws itself in and fades on its own (the live layer); with
+	 * one, from 0 to 1, it stands at that strength and is redrawn as it
+	 * changes (the replay).
+	 */
+	export type MapMark = { key: number; from: number; to: number; color: string; strength?: number };
 
 	/** How far out and in the map goes, as multiples of the zoom that fits it. */
 	const MIN_ZOOM = 0.6;
@@ -539,7 +544,8 @@
 					x: bx,
 					y: by,
 					r: view.r[m.to] * dot + 2.5 * px,
-					color: m.color
+					color: m.color,
+					strength: m.strength
 				}
 			];
 		})
@@ -734,7 +740,12 @@
 				{#if markArcs.length}
 					<g class="nx-marks" aria-hidden="true">
 						{#each markArcs as mark (mark.key)}
-							<g class="nx-mark" style:--nx-mark-color={mark.color}>
+							<g
+								class="nx-mark"
+								data-still={mark.strength === undefined ? undefined : ''}
+								style:--nx-mark-color={mark.color}
+								style:opacity={mark.strength}
+							>
 								<path d={mark.d} pathLength="1" class="nx-mark-edge" />
 								<path d={mark.d} pathLength="1" class="nx-mark-line" />
 								<circle cx={mark.x} cy={mark.y} r={mark.r} class="nx-mark-end" />

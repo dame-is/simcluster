@@ -8,7 +8,8 @@
  *
  * What is being looked at (the view, the layer, how finely its communities
  * are split, the account picked, the account it is compared with, the day
- * on the day layer, and the kind of interaction on the day and live layers)
+ * on the day layer, the moment on the replay, and the kind of interaction
+ * on the day, live and replay layers)
  * is in the query string, so a link reopens it, and a change replaces the
  * address rather than adding an entry: Back leaves the room in one step
  * however much was explored.
@@ -32,8 +33,9 @@ let intended: string | null = null;
 /**
  * `split` is how many times the communities are split again: '' (the
  * file's own), '1' or '2'. `day` (YYYY-MM-DD, UTC) belongs to the day
- * layer. `kind` (`likes`, `blocks`…, or '' for every kind) belongs to the
- * day layer and the live layer, which never offers `blocks`.
+ * layer. `at` (`2026-12-19T14:05Z`, UTC) is the replay's playhead. `kind`
+ * (`likes`, `blocks`…, or '' for every kind) belongs to the day layer, and
+ * to the live and replay layers, which never offer `blocks`.
  */
 export type GraphQuery = {
 	view: string;
@@ -43,6 +45,7 @@ export type GraphQuery = {
 	with: string;
 	day: string;
 	kind: string;
+	at: string;
 };
 export const GRAPH_QUERY_KEYS = [
 	'view',
@@ -51,7 +54,8 @@ export const GRAPH_QUERY_KEYS = [
 	'account',
 	'with',
 	'day',
-	'kind'
+	'kind',
+	'at'
 ] as const;
 
 export const isGraphHash = (hash: string) => hash === HASH;
@@ -67,7 +71,8 @@ export function readGraphQuery(url: {
 		account: get('account'),
 		with: get('with'),
 		day: get('day'),
-		kind: get('kind')
+		kind: get('kind'),
+		at: get('at')
 	};
 }
 

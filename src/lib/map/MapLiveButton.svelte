@@ -2,8 +2,8 @@
   The live layer's place in the map's header: a short button saying it is
   live, with how many members are active now, in place of the line that
   says what other layers draw. It opens a small box with where the
-  listening stands, the pulse and whether it is stale, a way to pause, and
-  a way back to the mutuals.
+  listening stands, the pulse and whether it is stale, a way to pause, the
+  way to the replay of the past week, and a way back to the mutuals.
 
   The box is a popover (the site's header opens its own the same way), so
   Escape or a press anywhere else puts it away.
@@ -23,6 +23,7 @@
 		gapped,
 		heard,
 		onPause,
+		onReplay,
 		onLeave
 	}: {
 		/** The box's id, unique on the page. */
@@ -37,6 +38,8 @@
 		/** How many interactions between accounts on the map have been heard. */
 		heard: number;
 		onPause: (on: boolean) => void;
+		/** Go to the replay of the past week. */
+		onReplay: () => void;
 		onLeave: () => void;
 	} = $props();
 
@@ -120,6 +123,9 @@
 	<div class="nx-live-actions">
 		<button type="button" class="btn" data-size="small" onclick={() => onPause(!paused)}>
 			{paused ? 'Resume' : 'Pause'}
+		</button>
+		<button type="button" class="btn" data-size="small" onclick={onReplay}>
+			Replay the past week
 		</button>
 		<button type="button" class="btn" data-size="small" onclick={onLeave}>Leave live</button>
 	</div>
