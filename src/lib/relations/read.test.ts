@@ -12,7 +12,8 @@ import {
 	readViewer,
 	recordOf,
 	relationWords,
-	sayGraph
+	sayGraph,
+	standingWord
 } from './read.ts';
 
 const ME = 'did:plc:me';
@@ -169,6 +170,17 @@ describe('blocked', () => {
 		expect(blocked({ following: 'x', followedBy: 'y' })).toBe(false);
 		expect(blocked({ blockedByList: 'x' })).toBe(true);
 		expect(blocked(undefined)).toBe(false);
+	});
+});
+
+describe('standingWord', () => {
+	it('names a block before a follow back, and says nothing of their own follow', () => {
+		expect(standingWord({ followedBy: follow(THEM) })).toBe('Follows you');
+		expect(standingWord({ following: follow(ME) })).toBeNull();
+		expect(standingWord({ blocking: block(ME), followedBy: follow(THEM) })).toBe('Blocked');
+		expect(standingWord({ blockingByList: 'x' })).toBe('Blocked');
+		expect(standingWord({ blockedBy: block(THEM), followedBy: follow(THEM) })).toBe('Blocks you');
+		expect(standingWord(undefined)).toBeNull();
 	});
 });
 

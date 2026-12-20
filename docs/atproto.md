@@ -134,6 +134,8 @@ Joining, cancelling and leaving use the spec's own methods (`org.atgrp.requestJo
 
 Membership has two sides. The group writes a membership record, which is what grants roles. The member writes a confirmation (`org.atgrp.confirmation`, key `self`) into their own repo in the group's members space. The site writes the confirmation when someone is admitted, offers a button to write it if the group added them without one, and deletes it when they leave.
 
+A member's browser reads the member list once a visit (`group.loadMembers`, with `listMembers`), for the names in the rooms. The Directory uses the same list to put a seal on the accounts that have joined and to filter by it, so only a member sees those. Whether the host lists someone who was admitted but hasn't written their confirmation yet is the host's to decide; the site shows whoever `listMembers` returns.
+
 Running the group (admitting, inviting, roles, rules, moderation) is not in the site. It stays in Canopy's console.
 
 ### Who gets in first
