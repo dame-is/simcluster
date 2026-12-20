@@ -18,6 +18,12 @@ export type Presence = 'shown' | 'hidden';
 
 export type Prefs = {
 	presence?: Presence;
+	/**
+	 * With `presence` hidden, when it stops being hidden, as an ISO date.
+	 * Missing: hidden until they choose otherwise. In a change, null takes
+	 * it away.
+	 */
+	presenceUntil?: string | null;
 	theme?: ThemeChoice;
 	palette?: PaletteId;
 	/**
@@ -36,6 +42,7 @@ export type Prefs = {
 
 export const PREF_KEYS = [
 	'presence',
+	'presenceUntil',
 	'theme',
 	'palette',
 	'blueskyClient',
@@ -67,6 +74,7 @@ export function prefsOf(value: unknown): Prefs {
 	const v = value as Record<string, unknown>;
 	const out: Prefs = {};
 	if (isPresence(v.presence)) out.presence = v.presence;
+	if (isDate(v.presenceUntil)) out.presenceUntil = v.presenceUntil;
 	if (isTheme(v.theme)) out.theme = v.theme;
 	if (isPalette(v.palette)) out.palette = v.palette;
 	if (isChoice(v.blueskyClient)) out.blueskyClient = v.blueskyClient;
@@ -86,6 +94,18 @@ export function merge(under: Prefs, over: Prefs): Prefs {
 	const seen = later(under.notificationsSeen, over.notificationsSeen);
 	if (seen !== undefined) out.notificationsSeen = seen;
 	return out;
+}
+
+/**
+ * Whether someone is hidden at `now`: they chose Hidden, and the time they
+ * chose it for, if they chose one, has not run out.
+ */
+export function hiddenAt(
+	presence: Presence | undefined,
+	until: number | null | undefined,
+	now: number
+): boolean {
+	return presence === 'hidden' && (until == null || now < until);
 }
 
 export const isEmpty = (prefs: Prefs) => PREF_KEYS.every((key) => prefs[key] === undefined);

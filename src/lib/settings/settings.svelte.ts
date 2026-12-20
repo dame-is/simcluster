@@ -17,16 +17,26 @@
  * that keeps something from others, so it is handled with more care: until
  * the account has been read, or this browser remembers the answer for that
  * account, the rooms are told nothing, and say nothing about where this
- * person is (`known`).
+ * person is (`known`). Hidden can be for a while (`presenceUntil`), after
+ * which they are shown again without anyone pressing anything.
  */
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';
 import type { SettingsSpace } from '#lib/atproto/settings-space.ts';
 import { spaceFailure } from '#lib/atproto/xrpc.ts';
 import { client } from '#lib/clients/client.svelte.ts';
+import { clock } from '#lib/data/clock.svelte.ts';
 import { seen } from '#lib/notifications/seen.svelte.ts';
 import { theme } from '#lib/theme.svelte.ts';
-import { isEmpty, merge, PREF_KEYS, prefsOf, type Presence, type Prefs } from './prefs.ts';
+import {
+	hiddenAt,
+	isEmpty,
+	merge,
+	PREF_KEYS,
+	prefsOf,
+	type Presence,
+	type Prefs
+} from './prefs.ts';
 
 /**
  * Where the choices are kept. `local`: in this browser only (signed out).
@@ -44,29 +54,41 @@ const SAVE_WAIT_MS = 600;
 /** How long after a failed read it is tried again, while the page is open. */
 const RETRY_MS = 30_000;
 
-/** The presence choice this browser last knew for an account, so a reload need not wait to know it. */
+/**
+ * The presence choice this browser last knew for an account, so a reload
+ * need not wait to know it: `shown`, `hidden`, or `hidden until` and a date.
+ */
 const PRESENCE_KEY = 'simcluster:presence:';
+const UNTIL = 'hidden until ';
 
-function keptPresence(did: string): Presence | null {
+type Kept = { presence: Presence; until: number | null };
+
+function keptPresence(did: string): Kept | null {
 	try {
 		const value = localStorage.getItem(PRESENCE_KEY + did);
-		return value === 'shown' || value === 'hidden' ? value : null;
+		if (value === 'shown' || value === 'hidden') return { presence: value, until: null };
+		const until = value?.startsWith(UNTIL) ? Date.parse(value.slice(UNTIL.length)) : NaN;
+		return Number.isFinite(until) ? { presence: 'hidden', until } : null;
 	} catch {
 		return null;
 	}
 }
 
-function keepPresence(did: string, presence: Presence) {
+function keepPresence(did: string, { presence, until }: Kept) {
 	try {
-		localStorage.setItem(PRESENCE_KEY + did, presence);
+		const value =
+			presence === 'hidden' && until !== null ? UNTIL + new Date(until).toISOString() : presence;
+		localStorage.setItem(PRESENCE_KEY + did, value);
 	} catch {
 		// It is still known for this visit.
 	}
 }
 
 class Settings {
-	/** Whether other members see which room this person is in. */
+	/** Whether other members see which room this person is in, as chosen. `hidden` says whether that holds now. */
 	presence = $state<Presence>('shown');
+	/** With `presence` hidden, when that runs out: null for hidden until they choose otherwise. */
+	presenceUntil = $state<number | null>(null);
 	/** Whether `presence` is known for the account signed in: false while it is still being found out. */
 	known = $state(true);
 	/** Where the choices are kept, and how that is going. */
@@ -90,6 +112,24 @@ class Settings {
 		if (typeof window === 'undefined') return;
 		window.addEventListener('focus', this.#wake);
 		document.addEventListener('visibilitychange', this.#wake);
+	}
+
+	/** Whether this person is hidden now. It turns false by itself when the time they hid for is up. */
+	get hidden(): boolean {
+		return hiddenAt(this.presence, this.presenceUntil, clock.now);
+	}
+
+	/** Hide where this person is, for so many milliseconds, or, given null, until they choose otherwise. */
+	hide(forMs: number | null) {
+		this.set({
+			presence: 'hidden',
+			presenceUntil: forMs === null ? null : new Date(Date.now() + forMs).toISOString()
+		});
+	}
+
+	/** Show where this person is again. */
+	reveal() {
+		this.set({ presence: 'shown', presenceUntil: null });
 	}
 
 	/** Whether the choices are in the person's account, rather than only in this browser. */
@@ -123,12 +163,14 @@ class Settings {
 		seen.use(session?.did ?? null);
 		if (!session) {
 			this.presence = 'shown';
+			this.presenceUntil = null;
 			this.known = true;
 			this.sync = 'local';
 			return;
 		}
 		const kept = keptPresence(session.did);
-		this.presence = kept ?? 'shown';
+		this.presence = kept?.presence ?? 'shown';
+		this.presenceUntil = kept?.until ?? null;
 		this.known = kept !== null;
 		this.sync = 'reading';
 		let loaded: typeof import('#lib/atproto/settings-space.ts');
@@ -159,7 +201,7 @@ class Settings {
 	 */
 	async mayShow(): Promise<boolean> {
 		await this.refresh(FRESH_MS);
-		return this.known && this.presence === 'shown';
+		return this.known && !hiddenAt(this.presence, this.presenceUntil, Date.now());
 	}
 
 	#wake = () => {
@@ -183,8 +225,9 @@ class Settings {
 				}
 				// What was changed here and not yet saved wins over what was read. The
 				// account not naming an app means none is picked (another device may
-				// have taken the pick away), so that is put here too.
-				this.#apply(merge({ blueskyClient: null, ...theirs }, this.#pending));
+				// have taken the pick away), so that is put here too, and the same for
+				// a time to be hidden until.
+				this.#apply(merge({ blueskyClient: null, presenceUntil: null, ...theirs }, this.#pending));
 			}
 			this.known = true;
 			if (!this.#saving) this.sync = 'synced';
@@ -199,11 +242,16 @@ class Settings {
 	/**
 	 * What was chosen in this browser that the account has not chosen at
 	 * all. Presence goes only one way: someone who hid themselves while the
-	 * account could not be reached stays hidden.
+	 * account could not be reached stays hidden, for as long as they chose.
 	 */
 	#unsynced(theirs: Prefs): Prefs {
 		const out: Prefs = {};
-		if (!theirs.presence && this.presence === 'hidden') out.presence = 'hidden';
+		if (!theirs.presence && this.hidden) {
+			out.presence = 'hidden';
+			if (this.presenceUntil !== null) {
+				out.presenceUntil = new Date(this.presenceUntil).toISOString();
+			}
+		}
 		if (!theirs.theme && theme.choice !== 'system') out.theme = theme.choice;
 		if (!theirs.palette && theme.picked) out.palette = theme.picked;
 		if (!theirs.blueskyClient && client.picked) out.blueskyClient = client.picked;
@@ -222,9 +270,14 @@ class Settings {
 			else client.choose(prefs.blueskyClient);
 		}
 		if (prefs.notificationsSeen) seen.advance(Date.parse(prefs.notificationsSeen));
-		if (prefs.presence) {
-			this.presence = prefs.presence;
-			if (this.#session) keepPresence(this.#session.did, prefs.presence);
+		if (prefs.presence || prefs.presenceUntil !== undefined) {
+			if (prefs.presence) this.presence = prefs.presence;
+			if (prefs.presenceUntil !== undefined) {
+				const until = prefs.presenceUntil ? Date.parse(prefs.presenceUntil) : NaN;
+				this.presenceUntil = Number.isFinite(until) ? until : null;
+			}
+			const kept = { presence: this.presence, until: this.presenceUntil };
+			if (this.#session) keepPresence(this.#session.did, kept);
 		}
 	}
 

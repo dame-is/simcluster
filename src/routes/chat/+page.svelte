@@ -4,6 +4,7 @@
 	import { store } from '#lib/data/store.svelte.ts';
 	import type { Message } from '#lib/data/types.ts';
 	import { roomById } from '#lib/rooms.ts';
+	import PresencePop from '#lib/settings/PresencePop.svelte';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fades } from '#lib/ui/fades.ts';
@@ -255,9 +256,17 @@
 				     this list, so its rows are not moved about. -->
 				{#each here as person (person.key)}
 					<li in:fold out:fold>
-						<Disc {person} size={26} />
-						<span>{nameOf(person)}</span>
-						{#if person.you}<span class="pill">you</span>{/if}
+						{#if person.you}
+							<!-- Your own row opens who sees where you are. -->
+							<PresencePop class="mine">
+								<Disc {person} size={26} />
+								<span class="name">{nameOf(person)}</span>
+								<span class="pill">{person.hidden ? 'you, hidden' : 'you'}</span>
+							</PresencePop>
+						{:else}
+							<Disc {person} size={26} />
+							<span class="name">{nameOf(person)}</span>
+						{/if}
 					</li>
 				{/each}
 			</ul>
@@ -382,7 +391,22 @@
 		font-weight: 600;
 	}
 
-	.who li span:nth-child(2) {
+	.who li :global(.mine) {
+		display: flex;
+		flex: 1;
+		align-items: center;
+		gap: 10px;
+		min-width: 0;
+		margin: -4px;
+		padding: 4px;
+		border-radius: var(--radius-control);
+	}
+
+	.who li :global(.mine:hover) {
+		background: var(--bg-secondary);
+	}
+
+	.who li .name {
 		flex: 1;
 		min-width: 0;
 		overflow: hidden;

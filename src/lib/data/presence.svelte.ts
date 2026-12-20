@@ -63,7 +63,7 @@ class Presence {
 				place: this.place,
 				ink: inkFor(me.id),
 				you: true,
-				hidden: settings.presence === 'hidden'
+				hidden: settings.hidden
 			}
 		];
 		for (const here of store.shared?.here ?? []) {

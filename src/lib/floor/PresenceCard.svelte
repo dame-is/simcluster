@@ -9,6 +9,7 @@
 	import { loadDirectory } from '#lib/directory/load.ts';
 	import { profiles } from '#lib/directory/profiles.svelte.ts';
 	import { roomById, type Room } from '#lib/rooms.ts';
+	import PresenceChoice from '#lib/settings/PresenceChoice.svelte';
 
 	/**
 	 * Someone on the floor as an ID card, the way they come up when their disc
@@ -21,6 +22,8 @@
 	 * in the list it reads, or otherwise their profile in the app this
 	 * visitor reads Bluesky with. Whether they are in the list is found out
 	 * the first time a card opens: the list is read then, once a visit.
+	 *
+	 * Your own card also says who sees where you are, and changes it.
 	 */
 	let { person, onroom, close }: { person: Person; onroom: (room: Room) => void; close: Snippet } =
 		$props();
@@ -88,15 +91,12 @@
 	</dl>
 
 	{#if person.you}
-		<p class="note small">
+		<div class="note">
+			<PresenceChoice />
 			{#if person.hidden}
-				Only you see this. You’ve hidden where you are, so other members don’t see you anywhere on
-				Home.
-			{:else}
-				Other members see your disc wherever you are.
+				<p class="small">Only you see your disc. Other members don’t see you anywhere on Home.</p>
 			{/if}
-			<a href={resolve('/settings')}>{person.hidden ? 'Show me again' : 'Hide where I am'}</a>
-		</p>
+		</div>
 	{/if}
 
 	<div class="actions">
@@ -217,7 +217,14 @@
 	}
 
 	.note {
-		padding: 12px 16px 0;
+		display: grid;
+		gap: 10px;
+		margin: 14px 16px 0;
+		padding-top: 12px;
+		border-top: var(--edge) solid var(--border-subtle);
+	}
+
+	.note > p {
 		color: var(--text-secondary);
 	}
 

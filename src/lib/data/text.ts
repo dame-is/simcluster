@@ -59,6 +59,22 @@ export function timeAgo(at: number, now: number): string {
 	});
 }
 
+/** When `at`, still to come, will be, in a few words: "4:12 PM", "tomorrow at 9:30 AM", "Sat, Dec 27 at 4:12 PM". */
+export function timeAhead(at: number, now: number): string {
+	const when = new Date(at);
+	const time = when.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+	const tomorrow = new Date(now);
+	tomorrow.setDate(tomorrow.getDate() + 1);
+	if (when.toDateString() === new Date(now).toDateString()) return time;
+	if (when.toDateString() === tomorrow.toDateString()) return `tomorrow at ${time}`;
+	const day = when.toLocaleDateString(undefined, {
+		weekday: 'short',
+		month: 'short',
+		day: 'numeric'
+	});
+	return `${day} at ${time}`;
+}
+
 /** Up to two letters to stand for a name on a disc. */
 export function initials(name: string): string {
 	const words = name
