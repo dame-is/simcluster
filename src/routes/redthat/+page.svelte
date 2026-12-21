@@ -159,20 +159,10 @@
 
 	const vote = (post: Post) => (direction: Direction | null) => space!.vote(post, direction);
 
-	let sure = $state(false);
-	let gone = $state(false);
-	// Going to another post asks afresh before deleting.
-	$effect(() => {
-		void openId;
-		untrack(() => (sure = gone = false));
-	});
-
+	/** Back to the list first, where the post goes from; if it can't be deleted it comes back, and the list says why. */
 	async function forget(post: Post) {
-		if (!space) return;
-		gone = true;
-		const ok = await space.remove(REDTHAT.collections.post, post.rkey);
-		if (ok) goto(resolve('/redthat'));
-		else gone = false;
+		await goto(resolve('/redthat'));
+		await space?.remove(REDTHAT.collections.post, post.rkey);
 	}
 
 	/** What is written to the post itself and not sent yet. */
@@ -389,9 +379,19 @@
 						</article>
 					{:else}
 						<article class="card post" data-first>
-							<div class="top">
-								<Votes tally={open.tally} what="this post" vote={vote(open)} />
+							<div class="open">
+								<div class="vote">
+									<Votes tally={open.tally} what="this post" vote={vote(open)} />
+								</div>
 								<div class="head">
+									<h2 class="display">{open.title}</h2>
+									<div class="by">
+										<Disc author={open.by} size={26} peek /><Byline
+											by={open.by}
+											at={open.at}
+											both
+										/>
+									</div>
 									{#if open.topics.length}
 										<span class="pills">
 											{#each open.topics as name (name)}<span class="pill" data-topic>
@@ -399,59 +399,24 @@
 												</span>{/each}
 										</span>
 									{/if}
-									<h2 class="display">{open.title}</h2>
-									<div class="by">
-										<Disc author={open.by} size={26} peek /><Byline
-											by={open.by}
-											at={open.at}
-											handle
-										/>
-										<ModMenu
-											class="by-more"
-											collection={REDTHAT.collections.post}
-											id={open.id}
-											uri={open.uri}
-											by={open.by}
-											what="this post"
-											link={linkTo(open.id)}
-										/>
+								</div>
+								<ModMenu
+									class="corner"
+									collection={REDTHAT.collections.post}
+									id={open.id}
+									uri={open.uri}
+									by={open.by}
+									what="this post"
+									link={linkTo(open.id)}
+									remove={open.mine ? () => forget(open) : undefined}
+								/>
+								{#if open.embed || open.text}
+									<div class="said">
+										{@render shared(open)}
+										{#if open.text}<RichText text={open.text} facets={open.facets} />{/if}
 									</div>
-								</div>
+								{/if}
 							</div>
-							{@render shared(open)}
-							{#if open.text}<RichText text={open.text} facets={open.facets} />{/if}
-							{#if open.mine}
-								<div class="row">
-									{#if sure}
-										<button
-											class="btn gone"
-											type="button"
-											disabled={gone}
-											onclick={() => forget(open)}
-										>
-											{gone ? 'Deleting…' : 'Delete it for good'}
-										</button>
-										<button
-											class="btn"
-											data-kind="quiet"
-											type="button"
-											onclick={() => (sure = false)}
-										>
-											Keep it
-										</button>
-									{:else}
-										<button
-											class="btn"
-											data-kind="quiet"
-											data-size="small"
-											type="button"
-											onclick={() => (sure = true)}
-										>
-											Delete
-										</button>
-									{/if}
-								</div>
-							{/if}
 						</article>
 					{/if}
 
@@ -482,31 +447,36 @@
 							</p>
 						{:else}
 							<form onsubmit={comment}>
-								<label class="label" for="redthat-comment">Comment on the post</label>
-								<MentionField
-									id="redthat-comment"
-									rows={4}
-									maxlength={LIMITS.comment}
-									{first}
-									bind:value={() => answer, (v) => open && ui.drafts.set(open.id, v)}
-								/>
+								<div class="words">
+									<label class="label" for="redthat-comment">Comment on the post</label>
+									<MentionField
+										id="redthat-comment"
+										rows={4}
+										maxlength={LIMITS.comment}
+										{first}
+										bind:value={() => answer, (v) => open && ui.drafts.set(open.id, v)}
+									/>
+								</div>
 								<PicturePicker
 									id="redthat-comment-pics"
 									max={LIMITS.commentPictures}
 									bind:this={picker}
 									bind:chosen={pictures}
-								/>
-								{#if problem}<p class="small bad" role="alert">{problem}</p>{/if}
-								<button
-									class="btn"
-									data-kind="primary"
-									type="submit"
-									disabled={(!answer.trim() && !pictures.length) ||
-										!fits(answer, LIMITS.comment) ||
-										sending}
 								>
-									{sending ? 'Posting…' : 'Post comment'}
-								</button>
+									{#if problem}<p class="small bad" role="alert">{problem}</p>{/if}
+									{#snippet send()}
+										<button
+											class="btn"
+											data-kind="primary"
+											type="submit"
+											disabled={(!answer.trim() && !pictures.length) ||
+												!fits(answer, LIMITS.comment) ||
+												sending}
+										>
+											{sending ? 'Posting…' : 'Post comment'}
+										</button>
+									{/snippet}
+								</PicturePicker>
 							</form>
 						{/if}
 					</div>
@@ -543,12 +513,14 @@
 							</ul>
 						</section>
 					{/if}
-					<p class="small">
-						<a href={resolve('/redthat')}>Every post ({posts.length})</a>
-					</p>
-					<p class="small">
-						<a href={REDTHAT.page} rel="noopener">The community on redth.at</a>
-					</p>
+					<div>
+						<p class="small">
+							<a href={resolve('/redthat')}>Every post ({posts.length})</a>
+						</p>
+						<p class="small">
+							<a href={REDTHAT.page} rel="noopener">The community on redth.at</a>
+						</p>
+					</div>
 				</aside>
 			{/if}
 		</div>
@@ -829,12 +801,6 @@
 		border-radius: var(--radius-control);
 	}
 
-	.gone {
-		color: var(--danger);
-		background: var(--danger-soft);
-		border-color: var(--danger-border);
-	}
-
 	.bad {
 		margin: 0;
 		color: var(--danger);
@@ -849,11 +815,15 @@
 	form {
 		display: grid;
 		gap: 12px;
-		justify-items: start;
 	}
 
-	form > :global(*) {
-		max-width: 100%;
+	.words {
+		display: grid;
+		gap: 6px;
+	}
+
+	.words .label {
+		margin: 0;
 	}
 
 	.thread {
@@ -878,14 +848,36 @@
 		border-style: dashed;
 	}
 
-	.top {
+	/*
+	 * The votes down the side, and beside them the title, who posted it, and then what it says, as
+	 * close under that as anywhere: the votes stand beside all of it, and don't push the words down.
+	 * The "…" has the corner to itself.
+	 */
+	.open {
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr);
-		gap: 16px;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		grid-template-rows: auto 1fr;
+		gap: 14px 16px;
+	}
+
+	.vote {
+		grid-row: 1 / -1;
+	}
+
+	.open :global(.corner) {
+		margin: -6px -10px 0 -6px;
+	}
+
+	.said {
+		display: grid;
+		grid-column: 2 / -1;
+		gap: 12px;
+		align-content: start;
 	}
 
 	.head {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 8px;
 		align-content: start;
 	}
@@ -895,21 +887,11 @@
 		overflow-wrap: anywhere;
 	}
 
-	/* A long handle breaks onto a second line beside the disc, and doesn't go under it. */
+	/* On a phone the handle goes on a second line beside the disc, and doesn't go under it. */
 	.by {
 		display: flex;
 		align-items: center;
 		gap: 10px;
-	}
-
-	.by :global(.by-more) {
-		flex: none;
-		margin-left: auto;
-	}
-
-	/* What the post shares, and its words, line up with its title: past the votes (48px) and the gap. */
-	.post > :global(:not(.top)) {
-		margin-left: 64px;
 	}
 
 	.shared {
@@ -935,6 +917,11 @@
 		justify-content: space-between;
 		gap: 12px;
 		margin-top: 8px;
+	}
+
+	/* The spaces in the mono are drawn in here too. */
+	.replies-head h3 {
+		word-spacing: -0.3em;
 	}
 
 	.replies-head .btn {
@@ -1048,12 +1035,17 @@
 			padding: 14px 14px 16px 12px;
 		}
 
-		.top {
-			gap: 12px;
+		/* A phone gives the words the whole width, under the votes. */
+		.open {
+			column-gap: 12px;
 		}
 
-		.post > :global(:not(.top)) {
-			margin-left: 0;
+		.vote {
+			grid-row: 1;
+		}
+
+		.said {
+			grid-column: 1 / -1;
 		}
 
 		.post h2 {

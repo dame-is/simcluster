@@ -100,7 +100,7 @@
 	const bare = $derived(!hasSubstance({ text, link: web }));
 	const ready = $derived(!!title.trim() && !bare && titleFits && textFits && !linkBad && !busy);
 
-	async function send(event: SubmitEvent) {
+	async function submit(event: SubmitEvent) {
 		event.preventDefault();
 		if (!ready) return;
 		busy = true;
@@ -146,7 +146,7 @@
 	}
 </script>
 
-<form class="post-form" onsubmit={send}>
+<form class="post-form" onsubmit={submit}>
 	<div class="field-row">
 		<label class="label" for="{uid}-title">Title</label>
 		<input
@@ -210,18 +210,20 @@
 		max={LIMITS.postPictures}
 		bind:this={picker}
 		bind:chosen={pictures}
-	/>
-	{#if pictures.length && bare}
-		<p class="small muted">Pictures need a link or some words with them.</p>
-	{:else if pictures.length && web}
-		<p class="small muted">With pictures, the link goes at the top of the words.</p>
-	{/if}
+	>
+		{#if pictures.length && bare}
+			<p class="small muted">Pictures need a link or some words with them.</p>
+		{:else if pictures.length && web}
+			<p class="small muted">With pictures, the link goes at the top of the words.</p>
+		{/if}
+		{#if problem}<p class="small bad" role="alert">{problem}</p>{/if}
 
-	{#if problem}<p class="small bad" role="alert">{problem}</p>{/if}
-
-	<button class="btn" data-kind="primary" type="submit" disabled={!ready}>
-		{busy ? (pictures.length ? 'Uploading…' : 'Posting…') : 'Post'}
-	</button>
+		{#snippet send()}
+			<button class="btn" data-kind="primary" type="submit" disabled={!ready}>
+				{busy ? (pictures.length ? 'Uploading…' : 'Posting…') : 'Post'}
+			</button>
+		{/snippet}
+	</PicturePicker>
 </form>
 
 <style>

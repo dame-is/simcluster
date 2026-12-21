@@ -675,9 +675,9 @@ A member can:
 - post: a title with a link, some words or both, and a topic and pictures if they like. The form asks for the link or the words, since a title alone looks bare in the list; the rule is the site's own, so a post made on redth.at may have neither. A link gets the title and description of the page it goes to, from Cardyb as a Bluesky post's link card does, and the page's title fills the post's if it is empty. A post shares one thing, so with pictures the link goes at the top of the words;
 - vote a post or comment up or down, change the vote, or take it back;
 - comment on a post, with pictures, or answer a comment. Comments nest and fold away as the forum's replies do, the best-liked first at every level;
-- delete their own post or comment.
+- delete their own post or comment, from its "…" menu, which asks once more first.
 
-Posts and comments are signed with handles, as lines in the chat are, rather than the names people go by. The handles come from the group's member list, or from a Bluesky profile the browser already has, so Bluesky isn't asked about anyone.
+In the list, posts are signed with handles, as lines in the chat are, rather than the names people go by. An open post and its comments have both, the name and then the handle. The handles come from the group's member list, or from a Bluesky profile the browser already has, so Bluesky isn't asked about anyone.
 
 A new post or comment is voted up by its author as it is written, since redth.at does that: the first post and the first comment in the space each had one from its author, written the same second.
 
@@ -685,7 +685,7 @@ Pictures are uploaded to the member's own server, and the record in the space po
 
 ### Moderation
 
-As in the rooms and Rainshare: the group labels a record in the space with a `com.atproto.label.record` of its own, `!takedown` or `!hide`, or labels a member's DID to take out everything they wrote. Labels from anyone else are ignored. The "…" menu on a post or comment has Report and, for whoever may hide things, Hide for everyone, which writes the label into the group's repo in this space rather than the rooms. Pinning is for the rooms only. Blocks and mutes work as they do in the forum: a post or comment from someone hidden from the member is a stub.
+As in the rooms and Rainshare: the group labels a record in the space with a `com.atproto.label.record` of its own, `!takedown` or `!hide`, or labels a member's DID to take out everything they wrote. Labels from anyone else are ignored. The "…" menu, in the corner of an open post or comment, has Report and, for whoever may hide things, Hide for everyone, which writes the label into the group's repo in this space rather than the rooms. Pinning is for the rooms only. Blocks and mutes work as they do in the forum: a post or comment from someone hidden from the member is a stub.
 
 ### Not tried yet
 
