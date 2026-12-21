@@ -6,8 +6,8 @@ How signing in, the group and the shared rooms work, and what an admin has to se
 
 - **Sign-in** is atproto OAuth, run entirely in the browser. People sign in with their own handle at their own server. The site has no server of its own and never sees a password.
 - **The group** is `simcluster.net` (`did:plc:abqp36iodrdpajuied3h3spq`), an [Atmosphere Group](https://atmospheregroups.org/spec/) hosted by canopy.site, where its address is `simcluster.canopy.site`. That address was its handle until 20 December 2026. The site names the group by its DID in the scopes, the calls to the host and the spaces' addresses, so the change touched nothing about signing in; the handle is only shown, and used in links to rainshare.dev. The `/group` page shows its profile and rules, and lets a signed-in person accept an invitation, ask to join (if the group allows it), confirm their membership, or leave.
-- **The rooms** (chat, forum, polls, Lab, arcade scores, icebreaker answers and questions, the whiteboard, and presence) are records in one space of the group: `at:space/did:plc:abqp36iodrdpajuied3h3spq/net.simcluster.rooms/self`. Each member's records live in their own repo, on their own server; the group's host decides who can read the space and who is in its writer set.
-- **Only members get into the rooms that keep things.** Signed out, the chat, forum, polls, Lab, arcade, icebreakers and whiteboard show as locked: on Home, in the list of places, and on each room's own page, each with a way to sign in. Signed in but not a member, they point to the group page to join or accept an invitation. A member gets into them once the rooms space exists. The lock is real: the group's host refuses to let anyone but members read the space. There is no demo or practice mode.
+- **The rooms** (chat, forum, polls, arcade scores, icebreaker answers and questions, the whiteboard, and presence) are records in one space of the group: `at:space/did:plc:abqp36iodrdpajuied3h3spq/net.simcluster.rooms/self`. Each member's records live in their own repo, on their own server; the group's host decides who can read the space and who is in its writer set.
+- **Only members get into the rooms that keep things.** Signed out, the chat, forum, polls, arcade, icebreakers and whiteboard show as locked: on Home, in the list of places, and on each room's own page, each with a way to sign in. Signed in but not a member, they point to the group page to join or accept an invitation. A member gets into them once the rooms space exists. The lock is real: the group's host refuses to let anyone but members read the space. There is no demo or practice mode.
 - **Posting to Bluesky.** A signed-in person can write a Bluesky post or thread from the Post button among the site's tools, with pictures, a link card or an embedded post, feed, list or starter pack. The site can also open the composer to reply to a post, quote one, or edit one of the person's own, and it can delete posts. Everything goes into their own account, like a post written in any other app. The permission is a box on the sign-in screen that they can untick; if they do, the composer asks the first time they post. See [Posting to Bluesky](#posting-to-bluesky).
 - **Rainshare** is the group's board on [Rainshare](https://rainshare.dev), in a second space of the group: `at:space/did:plc:abqp36iodrdpajuied3h3spq/dev.rainshare.board/self`. It holds Rainshare's own records, so the same asks show on rainshare.dev to members signed in there with their groups. Only members can read it. See [The Rainshare room](#the-rainshare-room).
 - **redth.at** is the group's community on [redth.at](https://redth.at), in a third space of the group: `at:space/did:plc:abqp36iodrdpajuied3h3spq/at.redth.forum/self`. It holds redth.at's own records, so the same posts show on redth.at to members signed in there. Only members can read it. See [The redth.at room](#the-redthat-room).
@@ -217,8 +217,8 @@ The lexicons are JSON files in `lexicons/net/simcluster/`, and `npm run lexicons
 | `message`    | TID             | A chat line. `channel` names the room whose channel it is in, and is left out for the Chat room's own. `parent` is the URI of a line it replies to.     |
 | `thread`     | TID             | A forum thread.                                                                                                                                         |
 | `reply`      | TID             | A forum reply, a comment on a poll or a reply to an icebreaker answer: `thread` is the thread's, poll's or answer's URI, `parent` any reply it answers. |
-| `experiment` | TID             | A Lab entry with a link.                                                                                                                                |
-| `vote`       | TID             | An upvote; `subject` is the experiment's space record URI. With `emoji`, a reaction to a chat line, thread, reply or icebreaker answer.                 |
+| `experiment` | TID             | A project in the Lab. No longer used.                                                                                                                   |
+| `vote`       | TID             | With `emoji`, a reaction to a chat line, thread, reply or icebreaker answer, which `subject` names. Without one, an upvote in the Lab.                  |
 | `score`      | TID             | An arcade score, an integer: circle in tenths of a percent, numbers in digits, typing in words a minute, else in ms.                                    |
 | `answer`     | the question id | An icebreaker answer. One a question: answering again replaces it. For a member's question, `question` is its URI.                                      |
 | `question`   | TID             | An icebreaker question a member has added to the rotation.                                                                                              |
@@ -243,7 +243,7 @@ There is no live stream of a space to a browser yet. `src/lib/atproto/rooms.svel
 
 It asks every 5 seconds while a channel of chat is on the screen (the Chat room, or a room's chat open over it) or someone is at the whiteboard, every 20 seconds elsewhere, and not at all while the tab is hidden. One member's server being down does not hold up anyone else's records; that repo is tried again next time.
 
-Every record read is checked against its lexicon before it is shown. Lab links are checked again the way the Lab checks a link typed into it, so a member cannot add a `javascript:` link. Dates later than now are shown as now. Scores outside a game's range are dropped. All of this lives in `src/lib/atproto/records.ts`, which makes no requests and has tests.
+Every record read is checked against its lexicon before it is shown. Dates later than now are shown as now. Scores outside a game's range are dropped. All of this lives in `src/lib/atproto/records.ts`, which makes no requests and has tests.
 
 Names and pictures come from each member's own profile record, read from their own server (`src/lib/atproto/faces.ts` and `faces.svelte.ts`). The rooms do not look members up on Bluesky's AppView, because that would tell Bluesky's public API who is in a members-only group. For each member the page is showing, the browser reads their DID document (from `plc.directory`, or from their domain for `did:web`), then `app.bsky.actor.profile` with key `self` from their server with `com.atproto.repo.getRecord`, and shows the picture straight from their server with `com.atproto.sync.getBlob`. So `plc.directory` sees which accounts' documents a member's browser asks for, and each member's server sees that their profile was read, but no one server sees the whole member list being looked up. If the browser already has someone's public Bluesky profile from the Directory or the Map, that is used instead and nothing more is asked.
 
@@ -294,9 +294,9 @@ Members' Bluesky blocks hold in the rooms, both ways, as they do on Bluesky. If 
 - A link to a stub, drawn as a tile in the chat or the forum, is named only as "A hidden line", "A hidden thread", "A hidden reply in …" or "A hidden poll", and typing `#` doesn't offer a thread or poll that is a stub.
 - A line pinned in a channel that is a stub shows as a stub in the pinned strip too. One older than the log is read past the rooms' screening (`peek`), so `Channel.svelte` screens it itself. A stub has no "…" menu: admins and moderators reach reported things from the back room, which reads past the screening.
 
-Lab links, scores, icebreaker answers, strokes and notes by a hidden person are left out, with no stub: a stub on the whiteboard would still show where they drew, and a stub in a list of scores would say nothing. The replies under an answer that is left out go with it. Two things stay, so the rooms add up the same for everyone:
+Scores, icebreaker answers, strokes and notes by a hidden person are left out, with no stub: a stub on the whiteboard would still show where they drew, and a stub in a list of scores would say nothing. The replies under an answer that is left out go with it. Two things stay, so the rooms add up the same for everyone:
 
-- Their votes in polls and the Lab still count, as a like from a blocked account still counts on Bluesky. The names come off what the notifications read, so nobody is told a hidden person voted.
+- Their votes in polls still count, as a like from a blocked account still counts on Bluesky. The names come off what the notifications read, so nobody is told a hidden person voted.
 - Their emoji reactions still count the same way. A reaction names its author only by DID, so `screen` marks it with `veil` instead: the tally's tooltip leaves their name out ("Ada and one other"), and the notifications skip it.
 - A question they added to the icebreakers keeps its place in the rotation, without their name. Taking it out would move every question after it by a day for that one member, who would then be answering a different question from everyone else.
 
@@ -359,7 +359,7 @@ For an account in the Directory's saved list, the card is the one the Directory 
 
 ### Reactions
 
-A reaction is a `vote` record with an `emoji` field, and its `subject` names a chat line, a thread, a reply or an icebreaker answer the way an upvote's names a Lab entry. A vote without `emoji` is an upvote, as before, and the Lab counts only votes whose subject is one of its entries, so a reaction never counts as an upvote here. Reactions went into `vote` rather than a collection of their own because the sign-in names every collection the site writes: a new one would have asked every member to sign in again. The cost is that another app reading `vote` records without knowing the field would take a reaction for an upvote of a chat line or a thread.
+A reaction is a `vote` record with an `emoji` field, and its `subject` names a chat line, a thread, a reply or an icebreaker answer. A vote without `emoji` is an upvote from the Lab, which has closed (see [The Lab, which has closed](#the-lab-which-has-closed)), and the rooms leave it out. Reactions went into `vote` rather than a collection of their own because the sign-in names every collection the site writes: a new one would have asked every member to sign in again. The cost is that another app reading `vote` records without knowing the field would take a reaction for an upvote of a chat line or a thread.
 
 `emoji` holds one emoji, checked against Unicode's list of recommended emoji (`\p{RGI_Emoji}`) when it is written and when it is read (`toEmoji` in `src/lib/talk/reactions.ts`). A record with anything else in the field is left out. A heart written without its variation selector (U+2764 on its own) reads as ❤️, so the two count as one.
 
@@ -369,7 +369,7 @@ The picker's emoji are written out in `src/lib/talk/emoji.ts`, with the words ea
 
 ### Channels
 
-Every room has a channel of chat (`src/lib/talk/channels.ts`). A `message` record names its room in `channel`, one of the room ids (`forum`, `lab` and so on). A line that names none is in the Chat room's own channel, so the lines written before channels existed stayed where they were and no record had to change. A line that names a room this site does not have, from a later version say, is left out rather than shown in the wrong channel. Adding the field changed no collection, so the sign-in asks for nothing new.
+Every room has a channel of chat (`src/lib/talk/channels.ts`). A `message` record names its room in `channel`, one of the room ids (`forum`, `arcade` and so on). A line that names none is in the Chat room's own channel, so the lines written before channels existed stayed where they were and no record had to change. A line that names a room this site does not have, from a later version say, is left out rather than shown in the wrong channel. Adding the field changed no collection, so the sign-in asks for nothing new.
 
 Each channel keeps its newest 400 lines, so a busy channel does not push a quiet one's lines out. Reactions, pins and the "…" menu work on a line in any channel as they did in the chat.
 
@@ -488,6 +488,12 @@ Until 21 December 2026 the replies to an answer were one list, and only the answ
 An answer is kept under its question's id, so changing it rewrites the same record at the same URI. Its replies and reactions stay with it, which means a reply written to the first version sits under the new words. When the answer is gone (hidden by the group, or deleted with another app), its replies, and the reactions on them, are left out.
 
 Each answer has an address of its own, `/icebreakers?q=<question>#answer-…`, which the "…" menu's Copy link gives and the notifications use. The page lands on it as the chat lands on a line, and coming back to the page by going back does not land on it again. Put in the chat or the forum, the address shows as "Ada's answer to …". The question is always in it, even for today's, so the link still reaches the answer once another question is up. A reply under an answer has one too, `/icebreakers?q=<question>#reply-…`, with the same `reply-` anchor as a forum reply. The page opens whatever it is folded under and lands on it, the notifications about a reply use it, and in the chat or the forum it shows as "Bo's reply under Ada's answer to …".
+
+### The Lab, which has closed
+
+The Lab was a room where members listed projects they had made and upvoted each other's. It closed on 21 December 2026, once the redth.at room was there to post them in. `/lab` goes to that room now, and the Map has the Lab's place on Home.
+
+Nothing members wrote was taken away. Its records (`experiment` for a project, `vote` without an `emoji` for an upvote) stay in their accounts, in the rooms space, and the site neither shows them nor writes any more. There were two projects in it on the day it closed, and no lines in its channel of chat. The two collections keep their lexicons, and signing in still asks for `experiment`: taking it out would change what the site asks each server for, and nobody signed in would gain anything. `src/lib/atproto/records.ts` still checks both, so the back room can say what a reported one is.
 
 ### Moderation
 
@@ -905,7 +911,7 @@ Home marks each room with how many things others have added since the member las
 }
 ```
 
-`since` is when the site began keeping track for the person, the earliest of any of their devices. A room with no look of its own counts from then. The chat's count is of lines in every room's channel, since the Chat room holds them all, less any line already read in its own channel (see [Channels](#channels)), so a line read in the chat over the Forum does not come back as new on the Chat room's tile. Only the rooms that can have something new are kept: the chat, the forum, Polls, the Lab, the Arcade, Icebreakers, the whiteboard, Rainshare and Photos. Rainshare and Photos are read only from their own pages, so their counts start once the member has opened them that visit; in Photos the count is of albums, not favourites or comments.
+`since` is when the site began keeping track for the person, the earliest of any of their devices. A room with no look of its own counts from then. The chat's count is of lines in every room's channel, since the Chat room holds them all, less any line already read in its own channel (see [Channels](#channels)), so a line read in the chat over the Forum does not come back as new on the Chat room's tile. Only the rooms that can have something new are kept: the chat, the forum, Polls, the Arcade, Icebreakers, the whiteboard, Rainshare and Photos. Rainshare and Photos are read only from their own pages, so their counts start once the member has opened them that visit; in Photos the count is of albums, not favourites or comments.
 
 - **When it is written.** Not every time a room is marked, which happens whenever something comes in and as the clock ticks. What has changed is sent when the member leaves a room, when the tab is put away (straight off, since the tab may be closing), and every three minutes or so while a room stays open. Each send is a settings save like any other: read, then write.
 - **When another device sees it.** At that device's next read of the settings: when its tab is looked at again more than 15 seconds after the last read, or before it next says where the person is, if its last read is more than 30 seconds old. So a room read on the phone can still show as new on the laptop for a few seconds after the laptop is picked up.
@@ -930,7 +936,7 @@ Over all of them, the pulls can be turned off ("Pointers on Home"), which leaves
   "pulls": false,
   "rooms": [
     { "room": "arcade", "mode": "mute" },
-    { "room": "lab", "mode": "count" }
+    { "room": "polls", "mode": "count" }
   ]
 }
 ```

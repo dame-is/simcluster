@@ -12,7 +12,7 @@ import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { account } from '#lib/atproto/account.svelte.ts';
 import type { SharedRooms, SharedRoomsOptions } from '#lib/atproto/rooms.svelte.ts';
 import { placeNote, type Pt } from '#lib/board/board.ts';
-import { cleanText, safeUrl } from './text.ts';
+import { cleanText } from './text.ts';
 import { isOpen } from './polls.ts';
 import { dayOf, rotation } from './prompts.ts';
 import { MAIN, type ChannelId } from '#lib/talk/channels.ts';
@@ -34,7 +34,6 @@ const EMPTY: Db = Object.freeze({
 	messages: [],
 	threads: [],
 	replies: [],
-	experiments: [],
 	scores: [],
 	answers: [],
 	questions: [],
@@ -239,20 +238,6 @@ class Store {
 		const body = cleanText(rawBody);
 		if (!body || !this.db.polls.some((p) => p.id === poll)) return null;
 		return this.#live()?.comment(poll, body) ?? null;
-	}
-
-	/* ── Lab ── */
-
-	addExperiment(rawTitle: string, rawAbout: string, rawUrl: string): string | null {
-		const title = cleanText(rawTitle, 80).replace(/\n/g, ' ');
-		const about = cleanText(rawAbout, 400);
-		const url = safeUrl(rawUrl);
-		return title && url ? (this.#live()?.addExperiment(title, about, url) ?? null) : null;
-	}
-
-	/** Upvote an experiment, or take the upvote back. */
-	toggleVote(id: string) {
-		this.#live()?.toggleVote(id);
 	}
 
 	/* ── Arcade ── */

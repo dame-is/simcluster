@@ -225,7 +225,7 @@ describe('when each room was looked at', () => {
 			roomsLooked: {
 				rooms: [
 					{ room: 'chat', at: EARLY },
-					{ room: 'lab', at: EARLY }
+					{ room: 'polls', at: EARLY }
 				]
 			}
 		};
@@ -233,7 +233,7 @@ describe('when each room was looked at', () => {
 			roomsLooked: {
 				rooms: [
 					{ room: 'chat', at: LATE },
-					{ room: 'lab', at: EARLY }
+					{ room: 'polls', at: EARLY }
 				]
 			}
 		};

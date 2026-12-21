@@ -72,7 +72,7 @@ Some things have one name on the site and another in the code.
 | Word              | What it is                                                                                        |
 | ----------------- | ------------------------------------------------------------------------------------------------- |
 | Home, the floor   | The canvas of rooms. The page is Home; the code says floor (`src/lib/floor/`, `FLOOR`).           |
-| room              | One of the sixteen on Home, listed in `ROOMS` in `src/lib/rooms.ts`. `OPEN_ROOMS` are for anyone. |
+| room              | One of the fifteen on Home, listed in `ROOMS` in `src/lib/rooms.ts`. `OPEN_ROOMS` are for anyone. |
 | subroom           | A room inside Landmarks (`Subroom` in `rooms.ts`).                                                |
 | redth.at          | The room for the group's community on redth.at. Its id, its address and the code say `redthat`.   |
 | the mark          | The site's logo, which moves (`src/lib/ui/Logo.svelte`, `mark.ts`).                               |
@@ -98,7 +98,7 @@ Some things have one name on the site and another in the code.
 
 **What is written stays written.** Records keep the collection names, field names and stored ids they were written with. Rename none of them; add optional fields instead. When the tour's last thing to try changed from Rainshare to the Forge, its stored id stayed `suggest`, so members who had already done it stayed ticked off.
 
-**Treat every record you read as untrusted.** Any member can write a record by hand. What is read from a space goes through `src/lib/atproto/records.ts`, which checks it against its lexicon, checks links again so a `javascript:` one can't get in, drops arcade scores outside `GAME_RANGE`, and shows dates later than now as now. A new field needs the same care there, with a test.
+**Treat every record you read as untrusted.** Any member can write a record by hand. What is read from a space goes through `src/lib/atproto/records.ts`, which checks it against its lexicon, drops arcade scores outside `GAME_RANGE`, and shows dates later than now as now. A new field needs the same care there, with a test. A link in what someone wrote goes through `safeUrl` (`src/lib/data/text.ts`), so a `javascript:` one can't get in.
 
 **Don't let the members-only rooms give away who the members are.** The rooms read names and pictures from each member's own server, not from Bluesky's AppView, because asking the AppView would tell Bluesky's public API who is in the group (`docs/atproto.md`, "Reading"). Who is around shows to members only. The Map counts blocks by community, never by account. Crossings shows team totals only.
 

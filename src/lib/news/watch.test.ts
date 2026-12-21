@@ -30,15 +30,15 @@ describe('which rooms are watched', () => {
 
 	it('points the way only to a watched room, and to none with the pulls off', () => {
 		let news = withMode(null, 'arcade', 'count');
-		news = withMode(news, 'lab', 'mute');
+		news = withMode(news, 'icebreakers', 'mute');
 		expect(pullsTo(news, 'chat')).toBe(true);
 		expect(pullsTo(news, 'arcade')).toBe(false);
-		expect(pullsTo(news, 'lab')).toBe(false);
+		expect(pullsTo(news, 'icebreakers')).toBe(false);
 		news = withPulls(news, false);
 		expect(pullsTo(news, 'chat')).toBe(false);
 		// Turning the pulls off leaves each room's choice as it was.
 		expect(modeIn(news, 'arcade')).toBe('count');
-		expect(modeIn(news, 'lab')).toBe('mute');
+		expect(modeIn(news, 'icebreakers')).toBe('mute');
 	});
 
 	it('writes down only what differs from the default, one entry a room, in order of name', () => {
@@ -73,7 +73,7 @@ describe('which rooms are watched', () => {
 			rooms: [
 				{ room: 'arcade', mode: 'mute' as const },
 				{ room: 'cellar', mode: 'mute' as const },
-				{ room: 'lab', mode: 'count' as const },
+				{ room: 'icebreakers', mode: 'count' as const },
 				{ room: 'polls', mode: 'mute' as const }
 			]
 		};
@@ -82,14 +82,18 @@ describe('which rooms are watched', () => {
 			mute: mute.map((room) => room.id)
 		});
 		// In the order the site lists the rooms.
-		expect(ids(notWatched(news))).toEqual({ count: ['lab'], mute: ['arcade', 'polls'] });
+		expect(ids(notWatched(news))).toEqual({ count: ['icebreakers'], mute: ['arcade', 'polls'] });
 		expect(ids(notWatched(null))).toEqual({ count: [], mute: [] });
 	});
 
 	it('tells two sets of choices apart, and nothing chosen from watching every room', () => {
 		expect(sameNews(null, WATCH_ALL)).toBe(true);
-		expect(sameNews(withMode(null, 'lab', 'mute'), withMode(null, 'lab', 'mute'))).toBe(true);
-		expect(sameNews(withMode(null, 'lab', 'mute'), withMode(null, 'lab', 'count'))).toBe(false);
+		expect(
+			sameNews(withMode(null, 'icebreakers', 'mute'), withMode(null, 'icebreakers', 'mute'))
+		).toBe(true);
+		expect(
+			sameNews(withMode(null, 'icebreakers', 'mute'), withMode(null, 'icebreakers', 'count'))
+		).toBe(false);
 		expect(sameNews(withPulls(null, false), null)).toBe(false);
 	});
 });
@@ -100,7 +104,7 @@ describe('the choices as a record holds them', () => {
 			roomNewsOf({
 				pulls: false,
 				rooms: [
-					{ room: 'lab', mode: 'mute' },
+					{ room: 'icebreakers', mode: 'mute' },
 					{ room: 'arcade', mode: 'count' }
 				]
 			})
@@ -108,7 +112,7 @@ describe('the choices as a record holds them', () => {
 			pulls: false,
 			rooms: [
 				{ room: 'arcade', mode: 'count' },
-				{ room: 'lab', mode: 'mute' }
+				{ room: 'icebreakers', mode: 'mute' }
 			]
 		});
 		// Chosen, and every room watched: still a choice, so the account's wins over a browser's.
@@ -131,7 +135,7 @@ describe('the choices as a record holds them', () => {
 					{ room: 'chat', mode: 'whisper' },
 					{ room: 'Not A Room!', mode: 'mute' },
 					{ room: 'forum' },
-					'lab',
+					'icebreakers',
 					null,
 					{ room: 'polls', mode: 'watch' }
 				]
@@ -154,8 +158,10 @@ describe('the choices as a record holds them', () => {
 	});
 
 	it('reads what a browser keeps, and nothing from what it cannot', () => {
-		expect(readRoomNews(JSON.stringify({ rooms: [{ room: 'lab', mode: 'mute' }] }))).toEqual({
-			rooms: [{ room: 'lab', mode: 'mute' }]
+		expect(
+			readRoomNews(JSON.stringify({ rooms: [{ room: 'icebreakers', mode: 'mute' }] }))
+		).toEqual({
+			rooms: [{ room: 'icebreakers', mode: 'mute' }]
 		});
 		expect(readRoomNews(null)).toBeNull();
 		expect(readRoomNews('{not json')).toBeNull();

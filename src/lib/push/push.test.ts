@@ -230,7 +230,6 @@ describe('relaying from the rooms', () => {
 		messages: [],
 		threads: [],
 		replies: [],
-		experiments: [],
 		scores: [],
 		answers: [],
 		answerReplies: [],

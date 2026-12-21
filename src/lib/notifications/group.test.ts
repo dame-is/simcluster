@@ -29,7 +29,6 @@ const empty = (): Db => ({
 	messages: [],
 	threads: [],
 	replies: [],
-	experiments: [],
 	scores: [],
 	answers: [],
 	questions: [],
@@ -188,42 +187,7 @@ describe('polls', () => {
 	});
 });
 
-describe('the Lab, icebreakers, arcade and chat', () => {
-	it('gathers upvotes on my project, and lists others’ projects as news', () => {
-		const db = empty();
-		db.experiments.push(
-			{
-				id: `${ME}/e1`,
-				title: 'Toy',
-				about: '',
-				url: 'https://example.com',
-				by: YOU,
-				at: NOW - DAY * 3,
-				votes: [ADA.id, ME],
-				voted: [
-					{ by: ADA.id, at: NOW - H },
-					{ by: ME, at: NOW - H }
-				]
-			},
-			{
-				id: `${BO.id}/e2`,
-				title: 'Bo’s',
-				about: 'A thing',
-				url: '/x',
-				by: BO,
-				at: NOW - 2 * H,
-				votes: []
-			}
-		);
-		const list = notes(db);
-		expect(list.find((n) => n.kind === 'upvotes')?.who).toEqual([ADA]);
-		expect(list.find((n) => n.kind === 'experiment')).toMatchObject({
-			subject: 'Bo’s',
-			quote: 'A thing',
-			personal: false
-		});
-	});
-
+describe('the icebreakers, arcade and chat', () => {
 	it('tells me of answers to my question, and when it came up', () => {
 		const db = empty();
 		// Added two days ago: it comes up today at the latest.

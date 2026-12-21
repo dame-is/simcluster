@@ -144,30 +144,6 @@ function forum(t: Tone): string {
 	return out;
 }
 
-/** Things members have made, each with its votes. */
-function lab(t: Tone): string {
-	let out = '';
-	for (let i = 0; i < 4; i++) {
-		const x = (i % 2) * 248;
-		const y = Math.floor(i / 2) * 218;
-		const voted = i === 0 || i === 3;
-		out +=
-			panel(t, x, y, 232, 202) +
-			box(x + 12, y + 12, 208, 96, { fill: t.faint, r: 3 }) +
-			bar(x + 12, y + 124, [132, 96, 150, 110][i], 12, t.strong) +
-			bar(x + 12, y + 148, 150, 9, t.soft) +
-			bar(x + 12, y + 166, 104, 9, t.soft) +
-			box(x + 172, y + 152, 48, 36, {
-				fill: voted ? t.ink : t.paper,
-				stroke: voted ? t.ink : t.edge,
-				line: 1.5,
-				r: 3
-			}) +
-			path(`M${x + 189} ${y + 174}l7 -9 7 9Z`, { fill: voted ? t.on : t.strong });
-	}
-	return out;
-}
-
 /** A game's picture from the Arcade's front page (GAMES in src/lib/arcade/board.ts), `size` across, in one ink. */
 function gameArt(game: GameId, x: number, y: number, size: number, stroke: string, line = 5) {
 	const art = GAMES[game].art;
@@ -904,7 +880,6 @@ const SCENES: Record<Exclude<Scene, 'home' | 'map' | 'account'>, (t: Tone) => st
 	feed,
 	listening,
 	forum,
-	lab,
 	arcade,
 	icebreakers,
 	polls,

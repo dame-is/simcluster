@@ -64,7 +64,7 @@ describe('access', () => {
 describe('gate', () => {
 	it('keeps the kept rooms shut to someone signed out, and to someone not in the group', () => {
 		fake.account.status = 'out';
-		for (const id of ['chat', 'forum', 'polls', 'lab', 'arcade', 'icebreakers', 'whiteboard']) {
+		for (const id of ['chat', 'forum', 'polls', 'arcade', 'icebreakers', 'whiteboard']) {
 			expect(gate(room(id)).kind, id).toBe('out');
 			expect(locked(room(id)), id).toBe(true);
 		}
@@ -106,9 +106,9 @@ describe('gate', () => {
 	it('says when the group has no rooms space, or the sign-in may not use it', () => {
 		signedIn(true);
 		fake.store.shared = { status: 'missing', error: null };
-		expect(gate(room('lab')).kind).toBe('closed');
+		expect(gate(room('polls')).kind).toBe('closed');
 		fake.store.shared = { status: 'denied', error: 'Sign in again to grant it.' };
-		expect(gate(room('lab'))).toEqual({ kind: 'denied', error: 'Sign in again to grant it.' });
+		expect(gate(room('polls'))).toEqual({ kind: 'denied', error: 'Sign in again to grant it.' });
 	});
 });
 

@@ -8,7 +8,7 @@
 	import type { Snippet } from 'svelte';
 
 	/**
-	 * Where a room takes something new: a thread, an experiment. In a wide
+	 * Where a room takes something new: a thread, a poll. In a wide
 	 * window it is a card that stays beside the list. On a phone the list has
 	 * the screen, and this is a button over its corner, by the thumb, that
 	 * opens the form as a sheet. The sheet hangs from the top of the screen,

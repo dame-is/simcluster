@@ -17,8 +17,6 @@ Likes, reposts, quotes and one-way follows don't count, and nor does anything be
 
 **Turnout.** For each week, the share of each team that made at least one crossing that week, whether or not the pair had crossed before. The highest share wins the week. Shares rather than counts, because the teams are different sizes: 191, 253 and 93 accounts in the saved graph.
 
-**The Lab.** An upvote on a Lab entry posted during the season, from someone on another team than the entry's maker, is one plank on the border between them. Only members can read the Lab, and the consumer can't, so each member's browser counts these from what it already holds and shows them under the bridges, apart from the totals. Votes carry no time, so what counts is when the entry was posted, not when it was voted on.
-
 **Weeks** are seven-day blocks from the season's start, not calendar weeks. The last one can be short.
 
 ## Who plays
@@ -34,8 +32,7 @@ Each opt-out is a new record with its own key, and opting back in deletes all of
 While they have one of those records:
 
 - their crossings are deleted, so planks they laid come off the bridges, and the pairs they made go too;
-- nothing they do is counted, and they're left out of their team's size;
-- the Lab count in their own browser leaves them out. Other members' browsers can't see who opted out, so the Lab count there still includes them.
+- nothing they do is counted, and they're left out of their team's size.
 
 Deleting the records (the same button) opts them back in. Only what they do from then on counts; what happened while they were out stays uncounted, even for the other person in the pair.
 
@@ -98,7 +95,7 @@ The page shows the season that is on, else the next one, else the last, among th
 - **Ties at the start** come from `graph_records`, which keeps follows that are gone for 30 days. A season made, or started, long after its start date notes them less exactly.
 - **The clock** reads what `events` gained since its last call, plus the last 10,000 rows again, so that rows a backfill wrote out of order aren't missed. A crossing written twice is stored once.
 - **Opt-outs missed** while the consumer was down for longer than Jetstream keeps (about 36 hours) are caught at the next daily read, from 04:00 UTC.
-- **Co-made Lab entries**, and Lab votes as a server-side count, aren't in this version. Votes in the rooms space are visible to members only, so the consumer would need to read the space as a member to count them.
+- **What happens in the rooms** isn't counted. It is visible to members only, so the consumer would need to read the space as a member to count it. Upvotes in the Lab were counted in each member's own browser and shown under the bridges until the Lab closed, on 21 December 2026.
 - **Outsiders.** Only the 537 accounts are followed, so a reply from someone outside the cluster isn't seen at all. A reply from a member to someone outside is stored in `events`, but Crossings doesn't use it.
 - Nothing has run against real data yet: the SQL has its own checks (below), and the page was looked at against a stand-in for the board.
 

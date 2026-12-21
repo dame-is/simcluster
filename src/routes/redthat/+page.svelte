@@ -624,7 +624,7 @@
 		align-items: start;
 	}
 
-	/* The order, and the topics when the group has set some out, a cell above the list as in the Lab. */
+	/* The order, and the topics when the group has set some out, a cell above the list. */
 	.tools {
 		display: flex;
 		flex-wrap: wrap;
@@ -710,7 +710,7 @@
 		overflow-wrap: anywhere;
 	}
 
-	/* The start of what a post says, as the Lab shows what an experiment is. */
+	/* The start of what a post says. */
 	.gist {
 		display: -webkit-box;
 		color: var(--text-secondary);

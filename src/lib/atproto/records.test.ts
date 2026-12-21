@@ -2,21 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { COLLECTIONS, GROUP, LABEL, ROOMS_SPACE } from './config.ts';
 import {
 	ballotKeys,
+	check,
 	idOf,
 	labelRecord,
 	labelsOf,
 	make,
 	parseUri,
-	presenceOf,
 	PRESENCE_WINDOW,
+	presenceOf,
 	reactionKeys,
 	removed,
 	tid,
 	toDb,
+	type Rec,
 	uriOf,
-	uriOfId,
-	voteKey,
-	type Rec
+	uriOfId
 } from './records.ts';
 import type { Stroke } from '#lib/data/types.ts';
 import { tidTime } from './tid.ts';
@@ -95,9 +95,6 @@ describe('make', () => {
 		expect(make.message('hi', NOW)?.record).not.toHaveProperty('parent');
 		expect(make.answer('rabbit-hole', 'moss', NOW)?.rkey).toBe('rabbit-hole');
 		expect(make.presence('chat', NOW)?.rkey).toBe('self');
-		expect(make.experiment('A thing', '', 'https://example.com/', NOW)?.record).not.toHaveProperty(
-			'about'
-		);
 	});
 
 	it('refuses what does not fit', () => {
@@ -230,37 +227,34 @@ describe('toDb', () => {
 		});
 	});
 
-	it('counts one vote a person an experiment', () => {
-		const experiment = rec(ADA, make.experiment('Toy', 'A toy', 'example.com/toy', NOW - 9000));
-		const id = idOf(ADA, experiment.rkey);
-		const votes = [
-			rec(ADA, make.vote(id, NOW - 8000)),
-			rec(BO, make.vote(id, NOW - 7000)),
-			rec(BO, make.vote(id, NOW - 6000))
-		];
-		const db = toDb([experiment, ...votes], names, NOW);
-		expect(db.experiments[0].votes).toEqual([ADA, BO]);
-		expect(db.experiments[0].voted).toEqual([
-			{ by: ADA, at: NOW - 8000 },
-			{ by: BO, at: NOW - 7000 }
-		]);
-		expect(voteKey(votes, BO, uriOfId(COLLECTIONS.experiment, id)!)).toBe(votes[1].rkey);
-		expect(voteKey(votes, 'did:plc:nobody', uriOfId(COLLECTIONS.experiment, id)!)).toBeNull();
-	});
-
-	it('leaves out links that are not http(s) or a path here', () => {
-		const bad: Rec = {
-			repo: BO,
+	it('shows nothing of the Lab, which has closed', () => {
+		const project: Rec = {
+			repo: ADA,
 			collection: COLLECTIONS.experiment,
-			rkey: tid(NOW),
+			rkey: tid(NOW - 9000),
 			value: {
 				$type: COLLECTIONS.experiment,
-				title: 'Click me',
-				url: 'javascript:alert(1)',
-				createdAt: iso(NOW)
+				title: 'Toy',
+				url: 'https://example.com/toy',
+				createdAt: iso(NOW - 9000)
 			}
 		};
-		expect(toDb([bad], names, NOW).experiments).toEqual([]);
+		const subject = uriOf(ADA, COLLECTIONS.experiment, project.rkey);
+		const vote = (emoji?: string): Rec => ({
+			repo: BO,
+			collection: COLLECTIONS.vote,
+			rkey: tid(NOW - (emoji ? 1000 : 2000)),
+			value: {
+				$type: COLLECTIONS.vote,
+				subject,
+				...(emoji ? { emoji } : {}),
+				createdAt: iso(NOW - 1000)
+			}
+		});
+		expect(toDb([project, vote(), vote('🎉')], names, NOW)).toEqual(toDb([], names, NOW));
+		// They are still read, for saying what one that was reported is.
+		expect(check(project)?.kind).toBe('experiment');
+		expect(check(vote())?.kind).toBe('vote');
 	});
 
 	it('leaves out records that do not fit their lexicon, or are another app’s', () => {
@@ -417,7 +411,7 @@ describe('toDb', () => {
 	});
 
 	it('keeps the newest 400 of each channel, so a busy one does not push out a quiet one', () => {
-		const quiet = rec(BO, make.message('quiet', NOW - 500_000, 'lab'));
+		const quiet = rec(BO, make.message('quiet', NOW - 500_000, 'arcade'));
 		const busy = Array.from({ length: 410 }, (_, i) =>
 			rec(ADA, make.message(`line ${i}`, NOW - (410 - i) * 1000))
 		);
@@ -475,25 +469,9 @@ describe('reactions', () => {
 		]);
 	});
 
-	it('leaves out reactions on what is gone, and never counts one as an upvote', () => {
-		const experiment = rec(ADA, make.experiment('Toy', '', 'example.com/toy', NOW - 9000));
-		const toy = idOf(ADA, experiment.rkey);
-		const onToy: Rec = {
-			repo: BO,
-			collection: COLLECTIONS.vote,
-			rkey: tid(NOW - 1000),
-			value: {
-				$type: COLLECTIONS.vote,
-				subject: uriOfId(COLLECTIONS.experiment, toy),
-				emoji: '🎉',
-				createdAt: iso(NOW - 1000)
-			}
-		};
+	it('leaves out reactions on what is gone', () => {
 		const onGone = react(BO, 'message', idOf(ADA, tid(NOW - 50_000)), '👍', NOW - 1000);
-		const db = toDb([experiment, onToy, onGone], names, NOW);
-		expect(db.reactions).toEqual([]);
-		expect(db.experiments[0].votes).toEqual([]);
-		expect(voteKey([onToy], BO, uriOfId(COLLECTIONS.experiment, toy)!)).toBeNull();
+		expect(toDb([onGone], names, NOW).reactions).toEqual([]);
 	});
 
 	it('leaves out an emoji that is not one', () => {

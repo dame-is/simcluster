@@ -2,9 +2,8 @@
   Crossings: a game the Map's three communities play by talking across
   their borders. The consumer counts it from ordinary Bluesky activity
   (consumer/sql/003_crossings.sql), and this page shows the team totals,
-  read from Supabase with the public key. Lab upvotes are counted here in
-  the browser, because only members can see the Lab. docs/crossings.md has
-  the rules and how a season is run.
+  read from Supabase with the public key. docs/crossings.md has the rules
+  and how a season is run.
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
@@ -22,7 +21,6 @@
 		type Team
 	} from '#lib/crossings/board.ts';
 	import Bridges from '#lib/crossings/Bridges.svelte';
-	import { labPlanks } from '#lib/crossings/lab.ts';
 	import { optout } from '#lib/crossings/optout.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { loadGround } from '#lib/directory/ground.ts';
@@ -86,17 +84,6 @@
 	const me = $derived(account.status === 'in' ? account.did : null);
 	const myTeam = $derived(me ? teamOf(me) : null);
 	const onMap = $derived(!!me && !!dir?.members.some((m) => m.did === me));
-
-	const lab = $derived(
-		season && store.me
-			? labPlanks(
-					store.db.experiments,
-					teamOf,
-					season,
-					optout.out && me ? new Set([me]) : new Set()
-				)
-			: null
-	);
 
 	const day = (at: number) =>
 		new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
@@ -253,23 +240,6 @@
 					</div>
 				</section>
 			{/if}
-
-			{#if lab}
-				<section aria-labelledby="lab-title">
-					<h3 id="lab-title">From the Lab</h3>
-					<p>
-						{#each BORDERS as border, i (border)}
-							{sidesOf(border).join(' and ')}:
-							<strong class="mono">{fmt(lab.planks[border])}</strong>{i < 2 ? ', ' : '.'}
-						{/each}
-					</p>
-					<p class="small muted">
-						One plank for each upvote on a <a href={resolve('/lab')}>Lab</a> entry posted this season,
-						from someone on another team than its maker. Only members can see the Lab, so your browser
-						counts these, and they aren't in the bridge totals above.
-					</p>
-				</section>
-			{/if}
 		{/if}
 
 		<section aria-labelledby="you-title">
@@ -354,7 +324,6 @@
 					seven days of each other.
 				</li>
 				<li>A mutual follow across a border, made during the season.</li>
-				<li>Upvotes in the Lab from other teams, as above.</li>
 			</ul>
 			<p>
 				A pair of people counts once a season. A pair who weren't mutuals when the season began lay

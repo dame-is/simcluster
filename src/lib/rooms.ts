@@ -10,9 +10,9 @@
  *
  * There is one floor, for every window. The rooms are set round the mark
  * like the sails of a windmill, with the feed, the Photos room and the
- * listening room down one side, and two columns down the other: redth.at,
- * the Map and the Lab beside the mark, and Rainshare, the Forge and the
- * Directory at the edge. A window wide enough shows the whole of it. A phone shows the
+ * listening room down one side, and two columns down the other: redth.at
+ * and the Map beside the mark, and Rainshare, the Forge and the Directory
+ * at the edge. A window wide enough shows the whole of it. A phone shows the
  * part round the mark, at a size that can be read and pressed, and the rest
  * is a drag away (src/lib/floor/Floor.svelte). Add a room here and it shows
  * up on the floor and in the lists of places; it still needs its page under
@@ -29,7 +29,6 @@ export type RoomId =
 	| 'listening'
 	| 'forum'
 	| 'redthat'
-	| 'lab'
 	| 'arcade'
 	| 'icebreakers'
 	| 'polls'
@@ -141,19 +140,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-map)',
 		on: 'var(--on-room-map)',
 		keeps: false,
-		cells: { x: 22, y: 6, w: 6, h: 4 }
-	},
-	{
-		id: 'lab',
-		name: 'Lab',
-		path: '/lab',
-		blurb:
-			'Prototypes, experiments and odd little things members have made. Upvote the ones you like.',
-		doing: 'tinkering',
-		color: 'var(--room-lab)',
-		on: 'var(--on-room-lab)',
-		keeps: true,
-		cells: { x: 22, y: 11, w: 6, h: 4 }
+		cells: { x: 22, y: 6, w: 6, h: 9 }
 	},
 	{
 		id: 'arcade',

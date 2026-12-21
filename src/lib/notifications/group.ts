@@ -7,7 +7,7 @@
  * About you: replies to your threads, to your replies in the forum, and
  * comments on your polls, and later ones where you have replied or
  * commented; votes in your polls, and your polls and the ones you voted in
- * closing; upvotes on your Lab projects; answers to your icebreaker
+ * closing; answers to your icebreaker
  * questions, and your question coming up; replies to your icebreaker
  * answers, and later ones under an answer you replied to; someone beating
  * your best in the arcade; replies to your lines of chat; your handle in a
@@ -20,7 +20,7 @@
  * A reply that could be more than one of these is the one most about you:
  * a mention, then a reply to you, then a reply to your thread.
  *
- * From around the group: new threads, polls and Lab projects.
+ * From around the group: new threads and polls.
  *
  * Nothing from anyone hidden from the member is said (src/lib/blocks): what
  * stands in the rooms as a stub is no notification, and a thread or poll
@@ -251,40 +251,6 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 				href,
 				room: 'polls',
 				personal: true
-			});
-		}
-	}
-
-	// ── The Lab ──
-	for (const experiment of db.experiments) {
-		const subject = snippet(experiment.title, 80);
-		if (experiment.by.id === me) {
-			for (const vote of experiment.voted ?? []) {
-				if (vote.by === me) continue;
-				add({
-					key: `upvotes ${experiment.id}`,
-					kind: 'upvotes',
-					at: vote.at,
-					by: { id: vote.by, name: nameOf(vote.by) },
-					verb: 'upvoted your project',
-					subject,
-					href: '/lab',
-					room: 'lab',
-					personal: true
-				});
-			}
-		} else {
-			add({
-				key: `experiment ${experiment.id}`,
-				kind: 'experiment',
-				at: experiment.at,
-				by: experiment.by,
-				verb: 'added to the Lab',
-				subject,
-				quote: experiment.about ? snippet(experiment.about) : undefined,
-				href: '/lab',
-				room: 'lab',
-				personal: false
 			});
 		}
 	}

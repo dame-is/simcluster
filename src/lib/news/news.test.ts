@@ -29,7 +29,6 @@ const empty = (): Db => ({
 	messages: [],
 	threads: [],
 	replies: [],
-	experiments: [],
 	scores: [],
 	answers: [],
 	questions: [],
@@ -230,17 +229,17 @@ describe('what a browser keeps', () => {
 	it('leaves out what is not a room or not a time', () => {
 		const raw = JSON.stringify({
 			since: 'x',
-			rooms: { chat: 'soon', kitchen: 5, forum: -1, lab: 4 }
+			rooms: { chat: 'soon', kitchen: 5, forum: -1, icebreakers: 4 }
 		});
-		expect(readKept(raw)).toEqual({ since: 0, rooms: { lab: 4 } });
+		expect(readKept(raw)).toEqual({ since: 0, rooms: { icebreakers: 4 } });
 		expect(readKept('not json')).toEqual({ since: 0, rooms: {} });
 		expect(readKept(null)).toEqual({ since: 0, rooms: {} });
 	});
 
 	it('puts two tabs’ looking together without either undoing the other', () => {
 		const a = { since: 10, rooms: { chat: 50, forum: 20 } };
-		const b = { since: 5, rooms: { chat: 40, lab: 30 } };
-		expect(together(a, b)).toEqual({ since: 5, rooms: { chat: 50, forum: 20, lab: 30 } });
+		const b = { since: 5, rooms: { chat: 40, icebreakers: 30 } };
+		expect(together(a, b)).toEqual({ since: 5, rooms: { chat: 50, forum: 20, icebreakers: 30 } });
 		expect(together({ since: 0, rooms: {} }, b).since).toBe(5);
 	});
 });
@@ -278,7 +277,7 @@ describe('what the account keeps', () => {
 					{ room: 'Not A Room!', at: at(-1) },
 					{ room: 'garden', at: at(-1) },
 					null,
-					'lab'
+					'icebreakers'
 				]
 			},
 			NOW
@@ -309,14 +308,14 @@ describe('what the account keeps', () => {
 			since: at(-30),
 			rooms: [
 				{ room: 'chat', at: at(-3) },
-				{ room: 'lab', at: at(-2) }
+				{ room: 'icebreakers', at: at(-2) }
 			]
 		};
 		const both = {
 			since: at(-30),
 			rooms: [
 				{ room: 'chat', at: at(-1) },
-				{ room: 'lab', at: at(-2) }
+				{ room: 'icebreakers', at: at(-2) }
 			]
 		};
 		expect(laterLooks(phone, laptop)).toEqual(both);
@@ -326,13 +325,13 @@ describe('what the account keeps', () => {
 	});
 
 	it('turns between what the browser keeps and what the account keeps', () => {
-		const kept = { since: NOW - 30 * H, rooms: { chat: NOW - H, lab: NOW - 2 * H } };
+		const kept = { since: NOW - 30 * H, rooms: { chat: NOW - H, icebreakers: NOW - 2 * H } };
 		const looks = looksFrom(kept);
 		expect(looks).toEqual({
 			since: at(-30),
 			rooms: [
 				{ room: 'chat', at: at(-1) },
-				{ room: 'lab', at: at(-2) }
+				{ room: 'icebreakers', at: at(-2) }
 			]
 		});
 		expect(keptOf(looks)).toEqual(kept);

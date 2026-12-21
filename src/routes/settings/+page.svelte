@@ -230,7 +230,7 @@
 				directly or with a moderation list, neither of you sees the other in the rooms. Where one of
 				you wrote, the other sees only “hidden because of a block”, with no name or words, and it
 				reads the same whoever blocked. Neither of you sees where the other is. A hidden person’s
-				votes in polls and the Lab still count, without their name.
+				votes in polls still count, without their name.
 			</p>
 
 			<h3 class="sub" id="mutes-title">People you mute on Bluesky</h3>

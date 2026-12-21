@@ -48,6 +48,7 @@ export const COLLECTIONS = {
 	message: `${NS}.message`,
 	thread: `${NS}.thread`,
 	reply: `${NS}.reply`,
+	/** A project in the Lab, a room that has closed. The site writes no more of these (docs/atproto.md, "The Lab, which has closed"). */
 	experiment: `${NS}.experiment`,
 	vote: `${NS}.vote`,
 	score: `${NS}.score`,

@@ -48,7 +48,7 @@ describe('channels', () => {
 	it('reads a channel in full in the chat room', () => {
 		expect(channelHref('chat')).toBe('/chat');
 		expect(channelHref('forum')).toBe('/chat?channel=forum');
-		expect(channelInSearch(new URLSearchParams('channel=lab'))).toBe('lab');
+		expect(channelInSearch(new URLSearchParams('channel=polls'))).toBe('polls');
 		expect(channelInSearch(new URLSearchParams('channel=garden'))).toBe('chat');
 		expect(channelInSearch(new URLSearchParams(''))).toBe('chat');
 	});
@@ -63,16 +63,16 @@ describe('channels', () => {
 			line('a', 'ada', 10, 'forum'),
 			line('b', 'me', 20, 'forum'),
 			line('c', 'bo', 30, 'forum'),
-			line('d', 'bo', 40, 'lab')
+			line('d', 'bo', 40, 'polls')
 		];
 		expect(linesIn(lines, 'forum').map((l) => l.id)).toEqual(['a', 'b', 'c']);
 		expect(unseenIn(lines, 'forum', 'me', 10)).toBe(1);
 		expect(unseenIn(lines, 'forum', 'me', 0)).toBe(2);
-		expect(unseenIn(lines, 'lab', 'me', 0)).toBe(1);
+		expect(unseenIn(lines, 'polls', 'me', 0)).toBe(1);
 		expect(unseenIn(lines, 'chat', 'me', 0)).toBe(0);
 		// A stub where someone hidden wrote isn't counted.
 		expect(
-			unseenIn([...lines, { ...line('e', 'cy', 50, 'lab'), veil: 'mute' }], 'lab', 'me', 0)
+			unseenIn([...lines, { ...line('e', 'cy', 50, 'polls'), veil: 'mute' }], 'polls', 'me', 0)
 		).toBe(1);
 	});
 

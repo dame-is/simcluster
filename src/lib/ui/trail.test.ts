@@ -89,7 +89,16 @@ describe('arrive and leave', () => {
 	});
 
 	it('keeps only so many places', () => {
-		const rooms = ['/chat', '/feed', '/forum', '/map', '/lab', '/arcade', '/polls', '/directory'];
+		const rooms = [
+			'/chat',
+			'/feed',
+			'/forum',
+			'/map',
+			'/landmarks',
+			'/arcade',
+			'/polls',
+			'/directory'
+		];
 		const trail = walk(...rooms, '/whiteboard', '/rainshare');
 		expect(trail).toHaveLength(KEEP);
 		expect(trail[0].at).toBe('/rainshare');
@@ -147,8 +156,8 @@ describe('backFrom', () => {
 
 describe('recentFrom', () => {
 	it('lists everywhere else this tab has been, newest first', () => {
-		const trail = walk('/map', '/forum', '/', '/lab', '/chat');
-		expect(recentFrom(trail, '/chat').map((stop) => stop.at)).toEqual(['/lab', '/forum', '/map']);
+		const trail = walk('/map', '/forum', '/', '/polls', '/chat');
+		expect(recentFrom(trail, '/chat').map((stop) => stop.at)).toEqual(['/polls', '/forum', '/map']);
 	});
 
 	it('starts with where going back goes', () => {
@@ -168,7 +177,7 @@ describe('recentFrom', () => {
 	});
 
 	it('lists no more than it is asked for', () => {
-		const trail = walk('/map', '/forum', '/lab', '/polls', '/feed', '/chat');
+		const trail = walk('/map', '/forum', '/arcade', '/polls', '/feed', '/chat');
 		expect(recentFrom(trail, '/chat', 3)).toHaveLength(3);
 	});
 });

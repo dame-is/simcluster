@@ -68,7 +68,6 @@ const GO_KEYS: Record<string, string> = {
 	forum: 'F',
 	redthat: 'T',
 	map: 'M',
-	lab: 'B',
 	arcade: 'A',
 	icebreakers: 'Q',
 	polls: 'P',

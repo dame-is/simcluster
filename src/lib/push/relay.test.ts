@@ -21,7 +21,6 @@ function db(over: Partial<Db> = {}): Db {
 		messages: [],
 		threads: [],
 		replies: [],
-		experiments: [],
 		scores: [],
 		answers: [],
 		answerReplies: [],

@@ -22,7 +22,7 @@ src/
   palettes.css          every colour, for each palette in light and dark (generated)
   routes/
     +page.svelte        Home: the canvas of rooms
-    chat/ feed/ forum/ lab/ icebreakers/ listening/ map/ polls/ whiteboard/
+    chat/ feed/ forum/ icebreakers/ listening/ map/ polls/ whiteboard/
     arcade/             the arcade, one folder per game
     directory/          the list, hosts/ for the servers they are on, and [account]/ for each account's page
     landmarks/          the front, and top-chicken/ museum/ bisk/ inside it

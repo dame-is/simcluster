@@ -31,15 +31,6 @@ export function roomFacts(room: RoomId, db: Db, me: Me | null, now: number): str
 				...(newest ? [`Newest: ${newest.question}`] : [])
 			];
 		}
-		case 'lab': {
-			const top = [...db.experiments].sort(
-				(a, b) => b.votes.length - a.votes.length || b.at - a.at
-			)[0];
-			return [
-				count(db.experiments.length, 'experiment'),
-				...(top && top.votes.length ? [`Most upvoted: ${top.title}`] : [])
-			];
-		}
 		case 'arcade': {
 			const table = standings(db.scores, 0, Infinity);
 			const place = me ? table.findIndex((row) => row.by.id === me.id) : -1;
