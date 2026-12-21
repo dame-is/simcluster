@@ -43,16 +43,16 @@
 	/** How many shortcuts have keys other than the site's own. */
 	const rebound = $derived(Object.keys(keys.prefs.bound).length);
 
-	/** Which rooms only count, which are muted, and whether the pulls are on, in words. */
+	/** Which rooms only count, which are muted, and whether the pointers (Home's pulls) are on, in words. */
 	const roomsChosen = $derived.by(() => {
 		const { count, mute } = notWatched(watching.chosen);
 		const names = (rooms: { name: string }[]) =>
 			new Intl.ListFormat('en', { type: 'conjunction' }).format(rooms.map((room) => room.name));
 		const said = [
-			watching.pulls ? '' : 'The pulls are off.',
+			watching.pulls ? '' : 'The pointers are off.',
 			mute.length ? `You’ve muted ${names(mute)}.` : '',
 			count.length
-				? `${names(count)} only ${count.length === 1 ? 'counts' : 'count'}, without a pull.`
+				? `${names(count)} only ${count.length === 1 ? 'counts' : 'count'}, without a pointer.`
 				: ''
 		].filter(Boolean);
 		return said.length ? said.join(' ') : 'You watch every room.';
@@ -181,8 +181,8 @@
 			<h2 id="rooms-title">Rooms</h2>
 			<p>
 				A room with something new in it since you last looked says how many on its tile on Home, and
-				while its tile is off the screen, a pull at the edge of Home points the way to it. Watch a
-				room for both, count it without the pull, or mute it.
+				while its tile is off the screen, a pointer at the edge of Home shows the way to it. Watch a
+				room for both, count it without the pointer, or mute it.
 			</p>
 			<p>{roomsChosen}</p>
 			<div class="row">

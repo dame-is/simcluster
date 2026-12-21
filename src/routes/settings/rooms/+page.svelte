@@ -16,6 +16,9 @@
 	 * new, whether it is watched (its count, and the pull at Home's edge),
 	 * counted only (its count, without the pull) or muted (nothing).
 	 *
+	 * The chips at Home's edge are called pointers here, since each points
+	 * the way to its room; in the code they are pulls (src/lib/floor/Pulls.svelte).
+	 *
 	 * Kept with the rest of the settings, in the member's account once they
 	 * are signed in (src/lib/settings), so every device they sign in on
 	 * agrees. Only a member has anything new to be told about, so anyone else
@@ -53,9 +56,9 @@
 	</section>
 
 	{#if member}
-		<section class="card" aria-labelledby="pulls-title">
-			<h2 id="pulls-title">Pulls on Home</h2>
-			<div class="switch two" role="group" aria-label="Pulls on Home" {@attach thumb}>
+		<section class="card" aria-labelledby="pointers-title">
+			<h2 id="pointers-title">Pointers on Home</h2>
+			<div class="switch two" role="group" aria-label="Pointers on Home" {@attach thumb}>
 				<button
 					class="btn"
 					data-size="small"
@@ -77,12 +80,12 @@
 			</div>
 			<p>
 				{#if watching.pulls}
-					When a room you watch has something new and its tile is off the screen, a chip at the edge
-					of Home names it and says how many, with an arrow pointing the way. Press it and the room
-					comes into view.
+					When a room you watch has something new and its tile is off the screen, a pointer at the
+					edge of Home names it and says how many, with an arrow showing the way. Press it and the
+					room comes into view.
 				{:else}
-					No chips at the edge of Home. The rooms still say how many new things they hold on their
-					tiles, in their cards and on the map of the rooms, unless you’ve muted them.
+					No pointers at the edge of Home. The rooms still say how many new things they hold on
+					their tiles, in their cards and on the map of the rooms, unless you’ve muted them.
 				{/if}
 			</p>
 		</section>
@@ -111,7 +114,7 @@
 			</dl>
 			{#if !watching.pulls}
 				<p class="small muted">
-					The pulls are off, so Watch and Count only come to the same for now.
+					The pointers are off, so Watch and Count only come to the same for now.
 				</p>
 			{/if}
 			<ul class="rooms">
@@ -149,7 +152,7 @@
 
 		<section class="card" aria-labelledby="reset-title">
 			<h2 id="reset-title">Start again</h2>
-			<p>Every room watched, with the pulls on.</p>
+			<p>Every room watched, with the pointers on.</p>
 			<div class="row">
 				<button
 					class="btn"

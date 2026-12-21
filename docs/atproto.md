@@ -707,11 +707,11 @@ The lexicon is `#roomsLooked` and `#roomLook` in `lexicons/net/simcluster/prefer
 
 A member chooses, room by room, how much each room that can have something new says about it, on the Rooms page (`/settings/rooms`, `src/lib/news/watch.ts`):
 
-- **Watch**: the tag on its tile, the line in its card and the count on the map of the rooms, and while its tag is off the screen, a pull at the edge of Home. Every room is watched until the member chooses otherwise.
+- **Watch**: the tag on its tile, the line in its card and the count on the map of the rooms, and while its tag is off the screen, a pull at the edge of Home (the page calls it a pointer, since it points the way). Every room is watched until the member chooses otherwise.
 - **Count only**: the same, without the pull.
 - **Mute**: nothing. It is left out of the counts altogether (`news.byRoom`), so the folded minimap's total leaves it out too. It is still marked looked at while it is open, so unmuting it counts only what came in since it was last looked in.
 
-Over all of them, the pulls can be turned off, which leaves the counts as they are. In the settings record it is `roomNews`, and only what differs from the default is written:
+Over all of them, the pulls can be turned off ("Pointers on Home"), which leaves the counts as they are. In the settings record it is `roomNews`, and only what differs from the default is written:
 
 ```json
 "roomNews": {
