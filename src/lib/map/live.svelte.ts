@@ -39,6 +39,12 @@ import {
 const MOST_KEPT = 20_000;
 /** Start this far back, so what happens while the sockets open isn't missed. */
 const BACK_MS = 5000;
+/**
+ * How many records are remembered as heard already. A socket opened again,
+ * on the same host or another, repeats the last few seconds
+ * (src/lib/feed/jetstream.ts), and each record is to be counted once.
+ */
+const MOST_KNOWN = 2000;
 
 export type { StreamState } from './live.ts';
 
@@ -58,6 +64,8 @@ export class LiveListener {
 	gapped = $state(false);
 
 	#heard: LiveHeard[] = [];
+	/** The records heard lately, the oldest first, so one that comes twice counts once. */
+	#known = new Set<string>();
 	#dids: ReadonlySet<string> = new Set();
 	#slice: Slice<Interaction[]> | null = null;
 	#settled = false;
@@ -94,6 +102,7 @@ export class LiveListener {
 		this.#dids = new Set(dids);
 		this.#open = true;
 		this.#heard = [];
+		this.#known.clear();
 		this.#version++;
 		this.off = zeros();
 		this.#banked = 0;
@@ -187,7 +196,15 @@ export class LiveListener {
 		this.stream = this.paused ? 'paused' : 'off';
 	}
 
+	/** Take in what one record makes. */
 	#add(found: readonly Interaction[]) {
+		const uri = found[0]?.uri;
+		if (!uri || this.#known.has(uri)) return;
+		this.#known.add(uri);
+		if (this.#known.size > MOST_KNOWN) {
+			const [oldest] = this.#known;
+			this.#known.delete(oldest);
+		}
 		const heard = Date.now();
 		let kept = false;
 		let off: Record<LiveKind, number> | null = null;
