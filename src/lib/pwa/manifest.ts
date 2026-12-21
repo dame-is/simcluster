@@ -14,7 +14,7 @@ import { ICONS, PAPER } from './icons.ts';
 /** A few rooms to open straight from the app's icon (a long press on Android, the dock menu on a computer). */
 const SHORTCUTS = [
 	{ name: 'Chat', url: '/chat' },
-	{ name: 'Forum', url: '/forum' },
+	{ name: 'redth.at', url: '/redthat' },
 	{ name: 'Feed', url: '/feed' },
 	{ name: 'Notifications', url: '/notifications' }
 ];

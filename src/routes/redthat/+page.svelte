@@ -11,6 +11,7 @@
 	import { sayVeiled } from '#lib/blocks/hidden.ts';
 	import Veiled from '#lib/blocks/Veiled.svelte';
 	import { clock } from '#lib/data/clock.svelte.ts';
+	import { store } from '#lib/data/store.svelte.ts';
 	import { count, hostOf, timeAgo } from '#lib/data/text.ts';
 	import { allIds, anchorOf, idOfAnchor, pathTo, replyTree } from '#lib/forum/tree.ts';
 	import { labelChoices } from '#lib/labels/choices.svelte.ts';
@@ -619,6 +620,11 @@
 
 				<p class="small elsewhere">
 					<a href={REDTHAT.page} rel="noopener">The community on redth.at</a>
+					{#if store.db.threads.length}
+						· <a href={resolve('/forum')}>
+							{count(store.db.threads.length, 'thread')} from the old forum
+						</a>
+					{/if}
 				</p>
 			</section>
 

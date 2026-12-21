@@ -69,24 +69,24 @@ Files ported from aturi (`src/lib/map/`, and some in `scripts/`) open with a not
 
 Some things have one name on the site and another in the code.
 
-| Word              | What it is                                                                                        |
-| ----------------- | ------------------------------------------------------------------------------------------------- |
-| Home, the floor   | The canvas of rooms. The page is Home; the code says floor (`src/lib/floor/`, `FLOOR`).           |
-| room              | One of the fifteen on Home, listed in `ROOMS` in `src/lib/rooms.ts`. `OPEN_ROOMS` are for anyone. |
-| subroom           | A room inside Landmarks (`Subroom` in `rooms.ts`).                                                |
-| redth.at          | The room for the group's community on redth.at. Its id, its address and the code say `redthat`.   |
-| the mark          | The site's logo, which moves (`src/lib/ui/Logo.svelte`, `mark.ts`).                               |
-| paper, ink        | A palette's background and its four colours.                                                      |
-| bones             | What stands in for words and pictures while they arrive.                                          |
-| the dock, a sheet | The phone's strip of tools, and a panel that comes up from it.                                    |
-| the overview      | The sheet ⌘K or Ctrl+K opens (`src/lib/ui/Overview.svelte`).                                      |
-| the trail         | A tab's list of places, which going back follows (`src/lib/ui/trail.ts`).                         |
-| the group         | The Atmosphere Group simcluster.net, hosted at canopy.site.                                       |
-| rooms space       | The group's space where members' records live (`net.simcluster.rooms`).                           |
-| settings space    | A person's own space for their settings (`net.simcluster.settings`).                              |
-| presence          | The record saying which room someone is in.                                                       |
-| members, visitors | People in the group, and people who aren't. The docs say people, not users.                       |
-| the consumer      | A separate program for a server, in `consumer/`.                                                  |
+| Word              | What it is                                                                                                                                                |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Home, the floor   | The canvas of rooms. The page is Home; the code says floor (`src/lib/floor/`, `FLOOR`).                                                                   |
+| room              | One of the fourteen on Home, listed in `ROOMS` in `src/lib/rooms.ts`. `OPEN_ROOMS` are for anyone, and `CLOSED_ROOMS` keep a page but are listed nowhere. |
+| subroom           | A room inside Landmarks (`Subroom` in `rooms.ts`).                                                                                                        |
+| redth.at          | The room for the group's community on redth.at. Its id, its address and the code say `redthat`.                                                           |
+| the mark          | The site's logo, which moves (`src/lib/ui/Logo.svelte`, `mark.ts`).                                                                                       |
+| paper, ink        | A palette's background and its four colours.                                                                                                              |
+| bones             | What stands in for words and pictures while they arrive.                                                                                                  |
+| the dock, a sheet | The phone's strip of tools, and a panel that comes up from it.                                                                                            |
+| the overview      | The sheet ⌘K or Ctrl+K opens (`src/lib/ui/Overview.svelte`).                                                                                              |
+| the trail         | A tab's list of places, which going back follows (`src/lib/ui/trail.ts`).                                                                                 |
+| the group         | The Atmosphere Group simcluster.net, hosted at canopy.site.                                                                                               |
+| rooms space       | The group's space where members' records live (`net.simcluster.rooms`).                                                                                   |
+| settings space    | A person's own space for their settings (`net.simcluster.settings`).                                                                                      |
+| presence          | The record saying which room someone is in.                                                                                                               |
+| members, visitors | People in the group, and people who aren't. The docs say people, not users.                                                                               |
+| the consumer      | A separate program for a server, in `consumer/`.                                                                                                          |
 
 ## atproto: the rules that are easiest to break
 

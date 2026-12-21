@@ -658,26 +658,6 @@ export class SharedRooms {
 		}));
 	}
 
-	startThread(title: string, body: string) {
-		return this.#fire(make.thread(title, body), false, (id) => ({
-			kind: 'thread',
-			id,
-			title,
-			body
-		}));
-	}
-
-	/** A reply in a thread: to the thread, or to the reply in it with id `parent`. */
-	reply(thread: string, body: string, parent: string | null = null) {
-		return this.#fire(make.reply(thread, body, Date.now(), parent), false, (id) => ({
-			kind: 'reply',
-			id,
-			thread,
-			parent,
-			body
-		}));
-	}
-
 	/**
 	 * Put a reaction on a chat line, a thread, a reply or an icebreaker
 	 * answer, or take it off if this member has it on already. `emoji` is

@@ -184,7 +184,7 @@ describe('recentFrom', () => {
 
 describe('lookOf', () => {
 	it('gives a place its name and its ink', () => {
-		expect(lookOf('/forum')).toEqual({ name: 'Forum', color: 'var(--room-forum)' });
+		expect(lookOf('/forum')).toEqual({ name: 'Forum', color: 'var(--room-redthat)' });
 		expect(lookOf('/landmarks/museum')).toEqual({ name: 'Museum', color: 'var(--data-1)' });
 		expect(lookOf('/settings')).toEqual({ name: 'Settings', color: undefined });
 		expect(lookOf('/').name).toBe('Home');

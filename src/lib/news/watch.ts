@@ -39,7 +39,6 @@ export const NEWS_MODES: readonly { id: NewsMode; name: string }[] = [
 /** What counts as new in each room that can have something new, in a few words (./news.ts has the whole of it). */
 export const NEW_IN: Partial<Record<RoomId, string>> = {
 	chat: 'Lines in any room’s chat',
-	forum: 'Threads and replies',
 	polls: 'Polls, and comments on them',
 	arcade: 'Scores',
 	icebreakers: 'Answers, replies to them, and each day’s question',

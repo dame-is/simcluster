@@ -32,7 +32,7 @@
 	import { lookedUpTo } from '#lib/news/news.ts';
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
 	import { push } from '#lib/push/push.svelte.ts';
-	import { roomById, roomForPath } from '#lib/rooms.ts';
+	import { isClosed, roomById, roomForPath } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
 	import ChannelPanel from '#lib/talk/ChannelPanel.svelte';
 	import { talk } from '#lib/talk/channels.svelte.ts';
@@ -103,7 +103,8 @@
 
 	// Wherever this tab goes, say so: that is what presence is.
 	$effect(() => {
-		presence.go(roomForPath(page.url.pathname)?.id ?? 'floor');
+		const room = roomForPath(page.url.pathname);
+		presence.go(room && !isClosed(room) ? room.id : 'floor');
 	});
 
 	// Whoever signs in, ask the group what they are to it; whoever signs out, forget it,
@@ -227,7 +228,8 @@
 	$effect(() => {
 		const room = roomForPath(page.url.pathname);
 		const did = account.did;
-		if (!room || !did || access().kind !== 'member' || gate(room).kind !== 'open') return;
+		if (!room || isClosed(room) || !did) return;
+		if (access().kind !== 'member' || gate(room).kind !== 'open') return;
 		untrack(() => tour.visit(room.id, did, guide.seen.has(room.id)));
 	});
 

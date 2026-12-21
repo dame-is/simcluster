@@ -698,6 +698,7 @@ export const make = {
 		});
 	},
 
+	/** The forum has closed, so only the tests write one of these, to be read back as the old ones are. */
 	thread: (title: string, body: string, now = Date.now()) =>
 		fit(COLLECTIONS.thread, tid(now), {
 			$type: COLLECTIONS.thread,

@@ -64,7 +64,7 @@ describe('access', () => {
 describe('gate', () => {
 	it('keeps the kept rooms shut to someone signed out, and to someone not in the group', () => {
 		fake.account.status = 'out';
-		for (const id of ['chat', 'forum', 'polls', 'arcade', 'icebreakers', 'whiteboard']) {
+		for (const id of ['chat', 'polls', 'arcade', 'icebreakers', 'whiteboard']) {
 			expect(gate(room(id)).kind, id).toBe('out');
 			expect(locked(room(id)), id).toBe(true);
 		}
@@ -97,10 +97,12 @@ describe('gate', () => {
 		fake.store.shared = { status: 'opening', error: null };
 		expect(gate(room('chat')).kind).toBe('opening');
 		fake.store.shared = { status: 'live', error: null };
+		expect(gate(room('polls')).kind).toBe('open');
+		// A room that has closed is for whoever it was for.
 		expect(gate(room('forum')).kind).toBe('open');
 		// A failed read after the first still shows the room, with the error above it.
 		fake.store.shared = { status: 'error', error: 'Trying again.' };
-		expect(gate(room('forum')).kind).toBe('open');
+		expect(gate(room('polls')).kind).toBe('open');
 	});
 
 	it('says when the group has no rooms space, or the sign-in may not use it', () => {

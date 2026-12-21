@@ -556,7 +556,7 @@
 							stroke-width="1.5"
 						/>
 						<circle cx="8" cy="9" r="2.6" fill="var(--room-chat)" />
-						<circle cx="16" cy="8" r="2" fill="var(--room-forum)" />
+						<circle cx="16" cy="8" r="2" fill="var(--room-redthat)" />
 						<circle cx="13" cy="16" r="3" fill="var(--room-arcade)" />
 					</svg>
 				</span>

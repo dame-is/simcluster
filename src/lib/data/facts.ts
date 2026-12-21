@@ -15,14 +15,6 @@ export function roomFacts(room: RoomId, db: Db, me: Me | null, now: number): str
 				...(last ? [`Last one ${timeAgo(last.at, now)}`] : [])
 			];
 		}
-		case 'forum': {
-			// A thread that is a stub (src/lib/blocks) counts, but isn't named.
-			const newest = db.threads.filter((t) => !t.veil).sort((a, b) => b.at - a.at)[0];
-			return [
-				`${count(db.threads.length, 'thread')}, ${count(db.replies.length, 'reply', 'replies')}`,
-				...(newest ? [`Newest: ${newest.title}`] : [])
-			];
-		}
 		case 'polls': {
 			const open = db.polls.filter((poll) => isOpen(poll, now)).length;
 			const newest = db.polls.filter((poll) => !poll.veil).at(-1);
@@ -82,6 +74,9 @@ export function roomFacts(room: RoomId, db: Db, me: Me | null, now: number): str
 		case 'redthat':
 			// Its posts are in a space of its own, opened only on its page, so it says what it is for.
 			return ['Links, pictures and posts, voted up or down', 'The same posts are on redth.at'];
+		case 'forum':
+			// It has closed, so it has no tile on Home to say anything on (CLOSED_ROOMS in src/lib/rooms.ts).
+			return [];
 		case 'rainshare':
 			// Its asks are in a space of its own, opened only on its page, so it says what it is for.
 			return ['What members want made or need a hand with', 'Point your agent at one'];

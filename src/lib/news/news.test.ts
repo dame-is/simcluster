@@ -61,11 +61,11 @@ describe('newsOf', () => {
 		const db = empty();
 		db.messages = [
 			{ id: 'a/1', by: ADA, text: 'in the chat', at: NOW - H / 2, channel: 'chat' },
-			{ id: 'a/2', by: ADA, text: 'read in Forum', at: NOW - H / 2, channel: 'forum' },
-			{ id: 'a/3', by: ADA, text: 'new in Forum', at: NOW - H / 4, channel: 'forum' }
+			{ id: 'a/2', by: ADA, text: 'read in Polls', at: NOW - H / 2, channel: 'polls' },
+			{ id: 'a/3', by: ADA, text: 'new in Polls', at: NOW - H / 4, channel: 'polls' }
 		];
 		expect(news(db)).toEqual({ chat: 3 });
-		const seen = (channel: string) => (channel === 'forum' ? NOW - H / 3 : 0);
+		const seen = (channel: string) => (channel === 'polls' ? NOW - H / 3 : 0);
 		expect(newsOf(db, ME, anHourAgo, { now: NOW, seen })).toEqual({ chat: 2 });
 	});
 
@@ -98,9 +98,9 @@ describe('newsOf', () => {
 	it('counts each room from when that room was looked at', () => {
 		const db = empty();
 		db.messages = [{ id: 'a/1', by: ADA, text: 'hi', at: NOW - H / 2, channel: 'chat' }];
-		db.threads = [{ id: 'a/2', title: 'T', body: 'B', by: ADA, at: NOW - H / 2 }];
+		db.drawings = [{ id: 'a/2', by: ADA, at: NOW - H / 2, strokes: [] }];
 		const lookedAt = (room: RoomId) => (room === 'chat' ? NOW - H / 4 : NOW - H);
-		expect(news(db, lookedAt)).toEqual({ forum: 1 });
+		expect(news(db, lookedAt)).toEqual({ whiteboard: 1 });
 	});
 
 	it('calls nothing new in a room it does not know when was looked at', () => {
@@ -109,7 +109,7 @@ describe('newsOf', () => {
 		expect(news(db, () => 0)).toEqual({});
 	});
 
-	it('counts threads with replies, polls with comments, and notes by when they last moved', () => {
+	it('counts polls with comments, and notes by when they last moved, and nothing from the closed forum', () => {
 		const db = empty();
 		const at = NOW - H / 2;
 		db.threads = [{ id: 'a/t', title: 'T', body: 'B', by: ADA, at }];
@@ -146,7 +146,7 @@ describe('newsOf', () => {
 		];
 		db.drawings = [{ id: 'a/d', by: ADA, at, strokes: [] }];
 		// The vote on the old poll is not news; the comment is.
-		expect(news(db)).toEqual({ forum: 2, polls: 1, whiteboard: 2 });
+		expect(news(db)).toEqual({ polls: 1, whiteboard: 2 });
 	});
 
 	it('counts a new day’s question in the icebreakers, and the answers and replies to it', () => {
@@ -197,7 +197,7 @@ describe('lookedUpTo', () => {
 		expect(lookedUpTo('chat', db, NOW)).toBe(NOW);
 		db.messages.push({ id: 'me/1', by: YOU, text: 'y', at: NOW + AHEAD / 2, channel: 'chat' });
 		expect(lookedUpTo('chat', db, NOW)).toBe(NOW + AHEAD / 2);
-		expect(lookedUpTo('forum', db, NOW)).toBe(NOW);
+		expect(lookedUpTo('polls', db, NOW)).toBe(NOW);
 	});
 
 	it('is not taken further ahead by something dated next year', () => {

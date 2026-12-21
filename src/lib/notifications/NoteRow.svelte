@@ -63,7 +63,7 @@
 	import { client } from '#lib/clients/client.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { timeAgo } from '#lib/data/text.ts';
-	import { ROOMS } from '#lib/rooms.ts';
+	import { roomById } from '#lib/rooms.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { whoLine, type Note } from './notes.ts';
 
@@ -97,7 +97,7 @@
 	const external = $derived(!!href && /^https?:\/\//.test(href));
 	/** From Bluesky, and from someone outside the cluster. */
 	const elsewhere = $derived(note.source === 'bluesky' && !note.cluster);
-	const room = $derived(ROOMS.find((r) => r.id === note.room));
+	const room = $derived(note.room && roomById(note.room));
 	const where = $derived(
 		note.source === 'bluesky'
 			? 'Bluesky'

@@ -9,7 +9,6 @@
  * (./looked.svelte.ts):
  *
  *   chat         lines
- *   forum        threads and replies
  *   polls        polls and comments on them
  *   arcade       scores
  *   icebreakers  answers and replies to them, and the day's question once a
@@ -75,8 +74,6 @@ function itemsIn(room: RoomId, db: Db, { asks, albums }: Pooled, me: string): Da
 	switch (room) {
 		case 'chat':
 			return unveiled(db.messages).map((m) => ({ at: m.at, by: m.by.id, channel: m.channel }));
-		case 'forum':
-			return unveiled([...db.threads, ...db.replies]).map((t) => ({ at: t.at, by: t.by.id }));
 		case 'polls':
 			return unveiled([...db.polls, ...db.comments]).map((p) => ({ at: p.at, by: p.by.id }));
 		case 'arcade':
@@ -100,7 +97,6 @@ function itemsIn(room: RoomId, db: Db, { asks, albums }: Pooled, me: string): Da
 /** The rooms that can have news. */
 export const NEWSY: readonly RoomId[] = [
 	'chat',
-	'forum',
 	'polls',
 	'arcade',
 	'icebreakers',

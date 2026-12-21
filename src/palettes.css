@@ -42,8 +42,7 @@
 	--room-chat: #1c54cf;
 	--room-feed: #ae8600;
 	--room-listening: #d9006d;
-	--room-forum: #d9006d;
-	--room-redthat: #3f3529;
+	--room-redthat: #d9006d;
 	--room-map: #ae8600;
 	--room-arcade: #d9006d;
 	--room-icebreakers: #ae8600;
@@ -57,7 +56,6 @@
 	--on-room-chat: #ffffff;
 	--on-room-feed: #130e04;
 	--on-room-listening: #ffffff;
-	--on-room-forum: #ffffff;
 	--on-room-redthat: #ffffff;
 	--on-room-map: #130e04;
 	--on-room-arcade: #ffffff;
@@ -123,8 +121,7 @@
 	--room-chat: #588fff;
 	--room-feed: #f2bd00;
 	--room-listening: #ff5c96;
-	--room-forum: #ff5c96;
-	--room-redthat: #dccfc0;
+	--room-redthat: #ff5c96;
 	--room-map: #f2bd00;
 	--room-arcade: #ff5c96;
 	--room-icebreakers: #f2bd00;
@@ -138,7 +135,6 @@
 	--on-room-chat: #130e04;
 	--on-room-feed: #130e04;
 	--on-room-listening: #130e04;
-	--on-room-forum: #130e04;
 	--on-room-redthat: #130e04;
 	--on-room-map: #130e04;
 	--on-room-arcade: #130e04;
@@ -204,8 +200,7 @@
 	--room-chat: #6047d0;
 	--room-feed: #007f5b;
 	--room-listening: #b34800;
-	--room-forum: #b34800;
-	--room-redthat: #39384a;
+	--room-redthat: #b34800;
 	--room-map: #007f5b;
 	--room-arcade: #b34800;
 	--room-icebreakers: #007f5b;
@@ -219,7 +214,6 @@
 	--on-room-chat: #ffffff;
 	--on-room-feed: #ffffff;
 	--on-room-listening: #ffffff;
-	--on-room-forum: #ffffff;
 	--on-room-redthat: #ffffff;
 	--on-room-map: #ffffff;
 	--on-room-arcade: #ffffff;
@@ -285,8 +279,7 @@
 	--room-chat: #8e82ff;
 	--room-feed: #00b784;
 	--room-listening: #f96d1a;
-	--room-forum: #f96d1a;
-	--room-redthat: #cecfe4;
+	--room-redthat: #f96d1a;
 	--room-map: #00b784;
 	--room-arcade: #f96d1a;
 	--room-icebreakers: #00b784;
@@ -300,7 +293,6 @@
 	--on-room-chat: #0e0e13;
 	--on-room-feed: #0e0e13;
 	--on-room-listening: #0e0e13;
-	--on-room-forum: #0e0e13;
 	--on-room-redthat: #0e0e13;
 	--on-room-map: #0e0e13;
 	--on-room-arcade: #0e0e13;
@@ -366,8 +358,7 @@
 	--room-chat: #006cbc;
 	--room-feed: #003464;
 	--room-listening: #9c6300;
-	--room-forum: #9c6300;
-	--room-redthat: #6a3e00;
+	--room-redthat: #9c6300;
 	--room-map: #003464;
 	--room-arcade: #6a3e00;
 	--room-icebreakers: #003464;
@@ -381,7 +372,6 @@
 	--on-room-chat: #ffffff;
 	--on-room-feed: #ffffff;
 	--on-room-listening: #ffffff;
-	--on-room-forum: #ffffff;
 	--on-room-redthat: #ffffff;
 	--on-room-map: #ffffff;
 	--on-room-arcade: #ffffff;
@@ -447,8 +437,7 @@
 	--room-chat: #1999ff;
 	--room-feed: #add4ff;
 	--room-listening: #e39100;
-	--room-forum: #e39100;
-	--room-redthat: #ffc68c;
+	--room-redthat: #e39100;
 	--room-map: #add4ff;
 	--room-arcade: #ffc68c;
 	--room-icebreakers: #add4ff;
@@ -462,7 +451,6 @@
 	--on-room-chat: #0a0f13;
 	--on-room-feed: #0a0f13;
 	--on-room-listening: #0a0f13;
-	--on-room-forum: #0a0f13;
 	--on-room-redthat: #0a0f13;
 	--on-room-map: #0a0f13;
 	--on-room-arcade: #0a0f13;
@@ -528,8 +516,7 @@
 	--room-chat: #a3006a;
 	--room-feed: #b48700;
 	--room-listening: #af3b00;
-	--room-forum: #af3b00;
-	--room-redthat: #442f24;
+	--room-redthat: #af3b00;
 	--room-map: #b48700;
 	--room-arcade: #af3b00;
 	--room-icebreakers: #b48700;
@@ -543,7 +530,6 @@
 	--on-room-chat: #ffffff;
 	--on-room-feed: #130d09;
 	--on-room-listening: #ffffff;
-	--on-room-forum: #ffffff;
 	--on-room-redthat: #ffffff;
 	--on-room-map: #130d09;
 	--on-room-arcade: #ffffff;
@@ -609,8 +595,7 @@
 	--room-chat: #e652a3;
 	--room-feed: #ffce5e;
 	--room-listening: #fc733f;
-	--room-forum: #fc733f;
-	--room-redthat: #cfb6a8;
+	--room-redthat: #fc733f;
 	--room-map: #ffce5e;
 	--room-arcade: #fc733f;
 	--room-icebreakers: #ffce5e;
@@ -624,7 +609,6 @@
 	--on-room-chat: #130d09;
 	--on-room-feed: #130d09;
 	--on-room-listening: #130d09;
-	--on-room-forum: #130d09;
 	--on-room-redthat: #130d09;
 	--on-room-map: #130d09;
 	--on-room-arcade: #130d09;
@@ -690,8 +674,7 @@
 	--room-chat: #015cdd;
 	--room-feed: #4a8de6;
 	--room-listening: #09296b;
-	--room-forum: #09296b;
-	--room-redthat: #374c6c;
+	--room-redthat: #09296b;
 	--room-map: #4a8de6;
 	--room-arcade: #09296b;
 	--room-icebreakers: #4a8de6;
@@ -705,7 +688,6 @@
 	--on-room-chat: #ffffff;
 	--on-room-feed: #0a0f15;
 	--on-room-listening: #ffffff;
-	--on-room-forum: #ffffff;
 	--on-room-redthat: #ffffff;
 	--on-room-map: #0a0f15;
 	--on-room-arcade: #ffffff;
@@ -771,8 +753,7 @@
 	--room-chat: #5796ff;
 	--room-feed: #2a6fc4;
 	--room-listening: #b8d2ff;
-	--room-forum: #b8d2ff;
-	--room-redthat: #9fb8de;
+	--room-redthat: #b8d2ff;
 	--room-map: #2a6fc4;
 	--room-arcade: #b8d2ff;
 	--room-icebreakers: #2a6fc4;
@@ -786,7 +767,6 @@
 	--on-room-chat: #0a0f15;
 	--on-room-feed: #ffffff;
 	--on-room-listening: #0a0f15;
-	--on-room-forum: #0a0f15;
 	--on-room-redthat: #0a0f15;
 	--on-room-map: #ffffff;
 	--on-room-arcade: #0a0f15;
@@ -852,8 +832,7 @@
 	--room-chat: #646464;
 	--room-feed: #8c8c8c;
 	--room-listening: #262626;
-	--room-forum: #262626;
-	--room-redthat: #484848;
+	--room-redthat: #262626;
 	--room-map: #8c8c8c;
 	--room-arcade: #262626;
 	--room-icebreakers: #8c8c8c;
@@ -867,7 +846,6 @@
 	--on-room-chat: #ffffff;
 	--on-room-feed: #0e0e0e;
 	--on-room-listening: #ffffff;
-	--on-room-forum: #ffffff;
 	--on-room-redthat: #ffffff;
 	--on-room-map: #0e0e0e;
 	--on-room-arcade: #ffffff;
@@ -933,8 +911,7 @@
 	--room-chat: #979797;
 	--room-feed: #6f6f6f;
 	--room-listening: #dcdcdc;
-	--room-forum: #dcdcdc;
-	--room-redthat: #b7b7b7;
+	--room-redthat: #dcdcdc;
 	--room-map: #6f6f6f;
 	--room-arcade: #dcdcdc;
 	--room-icebreakers: #6f6f6f;
@@ -948,7 +925,6 @@
 	--on-room-chat: #0e0e0e;
 	--on-room-feed: #ffffff;
 	--on-room-listening: #0e0e0e;
-	--on-room-forum: #0e0e0e;
 	--on-room-redthat: #0e0e0e;
 	--on-room-map: #ffffff;
 	--on-room-arcade: #0e0e0e;
@@ -1014,8 +990,7 @@
 	--room-chat: #1440ee;
 	--room-feed: #5f0066;
 	--room-listening: #874900;
-	--room-forum: #874900;
-	--room-redthat: #000000;
+	--room-redthat: #874900;
 	--room-map: #5f0066;
 	--room-arcade: #874900;
 	--room-icebreakers: #5f0066;
@@ -1029,7 +1004,6 @@
 	--on-room-chat: #ffffff;
 	--on-room-feed: #ffffff;
 	--on-room-listening: #ffffff;
-	--on-room-forum: #ffffff;
 	--on-room-redthat: #ffffff;
 	--on-room-map: #ffffff;
 	--on-room-arcade: #ffffff;
@@ -1095,8 +1069,7 @@
 	--room-chat: #6b98ff;
 	--room-feed: #fcbfff;
 	--room-listening: #ffa85b;
-	--room-forum: #ffa85b;
-	--room-redthat: #ffffff;
+	--room-redthat: #ffa85b;
 	--room-map: #fcbfff;
 	--room-arcade: #ffa85b;
 	--room-icebreakers: #fcbfff;
@@ -1110,7 +1083,6 @@
 	--on-room-chat: #000000;
 	--on-room-feed: #000000;
 	--on-room-listening: #000000;
-	--on-room-forum: #000000;
 	--on-room-redthat: #000000;
 	--on-room-map: #000000;
 	--on-room-arcade: #000000;

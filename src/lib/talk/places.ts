@@ -1,9 +1,9 @@
 /**
- * Places to link to from the chat and the forum, as someone types # and the
- * start of a name: the rooms (and the landmarks inside Landmarks), the
- * forum's threads, the polls and the arcade's games. Picking one writes its
- * whole address into the box, which the line or the post then shows as the
- * place itself (./spots.ts, ./SpotLink.svelte).
+ * Places to link to from the chat and wherever else members write, as
+ * someone types # and the start of a name: the rooms (and the landmarks
+ * inside Landmarks), the polls and the arcade's games. Picking one writes
+ * its whole address into the box, which the line or the post then shows as
+ * the place itself (./spots.ts, ./SpotLink.svelte).
  *
  * A # starts a list only where a word starts, so one in the middle of an
  * address stays where it is. Hashtags lead nowhere on this site, so a # is
@@ -15,13 +15,13 @@
 
 import { GAMES } from '#lib/arcade/board.ts';
 import { ROOMS, SUBROOMS, roomById } from '#lib/rooms.ts';
-import { labelOf, pollHref, spotOf, threadHref, type Known, type Label } from './spots.ts';
+import { labelOf, pollHref, spotOf, type Known, type Label } from './spots.ts';
 
 /** Somewhere to link to: its address on the site, and how it is named and coloured. */
 export type Linkable = {
 	path: string;
 	label: Label;
-	/** What kind of place it is, said at the end of its row ("Thread"). */
+	/** What kind of place it is, said at the end of its row ("Poll"). */
 	kind: string;
 };
 
@@ -74,8 +74,8 @@ function fit(name: string, q: string): number | null {
 
 /**
  * Up to `limit` places for what has been typed after the # (`query`, which
- * may be empty), best match first. With nothing typed, the threads and
- * polls most lately written in come first, then the rooms; as a name is
+ * may be empty), best match first. With nothing typed, the latest
+ * polls come first, then the rooms; as a name is
  * typed, rooms come before what is in them where they match as well.
  * `origin` is the site's, as the page is open at.
  */
@@ -92,13 +92,6 @@ export function suggestPlaces(
 		return spot ? { path, label: labelOf(spot, known), kind } : null;
 	};
 
-	/** When each thread was last written in, for putting the latest first. */
-	const last = new Map<string, number>();
-	for (const thread of known.threads) last.set(thread.id, thread.at);
-	for (const reply of known.replies) {
-		if ((last.get(reply.thread) ?? Infinity) < reply.at) last.set(reply.thread, reply.at);
-	}
-
 	type Scored = { place: Linkable; name: string; rank: number; at: number };
 	const all: Scored[] = [];
 	const add = (place: Linkable | null, name: string, rank: number, at = 0) => {
@@ -109,11 +102,7 @@ export function suggestPlaces(
 		add(linkable(sub.path, roomById(sub.parent)?.name ?? 'Room'), sub.name, 1);
 	}
 	for (const game of Object.values(GAMES)) add(linkable(game.path, 'Game'), game.name, 2);
-	// A thread or poll that stands as a stub (src/lib/blocks) isn't offered: its name isn't to be shown.
-	for (const thread of known.threads) {
-		if (thread.veil) continue;
-		add(linkable(threadHref(thread.id), 'Thread'), thread.title, 2, last.get(thread.id));
-	}
+	// A poll that stands as a stub (src/lib/blocks) isn't offered: its name isn't to be shown.
 	for (const poll of known.polls) {
 		if (poll.veil) continue;
 		add(linkable(pollHref(poll.id), 'Poll'), poll.question, 2, poll.at);
@@ -124,7 +113,7 @@ export function suggestPlaces(
 		return score === null ? [] : [{ ...one, score }];
 	});
 	if (!q) {
-		// Nothing typed yet: the latest threads and polls, then the rooms in the order Home lists them.
+		// Nothing typed yet: the latest polls, then the rooms in the order Home lists them.
 		const latest = scored
 			.filter((one) => one.at > 0)
 			.sort((a, b) => b.at - a.at)

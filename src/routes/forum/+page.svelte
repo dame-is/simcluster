@@ -6,6 +6,7 @@
 	import { hidden } from '#lib/blocks/hidden.svelte.ts';
 	import { sayVeiled } from '#lib/blocks/hidden.ts';
 	import Veiled from '#lib/blocks/Veiled.svelte';
+	import { building } from '#lib/atproto/access.svelte.ts';
 	import { COLLECTIONS } from '#lib/atproto/config.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
@@ -13,7 +14,6 @@
 	import type { Author, Thread } from '#lib/data/types.ts';
 	import PeekButton from '#lib/directory/PeekButton.svelte';
 	import { land, landing } from '#lib/talk/landing.svelte.ts';
-	import MentionField from '#lib/talk/MentionField.svelte';
 	import PinIcon from '#lib/talk/PinIcon.svelte';
 	import { pinLine, pinnedFirst, pinsOn } from '#lib/talk/pins.ts';
 	import ReactButton from '#lib/talk/ReactButton.svelte';
@@ -24,17 +24,26 @@
 	import { allIds, anchorOf, idOfAnchor, pathTo, replyTree } from '#lib/forum/tree.ts';
 	import { forumUi } from '#lib/forum/ui.svelte.ts';
 	import ModMenu from '#lib/moderation/ModMenu.svelte';
-	import { roomById } from '#lib/rooms.ts';
-	import BusyButton from '#lib/ui/BusyButton.svelte';
+	import { roomById, UNDER_CONSTRUCTION } from '#lib/rooms.ts';
 	import Byline from '#lib/ui/Byline.svelte';
-	import Compose, { bones as composeBones } from '#lib/ui/Compose.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fades } from '#lib/ui/fades.ts';
 	import { fresh, moved } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
 
+	/*
+	 * The forum, which closed on 21 December 2026: redth.at has its place
+	 * (CLOSED_ROOMS in src/lib/rooms.ts). Nothing on the site leads here but
+	 * the links to what was written, the notifications about it and a line at
+	 * the foot of the redth.at room. The threads can be read, reacted to,
+	 * reported and deleted by whoever wrote them, as before. There is no form
+	 * to start one or to reply, and a note says where to go instead.
+	 */
 	const room = roomById('forum')!;
+	const instead = roomById('redthat')!;
+	/** Whether redth.at is still being built, so there is nowhere yet for members to go instead. */
+	const soon = UNDER_CONSTRUCTION.has(instead.id);
 
 	/*
 	 * What the group has pinned (src/lib/talk/pins.ts): threads go to the top
@@ -57,9 +66,8 @@
 	const tree = $derived(replyTree(replies));
 
 	// A thread started by someone hidden from the member is a stub, with everyone else's replies
-	// under it (src/lib/blocks). Under a block the member can't reply in it; under a mute, once shown.
+	// under it (src/lib/blocks).
 	const veil = $derived(open ? hidden.veilOf(open) : null);
-	const closed = $derived(veil !== null);
 
 	/** What a thread is called in a list: its title, or what its stub says. */
 	const titleOf = (thread: Thread) => {
@@ -117,9 +125,6 @@
 	const SHOWN = { voices: 6, others: 5 };
 	const others = $derived(threads.filter(({ thread }) => thread.id !== openId));
 
-	// The people in the thread, to list first when someone types @.
-	const first = $derived(voices.map((voice) => voice.by.id));
-
 	/* ── Folding ── */
 
 	const treeIds = $derived(allIds(tree));
@@ -154,32 +159,25 @@
 			if (card) void land(card);
 		});
 	});
-
-	let title = $state('');
-	let body = $state('');
-	/** What is written to the thread itself and not sent yet; replies to replies keep their own. */
-	const answer = $derived(open ? (forumUi.drafts.get(open.id) ?? '') : '');
-
-	function start(event: SubmitEvent) {
-		event.preventDefault();
-		const id = store.startThread(title, body);
-		if (!id) return;
-		title = body = '';
-		goto(linkTo(id));
-	}
-
-	// The reply that was sent last, so the button can say whether it is still on its way.
-	let sent = $state<string | null>(null);
-
-	function reply(event: SubmitEvent) {
-		event.preventDefault();
-		if (!open) return;
-		const id = store.reply(open.id, answer);
-		if (!id) return;
-		sent = id;
-		forumUi.drafts.delete(open.id);
-	}
 </script>
+
+<!-- That the forum has closed, and where to go instead. -->
+{#snippet over()}
+	<div class="card over">
+		<h2>The forum has closed</h2>
+		<p class="small">
+			What was written here can still be read.
+			{#if soon}
+				New posts will go in {instead.name}, which is still being built.
+			{:else}
+				New posts go in {instead.name}, where they can be voted on too.
+			{/if}
+		</p>
+		{#if !building(instead)}
+			<a class="btn" data-size="small" href={resolve(instead.path)}>Go to {instead.name}</a>
+		{/if}
+	</div>
+{/snippet}
 
 <RoomShell {room} title={open ? (veil ? 'A hidden thread' : open.title) : room.name}>
 	{#snippet bones()}
@@ -248,7 +246,6 @@
 						</li>
 					{/each}
 				</ul>
-				{@render composeBones()}
 			</div>
 		{/if}
 	{/snippet}
@@ -312,49 +309,17 @@
 						</div>
 						<ReplyTree
 							nodes={shownTree}
-							post={(body, parent) => store.reply(open.id, body, parent)}
+							post={() => null}
 							link={(id) => replyHref(open.id, id)}
 							ui={forumUi}
-							{first}
 							{target}
 							pins={replyPins}
 							pinnable
-							{closed}
+							closed
 						/>
 					{/key}
 
-					<div class="card form">
-						{#if closed}
-							<p class="small muted">
-								{veil === 'mute'
-									? 'Show the thread to reply in it.'
-									: 'You can’t reply in this thread, because of a block.'}
-							</p>
-						{:else if store.me}
-							<form onsubmit={reply}>
-								<label class="label" for="forum-reply">
-									Reply to the thread as {store.me.name}
-								</label>
-								<MentionField
-									id="forum-reply"
-									rows={4}
-									required
-									{first}
-									bind:value={() => answer, (v) => open && forumUi.drafts.set(open.id, v)}
-								/>
-								<BusyButton
-									label="Post reply"
-									doing="Posting"
-									done="Posted"
-									busy={store.sending(sent)}
-									ok={replies.some((r) => r.id === sent)}
-									data-kind="primary"
-									type="submit"
-									disabled={!answer.trim()}
-								/>
-							</form>
-						{/if}
-					</div>
+					{@render over()}
 				{:else}
 					<div class="card post">
 						<h2>That thread is not here</h2>
@@ -428,7 +393,8 @@
 		</div>
 	{:else}
 		<div class="forum">
-			<section aria-label="Threads">
+			<section class="all" aria-label="Threads">
+				{@render over()}
 				<ul class="list">
 					<!-- A thread someone has just written in goes up to the top, and the rest part for a new one. -->
 					{#each threads as { thread, replies: n, last, pin }, i (thread.id)}
@@ -458,29 +424,6 @@
 					{/each}
 				</ul>
 			</section>
-
-			<Compose title="Start a thread" action="New thread">
-				{#if store.me}
-					<form onsubmit={start}>
-						<div>
-							<label class="label" for="forum-title">Title</label>
-							<input id="forum-title" class="field" maxlength="140" bind:value={title} required />
-						</div>
-						<div>
-							<label class="label" for="forum-body">What is on your mind?</label>
-							<MentionField id="forum-body" rows={6} required bind:value={body} />
-						</div>
-						<button
-							class="btn"
-							data-kind="primary"
-							type="submit"
-							disabled={!title.trim() || !body.trim()}
-						>
-							Post thread
-						</button>
-					</form>
-				{/if}
-			</Compose>
 		</div>
 	{/if}
 </RoomShell>
@@ -488,9 +431,14 @@
 <style>
 	.forum {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) calc(var(--cell) * 9);
+		grid-template-columns: minmax(0, calc(var(--cell) * 18));
 		gap: var(--cell);
 		align-items: start;
+	}
+
+	/* An open thread has a column beside it. */
+	.forum[data-view='thread'] {
+		grid-template-columns: minmax(0, 1fr) calc(var(--cell) * 9);
 	}
 
 	.list {
@@ -565,20 +513,23 @@
 		gap: 6px 12px;
 	}
 
-	.form {
+	/* With no form beside it, the list is as wide as a thread is. */
+	.all {
 		display: grid;
 		gap: 12px;
-		padding: 18px;
 	}
 
-	form {
+	/* That the forum has closed: a note, quieter than the threads. */
+	.over {
 		display: grid;
-		gap: 12px;
+		gap: 8px;
 		justify-items: start;
+		padding: 16px 18px;
+		background: var(--bg-secondary);
 	}
 
-	form > div {
-		width: 100%;
+	.over h2 {
+		font-size: 1.05rem;
 	}
 
 	.thread {
@@ -753,14 +704,10 @@
 		.forum {
 			grid-template-columns: minmax(0, 1fr);
 			gap: 16px;
-			/* Room for the button that starts a thread, so it never sits on the last one. */
-			padding-bottom: 56px;
 		}
 
-		/* An open thread has no such button. */
 		.forum[data-view='thread'] {
 			gap: 24px;
-			padding-bottom: 0;
 		}
 
 		.list a,

@@ -132,23 +132,6 @@ class Store {
 		return text ? (this.#live()?.say(text, channel, parent) ?? null) : null;
 	}
 
-	/* ── Forum ── */
-
-	startThread(rawTitle: string, rawBody: string): string | null {
-		const title = cleanText(rawTitle, 140).replace(/\n/g, ' ');
-		const body = cleanText(rawBody);
-		return title && body ? (this.#live()?.startThread(title, body) ?? null) : null;
-	}
-
-	/** Reply in a thread: to the thread itself, or to the reply in it with id `parent`. */
-	reply(thread: string, rawBody: string, parent: string | null = null): string | null {
-		const body = cleanText(rawBody);
-		if (!body || !this.db.threads.some((t) => t.id === thread)) return null;
-		if (parent !== null && !this.db.replies.some((r) => r.id === parent && r.thread === thread))
-			return null;
-		return this.#live()?.reply(thread, body, parent) ?? null;
-	}
-
 	/* ── Reactions ── */
 
 	/**
@@ -344,8 +327,8 @@ export const POLL_OPTIONS = 10;
 
 /**
  * How long a reply to an icebreaker answer can be: as long as an answer.
- * The record would take more (it is the forum's), but a longer talk is
- * the forum's to have.
+ * The record would take more (the forum, which has closed, wrote it too),
+ * but a longer talk is redth.at's to have.
  */
 export const ANSWER_REPLY = 600;
 

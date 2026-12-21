@@ -78,17 +78,17 @@ describe('make', () => {
 			text: 'hi',
 			createdAt: iso(NOW)
 		});
-		expect(make.message('hi', NOW, 'forum')?.record).toEqual({
+		expect(make.message('hi', NOW, 'polls')?.record).toEqual({
 			$type: COLLECTIONS.message,
 			text: 'hi',
-			channel: 'forum',
+			channel: 'polls',
 			createdAt: iso(NOW)
 		});
 		expect(make.message('hi', NOW, 'chat')?.record).not.toHaveProperty('channel');
-		expect(make.message('yes', NOW, 'forum', `${ADA}/3abc`)?.record).toEqual({
+		expect(make.message('yes', NOW, 'polls', `${ADA}/3abc`)?.record).toEqual({
 			$type: COLLECTIONS.message,
 			text: 'yes',
-			channel: 'forum',
+			channel: 'polls',
 			parent: uriOf(ADA, COLLECTIONS.message, '3abc'),
 			createdAt: iso(NOW)
 		});
@@ -348,12 +348,12 @@ describe('toDb', () => {
 
 	it('puts each line in its room’s channel, and a line naming none in the chat’s own', () => {
 		const old = rec(ADA, make.message('from before channels', NOW - 3000));
-		const forum = rec(BO, make.message('in the forum', NOW - 2000, 'forum'));
+		const polls = rec(BO, make.message('in the polls', NOW - 2000, 'polls'));
 		const named = rec(ADA, make.message('named chat', NOW - 1000, 'chat'));
-		const db = toDb([old, forum, named], names, NOW);
+		const db = toDb([old, polls, named], names, NOW);
 		expect(db.messages.map((m) => [m.text, m.channel])).toEqual([
 			['from before channels', 'chat'],
-			['in the forum', 'forum'],
+			['in the polls', 'polls'],
 			['named chat', 'chat']
 		]);
 	});
@@ -382,10 +382,10 @@ describe('toDb', () => {
 	});
 
 	it('takes a reply to a line in another channel, to itself or to something else as no reply', () => {
-		const inForum = rec(ADA, make.message('in the forum', NOW - 3000, 'forum'));
+		const inPolls = rec(ADA, make.message('in the polls', NOW - 3000, 'polls'));
 		const across = rec(
 			BO,
-			make.message('from the chat', NOW - 2000, 'chat', idOf(ADA, inForum.rkey))
+			make.message('from the chat', NOW - 2000, 'chat', idOf(ADA, inPolls.rkey))
 		);
 		const self = rec(BO, make.message('me', NOW - 1500));
 		const toSelf: Rec = {
@@ -401,9 +401,9 @@ describe('toDb', () => {
 				parent: uriOf(ADA, COLLECTIONS.thread, thread.rkey)
 			}
 		};
-		const db = toDb([inForum, across, toSelf, thread, toThread], names, NOW);
+		const db = toDb([inPolls, across, toSelf, thread, toThread], names, NOW);
 		expect(db.messages.map((m) => [m.text, m.parent])).toEqual([
-			['in the forum', undefined],
+			['in the polls', undefined],
 			['from the chat', undefined],
 			['me', undefined],
 			['a thread', undefined]
@@ -580,7 +580,7 @@ describe('moderation', () => {
 describe('presenceOf', () => {
 	it('lists who has said lately where they are', () => {
 		const recent = rec(ADA, make.presence('chat', NOW - 30_000));
-		const old = rec(BO, make.presence('forum', NOW - PRESENCE_WINDOW - 1));
+		const old = rec(BO, make.presence('polls', NOW - PRESENCE_WINDOW - 1));
 		expect(presenceOf([recent, old], NOW)).toEqual([
 			{ did: ADA, place: 'chat', at: NOW - 30_000, status: null }
 		]);
@@ -619,17 +619,17 @@ describe('presenceOf', () => {
 			}
 		};
 		const odd: Rec = {
-			...rec(BO, make.presence('forum', NOW)),
+			...rec(BO, make.presence('polls', NOW)),
 			value: {
 				$type: COLLECTIONS.presence,
-				place: 'forum',
+				place: 'polls',
 				status: { emoji: 'a' },
 				updatedAt: iso(NOW)
 			}
 		};
 		expect(presenceOf([bad, odd], NOW)).toEqual([
 			{ did: ADA, place: 'chat', at: NOW, status: null },
-			{ did: BO, place: 'forum', at: NOW, status: null }
+			{ did: BO, place: 'polls', at: NOW, status: null }
 		]);
 	});
 
