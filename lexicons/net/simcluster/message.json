@@ -36,6 +36,11 @@
 							"landmarks"
 						]
 					},
+					"parent": {
+						"type": "string",
+						"format": "at-uri",
+						"description": "The line this one replies to, as a space record URI (net.simcluster.message), in the same channel. Left out, it replies to nothing."
+					},
 					"createdAt": {
 						"type": "string",
 						"format": "datetime"

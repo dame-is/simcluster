@@ -85,6 +85,14 @@ describe('make', () => {
 			createdAt: iso(NOW)
 		});
 		expect(make.message('hi', NOW, 'chat')?.record).not.toHaveProperty('channel');
+		expect(make.message('yes', NOW, 'forum', `${ADA}/3abc`)?.record).toEqual({
+			$type: COLLECTIONS.message,
+			text: 'yes',
+			channel: 'forum',
+			parent: uriOf(ADA, COLLECTIONS.message, '3abc'),
+			createdAt: iso(NOW)
+		});
+		expect(make.message('hi', NOW)?.record).not.toHaveProperty('parent');
 		expect(make.answer('rabbit-hole', 'moss', NOW)?.rkey).toBe('rabbit-hole');
 		expect(make.presence('chat', NOW)?.rkey).toBe('self');
 		expect(make.experiment('A thing', '', 'https://example.com/', NOW)?.record).not.toHaveProperty(
@@ -95,6 +103,7 @@ describe('make', () => {
 	it('refuses what does not fit', () => {
 		expect(make.message('x'.repeat(2001), NOW)).toBeNull();
 		expect(make.reply('not-an-id', 'hi', NOW)).toBeNull();
+		expect(make.message('hi', NOW, 'chat', 'not-an-id')).toBeNull();
 		expect(make.score('circle', 100.1, NOW)).toBeNull();
 		expect(make.score('reaction', Number.NaN, NOW)).toBeNull();
 	});
@@ -363,6 +372,48 @@ describe('toDb', () => {
 			value: { ...(line.value as object), channel: 'garden' }
 		};
 		expect(toDb([line, elsewhere], names, NOW).messages.map((m) => m.text)).toEqual(['hi']);
+	});
+
+	it('reads a reply to a line, and keeps naming a line that is gone', () => {
+		const first = rec(ADA, make.message('tea or coffee?', NOW - 3000));
+		const firstId = idOf(ADA, first.rkey);
+		const answer = rec(BO, make.message('tea', NOW - 2000, 'chat', firstId));
+		const toGone = rec(BO, make.message('what was that?', NOW - 1000, 'chat', `${ADA}/3gone`));
+		const db = toDb([first, answer, toGone], names, NOW);
+		expect(db.messages.map((m) => [m.text, m.parent])).toEqual([
+			['tea or coffee?', undefined],
+			['tea', firstId],
+			['what was that?', `${ADA}/3gone`]
+		]);
+	});
+
+	it('takes a reply to a line in another channel, to itself or to something else as no reply', () => {
+		const inForum = rec(ADA, make.message('in the forum', NOW - 3000, 'forum'));
+		const across = rec(
+			BO,
+			make.message('from the chat', NOW - 2000, 'chat', idOf(ADA, inForum.rkey))
+		);
+		const self = rec(BO, make.message('me', NOW - 1500));
+		const toSelf: Rec = {
+			...self,
+			value: { ...(self.value as object), parent: uriOf(BO, COLLECTIONS.message, self.rkey) }
+		};
+		const thread = rec(ADA, make.thread('Tea', 'Which?', NOW - 4000));
+		const toThread: Rec = {
+			...rec(BO, make.message('a thread', NOW - 1000)),
+			rkey: 'tothread',
+			value: {
+				...(make.message('a thread', NOW - 1000)!.record as object),
+				parent: uriOf(ADA, COLLECTIONS.thread, thread.rkey)
+			}
+		};
+		const db = toDb([inForum, across, toSelf, thread, toThread], names, NOW);
+		expect(db.messages.map((m) => [m.text, m.parent])).toEqual([
+			['in the forum', undefined],
+			['from the chat', undefined],
+			['me', undefined],
+			['a thread', undefined]
+		]);
 	});
 
 	it('keeps the newest 400 of each channel, so a busy one does not push out a quiet one', () => {

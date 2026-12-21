@@ -208,7 +208,7 @@ The lexicons are JSON files in `lexicons/net/simcluster/`, and `npm run lexicons
 
 | Collection   | Key             | What it holds                                                                                                                                           |
 | ------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `message`    | TID             | A chat line. `channel` names the room whose channel it is in, and is left out for the Chat room's own.                                                  |
+| `message`    | TID             | A chat line. `channel` names the room whose channel it is in, and is left out for the Chat room's own. `parent` is the URI of a line it replies to.     |
 | `thread`     | TID             | A forum thread.                                                                                                                                         |
 | `reply`      | TID             | A forum reply, a comment on a poll or a reply to an icebreaker answer: `thread` is the thread's, poll's or answer's URI, `parent` any reply it answers. |
 | `experiment` | TID             | A Lab entry with a link.                                                                                                                                |
@@ -248,7 +248,7 @@ A few things about this:
 - Bluesky's own servers answer `getBlob` with a redirect to a storage address. I loaded one in Chromium in an `<img>` and it showed; servers run by others answer with the picture itself. `getRecord` and `plc.directory` both answer any origin (`access-control-allow-origin: *`), checked in December 2026.
 - A member with no profile record, or whose server cannot be reached, is shown by handle and initials. Each member is read once a visit, three at a time.
 
-The name shown is the display name from that profile, then the handle from the member list, then a shortened DID (`src/lib/atproto/names.svelte.ts`).
+The name shown is the display name from that profile, then the handle from the member list, then a shortened DID (`src/lib/atproto/names.svelte.ts`). The chat is the exception: a line, a pin and a reply there are signed with the handle (`handleName` in the same file), from the Bluesky profile when the browser has one and otherwise from the member list, and only fall back to the display name while neither has been read.
 
 ### Writing
 
@@ -374,6 +374,16 @@ The Chat room shows one channel at a time (`src/lib/talk/Channel.svelte`, which 
 What has been read is kept in the browser (`simcluster:channels` in `localStorage`): the time of the last line seen in each channel, marked while the log is scrolled to its foot. The list and each room's Chat button count lines from others after that. A channel never opened in this browser counts from the first time the browser kept anything, so the first visit does not call every old line new. Another device keeps its own count. What is half written in a channel's box is kept for as long as the tab is open, so switching channels or putting the card away loses nothing.
 
 Older versions of the site, still open in someone's tab, know nothing of `channel` and show every line in the one chat until the tab is reloaded.
+
+### Replies in the chat
+
+A line can reply to another line in the same channel. Its `message` record then has `parent`, the URI of the line it answers, as a forum reply names the reply it answers. The reply goes at the foot of the log like any other line, with a small line over it naming who wrote the line it answers (by handle, with their disc) and how that line starts. Pressing that brings the line it answers to the middle of the log and lights it, the way a link to a line does. A reply always starts with its writer's name and face, even straight after another line of theirs, so what it answers sits over a name.
+
+Each line has a Reply arrow among its tools, beside React. Pressing it puts the line being answered over the box, with × to take it away, and Escape in the box does the same. The line being answered stays with the channel, as what is half written does, until the reply is sent. If the member's server refuses the reply, its words and the line it answered both come back to the box.
+
+When the rooms are read (`src/lib/atproto/records.ts`), a `parent` that names a line in another channel, the line itself, or anything but a chat line is dropped, and the line is shown without it. A `parent` that names a line the rooms don't have is kept, and the small line says "Line not found" (deleted, or hidden by the group). A line older than the 400 the channel keeps is looked up in the rooms, as an old pinned line is, and named without the link up, since the log doesn't hold it. A line from someone hidden from the member is named only as hidden, in the same words as its stub.
+
+Adding the field changed no collection, so the sign-in asks for nothing new. Older versions of the site, and other apps reading the records, show a reply as an ordinary line.
 
 ### Calls to a channel
 

@@ -522,6 +522,80 @@ describe('the Lab, icebreakers, arcade and chat', () => {
 		]);
 	});
 
+	it('says when someone replied to a line of mine, even one older than the chat keeps', () => {
+		const db = empty();
+		db.messages.push(
+			{ id: `${ME}/m1`, by: YOU, text: 'Tea or coffee?', at: NOW - 3 * H, channel: 'forum' },
+			{
+				id: `${ADA.id}/m2`,
+				by: ADA,
+				text: 'Tea',
+				at: NOW - 2 * H,
+				channel: 'forum',
+				parent: `${ME}/m1`
+			},
+			{
+				id: `${BO.id}/m3`,
+				by: BO,
+				text: 'Coffee',
+				at: NOW - H,
+				channel: 'forum',
+				parent: `${ME}/m1`
+			},
+			{
+				id: `${CY.id}/m4`,
+				by: CY,
+				text: 'what did I say?',
+				at: NOW - H,
+				channel: 'chat',
+				parent: `${ME}/long-gone`
+			},
+			// A reply to someone else's line, or my own reply to myself, is nothing to hear about.
+			{
+				id: `${CY.id}/m5`,
+				by: CY,
+				text: 'agreed',
+				at: NOW - H,
+				channel: 'forum',
+				parent: `${ADA.id}/m2`
+			},
+			{ id: `${ME}/m6`, by: YOU, text: 'ok', at: NOW - H, channel: 'forum', parent: `${ME}/m1` }
+		);
+		const found = notes(db, 'me.test').map((n) => [
+			n.kind,
+			whoLine(n.who.map((w) => w.name)),
+			n.verb,
+			n.href
+		]);
+		expect(found).toEqual([
+			[
+				'reply-to-you',
+				'Cy',
+				'replied to you in the chat',
+				`/chat#line-${CY.id.replaceAll(':', '_')}~m4`
+			],
+			[
+				'reply-to-you',
+				'Bo and Ada',
+				'replied to you in the Forum chat',
+				`/chat?channel=forum#line-${BO.id.replaceAll(':', '_')}~m3`
+			]
+		]);
+	});
+
+	it('takes a reply that mentions me as a mention', () => {
+		const db = empty();
+		db.messages.push({
+			id: `${ADA.id}/m2`,
+			by: ADA,
+			text: 'yes @me.test',
+			at: NOW - H,
+			channel: 'chat',
+			parent: `${ME}/m1`
+		});
+		expect(kinds(notes(db, 'me.test'))).toEqual(['mention']);
+	});
+
 	it('gathers reactions to what I wrote, one notification an emoji', () => {
 		const db = empty();
 		db.messages.push(

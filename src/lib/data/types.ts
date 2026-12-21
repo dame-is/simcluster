@@ -23,13 +23,20 @@ export type Me = Author;
  */
 export type Veil = 'block' | 'mute';
 
-/** A line of chat, in the channel of the room it was said in (src/lib/talk/channels.ts). */
+/**
+ * A line of chat, in the channel of the room it was said in
+ * (src/lib/talk/channels.ts). `parent` is the line it replies to
+ * (`repo/rkey`), in the same channel. A parent that is no longer kept
+ * (deleted, taken down, or older than the lines kept) is still named, so
+ * the reply can say what it answered.
+ */
 export type Message = {
 	id: string;
 	by: Author;
 	text: string;
 	at: number;
 	channel: ChannelId;
+	parent?: string;
 	veil?: Veil;
 };
 

@@ -1,17 +1,18 @@
 <script lang="ts">
 	import { tick, untrack, type Snippet } from 'svelte';
 	import { page } from '$app/state';
+	import { uriOfId } from '#lib/atproto/addresses.ts';
 	import { COLLECTIONS } from '#lib/atproto/config.ts';
 	import { hidden } from '#lib/blocks/hidden.svelte.ts';
 	import { sayVeiled } from '#lib/blocks/hidden.ts';
 	import Veiled from '#lib/blocks/Veiled.svelte';
 	import { REMOVES } from '#lib/atproto/labels.ts';
 	import { moderation } from '#lib/atproto/moderation.svelte.ts';
-	import { nameOf as nameOfDid } from '#lib/atproto/names.svelte.ts';
+	import { handleName, nameOf as nameOfDid } from '#lib/atproto/names.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { presence, type Place } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
-	import type { Message, Veil } from '#lib/data/types.ts';
+	import type { Author, Message, Veil } from '#lib/data/types.ts';
 	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import { snippet } from '#lib/notifications/notes.ts';
 	import { roomById } from '#lib/rooms.ts';
@@ -36,7 +37,7 @@
 	import MentionField from './MentionField.svelte';
 	import type { Mentionable } from './mentions.ts';
 	import PinIcon from './PinIcon.svelte';
-	import { pinLine, pinnedUntil, type Pin } from './pins.ts';
+	import { pinLine, pinnedUntil } from './pins.ts';
 	import ReactButton from './ReactButton.svelte';
 	import Reactions from './Reactions.svelte';
 	import RichText from './RichText.svelte';
@@ -65,6 +66,15 @@
 	 * known whether they block the reader (src/lib/blocks). Scrolled up, the
 	 * line being read stays where it is while they go in above it.
 	 *
+	 * Each line is signed with its writer's handle, the way a mention of them
+	 * is written, rather than the name they go by.
+	 *
+	 * Any line can be replied to, from the arrow among its tools. The reply
+	 * goes at the foot like any other line, under a small line saying whose
+	 * line it answers and how that starts; pressing it takes the log up to
+	 * that line and lights it. While a reply is being written, the box says
+	 * whose line it answers, and × or Escape makes it a plain line again.
+	 *
 	 * Links in a line are links, and mentions of members are marked. Typing
 	 * @ in the box lists members to mention, whoever is where you are first;
 	 * @@ lists members to call to the channel, whoever is around elsewhere
@@ -83,9 +93,9 @@
 	 * Whoever may pin gets Pin and Unpin in a line's menu, and, signed in as
 	 * the group, Unpin in the strip too.
 	 *
-	 * What is half written stays with the channel while the tab is open, so
-	 * switching to another channel and back, or putting the chat over a room
-	 * away, loses nothing.
+	 * What is half written, and the line it replies to, stays with the
+	 * channel while the tab is open, so switching to another channel and
+	 * back, or putting the chat over a room away, loses nothing.
 	 *
 	 * Each line has an address of its own (`/chat?channel=…#line-…`, from
 	 * Copy link in its menu), and a link to it brings the log to the line and
@@ -115,6 +125,12 @@
 	let draft = $state(untrack(() => talk.draft(channel)));
 	let field = $state<HTMLTextAreaElement>();
 	$effect(() => talk.keep(channel, draft));
+	/** The line the box is replying to, by id, or null for a line of its own. */
+	let replyTo = $state<string | null>(untrack(() => talk.replyingTo(channel)));
+	$effect(() => talk.keepReply(channel, replyTo));
+
+	/** What the chat calls someone: their handle (src/lib/atproto/names.svelte.ts). */
+	const who = (author: Author) => handleName(author.id);
 
 	/** The lines in this channel. */
 	const said = $derived(linesIn(store.db.messages, channel));
@@ -167,8 +183,9 @@
 			| { kind: 'veil'; veil: Veil; ids: string[]; by: Set<string> }
 		);
 
-	// Lines from one person within five minutes run together under one name. Lines from someone
-	// hidden run together as one stub, whoever wrote them, and the line after a stub starts afresh.
+	// Lines from one person within five minutes run together under one name, except a reply, which
+	// always starts afresh, so what it answers sits over a name. Lines from someone hidden run
+	// together as one stub, whoever wrote them, and the line after a stub starts afresh.
 	const GAP = 5 * 60_000;
 	const lines = $derived.by(() => {
 		const out: Line[] = [];
@@ -200,7 +217,11 @@
 				at: message.at,
 				id: message.id,
 				message,
-				lead: !before || before.by.id !== message.by.id || message.at - before.at > GAP
+				lead:
+					!before ||
+					!!message.parent ||
+					before.by.id !== message.by.id ||
+					message.at - before.at > GAP
 			});
 			before = message;
 		}
@@ -219,17 +240,21 @@
 		(store.shared?.pins ?? []).flatMap((pin) => {
 			if (pin.on !== 'message') return [];
 			const inLog = said.find((m) => m.id === pin.id);
-			const message = inLog ?? olderLine(pin);
+			const message = inLog ?? olderLine(pin.uri, pin.id);
 			return message && message.channel === channel ? [{ pin, message, inLog: !!inLog }] : [];
 		})
 	);
 	const pinnedIds = $derived(new Set(pinned.map(({ pin }) => pin.id)));
 
-	function olderLine(pin: Pin): Message | null {
+	/**
+	 * A line older than the log holds, looked up in the rooms by its address
+	 * (`uri`) and id: for a pin, or for what a reply answers.
+	 */
+	function olderLine(uri: string | null, id: string): Message | null {
 		const shared = store.shared;
-		const valid = shared?.peek(pin.uri);
+		const valid = uri ? shared?.peek(uri) : null;
 		if (!shared || valid?.kind !== 'message') return null;
-		if (shared.labels.some((label) => label.uri === pin.uri && REMOVES.has(label.val))) return null;
+		if (shared.labels.some((label) => label.uri === uri && REMOVES.has(label.val))) return null;
 		const lineChannel = channelOf(valid.value.channel);
 		if (!lineChannel) return null;
 		const at = Date.parse(valid.value.createdAt);
@@ -239,13 +264,42 @@
 		if (sight === 'wait') return null;
 		const gone = sight === 'block';
 		return {
-			id: pin.id,
+			id,
 			by: { id: repo, name: gone ? '' : nameOfDid(repo) },
 			text: gone ? '' : valid.value.text,
 			at: Number.isFinite(at) ? at : 0,
 			channel: lineChannel,
 			...(sight ? { veil: sight } : {})
 		};
+	}
+
+	/* ── Replies ── */
+
+	const byId = $derived(new Map(said.map((m) => [m.id, m])));
+
+	/**
+	 * What a reply answers, as the chat can show it: the line, from the log or
+	 * older than it, with how much of it the member may see; or nothing the
+	 * rooms have (deleted, taken down by the group, or not read yet).
+	 */
+	type Answered =
+		{ kind: 'line'; message: Message; inLog: boolean; veil: Veil | null } | { kind: 'missing' };
+
+	function answered(id: string): Answered {
+		const inLog = byId.get(id);
+		const message = inLog ?? olderLine(uriOfId(COLLECTIONS.message, id), id);
+		if (!message || message.channel !== channel) return { kind: 'missing' };
+		return { kind: 'line', message, inLog: !!inLog, veil: hidden.veilOf(message) };
+	}
+
+	/** What the box is replying to, while it is. */
+	const replying = $derived(replyTo ? answered(replyTo) : null);
+
+	/** Reply to a line: the box says whose it is, and takes the caret. */
+	function replyToLine(id: string) {
+		replyTo = id;
+		picked = null;
+		field?.focus();
 	}
 
 	/** Whether every pinned line is listed in the strip, or only the latest. */
@@ -285,16 +339,21 @@
 
 	function send(event?: SubmitEvent) {
 		event?.preventDefault();
-		if (store.say(draft, channel)) draft = '';
+		if (!store.say(draft, channel, replyTo)) return;
+		draft = '';
+		replyTo = null;
 	}
 
-	// A line the member's server refused, said here: its words come back into the box, ahead of anything typed since.
+	// A line the member's server refused, said here: its words come back into the box, ahead of
+	// anything typed since, and so does the line it replied to, unless another reply was started since.
 	$effect(() => {
 		if (store.shared?.refused?.channel !== channel) return;
 		untrack(() => {
+			const parent = store.shared?.refused?.parent ?? null;
 			const text = store.shared?.takeRefused();
 			if (!text) return;
 			draft = draft.trim() ? `${text}\n${draft}` : text;
+			if (parent && !replyTo) replyTo = parent;
 			// The box's edge shows, for a moment, that something came back.
 			play(field, [{ borderColor: 'var(--danger)' }, {}], { duration: 900, easing: EASE.soft });
 		});
@@ -340,6 +399,19 @@
 		void lines;
 		untrack(() => (anchor = log && !atFoot ? topLine(log) : null));
 	});
+
+	/**
+	 * While the reader is at the foot, the log stays there when its window
+	 * gets shorter: as the line being replied to opens over the box, or a
+	 * phone's keyboard comes up.
+	 */
+	function keepFoot(node: HTMLElement) {
+		const watch = new ResizeObserver(() => {
+			if (atFoot && !moving) node.scrollTop = node.scrollHeight;
+		});
+		watch.observe(node);
+		return () => watch.disconnect();
+	}
 
 	function toFoot() {
 		log?.scrollTo({ top: log.scrollHeight, behavior: still() ? 'auto' : 'smooth' });
@@ -422,8 +494,10 @@
 
 	const placeholder = $derived.by(() => {
 		const short = compact || display.phone;
-		if (channel === MAIN) return short ? 'Say something' : `Say something as ${store.me?.name}`;
-		return short ? `Say something in ${where}` : `Say something in ${where} as ${store.me?.name}`;
+		const me = store.me ? who(store.me) : '';
+		if (replying) return short ? 'Reply' : `Reply as ${me}`;
+		if (channel === MAIN) return short ? 'Say something' : `Say something as ${me}`;
+		return short ? `Say something in ${where}` : `Say something in ${where} as ${me}`;
 	});
 </script>
 
@@ -449,13 +523,13 @@
 							</span>
 						{:else if inLog}
 							<button class="pin-go" type="button" onclick={() => goTo(message.id)}>
-								<span class="pin-who">{message.by.name}</span>
+								<span class="pin-who">{who(message.by)}</span>
 								<span class="pin-says">{snippet(message.text, 240)}</span>
 								<span class="sr-only">. Go to the line</span>
 							</button>
 						{:else}
 							<span class="pin-go" title="Older than the lines the chat shows">
-								<span class="pin-who">{message.by.name}</span>
+								<span class="pin-who">{who(message.by)}</span>
 								<span class="pin-says">{snippet(message.text, 240)}</span>
 							</span>
 						{/if}
@@ -474,7 +548,7 @@
 									<path d="m4 4 8 8m0-8-8 8" fill="none" stroke="currentColor" stroke-width="1.6" />
 								</svg>
 								<span class="sr-only">
-									Unpin the line from {veil ? 'someone hidden' : message.by.name}
+									Unpin the line from {veil ? 'someone hidden' : who(message.by)}
 								</span>
 							</button>
 						{/if}
@@ -497,7 +571,14 @@
 		</div>
 	{/if}
 	<div class="window">
-		<div class="lines" bind:this={log} {onscroll} {@attach follow} {@attach fades}>
+		<div
+			class="lines"
+			bind:this={log}
+			{onscroll}
+			{@attach follow}
+			{@attach keepFoot}
+			{@attach fades}
+		>
 			<ol class="run">
 				{#each lines as line (line.key)}
 					{#if line.kind === 'veil'}
@@ -511,32 +592,54 @@
 							class="line"
 							id={lineAnchor(message.id)}
 							data-lead={lead || undefined}
+							data-reply={message.parent ? true : undefined}
 							data-sending={store.sending(message.id) || undefined}
 							data-picked={picked === message.id || undefined}
 							data-pinned={pinnedIds.has(message.id) || undefined}
 							data-target={target === message.id || undefined}
 							onclick={(event) => pick(event, message.id)}
 						>
+							{#if message.parent}
+								{@render answers(answered(message.parent))}
+							{/if}
 							{#if lead}
 								<Disc author={message.by} size={compact ? 26 : 30} peek />
 							{/if}
 							<div class="said">
-								{#if lead}<Byline by={message.by} at={message.at} />{/if}
+								{#if lead}<Byline by={message.by} at={message.at} handle />{/if}
 								{#if pinnedIds.has(message.id)}<span class="sr-only">Pinned. </span>{/if}
 								<RichText text={message.text} summons />
 								<Reactions
 									class="line-reactions"
 									on="message"
 									id={message.id}
-									what="the line from {message.by.name}"
+									what="the line from {who(message.by)}"
 								/>
 							</div>
 							{#if !store.sending(message.id)}
 								<div class="line-tools">
+									<button
+										class="reply"
+										type="button"
+										title="Reply"
+										onclick={() => replyToLine(message.id)}
+									>
+										<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+											<path
+												d="M8 4.5 4 8.5l4 4M4.5 8.5H11a4.5 4.5 0 0 1 4.5 4.5v2"
+												fill="none"
+												stroke="currentColor"
+												stroke-width="1.5"
+												stroke-linecap="round"
+												stroke-linejoin="round"
+											/>
+										</svg>
+										<span class="sr-only">Reply to the line from {who(message.by)}</span>
+									</button>
 									<ReactButton
 										on="message"
 										id={message.id}
-										what="the line from {message.by.name}"
+										what="the line from {who(message.by)}"
 									/>
 									<ModMenu
 										collection={COLLECTIONS.message}
@@ -578,6 +681,44 @@
 
 	<div class="compose">
 		{#if store.me}
+			{#if replying}
+				<div class="replying" in:fold out:fold>
+					<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true">
+						<path
+							d="M8 4.5 4 8.5l4 4M4.5 8.5H11a4.5 4.5 0 0 1 4.5 4.5v2"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.5"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+						/>
+					</svg>
+					<span class="replying-what">
+						{#if replying.kind === 'missing'}
+							Replying to a line that is not here
+						{:else if replying.veil}
+							Replying to {sayVeiled(replying.veil, 'message').toLowerCase()}
+						{:else}
+							Replying to <strong>@{who(replying.message.by)}</strong>
+							<span class="replying-says">{snippet(replying.message.text, 140)}</span>
+						{/if}
+					</span>
+					<button
+						class="replying-off"
+						type="button"
+						title="Don’t reply"
+						onclick={() => {
+							replyTo = null;
+							field?.focus();
+						}}
+					>
+						<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+							<path d="m4 4 8 8m0-8-8 8" fill="none" stroke="currentColor" stroke-width="1.6" />
+						</svg>
+						<span class="sr-only">Don’t reply: say it as a line of its own</span>
+					</button>
+				</div>
+			{/if}
 			<form onsubmit={send}>
 				<label class="sr-only" for="{uid}-draft">Message</label>
 				<MentionField
@@ -592,6 +733,7 @@
 					{firstCalled}
 					note={whereIs}
 					{placeholder}
+					oncancel={replyTo ? () => (replyTo = null) : undefined}
 					bind:field
 					bind:value={draft}
 				/>
@@ -602,12 +744,43 @@
 			{#if !compact}
 				<p class="small muted keys">
 					Enter sends. Shift and Enter starts a new line. @ mentions someone, @@ calls them to {where},
-					and # links to a room, a thread or a poll.
+					and # links to a room, a thread or a poll.{replying ? ' Escape stops replying.' : ''}
 				</p>
 			{/if}
 		{/if}
 	</div>
 </section>
+
+<!-- Over a reply: whose line it answers and how that starts, as a way up to it. -->
+{#snippet answers(to: Answered)}
+	{#if to.kind === 'line' && !to.veil && to.inLog}
+		<button class="answers" type="button" onclick={() => goTo(to.message.id)}>
+			<span class="sr-only">In reply to</span>
+			<span class="answers-disc" aria-hidden="true"><Disc author={to.message.by} size={16} /></span>
+			<span class="answers-who">@{who(to.message.by)}</span>
+			<span class="answers-says">{snippet(to.message.text, 140)}</span>
+			<span class="sr-only">. Go to the line</span>
+		</button>
+	{:else if to.kind === 'line' && !to.veil}
+		<span class="answers" title="Older than the lines the chat shows">
+			<span class="sr-only">In reply to</span>
+			<span class="answers-disc" aria-hidden="true"><Disc author={to.message.by} size={16} /></span>
+			<span class="answers-who">@{who(to.message.by)}</span>
+			<span class="answers-says">{snippet(to.message.text, 140)}</span>
+		</span>
+	{:else}
+		<span class="answers" data-gone>
+			<span class="sr-only">In reply to:</span>
+			<span class="answers-says">
+				{#if to.kind === 'line' && to.veil}
+					{sayVeiled(to.veil, 'message')}
+				{:else}
+					{store.settled ? 'Line not found' : 'A line'}
+				{/if}
+			</span>
+		</span>
+	{/if}
+{/snippet}
 
 <style>
 	/* The head, the pins, the log and the box, one under another, filling whatever holds them. */
@@ -823,10 +996,97 @@
 	}
 
 	.line[data-lead] {
+		--disc: 30px;
+		--beside: 12px;
 		display: grid;
-		grid-template-columns: 30px minmax(0, 1fr);
-		gap: 12px;
+		grid-template-columns: var(--disc) minmax(0, 1fr);
+		gap: 0 var(--beside);
 		padding: 14px 16px 0 0;
+	}
+
+	/*
+	 * Over a reply, whose line it answers, in small, set in line with the
+	 * name under it. A curve comes up from the reply's face and turns
+	 * towards it, as a thread is drawn. Pressed, it goes up to the line.
+	 */
+	.answers {
+		position: relative;
+		display: flex;
+		grid-column: 1 / -1;
+		justify-self: start;
+		align-items: center;
+		gap: 6px;
+		max-width: calc(100% - var(--disc) - var(--beside) + 6px);
+		min-height: 22px;
+		margin: 0 0 2px calc(var(--disc) + var(--beside) - 6px);
+		padding: 1px 6px;
+		font: inherit;
+		font-size: 0.82rem;
+		line-height: 1.35;
+		color: var(--text-secondary);
+		text-align: left;
+		background: none;
+		border: 0;
+		border-radius: var(--radius-control);
+	}
+
+	.answers::before {
+		content: '';
+		position: absolute;
+		top: 50%;
+		bottom: -6px;
+		left: calc(5px - var(--beside) - var(--disc) / 2);
+		width: calc(var(--disc) / 2 + var(--beside) - 6px);
+		border-top: 2px solid var(--border-medium);
+		border-left: 2px solid var(--border-medium);
+		border-top-left-radius: 7px;
+		pointer-events: none;
+	}
+
+	button.answers {
+		cursor: pointer;
+		transition:
+			color var(--motion-quick) var(--ease-soft),
+			background var(--motion-quick) var(--ease-soft);
+	}
+
+	@media (hover: hover) {
+		button.answers:hover {
+			color: var(--text-primary);
+			background: color-mix(in srgb, var(--room) 10%, transparent);
+		}
+	}
+
+	.answers-disc {
+		display: inline-flex;
+		flex: none;
+	}
+
+	.answers-who {
+		flex: none;
+		font-weight: 600;
+	}
+
+	.answers-says {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	button.answers .answers-says,
+	.answers[title] .answers-says {
+		color: var(--text-tertiary);
+	}
+
+	@media (hover: hover) {
+		button.answers:hover .answers-says {
+			color: inherit;
+		}
+	}
+
+	.answers[data-gone] {
+		color: var(--text-tertiary);
 	}
 
 	/* A stub where someone hidden wrote: in line with what people say, apart from it. */
@@ -870,6 +1130,37 @@
 		top: 2px;
 	}
 
+	/* Over a reply they sit level with its name, clear of what it answers. */
+	.line[data-reply] .line-tools {
+		top: 24px;
+	}
+
+	/* Reply, beside React: drawn as React is. */
+	.reply {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		justify-content: center;
+		width: 28px;
+		height: 24px;
+		padding: 0;
+		font: inherit;
+		color: var(--text-tertiary);
+		cursor: pointer;
+		background: none;
+		border: var(--edge) solid transparent;
+		border-radius: var(--radius-control);
+		transition:
+			color var(--motion-quick) var(--ease-soft),
+			background var(--motion-quick) var(--ease-soft);
+	}
+
+	.reply:hover,
+	.reply:focus-visible {
+		color: var(--text-primary);
+		background: var(--bg-secondary);
+	}
+
 	.line:focus-within .line-tools,
 	.line[data-picked] .line-tools,
 	.line-tools:has(:global(:popover-open)),
@@ -907,6 +1198,57 @@
 		display: none;
 	}
 
+	/* While a reply is being written: whose line it answers, over the box, and × to say it plainly. */
+	.replying {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+		padding-left: 4px;
+		font-size: 0.86rem;
+		color: var(--text-secondary);
+	}
+
+	.replying > svg {
+		flex: none;
+		color: var(--room);
+	}
+
+	.replying-what {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.replying-says {
+		margin-left: 4px;
+		color: var(--text-tertiary);
+	}
+
+	.replying-off {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		justify-content: center;
+		width: 28px;
+		min-height: 28px;
+		padding: 0;
+		color: var(--text-secondary);
+		cursor: pointer;
+		background: none;
+		border: 0;
+		border-radius: var(--radius-control);
+	}
+
+	@media (hover: hover) {
+		.replying-off:hover {
+			color: var(--text-primary);
+			background: var(--bg-secondary);
+		}
+	}
+
 	form {
 		display: flex;
 		gap: 8px;
@@ -934,9 +1276,13 @@
 	}
 
 	.channel[data-compact] .line[data-lead] {
-		grid-template-columns: 26px minmax(0, 1fr);
-		gap: 10px;
+		--disc: 26px;
+		--beside: 10px;
 		padding: 12px 12px 0 0;
+	}
+
+	.channel[data-compact] .line[data-reply] .line-tools {
+		top: 22px;
 	}
 
 	.channel[data-compact] .compose {
@@ -992,6 +1338,16 @@
 
 		.line[data-pinned]::before {
 			left: -7px;
+		}
+
+		.reply {
+			width: 36px;
+			height: 32px;
+		}
+
+		.replying-off {
+			width: 36px;
+			min-height: 36px;
 		}
 
 		/* A phone's keyboard has no Shift and Enter to explain. */

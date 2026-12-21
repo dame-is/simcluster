@@ -123,10 +123,14 @@ class Store {
 
 	/* ── Chat ── */
 
-	/** Say something in a room's channel: the chat room's own, unless another is named. */
-	say(raw: string, channel: ChannelId = MAIN): string | null {
+	/**
+	 * Say something in a room's channel: the chat room's own, unless another
+	 * is named. With `parent`, the id of a line in that channel, it replies
+	 * to that line.
+	 */
+	say(raw: string, channel: ChannelId = MAIN, parent: string | null = null): string | null {
 		const text = cleanText(raw, 2000);
-		return text ? (this.#live()?.say(text, channel) ?? null) : null;
+		return text ? (this.#live()?.say(text, channel, parent) ?? null) : null;
 	}
 
 	/* ── Forum ── */

@@ -1,7 +1,7 @@
 /**
  * The rooms' channels in this tab (./channels.ts): whether the chat over a
  * room is open, which channel is on the screen, what is half written in
- * each, and how far each has been read.
+ * each and the line it replies to, and how far each has been read.
  *
  * The chat over a room (./ChannelPanel.svelte) stays open from room to room
  * once it is opened, showing each room's channel in turn, until it is put
@@ -44,6 +44,8 @@ class Talk {
 	#kept = $state<Kept>({ since: Date.now(), seen: {} });
 	/** What is half written in each channel, for as long as the tab is open. */
 	#drafts = new Map<ChannelId, string>();
+	/** The line being replied to in each channel, by id, for as long as the tab is open. */
+	#replies = new Map<ChannelId, string>();
 
 	constructor() {
 		if (typeof window === 'undefined') return;
@@ -91,6 +93,16 @@ class Talk {
 	keep(channel: ChannelId, text: string) {
 		if (text) this.#drafts.set(channel, text);
 		else this.#drafts.delete(channel);
+	}
+
+	/** The line a reply being written in a channel answers, if one is. */
+	replyingTo(channel: ChannelId): string | null {
+		return this.#replies.get(channel) ?? null;
+	}
+
+	keepReply(channel: ChannelId, id: string | null) {
+		if (id) this.#replies.set(channel, id);
+		else this.#replies.delete(channel);
 	}
 
 	/** The time of the last line read in a channel. */
