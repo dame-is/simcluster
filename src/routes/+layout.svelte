@@ -1,7 +1,7 @@
 <script lang="ts">
 	import '../app.css';
 	import { onMount, untrack } from 'svelte';
-	import { onNavigate } from '$app/navigation';
+	import { goto, onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import favicon from '#lib/assets/favicon.svg';
 	import { account } from '#lib/atproto/account.svelte.ts';
@@ -22,6 +22,7 @@
 	import { looked } from '#lib/news/looked.svelte.ts';
 	import { lookedUpTo } from '#lib/news/news.ts';
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
+	import { push } from '#lib/push/push.svelte.ts';
 	import { roomForPath } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
 	import ReactionPicker from '#lib/talk/ReactionPicker.svelte';
@@ -42,6 +43,33 @@
 		void group.loadFace();
 		notifications.start();
 		dismissSplash();
+		void push.start();
+		// A notification pressed while the site is open: the service worker asks this window to go there.
+		const opened = (event: MessageEvent) => {
+			const message = event.data as { type?: unknown; path?: unknown } | null;
+			if (
+				message?.type === 'simcluster:open' &&
+				typeof message.path === 'string' &&
+				message.path.startsWith('/')
+			) {
+				void goto(message.path);
+			}
+		};
+		navigator.serviceWorker?.addEventListener('message', opened);
+		return () => navigator.serviceWorker?.removeEventListener('message', opened);
+	});
+
+	// The bell's count on the app's icon, where the system shows one (an installed app).
+	$effect(() => {
+		const count = notifications.unread;
+		untrack(() => {
+			const nav = navigator as Navigator & {
+				setAppBadge?: (n?: number) => Promise<void>;
+				clearAppBadge?: () => Promise<void>;
+			};
+			if (!nav.setAppBadge || !nav.clearAppBadge) return;
+			void (count > 0 ? nav.setAppBadge(count) : nav.clearAppBadge()).catch(() => {});
+		});
 	});
 
 	// Going from one page to another is shown as a move, where the browser can draw one.
@@ -55,12 +83,16 @@
 		presence.go(roomForPath(page.url.pathname)?.id ?? 'floor');
 	});
 
-	// Whoever signs in, ask the group what they are to it; whoever signs out, forget it.
+	// Whoever signs in, ask the group what they are to it; whoever signs out, forget it,
+	// and let go of this device if it was tied to them for notifications.
 	let standingOf: string | null = null;
 	$effect(() => {
 		const did = account.did;
 		untrack(() => {
-			if (standingOf && standingOf !== did) group.forget(standingOf);
+			if (standingOf && standingOf !== did) {
+				group.forget(standingOf);
+				void push.signedOut(standingOf);
+			}
 			standingOf = did;
 			if (did) void group.loadStanding();
 		});
@@ -86,7 +118,14 @@
 	$effect(() => {
 		const session = account.session;
 		const member = group.isMember;
-		untrack(() => void store.connect(session, member, { mayShow: () => settings.mayShow() }));
+		untrack(
+			() =>
+				void store.connect(session, member, {
+					mayShow: () => settings.mayShow(),
+					// Whoever a kept line, thread or reply mentions or answers can be sent a push.
+					written: (written) => void push.relayWrite(written, store.db)
+				})
+		);
 	});
 
 	// The Rainshare board, opened in its room, is shut again on signing out.

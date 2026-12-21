@@ -14,6 +14,9 @@ declare global {
 
 	/** The Supabase project the Crossings board is read from, with its public key, or null (vite.config.ts). */
 	const __SUPABASE__: { url: string; key: string } | null;
+
+	/** The public half of the site's VAPID key, for push notifications, or null when the build has none (vite.config.ts). */
+	const __PUSH_KEY__: string | null;
 }
 
 export {};

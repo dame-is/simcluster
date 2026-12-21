@@ -1,0 +1,69 @@
+/**
+ * What the consumer has to agree with the site on, for push: the names a
+ * proof is signed for, the push services it will send to, and what a push
+ * carries to the site's service worker. The site's copy is
+ * src/lib/push/config.ts; push.test.ts checks the two agree.
+ *
+ * A copy rather than an import because the droplet restarts the consumer
+ * only when consumer/main.ts or consumer/lib changes (droplet/deploy.sh), so
+ * a change to a file outside them would not reach the running consumer.
+ */
+
+/** Who a proof is for: a name the site and the consumer share. Nothing resolves it. */
+export const PUSH_AUDIENCE = 'did:web:simcluster.net#simcluster_push';
+
+/** The method a proof is signed for. There is no such endpoint: the name only scopes the token. */
+export const REGISTER_METHOD = 'net.simcluster.push.register';
+
+/** The method a relay's proof is signed for. */
+export const RELAY_METHOD = 'net.simcluster.push.relay';
+
+/** Why someone is told about a write in the rooms, and where, as the site sends them. */
+export const RELAY_REASONS = ['call', 'mention', 'reply', 'thread-reply', 'comment'] as const;
+export type RelayReason = (typeof RELAY_REASONS)[number];
+export const RELAY_ROOMS = ['chat', 'forum', 'polls'] as const;
+export type RelayRoom = (typeof RELAY_ROOMS)[number];
+
+/** The browsers' push services (Google's, Mozilla's, Apple's, Microsoft's). Nothing else is sent to. */
+export const PUSH_HOSTS: readonly RegExp[] = [
+	/^fcm\.googleapis\.com$/,
+	/^android\.googleapis\.com$/,
+	/^updates\.push\.services\.mozilla\.com$/,
+	/^web\.push\.apple\.com$/,
+	/^[a-z0-9-]+\.push\.apple\.com$/,
+	/^[a-z0-9-]+\.notify\.windows\.com$/
+];
+
+/** Whether an endpoint is a push service the consumer will send to: https, no port, no user, a host above. */
+export function isPushEndpoint(endpoint: unknown): endpoint is string {
+	if (typeof endpoint !== 'string' || endpoint.length > 1024) return false;
+	let url: URL;
+	try {
+		url = new URL(endpoint);
+	} catch {
+		return false;
+	}
+	return (
+		url.protocol === 'https:' &&
+		!url.port &&
+		!url.username &&
+		!url.password &&
+		PUSH_HOSTS.some((host) => host.test(url.hostname))
+	);
+}
+
+/** What a notification carries to the service worker, as JSON (src/service-worker/index.ts reads it). */
+export type PushMessage = {
+	title: string;
+	body?: string;
+	/** A path on the site to open when it is pressed. */
+	url?: string;
+	/** Notifications with the same tag replace each other rather than piling up. */
+	tag?: string;
+	/** When it happened, in milliseconds. */
+	at?: number;
+};
+
+/** The longest title and body sent, in characters; the whole message has to stay under the 4 KB a push can carry once encrypted. */
+export const MOST_TITLE = 120;
+export const MOST_BODY = 600;

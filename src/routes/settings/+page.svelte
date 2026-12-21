@@ -8,6 +8,7 @@
 	import { declares, describeEntry, splits } from '#lib/clients/declaration.ts';
 	import { STATUS_MAX } from '#lib/data/status.ts';
 	import { CORNER_MODES, corner } from '#lib/floor/corner.svelte.ts';
+	import PushSettings from '#lib/push/PushSettings.svelte';
 	import PresenceChoice from '#lib/settings/PresenceChoice.svelte';
 	import { settings } from '#lib/settings/settings.svelte.ts';
 	import StatusChoice from '#lib/settings/StatusChoice.svelte';
@@ -17,12 +18,13 @@
 
 	/**
 	 * Everything a person can choose on the site, in one place: their status,
-	 * whether other members see where they are, the minimap in the corner, how the site
-	 * looks, and where Bluesky links open. And where all of that is kept: in
-	 * this browser, and, once they sign in, in a private space in their own
-	 * account, so that every device they sign in on shares it
-	 * (src/lib/settings). The minimap is the exception, and stays in the
-	 * browser (src/lib/floor/corner.svelte.ts).
+	 * whether other members see where they are, notifications on this device,
+	 * the minimap in the corner, how the site looks, and where Bluesky links
+	 * open. And where all of that is kept: in this browser, and, once they
+	 * sign in, in a private space in their own account, so that every device
+	 * they sign in on shares it (src/lib/settings). The minimap is the
+	 * exception, and stays in the browser (src/lib/floor/corner.svelte.ts). So
+	 * are notifications, which belong to each device (src/lib/push).
 	 */
 
 	const now = $derived(access());
@@ -113,6 +115,11 @@
 				Once you’re a member, this is where you choose.
 			</p>
 		{/if}
+	</section>
+
+	<section class="card" id="notifications" aria-labelledby="push-title">
+		<h2 id="push-title">Notifications on this device</h2>
+		<PushSettings />
 	</section>
 
 	{#if member}

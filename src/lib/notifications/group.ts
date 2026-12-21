@@ -57,10 +57,11 @@ type Event = Omit<Note, 'id' | 'who' | 'count' | 'source'> & {
 	by: Author | null;
 };
 
-const forumHref = (id: string) => `/forum?thread=${encodeURIComponent(id)}`;
+export const forumHref = (id: string) => `/forum?thread=${encodeURIComponent(id)}`;
 /** A reply, in its thread: the forum opens what it is folded under and brings it into view. */
-const replyHref = (thread: string, reply: string) => `${forumHref(thread)}#${anchorOf(reply)}`;
-const pollHref = (id: string) => `/polls?poll=${encodeURIComponent(id)}`;
+export const replyHref = (thread: string, reply: string) =>
+	`${forumHref(thread)}#${anchorOf(reply)}`;
+export const pollHref = (id: string) => `/polls?poll=${encodeURIComponent(id)}`;
 const questionHref = (id: string) => `/icebreakers?q=${encodeURIComponent(id)}`;
 
 /** What a closed poll came to, in a line. */
