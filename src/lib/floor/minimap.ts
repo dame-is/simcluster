@@ -3,11 +3,11 @@
  * around, for the corner of the other pages (MinimapCorner.svelte) and for
  * the overview (src/lib/ui/Overview.svelte). This is its arithmetic, in the
  * floor's own cells, so it can be tested without a browser: how much of the
- * floor it shows, where each person's dot stands, and how a few names are
- * written in a line.
+ * floor it shows, where each room's name is written, where each person's
+ * dot stands, and how a few names are written in a line.
  */
 
-import { FLOOR, roomById, type Cells, type RoomId } from '#lib/rooms.ts';
+import { FLOOR, roomById, type Cells, type Room, type RoomId } from '#lib/rooms.ts';
 
 /** What the minimap shows: the floor less half of the clear cell round the rooms, as Home fits it. */
 export const VIEW: Cells = { x: 0.5, y: 0.5, w: FLOOR.cols - 1, h: FLOOR.rows - 1 };
@@ -18,6 +18,26 @@ export const PAD = 0.75;
 export const DOT = 0.52;
 
 export type Spot = { x: number; y: number };
+
+/**
+ * Each room's name, written small along its top, since four inks are not
+ * enough to tell thirteen rooms apart: its size, how far in from the room's
+ * top left corner it starts, how far short of the right edge it must stop
+ * (where it is cut, should it run on), and the strip along the top it takes,
+ * which the dots stand under. In cells. The strip is a cell, so that a room
+ * five cells tall still holds three rows of dots.
+ */
+export const LABEL = { size: 0.95, inset: 0.4, end: 0.25, strip: 1 };
+
+/** What a room is called on the minimap: its short name, if it has one. */
+export const mapName = (room: Room) => room.short ?? room.name;
+
+/** Where a room's dots stand: the room less the strip its name is written in. */
+export const under = (box: Cells): Cells => ({
+	...box,
+	y: box.y + LABEL.strip,
+	h: box.h - LABEL.strip
+});
 
 /** How many dots a rectangle holds, across and down. Always at least one each way. */
 export function holds(box: Cells, step = STEP, pad = PAD): { cols: number; rows: number } {
@@ -68,10 +88,10 @@ export function crowd(
 type Placed = { key: string; place: RoomId | 'floor' };
 
 /**
- * Where everyone's dot stands: in the room they are in, or in the halls
- * above and below the mark for anyone between rooms, as on Home. People keep
- * their order within a place, so whoever is first (you, in presence's list)
- * is never the one left out for a number.
+ * Where everyone's dot stands: in the room they are in, under its name, or
+ * in the halls above and below the mark for anyone between rooms, as on
+ * Home. People keep their order within a place, so whoever is first (you,
+ * in presence's list) is never the one left out for a number.
  */
 export function placeAll<P extends Placed>(
 	people: readonly P[]
@@ -86,7 +106,7 @@ export function placeAll<P extends Placed>(
 	const more: { place: P['place']; at: Spot; count: number }[] = [];
 	for (const [place, here] of by) {
 		const room = roomById(place);
-		const laid = crowd(room ? [room.cells] : FLOOR.halls, here.length);
+		const laid = crowd(room ? [under(room.cells)] : FLOOR.halls, here.length);
 		laid.spots.forEach((at, i) => dots.push({ person: here[i], at }));
 		if (laid.more) more.push({ place, ...laid.more });
 	}

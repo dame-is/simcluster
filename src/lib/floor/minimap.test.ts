@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest';
+import { width } from '#lib/og/type.ts';
 import { FLOOR, ROOMS, type Cells, type RoomId } from '#lib/rooms.ts';
-import { crowd, DOT, holds, names, PAD, placeAll, STEP, VIEW, type Spot } from './minimap.ts';
+import {
+	crowd,
+	DOT,
+	holds,
+	LABEL,
+	mapName,
+	names,
+	PAD,
+	placeAll,
+	STEP,
+	under,
+	VIEW,
+	type Spot
+} from './minimap.ts';
 
 /** Whether a dot standing there is drawn wholly inside the rectangle. */
 const inside = (at: Spot, box: Cells) =>
@@ -31,9 +45,27 @@ describe('holds', () => {
 		expect(holds({ x: 0, y: 0, w: 1, h: 1 })).toEqual({ cols: 1, rows: 1 });
 	});
 
-	it('fits a dozen in the smallest room', () => {
-		const smallest = Math.min(...ROOMS.map((r) => holds(r.cells).cols * holds(r.cells).rows));
-		expect(smallest).toBeGreaterThanOrEqual(12);
+	it('fits eight under its name in the smallest room', () => {
+		const room = (r: (typeof ROOMS)[number]) => holds(under(r.cells));
+		const smallest = Math.min(...ROOMS.map((r) => room(r).cols * room(r).rows));
+		expect(smallest).toBeGreaterThanOrEqual(8);
+	});
+});
+
+describe('LABEL', () => {
+	// Set as Minimap.svelte sets it: the sans at 700, with no letter-spacing.
+	it('writes every room’s name inside its room, in the site’s own type', () => {
+		for (const room of ROOMS) {
+			const ends = LABEL.inset + width(mapName(room), 'bold', LABEL.size, 0);
+			expect(ends, `${mapName(room)} in ${room.cells.w} cells`).toBeLessThanOrEqual(
+				room.cells.w - LABEL.end
+			);
+		}
+	});
+
+	it('leaves rooms five cells tall three rows of dots', () => {
+		for (const room of ROOMS.filter((r) => r.cells.h === 5))
+			expect(holds(under(room.cells)).rows, room.id).toBe(3);
 	});
 });
 
@@ -105,6 +137,17 @@ describe('placeAll', () => {
 			else expect(FLOOR.halls.some((hall) => inside(at, hall))).toBe(true);
 		}
 		expect(dots.map((d) => d.person.key).sort()).toEqual(['a', 'b', 'c']);
+	});
+
+	it('keeps every dot under its room’s name, however full the room is', () => {
+		for (const room of ROOMS) {
+			const { cols, rows } = holds(under(room.cells));
+			const people = Array.from({ length: cols * rows }, (_, i) => person(`p${i}`, room.id));
+			for (const { at } of placeAll(people).dots) {
+				expect(at.y - DOT, room.id).toBeGreaterThanOrEqual(room.cells.y + LABEL.strip);
+				expect(inside(at, room.cells), room.id).toBe(true);
+			}
+		}
 	});
 
 	it('keeps the first person in a full room drawn', () => {

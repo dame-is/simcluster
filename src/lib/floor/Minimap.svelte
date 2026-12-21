@@ -4,12 +4,13 @@
 	import { inkColor } from '#lib/data/text.ts';
 	import { FLOOR, ROOMS, roomById, type Room } from '#lib/rooms.ts';
 	import { HOME_PATH } from '#lib/ui/HomeIcon.svelte';
-	import { DOT, names, placeAll, VIEW } from './minimap.ts';
+	import { DOT, LABEL, mapName, names, placeAll, VIEW } from './minimap.ts';
 	import { pathOf, seek } from './seek.svelte.ts';
 
 	/**
 	 * Home's floor drawn small: every room in its ink where it stands on Home,
-	 * the square in the middle for Home itself, and a dot for everyone who is
+	 * with its name written small along its top (the inks alone repeat), the
+	 * square in the middle for Home itself, and a dot for everyone who is
 	 * around, in the colour of their disc. The room this tab is in has its edge
 	 * in its own ink, and your dot is ringed (dashed, when you have hidden
 	 * where you are). Someone who goes to another room glides there.
@@ -164,6 +165,23 @@
 					height={room.cells.h}
 					rx="0.3"
 				/>
+				<!-- Its own box, so a name that runs on (in a stand-in font, say) is cut short of the edge. -->
+				<svg
+					x={room.cells.x}
+					y={room.cells.y}
+					width={room.cells.w - LABEL.end}
+					height={room.cells.h}
+					aria-hidden="true"
+				>
+					<text
+						class="name"
+						x={LABEL.inset}
+						y={LABEL.inset + LABEL.size / 2}
+						font-size={LABEL.size}
+					>
+						{mapName(room)}
+					</text>
+				</svg>
 			</a>
 		{/each}
 
@@ -260,6 +278,17 @@
 		fill: color-mix(in srgb, var(--room) calc(var(--tile-mix) + 22%), var(--bg-elevated));
 		stroke: var(--room);
 		stroke-width: 2px;
+	}
+
+	/* The name, in the room's ink leant toward the text's, as rooms are named on Home. */
+	.name {
+		font-family: var(--font-sans);
+		font-variation-settings: var(--sans-axes);
+		font-weight: 700;
+		dominant-baseline: central;
+		fill: color-mix(in srgb, var(--room) var(--name-mix), var(--text-primary));
+		pointer-events: none;
+		user-select: none;
 	}
 
 	.home rect {
