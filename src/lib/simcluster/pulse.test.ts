@@ -12,16 +12,32 @@ const ANSWER = {
 	sample: []
 };
 
+/** The pulse's requests, and the day's. */
 let fetches: { url: string; init: RequestInit }[] = [];
+let days: string[] = [];
 let answer: () => Response | Promise<Response> = () => new Response(JSON.stringify(ANSWER));
+let dayAnswer: () => Response = () => new Response(JSON.stringify(DAY));
+
+/** Three samples, five minutes apart, ending at the clock's start. */
+const DAY = [
+	{ at: '2026-12-21T07:50:00Z', active: 90 },
+	{ at: '2026-12-21T07:55:00Z', active: 94 },
+	{ at: '2026-12-21T08:00:00Z', active: 97 }
+];
 
 beforeEach(() => {
 	vi.useFakeTimers({ now: Date.parse('2026-12-21T08:00:00Z') });
 	fetches = [];
+	days = [];
 	answer = () => new Response(JSON.stringify(ANSWER));
+	dayAnswer = () => new Response(JSON.stringify(DAY));
 	vi.stubGlobal(
 		'fetch',
 		vi.fn(async (url: string, init: RequestInit) => {
+			if (url.includes('/activity?')) {
+				days.push(url);
+				return dayAnswer();
+			}
 			fetches.push({ url, init });
 			return answer();
 		})
@@ -150,6 +166,72 @@ describe('PulseWatch', () => {
 		await vi.advanceTimersByTimeAsync(0);
 		expect(pulse.value).toBeNull();
 		expect(pulse.error).toBeTruthy();
+	});
+
+	it('reads the past day when first watched, and again only every five minutes', async () => {
+		const pulse = new PulseWatch();
+		await vi.advanceTimersByTimeAsync(PULSE_EVERY_MS * 10);
+		expect(days).toHaveLength(0);
+
+		const stop = pulse.watch();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(days).toHaveLength(1);
+		const url = new URL(days[0]);
+		expect(url.searchParams.get('select')).toBe('at,active');
+		// Ten minutes on from the clock's start, so a day back from 08:10.
+		expect(url.searchParams.get('at')).toBe('gte.2026-12-20T08:10:00.000Z');
+		expect(url.searchParams.get('order')).toBe('at');
+		expect(pulse.day?.map((p) => p.active)).toEqual([90, 94, 97]);
+		expect(pulse.day?.[0].at).toBe(Date.parse('2026-12-21T07:50:00Z'));
+
+		// The pulse each minute, the day each five.
+		await vi.advanceTimersByTimeAsync(4 * PULSE_EVERY_MS);
+		expect(fetches).toHaveLength(5);
+		expect(days).toHaveLength(1);
+		await vi.advanceTimersByTimeAsync(PULSE_EVERY_MS);
+		expect(days).toHaveLength(2);
+
+		// Watched again soon after: the day kept is shown, not read again.
+		stop();
+		await vi.advanceTimersByTimeAsync(PULSE_EVERY_MS);
+		pulse.watch();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(days).toHaveLength(2);
+	});
+
+	it('keeps the last day when reading it again fails, and tries again five minutes on', async () => {
+		const pulse = new PulseWatch();
+		pulse.watch();
+		await vi.advanceTimersByTimeAsync(0);
+		dayAnswer = () => new Response('{"message":"down"}', { status: 503 });
+		await vi.advanceTimersByTimeAsync(5 * PULSE_EVERY_MS);
+		expect(days).toHaveLength(2);
+		expect(pulse.day).toHaveLength(3);
+		expect(pulse.dayError).toMatch(/503/);
+		// Not every minute after a failure.
+		await vi.advanceTimersByTimeAsync(PULSE_EVERY_MS);
+		expect(days).toHaveLength(2);
+		dayAnswer = () => new Response(JSON.stringify(DAY.slice(1)));
+		await vi.advanceTimersByTimeAsync(4 * PULSE_EVERY_MS);
+		expect(days).toHaveLength(3);
+		expect(pulse.day).toHaveLength(2);
+		expect(pulse.dayError).toBeNull();
+	});
+
+	it('reads the day while the Map hands over the pulse', async () => {
+		const pulse = new PulseWatch();
+		pulse.offer(pulseOf(120));
+		pulse.watch();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(fetches).toHaveLength(0);
+		expect(days).toHaveLength(1);
+		for (let i = 0; i < 5; i++) {
+			await vi.advanceTimersByTimeAsync(PULSE_EVERY_MS - 1000);
+			pulse.offer(pulseOf(120 + i));
+		}
+		expect(fetches).toHaveLength(0);
+		await vi.advanceTimersByTimeAsync(PULSE_EVERY_MS);
+		expect(days).toHaveLength(2);
 	});
 
 	it('takes an answer from the Map as this minute’s', async () => {

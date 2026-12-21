@@ -15,14 +15,55 @@
  * hands each answer here, so a page with both open asks once a minute, not
  * twice.
  *
+ * With it, the past day of the same count, for the line drawn beside it
+ * (./spark.ts): the consumer's `activity` samples from the last 24 hours,
+ * one every five minutes, so 288 at most, in one request. That is read when
+ * the first menu opens and then at most every five minutes while one is
+ * open, since nothing new comes sooner: on the minute the pulse is asked,
+ * the day is asked too if its last reading is five minutes old.
+ *
  * A read that fails keeps the last answer, as the Map does, and says what
- * went wrong.
+ * went wrong. A day that fails is tried again five minutes on.
  */
 
-import { PULSE_EVERY_MS, PULSE_MINUTES, ReadError, readPulse, type Pulse } from './client.ts';
+import {
+	PULSE_EVERY_MS,
+	PULSE_MINUTES,
+	ReadError,
+	readPulse,
+	readRows,
+	type Pulse
+} from './client.ts';
+import { DAY_MS, SAMPLE_MS, type Point } from './spark.ts';
 
 /** Longer than this and a read is given up, so a request that never answers can't stop the asking. */
 const TIMEOUT_MS = 20_000;
+/** A day has 288 samples; more than this means the filter went wrong. */
+const MOST_DAY_SAMPLES = 600;
+
+/** The samples from `since` on, oldest first. */
+export function readDay(since: number, options: { fetch?: typeof fetch } = {}): Promise<Point[]> {
+	return readRows(
+		'activity',
+		{
+			select: ['at', 'active'],
+			where: [['at', `gte.${new Date(since).toISOString()}`]],
+			order: ['at']
+		},
+		{ ...options, most: MOST_DAY_SAMPLES, signal: AbortSignal.timeout(TIMEOUT_MS) }
+	);
+}
+
+type Options = {
+	/** Read the pulse. */
+	read?: () => Promise<Pulse>;
+	/** How often to read the pulse. */
+	every?: number;
+	/** Read the samples from a moment on. */
+	readDay?: (since: number) => Promise<Point[]>;
+	/** How often to read the day. */
+	dayEvery?: number;
+};
 
 export class PulseWatch {
 	/** The last answer, kept through a failed read and between watches. */
@@ -31,22 +72,33 @@ export class PulseWatch {
 	error = $state<string | null>(null);
 	/** When the last answer came, by this browser's clock: 0 for never. */
 	readAt = $state(0);
+	/** The past day's samples, oldest first, kept as `value` is. */
+	day = $state.raw<Point[] | null>(null);
+	/** What went wrong reading the day, or null if it worked. */
+	dayError = $state<string | null>(null);
 
 	#watchers = 0;
 	#visible = true;
 	#asking = false;
 	#next: ReturnType<typeof setTimeout> | undefined;
+	#dayAt = 0;
+	#dayAsking = false;
 	readonly #read: () => Promise<Pulse>;
 	readonly #every: number;
+	readonly #readDay: (since: number) => Promise<Point[]>;
+	readonly #dayEvery: number;
 
-	/** `read` and `every` are for tests: the pulse itself, and a minute, unless given. */
-	constructor(
-		read: () => Promise<Pulse> = () =>
-			readPulse(PULSE_MINUTES, { signal: AbortSignal.timeout(TIMEOUT_MS) }),
-		every = PULSE_EVERY_MS
-	) {
+	/** The options are for tests: the pulse and the samples themselves, a minute and five, unless given. */
+	constructor({
+		read = () => readPulse(PULSE_MINUTES, { signal: AbortSignal.timeout(TIMEOUT_MS) }),
+		every = PULSE_EVERY_MS,
+		readDay: day = (since) => readDay(since),
+		dayEvery = SAMPLE_MS
+	}: Options = {}) {
 		this.#read = read;
 		this.#every = every;
+		this.#readDay = day;
+		this.#dayEvery = dayEvery;
 	}
 
 	/** Start watching. What it returns stops this watch; the asking stops with the last. */
@@ -73,6 +125,7 @@ export class PulseWatch {
 	/** An answer read elsewhere (the Map's live layer): kept, and counted as this minute's. */
 	offer(pulse: Pulse) {
 		this.#keep(pulse);
+		this.#dayIfDue();
 		if (this.#running && !this.#asking) this.#wait(this.#every);
 	}
 
@@ -81,6 +134,7 @@ export class PulseWatch {
 	}
 
 	#go() {
+		this.#dayIfDue();
 		if (!this.#running || this.#asking) return;
 		const age = Date.now() - this.readAt;
 		if (this.readAt && age < this.#every) this.#wait(this.#every - age);
@@ -104,6 +158,7 @@ export class PulseWatch {
 	 */
 	async #ask() {
 		clearTimeout(this.#next);
+		this.#dayIfDue();
 		this.#asking = true;
 		try {
 			this.#keep(await this.#read());
@@ -112,6 +167,26 @@ export class PulseWatch {
 		}
 		this.#asking = false;
 		if (this.#running) this.#wait(this.#every);
+	}
+
+	/** Read the day, if something is watching and the last reading, or try, is five minutes old. */
+	#dayIfDue() {
+		if (!this.#running || this.#dayAsking) return;
+		if (this.#dayAt && Date.now() - this.#dayAt < this.#dayEvery) return;
+		void this.#askDay();
+	}
+
+	async #askDay() {
+		this.#dayAsking = true;
+		try {
+			this.day = await this.#readDay(Date.now() - DAY_MS);
+			this.dayError = null;
+		} catch (e) {
+			this.dayError =
+				e instanceof ReadError ? e.message : 'The count over the past day didn’t load.';
+		}
+		this.#dayAt = Date.now();
+		this.#dayAsking = false;
 	}
 }
 
