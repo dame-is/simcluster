@@ -74,7 +74,7 @@ async function topUp<T>(base: T, more: (base: T) => Promise<T>): Promise<Live<T>
 	}
 }
 
-// ——— Top Chicken ———
+// ─── Top Chicken ───
 
 /** The crowns since the file, from the bot's own posts on Bluesky (newest first, a few pages at most). */
 async function newCrowns(base: TopChickenFile): Promise<TopChickenFile> {
@@ -105,7 +105,7 @@ export const loadTopChicken = once(async () =>
 	topUp(await file<TopChickenFile>('top-chicken'), newCrowns)
 );
 
-// ——— The museum ———
+// ─── The museum ───
 
 /**
  * The pieces hung in the open wing since the file: the thread below its last
@@ -154,7 +154,7 @@ async function newPieces(base: MuseumFile): Promise<MuseumFile> {
 
 export const loadMuseum = once(async () => topUp(await file<MuseumFile>('museum'), newPieces));
 
-// ——— BiskBot ———
+// ─── BiskBot ───
 
 async function pdsOf(did: string): Promise<string> {
 	const doc = await getJson(`https://plc.directory/${did}`);
