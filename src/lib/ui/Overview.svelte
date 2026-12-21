@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { afterNavigate } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { access, locked, whoGetsIn } from '#lib/atproto/access.svelte.ts';
@@ -11,12 +11,13 @@
 	import { promptOfDay } from '#lib/data/prompts.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { corner } from '#lib/floor/corner.svelte.ts';
+	import { reportHref } from '#lib/forge/link.ts';
 	import Minimap from '#lib/floor/Minimap.svelte';
 	import { pathOf, seek } from '#lib/floor/seek.svelte.ts';
 	import { ABOUT, HOME_NAME, PAGES, placeFor, type Up } from '#lib/place.ts';
 	import { ROOMS, roomById, subColor, subroomsOf } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
-	import { SITE_LINE, SITE_NAME } from '#lib/site.ts';
+	import { SITE_LINE, SITE_NAME, TANGLED_URL } from '#lib/site.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
 	import Disc from './Disc.svelte';
 	import { fades } from './fades.ts';
@@ -82,7 +83,7 @@
 		jump?: Stop;
 		/** Whether it is where going back goes. */
 		first?: boolean;
-		glyph?: 'post' | 'door' | 'shade' | 'palette' | 'map';
+		glyph?: 'post' | 'door' | 'shade' | 'palette' | 'map' | 'report' | 'out';
 	};
 
 	/** How many people the list shows before anything is typed. */
@@ -269,6 +270,27 @@
 				run: () => settings.set({ palette: p.id })
 			});
 		}
+		// Saying something is wrong, or asking for something: the Forge's form, told which page this is.
+		const from = page.url.pathname;
+		list.push({
+			id: 'report',
+			kind: 'do',
+			label: 'Report a problem or suggest something',
+			words: 'bug broken wrong error issue idea request feature feedback fix forge contribute help',
+			glyph: 'report',
+			run: () => void goto(reportHref(from))
+		});
+		if (TANGLED_URL) {
+			const at = TANGLED_URL;
+			list.push({
+				id: 'tangled',
+				kind: 'do',
+				label: 'The site’s code on Tangled',
+				words: 'source repository repo git github forge contribute open',
+				glyph: 'out',
+				run: () => void window.open(at, '_blank', 'noopener,noreferrer')
+			});
+		}
 		// The minimap in the corner is a member's, and a wide window's: a phone has no corner for it.
 		if (now.kind === 'member' && !display.phone) {
 			const shown = corner.mode !== 'off';
@@ -451,6 +473,21 @@
 				{:else if item.glyph === 'shade'}
 					<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" />
 					<path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor" />
+				{:else if item.glyph === 'report'}
+					<path
+						d="M3 3.5h10v7H7.5L4.5 13v-2.5H3z"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.5"
+						stroke-linejoin="round"
+					/>
+				{:else if item.glyph === 'out'}
+					<path
+						d="M6 3.5h6.5V10M12.25 3.75 4 12"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.5"
+					/>
 				{:else if item.glyph === 'map'}
 					<!-- A corner of the screen with the floor in it, and someone on the floor. -->
 					<path

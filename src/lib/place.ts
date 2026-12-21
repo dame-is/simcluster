@@ -82,8 +82,16 @@ const INSIDE: Partial<Record<Room['id'], string>> = {
 	directory: 'Everyone',
 	icebreakers: 'Today’s question',
 	map: 'The map',
-	rainshare: 'Everything asked'
+	rainshare: 'Everything asked',
+	forge: 'The forge'
 };
+
+/**
+ * What the Forge opens inside itself, a level down from its front: a folder,
+ * a file, every change, every issue, one issue, and the form for a new one
+ * (src/lib/forge/where.ts).
+ */
+const FORGE_INSIDE = ['tree', 'blob', 'commits', 'issues', 'issue', 'new'];
 
 /**
  * The place a page's address names. `today` is the id of today's
@@ -122,6 +130,7 @@ export function placeFor(
 		(room.id === 'feed' && query.has('post')) ||
 		(room.id === 'polls' && query.has('poll')) ||
 		(room.id === 'rainshare' && query.has('ask')) ||
+		(room.id === 'forge' && FORGE_INSIDE.some((key) => query.has(key))) ||
 		(room.id === 'icebreakers' && !!asked && asked !== today);
 	const front = INSIDE[room.id];
 	return {

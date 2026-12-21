@@ -33,6 +33,7 @@ import {
 	ALL_SCOPE,
 	ANNOUNCE_SCOPES,
 	DECLARE_SCOPES,
+	FILE_SCOPES,
 	FOLLOW_SCOPES,
 	GROUP,
 	MODERATE_SCOPES,
@@ -47,6 +48,7 @@ import {
 	asksFor,
 	grantsAnnouncing,
 	grantsDeclaring,
+	grantsFiling,
 	grantsFollowing,
 	grantsNotifying,
 	grantsOptingOut,
@@ -95,6 +97,7 @@ const ASKING_DECLARE = 'simcluster:asking-declare';
 const ASKING_ANNOUNCE = 'simcluster:asking-announce';
 const ASKING_NOTIFY = 'simcluster:asking-notify';
 const ASKING_OPTOUT = 'simcluster:asking-optout';
+const ASKING_FILE = 'simcluster:asking-file';
 
 /**
  * Set while this tab is away at the group's host, signing in as the group
@@ -136,7 +139,7 @@ function writeAsGroup(kept: AsGroup | null) {
 }
 
 /** What can be allowed later, on top of signing in, and what each asks for. */
-type More = 'post' | 'react' | 'follow' | 'declare' | 'announce' | 'notify' | 'optout';
+type More = 'post' | 'react' | 'follow' | 'declare' | 'announce' | 'notify' | 'optout' | 'file';
 const MORE: Record<More, { key: string; scopes: string[] }> = {
 	post: { key: ASKING_POST, scopes: POST_SCOPES },
 	react: { key: ASKING_REACT, scopes: REACT_SCOPES },
@@ -144,7 +147,8 @@ const MORE: Record<More, { key: string; scopes: string[] }> = {
 	declare: { key: ASKING_DECLARE, scopes: DECLARE_SCOPES },
 	announce: { key: ASKING_ANNOUNCE, scopes: ANNOUNCE_SCOPES },
 	notify: { key: ASKING_NOTIFY, scopes: NOTIFY_SCOPES },
-	optout: { key: ASKING_OPTOUT, scopes: OPTOUT_SCOPES }
+	optout: { key: ASKING_OPTOUT, scopes: OPTOUT_SCOPES },
+	file: { key: ASKING_FILE, scopes: FILE_SCOPES }
 };
 type Asked = Record<More, boolean>;
 const NOT_ASKED: Asked = {
@@ -154,7 +158,8 @@ const NOT_ASKED: Asked = {
 	declare: false,
 	announce: false,
 	notify: false,
-	optout: false
+	optout: false,
+	file: false
 };
 
 function asking(key: string, set?: boolean): boolean {
@@ -269,6 +274,8 @@ class Account {
 	notifying = $state<Posting>('unknown');
 	/** Whether this sign-in may opt the person out of Crossings and back in (src/lib/crossings/optout.svelte.ts). */
 	optingOut = $state<Posting>('unknown');
+	/** Whether this sign-in may file an issue on the site's repository on Tangled (src/lib/forge/file.ts). */
+	filing = $state<Posting>('unknown');
 	/** True once a sign-in has just finished here, until the page has said where they stand (src/lib/ui/Arrival.svelte). */
 	arrived = $state(false);
 	/**
@@ -498,6 +505,7 @@ class Account {
 		this.announcing = 'unknown';
 		this.notifying = 'unknown';
 		this.optingOut = 'unknown';
+		this.filing = 'unknown';
 		writeKept({ did: session.did, scope });
 		wantProfiles([session.did]);
 		// What the server granted, as it said when it signed them in.
@@ -512,6 +520,7 @@ class Account {
 				this.announcing = grantsAnnouncing(info.scope) ? 'yes' : asked.announce ? 'unknown' : 'no';
 				this.notifying = grantsNotifying(info.scope) ? 'yes' : asked.notify ? 'unknown' : 'no';
 				this.optingOut = grantsOptingOut(info.scope) ? 'yes' : asked.optout ? 'unknown' : 'no';
+				this.filing = grantsFiling(info.scope) ? 'yes' : asked.file ? 'unknown' : 'no';
 			},
 			() => {}
 		);
@@ -634,6 +643,7 @@ class Account {
 		this.announcing = 'unknown';
 		this.notifying = 'unknown';
 		this.optingOut = 'unknown';
+		this.filing = 'unknown';
 		this.arrived = false;
 		writeKept(null);
 	}
@@ -763,7 +773,8 @@ class Account {
 			declare: this.declaring,
 			announce: this.announcing,
 			notify: this.notifying,
-			optout: this.optingOut
+			optout: this.optingOut,
+			file: this.filing
 		}[more];
 		return state === 'yes';
 	}
@@ -775,6 +786,15 @@ class Account {
 	 */
 	allowOptingOut() {
 		return this.#allow('optout');
+	}
+
+	/**
+	 * The same, to let the site file an issue on its repository on Tangled
+	 * for them (src/lib/forge/file.ts). They come back to the form, with what
+	 * they wrote still in it.
+	 */
+	allowFiling() {
+		return this.#allow('file');
 	}
 
 	/**
@@ -826,6 +846,11 @@ class Account {
 	/** The server refused to make or delete the opt-out: this sign-in may not after all. */
 	cannotOptOut() {
 		this.optingOut = 'no';
+	}
+
+	/** The server refused a token for filing an issue on Tangled: this sign-in may not after all. */
+	cannotFile() {
+		this.filing = 'no';
 	}
 
 	async #go(input: string, options: { prompt?: 'create'; scope?: string }) {

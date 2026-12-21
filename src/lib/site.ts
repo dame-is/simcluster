@@ -7,14 +7,16 @@ export const SITE_NAME = 'simcluster';
 /** The group's own line about itself, from its Atmosphere profile. */
 export const SITE_LINE = 'A place for the simcluster to hang, collaborate, play, and more.';
 
-/** The code, on GitHub. Issues are opened there. */
+/** The code, on GitHub. Pull requests are opened there, and issues can be too. */
 export const REPO_URL = 'https://github.com/dame-is/simcluster';
 
 /**
  * The code on Tangled, under the group's own account. It is a copy of main,
- * pushed there from GitHub by .github/workflows/mirror-tangled.yml, so issues
- * and pull requests stay on GitHub. A Tangled link stands beside every GitHub
- * one (Home's note to a visitor, the About page); null takes them away.
+ * pushed there from GitHub by .github/workflows/mirror-tangled.yml, so pull
+ * requests stay on GitHub. Issues can be filed on Tangled, from the Forge
+ * (src/lib/forge), which reads the code from here. A Tangled link stands
+ * beside every GitHub one (Home's note to a visitor, the About page, the
+ * Forge); null takes them away, and leaves the Forge with nothing to read.
  */
 export const TANGLED_URL: string | null = 'https://tangled.org/simcluster.net/simcluster';
 
