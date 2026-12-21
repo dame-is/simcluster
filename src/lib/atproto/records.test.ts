@@ -9,6 +9,7 @@ import {
 	parseUri,
 	presenceOf,
 	PRESENCE_WINDOW,
+	reactionKeys,
 	removed,
 	tid,
 	toDb,
@@ -333,6 +334,102 @@ describe('toDb', () => {
 		const db = toDb(lines, names, NOW);
 		expect(db.messages).toHaveLength(400);
 		expect(db.messages[0].text).toBe('line 10');
+	});
+});
+
+describe('reactions', () => {
+	const message = rec(ADA, make.message('Morning', NOW - 9000));
+	const line = idOf(ADA, message.rkey);
+	const thread = rec(BO, make.thread('Tea', 'Which?', NOW - 9000));
+	const threadId = idOf(BO, thread.rkey);
+	const react = (
+		repo: string,
+		on: 'message' | 'thread' | 'reply',
+		id: string,
+		emoji: string,
+		at: number
+	) => rec(repo, make.reaction(on, id, emoji, at));
+
+	it('writes a reaction as a vote with an emoji, and refuses what is not one emoji', () => {
+		const write = make.reaction('message', line, '🎉', NOW);
+		expect(write?.collection).toBe(COLLECTIONS.vote);
+		expect(write?.record).toEqual({
+			$type: COLLECTIONS.vote,
+			subject: uriOf(ADA, COLLECTIONS.message, message.rkey),
+			emoji: '🎉',
+			createdAt: iso(NOW)
+		});
+		expect(make.reaction('message', line, 'yay', NOW)).toBeNull();
+		expect(make.reaction('message', line, '🎉🎉', NOW)).toBeNull();
+		expect(make.reaction('message', 'nonsense', '🎉', NOW)).toBeNull();
+	});
+
+	it('reads reactions on chat lines and threads, once a member an emoji', () => {
+		const db = toDb(
+			[
+				message,
+				thread,
+				react(BO, 'message', line, '👍', NOW - 5000),
+				react(BO, 'message', line, '👍', NOW - 4000),
+				react(ADA, 'message', line, '👍', NOW - 3000),
+				react(ADA, 'thread', threadId, '\u2764', NOW - 2000)
+			],
+			names,
+			NOW
+		);
+		expect(db.reactions.map(({ on, subject, emoji, by }) => ({ on, subject, emoji, by }))).toEqual([
+			{ on: 'message', subject: line, emoji: '👍', by: BO },
+			{ on: 'message', subject: line, emoji: '👍', by: ADA },
+			{ on: 'thread', subject: threadId, emoji: '\u2764\uFE0F', by: ADA }
+		]);
+	});
+
+	it('leaves out reactions on what is gone, and never counts one as an upvote', () => {
+		const experiment = rec(ADA, make.experiment('Toy', '', 'example.com/toy', NOW - 9000));
+		const toy = idOf(ADA, experiment.rkey);
+		const onToy: Rec = {
+			repo: BO,
+			collection: COLLECTIONS.vote,
+			rkey: tid(NOW - 1000),
+			value: {
+				$type: COLLECTIONS.vote,
+				subject: uriOfId(COLLECTIONS.experiment, toy),
+				emoji: '🎉',
+				createdAt: iso(NOW - 1000)
+			}
+		};
+		const onGone = react(BO, 'message', idOf(ADA, tid(NOW - 50_000)), '👍', NOW - 1000);
+		const db = toDb([experiment, onToy, onGone], names, NOW);
+		expect(db.reactions).toEqual([]);
+		expect(db.experiments[0].votes).toEqual([]);
+		expect(voteKey([onToy], BO, uriOfId(COLLECTIONS.experiment, toy)!)).toBeNull();
+	});
+
+	it('leaves out an emoji that is not one', () => {
+		const odd: Rec = {
+			repo: BO,
+			collection: COLLECTIONS.vote,
+			rkey: tid(NOW - 1000),
+			value: {
+				$type: COLLECTIONS.vote,
+				subject: uriOf(ADA, COLLECTIONS.message, message.rkey),
+				emoji: 'x',
+				createdAt: iso(NOW - 1000)
+			}
+		};
+		expect(toDb([message, odd], names, NOW).reactions).toEqual([]);
+	});
+
+	it('finds a member’s reactions with one emoji, to take them back', () => {
+		const subject = uriOf(ADA, COLLECTIONS.message, message.rkey);
+		const mine = [
+			react(BO, 'message', line, '👍', NOW - 5000),
+			react(BO, 'message', line, '🎉', NOW - 4000),
+			react(BO, 'message', line, '👍', NOW - 3000),
+			react(ADA, 'message', line, '👍', NOW - 2000)
+		];
+		expect(reactionKeys(mine, BO, subject, '👍')).toEqual([mine[0].rkey, mine[2].rkey].sort());
+		expect(reactionKeys(mine, BO, subject, '😢')).toEqual([]);
 	});
 });
 

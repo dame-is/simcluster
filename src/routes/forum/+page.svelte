@@ -8,9 +8,11 @@
 	import { store } from '#lib/data/store.svelte.ts';
 	import { count, timeAgo } from '#lib/data/text.ts';
 	import type { Author } from '#lib/data/types.ts';
-	import MentionField from '#lib/forum/MentionField.svelte';
+	import MentionField from '#lib/talk/MentionField.svelte';
+	import ReactButton from '#lib/talk/ReactButton.svelte';
+	import Reactions from '#lib/talk/Reactions.svelte';
 	import ReplyTree from '#lib/forum/ReplyTree.svelte';
-	import RichText from '#lib/forum/RichText.svelte';
+	import RichText from '#lib/talk/RichText.svelte';
 	import { allIds, anchorOf, idOfAnchor, pathTo, replyTree } from '#lib/forum/tree.ts';
 	import { forumUi } from '#lib/forum/ui.svelte.ts';
 	import ModMenu from '#lib/moderation/ModMenu.svelte';
@@ -222,6 +224,12 @@
 							/>
 						</div>
 						<RichText text={open.body} />
+						<Reactions on="thread" id={open.id} what="this thread" add={false} />
+						{#if store.me && !store.sending(open.id)}
+							<div class="acts">
+								<ReactButton on="thread" id={open.id} what="this thread" label />
+							</div>
+						{/if}
 					</article>
 
 					<!-- A reply that turns up while the thread is open opens its own space and is tinted for a
@@ -468,6 +476,14 @@
 
 	.by :global(.by-more) {
 		margin-left: auto;
+	}
+
+	/* What can be done to the thread: for now, reacting to it. */
+	.acts {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		margin: -4px 0 -6px -8px;
 	}
 
 	/* The heading over the replies, in the bones; the real one sits in .replies-head. */

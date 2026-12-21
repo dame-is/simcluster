@@ -4,6 +4,10 @@
  * knows where they live (the group's rooms space).
  */
 
+import type { Reaction } from '#lib/talk/reactions.ts';
+
+export type { Reaction, ReactionOn } from '#lib/talk/reactions.ts';
+
 /** Whoever wrote something, as they were named when they wrote it. */
 export type Author = { id: string; name: string };
 
@@ -138,4 +142,6 @@ export type Db = {
 	drawings: Drawing[];
 	/** The whiteboard's notes, lowest first. */
 	notes: Note[];
+	/** Reactions on chat lines, threads and replies that are still here, oldest first. */
+	reactions: Reaction[];
 };

@@ -1,0 +1,107 @@
+/**
+ * Reactions: an emoji a member puts on a line in the chat, a thread or a
+ * reply in the forum. Each is a `vote` record in the rooms space with an
+ * `emoji` beside its `subject` (an upvote in the Lab is the same record
+ * without one), so adding them asked nobody to sign in again.
+ *
+ * What is here decides what counts as an emoji, and gathers the reactions
+ * on each thing by emoji. Pure, so it can be tested without a browser.
+ */
+
+/** What a reaction can be on: the collection the thing is kept in. */
+export type ReactionOn = 'message' | 'thread' | 'reply';
+
+export const REACTABLE: readonly ReactionOn[] = ['message', 'thread', 'reply'];
+
+/** One member's reaction, as the rooms read it (src/lib/atproto/records.ts). */
+export type Reaction = {
+	/** The vote record's id, `repo/rkey`. */
+	id: string;
+	on: ReactionOn;
+	/** The id of what it is on, `repo/rkey`. */
+	subject: string;
+	/** As written, made fully qualified (toEmoji). */
+	emoji: string;
+	/** Who reacted: their DID. */
+	by: string;
+	at: number;
+};
+
+/** The reactions on one thing with one emoji: who, in the order they reacted. */
+export type Tally = { emoji: string; by: string[] };
+
+/** The key reactions on a thing are kept under. Ids are unique within a collection, so the collection comes too. */
+export const reactionKey = (on: ReactionOn, id: string) => `${on}:${id}`;
+
+const VS16 = '\uFE0F';
+
+/**
+ * One emoji, as Unicode recommends it be shown everywhere (an "RGI" emoji:
+ * a picture, a flag, a keycap, a skin tone, a family). Browsers from before
+ * 2023 lack the pattern for that, and get a looser one.
+ */
+const RGI: RegExp = (() => {
+	try {
+		return new RegExp('^\\p{RGI_Emoji}$', 'v');
+	} catch {
+		return /^(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)$/u;
+	}
+})();
+
+/**
+ * `raw` as one emoji, fully qualified, or null when it is not one: what is
+ * kept and shown. A heart typed without its emoji selector (U+2764 alone,
+ * as some keyboards send it) is the same heart as one with it.
+ */
+export function toEmoji(raw: string | null | undefined): string | null {
+	const text = raw?.trim();
+	if (!text || text.length > 32) return null;
+	if (RGI.test(text)) return text;
+	// A text-style symbol that becomes an emoji with the selector.
+	if (!text.includes(VS16) && RGI.test(text + VS16)) return text + VS16;
+	// A selector where the recommended form has none (a skin-toned hand, say).
+	const bare = text.replaceAll(VS16, '');
+	if (bare !== text && RGI.test(bare)) return bare;
+	return null;
+}
+
+/**
+ * The reactions on each thing, by reactionKey: one tally an emoji, in the
+ * order each emoji was first put on, and in each, everyone who put it on
+ * once, in the order they did.
+ */
+export function tallies(reactions: readonly Reaction[]): Map<string, Tally[]> {
+	const sorted = [...reactions].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+	const out = new Map<string, Tally[]>();
+	for (const reaction of sorted) {
+		const key = reactionKey(reaction.on, reaction.subject);
+		let list = out.get(key);
+		if (!list) out.set(key, (list = []));
+		let tally = list.find((t) => t.emoji === reaction.emoji);
+		if (!tally) list.push((tally = { emoji: reaction.emoji, by: [] }));
+		if (!tally.by.includes(reaction.by)) tally.by.push(reaction.by);
+	}
+	return out;
+}
+
+/**
+ * Who put an emoji on, in words, for the tally's tooltip and for a screen
+ * reader: "You", "Ada and you", "Ada, Bo and 3 others". You are named last,
+ * so the others are read first.
+ */
+export function whoReacted(
+	by: readonly string[],
+	me: string | null | undefined,
+	nameOf: (did: string) => string,
+	shown = 3
+): string {
+	const others = by.filter((did) => did !== me).map(nameOf);
+	const you = !!me && by.includes(me);
+	const names = others.slice(0, you ? shown - 1 : shown);
+	const rest = others.length - names.length;
+	if (rest > 0) names.push(rest === 1 ? 'one other' : `${rest} others`);
+	if (you) names.push(names.length ? 'you' : 'You');
+	return names.length < 2
+		? (names[0] ?? '')
+		: `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}

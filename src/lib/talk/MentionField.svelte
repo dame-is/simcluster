@@ -1,35 +1,47 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { completeMention, partialMention } from '#lib/bluesky/richtext.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import Disc from '#lib/ui/Disc.svelte';
-	import { suggestMembers, type Mentionable } from './mentions.ts';
-	import { people } from './ui.svelte.ts';
+	import { complete, suggestMembers, typingAt, type Mentionable } from './mentions.ts';
+	import { people } from './people.svelte.ts';
 
 	/**
-	 * A box to write a forum post in. Typing @ lists members to mention,
-	 * people already in the thread first, and narrows the list as a name or
-	 * handle is typed (./mentions.ts says why it is the group's own list and
-	 * not Bluesky's search). Up and down choose, Enter or Tab puts the
-	 * handle in, Escape puts the list away. Ctrl or ⌘ and Enter sends the
-	 * form; Escape with no list open calls `oncancel`, if there is one.
+	 * A box to write a line of chat or a forum post in. Typing @ lists
+	 * members to mention, people already in the thread (or the chat) first,
+	 * and narrows the list as a name or handle is typed (./mentions.ts says
+	 * why it is the group's own list and not Bluesky's search). With
+	 * `summons`, as in the chat, @@ lists members to call there instead
+	 * (./summons.ts), whoever is around elsewhere first. Up and down choose,
+	 * Enter or Tab puts the handle in, Escape puts the list away. Ctrl or ⌘
+	 * and Enter sends the form, and so does Enter alone with `enterSends`
+	 * (Shift and Enter then starts a new line); Escape with no list open
+	 * calls `oncancel`, if there is one.
 	 *
 	 * The list hangs under the line being written, found by a hidden copy of
-	 * the text set the same way as the box.
+	 * the text set the same way as the box, or over it where there is no
+	 * room under it.
 	 */
 	let {
 		id,
 		value = $bindable(''),
+		field = $bindable(),
 		rows = 4,
 		maxlength = 4000,
 		required = false,
 		focus = false,
 		first = [],
+		summons = false,
+		firstCalled = [],
+		note,
+		enterSends = false,
+		enterkeyhint,
 		placeholder,
 		oncancel
 	}: {
 		id: string;
 		value?: string;
+		/** The box itself, for whatever wants to move it or mark it. */
+		field?: HTMLTextAreaElement;
 		rows?: number;
 		maxlength?: number;
 		required?: boolean;
@@ -37,11 +49,19 @@
 		focus?: boolean;
 		/** Who to list first: the DIDs of the people in the thread. */
 		first?: readonly string[];
+		/** Take @@ as a call to the chat. */
+		summons?: boolean;
+		/** Who to list first after @@: the DIDs of the people to call. */
+		firstCalled?: readonly string[];
+		/** A few words after someone in the list ("in the Arcade"), or nothing. */
+		note?: (person: Mentionable, summon: boolean) => string | null | undefined;
+		/** Enter sends; Shift and Enter starts a new line. */
+		enterSends?: boolean;
+		enterkeyhint?: 'send' | 'enter';
 		placeholder?: string;
 		oncancel?: () => void;
 	} = $props();
 
-	let field = $state<HTMLTextAreaElement>();
 	let mark = $state<HTMLElement>();
 	let caret = $state(0);
 	let focused = $state(false);
@@ -54,9 +74,14 @@
 	/** Counts the box's scrolls, so the list follows the line it hangs from. */
 	let scrolled = $state(0);
 
-	const partial = $derived(focused ? partialMention(value, caret) : null);
+	const partial = $derived(focused ? typingAt(value, caret, summons) : null);
 	const options = $derived<Mentionable[]>(
-		partial ? suggestMembers(people.all, partial.query, { first, exclude: store.me?.id }) : []
+		partial
+			? suggestMembers(people.all, partial.query, {
+					first: partial.summon ? firstCalled : first,
+					exclude: store.me?.id
+				})
+			: []
 	);
 	const listing = $derived(!!partial && partial.start !== shutAt && options.length > 0);
 	const query = $derived(partial?.query ?? null);
@@ -89,7 +114,7 @@
 
 	async function choose(option: Mentionable) {
 		if (!partial) return;
-		const out = completeMention(value, partial, option.handle);
+		const out = complete(value, partial, option.handle);
 		value = out.text;
 		await tick();
 		field?.focus();
@@ -117,7 +142,10 @@
 				return;
 			}
 		}
-		if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+		const sends = enterSends
+			? !event.shiftKey && !event.isComposing
+			: event.metaKey || event.ctrlKey;
+		if (event.key === 'Enter' && sends) {
 			event.preventDefault();
 			field?.form?.requestSubmit();
 			return;
@@ -140,6 +168,7 @@
 		{maxlength}
 		{required}
 		{placeholder}
+		{enterkeyhint}
 		autocomplete="off"
 		aria-autocomplete="list"
 		aria-controls="{id}-list"
@@ -160,7 +189,7 @@
 
 	{#if listing && partial}
 		<div class="field mirror" aria-hidden="true">
-			{value.slice(0, partial.start)}<span bind:this={mark}>@</span>
+			{value.slice(0, partial.start)}<span bind:this={mark}>{partial.summon ? '@@' : '@'}</span>
 		</div>
 	{/if}
 
@@ -168,13 +197,17 @@
 		id="{id}-list"
 		class="list"
 		role="listbox"
-		aria-label="Members to mention"
+		aria-label={partial?.summon ? 'Members to call to the chat' : 'Members to mention'}
 		hidden={!listing}
 		bind:offsetHeight={listHeight}
 		style:top="{listAt.top}px"
 		style:left="{listAt.left}px"
 	>
+		{#if partial?.summon}
+			<li class="head small muted" role="presentation">Call to the chat</li>
+		{/if}
 		{#each options as option, i (option.did)}
+			{const said = $derived(note?.(option, !!partial?.summon) ?? null)}
 			<!-- The box keeps the focus: the list is worked from it, by arrow keys or a press. -->
 			<!-- svelte-ignore a11y_click_events_have_key_events -->
 			<li
@@ -187,14 +220,15 @@
 				<Disc author={{ id: option.did, name: option.name }} size={28} />
 				<span class="opt">
 					<span class="opt-name">{option.name}</span>
-					<span class="opt-handle mono">@{option.handle}</span>
+					<span class="opt-handle mono">{partial?.summon ? '@@' : '@'}{option.handle}</span>
 				</span>
+				{#if said}<span class="opt-note small">{said}</span>{/if}
 			</li>
 		{/each}
 	</ul>
 	<p class="sr-only" aria-live="polite">
 		{listing
-			? `${options.length} ${options.length === 1 ? 'member' : 'members'} to mention. Up and down to choose, Enter to put one in.`
+			? `${options.length} ${options.length === 1 ? 'member' : 'members'} to ${partial?.summon ? 'call to the chat' : 'mention'}. Up and down to choose, Enter to put one in.`
 			: ''}
 	</p>
 </div>
@@ -273,5 +307,23 @@
 	.opt-handle {
 		font-size: calc(0.86rem * var(--mono-scale));
 		color: var(--text-tertiary);
+	}
+
+	/* Where they are, or that they are here: at the row's end. */
+	.opt-note {
+		flex: none;
+		margin-left: auto;
+		color: var(--text-secondary);
+		white-space: nowrap;
+	}
+
+	.list .head {
+		min-height: 0;
+		padding: 4px 8px 2px;
+		cursor: default;
+	}
+
+	.list .head:hover {
+		background: none;
 	}
 </style>

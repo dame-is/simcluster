@@ -8,9 +8,11 @@
 	import Byline from '#lib/ui/Byline.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fresh, PANEL, still } from '#lib/ui/motion.ts';
-	import MentionField from './MentionField.svelte';
+	import MentionField from '#lib/talk/MentionField.svelte';
+	import ReactButton from '#lib/talk/ReactButton.svelte';
+	import Reactions from '#lib/talk/Reactions.svelte';
+	import RichText from '#lib/talk/RichText.svelte';
 	import ReplyTree from './ReplyTree.svelte';
-	import RichText from './RichText.svelte';
 	import { anchorOf, type TreeNode } from './tree.ts';
 	import { forumUi } from './ui.svelte.ts';
 
@@ -127,6 +129,7 @@
 
 				{#if reply && !folded}
 					<RichText text={reply.body} />
+					<Reactions on="reply" id={node.id} what={who} add={false} />
 					{#if store.me}
 						<div class="acts">
 							<button
@@ -145,6 +148,9 @@
 								</svg>
 								Reply<span class="sr-only"> to {reply.by.name}</span>
 							</button>
+							{#if !store.sending(node.id)}
+								<ReactButton on="reply" id={node.id} what={who} label />
+							{/if}
 							<ModMenu
 								class="acts-more"
 								collection={COLLECTIONS.reply}

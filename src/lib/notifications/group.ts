@@ -9,7 +9,9 @@
  * commented; votes in your polls, and your polls and the ones you voted in
  * closing; upvotes on your Lab projects; answers to your icebreaker
  * questions, and your question coming up; someone beating your best in the
- * arcade; your handle in the chat, or in a thread or a reply in the forum.
+ * arcade; your handle in the chat, or in a thread or a reply in the forum,
+ * and being called to the chat (`@@`, src/lib/talk/summons.ts); reactions
+ * to your lines in the chat, and to your threads and replies.
  * A reply that could be more than one of these is the one most about you:
  * a mention, then a reply to you, then a reply to your thread.
  *
@@ -26,6 +28,7 @@ import { standing } from '#lib/data/polls.ts';
 import { dayOf, rotation } from '#lib/data/prompts.ts';
 import type { Author, Db, GameId, Poll } from '#lib/data/types.ts';
 import { anchorOf } from '#lib/forum/tree.ts';
+import { calls } from '#lib/talk/summons.ts';
 import { dayKey, snippet, type Note } from './notes.ts';
 
 const DAY = 86_400_000;
@@ -74,11 +77,11 @@ function outcome(poll: Poll): string {
 	return `${names} tied. ${votes}.`;
 }
 
-/** Whether `text` mentions `@handle`, as a word of its own. */
+/** Whether `text` mentions `@handle` (or calls `@@handle` to the chat), as a word of its own. */
 export function mentions(text: string, handle: string | null | undefined): boolean {
 	if (!handle) return false;
 	const escaped = handle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-	return new RegExp(`(^|[^\\w@.-])@${escaped}(?![\\w-]|\\.[\\w-])`, 'i').test(text);
+	return new RegExp(`(^|[^\\w@.-])@@?${escaped}(?![\\w-]|\\.[\\w-])`, 'i').test(text);
 }
 
 /** The notifications for member `me` from what the rooms hold. */
@@ -328,17 +331,66 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 	// ── The chat ──
 	for (const message of db.messages) {
 		if (message.by.id === me || !mentions(message.text, handle)) continue;
+		const called = calls(message.text, handle);
 		add({
 			key: `mention ${message.id}`,
-			kind: 'mention',
+			kind: called ? 'summon' : 'mention',
 			at: message.at,
 			by: message.by,
-			verb: 'mentioned you in the chat',
+			verb: called ? 'called you to the chat' : 'mentioned you in the chat',
 			quote: snippet(message.text),
 			href: '/chat',
 			room: 'chat',
 			personal: true
 		});
+	}
+
+	// ── Reactions to what you wrote, one notification an emoji ──
+	const yourLines = new Map(db.messages.filter((m) => m.by.id === me).map((m) => [m.id, m]));
+	const yourThreads = new Map(db.threads.filter((t) => t.by.id === me).map((t) => [t.id, t]));
+	const yourReplies = new Map(db.replies.filter((r) => r.by.id === me).map((r) => [r.id, r]));
+	for (const reaction of db.reactions) {
+		if (reaction.by === me) continue;
+		const base = {
+			key: `reaction ${reaction.on} ${reaction.subject} ${reaction.emoji}`,
+			kind: 'reaction',
+			at: reaction.at,
+			by: { id: reaction.by, name: nameOf(reaction.by) },
+			personal: true
+		};
+		if (reaction.on === 'message') {
+			const line = yourLines.get(reaction.subject);
+			if (!line) continue;
+			add({
+				...base,
+				verb: `reacted ${reaction.emoji} to your line in the chat`,
+				quote: snippet(line.text),
+				href: '/chat',
+				room: 'chat'
+			});
+		} else if (reaction.on === 'thread') {
+			const thread = yourThreads.get(reaction.subject);
+			if (!thread) continue;
+			add({
+				...base,
+				verb: `reacted ${reaction.emoji} to your thread`,
+				subject: snippet(thread.title, 80),
+				href: forumHref(thread.id),
+				room: 'forum'
+			});
+		} else {
+			const reply = yourReplies.get(reaction.subject);
+			const thread = reply && threads.get(reply.thread);
+			if (!reply || !thread) continue;
+			add({
+				...base,
+				verb: `reacted ${reaction.emoji} to your reply in`,
+				subject: snippet(thread.title, 80),
+				quote: snippet(reply.body),
+				href: replyHref(thread.id, reply.id),
+				room: 'forum'
+			});
+		}
 	}
 
 	return gather(events, options.offset).slice(0, MOST);

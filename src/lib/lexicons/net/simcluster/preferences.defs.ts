@@ -20,6 +20,11 @@ type Main = {
 	presence?: 'shown' | 'hidden' | l.UnknownString;
 
 	/**
+	 * With presence hidden, when it stops being hidden: after this the site shows where the person is again. Missing while hidden: hidden until they choose otherwise. Ignored while presence is shown.
+	 */
+	presenceUntil?: l.DatetimeString;
+
+	/**
 	 * Light, dark, or whichever the device is showing.
 	 */
 	theme?: 'system' | 'light' | 'dark' | l.UnknownString;
@@ -55,6 +60,7 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 		presence: /*#__PURE__*/ l.optional(
 			/*#__PURE__*/ l.string<{ maxLength: 32; knownValues: ['shown', 'hidden'] }>({ maxLength: 32 })
 		),
+		presenceUntil: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'datetime' })),
 		theme: /*#__PURE__*/ l.optional(
 			/*#__PURE__*/ l.string<{ maxLength: 32; knownValues: ['system', 'light', 'dark'] }>({
 				maxLength: 32

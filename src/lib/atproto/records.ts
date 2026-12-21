@@ -20,6 +20,11 @@
  * first. Comments on a poll are replies that point at it, as replies in the
  * forum point at their thread.
  *
+ * A `vote` with an emoji is a reaction, not an upvote: it counts on the
+ * chat line, thread or reply it names (src/lib/talk/reactions.ts), once a
+ * member an emoji, and never in the Lab. One on anything else, or whose
+ * emoji is not one, is left out.
+ *
  * A reply in the forum can answer another reply in the same thread
  * (`parent`). One that names a reply in another thread, or a comment on a
  * poll, answers its thread instead. One whose parent is gone keeps naming
@@ -29,6 +34,7 @@
 import * as net from '#lib/lexicons/net.ts';
 import { BOARD, INKS, NOTE_COLORS, placeNote, WIDTHS } from '#lib/board/board.ts';
 import { safeUrl } from '#lib/data/text.ts';
+import { toEmoji, type Reaction, type ReactionOn } from '#lib/talk/reactions.ts';
 import type {
 	Answer,
 	Author,
@@ -265,6 +271,7 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 	const drawings: Drawing[] = [];
 	const notes: Note[] = [];
 	const votes: { voter: string; subject: string; at: number }[] = [];
+	const reacts: { voter: string; subject: string; emoji: string; at: number; rkey: string }[] = [];
 	const questions: Question[] = [];
 	const polls: Poll[] = [];
 	const comments: Comment[] = [];
@@ -329,13 +336,17 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 				});
 				break;
 			}
-			case 'vote':
-				votes.push({
-					voter: repo,
-					subject: valid.value.subject,
-					at: when(valid.value.createdAt, now)
-				});
+			case 'vote': {
+				const at = when(valid.value.createdAt, now);
+				const { subject } = valid.value;
+				if (valid.value.emoji === undefined) {
+					votes.push({ voter: repo, subject, at });
+					break;
+				}
+				const emoji = toEmoji(valid.value.emoji);
+				if (emoji) reacts.push({ voter: repo, subject, emoji, at, rkey });
 				break;
+			}
 			case 'score': {
 				const game = isGame(valid.value.game) ? valid.value.game : null;
 				if (!game) break;
@@ -503,9 +514,35 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 	drawings.sort(order);
 	notes.sort((a, b) => a.moved - b.moved || order(a, b));
 
+	// Reactions, once a member an emoji, on chat lines still kept and on threads and replies still here.
+	const chat = messages.slice(-CHAT_LINES);
+	const present: Record<ReactionOn, Set<string>> = {
+		message: new Set(chat.map((m) => m.id)),
+		thread: new Set(threads.map((t) => t.id)),
+		reply: new Set([...replies.map((r) => r.id), ...kept.comments.map((c) => c.id)])
+	};
+	const onOf = new Map<string, ReactionOn>([
+		[COLLECTIONS.message, 'message'],
+		[COLLECTIONS.thread, 'thread'],
+		[COLLECTIONS.reply, 'reply']
+	]);
+	const reactions: Reaction[] = [];
+	const reacted = new Set<string>();
+	reacts.sort((a, b) => a.at - b.at || (a.rkey < b.rkey ? -1 : 1));
+	for (const { voter, subject, emoji, at, rkey } of reacts) {
+		const to = parseUri(subject);
+		const on = to && onOf.get(to.collection);
+		if (!to || !on) continue;
+		const target = idOf(to.repo, to.rkey);
+		const once = `${voter} ${on} ${target} ${emoji}`;
+		if (!present[on].has(target) || reacted.has(once)) continue;
+		reacted.add(once);
+		reactions.push({ id: idOf(voter, rkey), on, subject: target, emoji, by: voter, at });
+	}
+
 	return {
 		v: 1,
-		messages: messages.slice(-CHAT_LINES),
+		messages: chat,
 		threads,
 		replies,
 		experiments,
@@ -515,7 +552,8 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 		polls,
 		comments: kept.comments,
 		drawings,
-		notes
+		notes,
+		reactions
 	};
 }
 
@@ -537,14 +575,40 @@ export function presenceOf(recs: Iterable<Rec>, now = Date.now()): Here[] {
 	return out;
 }
 
-/** The key of `did`'s vote on an experiment, if they have one. */
+/** The key of `did`'s upvote on an experiment, if they have one. A reaction is not an upvote. */
 export function voteKey(recs: Iterable<Rec>, did: string, subject: string): string | null {
 	for (const raw of recs) {
 		if (raw.repo !== did || raw.collection !== COLLECTIONS.vote) continue;
 		const valid = check(raw);
-		if (valid?.kind === 'vote' && valid.value.subject === subject) return raw.rkey;
+		if (
+			valid?.kind === 'vote' &&
+			valid.value.subject === subject &&
+			valid.value.emoji === undefined
+		)
+			return raw.rkey;
 	}
 	return null;
+}
+
+/**
+ * The keys of `did`'s reactions with `emoji` on `subject` (a URI in the
+ * rooms). The site keeps one, but another app, or two tabs at once, might
+ * have written more.
+ */
+export function reactionKeys(
+	recs: Iterable<Rec>,
+	did: string,
+	subject: string,
+	emoji: string
+): string[] {
+	const keys: string[] = [];
+	for (const raw of recs) {
+		if (raw.repo !== did || raw.collection !== COLLECTIONS.vote) continue;
+		const valid = check(raw);
+		if (valid?.kind !== 'vote' || valid.value.subject !== subject) continue;
+		if (toEmoji(valid.value.emoji) === emoji) keys.push(raw.rkey);
+	}
+	return keys.sort();
 }
 
 /**
@@ -616,6 +680,20 @@ export const make = {
 			? fit(COLLECTIONS.vote, tid(now), {
 					$type: COLLECTIONS.vote,
 					subject: uri,
+					createdAt: stamp(now)
+				})
+			: null;
+	},
+
+	/** A reaction with `emoji` on what has id `id` (`repo/rkey`) in the collection `on` names. */
+	reaction: (on: ReactionOn, id: string, emoji: string, now = Date.now()) => {
+		const uri = uriOfId(COLLECTIONS[on], id);
+		const one = toEmoji(emoji);
+		return uri && one
+			? fit(COLLECTIONS.vote, tid(now), {
+					$type: COLLECTIONS.vote,
+					subject: uri,
+					emoji: one,
 					createdAt: stamp(now)
 				})
 			: null;
