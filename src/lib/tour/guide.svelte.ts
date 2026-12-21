@@ -3,7 +3,8 @@
  * got to, and what it suggests next from where they are (./steps.ts). The
  * site's tools have its button and card (src/lib/ui/Header.svelte), Home
  * ticks off its rooms and points to the next one (src/lib/floor/), and the
- * Settings page brings it back once it has been put away.
+ * Settings page brings it back once it has been put away, by the person or
+ * by itself when it was all done (./TourNote.svelte).
  *
  * It is for members: everything on its list is in the members' rooms. It
  * waits until the person's account has been read, so a tour put away on
@@ -24,14 +25,14 @@ import { isOut, nextOf, nextRoom, progressOf, type Next, type Progress } from '.
 import { tour } from './tour.svelte.ts';
 
 class Guide {
-	/** Whether the tour is out: for a member whose settings have been read, who has not put it away. */
+	/** Whether it is known how far the person has got: for a member whose settings have been read. */
+	get known(): boolean {
+		return access().kind === 'member' && tour.whose !== null && settings.sync !== 'reading';
+	}
+
+	/** Whether the tour is on the screen: not put away, or all done and only just going. */
 	get on(): boolean {
-		return (
-			access().kind === 'member' &&
-			tour.whose !== null &&
-			settings.sync !== 'reading' &&
-			isOut(tour.record)
-		);
+		return this.known && (isOut(tour.record) || tour.leaving);
 	}
 
 	/** Whether the tour has been shown to the person before, on any device. */
