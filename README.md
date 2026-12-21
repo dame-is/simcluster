@@ -276,7 +276,7 @@ Pull requests and forks are welcome. Open pull requests on GitHub: the repositor
 - **An announcer.** Add their DID to `ANNOUNCERS` in `src/lib/atproto/config.ts`. A group admin who isn't listed finds their DID on the Notifications page.
 - **A palette.** Add an entry to `PALETTES` in `scripts/build-palettes.mjs`, its id and name to `PALETTES` in `src/lib/theme.svelte.ts`, and its id to the list in `src/app.html`. Run `npm run palettes`, then `npm test` to see whether it holds its contrast.
 
-Before you open a pull request, run `npm run check`, `npm test` and `npm run lint`.
+Before you open a pull request, run `npm run check`, `npm test` and `npm run lint`. GitHub runs them too, with a build, on every push to a branch here and every pull request from a fork (`.github/workflows/site.yml`). [AGENTS.md](AGENTS.md) has the rest of what a change needs, for people and for the coding agents they bring.
 
 ## What inspired it
 

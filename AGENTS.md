@@ -21,7 +21,7 @@ npm test        # Vitest, 109 files and 1,589 tests, about 10 seconds
 npm run lint    # Prettier, about 10 seconds; npm run format fixes what it finds
 ```
 
-No CI runs these for the site. GitHub Actions only tests the consumer and copies main to Tangled, and the build on Vercel is `vite build`, which runs neither the type checks nor the tests. Running them yourself is the only check a change gets.
+GitHub runs the same three on every push to a branch of this repository and on every pull request from a fork (`.github/workflows/site.yml`). There `npm run check` fails on a warning as well as an error, and two more steps check that `src/palettes.css` and `src/lib/lexicons/` match what they are made from and that the site builds. Run the commands yourself first anyway: it is quicker than waiting for GitHub, and as of 21 December 2026 nothing stops a change that fails the check from being merged. Vercel's build is `vite build`, which runs none of them.
 
 `npm run build` (about 25 seconds) writes the static site to `build/` and draws a share card for every page. Run it when you add a page or touch `src/lib/og/`.
 
@@ -132,6 +132,8 @@ A commit's first line names the part of the site, then what changed: "Icebreaker
 ## Pull requests
 
 Open them on GitHub, at dame-is/simcluster, against main. The repository on Tangled is a copy of main, pushed by `.github/workflows/mirror-tangled.yml`, and a change pushed there directly stops the copying until someone sorts it out. Issues can go on either.
+
+Fill in the template GitHub opens with a new pull request (`.github/pull_request_template.md`): what changed, what was tried and what wasn't, and a short list to tick. An agent opening the pull request through the API should copy its headings.
 
 Keep a pull request to one thing. If you came from an ask on the Rainshare board, the ask says what is wanted and where on the site; turn the pull request in on the ask when it is open.
 
