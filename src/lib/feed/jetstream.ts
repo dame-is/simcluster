@@ -36,10 +36,27 @@ export type Heard<C> = Omit<Message, 'change'> & { change: C | null };
 /** The most accounts in one lane: the address stays near 6 KB. */
 export const MOST_PER_LANE = 150;
 
-/** A lane that has said nothing for this long has caught up with the network. */
+/**
+ * A lane that has said nothing for this long has caught up with the
+ * network, if it had read close to the end of its stretch (`CLOSE_MS`) or
+ * another lane has got there. Quiet alone says nothing: Jetstream falls
+ * silent for seconds at a time while it replays, the further back the
+ * longer, and there is no heartbeat to tell a pause from the end. In
+ * December 2026 an hour's replay went quiet for up to 8 seconds in its
+ * first minutes, and a half hour's for over a second.
+ */
 const IDLE_MS = 1200;
+/** How close to the end of its stretch (now, for a live slice) a lane must have read before falling quiet means it is done. */
+const CLOSE_MS = 5 * 60_000;
 /** A change seen this close to now means the lane is live. */
 const NEAR_MS = 3000;
+/**
+ * The longest a live slice waits for its lanes before taking what has come
+ * as all there is; anything a lane still brings from the past comes late.
+ */
+const WAIT_MS = 20_000;
+/** The same for an earlier slice, which reads further back, where Jetstream is slower. */
+const EARLIER_WAIT_MS = 60_000;
 
 /** The accounts split into as few lanes as hold them, as even as they can be. */
 export function lanesOf<T>(all: readonly T[], most = MOST_PER_LANE): T[][] {
@@ -100,6 +117,8 @@ class Lane {
 	last: number;
 	/** The latest sequence number, to pick up from on the same host. */
 	seq: number | null = null;
+	/** Whether it has been seen to reach the end of its stretch, rather than only fall quiet. */
+	reached = false;
 	host = 0;
 	fails = 0;
 	idle: ReturnType<typeof setTimeout> | undefined;
@@ -120,6 +139,7 @@ export class Slice<C> {
 	#paused = false;
 	#settled = false;
 	#troubled = false;
+	#wait: ReturnType<typeof setTimeout> | undefined;
 
 	constructor(options: SliceOptions<C>) {
 		this.#options = options;
@@ -135,12 +155,14 @@ export class Slice<C> {
 			this.#settle();
 			return;
 		}
+		this.#arm();
 		for (const lane of this.#lanes) this.#open(lane);
 	}
 
 	/** Close every socket for good. */
 	stop() {
 		this.#stopped = true;
+		clearTimeout(this.#wait);
 		for (const lane of this.#lanes) this.#close(lane);
 	}
 
@@ -148,6 +170,7 @@ export class Slice<C> {
 	pause() {
 		if (this.#stopped || this.#paused) return;
 		this.#paused = true;
+		clearTimeout(this.#wait);
 		for (const lane of this.#lanes) this.#close(lane);
 	}
 
@@ -155,11 +178,32 @@ export class Slice<C> {
 	resume() {
 		if (this.#stopped || !this.#paused) return;
 		this.#paused = false;
+		this.#arm();
 		for (const lane of this.#lanes) {
 			if (lane.state === 'closed' && !this.live) continue;
 			lane.state = 'opening';
 			this.#open(lane);
 		}
+	}
+
+	/** Start the longest wait for the lanes, unless they have all caught up already. */
+	#arm() {
+		clearTimeout(this.#wait);
+		if (this.#settled) return;
+		this.#wait = setTimeout(() => this.#giveUp(), this.live ? WAIT_MS : EARLIER_WAIT_MS);
+	}
+
+	/** Waited long enough: every lane still on its way is taken as there. */
+	#giveUp() {
+		if (this.#stopped || this.#paused || this.#settled) return;
+		for (const lane of this.#lanes) {
+			if (!this.live) this.#finish(lane);
+			else if (lane.state === 'opening' || lane.state === 'replaying') {
+				clearTimeout(lane.idle);
+				lane.state = 'settled';
+			}
+		}
+		this.#settle();
 	}
 
 	#open(lane: Lane) {
@@ -209,7 +253,7 @@ export class Slice<C> {
 		const until = this.#options.until;
 		if (until !== null && message.time !== null && message.time >= until) {
 			// An earlier slice has reached what the room already has.
-			this.#finish(lane);
+			this.#caughtUp(lane);
 			return;
 		}
 		if (message.change) this.#options.onChange(message.change);
@@ -219,15 +263,31 @@ export class Slice<C> {
 		this.#progress();
 	}
 
-	/** Something arrived: a lane that falls quiet after this has caught up. */
+	/** Something arrived: whether the lane is done is looked at again once it falls quiet. */
 	#heard(lane: Lane) {
 		clearTimeout(lane.idle);
 		if (lane.state !== 'replaying') return;
-		lane.idle = setTimeout(() => this.#caughtUp(lane), IDLE_MS);
+		lane.idle = setTimeout(() => this.#quiet(lane), IDLE_MS);
+	}
+
+	/**
+	 * A lane fell quiet. That means it is done if it had read close to the
+	 * end of its stretch, or if another lane has reached the end: then its
+	 * own accounts have only been quiet lately. Otherwise it is between two
+	 * stretches of a replay, and is waited for.
+	 */
+	#quiet(lane: Lane) {
+		if (lane.state !== 'replaying') return;
+		const end = this.#options.until ?? Date.now();
+		if (lane.last >= end - CLOSE_MS || this.#lanes.some((l) => l.reached)) this.#caughtUp(lane);
 	}
 
 	#caughtUp(lane: Lane) {
 		clearTimeout(lane.idle);
+		const first = !this.#lanes.some((l) => l.reached);
+		lane.reached = true;
+		// The first lane to reach the end shows the replay is through: the others are looked at again.
+		if (first) for (const other of this.#lanes) if (other !== lane) this.#heard(other);
 		if (!this.live) {
 			this.#finish(lane);
 			return;
@@ -249,6 +309,7 @@ export class Slice<C> {
 	#settle() {
 		if (this.#settled) return;
 		this.#settled = true;
+		clearTimeout(this.#wait);
 		this.#options.onProgress?.(1);
 		this.#options.onSettled?.();
 	}
