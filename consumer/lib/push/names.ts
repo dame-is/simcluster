@@ -15,6 +15,15 @@ export const PUSH_AUDIENCE = 'did:web:simcluster.net#simcluster_push';
 /** The method a proof is signed for. There is no such endpoint: the name only scopes the token. */
 export const REGISTER_METHOD = 'net.simcluster.push.register';
 
+/** The method a relay's proof is signed for. */
+export const RELAY_METHOD = 'net.simcluster.push.relay';
+
+/** Why someone is told about a write in the rooms, and where, as the site sends them. */
+export const RELAY_REASONS = ['call', 'mention', 'reply', 'thread-reply', 'comment'] as const;
+export type RelayReason = (typeof RELAY_REASONS)[number];
+export const RELAY_ROOMS = ['chat', 'forum', 'polls'] as const;
+export type RelayRoom = (typeof RELAY_ROOMS)[number];
+
 /** The browsers' push services (Google's, Mozilla's, Apple's, Microsoft's). Nothing else is sent to. */
 export const PUSH_HOSTS: readonly RegExp[] = [
 	/^fcm\.googleapis\.com$/,

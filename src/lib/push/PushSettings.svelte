@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { access } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { SITE_NAME } from '#lib/site.ts';
 	import { PERSONAL, type Kind } from './config.ts';
@@ -12,6 +13,11 @@
 	 */
 
 	const KIND_TEXT: Record<Kind, { name: string; about: string }> = {
+		rooms: {
+			name: 'The rooms',
+			about:
+				'Someone mentioning you, calling you to the chat with @@, replying to you in the forum, or commenting on your poll. It says who and where, not what they wrote.'
+		},
 		announcements: {
 			name: 'Announcements',
 			about: 'What the site’s announcers post for everyone.'
@@ -28,6 +34,10 @@
 		on ? [...push.kinds.filter((k) => k !== kind), kind] : push.kinds.filter((k) => k !== kind);
 
 	const tiedElsewhere = $derived(!!push.standing?.did && push.standing.did !== account.did);
+	const member = $derived(access().kind === 'member');
+	/** Whether a kind can be chosen here: one about the person needs them signed in, and the rooms a member. */
+	const choosable = (kind: Kind) =>
+		!PERSONAL.includes(kind) || (account.status === 'in' && (kind !== 'rooms' || member));
 </script>
 
 {#if push.state === 'unknown'}
@@ -52,10 +62,24 @@
 		site, then come back to this page.
 	</p>
 {:else if push.state === 'off'}
-	<p>
-		Get notified on this device when an announcer posts something, even with the site closed. You
-		choose what else once they’re on.
-	</p>
+	{#if member}
+		<p>
+			Get notified on this device when someone mentions you or replies to you in the rooms, and when
+			an announcer posts something, even with the site closed. You can change what once they’re on.
+		</p>
+		{#if account.pushing !== 'yes'}
+			<p class="small muted">
+				The first time, {account.server ?? 'your server'} asks you to let this site ask it for two proofs:
+				that this device is yours, and that what you write in the rooms is from you, so the people you
+				mention are told too.
+			</p>
+		{/if}
+	{:else}
+		<p>
+			Get notified on this device when an announcer posts something, even with the site closed. You
+			choose what else once they’re on.
+		</p>
+	{/if}
 	<div class="row">
 		<button
 			class="btn"
@@ -82,7 +106,7 @@
 				<input
 					type="checkbox"
 					checked={push.kinds.includes(kind)}
-					disabled={push.busy || (personal && account.status !== 'in')}
+					disabled={push.busy || !choosable(kind)}
 					onchange={async (event) => {
 						const box = event.currentTarget;
 						await push.choose(toggled(kind, box.checked));
@@ -95,6 +119,8 @@
 					<span class="small">{text.about}</span>
 					{#if personal && account.status !== 'in'}
 						<span class="small muted">Sign in to choose this: it’s about your account.</span>
+					{:else if kind === 'rooms' && !member}
+						<span class="small muted">For members of the group.</span>
 					{/if}
 				</span>
 			</label>
@@ -128,7 +154,8 @@
 	{#if account.pushing === 'no' && account.status === 'in' && !push.mine}
 		<p class="small muted">
 			Choosing what’s about you sends you to {account.server ?? 'your server'} first, to let this site
-			ask it for a proof that this device is yours. It lets the site ask for that and nothing else.
+			ask it for a proof that this device is yours, and that what you write in the rooms is from you.
+			It lets the site ask for those and nothing else.
 		</p>
 	{/if}
 
@@ -143,9 +170,14 @@
 			Turn off on this device
 		</button>
 	</div>
+	<p class="small muted">Reactions, votes, new threads and the rest stay in the bell.</p>
+{/if}
+
+{#if member && account.status === 'in' && account.pushing === 'no' && push.state !== 'unknown' && !(push.state === 'off' && push.reach === 'yes')}
 	<p class="small muted">
-		The chat, the forum and the other rooms don’t send notifications this way yet. The bell still
-		has everything.
+		Whatever happens on this device, the people you mention in the rooms are told only once you let
+		this site ask {account.server ?? 'your server'} for a proof that it’s you.
+		<button class="link" type="button" onclick={() => account.allowPushing()}>Allow it</button>
 	</p>
 {/if}
 

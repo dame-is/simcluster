@@ -22,8 +22,10 @@ import {
 	eventMessage,
 	freshAnnouncements,
 	reasonFor,
+	relayMessage,
 	type EventRow
 } from './messages.ts';
+import { claimedHandle, publicHandle, verifiedHandle } from './handles.ts';
 import { base58, checkProof, methodKey, signingKey } from './proof.ts';
 import {
 	checkVapidKeys,
@@ -511,6 +513,101 @@ describe('what a push says', () => {
 
 // ——— Settings ———
 
+describe('what a push from the rooms says', () => {
+	const row = {
+		ref: 'did:plc:ada/3lbcdefghij2a',
+		to: 'did:plc:bo',
+		why: 'mention',
+		room: 'chat',
+		path: '/chat'
+	};
+
+	it('says who and where, never the words, and opens the place', () => {
+		expect(relayMessage(row, 'ada.example.com', 5)).toEqual({
+			title: '@ada.example.com mentioned you in the chat',
+			url: '/chat',
+			tag: 'rooms:chat',
+			at: 5
+		});
+		expect(relayMessage({ ...row, why: 'call' }, 'ada.example.com')!.title).toBe(
+			'@ada.example.com called you to the chat'
+		);
+		const reply = relayMessage(
+			{ ...row, why: 'reply', room: 'forum', path: '/forum?thread=x#r-y' },
+			null
+		)!;
+		expect(reply.title).toBe('Someone in the group replied to you in the forum');
+		expect(reply.tag).toBe('rooms:did:plc:ada/3lbcdefghij2a');
+		expect(relayMessage({ ...row, why: 'comment', room: 'polls' }, 'a.b')!.title).toBe(
+			'@a.b commented on your poll'
+		);
+		expect(relayMessage({ ...row, why: 'thread-reply', room: 'forum' }, 'a.b')!.title).toBe(
+			'@a.b replied to your thread'
+		);
+		expect(relayMessage({ ...row, why: 'mention', room: 'polls' }, 'a.b')!.title).toBe(
+			'@a.b mentioned you in a poll'
+		);
+	});
+
+	it('sends nothing the site doesn’t, and no way off the site', () => {
+		expect(relayMessage({ ...row, why: 'liked' }, 'a.b')).toBeNull();
+		expect(relayMessage({ ...row, room: 'arcade' }, 'a.b')).toBeNull();
+		expect(relayMessage({ ...row, path: '//evil.example' }, 'a.b')).toBeNull();
+		expect(relayMessage({ ...row, path: 'https://evil.example' }, 'a.b')).toBeNull();
+		expect(relayMessage({ ...row, path: '/\\evil.example' }, 'a.b')).toBeNull();
+	});
+
+	it('names the same reasons and rooms as the site', () => {
+		expect([...names.RELAY_REASONS]).toEqual([...site.RELAY_REASONS]);
+		expect([...names.RELAY_ROOMS]).toEqual([...site.RELAY_ROOMS]);
+		expect(names.RELAY_METHOD).toBe(site.RELAY_METHOD);
+	});
+});
+
+describe('a writer’s handle', () => {
+	const did = 'did:plc:ewvi7nxzyoun6zhxrhs64oiz';
+	const doc = { id: did, alsoKnownAs: ['at://Ada.Example.com'] };
+	const get = async () => ({ status: 200, body: doc, headers: new Headers() });
+
+	it('is taken when DNS names the DID back', async () => {
+		const txt = async (name: string) =>
+			name === '_atproto.ada.example.com' ? [[`did=${did}`]] : [];
+		expect(
+			await verifiedHandle(did, 'https://plc.example', { get, txt, text: async () => null })
+		).toBe('ada.example.com');
+	});
+
+	it('is taken when the handle’s own site names it back, when DNS has nothing', async () => {
+		const txt = async () => {
+			throw new Error('ENODATA');
+		};
+		const text = async (url: string) =>
+			url === 'https://ada.example.com/.well-known/atproto-did' ? `${did}\n` : null;
+		expect(await verifiedHandle(did, 'https://plc.example', { get, txt, text })).toBe(
+			'ada.example.com'
+		);
+	});
+
+	it('is not taken when the handle names someone else, or nothing', async () => {
+		const txt = async () => [['did=did:plc:someoneelse']];
+		expect(
+			await verifiedHandle(did, 'https://plc.example', { get, txt, text: async () => did })
+		).toBeNull();
+		const none = async () => [];
+		expect(
+			await verifiedHandle(did, 'https://plc.example', { get, txt: none, text: async () => null })
+		).toBeNull();
+	});
+
+	it('is never one that would make the consumer ask a private address', () => {
+		for (const h of ['localhost', 'printer.local', '10.0.0.1', 'x.internal', 'a..b', 'host']) {
+			expect(publicHandle(h), h).toBe(false);
+		}
+		expect(publicHandle('ada.bsky.social')).toBe(true);
+		expect(claimedHandle({ alsoKnownAs: ['at://192.168.1.1'] })).toBeNull();
+	});
+});
+
 describe('the sender’s settings', () => {
 	const base = { SUPABASE_URL: 'https://x.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'k' };
 
@@ -547,6 +644,8 @@ function fakeStore(options: { missing?: boolean } = {}) {
 	const store = {
 		subs: [] as { endpoint: string; p256dh: string; auth: string; did?: string; proof?: string }[],
 		events: [] as EventRow[],
+		relays: [] as { id: number; proof: string; items: unknown; at: string }[],
+		accounts: [] as { did: string; handle: string | null }[],
 		calls,
 		selects,
 		async rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
@@ -559,18 +658,33 @@ function fakeStore(options: { missing?: boolean } = {}) {
 			}
 			if (fn === 'push_events') return store.events.splice(0) as T;
 			if (fn === 'push_checked') return (args.p_results as unknown[]).length as T;
+			if (fn === 'push_relays_take') return store.relays.splice(0) as T;
+			if (fn === 'push_relay_claim') {
+				// As the database does for these tests: the writer's own writes, never to themselves, once.
+				const sender = args.p_sender as string;
+				return (args.p_items as { ref: string; to: string }[]).filter((i) => {
+					const key = `relay:${i.ref}:${i.to}`;
+					if (!i.ref.startsWith(`${sender}/`) || i.to === sender || claimed.has(key)) return false;
+					claimed.add(key);
+					return true;
+				}) as T;
+			}
 			return null as T;
 		},
 		async select<T>(path: string): Promise<T[]> {
 			if (options.missing) throw new StoreError('not found', 404);
 			selects.push(path);
 			if (path.includes('proof=not.is.null')) return store.subs.filter((s) => s.proof) as T[];
+			if (path.startsWith('accounts?')) {
+				return store.accounts.filter((a) => path.includes(encodeURIComponent(a.did))) as T[];
+			}
 			return [] as T[];
 		},
 		async selectAll<T>(path: string): Promise<T[]> {
 			selects.push(path);
 			if (path.includes('kinds=cs.{announcements}')) return store.subs as T[];
 			if (path.includes('kinds=cs.{bluesky}')) return store.subs.filter((s) => s.did) as T[];
+			if (path.includes('kinds=cs.{rooms}')) return store.subs.filter((s) => s.did) as T[];
 			return [] as T[];
 		}
 	};
@@ -712,6 +826,83 @@ describe('the push clock', () => {
 			proof: 'a.b.c'
 		});
 		expect(checked[0].refused).toEqual(expect.any(String));
+	});
+
+	it('tells the people a relay names, once its proof holds, and nobody when it doesn’t', async () => {
+		const writer = account('P-256');
+		const store = fakeStore();
+		store.subs = [
+			{
+				endpoint: 'https://web.push.apple.com/bo',
+				p256dh,
+				auth: 'BTBZMqHH6r4Tts7J_aSIgg',
+				did: 'did:plc:bo'
+			},
+			{
+				endpoint: 'https://web.push.apple.com/cy',
+				p256dh,
+				auth: 'BTBZMqHH6r4Tts7J_aSIgg',
+				did: 'did:plc:cy'
+			}
+		];
+		store.accounts = [{ did: writer.did, handle: 'ada.example.com' }];
+		const s = now / 1000;
+		const token = writer.token({
+			iss: writer.did,
+			aud: names.PUSH_AUDIENCE,
+			lxm: names.RELAY_METHOD,
+			iat: s,
+			exp: s + 600
+		});
+		const item = (to: string, rkey = '3lbcdefghij2a') => ({
+			ref: `${writer.did}/${rkey}`,
+			to,
+			why: 'mention',
+			room: 'chat',
+			path: '/chat'
+		});
+		const at = new Date(now - 2000).toISOString();
+		store.relays = [
+			{ id: 1, proof: token, items: [item('did:plc:bo'), item(writer.did)], at },
+			// The same write again, from a second tab: nobody twice.
+			{ id: 2, proof: token, items: [item('did:plc:bo')], at },
+			// A register proof is not a relay proof.
+			{
+				id: 3,
+				proof: writer.token({
+					iss: writer.did,
+					aud: names.PUSH_AUDIENCE,
+					lxm: names.REGISTER_METHOD,
+					iat: s,
+					exp: s + 600
+				}),
+				items: [item('did:plc:cy', '3lbcdefghij2b')],
+				at
+			},
+			// Too old to be news.
+			{
+				id: 4,
+				proof: token,
+				items: [item('did:plc:cy', '3lbcdefghij2c')],
+				at: new Date(now - 11 * 60_000).toISOString()
+			}
+		];
+		posted.length = 0;
+		const clock = new PushClock(store, quiet, {
+			vapid: makeVapidKeys(),
+			subject: 'https://example.com',
+			announcers: [],
+			plc: 'https://plc.example',
+			appview: 'https://appview.example',
+			get,
+			fetch: pushFetch,
+			proof: { keyOf: async () => methodKey(writer.method) }
+		});
+		expect(await clock.relays(now)).toBe(1);
+		expect(posted).toEqual(['https://web.push.apple.com/bo']);
+		const claims = store.calls.filter((c) => c.fn === 'push_relay_claim');
+		expect(claims).toHaveLength(2);
+		expect(claims.every((c) => c.args.p_sender === writer.did)).toBe(true);
 	});
 
 	it('waits an hour when the schema has no push tables, and does nothing without keys', async () => {

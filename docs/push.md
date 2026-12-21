@@ -1,0 +1,189 @@
+# Push notifications and installing the site
+
+The site can be added to a phone's home screen or a computer's dock as an app, and a device can ask to be sent notifications while the site is closed. Each device chooses for itself, on the Settings page, under "Notifications on this device". Written December 2026. None of it has been tried on a real phone or with a real account yet: see [What was and wasn't tried](#what-was-and-wasnt-tried).
+
+## In short
+
+- **Installing.** The site has a web app manifest, icons drawn from the favicon, and a service worker. Chrome, Edge and Android offer to install it; Safari on an iPhone or iPad adds it from Share, then Add to Home Screen. Once opened, a page that was visited before opens without a network.
+- **Turning notifications on.** One button on the Settings page. The browser asks permission, and the device is kept in the consumer's Supabase project. On an iPhone or iPad this works only in the copy of the site added to the Home Screen (iOS and iPadOS 16.4 or later), so Safari itself shows the steps instead.
+- **What is sent.** Three kinds, each a tick on the Settings page:
+  - **The rooms**: someone mentioning you, calling you to the chat with `@@`, replying to you in the forum, or commenting on your poll. On by default for a member. The push says who and where, never what they wrote.
+  - **Announcements**: what the announcers post, for everyone. On by default.
+  - **Bluesky, from the cluster**: replies, mentions and quotes of your posts, and new follows, by accounts in the cluster. Off until chosen.
+- **Who sends them.** The consumer, the Node program on the droplet that already watches Jetstream (`consumer/`). It encrypts each push to the device and hands it to the browser's own push service: Google's for Chrome, Edge and most of Android, Mozilla's for Firefox, Apple's for Safari, Microsoft's for some Windows browsers.
+- **Whose device it is.** The rooms and Bluesky are about one person, so a device gets them only once it is tied to that person's account. Their own server signs a short-lived proof, and the consumer checks it. Signing out lets the device go.
+
+## Installing the site
+
+`src/routes/manifest.webmanifest` serves the manifest (`src/lib/pwa/manifest.ts`): the name, the paper colour for the splash and title bar, the icons, and shortcuts to the chat, the forum, the feed and the notifications. `src/app.html` links it, with the icon iOS uses and two `theme-color` tags (the default palette's paper, light and dark). Once the page is running, `src/lib/theme.svelte.ts` sets both tags to the paper of whatever palette and shade the page wears, so the bar matches.
+
+The icons are drawn when the site is built (`src/routes/icons/[file]/+server.ts`, with resvg, as the share cards are) from `src/lib/assets/favicon.svg`, in its light colours only, since an icon can't follow the system's dark mode:
+
+| Files under `/icons/`                  | Pixels   | For                                                                         |
+| -------------------------------------- | -------- | --------------------------------------------------------------------------- |
+| `icon-192.png`, `icon-512.png`         | 192, 512 | browsers that show the icon as it is                                        |
+| `maskable-192.png`, `maskable-512.png` | 192, 512 | Android, which cuts its own shape: the mark sits inside the middle 80%      |
+| `apple-touch-icon.png`                 | 180      | iOS, which rounds the corners itself and fills transparency with black      |
+| `badge-96.png`                         | 96       | the small one-colour icon Android shows in the status bar, white on nothing |
+
+The service worker (`src/service-worker/index.ts`) keeps a copy of the page shell and of every built file it has fetched, under a cache named for the build, and drops older builds' caches when a new one takes over. Pages are fetched from the network first; a copy is kept of each page visited that has no query string, and used when the network can't be reached. It never keeps sign-in pages (`/oauth`), anything from another site, or anything but a GET.
+
+## Turning them on
+
+`src/lib/push/PushSettings.svelte` is the section on the Settings page; `src/lib/push/push.svelte.ts` does the work. What it shows depends on the device (`src/lib/push/device.ts`):
+
+- **iPhone or iPad, in Safari.** How to add the site to the Home Screen, and that each Home Screen copy is its own. An iPad asking for desktop sites says it is a Mac, so a Mac that has touch points counts as an iPad.
+- **A browser with no push at all.** Says so.
+- **Notifications blocked for the site.** Where to allow them again. The site can't ask a second time; only the browser's settings can undo a block.
+- **Off.** One button. For a member it turns on the rooms and announcements; for anyone else, announcements.
+- **On.** The three ticks, how the device is tied, and a button to turn them off here.
+
+Turning on asks the browser's permission, subscribes the browser's push service against the site's public VAPID key, and calls `push_register` with the subscription. For the rooms or Bluesky it then ties the device (below). The first time, that sends the person to their own server to allow the push permission, and back to the Settings page, where it finishes by itself.
+
+Every visit, the page reads the browser's subscription and the server's record of it, and puts right what has drifted: a subscription made against an older key is made again, keeping its kinds, and one the server has dropped is kept again for announcements.
+
+A device is named by its subscription's endpoint, the address its push service gave it. Every call after the first carries the subscription's secret too (`auth`, which only the browser and the consumer know), so knowing where a device gets its pushes isn't enough to change or read back its choices. When a browser replaces a subscription by itself, the service worker hands the new one in with the old one's secret (`push_move`), keeping its kinds and its account.
+
+### The permission
+
+The proofs need one more permission, `PUSH_SCOPES` in `src/lib/atproto/config.ts`:
+
+```
+rpc:net.simcluster.push.register?aud=did:web:simcluster.net%23simcluster_push
+rpc:net.simcluster.push.relay?aud=did:web:simcluster.net%23simcluster_push
+```
+
+That lets the site ask the person's server for a token naming that audience and one of those two methods, and nothing else. Neither method exists anywhere: the names only scope the tokens, and the consumer accepts a token only for its own audience and the method it expects. Like the Bluesky and announcing permissions, it is not part of signing in. Adding it there would mark every sign-in from before as out of date and send everyone already signed in back to sign in again (`account.stale`).
+
+### Tying a device to an account
+
+1. The browser asks the person's server for service auth (`com.atproto.server.getServiceAuth`), with the audience above, `lxm` set to `net.simcluster.push.register`, and ten minutes to run.
+2. It hands the token in with `push_register`, which keeps it beside the subscription as waiting.
+3. Every five seconds the consumer checks waiting proofs (`consumer/lib/push/proof.ts`): the token's issuer is a DID, its audience and method are these, it hasn't run out (a minute's leeway for servers' clocks), and it is signed by the `#atproto` key in the issuer's DID document. Both of atproto's curves are checked with `node:crypto` (P-256 and secp256k1).
+4. `push_checked` ties the device to the DID, or keeps the reason it was refused, which the Settings page shows.
+
+The page waits up to 30 seconds for that, asking every two. Signing out calls `push_register` with `untie`, which lets the device go and keeps only announcements, so someone using the browser after them isn't sent what is theirs.
+
+## The rooms
+
+The rooms are members-only: the group's host lets only members read the space (docs/atproto.md, "The rooms"), and the consumer is not a member. So the consumer can't see a mention. The browser of the member who wrote it can.
+
+When a member's server keeps a chat line, a thread, a forum reply or a poll comment, the rooms tell `push.svelte.ts`, which works out who it is about (`src/lib/push/relay.ts`) with the same tests the bell uses (`mentions` in `src/lib/notifications/group.ts`, `calls` in `src/lib/talk/summons.ts`):
+
+| Write          | Who is told                                                                         | Why                          |
+| -------------- | ----------------------------------------------------------------------------------- | ---------------------------- |
+| a chat line    | each member it calls with `@@handle`, then each it mentions with `@handle`          | call, mention                |
+| a thread       | each member its title or words mention                                              | mention                      |
+| a forum reply  | each it mentions, then the author of the reply it answers, then the thread's author | mention, reply, thread-reply |
+| a poll comment | each it mentions, then the poll's author                                            | mention, comment             |
+
+Each person is told once a write, for the first reason that fits, and the writer is never told. A handle counts only if it belongs to someone on the group's member list now, as with marking a mention in the rooms. At most 20 people a write.
+
+The browser sends those items to `push_relay` with a proof from the writer's server (`lxm` `net.simcluster.push.relay`), which it keeps and uses again while it has more than a minute left, so a busy chat doesn't ask the server for one each line. Each item is the write's id, the DID to tell, why, which room, and the path on the site to open. No words. A member whose sign-in doesn't have the permission sends nothing, and their lines still reach the bell as before.
+
+Every three seconds the consumer takes what is waiting (`push_relays_take`, which deletes as it takes), checks each proof the way it checks a device's, and asks `push_relay_claim` which items to send. That leaves out:
+
+- a write that isn't the prover's (its id names another repo)
+- the writer themselves
+- anyone with no device that is tied to them and wants the rooms
+- anyone who blocks the writer, or whom the writer blocks, as far as the cluster's graph knows (`graph_records` keeps blocks between tracked accounts only)
+- anything already passed on for that write and person
+- more than 10 a person from one writer in an hour, or 120 from one writer in all
+- a relay more than ten minutes old when taken, as after the consumer was down
+
+The push reads "@ada.example.com mentioned you in the chat", "called you to the chat", "replied to you in the forum", "replied to your thread", "commented on your poll", or "mentioned you in a poll". Pressing it opens the place: the chat, the thread at the reply, or the poll. In the chat, a new push replaces the one before rather than piling up.
+
+The handle is the writer's own: the one the consumer already has for a cluster account, or else the one their DID document claims, taken only if the handle names the DID back by DNS (`_atproto.<handle>`) or HTTPS (`/.well-known/atproto-did`), checked by the consumer itself (`consumer/lib/push/handles.ts`). It doesn't ask Bluesky's AppView, which would tell Bluesky who is writing in a members-only group. If neither works, the push says "Someone in the group".
+
+### What this way can't do, and what it gives away
+
+- **It covers writes made on this site.** Another app writing to the rooms space would tell nobody. Today the site is the only app that writes these records.
+- **It needs the writer's permission, not just the reader's.** A member who has never turned notifications on, and never pressed "Allow it" on the Settings page, can be told about mentions but tells nobody: their mentions reach only the bell. Members who signed in before this shipped have to do one or the other once.
+- **The consumer can't check membership.** The group's member list is members-only too. Anyone with an atproto account could get the permission and send a relay naming a member. What limits that: the member has to have turned the rooms on, the push names the sender by a handle that is really theirs, blocks count where the graph knows them, and the hourly limits above. It would be a nuisance, not a leak: a relay carries no words, so there is nothing in it to read.
+- **What the server sees.** Supabase and the consumer see who told whom, why, in which room and when, and the ids of the thread, reply or poll (they are in the path). Not the words. A relay is deleted within seconds of being taken; the claim that stops it being sent twice (`relay:<write id>:<DID>` in `push_sent`) is kept two days. The push services see that a device was sent something, when, and how big, and nothing of what it says, which is encrypted to the device.
+
+The other way to do this would be an account of the group's own, a member, that the consumer signs in as to read the rooms and work out everyone's notifications itself. That covers every app and needs nothing from writers, but the consumer would hold a copy of everything said in the rooms, and the group's admins would have to let that account in. Reading a space also means pulling and checking repos, which needs `@atproto/lex-space`, and the consumer uses nothing from npm. That was not built.
+
+## Bluesky and announcements
+
+**Bluesky**: every 15 seconds, `push_events` finds replies, quotes, mentions and follows by tracked accounts in the last 15 minutes, of anyone whose device wants them, from the `events` table the consumer already fills from Jetstream. Only what came in live counts: a backfill, the daily read, or anything Jetstream replayed from longer ago is history. Each is claimed as it is returned, so nobody is told twice. The words of a post come from Bluesky's AppView, since posts are public. Likes and reposts are not sent.
+
+**Announcements**: every minute the consumer reads each announcer's latest 20 from their own server, as the site does, and sends any posted in the last six hours and not sent before to every device that wants them, with the words.
+
+## Sending
+
+`consumer/lib/push/webpush.ts`, with `node:crypto` only:
+
+- Each push is encrypted to the device as RFC 8291 says (`aes128gcm`, one record), and the consumer identifies itself to the push service with a VAPID token (RFC 8292), signed with the site's private key and good for 12 hours.
+- Only the push services above are sent to. The same list is checked in the browser (`src/lib/push/config.ts`), in the database (`push_endpoint_ok`) and before each send, so a subscription can't make the consumer call an address of someone's choosing. Redirects are refused.
+- A push service that answers 404 or 410 has the subscription dropped at once. Any other failure counts, and 20 in a row drop it.
+- Pushes last a day at the push service if the device is off. Announcements and the rooms are sent as urgent.
+
+The message is JSON: a title, words where there are any, the path to open, a tag, and a time. The service worker shows it with the site's icon and badge, and opens the path when it is pressed, in a window the site already has open if there is one. A path that isn't on the site opens the Notifications page instead. Where the browser has app badges (`navigator.setAppBadge`), the app's icon shows the bell's count while the site is open, and a dot when a push arrives while it is closed.
+
+## Setting it up
+
+In this order, since the site turning notifications on before the database has the tables only gives people an error.
+
+1. **Make the keys.** Anywhere with Node 22.18 or newer, `node consumer/main.ts vapid` prints a new pair, as lines for `consumer/.env` and for the site's build. Keep the private half to the droplet. A new pair later stops every device getting pushes until each opens the site again, which makes a new subscription by itself.
+2. **The database.** Run `consumer/sql/004_push.sql` in the Supabase SQL editor. It only adds tables and functions.
+3. **The consumer.** On the droplet, add `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` to `/opt/simcluster/consumer/.env`. `VAPID_SUBJECT` is optional (a `mailto:` or `https:` address push services can reach the sender at; by default the repository's address), and so is `ANNOUNCERS`, which must name the same DIDs as `ANNOUNCERS` in `src/lib/atproto/config.ts`. Then, once this is on `main`, open Actions, then Consumer, then Run workflow, and give `004_push.sql` under `migration`. That notes it as applied and deploys (consumer/README.md, "Deploying").
+4. **The site.** Add `PUBLIC_VAPID_KEY`, the public half, to the Vercel project's environment variables, and build again. Without it the Settings page says notifications aren't set up yet.
+
+Without the keys the consumer says so once and sends nothing. Without 004 it says so once and asks again hourly.
+
+## What was and wasn't tried
+
+Not tried at all:
+
+- **A real push service.** Nothing has been sent to Google's, Mozilla's, Apple's or Microsoft's push service. The encryption gives RFC 8291's worked example byte for byte, a push encrypted by the consumer decrypts with the receiving side's keys, and the VAPID token verifies with the public key, all in unit tests. That is the part most likely to be wrong in a way only a real push service shows.
+- **A real phone.** In particular, iOS: whether the Home Screen copy offers the permission as expected, whether `setAppBadge` shows, and whether the maskable icon looks right on Android launchers.
+- **A real account.** Whether a server grants the `rpc:` permission for this audience, whether it mints service auth for an audience whose DID document doesn't exist (`did:web:simcluster.net` serves none), and what its refusal looks like. The consumer never resolves the audience, but a server might. If one refuses, the fix may be a DID document at `https://simcluster.net/.well-known/did.json` naming a `#simcluster_push` service. That is unconfirmed.
+- **The member view of the Settings page.** It needs a member's sign-in, which wasn't possible where this was built.
+- **The relays end to end.** Each part is tested on its own; a real line in the real chat has not reached a real phone.
+
+Tried:
+
+- Unit tests: `consumer/lib/push/push.test.ts` (encryption, VAPID, sending, the endpoint list agreeing across the site, the database and the sender, proofs on both curves and the ways they are refused, handles checked both ways, what each push says, the clock with a stand-in store, and that the consumer imports nothing from outside `consumer/`), `src/lib/push/relay.test.ts` (who each kind of write tells, and that a chat line tells exactly the people the bell would say were mentioned), `src/lib/push/push.test.ts` (turning on as a member and as anyone else, being sent to allow the permission and coming back to finish with just the kinds chosen, and one relay proof used for several lines), `src/lib/push/device.test.ts`, `src/lib/push/registry.test.ts`, `src/lib/pwa/pwa.test.ts` (each icon drawn and its pixels checked where platforms are particular, and the manifest), and `src/lib/atproto/scope.test.ts`.
+- The SQL, on a local Postgres 16 (`consumer/sql/test_push.sql`): what the public key can and can't do, proofs, untying, Bluesky events, claims, results, moving, forgetting, and relays (their shape, taking them once, who is left out, blocks, and the hourly limit).
+- In Chromium, against the built site: the service worker registering and controlling the page, a visited page opening offline, the manifest and icons served, the Settings section signed out (off, then on with a stand-in subscription, since headless Chromium has no push service), the iPhone steps with an iPhone's user agent, and the service worker's push handler given three messages over the DevTools protocol (a normal one, one that isn't JSON, and one whose link leads off the site).
+
+## Files
+
+```
+consumer/sql/004_push.sql            tables and functions
+consumer/sql/test_push.sql           checks for it, on a local Postgres
+consumer/lib/push/
+  names.ts        what the consumer agrees with the site on (its own copy; tests check they match)
+  webpush.ts      encrypting and sending one push; VAPID
+  proof.ts        checking service auth
+  handles.ts      a writer's handle, checked both ways
+  messages.ts     what each push says
+  clock.ts        proofs, Bluesky, announcements and relays, on the consumer's clock
+src/lib/push/
+  config.ts       kinds, method names, the push services, the message
+  device.ts       whether this device can get them
+  registry.ts     the browser's calls to the database
+  relay.ts        who a write in the rooms tells
+  push.svelte.ts  turning on and off, tying, relaying
+  PushSettings.svelte   the Settings section
+src/lib/pwa/      the manifest and icons
+src/routes/manifest.webmanifest/, src/routes/icons/[file]/   serving them
+src/service-worker/index.ts          caching, showing pushes, opening them
+```
+
+## Taking it out
+
+To remove it from the database, drop what 004 made:
+
+```sql
+drop function simcluster.push_relay_claim(text, jsonb), simcluster.push_relays_take(integer),
+  simcluster.push_relay(text, jsonb), simcluster.push_events(integer), simcluster.push_claim(text[]),
+  simcluster.push_results(jsonb), simcluster.push_checked(jsonb),
+  simcluster.push_move(text, text, text, text, text), simcluster.push_unregister(text, text),
+  simcluster.push_status(text, text), simcluster.push_register(text, text, text, text[], text, boolean),
+  simcluster.push_standing(simcluster.push_subscriptions), simcluster.push_endpoint_ok(text);
+drop table simcluster.push_relays, simcluster.push_sent, simcluster.push_subscriptions;
+```
+
+Removing `PUBLIC_VAPID_KEY` from Vercel hides the Settings section's button; removing the VAPID keys from `consumer/.env` stops the sending.

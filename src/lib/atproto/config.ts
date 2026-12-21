@@ -4,7 +4,7 @@
  * Everything here is public, and the same for every visitor.
  */
 
-import { PUSH_AUDIENCE, REGISTER_METHOD } from '#lib/push/config.ts';
+import { PUSH_AUDIENCE, REGISTER_METHOD, RELAY_METHOD } from '#lib/push/config.ts';
 import { ROOMS } from '#lib/rooms.ts';
 
 /**
@@ -362,16 +362,18 @@ export const NOTIFY_SCOPES: string[] = [
 ];
 
 /**
- * Showing that a device is the person's, so it can be sent what is about
- * them (src/lib/push, docs/push.md): their server signs a short-lived
- * token for the push service, which the consumer checks. It lets the site
- * ask for that token and nothing else, and is never part of signing in:
- * the Settings page asks for it the first time someone turns on a kind of
- * notification that is about them.
+ * Push notifications (src/lib/push, docs/push.md). Their server signs a
+ * short-lived token for the push service, which the consumer checks, for
+ * one of two things: showing that a device is theirs, so it can be sent
+ * what is about them, and asking for the people a line, thread or reply of
+ * theirs mentions or answers to be told. It lets the site ask for those
+ * tokens and nothing else. Never part of signing in, which would send
+ * everyone signed in now back to sign in again: the Settings page asks for
+ * it when someone turns notifications on.
  */
-export const PUSH_SCOPES: string[] = [
-	`rpc:${REGISTER_METHOD}?aud=${encodeURIComponent(PUSH_AUDIENCE)}`
-];
+export const PUSH_SCOPES: string[] = [REGISTER_METHOD, RELAY_METHOD].map(
+	(method) => `rpc:${method}?aud=${encodeURIComponent(PUSH_AUDIENCE)}`
+);
 
 /**
  * Everything the site may ask for, as its client metadata declares it. A

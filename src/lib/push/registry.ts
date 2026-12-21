@@ -13,7 +13,7 @@
  */
 
 import { PUBLISHABLE_KEY, REST_URL } from '#lib/simcluster/client.ts';
-import type { Kind } from './config.ts';
+import type { Kind, RelayItem } from './config.ts';
 
 /** A subscription as the browser gives it (PushSubscription.toJSON()). */
 export type SubscriptionJson = {
@@ -149,4 +149,18 @@ export async function moveSubscription(
 			get
 		)) === true
 	);
+}
+
+/**
+ * Ask for the people a write in the rooms is about to be told
+ * (src/lib/push/relay.ts). `proof` is service auth from the writer's server
+ * for RELAY_METHOD; the consumer checks it before anyone is told. The
+ * answer says nothing about who has notifications on.
+ */
+export async function relay(
+	proof: string,
+	items: readonly RelayItem[],
+	get?: Fetch
+): Promise<void> {
+	await call('push_relay', { p_proof: proof, p_items: items }, get);
 }

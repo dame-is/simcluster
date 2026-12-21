@@ -6,14 +6,15 @@
 -- tables and functions, nothing in 001 or 003 changes. To start again, drop
 -- the tables and functions it makes (the list is at the foot of docs/push.md).
 --
--- Who can do what. A browser holds the public key, and with it can call four
--- functions: push_register, push_status, push_unregister and push_move. Each
--- names one subscription by its endpoint, and all but the first creation of
--- one need its secret (auth) as well, which only the browser and the
--- consumer know. None of them can read anything else, and the tables can't
--- be read with the public key at all: an endpoint and its keys are what it
--- takes to send to a device, so they stay with the service role. The
--- consumer, as the service role, reads and writes the rest.
+-- Who can do what. A browser holds the public key, and with it can call
+-- five functions: push_register, push_status, push_unregister and push_move,
+-- and push_relay. The first four name one subscription by its endpoint, and
+-- all but the first creation of one need its secret (auth) as well, which
+-- only the browser and the consumer know. push_relay only adds a relay for
+-- the consumer to check. None of them can read anything else, and the
+-- tables can't be read with the public key at all: an endpoint and its keys
+-- are what it takes to send to a device, so they stay with the service
+-- role. The consumer, as the service role, reads and writes the rest.
 --
 -- A subscription can be tied to an account, for notifications about that
 -- person. The browser hands in a proof (service auth signed by the person's
@@ -37,14 +38,14 @@ create table simcluster.push_subscriptions (
 	sent_at timestamptz,
 	failures integer not null default 0,
 	check (did is null or did ~ '^did:[a-z]+:[a-zA-Z0-9._:%-]+$'),
-	check (kinds <@ array['announcements', 'bluesky']::text[])
+	check (kinds <@ array['rooms', 'announcements', 'bluesky']::text[])
 );
 comment on table simcluster.push_subscriptions is
 	'Every device that asked for push notifications: where its push service takes them (endpoint), the keys they are encrypted to, and what it wants. Written by push_register() for the browser and by the consumer. Not readable with the public key.';
 comment on column simcluster.push_subscriptions.endpoint is 'The address its push service gave the subscription. Only the push services in push_endpoint_ok() are taken.';
 comment on column simcluster.push_subscriptions.p256dh is 'The browser''s public key for this subscription, base64url, as PushSubscription.toJSON() gives it.';
 comment on column simcluster.push_subscriptions.auth is 'The subscription''s secret, base64url. Needed to encrypt to it, and to change or read back the row from a browser.';
-comment on column simcluster.push_subscriptions.kinds is 'What it wants: announcements (for everyone), bluesky (replies, mentions, quotes and follows by the cluster''s accounts, for the person it is tied to).';
+comment on column simcluster.push_subscriptions.kinds is 'What it wants: rooms (mentions, calls to the chat and replies in the group''s rooms, from relays), announcements (for everyone), bluesky (replies, mentions, quotes and follows by the cluster''s accounts). rooms and bluesky reach only the person it is tied to.';
 comment on column simcluster.push_subscriptions.did is 'The account it is tied to, set by the consumer once a proof has been checked. Null for a device tied to nobody, which is sent only announcements.';
 comment on column simcluster.push_subscriptions.proof is 'A proof waiting for the consumer to check it: service auth from the person''s server. Cleared once checked.';
 comment on column simcluster.push_subscriptions.refused is 'Why the last proof was refused, in the consumer''s words. Null once one is taken.';
@@ -58,7 +59,23 @@ create table simcluster.push_sent (
 	at timestamptz not null default now()
 );
 comment on table simcluster.push_sent is
-	'What has been sent, so nothing is sent twice: announcement:<its at:// address>, or event:<events id>:<the DID told>. Claimed before sending, so a crash between the two loses a notification rather than doubling it. Kept 60 days for announcements and 2 days for events. Not public.';
+	'What has been sent, so nothing is sent twice: announcement:<its at:// address>, event:<events id>:<the DID told>, or relay:<the write''s repo/rkey>:<the DID told>. Claimed before sending, so a crash between the two loses a notification rather than doubling it. Kept 60 days for announcements and 2 days for the rest. Not public.';
+
+-- What members' browsers have asked to be passed on from the rooms, until
+-- the consumer takes it: a proof that it is them, and who to tell, why and
+-- where. Never the words: the rooms are members-only, and the consumer
+-- can't read them, so the writer's browser works out who a line, thread or
+-- reply is about (src/lib/push/relay.ts) and hands over only that.
+create table simcluster.push_relays (
+	id bigint generated always as identity primary key,
+	proof text not null,
+	items jsonb not null,
+	created_at timestamptz not null default now()
+);
+comment on table simcluster.push_relays is
+	'Relays from the rooms waiting for the consumer: a proof (service auth from the writer''s server) and items [{ref, to, why, room, path}]. Taken, and so deleted, within seconds. Never holds what was written. Not public.';
+
+create index push_relays_created on simcluster.push_relays (created_at);
 
 create index push_sent_at on simcluster.push_sent (at);
 
@@ -132,7 +149,7 @@ begin
 
 	select coalesce(array_agg(distinct k order by k), '{}') into wanted
 	from unnest(coalesce(p_kinds, '{}')) as k
-	where k in ('announcements', 'bluesky');
+	where k in ('rooms', 'announcements', 'bluesky');
 
 	if not exists (select 1 from simcluster.push_subscriptions where endpoint = p_endpoint) then
 		if (select count(*) from simcluster.push_subscriptions) >= 20000 then
@@ -223,6 +240,58 @@ begin
 end;
 $$;
 
+-- Pass on a write in the rooms to the people it is about. Checked for shape
+-- here, and for whose it is by the consumer, which tells nobody until the
+-- proof holds. Caps keep the public key from filling the table: 20 people a
+-- write, 300 relays a minute, 5,000 waiting. It answers nothing either way,
+-- so it can't be used to learn who has notifications on.
+create function simcluster.push_relay(p_proof text, p_items jsonb)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+	kept jsonb;
+begin
+	if p_proof is null or length(p_proof) > 4096
+		or p_proof !~ '^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$' then
+		raise exception 'The proof isn''t a token.' using errcode = '22023';
+	end if;
+	if jsonb_typeof(p_items) is distinct from 'array'
+		or jsonb_array_length(p_items) not between 1 and 20 then
+		raise exception 'A relay names one to twenty people.' using errcode = '22023';
+	end if;
+
+	select jsonb_agg(jsonb_build_object(
+		'ref', i ->> 'ref', 'to', i ->> 'to', 'why', i ->> 'why', 'room', i ->> 'room', 'path', i ->> 'path'
+	)) into kept
+	from jsonb_array_elements(p_items) as i
+	where jsonb_typeof(i) = 'object'
+		and (i ->> 'ref') ~ '^did:[a-z]+:[a-zA-Z0-9._:%-]+/[a-z0-9]{13}$'
+		and length(i ->> 'ref') <= 300
+		and (i ->> 'to') ~ '^did:[a-z]+:[a-zA-Z0-9._:%-]+$'
+		and length(i ->> 'to') <= 300
+		and (i ->> 'why') in ('call', 'mention', 'reply', 'thread-reply', 'comment')
+		and (i ->> 'room') in ('chat', 'forum', 'polls')
+		and (i ->> 'path') ~ '^/([^/\\]|$)'
+		and (i ->> 'path') !~ '[[:cntrl:][:space:]]'
+		and length(i ->> 'path') <= 300;
+	if kept is null or jsonb_array_length(kept) <> jsonb_array_length(p_items) then
+		raise exception 'Something in the relay isn''t one the site sends.' using errcode = '22023';
+	end if;
+
+	if (select count(*) from simcluster.push_relays) >= 5000
+		or (select count(*) from simcluster.push_relays
+			where created_at > now() - interval '1 minute') >= 300 then
+		raise exception 'Too much is waiting to be passed on just now. Try again later.' using errcode = '53400';
+	end if;
+
+	insert into simcluster.push_relays (proof, items) values (p_proof, kept);
+end;
+$$;
+
 -- ——— The consumer's (service role) ———
 
 -- What the consumer made of proofs: for each, the endpoint, the proof it
@@ -291,7 +360,7 @@ declare
 	claimed text[];
 begin
 	delete from simcluster.push_sent
-	where (key like 'event:%' and at < now() - interval '2 days')
+	where ((key like 'event:%' or key like 'relay:%') and at < now() - interval '2 days')
 		or at < now() - interval '60 days';
 	with fresh as (
 		insert into simcluster.push_sent (key)
@@ -364,13 +433,106 @@ begin
 end;
 $$;
 
+-- Take the relays waiting, oldest first, up to p_limit: they are deleted as
+-- they are taken, so each is handled once, and one taken by a consumer that
+-- then stops is lost rather than sent twice.
+create function simcluster.push_relays_take(p_limit integer default 100)
+returns jsonb
+language plpgsql
+volatile
+set search_path = ''
+as $$
+declare
+	out jsonb;
+begin
+	with taken as (
+		delete from simcluster.push_relays
+		where id in (
+			select id from simcluster.push_relays order by id limit p_limit for update skip locked
+		)
+		returning id, proof, items, created_at
+	)
+	select coalesce(jsonb_agg(jsonb_build_object(
+		'id', id, 'proof', proof, 'items', items, 'at', created_at
+	) order by id), '[]'::jsonb) into out
+	from taken;
+	return out;
+end;
+$$;
+
+-- Of a relay's items, once the consumer has checked that p_sender sent it,
+-- the ones to send, claimed as they are returned. Left out: the writer
+-- themselves; a write that isn't theirs (ref names another repo); anyone
+-- either of them blocks, as far as the cluster's graph knows; anyone with
+-- no device tied to them that wants the rooms; anything passed on before;
+-- and past ten a person from one writer in an hour, or 120 in all from one
+-- writer in an hour.
+create function simcluster.push_relay_claim(p_sender text, p_items jsonb)
+returns jsonb
+language plpgsql
+volatile
+set search_path = ''
+as $$
+declare
+	out jsonb;
+	room_left integer;
+begin
+	room_left := 120 - (
+		select count(*) from simcluster.push_sent
+		where key like 'relay:' || p_sender || '/%' and at > now() - interval '1 hour'
+	);
+	with items as (
+		select distinct on (i ->> 'to')
+			i ->> 'ref' as ref, i ->> 'to' as told, i ->> 'why' as why, i ->> 'room' as room,
+			i ->> 'path' as path, ord
+		from jsonb_array_elements(p_items) with ordinality as x (i, ord)
+		where (i ->> 'ref') like p_sender || '/%'
+			and (i ->> 'to') is distinct from p_sender
+		order by i ->> 'to', ord
+	),
+	wanted as (
+		select it.* from items as it
+		where exists (
+			select 1 from simcluster.push_subscriptions as s
+			where s.did = it.told and 'rooms' = any (s.kinds)
+		)
+		and not exists (
+			select 1 from simcluster.graph_records as g
+			where g.kind = 'block' and g.gone_at is null
+				and ((g.actor = it.told and g.subject = p_sender) or (g.actor = p_sender and g.subject = it.told))
+		)
+		and (
+			select count(*) from simcluster.push_sent as p
+			where p.key like 'relay:' || p_sender || '/%:' || it.told and p.at > now() - interval '1 hour'
+		) < 10
+		order by ord
+		limit greatest(room_left, 0)
+	),
+	claimed as (
+		insert into simcluster.push_sent (key)
+		select 'relay:' || w.ref || ':' || w.told from wanted as w
+		on conflict (key) do nothing
+		returning key
+	)
+	select coalesce(jsonb_agg(jsonb_build_object(
+		'ref', w.ref, 'to', w.told, 'why', w.why, 'room', w.room, 'path', w.path
+	) order by w.ord), '[]'::jsonb) into out
+	from wanted as w
+	where 'relay:' || w.ref || ':' || w.told in (select key from claimed);
+	return out;
+end;
+$$;
+
 -- ——— Access ———
 
 alter table simcluster.push_subscriptions enable row level security;
 alter table simcluster.push_sent enable row level security;
+alter table simcluster.push_relays enable row level security;
 
-revoke all on simcluster.push_subscriptions, simcluster.push_sent from anon, authenticated;
-grant select, insert, update, delete on simcluster.push_subscriptions, simcluster.push_sent
+revoke all on simcluster.push_subscriptions, simcluster.push_sent, simcluster.push_relays
+	from anon, authenticated;
+grant select, insert, update, delete
+	on simcluster.push_subscriptions, simcluster.push_sent, simcluster.push_relays
 	to service_role;
 
 revoke all on function simcluster.push_endpoint_ok(text) from public;
@@ -383,6 +545,9 @@ revoke all on function simcluster.push_checked(jsonb) from public;
 revoke all on function simcluster.push_results(jsonb) from public;
 revoke all on function simcluster.push_claim(text[]) from public;
 revoke all on function simcluster.push_events(integer) from public;
+revoke all on function simcluster.push_relay(text, jsonb) from public;
+revoke all on function simcluster.push_relays_take(integer) from public;
+revoke all on function simcluster.push_relay_claim(text, jsonb) from public;
 
 grant execute on function simcluster.push_endpoint_ok(text) to service_role;
 grant execute on function simcluster.push_standing(simcluster.push_subscriptions) to service_role;
@@ -396,5 +561,8 @@ grant execute on function simcluster.push_checked(jsonb) to service_role;
 grant execute on function simcluster.push_results(jsonb) to service_role;
 grant execute on function simcluster.push_claim(text[]) to service_role;
 grant execute on function simcluster.push_events(integer) to service_role;
+grant execute on function simcluster.push_relay(text, jsonb) to anon, authenticated, service_role;
+grant execute on function simcluster.push_relays_take(integer) to service_role;
+grant execute on function simcluster.push_relay_claim(text, jsonb) to service_role;
 
 commit;

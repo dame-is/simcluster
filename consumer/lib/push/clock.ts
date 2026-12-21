@@ -7,7 +7,9 @@
  *   mentions and follows by the cluster's accounts that someone's device
  *   wants, and sends them;
  * - every minute, reads each announcer's announcements from their own
- *   server, and sends any new one to every device that wants them.
+ *   server, and sends any new one to every device that wants them;
+ * - every few seconds, takes the relays members' browsers have handed in
+ *   from the rooms, checks each proof, and tells the people each names.
  *
  * Like Crossings it is optional. Without 004_push.sql the functions are
  * missing, the Data API answers 404, and the clock says so once and asks
@@ -15,19 +17,22 @@
  * does nothing, since nothing it sent could be read.
  */
 
-import { PUSH_AUDIENCE, REGISTER_METHOD } from './names.ts';
+import { PUSH_AUDIENCE, REGISTER_METHOD, RELAY_METHOD } from './names.ts';
 import type { Log } from '../log.ts';
 import { getJson, pdsOf, type FetchJson } from '../net.ts';
 import { StoreError, type Store } from '../store.ts';
+import { verifiedHandle, type HandleDeps } from './handles.ts';
 import {
 	ANNOUNCEMENT,
 	announcementMessage,
 	eventMessage,
 	freshAnnouncements,
 	postUri,
-	type EventRow
+	relayMessage,
+	type EventRow,
+	type RelayRow
 } from './messages.ts';
-import { checkProof, signingKey, type ProofOptions } from './proof.ts';
+import { checkProof, signingKey, type Checked, type ProofOptions } from './proof.ts';
 import { sendPush, type Sent, type Subscription, type VapidKeys } from './webpush.ts';
 
 /** How long to wait before asking again for a schema that didn't have 004. */
@@ -36,6 +41,10 @@ export const MISSING_RETRY_MS = 60 * 60_000;
 const SENDING = 10;
 /** How long an announcer's server address is kept. */
 const PDS_MS = 60 * 60_000;
+/** How long a writer's handle is kept. */
+const HANDLE_MS = 60 * 60_000;
+/** A relay older than this when taken (the consumer was down, say) is let go: news, not history. */
+export const RELAY_STALE_MS = 10 * 60_000;
 
 export type PushOptions = {
 	vapid: VapidKeys | null;
@@ -46,6 +55,7 @@ export type PushOptions = {
 	get?: FetchJson;
 	fetch?: typeof fetch;
 	proof?: Partial<ProofOptions>;
+	handles?: HandleDeps;
 };
 
 type Store_ = Pick<Store, 'rpc' | 'select' | 'selectAll'>;
@@ -80,6 +90,9 @@ export class PushClock {
 	#missingAt: number | null = null;
 	#saidNoKeys = false;
 	#pds = new Map<string, { url: string | null; at: number }>();
+	/** Relay proofs already checked, until they run out: a member's browser uses one for several writes. */
+	#relayProofs = new Map<string, { checked: Checked; until: number }>();
+	#handles = new Map<string, { handle: string | null; at: number }>();
 
 	constructor(store: Store_, log: Log, options: PushOptions) {
 		this.#store = store;
@@ -226,6 +239,103 @@ export class PushClock {
 			}
 			return n;
 		});
+	}
+
+	/** Relays from the rooms: check whose each is, and tell the people it names who want to know. */
+	relays(now = Date.now()) {
+		return this.#step(now, async () => {
+			type Taken = { id: number; proof: string; items: unknown; at: string };
+			const taken = (await this.#store.rpc<Taken[]>('push_relays_take', { p_limit: 100 })) ?? [];
+			if (!taken.length) return 0;
+			let n = 0;
+			let refused = 0;
+			let stale = 0;
+			let told = 0;
+			for (const relay of taken) {
+				if (now - Date.parse(relay.at) > RELAY_STALE_MS) {
+					stale++;
+					continue;
+				}
+				const checked = await this.#relayProof(relay.proof, now);
+				if (!('did' in checked)) {
+					refused++;
+					continue;
+				}
+				const items =
+					(await this.#store.rpc<RelayRow[]>('push_relay_claim', {
+						p_sender: checked.did,
+						p_items: relay.items
+					})) ?? [];
+				if (!items.length) continue;
+				const handle = await this.#handleOf(checked.did, now);
+				const subs = await this.#store.selectAll<Subscription & { did: string }>(
+					`push_subscriptions?select=endpoint,p256dh,auth,did&kinds=cs.{rooms}&did=in.${quoted(items.map((i) => i.to))}`
+				);
+				for (const item of items) {
+					const message = relayMessage(item, handle, now);
+					const theirs = subs.filter((s) => s.did === item.to);
+					if (!message || !theirs.length) continue;
+					told++;
+					const sent = await this.#send(theirs, message, 'high');
+					n += sent.filter((s) => s.ok).length;
+				}
+			}
+			this.#log.info(
+				`push: ${taken.length} relays from the rooms, ${told} people told, ${n} sends taken` +
+					(refused ? `, ${refused} refused` : '') +
+					(stale ? `, ${stale} too old` : '')
+			);
+			return n;
+		});
+	}
+
+	async #relayProof(token: string, now: number): Promise<Checked> {
+		for (const [key, kept] of this.#relayProofs)
+			if (kept.until <= now) this.#relayProofs.delete(key);
+		const kept = this.#relayProofs.get(token);
+		if (kept) return kept.checked;
+		const checked = await checkProof(token, {
+			audience: PUSH_AUDIENCE,
+			method: RELAY_METHOD,
+			now,
+			keyOf: (did) => signingKey(did, this.#options.plc, this.#get),
+			...this.#options.proof
+		});
+		// Kept until the token runs out, read from its own claims: a refusal for a minute.
+		let until = now + 60_000;
+		if ('did' in checked) {
+			try {
+				const exp = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).exp;
+				if (typeof exp === 'number') until = exp * 1000;
+			} catch {
+				// checkProof read it already; this can't fail.
+			}
+		}
+		this.#relayProofs.set(token, { checked, until });
+		return checked;
+	}
+
+	/** A writer's handle: the one the consumer already has for a cluster account, else one checked both ways. */
+	async #handleOf(did: string, now: number): Promise<string | null> {
+		const kept = this.#handles.get(did);
+		if (kept && now - kept.at < HANDLE_MS) return kept.handle;
+		let handle: string | null = null;
+		try {
+			const known = await this.#store.select<{ handle: string | null }>(
+				`accounts?select=handle&did=eq.${encodeURIComponent(did)}`
+			);
+			handle = known[0]?.handle ?? null;
+			if (!handle) {
+				handle = await verifiedHandle(did, this.#options.plc, {
+					get: this.#get,
+					...this.#options.handles
+				});
+			}
+		} catch (e) {
+			this.#log.warn(`push: no handle for ${did}: ${(e as Error)?.message ?? e}`);
+		}
+		this.#handles.set(did, { handle, at: now });
+		return handle;
 	}
 
 	async #pdsOf(did: string, now: number): Promise<string | null> {

@@ -13,20 +13,32 @@
  *
  * Signing out lets the device go from that account, so someone else using
  * the browser after them isn't sent what is theirs.
+ *
+ * It also sends this member's relays: when a line, thread, reply or comment
+ * of theirs is kept, the people it mentions or answers are asked to be told
+ * (relay.ts), under a proof from their server that it is them. That needs
+ * the same permission, so a member who has turned notifications on tells
+ * others too.
  */
 
+import { access } from '#lib/atproto/access.svelte.ts';
 import { account } from '#lib/atproto/account.svelte.ts';
+import { group } from '#lib/atproto/group.svelte.ts';
 import { own, XrpcError, missingScope } from '#lib/atproto/xrpc.ts';
+import type { Db } from '#lib/data/types.ts';
 import {
+	defaultKinds,
 	KINDS,
 	PERSONAL,
 	PROOF_LIFETIME_S,
 	PUSH_AUDIENCE,
 	REGISTER_METHOD,
+	RELAY_METHOD,
 	type Kind
 } from './config.ts';
 import { isApple, keyBytes, madeWith, reach, type Reach } from './device.ts';
-import { register, standing, unregister, type Standing } from './registry.ts';
+import { relay, register, standing, unregister, type Standing } from './registry.ts';
+import { relayItems, type Written } from './relay.ts';
 
 const KEY = typeof __PUSH_KEY__ === 'undefined' ? null : __PUSH_KEY__;
 
@@ -46,13 +58,15 @@ export type PushState =
 	| 'blocked'
 	| 'on';
 
-function tying(set?: boolean): boolean {
+/** The kinds being tied while away at the person's server, kept for the tab; null when nothing is. */
+function tying(set?: readonly Kind[] | false): Kind[] | null {
 	try {
-		if (set === true) sessionStorage.setItem(TYING, '1');
-		else if (set === false) sessionStorage.removeItem(TYING);
-		return sessionStorage.getItem(TYING) === '1';
+		if (set === false) sessionStorage.removeItem(TYING);
+		else if (set) sessionStorage.setItem(TYING, JSON.stringify(set));
+		const kept: unknown = JSON.parse(sessionStorage.getItem(TYING) ?? 'null');
+		return Array.isArray(kept) ? KINDS.filter((k) => kept.includes(k)) : null;
 	} catch {
-		return false;
+		return null;
 	}
 }
 
@@ -64,7 +78,7 @@ async function registration(): Promise<ServiceWorkerRegistration | null> {
 	return Promise.race([navigator.serviceWorker.ready, sleep(10_000).then(() => null)]);
 }
 
-class Push {
+export class Push {
 	state = $state<PushState>('unknown');
 	reach = $state<Reach>('unset');
 	/** True on an iPhone or iPad, for the words about the Home Screen. */
@@ -78,6 +92,14 @@ class Push {
 
 	#sub: PushSubscription | null = null;
 	#started = false;
+	/** The site's public VAPID key, from the build; null when it has none. */
+	#key: string | null;
+	/** The last relay proof, kept while it has time left, for whose sign-in. */
+	#relayProof: { did: string; token: string; until: number } | null = null;
+
+	constructor(key: string | null = KEY) {
+		this.#key = key;
+	}
 
 	/** Kinds this device gets. */
 	get kinds(): readonly Kind[] {
@@ -100,7 +122,7 @@ class Push {
 			maxTouchPoints: navigator.maxTouchPoints ?? 0,
 			standalone,
 			hasPush: 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window,
-			key: KEY
+			key: this.#key
 		};
 		this.apple = isApple(facts);
 		this.reach = reach(facts);
@@ -112,15 +134,16 @@ class Push {
 		this.#started = true;
 		await this.refresh();
 		// Back from allowing proofs at their server: finish what was started.
-		if (tying() && this.state === 'on') {
+		const kinds = tying();
+		if (kinds && this.state === 'on') {
 			tying(false);
-			await this.tie();
+			await this.tie(kinds);
 		}
 	}
 
 	/** Read the browser's subscription and the server's record of it, and put right what has drifted. */
 	async refresh() {
-		if (this.reach !== 'yes' || !KEY) return;
+		if (this.reach !== 'yes' || !this.#key) return;
 		if (Notification.permission === 'denied') {
 			this.state = 'blocked';
 			return;
@@ -128,7 +151,7 @@ class Push {
 		const reg = await registration();
 		let sub = (await reg?.pushManager.getSubscription()) ?? null;
 		// Made against a key the site no longer has: nothing can reach it. Start again, keeping its kinds.
-		if (sub && !madeWith(sub.options.applicationServerKey, KEY)) {
+		if (sub && !madeWith(sub.options.applicationServerKey, this.#key)) {
 			const kinds = (await standing(sub.toJSON()).catch(() => null))?.kinds ?? ['announcements'];
 			await unregister(sub.toJSON()).catch(() => {});
 			await sub.unsubscribe().catch(() => {});
@@ -136,7 +159,7 @@ class Push {
 			if (reg && Notification.permission === 'granted') {
 				sub = await reg.pushManager.subscribe({
 					userVisibleOnly: true,
-					applicationServerKey: keyBytes(KEY)
+					applicationServerKey: keyBytes(this.#key)
 				});
 				await register(sub.toJSON(), kinds as Kind[]).catch(() => null);
 			}
@@ -159,11 +182,17 @@ class Push {
 		}
 	}
 
+	/** What turning on gives: for a member, the rooms too. */
+	get defaults(): Kind[] {
+		return defaultKinds(access().kind === 'member');
+	}
+
 	/** Turn notifications on, with these kinds. Has to be called from a press: the browser asks permission. */
-	async turnOn(kinds: readonly Kind[] = ['announcements']) {
-		if (this.busy || this.reach !== 'yes' || !KEY) return;
+	async turnOn(kinds: readonly Kind[] = this.defaults) {
+		if (this.busy || this.reach !== 'yes' || !this.#key) return;
 		this.busy = true;
 		this.error = null;
+		let on = false;
 		try {
 			const permission = await Notification.requestPermission();
 			if (permission !== 'granted') {
@@ -176,7 +205,7 @@ class Push {
 				(await reg.pushManager.getSubscription()) ??
 				(await reg.pushManager.subscribe({
 					userVisibleOnly: true,
-					applicationServerKey: keyBytes(KEY)
+					applicationServerKey: keyBytes(this.#key)
 				}));
 			this.#sub = sub;
 			this.standing = await register(
@@ -184,13 +213,15 @@ class Push {
 				kinds.filter((k) => !PERSONAL.includes(k))
 			);
 			this.state = 'on';
-			if (kinds.some((k) => PERSONAL.includes(k))) await this.choose(kinds);
+			on = true;
 		} catch (e) {
 			console.warn('Push', e);
 			this.error = 'Notifications couldn’t be turned on just now. Try again in a moment.';
 		} finally {
 			this.busy = false;
 		}
+		// Kinds about the person tie the device to them, which waits on its own `busy`.
+		if (on && kinds.some((k) => PERSONAL.includes(k))) await this.choose(kinds);
 	}
 
 	/** Turn them off on this device. */
@@ -246,17 +277,24 @@ class Push {
 	}
 
 	/**
-	 * Tie this device to the person signed in, and give it `kinds` (by
-	 * default what it has, plus every kind about them). Asks their server for
-	 * a proof, sending them there first to allow it if this sign-in can't yet.
+	 * Tie this device to the person signed in, and give it `kinds`: by
+	 * default what it has, and if none of that is about them, what turning
+	 * on gives as well. Asks their server for a proof, sending them there
+	 * first to allow it if this sign-in can't yet.
 	 */
 	async tie(kinds?: readonly Kind[]) {
 		const sub = this.#sub;
 		const session = account.session;
 		if (!sub || !session || this.busy) return;
-		const wanted = kinds ?? KINDS.filter((k) => this.kinds.includes(k) || PERSONAL.includes(k));
+		const has = this.kinds;
+		const wanted =
+			kinds ??
+			KINDS.filter(
+				(k) =>
+					has.includes(k) || (!has.some((h) => PERSONAL.includes(h)) && this.defaults.includes(k))
+			);
 		if (account.pushing === 'no') {
-			tying(true);
+			tying(wanted);
 			// Keeps what isn't about them until they are back, so nothing goes missing meanwhile.
 			await register(
 				sub.toJSON(),
@@ -308,6 +346,45 @@ class Push {
 	/** Someone signed out: a device tied to them is let go. */
 	async signedOut(did: string) {
 		if (this.standing?.did === did) await this.untie();
+		if (this.#relayProof?.did === did) this.#relayProof = null;
+	}
+
+	/**
+	 * A line, thread, reply or comment of this member's has been kept: ask
+	 * for the people it is about to be told. Quietly does nothing when there
+	 * is nobody, or when their sign-in doesn't allow the proof yet. A relay
+	 * that fails is let go: the bell still has it.
+	 */
+	async relayWrite(written: Written, db: Db) {
+		const session = account.session;
+		if (!session || account.pushing !== 'yes') return;
+		const items = relayItems(written, db, group.members ?? [], session.did);
+		if (!items.length) return;
+		try {
+			await relay(await this.#proofForRelay(), items);
+		} catch (e) {
+			if (
+				e instanceof XrpcError &&
+				(missingScope(e.error) || e.status === 401 || e.status === 403)
+			) {
+				account.cannotPush();
+			}
+			console.warn('Push relay', e);
+		}
+	}
+
+	/** A relay proof from the member's server, the last one again while it has a minute or more left. */
+	async #proofForRelay(): Promise<string> {
+		const session = account.session!;
+		const now = Date.now();
+		const kept = this.#relayProof;
+		if (kept && kept.did === session.did && kept.until - now > 60_000) return kept.token;
+		const exp = Math.floor(now / 1000) + PROOF_LIFETIME_S;
+		const { token } = await own<{ token: string }>(session, 'com.atproto.server.getServiceAuth', {
+			query: { aud: PUSH_AUDIENCE, lxm: RELAY_METHOD, exp }
+		});
+		this.#relayProof = { did: session.did, token, until: exp * 1000 };
+		return token;
 	}
 }
 

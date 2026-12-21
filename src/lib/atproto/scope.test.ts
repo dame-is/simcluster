@@ -193,6 +193,9 @@ describe('the push permission', () => {
 		expect(grantsPushing([SCOPE, ...NOTIFY_SCOPES].join(' '))).toBe(false);
 		expect(grantsPushing(SCOPE)).toBe(false);
 		expect(grantsPushing(`atproto rpc:${REGISTER_METHOD}?aud=did:web:example.com%23x`)).toBe(false);
+		// Both proofs: tying a device and relaying from the rooms.
+		expect(grantsPushing(`atproto ${PUSH_SCOPES[0]}`)).toBe(false);
+		expect(PUSH_SCOPES).toHaveLength(2);
 	});
 });
 

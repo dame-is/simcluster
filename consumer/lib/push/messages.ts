@@ -6,7 +6,15 @@
  * are public anyway. It opens a page of the site when pressed.
  */
 
-import { MOST_BODY, MOST_TITLE, type PushMessage } from './names.ts';
+import {
+	MOST_BODY,
+	MOST_TITLE,
+	RELAY_REASONS,
+	RELAY_ROOMS,
+	type PushMessage,
+	type RelayReason,
+	type RelayRoom
+} from './names.ts';
 import { didOrNull } from '../parse.ts';
 
 export const ANNOUNCEMENT = 'net.simcluster.announcement';
@@ -137,5 +145,48 @@ export function eventMessage(row: EventRow, words?: string): PushMessage | null 
 		url: post ? `/feed?post=${row.actor}/${row.rkey}` : '/notifications',
 		tag: `bluesky:${row.actor}/${row.rkey}`,
 		at: Number.isFinite(at) ? at : undefined
+	};
+}
+
+// ——— The rooms ———
+
+/** One person to tell about a write in the rooms, as push_relay_claim() gives it. */
+export type RelayRow = { ref: string; to: string; why: string; room: string; path: string };
+
+const ROOM_WORDS: Record<RelayRoom, string> = {
+	chat: 'the chat',
+	forum: 'the forum',
+	polls: 'a poll'
+};
+
+/**
+ * What a push from the rooms says: who and where, never what they wrote,
+ * since the rooms are members-only and the words never leave members'
+ * browsers. Pressing it opens the place on the site, where a member sees
+ * the rest. Null for anything the site doesn't send.
+ */
+export function relayMessage(
+	row: RelayRow,
+	handle: string | null,
+	now = Date.now()
+): PushMessage | null {
+	if (!(RELAY_ROOMS as readonly string[]).includes(row.room)) return null;
+	if (!(RELAY_REASONS as readonly string[]).includes(row.why)) return null;
+	if (!/^\/(?![/\\])[^\s]*$/.test(row.path) || row.path.length > 300) return null;
+	const who = handle ? `@${handle}` : 'Someone in the group';
+	const room = ROOM_WORDS[row.room as RelayRoom];
+	const what: Record<RelayReason, string> = {
+		call: 'called you to the chat',
+		mention: `mentioned you in ${room}`,
+		reply: 'replied to you in the forum',
+		'thread-reply': 'replied to your thread',
+		comment: 'commented on your poll'
+	};
+	return {
+		title: clip(`${who} ${what[row.why as RelayReason]}`, MOST_TITLE),
+		url: row.path,
+		// Calls and mentions in the chat stand for each other: the newest replaces the last.
+		tag: row.room === 'chat' ? 'rooms:chat' : `rooms:${row.ref}`,
+		at: now
 	};
 }

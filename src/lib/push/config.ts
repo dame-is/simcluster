@@ -20,20 +20,58 @@ export const REGISTER_METHOD = 'net.simcluster.push.register';
 /** How long a proof is asked to last. The consumer checks proofs within seconds; this is room for a slow one. */
 export const PROOF_LIFETIME_S = 600;
 
+/** The method a relay's proof is signed for: a member's browser asking for the people its write is about to be told. */
+export const RELAY_METHOD = 'net.simcluster.push.relay';
+
 /**
  * What a device can be sent, by name.
  *
+ * - `rooms`: someone in the group's rooms mentioning the person, calling
+ *   them to the chat, replying to them, or commenting on their poll. The
+ *   push says who and where, never what they wrote. On by default for a
+ *   member.
  * - `announcements`: what the site's announcers post, for everyone, signed
  *   in or not. Needs no account.
  * - `bluesky`: replies, mentions and quotes of the person's posts, and new
  *   follows, by accounts in the cluster. Public on Bluesky, but sent only to
  *   a device the person has shown is theirs.
  */
-export const KINDS = ['announcements', 'bluesky'] as const;
+export const KINDS = ['rooms', 'announcements', 'bluesky'] as const;
 export type Kind = (typeof KINDS)[number];
 
 /** Kinds about one person, which need the device tied to their account first. */
-export const PERSONAL: readonly Kind[] = ['bluesky'];
+export const PERSONAL: readonly Kind[] = ['rooms', 'bluesky'];
+
+/** What a device is sent when it is turned on: for a member, the rooms too. */
+export const defaultKinds = (member: boolean): Kind[] =>
+	member ? ['rooms', 'announcements'] : ['announcements'];
+
+/**
+ * Why someone is told about a write in the rooms, most about them first.
+ * One write tells each person once, for the first of these that fits.
+ */
+export const RELAY_REASONS = ['call', 'mention', 'reply', 'thread-reply', 'comment'] as const;
+export type RelayReason = (typeof RELAY_REASONS)[number];
+
+/** Where in the rooms. */
+export const RELAY_ROOMS = ['chat', 'forum', 'polls'] as const;
+export type RelayRoom = (typeof RELAY_ROOMS)[number];
+
+/**
+ * One person to tell, and why: what a member's browser hands the consumer.
+ * `ref` is the write's own id (`repo/rkey`), so each write tells each
+ * person once. No words of the write.
+ */
+export type RelayItem = {
+	ref: string;
+	to: string;
+	why: RelayReason;
+	room: RelayRoom;
+	path: string;
+};
+
+/** The most people one write tells. */
+export const MOST_RELAYED = 20;
 
 export const isKind = (v: unknown): v is Kind => KINDS.includes(v as Kind);
 

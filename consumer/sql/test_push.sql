@@ -195,5 +195,98 @@ select pg_temp.eq(simcluster.push_unregister(:apple, 'wrongsecretwrongsecr'), fa
 select pg_temp.eq(simcluster.push_unregister(:apple, 'newsecretnewsecretnew0'), true, 'forgotten');
 reset role;
 
+-- ——— Relays from the rooms ———
+
+-- A member's device that wants the rooms, tied to them.
+set role anon;
+select simcluster.push_register('https://fcm.googleapis.com/fcm/send/bo', :key, :secret, array['rooms']);
+reset role;
+update simcluster.push_subscriptions set did = 'did:plc:bo' where endpoint = 'https://fcm.googleapis.com/fcm/send/bo';
+set role anon;
+select simcluster.push_register('https://fcm.googleapis.com/fcm/send/cy', :key, :secret, array['announcements']);
+reset role;
+update simcluster.push_subscriptions set did = 'did:plc:cy' where endpoint = 'https://fcm.googleapis.com/fcm/send/cy';
+
+-- Anyone can hand one in, only of the right shape, and can read nothing back.
+set role anon;
+select simcluster.push_relay('aaa.bbb.ccc', '[
+	{"ref": "did:plc:ada/3lbcdefghij2a", "to": "did:plc:bo", "why": "mention", "room": "chat", "path": "/chat"},
+	{"ref": "did:plc:ada/3lbcdefghij2a", "to": "did:plc:cy", "why": "call", "room": "chat", "path": "/chat"},
+	{"ref": "did:plc:ada/3lbcdefghij2a", "to": "did:plc:ada", "why": "mention", "room": "chat", "path": "/chat"}
+]'::jsonb);
+do $$
+declare
+	bad jsonb[] := array[
+		'[]',
+		'[{"ref": "did:plc:ada/3lbcdefghij2a", "to": "did:plc:bo", "why": "liked", "room": "chat", "path": "/chat"}]',
+		'[{"ref": "did:plc:ada/3lbcdefghij2a", "to": "did:plc:bo", "why": "mention", "room": "chat", "path": "//evil.example"}]',
+		'[{"ref": "did:plc:ada/3lbcdefghij2a", "to": "did:plc:bo", "why": "mention", "room": "chat", "path": "https://evil.example"}]',
+		'[{"ref": "did:plc:ada/3lbcdefghij2a", "to": "nobody", "why": "mention", "room": "chat", "path": "/chat"}]',
+		'[{"ref": "3lbcdefghij2a", "to": "did:plc:bo", "why": "mention", "room": "chat", "path": "/chat"}]',
+		'[{"ref": "did:plc:ada/3lbcdefghij2a", "to": "did:plc:bo", "why": "mention", "room": "chat", "path": "/chat words"}]'
+	]::jsonb[];
+	b jsonb;
+begin
+	foreach b in array bad loop
+		begin
+			perform simcluster.push_relay('aaa.bbb.ccc', b);
+			raise exception 'FAIL took a relay it should not: %', b;
+		exception when invalid_parameter_value then null;
+		end;
+	end loop;
+	begin
+		perform simcluster.push_relay('not a token', '[{"ref": "did:plc:ada/3lbcdefghij2a", "to": "did:plc:bo", "why": "mention", "room": "chat", "path": "/chat"}]');
+		raise exception 'FAIL took a proof that is not a token';
+	exception when invalid_parameter_value then null;
+	end;
+	begin
+		perform count(*) from simcluster.push_relays;
+		raise exception 'FAIL read the relays with the public key';
+	exception when insufficient_privilege then null;
+	end;
+end $$;
+reset role;
+
+-- The consumer takes them, once.
+set role service_role;
+select pg_temp.eq(jsonb_array_length(simcluster.push_relays_take(10)), 1, 'one relay waiting');
+select pg_temp.eq(simcluster.push_relays_take(10), '[]'::jsonb, 'taken once');
+
+-- Once the proof holds: only someone whose device wants the rooms, never the writer, once.
+select pg_temp.eq(simcluster.push_relay_claim('did:plc:ada', '[
+	{"ref": "did:plc:ada/3lbcdefghij2a", "to": "did:plc:bo", "why": "mention", "room": "chat", "path": "/chat"},
+	{"ref": "did:plc:ada/3lbcdefghij2a", "to": "did:plc:cy", "why": "call", "room": "chat", "path": "/chat"},
+	{"ref": "did:plc:ada/3lbcdefghij2a", "to": "did:plc:ada", "why": "mention", "room": "chat", "path": "/chat"}
+]'::jsonb), '[{"ref": "did:plc:ada/3lbcdefghij2a", "to": "did:plc:bo", "why": "mention", "room": "chat", "path": "/chat"}]'::jsonb,
+	'only bo, who wants the rooms');
+select pg_temp.eq(simcluster.push_relay_claim('did:plc:ada',
+	'[{"ref": "did:plc:ada/3lbcdefghij2a", "to": "did:plc:bo", "why": "mention", "room": "chat", "path": "/chat"}]'::jsonb),
+	'[]'::jsonb, 'the same write tells bo once');
+select pg_temp.eq(simcluster.push_relay_claim('did:plc:eve',
+	'[{"ref": "did:plc:ada/3lbcdefghij2b", "to": "did:plc:bo", "why": "mention", "room": "chat", "path": "/chat"}]'::jsonb),
+	'[]'::jsonb, 'not a write of someone else''s');
+reset role;
+insert into simcluster.graph_records (actor, kind, rkey, subject) values ('did:plc:bo', 'block', 'b9', 'did:plc:mal');
+set role service_role;
+select pg_temp.eq(simcluster.push_relay_claim('did:plc:mal',
+	'[{"ref": "did:plc:mal/3lbcdefghij2c", "to": "did:plc:bo", "why": "mention", "room": "chat", "path": "/chat"}]'::jsonb),
+	'[]'::jsonb, 'not from someone bo blocks');
+
+-- Ten a person an hour from one writer.
+do $$
+declare
+	n integer := 0;
+	i integer;
+begin
+	for i in 1..12 loop
+		n := n + jsonb_array_length(simcluster.push_relay_claim('did:plc:ada', jsonb_build_array(jsonb_build_object(
+			'ref', 'did:plc:ada/3lbcdefghk' || lpad(i::text, 3, '0'), 'to', 'did:plc:bo', 'why', 'mention',
+			'room', 'chat', 'path', '/chat'))));
+	end loop;
+	-- One already went above, so nine more.
+	if n <> 9 then raise exception 'FAIL ten an hour: % more went', n; end if;
+end $$;
+reset role;
+
 \o
 \echo 'push: all checks passed'

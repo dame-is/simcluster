@@ -110,7 +110,14 @@
 	$effect(() => {
 		const session = account.session;
 		const member = group.isMember;
-		untrack(() => void store.connect(session, member, { mayShow: () => settings.mayShow() }));
+		untrack(
+			() =>
+				void store.connect(session, member, {
+					mayShow: () => settings.mayShow(),
+					// Whoever a kept line, thread or reply mentions or answers can be sent a push.
+					written: (written) => void push.relayWrite(written, store.db)
+				})
+		);
 	});
 
 	// The Rainshare board, opened in its room, is shut again on signing out.

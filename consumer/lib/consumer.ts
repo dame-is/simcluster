@@ -26,7 +26,7 @@ import { PushClock } from './push/clock.ts';
 import { seedRows } from './seed.ts';
 import { retry, StoreError, type Store } from './store.ts';
 
-export const VERSION = '2026-12-20';
+export const VERSION = '2026-12-21';
 
 const BATCH = 500;
 /** With this many rows waiting (Supabase unreachable for a long while), the stream is let go and picked up again from the cursor. */
@@ -41,6 +41,8 @@ const FULL_LABELS_MS = 6 * 60 * 60_000;
 const IDENTITY_MS = 30_000;
 const GRAPH_CHECK_MS = 10 * 60_000;
 const PUSH_PROOFS_MS = 5_000;
+/** Relays from the rooms: a mention should arrive while it still matters. */
+const PUSH_RELAYS_MS = 3_000;
 const PUSH_EVENTS_MS = 15_000;
 const PUSH_ANNOUNCEMENTS_MS = 60_000;
 
@@ -119,6 +121,7 @@ export class Consumer {
 		this.#every(PUSH_PROOFS_MS, () => this.#push.proofs());
 		this.#every(PUSH_EVENTS_MS, () => this.#push.events());
 		this.#every(PUSH_ANNOUNCEMENTS_MS, () => this.#push.announcements());
+		this.#every(PUSH_RELAYS_MS, () => this.#push.relays());
 		this.#every(LABELS_MS, () => this.#readLabels(false));
 		this.#every(FULL_LABELS_MS, () => this.#readLabels(true));
 		this.#every(IDENTITY_MS, () => this.#refreshIdentities());

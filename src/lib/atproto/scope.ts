@@ -20,7 +20,7 @@ import {
 	NOTIFY_METHOD,
 	OPTOUT
 } from './config.ts';
-import { PUSH_AUDIENCE, REGISTER_METHOD } from '#lib/push/config.ts';
+import { PUSH_AUDIENCE, REGISTER_METHOD, RELAY_METHOD } from '#lib/push/config.ts';
 
 const POST = 'app.bsky.feed.post';
 
@@ -110,9 +110,13 @@ export const grantsAnnouncing = (granted: string | null | undefined) =>
 export const grantsNotifying = (granted: string | null | undefined) =>
 	grantsRpc(granted, NOTIFY_METHOD, APPVIEW_AUDIENCE);
 
-/** Whether a sign-in may ask the person's server for a proof that a device is theirs, for push notifications. */
+/**
+ * Whether a sign-in may ask the person's server for the push service's
+ * proofs: that a device is theirs, and that a relay is from them.
+ */
 export const grantsPushing = (granted: string | null | undefined) =>
-	grantsRpc(granted, REGISTER_METHOD, PUSH_AUDIENCE);
+	grantsRpc(granted, REGISTER_METHOD, PUSH_AUDIENCE) &&
+	grantsRpc(granted, RELAY_METHOD, PUSH_AUDIENCE);
 
 /** Whether a sign-in may opt the person out of Crossings and back in: make the record, and delete it. */
 export const grantsOptingOut = (granted: string | null | undefined) =>
