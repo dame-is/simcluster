@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { scrollY } from 'svelte/reactivity/window';
 	import { resolve } from '$app/paths';
 	import { gate } from '#lib/atproto/access.svelte.ts';
 	import { presence } from '#lib/data/presence.svelte.ts';
@@ -96,6 +97,8 @@
 	 */
 	const upByName = $derived(!(sub && up?.href === room.path));
 	const door = $derived(gate(room));
+	/** Whether the page has moved from its top, and so has paper behind the name. */
+	const moved = $derived((scrollY.current ?? 0) > 0);
 	/** Whether the room has a Chat button: not the chat room, which is all channels. */
 	const talks = $derived(room.id !== 'chat' && talk.canTalk);
 	const fresh = $derived(talks ? talk.unseen(room.id) : 0);
@@ -129,7 +132,7 @@
 >
 	<div class="paper">
 		<div class="sheet">
-			<header class="bar">
+			<header class="bar" data-moved={moved ? '' : undefined}>
 				<div class="name" data-up={up && upByName ? '' : undefined}>
 					{#if up}
 						<!-- With the name, the whole of it is the link (its ::after is stretched over it). -->
@@ -263,8 +266,9 @@
 	 * The paper behind it, from one edge of the window to the other (the
 	 * room is the container that 100cqw measures). At the top of the page
 	 * the lines show through, as everywhere on the paper; once the page has
-	 * moved, the paper is there and what passes under the name is hidden.
-	 * Where the browser cannot tie the one to the other, it is always there.
+	 * moved, the paper fades in and what passes under the name is hidden.
+	 * The page's scroll is read by script (`moved`), not tied to it in CSS
+	 * with a scroll timeline: Safari on an iPhone left the paper out that way.
 	 */
 	.bar::before {
 		position: absolute;
@@ -272,21 +276,12 @@
 		z-index: -1;
 		content: '';
 		background: var(--bg-primary);
+		opacity: 0;
+		transition: opacity var(--motion-quick) var(--ease-soft);
 	}
 
-	@supports (animation-timeline: scroll()) {
-		.bar::before {
-			opacity: 0;
-			animation: paper linear both;
-			animation-timeline: scroll(root);
-			animation-range: 0px 16px;
-		}
-	}
-
-	@keyframes paper {
-		to {
-			opacity: 1;
-		}
+	.bar[data-moved]::before {
+		opacity: 1;
 	}
 
 	/* A link to a place on the page, or a field brought into view, stops clear of the name. */

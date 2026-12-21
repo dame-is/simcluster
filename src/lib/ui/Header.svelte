@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { scrollY } from 'svelte/reactivity/window';
 	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
@@ -307,7 +308,12 @@
   A page runs on under the tools: under the dock on a phone, under the two
   corners in a wide window. This keeps its lines from showing round them.
 -->
-<div class="fade" data-home={place.up ? undefined : ''} aria-hidden="true"></div>
+<div
+	class="fade"
+	data-home={place.up ? undefined : ''}
+	data-moved={(scrollY.current ?? 0) > 0 ? '' : undefined}
+	aria-hidden="true"
+></div>
 
 <div class="dock">
 	{#if display.phone && dock.tools}
@@ -1051,9 +1057,10 @@
 	 * A page that has been scrolled has its lines pass under the tools. This
 	 * is the page's paper laid over them there, fading out at its foot, so
 	 * the tools are read against paper and not against what is passing. At
-	 * the top of a page there is nothing passing and it is not drawn, where
-	 * the browser can tie the one to the other; where it cannot, it is always
-	 * drawn. Home does not scroll, so it has none.
+	 * the top of a page there is nothing passing and it is not drawn, so it
+	 * never is on a page too short to scroll; it fades in once the page has
+	 * moved. The scroll is read by script, as for a room's name
+	 * (src/lib/ui/RoomShell.svelte). Home does not scroll, so it has none.
 	 */
 	.fade {
 		position: fixed;
@@ -1062,26 +1069,16 @@
 		height: calc(var(--bar-h) + 12px);
 		background: linear-gradient(to bottom, var(--bg-primary) var(--bar-h), transparent);
 		pointer-events: none;
+		opacity: 0;
+		transition: opacity var(--motion-quick) var(--ease-soft);
+	}
+
+	.fade[data-moved] {
+		opacity: 1;
 	}
 
 	.fade[data-home] {
 		display: none;
-	}
-
-	/* Not drawn until the page has been scrolled, and so never on a page too short to scroll. */
-	@supports (animation-timeline: scroll()) {
-		.fade {
-			opacity: 0;
-			animation: fade-in linear both;
-			animation-timeline: scroll(root);
-			animation-range: 0px 40px;
-		}
-	}
-
-	@keyframes fade-in {
-		to {
-			opacity: 1;
-		}
 	}
 
 	/* ─── The corner for getting about ─── */
@@ -1912,7 +1909,6 @@
 				transparent
 			);
 			opacity: 1;
-			animation: none;
 		}
 
 		.lead {
