@@ -11,7 +11,14 @@
 	import { count } from '#lib/data/text.ts';
 	import type { Author } from '#lib/data/types.ts';
 	import PeekButton from '#lib/directory/PeekButton.svelte';
-	import { changed, httpLink, isOpen, STATUS_WORDS, type Ask } from '#lib/rainshare/board.ts';
+	import {
+		changed,
+		httpLink,
+		isOpen,
+		sectionsOf,
+		STATUS_WORDS,
+		type Ask
+	} from '#lib/rainshare/board.ts';
 	import {
 		alarming,
 		askPage,
@@ -76,7 +83,7 @@
 	const status = $derived(space?.status ?? 'opening');
 	const asks = $derived(space?.asks ?? []);
 	const viewer = $derived(account.did);
-	const wanted = $derived(asks.filter(isOpen));
+	const sections = $derived(sectionsOf(asks));
 	const finished = $derived(asks.filter((ask) => !isOpen(ask)));
 	const isAdmin = $derived(!!group.standing?.roles.includes('admin'));
 	const groupName = $derived(group.face?.displayName ?? 'simcluster');
@@ -96,7 +103,7 @@
 
 	let compose = $state<ReturnType<typeof Compose>>();
 	let askForm = $state<ReturnType<typeof AskForm>>();
-	const forSite = $derived(wanted.filter((ask) => isForSite(ask.value.subject)));
+	const forSite = $derived(asks.filter((ask) => isOpen(ask) && isForSite(ask.value.subject)));
 
 	/** Open the form for a suggestion for the site: the sheet on a phone, the card beside the list otherwise. */
 	function suggest() {
@@ -695,23 +702,25 @@
 					<button class="btn" type="button" onclick={suggest}>Suggest something</button>
 				</div>
 
-				<section aria-labelledby="rs-wanted">
-					<h3 id="rs-wanted">Wanted ({wanted.length})</h3>
-					{#if wanted.length}
-						<ul class="list">
-							{#each wanted as ask, i (ask.id)}
-								<li class="card" animate:moved={{ i }} in:fresh={{ parted: true }}>
-									{@render entry(ask)}
-								</li>
-							{/each}
-						</ul>
-					{:else}
-						<p class="card empty">
-							Nothing wanted right now. Ask for something you’d like made, or for a hand with
-							something you’re stuck on.
-						</p>
-					{/if}
-				</section>
+				{#each sections as section (section.status)}
+					<section aria-labelledby="rs-list-{section.status}">
+						<h3 id="rs-list-{section.status}">{section.name} ({section.asks.length})</h3>
+						{#if section.asks.length}
+							<ul class="list">
+								{#each section.asks as ask, i (ask.id)}
+									<li class="card" animate:moved={{ i }} in:fresh={{ parted: true }}>
+										{@render entry(ask)}
+									</li>
+								{/each}
+							</ul>
+						{:else}
+							<p class="card empty">
+								Nothing wanted right now. Ask for something you’d like made, or for a hand with
+								something you’re stuck on.
+							</p>
+						{/if}
+					</section>
+				{/each}
 
 				{#if finished.length}
 					<details class="done">
