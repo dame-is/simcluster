@@ -326,6 +326,85 @@ describe('SharedRooms', () => {
 		rooms.close();
 	});
 
+	describe('a status', () => {
+		/** What the member's presence record says now, in their repo. */
+		const said = () =>
+			fake.state.repos.get(ME)?.records.get(`${COLLECTIONS.presence}/self`)?.record as
+				{ place: string; status?: unknown } | undefined;
+
+		it('goes with where the member is, and a change is said at once', async () => {
+			const rooms = await open();
+			rooms.show(true);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(said()?.status).toBeUndefined();
+			rooms.setStatus({ emoji: '🎧', text: 'Records', until: null });
+			await vi.advanceTimersByTimeAsync(0);
+			expect(presenceWrites()).toEqual(['put', 'put']);
+			expect(said()?.status).toEqual({ emoji: '🎧', text: 'Records' });
+			// The same again says nothing more.
+			rooms.setStatus({ emoji: '🎧', text: 'Records', until: null });
+			await vi.advanceTimersByTimeAsync(0);
+			expect(presenceWrites()).toEqual(['put', 'put']);
+			rooms.setStatus(null);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(said()?.status).toBeUndefined();
+			rooms.close();
+		});
+
+		it('shows on the member as the others read them', async () => {
+			const rooms = await open();
+			rooms.show(true);
+			rooms.setStatus({ emoji: '🌴', text: 'Away', until: Date.now() + 60_000 });
+			await vi.advanceTimersByTimeAsync(0);
+			expect(rooms.here.find((h) => h.did === ME)?.status?.text).toBe('Away');
+			rooms.close();
+		});
+
+		it('is said by the write already waiting, with where the member went', async () => {
+			let release = () => {};
+			const held = new Promise<void>((resolve) => (release = resolve));
+			const rooms = await open({ mayShow: () => held.then(() => true) });
+			rooms.show(true);
+			rooms.setStatus({ emoji: '🍵', text: 'Tea', until: null });
+			rooms.go('forum');
+			await vi.advanceTimersByTimeAsync(2500);
+			release();
+			await vi.advanceTimersByTimeAsync(0);
+			expect(presenceWrites()).toEqual(['put']);
+			expect(said()).toMatchObject({ place: 'forum', status: { emoji: '🍵', text: 'Tea' } });
+			rooms.close();
+		});
+
+		it('says nothing while the member is hidden', async () => {
+			const rooms = await open();
+			rooms.show(false);
+			rooms.setStatus({ emoji: '🍵', text: 'Tea', until: null });
+			await vi.advanceTimersByTimeAsync(200_000);
+			expect(presenceWrites()).toEqual([]);
+			rooms.close();
+		});
+
+		it('keeps saying where the member is when asking whether it may fails once', async () => {
+			let fail = true;
+			const rooms = await open({
+				mayShow: async () => {
+					if (fail) {
+						fail = false;
+						throw new Error('settings down');
+					}
+					return true;
+				}
+			});
+			rooms.show(true);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(presenceWrites()).toEqual([]);
+			rooms.setStatus({ emoji: '🍵', text: 'Tea', until: null });
+			await vi.advanceTimersByTimeAsync(0);
+			expect(presenceWrites()).toEqual(['put']);
+			rooms.close();
+		});
+	});
+
 	it('finds who is around before their repos have been pulled whole', async () => {
 		seed(ADA, make.presence('chat', Date.now() - 30_000));
 		seed(ADA, make.message('from ada', Date.now() - 20_000));

@@ -6,7 +6,7 @@
 	import { client } from '#lib/clients/client.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { roomFacts } from '#lib/data/facts.ts';
-	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
+	import { presence, type Person } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { subColor, subroomsOf, type Room } from '#lib/rooms.ts';
 	import {
@@ -20,6 +20,7 @@
 	} from '#lib/site.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import Lock from '#lib/ui/Lock.svelte';
+	import PersonName from '#lib/ui/PersonName.svelte';
 	import Roll from '#lib/ui/Roll.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
 	import Wip from '#lib/ui/Wip.svelte';
@@ -85,8 +86,8 @@
 {#snippet row(p: Person)}
 	<li>
 		<button class="row" type="button" onclick={() => onperson(p)}>
-			<Disc person={p} size={26} />
-			<span class="row-name">{nameOf(p)}</span>
+			<Disc person={p} size={26} badge={false} />
+			<PersonName person={p} />
 			{#if p.you}<span class="pill">{p.hidden ? 'you, hidden' : 'you'}</span>{/if}
 		</button>
 	</li>

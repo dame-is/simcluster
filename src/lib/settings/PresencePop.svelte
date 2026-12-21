@@ -4,8 +4,8 @@
 
 	/**
 	 * Something of yours in a list of who is here (your disc, your row) made
-	 * into a button, which opens who sees where you are under it
-	 * (./PresenceChoice.svelte). It unrolls downward out of the button, kept
+	 * into a button, which opens your status and who sees where you are
+	 * under it (./PresenceChoice.svelte). It unrolls downward out of the button, kept
 	 * inside the window, and a press outside it or Escape puts it away.
 	 */
 	let { children, class: kind = '' }: { children: Snippet; class?: string } = $props();
@@ -31,14 +31,13 @@
 	class="you {kind}"
 	type="button"
 	popovertarget="{id}-pop"
-	aria-label="Who sees where you are"
+	aria-label="Your status, and who sees where you are"
 	bind:this={button}
 >
 	{@render children()}
 </button>
 
 <div id="{id}-pop" class="pop" popover bind:this={pop} onbeforetoggle={place}>
-	<p class="pop-title">Who sees where you are</p>
 	<PresenceChoice />
 </div>
 
@@ -75,10 +74,6 @@
 		display: grid;
 		gap: 12px;
 		animation: presence-open var(--motion-panel) var(--ease-soft);
-	}
-
-	.pop-title {
-		font-weight: 700;
 	}
 
 	@keyframes presence-open {

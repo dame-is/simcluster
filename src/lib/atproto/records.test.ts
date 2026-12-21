@@ -512,7 +512,56 @@ describe('presenceOf', () => {
 	it('lists who has said lately where they are', () => {
 		const recent = rec(ADA, make.presence('chat', NOW - 30_000));
 		const old = rec(BO, make.presence('forum', NOW - PRESENCE_WINDOW - 1));
-		expect(presenceOf([recent, old], NOW)).toEqual([{ did: ADA, place: 'chat', at: NOW - 30_000 }]);
+		expect(presenceOf([recent, old], NOW)).toEqual([
+			{ did: ADA, place: 'chat', at: NOW - 30_000, status: null }
+		]);
+	});
+
+	it('carries a status, and drops it once its time is up', () => {
+		const status = { emoji: '🎧', text: 'Listening to records', until: NOW + 60_000 };
+		const write = make.presence('listening', NOW - 30_000, status);
+		expect(write?.record.status).toEqual({
+			emoji: '🎧',
+			text: 'Listening to records',
+			until: iso(NOW + 60_000)
+		});
+		expect(presenceOf([rec(ADA, write)], NOW)[0].status).toEqual(status);
+		expect(presenceOf([rec(ADA, write)], NOW + 60_000)[0]).toMatchObject({
+			place: 'listening',
+			status: null
+		});
+	});
+
+	it('writes no status once its time is up, and none for good without a time', () => {
+		const gone = { emoji: '🎧', text: 'Out', until: NOW };
+		expect(make.presence('chat', NOW, gone)?.record.status).toBeUndefined();
+		const always = { emoji: '🌴', text: '', until: null };
+		expect(make.presence('chat', NOW, always)?.record.status).toEqual({ emoji: '🌴' });
+	});
+
+	it('still shows someone whose status is not one', () => {
+		const bad: Rec = {
+			...rec(ADA, make.presence('chat', NOW)),
+			value: {
+				$type: COLLECTIONS.presence,
+				place: 'chat',
+				status: { emoji: 'not an emoji at all', text: 'x'.repeat(200) },
+				updatedAt: iso(NOW)
+			}
+		};
+		const odd: Rec = {
+			...rec(BO, make.presence('forum', NOW)),
+			value: {
+				$type: COLLECTIONS.presence,
+				place: 'forum',
+				status: { emoji: 'a' },
+				updatedAt: iso(NOW)
+			}
+		};
+		expect(presenceOf([bad, odd], NOW)).toEqual([
+			{ did: ADA, place: 'chat', at: NOW, status: null },
+			{ did: BO, place: 'forum', at: NOW, status: null }
+		]);
 	});
 
 	it('ignores places that are not on the floor, and clocks far ahead', () => {

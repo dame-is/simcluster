@@ -170,3 +170,26 @@ describe('hiding for a while', () => {
 		expect(hiddenAt(undefined, null, NOW)).toBe(false);
 	});
 });
+
+describe('a status', () => {
+	const UNTIL = '2026-12-20T13:00:00.000Z';
+
+	it('is read when it is one, and not otherwise', () => {
+		expect(prefsOf({ status: { emoji: '🎧', text: ' Records ', until: UNTIL } })).toEqual({
+			status: { emoji: '🎧', text: 'Records', until: UNTIL }
+		});
+		expect(prefsOf({ status: { emoji: '🌴' } })).toEqual({ status: { emoji: '🌴' } });
+		expect(prefsOf({ status: { text: 'no emoji' } })).toEqual({});
+		expect(prefsOf({ status: { emoji: '🎧', text: 'x'.repeat(61) } })).toEqual({});
+	});
+
+	it('is set over what was there, and taken out when it is set to null', () => {
+		const status = { emoji: '🎧', text: 'Records' };
+		const record = recordOf({ $type: PREFERENCES, theme: 'dark' }, { status }, NOW);
+		expect(record).toMatchObject({ theme: 'dark', status });
+		const cleared = recordOf(record, { status: null }, NOW);
+		expect('status' in cleared).toBe(false);
+		expect(cleared.theme).toBe('dark');
+		expect(isEmpty({ status: null })).toBe(false);
+	});
+});

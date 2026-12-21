@@ -6,16 +6,18 @@
 	import { isClient } from '#lib/clients/clients.ts';
 	import { declaration } from '#lib/clients/declaration.svelte.ts';
 	import { declares, describeEntry, splits } from '#lib/clients/declaration.ts';
+	import { STATUS_MAX } from '#lib/data/status.ts';
 	import { CORNER_MODES, corner } from '#lib/floor/corner.svelte.ts';
 	import PresenceChoice from '#lib/settings/PresenceChoice.svelte';
 	import { settings } from '#lib/settings/settings.svelte.ts';
+	import StatusChoice from '#lib/settings/StatusChoice.svelte';
 	import { SITE_NAME } from '#lib/site.ts';
 	import Appearance from '#lib/ui/Appearance.svelte';
 	import { thumb } from '#lib/ui/motion.ts';
 
 	/**
-	 * Everything a person can choose on the site, in one place: whether other
-	 * members see where they are, the minimap in the corner, how the site
+	 * Everything a person can choose on the site, in one place: their status,
+	 * whether other members see where they are, the minimap in the corner, how the site
 	 * looks, and where Bluesky links open. And where all of that is kept: in
 	 * this browser, and, once they sign in, in a private space in their own
 	 * account, so that every device they sign in on shares it
@@ -57,11 +59,33 @@
 		</p>
 	</section>
 
+	<section class="card" aria-labelledby="status-title">
+		<h2 id="status-title">Your status</h2>
+		{#if member}
+			<div class="presence">
+				<StatusChoice named={false} />
+			</div>
+			<p>
+				An emoji and a few words, up to {STATUS_MAX} characters, that other members see beside your name
+				and your disc while you have the site open. Set it for a while or until you clear it. It is kept
+				in your account, so every device you sign in on shows the same one.
+			</p>
+			<p class="small muted">
+				It travels with where you are, so while you hide where you are, nobody sees it.
+			</p>
+		{:else}
+			<p>
+				Members can show an emoji and a few words beside their name while they’re around. Once
+				you’re a member, this is where you set yours.
+			</p>
+		{/if}
+	</section>
+
 	<section class="card" aria-labelledby="presence-title">
 		<h2 id="presence-title">Who sees where you are</h2>
 		{#if member}
 			<div class="presence">
-				<PresenceChoice />
+				<PresenceChoice status={false} />
 			</div>
 			{#if !settings.known}
 				<!-- The choice itself says it is still reading. -->

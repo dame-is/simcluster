@@ -19,6 +19,11 @@
  * account, the rooms are told nothing, and say nothing about where this
  * person is (`known`). Hidden can be for a while (`presenceUntil`), after
  * which they are shown again without anyone pressing anything.
+ *
+ * A status (src/lib/data/status.ts) is kept in the account only, not in the
+ * browser: the account is where it is cleared, and a copy left in a browser
+ * would bring back one cleared elsewhere. The rooms copy it into the
+ * presence record, so it shows only where the person does.
  */
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';
@@ -26,6 +31,7 @@ import type { SettingsSpace } from '#lib/atproto/settings-space.ts';
 import { spaceFailure } from '#lib/atproto/xrpc.ts';
 import { client } from '#lib/clients/client.svelte.ts';
 import { clock } from '#lib/data/clock.svelte.ts';
+import { liveAt, statusOf, statusRecord, type Status } from '#lib/data/status.ts';
 import { seen } from '#lib/notifications/seen.svelte.ts';
 import { theme } from '#lib/theme.svelte.ts';
 import {
@@ -89,6 +95,8 @@ class Settings {
 	presence = $state<Presence>('shown');
 	/** With `presence` hidden, when that runs out: null for hidden until they choose otherwise. */
 	presenceUntil = $state<number | null>(null);
+	/** The status this person set, even once its time is up: `liveStatus` says whether it stands now. */
+	status = $state.raw<Status | null>(null);
 	/** Whether `presence` is known for the account signed in: false while it is still being found out. */
 	known = $state(true);
 	/** Where the choices are kept, and how that is going. */
@@ -132,6 +140,16 @@ class Settings {
 		this.set({ presence: 'shown', presenceUntil: null });
 	}
 
+	/** This person's status, while it stands. It turns null by itself when the time it was set for is up. */
+	get liveStatus(): Status | null {
+		return liveAt(this.status, clock.now);
+	}
+
+	/** Set a status, or, given null, clear it. */
+	setStatus(status: Status | null) {
+		this.set({ status: status ? statusRecord(status) : null });
+	}
+
 	/** Whether the choices are in the person's account, rather than only in this browser. */
 	get inAccount(): boolean {
 		return this.sync === 'synced' || this.sync === 'saving';
@@ -161,6 +179,7 @@ class Settings {
 		this.#first = true;
 		this.#writes++;
 		seen.use(session?.did ?? null);
+		this.status = null;
 		if (!session) {
 			this.presence = 'shown';
 			this.presenceUntil = null;
@@ -226,8 +245,13 @@ class Settings {
 				// What was changed here and not yet saved wins over what was read. The
 				// account not naming an app means none is picked (another device may
 				// have taken the pick away), so that is put here too, and the same for
-				// a time to be hidden until.
-				this.#apply(merge({ blueskyClient: null, presenceUntil: null, ...theirs }, this.#pending));
+				// a time to be hidden until, and a status.
+				this.#apply(
+					merge(
+						{ blueskyClient: null, presenceUntil: null, status: null, ...theirs },
+						this.#pending
+					)
+				);
 			}
 			this.known = true;
 			if (!this.#saving) this.sync = 'synced';
@@ -270,6 +294,7 @@ class Settings {
 			else client.choose(prefs.blueskyClient);
 		}
 		if (prefs.notificationsSeen) seen.advance(Date.parse(prefs.notificationsSeen));
+		if (prefs.status !== undefined) this.status = prefs.status ? statusOf(prefs.status) : null;
 		if (prefs.presence || prefs.presenceUntil !== undefined) {
 			if (prefs.presence) this.presence = prefs.presence;
 			if (prefs.presenceUntil !== undefined) {

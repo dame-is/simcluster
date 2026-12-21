@@ -35,6 +35,7 @@ import * as net from '#lib/lexicons/net.ts';
 import { BOARD, INKS, NOTE_COLORS, placeNote, WIDTHS } from '#lib/board/board.ts';
 import { safeUrl } from '#lib/data/text.ts';
 import { toEmoji, type Reaction, type ReactionOn } from '#lib/talk/reactions.ts';
+import { liveAt, statusOf, statusRecord, type Status } from '#lib/data/status.ts';
 import type {
 	Answer,
 	Author,
@@ -557,20 +558,41 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 	};
 }
 
-export type Here = { did: string; place: (typeof PLACES)[number]; at: number };
+export type Here = {
+	did: string;
+	place: (typeof PLACES)[number];
+	at: number;
+	/** What they say they are up to, while it stands (src/lib/data/status.ts). */
+	status: Status | null;
+};
 
-/** Who has said lately where they are, and where. */
+/**
+ * A presence record, checked. One whose status does not fit the lexicon
+ * (written by some other app, say) is read without it, so a bad status
+ * never hides where someone is.
+ */
+function checkPresence(raw: Rec) {
+	const valid = check(raw);
+	if (valid?.kind === 'presence') return valid.value;
+	if (valid || !raw.value || typeof raw.value !== 'object' || !('status' in raw.value)) return null;
+	const { status: _, ...rest } = raw.value as Record<string, unknown>;
+	const bare = check({ ...raw, value: rest });
+	return bare?.kind === 'presence' ? bare.value : null;
+}
+
+/** Who has said lately where they are, where, and what they are up to if they said. */
 export function presenceOf(recs: Iterable<Rec>, now = Date.now()): Here[] {
 	const out: Here[] = [];
 	for (const raw of recs) {
 		if (raw.collection !== COLLECTIONS.presence || raw.rkey !== 'self') continue;
-		const valid = check(raw);
-		if (!valid || valid.kind !== 'presence') continue;
-		const place = PLACES.find((p) => p === valid.value.place);
-		const at = Date.parse(valid.value.updatedAt);
+		const value = checkPresence(raw);
+		if (!value) continue;
+		const place = PLACES.find((p) => p === value.place);
+		const at = Date.parse(value.updatedAt);
 		// A clock a minute fast is let off; further ahead than that is not believed.
 		if (!place || !Number.isFinite(at) || at > now + 60_000 || now - at > PRESENCE_WINDOW) continue;
-		out.push({ did: raw.repo, place, at: Math.min(at, now) });
+		const status = liveAt(statusOf(value.status), now);
+		out.push({ did: raw.repo, place, at: Math.min(at, now), status });
 	}
 	return out;
 }
@@ -807,12 +829,16 @@ export const make = {
 			: null;
 	},
 
-	presence: (place: string, now = Date.now()) =>
-		fit(COLLECTIONS.presence, 'self', {
+	/** Where this member is, and their status while it stands. */
+	presence: (place: string, now = Date.now(), status: Status | null = null) => {
+		const live = liveAt(status, now);
+		return fit(COLLECTIONS.presence, 'self', {
 			$type: COLLECTIONS.presence,
 			place,
+			...(live ? { status: statusRecord(live) } : {}),
 			updatedAt: stamp(now)
-		}),
+		});
+	},
 
 	/** Strokes on the whiteboard, as one record. An eraser's stroke is written without a colour. */
 	drawing: (strokes: readonly Stroke[], now = Date.now()) =>

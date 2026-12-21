@@ -10,12 +10,17 @@
  * A member can hide where they are (src/lib/settings): then their tabs write
  * no record and take back the one there was, so the others do not see
  * them at all. They still see themselves, marked as hidden.
+ *
+ * A member's status, an emoji and a few words (src/lib/data/status.ts),
+ * rides in the same record, so it is seen wherever they are, and hidden
+ * with them.
  */
 
 import { faceFor } from '#lib/atproto/faces.svelte.ts';
 import { nameOf as accountName } from '#lib/atproto/names.svelte.ts';
 import { settings } from '#lib/settings/settings.svelte.ts';
 import type { RoomId } from '#lib/rooms.ts';
+import type { Status } from './status.ts';
 import { store } from './store.svelte.ts';
 import { inkFor } from './text.ts';
 
@@ -35,6 +40,8 @@ export type Person = {
 	you: boolean;
 	/** Set for you when you have hidden where you are: only you see your disc. */
 	hidden?: boolean;
+	/** What they say they are up to, while it stands. */
+	status: Status | null;
 };
 
 class Presence {
@@ -72,7 +79,8 @@ class Presence {
 				place: this.place,
 				ink: inkFor(me.id),
 				you: true,
-				hidden: settings.hidden
+				hidden: settings.hidden,
+				status: settings.liveStatus
 			}
 		];
 		for (const here of store.shared?.here ?? []) {
@@ -85,7 +93,8 @@ class Presence {
 				avatar: faceFor(here.did)?.avatar,
 				place: here.place,
 				ink: inkFor(here.did),
-				you: false
+				you: false,
+				status: here.status
 			});
 		}
 		return out;
