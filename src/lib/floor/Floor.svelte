@@ -12,7 +12,7 @@
 	} from 'd3';
 	import { access, locked } from '#lib/atproto/access.svelte.ts';
 	import { presence, type Person } from '#lib/data/presence.svelte.ts';
-	import { following } from '#lib/news/follow.svelte.ts';
+	import { watching } from '#lib/news/watch.svelte.ts';
 	import { news } from '#lib/news/news.svelte.ts';
 	import { guide } from '#lib/tour/guide.svelte.ts';
 	import {
@@ -102,7 +102,7 @@
 	 * way to go and brings the room into view when pressed (src/lib/news/,
 	 * Pulls.svelte). The member chooses which rooms do that, which only say
 	 * how many, and which say nothing, and can turn the pulls off
-	 * (src/lib/news/follow.ts, src/routes/settings/rooms).
+	 * (src/lib/news/watch.ts, src/routes/settings/rooms).
 	 *
 	 * While a member has the tour out, the rooms they have gone into are
 	 * ticked, and the one it suggests next is tagged (src/lib/tour/).
@@ -207,10 +207,10 @@
 	const outside = $derived(now.kind !== 'member');
 	/** How many new things each room holds for a member, since they last looked in it. A muted room holds none. */
 	const counts = $derived(news.byRoom);
-	/** The rooms Home points the way to when they are off the screen: those with something new, that the member follows. */
+	/** The rooms Home points the way to when they are off the screen: those with something new, that the member watches. */
 	const newsy = $derived(
 		ROOMS.filter(
-			(room) => (counts[room.id] ?? 0) > 0 && !locked(room) && following.pullsTo(room.id)
+			(room) => (counts[room.id] ?? 0) > 0 && !locked(room) && watching.pullsTo(room.id)
 		).map((room) => ({
 			room,
 			count: counts[room.id]!

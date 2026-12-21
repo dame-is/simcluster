@@ -64,7 +64,7 @@
 					"roomNews": {
 						"type": "ref",
 						"ref": "#roomNews",
-						"description": "Which rooms this person follows, counts only or has muted, and whether the site's Home points the way to rooms with something new in them. Missing: every room is followed, and the pulls are on."
+						"description": "Which rooms this person watches, counts only or has muted, and whether the site's Home points the way to rooms with something new in them. Missing: every room is watched, and the pulls are on."
 					},
 					"tour": {
 						"type": "ref",
@@ -105,12 +105,12 @@
 			"properties": {
 				"pulls": {
 					"type": "boolean",
-					"description": "False: Home draws no chip at the window's edge pointing the way to a room with something new in it whose tile is off the screen. Missing: it does, for every followed room."
+					"description": "False: Home draws no chip at the window's edge pointing the way to a room with something new in it whose tile is off the screen. Missing: it does, for every watched room."
 				},
 				"rooms": {
 					"type": "array",
 					"maxLength": 64,
-					"description": "The rooms this person does not follow, one entry each. A room left out is followed.",
+					"description": "The rooms this person does not watch, one entry each. A room left out is watched.",
 					"items": {
 						"type": "ref",
 						"ref": "#roomNewsMode"
@@ -140,8 +140,8 @@
 				"mode": {
 					"type": "string",
 					"maxLength": 32,
-					"knownValues": ["follow", "count", "mute"],
-					"description": "follow: the room says how many new things it holds, and Home points the way to it while it is off the screen. count: it says how many, and Home does not point the way. mute: it says nothing is new in it."
+					"knownValues": ["watch", "count", "mute"],
+					"description": "watch: the room says how many new things it holds, and Home points the way to it while it is off the screen. count: it says how many, and Home does not point the way. mute: it says nothing is new in it."
 				}
 			}
 		},

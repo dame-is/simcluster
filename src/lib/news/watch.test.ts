@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-	FOLLOW_ALL,
+	WATCH_ALL,
 	heard,
 	modeIn,
 	NEW_IN,
@@ -8,17 +8,17 @@ import {
 	pullsTo,
 	readRoomNews,
 	roomNewsOf,
-	notFollowed,
+	notWatched,
 	sameNews,
 	withMode,
 	withPulls
-} from './follow.ts';
+} from './watch.ts';
 import { NEWSY } from './news.ts';
 
-describe('which rooms are followed', () => {
-	it('follows every room, with the pulls on, until something is chosen', () => {
-		for (const news of [null, undefined, FOLLOW_ALL]) {
-			expect(modeIn(news, 'chat')).toBe('follow');
+describe('which rooms are watched', () => {
+	it('watches every room, with the pulls on, until something is chosen', () => {
+		for (const news of [null, undefined, WATCH_ALL]) {
+			expect(modeIn(news, 'chat')).toBe('watch');
 			expect(pullsOn(news)).toBe(true);
 			expect(pullsTo(news, 'arcade')).toBe(true);
 		}
@@ -28,7 +28,7 @@ describe('which rooms are followed', () => {
 		for (const room of NEWSY) expect(NEW_IN[room]).toBeTruthy();
 	});
 
-	it('points the way only to a followed room, and to none with the pulls off', () => {
+	it('points the way only to a watched room, and to none with the pulls off', () => {
 		let news = withMode(null, 'arcade', 'count');
 		news = withMode(news, 'lab', 'mute');
 		expect(pullsTo(news, 'chat')).toBe(true);
@@ -51,8 +51,8 @@ describe('which rooms are followed', () => {
 				{ room: 'whiteboard', mode: 'count' }
 			]
 		});
-		// Following a room again takes it out.
-		expect(withMode(news, 'arcade', 'follow')).toEqual({
+		// Watching a room again takes it out.
+		expect(withMode(news, 'arcade', 'watch')).toEqual({
 			rooms: [{ room: 'whiteboard', mode: 'count' }]
 		});
 		// Pulls on is the default, so it is not written.
@@ -77,17 +77,17 @@ describe('which rooms are followed', () => {
 				{ room: 'polls', mode: 'mute' as const }
 			]
 		};
-		const ids = ({ count, mute }: ReturnType<typeof notFollowed>) => ({
+		const ids = ({ count, mute }: ReturnType<typeof notWatched>) => ({
 			count: count.map((room) => room.id),
 			mute: mute.map((room) => room.id)
 		});
 		// In the order the site lists the rooms.
-		expect(ids(notFollowed(news))).toEqual({ count: ['lab'], mute: ['arcade', 'polls'] });
-		expect(ids(notFollowed(null))).toEqual({ count: [], mute: [] });
+		expect(ids(notWatched(news))).toEqual({ count: ['lab'], mute: ['arcade', 'polls'] });
+		expect(ids(notWatched(null))).toEqual({ count: [], mute: [] });
 	});
 
-	it('tells two sets of choices apart, and nothing chosen from following every room', () => {
-		expect(sameNews(null, FOLLOW_ALL)).toBe(true);
+	it('tells two sets of choices apart, and nothing chosen from watching every room', () => {
+		expect(sameNews(null, WATCH_ALL)).toBe(true);
 		expect(sameNews(withMode(null, 'lab', 'mute'), withMode(null, 'lab', 'mute'))).toBe(true);
 		expect(sameNews(withMode(null, 'lab', 'mute'), withMode(null, 'lab', 'count'))).toBe(false);
 		expect(sameNews(withPulls(null, false), null)).toBe(false);
@@ -111,7 +111,7 @@ describe('the choices as a record holds them', () => {
 				{ room: 'lab', mode: 'mute' }
 			]
 		});
-		// Chosen, and every room followed: still a choice, so the account's wins over a browser's.
+		// Chosen, and every room watched: still a choice, so the account's wins over a browser's.
 		expect(roomNewsOf({ rooms: [] })).toEqual({ rooms: [] });
 		expect(roomNewsOf({})).toEqual({ rooms: [] });
 	});
@@ -120,7 +120,7 @@ describe('the choices as a record holds them', () => {
 		expect(roomNewsOf({ rooms: [{ room: 'cellar', mode: 'mute' }] })).toEqual({
 			rooms: [{ room: 'cellar', mode: 'mute' }]
 		});
-		expect(modeIn({ rooms: [{ room: 'cellar', mode: 'mute' }] }, 'chat')).toBe('follow');
+		expect(modeIn({ rooms: [{ room: 'cellar', mode: 'mute' }] }, 'chat')).toBe('watch');
 	});
 
 	it('reads what it does not know as not chosen', () => {
@@ -133,7 +133,7 @@ describe('the choices as a record holds them', () => {
 					{ room: 'forum' },
 					'lab',
 					null,
-					{ room: 'polls', mode: 'follow' }
+					{ room: 'polls', mode: 'watch' }
 				]
 			})
 		).toEqual({ rooms: [] });

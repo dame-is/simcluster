@@ -634,7 +634,7 @@ As of December 2026 the lexicon is only on the `testing` branch of [atpota-to/at
 
 - **Your status**, for members: an emoji and up to 60 characters, for a while or until cleared ([above](#statuses)).
 - **Who sees where you are**, for members: shown, or hidden for an hour, a day, a week or always ([above](#hiding-where-you-are)). It can't be changed until the tab knows the current choice. Someone who isn't a member is told what it will do once they are.
-- **Rooms**, for members: which rooms they follow, count only or have muted, and whether Home's pulls are on, in a line, with a button to the Rooms page, `/settings/rooms`, where they choose ([below](#which-rooms-say-whats-new)).
+- **Rooms**, for members: which rooms they watch, count only or have muted, and whether Home's pulls are on, in a line, with a button to the Rooms page, `/settings/rooms`, where they choose ([below](#which-rooms-say-whats-new)).
 - **Tour**, for members: whether the tour is out, and how far round it they are ([below](#the-tour)).
 - **Appearance**: system, light or dark, and the palette, with the same controls as the Appearance button among the site's tools.
 - **Bluesky links**: the app they open in, with the same list as elsewhere, plus "Ask each time" and, when they have one, their Aturi declaration. Signed in, it also shows what that declaration says, with a button to publish the app picked here ([The Aturi declaration](#the-aturi-declaration)).
@@ -656,7 +656,7 @@ Signed in, also in a personal space in the person's own account, `at:space/<thei
 | `blueskyClient`     | the id of the app Bluesky links open in, from Aturi's catalog, or `ask`                                 |
 | `notificationsSeen` | how far the notifications have been read ([docs/notifications.md](notifications.md#what-has-been-read)) |
 | `roomsLooked`       | when each room was last looked at, and when keeping track began ([below](#what-is-new-in-each-room))    |
-| `roomNews`          | which rooms aren't followed, and whether Home's pulls are off ([below](#which-rooms-say-whats-new))     |
+| `roomNews`          | which rooms aren't watched, and whether Home's pulls are off ([below](#which-rooms-say-whats-new))      |
 | `tour`              | how far round the tour they are, and whether it is out ([below](#the-tour))                             |
 | `updatedAt`         | when it was last written                                                                                |
 
@@ -705,9 +705,9 @@ The lexicon is `#roomsLooked` and `#roomLook` in `lexicons/net/simcluster/prefer
 
 ### Which rooms say what's new
 
-A member chooses, room by room, how much each room that can have something new says about it, on the Rooms page (`/settings/rooms`, `src/lib/news/follow.ts`):
+A member chooses, room by room, how much each room that can have something new says about it, on the Rooms page (`/settings/rooms`, `src/lib/news/watch.ts`):
 
-- **Follow**: the tag on its tile, the line in its card and the count on the map of the rooms, and while its tag is off the screen, a pull at the edge of Home. Every room is followed until the member chooses otherwise.
+- **Watch**: the tag on its tile, the line in its card and the count on the map of the rooms, and while its tag is off the screen, a pull at the edge of Home. Every room is watched until the member chooses otherwise.
 - **Count only**: the same, without the pull.
 - **Mute**: nothing. It is left out of the counts altogether (`news.byRoom`), so the folded minimap's total leaves it out too. It is still marked looked at while it is open, so unmuting it counts only what came in since it was last looked in.
 
@@ -725,7 +725,7 @@ Over all of them, the pulls can be turned off, which leaves the counts as they a
 
 It is a choice, like the theme, so the last one made wins, whole, and a save sends all of it. It is also kept in the browser for each account (`simcluster:room-news:<DID>` in `localStorage`), so a reload knows it before the account is read, and the first read of a visit adds it to an account that has none. Starting again writes `{ "rooms": [] }` rather than taking the field away, so a browser that still has the old choices doesn't add them back on its next first read. A room this copy of the site doesn't know is kept as it is; a `mode` it doesn't know reads as followed, and is dropped the next time this copy writes.
 
-The lexicon is `#roomNews` and `#roomNewsMode` in `lexicons/net/simcluster/preferences.json`. Tests are in `src/lib/news/follow.test.ts`, `src/lib/settings/prefs.test.ts` and `src/lib/settings/settings.test.ts`. The page and Home's pulls were looked at in Chromium with a member and their rooms stood in for, in a wide window and as an iPhone 13; not yet with a real account or a real settings space.
+The lexicon is `#roomNews` and `#roomNewsMode` in `lexicons/net/simcluster/preferences.json`. Tests are in `src/lib/news/watch.test.ts`, `src/lib/settings/prefs.test.ts` and `src/lib/settings/settings.test.ts`. The page and Home's pulls were looked at in Chromium with a member and their rooms stood in for, in a wide window and as an iPhone 13; not yet with a real account or a real settings space.
 
 ### The tour
 

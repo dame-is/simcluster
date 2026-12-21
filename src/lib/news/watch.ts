@@ -3,10 +3,10 @@
  * (./news.ts), as they choose on the settings page for the rooms
  * (src/routes/settings/rooms):
  *
- *   follow  its tile on Home says how many new things it holds, and so do
+ *   watch  its tile on Home says how many new things it holds, and so do
  *           its card and the map of the rooms; and while its tile is off the
  *           screen, a pull at the edge of Home points the way to it
- *           (src/lib/floor/Pulls.svelte). Every room is followed until the
+ *           (src/lib/floor/Pulls.svelte). Every room is watched until the
  *           member chooses otherwise.
  *   count   the count, without the pull.
  *   mute    nothing: the room says nothing is new in it. It is still marked
@@ -19,7 +19,7 @@
  * with their other settings (`roomNews` in net.simcluster.preferences,
  * src/lib/settings), so every device they sign in on agrees. It is a choice,
  * not progress, so whichever was made last wins. Only what differs from the
- * site's default is written: a room left out is followed, and pulls left
+ * site's default is written: a room left out is watched, and pulls left
  * out are on.
  *
  * Pure, so it can be tested without a browser.
@@ -28,10 +28,10 @@
 import { ROOMS, type Room, type RoomId } from '#lib/rooms.ts';
 import type { News } from './news.ts';
 
-export type NewsMode = 'follow' | 'count' | 'mute';
+export type NewsMode = 'watch' | 'count' | 'mute';
 
 export const NEWS_MODES: readonly { id: NewsMode; name: string }[] = [
-	{ id: 'follow', name: 'Follow' },
+	{ id: 'watch', name: 'Watch' },
 	{ id: 'count', name: 'Count only' },
 	{ id: 'mute', name: 'Mute' }
 ];
@@ -50,17 +50,17 @@ export const NEW_IN: Partial<Record<RoomId, string>> = {
 
 /**
  * The choices, as the record keeps them. `rooms` names only the rooms that
- * are not followed, one entry each, in order of name. A room this copy of
+ * are not watched, one entry each, in order of name. A room this copy of
  * the site does not know (one a newer copy added) is kept as it is, so
  * writing from here never takes away a choice made there.
  */
 export type RoomNews = {
 	pulls?: false;
-	rooms: { room: string; mode: Exclude<NewsMode, 'follow'> }[];
+	rooms: { room: string; mode: Exclude<NewsMode, 'watch'> }[];
 };
 
-/** Nothing chosen: every room followed, and the pulls on. */
-export const FOLLOW_ALL: RoomNews = { rooms: [] };
+/** Nothing chosen: every room watched, and the pulls on. */
+export const WATCH_ALL: RoomNews = { rooms: [] };
 
 /** How many rooms a record may name, which is more than there will ever be. */
 const MOST_ROOMS = 64;
@@ -69,12 +69,12 @@ const isMode = (v: unknown): v is NewsMode => NEWS_MODES.some((mode) => mode.id 
 const isRoomName = (v: unknown): v is string =>
 	typeof v === 'string' && /^[a-z0-9-]{1,64}$/.test(v);
 
-/** One entry for each room that is not followed, the first where one is named twice, in order of name. */
+/** One entry for each room that is not watched, the first where one is named twice, in order of name. */
 function tidy(entries: Iterable<{ room: string; mode: NewsMode }>): RoomNews['rooms'] {
 	const first = new Map<string, NewsMode>();
 	for (const { room, mode } of entries) if (!first.has(room)) first.set(room, mode);
 	return [...first]
-		.filter((entry): entry is [string, Exclude<NewsMode, 'follow'>] => entry[1] !== 'follow')
+		.filter((entry): entry is [string, Exclude<NewsMode, 'watch'>] => entry[1] !== 'watch')
 		.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
 		.slice(0, MOST_ROOMS)
 		.map(([room, mode]) => ({ room, mode }));
@@ -108,9 +108,9 @@ export function readRoomNews(raw: string | null): RoomNews | null {
 	}
 }
 
-/** How a room says it has something new: followed unless chosen otherwise. */
+/** How a room says it has something new: watched unless chosen otherwise. */
 export function modeIn(news: RoomNews | null | undefined, room: RoomId): NewsMode {
-	return news?.rooms.find((entry) => entry.room === room)?.mode ?? 'follow';
+	return news?.rooms.find((entry) => entry.room === room)?.mode ?? 'watch';
 }
 
 /** Whether Home draws its pulls at all. */
@@ -118,7 +118,7 @@ export const pullsOn = (news: RoomNews | null | undefined): boolean => news?.pul
 
 /** Whether Home points the way to a room when it has something new and is off the screen. */
 export const pullsTo = (news: RoomNews | null | undefined, room: RoomId): boolean =>
-	pullsOn(news) && modeIn(news, room) === 'follow';
+	pullsOn(news) && modeIn(news, room) === 'watch';
 
 /** The choices with one room's changed. */
 export function withMode(news: RoomNews | null, room: RoomId, mode: NewsMode): RoomNews {
@@ -135,14 +135,14 @@ export function withPulls(news: RoomNews | null, on: boolean): RoomNews {
 
 /** Whether two sets of choices say the same. */
 export const sameNews = (a: RoomNews | null, b: RoomNews | null): boolean =>
-	JSON.stringify(a ?? FOLLOW_ALL) === JSON.stringify(b ?? FOLLOW_ALL);
+	JSON.stringify(a ?? WATCH_ALL) === JSON.stringify(b ?? WATCH_ALL);
 
 /** The rooms this copy knows that are counted only, and those muted, in the order the site lists them. */
-export function notFollowed(news: RoomNews | null | undefined): { count: Room[]; mute: Room[] } {
+export function notWatched(news: RoomNews | null | undefined): { count: Room[]; mute: Room[] } {
 	const out: { count: Room[]; mute: Room[] } = { count: [], mute: [] };
 	for (const room of ROOMS) {
 		const mode = modeIn(news, room.id);
-		if (mode !== 'follow') out[mode].push(room);
+		if (mode !== 'watch') out[mode].push(room);
 	}
 	return out;
 }

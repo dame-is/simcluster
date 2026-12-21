@@ -11,8 +11,8 @@
 	import { keys } from '#lib/keys/keys.svelte.ts';
 	import { STATUS_MAX } from '#lib/data/status.ts';
 	import { CORNER_MODES, corner } from '#lib/floor/corner.svelte.ts';
-	import { following } from '#lib/news/follow.svelte.ts';
-	import { notFollowed } from '#lib/news/follow.ts';
+	import { watching } from '#lib/news/watch.svelte.ts';
+	import { notWatched } from '#lib/news/watch.ts';
 	import PresenceChoice from '#lib/settings/PresenceChoice.svelte';
 	import { settings } from '#lib/settings/settings.svelte.ts';
 	import StatusChoice from '#lib/settings/StatusChoice.svelte';
@@ -45,17 +45,17 @@
 
 	/** Which rooms only count, which are muted, and whether the pulls are on, in words. */
 	const roomsChosen = $derived.by(() => {
-		const { count, mute } = notFollowed(following.chosen);
+		const { count, mute } = notWatched(watching.chosen);
 		const names = (rooms: { name: string }[]) =>
 			new Intl.ListFormat('en', { type: 'conjunction' }).format(rooms.map((room) => room.name));
 		const said = [
-			following.pulls ? '' : 'The pulls are off.',
+			watching.pulls ? '' : 'The pulls are off.',
 			mute.length ? `You’ve muted ${names(mute)}.` : '',
 			count.length
 				? `${names(count)} only ${count.length === 1 ? 'counts' : 'count'}, without a pull.`
 				: ''
 		].filter(Boolean);
-		return said.length ? said.join(' ') : 'You follow every room.';
+		return said.length ? said.join(' ') : 'You watch every room.';
 	});
 
 	/** Whether the tour is out, and how far round it they are. */
@@ -181,7 +181,7 @@
 			<h2 id="rooms-title">Rooms</h2>
 			<p>
 				A room with something new in it since you last looked says how many on its tile on Home, and
-				while its tile is off the screen, a pull at the edge of Home points the way to it. Follow a
+				while its tile is off the screen, a pull at the edge of Home points the way to it. Watch a
 				room for both, count it without the pull, or mute it.
 			</p>
 			<p>{roomsChosen}</p>

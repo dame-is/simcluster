@@ -7,15 +7,15 @@
  * and pulls, the card for a room, and the map of the rooms all show it.
  *
  * A room the member has muted is left out, so none of those says anything
- * is new in it (./follow.ts).
+ * is new in it (./watch.ts).
  */
 
 import { clock } from '#lib/data/clock.svelte.ts';
 import { store } from '#lib/data/store.svelte.ts';
 import { rainshare } from '#lib/rainshare/rainshare.svelte.ts';
 import { talk } from '#lib/talk/channels.svelte.ts';
-import { heard } from './follow.ts';
-import { following } from './follow.svelte.ts';
+import { heard } from './watch.ts';
+import { watching } from './watch.svelte.ts';
 import { looked } from './looked.svelte.ts';
 import { newsOf, type News } from './news.ts';
 
@@ -32,7 +32,7 @@ class Counts {
 			asks,
 			seen: (channel) => talk.seenAt(channel)
 		});
-		return heard(all, following.chosen);
+		return heard(all, watching.chosen);
 	});
 }
 

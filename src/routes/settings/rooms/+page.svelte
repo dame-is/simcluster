@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { access } from '#lib/atproto/access.svelte.ts';
-	import { following } from '#lib/news/follow.svelte.ts';
-	import { NEW_IN, NEWS_MODES } from '#lib/news/follow.ts';
+	import { watching } from '#lib/news/watch.svelte.ts';
+	import { NEW_IN, NEWS_MODES } from '#lib/news/watch.ts';
 	import { NEWSY } from '#lib/news/news.ts';
 	import { ROOMS } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
@@ -11,9 +11,9 @@
 
 	/**
 	 * How each room tells a member there is something new in it
-	 * (src/lib/news/follow.ts): whether Home points the way to rooms that
+	 * (src/lib/news/watch.ts): whether Home points the way to rooms that
 	 * are off the screen at all, and for each room that can have something
-	 * new, whether it is followed (its count, and the pull at Home's edge),
+	 * new, whether it is watched (its count, and the pull at Home's edge),
 	 * counted only (its count, without the pull) or muted (nothing).
 	 *
 	 * Kept with the rest of the settings, in the member's account once they
@@ -38,7 +38,7 @@
 		<p class="kicker mono">Settings</p>
 		<h1 class="display">Rooms</h1>
 		<p class="lede">
-			What each room tells you when something new comes into it. Follow a room and Home points the
+			What each room tells you when something new comes into it. Watch a room and Home points the
 			way to it; mute one and it says nothing at all.
 		</p>
 		{#if member}
@@ -60,8 +60,8 @@
 					class="btn"
 					data-size="small"
 					type="button"
-					aria-pressed={following.pulls}
-					onclick={() => following.setPulls(true)}
+					aria-pressed={watching.pulls}
+					onclick={() => watching.setPulls(true)}
 				>
 					On
 				</button>
@@ -69,17 +69,17 @@
 					class="btn"
 					data-size="small"
 					type="button"
-					aria-pressed={!following.pulls}
-					onclick={() => following.setPulls(false)}
+					aria-pressed={!watching.pulls}
+					onclick={() => watching.setPulls(false)}
 				>
 					Off
 				</button>
 			</div>
 			<p>
-				{#if following.pulls}
-					When a room you follow has something new and its tile is off the screen, a chip at the
-					edge of Home names it and says how many, with an arrow pointing the way. Press it and the
-					room comes into view.
+				{#if watching.pulls}
+					When a room you watch has something new and its tile is off the screen, a chip at the edge
+					of Home names it and says how many, with an arrow pointing the way. Press it and the room
+					comes into view.
 				{:else}
 					No chips at the edge of Home. The rooms still say how many new things they hold on their
 					tiles, in their cards and on the map of the rooms, unless you’ve muted them.
@@ -90,14 +90,14 @@
 		<section class="card" aria-labelledby="each-title">
 			<div class="head">
 				<h2 id="each-title">Each room</h2>
-				<p class="small muted">Every room is followed until you choose otherwise.</p>
+				<p class="small muted">Every room is watched until you choose otherwise.</p>
 			</div>
 			<dl class="key">
 				{#each NEWS_MODES as mode (mode.id)}
 					<div>
 						<dt>{mode.name}</dt>
 						<dd>
-							{#if mode.id === 'follow'}
+							{#if mode.id === 'watch'}
 								It says how many new things it holds, and Home points the way to it while it’s off
 								the screen.
 							{:else if mode.id === 'count'}
@@ -109,14 +109,14 @@
 					</div>
 				{/each}
 			</dl>
-			{#if !following.pulls}
+			{#if !watching.pulls}
 				<p class="small muted">
-					The pulls are off, so Follow and Count only come to the same for now.
+					The pulls are off, so Watch and Count only come to the same for now.
 				</p>
 			{/if}
 			<ul class="rooms">
 				{#each rooms as room (room.id)}
-					{const mode = $derived(following.modeOf(room.id))}
+					{const mode = $derived(watching.modeOf(room.id))}
 					<li class="room" style:--room={room.color} data-muted={mode === 'mute' || undefined}>
 						<div class="what">
 							<span class="name">
@@ -132,7 +132,7 @@
 									data-size="small"
 									type="button"
 									aria-pressed={mode === choice.id}
-									onclick={() => following.setMode(room.id, choice.id)}
+									onclick={() => watching.setMode(room.id, choice.id)}
 								>
 									{choice.name}
 								</button>
@@ -149,14 +149,14 @@
 
 		<section class="card" aria-labelledby="reset-title">
 			<h2 id="reset-title">Start again</h2>
-			<p>Every room followed, with the pulls on.</p>
+			<p>Every room watched, with the pulls on.</p>
 			<div class="row">
 				<button
 					class="btn"
 					data-size="small"
 					type="button"
-					disabled={!following.changed}
-					onclick={() => following.reset()}
+					disabled={!watching.changed}
+					onclick={() => watching.reset()}
 				>
 					Reset all
 				</button>

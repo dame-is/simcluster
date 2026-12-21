@@ -313,7 +313,7 @@ describe('how far round the tour', () => {
 	});
 });
 
-describe('which rooms are followed', () => {
+describe('which rooms are watched', () => {
 	const muted = { rooms: [{ room: 'arcade', mode: 'mute' as const }] };
 
 	it('is read when it is choices for the rooms, and not otherwise', () => {

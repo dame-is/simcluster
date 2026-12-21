@@ -60,7 +60,7 @@ type Main = {
 	roomsLooked?: RoomsLooked;
 
 	/**
-	 * Which rooms this person follows, counts only or has muted, and whether the site's Home points the way to rooms with something new in them. Missing: every room is followed, and the pulls are on.
+	 * Which rooms this person watches, counts only or has muted, and whether the site's Home points the way to rooms with something new in them. Missing: every room is watched, and the pulls are on.
 	 */
 	roomNews?: RoomNews;
 
@@ -169,12 +169,12 @@ type RoomNews = {
 	$type?: 'net.simcluster.preferences#roomNews';
 
 	/**
-	 * False: Home draws no chip at the window's edge pointing the way to a room with something new in it whose tile is off the screen. Missing: it does, for every followed room.
+	 * False: Home draws no chip at the window's edge pointing the way to a room with something new in it whose tile is off the screen. Missing: it does, for every watched room.
 	 */
 	pulls?: boolean;
 
 	/**
-	 * The rooms this person does not follow, one entry each. A room left out is followed.
+	 * The rooms this person does not watch, one entry each. A room left out is watched.
 	 */
 	rooms: RoomNewsMode[];
 };
@@ -213,9 +213,9 @@ type RoomNewsMode = {
 		| l.UnknownString;
 
 	/**
-	 * follow: the room says how many new things it holds, and Home points the way to it while it is off the screen. count: it says how many, and Home does not point the way. mute: it says nothing is new in it.
+	 * watch: the room says how many new things it holds, and Home points the way to it while it is off the screen. count: it says how many, and Home does not point the way. mute: it says nothing is new in it.
 	 */
-	mode: 'follow' | 'count' | 'mute' | l.UnknownString;
+	mode: 'watch' | 'count' | 'mute' | l.UnknownString;
 };
 
 export type { RoomNewsMode };
@@ -237,7 +237,7 @@ const roomNewsMode = /*#__PURE__*/ l.typedObject<RoomNewsMode>(
 				'rainshare'
 			];
 		}>({ maxLength: 64 }),
-		mode: /*#__PURE__*/ l.string<{ maxLength: 32; knownValues: ['follow', 'count', 'mute'] }>({
+		mode: /*#__PURE__*/ l.string<{ maxLength: 32; knownValues: ['watch', 'count', 'mute'] }>({
 			maxLength: 32
 		})
 	})

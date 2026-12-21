@@ -1,6 +1,6 @@
 /**
- * Which rooms the member follows, counts only or has muted, and whether
- * Home draws its pulls at all (./follow.ts): what ./news.svelte.ts leaves
+ * Which rooms the member watches, counts only or has muted, and whether
+ * Home draws its pulls at all (./watch.ts): what ./news.svelte.ts leaves
  * out of the counts, and what Home leaves out of its pulls
  * (src/lib/floor/Floor.svelte).
  *
@@ -17,7 +17,7 @@
 
 import type { RoomId } from '#lib/rooms.ts';
 import {
-	FOLLOW_ALL,
+	WATCH_ALL,
 	modeIn,
 	pullsOn,
 	pullsTo,
@@ -27,7 +27,7 @@ import {
 	withPulls,
 	type NewsMode,
 	type RoomNews
-} from './follow.ts';
+} from './watch.ts';
 
 const KEY = 'simcluster:room-news';
 
@@ -39,8 +39,8 @@ function load(key: string): RoomNews | null {
 	}
 }
 
-class Following {
-	/** What has been chosen, as the record keeps it: null while nothing has been, so every room is followed. */
+class Watching {
+	/** What has been chosen, as the record keeps it: null while nothing has been, so every room is watched. */
 	chosen = $state.raw<RoomNews | null>(null);
 
 	/** Whose it is: an account's DID, or null for nobody. */
@@ -87,9 +87,9 @@ class Following {
 		return pullsTo(this.chosen, room);
 	}
 
-	/** Whether anything differs from the site's default: every room followed, and the pulls on. */
+	/** Whether anything differs from the site's default: every room watched, and the pulls on. */
 	get changed(): boolean {
-		return !sameNews(this.chosen, FOLLOW_ALL);
+		return !sameNews(this.chosen, WATCH_ALL);
 	}
 
 	setMode(room: RoomId, mode: NewsMode) {
@@ -100,9 +100,9 @@ class Following {
 		this.#change(withPulls(this.chosen, on));
 	}
 
-	/** Every room followed again, and the pulls on. */
+	/** Every room watched again, and the pulls on. */
 	reset() {
-		this.#change(FOLLOW_ALL);
+		this.#change(WATCH_ALL);
 	}
 
 	/** Where to send the choices: the settings say, when they start (src/lib/settings). */
@@ -134,4 +134,4 @@ class Following {
 	}
 }
 
-export const following = new Following();
+export const watching = new Watching();

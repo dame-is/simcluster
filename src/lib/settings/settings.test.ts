@@ -440,33 +440,33 @@ describe('settings', () => {
 		});
 	});
 
-	describe('which rooms are followed', () => {
+	describe('which rooms are watched', () => {
 		const KEY = 'simcluster:room-news:did:plc:me';
 		const muted = { rooms: [{ room: 'arcade', mode: 'mute' }] };
 
-		async function loadFollowing() {
+		async function loadWatching() {
 			const loaded = await load();
-			const { following } = await import('#lib/news/follow.svelte.ts');
-			return { ...loaded, following };
+			const { watching } = await import('#lib/news/watch.svelte.ts');
+			return { ...loaded, watching };
 		}
 
 		it('takes up the account’s choices on signing in, and keeps them in this browser', async () => {
 			fake.state.record = { roomNews: { pulls: false, rooms: muted.rooms } };
-			const { settings, following } = await loadFollowing();
+			const { settings, watching } = await loadWatching();
 			await settings.connect(session());
-			expect(following.pulls).toBe(false);
-			expect(following.modeOf('arcade')).toBe('mute');
-			expect(following.modeOf('chat')).toBe('follow');
+			expect(watching.pulls).toBe(false);
+			expect(watching.modeOf('arcade')).toBe('mute');
+			expect(watching.modeOf('chat')).toBe('watch');
 			expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual({ pulls: false, rooms: muted.rooms });
 			await vi.advanceTimersByTimeAsync(1000);
 			expect(fake.state.writes).toEqual([]);
 		});
 
 		it('sends a change to the account, and starting again as a choice of its own', async () => {
-			const { settings, following } = await loadFollowing();
+			const { settings, watching } = await loadWatching();
 			await settings.connect(session());
-			following.setMode('arcade', 'mute');
-			following.setMode('lab', 'count');
+			watching.setMode('arcade', 'mute');
+			watching.setMode('lab', 'count');
 			await vi.advanceTimersByTimeAsync(1000);
 			expect(fake.state.writes).toEqual([
 				{
@@ -478,19 +478,19 @@ describe('settings', () => {
 					}
 				}
 			]);
-			following.reset();
+			watching.reset();
 			await vi.advanceTimersByTimeAsync(1000);
 			// Written, not taken away: so a browser that still has the old choices doesn't put them back.
 			expect(fake.state.writes[1]).toEqual({ roomNews: { rooms: [] } });
-			expect(following.changed).toBe(false);
+			expect(watching.changed).toBe(false);
 		});
 
 		it('adds choices made in this browser to an account that has none', async () => {
 			localStorage.setItem(KEY, JSON.stringify(muted));
 			fake.state.record = { theme: 'dark' };
-			const { settings, following } = await loadFollowing();
+			const { settings, watching } = await loadWatching();
 			await settings.connect(session());
-			expect(following.modeOf('arcade')).toBe('mute');
+			expect(watching.modeOf('arcade')).toBe('mute');
 			await vi.advanceTimersByTimeAsync(1000);
 			expect(fake.state.writes).toEqual([{ roomNews: muted }]);
 		});
@@ -498,20 +498,20 @@ describe('settings', () => {
 		it('lets the account’s choices win over this browser’s', async () => {
 			localStorage.setItem(KEY, JSON.stringify(muted));
 			fake.state.record = { roomNews: { rooms: [] } };
-			const { settings, following } = await loadFollowing();
+			const { settings, watching } = await loadWatching();
 			// Known from this browser before the account has been read.
 			const connecting = settings.connect(session());
-			expect(following.modeOf('arcade')).toBe('mute');
+			expect(watching.modeOf('arcade')).toBe('mute');
 			await connecting;
-			expect(following.modeOf('arcade')).toBe('follow');
+			expect(watching.modeOf('arcade')).toBe('watch');
 			await vi.advanceTimersByTimeAsync(1000);
 			expect(fake.state.writes).toEqual([]);
 		});
 
 		it('chooses nothing for someone signed out', async () => {
-			const { following } = await loadFollowing();
-			following.setMode('arcade', 'mute');
-			expect(following.modeOf('arcade')).toBe('follow');
+			const { watching } = await loadWatching();
+			watching.setMode('arcade', 'mute');
+			expect(watching.modeOf('arcade')).toBe('watch');
 			await vi.advanceTimersByTimeAsync(1000);
 			expect(fake.state.writes).toEqual([]);
 		});
