@@ -93,6 +93,17 @@
 	--page-edge: 24px;
 	--tool-edge: 12px;
 
+	/*
+	 * A room's name at the head of its page (src/lib/ui/RoomShell.svelte):
+	 * --room-bar is how tall it is, and it stays at the top as the page
+	 * scrolls, under the site's tools, its rule included. --room-top is how
+	 * far down the window that reaches, so that what a room keeps in view as
+	 * it scrolls (a column beside a thread, the Directory's headings) stands
+	 * clear of the name.
+	 */
+	--room-bar: calc(var(--cell) * 2);
+	--room-top: calc(var(--bar-h) + var(--inset-top) + var(--room-bar));
+
 	/* What dims the page behind a sheet: the page's own colour, whichever look that is. */
 	--veil: color-mix(in srgb, var(--bg-primary) 70%, transparent);
 
@@ -129,6 +140,7 @@
 		);
 		--inset-top: env(safe-area-inset-top, 0px);
 		--page-edge: 16px;
+		--room-bar: calc(var(--cell) * 1.5);
 	}
 
 	/* A page with tools on the dock has a taller dock to keep clear of. */
@@ -677,6 +689,22 @@ select.field {
 @keyframes bone-sweep {
 	to {
 		background-position-x: 80vw;
+	}
+}
+
+/*
+ * The dot beside how many are around (each place that shows it draws its
+ * own, as `.live`) breathes while it is still being found out who is, so
+ * the one it counts so far is not taken for everyone there.
+ */
+.live[data-looking] {
+	animation: looking 1.4s ease-in-out infinite;
+}
+
+@keyframes looking {
+	50% {
+		opacity: 0.3;
+		scale: 0.6;
 	}
 }
 

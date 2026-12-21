@@ -21,6 +21,11 @@
 						"format": "datetime",
 						"description": "With presence hidden, when it stops being hidden: after this the site shows where the person is again. Missing while hidden: hidden until they choose otherwise. Ignored while presence is shown."
 					},
+					"status": {
+						"type": "ref",
+						"ref": "net.simcluster.presence#status",
+						"description": "The status this person has set, kept here so every device they sign in on shows the same one. The site copies it into their presence record while they are around. Missing: no status."
+					},
 					"theme": {
 						"type": "string",
 						"maxLength": 32,
@@ -51,16 +56,137 @@
 						"format": "datetime",
 						"description": "How far this person has read their notifications on the site: anything after this is new to them. It only moves forward."
 					},
+					"roomsLooked": {
+						"type": "ref",
+						"ref": "#roomsLooked",
+						"description": "When this person last looked in each room, so that every device they use agrees on what is new in it. It only moves forward."
+					},
+					"tour": {
+						"type": "ref",
+						"ref": "#tour",
+						"description": "How far this person has got with the site's tour: the rooms they have gone into and the things they have tried. It only grows."
+					},
 					"mutes": {
 						"type": "string",
 						"maxLength": 32,
 						"knownValues": ["hide", "show"],
-						"description": "Whether the accounts this person mutes on Bluesky are hidden from them in the group's rooms: what those accounts write there, and where they are. Missing: hidden. Blocks are not a choice here: the site always hides an account the person blocks, or that blocks them."
+						"description": "Whether the accounts this person mutes on Bluesky are hidden from them in the group's rooms: what those accounts write there stands behind a stub they can open, and where they are isn't shown. Missing: hidden. Blocks are not a choice here: the site always hides an account the person blocks, or that blocks them."
 					},
 					"updatedAt": {
 						"type": "string",
 						"format": "datetime"
 					}
+				}
+			}
+		},
+		"roomsLooked": {
+			"type": "object",
+			"description": "When a person last looked in each of the site's rooms.",
+			"required": ["rooms"],
+			"properties": {
+				"since": {
+					"type": "string",
+					"format": "datetime",
+					"description": "When the site began keeping track for this person: a room with no look of its own counts as looked at then."
+				},
+				"rooms": {
+					"type": "array",
+					"maxLength": 64,
+					"items": {
+						"type": "ref",
+						"ref": "#roomLook"
+					}
+				}
+			}
+		},
+		"tour": {
+			"type": "object",
+			"description": "A person's way round the site's tour. Rooms and things to try are named by their ids on the site; an id this copy of the site does not know is kept as it is.",
+			"required": ["rooms", "tasks"],
+			"properties": {
+				"rooms": {
+					"type": "array",
+					"maxLength": 64,
+					"description": "The rooms this person has gone into.",
+					"items": {
+						"type": "string",
+						"maxLength": 64,
+						"knownValues": [
+							"chat",
+							"feed",
+							"listening",
+							"forum",
+							"map",
+							"lab",
+							"arcade",
+							"icebreakers",
+							"polls",
+							"directory",
+							"whiteboard",
+							"rainshare",
+							"forge",
+							"landmarks"
+						]
+					}
+				},
+				"tasks": {
+					"type": "array",
+					"maxLength": 64,
+					"description": "The things on the tour's list this person has done.",
+					"items": {
+						"type": "string",
+						"maxLength": 64,
+						"knownValues": [
+							"chat",
+							"icebreaker",
+							"vote",
+							"score",
+							"whiteboard",
+							"status",
+							"suggest"
+						]
+					}
+				},
+				"greeted": {
+					"type": "string",
+					"format": "datetime",
+					"description": "When the tour was first shown to this person."
+				},
+				"putAway": {
+					"type": "string",
+					"format": "datetime",
+					"description": "When this person last put the tour away. It is out unless this is missing or broughtBack is later."
+				},
+				"broughtBack": {
+					"type": "string",
+					"format": "datetime",
+					"description": "When this person last brought the tour back after putting it away."
+				}
+			}
+		},
+		"roomLook": {
+			"type": "object",
+			"required": ["room", "at"],
+			"properties": {
+				"room": {
+					"type": "string",
+					"maxLength": 64,
+					"knownValues": [
+						"chat",
+						"forum",
+						"polls",
+						"lab",
+						"arcade",
+						"icebreakers",
+						"whiteboard",
+						"rainshare"
+					],
+					"description": "The room's id on the site."
+				},
+				"at": {
+					"type": "string",
+					"format": "datetime",
+					"description": "When the person last looked in the room: anything in it dated after this is new to them."
 				}
 			}
 		}

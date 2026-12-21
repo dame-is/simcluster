@@ -2,16 +2,24 @@
 	import { hidden } from '#lib/blocks/hidden.svelte.ts';
 	import { sayVeiled } from '#lib/blocks/hidden.ts';
 	import Veiled from '#lib/blocks/Veiled.svelte';
+	import { COLLECTIONS } from '#lib/atproto/config.ts';
+	import { clock } from '#lib/data/clock.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
+	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import { count } from '#lib/data/text.ts';
 	import type { Author } from '#lib/data/types.ts';
 	import { snippet } from '#lib/notifications/notes.ts';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fresh, PANEL, still } from '#lib/ui/motion.ts';
-	import MentionField from './MentionField.svelte';
+	import MentionField from '#lib/talk/MentionField.svelte';
+	import PinIcon from '#lib/talk/PinIcon.svelte';
+	import { pinLine, type Pin } from '#lib/talk/pins.ts';
+	import ReactButton from '#lib/talk/ReactButton.svelte';
+	import Reactions from '#lib/talk/Reactions.svelte';
+	import RichText from '#lib/talk/RichText.svelte';
+	import { replyHref } from '#lib/talk/spots.ts';
 	import ReplyTree from './ReplyTree.svelte';
-	import RichText from './RichText.svelte';
 	import { anchorOf, type TreeNode } from './tree.ts';
 	import { forumUi } from './ui.svelte.ts';
 
@@ -28,9 +36,13 @@
 	 * under another reply is brought into view, since it goes at the end of
 	 * that reply's replies and may be out of sight.
 	 *
+	 * A reply to the thread itself can be pinned to the top of the replies,
+	 * with what is under it, by whoever may pin (src/lib/talk/pins.ts). The
+	 * forum puts the pinned ones first; here they say so.
+	 *
 	 * A reply from someone hidden from the member (src/lib/blocks) is a stub
 	 * with the replies to it still under it, and can't be answered. In a
-	 * thread that is `closed` (its start is a stub), nothing can be.
+	 * thread that is `closed` (its start is a stub), the member can't reply at all.
 	 */
 	let {
 		nodes,
@@ -39,6 +51,7 @@
 		above = null,
 		first = [],
 		target = null,
+		pins = new Map(),
 		closed = false
 	}: {
 		nodes: readonly TreeNode[];
@@ -52,7 +65,9 @@
 		first?: readonly string[];
 		/** The reply the address points to, marked so it can be found. */
 		target?: string | null;
-		/** Whether nobody here can reply in the thread. */
+		/** The replies to the thread that are pinned, by id: only at the top, where `depth` is 0. */
+		pins?: ReadonlyMap<string, Pin>;
+		/** Whether the member can't reply in the thread: its start is a stub. */
 		closed?: boolean;
 	} = $props();
 
@@ -95,18 +110,25 @@
 					: `the reply from ${reply.by.name}`
 		)}
 		{const draft = $derived(forumUi.drafts.get(node.id) ?? '')}
+		{const pin = $derived(depth === 0 && reply ? (pins.get(node.id) ?? null) : null)}
 		<li
 			class="node"
 			id={anchor}
 			data-target={target === node.id || undefined}
 			{@attach reveal(node.id)}
 		>
+			<!-- A link to the reply lands on its card, not on the replies under it. -->
 			<article
 				class="card post"
+				data-land
 				data-folded={folded || undefined}
 				data-gone={!reply || veil || undefined}
+				data-pinned={pin ? true : undefined}
 				in:fresh
 			>
+				{#if pin && !folded}
+					<p class="pinned small"><PinIcon size={13} />{pinLine(pin, clock.now)}</p>
+				{/if}
 				<div class="by">
 					{#if reply && veil && folded}
 						<!-- Folded, the whole card opens it, so the stub's Show waits until it is open. -->
@@ -114,7 +136,7 @@
 					{:else if reply && veil}
 						<Veiled {veil} what="reply" ids={[reply.id]} />
 					{:else if reply}
-						<Disc author={reply.by} size={folded ? 22 : 26} />
+						<Disc author={reply.by} size={folded ? 22 : 26} peek />
 						<Byline by={reply.by} at={reply.at} />
 						{#if depth > INDENTS && above}
 							<span class="to small muted">to {above.name}</span>
@@ -123,6 +145,9 @@
 						<span class="small muted">A reply that is no longer here</span>
 					{/if}
 					{#if folded}
+						{#if pin}<PinIcon class="folded-pin" size={13} /><span class="sr-only">
+								Pinned.
+							</span>{/if}
 						{#if reply && !veil}<span class="gist small muted">
 								{snippet(reply.body, 120)}
 							</span>{/if}
@@ -147,26 +172,39 @@
 
 				{#if reply && !veil && !folded}
 					<RichText text={reply.body} />
-					{#if store.me && !closed}
+					<Reactions on="reply" id={node.id} what={who} add={false} />
+					{#if store.me}
 						<div class="acts">
-							<button
-								class="act"
-								type="button"
-								aria-expanded={forumUi.answering === node.id}
-								onclick={() => forumUi.answer(node.id)}
-							>
-								<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-									<path
-										d="M6.5 4 3 7.5 6.5 11M3.5 7.5h6a3.5 3.5 0 0 1 3.5 3.5v1"
-										fill="none"
-										stroke="currentColor"
-										stroke-width="1.5"
-									/>
-								</svg>
-								Reply<span class="sr-only"> to {reply.by.name}</span>
-							</button>
+							{#if !closed}<button
+									class="act"
+									type="button"
+									aria-expanded={forumUi.answering === node.id}
+									onclick={() => forumUi.answer(node.id)}
+								>
+									<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+										<path
+											d="M6.5 4 3 7.5 6.5 11M3.5 7.5h6a3.5 3.5 0 0 1 3.5 3.5v1"
+											fill="none"
+											stroke="currentColor"
+											stroke-width="1.5"
+										/>
+									</svg>
+									Reply<span class="sr-only"> to {reply.by.name}</span>
+								</button>{/if}
+							{#if !store.sending(node.id)}
+								<ReactButton on="reply" id={node.id} what={who} label />
+							{/if}
+							<ModMenu
+								class="acts-more"
+								collection={COLLECTIONS.reply}
+								id={node.id}
+								by={reply.by}
+								what="this reply"
+								link={replyHref(thread, node.id)}
+								pinnable={depth === 0}
+							/>
 						</div>
-						{#if forumUi.answering === node.id}
+						{#if forumUi.answering === node.id && !closed}
 							<form class="answer" onsubmit={(event) => send(event, node.id)}>
 								<label class="label" for="{anchor}-field">
 									Reply to {reply.by.name} as {store.me.name}
@@ -247,7 +285,7 @@
 	}
 
 	.node {
-		scroll-margin-block: calc(var(--bar-h) + 24px) 24px;
+		scroll-margin-block: calc(var(--room-top) + 24px) 24px;
 	}
 
 	.post {
@@ -326,6 +364,26 @@
 		white-space: nowrap;
 	}
 
+	/* A reply pinned to the top, edged in the room's colour, with what pins it over who wrote it. */
+	.post[data-pinned] {
+		border-color: color-mix(in srgb, var(--room) 55%, var(--border-medium));
+	}
+
+	.pinned {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin: -2px 0 -4px;
+		font-weight: 600;
+		color: var(--text-secondary);
+	}
+
+	.pinned :global(svg),
+	.by :global(.folded-pin) {
+		flex: none;
+		color: var(--room);
+	}
+
 	.post[data-gone] {
 		background: transparent;
 		border-style: dashed;
@@ -343,8 +401,14 @@
 
 	.acts {
 		display: flex;
+		align-items: center;
 		gap: 4px;
 		margin: -4px 0 -6px -8px;
+	}
+
+	/* Report, and Hide for a moderator, at the far end of the row. */
+	.acts :global(.acts-more) {
+		margin-left: auto;
 	}
 
 	.act {

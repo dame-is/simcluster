@@ -10,12 +10,20 @@
  * few seconds which repos have changed and pulls only those, and only what
  * changed in them. It stops asking while the tab is hidden.
  *
+ * Who is around comes first. Pulling a repo whole, the first time, can take
+ * a while, so on opening the rooms first read just the record that says
+ * where its member is from each repo written to in the last few minutes
+ * (anyone around has written to theirs in the last minute and a half), and
+ * pull the repos written to most lately first. Until those records have
+ * come, it is not known yet who is around (`looked`), and the page says it
+ * is still looking rather than that nobody is there.
+ *
  * What a member writes shows at once, and is taken back if their server
  * refuses it. Until their server has it, it is known to be on its way
  * (`sending`), so a room can show it as not yet saved; a refused line of
  * chat is handed back (`refused`), to go into the box it was typed in. This
- * file is loaded only for someone who can use the space, so the space
- * library is not part of what every visitor downloads.
+ * file is loaded only for someone signed in, so the space library is not
+ * part of what every visitor downloads.
  */
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';
@@ -23,17 +31,25 @@ import { SpaceClient } from '@atproto/lex-space';
 import type { Cid } from '@atproto/lex-data';
 import { screen, type Sight } from '#lib/blocks/hidden.ts';
 import { clock } from '#lib/data/clock.svelte.ts';
-import type { NoteColor, PollMethod, PollResults, Stroke } from '#lib/data/types.ts';
+import { sameStatus, type Status } from '#lib/data/status.ts';
+import type { NoteColor, PollMethod, PollResults, ReactionOn, Stroke } from '#lib/data/types.ts';
 import * as net from '#lib/lexicons/net.ts';
-import { COLLECTIONS, GROUP, ROOMS_SPACE } from './config.ts';
+import { channelOf, MAIN, type ChannelId } from '#lib/talk/channels.ts';
+import { pinsOf } from '#lib/talk/pins.ts';
+import { COLLECTIONS, GROUP, LABEL, ROOMS_SPACE } from './config.ts';
 import { nameOf } from './names.svelte.ts';
+import { tidTime } from './tid.ts';
 import { missingScope, notAllowed, refusalOf as codeOf } from './xrpc.ts';
 import {
 	ballotKeys,
 	check,
 	keyOf,
+	labelsOf,
 	make,
+	parseUri,
 	presenceOf,
+	PRESENCE_WINDOW,
+	reactionKeys,
 	toDb,
 	uriOfId,
 	voteKey,
@@ -59,6 +75,12 @@ const BACKOFF_MS = 60_000;
 const BEAT_MS = 90_000;
 /** How many repos are pulled at once. */
 const LANES = 4;
+/** How many presence records are read at once, on opening: each is small. */
+const GLANCES = 8;
+/** The longest who is around is waited for, on opening, before what has come is taken as all there is. */
+const GLANCE_MS = 4_000;
+/** A repo last written longer ago than this holds nobody who is around now: the presence window, and some leeway for servers' clocks. */
+const LATELY_MS = PRESENCE_WINDOW + 2 * 60_000;
 
 type Space = SpaceClient<typeof net.simcluster.rooms.main>;
 
@@ -83,13 +105,19 @@ type Head = NonNullable<Parameters<SpaceClient['pullRepo']>[0]['head']>;
 type AnyRecord = Parameters<SpaceClient['createRecord']>[0];
 
 /** Run `work` on each item, a few at a time. */
-async function lanes<T>(items: T[], work: (item: T) => Promise<void>) {
+async function lanes<T>(items: T[], work: (item: T) => Promise<void>, width = LANES) {
 	let next = 0;
 	await Promise.all(
-		Array.from({ length: Math.min(LANES, items.length) }, async () => {
+		Array.from({ length: Math.min(width, items.length) }, async () => {
 			while (next < items.length) await work(items[next++]);
 		})
 	);
+}
+
+/** When a repo was last written, by the writer set's revisions; now, when they do not say. */
+function writtenAt(writer: { repoRev: string; spaceRev: string }): number {
+	const times = [tidTime(writer.repoRev), tidTime(writer.spaceRev)].filter((t) => t !== null);
+	return times.length ? Math.max(...times) : Date.now();
 }
 
 export class SharedRooms {
@@ -110,12 +138,14 @@ export class SharedRooms {
 	#unsaved = new Map<string, number>();
 	/** Counts every send that starts or settles, so whatever shows a thing as on its way looks again. */
 	#settled = $state(0);
-	/** A line of chat this member's server refused, with its words, until the chat takes it back. */
-	refused = $state.raw<{ id: string; text: string } | null>(null);
+	/** A line of chat this member's server refused, with its words and its channel, until that channel's box takes it back. */
+	refused = $state.raw<{ id: string; text: string; channel: ChannelId } | null>(null);
 	#cursor: string | undefined;
 	/** Repos whose last pull failed (their server was down, say), to try again next time. */
 	#retry = new Set<string>();
 	#version = $state(0);
+	/** Whether the presence records read first, on opening, have come (or been waited for long enough). */
+	#glanced = $state(false);
 
 	#closed = false;
 	#running = false;
@@ -131,8 +161,12 @@ export class SharedRooms {
 	#sight: (did: string) => Sight;
 	/** The last list of writers given out, so it is the same list until someone new writes. */
 	#writers: string[] = [];
+	/** What this member says they are up to, said with where they are. */
+	#status: Status | null = null;
 	/** The presence write on its way, if one is. */
 	#saying: Promise<unknown> = Promise.resolve();
+	/** Whether a presence write is waiting its turn: it says whatever is current when that comes. */
+	#waiting = false;
 
 	constructor(session: OAuthSession, options: SharedRoomsOptions = {}) {
 		this.did = session.did;
@@ -157,6 +191,15 @@ export class SharedRooms {
 
 	/** The rooms' data as this member sees them, without whoever is hidden from them. */
 	db = $derived(screen(this.#all, (did) => this.#sight(did)));
+
+	/**
+	 * Whether it is known yet who is around: once the first look at who
+	 * could be has come back, or the rooms are open, or shut for good.
+	 * Before that, the people in `here` are only those found so far.
+	 */
+	get looked(): boolean {
+		return this.#glanced || this.status !== 'opening';
+	}
 
 	/** Who is around, by their presence records, but for whoever is hidden from this member. */
 	here = $derived.by(() => {
@@ -183,6 +226,60 @@ export class SharedRooms {
 		if (!same) this.#writers = next;
 		return this.#writers;
 	});
+
+	/** The labels the group has put on things in the rooms, that still stand (src/lib/atproto/moderation.svelte.ts). */
+	labels = $derived.by(() => {
+		void this.#version;
+		return labelsOf(this.#recs.values(), clock.now);
+	});
+
+	/** What the group has pinned in the rooms, latest pinned first (src/lib/talk/pins.ts). */
+	pins = $derived(pinsOf(this.labels));
+
+	/**
+	 * Whatever the rooms hold at a URI in the space, checked, even if the
+	 * group has hidden it: for an admin or moderator to see what a label or
+	 * a report is about. Null for anything not read, or that does not fit.
+	 */
+	peek(uri: string) {
+		void this.#version;
+		const at = parseUri(uri);
+		const rec = at && this.#recs.get(keyOf(at.repo, at.collection, at.rkey));
+		return rec ? check(rec) : null;
+	}
+
+	/**
+	 * A label record the group is writing (`record`) or deleting (null),
+	 * shown at once, as a member's own writes are: `send` makes the request,
+	 * as the group (src/lib/atproto/moderation.svelte.ts). If it fails, what
+	 * was there before comes back and the failure is passed on.
+	 */
+	async asGroup(
+		rkey: string,
+		record: Record<string, unknown> | null,
+		send: () => Promise<unknown>
+	) {
+		const key = keyOf(GROUP.did, LABEL, rkey);
+		const before = this.#recs.get(key) ?? null;
+		const rec: Rec | null = record
+			? { repo: GROUP.did, collection: LABEL, rkey, value: record }
+			: null;
+		this.#pending.set(key, rec);
+		if (rec) this.#recs.set(key, rec);
+		else this.#recs.delete(key);
+		this.#version++;
+		try {
+			await send();
+			this.#schedule(300);
+		} catch (e) {
+			if (before) this.#recs.set(key, before);
+			else this.#recs.delete(key);
+			this.#version++;
+			throw e;
+		} finally {
+			if (this.#pending.get(key) === rec) this.#pending.delete(key);
+		}
+	}
 
 	/** Stop reading and writing: signed out, or no longer a member. */
 	close() {
@@ -228,6 +325,8 @@ export class SharedRooms {
 		this.#running = true;
 		try {
 			const dirty = new Set<string>(this.#retry);
+			/** When each repo listed was last written. */
+			const lately = new Map<string, number>();
 			let top = this.#cursor;
 			for await (const writer of this.#space.writers(
 				this.#cursor ? { cursor: this.#cursor } : {}
@@ -238,12 +337,26 @@ export class SharedRooms {
 					this.#heads.delete(writer.repo);
 					this.#retry.delete(writer.repo);
 					dirty.delete(writer.repo);
-				} else if (this.#heads.get(writer.repo)?.rev !== writer.repoRev) {
-					dirty.add(writer.repo);
+					lately.delete(writer.repo);
+				} else {
+					lately.set(writer.repo, writtenAt(writer));
+					if (this.#heads.get(writer.repo)?.rev !== writer.repoRev) dirty.add(writer.repo);
 				}
 			}
+			// The repos written to last go first: whoever is around now is among them.
+			const now = Date.now();
+			const order = [...dirty].sort((a, b) => (lately.get(b) ?? now) - (lately.get(a) ?? now));
+			// Before any repo is pulled whole for the first time, where its member is, if they could be around.
+			const glance = this.#glance(
+				order.filter(
+					(repo) =>
+						repo !== this.did &&
+						!this.#heads.has(repo) &&
+						now - (lately.get(repo) ?? now) <= LATELY_MS
+				)
+			);
 			// One member's server being down holds up nobody else's lines.
-			await lanes([...dirty], (repo) =>
+			await lanes(order, (repo) =>
 				this.#pull(repo).then(
 					() => void this.#retry.delete(repo),
 					(e) => {
@@ -252,6 +365,7 @@ export class SharedRooms {
 					}
 				)
 			);
+			await glance;
 			this.#cursor = top;
 			if (this.#closed) return;
 			if (this.status !== 'live') {
@@ -291,6 +405,40 @@ export class SharedRooms {
 			this.#running = false;
 			this.#schedule();
 		}
+	}
+
+	/**
+	 * Read just the record that says where each of these repos' members is:
+	 * a small read, where pulling a repo whole can take a while. A repo
+	 * pulled whole in the meantime has the last word. Once these have come,
+	 * or GLANCE_MS has gone by, it is known who is around (`looked`).
+	 */
+	async #glance(repos: string[]) {
+		const enough = this.#glanced ? undefined : setTimeout(() => (this.#glanced = true), GLANCE_MS);
+		await lanes(
+			repos,
+			async (repo) => {
+				try {
+					const { body } = await this.#space.getRecord(COLLECTIONS.presence, 'self', {
+						repo: repo as `did:${string}:${string}`
+					});
+					if (this.#closed || this.#heads.has(repo)) return;
+					const rec: Rec = {
+						repo,
+						collection: COLLECTIONS.presence,
+						rkey: 'self',
+						value: body.value
+					};
+					this.#recs.set(keyOf(repo, COLLECTIONS.presence, 'self'), rec);
+					this.#version++;
+				} catch {
+					// Nothing there (they hide where they are), or their server did not answer: the pull will tell.
+				}
+			},
+			GLANCES
+		);
+		clearTimeout(enough);
+		this.#glanced = true;
 	}
 
 	/** Bring one repo up to date: what changed since last time, or all of it. */
@@ -394,9 +542,9 @@ export class SharedRooms {
 			this.#version++;
 			if (!quiet) this.error = this.#sayWhy(e);
 			// The words of a line of chat are not lost with it.
-			const { text } = write.record as { text?: unknown };
+			const { text, channel } = write.record as { text?: unknown; channel?: unknown };
 			if (write.collection === COLLECTIONS.message && typeof text === 'string') {
-				this.refused = { id, text };
+				this.refused = { id, text, channel: channelOf(channel) ?? MAIN };
 			}
 			return false;
 		} finally {
@@ -464,8 +612,9 @@ export class SharedRooms {
 		return `${this.did}/${write.rkey}`;
 	}
 
-	say(text: string) {
-		return this.#fire(make.message(text));
+	/** A line of chat, in a room's channel. */
+	say(text: string, channel: ChannelId = MAIN) {
+		return this.#fire(make.message(text, Date.now(), channel));
 	}
 
 	startThread(title: string, body: string) {
@@ -494,12 +643,30 @@ export class SharedRooms {
 		else this.#fire(make.vote(experiment));
 	}
 
+	/**
+	 * Put a reaction on a chat line, a thread, a reply or an icebreaker
+	 * answer, or take it off if this member has it on already. `emoji` is
+	 * expected one (toEmoji).
+	 */
+	react(on: ReactionOn, id: string, emoji: string) {
+		const subject = uriOfId(COLLECTIONS[on], id);
+		if (!subject) return;
+		const held = reactionKeys(this.#recs.values(), this.did, subject, emoji);
+		if (held.length) for (const rkey of held) void this.#remove(COLLECTIONS.vote, rkey);
+		else this.#fire(make.reaction(on, id, emoji));
+	}
+
 	addScore(game: Parameters<typeof make.score>[0], value: number) {
 		return this.#fire(make.score(game, value));
 	}
 
 	answer(prompt: string, text: string) {
 		return this.#fire(make.answer(prompt, text), true);
+	}
+
+	/** A reply to an icebreaker answer. */
+	replyToAnswer(answer: string, body: string) {
+		return this.#fire(make.answerReply(answer, body));
 	}
 
 	addQuestion(text: string) {
@@ -642,20 +809,35 @@ export class SharedRooms {
 		this.#sayWhere();
 	}
 
+	/**
+	 * What this member says they are up to (src/lib/data/status.ts), or null
+	 * for nothing: it goes with where they are, so a change is said at once,
+	 * if where they are is being said at all.
+	 */
+	setStatus(status: Status | null) {
+		if (sameStatus(status, this.#status)) return;
+		this.#status = status;
+		this.#sayWhere();
+	}
+
 	#sayWhere() {
 		if (this.status !== 'live' || this.#shown === null) return;
 		if (!this.#shown) return void this.#unsay();
 		if (document.visibilityState === 'hidden') return;
-		const place = this.#place;
+		// One already waiting will say whatever is current by then.
+		if (this.#waiting) return;
+		this.#waiting = true;
 		// One after another, so that what was said last is what lands last.
 		this.#saying = this.#saying
 			.catch(() => undefined)
-			.then(() => this.#mayShow())
-			.then((may) => {
+			.then(async () => {
+				// Not knowing whether it may is the same as may not.
+				const may = await this.#mayShow().catch(() => false);
+				this.#waiting = false;
 				// Hidden while that was being asked, or since: say nothing.
 				if (!may || !this.#shown || this.#closed) return;
 				// Presence is best effort: a failed beat is not worth a message.
-				return this.#send(make.presence(place), true, true);
+				return this.#send(make.presence(this.#place, Date.now(), this.#status), true, true);
 			});
 	}
 

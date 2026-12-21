@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+	agoShort,
 	agoText,
 	countHeard,
 	interactionsOf,
+	ledgerLines,
 	LIVE_COLLECTIONS,
 	liveChoiceOf,
 	liveSentence,
@@ -278,6 +280,82 @@ describe('countHeard', () => {
 	});
 });
 
+describe('the ledger on the map', () => {
+	const D = 'did:plc:dddd';
+	const groups: Record<string, number> = { [A]: 0, [B]: 0, [C]: 1, [D]: 2 };
+	const groupOf = (did: string) => groups[did] ?? -1;
+	const list = [
+		heard(1, 'likes', A, C, 1000),
+		heard(2, 'likes', B, C, 2000),
+		heard(3, 'replies', C, D, 3000),
+		heard(4, 'likes', A, B, 4000),
+		heard(5, 'likes', B, A, 5000),
+		heard(6, 'follows', D, 'did:plc:nowhere', 6000),
+		heard(7, 'likes', A, B, 7000)
+	];
+
+	it('tells interactions by community, oldest first, folding a run of one kind between the same two', () => {
+		expect(ledgerLines(list, groupOf, 'all', null)).toEqual([
+			{ key: 1, kind: 'likes', from: 0, to: 1, count: 2, heard: 2000 },
+			{ key: 3, kind: 'replies', from: 1, to: 2, count: 1, heard: 3000 },
+			{ key: 4, kind: 'likes', from: 0, to: 0, count: 3, heard: 7000 }
+		]);
+	});
+
+	it('says nothing of an account and keeps no DID', () => {
+		for (const line of ledgerLines(list, groupOf, 'all', null))
+			expect(JSON.stringify(line)).not.toContain('did:');
+	});
+
+	it('keeps a line in its place as more join it, and starts a new one for anything else', () => {
+		const more = [...list, heard(8, 'likes', B, B, 8000)];
+		expect(ledgerLines(more, groupOf, 'all', null).at(-1)).toEqual({
+			key: 4,
+			kind: 'likes',
+			from: 0,
+			to: 0,
+			count: 4,
+			heard: 8000
+		});
+		const other = [...list, heard(8, 'reposts', B, B, 8000)];
+		expect(ledgerLines(other, groupOf, 'all', null).map((l) => l.key)).toEqual([1, 3, 4, 8]);
+	});
+
+	it('keeps only the latest lines, each whole', () => {
+		expect(ledgerLines(list, groupOf, 'all', null, 2)).toEqual([
+			{ key: 3, kind: 'replies', from: 1, to: 2, count: 1, heard: 3000 },
+			{ key: 4, kind: 'likes', from: 0, to: 0, count: 3, heard: 7000 }
+		]);
+	});
+
+	it('narrows to the kind chosen and the account picked', () => {
+		expect(
+			ledgerLines(list, groupOf, 'likes', null).map((l) => [l.key, l.from, l.to, l.count])
+		).toEqual([
+			[1, 0, 1, 2],
+			[4, 0, 0, 3]
+		]);
+		expect(ledgerLines(list, groupOf, 'all', C).map((l) => [l.key, l.kind, l.count])).toEqual([
+			[1, 'likes', 2],
+			[3, 'replies', 1]
+		]);
+	});
+
+	it('folds across what the kind chosen leaves out', () => {
+		const between = [
+			heard(1, 'likes', A, C, 0),
+			heard(2, 'replies', C, A, 0),
+			heard(3, 'likes', B, C, 0)
+		];
+		expect(ledgerLines(between, groupOf, 'likes', null).map((l) => l.count)).toEqual([2]);
+		expect(ledgerLines(between, groupOf, 'all', null).map((l) => l.count)).toEqual([1, 1, 1]);
+	});
+
+	it('is empty until something is heard', () => {
+		expect(ledgerLines([], groupOf, 'all', null)).toEqual([]);
+	});
+});
+
 describe('words', () => {
 	it('says an interaction', () => {
 		expect(liveSentence({ kind: 'replies' }, 'alice.test', 'bob.test')).toBe(
@@ -292,6 +370,10 @@ describe('words', () => {
 		expect(agoText(12_400)).toBe('12 s ago');
 		expect(agoText(3 * 60_000 + 5000)).toBe('3 min ago');
 		expect(agoText(2 * 3_600_000)).toBe('2 h ago');
+		expect(agoShort(3000)).toBe('now');
+		expect(agoShort(12_400)).toBe('12 s');
+		expect(agoShort(3 * 60_000 + 5000)).toBe('3 min');
+		expect(agoShort(2 * 3_600_000)).toBe('2 h');
 	});
 
 	it('says how long the page has listened', () => {

@@ -10,25 +10,31 @@ type $nsid = typeof $nsid;
 
 export { $nsid };
 
-/** An upvote for a lab experiment. Deleting it takes the upvote back. */
+/** An upvote for a lab experiment, or, with an emoji, a reaction to a chat line, a forum thread, a forum reply, an icebreaker answer or a reply to one. Deleting it takes the upvote or the reaction back. */
 type Main = {
 	$type: 'net.simcluster.vote';
 
 	/**
-	 * The experiment upvoted, as a space record URI.
+	 * What is upvoted or reacted to, as a space record URI.
 	 */
 	subject: l.AtUriString;
+
+	/**
+	 * The reaction: one emoji. Left out for an upvote.
+	 */
+	emoji?: string;
 	createdAt: l.DatetimeString;
 };
 
 export type { Main };
 
-/** An upvote for a lab experiment. Deleting it takes the upvote back. */
+/** An upvote for a lab experiment, or, with an emoji, a reaction to a chat line, a forum thread, a forum reply, an icebreaker answer or a reply to one. Deleting it takes the upvote or the reaction back. */
 const main = /*#__PURE__*/ l.record<'tid', Main>(
 	'tid',
 	$nsid,
 	/*#__PURE__*/ l.object({
 		subject: /*#__PURE__*/ l.string({ format: 'at-uri' }),
+		emoji: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ maxLength: 64, maxGraphemes: 1 })),
 		createdAt: /*#__PURE__*/ l.string({ format: 'datetime' })
 	})
 );

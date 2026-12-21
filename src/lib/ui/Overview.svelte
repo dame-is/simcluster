@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { afterNavigate } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { access, locked, whoGetsIn } from '#lib/atproto/access.svelte.ts';
@@ -13,10 +13,15 @@
 	import { corner } from '#lib/floor/corner.svelte.ts';
 	import Minimap from '#lib/floor/Minimap.svelte';
 	import { pathOf, seek } from '#lib/floor/seek.svelte.ts';
+	import { reportHref } from '#lib/forge/link.ts';
+	import { goingTo } from '#lib/keys/actions.ts';
+	import Kbd from '#lib/keys/Kbd.svelte';
+	import { capsOf, chordsOf } from '#lib/keys/keys.ts';
+	import { keys } from '#lib/keys/keys.svelte.ts';
 	import { ABOUT, HOME_NAME, PAGES, placeFor, type Up } from '#lib/place.ts';
 	import { ROOMS, roomById, subColor, subroomsOf } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
-	import { SITE_LINE, SITE_NAME } from '#lib/site.ts';
+	import { SITE_LINE, SITE_NAME, TANGLED_URL } from '#lib/site.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
 	import Disc from './Disc.svelte';
 	import { fades } from './fades.ts';
@@ -27,6 +32,8 @@
 	import { find, type Entry } from './overview.ts';
 	import Roll from './Roll.svelte';
 	import { display } from './screen.svelte.ts';
+	import { lookOf, type Stop } from './trail.ts';
+	import { trail } from './trail.svelte.ts';
 
 	/**
 	 * The overview: the sheet the site's mark opens. It is two things in one
@@ -40,12 +47,22 @@
 	 * list, Enter takes the one that is lit. Everything in the list is a link
 	 * or a button as well, so it can be pressed.
 	 *
+	 * Where a place or a thing to do has a keyboard shortcut, its keys are
+	 * named at the end of its line, in a wide window with a pointer
+	 * (src/lib/keys). The foot of the sheet says the keys that work in it,
+	 * and opens the list of all of them.
+	 *
 	 * For a member, who is around comes with the minimap: Home drawn small,
 	 * with everyone on it (src/lib/floor/Minimap.svelte). A room on it goes
 	 * into that room, and a person in the list, lit by the keys or the
 	 * pointer, is pointed out on it. Taking a person goes to where they are:
 	 * the room they are in, or Home, where they are picked, when they are
 	 * between rooms (src/lib/floor/seek.svelte.ts).
+	 *
+	 * With nothing typed, the list starts with the places this tab has been,
+	 * newest first, each at whatever was open there (src/lib/ui/trail.ts).
+	 * The first is where going back goes, and it is lit when the sheet
+	 * opens, so Ctrl+K and then Enter go back as Ctrl+J does.
 	 */
 
 	type Href = Up['href'] | typeof ABOUT.path | (typeof PAGES)[number]['path'];
@@ -71,7 +88,11 @@
 		person?: Person;
 		/** A look that is the one being worn. */
 		on?: boolean;
-		glyph?: 'post' | 'door' | 'shade' | 'palette' | 'map';
+		/** A place this tab has been, gone back to at whatever was open there. */
+		jump?: Stop;
+		/** Whether it is where going back goes. */
+		first?: boolean;
+		glyph?: 'post' | 'door' | 'shade' | 'palette' | 'map' | 'keys' | 'report' | 'out';
 	};
 
 	/** How many people the list shows before anything is typed. */
@@ -100,7 +121,8 @@
 	const now = $derived(access());
 	const people = $derived(presence.people);
 	const groupName = $derived(group.face?.displayName ?? SITE_NAME);
-	const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+	/** The keys that open the overview from anywhere, if any are on. */
+	const opener = $derived(keys.liveOf('overview'));
 
 	const places = $derived.by((): Item[] => {
 		const list: Item[] = [
@@ -164,6 +186,24 @@
 		}
 		return list;
 	});
+
+	/** The places this tab has been, newest first, as kinds of place the list knows how to draw. */
+	const recent = $derived(
+		trail.recent(4).map((stop, i): Item => {
+			const at = placeFor(stop.at);
+			const look = lookOf(stop.at);
+			return {
+				id: `back:${stop.at}`,
+				kind: at.sub ? 'sub' : at.room ? 'room' : at.up ? 'page' : 'home',
+				label: look.name,
+				words: stop.title,
+				color: look.color,
+				doing: stop.title,
+				jump: stop,
+				first: i === 0
+			};
+		})
+	);
 
 	/** Everyone who is around but you, each a way to where they are. */
 	const around = $derived(
@@ -240,6 +280,35 @@
 				run: () => settings.set({ palette: p.id })
 			});
 		}
+		list.push({
+			id: 'shortcuts',
+			kind: 'do',
+			label: 'Keyboard shortcuts',
+			words: 'keys keyboard hotkeys help cheat sheet',
+			glyph: 'keys',
+			run: () => keys.showSheet()
+		});
+		// Saying something is wrong, or asking for something: the Forge's form, told which page this is.
+		const from = page.url.pathname;
+		list.push({
+			id: 'report',
+			kind: 'do',
+			label: 'Report a problem or suggest something',
+			words: 'bug broken wrong error issue idea request feature feedback fix forge contribute help',
+			glyph: 'report',
+			run: () => void goto(reportHref(from))
+		});
+		if (TANGLED_URL) {
+			const at = TANGLED_URL;
+			list.push({
+				id: 'tangled',
+				kind: 'do',
+				label: 'The site’s code on Tangled',
+				words: 'source repository repo git github forge contribute open',
+				glyph: 'out',
+				run: () => void window.open(at, '_blank', 'noopener,noreferrer')
+			});
+		}
 		// The minimap in the corner is a member's, and a wide window's: a phone has no corner for it.
 		if (now.kind === 'member' && !display.phone) {
 			const shown = corner.mode !== 'off';
@@ -257,21 +326,34 @@
 	});
 
 	const searching = $derived(query.trim() !== '');
+	/*
+	 * The places this tab has been are left out once something is typed: a
+	 * room's name finds the room, as it always has, and not whatever was
+	 * open in it last.
+	 */
 	const found = $derived(
 		searching
 			? {
+					recent: [] as Item[],
 					places: find(places, query),
 					people: find(around, query),
 					things: find(things, query)
 				}
-			: { places, people: around.slice(0, SOME), things: [] }
+			: { recent, places, people: around.slice(0, SOME), things: [] }
 	);
 	/** Everything in the list, in the order it is shown. */
-	const options = $derived([...found.places, ...found.people, ...found.things]);
+	const options = $derived([...found.recent, ...found.places, ...found.people, ...found.things]);
 	const placeOf = $derived(new Map(options.map((item, i) => [item.id, i])));
 	const lit = $derived(Math.min(active, Math.max(0, options.length - 1)));
 	/** The person the keys or the pointer have lit in the list, to point out on the minimap. */
 	const litPerson = $derived(options[lit]?.person?.key ?? null);
+
+	/** The shortcut for something in the list, whose keys are named beside it. */
+	function shortcutOf(item: Item): string | undefined {
+		if (item.href && item.kind !== 'person') return goingTo(item.href)?.id;
+		if (item.id === 'post' || item.id === 'minimap' || item.id === 'shortcuts') return item.id;
+		return undefined;
+	}
 
 	/** Go where something in the list goes: to a person, that is where they are, and they are looked for there. */
 	function went(item: Item) {
@@ -369,7 +451,7 @@
 						stroke-linecap="round"
 						stroke-linejoin="round"
 					/>
-				{:else if item.id === '/notifications'}
+				{:else if (item.jump?.at ?? item.id) === '/notifications'}
 					<path
 						d="M4 11.5V7a4 4 0 0 1 8 0v4.5l1 1.2H3zM6.5 14a1.6 1.6 0 0 0 3 0"
 						fill="none"
@@ -377,7 +459,7 @@
 						stroke-width="1.5"
 						stroke-linejoin="round"
 					/>
-				{:else if item.id === '/settings'}
+				{:else if (item.jump?.at ?? item.id) === '/settings'}
 					<!-- Two sliders, so that the circled i stays About's alone. -->
 					<path
 						d="M2.5 4.5h6m4 0h1M2.5 11.5h1m4 0h6"
@@ -416,6 +498,40 @@
 				{:else if item.glyph === 'shade'}
 					<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" />
 					<path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor" />
+				{:else if item.glyph === 'keys'}
+					<!-- A key seen from above, with a bar for what is written on it. -->
+					<rect
+						x="2.75"
+						y="3.75"
+						width="10.5"
+						height="8.5"
+						rx="1.5"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.5"
+					/>
+					<path
+						d="M5.5 10h5"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.5"
+						stroke-linecap="round"
+					/>
+				{:else if item.glyph === 'report'}
+					<path
+						d="M3 3.5h10v7H7.5L4.5 13v-2.5H3z"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.5"
+						stroke-linejoin="round"
+					/>
+				{:else if item.glyph === 'out'}
+					<path
+						d="M6 3.5h6.5V10M12.25 3.75 4 12"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.5"
+					/>
 				{:else if item.glyph === 'map'}
 					<!-- A corner of the screen with the floor in it, and someone on the floor. -->
 					<path
@@ -441,11 +557,15 @@
 {/snippet}
 
 {#snippet note(item: Item)}
-	{#if item.here}
+	{#if item.jump}
+		<!-- A place this tab has been says nothing more; the first has its keys, drawn by the row. -->
+	{:else if item.here}
 		<span class="pill">here</span>
 	{:else if item.shut}
 		<span class="note" title="Members only"><Lock size={12} /></span>
 		<span class="sr-only">(members only)</span>
+	{:else if item.kind === 'home' && now.kind === 'member' && !presence.known}
+		<span class="note mono"><span>Looking around…</span></span>
 	{:else if item.kind === 'home' && item.count}
 		<span class="note mono"><span><Roll value={item.count} /> around</span></span>
 	{:else if item.kind === 'room' && item.count}
@@ -460,7 +580,30 @@
 
 {#snippet row(item: Item)}
 	{const i = $derived(placeOf.get(item.id) ?? -1)}
-	{#if item.href}
+	{#if item.jump}
+		{const stop = $derived(item.jump)}
+		<a
+			id="{uid}-o{i}"
+			class="opt"
+			role="option"
+			aria-selected={i === lit}
+			aria-keyshortcuts={item.first ? keys.ariaFor('back') : undefined}
+			tabindex="-1"
+			href={stop.href}
+			onclick={(event) => {
+				trail.press(event, stop);
+				went(item);
+			}}
+			onpointermove={() => (active = i)}
+		>
+			{@render glyph(item)}
+			<span class="opt-name">
+				{item.label}{#if stop.title}<span class="opt-title">{stop.title}</span>{/if}
+			</span>
+			{@render note(item)}
+			<Kbd id={item.first ? 'back' : undefined} quiet />
+		</a>
+	{:else if item.href}
 		<a
 			id="{uid}-o{i}"
 			class="opt"
@@ -476,6 +619,7 @@
 			{@render glyph(item)}
 			<span class="opt-name">{item.label}</span>
 			{@render note(item)}
+			<Kbd id={shortcutOf(item)} quiet />
 		</a>
 	{:else}
 		<button
@@ -491,6 +635,7 @@
 			{@render glyph(item)}
 			<span class="opt-name">{item.label}</span>
 			{@render note(item)}
+			<Kbd id={shortcutOf(item)} quiet />
 		</button>
 	{/if}
 {/snippet}
@@ -575,12 +720,23 @@
 		{/if}
 
 		<div id="{uid}-list" class="list" role="listbox" aria-label="Places, people and things to do">
+			<!-- The places this tab has been, over everywhere there is to go: one column. -->
 			{#if found.places.length}
-				<div class="group go" role="group" aria-labelledby="{uid}-go">
-					<h3 id="{uid}-go">Go to</h3>
-					{#each found.places as item (item.id)}
-						{@render row(item)}
-					{/each}
+				<div class="go">
+					{#if found.recent.length}
+						<div class="group" role="group" aria-labelledby="{uid}-back">
+							<h3 id="{uid}-back">Back to</h3>
+							{#each found.recent as item (item.id)}
+								{@render row(item)}
+							{/each}
+						</div>
+					{/if}
+					<div class="group" role="group" aria-labelledby="{uid}-go">
+						<h3 id="{uid}-go">Go to</h3>
+						{#each found.places as item (item.id)}
+							{@render row(item)}
+						{/each}
+					</div>
 				</div>
 			{/if}
 			{#if !searching || found.people.length}
@@ -729,11 +885,26 @@
 		{/if}
 	</div>
 
-	<footer class="keys mono" aria-hidden="true">
-		<span><kbd>↑</kbd><kbd>↓</kbd> move</span>
-		<span><kbd>↵</kbd> go</span>
-		<span><kbd>esc</kbd> close</span>
-		<span class="anywhere"><kbd>{mac ? '⌘' : 'Ctrl'}</kbd><kbd>K</kbd> opens this anywhere</span>
+	<footer class="keys mono">
+		<span aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> move</span>
+		<span aria-hidden="true"><kbd>↵</kbd> go</span>
+		<span aria-hidden="true"><kbd>esc</kbd> close</span>
+		{#if opener}
+			<span class="anywhere" aria-hidden="true">
+				{#each chordsOf(opener) as chord, i (i)}
+					{#each capsOf(chord, keys.platform) as cap, j (j)}<kbd>{cap}</kbd>{/each}
+				{/each}
+				opens this anywhere
+			</span>
+		{/if}
+		<button
+			class="all"
+			data-alone={opener ? undefined : ''}
+			type="button"
+			onclick={() => then(() => keys.showSheet())}
+		>
+			All shortcuts
+		</button>
 	</footer>
 </dialog>
 
@@ -869,8 +1040,12 @@
 	}
 
 	.go {
+		display: grid;
 		grid-column: 1;
 		grid-row: 2 / span 4;
+		align-content: start;
+		gap: 14px;
+		min-width: 0;
 	}
 
 	.where,
@@ -890,7 +1065,8 @@
 		margin: 0 0 6px;
 	}
 
-	.body[data-searching] .group {
+	.body[data-searching] .group,
+	.body[data-searching] .go {
 		grid-column: 1;
 		grid-row: auto;
 	}
@@ -920,9 +1096,12 @@
 
 	/* ─── One thing in the list ─── */
 
+	/* The mark and the name, then whatever is said about it, and its keys. */
 	.opt {
 		display: grid;
-		grid-template-columns: 26px minmax(0, 1fr) auto;
+		grid-auto-flow: column;
+		grid-template-columns: 26px minmax(0, 1fr);
+		grid-auto-columns: auto;
 		align-items: center;
 		gap: 8px;
 		width: 100%;
@@ -956,6 +1135,13 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+
+	/* What was open in a place this tab has been: a thread's title, say. */
+	.opt-title {
+		margin-left: 10px;
+		font-weight: 500;
+		color: var(--text-secondary);
 	}
 
 	.mark {
@@ -1113,8 +1299,27 @@
 		gap: 4px;
 	}
 
-	.anywhere {
+	.anywhere,
+	.all[data-alone] {
 		margin-left: auto;
+	}
+
+	.all {
+		padding: 0;
+		font: inherit;
+		color: var(--text-secondary);
+		text-decoration: underline;
+		text-decoration-color: var(--border-strong);
+		text-underline-offset: 3px;
+		background: none;
+		border: 0;
+		cursor: pointer;
+	}
+
+	@media (hover: hover) {
+		.all:hover {
+			color: var(--text-primary);
+		}
 	}
 
 	kbd {

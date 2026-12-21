@@ -1,19 +1,30 @@
 <script lang="ts">
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { timeAhead } from '#lib/data/text.ts';
+	import { fold } from '#lib/ui/motion.ts';
 	import { settings } from './settings.svelte.ts';
+	import StatusChoice from './StatusChoice.svelte';
 
 	/**
 	 * Whether other members see where you are, and the way to change it, in
 	 * one small piece that goes wherever you are shown: the account menu,
 	 * who is in a room (its discs), the list of who is around, your card in
-	 * the halls, your row in the chat, and Settings.
+	 * the halls, your row in the chat, and Settings. Above it, your status
+	 * (./StatusChoice.svelte), which goes with where you are; Settings gives
+	 * that a card of its own instead (`status` false).
 	 *
 	 * It says how things stand (shown, or hidden until when), and hides you
 	 * for an hour, a day, a week or until you show yourself again. Hiding
 	 * again while hidden starts the time over. Nothing can be pressed until
 	 * the tab knows what you chose last (src/lib/settings/settings.svelte.ts).
+	 *
+	 * `brief` is for under a row that already says how things stand
+	 * (./PresenceFold.svelte): it leaves out the line that says you are shown,
+	 * and the rule over it, and keeps the line while you are hidden, for the
+	 * way to show yourself again.
 	 */
+
+	let { status = true, brief = false }: { status?: boolean; brief?: boolean } = $props();
 
 	const HOUR = 60 * 60_000;
 	const SPANS = [
@@ -34,23 +45,33 @@
 </script>
 
 <div class="choice">
-	<div class="state">
-		<p id="{id}-state" aria-live="polite">
-			<i class="dot" data-hidden={hidden || undefined} aria-hidden="true"></i>
-			{state}
-		</p>
-		{#if hidden}
-			<button
-				class="btn"
-				data-size="small"
-				data-kind="primary"
-				type="button"
-				onclick={() => settings.reveal()}
-			>
-				Show me
-			</button>
-		{/if}
-	</div>
+	{#if status}
+		<StatusChoice />
+		{#if !brief}<hr />{/if}
+	{/if}
+	{#if brief}
+		<!-- The line below comes and goes in brief, so what it would say is said here as well. -->
+		<p class="sr-only" aria-live="polite">{state}</p>
+	{/if}
+	{#if !brief || hidden || !settings.known}
+		<div class="state" transition:fold>
+			<p id="{id}-state" aria-live={brief ? undefined : 'polite'}>
+				<i class="dot" data-hidden={hidden || undefined} aria-hidden="true"></i>
+				{state}
+			</p>
+			{#if hidden}
+				<button
+					class="btn"
+					data-size="small"
+					data-kind="primary"
+					type="button"
+					onclick={() => settings.reveal()}
+				>
+					Show me
+				</button>
+			{/if}
+		</div>
+	{/if}
 	<div class="spans" role="group" aria-labelledby="{id}-hide">
 		<p id="{id}-hide" class="small muted">{hidden ? 'Change how long' : 'Hide where you are'}</p>
 		<div class="row">
@@ -73,6 +94,12 @@
 	.choice {
 		display: grid;
 		gap: 10px;
+	}
+
+	hr {
+		margin: 2px 0;
+		border: 0;
+		border-top: var(--edge) solid var(--border-subtle);
 	}
 
 	.state {

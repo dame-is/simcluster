@@ -226,6 +226,60 @@ export function recentShown(
 	return out;
 }
 
+/** How many lines the ledger on the map holds. */
+export const LEDGER_LINES = 6;
+
+/**
+ * One line of the ledger on the map: interactions of one kind in a row from
+ * one community to another, or inside one, told by community and never by
+ * account.
+ */
+export type LedgerLine = {
+	/** The id of the first interaction in the line, so the line keeps its place as more join it. */
+	key: number;
+	kind: LiveKind;
+	/** The communities, by their number at the map's broadest. */
+	from: number;
+	to: number;
+	/** How many interactions in a row it stands for. */
+	count: number;
+	/** When the latest of them was heard. */
+	heard: number;
+};
+
+/**
+ * The ledger on the map: the latest interactions shown, told by community
+ * (`groupOf` gives an account's at the map's broadest, or -1 where the map
+ * has none, which leaves it out), with interactions in a row of the same
+ * kind between the same two communities folded into one line. Oldest first,
+ * at most `most` lines.
+ */
+export function ledgerLines(
+	heard: readonly LiveHeard[],
+	groupOf: (did: string) => number,
+	choice: LiveChoice,
+	picked: string | null,
+	most = LEDGER_LINES
+): LedgerLine[] {
+	const out: LedgerLine[] = [];
+	for (let i = heard.length - 1; i >= 0; i--) {
+		const h = heard[i];
+		if (!liveShows(h, choice, picked)) continue;
+		const from = groupOf(h.actor);
+		const to = groupOf(h.subject);
+		if (from < 0 || to < 0) continue;
+		const last = out[out.length - 1];
+		if (last && last.kind === h.kind && last.from === from && last.to === to) {
+			last.count++;
+			last.key = h.id;
+			continue;
+		}
+		if (out.length >= most) break;
+		out.push({ key: h.id, kind: h.kind, from, to, count: 1, heard: h.heard });
+	}
+	return out.reverse();
+}
+
 /** What has been heard since the layer opened, counted. */
 export type LiveCounts = {
 	/** By kind. */
@@ -269,16 +323,22 @@ export function countHeard(
 export const liveSentence = (h: Pick<Interaction, 'kind'>, actor: string, subject: string) =>
 	`${actor} ${DAY_KIND_WORDS[h.kind].did} ${subject}`;
 
-/** How long ago, in a few characters. */
-export function agoText(ms: number): string {
+/** How long ago, in as few characters as will do, for the ledger on the map. */
+export function agoShort(ms: number): string {
 	const s = Math.max(0, Math.floor(ms / 1000));
-	if (s < 5) return 'just now';
-	if (s < 60) return `${s} s ago`;
+	if (s < 5) return 'now';
+	if (s < 60) return `${s} s`;
 	const m = Math.floor(s / 60);
-	if (m < 60) return `${m} min ago`;
+	if (m < 60) return `${m} min`;
 	const h = Math.floor(m / 60);
-	return `${h} h ago`;
+	return `${h} h`;
 }
+
+/** How long ago, in a few characters. */
+export const agoText = (ms: number): string => {
+	const short = agoShort(ms);
+	return short === 'now' ? 'just now' : `${short} ago`;
+};
 
 /** How long the page has been listening, in words, for "since …". */
 export function spanText(ms: number): string {
@@ -315,7 +375,5 @@ export function streamText(stream: StreamState, listened: number, gapped: boolea
 	}
 }
 
-/** How often the pulse is asked again while the layer is open and in view. */
-export const PULSE_EVERY_MS = 60_000;
-/** The window the pulse counts over, in minutes. */
-export const PULSE_MINUTES = 30;
+/** How often the pulse is asked again, and the window it counts over (kept with the reader, for the menus of who is around too). */
+export { PULSE_EVERY_MS, PULSE_MINUTES } from '#lib/simcluster/client.ts';

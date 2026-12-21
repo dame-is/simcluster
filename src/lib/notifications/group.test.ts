@@ -35,8 +35,10 @@ const empty = (): Db => ({
 	questions: [],
 	polls: [],
 	comments: [],
+	answerReplies: [],
 	drawings: [],
-	notes: []
+	notes: [],
+	reactions: []
 });
 
 const notes = (db: Db, handle?: string) =>
@@ -239,6 +241,108 @@ describe('the Lab, icebreakers, arcade and chat', () => {
 		expect(up?.at).toBeLessThanOrEqual(NOW);
 	});
 
+	describe('replies and reactions on answers', () => {
+		const mine = {
+			id: `${ME}/rabbit-hole`,
+			prompt: 'rabbit-hole',
+			text: 'Moss',
+			by: YOU,
+			at: NOW - 6 * H
+		};
+		const adas = {
+			id: `${ADA.id}/rabbit-hole`,
+			prompt: 'rabbit-hole',
+			text: 'Ovens',
+			by: ADA,
+			at: NOW - 6 * H
+		};
+		const reply = (id: string, answer: string, body: string, by: typeof ADA, at: number) => ({
+			id,
+			answer,
+			body,
+			by,
+			at
+		});
+		const href = (answer: string) =>
+			`/icebreakers?q=rabbit-hole#answer-${answer.replaceAll(':', '_').replaceAll('/', '~')}`;
+
+		it('tells me of replies to my answer, and later ones under an answer I replied to', () => {
+			const db = empty();
+			db.answers.push(mine, adas);
+			db.answerReplies.push(
+				reply('r1', mine.id, 'Which moss?', BO, NOW - 2 * H),
+				reply('r2', adas.id, 'Early', BO, NOW - 5 * H),
+				reply('r3', adas.id, 'Mine', YOU, NOW - 4 * H),
+				reply('r4', adas.id, 'Late', CY, NOW - 3 * H),
+				reply('r5', adas.id, 'Pictures soon', ADA, NOW - H)
+			);
+			const list = notes(db);
+			const toMine = list.find((n) => n.kind === 'answer-reply');
+			expect(toMine).toMatchObject({
+				verb: 'replied to your answer to',
+				subject: 'What is the last rabbit hole you fell down?',
+				quote: 'Which moss?',
+				href: href(mine.id),
+				room: 'icebreakers',
+				personal: true
+			});
+			// Cy's and Ada's came after mine, Bo's before; they are gathered as one, with the latest's words.
+			const also = list.filter((n) => n.kind === 'also-answer-reply');
+			expect(also).toHaveLength(1);
+			expect(also[0]).toMatchObject({
+				who: [ADA, CY],
+				verb: 'also replied under their answer to',
+				quote: 'Pictures soon',
+				href: href(adas.id)
+			});
+		});
+
+		it('tells me when a reply mentions me, above its being a reply to my answer', () => {
+			const db = empty();
+			db.answers.push(mine, adas);
+			db.answerReplies.push(
+				reply('r1', mine.id, 'Ask @me.example.com', BO, NOW - 2 * H),
+				reply('r2', adas.id, 'Also @me.example.com', BO, NOW - H)
+			);
+			const list = notes(db, 'me.example.com');
+			expect(kinds(list)).toEqual(['mention', 'mention']);
+			expect(list.map((n) => n.verb)).toEqual([
+				'mentioned you in a reply under Ada’s answer to',
+				'mentioned you in a reply under your answer to'
+			]);
+		});
+
+		it('says nothing of replies to answers that are gone, or of my own', () => {
+			const db = empty();
+			db.answers.push(mine);
+			db.answerReplies.push(
+				reply('r1', `${ADA.id}/gone`, 'Hm', BO, NOW - H),
+				reply('r2', mine.id, 'Talking to myself', YOU, NOW - H)
+			);
+			expect(notes(db)).toEqual([]);
+		});
+
+		it('gathers reactions to my answer and to my replies under answers', () => {
+			const db = empty();
+			db.answers.push(mine, adas);
+			db.answerReplies.push(reply(`${ME}/r1`, adas.id, 'Which ovens?', YOU, NOW - 3 * H));
+			db.reactions.push(
+				{ id: 'x1', on: 'answer', subject: mine.id, emoji: '🌱', by: ADA.id, at: NOW - 2 * H },
+				{ id: 'x2', on: 'answer', subject: mine.id, emoji: '🌱', by: BO.id, at: NOW - H },
+				{ id: 'x3', on: 'answer', subject: adas.id, emoji: '🍞', by: BO.id, at: NOW - H },
+				{ id: 'x4', on: 'reply', subject: `${ME}/r1`, emoji: '👍', by: ADA.id, at: NOW - H }
+			);
+			const got = notes(db).map((n) => [n.who.map((w) => w.name).join(' '), n.verb, n.href]);
+			expect(got).toEqual(
+				expect.arrayContaining([
+					['Bo Ada', 'reacted 🌱 to your answer to', href(mine.id)],
+					['Ada', 'reacted 👍 to your reply under their answer to', href(adas.id)]
+				])
+			);
+			expect(got).toHaveLength(2);
+		});
+	});
+
 	it('tells me when someone beats my best, whichever way better goes', () => {
 		const db = empty();
 		db.scores.push(
@@ -378,13 +482,99 @@ describe('the Lab, icebreakers, arcade and chat', () => {
 
 		const db = empty();
 		db.messages.push(
-			{ id: 'm1', by: ADA, text: 'ask @me.test', at: NOW - H },
-			{ id: 'm2', by: BO, text: 'or @me.test', at: NOW - H },
-			{ id: 'm3', by: YOU, text: 'I am @me.test', at: NOW - H }
+			{ id: 'm1', by: ADA, text: 'ask @me.test', at: NOW - H, channel: 'chat' },
+			{ id: 'm2', by: BO, text: 'or @me.test', at: NOW - H, channel: 'chat' },
+			{ id: 'm3', by: YOU, text: 'I am @me.test', at: NOW - H, channel: 'chat' }
 		);
 		// Each mention stands alone.
 		expect(kinds(notes(db, 'me.test'))).toEqual(['mention', 'mention']);
 		expect(notes(db)).toEqual([]);
+	});
+
+	it('says when someone called me to the chat', () => {
+		expect(mentions('come @@me.test', 'me.test')).toBe(true);
+		expect(mentions('x@@me.test', 'me.test')).toBe(false);
+		const db = empty();
+		db.messages.push({
+			id: 'm1',
+			by: ADA,
+			text: 'come here @@me.test',
+			at: NOW - H,
+			channel: 'chat'
+		});
+		const [note] = notes(db, 'me.test');
+		expect(note.kind).toBe('summon');
+		expect(note.verb).toBe('called you to the chat');
+		// It goes to the line itself, which the chat brings into view.
+		expect(note.href).toBe('/chat#line-m1');
+	});
+
+	it('names the room’s channel a mention or a call was in, and links to it', () => {
+		const db = empty();
+		db.messages.push(
+			{ id: 'm1', by: ADA, text: 'see @me.test', at: NOW - 2 * H, channel: 'forum' },
+			{ id: 'm2', by: BO, text: 'come @@me.test', at: NOW - H, channel: 'arcade' }
+		);
+		const found = notes(db, 'me.test').map((n) => [n.verb, n.href, n.room]);
+		expect(found).toEqual([
+			['called you to the Arcade chat', '/chat?channel=arcade#line-m2', 'arcade'],
+			['mentioned you in the Forum chat', '/chat?channel=forum#line-m1', 'forum']
+		]);
+	});
+
+	it('gathers reactions to what I wrote, one notification an emoji', () => {
+		const db = empty();
+		db.messages.push(
+			{ id: `${ME}/m1`, by: YOU, text: 'Morning all', at: NOW - 3 * H, channel: 'chat' },
+			{ id: `${ADA.id}/m2`, by: ADA, text: 'Morning', at: NOW - 3 * H, channel: 'chat' }
+		);
+		db.threads.push({ id: `${ME}/t1`, title: 'Tea', body: 'Which?', by: YOU, at: NOW - 3 * H });
+		db.replies.push({
+			id: `${ME}/r1`,
+			thread: `${ME}/t1`,
+			parent: null,
+			body: 'Green',
+			by: YOU,
+			at: NOW - 3 * H
+		});
+		const react = (
+			by: string,
+			on: 'message' | 'thread' | 'reply',
+			subject: string,
+			emoji: string,
+			at: number
+		) => ({
+			id: `${by}/${at}`,
+			on,
+			subject,
+			emoji,
+			by,
+			at
+		});
+		db.reactions.push(
+			react(ADA.id, 'message', `${ME}/m1`, '👍', NOW - 2 * H),
+			react(BO.id, 'message', `${ME}/m1`, '👍', NOW - H),
+			react(CY.id, 'message', `${ME}/m1`, '🎉', NOW - H),
+			react(ADA.id, 'thread', `${ME}/t1`, '❤️', NOW - H),
+			react(ADA.id, 'reply', `${ME}/r1`, '😂', NOW - H),
+			react(ME, 'message', `${ME}/m1`, '👍', NOW - H),
+			react(BO.id, 'message', `${ADA.id}/m2`, '👍', NOW - H)
+		);
+		const got = notes(db).map((n) => [n.who.map((w) => w.name).join(' '), n.verb, n.href]);
+		expect(got).toEqual(
+			expect.arrayContaining([
+				[
+					'Bo Ada',
+					'reacted 👍 to your line in the chat',
+					`/chat#line-${ME.replaceAll(':', '_')}~m1`
+				],
+				['Cy', 'reacted 🎉 to your line in the chat', `/chat#line-${ME.replaceAll(':', '_')}~m1`],
+				['Ada', 'reacted ❤️ to your thread', `/forum?thread=${encodeURIComponent(`${ME}/t1`)}`],
+				['Ada', 'reacted 😂 to your reply in', expect.stringContaining('#reply-')]
+			])
+		);
+		expect(got).toHaveLength(4);
+		expect(notes(db).every((n) => n.personal && n.kind === 'reaction')).toBe(true);
 	});
 });
 

@@ -3,11 +3,13 @@
  *
  * The site has three levels: Home, the rooms (and the pages that are not
  * rooms: the group, About, Notifications and Settings), and whatever a room opens inside
- * itself: a thread, a post, a game, an account's page, an earlier question.
+ * itself: a thread, a post, a game, an account's page, an earlier question,
+ * an ask. Settings has a page inside it too, for the keyboard shortcuts.
  * A room with rooms inside it (Landmarks) adds a level: its rooms are under
  * it, and what they open is under them. The site's tools
  * (src/lib/ui/Header.svelte) read this to name where the visitor is and to
- * give them one button that always goes up exactly one level.
+ * give them one button that always goes up exactly one level, and so does
+ * a room's heading (src/lib/ui/RoomShell.svelte), which leads up too.
  *
  * Home is the page with every room on it. In the code its canvas is called
  * the floor (src/lib/floor/), and someone on it is "on the floor".
@@ -18,7 +20,10 @@
 import { promptOfDay } from '#lib/data/prompts.ts';
 import { roomForPath, subroomForPath, type Room, type Subroom } from '#lib/rooms.ts';
 
-export type Up = { href: '/' | Room['path'] | Subroom['path']; label: string };
+export type Up = {
+	href: '/' | Room['path'] | Subroom['path'] | (typeof PAGES)[number]['path'];
+	label: string;
+};
 
 export type Place = {
 	/** The room the page is in, or null on Home and on the pages that are not rooms. */
@@ -49,12 +54,32 @@ export const PAGES = [
 	{ path: '/settings', name: 'Settings' }
 ] as const;
 
+/** Pages inside the pages that are not rooms: each is a level down from the one it is in. */
+export const INNER = [
+	{ path: '/settings/shortcuts', name: 'Keyboard shortcuts', in: '/settings' }
+] as const;
+
 /**
  * Pages off Home that are not rooms and that the menus leave out. The group
  * page is reached from where membership comes up: the sign-in sheet, a shut
- * room, the arrival dialog.
+ * room, the arrival dialog. The back room is for the group's admins and
+ * moderators, from the account menu, which offers it only to them.
  */
-const UNLISTED = [{ path: '/group', name: 'The group' }] as const;
+export const UNLISTED = [
+	{ path: '/group', name: 'The group' },
+	{ path: '/backroom', name: 'Back room' }
+] as const;
+
+/**
+ * The page off Home that is not a room and that a path is on: About, one of
+ * the listed pages, or one the menus leave out. Undefined anywhere else,
+ * which is a room, Home, or something passed through on the way (the page
+ * that signing in comes back to).
+ */
+export function pageFor(pathname: string): { path: string; name: string } | undefined {
+	const first = pathname.split('/').filter(Boolean)[0];
+	return [ABOUT, ...PAGES, ...UNLISTED].find((p) => p.path === `/${first}`);
+}
 
 /** What each room calls its own front page, when something inside it is open. */
 const INSIDE: Partial<Record<Room['id'], string>> = {
@@ -64,8 +89,17 @@ const INSIDE: Partial<Record<Room['id'], string>> = {
 	arcade: 'All games',
 	directory: 'Everyone',
 	icebreakers: 'Today’s question',
-	map: 'The map'
+	map: 'The map',
+	rainshare: 'Everything asked',
+	forge: 'The forge'
 };
+
+/**
+ * What the Forge opens inside itself, a level down from its front: a folder,
+ * a file, every change, every issue, one issue, and the form for a new one
+ * (src/lib/forge/where.ts).
+ */
+const FORGE_INSIDE = ['tree', 'blob', 'commits', 'issues', 'issue', 'new'];
 
 /**
  * The place a page's address names. `today` is the id of today's
@@ -83,10 +117,12 @@ export function placeFor(
 	if (!parts.length) return { room: null, name: HOME_NAME, up: null };
 
 	const room = roomForPath(pathname);
-	if (!room) {
-		const page = [ABOUT, ...PAGES, ...UNLISTED].find((p) => p.path === `/${parts[0]}`);
-		return { room: null, name: page?.name ?? 'simcluster', up: HOME };
+	const inner = INNER.find((p) => p.path === `/${parts.join('/')}`);
+	if (inner) {
+		const outer = PAGES.find((p) => p.path === inner.in)!;
+		return { room: null, name: inner.name, up: { href: outer.path, label: outer.name } };
 	}
+	if (!room) return { room: null, name: pageFor(pathname)?.name ?? 'simcluster', up: HOME };
 
 	const query = new URLSearchParams(search);
 	const sub = subroomForPath(pathname);
@@ -106,6 +142,8 @@ export function placeFor(
 		(room.id === 'forum' && query.has('thread')) ||
 		(room.id === 'feed' && query.has('post')) ||
 		(room.id === 'polls' && query.has('poll')) ||
+		(room.id === 'rainshare' && query.has('ask')) ||
+		(room.id === 'forge' && FORGE_INSIDE.some((key) => query.has(key))) ||
 		(room.id === 'icebreakers' && !!asked && asked !== today);
 	const front = INSIDE[room.id];
 	return {

@@ -11,7 +11,10 @@
 
 import { PREFERENCES } from '#lib/atproto/config.ts';
 import { isChoice } from '#lib/clients/clients.ts';
+import { statusOf, statusRecord, type StatusRecord } from '#lib/data/status.ts';
+import { laterLooks, looksOf, type Looks } from '#lib/news/news.ts';
 import { PALETTES, THEMES, type PaletteId, type ThemeChoice } from '#lib/theme.svelte.ts';
+import { joinTours, tourOf, type TourRecord } from '#lib/tour/steps.ts';
 
 /** Whether other members see which room this person is in. */
 export type Presence = 'shown' | 'hidden';
@@ -30,6 +33,12 @@ export type Prefs = {
 	 * it away.
 	 */
 	presenceUntil?: string | null;
+	/**
+	 * The status this person shows with where they are (src/lib/data/status.ts),
+	 * as the record holds it. One whose time is up is still here until it is
+	 * replaced: it just reads as none. In a change, null takes it away.
+	 */
+	status?: StatusRecord | null;
 	theme?: ThemeChoice;
 	palette?: PaletteId;
 	/**
@@ -44,6 +53,19 @@ export type Prefs = {
 	 * each came from, so a device that read less never sends it back.
 	 */
 	notificationsSeen?: string;
+	/**
+	 * When the person last looked in each room, so every device agrees on
+	 * what is new in it (src/lib/news). Like `notificationsSeen` it only
+	 * moves forward: of two looks at a room, the later wins.
+	 */
+	roomsLooked?: Looks;
+	/**
+	 * How far the person has got with the tour (src/lib/tour): the rooms
+	 * gone into, the things done, and when it was put away or brought back.
+	 * It only moves forward: two are put together, and nothing either had
+	 * is lost.
+	 */
+	tour?: TourRecord;
 	/** Whether people the person mutes on Bluesky are hidden from them in the rooms. */
 	mutes?: Mutes;
 };
@@ -51,10 +73,13 @@ export type Prefs = {
 export const PREF_KEYS = [
 	'presence',
 	'presenceUntil',
+	'status',
 	'theme',
 	'palette',
 	'blueskyClient',
 	'notificationsSeen',
+	'roomsLooked',
+	'tour',
 	'mutes'
 ] as const;
 export type PrefKey = (typeof PREF_KEYS)[number];
@@ -85,17 +110,24 @@ export function prefsOf(value: unknown): Prefs {
 	const out: Prefs = {};
 	if (isPresence(v.presence)) out.presence = v.presence;
 	if (isDate(v.presenceUntil)) out.presenceUntil = v.presenceUntil;
+	const status = statusOf(v.status);
+	if (status) out.status = statusRecord(status);
 	if (isTheme(v.theme)) out.theme = v.theme;
 	if (isPalette(v.palette)) out.palette = v.palette;
 	if (isChoice(v.blueskyClient)) out.blueskyClient = v.blueskyClient;
 	if (isDate(v.notificationsSeen)) out.notificationsSeen = v.notificationsSeen;
+	const looks = looksOf(v.roomsLooked);
+	if (looks) out.roomsLooked = looks;
+	const tour = tourOf(v.tour);
+	if (tour) out.tour = tour;
 	if (isMutes(v.mutes)) out.mutes = v.mutes;
 	return out;
 }
 
 /**
  * `over` laid on `under`: whatever `over` has chosen wins, except how far
- * notifications have been read, where the later wins.
+ * notifications have been read and when each room was looked at, where the
+ * later wins, and the tour, where the two are put together.
  */
 export function merge(under: Prefs, over: Prefs): Prefs {
 	const out: Prefs = { ...under };
@@ -104,6 +136,10 @@ export function merge(under: Prefs, over: Prefs): Prefs {
 	}
 	const seen = later(under.notificationsSeen, over.notificationsSeen);
 	if (seen !== undefined) out.notificationsSeen = seen;
+	const looks = laterLooks(under.roomsLooked, over.roomsLooked);
+	if (looks !== undefined) out.roomsLooked = looks;
+	const tour = joinTours(under.tour, over.tour);
+	if (tour !== undefined) out.tour = tour;
 	return out;
 }
 
@@ -146,5 +182,11 @@ export function recordOf(
 		patch.notificationsSeen
 	);
 	if (seen !== undefined) kept.notificationsSeen = seen;
+	// The same for each room's look. Sent nothing about rooms, what is there is left as it is.
+	if (patch.roomsLooked) {
+		kept.roomsLooked = laterLooks(looksOf(current?.roomsLooked, now), patch.roomsLooked);
+	}
+	// And the tour: what is there is put together with what is sent, so another device's progress stays.
+	if (patch.tour) kept.tour = joinTours(tourOf(current?.tour, now), patch.tour);
 	return { ...kept, $type: PREFERENCES, updatedAt: new Date(now).toISOString() };
 }

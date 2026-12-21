@@ -2,11 +2,16 @@
 	import { hidden } from '#lib/blocks/hidden.svelte.ts';
 	import { sayVeiled } from '#lib/blocks/hidden.ts';
 	import Veiled from '#lib/blocks/Veiled.svelte';
+	import { COLLECTIONS } from '#lib/atproto/config.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { isOpen, picksOf, seesResults, standing, timeLeft } from '#lib/data/polls.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { count } from '#lib/data/text.ts';
 	import type { Poll } from '#lib/data/types.ts';
+	import ModMenu from '#lib/moderation/ModMenu.svelte';
+	import PinIcon from '#lib/talk/PinIcon.svelte';
+	import { pinLine, type Pin } from '#lib/talk/pins.ts';
+	import { pollHref } from '#lib/talk/spots.ts';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fold } from '#lib/ui/motion.ts';
@@ -29,6 +34,10 @@
 	 * In the polls' list (`href` given) the question links to the poll's own
 	 * page, with its comments; on that page it is the heading.
 	 *
+	 * Whoever may pin things in the rooms can pin a poll to the top of the
+	 * polls from its "…" menu (src/lib/talk/pins.ts). A pinned poll says so
+	 * over its question, and for how long.
+	 *
 	 * A poll from someone hidden from the member (src/lib/blocks) is a stub:
 	 * no question, no answers and no name, and nothing to vote on.
 	 */
@@ -36,7 +45,8 @@
 		poll,
 		comments = 0,
 		href,
-		big = false
+		big = false,
+		pin = null
 	}: {
 		poll: Poll;
 		comments?: number;
@@ -44,6 +54,8 @@
 		href?: string;
 		/** Whether this is the poll's own page. */
 		big?: boolean;
+		/** The group's pin on it, if it is pinned. */
+		pin?: Pin | null;
 	} = $props();
 
 	const veil = $derived(hidden.veilOf(poll));
@@ -121,7 +133,15 @@
 </script>
 
 {#if veil}
-	<article class="card poll" data-big={big || undefined} data-veiled>
+	<article
+		class="card poll"
+		data-big={big || undefined}
+		data-pinned={pin ? true : undefined}
+		data-veiled
+	>
+		{#if pin}
+			<p class="pinned small"><PinIcon size={13} />{pinLine(pin, clock.now)}</p>
+		{/if}
 		{#if big}
 			<Veiled {veil} what="poll" ids={[poll.id]} />
 		{:else}
@@ -130,13 +150,27 @@
 		{/if}
 	</article>
 {:else}
-	<article class="card poll" data-big={big || undefined}>
+	<article class="card poll" data-big={big || undefined} data-pinned={pin ? true : undefined}>
+		{#if pin}
+			<p class="pinned small"><PinIcon size={13} />{pinLine(pin, clock.now)}</p>
+		{/if}
 		{#if big}
 			<h2 class="display q">{poll.question}</h2>
 		{:else}
 			<a class="q" {href}>{poll.question}</a>
 		{/if}
-		<div class="by"><Disc author={poll.by} size={22} /><Byline by={poll.by} at={poll.at} /></div>
+		<div class="by">
+			<Disc author={poll.by} size={22} peek /><Byline by={poll.by} at={poll.at} />
+			<ModMenu
+				class="by-more"
+				collection={COLLECTIONS.poll}
+				id={poll.id}
+				by={poll.by}
+				what="this poll"
+				link={pollHref(poll.id)}
+				pinnable
+			/>
+		</div>
 
 		{#if votable && !single}
 			<p class="small how">
@@ -331,6 +365,26 @@
 		border-color: var(--room);
 	}
 
+	/* A pinned poll in the list, edged in the room's colour, with what pins it over its question. */
+	.poll[data-pinned]:not([data-big]) {
+		border-color: color-mix(in srgb, var(--room) 55%, var(--border-medium));
+	}
+
+	/* Close over the question it belongs to, rather than a whole gap away. */
+	.pinned {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin: 0 0 -6px;
+		font-weight: 600;
+		color: var(--text-secondary);
+	}
+
+	.pinned :global(svg) {
+		flex: none;
+		color: var(--room);
+	}
+
 	.q {
 		font-size: 1.14rem;
 		font-weight: 700;
@@ -366,6 +420,10 @@
 		display: flex;
 		align-items: center;
 		gap: 8px;
+	}
+
+	.by :global(.by-more) {
+		margin-left: auto;
 	}
 
 	.answers {

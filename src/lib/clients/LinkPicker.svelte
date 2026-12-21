@@ -24,8 +24,11 @@
 	 * a profile or a post on bsky.app (what `targetOf` reads). The link
 	 * itself still goes to bsky.app, so a press with a modifier key or the
 	 * middle button, opening it in a new tab, or copying its address, works
-	 * as it always did. The list grows out of the link in a wide window, and
-	 * comes up from the dock as a sheet on a phone.
+	 * as it always did. A mention of a member (`data-peek`) is left alone: a
+	 * press on it opens their card (src/lib/directory/Peek.svelte), and the
+	 * card's own link to their profile is one this list does open from. The
+	 * list grows out of the link in a wide window, and comes up from the dock
+	 * as a sheet on a phone.
 	 *
 	 * Each app in it is a link to the same post or profile there, opening
 	 * where the link pressed would have (a new tab, if it said so). With
@@ -52,7 +55,7 @@
 		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 		const link = (event.target as Element | null)?.closest?.('a[href]');
 		if (!(link instanceof HTMLAnchorElement) || link.hasAttribute('download')) return;
-		if (!node || node.contains(link)) return;
+		if (!node || node.contains(link) || link.hasAttribute('data-peek')) return;
 		const found = targetOf(link.href);
 		if (!found) return;
 		event.preventDefault();
@@ -62,10 +65,13 @@
 		fresh = link.target === '_blank';
 		remember = false;
 		more = false;
+		// Where the link is, before opening the list puts away anything it was in that the list is not over.
+		const rect = link.getBoundingClientRect();
 		// The list for this link, drawn now, so that `place` can measure it.
 		flushSync();
-		node.showPopover();
-		place(link.getBoundingClientRect());
+		// From a link inside another popover (a card from a name), it opens over that one.
+		node.showPopover({ source: link });
+		place(rect);
 		marksOnce();
 		requestAnimationFrame(() => node?.querySelector<HTMLElement>('.app')?.focus());
 	}

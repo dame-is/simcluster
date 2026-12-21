@@ -10,6 +10,7 @@
 	import { nameOf } from '#lib/atproto/names.svelte.ts';
 	import { count } from '#lib/data/text.ts';
 	import type { Author } from '#lib/data/types.ts';
+	import PeekButton from '#lib/directory/PeekButton.svelte';
 	import { changed, httpLink, isOpen, STATUS_WORDS, type Ask } from '#lib/rainshare/board.ts';
 	import {
 		alarming,
@@ -33,6 +34,7 @@
 	import { rainshare } from '#lib/rainshare/rainshare.svelte.ts';
 	import { REPO_URL } from '#lib/site.ts';
 	import { roomById } from '#lib/rooms.ts';
+	import { tour } from '#lib/tour/tour.svelte.ts';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Compose, { bones as composeBones } from '#lib/ui/Compose.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
@@ -110,6 +112,21 @@
 	});
 
 	const asked = (id: string) => goto(linkTo(id));
+
+	// A suggestion for the site from this member ticks off the tour's last thing
+	// to try (src/lib/tour/), as an issue filed from the Forge does: without a
+	// word if it was on the board when it opened.
+	let boardRead = false;
+	$effect(() => {
+		const did = viewer;
+		const mine = asks.some((ask) => ask.mine && isForSite(ask.value.subject));
+		if (!did || status !== 'live') return;
+		untrack(() => {
+			const quietly = !boardRead;
+			boardRead = true;
+			if (mine) tour.done('suggest', did, quietly);
+		});
+	});
 
 	/** Why the last write didn't save, taken from the board so it shows beside what was pressed. */
 	function whyNot(): string {
@@ -260,7 +277,7 @@
 			<span class="small muted where">{whereText(ask.value)}</span>
 		{/if}
 		<span class="meta">
-			<Byline by={by(ask.repo)} at={ask.at} />
+			<Byline by={by(ask.repo)} at={ask.at} peek={false} />
 			<span class="pills">
 				{#if isForSite(ask.value.subject)}<span class="pill" data-site>For this site</span>{/if}
 				<span class="pill" data-status={ask.status}>{STATUS_WORDS[ask.status]}</span>
@@ -359,7 +376,10 @@
 						</div>
 						<h2 class="display">{open.value.title}</h2>
 						<div class="by">
-							<Disc author={by(open.repo)} size={26} /><Byline by={by(open.repo)} at={open.at} />
+							<Disc author={by(open.repo)} size={26} peek /><Byline
+								by={by(open.repo)}
+								at={open.at}
+							/>
 						</div>
 						{#if where || job}
 							<dl class="facts">
@@ -416,7 +436,10 @@
 									{const href = $derived(httpLink(d.value.url))}
 									<li in:fresh>
 										<div class="by">
-											<Disc author={by(d.repo)} size={22} /><Byline by={by(d.repo)} at={at(d)} />
+											<Disc author={by(d.repo)} size={22} peek /><Byline
+												by={by(d.repo)}
+												at={at(d)}
+											/>
 											{#if accepted.has(d.uri)}
 												<span class="pill" data-status="done">This did it</span>
 											{/if}
@@ -449,7 +472,7 @@
 						{#each open.comments ?? [] as c (c.uri)}
 							<article class="card post talk" in:fresh>
 								<div class="by">
-									<Disc author={by(c.repo)} size={26} /><Byline by={by(c.repo)} at={at(c)} />
+									<Disc author={by(c.repo)} size={26} peek /><Byline by={by(c.repo)} at={at(c)} />
 									{#if c.repo === viewer}
 										<button
 											class="btn"
@@ -648,8 +671,10 @@
 							<ul class="voices">
 								{#each open.takes as take (take.uri)}
 									<li>
-										<Disc author={by(take.repo)} size={24} />
-										<span class="who">{nameOf(take.repo)}</span>
+										<PeekButton class="voice" did={take.repo} name={nameOf(take.repo)}>
+											<Disc author={by(take.repo)} size={24} />
+											<span class="who name">{nameOf(take.repo)}</span>
+										</PeekButton>
 										<span class="small muted">{until(take)}</span>
 									</li>
 								{/each}
@@ -1050,10 +1075,10 @@
 	/* Beside an open ask: what you can do about it. It stays in view down a long ask. */
 	.side {
 		position: sticky;
-		top: calc(var(--bar-h) + var(--cell) / 2);
+		top: calc(var(--room-top) + var(--cell) / 2);
 		display: grid;
 		gap: 12px;
-		max-height: calc(100dvh - var(--bar-h) - var(--cell));
+		max-height: calc(100dvh - var(--room-top) - var(--cell));
 		margin: -4px;
 		padding: 4px;
 		overflow-y: auto;
@@ -1064,10 +1089,15 @@
 		gap: 8px;
 	}
 
-	.voices li {
+	.voices li,
+	.voices li :global(.voice) {
 		display: flex;
 		align-items: center;
 		gap: 10px;
+	}
+
+	.voices li :global(.voice) {
+		flex: 1;
 	}
 
 	.who {

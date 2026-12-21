@@ -8,6 +8,21 @@
  * The OAuth library is loaded only when it is needed: to sign in, to come
  * back from signing in, or to pick up a session this browser already has.
  * A visitor who never signs in never downloads it.
+ *
+ * An admin or moderator can also sign in as the group, at the group's host,
+ * to act for it (`signInAsGroup`). That is a second session, kept beside
+ * their own and never in place of it, and only for them: it is picked up
+ * only while the person who made it is signed in, and goes when they sign
+ * out. The library keeps one "current" account per browser, the last one
+ * used, so the person's own session is always picked up by their DID.
+ *
+ * A sign-in is let go only when it is over: run out or revoked at their
+ * server, or no longer in this browser. Their server not answering, the
+ * library not loading, or a trip to their server that does not come back
+ * with anything (they pressed Deny, say) leaves whoever was signed in here
+ * signed in, and the page tries again to pick them up. Every new sign-in
+ * means their server's permission screen again, so one is never thrown away
+ * for a failure that would have passed.
  */
 
 import type { BrowserOAuthClient, OAuthSession } from '@atproto/oauth-client-browser';
@@ -18,7 +33,10 @@ import {
 	ALL_SCOPE,
 	ANNOUNCE_SCOPES,
 	DECLARE_SCOPES,
+	FILE_SCOPES,
 	FOLLOW_SCOPES,
+	GROUP,
+	MODERATE_SCOPES,
 	MUTE_SCOPES,
 	NOTIFY_SCOPES,
 	OPTOUT_SCOPES,
@@ -31,6 +49,7 @@ import {
 	asksFor,
 	grantsAnnouncing,
 	grantsDeclaring,
+	grantsFiling,
 	grantsFollowing,
 	grantsNotifying,
 	grantsOptingOut,
@@ -52,6 +71,19 @@ const HANDLE_RESOLVER = 'https://public.api.bsky.app';
 type Kept = { did: string; scope: string };
 
 /**
+ * How long to wait before trying again to pick up a sign-in that could not
+ * be picked up, try by try, in milliseconds. The last is kept for every try
+ * after. Coming back online, or back to the tab, tries again at once.
+ */
+const AGAIN = [2e3, 5e3, 15e3, 30e3, 60e3, 120e3, 300e3];
+
+/**
+ * Tries again before the page stops waiting and shows the person as signed
+ * out, still trying. Until then the header shows the face it expects.
+ */
+const PATIENCE = 2;
+
+/**
  * Set while this tab is away at the person's server having asked for
  * posting, liking and reposting, or following and blocking (signing in with
  * them, or allowing them later), for publishing their Aturi declaration,
@@ -68,9 +100,50 @@ const ASKING_ANNOUNCE = 'simcluster:asking-announce';
 const ASKING_NOTIFY = 'simcluster:asking-notify';
 const ASKING_OPTOUT = 'simcluster:asking-optout';
 const ASKING_MUTES = 'simcluster:asking-mutes';
+const ASKING_FILE = 'simcluster:asking-file';
+
+/**
+ * Set while this tab is away at the group's host, signing in as the group
+ * for an admin or moderator. Same tab, same trip, as the ones above.
+ */
+const ASKING_GROUP = 'simcluster:asking-group';
+
+/**
+ * A sign-in as the group that this browser keeps, and whose it is: the DID
+ * of the person who was signed in when they made it, and what the group's
+ * host granted. It is picked up again only for that person, and let go
+ * when they sign out, so someone else signing in on the same browser never
+ * finds themselves able to act as the group.
+ */
+const AS_GROUP = 'simcluster:as-group';
+
+type AsGroup = { by: string; scope: string };
+
+function readAsGroup(): AsGroup | null {
+	try {
+		const raw: unknown = JSON.parse(localStorage.getItem(AS_GROUP) ?? 'null');
+		if (!raw || typeof raw !== 'object') return null;
+		const { by, scope } = raw as Record<string, unknown>;
+		return typeof by === 'string' && by.startsWith('did:')
+			? { by, scope: typeof scope === 'string' ? scope : '' }
+			: null;
+	} catch {
+		return null;
+	}
+}
+
+function writeAsGroup(kept: AsGroup | null) {
+	try {
+		if (kept) localStorage.setItem(AS_GROUP, JSON.stringify(kept));
+		else localStorage.removeItem(AS_GROUP);
+	} catch {
+		// It still works this visit.
+	}
+}
 
 /** What can be allowed later, on top of signing in, and what each asks for. */
-type More = 'post' | 'react' | 'follow' | 'declare' | 'announce' | 'notify' | 'optout' | 'mutes';
+type More =
+	'post' | 'react' | 'follow' | 'declare' | 'announce' | 'notify' | 'optout' | 'file' | 'mutes';
 const MORE: Record<More, { key: string; scopes: string[] }> = {
 	post: { key: ASKING_POST, scopes: POST_SCOPES },
 	react: { key: ASKING_REACT, scopes: REACT_SCOPES },
@@ -79,6 +152,7 @@ const MORE: Record<More, { key: string; scopes: string[] }> = {
 	announce: { key: ASKING_ANNOUNCE, scopes: ANNOUNCE_SCOPES },
 	notify: { key: ASKING_NOTIFY, scopes: NOTIFY_SCOPES },
 	optout: { key: ASKING_OPTOUT, scopes: OPTOUT_SCOPES },
+	file: { key: ASKING_FILE, scopes: FILE_SCOPES },
 	mutes: { key: ASKING_MUTES, scopes: MUTE_SCOPES }
 };
 type Asked = Record<More, boolean>;
@@ -90,6 +164,7 @@ const NOT_ASKED: Asked = {
 	announce: false,
 	notify: false,
 	optout: false,
+	file: false,
 	mutes: false
 };
 
@@ -205,16 +280,34 @@ class Account {
 	notifying = $state<Posting>('unknown');
 	/** Whether this sign-in may opt the person out of Crossings and back in (src/lib/crossings/optout.svelte.ts). */
 	optingOut = $state<Posting>('unknown');
+	/** Whether this sign-in may file an issue on the site's repository on Tangled (src/lib/forge/file.ts). */
+	filing = $state<Posting>('unknown');
 	/** Whether this sign-in may read whom the person mutes on Bluesky, and which lists (src/lib/blocks). */
 	readingMutes = $state<Posting>('unknown');
 	/** True once a sign-in has just finished here, until the page has said where they stand (src/lib/ui/Arrival.svelte). */
 	arrived = $state(false);
+	/**
+	 * A session for the group's own account, for an admin or moderator acting
+	 * for the group (src/lib/atproto/moderation.svelte.ts). Its requests go
+	 * to the group's host, which allows each one only as far as the roles of
+	 * the person who made it allow. Null for everyone else, and until they
+	 * sign in as the group.
+	 */
+	groupSession = $state.raw<OAuthSession | null>(null);
+	/** What the group's host granted that session, as it said. */
+	groupScope = $state('');
 
 	/** Whether signing in can work at this address at all. */
 	readonly mode = mode();
 
 	#client: Promise<BrowserOAuthClient> | null = null;
 	#started = false;
+	/** The library's test for an error that means a session is over, once the library is loaded. */
+	#isOver: ((e: unknown) => boolean) | null = null;
+	/** Tries made to pick up the kept sign-in that failed for a reason that may pass. */
+	#tries = 0;
+	/** Stops waiting to try again, while the page waits. */
+	#stopWaiting: (() => void) | null = null;
 
 	/** The person's handle, once their profile has been read. */
 	get handle(): string | null {
@@ -243,7 +336,9 @@ class Account {
 	}
 
 	#load(): Promise<BrowserOAuthClient> {
-		this.#client ??= import('@atproto/oauth-client-browser').then((lib) => {
+		if (this.#client) return this.#client;
+		const client = import('@atproto/oauth-client-browser').then((lib) => {
+			this.#isOver = lib.isExpectedSessionError;
 			const clientMetadata =
 				this.mode === 'loopback'
 					? lib.buildAtprotoLoopbackClientMetadata({
@@ -255,13 +350,29 @@ class Account {
 				clientMetadata,
 				handleResolver: HANDLE_RESOLVER,
 				responseMode: 'fragment',
-				// A session revoked or run out elsewhere: this browser is signed out.
+				// A session revoked or run out elsewhere: this browser is signed out, of it alone.
 				onSessionDeleted: (sub) => {
-					if (sub === this.did) this.#forget();
+					if (sub === GROUP.did) this.#forgetGroup();
+					else if (sub === this.did) this.#forget();
 				}
 			});
 		});
-		return this.#client;
+		this.#client = client;
+		// A library that did not arrive (offline, say) is fetched again the next time it is wanted.
+		client.catch(() => {
+			if (this.#client === client) this.#client = null;
+		});
+		return client;
+	}
+
+	/**
+	 * Whether an error picking up a session means it is over: run out or
+	 * revoked at the person's server, no longer in this browser, or unusable.
+	 * The library has deleted it by then. Anything else (their server not
+	 * answering, a request that timed out, the library not loading) may pass.
+	 */
+	#over(e: unknown): boolean {
+		return this.#isOver?.(e) ?? false;
 	}
 
 	/** Pick up a session this browser has, or finish signing in. Once per page load. */
@@ -275,37 +386,119 @@ class Account {
 			asked[more] = returning && asking(MORE[more].key);
 			asking(MORE[more].key, false);
 		}
+		const askedGroup = returning && asking(ASKING_GROUP);
+		asking(ASKING_GROUP, false);
 		if (!this.mode || (!kept && !returning)) {
 			this.status = 'out';
 			if (returning) await goto('/', { replaceState: true });
 			return;
 		}
+		if (!returning) return this.#resume(kept!);
 		try {
 			const client = await this.#load();
-			const result = await client.init();
-			if (result) {
-				const scope = result.state === undefined ? (kept?.scope ?? '') : SCOPE;
-				this.#use(result.session, scope, asked);
-				if (result.state !== undefined) {
-					this.arrived = true;
-					await goto(backTo(result.state), { replaceState: true });
-				}
+			// Back here with nothing to finish (the page opened again, say): as on any other page.
+			if (!client.readCallbackParams()) {
+				await goto('/', { replaceState: true });
+				if (kept) await this.#resume(kept);
+				else this.status = 'out';
+				return;
+			}
+			const result = await client.initCallback();
+			if (result.session.did === GROUP.did) {
+				// Back from signing in as the group: a second session beside the person's
+				// own, never in place of it.
+				await this.#arriveAsGroup(client, result.session, kept, askedGroup);
+			} else {
+				this.#use(result.session, SCOPE, asked);
+				await this.#pickUpGroup(client, result.session.did);
+				this.arrived = true;
+			}
+			await goto(backTo(result.state), { replaceState: true });
+		} catch (e) {
+			const state = (e as { state?: string } | null)?.state;
+			console.warn('Sign-in', e);
+			if (kept) {
+				// Whoever was signed in here still is. The trip was for something more
+				// (posting, say, or acting as the group), and they come back without it:
+				// they pressed Deny, or took too long, or their server failed.
+				await goto(backTo(state), { replaceState: true });
+				await this.#resume(kept);
 			} else {
 				this.#forget();
-				if (returning) await goto('/', { replaceState: true });
+				this.error = 'Signing in did not finish. You can try again.';
+				await goto(backTo(state), { replaceState: true });
 			}
-		} catch (e) {
-			this.#forget();
-			const state = (e as { state?: string } | null)?.state;
-			this.error = returning
-				? 'Signing in did not finish. You can try again.'
-				: 'Your sign-in could not be picked up. You can sign in again.';
-			console.warn('Sign-in', e);
-			if (returning) await goto(backTo(state), { replaceState: true });
 		}
 	}
 
+	/**
+	 * Pick up the sign-in this browser keeps, by the person's DID, not by
+	 * whichever account the library used last (that can be the group). If it
+	 * is over, they are signed out here and told so. If it fails for a reason
+	 * that may pass, it is kept, and tried again: after a moment, when the
+	 * browser comes back online, or when they come back to the tab. After a
+	 * few tries the page shows them signed out meanwhile, and says it is still
+	 * trying; signing in again from there works as ever.
+	 */
+	async #resume(kept: Kept) {
+		this.#stopWaiting?.();
+		this.#stopWaiting = null;
+		// Signed out, or in as someone else, in another tab meanwhile: nothing to pick up.
+		if (readKept()?.did !== kept.did) {
+			if (this.status === 'starting') this.status = 'out';
+			return;
+		}
+		let client: BrowserOAuthClient;
+		let session: OAuthSession;
+		try {
+			client = await this.#load();
+			session = await client.restore(kept.did);
+		} catch (e) {
+			console.warn('Sign-in', e);
+			if (this.#over(e)) {
+				this.#forget();
+				this.error = 'Your sign-in has run out. You can sign in again.';
+				return;
+			}
+			this.#tries += 1;
+			if (this.#tries > PATIENCE && this.status === 'starting') {
+				this.status = 'out';
+				this.error =
+					'Your sign-in could not be picked up just now. The site is still trying, or you can sign in again.';
+			}
+			this.#waitToResume(kept);
+			return;
+		}
+		this.#tries = 0;
+		this.#use(session, kept.scope);
+		await this.#pickUpGroup(client, session.did);
+	}
+
+	/** Wait to try picking up the kept sign-in again: for a while, or until the browser is back online or the tab is shown. */
+	#waitToResume(kept: Kept) {
+		const delay = AGAIN[Math.min(this.#tries, AGAIN.length) - 1] ?? AGAIN[0];
+		const now = () => {
+			stop();
+			void this.#resume(kept);
+		};
+		const shown = () => {
+			if (document.visibilityState === 'visible') now();
+		};
+		const timer = setTimeout(now, delay);
+		window.addEventListener('online', now);
+		document.addEventListener('visibilitychange', shown);
+		const stop = () => {
+			clearTimeout(timer);
+			window.removeEventListener('online', now);
+			document.removeEventListener('visibilitychange', shown);
+			if (this.#stopWaiting === stop) this.#stopWaiting = null;
+		};
+		this.#stopWaiting = stop;
+	}
+
 	#use(session: OAuthSession, scope: string, asked: Asked = NOT_ASKED) {
+		this.#stopWaiting?.();
+		this.#tries = 0;
 		this.session = session;
 		this.did = session.did;
 		this.status = 'in';
@@ -320,6 +513,7 @@ class Account {
 		this.announcing = 'unknown';
 		this.notifying = 'unknown';
 		this.optingOut = 'unknown';
+		this.filing = 'unknown';
 		this.readingMutes = 'unknown';
 		writeKept({ did: session.did, scope });
 		wantProfiles([session.did]);
@@ -335,13 +529,119 @@ class Account {
 				this.announcing = grantsAnnouncing(info.scope) ? 'yes' : asked.announce ? 'unknown' : 'no';
 				this.notifying = grantsNotifying(info.scope) ? 'yes' : asked.notify ? 'unknown' : 'no';
 				this.optingOut = grantsOptingOut(info.scope) ? 'yes' : asked.optout ? 'unknown' : 'no';
+				this.filing = grantsFiling(info.scope) ? 'yes' : asked.file ? 'unknown' : 'no';
 				this.readingMutes = grantsReadingMutes(info.scope) ? 'yes' : asked.mutes ? 'unknown' : 'no';
 			},
 			() => {}
 		);
 	}
 
+	/**
+	 * Back from the group's host with a session for the group. It is kept for
+	 * the person signed in here, if they asked for it from this tab; anything
+	 * else is let go at once. Either way the person's own session is picked
+	 * up again by name, so the OAuth library goes back to them too.
+	 */
+	async #arriveAsGroup(
+		client: BrowserOAuthClient,
+		session: OAuthSession,
+		kept: Kept | null,
+		asked: boolean
+	) {
+		if (kept && asked) this.#useGroup(session, kept.did);
+		else await session.signOut().catch((e) => console.warn('Group sign-in', e));
+		// Signing in to the site with the group's own handle lands here too.
+		const why = asked
+			? 'Sign in as yourself first, then act for the group from the back room.'
+			: 'That is the group’s own account. Sign in with your own: an admin or moderator acts for the group from the back room.';
+		if (!kept) {
+			this.#forget();
+			this.error = why;
+			return;
+		}
+		this.#use(await client.restore(kept.did), kept.scope);
+		if (!asked) this.error = why;
+	}
+
+	/**
+	 * Pick up the sign-in as the group this browser keeps, if it was made by
+	 * the person now signed in. One made by anyone else is let go.
+	 */
+	async #pickUpGroup(client: BrowserOAuthClient, did: string) {
+		const held = readAsGroup();
+		if (!held) return;
+		if (held.by === did) {
+			try {
+				this.#useGroup(await client.restore(GROUP.did), did);
+			} catch (e) {
+				console.warn('Group session', e);
+				// Run out, or revoked at the host: they sign in as the group again when they
+				// need to. Anything else (the host not answering, say) is tried again the
+				// next time the page opens.
+				if (this.#over(e)) writeAsGroup(null);
+			}
+		} else {
+			writeAsGroup(null);
+			await client.revoke(GROUP.did).catch((e) => console.warn('Group session', e));
+		}
+		// Either of those leaves the library pointing at the group: point it back at the person.
+		await client.restore(did).catch((e) => console.warn('Sign-in', e));
+	}
+
+	#useGroup(session: OAuthSession, by: string) {
+		const held = readAsGroup();
+		this.groupSession = session;
+		this.groupScope = held?.by === by ? held.scope : '';
+		writeAsGroup({ by, scope: this.groupScope });
+		session.getTokenInfo(false).then(
+			(info) => {
+				if (this.groupSession !== session) return;
+				this.groupScope = info.scope ?? '';
+				writeAsGroup({ by, scope: this.groupScope });
+			},
+			() => {}
+		);
+	}
+
+	#forgetGroup() {
+		this.groupSession = null;
+		this.groupScope = '';
+		writeAsGroup(null);
+	}
+
+	/**
+	 * Go to the group's host to sign in as the group, for an admin or
+	 * moderator. The host asks who they are at their own server, checks
+	 * their roles, and asks whether to let this site act for the group as
+	 * far as those roles allow (MODERATE_SCOPES). They come back to the page
+	 * they were on, still signed in as themselves.
+	 */
+	signInAsGroup() {
+		if (!this.did) return;
+		asking(ASKING_GROUP, true);
+		return this.#go(GROUP.did, { scope: MODERATE_SCOPES.join(' ') });
+	}
+
+	/** Stop acting as the group in this browser: the host forgets the session, and so does the site. */
+	async signOutOfGroup() {
+		const session = this.groupSession;
+		this.#forgetGroup();
+		await session?.signOut().catch((e) => console.warn('Group sign-out', e));
+	}
+
 	#forget() {
+		this.#stopWaiting?.();
+		this.#tries = 0;
+		// Whoever is no longer signed in here no longer acts as the group here either.
+		const group = this.groupSession;
+		const orphan = !group && readAsGroup() !== null;
+		this.#forgetGroup();
+		if (group) void group.signOut().catch((e) => console.warn('Group sign-out', e));
+		else if (orphan) {
+			void this.#client
+				?.then((client) => client.revoke(GROUP.did))
+				.catch((e) => console.warn('Group sign-out', e));
+		}
 		this.session = null;
 		this.did = null;
 		this.status = 'out';
@@ -353,6 +653,7 @@ class Account {
 		this.announcing = 'unknown';
 		this.notifying = 'unknown';
 		this.optingOut = 'unknown';
+		this.filing = 'unknown';
 		this.readingMutes = 'unknown';
 		this.arrived = false;
 		writeKept(null);
@@ -484,6 +785,7 @@ class Account {
 			announce: this.announcing,
 			notify: this.notifying,
 			optout: this.optingOut,
+			file: this.filing,
 			mutes: this.readingMutes
 		}[more];
 		return state === 'yes';
@@ -496,6 +798,15 @@ class Account {
 	 */
 	allowOptingOut() {
 		return this.#allow('optout');
+	}
+
+	/**
+	 * The same, to let the site file an issue on its repository on Tangled
+	 * for them (src/lib/forge/file.ts). They come back to the form, with what
+	 * they wrote still in it.
+	 */
+	allowFiling() {
+		return this.#allow('file');
 	}
 
 	/**
@@ -557,6 +868,11 @@ class Account {
 		this.optingOut = 'no';
 	}
 
+	/** The server refused a token for filing an issue on Tangled: this sign-in may not after all. */
+	cannotFile() {
+		this.filing = 'no';
+	}
+
 	/** The server refused to pass on a read of profiles: this sign-in may not see whom they mute after all. */
 	cannotReadMutes() {
 		this.readingMutes = 'no';
@@ -584,6 +900,7 @@ class Account {
 			});
 		} catch (e) {
 			for (const one of Object.values(MORE)) asking(one.key, false);
+			asking(ASKING_GROUP, false);
 			// Back from the sign-in page with the browser's back button: nothing went wrong.
 			if (e instanceof Error && e.message === 'User navigated back') return;
 			console.warn('Sign-in', e);
@@ -595,11 +912,15 @@ class Account {
 		}
 	}
 
-	/** Sign out: the person's server forgets the session, and so does this browser. */
+	/**
+	 * Sign out: the person's server forgets the session, and so does this
+	 * browser. A sign-in as the group goes first, so it never outlasts them.
+	 */
 	async signOut() {
 		const session = this.session;
 		this.busy = true;
 		try {
+			await this.signOutOfGroup();
 			await session?.signOut();
 		} catch (e) {
 			// Forget it here anyway: the token cannot be used without this browser's key.

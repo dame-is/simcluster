@@ -445,8 +445,9 @@
 						<a href={client.link(BLUESKY_URL)} rel="noopener noreferrer">@{BLUESKY_HANDLE}</a>, and
 						the code is open, on
 						<a href={REPO_URL} rel="noopener noreferrer">GitHub</a>{#if TANGLED_URL}{' '}and
-							<a href={TANGLED_URL} rel="noopener noreferrer">Tangled</a>{/if}. Members can say what
-						they would like added or fixed in the
+							<a href={TANGLED_URL} rel="noopener noreferrer">Tangled</a>{/if}. Anyone can read it
+						in the <a href={resolve('/forge')}>Forge</a>, and report a problem or suggest something
+						there. Members can also say what they would like added or fixed in the
 						<a href={resolve('/rainshare?suggest')}>Rainshare room</a>. A suggestion there points at
 						the site’s code, and any member can set their agent on it and send a pull request.
 					</p>
@@ -510,10 +511,9 @@
 						it takes them by invitation, and the first invitations go to every account with either
 						label in the Directory, simcluster or simfriends. Sign in here and the site checks for
 						one. If an invitation is waiting, you can accept it on the spot, and a short
-						confirmation goes into your own account saying so. Anyone else needs someone in the
-						group to invite them. How it takes members now is on the <a href={resolve('/group')}>
-							Group page
-						</a>.
+						confirmation goes into your own account saying so. Invitations follow the label, so for
+						anyone else the way in is the one this section starts with. How it takes members now is
+						on the <a href={resolve('/group')}> Group page </a>.
 					</p>
 				</section>
 

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import type { Person } from '#lib/data/presence.svelte.ts';
+	import { newWords, shownCount } from '#lib/news/news.ts';
 	import { CELL, subColor, type Cells, type Room, type Subroom } from '#lib/rooms.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import Lock from '#lib/ui/Lock.svelte';
@@ -23,12 +24,24 @@
 	 * line will be, its way in is faint, and its doors wait. So a member
 	 * coming back is never shown locked doors that then open.
 	 *
+	 * And while it is still being found out who is around (`looking`), a room
+	 * nobody has been found in yet has a bone where "Quiet" would be: it is
+	 * not known to be quiet. Whoever has been found in it is counted already.
+	 *
 	 * A room that is shut says so when it is pressed: it shakes its head,
 	 * once. It is still picked, so the panel can say what would open it.
 	 *
 	 * In a window that shows only part of the floor, one room at a time is
 	 * the one the window is facing (`facing`): it stands a little forward of
 	 * the rest, and it is where the floor comes to rest when it is let go.
+	 *
+	 * A room with something new in it since the member last looked
+	 * (`news`, src/lib/news/) wears a tag on its top edge in its own ink
+	 * saying how many, with a faint ring that goes out from it now and then.
+	 *
+	 * While the member has the tour out (src/lib/tour/), a room they have gone
+	 * into wears a tick on its top edge at the left, and the room the tour
+	 * suggests next a tag that says so (`toured`).
 	 */
 	let {
 		room,
@@ -39,7 +52,11 @@
 		locked = false,
 		unseen = false,
 		pending = false,
+		looking = false,
 		inner = [],
+		news = 0,
+		arriving = new Set(),
+		toured = null,
 		onpick,
 		onenter
 	}: {
@@ -51,13 +68,21 @@
 		locked?: boolean;
 		unseen?: boolean;
 		pending?: boolean;
+		looking?: boolean;
 		inner?: Subroom[];
+		news?: number;
+		/** Those flying in, whose discs wait out of sight till they land (Roamers.svelte). */
+		arriving?: ReadonlySet<string>;
+		/** Where the room stands on the tour, while it is out: gone into, next, or neither (null). */
+		toured?: 'seen' | 'next' | null;
 		onpick: () => void;
 		onenter: () => void;
 	} = $props();
 
 	/** Not known yet whether this person may go in. */
 	const unsure = $derived(locked && pending);
+	/** Open, and nobody found in it, but not known yet whether anyone is. */
+	const unknown = $derived(looking && !locked && !unseen && people.length === 0);
 	/** Shut, and known to be. */
 	const shut = $derived(locked && !pending);
 	const status = $derived(
@@ -69,7 +94,9 @@
 					? 'Open to all'
 					: people.length
 						? `${people.length} ${room.doing}`
-						: 'Quiet'
+						: looking
+							? 'Looking for who is here'
+							: 'Quiet'
 	);
 	// As many discs as fit beside the arrow; the rest are a number.
 	const room4 = $derived(Math.max(1, Math.floor((cells.w * CELL - 28 - 44) / 30)));
@@ -77,6 +104,9 @@
 
 	/** Whether the line under the name is a count of who is in the room. */
 	const counted = $derived(!unsure && !locked && !unseen && people.length > 0);
+
+	/** How many new things to tag the room with: none in a room that is shut. */
+	const fresh = $derived(locked ? 0 : news);
 
 	/** Whether the room is saying no just now. */
 	let refusing = $state(false);
@@ -104,9 +134,11 @@
 		class="face"
 		type="button"
 		aria-pressed={picked}
-		aria-label="{room.name}. {status}. {picked
-			? 'Press again to go in.'
-			: 'Press for a closer look.'}"
+		aria-label="{room.name}. {status}.{fresh ? ` ${newWords(fresh)}.` : ''}{toured === 'seen'
+			? ' Ticked off on the tour.'
+			: toured === 'next'
+				? ' Next on the tour.'
+				: ''} {picked ? 'Press again to go in.' : 'Press for a closer look.'}"
 		onclick={() => {
 			if (shut && !picked) refusing = true;
 			onpick();
@@ -114,7 +146,7 @@
 	>
 		<span class="name display">{room.name}</span>
 		<span class="status mono">
-			{#if unsure}
+			{#if unsure || unknown}
 				<i class="bone" style:--bone-w="6.5em" aria-hidden="true"></i>
 			{:else}
 				{#if locked}<Lock size={12} />{/if}
@@ -126,6 +158,25 @@
 			{/if}
 		</span>
 	</button>
+	{#if fresh}
+		<span class="news mono" aria-hidden="true"><Roll value={shownCount(fresh)} /> new</span>
+	{/if}
+	{#if toured === 'seen'}
+		<span class="toured" aria-hidden="true">
+			<svg viewBox="0 0 16 16">
+				<path
+					d="M3.5 8.5 6.5 11.5 12.5 4.5"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2.2"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+				/>
+			</svg>
+		</span>
+	{:else if toured === 'next'}
+		<span class="toured next mono" aria-hidden="true">Next</span>
+	{/if}
 	{#if inner.length && !locked}
 		<ul class="inner" aria-label="Inside {room.name}">
 			{#each inner as sub (sub.id)}
@@ -141,7 +192,13 @@
 	{#if !shut}
 		<div class="who" aria-hidden="true">
 			{#each shown as person (person.key)}
-				<Disc {person} size={26} />
+				<span
+					class="seat"
+					data-seat={person.key}
+					data-arriving={arriving.has(person.key) || undefined}
+				>
+					<Disc {person} size={26} />
+				</span>
 			{/each}
 			{#if shown.length < people.length}
 				<span class="more">+<Roll value={people.length - shown.length} /></span>
@@ -381,6 +438,15 @@
 		pointer-events: none;
 	}
 
+	/* Each disc, by who it is, for one flying in to find; out of sight till it lands. */
+	.seat {
+		display: contents;
+	}
+
+	.seat[data-arriving] {
+		visibility: hidden;
+	}
+
 	.more {
 		margin-left: 2px;
 		font-size: 12px;
@@ -405,5 +471,111 @@
 	.enter:hover {
 		color: var(--on-room);
 		background: var(--room);
+	}
+
+	/*
+	 * Something new: a tag on the tile's top edge, near its right end, in the
+	 * room's ink, ringed in the floor's paper so it stands off the edge it
+	 * sits on. It grows in when it comes, and now and then a faint ring goes
+	 * out from it. Its type is sized as the line under the name is, so it can
+	 * be read where the floor opens small.
+	 */
+	.news {
+		position: absolute;
+		top: 0;
+		right: 12px;
+		z-index: 1;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3em;
+		padding: 0.18em 0.5em 0.2em;
+		font-size: calc(var(--status-size, 14px) * 0.9 * var(--mono-scale));
+		font-weight: 700;
+		line-height: 1.2;
+		white-space: nowrap;
+		color: var(--on-room);
+		background: var(--room);
+		border-radius: var(--radius-control);
+		box-shadow: 0 0 0 2px var(--bg-primary);
+		translate: 0 -50%;
+		pointer-events: none;
+		transition: scale var(--motion-panel) var(--ease-soft);
+		animation: ring 4.8s var(--ease-soft) 1.2s infinite;
+	}
+
+	@starting-style {
+		.news {
+			scale: 0.5;
+		}
+	}
+
+	/*
+	 * Where the room stands on the tour, on the top edge at the left: a tick
+	 * in the room's ink once it has been gone into, or a tag in the site's ink
+	 * on the room suggested next, which a ring goes out from now and then as
+	 * from the count of what is new. Sized as the count is, for the same reason.
+	 */
+	.toured {
+		position: absolute;
+		top: 0;
+		left: 12px;
+		z-index: 1;
+		display: grid;
+		place-items: center;
+		width: calc(var(--status-size, 14px) * 1.45);
+		height: calc(var(--status-size, 14px) * 1.45);
+		color: var(--on-room);
+		background: var(--room);
+		border-radius: 50%;
+		box-shadow: 0 0 0 2px var(--bg-primary);
+		translate: 0 -50%;
+		pointer-events: none;
+		transition: scale var(--motion-panel) var(--ease-soft);
+	}
+
+	.toured svg {
+		width: 70%;
+		height: 70%;
+	}
+
+	.toured.next {
+		--room: var(--text-primary);
+		--on-room: var(--bg-elevated);
+		width: auto;
+		height: auto;
+		padding: 0.18em 0.5em 0.2em;
+		font-size: calc(var(--status-size, 14px) * 0.9 * var(--mono-scale));
+		font-weight: 700;
+		line-height: 1.2;
+		border-radius: var(--radius-control);
+		animation: ring 4.8s var(--ease-soft) 0.6s infinite;
+	}
+
+	@starting-style {
+		.toured {
+			scale: 0.5;
+		}
+	}
+
+	@keyframes ring {
+		0%,
+		40%,
+		100% {
+			box-shadow:
+				0 0 0 2px var(--bg-primary),
+				0 0 0 2px color-mix(in srgb, var(--room) 0%, transparent);
+		}
+
+		6% {
+			box-shadow:
+				0 0 0 2px var(--bg-primary),
+				0 0 0 4px color-mix(in srgb, var(--room) 45%, transparent);
+		}
+
+		30% {
+			box-shadow:
+				0 0 0 2px var(--bg-primary),
+				0 0 0 12px color-mix(in srgb, var(--room) 0%, transparent);
+		}
 	}
 </style>

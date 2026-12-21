@@ -1,0 +1,930 @@
+<script lang="ts">
+	import { tick, untrack, type Snippet } from 'svelte';
+	import { page } from '$app/state';
+	import { COLLECTIONS } from '#lib/atproto/config.ts';
+	import { hidden } from '#lib/blocks/hidden.svelte.ts';
+	import { sayVeiled } from '#lib/blocks/hidden.ts';
+	import Veiled from '#lib/blocks/Veiled.svelte';
+	import { REMOVES } from '#lib/atproto/labels.ts';
+	import { moderation } from '#lib/atproto/moderation.svelte.ts';
+	import { nameOf as nameOfDid } from '#lib/atproto/names.svelte.ts';
+	import { clock } from '#lib/data/clock.svelte.ts';
+	import { presence, type Place } from '#lib/data/presence.svelte.ts';
+	import { store } from '#lib/data/store.svelte.ts';
+	import type { Message, Veil } from '#lib/data/types.ts';
+	import ModMenu from '#lib/moderation/ModMenu.svelte';
+	import { snippet } from '#lib/notifications/notes.ts';
+	import { roomById } from '#lib/rooms.ts';
+	import Byline from '#lib/ui/Byline.svelte';
+	import Disc from '#lib/ui/Disc.svelte';
+	import { fades } from '#lib/ui/fades.ts';
+	import { EASE, fold, PANEL, play, pop, still } from '#lib/ui/motion.ts';
+	import Roll from '#lib/ui/Roll.svelte';
+	import { display } from '#lib/ui/screen.svelte.ts';
+	import { channelName, channelOf, linesIn, MAIN, roomOf, type ChannelId } from './channels.ts';
+	import { talk } from './channels.svelte.ts';
+	import { land, landing } from './landing.svelte.ts';
+	import MentionField from './MentionField.svelte';
+	import type { Mentionable } from './mentions.ts';
+	import PinIcon from './PinIcon.svelte';
+	import { pinLine, pinnedUntil, type Pin } from './pins.ts';
+	import ReactButton from './ReactButton.svelte';
+	import Reactions from './Reactions.svelte';
+	import RichText from './RichText.svelte';
+	import { lineAnchor, lineHref } from './spots.ts';
+
+	/**
+	 * One room's channel (./channels.ts): its log of lines, newest at the
+	 * foot, and a box to say something in. The chat room shows one at a
+	 * time, with the list of them beside it (src/routes/chat), and a room
+	 * shows its own in the chat that opens over it (./ChannelPanel.svelte).
+	 *
+	 * A new line does not just appear. The log moves up by the line's height
+	 * and the line comes in under it. Your own line shows at once, in grey
+	 * while it is on its way to your server and in ink once it is saved; if
+	 * your server refuses it, it is taken out of the log and its words go
+	 * back into the box of the channel it was said in.
+	 *
+	 * The log keeps to its foot only while you are there. Scrolled up to read
+	 * back, new lines do not pull you down: a tag over the foot counts them,
+	 * and takes you there when it is pressed. While you are at the foot the
+	 * channel counts as read (./channels.svelte.ts).
+	 *
+	 * Links in a line are links, and mentions of members are marked. Typing
+	 * @ in the box lists members to mention, whoever is where you are first;
+	 * @@ lists members to call to the channel, whoever is around elsewhere
+	 * first, and a member called that way gets a card wherever they are on
+	 * the site (./Summons.svelte). Each line takes emoji reactions, from the
+	 * face beside its menu.
+	 *
+	 * Lines from someone hidden from you (src/lib/blocks) are a stub, and a
+	 * run of them one stub: "2 messages hidden because of a block", the same
+	 * whoever blocked whom, or "from someone you mute", with Show.
+	 *
+	 * Lines the group has pinned (./pins.ts) in this channel sit in a strip
+	 * over the log, the latest pinned first, with the rest a press away; each
+	 * goes to its line in the log, which is marked down its side while it is
+	 * pinned. A pin for a set time leaves the strip by itself when it is up.
+	 * Whoever may pin gets Pin and Unpin in a line's menu, and, signed in as
+	 * the group, Unpin in the strip too.
+	 *
+	 * What is half written stays with the channel while the tab is open, so
+	 * switching to another channel and back, or putting the chat over a room
+	 * away, loses nothing.
+	 *
+	 * Each line has an address of its own (`/chat?channel=…#line-…`, from
+	 * Copy link in its menu), and a link to it brings the log to the line and
+	 * lights it (./landing.svelte.ts). A link in a line to another place on
+	 * the site is drawn as that place (./SpotLink.svelte).
+	 */
+	let {
+		channel,
+		place,
+		compact = false,
+		head
+	}: {
+		channel: ChannelId;
+		/** Where the person reading is: who is there is "here", for mentions and calls. */
+		place: Place;
+		/** Drawn small, in the chat over a room. */
+		compact?: boolean;
+		/** Anything to put at the top, over the pins and the log. */
+		head?: Snippet;
+	} = $props();
+
+	const uid = $props.id();
+	const room = $derived(roomOf(channel));
+	/** Where a line said here goes, as the box and the log say it: "the chat", or the room by name. */
+	const where = $derived(channel === MAIN ? 'the chat' : room.name);
+
+	let draft = $state(untrack(() => talk.draft(channel)));
+	let field = $state<HTMLTextAreaElement>();
+	$effect(() => talk.keep(channel, draft));
+
+	/** The lines in this channel. */
+	const said = $derived(linesIn(store.db.messages, channel));
+	const here = $derived(presence.in(place));
+
+	/** Who to list first after @: whoever is here, then whoever spoke last in this channel. */
+	const first = $derived([
+		...new Set([
+			...here.filter((p) => !p.you).map((p) => p.did),
+			...said
+				.slice(-40)
+				.reverse()
+				.map((m) => m.by.id)
+		])
+	]);
+	/** Who to list first after @@: whoever is around and not here, latest first. */
+	const firstCalled = $derived(
+		presence.people.filter((p) => !p.you && p.place !== place).map((p) => p.did)
+	);
+
+	// This channel is the one on the screen, for as long as it is.
+	$effect(() => {
+		talk.viewing = channel;
+		return () => {
+			if (talk.viewing === channel) talk.viewing = null;
+		};
+	});
+
+	/** The line whose tools are up, where nothing can point: the one last pressed. */
+	let picked = $state<string | null>(null);
+
+	function pick(event: MouseEvent, id: string) {
+		if (!matchMedia('(hover: none)').matches) return;
+		if ((event.target as Element).closest('a, button, input, textarea')) return;
+		picked = picked === id ? null : id;
+	}
+
+	/** Where someone in the list is, if they are around: so a call goes to someone who can come. */
+	function whereIs(person: Mentionable, summon: boolean): string | null {
+		const there = presence.people.find((p) => !p.you && p.did === person.did);
+		if (!there) return null;
+		if (there.place === place) return summon ? 'here already' : 'here';
+		return there.place === 'floor' ? 'on Home' : `in ${roomById(there.place)?.name ?? 'a room'}`;
+	}
+
+	type Line =
+		| { kind: 'said'; key: string; message: Message; lead: boolean }
+		| { kind: 'veil'; key: string; veil: Veil; ids: string[]; by: Set<string> };
+
+	// Lines from one person within five minutes run together under one name. Lines from someone
+	// hidden run together as one stub, whoever wrote them, and the line after a stub starts afresh.
+	const GAP = 5 * 60_000;
+	const lines = $derived.by(() => {
+		const out: Line[] = [];
+		let before: Message | undefined;
+		for (const message of said) {
+			const veil = hidden.veilOf(message);
+			if (veil) {
+				const last = out.at(-1);
+				if (last?.kind === 'veil' && last.veil === veil) {
+					last.ids.push(message.id);
+					last.by.add(message.by.id);
+				} else {
+					out.push({
+						kind: 'veil',
+						key: `veil ${message.id}`,
+						veil,
+						ids: [message.id],
+						by: new Set([message.by.id])
+					});
+				}
+				before = undefined;
+				continue;
+			}
+			out.push({
+				kind: 'said',
+				key: message.id,
+				message,
+				lead: !before || before.by.id !== message.by.id || message.at - before.at > GAP
+			});
+			before = message;
+		}
+		return out;
+	});
+
+	/* ── Pinned lines ── */
+
+	/**
+	 * What the group has pinned in this channel, latest pinned first. A
+	 * pinned line older than the log holds is looked up in the rooms, unless
+	 * the group has hidden it; one the rooms do not have is left out. One
+	 * from someone hidden from the member is a stub there too, as in the log.
+	 */
+	const pinned = $derived(
+		(store.shared?.pins ?? []).flatMap((pin) => {
+			if (pin.on !== 'message') return [];
+			const inLog = said.find((m) => m.id === pin.id);
+			const message = inLog ?? olderLine(pin);
+			return message && message.channel === channel ? [{ pin, message, inLog: !!inLog }] : [];
+		})
+	);
+	const pinnedIds = $derived(new Set(pinned.map(({ pin }) => pin.id)));
+
+	function olderLine(pin: Pin): Message | null {
+		const shared = store.shared;
+		const valid = shared?.peek(pin.uri);
+		if (!shared || valid?.kind !== 'message') return null;
+		if (shared.labels.some((label) => label.uri === pin.uri && REMOVES.has(label.val))) return null;
+		const lineChannel = channelOf(valid.value.channel);
+		if (!lineChannel) return null;
+		const at = Date.parse(valid.value.createdAt);
+		const repo = valid.rec.repo;
+		// Read past the rooms' own screening (src/lib/blocks), so it is done here.
+		const sight = hidden.sight(repo);
+		if (sight === 'wait') return null;
+		const gone = sight === 'block';
+		return {
+			id: pin.id,
+			by: { id: repo, name: gone ? '' : nameOfDid(repo) },
+			text: gone ? '' : valid.value.text,
+			at: Number.isFinite(at) ? at : 0,
+			channel: lineChannel,
+			...(sight ? { veil: sight } : {})
+		};
+	}
+
+	/** Whether every pinned line is listed in the strip, or only the latest. */
+	let allPins = $state(false);
+	const shownPins = $derived(allPins ? pinned : pinned.slice(0, 1));
+
+	$effect(() => {
+		if (pinned.length < 2) untrack(() => (allPins = false));
+	});
+
+	/** Go to a line in the log, and light it for a moment so it can be found. */
+	function goTo(id: string) {
+		const line = document.getElementById(lineAnchor(id));
+		if (line) void land(line);
+	}
+
+	/* ── A link to one line (#line-…), as Copy link and the notifications give ── */
+
+	const target = $derived.by(() => {
+		const hash = page.url.hash.slice(1);
+		if (!hash.startsWith('line-')) return null;
+		return (
+			store.db.messages.find((m) => m.channel === channel && lineAnchor(m.id) === hash)?.id ?? null
+		);
+	});
+	/** The line and the press last landed on, so a line is brought into view once for each. */
+	let reached = '';
+
+	// Brought into view and lit: on arriving, once the rooms are read, and each time a link to it is pressed.
+	$effect(() => {
+		const id = target;
+		const key = `${id} ${landing.n}`;
+		if (!id || key === reached) return;
+		reached = key;
+		void tick().then(() => goTo(id));
+	});
+
+	function send(event?: SubmitEvent) {
+		event?.preventDefault();
+		if (store.say(draft, channel)) draft = '';
+	}
+
+	// A line the member's server refused, said here: its words come back into the box, ahead of anything typed since.
+	$effect(() => {
+		if (store.shared?.refused?.channel !== channel) return;
+		untrack(() => {
+			const text = store.shared?.takeRefused();
+			if (!text) return;
+			draft = draft.trim() ? `${text}\n${draft}` : text;
+			// The box's edge shows, for a moment, that something came back.
+			play(field, [{ borderColor: 'var(--danger)' }, {}], { duration: 900, easing: EASE.soft });
+		});
+	});
+
+	/** The log, as a window onto its lines. */
+	let log = $state<HTMLElement>();
+	/** Whether the reader is at the foot of the log, give or take a line. */
+	let atFoot = $state(true);
+	/** How many lines have come in while the reader was further up. */
+	let unread = $state(0);
+	/** How many lines the log held, and how tall they stood, when it was last looked at. */
+	let held = 0;
+	let stood = 0;
+
+	const footOf = (node: HTMLElement) => node.scrollHeight - node.scrollTop - node.clientHeight;
+
+	function onscroll() {
+		if (!log) return;
+		atFoot = footOf(log) < 24;
+		if (atFoot) unread = 0;
+	}
+
+	function toFoot() {
+		log?.scrollTo({ top: log.scrollHeight, behavior: still() ? 'auto' : 'smooth' });
+	}
+
+	// Read as far as the foot, while the reader is there.
+	$effect(() => {
+		const last = said.at(-1);
+		if (!last || !atFoot) return;
+		untrack(() => talk.saw(channel, last.at));
+	});
+
+	/**
+	 * Whenever lines arrive: at the foot, the log moves up to make room and
+	 * the new lines come in under it; further up, they are only counted.
+	 * Someone's own line always takes them to the foot.
+	 */
+	function follow(node: HTMLElement) {
+		// Counted in lines as shown, so a line that joins a stub adds nothing.
+		const shown = lines.length;
+		const last = said.at(-1);
+		untrack(() => {
+			const added = shown - held;
+			const first = held === 0;
+			const mine = !!last && last.by.id === store.me?.id && store.sending(last.id);
+			held = shown;
+			if (added > 0 && !first && !atFoot && !mine) {
+				unread += added;
+			} else if (atFoot || mine || first) {
+				node.scrollTop = node.scrollHeight;
+				atFoot = true;
+				unread = 0;
+				if (added > 0 && !first) arrive(node, added, mine);
+			}
+			stood = node.scrollHeight;
+		});
+	}
+
+	/** The log goes up by what the new lines add, and they come in with it. */
+	function arrive(node: HTMLElement, added: number, mine: boolean) {
+		const run = node.firstElementChild;
+		const up = Math.min(node.scrollHeight - stood, node.clientHeight);
+		if (!run || up <= 0) return;
+		const timing = { duration: PANEL, easing: EASE.move };
+		play(run, [{ transform: `translateY(${up}px)` }, { transform: 'none' }], timing);
+		// Someone else's line fades in a little way under its place. Your own comes up whole, out of the box's edge.
+		if (mine) return;
+		for (const line of [...run.children].slice(-added)) {
+			play(
+				line,
+				[
+					{ opacity: 0, transform: `translateY(${10 - up}px)` },
+					{ opacity: 1, transform: 'none' }
+				],
+				timing
+			);
+		}
+	}
+
+	const placeholder = $derived.by(() => {
+		const short = compact || display.phone;
+		if (channel === MAIN) return short ? 'Say something' : `Say something as ${store.me?.name}`;
+		return short ? `Say something in ${where}` : `Say something in ${where} as ${store.me?.name}`;
+	});
+</script>
+
+<section
+	class="channel"
+	data-compact={compact || undefined}
+	aria-label={channel === MAIN ? 'Messages' : `Messages in ${where}`}
+	style:--room={room.color}
+	style:--on-room={room.on}
+>
+	{@render head?.()}
+	{#if pinned.length}
+		<div class="pins" data-all={allPins || undefined} in:fold out:fold>
+			<h3 class="sr-only">Pinned</h3>
+			<ul>
+				{#each shownPins as { pin, message, inLog } (pin.uri)}
+					{const veil = $derived(hidden.veilOf(message))}
+					<li class="pin" in:fold out:fold>
+						<PinIcon class="pin-icon" />
+						{#if veil}
+							<span class="pin-go" data-veiled>
+								<span class="pin-says">{sayVeiled(veil, 'message')}</span>
+							</span>
+						{:else if inLog}
+							<button class="pin-go" type="button" onclick={() => goTo(message.id)}>
+								<span class="pin-who">{message.by.name}</span>
+								<span class="pin-says">{snippet(message.text, 240)}</span>
+								<span class="sr-only">. Go to the line</span>
+							</button>
+						{:else}
+							<span class="pin-go" title="Older than the lines the chat shows">
+								<span class="pin-who">{message.by.name}</span>
+								<span class="pin-says">{snippet(message.text, 240)}</span>
+							</span>
+						{/if}
+						<span class="pin-until small muted" title={pinLine(pin, clock.now)}>
+							{pin.until === null ? 'Pinned' : pinnedUntil(pin.until, clock.now)}
+						</span>
+						{#if moderation.canPin && moderation.asGroup}
+							<button
+								class="pin-off"
+								type="button"
+								title="Unpin"
+								disabled={moderation.busy}
+								onclick={() => moderation.unpin(pin.uri)}
+							>
+								<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+									<path d="m4 4 8 8m0-8-8 8" fill="none" stroke="currentColor" stroke-width="1.6" />
+								</svg>
+								<span class="sr-only">
+									Unpin the line from {veil ? 'someone hidden' : message.by.name}
+								</span>
+							</button>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+			{#if pinned.length > 1}
+				<button
+					class="pin-more"
+					type="button"
+					aria-expanded={allPins}
+					onclick={() => (allPins = !allPins)}
+				>
+					{allPins ? 'Fewer' : `${pinned.length} pinned`}
+					<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+						<path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" />
+					</svg>
+				</button>
+			{/if}
+		</div>
+	{/if}
+	<div class="window">
+		<div class="lines" bind:this={log} {onscroll} {@attach follow} {@attach fades}>
+			<ol class="run">
+				{#each lines as line (line.key)}
+					{#if line.kind === 'veil'}
+						<li class="line veil" id={lineAnchor(line.ids[0])}>
+							<Veiled veil={line.veil} what="message" ids={line.ids} people={line.by.size} />
+						</li>
+					{:else}
+						{const { message, lead } = $derived(line)}
+						<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (a press on a line, where nothing can point, brings up its tools; with keys, Tab reaches them) -->
+						<li
+							class="line"
+							id={lineAnchor(message.id)}
+							data-lead={lead || undefined}
+							data-sending={store.sending(message.id) || undefined}
+							data-picked={picked === message.id || undefined}
+							data-pinned={pinnedIds.has(message.id) || undefined}
+							data-target={target === message.id || undefined}
+							onclick={(event) => pick(event, message.id)}
+						>
+							{#if lead}
+								<Disc author={message.by} size={compact ? 26 : 30} peek />
+							{/if}
+							<div class="said">
+								{#if lead}<Byline by={message.by} at={message.at} />{/if}
+								{#if pinnedIds.has(message.id)}<span class="sr-only">Pinned. </span>{/if}
+								<RichText text={message.text} summons />
+								<Reactions
+									class="line-reactions"
+									on="message"
+									id={message.id}
+									what="the line from {message.by.name}"
+								/>
+							</div>
+							{#if !store.sending(message.id)}
+								<div class="line-tools">
+									<ReactButton
+										on="message"
+										id={message.id}
+										what="the line from {message.by.name}"
+									/>
+									<ModMenu
+										collection={COLLECTIONS.message}
+										id={message.id}
+										by={message.by}
+										what="this line"
+										link={lineHref(message.id, channel)}
+										pinnable
+									/>
+								</div>
+							{/if}
+						</li>
+					{/if}
+				{/each}
+			</ol>
+			{#if !lines.length && !store.loading}
+				<p class="empty small muted" in:fold>
+					{channel === MAIN
+						? 'Nothing has been said here yet.'
+						: `Nobody has said anything in ${channelName(channel)} yet. What is said here shows in ${room.name}, and in the chat room under its name.`}
+				</p>
+			{/if}
+		</div>
+		{#if unread}
+			<button class="pill unread" type="button" in:pop out:pop onclick={toFoot}>
+				<Roll value={unread} /> new
+				<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+					<path
+						d="M8 3v9m-3.5-3.5L8 12l3.5-3.5"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.6"
+					/>
+				</svg>
+				<span class="sr-only">. Go to the newest line</span>
+			</button>
+		{/if}
+	</div>
+
+	<div class="compose">
+		{#if store.me}
+			<form onsubmit={send}>
+				<label class="sr-only" for="{uid}-draft">Message</label>
+				<MentionField
+					id="{uid}-draft"
+					rows={1}
+					maxlength={2000}
+					enterSends
+					enterkeyhint="send"
+					summons
+					focus={compact && !display.phone}
+					{first}
+					{firstCalled}
+					note={whereIs}
+					{placeholder}
+					bind:field
+					bind:value={draft}
+				/>
+				<button class="btn" data-kind="primary" type="submit" disabled={!draft.trim()}>
+					Send
+				</button>
+			</form>
+			{#if !compact}
+				<p class="small muted keys">
+					Enter sends. Shift and Enter starts a new line. @ mentions someone, @@ calls them to {where},
+					and # links to a room, a thread or a poll.
+				</p>
+			{/if}
+		{/if}
+	</div>
+</section>
+
+<style>
+	/* The head, the pins, the log and the box, one under another, filling whatever holds them. */
+	.channel {
+		display: flex;
+		flex-direction: column;
+		height: 100%;
+		min-height: 0;
+		overflow: hidden;
+	}
+
+	.pins {
+		display: flex;
+		flex: none;
+		align-items: flex-start;
+		gap: 4px;
+		padding: 6px 10px 6px 16px;
+		background: color-mix(in srgb, var(--room) 7%, var(--bg-elevated));
+		border-bottom: 1px solid var(--border-subtle);
+	}
+
+	.pins ul {
+		display: grid;
+		flex: 1;
+		min-width: 0;
+	}
+
+	/* All of them listed: as many as fit in a few lines, and the rest scroll. */
+	.pins[data-all] ul {
+		max-height: 11.5em;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+
+	.pin {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto auto;
+		align-items: center;
+		gap: 4px 8px;
+		min-height: 32px;
+	}
+
+	.pins :global(.pin-icon) {
+		flex: none;
+		color: var(--room);
+	}
+
+	.pin-go {
+		display: flex;
+		gap: 8px;
+		min-width: 0;
+		padding: 4px 6px;
+		margin-left: -6px;
+		font: inherit;
+		font-size: 0.92rem;
+		color: inherit;
+		text-align: left;
+		background: none;
+		border: 0;
+		border-radius: var(--radius-control);
+	}
+
+	button.pin-go {
+		cursor: pointer;
+	}
+
+	@media (hover: hover) {
+		button.pin-go:hover {
+			background: color-mix(in srgb, var(--room) 10%, transparent);
+		}
+	}
+
+	.pin-who {
+		flex: none;
+		font-weight: 600;
+	}
+
+	.pin-go[data-veiled] {
+		color: var(--text-tertiary);
+	}
+
+	.pin-says {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.pin-until {
+		white-space: nowrap;
+	}
+
+	.pin-off,
+	.pin-more {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 4px;
+		min-height: 28px;
+		padding: 0 8px;
+		font: inherit;
+		font-size: 0.82rem;
+		font-weight: 600;
+		color: var(--text-secondary);
+		white-space: nowrap;
+		cursor: pointer;
+		background: none;
+		border: 0;
+		border-radius: var(--radius-control);
+	}
+
+	.pin-off {
+		width: 28px;
+		padding: 0;
+	}
+
+	.pin-more {
+		flex: none;
+		margin-top: 2px;
+	}
+
+	.pin-more svg {
+		transition: rotate var(--motion-quick) var(--ease-soft);
+	}
+
+	.pin-more[aria-expanded='true'] svg {
+		rotate: 180deg;
+	}
+
+	@media (hover: hover) {
+		.pin-off:hover:not(:disabled),
+		.pin-more:hover {
+			color: var(--text-primary);
+			background: var(--bg-secondary);
+		}
+	}
+
+	.pin-off:disabled {
+		cursor: default;
+		opacity: 0.6;
+	}
+
+	/* A line that is pinned, marked down its side in the room's colour. */
+	.line[data-pinned]::before {
+		content: '';
+		position: absolute;
+		inset: 0 auto 0 -10px;
+		width: 3px;
+		background: var(--room);
+		border-radius: 2px;
+	}
+
+	.line[data-lead][data-pinned]::before {
+		top: 14px;
+	}
+
+	/* The line the address points to, tinted a little, so it can be found again. */
+	.line[data-target] {
+		background: color-mix(in srgb, var(--room) 8%, transparent);
+		border-radius: var(--radius-control);
+	}
+
+	/* The log's window: the lines scroll in it, and the tag for new ones sits over its foot. */
+	.window {
+		position: relative;
+		display: grid;
+		flex: 1 1 0;
+		min-height: 0;
+	}
+
+	.lines {
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+		padding: 16px 20px;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+
+	.unread {
+		position: absolute;
+		bottom: 10px;
+		left: 50%;
+		margin-left: -3.2em;
+		padding: 6px 10px;
+		color: var(--on-room);
+		background: var(--room);
+		border-color: var(--room);
+		box-shadow: var(--shadow-pop);
+		cursor: pointer;
+	}
+
+	/* The first line sits at the bottom of a short chat, as the latest always does. */
+	.lines > :first-child {
+		margin-top: auto;
+	}
+
+	/* A channel nobody has talked in yet says so, at the foot where the first line will be. */
+	.empty {
+		max-width: 34em;
+		padding: 8px 0 4px;
+	}
+
+	.line {
+		position: relative;
+		padding: 0 16px 0 42px;
+	}
+
+	.line[data-lead] {
+		display: grid;
+		grid-template-columns: 30px minmax(0, 1fr);
+		gap: 12px;
+		padding: 14px 16px 0 0;
+	}
+
+	/* A stub where someone hidden wrote: in line with what people say, apart from it. */
+	.line.veil {
+		padding-top: 12px;
+	}
+
+	.said {
+		min-width: 0;
+	}
+
+	/* A line's reactions, under its words. */
+	.said :global(.line-reactions) {
+		margin: 4px 0 2px;
+	}
+
+	/*
+	 * A line's tools (react, and the menu with Report, and Hide for a
+	 * moderator) float over its top right corner while the line is pointed
+	 * at or has the focus, or one of them is open. Where nothing can point,
+	 * they come up on the line that was last pressed.
+	 */
+	.line-tools {
+		position: absolute;
+		top: -12px;
+		right: 8px;
+		z-index: 1;
+		display: flex;
+		gap: 2px;
+		padding: 2px;
+		background: var(--bg-elevated);
+		border: var(--edge) solid var(--border-medium);
+		border-radius: var(--radius-control);
+		box-shadow: var(--shadow-pop);
+		opacity: 0;
+		pointer-events: none;
+		transition: opacity var(--motion-quick) var(--ease-soft);
+	}
+
+	.line[data-lead] .line-tools {
+		top: 2px;
+	}
+
+	.line:focus-within .line-tools,
+	.line[data-picked] .line-tools,
+	.line-tools:has(:global(:popover-open)),
+	.line-tools:has(:global([aria-expanded='true'])) {
+		opacity: 1;
+		pointer-events: auto;
+	}
+
+	@media (hover: hover) {
+		.line:hover .line-tools {
+			opacity: 1;
+			pointer-events: auto;
+		}
+	}
+
+	/* Your own line is grey while it is on its way to your server, and turns to ink when it is saved. */
+	.line {
+		transition: color var(--motion-panel) var(--ease-soft);
+	}
+
+	.line[data-sending] {
+		color: var(--text-tertiary);
+	}
+
+	.compose {
+		display: grid;
+		flex: none;
+		gap: 6px;
+		padding: 14px 20px 16px;
+		background: var(--surface-subtle);
+		border-top: 1px solid var(--border-subtle);
+	}
+
+	.compose:empty {
+		display: none;
+	}
+
+	form {
+		display: flex;
+		gap: 8px;
+		align-items: end;
+	}
+
+	form > :global(.mention-field) {
+		flex: 1;
+		min-width: 0;
+	}
+
+	form :global(textarea) {
+		max-height: 9em;
+		field-sizing: content;
+		resize: none;
+	}
+
+	/* Small, in the chat over a room: less round everything, and the faces smaller. */
+	.channel[data-compact] .lines {
+		padding: 10px 14px;
+	}
+
+	.channel[data-compact] .line {
+		padding-left: 36px;
+	}
+
+	.channel[data-compact] .line[data-lead] {
+		grid-template-columns: 26px minmax(0, 1fr);
+		gap: 10px;
+		padding: 12px 12px 0 0;
+	}
+
+	.channel[data-compact] .compose {
+		padding: 10px;
+	}
+
+	.channel[data-compact] form :global(textarea) {
+		max-height: 6em;
+	}
+
+	@media (max-width: 760px) {
+		.lines {
+			padding: 12px 14px;
+		}
+
+		.compose {
+			padding: 10px;
+		}
+
+		.pins {
+			position: relative;
+			padding: 4px 6px 4px 12px;
+		}
+
+		/* The count goes to the foot of the strip, beside how long the last pin stays, so what is pinned has the width. */
+		.pin-more {
+			position: absolute;
+			right: 6px;
+			bottom: 2px;
+			min-height: 26px;
+			margin: 0;
+		}
+
+		/* On a phone how long a pin stays goes under what it says. */
+		.pin {
+			grid-template-columns: auto minmax(0, 1fr) auto;
+			row-gap: 0;
+		}
+
+		.pin-until {
+			grid-row: 2;
+			grid-column: 2;
+			margin-top: -4px;
+			padding-bottom: 4px;
+		}
+
+		.pin-off {
+			grid-row: 1;
+			grid-column: 3;
+			width: 36px;
+			min-height: 36px;
+		}
+
+		.line[data-pinned]::before {
+			left: -7px;
+		}
+
+		/* A phone's keyboard has no Shift and Enter to explain. */
+		.keys {
+			display: none;
+		}
+	}
+</style>

@@ -63,6 +63,23 @@ Sign-in only works on that address. A Vercel branch alias such as `simcluster-gi
 
 **Locally**, `npm run dev` serves the site on `http://127.0.0.1:5173`, and it signs in as a loopback client, which needs no metadata document. It has to be `127.0.0.1`, not `localhost`; going to `localhost` and pressing sign in sends you to `127.0.0.1` first.
 
+### How long a sign-in lasts
+
+Mostly the person's server decides. I read `@atproto/oauth-provider` 0.30.1, the OAuth code in the reference PDS, on 21 December 2026. For a public client like this site (`token_endpoint_auth_method: none`) that the server's operator hasn't marked as trusted, it does four things:
+
+- A sign-in lasts two weeks at most from when it was made, and its refresh token stops working after two weeks unused. A confidential client gets two years and three months.
+- Every trip to the server shows the permission screen, including for permissions granted before: it forces `prompt=consent` on public clients and refuses `prompt=none`, so the site can't sign anyone in again silently.
+- It asks for the password again when more than seven days have passed since the person last typed it there in that browser.
+- Access tokens last an hour. The library refreshes them on its own, so nobody sees that.
+
+bsky.social and most self-hosted PDSes run this code, but I don't know which version any given server runs, and other server software may differ. Safari can also end a sign-in sooner: WebKit's tracking prevention deletes a site's IndexedDB and local storage after seven days of Safari use in which the person hasn't interacted with the site (WebKit blog, March 2020).
+
+What the site can do is not lose a sign-in before its server ends it. `account.svelte.ts` picks up the kept sign-in by the person's DID, not by whichever account the library used last, which can be the group. It lets go of it only when the library says it is over (`isExpectedSessionError`: refused at refresh, revoked, gone from IndexedDB, or unreadable), and then says "Your sign-in has run out". Anything else, such as their server not answering, a request timing out or the library not loading, leaves it kept and tries again after 2, 5, 15, 30, 60 and 120 seconds, then every 5 minutes, and at once when the browser comes back online or the tab is shown. For the first three tries the header shows the face it expects. After that it shows "Sign in", and the sign-in box says the site is still trying. A trip to their server for something more (posting, notifications, acting as the group) that comes back with nothing, because they pressed Deny or took too long, leaves them signed in as before. Before 21 December 2026 each of these signed the person out. A sign-in as the group follows the same rule.
+
+Two things on the site's side still send people back to their server. Adding a scope to `SCOPES` asks everyone who signed in before to sign in again (below). Each Bluesky part left unticked at sign-in, and each permission asked for later, is its own trip, with the permission screen.
+
+Longer sign-ins would need the site to become a confidential client: a server of ours holding a private key would sign the site's token requests (`private_key_jwt`, with the public key at a `jwks_uri`). The reference PDS would then also stop forcing the permission screen, and skip it for permissions granted before. That puts a server of ours into signing in, which the site has avoided so far, so it hasn't been done.
+
 ### The sign-in box
 
 `src/lib/ui/SignIn.svelte` takes a person through it a step at a time. The wording and the steps follow Anisota's sign-in (anisota.net), which the group pointed to as the model.
@@ -123,6 +140,10 @@ Publishing an Aturi client declaration needs one more, `DECLARE_SCOPES`: `repo:t
 
 Two more are asked for the same way, when first wanted, and `ALL_SCOPE` lists both ([docs/notifications.md](notifications.md)). `ANNOUNCE_SCOPES`, `repo:net.simcluster.announcement?action=create&action=delete`, is asked of an announcer the first time they post an announcement. `NOTIFY_SCOPES`, `rpc:app.bsky.notification.listNotifications?aud=did:web:api.bsky.app%23bsky_appview`, lets the site read someone's Bluesky notifications through their own server, and is asked when they press "Allow" in the notifications. It covers that one method, so the site can't mark anything as read on Bluesky. Each keeps whatever else was granted.
 
+Filing an issue from the Forge asks for `FILE_SCOPES`, the first time someone files one ([docs/forge.md](forge.md)): `rpc:com.atproto.repo.createRecord?aud=*`, so the person's server will give the site a token for writing the issue on the knot that keeps the site's repository, and `repo:org.tangled.graph.attestation?action=create`, for the note in their own account that the issue is theirs. The first is wider than it looks: `aud=*` lets the site ask the person's server for a token to create a record at any service, not only Tangled's knot. The permission spec allows an exact audience only as a DID with a service fragment (the repository's would be `did:plc:6gj2qshlv56npwpdjeeg5d7k#atproto_pds`), while the knot takes tokens addressed to the repository's bare DID, which is what Tangled's own site asks for, under `aud=*`. Whether a server would issue a bare-DID token under a permission that names the fragment wasn't tried, so the site asks for what Tangled's site does. It only ever asks for a token addressed to the one repository's DID. Like the others, it keeps what was granted already, and `ALL_SCOPE` lists both.
+
+Acting for the group asks for `MODERATE_SCOPES`, in a second sign-in, to the group's own account ([Moderation](#acting-as-the-group)). They are never part of a person's own sign-in. `ALL_SCOPE` lists them all the same, because the client metadata has to name every scope the site asks any server for.
+
 Seeing whom someone mutes needs `MUTE_SCOPES`: two `rpc:` permissions at Bluesky's AppView only, `app.bsky.graph.getMutes` (the accounts they mute) and `app.bsky.graph.getListMutes` (the lists they mute). Both are about the person alone, so asking them tells Bluesky nothing about who is in the rooms. It is never asked for at sign-in, only when someone who wants muted people hidden presses "Allow" on the Settings page ([Blocks and mutes](#blocks-and-mutes)). `account.readingMutes` reads it from the granted scope (`grantsReadingMutes`, needing both). Blocks need no permission: they are public records, read signed out.
 
 ## The group
@@ -138,11 +159,13 @@ Membership has two sides. The group writes a membership record, which is what gr
 
 A member's browser reads the member list once a visit (`group.loadMembers`, with `listMembers`), for the names in the rooms. The Directory uses the same list to put a seal on the accounts that have joined and to filter by it, so only a member sees those. Whether the host lists someone who was admitted but hasn't written their confirmation yet is the host's to decide; the site shows whoever `listMembers` returns.
 
-Running the group (admitting, inviting, roles, rules, moderation) is not in the site. It stays in Canopy's console.
+Admitting, inviting, roles and rules are not in the site. They stay in Canopy's console. Reports, hiding things in the rooms and putting a member out are in the site's back room, for admins and moderators ([Moderation](#moderation)).
 
 ### Who gets in first
 
-For now the group takes members by invitation, and its admins invite every account with the simcluster or simfriends label in the saved list the Directory reads (`INVITED_TIERS` in `src/lib/site.ts`). They do that in Canopy's console; the site sends no invitations. Anyone else needs someone in the group to invite them.
+For now the group takes members by invitation, and its admins invite every account with the simcluster or simfriends label in the saved list the Directory reads (`INVITED_TIERS` in `src/lib/site.ts`). They do that in Canopy's console; the site sends no invitations. Only the admin role can invite (as of 20 December 2026 the member and moderator roles have no `invite` action), so the site doesn't tell anyone to ask a member for one. Invitations follow the label, so for anyone without one, the Group page, the sign-in screen and the About page say how the label is come by: being part of the scene, following people in it and talking with them.
+
+The Group page tells the same cases apart for someone who isn't invited: with a label in `INVITED_TIERS`, that their invitation hasn't arrived, with a link to their card; without one, how the label is worked out, with links to the About page's section on it and to the Directory.
 
 ### What someone sees when they sign in
 
@@ -183,21 +206,21 @@ Two things about the host that this relies on, read in the reference group host'
 
 The lexicons are JSON files in `lexicons/net/simcluster/`, and `npm run lexicons` turns them into the schemas in `src/lib/lexicons/` (generated, not edited by hand).
 
-| Collection   | Key             | What it holds                                                                                                         |
-| ------------ | --------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `message`    | TID             | A chat line.                                                                                                          |
-| `thread`     | TID             | A forum thread.                                                                                                       |
-| `reply`      | TID             | A forum reply, or a comment on a poll: `thread` is the thread's or poll's URI, `parent` any reply it answers.         |
-| `experiment` | TID             | A Lab entry with a link.                                                                                              |
-| `vote`       | TID             | An upvote; `subject` is the experiment's space record URI.                                                            |
-| `score`      | TID             | An arcade score, an integer: circle in tenths of a percent, numbers in digits, typing in words a minute, else in ms.  |
-| `answer`     | the question id | An icebreaker answer. One a question: answering again replaces it. For a member's question, `question` is its URI.    |
-| `question`   | TID             | An icebreaker question a member has added to the rotation.                                                            |
-| `poll`       | TID             | A poll: its question, two to ten answers, how people vote, who sees the results while it is open, and when it closes. |
-| `ballot`     | TID             | A vote in a poll: `poll` is the poll's URI, `choice` an answer's place in the list, and `more` any further answers.   |
-| `presence`   | `self`          | Which room someone is in, and when they last said so.                                                                 |
-| `drawing`    | TID             | Up to 64 whiteboard strokes, sent together.                                                                           |
-| `note`       | TID             | A sticky note on the whiteboard: its words, where it is, its colour.                                                  |
+| Collection   | Key             | What it holds                                                                                                                                           |
+| ------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `message`    | TID             | A chat line. `channel` names the room whose channel it is in, and is left out for the Chat room's own.                                                  |
+| `thread`     | TID             | A forum thread.                                                                                                                                         |
+| `reply`      | TID             | A forum reply, a comment on a poll or a reply to an icebreaker answer: `thread` is the thread's, poll's or answer's URI, `parent` any reply it answers. |
+| `experiment` | TID             | A Lab entry with a link.                                                                                                                                |
+| `vote`       | TID             | An upvote; `subject` is the experiment's space record URI. With `emoji`, a reaction to a chat line, thread, reply or icebreaker answer.                 |
+| `score`      | TID             | An arcade score, an integer: circle in tenths of a percent, numbers in digits, typing in words a minute, else in ms.                                    |
+| `answer`     | the question id | An icebreaker answer. One a question: answering again replaces it. For a member's question, `question` is its URI.                                      |
+| `question`   | TID             | An icebreaker question a member has added to the rotation.                                                                                              |
+| `poll`       | TID             | A poll: its question, two to ten answers, how people vote, who sees the results while it is open, and when it closes.                                   |
+| `ballot`     | TID             | A vote in a poll: `poll` is the poll's URI, `choice` an answer's place in the list, and `more` any further answers.                                     |
+| `presence`   | `self`          | Which room someone is in, when they last said so, and their status if they have set one.                                                                |
+| `drawing`    | TID             | Up to 64 whiteboard strokes, sent together.                                                                                                             |
+| `note`       | TID             | A sticky note on the whiteboard: its words, where it is, its colour.                                                                                    |
 
 The space type `net.simcluster.rooms` lists all thirteen.
 
@@ -212,7 +235,7 @@ There is no live stream of a space to a browser yet. `src/lib/atproto/rooms.svel
 1. Ask the group's host for the writer set, from a cursor, which lists only the repos that changed since the last time.
 2. Pull each changed repo from its owner's server: the whole repo the first time (checked against its latest commit), and only the changes after that.
 
-It asks every 5 seconds while someone is in the chat or at the whiteboard, every 20 seconds elsewhere, and not at all while the tab is hidden. One member's server being down does not hold up anyone else's records; that repo is tried again next time.
+It asks every 5 seconds while a channel of chat is on the screen (the Chat room, or a room's chat open over it) or someone is at the whiteboard, every 20 seconds elsewhere, and not at all while the tab is hidden. One member's server being down does not hold up anyone else's records; that repo is tried again next time.
 
 Every record read is checked against its lexicon before it is shown. Lab links are checked again the way the Lab checks a link typed into it, so a member cannot add a `javascript:` link. Dates later than now are shown as now. Scores outside a game's range are dropped. All of this lives in `src/lib/atproto/records.ts`, which makes no requests and has tests.
 
@@ -229,13 +252,13 @@ The name shown is the display name from that profile, then the handle from the m
 
 ### Writing
 
-What a member writes shows straight away and is sent to their own server, which writes it into their repo in the space. If the server refuses, it is taken back and the room says why. Presence is rewritten when someone moves room and every 90 seconds while the tab is visible; anyone whose presence is more than four minutes old counts as gone.
+What a member writes shows straight away and is sent to their own server, which writes it into their repo in the space. If the server refuses, it is taken back and the room says why. Presence is rewritten when someone moves room, when they set, change or clear their status, and every 90 seconds while the tab is visible; anyone whose presence is more than four minutes old counts as gone. Before each presence write the tab asks whether it may still say where they are ([below](#hiding-where-you-are)), and while that is being asked a later move or status change doesn't queue another write: the one waiting says whatever is current when its turn comes.
 
 For a sense of cost, the reference PDS allows 5,000 points of space writes an hour (a create costs 3, an update 2, a delete 1). Presence uses about 80 of those an hour per open tab.
 
 ### Hiding where you are
 
-A member can hide where they are for an hour, a day, a week, or until they show themselves again ("Always"), and show themselves again at any time. The same small control (`src/lib/settings/PresenceChoice.svelte`) is in every place they see themselves: the account menu among the site's tools, their own disc in a room's list of who is here, their row in the chat's "Here now", under the list of who is around on Home, their own ID card in the halls, and "Who sees where you are" on the Settings page. It says how things stand ("Hidden until 4:12 PM", say). Choosing a time while already hidden starts it over from then.
+A member can hide where they are for an hour, a day, a week, or until they show themselves again ("Always"), and show themselves again at any time. The same small control (`src/lib/settings/PresenceChoice.svelte`) is in every place they see themselves: the account menu among the site's tools, their own disc in a room's list of who is here, their row in the chat's "Here now", under the list of who is around on Home, their own ID card in the halls, and "Who sees where you are" on the Settings page. It says how things stand ("Hidden until 4:12 PM", say). Choosing a time while already hidden starts it over from then. Under the list of who is around on Home, and at the foot of a room's list of who is here, it is folded into one row with the member's disc, their status and a tag saying Shown or Hidden, and unfolds when the row is pressed (`src/lib/settings/PresenceFold.svelte`). Unfolded there, it leaves out the line saying they are shown, since the row says so already, and keeps the line while they are hidden, for its Show me button.
 
 The choice is `presence: "hidden"` in their preferences, with `presenceUntil` set to when it runs out, or left out for Always ([Settings](#settings)). When the time is up, each tab that is open sees it within half a minute (the site's clock ticks every 30 seconds) and says where they are again. Nothing is written for that: the record keeps the date that has gone by, and reads as shown. A tab that wasn't open when the time ran out shows them from the moment it opens.
 
@@ -245,7 +268,7 @@ While hidden:
 - Until the tab knows the choice, it writes nothing at all: not when the page opens, and not after signing in. It knows once it has read their settings space (below), or if this browser remembers the answer for that account from an earlier visit (`simcluster:presence:<did>` in `localStorage`).
 - Before each presence write, the tab reads the settings space again if it last read it more than 30 seconds ago, so hiding on one device stops the others. A tab elsewhere that read the settings just before the change can write once more in that half minute. Each tab that knows the choice deletes the record on its next 90-second beat if it finds one, so a stray write does not last.
 - They still see who else is around. Hiding is not traded for anything.
-- It hides which room they are in, and nothing else. Their chat lines, threads, strokes and notes still carry their name, and the group's member list still lists them.
+- It hides which room they are in, and their status ([below](#statuses)), which goes in the same record. Nothing else: their chat lines, threads, strokes and notes still carry their name, and the group's member list still lists them.
 
 On their own screen, their disc stays on Home with a dashed outline and reads "you, hidden", so they can tell.
 
@@ -255,19 +278,23 @@ Members' Bluesky blocks hold in the rooms, both ways, as they do on Bluesky. If 
 
 `src/lib/blocks/hidden.ts` decides who is hidden and what of the rooms goes with them (no requests, with tests), and `hidden.svelte.ts` reads what it decides from (tested against stand-in servers in `hidden.store.test.ts`). `rooms.svelte.ts` takes a `sight` function, which says of each author whether they are shown, stand behind a stub (`'block'` or `'mute'`), or aren't known yet (`'wait'`). It applies that with `screen` before anything else reads the rooms, so the chat, the forum, the whiteboard, polls, notifications and presence all see the same thing.
 
-**Stubs.** A chat line, thread, reply, poll or comment by a hidden person keeps its place as a stub (`src/lib/blocks/Veiled.svelte`):
+**Stubs.** A chat line (in any room's channel), thread, reply, poll, comment, or reply to an icebreaker answer by a hidden person keeps its place as a stub (`src/lib/blocks/Veiled.svelte`):
 
 - Under a block it reads "A message hidden because of a block", or a thread, reply, poll or comment. It reads the same whoever blocked whom, so it doesn't tell either person which way the block goes. It does tell each of them that the other is writing in the rooms. The words and the author's name are taken out by `screen`, before any page reads the rooms, so neither is on the page or in the page's memory. Consecutive stubbed chat lines fold into one: "3 messages hidden because of a block".
 - Under a mute it reads "A message from someone you mute", with a Show button. Showing lasts until the page is reloaded or closed. The words are kept, so nothing has to be read again.
 - A thread or poll of theirs stays as a stub with everyone else's replies or comments under it, and the forum's list and the polls' list show it by its stub. Behind a block stub the member can't reply in the thread or comment on the poll, as on Bluesky, where a block stops replies both ways. Behind a mute stub they show it first.
 - Notifications skip stubs. A reply in a thread that is a stub is told as a reply in "a hidden thread", and a comment likewise names "a hidden poll". The facts on Home's tiles never name a stub as the newest thread or poll.
+- Stubs don't count as new, in a room's count on Home or a channel's unread count, and a `@@` call in a hidden person's line calls nobody.
+- A link to a stub, drawn as a tile in the chat or the forum, is named only as "A hidden line", "A hidden thread", "A hidden reply in …" or "A hidden poll", and typing `#` doesn't offer a thread or poll that is a stub.
+- A line pinned in a channel that is a stub shows as a stub in the pinned strip too. One older than the log is read past the rooms' screening (`peek`), so `Channel.svelte` screens it itself. A stub has no "…" menu: admins and moderators reach reported things from the back room, which reads past the screening.
 
-Lab links, scores, icebreaker answers, strokes and notes by a hidden person are left out, with no stub: a stub on the whiteboard would still show where they drew, and a stub in a list of scores would say nothing. Two things stay, so the rooms add up the same for everyone:
+Lab links, scores, icebreaker answers, strokes and notes by a hidden person are left out, with no stub: a stub on the whiteboard would still show where they drew, and a stub in a list of scores would say nothing. The replies under an answer that is left out go with it. Two things stay, so the rooms add up the same for everyone:
 
 - Their votes in polls and the Lab still count, as a like from a blocked account still counts on Bluesky. The names come off what the notifications read, so nobody is told a hidden person voted.
+- Their emoji reactions still count the same way. A reaction names its author only by DID, so `screen` marks it with `veil` instead: the tally's tooltip leaves their name out ("Ada and one other"), and the notifications skip it.
 - A question they added to the icebreakers keeps its place in the rotation, without their name. Taking it out would move every question after it by a day for that one member, who would then be answering a different question from everyone else.
 
-The forum's mention suggestions leave hidden people out too.
+The mention suggestions, in the chat and the forum, leave hidden people out too.
 
 **How it reads blocks and mutes without telling Bluesky who is in the group.** The rooms don't look members up on Bluesky's AppView ([Reading](#reading)), and this doesn't either:
 
@@ -287,6 +314,25 @@ A block made here, from an account's page in the Directory, holds at once (`rela
 
 **Blocks have no switch.** The side that protects is enforced by the other person's copy: if Ada blocks Bo, it is Bo's copy of the site that keeps Ada's writing from Bo, and Ada's that keeps Bo's from Ada. Bo's copy can't know a setting Ada made in private. A published opt-out would be possible, but a block on Bluesky already means both ways, so the site doesn't offer one.
 
+### Statuses
+
+A member can set a status: one emoji and up to 60 characters, such as "🎧 Listening to records". The words can be left out, for a status that is the emoji alone. Characters are counted as graphemes, as Bluesky counts a post, so a flag or an emoji with a skin tone counts once. The status can be cleared after 30 minutes, an hour, four hours or a week, at the end of the day where the browser is, or never. Changing a status that has a time keeps that time unless another is picked.
+
+The control (`src/lib/settings/StatusChoice.svelte`) sits above the one for hiding, in each place that one is, and has a card of its own on the Settings page. To keep those menus short it is a single row drawn like a field: the emoji, the words on one line, and when it clears, with a cross at the end that clears it. Pressing the row opens a small form in its place. The form's emoji button opens the reaction picker's list, where any emoji can also be typed or pasted into the box. That picker (`src/lib/talk/EmojiPicker.svelte`) is drawn inside the control, not once for the site as the reactions' is, because the control is often inside a popover (the account menu, the list of who is around, the chat's own row) and a popover opened from outside it would shut it. Nested this way, Escape shuts the picker and leaves the control open.
+
+**Where it is kept.** The status is `status` in the member's preferences in their settings space ([below](#where-they-are-kept)), so every device they sign in on has the same one. Each of their tabs copies it into the `presence` record it writes in the rooms space, also as `status`, so other members read it where they read where someone is, and nobody outside the group can. Both use one lexicon object, `net.simcluster.presence#status`: `emoji`, and `text` and `until` when there are any. A change is written to presence at once rather than at the next 90-second beat. A tab on another device takes the change up the next time it reads the settings, which it does before each presence write once its last read is 30 seconds old.
+
+**When its time is up**, every reader drops it: `until` is in the presence record, and `presenceOf` in `src/lib/atproto/records.ts` leaves out a status whose `until` has passed. The member's own tabs stop writing it within half a minute, when the site's clock next ticks. Nothing is written to the settings record for that; like a time to be hidden until, the date that has gone by stays there and reads as no status.
+
+**Where it shows.** The emoji sits on the edge of the person's disc on Home, on the room tiles, at the head of a room's page, among the faces under the minimap and in the overview, and their disc's title has the words. In the lists of who is around, who is in a room, the chat's "Here now" and a room's card on Home, the status is written out under the name and the disc leaves the emoji off. Someone's ID card has a Status field that says when it clears.
+
+Some consequences of carrying it in presence:
+
+- Someone who hides where they are hides their status with it, and someone who doesn't have the site open shows no status. Showing a status while hidden would need a record of its own in the rooms space, a new collection, and every member signing in again, since the sign-in names each collection the site writes (as [Reactions](#reactions) explains).
+- Unlike Hidden, a status isn't kept in the browser. A copy there would bring back a status cleared on another device the next time that browser opened, as can happen with the app picked for Bluesky links. The cost is that if the settings space can't be used (the sign-in predates its permission, or the host doesn't keep spaces), a status lasts only as long as the tab.
+- A presence record whose status doesn't fit the lexicon, which only another app or a record made by hand could write, is read without the status. Where someone is still shows.
+- Each change costs one presence write, 2 points of the 5,000 an hour (3 if there was no record), beside the 80 an hour presence already uses.
+
 ### The forum
 
 A reply can answer another reply in the same thread. Its `reply` record then has `parent`, the URI of the reply it answers, beside `thread`, which still names the thread. Replies written before there was a `parent` answer the thread, as they always did. An app that doesn't know the field would show every reply in one list, in the order they were written, which is how the forum looked before. Adding the field changed no sign-in scope, since the collection is the same.
@@ -295,9 +341,53 @@ When the rooms are read (`src/lib/atproto/records.ts`), a `parent` that names a 
 
 Every reply can be folded away with the replies under it, by the arrow on its card or the line down the side of its replies, and opened again by pressing anywhere on the line it folds to. "Collapse all" folds every reply to the thread. Past five steps in, replies stop moving right and say who they answer. What is folded, and what has been written and not sent, is kept for the visit only.
 
-Links and mentions are not stored apart from the words. The forum finds them each time it shows a post, the way the Bluesky composer finds them (`src/lib/forum/richtext.ts`), so `example.com` is a link and `e.g.` is not. Only `http` and `https` links are made. A mention is marked, and opens the member's profile in the app the visitor reads Bluesky with, only when its handle belongs to someone on the group's member list now. That keeps the records simple, but a mention of a member who later changes their handle reads as plain text from then on, and they are no longer told about it. Bluesky's facets, which tie a mention to a DID, would avoid that; the chat doesn't use them either, and the forum follows the chat.
+Links and mentions are not stored apart from the words. The forum and the chat find them each time they show a post or a line, the way the Bluesky composer finds them (`src/lib/talk/richtext.ts`), so `example.com` is a link and `e.g.` is not. Only `http` and `https` links are made. A mention is marked, and opens the member's card ([below](#a-names-card)), only when its handle belongs to someone on the group's member list now. That keeps the records simple, but a mention of a member who later changes their handle reads as plain text from then on, and they are no longer told about it. Bluesky's facets, which tie a mention to a DID, would avoid that, at the cost of storing more with every line. A link to another site opens in a new tab; a link to this site opens in the same one.
 
-Typing @ lists members to mention, people already in the thread first (`src/lib/forum/mentions.ts`). The list comes from the group's member list, which a member's browser reads anyway. Bluesky's public typeahead, which the Bluesky composer uses, is not asked, for the same reason faces are not read from Bluesky's AppView: it would see who is being looked for in a members-only group.
+Typing @ lists members to mention, people already in the thread first (`src/lib/talk/mentions.ts`). In the chat, the people in the chat come first, then whoever spoke last. The list comes from the group's member list, which a member's browser reads anyway. Bluesky's public typeahead, which the Bluesky composer uses, is not asked, for the same reason faces are not read from Bluesky's AppView: it would see who is being looked for in a members-only group.
+
+### A name's card
+
+Pressing a name in the rooms opens a small card beside it (`src/lib/directory/Peek.svelte`). That covers the name in a byline and the disc beside it, a mention, and a row in the chat's Here now, a thread's In this thread or an ask's On it. In a wide window the card hangs under the name and follows it as the page scrolls; on a phone it is a sheet over the dock. A byline inside a link to what was written (the forum's list of threads, Rainshare's list of asks) is left to the link. A mention is still a link to the member's profile in the app the visitor reads Bluesky with, so opening it in a new tab works as it did.
+
+For an account in the Directory's saved list, the card is the one the Directory shows for it, with a button for its page there and one for its profile in that app. Its name and picture are read from Bluesky's public AppView, as the Directory reads them: the account is listed publicly already. Someone not in the list gets a card that says so, with their face from their own server, their handle from the group's member list, and no follow button. Nothing about them is asked of the AppView, which would learn from it who is in a members-only group. The list is read the first time a card opens, once a visit.
+
+### Reactions
+
+A reaction is a `vote` record with an `emoji` field, and its `subject` names a chat line, a thread, a reply or an icebreaker answer the way an upvote's names a Lab entry. A vote without `emoji` is an upvote, as before, and the Lab counts only votes whose subject is one of its entries, so a reaction never counts as an upvote here. Reactions went into `vote` rather than a collection of their own because the sign-in names every collection the site writes: a new one would have asked every member to sign in again. The cost is that another app reading `vote` records without knowing the field would take a reaction for an upvote of a chat line or a thread.
+
+`emoji` holds one emoji, checked against Unicode's list of recommended emoji (`\p{RGI_Emoji}`) when it is written and when it is read (`toEmoji` in `src/lib/talk/reactions.ts`). A record with anything else in the field is left out. A heart written without its variation selector (U+2764 on its own) reads as ❤️, so the two count as one.
+
+Each member counts once for each emoji on each thing. Two of their records with the same emoji on the same line, written from two tabs say, read as one, and taking the reaction back deletes both. Reactions to something that is no longer there (deleted, hidden by the group, or a chat line older than the 400 the rooms keep) are left out.
+
+The picker's emoji are written out in `src/lib/talk/emoji.ts`, with the words each is found by, rather than taken from a package of every emoji. A member's last-used emoji are kept in the browser (`simcluster:emoji` in `localStorage`), not in their account, so each device has its own.
+
+### Channels
+
+Every room has a channel of chat (`src/lib/talk/channels.ts`). A `message` record names its room in `channel`, one of the room ids (`forum`, `lab` and so on). A line that names none is in the Chat room's own channel, so the lines written before channels existed stayed where they were and no record had to change. A line that names a room this site does not have, from a later version say, is left out rather than shown in the wrong channel. Adding the field changed no collection, so the sign-in asks for nothing new.
+
+Each channel keeps its newest 400 lines, so a busy channel does not push a quiet one's lines out. Reactions, pins and the "…" menu work on a line in any channel as they did in the chat.
+
+A room's heading has a Chat button (`src/lib/ui/RoomShell.svelte`) that opens the room's channel in a card over the room (`src/lib/talk/ChannelPanel.svelte`): in the bottom corner of a wide window, where the minimap steps aside for it, and as a sheet over the dock on a phone. Once opened it stays open from room to room, showing each room's channel, until it is put away with its ×, the button, or Escape in its box. It is not drawn in the Chat room, on Home or on the pages that are not rooms. A room inside Landmarks talks in Landmarks' channel, as the people in it are counted in Landmarks.
+
+The Chat room shows one channel at a time (`src/lib/talk/Channel.svelte`, which the card over a room uses too), with every channel listed beside it (`src/lib/talk/ChannelList.svelte`). The channel open is in the address, `/chat?channel=forum`, so notifications and the back room link to a line's channel. A channel other than its own has a head naming the room and a link to go there.
+
+What has been read is kept in the browser (`simcluster:channels` in `localStorage`): the time of the last line seen in each channel, marked while the log is scrolled to its foot. The list and each room's Chat button count lines from others after that. A channel never opened in this browser counts from the first time the browser kept anything, so the first visit does not call every old line new. Another device keeps its own count. What is half written in a channel's box is kept for as long as the tab is open, so switching channels or putting the card away loses nothing.
+
+Older versions of the site, still open in someone's tab, know nothing of `channel` and show every line in the one chat until the tab is reloaded.
+
+### Calls to a channel
+
+`@@handle` in a line calls that member to the channel the line is in. Nothing is stored for a call but the line. Each member's browser looks through the lines it already reads for its own handle after `@@` (`src/lib/talk/summons.ts`), in lines someone else wrote in the last ten minutes, and while it finds one it shows a card at the top of whatever page is open (`src/lib/talk/Summons.svelte`). The card is for one channel at a time; calls to another channel wait behind it. Its button opens the Chat room for the Chat room's own channel, and for any other channel goes to the room with its chat open over it, or only opens the chat when the member is in that room already. Reading the channel, wherever it is read, answers the calls in it, and so does "Not now". Which calls were answered is kept in the browser (`simcluster:summons` in `localStorage`), so another device still shows the card until it is answered there or the ten minutes are up.
+
+Without a channel on the screen a tab reads the rooms every 20 seconds, and not at all while it is hidden, so a call can take up to 20 seconds to arrive, or arrive when the tab is shown again. A handle that isn't on the group's member list is left as plain text in the line, as a mention would be. The @@ list says where each member is on the site, from presence; members who hide where they are are listed without a place, and are called all the same.
+
+### Links to places
+
+A link to another part of the site is stored as nothing more than its address, written out whole in the line's or the reply's text, as any other link is. There is no new field or record for it, so the sign-in did not change, and another app reading the record sees an ordinary link that opens the page. The site works out what an address names when it draws the text (`spotOf` in `src/lib/talk/spots.ts`), and only for addresses on the origin the page is open on or on `__SITE_ORIGIN__`.
+
+A chat line's address is `/chat#line-…`, or `/chat?channel=forum#line-…` for a line in another room's channel (see [Channels](#channels)), and a reply's is `/forum?thread=…#reply-…`, where `…` is the record's author DID and record key with `:` written as `_` and `/` as `~`. A thread's is `/forum?thread=did:plc:…/rkey` and a poll's `/polls?poll=…`. The name on the tile comes from the records the browser already holds: who wrote the line and up to its first 80 characters, the thread's title, the poll's question. While the rooms are first being read, something not read yet is named only by kind ("A line", "A thread"). Once they have been read through, what they still do not hold is drawn as an empty tile, with a dashed edge and no tint, the way the Feed draws a deleted quoted post. A chat line older than the oldest of the 400 its channel keeps (`CHAT_LINES` in `src/lib/data/types.ts`) says "Line too old to show"; its record key is a TID, which carries when it was written, so this is told apart from a deleted line only while that channel is full. A line in another room's channel names that chat before the line ("Forum chat"), and a link to a channel without a line, `/chat?channel=forum`, is drawn as a tile named for it. Anything else says it is not found ("Thread not found", "Reply not found in …"), which covers deleted, hidden by the group, and addresses that never named anything. A gone tile is still a link: to a line it opens the chat with nothing lit, and to a thread it opens the forum's "That thread is not here".
+
+The # list (`src/lib/talk/places.ts`) offers rooms, the rooms inside Landmarks, games, threads and polls, matched on the start of a name, the start of a word in it, or, from three letters, anywhere in it. With nothing typed after the # it lists the three newest threads or polls, a thread counting from its last reply, then the rooms. The # opens it only at the start of the text or after a space or an opening bracket, so `issue#4` and `C#` leave it shut. In the chat Enter sends, so while the list is open Enter picks from it instead; Escape puts it away.
 
 ### The whiteboard
 
@@ -333,6 +423,8 @@ A ranked poll is counted like this (`runoff` in `src/lib/data/polls.ts`, with te
 4. When answers tie for fewest, the one with fewer in the latest earlier round where they differed goes out. If they tied in every round, a draw decides. The draw is seeded from the poll's id, so every member's app draws the same answer.
 5. If the last two answers tie, the poll is a tie, and both are shown as level.
 
+The group can pin a poll to the top of the polls from its "…" menu, as it pins a thread to the top of the forum ([Pinning](#pinning)).
+
 The card shows the last round's shares and says which round each other answer went out in. On the poll's own page, "How it was counted" lists every round. There are other ways to count ranked votes (Borda counts, Condorcet methods), and they can pick a different winner from the same ballots. Instant runoff is what "ranked-choice voting" usually means in public elections that use a ranked ballot to pick one winner.
 
 Two things worth being clear about:
@@ -365,9 +457,101 @@ What can still move a date's question:
 
 The page lets a member take a question back only until it comes up, and keeps each member to three waiting at a time, so that one long list can't fill the coming weeks. Another app could write more, and the rotation would still take them in turn. The rules live in `src/lib/data/prompts.ts`, which has tests.
 
+### Replies and reactions on answers
+
+A reply to an icebreaker answer is a `reply` record whose `thread` is the answer's URI, the way a comment on a poll names the poll. A reaction to an answer is a `vote` with an `emoji` whose `subject` is the answer's URI, as in the chat and the forum ([Reactions](#reactions)). Both collections were already in the sign-in, so nobody had to sign in again for them.
+
+The replies to an answer are one list under it, oldest first. A reply can't answer another reply here: readers ignore `parent` on these, as on a comment on a poll, and a forum reply whose `parent` names one of them answers its thread instead. They can @mention members and link to places on the site, as forum replies do, and take reactions of their own. The site holds a reply to 600 characters, the length of an answer; the record would take the forum's 4000.
+
+An answer is kept under its question's id, so changing it rewrites the same record at the same URI. Its replies and reactions stay with it, which means a reply written to the first version sits under the new words. When the answer is gone (hidden by the group, or deleted with another app), its replies, and the reactions on them, are left out.
+
+Each answer has an address of its own, `/icebreakers?q=<question>#answer-…`, which the "…" menu's Copy link gives and the notifications use. The page lands on it as the chat lands on a line, and coming back to the page by going back does not land on it again. Put in the chat or the forum, the address shows as "Ada's answer to …". The question is always in it, even for today's, so the link still reaches the answer once another question is up.
+
 ### Moderation
 
-The group can label a record in the rooms space with a `com.atproto.label.record` of its own. A record labelled `!takedown` or `!hide` by the group is left out of the rooms. For the whiteboard, that takes the drawing's eraser strokes away with its ink. Labels from anyone else are ignored. There is no standard yet for taking a space label back, so a label stands until the group deletes it. Removing a member's access altogether happens at the group host. Members' own Bluesky blocks and mutes hide people from each other, each for themselves ([Blocks and mutes](#blocks-and-mutes)).
+The group can label a record in the rooms space with a `com.atproto.label.record` of its own. A record labelled `!takedown` or `!hide` by the group is left out of the rooms. For the whiteboard, that takes the drawing's eraser strokes away with its ink. A record labelled `pin` is pinned to the top of its room (see [Pinning](#pinning)). Labels from anyone else are ignored, and so is a label whose `exp` has passed. There is no standard yet for taking a space label back, so a label stands until the group deletes it. `src/lib/atproto/labels.ts` reads them.
+
+Members report things, and admins and moderators act on them as the group, from a room's "…" menu or from the back room (`/backroom`).
+
+#### Reporting
+
+The "…" beside a line in the chat, a forum thread or reply, a poll, a comment on a poll, or an icebreaker answer (`src/lib/moderation/ModMenu.svelte`) has Report for any member except whoever wrote it. The form asks for one of the spec's reason types (rude, spam, misleading, sexual or graphic, breaks a rule, something else) and takes an optional note of up to 2,000 characters. It sends `org.atgrp.mod.submitReport` to the group's host with service auth from the member's own server. That method is in `org.atgrp.authParticipate`, which every sign-in already asks for, so reporting needed no new permission and sent nobody back to sign in.
+
+"Breaks a rule" is offered only when the group has rules. The rule's title goes at the top of the note, and the rule's record goes in `rule` when `getGroup` gives one; the group had no rules on 20 December 2026, so I haven't seen what it gives.
+
+The report names the record by its address in the rooms space (`at:space/…/<repo>/<collection>/<rkey>`), which is how the group's labels name it too. I don't know yet whether canopy.site takes that form as a report's subject. If it doesn't, it answers `InvalidSubject`, and the form says "That isn't in this group."
+
+#### Acting as the group
+
+Everything else is done by the group's own account, as the Atmosphere Groups spec has it for group actions. The site starts an OAuth sign-in for the group's account; the group's host has the person prove who they are through their own server, checks their roles, and asks them to agree. The session it gives is held to what that person's roles allow.
+
+The site keeps that session beside the person's own (`account.groupSession` in `account.svelte.ts`). The OAuth library remembers one current account per browser, so when the group's sign-in comes back the site points the library at the person again, and notes which person the group session belongs to (`simcluster:as-group` in local storage). A group session that belongs to someone else, or that turns up with nobody signed in, is signed out. Signing out of the site signs out of both. Someone who signs in to the site with the group's own handle is signed out of it again and told to use their own account.
+
+The group sign-in asks for `MODERATE_SCOPES`:
+
+- `atproto`.
+- `include:org.atgrp.authModerate`, the spec's moderation set: labels in the group's meta and members spaces, deleting memberships, and the queue methods (`querySubjects`, `querySubjectHistory`, `updateSubject`).
+- `space:net.simcluster.rooms?authority=<the group>&skey=self&collection=com.atproto.label.record`, for labels in the rooms, which the set leaves out.
+
+canopy.site's authorization server metadata lists only `atproto` under `scopes_supported`, so I can't tell from it whether it grants the other two.
+
+#### Hiding and showing
+
+Hide writes a label with `val: "!hide"` into the group's repo in the rooms space (`com.atproto.space.createRecord`), naming the record's URI and the time. The moderator's own rooms leave the record out at once and put it back if the host refuses; other members' browsers leave it out when they next pull. Undo, and Show again in the back room, delete every label that hides it.
+
+Pressing Hide while not signed in as the group says so in the menu first. "Sign in as the group" goes to canopy.site, and on coming back the site hides the record, if that is within 15 minutes and the rooms still have it (`simcluster:as-group-after` in session storage, which Pin and Unpin use the same way).
+
+#### Pinning
+
+Whoever may hide things in the rooms may pin them too: a line in the chat, a forum thread, a reply to a thread, or a poll. A reply to a reply can't be pinned, since it stays under what it answers. The "…" menu has Pin…, which asks how long for: an hour, a day, a week, until it is unpinned, or until a date and time. On something already pinned the menu has Unpin and Change how long instead.
+
+A pin is a label like Hide's, written as the group into its own repo in the rooms space, with `val: "pin"`. A pin for a set time carries the label's `exp`. Every member's browser stops showing it once that time has passed, within 30 seconds, since that is how often the site's clock ticks. The label record stays in the group's repo after it lapses; nothing deletes it. Unpin deletes every pin label on the record, and its Undo pins it again until the same time. Changing how long writes a new label, then deletes the old ones. If two labels pin one record (two admins pinned it at once, say), they count as one pin that lasts as long as the longer of them. `src/lib/talk/pins.ts` reads them, and has tests.
+
+Where pins show:
+
+- **The chat.** Each channel has a strip over its log for the lines pinned in it. It holds the latest pinned line, with the rest behind "2 pinned" (or however many). Pressing a pinned line in the strip scrolls the log to it and lights it for a moment. Pinned lines in the log have a bar down their left side. A pinned line older than the 400 the log keeps is still in the strip, read from the rooms, but has nowhere to go to. Whoever may pin, once signed in as the group, also gets Unpin (×) in the strip.
+- **The forum's list.** Pinned threads come first, latest pinned first, then the rest by latest activity, each pinned one with "Pinned" or "Pinned until …" over its title. "Other threads", beside an open thread, keeps the same order and marks them with a pin.
+- **A thread's replies.** Pinned replies come first, with the replies under them, and say so over who wrote them.
+- **The polls.** Pinned polls come first, latest pinned first, then the rest newest first, each pinned one edged in the room's colour with "Pinned" or "Pinned until …" over its question. "Still open" leaves out a pinned poll once it has closed, as it does any other, so a pinned poll that has ended stays at the top of "All" until it is unpinned or its pin runs out. A poll's own page says it is pinned over the question, and "Other polls" beside it keeps the same order and marks the pinned ones with a pin. A comment on a poll can't be pinned.
+- **The back room.** Everything pinned, when, and until when, with Unpin.
+
+Pinning asked for no new permission. The group sign-in already asks for label records in the rooms space (`MODERATE_SCOPES`), and a pin is one. What I don't know yet:
+
+- The Atmosphere Groups spec says a group declares its own label values in a `labeler` record in its members space. It doesn't say whether the host turns away a value that isn't declared. If canopy.site does, pinning fails with "That didn't work. Try again in a moment.", and `pin` would have to be declared for the group first.
+- The spec doesn't mention `exp` at all. If canopy.site keeps the record as written, timed pins work as above. If it drops fields it doesn't know, a timed pin would stay up for everyone, once their browsers read the stored record, until someone unpins it.
+- The host keeps a history of label writes, so pins will likely show in the queue's history as "Pinned" and "Unpinned" (`eventLine` says so for the `pin` value). I haven't seen whether the host records label writes on things nobody reported.
+
+#### The back room
+
+The account menu has Back room for anyone whose roles let them read reports, resolve them, put members out or label in the rooms. `powersOf` in `src/lib/atproto/moderation.ts` works that out from the host's answer about the person (`viewer.actions` and `viewer.labelSpaces`). Anyone else who opens the page is told it isn't for their roles. The page decides only what to offer; the host decides what is allowed.
+
+It has:
+
+- The reports, once signed in as the group, open or resolved (`querySubjects`). Each shows what was reported and what it says, as far as the rooms still have it, and how many reports it has had. It can be resolved or opened again with a note for the other moderators (`updateSubject`), given a note on its own, hidden or shown again if it is in the rooms, and its history read (`querySubjectHistory`), with who did what where the host says.
+- What the group has hidden in the rooms, from the labels every member already reads, with Show again. This list shows without the group sign-in; Show again needs it.
+- What the group has pinned in the rooms, from the same labels, with Unpin, which needs the group sign-in too.
+- The members, with Put out (signed in as the group), which asks twice. It deletes the group's membership record for that member in the members space, and the host then takes them out of the spaces' writer sets. Only an invitation brings them back.
+- A link to Canopy's console for roles, rules, invitations and the group's profile.
+
+#### Who can do what
+
+As the group's roles stood when I read its configuration on 20 December 2026:
+
+- **admin** can label in every space, so admins get all of it.
+- **moderator** has `eject`, `mod.read` and `mod.resolve`, through `include:org.atgrp.authModerate`. That set covers labels in the meta and members spaces only, so on its own a moderator could read and resolve reports and put members out, but not hide things in the rooms.
+- On 20 December 2026 the moderator role was given `space:net.simcluster.rooms?skey=self&collection=com.atproto.label.record` as well, so that moderators can hide things in the rooms and nowhere else. Canopy's summary of the role doesn't list a `label` action for it, as it does for the admin's `space:*` grant, so I don't know yet whether the host counts it. Whether a moderator sees Hide depends on the host listing the rooms in their `viewer.labelSpaces`, and whether it works depends on the host granting the rooms label scope at the group sign-in. Nobody held the role that day, so neither has been seen. If it doesn't take, the menu offers moderators Report and nothing else, and the back room says why.
+- The moderator role's `canAssign` is empty. I don't know whether the host takes that to mean a moderator can't put out a plain member.
+
+Labels on a whole account go in the members space, which the rooms don't read, so the back room offers Put out rather than an account label. Labels the group defines for itself (warnings, say, rather than hiding) are not in the site.
+
+#### What was and wasn't tried
+
+None of this has been tried with real accounts or against canopy.site. It has unit tests (`moderation.test.ts` for powers, the queue, history and what a record says; `records.test.ts` for reading and writing labels) and was looked at in Chromium with the account, the group's answers, the rooms and the queue stood in for: the menu in the chat and the forum as an admin and as a moderator, the report form, and the back room signed in as the group and not, in a desktop window and a phone-sized one, and as a plain member. Pinned polls were looked at the same way: the list's order and marks, a poll's own page and "Other polls", and the menu as an admin and as a plain member, in a desktop window and a phone-sized one. The menu's Pin was not pressed through to a write. Not yet seen:
+
+- whether canopy.site grants `MODERATE_SCOPES` as written, or only some of them;
+- whether the queue methods work sent straight to the group's own server (canopy.site, which holds the group's account) with the group session and no `atproto-proxy` header;
+- whether it takes the rooms' `at:space` addresses as report subjects;
+- whether the group session can create and delete label records in the rooms space.
 
 ## The Rainshare room
 
@@ -493,9 +677,11 @@ As of December 2026 the lexicon is only on the `testing` branch of [atpota-to/at
 
 `/settings` is a page of its own. It is in the list of places, and linked from the appearance popover ("All settings") and from the account menu. It has these parts:
 
+- **Your status**, for members: an emoji and up to 60 characters, for a while or until cleared ([above](#statuses)).
 - **Who sees where you are**, for members: shown, or hidden for an hour, a day, a week or always ([above](#hiding-where-you-are)). It can't be changed until the tab knows the current choice. Someone who isn't a member is told what it will do once they are.
 - **Blocks and mutes**, for members: what blocks do in the rooms, Hide them or Show them for people they mute, with "Allow at …" when the site can't see their mutes yet, and who is hidden from them now: by name for those they block or mute, a count for those who block them ([Blocks and mutes](#blocks-and-mutes)).
 - **Minimap**, for members: the small map of Home in the corner, open, folded or off. Kept in the browser only.
+- **Tour**, for members: whether the tour is out, and how far round it they are ([below](#the-tour)).
 - **Appearance**: system, light or dark, and the palette, with the same controls as the Appearance button among the site's tools.
 - **Bluesky links**: the app they open in, with the same list as elsewhere, plus "Ask each time" and, when they have one, their Aturi declaration. Signed in, it also shows what that declaration says, with a button to publish the app picked here ([The Aturi declaration](#the-aturi-declaration)).
 - **Where these are kept**: which of the cases below applies.
@@ -510,30 +696,83 @@ Signed in, also in a personal space in the person's own account, `at:space/<thei
 | ------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `presence`          | `shown` or `hidden`                                                                                          |
 | `presenceUntil`     | with `presence` hidden, when that runs out; left out for hidden until they choose otherwise                  |
+| `status`            | their status: `emoji`, and `text` and `until` when it has them ([Statuses](#statuses))                       |
 | `theme`             | `system`, `light` or `dark`                                                                                  |
 | `palette`           | the id of one of the six palettes                                                                            |
 | `blueskyClient`     | the id of the app Bluesky links open in, from Aturi's catalog, or `ask`                                      |
 | `mutes`             | `hide` or `show`: whether people they mute on Bluesky are hidden from them in the rooms; left out means hide |
 | `notificationsSeen` | how far the notifications have been read ([docs/notifications.md](notifications.md#what-has-been-read))      |
+| `roomsLooked`       | when each room was last looked at, and when keeping track began ([below](#what-is-new-in-each-room))         |
+| `tour`              | how far round the tour they are, and whether it is out ([below](#the-tour))                                  |
 | `updatedAt`         | when it was last written                                                                                     |
 
 Every field but `updatedAt` is optional, and a field left out means the person hasn't chosen. Without `blueskyClient`, links follow their Aturi declaration or ask ([above](#where-bluesky-links-open)). The lexicons are `lexicons/net/simcluster/settings.json` (the space type) and `preferences.json` (the record).
 
 A personal space can be read by its owner and by the apps they let in, and by no one else ([Spaces data](https://atproto.com/guides/spaces-data)). Their host keeps it like the rest of their data and can read it: it is private, not encrypted. Every request goes to the person's own server with their session (`src/lib/atproto/settings-space.ts`), so the site never needs a space credential for it.
 
-Nothing is written for someone who doesn't change anything, with one exception: opening the notifications saves how far they have been read. The space is made the first time something is saved. The other save nobody pressed for is described below: choices made in this browser before signing in.
+Nothing is written for someone who doesn't change anything, with three exceptions: opening the notifications saves how far they have been read, looking in a room saves when (see [What is new in each room](#what-is-new-in-each-room)), and for a member, going into a room or doing a thing on the tour's list for the first time saves how far round the tour they are (see [The tour](#the-tour)). The space is made the first time something is saved, so for most members it will be made the first time they look in a room. The other save nobody pressed for is described below: choices made in this browser before signing in.
 
 ### Keeping devices in step
 
 `src/lib/settings/settings.svelte.ts` does this, and `src/lib/settings/prefs.ts` reads and builds the record (no requests, with tests).
 
 - **Reading.** When someone signs in or opens the site signed in, when they come back to the tab more than 15 seconds after the last read, and before each presence write if the last read is more than 30 seconds old. What the account holds wins over what the browser had.
-- **The first read of a visit** adds to the account what was chosen in this browser and never in the account: a theme other than the system's, a palette, an app or "Ask each time", or Hidden (with its time, if it has one and it hasn't run out), and how far the notifications were read here when that is further than the account has. So signing in never undoes a choice. For presence it only goes that way: Hidden chosen while the account couldn't be reached stays Hidden.
+- **The first read of a visit** adds to the account what was chosen in this browser and never in the account: a theme other than the system's, a palette, an app or "Ask each time", or Hidden (with its time, if it has one and it hasn't run out), how far the notifications were read here when that is further than the account has, any room looked at here later than the account says, and anything on the tour ticked off here that the account doesn't have. So signing in never undoes a choice. For presence it only goes that way: Hidden chosen while the account couldn't be reached stays Hidden.
 - **A time to be hidden until** is taken away the same way when someone chooses Always or shows themselves again: a save sends `presenceUntil: null`, and another device that reads a record without it drops its own.
+- **A status** is only ever taken from the account, never added to it from the browser, since it isn't kept in the browser. Clearing it saves `status: null`, and another device that reads a record without it clears its own.
 - **The app for Bluesky links** is the other setting that can be removed rather than changed ("Follow my declaration here"). A save sends it as `null`, which drops the field, and another tab or device drops its own pick at its next read. A device that hasn't read since, opening a new visit, adds its pick back on that first read, as above.
 - **Saving.** A change holds on the page at once and goes to the account 600 milliseconds later, so a run of presses is one write. Each save reads the record first and changes only the fields changed here. Fields it doesn't know are kept, so an older tab won't drop a setting a later version adds.
-- **Two devices saving at the same moment** (one's write landing between the other's read and write) can undo the other's change, even to a different setting; the later write wins. The save doesn't use `swapRecord`. The worst case is a setting flipping back where the person can see it, which seemed better than a save that can fail. `notificationsSeen` is the exception: a save keeps whichever time is later, the record's or this browser's, so it never moves back.
+- **Two devices saving at the same moment** (one's write landing between the other's read and write) can undo the other's change, even to a different setting; the later write wins. The save doesn't use `swapRecord`. The worst case is a setting flipping back where the person can see it, which seemed better than a save that can fail. `notificationsSeen`, `roomsLooked` and `tour` are the exceptions: a save keeps whichever time is later, the record's or this browser's (for `roomsLooked`, room by room), and for `tour` every room and thing ticked off in either, so none of them moves back.
 - **When it can't.** If the sign-in predates the permission, the page says so and offers to sign in again. If their host answers that it doesn't keep spaces, the page says that. Either way the choices stay in this browser. If a read or save fails for another reason, it is tried again every 30 seconds while the page is open, and nothing chosen meanwhile is lost.
+
+### What is new in each room
+
+Home marks each room with how many things others have added since the member last looked in it, and so do the map of the rooms and the room's card (`src/lib/news/`). When each room was last looked at is kept in the browser (`simcluster:rooms-looked:<DID>` in `localStorage`), and also in the settings record as `roomsLooked`, so a phone and a laptop agree:
+
+```json
+"roomsLooked": {
+  "since": "2026-12-01T09:12:00.000Z",
+  "rooms": [
+    { "room": "chat", "at": "2026-12-21T07:40:12.000Z" },
+    { "room": "forum", "at": "2026-12-20T22:03:55.000Z" }
+  ]
+}
+```
+
+`since` is when the site began keeping track for the person, the earliest of any of their devices. A room with no look of its own counts from then. The chat's count is of lines in every room's channel, since the Chat room holds them all, less any line already read in its own channel (see [Channels](#channels)), so a line read in the chat over the Forum does not come back as new on the Chat room's tile. Only the rooms that can have something new are kept: the chat, the forum, Polls, the Lab, the Arcade, Icebreakers, the whiteboard and Rainshare.
+
+- **When it is written.** Not every time a room is marked, which happens whenever something comes in and as the clock ticks. What has changed is sent when the member leaves a room, when the tab is put away (straight off, since the tab may be closing), and every three minutes or so while a room stays open. Each send is a settings save like any other: read, then write.
+- **When another device sees it.** At that device's next read of the settings: when its tab is looked at again more than 15 seconds after the last read, or before it next says where the person is, if its last read is more than 30 seconds old. So a room read on the phone can still show as new on the laptop for a few seconds after the laptop is picked up.
+- **Nothing is lost if a write doesn't happen.** A tab closed before its last looks were sent, or a save that failed, leaves them in that browser, and the first read of the next visit there sends any room looked at later than the account says.
+- **It only moves forward.** Of two looks at a room, from wherever, the later is kept, and a save keeps the record's look where it is later than this browser's. A room this copy of the site doesn't know (one a later version adds) is kept as it is.
+- **A clock set wrong.** A look dated more than a minute ahead of the reading device's clock is left out when the record is read, and dropped the next time a device with a right clock writes its looks, so a device whose clock says next year can't keep a room quiet on every device until then. That device can still keep writing such dates, and the others keep dropping them.
+
+The lexicon is `#roomsLooked` and `#roomLook` in `lexicons/net/simcluster/preferences.json`. Tests are in `src/lib/news/news.test.ts`, `src/lib/settings/prefs.test.ts` and `src/lib/settings/settings.test.ts`.
+
+### The tour
+
+The tour (`src/lib/tour/`) shows a member a room to go into next and a few things to try, and ticks each off as they do it. Nothing of it is written to the rooms space. How far a member has got is kept in the browser (`simcluster:tour:<DID>` in `localStorage`) and in the settings record as `tour`:
+
+```json
+"tour": {
+  "rooms": ["chat", "forum", "icebreakers"],
+  "tasks": ["chat", "status"],
+  "greeted": "2026-12-21T08:30:50.000Z",
+  "putAway": "2026-12-21T09:02:11.000Z",
+  "broughtBack": "2026-12-21T10:15:40.000Z"
+}
+```
+
+- **`rooms`** are the rooms they have gone into, by their ids in `src/lib/rooms.ts`. A room counts once its page has opened for a member. A room already counted as looked at for [what is new](#what-is-new-in-each-room) shows as gone into as well, and is written here the next time its page opens.
+- **`tasks`** are the things on the list they have done: `chat` (a line in the chat), `icebreaker` (an answer to an icebreaker), `vote` (a vote on a poll), `score` (a finished game in the arcade), `whiteboard` (a drawing or a note on the whiteboard), `status` (a status set) and `suggest` (a problem reported or something suggested: an issue filed from the Forge, or an ask on the Rainshare board that is a suggestion for this site). Each is found in what the browser reads anyway: the rooms space for the first five, the settings for `status`, and for `suggest` the Forge's open issues and the Rainshare board. Those two are only read while their room is open, so an issue or a suggestion made before there was a tour is ticked off the next time its author opens the room. An issue filed from the Forge ticks it off as it is filed; one filed earlier counts only while it is open and among the first page of open issues, and only if Tangled's index names its author's DID, which hasn't been seen with real data ([docs/forge.md](forge.md#what-was-and-wasnt-tried)). The id is still `suggest` from when the tour sent people to the Rainshare board for this, so a tick from then still counts.
+- **`greeted`** is when the tour was first shown to them. Until then its button has a dot on it, and the tour opens by itself once: when the welcome closes, for someone who has just joined, or the first time they come to Home in a wide window, for someone who joined before.
+- **`putAway`** and **`broughtBack`**: the tour is out unless `putAway` is there and `broughtBack` is missing or earlier. The card's "Put the tour away" and Settings set one, and Settings sets the other.
+
+Both lists only grow. Reading the record adds its rooms and things to the browser's, and a save adds the browser's to the record's, so a room ticked off on the phone stays ticked off on the laptop. Of two `greeted` dates the earlier is kept, and of two `putAway` or two `broughtBack` dates the later. An id this copy of the site doesn't know (a room or thing a later version adds) is kept as it is, up to 64 in each list. A date more than a minute ahead of the reading device's clock is left out, as with `roomsLooked`, so a tour put away "next year" by a wrong clock can still be brought back.
+
+It is saved the first time a member goes into each room and does each thing, when they first see the tour, and each time they put it away or bring it back, with the settings' usual 600 milliseconds' wait, so a run of ticks is one write. Rooms and things are still ticked off while the tour is put away, so bringing it back shows where they are. For a member who joined before there was a tour, what they had already done is ticked off without a notice on the first read of the rooms, and saved in one write.
+
+None of it has been tried with real accounts. `src/lib/tour/steps.test.ts` tests the order, what counts as done, what to suggest next, and reading and joining records, and `src/lib/settings/prefs.test.ts` tests `tour` in the settings record. The views were looked at in Chromium with the account, the group's answers and the rooms stood in for: someone who has just joined, after the welcome, and a member who joined before, in a wide window and a phone-sized one, light and dark. Not yet seen: an issue filed from the Forge or a suggestion on a real board being ticked off, two devices at once, and reduced motion.
 
 ## Posting to Bluesky
 
@@ -639,12 +878,17 @@ Video, GIFs, the newer `app.bsky.embed.gallery` (up to 20 pictures; it is new, a
 - Scores are whatever members' browsers report. There is no cheating check.
 - Following, blocking and known followers were not tried with a real account either. The public reads were checked against Bluesky's AppView in December 2026, and the buttons were checked in a browser against a stand-in session that answered the writes and the known-followers read itself. A server other than Bluesky's own PDS has to support passing requests on (`atproto-proxy`) for known followers to show; where it doesn't, that line is left out and the rest works.
 - Polls and members' icebreaker questions were tried in a browser against a stand-in for the space, as the whiteboard was, and have unit tests for reading the records, counting votes and working out the rotation. They have not been tried with real accounts or the real space.
+- Statuses were tried in Chromium, in a wide window and as an iPhone 13, with the member and the rooms stood in for from the browser: setting one with an emoji from the picker, the count going past 60 (Save turns off), 60 flags fitting, changing one and keeping its time, clearing it, and the picker opened from the popovers that hold the control, where it stays nested and Escape shuts only the picker. The lists, discs and ID card were looked at with other members' statuses stood in for. Reading and writing the records, the settings and the presence writes have unit tests (`src/lib/data/status.test.ts`, `records.test.ts`, `prefs.test.ts`, `settings.test.ts`, `rooms.test.ts`). Not yet tried with real accounts or the real space, and not with a screen reader.
+- Reactions, mentions in the chat and calls to the chat were tried in Chromium, in a wide window and as a phone, with the member and the rooms stood in for from the browser: reacting from the picker by pointer, keys and touch, taking a reaction back, completing @ and @@, a call's card on another page, "Not now", a second call bringing it back, and going to the chat. Reading and writing the records has unit tests (`records.test.ts`), as do the emoji check, the counting and finding calls in a line. Not yet tried with real accounts or the real space, and not with a screen reader.
+- Replies and reactions on icebreaker answers were tried in Chromium, in a wide window, dark, and as an iPhone 13, with the member and the rooms stood in for from the browser and writing through the same record code (`records.ts`): replying under an answer, reacting from the picker and from a tally, and a link to an answer landing on it. Reading and writing the records, the notifications, what is new and the links have unit tests. Not yet tried with real accounts or the real space, and not with a screen reader.
+- The card a name opens was tried in Chromium on a page of stand-in names, in a wide window and as a phone, light and dark: opening it from a name, a disc and a mention, a second press putting it away, Escape, opening it by keys, hanging over a name near the foot of the window, following a scroll, the list of apps opening over it, and that the card of someone outside the Directory sent no request naming them to the AppView. The pressing has unit tests (`src/lib/directory/peek.test.ts`). It has not been tried in the rooms with real accounts, or with a screen reader.
 - Any member can rub out any part of the whiteboard, as the eraser above describes. Taking that back means the group hiding the eraser's drawing, or its author undoing it.
 - The whiteboard repaints every stroke in view on each frame of a pan or zoom. I have only tried it with a handful of strokes; a board with many thousands might want its ink drawn once into tiles.
 - I could not test sign-in, joining or the shared rooms end to end while building this: that needs a real account and the rooms space. Reading a space in the browser with the same library calls (writer set, full pull, incremental pull) was tested against the group's public meta space. The sign-in box was tested up to "Is this you?" with public accounts, without going on to sign in. Who sees which locked state, and which screen after signing in, has unit tests (`src/lib/atproto/access.test.ts`, `src/lib/atproto/arrival.test.ts`). The screens were looked at with the group's answers stood in for, but the member and not-a-member views have not been seen with a real account. The whiteboard was tried in a browser against a stand-in for the space that used the same record code (`records.ts`), not against a real server.
 - Posting, editing and deleting have not been tried with a real account. They were tested with unit tests (`post.test.ts`, `edit.test.ts`, `cid.test.ts` in `src/lib/bluesky/`, against a pretend server and real records) and in a browser with the account and its server faked. The faked server kept the records and worked out their CIDs the same way. In the browser: a two-post thread with three pictures (one 13 MB, saved at 814 KB), a description, two content warnings and an embedded post; a draft with pictures surviving a reload; a reply in a thread limited to followers; a quote with a picture on a phone; an edit, with an added link refused and a changed description saved; a delete; and a failed post tried again under the same keys. The sign-in screen was tested up to the request sent to the server, with and without the posting box ticked. A real server's answers, and whether Bluesky's AppView shows the edits, have not been seen.
 - Settings have not been tried with a real account either. They were tested with unit tests (`src/lib/settings/`, and `settings-space.test.ts` against a stand-in for the space library) and type-checked against `@atproto/lex-space` 0.1.3. Not yet seen against a real server: whether it grants the settings scope as written, whether `createSpace` with an empty personal-space policy is accepted, and what a server without spaces actually answers (the site reads `MethodNotImplemented`, 404 and 501 as "no spaces"). Hiding presence has tests in `rooms.test.ts`, against the same stand-in as the rest of the rooms.
 - The Aturi declaration has not been tried with a real account or server. It was tested with unit tests (`src/lib/clients/declaration.test.ts` against a stand-in server, and the copied helpers' own tests against the published catalog) and the Settings page was looked at in a browser with the account and the record stood in for. Not yet seen: whether a server grants `repo:to.aturi.client.declaration` when asked partway through a session, what a real refusal for want of it looks like (the site takes a `ScopeMissingError`, `ScopeMissing` or `InsufficientScope` answer, or any 403, as one), and whether Aturi reads a record this site wrote the way it reads its own. The lexicon may also change before Aturi ships it, which would mean copying the helpers again.
+- Reporting, the back room and hiding as the group have not been tried with real accounts or against canopy.site. [Moderation](#what-was-and-wasnt-tried) has what was tried and what is still unknown.
 - Notifications, announcements and reading Bluesky notifications have not been tried with a real account or server. [docs/notifications.md](notifications.md#what-was-and-wasnt-tried) has what was tried and what is still unknown.
 - The list beside a link was tried in Chromium, in a wide window and as a phone, signed out: it opens from the About page's sources, picks and remembers an app, and gives the focus back on Escape. Screen readers have not been tried with it.
 - Blocks and mutes have not been tried with real accounts or the real space. They have unit tests (`src/lib/blocks/`, against stand-in servers for the reads), and the answers they read were checked against Bluesky's servers signed out in December 2026: `listRecords` order on `bsky.social`, and `getList`, including what a deleted list answers. Not yet seen: `getMutes` and `getListMutes` passed on by a real server with the permission granted, and how long the reads take with a few hundred members.
@@ -660,7 +904,7 @@ src/lib/lexicons/                generated from them
 src/lib/atproto/
   config.ts                      the group, its host, the rooms and settings spaces, the sign-in scopes, the Bluesky parts (liking, following, posting), the declaring, announcing and notification scopes, the announcers
   client-metadata.ts             the OAuth client metadata
-  account.svelte.ts              signing in and out, finding an account, making one, allowing liking, following, posting, declaring, announcing and reading notifications
+  account.svelte.ts              signing in and out, finding an account, making one, allowing liking, following, posting, declaring, announcing and reading notifications, and signing in as the group
   scope.ts                       whether a granted scope allows liking, following, posting, declaring, announcing, or reading notifications, and whether a sign-in asked for all it needs
   typeahead.ts                   the accounts listed as a handle is typed
   hosts.ts                       where "Make an account" can send someone
@@ -669,6 +913,10 @@ src/lib/atproto/
   xrpc.ts, host.ts               calls to a person's own server, and to the group host
   group.svelte.ts                the group: profile, standing, join, confirm, leave, members
   records.ts                     records to and from the rooms' data (pure, tested)
+  addresses.ts                   where a record is in the rooms: its key in memory, its id, its URI
+  labels.ts                      the group's labels in the rooms: reading them, what they hide, the pin label, writing one with or without an expiry (pure, tested in records.test.ts)
+  moderation.ts                  what someone may do for the group, reasons for a report, the queue and its history, what a record says, what is hidden (pure, tested)
+  moderation.svelte.ts           acting for the group (hiding, showing, putting out, the queue) and reporting as a member
   tid.ts                         record keys
   rooms.svelte.ts                the shared rooms: polling, pulling, writing, presence
   names.svelte.ts                what to call an account
@@ -677,15 +925,35 @@ src/lib/atproto/
   settings-space.ts              the settings space in a person's own account: reading, writing, making it
 src/lib/forum/
   tree.ts                        a thread's replies as a tree, and links to one reply (pure, tested)
-  richtext.ts                    a post's words as text, links and mentions of members (pure, tested)
-  mentions.ts                    members to mention as a name is typed (pure, tested)
-  ui.svelte.ts                   what is folded, being answered and not sent yet; who can be mentioned
+  ui.svelte.ts                   what is folded, being answered and not sent yet
   ReplyTree.svelte               replies under the replies they answer, folding, answering in place
-  RichText.svelte                a post's words with their links and mentions
-  MentionField.svelte            a box to write in that lists members to mention after @
+src/lib/talk/                    shared by the chat and the forum
+  channels.ts                    each room's channel: reading a line's, linking to one, counting what is new (pure, tested)
+  channels.svelte.ts             whether the chat over a room is open, the channel on the screen, drafts, what was read
+  Channel.svelte                 one channel: its log, its pins and its box
+  ChannelList.svelte             every channel, for the Chat room: a list, or a strip on a phone
+  ChannelPanel.svelte            a room's channel, open over the room
+  richtext.ts                    words as text, links and mentions of members, and calls in the chat (pure, tested)
+  mentions.ts                    members to mention, or call, as a name is typed (pure, tested)
+  people.svelte.ts               who can be mentioned: the group's members by handle
+  RichText.svelte                words with their links and mentions
+  MentionField.svelte            a box to write in that lists members to mention after @, and in the chat to call after @@
+  reactions.ts                   reading an emoji, counting reactions, saying who put one on (pure, tested)
+  emoji.ts                       the picker's emoji and the words each is found by
+  reacting.svelte.ts             the reactions as counted, the open picker, the emoji used last
+  Reactions.svelte               the row of reactions under a line, thread, reply or answer
+  ReactButton.svelte             the button that opens the picker
+  EmojiPicker.svelte             an emoji picker: a search box and the emoji, in a sheet on a phone
+  ReactionPicker.svelte          the reactions' picker, one for the whole site
+  pins.ts                        what the group has pinned, the pinned first, how long a pin lasts, in words (pure, tested)
+  PinIcon.svelte                 the pushpin beside anything pinned
+  summons.ts                     which lines call whom to a channel (pure, tested)
+  summons.svelte.ts              the calls waiting for this member, and which were answered
+  Summons.svelte                 the card that says someone is calling you to a channel
 src/lib/settings/
   prefs.ts                       reading and building the settings record (pure, tested)
   settings.svelte.ts             the choices, and keeping the browser and the account in step
+  StatusChoice.svelte            setting, changing and clearing a status
 src/lib/rainshare/
   kit.js, kit.d.ts               Rainshare's code for its records and its prompt, copied in, and its types
   board.ts                       the board from what was read; changing an ask (pure, tested)
@@ -728,6 +996,7 @@ src/lib/clients/
   OpenInLink, ClientLink         the same as a line of text, for the Map's panel;
                                  a link that follows the choice
 src/lib/data/store.svelte.ts     the one place rooms read and write
+src/lib/data/status.ts           a status: reading and checking one, its 60 characters, when it runs out (pure, tested)
 src/lib/data/polls.ts            counting a poll's votes (instant runoff for ranked ones), who sees them, how long it has left (pure, tested)
 src/lib/data/prompts.ts          the icebreaker questions, and which is up on which date (pure, tested)
 src/lib/ui/SignIn.svelte         the sign-in box
@@ -737,7 +1006,15 @@ src/lib/ui/Arrival.svelte        where someone stands, told after signing in
 src/lib/ui/Welcome.svelte        the welcome for someone who has just joined: their badge handed over, and the way in
 src/lib/directory/Badge.svelte   the badge, a member's card in small
 src/lib/directory/bars.ts        the bars along a badge's foot, worked out from a DID (pure, tested)
+src/lib/directory/peek.svelte.ts the card a name opens: who it is open for, and what makes a name open it (tested)
+src/lib/directory/Peek.svelte    that card, one for the whole site, drawn by the layout; PeekButton.svelte opens it from a name
+src/lib/moderation/
+  ModMenu.svelte                 the "…" beside something in the rooms: Report, and Hide and Pin for whoever may
+  ReportDialog.svelte            the report form
+  ModNote.svelte                 what was just done, with Undo, or what went wrong
+  QueueItem.svelte               one reported thing in the back room
 src/routes/group/                the group page
+src/routes/backroom/             the back room, for admins and moderators
 src/routes/settings/             the settings page
 src/routes/oauth/callback/       where sign-in comes back to
 src/routes/oauth-client-metadata.json/   the metadata document, built per address

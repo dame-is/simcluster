@@ -216,6 +216,8 @@ export function screen(db: Db, sight: (did: string) => Sight): Db {
 		})
 	);
 	const pollIds = new Set(polls.map((poll) => poll.id));
+	const answers = shown(db.answers);
+	const answerIds = new Set(answers.map((answer) => answer.id));
 
 	return {
 		v: 1,
@@ -232,7 +234,12 @@ export function screen(db: Db, sight: (did: string) => Sight): Db {
 				: experiment
 		),
 		scores: shown(db.scores),
-		answers: shown(db.answers),
+		answers,
+		answerReplies: some(
+			db.answerReplies
+				.filter((reply) => answerIds.has(reply.answer))
+				.map((reply) => veiled(reply, { body: '' }))
+		),
 		questions: db.questions.map((question) =>
 			question.by && !named(question.by.id)
 				? { id: question.id, text: question.text, at: question.at }
@@ -245,7 +252,13 @@ export function screen(db: Db, sight: (did: string) => Sight): Db {
 				.map((comment) => veiled(comment, { body: '' }))
 		),
 		drawings: shown(db.drawings),
-		notes: shown(db.notes)
+		notes: shown(db.notes),
+		// Still counted, as votes are, but marked, so nobody is named or told of them.
+		reactions: db.reactions.flatMap((reaction) => {
+			const seen = sight(reaction.by);
+			if (seen === 'wait') return [];
+			return [seen ? { ...reaction, veil: seen } : reaction];
+		})
 	};
 }
 

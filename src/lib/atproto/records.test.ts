@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { COLLECTIONS, GROUP, ROOMS_SPACE } from './config.ts';
+import { COLLECTIONS, GROUP, LABEL, ROOMS_SPACE } from './config.ts';
 import {
 	ballotKeys,
 	idOf,
+	labelRecord,
+	labelsOf,
 	make,
 	parseUri,
 	presenceOf,
 	PRESENCE_WINDOW,
+	reactionKeys,
 	removed,
 	tid,
 	toDb,
@@ -16,6 +19,7 @@ import {
 	type Rec
 } from './records.ts';
 import type { Stroke } from '#lib/data/types.ts';
+import { tidTime } from './tid.ts';
 
 /** A poll's votes without when they were cast: who, and for what. */
 const who = (votes: { by: string; picks: number[] }[]) =>
@@ -40,6 +44,14 @@ describe('tid', () => {
 		expect(a).toMatch(/^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/);
 		expect(b > a).toBe(true);
 		expect(c > b).toBe(true);
+	});
+
+	it('reads back the time a key was made, and nothing from what is not a key', () => {
+		expect(tidTime(tid(NOW + 5000))).toBe(NOW + 5000);
+		// A TID made elsewhere, read as @atproto/common-web's TID class reads it: 2023-06-30T15:03:01.887007Z.
+		expect(tidTime('3jzfcijpj2z2a')).toBe(1688137381887.007);
+		expect(tidTime('0000000001')).toBeNull();
+		expect(tidTime('zzzzzzzzzzzzz')).toBeNull();
 	});
 });
 
@@ -66,6 +78,13 @@ describe('make', () => {
 			text: 'hi',
 			createdAt: iso(NOW)
 		});
+		expect(make.message('hi', NOW, 'forum')?.record).toEqual({
+			$type: COLLECTIONS.message,
+			text: 'hi',
+			channel: 'forum',
+			createdAt: iso(NOW)
+		});
+		expect(make.message('hi', NOW, 'chat')?.record).not.toHaveProperty('channel');
 		expect(make.answer('rabbit-hole', 'moss', NOW)?.rkey).toBe('rabbit-hole');
 		expect(make.presence('chat', NOW)?.rkey).toBe('self');
 		expect(make.experiment('A thing', '', 'https://example.com/', NOW)?.record).not.toHaveProperty(
@@ -323,6 +342,135 @@ describe('toDb', () => {
 		expect(db.messages).toHaveLength(400);
 		expect(db.messages[0].text).toBe('line 10');
 	});
+
+	it('puts each line in its room’s channel, and a line naming none in the chat’s own', () => {
+		const old = rec(ADA, make.message('from before channels', NOW - 3000));
+		const forum = rec(BO, make.message('in the forum', NOW - 2000, 'forum'));
+		const named = rec(ADA, make.message('named chat', NOW - 1000, 'chat'));
+		const db = toDb([old, forum, named], names, NOW);
+		expect(db.messages.map((m) => [m.text, m.channel])).toEqual([
+			['from before channels', 'chat'],
+			['in the forum', 'forum'],
+			['named chat', 'chat']
+		]);
+	});
+
+	it('leaves out a line for a channel this site has no room for', () => {
+		const line = rec(ADA, make.message('hi', NOW - 1000));
+		const elsewhere: Rec = {
+			...line,
+			rkey: 'other',
+			value: { ...(line.value as object), channel: 'garden' }
+		};
+		expect(toDb([line, elsewhere], names, NOW).messages.map((m) => m.text)).toEqual(['hi']);
+	});
+
+	it('keeps the newest 400 of each channel, so a busy one does not push out a quiet one', () => {
+		const quiet = rec(BO, make.message('quiet', NOW - 500_000, 'lab'));
+		const busy = Array.from({ length: 410 }, (_, i) =>
+			rec(ADA, make.message(`line ${i}`, NOW - (410 - i) * 1000))
+		);
+		const db = toDb([quiet, ...busy], names, NOW);
+		expect(db.messages).toHaveLength(401);
+		expect(db.messages[0].text).toBe('quiet');
+		expect(db.messages[1].text).toBe('line 10');
+	});
+});
+
+describe('reactions', () => {
+	const message = rec(ADA, make.message('Morning', NOW - 9000));
+	const line = idOf(ADA, message.rkey);
+	const thread = rec(BO, make.thread('Tea', 'Which?', NOW - 9000));
+	const threadId = idOf(BO, thread.rkey);
+	const react = (
+		repo: string,
+		on: 'message' | 'thread' | 'reply',
+		id: string,
+		emoji: string,
+		at: number
+	) => rec(repo, make.reaction(on, id, emoji, at));
+
+	it('writes a reaction as a vote with an emoji, and refuses what is not one emoji', () => {
+		const write = make.reaction('message', line, '🎉', NOW);
+		expect(write?.collection).toBe(COLLECTIONS.vote);
+		expect(write?.record).toEqual({
+			$type: COLLECTIONS.vote,
+			subject: uriOf(ADA, COLLECTIONS.message, message.rkey),
+			emoji: '🎉',
+			createdAt: iso(NOW)
+		});
+		expect(make.reaction('message', line, 'yay', NOW)).toBeNull();
+		expect(make.reaction('message', line, '🎉🎉', NOW)).toBeNull();
+		expect(make.reaction('message', 'nonsense', '🎉', NOW)).toBeNull();
+	});
+
+	it('reads reactions on chat lines and threads, once a member an emoji', () => {
+		const db = toDb(
+			[
+				message,
+				thread,
+				react(BO, 'message', line, '👍', NOW - 5000),
+				react(BO, 'message', line, '👍', NOW - 4000),
+				react(ADA, 'message', line, '👍', NOW - 3000),
+				react(ADA, 'thread', threadId, '\u2764', NOW - 2000)
+			],
+			names,
+			NOW
+		);
+		expect(db.reactions.map(({ on, subject, emoji, by }) => ({ on, subject, emoji, by }))).toEqual([
+			{ on: 'message', subject: line, emoji: '👍', by: BO },
+			{ on: 'message', subject: line, emoji: '👍', by: ADA },
+			{ on: 'thread', subject: threadId, emoji: '\u2764\uFE0F', by: ADA }
+		]);
+	});
+
+	it('leaves out reactions on what is gone, and never counts one as an upvote', () => {
+		const experiment = rec(ADA, make.experiment('Toy', '', 'example.com/toy', NOW - 9000));
+		const toy = idOf(ADA, experiment.rkey);
+		const onToy: Rec = {
+			repo: BO,
+			collection: COLLECTIONS.vote,
+			rkey: tid(NOW - 1000),
+			value: {
+				$type: COLLECTIONS.vote,
+				subject: uriOfId(COLLECTIONS.experiment, toy),
+				emoji: '🎉',
+				createdAt: iso(NOW - 1000)
+			}
+		};
+		const onGone = react(BO, 'message', idOf(ADA, tid(NOW - 50_000)), '👍', NOW - 1000);
+		const db = toDb([experiment, onToy, onGone], names, NOW);
+		expect(db.reactions).toEqual([]);
+		expect(db.experiments[0].votes).toEqual([]);
+		expect(voteKey([onToy], BO, uriOfId(COLLECTIONS.experiment, toy)!)).toBeNull();
+	});
+
+	it('leaves out an emoji that is not one', () => {
+		const odd: Rec = {
+			repo: BO,
+			collection: COLLECTIONS.vote,
+			rkey: tid(NOW - 1000),
+			value: {
+				$type: COLLECTIONS.vote,
+				subject: uriOf(ADA, COLLECTIONS.message, message.rkey),
+				emoji: 'x',
+				createdAt: iso(NOW - 1000)
+			}
+		};
+		expect(toDb([message, odd], names, NOW).reactions).toEqual([]);
+	});
+
+	it('finds a member’s reactions with one emoji, to take them back', () => {
+		const subject = uriOf(ADA, COLLECTIONS.message, message.rkey);
+		const mine = [
+			react(BO, 'message', line, '👍', NOW - 5000),
+			react(BO, 'message', line, '🎉', NOW - 4000),
+			react(BO, 'message', line, '👍', NOW - 3000),
+			react(ADA, 'message', line, '👍', NOW - 2000)
+		];
+		expect(reactionKeys(mine, BO, subject, '👍')).toEqual([mine[0].rkey, mine[2].rkey].sort());
+		expect(reactionKeys(mine, BO, subject, '😢')).toEqual([]);
+	});
 });
 
 describe('moderation', () => {
@@ -345,13 +493,115 @@ describe('moderation', () => {
 		expect(toDb([message, label(ADA, '!takedown')], names, NOW).messages).toHaveLength(1);
 		expect(toDb([message, label(GROUP.did, 'spoiler')], names, NOW).messages).toHaveLength(1);
 	});
+
+	it('lets a label lapse at its expiry', () => {
+		const lapsing = (exp: number): Rec => {
+			const base = label(GROUP.did, '!hide');
+			return { ...base, value: { ...(base.value as object), exp: iso(exp) } };
+		};
+		expect(toDb([message, lapsing(NOW + 60_000)], names, NOW).messages).toEqual([]);
+		expect(toDb([message, lapsing(NOW)], names, NOW).messages).toHaveLength(1);
+		expect(removed([lapsing(NOW - 1)], NOW)).toEqual(new Set());
+	});
+
+	it('lists the group’s labels with the key that takes each back, oldest first', () => {
+		const later = {
+			...label(GROUP.did, '!hide'),
+			value: {
+				$type: 'com.atproto.label.record',
+				uri,
+				val: '!hide',
+				cts: iso(NOW - 1000),
+				cid: 'bafyfake'
+			}
+		};
+		const earlier = { ...label(GROUP.did, 'spoiler'), rkey: 'aaa' };
+		(earlier.value as Record<string, unknown>).cts = iso(NOW - 5000);
+		const theirs = label(ADA, '!hide');
+		const broken: Rec = { ...label(GROUP.did, '!hide'), value: { $type: LABEL, val: '!hide' } };
+		expect(labelsOf([later, theirs, earlier, broken], NOW)).toEqual([
+			{ rkey: 'aaa', uri, val: 'spoiler', at: NOW - 5000 },
+			{ rkey: later.rkey, uri, val: '!hide', at: NOW - 1000, cid: 'bafyfake' }
+		]);
+	});
+
+	it('writes a label the way it reads one', () => {
+		const record = labelRecord(uri, '!hide', NOW);
+		expect(record).toEqual({ $type: LABEL, uri, val: '!hide', cts: iso(NOW) });
+		const written: Rec = { repo: GROUP.did, collection: LABEL, rkey: tid(NOW), value: record };
+		expect(removed([written], NOW)).toEqual(new Set([uri]));
+		expect(labelRecord(uri, '!hide', NOW, 'bafyx').cid).toBe('bafyx');
+	});
+
+	it('writes an expiry when there is one, and reads it back', () => {
+		const record = labelRecord(uri, 'pin', NOW, undefined, NOW + 3_600_000);
+		expect(record.exp).toBe(iso(NOW + 3_600_000));
+		expect(labelRecord(uri, 'pin', NOW, undefined, null)).not.toHaveProperty('exp');
+		expect(labelRecord(uri, 'pin', NOW, undefined, Number.NaN)).not.toHaveProperty('exp');
+		const written: Rec = { repo: GROUP.did, collection: LABEL, rkey: tid(NOW), value: record };
+		expect(labelsOf([written], NOW)[0].expires).toBe(NOW + 3_600_000);
+		expect(labelsOf([written], NOW + 3_600_000)).toEqual([]);
+	});
+
+	it('does not take a pinned thing out of the rooms', () => {
+		expect(toDb([message, label(GROUP.did, 'pin')], names, NOW).messages).toHaveLength(1);
+	});
 });
 
 describe('presenceOf', () => {
 	it('lists who has said lately where they are', () => {
 		const recent = rec(ADA, make.presence('chat', NOW - 30_000));
 		const old = rec(BO, make.presence('forum', NOW - PRESENCE_WINDOW - 1));
-		expect(presenceOf([recent, old], NOW)).toEqual([{ did: ADA, place: 'chat', at: NOW - 30_000 }]);
+		expect(presenceOf([recent, old], NOW)).toEqual([
+			{ did: ADA, place: 'chat', at: NOW - 30_000, status: null }
+		]);
+	});
+
+	it('carries a status, and drops it once its time is up', () => {
+		const status = { emoji: '🎧', text: 'Listening to records', until: NOW + 60_000 };
+		const write = make.presence('listening', NOW - 30_000, status);
+		expect(write?.record.status).toEqual({
+			emoji: '🎧',
+			text: 'Listening to records',
+			until: iso(NOW + 60_000)
+		});
+		expect(presenceOf([rec(ADA, write)], NOW)[0].status).toEqual(status);
+		expect(presenceOf([rec(ADA, write)], NOW + 60_000)[0]).toMatchObject({
+			place: 'listening',
+			status: null
+		});
+	});
+
+	it('writes no status once its time is up, and none for good without a time', () => {
+		const gone = { emoji: '🎧', text: 'Out', until: NOW };
+		expect(make.presence('chat', NOW, gone)?.record.status).toBeUndefined();
+		const always = { emoji: '🌴', text: '', until: null };
+		expect(make.presence('chat', NOW, always)?.record.status).toEqual({ emoji: '🌴' });
+	});
+
+	it('still shows someone whose status is not one', () => {
+		const bad: Rec = {
+			...rec(ADA, make.presence('chat', NOW)),
+			value: {
+				$type: COLLECTIONS.presence,
+				place: 'chat',
+				status: { emoji: 'not an emoji at all', text: 'x'.repeat(200) },
+				updatedAt: iso(NOW)
+			}
+		};
+		const odd: Rec = {
+			...rec(BO, make.presence('forum', NOW)),
+			value: {
+				$type: COLLECTIONS.presence,
+				place: 'forum',
+				status: { emoji: 'a' },
+				updatedAt: iso(NOW)
+			}
+		};
+		expect(presenceOf([bad, odd], NOW)).toEqual([
+			{ did: ADA, place: 'chat', at: NOW, status: null },
+			{ did: BO, place: 'forum', at: NOW, status: null }
+		]);
 	});
 
 	it('ignores places that are not on the floor, and clocks far ahead', () => {
@@ -718,5 +968,81 @@ describe('icebreaker questions from members', () => {
 	it('still keeps answers to the site’s own questions', () => {
 		const db = toDb([rec(ADA, make.answer('rabbit-hole', 'Moss', NOW))], names, NOW);
 		expect(db.answers.map((a) => a.prompt)).toEqual(['rabbit-hole']);
+	});
+});
+
+describe('replies and reactions on icebreaker answers', () => {
+	const answer = rec(ADA, make.answer('rabbit-hole', 'Moss', NOW - 60_000));
+	const answerId = idOf(ADA, answer.rkey);
+	const answerUri = uriOf(ADA, COLLECTIONS.answer, answer.rkey);
+
+	it('writes a reply to an answer as a reply that points at it', () => {
+		const write = make.answerReply(answerId, 'Which moss?', NOW);
+		expect(write?.collection).toBe(COLLECTIONS.reply);
+		expect(write?.record).toEqual({
+			$type: COLLECTIONS.reply,
+			thread: answerUri,
+			body: 'Which moss?',
+			createdAt: iso(NOW)
+		});
+		expect(make.answerReply('nonsense', 'Hm', NOW)).toBeNull();
+	});
+
+	it('keeps replies to an answer apart from the forum’s replies and the polls’ comments', () => {
+		const later = rec(ADA, make.answerReply(answerId, 'Sphagnum', NOW - 1000));
+		const first = rec(BO, make.answerReply(answerId, 'Which moss?', NOW - 5000));
+		const db = toDb([answer, later, first], names, NOW);
+		expect(db.replies).toEqual([]);
+		expect(db.comments).toEqual([]);
+		expect(db.answerReplies.map((r) => [r.answer, r.body, r.by.name])).toEqual([
+			[answerId, 'Which moss?', 'Bo'],
+			[answerId, 'Sphagnum', 'Ada']
+		]);
+	});
+
+	it('keeps the replies when an answer is changed, since it is kept under the same key', () => {
+		const reply = rec(BO, make.answerReply(answerId, 'Which moss?', NOW - 5000));
+		const changed = rec(ADA, make.answer('rabbit-hole', 'Moss, and lichen', NOW - 1000));
+		expect(changed.rkey).toBe(answer.rkey);
+		const db = toDb([changed, reply], names, NOW);
+		expect(db.answers.map((a) => a.text)).toEqual(['Moss, and lichen']);
+		expect(db.answerReplies.map((r) => r.body)).toEqual(['Which moss?']);
+	});
+
+	it('drops replies to an answer that is gone, or that the group hides', () => {
+		const reply = rec(BO, make.answerReply(answerId, 'Which moss?', NOW - 5000));
+		expect(toDb([reply], names, NOW).answerReplies).toEqual([]);
+		const hide: Rec = {
+			repo: GROUP.did,
+			collection: 'com.atproto.label.record',
+			rkey: '3l',
+			value: { $type: 'com.atproto.label.record', uri: answerUri, val: '!hide', cts: iso(NOW) }
+		};
+		const db = toDb([answer, reply, hide], names, NOW);
+		expect(db.answers).toEqual([]);
+		expect(db.answerReplies).toEqual([]);
+	});
+
+	it('does not let a forum reply answer a reply to an answer', () => {
+		const thread = rec(BO, make.thread('Tea', 'Which?', NOW - 9000));
+		const threadId = idOf(BO, thread.rkey);
+		const reply = rec(BO, make.answerReply(answerId, 'Which moss?', NOW - 5000));
+		const crossed = rec(ADA, make.reply(threadId, 'Over here', NOW - 1000, idOf(BO, reply.rkey)));
+		const db = toDb([answer, thread, reply, crossed], names, NOW);
+		expect(db.replies.map((r) => r.parent)).toEqual([null]);
+	});
+
+	it('reads reactions on an answer and on a reply to one, and drops them with the answer', () => {
+		const reply = rec(BO, make.answerReply(answerId, 'Which moss?', NOW - 5000));
+		const replyId = idOf(BO, reply.rkey);
+		const onAnswer = rec(BO, make.reaction('answer', answerId, '🌱', NOW - 4000));
+		const onReply = rec(ADA, make.reaction('reply', replyId, '😂', NOW - 3000));
+		expect(onAnswer.value).toMatchObject({ subject: answerUri, emoji: '🌱' });
+		const db = toDb([answer, reply, onAnswer, onReply], names, NOW);
+		expect(db.reactions.map(({ on, subject, emoji, by }) => ({ on, subject, emoji, by }))).toEqual([
+			{ on: 'answer', subject: answerId, emoji: '🌱', by: BO },
+			{ on: 'reply', subject: replyId, emoji: '😂', by: ADA }
+		]);
+		expect(toDb([reply, onAnswer, onReply], names, NOW).reactions).toEqual([]);
 	});
 });

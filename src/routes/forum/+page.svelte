@@ -6,26 +6,44 @@
 	import { hidden } from '#lib/blocks/hidden.svelte.ts';
 	import { sayVeiled } from '#lib/blocks/hidden.ts';
 	import Veiled from '#lib/blocks/Veiled.svelte';
+	import { COLLECTIONS } from '#lib/atproto/config.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { count, timeAgo } from '#lib/data/text.ts';
 	import type { Author, Thread } from '#lib/data/types.ts';
-	import MentionField from '#lib/forum/MentionField.svelte';
+	import PeekButton from '#lib/directory/PeekButton.svelte';
+	import { land, landing } from '#lib/talk/landing.svelte.ts';
+	import MentionField from '#lib/talk/MentionField.svelte';
+	import PinIcon from '#lib/talk/PinIcon.svelte';
+	import { pinLine, pinnedFirst, pinsOn } from '#lib/talk/pins.ts';
+	import ReactButton from '#lib/talk/ReactButton.svelte';
+	import Reactions from '#lib/talk/Reactions.svelte';
 	import ReplyTree from '#lib/forum/ReplyTree.svelte';
-	import RichText from '#lib/forum/RichText.svelte';
+	import RichText from '#lib/talk/RichText.svelte';
+	import { threadHref } from '#lib/talk/spots.ts';
 	import { allIds, anchorOf, idOfAnchor, pathTo, replyTree } from '#lib/forum/tree.ts';
 	import { forumUi } from '#lib/forum/ui.svelte.ts';
+	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import { roomById } from '#lib/rooms.ts';
 	import BusyButton from '#lib/ui/BusyButton.svelte';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Compose, { bones as composeBones } from '#lib/ui/Compose.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fades } from '#lib/ui/fades.ts';
-	import { fresh, moved, still } from '#lib/ui/motion.ts';
+	import { fresh, moved } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
 
 	const room = roomById('forum')!;
+
+	/*
+	 * What the group has pinned (src/lib/talk/pins.ts): threads go to the top
+	 * of the list, and replies to a thread, with what is under them, to the
+	 * top of its replies. The latest pinned goes first, and a pin for a set
+	 * time comes down by itself.
+	 */
+	const pins = $derived(store.shared?.pins ?? []);
+	const threadPins = $derived(pinsOn(pins, 'thread'));
 
 	// The thread that is open is in the address, so a thread can be linked to.
 	const openId = $derived(page.url.searchParams.get('thread'));
@@ -39,7 +57,7 @@
 	const tree = $derived(replyTree(replies));
 
 	// A thread started by someone hidden from the member is a stub, with everyone else's replies
-	// under it (src/lib/blocks). Under a block nobody here can reply in it; under a mute, once shown.
+	// under it (src/lib/blocks). Under a block the member can't reply in it; under a mute, once shown.
 	const veil = $derived(open ? hidden.veilOf(open) : null);
 	const closed = $derived(veil !== null);
 
@@ -49,19 +67,33 @@
 		return why ? sayVeiled(why, 'thread') : thread.title;
 	};
 
-	// Threads by what happened last in them, newest first.
-	const threads = $derived(
-		store.db.threads
-			.map((thread) => {
-				const theirs = store.db.replies.filter((reply) => reply.thread === thread.id);
-				return {
-					thread,
-					replies: theirs.length,
-					last: Math.max(thread.at, ...theirs.map((reply) => reply.at))
-				};
-			})
-			.sort((a, b) => b.last - a.last)
+	// Only a reply to the thread itself can be pinned to the top: one deeper stays with what it answers.
+	const replyPins = $derived(
+		new Map(
+			[...pinsOn(pins, 'reply')].filter(([id]) => tree.some((node) => node.id === id && node.reply))
+		)
 	);
+	const shownTree = $derived(pinnedFirst(tree, (node) => node.id, replyPins));
+
+	// Threads by what happened last in them, newest first, after whatever is pinned.
+	const threads = $derived(
+		pinnedFirst(
+			store.db.threads
+				.map((thread) => {
+					const theirs = store.db.replies.filter((reply) => reply.thread === thread.id);
+					return {
+						thread,
+						replies: theirs.length,
+						last: Math.max(thread.at, ...theirs.map((reply) => reply.at)),
+						pin: threadPins.get(thread.id) ?? null
+					};
+				})
+				.sort((a, b) => b.last - a.last),
+			({ thread }) => thread.id,
+			threadPins
+		)
+	);
+	const openPin = $derived(open ? (threadPins.get(open.id) ?? null) : null);
 
 	const linkTo = (id: string) => resolve(`/forum?thread=${encodeURIComponent(id)}`);
 
@@ -99,27 +131,28 @@
 		else for (const node of tree) forumUi.collapsed.add(node.id);
 	}
 
-	/* ── A link to one reply (#reply-…), as notifications give ── */
+	/* ── A link to one reply (#reply-…), as notifications and Copy link give ── */
 
 	const target = $derived(page.url.hash ? idOfAnchor(tree, page.url.hash) : null);
-	/** The thread and anchor last gone to, so a reply is only brought into view once. */
+	/** The thread, anchor and press last gone to, so a reply is brought into view once for each. */
 	let reached = '';
 
-	// What it is under is opened, and it is brought into view: on arriving, and once the rooms are read.
+	// What it is under is opened, and it is brought into view and lit (src/lib/talk/landing.svelte.ts):
+	// on arriving, once the rooms are read, and each time a link to it is pressed.
 	$effect(() => {
 		const id = target;
-		const key = `${openId} ${page.url.hash}`;
+		const key = `${openId} ${page.url.hash} ${landing.n}`;
 		if (!id || key === reached) return;
 		reached = key;
 		untrack(() => {
 			for (const above of pathTo(tree, id) ?? []) forumUi.collapsed.delete(above);
 			forumUi.collapsed.delete(id);
 		});
-		void tick().then(() =>
-			document
-				.getElementById(anchorOf(id))
-				?.scrollIntoView({ block: 'center', behavior: still() ? 'auto' : 'smooth' })
-		);
+		void tick().then(() => {
+			const node = document.getElementById(anchorOf(id));
+			const card = node?.querySelector<HTMLElement>(':scope > [data-land]') ?? node;
+			if (card) void land(card);
+		});
 	});
 
 	let title = $state('');
@@ -226,15 +259,36 @@
 				{#if open}
 					{#if veil}
 						<article class="card post" data-first data-veiled>
+							{#if openPin}
+								<p class="pinned small"><PinIcon size={13} />{pinLine(openPin, clock.now)}</p>
+							{/if}
 							<Veiled {veil} what="thread" ids={[open.id]} />
 						</article>
 					{:else}
 						<article class="card post" data-first>
+							{#if openPin}
+								<p class="pinned small"><PinIcon size={13} />{pinLine(openPin, clock.now)}</p>
+							{/if}
 							<h2 class="display">{open.title}</h2>
 							<div class="by">
-								<Disc author={open.by} size={26} /><Byline by={open.by} at={open.at} />
+								<Disc author={open.by} size={26} peek /><Byline by={open.by} at={open.at} />
+								<ModMenu
+									class="by-more"
+									collection={COLLECTIONS.thread}
+									id={open.id}
+									by={open.by}
+									what="this thread"
+									link={threadHref(open.id)}
+									pinnable
+								/>
 							</div>
 							<RichText text={open.body} />
+							<Reactions on="thread" id={open.id} what="this thread" add={false} />
+							{#if store.me && !store.sending(open.id)}
+								<div class="acts">
+									<ReactButton on="thread" id={open.id} what="this thread" label />
+								</div>
+							{/if}
 						</article>
 					{/if}
 
@@ -256,7 +310,14 @@
 								</button>
 							{/if}
 						</div>
-						<ReplyTree nodes={tree} thread={open.id} {first} {target} {closed} />
+						<ReplyTree
+							nodes={shownTree}
+							thread={open.id}
+							{first}
+							{target}
+							pins={replyPins}
+							{closed}
+						/>
 					{/key}
 
 					<div class="card form">
@@ -309,8 +370,10 @@
 							<ul class="voices">
 								{#each voices.slice(0, SHOWN.voices) as voice (voice.by.id)}
 									<li>
-										<Disc author={voice.by} size={26} />
-										<span class="who">{voice.by.name}</span>
+										<PeekButton class="voice" did={voice.by.id} name={voice.by.name}>
+											<Disc author={voice.by} size={26} />
+											<span class="who name">{voice.by.name}</span>
+										</PeekButton>
 										<span class="small muted">
 											{#if voice.started}
 												started it{#if voice.replies}, {count(
@@ -335,11 +398,13 @@
 						<section aria-labelledby="forum-others">
 							<h3 id="forum-others">Other threads</h3>
 							<ul class="others">
-								{#each others.slice(0, SHOWN.others) as { thread, replies: n, last } (thread.id)}
+								{#each others.slice(0, SHOWN.others) as { thread, replies: n, last, pin } (thread.id)}
 									<li>
 										<a href={linkTo(thread.id)}>
 											<span class="t" data-veiled={hidden.veilOf(thread) || undefined}>
-												{titleOf(thread)}
+												{#if pin}<PinIcon class="t-pin" size={13} /><span class="sr-only">
+														Pinned:
+													</span>{/if}{titleOf(thread)}
 											</span>
 											<span class="small muted">
 												{count(n, 'reply', 'replies')} · {timeAgo(last, clock.now)}
@@ -363,9 +428,17 @@
 			<section aria-label="Threads">
 				<ul class="list">
 					<!-- A thread someone has just written in goes up to the top, and the rest part for a new one. -->
-					{#each threads as { thread, replies: n, last }, i (thread.id)}
-						<li class="card" animate:moved={{ i }} in:fresh={{ parted: true }}>
+					{#each threads as { thread, replies: n, last, pin }, i (thread.id)}
+						<li
+							class="card"
+							data-pinned={pin ? true : undefined}
+							animate:moved={{ i }}
+							in:fresh={{ parted: true }}
+						>
 							<a href={linkTo(thread.id)}>
+								{#if pin}
+									<span class="pinned small"><PinIcon size={13} />{pinLine(pin, clock.now)}</span>
+								{/if}
 								<span class="t" data-veiled={hidden.veilOf(thread) || undefined}>
 									{titleOf(thread)}
 								</span>
@@ -373,7 +446,7 @@
 									{#if hidden.veilOf(thread)}
 										<span class="small muted">{timeAgo(last, clock.now)}</span>
 									{:else}
-										<Byline by={thread.by} at={last} />
+										<Byline by={thread.by} at={last} peek={false} />
 									{/if}
 									<span class="pill"><Roll value={n} /> {n === 1 ? 'reply' : 'replies'}</span>
 								</span>
@@ -434,6 +507,31 @@
 
 	.list .card:has(a):hover {
 		border-color: var(--room);
+	}
+
+	/* A pinned thread, edged in the room's colour, with what pins it over its title. */
+	.list .card[data-pinned] {
+		border-color: color-mix(in srgb, var(--room) 55%, var(--border-medium));
+	}
+
+	.pinned {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin: 0;
+		font-weight: 600;
+		color: var(--text-secondary);
+	}
+
+	.pinned :global(svg) {
+		flex: none;
+		color: var(--room);
+	}
+
+	.others :global(.t-pin) {
+		margin-right: 5px;
+		color: var(--room);
+		vertical-align: -1px;
 	}
 
 	.t {
@@ -507,6 +605,18 @@
 		gap: 10px;
 	}
 
+	.by :global(.by-more) {
+		margin-left: auto;
+	}
+
+	/* What can be done to the thread: for now, reacting to it. */
+	.acts {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		margin: -4px 0 -6px -8px;
+	}
+
 	/* The heading over the replies, in the bones; the real one sits in .replies-head. */
 	.thread > h3 {
 		margin-top: 8px;
@@ -527,11 +637,11 @@
 	/* Beside an open thread: who is in it and where else to go. It stays in view down a long thread. */
 	.side {
 		position: sticky;
-		top: calc(var(--bar-h) + var(--cell) / 2);
+		top: calc(var(--room-top) + var(--cell) / 2);
 		display: grid;
 		gap: calc(var(--cell) * 0.75);
 		/* In a short window it scrolls by itself, with room left for the ring round a link in it. */
-		max-height: calc(100dvh - var(--bar-h) - var(--cell));
+		max-height: calc(100dvh - var(--room-top) - var(--cell));
 		margin: -4px;
 		padding: 4px;
 		overflow-y: auto;
@@ -554,10 +664,15 @@
 		padding-left: 10px;
 	}
 
-	.voices li {
+	.voices li,
+	.voices li :global(.voice) {
 		display: flex;
 		align-items: center;
 		gap: 10px;
+	}
+
+	.voices li :global(.voice) {
+		flex: 1;
 	}
 
 	.who {

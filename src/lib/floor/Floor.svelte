@@ -12,6 +12,8 @@
 	} from 'd3';
 	import { access, locked } from '#lib/atproto/access.svelte.ts';
 	import { presence, type Person } from '#lib/data/presence.svelte.ts';
+	import { news } from '#lib/news/news.svelte.ts';
+	import { guide } from '#lib/tour/guide.svelte.ts';
 	import {
 		CELL,
 		FLOOR,
@@ -54,8 +56,11 @@
 	import { AT_REST, CARRY, give, pulled, speedOf, type Sample, type Speed } from './glide.ts';
 	import Inspector from './Inspector.svelte';
 	import { press, WANDER } from './press.ts';
+	import Pulls from './Pulls.svelte';
+	import Roamers from './Roamers.svelte';
 	import RoomTile from './RoomTile.svelte';
 	import { seek } from './seek.svelte.ts';
+	import { keys } from '#lib/keys/keys.svelte.ts';
 
 	/**
 	 * Home: every room a rectangle on one grid, the site's mark in the square
@@ -90,6 +95,21 @@
 	 * what the tools and the card leave clear. What the card says changes
 	 * with a short fade when the pick does.
 	 *
+	 * A room with something new in it since the member last looked says how
+	 * many in a tag on its tile, and where that tag is out of view a pull at
+	 * the window's edge, level with it as far as the edge goes, nudges the
+	 * way to go and brings the room into view when pressed (src/lib/news/,
+	 * Pulls.svelte).
+	 *
+	 * While a member has the tour out, the rooms they have gone into are
+	 * ticked, and the one it suggests next is tagged (src/lib/tour/).
+	 *
+	 * In the gaps between the rooms and round the floor's edge, small plain
+	 * circles walk: one for each of the cluster's accounts active on Bluesky
+	 * in the last half hour, the cluster out on the network. When someone
+	 * comes to the site, the nearest flies to where their disc goes and turns
+	 * into them (Roamers.svelte).
+	 *
 	 * On a phone the floor is under the site's dock, and the card is a sheet
 	 * that comes up over its foot when there is something to say: a room or a
 	 * person was picked, or the visitor is not in the group yet. Putting the
@@ -116,6 +136,8 @@
 	const CARD = 320;
 	const GAP = 14;
 	const MARGIN = 12;
+	/** On a phone, how far the buttons over the floor's lower part stand above it: their height and the gap under them. */
+	const PHONE_BUTTONS = 52;
 
 	let size = $state({ w: 0, h: 0 });
 	/** How much of the floor's head the site's tools (or a phone's status bar) cover, and how much of its foot its own tools, a phone's dock and the sheet do. */
@@ -167,6 +189,8 @@
 	const minK = $derived(Math.min(fit.k * MIN_ZOOM, MAX_ZOOM));
 
 	const people = $derived(presence.people);
+	/** Who is flying in just now, as a circle turning into them: their own discs wait out of sight till it lands. */
+	let arriving = $state<ReadonlySet<string>>(new Set());
 	const hall = $derived(people.filter((p) => p.place === 'floor'));
 	const spots = $derived(hallSpots(FLOOR.halls, hall.length));
 
@@ -178,6 +202,14 @@
 	const checking = $derived(now.kind === 'checking');
 	/** Whether this person is outside the group, so there is something to say to them. */
 	const outside = $derived(now.kind !== 'member');
+	/** How many new things each room holds for a member, since they last looked in it. */
+	const counts = $derived(news.byRoom);
+	const newsy = $derived(
+		ROOMS.filter((room) => (counts[room.id] ?? 0) > 0 && !locked(room)).map((room) => ({
+			room,
+			count: counts[room.id]!
+		}))
+	);
 
 	/** Where a person is on the floor: the room they are in, or where they stand in the halls. */
 	function placeOf(person: Person): Box | null {
@@ -645,6 +677,19 @@
 		else glideTo(held(to));
 	}
 
+	/**
+	 * A pull at the window's edge was pressed: its room is brought into view,
+	 * as a drag would bring it, and where the window comes to rest on things
+	 * it comes to rest on that room.
+	 */
+	function toward(id: RoomId) {
+		if (!box || !zoom || !ready) return;
+		const thing = thingBy(id);
+		if (rests()) return land(thing, t);
+		placed = null;
+		glideTo(held(settle(rooms, thing.box, t, size.w, size.h, covered)));
+	}
+
 	function fitAll() {
 		facing = null;
 		place('whole', 380);
@@ -749,6 +794,9 @@
 		if (event.key === 'Escape' && picked && !event.defaultPrevented) clear();
 	}
 
+	// The floor's keys are its own on Home: the site's shortcuts leave them alone (src/lib/keys).
+	$effect(() => keys.claim('home'));
+
 	/** The arrow keys, as the way each points across the floor: right and down are positive. */
 	const WAYS: Record<string, [number, number]> = {
 		ArrowLeft: [-1, 0],
@@ -844,6 +892,8 @@
 			}}
 			{onfocusin}
 		>
+			<Roamers {people} known={presence.known} quiet={entering !== null} bind:arriving />
+
 			<Centre cells={FLOOR.centre} facing={lit === 'centre'} />
 
 			{#each ROOMS as room (room.id)}
@@ -857,7 +907,17 @@
 						locked={locked(room)}
 						unseen={outside}
 						pending={checking}
+						looking={!presence.known}
 						inner={subroomsOf(room.id)}
+						news={counts[room.id] ?? 0}
+						{arriving}
+						toured={guide.on
+							? guide.nextRoom === room.id
+								? 'next'
+								: guide.seen.has(room.id)
+									? 'seen'
+									: null
+							: null}
 						onpick={() => pickRoom(room)}
 						onenter={() => enter(room)}
 					/>
@@ -869,6 +929,8 @@
 					class="walker"
 					type="button"
 					data-picked={pickedPerson?.key === person.key || undefined}
+					data-seat={person.key}
+					data-arriving={arriving.has(person.key) || undefined}
 					style:left="{spots[i]?.x ?? 0}px"
 					style:top="{spots[i]?.y ?? 0}px"
 					aria-pressed={pickedPerson?.key === person.key}
@@ -879,6 +941,25 @@
 			{/each}
 		</div>
 	</div>
+
+	<!--
+	  Pulls towards rooms out of view with something new in them. On a phone
+	  the buttons that stand over the lower part (out to the whole floor, who
+	  is around) are no part of its height, so the pulls keep above them too.
+	-->
+	{#if ready && !entering && newsy.length}
+		<Pulls
+			rooms={newsy}
+			{t}
+			width={size.w}
+			height={size.h}
+			insets={{
+				top: covered.top,
+				bottom: covered.bottom + (display.phone ? PHONE_BUTTONS : 0)
+			}}
+			onpull={toward}
+		/>
+	{/if}
 
 	<!-- In a wide window, what is picked is described beside it. -->
 	{#if card}
@@ -1030,6 +1111,7 @@
 	/* Going in: the other rooms, the mark and the halls step back as the one room grows. */
 	.floor[data-entering] .slot:not([data-entering]) :global(.tile),
 	.floor[data-entering] :global(.centre),
+	.floor[data-entering] :global(.roam),
 	.floor[data-entering] .walker {
 		opacity: 0;
 	}
@@ -1062,6 +1144,11 @@
 
 	.walker[data-picked] {
 		transform: scale(1.12);
+	}
+
+	/* Someone coming in: here once the circle flying in has turned into them. */
+	.walker[data-arriving] {
+		visibility: hidden;
 	}
 
 	.walker[data-picked] :global(.disc) {

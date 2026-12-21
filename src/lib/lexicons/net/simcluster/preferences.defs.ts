@@ -3,6 +3,7 @@
  */
 
 import { l } from '@atproto/lex-schema';
+import * as SimclusterPresence from './presence.defs.ts';
 
 const $nsid = 'net.simcluster.preferences';
 
@@ -23,6 +24,11 @@ type Main = {
 	 * With presence hidden, when it stops being hidden: after this the site shows where the person is again. Missing while hidden: hidden until they choose otherwise. Ignored while presence is shown.
 	 */
 	presenceUntil?: l.DatetimeString;
+
+	/**
+	 * The status this person has set, kept here so every device they sign in on shows the same one. The site copies it into their presence record while they are around. Missing: no status.
+	 */
+	status?: SimclusterPresence.Status;
 
 	/**
 	 * Light, dark, or whichever the device is showing.
@@ -49,7 +55,17 @@ type Main = {
 	notificationsSeen?: l.DatetimeString;
 
 	/**
-	 * Whether the accounts this person mutes on Bluesky are hidden from them in the group's rooms: what those accounts write there, and where they are. Missing: hidden. Blocks are not a choice here: the site always hides an account the person blocks, or that blocks them.
+	 * When this person last looked in each room, so that every device they use agrees on what is new in it. It only moves forward.
+	 */
+	roomsLooked?: RoomsLooked;
+
+	/**
+	 * How far this person has got with the site's tour: the rooms they have gone into and the things they have tried. It only grows.
+	 */
+	tour?: Tour;
+
+	/**
+	 * Whether the accounts this person mutes on Bluesky are hidden from them in the group's rooms: what those accounts write there stands behind a stub they can open, and where they are isn't shown. Missing: hidden. Blocks are not a choice here: the site always hides an account the person blocks, or that blocks them.
 	 */
 	mutes?: 'hide' | 'show' | l.UnknownString;
 	updatedAt: l.DatetimeString;
@@ -66,6 +82,9 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 			/*#__PURE__*/ l.string<{ maxLength: 32; knownValues: ['shown', 'hidden'] }>({ maxLength: 32 })
 		),
 		presenceUntil: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'datetime' })),
+		status: /*#__PURE__*/ l.optional(
+			/*#__PURE__*/ l.ref<SimclusterPresence.Status>((() => SimclusterPresence.status) as any)
+		),
 		theme: /*#__PURE__*/ l.optional(
 			/*#__PURE__*/ l.string<{ maxLength: 32; knownValues: ['system', 'light', 'dark'] }>({
 				maxLength: 32
@@ -89,6 +108,10 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 			/*#__PURE__*/ l.string<{ maxLength: 64; knownValues: ['ask'] }>({ maxLength: 64 })
 		),
 		notificationsSeen: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'datetime' })),
+		roomsLooked: /*#__PURE__*/ l.optional(
+			/*#__PURE__*/ l.ref<RoomsLooked>((() => roomsLooked) as any)
+		),
+		tour: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<Tour>((() => tour) as any)),
 		mutes: /*#__PURE__*/ l.optional(
 			/*#__PURE__*/ l.string<{ maxLength: 32; knownValues: ['hide', 'show'] }>({ maxLength: 32 })
 		),
@@ -115,3 +138,170 @@ export const $parse = /*#__PURE__*/ main.parse.bind(main);
 export const $safeParse = /*#__PURE__*/ main.safeParse.bind(main);
 export const $validate = /*#__PURE__*/ main.validate.bind(main);
 export const $safeValidate = /*#__PURE__*/ main.safeValidate.bind(main);
+
+/** When a person last looked in each of the site's rooms. */
+type RoomsLooked = {
+	$type?: 'net.simcluster.preferences#roomsLooked';
+
+	/**
+	 * When the site began keeping track for this person: a room with no look of its own counts as looked at then.
+	 */
+	since?: l.DatetimeString;
+	rooms: RoomLook[];
+};
+
+export type { RoomsLooked };
+
+/** When a person last looked in each of the site's rooms. */
+const roomsLooked = /*#__PURE__*/ l.typedObject<RoomsLooked>(
+	$nsid,
+	'roomsLooked',
+	/*#__PURE__*/ l.object({
+		since: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'datetime' })),
+		rooms: /*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<RoomLook>((() => roomLook) as any), {
+			maxLength: 64
+		})
+	})
+);
+
+export { roomsLooked };
+
+/** A person's way round the site's tour. Rooms and things to try are named by their ids on the site; an id this copy of the site does not know is kept as it is. */
+type Tour = {
+	$type?: 'net.simcluster.preferences#tour';
+
+	/**
+	 * The rooms this person has gone into.
+	 */
+	rooms: (
+		| 'chat'
+		| 'feed'
+		| 'listening'
+		| 'forum'
+		| 'map'
+		| 'lab'
+		| 'arcade'
+		| 'icebreakers'
+		| 'polls'
+		| 'directory'
+		| 'whiteboard'
+		| 'rainshare'
+		| 'forge'
+		| 'landmarks'
+		| l.UnknownString
+	)[];
+
+	/**
+	 * The things on the tour's list this person has done.
+	 */
+	tasks: (
+		'chat' | 'icebreaker' | 'vote' | 'score' | 'whiteboard' | 'status' | 'suggest' | l.UnknownString
+	)[];
+
+	/**
+	 * When the tour was first shown to this person.
+	 */
+	greeted?: l.DatetimeString;
+
+	/**
+	 * When this person last put the tour away. It is out unless this is missing or broughtBack is later.
+	 */
+	putAway?: l.DatetimeString;
+
+	/**
+	 * When this person last brought the tour back after putting it away.
+	 */
+	broughtBack?: l.DatetimeString;
+};
+
+export type { Tour };
+
+/** A person's way round the site's tour. Rooms and things to try are named by their ids on the site; an id this copy of the site does not know is kept as it is. */
+const tour = /*#__PURE__*/ l.typedObject<Tour>(
+	$nsid,
+	'tour',
+	/*#__PURE__*/ l.object({
+		rooms: /*#__PURE__*/ l.array(
+			/*#__PURE__*/ l.string<{
+				maxLength: 64;
+				knownValues: [
+					'chat',
+					'feed',
+					'listening',
+					'forum',
+					'map',
+					'lab',
+					'arcade',
+					'icebreakers',
+					'polls',
+					'directory',
+					'whiteboard',
+					'rainshare',
+					'forge',
+					'landmarks'
+				];
+			}>({ maxLength: 64 }),
+			{ maxLength: 64 }
+		),
+		tasks: /*#__PURE__*/ l.array(
+			/*#__PURE__*/ l.string<{
+				maxLength: 64;
+				knownValues: ['chat', 'icebreaker', 'vote', 'score', 'whiteboard', 'status', 'suggest'];
+			}>({ maxLength: 64 }),
+			{ maxLength: 64 }
+		),
+		greeted: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'datetime' })),
+		putAway: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'datetime' })),
+		broughtBack: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'datetime' }))
+	})
+);
+
+export { tour };
+
+type RoomLook = {
+	$type?: 'net.simcluster.preferences#roomLook';
+
+	/**
+	 * The room's id on the site.
+	 */
+	room:
+		| 'chat'
+		| 'forum'
+		| 'polls'
+		| 'lab'
+		| 'arcade'
+		| 'icebreakers'
+		| 'whiteboard'
+		| 'rainshare'
+		| l.UnknownString;
+
+	/**
+	 * When the person last looked in the room: anything in it dated after this is new to them.
+	 */
+	at: l.DatetimeString;
+};
+
+export type { RoomLook };
+
+const roomLook = /*#__PURE__*/ l.typedObject<RoomLook>(
+	$nsid,
+	'roomLook',
+	/*#__PURE__*/ l.object({
+		room: /*#__PURE__*/ l.string<{
+			maxLength: 64;
+			knownValues: [
+				'chat',
+				'forum',
+				'polls',
+				'lab',
+				'arcade',
+				'icebreakers',
+				'whiteboard',
+				'rainshare'
+			];
+		}>({ maxLength: 64 }),
+		at: /*#__PURE__*/ l.string({ format: 'datetime' })
+	})
+);
+
+export { roomLook };

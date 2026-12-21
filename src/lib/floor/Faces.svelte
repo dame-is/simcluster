@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { nameOf, type Person } from '#lib/data/presence.svelte.ts';
+	import { statusLine } from '#lib/data/status.ts';
 	import { roomById } from '#lib/rooms.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { pathOf, seek } from './seek.svelte.ts';
@@ -41,7 +42,9 @@
 			<a
 				class="face"
 				href={resolve(pathOf(person.place))}
-				aria-label="Go to {nameOf(person)}, {whereIs(person.place)}"
+				aria-label="Go to {nameOf(person)}, {whereIs(person.place)}{person.status
+					? `. ${statusLine(person.status)}`
+					: ''}"
 				onclick={() => {
 					seek.find(person.did);
 					onjump?.();

@@ -20,6 +20,7 @@
 	import { profiles } from '#lib/directory/profiles.svelte.ts';
 	import { ROOMS } from '#lib/rooms.ts';
 	import { INVITED_TIERS, SITE_NAME } from '#lib/site.ts';
+	import { tour } from '#lib/tour/tour.svelte.ts';
 	import BusyButton from './BusyButton.svelte';
 	import { kept } from './kept.svelte.ts';
 	import Logo from './Logo.svelte';
@@ -38,6 +39,8 @@
 	 *
 	 * Someone who joined before there was a welcome has it the next time they
 	 * are here, once in each browser, until WELCOME_OWED_UNTIL.
+	 *
+	 * Once the welcome is over, the tour opens (src/lib/tour/).
 	 *
 	 * The box drops in as the veil comes up, and goes back up when it is put
 	 * away (`dialog.drop` in src/motion.css), saying what it said until it has
@@ -212,6 +215,8 @@
 		showing = false;
 		// They have been welcomed: it is not told twice, now or on another visit in this browser.
 		if (group.welcome && account.did) markSeen(welcomedKey(account.did));
+		// And in they go, with the tour to show them round (src/lib/tour/).
+		if (group.welcome) tour.ask();
 		group.welcome = null;
 		from = null;
 	}
@@ -318,9 +323,9 @@
 				{:else if told.policy === 'invite'}
 					<h2 id="{uid}-title" class="display">You’re not a member yet</h2>
 					<p>
-						{groupName} takes members by invitation. The first invitations are going to the accounts labelled
-						{tiers} in the Directory, and yours isn’t one of them, so someone in the group would need
-						to invite you.
+						{groupName} invites the accounts labelled {tiers}, and yours isn’t one of them yet. The
+						labels are worked out from who follows whom, so the way in is to be part of the scene:
+						follow people in it, and talk with them.
 					</p>
 					<p class="small muted">
 						The Feed, the Map, the Directory and Landmarks are open to everyone, and the About page

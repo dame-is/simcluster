@@ -20,6 +20,20 @@
  * first. Comments on a poll are replies that point at it, as replies in the
  * forum point at their thread.
  *
+ * A line of chat is in the channel of the room it names, or in the chat
+ * room's own when it names none (src/lib/talk/channels.ts). Each channel
+ * keeps its newest CHAT_LINES, and a line naming a room this site does not
+ * have is left out.
+ *
+ * A `vote` with an emoji is a reaction, not an upvote: it counts on the
+ * chat line, thread, reply or icebreaker answer it names
+ * (src/lib/talk/reactions.ts), once a member an emoji, and never in the
+ * Lab. One on anything else, or whose emoji is not one, is left out.
+ *
+ * A reply that points at an icebreaker answer is a reply to that answer,
+ * as one that points at a poll is a comment on it. It goes with the
+ * answer: when the answer is gone, so are its replies.
+ *
  * A reply in the forum can answer another reply in the same thread
  * (`parent`). One that names a reply in another thread, or a comment on a
  * poll, answers its thread instead. One whose parent is gone keeps naming
@@ -29,8 +43,13 @@
 import * as net from '#lib/lexicons/net.ts';
 import { BOARD, INKS, NOTE_COLORS, placeNote, WIDTHS } from '#lib/board/board.ts';
 import { safeUrl } from '#lib/data/text.ts';
+import { toEmoji, type Reaction, type ReactionOn } from '#lib/talk/reactions.ts';
+import { CHAT_LINES } from '#lib/data/types.ts';
+import { channelOf, MAIN, type ChannelId } from '#lib/talk/channels.ts';
+import { liveAt, statusOf, statusRecord, type Status } from '#lib/data/status.ts';
 import type {
 	Answer,
+	AnswerReply,
 	Author,
 	Comment,
 	Db,
@@ -50,13 +69,17 @@ import type {
 	Stroke,
 	Thread
 } from '#lib/data/types.ts';
-import { COLLECTIONS, GROUP, PLACES, ROOMS_SPACE } from './config.ts';
+import { COLLECTIONS, PLACES } from './config.ts';
+import { idOf, keyOf, parseUri, uriOf, uriOfId, type Rec } from './addresses.ts';
+import { removed } from './labels.ts';
 import { tid } from './tid.ts';
 
-const lex = net.simcluster;
+// Where records are, and the group's labels, live apart so that the back room and the
+// rooms' menus can use them without loading the lexicons. Everything stays importable from here.
+export { idOf, keyOf, parseUri, uriOf, uriOfId, type Rec } from './addresses.ts';
+export { labelRecord, labelsOf, removed, REMOVES, type Label } from './labels.ts';
 
-/** A record as read from the space: whose repo it is in, where, and what it says. */
-export type Rec = { repo: string; collection: string; rkey: string; value: unknown };
+const lex = net.simcluster;
 
 /** A record to write into the signed-in person's own repo in the space. */
 export type Write = {
@@ -64,34 +87,6 @@ export type Write = {
 	rkey: string;
 	record: { $type: string; [key: string]: unknown };
 };
-
-/** The key a record is kept under in memory. */
-export const keyOf = (repo: string, collection: string, rkey: string) =>
-	`${repo} ${collection} ${rkey}`;
-
-/** A record's id in the rooms: its repo and key, which is unique within one collection. */
-export const idOf = (repo: string, rkey: string) => `${repo}/${rkey}`;
-
-/** A record's address in the space, as replies and votes point at it. */
-export const uriOf = (repo: string, collection: string, rkey: string) =>
-	`${ROOMS_SPACE}/${repo}/${collection}/${rkey}`;
-
-/** The repo, collection and key a URI in the rooms space points at; null for anything else. */
-export function parseUri(uri: string): { repo: string; collection: string; rkey: string } | null {
-	const prefix = `${ROOMS_SPACE}/`;
-	if (!uri.startsWith(prefix)) return null;
-	const parts = uri.slice(prefix.length).split('/');
-	if (parts.length !== 3 || parts.some((part) => !part)) return null;
-	const [repo, collection, rkey] = parts;
-	return repo.startsWith('did:') ? { repo, collection, rkey } : null;
-}
-
-/** The URI of something in the rooms, from its collection and its id (`repo/rkey`). */
-export function uriOfId(collection: string, id: string): string | null {
-	const at = id.lastIndexOf('/');
-	if (at < 1) return null;
-	return uriOf(id.slice(0, at), collection, id.slice(at + 1));
-}
 
 /* ── Record keys ── */
 
@@ -101,31 +96,7 @@ export { tid };
 
 /** How long after its last update a presence record still counts as someone being there. */
 export const PRESENCE_WINDOW = 4 * 60_000;
-/** A chat is the recent past: the newest lines kept. */
-export const CHAT_LINES = 400;
-
-const LABEL = 'com.atproto.label.record';
-/** The labels that take something out of the rooms when the group sets them. */
-const REMOVES = new Set(['!takedown', '!hide']);
-
-/**
- * The URIs the group has taken down or hidden. Only the group's own labels
- * count: it is the space's authority and its moderator. There is no standard
- * yet for taking a space label back, so a label stands until the group
- * deletes the record.
- */
-export function removed(recs: Iterable<Rec>): Set<string> {
-	const out = new Set<string>();
-	for (const rec of recs) {
-		if (rec.repo !== GROUP.did || rec.collection !== LABEL) continue;
-		const value = rec.value as Record<string, unknown> | null;
-		if (!value || value.$type !== LABEL) continue;
-		if (typeof value.uri === 'string' && typeof value.val === 'string' && REMOVES.has(value.val)) {
-			out.add(value.uri);
-		}
-	}
-	return out;
-}
+export { CHAT_LINES };
 
 /** When something was written, as milliseconds; never later than now, so nobody can pin a post to the top. */
 function when(iso: string, now: number): number {
@@ -291,11 +262,12 @@ const oneLine = (text: string) => text.replace(/\s*\n\s*/g, ' ').trim();
  * The rooms' data from every record in the space. `nameOf` gives the name to
  * show for an account. Records the group has removed are left out, and so
  * are replies, votes, comments and ballots whose thread, experiment or poll
- * is gone, and answers to a member's question that is gone.
+ * is gone, answers to a member's question that is gone, and replies to an
+ * answer that is gone.
  */
 export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now = Date.now()): Db {
 	const all = [...recs];
-	const gone = removed(all);
+	const gone = removed(all, now);
 	const names = new Map<string, Author>();
 	const by = (did: string) => {
 		let author = names.get(did);
@@ -312,9 +284,11 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 	const drawings: Drawing[] = [];
 	const notes: Note[] = [];
 	const votes: { voter: string; subject: string; at: number }[] = [];
+	const reacts: { voter: string; subject: string; emoji: string; at: number; rkey: string }[] = [];
 	const questions: Question[] = [];
 	const polls: Poll[] = [];
 	const comments: Comment[] = [];
+	const answerReplies: AnswerReply[] = [];
 	const ballots: { voter: string; poll: string; picks: number[]; at: number; rkey: string }[] = [];
 
 	for (const raw of all) {
@@ -324,14 +298,19 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 		if (gone.has(uriOf(repo, collection, rkey))) continue;
 		const id = idOf(repo, rkey);
 		switch (valid.kind) {
-			case 'message':
+			case 'message': {
+				// A line for a channel this site has no room for is not shown somewhere else instead.
+				const channel = channelOf(valid.value.channel);
+				if (!channel) break;
 				messages.push({
 					id,
 					by: by(repo),
 					text: valid.value.text,
-					at: when(valid.value.createdAt, now)
+					at: when(valid.value.createdAt, now),
+					channel
 				});
 				break;
+			}
 			case 'thread':
 				threads.push({
 					id,
@@ -342,7 +321,8 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 				});
 				break;
 			case 'reply': {
-				// A reply in the forum, or a comment on a poll: which one goes by what it points at.
+				// A reply in the forum, a comment on a poll or a reply to an icebreaker answer: which
+				// one goes by what it points at.
 				const to = parseUri(valid.value.thread);
 				const reply = {
 					id,
@@ -359,6 +339,8 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 					});
 				} else if (to?.collection === COLLECTIONS.poll) {
 					comments.push({ ...reply, poll: idOf(to.repo, to.rkey) });
+				} else if (to?.collection === COLLECTIONS.answer) {
+					answerReplies.push({ ...reply, answer: idOf(to.repo, to.rkey) });
 				}
 				break;
 			}
@@ -376,13 +358,17 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 				});
 				break;
 			}
-			case 'vote':
-				votes.push({
-					voter: repo,
-					subject: valid.value.subject,
-					at: when(valid.value.createdAt, now)
-				});
+			case 'vote': {
+				const at = when(valid.value.createdAt, now);
+				const { subject } = valid.value;
+				if (valid.value.emoji === undefined) {
+					votes.push({ voter: repo, subject, at });
+					break;
+				}
+				const emoji = toEmoji(valid.value.emoji);
+				if (emoji) reacts.push({ voter: repo, subject, emoji, at, rkey });
 				break;
+			}
 			case 'score': {
 				const game = isGame(valid.value.game) ? valid.value.game : null;
 				if (!game) break;
@@ -514,9 +500,10 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 	}
 
 	// A reply answers a reply in its own thread, or else the thread. A parent not read at all may
-	// be one that is gone, and is kept; one that is a comment on a poll is not.
+	// be one that is gone, and is kept; one that is a comment on a poll, or a reply to an
+	// icebreaker answer, is not.
 	const threadOf = new Map(replies.map((r) => [r.id, r.thread] as const));
-	const commentIds = new Set(comments.map((c) => c.id));
+	const commentIds = new Set([...comments, ...answerReplies].map((c) => c.id));
 	for (const reply of replies) {
 		if (reply.parent === null) continue;
 		const where = threadOf.get(reply.parent);
@@ -528,12 +515,16 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 			reply.parent = null;
 	}
 
-	// Comments on polls still here, and answers to members' questions still here.
+	// Comments on polls still here, answers to members' questions still here, and replies to
+	// answers still here.
 	const pollIds = new Set(polls.map((p) => p.id));
 	const questionIds = new Set(questions.map((q) => q.id));
+	const keptAnswers = answers.filter((a) => !a.prompt.includes('/') || questionIds.has(a.prompt));
+	const answerIds = new Set(keptAnswers.map((a) => a.id));
 	const kept = {
 		comments: comments.filter((c) => pollIds.has(c.poll)),
-		answers: answers.filter((a) => !a.prompt.includes('/') || questionIds.has(a.prompt))
+		answers: keptAnswers,
+		answerReplies: answerReplies.filter((r) => answerIds.has(r.answer))
 	};
 
 	const order = <T extends { at: number; id: string }>(a: T, b: T) =>
@@ -547,12 +538,42 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 	questions.sort(order);
 	polls.sort(order);
 	kept.comments.sort(order);
+	kept.answerReplies.sort(order);
 	drawings.sort(order);
 	notes.sort((a, b) => a.moved - b.moved || order(a, b));
 
+	// Reactions, once a member an emoji, on chat lines still kept, and on threads, replies and
+	// answers still here.
+	const chat = newestIn(messages, CHAT_LINES);
+	const present: Record<ReactionOn, Set<string>> = {
+		message: new Set(chat.map((m) => m.id)),
+		thread: new Set(threads.map((t) => t.id)),
+		reply: new Set([...replies, ...kept.comments, ...kept.answerReplies].map((r) => r.id)),
+		answer: answerIds
+	};
+	const onOf = new Map<string, ReactionOn>([
+		[COLLECTIONS.message, 'message'],
+		[COLLECTIONS.thread, 'thread'],
+		[COLLECTIONS.reply, 'reply'],
+		[COLLECTIONS.answer, 'answer']
+	]);
+	const reactions: Reaction[] = [];
+	const reacted = new Set<string>();
+	reacts.sort((a, b) => a.at - b.at || (a.rkey < b.rkey ? -1 : 1));
+	for (const { voter, subject, emoji, at, rkey } of reacts) {
+		const to = parseUri(subject);
+		const on = to && onOf.get(to.collection);
+		if (!to || !on) continue;
+		const target = idOf(to.repo, to.rkey);
+		const once = `${voter} ${on} ${target} ${emoji}`;
+		if (!present[on].has(target) || reacted.has(once)) continue;
+		reacted.add(once);
+		reactions.push({ id: idOf(voter, rkey), on, subject: target, emoji, by: voter, at });
+	}
+
 	return {
 		v: 1,
-		messages: messages.slice(-CHAT_LINES),
+		messages: chat,
 		threads,
 		replies,
 		experiments,
@@ -561,43 +582,109 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 		questions,
 		polls,
 		comments: kept.comments,
+		answerReplies: kept.answerReplies,
 		drawings,
-		notes
+		notes,
+		reactions
 	};
 }
 
-export type Here = { did: string; place: (typeof PLACES)[number]; at: number };
+export type Here = {
+	did: string;
+	place: (typeof PLACES)[number];
+	at: number;
+	/** What they say they are up to, while it stands (src/lib/data/status.ts). */
+	status: Status | null;
+};
 
-/** Who has said lately where they are, and where. */
+/**
+ * A presence record, checked. One whose status does not fit the lexicon
+ * (written by some other app, say) is read without it, so a bad status
+ * never hides where someone is.
+ */
+function checkPresence(raw: Rec) {
+	const valid = check(raw);
+	if (valid?.kind === 'presence') return valid.value;
+	if (valid || !raw.value || typeof raw.value !== 'object' || !('status' in raw.value)) return null;
+	const { status: _, ...rest } = raw.value as Record<string, unknown>;
+	const bare = check({ ...raw, value: rest });
+	return bare?.kind === 'presence' ? bare.value : null;
+}
+
+/** Who has said lately where they are, where, and what they are up to if they said. */
 export function presenceOf(recs: Iterable<Rec>, now = Date.now()): Here[] {
 	const out: Here[] = [];
 	for (const raw of recs) {
 		if (raw.collection !== COLLECTIONS.presence || raw.rkey !== 'self') continue;
-		const valid = check(raw);
-		if (!valid || valid.kind !== 'presence') continue;
-		const place = PLACES.find((p) => p === valid.value.place);
-		const at = Date.parse(valid.value.updatedAt);
+		const value = checkPresence(raw);
+		if (!value) continue;
+		const place = PLACES.find((p) => p === value.place);
+		const at = Date.parse(value.updatedAt);
 		// A clock a minute fast is let off; further ahead than that is not believed.
 		if (!place || !Number.isFinite(at) || at > now + 60_000 || now - at > PRESENCE_WINDOW) continue;
-		out.push({ did: raw.repo, place, at: Math.min(at, now) });
+		const status = liveAt(statusOf(value.status), now);
+		out.push({ did: raw.repo, place, at: Math.min(at, now), status });
 	}
 	return out;
 }
 
-/** The key of `did`'s vote on an experiment, if they have one. */
+/** The key of `did`'s upvote on an experiment, if they have one. A reaction is not an upvote. */
 export function voteKey(recs: Iterable<Rec>, did: string, subject: string): string | null {
 	for (const raw of recs) {
 		if (raw.repo !== did || raw.collection !== COLLECTIONS.vote) continue;
 		const valid = check(raw);
-		if (valid?.kind === 'vote' && valid.value.subject === subject) return raw.rkey;
+		if (
+			valid?.kind === 'vote' &&
+			valid.value.subject === subject &&
+			valid.value.emoji === undefined
+		)
+			return raw.rkey;
 	}
 	return null;
+}
+
+/**
+ * The keys of `did`'s reactions with `emoji` on `subject` (a URI in the
+ * rooms). The site keeps one, but another app, or two tabs at once, might
+ * have written more.
+ */
+export function reactionKeys(
+	recs: Iterable<Rec>,
+	did: string,
+	subject: string,
+	emoji: string
+): string[] {
+	const keys: string[] = [];
+	for (const raw of recs) {
+		if (raw.repo !== did || raw.collection !== COLLECTIONS.vote) continue;
+		const valid = check(raw);
+		if (valid?.kind !== 'vote' || valid.value.subject !== subject) continue;
+		if (toEmoji(valid.value.emoji) === emoji) keys.push(raw.rkey);
+	}
+	return keys.sort();
 }
 
 /**
  * The keys of `did`'s ballots in a poll, oldest key first. The site keeps
  * one a poll, but another app might have written more.
  */
+/**
+ * The newest `most` lines of each channel, still in order: so a busy
+ * channel does not push a quiet one's lines out of what is kept.
+ */
+function newestIn(messages: Message[], most: number): Message[] {
+	const counts = new Map<ChannelId, number>();
+	const kept: Message[] = [];
+	for (let i = messages.length - 1; i >= 0; i--) {
+		const line = messages[i];
+		const n = counts.get(line.channel) ?? 0;
+		if (n >= most) continue;
+		counts.set(line.channel, n + 1);
+		kept.push(line);
+	}
+	return kept.reverse();
+}
+
 export function ballotKeys(recs: Iterable<Rec>, did: string, poll: string): string[] {
 	const keys: string[] = [];
 	for (const raw of recs) {
@@ -619,8 +706,14 @@ function fit(collection: string, rkey: string, record: Write['record']): Write |
 
 /** Records for what a person does in the rooms. Text is expected cleaned already (src/lib/data/text.ts). */
 export const make = {
-	message: (text: string, now = Date.now()) =>
-		fit(COLLECTIONS.message, tid(now), { $type: COLLECTIONS.message, text, createdAt: stamp(now) }),
+	/** A line of chat in a room's channel. The chat room's own channel is named by naming none. */
+	message: (text: string, now = Date.now(), channel: ChannelId = MAIN) =>
+		fit(COLLECTIONS.message, tid(now), {
+			$type: COLLECTIONS.message,
+			text,
+			...(channel === MAIN ? {} : { channel }),
+			createdAt: stamp(now)
+		}),
 
 	thread: (title: string, body: string, now = Date.now()) =>
 		fit(COLLECTIONS.thread, tid(now), {
@@ -668,6 +761,20 @@ export const make = {
 			: null;
 	},
 
+	/** A reaction with `emoji` on what has id `id` (`repo/rkey`) in the collection `on` names. */
+	reaction: (on: ReactionOn, id: string, emoji: string, now = Date.now()) => {
+		const uri = uriOfId(COLLECTIONS[on], id);
+		const one = toEmoji(emoji);
+		return uri && one
+			? fit(COLLECTIONS.vote, tid(now), {
+					$type: COLLECTIONS.vote,
+					subject: uri,
+					emoji: one,
+					createdAt: stamp(now)
+				})
+			: null;
+	},
+
 	/** A score as the arcade gives it: circle in percent (to a tenth), the rest in the whole units its game counts in. */
 	score: (game: GameId, value: number, now = Date.now()) => {
 		if (!Number.isFinite(value)) return null;
@@ -704,6 +811,19 @@ export const make = {
 					prompt: rkey,
 					question,
 					text,
+					createdAt: stamp(now)
+				})
+			: null;
+	},
+
+	/** A reply to the icebreaker answer with id `answer` (`repo/rkey`): a reply that points at it. */
+	answerReply: (answer: string, body: string, now = Date.now()) => {
+		const uri = uriOfId(COLLECTIONS.answer, answer);
+		return uri
+			? fit(COLLECTIONS.reply, tid(now), {
+					$type: COLLECTIONS.reply,
+					thread: uri,
+					body,
 					createdAt: stamp(now)
 				})
 			: null;
@@ -776,12 +896,16 @@ export const make = {
 			: null;
 	},
 
-	presence: (place: string, now = Date.now()) =>
-		fit(COLLECTIONS.presence, 'self', {
+	/** Where this member is, and their status while it stands. */
+	presence: (place: string, now = Date.now(), status: Status | null = null) => {
+		const live = liveAt(status, now);
+		return fit(COLLECTIONS.presence, 'self', {
 			$type: COLLECTIONS.presence,
 			place,
+			...(live ? { status: statusRecord(live) } : {}),
 			updatedAt: stamp(now)
-		}),
+		});
+	},
 
 	/** Strokes on the whiteboard, as one record. An eraser's stroke is written without a colour. */
 	drawing: (strokes: readonly Stroke[], now = Date.now()) =>

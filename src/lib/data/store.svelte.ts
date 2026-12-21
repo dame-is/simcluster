@@ -15,7 +15,18 @@ import { placeNote, type Pt } from '#lib/board/board.ts';
 import { cleanText, safeUrl } from './text.ts';
 import { isOpen } from './polls.ts';
 import { dayOf, rotation } from './prompts.ts';
-import type { Db, GameId, Me, NoteColor, PollMethod, PollResults, Stroke } from './types.ts';
+import { MAIN, type ChannelId } from '#lib/talk/channels.ts';
+import { toEmoji } from '#lib/talk/reactions.ts';
+import type {
+	Db,
+	GameId,
+	Me,
+	NoteColor,
+	PollMethod,
+	PollResults,
+	ReactionOn,
+	Stroke
+} from './types.ts';
 
 /** What the rooms hold before they have been read, or when they cannot be. */
 const EMPTY: Db = Object.freeze({
@@ -29,9 +40,14 @@ const EMPTY: Db = Object.freeze({
 	questions: [],
 	polls: [],
 	comments: [],
+	answerReplies: [],
 	drawings: [],
-	notes: []
+	notes: [],
+	reactions: []
 }) as Db;
+
+/** The rooms' code, with the space library: fetched once, and only for someone signed in. */
+const loadRooms = () => import('#lib/atproto/rooms.svelte.ts');
 
 class Store {
 	/** The group's rooms, once opened for a member. */
@@ -43,6 +59,15 @@ class Store {
 	/** True while the rooms are being read for the first time. */
 	get loading(): boolean {
 		return this.shared?.status === 'opening';
+	}
+
+	/**
+	 * True once the rooms have been read through: from then on, something
+	 * they do not hold is not there (deleted, taken down, or older than the
+	 * chat keeps), where before it may only not have been read yet.
+	 */
+	get settled(): boolean {
+		return this.shared?.status === 'live';
 	}
 
 	get db(): Db {
@@ -57,17 +82,21 @@ class Store {
 
 	/**
 	 * Open the rooms for a signed-in member, or close them for anyone else.
-	 * The space library is loaded only then. `options` go to the rooms when
-	 * they open (src/lib/atproto/rooms.svelte.ts).
+	 * The space library is loaded only for someone signed in. `options` go
+	 * to the rooms when they open (src/lib/atproto/rooms.svelte.ts).
 	 */
 	async connect(session: OAuthSession | null, member: boolean, options?: SharedRoomsOptions) {
+		// Fetched as soon as someone is signed in, while the group is still saying whether they
+		// are a member: then the rooms, and who is around, are not kept waiting for it too.
+		// A failure is left for the import below to meet.
+		if (session) loadRooms().catch(() => undefined);
 		const want = session && member ? session.did : null;
 		if (want === this.#want) return;
 		this.#want = want;
 		this.shared?.close();
 		this.shared = null;
 		if (!want || !session) return;
-		const { SharedRooms } = await import('#lib/atproto/rooms.svelte.ts');
+		const { SharedRooms } = await loadRooms();
 		if (this.#want !== want) return;
 		this.shared = new SharedRooms(session, options);
 	}
@@ -94,9 +123,10 @@ class Store {
 
 	/* ── Chat ── */
 
-	say(raw: string): string | null {
+	/** Say something in a room's channel: the chat room's own, unless another is named. */
+	say(raw: string, channel: ChannelId = MAIN): string | null {
 		const text = cleanText(raw, 2000);
-		return text ? (this.#live()?.say(text) ?? null) : null;
+		return text ? (this.#live()?.say(text, channel) ?? null) : null;
 	}
 
 	/* ── Forum ── */
@@ -114,6 +144,42 @@ class Store {
 		if (parent !== null && !this.db.replies.some((r) => r.id === parent && r.thread === thread))
 			return null;
 		return this.#live()?.reply(thread, body, parent) ?? null;
+	}
+
+	/* ── Reactions ── */
+
+	/**
+	 * Put an emoji on a chat line, a thread, a reply or an icebreaker answer
+	 * (by its collection and id), or take it off if the member has it on
+	 * already. False when it is not one emoji or the thing is not here.
+	 */
+	react(on: ReactionOn, id: string, raw: string): boolean {
+		const emoji = toEmoji(raw);
+		const db = this.db;
+		const has = (list: readonly { id: string }[]) => list.some((it) => it.id === id);
+		const here =
+			on === 'message'
+				? has(db.messages)
+				: on === 'thread'
+					? has(db.threads)
+					: on === 'answer'
+						? has(db.answers)
+						: has(db.replies) || has(db.comments) || has(db.answerReplies);
+		const live = this.#live();
+		if (!emoji || !here || !live) return false;
+		live.react(on, id, emoji);
+		return true;
+	}
+
+	/** Whether the member has `emoji` on the thing. */
+	reacted(on: ReactionOn, id: string, emoji: string): boolean {
+		const me = this.me?.id;
+		return (
+			!!me &&
+			this.db.reactions.some(
+				(r) => r.by === me && r.on === on && r.subject === id && r.emoji === emoji
+			)
+		);
 	}
 
 	/* ── Polls ── */
@@ -198,6 +264,13 @@ class Store {
 		return text ? (this.#live()?.answer(prompt, text) ?? null) : null;
 	}
 
+	/** Reply to an icebreaker answer that is here. */
+	replyToAnswer(answer: string, rawBody: string): string | null {
+		const body = cleanText(rawBody, ANSWER_REPLY);
+		if (!body || !this.db.answers.some((a) => a.id === answer)) return null;
+		return this.#live()?.replyToAnswer(answer, body) ?? null;
+	}
+
 	/** Add a question to the rotation, unless the member already has QUESTIONS_WAITING waiting. */
 	addQuestion(raw: string): string | null {
 		const text = oneLine(raw, QUESTION_TEXT);
@@ -274,6 +347,13 @@ export const NOTE_TEXT = 200;
 export const POLL_QUESTION = 300;
 export const POLL_OPTION = 100;
 export const POLL_OPTIONS = 10;
+
+/**
+ * How long a reply to an icebreaker answer can be: as long as an answer.
+ * The record would take more (it is the forum's), but a longer talk is
+ * the forum's to have.
+ */
+export const ANSWER_REPLY = 600;
 
 /** How long an icebreaker question a member adds can be. */
 export const QUESTION_TEXT = 300;

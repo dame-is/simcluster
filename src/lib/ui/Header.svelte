@@ -7,25 +7,34 @@
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { composer } from '#lib/bluesky/composer.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
+	import { moderation } from '#lib/atproto/moderation.svelte.ts';
 	import { client } from '#lib/clients/client.svelte.ts';
-	import { clock } from '#lib/data/clock.svelte.ts';
 	import Faces from '#lib/floor/Faces.svelte';
+	import ActiveNow from '#lib/floor/ActiveNow.svelte';
 	import Minimap from '#lib/floor/Minimap.svelte';
 	import { presence } from '#lib/data/presence.svelte.ts';
-	import { promptOfDay } from '#lib/data/prompts.ts';
-	import { store } from '#lib/data/store.svelte.ts';
 	import NoteFilter from '#lib/notifications/NoteFilter.svelte';
 	import NoteList from '#lib/notifications/NoteList.svelte';
+	import { goingTo } from '#lib/keys/actions.ts';
+	import Kbd from '#lib/keys/Kbd.svelte';
+	import { keys } from '#lib/keys/keys.svelte.ts';
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
-	import { ABOUT, HOME_NAME, PAGES, placeFor } from '#lib/place.ts';
+	import { reportHref } from '#lib/forge/link.ts';
+	import { ABOUT, HOME_NAME, PAGES } from '#lib/place.ts';
 	import { ROOMS, subColor, subroomsOf } from '#lib/rooms.ts';
 	import PresenceChoice from '#lib/settings/PresenceChoice.svelte';
+	import { TANGLED_URL } from '#lib/site.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
+	import { guide } from '#lib/tour/guide.svelte.ts';
+	import TourBar from '#lib/tour/TourBar.svelte';
+	import TourCard from '#lib/tour/TourCard.svelte';
+	import { tour } from '#lib/tour/tour.svelte.ts';
 	import Appearance from './Appearance.svelte';
 	import { busy } from './busy.svelte.ts';
 	import Disc from './Disc.svelte';
 	import { dock } from './dock.svelte.ts';
 	import { fades } from './fades.ts';
+	import { here } from './here.svelte.ts';
 	import HomeIcon from './HomeIcon.svelte';
 	import Lock from './Lock.svelte';
 	import Logo from './Logo.svelte';
@@ -35,6 +44,8 @@
 	import { display } from './screen.svelte.ts';
 	import SheetClose from './SheetClose.svelte';
 	import SignIn from './SignIn.svelte';
+	import { lookOf } from './trail.ts';
+	import { trail } from './trail.svelte.ts';
 	import { depthOf } from './travel.ts';
 
 	/**
@@ -44,13 +55,28 @@
 	 * On a phone they are a dock along the bottom, where a thumb reaches.
 	 *
 	 * The corner on the left is for getting about. Up goes one level up from
-	 * here: out of a thread to the forum, out of a room to Home. Beside it is
+	 * here: out of a thread to the forum, out of a room to Home. (A room's
+	 * name at the head of its page goes up as well, and stays at the top as
+	 * the page scrolls: RoomShell.svelte. On a phone that is where it can
+	 * say so.) Beside it is
 	 * where you are, which opens the list of everywhere there is to go. Home
 	 * is the picture of that list, so the rooms are not also spelled out
 	 * along the top. Off Home the site's mark stands beside them, and opens
 	 * the overview (Overview.svelte): everything at a glance, and a box to
 	 * type into. On Home the mark is in the middle of the rooms and does the
-	 * same. Ctrl or ⌘ with K opens it from anywhere.
+	 * same. Ctrl or ⌘ with K opens it from anywhere, and the site's other
+	 * keyboard shortcuts are in src/lib/keys/. In a wide window with a
+	 * pointer, the keys for a place are named beside it in the list, and
+	 * the keys for a tool in its title.
+	 *
+	 * Beside them, once this tab has been somewhere else, is the way back:
+	 * the last place before this one, at whatever was open there, as far
+	 * down as it was left (trail.svelte.ts). Pressed, it goes there, and the
+	 * button turns to name the place it came from, so pressing it again
+	 * comes back. Ctrl or ⌘ with J does the same from anywhere. It never
+	 * offers Home, or the room a room inside a room is in, since the way up
+	 * goes there already. On a phone the dock has no room for it, so it is
+	 * pinned to the foot of the list of places instead, nearest the thumb.
 	 *
 	 * The corner on the right is for you: what the simcluster is (the ⓘ, to
 	 * the About page), writing a post, your notifications, how the site looks,
@@ -58,15 +84,29 @@
 	 * and for a visitor while there is an announcement. On a phone the ⓘ is
 	 * in the dock on Home only: in a room the dock also holds the site's mark
 	 * and the way up, and the room's name needs the room more. There, About
-	 * is second in the list of places, just under Home.
+	 * is second in the list of places, just under Home. On a phone the mark
+	 * is the first of these buttons, not beside the way up: the way up and
+	 * where you are have the left end of the dock to themselves, and every
+	 * button is on the right.
 	 *
 	 * On a phone the dock also carries the page's own tools, in a strip above
 	 * the way-finding (dock.svelte.ts), so that they are in reach as well.
+	 *
+	 * While a member has the tour out (src/lib/tour/), it has a button beside
+	 * the way-finding in a wide window: a bar of the rooms, filling in as they
+	 * are gone into, which opens the tour's card. A phone has no room for it
+	 * in the dock, so there the card heads the list of places, the rooms in
+	 * the list are ticked off as they are gone into, and where you are wears
+	 * a dot until the tour has been seen once. It opens of itself once the
+	 * welcome is over, and, in a wide window, the first time a member who
+	 * joined before there was a tour comes to Home.
 	 *
 	 * A phone has no corner to spare for the minimap (src/lib/floor/), so for
 	 * a member the list of places starts with it there: the rooms drawn
 	 * small with everyone in them, and everyone else as discs under it. A
 	 * room or a disc goes straight there, as anything else in the list does.
+	 * Under them, how many in the cluster are active on Bluesky now, and the
+	 * way to the Map (src/lib/floor/ActiveNow.svelte).
 	 *
 	 * Your own disc opens who you are, and first in it is your profile: your
 	 * page in the Directory, or, when you are not in the list it reads, your
@@ -79,14 +119,7 @@
 	 * out).
 	 */
 
-	const place = $derived(
-		placeFor(
-			page.url.pathname,
-			page.url.search,
-			clock.now,
-			promptOfDay(clock.now, store.db.questions).id
-		)
-	);
+	const place = $derived(here());
 	const now = $derived(access());
 	const people = $derived(presence.people);
 	const others = $derived(people.filter((p) => !p.you));
@@ -130,6 +163,10 @@
 		return heading;
 	});
 
+	/** Where going back goes from here, and what that place is called and wears. */
+	const back = $derived(trail.back);
+	const backLook = $derived(back ? lookOf(back.at) : null);
+
 	const paletteName = $derived(PALETTES.find((p) => p.id === theme.palette)?.name ?? '');
 	const themeName = $derived(THEMES.find((t) => t.id === theme.choice)?.name ?? '');
 
@@ -137,17 +174,63 @@
 	let who = $state<HTMLElement>();
 	let look = $state<HTMLElement>();
 	let notes = $state<HTMLElement>();
+	let tourPop = $state<HTMLElement>();
 	let placeButton = $state<HTMLElement>();
+	let tourButton = $state<HTMLElement>();
 
-	// The list of places opens under the button that asked for it.
+	// The list of places opens under the button that asked for it, and so does the tour.
 	function anchor() {
 		const left = placeButton?.getBoundingClientRect().left;
 		if (left !== undefined) go?.style.setProperty('--x', `${Math.round(left)}px`);
 	}
+	function anchorTour() {
+		const left = (tourButton ?? placeButton)?.getBoundingClientRect().left;
+		if (left !== undefined) tourPop?.style.setProperty('--x', `${Math.round(left)}px`);
+	}
 
 	const shut = () => {
-		for (const pop of [go, who, look, notes]) if (pop?.matches(':popover-open')) pop.hidePopover();
+		for (const pop of [go, who, look, notes, tourPop])
+			if (pop?.matches(':popover-open')) pop.hidePopover();
 	};
+
+	/** The tour is open: in a wide window its own card, on a phone the list of places it heads. */
+	function openTour() {
+		const pop = display.phone ? go : tourPop;
+		if (!pop || pop.matches(':popover-open')) return;
+		shut();
+		if (!display.phone) anchorTour();
+		pop.showPopover();
+	}
+
+	/** Seeing the tour once is enough for it to stop calling to be seen. */
+	function tourToggled(event: ToggleEvent) {
+		tour.open = event.newState === 'open' && guide.on;
+		if (tour.open) tour.greet();
+	}
+
+	// Asked to open, once the welcome is over or by its note: as soon as it is out.
+	$effect(() => {
+		if (!tour.asked || !guide.on) return;
+		untrack(() => {
+			tour.asked = false;
+			// After whatever asked has gone: the welcome's doors, a press on the note.
+			setTimeout(openTour, 0);
+		});
+	});
+
+	/**
+	 * A member who has never seen the tour, on Home in a wide window, is shown
+	 * it once, as a visitor is shown the box for signing in: it hangs from its
+	 * button and goes with the first press anywhere else. Not while anything
+	 * else is open, such as the welcome, which opens it itself when it is over.
+	 */
+	$effect(() => {
+		if (!guide.on || guide.greeted || display.phone || place.up || !tourButton) return;
+		untrack(() => {
+			if (overview.open || document.querySelector('dialog:modal, [popover]:popover-open')) return;
+			openTour();
+		});
+	});
 	// Going somewhere puts away whatever was open. Arriving at the site is not going somewhere: nothing is open yet.
 	afterNavigate(({ type }) => {
 		if (type !== 'enter') shut();
@@ -211,20 +294,12 @@
 		}
 	}
 
-	/** ⌘K where the keyboard has a ⌘, Ctrl K where it does not: the overview, from anywhere. */
-	const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
-	function keys(event: KeyboardEvent) {
-		if (event.key.toLowerCase() !== 'k' || event.altKey || event.shiftKey) return;
-		if (mac ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) return;
-		// Not over a box that is already open: a post half written, say.
-		if (document.querySelector('dialog:modal:not(.overview)')) return;
-		event.preventDefault();
-		shut();
-		overview.toggle();
-	}
-</script>
+	/** Where a place in the list of places has keys that go there, they are named beside it. */
+	const goKeys = (path: string) => goingTo(path)?.id;
 
-<svelte:window onkeydown={keys} />
+	/** The two arrows on the way back: one going, one coming back. */
+	const SWAP = 'M2.75 5.5h9.5M9.75 3l2.5 2.5-2.5 2.5M13.25 10.5h-9.5M6.25 8l-2.5 2.5 2.5 2.5';
+</script>
 
 <a class="skip" href="#main">Skip to the page</a>
 
@@ -246,24 +321,33 @@
 			{@render dock.tools()}
 		</div>
 	{/if}
+	<!--
+	  The site's mark, off Home: beside the way-finding in a wide window, and
+	  first of the buttons on a phone, so that where you are has the dock's
+	  left end to itself. On Home the mark is in the middle of the rooms
+	  (src/lib/floor/Centre.svelte).
+	-->
+	{#snippet mark(show: boolean)}
+		{#if show}
+			<button
+				class="mark"
+				type="button"
+				aria-haspopup="dialog"
+				title={keys.titleOf('Search and overview', 'overview')}
+				aria-keyshortcuts={keys.ariaFor('overview')}
+				onclick={() => overview.show()}
+				in:fold={{ axis: 'x' }}
+				out:fold={{ axis: 'x' }}
+			>
+				<!-- The mark waits while anything on the page is waited for, or the next page is. -->
+				<Logo waiting={busy.any || navigating.to !== null} />
+				<span class="sr-only">simcluster: search and overview</span>
+			</button>
+		{/if}
+	{/snippet}
 	<header class="site" data-home={place.up ? undefined : ''}>
 		<div class="lead">
-			<!-- On Home the mark is in the middle of the rooms (src/lib/floor/Centre.svelte). -->
-			{#if place.up}
-				<button
-					class="mark"
-					type="button"
-					aria-haspopup="dialog"
-					title="Search and overview ({mac ? '⌘' : 'Ctrl '}K)"
-					onclick={() => overview.show()}
-					in:fold={{ axis: 'x' }}
-					out:fold={{ axis: 'x' }}
-				>
-					<!-- The mark waits while anything on the page is waited for, or the next page is. -->
-					<Logo waiting={busy.any || navigating.to !== null} />
-					<span class="sr-only">simcluster: search and overview</span>
-				</button>
-			{/if}
+			{@render mark(!!place.up && !display.phone)}
 
 			<nav class="way" aria-label="Where you are">
 				{#if place.up}
@@ -307,16 +391,63 @@
 					<svg class="chevron" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
 						<path d="m4 6.5 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" />
 					</svg>
+					{#if guide.on && !guide.greeted && display.phone}
+						<i class="tour-dot" aria-hidden="true"></i>
+						<span class="sr-only">, and the tour</span>
+					{/if}
 				</button>
 			</nav>
+
+			<!-- Back to the last place, and again to come back here. Not on a phone: the list of places has it there. -->
+			{#if back && backLook}
+				<a
+					class="back"
+					href={back.href}
+					title={keys.titleOf(
+						`Jump back to ${backLook.name}${back.title ? `: ${back.title}` : ''}`,
+						'back'
+					)}
+					aria-keyshortcuts={keys.ariaFor('back')}
+					style:--room={backLook.color}
+					onclick={(event) => trail.press(event, back)}
+					in:fold={{ axis: 'x' }}
+					out:fold={{ axis: 'x' }}
+				>
+					<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+						<path d={SWAP} fill="none" stroke="currentColor" stroke-width="1.5" />
+					</svg>
+					{#if backLook.color}<i class="swatch" aria-hidden="true"></i>{/if}
+					<span class="back-name">
+						<span class="sr-only">Jump back to </span><Roll value={backLook.name} />
+					</span>
+				</a>
+			{/if}
+
+			{#if guide.on && !display.phone}
+				<button
+					class="tour-btn"
+					type="button"
+					popovertarget="site-tour"
+					bind:this={tourButton}
+					aria-label="Tour: {guide.progress.seen} of {guide.progress.rooms.length} rooms, {guide
+						.progress.done} of {guide.progress.tasks.length} things tried"
+					in:fold={{ axis: 'x' }}
+					out:fold={{ axis: 'x' }}
+				>
+					<span class="tour-word">Tour</span>
+					<TourBar rooms={guide.progress.rooms} size="small" />
+					{#if !guide.greeted}<i class="tour-dot" aria-hidden="true"></i>{/if}
+				</button>
+			{/if}
 		</div>
 
 		<div class="tools">
+			{@render mark(!!place.up && display.phone)}
 			<a
 				class="btn about"
 				data-size="small"
 				href={resolve(ABOUT.path)}
-				title="About the simcluster"
+				title={keys.titleOf('About the simcluster', 'go-about')}
 				aria-label="About the simcluster"
 				aria-current={page.url.pathname.startsWith(ABOUT.path) ? 'page' : undefined}
 			>
@@ -337,6 +468,8 @@
 					data-size="small"
 					type="button"
 					aria-haspopup="dialog"
+					title={keys.titleOf('Post to Bluesky', 'post')}
+					aria-keyshortcuts={keys.ariaFor('post')}
 					onclick={() => composer.show()}
 				>
 					<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -357,7 +490,8 @@
 					data-size="small"
 					type="button"
 					popovertarget="site-notes"
-					title="Notifications"
+					title={keys.titleOf('Notifications', 'notifications')}
+					aria-keyshortcuts={keys.ariaFor('notifications')}
 					aria-label={fresh ? `Notifications, ${fresh} new` : 'Notifications'}
 					in:fold={{ axis: 'x' }}
 				>
@@ -417,20 +551,64 @@
 	</header>
 </div>
 
-<div id="site-go" class="pop go" popover bind:this={go} onbeforetoggle={anchor}>
+<div
+	id="site-go"
+	class="pop go"
+	popover
+	bind:this={go}
+	onbeforetoggle={anchor}
+	ontoggle={display.phone ? tourToggled : undefined}
+>
 	<!-- On a phone only: a heading, and the way to put the sheet away. -->
 	<div class="go-head">
 		<p class="pop-title">Go to</p>
 		<SheetClose target="site-go" />
 	</div>
+	<!-- The way back: at the head of the list here, and at its foot on a phone, nearest the thumb. -->
+	{#if back && backLook}
+		<div class="go-back">
+			<a
+				class="dest"
+				href={back.href}
+				style:--room={backLook.color}
+				style:--i={0}
+				onclick={(event) => {
+					shut();
+					trail.press(event, back);
+				}}
+			>
+				<span class="dest-mark">
+					<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+						<path d={SWAP} fill="none" stroke="currentColor" stroke-width="1.5" />
+					</svg>
+				</span>
+				<span class="go-back-text">
+					<span class="dest-name">
+						Back to
+						{#if backLook.color}<i class="swatch" aria-hidden="true"></i>{/if}{backLook.name}
+					</span>
+					{#if back.title}<span class="go-back-title">{back.title}</span>{/if}
+				</span>
+			</a>
+		</div>
+	{/if}
 	<nav aria-label="Go to" {@attach fades}>
+		{#if guide.on && display.phone}
+			<div class="tour-head" style:--i={0}>
+				<TourCard rooms={false} onjump={shut} />
+			</div>
+		{/if}
 		{#if mapInList}
 			<section class="around" aria-labelledby="site-go-around" style:--i={0}>
-				<h3 id="site-go-around"><i class="live" aria-hidden="true"></i>{people.length} around</h3>
+				<h3 id="site-go-around">
+					<i class="live" data-looking={!presence.known || undefined} aria-hidden="true"></i>
+					{presence.known ? `${people.length} around` : 'Looking around…'}
+				</h3>
 				<Minimap {people} here={presence.place} onjump={shut} />
 				{#if others.length}
 					<div class="around-faces"><Faces people={others} size={30} onjump={shut} /></div>
 				{/if}
+				<div class="around-cluster"><ActiveNow onjump={shut} /></div>
 			</section>
 		{/if}
 		<ul>
@@ -444,7 +622,9 @@
 				>
 					<span class="dest-mark"><HomeIcon /></span>
 					<span class="dest-name">{HOME_NAME}</span>
-					{#if people.length}
+					{#if now.kind === 'member' && !presence.known}
+						<span class="dest-note mono"><span>Looking around…</span></span>
+					{:else if people.length}
 						<span class="dest-note mono">
 							<span>
 								<Roll value={people.length} />
@@ -452,6 +632,7 @@
 							</span>
 						</span>
 					{/if}
+					<Kbd id={goKeys('/')} quiet />
 				</a>
 			</li>
 			<li>
@@ -476,6 +657,7 @@
 					</span>
 					<span class="dest-name">{ABOUT.name}</span>
 					<span class="dest-note">What is the simcluster?</span>
+					<Kbd id={goKeys(ABOUT.path)} quiet />
 				</a>
 			</li>
 		</ul>
@@ -483,23 +665,43 @@
 		<ul>
 			{#each ROOMS as room, i (room.id)}
 				{const inside = $derived(people.filter((p) => p.place === room.id).length)}
+				{const toured = $derived(guide.on ? guide.seen.has(room.id) : null)}
 				<li>
 					<a
 						class="dest"
 						href={resolve(room.path)}
 						aria-current={place.room?.id === room.id ? 'page' : undefined}
 						style:--room={room.color}
+						style:--on-room={room.on}
 						style:--i={i + 3}
 						onclick={shut}
 					>
-						<span class="dest-mark"><i class="swatch" aria-hidden="true"></i></span>
-						<span class="dest-name">{room.name}</span>
+						<span class="dest-mark">
+							<i class="swatch" data-toured={toured ?? undefined} aria-hidden="true">
+								{#if toured}
+									<svg viewBox="0 0 16 16" width="10" height="10">
+										<path
+											d="M3.5 8.5 6.5 11.5 12.5 4.5"
+											fill="none"
+											stroke="currentColor"
+											stroke-width="2.2"
+											stroke-linecap="round"
+											stroke-linejoin="round"
+										/>
+									</svg>
+								{/if}
+							</i>
+						</span>
+						<span class="dest-name">
+							{room.name}{#if toured === true}<span class="sr-only"> (been)</span>{/if}
+						</span>
 						{#if locked(room)}
 							<span class="dest-note" title="Members only"><Lock size={12} /></span>
 							<span class="sr-only">(members only)</span>
 						{:else if inside}
 							<span class="dest-note mono"><span><Roll value={inside} /> {room.doing}</span></span>
 						{/if}
+						<Kbd id={goKeys(room.path)} quiet />
 					</a>
 					{#if subroomsOf(room.id).length}
 						<ul class="inner" aria-label="Inside {room.name}">
@@ -515,6 +717,7 @@
 									>
 										<span class="dest-mark"><i class="swatch" aria-hidden="true"></i></span>
 										<span class="dest-name">{sub.name}</span>
+										<Kbd id={goKeys(sub.path)} quiet />
 									</a>
 								</li>
 							{/each}
@@ -525,6 +728,55 @@
 		</ul>
 		<h3 style:--i={8}>The simcluster</h3>
 		<ul>
+			<!-- Where to say something is wrong or ask for something, from any page: the Forge's form, told which page it was. -->
+			<li>
+				<a
+					class="dest"
+					href={reportHref(page.url.pathname)}
+					aria-current={page.url.pathname.startsWith('/forge') && page.url.searchParams.has('new')
+						? 'page'
+						: undefined}
+					style:--i={8}
+					onclick={shut}
+				>
+					<span class="dest-mark">
+						<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+							<path
+								d="M3 3.5h10v7H7.5L4.5 13v-2.5H3z"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.5"
+								stroke-linejoin="round"
+							/>
+						</svg>
+					</span>
+					<span class="dest-name">Report or suggest</span>
+				</a>
+			</li>
+			{#if TANGLED_URL}
+				<li>
+					<a
+						class="dest"
+						href={TANGLED_URL}
+						target="_blank"
+						rel="noopener noreferrer"
+						style:--i={8}
+						onclick={shut}
+					>
+						<span class="dest-mark">
+							<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+								<path
+									d="M6 3.5h6.5V10M12.25 3.75 4 12"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="1.5"
+								/>
+							</svg>
+						</span>
+						<span class="dest-name">The code on Tangled</span>
+					</a>
+				</li>
+			{/if}
 			{#each PAGES as p (p.path)}
 				<li>
 					<a
@@ -536,11 +788,26 @@
 					>
 						<span class="dest-mark"></span>
 						<span class="dest-name">{p.name}</span>
+						<Kbd id={goKeys(p.path)} quiet />
 					</a>
 				</li>
 			{/each}
 		</ul>
 	</nav>
+</div>
+
+<!-- The tour, in a wide window: what its button opens. On a phone it heads the list of places. -->
+<div
+	id="site-tour"
+	class="pop tour"
+	popover
+	bind:this={tourPop}
+	onbeforetoggle={anchorTour}
+	ontoggle={tourToggled}
+>
+	{#if guide.on}
+		<TourCard onjump={shut} />
+	{/if}
 </div>
 
 <div
@@ -621,6 +888,9 @@
 		{/if}
 		<div class="row">
 			<a class="btn" data-size="small" href={resolve('/group')} onclick={shut}>The group</a>
+			{#if moderation.moderates}
+				<a class="btn" data-size="small" href={resolve('/backroom')} onclick={shut}>Back room</a>
+			{/if}
 			<a class="btn" data-size="small" href={resolve('/settings')} onclick={shut}>Settings</a>
 			{#if account.stale}
 				<button
@@ -935,6 +1205,120 @@
 		display: inline-flex;
 		flex: none;
 		color: var(--text-secondary);
+	}
+
+	/*
+	 * The way back: a control of its own beside the way-finding, as tall as
+	 * the mark, with the ink of the place it goes to. It is narrower than the
+	 * name of where you are can be, so a long name gives way first here.
+	 */
+	.back {
+		display: inline-flex;
+		flex: 0 1 auto;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+		max-width: 14em;
+		height: 37px;
+		padding: 0 12px 0 10px;
+		font-size: 0.9rem;
+		font-weight: 600;
+		line-height: 1;
+		white-space: nowrap;
+		color: var(--text-secondary);
+		text-decoration: none;
+		background: var(--bg-elevated);
+		border: var(--edge) solid var(--border-medium);
+		border-radius: var(--radius-control);
+		box-shadow: var(--shadow-tool);
+		transition:
+			background var(--motion-quick) var(--ease-soft),
+			border-color var(--motion-quick) var(--ease-soft),
+			color var(--motion-quick) var(--ease-soft);
+	}
+
+	.back svg {
+		flex: none;
+	}
+
+	.back-name {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		color: var(--text-primary);
+	}
+
+	@media (hover: hover) {
+		.back:hover {
+			color: var(--text-primary);
+			background: var(--bg-secondary);
+			border-color: var(--border-strong);
+		}
+	}
+
+	/*
+	 * The tour's button, beside the way-finding: its name and the bar of the
+	 * rooms, in a box as tall as the way-finding's and with the same shadow.
+	 */
+	.tour-btn {
+		position: relative;
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		gap: 8px;
+		height: 37px;
+		padding: 0 12px 0 11px;
+		font-size: 0.9rem;
+		font-weight: 600;
+		color: var(--text-primary);
+		background: var(--bg-elevated);
+		border: var(--edge) solid var(--border-medium);
+		border-radius: var(--radius-control);
+		box-shadow: var(--shadow-tool);
+		cursor: pointer;
+		transition:
+			background var(--motion-quick) var(--ease-soft),
+			border-color var(--motion-quick) var(--ease-soft);
+	}
+
+	@media (hover: hover) {
+		.tour-btn:hover {
+			background: var(--bg-secondary);
+			border-color: var(--border-strong);
+		}
+	}
+
+	.dock:has(~ #site-tour:popover-open) .tour-btn {
+		border-color: var(--border-strong);
+	}
+
+	/* Until the tour has been seen once: a dot on the corner of what opens it, as the bell has its count. */
+	.tour-dot {
+		position: absolute;
+		top: -4px;
+		right: -4px;
+		width: 10px;
+		height: 10px;
+		background: var(--text-accent);
+		border: 2px solid var(--bg-elevated);
+		border-radius: 50%;
+	}
+
+	/*
+	 * In the list of places, while the tour is out, a room's swatch is ticked
+	 * once it has been gone into, and an outline in its ink until then.
+	 */
+	.swatch[data-toured] {
+		display: grid;
+		place-items: center;
+		width: 14px;
+		height: 14px;
+		color: var(--on-room);
+	}
+
+	.swatch[data-toured='false'] {
+		background: none;
+		box-shadow: inset 0 0 0 1.5px var(--room);
 	}
 
 	/* ─── The corner for you ─── */
@@ -1268,6 +1652,27 @@
 		flex-direction: column;
 	}
 
+	/* The tour's card, under its button: it scrolls within the window when the window is short. */
+	.tour {
+		inset: calc(var(--bar-h) - 4px) auto auto var(--x, var(--tool-edge));
+		width: min(340px, calc(100vw - 2 * var(--tool-edge)));
+		max-height: calc(100dvh - var(--bar-h) - 8px);
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+
+	/* On a phone, the tour heads the list of places, set off from it as the minimap is. */
+	.tour-head {
+		margin-bottom: 4px;
+		padding: 4px 8px 14px;
+		border-bottom: var(--edge) solid var(--border-subtle);
+	}
+
+	.go:popover-open .tour-head {
+		animation: row-in var(--motion-quick) var(--ease-soft) backwards;
+		animation-delay: 50ms;
+	}
+
 	/* The list's heading and its way out: on a phone only, where the list is a sheet (below). */
 	.go-head {
 		display: none;
@@ -1313,14 +1718,22 @@
 		--face: 40px;
 	}
 
+	/* How many in the cluster are active now (src/lib/floor/ActiveNow.svelte): its dot under the heading's. */
+	.around-cluster {
+		margin: 0 -8px;
+	}
+
 	.go ul {
 		display: grid;
 		gap: 1px;
 	}
 
+	/* The mark and the name, then whatever is said about the place, and its keys. */
 	.dest {
 		display: grid;
-		grid-template-columns: 26px minmax(0, 1fr) auto;
+		grid-auto-flow: column;
+		grid-template-columns: 26px minmax(0, 1fr);
+		grid-auto-columns: auto;
 		align-items: center;
 		gap: 8px;
 		min-height: 40px;
@@ -1372,6 +1785,46 @@
 		color: var(--text-tertiary);
 	}
 
+	/*
+	 * The way back, pinned at the end of the list nearest the button that
+	 * opened it: the head here, under the tools, and the foot on a phone,
+	 * over the dock. It stays put while the places scroll past it.
+	 */
+	.go-back {
+		flex: none;
+		padding: 8px 8px 6px;
+		border-bottom: var(--edge) solid var(--border-subtle);
+	}
+
+	.go-back .dest {
+		min-height: 48px;
+		padding-block: 6px;
+	}
+
+	.go-back-text {
+		display: grid;
+		min-width: 0;
+	}
+
+	.go-back-text > * {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.go-back .swatch {
+		display: inline-block;
+		width: 10px;
+		height: 10px;
+		margin: 0 5px 0 3px;
+	}
+
+	.go-back-title {
+		font-size: 0.84rem;
+		font-weight: 500;
+		color: var(--text-secondary);
+	}
+
 	/* ─── Appearance ─── */
 
 	.more {
@@ -1385,8 +1838,9 @@
 	/*
 	 * ─── A phone ───
 	 * The tools are a dock that floats over the foot of the page, and what it
-	 * opens comes up from it as a sheet. Left to right: the site's mark (off
-	 * Home), the way up, where you are, and you.
+	 * opens comes up from it as a sheet. Left to right: the way up and where
+	 * you are, as one control, and then the buttons: the site's mark (off
+	 * Home), the ⓘ (on Home), writing a post, the bell, and you.
 	 */
 	@media (max-width: 760px) {
 		/* Here the dock is what stays put while the page changes, and the strip is a part of it. */
@@ -1431,9 +1885,16 @@
 			--accent-soft-border: color-mix(in srgb, var(--room) 60%, var(--bg-elevated));
 		}
 
+		/*
+		 * The buttons on the dock are --key square and --key-gap apart: small
+		 * enough that the name of where you are has room beside them, and
+		 * pressed over more than is drawn (below), so a finger still finds them.
+		 */
 		.site {
+			--key: 34px;
+			--key-gap: 4px;
 			position: static;
-			gap: 4px;
+			gap: 6px;
 			height: calc(var(--dock-h) - 2 * var(--edge));
 			padding: 0 6px;
 			pointer-events: auto;
@@ -1457,42 +1918,40 @@
 
 		.lead {
 			flex: 1;
-			gap: 0;
 		}
 
+		/* The mark keeps its box, as the buttons beside it do. */
 		.mark {
-			--logo-size: 26px;
-			width: 44px;
-			height: 44px;
-			background: none;
-			border-color: transparent;
+			--logo-size: 20px;
+			width: var(--key);
+			height: var(--key);
 			box-shadow: none;
 		}
 
+		/* Up, and where you are: two halves of one box, as in a wide window, as tall as the buttons. */
 		.way {
-			flex: 1;
-			background: none;
-			border: 0;
+			flex: 0 1 auto;
 			box-shadow: none;
 		}
 
 		.up,
 		.place {
-			height: 44px;
-			padding: 0 10px;
+			height: calc(var(--key) - 2 * var(--edge));
+			padding: 0 8px;
 			font-size: 0.94rem;
-			border-radius: var(--radius-control);
 		}
 
 		/*
-		 * The way up is its arrow alone: the dock has the site's mark beside it
-		 * and no room for two names, and of the two, where you are says more.
-		 * Where it goes is still said to anyone who is read to.
+		 * The way up is its arrow alone: the dock has no room for two names,
+		 * and of the two, where you are says more. Where it goes is still said
+		 * to anyone who is read to.
 		 */
 		.up {
 			flex: none;
-			padding-left: 8px;
-			border-right: 0;
+			justify-content: center;
+			width: var(--key);
+			padding: 0;
+			color: var(--text-primary);
 		}
 
 		.up-name {
@@ -1504,23 +1963,11 @@
 			white-space: nowrap;
 		}
 
+		/* Closer set than in a wide window, so a long name such as the Listening room's fits a small phone. */
 		.place {
 			flex: 0 1 auto;
-		}
-
-		/* A hairline between the two, standing clear of the dock's edges. */
-		.up + .place {
-			position: relative;
-			margin-left: 9px;
-		}
-
-		.up + .place::before {
-			content: '';
-			position: absolute;
-			left: -5px;
-			top: 10px;
-			bottom: 10px;
-			border-left: 1px solid var(--border-medium);
+			gap: 6px;
+			padding-right: 6px;
 		}
 
 		/* The list comes up from the dock, so the arrow points up. */
@@ -1530,6 +1977,10 @@
 
 		.dock:has(~ #site-go:popover-open) .chevron {
 			rotate: 0deg;
+		}
+
+		.tools {
+			gap: var(--key-gap);
 		}
 
 		.tools > .btn {
@@ -1546,29 +1997,62 @@
 			display: none;
 		}
 
-		.about,
-		.bell {
-			width: 44px;
-			background: none;
-			border-color: transparent;
-		}
-
-		.about[aria-current='page'] {
-			background: var(--accent-soft);
-			border-color: var(--accent-soft-border);
-		}
-
-		.count {
-			top: 2px;
-			right: 2px;
-			border-color: var(--bg-elevated);
-		}
-
-		.compose {
-			width: 44px;
+		/*
+		 * The ⓘ, writing a post and the bell keep a button's box, so they read
+		 * as things to press. Your disc is pressed as a face is, and needs no box.
+		 */
+		.tools > .about,
+		.tools > .compose,
+		.tools > .bell {
+			width: var(--key);
+			min-height: var(--key);
 			padding: 0;
-			background: none;
-			border-color: transparent;
+		}
+
+		/*
+		 * Each box is pressed over more than is drawn: taller, to near the
+		 * dock's edges, and out to halfway across the gap on either side, so
+		 * that the boxes meet and there is nowhere between them that misses.
+		 */
+		.mark,
+		.up,
+		.place,
+		.tools > .about,
+		.tools > .compose,
+		.tools > .bell {
+			position: relative;
+		}
+
+		.mark::after,
+		.tools > .about::after,
+		.tools > .compose::after,
+		.tools > .bell::after,
+		.who[data-out]::after {
+			content: '';
+			position: absolute;
+			inset: calc((var(--key) - 46px) / 2) calc(var(--key-gap) / -2);
+		}
+
+		/* Signed out, Sign in is as tall as the boxes beside it, and pressed over as much. */
+		.tools > .who[data-out] {
+			position: relative;
+			min-height: var(--key);
+			padding: 0 12px;
+		}
+
+		/* The two halves of the way meet each other already, so they reach only up and down. */
+		.up::after,
+		.place::after {
+			content: '';
+			position: absolute;
+			inset: -7px 0;
+		}
+
+		/* The tab sits on the box's corner, ringed in the dock's colour, as it does on the bell in a wide window. */
+		.count {
+			top: -5px;
+			right: -5px;
+			border-color: var(--bg-elevated);
 		}
 
 		.compose-name {
@@ -1580,11 +2064,19 @@
 			white-space: nowrap;
 		}
 
+		/* As wide as your disc, and pressed out to halfway across the gap before it, as the boxes are. */
 		.who:has(:global(.disc)) {
-			width: 44px;
+			position: relative;
+			width: 32px;
 			padding: 0;
 			background: none;
 			border-color: transparent;
+		}
+
+		.who:has(:global(.disc))::after {
+			content: '';
+			position: absolute;
+			inset: 0 0 0 calc(var(--key-gap) / -2);
 		}
 
 		.who :global(.disc) {
@@ -1653,6 +2145,22 @@
 			justify-content: space-between;
 			gap: 8px;
 			padding: 8px 16px 0;
+		}
+
+		/* The dock has no room for the way back: here it is the foot of the list of places, over the dock. */
+		.back {
+			display: none;
+		}
+
+		.go-back {
+			order: 1;
+			padding: 6px 8px 0;
+			border-top: var(--edge) solid var(--border-subtle);
+			border-bottom: 0;
+		}
+
+		.go-back .dest {
+			min-height: 56px;
 		}
 
 		.dest {

@@ -41,6 +41,12 @@ describe('placeFor', () => {
 			name: 'Settings',
 			up: { href: '/', label: HOME_NAME }
 		});
+		expect(placeFor('/backroom').name).toBe('Back room');
+		expect(placeFor('/settings/shortcuts')).toEqual({
+			room: null,
+			name: 'Keyboard shortcuts',
+			up: { href: '/settings', label: 'Settings' }
+		});
 		expect(placeFor('/oauth/callback').up?.href).toBe('/');
 	});
 
@@ -61,6 +67,11 @@ describe('placeFor', () => {
 			label: 'Everyone'
 		});
 		expect(placeFor('/map/crossings').up).toEqual({ href: '/map', label: 'The map' });
+		expect(placeFor('/rainshare', '?ask=did:plc:abc/3k2').up).toEqual({
+			href: '/rainshare',
+			label: 'Everything asked'
+		});
+		expect(placeFor('/rainshare', '?suggest').up).toEqual({ href: '/', label: 'Home' });
 		expect(placeFor('/map').up).toEqual({ href: '/', label: 'Home' });
 	});
 

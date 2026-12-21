@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { rotation, dayOf } from '#lib/data/prompts.ts';
+import { MAIN } from '#lib/talk/channels.ts';
 import type { Db } from '#lib/data/types.ts';
 import { groupNotes } from '#lib/notifications/group.ts';
 import {
@@ -38,9 +39,9 @@ function rooms(): Db {
 	return {
 		v: 1,
 		messages: [
-			{ id: `${ADA.id}/m1`, by: ADA, text: 'hello', at: NOW - 3 * H },
-			{ id: `${BO.id}/m2`, by: BO, text: 'hi', at: NOW - 2 * H },
-			{ id: `${ME}/m3`, by: YOU, text: 'hey', at: NOW - H }
+			{ id: `${ADA.id}/m1`, by: ADA, text: 'hello', at: NOW - 3 * H, channel: MAIN },
+			{ id: `${BO.id}/m2`, by: BO, text: 'hi', at: NOW - 2 * H, channel: MAIN },
+			{ id: `${ME}/m3`, by: YOU, text: 'hey', at: NOW - H, channel: MAIN }
 		],
 		threads: [
 			{ id: `${ADA.id}/t1`, title: 'Ada’s', body: 'a', by: ADA, at: NOW - 5 * H },
@@ -105,7 +106,13 @@ function rooms(): Db {
 		],
 		answers: [
 			{ id: `${ADA.id}/a1`, prompt: 'p1', text: 'a', by: ADA, at: NOW - H },
-			{ id: `${BO.id}/a2`, prompt: 'p1', text: 'b', by: BO, at: NOW - H }
+			{ id: `${BO.id}/a2`, prompt: 'p1', text: 'b', by: BO, at: NOW - H },
+			{ id: `${ME}/a3`, prompt: 'p1', text: 'c', by: YOU, at: NOW - H }
+		],
+		answerReplies: [
+			// Bo replies under my answer, and Ada under Bo's.
+			{ id: `${BO.id}/ar1`, answer: `${ME}/a3`, body: 'nice', by: BO, at: NOW - H / 2 },
+			{ id: `${ADA.id}/ar2`, answer: `${BO.id}/a2`, body: 'same', by: ADA, at: NOW - H / 2 }
 		],
 		questions: [
 			{ id: `${ADA.id}/q1`, text: 'First?', by: ADA, at: NOW - 30 * 24 * H },
@@ -149,6 +156,10 @@ function rooms(): Db {
 		],
 		notes: [
 			{ id: `${BO.id}/n1`, by: BO, text: 'note', x: 0, y: 0, color: 'data-1', at: NOW, moved: NOW }
+		],
+		reactions: [
+			{ id: `${ADA.id}/v1`, on: 'message', subject: `${ME}/m3`, emoji: '👍', by: ADA.id, at: NOW },
+			{ id: `${BO.id}/v2`, on: 'message', subject: `${ME}/m3`, emoji: '👍', by: BO.id, at: NOW }
 		]
 	};
 }
@@ -406,6 +417,35 @@ describe('screen', () => {
 			expect(namedIn(db)).toContain(ADA.id);
 			expect(namedIn(db)).not.toContain(BO.id);
 		}
+	});
+
+	it('leaves a stub of a reply under an answer, and takes the replies under their answer with it', () => {
+		const db = screen(rooms(), blocked);
+		expect(db.answerReplies).toEqual([
+			{
+				id: `${BO.id}/ar1`,
+				answer: `${ME}/a3`,
+				body: '',
+				by: { id: BO.id, name: '' },
+				at: NOW - H / 2,
+				veil: 'block'
+			}
+		]);
+		expect(screen(rooms(), muted).answerReplies).toEqual([
+			{ ...rooms().answerReplies[0], veil: 'mute' }
+		]);
+		expect(screen(rooms(), waiting).answerReplies).toEqual([]);
+	});
+
+	it('still counts their reactions, marked so they are never named', () => {
+		for (const sight of [blocked, muted]) {
+			const db = screen(rooms(), sight);
+			expect(db.reactions.map((r) => [r.by, r.veil])).toEqual([
+				[ADA.id, undefined],
+				[BO.id, sight(BO.id)]
+			]);
+		}
+		expect(screen(rooms(), waiting).reactions.map((r) => r.by)).toEqual([ADA.id]);
 	});
 
 	it('keeps their question in the rotation, without their name', () => {

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { access } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { nameOf } from '#lib/atproto/names.svelte.ts';
@@ -8,26 +9,43 @@
 	import { isClient } from '#lib/clients/clients.ts';
 	import { declaration } from '#lib/clients/declaration.svelte.ts';
 	import { declares, describeEntry, splits } from '#lib/clients/declaration.ts';
+	import Kbd from '#lib/keys/Kbd.svelte';
+	import { keys } from '#lib/keys/keys.svelte.ts';
+	import { STATUS_MAX } from '#lib/data/status.ts';
 	import { CORNER_MODES, corner } from '#lib/floor/corner.svelte.ts';
 	import PresenceChoice from '#lib/settings/PresenceChoice.svelte';
 	import { settings } from '#lib/settings/settings.svelte.ts';
+	import StatusChoice from '#lib/settings/StatusChoice.svelte';
 	import { SITE_NAME } from '#lib/site.ts';
+	import { guide } from '#lib/tour/guide.svelte.ts';
+	import { isOut } from '#lib/tour/steps.ts';
+	import TourBar from '#lib/tour/TourBar.svelte';
+	import { tour } from '#lib/tour/tour.svelte.ts';
 	import Appearance from '#lib/ui/Appearance.svelte';
 	import { thumb } from '#lib/ui/motion.ts';
 
 	/**
-	 * Everything a person can choose on the site, in one place: whether other
-	 * members see where they are, whether people they mute on Bluesky are
-	 * hidden from them, the minimap in the corner, how the site looks, and
-	 * where Bluesky links open. And where all of that is kept: in
+	 * Everything a person can choose on the site, in one place: their status,
+	 * whether other members see where they are, whether people they mute on
+	 * Bluesky are hidden from them, the minimap in the corner, whether the
+	 * tour is out, how the site looks, where Bluesky links open, and the
+	 * keyboard shortcuts (on a page of their own,
+	 * src/routes/settings/shortcuts). And where all of that is kept: in
 	 * this browser, and, once they sign in, in a private space in their own
 	 * account, so that every device they sign in on shares it
-	 * (src/lib/settings). The minimap is the exception, and stays in the
-	 * browser (src/lib/floor/corner.svelte.ts).
+	 * (src/lib/settings). The minimap and the shortcuts are the exceptions, and
+	 * stay in the browser (src/lib/floor/corner.svelte.ts, src/lib/keys).
 	 */
 
 	const now = $derived(access());
 	const member = $derived(now.kind === 'member');
+
+	/** How many shortcuts have keys other than the site's own. */
+	const rebound = $derived(Object.keys(keys.prefs.bound).length);
+
+	/** Whether the tour is out, and how far round it they are. */
+	const tourOut = $derived(isOut(tour.record));
+	const tourAt = $derived(guide.progress);
 
 	/** An app picked here that their declaration doesn't name yet: what Publish would publish. */
 	const toPublish = $derived(
@@ -71,11 +89,33 @@
 		</p>
 	</section>
 
+	<section class="card" aria-labelledby="status-title">
+		<h2 id="status-title">Your status</h2>
+		{#if member}
+			<div class="presence">
+				<StatusChoice named={false} />
+			</div>
+			<p>
+				An emoji and a few words, up to {STATUS_MAX} characters, that other members see beside your name
+				and your disc while you have the site open. Set it for a while or until you clear it. It is kept
+				in your account, so every device you sign in on shows the same one.
+			</p>
+			<p class="small muted">
+				It travels with where you are, so while you hide where you are, nobody sees it.
+			</p>
+		{:else}
+			<p>
+				Members can show an emoji and a few words beside their name while they’re around. Once
+				you’re a member, this is where you set yours.
+			</p>
+		{/if}
+	</section>
+
 	<section class="card" aria-labelledby="presence-title">
 		<h2 id="presence-title">Who sees where you are</h2>
 		{#if member}
 			<div class="presence">
-				<PresenceChoice />
+				<PresenceChoice status={false} />
 			</div>
 			{#if !settings.known}
 				<!-- The choice itself says it is still reading. -->
@@ -117,7 +157,7 @@
 			</p>
 
 			<h3 class="sub" id="mutes-title">People you mute on Bluesky</h3>
-			<div class="pair switch" role="group" aria-labelledby="mutes-title" {@attach thumb}>
+			<div class="modes switch" data-two role="group" aria-labelledby="mutes-title" {@attach thumb}>
 				<button
 					class="btn"
 					data-size="small"
@@ -228,11 +268,77 @@
 				name of where you are in the dock opens, and on Home in the list of who is around.
 			</p>
 		</section>
+
+		<section class="card" aria-labelledby="tour-title">
+			<h2 id="tour-title">Tour</h2>
+			<p>
+				A way round the site: it suggests a room to go into next and a few things to try, and ticks
+				each off as you do it. While it’s out it has a button beside the name of where you are (on a
+				phone, it heads the list of places), and Home ticks off the rooms you’ve been into.
+			</p>
+			<div class="tour-progress">
+				<TourBar rooms={tourAt.rooms} />
+				<p class="small mono">
+					{tourAt.seen} of {tourAt.rooms.length} rooms, {tourAt.done} of {tourAt.tasks.length} things
+					tried
+				</p>
+			</div>
+			<div class="modes switch" data-two role="group" aria-label="The tour" {@attach thumb}>
+				<button
+					class="btn"
+					data-size="small"
+					type="button"
+					aria-pressed={tourOut}
+					onclick={() => tour.bringBack()}
+				>
+					Out
+				</button>
+				<button
+					class="btn"
+					data-size="small"
+					type="button"
+					aria-pressed={!tourOut}
+					onclick={() => tour.putAway()}
+				>
+					Put away
+				</button>
+			</div>
+			<p class="small muted">
+				How far you’ve got, and whether it’s out, are kept in your account with these settings, so
+				every device you sign in on agrees.
+			</p>
+		</section>
 	{/if}
 
 	<section class="card" aria-labelledby="look-title">
 		<h2 id="look-title">Appearance</h2>
 		<Appearance />
+	</section>
+
+	<section class="card" aria-labelledby="keys-title">
+		<h2 id="keys-title">Keyboard shortcuts</h2>
+		<p>
+			{#if keys.prefs.mode === 'off'}
+				Off in this browser.
+			{:else}
+				{keys.prefs.mode === 'held'
+					? `Only those held with ${keys.platform === 'mac' ? '⌘' : 'Ctrl'} are on.`
+					: 'On.'}
+				Press <Kbd binding="?" /> anywhere for the list of them, and G then a letter to go to a room.
+			{/if}
+			{#if rebound}
+				You’ve changed the keys for {rebound === 1 ? 'one of them' : `${rebound} of them`}.
+			{/if}
+		</p>
+		<div class="row">
+			<a class="btn" data-size="small" href={resolve('/settings/shortcuts')}>
+				See and change shortcuts
+			</a>
+		</div>
+		<p class="small muted">
+			Kept in this browser only, since which keys come easily depends on the keyboard in front of
+			you.
+		</p>
 	</section>
 
 	<section class="card" aria-labelledby="links-title">
@@ -377,8 +483,9 @@
 			</p>
 			<p class="small muted">
 				Only you, and apps you let in, can read that space. Your host keeps it as it keeps the rest
-				of your account: private, but not encrypted. Choices you haven’t made aren’t written down,
-				and nothing is written until you change something.
+				of your account: private, but not encrypted. Choices you haven’t made aren’t written down.
+				The same space also keeps how far you’ve read your notifications and when you last looked in
+				each room, so your devices agree on what’s new.
 			</p>
 		{:else if settings.sync === 'denied'}
 			<p>
@@ -453,15 +560,14 @@
 		max-width: 360px;
 	}
 
-	.modes,
-	.pair {
+	.modes {
 		display: grid;
 		grid-template-columns: repeat(3, 1fr);
 		gap: 4px;
 		max-width: 360px;
 	}
 
-	.pair {
+	.modes[data-two] {
 		grid-template-columns: repeat(2, 1fr);
 		max-width: 240px;
 	}
@@ -484,6 +590,16 @@
 
 	.hidden-now dd {
 		margin: 0;
+	}
+
+	.tour-progress {
+		display: grid;
+		gap: 6px;
+		max-width: 360px;
+	}
+
+	.tour-progress p {
+		color: var(--text-secondary);
 	}
 
 	.row {

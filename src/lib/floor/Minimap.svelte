@@ -2,14 +2,17 @@
 	import { resolve } from '$app/paths';
 	import { nameOf, type Person, type Place } from '#lib/data/presence.svelte.ts';
 	import { inkColor } from '#lib/data/text.ts';
+	import { news } from '#lib/news/news.svelte.ts';
+	import { newWords, shownCount } from '#lib/news/news.ts';
 	import { FLOOR, ROOMS, roomById, type Room } from '#lib/rooms.ts';
 	import { HOME_PATH } from '#lib/ui/HomeIcon.svelte';
-	import { DOT, names, placeAll, VIEW } from './minimap.ts';
+	import { DOT, freshTag, LABEL, mapName, names, placeAll, VIEW } from './minimap.ts';
 	import { pathOf, seek } from './seek.svelte.ts';
 
 	/**
 	 * Home's floor drawn small: every room in its ink where it stands on Home,
-	 * the square in the middle for Home itself, and a dot for everyone who is
+	 * with its name written small along its top (the inks alone repeat), the
+	 * square in the middle for Home itself, and a dot for everyone who is
 	 * around, in the colour of their disc. The room this tab is in has its edge
 	 * in its own ink, and your dot is ringed (dashed, when you have hidden
 	 * where you are). Someone who goes to another room glides there.
@@ -24,6 +27,10 @@
 	 * reach (MinimapCorner.svelte, src/lib/ui/Overview.svelte). That list can
 	 * point someone out on the map (`lit`). The rooms and the middle are links
 	 * of their own, each saying who is in it.
+	 *
+	 * A room with something new in it since the member last looked carries
+	 * how many on its top edge, as its tile on Home does (src/lib/news). The
+	 * room this tab is in does not: it is being looked at.
 	 */
 	let {
 		people,
@@ -59,10 +66,14 @@
 		return names(list.some((p) => p.you) ? [...others, 'you'] : others);
 	}
 
+	/** How many new things a room holds, for a room other than this tab's. */
+	const freshIn = (room: Room) => (room.id === here ? 0 : (news.byRoom[room.id] ?? 0));
+
 	function roomLabel(room: Room): string {
 		const there = peopleIn(room.id);
 		const inside = there.length ? `${there.length} ${room.doing}: ${who(there)}` : 'nobody here';
-		return `${room.name}, ${inside}${room.id === here ? '. You are here' : ''}`;
+		const fresh = freshIn(room);
+		return `${room.name}, ${fresh ? `${newWords(fresh)}, ` : ''}${inside}${room.id === here ? '. You are here' : ''}`;
 	}
 
 	const between = $derived(peopleIn('floor'));
@@ -71,35 +82,39 @@
 	);
 
 	/** The line under the map. */
-	const caption = $derived.by((): { swatch?: string; title: string; line: string } => {
-		if (pointed && 'room' in pointed) {
-			const there = peopleIn(pointed.room.id);
+	const caption = $derived.by(
+		(): { swatch?: string; on?: string; title: string; line: string; fresh?: number } => {
+			if (pointed && 'room' in pointed) {
+				const there = peopleIn(pointed.room.id);
+				return {
+					swatch: pointed.room.color,
+					on: pointed.room.on,
+					title: pointed.room.name,
+					line: there.length ? who(there) : 'nobody here',
+					fresh: freshIn(pointed.room)
+				};
+			}
+			if (pointed && 'home' in pointed) {
+				return {
+					title: 'Home',
+					line: between.length ? `${who(between)} between rooms` : 'nobody between rooms'
+				};
+			}
+			const person = pointed?.person ?? (lit ? people.find((p) => p.key === lit) : undefined);
+			if (person) {
+				return {
+					swatch: roomById(person.place)?.color,
+					title: nameOf(person),
+					line: whereIs(person.place)
+				};
+			}
 			return {
-				swatch: pointed.room.color,
-				title: pointed.room.name,
-				line: there.length ? who(there) : 'nobody here'
+				swatch: roomById(here)?.color,
+				title: 'You',
+				line: `${whereIs(here)}${me?.hidden ? ', hidden from others' : ''}`
 			};
 		}
-		if (pointed && 'home' in pointed) {
-			return {
-				title: 'Home',
-				line: between.length ? `${who(between)} between rooms` : 'nobody between rooms'
-			};
-		}
-		const person = pointed?.person ?? (lit ? people.find((p) => p.key === lit) : undefined);
-		if (person) {
-			return {
-				swatch: roomById(person.place)?.color,
-				title: nameOf(person),
-				line: whereIs(person.place)
-			};
-		}
-		return {
-			swatch: roomById(here)?.color,
-			title: 'You',
-			line: `${whereIs(here)}${me?.hidden ? ', hidden from others' : ''}`
-		};
-	});
+	);
 
 	/** Point at something while the pointer is over it or it has the focus, and stop when it leaves. */
 	const point = (what: Pointed) => ({
@@ -147,10 +162,13 @@
 		</a>
 
 		{#each ROOMS as room (room.id)}
+			{const fresh = $derived(freshIn(room))}
+			{const tag = $derived(fresh ? freshTag(room.cells, shownCount(fresh)) : null)}
 			<a
 				class="room"
 				href={resolve(room.path)}
 				style:--room={room.color}
+				style:--on-room={room.on}
 				data-here={room.id === here || undefined}
 				aria-current={room.id === here ? 'location' : undefined}
 				aria-label={roomLabel(room)}
@@ -164,6 +182,31 @@
 					height={room.cells.h}
 					rx="0.3"
 				/>
+				<!-- Its own box, so a name that runs on (in a stand-in font, say) is cut short of the edge. -->
+				<svg
+					x={room.cells.x}
+					y={room.cells.y}
+					width={room.cells.w - LABEL.end}
+					height={room.cells.h}
+					aria-hidden="true"
+				>
+					<text
+						class="name"
+						x={LABEL.inset}
+						y={LABEL.inset + LABEL.size / 2}
+						font-size={LABEL.size}
+					>
+						{mapName(room)}
+					</text>
+				</svg>
+				{#if tag}
+					<g class="fresh" aria-hidden="true">
+						<rect class="pill" x={tag.x} y={tag.y} width={tag.w} height={tag.h} rx={tag.h / 2} />
+						<text x={tag.x + tag.w / 2} y={tag.y + tag.h / 2} font-size={tag.size}>
+							{shownCount(fresh)}
+						</text>
+					</g>
+				{/if}
 			</a>
 		{/each}
 
@@ -209,6 +252,11 @@
 	<figcaption class="caption" aria-hidden="true">
 		{#if caption.swatch}<i class="swatch" style:--room={caption.swatch}></i>{/if}
 		<span class="title">{caption.title}</span>
+		{#if caption.fresh}
+			<span class="new mono" style:--room={caption.swatch} style:--on-room={caption.on}>
+				{shownCount(caption.fresh)} new
+			</span>
+		{/if}
 		<span class="line">{caption.line}</span>
 	</figcaption>
 </figure>
@@ -260,6 +308,47 @@
 		fill: color-mix(in srgb, var(--room) calc(var(--tile-mix) + 22%), var(--bg-elevated));
 		stroke: var(--room);
 		stroke-width: 2px;
+	}
+
+	/* The name, in the room's ink leant toward the text's, as rooms are named on Home. */
+	.name {
+		font-family: var(--font-sans);
+		font-variation-settings: var(--sans-axes);
+		font-weight: 700;
+		dominant-baseline: central;
+		fill: color-mix(in srgb, var(--room) var(--name-mix), var(--text-primary));
+		pointer-events: none;
+		user-select: none;
+	}
+
+	/* What is new: a count on the room's top edge, in its ink, as on Home's tiles. */
+	.fresh {
+		pointer-events: none;
+		transform-box: fill-box;
+		transform-origin: center;
+		transition: scale var(--motion-quick) var(--ease-soft);
+	}
+
+	@starting-style {
+		.fresh {
+			scale: 0.4;
+		}
+	}
+
+	.room .fresh .pill {
+		fill: var(--room);
+		stroke: var(--bg-elevated);
+		stroke-width: 2px;
+	}
+
+	.fresh text {
+		font-family: var(--font-mono);
+		font-variation-settings: var(--mono-axes);
+		font-weight: 700;
+		text-anchor: middle;
+		dominant-baseline: central;
+		fill: var(--on-room);
+		user-select: none;
 	}
 
 	.home rect {
@@ -386,6 +475,17 @@
 	.title {
 		flex: none;
 		font-weight: 700;
+	}
+
+	.new {
+		flex: none;
+		padding: 0 5px;
+		font-size: calc(0.74rem * var(--mono-scale));
+		font-weight: 700;
+		line-height: 1.5;
+		color: var(--on-room);
+		background: var(--room);
+		border-radius: 999px;
 	}
 
 	.line {

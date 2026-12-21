@@ -1,0 +1,247 @@
+import { describe, expect, it } from 'vitest';
+import { anchorOf } from '#lib/forum/tree.ts';
+import { COLLECTIONS, GROUP, MEMBERS_SPACE, META_SPACE, ROOMS_SPACE } from './config.ts';
+import type { Standing } from './group.svelte.ts';
+import {
+	aboutOf,
+	eventLine,
+	gistOf,
+	hiddenOf,
+	moderates,
+	NO_POWERS,
+	powersOf,
+	readHistory,
+	readSubjects,
+	reasonName
+} from './moderation.ts';
+import { check, idOf, make, uriOf, type Label, type Rec } from './records.ts';
+
+const ADA = 'did:plc:ada';
+const BO = 'did:plc:bo';
+const NOW = Date.parse('2026-12-20T12:00:00.000Z');
+const iso = (ms: number) => new Date(ms).toISOString();
+const DEFS = 'org.atgrp.mod.defs';
+
+const standing = (over: Partial<Standing> = {}): Standing => ({
+	member: true,
+	confirmed: true,
+	roles: ['member'],
+	actions: [],
+	labelSpaces: [],
+	request: null,
+	...over
+});
+
+function rec(repo: string, write: ReturnType<(typeof make)[keyof typeof make]>): Rec {
+	if (!write) throw new Error('the record did not fit its lexicon');
+	return { repo, collection: write.collection, rkey: write.rkey, value: write.record };
+}
+
+describe('powersOf', () => {
+	it('gives a plain member, and anyone not in the group, nothing to do for it', () => {
+		expect(powersOf(null)).toEqual(NO_POWERS);
+		expect(powersOf(standing())).toEqual(NO_POWERS);
+		expect(powersOf(standing({ member: false, actions: ['label', 'eject'] }))).toEqual(NO_POWERS);
+		expect(moderates(NO_POWERS)).toBe(false);
+	});
+
+	it('lets an admin who may label in the rooms hide there, and do the rest', () => {
+		const admin = standing({
+			roles: ['admin', 'member'],
+			actions: ['admit', 'eject', 'label', 'mod.read', 'mod.resolve', 'role.assign'],
+			labelSpaces: [META_SPACE, MEMBERS_SPACE, ROOMS_SPACE]
+		});
+		expect(powersOf(admin)).toEqual({ hide: true, read: true, resolve: true, eject: true });
+	});
+
+	it('does not let a moderator hide in the rooms when the host lists only other spaces', () => {
+		// Atmosphere Groups' moderation set covers labels in the meta and members spaces only.
+		const moderator = standing({
+			roles: ['moderator', 'member'],
+			actions: ['eject', 'mod.read', 'mod.resolve'],
+			labelSpaces: [META_SPACE, MEMBERS_SPACE]
+		});
+		const powers = powersOf(moderator);
+		expect(powers).toEqual({ hide: false, read: true, resolve: true, eject: true });
+		expect(moderates(powers)).toBe(true);
+	});
+
+	it('reads the label action as the rooms where the host names no spaces', () => {
+		expect(powersOf(standing({ actions: ['label'] })).hide).toBe(true);
+	});
+});
+
+describe('the queue', () => {
+	it('reads subjects, and leaves out what does not fit', () => {
+		const uri = uriOf(BO, COLLECTIONS.message, '3abc');
+		const { subjects, cursor } = readSubjects({
+			cursor: 'next',
+			subjects: [
+				{
+					subject: uri,
+					status: 'open',
+					reportCount: 2,
+					tags: ['spam', 'NOT OK', 3],
+					createdAt: iso(NOW - 1000),
+					updatedAt: iso(NOW)
+				},
+				{ subject: BO, status: 'resolved', createdAt: iso(NOW), updatedAt: iso(NOW) },
+				{ subject: uri, status: 'pending', createdAt: iso(NOW), updatedAt: iso(NOW) },
+				{ subject: uri, status: 'open', createdAt: 'yesterday', updatedAt: iso(NOW) },
+				'nonsense'
+			]
+		});
+		expect(cursor).toBe('next');
+		expect(subjects).toEqual([
+			{
+				subject: uri,
+				status: 'open',
+				reports: 2,
+				tags: ['spam'],
+				created: NOW - 1000,
+				updated: NOW
+			},
+			{ subject: BO, status: 'resolved', reports: 0, tags: [], created: NOW, updated: NOW }
+		]);
+		expect(readSubjects(null)).toEqual({ subjects: [] });
+	});
+
+	it('reads a history, and says each thing done in a line', () => {
+		const event = (id: string, body: unknown, by?: string) => ({
+			eventId: id,
+			createdAt: iso(NOW),
+			subject: BO,
+			event: body,
+			...(by ? { createdBy: by } : {})
+		});
+		const { events } = readHistory({
+			events: [
+				event(
+					'1',
+					{ $type: `${DEFS}#reportEvent`, reasonType: `${DEFS}#reasonSpam`, reason: 'ads' },
+					ADA
+				),
+				event('2', { $type: `${DEFS}#labelEvent`, uri: 'at://x', val: '!hide' }, 'not a did'),
+				event('3', { $type: `${DEFS}#labelEvent`, uri: 'at://x', val: '!hide', deleted: true }),
+				event('4', { $type: `${DEFS}#statusEvent`, status: 'resolved', note: 'done' }),
+				event('5', { $type: `${DEFS}#tagEvent`, add: ['spam'], remove: [] }),
+				event('6', { $type: `${DEFS}#ejectEvent` }),
+				event('7', { $type: 'something.new' }),
+				{ eventId: '8', createdAt: 'never', event: {} }
+			]
+		});
+		expect(events.map((e) => e.id)).toEqual(['1', '2', '3', '4', '5', '6', '7']);
+		expect(events[0]).toEqual({
+			id: '1',
+			at: NOW,
+			by: ADA,
+			what: { kind: 'report', reason: `${DEFS}#reasonSpam`, text: 'ads' }
+		});
+		expect(events[1].by).toBeUndefined();
+		expect(events.map((e) => eventLine(e.what))).toEqual([
+			'Reported: spam',
+			'Hidden',
+			'Shown again',
+			'Resolved, with a note',
+			'Tagged spam',
+			'Put out of the group',
+			'Something the site doesn’t know how to say'
+		]);
+	});
+
+	it('says pinning and unpinning in a line', () => {
+		expect(eventLine({ kind: 'label', val: 'pin', deleted: false })).toBe('Pinned');
+		expect(eventLine({ kind: 'label', val: 'pin', deleted: true })).toBe('Unpinned');
+		expect(eventLine({ kind: 'label', val: 'spoiler', deleted: false })).toBe('Labelled spoiler');
+	});
+
+	it('names a reason the site does not know', () => {
+		expect(reasonName(`${DEFS}#reasonRude`)).toBe('Rude or hateful');
+		expect(reasonName('com.example#reasonNew')).toBe('Another reason');
+	});
+});
+
+describe('what a subject is', () => {
+	it('tells an account from a record in the rooms, and from anything else', () => {
+		expect(aboutOf(BO)).toEqual({ kind: 'account', did: BO });
+		const uri = uriOf(BO, COLLECTIONS.thread, '3abc');
+		expect(aboutOf(uri)).toEqual({
+			kind: 'room',
+			repo: BO,
+			collection: COLLECTIONS.thread,
+			rkey: '3abc',
+			id: idOf(BO, '3abc')
+		});
+		expect(aboutOf(`at://${BO}/app.bsky.feed.post/3abc`)).toEqual({ kind: 'elsewhere' });
+		expect(aboutOf(`at:space/${GROUP.did}/dev.rainshare.board/self/${BO}/x/1`)).toEqual({
+			kind: 'elsewhere'
+		});
+	});
+
+	it('says what a record is, what it says and where it is', () => {
+		const line = check(rec(BO, make.message('buy my coins', NOW)))!;
+		expect(gistOf(line)).toEqual({
+			what: 'A line in the chat',
+			says: 'buy my coins',
+			href: '/chat',
+			by: BO,
+			at: NOW
+		});
+		const inLab = check(rec(BO, make.message('in the lab', NOW, 'lab')))!;
+		expect(gistOf(inLab)).toMatchObject({
+			what: 'A line in the Lab chat',
+			href: '/chat?channel=lab'
+		});
+
+		const thread = rec(ADA, make.thread('Hello', 'First post', NOW));
+		const threadId = idOf(ADA, thread.rkey);
+		const reply = rec(BO, make.reply(threadId, 'a reply', NOW));
+		const gist = gistOf(check(reply)!);
+		expect(gist.what).toBe('A reply in the forum');
+		expect(gist.href).toBe(
+			`/forum?thread=${encodeURIComponent(threadId)}#${anchorOf(idOf(BO, reply.rkey))}`
+		);
+		expect(gistOf(check(thread)!).says).toBe('Hello. First post');
+
+		const poll = rec(ADA, make.poll('Lunch?', ['Yes', 'No'], 'voters', null, NOW));
+		const pollId = idOf(ADA, poll.rkey);
+		const comment = gistOf(check(rec(BO, make.comment(pollId, 'yes please', NOW)))!);
+		expect(comment.what).toBe('A comment on a poll');
+		expect(comment.href).toBe(`/polls?poll=${encodeURIComponent(pollId)}`);
+		const answerId = idOf(ADA, 'rabbit-hole');
+		const toAnswer = gistOf(check(rec(BO, make.answerReply(answerId, 'Which moss?', NOW)))!);
+		expect(toAnswer).toMatchObject({
+			what: 'A reply to an icebreaker answer',
+			says: 'Which moss?',
+			href: '/icebreakers'
+		});
+	});
+
+	it('cuts what a record says short', () => {
+		const long = check(rec(BO, make.message('word '.repeat(100), NOW)))!;
+		expect(gistOf(long, 40).says.length).toBeLessThanOrEqual(41);
+	});
+});
+
+describe('hiddenOf', () => {
+	it('lists what is hidden, latest first, with every label that hides it', () => {
+		const a = uriOf(BO, COLLECTIONS.message, '1');
+		const b = uriOf(BO, COLLECTIONS.message, '2');
+		const label = (rkey: string, uri: string, val: string, at: number): Label => ({
+			rkey,
+			uri,
+			val,
+			at
+		});
+		const hidden = hiddenOf([
+			label('k1', a, '!hide', NOW - 3000),
+			label('k2', b, '!hide', NOW - 2000),
+			label('k3', a, '!takedown', NOW - 1000),
+			label('k4', b, 'spoiler', NOW)
+		]);
+		expect(hidden.map((h) => [h.uri, h.labels.map((l) => l.rkey), h.at])).toEqual([
+			[a, ['k1', 'k3'], NOW - 1000],
+			[b, ['k2'], NOW - 2000]
+		]);
+	});
+});

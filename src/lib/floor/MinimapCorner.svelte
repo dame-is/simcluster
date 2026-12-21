@@ -2,9 +2,13 @@
 	import { page } from '$app/state';
 	import { access } from '#lib/atproto/access.svelte.ts';
 	import { presence } from '#lib/data/presence.svelte.ts';
-	import { rise } from '#lib/ui/motion.ts';
+	import { news } from '#lib/news/news.svelte.ts';
+	import { shownCount } from '#lib/news/news.ts';
+	import { talk } from '#lib/talk/channels.svelte.ts';
+	import { pop, rise } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
+	import ActiveNow from './ActiveNow.svelte';
 	import { corner } from './corner.svelte.ts';
 	import Faces from './Faces.svelte';
 	import Minimap from './Minimap.svelte';
@@ -18,7 +22,9 @@
 	 * Folded, it is a button like Home's who-is-around: how many are around.
 	 * Open, it is the map, and under it everyone else who is around as a
 	 * disc: pressing one goes to where they are, and pointing at one points
-	 * them out on the map. Whether it is open, folded or off is kept in this
+	 * them out on the map. At its foot, how many in the cluster are active on
+	 * Bluesky now, and the way to the Map (ActiveNow.svelte), read only while
+	 * it is open. Whether it is open, folded or off is kept in this
 	 * browser (corner.svelte.ts), and the Settings page and the overview can
 	 * turn it off and on again.
 	 *
@@ -26,6 +32,16 @@
 	 * not drawn at all. The map is at the head of the list of places that
 	 * the dock opens instead (src/lib/ui/Header.svelte), and on Home in the
 	 * list of who is around (Around.svelte).
+	 *
+	 * Until it is known who is around, it says it is still looking, as
+	 * Home's does, and does not say that nobody else is.
+	 *
+	 * Folded, it also says how many new things the other rooms hold since the
+	 * member last looked (src/lib/news), and open, the map shows which.
+	 *
+	 * While the chat over a room is open it stands in this corner
+	 * (src/lib/talk/ChannelPanel.svelte), and the minimap steps aside until
+	 * it is put away.
 	 */
 
 	/** Pages with the whole window and tools of their own in the corner. */
@@ -38,10 +54,18 @@
 		!display.phone &&
 			corner.mode !== 'off' &&
 			access().kind === 'member' &&
-			!OWN_CORNER.has(page.route.id ?? '')
+			!OWN_CORNER.has(page.route.id ?? '') &&
+			!talk.openOver(page.url.pathname)
 	);
 	/** Whoever a disc under the map is pointing out on it. */
 	let lit = $state<string | null>(null);
+	/** How many new things the rooms hold, but for the one this tab is in, which is being looked at. */
+	const fresh = $derived(
+		Object.entries(news.byRoom).reduce(
+			(sum, [room, count]) => (room === presence.place ? sum : sum + (count ?? 0)),
+			0
+		)
+	);
 </script>
 
 {#if shown}
@@ -49,8 +73,10 @@
 		{#if corner.mode === 'open'}
 			<section id="{uid}-map" class="card" aria-labelledby="{uid}-title" in:rise={{ y: 8 }}>
 				<header class="head">
-					<i class="live" aria-hidden="true"></i>
-					<h2 id="{uid}-title" class="title"><Roll value={people.length} /> around</h2>
+					<i class="live" data-looking={!presence.known || undefined} aria-hidden="true"></i>
+					<h2 id="{uid}-title" class="title">
+						{#if presence.known}<Roll value={people.length} /> around{:else}Looking around…{/if}
+					</h2>
 					<button
 						class="btn fold"
 						data-kind="quiet"
@@ -72,9 +98,13 @@
 
 				{#if others.length}
 					<Faces people={others} bind:lit />
-				{:else}
+				{:else if presence.known}
 					<p class="alone small muted">Nobody else is around right now.</p>
+				{:else}
+					<p class="alone small muted">Looking for who else is around…</p>
 				{/if}
+
+				<div class="cluster"><ActiveNow /></div>
 			</section>
 		{:else}
 			<button
@@ -84,8 +114,17 @@
 				aria-expanded="false"
 				onclick={() => corner.set('open')}
 			>
-				<i class="live" aria-hidden="true"></i>
-				<span><Roll value={people.length} /> around</span>
+				<i class="live" data-looking={!presence.known || undefined} aria-hidden="true"></i>
+				{#if presence.known}
+					<span><Roll value={people.length} /> around</span>
+				{:else}
+					<span>Looking around…</span>
+				{/if}
+				{#if fresh}
+					<span class="new mono" transition:pop>
+						<Roll value={shownCount(fresh)} /> new<span class="sr-only"> in the rooms</span>
+					</span>
+				{/if}
 				<span class="sr-only">. Show the map of who is where</span>
 				<svg class="chevron" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
 					<path d="m4 9.5 4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" />
@@ -129,6 +168,17 @@
 		gap: 7px;
 		min-height: 34px;
 		box-shadow: var(--shadow-tool);
+	}
+
+	/* How much is new in the rooms: set as a room's count is on Home, in the site's ink rather than a room's. */
+	.new {
+		padding: 1px 6px;
+		font-size: calc(0.74rem * var(--mono-scale));
+		font-weight: 700;
+		line-height: 1.4;
+		color: var(--bg-elevated);
+		background: var(--text-primary);
+		border-radius: 999px;
 	}
 
 	.chevron {
@@ -176,5 +226,12 @@
 
 	.alone {
 		margin: 0;
+	}
+
+	/* The cluster at large, set off from who is here, its dot under the heading's. */
+	.cluster {
+		margin: 0 -8px -6px;
+		padding-top: 6px;
+		border-top: var(--edge) solid var(--border-subtle);
 	}
 </style>

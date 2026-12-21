@@ -21,7 +21,9 @@
 		verified: 'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM5.6 8.1l1.7 1.7 3.1-3.5',
 		unverified: 'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM6 6l4 4M10 6l-4 4',
 		contact:
-			'M3 2.5h10v11H3zM8 8.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM5 12c.4-1.4 1.5-2.2 3-2.2s2.6.8 3 2.2'
+			'M3 2.5h10v11H3zM8 8.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM5 12c.4-1.4 1.5-2.2 3-2.2s2.6.8 3 2.2',
+		react:
+			'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM5.5 9.3c.6.9 1.5 1.4 2.5 1.4s1.9-.5 2.5-1.4M6 6.5v.5M10 6.5v.5'
 	};
 
 	/** Which mark a kind wears. */
@@ -34,7 +36,11 @@
 		'reply-to-you': 'reply',
 		comment: 'reply',
 		'also-comment': 'reply',
+		'answer-reply': 'reply',
+		'also-answer-reply': 'reply',
 		mention: 'mention',
+		summon: 'announcement',
+		reaction: 'react',
 		quote: 'quote',
 		votes: 'poll',
 		poll: 'poll',

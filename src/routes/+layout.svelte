@@ -3,24 +3,44 @@
 	import { onMount, untrack } from 'svelte';
 	import { onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
+	import { countVisits } from '#lib/analytics.ts';
 	import favicon from '#lib/assets/favicon.svg';
+	import { access, gate } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { wantFaces } from '#lib/atproto/faces.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
+	import { moderation } from '#lib/atproto/moderation.svelte.ts';
 	import { hidden } from '#lib/blocks/hidden.svelte.ts';
 	import { declaration } from '#lib/clients/declaration.svelte.ts';
+	import { clock } from '#lib/data/clock.svelte.ts';
 	import LinkPicker from '#lib/clients/LinkPicker.svelte';
+	import Peek from '#lib/directory/Peek.svelte';
 	import MinimapCorner from '#lib/floor/MinimapCorner.svelte';
+	import KeyHost from '#lib/keys/KeyHost.svelte';
 	import MiniPlayer from '#lib/listening/MiniPlayer.svelte';
+	import ModNote from '#lib/moderation/ModNote.svelte';
+	import ReportDialog from '#lib/moderation/ReportDialog.svelte';
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { rainshare } from '#lib/rainshare/rainshare.svelte.ts';
+	import { looked } from '#lib/news/looked.svelte.ts';
+	import { lookedUpTo } from '#lib/news/news.ts';
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
 	import { roomForPath } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
+	import ChannelPanel from '#lib/talk/ChannelPanel.svelte';
+	import { talk } from '#lib/talk/channels.svelte.ts';
+	import ReactionPicker from '#lib/talk/ReactionPicker.svelte';
+	import Summons from '#lib/talk/Summons.svelte';
+	import { guide } from '#lib/tour/guide.svelte.ts';
+	import { doneIn } from '#lib/tour/steps.ts';
+	import TourNote from '#lib/tour/TourNote.svelte';
+	import { tour } from '#lib/tour/tour.svelte.ts';
 	import Arrival from '#lib/ui/Arrival.svelte';
+	import { dismissOnly } from '#lib/ui/dismiss.ts';
 	import Header from '#lib/ui/Header.svelte';
 	import { dismissSplash } from '#lib/ui/splash.ts';
+	import { trail } from '#lib/ui/trail.svelte.ts';
 	import { travel } from '#lib/ui/travel.ts';
 	import type { LayoutProps } from './$types';
 
@@ -35,8 +55,17 @@
 		dismissSplash();
 	});
 
+	// Count this page and the ones after it, where the site was built on Vercel (src/lib/analytics.ts).
+	onMount(countVisits);
+
+	// A tap that puts away whatever is open over the page goes no further than that.
+	onMount(dismissOnly);
+
 	// Going from one page to another is shown as a move, where the browser can draw one.
 	onNavigate(travel);
+
+	// Where this tab has been, so that one press goes back to the last place (src/lib/ui/trail.svelte.ts).
+	trail.follow();
 
 	// Wherever this tab goes, say so: that is what presence is.
 	$effect(() => {
@@ -102,14 +131,25 @@
 		untrack(() => rainshare.keep(session, member));
 	});
 
-	// The shared rooms hear where this tab is, and look for news more often in the chat and at the whiteboard.
+	// The shared rooms hear where this tab is, and look for news more often wherever a channel
+	// is on the screen (the chat room, or the chat over a room) and at the whiteboard.
 	$effect(() => {
 		const shared = store.shared;
 		const place = presence.place;
+		const talking = talk.viewing !== null;
 		untrack(() => {
 			shared?.go(place);
-			shared?.quicken(place === 'chat' || place === 'whiteboard');
+			shared?.quicken(talking || place === 'chat' || place === 'whiteboard');
 		});
+	});
+
+	// And what the member says they are up to, which goes with where they are. Before whether
+	// they are shown, so the first time where they are is said, it is said with it. A status
+	// whose time is up turns null with the clock, and the rooms say so.
+	$effect(() => {
+		const shared = store.shared;
+		const status = settings.liveStatus;
+		untrack(() => shared?.setStatus(status));
 	});
 
 	// And whether the member lets others see where they are: nothing is said until that is known.
@@ -119,6 +159,87 @@
 		const shown = settings.known ? !settings.hidden : null;
 		untrack(() => {
 			if (shown !== null) shared?.show(shown);
+		});
+	});
+
+	// The tour (src/lib/tour/): a room whose page has opened for a member has
+	// been gone into. Before the room is marked looked at below, so a room gone
+	// into for the first time is still news to the tour; one looked in before
+	// there was a tour is ticked off without a word.
+	$effect(() => {
+		const room = roomForPath(page.url.pathname);
+		const did = account.did;
+		if (!room || !did || access().kind !== 'member' || gate(room).kind !== 'open') return;
+		untrack(() => tour.visit(room.id, did, guide.seen.has(room.id)));
+	});
+
+	// And what the rooms show the member has done is ticked off: without a word
+	// the first time they have been read through, since that was done before.
+	let doneFor: string | null = null;
+	$effect(() => {
+		const me = store.me?.id;
+		const db = store.db;
+		if (!me || !store.settled) return;
+		untrack(() => {
+			const quietly = doneFor !== me;
+			doneFor = me;
+			for (const task of doneIn(db, me)) tour.done(task, me, quietly);
+		});
+	});
+
+	// So is setting a status, which is kept in the member's settings.
+	let statusFor: string | null = null;
+	$effect(() => {
+		const did = account.did;
+		const set = settings.status !== null;
+		if (!did || settings.sync === 'reading' || access().kind !== 'member') return;
+		untrack(() => {
+			const quietly = statusFor !== did;
+			statusFor = did;
+			if (set) tour.done('status', did, quietly);
+		});
+	});
+
+	// The room this tab is in is being looked at while the tab is: what is in it
+	// now, and whatever comes into it while it is open, is no longer new. It is
+	// marked again as the clock ticks (src/lib/news/looked.svelte.ts, which the
+	// settings keep for whoever is signed in).
+	$effect(() => {
+		const room = roomForPath(page.url.pathname)?.id;
+		if (!room || !store.shared || !looked.visible) return;
+		const board = rainshare.space;
+		const asks = board?.status === 'live' ? board.asks : null;
+		const db = store.db;
+		void clock.now;
+		untrack(() => looked.mark(room, lookedUpTo(room, db, Date.now(), asks)));
+	});
+
+	// And once more on leaving the room, or putting the tab away, when the
+	// person's other devices are sent what has been looked at.
+	$effect(() => {
+		const room = roomForPath(page.url.pathname)?.id;
+		if (!room || !store.shared || !looked.visible) return;
+		return () =>
+			untrack(() => {
+				looked.mark(room, Date.now());
+				looked.flush();
+			});
+	});
+
+	// Back from signing in as the group to hide, pin or unpin something in the rooms: it is done once they are open.
+	$effect(() => {
+		void account.groupSession;
+		void store.shared?.status;
+		untrack(() => moderation.finishAsGroup());
+	});
+
+	// Whoever signs out, or stops acting as the group, leaves nothing of the group's queue behind.
+	$effect(() => {
+		const asGroup = account.groupSession;
+		const person = account.session;
+		untrack(() => {
+			if (!asGroup) moderation.forget();
+			if (!person) moderation.reporting = null;
 		});
 	});
 
@@ -134,13 +255,23 @@
 </svelte:head>
 
 <Header />
+<KeyHost />
 <main id="main" tabindex="-1">
 	{@render children()}
 </main>
 <Arrival />
 <LinkPicker />
+<Peek />
 <MiniPlayer />
 <MinimapCorner />
+<TourNote />
+{#if account.did}
+	<ReportDialog />
+	<ModNote />
+	<ReactionPicker />
+	<ChannelPanel />
+	<Summons />
+{/if}
 
 <style>
 	/*

@@ -5,13 +5,17 @@
 	import { hidden } from '#lib/blocks/hidden.svelte.ts';
 	import { sayVeiled } from '#lib/blocks/hidden.ts';
 	import Veiled from '#lib/blocks/Veiled.svelte';
+	import { COLLECTIONS } from '#lib/atproto/config.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { DURATIONS, isOpen, timeLeft } from '#lib/data/polls.ts';
 	import { POLL_OPTION, POLL_OPTIONS, POLL_QUESTION, store } from '#lib/data/store.svelte.ts';
 	import { count } from '#lib/data/text.ts';
 	import type { PollMethod, PollResults } from '#lib/data/types.ts';
+	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import PollCard from '#lib/polls/PollCard.svelte';
 	import { roomById } from '#lib/rooms.ts';
+	import PinIcon from '#lib/talk/PinIcon.svelte';
+	import { pinnedFirst, pinsOn } from '#lib/talk/pins.ts';
 	import BusyButton from '#lib/ui/BusyButton.svelte';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Compose, { bones as composeBones } from '#lib/ui/Compose.svelte';
@@ -25,9 +29,17 @@
 
 	const room = roomById('polls')!;
 
+	/*
+	 * What the group has pinned to the top of the polls (src/lib/talk/pins.ts),
+	 * by the poll's id. The latest pinned goes first, and a pin for a set time
+	 * comes down by itself.
+	 */
+	const pins = $derived(pinsOn(store.shared?.pins ?? [], 'poll'));
+
 	// The poll that is open is in the address, so a poll can be linked to.
 	const openId = $derived(page.url.searchParams.get('poll'));
 	const open = $derived(store.db.polls.find((poll) => poll.id === openId) ?? null);
+	const openPin = $derived(open ? (pins.get(open.id) ?? null) : null);
 	const comments = $derived(
 		open ? store.db.comments.filter((comment) => comment.poll === open.id) : []
 	);
@@ -44,18 +56,26 @@
 		return out;
 	});
 
-	// Newest first; or only those still taking votes.
+	// Whatever is pinned, then the newest first; or only those still taking votes.
 	let only = $state<'all' | 'open'>('all');
 	const polls = $derived(
-		store.db.polls
-			.filter((poll) => only === 'all' || isOpen(poll, clock.now))
-			.sort((a, b) => b.at - a.at)
+		pinnedFirst(
+			store.db.polls
+				.filter((poll) => only === 'all' || isOpen(poll, clock.now))
+				.sort((a, b) => b.at - a.at),
+			(poll) => poll.id,
+			pins
+		)
 	);
 
-	// Beside an open poll: the others, as far as a short list goes.
+	// Beside an open poll: the others, in the same order, as far as a short list goes.
 	const SHOWN = 6;
 	const others = $derived(
-		store.db.polls.filter((poll) => poll.id !== openId).sort((a, b) => b.at - a.at)
+		pinnedFirst(
+			store.db.polls.filter((poll) => poll.id !== openId).sort((a, b) => b.at - a.at),
+			(poll) => poll.id,
+			pins
+		)
 	);
 
 	/* ── Asking ── */
@@ -189,7 +209,7 @@
 		<div class="polls" data-view="poll">
 			<div class="column">
 				{#if open}
-					<PollCard poll={open} big />
+					<PollCard poll={open} big pin={openPin} />
 					{#if ownPoll}
 						<div class="small yours">
 							{#if confirming === open.id}
@@ -239,7 +259,14 @@
 									<Veiled veil={hid} what="comment" ids={[c.id]} />
 								{:else}
 									<div class="by">
-										<Disc author={c.by} size={26} /><Byline by={c.by} at={c.at} />
+										<Disc author={c.by} size={26} peek /><Byline by={c.by} at={c.at} />
+										<ModMenu
+											class="by-more"
+											collection={COLLECTIONS.reply}
+											id={c.id}
+											by={c.by}
+											what="this comment"
+										/>
 									</div>
 									<p class="text">{c.body}</p>
 								{/if}
@@ -297,11 +324,11 @@
 							{const hid = $derived(hidden.veilOf(poll))}
 							<li>
 								<a href={linkTo(poll.id)}>
-									{#if hid}
-										<span class="t" data-veiled>{sayVeiled(hid, 'poll')}</span>
-									{:else}
-										<span class="t">{poll.question}</span>
-									{/if}
+									<span class="t" data-veiled={hid || undefined}>
+										{#if pins.has(poll.id)}<PinIcon class="t-pin" size={13} /><span class="sr-only">
+												Pinned:
+											</span>{/if}{hid ? sayVeiled(hid, 'poll') : poll.question}
+									</span>
 									<span class="small muted">
 										{count(poll.votes.length, 'vote')} · {timeLeft(poll, clock.now)}
 									</span>
@@ -362,7 +389,12 @@
 					<!-- A new poll comes in at the top, and the rest part for it. -->
 					{#each polls as poll, i (poll.id)}
 						<li animate:moved={{ i }} in:fresh={{ parted: true }}>
-							<PollCard {poll} comments={talk.get(poll.id) ?? 0} href={linkTo(poll.id)} />
+							<PollCard
+								{poll}
+								comments={talk.get(poll.id) ?? 0}
+								href={linkTo(poll.id)}
+								pin={pins.get(poll.id) ?? null}
+							/>
 						</li>
 					{/each}
 				</ul>
@@ -572,6 +604,10 @@
 		gap: 10px;
 	}
 
+	.by :global(.by-more) {
+		margin-left: auto;
+	}
+
 	.aside {
 		margin: 0 2px;
 	}
@@ -746,10 +782,10 @@
 	/* Beside an open poll: where else to go. It stays in view down a long poll. */
 	.side {
 		position: sticky;
-		top: calc(var(--bar-h) + var(--cell) / 2);
+		top: calc(var(--room-top) + var(--cell) / 2);
 		display: grid;
 		gap: 12px;
-		max-height: calc(100dvh - var(--bar-h) - var(--cell));
+		max-height: calc(100dvh - var(--room-top) - var(--cell));
 		margin: -4px;
 		padding: 4px;
 		overflow-y: auto;
@@ -799,6 +835,12 @@
 		padding-block: 12px;
 		background: transparent;
 		border-style: dashed;
+	}
+
+	.others :global(.t-pin) {
+		margin-right: 5px;
+		color: var(--room);
+		vertical-align: -1px;
 	}
 
 	.side p a {
