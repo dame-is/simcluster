@@ -1,6 +1,7 @@
 /**
- * A forum thread's replies as a tree: each reply under the one it answers,
- * oldest first at every level, as a conversation is read.
+ * Replies as a tree: each reply under the one it answers, oldest first at
+ * every level, as a conversation is read. The forum's replies to a thread,
+ * and the replies under an icebreaker answer, are both laid out this way.
  *
  * Anyone in the rooms can write any record, so the tree does not trust what
  * a reply says it answers. A reply whose parent is gone (deleted, or taken
@@ -14,22 +15,28 @@
 
 import type { Reply } from '#lib/data/types.ts';
 
+/** What the tree needs of a reply: a forum reply and a reply to an answer both have it. */
+export type Branch = Pick<Reply, 'id' | 'parent' | 'body' | 'by' | 'at' | 'veil'>;
+
 export type TreeNode = {
 	/** The reply's id, or the id a gone reply had. */
 	id: string;
 	/** The reply, or null for one that is no longer there and has replies under it. */
-	reply: Reply | null;
+	reply: Branch | null;
 	children: TreeNode[];
 	/** How many replies are under it, at every depth, not counting stand-ins. */
 	under: number;
 };
 
-/** The replies of one thread as a tree. `replies` should be oldest first, as the rooms give them. */
-export function replyTree(replies: readonly Reply[]): TreeNode[] {
+/**
+ * The replies of one thread, or under one answer, as a tree. `replies`
+ * should be oldest first, as the rooms give them.
+ */
+export function replyTree(replies: readonly Branch[]): TreeNode[] {
 	const byId = new Map(replies.map((r) => [r.id, r] as const));
-	const kids = new Map<string, Reply[]>();
+	const kids = new Map<string, Branch[]>();
 	/** What sits at the top, in order: replies to the thread, and stand-ins, where their first reply came. */
-	const top: { id: string; reply: Reply | null }[] = [];
+	const top: { id: string; reply: Branch | null }[] = [];
 	const placed = new Set<string>();
 
 	for (const reply of replies) {
@@ -48,7 +55,7 @@ export function replyTree(replies: readonly Reply[]): TreeNode[] {
 	}
 
 	const seen = new Set<string>();
-	const build = (id: string, reply: Reply | null): TreeNode => {
+	const build = (id: string, reply: Branch | null): TreeNode => {
 		seen.add(id);
 		const children: TreeNode[] = [];
 		for (const child of kids.get(id) ?? []) {

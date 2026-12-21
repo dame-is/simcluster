@@ -62,12 +62,12 @@ About you, and counted on the bell:
 - upvotes on your Lab projects
 - reactions to your chat lines, threads, replies, icebreaker answers and replies to answers, one notification for each emoji ("Ada and Bo reacted 🎉 to your thread")
 - answers to your icebreaker questions, and the day your question comes up
-- replies to your icebreaker answers, and later replies under an answer you replied to
+- replies to your icebreaker answers, replies to your replies under an answer, and later replies under an answer you replied to
 - someone beating your best score in an arcade game
 - your handle in a room's chat, in a thread or a reply in the forum, or in a reply to an icebreaker answer ("mentioned you in the Forum chat", say, which opens that channel in the Chat room at the line)
 - someone calling you to a room's chat with @@ and your handle, which reads "called you to the Lab chat" (or "to the chat", for the Chat room's own) rather than "mentioned you"
 
-A forum reply that could be more than one of these counts as the one most about you: a mention, then a reply to your reply, then a reply in your thread. Each mention is a notification of its own, as in the chat. A notification about a reply opens the thread at that reply, opening whatever it is folded under. A reply to an icebreaker answer that mentions you counts as a mention, even under your own answer. A notification about an answer, or a reply to one, opens its question at that answer.
+A forum reply that could be more than one of these counts as the one most about you: a mention, then a reply to your reply, then a reply in your thread. Each mention is a notification of its own, as in the chat. A notification about a reply opens the thread at that reply, opening whatever it is folded under. A reply under an icebreaker answer is ranked the same way: a mention (even under your own answer), then a reply to your reply, then a reply to your answer. A notification about an answer opens its question at that answer, and one about a reply under an answer opens it at that reply, opening whatever it is folded under.
 
 From around the group, listed but not counted: new threads, new polls and new Lab projects by other people. A new thread that mentions you is about you instead.
 

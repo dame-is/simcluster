@@ -264,11 +264,16 @@ class Store {
 		return text ? (this.#live()?.answer(prompt, text) ?? null) : null;
 	}
 
-	/** Reply to an icebreaker answer that is here. */
-	replyToAnswer(answer: string, rawBody: string): string | null {
+	/** Reply to an icebreaker answer that is here, or (`parent`) to a reply under it. */
+	replyToAnswer(answer: string, rawBody: string, parent: string | null = null): string | null {
 		const body = cleanText(rawBody, ANSWER_REPLY);
 		if (!body || !this.db.answers.some((a) => a.id === answer)) return null;
-		return this.#live()?.replyToAnswer(answer, body) ?? null;
+		if (
+			parent !== null &&
+			!this.db.answerReplies.some((r) => r.id === parent && r.answer === answer)
+		)
+			return null;
+		return this.#live()?.replyToAnswer(answer, body, parent) ?? null;
 	}
 
 	/** Add a question to the rotation, unless the member already has QUESTIONS_WAITING waiting. */

@@ -14,7 +14,6 @@
  */
 
 import { completeMention, partialMention, type Partial } from '#lib/bluesky/richtext.ts';
-import { mentions } from '#lib/notifications/group.ts';
 
 /** Someone who can be mentioned: their DID, their handle, and the name they go by. */
 export type Mentionable = { did: string; handle: string; name: string };
@@ -129,18 +128,4 @@ export function complete(
 		typing.summon ? { ...typing, start: typing.start + 1 } : typing,
 		handle
 	);
-}
-
-/**
- * A draft for answering what `handle` wrote, in a list of replies that does
- * not nest: `@handle` and a space put in front, so the reply says who it
- * answers and they hear of it, unless the draft mentions them already. A
- * draft that is one mention and nothing else, as another Reply button left
- * it, gives way to this one.
- */
-export function addressed(draft: string, handle: string): string {
-	const mention = `@${handle} `;
-	if (/^\s*(@[^\s@]+\s*)?$/.test(draft)) return mention;
-	if (mentions(draft, handle)) return draft;
-	return mention + draft.trimStart();
 }
