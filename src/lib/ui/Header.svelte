@@ -98,8 +98,10 @@
 	 * is chosen (dockfold.svelte.ts, on the Settings page and in the
 	 * overview): a thumb that is typing, scrolling or swiping the browser
 	 * away lands on the foot of the screen too. Folded, the dock is the mark
-	 * alone in its left corner, waiting while anything is waited for as the
-	 * mark always does, with how many notifications are new on its corner.
+	 * alone in the bottom corner chosen for it, left or right, waiting while
+	 * anything is waited for as the mark always does, with how many
+	 * notifications are new on its corner. What stands over the foot of the
+	 * page comes down onto its row then (src/app.css, --dock-drop).
 	 * Pressed, the dock comes out of it whole, the page's tools and all, over
 	 * the page and without moving it. It goes back into the mark on the way
 	 * to another page, at a press anywhere but on it, once the page has been
@@ -379,6 +381,24 @@
 		};
 	});
 
+	/*
+	 * A dialog gives focus back to what opened it as it closes. When that was
+	 * in the dock, and the dock folded while the dialog was open (the
+	 * overview can fold it, or change its corner), it is out of reach, and
+	 * focus is left in the closed dialog, or on nothing: the mark takes it.
+	 * Only then: a dock that folds with no dialog open leaves focus be.
+	 */
+	$effect(() => {
+		if (!folded || !document.querySelector('dialog:modal')) return;
+		const closed = (event: Event) => {
+			const focus = document.activeElement;
+			const left = !focus || focus === document.body;
+			if (left || (event.target as Node).contains(focus)) markAlone?.focus({ preventScroll: true });
+		};
+		document.addEventListener('close', closed, { capture: true, once: true });
+		return () => document.removeEventListener('close', closed, true);
+	});
+
 	/** Where a place in the list of places has keys that go there, they are named beside it. */
 	const goKeys = (path: string) => goingTo(path)?.id;
 
@@ -410,6 +430,7 @@
 	<button
 		class="mark-alone"
 		type="button"
+		data-side={dockFold.side}
 		bind:this={markAlone}
 		inert={!folded}
 		aria-expanded="false"
@@ -432,6 +453,7 @@
 	class="dock"
 	id="site-dock"
 	data-fold={folding ? (folded ? 'folded' : 'out') : undefined}
+	data-side={folding ? dockFold.side : undefined}
 	inert={folded}
 	bind:this={dockBox}
 >
@@ -1996,8 +2018,8 @@
 		/*
 		 * Folded into the mark (dockfold.svelte.ts). The dock keeps its place
 		 * and its size, and what it is drawn as, its paper, edge and shadow, is
-		 * a shell behind its tools that draws in to the dock's left corner as
-		 * they fade, until it is a square as tall as the dock with the mark in
+		 * a shell behind its tools that draws in to the dock's corner once they
+		 * have faded, until it is a square as tall as the dock with the mark in
 		 * it. Coming out, the shell opens from that corner and the tools come
 		 * in after it. Folded, the dock is inert, so a press goes through it to
 		 * the page and nothing in it can be reached but the mark.
@@ -2021,17 +2043,25 @@
 			border-radius: var(--radius-dock);
 			box-shadow: var(--shadow-pop);
 			transition:
+				left var(--motion-panel) var(--ease-soft),
 				width var(--motion-panel) var(--ease-soft),
 				height var(--motion-panel) var(--ease-soft);
 		}
 
+		/* It waits for the tools to be all but gone, so none is left standing outside it. */
 		.dock[data-fold='folded']::before {
 			width: var(--dock-h);
 			height: var(--dock-h);
 			transition-timing-function: var(--ease-move);
+			transition-delay: calc(var(--motion-press) / 2);
 		}
 
-		/* The tools come in once the shell is most of the way open, and go at once as it closes. */
+		/* In the right corner, the shell's right edge is the dock's. Set by its left, so a change of corner goes across. */
+		.dock[data-fold='folded'][data-side='right']::before {
+			left: calc(100% + var(--edge) - var(--dock-h));
+		}
+
+		/* The tools come in once the shell is most of the way open, and go at once, before it closes. */
 		.dock[data-fold] > * {
 			transition:
 				opacity var(--motion-quick) var(--ease-soft) var(--motion-press),
@@ -2042,14 +2072,16 @@
 			opacity: 0;
 			visibility: hidden;
 			transition:
-				opacity var(--motion-press) var(--ease-exit),
+				opacity var(--motion-press) var(--ease-soft),
 				visibility 0s linear var(--motion-press);
 		}
 
 		/*
 		 * The mark alone: over the shell's square, which is all that is drawn
 		 * of the dock then. It comes in as the shell arrives, and goes at once
-		 * when it is pressed, as the shell opens out from under it.
+		 * when it is pressed, as the shell opens out from under it. It is set
+		 * by its left in either corner, so that it goes across with the shell
+		 * when the corner is changed.
 		 */
 		.mark-alone {
 			--logo-size: 28px;
@@ -2069,7 +2101,12 @@
 			cursor: pointer;
 			transition:
 				opacity var(--motion-quick) var(--ease-soft) var(--motion-quick),
-				visibility 0s;
+				visibility 0s,
+				left var(--motion-panel) var(--ease-move) calc(var(--motion-press) / 2);
+		}
+
+		.mark-alone[data-side='right'] {
+			left: calc(100% - var(--dock-gap) - var(--dock-h));
 		}
 
 		.mark-alone[inert] {
@@ -2077,7 +2114,8 @@
 			visibility: hidden;
 			transition:
 				opacity var(--motion-press) var(--ease-exit),
-				visibility 0s linear var(--motion-press);
+				visibility 0s linear var(--motion-press),
+				left var(--motion-panel) var(--ease-move);
 		}
 
 		/* Over the page, the tab and the dot are ringed in the page's colour, not the dock's. */
