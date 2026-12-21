@@ -15,9 +15,11 @@
 	import NoteFilter from '#lib/notifications/NoteFilter.svelte';
 	import NoteList from '#lib/notifications/NoteList.svelte';
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
+	import { reportHref } from '#lib/forge/link.ts';
 	import { ABOUT, HOME_NAME, PAGES } from '#lib/place.ts';
 	import { ROOMS, subColor, subroomsOf } from '#lib/rooms.ts';
 	import PresenceChoice from '#lib/settings/PresenceChoice.svelte';
+	import { TANGLED_URL } from '#lib/site.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
 	import Appearance from './Appearance.svelte';
 	import { busy } from './busy.svelte.ts';
@@ -525,6 +527,55 @@
 		</ul>
 		<h3 style:--i={8}>The simcluster</h3>
 		<ul>
+			<!-- Where to say something is wrong or ask for something, from any page: the Forge's form, told which page it was. -->
+			<li>
+				<a
+					class="dest"
+					href={reportHref(page.url.pathname)}
+					aria-current={page.url.pathname.startsWith('/forge') && page.url.searchParams.has('new')
+						? 'page'
+						: undefined}
+					style:--i={8}
+					onclick={shut}
+				>
+					<span class="dest-mark">
+						<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+							<path
+								d="M3 3.5h10v7H7.5L4.5 13v-2.5H3z"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.5"
+								stroke-linejoin="round"
+							/>
+						</svg>
+					</span>
+					<span class="dest-name">Report or suggest</span>
+				</a>
+			</li>
+			{#if TANGLED_URL}
+				<li>
+					<a
+						class="dest"
+						href={TANGLED_URL}
+						target="_blank"
+						rel="noopener noreferrer"
+						style:--i={8}
+						onclick={shut}
+					>
+						<span class="dest-mark">
+							<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+								<path
+									d="M6 3.5h6.5V10M12.25 3.75 4 12"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="1.5"
+								/>
+							</svg>
+						</span>
+						<span class="dest-name">The code on Tangled</span>
+					</a>
+				</li>
+			{/if}
 			{#each PAGES as p (p.path)}
 				<li>
 					<a

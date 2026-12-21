@@ -210,6 +210,9 @@
 			>
 				@{BLUESKY_HANDLE}
 			</a>
+			<a href={resolve('/forge')} aria-label="Forge: the code, and where to report or suggest">
+				Forge
+			</a>
 			<a href={REPO_URL} rel="noopener noreferrer" aria-label="The code on GitHub">GitHub</a>
 			{#if TANGLED_URL}
 				<a href={TANGLED_URL} rel="noopener noreferrer" aria-label="The code on Tangled">Tangled</a>
