@@ -69,15 +69,19 @@
 	import { timeAgo } from '#lib/data/text.ts';
 	import { ROOMS } from '#lib/rooms.ts';
 	import Disc from '#lib/ui/Disc.svelte';
+	import { tick } from 'svelte';
+	import { folds } from './announcements.ts';
 	import { whoLine, type Note } from './notes.ts';
 
 	/**
 	 * One notification: who did what, to what, and when. The whole row goes
 	 * to where it happened. New ones (dated after the list was last looked
-	 * at) are tinted and dotted. An announcement is drawn whole, as a note
-	 * pinned up, rather than as a line. One from Bluesky says whether it is
-	 * from the cluster: if so it wears the Feed's ink and a simcluster tag,
-	 * and if not it is drawn quieter, with no ink.
+	 * at) are tinted and dotted. An announcement is drawn as a note pinned
+	 * up, rather than as a line: whole, or if it is a long one its first
+	 * lines, with a button for the rest (`folds` in ./announcements.ts). One
+	 * from Bluesky says whether it is from the cluster: if so it wears the
+	 * Feed's ink and a simcluster tag, and if not it is drawn quieter, with
+	 * no ink.
 	 */
 	let {
 		note,
@@ -119,10 +123,24 @@
 	const glyph = $derived(GLYPHS[GLYPH_OF[note.kind] ?? ''] ?? null);
 	const when = $derived(timeAgo(note.at, clock.now));
 	const stamp = $derived(new Date(note.at).toLocaleString());
+
+	/* ── A long announcement ── */
+
+	const long = $derived(note.source === 'announcement' && folds(note.quote ?? ''));
+	let open = $state(false);
+	let card = $state<HTMLElement>();
+
+	/** Folding one read to its foot would leave the window far below it, so its top is brought back. */
+	async function fold() {
+		open = !open;
+		if (open) return;
+		await tick();
+		card?.scrollIntoView({ block: 'nearest' });
+	}
 </script>
 
 {#if note.source === 'announcement'}
-	<article class="announcement" data-fresh={fresh || undefined}>
+	<article class="announcement" data-fresh={fresh || undefined} bind:this={card}>
 		<header class="a-head">
 			<span class="a-mark" aria-hidden="true">
 				<svg viewBox="0 0 16 16" width="16" height="16">
@@ -133,7 +151,19 @@
 			<time class="when mono" datetime={new Date(note.at).toISOString()} title={stamp}>{when}</time>
 			{#if fresh}<span class="dot" aria-hidden="true"></span><span class="sr-only">New</span>{/if}
 		</header>
-		<p class="a-text">{note.quote}</p>
+		<p class="a-text" data-folded={(long && !open) || undefined}>{note.quote}</p>
+		{#if long}
+			<button
+				class="btn a-fold"
+				data-size="small"
+				data-kind="quiet"
+				type="button"
+				aria-expanded={open}
+				onclick={fold}
+			>
+				{open ? 'Show less' : 'Show all'}
+			</button>
+		{/if}
 		<footer class="a-foot">
 			<span class="by small muted">From {names}</span>
 			{#if href}
@@ -400,6 +430,7 @@
 		border: var(--edge) solid var(--border-strong);
 		border-left: 4px solid var(--fill-primary);
 		border-radius: var(--radius-control);
+		scroll-margin-block: calc(var(--bar-h) + var(--inset-top) + 16px) 16px;
 	}
 
 	.announcement[data-fresh] {
@@ -441,6 +472,20 @@
 		overflow-wrap: anywhere;
 	}
 
+	.a-text[data-folded] {
+		display: -webkit-box;
+		overflow: hidden;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 5;
+		line-clamp: 5;
+	}
+
+	/* Its words line up with the announcement's: the button's own padding stands outside them. */
+	.a-fold {
+		justify-self: start;
+		margin-left: calc(-10px - var(--edge));
+	}
+
 	.a-foot {
 		display: flex;
 		flex-wrap: wrap;
@@ -452,6 +497,10 @@
 	@media (max-width: 760px) {
 		.note {
 			padding: 12px 10px 12px 8px;
+		}
+
+		.a-fold {
+			margin-left: calc(-12px - var(--edge));
 		}
 	}
 </style>

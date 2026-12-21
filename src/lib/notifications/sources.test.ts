@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { ANNOUNCEMENT } from '#lib/atproto/config.ts';
 import {
 	ANNOUNCEMENT_MAX,
+	ANNOUNCEMENT_WHOLE,
 	announcementNotes,
 	announcementProblem,
+	folds,
 	makeAnnouncement,
 	readAnnouncements
 } from './announcements.ts';
@@ -82,13 +84,26 @@ describe('writing an announcement', () => {
 
 	it('says what is wrong, and makes nothing then', () => {
 		expect(announcementProblem('', '', null, NOW)).toMatch(/Write something/);
-		expect(announcementProblem('x'.repeat(ANNOUNCEMENT_MAX + 1), '', null, NOW)).toMatch(/601/);
+		expect(announcementProblem('x'.repeat(ANNOUNCEMENT_MAX + 1), '', null, NOW)).toMatch(/3001/);
 		expect(announcementProblem('🦋'.repeat(ANNOUNCEMENT_MAX), '', null, NOW)).toBeNull();
 		expect(announcementProblem('Hi', 'javascript:alert(1)', null, NOW)).toMatch(/link/);
 		expect(announcementProblem('Hi', '', NOW - 1, NOW)).toMatch(/still to come/);
 		expect(makeAnnouncement('', '', null, NOW)).toBeNull();
 		// Each family emoji is one character but 25 bytes.
-		expect(announcementProblem('👨‍👩‍👧‍👦'.repeat(200), '', null, NOW)).toMatch(/too long/);
+		expect(announcementProblem('👨‍👩‍👧‍👦'.repeat(700), '', null, NOW)).toMatch(/too long/);
+	});
+
+	it('makes one of the full length, which is read back whole', () => {
+		const text = 'x'.repeat(ANNOUNCEMENT_MAX);
+		const made = makeAnnouncement(text, '', null, NOW);
+		expect(made).not.toBeNull();
+		const list = readAnnouncements(ANNOUNCER, { records: [rec('3long', made!.record)] }, NOW);
+		expect(list[0].text).toBe(text);
+	});
+
+	it('folds only what is longer than the length shown whole', () => {
+		expect(folds('🦋'.repeat(ANNOUNCEMENT_WHOLE))).toBe(false);
+		expect(folds('🦋'.repeat(ANNOUNCEMENT_WHOLE + 1))).toBe(true);
 	});
 });
 

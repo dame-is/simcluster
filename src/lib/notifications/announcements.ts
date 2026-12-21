@@ -29,14 +29,30 @@ export type Announcement = {
 	at: number;
 };
 
-/** The most characters (graphemes) an announcement may have, as its lexicon says. */
-export const ANNOUNCEMENT_MAX = 600;
+/**
+ * The most characters (graphemes) an announcement may have, and the most
+ * bytes, as its lexicon says. Both can go up later but not down: a record
+ * longer than the lexicon allows is left out when it is read.
+ */
+export const ANNOUNCEMENT_MAX = 3000;
+const ANNOUNCEMENT_BYTES = 15_000;
+
+/**
+ * The longest announcement shown whole. They are pinned above everything
+ * else, so a longer one shows its first lines until someone opens it. A
+ * push cuts one short at the same length (MOST_BODY in
+ * consumer/lib/push/names.ts).
+ */
+export const ANNOUNCEMENT_WHOLE = 600;
 
 /** How many of each announcer's latest are read. */
 export const PER_ANNOUNCER = 20;
 
 const graphemes = (text: string) =>
 	[...new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(text)].length;
+
+/** Whether an announcement is long enough to be folded until someone opens it. */
+export const folds = (text: string) => graphemes(text) > ANNOUNCEMENT_WHOLE;
 
 /**
  * The announcements in a `com.atproto.repo.listRecords` answer from `did`'s
@@ -105,8 +121,9 @@ export function announcementProblem(text: string, link: string, until: number | 
 	if (graphemes(clean) > ANNOUNCEMENT_MAX) {
 		return `That’s ${graphemes(clean)} characters. An announcement can have ${ANNOUNCEMENT_MAX}.`;
 	}
-	// The lexicon also holds it to 3,000 bytes, which only a lot of emoji reach.
-	if (new TextEncoder().encode(clean).length > 3000) return 'That’s too long to announce.';
+	// The bytes run out first only with a lot of emoji.
+	if (new TextEncoder().encode(clean).length > ANNOUNCEMENT_BYTES)
+		return 'That’s too long to announce.';
 	if (link.trim() && !safeUrl(link)) {
 		return 'The link has to be a web address (https://…) or a path on this site (/polls).';
 	}

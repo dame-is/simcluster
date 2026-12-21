@@ -4,7 +4,7 @@
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { graphemes } from '#lib/bluesky/richtext.ts';
-	import { announcementProblem } from '#lib/notifications/announcements.ts';
+	import { announcementProblem, ANNOUNCEMENT_WHOLE } from '#lib/notifications/announcements.ts';
 	import NoteFilter from '#lib/notifications/NoteFilter.svelte';
 	import NoteList from '#lib/notifications/NoteList.svelte';
 	import type { Note } from '#lib/notifications/notes.ts';
@@ -152,6 +152,12 @@
 						</span>
 					</div>
 					<textarea id="announce-text" class="field" rows="4" bind:value={text}></textarea>
+					{#if count > ANNOUNCEMENT_WHOLE && count <= ANNOUNCEMENT_MAX}
+						<p class="small muted long">
+							Past {ANNOUNCEMENT_WHOLE} characters, the list shows the first few lines until someone opens
+							it, and a push notification is cut short. Start with what matters most.
+						</p>
+					{/if}
 				</div>
 				<div class="pair">
 					<div>
@@ -353,6 +359,17 @@
 
 	.count {
 		color: var(--text-tertiary);
+	}
+
+	/* Grows with a long announcement, up to about half the window. */
+	#announce-text {
+		min-height: calc(4lh + 20px);
+		max-height: 50dvh;
+		field-sizing: content;
+	}
+
+	.long {
+		margin-top: 6px;
 	}
 
 	.count[data-over] {

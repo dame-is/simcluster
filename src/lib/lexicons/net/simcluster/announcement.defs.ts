@@ -34,7 +34,7 @@ const main = /*#__PURE__*/ l.record<'tid', Main>(
 	'tid',
 	$nsid,
 	/*#__PURE__*/ l.object({
-		text: /*#__PURE__*/ l.string({ maxLength: 3000, maxGraphemes: 600 }),
+		text: /*#__PURE__*/ l.string({ maxLength: 15000, maxGraphemes: 3000 }),
 		link: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ maxLength: 2000 })),
 		until: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'datetime' })),
 		createdAt: /*#__PURE__*/ l.string({ format: 'datetime' })

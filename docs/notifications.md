@@ -35,18 +35,20 @@ An announcement is a public record in the announcer's own repo, collection `net.
 
 | Field       | What it holds                                                     |
 | ----------- | ----------------------------------------------------------------- |
-| `text`      | up to 600 characters (graphemes) and 3000 bytes                   |
+| `text`      | up to 3000 characters (graphemes) and 15,000 bytes                |
 | `link`      | optional: an `https` address, or a path on the site like `/polls` |
 | `until`     | optional: when it stops showing                                   |
 | `createdAt` | when it was written                                               |
 
 It is not in a space, so anyone can read it. Each visitor's browser finds each announcer's server from their DID document and reads their latest 20 with `com.atproto.repo.listRecords`, when the site opens and every five minutes while the tab is in front. An announcement past its `until` is left out, and so is a link that isn't `https` or a site path. A date in the future is read as now. If an announcer's server can't be reached, what was read from it last time stays up.
 
-Announcements stay pinned above everything else. In the bell's panel, those older than 14 days give way to the rest unless they are new to the person.
+The limit was 600 characters until 21 December 2026, before anything had been announced. It can go up again but not down, since a record longer than the lexicon allows is left out when it is read. For the same reason, a tab that still has an older version of the site open leaves out an announcement longer than that version's limit until it is reloaded.
+
+Announcements stay pinned above everything else. In the bell's panel, those older than 14 days give way to the rest unless they are new to the person. One longer than 600 characters shows its first five lines, with "Show all" under them, so that it doesn't push the rest of the list out of sight. A push notification of it is cut at 600 characters too (`MOST_BODY` in `consumer/lib/push/names.ts`), on one line.
 
 ### Posting and taking down
 
-An announcer gets a form at the top of the Notifications page: the words, with a count, an optional link, and how long to show it (until they take it down, a day, a week or a month). The draft is kept in the tab's `sessionStorage` until it is posted.
+An announcer gets a form at the top of the Notifications page: the words, with a count (and past 600 characters a line saying it will be folded), an optional link, and how long to show it (until they take it down, a day, a week or a month). The draft is kept in the tab's `sessionStorage` until it is posted.
 
 Posting needs one more permission, `ANNOUNCE_SCOPES`: `repo:net.simcluster.announcement?action=create&action=delete`. It is never asked for at sign-in. The first time an announcer posts, the button reads "Allow at <their server>", and pressing it sends them to their server to allow it and back to the page, with the draft still there. Like posting to Bluesky and the Aturi declaration, asking for it keeps every permission already granted.
 

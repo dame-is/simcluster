@@ -12,8 +12,8 @@
 				"properties": {
 					"text": {
 						"type": "string",
-						"maxLength": 3000,
-						"maxGraphemes": 600
+						"maxLength": 15000,
+						"maxGraphemes": 3000
 					},
 					"link": {
 						"type": "string",
