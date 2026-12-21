@@ -178,6 +178,7 @@ type Tour = {
 		| 'directory'
 		| 'whiteboard'
 		| 'rainshare'
+		| 'forge'
 		| 'landmarks'
 		| l.UnknownString
 	)[];
@@ -228,6 +229,7 @@ const tour = /*#__PURE__*/ l.typedObject<Tour>(
 					'directory',
 					'whiteboard',
 					'rainshare',
+					'forge',
 					'landmarks'
 				];
 			}>({ maxLength: 64 }),

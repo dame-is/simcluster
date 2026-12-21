@@ -20,8 +20,8 @@
  *
  * Votes, upvotes and reactions are not counted: they are small, and come in
  * runs. The rooms that read public data (the Feed, the listening room, the
- * Map, the Directory and Landmarks) read it only on their own pages, so they
- * have nothing to say here.
+ * Map, the Directory, the Forge and Landmarks) read it only on their own
+ * pages, so they have nothing to say here.
  *
  * Pure, so it can be tested without a browser.
  */

@@ -361,6 +361,32 @@ export const NOTIFY_SCOPES: string[] = [
 ];
 
 /**
+ * Filing an issue on the site's repository on Tangled, from the Forge
+ * (src/lib/forge/file.ts). Tangled keeps a repository's issues in the
+ * repository's own account, on its knot, which writes one for whoever
+ * proves who they are with a token from their own server. Never part of
+ * signing in: the Forge asks for it the first time someone files an issue.
+ *
+ * - `rpc:com.atproto.repo.createRecord?aud=*`: ask their server for that
+ *   token, for making a record. The permission isn't pinned to the one
+ *   repository: a permission's audience has to be a service (a DID with a
+ *   `#fragment`) or any, and a knot takes tokens addressed to the bare
+ *   repository DID. Whether a server would issue one under a permission
+ *   naming the repository's `#atproto_pds` wasn't tried, so it is any, as
+ *   on Tangled's own site. The site only ever asks for a token addressed to
+ *   the site's repository.
+ * - `repo:org.tangled.graph.attestation?action=create`: a small public record
+ *   in their own account saying the issue is theirs, which Tangled's site
+ *   writes too, since the issue itself is kept in the repository's account.
+ */
+export const TANGLED_ATTESTATION = 'org.tangled.graph.attestation';
+export const TANGLED_WRITE = 'com.atproto.repo.createRecord';
+export const FILE_SCOPES: string[] = [
+	`rpc:${TANGLED_WRITE}?aud=*`,
+	`repo:${TANGLED_ATTESTATION}?action=create`
+];
+
+/**
  * Everything the site may ask for, as its client metadata declares it. A
  * sign-in may ask for less than this, never for more.
  */
@@ -373,6 +399,7 @@ export const ALL_SCOPE = [
 	...ANNOUNCE_SCOPES,
 	...NOTIFY_SCOPES,
 	...OPTOUT_SCOPES,
+	...FILE_SCOPES,
 	...MODERATE_SCOPES.filter((scope) => scope !== 'atproto')
 ].join(' ');
 

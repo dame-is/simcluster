@@ -140,6 +140,8 @@ Publishing an Aturi client declaration needs one more, `DECLARE_SCOPES`: `repo:t
 
 Two more are asked for the same way, when first wanted, and `ALL_SCOPE` lists both ([docs/notifications.md](notifications.md)). `ANNOUNCE_SCOPES`, `repo:net.simcluster.announcement?action=create&action=delete`, is asked of an announcer the first time they post an announcement. `NOTIFY_SCOPES`, `rpc:app.bsky.notification.listNotifications?aud=did:web:api.bsky.app%23bsky_appview`, lets the site read someone's Bluesky notifications through their own server, and is asked when they press "Allow" in the notifications. It covers that one method, so the site can't mark anything as read on Bluesky. Each keeps whatever else was granted.
 
+Filing an issue from the Forge asks for `FILE_SCOPES`, the first time someone files one ([docs/forge.md](forge.md)): `rpc:com.atproto.repo.createRecord?aud=*`, so the person's server will give the site a token for writing the issue on the knot that keeps the site's repository, and `repo:org.tangled.graph.attestation?action=create`, for the note in their own account that the issue is theirs. The first is wider than it looks: `aud=*` lets the site ask the person's server for a token to create a record at any service, not only Tangled's knot. The permission spec allows an exact audience only as a DID with a service fragment (the repository's would be `did:plc:6gj2qshlv56npwpdjeeg5d7k#atproto_pds`), while the knot takes tokens addressed to the repository's bare DID, which is what Tangled's own site asks for, under `aud=*`. Whether a server would issue a bare-DID token under a permission that names the fragment wasn't tried, so the site asks for what Tangled's site does. It only ever asks for a token addressed to the one repository's DID. Like the others, it keeps what was granted already, and `ALL_SCOPE` lists both.
+
 Acting for the group asks for `MODERATE_SCOPES`, in a second sign-in, to the group's own account ([Moderation](#acting-as-the-group)). They are never part of a person's own sign-in. `ALL_SCOPE` lists them all the same, because the client metadata has to name every scope the site asks any server for.
 
 ## The group
@@ -363,6 +365,8 @@ A ranked poll is counted like this (`runoff` in `src/lib/data/polls.ts`, with te
 4. When answers tie for fewest, the one with fewer in the latest earlier round where they differed goes out. If they tied in every round, a draw decides. The draw is seeded from the poll's id, so every member's app draws the same answer.
 5. If the last two answers tie, the poll is a tie, and both are shown as level.
 
+The group can pin a poll to the top of the polls from its "…" menu, as it pins a thread to the top of the forum ([Pinning](#pinning)).
+
 The card shows the last round's shares and says which round each other answer went out in. On the poll's own page, "How it was counted" lists every round. There are other ways to count ranked votes (Borda counts, Condorcet methods), and they can pick a different winner from the same ballots. Instant runoff is what "ranked-choice voting" usually means in public elections that use a ranked ballot to pick one winner.
 
 Two things worth being clear about:
@@ -431,7 +435,7 @@ Pressing Hide while not signed in as the group says so in the menu first. "Sign 
 
 #### Pinning
 
-Whoever may hide things in the rooms may pin them too: a line in the chat, a forum thread, or a reply to a thread. A reply to a reply can't be pinned, since it stays under what it answers. The "…" menu has Pin…, which asks how long for: an hour, a day, a week, until it is unpinned, or until a date and time. On something already pinned the menu has Unpin and Change how long instead.
+Whoever may hide things in the rooms may pin them too: a line in the chat, a forum thread, a reply to a thread, or a poll. A reply to a reply can't be pinned, since it stays under what it answers. The "…" menu has Pin…, which asks how long for: an hour, a day, a week, until it is unpinned, or until a date and time. On something already pinned the menu has Unpin and Change how long instead.
 
 A pin is a label like Hide's, written as the group into its own repo in the rooms space, with `val: "pin"`. A pin for a set time carries the label's `exp`. Every member's browser stops showing it once that time has passed, within 30 seconds, since that is how often the site's clock ticks. The label record stays in the group's repo after it lapses; nothing deletes it. Unpin deletes every pin label on the record, and its Undo pins it again until the same time. Changing how long writes a new label, then deletes the old ones. If two labels pin one record (two admins pinned it at once, say), they count as one pin that lasts as long as the longer of them. `src/lib/talk/pins.ts` reads them, and has tests.
 
@@ -440,6 +444,7 @@ Where pins show:
 - **The chat.** A strip over the log holds the latest pinned line, with the rest behind "2 pinned" (or however many). Pressing a pinned line in the strip scrolls the log to it and lights it for a moment. Pinned lines in the log have a bar down their left side. A pinned line older than the 400 the log keeps is still in the strip, read from the rooms, but has nowhere to go to. Whoever may pin, once signed in as the group, also gets Unpin (×) in the strip.
 - **The forum's list.** Pinned threads come first, latest pinned first, then the rest by latest activity, each pinned one with "Pinned" or "Pinned until …" over its title. "Other threads", beside an open thread, keeps the same order and marks them with a pin.
 - **A thread's replies.** Pinned replies come first, with the replies under them, and say so over who wrote them.
+- **The polls.** Pinned polls come first, latest pinned first, then the rest newest first, each pinned one edged in the room's colour with "Pinned" or "Pinned until …" over its question. "Still open" leaves out a pinned poll once it has closed, as it does any other, so a pinned poll that has ended stays at the top of "All" until it is unpinned or its pin runs out. A poll's own page says it is pinned over the question, and "Other polls" beside it keeps the same order and marks the pinned ones with a pin. A comment on a poll can't be pinned.
 - **The back room.** Everything pinned, when, and until when, with Unpin.
 
 Pinning asked for no new permission. The group sign-in already asks for label records in the rooms space (`MODERATE_SCOPES`), and a pin is one. What I don't know yet:
@@ -473,7 +478,7 @@ Labels on a whole account go in the members space, which the rooms don't read, s
 
 #### What was and wasn't tried
 
-None of this has been tried with real accounts or against canopy.site. It has unit tests (`moderation.test.ts` for powers, the queue, history and what a record says; `records.test.ts` for reading and writing labels) and was looked at in Chromium with the account, the group's answers, the rooms and the queue stood in for: the menu in the chat and the forum as an admin and as a moderator, the report form, and the back room signed in as the group and not, in a desktop window and a phone-sized one, and as a plain member. Not yet seen:
+None of this has been tried with real accounts or against canopy.site. It has unit tests (`moderation.test.ts` for powers, the queue, history and what a record says; `records.test.ts` for reading and writing labels) and was looked at in Chromium with the account, the group's answers, the rooms and the queue stood in for: the menu in the chat and the forum as an admin and as a moderator, the report form, and the back room signed in as the group and not, in a desktop window and a phone-sized one, and as a plain member. Pinned polls were looked at the same way: the list's order and marks, a poll's own page and "Other polls", and the menu as an admin and as a plain member, in a desktop window and a phone-sized one. The menu's Pin was not pressed through to a write. Not yet seen:
 
 - whether canopy.site grants `MODERATE_SCOPES` as written, or only some of them;
 - whether the queue methods work sent straight to the group's own server (canopy.site, which holds the group's account) with the group session and no `atproto-proxy` header;

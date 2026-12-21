@@ -445,8 +445,9 @@
 						<a href={client.link(BLUESKY_URL)} rel="noopener noreferrer">@{BLUESKY_HANDLE}</a>, and
 						the code is open, on
 						<a href={REPO_URL} rel="noopener noreferrer">GitHub</a>{#if TANGLED_URL}{' '}and
-							<a href={TANGLED_URL} rel="noopener noreferrer">Tangled</a>{/if}. Members can say what
-						they would like added or fixed in the
+							<a href={TANGLED_URL} rel="noopener noreferrer">Tangled</a>{/if}. Anyone can read it
+						in the <a href={resolve('/forge')}>Forge</a>, and report a problem or suggest something
+						there. Members can also say what they would like added or fixed in the
 						<a href={resolve('/rainshare?suggest')}>Rainshare room</a>. A suggestion there points at
 						the site’s code, and any member can set their agent on it and send a pull request.
 					</p>

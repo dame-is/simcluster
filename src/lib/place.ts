@@ -62,6 +62,17 @@ export const UNLISTED = [
 	{ path: '/backroom', name: 'Back room' }
 ] as const;
 
+/**
+ * The page off Home that is not a room and that a path is on: About, one of
+ * the listed pages, or one the menus leave out. Undefined anywhere else,
+ * which is a room, Home, or something passed through on the way (the page
+ * that signing in comes back to).
+ */
+export function pageFor(pathname: string): { path: string; name: string } | undefined {
+	const first = pathname.split('/').filter(Boolean)[0];
+	return [ABOUT, ...PAGES, ...UNLISTED].find((p) => p.path === `/${first}`);
+}
+
 /** What each room calls its own front page, when something inside it is open. */
 const INSIDE: Partial<Record<Room['id'], string>> = {
 	feed: 'The feed',
@@ -71,8 +82,16 @@ const INSIDE: Partial<Record<Room['id'], string>> = {
 	directory: 'Everyone',
 	icebreakers: 'Today’s question',
 	map: 'The map',
-	rainshare: 'Everything asked'
+	rainshare: 'Everything asked',
+	forge: 'The forge'
 };
+
+/**
+ * What the Forge opens inside itself, a level down from its front: a folder,
+ * a file, every change, every issue, one issue, and the form for a new one
+ * (src/lib/forge/where.ts).
+ */
+const FORGE_INSIDE = ['tree', 'blob', 'commits', 'issues', 'issue', 'new'];
 
 /**
  * The place a page's address names. `today` is the id of today's
@@ -90,10 +109,7 @@ export function placeFor(
 	if (!parts.length) return { room: null, name: HOME_NAME, up: null };
 
 	const room = roomForPath(pathname);
-	if (!room) {
-		const page = [ABOUT, ...PAGES, ...UNLISTED].find((p) => p.path === `/${parts[0]}`);
-		return { room: null, name: page?.name ?? 'simcluster', up: HOME };
-	}
+	if (!room) return { room: null, name: pageFor(pathname)?.name ?? 'simcluster', up: HOME };
 
 	const query = new URLSearchParams(search);
 	const sub = subroomForPath(pathname);
@@ -114,6 +130,7 @@ export function placeFor(
 		(room.id === 'feed' && query.has('post')) ||
 		(room.id === 'polls' && query.has('poll')) ||
 		(room.id === 'rainshare' && query.has('ask')) ||
+		(room.id === 'forge' && FORGE_INSIDE.some((key) => query.has(key))) ||
 		(room.id === 'icebreakers' && !!asked && asked !== today);
 	const front = INSIDE[room.id];
 	return {

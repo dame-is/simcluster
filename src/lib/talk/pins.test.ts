@@ -8,6 +8,8 @@ import {
 	pinLine,
 	pinnedFirst,
 	pinnedUntil,
+	pinnedWhere,
+	pinOnOf,
 	pinsOf,
 	pinsOn,
 	readPinFor,
@@ -21,6 +23,7 @@ const ADA = 'did:plc:ada';
 const line = uriOf(ADA, COLLECTIONS.message, '3laaaaaaaaa22');
 const thread = uriOf(ADA, COLLECTIONS.thread, '3lbbbbbbbbb22');
 const reply = uriOf(ADA, COLLECTIONS.reply, '3lccccccccc22');
+const poll = uriOf(ADA, COLLECTIONS.poll, '3lddddddddd22');
 
 const label = (uri: string, at: number, extra: Partial<Label> = {}): Label => ({
 	rkey: `k${at}`,
@@ -35,21 +38,23 @@ describe('pinsOf', () => {
 		const pins = pinsOf([
 			label(line, NOW - 3 * HOUR),
 			label(thread, NOW - HOUR, { expires: NOW + HOUR }),
-			label(reply, NOW - 2 * HOUR)
+			label(reply, NOW - 2 * HOUR),
+			label(poll, NOW - 4 * HOUR, { expires: NOW + 24 * HOUR })
 		]);
 		expect(pins.map((pin) => [pin.on, pin.id, pin.until])).toEqual([
 			['thread', `${ADA}/3lbbbbbbbbb22`, NOW + HOUR],
 			['reply', `${ADA}/3lccccccccc22`, null],
-			['message', `${ADA}/3laaaaaaaaa22`, null]
+			['message', `${ADA}/3laaaaaaaaa22`, null],
+			['poll', `${ADA}/3lddddddddd22`, NOW + 24 * HOUR]
 		]);
 	});
 
 	it('leaves out other labels, and pins on things that cannot be pinned', () => {
-		const poll = uriOf(ADA, COLLECTIONS.poll, '3lddddddddd22');
+		const answer = uriOf(ADA, COLLECTIONS.answer, '3leeeeeeeee22');
 		expect(
 			pinsOf([
 				label(line, NOW, { val: '!hide' }),
-				label(poll, NOW),
+				label(answer, NOW),
 				label('not a uri', NOW),
 				label(`did:plc:someone`, NOW)
 			])
@@ -68,6 +73,20 @@ describe('pinsOf', () => {
 			label(line, NOW, { expires: NOW + HOUR, rkey: 'b' })
 		]);
 		expect(open.until).toBe(null);
+	});
+});
+
+describe('pinOnOf', () => {
+	it('knows what can be pinned, and says where it goes', () => {
+		expect([line, thread, reply, poll].map(pinOnOf)).toEqual([
+			'message',
+			'thread',
+			'reply',
+			'poll'
+		]);
+		expect(pinnedWhere('poll')).toBe('to the top of the polls');
+		expect(pinOnOf(uriOf(ADA, COLLECTIONS.answer, '3leeeeeeeee22'))).toBe(null);
+		expect(pinOnOf('not a uri')).toBe(null);
 	});
 });
 
