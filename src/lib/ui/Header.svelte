@@ -60,7 +60,10 @@
 	 * and for a visitor while there is an announcement. On a phone the ⓘ is
 	 * in the dock on Home only: in a room the dock also holds the site's mark
 	 * and the way up, and the room's name needs the room more. There, About
-	 * is second in the list of places, just under Home.
+	 * is second in the list of places, just under Home. On a phone the mark
+	 * is the first of these buttons, not beside the way up: the way up and
+	 * where you are have the left end of the dock to themselves, and every
+	 * button is on the right.
 	 *
 	 * On a phone the dock also carries the page's own tools, in a strip above
 	 * the way-finding (dock.svelte.ts), so that they are in reach as well.
@@ -241,24 +244,32 @@
 			{@render dock.tools()}
 		</div>
 	{/if}
+	<!--
+	  The site's mark, off Home: beside the way-finding in a wide window, and
+	  first of the buttons on a phone, so that where you are has the dock's
+	  left end to itself. On Home the mark is in the middle of the rooms
+	  (src/lib/floor/Centre.svelte).
+	-->
+	{#snippet mark(show: boolean)}
+		{#if show}
+			<button
+				class="mark"
+				type="button"
+				aria-haspopup="dialog"
+				title="Search and overview ({mac ? '⌘' : 'Ctrl '}K)"
+				onclick={() => overview.show()}
+				in:fold={{ axis: 'x' }}
+				out:fold={{ axis: 'x' }}
+			>
+				<!-- The mark waits while anything on the page is waited for, or the next page is. -->
+				<Logo waiting={busy.any || navigating.to !== null} />
+				<span class="sr-only">simcluster: search and overview</span>
+			</button>
+		{/if}
+	{/snippet}
 	<header class="site" data-home={place.up ? undefined : ''}>
 		<div class="lead">
-			<!-- On Home the mark is in the middle of the rooms (src/lib/floor/Centre.svelte). -->
-			{#if place.up}
-				<button
-					class="mark"
-					type="button"
-					aria-haspopup="dialog"
-					title="Search and overview ({mac ? '⌘' : 'Ctrl '}K)"
-					onclick={() => overview.show()}
-					in:fold={{ axis: 'x' }}
-					out:fold={{ axis: 'x' }}
-				>
-					<!-- The mark waits while anything on the page is waited for, or the next page is. -->
-					<Logo waiting={busy.any || navigating.to !== null} />
-					<span class="sr-only">simcluster: search and overview</span>
-				</button>
-			{/if}
+			{@render mark(!!place.up && !display.phone)}
 
 			<nav class="way" aria-label="Where you are">
 				{#if place.up}
@@ -307,6 +318,7 @@
 		</div>
 
 		<div class="tools">
+			{@render mark(!!place.up && display.phone)}
 			<a
 				class="btn about"
 				data-size="small"
@@ -1388,8 +1400,9 @@
 	/*
 	 * ─── A phone ───
 	 * The tools are a dock that floats over the foot of the page, and what it
-	 * opens comes up from it as a sheet. Left to right: the site's mark (off
-	 * Home), the way up, where you are, and you.
+	 * opens comes up from it as a sheet. Left to right: the way up and where
+	 * you are, as one control, and then the buttons: the site's mark (off
+	 * Home), the ⓘ (on Home), writing a post, the bell, and you.
 	 */
 	@media (max-width: 760px) {
 		/* Here the dock is what stays put while the page changes, and the strip is a part of it. */
@@ -1440,10 +1453,10 @@
 		 * pressed over more than is drawn (below), so a finger still finds them.
 		 */
 		.site {
-			--key: 36px;
+			--key: 34px;
 			--key-gap: 4px;
 			position: static;
-			gap: 0;
+			gap: 6px;
 			height: calc(var(--dock-h) - 2 * var(--edge));
 			padding: 0 6px;
 			pointer-events: auto;
@@ -1467,49 +1480,40 @@
 
 		.lead {
 			flex: 1;
-			gap: var(--key-gap);
 		}
 
-		/* The mark keeps its box, as the buttons on the dock's other end do. */
+		/* The mark keeps its box, as the buttons beside it do. */
 		.mark {
-			--logo-size: 22px;
+			--logo-size: 20px;
 			width: var(--key);
 			height: var(--key);
 			box-shadow: none;
 		}
 
+		/* Up, and where you are: two halves of one box, as in a wide window, as tall as the buttons. */
 		.way {
-			flex: 1;
-			align-items: center;
-			gap: 0;
-			background: none;
-			border: 0;
+			flex: 0 1 auto;
 			box-shadow: none;
 		}
 
 		.up,
 		.place {
-			height: 44px;
+			height: calc(var(--key) - 2 * var(--edge));
 			padding: 0 8px;
 			font-size: 0.94rem;
-			border-radius: var(--radius-control);
 		}
 
 		/*
-		 * The way up is its arrow alone: the dock has the site's mark beside it
-		 * and no room for two names, and of the two, where you are says more.
-		 * Where it goes is still said to anyone who is read to. Alone, it is a
-		 * button in a box of its own, like the mark beside it.
+		 * The way up is its arrow alone: the dock has no room for two names,
+		 * and of the two, where you are says more. Where it goes is still said
+		 * to anyone who is read to.
 		 */
 		.up {
 			flex: none;
 			justify-content: center;
 			width: var(--key);
-			height: var(--key);
 			padding: 0;
 			color: var(--text-primary);
-			background: var(--bg-elevated);
-			border: var(--edge) solid var(--border-medium);
 		}
 
 		.up-name {
@@ -1574,6 +1578,7 @@
 		 */
 		.mark,
 		.up,
+		.place,
 		.tools > .about,
 		.tools > .compose,
 		.tools > .bell {
@@ -1581,13 +1586,28 @@
 		}
 
 		.mark::after,
-		.up::after,
 		.tools > .about::after,
 		.tools > .compose::after,
-		.tools > .bell::after {
+		.tools > .bell::after,
+		.who[data-out]::after {
 			content: '';
 			position: absolute;
-			inset: -6px calc(var(--key-gap) / -2);
+			inset: calc((var(--key) - 46px) / 2) calc(var(--key-gap) / -2);
+		}
+
+		/* Signed out, Sign in is as tall as the boxes beside it, and pressed over as much. */
+		.tools > .who[data-out] {
+			position: relative;
+			min-height: var(--key);
+			padding: 0 12px;
+		}
+
+		/* The two halves of the way meet each other already, so they reach only up and down. */
+		.up::after,
+		.place::after {
+			content: '';
+			position: absolute;
+			inset: -7px 0;
 		}
 
 		/* The tab sits on the box's corner, ringed in the dock's colour, as it does on the bell in a wide window. */
@@ -1606,11 +1626,19 @@
 			white-space: nowrap;
 		}
 
+		/* As wide as your disc, and pressed out to halfway across the gap before it, as the boxes are. */
 		.who:has(:global(.disc)) {
-			width: var(--key);
+			position: relative;
+			width: 32px;
 			padding: 0;
 			background: none;
 			border-color: transparent;
+		}
+
+		.who:has(:global(.disc))::after {
+			content: '';
+			position: absolute;
+			inset: 0 0 0 calc(var(--key-gap) / -2);
 		}
 
 		.who :global(.disc) {
