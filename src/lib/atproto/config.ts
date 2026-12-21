@@ -276,6 +276,29 @@ export const FOLLOW_SCOPES: string[] = [
 ];
 
 /**
+ * The AppView methods src/lib/blocks reads as the person, through their
+ * server: the accounts they mute, and the lists they mute everyone on. Both
+ * are about the person alone, so asking them tells Bluesky nothing about
+ * who is in the rooms.
+ */
+export const MUTE_METHODS = {
+	accounts: 'app.bsky.graph.getMutes',
+	lists: 'app.bsky.graph.getListMutes'
+} as const;
+
+/**
+ * Hiding the people someone mutes on Bluesky from them in the rooms
+ * (src/lib/blocks). Blocks are public records, so the site reads those
+ * signed out and needs nothing for them; mutes are private, so they can
+ * only be read by asking Bluesky as the person. Never part of signing in:
+ * the Settings page asks for it, when someone wants people they mute hidden
+ * and the site can't yet see whom that is. It is two reads at Bluesky's
+ * AppView: whom they mute, and which lists. It can't mute, unmute or change
+ * anything.
+ */
+export const MUTE_SCOPES: string[] = Object.values(MUTE_METHODS).map(appview);
+
+/**
  * Posting to Bluesky, which signing in asks for only when the person leaves
  * it ticked on the sign-in screen. Otherwise, the first time they post or
  * reply from the site they are sent to their server once more to allow it
@@ -400,7 +423,8 @@ export const ALL_SCOPE = [
 	...NOTIFY_SCOPES,
 	...OPTOUT_SCOPES,
 	...FILE_SCOPES,
-	...MODERATE_SCOPES.filter((scope) => scope !== 'atproto')
+	...MODERATE_SCOPES.filter((scope) => scope !== 'atproto'),
+	...MUTE_SCOPES
 ].join(' ');
 
 /** The places a person can be, as presence records name them. */

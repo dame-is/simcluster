@@ -8,6 +8,8 @@ import {
 	DECLARE_SCOPES,
 	FILE_SCOPES,
 	FOLLOW_SCOPES,
+	MUTE_METHODS,
+	MUTE_SCOPES,
 	NOTIFY_METHOD,
 	NOTIFY_SCOPES,
 	OPTOUT,
@@ -30,6 +32,7 @@ import {
 	grantsOptingOut,
 	grantsPosting,
 	grantsReacting,
+	grantsReadingMutes,
 	grantsRpc
 } from './scope.ts';
 
@@ -158,6 +161,40 @@ describe('the permissions asked for when wanted', () => {
 		expect(grantsAnnouncing([SCOPE, ...ANNOUNCE_SCOPES].join(' '))).toBe(true);
 		expect(grantsAnnouncing(`atproto repo:${ANNOUNCEMENT}?action=create`)).toBe(false);
 		expect(grantsAnnouncing(POST_SCOPE)).toBe(false);
+	});
+});
+
+describe('the permission to see whom someone mutes', () => {
+	const aud = encodeURIComponent('did:web:api.bsky.app#bsky_appview');
+
+	it('is two reads at Bluesky’s AppView, about the person alone, and nothing that writes', () => {
+		expect(MUTE_SCOPES).toEqual([
+			`rpc:app.bsky.graph.getMutes?aud=${aud}`,
+			`rpc:app.bsky.graph.getListMutes?aud=${aud}`
+		]);
+		expect(MUTE_SCOPES.join(' ')).not.toMatch(/repo:|blob:|getProfile|getRelationships/);
+	});
+
+	it('is in the client metadata, and never in signing in', () => {
+		const all = ALL_SCOPE.split(' ');
+		for (const scope of MUTE_SCOPES) expect(all).toContain(scope);
+		for (const nsid of Object.values(MUTE_METHODS)) {
+			expect(SCOPE).not.toContain(nsid);
+			expect(POST_SCOPE).not.toContain(nsid);
+			expect(FOLLOW_SCOPES.join(' ')).not.toContain(nsid);
+		}
+	});
+
+	it('is yes for what asking for it asks for, and no otherwise', () => {
+		expect(grantsReadingMutes([SCOPE, ...MUTE_SCOPES].join(' '))).toBe(true);
+		expect(grantsReadingMutes([SCOPE, ...FOLLOW_SCOPES, ...REACT_SCOPES].join(' '))).toBe(false);
+		// Both are needed: whom they mute, and which lists.
+		expect(grantsReadingMutes([SCOPE, MUTE_SCOPES[0]].join(' '))).toBe(false);
+		expect(grantsReadingMutes([SCOPE, MUTE_SCOPES[1]].join(' '))).toBe(false);
+		expect(grantsReadingMutes(`rpc:${MUTE_METHODS.accounts}?aud=did:web:elsewhere.example`)).toBe(
+			false
+		);
+		expect(grantsReadingMutes('transition:generic')).toBe(true);
 	});
 });
 

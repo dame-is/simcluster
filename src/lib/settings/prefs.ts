@@ -19,6 +19,12 @@ import { joinTours, tourOf, type TourRecord } from '#lib/tour/steps.ts';
 /** Whether other members see which room this person is in. */
 export type Presence = 'shown' | 'hidden';
 
+/**
+ * Whether what people this person mutes on Bluesky write in the rooms, and
+ * their discs, are hidden from them (src/lib/blocks). Not chosen: hidden.
+ */
+export type Mutes = 'hide' | 'show';
+
 export type Prefs = {
 	presence?: Presence;
 	/**
@@ -60,6 +66,8 @@ export type Prefs = {
 	 * is lost.
 	 */
 	tour?: TourRecord;
+	/** Whether people the person mutes on Bluesky are hidden from them in the rooms. */
+	mutes?: Mutes;
 };
 
 export const PREF_KEYS = [
@@ -71,11 +79,13 @@ export const PREF_KEYS = [
 	'blueskyClient',
 	'notificationsSeen',
 	'roomsLooked',
-	'tour'
+	'tour',
+	'mutes'
 ] as const;
 export type PrefKey = (typeof PREF_KEYS)[number];
 
 const isPresence = (v: unknown): v is Presence => v === 'shown' || v === 'hidden';
+const isMutes = (v: unknown): v is Mutes => v === 'hide' || v === 'show';
 const isTheme = (v: unknown): v is ThemeChoice => THEMES.some((t) => t.id === v);
 const isPalette = (v: unknown): v is PaletteId => PALETTES.some((p) => p.id === v);
 const isDate = (v: unknown): v is string =>
@@ -110,6 +120,7 @@ export function prefsOf(value: unknown): Prefs {
 	if (looks) out.roomsLooked = looks;
 	const tour = tourOf(v.tour);
 	if (tour) out.tour = tour;
+	if (isMutes(v.mutes)) out.mutes = v.mutes;
 	return out;
 }
 

@@ -16,7 +16,8 @@ export function roomFacts(room: RoomId, db: Db, me: Me | null, now: number): str
 			];
 		}
 		case 'forum': {
-			const newest = [...db.threads].sort((a, b) => b.at - a.at)[0];
+			// A thread that is a stub (src/lib/blocks) counts, but isn't named.
+			const newest = db.threads.filter((t) => !t.veil).sort((a, b) => b.at - a.at)[0];
 			return [
 				`${count(db.threads.length, 'thread')}, ${count(db.replies.length, 'reply', 'replies')}`,
 				...(newest ? [`Newest: ${newest.title}`] : [])
@@ -24,7 +25,7 @@ export function roomFacts(room: RoomId, db: Db, me: Me | null, now: number): str
 		}
 		case 'polls': {
 			const open = db.polls.filter((poll) => isOpen(poll, now)).length;
-			const newest = db.polls.at(-1);
+			const newest = db.polls.filter((poll) => !poll.veil).at(-1);
 			return [
 				`${count(db.polls.length, 'poll')}, ${open.toLocaleString()} open`,
 				...(newest ? [`Newest: ${newest.question}`] : [])

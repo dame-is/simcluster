@@ -29,6 +29,7 @@
 import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { SpaceClient } from '@atproto/lex-space';
 import type { Cid } from '@atproto/lex-data';
+import { screen, type Sight } from '#lib/blocks/hidden.ts';
 import { clock } from '#lib/data/clock.svelte.ts';
 import { sameStatus, type Status } from '#lib/data/status.ts';
 import type { NoteColor, PollMethod, PollResults, ReactionOn, Stroke } from '#lib/data/types.ts';
@@ -91,6 +92,14 @@ export type SharedRoomsOptions = {
 	 * here before this tab says anything more.
 	 */
 	mayShow?: () => Promise<boolean>;
+	/**
+	 * How much of a member this member sees (src/lib/blocks): everything, a
+	 * stub in place of what they wrote, or nothing yet. Anyone not seen in
+	 * full isn't shown as around. Asked again whenever what it reads changes,
+	 * so a block takes effect without anything being read again (screen in
+	 * src/lib/blocks/hidden.ts).
+	 */
+	sight?: (did: string) => Sight;
 };
 type Head = NonNullable<Parameters<SpaceClient['pullRepo']>[0]['head']>;
 type AnyRecord = Parameters<SpaceClient['createRecord']>[0];
@@ -149,6 +158,9 @@ export class SharedRooms {
 	/** Whether others may see where this member is: null until their settings say. */
 	#shown: boolean | null = null;
 	#mayShow: () => Promise<boolean>;
+	#sight: (did: string) => Sight;
+	/** The last list of writers given out, so it is the same list until someone new writes. */
+	#writers: string[] = [];
 	/** What this member says they are up to, said with where they are. */
 	#status: Status | null = null;
 	/** The presence write on its way, if one is. */
@@ -159,6 +171,7 @@ export class SharedRooms {
 	constructor(session: OAuthSession, options: SharedRoomsOptions = {}) {
 		this.did = session.did;
 		this.#mayShow = options.mayShow ?? (async () => true);
+		this.#sight = options.sight ?? (() => null);
 		// The session is the agent: requests go to the member's own server, signed with their key.
 		const agent = {
 			did: session.did,
@@ -170,11 +183,14 @@ export class SharedRooms {
 		this.#beat = setInterval(() => this.#sayWhere(), BEAT_MS);
 	}
 
-	/** The rooms' data, rebuilt when a record changes or a name arrives. */
-	db = $derived.by(() => {
+	/** Everything in the rooms, rebuilt when a record changes or a name arrives. */
+	#all = $derived.by(() => {
 		void this.#version;
 		return toDb(this.#recs.values(), nameOf);
 	});
+
+	/** The rooms' data as this member sees them, without whoever is hidden from them. */
+	db = $derived(screen(this.#all, (did) => this.#sight(did)));
 
 	/**
 	 * Whether it is known yet who is around: once the first look at who
@@ -185,10 +201,30 @@ export class SharedRooms {
 		return this.#glanced || this.status !== 'opening';
 	}
 
-	/** Who is around, by their presence records. */
+	/** Who is around, by their presence records, but for whoever is hidden from this member. */
 	here = $derived.by(() => {
 		void this.#version;
-		return presenceOf(this.#recs.values(), clock.now);
+		return presenceOf(this.#recs.values(), clock.now).filter(
+			(here) => this.#sight(here.did) === null
+		);
+	});
+
+	/**
+	 * Everyone who has a record in the rooms but this member and the group:
+	 * whose blocks and mutes matter here (src/lib/blocks). The same list until
+	 * someone new writes, so whatever watches it isn't told of every poll.
+	 */
+	writers = $derived.by(() => {
+		void this.#version;
+		const found = new Set<string>();
+		for (const rec of this.#recs.values()) {
+			if (rec.repo !== this.did && rec.repo !== GROUP.did) found.add(rec.repo);
+		}
+		const next = [...found].sort();
+		const same =
+			next.length === this.#writers.length && next.every((did, i) => did === this.#writers[i]);
+		if (!same) this.#writers = next;
+		return this.#writers;
 	});
 
 	/** The labels the group has put on things in the rooms, that still stand (src/lib/atproto/moderation.svelte.ts). */

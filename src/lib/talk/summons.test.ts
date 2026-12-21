@@ -48,6 +48,14 @@ describe('waitingCalls', () => {
 		expect(waitingCalls(lines, { id: me.id, handle: null }, NOW)).toEqual([]);
 	});
 
+	it('takes no call from someone hidden from the member', () => {
+		const muted = {
+			...line('muted', 'did:plc:bo', '@@me.example.com', 1000),
+			veil: 'mute' as const
+		};
+		expect(waitingCalls([muted], me, NOW)).toEqual([]);
+	});
+
 	it('finds calls in every room’s channel, each with its channel', () => {
 		const lines = [
 			{ ...line('forum', 'did:plc:ada', '@@me.example.com', 3000), channel: 'forum' as const },

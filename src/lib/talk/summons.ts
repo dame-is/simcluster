@@ -43,7 +43,7 @@ export const calls = (text: string, handle: string | null | undefined): boolean 
  * The calls to the chat waiting for member `me` (their DID and handle):
  * lines from someone else, from the last SUMMON_WINDOW, that call them and
  * that they have not answered yet (`answered`, by the line's id), oldest
- * first.
+ * first. A line from someone hidden from them (src/lib/blocks) calls nobody.
  */
 export function waitingCalls(
 	messages: readonly Message[],
@@ -55,6 +55,7 @@ export function waitingCalls(
 	return messages.filter(
 		(line) =>
 			line.by.id !== me.id &&
+			!line.veil &&
 			now - line.at <= SUMMON_WINDOW &&
 			!answered.has(line.id) &&
 			calls(line.text, me.handle)

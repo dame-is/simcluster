@@ -68,5 +68,9 @@ describe('channels', () => {
 		expect(unseenIn(lines, 'forum', 'me', 0)).toBe(2);
 		expect(unseenIn(lines, 'lab', 'me', 0)).toBe(1);
 		expect(unseenIn(lines, 'chat', 'me', 0)).toBe(0);
+		// A stub where someone hidden wrote isn't counted.
+		expect(
+			unseenIn([...lines, { ...line('e', 'cy', 50, 'lab'), veil: 'mute' }], 'lab', 'me', 0)
+		).toBe(1);
 	});
 });

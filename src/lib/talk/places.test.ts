@@ -79,6 +79,17 @@ describe('suggestPlaces', () => {
 		expect(names('arc')).toEqual(['Room: Arcade', 'Thread: Arcade high scores']);
 	});
 
+	it('doesn’t offer a thread or poll that stands as a stub', () => {
+		const veiled: Known = {
+			...known,
+			threads: known.threads.map((t) => ({ ...t, veil: 'mute' as const })),
+			polls: [{ ...poll, veil: 'block' as const }]
+		};
+		const kinds = suggestPlaces('', veiled, ORIGIN).map((p) => p.kind);
+		expect(kinds).not.toContain('Thread');
+		expect(kinds).not.toContain('Poll');
+	});
+
 	it('finds a thread, a poll or a game by any word of its name', () => {
 		expect(names('where')).toEqual(['Poll: Where should the meetup be?', 'Thread: Where next']);
 		expect(names('meetup')).toEqual(['Poll: Where should the meetup be?']);

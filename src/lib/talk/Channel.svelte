@@ -2,13 +2,16 @@
 	import { tick, untrack, type Snippet } from 'svelte';
 	import { page } from '$app/state';
 	import { COLLECTIONS } from '#lib/atproto/config.ts';
+	import { hidden } from '#lib/blocks/hidden.svelte.ts';
+	import { sayVeiled } from '#lib/blocks/hidden.ts';
+	import Veiled from '#lib/blocks/Veiled.svelte';
 	import { REMOVES } from '#lib/atproto/labels.ts';
 	import { moderation } from '#lib/atproto/moderation.svelte.ts';
 	import { nameOf as nameOfDid } from '#lib/atproto/names.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { presence, type Place } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
-	import type { Message } from '#lib/data/types.ts';
+	import type { Message, Veil } from '#lib/data/types.ts';
 	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import { snippet } from '#lib/notifications/notes.ts';
 	import { roomById } from '#lib/rooms.ts';
@@ -53,6 +56,10 @@
 	 * first, and a member called that way gets a card wherever they are on
 	 * the site (./Summons.svelte). Each line takes emoji reactions, from the
 	 * face beside its menu.
+	 *
+	 * Lines from someone hidden from you (src/lib/blocks) are a stub, and a
+	 * run of them one stub: "2 messages hidden because of a block", the same
+	 * whoever blocked whom, or "from someone you mute", with Show.
 	 *
 	 * Lines the group has pinned (./pins.ts) in this channel sit in a strip
 	 * over the log, the latest pinned first, with the rest a press away; each
@@ -138,24 +145,53 @@
 		return there.place === 'floor' ? 'on Home' : `in ${roomById(there.place)?.name ?? 'a room'}`;
 	}
 
-	// Lines from one person within five minutes run together under one name.
+	type Line =
+		| { kind: 'said'; key: string; message: Message; lead: boolean }
+		| { kind: 'veil'; key: string; veil: Veil; ids: string[]; by: Set<string> };
+
+	// Lines from one person within five minutes run together under one name. Lines from someone
+	// hidden run together as one stub, whoever wrote them, and the line after a stub starts afresh.
 	const GAP = 5 * 60_000;
-	const lines = $derived(
-		said.map((message, i, all) => {
-			const before: Message | undefined = all[i - 1];
-			return {
+	const lines = $derived.by(() => {
+		const out: Line[] = [];
+		let before: Message | undefined;
+		for (const message of said) {
+			const veil = hidden.veilOf(message);
+			if (veil) {
+				const last = out.at(-1);
+				if (last?.kind === 'veil' && last.veil === veil) {
+					last.ids.push(message.id);
+					last.by.add(message.by.id);
+				} else {
+					out.push({
+						kind: 'veil',
+						key: `veil ${message.id}`,
+						veil,
+						ids: [message.id],
+						by: new Set([message.by.id])
+					});
+				}
+				before = undefined;
+				continue;
+			}
+			out.push({
+				kind: 'said',
+				key: message.id,
 				message,
 				lead: !before || before.by.id !== message.by.id || message.at - before.at > GAP
-			};
-		})
-	);
+			});
+			before = message;
+		}
+		return out;
+	});
 
 	/* ── Pinned lines ── */
 
 	/**
 	 * What the group has pinned in this channel, latest pinned first. A
 	 * pinned line older than the log holds is looked up in the rooms, unless
-	 * the group has hidden it; one the rooms do not have is left out.
+	 * the group has hidden it; one the rooms do not have is left out. One
+	 * from someone hidden from the member is a stub there too, as in the log.
 	 */
 	const pinned = $derived(
 		(store.shared?.pins ?? []).flatMap((pin) => {
@@ -176,12 +212,17 @@
 		if (!lineChannel) return null;
 		const at = Date.parse(valid.value.createdAt);
 		const repo = valid.rec.repo;
+		// Read past the rooms' own screening (src/lib/blocks), so it is done here.
+		const sight = hidden.sight(repo);
+		if (sight === 'wait') return null;
+		const gone = sight === 'block';
 		return {
 			id: pin.id,
-			by: { id: repo, name: nameOfDid(repo) },
-			text: valid.value.text,
+			by: { id: repo, name: gone ? '' : nameOfDid(repo) },
+			text: gone ? '' : valid.value.text,
 			at: Number.isFinite(at) ? at : 0,
-			channel: lineChannel
+			channel: lineChannel,
+			...(sight ? { veil: sight } : {})
 		};
 	}
 
@@ -272,13 +313,14 @@
 	 * Someone's own line always takes them to the foot.
 	 */
 	function follow(node: HTMLElement) {
-		const all = said;
-		const last = all.at(-1);
+		// Counted in lines as shown, so a line that joins a stub adds nothing.
+		const shown = lines.length;
+		const last = said.at(-1);
 		untrack(() => {
-			const added = all.length - held;
+			const added = shown - held;
 			const first = held === 0;
 			const mine = !!last && last.by.id === store.me?.id && store.sending(last.id);
-			held = all.length;
+			held = shown;
 			if (added > 0 && !first && !atFoot && !mine) {
 				unread += added;
 			} else if (atFoot || mine || first) {
@@ -332,9 +374,14 @@
 			<h3 class="sr-only">Pinned</h3>
 			<ul>
 				{#each shownPins as { pin, message, inLog } (pin.uri)}
+					{const veil = $derived(hidden.veilOf(message))}
 					<li class="pin" in:fold out:fold>
 						<PinIcon class="pin-icon" />
-						{#if inLog}
+						{#if veil}
+							<span class="pin-go" data-veiled>
+								<span class="pin-says">{sayVeiled(veil, 'message')}</span>
+							</span>
+						{:else if inLog}
 							<button class="pin-go" type="button" onclick={() => goTo(message.id)}>
 								<span class="pin-who">{message.by.name}</span>
 								<span class="pin-says">{snippet(message.text, 240)}</span>
@@ -360,7 +407,9 @@
 								<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
 									<path d="m4 4 8 8m0-8-8 8" fill="none" stroke="currentColor" stroke-width="1.6" />
 								</svg>
-								<span class="sr-only">Unpin the line from {message.by.name}</span>
+								<span class="sr-only">
+									Unpin the line from {veil ? 'someone hidden' : message.by.name}
+								</span>
 							</button>
 						{/if}
 					</li>
@@ -384,46 +433,57 @@
 	<div class="window">
 		<div class="lines" bind:this={log} {onscroll} {@attach follow} {@attach fades}>
 			<ol class="run">
-				{#each lines as { message, lead } (message.id)}
-					<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (a press on a line, where nothing can point, brings up its tools; with keys, Tab reaches them) -->
-					<li
-						class="line"
-						id={lineAnchor(message.id)}
-						data-lead={lead || undefined}
-						data-sending={store.sending(message.id) || undefined}
-						data-picked={picked === message.id || undefined}
-						data-pinned={pinnedIds.has(message.id) || undefined}
-						data-target={target === message.id || undefined}
-						onclick={(event) => pick(event, message.id)}
-					>
-						{#if lead}
-							<Disc author={message.by} size={compact ? 26 : 30} peek />
-						{/if}
-						<div class="said">
-							{#if lead}<Byline by={message.by} at={message.at} />{/if}
-							{#if pinnedIds.has(message.id)}<span class="sr-only">Pinned. </span>{/if}
-							<RichText text={message.text} summons />
-							<Reactions
-								class="line-reactions"
-								on="message"
-								id={message.id}
-								what="the line from {message.by.name}"
-							/>
-						</div>
-						{#if !store.sending(message.id)}
-							<div class="line-tools">
-								<ReactButton on="message" id={message.id} what="the line from {message.by.name}" />
-								<ModMenu
-									collection={COLLECTIONS.message}
+				{#each lines as line (line.key)}
+					{#if line.kind === 'veil'}
+						<li class="line veil" id={lineAnchor(line.ids[0])}>
+							<Veiled veil={line.veil} what="message" ids={line.ids} people={line.by.size} />
+						</li>
+					{:else}
+						{const { message, lead } = $derived(line)}
+						<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (a press on a line, where nothing can point, brings up its tools; with keys, Tab reaches them) -->
+						<li
+							class="line"
+							id={lineAnchor(message.id)}
+							data-lead={lead || undefined}
+							data-sending={store.sending(message.id) || undefined}
+							data-picked={picked === message.id || undefined}
+							data-pinned={pinnedIds.has(message.id) || undefined}
+							data-target={target === message.id || undefined}
+							onclick={(event) => pick(event, message.id)}
+						>
+							{#if lead}
+								<Disc author={message.by} size={compact ? 26 : 30} peek />
+							{/if}
+							<div class="said">
+								{#if lead}<Byline by={message.by} at={message.at} />{/if}
+								{#if pinnedIds.has(message.id)}<span class="sr-only">Pinned. </span>{/if}
+								<RichText text={message.text} summons />
+								<Reactions
+									class="line-reactions"
+									on="message"
 									id={message.id}
-									by={message.by}
-									what="this line"
-									link={lineHref(message.id, channel)}
-									pinnable
+									what="the line from {message.by.name}"
 								/>
 							</div>
-						{/if}
-					</li>
+							{#if !store.sending(message.id)}
+								<div class="line-tools">
+									<ReactButton
+										on="message"
+										id={message.id}
+										what="the line from {message.by.name}"
+									/>
+									<ModMenu
+										collection={COLLECTIONS.message}
+										id={message.id}
+										by={message.by}
+										what="this line"
+										link={lineHref(message.id, channel)}
+										pinnable
+									/>
+								</div>
+							{/if}
+						</li>
+					{/if}
 				{/each}
 			</ol>
 			{#if !lines.length && !store.loading}
@@ -559,6 +619,10 @@
 		font-weight: 600;
 	}
 
+	.pin-go[data-veiled] {
+		color: var(--text-tertiary);
+	}
+
 	.pin-says {
 		min-width: 0;
 		overflow: hidden;
@@ -691,6 +755,11 @@
 		grid-template-columns: 30px minmax(0, 1fr);
 		gap: 12px;
 		padding: 14px 16px 0 0;
+	}
+
+	/* A stub where someone hidden wrote: in line with what people say, apart from it. */
+	.line.veil {
+		padding-top: 12px;
 	}
 
 	.said {

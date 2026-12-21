@@ -215,7 +215,8 @@ export type Label = {
  * read through (`settled`), since it may only not have been read yet. After
  * that it is gone, and says so: a chat line older than the oldest one kept,
  * where the chat is full, is too old to show, and anything else is not
- * found (deleted, taken down, or never there).
+ * found (deleted, taken down, or never there). What stands as a stub, for
+ * someone hidden from the member (src/lib/blocks), is named only as hidden.
  */
 export function labelOf(spot: Spot, known: Known, settled = false): Label {
 	const { room, sub, what } = spot;
@@ -240,6 +241,7 @@ export function labelOf(spot: Spot, known: Known, settled = false): Label {
 			// A line out of the chat room's own channel says whose chat it is in.
 			const channel = line?.channel ?? what.channel;
 			const said = channel === MAIN ? where : `${roomOf(channel).name} chat`;
+			if (line?.veil) return { ...named('A hidden line'), where: said };
 			if (line) return { ...named(`${line.by.name}: ${snippet(line.text, 80)}`), where: said };
 			const gone = olderThanKept(what.anchor, channel, known)
 				? 'Line too old to show'
@@ -248,18 +250,21 @@ export function labelOf(spot: Spot, known: Known, settled = false): Label {
 		}
 		case 'thread': {
 			const thread = known.threads.find((t) => t.id === what.id);
+			if (thread?.veil) return named('A hidden thread');
 			return thread ? named(thread.title) : missing('A thread', 'Thread not found');
 		}
 		case 'reply': {
 			const thread = known.threads.find((t) => t.id === what.thread);
 			const reply = known.replies.find((r) => anchorOf(r.id) === what.anchor);
 			if (!thread) return missing('A reply', 'Reply not found');
-			const title = `“${thread.title}”`;
+			const title = thread.veil ? 'a hidden thread' : `“${thread.title}”`;
+			if (reply?.veil) return named(`A hidden reply in ${title}`);
 			if (reply) return named(`${reply.by.name}’s reply in ${title}`);
 			return missing(`A reply in ${title}`, `Reply not found in ${title}`);
 		}
 		case 'poll': {
 			const poll = known.polls.find((p) => p.id === what.id);
+			if (poll?.veil) return named('A hidden poll');
 			return poll ? named(poll.question) : missing('A poll', 'Poll not found');
 		}
 		case 'question': {

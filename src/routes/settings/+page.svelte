@@ -2,6 +2,8 @@
 	import { resolve } from '$app/paths';
 	import { access } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
+	import { nameOf } from '#lib/atproto/names.svelte.ts';
+	import { hidden } from '#lib/blocks/hidden.svelte.ts';
 	import { client } from '#lib/clients/client.svelte.ts';
 	import ClientChooser from '#lib/clients/ClientChooser.svelte';
 	import { isClient } from '#lib/clients/clients.ts';
@@ -24,9 +26,10 @@
 
 	/**
 	 * Everything a person can choose on the site, in one place: their status,
-	 * whether other members see where they are, the minimap in the corner,
-	 * whether the tour is out, how the site looks, where Bluesky links open,
-	 * and the keyboard shortcuts (on a page of their own,
+	 * whether other members see where they are, whether people they mute on
+	 * Bluesky are hidden from them, the minimap in the corner, whether the
+	 * tour is out, how the site looks, where Bluesky links open, and the
+	 * keyboard shortcuts (on a page of their own,
 	 * src/routes/settings/shortcuts). And where all of that is kept: in
 	 * this browser, and, once they sign in, in a private space in their own
 	 * account, so that every device they sign in on shares it
@@ -50,6 +53,17 @@
 			? client.picked
 			: null
 	);
+	/** Who is hidden from them in the rooms: by name for those they block or mute, a count for those who block them. */
+	const names = (why: 'blocking' | 'muted') =>
+		hidden.list
+			.filter((one) => one.why === why)
+			.map((one) => nameOf(one.did))
+			.sort((a, b) => a.localeCompare(b));
+	const youBlock = $derived(names('blocking'));
+	const youMute = $derived(names('muted'));
+	const blockYou = $derived(hidden.list.filter((one) => one.why === 'blockedBy').length);
+	const and = new Intl.ListFormat('en', { type: 'conjunction' });
+
 	/** Whether something picked here (an app, or asking) overrides what their declaration says. */
 	const differs = $derived(
 		client.picked !== null && client.declared !== null && client.picked !== client.declared.waypoint
@@ -108,7 +122,7 @@
 			{:else if !settings.hidden}
 				<p>
 					Other members see your disc in the room you’re in, or in the halls between rooms, while
-					you have the site open.
+					you have the site open. Anyone you block on Bluesky, or who blocks you, doesn’t.
 				</p>
 			{:else}
 				<p>
@@ -132,6 +146,102 @@
 	</section>
 
 	{#if member}
+		<section class="card" aria-labelledby="blocks-title">
+			<h2 id="blocks-title">Blocks and mutes</h2>
+			<p>
+				Your Bluesky blocks count here too, both ways. If you block someone, or they block you,
+				directly or with a moderation list, neither of you sees the other in the rooms. Where one of
+				you wrote, the other sees only “hidden because of a block”, with no name or words, and it
+				reads the same whoever blocked. Neither of you sees where the other is. A hidden person’s
+				votes in polls and the Lab still count, without their name.
+			</p>
+
+			<h3 class="sub" id="mutes-title">People you mute on Bluesky</h3>
+			<div class="modes switch" data-two role="group" aria-labelledby="mutes-title" {@attach thumb}>
+				<button
+					class="btn"
+					data-size="small"
+					type="button"
+					aria-pressed={settings.mutes === 'hide'}
+					onclick={() => settings.set({ mutes: 'hide' })}
+				>
+					Hide them
+				</button>
+				<button
+					class="btn"
+					data-size="small"
+					type="button"
+					aria-pressed={settings.mutes === 'show'}
+					onclick={() => settings.set({ mutes: 'show' })}
+				>
+					Show them
+				</button>
+			</div>
+			{#if settings.mutes === 'show'}
+				<p>Shown. Muting someone on Bluesky changes nothing in the rooms.</p>
+			{:else if account.readingMutes === 'no'}
+				<p>
+					To hide them, the site needs to see whom you mute. Bluesky keeps that private, so it asks
+					your permission first. It reads your mutes and nothing else: it can’t mute or unmute
+					anyone.
+				</p>
+				<div class="row">
+					<button
+						class="btn"
+						data-size="small"
+						data-kind="primary"
+						type="button"
+						disabled={account.busy}
+						onclick={() => account.allowReadingMutes()}
+					>
+						Allow at {account.server ?? 'your server'}
+					</button>
+				</div>
+			{:else if hidden.mutes === 'error'}
+				<p role="alert">
+					Your mutes couldn’t be read just now. The site tries again in a few minutes.
+				</p>
+			{:else}
+				<p>
+					Hidden from you: where they wrote you see a note with a Show button. A mute goes one way
+					only: they still see you, and aren’t told.
+				</p>
+			{/if}
+
+			<h3 class="sub">Hidden from you now</h3>
+			{#if hidden.pending}
+				<p class="small muted" role="status">
+					Checking blocks with {hidden.pending}
+					{hidden.pending === 1 ? 'person' : 'people'} in the rooms…
+				</p>
+			{/if}
+			{#if youBlock.length || youMute.length || blockYou}
+				<dl class="hidden-now">
+					{#if youBlock.length}
+						<dt>You block</dt>
+						<dd>{and.format(youBlock)}</dd>
+					{/if}
+					{#if youMute.length}
+						<dt>You mute</dt>
+						<dd>{and.format(youMute)}</dd>
+					{/if}
+					{#if blockYou}
+						<dt>Block you</dt>
+						<dd>{blockYou === 1 ? 'One person' : `${blockYou} people`}</dd>
+					{/if}
+				</dl>
+			{:else if !hidden.pending}
+				<p class="small muted">Nobody in the rooms is hidden from you.</p>
+			{/if}
+
+			<p class="small muted">
+				Each member’s copy of the site does the hiding, for them. The rooms are one space that every
+				member can read, so someone using another app could still see what you write there, and
+				where you are. A block made in another app holds here within a few minutes, and an unblock
+				within about twenty. To keep where you are from everyone, choose Hidden above.
+			</p>
+		</section>
+
 		<section class="card" aria-labelledby="minimap-title">
 			<h2 id="minimap-title">Minimap</h2>
 			<p>
@@ -460,6 +570,26 @@
 	.modes[data-two] {
 		grid-template-columns: repeat(2, 1fr);
 		max-width: 240px;
+	}
+
+	.sub {
+		font-size: 1rem;
+		margin-top: 4px;
+	}
+
+	.hidden-now {
+		display: grid;
+		grid-template-columns: max-content 1fr;
+		gap: 4px 16px;
+		margin: 0;
+	}
+
+	.hidden-now dt {
+		color: var(--text-secondary);
+	}
+
+	.hidden-now dd {
+		margin: 0;
 	}
 
 	.tour-progress {

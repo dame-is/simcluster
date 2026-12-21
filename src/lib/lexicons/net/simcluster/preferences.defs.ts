@@ -63,6 +63,11 @@ type Main = {
 	 * How far this person has got with the site's tour: the rooms they have gone into and the things they have tried. It only grows.
 	 */
 	tour?: Tour;
+
+	/**
+	 * Whether the accounts this person mutes on Bluesky are hidden from them in the group's rooms: what those accounts write there stands behind a stub they can open, and where they are isn't shown. Missing: hidden. Blocks are not a choice here: the site always hides an account the person blocks, or that blocks them.
+	 */
+	mutes?: 'hide' | 'show' | l.UnknownString;
 	updatedAt: l.DatetimeString;
 };
 
@@ -107,6 +112,9 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 			/*#__PURE__*/ l.ref<RoomsLooked>((() => roomsLooked) as any)
 		),
 		tour: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<Tour>((() => tour) as any)),
+		mutes: /*#__PURE__*/ l.optional(
+			/*#__PURE__*/ l.string<{ maxLength: 32; knownValues: ['hide', 'show'] }>({ maxLength: 32 })
+		),
 		updatedAt: /*#__PURE__*/ l.string({ format: 'datetime' })
 	})
 );

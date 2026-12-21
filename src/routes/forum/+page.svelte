@@ -3,11 +3,14 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { hidden } from '#lib/blocks/hidden.svelte.ts';
+	import { sayVeiled } from '#lib/blocks/hidden.ts';
+	import Veiled from '#lib/blocks/Veiled.svelte';
 	import { COLLECTIONS } from '#lib/atproto/config.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { count, timeAgo } from '#lib/data/text.ts';
-	import type { Author } from '#lib/data/types.ts';
+	import type { Author, Thread } from '#lib/data/types.ts';
 	import PeekButton from '#lib/directory/PeekButton.svelte';
 	import { land, landing } from '#lib/talk/landing.svelte.ts';
 	import MentionField from '#lib/talk/MentionField.svelte';
@@ -52,6 +55,18 @@
 	);
 	// Each reply under the one it answers (src/lib/forum/tree.ts).
 	const tree = $derived(replyTree(replies));
+
+	// A thread started by someone hidden from the member is a stub, with everyone else's replies
+	// under it (src/lib/blocks). Under a block the member can't reply in it; under a mute, once shown.
+	const veil = $derived(open ? hidden.veilOf(open) : null);
+	const closed = $derived(veil !== null);
+
+	/** What a thread is called in a list: its title, or what its stub says. */
+	const titleOf = (thread: Thread) => {
+		const why = hidden.veilOf(thread);
+		return why ? sayVeiled(why, 'thread') : thread.title;
+	};
+
 	// Only a reply to the thread itself can be pinned to the top: one deeper stays with what it answers.
 	const replyPins = $derived(
 		new Map(
@@ -86,8 +101,11 @@
 	const voices = $derived.by(() => {
 		if (!open) return [];
 		const seen = new Map<string, { by: Author; started: boolean; replies: number }>();
-		seen.set(open.by.id, { by: open.by, started: true, replies: 0 });
-		for (const { by } of replies) {
+		// Nobody hidden is named here, by what they started or what they said.
+		if (!veil) seen.set(open.by.id, { by: open.by, started: true, replies: 0 });
+		for (const reply of replies) {
+			if (hidden.veilOf(reply)) continue;
+			const { by } = reply;
 			const one = seen.get(by.id) ?? { by, started: false, replies: 0 };
 			one.replies += 1;
 			seen.set(by.id, one);
@@ -163,7 +181,7 @@
 	}
 </script>
 
-<RoomShell {room} title={open ? open.title : room.name}>
+<RoomShell {room} title={open ? (veil ? 'A hidden thread' : open.title) : room.name}>
 	{#snippet bones()}
 		{#if openId}
 			<div class="forum" data-view="thread">
@@ -239,31 +257,40 @@
 		<div class="forum" data-view="thread">
 			<div class="thread">
 				{#if open}
-					<article class="card post" data-first>
-						{#if openPin}
-							<p class="pinned small"><PinIcon size={13} />{pinLine(openPin, clock.now)}</p>
-						{/if}
-						<h2 class="display">{open.title}</h2>
-						<div class="by">
-							<Disc author={open.by} size={26} peek /><Byline by={open.by} at={open.at} />
-							<ModMenu
-								class="by-more"
-								collection={COLLECTIONS.thread}
-								id={open.id}
-								by={open.by}
-								what="this thread"
-								link={threadHref(open.id)}
-								pinnable
-							/>
-						</div>
-						<RichText text={open.body} />
-						<Reactions on="thread" id={open.id} what="this thread" add={false} />
-						{#if store.me && !store.sending(open.id)}
-							<div class="acts">
-								<ReactButton on="thread" id={open.id} what="this thread" label />
+					{#if veil}
+						<article class="card post" data-first data-veiled>
+							{#if openPin}
+								<p class="pinned small"><PinIcon size={13} />{pinLine(openPin, clock.now)}</p>
+							{/if}
+							<Veiled {veil} what="thread" ids={[open.id]} />
+						</article>
+					{:else}
+						<article class="card post" data-first>
+							{#if openPin}
+								<p class="pinned small"><PinIcon size={13} />{pinLine(openPin, clock.now)}</p>
+							{/if}
+							<h2 class="display">{open.title}</h2>
+							<div class="by">
+								<Disc author={open.by} size={26} peek /><Byline by={open.by} at={open.at} />
+								<ModMenu
+									class="by-more"
+									collection={COLLECTIONS.thread}
+									id={open.id}
+									by={open.by}
+									what="this thread"
+									link={threadHref(open.id)}
+									pinnable
+								/>
 							</div>
-						{/if}
-					</article>
+							<RichText text={open.body} />
+							<Reactions on="thread" id={open.id} what="this thread" add={false} />
+							{#if store.me && !store.sending(open.id)}
+								<div class="acts">
+									<ReactButton on="thread" id={open.id} what="this thread" label />
+								</div>
+							{/if}
+						</article>
+					{/if}
 
 					<!-- A reply that turns up while the thread is open opens its own space and is tinted for a
 					     moment, and the count rolls up to take it in. Going to another thread starts both
@@ -283,11 +310,24 @@
 								</button>
 							{/if}
 						</div>
-						<ReplyTree nodes={shownTree} thread={open.id} {first} {target} pins={replyPins} />
+						<ReplyTree
+							nodes={shownTree}
+							thread={open.id}
+							{first}
+							{target}
+							pins={replyPins}
+							{closed}
+						/>
 					{/key}
 
 					<div class="card form">
-						{#if store.me}
+						{#if closed}
+							<p class="small muted">
+								{veil === 'mute'
+									? 'Show the thread to reply in it.'
+									: 'You can’t reply in this thread, because of a block.'}
+							</p>
+						{:else if store.me}
 							<form onsubmit={reply}>
 								<label class="label" for="forum-reply">
 									Reply to the thread as {store.me.name}
@@ -361,10 +401,10 @@
 								{#each others.slice(0, SHOWN.others) as { thread, replies: n, last, pin } (thread.id)}
 									<li>
 										<a href={linkTo(thread.id)}>
-											<span class="t">
+											<span class="t" data-veiled={hidden.veilOf(thread) || undefined}>
 												{#if pin}<PinIcon class="t-pin" size={13} /><span class="sr-only">
 														Pinned:
-													</span>{/if}{thread.title}
+													</span>{/if}{titleOf(thread)}
 											</span>
 											<span class="small muted">
 												{count(n, 'reply', 'replies')} · {timeAgo(last, clock.now)}
@@ -399,9 +439,15 @@
 								{#if pin}
 									<span class="pinned small"><PinIcon size={13} />{pinLine(pin, clock.now)}</span>
 								{/if}
-								<span class="t">{thread.title}</span>
+								<span class="t" data-veiled={hidden.veilOf(thread) || undefined}>
+									{titleOf(thread)}
+								</span>
 								<span class="meta">
-									<Byline by={thread.by} at={last} peek={false} />
+									{#if hidden.veilOf(thread)}
+										<span class="small muted">{timeAgo(last, clock.now)}</span>
+									{:else}
+										<Byline by={thread.by} at={last} peek={false} />
+									{/if}
 									<span class="pill"><Roll value={n} /> {n === 1 ? 'reply' : 'replies'}</span>
 								</span>
 							</a>
@@ -493,6 +539,19 @@
 		font-weight: 700;
 		line-height: 1.25;
 		overflow-wrap: anywhere;
+	}
+
+	/* A thread hidden from the member: what its stub says, quietly. */
+	.t[data-veiled] {
+		font-size: 0.95rem;
+		font-weight: 400;
+		color: var(--text-tertiary);
+	}
+
+	.post[data-veiled] {
+		padding-block: 14px;
+		background: transparent;
+		border-style: dashed;
 	}
 
 	.meta {
