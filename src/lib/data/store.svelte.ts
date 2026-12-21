@@ -33,6 +33,9 @@ const EMPTY: Db = Object.freeze({
 	notes: []
 }) as Db;
 
+/** The rooms' code, with the space library: fetched once, and only for someone signed in. */
+const loadRooms = () => import('#lib/atproto/rooms.svelte.ts');
+
 class Store {
 	/** The group's rooms, once opened for a member. */
 	shared = $state.raw<SharedRooms | null>(null);
@@ -57,17 +60,21 @@ class Store {
 
 	/**
 	 * Open the rooms for a signed-in member, or close them for anyone else.
-	 * The space library is loaded only then. `options` go to the rooms when
-	 * they open (src/lib/atproto/rooms.svelte.ts).
+	 * The space library is loaded only for someone signed in. `options` go
+	 * to the rooms when they open (src/lib/atproto/rooms.svelte.ts).
 	 */
 	async connect(session: OAuthSession | null, member: boolean, options?: SharedRoomsOptions) {
+		// Fetched as soon as someone is signed in, while the group is still saying whether they
+		// are a member: then the rooms, and who is around, are not kept waiting for it too.
+		// A failure is left for the import below to meet.
+		if (session) loadRooms().catch(() => undefined);
 		const want = session && member ? session.did : null;
 		if (want === this.#want) return;
 		this.#want = want;
 		this.shared?.close();
 		this.shared = null;
 		if (!want || !session) return;
-		const { SharedRooms } = await import('#lib/atproto/rooms.svelte.ts');
+		const { SharedRooms } = await loadRooms();
 		if (this.#want !== want) return;
 		this.shared = new SharedRooms(session, options);
 	}

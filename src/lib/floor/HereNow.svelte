@@ -25,6 +25,10 @@
 	 *
 	 * Someone who came here from the minimap or the overview to find a person
 	 * sees that person's disc ringed for a moment (seek.svelte.ts).
+	 *
+	 * Until it is known who is around, a bone stands after the discs for
+	 * whoever else may be here, so being shown alone is not taken for being
+	 * alone.
 	 */
 	let { here, name }: { here: Person[]; name: string } = $props();
 
@@ -75,7 +79,9 @@
 	class="discs"
 	type="button"
 	popovertarget="{id}-pop"
-	title="{count(here.length, 'person', 'people')} here now"
+	title={presence.known
+		? `${count(here.length, 'person', 'people')} here now`
+		: 'Looking for who is here'}
 	bind:this={button}
 >
 	<!-- The discs part for someone who comes in, and close up behind someone who leaves. -->
@@ -93,8 +99,14 @@
 	{#if here.length > 6}
 		<span class="more">+<Roll value={here.length - 6} /></span>
 	{/if}
+	{#if !presence.known}
+		<span class="one"><i class="bone" data-shape="disc" style:--bone-s="26px"></i></span>
+	{/if}
 	<span class="sr-only">
-		{count(here.length, 'person', 'people')} here now. See who, and who is in the other rooms
+		{presence.known
+			? `${count(here.length, 'person', 'people')} here now.`
+			: 'Looking for who is here.'}
+		See who, and who is in the other rooms
 	</span>
 </button>
 

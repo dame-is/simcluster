@@ -21,3 +21,14 @@ export function tid(now = Date.now()): string {
 	}
 	return out;
 }
+
+/**
+ * When a TID was made, in milliseconds: the time it carries, as `tid` puts
+ * it in. Null for anything that is not a TID.
+ */
+export function tidTime(key: string): number | null {
+	if (!/^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/.test(key)) return null;
+	let n = 0n;
+	for (const char of key) n = (n << 5n) | BigInt(S32.indexOf(char));
+	return Number(n >> 10n) / 1000;
+}

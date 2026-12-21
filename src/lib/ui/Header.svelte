@@ -421,7 +421,10 @@
 	<nav aria-label="Go to" {@attach fades}>
 		{#if mapInList}
 			<section class="around" aria-labelledby="site-go-around" style:--i={0}>
-				<h3 id="site-go-around"><i class="live" aria-hidden="true"></i>{people.length} around</h3>
+				<h3 id="site-go-around">
+					<i class="live" data-looking={!presence.known || undefined} aria-hidden="true"></i>
+					{presence.known ? `${people.length} around` : 'Looking around…'}
+				</h3>
 				<Minimap {people} here={presence.place} onjump={shut} />
 				{#if others.length}
 					<div class="around-faces"><Faces people={others} size={30} onjump={shut} /></div>
@@ -439,7 +442,9 @@
 				>
 					<span class="dest-mark"><HomeIcon /></span>
 					<span class="dest-name">{HOME_NAME}</span>
-					{#if people.length}
+					{#if now.kind === 'member' && !presence.known}
+						<span class="dest-note mono"><span>Looking around…</span></span>
+					{:else if people.length}
 						<span class="dest-note mono">
 							<span>
 								<Roll value={people.length} />

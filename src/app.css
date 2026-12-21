@@ -692,6 +692,22 @@ select.field {
 	}
 }
 
+/*
+ * The dot beside how many are around (each place that shows it draws its
+ * own, as `.live`) breathes while it is still being found out who is, so
+ * the one it counts so far is not taken for everyone there.
+ */
+.live[data-looking] {
+	animation: looking 1.4s ease-in-out infinite;
+}
+
+@keyframes looking {
+	50% {
+		opacity: 0.3;
+		scale: 0.6;
+	}
+}
+
 /* Where the system picks the colours a tint would not show, so a bone is an outline. */
 @media (forced-colors: active) {
 	.bone {

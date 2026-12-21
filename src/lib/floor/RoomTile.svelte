@@ -23,6 +23,10 @@
 	 * line will be, its way in is faint, and its doors wait. So a member
 	 * coming back is never shown locked doors that then open.
 	 *
+	 * And while it is still being found out who is around (`looking`), a room
+	 * nobody has been found in yet has a bone where "Quiet" would be: it is
+	 * not known to be quiet. Whoever has been found in it is counted already.
+	 *
 	 * A room that is shut says so when it is pressed: it shakes its head,
 	 * once. It is still picked, so the panel can say what would open it.
 	 *
@@ -39,6 +43,7 @@
 		locked = false,
 		unseen = false,
 		pending = false,
+		looking = false,
 		inner = [],
 		onpick,
 		onenter
@@ -51,6 +56,7 @@
 		locked?: boolean;
 		unseen?: boolean;
 		pending?: boolean;
+		looking?: boolean;
 		inner?: Subroom[];
 		onpick: () => void;
 		onenter: () => void;
@@ -58,6 +64,8 @@
 
 	/** Not known yet whether this person may go in. */
 	const unsure = $derived(locked && pending);
+	/** Open, and nobody found in it, but not known yet whether anyone is. */
+	const unknown = $derived(looking && !locked && !unseen && people.length === 0);
 	/** Shut, and known to be. */
 	const shut = $derived(locked && !pending);
 	const status = $derived(
@@ -69,7 +77,9 @@
 					? 'Open to all'
 					: people.length
 						? `${people.length} ${room.doing}`
-						: 'Quiet'
+						: looking
+							? 'Looking for who is here'
+							: 'Quiet'
 	);
 	// As many discs as fit beside the arrow; the rest are a number.
 	const room4 = $derived(Math.max(1, Math.floor((cells.w * CELL - 28 - 44) / 30)));
@@ -114,7 +124,7 @@
 	>
 		<span class="name display">{room.name}</span>
 		<span class="status mono">
-			{#if unsure}
+			{#if unsure || unknown}
 				<i class="bone" style:--bone-w="6.5em" aria-hidden="true"></i>
 			{:else}
 				{#if locked}<Lock size={12} />{/if}
