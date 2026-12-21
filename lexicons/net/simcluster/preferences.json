@@ -61,6 +61,11 @@
 						"ref": "#roomsLooked",
 						"description": "When this person last looked in each room, so that every device they use agrees on what is new in it. It only moves forward."
 					},
+					"tour": {
+						"type": "ref",
+						"ref": "#tour",
+						"description": "How far this person has got with the site's tour: the rooms they have gone into and the things they have tried. It only grows."
+					},
 					"updatedAt": {
 						"type": "string",
 						"format": "datetime"
@@ -85,6 +90,70 @@
 						"type": "ref",
 						"ref": "#roomLook"
 					}
+				}
+			}
+		},
+		"tour": {
+			"type": "object",
+			"description": "A person's way round the site's tour. Rooms and things to try are named by their ids on the site; an id this copy of the site does not know is kept as it is.",
+			"required": ["rooms", "tasks"],
+			"properties": {
+				"rooms": {
+					"type": "array",
+					"maxLength": 64,
+					"description": "The rooms this person has gone into.",
+					"items": {
+						"type": "string",
+						"maxLength": 64,
+						"knownValues": [
+							"chat",
+							"feed",
+							"listening",
+							"forum",
+							"map",
+							"lab",
+							"arcade",
+							"icebreakers",
+							"polls",
+							"directory",
+							"whiteboard",
+							"rainshare",
+							"landmarks"
+						]
+					}
+				},
+				"tasks": {
+					"type": "array",
+					"maxLength": 64,
+					"description": "The things on the tour's list this person has done.",
+					"items": {
+						"type": "string",
+						"maxLength": 64,
+						"knownValues": [
+							"chat",
+							"icebreaker",
+							"vote",
+							"score",
+							"whiteboard",
+							"status",
+							"suggest"
+						]
+					}
+				},
+				"greeted": {
+					"type": "string",
+					"format": "datetime",
+					"description": "When the tour was first shown to this person."
+				},
+				"putAway": {
+					"type": "string",
+					"format": "datetime",
+					"description": "When this person last put the tour away. It is out unless this is missing or broughtBack is later."
+				},
+				"broughtBack": {
+					"type": "string",
+					"format": "datetime",
+					"description": "When this person last brought the tour back after putting it away."
 				}
 			}
 		},

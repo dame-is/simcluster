@@ -14,6 +14,7 @@ import { isChoice } from '#lib/clients/clients.ts';
 import { statusOf, statusRecord, type StatusRecord } from '#lib/data/status.ts';
 import { laterLooks, looksOf, type Looks } from '#lib/news/news.ts';
 import { PALETTES, THEMES, type PaletteId, type ThemeChoice } from '#lib/theme.svelte.ts';
+import { joinTours, tourOf, type TourRecord } from '#lib/tour/steps.ts';
 
 /** Whether other members see which room this person is in. */
 export type Presence = 'shown' | 'hidden';
@@ -52,6 +53,13 @@ export type Prefs = {
 	 * moves forward: of two looks at a room, the later wins.
 	 */
 	roomsLooked?: Looks;
+	/**
+	 * How far the person has got with the tour (src/lib/tour): the rooms
+	 * gone into, the things done, and when it was put away or brought back.
+	 * It only moves forward: two are put together, and nothing either had
+	 * is lost.
+	 */
+	tour?: TourRecord;
 };
 
 export const PREF_KEYS = [
@@ -62,7 +70,8 @@ export const PREF_KEYS = [
 	'palette',
 	'blueskyClient',
 	'notificationsSeen',
-	'roomsLooked'
+	'roomsLooked',
+	'tour'
 ] as const;
 export type PrefKey = (typeof PREF_KEYS)[number];
 
@@ -99,13 +108,15 @@ export function prefsOf(value: unknown): Prefs {
 	if (isDate(v.notificationsSeen)) out.notificationsSeen = v.notificationsSeen;
 	const looks = looksOf(v.roomsLooked);
 	if (looks) out.roomsLooked = looks;
+	const tour = tourOf(v.tour);
+	if (tour) out.tour = tour;
 	return out;
 }
 
 /**
  * `over` laid on `under`: whatever `over` has chosen wins, except how far
  * notifications have been read and when each room was looked at, where the
- * later wins.
+ * later wins, and the tour, where the two are put together.
  */
 export function merge(under: Prefs, over: Prefs): Prefs {
 	const out: Prefs = { ...under };
@@ -116,6 +127,8 @@ export function merge(under: Prefs, over: Prefs): Prefs {
 	if (seen !== undefined) out.notificationsSeen = seen;
 	const looks = laterLooks(under.roomsLooked, over.roomsLooked);
 	if (looks !== undefined) out.roomsLooked = looks;
+	const tour = joinTours(under.tour, over.tour);
+	if (tour !== undefined) out.tour = tour;
 	return out;
 }
 
@@ -162,5 +175,7 @@ export function recordOf(
 	if (patch.roomsLooked) {
 		kept.roomsLooked = laterLooks(looksOf(current?.roomsLooked, now), patch.roomsLooked);
 	}
+	// And the tour: what is there is put together with what is sent, so another device's progress stays.
+	if (patch.tour) kept.tour = joinTours(tourOf(current?.tour, now), patch.tour);
 	return { ...kept, $type: PREFERENCES, updatedAt: new Date(now).toISOString() };
 }

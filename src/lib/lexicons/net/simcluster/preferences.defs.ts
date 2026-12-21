@@ -58,6 +58,11 @@ type Main = {
 	 * When this person last looked in each room, so that every device they use agrees on what is new in it. It only moves forward.
 	 */
 	roomsLooked?: RoomsLooked;
+
+	/**
+	 * How far this person has got with the site's tour: the rooms they have gone into and the things they have tried. It only grows.
+	 */
+	tour?: Tour;
 	updatedAt: l.DatetimeString;
 };
 
@@ -101,6 +106,7 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 		roomsLooked: /*#__PURE__*/ l.optional(
 			/*#__PURE__*/ l.ref<RoomsLooked>((() => roomsLooked) as any)
 		),
+		tour: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<Tour>((() => tour) as any)),
 		updatedAt: /*#__PURE__*/ l.string({ format: 'datetime' })
 	})
 );
@@ -151,6 +157,96 @@ const roomsLooked = /*#__PURE__*/ l.typedObject<RoomsLooked>(
 );
 
 export { roomsLooked };
+
+/** A person's way round the site's tour. Rooms and things to try are named by their ids on the site; an id this copy of the site does not know is kept as it is. */
+type Tour = {
+	$type?: 'net.simcluster.preferences#tour';
+
+	/**
+	 * The rooms this person has gone into.
+	 */
+	rooms: (
+		| 'chat'
+		| 'feed'
+		| 'listening'
+		| 'forum'
+		| 'map'
+		| 'lab'
+		| 'arcade'
+		| 'icebreakers'
+		| 'polls'
+		| 'directory'
+		| 'whiteboard'
+		| 'rainshare'
+		| 'landmarks'
+		| l.UnknownString
+	)[];
+
+	/**
+	 * The things on the tour's list this person has done.
+	 */
+	tasks: (
+		'chat' | 'icebreaker' | 'vote' | 'score' | 'whiteboard' | 'status' | 'suggest' | l.UnknownString
+	)[];
+
+	/**
+	 * When the tour was first shown to this person.
+	 */
+	greeted?: l.DatetimeString;
+
+	/**
+	 * When this person last put the tour away. It is out unless this is missing or broughtBack is later.
+	 */
+	putAway?: l.DatetimeString;
+
+	/**
+	 * When this person last brought the tour back after putting it away.
+	 */
+	broughtBack?: l.DatetimeString;
+};
+
+export type { Tour };
+
+/** A person's way round the site's tour. Rooms and things to try are named by their ids on the site; an id this copy of the site does not know is kept as it is. */
+const tour = /*#__PURE__*/ l.typedObject<Tour>(
+	$nsid,
+	'tour',
+	/*#__PURE__*/ l.object({
+		rooms: /*#__PURE__*/ l.array(
+			/*#__PURE__*/ l.string<{
+				maxLength: 64;
+				knownValues: [
+					'chat',
+					'feed',
+					'listening',
+					'forum',
+					'map',
+					'lab',
+					'arcade',
+					'icebreakers',
+					'polls',
+					'directory',
+					'whiteboard',
+					'rainshare',
+					'landmarks'
+				];
+			}>({ maxLength: 64 }),
+			{ maxLength: 64 }
+		),
+		tasks: /*#__PURE__*/ l.array(
+			/*#__PURE__*/ l.string<{
+				maxLength: 64;
+				knownValues: ['chat', 'icebreaker', 'vote', 'score', 'whiteboard', 'status', 'suggest'];
+			}>({ maxLength: 64 }),
+			{ maxLength: 64 }
+		),
+		greeted: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'datetime' })),
+		putAway: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'datetime' })),
+		broughtBack: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'datetime' }))
+	})
+);
+
+export { tour };
 
 type RoomLook = {
 	$type?: 'net.simcluster.preferences#roomLook';
