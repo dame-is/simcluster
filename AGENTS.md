@@ -21,7 +21,7 @@ npm test        # Vitest, 109 files and 1,589 tests, about 10 seconds
 npm run lint    # Prettier, about 10 seconds; npm run format fixes what it finds
 ```
 
-GitHub runs the same three on every pull request and on main (`.github/workflows/site.yml`), twice: on 22.19.0, the oldest Node allowed, and on the newest LTS, which is what Vercel builds the site with. There `npm run check` fails on a warning as well as an error, and two more steps check that `src/palettes.css` and `src/lib/lexicons/` match what they are made from and that the site builds. Since 21 December 2026 main takes a change only through a pull request whose two checks have passed. Run the commands yourself first anyway: it is quicker than waiting for GitHub. Vercel's build is `vite build`, which runs none of them.
+GitHub runs the same three on every pull request and on main (`.github/workflows/site.yml`), twice: on 22.19.0, the oldest Node allowed, and on the newest LTS, which is what Vercel builds the site with. There `npm run check` fails on a warning as well as an error, and two more steps check that `src/palettes.css` and `src/lib/lexicons/` match what they are made from and that the site builds. Main takes a change only through a pull request whose two checks have passed: the ruleset in `.github/rulesets/main.json`, set on the repository under Settings → Rules, requires both by name. Run the commands yourself first anyway: it is quicker than waiting for GitHub. Vercel's build is `vite build`, which runs none of them.
 
 `npm run build` (about 25 seconds) writes the static site to `build/` and draws a share card for every page. Run it when you add a page or touch `src/lib/og/`.
 

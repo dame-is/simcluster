@@ -4,13 +4,14 @@ name: Site
 # checks (where a warning fails too), the tests (the rules for how the repository's words are
 # written among them), formatting, that the files made by scripts match what they are made from,
 # and that the site builds. These are the commands AGENTS.md asks for before a change is called
-# done. Main takes changes only through a pull request whose checks here have passed (the
-# repository's ruleset for main, in Settings → Rules).
+# done. Main takes changes only through a pull request whose checks here have passed: the ruleset
+# in .github/rulesets/main.json, set on the repository under Settings → Rules.
 #
 # Each check runs twice, on two versions of Node: the oldest package.json allows (`engines`, which
 # npm holds to because .npmrc says engine-strict), and the newest LTS, which is what Vercel builds
 # the site with for a range like that one. When `engines` changes, change the oldest here too. The
-# ruleset requires both jobs by name, so a job's name stays put when its version changes.
+# ruleset requires both jobs by name, so a job's name stays put when its version changes; rename
+# one and the ruleset has to change with it, or no pull request can merge.
 #
 # Pull requests from forks run with a read-only token and no secrets, and this needs neither.
 # Every check runs even after one fails, so a single run says everything that needs fixing.
