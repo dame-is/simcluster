@@ -749,6 +749,12 @@ Delete their own album. That deletes, in one write: their own comments and favou
 
 Changing an album's title, description or warning, taking a photo out of one or moving it, and favouriting single photos are not in the room.
 
+### How the albums look
+
+The list shows each album as a small pile of prints on the room's paper (`stack.ts`). The cover is on top, whole and at its own shape, on a border of paper. Up to two of the album's next photos lie under it, turned 2 to 5.5 degrees and pushed a little the way they lean, so their edges show. How far each print turns comes from the album's id, so a pile looks the same each time and the piles in a list don't all lean alike. Pointing at an album, or moving to it with the keyboard, lifts its cover and fans out the prints under it; with less motion asked for, only the cover's shadow and the title's underline change. An album behind a content warning has the hatched panel on its cover and blank prints under it. So the list fetches up to three pictures for each album, where a single cover would need one.
+
+An opened album starts with a line saying it is an album and how many photos it holds, then its title, large, on the room's paper, then what its creator wrote about it, who shared it and the favourite. Under that its photos run the full width of the room in rows (`rows.ts`). Each photo is whole, at its own shape, and each row is as tall as its photos need to fill the width. A row aims at a height that grows with the window, from 220 to 340 pixels, and ends with a photo or before it, whichever leaves it nearer that height. The last row stays at that height rather than being stretched, unless the whole album fits in one row: then the row grows as large as the width allows, up to 1.8 times the aim, so an album of one or two photos fills the page. The comments come after the photos, beside what can be done about the album.
+
 ### Reading, and the pictures
 
 `src/lib/photos/space.svelte.ts` reads the pool the way the Rainshare board's space is read: the writer set from the group's host, then each changed repo from its owner's server, four at a time, every 20 seconds while the tab is visible. After a failed read it waits longer each time, up to 90 seconds. It opens only when a member first goes to the room, and closes when they sign out.
@@ -775,7 +781,8 @@ The back room doesn't list the pool and the room has no report button, so there 
 
 ### Not tried yet
 
-- None of it with real accounts or the real pool, which was empty when it was made on 21 December 2026: reading, uploading, writing an album, adding photos to one, favourites, comments, deleting. The room was looked at in Chromium against a stand-in pool, wide and phone-sized, and `album.ts` and `draft.ts` have unit tests.
+- None of it with real accounts or the real pool, which was empty when it was made on 21 December 2026: reading, uploading, writing an album, adding photos to one, favourites, comments, deleting. The room was looked at in Chromium against a stand-in pool, wide and phone-sized, in light and dark, and `album.ts`, `draft.ts`, `rows.ts` and `stack.ts` have unit tests.
+- The piles and rows with real photographs. The stand-in pool's photos are drawn landscapes of three or four shapes, so very tall or very wide photos, and a list fetching three full-size pictures an album from members' servers, haven't been seen.
 - Whether the pool lets the site in. The group's other spaces do, but the pool hasn't been opened from the site yet.
 - Whether members' servers grant the pool's `space:` permission, and whether `getBlob` with the space's credential works against every member's server.
 - Whether Grain shows an album made here as it shows its own, and the reverse. Both write the same record types to the same space, following Grain's lexicons and the order Grain's code writes them in, but that hasn't been seen.
@@ -1164,6 +1171,8 @@ scripts/vendor-rainshare-kit.mjs copies kit.js in from a Rainshare checkout
 src/lib/photos/
   album.ts                       the albums from what was read; what deleting one takes with it (pure, tested)
   draft.ts                       the records an album, a favourite and a comment are written as (pure, tested)
+  rows.ts                        an opened album's photos in rows that fill the width (pure, tested)
+  stack.ts                       an album in the list as a pile of prints (pure, tested)
   space.svelte.ts                the group's Grain pool: polling, pulling, writing, fetching pictures
   photos.svelte.ts               opening it for a member, closing it on signing out
   Picture.svelte                 one picture, fetched when it comes near the screen
