@@ -327,6 +327,9 @@
 				</p>
 			{:else if feed.problem}
 				<p class="small muted">{feed.problem}</p>
+				<button class="btn" data-size="small" type="button" onclick={() => feed.loadEarlier()}>
+					Try again
+				</button>
 			{:else if feed.shown.length}
 				<button class="btn" data-size="small" type="button" onclick={() => feed.loadEarlier()}>
 					Read further back

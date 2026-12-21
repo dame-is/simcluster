@@ -9,8 +9,8 @@
 	 * The ways to help with the site, from the least work to the most:
 	 * saying what's wrong or what you'd like, asking a member to make it,
 	 * picking up something someone else asked for, and changing the code.
-	 * The small ways into the code are the README's (its "Contributing"
-	 * section), each with a link to the file it starts in.
+	 * The small ways into the code are those in CONTRIBUTING.md (its "Small
+	 * ways in" section), each with a link to the file it starts in.
 	 */
 
 	const SMALL: { name: string; what: string; files: string[] }[] = [
@@ -152,8 +152,8 @@ npm run dev</pre>
 			{/each}
 		</ul>
 		<p class="small muted">
-			The <a href={forgeHref({ view: 'blob', path: 'README.md' })}>README</a> has each of these step by
-			step, and how the code is laid out.
+			The <a href={forgeHref({ view: 'blob', path: 'CONTRIBUTING.md' })}>contributing guide</a> has each
+			of these step by step, and how the code is laid out.
 		</p>
 	</article>
 </section>

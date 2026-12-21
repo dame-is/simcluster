@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { REDTHAT } from '#lib/atproto/config.ts';
+	import { handleName } from '#lib/atproto/names.svelte.ts';
 	import { hidden } from '#lib/blocks/hidden.svelte.ts';
 	import { sayVeiled } from '#lib/blocks/hidden.ts';
 	import Veiled from '#lib/blocks/Veiled.svelte';
@@ -28,7 +29,8 @@
 	 * replies do (src/lib/forum/ReplyTree.svelte): the line down the side
 	 * folds a comment's answers away, a folded comment is one line, and a
 	 * comment from someone hidden from the member is a stub that can't be
-	 * answered. Here each can be voted on, and has its pictures.
+	 * answered. Here each can be voted on, has its pictures, and is signed
+	 * with its writer's handle.
 	 */
 	let {
 		nodes,
@@ -126,7 +128,7 @@
 				? 'the comment that is no longer here'
 				: veil
 					? 'a hidden comment'
-					: `the comment from ${comment.by.name}`
+					: `the comment from ${handleName(comment.by.id)}`
 		)}
 		{const draft = $derived(redthatUi.drafts.get(node.id) ?? '')}
 		<li
@@ -149,9 +151,9 @@
 						<Veiled {veil} what="comment" ids={[comment.id]} />
 					{:else if comment}
 						<Disc author={comment.by} size={folded ? 22 : 26} peek />
-						<Byline by={comment.by} at={comment.at} />
+						<Byline by={comment.by} at={comment.at} handle />
 						{#if depth > INDENTS && above}
-							<span class="to small muted">to {above.name}</span>
+							<span class="to small muted">to {handleName(above.id)}</span>
 						{/if}
 					{:else}
 						<span class="small muted">A comment that is no longer here</span>
@@ -199,7 +201,7 @@
 										stroke-width="1.5"
 									/>
 								</svg>
-								Reply<span class="sr-only"> to {comment.by.name}</span>
+								Reply<span class="sr-only"> to {handleName(comment.by.id)}</span>
 							</button>
 						{/if}
 						{#if comment.mine}
@@ -221,7 +223,7 @@
 					</div>
 					{#if redthatUi.answering === node.id && !closed}
 						<form class="answer" onsubmit={(event) => send(event, comment)}>
-							<label class="label" for="{anchor}-field">Reply to {comment.by.name}</label>
+							<label class="label" for="{anchor}-field">Reply to {handleName(comment.by.id)}</label>
 							<MentionField
 								id="{anchor}-field"
 								rows={3}
@@ -392,7 +394,6 @@
 		box-shadow: 0 0 0 1px var(--room);
 	}
 
-	/* The votes' box lines up with the words above it; the plain buttons after it need no edge. */
 	.acts {
 		display: flex;
 		flex-wrap: wrap;

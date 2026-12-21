@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { roomById } from '#lib/rooms.ts';
-	import { rise } from '#lib/ui/motion.ts';
+	import { PANEL, rise } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
 	import { guide } from './guide.svelte.ts';
 	import TourBar from './TourBar.svelte';
-	import { taskById } from './steps.ts';
+	import { goesNow, taskById } from './steps.ts';
 	import { tour, type Ticked } from './tour.svelte.ts';
 
 	/**
@@ -20,12 +20,21 @@
 	 * it is pointed at or has the focus, and goes at once when the tour is
 	 * opened, which says it all already.
 	 *
+	 * It also sees the tour off. When the last thing on it has been ticked
+	 * off, the tour is put away, and the notice says that it is all done. The
+	 * button stays until the notice has gone, and the card too if it was
+	 * opened from it, and then folds away. One that was already all done when
+	 * the page opened goes without a notice, unless it was brought back from
+	 * Settings.
+	 *
 	 * What the rooms or the account already held when the page opened is not
 	 * news, and is ticked off without a word (./tour.svelte.ts).
 	 */
 
 	/** How long it stays, in milliseconds. */
 	const STAYS = 4500;
+	/** How long it stays when it says the whole tour is done. */
+	const LAST_STAYS = 7000;
 
 	let shown = $state.raw<Ticked | null>(null);
 	let held = $state(false);
@@ -33,17 +42,41 @@
 	let left = $state<number | null>(null);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
+	/** The last one it gave notice of: once is enough, though what it waits on (a save, say) changes again. */
+	let told: Ticked | null = null;
+
+	/** Whose tour has been seen in this tab with something still to do: an account's DID. */
+	let shortFor: string | null = null;
+
+	// All done: it puts itself away. Before the notice below, which shows only while the tour does.
+	$effect(() => {
+		if (!guide.known) return;
+		const { record, whose } = tour;
+		const { finished } = guide.progress;
+		untrack(() => {
+			if (!finished) {
+				shortFor = whose;
+				return;
+			}
+			const wasShort = shortFor === whose;
+			shortFor = null;
+			if (!goesNow(record, finished, wasShort)) return;
+			if (wasShort) tour.finish();
+			else tour.putAway();
+		});
+	});
+
 	$effect(() => {
 		const ticked = tour.ticked;
 		const on = guide.on;
 		untrack(() => {
-			if (!on || !ticked || Date.now() - ticked.at > STAYS) {
+			if (!on || !ticked || ticked === told || Date.now() - ticked.at > STAYS) {
 				if (!on) shown = null;
 				return;
 			}
 			const button = display.phone ? null : document.querySelector('.tour-btn');
 			left = button ? Math.round(button.getBoundingClientRect().left) : null;
-			shown = ticked;
+			shown = told = ticked;
 			wait();
 		});
 	});
@@ -57,20 +90,34 @@
 		clearTimeout(timer);
 		timer = setTimeout(() => {
 			if (!held) shown = null;
-		}, STAYS);
+		}, stays());
 	}
+
+	const stays = () => (guide.progress.finished ? LAST_STAYS : STAYS);
+
+	// The tour goes once the notice has, and the card if it is open: a moment
+	// after, so that a card still closing is not emptied as it goes.
+	$effect(() => {
+		if (!tour.leaving || shown || tour.asked || tour.open) return;
+		const going = setTimeout(() => tour.left(), PANEL);
+		return () => clearTimeout(going);
+	});
 
 	$effect(() => () => clearTimeout(timer));
 
 	const room = $derived(shown?.kind === 'room' ? roomById(shown.id) : undefined);
 	const task = $derived(shown?.kind === 'task' ? taskById(shown.id) : undefined);
 	const p = $derived(guide.progress);
+	/** The last of the tour has just been ticked off. */
+	const last = $derived(!!shown && p.finished);
 	const said = $derived(
-		room
-			? `${room.name} ticked off: ${p.seen} of ${p.rooms.length} rooms.`
-			: task
-				? `${task.did}. ${p.done} of ${p.tasks.length} things tried.`
-				: ''
+		last
+			? `That’s the whole tour: ${p.rooms.length} rooms and ${p.tasks.length} things tried.`
+			: room
+				? `${room.name} ticked off: ${p.seen} of ${p.rooms.length} rooms.`
+				: task
+					? `${task.did}. ${p.done} of ${p.tasks.length} things tried.`
+					: ''
 	);
 </script>
 
@@ -113,7 +160,12 @@
 			</svg>
 		</span>
 		<span class="what" aria-hidden="true">
-			{#if room}
+			{#if last}
+				<span class="name">That’s the whole tour</span>
+				<span class="mono small count">
+					{p.rooms.length} rooms, {p.tasks.length} things
+				</span>
+			{:else if room}
 				<span class="name">{room.name}</span>
 				<span class="mono small count"><Roll value={p.seen} /> of {p.rooms.length} rooms</span>
 			{:else if task}
@@ -121,8 +173,8 @@
 				<span class="mono small count"><Roll value={p.done} /> of {p.tasks.length} things</span>
 			{/if}
 		</span>
-		{#if room && display.phone}
-			<span class="bar"><TourBar rooms={p.rooms} size="small" /></span>
+		{#if (room || last) && display.phone}
+			<span class="bar"><TourBar rooms={p.rooms} size="small" leaving={last} /></span>
 		{/if}
 	</button>
 {/if}

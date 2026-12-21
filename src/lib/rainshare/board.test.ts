@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GROUP, RAINSHARE } from '#lib/atproto/config.ts';
-import { boardFrom, changed, httpLink, isOpen, type Raw } from './board.ts';
+import { boardFrom, changed, httpLink, isOpen, sectionsOf, type Raw } from './board.ts';
 import { LABEL, recordUri } from './kit.js';
 
 const NOW = Date.parse('2026-12-20T12:00:00Z');
@@ -146,6 +146,62 @@ describe('boardFrom', () => {
 	it('never dates an ask later than now', () => {
 		const ahead = seed(KAI, 'From the future', -48);
 		expect(boardFrom([ahead], { now: NOW })[0].at).toBe(NOW);
+	});
+});
+
+describe('sectionsOf', () => {
+	const PULL = { url: 'https://github.com/dame-is/simcluster/pull/1' };
+	const listed = (raws: Raw[]) =>
+		sectionsOf(boardFrom(raws, { viewer: ME, now: NOW })).map((section) => [
+			section.name,
+			section.asks.map((ask) => ask.value.title)
+		]);
+
+	it('puts each open ask under how far along it is, newest first, and leaves out the finished', () => {
+		const old = seed(ME, 'Wanted a while', 9);
+		const recent = seed(KAI, 'Wanted lately', 5);
+		const taken = seed(ME, 'Taken', 4);
+		const turnedIn = seed(ME, 'Turned in', 3);
+		expect(
+			listed([
+				old,
+				recent,
+				taken,
+				turnedIn,
+				seed(ME, 'Closed', 2, { state: 'closed' }),
+				seed(ME, 'Done', 1, { state: 'sprouted' }),
+				about(C.take, KAI, taken, { until: at(-48) }),
+				about(C.delivery, KAI, turnedIn, PULL)
+			])
+		).toEqual([
+			['Wanted', ['Wanted lately', 'Wanted a while']],
+			['On it', ['Taken']],
+			['Turned in', ['Turned in']]
+		]);
+	});
+
+	it('shows an ask once, as turned in, when someone else is still on it', () => {
+		const ask = seed(ME, 'Both', 3);
+		expect(
+			listed([
+				ask,
+				about(C.take, 'did:plc:lou', ask, { until: at(-48) }),
+				about(C.delivery, KAI, ask, PULL)
+			])
+		).toEqual([
+			['Wanted', []],
+			['Turned in', ['Both']]
+		]);
+	});
+
+	it('wants an ask again once the days of whoever was on it have run out', () => {
+		const ask = seed(ME, 'Let go', 90);
+		const take = about(C.take, KAI, ask, { createdAt: at(80), until: at(56) });
+		expect(listed([ask, take])).toEqual([['Wanted', ['Let go']]]);
+	});
+
+	it('keeps only Wanted when there is nothing to show', () => {
+		expect(listed([])).toEqual([['Wanted', []]]);
 	});
 });
 

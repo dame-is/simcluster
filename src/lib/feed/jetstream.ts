@@ -4,6 +4,13 @@
  * lane of accounts, each asked to start from a moment in the past, so it
  * replays what happened since and then carries on live.
  *
+ * There are four hosts to listen to (hosts.ts), Bluesky's two and then
+ * microcosm's two. Each lane finds its own way along them: two failed tries
+ * in a row on one host, or one that is never answered, and it moves to the
+ * next. A host has to hold a socket open for a while to count as working,
+ * since one that opens and drops at once is as good as down. A lane on one
+ * of microcosm's goes back to try Bluesky's after half an hour.
+ *
  * Why lanes: Jetstream takes the accounts it is asked about in the address,
  * and an address much over 8 KB is refused, which is about 180 DIDs. So the
  * cluster's accounts are split into lanes of no more than 150 each, every
@@ -23,12 +30,8 @@
  * how to read a message; the Feed's are the defaults below.
  */
 
+import { addressOf, fromV1, HOSTS, nextHost, protocolsOf } from './hosts.ts';
 import type { Message } from './timeline.ts';
-
-/** Bluesky's public Jetstream v2 hosts, tried in turn when one can't be reached. */
-export const HOSTS = ['jetstream.us-east.bsky.network', 'jetstream.us-west.bsky.network'];
-
-const PATH = '/xrpc/network.bsky.jetstream.subscribeEvents';
 
 /** One message read, as far as a slice needs it: the change in it, when the network saw it, where it puts the stream. */
 export type Heard<C> = Omit<Message, 'change'> & { change: C | null };
@@ -55,8 +58,36 @@ const NEAR_MS = 3000;
  * as all there is; anything a lane still brings from the past comes late.
  */
 const WAIT_MS = 20_000;
-/** The same for an earlier slice, which reads further back, where Jetstream is slower. */
+/**
+ * The longest an earlier slice waits without hearing anything. Not the
+ * longest it may take: microcosm's hosts took about 75 seconds to replay two
+ * hours in December 2026, where Bluesky's took 8.
+ */
 const EARLIER_WAIT_MS = 60_000;
+
+/** A socket not open by now isn't going to be. In December 2026 every host opened one in under a second. */
+const OPEN_MS = 10_000;
+/** A socket open this long is a host that works: what failed before it is forgotten. */
+const STEADY_MS = 10_000;
+/** Tries that fail in a row on one host before moving to the next. */
+const TRIES = 2;
+/** Tries that fail in a row before every host has had its turn. */
+const ROUND = TRIES * HOSTS.length;
+/**
+ * A live lane that has heard nothing for this long is opened again on
+ * Bluesky's other host, in case its own has stopped sending without closing.
+ * There is no telling that from accounts that have been quiet, and for those
+ * it does no harm.
+ */
+const SILENT_MS = 10 * 60_000;
+/** How long a lane stays on a host of microcosm's before trying Bluesky's again. */
+const HOME_MS = 30 * 60_000;
+/**
+ * How far back a lane reaches when it goes by time, since each host's times
+ * are its own. In December 2026 they differed by up to 0.8 seconds. What
+ * comes twice is for the rooms to pass over.
+ */
+const OVERLAP_MS = 2000;
 
 /** The accounts split into as few lanes as hold them, as even as they can be. */
 export function lanesOf<T>(all: readonly T[], most = MOST_PER_LANE): T[][] {
@@ -69,23 +100,23 @@ export function lanesOf<T>(all: readonly T[], most = MOST_PER_LANE): T[][] {
 }
 
 /**
- * The address of one lane's socket. `cursor` is either a sequence number
- * from the stream or a time in microseconds; Jetstream tells them apart by
- * size.
+ * The host that last worked, for the next slice to start on rather than find
+ * out again which are down. One of microcosm's is remembered only for so long.
  */
-export function addressOf(
-	host: string,
-	dids: readonly string[],
-	cursor: number | null,
-	collections: readonly string[]
-): string {
-	const query = new URLSearchParams();
-	query.append('kinds', 'commit');
-	for (const collection of collections) query.append('collections', collection);
-	for (const did of dids) query.append('dids', did);
-	if (cursor !== null) query.set('cursor', String(Math.floor(cursor)));
-	return `wss://${host}${PATH}?${query}`;
+let lately = { host: 0, until: 0 };
+
+const startingHost = (from: number, now: number): number => {
+	const { keeps } = HOSTS[lately.host];
+	return now < lately.until && (keeps === undefined || now - from <= keeps) ? lately.host : 0;
+};
+
+function remember(host: number, now: number) {
+	if (host === lately.host && now < lately.until) return;
+	lately = { host, until: now + HOME_MS };
 }
+
+/** Whether the browser knows it has no network: then no host is to blame. */
+const offline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
 
 export type SliceOptions<C> = {
 	dids: readonly string[];
@@ -100,8 +131,12 @@ export type SliceOptions<C> = {
 	onChange: (change: C) => void;
 	/** How far the slice has got, 0 to 1, as it goes. */
 	onProgress?: (fraction: number) => void;
-	/** Every lane has caught up with the network (live) or reached the end of the slice (earlier). */
-	onSettled?: () => void;
+	/**
+	 * Every lane has caught up with the network (live) or reached the end of
+	 * the slice (earlier). `whole` is false when some of an earlier slice
+	 * could not be read, so the stretch still has to be.
+	 */
+	onSettled?: (whole: boolean) => void;
 	/** Jetstream's history starts later than `from`: there is nothing further back to ask for. */
 	onFloor?: () => void;
 	/** Whether the slice can't reach Jetstream just now. */
@@ -119,16 +154,36 @@ class Lane {
 	seq: number | null = null;
 	/** Whether it has been seen to reach the end of its stretch, rather than only fall quiet. */
 	reached = false;
-	host = 0;
+	/** Whether an earlier slice gave up on it before it reached the end. */
+	missed = false;
+	/** Which of `HOSTS` it is on. */
+	host: number;
+	/** Whether its socket is open. */
+	open = false;
+	/** Whether its socket has shown it works: something came, or it has stayed open. */
+	works = false;
+	/** Whether it can't reach a host just now. */
+	trouble = false;
+	/** Whether anything has come on it, on any host. */
+	heard = false;
+	/** Tries that failed in a row, on any host and on this one. A try nobody answered counts as both. */
 	fails = 0;
+	here = 0;
+	/** The hosts that have failed since one last worked. */
+	failed = new Set<number>();
 	idle: ReturnType<typeof setTimeout> | undefined;
 	retry: ReturnType<typeof setTimeout> | undefined;
+	/** How long the socket has to open, and then to stay open. */
+	steady: ReturnType<typeof setTimeout> | undefined;
+	silent: ReturnType<typeof setTimeout> | undefined;
+	home: ReturnType<typeof setTimeout> | undefined;
 
 	constructor(
 		readonly dids: readonly string[],
 		from: number
 	) {
 		this.last = from;
+		this.host = startingHost(from, Date.now());
 	}
 }
 
@@ -148,6 +203,16 @@ export class Slice<C> {
 
 	get live() {
 		return this.#options.until === null;
+	}
+
+	/** Whether every lane has caught up, or been taken as if it had. */
+	get settled() {
+		return this.#settled;
+	}
+
+	/** Whether some lane can't reach a host just now. */
+	get troubled() {
+		return this.#troubled;
 	}
 
 	start() {
@@ -181,6 +246,8 @@ export class Slice<C> {
 		this.#arm();
 		for (const lane of this.#lanes) {
 			if (lane.state === 'closed' && !this.live) continue;
+			// A tab hidden often would never stay half an hour on one of microcosm's: go by when it was found.
+			if (HOSTS[lane.host].backup) this.#move(lane, startingHost(lane.last, Date.now()));
 			lane.state = 'opening';
 			this.#open(lane);
 		}
@@ -196,8 +263,13 @@ export class Slice<C> {
 	/** Waited long enough: every lane still on its way is taken as there. */
 	#giveUp() {
 		if (this.#stopped || this.#paused || this.#settled) return;
+		// With no lane connected, nothing has been waited for yet.
+		if (this.live && !this.#lanes.some((lane) => lane.works)) {
+			this.#arm();
+			return;
+		}
 		for (const lane of this.#lanes) {
-			if (!this.live) this.#finish(lane);
+			if (!this.live) this.#abandon(lane);
 			else if (lane.state === 'opening' || lane.state === 'replaying') {
 				clearTimeout(lane.idle);
 				lane.state = 'settled';
@@ -209,33 +281,84 @@ export class Slice<C> {
 	#open(lane: Lane) {
 		if (this.#stopped || this.#paused) return;
 		clearTimeout(lane.retry);
-		const host = HOSTS[lane.host % HOSTS.length];
+		const host = HOSTS[lane.host];
 		// A sequence number belongs to the host that gave it; on another host, go by time.
-		const cursor = lane.seq ?? lane.last * 1000;
+		const cursor = lane.seq ?? (lane.last - (lane.heard ? OVERLAP_MS : 0)) * 1000;
 		let socket: WebSocket;
 		try {
-			socket = new WebSocket(addressOf(host, lane.dids, cursor, this.#options.collections), [
-				'xrpc.v1.json'
-			]);
+			socket = new WebSocket(
+				addressOf(host, lane.dids, cursor, this.#options.collections),
+				protocolsOf(host)
+			);
 		} catch {
 			this.#failed(lane);
 			return;
 		}
 		lane.socket = socket;
+		lane.steady = setTimeout(() => {
+			// Nobody answered: another try here would only wait as long again.
+			this.#close(lane);
+			this.#failed(lane, true);
+		}, OPEN_MS);
 		socket.onopen = () => {
-			lane.fails = 0;
-			this.#trouble(false);
+			lane.open = true;
+			clearTimeout(lane.steady);
+			lane.steady = setTimeout(() => this.#steady(lane), STEADY_MS);
+			this.#listen(lane);
 			if (lane.state === 'opening') lane.state = 'replaying';
 			this.#heard(lane);
 		};
 		socket.onmessage = (event) => this.#message(lane, event.data);
 		socket.onclose = () => {
 			if (lane.socket !== socket) return;
-			lane.socket = null;
-			clearTimeout(lane.idle);
+			this.#close(lane);
 			if (this.#stopped || this.#paused || lane.state === 'closed') return;
 			this.#failed(lane);
 		};
+	}
+
+	/** The lane's socket has shown that its host works. */
+	#works(lane: Lane) {
+		if (lane.works) return;
+		// The longest wait is for a replay, so it starts when there is one.
+		if (this.live && !this.#lanes.some((l) => l.works)) this.#arm();
+		lane.works = true;
+		lane.trouble = false;
+		remember(lane.host, Date.now());
+		this.#trouble();
+	}
+
+	/** The lane's socket has stayed open: its host is one to keep, and what failed before is forgotten. */
+	#steady(lane: Lane) {
+		this.#works(lane);
+		lane.fails = lane.here = 0;
+		lane.failed.clear();
+		if (this.live && HOSTS[lane.host].backup)
+			lane.home = setTimeout(() => {
+				lately = { host: 0, until: 0 };
+				this.#move(lane, 0);
+				this.#open(lane);
+			}, HOME_MS);
+	}
+
+	/** Start the wait for a live lane that says nothing again. */
+	#listen(lane: Lane) {
+		clearTimeout(lane.silent);
+		if (!this.live) return;
+		lane.silent = setTimeout(() => {
+			const other = HOSTS.findIndex((host, i) => i !== lane.host && !host.backup);
+			this.#move(lane, Math.max(0, other));
+			this.#open(lane);
+		}, SILENT_MS);
+	}
+
+	/** Leave the lane's host for another, where its sequence number means nothing. */
+	#move(lane: Lane, host: number) {
+		this.#close(lane);
+		if (host === lane.host) return;
+		lane.host = host;
+		lane.here = 0;
+		lane.seq = null;
 	}
 
 	#message(lane: Lane, data: unknown) {
@@ -245,9 +368,15 @@ export class Slice<C> {
 		} catch {
 			return;
 		}
-		const message = this.#options.read(raw);
+		const message = this.#options.read(HOSTS[lane.host].version === 1 ? fromV1(raw) : raw);
 		if (message.info?.name === 'OutdatedCursor') this.#options.onFloor?.();
-		if (message.time !== null) lane.last = Math.max(lane.last, message.time);
+		if (message.time !== null) {
+			lane.last = Math.max(lane.last, message.time);
+			lane.heard = true;
+			this.#works(lane);
+			this.#listen(lane);
+			if (!this.live) this.#arm();
+		}
 		if (message.seq !== null) lane.seq = message.seq;
 
 		const until = this.#options.until;
@@ -266,7 +395,8 @@ export class Slice<C> {
 	/** Something arrived: whether the lane is done is looked at again once it falls quiet. */
 	#heard(lane: Lane) {
 		clearTimeout(lane.idle);
-		if (lane.state !== 'replaying') return;
+		// A lane that isn't connected is quiet for another reason.
+		if (!lane.open || lane.state !== 'replaying') return;
 		lane.idle = setTimeout(() => this.#quiet(lane), IDLE_MS);
 	}
 
@@ -306,17 +436,28 @@ export class Slice<C> {
 		if (this.#lanes.every((l) => l.state === 'closed')) this.#settle();
 	}
 
+	/** Give up on a lane of an earlier slice: what it had not read is still to be read. */
+	#abandon(lane: Lane) {
+		if (lane.state === 'closed') return;
+		lane.missed = true;
+		this.#finish(lane);
+	}
+
 	#settle() {
 		if (this.#settled) return;
 		this.#settled = true;
 		clearTimeout(this.#wait);
 		this.#options.onProgress?.(1);
-		this.#options.onSettled?.();
+		this.#options.onSettled?.(!this.#lanes.some((lane) => lane.missed));
 	}
 
 	#close(lane: Lane) {
 		clearTimeout(lane.idle);
 		clearTimeout(lane.retry);
+		clearTimeout(lane.steady);
+		clearTimeout(lane.silent);
+		clearTimeout(lane.home);
+		lane.open = lane.works = false;
 		const socket = lane.socket;
 		lane.socket = null;
 		if (socket) {
@@ -329,24 +470,44 @@ export class Slice<C> {
 		}
 	}
 
-	/** A socket that would not open, or dropped: try again, after longer each time, on the other host every second try. */
-	#failed(lane: Lane) {
-		lane.fails++;
-		if (lane.fails >= 2) this.#trouble(true);
-		if (lane.fails % 2 === 0) {
-			lane.host++;
-			lane.seq = null;
+	/**
+	 * A socket that would not open, or dropped: try again, on the next host
+	 * once this one has had its tries, or at once if it never answered. Every
+	 * host gets its turn quickly; after that, the waits grow.
+	 */
+	#failed(lane: Lane, unanswered = false) {
+		const tries = unanswered ? TRIES : 1;
+		lane.fails += tries;
+		lane.here += tries;
+		if (lane.fails >= 2) {
+			lane.trouble = true;
+			this.#trouble();
 		}
-		// An earlier slice that can't be read gives up after a few tries rather than holding the room.
-		if (!this.live && lane.fails > 4) {
-			this.#finish(lane);
+		// An earlier slice that can't be read gives up once every host has been tried, rather than holding the room.
+		if (!this.live && lane.fails >= ROUND) {
+			this.#abandon(lane);
 			return;
 		}
-		const wait = Math.min(30_000, 1000 * 2 ** Math.min(lane.fails - 1, 5));
-		lane.retry = setTimeout(() => this.#open(lane), wait);
+		if (offline()) lane.here = 0;
+		if (lane.here >= TRIES) {
+			lane.failed.add(lane.host);
+			if (lane.failed.size === HOSTS.length) lane.failed.clear();
+			const now = Date.now();
+			const next = nextHost(lane.failed, lane.last - OVERLAP_MS, now);
+			// Only hosts that don't go back far enough are left: start over with the rest.
+			if (lane.failed.has(next)) lane.failed.clear();
+			this.#move(lane, next);
+			lane.here = 0;
+		}
+		const wait =
+			lane.fails < ROUND ? 1000 : Math.min(30_000, 1000 * 2 ** Math.min(lane.fails - ROUND + 1, 5));
+		// Not all at once, when it is a host coming back that everyone is waiting for.
+		lane.retry = setTimeout(() => this.#open(lane), wait + Math.random() * 500);
 	}
 
-	#trouble(trouble: boolean) {
+	/** Say whether any lane is in trouble, when that changes. */
+	#trouble() {
+		const trouble = this.#lanes.some((lane) => lane.trouble);
 		if (this.#troubled === trouble) return;
 		this.#troubled = trouble;
 		this.#options.onTrouble?.(trouble);

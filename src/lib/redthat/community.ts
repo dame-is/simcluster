@@ -658,5 +658,14 @@ export function voteRecord(subject: Ref, direction: Direction, now = Date.now())
 	};
 }
 
+/**
+ * Whether a new post has something under its title: words, a link, or both.
+ * The site asks for one of them, since a title alone looks bare in the list.
+ * The rule is the site's own: redthat takes a title by itself, so one posted
+ * on redth.at may have neither.
+ */
+export const hasSubstance = (input: { text: string; link: string | null }) =>
+	!!input.text.trim() || !!input.link;
+
 /** Whether a title, or words, are within what redthat takes. */
 export const fits = (text: string, limit: number) => graphemes(text.trim()) <= limit;
