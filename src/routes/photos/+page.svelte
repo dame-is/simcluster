@@ -3,7 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { access } from '#lib/atproto/access.svelte.ts';
+	import { gate, isAdmin as admin } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { GRAIN } from '#lib/atproto/config.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
@@ -50,18 +50,19 @@
 
 	const room = roomById('photos')!;
 
-	// The pool opens for a member when they come in, once their sign-in allows it.
+	// The pool opens for a member when they come in, once their sign-in allows it, and not
+	// while the room is being built and shut to them (UNDER_CONSTRUCTION in src/lib/rooms.ts).
 	$effect(() => {
 		const session = account.photos === 'no' ? null : account.session;
-		const member = access().kind === 'member';
-		untrack(() => void photos.connect(session, member));
+		const allowed = gate(room).kind === 'open';
+		untrack(() => void photos.connect(session, allowed));
 	});
 
 	const space = $derived(photos.space);
 	const status = $derived(space?.status ?? 'opening');
 	const albums = $derived(space?.albums ?? []);
 	const viewer = $derived(account.did);
-	const isAdmin = $derived(!!group.standing?.roles.includes('admin'));
+	const isAdmin = $derived(admin());
 	const groupName = $derived(group.face?.displayName ?? 'simcluster');
 	const mustAllow = $derived(
 		account.photos === 'no' ||

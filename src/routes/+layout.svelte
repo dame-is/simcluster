@@ -5,7 +5,7 @@
 	import { page } from '$app/state';
 	import { countVisits } from '#lib/analytics.ts';
 	import favicon from '#lib/assets/favicon.svg';
-	import { access, gate } from '#lib/atproto/access.svelte.ts';
+	import { access, building, gate } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { wantFaces } from '#lib/atproto/faces.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
@@ -27,7 +27,7 @@
 	import { looked } from '#lib/news/looked.svelte.ts';
 	import { lookedUpTo } from '#lib/news/news.ts';
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
-	import { roomForPath } from '#lib/rooms.ts';
+	import { roomById, roomForPath } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
 	import ChannelPanel from '#lib/talk/ChannelPanel.svelte';
 	import { talk } from '#lib/talk/channels.svelte.ts';
@@ -126,13 +126,15 @@
 		untrack(() => hidden.keep(session, writers, mutes));
 	});
 
-	// The Rainshare board and the photos, each opened in its room, are shut again on signing out.
+	// The Rainshare board and the photos, each opened in its room, are shut again on signing out,
+	// and the photos too for someone the room no longer lets in while it is being built.
 	$effect(() => {
 		const session = account.session;
 		const member = group.isMember;
+		const photosShut = building(roomById('photos')!);
 		untrack(() => {
 			rainshare.keep(session, member);
-			photos.keep(session, member);
+			photos.keep(session, member && !photosShut);
 		});
 	});
 

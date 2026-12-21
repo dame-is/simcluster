@@ -5,7 +5,7 @@
 	import { gate } from '#lib/atproto/access.svelte.ts';
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import HereNow from '#lib/floor/HereNow.svelte';
-	import { subColor, subOn, type Room, type Subroom } from '#lib/rooms.ts';
+	import { subColor, subOn, UNDER_CONSTRUCTION, type Room, type Subroom } from '#lib/rooms.ts';
 	import { SITE_NAME } from '#lib/site.ts';
 	import { talk } from '#lib/talk/channels.svelte.ts';
 	import Roll from './Roll.svelte';
@@ -14,6 +14,7 @@
 	import RoomNotice from './RoomNotice.svelte';
 	import Skeleton from './Skeleton.svelte';
 	import { travelling } from './travel.ts';
+	import Wip from './Wip.svelte';
 
 	/**
 	 * A room's page: the room's name in its colour, who is in it (their discs
@@ -209,6 +210,15 @@
 				{#if door.kind === 'open'}
 					{#if room.keeps}<RoomNotice />{/if}
 					<div class="body">
+						{#if UNDER_CONSTRUCTION.has(room.id)}
+							<!-- Only an admin gets this far into a room still being built (src/lib/rooms.ts). -->
+							<p class="building">
+								<span class="badge mono"><Wip size={12} /> Under construction</span>
+								<span class="small muted">
+									Only admins can come in. Members see a sign that it isn’t open yet.
+								</span>
+							</p>
+						{/if}
 						{@render children?.()}
 					</div>
 				{:else if door.kind !== 'checking' && door.kind !== 'opening'}
@@ -488,6 +498,28 @@
 
 	.body {
 		padding-top: var(--cell);
+	}
+
+	/* Over a room still being built, for the admins who can come in: the badge of the sign members see (Locked.svelte). */
+	.building {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px 12px;
+		margin: 0 0 calc(var(--cell) / 2);
+	}
+
+	.badge {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 4px 9px;
+		font-size: calc(0.84rem * var(--mono-scale));
+		font-weight: 600;
+		color: color-mix(in srgb, var(--room) var(--name-mix), var(--text-primary));
+		background: color-mix(in srgb, var(--room) 12%, var(--bg-elevated));
+		border: 1px solid color-mix(in srgb, var(--room) 45%, var(--bg-elevated));
+		border-radius: var(--radius-pill);
 	}
 
 	/* A room that has not said what it looks like: a few lines. */

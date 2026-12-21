@@ -4,7 +4,7 @@
 	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
-	import { access, locked } from '#lib/atproto/access.svelte.ts';
+	import { access, building, locked } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { composer } from '#lib/bluesky/composer.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
@@ -43,6 +43,7 @@
 	import { fold } from './motion.ts';
 	import { overview } from './overview.svelte.ts';
 	import Roll from './Roll.svelte';
+	import Wip from './Wip.svelte';
 	import { display } from './screen.svelte.ts';
 	import SheetClose from './SheetClose.svelte';
 	import SignIn from './SignIn.svelte';
@@ -842,7 +843,10 @@
 						<span class="dest-name">
 							{room.name}{#if toured === true}<span class="sr-only"> (been)</span>{/if}
 						</span>
-						{#if locked(room)}
+						{#if building(room)}
+							<span class="dest-note" title="Under construction"><Wip size={12} /></span>
+							<span class="sr-only">(under construction)</span>
+						{:else if locked(room)}
 							<span class="dest-note" title="Members only"><Lock size={12} /></span>
 							<span class="sr-only">(members only)</span>
 						{:else if inside}

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import type { Gate } from '#lib/atproto/access.svelte.ts';
+	import { isAdmin as admin, type Gate } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import type { Room } from '#lib/rooms.ts';
@@ -8,12 +8,15 @@
 	import BusyButton from './BusyButton.svelte';
 	import Lock from './Lock.svelte';
 	import SignIn from './SignIn.svelte';
+	import Wip from './Wip.svelte';
 
 	/**
 	 * What a room shows to someone it does not let in, and what would let
 	 * them in: signing in, joining the group, or (for a member) the group
-	 * opening its rooms. While that is still being found out the room shows
-	 * its bones instead (src/lib/ui/RoomShell.svelte).
+	 * opening its rooms. A room still being built says that, to a member
+	 * who isn't an admin (UNDER_CONSTRUCTION in src/lib/rooms.ts). While
+	 * that is still being found out the room shows its bones instead
+	 * (src/lib/ui/RoomShell.svelte).
 	 */
 	let {
 		room,
@@ -24,7 +27,7 @@
 	const policy = $derived(group.face?.joinPolicy);
 	const invited = $derived(group.invites.length > 0);
 	const requested = $derived(!!group.standing?.request);
-	const isAdmin = $derived(!!group.standing?.roles.includes('admin'));
+	const isAdmin = $derived(admin());
 	const you = $derived(account.handle ? `@${account.handle}` : account.name);
 	const into = $derived(`the ${room.name.toLowerCase()}`);
 
@@ -89,8 +92,18 @@
 		</div>
 	{:else}
 		<div class="note">
-			<p class="badge mono"><Lock size={13} /> Members only</p>
-			{#if gate.kind === 'outsider'}
+			{#if gate.kind === 'building'}
+				<p class="badge mono"><Wip size={13} /> Under construction</p>
+			{:else}
+				<p class="badge mono"><Lock size={13} /> Members only</p>
+			{/if}
+			{#if gate.kind === 'building'}
+				<h2 class="display">Still being built</h2>
+				<p>
+					{room.name} isn’t open yet. While it’s being built, only {groupName}’s admins can come in,
+					to try it out. It opens to members once it’s ready.
+				</p>
+			{:else if gate.kind === 'outsider'}
 				<h2 class="display">{outsider.title}</h2>
 				<p>{outsider.text}</p>
 				{#if invited && group.invites[0]?.message}<blockquote>

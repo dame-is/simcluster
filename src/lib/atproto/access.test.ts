@@ -6,7 +6,7 @@ const fake = vi.hoisted(() => ({
 	account: { status: 'starting' as 'starting' | 'out' | 'in', did: null as string | null },
 	group: {
 		loadedFor: null as string | null,
-		standing: null as { member: boolean } | null,
+		standing: null as { member: boolean; roles?: string[] } | null,
 		error: null as string | null
 	},
 	store: { shared: null as { status: string; error: string | null } | null }
@@ -16,16 +16,16 @@ vi.mock('./account.svelte.ts', () => ({ account: fake.account }));
 vi.mock('./group.svelte.ts', () => ({ group: fake.group }));
 vi.mock('#lib/data/store.svelte.ts', () => ({ store: fake.store }));
 
-const { access, gate, locked } = await import('./access.svelte.ts');
+const { access, building, gate, isAdmin, locked } = await import('./access.svelte.ts');
 
 const room = (id: string) => roomById(id) as Room;
 const ME = 'did:plc:me';
 
-function signedIn(member: boolean | null) {
+function signedIn(member: boolean | null, roles: string[] = []) {
 	fake.account.status = 'in';
 	fake.account.did = ME;
 	fake.group.loadedFor = ME;
-	fake.group.standing = member === null ? null : { member };
+	fake.group.standing = member === null ? null : { member, roles };
 }
 
 beforeEach(() => {
@@ -109,5 +109,36 @@ describe('gate', () => {
 		expect(gate(room('lab')).kind).toBe('closed');
 		fake.store.shared = { status: 'denied', error: 'Sign in again to grant it.' };
 		expect(gate(room('lab'))).toEqual({ kind: 'denied', error: 'Sign in again to grant it.' });
+	});
+});
+
+describe('a room under construction', () => {
+	it('is shut to a member who is not an admin, with its own reason', () => {
+		signedIn(true, ['member', 'group-a']);
+		expect(isAdmin()).toBe(false);
+		expect(gate(room('photos'))).toEqual({ kind: 'building' });
+		expect(building(room('photos'))).toBe(true);
+		expect(locked(room('photos'))).toBe(true);
+		// The rooms that are finished are as they were.
+		expect(gate(room('rainshare')).kind).toBe('open');
+		expect(locked(room('rainshare'))).toBe(false);
+	});
+
+	it('lets an admin in', () => {
+		signedIn(true, ['admin']);
+		expect(isAdmin()).toBe(true);
+		expect(gate(room('photos')).kind).toBe('open');
+		expect(building(room('photos'))).toBe(false);
+		expect(locked(room('photos'))).toBe(false);
+	});
+
+	it('is shut to anyone else as any members’ room is, without saying it is being built', () => {
+		fake.account.status = 'out';
+		expect(gate(room('photos')).kind).toBe('out');
+		expect(building(room('photos'))).toBe(false);
+		expect(locked(room('photos'))).toBe(true);
+		signedIn(false, ['admin']);
+		expect(gate(room('photos')).kind).toBe('outsider');
+		expect(building(room('photos'))).toBe(false);
 	});
 });

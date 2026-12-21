@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Db } from '#lib/data/types.ts';
-import { ROOMS } from '#lib/rooms.ts';
+import { ROOMS, UNDER_CONSTRUCTION } from '#lib/rooms.ts';
 import {
 	DATE_AHEAD,
 	doneIn,
@@ -137,9 +137,19 @@ describe('progress and what comes next', () => {
 	it('is finished with every room and every thing, and suggests nothing then', () => {
 		const p = progressOf(new Set(TOUR_ROOMS), new Set(TASKS.map((t) => t.id)));
 		expect(p.finished).toBe(true);
-		expect(p.seen).toBe(TOUR_ROOMS.length);
+		expect(p.seen).toBe(p.rooms.length);
 		expect(p.done).toBe(TASKS.length);
 		expect(nextOf(p, 'chat')).toBe(null);
+	});
+
+	it('leaves out the rooms still being built, so the tour can be finished without them', () => {
+		const p = progressOf(new Set(), new Set());
+		for (const id of UNDER_CONSTRUCTION) {
+			expect(p.rooms.map((r) => r.room.id)).not.toContain(id);
+		}
+		expect(p.rooms.length).toBe(TOUR_ROOMS.length - UNDER_CONSTRUCTION.size);
+		const built = TOUR_ROOMS.filter((id) => !UNDER_CONSTRUCTION.has(id));
+		expect(progressOf(new Set(built), new Set(TASKS.map((t) => t.id))).finished).toBe(true);
 	});
 
 	it('ignores ids it does not know', () => {

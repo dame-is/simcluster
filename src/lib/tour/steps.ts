@@ -19,7 +19,7 @@
  */
 
 import type { Db } from '#lib/data/types.ts';
-import { roomById, ROOMS, type Room, type RoomId } from '#lib/rooms.ts';
+import { roomById, ROOMS, UNDER_CONSTRUCTION, type Room, type RoomId } from '#lib/rooms.ts';
 
 /**
  * The rooms in the order the tour goes through them: the ones for talking
@@ -161,8 +161,16 @@ export type Progress = {
 	finished: boolean;
 };
 
+/**
+ * Where someone has got to. A room still being built is left out, since
+ * members can't go into it yet (UNDER_CONSTRUCTION in src/lib/rooms.ts),
+ * and comes into the tour once it opens.
+ */
 export function progressOf(seen: ReadonlySet<string>, done: ReadonlySet<string>): Progress {
-	const rooms = TOUR_ROOMS.map((id) => ({ room: roomById(id)!, seen: seen.has(id) }));
+	const rooms = TOUR_ROOMS.filter((id) => !UNDER_CONSTRUCTION.has(id)).map((id) => ({
+		room: roomById(id)!,
+		seen: seen.has(id)
+	}));
 	const tasks = TASKS.map((task) => ({ task, done: done.has(task.id) }));
 	const seenCount = rooms.filter((r) => r.seen).length;
 	const doneCount = tasks.filter((t) => t.done).length;
