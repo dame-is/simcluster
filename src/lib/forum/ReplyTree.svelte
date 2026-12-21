@@ -113,7 +113,7 @@
 				{/if}
 				<div class="by">
 					{#if reply}
-						<Disc author={reply.by} size={folded ? 22 : 26} />
+						<Disc author={reply.by} size={folded ? 22 : 26} peek />
 						<Byline by={reply.by} at={reply.at} />
 						{#if depth > INDENTS && above}
 							<span class="to small muted">to {above.name}</span>

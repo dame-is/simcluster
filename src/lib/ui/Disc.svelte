@@ -6,6 +6,7 @@
 	import { statusLine } from '#lib/data/status.ts';
 	import { inkColor, inkFor, initials, onInk } from '#lib/data/text.ts';
 	import type { Author } from '#lib/data/types.ts';
+	import { opens } from '#lib/directory/peek.svelte.ts';
 
 	/**
 	 * Someone as a disc: their picture when one is known, otherwise their
@@ -22,19 +23,27 @@
 	 * emoji at the foot of their disc, and its words are in the disc's
 	 * title. A list that writes the status out beside the disc
 	 * (PersonName.svelte) leaves the emoji off (`badge` false).
+	 *
+	 * With `peek`, a press on the disc opens the person's card
+	 * (src/lib/directory/Peek.svelte), as their name beside it does. Only
+	 * beside a name that does that too: the disc is then left out of the
+	 * keys' way and what a screen reader reads, so the name is said once and
+	 * pressed once.
 	 */
 	let {
 		person,
 		author,
 		picture: given,
 		size = 28,
-		badge = true
+		badge = true,
+		peek = false
 	}: {
 		person?: Person;
 		author?: Author;
 		picture?: string;
 		size?: number;
 		badge?: boolean;
+		peek?: boolean;
 	} = $props();
 
 	const name = $derived(person ? nameOf(person) : (author?.name ?? ''));
@@ -47,6 +56,8 @@
 	const label = $derived(
 		`${name}${you ? (hidden ? ' (you, hidden)' : ' (you)') : ''}${status ? `: ${statusLine(status)}` : ''}`
 	);
+	/** Whose card a press opens, with `peek`. */
+	const did = $derived(peek ? (person?.did ?? author?.id ?? null) : null);
 
 	// An author's face is read once a visit; yours comes with your sign-in, so it is not asked for here.
 	$effect(() => {
@@ -63,7 +74,12 @@
 	});
 </script>
 
-<span
+<svelte:element
+	this={did ? 'button' : 'span'}
+	type={did ? 'button' : undefined}
+	tabindex={did ? -1 : undefined}
+	aria-hidden={did ? 'true' : undefined}
+	{@attach did && opens(did, name)}
 	class="disc"
 	data-you={(person && you) || undefined}
 	data-hidden={hidden || undefined}
@@ -91,7 +107,7 @@
 		<span class="badge" aria-hidden="true">{status.emoji}</span>
 	{/if}
 	<span class="sr-only">{label}</span>
-</span>
+</svelte:element>
 
 <style>
 	.disc {
@@ -110,6 +126,14 @@
 		background: var(--c);
 		border-radius: 50%;
 		user-select: none;
+	}
+
+	/* Pressed for their card: a disc still, with nothing of a button's own about it. */
+	button.disc {
+		padding: 0;
+		font-family: inherit;
+		border: 0;
+		cursor: pointer;
 	}
 
 	img {

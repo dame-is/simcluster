@@ -232,7 +232,7 @@
 					{#each answers as answer, i (answer.id)}
 						<li class="card" animate:moved={{ i }} in:fresh={{ parted: true }}>
 							<div class="by">
-								<Disc author={answer.by} size={26} /><Byline by={answer.by} at={answer.at} />
+								<Disc author={answer.by} size={26} peek /><Byline by={answer.by} at={answer.at} />
 								<ModMenu
 									class="by-more"
 									collection={COLLECTIONS.answer}
