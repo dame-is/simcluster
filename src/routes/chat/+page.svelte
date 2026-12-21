@@ -5,9 +5,10 @@
 	import { moderation } from '#lib/atproto/moderation.svelte.ts';
 	import { nameOf as nameOfDid } from '#lib/atproto/names.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
-	import { presence } from '#lib/data/presence.svelte.ts';
+	import { nameOf, presence } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import type { Message } from '#lib/data/types.ts';
+	import PeekButton from '#lib/directory/PeekButton.svelte';
 	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import { snippet } from '#lib/notifications/notes.ts';
 	import { roomById } from '#lib/rooms.ts';
@@ -373,7 +374,7 @@
 								onclick={(event) => pick(event, message.id)}
 							>
 								{#if lead}
-									<Disc author={message.by} size={30} />
+									<Disc author={message.by} size={30} peek />
 								{/if}
 								<div class="said">
 									{#if lead}<Byline by={message.by} at={message.at} />{/if}
@@ -468,8 +469,11 @@
 								<span class="pill">{person.hidden ? 'you, hidden' : 'you'}</span>
 							</PresencePop>
 						{:else}
-							<Disc {person} size={26} badge={false} />
-							<PersonName {person} class="name" />
+							<!-- Anyone else's opens their card. -->
+							<PeekButton class="them" did={person.did} name={nameOf(person)}>
+								<Disc {person} size={26} badge={false} />
+								<PersonName {person} />
+							</PeekButton>
 						{/if}
 					</li>
 				{/each}
@@ -789,7 +793,8 @@
 		font-weight: 600;
 	}
 
-	.who li :global(.mine) {
+	.who li :global(.mine),
+	.who li :global(.them) {
 		display: flex;
 		flex: 1;
 		align-items: center;
@@ -800,11 +805,13 @@
 		border-radius: var(--radius-control);
 	}
 
-	.who li :global(.mine:hover) {
+	.who li :global(.mine:hover),
+	.who li :global(.them:hover) {
 		background: var(--bg-secondary);
 	}
 
-	.who li :global(.name) {
+	.who li :global(.name),
+	.who li :global(.them .named) {
 		flex: 1;
 	}
 

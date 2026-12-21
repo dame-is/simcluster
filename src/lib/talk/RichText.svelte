@@ -2,14 +2,18 @@
 	import { nameOf } from '#lib/atproto/names.svelte.ts';
 	import { client } from '#lib/clients/client.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
+	import { opens } from '#lib/directory/peek.svelte.ts';
 	import { pieces } from './richtext.ts';
 	import { people } from './people.svelte.ts';
 
 	/**
 	 * A line of chat's or a forum post's words, with its links made links
 	 * and its mentions of members marked (./richtext.ts). A mention opens the
-	 * member's profile in the app the visitor reads Bluesky with
-	 * (src/lib/clients), and a mention of you stands out a little more. In
+	 * member's card (src/lib/directory/Peek.svelte), which goes on to their
+	 * page in the Directory or their profile in the app the visitor reads
+	 * Bluesky with. It is still a link to that profile (src/lib/clients), so
+	 * a press with a modifier key or the middle button opens it in a new tab
+	 * as before. A mention of you stands out a little more. In
 	 * the chat (`summons`), `@@handle` is a call to it, marked more strongly
 	 * still.
 	 *
@@ -51,6 +55,9 @@
 				class="mention"
 				href={client.profile(part.did)}
 				rel="noopener noreferrer"
+				aria-haspopup="dialog"
+				data-peek
+				{@attach opens(part.did, nameOf(part.did))}
 				title={part.summon ? `${nameOf(part.did)}, called to the chat` : nameOf(part.did)}
 				data-you={part.did === store.me?.id || undefined}
 				data-summon={part.summon || undefined}

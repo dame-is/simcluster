@@ -10,6 +10,7 @@
 	import { moderation } from '#lib/atproto/moderation.svelte.ts';
 	import { declaration } from '#lib/clients/declaration.svelte.ts';
 	import LinkPicker from '#lib/clients/LinkPicker.svelte';
+	import Peek from '#lib/directory/Peek.svelte';
 	import MinimapCorner from '#lib/floor/MinimapCorner.svelte';
 	import MiniPlayer from '#lib/listening/MiniPlayer.svelte';
 	import ModNote from '#lib/moderation/ModNote.svelte';
@@ -151,6 +152,7 @@
 </main>
 <Arrival />
 <LinkPicker />
+<Peek />
 <MiniPlayer />
 <MinimapCorner />
 {#if account.did}

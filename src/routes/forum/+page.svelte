@@ -8,6 +8,7 @@
 	import { store } from '#lib/data/store.svelte.ts';
 	import { count, timeAgo } from '#lib/data/text.ts';
 	import type { Author } from '#lib/data/types.ts';
+	import PeekButton from '#lib/directory/PeekButton.svelte';
 	import MentionField from '#lib/talk/MentionField.svelte';
 	import PinIcon from '#lib/talk/PinIcon.svelte';
 	import { pinLine, pinnedFirst, pinsOn } from '#lib/talk/pins.ts';
@@ -241,7 +242,7 @@
 						{/if}
 						<h2 class="display">{open.title}</h2>
 						<div class="by">
-							<Disc author={open.by} size={26} /><Byline by={open.by} at={open.at} />
+							<Disc author={open.by} size={26} peek /><Byline by={open.by} at={open.at} />
 							<ModMenu
 								class="by-more"
 								collection={COLLECTIONS.thread}
@@ -325,8 +326,10 @@
 							<ul class="voices">
 								{#each voices.slice(0, SHOWN.voices) as voice (voice.by.id)}
 									<li>
-										<Disc author={voice.by} size={26} />
-										<span class="who">{voice.by.name}</span>
+										<PeekButton class="voice" did={voice.by.id} name={voice.by.name}>
+											<Disc author={voice.by} size={26} />
+											<span class="who name">{voice.by.name}</span>
+										</PeekButton>
 										<span class="small muted">
 											{#if voice.started}
 												started it{#if voice.replies}, {count(
@@ -394,7 +397,7 @@
 								{/if}
 								<span class="t">{thread.title}</span>
 								<span class="meta">
-									<Byline by={thread.by} at={last} />
+									<Byline by={thread.by} at={last} peek={false} />
 									<span class="pill"><Roll value={n} /> {n === 1 ? 'reply' : 'replies'}</span>
 								</span>
 							</a>
@@ -598,10 +601,15 @@
 		padding-left: 10px;
 	}
 
-	.voices li {
+	.voices li,
+	.voices li :global(.voice) {
 		display: flex;
 		align-items: center;
 		gap: 10px;
+	}
+
+	.voices li :global(.voice) {
+		flex: 1;
 	}
 
 	.who {
