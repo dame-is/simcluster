@@ -1549,29 +1549,24 @@
 			display: none;
 		}
 
-		.about,
-		.bell {
-			width: 44px;
-			background: none;
-			border-color: transparent;
-		}
-
-		.about[aria-current='page'] {
-			background: var(--accent-soft);
-			border-color: var(--accent-soft-border);
-		}
-
-		.count {
-			top: 2px;
-			right: 2px;
-			border-color: var(--bg-elevated);
-		}
-
-		.compose {
-			width: 44px;
+		/*
+		 * The ⓘ, writing a post and the bell keep a button's box, so they read
+		 * as things to press, at the size of the buttons in the strip above
+		 * them. Your disc is pressed as a face is, and needs no box.
+		 */
+		.tools > .about,
+		.tools > .compose,
+		.tools > .bell {
+			width: 40px;
+			min-height: 40px;
 			padding: 0;
-			background: none;
-			border-color: transparent;
+		}
+
+		/* The tab sits on the box's corner, ringed in the dock's colour, as it does on the bell in a wide window. */
+		.count {
+			top: -5px;
+			right: -5px;
+			border-color: var(--bg-elevated);
 		}
 
 		.compose-name {
