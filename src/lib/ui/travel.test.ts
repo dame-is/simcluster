@@ -34,10 +34,10 @@ describe('moveBetween', () => {
 	});
 
 	it('goes across from one room to another, however deep either is', () => {
-		expect(move('/chat', '/lab')).toEqual({
+		expect(move('/chat', '/map')).toEqual({
 			kind: 'across',
 			from: roomById('chat'),
-			to: roomById('lab')
+			to: roomById('map')
 		});
 		expect(move('/forum?thread=abc', '/arcade/circle')?.kind).toBe('across');
 	});
@@ -77,24 +77,24 @@ describe('moveBetween', () => {
 
 describe('heading', () => {
 	const chat = roomById('chat')!;
-	const lab = roomById('lab')!;
+	const map = roomById('map')!;
 
 	it('is one step long', () => {
-		const { x, y } = heading(chat, lab);
+		const { x, y } = heading(chat, map);
 		expect(Math.hypot(x, y)).toBeCloseTo(1);
 	});
 
 	it('points the other way coming back', () => {
-		const there = heading(chat, lab);
-		const back = heading(lab, chat);
+		const there = heading(chat, map);
+		const back = heading(map, chat);
 		expect(back.x).toBeCloseTo(-there.x);
 		expect(back.y).toBeCloseTo(-there.y);
 	});
 
 	it('points from the one room’s middle to the other’s', () => {
 		const a = chat.cells;
-		const b = lab.cells;
-		const { x, y } = heading(chat, lab);
+		const b = map.cells;
+		const { x, y } = heading(chat, map);
 		expect(Math.sign(x)).toBe(Math.sign(b.x + b.w / 2 - (a.x + a.w / 2)));
 		expect(Math.sign(y)).toBe(Math.sign(b.y + b.h / 2 - (a.y + a.h / 2)));
 	});

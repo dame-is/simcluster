@@ -1,8 +1,12 @@
+import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+	CLOSED_ROOMS,
 	FLOOR,
 	OPEN_ROOMS,
 	ROOMS,
+	isClosed,
+	roomById,
 	roomForPath,
 	SUBROOMS,
 	subroomForPath,
@@ -97,7 +101,7 @@ describe('the floor', () => {
 			const column = rooms.filter(
 				({ cells }) => cells.x < centre.x + centre.w && centre.x < cells.x + cells.w
 			);
-			expect(column.map((room) => room.id).sort()).toEqual(['forum', 'whiteboard']);
+			expect(column.map((room) => room.id).sort()).toEqual(['redthat', 'whiteboard']);
 			for (const room of column) expect(within(room.cells), room.name).toBe(true);
 		});
 
@@ -143,6 +147,29 @@ describe('subroomForPath', () => {
 		for (const sub of SUBROOMS) {
 			expect(sub.path.startsWith(`/${sub.parent}/`)).toBe(true);
 			expect(roomForPath(sub.path)?.id).toBe(sub.parent);
+		}
+	});
+});
+
+describe('rooms that have closed', () => {
+	it('are not among the rooms, and still have their page', () => {
+		for (const room of CLOSED_ROOMS) {
+			expect(ROOMS.map(({ id }) => id)).not.toContain(room.id);
+			expect(roomById(room.id)).toBe(room);
+			expect(roomForPath(room.path)).toBe(room);
+			expect(isClosed(room)).toBe(true);
+			expect(existsSync(`src/routes${room.path}/+page.svelte`), room.path).toBe(true);
+		}
+		expect(ROOMS.some(isClosed)).toBe(false);
+	});
+
+	it('stay as private as they were', () => {
+		for (const { id } of CLOSED_ROOMS) expect(OPEN_ROOMS.has(id), id).toBe(false);
+	});
+
+	it('stood where another room is now', () => {
+		for (const { id, cells } of CLOSED_ROOMS) {
+			expect(ROOMS.filter((room) => overlap(room.cells, cells)).length, id).toBeGreaterThan(0);
 		}
 	});
 });

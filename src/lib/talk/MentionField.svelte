@@ -8,7 +8,7 @@
 	import { completePlace, placingAt, suggestPlaces, type Linkable } from './places.ts';
 
 	/**
-	 * A box to write a line of chat or a forum post in. Typing @ lists
+	 * A box to write a line of chat, a reply or a comment in. Typing @ lists
 	 * members to mention, people already in the thread (or the chat) first,
 	 * and narrows the list as a name or handle is typed (./mentions.ts says
 	 * why it is the group's own list and not Bluesky's search). With

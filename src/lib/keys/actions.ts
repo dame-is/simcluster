@@ -66,10 +66,8 @@ const GO_KEYS: Record<string, string> = {
 	chat: 'C',
 	feed: 'E',
 	listening: 'L',
-	forum: 'F',
 	redthat: 'T',
 	map: 'M',
-	lab: 'B',
 	arcade: 'A',
 	icebreakers: 'Q',
 	polls: 'P',
@@ -116,7 +114,7 @@ const GENERAL: Action[] = [
 		id: 'up',
 		group: 'general',
 		name: 'Go up a level',
-		about: 'Out of a thread to the forum, out of a room to Home.',
+		about: 'Out of a post to redth.at, out of a room to Home.',
 		keys: ['U']
 	},
 	{

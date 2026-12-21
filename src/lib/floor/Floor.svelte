@@ -18,6 +18,7 @@
 	import {
 		CELL,
 		FLOOR,
+		isClosed,
 		roomById,
 		roomForPath,
 		ROOMS,
@@ -661,7 +662,7 @@
 	 */
 	afterNavigate(({ from }) => {
 		const room = from && roomForPath(from.url.pathname);
-		if (!room || placed !== 'home') return;
+		if (!room || isClosed(room) || placed !== 'home') return;
 		about = boxOf(room.cells);
 		facing = room.id;
 	});

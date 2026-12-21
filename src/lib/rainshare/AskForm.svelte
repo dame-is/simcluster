@@ -237,7 +237,7 @@
 	> = {
 		site: {
 			title: 'What would you like added or changed?',
-			titleHint: 'Let me pin a thread in the Forum',
+			titleHint: 'Let me pin a post in redth.at',
 			spec: 'What does done look like? (Markdown works)',
 			specHint: 'Right now… It should… Please don’t…',
 			go: 'Suggest it'

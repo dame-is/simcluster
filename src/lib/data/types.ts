@@ -68,20 +68,6 @@ export type Reply = {
 	veil?: Veil;
 };
 
-export type Experiment = {
-	id: string;
-	title: string;
-	about: string;
-	/** Where it lives: an https link, or a path on this site. */
-	url: string;
-	by: Author;
-	at: number;
-	/** The ids of the people who upvoted it. */
-	votes: string[];
-	/** When each of them upvoted it, where the rooms know (src/lib/notifications reads this). */
-	voted?: { by: string; at: number }[];
-};
-
 export type GameId = 'circle' | 'reaction' | 'seconds' | 'numbers' | 'targets' | 'typing';
 
 /**
@@ -209,7 +195,6 @@ export type Db = {
 	messages: Message[];
 	threads: Thread[];
 	replies: Reply[];
-	experiments: Experiment[];
 	scores: Score[];
 	answers: Answer[];
 	/** Replies to the icebreaker answers still here, oldest first. */

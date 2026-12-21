@@ -328,9 +328,10 @@ export function gistOf(valid: Valid, max = 200): Gist {
 		case 'experiment':
 			return {
 				...base,
-				what: 'A project in the Lab',
+				// The Lab has closed, so there is no page to go to.
+				what: 'A project from the Lab',
 				says: cut([valid.value.title, valid.value.about].filter(Boolean).join('. ')),
-				href: '/lab'
+				href: null
 			};
 		case 'poll':
 			return {
@@ -378,7 +379,7 @@ export function gistOf(valid: Valid, max = 200): Gist {
 			};
 		case 'vote':
 			return valid.value.emoji === undefined
-				? { ...base, what: 'An upvote in the Lab', says: '', href: '/lab' }
+				? { ...base, what: 'An upvote from the Lab', says: '', href: null }
 				: { ...base, what: 'A reaction', says: valid.value.emoji, href: null };
 		case 'ballot':
 			return { ...base, what: 'A vote in a poll', says: '', href: null };

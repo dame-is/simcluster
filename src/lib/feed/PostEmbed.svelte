@@ -1,5 +1,8 @@
 <script lang="ts">
 	import { account } from '#lib/atproto/account.svelte.ts';
+	import MediaCover from '#lib/labels/Cover.svelte';
+	import { labelChoices } from '#lib/labels/choices.svelte.ts';
+	import type { Cover } from '#lib/labels/labels.ts';
 	import Avatar from '#lib/directory/Avatar.svelte';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { hostOf, timeAgo } from '#lib/data/text.ts';
@@ -18,13 +21,11 @@
 	let {
 		embed,
 		cover = null,
-		canShow = true,
 		nested = false
 	}: {
 		embed: EmbedView;
-		/** What the cover over the pictures says, when they are labelled. */
-		cover?: string | null;
-		canShow?: boolean;
+		/** What covers the pictures, when they are labelled. */
+		cover?: Cover | null;
 		nested?: boolean;
 	} = $props();
 
@@ -55,22 +56,13 @@
 		r && r.width > 0 && r.height > 0 ? `${r.width} / ${r.height}` : undefined;
 
 	const quoted = $derived(record?.$type === 'app.bsky.embed.record#viewRecord' ? record : null);
-	const quoteSays = $derived(quoted ? decide(quoted, account.status === 'in') : null);
+	const quoteSays = $derived(quoted ? decide(quoted, labelChoices.viewer) : null);
 </script>
 
 {#if media}
 	<div class="media" data-nested={nested || undefined}>
-		{#if cover && !lifted}
-			<div class="cover">
-				<p class="mono">{cover}</p>
-				{#if canShow}
-					<button class="btn" data-size="small" type="button" onclick={() => (lifted = true)}>
-						Show
-					</button>
-				{:else}
-					<p class="small muted">Hidden for people who are signed out, as on Bluesky.</p>
-				{/if}
-			</div>
+		{#if cover && (cover.shut || !lifted)}
+			<MediaCover {cover} lift={() => (lifted = true)} />
 		{:else if media.$type === 'app.bsky.embed.images#view'}
 			{const images = $derived(media.images.slice(0, 4))}
 			<div class="images" data-count={images.length}>
@@ -183,12 +175,7 @@
 			</a>
 			{#if !quoteSays.cover && quoted.embeds?.[0]}
 				<div class="q-media">
-					<PostEmbed
-						embed={quoted.embeds[0]}
-						cover={quoteSays.media}
-						canShow={quoteSays.canShowMedia}
-						nested
-					/>
+					<PostEmbed embed={quoted.embeds[0]} cover={quoteSays.media} nested />
 				</div>
 			{/if}
 		{/if}
@@ -242,26 +229,6 @@
 
 	.media[data-nested] {
 		margin-top: 0;
-	}
-
-	.cover {
-		display: grid;
-		gap: 8px;
-		justify-items: start;
-		padding: 16px;
-		background: var(--surface-subtle);
-		background-image: repeating-linear-gradient(
-			-45deg,
-			transparent 0 10px,
-			var(--border-subtle) 10px 11px
-		);
-		border: var(--edge) solid var(--border-medium);
-		border-radius: var(--radius-card);
-	}
-
-	.cover .mono {
-		font-weight: 600;
-		color: var(--text-secondary);
 	}
 
 	.images {

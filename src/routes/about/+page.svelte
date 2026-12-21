@@ -464,12 +464,12 @@
 						<a href="{REPO_URL}/issues" rel="noopener noreferrer">the repository</a>.
 					</p>
 					<p>
-						The chat, forum, polls, lab, arcade, icebreakers and whiteboard are for members of the
-						group, who sign in with their atproto account. What they write there is kept in their
-						own account, in a space the group controls, and only members can read it. The Feed, the
-						Map, the Directory and Landmarks are open to anyone, because what they show is built
-						from public data. The redthat room is for members too, and what is posted there also
-						shows on redth.at for members signed in there.
+						The chat, polls, arcade, icebreakers and whiteboard are for members of the group, who
+						sign in with their atproto account. What they write there is kept in their own account,
+						in a space the group controls, and only members can read it. The Feed, the Map, the
+						Directory and Landmarks are open to anyone, because what they show is built from public
+						data. The redth.at room is for members too, and what is posted in it also shows on
+						redth.at itself, for members signed in there.
 					</p>
 					<p>
 						One other thing shares the name. simcluster.ai describes itself as “a social network

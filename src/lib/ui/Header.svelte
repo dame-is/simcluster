@@ -58,7 +58,7 @@
 	 * On a phone they are a dock along the bottom, where a thumb reaches.
 	 *
 	 * The corner on the left is for getting about. Up goes one level up from
-	 * here: out of a thread to the forum, out of a room to Home. (A room's
+	 * here: out of a post to redth.at, out of a room to Home. (A room's
 	 * name at the head of its page goes up as well, and stays at the top as
 	 * the page scrolls: RoomShell.svelte. On a phone that is where it can
 	 * say so.) Beside it is

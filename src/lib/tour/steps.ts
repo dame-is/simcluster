@@ -35,12 +35,10 @@ import { roomById, ROOMS, UNDER_CONSTRUCTION, type Room, type RoomId } from '#li
 export const TOUR_ROOMS: readonly RoomId[] = [
 	'chat',
 	'icebreakers',
-	'forum',
 	'redthat',
 	'polls',
 	'arcade',
 	'whiteboard',
-	'lab',
 	'photos',
 	'rainshare',
 	'forge',

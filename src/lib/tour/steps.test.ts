@@ -29,7 +29,6 @@ const empty = (): Db => ({
 	messages: [],
 	threads: [],
 	replies: [],
-	experiments: [],
 	scores: [],
 	answers: [],
 	questions: [],
@@ -76,7 +75,7 @@ describe('doneIn', () => {
 		db.messages.push({ id: 'a', by: ADA, text: 'hi', at: NOW, channel: 'chat' });
 		db.answers.push({ id: 'b', prompt: 'p', text: 'yes', by: ADA, at: NOW });
 		expect(doneIn(db, ME)).toEqual([]);
-		db.messages.push({ id: 'c', by: YOU, text: 'hello', at: NOW, channel: 'forum' });
+		db.messages.push({ id: 'c', by: YOU, text: 'hello', at: NOW, channel: 'polls' });
 		expect(doneIn(db, ME)).toEqual(['chat']);
 	});
 

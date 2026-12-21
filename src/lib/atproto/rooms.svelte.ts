@@ -69,7 +69,6 @@ import {
 	reactionKeys,
 	toDb,
 	uriOfId,
-	voteKey,
 	type Rec,
 	type Write
 } from './records.ts';
@@ -649,43 +648,6 @@ export class SharedRooms {
 			channel,
 			parent
 		}));
-	}
-
-	startThread(title: string, body: string) {
-		return this.#fire(make.thread(title, body), false, (id) => ({
-			kind: 'thread',
-			id,
-			title,
-			body
-		}));
-	}
-
-	/** A reply in a thread: to the thread, or to the reply in it with id `parent`. */
-	reply(thread: string, body: string, parent: string | null = null) {
-		return this.#fire(make.reply(thread, body, Date.now(), parent), false, (id) => ({
-			kind: 'reply',
-			id,
-			thread,
-			parent,
-			body
-		}));
-	}
-
-	/** Add an experiment, with the member's own upvote on it once it is saved. */
-	addExperiment(title: string, about: string, url: string) {
-		const write = make.experiment(title, about, url);
-		if (!write) return null;
-		const id = `${this.did}/${write.rkey}`;
-		void this.#send(write).then((ok) => ok && this.#send(make.vote(id)));
-		return id;
-	}
-
-	toggleVote(experiment: string) {
-		const subject = uriOfId(COLLECTIONS.experiment, experiment);
-		if (!subject) return;
-		const held = voteKey(this.#recs.values(), this.did, subject);
-		if (held) void this.#remove(COLLECTIONS.vote, held);
-		else this.#fire(make.vote(experiment));
 	}
 
 	/**

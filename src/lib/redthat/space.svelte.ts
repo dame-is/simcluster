@@ -1,11 +1,11 @@
 /**
- * The group's redthat community, read and written as the signed-in member.
+ * The group's redth.at community, read and written as the signed-in member.
  * The reading is the same for every space that opens in a room of its own
  * (src/lib/atproto/pool.svelte.ts); this is what the community's records
  * come to, and writing them. It is loaded only when a member opens the
- * redthat room.
+ * redth.at room.
  *
- * The records are redthat's (./community.ts), so what is posted here shows
+ * The records are redth.at's (./community.ts), so what is posted here shows
  * on redth.at too, and the other way round.
  */
 
@@ -52,9 +52,9 @@ export class RedthatSpace extends Pool {
 			name: 'redthat',
 			unread: 'The community could not be read just now. Trying again.',
 			refused: {
-				app: 'The group’s redthat community does not let this site in.',
+				app: 'The group’s redth.at community does not let this site in.',
 				signIn:
-					'Your sign-in does not allow the group’s redthat community yet. Sign out and in again to grant it.'
+					'Your sign-in does not allow the group’s redth.at community yet. Sign out and in again to grant it.'
 			},
 			// The group's own repo there holds only its labels.
 			not: GROUP.did,
@@ -101,14 +101,14 @@ export class RedthatSpace extends Pool {
 		if (status === 429)
 			return 'Your server says you have written a lot just now. Wait a little and try again.';
 		if (missingScope(error) || status === 401)
-			return 'Your sign-in does not allow writing in the group’s redthat community yet. Sign out and in again to grant it.';
+			return 'Your sign-in does not allow writing in the group’s redth.at community yet. Sign out and in again to grant it.';
 		if (notAllowed(error) || status === 403)
-			return 'The group does not let you write in its redthat community.';
+			return 'The group does not let you write in its redth.at community.';
 		return 'That did not save. Try again in a moment.';
 	}
 
 	/**
-	 * Write a record of redthat's into this member's repo in the space: a new
+	 * Write a record of redth.at's into this member's repo in the space: a new
 	 * one under a new key, or one under the key given (a vote, which has one
 	 * of its own). What comes back once their server has it is its id,
 	 * address and CID; null, with the reason in `error`, if it refused.

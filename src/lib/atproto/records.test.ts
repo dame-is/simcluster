@@ -2,21 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { COLLECTIONS, GROUP, LABEL, ROOMS_SPACE } from './config.ts';
 import {
 	ballotKeys,
+	check,
 	idOf,
 	labelRecord,
 	labelsOf,
 	make,
 	parseUri,
-	presenceOf,
 	PRESENCE_WINDOW,
+	presenceOf,
 	reactionKeys,
 	removed,
 	tid,
 	toDb,
+	type Rec,
 	uriOf,
-	uriOfId,
-	voteKey,
-	type Rec
+	uriOfId
 } from './records.ts';
 import { TYPING_MODES, type Stroke } from '#lib/data/types.ts';
 import scoreLexicon from '../../../lexicons/net/simcluster/score.json' with { type: 'json' };
@@ -79,26 +79,23 @@ describe('make', () => {
 			text: 'hi',
 			createdAt: iso(NOW)
 		});
-		expect(make.message('hi', NOW, 'forum')?.record).toEqual({
+		expect(make.message('hi', NOW, 'polls')?.record).toEqual({
 			$type: COLLECTIONS.message,
 			text: 'hi',
-			channel: 'forum',
+			channel: 'polls',
 			createdAt: iso(NOW)
 		});
 		expect(make.message('hi', NOW, 'chat')?.record).not.toHaveProperty('channel');
-		expect(make.message('yes', NOW, 'forum', `${ADA}/3abc`)?.record).toEqual({
+		expect(make.message('yes', NOW, 'polls', `${ADA}/3abc`)?.record).toEqual({
 			$type: COLLECTIONS.message,
 			text: 'yes',
-			channel: 'forum',
+			channel: 'polls',
 			parent: uriOf(ADA, COLLECTIONS.message, '3abc'),
 			createdAt: iso(NOW)
 		});
 		expect(make.message('hi', NOW)?.record).not.toHaveProperty('parent');
 		expect(make.answer('rabbit-hole', 'moss', NOW)?.rkey).toBe('rabbit-hole');
 		expect(make.presence('chat', NOW)?.rkey).toBe('self');
-		expect(make.experiment('A thing', '', 'https://example.com/', NOW)?.record).not.toHaveProperty(
-			'about'
-		);
 	});
 
 	it('refuses what does not fit', () => {
@@ -244,37 +241,34 @@ describe('toDb', () => {
 		});
 	});
 
-	it('counts one vote a person an experiment', () => {
-		const experiment = rec(ADA, make.experiment('Toy', 'A toy', 'example.com/toy', NOW - 9000));
-		const id = idOf(ADA, experiment.rkey);
-		const votes = [
-			rec(ADA, make.vote(id, NOW - 8000)),
-			rec(BO, make.vote(id, NOW - 7000)),
-			rec(BO, make.vote(id, NOW - 6000))
-		];
-		const db = toDb([experiment, ...votes], names, NOW);
-		expect(db.experiments[0].votes).toEqual([ADA, BO]);
-		expect(db.experiments[0].voted).toEqual([
-			{ by: ADA, at: NOW - 8000 },
-			{ by: BO, at: NOW - 7000 }
-		]);
-		expect(voteKey(votes, BO, uriOfId(COLLECTIONS.experiment, id)!)).toBe(votes[1].rkey);
-		expect(voteKey(votes, 'did:plc:nobody', uriOfId(COLLECTIONS.experiment, id)!)).toBeNull();
-	});
-
-	it('leaves out links that are not http(s) or a path here', () => {
-		const bad: Rec = {
-			repo: BO,
+	it('shows nothing of the Lab, which has closed', () => {
+		const project: Rec = {
+			repo: ADA,
 			collection: COLLECTIONS.experiment,
-			rkey: tid(NOW),
+			rkey: tid(NOW - 9000),
 			value: {
 				$type: COLLECTIONS.experiment,
-				title: 'Click me',
-				url: 'javascript:alert(1)',
-				createdAt: iso(NOW)
+				title: 'Toy',
+				url: 'https://example.com/toy',
+				createdAt: iso(NOW - 9000)
 			}
 		};
-		expect(toDb([bad], names, NOW).experiments).toEqual([]);
+		const subject = uriOf(ADA, COLLECTIONS.experiment, project.rkey);
+		const vote = (emoji?: string): Rec => ({
+			repo: BO,
+			collection: COLLECTIONS.vote,
+			rkey: tid(NOW - (emoji ? 1000 : 2000)),
+			value: {
+				$type: COLLECTIONS.vote,
+				subject,
+				...(emoji ? { emoji } : {}),
+				createdAt: iso(NOW - 1000)
+			}
+		});
+		expect(toDb([project, vote(), vote('🎉')], names, NOW)).toEqual(toDb([], names, NOW));
+		// They are still read, for saying what one that was reported is.
+		expect(check(project)?.kind).toBe('experiment');
+		expect(check(vote())?.kind).toBe('vote');
 	});
 
 	it('leaves out records that do not fit their lexicon, or are another app’s', () => {
@@ -400,12 +394,12 @@ describe('toDb', () => {
 
 	it('puts each line in its room’s channel, and a line naming none in the chat’s own', () => {
 		const old = rec(ADA, make.message('from before channels', NOW - 3000));
-		const forum = rec(BO, make.message('in the forum', NOW - 2000, 'forum'));
+		const polls = rec(BO, make.message('in the polls', NOW - 2000, 'polls'));
 		const named = rec(ADA, make.message('named chat', NOW - 1000, 'chat'));
-		const db = toDb([old, forum, named], names, NOW);
+		const db = toDb([old, polls, named], names, NOW);
 		expect(db.messages.map((m) => [m.text, m.channel])).toEqual([
 			['from before channels', 'chat'],
-			['in the forum', 'forum'],
+			['in the polls', 'polls'],
 			['named chat', 'chat']
 		]);
 	});
@@ -434,10 +428,10 @@ describe('toDb', () => {
 	});
 
 	it('takes a reply to a line in another channel, to itself or to something else as no reply', () => {
-		const inForum = rec(ADA, make.message('in the forum', NOW - 3000, 'forum'));
+		const inPolls = rec(ADA, make.message('in the polls', NOW - 3000, 'polls'));
 		const across = rec(
 			BO,
-			make.message('from the chat', NOW - 2000, 'chat', idOf(ADA, inForum.rkey))
+			make.message('from the chat', NOW - 2000, 'chat', idOf(ADA, inPolls.rkey))
 		);
 		const self = rec(BO, make.message('me', NOW - 1500));
 		const toSelf: Rec = {
@@ -453,9 +447,9 @@ describe('toDb', () => {
 				parent: uriOf(ADA, COLLECTIONS.thread, thread.rkey)
 			}
 		};
-		const db = toDb([inForum, across, toSelf, thread, toThread], names, NOW);
+		const db = toDb([inPolls, across, toSelf, thread, toThread], names, NOW);
 		expect(db.messages.map((m) => [m.text, m.parent])).toEqual([
-			['in the forum', undefined],
+			['in the polls', undefined],
 			['from the chat', undefined],
 			['me', undefined],
 			['a thread', undefined]
@@ -463,7 +457,7 @@ describe('toDb', () => {
 	});
 
 	it('keeps the newest 400 of each channel, so a busy one does not push out a quiet one', () => {
-		const quiet = rec(BO, make.message('quiet', NOW - 500_000, 'lab'));
+		const quiet = rec(BO, make.message('quiet', NOW - 500_000, 'arcade'));
 		const busy = Array.from({ length: 410 }, (_, i) =>
 			rec(ADA, make.message(`line ${i}`, NOW - (410 - i) * 1000))
 		);
@@ -521,25 +515,9 @@ describe('reactions', () => {
 		]);
 	});
 
-	it('leaves out reactions on what is gone, and never counts one as an upvote', () => {
-		const experiment = rec(ADA, make.experiment('Toy', '', 'example.com/toy', NOW - 9000));
-		const toy = idOf(ADA, experiment.rkey);
-		const onToy: Rec = {
-			repo: BO,
-			collection: COLLECTIONS.vote,
-			rkey: tid(NOW - 1000),
-			value: {
-				$type: COLLECTIONS.vote,
-				subject: uriOfId(COLLECTIONS.experiment, toy),
-				emoji: '🎉',
-				createdAt: iso(NOW - 1000)
-			}
-		};
+	it('leaves out reactions on what is gone', () => {
 		const onGone = react(BO, 'message', idOf(ADA, tid(NOW - 50_000)), '👍', NOW - 1000);
-		const db = toDb([experiment, onToy, onGone], names, NOW);
-		expect(db.reactions).toEqual([]);
-		expect(db.experiments[0].votes).toEqual([]);
-		expect(voteKey([onToy], BO, uriOfId(COLLECTIONS.experiment, toy)!)).toBeNull();
+		expect(toDb([onGone], names, NOW).reactions).toEqual([]);
 	});
 
 	it('leaves out an emoji that is not one', () => {
@@ -648,7 +626,7 @@ describe('moderation', () => {
 describe('presenceOf', () => {
 	it('lists who has said lately where they are', () => {
 		const recent = rec(ADA, make.presence('chat', NOW - 30_000));
-		const old = rec(BO, make.presence('forum', NOW - PRESENCE_WINDOW - 1));
+		const old = rec(BO, make.presence('polls', NOW - PRESENCE_WINDOW - 1));
 		expect(presenceOf([recent, old], NOW)).toEqual([
 			{ did: ADA, place: 'chat', at: NOW - 30_000, status: null }
 		]);
@@ -687,17 +665,17 @@ describe('presenceOf', () => {
 			}
 		};
 		const odd: Rec = {
-			...rec(BO, make.presence('forum', NOW)),
+			...rec(BO, make.presence('polls', NOW)),
 			value: {
 				$type: COLLECTIONS.presence,
-				place: 'forum',
+				place: 'polls',
 				status: { emoji: 'a' },
 				updatedAt: iso(NOW)
 			}
 		};
 		expect(presenceOf([bad, odd], NOW)).toEqual([
 			{ did: ADA, place: 'chat', at: NOW, status: null },
-			{ did: BO, place: 'forum', at: NOW, status: null }
+			{ did: BO, place: 'polls', at: NOW, status: null }
 		]);
 	});
 

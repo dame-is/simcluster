@@ -16,7 +16,7 @@
 	 * and description of the page it goes to, when they can be had (from
 	 * Cardyb, as a Bluesky post does), and its title fills the post's if that
 	 * is still empty. A post with pictures shares those and leaves the link
-	 * to its words: a redthat post shares one thing.
+	 * to its words: a redth.at post shares one thing.
 	 */
 	let {
 		space,
@@ -39,6 +39,7 @@
 	let text = $state('');
 	let chosenTopic = $state('');
 	let pictures = $state<Chosen[]>([]);
+	let warnings = $state<string[]>([]);
 	let picker = $state<ReturnType<typeof PicturePicker>>();
 	let busy = $state(false);
 	let problem = $state<string | null>(null);
@@ -49,7 +50,7 @@
 		untrack(() => (chosenTopic = picked && topics.includes(picked) ? picked : ''));
 	});
 
-	/** The link typed, if it is a web address; a path on this site isn't one redthat could follow. */
+	/** The link typed, if it is a web address; a path on this site isn't one redth.at could follow. */
 	const web = $derived.by(() => {
 		const url = safeUrl(link);
 		return url && !url.startsWith('/') ? url : null;
@@ -100,7 +101,7 @@
 	const bare = $derived(!hasSubstance({ text, link: web }));
 	const ready = $derived(!!title.trim() && !bare && titleFits && textFits && !linkBad && !busy);
 
-	async function send(event: SubmitEvent) {
+	async function submit(event: SubmitEvent) {
 		event.preventDefault();
 		if (!ready) return;
 		busy = true;
@@ -126,7 +127,8 @@
 						}
 					: null,
 				topic: chosenTopic || null,
-				pictures: uploaded
+				pictures: uploaded,
+				warnings
 			});
 			const written = await space.write(record);
 			if (!written) {
@@ -146,7 +148,7 @@
 	}
 </script>
 
-<form class="post-form" onsubmit={send}>
+<form class="post-form" onsubmit={submit}>
 	<div class="field-row">
 		<label class="label" for="{uid}-title">Title</label>
 		<input
@@ -157,7 +159,7 @@
 			aria-invalid={!titleFits}
 			bind:value={title}
 		/>
-		{#if !titleFits}<span class="small bad">That’s longer than redthat takes.</span>{/if}
+		{#if !titleFits}<span class="small bad">That’s longer than redth.at takes.</span>{/if}
 	</div>
 
 	<div class="either" role="group" aria-labelledby="{uid}-either">
@@ -189,7 +191,7 @@
 		<div class="field-row">
 			<label class="label" for="{uid}-text">Words</label>
 			<MentionField id="{uid}-text" rows={5} maxlength={LIMITS.post} bind:value={text} />
-			{#if !textFits}<span class="small bad">That’s longer than redthat takes.</span>{/if}
+			{#if !textFits}<span class="small bad">That’s longer than redth.at takes.</span>{/if}
 		</div>
 	</div>
 
@@ -210,18 +212,21 @@
 		max={LIMITS.postPictures}
 		bind:this={picker}
 		bind:chosen={pictures}
-	/>
-	{#if pictures.length && bare}
-		<p class="small muted">Pictures need a link or some words with them.</p>
-	{:else if pictures.length && web}
-		<p class="small muted">With pictures, the link goes at the top of the words.</p>
-	{/if}
+		bind:warnings
+	>
+		{#if pictures.length && bare}
+			<p class="small muted">Pictures need a link or some words with them.</p>
+		{:else if pictures.length && web}
+			<p class="small muted">With pictures, the link goes at the top of the words.</p>
+		{/if}
+		{#if problem}<p class="small bad" role="alert">{problem}</p>{/if}
 
-	{#if problem}<p class="small bad" role="alert">{problem}</p>{/if}
-
-	<button class="btn" data-kind="primary" type="submit" disabled={!ready}>
-		{busy ? (pictures.length ? 'Uploading…' : 'Posting…') : 'Post'}
-	</button>
+		{#snippet send()}
+			<button class="btn" data-kind="primary" type="submit" disabled={!ready}>
+				{busy ? (pictures.length ? 'Uploading…' : 'Posting…') : 'Post'}
+			</button>
+		{/snippet}
+	</PicturePicker>
 </form>
 
 <style>

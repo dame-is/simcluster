@@ -16,7 +16,7 @@
 		rooms: {
 			name: 'The rooms',
 			about:
-				'Someone mentioning you, calling you to the chat with @@, replying to you in the forum, or commenting on your poll. It says who and where, not what they wrote.'
+				'Someone mentioning you, calling you to the chat with @@, replying to you there, or commenting on your poll. It says who and where, not what they wrote.'
 		},
 		announcements: {
 			name: 'Announcements',

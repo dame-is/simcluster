@@ -30,7 +30,9 @@
 	 * folds a comment's answers away, a folded comment is one line, and a
 	 * comment from someone hidden from the member is a stub that can't be
 	 * answered. Here each can be voted on, has its pictures, and is signed
-	 * with its writer's handle.
+	 * with its writer's name and handle. Its corner has the "…" with what else
+	 * can be done, Delete for whoever wrote it among them, beside the button
+	 * that folds it away.
 	 */
 	let {
 		nodes,
@@ -95,15 +97,7 @@
 	const vote = (comment: Comment) => (direction: 'up' | 'down' | null) =>
 		space.vote(comment, direction);
 
-	let sure = $state<string | null>(null);
-	async function unsay(comment: Comment) {
-		if (sure !== comment.id) {
-			sure = comment.id;
-			return;
-		}
-		sure = null;
-		await space.remove(REDTHAT.collections.comment, comment.rkey);
-	}
+	const unsay = (comment: Comment) => () => space.remove(REDTHAT.collections.comment, comment.rkey);
 
 	/** Bring a comment just sent into view, once it has opened its space. */
 	const reveal = (id: string) => (node: HTMLElement) => {
@@ -151,7 +145,7 @@
 						<Veiled {veil} what="comment" ids={[comment.id]} />
 					{:else if comment}
 						<Disc author={comment.by} size={folded ? 22 : 26} peek />
-						<Byline by={comment.by} at={comment.at} handle />
+						<Byline by={comment.by} at={comment.at} both={!folded} />
 						{#if depth > INDENTS && above}
 							<span class="to small muted">to {handleName(above.id)}</span>
 						{/if}
@@ -164,26 +158,42 @@
 							</span>{/if}
 						{#if node.under}<span class="pill">+{node.under}</span>{/if}
 					{/if}
-					<button
-						class="fold"
-						type="button"
-						aria-expanded={!folded}
-						title={folded ? 'Open' : 'Fold away'}
-						onclick={() => redthatUi.toggle(node.id)}
-					>
-						<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-							<path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" />
-						</svg>
-						<span class="sr-only">
-							{folded ? 'Open' : 'Fold away'}
-							{who}{node.under ? `, with ${count(node.under, 'answer')} under it` : ''}
-						</span>
-					</button>
+					<span class="corner">
+						{#if comment && !veil && !folded}
+							<ModMenu
+								collection={REDTHAT.collections.comment}
+								id={node.id}
+								uri={comment.uri}
+								by={comment.by}
+								what="this comment"
+								remove={comment.mine ? unsay(comment) : undefined}
+							/>
+						{/if}
+						<button
+							class="fold"
+							type="button"
+							aria-expanded={!folded}
+							title={folded ? 'Open' : 'Fold away'}
+							onclick={() => redthatUi.toggle(node.id)}
+						>
+							<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+								<path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" />
+							</svg>
+							<span class="sr-only">
+								{folded ? 'Open' : 'Fold away'}
+								{who}{node.under ? `, with ${count(node.under, 'answer')} under it` : ''}
+							</span>
+						</button>
+					</span>
 				</div>
 
 				{#if comment && !veil && !folded}
 					{#if comment.text}<RichText text={comment.text} facets={comment.facets} />{/if}
-					{#if comment.pictures.length}<Pictures {space} pictures={comment.pictures} />{/if}
+					{#if comment.pictures.length}<Pictures
+							{space}
+							pictures={comment.pictures}
+							warnings={comment.warnings}
+						/>{/if}
 					<div class="acts">
 						<Votes tally={comment.tally} what={who} vote={vote(comment)} row />
 						{#if !closed}
@@ -204,22 +214,6 @@
 								Reply<span class="sr-only"> to {handleName(comment.by.id)}</span>
 							</button>
 						{/if}
-						{#if comment.mine}
-							<button class="act" type="button" onclick={() => unsay(comment)}>
-								{sure === comment.id ? 'Delete it for good' : 'Delete'}
-							</button>
-							{#if sure === comment.id}
-								<button class="act" type="button" onclick={() => (sure = null)}>Keep it</button>
-							{/if}
-						{/if}
-						<ModMenu
-							class="acts-more"
-							collection={REDTHAT.collections.comment}
-							id={node.id}
-							uri={comment.uri}
-							by={comment.by}
-							what="this comment"
-						/>
 					</div>
 					{#if redthatUi.answering === node.id && !closed}
 						<form class="answer" onsubmit={(event) => send(event, comment)}>
@@ -240,21 +234,21 @@
 							<div class="answer-acts">
 								<button
 									class="btn"
-									data-kind="primary"
-									data-size="small"
-									type="submit"
-									disabled={!draft.trim() || !fits(draft, LIMITS.comment) || !!sending}
-								>
-									{sending === node.id ? 'Posting…' : 'Post reply'}
-								</button>
-								<button
-									class="btn"
 									data-kind="quiet"
 									data-size="small"
 									type="button"
 									onclick={() => redthatUi.answer(null)}
 								>
 									Cancel
+								</button>
+								<button
+									class="btn"
+									data-kind="primary"
+									data-size="small"
+									type="submit"
+									disabled={!draft.trim() || !fits(draft, LIMITS.comment) || !!sending}
+								>
+									{sending === node.id ? 'Posting…' : 'Post reply'}
 								</button>
 							</div>
 						</form>
@@ -301,6 +295,11 @@
 		gap: 12px;
 	}
 
+	/* With no comments yet there is nothing to leave a gap on both sides of. */
+	.tree:not(:has(> .node)) {
+		display: none;
+	}
+
 	.node {
 		scroll-margin-block: calc(var(--room-top) + 24px) 24px;
 	}
@@ -323,13 +322,21 @@
 		white-space: nowrap;
 	}
 
+	/* Level with the first line of the byline, however many lines a long handle makes of it. */
+	.corner {
+		display: flex;
+		flex: none;
+		align-items: center;
+		align-self: start;
+		margin: -2px -8px -2px auto;
+	}
+
 	.fold {
 		display: inline-grid;
 		flex: none;
 		place-items: center;
 		width: 30px;
 		height: 30px;
-		margin: -6px -8px -6px auto;
 		padding: 0;
 		color: var(--text-tertiary);
 		background: none;
@@ -402,10 +409,6 @@
 		margin: 0 0 -4px;
 	}
 
-	.acts :global(.acts-more) {
-		margin-left: auto;
-	}
-
 	.act {
 		display: inline-flex;
 		align-items: center;
@@ -435,7 +438,7 @@
 
 	.answer {
 		display: grid;
-		gap: 10px;
+		gap: 6px;
 		margin-top: 4px;
 	}
 
@@ -445,7 +448,9 @@
 
 	.answer-acts {
 		display: flex;
+		justify-content: end;
 		gap: 8px;
+		margin-top: 4px;
 	}
 
 	.bad {
@@ -511,9 +516,13 @@
 		}
 
 		.fold {
-			width: 40px;
+			width: 38px;
 			height: 40px;
-			margin-block: -10px;
+		}
+
+		.corner {
+			margin-block: -7px;
+			margin-right: -12px;
 		}
 	}
 </style>

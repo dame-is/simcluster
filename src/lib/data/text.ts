@@ -11,7 +11,7 @@ export function cleanText(raw: string, max = 4000): string {
 }
 
 /**
- * A link someone gave for their experiment, if it is one we will make
+ * A link someone gave, if it is one we will make
  * clickable: an http(s) address, or a path on this site. Anything else
  * (javascript:, data:, a bare word) is null.
  */

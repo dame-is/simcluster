@@ -111,7 +111,7 @@
 	// Your own picture, whatever your profile asks of signed-out apps: this is you, signed in.
 	const me = $derived(account.did ? profiles.get(account.did) : undefined);
 	const tiers = INVITED_TIERS.join(' or ');
-	/** The rooms joining opens, as a sentence names them: "chat, forum… and whiteboard". */
+	/** The rooms joining opens, as a sentence names them: "chat, redth.at… and whiteboard". */
 	const roomNames = ROOMS.filter((room) => room.keeps).map((room) => room.name.toLowerCase());
 	const membersRooms =
 		roomNames.length > 1

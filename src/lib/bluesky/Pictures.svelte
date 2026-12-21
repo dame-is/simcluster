@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { SELF_LABELS } from './embed.ts';
+	import WarningPicker from '#lib/labels/WarningPicker.svelte';
 	import { MAX_ALT } from './images.ts';
 	import type { PostState } from './post-state.svelte.ts';
 
@@ -19,27 +19,11 @@
 
 	/** The picture whose description is open. */
 	let describing = $state<number | null>(null);
-	let warning = $state(false);
 	let area = $state<HTMLTextAreaElement>();
 
 	const open = $derived(post.pictures.find((p) => p.id === describing) ?? null);
 	const openIndex = $derived(open ? post.pictures.indexOf(open) : -1);
 	const undescribed = $derived(post.pictures.filter((p) => !p.alt.trim()).length);
-
-	const ADULT = SELF_LABELS.filter((l) => l.val !== 'graphic-media');
-	const adult = $derived(post.labels.find((l) => ADULT.some((a) => a.val === l)) ?? '');
-	const graphic = $derived(post.labels.includes('graphic-media'));
-	const warningWords = $derived(
-		post.labels.map((val) => SELF_LABELS.find((l) => l.val === val)?.name ?? val).join(', ')
-	);
-
-	function setAdult(val: string) {
-		post.labels = [...(val ? [val] : []), ...(graphic ? ['graphic-media'] : [])];
-	}
-
-	function setGraphic(on: boolean) {
-		post.labels = [...(adult ? [adult] : []), ...(on ? ['graphic-media'] : [])];
-	}
 
 	async function describe(id: number) {
 		describing = describing === id ? null : id;
@@ -131,43 +115,7 @@
 		{/if}
 
 		{#if !editing && post.pictures.length}
-			<div class="warn">
-				<button
-					class="link-btn small"
-					type="button"
-					aria-expanded={warning}
-					aria-controls="{uid}-warning"
-					{disabled}
-					onclick={() => (warning = !warning)}
-				>
-					{post.labels.length ? `Content warning: ${warningWords}` : 'Add a content warning'}
-				</button>
-				{#if warning}
-					<fieldset class="warn-set" id="{uid}-warning" {disabled}>
-						<legend class="sr-only">Content warnings for these pictures</legend>
-						<label class="small" for="{uid}-adult">Adult content</label>
-						<select
-							id="{uid}-adult"
-							class="field"
-							value={adult}
-							onchange={(event) => setAdult(event.currentTarget.value)}
-						>
-							<option value="">None</option>
-							{#each ADULT as label (label.val)}
-								<option value={label.val}>{label.name}</option>
-							{/each}
-						</select>
-						<label class="check small">
-							<input
-								type="checkbox"
-								checked={graphic}
-								onchange={(event) => setGraphic(event.currentTarget.checked)}
-							/>
-							Graphic media
-						</label>
-					</fieldset>
-				{/if}
-			</div>
+			<WarningPicker bind:labels={post.labels} what="these pictures" {disabled} />
 		{/if}
 	</div>
 {/if}
@@ -295,57 +243,6 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 8px;
-	}
-
-	.warn {
-		display: grid;
-		gap: 8px;
-	}
-
-	.link-btn {
-		justify-self: start;
-		padding: 0;
-		font-weight: 600;
-		color: var(--text-accent);
-		background: none;
-		border: 0;
-		cursor: pointer;
-		text-align: left;
-	}
-
-	.link-btn:hover {
-		text-decoration: underline;
-	}
-
-	.warn-set {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 8px 12px;
-		margin: 0;
-		padding: 0;
-		border: 0;
-	}
-
-	.warn-set select {
-		width: auto;
-		min-height: 32px;
-		padding-block: 4px;
-		font-size: 0.9rem;
-	}
-
-	.check {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		cursor: pointer;
-	}
-
-	.check input {
-		width: 16px;
-		height: 16px;
-		margin: 0;
-		accent-color: var(--text-accent);
 	}
 
 	@media (max-width: 760px) {

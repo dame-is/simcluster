@@ -46,7 +46,7 @@ Paths in the address can't climb out of the repository (`..` and `.` are dropped
 
 A file shows as text when its bytes are UTF-8 with no NUL in them, up to 400 KB and 5,000 lines; past that, or for anything else, the room says so and links to it. Pictures (PNG, JPEG, GIF, WebP, AVIF, ICO, BMP) are shown as pictures. SVG shows as its text.
 
-An issue's words are shown as plain text with their links, not as rendered markdown, the way the chat and the forum show what people write. Answering an issue is done on Tangled: the room has no comment box.
+An issue's words are shown as plain text with their links, not as rendered markdown, the way the chat shows what people write. Answering an issue is done on Tangled: the room has no comment box.
 
 ## Filing an issue
 

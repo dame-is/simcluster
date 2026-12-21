@@ -181,7 +181,7 @@ export async function readAll(
  *   block what they wrote is emptied and their name taken off; under a mute
  *   it is kept, for the member to show if they want. A thread or poll that
  *   is a stub keeps everyone else's replies and comments under it.
- * - Lab links, scores, icebreaker answers, strokes and notes are left out:
+ * - Scores, icebreaker answers, strokes and notes are left out:
  *   a stub there would say nothing.
  * - Anyone not known yet (`wait`) is left out everywhere, with whatever
  *   hangs off a thread or poll of theirs, until it is known.
@@ -189,9 +189,9 @@ export async function readAll(
  * Some things stay as they are, so the rooms add up the same for every
  * member:
  *
- * - Votes in the Lab and in polls still count, as a like from a blocked
+ * - Votes in polls still count, as a like from a blocked
  *   account still counts on Bluesky. Their names come off what the
- *   notifications read (an experiment's `voted`, a poll vote's `at`), so
+ *   notifications read (a poll vote's `at`), so
  *   nobody hidden is named there.
  * - A question they added to the icebreakers keeps its place in the
  *   rotation, without their name, as the site's own questions are. Taking it
@@ -238,11 +238,6 @@ export function screen(db: Db, sight: (did: string) => Sight): Db {
 			db.replies
 				.filter((reply) => threadIds.has(reply.thread))
 				.map((reply) => veiled(reply, { body: '' }))
-		),
-		experiments: shown(db.experiments).map((experiment) =>
-			experiment.voted?.some((vote) => !named(vote.by))
-				? { ...experiment, voted: experiment.voted.filter((vote) => named(vote.by)) }
-				: experiment
 		),
 		scores: shown(db.scores),
 		answers,

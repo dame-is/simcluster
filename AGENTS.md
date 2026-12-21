@@ -71,23 +71,24 @@ Files ported from aturi (`src/lib/map/`, and some in `scripts/`) open with a not
 
 Some things have one name on the site and another in the code.
 
-| Word              | What it is                                                                                        |
-| ----------------- | ------------------------------------------------------------------------------------------------- |
-| Home, the floor   | The canvas of rooms. The page is Home; the code says floor (`src/lib/floor/`, `FLOOR`).           |
-| room              | One of the sixteen on Home, listed in `ROOMS` in `src/lib/rooms.ts`. `OPEN_ROOMS` are for anyone. |
-| subroom           | A room inside Landmarks (`Subroom` in `rooms.ts`).                                                |
-| the mark          | The site's logo, which moves (`src/lib/ui/Logo.svelte`, `mark.ts`).                               |
-| paper, ink        | A palette's background and its four colours.                                                      |
-| bones             | What stands in for words and pictures while they arrive.                                          |
-| the dock, a sheet | The phone's strip of tools, and a panel that comes up from it.                                    |
-| the overview      | The sheet ⌘K or Ctrl+K opens (`src/lib/ui/Overview.svelte`).                                      |
-| the trail         | A tab's list of places, which going back follows (`src/lib/ui/trail.ts`).                         |
-| the group         | The Atmosphere Group simcluster.net, hosted at canopy.site.                                       |
-| rooms space       | The group's space where members' records live (`net.simcluster.rooms`).                           |
-| settings space    | A person's own space for their settings (`net.simcluster.settings`).                              |
-| presence          | The record saying which room someone is in.                                                       |
-| members, visitors | People in the group, and people who aren't. The docs say people, not users.                       |
-| the consumer      | A separate program for a server, in `consumer/`.                                                  |
+| Word              | What it is                                                                                                                                                |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Home, the floor   | The canvas of rooms. The page is Home; the code says floor (`src/lib/floor/`, `FLOOR`).                                                                   |
+| room              | One of the fourteen on Home, listed in `ROOMS` in `src/lib/rooms.ts`. `OPEN_ROOMS` are for anyone, and `CLOSED_ROOMS` keep a page but are listed nowhere. |
+| subroom           | A room inside Landmarks (`Subroom` in `rooms.ts`).                                                                                                        |
+| redth.at          | The room for the group's community on redth.at. Its id, its address and the code say `redthat`.                                                           |
+| the mark          | The site's logo, which moves (`src/lib/ui/Logo.svelte`, `mark.ts`).                                                                                       |
+| paper, ink        | A palette's background and its four colours.                                                                                                              |
+| bones             | What stands in for words and pictures while they arrive.                                                                                                  |
+| the dock, a sheet | The phone's strip of tools, and a panel that comes up from it.                                                                                            |
+| the overview      | The sheet ⌘K or Ctrl+K opens (`src/lib/ui/Overview.svelte`).                                                                                              |
+| the trail         | A tab's list of places, which going back follows (`src/lib/ui/trail.ts`).                                                                                 |
+| the group         | The Atmosphere Group simcluster.net, hosted at canopy.site.                                                                                               |
+| rooms space       | The group's space where members' records live (`net.simcluster.rooms`).                                                                                   |
+| settings space    | A person's own space for their settings (`net.simcluster.settings`).                                                                                      |
+| presence          | The record saying which room someone is in.                                                                                                               |
+| members, visitors | People in the group, and people who aren't. The docs say people, not users.                                                                               |
+| the consumer      | A separate program for a server, in `consumer/`.                                                                                                          |
 
 ## atproto: the rules that are easiest to break
 
@@ -99,7 +100,7 @@ Some things have one name on the site and another in the code.
 
 **What is written stays written.** Records keep the collection names, field names and stored ids they were written with. Rename none of them; add optional fields instead. When the tour's last thing to try changed from Rainshare to the Forge, its stored id stayed `suggest`, so members who had already done it stayed ticked off.
 
-**Treat every record you read as untrusted.** Any member can write a record by hand. What is read from a space goes through `src/lib/atproto/records.ts`, which checks it against its lexicon, checks links again so a `javascript:` one can't get in, drops arcade scores outside `GAME_RANGE`, and shows dates later than now as now. A new field needs the same care there, with a test.
+**Treat every record you read as untrusted.** Any member can write a record by hand. What is read from a space goes through `src/lib/atproto/records.ts`, which checks it against its lexicon, drops arcade scores outside `GAME_RANGE`, and shows dates later than now as now. A new field needs the same care there, with a test. A link in what someone wrote goes through `safeUrl` (`src/lib/data/text.ts`), so a `javascript:` one can't get in.
 
 **Don't let the members-only rooms give away who the members are.** The rooms read names and pictures from each member's own server, not from Bluesky's AppView, because asking the AppView would tell Bluesky's public API who is in the group (`docs/atproto.md`, "Reading"). Who is around shows to members only. The Map counts blocks by community, never by account. Crossings shows team totals only.
 

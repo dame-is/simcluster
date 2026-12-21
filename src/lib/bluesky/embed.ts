@@ -158,23 +158,3 @@ export function combine(parts: {
 	const record = recordEmbed(parts.record);
 	return media ? { $type: 'app.bsky.embed.recordWithMedia', record, media } : record;
 }
-
-/** Content warnings a writer can put on their own post, as Bluesky names them. */
-export const SELF_LABELS = [
-	{ val: 'sexual', name: 'Suggestive' },
-	{ val: 'nudity', name: 'Nudity' },
-	{ val: 'porn', name: 'Adult content' },
-	{ val: 'graphic-media', name: 'Graphic media' }
-] as const;
-
-export type SelfLabel = (typeof SELF_LABELS)[number]['val'];
-
-export type SelfLabels = {
-	$type: 'com.atproto.label.defs#selfLabels';
-	values: { val: string }[];
-};
-
-export const selfLabels = (vals: readonly string[]): SelfLabels => ({
-	$type: 'com.atproto.label.defs#selfLabels',
-	values: vals.map((val) => ({ val }))
-});

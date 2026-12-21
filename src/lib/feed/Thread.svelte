@@ -6,6 +6,7 @@
 	import { composer } from '#lib/bluesky/composer.svelte.ts';
 	import { getThread } from './appview.ts';
 	import { blueskyPost, postHref } from './links.ts';
+	import { labelChoices } from '#lib/labels/choices.svelte.ts';
 	import { decide } from './moderation.ts';
 	import PostCard from './PostCard.svelte';
 	import { posts } from './posts.svelte.ts';
@@ -110,7 +111,8 @@
 		untrack(() => read(target));
 	});
 
-	const visible = (v: PostView | null): v is PostView => !!v && !decide(v, signedIn).hide;
+	const says = (v: PostView) => decide(v, labelChoices.viewer);
+	const visible = (v: PostView | null): v is PostView => !!v && !says(v).hide;
 
 	// A reply to this post, sent from the composer (sent.ts puts its view in `posts`).
 	$effect(() =>
@@ -127,7 +129,7 @@
 				under: reply.under.map(view).filter(visible),
 				more: reply.more
 			}))
-			.filter((reply): reply is Reply => visible(reply.view))
+			.filter((reply): reply is Reply => visible(reply.view) && !says(reply.view).leaveOut)
 	);
 	const written = $derived(mine.map(view).filter(visible));
 	const main = $derived(focus ? view(focus) : null);
@@ -173,7 +175,7 @@
 			</button>
 		</div>
 	{:else if main}
-		{#if decide(main, signedIn).hide}
+		{#if says(main).hide}
 			<div class="card note">
 				<p>
 					{signedIn

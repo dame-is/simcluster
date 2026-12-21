@@ -29,7 +29,6 @@ const empty = (): Db => ({
 	messages: [],
 	threads: [],
 	replies: [],
-	experiments: [],
 	scores: [],
 	answers: [],
 	questions: [],
@@ -188,42 +187,7 @@ describe('polls', () => {
 	});
 });
 
-describe('the Lab, icebreakers, arcade and chat', () => {
-	it('gathers upvotes on my project, and lists others’ projects as news', () => {
-		const db = empty();
-		db.experiments.push(
-			{
-				id: `${ME}/e1`,
-				title: 'Toy',
-				about: '',
-				url: 'https://example.com',
-				by: YOU,
-				at: NOW - DAY * 3,
-				votes: [ADA.id, ME],
-				voted: [
-					{ by: ADA.id, at: NOW - H },
-					{ by: ME, at: NOW - H }
-				]
-			},
-			{
-				id: `${BO.id}/e2`,
-				title: 'Bo’s',
-				about: 'A thing',
-				url: '/x',
-				by: BO,
-				at: NOW - 2 * H,
-				votes: []
-			}
-		);
-		const list = notes(db);
-		expect(list.find((n) => n.kind === 'upvotes')?.who).toEqual([ADA]);
-		expect(list.find((n) => n.kind === 'experiment')).toMatchObject({
-			subject: 'Bo’s',
-			quote: 'A thing',
-			personal: false
-		});
-	});
-
+describe('the icebreakers, arcade and chat', () => {
 	it('tells me of answers to my question, and when it came up', () => {
 		const db = empty();
 		// Added two days ago: it comes up today at the latest.
@@ -557,26 +521,26 @@ describe('the Lab, icebreakers, arcade and chat', () => {
 	it('names the room’s channel a mention or a call was in, and links to it', () => {
 		const db = empty();
 		db.messages.push(
-			{ id: 'm1', by: ADA, text: 'see @me.test', at: NOW - 2 * H, channel: 'forum' },
+			{ id: 'm1', by: ADA, text: 'see @me.test', at: NOW - 2 * H, channel: 'polls' },
 			{ id: 'm2', by: BO, text: 'come @@me.test', at: NOW - H, channel: 'arcade' }
 		);
 		const found = notes(db, 'me.test').map((n) => [n.verb, n.href, n.room]);
 		expect(found).toEqual([
 			['called you to the Arcade chat', '/chat?channel=arcade#line-m2', 'arcade'],
-			['mentioned you in the Forum chat', '/chat?channel=forum#line-m1', 'forum']
+			['mentioned you in the Polls chat', '/chat?channel=polls#line-m1', 'polls']
 		]);
 	});
 
 	it('says when someone replied to a line of mine, even one older than the chat keeps', () => {
 		const db = empty();
 		db.messages.push(
-			{ id: `${ME}/m1`, by: YOU, text: 'Tea or coffee?', at: NOW - 3 * H, channel: 'forum' },
+			{ id: `${ME}/m1`, by: YOU, text: 'Tea or coffee?', at: NOW - 3 * H, channel: 'polls' },
 			{
 				id: `${ADA.id}/m2`,
 				by: ADA,
 				text: 'Tea',
 				at: NOW - 2 * H,
-				channel: 'forum',
+				channel: 'polls',
 				parent: `${ME}/m1`
 			},
 			{
@@ -584,7 +548,7 @@ describe('the Lab, icebreakers, arcade and chat', () => {
 				by: BO,
 				text: 'Coffee',
 				at: NOW - H,
-				channel: 'forum',
+				channel: 'polls',
 				parent: `${ME}/m1`
 			},
 			{
@@ -601,10 +565,10 @@ describe('the Lab, icebreakers, arcade and chat', () => {
 				by: CY,
 				text: 'agreed',
 				at: NOW - H,
-				channel: 'forum',
+				channel: 'polls',
 				parent: `${ADA.id}/m2`
 			},
-			{ id: `${ME}/m6`, by: YOU, text: 'ok', at: NOW - H, channel: 'forum', parent: `${ME}/m1` }
+			{ id: `${ME}/m6`, by: YOU, text: 'ok', at: NOW - H, channel: 'polls', parent: `${ME}/m1` }
 		);
 		const found = notes(db, 'me.test').map((n) => [
 			n.kind,
@@ -622,8 +586,8 @@ describe('the Lab, icebreakers, arcade and chat', () => {
 			[
 				'reply-to-you',
 				'Bo and Ada',
-				'replied to you in the Forum chat',
-				`/chat?channel=forum#line-${BO.id.replaceAll(':', '_')}~m3`
+				'replied to you in the Polls chat',
+				`/chat?channel=polls#line-${BO.id.replaceAll(':', '_')}~m3`
 			]
 		]);
 	});

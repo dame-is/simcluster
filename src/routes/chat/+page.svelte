@@ -20,9 +20,9 @@
 	 * channel open. Every other room's channel is the talk in that room, from
 	 * the chat that opens over it (src/lib/talk/ChannelPanel.svelte), and
 	 * can be read and joined from here as well: a line said here in the
-	 * Forum's channel is in the Forum's chat.
+	 * Polls' channel is in the Polls' chat.
 	 *
-	 * The channel open is in the address (`?channel=forum`), so it can be
+	 * The channel open is in the address (`?channel=polls`), so it can be
 	 * linked to: notifications and the back room link to a line's channel.
 	 * The log itself, with its pins and its box, is src/lib/talk/Channel.svelte.
 	 *

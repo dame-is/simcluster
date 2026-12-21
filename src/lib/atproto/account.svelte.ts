@@ -40,6 +40,7 @@ import {
 	FOLLOW_SCOPES,
 	GROUP,
 	MODERATE_SCOPES,
+	LABEL_PREFS_SCOPES,
 	MUTE_SCOPES,
 	NOTIFY_SCOPES,
 	PUSH_SCOPES,
@@ -62,6 +63,7 @@ import {
 	grantsPosting,
 	grantsPushing,
 	grantsReacting,
+	grantsReadingLabelPrefs,
 	grantsReadingMutes
 } from './scope.ts';
 import { known } from './known.svelte.ts';
@@ -110,6 +112,7 @@ const ASKING_NOTIFY = 'simcluster:asking-notify';
 const ASKING_OPTOUT = 'simcluster:asking-optout';
 const ASKING_PUSH = 'simcluster:asking-push';
 const ASKING_MUTES = 'simcluster:asking-mutes';
+const ASKING_LABELS = 'simcluster:asking-labels';
 const ASKING_FILE = 'simcluster:asking-file';
 const ASKING_PHOTOS = 'simcluster:asking-photos';
 
@@ -164,6 +167,7 @@ type More =
 	| 'push'
 	| 'file'
 	| 'mutes'
+	| 'labels'
 	| 'photos';
 const MORE: Record<More, { key: string; scopes: string[] }> = {
 	post: { key: ASKING_POST, scopes: POST_SCOPES },
@@ -176,6 +180,7 @@ const MORE: Record<More, { key: string; scopes: string[] }> = {
 	push: { key: ASKING_PUSH, scopes: PUSH_SCOPES },
 	file: { key: ASKING_FILE, scopes: FILE_SCOPES },
 	mutes: { key: ASKING_MUTES, scopes: MUTE_SCOPES },
+	labels: { key: ASKING_LABELS, scopes: LABEL_PREFS_SCOPES },
 	photos: { key: ASKING_PHOTOS, scopes: PHOTO_SCOPES }
 };
 type Asked = Record<More, boolean>;
@@ -190,6 +195,7 @@ const NOT_ASKED: Asked = {
 	push: false,
 	file: false,
 	mutes: false,
+	labels: false,
 	photos: false
 };
 
@@ -311,6 +317,8 @@ class Account {
 	filing = $state<Posting>('unknown');
 	/** Whether this sign-in may read whom the person mutes on Bluesky, and which lists (src/lib/blocks). */
 	readingMutes = $state<Posting>('unknown');
+	/** Whether this sign-in may read the person's choices about content warnings on Bluesky (src/lib/labels). */
+	readingLabelPrefs = $state<Posting>('unknown');
 	/** Whether this sign-in may use the Photos room: read the group's pool, add to it, upload pictures (src/lib/photos). */
 	photos = $state<Posting>('unknown');
 	/** True once a sign-in has just finished here, until the page has said where they stand (src/lib/ui/Arrival.svelte). */
@@ -558,6 +566,7 @@ class Account {
 		this.pushing = 'unknown';
 		this.filing = 'unknown';
 		this.readingMutes = 'unknown';
+		this.readingLabelPrefs = 'unknown';
 		this.photos = 'unknown';
 		writeKept({ did: session.did, scope });
 		keepFor(session.did);
@@ -577,6 +586,11 @@ class Account {
 				this.pushing = grantsPushing(info.scope) ? 'yes' : asked.push ? 'unknown' : 'no';
 				this.filing = grantsFiling(info.scope) ? 'yes' : asked.file ? 'unknown' : 'no';
 				this.readingMutes = grantsReadingMutes(info.scope) ? 'yes' : asked.mutes ? 'unknown' : 'no';
+				this.readingLabelPrefs = grantsReadingLabelPrefs(info.scope)
+					? 'yes'
+					: asked.labels
+						? 'unknown'
+						: 'no';
 				this.photos = grantsPhotos(info.scope) ? 'yes' : asked.photos ? 'unknown' : 'no';
 			},
 			() => {}
@@ -703,6 +717,7 @@ class Account {
 		this.pushing = 'unknown';
 		this.filing = 'unknown';
 		this.readingMutes = 'unknown';
+		this.readingLabelPrefs = 'unknown';
 		this.photos = 'unknown';
 		this.arrived = false;
 		writeKept(null);
@@ -839,6 +854,7 @@ class Account {
 			push: this.pushing,
 			file: this.filing,
 			mutes: this.readingMutes,
+			labels: this.readingLabelPrefs,
 			photos: this.photos
 		}[more];
 		return state === 'yes';
@@ -877,6 +893,15 @@ class Account {
 	 */
 	allowReadingMutes() {
 		return this.#allow('mutes');
+	}
+
+	/**
+	 * The same, to let the site read what the person has chosen on Bluesky
+	 * about adult content and other pictures under a warning, so it can do
+	 * the same here (src/lib/labels). They come back to the page they were on.
+	 */
+	allowReadingLabelPrefs() {
+		return this.#allow('labels');
 	}
 
 	/**
@@ -952,6 +977,11 @@ class Account {
 	/** The server refused to pass on a read of profiles: this sign-in may not see whom they mute after all. */
 	cannotReadMutes() {
 		this.readingMutes = 'no';
+	}
+
+	/** The server refused a read of the person's Bluesky settings: this sign-in may not see their choices after all. */
+	cannotReadLabelPrefs() {
+		this.readingLabelPrefs = 'no';
 	}
 
 	async #go(input: string, options: { prompt?: 'create'; scope?: string }) {

@@ -16,15 +16,14 @@
 
 import { tid } from '#lib/atproto/tid.ts';
 import { missingScope, own, uploadBlob, XrpcError, type Fetcher } from '#lib/atproto/xrpc.ts';
+import { selfLabels, type SelfLabels } from '#lib/labels/labels.ts';
 import { cidFor } from './cid.ts';
 import {
 	combine,
 	externalEmbed,
-	selfLabels,
 	type BlobRef,
 	type Embed,
 	type ImageItem,
-	type SelfLabels,
 	type StrongRef
 } from './embed.ts';
 import { fetchThumb, resolveHandle, type Card } from './remote.ts';

@@ -70,8 +70,8 @@
 
 	/** What signing in always asks for: taking part in the group, and nothing on Bluesky. */
 	const NEEDED = [
-		'Read and write in the group’s rooms, its Rainshare board and its redthat community, as you',
-		'Upload pictures to your account, for the pictures in a redthat post',
+		'Read and write in the group’s rooms, its Rainshare board and its redth.at community, as you',
+		'Upload pictures to your account, for the pictures in a redth.at post',
 		'Keep your settings for this site in a private space in your account',
 		'Join, confirm or leave groups for you, and see where you stand in them',
 		'Send reports and appeals to a group’s moderators'
@@ -556,7 +556,7 @@
 							stroke-width="1.5"
 						/>
 						<circle cx="8" cy="9" r="2.6" fill="var(--room-chat)" />
-						<circle cx="16" cy="8" r="2" fill="var(--room-forum)" />
+						<circle cx="16" cy="8" r="2" fill="var(--room-redthat)" />
 						<circle cx="13" cy="16" r="3" fill="var(--room-arcade)" />
 					</svg>
 				</span>
@@ -572,10 +572,10 @@
 				<h3>{SITE_NAME} can</h3>
 				<ul class="yes">
 					<li>
-						Read and write in the group’s rooms, its Rainshare board and its redthat community, as
+						Read and write in the group’s rooms, its Rainshare board and its redth.at community, as
 						you
 					</li>
-					<li>Upload pictures to your account, for the pictures in a redthat post</li>
+					<li>Upload pictures to your account, for the pictures in a redth.at post</li>
 					<li>
 						Keep your settings for this site in a private space in your account, so your devices
 						share them

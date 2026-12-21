@@ -31,9 +31,10 @@
 	 * day, a week, until it is unpinned, or until a time they choose. On
 	 * something pinned it offers Unpin, and Change how long.
 	 *
-	 * Something in the group's redthat community (src/lib/redthat/) gives its
+	 * Something in the group's redth.at community (src/lib/redthat/) gives its
 	 * `uri` in the space, since it isn't in the rooms; it can be reported and
-	 * hidden, not pinned.
+	 * hidden, not pinned. What someone wrote there themself also has Delete
+	 * (`remove`), which asks once more in the menu before it does it.
 	 *
 	 * Hiding and pinning are done as the group. Someone not signed in as the
 	 * group yet is told so in the menu, and sent to sign in as it; it is done
@@ -47,6 +48,7 @@
 		link,
 		pinnable = false,
 		uri: given,
+		remove,
 		class: extra = ''
 	}: {
 		/** The collection it is in (COLLECTIONS in src/lib/atproto/config.ts). */
@@ -60,8 +62,10 @@
 		link?: string;
 		/** Whether it can be pinned where it is shown. */
 		pinnable?: boolean;
-		/** Its address, where it is not in the rooms: in the redthat community. */
+		/** Its address, where it is not in the rooms: in the redth.at community. */
 		uri?: string;
+		/** Delete it, where whoever is reading wrote it and may; without this, there is no Delete. */
+		remove?: () => unknown;
 		class?: string;
 	} = $props();
 
@@ -70,8 +74,11 @@
 
 	const uid = $props.id();
 	let menu = $state<HTMLElement>();
-	/** What the menu shows: its list, the lengths to pin for, or that it means signing in as the group first. */
-	let view = $state<'list' | 'pin' | 'asking'>('list');
+	/**
+	 * What the menu shows: its list, the lengths to pin for, that it means signing in as the group
+	 * first, or whether to delete it after all.
+	 */
+	let view = $state<'list' | 'pin' | 'asking' | 'deleting'>('list');
 	/** What signing in as the group is for, while the menu says so. */
 	let asking = $state.raw<Act | null>(null);
 	/** The time typed for "Until a time…", while it is open. */
@@ -126,6 +133,12 @@
 		moderation.report({ subject: uri, what, by: by.name });
 	}
 
+	/** The menu is put away first, since what it is on is about to go, and the menu with it. */
+	function forget() {
+		menu?.hidePopover();
+		remove?.();
+	}
+
 	/** Do it as the group; or, not signed in as it yet, say that first, then go to sign in. */
 	async function act(todo: Act) {
 		if (!uri) return;
@@ -155,7 +168,7 @@
 	const DOING = { hide: 'Hiding', pin: 'Pinning', unpin: 'Unpinning' } as const;
 </script>
 
-{#if uri && ((link && store.me) || canReport || canHide || canPin)}
+{#if uri && ((link && store.me) || canReport || canHide || canPin || remove)}
 	<button
 		class="more {extra}"
 		type="button"
@@ -194,6 +207,10 @@
 				Sign in as the group
 			</button>
 			<button type="button" onclick={() => (view = 'list')}>Not now</button>
+		{:else if view === 'deleting'}
+			<p>Delete {what}? It can’t be brought back.</p>
+			<button type="button" class="danger" onclick={forget}>Delete it for good</button>
+			<button type="button" onclick={() => (view = 'list')}>Keep it</button>
 		{:else if view === 'pin' && uri}
 			<p class="head">
 				Pin {what}
@@ -270,6 +287,9 @@
 				>
 					{moderation.asGroup ? 'Hide for everyone' : 'Hide for everyone…'}
 				</button>
+			{/if}
+			{#if remove}
+				<button type="button" class="danger" onclick={() => (view = 'deleting')}>Delete…</button>
 			{/if}
 		{/if}
 	</div>
