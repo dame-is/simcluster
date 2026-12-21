@@ -29,6 +29,24 @@ export type Spot = { x: number; y: number };
  */
 export const LABEL = { size: 0.95, inset: 0.4, end: 0.25, strip: 1 };
 
+/**
+ * Where a room's count of new things sits (src/lib/news): on its top right
+ * corner, as a count sits on an app's icon, half of it out in the cell
+ * between rooms, so the room's name runs under it no more than a little.
+ * Wide enough for the count, which is never more than three characters
+ * ("99+"). In cells, with the size of its figures.
+ */
+export function freshTag(
+	box: Cells,
+	count: number | string
+): { x: number; y: number; w: number; h: number; size: number } {
+	const h = 1.2;
+	const size = 0.8;
+	const w = Math.max(h, String(count).length * size * 0.62 + 0.6);
+	const right = box.x + box.w + Math.min(0.5, w / 2 - 0.1);
+	return { x: right - w, y: box.y - h / 2, w, h, size };
+}
+
 /** What a room is called on the minimap: its short name, if it has one. */
 export const mapName = (room: Room) => room.short ?? room.name;
 

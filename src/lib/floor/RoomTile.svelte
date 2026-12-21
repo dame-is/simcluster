@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import type { Person } from '#lib/data/presence.svelte.ts';
+	import { newWords, shownCount } from '#lib/news/news.ts';
 	import { CELL, subColor, type Cells, type Room, type Subroom } from '#lib/rooms.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import Lock from '#lib/ui/Lock.svelte';
@@ -33,6 +34,10 @@
 	 * In a window that shows only part of the floor, one room at a time is
 	 * the one the window is facing (`facing`): it stands a little forward of
 	 * the rest, and it is where the floor comes to rest when it is let go.
+	 *
+	 * A room with something new in it since the member last looked
+	 * (`news`, src/lib/news/) wears a tag on its top edge in its own ink
+	 * saying how many, with a faint ring that goes out from it now and then.
 	 */
 	let {
 		room,
@@ -45,6 +50,7 @@
 		pending = false,
 		looking = false,
 		inner = [],
+		news = 0,
 		onpick,
 		onenter
 	}: {
@@ -58,6 +64,7 @@
 		pending?: boolean;
 		looking?: boolean;
 		inner?: Subroom[];
+		news?: number;
 		onpick: () => void;
 		onenter: () => void;
 	} = $props();
@@ -88,6 +95,9 @@
 	/** Whether the line under the name is a count of who is in the room. */
 	const counted = $derived(!unsure && !locked && !unseen && people.length > 0);
 
+	/** How many new things to tag the room with: none in a room that is shut. */
+	const fresh = $derived(locked ? 0 : news);
+
 	/** Whether the room is saying no just now. */
 	let refusing = $state(false);
 </script>
@@ -114,7 +124,7 @@
 		class="face"
 		type="button"
 		aria-pressed={picked}
-		aria-label="{room.name}. {status}. {picked
+		aria-label="{room.name}. {status}.{fresh ? ` ${newWords(fresh)}.` : ''} {picked
 			? 'Press again to go in.'
 			: 'Press for a closer look.'}"
 		onclick={() => {
@@ -136,6 +146,9 @@
 			{/if}
 		</span>
 	</button>
+	{#if fresh}
+		<span class="news mono" aria-hidden="true"><Roll value={shownCount(fresh)} /> new</span>
+	{/if}
 	{#if inner.length && !locked}
 		<ul class="inner" aria-label="Inside {room.name}">
 			{#each inner as sub (sub.id)}
@@ -415,5 +428,63 @@
 	.enter:hover {
 		color: var(--on-room);
 		background: var(--room);
+	}
+
+	/*
+	 * Something new: a tag on the tile's top edge, near its right end, in the
+	 * room's ink, ringed in the floor's paper so it stands off the edge it
+	 * sits on. It grows in when it comes, and now and then a faint ring goes
+	 * out from it. Its type is sized as the line under the name is, so it can
+	 * be read where the floor opens small.
+	 */
+	.news {
+		position: absolute;
+		top: 0;
+		right: 12px;
+		z-index: 1;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3em;
+		padding: 0.18em 0.5em 0.2em;
+		font-size: calc(var(--status-size, 14px) * 0.9 * var(--mono-scale));
+		font-weight: 700;
+		line-height: 1.2;
+		white-space: nowrap;
+		color: var(--on-room);
+		background: var(--room);
+		border-radius: var(--radius-control);
+		box-shadow: 0 0 0 2px var(--bg-primary);
+		translate: 0 -50%;
+		pointer-events: none;
+		transition: scale var(--motion-panel) var(--ease-soft);
+		animation: ring 4.8s var(--ease-soft) 1.2s infinite;
+	}
+
+	@starting-style {
+		.news {
+			scale: 0.5;
+		}
+	}
+
+	@keyframes ring {
+		0%,
+		40%,
+		100% {
+			box-shadow:
+				0 0 0 2px var(--bg-primary),
+				0 0 0 2px color-mix(in srgb, var(--room) 0%, transparent);
+		}
+
+		6% {
+			box-shadow:
+				0 0 0 2px var(--bg-primary),
+				0 0 0 4px color-mix(in srgb, var(--room) 45%, transparent);
+		}
+
+		30% {
+			box-shadow:
+				0 0 0 2px var(--bg-primary),
+				0 0 0 12px color-mix(in srgb, var(--room) 0%, transparent);
+		}
 	}
 </style>
