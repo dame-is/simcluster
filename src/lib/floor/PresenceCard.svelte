@@ -190,6 +190,7 @@
 
 	dt {
 		font-family: var(--font-mono);
+		word-spacing: var(--mono-word);
 		font-variation-settings: var(--mono-axes);
 		font-size: calc(0.72rem * var(--mono-scale));
 		font-weight: 600;

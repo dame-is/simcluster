@@ -1,4 +1,5 @@
-import type { Author, GameId, Score } from '#lib/data/types.ts';
+import type { Author, GameId, Score, TypingMode } from '#lib/data/types.ts';
+import { MODES } from './modes.ts';
 
 /**
  * A game's picture, drawn on a 120 by 120 square in one ink: `lines` are
@@ -24,6 +25,8 @@ export type Game = {
 	about: string;
 	better: 'higher' | 'lower';
 	show: (value: number) => string;
+	/** For a game with modes, the one that counts on the Arcade's front page and in its standings. */
+	ranked?: TypingMode;
 	art: Art;
 };
 
@@ -85,9 +88,10 @@ export const GAMES: Record<GameId, Game> = {
 		name: 'Typing speed',
 		path: '/arcade/typing',
 		about:
-			'Thirty seconds of common words. Type as many as you can: only the ones you get right count.',
+			'Sentences against the clock, common words, a passage to finish, or a run that ends at your first mistake.',
 		better: 'higher',
 		show: (value) => `${Math.round(value)} wpm`,
+		ranked: 'sentences',
 		art: {
 			lines: ['M10 34h100v52H10Z', 'M42 70h36'],
 			dots: [
@@ -101,6 +105,10 @@ export const GAMES: Record<GameId, Game> = {
 	}
 };
 
+/** A score in the words of its game, or of the way it was played, when it is on that mode's own board. */
+export const showScore = (game: GameId, value: number, mode?: TypingMode) =>
+	(mode ? MODES[mode] : GAMES[game]).show(value);
+
 /** The games, in the order the Arcade lists them. */
 export const GAME_IDS = Object.keys(GAMES) as GameId[];
 
@@ -113,17 +121,23 @@ const beats = (game: GameId, a: number, b: number) =>
 /**
  * Each player's best at a game, best first; ties go to whoever got there
  * first. Only scores made at `since` or later count, so a board can be for
- * the last week as well as for all time.
+ * the last week as well as for all time. With a `mode`, only scores made
+ * that way of playing count. Without one it is the game's `ranked` mode, if
+ * it has modes, which is how the Arcade's front page and the standings count
+ * Typing speed: by Sentences alone, since some ways of playing are quicker
+ * than others.
  */
 export function leaderboard(
 	scores: readonly Score[],
 	game: GameId,
 	limit = 10,
-	since = 0
+	since = 0,
+	mode?: TypingMode
 ): Score[] {
+	const way = mode ?? GAMES[game].ranked;
 	const best = new Map<string, Score>();
 	for (const score of scores) {
-		if (score.game !== game || score.at < since) continue;
+		if (score.game !== game || score.at < since || (way && score.mode !== way)) continue;
 		const held = best.get(score.by.id);
 		if (!held || beats(game, score.value, held.value)) best.set(score.by.id, score);
 	}
@@ -134,18 +148,21 @@ export function leaderboard(
 		.slice(0, limit);
 }
 
-/** One player's best at a game, or null if they have not played. */
+/** One player's best at a game, or at one mode of it, counted as a board counts it, or null if they have none. */
 export function bestFor(
 	scores: readonly Score[],
 	game: GameId,
-	player: string | undefined
+	player: string | undefined,
+	mode?: TypingMode
 ): Score | null {
 	if (!player) return null;
 	return (
 		leaderboard(
 			scores.filter((score) => score.by.id === player),
 			game,
-			1
+			1,
+			0,
+			mode
 		)[0] ?? null
 	);
 }

@@ -898,6 +898,8 @@
 
 	.sources li::marker {
 		font-family: var(--font-mono);
+		letter-spacing: var(--mono-tracking);
+		word-spacing: var(--mono-word);
 		font-size: calc(0.86rem * var(--mono-scale));
 		color: var(--text-tertiary);
 	}

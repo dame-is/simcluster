@@ -52,7 +52,8 @@
 	/*
 	 * Type: Atkinson Hyperlegible Next for reading, its heaviest weight for
 	 * names, and Atkinson Hyperlegible Mono for everything that is a label, a
-	 * count or a time. Neither has a width axis, so the axes are normal.
+	 * count or a time, spaced as words (--mono-word, below). Neither has a
+	 * width axis, so the axes are normal.
 	 */
 	--font-sans:
 		'Atkinson Hyperlegible Next Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -64,6 +65,20 @@
 	--font-mono: 'Atkinson Hyperlegible Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
 	--mono-axes: normal;
 	--mono-scale: 0.84;
+	/*
+	 * Mono gives every character a box of the same width, a space or an i as
+	 * much as an m. Atkinson Hyperlegible Mono's box is 0.632em and its space
+	 * as wide, where the reading face's space is 0.28em, so a label or a time
+	 * set in it with the face's own spacing falls apart into letters ("3 h
+	 * ago"). Mono set as words takes these: the space brought back to about
+	 * the reading face's, the letters a little closer. Code, and text that
+	 * lines up by the character, keeps the face's own spacing with
+	 * `word-spacing: normal`. Capitals spread on purpose keep their own
+	 * letter spacing and take only --mono-word. src/lib/type.test.ts fails on
+	 * a rule that sets the mono face without saying which it is.
+	 */
+	--mono-tracking: -0.03em;
+	--mono-word: -0.32em;
 
 	/*
 	 * The site's tools (src/lib/ui/Header.svelte), and how much of the window
@@ -262,6 +277,15 @@ h4,
 	font-family: var(--font-mono);
 	font-variation-settings: var(--mono-axes);
 	font-variant-ligatures: none;
+	letter-spacing: var(--mono-tracking);
+	word-spacing: var(--mono-word);
+}
+
+/* Code is read by the character, so it keeps the face's own spacing, with the class or without. */
+:is(code, pre, samp),
+:is(code, pre, samp).mono {
+	letter-spacing: normal;
+	word-spacing: normal;
 }
 
 h3,
@@ -471,6 +495,8 @@ select.field {
 	padding: 3px 7px;
 	font-family: var(--font-mono);
 	font-variation-settings: var(--mono-axes);
+	letter-spacing: var(--mono-tracking);
+	word-spacing: var(--mono-word);
 	font-size: calc(0.8rem * var(--mono-scale));
 	font-weight: 500;
 	line-height: 1.2;
