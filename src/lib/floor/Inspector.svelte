@@ -70,7 +70,9 @@
 	const people = $derived(presence.people);
 	const inside = $derived(room ? people.filter((p) => p.place === room.id) : []);
 	const shut = $derived(room ? locked(room) : false);
-	const facts = $derived(room && !shut ? roomFacts(room.id, store.db, store.me, clock.now) : []);
+	const facts = $derived(
+		room && !shut ? roomFacts(room.id, store.db, store.me, clock.now, inside) : []
+	);
 	/** How many new things the room holds since the member last looked in it. */
 	const fresh = $derived(room && !shut ? (news.byRoom[room.id] ?? 0) : 0);
 	// Who is around shows only to members, so an open room tells a visitor that it is open instead.

@@ -13,12 +13,15 @@
  *
  * A member's status, an emoji and a few words (src/lib/data/status.ts),
  * rides in the same record, so it is seen wherever they are, and hidden
- * with them.
+ * with them. So does the sit they are in, in the meditation room
+ * (src/lib/meditation/sits.ts), which keeps them there until it is over
+ * even if their tab goes quiet.
  */
 
 import { faceFor } from '#lib/atproto/faces.svelte.ts';
 import { nameOf as accountName } from '#lib/atproto/names.svelte.ts';
 import { settings } from '#lib/settings/settings.svelte.ts';
+import type { Sit } from '#lib/meditation/sits.ts';
 import type { RoomId } from '#lib/rooms.ts';
 import type { Status } from './status.ts';
 import { store } from './store.svelte.ts';
@@ -42,15 +45,24 @@ export type Person = {
 	hidden?: boolean;
 	/** What they say they are up to, while it stands. */
 	status: Status | null;
+	/** The sit they are in, in the meditation room. */
+	sit: Sit | null;
 };
 
 class Presence {
 	/** Where this tab is. */
 	place = $state<Place>('floor');
 
-	/** Say this tab has moved. */
+	/**
+	 * The sit this tab is in, in the meditation room, or null
+	 * (src/lib/meditation/sitting.svelte.ts says which).
+	 */
+	sit = $state.raw<Sit | null>(null);
+
+	/** Say this tab has moved. Leaving the meditation room is leaving any sit in it. */
 	go(place: Place) {
 		this.place = place;
+		if (place !== 'meditation') this.sit = null;
 	}
 
 	/**
@@ -80,7 +92,8 @@ class Presence {
 				ink: inkFor(me.id),
 				you: true,
 				hidden: settings.hidden,
-				status: settings.liveStatus
+				status: settings.liveStatus,
+				sit: this.place === 'meditation' ? this.sit : null
 			}
 		];
 		for (const here of store.shared?.here ?? []) {
@@ -94,7 +107,8 @@ class Presence {
 				place: here.place,
 				ink: inkFor(here.did),
 				you: false,
-				status: here.status
+				status: here.status,
+				sit: here.sit
 			});
 		}
 		return out;

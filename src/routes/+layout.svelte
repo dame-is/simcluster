@@ -105,14 +105,22 @@
 		untrack(() => rainshare.keep(session, member));
 	});
 
-	// The shared rooms hear where this tab is, and look for news more often in the chat and at the whiteboard.
+	// The shared rooms hear where this tab is, and look for news more often in the chat, at the
+	// whiteboard and in the meditation room, where a sit that is begun is soon under way.
 	$effect(() => {
 		const shared = store.shared;
 		const place = presence.place;
 		untrack(() => {
 			shared?.go(place);
-			shared?.quicken(place === 'chat' || place === 'whiteboard');
+			shared?.quicken(place === 'chat' || place === 'whiteboard' || place === 'meditation');
 		});
+	});
+
+	// And the sit this tab is in, in the meditation room, which goes with where it is.
+	$effect(() => {
+		const shared = store.shared;
+		const sit = presence.sit;
+		untrack(() => shared?.setSit(sit));
 	});
 
 	// And what the member says they are up to, which goes with where they are. Before whether

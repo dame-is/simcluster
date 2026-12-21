@@ -52,6 +52,7 @@
 	--room-whiteboard: #3f3529;
 	--room-rainshare: #1c54cf;
 	--room-forge: #3f3529;
+	--room-meditation: #d9006d;
 	--room-landmarks: #3f3529;
 	--on-room-chat: #ffffff;
 	--on-room-feed: #130e04;
@@ -66,6 +67,7 @@
 	--on-room-whiteboard: #ffffff;
 	--on-room-rainshare: #ffffff;
 	--on-room-forge: #ffffff;
+	--on-room-meditation: #ffffff;
 	--on-room-landmarks: #ffffff;
 	--tile-mix: 11%;
 	--tile-edge-mix: 68%;
@@ -131,6 +133,7 @@
 	--room-whiteboard: #dccfc0;
 	--room-rainshare: #588fff;
 	--room-forge: #dccfc0;
+	--room-meditation: #ff5c96;
 	--room-landmarks: #dccfc0;
 	--on-room-chat: #130e04;
 	--on-room-feed: #130e04;
@@ -145,6 +148,7 @@
 	--on-room-whiteboard: #130e04;
 	--on-room-rainshare: #130e04;
 	--on-room-forge: #130e04;
+	--on-room-meditation: #130e04;
 	--on-room-landmarks: #130e04;
 	--tile-mix: 14%;
 	--tile-edge-mix: 58%;
@@ -210,6 +214,7 @@
 	--room-whiteboard: #39384a;
 	--room-rainshare: #6047d0;
 	--room-forge: #39384a;
+	--room-meditation: #b34800;
 	--room-landmarks: #39384a;
 	--on-room-chat: #ffffff;
 	--on-room-feed: #ffffff;
@@ -224,6 +229,7 @@
 	--on-room-whiteboard: #ffffff;
 	--on-room-rainshare: #ffffff;
 	--on-room-forge: #ffffff;
+	--on-room-meditation: #ffffff;
 	--on-room-landmarks: #ffffff;
 	--tile-mix: 11%;
 	--tile-edge-mix: 68%;
@@ -289,6 +295,7 @@
 	--room-whiteboard: #cecfe4;
 	--room-rainshare: #8e82ff;
 	--room-forge: #cecfe4;
+	--room-meditation: #f96d1a;
 	--room-landmarks: #cecfe4;
 	--on-room-chat: #0e0e13;
 	--on-room-feed: #0e0e13;
@@ -303,6 +310,7 @@
 	--on-room-whiteboard: #0e0e13;
 	--on-room-rainshare: #0e0e13;
 	--on-room-forge: #0e0e13;
+	--on-room-meditation: #0e0e13;
 	--on-room-landmarks: #0e0e13;
 	--tile-mix: 14%;
 	--tile-edge-mix: 58%;
@@ -368,6 +376,7 @@
 	--room-whiteboard: #6a3e00;
 	--room-rainshare: #006cbc;
 	--room-forge: #9c6300;
+	--room-meditation: #6a3e00;
 	--room-landmarks: #6a3e00;
 	--on-room-chat: #ffffff;
 	--on-room-feed: #ffffff;
@@ -382,6 +391,7 @@
 	--on-room-whiteboard: #ffffff;
 	--on-room-rainshare: #ffffff;
 	--on-room-forge: #ffffff;
+	--on-room-meditation: #ffffff;
 	--on-room-landmarks: #ffffff;
 	--tile-mix: 11%;
 	--tile-edge-mix: 68%;
@@ -447,6 +457,7 @@
 	--room-whiteboard: #ffc68c;
 	--room-rainshare: #1999ff;
 	--room-forge: #e39100;
+	--room-meditation: #ffc68c;
 	--room-landmarks: #ffc68c;
 	--on-room-chat: #0a0f13;
 	--on-room-feed: #0a0f13;
@@ -461,6 +472,7 @@
 	--on-room-whiteboard: #0a0f13;
 	--on-room-rainshare: #0a0f13;
 	--on-room-forge: #0a0f13;
+	--on-room-meditation: #0a0f13;
 	--on-room-landmarks: #0a0f13;
 	--tile-mix: 14%;
 	--tile-edge-mix: 58%;
@@ -526,6 +538,7 @@
 	--room-whiteboard: #442f24;
 	--room-rainshare: #a3006a;
 	--room-forge: #442f24;
+	--room-meditation: #af3b00;
 	--room-landmarks: #442f24;
 	--on-room-chat: #ffffff;
 	--on-room-feed: #130d09;
@@ -540,6 +553,7 @@
 	--on-room-whiteboard: #ffffff;
 	--on-room-rainshare: #ffffff;
 	--on-room-forge: #ffffff;
+	--on-room-meditation: #ffffff;
 	--on-room-landmarks: #ffffff;
 	--tile-mix: 11%;
 	--tile-edge-mix: 68%;
@@ -605,6 +619,7 @@
 	--room-whiteboard: #cfb6a8;
 	--room-rainshare: #e652a3;
 	--room-forge: #cfb6a8;
+	--room-meditation: #fc733f;
 	--room-landmarks: #cfb6a8;
 	--on-room-chat: #130d09;
 	--on-room-feed: #130d09;
@@ -619,6 +634,7 @@
 	--on-room-whiteboard: #130d09;
 	--on-room-rainshare: #130d09;
 	--on-room-forge: #130d09;
+	--on-room-meditation: #130d09;
 	--on-room-landmarks: #130d09;
 	--tile-mix: 14%;
 	--tile-edge-mix: 58%;
@@ -684,6 +700,7 @@
 	--room-whiteboard: #374c6c;
 	--room-rainshare: #015cdd;
 	--room-forge: #374c6c;
+	--room-meditation: #09296b;
 	--room-landmarks: #374c6c;
 	--on-room-chat: #ffffff;
 	--on-room-feed: #0a0f15;
@@ -698,6 +715,7 @@
 	--on-room-whiteboard: #ffffff;
 	--on-room-rainshare: #ffffff;
 	--on-room-forge: #ffffff;
+	--on-room-meditation: #ffffff;
 	--on-room-landmarks: #ffffff;
 	--tile-mix: 11%;
 	--tile-edge-mix: 68%;
@@ -763,6 +781,7 @@
 	--room-whiteboard: #9fb8de;
 	--room-rainshare: #5796ff;
 	--room-forge: #9fb8de;
+	--room-meditation: #b8d2ff;
 	--room-landmarks: #9fb8de;
 	--on-room-chat: #0a0f15;
 	--on-room-feed: #ffffff;
@@ -777,6 +796,7 @@
 	--on-room-whiteboard: #0a0f15;
 	--on-room-rainshare: #0a0f15;
 	--on-room-forge: #0a0f15;
+	--on-room-meditation: #0a0f15;
 	--on-room-landmarks: #0a0f15;
 	--tile-mix: 14%;
 	--tile-edge-mix: 58%;
@@ -842,6 +862,7 @@
 	--room-whiteboard: #484848;
 	--room-rainshare: #646464;
 	--room-forge: #484848;
+	--room-meditation: #262626;
 	--room-landmarks: #484848;
 	--on-room-chat: #ffffff;
 	--on-room-feed: #0e0e0e;
@@ -856,6 +877,7 @@
 	--on-room-whiteboard: #ffffff;
 	--on-room-rainshare: #ffffff;
 	--on-room-forge: #ffffff;
+	--on-room-meditation: #ffffff;
 	--on-room-landmarks: #ffffff;
 	--tile-mix: 11%;
 	--tile-edge-mix: 68%;
@@ -921,6 +943,7 @@
 	--room-whiteboard: #b7b7b7;
 	--room-rainshare: #979797;
 	--room-forge: #b7b7b7;
+	--room-meditation: #dcdcdc;
 	--room-landmarks: #b7b7b7;
 	--on-room-chat: #0e0e0e;
 	--on-room-feed: #ffffff;
@@ -935,6 +958,7 @@
 	--on-room-whiteboard: #0e0e0e;
 	--on-room-rainshare: #0e0e0e;
 	--on-room-forge: #0e0e0e;
+	--on-room-meditation: #0e0e0e;
 	--on-room-landmarks: #0e0e0e;
 	--tile-mix: 14%;
 	--tile-edge-mix: 58%;
@@ -1000,6 +1024,7 @@
 	--room-whiteboard: #000000;
 	--room-rainshare: #1440ee;
 	--room-forge: #000000;
+	--room-meditation: #874900;
 	--room-landmarks: #000000;
 	--on-room-chat: #ffffff;
 	--on-room-feed: #ffffff;
@@ -1014,6 +1039,7 @@
 	--on-room-whiteboard: #ffffff;
 	--on-room-rainshare: #ffffff;
 	--on-room-forge: #ffffff;
+	--on-room-meditation: #ffffff;
 	--on-room-landmarks: #ffffff;
 	--tile-mix: 5%;
 	--tile-edge-mix: 100%;
@@ -1079,6 +1105,7 @@
 	--room-whiteboard: #ffffff;
 	--room-rainshare: #6b98ff;
 	--room-forge: #ffffff;
+	--room-meditation: #ffa85b;
 	--room-landmarks: #ffffff;
 	--on-room-chat: #000000;
 	--on-room-feed: #000000;
@@ -1093,6 +1120,7 @@
 	--on-room-whiteboard: #000000;
 	--on-room-rainshare: #000000;
 	--on-room-forge: #000000;
+	--on-room-meditation: #000000;
 	--on-room-landmarks: #000000;
 	--tile-mix: 8%;
 	--tile-edge-mix: 100%;

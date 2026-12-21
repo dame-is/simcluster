@@ -216,7 +216,7 @@ The lexicons are JSON files in `lexicons/net/simcluster/`, and `npm run lexicons
 | `question`   | TID             | An icebreaker question a member has added to the rotation.                                                            |
 | `poll`       | TID             | A poll: its question, two to ten answers, how people vote, who sees the results while it is open, and when it closes. |
 | `ballot`     | TID             | A vote in a poll: `poll` is the poll's URI, `choice` an answer's place in the list, and `more` any further answers.   |
-| `presence`   | `self`          | Which room someone is in, when they last said so, and their status if they have set one.                              |
+| `presence`   | `self`          | Which room someone is in, when they last said so, their status if they have set one, and the sit they are in, if any. |
 | `drawing`    | TID             | Up to 64 whiteboard strokes, sent together.                                                                           |
 | `note`       | TID             | A sticky note on the whiteboard: its words, where it is, its colour.                                                  |
 
@@ -233,7 +233,7 @@ There is no live stream of a space to a browser yet. `src/lib/atproto/rooms.svel
 1. Ask the group's host for the writer set, from a cursor, which lists only the repos that changed since the last time.
 2. Pull each changed repo from its owner's server: the whole repo the first time (checked against its latest commit), and only the changes after that.
 
-It asks every 5 seconds while someone is in the chat or at the whiteboard, every 20 seconds elsewhere, and not at all while the tab is hidden. One member's server being down does not hold up anyone else's records; that repo is tried again next time.
+It asks every 5 seconds while someone is in the chat, at the whiteboard or in the meditation room, every 20 seconds elsewhere, and not at all while the tab is hidden. One member's server being down does not hold up anyone else's records; that repo is tried again next time.
 
 Every record read is checked against its lexicon before it is shown. Lab links are checked again the way the Lab checks a link typed into it, so a member cannot add a `javascript:` link. Dates later than now are shown as now. Scores outside a game's range are dropped. All of this lives in `src/lib/atproto/records.ts`, which makes no requests and has tests.
 
@@ -250,7 +250,7 @@ The name shown is the display name from that profile, then the handle from the m
 
 ### Writing
 
-What a member writes shows straight away and is sent to their own server, which writes it into their repo in the space. If the server refuses, it is taken back and the room says why. Presence is rewritten when someone moves room, when they set, change or clear their status, and every 90 seconds while the tab is visible; anyone whose presence is more than four minutes old counts as gone. Before each presence write the tab asks whether it may still say where they are ([below](#hiding-where-you-are)), and while that is being asked a later move or status change doesn't queue another write: the one waiting says whatever is current when its turn comes.
+What a member writes shows straight away and is sent to their own server, which writes it into their repo in the space. If the server refuses, it is taken back and the room says why. Presence is rewritten when someone moves room, when they set, change or clear their status, when they begin, join or leave a sit in the meditation room, and every 90 seconds while the tab is visible; anyone whose presence is more than four minutes old counts as gone, unless they are in a sit ([below](#sits-in-the-meditation-room)). Before each presence write the tab asks whether it may still say where they are ([below](#hiding-where-you-are)), and while that is being asked a later move or status change doesn't queue another write: the one waiting says whatever is current when its turn comes.
 
 For a sense of cost, the reference PDS allows 5,000 points of space writes an hour (a create costs 3, an update 2, a delete 1). Presence uses about 80 of those an hour per open tab.
 
@@ -288,6 +288,24 @@ Some consequences of carrying it in presence:
 - Unlike Hidden, a status isn't kept in the browser. A copy there would bring back a status cleared on another device the next time that browser opened, as can happen with the app picked for Bluesky links. The cost is that if the settings space can't be used (the sign-in predates its permission, or the host doesn't keep spaces), a status lasts only as long as the tab.
 - A presence record whose status doesn't fit the lexicon, which only another app or a record made by hand could write, is read without the status. Where someone is still shows.
 - Each change costs one presence write, 2 points of the 5,000 an hour (3 if there was no record), beside the 80 an hour presence already uses.
+
+### Sits in the meditation room
+
+A sit is `sit` in the member's `presence` record: `startsAt`, when it begins, and `minutes`, how long it lasts (1 to 120 in the lexicon; the room offers 5, 10, 15, 20, 30 and 45). Records with the same start and length are in the same sit, so there is no id to agree on and nothing that belongs to whoever began it. Joining a sit is writing the same two values into your own presence. Beginning one picks the first whole minute at least 45 seconds ahead, so a sit begun at 9:07:30 starts at 9:09, which gives others time to see it and come in. When a sit begins and ends, and who is in which, is worked out in `src/lib/meditation/sits.ts`, which makes no requests and has tests.
+
+**Why it is part of presence.** The sign-in names every collection the site writes, so a new collection would mean every member signing in again (as [Reactions](#reactions) explains). A sit is also a fact about someone being in a room, which is what presence already says, and presence is rewritten anyway when someone moves. A copy of the site from before the meditation room reads a record with `sit` in it as it did before, since the lexicon lets a record carry fields it does not name.
+
+**Reading.** `presenceOf` in `src/lib/atproto/records.ts` takes a sit only from a record whose place is `meditation`, and only one that begins no more than ten minutes after the record was written. Begun here, a sit starts within two minutes, so that is generous, but it stops a record saying someone will be sitting tomorrow. A sit that doesn't fit the lexicon is dropped and the rest of the record read, as with a status. Someone in a sit counts as there until 30 seconds after it ends, even when their presence is older than four minutes: a phone left face down with its screen off stops writing, and the others should still see them sitting. Once that has passed they are gone, like anyone whose presence is old.
+
+**Writing.** Beginning, joining or leaving a sit is written at once, as a change of status is, and so is the end of one, when the tab takes the sit out of presence. `make.presence` writes `sit` only in the meditation room and only until the sit is over, and going to another room on the site leaves the sit. Closing the tab doesn't get to say so, so to the others someone who closes it mid-sit stays in the sit until it is over. Each of these writes costs 2 points of the 5,000 an hour.
+
+**The bell.** Each tab rings its own bell, worked out from the start and the length; nothing is sent when a sit begins. The tones are made with the Web Audio API (`src/lib/meditation/bell.ts`) and set on the audio clock, which keeps time when the browser slows a hidden tab's timers. Browsers let a page make sound only after a press, so the press that begins or joins a sit also wakes the bell. If the browser holds it back anyway, the room says so and offers a button to let it ring. The bells still to come are set again every 15 seconds, in case the audio clock stopped while the computer slept. The breathing guide is timed from the clock as well, so everyone in the room breathes in at the same moment. Both are only as close as the members' clocks: presence dated more than a minute ahead is not believed, but nothing corrects a clock a few seconds out, and the bells ring that far apart.
+
+**Keeping the screen on.** While a sit lasts, the tab asks for a screen wake lock (`navigator.wakeLock`), where the browser has one, and asks again when the tab is shown, since the lock is let go when it is hidden. A phone whose screen locks anyway usually stops the page, and the bell may not ring there.
+
+**Hidden.** Someone who hides where they are writes no presence, so they can sit, with the bell, but nobody else sees them in the sit.
+
+Tried in a browser against stand-in data: beginning a sit, joining one before and after it starts, two sits at once, a crowd of thirteen, and the end. Not yet with real accounts, and not on a phone. The bell was set and woken without errors in a headless browser, which makes no sound, so how it sounds has not been checked by ear.
 
 ### The forum
 

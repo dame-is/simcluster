@@ -21,7 +21,7 @@ export type Spot = { x: number; y: number };
 
 /**
  * Each room's name, written small along its top, since four inks are not
- * enough to tell thirteen rooms apart: its size, how far in from the room's
+ * enough to tell fifteen rooms apart: its size, how far in from the room's
  * top left corner it starts, how far short of the right edge it must stop
  * (where it is cut, should it run on), and the strip along the top it takes,
  * which the dots stand under. In cells. The strip is a cell, so that a room

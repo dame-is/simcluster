@@ -10,9 +10,11 @@
  *
  * There is one floor, for every window. The rooms are set round the mark
  * like the sails of a windmill, with the feed and the listening room down
- * one side, and Rainshare, the Forge and the Directory down the other. A window wide enough shows the whole of it. A phone shows the
- * part round the mark, at a size that can be read and pressed, and the rest
- * is a drag away (src/lib/floor/Floor.svelte). Add a room here and it shows
+ * one side, and Rainshare, the Forge and the Directory down the other. The
+ * meditation room is just right of the mark, between the Map and the Lab.
+ * A window wide enough shows the whole of it. A phone shows the part round
+ * the mark, at a size that can be read and pressed, and the rest is a drag
+ * away (src/lib/floor/Floor.svelte). Add a room here and it shows
  * up on the floor and in the lists of places; it still needs its page under
  * src/routes/.
  *
@@ -35,6 +37,7 @@ export type RoomId =
 	| 'whiteboard'
 	| 'rainshare'
 	| 'forge'
+	| 'meditation'
 	| 'landmarks';
 
 /** A rectangle on the floor's grid, in cells from the top left. */
@@ -122,7 +125,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-map)',
 		on: 'var(--on-room-map)',
 		keeps: false,
-		cells: { x: 22, y: 1, w: 6, h: 9 }
+		cells: { x: 22, y: 1, w: 6, h: 4 }
 	},
 	{
 		id: 'lab',
@@ -215,6 +218,19 @@ export const ROOMS: Room[] = [
 		on: 'var(--on-room-forge)',
 		keeps: false,
 		cells: { x: 29, y: 6, w: 6, h: 4 }
+	},
+	{
+		id: 'meditation',
+		name: 'Meditation room',
+		short: 'Meditation',
+		path: '/meditation',
+		blurb:
+			'Sit together for a while. Begin a sit or join one, and a bell rings for everyone at the start and the end.',
+		doing: 'sitting',
+		color: 'var(--room-meditation)',
+		on: 'var(--on-room-meditation)',
+		keeps: true,
+		cells: { x: 22, y: 6, w: 6, h: 4 }
 	},
 	{
 		id: 'landmarks',

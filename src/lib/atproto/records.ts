@@ -37,6 +37,7 @@ import { safeUrl } from '#lib/data/text.ts';
 import { toEmoji, type Reaction, type ReactionOn } from '#lib/talk/reactions.ts';
 import { CHAT_LINES } from '#lib/data/types.ts';
 import { liveAt, statusOf, statusRecord, type Status } from '#lib/data/status.ts';
+import { holds, sitOf, type Sit } from '#lib/meditation/sits.ts';
 import type {
 	Answer,
 	Author,
@@ -564,23 +565,42 @@ export type Here = {
 	at: number;
 	/** What they say they are up to, while it stands (src/lib/data/status.ts). */
 	status: Status | null;
+	/** The sit they are in, in the meditation room, until it is over (src/lib/meditation/sits.ts). */
+	sit: Sit | null;
 };
 
+/** The parts of a presence record that can be left out and still say where someone is. */
+const EXTRAS = ['status', 'sit'] as const;
+
 /**
- * A presence record, checked. One whose status does not fit the lexicon
- * (written by some other app, say) is read without it, so a bad status
- * never hides where someone is.
+ * A presence record, checked. One whose status or sit does not fit the
+ * lexicon (written by some other app, say) is read without it, so a bad
+ * status or sit never hides where someone is.
  */
 function checkPresence(raw: Rec) {
 	const valid = check(raw);
 	if (valid?.kind === 'presence') return valid.value;
-	if (valid || !raw.value || typeof raw.value !== 'object' || !('status' in raw.value)) return null;
-	const { status: _, ...rest } = raw.value as Record<string, unknown>;
-	const bare = check({ ...raw, value: rest });
-	return bare?.kind === 'presence' ? bare.value : null;
+	if (valid || !raw.value || typeof raw.value !== 'object') return null;
+	const value = raw.value as Record<string, unknown>;
+	const held = EXTRAS.filter((key) => key in value);
+	// Each one alone first, so a good one is kept beside a bad one; then all of them.
+	const tries = held.length > 1 ? [...held.map((key) => [key]), held] : [held];
+	for (const drop of tries) {
+		if (!drop.length) continue;
+		const rest = { ...value };
+		for (const key of drop) delete rest[key];
+		const bare = check({ ...raw, value: rest });
+		if (bare?.kind === 'presence') return bare.value;
+	}
+	return null;
 }
 
-/** Who has said lately where they are, where, and what they are up to if they said. */
+/**
+ * Who has said lately where they are, where, what they are up to if they
+ * said, and the sit they are in if they are sitting. Someone in a sit in
+ * the meditation room counts as there until it is over, even if their tab
+ * has stopped saying so: a phone put down with its screen off goes quiet.
+ */
 export function presenceOf(recs: Iterable<Rec>, now = Date.now()): Here[] {
 	const out: Here[] = [];
 	for (const raw of recs) {
@@ -590,9 +610,12 @@ export function presenceOf(recs: Iterable<Rec>, now = Date.now()): Here[] {
 		const place = PLACES.find((p) => p === value.place);
 		const at = Date.parse(value.updatedAt);
 		// A clock a minute fast is let off; further ahead than that is not believed.
-		if (!place || !Number.isFinite(at) || at > now + 60_000 || now - at > PRESENCE_WINDOW) continue;
+		if (!place || !Number.isFinite(at) || at > now + 60_000) continue;
+		const said = place === 'meditation' ? sitOf(value.sit, at) : null;
+		const sit = said && holds(said, now) ? said : null;
+		if (now - at > PRESENCE_WINDOW && !sit) continue;
 		const status = liveAt(statusOf(value.status), now);
-		out.push({ did: raw.repo, place, at: Math.min(at, now), status });
+		out.push({ did: raw.repo, place, at: Math.min(at, now), status, sit });
 	}
 	return out;
 }
@@ -829,13 +852,24 @@ export const make = {
 			: null;
 	},
 
-	/** Where this member is, and their status while it stands. */
-	presence: (place: string, now = Date.now(), status: Status | null = null) => {
+	/**
+	 * Where this member is, their status while it stands, and the sit they
+	 * are in. A sit is said only in the meditation room, and only until it
+	 * is over.
+	 */
+	presence: (
+		place: string,
+		now = Date.now(),
+		status: Status | null = null,
+		sit: Sit | null = null
+	) => {
 		const live = liveAt(status, now);
+		const sitting = sit && place === 'meditation' && holds(sit, now) ? sit : null;
 		return fit(COLLECTIONS.presence, 'self', {
 			$type: COLLECTIONS.presence,
 			place,
 			...(live ? { status: statusRecord(live) } : {}),
+			...(sitting ? { sit: { startsAt: stamp(sitting.start), minutes: sitting.minutes } } : {}),
 			updatedAt: stamp(now)
 		});
 	},

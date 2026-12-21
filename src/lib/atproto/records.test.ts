@@ -19,6 +19,7 @@ import {
 	type Rec
 } from './records.ts';
 import type { Stroke } from '#lib/data/types.ts';
+import { AFTER, MAX_LEAD } from '#lib/meditation/sits.ts';
 import { tidTime } from './tid.ts';
 
 /** A poll's votes without when they were cast: who, and for what. */
@@ -513,7 +514,7 @@ describe('presenceOf', () => {
 		const recent = rec(ADA, make.presence('chat', NOW - 30_000));
 		const old = rec(BO, make.presence('forum', NOW - PRESENCE_WINDOW - 1));
 		expect(presenceOf([recent, old], NOW)).toEqual([
-			{ did: ADA, place: 'chat', at: NOW - 30_000, status: null }
+			{ did: ADA, place: 'chat', at: NOW - 30_000, status: null, sit: null }
 		]);
 	});
 
@@ -559,9 +560,95 @@ describe('presenceOf', () => {
 			}
 		};
 		expect(presenceOf([bad, odd], NOW)).toEqual([
-			{ did: ADA, place: 'chat', at: NOW, status: null },
-			{ did: BO, place: 'forum', at: NOW, status: null }
+			{ did: ADA, place: 'chat', at: NOW, status: null, sit: null },
+			{ did: BO, place: 'forum', at: NOW, status: null, sit: null }
 		]);
+	});
+
+	describe('a sit in the meditation room', () => {
+		const sit = { start: NOW + 50_000, minutes: 10 };
+		const end = NOW + 50_000 + 10 * 60_000;
+
+		it('is written with where they are, and read back', () => {
+			const write = make.presence('meditation', NOW, null, sit);
+			expect(write?.record.sit).toEqual({ startsAt: iso(sit.start), minutes: 10 });
+			expect(presenceOf([rec(ADA, write)], NOW)[0]).toMatchObject({
+				place: 'meditation',
+				sit
+			});
+		});
+
+		it('is said only in the meditation room, and not once it is over', () => {
+			expect(make.presence('chat', NOW, null, sit)?.record.sit).toBeUndefined();
+			expect(make.presence('meditation', end + 60_000, null, sit)?.record.sit).toBeUndefined();
+		});
+
+		it('keeps someone sitting there after their tab goes quiet, until a little after it is over', () => {
+			const write = rec(ADA, make.presence('meditation', NOW, null, sit));
+			const later = NOW + PRESENCE_WINDOW + 60_000;
+			expect(presenceOf([write], later)).toEqual([
+				{ did: ADA, place: 'meditation', at: NOW, status: null, sit }
+			]);
+			expect(presenceOf([write], end + AFTER - 1)).toHaveLength(1);
+			expect(presenceOf([write], end + AFTER)).toEqual([]);
+		});
+
+		it('drops a sit that is over, but not where someone is', () => {
+			const write = rec(ADA, make.presence('meditation', end - 60_000, null, sit));
+			expect(presenceOf([write], end + AFTER)).toEqual([
+				{ did: ADA, place: 'meditation', at: end - 60_000, status: null, sit: null }
+			]);
+		});
+
+		it('does not keep anyone anywhere else by a sit another app wrote', () => {
+			const raw: Rec = {
+				...rec(ADA, make.presence('chat', NOW)),
+				value: {
+					$type: COLLECTIONS.presence,
+					place: 'chat',
+					sit: { startsAt: iso(sit.start), minutes: 10 },
+					updatedAt: iso(NOW)
+				}
+			};
+			expect(presenceOf([raw], NOW)[0].sit).toBeNull();
+			expect(presenceOf([raw], NOW + PRESENCE_WINDOW + 60_000)).toEqual([]);
+		});
+
+		it('still shows someone whose sit is not one, and keeps a good status beside it', () => {
+			const bad: Rec = {
+				...rec(ADA, make.presence('meditation', NOW)),
+				value: {
+					$type: COLLECTIONS.presence,
+					place: 'meditation',
+					status: { emoji: '🧘' },
+					sit: { startsAt: 'whenever', minutes: 1000 },
+					updatedAt: iso(NOW)
+				}
+			};
+			expect(presenceOf([bad], NOW)).toEqual([
+				{
+					did: ADA,
+					place: 'meditation',
+					at: NOW,
+					status: { emoji: '🧘', text: '', until: null },
+					sit: null
+				}
+			]);
+		});
+
+		it('does not believe a sit said to begin far ahead of when it was written', () => {
+			const far = { start: NOW + MAX_LEAD + 60_000, minutes: 10 };
+			const raw: Rec = {
+				...rec(ADA, make.presence('meditation', NOW)),
+				value: {
+					$type: COLLECTIONS.presence,
+					place: 'meditation',
+					sit: { startsAt: iso(far.start), minutes: 10 },
+					updatedAt: iso(NOW)
+				}
+			};
+			expect(presenceOf([raw], NOW)[0].sit).toBeNull();
+		});
 	});
 
 	it('ignores places that are not on the floor, and clocks far ahead', () => {

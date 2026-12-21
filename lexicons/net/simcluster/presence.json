@@ -5,7 +5,7 @@
 		"main": {
 			"type": "record",
 			"key": "literal:self",
-			"description": "Which room someone is in, and what they say they are up to. Rewritten while they have the site open; read as gone once updatedAt is a few minutes old.",
+			"description": "Which room someone is in, what they say they are up to, and the sit they are in if they are sitting. Rewritten while they have the site open; read as gone once updatedAt is a few minutes old, or once their sit is over if that is later.",
 			"record": {
 				"type": "object",
 				"required": ["place", "updatedAt"],
@@ -28,6 +28,7 @@
 							"whiteboard",
 							"rainshare",
 							"forge",
+							"meditation",
 							"landmarks"
 						]
 					},
@@ -36,10 +37,33 @@
 						"ref": "#status",
 						"description": "What they say they are up to, shown beside them while they are around. Left out when they have set none."
 					},
+					"sit": {
+						"type": "ref",
+						"ref": "#sit",
+						"description": "The sit they are in, in the meditation room. Left out when they are not in one. Everyone in the same sit gives the same startsAt and minutes."
+					},
 					"updatedAt": {
 						"type": "string",
 						"format": "datetime"
 					}
+				}
+			}
+		},
+		"sit": {
+			"type": "object",
+			"description": "A time sat in the meditation room, together: when it begins and how long it lasts. Whoever begins one says it here, and whoever joins says the same.",
+			"required": ["startsAt", "minutes"],
+			"properties": {
+				"startsAt": {
+					"type": "string",
+					"format": "datetime",
+					"description": "When it begins, a little after it was begun, so that the others can come in."
+				},
+				"minutes": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 120,
+					"description": "How long it lasts."
 				}
 			}
 		},

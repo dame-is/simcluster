@@ -10,7 +10,7 @@ type $nsid = typeof $nsid;
 
 export { $nsid };
 
-/** Which room someone is in, and what they say they are up to. Rewritten while they have the site open; read as gone once updatedAt is a few minutes old. */
+/** Which room someone is in, what they say they are up to, and the sit they are in if they are sitting. Rewritten while they have the site open; read as gone once updatedAt is a few minutes old, or once their sit is over if that is later. */
 type Main = {
 	$type: 'net.simcluster.presence';
 	place:
@@ -28,6 +28,7 @@ type Main = {
 		| 'whiteboard'
 		| 'rainshare'
 		| 'forge'
+		| 'meditation'
 		| 'landmarks'
 		| l.UnknownString;
 
@@ -35,12 +36,17 @@ type Main = {
 	 * What they say they are up to, shown beside them while they are around. Left out when they have set none.
 	 */
 	status?: Status;
+
+	/**
+	 * The sit they are in, in the meditation room. Left out when they are not in one. Everyone in the same sit gives the same startsAt and minutes.
+	 */
+	sit?: Sit;
 	updatedAt: l.DatetimeString;
 };
 
 export type { Main };
 
-/** Which room someone is in, and what they say they are up to. Rewritten while they have the site open; read as gone once updatedAt is a few minutes old. */
+/** Which room someone is in, what they say they are up to, and the sit they are in if they are sitting. Rewritten while they have the site open; read as gone once updatedAt is a few minutes old, or once their sit is over if that is later. */
 const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 	'literal:self',
 	$nsid,
@@ -62,10 +68,12 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 				'whiteboard',
 				'rainshare',
 				'forge',
+				'meditation',
 				'landmarks'
 			];
 		}>({ maxLength: 64 }),
 		status: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<Status>((() => status) as any)),
+		sit: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<Sit>((() => sit) as any)),
 		updatedAt: /*#__PURE__*/ l.string({ format: 'datetime' })
 	})
 );
@@ -89,6 +97,35 @@ export const $parse = /*#__PURE__*/ main.parse.bind(main);
 export const $safeParse = /*#__PURE__*/ main.safeParse.bind(main);
 export const $validate = /*#__PURE__*/ main.validate.bind(main);
 export const $safeValidate = /*#__PURE__*/ main.safeValidate.bind(main);
+
+/** A time sat in the meditation room, together: when it begins and how long it lasts. Whoever begins one says it here, and whoever joins says the same. */
+type Sit = {
+	$type?: 'net.simcluster.presence#sit';
+
+	/**
+	 * When it begins, a little after it was begun, so that the others can come in.
+	 */
+	startsAt: l.DatetimeString;
+
+	/**
+	 * How long it lasts.
+	 */
+	minutes: number;
+};
+
+export type { Sit };
+
+/** A time sat in the meditation room, together: when it begins and how long it lasts. Whoever begins one says it here, and whoever joins says the same. */
+const sit = /*#__PURE__*/ l.typedObject<Sit>(
+	$nsid,
+	'sit',
+	/*#__PURE__*/ l.object({
+		startsAt: /*#__PURE__*/ l.string({ format: 'datetime' }),
+		minutes: /*#__PURE__*/ l.integer({ minimum: 1, maximum: 120 })
+	})
+);
+
+export { sit };
 
 /** A few words and one emoji that someone shows beside their name, for a while or until they clear it. */
 type Status = {

@@ -31,6 +31,7 @@ import { SpaceClient } from '@atproto/lex-space';
 import type { Cid } from '@atproto/lex-data';
 import { clock } from '#lib/data/clock.svelte.ts';
 import { sameStatus, type Status } from '#lib/data/status.ts';
+import { sameSit, type Sit } from '#lib/meditation/sits.ts';
 import type { NoteColor, PollMethod, PollResults, ReactionOn, Stroke } from '#lib/data/types.ts';
 import * as net from '#lib/lexicons/net.ts';
 import { pinsOf } from '#lib/talk/pins.ts';
@@ -150,6 +151,8 @@ export class SharedRooms {
 	#mayShow: () => Promise<boolean>;
 	/** What this member says they are up to, said with where they are. */
 	#status: Status | null = null;
+	/** The sit this member is in, in the meditation room, said with where they are. */
+	#sit: Sit | null = null;
 	/** The presence write on its way, if one is. */
 	#saying: Promise<unknown> = Promise.resolve();
 	/** Whether a presence write is waiting its turn: it says whatever is current when that comes. */
@@ -776,6 +779,18 @@ export class SharedRooms {
 		this.#sayWhere();
 	}
 
+	/**
+	 * The sit this member is in (src/lib/meditation/sits.ts), or null: like
+	 * a status it goes with where they are, so beginning, joining or leaving
+	 * one is said at once. It is said only while they are in the meditation
+	 * room.
+	 */
+	setSit(sit: Sit | null) {
+		if (sameSit(sit, this.#sit)) return;
+		this.#sit = sit;
+		this.#sayWhere();
+	}
+
 	#sayWhere() {
 		if (this.status !== 'live' || this.#shown === null) return;
 		if (!this.#shown) return void this.#unsay();
@@ -793,7 +808,11 @@ export class SharedRooms {
 				// Hidden while that was being asked, or since: say nothing.
 				if (!may || !this.#shown || this.#closed) return;
 				// Presence is best effort: a failed beat is not worth a message.
-				return this.#send(make.presence(this.#place, Date.now(), this.#status), true, true);
+				return this.#send(
+					make.presence(this.#place, Date.now(), this.#status, this.#sit),
+					true,
+					true
+				);
 			});
 	}
 

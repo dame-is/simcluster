@@ -1,12 +1,23 @@
 import { GAME_IDS, standings } from '#lib/arcade/board.ts';
+import { leftText, lengthWord, sitEnd, sitsOf, timeText, type Sit } from '#lib/meditation/sits.ts';
 import type { RoomId } from '#lib/rooms.ts';
 import { promptOfDay } from './prompts.ts';
 import { isOpen } from './polls.ts';
 import { count, ordinal, timeAgo } from './text.ts';
 import type { Db, Me } from './types.ts';
 
-/** A few lines on what is going on in a room, for the card of a room picked on Home. No previews: counts and the latest thing. */
-export function roomFacts(room: RoomId, db: Db, me: Me | null, now: number): string[] {
+/**
+ * A few lines on what is going on in a room, for the card of a room picked
+ * on Home. No previews: counts and the latest thing. `inside` is who is in
+ * the room now, which the meditation room reads for the sit under way.
+ */
+export function roomFacts(
+	room: RoomId,
+	db: Db,
+	me: Me | null,
+	now: number,
+	inside: readonly { sit: Sit | null }[] = []
+): string[] {
 	switch (room) {
 		case 'chat': {
 			const last = db.messages.at(-1);
@@ -93,6 +104,19 @@ export function roomFacts(room: RoomId, db: Db, me: Me | null, now: number): str
 		case 'forge':
 			// What is in it is read from Tangled on its page, so it says what it is for.
 			return ['The site’s code, read from Tangled', 'Report a problem or suggest something'];
+		case 'meditation': {
+			// The sit that leads: the one the room's page shows first.
+			const circle = sitsOf(inside, now)[0];
+			if (!circle)
+				return ['Sit together, with a bell at the start and the end', 'Begin a sit, or join one'];
+			const { sit, people } = circle;
+			return [
+				circle.phase === 'gathering'
+					? `A ${lengthWord(sit.minutes)} sit begins at ${timeText(sit.start)}`
+					: `A sit is under way, ${leftText(sitEnd(sit) - now)}`,
+				`${people.length.toLocaleString()} sitting`
+			];
+		}
 		case 'landmarks':
 			return ['Top Chicken, Norvid’s museum and BiskBot', 'A room each, with their history'];
 	}

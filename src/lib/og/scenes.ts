@@ -421,6 +421,34 @@ function forge(t: Tone): string {
 	return out + disc(440, line, 13, { fill: t.ink });
 }
 
+/**
+ * The meditation room: the circle that breathes, with the people sitting
+ * round it, and how far the sit has gone drawn round them in the room's ink.
+ */
+function meditation(t: Tone): string {
+	const cx = SCENE_W / 2;
+	const cy = 196;
+	const ring = 146;
+	const gone = (54 * Math.PI) / 180;
+	let out =
+		panel(t, 0, 0, SCENE_W, SCENE_H) +
+		disc(cx, cy, 96, { fill: t.faint }) +
+		disc(cx, cy, 64, { fill: t.soft }) +
+		bar(cx - 30, cy - 6, 60, 12, t.strong) +
+		disc(cx, cy, ring, { stroke: t.edge, line: 3 }) +
+		path(
+			`M${cx} ${cy - ring}A${ring} ${ring} 0 0 1 ${n(cx + ring * Math.cos(gone))} ${n(cy + ring * Math.sin(gone))}`,
+			{ stroke: t.ink, line: 6, cap: 'round' }
+		);
+	[-90, -18, 54, 126, 198].forEach((deg, i) => {
+		const a = (deg * Math.PI) / 180;
+		const x = cx + ring * Math.cos(a);
+		const y = cy + ring * Math.sin(a);
+		out += disc(x, y, 22, { fill: t.paper }) + person(t, x, y, 18, i);
+	});
+	return out;
+}
+
 /** The three landmarks, as they stand on the Landmarks room's front: each a door in its own ink. */
 function landmarks(t: Tone): string {
 	let out = '';
@@ -862,6 +890,7 @@ const SCENES: Record<Exclude<Scene, 'home' | 'map' | 'account'>, (t: Tone) => st
 	whiteboard,
 	rainshare,
 	forge,
+	meditation,
 	landmarks,
 	'top-chicken': topChicken,
 	museum,
