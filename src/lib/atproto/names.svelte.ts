@@ -29,10 +29,10 @@ export function handleOf(did: string): string | null {
 }
 
 /**
- * What the chat calls an account: its handle, from the Bluesky profile this
- * browser already has or else the group's member list, so a line says who
- * wrote it the way a mention of them is written. Until either is read, the
- * name `nameOf` gives.
+ * What the chat and the redthat room call an account: its handle, from the
+ * Bluesky profile this browser already has or else the group's member list,
+ * so a line says who wrote it the way a mention of them is written. Until
+ * either is read, the name `nameOf` gives.
  */
 export function handleName(did: string): string {
 	const fresh = profiles.get(did)?.handle;
