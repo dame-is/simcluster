@@ -62,10 +62,10 @@ describe('doneIn', () => {
 
 	it('finds only what was written by me', () => {
 		const db = empty();
-		db.messages.push({ id: 'a', by: ADA, text: 'hi', at: NOW });
+		db.messages.push({ id: 'a', by: ADA, text: 'hi', at: NOW, channel: 'chat' });
 		db.answers.push({ id: 'b', prompt: 'p', text: 'yes', by: ADA, at: NOW });
 		expect(doneIn(db, ME)).toEqual([]);
-		db.messages.push({ id: 'c', by: YOU, text: 'hello', at: NOW });
+		db.messages.push({ id: 'c', by: YOU, text: 'hello', at: NOW, channel: 'forum' });
 		expect(doneIn(db, ME)).toEqual(['chat']);
 	});
 

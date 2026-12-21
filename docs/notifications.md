@@ -63,8 +63,8 @@ About you, and counted on the bell:
 - reactions to your chat lines, threads and replies, one notification for each emoji ("Ada and Bo reacted 🎉 to your thread")
 - answers to your icebreaker questions, and the day your question comes up
 - someone beating your best score in an arcade game
-- your handle in the chat, or in a thread or a reply in the forum
-- someone calling you to the chat with @@ and your handle, which reads "called you to the chat" rather than "mentioned you"
+- your handle in a room's chat, or in a thread or a reply in the forum ("mentioned you in the Forum chat", say, which opens that channel in the Chat room at the line)
+- someone calling you to a room's chat with @@ and your handle, which reads "called you to the Lab chat" (or "to the chat", for the Chat room's own) rather than "mentioned you"
 
 A forum reply that could be more than one of these counts as the one most about you: a mention, then a reply to your reply, then a reply in your thread. Each mention is a notification of its own, as in the chat. A notification about a reply opens the thread at that reply, opening whatever it is folded under.
 

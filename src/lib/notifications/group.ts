@@ -9,9 +9,11 @@
  * commented; votes in your polls, and your polls and the ones you voted in
  * closing; upvotes on your Lab projects; answers to your icebreaker
  * questions, and your question coming up; someone beating your best in the
- * arcade; your handle in the chat, or in a thread or a reply in the forum,
- * and being called to the chat (`@@`, src/lib/talk/summons.ts); reactions
- * to your lines in the chat, and to your threads and replies.
+ * arcade; your handle in a room's channel of chat, or in a thread or a
+ * reply in the forum, and being called to a channel (`@@`,
+ * src/lib/talk/summons.ts); reactions to your lines of chat, and to your
+ * threads and replies. Each line of chat links to its channel in the chat
+ * room (src/lib/talk/channels.ts).
  * A reply that could be more than one of these is the one most about you:
  * a mention, then a reply to you, then a reply to your thread.
  *
@@ -28,6 +30,7 @@ import { standing } from '#lib/data/polls.ts';
 import { dayOf, rotation } from '#lib/data/prompts.ts';
 import type { Author, Db, GameId, Poll } from '#lib/data/types.ts';
 import { anchorOf } from '#lib/forum/tree.ts';
+import { channelName } from '#lib/talk/channels.ts';
 import { lineHref } from '#lib/talk/spots.ts';
 import { calls } from '#lib/talk/summons.ts';
 import { dayKey, snippet, type Note } from './notes.ts';
@@ -329,19 +332,20 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 		}
 	}
 
-	// ── The chat ──
+	// ── The rooms' channels of chat ──
 	for (const message of db.messages) {
 		if (message.by.id === me || !mentions(message.text, handle)) continue;
 		const called = calls(message.text, handle);
+		const where = channelName(message.channel);
 		add({
 			key: `mention ${message.id}`,
 			kind: called ? 'summon' : 'mention',
 			at: message.at,
 			by: message.by,
-			verb: called ? 'called you to the chat' : 'mentioned you in the chat',
+			verb: called ? `called you to ${where}` : `mentioned you in ${where}`,
 			quote: snippet(message.text),
-			href: lineHref(message.id),
-			room: 'chat',
+			href: lineHref(message.id, message.channel),
+			room: message.channel,
 			personal: true
 		});
 	}
@@ -364,10 +368,10 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 			if (!line) continue;
 			add({
 				...base,
-				verb: `reacted ${reaction.emoji} to your line in the chat`,
+				verb: `reacted ${reaction.emoji} to your line in ${channelName(line.channel)}`,
 				quote: snippet(line.text),
-				href: lineHref(line.id),
-				room: 'chat'
+				href: lineHref(line.id, line.channel),
+				room: line.channel
 			});
 		} else if (reaction.on === 'thread') {
 			const thread = yourThreads.get(reaction.subject);

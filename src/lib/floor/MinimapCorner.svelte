@@ -4,6 +4,7 @@
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { news } from '#lib/news/news.svelte.ts';
 	import { shownCount } from '#lib/news/news.ts';
+	import { talk } from '#lib/talk/channels.svelte.ts';
 	import { pop, rise } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
@@ -37,6 +38,10 @@
 	 *
 	 * Folded, it also says how many new things the other rooms hold since the
 	 * member last looked (src/lib/news), and open, the map shows which.
+	 *
+	 * While the chat over a room is open it stands in this corner
+	 * (src/lib/talk/ChannelPanel.svelte), and the minimap steps aside until
+	 * it is put away.
 	 */
 
 	/** Pages with the whole window and tools of their own in the corner. */
@@ -49,7 +54,8 @@
 		!display.phone &&
 			corner.mode !== 'off' &&
 			access().kind === 'member' &&
-			!OWN_CORNER.has(page.route.id ?? '')
+			!OWN_CORNER.has(page.route.id ?? '') &&
+			!talk.openOver(page.url.pathname)
 	);
 	/** Whoever a disc under the map is pointing out on it. */
 	let lit = $state<string | null>(null);

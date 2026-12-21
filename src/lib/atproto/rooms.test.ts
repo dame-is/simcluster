@@ -252,6 +252,20 @@ describe('SharedRooms', () => {
 		await vi.advanceTimersByTimeAsync(0);
 		expect(texts(rooms)).toEqual([]);
 		expect(rooms.error).toMatch(/did not save/);
+		expect(rooms.refused).toMatchObject({ text: 'will not save', channel: 'chat' });
+		rooms.close();
+	});
+
+	it('says a line in a room’s channel, and hands a refused one back to that channel', async () => {
+		const rooms = await open();
+		rooms.say('in the forum', 'forum');
+		expect(rooms.db.messages.map((m) => [m.text, m.channel])).toEqual([['in the forum', 'forum']]);
+		fake.state.refuseWrites = true;
+		rooms.say('also the forum', 'forum');
+		await vi.advanceTimersByTimeAsync(0);
+		expect(rooms.refused).toMatchObject({ text: 'also the forum', channel: 'forum' });
+		expect(rooms.takeRefused()).toBe('also the forum');
+		expect(rooms.refused).toBeNull();
 		rooms.close();
 	});
 

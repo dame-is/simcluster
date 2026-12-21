@@ -1,9 +1,10 @@
 /**
- * Calling someone to the chat: `@@handle` in a line of chat. A member named
- * that way who is elsewhere on the site gets a card wherever they are,
- * saying who is calling them and offering the way there (./Summons.svelte).
- * Nothing is stored for it but the line itself: every member's browser
- * reads the chat anyway, and works out from it whether it is being called.
+ * Calling someone to a channel: `@@handle` in a line of chat, in whichever
+ * room's channel it is said (./channels.ts). A member named that way who is
+ * not reading that channel gets a card wherever they are, saying who is
+ * calling them and offering the way there (./Summons.svelte). Nothing is
+ * stored for it but the line itself: every member's browser reads the
+ * channels anyway, and works out from them whether it is being called.
  *
  * A call lasts SUMMON_WINDOW. Someone who opens the site later than that
  * finds the line in the chat, and in their notifications, but gets no card.

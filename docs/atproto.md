@@ -206,7 +206,7 @@ The lexicons are JSON files in `lexicons/net/simcluster/`, and `npm run lexicons
 
 | Collection   | Key             | What it holds                                                                                                         |
 | ------------ | --------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `message`    | TID             | A chat line.                                                                                                          |
+| `message`    | TID             | A chat line. `channel` names the room whose channel it is in, and is left out for the Chat room's own.                |
 | `thread`     | TID             | A forum thread.                                                                                                       |
 | `reply`      | TID             | A forum reply, or a comment on a poll: `thread` is the thread's or poll's URI, `parent` any reply it answers.         |
 | `experiment` | TID             | A Lab entry with a link.                                                                                              |
@@ -233,7 +233,7 @@ There is no live stream of a space to a browser yet. `src/lib/atproto/rooms.svel
 1. Ask the group's host for the writer set, from a cursor, which lists only the repos that changed since the last time.
 2. Pull each changed repo from its owner's server: the whole repo the first time (checked against its latest commit), and only the changes after that.
 
-It asks every 5 seconds while someone is in the chat or at the whiteboard, every 20 seconds elsewhere, and not at all while the tab is hidden. One member's server being down does not hold up anyone else's records; that repo is tried again next time.
+It asks every 5 seconds while a channel of chat is on the screen (the Chat room, or a room's chat open over it) or someone is at the whiteboard, every 20 seconds elsewhere, and not at all while the tab is hidden. One member's server being down does not hold up anyone else's records; that repo is tried again next time.
 
 Every record read is checked against its lexicon before it is shown. Lab links are checked again the way the Lab checks a link typed into it, so a member cannot add a `javascript:` link. Dates later than now are shown as now. Scores outside a game's range are dropped. All of this lives in `src/lib/atproto/records.ts`, which makes no requests and has tests.
 
@@ -317,17 +317,31 @@ Each member counts once for each emoji on each thing. Two of their records with 
 
 The picker's emoji are written out in `src/lib/talk/emoji.ts`, with the words each is found by, rather than taken from a package of every emoji. A member's last-used emoji are kept in the browser (`simcluster:emoji` in `localStorage`), not in their account, so each device has its own.
 
-### Calls to the chat
+### Channels
 
-`@@handle` in a chat line calls that member to the chat. Nothing is stored for a call but the line. Each member's browser looks through the chat lines it already reads for its own handle after `@@` (`src/lib/talk/summons.ts`), in lines someone else wrote in the last ten minutes, and while it finds one it shows a card at the top of whatever page is open (`src/lib/talk/Summons.svelte`). Being in the chat, or pressing "Go to the chat" or "Not now", answers every call waiting. Which calls were answered is kept in the browser (`simcluster:summons` in `localStorage`), so another device still shows the card until it is answered there or the ten minutes are up.
+Every room has a channel of chat (`src/lib/talk/channels.ts`). A `message` record names its room in `channel`, one of the room ids (`forum`, `lab` and so on). A line that names none is in the Chat room's own channel, so the lines written before channels existed stayed where they were and no record had to change. A line that names a room this site does not have, from a later version say, is left out rather than shown in the wrong channel. Adding the field changed no collection, so the sign-in asks for nothing new.
 
-Away from the chat a tab reads the rooms every 20 seconds, and not at all while it is hidden, so a call can take up to 20 seconds to arrive, or arrive when the tab is shown again. A handle that isn't on the group's member list is left as plain text in the line, as a mention would be. The @@ list says where each member is on the site, from presence; members who hide where they are are listed without a place, and are called all the same.
+Each channel keeps its newest 400 lines, so a busy channel does not push a quiet one's lines out. Reactions, pins and the "…" menu work on a line in any channel as they did in the chat.
+
+A room's heading has a Chat button (`src/lib/ui/RoomShell.svelte`) that opens the room's channel in a card over the room (`src/lib/talk/ChannelPanel.svelte`): in the bottom corner of a wide window, where the minimap steps aside for it, and as a sheet over the dock on a phone. Once opened it stays open from room to room, showing each room's channel, until it is put away with its ×, the button, or Escape in its box. It is not drawn in the Chat room, on Home or on the pages that are not rooms. A room inside Landmarks talks in Landmarks' channel, as the people in it are counted in Landmarks.
+
+The Chat room shows one channel at a time (`src/lib/talk/Channel.svelte`, which the card over a room uses too), with every channel listed beside it (`src/lib/talk/ChannelList.svelte`). The channel open is in the address, `/chat?channel=forum`, so notifications and the back room link to a line's channel. A channel other than its own has a head naming the room and a link to go there.
+
+What has been read is kept in the browser (`simcluster:channels` in `localStorage`): the time of the last line seen in each channel, marked while the log is scrolled to its foot. The list and each room's Chat button count lines from others after that. A channel never opened in this browser counts from the first time the browser kept anything, so the first visit does not call every old line new. Another device keeps its own count. What is half written in a channel's box is kept for as long as the tab is open, so switching channels or putting the card away loses nothing.
+
+Older versions of the site, still open in someone's tab, know nothing of `channel` and show every line in the one chat until the tab is reloaded.
+
+### Calls to a channel
+
+`@@handle` in a line calls that member to the channel the line is in. Nothing is stored for a call but the line. Each member's browser looks through the lines it already reads for its own handle after `@@` (`src/lib/talk/summons.ts`), in lines someone else wrote in the last ten minutes, and while it finds one it shows a card at the top of whatever page is open (`src/lib/talk/Summons.svelte`). The card is for one channel at a time; calls to another channel wait behind it. Its button opens the Chat room for the Chat room's own channel, and for any other channel goes to the room with its chat open over it, or only opens the chat when the member is in that room already. Reading the channel, wherever it is read, answers the calls in it, and so does "Not now". Which calls were answered is kept in the browser (`simcluster:summons` in `localStorage`), so another device still shows the card until it is answered there or the ten minutes are up.
+
+Without a channel on the screen a tab reads the rooms every 20 seconds, and not at all while it is hidden, so a call can take up to 20 seconds to arrive, or arrive when the tab is shown again. A handle that isn't on the group's member list is left as plain text in the line, as a mention would be. The @@ list says where each member is on the site, from presence; members who hide where they are are listed without a place, and are called all the same.
 
 ### Links to places
 
 A link to another part of the site is stored as nothing more than its address, written out whole in the line's or the reply's text, as any other link is. There is no new field or record for it, so the sign-in did not change, and another app reading the record sees an ordinary link that opens the page. The site works out what an address names when it draws the text (`spotOf` in `src/lib/talk/spots.ts`), and only for addresses on the origin the page is open on or on `__SITE_ORIGIN__`.
 
-A chat line's address is `/chat#line-…` and a reply's is `/forum?thread=…#reply-…`, where `…` is the record's author DID and record key with `:` written as `_` and `/` as `~`. A thread's is `/forum?thread=did:plc:…/rkey` and a poll's `/polls?poll=…`. The name on the tile comes from the records the browser already holds: who wrote the line and up to its first 80 characters, the thread's title, the poll's question. While the rooms are first being read, something not read yet is named only by kind ("A line", "A thread"). Once they have been read through, what they still do not hold is drawn as an empty tile, with a dashed edge and no tint, the way the Feed draws a deleted quoted post. A chat line older than the oldest of the 400 the chat keeps (`CHAT_LINES` in `src/lib/data/types.ts`) says "Line too old to show"; its record key is a TID, which carries when it was written, so this is told apart from a deleted line only while the chat is full. Anything else says it is not found ("Thread not found", "Reply not found in …"), which covers deleted, hidden by the group, and addresses that never named anything. A gone tile is still a link: to a line it opens the chat with nothing lit, and to a thread it opens the forum's "That thread is not here".
+A chat line's address is `/chat#line-…`, or `/chat?channel=forum#line-…` for a line in another room's channel (see [Channels](#channels)), and a reply's is `/forum?thread=…#reply-…`, where `…` is the record's author DID and record key with `:` written as `_` and `/` as `~`. A thread's is `/forum?thread=did:plc:…/rkey` and a poll's `/polls?poll=…`. The name on the tile comes from the records the browser already holds: who wrote the line and up to its first 80 characters, the thread's title, the poll's question. While the rooms are first being read, something not read yet is named only by kind ("A line", "A thread"). Once they have been read through, what they still do not hold is drawn as an empty tile, with a dashed edge and no tint, the way the Feed draws a deleted quoted post. A chat line older than the oldest of the 400 its channel keeps (`CHAT_LINES` in `src/lib/data/types.ts`) says "Line too old to show"; its record key is a TID, which carries when it was written, so this is told apart from a deleted line only while that channel is full. A line in another room's channel names that chat before the line ("Forum chat"), and a link to a channel without a line, `/chat?channel=forum`, is drawn as a tile named for it. Anything else says it is not found ("Thread not found", "Reply not found in …"), which covers deleted, hidden by the group, and addresses that never named anything. A gone tile is still a link: to a line it opens the chat with nothing lit, and to a thread it opens the forum's "That thread is not here".
 
 The # list (`src/lib/talk/places.ts`) offers rooms, the rooms inside Landmarks, games, threads and polls, matched on the start of a name, the start of a word in it, or, from three letters, anywhere in it. With nothing typed after the # it lists the three newest threads or polls, a thread counting from its last reply, then the rooms. The # opens it only at the start of the text or after a space or an opening bracket, so `issue#4` and `C#` leave it shut. In the chat Enter sends, so while the list is open Enter picks from it instead; Escape puts it away.
 
@@ -441,7 +455,7 @@ A pin is a label like Hide's, written as the group into its own repo in the room
 
 Where pins show:
 
-- **The chat.** A strip over the log holds the latest pinned line, with the rest behind "2 pinned" (or however many). Pressing a pinned line in the strip scrolls the log to it and lights it for a moment. Pinned lines in the log have a bar down their left side. A pinned line older than the 400 the log keeps is still in the strip, read from the rooms, but has nowhere to go to. Whoever may pin, once signed in as the group, also gets Unpin (×) in the strip.
+- **The chat.** Each channel has a strip over its log for the lines pinned in it. It holds the latest pinned line, with the rest behind "2 pinned" (or however many). Pressing a pinned line in the strip scrolls the log to it and lights it for a moment. Pinned lines in the log have a bar down their left side. A pinned line older than the 400 the log keeps is still in the strip, read from the rooms, but has nowhere to go to. Whoever may pin, once signed in as the group, also gets Unpin (×) in the strip.
 - **The forum's list.** Pinned threads come first, latest pinned first, then the rest by latest activity, each pinned one with "Pinned" or "Pinned until …" over its title. "Other threads", beside an open thread, keeps the same order and marks them with a pin.
 - **A thread's replies.** Pinned replies come first, with the replies under them, and say so over who wrote them.
 - **The polls.** Pinned polls come first, latest pinned first, then the rest newest first, each pinned one edged in the room's colour with "Pinned" or "Pinned until …" over its question. "Still open" leaves out a pinned poll once it has closed, as it does any other, so a pinned poll that has ended stays at the top of "All" until it is unpinned or its pin runs out. A poll's own page says it is pinned over the question, and "Other polls" beside it keeps the same order and marks the pinned ones with a pin. A comment on a poll can't be pinned.
@@ -667,7 +681,7 @@ Home marks each room with how many things others have added since the member las
 }
 ```
 
-`since` is when the site began keeping track for the person, the earliest of any of their devices. A room with no look of its own counts from then. Only the rooms that can have something new are kept: the chat, the forum, Polls, the Lab, the Arcade, Icebreakers, the whiteboard and Rainshare.
+`since` is when the site began keeping track for the person, the earliest of any of their devices. A room with no look of its own counts from then. The chat's count is of lines in every room's channel, since the Chat room holds them all, less any line already read in its own channel (see [Channels](#channels)), so a line read in the chat over the Forum does not come back as new on the Chat room's tile. Only the rooms that can have something new are kept: the chat, the forum, Polls, the Lab, the Arcade, Icebreakers, the whiteboard and Rainshare.
 
 - **When it is written.** Not every time a room is marked, which happens whenever something comes in and as the clock ticks. What has changed is sent when the member leaves a room, when the tab is put away (straight off, since the tab may be closing), and every three minutes or so while a room stays open. Each send is a settings save like any other: read, then write.
 - **When another device sees it.** At that device's next read of the settings: when its tab is looked at again more than 15 seconds after the last read, or before it next says where the person is, if its last read is more than 30 seconds old. So a room read on the phone can still show as new on the laptop for a few seconds after the laptop is picked up.
@@ -854,6 +868,11 @@ src/lib/forum/
   ui.svelte.ts                   what is folded, being answered and not sent yet
   ReplyTree.svelte               replies under the replies they answer, folding, answering in place
 src/lib/talk/                    shared by the chat and the forum
+  channels.ts                    each room's channel: reading a line's, linking to one, counting what is new (pure, tested)
+  channels.svelte.ts             whether the chat over a room is open, the channel on the screen, drafts, what was read
+  Channel.svelte                 one channel: its log, its pins and its box
+  ChannelList.svelte             every channel, for the Chat room: a list, or a strip on a phone
+  ChannelPanel.svelte            a room's channel, open over the room
   richtext.ts                    words as text, links and mentions of members, and calls in the chat (pure, tested)
   mentions.ts                    members to mention, or call, as a name is typed (pure, tested)
   people.svelte.ts               who can be mentioned: the group's members by handle
@@ -868,9 +887,9 @@ src/lib/talk/                    shared by the chat and the forum
   ReactionPicker.svelte          the reactions' picker, one for the whole site
   pins.ts                        what the group has pinned, the pinned first, how long a pin lasts, in words (pure, tested)
   PinIcon.svelte                 the pushpin beside anything pinned
-  summons.ts                     which lines call whom to the chat (pure, tested)
+  summons.ts                     which lines call whom to a channel (pure, tested)
   summons.svelte.ts              the calls waiting for this member, and which were answered
-  Summons.svelte                 the card that says someone is calling you to the chat
+  Summons.svelte                 the card that says someone is calling you to a channel
 src/lib/settings/
   prefs.ts                       reading and building the settings record (pure, tested)
   settings.svelte.ts             the choices, and keeping the browser and the account in step

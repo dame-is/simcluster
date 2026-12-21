@@ -78,6 +78,13 @@ describe('make', () => {
 			text: 'hi',
 			createdAt: iso(NOW)
 		});
+		expect(make.message('hi', NOW, 'forum')?.record).toEqual({
+			$type: COLLECTIONS.message,
+			text: 'hi',
+			channel: 'forum',
+			createdAt: iso(NOW)
+		});
+		expect(make.message('hi', NOW, 'chat')?.record).not.toHaveProperty('channel');
 		expect(make.answer('rabbit-hole', 'moss', NOW)?.rkey).toBe('rabbit-hole');
 		expect(make.presence('chat', NOW)?.rkey).toBe('self');
 		expect(make.experiment('A thing', '', 'https://example.com/', NOW)?.record).not.toHaveProperty(
@@ -334,6 +341,39 @@ describe('toDb', () => {
 		const db = toDb(lines, names, NOW);
 		expect(db.messages).toHaveLength(400);
 		expect(db.messages[0].text).toBe('line 10');
+	});
+
+	it('puts each line in its room’s channel, and a line naming none in the chat’s own', () => {
+		const old = rec(ADA, make.message('from before channels', NOW - 3000));
+		const forum = rec(BO, make.message('in the forum', NOW - 2000, 'forum'));
+		const named = rec(ADA, make.message('named chat', NOW - 1000, 'chat'));
+		const db = toDb([old, forum, named], names, NOW);
+		expect(db.messages.map((m) => [m.text, m.channel])).toEqual([
+			['from before channels', 'chat'],
+			['in the forum', 'forum'],
+			['named chat', 'chat']
+		]);
+	});
+
+	it('leaves out a line for a channel this site has no room for', () => {
+		const line = rec(ADA, make.message('hi', NOW - 1000));
+		const elsewhere: Rec = {
+			...line,
+			rkey: 'other',
+			value: { ...(line.value as object), channel: 'garden' }
+		};
+		expect(toDb([line, elsewhere], names, NOW).messages.map((m) => m.text)).toEqual(['hi']);
+	});
+
+	it('keeps the newest 400 of each channel, so a busy one does not push out a quiet one', () => {
+		const quiet = rec(BO, make.message('quiet', NOW - 500_000, 'lab'));
+		const busy = Array.from({ length: 410 }, (_, i) =>
+			rec(ADA, make.message(`line ${i}`, NOW - (410 - i) * 1000))
+		);
+		const db = toDb([quiet, ...busy], names, NOW);
+		expect(db.messages).toHaveLength(401);
+		expect(db.messages[0].text).toBe('quiet');
+		expect(db.messages[1].text).toBe('line 10');
 	});
 });
 

@@ -18,7 +18,13 @@ const homes = [HOME, 'http://127.0.0.1:5173'];
 
 const ada = { id: 'did:plc:ada', name: 'Ada' };
 const bo = { id: 'did:plc:bo', name: 'Bo' };
-const line: Message = { id: 'did:plc:ada/3lline', by: ada, text: 'Meet at the arcade?', at: 1 };
+const line: Message = {
+	id: 'did:plc:ada/3lline',
+	by: ada,
+	text: 'Meet at the arcade?',
+	at: 1,
+	channel: 'chat'
+};
 const thread: Thread = { id: 'did:plc:bo/3lthread', title: 'Where next', body: '', by: bo, at: 1 };
 const reply: Reply = {
 	id: 'did:plc:ada/3lreply',
@@ -72,13 +78,30 @@ describe('spotOf', () => {
 	});
 
 	it('reads a line in the chat, a thread, and a reply in one', () => {
-		expect(spot(lineHref(line.id))?.what).toEqual({ kind: 'line', anchor: lineAnchor(line.id) });
+		expect(spot(lineHref(line.id))?.what).toEqual({
+			kind: 'line',
+			anchor: lineAnchor(line.id),
+			channel: 'chat'
+		});
 		expect(spot(threadHref(thread.id))?.what).toEqual({ kind: 'thread', id: thread.id });
 		expect(spot(replyHref(thread.id, reply.id))?.what).toEqual({
 			kind: 'reply',
 			thread: thread.id,
 			anchor: anchorOf(reply.id)
 		});
+	});
+
+	it('reads a room’s channel in the chat, and a line in one', () => {
+		expect(lineHref(line.id, 'forum')).toBe('/chat?channel=forum#line-did_plc_ada~3lline');
+		expect(spot(lineHref(line.id, 'forum'))?.what).toEqual({
+			kind: 'line',
+			anchor: lineAnchor(line.id),
+			channel: 'forum'
+		});
+		expect(spot('/chat?channel=forum')?.what).toEqual({ kind: 'channel', channel: 'forum' });
+		// The chat room's own channel, or one there is no room for, is the chat room.
+		expect(spot('/chat?channel=chat')?.what).toEqual({ kind: 'room' });
+		expect(spot('/chat?channel=nowhere')?.what).toEqual({ kind: 'room' });
 	});
 
 	it('reads an id however its address was written: encoded, or as it is', () => {
@@ -143,6 +166,28 @@ describe('labelOf', () => {
 		expect(label('/directory/ada.example.com').what).toBe('@ada.example.com');
 	});
 
+	it('names a room’s channel, and a line in one, by whose chat it is', () => {
+		const inForum: Message = { ...line, id: 'did:plc:ada/3lforum', channel: 'forum' };
+		const withForum = { ...known, messages: [line, inForum] };
+		expect(label('/chat?channel=forum')).toEqual({
+			where: null,
+			what: 'Forum chat',
+			ink: 'var(--room-chat)',
+			gone: false
+		});
+		expect(label(lineHref(inForum.id, 'forum'), withForum)).toMatchObject({
+			where: 'Forum chat',
+			what: 'Ada: Meet at the arcade?'
+		});
+		// The line knows its own channel, whatever the address says.
+		expect(label(lineHref(inForum.id), withForum).where).toBe('Forum chat');
+		expect(label(lineHref(inForum.id, 'forum'), nothing, true)).toMatchObject({
+			where: 'Forum chat',
+			what: 'Line not found',
+			gone: true
+		});
+	});
+
 	it('names what the rooms do not have by its kind while they are still being read', () => {
 		for (const path of [
 			lineHref(line.id),
@@ -194,7 +239,13 @@ describe('labelOf', () => {
 		const within = `did:plc:bo/${tid(start + 30_000)}`;
 		const full: Message[] = Array.from({ length: CHAT_LINES }, (_, i) => {
 			const at = start + i * 60_000;
-			return { id: `did:plc:ada/${tid(at)}`, by: ada, text: `Line ${i}`, at };
+			return {
+				id: `did:plc:ada/${tid(at)}`,
+				by: ada,
+				text: `Line ${i}`,
+				at,
+				channel: 'chat' as const
+			};
 		});
 		const chat = { ...nothing, messages: full };
 		expect(label(lineHref(before), chat, true).what).toBe('Line too old to show');
@@ -206,5 +257,8 @@ describe('labelOf', () => {
 			what: 'Ada: Line 0',
 			gone: false
 		});
+		// Each channel keeps its own lines: a full chat room's channel says nothing of the Forum's.
+		const forum = (id: string) => label(lineHref(id, 'forum'), chat, true).what;
+		expect(forum(before)).toBe('Line not found');
 	});
 });

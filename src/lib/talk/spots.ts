@@ -27,13 +27,15 @@ import { anchorOf } from '#lib/forum/tree.ts';
 import { snippet } from '#lib/notifications/notes.ts';
 import { ABOUT, HOME_NAME, PAGES, UNLISTED } from '#lib/place.ts';
 import { roomById, subColor, subroomForPath, type Room, type Subroom } from '#lib/rooms.ts';
+import { channelHref, channelInSearch, linesIn, MAIN, roomOf, type ChannelId } from './channels.ts';
 
 /** What a spot names, inside the room it is in. */
 export type What =
 	| { kind: 'home' }
 	| { kind: 'page'; name: string }
 	| { kind: 'room' }
-	| { kind: 'line'; anchor: string }
+	| { kind: 'channel'; channel: ChannelId }
+	| { kind: 'line'; anchor: string; channel: ChannelId }
 	| { kind: 'thread'; id: string }
 	| { kind: 'reply'; thread: string; anchor: string }
 	| { kind: 'poll'; id: string }
@@ -69,8 +71,9 @@ const param = (id: string) => id.replace(/[^\w:.~/-]/g, encodeURIComponent);
  */
 export const lineAnchor = (id: string) => `line-${id.replaceAll(':', '_').replaceAll('/', '~')}`;
 
-/** A line in the chat. */
-export const lineHref = (id: string) => `/chat#${lineAnchor(id)}`;
+/** A line in the chat, in the channel it was said in (./channels.ts). */
+export const lineHref = (id: string, channel: ChannelId = MAIN) =>
+	`${channelHref(channel)}#${lineAnchor(id)}`;
 /** A thread in the forum. */
 export const threadHref = (id: string) => `/forum?thread=${param(id)}`;
 /** A reply, in its thread: the forum opens what it is folded under and brings it into view. */
@@ -134,9 +137,12 @@ export function spotOf(href: string, homes: readonly string[]): Spot | null {
 	const at = (what: What): Spot => ({ room, ...(sub ? { sub } : {}), what, path });
 
 	switch (room.id) {
-		case 'chat':
-			if (hash.startsWith('line-')) return at({ kind: 'line', anchor: hash });
+		case 'chat': {
+			const channel = channelInSearch(query);
+			if (hash.startsWith('line-')) return at({ kind: 'line', anchor: hash, channel });
+			if (channel !== MAIN) return at({ kind: 'channel', channel });
 			break;
+		}
 		case 'forum': {
 			const thread = query.get('thread');
 			if (thread && hash.startsWith('reply-')) return at({ kind: 'reply', thread, anchor: hash });
@@ -209,13 +215,18 @@ export function labelOf(spot: Spot, known: Known, settled = false): Label {
 			return { ...named(what.name), where: null };
 		case 'room':
 			return { ...named(where ?? HOME_NAME), where: null };
+		case 'channel':
+			return { ...named(`${roomOf(what.channel).name} chat`), where: null };
 		case 'line': {
 			const line = known.messages.find((m) => lineAnchor(m.id) === what.anchor);
-			if (line) return named(`${line.by.name}: ${snippet(line.text, 80)}`);
-			return missing(
-				'A line',
-				olderThanKept(what.anchor, known) ? 'Line too old to show' : 'Line not found'
-			);
+			// A line out of the chat room's own channel says whose chat it is in.
+			const channel = line?.channel ?? what.channel;
+			const said = channel === MAIN ? where : `${roomOf(channel).name} chat`;
+			if (line) return { ...named(`${line.by.name}: ${snippet(line.text, 80)}`), where: said };
+			const gone = olderThanKept(what.anchor, channel, known)
+				? 'Line too old to show'
+				: 'Line not found';
+			return { ...missing('A line', gone), where: said };
 		}
 		case 'thread': {
 			const thread = known.threads.find((t) => t.id === what.id);
@@ -252,13 +263,14 @@ export function labelOf(spot: Spot, known: Known, settled = false): Label {
 
 /**
  * Whether a chat line, by its anchor, is older than the oldest line the
- * rooms keep, in a chat that is keeping as many as it can: then it was let
- * go for its age, not deleted. Its record key is a TID, which carries when
- * it was made.
+ * rooms keep in its channel, where that channel is keeping as many as it
+ * can: then it was let go for its age, not deleted. Its record key is a
+ * TID, which carries when it was made.
  */
-function olderThanKept(anchor: string, known: Known): boolean {
-	const oldest = known.messages[0];
-	if (!oldest || known.messages.length < CHAT_LINES) return false;
+function olderThanKept(anchor: string, channel: ChannelId, known: Known): boolean {
+	const kept = linesIn(known.messages, channel);
+	const oldest = kept[0];
+	if (!oldest || kept.length < CHAT_LINES) return false;
 	const made = tidTime(anchor.slice(anchor.lastIndexOf('~') + 1));
 	return made !== null && made < oldest.at;
 }
