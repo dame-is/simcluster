@@ -392,12 +392,13 @@
 		box-shadow: 0 0 0 1px var(--room);
 	}
 
+	/* The votes' box lines up with the words above it; the plain buttons after it need no edge. */
 	.acts {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 4px;
-		margin: -4px 0 -6px -6px;
+		gap: 4px 8px;
+		margin: 0 0 -4px;
 	}
 
 	.acts :global(.acts-more) {

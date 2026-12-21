@@ -34,6 +34,7 @@
 	import Votes from '#lib/redthat/Votes.svelte';
 	import { REPO_URL } from '#lib/site.ts';
 	import { roomById } from '#lib/rooms.ts';
+	import { snippet } from '#lib/notifications/notes.ts';
 	import { land, landing } from '#lib/talk/landing.svelte.ts';
 	import MentionField from '#lib/talk/MentionField.svelte';
 	import { people } from '#lib/talk/people.svelte.ts';
@@ -41,9 +42,11 @@
 	import Byline from '#lib/ui/Byline.svelte';
 	import Compose, { bones as composeBones } from '#lib/ui/Compose.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
+	import DockTools from '#lib/ui/DockTools.svelte';
 	import { fades } from '#lib/ui/fades.ts';
-	import { fresh, moved } from '#lib/ui/motion.ts';
+	import { fresh, moved, thumb } from '#lib/ui/motion.ts';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
+	import { display } from '#lib/ui/screen.svelte.ts';
 
 	/**
 	 * The group's community on redthat (redth.at), for its members: posts
@@ -233,7 +236,8 @@
 		{/if}
 		<a href={linkTo(post.id)}>
 			<span class="t" data-veiled={why || undefined}>{titleOf(post)}</span>
-			{#if site}<span class="site small muted">{site}</span>{/if}
+			{#if site}<span class="host mono">{site}</span>{/if}
+			{#if !why && post.text}<span class="gist">{snippet(post.text, 220)}</span>{/if}
 			<span class="meta">
 				{#if why}
 					<span class="small muted">{timeAgo(post.last, clock.now)}</span>
@@ -250,6 +254,23 @@
 			</span>
 		</a>
 	</div>
+{/snippet}
+
+<!-- A post not yet read: its votes, a title, its site, who posted it and its pills. -->
+{#snippet bone(w: number)}
+	<li class="card">
+		<div class="entry">
+			<i class="bone" data-shape="block" style:--bone-w="48px" style:--bone-h="76px"></i>
+			<span class="body">
+				<span class="t"><i class="bone" style:--bone-w="{w}%"></i></span>
+				<i class="bone" style:--bone-w="7em"></i>
+				<span class="meta">
+					<i class="bone" style:--bone-w="10em"></i>
+					<i class="bone" data-shape="block" style:--bone-w="6em" style:--bone-h="22px"></i>
+				</span>
+			</span>
+		</div>
+	</li>
 {/snippet}
 
 {#snippet shared(post: Post)}
@@ -270,25 +291,22 @@
 <RoomShell {room} title={open ? (veil ? 'A hidden post' : open.title) : room.name}>
 	{#snippet bones()}
 		<div class="redthat">
-			<ul class="list">
-				{#each [58, 72, 44, 66] as w (w)}
-					<li class="card">
-						<div class="entry">
-							<span class="votes-gap">
-								<i class="bone" data-shape="block" style:--bone-w="24px"></i>
-							</span>
-							<span class="body">
-								<span class="t"><i class="bone" style:--bone-w="{w}%"></i></span>
-								<span class="meta">
-									<i class="bone" style:--bone-w="10em"></i>
-									<i class="bone" data-shape="block" style:--bone-w="6em" style:--bone-h="22px"></i>
-								</span>
-							</span>
-						</div>
-					</li>
-				{/each}
-			</ul>
-			{@render composeBones()}
+			<div>
+				<!-- On a phone the order is on the dock, which waits for the room. -->
+				{#if !display.phone}
+					<div class="sort">
+						{#each SORTS as sort (sort.id)}
+							<i class="bone" data-shape="block" style:--bone-w="3.4em" style:--bone-h="32px"></i>
+						{/each}
+					</div>
+				{/if}
+				<ul class="list">
+					{#each [58, 72, 44, 66] as w (w)}
+						{@render bone(w)}
+					{/each}
+				</ul>
+			</div>
+			{@render composeBones(3)}
 		</div>
 	{/snippet}
 
@@ -305,17 +323,7 @@
 		<div class="redthat">
 			<ul class="list" aria-busy="true" aria-label="Opening the community">
 				{#each [58, 72, 44] as w (w)}
-					<li class="card">
-						<div class="entry">
-							<span class="votes-gap">
-								<i class="bone" data-shape="block" style:--bone-w="24px"></i>
-							</span>
-							<span class="body">
-								<span class="t"><i class="bone" style:--bone-w="{w}%"></i></span>
-								<span class="meta"><i class="bone" style:--bone-w="10em"></i></span>
-							</span>
-						</div>
-					</li>
+					{@render bone(w)}
 				{/each}
 			</ul>
 		</div>
@@ -527,42 +535,48 @@
 		</div>
 	{:else}
 		<div class="redthat">
-			<div class="lists">
-				<p class="small muted lede">
-					Only {groupName}’s members can see what’s posted here. It’s on
-					<a href={REDTHAT.page} rel="noopener">redth.at</a> too, for members signed in there.
-				</p>
-
-				<div class="bar">
-					<div class="sorts" role="group" aria-label="Order the posts">
-						{#each SORTS as sort (sort.id)}
+			<section aria-label="Posts">
+				<div class="tools">
+					<!-- On a phone the order goes to the dock, with the button that posts. -->
+					<DockTools label="redthat tools">
+						<div class="sort switch" role="group" aria-label="Order the posts" {@attach thumb}>
+							{#each SORTS as sort (sort.id)}
+								<button
+									class="btn"
+									data-size="small"
+									type="button"
+									aria-pressed={ui.sort === sort.id}
+									onclick={() => (ui.sort = sort.id)}
+								>
+									{sort.name}
+								</button>
+							{/each}
+						</div>
+						{#if display.phone}
 							<button
-								class="btn"
+								class="btn add"
 								data-size="small"
-								data-kind={ui.sort === sort.id ? 'primary' : 'quiet'}
+								data-kind="primary"
 								type="button"
-								aria-pressed={ui.sort === sort.id}
-								onclick={() => (ui.sort = sort.id)}
+								onclick={() => compose?.open()}
 							>
-								{sort.name}
+								<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+									<path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8" />
+								</svg>
+								<span>Post <span class="more">something</span></span>
 							</button>
-						{/each}
-					</div>
+						{/if}
+					</DockTools>
 					{#if topics.length}
-						<div class="topics" role="group" aria-label="Topics">
-							<button
-								class="pill"
-								type="button"
-								aria-pressed={topic === null}
-								onclick={() => (ui.topic = null)}
-							>
-								Every topic
-							</button>
+						<!-- Only the posts under one topic; pressing it again shows every post, as the directory's filters do. -->
+						<div class="topics" role="group" aria-label="Only the posts under a topic">
 							{#each topics as name (name)}
 								<button
-									class="pill"
+									class="btn"
+									data-size="small"
 									type="button"
 									aria-pressed={topic === name}
+									title={topic === name ? 'Show every topic' : `Only posts under ${name}`}
 									onclick={() => (ui.topic = topic === name ? null : name)}
 								>
 									{name}
@@ -572,29 +586,32 @@
 					{/if}
 				</div>
 
-				<section aria-label="Posts">
-					{#if listed.length}
-						<ul class="list">
-							{#each listed as post, i (post.id)}
-								<li class="card" animate:moved={{ i }} in:fresh={{ parted: true }}>
-									{@render entry(post)}
-								</li>
-							{/each}
-						</ul>
-					{:else}
-						<p class="card empty">
-							{topic
-								? `Nothing’s been posted under ${topic} yet.`
-								: 'Nothing’s been posted yet. Share a link, a picture or a thought for the others to vote on and talk over.'}
-						</p>
-					{/if}
-				</section>
-			</div>
+				{#if listed.length}
+					<ul class="list">
+						{#each listed as post, i (post.id)}
+							<li class="card" animate:moved={{ i }} in:fresh={{ parted: true }}>
+								{@render entry(post)}
+							</li>
+						{/each}
+					</ul>
+				{:else}
+					<p class="card empty">
+						{topic
+							? `Nothing’s been posted under ${topic} yet.`
+							: 'Nothing’s been posted yet. Share a link, a picture or a thought for the others to vote on and talk over.'}
+					</p>
+				{/if}
+
+				<p class="small elsewhere">
+					<a href={REDTHAT.page} rel="noopener">The community on redth.at</a>
+				</p>
+			</section>
 
 			<Compose
 				bind:this={compose}
 				title="Post something"
 				action="Post"
+				button={false}
 				note="Only {groupName}’s members will see it, here and on redth.at."
 			>
 				{#if space}
@@ -615,38 +632,26 @@
 		align-items: start;
 	}
 
-	.lists {
-		display: grid;
-		gap: 12px;
+	/* The order, and the topics when the group has set some out, a cell above the list as in the Lab. */
+	.tools {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: start;
+		column-gap: 16px;
 	}
 
-	.lede {
-		margin: 0;
+	.sort {
+		display: flex;
+		gap: 4px;
+		height: var(--cell);
+		align-items: start;
 	}
 
-	.bar {
-		display: grid;
-		gap: 8px;
-	}
-
-	.sorts,
 	.topics {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 6px;
-	}
-
-	.topics .pill {
-		font: inherit;
-		font-size: 0.84rem;
-		cursor: pointer;
-		background: none;
-	}
-
-	.topics .pill[aria-pressed='true'] {
-		color: var(--on-room);
-		background: var(--room);
-		border-color: var(--room);
+		gap: 4px;
+		padding-bottom: 8px;
 	}
 
 	.list {
@@ -658,25 +663,22 @@
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr);
 		align-items: start;
-		gap: 4px;
-		padding: 10px 14px 10px 8px;
+		gap: 16px;
+		padding: 14px 18px 14px 14px;
 	}
 
+	/* A hidden post's stub keeps the place its votes would take. */
 	.votes-gap {
-		display: grid;
-		justify-items: center;
-		width: 36px;
-		padding-top: 4px;
+		width: 48px;
 	}
 
 	.entry a,
 	.entry .body {
 		display: grid;
-		gap: 6px;
-		padding: 4px 4px 4px 6px;
+		gap: 4px;
+		justify-items: start;
 		color: inherit;
 		text-decoration: none;
-		border-radius: var(--radius-control);
 	}
 
 	.list .card:has(a:hover) {
@@ -684,10 +686,16 @@
 	}
 
 	.t {
-		font-size: 1.1rem;
+		font-size: 1.14rem;
 		font-weight: 700;
 		line-height: 1.25;
+		color: var(--text-primary);
 		overflow-wrap: anywhere;
+	}
+
+	/* A title not yet read still takes the line a title does. */
+	span.t {
+		width: 100%;
 	}
 
 	.t[data-veiled] {
@@ -696,17 +704,28 @@
 		color: var(--text-tertiary);
 	}
 
-	.site {
-		margin-top: -4px;
+	.host {
+		color: var(--text-tertiary);
 		overflow-wrap: anywhere;
+	}
+
+	/* The start of what a post says, as the Lab shows what an experiment is. */
+	.gist {
+		display: -webkit-box;
+		color: var(--text-secondary);
+		overflow: hidden;
+		overflow-wrap: anywhere;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
 	}
 
 	.meta {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		justify-content: space-between;
 		gap: 6px 12px;
+		margin-top: 4px;
 	}
 
 	.pills {
@@ -722,6 +741,10 @@
 
 	.empty {
 		padding: 14px 18px;
+	}
+
+	.elsewhere {
+		margin: 12px 0 0;
 	}
 
 	.say {
@@ -788,7 +811,7 @@
 	.post {
 		display: grid;
 		gap: 12px;
-		padding: 18px 20px 18px 12px;
+		padding: 18px 20px 18px 14px;
 	}
 
 	.post[data-first] {
@@ -804,7 +827,7 @@
 	.top {
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr);
-		gap: 8px;
+		gap: 16px;
 	}
 
 	.head {
@@ -829,9 +852,9 @@
 		margin-left: auto;
 	}
 
-	/* What the post shares, and its words, line up with its title. */
+	/* What the post shares, and its words, line up with its title: past the votes (48px) and the gap. */
 	.post > :global(:not(.top)) {
-		margin-left: 44px;
+		margin-left: 64px;
 	}
 
 	.shared {
@@ -938,17 +961,40 @@
 		.redthat {
 			grid-template-columns: minmax(0, 1fr);
 			gap: 16px;
-			/* Room for the button that posts, so it never sits on the last post. */
-			padding-bottom: 56px;
 		}
 
 		.redthat[data-view='post'] {
 			gap: 24px;
-			padding-bottom: 0;
+		}
+
+		/* On the dock: the order at one end, the button that posts at the other. */
+		.sort {
+			height: auto;
+		}
+
+		.add {
+			margin-left: auto;
+		}
+
+		.add span {
+			white-space: nowrap;
+		}
+
+		.topics {
+			padding-bottom: 12px;
+		}
+
+		.entry {
+			gap: 12px;
+			padding: 12px 14px 12px 12px;
 		}
 
 		.post {
-			padding: 16px 16px 16px 8px;
+			padding: 14px 14px 16px 12px;
+		}
+
+		.top {
+			gap: 12px;
 		}
 
 		.post > :global(:not(.top)) {
@@ -957,6 +1003,13 @@
 
 		.post h2 {
 			font-size: 1.3rem;
+		}
+	}
+
+	/* The narrowest phones have room for the one word. */
+	@media (max-width: 359px) {
+		.more {
+			display: none;
 		}
 	}
 </style>

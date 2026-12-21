@@ -1,10 +1,15 @@
 <script lang="ts">
+	import { EASE, play, TRAVEL } from '#lib/ui/motion.ts';
+	import Roll from '#lib/ui/Roll.svelte';
 	import type { Direction, Tally } from './community.ts';
 
 	/**
-	 * Voting on a post or comment: up, the score, down. Pressing the way
-	 * you already voted takes the vote back. The vote shows the moment it is
-	 * pressed, and goes back to what was saved if it doesn't save.
+	 * Voting on a post or comment: up, the score, down, in one box, so the
+	 * score has its own place between the two arrows and isn't taken for a
+	 * third button. Pressing the way you already voted takes the vote back.
+	 * The vote shows the moment it is pressed, and goes back to what was
+	 * saved if it doesn't save. Giving a vote makes its arrow hop, the way
+	 * the Lab's upvote does; taking one back is quiet.
 	 */
 	let {
 		tally,
@@ -30,9 +35,20 @@
 	const mine = $derived(want === undefined ? tally.mine : want);
 	const score = $derived(tally.score - worth(tally.mine) + worth(mine));
 
-	async function press(direction: Direction) {
+	async function press(button: HTMLButtonElement, direction: Direction) {
 		if (want !== undefined || disabled) return;
 		want = mine === direction ? null : direction;
+		if (want) {
+			const hop = direction === 'up' ? '0 -4px' : '0 4px';
+			play(
+				button.querySelector('svg'),
+				[{ translate: '0 0' }, { translate: hop }, { translate: '0 0' }],
+				{
+					duration: TRAVEL,
+					easing: EASE.soft
+				}
+			);
+		}
 		try {
 			await vote(want);
 		} finally {
@@ -48,15 +64,15 @@
 		aria-pressed={mine === 'up'}
 		disabled={disabled || want !== undefined}
 		title={mine === 'up' ? 'Take your vote back' : 'Vote up'}
-		onclick={() => press('up')}
+		onclick={(event) => press(event.currentTarget, 'up')}
 	>
 		<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-			<path d="M8 3 2.5 9.5h3.5V13h4V9.5h3.5Z" fill="currentColor" />
+			<path d="M8 3.5 13 10H3z" fill="currentColor" />
 		</svg>
 		<span class="sr-only">Vote {what} up</span>
 	</button>
 	<span class="score mono" title="{tally.up} up, {tally.down} down">
-		{score}<span class="sr-only"> points</span>
+		<Roll value={score} /><span class="sr-only"> points</span>
 	</span>
 	<button
 		class="down"
@@ -64,45 +80,57 @@
 		aria-pressed={mine === 'down'}
 		disabled={disabled || want !== undefined}
 		title={mine === 'down' ? 'Take your vote back' : 'Vote down'}
-		onclick={() => press('down')}
+		onclick={(event) => press(event.currentTarget, 'down')}
 	>
 		<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-			<path d="M8 13 2.5 6.5h3.5V3h4v3.5h3.5Z" fill="currentColor" />
+			<path d="M8 12.5 3 6h10z" fill="currentColor" />
 		</svg>
 		<span class="sr-only">Vote {what} down</span>
 	</button>
 </div>
 
 <style>
+	/* One box, drawn as the Lab's upvote is, with the arrows inside it and the score between them. */
 	.votes {
 		display: inline-grid;
 		justify-items: center;
 		align-content: start;
-		gap: 2px;
-		min-width: 36px;
+		width: 48px;
+		padding: 3px;
+		background: var(--bg-secondary);
+		border: var(--edge) solid var(--border-medium);
+		border-radius: var(--radius-control);
+		transition: border-color var(--motion-quick) var(--ease-soft);
 	}
 
+	/* For a comment: one row, as tall as the small buttons beside it. */
 	.votes[data-row] {
 		display: inline-flex;
 		align-items: center;
-		gap: 2px;
-		min-width: 0;
+		width: auto;
+		height: 32px;
+		padding: 0 2px;
 	}
 
 	button {
 		display: inline-grid;
 		place-items: center;
-		width: 32px;
-		height: 28px;
+		width: 100%;
+		height: 24px;
 		padding: 0;
 		color: var(--text-tertiary);
 		cursor: pointer;
 		background: none;
 		border: 0;
-		border-radius: var(--radius-control);
+		border-radius: calc(var(--radius-control) - 1px);
 		transition:
 			color var(--motion-quick) var(--ease-soft),
 			background var(--motion-quick) var(--ease-soft);
+	}
+
+	.votes[data-row] button {
+		width: 28px;
+		height: 26px;
 	}
 
 	button:disabled {
@@ -110,32 +138,73 @@
 	}
 
 	@media (hover: hover) {
+		.votes:not([data-mine]):has(button:not(:disabled):hover) {
+			border-color: var(--border-strong);
+		}
+
 		button:not(:disabled):hover {
 			color: var(--text-primary);
-			background: var(--bg-secondary);
+			background: var(--bg-tertiary);
 		}
 	}
 
-	/* The way you voted wears the room's colour; down is drawn in the plain ink, not as a warning. */
-	.up[aria-pressed='true'] {
-		color: var(--on-room);
-		background: var(--room);
-	}
-
-	.down[aria-pressed='true'] {
-		color: var(--bg-primary);
-		background: var(--text-secondary);
-	}
-
 	.score {
+		display: block;
 		min-width: 2ch;
-		font-size: 0.9rem;
-		font-weight: 700;
+		padding: 1px 0;
+		font-size: 0.86rem;
+		font-weight: 600;
+		line-height: 1.2;
+		color: var(--text-secondary);
 		text-align: center;
 		font-variant-numeric: tabular-nums;
 	}
 
-	.votes[data-mine='up'] .score {
+	.votes[data-row] .score {
+		padding: 0 4px;
+	}
+
+	/*
+	 * The way you voted: up wears the room's colour, as the Lab's upvote does;
+	 * down is the plain ink, not a warning. The box's edge follows.
+	 */
+	.votes[data-mine='up'] {
+		border-color: var(--room);
+	}
+
+	.up[aria-pressed='true'],
+	.up[aria-pressed='true']:hover {
+		color: var(--on-room);
+		background: var(--room);
+	}
+
+	.votes[data-mine='down'] {
+		border-color: var(--border-strong);
+	}
+
+	.down[aria-pressed='true'],
+	.down[aria-pressed='true']:hover {
+		color: var(--bg-primary);
+		background: var(--text-secondary);
+	}
+
+	.votes[data-mine] .score {
 		color: var(--text-primary);
+	}
+
+	/* A finger needs more to press than a pointer does. */
+	@media (max-width: 760px) {
+		button {
+			height: 28px;
+		}
+
+		.votes[data-row] {
+			height: 36px;
+		}
+
+		.votes[data-row] button {
+			width: 32px;
+			height: 30px;
+		}
 	}
 </style>
