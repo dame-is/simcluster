@@ -21,12 +21,17 @@
  *   mute (`app.bsky.graph.getListMutes`). Both are about the member alone.
  *   That happens only while they want people they mute hidden and have
  *   allowed it (MUTE_SCOPES).
+ * - A list blocks or mutes nobody its subscriber follows (hidden.ts), so
+ *   follows are read too, as blocks are, from each account's own server:
+ *   all of the member's, and someone else's only when one of their lists
+ *   has the member on it, until the member is found among them.
  *
  * Every three minutes, while the page is looked at, the first page of each
- * account's blocks is read again, which is where Bluesky's servers list the
- * newest, and whom the member mutes. Every twenty, all of it is, and who is
- * on each list: that is how an unblock is heard of. A block made here, from
- * someone's page in the Directory, holds at once.
+ * account's blocks (and of those follows) is read again, which is where
+ * Bluesky's servers list the newest, and whom the member mutes. Every
+ * twenty, all of it is, and who is on each list: that is how an unblock,
+ * or an unfollow, is heard of. A block or follow made here, from someone's
+ * page in the Directory, holds at once.
  *
  * Until it is known whether someone blocks the member, or is blocked by
  * them, what they wrote is hidden: a moment's wait is better than showing,
@@ -47,6 +52,7 @@ import { relations } from '#lib/relations/relations.svelte.ts';
 import { settings } from '#lib/settings/settings.svelte.ts';
 import {
 	blockPage,
+	followPage,
 	sightOf,
 	listBlockPage,
 	MAX_PAGES,
@@ -88,8 +94,12 @@ const SETTLE_MS = 1500;
  */
 export type MuteStatus = 'off' | 'reading' | 'read' | 'error';
 
-/** One account's blocks, as far as they concern the member: a block of them, and the lists they block with. */
-type Theirs = { direct: boolean; lists: readonly string[] };
+/**
+ * One account's blocks, as far as they concern the member: a block of them,
+ * the lists they block with, and whether they follow the member, which is
+ * read only once one of those lists has the member on it (undefined until).
+ */
+type Theirs = { direct: boolean; lists: readonly string[]; followsMe?: boolean };
 
 const unique = (list: readonly string[]) => [...new Set(list)];
 
@@ -115,6 +125,8 @@ class Hidden {
 	#mineFailed = $state(false);
 	/** Lists the member blocks everyone on. */
 	#myLists = $state.raw<readonly string[]>([]);
+	/** Accounts the member follows; null until read, with their blocks. */
+	#follows = $state.raw<ReadonlySet<string> | null>(null);
 	/** Each account's blocks, or 'failed' when their server couldn't be read at all. */
 	#theirs = new SvelteMap<string, Theirs | 'failed'>();
 	/** Who is on each list read. */
@@ -170,22 +182,40 @@ class Hidden {
 		this.#timer ??= setInterval(() => this.#tick(), TICK_MS);
 	}
 
-	/** How the member stands with an account, as far as has been read. */
+	/** Whether someone is on any of these lists, as far as has been read. */
+	#on(lists: readonly string[], who: string): boolean {
+		return lists.some((list) => this.#members.get(list)?.has(who));
+	}
+
+	/** Whether the member's own blocks and follows have been read, or couldn't be. */
+	get #mineRead(): boolean {
+		return this.#mine !== null || this.#mineFailed;
+	}
+
+	/**
+	 * How the member stands with an account, as far as has been read. A list
+	 * counts only against someone its subscriber doesn't follow (hidden.ts).
+	 */
 	#standing(did: string): Standing {
 		const me = this.#for;
-		const on = (lists: readonly string[], who: string) =>
-			lists.some((list) => this.#members.get(list)?.has(who));
 		const theirs = this.#theirs.get(did);
+		const follows = relations.followedHere(did) ?? !!this.#follows?.has(did);
+		const listed = (lists: readonly string[]) => !follows && this.#on(lists, did);
 		return {
-			blocking: (relations.blockedHere(did) ?? !!this.#mine?.has(did)) || on(this.#myLists, did),
-			blockedBy: !!me && !!theirs && theirs !== 'failed' && (theirs.direct || on(theirs.lists, me)),
-			muted: this.#muted.has(did) || on(this.#muteLists, did)
+			blocking: (relations.blockedHere(did) ?? !!this.#mine?.has(did)) || listed(this.#myLists),
+			blockedBy:
+				!!me &&
+				!!theirs &&
+				theirs !== 'failed' &&
+				(theirs.direct || (!theirs.followsMe && this.#on(theirs.lists, me))),
+			// A mute list waits for the member's follows, so nobody they follow is muted for a moment.
+			muted: this.#muted.has(did) || (this.#mineRead && listed(this.#muteLists))
 		};
 	}
 
 	/** Whether it is known yet whether there is a block between the member and this account. */
 	#known(did: string): boolean {
-		return (this.#mine !== null || this.#mineFailed) && this.#theirs.has(did);
+		return this.#mineRead && this.#theirs.has(did);
 	}
 
 	/**
@@ -256,6 +286,7 @@ class Hidden {
 		this.#mine = null;
 		this.#mineFailed = false;
 		this.#myLists = [];
+		this.#follows = null;
 		this.#theirs.clear();
 		this.#members.clear();
 		this.#complete.clear();
@@ -363,9 +394,9 @@ class Hidden {
 	}
 
 	/**
-	 * The member's own blocks, from their own server. `full`: every page,
-	 * which also hears of an unblock; otherwise the first, which adds new
-	 * blocks to what was read.
+	 * The member's own blocks, and whom they follow, from their own server.
+	 * `full`: every page, which also hears of an unblock or unfollow;
+	 * otherwise the first, which adds new ones to what was read.
 	 */
 	async #readMine(full: boolean, gen: number) {
 		const me = this.#for;
@@ -377,7 +408,9 @@ class Hidden {
 			if (!pds) throw new Error('No server found');
 			const blocks = await readAll(records(pds, me, GRAPH.block), blockPage, undefined, max);
 			const lists = await readAll(records(pds, me, LIST_BLOCK), listBlockPage, undefined, max);
+			const follows = await readAll(records(pds, me, GRAPH.follow), followPage, undefined, max);
 			if (gen !== this.#gen) return;
+			this.#follows = new Set(quick ? [...(this.#follows ?? []), ...follows] : follows);
 			this.#mine = new Set(quick ? [...this.#mine!, ...blocks] : blocks);
 			this.#myLists = unique(quick ? [...this.#myLists, ...lists] : lists);
 			this.#mineFailed = false;
@@ -392,7 +425,8 @@ class Hidden {
 	/**
 	 * Whether someone blocks the member, from their own server: directly, or
 	 * with a list the member is on, which is read before the answer is given,
-	 * so they aren't shown in between.
+	 * so they aren't shown in between. So is whether they follow the member,
+	 * when a list of theirs has the member on it, since then it doesn't count.
 	 */
 	async #readTheirs(did: string, full: boolean, gen: number) {
 		const me = this.#for;
@@ -414,10 +448,23 @@ class Hidden {
 			const kept = quick ? (before as Theirs) : null;
 			const next: Theirs = {
 				direct: blocks.includes(me) || !!kept?.direct,
-				lists: unique([...(kept?.lists ?? []), ...lists])
+				lists: unique([...(kept?.lists ?? []), ...lists]),
+				followsMe: kept?.followsMe
 			};
 			await Promise.all(next.lists.map((list) => this.#list(list, gen)));
 			if (gen !== this.#gen) return;
+			if (this.#on(next.lists, me)) {
+				// Once known, a quick read looks only for a new follow, among their newest.
+				const looked = quick && next.followsMe !== undefined;
+				const follows = await readAll(
+					records(pds, did, GRAPH.follow),
+					followPage,
+					(found) => found.includes(me),
+					looked ? 1 : MAX_PAGES
+				);
+				if (gen !== this.#gen) return;
+				next.followsMe = follows.includes(me) || (looked && !!next.followsMe);
+			}
 			this.#theirs.set(did, next);
 		} catch (e) {
 			if (gen !== this.#gen) return;

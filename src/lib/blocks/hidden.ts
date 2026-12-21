@@ -9,6 +9,11 @@
  * one way only, and only if the member chooses: someone they mute is hidden
  * from them and isn't told, and still sees them.
  *
+ * A moderation list doesn't block or mute anyone its subscriber follows,
+ * as on Bluesky since @atproto/bsky's pull request #6080. Only the
+ * subscriber's own follow counts: someone on the list following them back
+ * changes nothing. A block or mute made directly holds whoever follows whom.
+ *
  * Where conversation would otherwise look broken (the chat, the forum,
  * polls) what they wrote stays as a stub. A block's stub reads the same
  * either way, so it never says who blocked whom.
@@ -25,11 +30,11 @@ export type Why = 'blocking' | 'blockedBy' | 'muted';
 
 /** How the member stands with one account, as far as their copy of the site has read. */
 export type Standing = {
-	/** The member blocks them, directly or with a moderation list they subscribe to. */
+	/** The member blocks them: directly, or with a moderation list, unless the member follows them. */
 	blocking?: boolean;
-	/** They block the member, directly or with a moderation list they subscribe to. */
+	/** They block the member: directly, or with a moderation list, unless they follow the member. */
 	blockedBy?: boolean;
-	/** The member mutes them, directly or with a mute list. */
+	/** The member mutes them: directly, or with a mute list, unless the member follows them. */
 	muted?: boolean;
 };
 
@@ -94,15 +99,21 @@ function page(answer: unknown, key: string, pick: (item: unknown) => string | nu
 	return { found, cursor, count: items.length };
 }
 
-/**
- * A page of someone's block records (`com.atproto.repo.listRecords`,
- * `app.bsky.graph.block`): the accounts they block.
- */
-export const blockPage = (answer: unknown): Page =>
+/** A page of records whose subject is an account: whom they name. */
+const subjectPage = (answer: unknown): Page =>
 	page(answer, 'records', (record) => {
 		const subject = obj(obj(record)?.value)?.subject;
 		return isDid(subject) ? subject : null;
 	});
+
+/**
+ * A page of someone's block records (`com.atproto.repo.listRecords`,
+ * `app.bsky.graph.block`): the accounts they block.
+ */
+export const blockPage = subjectPage;
+
+/** A page of someone's follow records (`app.bsky.graph.follow`): the accounts they follow. */
+export const followPage = subjectPage;
 
 /**
  * A page of someone's list blocks (`app.bsky.graph.listblock` records): the
