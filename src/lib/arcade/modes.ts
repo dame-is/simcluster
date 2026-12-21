@@ -16,10 +16,8 @@ export type Mode = {
 	name: string;
 	/** How long a run lasts, in seconds. Null for one that lasts until all of it is typed. */
 	seconds: number | null;
-	/** What to do, for before a run. */
+	/** What to do, in a few words, for before a run. The rest is found out by playing. */
 	how: string;
-	/** How it is scored, for under the pad. */
-	rule: string;
 	/** A score, in the mode's own words. */
 	show: (value: number) => string;
 };
@@ -31,29 +29,25 @@ export const MODES: Record<TypingMode, Mode> = {
 	sentences: {
 		name: 'Sentences',
 		seconds: 60,
-		how: 'A minute of sentences from old books, with their capitals and commas.',
-		rule: 'A space enters a word, and a word entered wrong counts for nothing: there is no going back to it. Your score is words a minute, counting five characters as a word.',
+		how: 'A minute of sentences from old books.',
 		show: wpm
 	},
 	words: {
 		name: 'Words',
 		seconds: 30,
-		how: 'Thirty seconds of common words, all in small letters. The easiest one on a phone.',
-		rule: 'A space enters a word, and a word entered wrong counts for nothing: there is no going back to it. Your score is words a minute, counting five characters as a word.',
+		how: 'Thirty seconds of common words.',
 		show: wpm
 	},
 	passage: {
 		name: 'Passage',
 		seconds: null,
-		how: 'A few lines from an old book, typed to the end as fast as you can. Put a mistake right before you go on to the next word.',
-		rule: 'A space only enters a word that is right. Your score is words a minute over the whole passage, counting five characters as a word, so mistakes cost the time it takes to mend them.',
+		how: 'A few lines from an old book, start to finish. Fix mistakes as you go.',
 		show: wpm
 	},
 	flawless: {
 		name: 'No mistakes',
 		seconds: 60,
-		how: 'Sentences again, for a minute at most, but the first wrong letter ends it.',
-		rule: 'Your score is how many words you type before the first mistake or the end of the minute, counting five characters as a word. The word you slip on doesn’t count.',
+		how: 'One wrong letter ends it.',
 		show: (value) => `${Math.round(value)} ${Math.round(value) === 1 ? 'word' : 'words'}`
 	}
 };

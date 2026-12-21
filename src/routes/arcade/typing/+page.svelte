@@ -2,7 +2,7 @@
 	import { bestFor, GAMES } from '#lib/arcade/board.ts';
 	import GameSide, { bones as sideBones } from '#lib/arcade/GameSide.svelte';
 	import { MODES } from '#lib/arcade/modes.ts';
-	import { BOOKS, pickPassage, pickSentences, type Book } from '#lib/arcade/texts.ts';
+	import { pickPassage, pickSentences, type Book } from '#lib/arcade/texts.ts';
 	import { picked } from '#lib/arcade/typing.svelte.ts';
 	import {
 		astray,
@@ -293,10 +293,6 @@
 						<li class="mono"><i class="bone" style:--bone-w="60%"></i></li>
 					{/each}
 				</ol>
-				<p class="small">
-					<i class="bone"></i>
-					<i class="bone" style:--bone-w="46%"></i>
-				</p>
 			</section>
 			<aside>
 				{@render sideBones()}
@@ -330,7 +326,6 @@
 					<div class="say">
 						<strong>{mode.name}</strong>
 						<span>{mode.how}</span>
-						<span class="small">The clock starts with your first letter.</span>
 						<button class="btn" data-kind="primary" type="button" onclick={ready} {@attach focus}>
 							Start
 						</button>
@@ -458,21 +453,6 @@
 					</li>
 				{/each}
 			</ol>
-
-			<p class="small muted">
-				{mode.rule} Higher is better. Every run that scores is saved, so go again as often as you like.
-			</p>
-			<p class="small muted">
-				Each way of playing has a board of its own. On the Arcade’s front page and in its standings
-				Typing speed is one game, and your best from any of them counts.
-				{#if picked.mode === 'sentences' || picked.mode === 'flawless'}
-					The sentences are from {#each BOOKS as book, i (book.title)}{i === 0
-							? ''
-							: i === BOOKS.length - 1
-								? ' and '
-								: ', '}<cite>{book.title}</cite>{/each}.
-				{/if}
-			</p>
 		</section>
 
 		<aside>
