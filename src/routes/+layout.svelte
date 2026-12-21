@@ -23,6 +23,7 @@
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { rainshare } from '#lib/rainshare/rainshare.svelte.ts';
+	import { redthat } from '#lib/redthat/redthat.svelte.ts';
 	import { looked } from '#lib/news/looked.svelte.ts';
 	import { lookedUpTo } from '#lib/news/news.ts';
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
@@ -115,20 +116,26 @@
 	});
 
 	// For a member, the blocks either way between them and everyone who has
-	// written in the rooms are read, and whom they mute, if they want people
-	// they mute hidden and have let the site see that (src/lib/blocks).
+	// written in the rooms (and in the redthat community, once it's open) are
+	// read, and whom they mute, if they want people they mute hidden and have
+	// let the site see that (src/lib/blocks).
 	$effect(() => {
 		const session = group.isMember ? account.session : null;
-		const writers = store.shared?.writers ?? [];
+		const rooms = store.shared?.writers ?? [];
+		const community = redthat.space?.writers ?? [];
+		const writers = community.length ? [...new Set([...rooms, ...community])] : rooms;
 		const mutes = settings.mutes === 'hide' && account.readingMutes !== 'no';
 		untrack(() => hidden.keep(session, writers, mutes));
 	});
 
-	// The Rainshare board, opened in its room, is shut again on signing out.
+	// The Rainshare board and the redthat community, opened in their rooms, are shut again on signing out.
 	$effect(() => {
 		const session = account.session;
 		const member = group.isMember;
-		untrack(() => rainshare.keep(session, member));
+		untrack(() => {
+			rainshare.keep(session, member);
+			redthat.keep(session, member);
+		});
 	});
 
 	// The shared rooms hear where this tab is, and look for news more often wherever a channel
@@ -226,10 +233,12 @@
 			});
 	});
 
-	// Back from signing in as the group to hide, pin or unpin something in the rooms: it is done once they are open.
+	// Back from signing in as the group to hide, pin or unpin something in the rooms (or hide
+	// something in the redthat community): it is done once they are open.
 	$effect(() => {
 		void account.groupSession;
 		void store.shared?.status;
+		void redthat.space?.status;
 		untrack(() => moderation.finishAsGroup());
 	});
 

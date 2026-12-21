@@ -98,7 +98,9 @@
 		if (!action) return;
 		if (action.path) {
 			shutTools();
-			void goto(resolve(action.path));
+			// Every path in the list is a page (./actions.ts), but there are more of them than
+			// TypeScript will check against resolve's routes one by one, so it is told one.
+			void goto(resolve(action.path as '/'));
 			return;
 		}
 		switch (id) {

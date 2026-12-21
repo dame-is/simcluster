@@ -86,6 +86,7 @@ export function pageFor(pathname: string): { path: string; name: string } | unde
 const INSIDE: Partial<Record<Room['id'], string>> = {
 	feed: 'The feed',
 	forum: 'All threads',
+	redthat: 'Every post',
 	polls: 'All polls',
 	arcade: 'All games',
 	directory: 'Everyone',
@@ -141,6 +142,7 @@ export function placeFor(
 	const deeper =
 		parts.length > 1 ||
 		(room.id === 'forum' && query.has('thread')) ||
+		(room.id === 'redthat' && query.has('post')) ||
 		(room.id === 'feed' && query.has('post')) ||
 		(room.id === 'polls' && query.has('poll')) ||
 		(room.id === 'rainshare' && query.has('ask')) ||

@@ -263,14 +263,15 @@ export function screen(db: Db, sight: (did: string) => Sight): Db {
 }
 
 /** What a stub stands in for. */
-export type Stubbed = 'message' | 'thread' | 'reply' | 'poll' | 'comment';
+export type Stubbed = 'message' | 'thread' | 'reply' | 'poll' | 'comment' | 'post';
 
 const PLURAL: Record<Stubbed, string> = {
 	message: 'messages',
 	thread: 'threads',
 	reply: 'replies',
 	poll: 'polls',
-	comment: 'comments'
+	comment: 'comments',
+	post: 'posts'
 };
 
 /**
