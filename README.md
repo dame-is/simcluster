@@ -161,6 +161,8 @@ src/
                         locked view, discs, the trail of places that going back follows,
                         and what shows while something is on its way
     theme.svelte.ts     light or dark, and which palette
+    palettes/           the palette recipe, shared by the script that writes the palettes and the browser,
+                        and the checks a member's own palette is held to (not used by any page yet)
 lexicons/               the shared rooms' record types, as lexicon JSON
 consumer/               a program for a server: everything the cluster's accounts do, from Jetstream
                         into Supabase, for the Map's replay and a dashboard (consumer/README.md)
@@ -233,6 +235,8 @@ There are seven palettes, each tuned for light and for dark: riso (the default: 
 A palette is a tint for the paper and four inks. The rooms, people's discs and the Map's communities all take their colour from those four, and components use the tokens and nothing else, so a page never shows a colour from outside its palette.
 
 The palettes are written down in `scripts/build-palettes.mjs` as hues, chroma, and the contrast each ink must have with the paper. `npm run palettes` works the colours out in OKLCH and writes `src/palettes.css`. Don't edit that file by hand. `src/lib/palettes.test.ts` fails if the file is not what the script writes, or if text, a room's name or what is written on an ink falls below 4.5:1 (7:1 for text in high contrast), or an ink below 3:1 against the paper.
+
+How the colours are worked out is in `src/lib/palettes/recipe.js`, which the script imports and the browser can run too, so that a palette a member makes for themselves can be worked out the same way. `src/lib/palettes/custom.ts` holds such a palette to the same floors. The recipe keeps any hue, chroma and paper tint readable, but not every ink strength: on light paper an ink about 3.9:1 to 4.15:1 from the paper is too dark for near-black writing and too light for white, and on dark paper inks under about 4.5:1 can leave a room's name too faint on its tile. So `steady` moves an ink that falls short a little further from the paper until it reads. `src/lib/palettes/custom.test.ts` tries it on 150 random palettes. No page lets members make a palette yet.
 
 Sizes, fonts and a note on what each token is for are in `src/app.css`.
 
