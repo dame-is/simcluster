@@ -3,6 +3,7 @@
  */
 
 import { l } from '@atproto/lex-schema';
+import * as SimclusterPresence from './presence.defs.ts';
 
 const $nsid = 'net.simcluster.preferences';
 
@@ -23,6 +24,11 @@ type Main = {
 	 * With presence hidden, when it stops being hidden: after this the site shows where the person is again. Missing while hidden: hidden until they choose otherwise. Ignored while presence is shown.
 	 */
 	presenceUntil?: l.DatetimeString;
+
+	/**
+	 * The status this person has set, kept here so every device they sign in on shows the same one. The site copies it into their presence record while they are around. Missing: no status.
+	 */
+	status?: SimclusterPresence.Status;
 
 	/**
 	 * Light, dark, or whichever the device is showing.
@@ -61,6 +67,9 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 			/*#__PURE__*/ l.string<{ maxLength: 32; knownValues: ['shown', 'hidden'] }>({ maxLength: 32 })
 		),
 		presenceUntil: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'datetime' })),
+		status: /*#__PURE__*/ l.optional(
+			/*#__PURE__*/ l.ref<SimclusterPresence.Status>((() => SimclusterPresence.status) as any)
+		),
 		theme: /*#__PURE__*/ l.optional(
 			/*#__PURE__*/ l.string<{ maxLength: 32; knownValues: ['system', 'light', 'dark'] }>({
 				maxLength: 32

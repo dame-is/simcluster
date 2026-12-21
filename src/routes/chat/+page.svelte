@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { COLLECTIONS } from '#lib/atproto/config.ts';
-	import { nameOf, presence } from '#lib/data/presence.svelte.ts';
+	import { presence } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import type { Message } from '#lib/data/types.ts';
 	import ModMenu from '#lib/moderation/ModMenu.svelte';
@@ -15,6 +15,7 @@
 	import Byline from '#lib/ui/Byline.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fades } from '#lib/ui/fades.ts';
+	import PersonName from '#lib/ui/PersonName.svelte';
 	import { EASE, fold, PANEL, play, pop, still } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
@@ -325,15 +326,15 @@
 				{#each here as person (person.key)}
 					<li in:fold out:fold>
 						{#if person.you}
-							<!-- Your own row opens who sees where you are. -->
+							<!-- Your own row opens your status and who sees where you are. -->
 							<PresencePop class="mine">
-								<Disc {person} size={26} />
-								<span class="name">{nameOf(person)}</span>
+								<Disc {person} size={26} badge={false} />
+								<PersonName {person} class="name" />
 								<span class="pill">{person.hidden ? 'you, hidden' : 'you'}</span>
 							</PresencePop>
 						{:else}
-							<Disc {person} size={26} />
-							<span class="name">{nameOf(person)}</span>
+							<Disc {person} size={26} badge={false} />
+							<PersonName {person} class="name" />
 						{/if}
 					</li>
 				{/each}
@@ -523,12 +524,8 @@
 		background: var(--bg-secondary);
 	}
 
-	.who li .name {
+	.who li :global(.name) {
 		flex: 1;
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 	}
 
 	@media (max-width: 760px) {

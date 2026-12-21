@@ -98,6 +98,15 @@
 		});
 	});
 
+	// And what the member says they are up to, which goes with where they are. Before whether
+	// they are shown, so the first time where they are is said, it is said with it. A status
+	// whose time is up turns null with the clock, and the rooms say so.
+	$effect(() => {
+		const shared = store.shared;
+		const status = settings.liveStatus;
+		untrack(() => shared?.setStatus(status));
+	});
+
 	// And whether the member lets others see where they are: nothing is said until that is known.
 	$effect(() => {
 		const shared = store.shared;

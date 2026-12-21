@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
+	import { presence, type Person } from '#lib/data/presence.svelte.ts';
 	import { roomById } from '#lib/rooms.ts';
 	import PresenceChoice from '#lib/settings/PresenceChoice.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fades } from '#lib/ui/fades.ts';
+	import PersonName from '#lib/ui/PersonName.svelte';
 	import Roll from '#lib/ui/Roll.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
 	import SheetClose from '#lib/ui/SheetClose.svelte';
@@ -12,8 +13,9 @@
 	/**
 	 * Who is around, as a tool in the corner of Home: how many, and a list of
 	 * them that opens upward out of it. Each name in the list says where its
-	 * person is, and pressing one points them out among the rooms. Under the
-	 * list, who sees where you are.
+	 * person is, and their status under it if they have one, and pressing
+	 * one points them out among the rooms. Under the list, your status and
+	 * who sees where you are.
 	 *
 	 * On a phone the floor is too big to see at once, so the list there comes
 	 * up from the dock as a sheet with the minimap at its head: everyone at a
@@ -74,8 +76,8 @@
 						onfocus={() => (lit = person.key)}
 						onblur={() => (lit = null)}
 					>
-						<Disc {person} size={26} />
-						<span class="row-name">{nameOf(person)}</span>
+						<Disc {person} size={26} badge={false} />
+						<PersonName {person} />
 						{#if person.you}<span class="pill">you</span>{/if}
 						<span class="where mono">
 							{#if room}<i class="swatch" aria-hidden="true"></i>{/if}
@@ -181,14 +183,6 @@
 		gap: 10px;
 		min-height: 40px;
 		padding: 4px 8px;
-	}
-
-	.row-name {
-		min-width: 0;
-		font-weight: 600;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 	}
 
 	.where {

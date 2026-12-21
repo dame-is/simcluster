@@ -11,6 +11,7 @@
 
 import { PREFERENCES } from '#lib/atproto/config.ts';
 import { isChoice } from '#lib/clients/clients.ts';
+import { statusOf, statusRecord, type StatusRecord } from '#lib/data/status.ts';
 import { PALETTES, THEMES, type PaletteId, type ThemeChoice } from '#lib/theme.svelte.ts';
 
 /** Whether other members see which room this person is in. */
@@ -24,6 +25,12 @@ export type Prefs = {
 	 * it away.
 	 */
 	presenceUntil?: string | null;
+	/**
+	 * The status this person shows with where they are (src/lib/data/status.ts),
+	 * as the record holds it. One whose time is up is still here until it is
+	 * replaced: it just reads as none. In a change, null takes it away.
+	 */
+	status?: StatusRecord | null;
 	theme?: ThemeChoice;
 	palette?: PaletteId;
 	/**
@@ -43,6 +50,7 @@ export type Prefs = {
 export const PREF_KEYS = [
 	'presence',
 	'presenceUntil',
+	'status',
 	'theme',
 	'palette',
 	'blueskyClient',
@@ -75,6 +83,8 @@ export function prefsOf(value: unknown): Prefs {
 	const out: Prefs = {};
 	if (isPresence(v.presence)) out.presence = v.presence;
 	if (isDate(v.presenceUntil)) out.presenceUntil = v.presenceUntil;
+	const status = statusOf(v.status);
+	if (status) out.status = statusRecord(status);
 	if (isTheme(v.theme)) out.theme = v.theme;
 	if (isPalette(v.palette)) out.palette = v.palette;
 	if (isChoice(v.blueskyClient)) out.blueskyClient = v.blueskyClient;

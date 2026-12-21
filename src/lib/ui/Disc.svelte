@@ -3,6 +3,7 @@
 	import { faceFor, wantFaces } from '#lib/atproto/faces.svelte.ts';
 	import { nameOf, type Person } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
+	import { statusLine } from '#lib/data/status.ts';
 	import { inkColor, inkFor, initials, onInk } from '#lib/data/text.ts';
 	import type { Author } from '#lib/data/types.ts';
 
@@ -16,20 +17,36 @@
 	 *
 	 * The colour stays under the picture, so a picture still on its way, or
 	 * one that will not load, shows as the disc it would have been.
+	 *
+	 * Someone around who has a status (src/lib/data/status.ts) wears its
+	 * emoji at the foot of their disc, and its words are in the disc's
+	 * title. A list that writes the status out beside the disc
+	 * (PersonName.svelte) leaves the emoji off (`badge` false).
 	 */
 	let {
 		person,
 		author,
 		picture: given,
-		size = 28
-	}: { person?: Person; author?: Author; picture?: string; size?: number } = $props();
+		size = 28,
+		badge = true
+	}: {
+		person?: Person;
+		author?: Author;
+		picture?: string;
+		size?: number;
+		badge?: boolean;
+	} = $props();
 
 	const name = $derived(person ? nameOf(person) : (author?.name ?? ''));
 	const letters = $derived(initials(person ? person.name : (author?.name ?? '')));
 	const ink = $derived(person?.ink ?? inkFor(author?.id ?? ''));
 	const you = $derived(person ? person.you : !!author && author.id === store.me?.id);
 	const hidden = $derived(!!person?.you && !!person.hidden);
-	const label = $derived(`${name}${you ? (hidden ? ' (you, hidden)' : ' (you)') : ''}`);
+	/** Shown on the disc, and said with its name: not when the list beside it says it already. */
+	const status = $derived(badge ? (person?.status ?? null) : null);
+	const label = $derived(
+		`${name}${you ? (hidden ? ' (you, hidden)' : ' (you)') : ''}${status ? `: ${statusLine(status)}` : ''}`
+	);
 
 	// An author's face is read once a visit; yours comes with your sign-in, so it is not asked for here.
 	$effect(() => {
@@ -50,6 +67,7 @@
 	class="disc"
 	data-you={(person && you) || undefined}
 	data-hidden={hidden || undefined}
+	data-badge={status ? true : undefined}
 	style:--c={inkColor(ink)}
 	style:--on={onInk(ink)}
 	style:--s="{size}px"
@@ -68,6 +86,9 @@
 		/>
 	{:else}
 		<span aria-hidden="true">{letters}</span>
+	{/if}
+	{#if status}
+		<span class="badge" aria-hidden="true">{status.emoji}</span>
 	{/if}
 	<span class="sr-only">{label}</span>
 </span>
@@ -117,7 +138,34 @@
 	}
 
 	.disc[data-hidden] img,
-	.disc[data-hidden] > span[aria-hidden] {
+	.disc[data-hidden] > span[aria-hidden]:not(.badge) {
 		opacity: 0.55;
+	}
+
+	/* A status: its emoji on a small round of the paper behind, over the disc's lower right edge. */
+	.disc[data-badge] {
+		overflow: visible;
+	}
+
+	.disc[data-badge] img {
+		border-radius: 50%;
+	}
+
+	.badge {
+		--b: max(15px, calc(var(--s) * 0.56));
+		position: absolute;
+		right: calc(var(--b) * -0.3);
+		bottom: calc(var(--b) * -0.3);
+		display: grid;
+		place-items: center;
+		width: var(--b);
+		height: var(--b);
+		font-size: calc(var(--b) * 0.7);
+		font-weight: 400;
+		line-height: 1;
+		letter-spacing: 0;
+		background: var(--behind, var(--bg-elevated));
+		border-radius: 50%;
+		box-shadow: 0 0 0 1px var(--border-subtle);
 	}
 </style>
