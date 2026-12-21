@@ -8,14 +8,16 @@
 	import Roll from '#lib/ui/Roll.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
 	import SheetClose from '#lib/ui/SheetClose.svelte';
+	import ActiveNow from './ActiveNow.svelte';
 	import Minimap from './Minimap.svelte';
 
 	/**
 	 * Who is around, as a tool in the corner of Home: how many, and a list of
 	 * them that opens upward out of it. Each name in the list says where its
 	 * person is, and their status under it if they have one, and pressing
-	 * one points them out among the rooms. Under the list, your status and
-	 * who sees where you are.
+	 * one points them out among the rooms. Under the list, how many in the
+	 * cluster are active on Bluesky now, as the Map counts them, and the way
+	 * there (ActiveNow.svelte); then your status and who sees where you are.
 	 *
 	 * On a phone the floor is too big to see at once, so the list there comes
 	 * up from the dock as a sheet with the minimap at its head: everyone at a
@@ -94,6 +96,9 @@
 				</li>
 			{/if}
 		</ul>
+	</div>
+	<div class="cluster">
+		<ActiveNow onjump={() => list?.hidePopover()} />
 	</div>
 	<div class="mine">
 		<PresenceChoice />
@@ -194,6 +199,13 @@
 		font-size: calc(0.82rem * var(--mono-scale));
 		font-weight: 500;
 		color: var(--text-tertiary);
+	}
+
+	/* The cluster at large: set off from who is here, and level with the rows above it. */
+	.cluster {
+		flex: none;
+		padding: 6px 8px;
+		border-top: var(--edge) solid var(--border-subtle);
 	}
 
 	.mine {

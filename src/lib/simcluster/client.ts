@@ -245,6 +245,15 @@ export async function readRows<R extends Relation, C extends Column<R>>(
 	}
 }
 
+/** The window the pulse counts over, in minutes. */
+export const PULSE_MINUTES = 30;
+/**
+ * How often the pulse is asked again while something shows it: the Map's
+ * live layer while it is open and in view, and a menu of who is around
+ * while it is open (pulse.svelte.ts).
+ */
+export const PULSE_EVERY_MS = 60_000;
+
 /**
  * What `simcluster.pulse()` answers: how many members made a record in the
  * last `minutes`, overall and by community.
@@ -277,7 +286,7 @@ export function callHeaders(): Record<string, string> {
  * active, so the answer names no account.
  */
 export async function readPulse(
-	minutes = 30,
+	minutes = PULSE_MINUTES,
 	options: Pick<ReadOptions, 'fetch' | 'signal'> = {}
 ): Promise<Pulse> {
 	const body = await getJson(

@@ -7,6 +7,7 @@
 	import { pop, rise } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
+	import ActiveNow from './ActiveNow.svelte';
 	import { corner } from './corner.svelte.ts';
 	import Faces from './Faces.svelte';
 	import Minimap from './Minimap.svelte';
@@ -20,7 +21,9 @@
 	 * Folded, it is a button like Home's who-is-around: how many are around.
 	 * Open, it is the map, and under it everyone else who is around as a
 	 * disc: pressing one goes to where they are, and pointing at one points
-	 * them out on the map. Whether it is open, folded or off is kept in this
+	 * them out on the map. At its foot, how many in the cluster are active on
+	 * Bluesky now, and the way to the Map (ActiveNow.svelte), read only while
+	 * it is open. Whether it is open, folded or off is kept in this
 	 * browser (corner.svelte.ts), and the Settings page and the overview can
 	 * turn it off and on again.
 	 *
@@ -94,6 +97,8 @@
 				{:else}
 					<p class="alone small muted">Looking for who else is around…</p>
 				{/if}
+
+				<div class="cluster"><ActiveNow /></div>
 			</section>
 		{:else}
 			<button
@@ -215,5 +220,12 @@
 
 	.alone {
 		margin: 0;
+	}
+
+	/* The cluster at large, set off from who is here, its dot under the heading's. */
+	.cluster {
+		margin: 0 -8px -6px;
+		padding-top: 6px;
+		border-top: var(--edge) solid var(--border-subtle);
 	}
 </style>
