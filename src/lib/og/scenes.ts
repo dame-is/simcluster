@@ -365,6 +365,32 @@ function whiteboard(t: Tone): string {
 	);
 }
 
+/**
+ * The redthat room's posts: each with its votes down the side (up, the
+ * score, down), its title, where its link goes, who posted it, and how many
+ * comments. The first is voted up and wears the room's ink.
+ */
+function redthat(t: Tone): string {
+	const titles = [300, 236, 330, 204];
+	let out = '';
+	titles.forEach((w, i) => {
+		const y = i * 109;
+		const up = i === 0;
+		out +=
+			panel(t, 0, y, SCENE_W, 93) +
+			path(`M30 ${y + 16}l-10 12h20Z`, { fill: up ? t.ink : t.soft }) +
+			bar(22, y + 40, 16, 10, up ? t.strong : t.soft) +
+			path(`M30 ${y + 76}l-10 -12h20Z`, { fill: t.faint }) +
+			bar(62, y + 18, w, 14, t.strong) +
+			bar(62, y + 40, 76 + (i % 3) * 18, 8, t.faint) +
+			person(t, 72, y + 68, 9, i + 2) +
+			bar(88, y + 64, 84, 9, t.soft) +
+			box(384, y + 56, 76, 24, { fill: t.paper, stroke: t.edge, line: 1.5, r: 12 }) +
+			bar(398, y + 64, 48, 8, t.soft);
+	});
+	return out;
+}
+
 /** The board's asks: what each one wants, who asked and where it lives, and how far along it is. */
 function rainshare(t: Tone): string {
 	const titles = [286, 214, 318, 190];
@@ -386,6 +412,30 @@ function rainshare(t: Tone): string {
 				r: 16
 			}) +
 			bar(386, y + 41, 54, 10, open ? t.on : t.soft);
+	});
+	return out;
+}
+
+/** Albums: each one's cover (a hill and a sun), its title and who shared it. The newest wears the room's ink. */
+function photos(t: Tone): string {
+	let out = '';
+	[
+		[0, 0],
+		[248, 0],
+		[0, 214],
+		[248, 214]
+	].forEach(([x, y], i) => {
+		const first = i === 0;
+		out +=
+			panel(t, x, y, 232, 206) +
+			box(x, y, 232, 128, { fill: first ? t.ink : t.faint, r: 4 }) +
+			disc(x + 176, y + 38, 14, { fill: first ? t.on : t.soft }) +
+			path(`M${x} ${y + 128}V${y + 100}l52-40 40 30 46-48 94 70v16Z`, {
+				fill: first ? t.on : t.soft
+			}) +
+			bar(x + 16, y + 146, [150, 118, 170, 104][i], 13, t.strong) +
+			person(t, x + 24, y + 182, 8, i + 1) +
+			bar(x + 40, y + 178, [72, 90, 64, 84][i], 9, t.soft);
 	});
 	return out;
 }
@@ -860,9 +910,11 @@ const SCENES: Record<Exclude<Scene, 'home' | 'map' | 'account'>, (t: Tone) => st
 	polls,
 	directory,
 	whiteboard,
+	redthat,
 	rainshare,
 	forge,
 	landmarks,
+	photos,
 	'top-chicken': topChicken,
 	museum,
 	bisk,

@@ -7,6 +7,7 @@ import {
 } from '#lib/map/networkCommunities.ts';
 import type { GraphSample } from '#lib/map/networkGraph.ts';
 import { keptBy, type FollowFilter, type Relation } from '#lib/relations/read.ts';
+import { networkShare } from './stats.ts';
 
 /**
  * The directory's view of the graph file the Map room draws: one entry per
@@ -83,6 +84,8 @@ export type Directory = {
 	/** For each account, by index, the indexes of its mutuals. */
 	mutuals: number[][];
 	bySlug: Map<string, Member>;
+	/** The whole network's share on independent hosts, from 0 to 1, where the file gives it (stats.ts). */
+	network?: number;
 };
 
 export const TIER_NAME: Record<Tier, string> = {
@@ -177,7 +180,8 @@ export function buildDirectory(sample: GraphSample): Directory {
 		levels,
 		groups,
 		mutuals,
-		bySlug: new Map(members.map((member) => [key(member.slug), member]))
+		bySlug: new Map(members.map((member) => [key(member.slug), member])),
+		network: networkShare(sample)
 	};
 }
 

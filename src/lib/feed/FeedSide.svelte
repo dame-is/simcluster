@@ -115,8 +115,9 @@
 
 	<p class="small muted about">
 		Posts and reposts from every account in the
-		<a href={resolve('/directory')}>Directory</a>, read live from Bluesky’s Jetstream in your
-		browser. Nothing is kept here; the posts stay on Bluesky.
+		<a href={resolve('/directory')}>Directory</a>, read live in your browser from Bluesky’s
+		Jetstream, or from microcosm’s when that can’t be reached. Nothing is kept here; the posts stay
+		on Bluesky.
 	</p>
 </aside>
 

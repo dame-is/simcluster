@@ -468,7 +468,8 @@
 						group, who sign in with their atproto account. What they write there is kept in their
 						own account, in a space the group controls, and only members can read it. The Feed, the
 						Map, the Directory and Landmarks are open to anyone, because what they show is built
-						from public data.
+						from public data. The redthat room is for members too, and what is posted there also
+						shows on redth.at for members signed in there.
 					</p>
 					<p>
 						One other thing shares the name. simcluster.ai describes itself as “a social network
@@ -897,6 +898,8 @@
 
 	.sources li::marker {
 		font-family: var(--font-mono);
+		letter-spacing: var(--mono-tracking);
+		word-spacing: var(--mono-word);
 		font-size: calc(0.86rem * var(--mono-scale));
 		color: var(--text-tertiary);
 	}

@@ -93,6 +93,8 @@ class Theme {
 			this.wantsContrast = event.matches;
 			this.wear();
 		});
+		// The site's stylesheet is in by the time anything draws: the bar can take its paper then.
+		if (inBrowser && typeof requestAnimationFrame === 'function') requestAnimationFrame(paintBar);
 	}
 
 	set(choice: ThemeChoice) {
@@ -120,6 +122,7 @@ class Theme {
 		const put = () => {
 			root.dataset.theme = shade;
 			root.dataset.palette = palette;
+			paintBar();
 		};
 		if (
 			!('startViewTransition' in document) ||
@@ -132,6 +135,21 @@ class Theme {
 		// Cut short by another change, say: the colours are on either way.
 		fade.ready.catch(() => {});
 		fade.finished.catch(() => {});
+	}
+}
+
+/**
+ * The browser's bar, and an installed app's title bar, in the paper the page
+ * is wearing. src/app.html starts them on the default palette's, one for
+ * light and one for dark; from here both say the same, since the page's
+ * shade can differ from the system's.
+ */
+function paintBar() {
+	if (typeof getComputedStyle !== 'function') return;
+	const paper = getComputedStyle(document.documentElement).getPropertyValue('--bg-primary').trim();
+	if (!paper) return;
+	for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
+		meta.content = paper;
 	}
 }
 

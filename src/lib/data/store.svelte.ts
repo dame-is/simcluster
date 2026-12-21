@@ -15,6 +15,7 @@ import { placeNote, type Pt } from '#lib/board/board.ts';
 import { cleanText, safeUrl } from './text.ts';
 import { isOpen } from './polls.ts';
 import { dayOf, rotation } from './prompts.ts';
+import { MAIN, type ChannelId } from '#lib/talk/channels.ts';
 import { toEmoji } from '#lib/talk/reactions.ts';
 import type {
 	Db,
@@ -24,7 +25,8 @@ import type {
 	PollMethod,
 	PollResults,
 	ReactionOn,
-	Stroke
+	Stroke,
+	TypingMode
 } from './types.ts';
 
 /** What the rooms hold before they have been read, or when they cannot be. */
@@ -122,9 +124,14 @@ class Store {
 
 	/* ── Chat ── */
 
-	say(raw: string): string | null {
+	/**
+	 * Say something in a room's channel: the chat room's own, unless another
+	 * is named. With `parent`, the id of a line in that channel, it replies
+	 * to that line.
+	 */
+	say(raw: string, channel: ChannelId = MAIN, parent: string | null = null): string | null {
 		const text = cleanText(raw, 2000);
-		return text ? (this.#live()?.say(text) ?? null) : null;
+		return text ? (this.#live()?.say(text, channel, parent) ?? null) : null;
 	}
 
 	/* ── Forum ── */
@@ -251,8 +258,9 @@ class Store {
 
 	/* ── Arcade ── */
 
-	addScore(game: GameId, value: number): string | null {
-		return Number.isFinite(value) ? (this.#live()?.addScore(game, value) ?? null) : null;
+	/** Save a score. `mode` is how it was played, for Typing speed. */
+	addScore(game: GameId, value: number, mode?: TypingMode): string | null {
+		return Number.isFinite(value) ? (this.#live()?.addScore(game, value, mode) ?? null) : null;
 	}
 
 	/* ── Icebreakers ── */
@@ -262,11 +270,16 @@ class Store {
 		return text ? (this.#live()?.answer(prompt, text) ?? null) : null;
 	}
 
-	/** Reply to an icebreaker answer that is here. */
-	replyToAnswer(answer: string, rawBody: string): string | null {
+	/** Reply to an icebreaker answer that is here, or (`parent`) to a reply under it. */
+	replyToAnswer(answer: string, rawBody: string, parent: string | null = null): string | null {
 		const body = cleanText(rawBody, ANSWER_REPLY);
 		if (!body || !this.db.answers.some((a) => a.id === answer)) return null;
-		return this.#live()?.replyToAnswer(answer, body) ?? null;
+		if (
+			parent !== null &&
+			!this.db.answerReplies.some((r) => r.id === parent && r.answer === answer)
+		)
+			return null;
+		return this.#live()?.replyToAnswer(answer, body, parent) ?? null;
 	}
 
 	/** Add a question to the rotation, unless the member already has QUESTIONS_WAITING waiting. */

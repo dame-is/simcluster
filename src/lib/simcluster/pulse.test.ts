@@ -218,6 +218,31 @@ describe('PulseWatch', () => {
 		expect(pulse.dayError).toBeNull();
 	});
 
+	it('reads no day for a watch that has no use for one, until one that does starts', async () => {
+		const pulse = new PulseWatch();
+		const home = pulse.watch({ day: false });
+		await vi.advanceTimersByTimeAsync(0);
+		expect(fetches).toHaveLength(1);
+		await vi.advanceTimersByTimeAsync(10 * PULSE_EVERY_MS);
+		expect(fetches).toHaveLength(11);
+		expect(days).toHaveLength(0);
+
+		// A menu opens while Home is watching: the day is read at once, the count is not asked twice.
+		const menu = pulse.watch();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(days).toHaveLength(1);
+		expect(fetches).toHaveLength(11);
+
+		// The menu shut again: the count goes on, the day stops.
+		menu();
+		await vi.advanceTimersByTimeAsync(10 * PULSE_EVERY_MS);
+		expect(fetches).toHaveLength(21);
+		expect(days).toHaveLength(1);
+		home();
+		await vi.advanceTimersByTimeAsync(10 * PULSE_EVERY_MS);
+		expect(fetches).toHaveLength(21);
+	});
+
 	it('reads the day while the Map hands over the pulse', async () => {
 		const pulse = new PulseWatch();
 		pulse.offer(pulseOf(120));

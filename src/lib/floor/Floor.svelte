@@ -10,8 +10,9 @@
 		type ZoomBehavior,
 		type ZoomTransform
 	} from 'd3';
-	import { access, locked } from '#lib/atproto/access.svelte.ts';
+	import { access, building, locked } from '#lib/atproto/access.svelte.ts';
 	import { presence, type Person } from '#lib/data/presence.svelte.ts';
+	import { watching } from '#lib/news/watch.svelte.ts';
 	import { news } from '#lib/news/news.svelte.ts';
 	import { guide } from '#lib/tour/guide.svelte.ts';
 	import {
@@ -57,6 +58,7 @@
 	import Inspector from './Inspector.svelte';
 	import { press, WANDER } from './press.ts';
 	import Pulls from './Pulls.svelte';
+	import Roamers from './Roamers.svelte';
 	import RoomTile from './RoomTile.svelte';
 	import { seek } from './seek.svelte.ts';
 	import { keys } from '#lib/keys/keys.svelte.ts';
@@ -98,10 +100,18 @@
 	 * many in a tag on its tile, and where that tag is out of view a pull at
 	 * the window's edge, level with it as far as the edge goes, nudges the
 	 * way to go and brings the room into view when pressed (src/lib/news/,
-	 * Pulls.svelte).
+	 * Pulls.svelte). The member chooses which rooms do that, which only say
+	 * how many, and which say nothing, and can turn the pulls off
+	 * (src/lib/news/watch.ts, src/routes/settings/rooms).
 	 *
 	 * While a member has the tour out, the rooms they have gone into are
 	 * ticked, and the one it suggests next is tagged (src/lib/tour/).
+	 *
+	 * In the gaps between the rooms and round the floor's edge, small plain
+	 * circles walk: one for each of the cluster's accounts active on Bluesky
+	 * in the last half hour, the cluster out on the network. When someone
+	 * comes to the site, the nearest flies to where their disc goes and turns
+	 * into them (Roamers.svelte).
 	 *
 	 * On a phone the floor is under the site's dock, and the card is a sheet
 	 * that comes up over its foot when there is something to say: a room or a
@@ -182,6 +192,8 @@
 	const minK = $derived(Math.min(fit.k * MIN_ZOOM, MAX_ZOOM));
 
 	const people = $derived(presence.people);
+	/** Who is flying in just now, as a circle turning into them: their own discs wait out of sight till it lands. */
+	let arriving = $state<ReadonlySet<string>>(new Set());
 	const hall = $derived(people.filter((p) => p.place === 'floor'));
 	const spots = $derived(hallSpots(FLOOR.halls, hall.length));
 
@@ -193,10 +205,13 @@
 	const checking = $derived(now.kind === 'checking');
 	/** Whether this person is outside the group, so there is something to say to them. */
 	const outside = $derived(now.kind !== 'member');
-	/** How many new things each room holds for a member, since they last looked in it. */
+	/** How many new things each room holds for a member, since they last looked in it. A muted room holds none. */
 	const counts = $derived(news.byRoom);
+	/** The rooms Home points the way to when they are off the screen: those with something new, that the member watches. */
 	const newsy = $derived(
-		ROOMS.filter((room) => (counts[room.id] ?? 0) > 0 && !locked(room)).map((room) => ({
+		ROOMS.filter(
+			(room) => (counts[room.id] ?? 0) > 0 && !locked(room) && watching.pullsTo(room.id)
+		).map((room) => ({
 			room,
 			count: counts[room.id]!
 		}))
@@ -883,6 +898,8 @@
 			}}
 			{onfocusin}
 		>
+			<Roamers {people} known={presence.known} quiet={entering !== null} bind:arriving />
+
 			<Centre cells={FLOOR.centre} facing={lit === 'centre'} />
 
 			{#each ROOMS as room (room.id)}
@@ -894,11 +911,13 @@
 						picked={pickedRoom?.id === room.id}
 						facing={lit === room.id}
 						locked={locked(room)}
+						building={building(room)}
 						unseen={outside}
 						pending={checking}
 						looking={!presence.known}
 						inner={subroomsOf(room.id)}
 						news={counts[room.id] ?? 0}
+						{arriving}
 						toured={guide.on
 							? guide.nextRoom === room.id
 								? 'next'
@@ -917,6 +936,8 @@
 					class="walker"
 					type="button"
 					data-picked={pickedPerson?.key === person.key || undefined}
+					data-seat={person.key}
+					data-arriving={arriving.has(person.key) || undefined}
 					style:left="{spots[i]?.x ?? 0}px"
 					style:top="{spots[i]?.y ?? 0}px"
 					aria-pressed={pickedPerson?.key === person.key}
@@ -1097,6 +1118,7 @@
 	/* Going in: the other rooms, the mark and the halls step back as the one room grows. */
 	.floor[data-entering] .slot:not([data-entering]) :global(.tile),
 	.floor[data-entering] :global(.centre),
+	.floor[data-entering] :global(.roam),
 	.floor[data-entering] .walker {
 		opacity: 0;
 	}
@@ -1129,6 +1151,11 @@
 
 	.walker[data-picked] {
 		transform: scale(1.12);
+	}
+
+	/* Someone coming in: here once the circle flying in has turned into them. */
+	.walker[data-arriving] {
+		visibility: hidden;
 	}
 
 	.walker[data-picked] :global(.disc) {
@@ -1296,6 +1323,36 @@
 			position: absolute;
 			right: var(--dock-gap);
 			bottom: calc(100% + 8px);
+		}
+
+		/*
+		 * With the dock folded into the mark (src/lib/ui/dockfold.svelte.ts),
+		 * and no sheet under them, both come down onto the mark's row, clear
+		 * of its corner, and go back up as the dock comes out. They are moved,
+		 * not set again, so the lower part keeps its height and the floor is
+		 * not fitted anew each time. The 2px more is what the lower part keeps
+		 * over the dock, so they sit square on the mark's row.
+		 */
+		.controls {
+			transition:
+				translate var(--dock-move),
+				left var(--dock-step);
+		}
+
+		.around {
+			transition:
+				translate var(--dock-move),
+				right var(--dock-step);
+		}
+
+		.lower:not(:has(> .sheet)) > .controls {
+			left: calc(var(--dock-gap) + var(--dock-aside-left));
+			translate: 0 calc(var(--dock-drop) + 2px * var(--dock-folded));
+		}
+
+		.lower:not(:has(> .sheet)) > .around {
+			right: calc(var(--dock-gap) + var(--dock-aside-right));
+			translate: 0 calc(var(--dock-drop) + 2px * var(--dock-folded));
 		}
 
 		.controls .btn {

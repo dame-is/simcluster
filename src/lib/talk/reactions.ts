@@ -8,6 +8,8 @@
  * on each thing by emoji. Pure, so it can be tested without a browser.
  */
 
+import type { Veil } from '#lib/data/types.ts';
+
 /**
  * What a reaction can be on: the collection the thing is kept in. A reply
  * is a reply in the forum, a comment on a poll or a reply to an answer.
@@ -28,6 +30,8 @@ export type Reaction = {
 	/** Who reacted: their DID. */
 	by: string;
 	at: number;
+	/** Set when whoever reacted is hidden from the member (src/lib/blocks): still counted, never named. */
+	veil?: Veil;
 };
 
 /** The reactions on one thing with one emoji: who, in the order they reacted. */
@@ -90,17 +94,19 @@ export function tallies(reactions: readonly Reaction[]): Map<string, Tally[]> {
 /**
  * Who put an emoji on, in words, for the tally's tooltip and for a screen
  * reader: "You", "Ada and you", "Ada, Bo and 3 others". You are named last,
- * so the others are read first.
+ * so the others are read first. Someone `nameOf` gives no name for (hidden
+ * from the member, src/lib/blocks) is only counted: "Ada and one other".
  */
 export function whoReacted(
 	by: readonly string[],
 	me: string | null | undefined,
-	nameOf: (did: string) => string,
+	nameOf: (did: string) => string | null,
 	shown = 3
 ): string {
-	const others = by.filter((did) => did !== me).map(nameOf);
+	const others = by.filter((did) => did !== me);
+	const named = others.map(nameOf).filter((name): name is string => name !== null);
 	const you = !!me && by.includes(me);
-	const names = others.slice(0, you ? shown - 1 : shown);
+	const names = named.slice(0, you ? shown - 1 : shown);
 	const rest = others.length - names.length;
 	if (rest > 0) names.push(rest === 1 ? 'one other' : `${rest} others`);
 	if (you) names.push(names.length ? 'you' : 'You');

@@ -3,6 +3,7 @@ import { tid } from '#lib/atproto/tid.ts';
 import {
 	CHAT_LINES,
 	type Answer,
+	type AnswerReply,
 	type Message,
 	type Poll,
 	type Reply,
@@ -12,6 +13,7 @@ import { anchorOf } from '#lib/forum/tree.ts';
 import {
 	answerAnchor,
 	answerHref,
+	answerReplyHref,
 	labelOf,
 	lineAnchor,
 	lineHref,
@@ -27,7 +29,13 @@ const homes = [HOME, 'http://127.0.0.1:5173'];
 
 const ada = { id: 'did:plc:ada', name: 'Ada' };
 const bo = { id: 'did:plc:bo', name: 'Bo' };
-const line: Message = { id: 'did:plc:ada/3lline', by: ada, text: 'Meet at the arcade?', at: 1 };
+const line: Message = {
+	id: 'did:plc:ada/3lline',
+	by: ada,
+	text: 'Meet at the arcade?',
+	at: 1,
+	channel: 'chat'
+};
 const thread: Thread = { id: 'did:plc:bo/3lthread', title: 'Where next', body: '', by: bo, at: 1 };
 const reply: Reply = {
 	id: 'did:plc:ada/3lreply',
@@ -55,13 +63,22 @@ const answer: Answer = {
 	by: bo,
 	at: 1
 };
+const answerReply: AnswerReply = {
+	id: 'did:plc:ada/3lar',
+	answer: answer.id,
+	parent: null,
+	body: 'Which moss?',
+	by: ada,
+	at: 2
+};
 const known: Known = {
 	messages: [line],
 	threads: [thread],
 	replies: [reply],
 	polls: [poll],
 	questions: [],
-	answers: [answer]
+	answers: [answer],
+	answerReplies: [answerReply]
 };
 const nothing: Known = {
 	messages: [],
@@ -69,7 +86,8 @@ const nothing: Known = {
 	replies: [],
 	polls: [],
 	questions: [],
-	answers: []
+	answers: [],
+	answerReplies: []
 };
 
 const spot = (path: string) => spotOf(`${HOME}${path}`, homes);
@@ -96,13 +114,30 @@ describe('spotOf', () => {
 	});
 
 	it('reads a line in the chat, a thread, and a reply in one', () => {
-		expect(spot(lineHref(line.id))?.what).toEqual({ kind: 'line', anchor: lineAnchor(line.id) });
+		expect(spot(lineHref(line.id))?.what).toEqual({
+			kind: 'line',
+			anchor: lineAnchor(line.id),
+			channel: 'chat'
+		});
 		expect(spot(threadHref(thread.id))?.what).toEqual({ kind: 'thread', id: thread.id });
 		expect(spot(replyHref(thread.id, reply.id))?.what).toEqual({
 			kind: 'reply',
 			thread: thread.id,
 			anchor: anchorOf(reply.id)
 		});
+	});
+
+	it('reads a room’s channel in the chat, and a line in one', () => {
+		expect(lineHref(line.id, 'forum')).toBe('/chat?channel=forum#line-did_plc_ada~3lline');
+		expect(spot(lineHref(line.id, 'forum'))?.what).toEqual({
+			kind: 'line',
+			anchor: lineAnchor(line.id),
+			channel: 'forum'
+		});
+		expect(spot('/chat?channel=forum')?.what).toEqual({ kind: 'channel', channel: 'forum' });
+		// The chat room's own channel, or one there is no room for, is the chat room.
+		expect(spot('/chat?channel=chat')?.what).toEqual({ kind: 'room' });
+		expect(spot('/chat?channel=nowhere')?.what).toEqual({ kind: 'room' });
 	});
 
 	it('reads an id however its address was written: encoded, or as it is', () => {
@@ -122,6 +157,11 @@ describe('spotOf', () => {
 		expect(answerHref('rabbit-hole', answer.id)).toBe(
 			'/icebreakers?q=rabbit-hole#answer-did_plc_bo~rabbit-hole'
 		);
+		expect(spot(answerReplyHref('rabbit-hole', answerReply.id))?.what).toEqual({
+			kind: 'answer-reply',
+			question: 'rabbit-hole',
+			anchor: 'reply-did_plc_ada~3lar'
+		});
 		expect(spot('/arcade/circle')?.what).toEqual({ kind: 'game', game: 'circle' });
 		expect(spot('/directory/ada.example.com')?.what).toEqual({
 			kind: 'account',
@@ -129,6 +169,7 @@ describe('spotOf', () => {
 		});
 		expect(spot('/feed?post=did:plc:ada/3lpost')?.what).toEqual({ kind: 'post' });
 		expect(spot('/rainshare?ask=did:plc:ada/3lask')?.what).toEqual({ kind: 'ask' });
+		expect(spot('/photos?album=did:plc:ada/3lalb')?.what).toEqual({ kind: 'album' });
 		expect(spot('/landmarks/museum?piece=x')).toMatchObject({
 			room: { id: 'landmarks' },
 			sub: { id: 'museum' },
@@ -175,8 +216,50 @@ describe('labelOf', () => {
 			where: 'Icebreakers',
 			what: 'Bo’s answer to “What is the last rabbit hole you fell down?”'
 		});
+		expect(label(answerReplyHref('rabbit-hole', answerReply.id))).toMatchObject({
+			where: 'Icebreakers',
+			what: 'Ada’s reply under Bo’s answer to “What is the last rabbit hole you fell down?”'
+		});
 		expect(label('/arcade/circle')).toMatchObject({ where: 'Arcade', what: 'Perfect circle' });
 		expect(label('/directory/ada.example.com').what).toBe('@ada.example.com');
+	});
+
+	it('names what stands as a stub only as hidden, with nothing of what it says', () => {
+		const veiled: Known = {
+			...known,
+			messages: [{ ...line, text: '', by: { ...ada, name: '' }, veil: 'block' }],
+			threads: [{ ...thread, veil: 'mute' }],
+			replies: [{ ...reply, veil: 'block' }],
+			polls: [{ ...poll, veil: 'mute' }]
+		};
+		expect(label(lineHref(line.id), veiled)).toMatchObject({ what: 'A hidden line', gone: false });
+		expect(label(threadHref(thread.id), veiled).what).toBe('A hidden thread');
+		expect(label(replyHref(thread.id, reply.id), veiled).what).toBe(
+			'A hidden reply in a hidden thread'
+		);
+		expect(label(pollHref(poll.id), veiled).what).toBe('A hidden poll');
+	});
+
+	it('names a room’s channel, and a line in one, by whose chat it is', () => {
+		const inForum: Message = { ...line, id: 'did:plc:ada/3lforum', channel: 'forum' };
+		const withForum = { ...known, messages: [line, inForum] };
+		expect(label('/chat?channel=forum')).toEqual({
+			where: null,
+			what: 'Forum chat',
+			ink: 'var(--room-chat)',
+			gone: false
+		});
+		expect(label(lineHref(inForum.id, 'forum'), withForum)).toMatchObject({
+			where: 'Forum chat',
+			what: 'Ada: Meet at the arcade?'
+		});
+		// The line knows its own channel, whatever the address says.
+		expect(label(lineHref(inForum.id), withForum).where).toBe('Forum chat');
+		expect(label(lineHref(inForum.id, 'forum'), nothing, true)).toMatchObject({
+			where: 'Forum chat',
+			what: 'Line not found',
+			gone: true
+		});
 	});
 
 	it('names what the rooms do not have by its kind while they are still being read', () => {
@@ -223,6 +306,12 @@ describe('labelOf', () => {
 		});
 		// An answer to another question is not this one.
 		expect(gone(answerHref('place', answer.id), known).gone).toBe(true);
+		expect(gone(answerReplyHref('rabbit-hole', answerReply.id))).toMatchObject({
+			what: 'Reply under an answer to “What is the last rabbit hole you fell down?” not found',
+			gone: true
+		});
+		expect(gone(answerReplyHref('place', answerReply.id), known).gone).toBe(true);
+		expect(gone(answerReplyHref('rabbit-hole', answerReply.id), known).gone).toBe(false);
 		// What is there is not gone, and an account or a post is never known to be.
 		expect(gone(threadHref(thread.id), known).gone).toBe(false);
 		expect(gone('/directory/did:plc:ada').gone).toBe(false);
@@ -240,7 +329,13 @@ describe('labelOf', () => {
 		const within = `did:plc:bo/${tid(start + 30_000)}`;
 		const full: Message[] = Array.from({ length: CHAT_LINES }, (_, i) => {
 			const at = start + i * 60_000;
-			return { id: `did:plc:ada/${tid(at)}`, by: ada, text: `Line ${i}`, at };
+			return {
+				id: `did:plc:ada/${tid(at)}`,
+				by: ada,
+				text: `Line ${i}`,
+				at,
+				channel: 'chat' as const
+			};
 		});
 		const chat = { ...nothing, messages: full };
 		expect(label(lineHref(before), chat, true).what).toBe('Line too old to show');
@@ -252,5 +347,8 @@ describe('labelOf', () => {
 			what: 'Ada: Line 0',
 			gone: false
 		});
+		// Each channel keeps its own lines: a full chat room's channel says nothing of the Forum's.
+		const forum = (id: string) => label(lineHref(id, 'forum'), chat, true).what;
+		expect(forum(before)).toBe('Line not found');
 	});
 });

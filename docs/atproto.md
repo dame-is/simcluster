@@ -10,7 +10,9 @@ How signing in, the group and the shared rooms work, and what an admin has to se
 - **Only members get into the rooms that keep things.** Signed out, the chat, forum, polls, Lab, arcade, icebreakers and whiteboard show as locked: on Home, in the list of places, and on each room's own page, each with a way to sign in. Signed in but not a member, they point to the group page to join or accept an invitation. A member gets into them once the rooms space exists. The lock is real: the group's host refuses to let anyone but members read the space. There is no demo or practice mode.
 - **Posting to Bluesky.** A signed-in person can write a Bluesky post or thread from the Post button among the site's tools, with pictures, a link card or an embedded post, feed, list or starter pack. The site can also open the composer to reply to a post, quote one, or edit one of the person's own, and it can delete posts. Everything goes into their own account, like a post written in any other app. The permission is a box on the sign-in screen that they can untick; if they do, the composer asks the first time they post. See [Posting to Bluesky](#posting-to-bluesky).
 - **Rainshare** is the group's board on [Rainshare](https://rainshare.dev), in a second space of the group: `at:space/did:plc:abqp36iodrdpajuied3h3spq/dev.rainshare.board/self`. It holds Rainshare's own records, so the same asks show on rainshare.dev to members signed in there with their groups. Only members can read it. See [The Rainshare room](#the-rainshare-room).
-- **The Feed, the Map, the Directory and Landmarks are open to anyone.** They are drawn from public data (`static/graph/`, `static/landmarks/`, the posts the Directory's accounts are making (`docs/feed.md`), and what Bluesky and the landmarks' own bots publish), not from the group's space, so there is nothing in them to keep from visitors. They are listed in `OPEN_ROOMS` in `src/lib/rooms.ts`. Who is around (presence) is kept in the space, so visitors don't see it, even in these rooms. A member can hide where they are from the other members on the Settings page.
+- **redthat** is the group's community on [redthat](https://redth.at), in a third space of the group: `at:space/did:plc:abqp36iodrdpajuied3h3spq/at.redth.forum/self`. It holds redthat's own records, so the same posts show on redth.at to members signed in there. Only members can read it. See [The redthat room](#the-redthat-room).
+- **Photos** keeps albums in the group's Grain pool, `at:space/did:plc:abqp36iodrdpajuied3h3spq/social.grain.group.pool/self`, made on 21 December 2026 with the group tools, with the policy Grain gives a pool it makes itself ([Making the pool](#making-the-pool)). Its records are Grain's own, so an album is a gallery on grain.social too, for members signed in there. See [The Photos room](#the-photos-room).
+- **The Feed, the Map, the Directory and Landmarks are open to anyone.** They are drawn from public data (`static/graph/`, `static/landmarks/`, the posts the Directory's accounts are making (`docs/feed.md`), and what Bluesky and the landmarks' own bots publish), not from the group's space, so there is nothing in them to keep from visitors. They are listed in `OPEN_ROOMS` in `src/lib/rooms.ts`. The Directory's Hosts tab (`/directory/hosts`) also asks each server its accounts are on whether it takes new accounts, with `com.atproto.server.describeServer` from the visitor's browser, which needs no sign-in. Who is around (presence) is kept in the space, so visitors don't see it, even in these rooms. A member can hide where they are from the other members on the Settings page.
 - **Settings** (whether other members see where you are, light or dark, the palette, and where Bluesky links open) are kept in the browser, and for someone signed in also in a personal space in their own account, so every device they sign in on shares them. See [Settings](#settings).
 - **Following and blocking.** Anyone signed in, member or not, can follow, unfollow, block and unblock accounts on Bluesky from the Directory, from each account's page, and from the Map's panel for an account, and sees how they and that account stand: who follows whom, any block, and who they follow that follows the account too. See [Following and blocking](#following-and-blocking).
 - **Bluesky links open in the app the visitor picks.** Until they pick one, pressing a link to a Bluesky profile or post opens a short list of apps beside it, unless they are signed in and their Aturi client declaration names an app. The Settings page can publish the app picked here as that declaration. See [Where Bluesky links open](#where-bluesky-links-open).
@@ -87,7 +89,7 @@ Longer sign-ins would need the site to become a confidential client: a server of
 1. **Your handle.** As they type, after a short pause and from two letters on, the box lists up to five matching accounts from Bluesky's public search (`app.bsky.actor.searchActorsTypeahead` at `public.api.bsky.app`). So Bluesky sees what is typed there, a little at a time. Accounts that have never used Bluesky can still sign in; they just are not listed.
 2. **Finding you…** On "Sign in", the site does the lookup that signing in itself does, with the OAuth library's own resolver: the handle to a DID (through `public.api.bsky.app`, because a browser cannot look up DNS), the DID document (from `plc.directory`, or from the account's domain for `did:web`), then the person's server's OAuth metadata, which names the server that will ask for their password.
 3. **Is this you?** Their name, picture and handle, then "What you're allowing", in two folds that start closed. Each fold's heading says in a line what is inside it, so nothing is hidden by folding it:
-   - **Taking part here**, marked Required: the rooms and the Rainshare board, a private space for their settings, groups, and reports to moderators. Opened, it lists the four with a tick each; none can be turned off.
+   - **Taking part here**, marked Required: the rooms, the Rainshare board and the redthat community (with uploading pictures for it), a private space for their settings, groups, and reports to moderators. Opened, it lists the four with a tick each; none can be turned off.
    - **Bluesky**, marked Optional: three boxes they can untick, for liking and reposting from the Feed, following and blocking, and posting (which takes in replies, quotes, edits and deletes from the Feed). Folded, the heading names what is ticked ("Liking, following and posting", or "Nothing for now" with all three off). Each box has a line under it that says what ticking it means, or what happens if it is left off.
 
    Then a button that says where they are going: "Continue at bsky.social", or their own server's name. "Not you?" goes back. Only then does the page leave for their server. The sign-in asks for `SCOPES` and, on top, `REACT_SCOPES`, `FOLLOW_SCOPES` and `POST_SCOPES` for whichever boxes are ticked (all below). Each box starts ticked unless the person unticked it the last time they signed in from this browser (`simcluster:ask-reacting`, `simcluster:ask-following` and `simcluster:ask-posting` in `localStorage`).
@@ -108,8 +110,10 @@ Each of these is shown to the person by their own server before they agree. What
 - One `space:` permission for the rooms space only, with the rooms' collections listed by name, so their server does not need to look up the site's lexicons to grant it.
 - One `space:` permission for their own settings space: `space:net.simcluster.settings?skey=self&manage=create&collection=net.simcluster.preferences`. With no `authority` it means a space of their own, `manage=create` lets the site make it the first time something is saved, and the one collection is named for the same reason as above. See [Settings](#settings).
 - One more `space:` permission for the group's Rainshare board only (`dev.rainshare.board`, key `self`), with Rainshare's five collections listed by name the same way: `dev.rainshare.seed`, `take`, `delivery`, `comment` and `profile`.
+- One more for the group's redthat community only (`at.redth.forum`, key `self`), with the three collections a member writes: `at.redth.forum.post`, `comment` and `vote`. redthat publishes a permission set, `at.redth.authParticipate`, that covers the same three, but for any group's community (`authority=*`), so the site lists them for this group instead.
+- `blob:image/*`, for the pictures in a redthat post or comment, which are uploaded to the member's own server like any other. It is also one of `POST_SCOPES` (below); the site asks for it once.
 
-If this list grows in a later version, people who signed in before are asked to sign in again. Adding the whiteboard's two collections was such a change, and so were adding the settings space and adding `poll`, `ballot` and `question` for the polls and members' icebreaker questions, and adding the Rainshare board. A sign-in that asked for more than the list holds now is fine: what is checked is that it asked for every scope in `SCOPES` (`asksFor` in `scope.ts`), not that it asked for exactly them. "Sign in again" (`account.signInAgain()`) asks for `SCOPES` and for each Bluesky part the sign-in already had, so it takes nothing away.
+If this list grows in a later version, people who signed in before are asked to sign in again. Adding the whiteboard's two collections was such a change, and so were adding the settings space and adding `poll`, `ballot` and `question` for the polls and members' icebreaker questions, adding the Rainshare board, and adding the redthat community with `blob:image/*`. A sign-in that asked for more than the list holds now is fine: what is checked is that it asked for every scope in `SCOPES` (`asksFor` in `scope.ts`), not that it asked for exactly them. "Sign in again" (`account.signInAgain()`) asks for `SCOPES` and for each Bluesky part the sign-in already had, so it takes nothing away.
 
 #### The Bluesky parts
 
@@ -144,6 +148,10 @@ Filing an issue from the Forge asks for `FILE_SCOPES`, the first time someone fi
 
 Acting for the group asks for `MODERATE_SCOPES`, in a second sign-in, to the group's own account ([Moderation](#acting-as-the-group)). They are never part of a person's own sign-in. `ALL_SCOPE` lists them all the same, because the client metadata has to name every scope the site asks any server for.
 
+The Photos room asks for `PHOTO_SCOPES` the first time a member opens it: a `space:` permission for the group's Grain pool, with Grain's six collections named, and `blob:image/*` for uploading pictures ([The permission](#the-permission)). It keeps what was granted already, and `ALL_SCOPE` lists both. Posting asks for the same `blob:` scope, so `ALL_SCOPE` holds each scope once.
+
+Seeing whom someone mutes needs `MUTE_SCOPES`: two `rpc:` permissions at Bluesky's AppView only, `app.bsky.graph.getMutes` (the accounts they mute) and `app.bsky.graph.getListMutes` (the lists they mute). Both are about the person alone, so asking them tells Bluesky nothing about who is in the rooms. It is never asked for at sign-in, only when someone who wants muted people hidden presses "Allow" on the Settings page ([Blocks and mutes](#blocks-and-mutes)). `account.readingMutes` reads it from the granted scope (`grantsReadingMutes`, needing both). Blocks need no permission: they are public records, read signed out.
+
 ## The group
 
 `src/lib/atproto/group.svelte.ts` talks to the group host in two ways:
@@ -169,17 +177,17 @@ The Group page tells the same cases apart for someone who isn't invited: with a 
 
 Coming back from signing in, the site asks the group host where the person stands and tells them once, in a screen over the page they started from. The screen is `src/lib/ui/Arrival.svelte`; which one it shows, and when, is `src/lib/atproto/arrival.ts`, which has tests.
 
-| Where they stand                                  | Screen                             | What they can do                                 | What it writes                                                                 |
-| ------------------------------------------------- | ---------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------ |
-| A member who has confirmed                        | None: the rooms are open           |                                                  |                                                                                |
-| Invited                                           | You’re invited, with the note sent | Accept and join, or not now                      | `requestJoin`, which the host answers by admitting them; then the confirmation |
-| Just joined, wherever they joined from            | You’re in, with their badge        | Enter, or go to the chat                         |                                                                                |
-| A member without a confirmation                   | One more step                      | Confirm, or later                                | The confirmation                                                               |
-| Asked to join, waiting                            | Your request is waiting            | OK, or the group page                            |                                                                                |
-| Not invited, with a label in `INVITED_TIERS`      | Your invitation hasn’t arrived yet | Look around, see their card, sign out            |                                                                                |
-| Not invited, without one                          | You’re not a member yet            | Look around, read how membership works, sign out |                                                                                |
-| Not invited, in a group open to all, or that asks | You’re not a member yet            | Join (open), or ask to join on the group page    | For open: `requestJoin`, then the confirmation                                 |
-| The host could not be asked                       | We couldn’t check your membership  | Try again                                        |                                                                                |
+| Where they stand                                  | Screen                             | What they can do                              | What it writes                                                                 |
+| ------------------------------------------------- | ---------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------ |
+| A member who has confirmed                        | None: the rooms are open           |                                               |                                                                                |
+| Invited                                           | You’re invited, with the note sent | Accept and join, or not now                   | `requestJoin`, which the host answers by admitting them; then the confirmation |
+| Just joined, wherever they joined from            | You’re in, with their badge        | Enter, or go to the chat                      |                                                                                |
+| A member without a confirmation                   | One more step                      | Confirm, or later                             | The confirmation                                                               |
+| Asked to join, waiting                            | Your request is waiting            | OK, or the group page                         |                                                                                |
+| Not invited, with a label in `INVITED_TIERS`      | Your invitation hasn’t arrived yet | Look around, see their card, sign out         |                                                                                |
+| Not invited, without one                          | Hey, glad you’re here              | Look around, read how it works, sign out      |                                                                                |
+| Not invited, in a group open to all, or that asks | Come on in / Want to join?         | Join (open), or ask to join on the group page | For open: `requestJoin`, then the confirmation                                 |
+| The host could not be asked                       | We couldn’t check your membership  | Try again                                     |                                                                                |
 
 The two rows about a label are for an invite-only group, as this one is now; the row after them is for a group open to all, or one that approves who joins, as its profile gives the policy. Only in an invite-only group does the screen need to know whether the person carries a label, and only then does it read the saved list, in the browser.
 
@@ -206,12 +214,12 @@ The lexicons are JSON files in `lexicons/net/simcluster/`, and `npm run lexicons
 
 | Collection   | Key             | What it holds                                                                                                                                           |
 | ------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `message`    | TID             | A chat line.                                                                                                                                            |
+| `message`    | TID             | A chat line. `channel` names the room whose channel it is in, and is left out for the Chat room's own. `parent` is the URI of a line it replies to.     |
 | `thread`     | TID             | A forum thread.                                                                                                                                         |
 | `reply`      | TID             | A forum reply, a comment on a poll or a reply to an icebreaker answer: `thread` is the thread's, poll's or answer's URI, `parent` any reply it answers. |
 | `experiment` | TID             | A Lab entry with a link.                                                                                                                                |
 | `vote`       | TID             | An upvote; `subject` is the experiment's space record URI. With `emoji`, a reaction to a chat line, thread, reply or icebreaker answer.                 |
-| `score`      | TID             | An arcade score, an integer: circle in tenths of a percent, numbers in digits, typing in words a minute, else in ms.                                    |
+| `score`      | TID             | An arcade score, an integer: circle in tenths of a percent, numbers in digits, typing in words a minute (`mode` says how it was played), else in ms.    |
 | `answer`     | the question id | An icebreaker answer. One a question: answering again replaces it. For a member's question, `question` is its URI.                                      |
 | `question`   | TID             | An icebreaker question a member has added to the rotation.                                                                                              |
 | `poll`       | TID             | A poll: its question, two to ten answers, how people vote, who sees the results while it is open, and when it closes.                                   |
@@ -233,9 +241,9 @@ There is no live stream of a space to a browser yet. `src/lib/atproto/rooms.svel
 1. Ask the group's host for the writer set, from a cursor, which lists only the repos that changed since the last time.
 2. Pull each changed repo from its owner's server: the whole repo the first time (checked against its latest commit), and only the changes after that.
 
-It asks every 5 seconds while someone is in the chat or at the whiteboard, every 20 seconds elsewhere, and not at all while the tab is hidden. One member's server being down does not hold up anyone else's records; that repo is tried again next time.
+It asks every 5 seconds while a channel of chat is on the screen (the Chat room, or a room's chat open over it) or someone is at the whiteboard, every 20 seconds elsewhere, and not at all while the tab is hidden. One member's server being down does not hold up anyone else's records; that repo is tried again next time.
 
-Every record read is checked against its lexicon before it is shown. Lab links are checked again the way the Lab checks a link typed into it, so a member cannot add a `javascript:` link. Dates later than now are shown as now. Scores outside a game's range are dropped. All of this lives in `src/lib/atproto/records.ts`, which makes no requests and has tests.
+Every record read is checked against its lexicon before it is shown. Lab links are checked again the way the Lab checks a link typed into it, so a member cannot add a `javascript:` link. Dates later than now are shown as now. Scores outside a game's range are dropped, and so are Typing speed scores with a `mode` the site doesn't know; one with no `mode` is from before there were any, and counts as `words`. All of this lives in `src/lib/atproto/records.ts`, which makes no requests and has tests.
 
 Names and pictures come from each member's own profile record, read from their own server (`src/lib/atproto/faces.ts` and `faces.svelte.ts`). The rooms do not look members up on Bluesky's AppView, because that would tell Bluesky's public API who is in a members-only group. For each member the page is showing, the browser reads their DID document (from `plc.directory`, or from their domain for `did:web`), then `app.bsky.actor.profile` with key `self` from their server with `com.atproto.repo.getRecord`, and shows the picture straight from their server with `com.atproto.sync.getBlob`. So `plc.directory` sees which accounts' documents a member's browser asks for, and each member's server sees that their profile was read, but no one server sees the whole member list being looked up. If the browser already has someone's public Bluesky profile from the Directory or the Map, that is used instead and nothing more is asked.
 
@@ -246,7 +254,7 @@ A few things about this:
 - Bluesky's own servers answer `getBlob` with a redirect to a storage address. I loaded one in Chromium in an `<img>` and it showed; servers run by others answer with the picture itself. `getRecord` and `plc.directory` both answer any origin (`access-control-allow-origin: *`), checked in December 2026.
 - A member with no profile record, or whose server cannot be reached, is shown by handle and initials. Each member is read once a visit, three at a time.
 
-The name shown is the display name from that profile, then the handle from the member list, then a shortened DID (`src/lib/atproto/names.svelte.ts`).
+The name shown is the display name from that profile, then the handle from the member list, then a shortened DID (`src/lib/atproto/names.svelte.ts`). The chat is the exception: a line, a pin and a reply there are signed with the handle (`handleName` in the same file), from the Bluesky profile when the browser has one and otherwise from the member list, and only fall back to the display name while neither has been read.
 
 ### Writing
 
@@ -269,6 +277,48 @@ While hidden:
 - It hides which room they are in, and their status ([below](#statuses)), which goes in the same record. Nothing else: their chat lines, threads, strokes and notes still carry their name, and the group's member list still lists them.
 
 On their own screen, their disc stays on Home with a dashed outline and reads "you, hidden", so they can tell.
+
+### Blocks and mutes
+
+Members' Bluesky blocks hold in the rooms, both ways, as they do on Bluesky. If one member blocks another, or is blocked by them, directly or with a moderation list, neither sees the other in the rooms: where one wrote, the other sees a stub that says only that something is hidden because of a block, and neither one's disc is shown to the other, on Home, in a room, in the minimap or in "Here now". Mutes hold one way, if the member chooses (`mutes` in their preferences, [below](#where-they-are-kept)): what someone they mute wrote sits behind a stub with a Show button, and the muted person isn't told and still sees them. Hide is the default, but nothing is hidden for a mute until the member lets the site see whom they mute.
+
+`src/lib/blocks/hidden.ts` decides who is hidden and what of the rooms goes with them (no requests, with tests), and `hidden.svelte.ts` reads what it decides from (tested against stand-in servers in `hidden.store.test.ts`). `rooms.svelte.ts` takes a `sight` function, which says of each author whether they are shown, stand behind a stub (`'block'` or `'mute'`), or aren't known yet (`'wait'`). It applies that with `screen` before anything else reads the rooms, so the chat, the forum, the whiteboard, polls, notifications and presence all see the same thing.
+
+**Stubs.** A chat line (in any room's channel), thread, reply, poll, comment, or reply to an icebreaker answer by a hidden person keeps its place as a stub (`src/lib/blocks/Veiled.svelte`):
+
+- Under a block it reads "A message hidden because of a block", or a thread, reply, poll or comment. It reads the same whoever blocked whom, so it doesn't tell either person which way the block goes. It does tell each of them that the other is writing in the rooms. The words and the author's name are taken out by `screen`, before any page reads the rooms, so neither is on the page or in the page's memory. Consecutive stubbed chat lines fold into one: "3 messages hidden because of a block".
+- Under a mute it reads "A message from someone you mute", with a Show button. Showing lasts until the page is reloaded or closed. The words are kept, so nothing has to be read again.
+- A thread or poll of theirs stays as a stub with everyone else's replies or comments under it, and the forum's list and the polls' list show it by its stub. Behind a block stub the member can't reply in the thread or comment on the poll, as on Bluesky, where a block stops replies both ways. Behind a mute stub they show it first.
+- Notifications skip stubs. A reply in a thread that is a stub is told as a reply in "a hidden thread", and a comment likewise names "a hidden poll". The facts on Home's tiles never name a stub as the newest thread or poll.
+- Stubs don't count as new, in a room's count on Home or a channel's unread count, and a `@@` call in a hidden person's line calls nobody.
+- A link to a stub, drawn as a tile in the chat or the forum, is named only as "A hidden line", "A hidden thread", "A hidden reply in …" or "A hidden poll", and typing `#` doesn't offer a thread or poll that is a stub.
+- A line pinned in a channel that is a stub shows as a stub in the pinned strip too. One older than the log is read past the rooms' screening (`peek`), so `Channel.svelte` screens it itself. A stub has no "…" menu: admins and moderators reach reported things from the back room, which reads past the screening.
+
+Lab links, scores, icebreaker answers, strokes and notes by a hidden person are left out, with no stub: a stub on the whiteboard would still show where they drew, and a stub in a list of scores would say nothing. The replies under an answer that is left out go with it. Two things stay, so the rooms add up the same for everyone:
+
+- Their votes in polls and the Lab still count, as a like from a blocked account still counts on Bluesky. The names come off what the notifications read, so nobody is told a hidden person voted.
+- Their emoji reactions still count the same way. A reaction names its author only by DID, so `screen` marks it with `veil` instead: the tally's tooltip leaves their name out ("Ada and one other"), and the notifications skip it.
+- A question they added to the icebreakers keeps its place in the rotation, without their name. Taking it out would move every question after it by a day for that one member, who would then be answering a different question from everyone else.
+
+The mention suggestions, in the chat and the forum, leave hidden people out too.
+
+**How it reads blocks and mutes without telling Bluesky who is in the group.** The rooms don't look members up on Bluesky's AppView ([Reading](#reading)), and this doesn't either:
+
+- A block is an `app.bsky.graph.block` record in the blocker's own repo, and public. The member's own blocks are read from their own server, and each other member's from that member's server, signed out, with `com.atproto.repo.listRecords`, the same servers their faces come from. For someone else's blocks it stops at the first page that names the member.
+- A block with a moderation list is an `app.bsky.graph.listblock` record naming the list, read the same way. Who is on a list is read from Bluesky's public AppView with `app.bsky.graph.getList`, signed out. That tells Bluesky a list is being read, not by which account or why. For someone else's list it stops once it finds the member; for the member's own it reads them all.
+- Mutes are private, so they are read as the member, through their own server ([What signing in asks for](#the-bluesky-parts)): `getMutes` and `getListMutes`, then who is on each muted list as above. Only while they want muted people hidden.
+
+A block made here, from an account's page in the Directory, holds at once (`relations.blockedHere`). For the rest:
+
+- **First load.** Until both sides' blocks have been read, a member's writing and disc are held back, with no stub, so someone who blocks you isn't shown even for a moment and a stub doesn't appear and then go when the read finds no block. Four servers are read at once. If a member's server doesn't answer, they are shown, and asked again at the next round: a server that is down shouldn't hide someone for good. A mute not read yet hides nobody.
+- **Afterwards**, while the page is visible: every three minutes the first page of each account's blocks is read again, and their list blocks, and the member's mutes. Bluesky's servers list the newest records first (checked against `bsky.social` in December 2026), so a new block shows up there. Every twenty minutes every page is read again, and every list, which is how an unblock is heard of: the first page alone can't tell an unblock from a block further on.
+- **Limits.** Up to 100 pages of 100 are read for each account's blocks and for each list, so a block beyond the ten-thousandth record, or a list member beyond the ten-thousandth, is missed. A server that lists records oldest first gets new blocks noticed at the twenty-minute read.
+
+**Only the rooms.** The group page still lists every member, as the group host gives it. The Directory, the Map and the listening room show public Bluesky records and leave nobody out for this. The Feed leaves out blocked and muted accounts its own way, when it reads as the member ([The Bluesky parts](#the-bluesky-parts)).
+
+**It is cooperative.** The rooms are one space that every member can read in full. Each member's copy of the site hides people for them; nothing stops a member using another app from reading everything in the space, a blocked person's writing and presence included. The Settings page says so. Hiding where you are ([above](#hiding-where-you-are)) is the only way to keep your presence from everyone, since then no record is written.
+
+**Blocks have no switch.** The side that protects is enforced by the other person's copy: if Ada blocks Bo, it is Bo's copy of the site that keeps Ada's writing from Bo, and Ada's that keeps Bo's from Ada. Bo's copy can't know a setting Ada made in private. A published opt-out would be possible, but a block on Bluesky already means both ways, so the site doesn't offer one.
 
 ### Statuses
 
@@ -317,17 +367,43 @@ Each member counts once for each emoji on each thing. Two of their records with 
 
 The picker's emoji are written out in `src/lib/talk/emoji.ts`, with the words each is found by, rather than taken from a package of every emoji. A member's last-used emoji are kept in the browser (`simcluster:emoji` in `localStorage`), not in their account, so each device has its own.
 
-### Calls to the chat
+### Channels
 
-`@@handle` in a chat line calls that member to the chat. Nothing is stored for a call but the line. Each member's browser looks through the chat lines it already reads for its own handle after `@@` (`src/lib/talk/summons.ts`), in lines someone else wrote in the last ten minutes, and while it finds one it shows a card at the top of whatever page is open (`src/lib/talk/Summons.svelte`). Being in the chat, or pressing "Go to the chat" or "Not now", answers every call waiting. Which calls were answered is kept in the browser (`simcluster:summons` in `localStorage`), so another device still shows the card until it is answered there or the ten minutes are up.
+Every room has a channel of chat (`src/lib/talk/channels.ts`). A `message` record names its room in `channel`, one of the room ids (`forum`, `lab` and so on). A line that names none is in the Chat room's own channel, so the lines written before channels existed stayed where they were and no record had to change. A line that names a room this site does not have, from a later version say, is left out rather than shown in the wrong channel. Adding the field changed no collection, so the sign-in asks for nothing new.
 
-Away from the chat a tab reads the rooms every 20 seconds, and not at all while it is hidden, so a call can take up to 20 seconds to arrive, or arrive when the tab is shown again. A handle that isn't on the group's member list is left as plain text in the line, as a mention would be. The @@ list says where each member is on the site, from presence; members who hide where they are are listed without a place, and are called all the same.
+Each channel keeps its newest 400 lines, so a busy channel does not push a quiet one's lines out. Reactions, pins and the "…" menu work on a line in any channel as they did in the chat.
+
+A room's heading has a Chat button (`src/lib/ui/RoomShell.svelte`) that opens the room's channel in a card over the room (`src/lib/talk/ChannelPanel.svelte`): in the bottom corner of a wide window, where the minimap steps aside for it, and as a sheet over the dock on a phone. Once opened it stays open from room to room, showing each room's channel, until it is put away with its ×, the button, or Escape in its box. It is not drawn in the Chat room, on Home or on the pages that are not rooms. A room inside Landmarks talks in Landmarks' channel, as the people in it are counted in Landmarks.
+
+The Chat room shows one channel at a time (`src/lib/talk/Channel.svelte`, which the card over a room uses too), with every channel listed beside it (`src/lib/talk/ChannelList.svelte`). The channel open is in the address, `/chat?channel=forum`, so notifications and the back room link to a line's channel. A channel other than its own has a head naming the room and a link to go there.
+
+On a phone the list is a strip over the log that slides sideways. Each channel in it is positioned, so that the words it holds for a screen reader (how many are new, how many are in the room) are placed inside the strip. Until 21 December 2026 they were not, and those of a channel far along the strip stood past the window's right edge, so the whole page grew wider than the phone: it slid sideways along with the strip, and the dock, which is as wide as the page, ran off the screen. This was found on an iPhone and tried in Chromium as an iPhone 13 and in a wide window, with the member and the rooms stood in for; the fix has not yet been seen on an iPhone.
+
+What has been read is kept in the browser (`simcluster:channels` in `localStorage`): the time of the last line seen in each channel, marked while the log is scrolled to its foot. The list and each room's Chat button count lines from others after that. A channel never opened in this browser counts from the first time the browser kept anything, so the first visit does not call every old line new. Another device keeps its own count. What is half written in a channel's box is kept for as long as the tab is open, so switching channels or putting the card away loses nothing.
+
+Older versions of the site, still open in someone's tab, know nothing of `channel` and show every line in the one chat until the tab is reloaded.
+
+### Replies in the chat
+
+A line can reply to another line in the same channel. Its `message` record then has `parent`, the URI of the line it answers, as a forum reply names the reply it answers. The reply goes at the foot of the log like any other line, with a small line over it naming who wrote the line it answers (by handle, with their disc) and how that line starts. Pressing that brings the line it answers to the middle of the log and lights it, the way a link to a line does. A reply always starts with its writer's name and face, even straight after another line of theirs, so what it answers sits over a name.
+
+Each line has a Reply arrow among its tools, beside React. Pressing it puts the line being answered over the box, with × to take it away, and Escape in the box does the same. The line being answered stays with the channel, as what is half written does, until the reply is sent. If the member's server refuses the reply, its words and the line it answered both come back to the box.
+
+When the rooms are read (`src/lib/atproto/records.ts`), a `parent` that names a line in another channel, the line itself, or anything but a chat line is dropped, and the line is shown without it. A `parent` that names a line the rooms don't have is kept, and the small line says "Line not found" (deleted, or hidden by the group). A line older than the 400 the channel keeps is looked up in the rooms, as an old pinned line is, and named without the link up, since the log doesn't hold it. A line from someone hidden from the member is named only as hidden, in the same words as its stub.
+
+Adding the field changed no collection, so the sign-in asks for nothing new. Older versions of the site, and other apps reading the records, show a reply as an ordinary line.
+
+### Calls to a channel
+
+`@@handle` in a line calls that member to the channel the line is in. Nothing is stored for a call but the line. Each member's browser looks through the lines it already reads for its own handle after `@@` (`src/lib/talk/summons.ts`), in lines someone else wrote in the last ten minutes, and while it finds one it shows a card at the top of whatever page is open (`src/lib/talk/Summons.svelte`). The card is for one channel at a time; calls to another channel wait behind it. Its button opens the Chat room for the Chat room's own channel, and for any other channel goes to the room with its chat open over it, or only opens the chat when the member is in that room already. Reading the channel, wherever it is read, answers the calls in it, and so does "Not now". Which calls were answered is kept in the browser (`simcluster:summons` in `localStorage`), so another device still shows the card until it is answered there or the ten minutes are up.
+
+Without a channel on the screen a tab reads the rooms every 20 seconds, and not at all while it is hidden, so a call can take up to 20 seconds to arrive, or arrive when the tab is shown again. A handle that isn't on the group's member list is left as plain text in the line, as a mention would be. The @@ list says where each member is on the site, from presence; members who hide where they are are listed without a place, and are called all the same.
 
 ### Links to places
 
 A link to another part of the site is stored as nothing more than its address, written out whole in the line's or the reply's text, as any other link is. There is no new field or record for it, so the sign-in did not change, and another app reading the record sees an ordinary link that opens the page. The site works out what an address names when it draws the text (`spotOf` in `src/lib/talk/spots.ts`), and only for addresses on the origin the page is open on or on `__SITE_ORIGIN__`.
 
-A chat line's address is `/chat#line-…` and a reply's is `/forum?thread=…#reply-…`, where `…` is the record's author DID and record key with `:` written as `_` and `/` as `~`. A thread's is `/forum?thread=did:plc:…/rkey` and a poll's `/polls?poll=…`. The name on the tile comes from the records the browser already holds: who wrote the line and up to its first 80 characters, the thread's title, the poll's question. While the rooms are first being read, something not read yet is named only by kind ("A line", "A thread"). Once they have been read through, what they still do not hold is drawn as an empty tile, with a dashed edge and no tint, the way the Feed draws a deleted quoted post. A chat line older than the oldest of the 400 the chat keeps (`CHAT_LINES` in `src/lib/data/types.ts`) says "Line too old to show"; its record key is a TID, which carries when it was written, so this is told apart from a deleted line only while the chat is full. Anything else says it is not found ("Thread not found", "Reply not found in …"), which covers deleted, hidden by the group, and addresses that never named anything. A gone tile is still a link: to a line it opens the chat with nothing lit, and to a thread it opens the forum's "That thread is not here".
+A chat line's address is `/chat#line-…`, or `/chat?channel=forum#line-…` for a line in another room's channel (see [Channels](#channels)), and a reply's is `/forum?thread=…#reply-…`, where `…` is the record's author DID and record key with `:` written as `_` and `/` as `~`. A thread's is `/forum?thread=did:plc:…/rkey` and a poll's `/polls?poll=…`. The name on the tile comes from the records the browser already holds: who wrote the line and up to its first 80 characters, the thread's title, the poll's question. While the rooms are first being read, something not read yet is named only by kind ("A line", "A thread"). Once they have been read through, what they still do not hold is drawn as an empty tile, with a dashed edge and no tint, the way the Feed draws a deleted quoted post. A chat line older than the oldest of the 400 its channel keeps (`CHAT_LINES` in `src/lib/data/types.ts`) says "Line too old to show"; its record key is a TID, which carries when it was written, so this is told apart from a deleted line only while that channel is full. A line in another room's channel names that chat before the line ("Forum chat"), and a link to a channel without a line, `/chat?channel=forum`, is drawn as a tile named for it. Anything else says it is not found ("Thread not found", "Reply not found in …"), which covers deleted, hidden by the group, and addresses that never named anything. A gone tile is still a link: to a line it opens the chat with nothing lit, and to a thread it opens the forum's "That thread is not here".
 
 The # list (`src/lib/talk/places.ts`) offers rooms, the rooms inside Landmarks, games, threads and polls, matched on the start of a name, the start of a word in it, or, from three letters, anywhere in it. With nothing typed after the # it lists the three newest threads or polls, a thread counting from its last reply, then the rooms. The # opens it only at the start of the text or after a space or an opening bracket, so `issue#4` and `C#` leave it shut. In the chat Enter sends, so while the list is open Enter picks from it instead; Escape puts it away.
 
@@ -403,11 +479,15 @@ The page lets a member take a question back only until it comes up, and keeps ea
 
 A reply to an icebreaker answer is a `reply` record whose `thread` is the answer's URI, the way a comment on a poll names the poll. A reaction to an answer is a `vote` with an `emoji` whose `subject` is the answer's URI, as in the chat and the forum ([Reactions](#reactions)). Both collections were already in the sign-in, so nobody had to sign in again for them.
 
-The replies to an answer are one list under it, oldest first. A reply can't answer another reply here: readers ignore `parent` on these, as on a comment on a poll, and a forum reply whose `parent` names one of them answers its thread instead. They can @mention members and link to places on the site, as forum replies do, and take reactions of their own. The site holds a reply to 600 characters, the length of an answer; the record would take the forum's 4000.
+The replies under an answer nest as the forum's do, and are drawn by the forum's own code (`src/lib/forum/ReplyTree.svelte` and `tree.ts`). A reply can answer another reply under the same answer: its record then has `parent`, the URI of that reply, as a forum reply's does ([The forum](#the-forum)). Reply on the answer writes one without `parent`, and Reply on a reply opens a box under that reply. Each reply folds away with what is under it, by its arrow or the line down the side. Past five steps in, replies stay in line and say who they answer, and a reply whose parent is gone keeps its place under a stand-in. They sit inside the answer's card, so they have no cards of their own (the tree's `compact` look), and they can't be pinned. There is no "Collapse all" under an answer. They can @mention members and link to places on the site, and take reactions of their own. The site holds a reply to 600 characters, the length of an answer; the record would take the forum's 4000.
+
+When the rooms are read, a `parent` that names a reply under another answer, a forum reply, a comment on a poll, or the reply itself is dropped, and the reply answers the answer. A forum reply whose `parent` names a reply to an answer answers its thread instead.
+
+Until 21 December 2026 the replies to an answer were one list, and only the answer had a Reply button, so a member who had been replied to found nothing beside the reply to answer it with. Readers then ignored `parent` on these, so a version of the site from before then shows nested replies as one list, oldest first. Replies written before then have no `parent` and answer the answer. Tried in Chromium, wide and phone-sized, with the member and the rooms stood in for; not yet with real accounts.
 
 An answer is kept under its question's id, so changing it rewrites the same record at the same URI. Its replies and reactions stay with it, which means a reply written to the first version sits under the new words. When the answer is gone (hidden by the group, or deleted with another app), its replies, and the reactions on them, are left out.
 
-Each answer has an address of its own, `/icebreakers?q=<question>#answer-…`, which the "…" menu's Copy link gives and the notifications use. The page lands on it as the chat lands on a line, and coming back to the page by going back does not land on it again. Put in the chat or the forum, the address shows as "Ada's answer to …". The question is always in it, even for today's, so the link still reaches the answer once another question is up.
+Each answer has an address of its own, `/icebreakers?q=<question>#answer-…`, which the "…" menu's Copy link gives and the notifications use. The page lands on it as the chat lands on a line, and coming back to the page by going back does not land on it again. Put in the chat or the forum, the address shows as "Ada's answer to …". The question is always in it, even for today's, so the link still reaches the answer once another question is up. A reply under an answer has one too, `/icebreakers?q=<question>#reply-…`, with the same `reply-` anchor as a forum reply. The page opens whatever it is folded under and lands on it, the notifications about a reply use it, and in the chat or the forum it shows as "Bo's reply under Ada's answer to …".
 
 ### Moderation
 
@@ -434,6 +514,7 @@ The group sign-in asks for `MODERATE_SCOPES`:
 - `atproto`.
 - `include:org.atgrp.authModerate`, the spec's moderation set: labels in the group's meta and members spaces, deleting memberships, and the queue methods (`querySubjects`, `querySubjectHistory`, `updateSubject`).
 - `space:net.simcluster.rooms?authority=<the group>&skey=self&collection=com.atproto.label.record`, for labels in the rooms, which the set leaves out.
+- `space:at.redth.forum?authority=<the group>&skey=self&collection=com.atproto.label.record`, the same for the redthat community, so Hide works there too. Admins who signed in as the group before it was added are asked to sign in as it again the first time they hide something there.
 
 canopy.site's authorization server metadata lists only `atproto` under `scopes_supported`, so I can't tell from it whether it grants the other two.
 
@@ -451,7 +532,7 @@ A pin is a label like Hide's, written as the group into its own repo in the room
 
 Where pins show:
 
-- **The chat.** A strip over the log holds the latest pinned line, with the rest behind "2 pinned" (or however many). Pressing a pinned line in the strip scrolls the log to it and lights it for a moment. Pinned lines in the log have a bar down their left side. A pinned line older than the 400 the log keeps is still in the strip, read from the rooms, but has nowhere to go to. Whoever may pin, once signed in as the group, also gets Unpin (×) in the strip.
+- **The chat.** Each channel has a strip over its log for the lines pinned in it. It holds the latest pinned line, with the rest behind "2 pinned" (or however many). Pressing a pinned line in the strip scrolls the log to it and lights it for a moment. Pinned lines in the log have a bar down their left side. A pinned line older than the 400 the log keeps is still in the strip, read from the rooms, but has nowhere to go to. Whoever may pin, once signed in as the group, also gets Unpin (×) in the strip.
 - **The forum's list.** Pinned threads come first, latest pinned first, then the rest by latest activity, each pinned one with "Pinned" or "Pinned until …" over its title. "Other threads", beside an open thread, keeps the same order and marks them with a pin.
 - **A thread's replies.** Pinned replies come first, with the replies under them, and say so over who wrote them.
 - **The polls.** Pinned polls come first, latest pinned first, then the rest newest first, each pinned one edged in the room's colour with "Pinned" or "Pinned until …" over its question. "Still open" leaves out a pinned poll once it has closed, as it does any other, so a pinned poll that has ended stays at the top of "All" until it is unpinned or its pin runs out. A poll's own page says it is pinned over the question, and "Other polls" beside it keeps the same order and marks the pinned ones with a pin. A comment on a poll can't be pinned.
@@ -521,6 +602,15 @@ They are Rainshare's, not the site's, and the room makes them with Rainshare's o
 
 `src/lib/rainshare/space.svelte.ts` reads the space the way `rooms.svelte.ts` reads the rooms: the writer set from the group's host, then each changed repo from its owner's server, every 20 seconds while the tab is visible. It is loaded only when a member first opens the room, and closed when they sign out. `board.ts` puts the board together from what was read (pure, with tests): each ask with its takes, turn-ins and comments, where it stands, and nothing the group has taken out.
 
+The room lists the asks in sections, by where each stands (`sectionsOf` in `board.ts`), newest first in each:
+
+- **Wanted**: nobody is on it. Always there, even with nothing in it.
+- **On it**: someone has said they're on it, and their day hasn't run out. Once it has, the ask is back under Wanted.
+- **Turned in**: there is a turn-in, whether or not someone else is still on it. It stays here until whoever asked says which one did it, or closes the ask.
+- **Done or closed**: folded away.
+
+On it, Turned in, and Done or closed show only when there is something in them.
+
 A member can:
 
 - ask, for something on this site, for one of their projects, or for an idea (see [Asking](#asking) below);
@@ -552,10 +642,162 @@ As in the rooms: the group labels a record in the board's space with a `com.atpr
 ### Not tried yet
 
 - None of it has been tried with real accounts: reading the board, writing an ask, a take, a turn-in or a comment, or whether members' servers grant the board's `space:` permission. The views were looked at in a browser with the space stood in for, and `board.ts` has unit tests.
-- The asking form was tried in a browser with the board and the forges stood in for (GitHub's, Tangled's and knotless's answers, and a member's Rainshare settings, written by hand to the shapes Rainshare's code reads). It hasn't been tried against the real forges from the site, so a change in one of their APIs would show only there. The room's list, with its suggestion card and "For this site" marks, was checked by the type checker and the build, not looked at with a real board.
+- The asking form was tried in a browser with the board and the forges stood in for (GitHub's, Tangled's and knotless's answers, and a member's Rainshare settings, written by hand to the shapes Rainshare's code reads). It hasn't been tried against the real forges from the site, so a change in one of their APIs would show only there. The room's list, with its sections, its suggestion card and "For this site" marks, was looked at in a browser on 21 December 2026 with the member and the board stood in for, not with a real board.
 - Whether rainshare.dev shows asks made here, and the reverse, depends on both reading the same space with the same records, which they should, but that hasn't been seen.
 - The room reads the group's labels without asking for the label collection in its scope, as the rooms do. If a server ever refuses that, labels would stop being read and nothing would be taken out.
 - The kit is a copy. When Rainshare changes its records or its prompt, the copy has to be taken again.
+
+## Rooms under construction
+
+A room listed in `UNDER_CONSTRUCTION` in `src/lib/rooms.ts` is still being built, and only members whose roles in the group include `admin` can go in, to try it. redthat and Photos are listed. The site reads the roles from the host's answer about the signed-in member (`group.standing.roles`, `isAdmin` in `src/lib/atproto/access.svelte.ts`). To any other member, `gate` answers `building`: Home, the menu of places, the overview and the card of a picked room mark the room "Under construction" instead of "Members only", the page says it isn't open yet (`src/lib/ui/Locked.svelte`), and the tour leaves it out (`progressOf` in `src/lib/tour/steps.ts`). Their browser doesn't open the room's space either: each room's page connects only when `gate` lets them in, and the layout closes the space if that stops being so. An admin in the room sees a line under its name saying members can't come in yet.
+
+This is what the site shows, not what keeps a space private. Both spaces let every member read and write, so a member can read the redthat community on redth.at, and the photo pool from Grain or any other app. Someone who isn't a member is shut out as from any members' room, with no mention of the building work. Taking a room out of `UNDER_CONSTRUCTION` opens it to members. Only members' rooms can be listed there: `gate` lets anyone into an open room before it asks who they are, and `src/lib/rooms.test.ts` checks that the two lists don't overlap.
+
+## The redthat room
+
+[redthat](https://redth.at) is a forum built on Atmosphere Groups and spaces, launched in alpha on 20 December 2026. A group's community on it is a space of the type `at.redth.forum`, key `self`, which the group makes and whose members read and write. The redthat room is this group's community, inside the site. It sits beside the forum for now, so the two can be compared before deciding whether the forum stays.
+
+The room is under construction: only the group's admins can go in for now. See [Rooms under construction](#rooms-under-construction).
+
+The space was made on redth.at on 21 December 2026. Its policy: members read and write, admins too, and admins may also write the group's topics and labels; `publicRead` is false. Until a group has one, or if a member can't read it, the room says there is no community to open.
+
+### redthat's records
+
+redthat's code isn't public, so the room's code (`src/lib/redthat/`) is written from the lexicons it publishes from its own account (`redth.at`, `did:plc:zxafuu73y227xvsr3ubkmfko`), and checked against the first records in the group's space.
+
+| Collection               | What it is                                                                                                                                                     |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `at.redth.forum.post`    | A post: a title, and any of some words (with links and mentions), a topic, and one thing shared: up to eight pictures, a link, or an article on standard.site. |
+| `at.redth.forum.comment` | A comment, on the post (`reply.root`) and answering the post or another comment (`reply.parent`). Words, and up to four pictures.                              |
+| `at.redth.forum.vote`    | Up or down, on a post or comment. Its key is the subject's author's DID and the subject's key (`did:plc:…:3n57…`), so each member has one vote on each thing.  |
+| `at.redth.forum.topics`  | The group's topics, in the group's own repo under `self`, and a reading list. The room shows them; it doesn't change them. Admins set them on redth.at.        |
+
+Records point at each other by their address in the space (`at:space/<group>/at.redth.forum/self/<repo>/<collection>/<key>`), as redth.at writes them. The room also reads a plain `at://` address in case another app writes one.
+
+### What the room does
+
+`src/lib/redthat/space.svelte.ts` reads the space the way the Rainshare room reads its board: the writer set from the group's host, then each changed repo from its owner's server, every 20 seconds while the tab is visible. It is loaded only when a member first opens the room, and closed when they sign out. `community.ts` puts the community together from what was read (pure, with tests): the posts with their votes and comments, each member's latest vote on each thing, and nothing the group has taken out.
+
+A member can:
+
+- read the posts by Hot, New or Top, and narrow them to a topic. Top is by score. Hot is the room's own sum, the score plus one worn down by the post's age in hours to the power 1.5, as Hacker News ranks; redthat's own Hot may differ, since its code isn't public;
+- post: a title with a link, some words or both, and a topic and pictures if they like. The form asks for the link or the words, since a title alone looks bare in the list; the rule is the site's own, so a post made on redth.at may have neither. A link gets the title and description of the page it goes to, from Cardyb as a Bluesky post's link card does, and the page's title fills the post's if it is empty. A post shares one thing, so with pictures the link goes at the top of the words;
+- vote a post or comment up or down, change the vote, or take it back;
+- comment on a post, with pictures, or answer a comment. Comments nest and fold away as the forum's replies do, the best-liked first at every level;
+- delete their own post or comment.
+
+Posts and comments are signed with handles, as lines in the chat are, rather than the names people go by. The handles come from the group's member list, or from a Bluesky profile the browser already has, so Bluesky isn't asked about anyone.
+
+A new post or comment is voted up by its author as it is written, since redth.at does that: the first post and the first comment in the space each had one from its author, written the same second.
+
+Pictures are uploaded to the member's own server, and the record in the space points at them. They are read back through the space (`com.atproto.space.getBlob`), since only members may see them, and checked against their CID. The list of posts says how many pictures a post has rather than loading them; an open post loads its own.
+
+### Moderation
+
+As in the rooms and Rainshare: the group labels a record in the space with a `com.atproto.label.record` of its own, `!takedown` or `!hide`, or labels a member's DID to take out everything they wrote. Labels from anyone else are ignored. The "…" menu on a post or comment has Report and, for whoever may hide things, Hide for everyone, which writes the label into the group's repo in this space rather than the rooms. Pinning is for the rooms only. Blocks and mutes work as they do in the forum: a post or comment from someone hidden from the member is a stub.
+
+### Not tried yet
+
+- None of it has been tried with real accounts: reading the space, posting, commenting, voting, uploading pictures, or whether members' servers grant the new permission. The room's model was tested against the shapes of the first records in the space, read through the group's host, and the type checker and the build passed. The pages were looked at in a browser with the space stood in for.
+- Whether redth.at shows a post made here as it shows its own depends on it reading what the lexicons say and nothing more. I couldn't load redth.at from where this was written, so the room links to the group's page there, not to each post, since I don't know redth.at's address for one.
+- Whether redth.at honours the group's `!hide` labels the same way, I don't know. If it doesn't, something hidden here would still show there.
+- In the group's settings, the moderator role is given label records in the rooms space only (`space:net.simcluster.rooms?skey=self&collection=com.atproto.label.record`), and the redthat space's policy gives label records to admins. So a moderator who isn't an admin may find Hide fails in the redthat room until the role is given the same for `at.redth.forum`. I don't know whether canopy.site turns away the group sign-in for asking for more than a role allows, or quietly grants less.
+- The pictures assume that a blob uploaded to a member's own server can be read back through the space, as the spaces documentation says. That hasn't been seen.
+- The room doesn't count what is new, as the rooms with news do: it is read only on its own page, like Rainshare's board, and counting it would mean keeping the community open in the background.
+
+## The Photos room
+
+[Grain](https://grain.social) is a photo-sharing app on atproto. Its galleries can be kept for a group: a space of the type `social.grain.group.pool`, key `self`, that the group owns and whose members read and write. The Photos room is a view of this group's pool inside the site. An album in the room is a Grain gallery, written with Grain's own record types, so the same records are meant to show on grain.social to members signed in there.
+
+The room is under construction: only the group's admins can go in for now. See [Rooms under construction](#rooms-under-construction).
+
+### Making the pool
+
+It was made on 21 December 2026 with the group tools' `space_create`, as the group, rather than from Grain. Its policy is the one Grain's own code gives a pool (`make_pool` in `crates/grain-serve/src/groups/space.rs`, read the same day): the `member` role reads and writes, and it isn't public. It gives the `admin` role the same, as the group's rooms and Rainshare spaces do, so an admin without the `member` role can still get in. It is in the group's index of spaces, where Grain looks for a pool, and admins can label in it. When it was made it held nothing but the policy record the host writes into every space.
+
+Grain's notes on groups ([`docs/groups.md`](https://github.com/grainsocial/grain/blob/main/docs/groups.md) in Grain's repository, read on 21 December 2026) describe the way Grain makes one itself: an admin connects Grain to the group from Grain, approving a read-only session as the group at the group's host, and then picks "Make galleries members-only", which asks the host for a session that can also make the pool and makes it. Being connected is also what lets Grain show the group's galleries; a group nobody has connected shows only its profile there. Whether this group has been connected wasn't checked. `make_pool`'s comment says a pool the host already has is the one it wants, so choosing members-only on Grain should take up this pool rather than make another. The code that does that is in a library Grain uses, which wasn't read, and none of it was tried, nor whether canopy.site, which hosts this group, answers Grain's connect flow as Grain's own host does.
+
+The room reads `at:space/did:plc:abqp36iodrdpajuied3h3spq/social.grain.group.pool/self` (`GRAIN` in `src/lib/atproto/config.ts`). If that space were gone, or a member can't read it, the room says the group has no photo pool and links to the group's page on Grain. An admin sees a line more, naming the space's type and key.
+
+### Records
+
+All six are Grain's, in each member's own account inside the pool. Records in the pool name each other with plain `at://` URIs.
+
+| Collection                  | What it holds                                                                          | The room writes it |
+| --------------------------- | -------------------------------------------------------------------------------------- | ------------------ |
+| `social.grain.gallery`      | An album: a title (up to 100 bytes), a description, and content warnings.              | Yes                |
+| `social.grain.photo`        | One picture: the blob (up to 1,000,000 bytes), what it shows, its width and height.    | Yes                |
+| `social.grain.gallery.item` | Puts a photo in an album, at a position.                                               | Yes                |
+| `social.grain.photo.exif`   | Camera details for a photo, with numbers multiplied by 1,000,000 as Grain writes them. | No, only reads     |
+| `social.grain.favorite`     | A member's favourite, naming an album.                                                 | Yes                |
+| `social.grain.comment`      | A comment on an album, which can name one photo in it and the comment it answers.      | Yes                |
+
+An album is written in one `com.atproto.space.applyWrites`, in the order Grain uses: the photos, then the gallery, then an item for each photo (`albumWrites` in `src/lib/photos/draft.ts`, with tests). The record keys are made before anything is written, so each record can name the others. No EXIF record is written: `src/lib/bluesky/images.ts` redraws every picture before upload, which drops what the file carried, location included.
+
+Photos added to an album later go in one `applyWrites` too: the photos, then an item for each at the positions after the album's last (`addWrites` in `draft.ts`, and `next` on each album in `album.ts`). The gallery record isn't touched.
+
+`src/lib/photos/album.ts` builds the albums from what was read (pure, with tests). A few rules there are the room's own choices:
+
+- An item or EXIF record counts only from the gallery author's own repo, so nobody can add a photo to someone else's album. Grain reads an album in a pool the same way (`crates/grain-serve/src/read/group.rs` in Grain's repository, read on 21 December 2026).
+- Photos are in item position order, then by date, then by key.
+- One favourite counts per member, however many records they have on an album.
+- A comment naming a photo that isn't in the album keeps its place but loses the photo.
+- Dates in the future are read as now.
+- An album with no photos shows only to its author, who can add photos to it or delete it.
+- Records in the group's own repo are ignored, apart from its labels.
+
+### What a member can do
+
+Share an album of 1 to 20 photos (Grain's guide gives 20 as its own limit, and 2,000 pixels on the longer side, which is what `images.ts` scales to), each with a description, ordered by moving a photo earlier in the tray. A content warning can be put on the album: one of Bluesky's adult-content labels (sexual, nudity, porn) and graphic media, written as the gallery's self-labels. An album with a warning is covered as the Feed covers labelled media. In the list its cover is a hatched panel naming the warning; opened, the same panel stands in for the photos, with a "Show" button, and none of its pictures are fetched until that is pressed.
+
+Add photos to their own album later, with Add photos beside it: the same tray, with a description for each, as many as keep the album to 20, going after the photos already there. Only the album's creator can. There is no setting to let other members add to an album: Grain counts only its creator's photos, so an album that took other people's would look different here and on Grain. None of Grain's own apps was seen adding photos to a gallery after it was made, so whether Grain shows the added ones in order, as its lexicon and the code that reads a pool suggest, hasn't been seen.
+
+Open a photo full size, step through with the arrow keys, read its description and any camera details, and comment on that one photo from there.
+
+Favourite an album, and take it back. Comment on an album or one of its photos, answer a comment, and delete their own comments. Comments are 300 characters (3,000 bytes), as Grain's lexicon has them.
+
+Delete their own album. That deletes, in one write: their own comments and favourite on it, the items, the EXIF records, the photos and the gallery. Other members' favourites and comments on it stay in those members' accounts, naming an album that is gone, and nothing shows them.
+
+Changing an album's title, description or warning, taking a photo out of one or moving it, and favouriting single photos are not in the room.
+
+### How the albums look
+
+The list shows each album as a small pile of prints on the room's paper (`stack.ts`). The cover is on top, whole and at its own shape, on a border of paper. Up to two of the album's next photos lie under it, turned 2 to 5.5 degrees and pushed a little the way they lean, so their edges show. How far each print turns comes from the album's id, so a pile looks the same each time and the piles in a list don't all lean alike. Pointing at an album, or moving to it with the keyboard, lifts its cover and fans out the prints under it; with less motion asked for, only the cover's shadow and the title's underline change. An album behind a content warning has the hatched panel on its cover and blank prints under it. So the list fetches up to three pictures for each album, where a single cover would need one.
+
+An opened album starts with a line saying it is an album and how many photos it holds, then its title, large, on the room's paper, then what its creator wrote about it, who shared it and the favourite. Under that its photos run the full width of the room in rows (`rows.ts`). Each photo is whole, at its own shape, and each row is as tall as its photos need to fill the width. A row aims at a height that grows with the window, from 220 to 340 pixels, and ends with a photo or before it, whichever leaves it nearer that height. The last row stays at that height rather than being stretched, unless the whole album fits in one row: then the row grows as large as the width allows, up to 1.8 times the aim, so an album of one or two photos fills the page. The comments come after the photos, beside what can be done about the album.
+
+### Reading, and the pictures
+
+`src/lib/photos/space.svelte.ts` reads the pool the way the Rainshare board's space is read: the writer set from the group's host, then each changed repo from its owner's server, four at a time, every 20 seconds while the tab is visible. After a failed read it waits longer each time, up to 90 seconds. It opens only when a member first goes to the room, and closes when they sign out.
+
+A picture in the pool is a blob that only members may read, so it can't be shown by address the way a public picture is. `Picture.svelte` asks for one when it comes within half a screen of view; the space fetches it from the author's server with `getBlob` and the space's credential, checks it against its CID, and shows it from memory. Three are fetched at once, and 40 are kept after they go off screen so that going back to an album doesn't fetch them again. Pictures a member has just uploaded are shown from their own copy.
+
+### The permission
+
+`PHOTO_SCOPES` holds a `space:` permission for the pool only (authority the group's DID, key `self`), with Grain's six collections named, and `blob:image/*` for uploading. Signing in never asks for them, so adding the room sent nobody back to sign in. The first time a member opens the room it asks, with "Allow at" their server, which signs in again with these and everything the sign-in already had ([What signing in asks for](#what-signing-in-asks-for)). A write or read refused for want of the scope brings the same card back.
+
+If the pool refuses the site itself (`AppNotAuthorized`), the room says an admin can let it in from the group's settings for its spaces, and that Grain still shows the albums.
+
+### Blocks, mutes and labels
+
+Blocks and mutes hold as in the rooms ([Blocks and mutes](#blocks-and-mutes)): an album or comment by someone hidden keeps its place as a stub, which reads "An album hidden because of a block" or, under a mute, has a Show button. A stubbed album's pictures aren't fetched. Hidden people are left out of "Favourited by", though their favourites still count. Unlike the rooms, the pool isn't screened before the page reads it, so behind a block stub the album's title is in the page's memory, though not on the page.
+
+The group's labels work as they do on the Rainshare board: a `com.atproto.label.record` in the group's own repo in the pool, `!takedown` or `!hide`, on one record or on a member's DID. Grain reads them a little differently, going by its code (`crates/grain-serve/src/spaces/member.rs`):
+
+- Grain hides on `!takedown` only. The room hides on both, as the rooms do.
+- Grain also reads labels written in the pool by Grain's own moderation account. The room reads only the group's.
+- Grain keeps, of each subject and value, only the label made last, until it expires, so a later label with an expiry ends an earlier one without. The room drops only labels that have themselves expired.
+
+The back room doesn't list the pool and the room has no report button, so there is no way yet to hide something in the pool from this site.
+
+### Not tried yet
+
+- None of it with real accounts or the real pool, which was empty when it was made on 21 December 2026: reading, uploading, writing an album, adding photos to one, favourites, comments, deleting. The room was looked at in Chromium against a stand-in pool, wide and phone-sized, in light and dark, and `album.ts`, `draft.ts`, `rows.ts` and `stack.ts` have unit tests.
+- The piles and rows with real photographs. The stand-in pool's photos are drawn landscapes of three or four shapes, so very tall or very wide photos, and a list fetching three full-size pictures an album from members' servers, haven't been seen.
+- Whether the pool lets the site in. The group's other spaces do, but the pool hasn't been opened from the site yet.
+- Whether members' servers grant the pool's `space:` permission, and whether `getBlob` with the space's credential works against every member's server.
+- Whether Grain shows an album made here as it shows its own, and the reverse. Both write the same record types to the same space, following Grain's lexicons and the order Grain's code writes them in, but that hasn't been seen.
+- How the room copes with a large pool. Every album's records are read at the start, as the board's are, and pictures are fetched only when near the screen.
 
 ## Following and blocking
 
@@ -566,12 +808,13 @@ As in the rooms: the group labels a record in the board's space with a `com.atpr
 - **Who follows and blocks whom** is public on Bluesky, so it is read signed out, from Bluesky's public AppView, the same place the Directory reads profiles: `app.bsky.graph.getRelationships`, for the signed-in person and up to 30 other accounts a call. The Directory asks about everyone in it, which is 18 calls for 537 accounts. The answer has the URI of each follow and block record, which is what undoing one needs.
 - **The Directory's filter by follows** reads those same answers: "You follow", "Follow you", "You follow each other" and "You don't follow", each with how many it keeps. An account with a block either way is kept by none of them, since a block hides follows; and while answers are still coming in, the counts show "…" and the line above the list says how many are left.
 - **Who they know in common** (Bluesky's "known followers") is not public. The site asks the person's own server to pass `app.bsky.actor.getProfile` on to Bluesky's AppView, signed as them (the `atproto-proxy` header), and reads `viewer.knownFollowers`: how many people they follow follow the account, and the first five. It does this for one account at a time, on that account's page and in the Map's panel, not for every card in the Directory. That request tells Bluesky which profile the person looked at here, the way opening it on bsky.app would.
+- **"Blocks you"** comes from the public answer, which names the other account's block record (`blockedBy`, or `blockedByList` for a list). Read as the person, `getProfile` says only that the account blocks them (`viewer.blockedBy` is `true` or `false`, with no record), so the known-followers read keeps what the public answer said, or marks it `unnamed` when there was nothing to keep (`mergeViewer` in `read.ts`). Before, reading known followers wiped "Blocks you" off the page.
 - Bluesky's public answers are cached for up to 30 seconds (`cache-control: public, max-age=30` in December 2026). So once someone follows, unfollows, blocks or unblocks an account here, the page keeps what it knows about that account for the rest of the visit and does not let a later read overwrite it.
 
 ### Writing
 
 - **Follow**: `com.atproto.repo.createRecord` in the person's own repo, collection `app.bsky.graph.follow`, with the account's DID as `subject`. **Unfollow** deletes that record (`com.atproto.repo.deleteRecord`). Pressing "Following" unfollows straight away, without asking again.
-- **Block** and **unblock** are the same with `app.bsky.graph.block`. Blocking takes two presses, with what a block does said between them. A block that comes from a moderation list the person subscribes to is left alone: it is undone on the list, in a Bluesky app.
+- **Block** and **unblock** are the same with `app.bsky.graph.block`. Blocking takes two presses, with what a block does said between them. Either holds in the rooms at once ([Blocks and mutes](#blocks-and-mutes)). A block that comes from a moderation list the person subscribes to is left alone: it is undone on the list, in a Bluesky app.
 - Blocking someone they follow leaves the follow record where it is; the site does not delete it. While a block stands, the site shows the block and not the follows.
 - What is written shows at once. If their server refuses, it is taken back and the reason shows beside the button for a few seconds.
 - Someone who signed in before these permissions were added is asked to sign in again (the Directory and each account's page say so), and until then the buttons are off.
@@ -616,10 +859,13 @@ As of December 2026 the lexicon is only on the `testing` branch of [atpota-to/at
 
 ## Settings
 
-`/settings` is a page of its own. It is in the list of places, and linked from the appearance popover ("All settings") and from the account menu. It has seven parts:
+`/settings` is a page of its own. It is in the list of places, and linked from the appearance popover ("All settings") and from the account menu. It has these parts:
 
 - **Your status**, for members: an emoji and up to 60 characters, for a while or until cleared ([above](#statuses)).
 - **Who sees where you are**, for members: shown, or hidden for an hour, a day, a week or always ([above](#hiding-where-you-are)). It can't be changed until the tab knows the current choice. Someone who isn't a member is told what it will do once they are.
+- **Blocks and mutes**, for members: what blocks do in the rooms, Hide them or Show them for people they mute, with "Allow at …" when the site can't see their mutes yet, and who is hidden from them now: by name for those they block or mute, a count for those who block them ([Blocks and mutes](#blocks-and-mutes)).
+- **Minimap**, for members: the small map of Home in the corner, open, folded or off. Kept in the browser only.
+- **Rooms**, for members: which rooms they watch, count only or have muted, and whether Home's pulls are on, in a line, with a button to the Rooms page, `/settings/rooms`, where they choose ([below](#which-rooms-say-whats-new)).
 - **Tour**, for members: whether the tour is out, and how far round it they are ([below](#the-tour)).
 - **When you come back**, for members: whether what happened while they were away is offered as a card, as a notification, or not at all, and after 8 hours away or a day ([below](#when-you-come-back)).
 - **Appearance**: system, light or dark, and the palette, with the same controls as the Appearance button among the site's tools.
@@ -632,20 +878,22 @@ Signed out, in the browser, as before: `simcluster:theme`, `simcluster:palette` 
 
 Signed in, also in a personal space in the person's own account, `at:space/<their DID>/net.simcluster.settings/self`. It holds one record, collection `net.simcluster.preferences`, key `self`:
 
-| Field               | What it holds                                                                                           |
-| ------------------- | ------------------------------------------------------------------------------------------------------- |
-| `presence`          | `shown` or `hidden`                                                                                     |
-| `presenceUntil`     | with `presence` hidden, when that runs out; left out for hidden until they choose otherwise             |
-| `status`            | their status: `emoji`, and `text` and `until` when it has them ([Statuses](#statuses))                  |
-| `theme`             | `system`, `light` or `dark`                                                                             |
-| `palette`           | the id of one of the six palettes                                                                       |
-| `blueskyClient`     | the id of the app Bluesky links open in, from Aturi's catalog, or `ask`                                 |
-| `notificationsSeen` | how far the notifications have been read ([docs/notifications.md](notifications.md#what-has-been-read)) |
-| `roomsLooked`       | when each room was last looked at, and when keeping track began ([below](#what-is-new-in-each-room))    |
-| `tour`              | how far round the tour they are, and whether it is out ([below](#the-tour))                             |
-| `awaySummary`       | how the summary of time away is offered: `card`, `notification` or `off` ([below](#when-you-come-back)) |
-| `awayAfter`         | after how long away it is offered: `8h` or `24h`                                                        |
-| `updatedAt`         | when it was last written                                                                                |
+| Field               | What it holds                                                                                                |
+| ------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `presence`          | `shown` or `hidden`                                                                                          |
+| `presenceUntil`     | with `presence` hidden, when that runs out; left out for hidden until they choose otherwise                  |
+| `status`            | their status: `emoji`, and `text` and `until` when it has them ([Statuses](#statuses))                       |
+| `theme`             | `system`, `light` or `dark`                                                                                  |
+| `palette`           | the id of one of the six palettes                                                                            |
+| `blueskyClient`     | the id of the app Bluesky links open in, from Aturi's catalog, or `ask`                                      |
+| `mutes`             | `hide` or `show`: whether people they mute on Bluesky are hidden from them in the rooms; left out means hide |
+| `notificationsSeen` | how far the notifications have been read ([docs/notifications.md](notifications.md#what-has-been-read))      |
+| `roomsLooked`       | when each room was last looked at, and when keeping track began ([below](#what-is-new-in-each-room))         |
+| `roomNews`          | which rooms aren't watched, and whether Home's pulls are off ([below](#which-rooms-say-whats-new))           |
+| `tour`              | how far round the tour they are, and whether it is out ([below](#the-tour))                                  |
+| `awaySummary`       | how the summary of time away is offered: `card`, `notification` or `off` ([below](#when-you-come-back))      |
+| `awayAfter`         | after how long away it is offered: `8h` or `24h`                                                             |
+| `updatedAt`         | when it was last written                                                                                     |
 
 Every field but `updatedAt` is optional, and a field left out means the person hasn't chosen. Without `blueskyClient`, links follow their Aturi declaration or ask ([above](#where-bluesky-links-open)). The lexicons are `lexicons/net/simcluster/settings.json` (the space type) and `preferences.json` (the record).
 
@@ -680,7 +928,7 @@ Home marks each room with how many things others have added since the member las
 }
 ```
 
-`since` is when the site began keeping track for the person, the earliest of any of their devices. A room with no look of its own counts from then. Only the rooms that can have something new are kept: the chat, the forum, Polls, the Lab, the Arcade, Icebreakers, the whiteboard and Rainshare.
+`since` is when the site began keeping track for the person, the earliest of any of their devices. A room with no look of its own counts from then. The chat's count is of lines in every room's channel, since the Chat room holds them all, less any line already read in its own channel (see [Channels](#channels)), so a line read in the chat over the Forum does not come back as new on the Chat room's tile. Only the rooms that can have something new are kept: the chat, the forum, Polls, the Lab, the Arcade, Icebreakers, the whiteboard, Rainshare and Photos. Rainshare and Photos are read only from their own pages, so their counts start once the member has opened them that visit; in Photos the count is of albums, not favourites or comments.
 
 - **When it is written.** Not every time a room is marked, which happens whenever something comes in and as the clock ticks. What has changed is sent when the member leaves a room, when the tab is put away (straight off, since the tab may be closing), and every three minutes or so while a room stays open. Each send is a settings save like any other: read, then write.
 - **When another device sees it.** At that device's next read of the settings: when its tab is looked at again more than 15 seconds after the last read, or before it next says where the person is, if its last read is more than 30 seconds old. So a room read on the phone can still show as new on the laptop for a few seconds after the laptop is picked up.
@@ -689,6 +937,30 @@ Home marks each room with how many things others have added since the member las
 - **A clock set wrong.** A look dated more than a minute ahead of the reading device's clock is left out when the record is read, and dropped the next time a device with a right clock writes its looks, so a device whose clock says next year can't keep a room quiet on every device until then. That device can still keep writing such dates, and the others keep dropping them.
 
 The lexicon is `#roomsLooked` and `#roomLook` in `lexicons/net/simcluster/preferences.json`. Tests are in `src/lib/news/news.test.ts`, `src/lib/settings/prefs.test.ts` and `src/lib/settings/settings.test.ts`.
+
+### Which rooms say what's new
+
+A member chooses, room by room, how much each room that can have something new says about it, on the Rooms page (`/settings/rooms`, `src/lib/news/watch.ts`):
+
+- **Watch**: the tag on its tile, the line in its card and the count on the map of the rooms, and while its tag is off the screen, a pull at the edge of Home (the page calls it a pointer, since it points the way). Every room is watched until the member chooses otherwise.
+- **Count only**: the same, without the pull.
+- **Mute**: nothing. It is left out of the counts altogether (`news.byRoom`), so the folded minimap's total leaves it out too. It is still marked looked at while it is open, so unmuting it counts only what came in since it was last looked in.
+
+Over all of them, the pulls can be turned off ("Pointers on Home"), which leaves the counts as they are. In the settings record it is `roomNews`, and only what differs from the default is written:
+
+```json
+"roomNews": {
+  "pulls": false,
+  "rooms": [
+    { "room": "arcade", "mode": "mute" },
+    { "room": "lab", "mode": "count" }
+  ]
+}
+```
+
+It is a choice, like the theme, so the last one made wins, whole, and a save sends all of it. It is also kept in the browser for each account (`simcluster:room-news:<DID>` in `localStorage`), so a reload knows it before the account is read, and the first read of a visit adds it to an account that has none. Starting again writes `{ "rooms": [] }` rather than taking the field away, so a browser that still has the old choices doesn't add them back on its next first read. A room this copy of the site doesn't know is kept as it is; a `mode` it doesn't know reads as followed, and is dropped the next time this copy writes.
+
+The lexicon is `#roomNews` and `#roomNewsMode` in `lexicons/net/simcluster/preferences.json`. Tests are in `src/lib/news/watch.test.ts`, `src/lib/settings/prefs.test.ts` and `src/lib/settings/settings.test.ts`. The page and Home's pulls were looked at in Chromium with a member and their rooms stood in for, in a wide window and as an iPhone 13; not yet with a real account or a real settings space.
 
 ### The tour
 
@@ -705,15 +977,19 @@ The tour (`src/lib/tour/`) shows a member a room to go into next and a few thing
 ```
 
 - **`rooms`** are the rooms they have gone into, by their ids in `src/lib/rooms.ts`. A room counts once its page has opened for a member. A room already counted as looked at for [what is new](#what-is-new-in-each-room) shows as gone into as well, and is written here the next time its page opens.
-- **`tasks`** are the things on the list they have done: `chat` (a line in the chat), `icebreaker` (an answer to an icebreaker), `vote` (a vote on a poll), `score` (a finished game in the arcade), `whiteboard` (a drawing or a note on the whiteboard), `status` (a status set) and `suggest` (an ask on the Rainshare board that is a suggestion for this site). Each is found in what the browser reads anyway: the rooms space for the first five, the settings for `status`, and the board for `suggest`. The board is only read while the Rainshare room is open, so a suggestion made before there was a tour is ticked off the next time its author opens Rainshare.
+- **`tasks`** are the things on the list they have done: `chat` (a line in the chat), `vote` (a vote on a poll), `score` (a finished game in the arcade), `whiteboard` (a drawing or a note on the whiteboard) and `status` (a status set). Each is found in what the browser reads anyway: the rooms space for the first four and the settings for `status`. The list used to ask for an answer to the day's icebreaker (`icebreaker`) and for a problem reported or something suggested (`suggest`). Now the tour only takes people into the Icebreakers and the Forge, and answering or filing is up to them. A record that has those two ids keeps them, as it keeps any id it doesn't know, but they no longer count towards the tour.
 - **`greeted`** is when the tour was first shown to them. Until then its button has a dot on it, and the tour opens by itself once: when the welcome closes, for someone who has just joined, or the first time they come to Home in a wide window, for someone who joined before.
-- **`putAway`** and **`broughtBack`**: the tour is out unless `putAway` is there and `broughtBack` is missing or earlier. The card's "Put the tour away" and Settings set one, and Settings sets the other.
+- **`putAway`** and **`broughtBack`**: the tour is out unless `putAway` is there and `broughtBack` is missing or earlier. The card's "Put the tour away" and Settings set one, and Settings sets the other. The tour also sets `putAway` itself when everything on it is done ([below](#when-the-tour-is-done)).
 
 Both lists only grow. Reading the record adds its rooms and things to the browser's, and a save adds the browser's to the record's, so a room ticked off on the phone stays ticked off on the laptop. Of two `greeted` dates the earlier is kept, and of two `putAway` or two `broughtBack` dates the later. An id this copy of the site doesn't know (a room or thing a later version adds) is kept as it is, up to 64 in each list. A date more than a minute ahead of the reading device's clock is left out, as with `roomsLooked`, so a tour put away "next year" by a wrong clock can still be brought back.
 
 It is saved the first time a member goes into each room and does each thing, when they first see the tour, and each time they put it away or bring it back, with the settings' usual 600 milliseconds' wait, so a run of ticks is one write. Rooms and things are still ticked off while the tour is put away, so bringing it back shows where they are. For a member who joined before there was a tour, what they had already done is ticked off without a notice on the first read of the rooms, and saved in one write.
 
-None of it has been tried with real accounts. `src/lib/tour/steps.test.ts` tests the order, what counts as done, what to suggest next, and reading and joining records, and `src/lib/settings/prefs.test.ts` tests `tour` in the settings record. The views were looked at in Chromium with the account, the group's answers and the rooms stood in for: someone who has just joined, after the welcome, and a member who joined before, in a wide window and a phone-sized one, light and dark. Not yet seen: a suggestion on a real board being ticked off, two devices at once, and reduced motion.
+#### When the tour is done
+
+When the last room or thing is ticked off, `putAway` is written at once, so the tour is away on every device even if the tab closes there and then. On the screen it stays a moment longer: the notice says that's the whole tour for seven seconds, and once it has gone the tour's button folds up and the ticks go from Home. If the member opens the card in that time, the tour goes when they close it. A tour that was already all done when the page opened is put away without a notice, unless `broughtBack` is there, since then the member brought it back and wants it out. `goesNow` in `src/lib/tour/steps.ts` decides, and `src/lib/tour/TourNote.svelte` does it.
+
+None of it has been tried with real accounts. `src/lib/tour/steps.test.ts` tests the order, what counts as done, what to suggest next, and reading and joining records, and `src/lib/settings/prefs.test.ts` tests `tour` in the settings record. The views were looked at in Chromium with the account, the group's answers and the rooms stood in for: someone who has just joined, after the welcome, and a member who joined before, in a wide window and a phone-sized one, light and dark. The end of the tour was tried the same way on 21 December 2026, with the last room gone into: the notice, the card opened from it and closed, a tour finished before the page opened, one brought back, and less motion asked for. Not yet seen: two devices at once, and the rest of the tour with less motion.
 
 ### When you come back
 
@@ -725,7 +1001,7 @@ A member back on the site after a while away is offered what happened meanwhile 
 
 As it opens, the time away plays back over about three seconds: a line crosses the strip, the rooms fill as things were added to them and faces come in with the first thing each person added. "Play it back" plays it again and Skip ends it. It doesn't play by itself where less motion is asked for. Whatever is drawn, the words (and what a screen reader is told) say how it ended.
 
-It counts what Home's tiles count ([What is new in each room](#what-is-new-in-each-room)), but from when the member was last on the site rather than from when they last looked in each room, so a room can have fewer here than on its tile. Votes, upvotes and reactions are left out, as they are there. How an open poll stands is never said, since the member may not have voted. The chat keeps its last 400 lines, and when the time away goes back further than that the count says "at least". The Rainshare board is read only from its own room, so it isn't in the summary. Nothing more is fetched: it is all worked out from what the rooms and the notifications already hold.
+It counts what Home's tiles count ([What is new in each room](#what-is-new-in-each-room)), but from when the member was last on the site rather than from when they last looked in each room, so a room can have fewer here than on its tile. Votes, upvotes and reactions are left out, as they are there. How an open poll stands is never said, since the member may not have voted. The chat's count is of lines in every room's channel, and says how many channels when there are several. Each channel keeps its last 400 lines, and when the time away goes back further than that in a channel the count says "at least". Nobody hidden from the member by a Bluesky block or mute ([Blocks and mutes](#blocks-and-mutes)) is counted, named among who took part or picked out: their stubs are left out, as on Home's tiles. The Rainshare board is read only from its own room, so it isn't in the summary. Nothing more is fetched: it is all worked out from what the rooms and the notifications already hold.
 
 **Being away.** While a tab is being looked at, it notes the time every minute and as it is put away (`simcluster:last-here:<DID>` in `localStorage`, shared by the browser's tabs). A tab opened or looked at again eight hours or more after that is a return, and so is one whose minute comes round that late, as when a laptop wakes. The settings record is then read again, and the latest `roomsLooked` time from before the return moves the start of the time away up to it, or cancels the return when that leaves less than eight hours. So someone who read the chat on their phone an hour ago isn't told on their laptop that they have been gone three days. `notificationsSeen` doesn't count, since it is the date of the newest notification read, not when it was read. A visit on another device that went no further than Home looked in no room, so it doesn't count either. A member never noted in this browser counts from their last look in a room here, so the first visit after this was added can be a return too. Nothing new is written to the account for any of this.
 
@@ -860,8 +1136,10 @@ Video, GIFs, the newer `app.bsky.embed.gallery` (up to 20 pictures; it is new, a
 - Reporting, the back room and hiding as the group have not been tried with real accounts or against canopy.site. [Moderation](#what-was-and-wasnt-tried) has what was tried and what is still unknown.
 - Notifications, announcements and reading Bluesky notifications have not been tried with a real account or server. [docs/notifications.md](notifications.md#what-was-and-wasnt-tried) has what was tried and what is still unknown.
 - The list beside a link was tried in Chromium, in a wide window and as a phone, signed out: it opens from the About page's sources, picks and remembers an app, and gives the focus back on Escape. Screen readers have not been tried with it.
+- Blocks and mutes have not been tried with real accounts or the real space. They have unit tests (`src/lib/blocks/`, against stand-in servers for the reads), and the answers they read were checked against Bluesky's servers signed out in December 2026: `listRecords` order on `bsky.social`, and `getList`, including what a deleted list answers. Not yet seen: `getMutes` and `getListMutes` passed on by a real server with the permission granted, and how long the reads take with a few hundred members.
 - Members' faces were checked against one real account's server, Bluesky's own (above). Servers run by others may answer differently, and a member whose server refuses a browser's request shows initials.
 - Rainshare's records here can be read by rainshare.dev and any other tool a member signs in to with the board's permission, since that's what the space is for. Only members can sign in to it.
+- The same goes for the Photos room's pool: once the group connects Grain, Grain reads it as the group, and any app a member allows into it can read every album there.
 - `npm audit` reports advisories in `zod` 3 and `minimatch`, which come in through the atproto packages and their build tooling. They cannot be updated without those packages moving first.
 
 ## Files
@@ -896,6 +1174,11 @@ src/lib/forum/
   ui.svelte.ts                   what is folded, being answered and not sent yet
   ReplyTree.svelte               replies under the replies they answer, folding, answering in place
 src/lib/talk/                    shared by the chat and the forum
+  channels.ts                    each room's channel: reading a line's, linking to one, counting what is new (pure, tested)
+  channels.svelte.ts             whether the chat over a room is open, the channel on the screen, drafts, what was read
+  Channel.svelte                 one channel: its log, its pins and its box
+  ChannelList.svelte             every channel, for the Chat room: a list, or a strip on a phone
+  ChannelPanel.svelte            a room's channel, open over the room
   richtext.ts                    words as text, links and mentions of members, and calls in the chat (pure, tested)
   mentions.ts                    members to mention, or call, as a name is typed (pure, tested)
   people.svelte.ts               who can be mentioned: the group's members by handle
@@ -910,9 +1193,9 @@ src/lib/talk/                    shared by the chat and the forum
   ReactionPicker.svelte          the reactions' picker, one for the whole site
   pins.ts                        what the group has pinned, the pinned first, how long a pin lasts, in words (pure, tested)
   PinIcon.svelte                 the pushpin beside anything pinned
-  summons.ts                     which lines call whom to the chat (pure, tested)
+  summons.ts                     which lines call whom to a channel (pure, tested)
   summons.svelte.ts              the calls waiting for this member, and which were answered
-  Summons.svelte                 the card that says someone is calling you to the chat
+  Summons.svelte                 the card that says someone is calling you to a channel
 src/lib/settings/
   prefs.ts                       reading and building the settings record (pure, tested)
   settings.svelte.ts             the choices, and keeping the browser and the account in step
@@ -927,6 +1210,17 @@ src/lib/rainshare/
   finder.svelte.ts               a member's repos on Tangled, knotless and GitHub, for the form
 src/routes/rainshare/            the Rainshare room
 scripts/vendor-rainshare-kit.mjs copies kit.js in from a Rainshare checkout
+src/lib/photos/
+  album.ts                       the albums from what was read; what deleting one takes with it (pure, tested)
+  draft.ts                       the records an album, a favourite and a comment are written as (pure, tested)
+  rows.ts                        an opened album's photos in rows that fill the width (pure, tested)
+  stack.ts                       an album in the list as a pile of prints (pure, tested)
+  space.svelte.ts                the group's Grain pool: polling, pulling, writing, fetching pictures
+  photos.svelte.ts               opening it for a member, closing it on signing out
+  Picture.svelte                 one picture, fetched when it comes near the screen
+  AlbumForm.svelte               the form for sharing an album, or adding to one
+  Viewer.svelte                  a photo at full size, with the next and previous
+src/routes/photos/               the Photos room
 src/lib/bluesky/
   richtext.ts                    counting, finding mentions, links and tags, facets (pure, tested)
   embed.ts                       which link gets the card or embed, and the embed records (tested)
@@ -978,7 +1272,7 @@ src/lib/moderation/
   QueueItem.svelte               one reported thing in the back room
 src/routes/group/                the group page
 src/routes/backroom/             the back room, for admins and moderators
-src/routes/settings/             the settings page
+src/routes/settings/             the settings page, and rooms/ for which rooms say what is new
 src/routes/oauth/callback/       where sign-in comes back to
 src/routes/oauth-client-metadata.json/   the metadata document, built per address
 ```

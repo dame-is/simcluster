@@ -6,8 +6,8 @@
  * repost from the Feed? Follow and block? May it publish the person's Aturi
  * declaration? May it post an announcement, and read their Bluesky
  * notifications? May it opt them out of Crossings, and back in? May it file
- * an issue on the site's repository on Tangled?
- * Pure, so it can be tested.
+ * an issue on the site's repository on Tangled? May it see whom they mute?
+ * May it use the Photos room? Pure, so it can be tested.
  */
 
 import {
@@ -17,12 +17,16 @@ import {
 	BLUESKY,
 	BSKY_METHODS,
 	DECLARATION,
+	GRAIN,
 	GRAPH,
+	GROUP,
+	MUTE_METHODS,
 	NOTIFY_METHOD,
 	OPTOUT,
 	TANGLED_ATTESTATION,
 	TANGLED_WRITE
 } from './config.ts';
+import { PUSH_AUDIENCE, REGISTER_METHOD, RELAY_METHOD } from '#lib/push/config.ts';
 
 const POST = 'app.bsky.feed.post';
 
@@ -112,6 +116,18 @@ export const grantsAnnouncing = (granted: string | null | undefined) =>
 export const grantsNotifying = (granted: string | null | undefined) =>
 	grantsRpc(granted, NOTIFY_METHOD, APPVIEW_AUDIENCE);
 
+/**
+ * Whether a sign-in may ask the person's server for the push service's
+ * proofs: that a device is theirs, and that a relay is from them.
+ */
+export const grantsPushing = (granted: string | null | undefined) =>
+	grantsRpc(granted, REGISTER_METHOD, PUSH_AUDIENCE) &&
+	grantsRpc(granted, RELAY_METHOD, PUSH_AUDIENCE);
+
+/** Whether a sign-in may read whom the person mutes, and which lists (src/lib/blocks). */
+export const grantsReadingMutes = (granted: string | null | undefined) =>
+	Object.values(MUTE_METHODS).every((nsid) => grantsRpc(granted, nsid, APPVIEW_AUDIENCE));
+
 /** Whether a sign-in may opt the person out of Crossings and back in: make the record, and delete it. */
 export const grantsOptingOut = (granted: string | null | undefined) =>
 	grants(granted, 'create', OPTOUT) && grants(granted, 'delete', OPTOUT);
@@ -143,6 +159,72 @@ export const grantsFollowing = (granted: string | null | undefined) =>
 	Object.values(GRAPH).every(
 		(collection) => grants(granted, 'create', collection) && grants(granted, 'delete', collection)
 	) && Object.values(BSKY_METHODS).every((nsid) => grantsRpc(granted, nsid, APPVIEW_AUDIENCE));
+
+/** A space action a sign-in may be granted: reading anyone's records in it, or writing one's own. */
+export type SpaceAction = 'read' | 'create' | 'update' | 'delete';
+
+/**
+ * Whether `granted` lets a sign-in do each of `actions` to each of
+ * `collections` in the space of type `type` keyed `skey` whose authority is
+ * `authority`: a `space` permission naming that type (or any), that
+ * authority (or any; with none it means the person's own spaces only), that
+ * key (or any, or none given), the collections (or every one), and the
+ * actions (all, when none are given).
+ */
+export function grantsSpace(
+	granted: string | null | undefined,
+	space: { type: string; authority: string; skey: string },
+	collections: readonly string[],
+	actions: readonly SpaceAction[]
+): boolean {
+	const left = new Set(collections.flatMap((c) => actions.map((a) => `${c} ${a}`)));
+	for (const scope of (granted ?? '').split(/\s+/).filter(Boolean)) {
+		const { resource, params, positional } = parse(scope);
+		if (resource !== 'space') continue;
+		if (positional !== space.type && positional !== '*') continue;
+		const authority = params.get('authority');
+		if (authority !== space.authority && authority !== '*') continue;
+		const skey = params.get('skey');
+		if (skey !== null && skey !== space.skey && skey !== '*') continue;
+		const named = params.getAll('collection');
+		const may = params.getAll('action');
+		for (const c of collections) {
+			if (!named.includes(c) && !named.includes('*')) continue;
+			for (const a of actions) if (!may.length || may.includes(a)) left.delete(`${c} ${a}`);
+		}
+		if (!left.size) return true;
+	}
+	return false;
+}
+
+/**
+ * Whether `granted` lets a sign-in upload files of type `mime` (image/jpeg,
+ * say): a `blob` permission that accepts it, by its type, its kind
+ * (image/*) or anything.
+ */
+export function grantsBlob(granted: string | null | undefined, mime: string): boolean {
+	const kind = `${mime.split('/')[0]}/*`;
+	for (const scope of (granted ?? '').split(/\s+/).filter(Boolean)) {
+		const { resource, params, positional } = parse(scope);
+		if (resource !== 'blob') continue;
+		const accepts = positional !== null ? [positional] : params.getAll('accept');
+		if (accepts.some((a) => a === mime || a === kind || a === '*/*')) return true;
+	}
+	return false;
+}
+
+/**
+ * Whether a sign-in may use the Photos room: read the group's pool, put
+ * albums, favourites and comments in it and delete them, and upload the
+ * pictures.
+ */
+export const grantsPhotos = (granted: string | null | undefined) =>
+	grantsSpace(
+		granted,
+		{ type: GRAIN.type, authority: GROUP.did, skey: 'self' },
+		Object.values(GRAIN.collections),
+		['read', 'create', 'delete']
+	) && grantsBlob(granted, 'image/jpeg');
 
 /**
  * Whether `asked`, the space-separated scopes a sign-in asked for, takes in

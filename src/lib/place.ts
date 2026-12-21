@@ -56,6 +56,7 @@ export const PAGES = [
 
 /** Pages inside the pages that are not rooms: each is a level down from the one it is in. */
 export const INNER = [
+	{ path: '/settings/rooms', name: 'Rooms', in: '/settings' },
 	{ path: '/settings/shortcuts', name: 'Keyboard shortcuts', in: '/settings' }
 ] as const;
 
@@ -85,13 +86,15 @@ export function pageFor(pathname: string): { path: string; name: string } | unde
 const INSIDE: Partial<Record<Room['id'], string>> = {
 	feed: 'The feed',
 	forum: 'All threads',
+	redthat: 'Every post',
 	polls: 'All polls',
 	arcade: 'All games',
 	directory: 'Everyone',
 	icebreakers: 'Today’s question',
 	map: 'The map',
 	rainshare: 'Everything asked',
-	forge: 'The forge'
+	forge: 'The forge',
+	photos: 'Every album'
 };
 
 /**
@@ -140,9 +143,11 @@ export function placeFor(
 	const deeper =
 		parts.length > 1 ||
 		(room.id === 'forum' && query.has('thread')) ||
+		(room.id === 'redthat' && query.has('post')) ||
 		(room.id === 'feed' && query.has('post')) ||
 		(room.id === 'polls' && query.has('poll')) ||
 		(room.id === 'rainshare' && query.has('ask')) ||
+		(room.id === 'photos' && query.has('album')) ||
 		(room.id === 'forge' && FORGE_INSIDE.some((key) => query.has(key))) ||
 		(room.id === 'icebreakers' && !!asked && asked !== today);
 	const front = INSIDE[room.id];

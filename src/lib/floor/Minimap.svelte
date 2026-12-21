@@ -343,6 +343,8 @@
 
 	.fresh text {
 		font-family: var(--font-mono);
+		letter-spacing: var(--mono-tracking);
+		word-spacing: var(--mono-word);
 		font-variation-settings: var(--mono-axes);
 		font-weight: 700;
 		text-anchor: middle;
@@ -444,6 +446,8 @@
 
 	.more {
 		font-family: var(--font-mono);
+		letter-spacing: var(--mono-tracking);
+		word-spacing: var(--mono-word);
 		font-size: 1.05px;
 		font-weight: 700;
 		text-anchor: middle;

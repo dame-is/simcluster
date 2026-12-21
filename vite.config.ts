@@ -43,6 +43,31 @@ function supabase(): { url: string; key: string } | null {
 	return { url, key };
 }
 
+/**
+ * The public half of the site's VAPID key pair, for push notifications
+ * (docs/push.md): a browser subscribes against it, and the consumer signs
+ * with the private half. Set PUBLIC_VAPID_KEY; `node consumer/main.ts vapid`
+ * makes a pair. It ends up in the site's code for every visitor, as it is
+ * meant to, so anything that isn't a 65-byte public key (the private half,
+ * say) stops the build. With none, the Settings page says notifications
+ * aren't set up.
+ */
+function pushKey(): string | null {
+	const key = process.env.PUBLIC_VAPID_KEY?.trim();
+	if (!key) return null;
+	const bytes = Buffer.from(key, 'base64url');
+	if (
+		bytes.length !== 65 ||
+		bytes[0] !== 4 ||
+		bytes.toString('base64url') !== key.replace(/=+$/, '')
+	) {
+		throw new Error(
+			'PUBLIC_VAPID_KEY is not a VAPID public key (65 bytes, base64url). The site is public: give it the public half only.'
+		);
+	}
+	return key;
+}
+
 /** The role an old-style Supabase key (a JWT) carries, if it is one. */
 function jwtRole(key: string): string | null {
 	const part = key.split('.')[1];
@@ -55,10 +80,22 @@ function jwtRole(key: string): string | null {
 	}
 }
 
+/**
+ * Whether the site counts its page views with Vercel Web Analytics
+ * (src/lib/analytics.ts). Only Vercel serves the script that counts them,
+ * so only a build made on Vercel, production or preview, loads it. `npm run
+ * dev`, `npm run preview` and a build for another host leave it out.
+ */
+function analytics(): boolean {
+	return process.env.VERCEL === '1';
+}
+
 export default defineConfig({
 	define: {
 		__SITE_ORIGIN__: JSON.stringify(siteOrigin()),
-		__SUPABASE__: JSON.stringify(supabase())
+		__SUPABASE__: JSON.stringify(supabase()),
+		__PUSH_KEY__: JSON.stringify(pushKey()),
+		__ANALYTICS__: JSON.stringify(analytics())
 	},
 	// Locally the site signs in as a loopback client, which has to be served from 127.0.0.1.
 	server: { host: '127.0.0.1' },

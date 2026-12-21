@@ -1,5 +1,6 @@
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
+import { profiles } from '#lib/directory/profiles.svelte.ts';
 import Byline from './Byline.svelte';
 import Disc from './Disc.svelte';
 
@@ -18,6 +19,16 @@ describe('Byline', () => {
 		const { body } = render(Byline, { props: { by: ada, at: 0, peek: false } });
 		expect(body).not.toContain('<button');
 		expect(body).toContain('<strong>Ada</strong>');
+	});
+
+	it('with `handle`, names them by their handle, inside a link or out of one', () => {
+		const bea = { id: 'did:plc:bea', name: 'Bea' };
+		profiles.set(bea.id, { did: bea.id, handle: 'bea.test', displayName: 'Bea' });
+		for (const peek of [true, false]) {
+			const { body } = render(Byline, { props: { by: bea, at: 0, peek, handle: true } });
+			expect(body).toContain('<strong>bea.test</strong>');
+			expect(body).not.toContain('<strong>Bea</strong>');
+		}
 	});
 });
 

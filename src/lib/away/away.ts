@@ -23,10 +23,15 @@
  * looked in each room, so a room's count here can be smaller than its
  * tile's. Votes, upvotes and reactions are left out, as they are there.
  * How an open poll stands is not said, since the member may not have voted
- * and the poll would not show them (src/lib/data/polls.ts). The chat keeps
- * only its last CHAT_LINES lines, so a long time away can hold more than it
- * can count, and then it says "at least". The Rainshare board is read only
- * from its own room, so it is not here.
+ * and the poll would not show them (src/lib/data/polls.ts). The chat counts
+ * lines in every room's channel (src/lib/talk/channels.ts), as its tile
+ * does. Each channel keeps only its last CHAT_LINES lines, so a long time
+ * away can hold more than it can count, and then it says "at least". Nobody
+ * hidden from the member by a Bluesky block or mute (src/lib/blocks) is
+ * counted, named or picked out: what stands as a stub for them in the
+ * rooms is left out here, and the rest of what they wrote the rooms leave
+ * out already. The Rainshare board is read only from its own room, so it is
+ * not here.
  *
  * Pure, so it can be tested without a browser.
  */
@@ -40,6 +45,7 @@ import { AHEAD, type Looks } from '#lib/news/news.ts';
 import { forumHref, outcome, pollHref } from '#lib/notifications/group.ts';
 import type { Note } from '#lib/notifications/notes.ts';
 import { roomById, ROOMS, type RoomId } from '#lib/rooms.ts';
+import { linesIn, type ChannelId } from '#lib/talk/channels.ts';
 import { msOf, type AwayAfter } from './choice.ts';
 
 export {
@@ -198,18 +204,36 @@ function busiestFirst(moments: readonly Moment[]): Author[] {
 		.map(({ by }) => by);
 }
 
+const unveiled = <T extends { veil?: unknown }>(list: readonly T[]) => list.filter((x) => !x.veil);
+
+/**
+ * The rooms without the stubs that stand for someone hidden from the member
+ * (src/lib/blocks): nothing of theirs counts as added, and nothing of theirs
+ * is picked out, as on Home's tiles (src/lib/news/news.ts).
+ */
+const unveil = (db: Db): Db => ({
+	...db,
+	messages: unveiled(db.messages),
+	threads: unveiled(db.threads),
+	replies: unveiled(db.replies),
+	polls: unveiled(db.polls),
+	comments: unveiled(db.comments),
+	answerReplies: unveiled(db.answerReplies)
+});
+
 /**
  * What happened in the rooms for member `me` between `since` and `now`:
  * what others added, and what `notes` (the notifications, newest first)
  * have for them in that time.
  */
 export function summaryOf(
-	db: Db,
+	read: Db,
 	me: string,
 	since: number,
 	now: number,
 	notes: readonly Note[] = []
 ): Summary {
+	const db = unveil(read);
 	const within = (at: number) => at > since && at <= now + AHEAD;
 	const others = <T extends { by: Author; at: number }>(list: readonly T[]) =>
 		list.filter((it) => it.by.id !== me && within(it.at));
@@ -233,14 +257,19 @@ export function summaryOf(
 	// ── The chat ──
 	{
 		const lines = others(db.messages);
-		const oldest = db.messages.reduce((min, m) => Math.min(min, m.at), Infinity);
-		// Full, and its oldest line is from after they left: there may have been more than it keeps.
-		const full = db.messages.length >= CHAT_LINES && oldest > since;
-		const said = `${count(lines.length, 'line')} from ${people(authors(lines))}`;
+		const channels = new Set<ChannelId>(lines.map((m) => m.channel));
+		// A channel that is full, with its oldest line from after they left, may have had more than it
+		// keeps. Its stubs count towards full, since the rooms keep them among its lines.
+		const full = [...channels].some((channel) => {
+			const kept = linesIn(read.messages, channel);
+			return kept.length >= CHAT_LINES && kept.every((m) => m.at > since);
+		});
+		const where = channels.size > 1 ? `, in ${count(channels.size, 'channel')}` : '';
+		const said = `${count(lines.length, 'line')} from ${people(authors(lines))}${where}`;
 		add(
 			'chat',
 			lines,
-			full ? `At least ${said} (the chat keeps its last ${CHAT_LINES}).` : `${said}.`
+			full ? `At least ${said} (each channel keeps its last ${CHAT_LINES}).` : `${said}.`
 		);
 	}
 

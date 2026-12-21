@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { hidden } from '#lib/blocks/hidden.svelte.ts';
+	import { sayVeiled } from '#lib/blocks/hidden.ts';
+	import Veiled from '#lib/blocks/Veiled.svelte';
 	import { COLLECTIONS } from '#lib/atproto/config.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { isOpen, picksOf, seesResults, standing, timeLeft } from '#lib/data/polls.ts';
@@ -34,6 +37,9 @@
 	 * Whoever may pin things in the rooms can pin a poll to the top of the
 	 * polls from its "…" menu (src/lib/talk/pins.ts). A pinned poll says so
 	 * over its question, and for how long.
+	 *
+	 * A poll from someone hidden from the member (src/lib/blocks) is a stub:
+	 * no question, no answers and no name, and nothing to vote on.
 	 */
 	let {
 		poll,
@@ -52,6 +58,7 @@
 		pin?: Pin | null;
 	} = $props();
 
+	const veil = $derived(hidden.veilOf(poll));
 	const me = $derived(store.me?.id ?? null);
 	const open = $derived(isOpen(poll, clock.now));
 	const mine = $derived(picksOf(poll, me));
@@ -125,206 +132,225 @@
 	});
 </script>
 
-<article class="card poll" data-big={big || undefined} data-pinned={pin ? true : undefined}>
-	{#if pin}
-		<p class="pinned small"><PinIcon size={13} />{pinLine(pin, clock.now)}</p>
-	{/if}
-	{#if big}
-		<h2 class="display q">{poll.question}</h2>
-	{:else}
-		<a class="q" {href}>{poll.question}</a>
-	{/if}
-	<div class="by">
-		<Disc author={poll.by} size={22} peek /><Byline by={poll.by} at={poll.at} />
-		<ModMenu
-			class="by-more"
-			collection={COLLECTIONS.poll}
-			id={poll.id}
-			by={poll.by}
-			what="this poll"
-			link={pollHref(poll.id)}
-			pinnable
-		/>
-	</div>
+{#if veil}
+	<article
+		class="card poll"
+		data-big={big || undefined}
+		data-pinned={pin ? true : undefined}
+		data-veiled
+	>
+		{#if pin}
+			<p class="pinned small"><PinIcon size={13} />{pinLine(pin, clock.now)}</p>
+		{/if}
+		{#if big}
+			<Veiled {veil} what="poll" ids={[poll.id]} />
+		{:else}
+			<a class="q" {href}>{sayVeiled(veil, 'poll')}</a>
+			{#if comments}<p class="small muted">{count(comments, 'comment')}</p>{/if}
+		{/if}
+	</article>
+{:else}
+	<article class="card poll" data-big={big || undefined} data-pinned={pin ? true : undefined}>
+		{#if pin}
+			<p class="pinned small"><PinIcon size={13} />{pinLine(pin, clock.now)}</p>
+		{/if}
+		{#if big}
+			<h2 class="display q">{poll.question}</h2>
+		{:else}
+			<a class="q" {href}>{poll.question}</a>
+		{/if}
+		<div class="by">
+			<Disc author={poll.by} size={22} peek /><Byline by={poll.by} at={poll.at} />
+			<ModMenu
+				class="by-more"
+				collection={COLLECTIONS.poll}
+				id={poll.id}
+				by={poll.by}
+				what="this poll"
+				link={pollHref(poll.id)}
+				pinnable
+			/>
+		</div>
 
-	{#if votable && !single}
-		<p class="small how">
-			{ranked
-				? 'Press the answers in order of preference: your first choice first. Rank as many as you like, and press one again to take it out.'
-				: 'Pick as many answers as you like.'}
-		</p>
-	{/if}
+		{#if votable && !single}
+			<p class="small how">
+				{ranked
+					? 'Press the answers in order of preference: your first choice first. Rank as many as you like, and press one again to take it out.'
+					: 'Pick as many answers as you like.'}
+			</p>
+		{/if}
 
-	<ul class="answers" aria-label="Answers">
-		{#each poll.options as option, i (i)}
-			{const rank = $derived(votable ? picked.indexOf(i) : (mine?.indexOf(i) ?? -1))}
-			{const chosen = $derived(rank >= 0)}
-			{const share = $derived(stand.shares[i])}
-			{const won = $derived(!open && stand.leaders.includes(i))}
-			{#snippet row()}
-				{#if shows && share !== null}
-					<span class="fill" style:width="{share}%" aria-hidden="true"></span>
-				{/if}
-				<span class="o">
-					{#if ranked && (votable || chosen)}
-						<span class="rank mono" data-on={chosen || undefined} aria-hidden="true">
-							{chosen ? rank + 1 : ''}
-						</span>
-					{:else if !single && votable}
-						<span class="box" data-on={chosen || undefined} aria-hidden="true">
-							{#if chosen}
-								<svg viewBox="0 0 16 16" width="12" height="12">
-									<path
-										d="m3 8.5 3.2 3L13 4.5"
-										fill="none"
-										stroke="currentColor"
-										stroke-width="2.4"
-									/>
-								</svg>
-							{/if}
-						</span>
+		<ul class="answers" aria-label="Answers">
+			{#each poll.options as option, i (i)}
+				{const rank = $derived(votable ? picked.indexOf(i) : (mine?.indexOf(i) ?? -1))}
+				{const chosen = $derived(rank >= 0)}
+				{const share = $derived(stand.shares[i])}
+				{const won = $derived(!open && stand.leaders.includes(i))}
+				{#snippet row()}
+					{#if shows && share !== null}
+						<span class="fill" style:width="{share}%" aria-hidden="true"></span>
 					{/if}
-					<span>{option}</span>
-					{#if chosen && !votable && !ranked}
-						<svg class="tick" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-							<path d="m3 8.5 3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="2" />
-						</svg>
-					{/if}
-					{#if chosen}
-						<span class="sr-only">
-							{ranked ? `(your ${nth(rank + 1)} choice)` : votable ? '(picked)' : '(your vote)'}
-						</span>
-					{/if}
-				</span>
-				{#if shows}
-					<span class="n mono">
-						{#if share === null}
-							Out in round {stand.outIn[i]}
-						{:else}
-							{share}%<span class="sr-only">
-								, {count(stand.counts[i], 'vote')}{ranked ? ' in the last round' : ''}
+					<span class="o">
+						{#if ranked && (votable || chosen)}
+							<span class="rank mono" data-on={chosen || undefined} aria-hidden="true">
+								{chosen ? rank + 1 : ''}
+							</span>
+						{:else if !single && votable}
+							<span class="box" data-on={chosen || undefined} aria-hidden="true">
+								{#if chosen}
+									<svg viewBox="0 0 16 16" width="12" height="12">
+										<path
+											d="m3 8.5 3.2 3L13 4.5"
+											fill="none"
+											stroke="currentColor"
+											stroke-width="2.4"
+										/>
+									</svg>
+								{/if}
+							</span>
+						{/if}
+						<span>{option}</span>
+						{#if chosen && !votable && !ranked}
+							<svg class="tick" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+								<path d="m3 8.5 3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="2" />
+							</svg>
+						{/if}
+						{#if chosen}
+							<span class="sr-only">
+								{ranked ? `(your ${nth(rank + 1)} choice)` : votable ? '(picked)' : '(your vote)'}
 							</span>
 						{/if}
 					</span>
-				{/if}
-			{/snippet}
-			<li>
-				{#if votable}
-					<button
-						class="answer"
-						type="button"
-						aria-pressed={chosen}
-						data-chosen={chosen || undefined}
-						data-saving={(chosen && saving) || undefined}
-						onclick={() => press(i)}
-					>
-						{@render row()}
-					</button>
-				{:else}
-					<div
-						class="answer"
-						data-chosen={chosen || undefined}
-						data-won={won || undefined}
-						data-out={(shows && share === null) || undefined}
-						data-saving={(chosen && saving) || undefined}
-					>
-						{@render row()}
-					</div>
-				{/if}
-			</li>
-		{/each}
-	</ul>
-
-	{#if votable && !single}
-		<div class="send" in:fold>
-			<button
-				class="btn"
-				data-kind="primary"
-				data-size="small"
-				type="button"
-				disabled={!picked.length || same}
-				onclick={() => cast(picked)}
-			>
-				{mine ? 'Save your vote' : 'Vote'}
-			</button>
-			{#if picked.length && !mine}
-				<button
-					class="btn"
-					data-kind="quiet"
-					data-size="small"
-					type="button"
-					onclick={() => (picked = [])}
-				>
-					Clear
-				</button>
-			{/if}
-		</div>
-	{/if}
-
-	{#if shows && outcome}
-		<p class="small outcome">{outcome}</p>
-	{/if}
-
-	{#if big && shows && stand.runoff && stand.runoff.rounds.length > 1}
-		<details class="rounds">
-			<summary>How it was counted, round by round</summary>
-			<ol>
-				{#each stand.runoff.rounds as round, r (r)}
-					<li>
-						<span class="mono r">Round {r + 1}</span>
-						<span>
-							{poll.options
-								.map((option, i) => ({ option, n: round.counts[i], i }))
-								.filter(({ i }) => stand.outIn[i] === null || stand.outIn[i]! > r)
-								.sort((a, b) => b.n - a.n)
-								.map(({ option, n }) => `${option} ${n}`)
-								.join(', ')}.
-							{#if round.out.length}
-								{names(round.out)}
-								{round.out.length > 1 ? 'go' : 'goes'} out{round.drawn ? ', by a draw' : ''}.
+					{#if shows}
+						<span class="n mono">
+							{#if share === null}
+								Out in round {stand.outIn[i]}
+							{:else}
+								{share}%<span class="sr-only">
+									, {count(stand.counts[i], 'vote')}{ranked ? ' in the last round' : ''}
+								</span>
 							{/if}
 						</span>
-					</li>
-				{/each}
-			</ol>
-			<p class="small muted">
-				Each vote counts for the highest answer on it that is still in. When answers tie for fewest,
-				the one with fewer in the latest round where they differed goes out. If they never differed,
-				a draw decides, and every member’s app draws the same way.
-			</p>
-		</details>
-	{/if}
+					{/if}
+				{/snippet}
+				<li>
+					{#if votable}
+						<button
+							class="answer"
+							type="button"
+							aria-pressed={chosen}
+							data-chosen={chosen || undefined}
+							data-saving={(chosen && saving) || undefined}
+							onclick={() => press(i)}
+						>
+							{@render row()}
+						</button>
+					{:else}
+						<div
+							class="answer"
+							data-chosen={chosen || undefined}
+							data-won={won || undefined}
+							data-out={(shows && share === null) || undefined}
+							data-saving={(chosen && saving) || undefined}
+						>
+							{@render row()}
+						</div>
+					{/if}
+				</li>
+			{/each}
+		</ul>
 
-	<p class="meta small">
-		<span><Roll value={total} /> {total === 1 ? 'vote' : 'votes'}</span>
-		{#if !single}
-			<span aria-hidden="true">·</span>
-			<span>{ranked ? 'Ranked choice' : 'Pick any number'}</span>
+		{#if votable && !single}
+			<div class="send" in:fold>
+				<button
+					class="btn"
+					data-kind="primary"
+					data-size="small"
+					type="button"
+					disabled={!picked.length || same}
+					onclick={() => cast(picked)}
+				>
+					{mine ? 'Save your vote' : 'Vote'}
+				</button>
+				{#if picked.length && !mine}
+					<button
+						class="btn"
+						data-kind="quiet"
+						data-size="small"
+						type="button"
+						onclick={() => (picked = [])}
+					>
+						Clear
+					</button>
+				{/if}
+			</div>
 		{/if}
-		<span aria-hidden="true">·</span>
-		<span>{timeLeft(poll, clock.now)}</span>
-		{#if !shows}
-			<span aria-hidden="true">·</span>
-			<span>Results show once you vote</span>
-		{/if}
-		{#if href}
-			<span aria-hidden="true">·</span>
-			<a href="{href}#comments">{count(comments, 'comment')}</a>
-		{/if}
-	</p>
 
-	{#if open && mine !== null}
-		<p class="small change">
-			{#if changing}
-				{single ? 'Pick another answer, or' : 'Change your picks, or'}
-				<button class="link" type="button" onclick={takeBack}>take your vote back</button>.
-				<button class="link" type="button" onclick={keep}>Keep it as it was</button>
-			{:else}
-				<button class="link" type="button" onclick={change}>Change your vote</button>
+		{#if shows && outcome}
+			<p class="small outcome">{outcome}</p>
+		{/if}
+
+		{#if big && shows && stand.runoff && stand.runoff.rounds.length > 1}
+			<details class="rounds">
+				<summary>How it was counted, round by round</summary>
+				<ol>
+					{#each stand.runoff.rounds as round, r (r)}
+						<li>
+							<span class="mono r">Round {r + 1}</span>
+							<span>
+								{poll.options
+									.map((option, i) => ({ option, n: round.counts[i], i }))
+									.filter(({ i }) => stand.outIn[i] === null || stand.outIn[i]! > r)
+									.sort((a, b) => b.n - a.n)
+									.map(({ option, n }) => `${option} ${n}`)
+									.join(', ')}.
+								{#if round.out.length}
+									{names(round.out)}
+									{round.out.length > 1 ? 'go' : 'goes'} out{round.drawn ? ', by a draw' : ''}.
+								{/if}
+							</span>
+						</li>
+					{/each}
+				</ol>
+				<p class="small muted">
+					Each vote counts for the highest answer on it that is still in. When answers tie for
+					fewest, the one with fewer in the latest round where they differed goes out. If they never
+					differed, a draw decides, and every member’s app draws the same way.
+				</p>
+			</details>
+		{/if}
+
+		<p class="meta small">
+			<span><Roll value={total} /> {total === 1 ? 'vote' : 'votes'}</span>
+			{#if !single}
+				<span aria-hidden="true">·</span>
+				<span>{ranked ? 'Ranked choice' : 'Pick any number'}</span>
+			{/if}
+			<span aria-hidden="true">·</span>
+			<span>{timeLeft(poll, clock.now)}</span>
+			{#if !shows}
+				<span aria-hidden="true">·</span>
+				<span>Results show once you vote</span>
+			{/if}
+			{#if href}
+				<span aria-hidden="true">·</span>
+				<a href="{href}#comments">{count(comments, 'comment')}</a>
 			{/if}
 		</p>
-	{/if}
-</article>
+
+		{#if open && mine !== null}
+			<p class="small change">
+				{#if changing}
+					{single ? 'Pick another answer, or' : 'Change your picks, or'}
+					<button class="link" type="button" onclick={takeBack}>take your vote back</button>.
+					<button class="link" type="button" onclick={keep}>Keep it as it was</button>
+				{:else}
+					<button class="link" type="button" onclick={change}>Change your vote</button>
+				{/if}
+			</p>
+		{/if}
+	</article>
+{/if}
 
 <style>
 	.poll {
@@ -366,6 +392,19 @@
 		color: var(--text-primary);
 		text-decoration: none;
 		overflow-wrap: anywhere;
+	}
+
+	/* A poll hidden from the member: what its stub says, quietly. */
+	.poll[data-veiled] {
+		gap: 6px;
+		background: transparent;
+		border-style: dashed;
+	}
+
+	.poll[data-veiled] .q {
+		font-size: 0.95rem;
+		font-weight: 400;
+		color: var(--text-tertiary);
 	}
 
 	a.q:hover {

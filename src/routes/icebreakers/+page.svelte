@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { tick } from 'svelte';
-	import { SvelteMap } from 'svelte/reactivity';
+	import { tick, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { COLLECTIONS } from '#lib/atproto/config.ts';
@@ -8,14 +7,16 @@
 	import { dateOf, dayOf, promptById, rotation, type Turn } from '#lib/data/prompts.ts';
 	import { ANSWER_REPLY, QUESTION_TEXT, QUESTIONS_WAITING, store } from '#lib/data/store.svelte.ts';
 	import type { AnswerReply } from '#lib/data/types.ts';
+	import ReplyTree from '#lib/forum/ReplyTree.svelte';
+	import { anchorOf, idOfAnchor, pathTo, replyTree, type TreeNode } from '#lib/forum/tree.ts';
+	import { icebreakersUi as ui } from '#lib/forum/ui.svelte.ts';
 	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import { roomById } from '#lib/rooms.ts';
 	import { land, landing } from '#lib/talk/landing.svelte.ts';
 	import MentionField from '#lib/talk/MentionField.svelte';
 	import ReactButton from '#lib/talk/ReactButton.svelte';
 	import Reactions from '#lib/talk/Reactions.svelte';
-	import RichText from '#lib/talk/RichText.svelte';
-	import { answerAnchor, answerHref } from '#lib/talk/spots.ts';
+	import { answerAnchor, answerHref, answerReplyHref } from '#lib/talk/spots.ts';
 	import BusyButton from '#lib/ui/BusyButton.svelte';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
@@ -71,6 +72,11 @@
 		}
 		return out;
 	});
+	/** Each answer's replies laid out as a forum thread's: each under the one it answers (src/lib/forum/tree.ts). */
+	const trees = $derived(
+		new Map([...repliesTo].map(([answer, replies]) => [answer, replyTree(replies)] as const))
+	);
+	const NONE: TreeNode[] = [];
 	const tally = $derived.by(() => {
 		const out = new Map<string, number>();
 		for (const { prompt } of store.db.answers) out.set(prompt, (out.get(prompt) ?? 0) + 1);
@@ -112,24 +118,22 @@
 		editing = true;
 	}
 
-	/* ── Replying to an answer ── */
+	/* ── Replying ── */
 
-	/** The answer whose reply box is open, by id. One at a time. */
-	let replying = $state<string | null>(null);
-	/** Words written to an answer and not sent yet, by the answer's id, kept while the page is open. */
-	const replyDrafts = new SvelteMap<string, string>();
-
-	/** Open the reply box under an answer, or put it away if it is open there already. */
-	function toggleReply(id: string) {
-		replying = replying === id ? null : id;
-	}
+	/*
+	 * Replies nest as the forum's do, with the forum's own tree
+	 * (src/lib/forum/ReplyTree.svelte): Reply on a reply opens a box under it,
+	 * and Reply on the answer one under its replies. One box is open at a
+	 * time, either way (`ui.answering`: the answer's id or the reply's), and
+	 * what is written and not sent is kept by what it answers, for the visit.
+	 */
 
 	function sendReply(event: SubmitEvent, answer: string) {
 		event.preventDefault();
-		const id = store.replyToAnswer(answer, replyDrafts.get(answer) ?? '');
+		const id = store.replyToAnswer(answer, ui.drafts.get(answer) ?? '');
 		if (!id) return;
-		replyDrafts.delete(answer);
-		replying = null;
+		ui.drafts.delete(answer);
+		ui.answering = null;
 	}
 
 	/** Who to list first when someone types @ under an answer: whoever wrote it, then whoever replied. */
@@ -138,30 +142,54 @@
 		return [...new Set(people)];
 	}
 
-	/* ── A link to one answer (#answer-…), as Copy link and the notifications give ── */
+	/* ── A link to one answer (#answer-…) or a reply under it (#reply-…), as Copy link and the notifications give ── */
 
-	const target = $derived.by(() => {
-		let hash = page.url.hash.slice(1);
+	const hash = $derived.by(() => {
+		const raw = page.url.hash.slice(1);
 		try {
-			hash = decodeURIComponent(hash);
+			return decodeURIComponent(raw);
 		} catch {
-			// Not percent-encoded, then.
+			return raw; // Not percent-encoded, then.
 		}
-		if (!hash.startsWith('answer-')) return null;
-		return answers.find((answer) => answerAnchor(answer.id) === hash)?.id ?? null;
 	});
-	/** The answer and the press last landed on, so an answer is brought into view once for each. */
+	const target = $derived(
+		hash.startsWith('answer-')
+			? (answers.find((answer) => answerAnchor(answer.id) === hash)?.id ?? null)
+			: null
+	);
+	/** The reply the address points to, and the answer it is under. */
+	const replyTarget = $derived.by(() => {
+		if (!hash.startsWith('reply-')) return null;
+		for (const [answer, tree] of trees) {
+			const id = idOfAnchor(tree, hash);
+			if (id) return { answer, id };
+		}
+		return null;
+	});
+	/** What was last landed on, and on which press, so each is brought into view once. */
 	let reached = '';
 
-	// Brought into view and lit: on arriving, once the rooms are read, and each time a link to it is pressed.
+	// Brought into view and lit: on arriving, once the rooms are read, and each time a link to it
+	// is pressed. For a reply, what it is under is opened first, as in the forum.
 	$effect(() => {
-		const id = target;
-		const key = `${id} ${landing.n}`;
+		const to = replyTarget;
+		const id = to?.id ?? target;
+		const key = `${prompt.id} ${id} ${landing.n}`;
 		if (!id || key === reached) return;
 		reached = key;
+		if (to) {
+			untrack(() => {
+				for (const above of pathTo(trees.get(to.answer) ?? NONE, to.id) ?? []) {
+					ui.collapsed.delete(above);
+				}
+				ui.collapsed.delete(to.id);
+			});
+		}
 		void tick().then(() => {
-			const node = document.getElementById(answerAnchor(id));
-			if (node) void land(node);
+			const node = document.getElementById(to ? anchorOf(id) : answerAnchor(id));
+			// A reply lands on its own line, not on the replies under it.
+			const spot = (to && node?.querySelector<HTMLElement>(':scope > [data-land]')) || node;
+			if (spot) void land(spot);
 		});
 	});
 
@@ -307,8 +335,8 @@
 					{#each answers as answer, i (answer.id)}
 						{const anchor = $derived(answerAnchor(answer.id))}
 						{const who = $derived(`the answer from ${answer.by.name}`)}
-						{const replies = $derived(repliesTo.get(answer.id) ?? [])}
-						{const draft = $derived(replyDrafts.get(answer.id) ?? '')}
+						{const tree = $derived(trees.get(answer.id) ?? NONE)}
+						{const draft = $derived(ui.drafts.get(answer.id) ?? '')}
 						<li
 							class="card answer"
 							id={anchor}
@@ -334,8 +362,8 @@
 									<button
 										class="act"
 										type="button"
-										aria-expanded={replying === answer.id}
-										onclick={() => toggleReply(answer.id)}
+										aria-expanded={ui.answering === answer.id}
+										onclick={() => ui.answer(answer.id)}
 									>
 										<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
 											<path
@@ -353,39 +381,26 @@
 								</div>
 							{/if}
 
-							<!-- Always there, even empty, so the first reply to come in is tinted like the rest. -->
-							<ol
+							<!-- Each reply under the one it answers, folding away as in the forum. Always there, even
+							     empty, so the first reply to come in is tinted like the rest. -->
+							<div
 								class="replies"
+								role="group"
 								aria-label="Replies to {who}"
-								style:display={replies.length ? undefined : 'none'}
+								style:display={tree.length ? undefined : 'none'}
 							>
-								{#each replies as reply (reply.id)}
-									{const whose = $derived(`the reply from ${reply.by.name}`)}
-									<li class="reply" in:fresh>
-										<div class="by">
-											<Disc author={reply.by} size={22} peek /><Byline
-												by={reply.by}
-												at={reply.at}
-											/>
-											<span class="tools">
-												{#if store.me && !store.sending(reply.id)}
-													<ReactButton on="reply" id={reply.id} what={whose} />
-												{/if}
-												<ModMenu
-													collection={COLLECTIONS.reply}
-													id={reply.id}
-													by={reply.by}
-													what="this reply"
-												/>
-											</span>
-										</div>
-										<RichText text={reply.body} />
-										<Reactions on="reply" id={reply.id} what={whose} add={false} />
-									</li>
-								{/each}
-							</ol>
+								<ReplyTree
+									nodes={tree}
+									post={(body, parent) => store.replyToAnswer(answer.id, body, parent)}
+									link={(id) => answerReplyHref(prompt.id, id)}
+									{ui}
+									first={firstFor(answer)}
+									target={replyTarget?.id ?? null}
+									compact
+								/>
+							</div>
 
-							{#if store.me && replying === answer.id}
+							{#if store.me && ui.answering === answer.id}
 								<form
 									class="reply-form"
 									id="{anchor}-reply"
@@ -402,8 +417,8 @@
 										focus
 										required
 										first={firstFor(answer)}
-										bind:value={() => draft, (v) => replyDrafts.set(answer.id, v)}
-										oncancel={() => (replying = null)}
+										bind:value={() => draft, (v) => ui.drafts.set(answer.id, v)}
+										oncancel={() => ui.answer(null)}
 									/>
 									<div class="actions">
 										<button
@@ -420,7 +435,7 @@
 											data-kind="quiet"
 											data-size="small"
 											type="button"
-											onclick={() => (replying = null)}
+											onclick={() => ui.answer(null)}
 										>
 											Cancel
 										</button>
@@ -655,29 +670,16 @@
 		background: var(--bg-secondary);
 	}
 
-	/* The replies to an answer: one list, a step in, with a line down the side. */
+	/* The replies to an answer: a step in, with a line down the side, and the replies to those
+	   further in, as in the forum. */
 	.replies {
-		display: grid;
-		gap: 12px;
 		margin-top: 4px;
 		padding: 2px 0 2px 14px;
 		border-left: 2px solid var(--border-medium);
 	}
 
-	.reply {
-		display: grid;
-		gap: 4px;
-	}
-
-	.reply :global(p) {
+	.replies :global(p) {
 		overflow-wrap: anywhere;
-	}
-
-	.reply .tools {
-		display: inline-flex;
-		align-items: center;
-		gap: 2px;
-		margin-left: auto;
 	}
 
 	.reply-form {

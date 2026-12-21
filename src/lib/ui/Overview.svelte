@@ -2,7 +2,7 @@
 	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { access, locked, whoGetsIn } from '#lib/atproto/access.svelte.ts';
+	import { access, building, locked, whoGetsIn } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { away } from '#lib/away/away.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
@@ -32,6 +32,8 @@
 	import { overview } from './overview.svelte.ts';
 	import { find, type Entry } from './overview.ts';
 	import Roll from './Roll.svelte';
+	import Wip from './Wip.svelte';
+	import { dockFold } from './dockfold.svelte.ts';
 	import { display } from './screen.svelte.ts';
 	import { lookOf, type Stop } from './trail.ts';
 	import { trail } from './trail.svelte.ts';
@@ -81,6 +83,8 @@
 		color?: string;
 		/** A room that is shut to this person. */
 		shut?: boolean;
+		/** Shut because it is still being built. */
+		building?: boolean;
 		/** Whether this is the page that is open. */
 		here?: boolean;
 		/** How many are there, and what they are doing; for a person or a room inside a room, where it is. */
@@ -93,7 +97,8 @@
 		jump?: Stop;
 		/** Whether it is where going back goes. */
 		first?: boolean;
-		glyph?: 'post' | 'door' | 'shade' | 'palette' | 'map' | 'keys' | 'report' | 'out' | 'away';
+		glyph?:
+			'post' | 'door' | 'shade' | 'palette' | 'map' | 'dock' | 'keys' | 'report' | 'out' | 'away';
 	};
 
 	/** How many people the list shows before anything is typed. */
@@ -155,6 +160,7 @@
 				href: room.path,
 				color: room.color,
 				shut: locked(room),
+				building: building(room),
 				here: place.room?.id === room.id && !place.sub,
 				count: people.filter((p) => p.place === room.id).length,
 				doing: room.doing
@@ -333,6 +339,31 @@
 				stay: true,
 				run: () => corner.set(shown ? 'off' : 'open')
 			});
+		}
+		// Folding the dock into the mark is a phone's: a wide window has no dock (src/lib/ui/dockfold.svelte.ts).
+		if (display.phone) {
+			const folded = dockFold.mode === 'folded';
+			list.push({
+				id: 'dock',
+				kind: 'do',
+				label: folded ? 'Keep the dock whole' : 'Fold the dock into the mark',
+				words: 'dock bar toolbar navigation bottom fold collapse hide shrink logo mark tools thumb',
+				glyph: 'dock',
+				stay: true,
+				run: () => dockFold.set(folded ? 'full' : 'folded')
+			});
+			if (folded) {
+				const across = dockFold.side === 'left' ? 'right' : 'left';
+				list.push({
+					id: 'dock-side',
+					kind: 'do',
+					label: `Fold the dock into the ${across} corner`,
+					words: 'dock corner side left right hand thumb mark logo move',
+					glyph: 'dock',
+					stay: true,
+					run: () => dockFold.setSide(across)
+				});
+			}
 		}
 		return list;
 	});
@@ -544,6 +575,25 @@
 						stroke="currentColor"
 						stroke-width="1.5"
 					/>
+				{:else if item.glyph === 'dock'}
+					<!-- A screen with the dock along its foot. -->
+					<rect
+						x="2.75"
+						y="2.75"
+						width="10.5"
+						height="10.5"
+						rx="1.5"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.5"
+					/>
+					<path
+						d="M5 10.25h6"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+					/>
 				{:else if item.glyph === 'away'}
 					<!-- A clock, with the way round it going back. -->
 					<path
@@ -583,6 +633,9 @@
 		<!-- A place this tab has been says nothing more; the first has its keys, drawn by the row. -->
 	{:else if item.here}
 		<span class="pill">here</span>
+	{:else if item.building}
+		<span class="note" title="Under construction"><Wip size={12} /></span>
+		<span class="sr-only">(under construction)</span>
 	{:else if item.shut}
 		<span class="note" title="Members only"><Lock size={12} /></span>
 		<span class="sr-only">(members only)</span>
@@ -811,7 +864,7 @@
 						<p class="small">{group.memberLine}</p>
 					{:else if now.kind === 'outsider'}
 						<p class="small">
-							You’re not a member of {groupName} yet, so the members’ rooms are shut to you.
+							The members’ rooms open once you’re in the group.
 							{group.invites.length ? 'You have an invitation waiting.' : ''}
 						</p>
 					{:else if now.kind === 'unknown'}

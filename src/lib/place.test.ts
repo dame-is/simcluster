@@ -47,6 +47,11 @@ describe('placeFor', () => {
 			name: 'Keyboard shortcuts',
 			up: { href: '/settings', label: 'Settings' }
 		});
+		expect(placeFor('/settings/rooms')).toEqual({
+			room: null,
+			name: 'Rooms',
+			up: { href: '/settings', label: 'Settings' }
+		});
 		expect(placeFor('/oauth/callback').up?.href).toBe('/');
 	});
 
@@ -72,6 +77,11 @@ describe('placeFor', () => {
 			label: 'Everything asked'
 		});
 		expect(placeFor('/rainshare', '?suggest').up).toEqual({ href: '/', label: 'Home' });
+		expect(placeFor('/photos', '?album=did:plc:abc/3k2').up).toEqual({
+			href: '/photos',
+			label: 'Every album'
+		});
+		expect(placeFor('/photos').up).toEqual({ href: '/', label: 'Home' });
 		expect(placeFor('/map').up).toEqual({ href: '/', label: 'Home' });
 	});
 

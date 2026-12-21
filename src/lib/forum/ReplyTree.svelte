@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { hidden } from '#lib/blocks/hidden.svelte.ts';
+	import { sayVeiled } from '#lib/blocks/hidden.ts';
+	import Veiled from '#lib/blocks/Veiled.svelte';
 	import { COLLECTIONS } from '#lib/atproto/config.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
@@ -15,14 +18,14 @@
 	import ReactButton from '#lib/talk/ReactButton.svelte';
 	import Reactions from '#lib/talk/Reactions.svelte';
 	import RichText from '#lib/talk/RichText.svelte';
-	import { replyHref } from '#lib/talk/spots.ts';
 	import ReplyTree from './ReplyTree.svelte';
 	import { anchorOf, type TreeNode } from './tree.ts';
-	import { forumUi } from './ui.svelte.ts';
+	import type { RepliesUi } from './ui.svelte.ts';
 
 	/**
-	 * Replies at one level of a thread, each with the replies to it under
-	 * it, set in a step, down to INDENTS steps; deeper than that they stay
+	 * Replies at one level of a thread, or of the replies under an icebreaker
+	 * answer, each with the replies to it under it, set in a step, down to
+	 * INDENTS steps; deeper than that they stay
 	 * in line and say who they answer. The line down the side of a reply's
 	 * replies folds them away with it, as the arrow on its card does. A
 	 * folded reply is one line: who wrote it, its first words, and how many
@@ -33,22 +36,40 @@
 	 * under another reply is brought into view, since it goes at the end of
 	 * that reply's replies and may be out of sight.
 	 *
-	 * A reply to the thread itself can be pinned to the top of the replies,
-	 * with what is under it, by whoever may pin (src/lib/talk/pins.ts). The
-	 * forum puts the pinned ones first; here they say so.
+	 * In the forum, a reply to the thread itself can be pinned to the top of
+	 * the replies, with what is under it, by whoever may pin
+	 * (src/lib/talk/pins.ts). The forum puts the pinned ones first; here they
+	 * say so.
+	 *
+	 * `compact` is for replies inside a card, as under an answer: no card of
+	 * their own, and smaller discs, with the folding, the steps and the lines
+	 * the same.
+	 *
+	 * A reply from someone hidden from the member (src/lib/blocks) is a stub
+	 * with the replies to it still under it, and can't be answered. In a
+	 * thread that is `closed` (its start is a stub), the member can't reply at all.
 	 */
 	let {
 		nodes,
-		thread,
+		post,
+		link,
+		ui,
 		depth = 0,
 		above = null,
 		first = [],
 		target = null,
-		pins = new Map()
+		pins = new Map(),
+		pinnable = false,
+		closed = false,
+		compact = false
 	}: {
 		nodes: readonly TreeNode[];
-		/** The thread's id. */
-		thread: string;
+		/** Send a reply to the reply with id `parent`: its new id, or null when it could not go. */
+		post: (body: string, parent: string) => string | null;
+		/** The address of a reply, for Copy link. */
+		link: (id: string) => string;
+		/** What has been folded, answered and written here this visit. */
+		ui: RepliesUi;
 		/** How many replies up the thread these are: 0 for replies to the thread itself. */
 		depth?: number;
 		/** Who wrote the reply these answer, if they answer one. */
@@ -59,6 +80,12 @@
 		target?: string | null;
 		/** The replies to the thread that are pinned, by id: only at the top, where `depth` is 0. */
 		pins?: ReadonlyMap<string, Pin>;
+		/** Whether the replies at the top (depth 0) can be pinned there: in the forum. */
+		pinnable?: boolean;
+		/** Whether the member can't reply in the thread: its start is a stub. */
+		closed?: boolean;
+		/** Replies inside a card, without cards of their own. */
+		compact?: boolean;
 	} = $props();
 
 	/** How many steps in replies are set before they stay in line. */
@@ -66,18 +93,18 @@
 
 	function send(event: SubmitEvent, parent: string) {
 		event.preventDefault();
-		const id = store.reply(thread, forumUi.drafts.get(parent) ?? '', parent);
+		const id = post(ui.drafts.get(parent) ?? '', parent);
 		if (!id) return;
-		forumUi.drafts.delete(parent);
-		forumUi.answering = null;
-		forumUi.collapsed.delete(parent);
-		forumUi.reveal = id;
+		ui.drafts.delete(parent);
+		ui.answering = null;
+		ui.collapsed.delete(parent);
+		ui.reveal = id;
 	}
 
 	/** Bring a reply just sent into view, once it has opened its space. */
 	const reveal = (id: string) => (node: HTMLElement) => {
-		if (forumUi.reveal !== id) return;
-		forumUi.reveal = null;
+		if (ui.reveal !== id) return;
+		ui.reveal = null;
 		const timer = setTimeout(
 			() => node.scrollIntoView({ block: 'nearest', behavior: still() ? 'auto' : 'smooth' }),
 			still() ? 0 : PANEL + 20
@@ -88,13 +115,18 @@
 
 <ol class="tree">
 	{#each nodes as node (node.id)}
-		{const folded = $derived(forumUi.collapsed.has(node.id))}
+		{const folded = $derived(ui.collapsed.has(node.id))}
 		{const anchor = $derived(anchorOf(node.id))}
 		{const reply = $derived(node.reply)}
+		{const veil = $derived(reply ? hidden.veilOf(reply) : null)}
 		{const who = $derived(
-			reply ? `the reply from ${reply.by.name}` : 'the reply that is no longer here'
+			!reply
+				? 'the reply that is no longer here'
+				: veil
+					? 'a hidden reply'
+					: `the reply from ${reply.by.name}`
 		)}
-		{const draft = $derived(forumUi.drafts.get(node.id) ?? '')}
+		{const draft = $derived(ui.drafts.get(node.id) ?? '')}
 		{const pin = $derived(depth === 0 && reply ? (pins.get(node.id) ?? null) : null)}
 		<li
 			class="node"
@@ -104,10 +136,11 @@
 		>
 			<!-- A link to the reply lands on its card, not on the replies under it. -->
 			<article
-				class="card post"
+				class={['post', !compact && 'card']}
 				data-land
+				data-compact={compact || undefined}
 				data-folded={folded || undefined}
-				data-gone={!reply || undefined}
+				data-gone={!reply || veil || undefined}
 				data-pinned={pin ? true : undefined}
 				in:fresh
 			>
@@ -115,8 +148,13 @@
 					<p class="pinned small"><PinIcon size={13} />{pinLine(pin, clock.now)}</p>
 				{/if}
 				<div class="by">
-					{#if reply}
-						<Disc author={reply.by} size={folded ? 22 : 26} peek />
+					{#if reply && veil && folded}
+						<!-- Folded, the whole card opens it, so the stub's Show waits until it is open. -->
+						<span class="small muted">{sayVeiled(veil, 'reply')}</span>
+					{:else if reply && veil}
+						<Veiled {veil} what="reply" ids={[reply.id]} />
+					{:else if reply}
+						<Disc author={reply.by} size={folded || compact ? 22 : 26} peek />
 						<Byline by={reply.by} at={reply.at} />
 						{#if depth > INDENTS && above}
 							<span class="to small muted">to {above.name}</span>
@@ -128,7 +166,9 @@
 						{#if pin}<PinIcon class="folded-pin" size={13} /><span class="sr-only">
 								Pinned.
 							</span>{/if}
-						{#if reply}<span class="gist small muted">{snippet(reply.body, 120)}</span>{/if}
+						{#if reply && !veil}<span class="gist small muted">
+								{snippet(reply.body, 120)}
+							</span>{/if}
 						{#if node.under}<span class="pill">+{node.under}</span>{/if}
 					{/if}
 					<button
@@ -136,7 +176,7 @@
 						type="button"
 						aria-expanded={!folded}
 						title={folded ? 'Open' : 'Fold away'}
-						onclick={() => forumUi.toggle(node.id)}
+						onclick={() => ui.toggle(node.id)}
 					>
 						<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
 							<path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" />
@@ -148,27 +188,27 @@
 					</button>
 				</div>
 
-				{#if reply && !folded}
+				{#if reply && !veil && !folded}
 					<RichText text={reply.body} />
 					<Reactions on="reply" id={node.id} what={who} add={false} />
 					{#if store.me}
 						<div class="acts">
-							<button
-								class="act"
-								type="button"
-								aria-expanded={forumUi.answering === node.id}
-								onclick={() => forumUi.answer(node.id)}
-							>
-								<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-									<path
-										d="M6.5 4 3 7.5 6.5 11M3.5 7.5h6a3.5 3.5 0 0 1 3.5 3.5v1"
-										fill="none"
-										stroke="currentColor"
-										stroke-width="1.5"
-									/>
-								</svg>
-								Reply<span class="sr-only"> to {reply.by.name}</span>
-							</button>
+							{#if !closed}<button
+									class="act"
+									type="button"
+									aria-expanded={ui.answering === node.id}
+									onclick={() => ui.answer(node.id)}
+								>
+									<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+										<path
+											d="M6.5 4 3 7.5 6.5 11M3.5 7.5h6a3.5 3.5 0 0 1 3.5 3.5v1"
+											fill="none"
+											stroke="currentColor"
+											stroke-width="1.5"
+										/>
+									</svg>
+									Reply<span class="sr-only"> to {reply.by.name}</span>
+								</button>{/if}
 							{#if !store.sending(node.id)}
 								<ReactButton on="reply" id={node.id} what={who} label />
 							{/if}
@@ -178,23 +218,23 @@
 								id={node.id}
 								by={reply.by}
 								what="this reply"
-								link={replyHref(thread, node.id)}
-								pinnable={depth === 0}
+								link={link(node.id)}
+								pinnable={pinnable && depth === 0}
 							/>
 						</div>
-						{#if forumUi.answering === node.id}
+						{#if ui.answering === node.id && !closed}
 							<form class="answer" onsubmit={(event) => send(event, node.id)}>
 								<label class="label" for="{anchor}-field">
 									Reply to {reply.by.name} as {store.me.name}
 								</label>
 								<MentionField
 									id="{anchor}-field"
-									rows={3}
+									rows={compact ? 2 : 3}
 									focus
 									required
 									{first}
-									bind:value={() => draft, (v) => forumUi.drafts.set(node.id, v)}
-									oncancel={() => forumUi.answer(null)}
+									bind:value={() => draft, (v) => ui.drafts.set(node.id, v)}
+									oncancel={() => ui.answer(null)}
 								/>
 								<div class="answer-acts">
 									<button
@@ -211,7 +251,7 @@
 										data-kind="quiet"
 										data-size="small"
 										type="button"
-										onclick={() => forumUi.answer(null)}
+										onclick={() => ui.answer(null)}
 									>
 										Cancel
 									</button>
@@ -236,17 +276,22 @@
 							tabindex="-1"
 							aria-hidden="true"
 							title="Fold away"
-							onclick={() => forumUi.toggle(node.id)}
+							onclick={() => ui.toggle(node.id)}
 						></button>
 					{/if}
 					<!-- Always drawn, even with nothing in it, so the first reply to come in is tinted like the rest. -->
 					<ReplyTree
 						nodes={node.children}
-						{thread}
+						{post}
+						{link}
+						{ui}
 						depth={depth + 1}
-						above={reply?.by ?? null}
+						above={reply && !veil ? reply.by : null}
 						{first}
 						{target}
+						{pinnable}
+						{closed}
+						{compact}
 					/>
 				</div>
 			{/if}
@@ -475,12 +520,38 @@
 		}
 	}
 
+	/* Inside a card, as under an answer: no card of their own. */
+	.post[data-compact],
+	.post[data-compact][data-folded],
+	.post[data-compact][data-gone]:not([data-folded]) {
+		gap: 6px;
+		padding: 0;
+	}
+
+	.post[data-compact][data-folded] {
+		gap: 0;
+	}
+
+	@media (hover: hover) {
+		.post[data-compact][data-folded]:hover .gist {
+			color: var(--text-secondary);
+		}
+	}
+
+	.node[data-target] > .post[data-compact] {
+		margin: -6px -8px;
+		padding: 6px 8px;
+		background: color-mix(in srgb, var(--room) 10%, transparent);
+		border-radius: var(--radius-control);
+		box-shadow: 0 0 0 1px var(--room);
+	}
+
 	@media (max-width: 760px) {
-		.post {
+		.post:not([data-compact]) {
 			padding: 16px;
 		}
 
-		.post[data-folded] {
+		.post[data-folded]:not([data-compact]) {
 			padding-block: 8px;
 		}
 

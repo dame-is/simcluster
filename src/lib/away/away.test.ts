@@ -161,11 +161,11 @@ describe('summaryOf', () => {
 	it('counts what others said in the chat while you were away, and nothing of yours', () => {
 		const db = empty();
 		db.messages = [
-			{ id: 'a/0', by: ADA, text: 'before', at: SINCE - H },
-			{ id: 'a/1', by: ADA, text: 'hi', at: SINCE + H },
-			{ id: 'b/1', by: BO, text: 'hey', at: SINCE + 2 * H },
-			{ id: 'a/2', by: ADA, text: 'again', at: NOW - H },
-			{ id: 'me/1', by: YOU, text: 'mine', at: NOW - H }
+			{ id: 'a/0', by: ADA, text: 'before', at: SINCE - H, channel: 'chat' },
+			{ id: 'a/1', by: ADA, text: 'hi', at: SINCE + H, channel: 'chat' },
+			{ id: 'b/1', by: BO, text: 'hey', at: SINCE + 2 * H, channel: 'chat' },
+			{ id: 'a/2', by: ADA, text: 'again', at: NOW - H, channel: 'chat' },
+			{ id: 'me/1', by: YOU, text: 'mine', at: NOW - H, channel: 'chat' }
 		];
 		expect(part(db, 'chat')).toEqual({
 			room: 'chat',
@@ -181,17 +181,57 @@ describe('summaryOf', () => {
 		});
 	});
 
-	it('says "at least" when the chat has let go of lines from while you were away', () => {
+	it('says "at least" when a channel has let go of lines from while you were away', () => {
 		const db = empty();
 		db.messages = Array.from({ length: CHAT_LINES }, (_, i) => ({
 			id: `a/${i}`,
 			by: ADA,
 			text: 'busy',
-			at: SINCE + H + i
+			at: SINCE + H + i,
+			channel: 'forum' as const
 		}));
 		expect(part(db, 'chat')?.line).toBe(
-			`At least ${CHAT_LINES} lines from 1 person (the chat keeps its last ${CHAT_LINES}).`
+			`At least ${CHAT_LINES} lines from 1 person (each channel keeps its last ${CHAT_LINES}).`
 		);
+	});
+
+	it('counts the lines in every channel, and says how many when there are several', () => {
+		const db = empty();
+		// More than one channel keeps, between them, but neither is full: every line is counted.
+		const lines = (channel: 'chat' | 'arcade', n: number, by = ADA) =>
+			Array.from({ length: n }, (_, i) => ({
+				id: `${channel}/${i}`,
+				by,
+				text: 'busy',
+				at: SINCE + H + i,
+				channel
+			}));
+		db.messages = [...lines('chat', CHAT_LINES - 1), ...lines('arcade', CHAT_LINES - 1, BO)];
+		expect(part(db, 'chat')?.line).toBe(
+			`${2 * (CHAT_LINES - 1)} lines from 2 people, in 2 channels.`
+		);
+	});
+
+	it('leaves out anyone hidden from you by a block or a mute, as Home does', () => {
+		const db = empty();
+		const hidden = { id: 'did:hidden', name: '' };
+		db.messages = [
+			{ id: 'a/1', by: ADA, text: 'hi', at: NOW - H, channel: 'chat' },
+			{ id: 'h/1', by: hidden, text: '', at: NOW - H, channel: 'chat', veil: 'block' },
+			{ id: 'b/1', by: BO, text: 'shh', at: NOW - H, channel: 'chat', veil: 'mute' }
+		];
+		db.threads = [
+			{ id: 'h/t', title: '', body: '', by: hidden, at: NOW - 2 * H, veil: 'block' },
+			{ id: 'b/t', title: 'Muted', body: '', by: BO, at: NOW - 2 * H, veil: 'mute' }
+		];
+		db.replies = [{ id: 'a/r', thread: 'h/t', parent: null, body: 'reply', by: ADA, at: NOW - H }];
+		db.polls = [poll({ id: 'b/p', question: 'Muted?', by: BO, at: NOW - H, veil: 'mute' })];
+		const summary = summaryOf(db, ME, SINCE, NOW);
+		expect(part(db, 'chat')?.count).toBe(1);
+		// A reply of someone else's under a hidden thread still counts, but the thread isn't picked out.
+		expect(part(db, 'forum')).toMatchObject({ count: 1, picks: [] });
+		expect(part(db, 'polls')).toBeUndefined();
+		expect(summary.people.map((p) => p.id)).toEqual([ADA.id]);
 	});
 
 	it('picks out the threads with the most going on in the forum', () => {
@@ -318,9 +358,9 @@ describe('summaryOf', () => {
 	it('keeps the rooms in the site’s order, counts everything, and lists who took part, busiest first', () => {
 		const db = empty();
 		db.messages = [
-			{ id: 'b/1', by: BO, text: '1', at: NOW - H },
-			{ id: 'b/2', by: BO, text: '2', at: NOW - H },
-			{ id: 'a/1', by: ADA, text: '3', at: NOW - H }
+			{ id: 'b/1', by: BO, text: '1', at: NOW - H, channel: 'chat' },
+			{ id: 'b/2', by: BO, text: '2', at: NOW - H, channel: 'chat' },
+			{ id: 'a/1', by: ADA, text: '3', at: NOW - H, channel: 'chat' }
 		];
 		db.experiments = [
 			{ id: 'c/e', title: 'Thing', about: '', url: '/', by: CY, at: NOW - H, votes: [] }
@@ -362,10 +402,10 @@ describe('when things were added', () => {
 	const chatter = () => {
 		const db = empty();
 		db.messages = [
-			{ id: 'a/1', by: ADA, text: '1', at: SINCE + 30 * 60_000 },
-			{ id: 'b/1', by: BO, text: '2', at: NOW - 3 * H + 60_000 },
-			{ id: 'b/2', by: BO, text: '3', at: NOW - 3 * H + 120_000 },
-			{ id: 'c/1', by: CY, text: '4', at: NOW - 3 * H + 180_000 }
+			{ id: 'a/1', by: ADA, text: '1', at: SINCE + 30 * 60_000, channel: 'chat' },
+			{ id: 'b/1', by: BO, text: '2', at: NOW - 3 * H + 60_000, channel: 'chat' },
+			{ id: 'b/2', by: BO, text: '3', at: NOW - 3 * H + 120_000, channel: 'chat' },
+			{ id: 'c/1', by: CY, text: '4', at: NOW - 3 * H + 180_000, channel: 'chat' }
 		];
 		db.threads = [{ id: 'c/t', title: 'T', body: '', by: CY, at: NOW - 3 * H + 240_000 }];
 		return summary(db);
@@ -403,7 +443,10 @@ describe('when things were added', () => {
 		);
 		// Everything in one stretch: nothing to say.
 		const once = summaryOf(
-			{ ...empty(), messages: [{ id: 'a/1', by: ADA, text: '1', at: NOW - 60_000 }] },
+			{
+				...empty(),
+				messages: [{ id: 'a/1', by: ADA, text: '1', at: NOW - 60_000, channel: 'chat' }]
+			},
 			ME,
 			SINCE,
 			NOW
@@ -416,9 +459,9 @@ describe('as a notification', () => {
 	it('says who added how much, dated when you came back, and counts on the bell', () => {
 		const db = empty();
 		db.messages = [
-			{ id: 'b/1', by: BO, text: '1', at: NOW - H },
-			{ id: 'b/2', by: BO, text: '2', at: NOW - H },
-			{ id: 'a/1', by: ADA, text: '3', at: NOW - H }
+			{ id: 'b/1', by: BO, text: '1', at: NOW - H, channel: 'chat' },
+			{ id: 'b/2', by: BO, text: '2', at: NOW - H, channel: 'chat' },
+			{ id: 'a/1', by: ADA, text: '3', at: NOW - H, channel: 'chat' }
 		];
 		db.threads = [{ id: 'c/t', title: 'T', body: '', by: CY, at: NOW - H }];
 		const ret: Return = { since: SINCE, at: NOW, answered: false };

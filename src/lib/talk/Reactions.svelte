@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { nameOf } from '#lib/atproto/names.svelte.ts';
+	import { hidden } from '#lib/blocks/hidden.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { pop } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
@@ -46,7 +47,9 @@
 	<ul class="reactions {extra}" aria-label="Reactions to {what}">
 		{#each list as tally (tally.emoji)}
 			{const mine = $derived(!!me && tally.by.includes(me))}
-			{const who = $derived(whoReacted(tally.by, me, nameOf))}
+			{const who = $derived(
+				whoReacted(tally.by, me, (did) => (hidden.why(did) ? null : nameOf(did)))
+			)}
 			<li in:pop out:pop>
 				<button
 					class="tally"
@@ -115,6 +118,8 @@
 
 	.n {
 		font-family: var(--font-mono);
+		letter-spacing: var(--mono-tracking);
+		word-spacing: var(--mono-word);
 		font-variation-settings: var(--mono-axes);
 		font-size: calc(0.9rem * var(--mono-scale));
 		font-variant-numeric: tabular-nums;

@@ -1,9 +1,10 @@
 /**
- * Calling someone to the chat: `@@handle` in a line of chat. A member named
- * that way who is elsewhere on the site gets a card wherever they are,
- * saying who is calling them and offering the way there (./Summons.svelte).
- * Nothing is stored for it but the line itself: every member's browser
- * reads the chat anyway, and works out from it whether it is being called.
+ * Calling someone to a channel: `@@handle` in a line of chat, in whichever
+ * room's channel it is said (./channels.ts). A member named that way who is
+ * not reading that channel gets a card wherever they are, saying who is
+ * calling them and offering the way there (./Summons.svelte). Nothing is
+ * stored for it but the line itself: every member's browser reads the
+ * channels anyway, and works out from them whether it is being called.
  *
  * A call lasts SUMMON_WINDOW. Someone who opens the site later than that
  * finds the line in the chat, and in their notifications, but gets no card.
@@ -42,7 +43,7 @@ export const calls = (text: string, handle: string | null | undefined): boolean 
  * The calls to the chat waiting for member `me` (their DID and handle):
  * lines from someone else, from the last SUMMON_WINDOW, that call them and
  * that they have not answered yet (`answered`, by the line's id), oldest
- * first.
+ * first. A line from someone hidden from them (src/lib/blocks) calls nobody.
  */
 export function waitingCalls(
 	messages: readonly Message[],
@@ -54,6 +55,7 @@ export function waitingCalls(
 	return messages.filter(
 		(line) =>
 			line.by.id !== me.id &&
+			!line.veil &&
 			now - line.at <= SUMMON_WINDOW &&
 			!answered.has(line.id) &&
 			calls(line.text, me.handle)

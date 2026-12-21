@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pieces } from './richtext.ts';
+import { facetPieces, pieces, type RichFacet } from './richtext.ts';
 
 const members = new Map([
 	['ada.example.com', 'did:plc:ada'],
@@ -135,5 +135,47 @@ describe('pieces', () => {
 		const homes = ['https://simcluster.example'];
 		const got = pieces('https://simcluster.example/og/chat.png', members, { homes });
 		expect(got.map((p) => p.kind)).toEqual(['link']);
+	});
+});
+
+describe('facetPieces', () => {
+	const bytes = (text: string) => new TextEncoder().encode(text).length;
+	const link = (start: number, end: number, uri: string): RichFacet => ({
+		index: { byteStart: start, byteEnd: end },
+		features: [{ $type: 'app.bsky.richtext.facet#link', uri }]
+	});
+
+	it('marks what the facets say, where they say, counting in bytes', () => {
+		const text = 'Café → example.com/a… and @kai.test';
+		const from = bytes('Café → ');
+		const to = from + bytes('example.com/a…');
+		const at = text.indexOf('@kai.test');
+		const mention: RichFacet = {
+			index: { byteStart: bytes(text.slice(0, at)), byteEnd: bytes(text) },
+			features: [{ $type: 'app.bsky.richtext.facet#mention', did: 'did:plc:kai' }]
+		};
+		expect(facetPieces(text, [mention, link(from, to, 'https://example.com/a/long')])).toEqual([
+			{ kind: 'text', text: 'Café → ' },
+			{ kind: 'link', text: 'example.com/a…', href: 'https://example.com/a/long' },
+			{ kind: 'text', text: ' and ' },
+			{ kind: 'mention', text: '@kai.test', did: 'did:plc:kai', handle: 'kai.test' }
+		]);
+	});
+
+	it('leaves out facets that overlap, run past the end, split a character or aren’t http', () => {
+		const text = 'é and more';
+		expect(
+			facetPieces(text, [
+				link(0, 1, 'https://a.example/'),
+				link(0, 2, 'javascript:alert(1)'),
+				link(3, 6, 'https://b.example/'),
+				link(4, 7, 'https://c.example/'),
+				link(8, 99, 'https://d.example/')
+			])
+		).toEqual([
+			{ kind: 'text', text: 'é ' },
+			{ kind: 'link', text: 'and', href: 'https://b.example/' },
+			{ kind: 'text', text: ' more' }
+		]);
 	});
 });

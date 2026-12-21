@@ -31,6 +31,13 @@ describe('prefsOf', () => {
 		expect(prefsOf(null)).toEqual({});
 		expect(prefsOf('dark')).toEqual({});
 	});
+
+	it('reads whether people they mute are hidden', () => {
+		expect(prefsOf({ mutes: 'show' })).toEqual({ mutes: 'show' });
+		expect(prefsOf({ mutes: 'hide' })).toEqual({ mutes: 'hide' });
+		expect(prefsOf({ mutes: 'sometimes' })).toEqual({});
+		expect(prefsOf({ mutes: true })).toEqual({});
+	});
 });
 
 describe('merge', () => {
@@ -50,6 +57,12 @@ describe('merge', () => {
 });
 
 describe('recordOf', () => {
+	it('writes whether people they mute are hidden, and keeps it when other things change', () => {
+		const shown = recordOf(null, { mutes: 'show' }, NOW);
+		expect(shown.mutes).toBe('show');
+		expect(recordOf(shown, { theme: 'dark' }, NOW).mutes).toBe('show');
+	});
+
 	it('puts the change over the record there, and dates it', () => {
 		expect(
 			recordOf(
@@ -310,6 +323,30 @@ describe('how far round the tour', () => {
 	it('is left as it is by a change to something else', () => {
 		const tour = { rooms: ['chat'], tasks: [] };
 		expect(recordOf({ tour }, { theme: 'dark' }, NOW).tour).toEqual(tour);
+	});
+});
+
+describe('which rooms are watched', () => {
+	const muted = { rooms: [{ room: 'arcade', mode: 'mute' as const }] };
+
+	it('is read when it is choices for the rooms, and not otherwise', () => {
+		expect(prefsOf({ roomNews: muted })).toEqual({ roomNews: muted });
+		expect(prefsOf({ roomNews: { pulls: false, rooms: [] } })).toEqual({
+			roomNews: { pulls: false, rooms: [] }
+		});
+		expect(prefsOf({ roomNews: 'mute' })).toEqual({});
+	});
+
+	it('is a choice, so what is laid over wins whole', () => {
+		const off = { pulls: false as const, rooms: [] };
+		expect(merge({ roomNews: muted }, { roomNews: off }).roomNews).toEqual(off);
+		expect(merge({ roomNews: muted }, { theme: 'dark' }).roomNews).toEqual(muted);
+	});
+
+	it('is written whole, and left as it is by a change to something else', () => {
+		const record = recordOf({ roomNews: muted }, { roomNews: { rooms: [] } }, NOW);
+		expect(record.roomNews).toEqual({ rooms: [] });
+		expect(recordOf({ roomNews: muted }, { theme: 'dark' }, NOW).roomNews).toEqual(muted);
 	});
 });
 

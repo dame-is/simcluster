@@ -1,16 +1,20 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { scrollY } from 'svelte/reactivity/window';
 	import { resolve } from '$app/paths';
 	import { gate } from '#lib/atproto/access.svelte.ts';
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import HereNow from '#lib/floor/HereNow.svelte';
-	import { subColor, subOn, type Room, type Subroom } from '#lib/rooms.ts';
+	import { subColor, subOn, UNDER_CONSTRUCTION, type Room, type Subroom } from '#lib/rooms.ts';
 	import { SITE_NAME } from '#lib/site.ts';
+	import { talk } from '#lib/talk/channels.svelte.ts';
+	import Roll from './Roll.svelte';
 	import { here as placeHere } from './here.svelte.ts';
 	import Locked from './Locked.svelte';
 	import RoomNotice from './RoomNotice.svelte';
 	import Skeleton from './Skeleton.svelte';
 	import { travelling } from './travel.ts';
+	import Wip from './Wip.svelte';
 
 	/**
 	 * A room's page: the room's name in its colour, who is in it (their discs
@@ -48,6 +52,12 @@
 	 *
 	 * A room inside a room (`sub`) has its own name, line and colour, and
 	 * lets in whoever its room lets in.
+	 *
+	 * Every room but the chat room has a Chat button at the end of the bar,
+	 * for anyone the rooms are open to: it opens the room's own channel over
+	 * the room (src/lib/talk/ChannelPanel.svelte), and while that is put
+	 * away it counts the lines in it that are new to you. A room inside a
+	 * room talks in the channel of the room it is in.
 	 *
 	 * A room that has just been walked into sets itself down: the rule under
 	 * its name is drawn from the left, and its cards come up in turn, the
@@ -88,6 +98,11 @@
 	 */
 	const upByName = $derived(!(sub && up?.href === room.path));
 	const door = $derived(gate(room));
+	/** Whether the page has moved from its top, and so has paper behind the name. */
+	const moved = $derived((scrollY.current ?? 0) > 0);
+	/** Whether the room has a Chat button: not the chat room, which is all channels. */
+	const talks = $derived(room.id !== 'chat' && talk.canTalk);
+	const fresh = $derived(talks ? talk.unseen(room.id) : 0);
 	const name = $derived(sub?.name ?? room.name);
 	const blurb = $derived(sub?.blurb ?? room.blurb);
 	/** What is being found out, in words, while it is. */
@@ -118,7 +133,7 @@
 >
 	<div class="paper">
 		<div class="sheet">
-			<header class="bar">
+			<header class="bar" data-moved={moved ? '' : undefined}>
 				<div class="name" data-up={up && upByName ? '' : undefined}>
 					{#if up}
 						<!-- With the name, the whole of it is the link (its ::after is stretched over it). -->
@@ -145,6 +160,37 @@
 						<HereNow {here} name={room.name} />
 					</div>
 				{/if}
+				{#if talks}
+					<div class="talk">
+						<button
+							class="btn talk-button"
+							data-size="small"
+							type="button"
+							aria-expanded={talk.open}
+							aria-controls={talk.open ? 'channel-panel' : undefined}
+							title={talk.open ? 'Put the chat away' : `Talk in ${room.name}`}
+							onclick={() => talk.toggle()}
+						>
+							<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+								<path
+									d="M2.5 4.5A1.5 1.5 0 0 1 4 3h8a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 12 11H7.5l-3 2.5V11H4a1.5 1.5 0 0 1-1.5-1.5z"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="1.5"
+									stroke-linejoin="round"
+								/>
+							</svg>
+							<span class="talk-name">Chat</span>
+							<span class="sr-only"> in {room.name}</span>
+							{#if fresh && !talk.open}
+								<span class="fresh mono" aria-hidden="true">
+									<Roll value={fresh > 99 ? '99+' : fresh} />
+								</span>
+								<span class="sr-only">, {fresh} new</span>
+							{/if}
+						</button>
+					</div>
+				{/if}
 			</header>
 			<Skeleton ready={finding === null} label={finding ?? ''}>
 				{#snippet bones()}
@@ -164,6 +210,15 @@
 				{#if door.kind === 'open'}
 					{#if room.keeps}<RoomNotice />{/if}
 					<div class="body">
+						{#if UNDER_CONSTRUCTION.has(room.id)}
+							<!-- Only an admin gets this far into a room still being built (src/lib/rooms.ts). -->
+							<p class="building">
+								<span class="badge mono"><Wip size={12} /> Under construction</span>
+								<span class="small muted">
+									Only admins can come in. Members see a sign that it isn’t open yet.
+								</span>
+							</p>
+						{/if}
 						{@render children?.()}
 					</div>
 				{:else if door.kind !== 'checking' && door.kind !== 'opening'}
@@ -209,7 +264,7 @@
 		top: calc(var(--bar-h) + var(--inset-top));
 		z-index: 10;
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr) auto;
+		grid-template-columns: auto minmax(0, 1fr) auto auto;
 		align-items: center;
 		gap: 0 20px;
 		height: var(--room-bar);
@@ -221,8 +276,9 @@
 	 * The paper behind it, from one edge of the window to the other (the
 	 * room is the container that 100cqw measures). At the top of the page
 	 * the lines show through, as everywhere on the paper; once the page has
-	 * moved, the paper is there and what passes under the name is hidden.
-	 * Where the browser cannot tie the one to the other, it is always there.
+	 * moved, the paper fades in and what passes under the name is hidden.
+	 * The page's scroll is read by script (`moved`), not tied to it in CSS
+	 * with a scroll timeline: Safari on an iPhone left the paper out that way.
 	 */
 	.bar::before {
 		position: absolute;
@@ -230,21 +286,12 @@
 		z-index: -1;
 		content: '';
 		background: var(--bg-primary);
+		opacity: 0;
+		transition: opacity var(--motion-quick) var(--ease-soft);
 	}
 
-	@supports (animation-timeline: scroll()) {
-		.bar::before {
-			opacity: 0;
-			animation: paper linear both;
-			animation-timeline: scroll(root);
-			animation-range: 0px 16px;
-		}
-	}
-
-	@keyframes paper {
-		to {
-			opacity: 1;
-		}
+	.bar[data-moved]::before {
+		opacity: 1;
 	}
 
 	/* A link to a place on the page, or a field brought into view, stops clear of the name. */
@@ -417,6 +464,31 @@
 		align-items: center;
 	}
 
+	.talk {
+		grid-column: 4;
+		display: flex;
+		align-items: center;
+	}
+
+	/* Open, it is lit in the room's colour, as a button that is on. */
+	.talk-button[aria-expanded='true'] {
+		color: var(--accent-soft-fg);
+		background: var(--accent-soft);
+		border-color: var(--accent-soft-border);
+	}
+
+	/* How many lines in the room's channel are new: in the room's colour. */
+	.fresh {
+		min-width: 1.6em;
+		margin-right: -2px;
+		padding: 2px 5px;
+		font-size: calc(0.8rem * var(--mono-scale));
+		text-align: center;
+		color: var(--on-room);
+		background: var(--room);
+		border-radius: var(--radius-pill);
+	}
+
 	/* A room's page in the room's colour: what is switched on in it is the room's. */
 	.room {
 		--accent-soft: color-mix(in srgb, var(--room) 16%, var(--bg-elevated));
@@ -426,6 +498,28 @@
 
 	.body {
 		padding-top: var(--cell);
+	}
+
+	/* Over a room still being built, for the admins who can come in: the badge of the sign members see (Locked.svelte). */
+	.building {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px 12px;
+		margin: 0 0 calc(var(--cell) / 2);
+	}
+
+	.badge {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 4px 9px;
+		font-size: calc(0.84rem * var(--mono-scale));
+		font-weight: 600;
+		color: color-mix(in srgb, var(--room) var(--name-mix), var(--text-primary));
+		background: color-mix(in srgb, var(--room) 12%, var(--bg-elevated));
+		border: 1px solid color-mix(in srgb, var(--room) 45%, var(--bg-elevated));
+		border-radius: var(--radius-pill);
 	}
 
 	/* A room that has not said what it looks like: a few lines. */
@@ -441,12 +535,26 @@
 		}
 
 		.bar {
-			grid-template-columns: minmax(0, 1fr) auto;
+			grid-template-columns: minmax(0, 1fr) auto auto;
 			gap: 0 12px;
 		}
 
 		.here {
 			grid-column: 2;
+		}
+
+		.talk {
+			grid-column: 3;
+		}
+
+		/* The bubble says what it is: the room's name has the width. */
+		.talk-name {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip: rect(0 0 0 0);
+			white-space: nowrap;
 		}
 
 		.blurb {

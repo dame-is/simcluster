@@ -37,8 +37,11 @@ import {
 	FOLLOW_SCOPES,
 	GROUP,
 	MODERATE_SCOPES,
+	MUTE_SCOPES,
 	NOTIFY_SCOPES,
+	PUSH_SCOPES,
 	OPTOUT_SCOPES,
+	PHOTO_SCOPES,
 	POST_SCOPES,
 	REACT_SCOPES,
 	SCOPE,
@@ -52,8 +55,11 @@ import {
 	grantsFollowing,
 	grantsNotifying,
 	grantsOptingOut,
+	grantsPhotos,
 	grantsPosting,
-	grantsReacting
+	grantsPushing,
+	grantsReacting,
+	grantsReadingMutes
 } from './scope.ts';
 
 /** This browser's signed-in account, and the permissions asked for when it signed in. */
@@ -85,9 +91,9 @@ const PATIENCE = 2;
  * Set while this tab is away at the person's server having asked for
  * posting, liking and reposting, or following and blocking (signing in with
  * them, or allowing them later), for publishing their Aturi declaration,
- * for posting announcements, for reading their Bluesky notifications or
- * for opting out of Crossings, so that the page knows what it asked for
- * when it comes back. In this tab only: it lasts the trip there and back,
+ * for posting announcements, for reading their Bluesky notifications, for
+ * opting out of Crossings or for seeing whom they mute, so that the page
+ * knows what it asked for when it comes back. In this tab only: it lasts the trip there and back,
  * and no longer.
  */
 const ASKING_POST = 'simcluster:asking-post';
@@ -97,7 +103,10 @@ const ASKING_DECLARE = 'simcluster:asking-declare';
 const ASKING_ANNOUNCE = 'simcluster:asking-announce';
 const ASKING_NOTIFY = 'simcluster:asking-notify';
 const ASKING_OPTOUT = 'simcluster:asking-optout';
+const ASKING_PUSH = 'simcluster:asking-push';
+const ASKING_MUTES = 'simcluster:asking-mutes';
 const ASKING_FILE = 'simcluster:asking-file';
+const ASKING_PHOTOS = 'simcluster:asking-photos';
 
 /**
  * Set while this tab is away at the group's host, signing in as the group
@@ -139,7 +148,18 @@ function writeAsGroup(kept: AsGroup | null) {
 }
 
 /** What can be allowed later, on top of signing in, and what each asks for. */
-type More = 'post' | 'react' | 'follow' | 'declare' | 'announce' | 'notify' | 'optout' | 'file';
+type More =
+	| 'post'
+	| 'react'
+	| 'follow'
+	| 'declare'
+	| 'announce'
+	| 'notify'
+	| 'optout'
+	| 'push'
+	| 'file'
+	| 'mutes'
+	| 'photos';
 const MORE: Record<More, { key: string; scopes: string[] }> = {
 	post: { key: ASKING_POST, scopes: POST_SCOPES },
 	react: { key: ASKING_REACT, scopes: REACT_SCOPES },
@@ -148,7 +168,10 @@ const MORE: Record<More, { key: string; scopes: string[] }> = {
 	announce: { key: ASKING_ANNOUNCE, scopes: ANNOUNCE_SCOPES },
 	notify: { key: ASKING_NOTIFY, scopes: NOTIFY_SCOPES },
 	optout: { key: ASKING_OPTOUT, scopes: OPTOUT_SCOPES },
-	file: { key: ASKING_FILE, scopes: FILE_SCOPES }
+	push: { key: ASKING_PUSH, scopes: PUSH_SCOPES },
+	file: { key: ASKING_FILE, scopes: FILE_SCOPES },
+	mutes: { key: ASKING_MUTES, scopes: MUTE_SCOPES },
+	photos: { key: ASKING_PHOTOS, scopes: PHOTO_SCOPES }
 };
 type Asked = Record<More, boolean>;
 const NOT_ASKED: Asked = {
@@ -159,7 +182,10 @@ const NOT_ASKED: Asked = {
 	announce: false,
 	notify: false,
 	optout: false,
-	file: false
+	push: false,
+	file: false,
+	mutes: false,
+	photos: false
 };
 
 function asking(key: string, set?: boolean): boolean {
@@ -274,8 +300,14 @@ class Account {
 	notifying = $state<Posting>('unknown');
 	/** Whether this sign-in may opt the person out of Crossings and back in (src/lib/crossings/optout.svelte.ts). */
 	optingOut = $state<Posting>('unknown');
+	/** Whether this sign-in may ask for a proof that a device is the person's, for push notifications (src/lib/push). */
+	pushing = $state<Posting>('unknown');
 	/** Whether this sign-in may file an issue on the site's repository on Tangled (src/lib/forge/file.ts). */
 	filing = $state<Posting>('unknown');
+	/** Whether this sign-in may read whom the person mutes on Bluesky, and which lists (src/lib/blocks). */
+	readingMutes = $state<Posting>('unknown');
+	/** Whether this sign-in may use the Photos room: read the group's pool, add to it, upload pictures (src/lib/photos). */
+	photos = $state<Posting>('unknown');
 	/** True once a sign-in has just finished here, until the page has said where they stand (src/lib/ui/Arrival.svelte). */
 	arrived = $state(false);
 	/**
@@ -505,7 +537,10 @@ class Account {
 		this.announcing = 'unknown';
 		this.notifying = 'unknown';
 		this.optingOut = 'unknown';
+		this.pushing = 'unknown';
 		this.filing = 'unknown';
+		this.readingMutes = 'unknown';
+		this.photos = 'unknown';
 		writeKept({ did: session.did, scope });
 		wantProfiles([session.did]);
 		// What the server granted, as it said when it signed them in.
@@ -520,7 +555,10 @@ class Account {
 				this.announcing = grantsAnnouncing(info.scope) ? 'yes' : asked.announce ? 'unknown' : 'no';
 				this.notifying = grantsNotifying(info.scope) ? 'yes' : asked.notify ? 'unknown' : 'no';
 				this.optingOut = grantsOptingOut(info.scope) ? 'yes' : asked.optout ? 'unknown' : 'no';
+				this.pushing = grantsPushing(info.scope) ? 'yes' : asked.push ? 'unknown' : 'no';
 				this.filing = grantsFiling(info.scope) ? 'yes' : asked.file ? 'unknown' : 'no';
+				this.readingMutes = grantsReadingMutes(info.scope) ? 'yes' : asked.mutes ? 'unknown' : 'no';
+				this.photos = grantsPhotos(info.scope) ? 'yes' : asked.photos ? 'unknown' : 'no';
 			},
 			() => {}
 		);
@@ -643,7 +681,10 @@ class Account {
 		this.announcing = 'unknown';
 		this.notifying = 'unknown';
 		this.optingOut = 'unknown';
+		this.pushing = 'unknown';
 		this.filing = 'unknown';
+		this.readingMutes = 'unknown';
+		this.photos = 'unknown';
 		this.arrived = false;
 		writeKept(null);
 	}
@@ -774,7 +815,10 @@ class Account {
 			announce: this.announcing,
 			notify: this.notifying,
 			optout: this.optingOut,
-			file: this.filing
+			push: this.pushing,
+			file: this.filing,
+			mutes: this.readingMutes,
+			photos: this.photos
 		}[more];
 		return state === 'yes';
 	}
@@ -789,12 +833,38 @@ class Account {
 	}
 
 	/**
+	 * The same, to let the site ask their server for a proof that a device
+	 * is theirs, so it can be sent push notifications about them. They come
+	 * back to the page they were on.
+	 */
+	allowPushing() {
+		return this.#allow('push');
+	}
+
+	/**
 	 * The same, to let the site file an issue on its repository on Tangled
 	 * for them (src/lib/forge/file.ts). They come back to the form, with what
 	 * they wrote still in it.
 	 */
 	allowFiling() {
 		return this.#allow('file');
+	}
+
+	/**
+	 * The same, to let the site see whom the person mutes on Bluesky, so it
+	 * can hide those people from them in the rooms (src/lib/blocks).
+	 */
+	allowReadingMutes() {
+		return this.#allow('mutes');
+	}
+
+	/**
+	 * The same, to let the site open the group's photos for them, and put up
+	 * albums, favourites and comments there with the pictures in them
+	 * (src/lib/photos). They come back to the Photos room.
+	 */
+	allowPhotos() {
+		return this.#allow('photos');
 	}
 
 	/**
@@ -808,9 +878,9 @@ class Account {
 		);
 	}
 
-	/** Everything signing in asks for, and these on top. */
+	/** Everything signing in asks for, and these on top, each once (posting and photos both upload pictures). */
 	#scopeOf(extra: readonly More[]): string {
-		return [...SCOPES, ...extra.flatMap((one) => MORE[one].scopes)].join(' ');
+		return [...new Set([...SCOPES, ...extra.flatMap((one) => MORE[one].scopes)])].join(' ');
 	}
 
 	/** The server refused a post, edit or delete: this sign-in may not after all. */
@@ -848,9 +918,19 @@ class Account {
 		this.optingOut = 'no';
 	}
 
+	/** The server refused to sign a proof for push notifications: this sign-in may not after all. */
+	cannotPush() {
+		this.pushing = 'no';
+	}
+
 	/** The server refused a token for filing an issue on Tangled: this sign-in may not after all. */
 	cannotFile() {
 		this.filing = 'no';
+	}
+
+	/** The server refused to pass on a read of profiles: this sign-in may not see whom they mute after all. */
+	cannotReadMutes() {
+		this.readingMutes = 'no';
 	}
 
 	async #go(input: string, options: { prompt?: 'create'; scope?: string }) {

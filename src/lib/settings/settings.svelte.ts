@@ -25,6 +25,11 @@
  * would bring back one cleared elsewhere. The rooms copy it into the
  * presence record, so it shows only where the person does.
  *
+ * Which rooms the person watches, counts only or has muted, and whether
+ * Home draws its pulls (src/lib/news/watch.ts), is a choice like the
+ * theme, but kept for each account in the browser, since only a member has
+ * anything new to be told about.
+ *
  * Three things kept here are not choices but how far the person has got:
  * how far they have read their notifications, when they last looked in each
  * room (src/lib/news), and how far round the tour they are (src/lib/tour).
@@ -41,6 +46,7 @@ import { away } from '#lib/away/away.svelte.ts';
 import { client } from '#lib/clients/client.svelte.ts';
 import { clock } from '#lib/data/clock.svelte.ts';
 import { liveAt, statusOf, statusRecord, type Status } from '#lib/data/status.ts';
+import { watching } from '#lib/news/watch.svelte.ts';
 import { looked } from '#lib/news/looked.svelte.ts';
 import { ahead } from '#lib/news/news.ts';
 import { seen } from '#lib/notifications/seen.svelte.ts';
@@ -53,6 +59,7 @@ import {
 	merge,
 	PREF_KEYS,
 	prefsOf,
+	type Mutes,
 	type Presence,
 	type Prefs
 } from './prefs.ts';
@@ -112,6 +119,12 @@ class Settings {
 	status = $state.raw<Status | null>(null);
 	/** Whether `presence` is known for the account signed in: false while it is still being found out. */
 	known = $state(true);
+	/**
+	 * Whether people this person mutes on Bluesky are hidden from them in the
+	 * rooms (src/lib/blocks). Hidden until they choose otherwise. Kept only in
+	 * their account, since only members use it.
+	 */
+	mutes = $state<Mutes>('hide');
 	/** Where the choices are kept, and how that is going. */
 	sync = $state<Sync>('local');
 
@@ -136,6 +149,8 @@ class Settings {
 		looked.keepWith((roomsLooked) => this.set({ roomsLooked }));
 		// And so is how far round the tour they are.
 		tour.keepWith((record) => this.set({ tour: record }));
+		// Which rooms they watch is a choice, made on the page for the rooms (src/routes/settings/rooms).
+		watching.keepWith((roomNews) => this.set({ roomNews }));
 		// Someone coming back after a while: the account says whether they were on another device meanwhile.
 		away.askWith(() => void this.refresh());
 		if (typeof window === 'undefined') return;
@@ -205,6 +220,8 @@ class Settings {
 		this.status = null;
 		looked.use(session?.did ?? null);
 		tour.use(session?.did ?? null);
+		watching.use(session?.did ?? null);
+		this.mutes = 'hide';
 		away.use(session?.did ?? null, Math.max(0, ...Object.values(looked.rooms)));
 		if (!session) {
 			this.presence = 'shown';
@@ -321,6 +338,7 @@ class Settings {
 		if (!theirs.theme && theme.choice !== 'system') out.theme = theme.choice;
 		if (!theirs.palette && theme.picked) out.palette = theme.picked;
 		if (!theirs.blueskyClient && client.picked) out.blueskyClient = client.picked;
+		if (!theirs.roomNews && watching.whose && watching.chosen) out.roomNews = watching.chosen;
 		if (!theirs.awaySummary && away.pickedWay) out.awaySummary = away.pickedWay;
 		if (!theirs.awayAfter && away.pickedAfter) out.awayAfter = away.pickedAfter;
 		// Read further in this browser than the account says: the account catches up.
@@ -348,6 +366,8 @@ class Settings {
 			away.chooseWay(prefs.awaySummary);
 		if (prefs.awayAfter && prefs.awayAfter !== away.pickedAfter) away.chooseAfter(prefs.awayAfter);
 		if (prefs.tour) tour.take(prefs.tour);
+		if (prefs.roomNews) watching.take(prefs.roomNews);
+		if (prefs.mutes) this.mutes = prefs.mutes;
 		if (prefs.presence || prefs.presenceUntil !== undefined) {
 			if (prefs.presence) this.presence = prefs.presence;
 			if (prefs.presenceUntil !== undefined) {

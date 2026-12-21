@@ -10,14 +10,22 @@
  * closing; upvotes on your Lab projects; answers to your icebreaker
  * questions, and your question coming up; replies to your icebreaker
  * answers, and later ones under an answer you replied to; someone beating
- * your best in the arcade; your handle in the chat, in a thread or a reply
- * in the forum, or in a reply to an answer, and being called to the chat
- * (`@@`, src/lib/talk/summons.ts); reactions to your lines in the chat, to
- * your threads and replies, and to your answers and replies to answers.
+ * your best in the arcade; replies to your lines of chat; your handle in a
+ * room's channel of chat, in a
+ * thread or a reply in the forum, or in a reply to an answer, and being
+ * called to a channel (`@@`, src/lib/talk/summons.ts); reactions to your
+ * lines of chat, to your threads and replies, and to your answers and
+ * replies to answers. Each line of chat links to itself in its channel in
+ * the chat room (src/lib/talk/channels.ts).
  * A reply that could be more than one of these is the one most about you:
  * a mention, then a reply to you, then a reply to your thread.
  *
  * From around the group: new threads, polls and Lab projects.
+ *
+ * Nothing from anyone hidden from the member is said (src/lib/blocks): what
+ * stands in the rooms as a stub is no notification, and a thread or poll
+ * that is a stub is called "a hidden thread" or "a hidden poll", without
+ * its title or question.
  *
  * What several people did to one thing on one day is one notification
  * ("Ada and Bo voted in your poll"). Only the last 30 days are looked at.
@@ -25,12 +33,14 @@
  * Pure, so it can be tested without a browser.
  */
 
-import { bestFor, GAMES } from '#lib/arcade/board.ts';
+import { bestFor, GAMES, showScore } from '#lib/arcade/board.ts';
+import { MODES } from '#lib/arcade/modes.ts';
 import { standing } from '#lib/data/polls.ts';
 import { dayOf, promptById, rotation } from '#lib/data/prompts.ts';
-import type { Answer, Author, Db, GameId, Poll } from '#lib/data/types.ts';
+import type { Answer, Author, Db, GameId, Poll, Score, TypingMode } from '#lib/data/types.ts';
 import { anchorOf } from '#lib/forum/tree.ts';
-import { answerHref, lineHref } from '#lib/talk/spots.ts';
+import { channelName } from '#lib/talk/channels.ts';
+import { answerHref, answerReplyHref, lineHref } from '#lib/talk/spots.ts';
 import { calls } from '#lib/talk/summons.ts';
 import { dayKey, snippet, type Note } from './notes.ts';
 
@@ -61,7 +71,8 @@ type Event = Omit<Note, 'id' | 'who' | 'count' | 'source'> & {
 
 export const forumHref = (id: string) => `/forum?thread=${encodeURIComponent(id)}`;
 /** A reply, in its thread: the forum opens what it is folded under and brings it into view. */
-const replyHref = (thread: string, reply: string) => `${forumHref(thread)}#${anchorOf(reply)}`;
+export const replyHref = (thread: string, reply: string) =>
+	`${forumHref(thread)}#${anchorOf(reply)}`;
 export const pollHref = (id: string) => `/polls?poll=${encodeURIComponent(id)}`;
 const questionHref = (id: string) => `/icebreakers?q=${encodeURIComponent(id)}`;
 
@@ -108,33 +119,45 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 	}
 	for (const reply of db.replies) {
 		const thread = threads.get(reply.thread);
-		if (!thread || reply.by.id === me) continue;
+		if (!thread || reply.by.id === me || reply.veil) continue;
+		/** A thread that is a stub is named without its title. */
+		const where = (verb: string) => (thread.veil ? `${verb} a hidden thread` : verb);
 		const base = {
 			at: reply.at,
 			by: reply.by,
-			subject: snippet(thread.title, 80),
+			subject: thread.veil ? '' : snippet(thread.title, 80),
 			quote: snippet(reply.body),
 			href: replyHref(thread.id, reply.id),
 			room: 'forum' as const,
 			personal: true
 		};
 		if (mentions(reply.body, handle)) {
-			add({ ...base, key: `mention ${reply.id}`, kind: 'mention', verb: 'mentioned you in' });
+			add({
+				...base,
+				key: `mention ${reply.id}`,
+				kind: 'mention',
+				verb: where('mentioned you in')
+			});
 		} else if (reply.parent !== null && authorOf.get(reply.parent) === me) {
 			add({
 				...base,
 				key: `reply-to-you ${thread.id}`,
 				kind: 'reply-to-you',
-				verb: 'replied to you in'
+				verb: where('replied to you in')
 			});
 		} else if (thread.by.id === me) {
 			add({ ...base, key: `reply ${thread.id}`, kind: 'reply', verb: 'replied to your thread' });
 		} else if ((firstReply.get(thread.id) ?? Infinity) < reply.at) {
-			add({ ...base, key: `also-reply ${thread.id}`, kind: 'also-reply', verb: 'also replied in' });
+			add({
+				...base,
+				key: `also-reply ${thread.id}`,
+				kind: 'also-reply',
+				verb: where('also replied in')
+			});
 		}
 	}
 	for (const thread of db.threads) {
-		if (thread.by.id === me) continue;
+		if (thread.by.id === me || thread.veil) continue;
 		// A new thread is news from around the group, unless it mentions you.
 		const mentioned = mentions(`${thread.title}\n${thread.body}`, handle);
 		add({
@@ -163,11 +186,11 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 	}
 	for (const comment of db.comments) {
 		const poll = polls.get(comment.poll);
-		if (!poll || comment.by.id === me) continue;
+		if (!poll || comment.by.id === me || comment.veil) continue;
 		const base = {
 			at: comment.at,
 			by: comment.by,
-			subject: snippet(poll.question, 80),
+			subject: poll.veil ? '' : snippet(poll.question, 80),
 			quote: snippet(comment.body),
 			href: pollHref(poll.id),
 			room: 'polls' as const,
@@ -180,11 +203,12 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 				...base,
 				key: `also-comment ${poll.id}`,
 				kind: 'also-comment',
-				verb: 'also commented on'
+				verb: poll.veil ? 'also commented on a hidden poll' : 'also commented on'
 			});
 		}
 	}
 	for (const poll of db.polls) {
+		if (poll.veil) continue;
 		const subject = snippet(poll.question, 80);
 		const href = pollHref(poll.id);
 		const voted = poll.votes.some((v) => v.by === me);
@@ -267,7 +291,7 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 	}
 
 	// ── Icebreakers ──
-	const mine = db.questions.filter((q) => q.by.id === me);
+	const mine = db.questions.filter((q) => q.by?.id === me);
 	if (mine.length) {
 		const ids = new Map(mine.map((q) => [q.id, q]));
 		for (const answer of db.answers) {
@@ -309,8 +333,10 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 		}
 	}
 
-	// Replies to answers: to yours, and later ones under an answer you replied to.
+	// Replies to answers: to yours, to your replies under one, and later ones under an answer you
+	// replied to.
 	const answers = new Map(db.answers.map((a) => [a.id, a]));
+	const answerReplyAuthor = new Map(db.answerReplies.map((r) => [r.id, r.by.id]));
 	/** What the question an answer answers says, in a few words. */
 	const askedIn = (answer: Answer) => {
 		const question = promptById(answer.prompt, db.questions);
@@ -329,13 +355,13 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 	}
 	for (const reply of db.answerReplies) {
 		const answer = answers.get(reply.answer);
-		if (!answer || reply.by.id === me) continue;
+		if (!answer || reply.by.id === me || reply.veil) continue;
 		const base = {
 			at: reply.at,
 			by: reply.by,
 			subject: askedIn(answer),
 			quote: snippet(reply.body),
-			href: answerHref(answer.prompt, answer.id),
+			href: answerReplyHref(answer.prompt, reply.id),
 			room: 'icebreakers' as const,
 			personal: true
 		};
@@ -345,6 +371,13 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 				key: `mention ${reply.id}`,
 				kind: 'mention',
 				verb: `mentioned you in a reply under ${whose(answer, reply.by.id)} answer to`
+			});
+		} else if (reply.parent !== null && answerReplyAuthor.get(reply.parent) === me) {
+			add({
+				...base,
+				key: `reply-to-you ${answer.id}`,
+				kind: 'reply-to-you',
+				verb: `replied to you under ${whose(answer, reply.by.id)} answer to`
 			});
 		} else if (answer.by.id === me) {
 			add({
@@ -364,20 +397,29 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 	}
 
 	// ── The arcade ──
+	const held = new Map<string, Score | null>();
+	/** My best at a game, or at one way of playing it, worked out once. */
+	const bests = (game: GameId, mode?: TypingMode) => {
+		const key = `${game} ${mode ?? ''}`;
+		if (!held.has(key)) held.set(key, bestFor(db.scores, game, me, mode));
+		return held.get(key) ?? null;
+	};
 	for (const game of Object.keys(GAMES) as GameId[]) {
-		const best = bestFor(db.scores, game, me);
-		if (!best) continue;
-		const { better, name, path, show } = GAMES[game];
+		const { better, name, path } = GAMES[game];
 		for (const score of db.scores) {
-			if (score.game !== game || score.by.id === me || score.at <= best.at) continue;
+			if (score.game !== game || score.by.id === me) continue;
+			// Each way of playing has a board of its own, so a score is held against mine at the same one.
+			const best = bests(game, score.mode);
+			if (!best || score.at <= best.at) continue;
 			if (better === 'higher' ? score.value <= best.value : score.value >= best.value) continue;
+			const how = score.mode ? ` in ${MODES[score.mode].name}` : '';
 			add({
-				key: `beat ${game}`,
+				key: score.mode ? `beat ${game} ${score.mode}` : `beat ${game}`,
 				kind: 'beat',
 				at: score.at,
 				by: score.by,
 				verb: `beat your best at ${name}`,
-				subject: `${show(score.value)}, against your ${show(best.value)}`,
+				subject: `${showScore(game, score.value, score.mode)}${how}, against your ${showScore(game, best.value, score.mode)}`,
 				href: path,
 				room: 'arcade',
 				personal: true
@@ -385,21 +427,37 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 		}
 	}
 
-	// ── The chat ──
+	// ── The rooms' channels of chat ──
+	// A line's id starts with its writer's DID, so a reply to a line of yours is known even when that
+	// line is older than the chat keeps.
+	const yours = me ? `${me}/` : null;
 	for (const message of db.messages) {
-		if (message.by.id === me || !mentions(message.text, handle)) continue;
-		const called = calls(message.text, handle);
-		add({
-			key: `mention ${message.id}`,
-			kind: called ? 'summon' : 'mention',
+		if (message.by.id === me || message.veil) continue;
+		const where = channelName(message.channel);
+		const base = {
 			at: message.at,
 			by: message.by,
-			verb: called ? 'called you to the chat' : 'mentioned you in the chat',
 			quote: snippet(message.text),
-			href: lineHref(message.id),
-			room: 'chat',
+			href: lineHref(message.id, message.channel),
+			room: message.channel,
 			personal: true
-		});
+		};
+		if (mentions(message.text, handle)) {
+			const called = calls(message.text, handle);
+			add({
+				...base,
+				key: `mention ${message.id}`,
+				kind: called ? 'summon' : 'mention',
+				verb: called ? `called you to ${where}` : `mentioned you in ${where}`
+			});
+		} else if (yours && message.parent?.startsWith(yours)) {
+			add({
+				...base,
+				key: `reply-to-you ${message.parent}`,
+				kind: 'reply-to-you',
+				verb: `replied to you in ${where}`
+			});
+		}
 	}
 
 	// ── Reactions to what you wrote, one notification an emoji ──
@@ -411,7 +469,7 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 		db.answerReplies.filter((r) => r.by.id === me).map((r) => [r.id, r])
 	);
 	for (const reaction of db.reactions) {
-		if (reaction.by === me) continue;
+		if (reaction.by === me || reaction.veil) continue;
 		const base = {
 			key: `reaction ${reaction.on} ${reaction.subject} ${reaction.emoji}`,
 			kind: 'reaction',
@@ -424,10 +482,10 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 			if (!line) continue;
 			add({
 				...base,
-				verb: `reacted ${reaction.emoji} to your line in the chat`,
+				verb: `reacted ${reaction.emoji} to your line in ${channelName(line.channel)}`,
 				quote: snippet(line.text),
-				href: lineHref(line.id),
-				room: 'chat'
+				href: lineHref(line.id, line.channel),
+				room: line.channel
 			});
 		} else if (reaction.on === 'thread') {
 			const thread = yourThreads.get(reaction.subject);
@@ -471,7 +529,7 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 				verb: `reacted ${reaction.emoji} to your reply under ${whose(answer, reaction.by)} answer to`,
 				subject: askedIn(answer),
 				quote: snippet(reply.body),
-				href: answerHref(answer.prompt, answer.id),
+				href: answerReplyHref(answer.prompt, reply.id),
 				room: 'icebreakers'
 			});
 		}

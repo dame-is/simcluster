@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Db } from '#lib/data/types.ts';
-import { ROOMS } from '#lib/rooms.ts';
+import { ROOMS, UNDER_CONSTRUCTION } from '#lib/rooms.ts';
 import {
 	DATE_AHEAD,
 	doneIn,
+	goesNow,
 	isOut,
 	joinTours,
 	nextOf,
@@ -54,6 +55,15 @@ describe('the way round', () => {
 		}
 		expect(new Set(TASKS.map((task) => task.id)).size).toBe(TASKS.length);
 	});
+
+	it('goes into the Icebreakers, the Forge and Rainshare without asking for anything there', () => {
+		expect(TOUR_ROOMS).toContain('icebreakers');
+		expect(TOUR_ROOMS).toContain('forge');
+		const rooms = TASKS.map((task) => task.room);
+		expect(rooms).not.toContain('icebreakers');
+		expect(rooms).not.toContain('forge');
+		expect(rooms).not.toContain('rainshare');
+	});
 });
 
 describe('doneIn', () => {
@@ -63,14 +73,14 @@ describe('doneIn', () => {
 
 	it('finds only what was written by me', () => {
 		const db = empty();
-		db.messages.push({ id: 'a', by: ADA, text: 'hi', at: NOW });
+		db.messages.push({ id: 'a', by: ADA, text: 'hi', at: NOW, channel: 'chat' });
 		db.answers.push({ id: 'b', prompt: 'p', text: 'yes', by: ADA, at: NOW });
 		expect(doneIn(db, ME)).toEqual([]);
-		db.messages.push({ id: 'c', by: YOU, text: 'hello', at: NOW });
+		db.messages.push({ id: 'c', by: YOU, text: 'hello', at: NOW, channel: 'forum' });
 		expect(doneIn(db, ME)).toEqual(['chat']);
 	});
 
-	it('counts a vote on anyone’s poll, a score, an answer, and a drawing or a note', () => {
+	it('counts a vote on anyone’s poll, a score, and a drawing or a note, but not an answer', () => {
 		const db = empty();
 		db.polls.push({
 			id: 'p',
@@ -95,7 +105,7 @@ describe('doneIn', () => {
 			at: NOW,
 			moved: NOW
 		});
-		expect(doneIn(db, ME).sort()).toEqual(['icebreaker', 'score', 'vote', 'whiteboard']);
+		expect(doneIn(db, ME).sort()).toEqual(['score', 'vote', 'whiteboard']);
 	});
 });
 
@@ -117,17 +127,14 @@ describe('progress and what comes next', () => {
 	});
 
 	it('turns to what is left to do once every room has been gone into', () => {
-		const p = progressOf(new Set(TOUR_ROOMS), new Set(['chat', 'icebreaker']));
+		const p = progressOf(new Set(TOUR_ROOMS), new Set(['chat']));
 		const next = nextOf(p, null);
 		expect(next).toMatchObject({ kind: 'task', task: { id: 'vote' } });
 		expect(nextRoom(next)).toBe('polls');
 		expect(
 			nextRoom(
 				nextOf(
-					progressOf(
-						new Set(TOUR_ROOMS),
-						new Set(['chat', 'icebreaker', 'vote', 'score', 'whiteboard'])
-					),
+					progressOf(new Set(TOUR_ROOMS), new Set(['chat', 'vote', 'score', 'whiteboard'])),
 					null
 				)
 			)
@@ -137,15 +144,32 @@ describe('progress and what comes next', () => {
 	it('is finished with every room and every thing, and suggests nothing then', () => {
 		const p = progressOf(new Set(TOUR_ROOMS), new Set(TASKS.map((t) => t.id)));
 		expect(p.finished).toBe(true);
-		expect(p.seen).toBe(TOUR_ROOMS.length);
+		expect(p.seen).toBe(p.rooms.length);
 		expect(p.done).toBe(TASKS.length);
 		expect(nextOf(p, 'chat')).toBe(null);
+	});
+
+	it('leaves out the rooms still being built, so the tour can be finished without them', () => {
+		const p = progressOf(new Set(), new Set());
+		for (const id of UNDER_CONSTRUCTION) {
+			expect(p.rooms.map((r) => r.room.id)).not.toContain(id);
+		}
+		expect(p.rooms.length).toBe(TOUR_ROOMS.length - UNDER_CONSTRUCTION.size);
+		const built = TOUR_ROOMS.filter((id) => !UNDER_CONSTRUCTION.has(id));
+		expect(progressOf(new Set(built), new Set(TASKS.map((t) => t.id))).finished).toBe(true);
 	});
 
 	it('ignores ids it does not know', () => {
 		const p = progressOf(new Set(['chat', 'basement']), new Set(['juggle']));
 		expect(p.seen).toBe(1);
 		expect(p.done).toBe(0);
+	});
+
+	it('leaves out an answer or a suggestion ticked off when the list asked for them', () => {
+		const p = progressOf(new Set(TOUR_ROOMS), new Set(['icebreaker', 'suggest']));
+		expect(p.done).toBe(0);
+		expect(nextOf(p, 'icebreakers')).toMatchObject({ kind: 'task', task: { id: 'chat' } });
+		expect(nextOf(p, 'forge')).toMatchObject({ kind: 'task', task: { id: 'chat' } });
 	});
 });
 
@@ -216,6 +240,19 @@ describe('what is kept', () => {
 		expect(tourAhead({ rooms: [], tasks: [], putAway: iso(NOW) }, theirs)).toBe(true);
 		expect(tourAhead(NO_TOUR, undefined)).toBe(false);
 		expect(tourAhead({ rooms: ['chat'], tasks: [] }, undefined)).toBe(true);
+	});
+
+	it('puts itself away once it is all done, unless it was finished and brought back', () => {
+		const back = { rooms: [], tasks: [], putAway: iso(NOW), broughtBack: iso(NOW + 1) };
+		expect(goesNow(NO_TOUR, false, true)).toBe(false);
+		expect(goesNow(NO_TOUR, true, true)).toBe(true);
+		// Finished before the page opened, and never brought back.
+		expect(goesNow(NO_TOUR, true, false)).toBe(true);
+		expect(goesNow(back, true, false)).toBe(false);
+		// Put away and brought back part of the way round, and finished now.
+		expect(goesNow(back, true, true)).toBe(true);
+		// Away already.
+		expect(goesNow({ rooms: [], tasks: [], putAway: iso(NOW) }, true, true)).toBe(false);
 	});
 
 	it('is out until put away, and again once brought back after that', () => {

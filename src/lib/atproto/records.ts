@@ -20,6 +20,14 @@
  * first. Comments on a poll are replies that point at it, as replies in the
  * forum point at their thread.
  *
+ * A line of chat is in the channel of the room it names, or in the chat
+ * room's own when it names none (src/lib/talk/channels.ts). Each channel
+ * keeps its newest CHAT_LINES, and a line naming a room this site does not
+ * have is left out. A line can reply to another line (`parent`). One that
+ * names a line in another channel, itself, or anything but a line of chat
+ * replies to nothing. One whose parent is gone keeps naming it, so the chat
+ * can say the line it answered is not there.
+ *
  * A `vote` with an emoji is a reaction, not an upvote: it counts on the
  * chat line, thread, reply or icebreaker answer it names
  * (src/lib/talk/reactions.ts), once a member an emoji, and never in the
@@ -39,7 +47,8 @@ import * as net from '#lib/lexicons/net.ts';
 import { BOARD, INKS, NOTE_COLORS, placeNote, WIDTHS } from '#lib/board/board.ts';
 import { safeUrl } from '#lib/data/text.ts';
 import { toEmoji, type Reaction, type ReactionOn } from '#lib/talk/reactions.ts';
-import { CHAT_LINES } from '#lib/data/types.ts';
+import { CHAT_LINES, TYPING_MODES } from '#lib/data/types.ts';
+import { channelOf, MAIN, type ChannelId } from '#lib/talk/channels.ts';
 import { liveAt, statusOf, statusRecord, type Status } from '#lib/data/status.ts';
 import type {
 	Answer,
@@ -61,7 +70,8 @@ import type {
 	Reply,
 	Score,
 	Stroke,
-	Thread
+	Thread,
+	TypingMode
 } from '#lib/data/types.ts';
 import { COLLECTIONS, PLACES } from './config.ts';
 import { idOf, keyOf, parseUri, uriOf, uriOfId, type Rec } from './addresses.ts';
@@ -178,6 +188,17 @@ const GAME_RANGE: Record<GameId, [number, number]> = {
 	typing: [1, 400]
 };
 
+/**
+ * How a stored Typing speed score was played. One with no mode is from
+ * before there was more than one, when every run was common words. Null for
+ * a mode this version of the site doesn't have, whose scores can't be put on
+ * any board here.
+ */
+function typingMode(stored: string | undefined): TypingMode | null {
+	if (stored === undefined) return 'words';
+	return TYPING_MODES.find((mode) => mode === stored) ?? null;
+}
+
 const isGame = (game: string): game is GameId => Object.hasOwn(GAME_RANGE, game);
 
 /** A stored score as the arcade counts it: circle scores are kept in tenths of a percent. */
@@ -292,14 +313,23 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 		if (gone.has(uriOf(repo, collection, rkey))) continue;
 		const id = idOf(repo, rkey);
 		switch (valid.kind) {
-			case 'message':
+			case 'message': {
+				// A line for a channel this site has no room for is not shown somewhere else instead.
+				const channel = channelOf(valid.value.channel);
+				if (!channel) break;
+				// A reply names a line of chat; anything else it names, it replies to nothing.
+				const to = valid.value.parent ? parseUri(valid.value.parent) : null;
+				const parent = to?.collection === COLLECTIONS.message ? idOf(to.repo, to.rkey) : undefined;
 				messages.push({
 					id,
 					by: by(repo),
 					text: valid.value.text,
-					at: when(valid.value.createdAt, now)
+					at: when(valid.value.createdAt, now),
+					channel,
+					...(parent && parent !== id ? { parent } : {})
 				});
 				break;
+			}
 			case 'thread':
 				threads.push({
 					id,
@@ -319,17 +349,15 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 					body: valid.value.body,
 					at: when(valid.value.createdAt, now)
 				};
+				const above = valid.value.parent ? parseUri(valid.value.parent) : null;
+				const parent =
+					above?.collection === COLLECTIONS.reply ? idOf(above.repo, above.rkey) : null;
 				if (to?.collection === COLLECTIONS.thread) {
-					const above = valid.value.parent ? parseUri(valid.value.parent) : null;
-					replies.push({
-						...reply,
-						thread: idOf(to.repo, to.rkey),
-						parent: above?.collection === COLLECTIONS.reply ? idOf(above.repo, above.rkey) : null
-					});
+					replies.push({ ...reply, thread: idOf(to.repo, to.rkey), parent });
 				} else if (to?.collection === COLLECTIONS.poll) {
 					comments.push({ ...reply, poll: idOf(to.repo, to.rkey) });
 				} else if (to?.collection === COLLECTIONS.answer) {
-					answerReplies.push({ ...reply, answer: idOf(to.repo, to.rkey) });
+					answerReplies.push({ ...reply, answer: idOf(to.repo, to.rkey), parent });
 				}
 				break;
 			}
@@ -363,9 +391,12 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 				if (!game) break;
 				const [low, high] = GAME_RANGE[game];
 				if (valid.value.value < low || valid.value.value > high) break;
+				const mode = game === 'typing' ? typingMode(valid.value.mode) : undefined;
+				if (mode === null) break;
 				scores.push({
 					id,
 					game,
+					...(mode && { mode }),
 					value: scoreValue(game, valid.value.value),
 					by: by(repo),
 					at: when(valid.value.createdAt, now)
@@ -488,19 +519,20 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 		poll.votes.push({ by: voter, picks, at: Math.min(at, now) });
 	}
 
-	// A reply answers a reply in its own thread, or else the thread. A parent not read at all may
-	// be one that is gone, and is kept; one that is a comment on a poll, or a reply to an
-	// icebreaker answer, is not.
-	const threadOf = new Map(replies.map((r) => [r.id, r.thread] as const));
-	const commentIds = new Set([...comments, ...answerReplies].map((c) => c.id));
-	for (const reply of replies) {
+	// A reply answers a reply in its own thread, or else the thread; one under an icebreaker
+	// answer, a reply under the same answer, or else the answer. A parent not read at all may be
+	// one that is gone, and is kept; one that is somewhere else (a reply in another thread or
+	// under another answer, or a comment on a poll) is not.
+	const whereOf = new Map<string, string>([
+		...replies.map((r) => [r.id, r.thread]),
+		...answerReplies.map((r) => [r.id, r.answer])
+	] as [string, string][]);
+	const commentIds = new Set(comments.map((c) => c.id));
+	for (const reply of [...replies, ...answerReplies]) {
 		if (reply.parent === null) continue;
-		const where = threadOf.get(reply.parent);
-		if (
-			reply.parent === reply.id ||
-			commentIds.has(reply.parent) ||
-			(where && where !== reply.thread)
-		)
+		const where = whereOf.get(reply.parent);
+		const own = 'thread' in reply ? reply.thread : reply.answer;
+		if (reply.parent === reply.id || commentIds.has(reply.parent) || (where && where !== own))
 			reply.parent = null;
 	}
 
@@ -531,9 +563,16 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 	drawings.sort(order);
 	notes.sort((a, b) => a.moved - b.moved || order(a, b));
 
+	// A reply to a line in another channel replies to nothing: the line is shown, without what it answered.
+	const channelOfLine = new Map(messages.map((m) => [m.id, m.channel]));
+	for (const line of messages) {
+		const there = line.parent && channelOfLine.get(line.parent);
+		if (there && there !== line.channel) delete line.parent;
+	}
+
 	// Reactions, once a member an emoji, on chat lines still kept, and on threads, replies and
 	// answers still here.
-	const chat = messages.slice(-CHAT_LINES);
+	const chat = newestIn(messages, CHAT_LINES);
 	const present: Record<ReactionOn, Set<string>> = {
 		message: new Set(chat.map((m) => m.id)),
 		thread: new Set(threads.map((t) => t.id)),
@@ -657,6 +696,23 @@ export function reactionKeys(
  * The keys of `did`'s ballots in a poll, oldest key first. The site keeps
  * one a poll, but another app might have written more.
  */
+/**
+ * The newest `most` lines of each channel, still in order: so a busy
+ * channel does not push a quiet one's lines out of what is kept.
+ */
+function newestIn(messages: Message[], most: number): Message[] {
+	const counts = new Map<ChannelId, number>();
+	const kept: Message[] = [];
+	for (let i = messages.length - 1; i >= 0; i--) {
+		const line = messages[i];
+		const n = counts.get(line.channel) ?? 0;
+		if (n >= most) continue;
+		counts.set(line.channel, n + 1);
+		kept.push(line);
+	}
+	return kept.reverse();
+}
+
 export function ballotKeys(recs: Iterable<Rec>, did: string, poll: string): string[] {
 	const keys: string[] = [];
 	for (const raw of recs) {
@@ -678,8 +734,27 @@ function fit(collection: string, rkey: string, record: Write['record']): Write |
 
 /** Records for what a person does in the rooms. Text is expected cleaned already (src/lib/data/text.ts). */
 export const make = {
-	message: (text: string, now = Date.now()) =>
-		fit(COLLECTIONS.message, tid(now), { $type: COLLECTIONS.message, text, createdAt: stamp(now) }),
+	/**
+	 * A line of chat in a room's channel. The chat room's own channel is
+	 * named by naming none. With `parent`, the id of a line (`repo/rkey`),
+	 * it is a reply to that line.
+	 */
+	message: (
+		text: string,
+		now = Date.now(),
+		channel: ChannelId = MAIN,
+		parent: string | null = null
+	) => {
+		const above = parent === null ? null : uriOfId(COLLECTIONS.message, parent);
+		if (parent !== null && !above) return null;
+		return fit(COLLECTIONS.message, tid(now), {
+			$type: COLLECTIONS.message,
+			text,
+			...(channel === MAIN ? {} : { channel }),
+			...(above ? { parent: above } : {}),
+			createdAt: stamp(now)
+		});
+	},
 
 	thread: (title: string, body: string, now = Date.now()) =>
 		fit(COLLECTIONS.thread, tid(now), {
@@ -741,8 +816,12 @@ export const make = {
 			: null;
 	},
 
-	/** A score as the arcade gives it: circle in percent (to a tenth), the rest in the whole units its game counts in. */
-	score: (game: GameId, value: number, now = Date.now()) => {
+	/**
+	 * A score as the arcade gives it: circle in percent (to a tenth), the rest
+	 * in the whole units its game counts in. `mode` is how Typing speed was
+	 * played, and is left out of the other games' records.
+	 */
+	score: (game: GameId, value: number, now = Date.now(), mode?: TypingMode) => {
 		if (!Number.isFinite(value)) return null;
 		const [low, high] = GAME_RANGE[game];
 		const stored = Math.round(game === 'circle' ? value * 10 : value);
@@ -750,6 +829,7 @@ export const make = {
 		return fit(COLLECTIONS.score, tid(now), {
 			$type: COLLECTIONS.score,
 			game,
+			...(game === 'typing' && mode && { mode }),
 			value: stored,
 			createdAt: stamp(now)
 		});
@@ -782,17 +862,22 @@ export const make = {
 			: null;
 	},
 
-	/** A reply to the icebreaker answer with id `answer` (`repo/rkey`): a reply that points at it. */
-	answerReply: (answer: string, body: string, now = Date.now()) => {
+	/**
+	 * A reply to the icebreaker answer with id `answer` (`repo/rkey`): a reply
+	 * that points at it, and at the reply under it that it answers, if any,
+	 * as a forum reply does.
+	 */
+	answerReply: (answer: string, body: string, now = Date.now(), parent: string | null = null) => {
 		const uri = uriOfId(COLLECTIONS.answer, answer);
-		return uri
-			? fit(COLLECTIONS.reply, tid(now), {
-					$type: COLLECTIONS.reply,
-					thread: uri,
-					body,
-					createdAt: stamp(now)
-				})
-			: null;
+		const above = parent === null ? null : uriOfId(COLLECTIONS.reply, parent);
+		if (!uri || (parent !== null && !above)) return null;
+		return fit(COLLECTIONS.reply, tid(now), {
+			$type: COLLECTIONS.reply,
+			thread: uri,
+			...(above ? { parent: above } : {}),
+			body,
+			createdAt: stamp(now)
+		});
 	},
 
 	/** A question for the icebreakers' rotation. */

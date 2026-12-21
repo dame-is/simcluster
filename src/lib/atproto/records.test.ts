@@ -18,7 +18,8 @@ import {
 	voteKey,
 	type Rec
 } from './records.ts';
-import type { Stroke } from '#lib/data/types.ts';
+import { TYPING_MODES, type Stroke } from '#lib/data/types.ts';
+import scoreLexicon from '../../../lexicons/net/simcluster/score.json' with { type: 'json' };
 import { tidTime } from './tid.ts';
 
 /** A poll's votes without when they were cast: who, and for what. */
@@ -78,6 +79,21 @@ describe('make', () => {
 			text: 'hi',
 			createdAt: iso(NOW)
 		});
+		expect(make.message('hi', NOW, 'forum')?.record).toEqual({
+			$type: COLLECTIONS.message,
+			text: 'hi',
+			channel: 'forum',
+			createdAt: iso(NOW)
+		});
+		expect(make.message('hi', NOW, 'chat')?.record).not.toHaveProperty('channel');
+		expect(make.message('yes', NOW, 'forum', `${ADA}/3abc`)?.record).toEqual({
+			$type: COLLECTIONS.message,
+			text: 'yes',
+			channel: 'forum',
+			parent: uriOf(ADA, COLLECTIONS.message, '3abc'),
+			createdAt: iso(NOW)
+		});
+		expect(make.message('hi', NOW)?.record).not.toHaveProperty('parent');
 		expect(make.answer('rabbit-hole', 'moss', NOW)?.rkey).toBe('rabbit-hole');
 		expect(make.presence('chat', NOW)?.rkey).toBe('self');
 		expect(make.experiment('A thing', '', 'https://example.com/', NOW)?.record).not.toHaveProperty(
@@ -88,6 +104,7 @@ describe('make', () => {
 	it('refuses what does not fit', () => {
 		expect(make.message('x'.repeat(2001), NOW)).toBeNull();
 		expect(make.reply('not-an-id', 'hi', NOW)).toBeNull();
+		expect(make.message('hi', NOW, 'chat', 'not-an-id')).toBeNull();
 		expect(make.score('circle', 100.1, NOW)).toBeNull();
 		expect(make.score('reaction', Number.NaN, NOW)).toBeNull();
 	});
@@ -109,6 +126,19 @@ describe('make', () => {
 		expect(make.score('typing', 87.6, NOW)?.record.value).toBe(88);
 		expect(make.score('typing', 0.4, NOW)).toBeNull();
 		expect(make.score('typing', 401, NOW)).toBeNull();
+	});
+
+	it('writes how Typing speed was played, and nothing of the kind for the others', () => {
+		for (const mode of TYPING_MODES) {
+			expect(make.score('typing', 50, NOW, mode)?.record.mode).toBe(mode);
+		}
+		expect(make.score('typing', 50, NOW)?.record).not.toHaveProperty('mode');
+		expect(make.score('circle', 50, NOW, 'words')?.record).not.toHaveProperty('mode');
+	});
+
+	it('names every mode in the lexicon', () => {
+		const { mode } = scoreLexicon.defs.main.record.properties;
+		expect(mode.knownValues).toEqual([...TYPING_MODES]);
 	});
 });
 
@@ -321,6 +351,38 @@ describe('toDb', () => {
 		]);
 	});
 
+	it('keeps how Typing speed was played, and takes a score with no mode as Words', () => {
+		const raw = (rkey: string, more: object): Rec => ({
+			repo: BO,
+			collection: COLLECTIONS.score,
+			rkey,
+			value: {
+				$type: COLLECTIONS.score,
+				game: 'typing',
+				value: 50,
+				createdAt: iso(NOW),
+				...more
+			}
+		});
+		const db = toDb(
+			[
+				rec(ADA, make.score('typing', 61, NOW, 'sentences')),
+				raw('old', {}),
+				// A mode there isn't, a mode that isn't a word, and a mode on a game that has none.
+				raw('odd', { mode: 'backwards' }),
+				raw('bad', { mode: 7 }),
+				raw('circle', { game: 'circle', mode: 'words' })
+			],
+			names,
+			NOW
+		);
+		expect(db.scores.map((s) => [s.game, s.mode, s.value]).sort()).toEqual([
+			['circle', undefined, 5],
+			['typing', 'sentences', 61],
+			['typing', 'words', 50]
+		]);
+	});
+
 	it('keeps an answer only under its own question’s key', () => {
 		const good = rec(ADA, make.answer('rabbit-hole', 'Moss', NOW));
 		const misfiled: Rec = { ...rec(BO, make.answer('rabbit-hole', 'Ferns', NOW)), rkey: 'other' };
@@ -334,6 +396,81 @@ describe('toDb', () => {
 		const db = toDb(lines, names, NOW);
 		expect(db.messages).toHaveLength(400);
 		expect(db.messages[0].text).toBe('line 10');
+	});
+
+	it('puts each line in its room’s channel, and a line naming none in the chat’s own', () => {
+		const old = rec(ADA, make.message('from before channels', NOW - 3000));
+		const forum = rec(BO, make.message('in the forum', NOW - 2000, 'forum'));
+		const named = rec(ADA, make.message('named chat', NOW - 1000, 'chat'));
+		const db = toDb([old, forum, named], names, NOW);
+		expect(db.messages.map((m) => [m.text, m.channel])).toEqual([
+			['from before channels', 'chat'],
+			['in the forum', 'forum'],
+			['named chat', 'chat']
+		]);
+	});
+
+	it('leaves out a line for a channel this site has no room for', () => {
+		const line = rec(ADA, make.message('hi', NOW - 1000));
+		const elsewhere: Rec = {
+			...line,
+			rkey: 'other',
+			value: { ...(line.value as object), channel: 'garden' }
+		};
+		expect(toDb([line, elsewhere], names, NOW).messages.map((m) => m.text)).toEqual(['hi']);
+	});
+
+	it('reads a reply to a line, and keeps naming a line that is gone', () => {
+		const first = rec(ADA, make.message('tea or coffee?', NOW - 3000));
+		const firstId = idOf(ADA, first.rkey);
+		const answer = rec(BO, make.message('tea', NOW - 2000, 'chat', firstId));
+		const toGone = rec(BO, make.message('what was that?', NOW - 1000, 'chat', `${ADA}/3gone`));
+		const db = toDb([first, answer, toGone], names, NOW);
+		expect(db.messages.map((m) => [m.text, m.parent])).toEqual([
+			['tea or coffee?', undefined],
+			['tea', firstId],
+			['what was that?', `${ADA}/3gone`]
+		]);
+	});
+
+	it('takes a reply to a line in another channel, to itself or to something else as no reply', () => {
+		const inForum = rec(ADA, make.message('in the forum', NOW - 3000, 'forum'));
+		const across = rec(
+			BO,
+			make.message('from the chat', NOW - 2000, 'chat', idOf(ADA, inForum.rkey))
+		);
+		const self = rec(BO, make.message('me', NOW - 1500));
+		const toSelf: Rec = {
+			...self,
+			value: { ...(self.value as object), parent: uriOf(BO, COLLECTIONS.message, self.rkey) }
+		};
+		const thread = rec(ADA, make.thread('Tea', 'Which?', NOW - 4000));
+		const toThread: Rec = {
+			...rec(BO, make.message('a thread', NOW - 1000)),
+			rkey: 'tothread',
+			value: {
+				...(make.message('a thread', NOW - 1000)!.record as object),
+				parent: uriOf(ADA, COLLECTIONS.thread, thread.rkey)
+			}
+		};
+		const db = toDb([inForum, across, toSelf, thread, toThread], names, NOW);
+		expect(db.messages.map((m) => [m.text, m.parent])).toEqual([
+			['in the forum', undefined],
+			['from the chat', undefined],
+			['me', undefined],
+			['a thread', undefined]
+		]);
+	});
+
+	it('keeps the newest 400 of each channel, so a busy one does not push out a quiet one', () => {
+		const quiet = rec(BO, make.message('quiet', NOW - 500_000, 'lab'));
+		const busy = Array.from({ length: 410 }, (_, i) =>
+			rec(ADA, make.message(`line ${i}`, NOW - (410 - i) * 1000))
+		);
+		const db = toDb([quiet, ...busy], names, NOW);
+		expect(db.messages).toHaveLength(401);
+		expect(db.messages[0].text).toBe('quiet');
+		expect(db.messages[1].text).toBe('line 10');
 	});
 });
 
@@ -891,7 +1028,7 @@ describe('icebreaker questions from members', () => {
 
 	it('reads a member’s question as one line', () => {
 		const db = toDb([question], names, NOW);
-		expect(db.questions.map((q) => [q.id, q.text, q.by.name])).toEqual([
+		expect(db.questions.map((q) => [q.id, q.text, q.by?.name])).toEqual([
 			[questionId, 'What did you learn this week?', 'Bo']
 		]);
 	});
@@ -981,6 +1118,52 @@ describe('replies and reactions on icebreaker answers', () => {
 		const db = toDb([answer, reply, hide], names, NOW);
 		expect(db.answers).toEqual([]);
 		expect(db.answerReplies).toEqual([]);
+	});
+
+	it('reads a reply to a reply under the same answer, as the forum does', () => {
+		const first = rec(BO, make.answerReply(answerId, 'Which moss?', NOW - 5000));
+		const firstId = idOf(BO, first.rkey);
+		const write = make.answerReply(answerId, 'Sphagnum', NOW - 4000, firstId);
+		expect(write?.record.parent).toBe(uriOf(BO, COLLECTIONS.reply, first.rkey));
+		const db = toDb([answer, first, rec(ADA, write)], names, NOW);
+		expect(db.answerReplies.map((r) => [r.body, r.parent])).toEqual([
+			['Which moss?', null],
+			['Sphagnum', firstId]
+		]);
+		expect(make.answerReply(answerId, 'Hm', NOW)?.record).not.toHaveProperty('parent');
+		expect(make.answerReply(answerId, 'Hm', NOW, 'nonsense')).toBeNull();
+	});
+
+	it('keeps naming a parent that is gone, so the replies under it stay together', () => {
+		const reply = rec(ADA, make.answerReply(answerId, 'Sphagnum', NOW - 4000, idOf(BO, 'gone')));
+		expect(toDb([answer, reply], names, NOW).answerReplies[0].parent).toBe(idOf(BO, 'gone'));
+	});
+
+	it('answers the answer instead when the parent is under another answer, in the forum, or itself', () => {
+		const other = rec(BO, make.answer('rabbit-hole', 'Lichen', NOW - 50_000));
+		const otherId = idOf(BO, other.rkey);
+		const there = rec(ADA, make.answerReply(otherId, 'Grey?', NOW - 6000));
+		const thread = rec(BO, make.thread('Tea', 'Which?', NOW - 9000));
+		const inForum = rec(ADA, make.reply(idOf(BO, thread.rkey), 'Green', NOW - 7000));
+		const across = rec(BO, make.answerReply(answerId, 'Across', NOW - 3000, idOf(ADA, there.rkey)));
+		const forum = rec(BO, make.answerReply(answerId, 'Forum', NOW - 2000, idOf(ADA, inForum.rkey)));
+		const self: Rec = {
+			repo: BO,
+			collection: COLLECTIONS.reply,
+			rkey: '3selfselfself2',
+			value: {
+				$type: COLLECTIONS.reply,
+				thread: answerUri,
+				parent: uriOf(BO, COLLECTIONS.reply, '3selfselfself2'),
+				body: 'Self',
+				createdAt: iso(NOW - 1000)
+			}
+		};
+		const db = toDb([answer, other, there, thread, inForum, across, forum, self], names, NOW);
+		const parentOf = (body: string) => db.answerReplies.find((r) => r.body === body)?.parent;
+		expect(parentOf('Across')).toBeNull();
+		expect(parentOf('Forum')).toBeNull();
+		expect(parentOf('Self')).toBeNull();
 	});
 
 	it('does not let a forum reply answer a reply to an answer', () => {

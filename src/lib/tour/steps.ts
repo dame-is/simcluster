@@ -1,10 +1,15 @@
 /**
  * The tour: a way round the site for someone new to it. It asks them into
  * every room, one after another, and suggests a few things to try on the
- * way: say something in the chat, answer the day's icebreaker, suggest
- * something for the site. Each room is ticked off as they go into it and
- * each thing as they do it, and a bar of the rooms, one piece each in the
- * room's own ink, fills up as they go (./TourCard.svelte, ./TourBar.svelte).
+ * way: say something in the chat, vote in a poll, set a status. Each room
+ * is ticked off as they go into it and each thing as they do it, and a bar
+ * of the rooms, one piece each in the room's own ink, fills up as they go
+ * (./TourCard.svelte, ./TourBar.svelte).
+ *
+ * Some rooms are only for going into. The Icebreakers and the Forge are on
+ * the way round, so someone new sees the day's question and where to
+ * report a problem or suggest something, but answering or filing is left to
+ * them: nothing on the list asks for it.
  *
  * Nothing has to be pressed to tick a thing off. A room is ticked off once
  * its page has been open to them, and a thing once the rooms hold what it
@@ -19,7 +24,7 @@
  */
 
 import type { Db } from '#lib/data/types.ts';
-import { roomById, ROOMS, type Room, type RoomId } from '#lib/rooms.ts';
+import { roomById, ROOMS, UNDER_CONSTRUCTION, type Room, type RoomId } from '#lib/rooms.ts';
 
 /**
  * The rooms in the order the tour goes through them: the ones for talking
@@ -31,10 +36,12 @@ export const TOUR_ROOMS: readonly RoomId[] = [
 	'chat',
 	'icebreakers',
 	'forum',
+	'redthat',
 	'polls',
 	'arcade',
 	'whiteboard',
 	'lab',
+	'photos',
 	'rainshare',
 	'forge',
 	'directory',
@@ -44,7 +51,7 @@ export const TOUR_ROOMS: readonly RoomId[] = [
 	'landmarks'
 ];
 
-export type TaskId = 'chat' | 'icebreaker' | 'vote' | 'score' | 'whiteboard' | 'status' | 'suggest';
+export type TaskId = 'chat' | 'vote' | 'score' | 'whiteboard' | 'status';
 
 /** Where a thing is done: a room, or Settings. */
 export type TaskPath = Room['path'] | '/settings';
@@ -62,8 +69,6 @@ export type Task = {
 	room: RoomId | null;
 	/** Where to go to do it. */
 	path: TaskPath;
-	/** What to put after the address, to open what it is done with: `?suggest` opens the form for a suggestion. */
-	search?: `?${string}`;
 };
 
 export const TASKS: readonly Task[] = [
@@ -74,14 +79,6 @@ export const TASKS: readonly Task[] = [
 		how: 'Hello is plenty. The box to write in is at the foot of the room.',
 		room: 'chat',
 		path: '/chat'
-	},
-	{
-		id: 'icebreaker',
-		name: 'Answer the day’s icebreaker',
-		did: 'Answered an icebreaker',
-		how: 'There is one question a day. A line or two will do.',
-		room: 'icebreakers',
-		path: '/icebreakers'
 	},
 	{
 		id: 'vote',
@@ -114,15 +111,6 @@ export const TASKS: readonly Task[] = [
 		how: 'An emoji and a few words that show beside your name. It’s on the Settings page, and in the menu under your picture.',
 		room: null,
 		path: '/settings'
-	},
-	{
-		id: 'suggest',
-		name: 'Suggest something for the site',
-		did: 'Suggested something for the site',
-		how: 'Something you’d like added, or something that doesn’t work. It goes on the Rainshare board, where another member can pick it up.',
-		room: 'rainshare',
-		path: '/rainshare',
-		search: '?suggest'
 	}
 ];
 
@@ -131,14 +119,12 @@ export const taskById = (id: string): Task | undefined => TASKS.find((task) => t
 /**
  * What the rooms show `me` has done: the things on the list that leave
  * something behind in the group's rooms space. A status is kept in the
- * person's settings and a suggestion on the Rainshare board, so those two
- * are ticked off where they are seen (src/routes/+layout.svelte, the
- * Rainshare room).
+ * person's settings, so it is ticked off where that is read
+ * (src/routes/+layout.svelte).
  */
 export function doneIn(db: Db, me: string): TaskId[] {
 	const out: TaskId[] = [];
 	if (db.messages.some((m) => m.by.id === me)) out.push('chat');
-	if (db.answers.some((a) => a.by.id === me)) out.push('icebreaker');
 	if (db.polls.some((p) => p.votes.some((v) => v.by === me))) out.push('vote');
 	if (db.scores.some((s) => s.by.id === me)) out.push('score');
 	if (db.drawings.some((d) => d.by.id === me) || db.notes.some((n) => n.by.id === me)) {
@@ -159,8 +145,16 @@ export type Progress = {
 	finished: boolean;
 };
 
+/**
+ * Where someone has got to. A room still being built is left out, since
+ * members can't go into it yet (UNDER_CONSTRUCTION in src/lib/rooms.ts),
+ * and comes into the tour once it opens.
+ */
 export function progressOf(seen: ReadonlySet<string>, done: ReadonlySet<string>): Progress {
-	const rooms = TOUR_ROOMS.map((id) => ({ room: roomById(id)!, seen: seen.has(id) }));
+	const rooms = TOUR_ROOMS.filter((id) => !UNDER_CONSTRUCTION.has(id)).map((id) => ({
+		room: roomById(id)!,
+		seen: seen.has(id)
+	}));
 	const tasks = TASKS.map((task) => ({ task, done: done.has(task.id) }));
 	const seenCount = rooms.filter((r) => r.seen).length;
 	const doneCount = tasks.filter((t) => t.done).length;
@@ -318,4 +312,15 @@ export function tourAhead(mine: TourRecord, theirs: TourRecord | undefined): boo
 export function isOut(record: TourRecord): boolean {
 	if (!record.putAway) return true;
 	return !!record.broughtBack && Date.parse(record.broughtBack) > Date.parse(record.putAway);
+}
+
+/**
+ * Whether the tour should put itself away now: it is out, and it is all
+ * done. `wasShort` is whether it has been seen in this tab with something
+ * still to do, so the last of it has only just been ticked off. Otherwise
+ * it was finished before the page opened, and then it goes too, unless the
+ * person has ever brought it back, which is taken as wanting it out.
+ */
+export function goesNow(record: TourRecord, finished: boolean, wasShort: boolean): boolean {
+	return finished && isOut(record) && (wasShort || !record.broughtBack);
 }

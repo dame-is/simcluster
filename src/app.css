@@ -52,7 +52,8 @@
 	/*
 	 * Type: Atkinson Hyperlegible Next for reading, its heaviest weight for
 	 * names, and Atkinson Hyperlegible Mono for everything that is a label, a
-	 * count or a time. Neither has a width axis, so the axes are normal.
+	 * count or a time, spaced as words (--mono-word, below). Neither has a
+	 * width axis, so the axes are normal.
 	 */
 	--font-sans:
 		'Atkinson Hyperlegible Next Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -64,6 +65,20 @@
 	--font-mono: 'Atkinson Hyperlegible Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
 	--mono-axes: normal;
 	--mono-scale: 0.84;
+	/*
+	 * Mono gives every character a box of the same width, a space or an i as
+	 * much as an m. Atkinson Hyperlegible Mono's box is 0.632em and its space
+	 * as wide, where the reading face's space is 0.28em, so a label or a time
+	 * set in it with the face's own spacing falls apart into letters ("3 h
+	 * ago"). Mono set as words takes these: the space brought back to about
+	 * the reading face's, the letters a little closer. Code, and text that
+	 * lines up by the character, keeps the face's own spacing with
+	 * `word-spacing: normal`. Capitals spread on purpose keep their own
+	 * letter spacing and take only --mono-word. src/lib/type.test.ts fails on
+	 * a rule that sets the mono face without saying which it is.
+	 */
+	--mono-tracking: -0.03em;
+	--mono-word: -0.32em;
 
 	/*
 	 * The site's tools (src/lib/ui/Header.svelte), and how much of the window
@@ -76,7 +91,10 @@
 	 * notch takes at the top once the site is on a home screen. --chrome-h is
 	 * both together, for anything sized to what is left. --dock-tools is the
 	 * strip a page's own tools take on the dock, when it has put any there
-	 * (src/lib/ui/DockTools.svelte). --player-space is what the little
+	 * (src/lib/ui/DockTools.svelte), and --dock-strip how tall that strip is.
+	 * A dock folded into the site's mark (src/lib/ui/dockfold.svelte.ts)
+	 * keeps the strip folded away with the rest, so it takes nothing then.
+	 * --player-space is what the little
 	 * player takes at the foot of every page while it is out
 	 * (src/lib/listening/MiniPlayer.svelte), and it counts in --dock-space.
 	 */
@@ -88,6 +106,25 @@
 	--player-space: 0px;
 	--dock-space: var(--player-space);
 	--inset-top: 0px;
+	/*
+	 * Where what stands over the foot of the page above the dock goes while
+	 * the dock is folded into the mark (src/lib/ui/dockfold.svelte.ts):
+	 * --dock-drop is how far it comes down, onto the mark's row, and
+	 * --dock-aside-left and --dock-aside-right how far it keeps in from the
+	 * side the mark is on. Each is nothing while the dock is whole.
+	 * --dock-folded is 1 while it is folded and 0 otherwise, for the little
+	 * more each thing takes to sit square on that row. Up and down goes with
+	 * --dock-move and aside with --dock-step, one after the other, so what
+	 * comes down never crosses the dock or the mark: it steps aside as the
+	 * dock draws in and falls once it has, and as the dock comes out it
+	 * rises and then steps back.
+	 */
+	--dock-drop: 0px;
+	--dock-aside-left: 0px;
+	--dock-aside-right: 0px;
+	--dock-folded: 0;
+	--dock-move: var(--motion-panel) var(--ease-soft);
+	--dock-step: var(--motion-panel) var(--ease-soft) var(--motion-press);
 	--chrome-h: calc(var(--bar-h) + var(--dock-space) + var(--inset-top));
 	--radius-dock: 6px;
 	--page-edge: 24px;
@@ -133,6 +170,7 @@
 	:root {
 		--bar-h: 0px;
 		--dock-h: 56px;
+		--dock-strip: 52px;
 		--dock-gap: 8px;
 		--dock-bottom: max(var(--dock-gap), env(safe-area-inset-bottom, 0px));
 		--dock-space: calc(
@@ -143,9 +181,34 @@
 		--room-bar: calc(var(--cell) * 1.5);
 	}
 
-	/* A page with tools on the dock has a taller dock to keep clear of. */
-	:root:has(.dock-strip) {
-		--dock-tools: 52px;
+	/*
+	 * A page with tools on the dock has a taller dock to keep clear of. Not
+	 * while the dock is folded into the mark: then the strip comes out over
+	 * the page with the rest of the dock, for a moment, and the page stays put.
+	 */
+	:root:has(.dock:not([data-fold]) > .dock-strip) {
+		--dock-tools: var(--dock-strip);
+	}
+
+	/* Out of the mark with a page's tools, the dock is taller than it left room for: what stands above it rises over them. */
+	:root:has(.dock[data-fold='out'] > .dock-strip) {
+		--dock-drop: calc(-1 * var(--dock-strip));
+	}
+
+	/* Folded, what stood above the dock comes down onto the mark's row, clear of its corner. */
+	:root:has(.dock[data-fold='folded']) {
+		--dock-drop: calc(var(--dock-h) + var(--dock-gap));
+		--dock-folded: 1;
+		--dock-move: var(--motion-panel) var(--ease-move) var(--motion-panel);
+		--dock-step: var(--motion-panel) var(--ease-move);
+	}
+
+	:root:has(.dock[data-fold='folded'][data-side='left']) {
+		--dock-aside-left: calc(var(--dock-h) + var(--dock-gap));
+	}
+
+	:root:has(.dock[data-fold='folded'][data-side='right']) {
+		--dock-aside-right: calc(var(--dock-h) + var(--dock-gap));
 	}
 
 	:root:has(.mini-player) {
@@ -214,6 +277,15 @@ h4,
 	font-family: var(--font-mono);
 	font-variation-settings: var(--mono-axes);
 	font-variant-ligatures: none;
+	letter-spacing: var(--mono-tracking);
+	word-spacing: var(--mono-word);
+}
+
+/* Code is read by the character, so it keeps the face's own spacing, with the class or without. */
+:is(code, pre, samp),
+:is(code, pre, samp).mono {
+	letter-spacing: normal;
+	word-spacing: normal;
 }
 
 h3,
@@ -423,6 +495,8 @@ select.field {
 	padding: 3px 7px;
 	font-family: var(--font-mono);
 	font-variation-settings: var(--mono-axes);
+	letter-spacing: var(--mono-tracking);
+	word-spacing: var(--mono-word);
 	font-size: calc(0.8rem * var(--mono-scale));
 	font-weight: 500;
 	line-height: 1.2;

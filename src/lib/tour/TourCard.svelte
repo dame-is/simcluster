@@ -14,7 +14,8 @@
 	 * What it suggests is the next room in the tour's order, or, in a room
 	 * with something on the list still to do there, that. Everything in it
 	 * goes where it says, and `onjump` is told, so whatever holds the card
-	 * can put itself away.
+	 * can put itself away. Opened in the moment after the last of it was
+	 * done, it says that the tour goes once it is closed (./TourNote.svelte).
 	 *
 	 * In a wide window it is what the tour's button among the site's tools
 	 * opens. On a phone it heads the list of places, which already ticks off
@@ -35,8 +36,8 @@
 	/** Just starting: a line on what this is. */
 	const fresh = $derived(p.seen + p.done < 4);
 
-	/** Where a thing is done, with whatever opens it there. */
-	const hrefOf = (task: Task) => resolve(task.path) + (task.search ?? '');
+	/** Where a thing is done. */
+	const hrefOf = (task: Task) => resolve(task.path);
 
 	/** A thing's ink: its room's, or the site's own for one done anywhere. */
 	const inkOf = (task: Task) => (task.room ? roomById(task.room)?.color : 'var(--text-accent)');
@@ -61,7 +62,7 @@
 		<span class="count mono">{p.seen} of {p.rooms.length} rooms</span>
 	</div>
 
-	<TourBar rooms={p.rooms} />
+	<TourBar rooms={p.rooms} leaving={tour.leaving} />
 
 	{#if fresh}
 		<p class="small muted">
@@ -90,7 +91,8 @@
 		</a>
 	{:else}
 		<p class="done">
-			You’ve been into every room and tried everything on the list. The tour can go now.
+			You’ve been into every room and tried everything on the list.
+			{tour.leaving ? 'The tour goes away when you close this.' : 'The tour can go now.'}
 		</p>
 	{/if}
 

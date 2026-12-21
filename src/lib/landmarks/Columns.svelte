@@ -197,6 +197,8 @@
 	.ref-label,
 	.peak {
 		font-family: var(--font-mono);
+		letter-spacing: var(--mono-tracking);
+		word-spacing: var(--mono-word);
 		font-variation-settings: var(--mono-axes);
 		font-size: 10px;
 		fill: var(--text-tertiary);

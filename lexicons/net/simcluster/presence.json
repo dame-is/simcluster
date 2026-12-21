@@ -19,6 +19,7 @@
 							"feed",
 							"listening",
 							"forum",
+							"redthat",
 							"polls",
 							"map",
 							"lab",
@@ -28,7 +29,8 @@
 							"whiteboard",
 							"rainshare",
 							"forge",
-							"landmarks"
+							"landmarks",
+							"photos"
 						]
 					},
 					"status": {

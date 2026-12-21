@@ -1,19 +1,22 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import type { Gate } from '#lib/atproto/access.svelte.ts';
+	import { isAdmin as admin, type Gate } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import type { Room } from '#lib/rooms.ts';
-	import { REPO_URL } from '#lib/site.ts';
+	import { INVITED_TIERS, REPO_URL } from '#lib/site.ts';
 	import BusyButton from './BusyButton.svelte';
 	import Lock from './Lock.svelte';
 	import SignIn from './SignIn.svelte';
+	import Wip from './Wip.svelte';
 
 	/**
 	 * What a room shows to someone it does not let in, and what would let
 	 * them in: signing in, joining the group, or (for a member) the group
-	 * opening its rooms. While that is still being found out the room shows
-	 * its bones instead (src/lib/ui/RoomShell.svelte).
+	 * opening its rooms. A room still being built says that, to a member
+	 * who isn't an admin (UNDER_CONSTRUCTION in src/lib/rooms.ts). While
+	 * that is still being found out the room shows its bones instead
+	 * (src/lib/ui/RoomShell.svelte).
 	 */
 	let {
 		room,
@@ -24,7 +27,7 @@
 	const policy = $derived(group.face?.joinPolicy);
 	const invited = $derived(group.invites.length > 0);
 	const requested = $derived(!!group.standing?.request);
-	const isAdmin = $derived(!!group.standing?.roles.includes('admin'));
+	const isAdmin = $derived(admin());
 	const you = $derived(account.handle ? `@${account.handle}` : account.name);
 	const into = $derived(`the ${room.name.toLowerCase()}`);
 
@@ -42,22 +45,31 @@
 				text: `You’ve asked to join ${groupName}. The rooms open to you once the group lets you in.`,
 				action: 'The group'
 			};
-		const lead = `You’re signed in as ${you}, but you’re not a member of ${groupName} yet.`;
+		const title = 'This room is for members';
+		const hi = `Hi ${you}!`;
 		if (policy === 'open')
-			return { title: 'Members only', text: `${lead} Anyone can join.`, action: 'Join the group' };
+			return {
+				title,
+				text: `${hi} Anyone can join ${groupName}, and you’ll be in straight away.`,
+				action: 'Join the group'
+			};
 		if (policy === 'approval')
 			return {
-				title: 'Members only',
-				text: `${lead} Ask to join, and the group will decide.`,
+				title,
+				text: `${hi} Ask to join ${groupName} and the group will decide.`,
 				action: 'Ask to join'
 			};
 		if (policy === 'invite')
 			return {
-				title: 'Members only',
-				text: `${lead} Members join by invitation, so someone in the group would need to invite you.`,
-				action: 'About the group'
+				title,
+				text: `${hi} Invites go to accounts labelled ${INVITED_TIERS.join(' or ')}, and the labels come from who follows whom.`,
+				action: 'How to join'
 			};
-		return { title: 'Members only', text: lead, action: 'How to join' };
+		return {
+			title,
+			text: `${hi} The group page says how ${groupName} takes members.`,
+			action: 'The group'
+		};
 	});
 </script>
 
@@ -80,8 +92,18 @@
 		</div>
 	{:else}
 		<div class="note">
-			<p class="badge mono"><Lock size={13} /> Members only</p>
-			{#if gate.kind === 'outsider'}
+			{#if gate.kind === 'building'}
+				<p class="badge mono"><Wip size={13} /> Under construction</p>
+			{:else}
+				<p class="badge mono"><Lock size={13} /> Members only</p>
+			{/if}
+			{#if gate.kind === 'building'}
+				<h2 class="display">Still being built</h2>
+				<p>
+					{room.name} isn’t open yet. While it’s being built, only {groupName}’s admins can come in,
+					to try it out. It opens to members once it’s ready.
+				</p>
+			{:else if gate.kind === 'outsider'}
 				<h2 class="display">{outsider.title}</h2>
 				<p>{outsider.text}</p>
 				{#if invited && group.invites[0]?.message}<blockquote>

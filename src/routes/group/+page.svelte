@@ -232,9 +232,8 @@
 					</div>
 				{:else if policy === 'open' || policy === 'approval'}
 					<p>
-						You are not a member yet.
 						{policy === 'open'
-							? 'Anyone can join: you will be in straight away.'
+							? 'Anyone can join, and you’ll be in straight away.'
 							: 'Ask to join and the group will decide.'}
 					</p>
 					<form
@@ -276,13 +275,9 @@
 					</div>
 				{:else}
 					<p>
-						You’re not a member yet, and there’s no form to fill in. Invitations follow the labels,
-						which an algorithm works out from who follows whom on Bluesky.
-					</p>
-					<p>
-						So the way in is the ordinary one: follow people in the simcluster, reply to them, and
-						join the conversations they’re already having. The labels are meant to be worked out
-						again each month.
+						No form to fill in: invites follow the labels, which come from who follows whom on
+						Bluesky. So just hang out, follow people in the simcluster and chat with them. The
+						labels are meant to be worked out again each month.
 					</p>
 					<div class="row">
 						<a class="btn" data-size="small" href="{resolve('/about')}#joining">

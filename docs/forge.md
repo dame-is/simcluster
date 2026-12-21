@@ -81,6 +81,7 @@ Pull requests go to GitHub. The repository on Tangled is a copy of main, pushed 
 - The list of places has "Report or suggest", which opens the form saying which page it was opened from, and "The code on Tangled".
 - The overview finds "Report a problem or suggest something" for words such as bug, broken, idea, request and feedback, and "The site's code on Tangled".
 - Home's note to a visitor links to the Forge beside GitHub and Tangled, and the About page's "This site" paragraph points to it.
+- For a member, the Forge is one of the rooms on the tour. Going into it ticks it off; the tour doesn't ask them to file anything ([docs/atproto.md](atproto.md#the-tour)).
 
 ## What was and wasn't tried
 
