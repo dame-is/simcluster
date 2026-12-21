@@ -1,9 +1,16 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { account } from '#lib/atproto/account.svelte.ts';
-	import { asksForPrivacy, profiles, shown, wantProfiles } from '#lib/directory/profiles.svelte.ts';
+	import {
+		asksForPrivacy,
+		profiles,
+		shown,
+		unread,
+		wantProfiles
+	} from '#lib/directory/profiles.svelte.ts';
 	import { count } from '#lib/data/text.ts';
+	import { EASE, PANEL, play } from '#lib/ui/motion.ts';
 	import { feed } from './feed.svelte.ts';
 	import { decide } from './moderation.ts';
 	import PostCard from './PostCard.svelte';
@@ -12,17 +19,28 @@
 
 	/**
 	 * The timeline: the posts that are shown, read from the AppView a page at
-	 * a time as the reader comes to them. New posts wait above it unless the
-	 * page is at its top. At the end, the room reads further back, until
-	 * Jetstream has nothing older.
+	 * a time as the reader comes to them. At the end, the room reads further
+	 * back, until Jetstream has nothing older.
+	 *
+	 * New posts wait above it, with a button. At the top of the page a few
+	 * come straight in: read ahead, so each comes in whole rather than as a
+	 * bone that grows, and the list moves down to make room for them. A burst
+	 * waits with the button, and so does anything the replay brought late
+	 * (feed.svelte.ts), so what is being caught up on never pours in above
+	 * the reader.
 	 */
 
 	/** How many posts are drawn at first, and how many more each time the reader nears the end. */
 	const PAGE = 25;
+	/** The most waiting posts that come straight in together, at the top of the page. */
+	const FEW = 3;
 
 	let limit = $state(PAGE);
 	let end = $state<HTMLElement>();
 	let list = $state<HTMLElement>();
+	let rows = $state<HTMLElement>();
+	/** While posts that came straight in are moving into place. */
+	let taking = $state(false);
 
 	const signedIn = $derived(account.status === 'in');
 	const ready = $derived(account.status !== 'starting');
@@ -96,6 +114,61 @@
 		return () => watcher.disconnect();
 	});
 
+	/** Whether an item can be drawn whole: its post, what it answers, and (signed out) who reposted it, all read. */
+	function whole(item: Item): boolean {
+		if (posts.views.get(item.uri) === undefined) return false;
+		if (item.parent && posts.views.get(item.parent) === undefined) return false;
+		return signedIn || !shownAsRepost(item) || !item.reposters.some((r) => unread(r.did));
+	}
+
+	// What is waiting is read ahead, so it can be drawn whole when it comes in. At the top of the
+	// page it comes straight in, once it can be: a few posts at a time, and only what is new.
+	$effect(() => {
+		const waiting = feed.fresh;
+		if (!waiting.length || !ready) return;
+		const ahead = waiting.slice(0, PAGE);
+		untrack(() => {
+			posts.want(ahead.flatMap((item) => (item.parent ? [item.uri, item.parent] : [item.uri])));
+			wantProfiles(ahead.flatMap((item) => item.reposters.map((r) => r.did)));
+		});
+		if (feed.status !== 'live' || !feed.atTop || !feed.visible || feed.late || taking) return;
+		if (waiting.length > FEW || !waiting.every(whole)) return;
+		untrack(() => void takeIn());
+	});
+
+	/**
+	 * Take in what is waiting: the list moves down by as much as the new
+	 * posts take, and they fade in over it as it goes.
+	 */
+	async function takeIn() {
+		taking = true;
+		const first = rows?.firstElementChild ?? null;
+		const before = first?.getBoundingClientRect().top ?? 0;
+		feed.showFresh();
+		await tick();
+		const shift = first?.isConnected ? first.getBoundingClientRect().top - before : 0;
+		if (rows && first && shift > 0) {
+			const timing = { duration: PANEL, easing: EASE.move };
+			const move = play(
+				rows,
+				[{ transform: `translateY(${-shift}px)` }, { transform: 'none' }],
+				timing
+			);
+			for (let row = rows.firstElementChild; row && row !== first; row = row.nextElementSibling) {
+				// Held in its place while the list moves under it, and coming down the last little way.
+				play(row, [{ transform: `translateY(${shift - 12}px)` }, { transform: 'none' }], timing);
+				play(row, [{ opacity: 0 }, { opacity: 1 }], {
+					duration: PANEL,
+					delay: PANEL / 3,
+					easing: EASE.soft,
+					fill: 'backwards'
+				});
+			}
+			await move?.finished.catch(() => undefined);
+		}
+		taking = false;
+	}
+
 	function onscroll() {
 		const top = window.scrollY < 120;
 		if (top !== feed.atTop) feed.atTop = top;
@@ -125,18 +198,24 @@
 			stroke-linejoin="round"
 		/>
 	</svg>
-	<span>
-		Reposted by
+	<span class="reposted">
+		<span class="said">Reposted by</span>
 		{#each who.slice(0, 2) as r, i (r.did)}
 			{const member = $derived(feed.member(r.did))}
 			{const name = $derived(
 				shown(profiles.get(r.did))?.displayName?.trim() || member?.handle || 'someone'
 			)}
-			{#if i > 0}{who.length === 2 ? ' and ' : ', '}{/if}<a
-				href={member ? resolve('/directory/[account]', { account: member.slug }) : undefined}
-			>
-				{name}
-			</a>{/each}{#if who.length > 2}{' '}and {count(who.length - 2, 'other')}{/if}
+			<!-- The spaces are for reading aloud: on the screen the gap between the parts makes them. -->
+			{#if i > 0 && who.length === 2}{' '}<span class="said">and</span>{/if}{' '}<span class="who">
+				<a
+					href={member ? resolve('/directory/[account]', { account: member.slug }) : undefined}
+					title={name}
+				>
+					{name}
+				</a>{#if i === 0 && who.length > 2}<span class="said">,</span>{/if}
+			</span>
+		{/each}
+		{#if who.length > 2}{' '}<span class="said">and {count(who.length - 2, 'other')}</span>{/if}
 	</span>
 {/snippet}
 
@@ -146,7 +225,7 @@
 			<p>
 				{feed.status === 'trouble'
 					? 'Jetstream can’t be reached just now. Trying again…'
-					: 'Catching up on the last hour of the simcluster’s posts…'}
+					: 'Catching up on the last half hour of the simcluster’s posts…'}
 			</p>
 			<div
 				class="bar"
@@ -204,7 +283,7 @@
 			</div>
 		{/if}
 
-		<ol class="posts">
+		<ol class="posts" bind:this={rows}>
 			{#each window_ as item (item.uri)}
 				{const view = $derived(posts.views.get(item.uri))}
 				{const asRepost = $derived(shownAsRepost(item))}
@@ -258,8 +337,13 @@
 </div>
 
 <style>
+	/*
+	 * One column, never wider than the room: a line that doesn't wrap (who
+	 * reposted a post) is cut short rather than widening the page.
+	 */
 	.feed {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 12px;
 		align-content: start;
 		scroll-margin-top: calc(var(--room-top) + 16px);
@@ -307,11 +391,13 @@
 
 	.posts {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 10px;
 	}
 
 	.posts > li {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 	}
 
 	/* A parent and its reply read as one: no gap, one frame. */
@@ -323,6 +409,33 @@
 	.posts > li > :global(.post[data-variant='parent'] + .post) {
 		border-top: 1px dashed var(--border-subtle);
 		border-radius: 0 0 var(--radius-card) var(--radius-card);
+	}
+
+	/*
+	 * Who reposted a post, on one line over it: a name too long for the line
+	 * is cut short, and the words around the names always show.
+	 */
+	.reposted {
+		display: flex;
+		flex: 1 1 auto;
+		column-gap: 1ch;
+		min-width: 0;
+		white-space: nowrap;
+	}
+
+	.said {
+		flex: none;
+	}
+
+	.who {
+		display: flex;
+		min-width: 0;
+	}
+
+	.who a {
+		overflow: hidden;
+		min-width: 0;
+		text-overflow: ellipsis;
 	}
 
 	.waiting {

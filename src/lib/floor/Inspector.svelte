@@ -219,6 +219,9 @@
 			>
 				@{BLUESKY_HANDLE}
 			</a>
+			<a href={resolve('/forge')} aria-label="Forge: the code, and where to report or suggest">
+				Forge
+			</a>
 			<a href={REPO_URL} rel="noopener noreferrer" aria-label="The code on GitHub">GitHub</a>
 			{#if TANGLED_URL}
 				<a href={TANGLED_URL} rel="noopener noreferrer" aria-label="The code on Tangled">Tangled</a>
@@ -241,8 +244,8 @@
 	</div>
 {:else if now.kind === 'outsider'}
 	<p>
-		You’re signed in as {account.handle ? `@${account.handle}` : account.name}, but you’re not a
-		member of {groupName} yet, so the members’ rooms are shut to you.
+		Hi {account.handle ? `@${account.handle}` : account.name}! The members’ rooms are locked until
+		you’re in the group, but the rest of the site is open.
 	</p>
 	<div class="actions">
 		<a class="btn" data-kind="primary" data-size="small" href={resolve('/group')}>

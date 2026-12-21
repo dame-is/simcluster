@@ -30,7 +30,9 @@ const known: Known = {
 		{ id: 'did:plc:ada/3lr', thread: 'did:plc:bo/3la', parent: null, body: '', by: bo, at: 9 }
 	],
 	polls: [poll],
-	questions: []
+	questions: [],
+	answers: [],
+	answerReplies: []
 };
 
 describe('placingAt', () => {
@@ -76,6 +78,17 @@ describe('suggestPlaces', () => {
 
 	it('puts a room before what is in it, when both start with what is typed', () => {
 		expect(names('arc')).toEqual(['Room: Arcade', 'Thread: Arcade high scores']);
+	});
+
+	it('doesn’t offer a thread or poll that stands as a stub', () => {
+		const veiled: Known = {
+			...known,
+			threads: known.threads.map((t) => ({ ...t, veil: 'mute' as const })),
+			polls: [{ ...poll, veil: 'block' as const }]
+		};
+		const kinds = suggestPlaces('', veiled, ORIGIN).map((p) => p.kind);
+		expect(kinds).not.toContain('Thread');
+		expect(kinds).not.toContain('Poll');
 	});
 
 	it('finds a thread, a poll or a game by any word of its name', () => {

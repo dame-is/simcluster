@@ -12,11 +12,19 @@
 import { PREFERENCES } from '#lib/atproto/config.ts';
 import { isChoice } from '#lib/clients/clients.ts';
 import { statusOf, statusRecord, type StatusRecord } from '#lib/data/status.ts';
+import { roomNewsOf, type RoomNews } from '#lib/news/watch.ts';
 import { laterLooks, looksOf, type Looks } from '#lib/news/news.ts';
 import { PALETTES, THEMES, type PaletteId, type ThemeChoice } from '#lib/theme.svelte.ts';
+import { joinTours, tourOf, type TourRecord } from '#lib/tour/steps.ts';
 
 /** Whether other members see which room this person is in. */
 export type Presence = 'shown' | 'hidden';
+
+/**
+ * Whether what people this person mutes on Bluesky write in the rooms, and
+ * their discs, are hidden from them (src/lib/blocks). Not chosen: hidden.
+ */
+export type Mutes = 'hide' | 'show';
 
 export type Prefs = {
 	presence?: Presence;
@@ -52,6 +60,21 @@ export type Prefs = {
 	 * moves forward: of two looks at a room, the later wins.
 	 */
 	roomsLooked?: Looks;
+	/**
+	 * Which rooms the person watches, counts only or has muted, and whether
+	 * Home draws its pulls towards rooms with something new in them
+	 * (src/lib/news/watch.ts). A choice like the theme: the last made wins.
+	 */
+	roomNews?: RoomNews;
+	/**
+	 * How far the person has got with the tour (src/lib/tour): the rooms
+	 * gone into, the things done, and when it was put away or brought back.
+	 * It only moves forward: two are put together, and nothing either had
+	 * is lost.
+	 */
+	tour?: TourRecord;
+	/** Whether people the person mutes on Bluesky are hidden from them in the rooms. */
+	mutes?: Mutes;
 };
 
 export const PREF_KEYS = [
@@ -62,11 +85,15 @@ export const PREF_KEYS = [
 	'palette',
 	'blueskyClient',
 	'notificationsSeen',
-	'roomsLooked'
+	'roomsLooked',
+	'roomNews',
+	'tour',
+	'mutes'
 ] as const;
 export type PrefKey = (typeof PREF_KEYS)[number];
 
 const isPresence = (v: unknown): v is Presence => v === 'shown' || v === 'hidden';
+const isMutes = (v: unknown): v is Mutes => v === 'hide' || v === 'show';
 const isTheme = (v: unknown): v is ThemeChoice => THEMES.some((t) => t.id === v);
 const isPalette = (v: unknown): v is PaletteId => PALETTES.some((p) => p.id === v);
 const isDate = (v: unknown): v is string =>
@@ -99,13 +126,18 @@ export function prefsOf(value: unknown): Prefs {
 	if (isDate(v.notificationsSeen)) out.notificationsSeen = v.notificationsSeen;
 	const looks = looksOf(v.roomsLooked);
 	if (looks) out.roomsLooked = looks;
+	const roomNews = roomNewsOf(v.roomNews);
+	if (roomNews) out.roomNews = roomNews;
+	const tour = tourOf(v.tour);
+	if (tour) out.tour = tour;
+	if (isMutes(v.mutes)) out.mutes = v.mutes;
 	return out;
 }
 
 /**
  * `over` laid on `under`: whatever `over` has chosen wins, except how far
  * notifications have been read and when each room was looked at, where the
- * later wins.
+ * later wins, and the tour, where the two are put together.
  */
 export function merge(under: Prefs, over: Prefs): Prefs {
 	const out: Prefs = { ...under };
@@ -116,6 +148,8 @@ export function merge(under: Prefs, over: Prefs): Prefs {
 	if (seen !== undefined) out.notificationsSeen = seen;
 	const looks = laterLooks(under.roomsLooked, over.roomsLooked);
 	if (looks !== undefined) out.roomsLooked = looks;
+	const tour = joinTours(under.tour, over.tour);
+	if (tour !== undefined) out.tour = tour;
 	return out;
 }
 
@@ -162,5 +196,7 @@ export function recordOf(
 	if (patch.roomsLooked) {
 		kept.roomsLooked = laterLooks(looksOf(current?.roomsLooked, now), patch.roomsLooked);
 	}
+	// And the tour: what is there is put together with what is sent, so another device's progress stays.
+	if (patch.tour) kept.tour = joinTours(tourOf(current?.tour, now), patch.tour);
 	return { ...kept, $type: PREFERENCES, updatedAt: new Date(now).toISOString() };
 }

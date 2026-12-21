@@ -7,7 +7,7 @@ The site can be added to a phone's home screen or a computer's dock as an app, a
 - **Installing.** The site has a web app manifest, icons drawn from the favicon, and a service worker. Chrome, Edge and Android offer to install it; Safari on an iPhone or iPad adds it from Share, then Add to Home Screen. Once opened, a page that was visited before opens without a network.
 - **Turning notifications on.** One button on the Settings page. The browser asks permission, and the device is kept in the consumer's Supabase project. On an iPhone or iPad this works only in the copy of the site added to the Home Screen (iOS and iPadOS 16.4 or later), so Safari itself shows the steps instead.
 - **What is sent.** Three kinds, each a tick on the Settings page:
-  - **The rooms**: someone mentioning you, calling you to the chat with `@@`, replying to you in the forum, or commenting on your poll. On by default for a member. The push says who and where, never what they wrote.
+  - **The rooms**: someone mentioning you, calling you to the chat with `@@`, replying to you in the forum or to your line in a room's chat, or commenting on your poll. On by default for a member. The push says who and where, never what they wrote.
   - **Announcements**: what the announcers post, for everyone. On by default.
   - **Bluesky, from the cluster**: replies, mentions and quotes of your posts, and new follows, by accounts in the cluster. Off until chosen.
 - **Who sends them.** The consumer, the Node program on the droplet that already watches Jetstream (`consumer/`). It encrypts each push to the device and hands it to the browser's own push service: Google's for Chrome, Edge and most of Android, Mozilla's for Firefox, Apple's for Safari, Microsoft's for some Windows browsers.
@@ -30,7 +30,7 @@ The service worker (`src/service-worker/index.ts`) keeps a copy of the page shel
 
 ### Suggesting it
 
-On a phone or tablet the site suggests, once, that it go on the home screen: a small card over the foot of the window (`src/lib/install/InstallHint.svelte`), above the dock on a phone and in the bottom left corner in a wider window. It doesn't block the page or take the focus. When it comes up is in `src/lib/install/timing.ts`:
+On a phone or tablet the site suggests, once, that it go on the home screen: a small card over the foot of the window (`src/lib/install/InstallHint.svelte`), above the dock on a phone (beside the mark, when the dock is folded into it) and in the bottom left corner in a wider window. It doesn't block the page or take the focus. When it comes up is in `src/lib/install/timing.ts`:
 
 - **Not on a first look.** From the third visit, once the site has been in view for 20 seconds of it, or on any visit once it has been in view for four minutes. A visit is the site coming into view after half an hour or more away.
 - **Not in the way.** Not over a dialog (someone's welcome, say), on the sign-in pages, in an arcade game, or on Home on a phone, where Home's own sheet holds the foot of the screen. It waits for the next count, every five seconds, and one that is up steps aside on those pages and comes back on the next.
@@ -85,12 +85,12 @@ The rooms are members-only: the group's host lets only members read the space (d
 
 When a member's server keeps a chat line, a thread, a forum reply or a poll comment, the rooms tell `push.svelte.ts`, which works out who it is about (`src/lib/push/relay.ts`) with the same tests the bell uses (`mentions` in `src/lib/notifications/group.ts`, `calls` in `src/lib/talk/summons.ts`):
 
-| Write          | Who is told                                                                         | Why                          |
-| -------------- | ----------------------------------------------------------------------------------- | ---------------------------- |
-| a chat line    | each member it calls with `@@handle`, then each it mentions with `@handle`          | call, mention                |
-| a thread       | each member its title or words mention                                              | mention                      |
-| a forum reply  | each it mentions, then the author of the reply it answers, then the thread's author | mention, reply, thread-reply |
-| a poll comment | each it mentions, then the poll's author                                            | mention, comment             |
+| Write          | Who is told                                                                                                        | Why                          |
+| -------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------- |
+| a chat line    | each member it calls with `@@handle`, then each it mentions with `@handle`, then the author of the line it answers | call, mention, reply         |
+| a thread       | each member its title or words mention                                                                             | mention                      |
+| a forum reply  | each it mentions, then the author of the reply it answers, then the thread's author                                | mention, reply, thread-reply |
+| a poll comment | each it mentions, then the poll's author                                                                           | mention, comment             |
 
 Each person is told once a write, for the first reason that fits, and the writer is never told. A handle counts only if it belongs to someone on the group's member list now, as with marking a mention in the rooms. At most 20 people a write.
 
@@ -106,7 +106,7 @@ Every three seconds the consumer takes what is waiting (`push_relays_take`, whic
 - more than 10 a person from one writer in an hour, or 120 from one writer in all
 - a relay more than ten minutes old when taken, as after the consumer was down
 
-The push reads "@ada.example.com mentioned you in the chat", "called you to the chat", "replied to you in the forum", "replied to your thread", "commented on your poll", or "mentioned you in a poll". Pressing it opens the place: the chat, the thread at the reply, or the poll. In the chat, a new push replaces the one before rather than piling up.
+The push reads "@ada.example.com mentioned you in the chat", "called you to the chat", "replied to you in the chat", "replied to you in the forum", "replied to your thread", "commented on your poll", or "mentioned you in a poll". Pressing it opens the place: the line in the channel it was said in, the thread at the reply, or the poll. Like the bell, it says "the chat" whichever room's channel the line is in, and the link opens that channel. In the chat, a new push replaces the one before rather than piling up.
 
 The handle is the writer's own: the one the consumer already has for a cluster account, or else the one their DID document claims, taken only if the handle names the DID back by DNS (`_atproto.<handle>`) or HTTPS (`/.well-known/atproto-did`), checked by the consumer itself (`consumer/lib/push/handles.ts`). It doesn't ask Bluesky's AppView, which would tell Bluesky who is writing in a members-only group. If neither works, the push says "Someone in the group".
 
@@ -160,9 +160,9 @@ Not tried at all:
 
 Tried:
 
-- Unit tests: `consumer/lib/push/push.test.ts` (encryption, VAPID, sending, the endpoint list agreeing across the site, the database and the sender, proofs on both curves and the ways they are refused, handles checked both ways, what each push says, the clock with a stand-in store, and that the consumer imports nothing from outside `consumer/`), `src/lib/push/relay.test.ts` (who each kind of write tells, and that a chat line tells exactly the people the bell would say were mentioned), `src/lib/push/push.test.ts` (turning on as a member and as anyone else, being sent to allow the permission and coming back to finish with just the kinds chosen, and one relay proof used for several lines), `src/lib/push/device.test.ts`, `src/lib/push/registry.test.ts`, `src/lib/pwa/pwa.test.ts` (each icon drawn and its pixels checked where platforms are particular, and the manifest), and `src/lib/atproto/scope.test.ts`.
+- Unit tests: `consumer/lib/push/push.test.ts` (encryption, VAPID, sending, the endpoint list agreeing across the site, the database and the sender, proofs on both curves and the ways they are refused, handles checked both ways, what each push says, the clock with a stand-in store, and that the consumer imports nothing from outside `consumer/`), `src/lib/push/relay.test.ts` (who each kind of write tells, and that a chat line, a reply to a line included, tells exactly the people the bell tells, with the same link), `src/lib/push/push.test.ts` (turning on as a member and as anyone else, being sent to allow the permission and coming back to finish with just the kinds chosen, and one relay proof used for several lines), `src/lib/push/device.test.ts`, `src/lib/push/registry.test.ts`, `src/lib/pwa/pwa.test.ts` (each icon drawn and its pixels checked where platforms are particular, and the manifest), and `src/lib/atproto/scope.test.ts`.
 - The SQL, on a local Postgres 16 (`consumer/sql/test_push.sql`): what the public key can and can't do, proofs, untying, Bluesky events, claims, results, moving, forgetting, and relays (their shape, taking them once, who is left out, blocks, and the hourly limit).
-- The suggestion, in Chromium against the built site, with phone, tablet and computer profiles and the clock run forward: not on a first visit at 30 seconds but at four minutes, on a third visit at 20 seconds, "Not now" resting it 14 days, "Got it" ending it, the focus moving to the steps, Install making a stand-in for Chrome's offer and the card going once it was accepted, the dark palette's paper on the bar, and none of it on a computer, in an arcade game or on Home on a phone. Unit tests: `src/lib/install/install.test.ts` (which phone and browser from real user agents, and every rule of when).
+- The suggestion, in Chromium against the built site, with phone, tablet and computer profiles and the clock run forward: not on a first visit at 30 seconds but at four minutes, on a third visit at 20 seconds, "Not now" resting it 14 days, "Got it" ending it, the focus moving to the steps, Install making a stand-in for Chrome's offer and the card going once it was accepted, the dark palette's paper on the bar, the card beside the mark with the dock folded into it on either side, and none of it on a computer, in an arcade game or on Home on a phone. Not tried with the chat open over a room or with the tour out, which need a member's sign-in. Unit tests: `src/lib/install/install.test.ts` (which phone and browser from real user agents, and every rule of when).
 - In Chromium, against the built site: the service worker registering and controlling the page, a visited page opening offline, the manifest and icons served, the Settings section signed out (off, then on with a stand-in subscription, since headless Chromium has no push service), the iPhone steps with an iPhone's user agent, and the service worker's push handler given three messages over the DevTools protocol (a normal one, one that isn't JSON, and one whose link leads off the site).
 
 ## Files

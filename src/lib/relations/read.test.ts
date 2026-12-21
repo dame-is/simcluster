@@ -6,6 +6,7 @@ import {
 	FOLLOW_FILTERS,
 	keptBy,
 	knownParts,
+	mergeViewer,
 	newRecord,
 	ownRecord,
 	readRelationships,
@@ -13,7 +14,8 @@ import {
 	recordOf,
 	relationWords,
 	sayGraph,
-	standingWord
+	standingWord,
+	UNNAMED
 } from './read.ts';
 
 const ME = 'did:plc:me';
@@ -118,6 +120,57 @@ describe('readViewer', () => {
 	it('says nothing without a viewer, or about someone else', () => {
 		expect(readViewer({ did: THEM, handle: 'them.test' }, THEM)).toBeNull();
 		expect(readViewer(profile({}), 'did:plc:other')).toBeNull();
+	});
+
+	it('reads a block of the person as the yes or no a profile gives', () => {
+		// viewerState.blockedBy is a boolean, not a record's address.
+		const read = readViewer(profile({ blockedBy: true }), THEM);
+		expect(read?.blockedBy).toBe(true);
+		expect(read?.relation).toEqual({});
+		expect(readViewer(profile({ blockedBy: 'at://x' }), THEM)?.blockedBy).toBe(false);
+		expect(readViewer(profile({}), THEM)?.blockedBy).toBe(false);
+	});
+
+	it('leaves the list to say a block that comes from a list', () => {
+		const list = 'at://did:plc:list/app.bsky.graph.list/3x';
+		const read = readViewer(profile({ blocking: list, blockingByList: { uri: list } }), THEM);
+		expect(read?.relation).toEqual({ blockingByList: list });
+		// A block of their own stays, with the list beside it.
+		const both = readViewer(profile({ blocking: block(ME), blockingByList: { uri: list } }), THEM);
+		expect(both?.relation).toEqual({ blocking: block(ME), blockingByList: list });
+	});
+});
+
+describe('mergeViewer', () => {
+	const read = (blockedBy: boolean, relation = {}) => ({
+		relation,
+		blockedBy,
+		known: { count: 0, followers: [] }
+	});
+
+	it('keeps the record of a block of the person that was named before', () => {
+		expect(mergeViewer({ blockedBy: block(THEM) }, read(true))).toEqual({
+			blockedBy: block(THEM)
+		});
+		const list = 'at://did:plc:list/app.bsky.graph.listblock/3x';
+		expect(mergeViewer({ blockedByList: list }, read(true))).toEqual({ blockedByList: list });
+	});
+
+	it('still says there is one when no record was known', () => {
+		const merged = mergeViewer(undefined, read(true));
+		expect(merged).toEqual({ blockedBy: UNNAMED });
+		expect(blocked(merged)).toBe(true);
+		expect(standingWord(merged)).toBe('Blocks you');
+	});
+
+	it('takes a block of the person away when the profile says there is none', () => {
+		expect(mergeViewer({ blockedBy: block(THEM), following: follow(ME) }, read(false))).toEqual({});
+	});
+
+	it('takes the rest from the profile, which is newer', () => {
+		expect(
+			mergeViewer({ following: follow(ME) }, read(false, { followedBy: follow(THEM) }))
+		).toEqual({ followedBy: follow(THEM) });
 	});
 });
 

@@ -26,6 +26,7 @@
 	import { wantPosts } from './posts.svelte.ts';
 	import Wall from './Wall.svelte';
 	import Who from './Who.svelte';
+	import { keys as shortcuts } from '#lib/keys/keys.svelte.ts';
 
 	/**
 	 * Norvid's museum. What is open is in the address: nothing (the plan of
@@ -68,7 +69,7 @@
 	const last = $derived(pieces.at(-1));
 	const shownArtists = $derived(artists.length);
 
-	// ——— The piece on its plinth ———
+	// ─── The piece on its plinth ───
 
 	const prev = $derived(index > 0 ? pieces[index - 1] : undefined);
 	const next = $derived(index >= 0 && index < pieces.length - 1 ? pieces[index + 1] : undefined);
@@ -104,6 +105,11 @@
 		go(pieces[i], false);
 	}
 
+	// Looking at a piece, the arrows walk on: the site's shortcuts leave them alone (src/lib/keys).
+	$effect(() => {
+		if (view === 'piece') return shortcuts.claim('museum');
+	});
+
 	function keys(event: KeyboardEvent) {
 		if (view !== 'piece' || event.metaKey || event.ctrlKey || event.altKey) return;
 		const target = event.target as HTMLElement | null;
@@ -138,7 +144,7 @@
 		'app.bsky.graph.starterpack': 'starter pack'
 	};
 
-	// ——— The front ———
+	// ─── The front ───
 
 	let filter = $state('');
 	let allArtists = $state(false);
@@ -561,7 +567,7 @@
 		overflow-wrap: anywhere;
 	}
 
-	/* ——— The plan ——— */
+	/* ─── The plan ─── */
 
 	.plan {
 		display: grid;
@@ -681,7 +687,7 @@
 		margin-bottom: var(--cell);
 	}
 
-	/* ——— Artists ——— */
+	/* ─── Artists ─── */
 
 	.find .field {
 		width: min(100%, calc(var(--cell) * 7));
@@ -724,7 +730,7 @@
 		padding-left: 1.2em;
 	}
 
-	/* ——— The plinth ——— */
+	/* ─── The plinth ─── */
 
 	.plinth {
 		display: grid;

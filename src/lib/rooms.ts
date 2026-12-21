@@ -10,7 +10,9 @@
  *
  * There is one floor, for every window. The rooms are set round the mark
  * like the sails of a windmill, with the feed and the listening room down
- * one side. A window wide enough shows the whole of it. A phone shows the
+ * one side, and two columns down the other: redthat, the Map and the Lab
+ * beside the mark, and Rainshare, the Forge and the Directory at the edge.
+ * A window wide enough shows the whole of it. A phone shows the
  * part round the mark, at a size that can be read and pressed, and the rest
  * is a drag away (src/lib/floor/Floor.svelte). Add a room here and it shows
  * up on the floor and in the lists of places; it still needs its page under
@@ -26,6 +28,7 @@ export type RoomId =
 	| 'feed'
 	| 'listening'
 	| 'forum'
+	| 'redthat'
 	| 'lab'
 	| 'arcade'
 	| 'icebreakers'
@@ -34,6 +37,7 @@ export type RoomId =
 	| 'directory'
 	| 'whiteboard'
 	| 'rainshare'
+	| 'forge'
 	| 'landmarks';
 
 /** A rectangle on the floor's grid, in cells from the top left. */
@@ -56,8 +60,10 @@ export type Room = {
 	 * Whether what people do here is kept in the group’s rooms space (the
 	 * Feed, Map, Directory and Landmarks read public data instead). Rainshare
 	 * keeps its asks in a space of its own, the group’s Rainshare board
-	 * (src/lib/rainshare/), so it says false here and reports on that space
-	 * itself; it is still for members only, because it is not in OPEN_ROOMS.
+	 * (src/lib/rainshare/), and redthat its posts in the group’s redthat
+	 * community (src/lib/redthat/), so they say false here and report on
+	 * those spaces themselves; they are still for members only, because they
+	 * are not in OPEN_ROOMS.
 	 */
 	keeps: boolean;
 	/** Where it is on the floor. */
@@ -69,7 +75,7 @@ export const ROOMS: Room[] = [
 		id: 'chat',
 		name: 'Chat',
 		path: '/chat',
-		blurb: 'One live room. Say hi, think out loud, see who is around.',
+		blurb: 'Say hi, think out loud, see who is around. Every room’s chat is here too.',
 		doing: 'chatting',
 		color: 'var(--room-chat)',
 		on: 'var(--on-room-chat)',
@@ -113,6 +119,18 @@ export const ROOMS: Room[] = [
 		cells: { x: 12, y: 1, w: 9, h: 5 }
 	},
 	{
+		id: 'redthat',
+		name: 'redthat',
+		path: '/redthat',
+		blurb:
+			'The group’s community on redthat: posts and links, voted up or down and talked over. The same posts are on redth.at.',
+		doing: 'posting',
+		color: 'var(--room-redthat)',
+		on: 'var(--on-room-redthat)',
+		keeps: false,
+		cells: { x: 22, y: 1, w: 6, h: 4 }
+	},
+	{
 		id: 'map',
 		name: 'Map',
 		path: '/map',
@@ -121,7 +139,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-map)',
 		on: 'var(--on-room-map)',
 		keeps: false,
-		cells: { x: 22, y: 1, w: 6, h: 8 }
+		cells: { x: 22, y: 6, w: 6, h: 4 }
 	},
 	{
 		id: 'lab',
@@ -133,7 +151,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-lab)',
 		on: 'var(--on-room-lab)',
 		keeps: true,
-		cells: { x: 22, y: 10, w: 6, h: 5 }
+		cells: { x: 22, y: 11, w: 6, h: 4 }
 	},
 	{
 		id: 'arcade',
@@ -178,7 +196,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-directory)',
 		on: 'var(--on-room-directory)',
 		keeps: false,
-		cells: { x: 29, y: 10, w: 6, h: 5 }
+		cells: { x: 29, y: 11, w: 6, h: 4 }
 	},
 	{
 		id: 'whiteboard',
@@ -201,7 +219,19 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-rainshare)',
 		on: 'var(--on-room-rainshare)',
 		keeps: false,
-		cells: { x: 29, y: 1, w: 6, h: 8 }
+		cells: { x: 29, y: 1, w: 6, h: 4 }
+	},
+	{
+		id: 'forge',
+		name: 'Forge',
+		path: '/forge',
+		blurb:
+			'The site’s own code, read from Tangled. See what changed, and report a problem or suggest something.',
+		doing: 'reading code',
+		color: 'var(--room-forge)',
+		on: 'var(--on-room-forge)',
+		keeps: false,
+		cells: { x: 29, y: 6, w: 6, h: 4 }
 	},
 	{
 		id: 'landmarks',
@@ -293,21 +323,22 @@ export function subroomForPath(pathname: string): Subroom | null {
 
 /**
  * Rooms anyone may go into, signed in or not: the Feed, the listening room,
- * the Map, the Directory and Landmarks. What they show is built from public
- * atproto data (static/graph/ and static/landmarks/, the posts and plays the
- * Directory's accounts are making, and what Bluesky and the projects
- * publish), not from the
+ * the Map, the Directory, the Forge and Landmarks. What they show is built
+ * from public data (static/graph/ and static/landmarks/, the posts and plays
+ * the Directory's accounts are making, what Bluesky and the projects
+ * publish, and the site's own code on Tangled), not from the
  * group's rooms space, so there is nothing in them to keep from visitors.
  * Every other room is for members, and the group's host enforces that by
  * letting nobody else read the space their writing is kept in (for
- * Rainshare, the group's Rainshare board). Listing a room that keeps writing
- * here does nothing.
+ * Rainshare, the group's Rainshare board, and for redthat, its community).
+ * Listing a room that keeps writing here does nothing.
  */
 export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>([
 	'feed',
 	'listening',
 	'map',
 	'directory',
+	'forge',
 	'landmarks'
 ]);
 

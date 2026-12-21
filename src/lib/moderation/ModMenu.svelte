@@ -17,7 +17,7 @@
 
 	/**
 	 * The menu on something written in the rooms (a line in the chat, a
-	 * thread, a reply): Copy link, where it has an address of its own
+	 * thread, a reply, a poll): Copy link, where it has an address of its own
 	 * (`link`), for any member; Report, for any member but the one who wrote
 	 * it; and Hide, for an admin or moderator whose roles let them label in
 	 * the rooms. With none of those, there is no button.
@@ -27,9 +27,13 @@
 	 * it goes to (src/lib/talk/spots.ts).
 	 *
 	 * Where it is `pinnable` (a line in the chat, a thread, a reply to a
-	 * thread), the same people get Pin, which asks how long for: an hour, a
+	 * thread, a poll), the same people get Pin, which asks how long for: an hour, a
 	 * day, a week, until it is unpinned, or until a time they choose. On
 	 * something pinned it offers Unpin, and Change how long.
+	 *
+	 * Something in the group's redthat community (src/lib/redthat/) gives its
+	 * `uri` in the space, since it isn't in the rooms; it can be reported and
+	 * hidden, not pinned.
 	 *
 	 * Hiding and pinning are done as the group. Someone not signed in as the
 	 * group yet is told so in the menu, and sent to sign in as it; it is done
@@ -42,6 +46,7 @@
 		what,
 		link,
 		pinnable = false,
+		uri: given,
 		class: extra = ''
 	}: {
 		/** The collection it is in (COLLECTIONS in src/lib/atproto/config.ts). */
@@ -55,6 +60,8 @@
 		link?: string;
 		/** Whether it can be pinned where it is shown. */
 		pinnable?: boolean;
+		/** Its address, where it is not in the rooms: in the redthat community. */
+		uri?: string;
 		class?: string;
 	} = $props();
 
@@ -71,7 +78,7 @@
 	let choosing = $state(false);
 	let until = $state('');
 
-	const uri = $derived(uriOfId(collection, id));
+	const uri = $derived(given ?? uriOfId(collection, id));
 	const mine = $derived(by.id === store.me?.id);
 	const canReport = $derived(!!store.me && !mine);
 	const canHide = $derived(moderation.powers.hide);

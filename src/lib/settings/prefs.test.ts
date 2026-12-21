@@ -31,6 +31,13 @@ describe('prefsOf', () => {
 		expect(prefsOf(null)).toEqual({});
 		expect(prefsOf('dark')).toEqual({});
 	});
+
+	it('reads whether people they mute are hidden', () => {
+		expect(prefsOf({ mutes: 'show' })).toEqual({ mutes: 'show' });
+		expect(prefsOf({ mutes: 'hide' })).toEqual({ mutes: 'hide' });
+		expect(prefsOf({ mutes: 'sometimes' })).toEqual({});
+		expect(prefsOf({ mutes: true })).toEqual({});
+	});
 });
 
 describe('merge', () => {
@@ -50,6 +57,12 @@ describe('merge', () => {
 });
 
 describe('recordOf', () => {
+	it('writes whether people they mute are hidden, and keeps it when other things change', () => {
+		const shown = recordOf(null, { mutes: 'show' }, NOW);
+		expect(shown.mutes).toBe('show');
+		expect(recordOf(shown, { theme: 'dark' }, NOW).mutes).toBe('show');
+	});
+
 	it('puts the change over the record there, and dates it', () => {
 		expect(
 			recordOf(
@@ -273,5 +286,66 @@ describe('when each room was looked at', () => {
 			NOW
 		);
 		expect(record.roomsLooked).toBe(roomsLooked);
+	});
+});
+
+describe('how far round the tour', () => {
+	const EARLY = '2026-12-20T09:00:00.000Z';
+	const LATE = '2026-12-20T11:00:00.000Z';
+
+	it('is read when it is a record of the tour, and not otherwise', () => {
+		const tour = { rooms: ['chat'], tasks: ['chat'], greeted: EARLY };
+		expect(prefsOf({ tour })).toEqual({ tour });
+		expect(prefsOf({ tour: 'chat' })).toEqual({});
+	});
+
+	it('puts two together, whichever side each is on', () => {
+		const a = { tour: { rooms: ['chat'], tasks: [], putAway: LATE } };
+		const b = { tour: { rooms: ['map'], tasks: ['vote'], putAway: EARLY } };
+		const want = { rooms: ['chat', 'map'], tasks: ['vote'], putAway: LATE };
+		expect(merge(a, b).tour).toEqual(want);
+		expect(merge(b, a).tour).toEqual(want);
+	});
+
+	it('never loses what the record holds when it is written', () => {
+		const record = recordOf(
+			{ tour: { rooms: ['chat', 'cellar'], tasks: ['chat'], greeted: EARLY } },
+			{ tour: { rooms: ['map'], tasks: [] } },
+			NOW
+		);
+		expect(record.tour).toEqual({
+			rooms: ['cellar', 'chat', 'map'],
+			tasks: ['chat'],
+			greeted: EARLY
+		});
+	});
+
+	it('is left as it is by a change to something else', () => {
+		const tour = { rooms: ['chat'], tasks: [] };
+		expect(recordOf({ tour }, { theme: 'dark' }, NOW).tour).toEqual(tour);
+	});
+});
+
+describe('which rooms are watched', () => {
+	const muted = { rooms: [{ room: 'arcade', mode: 'mute' as const }] };
+
+	it('is read when it is choices for the rooms, and not otherwise', () => {
+		expect(prefsOf({ roomNews: muted })).toEqual({ roomNews: muted });
+		expect(prefsOf({ roomNews: { pulls: false, rooms: [] } })).toEqual({
+			roomNews: { pulls: false, rooms: [] }
+		});
+		expect(prefsOf({ roomNews: 'mute' })).toEqual({});
+	});
+
+	it('is a choice, so what is laid over wins whole', () => {
+		const off = { pulls: false as const, rooms: [] };
+		expect(merge({ roomNews: muted }, { roomNews: off }).roomNews).toEqual(off);
+		expect(merge({ roomNews: muted }, { theme: 'dark' }).roomNews).toEqual(muted);
+	});
+
+	it('is written whole, and left as it is by a change to something else', () => {
+		const record = recordOf({ roomNews: muted }, { roomNews: { rooms: [] } }, NOW);
+		expect(record.roomNews).toEqual({ rooms: [] });
+		expect(recordOf({ roomNews: muted }, { theme: 'dark' }, NOW).roomNews).toEqual(muted);
 	});
 });

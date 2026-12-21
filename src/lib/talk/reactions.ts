@@ -1,6 +1,6 @@
 /**
  * Reactions: an emoji a member puts on a line in the chat, a thread or a
- * reply in the forum. Each is a `vote` record in the rooms space with an
+ * reply in the forum, an icebreaker answer or a reply to one. Each is a `vote` record in the rooms space with an
  * `emoji` beside its `subject` (an upvote in the Lab is the same record
  * without one), so adding them asked nobody to sign in again.
  *
@@ -8,10 +8,15 @@
  * on each thing by emoji. Pure, so it can be tested without a browser.
  */
 
-/** What a reaction can be on: the collection the thing is kept in. */
-export type ReactionOn = 'message' | 'thread' | 'reply';
+import type { Veil } from '#lib/data/types.ts';
 
-export const REACTABLE: readonly ReactionOn[] = ['message', 'thread', 'reply'];
+/**
+ * What a reaction can be on: the collection the thing is kept in. A reply
+ * is a reply in the forum, a comment on a poll or a reply to an answer.
+ */
+export type ReactionOn = 'message' | 'thread' | 'reply' | 'answer';
+
+export const REACTABLE: readonly ReactionOn[] = ['message', 'thread', 'reply', 'answer'];
 
 /** One member's reaction, as the rooms read it (src/lib/atproto/records.ts). */
 export type Reaction = {
@@ -25,6 +30,8 @@ export type Reaction = {
 	/** Who reacted: their DID. */
 	by: string;
 	at: number;
+	/** Set when whoever reacted is hidden from the member (src/lib/blocks): still counted, never named. */
+	veil?: Veil;
 };
 
 /** The reactions on one thing with one emoji: who, in the order they reacted. */
@@ -87,17 +94,19 @@ export function tallies(reactions: readonly Reaction[]): Map<string, Tally[]> {
 /**
  * Who put an emoji on, in words, for the tally's tooltip and for a screen
  * reader: "You", "Ada and you", "Ada, Bo and 3 others". You are named last,
- * so the others are read first.
+ * so the others are read first. Someone `nameOf` gives no name for (hidden
+ * from the member, src/lib/blocks) is only counted: "Ada and one other".
  */
 export function whoReacted(
 	by: readonly string[],
 	me: string | null | undefined,
-	nameOf: (did: string) => string,
+	nameOf: (did: string) => string | null,
 	shown = 3
 ): string {
-	const others = by.filter((did) => did !== me).map(nameOf);
+	const others = by.filter((did) => did !== me);
+	const named = others.map(nameOf).filter((name): name is string => name !== null);
 	const you = !!me && by.includes(me);
-	const names = others.slice(0, you ? shown - 1 : shown);
+	const names = named.slice(0, you ? shown - 1 : shown);
 	const rest = others.length - names.length;
 	if (rest > 0) names.push(rest === 1 ? 'one other' : `${rest} others`);
 	if (you) names.push(names.length ? 'you' : 'You');

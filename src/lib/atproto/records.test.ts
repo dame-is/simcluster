@@ -78,6 +78,21 @@ describe('make', () => {
 			text: 'hi',
 			createdAt: iso(NOW)
 		});
+		expect(make.message('hi', NOW, 'forum')?.record).toEqual({
+			$type: COLLECTIONS.message,
+			text: 'hi',
+			channel: 'forum',
+			createdAt: iso(NOW)
+		});
+		expect(make.message('hi', NOW, 'chat')?.record).not.toHaveProperty('channel');
+		expect(make.message('yes', NOW, 'forum', `${ADA}/3abc`)?.record).toEqual({
+			$type: COLLECTIONS.message,
+			text: 'yes',
+			channel: 'forum',
+			parent: uriOf(ADA, COLLECTIONS.message, '3abc'),
+			createdAt: iso(NOW)
+		});
+		expect(make.message('hi', NOW)?.record).not.toHaveProperty('parent');
 		expect(make.answer('rabbit-hole', 'moss', NOW)?.rkey).toBe('rabbit-hole');
 		expect(make.presence('chat', NOW)?.rkey).toBe('self');
 		expect(make.experiment('A thing', '', 'https://example.com/', NOW)?.record).not.toHaveProperty(
@@ -88,6 +103,7 @@ describe('make', () => {
 	it('refuses what does not fit', () => {
 		expect(make.message('x'.repeat(2001), NOW)).toBeNull();
 		expect(make.reply('not-an-id', 'hi', NOW)).toBeNull();
+		expect(make.message('hi', NOW, 'chat', 'not-an-id')).toBeNull();
 		expect(make.score('circle', 100.1, NOW)).toBeNull();
 		expect(make.score('reaction', Number.NaN, NOW)).toBeNull();
 	});
@@ -334,6 +350,81 @@ describe('toDb', () => {
 		const db = toDb(lines, names, NOW);
 		expect(db.messages).toHaveLength(400);
 		expect(db.messages[0].text).toBe('line 10');
+	});
+
+	it('puts each line in its room’s channel, and a line naming none in the chat’s own', () => {
+		const old = rec(ADA, make.message('from before channels', NOW - 3000));
+		const forum = rec(BO, make.message('in the forum', NOW - 2000, 'forum'));
+		const named = rec(ADA, make.message('named chat', NOW - 1000, 'chat'));
+		const db = toDb([old, forum, named], names, NOW);
+		expect(db.messages.map((m) => [m.text, m.channel])).toEqual([
+			['from before channels', 'chat'],
+			['in the forum', 'forum'],
+			['named chat', 'chat']
+		]);
+	});
+
+	it('leaves out a line for a channel this site has no room for', () => {
+		const line = rec(ADA, make.message('hi', NOW - 1000));
+		const elsewhere: Rec = {
+			...line,
+			rkey: 'other',
+			value: { ...(line.value as object), channel: 'garden' }
+		};
+		expect(toDb([line, elsewhere], names, NOW).messages.map((m) => m.text)).toEqual(['hi']);
+	});
+
+	it('reads a reply to a line, and keeps naming a line that is gone', () => {
+		const first = rec(ADA, make.message('tea or coffee?', NOW - 3000));
+		const firstId = idOf(ADA, first.rkey);
+		const answer = rec(BO, make.message('tea', NOW - 2000, 'chat', firstId));
+		const toGone = rec(BO, make.message('what was that?', NOW - 1000, 'chat', `${ADA}/3gone`));
+		const db = toDb([first, answer, toGone], names, NOW);
+		expect(db.messages.map((m) => [m.text, m.parent])).toEqual([
+			['tea or coffee?', undefined],
+			['tea', firstId],
+			['what was that?', `${ADA}/3gone`]
+		]);
+	});
+
+	it('takes a reply to a line in another channel, to itself or to something else as no reply', () => {
+		const inForum = rec(ADA, make.message('in the forum', NOW - 3000, 'forum'));
+		const across = rec(
+			BO,
+			make.message('from the chat', NOW - 2000, 'chat', idOf(ADA, inForum.rkey))
+		);
+		const self = rec(BO, make.message('me', NOW - 1500));
+		const toSelf: Rec = {
+			...self,
+			value: { ...(self.value as object), parent: uriOf(BO, COLLECTIONS.message, self.rkey) }
+		};
+		const thread = rec(ADA, make.thread('Tea', 'Which?', NOW - 4000));
+		const toThread: Rec = {
+			...rec(BO, make.message('a thread', NOW - 1000)),
+			rkey: 'tothread',
+			value: {
+				...(make.message('a thread', NOW - 1000)!.record as object),
+				parent: uriOf(ADA, COLLECTIONS.thread, thread.rkey)
+			}
+		};
+		const db = toDb([inForum, across, toSelf, thread, toThread], names, NOW);
+		expect(db.messages.map((m) => [m.text, m.parent])).toEqual([
+			['in the forum', undefined],
+			['from the chat', undefined],
+			['me', undefined],
+			['a thread', undefined]
+		]);
+	});
+
+	it('keeps the newest 400 of each channel, so a busy one does not push out a quiet one', () => {
+		const quiet = rec(BO, make.message('quiet', NOW - 500_000, 'lab'));
+		const busy = Array.from({ length: 410 }, (_, i) =>
+			rec(ADA, make.message(`line ${i}`, NOW - (410 - i) * 1000))
+		);
+		const db = toDb([quiet, ...busy], names, NOW);
+		expect(db.messages).toHaveLength(401);
+		expect(db.messages[0].text).toBe('quiet');
+		expect(db.messages[1].text).toBe('line 10');
 	});
 });
 
@@ -891,7 +982,7 @@ describe('icebreaker questions from members', () => {
 
 	it('reads a member’s question as one line', () => {
 		const db = toDb([question], names, NOW);
-		expect(db.questions.map((q) => [q.id, q.text, q.by.name])).toEqual([
+		expect(db.questions.map((q) => [q.id, q.text, q.by?.name])).toEqual([
 			[questionId, 'What did you learn this week?', 'Bo']
 		]);
 	});
@@ -928,5 +1019,127 @@ describe('icebreaker questions from members', () => {
 	it('still keeps answers to the site’s own questions', () => {
 		const db = toDb([rec(ADA, make.answer('rabbit-hole', 'Moss', NOW))], names, NOW);
 		expect(db.answers.map((a) => a.prompt)).toEqual(['rabbit-hole']);
+	});
+});
+
+describe('replies and reactions on icebreaker answers', () => {
+	const answer = rec(ADA, make.answer('rabbit-hole', 'Moss', NOW - 60_000));
+	const answerId = idOf(ADA, answer.rkey);
+	const answerUri = uriOf(ADA, COLLECTIONS.answer, answer.rkey);
+
+	it('writes a reply to an answer as a reply that points at it', () => {
+		const write = make.answerReply(answerId, 'Which moss?', NOW);
+		expect(write?.collection).toBe(COLLECTIONS.reply);
+		expect(write?.record).toEqual({
+			$type: COLLECTIONS.reply,
+			thread: answerUri,
+			body: 'Which moss?',
+			createdAt: iso(NOW)
+		});
+		expect(make.answerReply('nonsense', 'Hm', NOW)).toBeNull();
+	});
+
+	it('keeps replies to an answer apart from the forum’s replies and the polls’ comments', () => {
+		const later = rec(ADA, make.answerReply(answerId, 'Sphagnum', NOW - 1000));
+		const first = rec(BO, make.answerReply(answerId, 'Which moss?', NOW - 5000));
+		const db = toDb([answer, later, first], names, NOW);
+		expect(db.replies).toEqual([]);
+		expect(db.comments).toEqual([]);
+		expect(db.answerReplies.map((r) => [r.answer, r.body, r.by.name])).toEqual([
+			[answerId, 'Which moss?', 'Bo'],
+			[answerId, 'Sphagnum', 'Ada']
+		]);
+	});
+
+	it('keeps the replies when an answer is changed, since it is kept under the same key', () => {
+		const reply = rec(BO, make.answerReply(answerId, 'Which moss?', NOW - 5000));
+		const changed = rec(ADA, make.answer('rabbit-hole', 'Moss, and lichen', NOW - 1000));
+		expect(changed.rkey).toBe(answer.rkey);
+		const db = toDb([changed, reply], names, NOW);
+		expect(db.answers.map((a) => a.text)).toEqual(['Moss, and lichen']);
+		expect(db.answerReplies.map((r) => r.body)).toEqual(['Which moss?']);
+	});
+
+	it('drops replies to an answer that is gone, or that the group hides', () => {
+		const reply = rec(BO, make.answerReply(answerId, 'Which moss?', NOW - 5000));
+		expect(toDb([reply], names, NOW).answerReplies).toEqual([]);
+		const hide: Rec = {
+			repo: GROUP.did,
+			collection: 'com.atproto.label.record',
+			rkey: '3l',
+			value: { $type: 'com.atproto.label.record', uri: answerUri, val: '!hide', cts: iso(NOW) }
+		};
+		const db = toDb([answer, reply, hide], names, NOW);
+		expect(db.answers).toEqual([]);
+		expect(db.answerReplies).toEqual([]);
+	});
+
+	it('reads a reply to a reply under the same answer, as the forum does', () => {
+		const first = rec(BO, make.answerReply(answerId, 'Which moss?', NOW - 5000));
+		const firstId = idOf(BO, first.rkey);
+		const write = make.answerReply(answerId, 'Sphagnum', NOW - 4000, firstId);
+		expect(write?.record.parent).toBe(uriOf(BO, COLLECTIONS.reply, first.rkey));
+		const db = toDb([answer, first, rec(ADA, write)], names, NOW);
+		expect(db.answerReplies.map((r) => [r.body, r.parent])).toEqual([
+			['Which moss?', null],
+			['Sphagnum', firstId]
+		]);
+		expect(make.answerReply(answerId, 'Hm', NOW)?.record).not.toHaveProperty('parent');
+		expect(make.answerReply(answerId, 'Hm', NOW, 'nonsense')).toBeNull();
+	});
+
+	it('keeps naming a parent that is gone, so the replies under it stay together', () => {
+		const reply = rec(ADA, make.answerReply(answerId, 'Sphagnum', NOW - 4000, idOf(BO, 'gone')));
+		expect(toDb([answer, reply], names, NOW).answerReplies[0].parent).toBe(idOf(BO, 'gone'));
+	});
+
+	it('answers the answer instead when the parent is under another answer, in the forum, or itself', () => {
+		const other = rec(BO, make.answer('rabbit-hole', 'Lichen', NOW - 50_000));
+		const otherId = idOf(BO, other.rkey);
+		const there = rec(ADA, make.answerReply(otherId, 'Grey?', NOW - 6000));
+		const thread = rec(BO, make.thread('Tea', 'Which?', NOW - 9000));
+		const inForum = rec(ADA, make.reply(idOf(BO, thread.rkey), 'Green', NOW - 7000));
+		const across = rec(BO, make.answerReply(answerId, 'Across', NOW - 3000, idOf(ADA, there.rkey)));
+		const forum = rec(BO, make.answerReply(answerId, 'Forum', NOW - 2000, idOf(ADA, inForum.rkey)));
+		const self: Rec = {
+			repo: BO,
+			collection: COLLECTIONS.reply,
+			rkey: '3selfselfself2',
+			value: {
+				$type: COLLECTIONS.reply,
+				thread: answerUri,
+				parent: uriOf(BO, COLLECTIONS.reply, '3selfselfself2'),
+				body: 'Self',
+				createdAt: iso(NOW - 1000)
+			}
+		};
+		const db = toDb([answer, other, there, thread, inForum, across, forum, self], names, NOW);
+		const parentOf = (body: string) => db.answerReplies.find((r) => r.body === body)?.parent;
+		expect(parentOf('Across')).toBeNull();
+		expect(parentOf('Forum')).toBeNull();
+		expect(parentOf('Self')).toBeNull();
+	});
+
+	it('does not let a forum reply answer a reply to an answer', () => {
+		const thread = rec(BO, make.thread('Tea', 'Which?', NOW - 9000));
+		const threadId = idOf(BO, thread.rkey);
+		const reply = rec(BO, make.answerReply(answerId, 'Which moss?', NOW - 5000));
+		const crossed = rec(ADA, make.reply(threadId, 'Over here', NOW - 1000, idOf(BO, reply.rkey)));
+		const db = toDb([answer, thread, reply, crossed], names, NOW);
+		expect(db.replies.map((r) => r.parent)).toEqual([null]);
+	});
+
+	it('reads reactions on an answer and on a reply to one, and drops them with the answer', () => {
+		const reply = rec(BO, make.answerReply(answerId, 'Which moss?', NOW - 5000));
+		const replyId = idOf(BO, reply.rkey);
+		const onAnswer = rec(BO, make.reaction('answer', answerId, '🌱', NOW - 4000));
+		const onReply = rec(ADA, make.reaction('reply', replyId, '😂', NOW - 3000));
+		expect(onAnswer.value).toMatchObject({ subject: answerUri, emoji: '🌱' });
+		const db = toDb([answer, reply, onAnswer, onReply], names, NOW);
+		expect(db.reactions.map(({ on, subject, emoji, by }) => ({ on, subject, emoji, by }))).toEqual([
+			{ on: 'answer', subject: answerId, emoji: '🌱', by: BO },
+			{ on: 'reply', subject: replyId, emoji: '😂', by: ADA }
+		]);
+		expect(toDb([reply, onAnswer, onReply], names, NOW).reactions).toEqual([]);
 	});
 });

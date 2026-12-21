@@ -365,6 +365,32 @@ function whiteboard(t: Tone): string {
 	);
 }
 
+/**
+ * The redthat room's posts: each with its votes down the side (up, the
+ * score, down), its title, where its link goes, who posted it, and how many
+ * comments. The first is voted up and wears the room's ink.
+ */
+function redthat(t: Tone): string {
+	const titles = [300, 236, 330, 204];
+	let out = '';
+	titles.forEach((w, i) => {
+		const y = i * 109;
+		const up = i === 0;
+		out +=
+			panel(t, 0, y, SCENE_W, 93) +
+			path(`M30 ${y + 16}l-10 12h20Z`, { fill: up ? t.ink : t.soft }) +
+			bar(22, y + 40, 16, 10, up ? t.strong : t.soft) +
+			path(`M30 ${y + 76}l-10 -12h20Z`, { fill: t.faint }) +
+			bar(62, y + 18, w, 14, t.strong) +
+			bar(62, y + 40, 76 + (i % 3) * 18, 8, t.faint) +
+			person(t, 72, y + 68, 9, i + 2) +
+			bar(88, y + 64, 84, 9, t.soft) +
+			box(384, y + 56, 76, 24, { fill: t.paper, stroke: t.edge, line: 1.5, r: 12 }) +
+			bar(398, y + 64, 48, 8, t.soft);
+	});
+	return out;
+}
+
 /** The board's asks: what each one wants, who asked and where it lives, and how far along it is. */
 function rainshare(t: Tone): string {
 	const titles = [286, 214, 318, 190];
@@ -388,6 +414,37 @@ function rainshare(t: Tone): string {
 			bar(386, y + 41, 54, 10, open ? t.on : t.soft);
 	});
 	return out;
+}
+
+/**
+ * The Forge: the code's files, folders first, under the branch they are on,
+ * and the line of changes that made them, the newest in the room's ink.
+ */
+function forge(t: Tone): string {
+	const names = [132, 96, 160, 118, 84];
+	let out =
+		panel(t, 0, 0, SCENE_W, 282) +
+		bar(20, 22, 168, 14, t.strong) +
+		box(372, 14, 88, 30, { fill: t.ink, r: 15 }) +
+		bar(390, 24, 52, 10, t.on);
+	names.forEach((w, i) => {
+		const y = 62 + i * 42;
+		const folder = i < 2;
+		out +=
+			rule(0, y, SCENE_W, y, t.edge, 1) +
+			(folder
+				? path(`M20 ${y + 14}h7l3 3h12v13h-22Z`, { fill: t.soft })
+				: box(22, y + 11, 16, 20, { fill: t.paper, stroke: t.strong, line: 1.5, r: 2 })) +
+			bar(54, y + 16, w, 10, folder ? t.strong : t.soft) +
+			bar(244, y + 16, 140 - (i % 3) * 22, 10, t.faint) +
+			bar(410, y + 16, 50, 10, t.soft);
+	});
+	const line = 362;
+	out += panel(t, 0, 304, SCENE_W, 116) + rule(40, line, 440, line, t.edge, 3);
+	[40, 140, 240, 340].forEach((x) => {
+		out += disc(x, line, 9, { fill: t.paper, stroke: t.strong, line: 3 });
+	});
+	return out + disc(440, line, 13, { fill: t.ink });
 }
 
 /** The three landmarks, as they stand on the Landmarks room's front: each a door in its own ink. */
@@ -829,7 +886,9 @@ const SCENES: Record<Exclude<Scene, 'home' | 'map' | 'account'>, (t: Tone) => st
 	polls,
 	directory,
 	whiteboard,
+	redthat,
 	rainshare,
+	forge,
 	landmarks,
 	'top-chicken': topChicken,
 	museum,

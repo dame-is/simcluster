@@ -27,3 +27,15 @@ export function handleOf(did: string): string | null {
 	const handle = group.members?.find((m) => m.did === did)?.handle;
 	return handle && handle !== 'handle.invalid' ? handle : null;
 }
+
+/**
+ * What the chat calls an account: its handle, from the Bluesky profile this
+ * browser already has or else the group's member list, so a line says who
+ * wrote it the way a mention of them is written. Until either is read, the
+ * name `nameOf` gives.
+ */
+export function handleName(did: string): string {
+	const fresh = profiles.get(did)?.handle;
+	if (fresh && fresh !== 'handle.invalid') return fresh;
+	return handleOf(did) ?? nameOf(did);
+}

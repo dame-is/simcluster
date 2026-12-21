@@ -16,7 +16,8 @@ export function roomFacts(room: RoomId, db: Db, me: Me | null, now: number): str
 			];
 		}
 		case 'forum': {
-			const newest = [...db.threads].sort((a, b) => b.at - a.at)[0];
+			// A thread that is a stub (src/lib/blocks) counts, but isn't named.
+			const newest = db.threads.filter((t) => !t.veil).sort((a, b) => b.at - a.at)[0];
 			return [
 				`${count(db.threads.length, 'thread')}, ${count(db.replies.length, 'reply', 'replies')}`,
 				...(newest ? [`Newest: ${newest.title}`] : [])
@@ -24,7 +25,7 @@ export function roomFacts(room: RoomId, db: Db, me: Me | null, now: number): str
 		}
 		case 'polls': {
 			const open = db.polls.filter((poll) => isOpen(poll, now)).length;
-			const newest = db.polls.at(-1);
+			const newest = db.polls.filter((poll) => !poll.veil).at(-1);
 			return [
 				`${count(db.polls.length, 'poll')}, ${open.toLocaleString()} open`,
 				...(newest ? [`Newest: ${newest.question}`] : [])
@@ -87,9 +88,15 @@ export function roomFacts(room: RoomId, db: Db, me: Me | null, now: number): str
 				`Last change ${timeAgo(last, now)}`
 			];
 		}
+		case 'redthat':
+			// Its posts are in a space of its own, opened only on its page, so it says what it is for.
+			return ['Links, pictures and posts, voted up or down', 'The same posts are on redth.at'];
 		case 'rainshare':
 			// Its asks are in a space of its own, opened only on its page, so it says what it is for.
 			return ['What members want made or need a hand with', 'Point your agent at one'];
+		case 'forge':
+			// What is in it is read from Tangled on its page, so it says what it is for.
+			return ['The site’s code, read from Tangled', 'Report a problem or suggest something'];
 		case 'landmarks':
 			return ['Top Chicken, Norvid’s museum and BiskBot', 'A room each, with their history'];
 	}

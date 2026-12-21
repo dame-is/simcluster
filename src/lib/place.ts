@@ -4,7 +4,7 @@
  * The site has three levels: Home, the rooms (and the pages that are not
  * rooms: the group, About, Notifications and Settings), and whatever a room opens inside
  * itself: a thread, a post, a game, an account's page, an earlier question,
- * an ask.
+ * an ask. Settings has a page inside it too, for the keyboard shortcuts.
  * A room with rooms inside it (Landmarks) adds a level: its rooms are under
  * it, and what they open is under them. The site's tools
  * (src/lib/ui/Header.svelte) read this to name where the visitor is and to
@@ -20,7 +20,10 @@
 import { promptOfDay } from '#lib/data/prompts.ts';
 import { roomForPath, subroomForPath, type Room, type Subroom } from '#lib/rooms.ts';
 
-export type Up = { href: '/' | Room['path'] | Subroom['path']; label: string };
+export type Up = {
+	href: '/' | Room['path'] | Subroom['path'] | (typeof PAGES)[number]['path'];
+	label: string;
+};
 
 export type Place = {
 	/** The room the page is in, or null on Home and on the pages that are not rooms. */
@@ -51,6 +54,12 @@ export const PAGES = [
 	{ path: '/settings', name: 'Settings' }
 ] as const;
 
+/** Pages inside the pages that are not rooms: each is a level down from the one it is in. */
+export const INNER = [
+	{ path: '/settings/rooms', name: 'Rooms', in: '/settings' },
+	{ path: '/settings/shortcuts', name: 'Keyboard shortcuts', in: '/settings' }
+] as const;
+
 /**
  * Pages off Home that are not rooms and that the menus leave out. The group
  * page is reached from where membership comes up: the sign-in sheet, a shut
@@ -77,13 +86,22 @@ export function pageFor(pathname: string): { path: string; name: string } | unde
 const INSIDE: Partial<Record<Room['id'], string>> = {
 	feed: 'The feed',
 	forum: 'All threads',
+	redthat: 'Every post',
 	polls: 'All polls',
 	arcade: 'All games',
 	directory: 'Everyone',
 	icebreakers: 'Today’s question',
 	map: 'The map',
-	rainshare: 'Everything asked'
+	rainshare: 'Everything asked',
+	forge: 'The forge'
 };
+
+/**
+ * What the Forge opens inside itself, a level down from its front: a folder,
+ * a file, every change, every issue, one issue, and the form for a new one
+ * (src/lib/forge/where.ts).
+ */
+const FORGE_INSIDE = ['tree', 'blob', 'commits', 'issues', 'issue', 'new'];
 
 /**
  * The place a page's address names. `today` is the id of today's
@@ -101,6 +119,11 @@ export function placeFor(
 	if (!parts.length) return { room: null, name: HOME_NAME, up: null };
 
 	const room = roomForPath(pathname);
+	const inner = INNER.find((p) => p.path === `/${parts.join('/')}`);
+	if (inner) {
+		const outer = PAGES.find((p) => p.path === inner.in)!;
+		return { room: null, name: inner.name, up: { href: outer.path, label: outer.name } };
+	}
 	if (!room) return { room: null, name: pageFor(pathname)?.name ?? 'simcluster', up: HOME };
 
 	const query = new URLSearchParams(search);
@@ -119,9 +142,11 @@ export function placeFor(
 	const deeper =
 		parts.length > 1 ||
 		(room.id === 'forum' && query.has('thread')) ||
+		(room.id === 'redthat' && query.has('post')) ||
 		(room.id === 'feed' && query.has('post')) ||
 		(room.id === 'polls' && query.has('poll')) ||
 		(room.id === 'rainshare' && query.has('ask')) ||
+		(room.id === 'forge' && FORGE_INSIDE.some((key) => query.has(key))) ||
 		(room.id === 'icebreakers' && !!asked && asked !== today);
 	const front = INSIDE[room.id];
 	return {

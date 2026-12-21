@@ -4,7 +4,8 @@
  * which sends the pushes, can't read them. Instead the browser that wrote
  * the line, thread or reply works out who it is about, by the same rules
  * the bell uses (src/lib/notifications/group.ts), and asks for each of them
- * to be told. It hands over who, why and where, never the words.
+ * to be told. It hands over who, why and where, never the words. A line of
+ * chat opens on itself, in the channel it was said in, as the bell's do.
  *
  * One write tells each person once, for the reason most about them: being
  * called to the chat, then mentioned, then replied to, then a reply in
@@ -15,13 +16,15 @@
 
 import type { Db } from '#lib/data/types.ts';
 import { forumHref, mentions, pollHref, replyHref } from '#lib/notifications/group.ts';
+import type { ChannelId } from '#lib/talk/channels.ts';
 import { usableHandle } from '#lib/talk/mentions.ts';
+import { lineHref } from '#lib/talk/spots.ts';
 import { calls } from '#lib/talk/summons.ts';
 import { MOST_RELAYED, type RelayItem, type RelayReason, type RelayRoom } from './config.ts';
 
 /** What a member wrote, as the rooms tell it once their server has kept it. */
 export type Written =
-	| { kind: 'message'; id: string; text: string }
+	| { kind: 'message'; id: string; text: string; channel: ChannelId; parent: string | null }
 	| { kind: 'thread'; id: string; title: string; body: string }
 	| { kind: 'reply'; id: string; thread: string; parent: string | null; body: string }
 	| { kind: 'comment'; id: string; poll: string; body: string };
@@ -48,9 +51,14 @@ export function relayItems(
 	};
 
 	switch (written.kind) {
-		case 'message':
-			byName(written.text, 'chat', '/chat');
+		case 'message': {
+			const path = lineHref(written.id, written.channel);
+			byName(written.text, 'chat', path);
+			// A line's id starts with its writer's DID, so whose line this answers is known even when
+			// the line is older than the chat keeps, as the bell knows it.
+			if (written.parent !== null) tell(written.parent.split('/')[0], 'reply', 'chat', path);
 			break;
+		}
 		case 'thread':
 			byName(`${written.title}\n${written.body}`, 'forum', forumHref(written.id));
 			break;

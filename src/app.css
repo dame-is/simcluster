@@ -76,7 +76,10 @@
 	 * notch takes at the top once the site is on a home screen. --chrome-h is
 	 * both together, for anything sized to what is left. --dock-tools is the
 	 * strip a page's own tools take on the dock, when it has put any there
-	 * (src/lib/ui/DockTools.svelte). --player-space is what the little
+	 * (src/lib/ui/DockTools.svelte), and --dock-strip how tall that strip is.
+	 * A dock folded into the site's mark (src/lib/ui/dockfold.svelte.ts)
+	 * keeps the strip folded away with the rest, so it takes nothing then.
+	 * --player-space is what the little
 	 * player takes at the foot of every page while it is out
 	 * (src/lib/listening/MiniPlayer.svelte), and it counts in --dock-space.
 	 */
@@ -88,6 +91,25 @@
 	--player-space: 0px;
 	--dock-space: var(--player-space);
 	--inset-top: 0px;
+	/*
+	 * Where what stands over the foot of the page above the dock goes while
+	 * the dock is folded into the mark (src/lib/ui/dockfold.svelte.ts):
+	 * --dock-drop is how far it comes down, onto the mark's row, and
+	 * --dock-aside-left and --dock-aside-right how far it keeps in from the
+	 * side the mark is on. Each is nothing while the dock is whole.
+	 * --dock-folded is 1 while it is folded and 0 otherwise, for the little
+	 * more each thing takes to sit square on that row. Up and down goes with
+	 * --dock-move and aside with --dock-step, one after the other, so what
+	 * comes down never crosses the dock or the mark: it steps aside as the
+	 * dock draws in and falls once it has, and as the dock comes out it
+	 * rises and then steps back.
+	 */
+	--dock-drop: 0px;
+	--dock-aside-left: 0px;
+	--dock-aside-right: 0px;
+	--dock-folded: 0;
+	--dock-move: var(--motion-panel) var(--ease-soft);
+	--dock-step: var(--motion-panel) var(--ease-soft) var(--motion-press);
 	--chrome-h: calc(var(--bar-h) + var(--dock-space) + var(--inset-top));
 	--radius-dock: 6px;
 	--page-edge: 24px;
@@ -133,6 +155,7 @@
 	:root {
 		--bar-h: 0px;
 		--dock-h: 56px;
+		--dock-strip: 52px;
 		--dock-gap: 8px;
 		--dock-bottom: max(var(--dock-gap), env(safe-area-inset-bottom, 0px));
 		--dock-space: calc(
@@ -143,9 +166,34 @@
 		--room-bar: calc(var(--cell) * 1.5);
 	}
 
-	/* A page with tools on the dock has a taller dock to keep clear of. */
-	:root:has(.dock-strip) {
-		--dock-tools: 52px;
+	/*
+	 * A page with tools on the dock has a taller dock to keep clear of. Not
+	 * while the dock is folded into the mark: then the strip comes out over
+	 * the page with the rest of the dock, for a moment, and the page stays put.
+	 */
+	:root:has(.dock:not([data-fold]) > .dock-strip) {
+		--dock-tools: var(--dock-strip);
+	}
+
+	/* Out of the mark with a page's tools, the dock is taller than it left room for: what stands above it rises over them. */
+	:root:has(.dock[data-fold='out'] > .dock-strip) {
+		--dock-drop: calc(-1 * var(--dock-strip));
+	}
+
+	/* Folded, what stood above the dock comes down onto the mark's row, clear of its corner. */
+	:root:has(.dock[data-fold='folded']) {
+		--dock-drop: calc(var(--dock-h) + var(--dock-gap));
+		--dock-folded: 1;
+		--dock-move: var(--motion-panel) var(--ease-move) var(--motion-panel);
+		--dock-step: var(--motion-panel) var(--ease-move);
+	}
+
+	:root:has(.dock[data-fold='folded'][data-side='left']) {
+		--dock-aside-left: calc(var(--dock-h) + var(--dock-gap));
+	}
+
+	:root:has(.dock[data-fold='folded'][data-side='right']) {
+		--dock-aside-right: calc(var(--dock-h) + var(--dock-gap));
 	}
 
 	:root:has(.mini-player) {

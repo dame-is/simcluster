@@ -35,7 +35,7 @@ export function clip(text: string, most: number): string {
 				.trimEnd()}…`;
 }
 
-// ——— Announcements ———
+// ── Announcements ──
 
 export type Announcement = {
 	uri: string;
@@ -91,7 +91,7 @@ export function announcementMessage(a: Announcement): PushMessage {
 	};
 }
 
-// ——— Bluesky, from the cluster ———
+// ── Bluesky, from the cluster ──
 
 /** One row of simcluster.push_events(): an event, and the person to tell. */
 export type EventRow = {
@@ -148,7 +148,7 @@ export function eventMessage(row: EventRow, words?: string): PushMessage | null 
 	};
 }
 
-// ——— The rooms ———
+// ── The rooms ──
 
 /** One person to tell about a write in the rooms, as push_relay_claim() gives it. */
 export type RelayRow = { ref: string; to: string; why: string; room: string; path: string };
@@ -178,7 +178,7 @@ export function relayMessage(
 	const what: Record<RelayReason, string> = {
 		call: 'called you to the chat',
 		mention: `mentioned you in ${room}`,
-		reply: 'replied to you in the forum',
+		reply: `replied to you in ${room}`,
 		'thread-reply': 'replied to your thread',
 		comment: 'commented on your poll'
 	};

@@ -39,7 +39,7 @@ import {
 const quiet: Log = { debug() {}, info() {}, warn() {}, error() {} };
 const unwrap = (s: string) => s.replace(/\s+/g, '');
 
-// ——— Encryption ———
+// ── Encryption ──
 
 describe('encrypting a push (RFC 8291)', () => {
 	it('gives the RFC’s worked example, byte for byte', () => {
@@ -113,7 +113,7 @@ describe('encrypting a push (RFC 8291)', () => {
 	});
 });
 
-// ——— VAPID ———
+// ── VAPID ──
 
 describe('the VAPID keys and token', () => {
 	it('makes a pair that fits, and finds pairs that don’t', () => {
@@ -159,7 +159,7 @@ describe('the VAPID keys and token', () => {
 	});
 });
 
-// ——— Sending ———
+// ── Sending ──
 
 describe('sending one push', () => {
 	const browser = createECDH('prime256v1');
@@ -283,7 +283,7 @@ describe('which endpoints are push services', () => {
 	});
 });
 
-// ——— Proofs ———
+// ── Proofs ──
 
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 function toBase58(bytes: Buffer): string {
@@ -400,7 +400,7 @@ describe('checking a proof that a device is someone’s', () => {
 	});
 });
 
-// ——— What a push says ———
+// ── What a push says ──
 
 describe('what a push says', () => {
 	const now = Date.UTC(2026, 11, 21, 12);
@@ -511,7 +511,7 @@ describe('what a push says', () => {
 	});
 });
 
-// ——— Settings ———
+// ── Settings ──
 
 describe('what a push from the rooms says', () => {
 	const row = {
@@ -538,6 +538,13 @@ describe('what a push from the rooms says', () => {
 		)!;
 		expect(reply.title).toBe('Someone in the group replied to you in the forum');
 		expect(reply.tag).toBe('rooms:did:plc:ada/3lbcdefghij2a');
+		// A reply to a line, in any room's channel, opens on the line.
+		const line = relayMessage(
+			{ ...row, why: 'reply', path: '/chat?channel=forum#line-did_plc_ada~3lbcdefghij2a' },
+			'ada.example.com'
+		)!;
+		expect(line.title).toBe('@ada.example.com replied to you in the chat');
+		expect(line.url).toBe('/chat?channel=forum#line-did_plc_ada~3lbcdefghij2a');
 		expect(relayMessage({ ...row, why: 'comment', room: 'polls' }, 'a.b')!.title).toBe(
 			'@a.b commented on your poll'
 		);
@@ -634,7 +641,7 @@ describe('the sender’s settings', () => {
 	});
 });
 
-// ——— The clock ———
+// ── The clock ──
 
 /** A stand-in for Supabase: a few rows, and the functions the clock calls. */
 function fakeStore(options: { missing?: boolean } = {}) {

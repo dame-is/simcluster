@@ -5,6 +5,7 @@ import { APPVIEW_AUDIENCE, BSKY_METHODS, GRAPH } from '#lib/atproto/config.ts';
 import { missingScope, own, XrpcError } from '#lib/atproto/xrpc.ts';
 import {
 	FIELD,
+	mergeViewer,
 	newRecord,
 	ownRecord,
 	readRelationships,
@@ -66,6 +67,10 @@ class Relations {
 	 * cached for a while, so later reads do not overwrite them.
 	 */
 	#touched = new Set<string>();
+	/** Accounts blocked or unblocked here this visit. */
+	#blocked = new Set<string>();
+	/** Accounts followed or unfollowed here this visit. */
+	#followed = new Set<string>();
 	#asked = new Set<string>();
 	#askedKnown = new Set<string>();
 	#queue: string[] = [];
@@ -84,6 +89,8 @@ class Relations {
 		this.#errors.clear();
 		this.#failed.clear();
 		this.#touched.clear();
+		this.#blocked.clear();
+		this.#followed.clear();
 		this.#asked.clear();
 		this.#askedKnown.clear();
 		this.#queue = [];
@@ -113,6 +120,28 @@ class Relations {
 	/** Why the last change to this account didn't go through. */
 	error(did: string) {
 		return this.#current ? this.#errors.get(did) : undefined;
+	}
+
+	/**
+	 * Whether the person blocked this account here this visit (true), or
+	 * unblocked it (false), while the block is being written too. Undefined
+	 * if they did neither: src/lib/blocks reads their blocks for itself, and
+	 * takes this over what it read, which can be minutes old.
+	 */
+	blockedHere(did: string): boolean | undefined {
+		if (!this.#current || !this.#blocked.has(did)) return undefined;
+		return !!this.#relations.get(did)?.blocking;
+	}
+
+	/**
+	 * Whether the person followed this account here this visit (true), or
+	 * unfollowed it (false). Undefined if they did neither. src/lib/blocks
+	 * takes it over the follows it read, as it does blockedHere, since a
+	 * moderation list doesn't block or mute someone its subscriber follows.
+	 */
+	followedHere(did: string): boolean | undefined {
+		if (!this.#current || !this.#followed.has(did)) return undefined;
+		return !!this.#relations.get(did)?.following;
 	}
 
 	/** Whether reading how they stand with this account failed. */
@@ -201,8 +230,11 @@ class Relations {
 				if (viewer !== this.#viewer) return;
 				const read = readViewer(answer, did);
 				this.#known.set(did, read?.known ?? null);
-				// Read as them and not cached, this is newer than the public answer.
-				if (read && !this.#touched.has(did)) this.#relations.set(did, read.relation);
+				// Read as them and not cached, this is newer than the public answer, except
+				// that it doesn't name the record when the account blocks them.
+				if (read && !this.#touched.has(did)) {
+					this.#relations.set(did, mergeViewer(this.#relations.get(did), read));
+				}
 			})
 			.catch((e) => {
 				if (viewer !== this.#viewer) return;
@@ -239,10 +271,16 @@ class Relations {
 		return { viewer, session, before: this.#relations.get(did) ?? {} };
 	}
 
-	#refused(viewer: string, did: string, before: Relation, e: unknown) {
+	/** Note a follow or block of this account, or the undoing of one, made here. */
+	#here(did: string, kind: GraphKind) {
+		(kind === 'block' ? this.#blocked : this.#followed).add(did);
+	}
+
+	#refused(viewer: string, did: string, kind: GraphKind, before: Relation, e: unknown) {
 		if (viewer !== this.#viewer) return;
 		console.warn('Relations', e);
 		this.#relations.set(did, before);
+		(kind === 'block' ? this.#blocked : this.#followed).delete(did);
 		// Not allowed after all: the page now says so, and offers to allow it.
 		if (e instanceof XrpcError && missingScope(e.error)) account.cannotFollow();
 		const text = sayGraph(e);
@@ -257,6 +295,7 @@ class Relations {
 		const begun = this.#begin(did);
 		if (!begun) return;
 		const { viewer, session, before } = begun;
+		this.#here(did, kind);
 		this.#relations.set(did, { ...before, [FIELD[kind]]: PENDING });
 		try {
 			const { uri } = await own<{ uri: string }>(session, 'com.atproto.repo.createRecord', {
@@ -265,7 +304,7 @@ class Relations {
 			if (viewer !== this.#viewer) return;
 			this.#relations.set(did, { ...this.#relations.get(did), [FIELD[kind]]: uri });
 		} catch (e) {
-			this.#refused(viewer, did, before, e);
+			this.#refused(viewer, did, kind, before, e);
 		} finally {
 			this.#busy.delete(did);
 		}
@@ -278,6 +317,7 @@ class Relations {
 		if (!begun) return;
 		const { session, before } = begun;
 		const record = ownRecord(before, kind, viewer)!;
+		this.#here(did, kind);
 		this.#relations.set(did, { ...before, [FIELD[kind]]: undefined });
 		try {
 			await own(session, 'com.atproto.repo.deleteRecord', {
@@ -286,7 +326,7 @@ class Relations {
 		} catch (e) {
 			// Already gone is what was wanted.
 			if (!(e instanceof XrpcError && e.error === 'RecordNotFound')) {
-				this.#refused(viewer, did, before, e);
+				this.#refused(viewer, did, kind, before, e);
 			}
 		} finally {
 			this.#busy.delete(did);

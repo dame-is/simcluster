@@ -29,11 +29,13 @@
 import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { SpaceClient } from '@atproto/lex-space';
 import type { Cid } from '@atproto/lex-data';
+import { screen, type Sight } from '#lib/blocks/hidden.ts';
 import { clock } from '#lib/data/clock.svelte.ts';
 import { sameStatus, type Status } from '#lib/data/status.ts';
 import type { NoteColor, PollMethod, PollResults, ReactionOn, Stroke } from '#lib/data/types.ts';
 import * as net from '#lib/lexicons/net.ts';
 import type { Written } from '#lib/push/relay.ts';
+import { channelOf, MAIN, type ChannelId } from '#lib/talk/channels.ts';
 import { pinsOf } from '#lib/talk/pins.ts';
 import { COLLECTIONS, GROUP, LABEL, ROOMS_SPACE } from './config.ts';
 import { nameOf } from './names.svelte.ts';
@@ -42,6 +44,7 @@ import { missingScope, notAllowed, refusalOf as codeOf } from './xrpc.ts';
 import {
 	ballotKeys,
 	check,
+	idOf,
 	keyOf,
 	labelsOf,
 	make,
@@ -97,6 +100,14 @@ export type SharedRoomsOptions = {
 	 * (src/lib/push/relay.ts). Never told of a write that was refused.
 	 */
 	written?: (written: Written) => void;
+	/**
+	 * How much of a member this member sees (src/lib/blocks): everything, a
+	 * stub in place of what they wrote, or nothing yet. Anyone not seen in
+	 * full isn't shown as around. Asked again whenever what it reads changes,
+	 * so a block takes effect without anything being read again (screen in
+	 * src/lib/blocks/hidden.ts).
+	 */
+	sight?: (did: string) => Sight;
 };
 type Head = NonNullable<Parameters<SpaceClient['pullRepo']>[0]['head']>;
 type AnyRecord = Parameters<SpaceClient['createRecord']>[0];
@@ -135,8 +146,16 @@ export class SharedRooms {
 	#unsaved = new Map<string, number>();
 	/** Counts every send that starts or settles, so whatever shows a thing as on its way looks again. */
 	#settled = $state(0);
-	/** A line of chat this member's server refused, with its words, until the chat takes it back. */
-	refused = $state.raw<{ id: string; text: string } | null>(null);
+	/**
+	 * A line of chat this member's server refused, with its words, its
+	 * channel and the line it replied to, until that channel's box takes it back.
+	 */
+	refused = $state.raw<{
+		id: string;
+		text: string;
+		channel: ChannelId;
+		parent: string | null;
+	} | null>(null);
 	#cursor: string | undefined;
 	/** Repos whose last pull failed (their server was down, say), to try again next time. */
 	#retry = new Set<string>();
@@ -155,6 +174,9 @@ export class SharedRooms {
 	/** Whether others may see where this member is: null until their settings say. */
 	#shown: boolean | null = null;
 	#mayShow: () => Promise<boolean>;
+	#sight: (did: string) => Sight;
+	/** The last list of writers given out, so it is the same list until someone new writes. */
+	#writers: string[] = [];
 	/** What this member says they are up to, said with where they are. */
 	#status: Status | null = null;
 	#written: (written: Written) => void;
@@ -167,6 +189,7 @@ export class SharedRooms {
 		this.did = session.did;
 		this.#mayShow = options.mayShow ?? (async () => true);
 		this.#written = options.written ?? (() => {});
+		this.#sight = options.sight ?? (() => null);
 		// The session is the agent: requests go to the member's own server, signed with their key.
 		const agent = {
 			did: session.did,
@@ -178,11 +201,14 @@ export class SharedRooms {
 		this.#beat = setInterval(() => this.#sayWhere(), BEAT_MS);
 	}
 
-	/** The rooms' data, rebuilt when a record changes or a name arrives. */
-	db = $derived.by(() => {
+	/** Everything in the rooms, rebuilt when a record changes or a name arrives. */
+	#all = $derived.by(() => {
 		void this.#version;
 		return toDb(this.#recs.values(), nameOf);
 	});
+
+	/** The rooms' data as this member sees them, without whoever is hidden from them. */
+	db = $derived(screen(this.#all, (did) => this.#sight(did)));
 
 	/**
 	 * Whether it is known yet who is around: once the first look at who
@@ -193,10 +219,30 @@ export class SharedRooms {
 		return this.#glanced || this.status !== 'opening';
 	}
 
-	/** Who is around, by their presence records. */
+	/** Who is around, by their presence records, but for whoever is hidden from this member. */
 	here = $derived.by(() => {
 		void this.#version;
-		return presenceOf(this.#recs.values(), clock.now);
+		return presenceOf(this.#recs.values(), clock.now).filter(
+			(here) => this.#sight(here.did) === null
+		);
+	});
+
+	/**
+	 * Everyone who has a record in the rooms but this member and the group:
+	 * whose blocks and mutes matter here (src/lib/blocks). The same list until
+	 * someone new writes, so whatever watches it isn't told of every poll.
+	 */
+	writers = $derived.by(() => {
+		void this.#version;
+		const found = new Set<string>();
+		for (const rec of this.#recs.values()) {
+			if (rec.repo !== this.did && rec.repo !== GROUP.did) found.add(rec.repo);
+		}
+		const next = [...found].sort();
+		const same =
+			next.length === this.#writers.length && next.every((did, i) => did === this.#writers[i]);
+		if (!same) this.#writers = next;
+		return this.#writers;
 	});
 
 	/** The labels the group has put on things in the rooms, that still stand (src/lib/atproto/moderation.svelte.ts). */
@@ -513,10 +559,20 @@ export class SharedRooms {
 			else this.#recs.delete(key);
 			this.#version++;
 			if (!quiet) this.error = this.#sayWhy(e);
-			// The words of a line of chat are not lost with it.
-			const { text } = write.record as { text?: unknown };
+			// The words of a line of chat are not lost with it, nor the line it replied to.
+			const { text, channel, parent } = write.record as {
+				text?: unknown;
+				channel?: unknown;
+				parent?: unknown;
+			};
 			if (write.collection === COLLECTIONS.message && typeof text === 'string') {
-				this.refused = { id, text };
+				const to = typeof parent === 'string' ? parseUri(parent) : null;
+				this.refused = {
+					id,
+					text,
+					channel: channelOf(channel) ?? MAIN,
+					parent: to ? idOf(to.repo, to.rkey) : null
+				};
 			}
 			return false;
 		} finally {
@@ -592,8 +648,15 @@ export class SharedRooms {
 		return id;
 	}
 
-	say(text: string) {
-		return this.#fire(make.message(text), false, (id) => ({ kind: 'message', id, text }));
+	/** A line of chat, in a room's channel: a reply to the line with id `parent`, if one is named. */
+	say(text: string, channel: ChannelId = MAIN, parent: string | null = null) {
+		return this.#fire(make.message(text, Date.now(), channel, parent), false, (id) => ({
+			kind: 'message',
+			id,
+			text,
+			channel,
+			parent
+		}));
 	}
 
 	startThread(title: string, body: string) {
@@ -634,8 +697,9 @@ export class SharedRooms {
 	}
 
 	/**
-	 * Put a reaction on a chat line, a thread or a reply, or take it off if
-	 * this member has it on already. `emoji` is expected one (toEmoji).
+	 * Put a reaction on a chat line, a thread, a reply or an icebreaker
+	 * answer, or take it off if this member has it on already. `emoji` is
+	 * expected one (toEmoji).
 	 */
 	react(on: ReactionOn, id: string, emoji: string) {
 		const subject = uriOfId(COLLECTIONS[on], id);
@@ -651,6 +715,11 @@ export class SharedRooms {
 
 	answer(prompt: string, text: string) {
 		return this.#fire(make.answer(prompt, text), true);
+	}
+
+	/** A reply to an icebreaker answer, or to a reply under it (`parent`). */
+	replyToAnswer(answer: string, body: string, parent: string | null = null) {
+		return this.#fire(make.answerReply(answer, body, Date.now(), parent));
 	}
 
 	addQuestion(text: string) {

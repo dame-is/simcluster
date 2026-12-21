@@ -299,11 +299,12 @@
 		font-size: 1.14rem;
 	}
 
+	/* With the dock folded into the mark, it comes down beside the mark, its foot level with the mark's (src/app.css, --dock-drop). */
 	.problem {
 		position: fixed;
-		right: var(--page-edge);
-		bottom: calc(var(--dock-space) + 8px);
-		left: var(--page-edge);
+		right: calc(var(--page-edge) + var(--dock-aside-right));
+		bottom: calc(var(--dock-space) + 8px * (1 - var(--dock-folded)) - var(--dock-drop));
+		left: calc(var(--page-edge) + var(--dock-aside-left));
 		z-index: 30;
 		display: flex;
 		gap: 12px;
@@ -317,6 +318,10 @@
 		border: var(--edge) solid var(--danger-border);
 		border-radius: var(--radius-dock);
 		box-shadow: var(--shadow-pop);
+		transition:
+			bottom var(--dock-move),
+			left var(--dock-step),
+			right var(--dock-step);
 	}
 
 	@media (min-width: 761px) {

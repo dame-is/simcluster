@@ -91,7 +91,7 @@ async function page(request: Request, url: URL): Promise<Response> {
 	}
 }
 
-// ——— Push ———
+// ── Push ──
 
 /** What a push says, or a plain note if it says nothing readable: a browser expects every push to show something. */
 function read(event: PushEvent): PushMessage {

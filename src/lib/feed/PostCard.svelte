@@ -168,13 +168,20 @@
 		cursor: pointer;
 	}
 
+	/* One line, from the post's own edge, so a long name has the room it can get. */
 	.context {
 		display: flex;
 		gap: 6px;
 		align-items: center;
-		margin: -2px 0 8px 54px;
+		min-width: 0;
+		margin: -2px 0 8px;
 		font-size: calc(0.8rem * var(--mono-scale));
 		color: var(--text-tertiary);
+		white-space: nowrap;
+	}
+
+	.context > :global(svg) {
+		flex: none;
 	}
 
 	.context :global(a) {
@@ -422,10 +429,6 @@
 
 		.foot {
 			grid-column: 1 / -1;
-		}
-
-		.context {
-			margin-left: 52px;
 		}
 	}
 </style>

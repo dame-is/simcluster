@@ -13,15 +13,20 @@
  *   polls        polls and comments on them
  *   lab          projects
  *   arcade       scores
- *   icebreakers  answers, and the day's question once a new day has begun
+ *   icebreakers  answers and replies to them, and the day's question once a
+ *                new day has begun
  *   whiteboard   drawings, and notes put up, moved or changed
  *   rainshare    asks, once the board has been opened this visit (it is
  *                read only from its own room, src/lib/rainshare/)
  *
+ * The chat room holds every room's channel (src/lib/talk/channels.ts), so
+ * its count is of lines in any of them. A line already read in its channel,
+ * from the chat over a room or the chat room's list, is not counted again.
+ *
  * Votes, upvotes and reactions are not counted: they are small, and come in
  * runs. The rooms that read public data (the Feed, the listening room, the
- * Map, the Directory and Landmarks) read it only on their own pages, so they
- * have nothing to say here.
+ * Map, the Directory, the Forge and Landmarks) read it only on their own
+ * pages, so they have nothing to say here.
  *
  * Pure, so it can be tested without a browser.
  */
@@ -29,6 +34,7 @@
 import { dayOf } from '#lib/data/prompts.ts';
 import type { Db } from '#lib/data/types.ts';
 import { roomById, type RoomId } from '#lib/rooms.ts';
+import type { ChannelId } from '#lib/talk/channels.ts';
 
 /** How many new things each room holds, for the rooms that hold any. */
 export type News = Partial<Record<RoomId, number>>;
@@ -48,24 +54,30 @@ export type AskLike = { at: number; mine: boolean };
  */
 export const AHEAD = 60_000;
 
-/** Something in a room: when it is dated, and the DID of whoever wrote it, or null for nobody (the day's question). */
-type Dated = { at: number; by: string | null };
+/**
+ * Something in a room: when it is dated, and the DID of whoever wrote it, or
+ * null for nobody (the day's question). A chat line also has its channel.
+ */
+type Dated = { at: number; by: string | null; channel?: ChannelId };
+
+/** Leaves out what stands as a stub (src/lib/blocks): nothing from someone hidden counts as new. */
+const unveiled = <T extends { veil?: unknown }>(list: readonly T[]) => list.filter((x) => !x.veil);
 
 /** Everything a room holds that can be new, dated and with whose it is. */
 function itemsIn(room: RoomId, db: Db, asks: readonly AskLike[] | null, me: string): Dated[] {
 	switch (room) {
 		case 'chat':
-			return db.messages.map((m) => ({ at: m.at, by: m.by.id }));
+			return unveiled(db.messages).map((m) => ({ at: m.at, by: m.by.id, channel: m.channel }));
 		case 'forum':
-			return [...db.threads, ...db.replies].map((t) => ({ at: t.at, by: t.by.id }));
+			return unveiled([...db.threads, ...db.replies]).map((t) => ({ at: t.at, by: t.by.id }));
 		case 'polls':
-			return [...db.polls, ...db.comments].map((p) => ({ at: p.at, by: p.by.id }));
+			return unveiled([...db.polls, ...db.comments]).map((p) => ({ at: p.at, by: p.by.id }));
 		case 'lab':
 			return db.experiments.map((e) => ({ at: e.at, by: e.by.id }));
 		case 'arcade':
 			return db.scores.map((s) => ({ at: s.at, by: s.by.id }));
 		case 'icebreakers':
-			return db.answers.map((a) => ({ at: a.at, by: a.by.id }));
+			return [...db.answers, ...unveiled(db.answerReplies)].map((a) => ({ at: a.at, by: a.by.id }));
 		case 'whiteboard':
 			return [
 				...db.drawings.map((d) => ({ at: d.at, by: d.by.id })),
@@ -93,13 +105,18 @@ export const NEWSY: readonly RoomId[] = [
 /**
  * How many new things each room holds for the member `me`: what others
  * wrote after the room was last looked at. A room with nothing new is left
- * out.
+ * out. `seen`, if given, is the time of the last line read in each channel
+ * of chat, and a line no later than that is not new either.
  */
 export function newsOf(
 	db: Db,
 	me: string,
 	lookedAt: LookedAt,
-	{ now, asks = null }: { now: number; asks?: readonly AskLike[] | null }
+	{
+		now,
+		asks = null,
+		seen
+	}: { now: number; asks?: readonly AskLike[] | null; seen?: (channel: ChannelId) => number }
 ): News {
 	const out: News = {};
 	for (const room of NEWSY) {
@@ -107,7 +124,8 @@ export function newsOf(
 		if (!(since > 0)) continue;
 		let count = 0;
 		for (const item of itemsIn(room, db, asks, me)) {
-			if (item.at > since && item.at <= now + AHEAD && item.by !== me) count++;
+			const after = item.channel && seen ? Math.max(since, seen(item.channel)) : since;
+			if (item.at > after && item.at <= now + AHEAD && item.by !== me) count++;
 		}
 		// A new day brings a new question, whoever's it is.
 		if (room === 'icebreakers' && dayOf(now) > dayOf(since)) count++;

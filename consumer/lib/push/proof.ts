@@ -34,7 +34,7 @@ function part(text: string): Record<string, unknown> | null {
 	}
 }
 
-// ——— Keys ———
+// ── Keys ──
 
 const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 
@@ -135,7 +135,7 @@ export async function signingKey(
 	return methodKey(method);
 }
 
-// ——— Tokens ———
+// ── Tokens ──
 
 export type ProofOptions = {
 	audience: string;

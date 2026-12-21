@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { hidden } from '#lib/blocks/hidden.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { complete, suggestMembers, typingAt, type Mentionable } from './mentions.ts';
@@ -81,12 +82,17 @@
 	const partial = $derived(focused ? typingAt(value, caret, summons) : null);
 	/** A link to a place being typed after #, where no mention is. */
 	const placing = $derived(focused && !partial ? placingAt(value, caret) : null);
+	// Nobody hidden from the member is offered: a block either way, or a mute they chose to hide.
 	const options = $derived<Mentionable[]>(
 		partial
-			? suggestMembers(people.all, partial.query, {
-					first: partial.summon ? firstCalled : first,
-					exclude: store.me?.id
-				})
+			? suggestMembers(
+					people.all.filter((person) => !hidden.why(person.did)),
+					partial.query,
+					{
+						first: partial.summon ? firstCalled : first,
+						exclude: store.me?.id
+					}
+				)
 			: []
 	);
 	const places = $derived<Linkable[]>(

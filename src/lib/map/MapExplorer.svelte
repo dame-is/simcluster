@@ -211,6 +211,7 @@
 	import { panels } from '#lib/ui/panel.svelte.ts';
 	import { panelPicked, panelToggled, type PanelWhy } from '#lib/map/phonePanel.ts';
 	import './map.css';
+	import { keys } from '#lib/keys/keys.svelte.ts';
 
 	type Props = {
 		sample: GraphSample;
@@ -1035,6 +1036,9 @@
 			(e.shiftKey ? last : first).focus();
 		}
 	};
+
+	// The map's keys are its own while it is open: the site's shortcuts leave them alone (src/lib/keys).
+	$effect(() => keys.claim('map'));
 
 	const onkeydown = (e: KeyboardEvent) => {
 		// A dialog over the map (About) has the keyboard to itself.

@@ -159,15 +159,24 @@
 		gap: 8px;
 	}
 
-	/* On a phone it is as wide as the dock, just above it. */
+	/*
+	 * On a phone it is as wide as the dock, just above it. With the dock
+	 * folded into the mark, it comes down beside the mark, its foot level
+	 * with the mark's, as the other notes over the dock do (src/app.css,
+	 * --dock-drop).
+	 */
 	@media (max-width: 760px) {
 		.hint {
-			right: var(--dock-gap);
-			bottom: calc(var(--dock-space) + 8px);
-			left: var(--dock-gap);
+			right: calc(var(--dock-gap) + var(--dock-aside-right));
+			bottom: calc(var(--dock-space) + 8px * (1 - var(--dock-folded)) - var(--dock-drop));
+			left: calc(var(--dock-gap) + var(--dock-aside-left));
 			width: auto;
-			max-height: calc(100dvh - var(--dock-space) - var(--inset-top) - 16px);
+			max-height: calc(100dvh - var(--dock-space) + var(--dock-drop) - var(--inset-top) - 16px);
 			border-radius: var(--radius-dock);
+			transition:
+				bottom var(--dock-move),
+				left var(--dock-step),
+				right var(--dock-step);
 		}
 	}
 </style>

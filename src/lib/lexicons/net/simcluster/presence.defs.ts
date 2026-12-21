@@ -19,6 +19,7 @@ type Main = {
 		| 'feed'
 		| 'listening'
 		| 'forum'
+		| 'redthat'
 		| 'polls'
 		| 'map'
 		| 'lab'
@@ -27,6 +28,7 @@ type Main = {
 		| 'directory'
 		| 'whiteboard'
 		| 'rainshare'
+		| 'forge'
 		| 'landmarks'
 		| l.UnknownString;
 
@@ -52,6 +54,7 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 				'feed',
 				'listening',
 				'forum',
+				'redthat',
 				'polls',
 				'map',
 				'lab',
@@ -60,6 +63,7 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 				'directory',
 				'whiteboard',
 				'rainshare',
+				'forge',
 				'landmarks'
 			];
 		}>({ maxLength: 64 }),

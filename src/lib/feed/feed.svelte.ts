@@ -15,11 +15,14 @@ import {
  * The Feed room's state: the cluster's accounts (the Directory's list), the
  * timeline Jetstream fills, and what the room has chosen to show of it.
  *
- * Opening the room starts a live slice an hour back. Once every lane has
- * caught up the timeline is shown; after that, new posts wait above it
- * ("3 new posts") unless the page is at the top, so nothing moves under a
- * reader. Scrolling to the end asks for the two hours before what is there,
- * until Jetstream's history runs out, about a day and a half back.
+ * Opening the room starts a live slice half an hour back. Once every lane
+ * has caught up the timeline is shown; after that, new posts wait above it
+ * ("3 new posts"), so nothing moves under a reader. At the top of the page
+ * a few can come straight in (FeedList.svelte), but not those the replay
+ * brought late: a lane can fall quiet for many seconds in the middle of
+ * replaying, and so be taken as caught up when it isn't (jetstream.ts).
+ * Scrolling to the end asks for the two hours before what is there, until
+ * Jetstream's history runs out, about a day and a half back.
  *
  * It lives for the visit: going to another room and back keeps what was
  * read. While the room is closed or the tab hidden the sockets close after
@@ -29,12 +32,23 @@ import {
 /** The record types the Feed reads. */
 const COLLECTIONS = [POST, REPOST];
 
-/** How far back the room starts. */
-const FIRST_MS = 60 * 60_000;
+/**
+ * How far back the room starts. Jetstream replays the last few minutes at
+ * once and slows the further back it is asked to go: in December 2026 half
+ * an hour took 3 to 5 seconds and an hour 10 to 25. The rest comes in below,
+ * as the reader scrolls (`loadEarlier`).
+ */
+const FIRST_MS = 30 * 60_000;
 /** How much more each "earlier" asks for. */
 const STEP_MS = 2 * 60 * 60_000;
 /** How long the sockets stay open with the room shut or the tab hidden. */
 const LINGER_MS = 60_000;
+/**
+ * How long Jetstream may take to bring a post and it still count as news.
+ * Anything made longer than this before the list last took in what was
+ * waiting, and only turning up now, was held up in the replay.
+ */
+const SLACK_MS = 30_000;
 
 export type Status = 'off' | 'catching-up' | 'live' | 'trouble';
 
@@ -76,8 +90,10 @@ class Feed {
 	#members = new Map<string, Member>();
 	#linger: ReturnType<typeof setTimeout> | undefined;
 	#open = 0;
-	#visible = true;
+	#visible = $state(true);
 	#bump = 0;
+	/** When the list last took in what was waiting, by the clock here. */
+	#tookAt = 0;
 
 	/** The accounts reading is wanted for, as the filter has it. */
 	wants = (did: string): boolean => {
@@ -118,6 +134,18 @@ class Feed {
 	readonly fresh = $derived(
 		this.all.filter((item) => !this.#placed.has(item.uri) && item.at > this.cut)
 	);
+
+	/**
+	 * Whether anything waiting was made well before the list last took posts
+	 * in: the replay brought it late. Then what is waiting stays with the
+	 * button, even at the top, rather than pouring in above the reader.
+	 */
+	readonly late = $derived(this.fresh.some((item) => item.at < this.#tookAt - SLACK_MS));
+
+	/** Whether the tab is in sight. */
+	get visible() {
+		return this.#visible;
+	}
 
 	/** Who has posted most in what the timeline covers, as the filter has it. */
 	readonly busiest = $derived.by(() => {
@@ -187,6 +215,7 @@ class Feed {
 
 	/** Show the posts that are waiting, each where it now belongs. */
 	showFresh() {
+		this.#tookAt = Date.now();
 		this.#placed.clear();
 		this.cut = Math.max(this.cut, this.all[0]?.at ?? 0);
 		this.#version++;
@@ -274,8 +303,6 @@ class Feed {
 		this.#bump = requestAnimationFrame(() => {
 			this.#bump = 0;
 			this.#version++;
-			// At the top of the page, new posts come straight in, above what is shown.
-			if (this.status === 'live' && this.atTop && this.#visible) this.showFresh();
 		});
 	}
 

@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import { cleanPath, hrefOf, titleOf, whereOf, type Where } from './where.ts';
+
+const at = (search: string) => whereOf(new URLSearchParams(search));
+
+describe('whereOf', () => {
+	it('opens on the front with nothing asked', () => {
+		expect(at('')).toEqual({ view: 'front' });
+		expect(at('?tree=')).toEqual({ view: 'front' });
+	});
+
+	it('reads a folder and a file', () => {
+		expect(at('?tree=src/lib')).toEqual({ view: 'tree', path: 'src/lib' });
+		expect(at('?blob=src/lib/rooms.ts')).toEqual({ view: 'blob', path: 'src/lib/rooms.ts' });
+	});
+
+	it('keeps a path inside the repository', () => {
+		expect(at('?blob=../../etc/passwd')).toEqual({ view: 'blob', path: 'etc/passwd' });
+		expect(at('?tree=/src//lib/./')).toEqual({ view: 'tree', path: 'src/lib' });
+		expect(cleanPath('..')).toBe('');
+	});
+
+	it('reads every change, the issues and one issue', () => {
+		expect(at('?commits')).toEqual({ view: 'commits' });
+		expect(at('?issues')).toEqual({ view: 'issues', state: 'open' });
+		expect(at('?issues&state=closed')).toEqual({ view: 'issues', state: 'closed' });
+		expect(at('?issue=3mabc2xyz')).toEqual({ view: 'issue', key: '3mabc2xyz' });
+	});
+
+	it('leaves out an issue key that is not one', () => {
+		expect(at('?issue=<script>')).toEqual({ view: 'front' });
+	});
+
+	it('reads the form for a new issue, a problem unless it says an idea', () => {
+		expect(at('?new')).toEqual({ view: 'new', kind: 'problem', about: null, from: null });
+		expect(at('?new=idea&from=/chat')).toEqual({
+			view: 'new',
+			kind: 'idea',
+			about: null,
+			from: '/chat'
+		});
+		expect(at('?new=problem&about=src/lib/rooms.ts')).toMatchObject({ about: 'src/lib/rooms.ts' });
+	});
+
+	it('takes only a page on this site as where it came from', () => {
+		expect(at('?new&from=https://example.com')).toMatchObject({ from: null });
+		expect(at('?new&from=//example.com')).toMatchObject({ from: null });
+		expect(at('?new&from=javascript:alert(1)')).toMatchObject({ from: null });
+	});
+});
+
+describe('hrefOf', () => {
+	const places: Where[] = [
+		{ view: 'front' },
+		{ view: 'tree', path: 'src/lib' },
+		{ view: 'blob', path: 'src/routes/+page.svelte' },
+		{ view: 'commits' },
+		{ view: 'issues', state: 'open' },
+		{ view: 'issues', state: 'closed' },
+		{ view: 'issue', key: '3mabc2xyz' },
+		{ view: 'new', kind: 'idea', about: 'README.md', from: '/chat' }
+	];
+
+	it('goes back to the same place', () => {
+		for (const place of places) {
+			const href = hrefOf(place);
+			expect(href.startsWith('/forge')).toBe(true);
+			expect(whereOf(new URL(href, 'https://x.test').searchParams), href).toEqual(place);
+		}
+	});
+
+	it('reads as the path does', () => {
+		expect(hrefOf({ view: 'tree', path: 'src/lib' })).toBe('/forge?tree=src/lib');
+		expect(hrefOf({ view: 'blob', path: 'a b/c.ts' })).toBe('/forge?blob=a%20b/c.ts');
+	});
+});
+
+describe('titleOf', () => {
+	it('names a file by its name, and the form by what it is for', () => {
+		expect(titleOf({ view: 'blob', path: 'src/lib/rooms.ts' })).toBe('rooms.ts');
+		expect(titleOf({ view: 'new', kind: 'idea', about: null, from: null })).toBe(
+			'Suggest something'
+		);
+	});
+});

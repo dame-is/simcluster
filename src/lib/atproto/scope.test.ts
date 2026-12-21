@@ -7,7 +7,10 @@ import {
 	ANNOUNCEMENT,
 	DECLARATION,
 	DECLARE_SCOPES,
+	FILE_SCOPES,
 	FOLLOW_SCOPES,
+	MUTE_METHODS,
+	MUTE_SCOPES,
 	NOTIFY_METHOD,
 	NOTIFY_SCOPES,
 	OPTOUT,
@@ -16,19 +19,23 @@ import {
 	PUSH_SCOPES,
 	REACT_SCOPES,
 	SCOPE,
-	SCOPES
+	SCOPES,
+	TANGLED_ATTESTATION,
+	TANGLED_WRITE
 } from './config.ts';
 import {
 	asksFor,
 	grants,
 	grantsAnnouncing,
 	grantsDeclaring,
+	grantsFiling,
 	grantsFollowing,
 	grantsNotifying,
 	grantsOptingOut,
 	grantsPosting,
 	grantsPushing,
 	grantsReacting,
+	grantsReadingMutes,
 	grantsRpc
 } from './scope.ts';
 
@@ -160,6 +167,40 @@ describe('the permissions asked for when wanted', () => {
 	});
 });
 
+describe('the permission to see whom someone mutes', () => {
+	const aud = encodeURIComponent('did:web:api.bsky.app#bsky_appview');
+
+	it('is two reads at Bluesky’s AppView, about the person alone, and nothing that writes', () => {
+		expect(MUTE_SCOPES).toEqual([
+			`rpc:app.bsky.graph.getMutes?aud=${aud}`,
+			`rpc:app.bsky.graph.getListMutes?aud=${aud}`
+		]);
+		expect(MUTE_SCOPES.join(' ')).not.toMatch(/repo:|blob:|getProfile|getRelationships/);
+	});
+
+	it('is in the client metadata, and never in signing in', () => {
+		const all = ALL_SCOPE.split(' ');
+		for (const scope of MUTE_SCOPES) expect(all).toContain(scope);
+		for (const nsid of Object.values(MUTE_METHODS)) {
+			expect(SCOPE).not.toContain(nsid);
+			expect(POST_SCOPE).not.toContain(nsid);
+			expect(FOLLOW_SCOPES.join(' ')).not.toContain(nsid);
+		}
+	});
+
+	it('is yes for what asking for it asks for, and no otherwise', () => {
+		expect(grantsReadingMutes([SCOPE, ...MUTE_SCOPES].join(' '))).toBe(true);
+		expect(grantsReadingMutes([SCOPE, ...FOLLOW_SCOPES, ...REACT_SCOPES].join(' '))).toBe(false);
+		// Both are needed: whom they mute, and which lists.
+		expect(grantsReadingMutes([SCOPE, MUTE_SCOPES[0]].join(' '))).toBe(false);
+		expect(grantsReadingMutes([SCOPE, MUTE_SCOPES[1]].join(' '))).toBe(false);
+		expect(grantsReadingMutes(`rpc:${MUTE_METHODS.accounts}?aud=did:web:elsewhere.example`)).toBe(
+			false
+		);
+		expect(grantsReadingMutes('transition:generic')).toBe(true);
+	});
+});
+
 describe('the Crossings opt-out permission', () => {
 	it('is yes for what opting out asks for, and no without it', () => {
 		expect(grantsOptingOut([SCOPE, ...OPTOUT_SCOPES].join(' '))).toBe(true);
@@ -196,6 +237,36 @@ describe('the push permission', () => {
 		// Both proofs: tying a device and relaying from the rooms.
 		expect(grantsPushing(`atproto ${PUSH_SCOPES[0]}`)).toBe(false);
 		expect(PUSH_SCOPES).toHaveLength(2);
+	});
+});
+
+describe('the permission to file an issue on Tangled', () => {
+	const REPO = 'did:plc:6gj2qshlv56npwpdjeeg5d7k';
+
+	it('is yes for what filing asks for, for the site’s repository or any', () => {
+		expect(grantsFiling([SCOPE, ...FILE_SCOPES].join(' '), REPO)).toBe(true);
+		expect(grantsFiling([SCOPE, ...FILE_SCOPES].join(' '))).toBe(true);
+	});
+
+	it('is no without either half', () => {
+		expect(grantsFiling(SCOPE, REPO)).toBe(false);
+		expect(grantsFiling(`atproto rpc:${TANGLED_WRITE}?aud=*`, REPO)).toBe(false);
+		expect(grantsFiling(`atproto repo:${TANGLED_ATTESTATION}?action=create`, REPO)).toBe(false);
+		// A token for some other method is not one for making a record.
+		expect(
+			grantsFiling(
+				`atproto rpc:com.atproto.repo.deleteRecord?aud=* repo:${TANGLED_ATTESTATION}`,
+				REPO
+			)
+		).toBe(false);
+	});
+
+	it('is in the client metadata, and never in signing in', () => {
+		const all = ALL_SCOPE.split(' ');
+		for (const scope of FILE_SCOPES) expect(all).toContain(scope);
+		expect(SCOPE).not.toContain(TANGLED_WRITE);
+		expect(POST_SCOPE).not.toContain(TANGLED_WRITE);
+		expect(SCOPE).not.toContain(TANGLED_ATTESTATION);
 	});
 });
 

@@ -24,6 +24,7 @@ function db(over: Partial<Db> = {}): Db {
 		experiments: [],
 		scores: [],
 		answers: [],
+		answerReplies: [],
 		questions: [],
 		polls: [],
 		comments: [],
@@ -39,19 +40,46 @@ describe('who a write in the rooms tells', () => {
 		const line: Written = {
 			kind: 'message',
 			id: `${ADA}/3lbcdefghij2a`,
-			text: 'hey @@bo.bsky.social and @cy.example.org, and me @ada.example.com'
+			text: 'hey @@bo.bsky.social and @cy.example.org, and me @ada.example.com',
+			channel: 'chat',
+			parent: null
 		};
+		const path = '/chat#line-did_plc_ada~3lbcdefghij2a';
 		expect(relayItems(line, db(), members, ADA)).toEqual([
-			{ ref: line.id, to: BO, why: 'call', room: 'chat', path: '/chat' },
-			{ ref: line.id, to: CY, why: 'mention', room: 'chat', path: '/chat' }
+			{ ref: line.id, to: BO, why: 'call', room: 'chat', path },
+			{ ref: line.id, to: CY, why: 'mention', room: 'chat', path }
 		]);
+	});
+
+	it('opens a line on itself in its own channel, and tells whose line it answers', () => {
+		const line: Written = {
+			kind: 'message',
+			id: `${ADA}/3lbcdefghij2b`,
+			text: 'yes, and @cy.example.org too',
+			channel: 'forum',
+			parent: `${BO}/3lbcdefghij2a`
+		};
+		const path = '/chat?channel=forum#line-did_plc_ada~3lbcdefghij2b';
+		expect(relayItems(line, db(), members, ADA)).toEqual([
+			{ ref: line.id, to: CY, why: 'mention', room: 'chat', path },
+			{ ref: line.id, to: BO, why: 'reply', room: 'chat', path }
+		]);
+		// A mention comes first, and nobody is told twice; answering yourself tells nobody.
+		const both: Written = { ...line, text: 'right, @bo.bsky.social?' };
+		expect(relayItems(both, db(), members, ADA).map((i) => [i.to, i.why])).toEqual([
+			[BO, 'mention']
+		]);
+		const own: Written = { ...line, text: 'and another thing', parent: `${ADA}/3lbcdefghij29` };
+		expect(relayItems(own, db(), members, ADA)).toEqual([]);
 	});
 
 	it('tells nobody about a handle that isn’t a member’s, or an email address', () => {
 		const line: Written = {
 			kind: 'message',
 			id: `${ADA}/3lbcdefghij2a`,
-			text: 'write to me@bo.bsky.social or @stranger.example.net'
+			text: 'write to me@bo.bsky.social or @stranger.example.net',
+			channel: 'chat',
+			parent: null
 		};
 		expect(relayItems(line, db(), members, ADA)).toEqual([]);
 	});
@@ -124,16 +152,36 @@ describe('who a write in the rooms tells', () => {
 		]);
 	});
 
-	it('agrees with the bell about a mention: each person told is told the same there', () => {
-		const text = 'ping @bo.bsky.social, (@@cy.example.org) and @ada.example.com.';
-		const line: Written = { kind: 'message', id: `${ADA}/3lbcdefghij2a`, text };
-		const told = relayItems(line, db(), members, ADA).map((i) => i.to);
-		const rooms = db({ messages: [{ id: line.id, by: by(ADA), text, at: now - 1000 }] });
-		for (const m of members.filter((m) => m.handle && m.did !== ADA)) {
-			const bell = groupNotes(rooms, m.did, { now, handle: m.handle }).filter(
-				(n) => n.room === 'chat'
-			);
-			expect(told.includes(m.did), m.did).toBe(bell.length > 0);
+	it('agrees with the bell about a line: each person told is told the same there', () => {
+		const lines: Written[] = [
+			{
+				kind: 'message',
+				id: `${ADA}/3lbcdefghij2a`,
+				text: 'ping @bo.bsky.social, (@@cy.example.org) and @ada.example.com.',
+				channel: 'chat',
+				parent: null
+			},
+			{
+				kind: 'message',
+				id: `${ADA}/3lbcdefghij2b`,
+				text: 'that was a good one',
+				channel: 'forum',
+				parent: `${CY}/3lbcdefghij29`
+			}
+		];
+		for (const line of lines) {
+			if (line.kind !== 'message') continue;
+			const told = relayItems(line, db(), members, ADA);
+			const message = { ...line, by: by(ADA), at: now - 1000, parent: line.parent ?? undefined };
+			const rooms = db({ messages: [message] });
+			for (const m of members.filter((m) => m.handle && m.did !== ADA)) {
+				const bell = groupNotes(rooms, m.did, { now, handle: m.handle }).filter(
+					(n) => n.room === line.channel
+				);
+				const item = told.find((i) => i.to === m.did);
+				expect(item !== undefined, `${line.id} ${m.did}`).toBe(bell.length > 0);
+				if (item) expect(item.path).toBe(bell[0].href);
+			}
 		}
 	});
 });

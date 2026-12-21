@@ -3,11 +3,14 @@
 	import { onMount, untrack } from 'svelte';
 	import { goto, onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
+	import { countVisits } from '#lib/analytics.ts';
 	import favicon from '#lib/assets/favicon.svg';
+	import { access, gate } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { wantFaces } from '#lib/atproto/faces.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { moderation } from '#lib/atproto/moderation.svelte.ts';
+	import { hidden } from '#lib/blocks/hidden.svelte.ts';
 	import { declaration } from '#lib/clients/declaration.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import LinkPicker from '#lib/clients/LinkPicker.svelte';
@@ -15,21 +18,30 @@
 	import MinimapCorner from '#lib/floor/MinimapCorner.svelte';
 	import { homeScreen } from '#lib/install/install.svelte.ts';
 	import InstallHint from '#lib/install/InstallHint.svelte';
+	import KeyHost from '#lib/keys/KeyHost.svelte';
 	import MiniPlayer from '#lib/listening/MiniPlayer.svelte';
 	import ModNote from '#lib/moderation/ModNote.svelte';
 	import ReportDialog from '#lib/moderation/ReportDialog.svelte';
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { rainshare } from '#lib/rainshare/rainshare.svelte.ts';
+	import { redthat } from '#lib/redthat/redthat.svelte.ts';
 	import { looked } from '#lib/news/looked.svelte.ts';
 	import { lookedUpTo } from '#lib/news/news.ts';
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
 	import { push } from '#lib/push/push.svelte.ts';
 	import { roomForPath } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
+	import ChannelPanel from '#lib/talk/ChannelPanel.svelte';
+	import { talk } from '#lib/talk/channels.svelte.ts';
 	import ReactionPicker from '#lib/talk/ReactionPicker.svelte';
 	import Summons from '#lib/talk/Summons.svelte';
+	import { guide } from '#lib/tour/guide.svelte.ts';
+	import { doneIn } from '#lib/tour/steps.ts';
+	import TourNote from '#lib/tour/TourNote.svelte';
+	import { tour } from '#lib/tour/tour.svelte.ts';
 	import Arrival from '#lib/ui/Arrival.svelte';
+	import { dismissOnly } from '#lib/ui/dismiss.ts';
 	import Header from '#lib/ui/Header.svelte';
 	import { dismissSplash } from '#lib/ui/splash.ts';
 	import { trail } from '#lib/ui/trail.svelte.ts';
@@ -75,6 +87,12 @@
 		});
 	});
 
+	// Count this page and the ones after it, where the site was built on Vercel (src/lib/analytics.ts).
+	onMount(countVisits);
+
+	// A tap that puts away whatever is open over the page goes no further than that.
+	onMount(dismissOnly);
+
 	// Going from one page to another is shown as a move, where the browser can draw one.
 	onNavigate(travel);
 
@@ -118,6 +136,8 @@
 
 	// A member gets the rooms; for anyone else they stay shut. Before each time
 	// the rooms say where this tab is, they check that the member still lets them.
+	// Whoever is hidden from the member, by a block either way or a mute, shows
+	// as a stub where they wrote, and not at all among who is around (src/lib/blocks).
 	$effect(() => {
 		const session = account.session;
 		const member = group.isMember;
@@ -126,25 +146,44 @@
 				void store.connect(session, member, {
 					mayShow: () => settings.mayShow(),
 					// Whoever a kept line, thread or reply mentions or answers can be sent a push.
-					written: (written) => void push.relayWrite(written, store.db)
+					written: (written) => void push.relayWrite(written, store.db),
+					sight: (did) => hidden.sight(did)
 				})
 		);
 	});
 
-	// The Rainshare board, opened in its room, is shut again on signing out.
+	// For a member, the blocks either way between them and everyone who has
+	// written in the rooms (and in the redthat community, once it's open) are
+	// read, and whom they mute, if they want people they mute hidden and have
+	// let the site see that (src/lib/blocks).
+	$effect(() => {
+		const session = group.isMember ? account.session : null;
+		const rooms = store.shared?.writers ?? [];
+		const community = redthat.space?.writers ?? [];
+		const writers = community.length ? [...new Set([...rooms, ...community])] : rooms;
+		const mutes = settings.mutes === 'hide' && account.readingMutes !== 'no';
+		untrack(() => hidden.keep(session, writers, mutes));
+	});
+
+	// The Rainshare board and the redthat community, opened in their rooms, are shut again on signing out.
 	$effect(() => {
 		const session = account.session;
 		const member = group.isMember;
-		untrack(() => rainshare.keep(session, member));
+		untrack(() => {
+			rainshare.keep(session, member);
+			redthat.keep(session, member);
+		});
 	});
 
-	// The shared rooms hear where this tab is, and look for news more often in the chat and at the whiteboard.
+	// The shared rooms hear where this tab is, and look for news more often wherever a channel
+	// is on the screen (the chat room, or the chat over a room) and at the whiteboard.
 	$effect(() => {
 		const shared = store.shared;
 		const place = presence.place;
+		const talking = talk.viewing !== null;
 		untrack(() => {
 			shared?.go(place);
-			shared?.quicken(place === 'chat' || place === 'whiteboard');
+			shared?.quicken(talking || place === 'chat' || place === 'whiteboard');
 		});
 	});
 
@@ -164,6 +203,44 @@
 		const shown = settings.known ? !settings.hidden : null;
 		untrack(() => {
 			if (shown !== null) shared?.show(shown);
+		});
+	});
+
+	// The tour (src/lib/tour/): a room whose page has opened for a member has
+	// been gone into. Before the room is marked looked at below, so a room gone
+	// into for the first time is still news to the tour; one looked in before
+	// there was a tour is ticked off without a word.
+	$effect(() => {
+		const room = roomForPath(page.url.pathname);
+		const did = account.did;
+		if (!room || !did || access().kind !== 'member' || gate(room).kind !== 'open') return;
+		untrack(() => tour.visit(room.id, did, guide.seen.has(room.id)));
+	});
+
+	// And what the rooms show the member has done is ticked off: without a word
+	// the first time they have been read through, since that was done before.
+	let doneFor: string | null = null;
+	$effect(() => {
+		const me = store.me?.id;
+		const db = store.db;
+		if (!me || !store.settled) return;
+		untrack(() => {
+			const quietly = doneFor !== me;
+			doneFor = me;
+			for (const task of doneIn(db, me)) tour.done(task, me, quietly);
+		});
+	});
+
+	// So is setting a status, which is kept in the member's settings.
+	let statusFor: string | null = null;
+	$effect(() => {
+		const did = account.did;
+		const set = settings.status !== null;
+		if (!did || settings.sync === 'reading' || access().kind !== 'member') return;
+		untrack(() => {
+			const quietly = statusFor !== did;
+			statusFor = did;
+			if (set) tour.done('status', did, quietly);
 		});
 	});
 
@@ -193,10 +270,12 @@
 			});
 	});
 
-	// Back from signing in as the group to hide, pin or unpin something in the rooms: it is done once they are open.
+	// Back from signing in as the group to hide, pin or unpin something in the rooms (or hide
+	// something in the redthat community): it is done once they are open.
 	$effect(() => {
 		void account.groupSession;
 		void store.shared?.status;
+		void redthat.space?.status;
 		untrack(() => moderation.finishAsGroup());
 	});
 
@@ -222,6 +301,7 @@
 </svelte:head>
 
 <Header />
+<KeyHost />
 <main id="main" tabindex="-1">
 	{@render children()}
 </main>
@@ -231,10 +311,12 @@
 <MiniPlayer />
 <MinimapCorner />
 <InstallHint />
+<TourNote />
 {#if account.did}
 	<ReportDialog />
 	<ModNote />
 	<ReactionPicker />
+	<ChannelPanel />
 	<Summons />
 {/if}
 

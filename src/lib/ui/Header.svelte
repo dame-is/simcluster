@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
+	import { scrollY } from 'svelte/reactivity/window';
 	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
@@ -10,19 +11,30 @@
 	import { moderation } from '#lib/atproto/moderation.svelte.ts';
 	import { client } from '#lib/clients/client.svelte.ts';
 	import Faces from '#lib/floor/Faces.svelte';
+	import ActiveNow from '#lib/floor/ActiveNow.svelte';
 	import Minimap from '#lib/floor/Minimap.svelte';
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import NoteFilter from '#lib/notifications/NoteFilter.svelte';
 	import NoteList from '#lib/notifications/NoteList.svelte';
+	import { goingTo } from '#lib/keys/actions.ts';
+	import Kbd from '#lib/keys/Kbd.svelte';
+	import { keys } from '#lib/keys/keys.svelte.ts';
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
+	import { reportHref } from '#lib/forge/link.ts';
 	import { ABOUT, HOME_NAME, PAGES } from '#lib/place.ts';
 	import { ROOMS, subColor, subroomsOf } from '#lib/rooms.ts';
 	import PresenceChoice from '#lib/settings/PresenceChoice.svelte';
+	import { TANGLED_URL } from '#lib/site.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
+	import { guide } from '#lib/tour/guide.svelte.ts';
+	import TourBar from '#lib/tour/TourBar.svelte';
+	import TourCard from '#lib/tour/TourCard.svelte';
+	import { tour } from '#lib/tour/tour.svelte.ts';
 	import Appearance from './Appearance.svelte';
 	import { busy } from './busy.svelte.ts';
 	import Disc from './Disc.svelte';
 	import { dock } from './dock.svelte.ts';
+	import { dockFold } from './dockfold.svelte.ts';
 	import { fades } from './fades.ts';
 	import { here } from './here.svelte.ts';
 	import HomeIcon from './HomeIcon.svelte';
@@ -54,7 +66,10 @@
 	 * along the top. Off Home the site's mark stands beside them, and opens
 	 * the overview (Overview.svelte): everything at a glance, and a box to
 	 * type into. On Home the mark is in the middle of the rooms and does the
-	 * same. Ctrl or ⌘ with K opens it from anywhere.
+	 * same. Ctrl or ⌘ with K opens it from anywhere, and the site's other
+	 * keyboard shortcuts are in src/lib/keys/. In a wide window with a
+	 * pointer, the keys for a place are named beside it in the list, and
+	 * the keys for a tool in its title.
 	 *
 	 * Beside them, once this tab has been somewhere else, is the way back:
 	 * the last place before this one, at whatever was open there, as far
@@ -79,10 +94,34 @@
 	 * On a phone the dock also carries the page's own tools, in a strip above
 	 * the way-finding (dock.svelte.ts), so that they are in reach as well.
 	 *
+	 * A phone's dock can be folded into the site's mark instead, where that
+	 * is chosen (dockfold.svelte.ts, on the Settings page and in the
+	 * overview): a thumb that is typing, scrolling or swiping the browser
+	 * away lands on the foot of the screen too. Folded, the dock is the mark
+	 * alone in the bottom corner chosen for it, left or right, waiting while
+	 * anything is waited for as the mark always does, with how many
+	 * notifications are new on its corner. What stands over the foot of the
+	 * page comes down onto its row then (src/app.css, --dock-drop).
+	 * Pressed, the dock comes out of it whole, the page's tools and all, over
+	 * the page and without moving it. It goes back into the mark on the way
+	 * to another page, at a press anywhere but on it, once the page has been
+	 * scrolled a little, and at Escape; not while a sheet it opened is up.
+	 *
+	 * While a member has the tour out (src/lib/tour/), it has a button beside
+	 * the way-finding in a wide window: a bar of the rooms, filling in as they
+	 * are gone into, which opens the tour's card. A phone has no room for it
+	 * in the dock, so there the card heads the list of places, the rooms in
+	 * the list are ticked off as they are gone into, and where you are wears
+	 * a dot until the tour has been seen once. It opens of itself once the
+	 * welcome is over, and, in a wide window, the first time a member who
+	 * joined before there was a tour comes to Home.
+	 *
 	 * A phone has no corner to spare for the minimap (src/lib/floor/), so for
 	 * a member the list of places starts with it there: the rooms drawn
 	 * small with everyone in them, and everyone else as discs under it. A
 	 * room or a disc goes straight there, as anything else in the list does.
+	 * Under them, how many in the cluster are active on Bluesky now, and the
+	 * way to the Map (src/lib/floor/ActiveNow.svelte).
 	 *
 	 * Your own disc opens who you are, and first in it is your profile: your
 	 * page in the Directory, or, when you are not in the list it reads, your
@@ -150,20 +189,68 @@
 	let who = $state<HTMLElement>();
 	let look = $state<HTMLElement>();
 	let notes = $state<HTMLElement>();
+	let tourPop = $state<HTMLElement>();
 	let placeButton = $state<HTMLElement>();
+	let tourButton = $state<HTMLElement>();
 
-	// The list of places opens under the button that asked for it.
+	// The list of places opens under the button that asked for it, and so does the tour.
 	function anchor() {
 		const left = placeButton?.getBoundingClientRect().left;
 		if (left !== undefined) go?.style.setProperty('--x', `${Math.round(left)}px`);
 	}
+	function anchorTour() {
+		const left = (tourButton ?? placeButton)?.getBoundingClientRect().left;
+		if (left !== undefined) tourPop?.style.setProperty('--x', `${Math.round(left)}px`);
+	}
 
 	const shut = () => {
-		for (const pop of [go, who, look, notes]) if (pop?.matches(':popover-open')) pop.hidePopover();
+		for (const pop of [go, who, look, notes, tourPop])
+			if (pop?.matches(':popover-open')) pop.hidePopover();
 	};
+
+	/** The tour is open: in a wide window its own card, on a phone the list of places it heads. */
+	function openTour() {
+		const pop = display.phone ? go : tourPop;
+		if (!pop || pop.matches(':popover-open')) return;
+		shut();
+		if (!display.phone) anchorTour();
+		pop.showPopover();
+	}
+
+	/** Seeing the tour once is enough for it to stop calling to be seen. */
+	function tourToggled(event: ToggleEvent) {
+		tour.open = event.newState === 'open' && guide.on;
+		if (tour.open) tour.greet();
+	}
+
+	// Asked to open, once the welcome is over or by its note: as soon as it is out.
+	$effect(() => {
+		if (!tour.asked || !guide.on) return;
+		untrack(() => {
+			tour.asked = false;
+			// After whatever asked has gone: the welcome's doors, a press on the note.
+			setTimeout(openTour, 0);
+		});
+	});
+
+	/**
+	 * A member who has never seen the tour, on Home in a wide window, is shown
+	 * it once, as a visitor is shown the box for signing in: it hangs from its
+	 * button and goes with the first press anywhere else. Not while anything
+	 * else is open, such as the welcome, which opens it itself when it is over.
+	 */
+	$effect(() => {
+		if (!guide.on || guide.greeted || display.phone || place.up || !tourButton) return;
+		untrack(() => {
+			if (overview.open || document.querySelector('dialog:modal, [popover]:popover-open')) return;
+			openTour();
+		});
+	});
 	// Going somewhere puts away whatever was open. Arriving at the site is not going somewhere: nothing is open yet.
-	afterNavigate(({ type }) => {
+	// Going to another page folds the dock back into the mark, where it folds; moving about on one page does not.
+	afterNavigate(({ type, from, to }) => {
 		if (type !== 'enter') shut();
+		if (from?.url.pathname !== to?.url.pathname) foldAway();
 	});
 
 	// Back from allowing posting at their server: the composer opens again, with the draft.
@@ -225,33 +312,99 @@
 	}
 
 	/**
-	 * ⌘ where the keyboard has a ⌘, Ctrl where it does not. With K, the
-	 * overview, from anywhere; with J, back to the last place. Where there is
-	 * nowhere to go back to, J is left to the browser.
+	 * The dock folded into the mark, where that is chosen (dockfold.svelte.ts).
+	 * A phone's only: a wide window has no dock. `folded` is whether the mark
+	 * alone is showing.
 	 */
-	const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
-	function keys(event: KeyboardEvent) {
-		const key = event.key.toLowerCase();
-		if ((key !== 'k' && key !== 'j') || event.altKey || event.shiftKey) return;
-		if (mac ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) return;
-		// Not over a box that is already open: a post half written, say.
-		if (document.querySelector('dialog:modal:not(.overview)')) return;
-		if (key === 'j' && !trail.any) return;
-		event.preventDefault();
-		shut();
-		if (key === 'k') {
-			overview.toggle();
-		} else {
-			overview.hide();
-			trail.jump();
-		}
+	const folding = $derived(display.phone && dockFold.mode === 'folded');
+	const folded = $derived(folding && !dockFold.out);
+	let dockBox = $state<HTMLElement>();
+	let markAlone = $state<HTMLElement>();
+
+	/** Out of the mark. A focus on the mark goes to where you are, so it is not lost as the mark goes. */
+	function unfold() {
+		const focused = document.activeElement === markAlone;
+		dockFold.out = true;
+		if (focused) void tick().then(() => placeButton?.focus({ preventScroll: true }));
 	}
+
+	/** Back into the mark, and a focus on the dock goes back to the mark with it. */
+	function foldAway() {
+		if (!dockFold.out) return;
+		const focused = !!dockBox?.contains(document.activeElement);
+		dockFold.out = false;
+		if (focused) void tick().then(() => markAlone?.focus({ preventScroll: true }));
+	}
+
+	/** Something the dock opened, over the page: a sheet, the composer, the overview. */
+	const OVER = ':is([popover=""], [popover="auto"]):popover-open, dialog:modal';
+	/** A box to type in, among the page's tools on the dock. */
+	const FIELD = 'input, textarea, select, [contenteditable]';
+	/** How far the page scrolls under the dock before it folds again, in pixels. */
+	const SCROLL_AWAY = 48;
+
+	/*
+	 * Out of the mark, the dock is there for a moment. It goes back at a
+	 * press anywhere but on it, once the page has scrolled a little either
+	 * way, and at Escape. Not while something it opened is over the page,
+	 * which a press outside puts away first, and not on scrolling while
+	 * something is being typed in the page's tools on it, since bringing the
+	 * keyboard up can scroll the page by itself.
+	 */
+	$effect(() => {
+		if (!folding || !dockFold.out) return;
+		const from = window.scrollY;
+		const over = () => document.querySelector(OVER) !== null;
+		const typing = () => {
+			const focus = document.activeElement;
+			return !!focus && !!dockBox?.contains(focus) && focus.matches(FIELD);
+		};
+		const down = (event: PointerEvent) => {
+			const at = event.target as Node;
+			if (dockBox?.contains(at) || markAlone?.contains(at) || over()) return;
+			foldAway();
+		};
+		const scrolled = () => {
+			if (Math.abs(window.scrollY - from) > SCROLL_AWAY && !typing() && !over()) foldAway();
+		};
+		// Before a sheet hears it, so that an Escape that puts a sheet away does only that.
+		const key = (event: KeyboardEvent) => {
+			if (event.key === 'Escape' && !over()) foldAway();
+		};
+		window.addEventListener('pointerdown', down, true);
+		window.addEventListener('scroll', scrolled, { passive: true });
+		window.addEventListener('keydown', key, true);
+		return () => {
+			window.removeEventListener('pointerdown', down, true);
+			window.removeEventListener('scroll', scrolled);
+			window.removeEventListener('keydown', key, true);
+		};
+	});
+
+	/*
+	 * A dialog gives focus back to what opened it as it closes. When that was
+	 * in the dock, and the dock folded while the dialog was open (the
+	 * overview can fold it, or change its corner), it is out of reach, and
+	 * focus is left in the closed dialog, or on nothing: the mark takes it.
+	 * Only then: a dock that folds with no dialog open leaves focus be.
+	 */
+	$effect(() => {
+		if (!folded || !document.querySelector('dialog:modal')) return;
+		const closed = (event: Event) => {
+			const focus = document.activeElement;
+			const left = !focus || focus === document.body;
+			if (left || (event.target as Node).contains(focus)) markAlone?.focus({ preventScroll: true });
+		};
+		document.addEventListener('close', closed, { capture: true, once: true });
+		return () => document.removeEventListener('close', closed, true);
+	});
+
+	/** Where a place in the list of places has keys that go there, they are named beside it. */
+	const goKeys = (path: string) => goingTo(path)?.id;
 
 	/** The two arrows on the way back: one going, one coming back. */
 	const SWAP = 'M2.75 5.5h9.5M9.75 3l2.5 2.5-2.5 2.5M13.25 10.5h-9.5M6.25 8l-2.5 2.5 2.5 2.5';
 </script>
-
-<svelte:window onkeydown={keys} />
 
 <a class="skip" href="#main">Skip to the page</a>
 
@@ -259,9 +412,51 @@
   A page runs on under the tools: under the dock on a phone, under the two
   corners in a wide window. This keeps its lines from showing round them.
 -->
-<div class="fade" data-home={place.up ? undefined : ''} aria-hidden="true"></div>
+<div
+	class="fade"
+	data-home={place.up ? undefined : ''}
+	data-moved={(scrollY.current ?? 0) > 0 ? '' : undefined}
+	data-folded={folded || undefined}
+	aria-hidden="true"
+></div>
 
-<div class="dock">
+<!--
+  The dock folded into the mark, on a phone where that is chosen: pressed,
+  the dock comes out of it. The bell is folded away with the rest, so how
+  many notifications are new is on the mark's corner instead, and so is the
+  tour's dot until the tour has been seen.
+-->
+{#if folding}
+	<button
+		class="mark-alone"
+		type="button"
+		data-side={dockFold.side}
+		bind:this={markAlone}
+		inert={!folded}
+		aria-expanded="false"
+		aria-controls="site-dock"
+		onclick={unfold}
+	>
+		<Logo waiting={busy.any || navigating.to !== null} />
+		<span class="sr-only">
+			simcluster: the site's tools{fresh ? `, ${fresh} new notifications` : ''}
+		</span>
+		{#if fresh}
+			<span class="count mono" aria-hidden="true">{fresh > 9 ? '9+' : fresh}</span>
+		{:else if guide.on && !guide.greeted}
+			<i class="tour-dot" aria-hidden="true"></i>
+		{/if}
+	</button>
+{/if}
+
+<div
+	class="dock"
+	id="site-dock"
+	data-fold={folding ? (folded ? 'folded' : 'out') : undefined}
+	data-side={folding ? dockFold.side : undefined}
+	inert={folded}
+	bind:this={dockBox}
+>
 	{#if display.phone && dock.tools}
 		<div
 			class="dock-strip"
@@ -285,7 +480,8 @@
 				class="mark"
 				type="button"
 				aria-haspopup="dialog"
-				title="Search and overview ({mac ? '⌘' : 'Ctrl '}K)"
+				title={keys.titleOf('Search and overview', 'overview')}
+				aria-keyshortcuts={keys.ariaFor('overview')}
 				onclick={() => overview.show()}
 				in:fold={{ axis: 'x' }}
 				out:fold={{ axis: 'x' }}
@@ -342,6 +538,10 @@
 					<svg class="chevron" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
 						<path d="m4 6.5 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" />
 					</svg>
+					{#if guide.on && !guide.greeted && display.phone}
+						<i class="tour-dot" aria-hidden="true"></i>
+						<span class="sr-only">, and the tour</span>
+					{/if}
 				</button>
 			</nav>
 
@@ -350,10 +550,11 @@
 				<a
 					class="back"
 					href={back.href}
-					title="Jump back to {backLook.name}{back.title ? `: ${back.title}` : ''} ({mac
-						? '⌘'
-						: 'Ctrl '}J)"
-					aria-keyshortcuts={mac ? 'Meta+J' : 'Control+J'}
+					title={keys.titleOf(
+						`Jump back to ${backLook.name}${back.title ? `: ${back.title}` : ''}`,
+						'back'
+					)}
+					aria-keyshortcuts={keys.ariaFor('back')}
 					style:--room={backLook.color}
 					onclick={(event) => trail.press(event, back)}
 					in:fold={{ axis: 'x' }}
@@ -368,6 +569,23 @@
 					</span>
 				</a>
 			{/if}
+
+			{#if guide.on && !display.phone}
+				<button
+					class="tour-btn"
+					type="button"
+					popovertarget="site-tour"
+					bind:this={tourButton}
+					aria-label="Tour: {guide.progress.seen} of {guide.progress.rooms.length} rooms, {guide
+						.progress.done} of {guide.progress.tasks.length} things tried"
+					in:fold={{ axis: 'x' }}
+					out:fold={{ axis: 'x' }}
+				>
+					<span class="tour-word">Tour</span>
+					<TourBar rooms={guide.progress.rooms} size="small" />
+					{#if !guide.greeted}<i class="tour-dot" aria-hidden="true"></i>{/if}
+				</button>
+			{/if}
 		</div>
 
 		<div class="tools">
@@ -376,7 +594,7 @@
 				class="btn about"
 				data-size="small"
 				href={resolve(ABOUT.path)}
-				title="About the simcluster"
+				title={keys.titleOf('About the simcluster', 'go-about')}
 				aria-label="About the simcluster"
 				aria-current={page.url.pathname.startsWith(ABOUT.path) ? 'page' : undefined}
 			>
@@ -397,6 +615,8 @@
 					data-size="small"
 					type="button"
 					aria-haspopup="dialog"
+					title={keys.titleOf('Post to Bluesky', 'post')}
+					aria-keyshortcuts={keys.ariaFor('post')}
 					onclick={() => composer.show()}
 				>
 					<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -417,7 +637,8 @@
 					data-size="small"
 					type="button"
 					popovertarget="site-notes"
-					title="Notifications"
+					title={keys.titleOf('Notifications', 'notifications')}
+					aria-keyshortcuts={keys.ariaFor('notifications')}
 					aria-label={fresh ? `Notifications, ${fresh} new` : 'Notifications'}
 					in:fold={{ axis: 'x' }}
 				>
@@ -477,7 +698,14 @@
 	</header>
 </div>
 
-<div id="site-go" class="pop go" popover bind:this={go} onbeforetoggle={anchor}>
+<div
+	id="site-go"
+	class="pop go"
+	popover
+	bind:this={go}
+	onbeforetoggle={anchor}
+	ontoggle={display.phone ? tourToggled : undefined}
+>
 	<!-- On a phone only: a heading, and the way to put the sheet away. -->
 	<div class="go-head">
 		<p class="pop-title">Go to</p>
@@ -512,6 +740,11 @@
 		</div>
 	{/if}
 	<nav aria-label="Go to" {@attach fades}>
+		{#if guide.on && display.phone}
+			<div class="tour-head" style:--i={0}>
+				<TourCard rooms={false} onjump={shut} />
+			</div>
+		{/if}
 		{#if mapInList}
 			<section class="around" aria-labelledby="site-go-around" style:--i={0}>
 				<h3 id="site-go-around">
@@ -522,6 +755,7 @@
 				{#if others.length}
 					<div class="around-faces"><Faces people={others} size={30} onjump={shut} /></div>
 				{/if}
+				<div class="around-cluster"><ActiveNow onjump={shut} /></div>
 			</section>
 		{/if}
 		<ul>
@@ -545,6 +779,7 @@
 							</span>
 						</span>
 					{/if}
+					<Kbd id={goKeys('/')} quiet />
 				</a>
 			</li>
 			<li>
@@ -569,6 +804,7 @@
 					</span>
 					<span class="dest-name">{ABOUT.name}</span>
 					<span class="dest-note">What is the simcluster?</span>
+					<Kbd id={goKeys(ABOUT.path)} quiet />
 				</a>
 			</li>
 		</ul>
@@ -576,23 +812,43 @@
 		<ul>
 			{#each ROOMS as room, i (room.id)}
 				{const inside = $derived(people.filter((p) => p.place === room.id).length)}
+				{const toured = $derived(guide.on ? guide.seen.has(room.id) : null)}
 				<li>
 					<a
 						class="dest"
 						href={resolve(room.path)}
 						aria-current={place.room?.id === room.id ? 'page' : undefined}
 						style:--room={room.color}
+						style:--on-room={room.on}
 						style:--i={i + 3}
 						onclick={shut}
 					>
-						<span class="dest-mark"><i class="swatch" aria-hidden="true"></i></span>
-						<span class="dest-name">{room.name}</span>
+						<span class="dest-mark">
+							<i class="swatch" data-toured={toured ?? undefined} aria-hidden="true">
+								{#if toured}
+									<svg viewBox="0 0 16 16" width="10" height="10">
+										<path
+											d="M3.5 8.5 6.5 11.5 12.5 4.5"
+											fill="none"
+											stroke="currentColor"
+											stroke-width="2.2"
+											stroke-linecap="round"
+											stroke-linejoin="round"
+										/>
+									</svg>
+								{/if}
+							</i>
+						</span>
+						<span class="dest-name">
+							{room.name}{#if toured === true}<span class="sr-only"> (been)</span>{/if}
+						</span>
 						{#if locked(room)}
 							<span class="dest-note" title="Members only"><Lock size={12} /></span>
 							<span class="sr-only">(members only)</span>
 						{:else if inside}
 							<span class="dest-note mono"><span><Roll value={inside} /> {room.doing}</span></span>
 						{/if}
+						<Kbd id={goKeys(room.path)} quiet />
 					</a>
 					{#if subroomsOf(room.id).length}
 						<ul class="inner" aria-label="Inside {room.name}">
@@ -608,6 +864,7 @@
 									>
 										<span class="dest-mark"><i class="swatch" aria-hidden="true"></i></span>
 										<span class="dest-name">{sub.name}</span>
+										<Kbd id={goKeys(sub.path)} quiet />
 									</a>
 								</li>
 							{/each}
@@ -618,6 +875,55 @@
 		</ul>
 		<h3 style:--i={8}>The simcluster</h3>
 		<ul>
+			<!-- Where to say something is wrong or ask for something, from any page: the Forge's form, told which page it was. -->
+			<li>
+				<a
+					class="dest"
+					href={reportHref(page.url.pathname)}
+					aria-current={page.url.pathname.startsWith('/forge') && page.url.searchParams.has('new')
+						? 'page'
+						: undefined}
+					style:--i={8}
+					onclick={shut}
+				>
+					<span class="dest-mark">
+						<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+							<path
+								d="M3 3.5h10v7H7.5L4.5 13v-2.5H3z"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.5"
+								stroke-linejoin="round"
+							/>
+						</svg>
+					</span>
+					<span class="dest-name">Report or suggest</span>
+				</a>
+			</li>
+			{#if TANGLED_URL}
+				<li>
+					<a
+						class="dest"
+						href={TANGLED_URL}
+						target="_blank"
+						rel="noopener noreferrer"
+						style:--i={8}
+						onclick={shut}
+					>
+						<span class="dest-mark">
+							<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+								<path
+									d="M6 3.5h6.5V10M12.25 3.75 4 12"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="1.5"
+								/>
+							</svg>
+						</span>
+						<span class="dest-name">The code on Tangled</span>
+					</a>
+				</li>
+			{/if}
 			{#each PAGES as p (p.path)}
 				<li>
 					<a
@@ -629,11 +935,26 @@
 					>
 						<span class="dest-mark"></span>
 						<span class="dest-name">{p.name}</span>
+						<Kbd id={goKeys(p.path)} quiet />
 					</a>
 				</li>
 			{/each}
 		</ul>
 	</nav>
+</div>
+
+<!-- The tour, in a wide window: what its button opens. On a phone it heads the list of places. -->
+<div
+	id="site-tour"
+	class="pop tour"
+	popover
+	bind:this={tourPop}
+	onbeforetoggle={anchorTour}
+	ontoggle={tourToggled}
+>
+	{#if guide.on}
+		<TourCard onjump={shut} />
+	{/if}
 </div>
 
 <div
@@ -698,8 +1019,7 @@
 			</div>
 		{:else if now.kind === 'outsider'}
 			<p class="small">
-				You’re not a member of {group.face?.displayName ?? 'the group'} yet, so the members’ rooms are
-				shut to you.
+				The members’ rooms open once you’re in the group.
 				{group.invites.length ? 'You have an invitation waiting.' : ''}
 			</p>
 		{:else if now.kind === 'unknown'}
@@ -878,9 +1198,10 @@
 	 * A page that has been scrolled has its lines pass under the tools. This
 	 * is the page's paper laid over them there, fading out at its foot, so
 	 * the tools are read against paper and not against what is passing. At
-	 * the top of a page there is nothing passing and it is not drawn, where
-	 * the browser can tie the one to the other; where it cannot, it is always
-	 * drawn. Home does not scroll, so it has none.
+	 * the top of a page there is nothing passing and it is not drawn, so it
+	 * never is on a page too short to scroll; it fades in once the page has
+	 * moved. The scroll is read by script, as for a room's name
+	 * (src/lib/ui/RoomShell.svelte). Home does not scroll, so it has none.
 	 */
 	.fade {
 		position: fixed;
@@ -889,26 +1210,16 @@
 		height: calc(var(--bar-h) + 12px);
 		background: linear-gradient(to bottom, var(--bg-primary) var(--bar-h), transparent);
 		pointer-events: none;
+		opacity: 0;
+		transition: opacity var(--motion-quick) var(--ease-soft);
+	}
+
+	.fade[data-moved] {
+		opacity: 1;
 	}
 
 	.fade[data-home] {
 		display: none;
-	}
-
-	/* Not drawn until the page has been scrolled, and so never on a page too short to scroll. */
-	@supports (animation-timeline: scroll()) {
-		.fade {
-			opacity: 0;
-			animation: fade-in linear both;
-			animation-timeline: scroll(root);
-			animation-range: 0px 40px;
-		}
-	}
-
-	@keyframes fade-in {
-		to {
-			opacity: 1;
-		}
 	}
 
 	/* ─── The corner for getting about ─── */
@@ -1080,6 +1391,71 @@
 			background: var(--bg-secondary);
 			border-color: var(--border-strong);
 		}
+	}
+
+	/*
+	 * The tour's button, beside the way-finding: its name and the bar of the
+	 * rooms, in a box as tall as the way-finding's and with the same shadow.
+	 */
+	.tour-btn {
+		position: relative;
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		gap: 8px;
+		height: 37px;
+		padding: 0 12px 0 11px;
+		font-size: 0.9rem;
+		font-weight: 600;
+		color: var(--text-primary);
+		background: var(--bg-elevated);
+		border: var(--edge) solid var(--border-medium);
+		border-radius: var(--radius-control);
+		box-shadow: var(--shadow-tool);
+		cursor: pointer;
+		transition:
+			background var(--motion-quick) var(--ease-soft),
+			border-color var(--motion-quick) var(--ease-soft);
+	}
+
+	@media (hover: hover) {
+		.tour-btn:hover {
+			background: var(--bg-secondary);
+			border-color: var(--border-strong);
+		}
+	}
+
+	.dock:has(~ #site-tour:popover-open) .tour-btn {
+		border-color: var(--border-strong);
+	}
+
+	/* Until the tour has been seen once: a dot on the corner of what opens it, as the bell has its count. */
+	.tour-dot {
+		position: absolute;
+		top: -4px;
+		right: -4px;
+		width: 10px;
+		height: 10px;
+		background: var(--text-accent);
+		border: 2px solid var(--bg-elevated);
+		border-radius: 50%;
+	}
+
+	/*
+	 * In the list of places, while the tour is out, a room's swatch is ticked
+	 * once it has been gone into, and an outline in its ink until then.
+	 */
+	.swatch[data-toured] {
+		display: grid;
+		place-items: center;
+		width: 14px;
+		height: 14px;
+		color: var(--on-room);
+	}
+
+	.swatch[data-toured='false'] {
+		background: none;
+		box-shadow: inset 0 0 0 1.5px var(--room);
 	}
 
 	/* ─── The corner for you ─── */
@@ -1413,6 +1789,27 @@
 		flex-direction: column;
 	}
 
+	/* The tour's card, under its button: it scrolls within the window when the window is short. */
+	.tour {
+		inset: calc(var(--bar-h) - 4px) auto auto var(--x, var(--tool-edge));
+		width: min(340px, calc(100vw - 2 * var(--tool-edge)));
+		max-height: calc(100dvh - var(--bar-h) - 8px);
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+
+	/* On a phone, the tour heads the list of places, set off from it as the minimap is. */
+	.tour-head {
+		margin-bottom: 4px;
+		padding: 4px 8px 14px;
+		border-bottom: var(--edge) solid var(--border-subtle);
+	}
+
+	.go:popover-open .tour-head {
+		animation: row-in var(--motion-quick) var(--ease-soft) backwards;
+		animation-delay: 50ms;
+	}
+
 	/* The list's heading and its way out: on a phone only, where the list is a sheet (below). */
 	.go-head {
 		display: none;
@@ -1458,14 +1855,22 @@
 		--face: 40px;
 	}
 
+	/* How many in the cluster are active now (src/lib/floor/ActiveNow.svelte): its dot under the heading's. */
+	.around-cluster {
+		margin: 0 -8px;
+	}
+
 	.go ul {
 		display: grid;
 		gap: 1px;
 	}
 
+	/* The mark and the name, then whatever is said about the place, and its keys. */
 	.dest {
 		display: grid;
-		grid-template-columns: 26px minmax(0, 1fr) auto;
+		grid-auto-flow: column;
+		grid-template-columns: 26px minmax(0, 1fr);
+		grid-auto-columns: auto;
 		align-items: center;
 		gap: 8px;
 		min-height: 40px;
@@ -1605,9 +2010,128 @@
 			display: flex;
 			align-items: center;
 			gap: 6px;
-			height: var(--dock-tools);
+			height: var(--dock-strip);
 			padding: 0 6px;
 			border-bottom: 1px solid var(--border-medium);
+		}
+
+		/*
+		 * Folded into the mark (dockfold.svelte.ts). The dock keeps its place
+		 * and its size, and what it is drawn as, its paper, edge and shadow, is
+		 * a shell behind its tools that draws in to the dock's corner once they
+		 * have faded, until it is a square as tall as the dock with the mark in
+		 * it. Coming out, the shell opens from that corner and the tools come
+		 * in after it. Folded, the dock is inert, so a press goes through it to
+		 * the page and nothing in it can be reached but the mark.
+		 */
+		.dock[data-fold] {
+			background: none;
+			border-color: transparent;
+			box-shadow: none;
+		}
+
+		.dock[data-fold]::before {
+			content: '';
+			position: absolute;
+			bottom: calc(-1 * var(--edge));
+			left: calc(-1 * var(--edge));
+			z-index: -1;
+			width: calc(100% + 2 * var(--edge));
+			height: calc(100% + 2 * var(--edge));
+			background: var(--bg-elevated);
+			border: var(--edge) solid var(--border-strong);
+			border-radius: var(--radius-dock);
+			box-shadow: var(--shadow-pop);
+			transition:
+				left var(--motion-panel) var(--ease-soft),
+				width var(--motion-panel) var(--ease-soft),
+				height var(--motion-panel) var(--ease-soft);
+		}
+
+		/* It waits for the tools to be all but gone, so none is left standing outside it. */
+		.dock[data-fold='folded']::before {
+			width: var(--dock-h);
+			height: var(--dock-h);
+			transition-timing-function: var(--ease-move);
+			transition-delay: calc(var(--motion-press) / 2);
+		}
+
+		/* In the right corner, the shell's right edge is the dock's. Set by its left, so a change of corner goes across. */
+		.dock[data-fold='folded'][data-side='right']::before {
+			left: calc(100% + var(--edge) - var(--dock-h));
+		}
+
+		/* The tools come in once the shell is most of the way open, and go at once, before it closes. */
+		.dock[data-fold] > * {
+			transition:
+				opacity var(--motion-quick) var(--ease-soft) var(--motion-press),
+				visibility 0s;
+		}
+
+		.dock[data-fold='folded'] > * {
+			opacity: 0;
+			visibility: hidden;
+			transition:
+				opacity var(--motion-press) var(--ease-soft),
+				visibility 0s linear var(--motion-press);
+		}
+
+		/*
+		 * The mark alone: over the shell's square, which is all that is drawn
+		 * of the dock then. It comes in as the shell arrives, and goes at once
+		 * when it is pressed, as the shell opens out from under it. It is set
+		 * by its left in either corner, so that it goes across with the shell
+		 * when the corner is changed.
+		 */
+		.mark-alone {
+			--logo-size: 28px;
+			position: fixed;
+			bottom: var(--dock-bottom);
+			left: var(--dock-gap);
+			z-index: 31;
+			display: grid;
+			place-items: center;
+			width: var(--dock-h);
+			height: var(--dock-h);
+			padding: 0;
+			color: var(--text-primary);
+			background: none;
+			border: 0;
+			border-radius: var(--radius-dock);
+			cursor: pointer;
+			transition:
+				opacity var(--motion-quick) var(--ease-soft) var(--motion-quick),
+				visibility 0s,
+				left var(--motion-panel) var(--ease-move) calc(var(--motion-press) / 2);
+		}
+
+		.mark-alone[data-side='right'] {
+			left: calc(100% - var(--dock-gap) - var(--dock-h));
+		}
+
+		.mark-alone[inert] {
+			opacity: 0;
+			visibility: hidden;
+			transition:
+				opacity var(--motion-press) var(--ease-exit),
+				visibility 0s linear var(--motion-press),
+				left var(--motion-panel) var(--ease-move);
+		}
+
+		/* Over the page, the tab and the dot are ringed in the page's colour, not the dock's. */
+		.mark-alone .count {
+			top: -6px;
+			right: -6px;
+			border-color: var(--bg-primary);
+		}
+
+		.mark-alone .tour-dot {
+			border-color: var(--bg-primary);
+		}
+
+		/* While the page changes, the mark is drawn over the dock's square, as it always is. */
+		:global(html[data-travel]) .mark-alone {
+			view-transition-name: dock-mark;
 		}
 
 		/* In a room, what is switched on is in the room's colour, as on its page. */
@@ -1645,7 +2169,12 @@
 				transparent
 			);
 			opacity: 1;
-			animation: none;
+			transition: opacity var(--motion-panel) var(--ease-soft);
+		}
+
+		/* Folded into the mark, the dock is a square in its corner, and the page shows round it. */
+		.fade[data-folded] {
+			opacity: 0;
 		}
 
 		.lead {

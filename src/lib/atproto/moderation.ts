@@ -16,6 +16,7 @@
 
 import { anchorOf } from '#lib/forum/tree.ts';
 import { snippet } from '#lib/notifications/notes.ts';
+import { channelHref, channelName, channelOf, MAIN } from '#lib/talk/channels.ts';
 import { COLLECTIONS, ROOMS_SPACE } from './config.ts';
 import type { Standing } from './group.svelte.ts';
 import { idOf, parseUri } from './addresses.ts';
@@ -282,8 +283,15 @@ export function gistOf(valid: Valid, max = 200): Gist {
 	const base = { by: repo, at };
 	const cut = (s: string) => snippet(s, max);
 	switch (valid.kind) {
-		case 'message':
-			return { ...base, what: 'A line in the chat', says: cut(valid.value.text), href: '/chat' };
+		case 'message': {
+			const channel = channelOf(valid.value.channel) ?? MAIN;
+			return {
+				...base,
+				what: `A line in ${channelName(channel)}`,
+				says: cut(valid.value.text),
+				href: channelHref(channel)
+			};
+		}
 		case 'thread':
 			return {
 				...base,
@@ -300,6 +308,14 @@ export function gistOf(valid: Valid, max = 200): Gist {
 					what: 'A comment on a poll',
 					says: cut(valid.value.body),
 					href: `/polls?poll=${encodeURIComponent(onId)}`
+				};
+			}
+			if (on?.collection === COLLECTIONS.answer) {
+				return {
+					...base,
+					what: 'A reply to an icebreaker answer',
+					says: cut(valid.value.body),
+					href: '/icebreakers'
 				};
 			}
 			return {

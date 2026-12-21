@@ -221,7 +221,9 @@ describe('relaying from the rooms', () => {
 	const line = (text: string, rkey = '3lbcdefghij2a') => ({
 		kind: 'message' as const,
 		id: `did:plc:me/${rkey}`,
-		text
+		text,
+		channel: 'chat' as const,
+		parent: null
 	});
 	const empty = {
 		v: 1,
@@ -231,6 +233,7 @@ describe('relaying from the rooms', () => {
 		experiments: [],
 		scores: [],
 		answers: [],
+		answerReplies: [],
 		questions: [],
 		polls: [],
 		comments: [],
@@ -254,7 +257,7 @@ describe('relaying from the rooms', () => {
 					to: 'did:plc:bo',
 					why: 'mention',
 					room: 'chat',
-					path: '/chat'
+					path: '/chat#line-did_plc_me~3lbcdefghij2a'
 				}
 			]
 		});

@@ -1,6 +1,8 @@
 <script lang="ts" module>
 	import { display } from '#lib/ui/screen.svelte.ts';
+	import Hero, { bones as heroBones } from './Hero.svelte';
 	import People, { bones as peopleBones } from './People.svelte';
+	import Tabs, { bones as tabBones } from './Tabs.svelte';
 	import { directoryView, VIEWS } from './view.svelte.ts';
 
 	export { bones };
@@ -8,6 +10,8 @@
 
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { prefersReducedMotion } from 'svelte/motion';
+	import { slide } from 'svelte/transition';
 	import { page } from '$app/state';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
@@ -17,8 +21,9 @@
 	import { count } from '#lib/data/text.ts';
 	import DockTools from '#lib/ui/DockTools.svelte';
 	import { fades } from '#lib/ui/fades.ts';
+	import { hostsOf } from './hosts.ts';
 	import Joined from './Joined.svelte';
-	import { communityColor, longDate } from './load.ts';
+	import { communityColor } from './load.ts';
 	import {
 		filterMembers,
 		TIER_NAME,
@@ -36,19 +41,29 @@
 	 * the address can name one (`?community=A4b`), which is how a card's
 	 * communities link here.
 	 *
-	 * In a wide window the search and the filters are a row over the list. On
-	 * a phone the page keeps only the search field, at the top where the
-	 * keyboard leaves it in view. The dock has a button that goes to it from
+	 * At the top, two tabs: this list, and the servers everyone is on
+	 * (./HostsList.svelte). Under them the Directory in figures and on the
+	 * map (./Hero.svelte), whose key is also the filter by community, and
+	 * whose map lights up what the list shows.
+	 *
+	 * Then one row of tools. In a wide window it is the search, a Filter
+	 * button that opens the rest of the filters under the row (the label, the
+	 * community and the finer ones in it, and for someone signed in, the
+	 * group and who follows whom), and the order. On a phone the page keeps
+	 * only the search field. The dock has a button that goes to it from
 	 * anywhere down the list, and another that brings the filters up as a
 	 * sheet.
 	 *
-	 * Just over the list, beside the count, are three ways to lay it out:
-	 * cards, a list of fuller cards, or a ledger (view.svelte.ts remembers
-	 * which). A member of the group can also narrow it to the accounts that
-	 * have joined the group, or to those that haven't, since only a member
-	 * can read the group's member list.
+	 * Just over the list, the count, a chip for each filter that is narrowing
+	 * it (pressing one lets it go), and the three ways to lay it out: cards,
+	 * a list of fuller cards, or a ledger (view.svelte.ts remembers which). A
+	 * member of the group can also narrow it to the accounts that have joined
+	 * the group, or to those that haven't, since only a member can read the
+	 * group's member list.
 	 */
 	let { directory }: { directory: Directory } = $props();
+
+	const hostCount = $derived(hostsOf(directory).length);
 
 	const uid = $props.id();
 	let field = $state<HTMLInputElement>();
@@ -65,6 +80,8 @@
 	let order = $state<Order>('name');
 	let follow = $state<FollowFilter>('all');
 	let joined = $state<JoinedFilter>('all');
+	/** Whether the filters are open under the row of tools, in a wide window. */
+	let filtersOpen = $state(false);
 
 	const signedIn = $derived(account.status === 'in' && !!account.did);
 	/** The filter by follows only means something to someone signed in. */
@@ -113,9 +130,10 @@
 
 	/**
 	 * The labeler's starter pack, for following everyone with the simcluster
-	 * label at once. In its own words it "follows the label" (228 accounts on
-	 * 20 December 2026), so it has nobody labelled simfriends. Apps have no
-	 * address for a starter pack, so client.link leaves it on bsky.app for now.
+	 * label at once, at the end of the tabs. In its own words it "follows the
+	 * label" (228 accounts on 20 December 2026), so it has nobody labelled
+	 * simfriends. Apps have no address for a starter pack, so client.link
+	 * leaves it on bsky.app for now.
 	 */
 	const STARTER_PACK = 'https://bsky.app/starter-pack/mods.ver.ooo/3simcluster22';
 
@@ -162,7 +180,10 @@
 			following !== 'all' ||
 			joining !== 'all'
 	);
-	/** How many of the filters are narrowing the list, for the phone's button. */
+	/** What the list shows, by index, for the map to light up; null while it shows everyone. */
+	const lit = $derived(narrowed ? new Set(list.map((member) => member.index)) : null);
+
+	/** How many of the filters are narrowing the list, for the Filter button. */
 	const filtering = $derived(
 		(tier !== 'all' ? 1 : 0) +
 			(community !== '' ? 1 : 0) +
@@ -170,10 +191,13 @@
 			(joining !== 'all' ? 1 : 0)
 	);
 
+	/** To the search field from down the list: it comes to the top, under the room's name, and takes the keys. */
 	function toFind() {
-		window.scrollTo({ top: 0 });
+		field?.scrollIntoView({ block: 'start' });
 		field?.focus({ preventScroll: true });
 	}
+
+	const reduced = () => (prefersReducedMotion.current ? 0 : 200);
 
 	function reset() {
 		query = '';
@@ -189,25 +213,22 @@
   filters, the line that counts, and a window's worth of cards.
 -->
 {#snippet bones()}
+	{@render tabBones()}
+	{@render heroBones()}
 	<div class="tools">
 		<i class="bone find" data-shape="block"></i>
 		{#if !display.phone}
-			<i class="bone" data-shape="block" style:--bone-w="22em"></i>
-			<i class="bone" data-shape="block" style:--bone-w="9.5em"></i>
+			<i class="bone" data-shape="block" style:--bone-w="7em"></i>
 			<i class="bone order" data-shape="block" style:--bone-w="11em"></i>
 		{/if}
 	</div>
 	<div class="tally-row mono">
-		<p class="tally"><i class="bone" style:--bone-w="min(100%, 30em)"></i></p>
-		<div class="ends">
-			<span class="pack"><i class="bone"></i></span>
-			<span class="views-bone"><i class="bone" data-shape="block"></i></span>
-		</div>
+		<p class="tally"><i class="bone" style:--bone-w="min(100%, 12em)"></i></p>
+		<span class="views-bone"><i class="bone" data-shape="block"></i></span>
 	</div>
 	{@render peopleBones(display.phone ? 6 : 16, directoryView.current)}
 {/snippet}
 
-<!-- The three ways to lay the list out. -->
 {#snippet views()}
 	<div class="seg views" role="group" aria-label="Show as">
 		{#each VIEWS as v (v.id)}
@@ -216,7 +237,8 @@
 				data-size="small"
 				type="button"
 				aria-pressed={directoryView.current === v.id}
-				title={v.title}
+				aria-label={v.name}
+				title="{v.name}: {v.title.toLowerCase()}"
 				onclick={() => directoryView.set(v.id)}
 			>
 				<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -242,7 +264,6 @@
 						/>
 					{/if}
 				</svg>
-				{v.name}
 			</button>
 		{/each}
 	</div>
@@ -350,6 +371,33 @@
 	</div>
 {/snippet}
 
+<!-- A filter that is narrowing the list, as a chip: pressing it lets that filter go. -->
+{#snippet chip(name: string, clear: () => void, ink?: string)}
+	<li>
+		<button class="chip" type="button" aria-label="Stop narrowing by {name}" onclick={clear}>
+			{#if ink}<i class="dot" style:--c={ink} aria-hidden="true"></i>{/if}
+			<span>{name}</span>
+			<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+				<path d="m4.5 4.5 7 7m0-7-7 7" stroke="currentColor" stroke-width="1.6" />
+			</svg>
+		</button>
+	</li>
+{/snippet}
+
+{#snippet filterIcon()}
+	<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+		<path
+			d="M4 7h9M19 7h1M4 17h1M11 17h9"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="2"
+			stroke-linecap="round"
+		/>
+		<circle cx="16" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="2" />
+		<circle cx="8" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="2" />
+	</svg>
+{/snippet}
+
 {#snippet ordering()}
 	<label class="order">
 		<span class="sr-only">Order</span>
@@ -360,6 +408,14 @@
 		</select>
 	</label>
 {/snippet}
+
+<Tabs accounts={directory.members.length} hosts={hostCount}>
+	{#snippet end()}
+		<a class="link" href={client.link(STARTER_PACK)} rel="noopener noreferrer">Starter pack</a>
+	{/snippet}
+</Tabs>
+
+<Hero {directory} hosts={hostCount} {lit} {community} onpick={(name) => (community = name)} />
 
 <div class="tools">
 	<label class="find">
@@ -383,17 +439,51 @@
 	</label>
 
 	{#if !display.phone}
-		{@render labels()}
-		{#if directory.communities.length > 1}{@render communities()}{/if}
+		<button
+			class="btn filter-button"
+			type="button"
+			aria-expanded={filtersOpen}
+			aria-controls="{uid}-filters"
+			data-on={filtering ? '' : undefined}
+			onclick={() => (filtersOpen = !filtersOpen)}
+		>
+			{@render filterIcon()}
+			Filter
+			{#if filtering}<span class="n mono">{filtering}</span>{/if}
+			<svg class="chev" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+				<path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" />
+			</svg>
+		</button>
 		{@render ordering()}
+	{/if}
+</div>
+
+{#if !display.phone && filtersOpen}
+	<div id="{uid}-filters" class="filters" transition:slide={{ duration: reduced() }}>
+		<div class="group">
+			<h3>Label</h3>
+			{@render labels()}
+		</div>
+		{#if directory.communities.length > 1}
+			<div class="group">
+				<h3>Community, as drawn on the map</h3>
+				<div class="row">{@render communities()}</div>
+			</div>
+		{/if}
+		{#if roster}
+			<div class="group">
+				<h3>The group</h3>
+				{@render membership()}
+			</div>
+		{/if}
 		{#if signedIn}
-			<div class="mine">
-				{#if roster}{@render membership()}{/if}
+			<div class="group wide">
+				<h3>You and them</h3>
 				{@render follows()}
 			</div>
 		{/if}
-	{/if}
-</div>
+	</div>
+{/if}
 
 {#if display.phone}
 	<DockTools label="Directory tools">
@@ -422,17 +512,7 @@
 			type="button"
 			popovertarget="{uid}-filter"
 		>
-			<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-				<path
-					d="M4 7h9M19 7h1M4 17h1M11 17h9"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="2"
-					stroke-linecap="round"
-				/>
-				<circle cx="16" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="2" />
-				<circle cx="8" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="2" />
-			</svg>
+			{@render filterIcon()}
 			Filter
 			{#if filtering}<span class="n mono">{filtering}</span>{/if}
 		</button>
@@ -508,17 +588,37 @@
 			{#if following !== 'all' && followCounts.reading}
 				<span>(still reading who follows whom: {followCounts.reading} to go)</span>
 			{/if}
-			<button class="link" type="button" onclick={reset}>Show everyone</button>
 		{:else}
-			{count(list.length, 'account')}, as labelled on {longDate(directory.gathered)}
+			{count(list.length, 'account')}
 		{/if}
 	</p>
-	<div class="ends">
-		<a class="link pack" href={client.link(STARTER_PACK)} rel="noopener noreferrer">
-			Starter pack for everyone labelled simcluster
-		</a>
-		{@render views()}
-	</div>
+	{#if filtering}
+		<ul class="chips" aria-label="Narrowed by">
+			{#if tier !== 'all'}
+				{@render chip(TIER_NAME[tier], () => (tier = 'all'))}
+			{/if}
+			{#if community}
+				{@render chip(
+					`Community ${community}`,
+					() => (community = ''),
+					communityColor(directory, letter)
+				)}
+			{/if}
+			{#if joining !== 'all'}
+				{@render chip(
+					joining === 'joined' ? 'Joined the group' : 'Not joined',
+					() => (joined = 'all')
+				)}
+			{/if}
+			{#if following !== 'all'}
+				{@render chip(FOLLOW_WORDS[following], () => (follow = 'all'))}
+			{/if}
+		</ul>
+	{/if}
+	{#if narrowed}
+		<button class="link reset" type="button" onclick={reset}>Show everyone</button>
+	{/if}
+	<div class="ends">{@render views()}</div>
 </div>
 
 {#if list.length}
@@ -537,18 +637,72 @@
 {/if}
 
 <style>
+	/* One row: the search, the Filter button and the order. A cell under the head of the Directory. */
 	.tools {
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--u);
 		align-items: center;
 		min-height: calc(var(--cell) * 1);
+		margin-top: var(--cell);
 	}
 
+	.filter-button {
+		gap: 8px;
+	}
+
+	.filter-button[data-on] {
+		border-color: var(--border-strong);
+	}
+
+	.chev {
+		transition: transform var(--motion-quick) var(--ease-soft);
+	}
+
+	.filter-button[aria-expanded='true'] .chev {
+		transform: rotate(180deg);
+	}
+
+	/* The filters, open under the row: each with its name over it, side by side where there is room. */
+	.filters {
+		display: flex;
+		flex-wrap: wrap;
+		gap: calc(var(--u) * 2) calc(var(--u) * 4);
+		margin-top: var(--u);
+		padding: calc(var(--u) * 2) calc(var(--u) * 2.5);
+		background: var(--bg-elevated);
+		border: var(--edge) solid var(--border-medium);
+		border-radius: var(--radius-card);
+	}
+
+	.group {
+		display: grid;
+		gap: 8px;
+		align-content: start;
+	}
+
+	.group.wide {
+		flex: 1 1 100%;
+	}
+
+	.group h3 {
+		margin: 0;
+		font-size: 0.86rem;
+		font-weight: 600;
+		color: var(--text-tertiary);
+	}
+
+	.row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--u);
+		align-items: center;
+	}
+
+	/* The search takes what the row has to spare. Brought into view, it stops under the room's name. */
 	.find {
 		position: relative;
 		flex: 1 1 calc(var(--cell) * 7);
-		max-width: calc(var(--cell) * 11);
 	}
 
 	.find svg {
@@ -562,6 +716,7 @@
 
 	.find input {
 		padding-left: 34px;
+		scroll-margin-top: calc(var(--room-top) + var(--u));
 	}
 
 	.seg {
@@ -585,25 +740,9 @@
 		border-radius: 50%;
 	}
 
-	.order {
-		margin-left: auto;
-	}
-
 	.order select,
 	.part select {
 		width: auto;
-	}
-
-	/*
-	 * For someone signed in, a row of its own under the others: the filter by
-	 * follows, and before it, for a member, the one by joining the group.
-	 */
-	.mine {
-		display: flex;
-		flex: 1 1 100%;
-		flex-wrap: wrap;
-		gap: var(--u);
-		align-items: center;
 	}
 
 	.follows,
@@ -642,33 +781,69 @@
 	}
 
 	/*
-	 * The count, then the starter pack and the ways to lay the list out at the
-	 * far end: under it where the window is too narrow.
+	 * The count, a chip for each filter narrowing it, and the ways to lay the
+	 * list out at the far end. A cell high, so the cards start on a line.
 	 */
 	.tally-row {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0 24px;
+		gap: 0 12px;
 		align-items: center;
-		justify-content: space-between;
+		min-height: var(--cell);
+		margin-top: var(--u);
 		font-size: calc(0.86rem * var(--mono-scale));
 	}
 
-	/* The starter pack and the ways to lay out the list, at the right, and under the count together. */
-	.ends {
+	.chips {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0 24px;
-		align-items: center;
-		justify-content: flex-end;
-		margin-left: auto;
+		gap: 6px;
+		margin: 0;
+		padding: 0;
+		font-family: var(--font-sans);
+		font-variation-settings: normal;
+		list-style: none;
 	}
 
-	/* A cell high, like the count, so the cards stay on the lines when it drops under it. */
-	.pack {
+	.chip {
 		display: inline-flex;
+		gap: 6px;
 		align-items: center;
-		min-height: var(--cell);
+		height: 28px;
+		padding: 0 8px 0 10px;
+		font: inherit;
+		font-size: 0.86rem;
+		font-weight: 600;
+		color: var(--accent-soft-fg);
+		background: var(--accent-soft);
+		border: var(--edge) solid var(--accent-soft-border);
+		border-radius: 999px;
+		cursor: pointer;
+	}
+
+	@media (hover: hover) {
+		.chip:hover {
+			border-color: var(--accent-soft-fg);
+		}
+	}
+
+	.chip .dot {
+		width: 8px;
+		height: 8px;
+		background: var(--c);
+		border-radius: 50%;
+	}
+
+	.reset {
+		font-family: var(--font-sans);
+		font-size: 0.86rem;
+	}
+
+	/* The ways to lay out the list, at the right. */
+	.ends {
+		display: flex;
+		align-items: center;
+		margin-left: auto;
 	}
 
 	.views,
@@ -676,21 +851,16 @@
 		display: flex;
 		align-items: center;
 		min-height: var(--cell);
-		font-family: var(--font-sans);
-		font-variation-settings: normal;
+		margin-left: auto;
 	}
 
 	.views .btn {
-		gap: 6px;
+		padding-inline: 8px;
 	}
 
 	.views-bone .bone {
-		--bone-w: 17em;
+		--bone-w: 7.5em;
 		--bone-h: 32px;
-	}
-
-	.pack .bone {
-		--bone-w: 24em;
 	}
 
 	.link {
@@ -742,37 +912,14 @@
 			padding-inline: 8px;
 		}
 
-		/* The starter pack on a line of its own, and the ways to lay out the list across the next. */
-		.ends {
-			flex: 1 1 100%;
-			justify-content: flex-start;
-			margin-left: 0;
-		}
-
-		/*
-		 * The buttons grow to a cell's height here, so they take a band two cells
-		 * high: near its top, with room under them before the list, which still
-		 * starts on one of the paper's lines.
-		 */
-		.views,
-		.views-bone {
-			flex: 1 1 100%;
-			align-items: flex-start;
-			height: calc(var(--cell) * 2);
-			padding-top: calc(var(--u) * 1.5);
-		}
-
-		.views .btn {
-			flex: 1 1 0;
+		/* On a phone the search comes first under the head, so it starts a little closer. */
+		.tools {
+			margin-top: calc(var(--u) * 3);
 		}
 
 		.views-bone .bone {
-			--bone-w: 100%;
+			--bone-w: 8.5em;
 			--bone-h: 40px;
-		}
-
-		.pack .bone {
-			--bone-w: 20em;
 		}
 
 		/* On the dock: a button with the look of the field it goes to, and one for the filters. */

@@ -25,11 +25,17 @@
  * would bring back one cleared elsewhere. The rooms copy it into the
  * presence record, so it shows only where the person does.
  *
- * Two things kept here are not choices but how far the person has got: how
- * far they have read their notifications, and when they last looked in each
- * room (src/lib/news). Both only move forward, so whichever device got
- * further wins. Looking in a room writes to the account, a few minutes apart
- * at most, which also makes the settings space the first time.
+ * Which rooms the person watches, counts only or has muted, and whether
+ * Home draws its pulls (src/lib/news/watch.ts), is a choice like the
+ * theme, but kept for each account in the browser, since only a member has
+ * anything new to be told about.
+ *
+ * Three things kept here are not choices but how far the person has got:
+ * how far they have read their notifications, when they last looked in each
+ * room (src/lib/news), and how far round the tour they are (src/lib/tour).
+ * All three only move forward, so whichever device got further wins. Looking
+ * in a room writes to the account, a few minutes apart at most, which also
+ * makes the settings space the first time.
  */
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';
@@ -38,16 +44,20 @@ import { spaceFailure } from '#lib/atproto/xrpc.ts';
 import { client } from '#lib/clients/client.svelte.ts';
 import { clock } from '#lib/data/clock.svelte.ts';
 import { liveAt, statusOf, statusRecord, type Status } from '#lib/data/status.ts';
+import { watching } from '#lib/news/watch.svelte.ts';
 import { looked } from '#lib/news/looked.svelte.ts';
 import { ahead } from '#lib/news/news.ts';
 import { seen } from '#lib/notifications/seen.svelte.ts';
 import { theme } from '#lib/theme.svelte.ts';
+import { tourAhead } from '#lib/tour/steps.ts';
+import { tour } from '#lib/tour/tour.svelte.ts';
 import {
 	hiddenAt,
 	isEmpty,
 	merge,
 	PREF_KEYS,
 	prefsOf,
+	type Mutes,
 	type Presence,
 	type Prefs
 } from './prefs.ts';
@@ -107,6 +117,12 @@ class Settings {
 	status = $state.raw<Status | null>(null);
 	/** Whether `presence` is known for the account signed in: false while it is still being found out. */
 	known = $state(true);
+	/**
+	 * Whether people this person mutes on Bluesky are hidden from them in the
+	 * rooms (src/lib/blocks). Hidden until they choose otherwise. Kept only in
+	 * their account, since only members use it.
+	 */
+	mutes = $state<Mutes>('hide');
 	/** Where the choices are kept, and how that is going. */
 	sync = $state<Sync>('local');
 
@@ -129,6 +145,10 @@ class Settings {
 	constructor() {
 		// What has been looked at in the rooms is sent like a choice.
 		looked.keepWith((roomsLooked) => this.set({ roomsLooked }));
+		// And so is how far round the tour they are.
+		tour.keepWith((record) => this.set({ tour: record }));
+		// Which rooms they watch is a choice, made on the page for the rooms (src/routes/settings/rooms).
+		watching.keepWith((roomNews) => this.set({ roomNews }));
 		if (typeof window === 'undefined') return;
 		window.addEventListener('focus', this.#wake);
 		document.addEventListener('visibilitychange', this.#wake);
@@ -195,6 +215,9 @@ class Settings {
 		seen.use(session?.did ?? null);
 		this.status = null;
 		looked.use(session?.did ?? null);
+		tour.use(session?.did ?? null);
+		watching.use(session?.did ?? null);
+		this.mutes = 'hide';
 		if (!session) {
 			this.presence = 'shown';
 			this.presenceUntil = null;
@@ -308,11 +331,14 @@ class Settings {
 		if (!theirs.theme && theme.choice !== 'system') out.theme = theme.choice;
 		if (!theirs.palette && theme.picked) out.palette = theme.picked;
 		if (!theirs.blueskyClient && client.picked) out.blueskyClient = client.picked;
+		if (!theirs.roomNews && watching.whose && watching.chosen) out.roomNews = watching.chosen;
 		// Read further in this browser than the account says: the account catches up.
 		const theirSeen = theirs.notificationsSeen ? Date.parse(theirs.notificationsSeen) : 0;
 		if (seen.at > theirSeen) out.notificationsSeen = new Date(seen.at).toISOString();
 		// The same for a room looked in here later than the account says.
 		if (ahead(looked.kept(), theirs.roomsLooked)) out.roomsLooked = looked.looks();
+		// And for the tour.
+		if (tour.whose && tourAhead(tour.record, theirs.tour)) out.tour = tour.record;
 		return out;
 	}
 
@@ -327,6 +353,9 @@ class Settings {
 		if (prefs.notificationsSeen) seen.advance(Date.parse(prefs.notificationsSeen));
 		if (prefs.status !== undefined) this.status = prefs.status ? statusOf(prefs.status) : null;
 		if (prefs.roomsLooked) looked.take(prefs.roomsLooked);
+		if (prefs.tour) tour.take(prefs.tour);
+		if (prefs.roomNews) watching.take(prefs.roomNews);
+		if (prefs.mutes) this.mutes = prefs.mutes;
 		if (prefs.presence || prefs.presenceUntil !== undefined) {
 			if (prefs.presence) this.presence = prefs.presence;
 			if (prefs.presenceUntil !== undefined) {

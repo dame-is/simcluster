@@ -445,8 +445,9 @@
 						<a href={client.link(BLUESKY_URL)} rel="noopener noreferrer">@{BLUESKY_HANDLE}</a>, and
 						the code is open, on
 						<a href={REPO_URL} rel="noopener noreferrer">GitHub</a>{#if TANGLED_URL}{' '}and
-							<a href={TANGLED_URL} rel="noopener noreferrer">Tangled</a>{/if}. Members can say what
-						they would like added or fixed in the
+							<a href={TANGLED_URL} rel="noopener noreferrer">Tangled</a>{/if}. Anyone can read it
+						in the <a href={resolve('/forge')}>Forge</a>, and report a problem or suggest something
+						there. Members can also say what they would like added or fixed in the
 						<a href={resolve('/rainshare?suggest')}>Rainshare room</a>. A suggestion there points at
 						the site’s code, and any member can set their agent on it and send a pull request.
 					</p>
@@ -467,7 +468,8 @@
 						group, who sign in with their atproto account. What they write there is kept in their
 						own account, in a space the group controls, and only members can read it. The Feed, the
 						Map, the Directory and Landmarks are open to anyone, because what they show is built
-						from public data.
+						from public data. The redthat room is for members too, and what is posted there also
+						shows on redth.at for members signed in there.
 					</p>
 					<p>
 						One other thing shares the name. simcluster.ai describes itself as “a social network

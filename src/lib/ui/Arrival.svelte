@@ -20,6 +20,7 @@
 	import { profiles } from '#lib/directory/profiles.svelte.ts';
 	import { ROOMS } from '#lib/rooms.ts';
 	import { INVITED_TIERS, SITE_NAME } from '#lib/site.ts';
+	import { tour } from '#lib/tour/tour.svelte.ts';
 	import BusyButton from './BusyButton.svelte';
 	import { kept } from './kept.svelte.ts';
 	import Logo from './Logo.svelte';
@@ -38,6 +39,8 @@
 	 *
 	 * Someone who joined before there was a welcome has it the next time they
 	 * are here, once in each browser, until WELCOME_OWED_UNTIL.
+	 *
+	 * Once the welcome is over, the tour opens (src/lib/tour/).
 	 *
 	 * The box drops in as the veil comes up, and goes back up when it is put
 	 * away (`dialog.drop` in src/motion.css), saying what it said until it has
@@ -212,6 +215,8 @@
 		showing = false;
 		// They have been welcomed: it is not told twice, now or on another visit in this browser.
 		if (group.welcome && account.did) markSeen(welcomedKey(account.did));
+		// And in they go, with the tour to show them round (src/lib/tour/).
+		if (group.welcome) tour.ask();
 		group.welcome = null;
 		from = null;
 	}
@@ -316,27 +321,23 @@
 						Until then, the Feed, the Map, the Directory and Landmarks are open to everyone.
 					</p>
 				{:else if told.policy === 'invite'}
-					<h2 id="{uid}-title" class="display">You’re not a member yet</h2>
+					<h2 id="{uid}-title" class="display">Hey, glad you’re here</h2>
 					<p>
-						{groupName} invites the accounts labelled {tiers}, and yours isn’t one of them yet. The
-						labels are worked out from who follows whom, so the way in is to be part of the scene:
-						follow people in it, and talk with them.
+						Invites go to accounts labelled {tiers}, and the labels come from who follows whom.
+						Follow people, chat with them, and you might pick one up along the way.
 					</p>
-					<p class="small muted">
-						The Feed, the Map, the Directory and Landmarks are open to everyone, and the About page
-						says how people become part of the simcluster.
-					</p>
+					<p class="small muted">Meanwhile, the rest of the site is open to everyone.</p>
 				{:else if told.policy === 'open'}
-					<h2 id="{uid}-title" class="display">You’re not a member yet</h2>
+					<h2 id="{uid}-title" class="display">Come on in</h2>
 					<p>Anyone can join {groupName}, and you’ll be in straight away.</p>
 				{:else if told.policy === 'approval'}
-					<h2 id="{uid}-title" class="display">You’re not a member yet</h2>
+					<h2 id="{uid}-title" class="display">Want to join?</h2>
 					<p>
 						Ask to join {groupName}, and the group will decide. You can add a note for them on the
 						group page.
 					</p>
 				{:else}
-					<h2 id="{uid}-title" class="display">You’re not a member yet</h2>
+					<h2 id="{uid}-title" class="display">Hey, glad you’re here</h2>
 					<p>The group page says how {groupName} takes members.</p>
 				{/if}
 				<div class="row">
@@ -365,9 +366,7 @@
 								See your card
 							</a>
 						{:else}
-							<a class="btn" href="{resolve('/about')}#joining" onclick={close}>
-								How membership works
-							</a>
+							<a class="btn" href="{resolve('/about')}#joining" onclick={close}> How it works </a>
 						{/if}
 						<button
 							class="btn"

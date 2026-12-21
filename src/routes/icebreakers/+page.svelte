@@ -1,12 +1,22 @@
 <script lang="ts">
+	import { tick, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { COLLECTIONS } from '#lib/atproto/config.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { dateOf, dayOf, promptById, rotation, type Turn } from '#lib/data/prompts.ts';
-	import { QUESTION_TEXT, QUESTIONS_WAITING, store } from '#lib/data/store.svelte.ts';
+	import { ANSWER_REPLY, QUESTION_TEXT, QUESTIONS_WAITING, store } from '#lib/data/store.svelte.ts';
+	import type { AnswerReply } from '#lib/data/types.ts';
+	import ReplyTree from '#lib/forum/ReplyTree.svelte';
+	import { anchorOf, idOfAnchor, pathTo, replyTree, type TreeNode } from '#lib/forum/tree.ts';
+	import { icebreakersUi as ui } from '#lib/forum/ui.svelte.ts';
 	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import { roomById } from '#lib/rooms.ts';
+	import { land, landing } from '#lib/talk/landing.svelte.ts';
+	import MentionField from '#lib/talk/MentionField.svelte';
+	import ReactButton from '#lib/talk/ReactButton.svelte';
+	import Reactions from '#lib/talk/Reactions.svelte';
+	import { answerAnchor, answerHref, answerReplyHref } from '#lib/talk/spots.ts';
 	import BusyButton from '#lib/ui/BusyButton.svelte';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
@@ -49,6 +59,24 @@
 		store.db.answers.filter((answer) => answer.prompt === prompt.id).sort((a, b) => b.at - a.at)
 	);
 	const mine = $derived(answers.find((answer) => answer.by.id === store.me?.id));
+
+	/** The replies to each answer shown, oldest first, by the answer's id. */
+	const repliesTo = $derived.by(() => {
+		const out = new Map<string, AnswerReply[]>();
+		const shown = new Set(answers.map((answer) => answer.id));
+		for (const reply of store.db.answerReplies) {
+			if (!shown.has(reply.answer)) continue;
+			const list = out.get(reply.answer);
+			if (list) list.push(reply);
+			else out.set(reply.answer, [reply]);
+		}
+		return out;
+	});
+	/** Each answer's replies laid out as a forum thread's: each under the one it answers (src/lib/forum/tree.ts). */
+	const trees = $derived(
+		new Map([...repliesTo].map(([answer, replies]) => [answer, replyTree(replies)] as const))
+	);
+	const NONE: TreeNode[] = [];
 	const tally = $derived.by(() => {
 		const out = new Map<string, number>();
 		for (const { prompt } of store.db.answers) out.set(prompt, (out.get(prompt) ?? 0) + 1);
@@ -89,6 +117,81 @@
 		draft = mine?.text ?? '';
 		editing = true;
 	}
+
+	/* ── Replying ── */
+
+	/*
+	 * Replies nest as the forum's do, with the forum's own tree
+	 * (src/lib/forum/ReplyTree.svelte): Reply on a reply opens a box under it,
+	 * and Reply on the answer one under its replies. One box is open at a
+	 * time, either way (`ui.answering`: the answer's id or the reply's), and
+	 * what is written and not sent is kept by what it answers, for the visit.
+	 */
+
+	function sendReply(event: SubmitEvent, answer: string) {
+		event.preventDefault();
+		const id = store.replyToAnswer(answer, ui.drafts.get(answer) ?? '');
+		if (!id) return;
+		ui.drafts.delete(answer);
+		ui.answering = null;
+	}
+
+	/** Who to list first when someone types @ under an answer: whoever wrote it, then whoever replied. */
+	function firstFor(answer: { id: string; by: { id: string } }): string[] {
+		const people = [answer.by.id, ...(repliesTo.get(answer.id) ?? []).map((r) => r.by.id)];
+		return [...new Set(people)];
+	}
+
+	/* ── A link to one answer (#answer-…) or a reply under it (#reply-…), as Copy link and the notifications give ── */
+
+	const hash = $derived.by(() => {
+		const raw = page.url.hash.slice(1);
+		try {
+			return decodeURIComponent(raw);
+		} catch {
+			return raw; // Not percent-encoded, then.
+		}
+	});
+	const target = $derived(
+		hash.startsWith('answer-')
+			? (answers.find((answer) => answerAnchor(answer.id) === hash)?.id ?? null)
+			: null
+	);
+	/** The reply the address points to, and the answer it is under. */
+	const replyTarget = $derived.by(() => {
+		if (!hash.startsWith('reply-')) return null;
+		for (const [answer, tree] of trees) {
+			const id = idOfAnchor(tree, hash);
+			if (id) return { answer, id };
+		}
+		return null;
+	});
+	/** What was last landed on, and on which press, so each is brought into view once. */
+	let reached = '';
+
+	// Brought into view and lit: on arriving, once the rooms are read, and each time a link to it
+	// is pressed. For a reply, what it is under is opened first, as in the forum.
+	$effect(() => {
+		const to = replyTarget;
+		const id = to?.id ?? target;
+		const key = `${prompt.id} ${id} ${landing.n}`;
+		if (!id || key === reached) return;
+		reached = key;
+		if (to) {
+			untrack(() => {
+				for (const above of pathTo(trees.get(to.answer) ?? NONE, to.id) ?? []) {
+					ui.collapsed.delete(above);
+				}
+				ui.collapsed.delete(to.id);
+			});
+		}
+		void tick().then(() => {
+			const node = document.getElementById(to ? anchorOf(id) : answerAnchor(id));
+			// A reply lands on its own line, not on the replies under it.
+			const spot = (to && node?.querySelector<HTMLElement>(':scope > [data-land]')) || node;
+			if (spot) void land(spot);
+		});
+	});
 
 	/* ── Adding a question ── */
 
@@ -230,7 +333,17 @@
 				{/if}
 				<ul class="answers" style:display={answers.length ? undefined : 'none'}>
 					{#each answers as answer, i (answer.id)}
-						<li class="card" animate:moved={{ i }} in:fresh={{ parted: true }}>
+						{const anchor = $derived(answerAnchor(answer.id))}
+						{const who = $derived(`the answer from ${answer.by.name}`)}
+						{const tree = $derived(trees.get(answer.id) ?? NONE)}
+						{const draft = $derived(ui.drafts.get(answer.id) ?? '')}
+						<li
+							class="card answer"
+							id={anchor}
+							data-target={target === answer.id || undefined}
+							animate:moved={{ i }}
+							in:fresh={{ parted: true }}
+						>
 							<div class="by">
 								<Disc author={answer.by} size={26} peek /><Byline by={answer.by} at={answer.at} />
 								<ModMenu
@@ -239,9 +352,96 @@
 									id={answer.id}
 									by={answer.by}
 									what="this answer"
+									link={answerHref(prompt.id, answer.id)}
 								/>
 							</div>
 							<p>{answer.text}</p>
+							<Reactions on="answer" id={answer.id} what={who} add={false} />
+							{#if store.me}
+								<div class="acts">
+									<button
+										class="act"
+										type="button"
+										aria-expanded={ui.answering === answer.id}
+										onclick={() => ui.answer(answer.id)}
+									>
+										<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+											<path
+												d="M6.5 4 3 7.5 6.5 11M3.5 7.5h6a3.5 3.5 0 0 1 3.5 3.5v1"
+												fill="none"
+												stroke="currentColor"
+												stroke-width="1.5"
+											/>
+										</svg>
+										Reply<span class="sr-only"> to {answer.by.name}</span>
+									</button>
+									{#if !store.sending(answer.id)}
+										<ReactButton on="answer" id={answer.id} what={who} label />
+									{/if}
+								</div>
+							{/if}
+
+							<!-- Each reply under the one it answers, folding away as in the forum. Always there, even
+							     empty, so the first reply to come in is tinted like the rest. -->
+							<div
+								class="replies"
+								role="group"
+								aria-label="Replies to {who}"
+								style:display={tree.length ? undefined : 'none'}
+							>
+								<ReplyTree
+									nodes={tree}
+									post={(body, parent) => store.replyToAnswer(answer.id, body, parent)}
+									link={(id) => answerReplyHref(prompt.id, id)}
+									{ui}
+									first={firstFor(answer)}
+									target={replyTarget?.id ?? null}
+									compact
+								/>
+							</div>
+
+							{#if store.me && ui.answering === answer.id}
+								<form
+									class="reply-form"
+									id="{anchor}-reply"
+									onsubmit={(event) => sendReply(event, answer.id)}
+									in:fold
+								>
+									<label class="label" for="{anchor}-field">
+										Reply to {answer.by.name} as {store.me.name}
+									</label>
+									<MentionField
+										id="{anchor}-field"
+										rows={2}
+										maxlength={ANSWER_REPLY}
+										focus
+										required
+										first={firstFor(answer)}
+										bind:value={() => draft, (v) => ui.drafts.set(answer.id, v)}
+										oncancel={() => ui.answer(null)}
+									/>
+									<div class="actions">
+										<button
+											class="btn"
+											data-kind="primary"
+											data-size="small"
+											type="submit"
+											disabled={!draft.trim()}
+										>
+											Post reply
+										</button>
+										<button
+											class="btn"
+											data-kind="quiet"
+											data-size="small"
+											type="button"
+											onclick={() => ui.answer(null)}
+										>
+											Cancel
+										</button>
+									</div>
+								</form>
+							{/if}
 						</li>
 					{/each}
 				</ul>
@@ -421,11 +621,73 @@
 		display: grid;
 		gap: 8px;
 		padding: 14px 18px;
+		scroll-margin-block: calc(var(--room-top, 0px) + 24px) 24px;
 	}
 
 	.answers p {
 		overflow-wrap: anywhere;
 		white-space: pre-wrap;
+	}
+
+	/* The answer the address points to. */
+	.answer[data-target] {
+		border-color: var(--room);
+		box-shadow: 0 0 0 1px var(--room);
+	}
+
+	/* Reply and React, under the answer, as the forum's are under a reply. */
+	.acts {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		margin: -2px 0 -4px -8px;
+	}
+
+	.act {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 32px;
+		padding: 0 8px;
+		font-size: 0.86rem;
+		font-weight: 600;
+		color: var(--text-secondary);
+		background: none;
+		border: 0;
+		border-radius: var(--radius-control);
+		cursor: pointer;
+	}
+
+	@media (hover: hover) {
+		.act:hover {
+			color: var(--text-primary);
+			background: var(--bg-secondary);
+		}
+	}
+
+	.act[aria-expanded='true'] {
+		color: var(--text-primary);
+		background: var(--bg-secondary);
+	}
+
+	/* The replies to an answer: a step in, with a line down the side, and the replies to those
+	   further in, as in the forum. */
+	.replies {
+		margin-top: 4px;
+		padding: 2px 0 2px 14px;
+		border-left: 2px solid var(--border-medium);
+	}
+
+	.replies :global(p) {
+		overflow-wrap: anywhere;
+	}
+
+	.reply-form {
+		margin-top: 4px;
+	}
+
+	.reply-form .label {
+		margin: 0;
 	}
 
 	.by {

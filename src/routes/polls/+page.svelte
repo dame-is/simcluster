@@ -2,6 +2,9 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { hidden } from '#lib/blocks/hidden.svelte.ts';
+	import { sayVeiled } from '#lib/blocks/hidden.ts';
+	import Veiled from '#lib/blocks/Veiled.svelte';
 	import { COLLECTIONS } from '#lib/atproto/config.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { DURATIONS, isOpen, timeLeft } from '#lib/data/polls.ts';
@@ -11,6 +14,8 @@
 	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import PollCard from '#lib/polls/PollCard.svelte';
 	import { roomById } from '#lib/rooms.ts';
+	import PinIcon from '#lib/talk/PinIcon.svelte';
+	import { pinnedFirst, pinsOn } from '#lib/talk/pins.ts';
 	import BusyButton from '#lib/ui/BusyButton.svelte';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Compose, { bones as composeBones } from '#lib/ui/Compose.svelte';
@@ -24,13 +29,25 @@
 
 	const room = roomById('polls')!;
 
+	/*
+	 * What the group has pinned to the top of the polls (src/lib/talk/pins.ts),
+	 * by the poll's id. The latest pinned goes first, and a pin for a set time
+	 * comes down by itself.
+	 */
+	const pins = $derived(pinsOn(store.shared?.pins ?? [], 'poll'));
+
 	// The poll that is open is in the address, so a poll can be linked to.
 	const openId = $derived(page.url.searchParams.get('poll'));
 	const open = $derived(store.db.polls.find((poll) => poll.id === openId) ?? null);
+	const openPin = $derived(open ? (pins.get(open.id) ?? null) : null);
 	const comments = $derived(
 		open ? store.db.comments.filter((comment) => comment.poll === open.id) : []
 	);
 	const linkTo = (id: string) => resolve(`/polls?poll=${encodeURIComponent(id)}`);
+
+	// A poll asked by someone hidden from the member is a stub, with everyone else's comments under
+	// it (src/lib/blocks). Nobody here can comment on it while it is one.
+	const veil = $derived(open ? hidden.veilOf(open) : null);
 
 	/** How many comments each poll has. */
 	const talk = $derived.by(() => {
@@ -39,18 +56,26 @@
 		return out;
 	});
 
-	// Newest first; or only those still taking votes.
+	// Whatever is pinned, then the newest first; or only those still taking votes.
 	let only = $state<'all' | 'open'>('all');
 	const polls = $derived(
-		store.db.polls
-			.filter((poll) => only === 'all' || isOpen(poll, clock.now))
-			.sort((a, b) => b.at - a.at)
+		pinnedFirst(
+			store.db.polls
+				.filter((poll) => only === 'all' || isOpen(poll, clock.now))
+				.sort((a, b) => b.at - a.at),
+			(poll) => poll.id,
+			pins
+		)
 	);
 
-	// Beside an open poll: the others, as far as a short list goes.
+	// Beside an open poll: the others, in the same order, as far as a short list goes.
 	const SHOWN = 6;
 	const others = $derived(
-		store.db.polls.filter((poll) => poll.id !== openId).sort((a, b) => b.at - a.at)
+		pinnedFirst(
+			store.db.polls.filter((poll) => poll.id !== openId).sort((a, b) => b.at - a.at),
+			(poll) => poll.id,
+			pins
+		)
 	);
 
 	/* ── Asking ── */
@@ -150,7 +175,7 @@
 	}
 </script>
 
-<RoomShell {room} title={open ? open.question : room.name}>
+<RoomShell {room} title={open ? (veil ? 'A hidden poll' : open.question) : room.name}>
 	{#snippet bones()}
 		<div class="polls" data-view={openId ? 'poll' : undefined}>
 			<div class="column">
@@ -184,7 +209,7 @@
 		<div class="polls" data-view="poll">
 			<div class="column">
 				{#if open}
-					<PollCard poll={open} big />
+					<PollCard poll={open} big pin={openPin} />
 					{#if ownPoll}
 						<div class="small yours">
 							{#if confirming === open.id}
@@ -213,10 +238,12 @@
 							{/if}
 						</div>
 					{/if}
-					<p class="small muted aside">
-						Votes are not secret: each one is kept in the voter’s own account, in the group’s space,
-						where any member’s app can read it.
-					</p>
+					{#if !veil}
+						<p class="small muted aside">
+							Votes are not secret: each one is kept in the voter’s own account, in the group’s
+							space, where any member’s app can read it.
+						</p>
+					{/if}
 
 					<!-- A comment that turns up while the poll is open opens its own space and is tinted for a
 					     moment, and the count rolls up to take it in. Another poll starts both again. -->
@@ -226,23 +253,36 @@
 							{comments.length === 1 ? 'comment' : 'comments'}
 						</h3>
 						{#each comments as c (c.id)}
-							<article class="card post" in:fresh>
-								<div class="by">
-									<Disc author={c.by} size={26} peek /><Byline by={c.by} at={c.at} />
-									<ModMenu
-										class="by-more"
-										collection={COLLECTIONS.reply}
-										id={c.id}
-										by={c.by}
-										what="this comment"
-									/>
-								</div>
-								<p class="text">{c.body}</p>
+							{const hid = $derived(hidden.veilOf(c))}
+							<article class="card post" data-veiled={hid || undefined} in:fresh>
+								{#if hid}
+									<Veiled veil={hid} what="comment" ids={[c.id]} />
+								{:else}
+									<div class="by">
+										<Disc author={c.by} size={26} peek /><Byline by={c.by} at={c.at} />
+										<ModMenu
+											class="by-more"
+											collection={COLLECTIONS.reply}
+											id={c.id}
+											by={c.by}
+											what="this comment"
+										/>
+									</div>
+									<p class="text">{c.body}</p>
+								{/if}
 							</article>
 						{/each}
 					{/key}
 
-					{#if store.me}
+					{#if veil}
+						<div class="card form">
+							<p class="small muted">
+								{veil === 'mute'
+									? 'Show the poll to comment on it.'
+									: 'You can’t comment on this poll, because of a block.'}
+							</p>
+						</div>
+					{:else if store.me}
 						<div class="card form">
 							<form onsubmit={comment}>
 								<label class="label" for="poll-comment">Comment as {store.me.name}</label>
@@ -281,9 +321,14 @@
 					<h3 id="polls-others">Other polls</h3>
 					<ul class="others">
 						{#each others.slice(0, SHOWN) as poll (poll.id)}
+							{const hid = $derived(hidden.veilOf(poll))}
 							<li>
 								<a href={linkTo(poll.id)}>
-									<span class="t">{poll.question}</span>
+									<span class="t" data-veiled={hid || undefined}>
+										{#if pins.has(poll.id)}<PinIcon class="t-pin" size={13} /><span class="sr-only">
+												Pinned:
+											</span>{/if}{hid ? sayVeiled(hid, 'poll') : poll.question}
+									</span>
 									<span class="small muted">
 										{count(poll.votes.length, 'vote')} · {timeLeft(poll, clock.now)}
 									</span>
@@ -344,7 +389,12 @@
 					<!-- A new poll comes in at the top, and the rest part for it. -->
 					{#each polls as poll, i (poll.id)}
 						<li animate:moved={{ i }} in:fresh={{ parted: true }}>
-							<PollCard {poll} comments={talk.get(poll.id) ?? 0} href={linkTo(poll.id)} />
+							<PollCard
+								{poll}
+								comments={talk.get(poll.id) ?? 0}
+								href={linkTo(poll.id)}
+								pin={pins.get(poll.id) ?? null}
+							/>
 						</li>
 					{/each}
 				</ul>
@@ -773,6 +823,24 @@
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
 		line-clamp: 2;
+	}
+
+	/* A poll or comment hidden from the member: what its stub says, quietly. */
+	.others .t[data-veiled] {
+		font-weight: 400;
+		color: var(--text-tertiary);
+	}
+
+	.post[data-veiled] {
+		padding-block: 12px;
+		background: transparent;
+		border-style: dashed;
+	}
+
+	.others :global(.t-pin) {
+		margin-right: 5px;
+		color: var(--room);
+		vertical-align: -1px;
 	}
 
 	.side p a {
