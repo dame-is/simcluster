@@ -375,7 +375,5 @@ export function streamText(stream: StreamState, listened: number, gapped: boolea
 	}
 }
 
-/** How often the pulse is asked again while the layer is open and in view. */
-export const PULSE_EVERY_MS = 60_000;
-/** The window the pulse counts over, in minutes. */
-export const PULSE_MINUTES = 30;
+/** How often the pulse is asked again, and the window it counts over (kept with the reader, for the menus of who is around too). */
+export { PULSE_EVERY_MS, PULSE_MINUTES } from '#lib/simcluster/client.ts';

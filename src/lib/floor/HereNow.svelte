@@ -3,13 +3,14 @@
 	import { client } from '#lib/clients/client.svelte.ts';
 	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
 	import { count } from '#lib/data/text.ts';
-	import PresenceChoice from '#lib/settings/PresenceChoice.svelte';
+	import PresenceFold from '#lib/settings/PresenceFold.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fades } from '#lib/ui/fades.ts';
 	import { moved, pop } from '#lib/ui/motion.ts';
 	import PersonName from '#lib/ui/PersonName.svelte';
 	import Roll from '#lib/ui/Roll.svelte';
 	import SheetClose from '#lib/ui/SheetClose.svelte';
+	import ActiveNow from './ActiveNow.svelte';
 	import Minimap from './Minimap.svelte';
 	import { seek } from './seek.svelte.ts';
 
@@ -17,8 +18,11 @@
 	 * Who is in a room, at the head of its page: their discs, the first six,
 	 * and how many more. Pressed, they open who is here by name, with their
 	 * statuses, each a way to their profile; the minimap, for who is
-	 * everywhere else and a way there; and, at the foot, your status and who
-	 * sees where you are.
+	 * everywhere else and a way there; under it, how many in the cluster are
+	 * active on Bluesky now, and the way to the Map (ActiveNow.svelte); and,
+	 * at the foot, your status and who sees where you are, folded into one
+	 * row that unfolds into the way to change them
+	 * (src/lib/settings/PresenceFold.svelte).
 	 *
 	 * A profile is a page in the Directory for someone in the list it reads,
 	 * and otherwise their profile in the app this visitor reads Bluesky with.
@@ -75,6 +79,8 @@
 	}
 
 	const hide = () => sheet?.hidePopover();
+	/** Whether you are unfolded at the foot: folded again when the sheet is put away. */
+	let mine = $state(false);
 </script>
 
 <button
@@ -112,7 +118,16 @@
 	</span>
 </button>
 
-<div id="{id}-pop" class="sheet" popover bind:this={sheet} onbeforetoggle={place}>
+<div
+	id="{id}-pop"
+	class="sheet"
+	popover
+	bind:this={sheet}
+	onbeforetoggle={place}
+	ontoggle={(event) => {
+		if (event.newState === 'closed') mine = false;
+	}}
+>
 	<div class="head">
 		<h3 id="{id}-here">In {name} now</h3>
 		<SheetClose target="{id}-pop" />
@@ -182,11 +197,12 @@
 		<section aria-labelledby="{id}-around">
 			<h3 id="{id}-around">Around now</h3>
 			<div class="map"><Minimap {people} here={presence.place} {lit} onjump={hide} /></div>
+			<div class="cluster"><ActiveNow onjump={hide} /></div>
 		</section>
 	</div>
 
 	<div class="mine">
-		<PresenceChoice />
+		<PresenceFold where={false} bind:open={mine} />
 	</div>
 </div>
 
@@ -323,6 +339,10 @@
 		padding: 0 8px;
 	}
 
+	.cluster {
+		margin-top: 8px;
+	}
+
 	.list {
 		display: grid;
 		gap: 1px;
@@ -354,9 +374,10 @@
 		color: var(--text-primary);
 	}
 
+	/* You, folded into a row, level with the rows above it. */
 	.mine {
 		flex: none;
-		padding: 12px 16px 16px;
+		padding: 4px 8px 8px;
 		border-top: var(--edge) solid var(--border-subtle);
 	}
 

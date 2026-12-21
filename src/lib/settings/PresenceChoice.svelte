@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { timeAhead } from '#lib/data/text.ts';
+	import { fold } from '#lib/ui/motion.ts';
 	import { settings } from './settings.svelte.ts';
 	import StatusChoice from './StatusChoice.svelte';
 
@@ -16,9 +17,14 @@
 	 * for an hour, a day, a week or until you show yourself again. Hiding
 	 * again while hidden starts the time over. Nothing can be pressed until
 	 * the tab knows what you chose last (src/lib/settings/settings.svelte.ts).
+	 *
+	 * `brief` is for under a row that already says how things stand
+	 * (./PresenceFold.svelte): it leaves out the line that says you are shown,
+	 * and the rule over it, and keeps the line while you are hidden, for the
+	 * way to show yourself again.
 	 */
 
-	let { status = true }: { status?: boolean } = $props();
+	let { status = true, brief = false }: { status?: boolean; brief?: boolean } = $props();
 
 	const HOUR = 60 * 60_000;
 	const SPANS = [
@@ -41,25 +47,31 @@
 <div class="choice">
 	{#if status}
 		<StatusChoice />
-		<hr />
+		{#if !brief}<hr />{/if}
 	{/if}
-	<div class="state">
-		<p id="{id}-state" aria-live="polite">
-			<i class="dot" data-hidden={hidden || undefined} aria-hidden="true"></i>
-			{state}
-		</p>
-		{#if hidden}
-			<button
-				class="btn"
-				data-size="small"
-				data-kind="primary"
-				type="button"
-				onclick={() => settings.reveal()}
-			>
-				Show me
-			</button>
-		{/if}
-	</div>
+	{#if brief}
+		<!-- The line below comes and goes in brief, so what it would say is said here as well. -->
+		<p class="sr-only" aria-live="polite">{state}</p>
+	{/if}
+	{#if !brief || hidden || !settings.known}
+		<div class="state" transition:fold>
+			<p id="{id}-state" aria-live={brief ? undefined : 'polite'}>
+				<i class="dot" data-hidden={hidden || undefined} aria-hidden="true"></i>
+				{state}
+			</p>
+			{#if hidden}
+				<button
+					class="btn"
+					data-size="small"
+					data-kind="primary"
+					type="button"
+					onclick={() => settings.reveal()}
+				>
+					Show me
+				</button>
+			{/if}
+		</div>
+	{/if}
 	<div class="spans" role="group" aria-labelledby="{id}-hide">
 		<p id="{id}-hide" class="small muted">{hidden ? 'Change how long' : 'Hide where you are'}</p>
 		<div class="row">

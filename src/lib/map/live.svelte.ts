@@ -11,10 +11,14 @@
  *
  * A pause does the same to the sockets, at the visitor's asking, and holds
  * the marks on the map as they were; the clock and the pulse go on.
+ *
+ * Each pulse it reads is handed to the one the menus of who is around show
+ * (src/lib/simcluster/pulse.svelte.ts), so they don't ask for it as well.
  */
 
 import { Slice } from '#lib/feed/jetstream.ts';
 import { readPulse, ReadError, type Pulse } from '#lib/simcluster/client.ts';
+import { clusterPulse } from '#lib/simcluster/pulse.svelte.ts';
 import {
 	LIVE_COLLECTIONS,
 	PULSE_EVERY_MS,
@@ -210,6 +214,8 @@ export class LiveListener {
 		try {
 			this.pulse = await readPulse(PULSE_MINUTES, { signal: asking.signal });
 			this.pulseError = null;
+			// The menus of who is around show the same count: they needn't ask for it again this minute.
+			clusterPulse.offer(this.pulse);
 		} catch (e) {
 			if (asking.signal.aborted) return;
 			this.pulseError =
