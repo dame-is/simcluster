@@ -20,7 +20,7 @@
 	import Reactions from '#lib/talk/Reactions.svelte';
 	import ReplyTree from '#lib/forum/ReplyTree.svelte';
 	import RichText from '#lib/talk/RichText.svelte';
-	import { threadHref } from '#lib/talk/spots.ts';
+	import { replyHref, threadHref } from '#lib/talk/spots.ts';
 	import { allIds, anchorOf, idOfAnchor, pathTo, replyTree } from '#lib/forum/tree.ts';
 	import { forumUi } from '#lib/forum/ui.svelte.ts';
 	import ModMenu from '#lib/moderation/ModMenu.svelte';
@@ -312,10 +312,13 @@
 						</div>
 						<ReplyTree
 							nodes={shownTree}
-							thread={open.id}
+							post={(body, parent) => store.reply(open.id, body, parent)}
+							link={(id) => replyHref(open.id, id)}
+							ui={forumUi}
 							{first}
 							{target}
 							pins={replyPins}
+							pinnable
 							{closed}
 						/>
 					{/key}

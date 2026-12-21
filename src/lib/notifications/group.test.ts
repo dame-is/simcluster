@@ -256,15 +256,19 @@ describe('the Lab, icebreakers, arcade and chat', () => {
 			by: ADA,
 			at: NOW - 6 * H
 		};
-		const reply = (id: string, answer: string, body: string, by: typeof ADA, at: number) => ({
-			id,
-			answer,
-			body,
-			by,
-			at
-		});
+		const reply = (
+			id: string,
+			answer: string,
+			body: string,
+			by: typeof ADA,
+			at: number,
+			parent: string | null = null
+		) => ({ id, answer, parent, body, by, at });
 		const href = (answer: string) =>
 			`/icebreakers?q=rabbit-hole#answer-${answer.replaceAll(':', '_').replaceAll('/', '~')}`;
+		/** A reply under an answer opens at the reply, as a forum reply does. */
+		const at = (reply: string) =>
+			`/icebreakers?q=rabbit-hole#reply-${reply.replaceAll(':', '_').replaceAll('/', '~')}`;
 
 		it('tells me of replies to my answer, and later ones under an answer I replied to', () => {
 			const db = empty();
@@ -282,7 +286,7 @@ describe('the Lab, icebreakers, arcade and chat', () => {
 				verb: 'replied to your answer to',
 				subject: 'What is the last rabbit hole you fell down?',
 				quote: 'Which moss?',
-				href: href(mine.id),
+				href: at('r1'),
 				room: 'icebreakers',
 				personal: true
 			});
@@ -293,8 +297,30 @@ describe('the Lab, icebreakers, arcade and chat', () => {
 				who: [ADA, CY],
 				verb: 'also replied under their answer to',
 				quote: 'Pictures soon',
-				href: href(adas.id)
+				href: at('r5')
 			});
+		});
+
+		it('tells me of a reply to my reply under an answer, above its being a later reply', () => {
+			const db = empty();
+			db.answers.push(mine, adas);
+			db.answerReplies.push(
+				reply(`${ME}/r1`, adas.id, 'Which ovens?', YOU, NOW - 3 * H),
+				reply('r2', adas.id, 'The bread ones', BO, NOW - 2 * H, `${ME}/r1`),
+				reply('r3', adas.id, 'Not to you', CY, NOW - H, 'r2'),
+				reply('r4', mine.id, 'Under mine, to me', ADA, NOW - H / 2, `${ME}/r9`)
+			);
+			const list = notes(db);
+			expect(list.find((n) => n.kind === 'reply-to-you')).toMatchObject({
+				who: [BO],
+				verb: 'replied to you under Ada’s answer to',
+				quote: 'The bread ones',
+				href: at('r2')
+			});
+			// Cy answered Bo, not me: a later reply under an answer I replied to.
+			expect(list.find((n) => n.kind === 'also-answer-reply')?.who).toEqual([CY]);
+			// A parent that is not here is not mine: under my answer, it is a reply to my answer.
+			expect(list.find((n) => n.kind === 'answer-reply')?.quote).toBe('Under mine, to me');
 		});
 
 		it('tells me when a reply mentions me, above its being a reply to my answer', () => {
@@ -336,7 +362,7 @@ describe('the Lab, icebreakers, arcade and chat', () => {
 			expect(got).toEqual(
 				expect.arrayContaining([
 					['Bo Ada', 'reacted 🌱 to your answer to', href(mine.id)],
-					['Ada', 'reacted 👍 to your reply under their answer to', href(adas.id)]
+					['Ada', 'reacted 👍 to your reply under their answer to', at(`${ME}/r1`)]
 				])
 			);
 			expect(got).toHaveLength(2);
