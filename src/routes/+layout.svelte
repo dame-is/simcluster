@@ -4,6 +4,7 @@
 	import { onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import favicon from '#lib/assets/favicon.svg';
+	import { access, gate } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { wantFaces } from '#lib/atproto/faces.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
@@ -27,6 +28,10 @@
 	import { settings } from '#lib/settings/settings.svelte.ts';
 	import ReactionPicker from '#lib/talk/ReactionPicker.svelte';
 	import Summons from '#lib/talk/Summons.svelte';
+	import { guide } from '#lib/tour/guide.svelte.ts';
+	import { doneIn } from '#lib/tour/steps.ts';
+	import TourNote from '#lib/tour/TourNote.svelte';
+	import { tour } from '#lib/tour/tour.svelte.ts';
 	import Arrival from '#lib/ui/Arrival.svelte';
 	import { dismissOnly } from '#lib/ui/dismiss.ts';
 	import Header from '#lib/ui/Header.svelte';
@@ -130,6 +135,44 @@
 		});
 	});
 
+	// The tour (src/lib/tour/): a room whose page has opened for a member has
+	// been gone into. Before the room is marked looked at below, so a room gone
+	// into for the first time is still news to the tour; one looked in before
+	// there was a tour is ticked off without a word.
+	$effect(() => {
+		const room = roomForPath(page.url.pathname);
+		const did = account.did;
+		if (!room || !did || access().kind !== 'member' || gate(room).kind !== 'open') return;
+		untrack(() => tour.visit(room.id, did, guide.seen.has(room.id)));
+	});
+
+	// And what the rooms show the member has done is ticked off: without a word
+	// the first time they have been read through, since that was done before.
+	let doneFor: string | null = null;
+	$effect(() => {
+		const me = store.me?.id;
+		const db = store.db;
+		if (!me || !store.settled) return;
+		untrack(() => {
+			const quietly = doneFor !== me;
+			doneFor = me;
+			for (const task of doneIn(db, me)) tour.done(task, me, quietly);
+		});
+	});
+
+	// So is setting a status, which is kept in the member's settings.
+	let statusFor: string | null = null;
+	$effect(() => {
+		const did = account.did;
+		const set = settings.status !== null;
+		if (!did || settings.sync === 'reading' || access().kind !== 'member') return;
+		untrack(() => {
+			const quietly = statusFor !== did;
+			statusFor = did;
+			if (set) tour.done('status', did, quietly);
+		});
+	});
+
 	// The room this tab is in is being looked at while the tab is: what is in it
 	// now, and whatever comes into it while it is open, is no longer new. It is
 	// marked again as the clock ticks (src/lib/news/looked.svelte.ts, which the
@@ -194,6 +237,7 @@
 <Peek />
 <MiniPlayer />
 <MinimapCorner />
+<TourNote />
 {#if account.did}
 	<ReportDialog />
 	<ModNote />

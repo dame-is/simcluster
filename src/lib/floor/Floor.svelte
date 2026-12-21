@@ -13,6 +13,7 @@
 	import { access, locked } from '#lib/atproto/access.svelte.ts';
 	import { presence, type Person } from '#lib/data/presence.svelte.ts';
 	import { news } from '#lib/news/news.svelte.ts';
+	import { guide } from '#lib/tour/guide.svelte.ts';
 	import {
 		CELL,
 		FLOOR,
@@ -98,6 +99,9 @@
 	 * the window's edge, level with it as far as the edge goes, nudges the
 	 * way to go and brings the room into view when pressed (src/lib/news/,
 	 * Pulls.svelte).
+	 *
+	 * While a member has the tour out, the rooms they have gone into are
+	 * ticked, and the one it suggests next is tagged (src/lib/tour/).
 	 *
 	 * On a phone the floor is under the site's dock, and the card is a sheet
 	 * that comes up over its foot when there is something to say: a room or a
@@ -895,6 +899,13 @@
 						looking={!presence.known}
 						inner={subroomsOf(room.id)}
 						news={counts[room.id] ?? 0}
+						toured={guide.on
+							? guide.nextRoom === room.id
+								? 'next'
+								: guide.seen.has(room.id)
+									? 'seen'
+									: null
+							: null}
 						onpick={() => pickRoom(room)}
 						onenter={() => enter(room)}
 					/>

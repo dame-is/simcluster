@@ -24,6 +24,10 @@
 	import PresenceChoice from '#lib/settings/PresenceChoice.svelte';
 	import { TANGLED_URL } from '#lib/site.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
+	import { guide } from '#lib/tour/guide.svelte.ts';
+	import TourBar from '#lib/tour/TourBar.svelte';
+	import TourCard from '#lib/tour/TourCard.svelte';
+	import { tour } from '#lib/tour/tour.svelte.ts';
 	import Appearance from './Appearance.svelte';
 	import { busy } from './busy.svelte.ts';
 	import Disc from './Disc.svelte';
@@ -86,6 +90,15 @@
 	 *
 	 * On a phone the dock also carries the page's own tools, in a strip above
 	 * the way-finding (dock.svelte.ts), so that they are in reach as well.
+	 *
+	 * While a member has the tour out (src/lib/tour/), it has a button beside
+	 * the way-finding in a wide window: a bar of the rooms, filling in as they
+	 * are gone into, which opens the tour's card. A phone has no room for it
+	 * in the dock, so there the card heads the list of places, the rooms in
+	 * the list are ticked off as they are gone into, and where you are wears
+	 * a dot until the tour has been seen once. It opens of itself once the
+	 * welcome is over, and, in a wide window, the first time a member who
+	 * joined before there was a tour comes to Home.
 	 *
 	 * A phone has no corner to spare for the minimap (src/lib/floor/), so for
 	 * a member the list of places starts with it there: the rooms drawn
@@ -158,17 +171,63 @@
 	let who = $state<HTMLElement>();
 	let look = $state<HTMLElement>();
 	let notes = $state<HTMLElement>();
+	let tourPop = $state<HTMLElement>();
 	let placeButton = $state<HTMLElement>();
+	let tourButton = $state<HTMLElement>();
 
-	// The list of places opens under the button that asked for it.
+	// The list of places opens under the button that asked for it, and so does the tour.
 	function anchor() {
 		const left = placeButton?.getBoundingClientRect().left;
 		if (left !== undefined) go?.style.setProperty('--x', `${Math.round(left)}px`);
 	}
+	function anchorTour() {
+		const left = (tourButton ?? placeButton)?.getBoundingClientRect().left;
+		if (left !== undefined) tourPop?.style.setProperty('--x', `${Math.round(left)}px`);
+	}
 
 	const shut = () => {
-		for (const pop of [go, who, look, notes]) if (pop?.matches(':popover-open')) pop.hidePopover();
+		for (const pop of [go, who, look, notes, tourPop])
+			if (pop?.matches(':popover-open')) pop.hidePopover();
 	};
+
+	/** The tour is open: in a wide window its own card, on a phone the list of places it heads. */
+	function openTour() {
+		const pop = display.phone ? go : tourPop;
+		if (!pop || pop.matches(':popover-open')) return;
+		shut();
+		if (!display.phone) anchorTour();
+		pop.showPopover();
+	}
+
+	/** Seeing the tour once is enough for it to stop calling to be seen. */
+	function tourToggled(event: ToggleEvent) {
+		tour.open = event.newState === 'open' && guide.on;
+		if (tour.open) tour.greet();
+	}
+
+	// Asked to open, once the welcome is over or by its note: as soon as it is out.
+	$effect(() => {
+		if (!tour.asked || !guide.on) return;
+		untrack(() => {
+			tour.asked = false;
+			// After whatever asked has gone: the welcome's doors, a press on the note.
+			setTimeout(openTour, 0);
+		});
+	});
+
+	/**
+	 * A member who has never seen the tour, on Home in a wide window, is shown
+	 * it once, as a visitor is shown the box for signing in: it hangs from its
+	 * button and goes with the first press anywhere else. Not while anything
+	 * else is open, such as the welcome, which opens it itself when it is over.
+	 */
+	$effect(() => {
+		if (!guide.on || guide.greeted || display.phone || place.up || !tourButton) return;
+		untrack(() => {
+			if (overview.open || document.querySelector('dialog:modal, [popover]:popover-open')) return;
+			openTour();
+		});
+	});
 	// Going somewhere puts away whatever was open. Arriving at the site is not going somewhere: nothing is open yet.
 	afterNavigate(({ type }) => {
 		if (type !== 'enter') shut();
@@ -329,6 +388,10 @@
 					<svg class="chevron" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
 						<path d="m4 6.5 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" />
 					</svg>
+					{#if guide.on && !guide.greeted && display.phone}
+						<i class="tour-dot" aria-hidden="true"></i>
+						<span class="sr-only">, and the tour</span>
+					{/if}
 				</button>
 			</nav>
 
@@ -355,6 +418,23 @@
 						<span class="sr-only">Jump back to </span><Roll value={backLook.name} />
 					</span>
 				</a>
+			{/if}
+
+			{#if guide.on && !display.phone}
+				<button
+					class="tour-btn"
+					type="button"
+					popovertarget="site-tour"
+					bind:this={tourButton}
+					aria-label="Tour: {guide.progress.seen} of {guide.progress.rooms.length} rooms, {guide
+						.progress.done} of {guide.progress.tasks.length} things tried"
+					in:fold={{ axis: 'x' }}
+					out:fold={{ axis: 'x' }}
+				>
+					<span class="tour-word">Tour</span>
+					<TourBar rooms={guide.progress.rooms} size="small" />
+					{#if !guide.greeted}<i class="tour-dot" aria-hidden="true"></i>{/if}
+				</button>
 			{/if}
 		</div>
 
@@ -468,7 +548,14 @@
 	</header>
 </div>
 
-<div id="site-go" class="pop go" popover bind:this={go} onbeforetoggle={anchor}>
+<div
+	id="site-go"
+	class="pop go"
+	popover
+	bind:this={go}
+	onbeforetoggle={anchor}
+	ontoggle={display.phone ? tourToggled : undefined}
+>
 	<!-- On a phone only: a heading, and the way to put the sheet away. -->
 	<div class="go-head">
 		<p class="pop-title">Go to</p>
@@ -503,6 +590,11 @@
 		</div>
 	{/if}
 	<nav aria-label="Go to" {@attach fades}>
+		{#if guide.on && display.phone}
+			<div class="tour-head" style:--i={0}>
+				<TourCard rooms={false} onjump={shut} />
+			</div>
+		{/if}
 		{#if mapInList}
 			<section class="around" aria-labelledby="site-go-around" style:--i={0}>
 				<h3 id="site-go-around">
@@ -569,17 +661,36 @@
 		<ul>
 			{#each ROOMS as room, i (room.id)}
 				{const inside = $derived(people.filter((p) => p.place === room.id).length)}
+				{const toured = $derived(guide.on ? guide.seen.has(room.id) : null)}
 				<li>
 					<a
 						class="dest"
 						href={resolve(room.path)}
 						aria-current={place.room?.id === room.id ? 'page' : undefined}
 						style:--room={room.color}
+						style:--on-room={room.on}
 						style:--i={i + 3}
 						onclick={shut}
 					>
-						<span class="dest-mark"><i class="swatch" aria-hidden="true"></i></span>
-						<span class="dest-name">{room.name}</span>
+						<span class="dest-mark">
+							<i class="swatch" data-toured={toured ?? undefined} aria-hidden="true">
+								{#if toured}
+									<svg viewBox="0 0 16 16" width="10" height="10">
+										<path
+											d="M3.5 8.5 6.5 11.5 12.5 4.5"
+											fill="none"
+											stroke="currentColor"
+											stroke-width="2.2"
+											stroke-linecap="round"
+											stroke-linejoin="round"
+										/>
+									</svg>
+								{/if}
+							</i>
+						</span>
+						<span class="dest-name">
+							{room.name}{#if toured === true}<span class="sr-only"> (been)</span>{/if}
+						</span>
 						{#if locked(room)}
 							<span class="dest-note" title="Members only"><Lock size={12} /></span>
 							<span class="sr-only">(members only)</span>
@@ -679,6 +790,20 @@
 			{/each}
 		</ul>
 	</nav>
+</div>
+
+<!-- The tour, in a wide window: what its button opens. On a phone it heads the list of places. -->
+<div
+	id="site-tour"
+	class="pop tour"
+	popover
+	bind:this={tourPop}
+	onbeforetoggle={anchorTour}
+	ontoggle={tourToggled}
+>
+	{#if guide.on}
+		<TourCard onjump={shut} />
+	{/if}
 </div>
 
 <div
@@ -1127,6 +1252,71 @@
 		}
 	}
 
+	/*
+	 * The tour's button, beside the way-finding: its name and the bar of the
+	 * rooms, in a box as tall as the way-finding's and with the same shadow.
+	 */
+	.tour-btn {
+		position: relative;
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		gap: 8px;
+		height: 37px;
+		padding: 0 12px 0 11px;
+		font-size: 0.9rem;
+		font-weight: 600;
+		color: var(--text-primary);
+		background: var(--bg-elevated);
+		border: var(--edge) solid var(--border-medium);
+		border-radius: var(--radius-control);
+		box-shadow: var(--shadow-tool);
+		cursor: pointer;
+		transition:
+			background var(--motion-quick) var(--ease-soft),
+			border-color var(--motion-quick) var(--ease-soft);
+	}
+
+	@media (hover: hover) {
+		.tour-btn:hover {
+			background: var(--bg-secondary);
+			border-color: var(--border-strong);
+		}
+	}
+
+	.dock:has(~ #site-tour:popover-open) .tour-btn {
+		border-color: var(--border-strong);
+	}
+
+	/* Until the tour has been seen once: a dot on the corner of what opens it, as the bell has its count. */
+	.tour-dot {
+		position: absolute;
+		top: -4px;
+		right: -4px;
+		width: 10px;
+		height: 10px;
+		background: var(--text-accent);
+		border: 2px solid var(--bg-elevated);
+		border-radius: 50%;
+	}
+
+	/*
+	 * In the list of places, while the tour is out, a room's swatch is ticked
+	 * once it has been gone into, and an outline in its ink until then.
+	 */
+	.swatch[data-toured] {
+		display: grid;
+		place-items: center;
+		width: 14px;
+		height: 14px;
+		color: var(--on-room);
+	}
+
+	.swatch[data-toured='false'] {
+		background: none;
+		box-shadow: inset 0 0 0 1.5px var(--room);
+	}
+
 	/* ─── The corner for you ─── */
 
 	.tools {
@@ -1456,6 +1646,27 @@
 	.go:popover-open {
 		display: flex;
 		flex-direction: column;
+	}
+
+	/* The tour's card, under its button: it scrolls within the window when the window is short. */
+	.tour {
+		inset: calc(var(--bar-h) - 4px) auto auto var(--x, var(--tool-edge));
+		width: min(340px, calc(100vw - 2 * var(--tool-edge)));
+		max-height: calc(100dvh - var(--bar-h) - 8px);
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+
+	/* On a phone, the tour heads the list of places, set off from it as the minimap is. */
+	.tour-head {
+		margin-bottom: 4px;
+		padding: 4px 8px 14px;
+		border-bottom: var(--edge) solid var(--border-subtle);
+	}
+
+	.go:popover-open .tour-head {
+		animation: row-in var(--motion-quick) var(--ease-soft) backwards;
+		animation-delay: 50ms;
 	}
 
 	/* The list's heading and its way out: on a phone only, where the list is a sheet (below). */

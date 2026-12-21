@@ -15,14 +15,19 @@
 	import { settings } from '#lib/settings/settings.svelte.ts';
 	import StatusChoice from '#lib/settings/StatusChoice.svelte';
 	import { SITE_NAME } from '#lib/site.ts';
+	import { guide } from '#lib/tour/guide.svelte.ts';
+	import { isOut } from '#lib/tour/steps.ts';
+	import TourBar from '#lib/tour/TourBar.svelte';
+	import { tour } from '#lib/tour/tour.svelte.ts';
 	import Appearance from '#lib/ui/Appearance.svelte';
 	import { thumb } from '#lib/ui/motion.ts';
 
 	/**
 	 * Everything a person can choose on the site, in one place: their status,
-	 * whether other members see where they are, the minimap in the corner, how the site
-	 * looks, where Bluesky links open, and the keyboard shortcuts (on a page of
-	 * their own, src/routes/settings/shortcuts). And where all of that is kept: in
+	 * whether other members see where they are, the minimap in the corner,
+	 * whether the tour is out, how the site looks, where Bluesky links open,
+	 * and the keyboard shortcuts (on a page of their own,
+	 * src/routes/settings/shortcuts). And where all of that is kept: in
 	 * this browser, and, once they sign in, in a private space in their own
 	 * account, so that every device they sign in on shares it
 	 * (src/lib/settings). The minimap and the shortcuts are the exceptions, and
@@ -34,6 +39,10 @@
 
 	/** How many shortcuts have keys other than the site's own. */
 	const rebound = $derived(Object.keys(keys.prefs.bound).length);
+
+	/** Whether the tour is out, and how far round it they are. */
+	const tourOut = $derived(isOut(tour.record));
+	const tourAt = $derived(guide.progress);
 
 	/** An app picked here that their declaration doesn't name yet: what Publish would publish. */
 	const toPublish = $derived(
@@ -147,6 +156,46 @@
 				Kept in this browser only, since how much room a corner has depends on the screen. A phone
 				has no corner to spare, so there the minimap is at the top of the list of places, which the
 				name of where you are in the dock opens, and on Home in the list of who is around.
+			</p>
+		</section>
+
+		<section class="card" aria-labelledby="tour-title">
+			<h2 id="tour-title">Tour</h2>
+			<p>
+				A way round the site: it suggests a room to go into next and a few things to try, and ticks
+				each off as you do it. While it’s out it has a button beside the name of where you are (on a
+				phone, it heads the list of places), and Home ticks off the rooms you’ve been into.
+			</p>
+			<div class="tour-progress">
+				<TourBar rooms={tourAt.rooms} />
+				<p class="small mono">
+					{tourAt.seen} of {tourAt.rooms.length} rooms, {tourAt.done} of {tourAt.tasks.length} things
+					tried
+				</p>
+			</div>
+			<div class="modes switch" data-two role="group" aria-label="The tour" {@attach thumb}>
+				<button
+					class="btn"
+					data-size="small"
+					type="button"
+					aria-pressed={tourOut}
+					onclick={() => tour.bringBack()}
+				>
+					Out
+				</button>
+				<button
+					class="btn"
+					data-size="small"
+					type="button"
+					aria-pressed={!tourOut}
+					onclick={() => tour.putAway()}
+				>
+					Put away
+				</button>
+			</div>
+			<p class="small muted">
+				How far you’ve got, and whether it’s out, are kept in your account with these settings, so
+				every device you sign in on agrees.
 			</p>
 		</section>
 	{/if}
@@ -406,6 +455,21 @@
 		grid-template-columns: repeat(3, 1fr);
 		gap: 4px;
 		max-width: 360px;
+	}
+
+	.modes[data-two] {
+		grid-template-columns: repeat(2, 1fr);
+		max-width: 240px;
+	}
+
+	.tour-progress {
+		display: grid;
+		gap: 6px;
+		max-width: 360px;
+	}
+
+	.tour-progress p {
+		color: var(--text-secondary);
 	}
 
 	.row {
