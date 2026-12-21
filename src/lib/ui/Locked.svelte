@@ -4,7 +4,7 @@
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import type { Room } from '#lib/rooms.ts';
-	import { REPO_URL } from '#lib/site.ts';
+	import { INVITED_TIERS, REPO_URL } from '#lib/site.ts';
 	import BusyButton from './BusyButton.svelte';
 	import Lock from './Lock.svelte';
 	import SignIn from './SignIn.svelte';
@@ -42,22 +42,31 @@
 				text: `You’ve asked to join ${groupName}. The rooms open to you once the group lets you in.`,
 				action: 'The group'
 			};
-		const lead = `You’re signed in as ${you}, but you’re not a member of ${groupName} yet.`;
+		const title = 'This room is for members';
+		const hi = `Hi ${you}!`;
 		if (policy === 'open')
-			return { title: 'Members only', text: `${lead} Anyone can join.`, action: 'Join the group' };
+			return {
+				title,
+				text: `${hi} Anyone can join ${groupName}, and you’ll be in straight away.`,
+				action: 'Join the group'
+			};
 		if (policy === 'approval')
 			return {
-				title: 'Members only',
-				text: `${lead} Ask to join, and the group will decide.`,
+				title,
+				text: `${hi} Ask to join ${groupName} and the group will decide.`,
 				action: 'Ask to join'
 			};
 		if (policy === 'invite')
 			return {
-				title: 'Members only',
-				text: `${lead} Members join by invitation, so someone in the group would need to invite you.`,
-				action: 'About the group'
+				title,
+				text: `${hi} Invites go to accounts labelled ${INVITED_TIERS.join(' or ')}, and the labels come from who follows whom.`,
+				action: 'How to join'
 			};
-		return { title: 'Members only', text: lead, action: 'How to join' };
+		return {
+			title,
+			text: `${hi} The group page says how ${groupName} takes members.`,
+			action: 'The group'
+		};
 	});
 </script>
 

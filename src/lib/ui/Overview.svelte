@@ -789,7 +789,7 @@
 						<p class="small">{group.memberLine}</p>
 					{:else if now.kind === 'outsider'}
 						<p class="small">
-							You’re not a member of {groupName} yet, so the members’ rooms are shut to you.
+							The members’ rooms open once you’re in the group.
 							{group.invites.length ? 'You have an invitation waiting.' : ''}
 						</p>
 					{:else if now.kind === 'unknown'}

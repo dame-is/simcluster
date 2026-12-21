@@ -178,7 +178,7 @@ Coming back from signing in, the site asks the group host where the person stand
 | Asked to join, waiting                            | Your request is waiting            | OK, or the group page                         |                                                                                |
 | Not invited, with a label in `INVITED_TIERS`      | Your invitation hasn’t arrived yet | Look around, see their card, sign out         |                                                                                |
 | Not invited, without one                          | Hey, glad you’re here              | Look around, read how it works, sign out      |                                                                                |
-| Not invited, in a group open to all, or that asks | You’re not a member yet            | Join (open), or ask to join on the group page | For open: `requestJoin`, then the confirmation                                 |
+| Not invited, in a group open to all, or that asks | Come on in / Want to join?         | Join (open), or ask to join on the group page | For open: `requestJoin`, then the confirmation                                 |
 | The host could not be asked                       | We couldn’t check your membership  | Try again                                     |                                                                                |
 
 The two rows about a label are for an invite-only group, as this one is now; the row after them is for a group open to all, or one that approves who joins, as its profile gives the policy. Only in an invite-only group does the screen need to know whether the person carries a label, and only then does it read the saved list, in the browser.

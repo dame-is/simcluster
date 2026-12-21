@@ -244,8 +244,8 @@
 	</div>
 {:else if now.kind === 'outsider'}
 	<p>
-		You’re signed in as {account.handle ? `@${account.handle}` : account.name}, but you’re not a
-		member of {groupName} yet, so the members’ rooms are shut to you.
+		Hi {account.handle ? `@${account.handle}` : account.name}! The members’ rooms are locked until
+		you’re in the group, but the rest of the site is open.
 	</p>
 	<div class="actions">
 		<a class="btn" data-kind="primary" data-size="small" href={resolve('/group')}>

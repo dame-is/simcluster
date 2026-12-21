@@ -326,20 +326,18 @@
 						Invites go to accounts labelled {tiers}, and the labels come from who follows whom.
 						Follow people, chat with them, and you might pick one up along the way.
 					</p>
-					<p class="small muted">
-						Meanwhile, the Feed, Map, Directory and Landmarks are open to everyone.
-					</p>
+					<p class="small muted">Meanwhile, the rest of the site is open to everyone.</p>
 				{:else if told.policy === 'open'}
-					<h2 id="{uid}-title" class="display">You’re not a member yet</h2>
+					<h2 id="{uid}-title" class="display">Come on in</h2>
 					<p>Anyone can join {groupName}, and you’ll be in straight away.</p>
 				{:else if told.policy === 'approval'}
-					<h2 id="{uid}-title" class="display">You’re not a member yet</h2>
+					<h2 id="{uid}-title" class="display">Want to join?</h2>
 					<p>
 						Ask to join {groupName}, and the group will decide. You can add a note for them on the
 						group page.
 					</p>
 				{:else}
-					<h2 id="{uid}-title" class="display">You’re not a member yet</h2>
+					<h2 id="{uid}-title" class="display">Hey, glad you’re here</h2>
 					<p>The group page says how {groupName} takes members.</p>
 				{/if}
 				<div class="row">
