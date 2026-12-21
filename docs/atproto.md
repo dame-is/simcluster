@@ -919,7 +919,7 @@ Signed in, also in a personal space in the person's own account, `at:space/<thei
 | `presenceUntil`     | with `presence` hidden, when that runs out; left out for hidden until they choose otherwise                  |
 | `status`            | their status: `emoji`, and `text` and `until` when it has them ([Statuses](#statuses))                       |
 | `theme`             | `system`, `light` or `dark`                                                                                  |
-| `palette`           | the id of one of the six palettes                                                                            |
+| `palette`           | the id of one of the eight palettes                                                                          |
 | `blueskyClient`     | the id of the app Bluesky links open in, from Aturi's catalog, or `ask`                                      |
 | `mutes`             | `hide` or `show`: whether people they mute on Bluesky are hidden from them in the rooms; left out means hide |
 | `notificationsSeen` | how far the notifications have been read ([docs/notifications.md](notifications.md#what-has-been-read))      |

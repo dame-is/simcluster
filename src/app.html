@@ -29,7 +29,7 @@
 					(shade !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
 				root.dataset.theme = dark ? 'dark' : 'light';
 				var palette = localStorage.getItem('simcluster:palette');
-				var known = /^(riso|triadic|complementary|analogous|mono|grayscale|contrast)$/;
+				var known = /^(riso|triadic|complementary|analogous|trans|mono|grayscale|contrast)$/;
 				root.dataset.palette = known.test(palette)
 					? palette
 					: window.matchMedia('(prefers-contrast: more)').matches
