@@ -64,6 +64,33 @@ export const linesIn = (messages: readonly Message[], channel: ChannelId): Messa
 	messages.filter((line) => line.channel === channel);
 
 /**
+ * A line as the log shows it, by its key and where it stands in the
+ * channel's order: by time, and lines from the same millisecond by id, as
+ * the rooms sort them (src/lib/atproto/records.ts).
+ */
+export type Mark = { key: string; at: number; id: string };
+
+const later = (a: Mark, b: Mark) => a.at > b.at || (a.at === b.at && a.id > b.id);
+
+/**
+ * How many lines at the foot of a log came after `last`, the line that was
+ * at its foot before: the new ones. Lines that go in above it are not new.
+ * Those are older lines read late: a repo pulled after the others on
+ * opening, or someone's lines held back until it is known whether they
+ * block the member (src/lib/blocks). If `last` has gone (taken down, or now
+ * part of a stub), whatever comes after where it stood is new. With nothing
+ * at the foot before, nothing is.
+ */
+export function newAtFoot(lines: readonly Mark[], last: Mark | null): number {
+	if (!last) return 0;
+	const at = lines.findLastIndex((line) => line.key === last.key);
+	if (at >= 0) return lines.length - 1 - at;
+	let n = 0;
+	while (n < lines.length && later(lines[lines.length - 1 - n], last)) n++;
+	return n;
+}
+
+/**
  * How many lines in a channel someone has not seen: written by someone else
  * after `seen`, the time of the last line they saw there. A stub where
  * someone hidden wrote (src/lib/blocks) isn't counted.

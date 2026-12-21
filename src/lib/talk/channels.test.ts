@@ -10,7 +10,9 @@ import {
 	channelOf,
 	linesIn,
 	MAIN,
-	unseenIn
+	newAtFoot,
+	unseenIn,
+	type Mark
 } from './channels.ts';
 
 const line = (id: string, by: string, at: number, channel: Message['channel']): Message => ({
@@ -72,5 +74,35 @@ describe('channels', () => {
 		expect(
 			unseenIn([...lines, { ...line('e', 'cy', 50, 'lab'), veil: 'mute' }], 'lab', 'me', 0)
 		).toBe(1);
+	});
+
+	it('counts as new only the lines that come after the one that was at the foot', () => {
+		const mark = (id: string, at: number): Mark => ({ key: id, at, id });
+		const before = [mark('a', 10), mark('c', 30)];
+		const foot = before.at(-1)!;
+		// Nothing before: the first lines read are not new.
+		expect(newAtFoot(before, null)).toBe(0);
+		expect(newAtFoot(before, foot)).toBe(0);
+		expect(newAtFoot([...before, mark('d', 40), mark('e', 50)], foot)).toBe(2);
+		// Older lines read late go in above the foot, and are not new.
+		expect(newAtFoot([mark('a', 10), mark('b', 20), mark('c', 30)], foot)).toBe(0);
+		expect(
+			newAtFoot([mark('0', 5), mark('a', 10), mark('b', 20), mark('c', 30), mark('d', 40)], foot)
+		).toBe(1);
+		// A line whose time moves (one dated ahead is held to now) is still the same line.
+		expect(newAtFoot([mark('a', 10), { ...foot, at: 99 }], foot)).toBe(0);
+	});
+
+	it('goes by where the foot line stood when it has gone from the log', () => {
+		const foot: Mark = { key: 'c', at: 30, id: 'did:plc:c/3' };
+		const lines: Mark[] = [
+			{ key: 'a', at: 10, id: 'did:plc:a/1' },
+			{ key: 'b', at: 30, id: 'did:plc:b/2' },
+			{ key: 'd', at: 30, id: 'did:plc:d/4' },
+			{ key: 'e', at: 40, id: 'did:plc:e/5' }
+		];
+		// b is from the same millisecond but sorts before it; d sorts after it.
+		expect(newAtFoot(lines, foot)).toBe(2);
+		expect(newAtFoot(lines.slice(0, 2), foot)).toBe(0);
 	});
 });
