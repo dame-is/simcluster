@@ -28,11 +28,26 @@ The icons are drawn when the site is built (`src/routes/icons/[file]/+server.ts`
 
 The service worker (`src/service-worker/index.ts`) keeps a copy of the page shell and of every built file it has fetched, under a cache named for the build, and drops older builds' caches when a new one takes over. Pages are fetched from the network first; a copy is kept of each page visited that has no query string, and used when the network can't be reached. It never keeps sign-in pages (`/oauth`), anything from another site, or anything but a GET.
 
+### Suggesting it
+
+On a phone or tablet the site suggests, once, that it go on the home screen: a small card over the foot of the window (`src/lib/install/InstallHint.svelte`), above the dock on a phone and in the bottom left corner in a wider window. It doesn't block the page or take the focus. When it comes up is in `src/lib/install/timing.ts`:
+
+- **Not on a first look.** From the third visit, once the site has been in view for 20 seconds of it, or on any visit once it has been in view for four minutes. A visit is the site coming into view after half an hour or more away.
+- **Not in the way.** Not over a dialog (someone's welcome, say), on the sign-in pages, in an arcade game, or on Home on a phone, where Home's own sheet holds the foot of the screen. It waits for the next count, every five seconds, and one that is up steps aside on those pages and comes back on the next.
+- **Not where it can't help.** Not in a copy opened from the home screen, not on a computer, and not in a browser inside another app that says so in its user agent (Instagram, Facebook, LinkedIn, Snapchat, TikTok, Line, an Android web view). The in-app browsers of Bluesky and X can't be told from Safari or Chrome, so the steps end with what to do when Add to Home Screen isn't there.
+- **Put away.** "Not now" puts it away for a fortnight, and the second time for good. "Got it", once the steps are showing, puts it away for good, and so does installing.
+
+Where Chrome, Edge or Samsung Internet offer to install the site (`beforeinstallprompt`, which Chrome fires only for a site whose service worker answers fetches, as this one's does), their own banner is held back and the card's button is Install, which makes the offer. Anywhere else the button shows the steps for the device and browser (`src/lib/install/HowTo.svelte`): Safari or Chrome on an iPhone or iPad, Chrome or Samsung Internet on Android, and a looser version for any other browser. The menu names are worded loosely on purpose ("Install app or Add to home screen"), since browsers rename them between versions. On an iPhone or iPad, once `PUBLIC_VAPID_KEY` is set, the card also says the Home Screen is how the site can send notifications. Someone signed in on an iPhone is told they may need to sign in again, since the Home Screen copy keeps its own storage.
+
+The same steps stay on the Settings page under "On your home screen", just above "Notifications on this device", whose iPhone text points to them rather than repeating them. That card shows on a phone or tablet, or wherever the browser offers to install the site.
+
+What it remembers is one entry in the browser's localStorage, `simcluster:home-screen`: the number of visits, when the site was last in view, how many times the card was put away and until when, and whether it is done with. None of it leaves the browser. Removing that entry starts it over, which is also how to see the card again while working on it.
+
 ## Turning them on
 
 `src/lib/push/PushSettings.svelte` is the section on the Settings page; `src/lib/push/push.svelte.ts` does the work. What it shows depends on the device (`src/lib/push/device.ts`):
 
-- **iPhone or iPad, in Safari.** How to add the site to the Home Screen, and that each Home Screen copy is its own. An iPad asking for desktop sites says it is a Mac, so a Mac that has touch points counts as an iPad.
+- **iPhone or iPad, in Safari.** That the site has to be on the Home Screen first, pointing to the steps in "On your home screen" just above, and that each Home Screen copy is its own. An iPad asking for desktop sites says it is a Mac, so a Mac that has touch points counts as an iPad.
 - **A browser with no push at all.** Says so.
 - **Notifications blocked for the site.** Where to allow them again. The site can't ask a second time; only the browser's settings can undo a block.
 - **Off.** One button. For a member it turns on the rooms and announcements; for anyone else, announcements.
@@ -140,12 +155,14 @@ Not tried at all:
 - **A real phone.** In particular, iOS: whether the Home Screen copy offers the permission as expected, whether `setAppBadge` shows, and whether the maskable icon looks right on Android launchers.
 - **A real account.** Whether a server grants the `rpc:` permission for this audience, whether it mints service auth for an audience whose DID document doesn't exist (`did:web:simcluster.net` serves none), and what its refusal looks like. The consumer never resolves the audience, but a server might. If one refuses, the fix may be a DID document at `https://simcluster.net/.well-known/did.json` naming a `#simcluster_push` service. That is unconfirmed.
 - **The member view of the Settings page.** It needs a member's sign-in, which wasn't possible where this was built.
+- **The suggestion on a real phone.** Whether the steps match the menus on today's iPhones and Android phones (the wording comes from current guides, and Safari's Share button moved into the ··· menu in iOS 26), whether Chrome makes its install offer for this site on a real phone, and whether signing in works from the Home Screen copy on an iPhone. Signing in goes to the person's own server and comes back to `/oauth/callback`, which is inside the app's scope; since iOS 12.2 that is meant to come back into the Home Screen copy, but it hasn't been tried here.
 - **The relays end to end.** Each part is tested on its own; a real line in the real chat has not reached a real phone.
 
 Tried:
 
 - Unit tests: `consumer/lib/push/push.test.ts` (encryption, VAPID, sending, the endpoint list agreeing across the site, the database and the sender, proofs on both curves and the ways they are refused, handles checked both ways, what each push says, the clock with a stand-in store, and that the consumer imports nothing from outside `consumer/`), `src/lib/push/relay.test.ts` (who each kind of write tells, and that a chat line tells exactly the people the bell would say were mentioned), `src/lib/push/push.test.ts` (turning on as a member and as anyone else, being sent to allow the permission and coming back to finish with just the kinds chosen, and one relay proof used for several lines), `src/lib/push/device.test.ts`, `src/lib/push/registry.test.ts`, `src/lib/pwa/pwa.test.ts` (each icon drawn and its pixels checked where platforms are particular, and the manifest), and `src/lib/atproto/scope.test.ts`.
 - The SQL, on a local Postgres 16 (`consumer/sql/test_push.sql`): what the public key can and can't do, proofs, untying, Bluesky events, claims, results, moving, forgetting, and relays (their shape, taking them once, who is left out, blocks, and the hourly limit).
+- The suggestion, in Chromium against the built site, with phone, tablet and computer profiles and the clock run forward: not on a first visit at 30 seconds but at four minutes, on a third visit at 20 seconds, "Not now" resting it 14 days, "Got it" ending it, the focus moving to the steps, Install making a stand-in for Chrome's offer and the card going once it was accepted, the dark palette's paper on the bar, and none of it on a computer, in an arcade game or on Home on a phone. Unit tests: `src/lib/install/install.test.ts` (which phone and browser from real user agents, and every rule of when).
 - In Chromium, against the built site: the service worker registering and controlling the page, a visited page opening offline, the manifest and icons served, the Settings section signed out (off, then on with a stand-in subscription, since headless Chromium has no push service), the iPhone steps with an iPhone's user agent, and the service worker's push handler given three messages over the DevTools protocol (a normal one, one that isn't JSON, and one whose link leads off the site).
 
 ## Files
@@ -168,6 +185,12 @@ src/lib/push/
   push.svelte.ts  turning on and off, tying, relaying
   PushSettings.svelte   the Settings section
 src/lib/pwa/      the manifest and icons
+src/lib/install/
+  device.ts       which phone or tablet and browser, and whether the site was opened from the home screen
+  timing.ts       when the suggestion comes up, and when it stays away
+  install.svelte.ts   counting visits, the browser's own offer, and what was said to the suggestion
+  HowTo.svelte    the steps
+  InstallHint.svelte  the suggestion
 src/routes/manifest.webmanifest/, src/routes/icons/[file]/   serving them
 src/service-worker/index.ts          caching, showing pushes, opening them
 ```

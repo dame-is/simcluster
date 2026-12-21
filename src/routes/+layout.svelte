@@ -13,6 +13,8 @@
 	import LinkPicker from '#lib/clients/LinkPicker.svelte';
 	import Peek from '#lib/directory/Peek.svelte';
 	import MinimapCorner from '#lib/floor/MinimapCorner.svelte';
+	import { homeScreen } from '#lib/install/install.svelte.ts';
+	import InstallHint from '#lib/install/InstallHint.svelte';
 	import MiniPlayer from '#lib/listening/MiniPlayer.svelte';
 	import ModNote from '#lib/moderation/ModNote.svelte';
 	import ReportDialog from '#lib/moderation/ReportDialog.svelte';
@@ -37,12 +39,13 @@
 	let { children }: LayoutProps = $props();
 
 	// Pick up a sign-in this browser has (or finish one), and read the group's public face.
-	// There is a page now, so the splash that stood in for one can go.
+	// There is a page now, so the splash that stood in for one can go, and the visit can be counted.
 	onMount(() => {
 		void account.start();
 		void group.loadFace();
 		notifications.start();
 		dismissSplash();
+		homeScreen.start();
 		void push.start();
 		// A notification pressed while the site is open: the service worker asks this window to go there.
 		const opened = (event: MessageEvent) => {
@@ -227,6 +230,7 @@
 <Peek />
 <MiniPlayer />
 <MinimapCorner />
+<InstallHint />
 {#if account.did}
 	<ReportDialog />
 	<ModNote />

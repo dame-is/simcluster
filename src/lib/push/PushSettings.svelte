@@ -46,9 +46,9 @@
 	<p class="muted">Notifications aren’t set up on this version of the site yet.</p>
 {:else if push.reach === 'install'}
 	<p>
-		On an iPhone or iPad, a website can send notifications only once it’s on your Home Screen. In
-		Safari, press <strong>Share</strong>, then <strong>Add to Home Screen</strong>, and open {SITE_NAME}
-		from there. This page will have a button to turn them on.
+		On an iPhone or iPad, a website can send notifications only once it’s on your Home Screen. The
+		steps are just above, under <a href="#home-screen">On your home screen</a>. Open {SITE_NAME} from
+		there, and this page will have a button to turn them on.
 	</p>
 	<p class="small muted">
 		That needs iOS or iPadOS 16.4 or later. Each copy of the site on a Home Screen is its own, so
