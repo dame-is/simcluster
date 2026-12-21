@@ -10,6 +10,7 @@
 	import { here } from '#lib/ui/here.svelte.ts';
 	import { overview } from '#lib/ui/overview.svelte.ts';
 	import { display } from '#lib/ui/screen.svelte.ts';
+	import { trail } from '#lib/ui/trail.svelte.ts';
 	import { actionById } from './actions.ts';
 	import Kbd from './Kbd.svelte';
 	import { chordOf, chordsOf, held, spokenOf, stepOf, type Bound, type Chord } from './keys.ts';
@@ -76,6 +77,9 @@
 		switch (id) {
 			case 'up':
 				return place.up !== null;
+			case 'back':
+				// Where there is nowhere to go back to, the keys are left to the browser.
+				return trail.any;
 			case 'post':
 				return account.status === 'in';
 			case 'notifications':
@@ -104,6 +108,11 @@
 				break;
 			case 'shortcuts':
 				keys.toggleSheet();
+				break;
+			case 'back':
+				shutTools();
+				overview.hide();
+				trail.jump();
 				break;
 			case 'find': {
 				const box = findBox();

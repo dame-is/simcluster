@@ -1,8 +1,9 @@
 /**
  * Pins: what the group puts at the top of a room for a while. A line in
  * the chat goes in a strip over the log, a thread goes to the top of the
- * forum's list, and a reply to a thread (with the replies under it) goes to
- * the top of that thread's replies.
+ * forum's list, a reply to a thread (with the replies under it) goes to
+ * the top of that thread's replies, and a poll goes to the top of the
+ * polls.
  *
  * A pin is a label of the group's own (`pin`, PIN in
  * src/lib/atproto/labels.ts), written as the group in the rooms space the
@@ -24,12 +25,13 @@ import { PIN, type Label } from '#lib/atproto/labels.ts';
 import { timeAhead } from '#lib/data/text.ts';
 
 /** What can be pinned: the collection the thing is kept in. */
-export type PinOn = 'message' | 'thread' | 'reply';
+export type PinOn = 'message' | 'thread' | 'reply' | 'poll';
 
 const ON: ReadonlyMap<string, PinOn> = new Map([
 	[COLLECTIONS.message, 'message'],
 	[COLLECTIONS.thread, 'thread'],
-	[COLLECTIONS.reply, 'reply']
+	[COLLECTIONS.reply, 'reply'],
+	[COLLECTIONS.poll, 'poll']
 ]);
 
 /** Something pinned, from every pin label the group has on it that still stands. */
@@ -160,6 +162,8 @@ export function pinnedWhere(on: PinOn): string {
 			return 'to the top of the forum';
 		case 'reply':
 			return 'to the top of the replies';
+		case 'poll':
+			return 'to the top of the polls';
 	}
 }
 

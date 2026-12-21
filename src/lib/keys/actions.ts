@@ -115,6 +115,14 @@ const GENERAL: Action[] = [
 		keys: ['U']
 	},
 	{
+		id: 'back',
+		group: 'general',
+		name: 'Jump back',
+		about: 'To the last place this tab was, as it was left. Again, and it comes back.',
+		keys: ['Mod+J'],
+		over: 'overview'
+	},
+	{
 		id: 'write',
 		group: 'general',
 		name: 'Write',

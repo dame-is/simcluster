@@ -37,6 +37,8 @@
 	import { display } from './screen.svelte.ts';
 	import SheetClose from './SheetClose.svelte';
 	import SignIn from './SignIn.svelte';
+	import { lookOf } from './trail.ts';
+	import { trail } from './trail.svelte.ts';
 	import { depthOf } from './travel.ts';
 
 	/**
@@ -59,6 +61,15 @@
 	 * keyboard shortcuts are in src/lib/keys/. In a wide window with a
 	 * pointer, the keys for a place are named beside it in the list, and
 	 * the keys for a tool in its title.
+	 *
+	 * Beside them, once this tab has been somewhere else, is the way back:
+	 * the last place before this one, at whatever was open there, as far
+	 * down as it was left (trail.svelte.ts). Pressed, it goes there, and the
+	 * button turns to name the place it came from, so pressing it again
+	 * comes back. Ctrl or ⌘ with J does the same from anywhere. It never
+	 * offers Home, or the room a room inside a room is in, since the way up
+	 * goes there already. On a phone the dock has no room for it, so it is
+	 * pinned to the foot of the list of places instead, nearest the thumb.
 	 *
 	 * The corner on the right is for you: what the simcluster is (the ⓘ, to
 	 * the About page), writing a post, your notifications, how the site looks,
@@ -133,6 +144,10 @@
 		depthWas = depth;
 		return heading;
 	});
+
+	/** Where going back goes from here, and what that place is called and wears. */
+	const back = $derived(trail.back);
+	const backLook = $derived(back ? lookOf(back.at) : null);
 
 	const paletteName = $derived(PALETTES.find((p) => p.id === theme.palette)?.name ?? '');
 	const themeName = $derived(THEMES.find((t) => t.id === theme.choice)?.name ?? '');
@@ -217,6 +232,9 @@
 
 	/** Where a place in the list of places has keys that go there, they are named beside it. */
 	const goKeys = (path: string) => goingTo(path)?.id;
+
+	/** The two arrows on the way back: one going, one coming back. */
+	const SWAP = 'M2.75 5.5h9.5M9.75 3l2.5 2.5-2.5 2.5M13.25 10.5h-9.5M6.25 8l-2.5 2.5 2.5 2.5';
 </script>
 
 <a class="skip" href="#main">Skip to the page</a>
@@ -311,6 +329,31 @@
 					</svg>
 				</button>
 			</nav>
+
+			<!-- Back to the last place, and again to come back here. Not on a phone: the list of places has it there. -->
+			{#if back && backLook}
+				<a
+					class="back"
+					href={back.href}
+					title={keys.titleOf(
+						`Jump back to ${backLook.name}${back.title ? `: ${back.title}` : ''}`,
+						'back'
+					)}
+					aria-keyshortcuts={keys.ariaFor('back')}
+					style:--room={backLook.color}
+					onclick={(event) => trail.press(event, back)}
+					in:fold={{ axis: 'x' }}
+					out:fold={{ axis: 'x' }}
+				>
+					<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+						<path d={SWAP} fill="none" stroke="currentColor" stroke-width="1.5" />
+					</svg>
+					{#if backLook.color}<i class="swatch" aria-hidden="true"></i>{/if}
+					<span class="back-name">
+						<span class="sr-only">Jump back to </span><Roll value={backLook.name} />
+					</span>
+				</a>
+			{/if}
 		</div>
 
 		<div class="tools">
@@ -429,6 +472,34 @@
 		<p class="pop-title">Go to</p>
 		<SheetClose target="site-go" />
 	</div>
+	<!-- The way back: at the head of the list here, and at its foot on a phone, nearest the thumb. -->
+	{#if back && backLook}
+		<div class="go-back">
+			<a
+				class="dest"
+				href={back.href}
+				style:--room={backLook.color}
+				style:--i={0}
+				onclick={(event) => {
+					shut();
+					trail.press(event, back);
+				}}
+			>
+				<span class="dest-mark">
+					<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+						<path d={SWAP} fill="none" stroke="currentColor" stroke-width="1.5" />
+					</svg>
+				</span>
+				<span class="go-back-text">
+					<span class="dest-name">
+						Back to
+						{#if backLook.color}<i class="swatch" aria-hidden="true"></i>{/if}{backLook.name}
+					</span>
+					{#if back.title}<span class="go-back-title">{back.title}</span>{/if}
+				</span>
+			</a>
+		</div>
+	{/if}
 	<nav aria-label="Go to" {@attach fades}>
 		{#if mapInList}
 			<section class="around" aria-labelledby="site-go-around" style:--i={0}>
@@ -956,6 +1027,55 @@
 		color: var(--text-secondary);
 	}
 
+	/*
+	 * The way back: a control of its own beside the way-finding, as tall as
+	 * the mark, with the ink of the place it goes to. It is narrower than the
+	 * name of where you are can be, so a long name gives way first here.
+	 */
+	.back {
+		display: inline-flex;
+		flex: 0 1 auto;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+		max-width: 14em;
+		height: 37px;
+		padding: 0 12px 0 10px;
+		font-size: 0.9rem;
+		font-weight: 600;
+		line-height: 1;
+		white-space: nowrap;
+		color: var(--text-secondary);
+		text-decoration: none;
+		background: var(--bg-elevated);
+		border: var(--edge) solid var(--border-medium);
+		border-radius: var(--radius-control);
+		box-shadow: var(--shadow-tool);
+		transition:
+			background var(--motion-quick) var(--ease-soft),
+			border-color var(--motion-quick) var(--ease-soft),
+			color var(--motion-quick) var(--ease-soft);
+	}
+
+	.back svg {
+		flex: none;
+	}
+
+	.back-name {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		color: var(--text-primary);
+	}
+
+	@media (hover: hover) {
+		.back:hover {
+			color: var(--text-primary);
+			background: var(--bg-secondary);
+			border-color: var(--border-strong);
+		}
+	}
+
 	/* ─── The corner for you ─── */
 
 	.tools {
@@ -1394,6 +1514,46 @@
 		color: var(--text-tertiary);
 	}
 
+	/*
+	 * The way back, pinned at the end of the list nearest the button that
+	 * opened it: the head here, under the tools, and the foot on a phone,
+	 * over the dock. It stays put while the places scroll past it.
+	 */
+	.go-back {
+		flex: none;
+		padding: 8px 8px 6px;
+		border-bottom: var(--edge) solid var(--border-subtle);
+	}
+
+	.go-back .dest {
+		min-height: 48px;
+		padding-block: 6px;
+	}
+
+	.go-back-text {
+		display: grid;
+		min-width: 0;
+	}
+
+	.go-back-text > * {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.go-back .swatch {
+		display: inline-block;
+		width: 10px;
+		height: 10px;
+		margin: 0 5px 0 3px;
+	}
+
+	.go-back-title {
+		font-size: 0.84rem;
+		font-weight: 500;
+		color: var(--text-secondary);
+	}
+
 	/* ─── Appearance ─── */
 
 	.more {
@@ -1714,6 +1874,22 @@
 			justify-content: space-between;
 			gap: 8px;
 			padding: 8px 16px 0;
+		}
+
+		/* The dock has no room for the way back: here it is the foot of the list of places, over the dock. */
+		.back {
+			display: none;
+		}
+
+		.go-back {
+			order: 1;
+			padding: 6px 8px 0;
+			border-top: var(--edge) solid var(--border-subtle);
+			border-bottom: 0;
+		}
+
+		.go-back .dest {
+			min-height: 56px;
 		}
 
 		.dest {
