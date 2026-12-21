@@ -50,8 +50,24 @@ export function placeOf(pathname: string): string | null {
 /** The path in an address. */
 const pathIn = (href: string): string => new URL(href, 'http://localhost').pathname;
 
+/** The fragments that only say what to land on: a line in the chat, a reply in the forum. */
+const LANDING = /^#(line|reply)-/;
+
+/**
+ * An address as a place remembers it. A fragment that only says what to land
+ * on (src/lib/talk/landing.svelte.ts) is left off: coming back, the page is
+ * put back as far down as it was left, and landing again would move it to
+ * the line it was first reached by and light that once more. A fragment
+ * that is part of what the page shows, such as the Map's `#graph`, is kept.
+ */
+export function addressOf(href: string): string {
+	const at = href.indexOf('#');
+	return at >= 0 && LANDING.test(href.slice(at)) ? href.slice(0, at) : href;
+}
+
 /** Arrive at an address: its place comes to the front of the trail, remembering that address. */
-export function arrive(trail: readonly Stop[], href: string): Stop[] {
+export function arrive(trail: readonly Stop[], reached: string): Stop[] {
+	const href = addressOf(reached);
 	const at = placeOf(pathIn(href));
 	if (!at) return [...trail];
 	const was = trail.find((stop) => stop.at === at);
@@ -61,7 +77,8 @@ export function arrive(trail: readonly Stop[], href: string): Stop[] {
 }
 
 /** Leave an address: its place remembers it, how far down the page was, and what the page was called. */
-export function leave(trail: readonly Stop[], href: string, y: number, title?: string): Stop[] {
+export function leave(trail: readonly Stop[], left: string, y: number, title?: string): Stop[] {
+	const href = addressOf(left);
 	const at = placeOf(pathIn(href));
 	return trail.map((stop) => {
 		if (stop.at !== at) return stop;

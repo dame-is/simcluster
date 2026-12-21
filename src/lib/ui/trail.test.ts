@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { anchorOf } from '../forum/tree.ts';
+import { lineHref } from '../talk/spots.ts';
 import {
 	KEEP,
+	addressOf,
 	arrive,
 	backFrom,
 	leave,
@@ -64,6 +67,17 @@ describe('arrive and leave', () => {
 	it('forgets a scroll of nothing and a title that is not there', () => {
 		const trail = leave(walk('/chat'), '/chat', 0, undefined);
 		expect(trail[0]).toEqual({ at: '/chat', href: '/chat' });
+	});
+
+	it('leaves off a fragment that only says what to land on, and keeps any other', () => {
+		expect(addressOf(lineHref('did:plc:abc/3k2'))).toBe('/chat');
+		expect(addressOf(`/forum?thread=abc#${anchorOf('did:plc:abc/3k2')}`)).toBe('/forum?thread=abc');
+		expect(addressOf('/map#graph')).toBe('/map#graph');
+		expect(addressOf('/forum?thread=abc')).toBe('/forum?thread=abc');
+		let trail = walk(`/forum?thread=abc#${anchorOf('x')}`);
+		expect(trail[0].href).toBe('/forum?thread=abc');
+		trail = leave(trail, `/forum?thread=abc#${anchorOf('x')}`, 900);
+		expect(trail[0]).toEqual({ at: '/forum', href: '/forum?thread=abc', y: 900 });
 	});
 
 	it('passes over a page that is not a place', () => {

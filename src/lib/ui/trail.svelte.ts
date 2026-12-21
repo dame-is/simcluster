@@ -21,6 +21,7 @@
 import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 import { page } from '$app/state';
 import {
+	addressOf,
 	arrive,
 	backFrom,
 	leave,
@@ -108,7 +109,7 @@ class Trail {
 			this.#keep(arrive(this.stops, href));
 			const jump = this.#jumping;
 			this.#jumping = null;
-			if (jump?.href === href) settle(jump.y);
+			if (jump?.href === addressOf(href)) settle(jump.y);
 		});
 	}
 
