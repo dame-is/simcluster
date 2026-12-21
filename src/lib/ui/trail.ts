@@ -50,8 +50,8 @@ export function placeOf(pathname: string): string | null {
 /** The path in an address. */
 const pathIn = (href: string): string => new URL(href, 'http://localhost').pathname;
 
-/** The fragments that only say what to land on: a line in the chat, a reply in the forum. */
-const LANDING = /^#(line|reply)-/;
+/** The fragments that only say what to land on: a line in the chat, a reply in the forum, an icebreaker answer. */
+const LANDING = /^#(line|reply|answer)-/;
 
 /**
  * An address as a place remembers it. A fragment that only says what to land

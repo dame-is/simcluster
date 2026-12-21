@@ -1,6 +1,6 @@
 /**
  * Reactions: an emoji a member puts on a line in the chat, a thread or a
- * reply in the forum. Each is a `vote` record in the rooms space with an
+ * reply in the forum, an icebreaker answer or a reply to one. Each is a `vote` record in the rooms space with an
  * `emoji` beside its `subject` (an upvote in the Lab is the same record
  * without one), so adding them asked nobody to sign in again.
  *
@@ -8,10 +8,13 @@
  * on each thing by emoji. Pure, so it can be tested without a browser.
  */
 
-/** What a reaction can be on: the collection the thing is kept in. */
-export type ReactionOn = 'message' | 'thread' | 'reply';
+/**
+ * What a reaction can be on: the collection the thing is kept in. A reply
+ * is a reply in the forum, a comment on a poll or a reply to an answer.
+ */
+export type ReactionOn = 'message' | 'thread' | 'reply' | 'answer';
 
-export const REACTABLE: readonly ReactionOn[] = ['message', 'thread', 'reply'];
+export const REACTABLE: readonly ReactionOn[] = ['message', 'thread', 'reply', 'answer'];
 
 /** One member's reaction, as the rooms read it (src/lib/atproto/records.ts). */
 export type Reaction = {

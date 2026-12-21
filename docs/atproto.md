@@ -202,21 +202,21 @@ Two things about the host that this relies on, read in the reference group host'
 
 The lexicons are JSON files in `lexicons/net/simcluster/`, and `npm run lexicons` turns them into the schemas in `src/lib/lexicons/` (generated, not edited by hand).
 
-| Collection   | Key             | What it holds                                                                                                         |
-| ------------ | --------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `message`    | TID             | A chat line.                                                                                                          |
-| `thread`     | TID             | A forum thread.                                                                                                       |
-| `reply`      | TID             | A forum reply, or a comment on a poll: `thread` is the thread's or poll's URI, `parent` any reply it answers.         |
-| `experiment` | TID             | A Lab entry with a link.                                                                                              |
-| `vote`       | TID             | An upvote; `subject` is the experiment's space record URI. With `emoji`, a reaction to a chat line, thread or reply.  |
-| `score`      | TID             | An arcade score, an integer: circle in tenths of a percent, numbers in digits, typing in words a minute, else in ms.  |
-| `answer`     | the question id | An icebreaker answer. One a question: answering again replaces it. For a member's question, `question` is its URI.    |
-| `question`   | TID             | An icebreaker question a member has added to the rotation.                                                            |
-| `poll`       | TID             | A poll: its question, two to ten answers, how people vote, who sees the results while it is open, and when it closes. |
-| `ballot`     | TID             | A vote in a poll: `poll` is the poll's URI, `choice` an answer's place in the list, and `more` any further answers.   |
-| `presence`   | `self`          | Which room someone is in, when they last said so, and their status if they have set one.                              |
-| `drawing`    | TID             | Up to 64 whiteboard strokes, sent together.                                                                           |
-| `note`       | TID             | A sticky note on the whiteboard: its words, where it is, its colour.                                                  |
+| Collection   | Key             | What it holds                                                                                                                                           |
+| ------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `message`    | TID             | A chat line.                                                                                                                                            |
+| `thread`     | TID             | A forum thread.                                                                                                                                         |
+| `reply`      | TID             | A forum reply, a comment on a poll or a reply to an icebreaker answer: `thread` is the thread's, poll's or answer's URI, `parent` any reply it answers. |
+| `experiment` | TID             | A Lab entry with a link.                                                                                                                                |
+| `vote`       | TID             | An upvote; `subject` is the experiment's space record URI. With `emoji`, a reaction to a chat line, thread, reply or icebreaker answer.                 |
+| `score`      | TID             | An arcade score, an integer: circle in tenths of a percent, numbers in digits, typing in words a minute, else in ms.                                    |
+| `answer`     | the question id | An icebreaker answer. One a question: answering again replaces it. For a member's question, `question` is its URI.                                      |
+| `question`   | TID             | An icebreaker question a member has added to the rotation.                                                                                              |
+| `poll`       | TID             | A poll: its question, two to ten answers, how people vote, who sees the results while it is open, and when it closes.                                   |
+| `ballot`     | TID             | A vote in a poll: `poll` is the poll's URI, `choice` an answer's place in the list, and `more` any further answers.                                     |
+| `presence`   | `self`          | Which room someone is in, when they last said so, and their status if they have set one.                                                                |
+| `drawing`    | TID             | Up to 64 whiteboard strokes, sent together.                                                                                                             |
+| `note`       | TID             | A sticky note on the whiteboard: its words, where it is, its colour.                                                                                    |
 
 The space type `net.simcluster.rooms` lists all thirteen.
 
@@ -307,7 +307,7 @@ For an account in the Directory's saved list, the card is the one the Directory 
 
 ### Reactions
 
-A reaction is a `vote` record with an `emoji` field, and its `subject` names a chat line, a thread or a reply the way an upvote's names a Lab entry. A vote without `emoji` is an upvote, as before, and the Lab counts only votes whose subject is one of its entries, so a reaction never counts as an upvote here. Reactions went into `vote` rather than a collection of their own because the sign-in names every collection the site writes: a new one would have asked every member to sign in again. The cost is that another app reading `vote` records without knowing the field would take a reaction for an upvote of a chat line or a thread.
+A reaction is a `vote` record with an `emoji` field, and its `subject` names a chat line, a thread, a reply or an icebreaker answer the way an upvote's names a Lab entry. A vote without `emoji` is an upvote, as before, and the Lab counts only votes whose subject is one of its entries, so a reaction never counts as an upvote here. Reactions went into `vote` rather than a collection of their own because the sign-in names every collection the site writes: a new one would have asked every member to sign in again. The cost is that another app reading `vote` records without knowing the field would take a reaction for an upvote of a chat line or a thread.
 
 `emoji` holds one emoji, checked against Unicode's list of recommended emoji (`\p{RGI_Emoji}`) when it is written and when it is read (`toEmoji` in `src/lib/talk/reactions.ts`). A record with anything else in the field is left out. A heart written without its variation selector (U+2764 on its own) reads as ❤️, so the two count as one.
 
@@ -396,6 +396,16 @@ What can still move a date's question:
 - Changing `PROMPTS` in the code changes the order from then on.
 
 The page lets a member take a question back only until it comes up, and keeps each member to three waiting at a time, so that one long list can't fill the coming weeks. Another app could write more, and the rotation would still take them in turn. The rules live in `src/lib/data/prompts.ts`, which has tests.
+
+### Replies and reactions on answers
+
+A reply to an icebreaker answer is a `reply` record whose `thread` is the answer's URI, the way a comment on a poll names the poll. A reaction to an answer is a `vote` with an `emoji` whose `subject` is the answer's URI, as in the chat and the forum ([Reactions](#reactions)). Both collections were already in the sign-in, so nobody had to sign in again for them.
+
+The replies to an answer are one list under it, oldest first. A reply can't answer another reply here: readers ignore `parent` on these, as on a comment on a poll, and a forum reply whose `parent` names one of them answers its thread instead. They can @mention members and link to places on the site, as forum replies do, and take reactions of their own. The site holds a reply to 600 characters, the length of an answer; the record would take the forum's 4000.
+
+An answer is kept under its question's id, so changing it rewrites the same record at the same URI. Its replies and reactions stay with it, which means a reply written to the first version sits under the new words. When the answer is gone (hidden by the group, or deleted with another app), its replies, and the reactions on them, are left out.
+
+Each answer has an address of its own, `/icebreakers?q=<question>#answer-…`, which the "…" menu's Copy link gives and the notifications use. The page lands on it as the chat lands on a line, and coming back to the page by going back does not land on it again. Put in the chat or the forum, the address shows as "Ada's answer to …". The question is always in it, even for today's, so the link still reaches the answer once another question is up.
 
 ### Moderation
 
@@ -779,6 +789,7 @@ Video, GIFs, the newer `app.bsky.embed.gallery` (up to 20 pictures; it is new, a
 - Polls and members' icebreaker questions were tried in a browser against a stand-in for the space, as the whiteboard was, and have unit tests for reading the records, counting votes and working out the rotation. They have not been tried with real accounts or the real space.
 - Statuses were tried in Chromium, in a wide window and as an iPhone 13, with the member and the rooms stood in for from the browser: setting one with an emoji from the picker, the count going past 60 (Save turns off), 60 flags fitting, changing one and keeping its time, clearing it, and the picker opened from the popovers that hold the control, where it stays nested and Escape shuts only the picker. The lists, discs and ID card were looked at with other members' statuses stood in for. Reading and writing the records, the settings and the presence writes have unit tests (`src/lib/data/status.test.ts`, `records.test.ts`, `prefs.test.ts`, `settings.test.ts`, `rooms.test.ts`). Not yet tried with real accounts or the real space, and not with a screen reader.
 - Reactions, mentions in the chat and calls to the chat were tried in Chromium, in a wide window and as a phone, with the member and the rooms stood in for from the browser: reacting from the picker by pointer, keys and touch, taking a reaction back, completing @ and @@, a call's card on another page, "Not now", a second call bringing it back, and going to the chat. Reading and writing the records has unit tests (`records.test.ts`), as do the emoji check, the counting and finding calls in a line. Not yet tried with real accounts or the real space, and not with a screen reader.
+- Replies and reactions on icebreaker answers were tried in Chromium, in a wide window, dark, and as an iPhone 13, with the member and the rooms stood in for from the browser and writing through the same record code (`records.ts`): replying under an answer, reacting from the picker and from a tally, and a link to an answer landing on it. Reading and writing the records, the notifications, what is new and the links have unit tests. Not yet tried with real accounts or the real space, and not with a screen reader.
 - The card a name opens was tried in Chromium on a page of stand-in names, in a wide window and as a phone, light and dark: opening it from a name, a disc and a mention, a second press putting it away, Escape, opening it by keys, hanging over a name near the foot of the window, following a scroll, the list of apps opening over it, and that the card of someone outside the Directory sent no request naming them to the AppView. The pressing has unit tests (`src/lib/directory/peek.test.ts`). It has not been tried in the rooms with real accounts, or with a screen reader.
 - Any member can rub out any part of the whiteboard, as the eraser above describes. Taking that back means the group hiding the eraser's drawing, or its author undoing it.
 - The whiteboard repaints every stroke in view on each frame of a pan or zoom. I have only tried it with a handful of strokes; a board with many thousands might want its ink drawn once into tiles.
@@ -833,7 +844,7 @@ src/lib/talk/                    shared by the chat and the forum
   reactions.ts                   reading an emoji, counting reactions, saying who put one on (pure, tested)
   emoji.ts                       the picker's emoji and the words each is found by
   reacting.svelte.ts             the reactions as counted, the open picker, the emoji used last
-  Reactions.svelte               the row of reactions under a line, thread or reply
+  Reactions.svelte               the row of reactions under a line, thread, reply or answer
   ReactButton.svelte             the button that opens the picker
   EmojiPicker.svelte             an emoji picker: a search box and the emoji, in a sheet on a phone
   ReactionPicker.svelte          the reactions' picker, one for the whole site
