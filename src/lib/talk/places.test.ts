@@ -30,7 +30,8 @@ const known: Known = {
 		{ id: 'did:plc:ada/3lr', thread: 'did:plc:bo/3la', parent: null, body: '', by: bo, at: 9 }
 	],
 	polls: [poll],
-	questions: []
+	questions: [],
+	answers: []
 };
 
 describe('placingAt', () => {

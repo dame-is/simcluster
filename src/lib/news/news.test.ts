@@ -35,6 +35,7 @@ const empty = (): Db => ({
 	questions: [],
 	polls: [],
 	comments: [],
+	answerReplies: [],
 	drawings: [],
 	notes: [],
 	reactions: []
@@ -126,10 +127,13 @@ describe('newsOf', () => {
 		expect(news(db)).toEqual({ forum: 2, polls: 1, whiteboard: 2 });
 	});
 
-	it('counts a new day’s question in the icebreakers, and the answers to it', () => {
+	it('counts a new day’s question in the icebreakers, and the answers and replies to it', () => {
 		const db = empty();
 		db.answers = [{ id: 'a/1', prompt: 'p', text: 'A', by: ADA, at: NOW - H / 2 }];
 		expect(news(db)).toEqual({ icebreakers: 1 });
+		db.answerReplies = [{ id: 'a/r', answer: 'a/1', body: 'R', by: ADA, at: NOW - H / 4 }];
+		expect(news(db)).toEqual({ icebreakers: 2 });
+		db.answerReplies = [];
 		const yesterday = () => NOW - 30 * H;
 		expect(news(db, yesterday)).toEqual({ icebreakers: 2 });
 	});

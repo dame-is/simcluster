@@ -34,6 +34,7 @@ const empty = (): Db => ({
 	questions: [],
 	polls: [],
 	comments: [],
+	answerReplies: [],
 	drawings: [],
 	notes: [],
 	reactions: []

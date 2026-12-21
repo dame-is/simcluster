@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { anchorOf } from '../forum/tree.ts';
-import { lineHref } from '../talk/spots.ts';
+import { answerHref, lineHref } from '../talk/spots.ts';
 import {
 	KEEP,
 	addressOf,
@@ -72,6 +72,9 @@ describe('arrive and leave', () => {
 	it('leaves off a fragment that only says what to land on, and keeps any other', () => {
 		expect(addressOf(lineHref('did:plc:abc/3k2'))).toBe('/chat');
 		expect(addressOf(`/forum?thread=abc#${anchorOf('did:plc:abc/3k2')}`)).toBe('/forum?thread=abc');
+		expect(addressOf(answerHref('rabbit-hole', 'did:plc:abc/rabbit-hole'))).toBe(
+			'/icebreakers?q=rabbit-hole'
+		);
 		expect(addressOf('/map#graph')).toBe('/map#graph');
 		expect(addressOf('/forum?thread=abc')).toBe('/forum?thread=abc');
 		let trail = walk(`/forum?thread=abc#${anchorOf('x')}`);

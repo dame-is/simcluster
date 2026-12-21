@@ -36,6 +36,8 @@
 		'reply-to-you': 'reply',
 		comment: 'reply',
 		'also-comment': 'reply',
+		'answer-reply': 'reply',
+		'also-answer-reply': 'reply',
 		mention: 'mention',
 		summon: 'announcement',
 		reaction: 'react',
