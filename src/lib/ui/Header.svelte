@@ -10,6 +10,7 @@
 	import { moderation } from '#lib/atproto/moderation.svelte.ts';
 	import { client } from '#lib/clients/client.svelte.ts';
 	import Faces from '#lib/floor/Faces.svelte';
+	import ActiveNow from '#lib/floor/ActiveNow.svelte';
 	import Minimap from '#lib/floor/Minimap.svelte';
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import NoteFilter from '#lib/notifications/NoteFilter.svelte';
@@ -98,6 +99,8 @@
 	 * a member the list of places starts with it there: the rooms drawn
 	 * small with everyone in them, and everyone else as discs under it. A
 	 * room or a disc goes straight there, as anything else in the list does.
+	 * Under them, how many in the cluster are active on Bluesky now, and the
+	 * way to the Map (src/lib/floor/ActiveNow.svelte).
 	 *
 	 * Your own disc opens who you are, and first in it is your profile: your
 	 * page in the Directory, or, when you are not in the list it reads, your
@@ -616,6 +619,7 @@
 				{#if others.length}
 					<div class="around-faces"><Faces people={others} size={30} onjump={shut} /></div>
 				{/if}
+				<div class="around-cluster"><ActiveNow onjump={shut} /></div>
 			</section>
 		{/if}
 		<ul>
@@ -1718,6 +1722,11 @@
 	/* For a thumb. */
 	.around-faces {
 		--face: 40px;
+	}
+
+	/* How many in the cluster are active now (src/lib/floor/ActiveNow.svelte): its dot under the heading's. */
+	.around-cluster {
+		margin: 0 -8px;
 	}
 
 	.go ul {
