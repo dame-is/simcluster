@@ -311,7 +311,7 @@
 	/* The headings: on the line the card's strip would be, and kept in view while the ledger scrolls. */
 	.head-group {
 		position: sticky;
-		top: calc(var(--bar-h) + var(--inset-top));
+		top: var(--room-top);
 		z-index: 2;
 	}
 

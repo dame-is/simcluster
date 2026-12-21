@@ -233,7 +233,7 @@
 	}
 
 	.node {
-		scroll-margin-block: calc(var(--bar-h) + 24px) 24px;
+		scroll-margin-block: calc(var(--room-top) + 24px) 24px;
 	}
 
 	.post {

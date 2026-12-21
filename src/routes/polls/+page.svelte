@@ -732,10 +732,10 @@
 	/* Beside an open poll: where else to go. It stays in view down a long poll. */
 	.side {
 		position: sticky;
-		top: calc(var(--bar-h) + var(--cell) / 2);
+		top: calc(var(--room-top) + var(--cell) / 2);
 		display: grid;
 		gap: 12px;
-		max-height: calc(100dvh - var(--bar-h) - var(--cell));
+		max-height: calc(100dvh - var(--room-top) - var(--cell));
 		margin: -4px;
 		padding: 4px;
 		overflow-y: auto;

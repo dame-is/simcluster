@@ -262,7 +262,7 @@
 		display: grid;
 		gap: 12px;
 		align-content: start;
-		scroll-margin-top: calc(var(--bar-h) + var(--inset-top) + 16px);
+		scroll-margin-top: calc(var(--room-top) + 16px);
 	}
 
 	.catching {
@@ -293,7 +293,7 @@
 
 	.fresh-row {
 		position: sticky;
-		top: calc(var(--bar-h) + var(--inset-top) + 10px);
+		top: calc(var(--room-top) + 10px);
 		z-index: 5;
 		display: flex;
 		justify-content: center;

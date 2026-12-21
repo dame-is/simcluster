@@ -411,11 +411,11 @@
 	/* Beside the room: it stays in view down a long scroll, and scrolls by itself in a short window. */
 	.side {
 		position: sticky;
-		top: calc(var(--bar-h) + var(--cell) / 2);
+		top: calc(var(--room-top) + var(--cell) / 2);
 		display: grid;
 		gap: 24px;
 		align-content: start;
-		max-height: calc(100dvh - var(--bar-h) - var(--cell) - var(--player-space));
+		max-height: calc(100dvh - var(--room-top) - var(--cell) - var(--player-space));
 		margin: -4px;
 		padding: 4px;
 		overflow-y: auto;
