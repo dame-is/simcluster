@@ -94,7 +94,15 @@
 		gap: 2px;
 	}
 
+	/*
+	 * Positioned, so the words for a screen reader inside it (.sr-only, which
+	 * is absolute) are placed in the channel and not against the page. On a
+	 * phone the strip scrolls, and without this the words of a channel far
+	 * along it stood out past the window's right edge, widening the whole page
+	 * so it slid sideways and a phone zoomed out to fit it.
+	 */
 	.channel {
+		position: relative;
 		display: flex;
 		align-items: center;
 		gap: 10px;
