@@ -191,7 +191,7 @@ The lexicons are JSON files in `lexicons/net/simcluster/`, and `npm run lexicons
 | `thread`     | TID             | A forum thread.                                                                                                       |
 | `reply`      | TID             | A forum reply, or a comment on a poll: `thread` is the thread's or poll's URI, `parent` any reply it answers.         |
 | `experiment` | TID             | A Lab entry with a link.                                                                                              |
-| `vote`       | TID             | An upvote; `subject` is the experiment's space record URI.                                                            |
+| `vote`       | TID             | An upvote; `subject` is the experiment's space record URI. With `emoji`, a reaction to a chat line, thread or reply.  |
 | `score`      | TID             | An arcade score, an integer: circle in tenths of a percent, numbers in digits, typing in words a minute, else in ms.  |
 | `answer`     | the question id | An icebreaker answer. One a question: answering again replaces it. For a member's question, `question` is its URI.    |
 | `question`   | TID             | An icebreaker question a member has added to the rotation.                                                            |
@@ -259,9 +259,25 @@ When the rooms are read (`src/lib/atproto/records.ts`), a `parent` that names a 
 
 Every reply can be folded away with the replies under it, by the arrow on its card or the line down the side of its replies, and opened again by pressing anywhere on the line it folds to. "Collapse all" folds every reply to the thread. Past five steps in, replies stop moving right and say who they answer. What is folded, and what has been written and not sent, is kept for the visit only.
 
-Links and mentions are not stored apart from the words. The forum finds them each time it shows a post, the way the Bluesky composer finds them (`src/lib/forum/richtext.ts`), so `example.com` is a link and `e.g.` is not. Only `http` and `https` links are made. A mention is marked, and opens the member's profile in the app the visitor reads Bluesky with, only when its handle belongs to someone on the group's member list now. That keeps the records simple, but a mention of a member who later changes their handle reads as plain text from then on, and they are no longer told about it. Bluesky's facets, which tie a mention to a DID, would avoid that; the chat doesn't use them either, and the forum follows the chat.
+Links and mentions are not stored apart from the words. The forum and the chat find them each time they show a post or a line, the way the Bluesky composer finds them (`src/lib/talk/richtext.ts`), so `example.com` is a link and `e.g.` is not. Only `http` and `https` links are made. A mention is marked, and opens the member's profile in the app the visitor reads Bluesky with, only when its handle belongs to someone on the group's member list now. That keeps the records simple, but a mention of a member who later changes their handle reads as plain text from then on, and they are no longer told about it. Bluesky's facets, which tie a mention to a DID, would avoid that, at the cost of storing more with every line. A link to another site opens in a new tab; a link to this site opens in the same one.
 
-Typing @ lists members to mention, people already in the thread first (`src/lib/forum/mentions.ts`). The list comes from the group's member list, which a member's browser reads anyway. Bluesky's public typeahead, which the Bluesky composer uses, is not asked, for the same reason faces are not read from Bluesky's AppView: it would see who is being looked for in a members-only group.
+Typing @ lists members to mention, people already in the thread first (`src/lib/talk/mentions.ts`). In the chat, the people in the chat come first, then whoever spoke last. The list comes from the group's member list, which a member's browser reads anyway. Bluesky's public typeahead, which the Bluesky composer uses, is not asked, for the same reason faces are not read from Bluesky's AppView: it would see who is being looked for in a members-only group.
+
+### Reactions
+
+A reaction is a `vote` record with an `emoji` field, and its `subject` names a chat line, a thread or a reply the way an upvote's names a Lab entry. A vote without `emoji` is an upvote, as before, and the Lab counts only votes whose subject is one of its entries, so a reaction never counts as an upvote here. Reactions went into `vote` rather than a collection of their own because the sign-in names every collection the site writes: a new one would have asked every member to sign in again. The cost is that another app reading `vote` records without knowing the field would take a reaction for an upvote of a chat line or a thread.
+
+`emoji` holds one emoji, checked against Unicode's list of recommended emoji (`\p{RGI_Emoji}`) when it is written and when it is read (`toEmoji` in `src/lib/talk/reactions.ts`). A record with anything else in the field is left out. A heart written without its variation selector (U+2764 on its own) reads as ❤️, so the two count as one.
+
+Each member counts once for each emoji on each thing. Two of their records with the same emoji on the same line, written from two tabs say, read as one, and taking the reaction back deletes both. Reactions to something that is no longer there (deleted, hidden by the group, or a chat line older than the 400 the rooms keep) are left out.
+
+The picker's emoji are written out in `src/lib/talk/emoji.ts`, with the words each is found by, rather than taken from a package of every emoji. A member's last-used emoji are kept in the browser (`simcluster:emoji` in `localStorage`), not in their account, so each device has its own.
+
+### Calls to the chat
+
+`@@handle` in a chat line calls that member to the chat. Nothing is stored for a call but the line. Each member's browser looks through the chat lines it already reads for its own handle after `@@` (`src/lib/talk/summons.ts`), in lines someone else wrote in the last ten minutes, and while it finds one it shows a card at the top of whatever page is open (`src/lib/talk/Summons.svelte`). Being in the chat, or pressing "Go to the chat" or "Not now", answers every call waiting. Which calls were answered is kept in the browser (`simcluster:summons` in `localStorage`), so another device still shows the card until it is answered there or the ten minutes are up.
+
+Away from the chat a tab reads the rooms every 20 seconds, and not at all while it is hidden, so a call can take up to 20 seconds to arrive, or arrive when the tab is shown again. A handle that isn't on the group's member list is left as plain text in the line, as a mention would be. The @@ list says where each member is on the site, from presence; members who hide where they are are listed without a place, and are called all the same.
 
 ### The whiteboard
 
@@ -660,6 +676,7 @@ Video, GIFs, the newer `app.bsky.embed.gallery` (up to 20 pictures; it is new, a
 - Scores are whatever members' browsers report. There is no cheating check.
 - Following, blocking and known followers were not tried with a real account either. The public reads were checked against Bluesky's AppView in December 2026, and the buttons were checked in a browser against a stand-in session that answered the writes and the known-followers read itself. A server other than Bluesky's own PDS has to support passing requests on (`atproto-proxy`) for known followers to show; where it doesn't, that line is left out and the rest works.
 - Polls and members' icebreaker questions were tried in a browser against a stand-in for the space, as the whiteboard was, and have unit tests for reading the records, counting votes and working out the rotation. They have not been tried with real accounts or the real space.
+- Reactions, mentions in the chat and calls to the chat were tried in Chromium, in a wide window and as a phone, with the member and the rooms stood in for from the browser: reacting from the picker by pointer, keys and touch, taking a reaction back, completing @ and @@, a call's card on another page, "Not now", a second call bringing it back, and going to the chat. Reading and writing the records has unit tests (`records.test.ts`), as do the emoji check, the counting and finding calls in a line. Not yet tried with real accounts or the real space, and not with a screen reader.
 - Any member can rub out any part of the whiteboard, as the eraser above describes. Taking that back means the group hiding the eraser's drawing, or its author undoing it.
 - The whiteboard repaints every stroke in view on each frame of a pan or zoom. I have only tried it with a handful of strokes; a board with many thousands might want its ink drawn once into tiles.
 - I could not test sign-in, joining or the shared rooms end to end while building this: that needs a real account and the rooms space. Reading a space in the browser with the same library calls (writer set, full pull, incremental pull) was tested against the group's public meta space. The sign-in box was tested up to "Is this you?" with public accounts, without going on to sign in. Who sees which locked state, and which screen after signing in, has unit tests (`src/lib/atproto/access.test.ts`, `src/lib/atproto/arrival.test.ts`). The screens were looked at with the group's answers stood in for, but the member and not-a-member views have not been seen with a real account. The whiteboard was tried in a browser against a stand-in for the space that used the same record code (`records.ts`), not against a real server.
@@ -702,12 +719,23 @@ src/lib/atproto/
   settings-space.ts              the settings space in a person's own account: reading, writing, making it
 src/lib/forum/
   tree.ts                        a thread's replies as a tree, and links to one reply (pure, tested)
-  richtext.ts                    a post's words as text, links and mentions of members (pure, tested)
-  mentions.ts                    members to mention as a name is typed (pure, tested)
-  ui.svelte.ts                   what is folded, being answered and not sent yet; who can be mentioned
+  ui.svelte.ts                   what is folded, being answered and not sent yet
   ReplyTree.svelte               replies under the replies they answer, folding, answering in place
-  RichText.svelte                a post's words with their links and mentions
-  MentionField.svelte            a box to write in that lists members to mention after @
+src/lib/talk/                    shared by the chat and the forum
+  richtext.ts                    words as text, links and mentions of members, and calls in the chat (pure, tested)
+  mentions.ts                    members to mention, or call, as a name is typed (pure, tested)
+  people.svelte.ts               who can be mentioned: the group's members by handle
+  RichText.svelte                words with their links and mentions
+  MentionField.svelte            a box to write in that lists members to mention after @, and in the chat to call after @@
+  reactions.ts                   reading an emoji, counting reactions, saying who put one on (pure, tested)
+  emoji.ts                       the picker's emoji and the words each is found by
+  reacting.svelte.ts             the reactions as counted, the open picker, the emoji used last
+  Reactions.svelte               the row of reactions under a line, thread or reply
+  ReactButton.svelte             the button that opens the picker
+  ReactionPicker.svelte          the picker: a search box and the emoji, in a sheet on a phone
+  summons.ts                     which lines call whom to the chat (pure, tested)
+  summons.svelte.ts              the calls waiting for this member, and which were answered
+  Summons.svelte                 the card that says someone is calling you to the chat
 src/lib/settings/
   prefs.ts                       reading and building the settings record (pure, tested)
   settings.svelte.ts             the choices, and keeping the browser and the account in step

@@ -73,4 +73,48 @@ describe('pieces', () => {
 		expect(got.map((p) => p.text).join('')).toBe('Hi @bo.bsky.social\n\nexample.com\nbye');
 		expect(got.map((p) => p.kind)).toEqual(['text', 'mention', 'text', 'link', 'text']);
 	});
+
+	it('reads @@ and a member’s handle as a call, where calls are taken', () => {
+		expect(pieces('come @@Ada.example.com, now', members, { summons: true })).toEqual([
+			{ kind: 'text', text: 'come ' },
+			{
+				kind: 'mention',
+				text: '@@Ada.example.com',
+				did: 'did:plc:ada',
+				handle: 'ada.example.com',
+				summon: true
+			},
+			{ kind: 'text', text: ', now' }
+		]);
+		expect(pieces('(@@bo.bsky.social) and @ada.example.com', members, { summons: true })).toEqual([
+			{ kind: 'text', text: '(' },
+			{
+				kind: 'mention',
+				text: '@@bo.bsky.social',
+				did: 'did:plc:bo',
+				handle: 'bo.bsky.social',
+				summon: true
+			},
+			{ kind: 'text', text: ') and ' },
+			{ kind: 'mention', text: '@ada.example.com', did: 'did:plc:ada', handle: 'ada.example.com' }
+		]);
+	});
+
+	it('leaves a call as text where calls are not taken, or when it names no member', () => {
+		expect(pieces('come @@ada.example.com', members)).toEqual([
+			{ kind: 'text', text: 'come @@ada.example.com' }
+		]);
+		expect(pieces('come @@nobody.example.com', members, { summons: true })).toEqual([
+			{ kind: 'text', text: 'come @@nobody.example.com' }
+		]);
+		expect(pieces('x@@ada.example.com', members, { summons: true })).toEqual([
+			{ kind: 'text', text: 'x@@ada.example.com' }
+		]);
+	});
+
+	it('keeps every character of a line with calls, links and mentions in it', () => {
+		const text = '@@ada.example.com see example.com @bo.bsky.social @@@x.com';
+		const got = pieces(text, members, { summons: true });
+		expect(got.map((p) => p.text).join('')).toBe(text);
+	});
 });

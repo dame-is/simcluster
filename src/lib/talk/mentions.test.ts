@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { membersByHandle, suggestMembers, usableHandle, type Mentionable } from './mentions.ts';
+import {
+	complete,
+	membersByHandle,
+	suggestMembers,
+	typingAt,
+	usableHandle,
+	type Mentionable
+} from './mentions.ts';
 
 const people: Mentionable[] = [
 	{ did: 'did:plc:ada', handle: 'ada.example.com', name: 'Ada Lovelace' },
@@ -77,5 +84,40 @@ describe('usableHandle', () => {
 		expect(usableHandle('nodot')).toBe(false);
 		expect(usableHandle('has space.com')).toBe(false);
 		expect(usableHandle(undefined)).toBe(false);
+	});
+});
+
+describe('typingAt', () => {
+	it('finds a mention being typed, as the Bluesky composer does', () => {
+		expect(typingAt('hi @ad', 6)).toEqual({ start: 3, end: 6, query: 'ad', summon: false });
+		expect(typingAt('hi @', 4)).toEqual({ start: 3, end: 4, query: '', summon: false });
+		expect(typingAt('me@ad', 5)).toBeNull();
+	});
+
+	it('finds a call to the chat only where calls are taken', () => {
+		expect(typingAt('@@ad', 4)).toBeNull();
+		expect(typingAt('@@ad', 4, true)).toEqual({ start: 0, end: 4, query: 'ad', summon: true });
+		expect(typingAt('come @@', 7, true)).toEqual({ start: 5, end: 7, query: '', summon: true });
+		expect(typingAt('(@@bo.b', 7, true)).toEqual({ start: 1, end: 7, query: 'bo.b', summon: true });
+		expect(typingAt('x@@ad', 5, true)).toBeNull();
+		expect(typingAt('@@@ad', 5, true)).toBeNull();
+	});
+});
+
+describe('complete', () => {
+	it('puts the handle in, with a space after it', () => {
+		const typing = typingAt('hi @ad and', 6)!;
+		expect(complete('hi @ad and', typing, 'ada.example.com')).toEqual({
+			text: 'hi @ada.example.com and',
+			caret: 19
+		});
+	});
+
+	it('keeps both @ of a call', () => {
+		const typing = typingAt('come @@ad', 9, true)!;
+		expect(complete('come @@ad', typing, 'ada.example.com')).toEqual({
+			text: 'come @@ada.example.com ',
+			caret: 23
+		});
 	});
 });

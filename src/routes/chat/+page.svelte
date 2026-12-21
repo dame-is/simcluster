@@ -7,6 +7,11 @@
 	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import { roomById } from '#lib/rooms.ts';
 	import PresencePop from '#lib/settings/PresencePop.svelte';
+	import MentionField from '#lib/talk/MentionField.svelte';
+	import type { Mentionable } from '#lib/talk/mentions.ts';
+	import ReactButton from '#lib/talk/ReactButton.svelte';
+	import Reactions from '#lib/talk/Reactions.svelte';
+	import RichText from '#lib/talk/RichText.svelte';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fades } from '#lib/ui/fades.ts';
@@ -28,6 +33,13 @@
 	 * The log keeps to its foot only while you are there. Scrolled up to read
 	 * back, new lines do not pull you down: a tag over the foot counts them,
 	 * and takes you there when it is pressed.
+	 *
+	 * Links in a line are links, and mentions of members are marked
+	 * (src/lib/talk). Typing @ in the box lists members to mention, whoever
+	 * is here first; @@ lists members to call to the chat, whoever is around
+	 * elsewhere first, and a member called that way gets a card wherever
+	 * they are on the site (src/lib/talk/Summons.svelte). Each line takes
+	 * emoji reactions, from the face beside its menu.
 	 */
 
 	const room = roomById('chat')!;
@@ -35,6 +47,38 @@
 	let draft = $state('');
 	let field = $state<HTMLTextAreaElement>();
 	const here = $derived(presence.in('chat'));
+
+	/** Who to list first after @: whoever is here, then whoever spoke last. */
+	const first = $derived([
+		...new Set([
+			...here.filter((p) => !p.you).map((p) => p.did),
+			...store.db.messages
+				.slice(-40)
+				.reverse()
+				.map((m) => m.by.id)
+		])
+	]);
+	/** Who to list first after @@: whoever is around and not here, latest first. */
+	const firstCalled = $derived(
+		presence.people.filter((p) => !p.you && p.place !== 'chat').map((p) => p.did)
+	);
+
+	/** The line whose tools are up, where nothing can point: the one last pressed. */
+	let picked = $state<string | null>(null);
+
+	function pick(event: MouseEvent, id: string) {
+		if (!matchMedia('(hover: none)').matches) return;
+		if ((event.target as Element).closest('a, button, input, textarea')) return;
+		picked = picked === id ? null : id;
+	}
+
+	/** Where someone in the list is, if they are around: so a call goes to someone who can come. */
+	function whereIs(person: Mentionable, summon: boolean): string | null {
+		const there = presence.people.find((p) => !p.you && p.did === person.did);
+		if (!there) return null;
+		if (there.place === 'chat') return summon ? 'here already' : 'here';
+		return there.place === 'floor' ? 'on Home' : `in ${roomById(there.place)?.name ?? 'a room'}`;
+	}
 
 	// Lines from one person within five minutes run together under one name.
 	const GAP = 5 * 60_000;
@@ -64,13 +108,6 @@
 			play(field, [{ borderColor: 'var(--danger)' }, {}], { duration: 900, easing: EASE.soft });
 		});
 	});
-
-	function onkeydown(event: KeyboardEvent) {
-		if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
-			event.preventDefault();
-			send();
-		}
-	}
 
 	// The bones of a chat: for each speaker a name's width in pixels, then how much of the line each thing said fills.
 	const SAID = [
@@ -193,28 +230,41 @@
 				<div class="lines" bind:this={log} {onscroll} {@attach follow} {@attach fades}>
 					<ol class="run">
 						{#each lines as { message, lead } (message.id)}
+							<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (a press on a line, where nothing can point, brings up its tools; with keys, Tab reaches them) -->
 							<li
 								class="line"
 								data-lead={lead || undefined}
 								data-sending={store.sending(message.id) || undefined}
+								data-picked={picked === message.id || undefined}
+								onclick={(event) => pick(event, message.id)}
 							>
 								{#if lead}
 									<Disc author={message.by} size={30} />
-									<div class="said">
-										<Byline by={message.by} at={message.at} />
-										<p>{message.text}</p>
-									</div>
-								{:else}
-									<p class="said">{message.text}</p>
 								{/if}
-								{#if !store.sending(message.id)}
-									<ModMenu
-										class="line-menu"
-										collection={COLLECTIONS.message}
+								<div class="said">
+									{#if lead}<Byline by={message.by} at={message.at} />{/if}
+									<RichText text={message.text} summons />
+									<Reactions
+										class="line-reactions"
+										on="message"
 										id={message.id}
-										by={message.by}
-										what="this line"
+										what="the line from {message.by.name}"
 									/>
+								</div>
+								{#if !store.sending(message.id)}
+									<div class="line-tools">
+										<ReactButton
+											on="message"
+											id={message.id}
+											what="the line from {message.by.name}"
+										/>
+										<ModMenu
+											collection={COLLECTIONS.message}
+											id={message.id}
+											by={message.by}
+											what="this line"
+										/>
+									</div>
 								{/if}
 							</li>
 						{/each}
@@ -240,21 +290,28 @@
 				{#if store.me}
 					<form onsubmit={send}>
 						<label class="sr-only" for="chat-draft">Message</label>
-						<textarea
+						<MentionField
 							id="chat-draft"
-							class="field"
-							rows="1"
-							maxlength="2000"
+							rows={1}
+							maxlength={2000}
+							enterSends
 							enterkeyhint="send"
+							summons
+							{first}
+							{firstCalled}
+							note={whereIs}
 							placeholder={display.phone ? 'Say something' : `Say something as ${store.me.name}`}
-							bind:this={field}
+							bind:field
 							bind:value={draft}
-							{onkeydown}></textarea>
+						/>
 						<button class="btn" data-kind="primary" type="submit" disabled={!draft.trim()}>
 							Send
 						</button>
 					</form>
-					<p class="small muted keys">Enter sends. Shift and Enter starts a new line.</p>
+					<p class="small muted keys">
+						Enter sends. Shift and Enter starts a new line. @ mentions someone, and @@ calls them to
+						the chat.
+					</p>
 				{/if}
 			</div>
 		</section>
@@ -338,46 +395,65 @@
 	}
 
 	.line {
-		padding: 0 32px 0 42px;
+		position: relative;
+		padding: 0 16px 0 42px;
 	}
 
 	.line[data-lead] {
 		display: grid;
 		grid-template-columns: 30px minmax(0, 1fr);
 		gap: 12px;
-		padding: 14px 32px 0 0;
+		padding: 14px 16px 0 0;
+	}
+
+	.said {
+		min-width: 0;
+	}
+
+	/* A line's reactions, under its words. */
+	.said :global(.line-reactions) {
+		margin: 4px 0 2px;
 	}
 
 	/*
-	 * A line's menu (Report, and Hide for a moderator) waits at its right
-	 * edge and shows itself while the line is pointed at or has the focus,
-	 * or its menu is open. Where nothing can point, it is always there.
+	 * A line's tools (react, and the menu with Report, and Hide for a
+	 * moderator) float over its top right corner while the line is pointed
+	 * at or has the focus, or one of them is open. Where nothing can point,
+	 * they come up on the line that was last pressed.
 	 */
-	.line {
-		position: relative;
-	}
-
-	.line :global(.line-menu) {
+	.line-tools {
 		position: absolute;
-		top: 0;
-		right: 0;
+		top: -12px;
+		right: 8px;
+		z-index: 1;
+		display: flex;
+		gap: 2px;
+		padding: 2px;
+		background: var(--bg-elevated);
+		border: var(--edge) solid var(--border-medium);
+		border-radius: var(--radius-control);
+		box-shadow: var(--shadow-pop);
 		opacity: 0;
+		pointer-events: none;
 		transition: opacity var(--motion-quick) var(--ease-soft);
 	}
 
-	.line[data-lead] :global(.line-menu) {
-		top: 14px;
+	.line[data-lead] .line-tools {
+		top: 2px;
 	}
 
-	.line:hover :global(.line-menu),
-	.line:focus-within :global(.line-menu),
-	.line :global(.line-menu:has(+ :popover-open)) {
+	.line:focus-within .line-tools,
+	.line[data-picked] .line-tools,
+	.line-tools:has(:global(:popover-open)),
+	.line-tools:has(:global([aria-expanded='true'])) {
 		opacity: 1;
+		pointer-events: auto;
 	}
 
-	@media (hover: none) {
-		.line :global(.line-menu) {
-			opacity: 0.7;
+	@media (hover: hover) {
+		.line:hover .line-tools {
+			opacity: 1;
+			pointer-events: auto;
 		}
 	}
 
@@ -388,12 +464,6 @@
 
 	.line[data-sending] {
 		color: var(--text-tertiary);
-	}
-
-	.said,
-	.said p {
-		overflow-wrap: anywhere;
-		white-space: pre-wrap;
 	}
 
 	.compose {
@@ -410,9 +480,12 @@
 		align-items: end;
 	}
 
-	textarea {
+	form > :global(.mention-field) {
 		flex: 1;
 		min-width: 0;
+	}
+
+	form :global(textarea) {
 		max-height: 9em;
 		field-sizing: content;
 		resize: none;

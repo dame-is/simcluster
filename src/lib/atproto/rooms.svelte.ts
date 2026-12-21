@@ -30,7 +30,7 @@ import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { SpaceClient } from '@atproto/lex-space';
 import type { Cid } from '@atproto/lex-data';
 import { clock } from '#lib/data/clock.svelte.ts';
-import type { NoteColor, PollMethod, PollResults, Stroke } from '#lib/data/types.ts';
+import type { NoteColor, PollMethod, PollResults, ReactionOn, Stroke } from '#lib/data/types.ts';
 import * as net from '#lib/lexicons/net.ts';
 import { COLLECTIONS, GROUP, LABEL, ROOMS_SPACE } from './config.ts';
 import { nameOf } from './names.svelte.ts';
@@ -45,6 +45,7 @@ import {
 	parseUri,
 	presenceOf,
 	PRESENCE_WINDOW,
+	reactionKeys,
 	toDb,
 	uriOfId,
 	voteKey,
@@ -593,6 +594,18 @@ export class SharedRooms {
 		const held = voteKey(this.#recs.values(), this.did, subject);
 		if (held) void this.#remove(COLLECTIONS.vote, held);
 		else this.#fire(make.vote(experiment));
+	}
+
+	/**
+	 * Put a reaction on a chat line, a thread or a reply, or take it off if
+	 * this member has it on already. `emoji` is expected one (toEmoji).
+	 */
+	react(on: ReactionOn, id: string, emoji: string) {
+		const subject = uriOfId(COLLECTIONS[on], id);
+		if (!subject) return;
+		const held = reactionKeys(this.#recs.values(), this.did, subject, emoji);
+		if (held.length) for (const rkey of held) void this.#remove(COLLECTIONS.vote, rkey);
+		else this.#fire(make.reaction(on, id, emoji));
 	}
 
 	addScore(game: Parameters<typeof make.score>[0], value: number) {

@@ -20,6 +20,8 @@
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
 	import { roomForPath } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
+	import ReactionPicker from '#lib/talk/ReactionPicker.svelte';
+	import Summons from '#lib/talk/Summons.svelte';
 	import Arrival from '#lib/ui/Arrival.svelte';
 	import Header from '#lib/ui/Header.svelte';
 	import { dismissSplash } from '#lib/ui/splash.ts';
@@ -145,6 +147,8 @@
 {#if account.did}
 	<ReportDialog />
 	<ModNote />
+	<ReactionPicker />
+	<Summons />
 {/if}
 
 <style>

@@ -35,6 +35,19 @@ describe('RichText', () => {
 		expect(body).toContain('href="https://bsky.app/profile/did:plc:ada"');
 		expect(body).toContain('href="https://example.com/"');
 		expect(body).toContain('rel="noopener noreferrer nofollow ugc"');
+		// Somewhere else: a new tab, so the chat or the thread stays where it was.
+		expect(body).toContain('target="_blank"');
+	});
+
+	it('marks a call to the chat only where calls are taken', () => {
+		group.members = [{ did: 'did:plc:ada', handle: 'ada.example.com', roles: ['member'] }];
+		const text = 'come @@ada.example.com';
+		const chat = render(RichText, { props: { text, summons: true } }).body;
+		expect(chat).toContain('data-summon');
+		expect(words(chat)).toBe(text);
+		const forum = render(RichText, { props: { text } }).body;
+		expect(forum).not.toContain('<a ');
+		expect(words(forum)).toBe(text);
 	});
 
 	it('escapes what is written, so a post cannot add markup', () => {

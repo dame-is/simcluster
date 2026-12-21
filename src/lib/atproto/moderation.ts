@@ -360,7 +360,9 @@ export function gistOf(valid: Valid, max = 200): Gist {
 				href: `/arcade/${valid.value.game}`
 			};
 		case 'vote':
-			return { ...base, what: 'An upvote in the Lab', says: '', href: '/lab' };
+			return valid.value.emoji === undefined
+				? { ...base, what: 'An upvote in the Lab', says: '', href: '/lab' }
+				: { ...base, what: 'A reaction', says: valid.value.emoji, href: null };
 		case 'ballot':
 			return { ...base, what: 'A vote in a poll', says: '', href: null };
 		case 'presence':

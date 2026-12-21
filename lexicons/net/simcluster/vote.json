@@ -5,7 +5,7 @@
 		"main": {
 			"type": "record",
 			"key": "tid",
-			"description": "An upvote for a lab experiment. Deleting it takes the upvote back.",
+			"description": "An upvote for a lab experiment, or, with an emoji, a reaction to a chat line, a forum thread or a forum reply. Deleting it takes the upvote or the reaction back.",
 			"record": {
 				"type": "object",
 				"required": ["subject", "createdAt"],
@@ -13,7 +13,13 @@
 					"subject": {
 						"type": "string",
 						"format": "at-uri",
-						"description": "The experiment upvoted, as a space record URI."
+						"description": "What is upvoted or reacted to, as a space record URI."
+					},
+					"emoji": {
+						"type": "string",
+						"maxLength": 64,
+						"maxGraphemes": 1,
+						"description": "The reaction: one emoji. Left out for an upvote."
 					},
 					"createdAt": {
 						"type": "string",

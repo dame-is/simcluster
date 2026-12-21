@@ -36,7 +36,8 @@ const empty = (): Db => ({
 	polls: [],
 	comments: [],
 	drawings: [],
-	notes: []
+	notes: [],
+	reactions: []
 });
 
 const notes = (db: Db, handle?: string) =>
@@ -385,6 +386,68 @@ describe('the Lab, icebreakers, arcade and chat', () => {
 		// Each mention stands alone.
 		expect(kinds(notes(db, 'me.test'))).toEqual(['mention', 'mention']);
 		expect(notes(db)).toEqual([]);
+	});
+
+	it('says when someone called me to the chat', () => {
+		expect(mentions('come @@me.test', 'me.test')).toBe(true);
+		expect(mentions('x@@me.test', 'me.test')).toBe(false);
+		const db = empty();
+		db.messages.push({ id: 'm1', by: ADA, text: 'come here @@me.test', at: NOW - H });
+		const [note] = notes(db, 'me.test');
+		expect(note.kind).toBe('summon');
+		expect(note.verb).toBe('called you to the chat');
+		expect(note.href).toBe('/chat');
+	});
+
+	it('gathers reactions to what I wrote, one notification an emoji', () => {
+		const db = empty();
+		db.messages.push(
+			{ id: `${ME}/m1`, by: YOU, text: 'Morning all', at: NOW - 3 * H },
+			{ id: `${ADA.id}/m2`, by: ADA, text: 'Morning', at: NOW - 3 * H }
+		);
+		db.threads.push({ id: `${ME}/t1`, title: 'Tea', body: 'Which?', by: YOU, at: NOW - 3 * H });
+		db.replies.push({
+			id: `${ME}/r1`,
+			thread: `${ME}/t1`,
+			parent: null,
+			body: 'Green',
+			by: YOU,
+			at: NOW - 3 * H
+		});
+		const react = (
+			by: string,
+			on: 'message' | 'thread' | 'reply',
+			subject: string,
+			emoji: string,
+			at: number
+		) => ({
+			id: `${by}/${at}`,
+			on,
+			subject,
+			emoji,
+			by,
+			at
+		});
+		db.reactions.push(
+			react(ADA.id, 'message', `${ME}/m1`, '👍', NOW - 2 * H),
+			react(BO.id, 'message', `${ME}/m1`, '👍', NOW - H),
+			react(CY.id, 'message', `${ME}/m1`, '🎉', NOW - H),
+			react(ADA.id, 'thread', `${ME}/t1`, '❤️', NOW - H),
+			react(ADA.id, 'reply', `${ME}/r1`, '😂', NOW - H),
+			react(ME, 'message', `${ME}/m1`, '👍', NOW - H),
+			react(BO.id, 'message', `${ADA.id}/m2`, '👍', NOW - H)
+		);
+		const got = notes(db).map((n) => [n.who.map((w) => w.name).join(' '), n.verb, n.href]);
+		expect(got).toEqual(
+			expect.arrayContaining([
+				['Bo Ada', 'reacted 👍 to your line in the chat', '/chat'],
+				['Cy', 'reacted 🎉 to your line in the chat', '/chat'],
+				['Ada', 'reacted ❤️ to your thread', `/forum?thread=${encodeURIComponent(`${ME}/t1`)}`],
+				['Ada', 'reacted 😂 to your reply in', expect.stringContaining('#reply-')]
+			])
+		);
+		expect(got).toHaveLength(4);
+		expect(notes(db).every((n) => n.personal && n.kind === 'reaction')).toBe(true);
 	});
 });
 

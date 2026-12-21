@@ -15,7 +15,17 @@ import { placeNote, type Pt } from '#lib/board/board.ts';
 import { cleanText, safeUrl } from './text.ts';
 import { isOpen } from './polls.ts';
 import { dayOf, rotation } from './prompts.ts';
-import type { Db, GameId, Me, NoteColor, PollMethod, PollResults, Stroke } from './types.ts';
+import { toEmoji } from '#lib/talk/reactions.ts';
+import type {
+	Db,
+	GameId,
+	Me,
+	NoteColor,
+	PollMethod,
+	PollResults,
+	ReactionOn,
+	Stroke
+} from './types.ts';
 
 /** What the rooms hold before they have been read, or when they cannot be. */
 const EMPTY: Db = Object.freeze({
@@ -30,7 +40,8 @@ const EMPTY: Db = Object.freeze({
 	polls: [],
 	comments: [],
 	drawings: [],
-	notes: []
+	notes: [],
+	reactions: []
 }) as Db;
 
 /** The rooms' code, with the space library: fetched once, and only for someone signed in. */
@@ -121,6 +132,39 @@ class Store {
 		if (parent !== null && !this.db.replies.some((r) => r.id === parent && r.thread === thread))
 			return null;
 		return this.#live()?.reply(thread, body, parent) ?? null;
+	}
+
+	/* ── Reactions ── */
+
+	/**
+	 * Put an emoji on a chat line, a thread or a reply (by its collection and
+	 * id), or take it off if the member has it on already. False when it is
+	 * not one emoji or the thing is not here.
+	 */
+	react(on: ReactionOn, id: string, raw: string): boolean {
+		const emoji = toEmoji(raw);
+		const db = this.db;
+		const here =
+			on === 'message'
+				? db.messages.some((m) => m.id === id)
+				: on === 'thread'
+					? db.threads.some((t) => t.id === id)
+					: db.replies.some((r) => r.id === id) || db.comments.some((c) => c.id === id);
+		const live = this.#live();
+		if (!emoji || !here || !live) return false;
+		live.react(on, id, emoji);
+		return true;
+	}
+
+	/** Whether the member has `emoji` on the thing. */
+	reacted(on: ReactionOn, id: string, emoji: string): boolean {
+		const me = this.me?.id;
+		return (
+			!!me &&
+			this.db.reactions.some(
+				(r) => r.by === me && r.on === on && r.subject === id && r.emoji === emoji
+			)
+		);
 	}
 
 	/* ── Polls ── */

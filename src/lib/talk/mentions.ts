@@ -1,16 +1,19 @@
 /**
- * Members to mention in the forum, as someone types @ and the start of a
- * name or a handle.
+ * Members to mention in the chat and the forum, as someone types @ and the
+ * start of a name or a handle; and, in the chat, members to call there,
+ * after @@ (./summons.ts).
  *
  * The list comes from the group's own member list (src/lib/atproto/
  * group.svelte.ts), which the site reads for members anyway. Bluesky's
  * public search, which the Bluesky composer uses, is not asked: it would
  * see who is being looked for in a members-only group, a little at a time.
  * Only members can be mentioned this way, which is also everyone who can
- * read the forum.
+ * read the rooms.
  *
  * Pure, so it can be tested without a browser.
  */
+
+import { completeMention, partialMention, type Partial } from '#lib/bluesky/richtext.ts';
 
 /** Someone who can be mentioned: their DID, their handle, and the name they go by. */
 export type Mentionable = { did: string; handle: string; name: string };
@@ -87,4 +90,42 @@ export function suggestMembers(
 			(a.person.handle < b.person.handle ? -1 : 1)
 	);
 	return scored.slice(0, limit).map(({ person }) => person);
+}
+
+/** A mention being typed, and whether it calls the person to the chat (`@@`). */
+export type Typing = Partial & { summon: boolean };
+
+const HANDLE_CHAR = /[a-zA-Z0-9.-]/;
+
+/**
+ * The mention being typed at `caret`, or null: `@` and what follows it, as
+ * the Bluesky composer finds it; and with `summons`, `@@` and what follows,
+ * which calls the person to the chat. Either starts only where a mention
+ * can (the beginning, after a space or an opening bracket).
+ */
+export function typingAt(text: string, caret: number, summons = false): Typing | null {
+	const plain = partialMention(text, caret);
+	if (plain) return { ...plain, summon: false };
+	if (!summons) return null;
+	let at = caret - 1;
+	while (at >= 0 && HANDLE_CHAR.test(text[at])) at--;
+	if (at < 1 || text[at] !== '@' || text[at - 1] !== '@') return null;
+	if (at > 1 && !/[\s(]/.test(text[at - 2])) return null;
+	let end = caret;
+	while (end < text.length && HANDLE_CHAR.test(text[end])) end++;
+	return { start: at - 1, end, query: text.slice(at + 1, end), summon: true };
+}
+
+/** `text` with the mention being typed made `@handle` (or `@@handle`) and a space, and where the caret goes. */
+export function complete(
+	text: string,
+	typing: Typing,
+	handle: string
+): { text: string; caret: number } {
+	// The first @ of a call stays where it is, and the second is written over as a mention's @ would be.
+	return completeMention(
+		text,
+		typing.summon ? { ...typing, start: typing.start + 1 } : typing,
+		handle
+	);
 }

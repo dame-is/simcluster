@@ -1,6 +1,7 @@
 /**
- * What a forum post's words are made of, for showing them: plain text,
- * links, and mentions of members of the group.
+ * What a line of chat or a forum post is made of, for showing it: plain
+ * text, links, and mentions of members of the group; and in the chat, calls
+ * to it (`@@handle`, ./summons.ts).
  *
  * Links and mentions are found the way the Bluesky composer finds them
  * (src/lib/bluesky/richtext.ts), so "example.com" is a link and "e.g." is
@@ -20,13 +21,26 @@ import { safeUrl } from '#lib/data/text.ts';
 export type Piece =
 	| { kind: 'text'; text: string }
 	| { kind: 'link'; text: string; href: string }
-	| { kind: 'mention'; text: string; did: string; handle: string };
+	| { kind: 'mention'; text: string; did: string; handle: string; summon?: true };
+
+/**
+ * A call's `@@` where a mention could start, before a handle. Read as a
+ * space and an `@`, which is as long, the call is found where Bluesky's
+ * pattern finds a mention, and the `@` before it makes it a call.
+ */
+const CALL = /(^|[\s(])@@(?=[a-zA-Z0-9])/g;
 
 /**
  * `text` in pieces. `members` maps each member's handle, in lower case, to
- * their DID (membersByHandle in ./mentions.ts makes it).
+ * their DID (membersByHandle in ./mentions.ts makes it). With `summons`, a
+ * member's handle after `@@` is a mention that calls them (the chat's);
+ * without, it stays plain text.
  */
-export function pieces(text: string, members: ReadonlyMap<string, string>): Piece[] {
+export function pieces(
+	text: string,
+	members: ReadonlyMap<string, string>,
+	{ summons = false }: { summons?: boolean } = {}
+): Piece[] {
 	const out: Piece[] = [];
 	const plain = (words: string) => {
 		if (!words) return;
@@ -35,8 +49,11 @@ export function pieces(text: string, members: ReadonlyMap<string, string>): Piec
 		else out.push({ kind: 'text', text: words });
 	};
 	let cursor = 0;
-	for (const span of detect(text)) {
-		const words = text.slice(span.start, span.end);
+	const seen = summons ? text.replace(CALL, (_, lead: string) => `${lead} @`) : text;
+	for (const span of detect(seen)) {
+		const summon = summons && span.kind === 'mention' && text.startsWith('@@', span.start - 1);
+		const start = summon ? span.start - 1 : span.start;
+		const words = text.slice(start, span.end);
 		if (span.kind === 'link') {
 			const href = safeUrl(span.uri);
 			if (!href) continue;
@@ -45,8 +62,9 @@ export function pieces(text: string, members: ReadonlyMap<string, string>): Piec
 		} else if (span.kind === 'mention') {
 			const did = members.get(span.handle.toLowerCase());
 			if (!did) continue;
-			plain(text.slice(cursor, span.start));
-			out.push({ kind: 'mention', text: words, did, handle: span.handle.toLowerCase() });
+			plain(text.slice(cursor, start));
+			const handle = span.handle.toLowerCase();
+			out.push({ kind: 'mention', text: words, did, handle, ...(summon ? { summon } : {}) });
 		} else {
 			continue;
 		}
