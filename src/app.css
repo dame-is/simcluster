@@ -76,7 +76,10 @@
 	 * notch takes at the top once the site is on a home screen. --chrome-h is
 	 * both together, for anything sized to what is left. --dock-tools is the
 	 * strip a page's own tools take on the dock, when it has put any there
-	 * (src/lib/ui/DockTools.svelte). --player-space is what the little
+	 * (src/lib/ui/DockTools.svelte), and --dock-strip how tall that strip is.
+	 * A dock folded into the site's mark (src/lib/ui/dockfold.svelte.ts)
+	 * keeps the strip folded away with the rest, so it takes nothing then.
+	 * --player-space is what the little
 	 * player takes at the foot of every page while it is out
 	 * (src/lib/listening/MiniPlayer.svelte), and it counts in --dock-space.
 	 */
@@ -133,6 +136,7 @@
 	:root {
 		--bar-h: 0px;
 		--dock-h: 56px;
+		--dock-strip: 52px;
 		--dock-gap: 8px;
 		--dock-bottom: max(var(--dock-gap), env(safe-area-inset-bottom, 0px));
 		--dock-space: calc(
@@ -143,9 +147,13 @@
 		--room-bar: calc(var(--cell) * 1.5);
 	}
 
-	/* A page with tools on the dock has a taller dock to keep clear of. */
-	:root:has(.dock-strip) {
-		--dock-tools: 52px;
+	/*
+	 * A page with tools on the dock has a taller dock to keep clear of. Not
+	 * while the dock is folded into the mark: then the strip comes out over
+	 * the page with the rest of the dock, for a moment, and the page stays put.
+	 */
+	:root:has(.dock:not([data-fold]) > .dock-strip) {
+		--dock-tools: var(--dock-strip);
 	}
 
 	:root:has(.mini-player) {
