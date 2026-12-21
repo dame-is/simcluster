@@ -366,7 +366,7 @@ The forum was the room for longer talk: threads, with replies that nest. It clos
 
 Its page is still there, at `/forum`, so that a link to a thread still opens it: in an old line of chat, a notification or a bookmark. The threads can be read, reacted to, reported, pinned, and deleted by whoever wrote them, as before. Nobody can start one or reply to one, and a note on the page says where to go instead. The redth.at room has a small link to it at its foot, for as long as there is a thread in it. Nothing was moved to redth.at: a post there is another kind of record, and moving a thread would mean writing in its author's name.
 
-`thread` stays in the sign-in and in the lexicons, since the old threads are read and deleted by that name, and taking it out would gain nobody anything. `reply` is used by the polls and the icebreakers too. While redth.at is under construction only admins can go in, so until it opens members have nowhere on the site for a longer talk.
+`thread` stays in the sign-in and in the lexicons, since the old threads are read and deleted by that name, and taking it out would gain nobody anything. `reply` is used by the polls and the icebreakers too.
 
 What follows is how the threads are read, which the icebreakers and the redth.at room share.
 
@@ -684,15 +684,15 @@ As in the rooms: the group labels a record in the board's space with a `com.atpr
 
 ## Rooms under construction
 
-A room listed in `UNDER_CONSTRUCTION` in `src/lib/rooms.ts` is still being built, and only members whose roles in the group include `admin` can go in, to try it. redth.at and Photos are listed. The site reads the roles from the host's answer about the signed-in member (`group.standing.roles`, `isAdmin` in `src/lib/atproto/access.svelte.ts`). To any other member, `gate` answers `building`: Home, the menu of places, the overview and the card of a picked room mark the room "Under construction" instead of "Members only", the page says it isn't open yet (`src/lib/ui/Locked.svelte`), and the tour leaves it out (`progressOf` in `src/lib/tour/steps.ts`). Their browser doesn't open the room's space either: each room's page connects only when `gate` lets them in, and the layout closes the space if that stops being so. An admin in the room sees a line under its name saying members can't come in yet.
+A room listed in `UNDER_CONSTRUCTION` in `src/lib/rooms.ts` is still being built, and only members whose roles in the group include `admin` can go in, to try it. Photos is listed. redth.at was too, until it opened to members on 21 December 2026. The site reads the roles from the host's answer about the signed-in member (`group.standing.roles`, `isAdmin` in `src/lib/atproto/access.svelte.ts`). To any other member, `gate` answers `building`: Home, the menu of places, the overview and the card of a picked room mark the room "Under construction" instead of "Members only", the page says it isn't open yet (`src/lib/ui/Locked.svelte`), and the tour leaves it out (`progressOf` in `src/lib/tour/steps.ts`). Their browser doesn't open the room's space either: each room's page connects only when `gate` lets them in, and the layout closes the space if that stops being so. An admin in the room sees a line under its name saying members can't come in yet.
 
-This is what the site shows, not what keeps a space private. Both spaces let every member read and write, so a member can read the redth.at community on redth.at, and the photo pool from Grain or any other app. Someone who isn't a member is shut out as from any members' room, with no mention of the building work. Taking a room out of `UNDER_CONSTRUCTION` opens it to members. Only members' rooms can be listed there: `gate` lets anyone into an open room before it asks who they are, and `src/lib/rooms.test.ts` checks that the two lists don't overlap.
+This is what the site shows, not what keeps a space private. The photo pool's space lets every member read and write, so a member can read it from Grain or any other app. Someone who isn't a member is shut out as from any members' room, with no mention of the building work. Taking a room out of `UNDER_CONSTRUCTION` opens it to members. Only members' rooms can be listed there: `gate` lets anyone into an open room before it asks who they are, and `src/lib/rooms.test.ts` checks that the two lists don't overlap.
 
 ## The redth.at room
 
 [redth.at](https://redth.at) is a forum built on Atmosphere Groups and spaces, launched in alpha on 20 December 2026. A group's community on it is a space of the type `at.redth.forum`, key `self`, which the group makes and whose members read and write. The redth.at room is this group's community, inside the site. It has the forum's place on Home ([The forum, which has closed](#the-forum-which-has-closed)).
 
-The room is under construction: only the group's admins can go in for now. See [Rooms under construction](#rooms-under-construction).
+The room opened to members on 21 December 2026. Before that, only the group's admins could go in, to try it.
 
 The space was made on redth.at on 21 December 2026. Its policy: members read and write, admins too, and admins may also write the group's topics and labels; `publicRead` is false. Until a group has one, or if a member can't read it, the room says there is no community to open.
 

@@ -6,7 +6,6 @@
 	import { hidden } from '#lib/blocks/hidden.svelte.ts';
 	import { sayVeiled } from '#lib/blocks/hidden.ts';
 	import Veiled from '#lib/blocks/Veiled.svelte';
-	import { building } from '#lib/atproto/access.svelte.ts';
 	import { COLLECTIONS } from '#lib/atproto/config.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
@@ -24,7 +23,7 @@
 	import { allIds, anchorOf, idOfAnchor, pathTo, replyTree } from '#lib/forum/tree.ts';
 	import { forumUi } from '#lib/forum/ui.svelte.ts';
 	import ModMenu from '#lib/moderation/ModMenu.svelte';
-	import { roomById, UNDER_CONSTRUCTION } from '#lib/rooms.ts';
+	import { roomById } from '#lib/rooms.ts';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fades } from '#lib/ui/fades.ts';
@@ -42,8 +41,6 @@
 	 */
 	const room = roomById('forum')!;
 	const instead = roomById('redthat')!;
-	/** Whether redth.at is still being built, so there is nowhere yet for members to go instead. */
-	const soon = UNDER_CONSTRUCTION.has(instead.id);
 
 	/*
 	 * What the group has pinned (src/lib/talk/pins.ts): threads go to the top
@@ -166,16 +163,10 @@
 	<div class="card over">
 		<h2>The forum has closed</h2>
 		<p class="small">
-			What was written here can still be read.
-			{#if soon}
-				New posts will go in {instead.name}, which is still being built.
-			{:else}
-				New posts go in {instead.name}, where they can be voted on too.
-			{/if}
+			What was written here can still be read. New posts go in {instead.name}, where they can be
+			voted on too.
 		</p>
-		{#if !building(instead)}
-			<a class="btn" data-size="small" href={resolve(instead.path)}>Go to {instead.name}</a>
-		{/if}
+		<a class="btn" data-size="small" href={resolve(instead.path)}>Go to {instead.name}</a>
 	</div>
 {/snippet}
 

@@ -72,8 +72,7 @@
 
 	const room = roomById('redthat')!;
 
-	// The community opens for a member when they come in, and stays open while they are one; not
-	// while the room is being built and shut to them (UNDER_CONSTRUCTION in src/lib/rooms.ts).
+	// The community opens for a member when they come in, and stays open while they are one.
 	$effect(() => {
 		const session = account.session;
 		const allowed = gate(room).kind === 'open';

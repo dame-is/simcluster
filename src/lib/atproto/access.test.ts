@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { roomById, type Room } from '#lib/rooms.ts';
+import { roomById, UNDER_CONSTRUCTION, type Room } from '#lib/rooms.ts';
 
 // Stand-ins for who is signed in, what the group said, and how the rooms are doing.
 const fake = vi.hoisted(() => ({
@@ -118,20 +118,22 @@ describe('a room under construction', () => {
 	it('is shut to a member who is not an admin, with its own reason', () => {
 		signedIn(true, ['member', 'group-a']);
 		expect(isAdmin()).toBe(false);
-		for (const id of ['redthat', 'photos']) {
+		for (const id of UNDER_CONSTRUCTION) {
 			expect(gate(room(id)), id).toEqual({ kind: 'building' });
 			expect(building(room(id)), id).toBe(true);
 			expect(locked(room(id)), id).toBe(true);
 		}
 		// The rooms that are finished are as they were.
-		expect(gate(room('rainshare')).kind).toBe('open');
-		expect(locked(room('rainshare'))).toBe(false);
+		for (const id of ['rainshare', 'redthat']) {
+			expect(gate(room(id)).kind, id).toBe('open');
+			expect(locked(room(id)), id).toBe(false);
+		}
 	});
 
 	it('lets an admin in', () => {
 		signedIn(true, ['admin']);
 		expect(isAdmin()).toBe(true);
-		for (const id of ['redthat', 'photos']) {
+		for (const id of UNDER_CONSTRUCTION) {
 			expect(gate(room(id)).kind, id).toBe('open');
 			expect(building(room(id)), id).toBe(false);
 			expect(locked(room(id)), id).toBe(false);

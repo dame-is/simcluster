@@ -379,7 +379,7 @@ export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>([
  * anything private: a member could still read the room's space from
  * elsewhere, Grain say, if the space is there.
  */
-export const UNDER_CONSTRUCTION: ReadonlySet<RoomId> = new Set<RoomId>(['redthat', 'photos']);
+export const UNDER_CONSTRUCTION: ReadonlySet<RoomId> = new Set<RoomId>(['photos']);
 
 /**
  * The floor: its size in cells, a clear cell all round the rooms, the square
