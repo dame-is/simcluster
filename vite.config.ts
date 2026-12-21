@@ -55,10 +55,21 @@ function jwtRole(key: string): string | null {
 	}
 }
 
+/**
+ * Whether the site counts its page views with Vercel Web Analytics
+ * (src/lib/analytics.ts). Only Vercel serves the script that counts them,
+ * so only a build made on Vercel, production or preview, loads it. `npm run
+ * dev`, `npm run preview` and a build for another host leave it out.
+ */
+function analytics(): boolean {
+	return process.env.VERCEL === '1';
+}
+
 export default defineConfig({
 	define: {
 		__SITE_ORIGIN__: JSON.stringify(siteOrigin()),
-		__SUPABASE__: JSON.stringify(supabase())
+		__SUPABASE__: JSON.stringify(supabase()),
+		__ANALYTICS__: JSON.stringify(analytics())
 	},
 	// Locally the site signs in as a loopback client, which has to be served from 127.0.0.1.
 	server: { host: '127.0.0.1' },

@@ -3,6 +3,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
+	import { countVisits } from '#lib/analytics.ts';
 	import favicon from '#lib/assets/favicon.svg';
 	import { access, gate } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
@@ -52,6 +53,9 @@
 		notifications.start();
 		dismissSplash();
 	});
+
+	// Count this page and the ones after it, where the site was built on Vercel (src/lib/analytics.ts).
+	onMount(countVisits);
 
 	// A tap that puts away whatever is open over the page goes no further than that.
 	onMount(dismissOnly);

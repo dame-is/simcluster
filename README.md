@@ -101,6 +101,8 @@ The build also draws a share card for every page: the picture, title and line a 
 
 It is deployed on Vercel, which the adapter recognises: there is no Vercel configuration in the repository.
 
+Page views are counted with Vercel Web Analytics, which is switched on in the project's settings on Vercel. Only a build made on Vercel loads the script that counts them, so the dev server and other hosts count nothing. The fragment of an address is never sent, and the page a sign-in comes back to isn't counted (`src/lib/analytics.ts`).
+
 ## How the code is laid out
 
 ```
