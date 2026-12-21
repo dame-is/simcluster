@@ -167,12 +167,12 @@ describe('hidden', () => {
 		blocks(ME, BO);
 		blocks(CY, plc('other'), ME);
 		hidden.keep(session, WRITERS, false);
-		expect(WRITERS.map((did) => hidden.hides(did))).toEqual([true, true, true]);
-		expect(hidden.hides(ME)).toBe(false);
+		expect(WRITERS.map((did) => hidden.sight(did))).toEqual(['wait', 'wait', 'wait']);
+		expect(hidden.sight(ME)).toBeNull();
 
 		await settle();
 		expect(hidden.pending).toBe(0);
-		expect(WRITERS.map((did) => hidden.hides(did))).toEqual([false, true, true]);
+		expect(WRITERS.map((did) => hidden.sight(did))).toEqual([null, 'block', 'block']);
 		expect(hidden.why(BO)).toBe('blocking');
 		expect(hidden.why(CY)).toBe('blockedBy');
 		expect(hidden.list).toEqual(
@@ -206,7 +206,7 @@ describe('hidden', () => {
 		fake.down.add(ADA);
 		hidden.keep(session, WRITERS, false);
 		await settle();
-		expect(hidden.hides(ADA)).toBe(false);
+		expect(hidden.sight(ADA)).toBeNull();
 		expect(hidden.pending).toBe(0);
 	});
 
@@ -229,10 +229,11 @@ describe('hidden', () => {
 		expect(hidden.mutes).toBe('read');
 		expect(hidden.why(ADA)).toBe('muted');
 		expect(hidden.why(BO)).toBe('muted');
-		expect(hidden.hides(CY)).toBe(false);
+		expect(hidden.sight(CY)).toBeNull();
+		expect(hidden.sight(ADA)).toBe('mute');
 
 		fake.settings.mutes = 'show';
-		expect(hidden.hides(ADA)).toBe(false);
+		expect(hidden.sight(ADA)).toBeNull();
 		expect(hidden.why(BO)).toBeNull();
 	});
 
@@ -306,6 +307,6 @@ describe('hidden', () => {
 		const theirs = { ...session, did: other } as unknown as OAuthSession;
 		hidden.keep(theirs, WRITERS, false);
 		expect(hidden.why(ADA)).toBeNull();
-		expect(hidden.hides(ADA)).toBe(true);
+		expect(hidden.sight(ADA)).toBe('wait');
 	});
 });

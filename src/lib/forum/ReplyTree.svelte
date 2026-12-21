@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { hidden } from '#lib/blocks/hidden.svelte.ts';
+	import { sayVeiled } from '#lib/blocks/hidden.ts';
+	import Veiled from '#lib/blocks/Veiled.svelte';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { count } from '#lib/data/text.ts';
 	import type { Author } from '#lib/data/types.ts';
@@ -24,6 +27,10 @@
 	 * is tinted for a moment, as replies always have been here. One sent from
 	 * under another reply is brought into view, since it goes at the end of
 	 * that reply's replies and may be out of sight.
+	 *
+	 * A reply from someone hidden from the member (src/lib/blocks) is a stub
+	 * with the replies to it still under it, and can't be answered. In a
+	 * thread that is `closed` (its start is a stub), nothing can be.
 	 */
 	let {
 		nodes,
@@ -31,7 +38,8 @@
 		depth = 0,
 		above = null,
 		first = [],
-		target = null
+		target = null,
+		closed = false
 	}: {
 		nodes: readonly TreeNode[];
 		/** The thread's id. */
@@ -44,6 +52,8 @@
 		first?: readonly string[];
 		/** The reply the address points to, marked so it can be found. */
 		target?: string | null;
+		/** Whether nobody here can reply in the thread. */
+		closed?: boolean;
 	} = $props();
 
 	/** How many steps in replies are set before they stay in line. */
@@ -76,8 +86,13 @@
 		{const folded = $derived(forumUi.collapsed.has(node.id))}
 		{const anchor = $derived(anchorOf(node.id))}
 		{const reply = $derived(node.reply)}
+		{const veil = $derived(reply ? hidden.veilOf(reply) : null)}
 		{const who = $derived(
-			reply ? `the reply from ${reply.by.name}` : 'the reply that is no longer here'
+			!reply
+				? 'the reply that is no longer here'
+				: veil
+					? 'a hidden reply'
+					: `the reply from ${reply.by.name}`
 		)}
 		{const draft = $derived(forumUi.drafts.get(node.id) ?? '')}
 		<li
@@ -89,11 +104,16 @@
 			<article
 				class="card post"
 				data-folded={folded || undefined}
-				data-gone={!reply || undefined}
+				data-gone={!reply || veil || undefined}
 				in:fresh
 			>
 				<div class="by">
-					{#if reply}
+					{#if reply && veil && folded}
+						<!-- Folded, the whole card opens it, so the stub's Show waits until it is open. -->
+						<span class="small muted">{sayVeiled(veil, 'reply')}</span>
+					{:else if reply && veil}
+						<Veiled {veil} what="reply" ids={[reply.id]} />
+					{:else if reply}
 						<Disc author={reply.by} size={folded ? 22 : 26} />
 						<Byline by={reply.by} at={reply.at} />
 						{#if depth > INDENTS && above}
@@ -103,7 +123,9 @@
 						<span class="small muted">A reply that is no longer here</span>
 					{/if}
 					{#if folded}
-						{#if reply}<span class="gist small muted">{snippet(reply.body, 120)}</span>{/if}
+						{#if reply && !veil}<span class="gist small muted">
+								{snippet(reply.body, 120)}
+							</span>{/if}
 						{#if node.under}<span class="pill">+{node.under}</span>{/if}
 					{/if}
 					<button
@@ -123,9 +145,9 @@
 					</button>
 				</div>
 
-				{#if reply && !folded}
+				{#if reply && !veil && !folded}
 					<RichText text={reply.body} />
-					{#if store.me}
+					{#if store.me && !closed}
 						<div class="acts">
 							<button
 								class="act"
@@ -206,9 +228,10 @@
 						nodes={node.children}
 						{thread}
 						depth={depth + 1}
-						above={reply?.by ?? null}
+						above={reply && !veil ? reply.by : null}
 						{first}
 						{target}
+						{closed}
 					/>
 				</div>
 			{/if}

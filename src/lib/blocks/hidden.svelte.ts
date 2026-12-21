@@ -47,7 +47,7 @@ import { relations } from '#lib/relations/relations.svelte.ts';
 import { settings } from '#lib/settings/settings.svelte.ts';
 import {
 	blockPage,
-	keeps,
+	sightOf,
 	listBlockPage,
 	MAX_PAGES,
 	memberPage,
@@ -55,7 +55,9 @@ import {
 	mutePage,
 	readAll,
 	whyHidden,
+	type Sight,
 	type Standing,
+	type Veil,
 	type Why
 } from './hidden.ts';
 
@@ -197,15 +199,35 @@ class Hidden {
 	}
 
 	/**
-	 * Whether what someone wrote, and where they are, is kept from the
-	 * member: for a block either way, a mute they chose to hide, or while it
-	 * isn't known yet whether there is a block.
+	 * How much of someone the member sees in the rooms: everything (null), a
+	 * stub for a block either way or a mute they chose to hide, or nothing
+	 * yet (`wait`) while it isn't known whether there is a block. Anyone but
+	 * the member is `wait` until this has been told who is signed in.
 	 */
-	hides(did: string): boolean {
+	sight(did: string): Sight {
 		const me = account.did;
-		if (!me || did === GROUP.did) return false;
-		if (me !== this.#for) return did !== me;
-		return keeps(me, did, this.#standing(did), this.#known(did), settings.mutes === 'hide');
+		if (!me || did === GROUP.did || did === me) return null;
+		if (me !== this.#for) return 'wait';
+		return sightOf(me, did, this.#standing(did), this.#known(did), settings.mutes === 'hide');
+	}
+
+	/** Stubs of muted people's posts the member chose to show, this visit, by the post's id. */
+	#shown = new SvelteSet<string>();
+
+	/** Whether the member chose to show this muted post. */
+	shown(id: string): boolean {
+		return this.#shown.has(id);
+	}
+
+	/** Show these muted posts, for the rest of the visit. */
+	show(ids: readonly string[]) {
+		for (const id of ids) this.#shown.add(id);
+	}
+
+	/** Why a post stands as a stub now, or null when it is shown: not hidden, or a mute the member chose to show. */
+	veilOf(item: { id: string; veil?: Veil }): Veil | null {
+		if (!item.veil) return null;
+		return item.veil === 'mute' && this.#shown.has(item.id) ? null : item.veil;
 	}
 
 	/** Everyone in the rooms hidden from the member now, and why, in no order. */
@@ -230,6 +252,7 @@ class Hidden {
 		this.#for = did;
 		this.#session = null;
 		this.#watched.clear();
+		this.#shown.clear();
 		this.#mine = null;
 		this.#mineFailed = false;
 		this.#myLists = [];

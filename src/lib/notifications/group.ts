@@ -15,6 +15,11 @@
  *
  * From around the group: new threads, polls and Lab projects.
  *
+ * Nothing from anyone hidden from the member is said (src/lib/blocks): what
+ * stands in the rooms as a stub is no notification, and a thread or poll
+ * that is a stub is called "a hidden thread" or "a hidden poll", without
+ * its title or question.
+ *
  * What several people did to one thing on one day is one notification
  * ("Ada and Bo voted in your poll"). Only the last 30 days are looked at.
  *
@@ -102,33 +107,45 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 	}
 	for (const reply of db.replies) {
 		const thread = threads.get(reply.thread);
-		if (!thread || reply.by.id === me) continue;
+		if (!thread || reply.by.id === me || reply.veil) continue;
+		/** A thread that is a stub is named without its title. */
+		const where = (verb: string) => (thread.veil ? `${verb} a hidden thread` : verb);
 		const base = {
 			at: reply.at,
 			by: reply.by,
-			subject: snippet(thread.title, 80),
+			subject: thread.veil ? '' : snippet(thread.title, 80),
 			quote: snippet(reply.body),
 			href: replyHref(thread.id, reply.id),
 			room: 'forum' as const,
 			personal: true
 		};
 		if (mentions(reply.body, handle)) {
-			add({ ...base, key: `mention ${reply.id}`, kind: 'mention', verb: 'mentioned you in' });
+			add({
+				...base,
+				key: `mention ${reply.id}`,
+				kind: 'mention',
+				verb: where('mentioned you in')
+			});
 		} else if (reply.parent !== null && authorOf.get(reply.parent) === me) {
 			add({
 				...base,
 				key: `reply-to-you ${thread.id}`,
 				kind: 'reply-to-you',
-				verb: 'replied to you in'
+				verb: where('replied to you in')
 			});
 		} else if (thread.by.id === me) {
 			add({ ...base, key: `reply ${thread.id}`, kind: 'reply', verb: 'replied to your thread' });
 		} else if ((firstReply.get(thread.id) ?? Infinity) < reply.at) {
-			add({ ...base, key: `also-reply ${thread.id}`, kind: 'also-reply', verb: 'also replied in' });
+			add({
+				...base,
+				key: `also-reply ${thread.id}`,
+				kind: 'also-reply',
+				verb: where('also replied in')
+			});
 		}
 	}
 	for (const thread of db.threads) {
-		if (thread.by.id === me) continue;
+		if (thread.by.id === me || thread.veil) continue;
 		// A new thread is news from around the group, unless it mentions you.
 		const mentioned = mentions(`${thread.title}\n${thread.body}`, handle);
 		add({
@@ -157,11 +174,11 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 	}
 	for (const comment of db.comments) {
 		const poll = polls.get(comment.poll);
-		if (!poll || comment.by.id === me) continue;
+		if (!poll || comment.by.id === me || comment.veil) continue;
 		const base = {
 			at: comment.at,
 			by: comment.by,
-			subject: snippet(poll.question, 80),
+			subject: poll.veil ? '' : snippet(poll.question, 80),
 			quote: snippet(comment.body),
 			href: pollHref(poll.id),
 			room: 'polls' as const,
@@ -174,11 +191,12 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 				...base,
 				key: `also-comment ${poll.id}`,
 				kind: 'also-comment',
-				verb: 'also commented on'
+				verb: poll.veil ? 'also commented on a hidden poll' : 'also commented on'
 			});
 		}
 	}
 	for (const poll of db.polls) {
+		if (poll.veil) continue;
 		const subject = snippet(poll.question, 80);
 		const href = pollHref(poll.id);
 		const voted = poll.votes.some((v) => v.by === me);
@@ -327,7 +345,7 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 
 	// ── The chat ──
 	for (const message of db.messages) {
-		if (message.by.id === me || !mentions(message.text, handle)) continue;
+		if (message.by.id === me || message.veil || !mentions(message.text, handle)) continue;
 		add({
 			key: `mention ${message.id}`,
 			kind: 'mention',

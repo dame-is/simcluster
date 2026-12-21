@@ -9,10 +9,16 @@
  * one way only, and only if the member chooses: someone they mute is hidden
  * from them and isn't told, and still sees them.
  *
+ * Where conversation would otherwise look broken (the chat, the forum,
+ * polls) what they wrote stays as a stub. A block's stub reads the same
+ * either way, so it never says who blocked whom.
+ *
  * Pure, so it can be tested without a browser.
  */
 
-import type { Db } from '#lib/data/types.ts';
+import type { Author, Db, Veil } from '#lib/data/types.ts';
+
+export type { Veil };
 
 /** Why someone is hidden: the member blocks them, they block the member, or the member mutes them. */
 export type Why = 'blocking' | 'blockedBy' | 'muted';
@@ -39,23 +45,27 @@ export function whyHidden(standing: Standing, hideMutes: boolean): Why | null {
 }
 
 /**
- * Whether the member's copy of the rooms keeps an account out of sight:
- * never the member themselves; anyone hidden for a block either way or a
- * mute they chose to hide; and anyone whose blocks aren't `known` yet, so
- * someone who blocks the member isn't shown even for a moment. An account
- * whose blocks couldn't be read counts as known, and is shown: a server that
- * is down shouldn't hide someone for good.
+ * How much of someone the member sees: everything (null); a stub, for a
+ * block either way or a mute they chose to hide; or nothing yet (`wait`),
+ * while it isn't known whether there is a block, so someone who blocks the
+ * member isn't shown even for a moment. The member always sees themselves.
+ * An account whose blocks couldn't be read counts as `known`, and is seen:
+ * a server that is down shouldn't hide someone for good.
  */
-export function keeps(
+export type Sight = Veil | 'wait' | null;
+
+export function sightOf(
 	me: string,
 	did: string,
 	standing: Standing,
 	known: boolean,
 	hideMutes: boolean
-): boolean {
-	if (did === me) return false;
-	if (whyHidden(standing, hideMutes)) return true;
-	return !known;
+): Sight {
+	if (did === me) return null;
+	const why = whyHidden(standing, hideMutes);
+	if (why === 'muted') return 'mute';
+	if (why) return 'block';
+	return known ? null : 'wait';
 }
 
 const obj = (v: unknown): Record<string, unknown> | null =>
@@ -151,11 +161,22 @@ export async function readAll(
 }
 
 /**
- * The rooms as the member sees them, with whoever `hides` names taken out:
- * whatever they wrote, and their place in the room. A thread or poll of
- * theirs goes with the replies and comments under it.
+ * The rooms as the member sees them, given how much of each author they
+ * see (`sight`).
  *
- * Some things stay, so the rooms add up the same for every member:
+ * - The chat's messages, threads, replies, polls and comments of anyone
+ *   hidden stay, marked with why (`veil`), so the room can show a stub in
+ *   their place and the conversation around them still reads. Under a
+ *   block what they wrote is emptied and their name taken off; under a mute
+ *   it is kept, for the member to show if they want. A thread or poll that
+ *   is a stub keeps everyone else's replies and comments under it.
+ * - Lab links, scores, icebreaker answers, strokes and notes are left out:
+ *   a stub there would say nothing.
+ * - Anyone not known yet (`wait`) is left out everywhere, with whatever
+ *   hangs off a thread or poll of theirs, until it is known.
+ *
+ * Some things stay as they are, so the rooms add up the same for every
+ * member:
  *
  * - Votes in the Lab and in polls still count, as a like from a blocked
  *   account still counts on Bluesky. Their names come off what the
@@ -165,49 +186,87 @@ export async function readAll(
  *   rotation, without their name, as the site's own questions are. Taking it
  *   out would move every question after it by a day for this member only, so
  *   they would be answering a different question from everyone else.
- *
- * A reply of theirs that others answered is left out, and the forum shows a
- * stand-in where it was, as it does for one that is gone
- * (src/lib/forum/tree.ts).
  */
-export function screen(db: Db, hides: (did: string) => boolean): Db {
+export function screen(db: Db, sight: (did: string) => Sight): Db {
+	/** Seen in full, a stub, or left out (null). */
+	function veiled<T extends { by: Author; veil?: Veil }>(item: T, blank: Partial<T>): T | null {
+		const seen = sight(item.by.id);
+		if (seen === 'wait') return null;
+		if (seen === null) return item;
+		if (seen === 'mute') return { ...item, veil: 'mute' };
+		return { ...item, ...blank, by: { id: item.by.id, name: '' }, veil: 'block' };
+	}
+	const some = <T>(list: (T | null)[]) => list.filter((item): item is T => item !== null);
 	const shown = <T extends { by: { id: string } }>(list: readonly T[]) =>
-		list.filter((item) => !hides(item.by.id));
+		list.filter((item) => sight(item.by.id) === null);
+	const named = (did: string) => sight(did) === null;
 
-	const threads = shown(db.threads);
+	const threads = some(db.threads.map((thread) => veiled(thread, { title: '', body: '' })));
 	const threadIds = new Set(threads.map((thread) => thread.id));
-	const polls = shown(db.polls).map((poll) =>
-		poll.votes.some((vote) => hides(vote.by))
-			? {
-					...poll,
-					votes: poll.votes.map((vote) =>
-						hides(vote.by) ? { by: vote.by, picks: vote.picks } : vote
-					)
-				}
-			: poll
+	const polls = some(
+		db.polls.map((poll) => {
+			const kept = veiled(poll, { question: '', options: poll.options.map(() => '') });
+			if (!kept || kept.votes.every((vote) => named(vote.by))) return kept;
+			return {
+				...kept,
+				votes: kept.votes.map((vote) =>
+					named(vote.by) ? vote : { by: vote.by, picks: vote.picks }
+				)
+			};
+		})
 	);
 	const pollIds = new Set(polls.map((poll) => poll.id));
 
 	return {
 		v: 1,
-		messages: shown(db.messages),
+		messages: some(db.messages.map((message) => veiled(message, { text: '' }))),
 		threads,
-		replies: shown(db.replies).filter((reply) => threadIds.has(reply.thread)),
+		replies: some(
+			db.replies
+				.filter((reply) => threadIds.has(reply.thread))
+				.map((reply) => veiled(reply, { body: '' }))
+		),
 		experiments: shown(db.experiments).map((experiment) =>
-			experiment.voted?.some((vote) => hides(vote.by))
-				? { ...experiment, voted: experiment.voted.filter((vote) => !hides(vote.by)) }
+			experiment.voted?.some((vote) => !named(vote.by))
+				? { ...experiment, voted: experiment.voted.filter((vote) => named(vote.by)) }
 				: experiment
 		),
 		scores: shown(db.scores),
 		answers: shown(db.answers),
 		questions: db.questions.map((question) =>
-			question.by && hides(question.by.id)
+			question.by && !named(question.by.id)
 				? { id: question.id, text: question.text, at: question.at }
 				: question
 		),
 		polls,
-		comments: shown(db.comments).filter((comment) => pollIds.has(comment.poll)),
+		comments: some(
+			db.comments
+				.filter((comment) => pollIds.has(comment.poll))
+				.map((comment) => veiled(comment, { body: '' }))
+		),
 		drawings: shown(db.drawings),
 		notes: shown(db.notes)
 	};
+}
+
+/** What a stub stands in for. */
+export type Stubbed = 'message' | 'thread' | 'reply' | 'poll' | 'comment';
+
+const PLURAL: Record<Stubbed, string> = {
+	message: 'messages',
+	thread: 'threads',
+	reply: 'replies',
+	poll: 'polls',
+	comment: 'comments'
+};
+
+/**
+ * What a stub says: how many things it stands for, and why, without a name.
+ * A block's reads the same whoever blocked whom. `people` is how many wrote
+ * them, said only for a mute: whom the member mutes is theirs to know.
+ */
+export function sayVeiled(veil: Veil, what: Stubbed, n = 1, people = 1): string {
+	const things = n === 1 ? `A ${what}` : `${n.toLocaleString('en')} ${PLURAL[what]}`;
+	if (veil === 'block') return `${things} hidden because of a block`;
+	return `${things} from ${people === 1 ? 'someone' : 'people'} you mute`;
 }

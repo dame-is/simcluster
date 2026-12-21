@@ -293,22 +293,40 @@ describe('SharedRooms', () => {
 		rooms.close();
 	});
 
-	it('leaves out whoever is hidden from the member: what they wrote, and where they are', async () => {
+	it('shows a stub where someone hidden wrote, and leaves them out of who is around', async () => {
 		const at = Date.now() - 1000;
 		seed(ADA, make.message('from ada', at - 1000));
 		seed(BO, make.message('from bo', at));
 		seed(ADA, make.presence('lab', at));
 		seed(BO, make.presence('chat', at));
 		seed(ADA, make.experiment('Toy', '', 'https://example.com/', at));
-		const rooms = await open({ hides: (did) => did === BO });
+		const rooms = await open({ sight: (did) => (did === BO ? 'block' : null) });
 		const toy = rooms.db.experiments[0].id;
 		seed(BO, make.vote(toy, at));
 		await vi.advanceTimersByTimeAsync(20_000);
-		expect(texts(rooms)).toEqual(['from ada']);
+		// Their message is a stub, with nothing of what it said or who said it.
+		expect(rooms.db.messages.map((m) => [m.text, m.by.name, m.veil])).toEqual([
+			['from ada', expect.any(String), undefined],
+			['', '', 'block']
+		]);
 		expect(rooms.here.map((h) => h.did)).toEqual([ADA]);
 		// Their upvote still counts, without their name for the notifications.
 		expect(rooms.db.experiments[0].votes).toEqual([BO]);
 		expect(rooms.db.experiments[0].voted).toEqual([]);
+		rooms.close();
+	});
+
+	it('leaves out someone not known yet, everywhere, until they are', async () => {
+		let known = false;
+		seed(BO, make.message('from bo', Date.now() - 1000));
+		seed(BO, make.presence('chat', Date.now() - 1000));
+		const rooms = await open({ sight: (did) => (did === BO && !known ? 'wait' : null) });
+		expect(texts(rooms)).toEqual([]);
+		expect(rooms.here).toEqual([]);
+		known = true;
+		seed(BO, make.message('again'));
+		await vi.advanceTimersByTimeAsync(20_000);
+		expect(texts(rooms)).toEqual(['from bo', 'again']);
 		rooms.close();
 	});
 

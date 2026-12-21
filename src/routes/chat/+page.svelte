@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { hidden } from '#lib/blocks/hidden.svelte.ts';
+	import Veiled from '#lib/blocks/Veiled.svelte';
 	import { nameOf, presence } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
-	import type { Message } from '#lib/data/types.ts';
+	import type { Message, Veil } from '#lib/data/types.ts';
 	import { roomById } from '#lib/rooms.ts';
 	import PresencePop from '#lib/settings/PresencePop.svelte';
 	import Byline from '#lib/ui/Byline.svelte';
@@ -23,6 +25,10 @@
 	 * your server refuses it, it is taken out of the log and its words go
 	 * back into the box.
 	 *
+	 * Lines from someone hidden from you (src/lib/blocks) are a stub, and a
+	 * run of them one stub: "2 messages hidden because of a block", the same
+	 * whoever blocked whom, or "from someone you mute", with Show.
+	 *
 	 * The log keeps to its foot only while you are there. Scrolled up to read
 	 * back, new lines do not pull you down: a tag over the foot counts them,
 	 * and takes you there when it is pressed.
@@ -34,17 +40,45 @@
 	let field = $state<HTMLTextAreaElement>();
 	const here = $derived(presence.in('chat'));
 
-	// Lines from one person within five minutes run together under one name.
+	type Line =
+		| { kind: 'said'; key: string; message: Message; lead: boolean }
+		| { kind: 'veil'; key: string; veil: Veil; ids: string[]; by: Set<string> };
+
+	// Lines from one person within five minutes run together under one name. Lines from someone
+	// hidden run together as one stub, whoever wrote them, and the line after a stub starts afresh.
 	const GAP = 5 * 60_000;
-	const lines = $derived(
-		store.db.messages.map((message, i, all) => {
-			const before: Message | undefined = all[i - 1];
-			return {
+	const lines = $derived.by(() => {
+		const out: Line[] = [];
+		let before: Message | undefined;
+		for (const message of store.db.messages) {
+			const veil = hidden.veilOf(message);
+			if (veil) {
+				const last = out.at(-1);
+				if (last?.kind === 'veil' && last.veil === veil) {
+					last.ids.push(message.id);
+					last.by.add(message.by.id);
+				} else {
+					out.push({
+						kind: 'veil',
+						key: `veil ${message.id}`,
+						veil,
+						ids: [message.id],
+						by: new Set([message.by.id])
+					});
+				}
+				before = undefined;
+				continue;
+			}
+			out.push({
+				kind: 'said',
+				key: message.id,
 				message,
 				lead: !before || before.by.id !== message.by.id || message.at - before.at > GAP
-			};
-		})
-	);
+			});
+			before = message;
+		}
+		return out;
+	});
 
 	function send(event?: SubmitEvent) {
 		event?.preventDefault();
@@ -107,13 +141,14 @@
 	 * Someone's own line always takes them to the foot.
 	 */
 	function follow(node: HTMLElement) {
-		const all = store.db.messages;
-		const last = all.at(-1);
+		// Counted in lines as shown, so a message that joins a stub adds nothing.
+		const shown = lines.length;
+		const last = store.db.messages.at(-1);
 		untrack(() => {
-			const added = all.length - held;
+			const added = shown - held;
 			const first = held === 0;
 			const mine = !!last && last.by.id === store.me?.id && store.sending(last.id);
-			held = all.length;
+			held = shown;
 			if (added > 0 && !first && !atFoot && !mine) {
 				unread += added;
 			} else if (atFoot || mine || first) {
@@ -190,22 +225,29 @@
 			<div class="window">
 				<div class="lines" bind:this={log} {onscroll} {@attach follow} {@attach fades}>
 					<ol class="run">
-						{#each lines as { message, lead } (message.id)}
-							<li
-								class="line"
-								data-lead={lead || undefined}
-								data-sending={store.sending(message.id) || undefined}
-							>
-								{#if lead}
-									<Disc author={message.by} size={30} />
-									<div class="said">
-										<Byline by={message.by} at={message.at} />
-										<p>{message.text}</p>
-									</div>
-								{:else}
-									<p class="said">{message.text}</p>
-								{/if}
-							</li>
+						{#each lines as line (line.key)}
+							{#if line.kind === 'veil'}
+								<li class="line veil">
+									<Veiled veil={line.veil} what="message" ids={line.ids} people={line.by.size} />
+								</li>
+							{:else}
+								{const { message, lead } = $derived(line)}
+								<li
+									class="line"
+									data-lead={lead || undefined}
+									data-sending={store.sending(message.id) || undefined}
+								>
+									{#if lead}
+										<Disc author={message.by} size={30} />
+										<div class="said">
+											<Byline by={message.by} at={message.at} />
+											<p>{message.text}</p>
+										</div>
+									{:else}
+										<p class="said">{message.text}</p>
+									{/if}
+								</li>
+							{/if}
 						{/each}
 					</ol>
 				</div>
@@ -328,6 +370,11 @@
 
 	.line {
 		padding-left: 42px;
+	}
+
+	/* A stub where someone hidden wrote: in line with what people say, apart from it. */
+	.line.veil {
+		padding-top: 12px;
 	}
 
 	.line[data-lead] {

@@ -71,8 +71,8 @@
 
 	// A member gets the rooms; for anyone else they stay shut. Before each time
 	// the rooms say where this tab is, they check that the member still lets them.
-	// Whoever is hidden from the member, by a block either way or a mute, is left
-	// out of what the rooms show them, and of who is around (src/lib/blocks).
+	// Whoever is hidden from the member, by a block either way or a mute, shows
+	// as a stub where they wrote, and not at all among who is around (src/lib/blocks).
 	$effect(() => {
 		const session = account.session;
 		const member = group.isMember;
@@ -80,7 +80,7 @@
 			() =>
 				void store.connect(session, member, {
 					mayShow: () => settings.mayShow(),
-					hides: (did) => hidden.hides(did)
+					sight: (did) => hidden.sight(did)
 				})
 		);
 	});

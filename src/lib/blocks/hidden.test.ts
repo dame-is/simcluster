@@ -4,15 +4,17 @@ import type { Db } from '#lib/data/types.ts';
 import { groupNotes } from '#lib/notifications/group.ts';
 import {
 	blockPage,
-	keeps,
 	listBlockPage,
 	memberPage,
 	muteListPage,
 	mutePage,
 	readAll,
+	sayVeiled,
 	screen,
+	sightOf,
 	whyHidden,
-	type Page
+	type Page,
+	type Sight
 } from './hidden.ts';
 
 const ME = 'did:plc:me';
@@ -25,8 +27,12 @@ const H = 3_600_000;
 
 const LIST = 'at://did:plc:curator/app.bsky.graph.list/3kmod';
 
-/** Bo is hidden from me; Ada isn't. */
-const hides = (did: string) => did === BO.id;
+/** Bo is behind a block from me (one way or the other); Ada isn't. */
+const blocked = (did: string): Sight => (did === BO.id ? 'block' : null);
+/** Bo is someone I mute. */
+const muted = (did: string): Sight => (did === BO.id ? 'mute' : null);
+/** It isn't known yet whether there is a block with Bo. */
+const waiting = (did: string): Sight => (did === BO.id ? 'wait' : null);
 
 function rooms(): Db {
 	return {
@@ -169,21 +175,28 @@ describe('whyHidden', () => {
 	});
 });
 
-describe('keeps', () => {
-	it('never keeps the member from themselves', () => {
-		expect(keeps(ME, ME, { blocking: true, muted: true }, true, true)).toBe(false);
-		expect(keeps(ME, ME, {}, false, true)).toBe(false);
+describe('sightOf', () => {
+	it('always shows the member to themselves', () => {
+		expect(sightOf(ME, ME, { blocking: true, muted: true }, true, true)).toBeNull();
+		expect(sightOf(ME, ME, {}, false, true)).toBeNull();
 	});
 
-	it('keeps anyone out of sight until it is known whether there is a block', () => {
-		expect(keeps(ME, ADA.id, {}, false, true)).toBe(true);
-		expect(keeps(ME, ADA.id, {}, true, true)).toBe(false);
+	it('waits until it is known whether there is a block', () => {
+		expect(sightOf(ME, ADA.id, {}, false, true)).toBe('wait');
+		expect(sightOf(ME, ADA.id, {}, true, true)).toBeNull();
 	});
 
-	it('keeps out someone hidden for a block, or a mute they chose to hide', () => {
-		expect(keeps(ME, ADA.id, { blockedBy: true }, true, false)).toBe(true);
-		expect(keeps(ME, ADA.id, { muted: true }, true, true)).toBe(true);
-		expect(keeps(ME, ADA.id, { muted: true }, true, false)).toBe(false);
+	it('says block the same whoever blocked whom', () => {
+		expect(sightOf(ME, ADA.id, { blocking: true }, true, false)).toBe('block');
+		expect(sightOf(ME, ADA.id, { blockedBy: true }, true, false)).toBe('block');
+		// Known from one side is enough to say so before the other is read.
+		expect(sightOf(ME, ADA.id, { blocking: true }, false, false)).toBe('block');
+	});
+
+	it('says mute only when the member chooses to hide people they mute', () => {
+		expect(sightOf(ME, ADA.id, { muted: true }, true, true)).toBe('mute');
+		expect(sightOf(ME, ADA.id, { muted: true }, true, false)).toBeNull();
+		expect(sightOf(ME, ADA.id, { muted: true, blockedBy: true }, true, true)).toBe('block');
 	});
 });
 
@@ -312,61 +325,92 @@ describe('readAll', () => {
 });
 
 describe('screen', () => {
-	it('takes out what they wrote, everywhere', () => {
-		const db = screen(rooms(), hides);
-		const authors = [
-			...db.messages,
-			...db.threads,
-			...db.replies,
-			...db.experiments,
-			...db.scores,
-			...db.answers,
-			...db.polls,
-			...db.comments,
-			...db.drawings,
-			...db.notes
-		].map((item) => item.by.id);
-		expect(authors).not.toContain(BO.id);
-		expect(db.messages.map((m) => m.id)).toEqual([`${ADA.id}/m1`, `${ME}/m3`]);
-		expect(db.scores.map((s) => s.id)).toEqual([`${ADA.id}/s1`]);
+	it('leaves a stub of what they said where people talk, with nothing of it or their name', () => {
+		const db = screen(rooms(), blocked);
+		expect(db.messages.map((m) => [m.id, m.text, m.by.name, m.veil])).toEqual([
+			[`${ADA.id}/m1`, 'hello', 'Ada', undefined],
+			[`${BO.id}/m2`, '', '', 'block'],
+			[`${ME}/m3`, 'hey', 'You', undefined]
+		]);
+		const thread = db.threads.find((t) => t.id === `${BO.id}/t2`);
+		expect(thread).toMatchObject({ title: '', body: '', by: { name: '' }, veil: 'block' });
+		const reply = db.replies.find((r) => r.id === `${BO.id}/r1`);
+		expect(reply).toMatchObject({ body: '', by: { name: '' }, veil: 'block' });
+		const poll = db.polls.find((p) => p.id === `${BO.id}/p2`);
+		expect(poll).toMatchObject({ question: '', options: ['', ''], veil: 'block' });
+		const comment = db.comments.find((c) => c.id === `${BO.id}/c1`);
+		expect(comment).toMatchObject({ body: '', by: { name: '' }, veil: 'block' });
+		// Nothing they wrote is left in what is shown.
+		expect(JSON.stringify(db)).not.toMatch(/Bo’s|Bo asks|tea!|"hi"|"Bo"/);
 	});
 
-	it('takes a thread’s replies with it, and a poll’s comments', () => {
-		const db = screen(rooms(), hides);
+	it('keeps everyone else’s replies under a stub, and the stub under them', () => {
+		const db = screen(rooms(), blocked);
+		// Ada's reply to Bo's thread stays, and so does Ada's answer to Bo's reply.
+		expect(db.replies.map((r) => r.id)).toEqual([`${BO.id}/r1`, `${ADA.id}/r2`, `${ADA.id}/r3`]);
+		expect(db.comments.map((c) => c.id)).toEqual([`${BO.id}/c1`, `${ADA.id}/c2`]);
+	});
+
+	it('keeps what someone muted wrote, behind the stub', () => {
+		const db = screen(rooms(), muted);
+		expect(db.messages[1]).toEqual({ ...rooms().messages[1], veil: 'mute' });
+		expect(db.threads[1]).toMatchObject({ title: 'Bo’s', by: BO, veil: 'mute' });
+		expect(db.comments[0]).toMatchObject({ body: 'tea!', veil: 'mute' });
+	});
+
+	it('leaves out what a stub would say nothing about', () => {
+		for (const sight of [blocked, muted, waiting]) {
+			const db = screen(rooms(), sight);
+			const authors = [
+				...db.experiments,
+				...db.scores,
+				...db.answers,
+				...db.drawings,
+				...db.notes
+			].map((item) => item.by.id);
+			expect(authors).not.toContain(BO.id);
+			expect(db.scores.map((s) => s.id)).toEqual([`${ADA.id}/s1`]);
+		}
+	});
+
+	it('leaves out someone not known yet, with whatever hangs off their thread or poll', () => {
+		const db = screen(rooms(), waiting);
+		expect(db.messages.map((m) => m.id)).toEqual([`${ADA.id}/m1`, `${ME}/m3`]);
 		expect(db.threads.map((t) => t.id)).toEqual([`${ADA.id}/t1`]);
-		// Ada's reply to Bo's thread goes with the thread.
+		// Ada's reply to Bo's waiting thread goes with it; her answer to Bo's reply names it as parent.
 		expect(db.replies.map((r) => r.id)).toEqual([`${ADA.id}/r2`]);
-		// Ada's reply still names Bo's as its parent, so the forum puts a stand-in there.
 		expect(db.replies[0].parent).toBe(`${BO.id}/r1`);
 		expect(db.polls.map((p) => p.id)).toEqual([`${ME}/p1`]);
 		expect(db.comments).toEqual([]);
 	});
 
 	it('still counts their votes, without saying when or naming them to the notifications', () => {
-		const db = screen(rooms(), hides);
-		const [poll] = db.polls;
-		expect(poll.votes).toEqual([
-			{ by: ADA.id, picks: [0], at: NOW - 2 * H },
-			{ by: BO.id, picks: [1] }
-		]);
-		const [mine] = db.experiments;
-		expect(mine.votes).toEqual([ME, ADA.id, BO.id]);
-		expect(mine.voted?.map((v) => v.by)).toEqual([ME, ADA.id]);
+		for (const sight of [blocked, muted]) {
+			const db = screen(rooms(), sight);
+			const poll = db.polls.find((p) => p.id === `${ME}/p1`)!;
+			expect(poll.votes).toEqual([
+				{ by: ADA.id, picks: [0], at: NOW - 2 * H },
+				{ by: BO.id, picks: [1] }
+			]);
+			const [mine] = db.experiments;
+			expect(mine.votes).toEqual([ME, ADA.id, BO.id]);
+			expect(mine.voted?.map((v) => v.by)).toEqual([ME, ADA.id]);
 
-		const nameOf = (did: string) => ({ [ADA.id]: 'Ada', [BO.id]: 'Bo' })[did] ?? did;
-		const namedIn = (rooms: Db) =>
-			groupNotes(rooms, ME, { now: NOW, offset: 0, nameOf }).flatMap((note) =>
-				note.who.map((who) => who.id)
-			);
-		// Unscreened, Bo's vote, upvote and comment would each name them.
-		expect(namedIn(rooms())).toContain(BO.id);
-		expect(namedIn(db)).toContain(ADA.id);
-		expect(namedIn(db)).not.toContain(BO.id);
+			const nameOf = (did: string) => ({ [ADA.id]: 'Ada', [BO.id]: 'Bo' })[did] ?? did;
+			const namedIn = (rooms: Db) =>
+				groupNotes(rooms, ME, { now: NOW, offset: 0, nameOf }).flatMap((note) =>
+					note.who.map((who) => who.id)
+				);
+			// Unscreened, Bo's vote, upvote and comment would each name them.
+			expect(namedIn(rooms())).toContain(BO.id);
+			expect(namedIn(db)).toContain(ADA.id);
+			expect(namedIn(db)).not.toContain(BO.id);
+		}
 	});
 
 	it('keeps their question in the rotation, without their name', () => {
 		const before = rooms();
-		const db = screen(before, hides);
+		const db = screen(before, blocked);
 		expect(db.questions.map((q) => q.id)).toEqual(before.questions.map((q) => q.id));
 		expect(db.questions[1]).toEqual({
 			id: `${BO.id}/q2`,
@@ -387,12 +431,21 @@ describe('screen', () => {
 
 	it('changes nothing when nobody is hidden', () => {
 		const before = rooms();
-		expect(screen(before, () => false)).toEqual(before);
+		expect(screen(before, () => null)).toEqual(before);
+	});
+});
+
+describe('sayVeiled', () => {
+	it('says a block the same way whoever blocked whom, and names nobody', () => {
+		expect(sayVeiled('block', 'message')).toBe('A message hidden because of a block');
+		expect(sayVeiled('block', 'reply', 3)).toBe('3 replies hidden because of a block');
+		// How many wrote them isn't said for a block.
+		expect(sayVeiled('block', 'message', 4, 2)).toBe('4 messages hidden because of a block');
 	});
 
-	it('never hides the member from themselves when asked only about others', () => {
-		const db = screen(rooms(), (did) => did !== ME && did !== ADA.id);
-		expect(db.messages.map((m) => m.by.id)).toEqual([ADA.id, ME]);
-		expect(db.polls.map((p) => p.by.id)).toEqual([ME]);
+	it('says a mute is the member’s own', () => {
+		expect(sayVeiled('mute', 'thread')).toBe('A thread from someone you mute');
+		expect(sayVeiled('mute', 'message', 2, 2)).toBe('2 messages from people you mute');
+		expect(sayVeiled('mute', 'comment', 1200)).toBe('1,200 comments from someone you mute');
 	});
 });

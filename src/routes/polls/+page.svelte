@@ -2,6 +2,9 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { hidden } from '#lib/blocks/hidden.svelte.ts';
+	import { sayVeiled } from '#lib/blocks/hidden.ts';
+	import Veiled from '#lib/blocks/Veiled.svelte';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { DURATIONS, isOpen, timeLeft } from '#lib/data/polls.ts';
 	import { POLL_OPTION, POLL_OPTIONS, POLL_QUESTION, store } from '#lib/data/store.svelte.ts';
@@ -29,6 +32,10 @@
 		open ? store.db.comments.filter((comment) => comment.poll === open.id) : []
 	);
 	const linkTo = (id: string) => resolve(`/polls?poll=${encodeURIComponent(id)}`);
+
+	// A poll asked by someone hidden from the member is a stub, with everyone else's comments under
+	// it (src/lib/blocks). Nobody here can comment on it while it is one.
+	const veil = $derived(open ? hidden.veilOf(open) : null);
 
 	/** How many comments each poll has. */
 	const talk = $derived.by(() => {
@@ -148,7 +155,7 @@
 	}
 </script>
 
-<RoomShell {room} title={open ? open.question : room.name}>
+<RoomShell {room} title={open ? (veil ? 'A hidden poll' : open.question) : room.name}>
 	{#snippet bones()}
 		<div class="polls" data-view={openId ? 'poll' : undefined}>
 			<div class="column">
@@ -211,10 +218,12 @@
 							{/if}
 						</div>
 					{/if}
-					<p class="small muted aside">
-						Votes are not secret: each one is kept in the voter’s own account, in the group’s space,
-						where any member’s app can read it.
-					</p>
+					{#if !veil}
+						<p class="small muted aside">
+							Votes are not secret: each one is kept in the voter’s own account, in the group’s
+							space, where any member’s app can read it.
+						</p>
+					{/if}
 
 					<!-- A comment that turns up while the poll is open opens its own space and is tinted for a
 					     moment, and the count rolls up to take it in. Another poll starts both again. -->
@@ -224,14 +233,29 @@
 							{comments.length === 1 ? 'comment' : 'comments'}
 						</h3>
 						{#each comments as c (c.id)}
-							<article class="card post" in:fresh>
-								<div class="by"><Disc author={c.by} size={26} /><Byline by={c.by} at={c.at} /></div>
-								<p class="text">{c.body}</p>
+							{const hid = $derived(hidden.veilOf(c))}
+							<article class="card post" data-veiled={hid || undefined} in:fresh>
+								{#if hid}
+									<Veiled veil={hid} what="comment" ids={[c.id]} />
+								{:else}
+									<div class="by">
+										<Disc author={c.by} size={26} /><Byline by={c.by} at={c.at} />
+									</div>
+									<p class="text">{c.body}</p>
+								{/if}
 							</article>
 						{/each}
 					{/key}
 
-					{#if store.me}
+					{#if veil}
+						<div class="card form">
+							<p class="small muted">
+								{veil === 'mute'
+									? 'Show the poll to comment on it.'
+									: 'You can’t comment on this poll, because of a block.'}
+							</p>
+						</div>
+					{:else if store.me}
 						<div class="card form">
 							<form onsubmit={comment}>
 								<label class="label" for="poll-comment">Comment as {store.me.name}</label>
@@ -270,9 +294,14 @@
 					<h3 id="polls-others">Other polls</h3>
 					<ul class="others">
 						{#each others.slice(0, SHOWN) as poll (poll.id)}
+							{const hid = $derived(hidden.veilOf(poll))}
 							<li>
 								<a href={linkTo(poll.id)}>
-									<span class="t">{poll.question}</span>
+									{#if hid}
+										<span class="t" data-veiled>{sayVeiled(hid, 'poll')}</span>
+									{:else}
+										<span class="t">{poll.question}</span>
+									{/if}
 									<span class="small muted">
 										{count(poll.votes.length, 'vote')} · {timeLeft(poll, clock.now)}
 									</span>
@@ -758,6 +787,18 @@
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
 		line-clamp: 2;
+	}
+
+	/* A poll or comment hidden from the member: what its stub says, quietly. */
+	.others .t[data-veiled] {
+		font-weight: 400;
+		color: var(--text-tertiary);
+	}
+
+	.post[data-veiled] {
+		padding-block: 12px;
+		background: transparent;
+		border-style: dashed;
 	}
 
 	.side p a {

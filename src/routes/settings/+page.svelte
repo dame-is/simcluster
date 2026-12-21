@@ -110,9 +110,10 @@
 			<h2 id="blocks-title">Blocks and mutes</h2>
 			<p>
 				Your Bluesky blocks count here too, both ways. If you block someone, or they block you,
-				directly or with a moderation list, neither of you sees the other in the rooms: not what you
-				write, and not where you are. A hidden person’s votes in polls and the Lab still count,
-				without their name.
+				directly or with a moderation list, neither of you sees the other in the rooms. Where one of
+				you wrote, the other sees only “hidden because of a block”, with no name or words, and it
+				reads the same whoever blocked. Neither of you sees where the other is. A hidden person’s
+				votes in polls and the Lab still count, without their name.
 			</p>
 
 			<h3 class="sub" id="mutes-title">People you mute on Bluesky</h3>
@@ -161,7 +162,10 @@
 					Your mutes couldn’t be read just now. The site tries again in a few minutes.
 				</p>
 			{:else}
-				<p>Hidden from you. A mute goes one way only: they still see you, and aren’t told.</p>
+				<p>
+					Hidden from you: where they wrote you see a note with a Show button. A mute goes one way
+					only: they still see you, and aren’t told.
+				</p>
 			{/if}
 
 			<h3 class="sub">Hidden from you now</h3>

@@ -21,7 +21,7 @@
 import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { SpaceClient } from '@atproto/lex-space';
 import type { Cid } from '@atproto/lex-data';
-import { screen } from '#lib/blocks/hidden.ts';
+import { screen, type Sight } from '#lib/blocks/hidden.ts';
 import { clock } from '#lib/data/clock.svelte.ts';
 import type { NoteColor, PollMethod, PollResults, Stroke } from '#lib/data/types.ts';
 import * as net from '#lib/lexicons/net.ts';
@@ -71,12 +71,13 @@ export type SharedRoomsOptions = {
 	 */
 	mayShow?: () => Promise<boolean>;
 	/**
-	 * Whether a member is kept out of this member's sight (src/lib/blocks):
-	 * what they wrote, and where they are. Asked again whenever what it reads
-	 * changes, so a block takes effect without anything being read again.
-	 * Their votes still count (screen in src/lib/blocks/hidden.ts).
+	 * How much of a member this member sees (src/lib/blocks): everything, a
+	 * stub in place of what they wrote, or nothing yet. Anyone not seen in
+	 * full isn't shown as around. Asked again whenever what it reads changes,
+	 * so a block takes effect without anything being read again (screen in
+	 * src/lib/blocks/hidden.ts).
 	 */
-	hides?: (did: string) => boolean;
+	sight?: (did: string) => Sight;
 };
 type Head = NonNullable<Parameters<SpaceClient['pullRepo']>[0]['head']>;
 type AnyRecord = Parameters<SpaceClient['createRecord']>[0];
@@ -127,7 +128,7 @@ export class SharedRooms {
 	/** Whether others may see where this member is: null until their settings say. */
 	#shown: boolean | null = null;
 	#mayShow: () => Promise<boolean>;
-	#hides: (did: string) => boolean;
+	#sight: (did: string) => Sight;
 	/** The last list of writers given out, so it is the same list until someone new writes. */
 	#writers: string[] = [];
 	/** The presence write on its way, if one is. */
@@ -136,7 +137,7 @@ export class SharedRooms {
 	constructor(session: OAuthSession, options: SharedRoomsOptions = {}) {
 		this.did = session.did;
 		this.#mayShow = options.mayShow ?? (async () => true);
-		this.#hides = options.hides ?? (() => false);
+		this.#sight = options.sight ?? (() => null);
 		// The session is the agent: requests go to the member's own server, signed with their key.
 		const agent = {
 			did: session.did,
@@ -155,12 +156,14 @@ export class SharedRooms {
 	});
 
 	/** The rooms' data as this member sees them, without whoever is hidden from them. */
-	db = $derived(screen(this.#all, (did) => this.#hides(did)));
+	db = $derived(screen(this.#all, (did) => this.#sight(did)));
 
 	/** Who is around, by their presence records, but for whoever is hidden from this member. */
 	here = $derived.by(() => {
 		void this.#version;
-		return presenceOf(this.#recs.values(), clock.now).filter((here) => !this.#hides(here.did));
+		return presenceOf(this.#recs.values(), clock.now).filter(
+			(here) => this.#sight(here.did) === null
+		);
 	});
 
 	/**
