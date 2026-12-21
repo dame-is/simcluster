@@ -4,16 +4,18 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { COLLECTIONS } from '#lib/atproto/config.ts';
+	import { handleOf } from '#lib/atproto/names.svelte.ts';
 	import { hidden } from '#lib/blocks/hidden.svelte.ts';
 	import Veiled from '#lib/blocks/Veiled.svelte';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { dateOf, dayOf, promptById, rotation, type Turn } from '#lib/data/prompts.ts';
 	import { ANSWER_REPLY, QUESTION_TEXT, QUESTIONS_WAITING, store } from '#lib/data/store.svelte.ts';
-	import type { AnswerReply } from '#lib/data/types.ts';
+	import type { Answer, AnswerReply, Author } from '#lib/data/types.ts';
 	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import { roomById } from '#lib/rooms.ts';
 	import { land, landing } from '#lib/talk/landing.svelte.ts';
 	import MentionField from '#lib/talk/MentionField.svelte';
+	import { addressed } from '#lib/talk/mentions.ts';
 	import ReactButton from '#lib/talk/ReactButton.svelte';
 	import Reactions from '#lib/talk/Reactions.svelte';
 	import RichText from '#lib/talk/RichText.svelte';
@@ -116,14 +118,43 @@
 
 	/* ── Replying to an answer ── */
 
-	/** The answer whose reply box is open, by id. One at a time. */
-	let replying = $state<string | null>(null);
+	/**
+	 * The reply box that is open, one at a time. It is always under the
+	 * answer, since the replies there are one list; `reply` is the reply whose
+	 * Reply button opened it, if one did, and `to` whoever is being answered.
+	 */
+	let replying = $state<{ answer: string; reply: string | null; to: Author } | null>(null);
 	/** Words written to an answer and not sent yet, by the answer's id, kept while the page is open. */
 	const replyDrafts = new SvelteMap<string, string>();
 
-	/** Open the reply box under an answer, or put it away if it is open there already. */
-	function toggleReply(id: string) {
-		replying = replying === id ? null : id;
+	/** Open the reply box under an answer, or put it away if the answer's own Reply opened it. */
+	function toggleReply(answer: Answer) {
+		replying =
+			replying?.answer === answer.id && !replying.reply
+				? null
+				: { answer: answer.id, reply: null, to: answer.by };
+	}
+
+	/**
+	 * Answer a reply: the box under the answer, with an @mention of whoever
+	 * wrote the reply put in, so the list says who is answered and they hear
+	 * of it. Pressed again, it puts the box away.
+	 */
+	function replyToReply(answer: Answer, reply: AnswerReply) {
+		if (replying?.answer === answer.id && replying.reply === reply.id) {
+			replying = null;
+			return;
+		}
+		replying = { answer: answer.id, reply: reply.id, to: reply.by };
+		const handle = reply.by.id === store.me?.id ? null : handleOf(reply.by.id);
+		if (handle) replyDrafts.set(answer.id, addressed(replyDrafts.get(answer.id) ?? '', handle));
+		// The caret after the mention, also when the box was open already and the Reply pressed took it away.
+		void tick().then(() => {
+			const field = document.getElementById(`${answerAnchor(answer.id)}-field`);
+			if (!(field instanceof HTMLTextAreaElement)) return;
+			field.setSelectionRange(field.value.length, field.value.length);
+			field.focus();
+		});
 	}
 
 	function sendReply(event: SubmitEvent, answer: string) {
@@ -336,8 +367,8 @@
 									<button
 										class="act"
 										type="button"
-										aria-expanded={replying === answer.id}
-										onclick={() => toggleReply(answer.id)}
+										aria-expanded={replying?.answer === answer.id && !replying.reply}
+										onclick={() => toggleReply(answer)}
 									>
 										<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
 											<path
@@ -375,26 +406,48 @@
 													by={reply.by}
 													at={reply.at}
 												/>
-												<span class="tools">
-													{#if store.me && !store.sending(reply.id)}
-														<ReactButton on="reply" id={reply.id} what={whose} />
-													{/if}
-													<ModMenu
-														collection={COLLECTIONS.reply}
-														id={reply.id}
-														by={reply.by}
-														what="this reply"
-													/>
-												</span>
+												<ModMenu
+													class="by-more"
+													collection={COLLECTIONS.reply}
+													id={reply.id}
+													by={reply.by}
+													what="this reply"
+												/>
 											</div>
 											<RichText text={reply.body} />
 											<Reactions on="reply" id={reply.id} what={whose} add={false} />
+											{#if store.me}
+												<!-- Reply and React, as under the answer. A reply here doesn't nest: Reply
+												     opens the answer's box, with a mention of whoever wrote this one. -->
+												<div class="acts">
+													<button
+														class="act"
+														type="button"
+														aria-expanded={replying?.answer === answer.id &&
+															replying.reply === reply.id}
+														onclick={() => replyToReply(answer, reply)}
+													>
+														<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+															<path
+																d="M6.5 4 3 7.5 6.5 11M3.5 7.5h6a3.5 3.5 0 0 1 3.5 3.5v1"
+																fill="none"
+																stroke="currentColor"
+																stroke-width="1.5"
+															/>
+														</svg>
+														Reply<span class="sr-only"> to {reply.by.name}</span>
+													</button>
+													{#if !store.sending(reply.id)}
+														<ReactButton on="reply" id={reply.id} what={whose} label />
+													{/if}
+												</div>
+											{/if}
 										</li>
 									{/if}
 								{/each}
 							</ol>
 
-							{#if store.me && replying === answer.id}
+							{#if store.me && replying?.answer === answer.id}
 								<form
 									class="reply-form"
 									id="{anchor}-reply"
@@ -402,7 +455,9 @@
 									in:fold
 								>
 									<label class="label" for="{anchor}-field">
-										Reply to {answer.by.name} as {store.me.name}
+										{replying.to.id === store.me.id
+											? `Your reply, as ${store.me.name}`
+											: `Reply to ${replying.to.name} as ${store.me.name}`}
 									</label>
 									<MentionField
 										id="{anchor}-field"
@@ -680,13 +735,6 @@
 
 	.reply :global(p) {
 		overflow-wrap: anywhere;
-	}
-
-	.reply .tools {
-		display: inline-flex;
-		align-items: center;
-		gap: 2px;
-		margin-left: auto;
 	}
 
 	.reply-form {

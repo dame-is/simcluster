@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	addressed,
 	complete,
 	membersByHandle,
 	suggestMembers,
@@ -119,5 +120,39 @@ describe('complete', () => {
 			text: 'come @@ada.example.com ',
 			caret: 23
 		});
+	});
+});
+
+describe('addressed', () => {
+	it('starts an empty draft with the mention and a space', () => {
+		expect(addressed('', 'ada.example.com')).toBe('@ada.example.com ');
+		expect(addressed('  \n', 'ada.example.com')).toBe('@ada.example.com ');
+	});
+
+	it('puts the mention in front of words already written', () => {
+		expect(addressed('  me too', 'ada.example.com')).toBe('@ada.example.com me too');
+	});
+
+	it('leaves a draft that mentions them already as it is', () => {
+		expect(addressed('thanks @Ada.example.com!', 'ada.example.com')).toBe(
+			'thanks @Ada.example.com!'
+		);
+		expect(addressed('@ada.example.com ', 'ada.example.com')).toBe('@ada.example.com ');
+	});
+
+	it('swaps a lone mention for the new one', () => {
+		expect(addressed('@bo.bsky.social ', 'ada.example.com')).toBe('@ada.example.com ');
+	});
+
+	it('keeps a mention that has words with it, and adds the new one', () => {
+		expect(addressed('@bo.bsky.social yes', 'ada.example.com')).toBe(
+			'@ada.example.com @bo.bsky.social yes'
+		);
+	});
+
+	it('does not take a longer handle for theirs', () => {
+		expect(addressed('hi @ada.example.com.au', 'ada.example.com')).toBe(
+			'@ada.example.com hi @ada.example.com.au'
+		);
 	});
 });
