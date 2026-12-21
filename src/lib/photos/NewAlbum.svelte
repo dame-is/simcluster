@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { SELF_LABELS } from '#lib/bluesky/embed.ts';
+	import BusyButton from '#lib/ui/BusyButton.svelte';
 	import { bytes } from './album.ts';
 	import { albumProblem, ALT_CHARS, DESCRIPTION_BYTES, MAX_PHOTOS, TITLE_BYTES } from './draft.ts';
 	import type { PhotoSpace } from './space.svelte.ts';
@@ -25,6 +26,8 @@
 	let warning = $state(false);
 	let describing = $state<number | null>(null);
 	let busy = $state(false);
+	/** Whether the last album went in, for the button's "Shared". */
+	let shared = $state(false);
 	let uploaded = $state(0);
 	let error = $state<string | null>(null);
 	let input = $state<HTMLInputElement>();
@@ -105,6 +108,7 @@
 		event.preventDefault();
 		if (busy || problem) return;
 		busy = true;
+		shared = false;
 		uploaded = 0;
 		error = null;
 		const id = await space.createAlbum(
@@ -117,6 +121,7 @@
 			(done) => (uploaded = done)
 		);
 		busy = false;
+		shared = !!id;
 		if (!id) {
 			error = space.error ?? 'That didn’t save. Try again in a moment.';
 			space.dismiss();
@@ -188,7 +193,11 @@
 			>
 				{picked.length ? 'Add more photos' : 'Pick photos'}
 			</label>
-			<span class="small muted">{picked.length} of {MAX_PHOTOS}</span>
+			{#if picked.length}
+				<span class="mono count">{picked.length} of {MAX_PHOTOS}</span>
+			{:else}
+				<span class="small muted">Up to {MAX_PHOTOS}</span>
+			{/if}
 		</div>
 
 		{#if open}
@@ -238,7 +247,7 @@
 			required
 		/>
 		{#if titleLeft < 20}
-			<span class="mono small" data-over={titleLeft < 0 || undefined}>{titleLeft}</span>
+			<span class="mono count" data-over={titleLeft < 0 || undefined}>{titleLeft}</span>
 		{/if}
 	</div>
 
@@ -247,7 +256,7 @@
 		<textarea id="{uid}-description" class="field" rows="3" bind:value={description} disabled={busy}
 		></textarea>
 		{#if descriptionLeft < 100}
-			<span class="mono small" data-over={descriptionLeft < 0 || undefined}>{descriptionLeft}</span>
+			<span class="mono count" data-over={descriptionLeft < 0 || undefined}>{descriptionLeft}</span>
 		{/if}
 	</div>
 
@@ -290,13 +299,16 @@
 	</div>
 
 	{#if error}<p class="notice" role="alert"><span>{error}</span></p>{/if}
-	<button class="btn" data-kind="primary" type="submit" disabled={!!problem || busy}>
-		{busy
-			? uploaded < picked.length
-				? `Uploading ${uploaded + 1} of ${picked.length}…`
-				: 'Sharing…'
-			: 'Share the album'}
-	</button>
+	<BusyButton
+		label="Share the album"
+		doing={uploaded < picked.length ? `Uploading ${uploaded + 1} of ${picked.length}` : 'Sharing'}
+		done="Shared"
+		{busy}
+		ok={shared}
+		data-kind="primary"
+		type="submit"
+		disabled={!!problem}
+	/>
 	{#if problem && (title || picked.length)}
 		<p class="small muted">{problem}</p>
 	{/if}
@@ -340,14 +352,23 @@
 		outline-offset: 2px;
 	}
 
-	[data-over] {
+	/* How much is left, once little is: as the status box counts it. */
+	.count {
+		font-size: calc(0.86rem * var(--mono-scale));
+		color: var(--text-tertiary);
+	}
+
+	.count[data-over] {
+		font-weight: 600;
 		color: var(--danger);
 	}
 
 	.notice {
 		display: flex;
+		width: 100%;
 		padding: 8px 12px;
 		font-size: 0.9rem;
+		color: var(--text-primary);
 		background: var(--danger-soft);
 		border: 1px solid var(--danger-border);
 		border-radius: var(--radius-control);
@@ -452,6 +473,10 @@
 		gap: 8px;
 	}
 
+	.warn {
+		gap: 8px;
+	}
+
 	.link-btn {
 		justify-self: start;
 		padding: 0;
@@ -479,16 +504,28 @@
 
 	.warn-set select {
 		width: auto;
+		min-height: 32px;
+		padding-block: 4px;
+		font-size: 0.9rem;
 	}
 
 	.check {
-		display: flex;
+		display: inline-flex;
 		align-items: center;
 		gap: 6px;
 		cursor: pointer;
 	}
 
 	.check input {
-		accent-color: var(--room);
+		width: 16px;
+		height: 16px;
+		margin: 0;
+		accent-color: var(--text-accent);
+	}
+
+	@media (max-width: 760px) {
+		.tray {
+			gap: 6px;
+		}
 	}
 </style>

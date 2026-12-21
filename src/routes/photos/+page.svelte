@@ -13,6 +13,7 @@
 	import { count } from '#lib/data/text.ts';
 	import type { Author, Veil } from '#lib/data/types.ts';
 	import PeekButton from '#lib/directory/PeekButton.svelte';
+	import { snippet } from '#lib/notifications/notes.ts';
 	import { graphemes, warningName, type Album, type Comment } from '#lib/photos/album.ts';
 	import { COMMENT_CHARS, commentProblem } from '#lib/photos/draft.ts';
 	import NewAlbum from '#lib/photos/NewAlbum.svelte';
@@ -21,11 +22,13 @@
 	import Viewer from '#lib/photos/Viewer.svelte';
 	import { REPO_URL } from '#lib/site.ts';
 	import { roomById } from '#lib/rooms.ts';
+	import BusyButton from '#lib/ui/BusyButton.svelte';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Compose, { bones as composeBones } from '#lib/ui/Compose.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fades } from '#lib/ui/fades.ts';
-	import { fresh, moved } from '#lib/ui/motion.ts';
+	import { fold, fresh, moved } from '#lib/ui/motion.ts';
+	import Roll from '#lib/ui/Roll.svelte';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
 
 	/**
@@ -99,29 +102,27 @@
 		void goto(linkTo(id));
 	}
 
-	/* ── Content warnings: an album that carries one is blurred until the member chooses to see it ── */
+	/*
+	 * ── Content warnings ──
+	 * An album that carries one is covered, as the Feed covers a labelled
+	 * post's pictures (src/lib/feed/PostEmbed.svelte), until the member
+	 * chooses to see it. Its pictures aren't fetched until then.
+	 */
 
-	let seenWarned = $state<Set<string>>(new Set());
-	const blurred = (album: Album) => album.warnings.length > 0 && !seenWarned.has(album.id);
+	let shownWarned = $state<Set<string>>(new Set());
+	const covered = (album: Album) => album.warnings.length > 0 && !shownWarned.has(album.id);
 	const warningWords = (album: Album) => album.warnings.map(warningName).join(', ');
 
-	/** "6 photos · 2 favourites · 3 comments", leaving out what there is none of (but the photos). */
-	const countsOf = (album: Album) =>
-		[
-			count(album.photos.length, 'photo'),
-			album.faves.length ? count(album.faves.length, 'favourite') : '',
-			album.comments.length ? count(album.comments.length, 'comment') : ''
-		]
-			.filter(Boolean)
-			.join(' · ');
 	function reveal(album: Album) {
-		seenWarned = new Set([...seenWarned, album.id]);
+		shownWarned = new Set([...shownWarned, album.id]);
 	}
 
 	/* ── An album ── */
 
 	let looking = $state<number | null>(null);
 	let busy = $state<string | null>(null);
+	/** Whether the last comment went in, for the button's "Posted". */
+	let commented = $state(false);
 	let actError = $state<string | null>(null);
 	let sure = $state(false);
 	let said = $state('');
@@ -147,6 +148,18 @@
 	const photoNumber = (album: Album, uri: string) =>
 		album.photos.findIndex((photo) => photo.uri === uri) + 1;
 	const commentByUri = $derived(new Map((open?.comments ?? []).map((c) => [c.uri, c])));
+	const replyingTo = $derived(replyTo && !sightOf(replyTo) ? replyTo : null);
+
+	/** A comment's place on the page, so what answers it can lead up to it. */
+	const anchorOf = (c: Comment) => `ph-c-${c.rkey}-${c.repo.slice(-6)}`;
+
+	function goUp(c: Comment) {
+		const to = document.getElementById(anchorOf(c));
+		if (!to) return;
+		const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+		to.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
+		to.focus({ preventScroll: true });
+	}
 
 	/** Why the last write didn't save, taken from the pool so it shows beside what was pressed. */
 	function whyNot(): string {
@@ -185,8 +198,10 @@
 	function comment(event: SubmitEvent, album: Album) {
 		event.preventDefault();
 		if (sayProblem) return;
+		commented = false;
 		void act('comment', async () => {
 			const done = await space!.comment(album, said, { focus, replyTo: replyTo?.uri ?? null });
+			commented = done;
 			if (done) {
 				said = '';
 				focus = null;
@@ -206,26 +221,91 @@
 		});
 </script>
 
-{#snippet cover(album: Album)}
-	<span class="cover">
-		{#if album.photos[0] && space}
-			<Picture {space} photo={album.photos[0]} blur={blurred(album)} />
-		{:else}
-			<span class="none small muted">No photos</span>
-		{/if}
-		{#if blurred(album)}
-			<span class="warned small">{warningWords(album)}</span>
-		{/if}
-	</span>
+{#snippet heart(filled: boolean)}
+	<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
+		<path
+			d="M10 16.2s-6-3.6-6-8A3.3 3.3 0 0 1 10 6a3.3 3.3 0 0 1 6 2.2c0 4.4-6 8-6 8z"
+			fill={filled ? 'currentColor' : 'none'}
+			stroke="currentColor"
+			stroke-width="1.5"
+			stroke-linejoin="round"
+		/>
+	</svg>
+{/snippet}
+
+{#snippet bubble()}
+	<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+		<path
+			d="M2.5 4.5A1.5 1.5 0 0 1 4 3h8a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 12 11H7.5l-3 2.5V11H4a1.5 1.5 0 0 1-1.5-1.5z"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="1.5"
+			stroke-linejoin="round"
+		/>
+	</svg>
+{/snippet}
+
+{#snippet replyArrow()}
+	<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+		<path
+			d="M6.5 4 3 7.5 6.5 11M3.5 7.5h6a3.5 3.5 0 0 1 3.5 3.5v1"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="1.5"
+		/>
+	</svg>
+{/snippet}
+
+<!-- An album card while the albums are on their way: the shape of one, in bones. -->
+{#snippet albumBone(w: number)}
+	<li class="card album">
+		<span class="entry">
+			<span class="cover"><i class="bone" data-shape="block"></i></span>
+			<span class="about">
+				<span class="t"><i class="bone" style:--bone-w="{w}%"></i></span>
+				<i class="bone" style:--bone-w="9em"></i>
+				<i class="bone tally" style:--bone-w="5em"></i>
+			</span>
+		</span>
+	</li>
+{/snippet}
+
+<!-- What a content warning covers an album's pictures with, as the Feed covers a post's. -->
+{#snippet hatch(album: Album)}
+	<span class="hatch"><span class="mono">{warningWords(album)}</span></span>
 {/snippet}
 
 {#snippet entry(album: Album)}
 	<a href={linkTo(album.id)}>
-		{@render cover(album)}
+		<span class="cover">
+			{#if covered(album)}
+				{@render hatch(album)}
+			{:else if album.photos[0] && space}
+				<Picture {space} photo={album.photos[0]} />
+			{:else}
+				<span class="none small muted">No photos</span>
+			{/if}
+		</span>
 		<span class="about">
 			<span class="t">{album.title || 'Untitled album'}</span>
 			<Byline by={by(album.repo)} at={album.at} peek={false} />
-			<span class="small muted counts">{countsOf(album)}</span>
+			<span class="tally mono">
+				<span>{count(album.photos.length, 'photo')}</span>
+				{#if album.faves.length}
+					<span class="n">
+						{@render heart(false)}{album.faves.length}<span class="sr-only">
+							{album.faves.length === 1 ? 'favourite' : 'favourites'}
+						</span>
+					</span>
+				{/if}
+				{#if album.comments.length}
+					<span class="n">
+						{@render bubble()}{album.comments.length}<span class="sr-only">
+							{album.comments.length === 1 ? 'comment' : 'comments'}
+						</span>
+					</span>
+				{/if}
+			</span>
 		</span>
 	</a>
 {/snippet}
@@ -233,19 +313,14 @@
 <RoomShell {room} title={open && !openSight ? open.title || 'Untitled album' : room.name}>
 	{#snippet bones()}
 		<div class="photos">
-			<ul class="grid">
-				{#each [58, 72, 44, 66] as w (w)}
-					<li class="card album">
-						<span class="entry">
-							<span class="cover"></span>
-							<span class="about">
-								<span class="t"><i class="bone" style:--bone-w="{w}%"></i></span>
-								<i class="bone" style:--bone-w="8em"></i>
-							</span>
-						</span>
-					</li>
-				{/each}
-			</ul>
+			<div class="lists">
+				<p class="small lede"><i class="bone" style:--bone-w="80%"></i></p>
+				<ul class="grid">
+					{#each [58, 72, 44, 66] as w (w)}
+						{@render albumBone(w)}
+					{/each}
+				</ul>
+			</div>
 			{@render composeBones(3)}
 		</div>
 	{/snippet}
@@ -284,18 +359,13 @@
 		</div>
 	{:else if status === 'opening'}
 		<div class="photos">
-			<ul class="grid" aria-busy="true" aria-label="Opening the photos">
-				{#each [58, 72, 44] as w (w)}
-					<li class="card album">
-						<span class="entry">
-							<span class="cover"></span>
-							<span class="about">
-								<span class="t"><i class="bone" style:--bone-w="{w}%"></i></span>
-							</span>
-						</span>
-					</li>
-				{/each}
-			</ul>
+			<div class="lists">
+				<ul class="grid" aria-busy="true" aria-label="Opening the photos">
+					{#each [58, 72, 44] as w (w)}
+						{@render albumBone(w)}
+					{/each}
+				</ul>
+			</div>
 		</div>
 	{:else if status === 'missing'}
 		<div class="card say">
@@ -332,8 +402,9 @@
 		<div class="photos" data-view="album">
 			<div class="album-view">
 				{#if open && openSight === 'wait'}
-					<div class="card post" aria-busy="true">
-						<p class="muted">Opening the album…</p>
+					<div class="card post" aria-busy="true" aria-label="Opening the album">
+						<span class="t"><i class="bone" style:--bone-w="45%"></i></span>
+						<i class="bone" style:--bone-w="12em"></i>
 					</div>
 				{:else if open && openVeil}
 					<div class="card post">
@@ -350,62 +421,42 @@
 							/>
 						</div>
 						{#if open.description}<p class="text">{open.description}</p>{/if}
-						{#if open.warnings.length}
-							<p class="small">
-								<span class="pill">Content warning</span>
-								{warningWords(open)}
-							</p>
-						{/if}
-						<div class="row">
+						<div class="acts">
 							<button
-								class="btn"
-								data-size="small"
-								data-kind={open.myFave ? 'primary' : undefined}
+								class="act"
 								type="button"
 								aria-pressed={!!open.myFave}
+								data-on={open.myFave ? '' : undefined}
 								disabled={!!busy}
+								title={open.myFave ? 'Take back your favourite' : 'Favourite this album'}
 								onclick={() => fave(open)}
 							>
-								<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-									<path
-										d="M8 13.6s-5.4-3.2-5.4-7A3 3 0 0 1 8 4.8a3 3 0 0 1 5.4 1.8c0 3.8-5.4 7-5.4 7Z"
-										fill={open.myFave ? 'currentColor' : 'none'}
-										stroke="currentColor"
-										stroke-width="1.4"
-									/>
-								</svg>
-								{open.myFave ? 'In your favourites' : 'Add to favourites'}
-								{#if open.faves.length}<span class="mono">{open.faves.length}</span>{/if}
+								{@render heart(!!open.myFave)}
+								Favourite
+								<span class="mono">{open.faves.length || ''}</span>
 							</button>
+							<span class="mono tally">{count(open.photos.length, 'photo')}</span>
+							{#if open.warnings.length}
+								<span class="pill" title="Content warning">{warningWords(open)}</span>
+							{/if}
 						</div>
 					</article>
 
-					{#if blurred(open)}
-						<div class="card warn-gate">
-							<p>
-								Whoever shared this album put a content warning on it:
-								<strong>{warningWords(open)}</strong>.
-							</p>
-							<button class="btn" type="button" onclick={() => reveal(open)}>
-								Show the photos
+					{#if open.photos.length && covered(open)}
+						<div class="hatch gate">
+							<p class="mono">{warningWords(open)}</p>
+							<p class="small muted">Whoever shared this album put a content warning on it.</p>
+							<button class="btn" data-size="small" type="button" onclick={() => reveal(open)}>
+								Show
 							</button>
 						</div>
-					{/if}
-
-					{#if open.photos.length}
+					{:else if open.photos.length}
 						<ul class="shots" aria-label="Photos">
 							{#each open.photos as photo, i (photo.uri)}
 								<li>
-									<button
-										class="shot"
-										type="button"
-										disabled={blurred(open)}
-										onclick={() => (looking = i)}
-									>
-										{#if space}<Picture {space} {photo} blur={blurred(open)} />{/if}
-										<span class="sr-only">
-											Photo {i + 1}{photo.alt && !blurred(open) ? `: ${photo.alt}` : ''}
-										</span>
+									<button class="shot" type="button" onclick={() => (looking = i)}>
+										{#if space}<Picture {space} {photo} />{/if}
+										<span class="sr-only">Photo {i + 1}{photo.alt ? `: ${photo.alt}` : ''}</span>
 									</button>
 								</li>
 							{/each}
@@ -417,11 +468,20 @@
 					{/if}
 
 					{#key open.id}
-						<h3 class="talk">{count(open.comments.length, 'comment')}</h3>
+						<h3 class="talk" id="comments">
+							<Roll value={open.comments.length} />
+							{open.comments.length === 1 ? 'comment' : 'comments'}
+						</h3>
 						{#each open.comments as c (c.uri)}
 							{const veil = $derived(sightOf(c))}
 							{#if veil !== 'wait'}
-								<article class="card post talk comment" in:fresh>
+								<article
+									class="card post talk"
+									id={anchorOf(c)}
+									tabindex="-1"
+									data-veiled={veil || undefined}
+									in:fresh
+								>
 									{#if veil}
 										<Veiled {veil} what="comment" ids={[c.id]} />
 									{:else}
@@ -432,7 +492,7 @@
 											/>
 											{#if c.repo === viewer}
 												<button
-													class="btn"
+													class="btn by-more"
 													data-size="small"
 													data-kind="quiet"
 													type="button"
@@ -443,30 +503,48 @@
 												</button>
 											{/if}
 										</div>
-										{#if c.replyTo || c.focus}
-											<p class="small muted context">
-												{#if c.replyTo}
-													{const to = $derived(commentByUri.get(c.replyTo))}
-													Answering {to && !sightOf(to) ? nameOf(to.repo) : 'a comment'}
-												{/if}
-												{#if c.focus && photoNumber(open, c.focus)}
-													{#if c.replyTo}·{/if}
-													<button
-														class="link-btn"
-														type="button"
-														disabled={blurred(open)}
-														onclick={() => (looking = photoNumber(open, c.focus!) - 1)}
-													>
-														About photo {photoNumber(open, c.focus)}
-													</button>
-												{/if}
-											</p>
+										{#if c.replyTo}
+											{const to = $derived(commentByUri.get(c.replyTo))}
+											{#if to && !sightOf(to)}
+												<button class="answers" type="button" onclick={() => goUp(to)}>
+													<span class="sr-only">In reply to</span>
+													<span class="answers-disc" aria-hidden="true">
+														<Disc author={by(to.repo)} size={16} />
+													</span>
+													<span class="answers-who">{nameOf(to.repo)}</span>
+													<span class="answers-says">{snippet(to.text, 140)}</span>
+												</button>
+											{:else}
+												<span class="answers" data-gone>
+													<span class="sr-only">In reply to:</span>
+													<span class="answers-says">
+														{to ? 'A hidden comment' : 'A comment that isn’t here'}
+													</span>
+												</span>
+											{/if}
 										{/if}
 										<p class="text">{c.text}</p>
-										<div class="row">
-											<button class="link-btn small" type="button" onclick={() => answer(c)}>
-												Answer
+										<div class="acts">
+											<button class="act" type="button" onclick={() => answer(c)}>
+												{@render replyArrow()}
+												Reply<span class="sr-only"> to {nameOf(c.repo)}</span>
 											</button>
+											{#if c.focus && photoNumber(open, c.focus)}
+												{const n = $derived(photoNumber(open, c.focus))}
+												<button
+													class="act"
+													type="button"
+													disabled={covered(open)}
+													onclick={() => (looking = n - 1)}
+												>
+													{#if space && !covered(open)}
+														<span class="thumb" aria-hidden="true">
+															<Picture {space} photo={open.photos[n - 1]} />
+														</span>
+													{/if}
+													About photo {n}
+												</button>
+											{/if}
 										</div>
 									{/if}
 								</article>
@@ -476,28 +554,66 @@
 
 					<div class="card form talk">
 						<form onsubmit={(e) => comment(e, open)}>
-							<label class="label" for="ph-comment">Say something about it</label>
-							{#if focus || replyTo}
-								<p class="small chips">
-									{#if replyTo}
-										<span class="chip">
-											Answering {nameOf(replyTo.repo)}
-											<button type="button" onclick={() => (replyTo = null)}>
-												<span aria-hidden="true">×</span><span class="sr-only">Not answering</span>
-											</button>
+							<label class="label" for="ph-comment">
+								{account.name ? `Comment as ${account.name}` : 'Comment'}
+							</label>
+							{#if replyingTo}
+								<div class="replying" in:fold out:fold>
+									{@render replyArrow()}
+									<span class="replying-what">
+										Replying to <strong>{nameOf(replyingTo.repo)}</strong>
+										<span class="replying-says">{snippet(replyingTo.text, 140)}</span>
+									</span>
+									<button
+										class="replying-off"
+										type="button"
+										title="Don’t reply"
+										onclick={() => {
+											replyTo = null;
+											field?.focus();
+										}}
+									>
+										<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+											<path
+												d="m4 4 8 8m0-8-8 8"
+												fill="none"
+												stroke="currentColor"
+												stroke-width="1.6"
+											/>
+										</svg>
+										<span class="sr-only">Don’t reply: comment on the album</span>
+									</button>
+								</div>
+							{/if}
+							{#if focus && photoNumber(open, focus)}
+								{const n = $derived(photoNumber(open, focus))}
+								<div class="replying" in:fold out:fold>
+									{#if space && !covered(open)}
+										<span class="thumb" aria-hidden="true">
+											<Picture {space} photo={open.photos[n - 1]} />
 										</span>
 									{/if}
-									{#if focus && photoNumber(open, focus)}
-										<span class="chip">
-											About photo {photoNumber(open, focus)}
-											<button type="button" onclick={() => (focus = null)}>
-												<span aria-hidden="true">×</span><span class="sr-only">
-													About the whole album
-												</span>
-											</button>
-										</span>
-									{/if}
-								</p>
+									<span class="replying-what">About photo {n}</span>
+									<button
+										class="replying-off"
+										type="button"
+										title="About the whole album"
+										onclick={() => {
+											focus = null;
+											field?.focus();
+										}}
+									>
+										<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+											<path
+												d="m4 4 8 8m0-8-8 8"
+												fill="none"
+												stroke="currentColor"
+												stroke-width="1.6"
+											/>
+										</svg>
+										<span class="sr-only">Comment on the whole album instead</span>
+									</button>
+								</div>
 							{/if}
 							<textarea
 								id="ph-comment"
@@ -506,17 +622,19 @@
 								bind:value={said}
 								bind:this={field}
 								required></textarea>
-							<div class="row">
-								<button
-									class="btn"
+							<div class="submit">
+								<BusyButton
+									label="Post comment"
+									doing="Posting"
+									done="Posted"
+									busy={busy === 'comment'}
+									ok={commented}
 									data-kind="primary"
 									type="submit"
-									disabled={!!sayProblem || !!busy}
-								>
-									{busy === 'comment' ? 'Posting…' : 'Post comment'}
-								</button>
+									disabled={!!sayProblem || (!!busy && busy !== 'comment')}
+								/>
 								{#if saidLeft < 40}
-									<span class="mono small" data-over={saidLeft < 0 || undefined}>{saidLeft}</span>
+									<span class="mono count" data-over={saidLeft < 0 || undefined}>{saidLeft}</span>
 								{/if}
 							</div>
 						</form>
@@ -693,9 +811,17 @@
 		background: var(--bg-secondary);
 	}
 
-	.cover :global(.picture) {
+	.cover :global(.picture),
+	.cover .bone,
+	.cover .hatch {
 		position: absolute;
 		inset: 0;
+	}
+
+	.cover .bone {
+		width: 100%;
+		height: 100%;
+		border-radius: 0;
 	}
 
 	.none {
@@ -704,33 +830,73 @@
 		height: 100%;
 	}
 
-	/* Over a photo, whatever the palette: white on a dark veil. */
-	.warned {
-		position: absolute;
-		inset: auto 8px 8px;
-		padding: 4px 8px;
-		color: #fff;
-		background: rgb(0 0 0 / 0.66);
-		border-radius: var(--radius-control);
-		justify-self: start;
+	/*
+	 * Pictures behind a content warning, as the Feed covers a labelled
+	 * post's (src/lib/feed/PostEmbed.svelte): the paper, ruled across, and
+	 * what the warning says.
+	 */
+	.hatch {
+		display: grid;
+		place-content: center;
+		justify-items: center;
+		gap: 8px;
+		padding: 16px;
+		text-align: center;
+		background: var(--surface-subtle);
+		background-image: repeating-linear-gradient(
+			-45deg,
+			transparent 0 10px,
+			var(--border-subtle) 10px 11px
+		);
+	}
+
+	.hatch .mono {
+		font-weight: 600;
+		color: var(--text-secondary);
+	}
+
+	.gate {
+		min-height: calc(var(--cell) * 5);
+		border: var(--edge) solid var(--border-medium);
+		border-radius: var(--radius-card);
 	}
 
 	.about {
 		display: grid;
 		gap: 4px;
 		align-content: start;
-		padding: 12px 14px 14px;
+		padding: 12px 16px 14px;
 	}
 
 	.stub {
-		padding: 14px;
+		padding: 14px 16px;
 	}
 
 	.t {
-		font-size: 1.08rem;
+		font-size: 1.14rem;
 		font-weight: 700;
 		line-height: 1.25;
 		overflow-wrap: anywhere;
+	}
+
+	/* How many photos, favourites and comments: figures, as the Feed counts likes. */
+	.tally {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 2px 12px;
+		font-size: calc(0.86rem * var(--mono-scale));
+		color: var(--text-tertiary);
+	}
+
+	.tally .n {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+	}
+
+	.about .tally {
+		margin-top: 2px;
 	}
 
 	.empty {
@@ -780,6 +946,8 @@
 
 	.post {
 		display: grid;
+		/* minmax(0, …): a long reply line ends in an ellipsis instead of widening the card. */
+		grid-template-columns: minmax(0, 1fr);
 		gap: 10px;
 		padding: 18px 20px;
 	}
@@ -805,13 +973,111 @@
 		white-space: pre-wrap;
 	}
 
-	.warn-gate {
+	/*
+	 * Under the album and each comment: what can be done with it, in the
+	 * forum's quiet buttons (src/lib/forum/ReplyTree.svelte). The favourite
+	 * is drawn as the Feed draws a like (src/lib/feed/PostActions.svelte):
+	 * what someone has done is in the room's ink, on a wash of it.
+	 */
+	.acts {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		justify-content: space-between;
-		gap: 10px 16px;
-		padding: 14px 18px;
+		gap: 4px 8px;
+	}
+
+	.post .acts:last-child {
+		margin-bottom: -4px;
+	}
+
+	.act {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 32px;
+		padding: 0 8px;
+		font-size: 0.86rem;
+		font-weight: 600;
+		color: var(--text-secondary);
+		background: none;
+		border: 0;
+		border-radius: var(--radius-control);
+		cursor: pointer;
+		transition:
+			color var(--motion-quick) var(--ease-soft),
+			background var(--motion-quick) var(--ease-soft),
+			border-color var(--motion-quick) var(--ease-soft);
+	}
+
+	/* The comments' row lines up with the words above it. */
+	.talk .acts {
+		margin-left: -8px;
+	}
+
+	@media (hover: hover) {
+		.act:hover:not(:disabled) {
+			color: var(--text-primary);
+			background: var(--bg-secondary);
+		}
+	}
+
+	.act:disabled {
+		cursor: not-allowed;
+		opacity: 0.45;
+	}
+
+	.act[aria-pressed] {
+		padding: 0 10px;
+		background: var(--bg-elevated);
+		border: var(--edge) solid var(--border-medium);
+	}
+
+	@media (hover: hover) {
+		.act[aria-pressed]:hover:not(:disabled) {
+			border-color: var(--border-strong);
+		}
+	}
+
+	.act[aria-pressed]:active:not(:disabled) {
+		background: var(--bg-secondary);
+		transform: translateY(1px);
+	}
+
+	.act .mono {
+		font-size: calc(0.82rem * var(--mono-scale));
+	}
+
+	.act .mono:empty {
+		display: none;
+	}
+
+	.act[data-on] {
+		color: color-mix(in srgb, var(--room) var(--name-mix), var(--text-primary));
+		background: color-mix(in srgb, var(--room) 9%, var(--bg-elevated));
+		border-color: color-mix(in srgb, var(--room) 45%, var(--border-medium));
+	}
+
+	@media (hover: hover) {
+		.act[data-on]:hover:not(:disabled) {
+			color: color-mix(in srgb, var(--room) var(--name-mix), var(--text-primary));
+			background: color-mix(in srgb, var(--room) 15%, var(--bg-elevated));
+			border-color: var(--room);
+		}
+	}
+
+	/* A photo named beside what is said of it: the picture, small. */
+	.thumb {
+		display: block;
+		flex: none;
+		width: 20px;
+		height: 20px;
+		overflow: hidden;
+		border-radius: 2px;
+	}
+
+	.thumb :global(.picture) {
+		width: 100%;
+		height: 100%;
 	}
 
 	.shots {
@@ -850,25 +1116,76 @@
 		margin-top: 8px;
 	}
 
-	.context {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px 8px;
-		margin: 0;
+	/* Delete, for your own comment, at the far end of its name, where the rooms put their "…". */
+	.by .by-more {
+		margin-left: auto;
 	}
 
-	.link-btn {
-		padding: 0;
+	.post[data-veiled] {
+		padding-block: 12px;
+	}
+
+	.post:focus-visible {
+		outline-offset: 3px;
+	}
+
+	/* Over a reply: whose comment it answers and how that starts, as a way up to it (as in the chat). */
+	.answers {
+		display: flex;
+		justify-self: start;
+		align-items: center;
+		gap: 6px;
+		max-width: 100%;
+		min-height: 24px;
+		margin: -4px 0 -2px -6px;
+		padding: 1px 6px;
 		font: inherit;
-		font-weight: 600;
-		color: var(--text-accent);
+		font-size: 0.82rem;
+		line-height: 1.35;
+		color: var(--text-secondary);
 		background: none;
 		border: 0;
-		cursor: pointer;
+		border-radius: var(--radius-control);
 	}
 
-	.link-btn:hover {
-		text-decoration: underline;
+	button.answers {
+		cursor: pointer;
+		transition:
+			color var(--motion-quick) var(--ease-soft),
+			background var(--motion-quick) var(--ease-soft);
+	}
+
+	@media (hover: hover) {
+		button.answers:hover {
+			color: var(--text-primary);
+			background: color-mix(in srgb, var(--room) 10%, transparent);
+		}
+
+		button.answers:hover .answers-says {
+			color: inherit;
+		}
+	}
+
+	.answers-disc {
+		display: inline-flex;
+		flex: none;
+	}
+
+	.answers-who {
+		flex: none;
+		font-weight: 600;
+	}
+
+	.answers-says {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		color: var(--text-tertiary);
+	}
+
+	.answers[data-gone] .answers-says {
+		color: var(--text-tertiary);
 	}
 
 	.form {
@@ -887,37 +1204,76 @@
 		width: 100%;
 	}
 
-	.chips {
+	form .label {
+		margin-bottom: 0;
+	}
+
+	/* Above the box: what the comment will answer, or which photo it is about, as the chat says what a line replies to. */
+	.replying {
 		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-		margin: 0;
-	}
-
-	.chip {
-		display: inline-flex;
 		align-items: center;
-		gap: 6px;
-		padding: 2px 4px 2px 10px;
-		background: var(--bg-secondary);
-		border: 1px solid var(--border-subtle);
-		border-radius: 999px;
+		gap: 8px;
+		width: 100%;
+		min-width: 0;
+		padding-left: 4px;
+		font-size: 0.86rem;
+		color: var(--text-secondary);
 	}
 
-	.chip button {
-		display: grid;
-		place-items: center;
-		width: 22px;
-		height: 22px;
+	.replying > svg {
+		flex: none;
+		color: var(--room);
+	}
+
+	.replying-what {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.replying-says {
+		margin-left: 4px;
+		color: var(--text-tertiary);
+	}
+
+	.replying-off {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		justify-content: center;
+		width: 28px;
+		min-height: 28px;
 		padding: 0;
-		color: inherit;
+		color: var(--text-secondary);
+		cursor: pointer;
 		background: none;
 		border: 0;
-		border-radius: 999px;
-		cursor: pointer;
+		border-radius: var(--radius-control);
 	}
 
-	[data-over] {
+	@media (hover: hover) {
+		.replying-off:hover {
+			color: var(--text-primary);
+			background: var(--bg-secondary);
+		}
+	}
+
+	.submit {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+	}
+
+	/* How much is left, once little is: as the status box counts it. */
+	.count {
+		font-size: calc(0.86rem * var(--mono-scale));
+		color: var(--text-tertiary);
+	}
+
+	.count[data-over] {
+		font-weight: 600;
 		color: var(--danger);
 	}
 

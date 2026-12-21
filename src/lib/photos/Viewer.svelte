@@ -79,9 +79,11 @@
 >
 	{#if photo}
 		<figure>
-			{#key photo.uri}
-				<Picture {space} {photo} fit="contain" lazy={false} />
-			{/key}
+			<div class="frame" style:--r={photo.width / photo.height}>
+				{#key photo.uri}
+					<Picture {space} {photo} fit="contain" lazy={false} />
+				{/key}
+			</div>
 			<figcaption {@attach fades}>
 				{#if many}
 					<span class="mono n">{(at.current ?? 0) + 1} of {album.photos.length}</span>
@@ -147,10 +149,10 @@
 	}
 
 	.viewer::backdrop {
-		background: rgb(0 0 0 / 0.9);
+		background: rgb(0 0 0 / 0.86);
 	}
 
-	/* The photos do not drop in: they come up out of the dark where they are. */
+	/* The photos do not drop in: they come up out of the dark where they are, and grow a little as they come. */
 	.viewer,
 	.viewer[open] {
 		translate: none;
@@ -166,9 +168,35 @@
 		padding: max(16px, var(--inset-top)) 16px 0;
 	}
 
-	figure > :global(.picture) {
+	/*
+	 * The room the photo has. The photo is as big as fits in it at its own
+	 * shape, so its rounded corners are the photo's, as the Feed's are.
+	 */
+	.frame {
+		display: grid;
+		place-items: center;
+		width: 100%;
 		height: 100%;
+		min-height: 0;
+		container-type: size;
+	}
+
+	.frame > :global(.picture) {
+		width: min(100cqw, 100cqh * var(--r));
 		border-radius: var(--radius-card);
+		scale: 0.97;
+		transition: scale var(--motion-quick) var(--ease-exit);
+	}
+
+	.viewer[open] .frame > :global(.picture) {
+		scale: 1;
+		transition: scale var(--motion-panel) var(--ease-soft);
+	}
+
+	@starting-style {
+		.viewer[open] .frame > :global(.picture) {
+			scale: 0.94;
+		}
 	}
 
 	figcaption {

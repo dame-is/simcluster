@@ -665,7 +665,7 @@ An album is written in one `com.atproto.space.applyWrites`, in the order Grain u
 
 ### What a member can do
 
-Share an album of 1 to 20 photos (Grain's guide gives 20 as its own limit, and 2,000 pixels on the longer side, which is what `images.ts` scales to), each with a description, ordered by moving a photo earlier in the tray. A content warning can be put on the album: one of Bluesky's adult-content labels (sexual, nudity, porn) and graphic media, written as the gallery's self-labels. The list blurs the cover of an album with a warning, and opening it shows the warning first, with "Show the photos".
+Share an album of 1 to 20 photos (Grain's guide gives 20 as its own limit, and 2,000 pixels on the longer side, which is what `images.ts` scales to), each with a description, ordered by moving a photo earlier in the tray. A content warning can be put on the album: one of Bluesky's adult-content labels (sexual, nudity, porn) and graphic media, written as the gallery's self-labels. An album with a warning is covered as the Feed covers labelled media. In the list its cover is a hatched panel naming the warning; opened, the same panel stands in for the photos, with a "Show" button, and none of its pictures are fetched until that is pressed.
 
 Open a photo full size, step through with the arrow keys, read its description and any camera details, and comment on that one photo from there.
 

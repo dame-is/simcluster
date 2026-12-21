@@ -12,16 +12,13 @@
 		space,
 		photo,
 		fit = 'cover',
-		lazy = true,
-		blur = false
+		lazy = true
 	}: {
 		space: PhotoSpace;
 		photo: Photo;
 		/** `cover` fills the box (a cover, a grid); `contain` shows all of it (the viewer). */
 		fit?: 'cover' | 'contain';
 		lazy?: boolean;
-		/** Blurred, behind a content warning. */
-		blur?: boolean;
 	} = $props();
 
 	let seen = $state(false);
@@ -62,19 +59,14 @@
 	});
 </script>
 
-<span
-	class="picture"
-	data-fit={fit}
-	data-blur={blur || undefined}
-	style:--ratio="{photo.width} / {photo.height}"
-	{@attach watch}
->
+<span class="picture" data-fit={fit} style:--ratio="{photo.width} / {photo.height}" {@attach watch}>
 	{#if picture?.url}
-		<img src={picture.url} alt={blur ? '' : photo.alt} width={photo.width} height={photo.height} />
+		<img src={picture.url} alt={photo.alt} width={photo.width} height={photo.height} />
 	{:else if picture?.failed}
 		<span class="small muted say">This picture couldn’t be fetched.</span>
 	{:else}
-		<span class="bone" aria-hidden="true"></span>
+		<!-- Still until it is near enough to be fetched (src/app.css, .bone[data-still]). -->
+		<span class="bone" data-shape="block" data-still={!near || undefined} aria-hidden="true"></span>
 	{/if}
 </span>
 
@@ -105,15 +97,12 @@
 		object-fit: contain;
 	}
 
-	[data-blur] img {
-		filter: blur(28px) saturate(0.6);
-		scale: 1.15;
-	}
-
 	.bone {
 		position: absolute;
 		inset: 0;
-		background: var(--bg-secondary);
+		width: 100%;
+		height: 100%;
+		border-radius: 0;
 	}
 
 	.say {
