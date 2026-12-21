@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Message, Poll, Reply, Thread } from '#lib/data/types.ts';
+import { tid } from '#lib/atproto/tid.ts';
+import { CHAT_LINES, type Message, type Poll, type Reply, type Thread } from '#lib/data/types.ts';
 import { anchorOf } from '#lib/forum/tree.ts';
 import {
 	labelOf,
@@ -109,14 +110,21 @@ describe('spotOf', () => {
 });
 
 describe('labelOf', () => {
-	const label = (path: string, from: Known = known) => labelOf(spot(path)!, from);
+	const label = (path: string, from: Known = known, settled = false) =>
+		labelOf(spot(path)!, from, settled);
 
 	it('names a room by itself, in its own ink', () => {
-		expect(label('/arcade')).toEqual({ where: null, what: 'Arcade', ink: 'var(--room-arcade)' });
+		expect(label('/arcade')).toEqual({
+			where: null,
+			what: 'Arcade',
+			ink: 'var(--room-arcade)',
+			gone: false
+		});
 		expect(label('/landmarks/museum')).toEqual({
 			where: null,
 			what: 'Museum',
-			ink: 'var(--data-1)'
+			ink: 'var(--data-1)',
+			gone: false
 		});
 		expect(label('/')).toMatchObject({ where: null, what: 'Home' });
 	});
@@ -125,7 +133,8 @@ describe('labelOf', () => {
 		expect(label(lineHref(line.id))).toEqual({
 			where: 'Chat',
 			what: 'Ada: Meet at the arcade?',
-			ink: 'var(--room-chat)'
+			ink: 'var(--room-chat)',
+			gone: false
 		});
 		expect(label(threadHref(thread.id))).toMatchObject({ where: 'Forum', what: 'Where next' });
 		expect(label(replyHref(thread.id, reply.id)).what).toBe('Ada’s reply in “Where next”');
@@ -134,12 +143,68 @@ describe('labelOf', () => {
 		expect(label('/directory/ada.example.com').what).toBe('@ada.example.com');
 	});
 
-	it('names what the rooms do not have by what kind of thing it is', () => {
+	it('names what the rooms do not have by its kind while they are still being read', () => {
+		for (const path of [
+			lineHref(line.id),
+			threadHref(thread.id),
+			replyHref(thread.id, reply.id),
+			pollHref(poll.id)
+		]) {
+			expect(label(path, nothing).gone).toBe(false);
+		}
 		expect(label(lineHref(line.id), nothing).what).toBe('A line');
 		expect(label(threadHref(thread.id), nothing).what).toBe('A thread');
 		expect(label(replyHref(thread.id, reply.id), nothing).what).toBe('A reply');
 		expect(label(pollHref(poll.id), nothing).what).toBe('A poll');
-		expect(label('/arcade/constructor').what).toBe('A game');
 		expect(label('/directory/did:plc:ada').what).toBe('An account');
+	});
+
+	it('says what is gone once the rooms have been read through', () => {
+		const gone = (path: string, from: Known = nothing) => label(path, from, true);
+		expect(gone(lineHref(line.id))).toEqual({
+			where: 'Chat',
+			what: 'Line not found',
+			ink: 'var(--room-chat)',
+			gone: true
+		});
+		expect(gone(threadHref(thread.id))).toMatchObject({ what: 'Thread not found', gone: true });
+		expect(gone(replyHref(thread.id, reply.id))).toMatchObject({
+			what: 'Reply not found',
+			gone: true
+		});
+		expect(gone(replyHref(thread.id, reply.id), { ...known, replies: [] })).toMatchObject({
+			what: 'Reply not found in “Where next”',
+			gone: true
+		});
+		expect(gone(pollHref(poll.id))).toMatchObject({ what: 'Poll not found', gone: true });
+		// What is there is not gone, and an account or a post is never known to be.
+		expect(gone(threadHref(thread.id), known).gone).toBe(false);
+		expect(gone('/directory/did:plc:ada').gone).toBe(false);
+		expect(gone('/feed?post=at://x').gone).toBe(false);
+	});
+
+	it('knows a game that is not one of the site’s at once', () => {
+		expect(label('/arcade/constructor')).toMatchObject({ what: 'Game not found', gone: true });
+	});
+
+	it('tells a line let go for its age from one deleted', () => {
+		const start = Date.UTC(2026, 11, 1);
+		// Made first: tid() never goes back in time, so a key made after the chat's would be later.
+		const before = `did:plc:bo/${tid(start - 3_600_000)}`;
+		const within = `did:plc:bo/${tid(start + 30_000)}`;
+		const full: Message[] = Array.from({ length: CHAT_LINES }, (_, i) => {
+			const at = start + i * 60_000;
+			return { id: `did:plc:ada/${tid(at)}`, by: ada, text: `Line ${i}`, at };
+		});
+		const chat = { ...nothing, messages: full };
+		expect(label(lineHref(before), chat, true).what).toBe('Line too old to show');
+		expect(label(lineHref(within), chat, true).what).toBe('Line not found');
+		// With room left in the chat, nothing has been let go: an older line was deleted.
+		const some = { ...nothing, messages: full.slice(-10) };
+		expect(label(lineHref(before), some, true).what).toBe('Line not found');
+		expect(label(lineHref(full[0].id), chat, true)).toMatchObject({
+			what: 'Ada: Line 0',
+			gone: false
+		});
 	});
 });

@@ -35,6 +35,7 @@ import * as net from '#lib/lexicons/net.ts';
 import { BOARD, INKS, NOTE_COLORS, placeNote, WIDTHS } from '#lib/board/board.ts';
 import { safeUrl } from '#lib/data/text.ts';
 import { toEmoji, type Reaction, type ReactionOn } from '#lib/talk/reactions.ts';
+import { CHAT_LINES } from '#lib/data/types.ts';
 import type {
 	Answer,
 	Author,
@@ -83,8 +84,7 @@ export { tid };
 
 /** How long after its last update a presence record still counts as someone being there. */
 export const PRESENCE_WINDOW = 4 * 60_000;
-/** A chat is the recent past: the newest lines kept. */
-export const CHAT_LINES = 400;
+export { CHAT_LINES };
 
 /** When something was written, as milliseconds; never later than now, so nobody can pin a post to the top. */
 function when(iso: string, now: number): number {

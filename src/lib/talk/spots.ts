@@ -21,7 +21,8 @@
 
 import { GAMES } from '#lib/arcade/board.ts';
 import { promptById } from '#lib/data/prompts.ts';
-import type { Db, GameId } from '#lib/data/types.ts';
+import { tidTime } from '#lib/atproto/tid.ts';
+import { CHAT_LINES, type Db, type GameId } from '#lib/data/types.ts';
 import { anchorOf } from '#lib/forum/tree.ts';
 import { snippet } from '#lib/notifications/notes.ts';
 import { ABOUT, HOME_NAME, PAGES, UNLISTED } from '#lib/place.ts';
@@ -180,49 +181,66 @@ export type Label = {
 	what: string;
 	/** The colour it is shown in: the room's ink, a landmark's, or the site's accent for the rest. */
 	ink: string;
+	/** Whether what it points at is not there to go to: deleted, taken down, older than the chat keeps, or never there. */
+	gone: boolean;
 };
 
 /**
  * How a spot is named, from what the rooms hold now. Something the rooms
- * do not have (deleted, taken down, older than the chat keeps, or not read
- * yet) is named by what kind of thing it is.
+ * do not have is named by what kind of thing it is until they have been
+ * read through (`settled`), since it may only not have been read yet. After
+ * that it is gone, and says so: a chat line older than the oldest one kept,
+ * where the chat is full, is too old to show, and anything else is not
+ * found (deleted, taken down, or never there).
  */
-export function labelOf(spot: Spot, known: Known): Label {
+export function labelOf(spot: Spot, known: Known, settled = false): Label {
 	const { room, sub, what } = spot;
 	const ink = sub ? subColor(sub) : (room?.color ?? 'var(--text-accent)');
 	const where = sub?.name ?? room?.name ?? null;
-	const named = (text: string): Label => ({ where, what: text, ink });
+	const named = (text: string): Label => ({ where, what: text, ink, gone: false });
+	/** What the rooms do not hold: its kind while they are still being read, then that it is gone. */
+	const missing = (kind: string, gone: string): Label =>
+		settled ? { where, what: gone, ink, gone: true } : named(kind);
 
 	switch (what.kind) {
 		case 'home':
-			return { where: null, what: HOME_NAME, ink };
+			return { ...named(HOME_NAME), where: null };
 		case 'page':
-			return { where: null, what: what.name, ink };
+			return { ...named(what.name), where: null };
 		case 'room':
-			return { where: null, what: where ?? HOME_NAME, ink };
+			return { ...named(where ?? HOME_NAME), where: null };
 		case 'line': {
 			const line = known.messages.find((m) => lineAnchor(m.id) === what.anchor);
-			return named(line ? `${line.by.name}: ${snippet(line.text, 80)}` : 'A line');
+			if (line) return named(`${line.by.name}: ${snippet(line.text, 80)}`);
+			return missing(
+				'A line',
+				olderThanKept(what.anchor, known) ? 'Line too old to show' : 'Line not found'
+			);
 		}
 		case 'thread': {
 			const thread = known.threads.find((t) => t.id === what.id);
-			return named(thread ? thread.title : 'A thread');
+			return thread ? named(thread.title) : missing('A thread', 'Thread not found');
 		}
 		case 'reply': {
 			const thread = known.threads.find((t) => t.id === what.thread);
 			const reply = known.replies.find((r) => anchorOf(r.id) === what.anchor);
-			if (!thread) return named('A reply');
+			if (!thread) return missing('A reply', 'Reply not found');
 			const title = `“${thread.title}”`;
-			return named(reply ? `${reply.by.name}’s reply in ${title}` : `A reply in ${title}`);
+			if (reply) return named(`${reply.by.name}’s reply in ${title}`);
+			return missing(`A reply in ${title}`, `Reply not found in ${title}`);
 		}
 		case 'poll': {
 			const poll = known.polls.find((p) => p.id === what.id);
-			return named(poll ? poll.question : 'A poll');
+			return poll ? named(poll.question) : missing('A poll', 'Poll not found');
 		}
-		case 'question':
-			return named(promptById(what.id, known.questions)?.text ?? 'A question');
+		case 'question': {
+			const question = promptById(what.id, known.questions);
+			return question ? named(question.text) : missing('A question', 'Question not found');
+		}
 		case 'game':
-			return named(Object.hasOwn(GAMES, what.game) ? GAMES[what.game as GameId].name : 'A game');
+			// The games are written into the site, so one that is not among them is never there.
+			if (Object.hasOwn(GAMES, what.game)) return named(GAMES[what.game as GameId].name);
+			return { where, what: 'Game not found', ink, gone: true };
 		case 'account':
 			return named(what.account.startsWith('did:') ? 'An account' : `@${what.account}`);
 		case 'post':
@@ -230,4 +248,17 @@ export function labelOf(spot: Spot, known: Known): Label {
 		case 'ask':
 			return named('An ask');
 	}
+}
+
+/**
+ * Whether a chat line, by its anchor, is older than the oldest line the
+ * rooms keep, in a chat that is keeping as many as it can: then it was let
+ * go for its age, not deleted. Its record key is a TID, which carries when
+ * it was made.
+ */
+function olderThanKept(anchor: string, known: Known): boolean {
+	const oldest = known.messages[0];
+	if (!oldest || known.messages.length < CHAT_LINES) return false;
+	const made = tidTime(anchor.slice(anchor.lastIndexOf('~') + 1));
+	return made !== null && made < oldest.at;
 }

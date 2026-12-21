@@ -16,10 +16,14 @@
 	 * (./landing.svelte.ts). To somewhere on the page already open, the page
 	 * moves to it. A press with a key held, or with another button, is left
 	 * to the browser, so a spot can still be opened in a new tab.
+	 *
+	 * What is no longer there (deleted, taken down, older than the chat
+	 * keeps) is drawn as an empty tile and says so. It is still a link, to
+	 * the room it was in.
 	 */
 	let { spot, href, text }: { spot: Spot; href: string; text: string } = $props();
 
-	const label = $derived(labelOf(spot, store.db));
+	const label = $derived(labelOf(spot, store.db, store.settled));
 	const said = $derived(label.where ? `${label.where}: ${label.what}` : label.what);
 
 	/**
@@ -45,7 +49,7 @@
 </script>
 
 <a
-	class="spot"
+	class={['spot', { gone: label.gone }]}
 	{href}
 	style:--spot={label.ink}
 	aria-label={said}
@@ -119,5 +123,37 @@
 		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+
+	/*
+	 * Gone: the tile is emptied, as a quoted post that has been deleted is
+	 * in the Feed (src/lib/feed/PostEmbed.svelte). A dashed edge, no tint,
+	 * quieter words and the room's colour only as the swatch's outline.
+	 */
+	.spot.gone {
+		color: var(--text-secondary);
+		font-weight: 500;
+		background: var(--surface-subtle);
+		border: 1px dashed var(--border-medium);
+	}
+
+	@media (hover: hover) {
+		.spot.gone:hover {
+			background: var(--surface-subtle);
+			border-color: var(--text-tertiary);
+		}
+	}
+
+	.spot.gone:active {
+		border-color: var(--text-tertiary);
+	}
+
+	.gone .spot-swatch {
+		background: none;
+		box-shadow: inset 0 0 0 1.5px var(--spot);
+	}
+
+	.gone .spot-where {
+		color: var(--text-secondary);
 	}
 </style>

@@ -59,6 +59,15 @@ class Store {
 		return this.shared?.status === 'opening';
 	}
 
+	/**
+	 * True once the rooms have been read through: from then on, something
+	 * they do not hold is not there (deleted, taken down, or older than the
+	 * chat keeps), where before it may only not have been read yet.
+	 */
+	get settled(): boolean {
+		return this.shared?.status === 'live';
+	}
+
 	get db(): Db {
 		return this.shared?.db ?? EMPTY;
 	}
