@@ -41,6 +41,8 @@
 import type { OAuthSession } from '@atproto/oauth-client-browser';
 import type { SettingsSpace } from '#lib/atproto/settings-space.ts';
 import { spaceFailure } from '#lib/atproto/xrpc.ts';
+import { lastLookIn } from '#lib/away/away.ts';
+import { away } from '#lib/away/away.svelte.ts';
 import { client } from '#lib/clients/client.svelte.ts';
 import { clock } from '#lib/data/clock.svelte.ts';
 import { liveAt, statusOf, statusRecord, type Status } from '#lib/data/status.ts';
@@ -149,6 +151,8 @@ class Settings {
 		tour.keepWith((record) => this.set({ tour: record }));
 		// Which rooms they watch is a choice, made on the page for the rooms (src/routes/settings/rooms).
 		watching.keepWith((roomNews) => this.set({ roomNews }));
+		// Someone coming back after a while: the account says whether they were on another device meanwhile.
+		away.askWith(() => void this.refresh());
 		if (typeof window === 'undefined') return;
 		window.addEventListener('focus', this.#wake);
 		document.addEventListener('visibilitychange', this.#wake);
@@ -218,6 +222,7 @@ class Settings {
 		tour.use(session?.did ?? null);
 		watching.use(session?.did ?? null);
 		this.mutes = 'hide';
+		away.use(session?.did ?? null, Math.max(0, ...Object.values(looked.rooms)));
 		if (!session) {
 			this.presence = 'shown';
 			this.presenceUntil = null;
@@ -287,6 +292,8 @@ class Settings {
 			const raw = await remote.read();
 			if (remote !== this.#remote) return;
 			this.#readAt = Date.now();
+			// The last time they looked in a room, on whichever device, as the account has it (src/lib/away).
+			away.heard(lastLookIn(prefsOf(raw).roomsLooked));
 			// A save that finished while this was being read is newer than what was read.
 			if (writes === this.#writes) {
 				const theirs = prefsOf(raw);
@@ -332,6 +339,8 @@ class Settings {
 		if (!theirs.palette && theme.picked) out.palette = theme.picked;
 		if (!theirs.blueskyClient && client.picked) out.blueskyClient = client.picked;
 		if (!theirs.roomNews && watching.whose && watching.chosen) out.roomNews = watching.chosen;
+		if (!theirs.awaySummary && away.pickedWay) out.awaySummary = away.pickedWay;
+		if (!theirs.awayAfter && away.pickedAfter) out.awayAfter = away.pickedAfter;
 		// Read further in this browser than the account says: the account catches up.
 		const theirSeen = theirs.notificationsSeen ? Date.parse(theirs.notificationsSeen) : 0;
 		if (seen.at > theirSeen) out.notificationsSeen = new Date(seen.at).toISOString();
@@ -353,6 +362,9 @@ class Settings {
 		if (prefs.notificationsSeen) seen.advance(Date.parse(prefs.notificationsSeen));
 		if (prefs.status !== undefined) this.status = prefs.status ? statusOf(prefs.status) : null;
 		if (prefs.roomsLooked) looked.take(prefs.roomsLooked);
+		if (prefs.awaySummary && prefs.awaySummary !== away.pickedWay)
+			away.chooseWay(prefs.awaySummary);
+		if (prefs.awayAfter && prefs.awayAfter !== away.pickedAfter) away.chooseAfter(prefs.awayAfter);
 		if (prefs.tour) tour.take(prefs.tour);
 		if (prefs.roomNews) watching.take(prefs.roomNews);
 		if (prefs.mutes) this.mutes = prefs.mutes;

@@ -21,7 +21,8 @@
 		contact:
 			'M3 2.5h10v11H3zM8 8.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM5 12c.4-1.4 1.5-2.2 3-2.2s2.6.8 3 2.2',
 		react:
-			'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM5.5 9.3c.6.9 1.5 1.4 2.5 1.4s1.9-.5 2.5-1.4M6 6.5v.5M10 6.5v.5'
+			'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM5.5 9.3c.6.9 1.5 1.4 2.5 1.4s1.9-.5 2.5-1.4M6 6.5v.5M10 6.5v.5',
+		away: 'M2.6 8.8A5.5 5.5 0 1 0 4.1 4.1M2.25 2.25v2.6h2.6M8 5v3.25l2.25 1.4'
 	};
 
 	/** Which mark a kind wears. */
@@ -54,12 +55,14 @@
 		'starterpack-joined': 'pack',
 		verified: 'verified',
 		unverified: 'unverified',
-		'contact-match': 'contact'
+		'contact-match': 'contact',
+		away: 'away'
 	};
 </script>
 
 <script lang="ts">
 	import { faceFor } from '#lib/atproto/faces.svelte.ts';
+	import { away } from '#lib/away/away.svelte.ts';
 	import { client } from '#lib/clients/client.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { timeAgo } from '#lib/data/text.ts';
@@ -73,7 +76,9 @@
 	 * at) are tinted and dotted. An announcement is drawn whole, as a note
 	 * pinned up, rather than as a line. One from Bluesky says whether it is
 	 * from the cluster: if so it wears the Feed's ink and a simcluster tag,
-	 * and if not it is drawn quieter, with no ink.
+	 * and if not it is drawn quieter, with no ink. What happened while the
+	 * member was away goes nowhere: pressing it opens the summary of it
+	 * (src/lib/away).
 	 */
 	let {
 		note,
@@ -97,13 +102,17 @@
 	const external = $derived(!!href && /^https?:\/\//.test(href));
 	/** From Bluesky, and from someone outside the cluster. */
 	const elsewhere = $derived(note.source === 'bluesky' && !note.cluster);
+	/** The time away: a button that opens its summary, wherever the list is. */
+	const opens = $derived(note.source === 'away');
 	const room = $derived(note.room && roomById(note.room));
 	const where = $derived(
 		note.source === 'bluesky'
 			? 'Bluesky'
 			: note.source === 'announcement'
 				? 'Announcement'
-				: room?.name
+				: note.source === 'away'
+					? 'Welcome back'
+					: room?.name
 	);
 	const names = $derived(
 		whoLine(
@@ -149,16 +158,24 @@
 	</article>
 {:else}
 	<svelte:element
-		this={href ? 'a' : 'div'}
+		this={href ? 'a' : opens ? 'button' : 'div'}
 		class="note"
 		data-fresh={fresh || undefined}
 		data-elsewhere={elsewhere || undefined}
 		style:--room={room?.color}
 		{href}
+		type={opens ? 'button' : undefined}
 		target={external ? '_blank' : undefined}
 		rel={external ? 'noopener' : undefined}
-		onclick={href ? onpick : undefined}
-		role={href ? undefined : 'group'}
+		onclick={href
+			? onpick
+			: opens
+				? () => {
+						onpick?.();
+						away.show();
+					}
+				: undefined}
+		role={href || opens ? undefined : 'group'}
 	>
 		<span class="faces" data-many={faces.length > 1 || undefined} aria-hidden="true">
 			{#if faces.length}
@@ -230,8 +247,19 @@
 		transition: background var(--motion-quick) var(--ease-soft);
 	}
 
-	a.note:hover {
+	a.note:hover,
+	button.note:hover {
 		background: var(--bg-secondary);
+	}
+
+	/* The time away opens its summary where the list is, so it is a button, drawn as the rest. */
+	button.note {
+		width: 100%;
+		margin: 0;
+		font: inherit;
+		text-align: left;
+		background: none;
+		cursor: pointer;
 	}
 
 	.note[data-fresh] {
@@ -239,7 +267,8 @@
 		border-color: var(--accent-soft-border);
 	}
 
-	a.note[data-fresh]:hover {
+	a.note[data-fresh]:hover,
+	button.note[data-fresh]:hover {
 		background: color-mix(in srgb, var(--accent-soft) 70%, var(--bg-secondary));
 	}
 

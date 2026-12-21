@@ -3,6 +3,8 @@
 	import { access } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { nameOf } from '#lib/atproto/names.svelte.ts';
+	import { AWAY_AFTERS, AWAY_WAYS } from '#lib/away/choice.ts';
+	import { away } from '#lib/away/away.svelte.ts';
 	import { hidden } from '#lib/blocks/hidden.svelte.ts';
 	import { client } from '#lib/clients/client.svelte.ts';
 	import ClientChooser from '#lib/clients/ClientChooser.svelte';
@@ -39,15 +41,16 @@
 	 * Bluesky are hidden from them, notifications on this device, the minimap
 	 * in the corner, which rooms say when there is something new in them (on
 	 * a page of their own, src/routes/settings/rooms), whether the tour is
-	 * out, how the site looks, whether a phone's dock is folded into the
-	 * mark, where Bluesky links open, and the keyboard shortcuts (on a page
-	 * of their own too, src/routes/settings/shortcuts). How to put the site
-	 * on a phone's home screen, which a suggestion over the page offers once
-	 * (src/lib/install), is kept here for whenever it is wanted after that.
-	 * And where all of that is kept: in this browser, and, once they sign in,
-	 * in a private space in their own account, so that every device they sign
-	 * in on shares it (src/lib/settings). The minimap, the dock and the
-	 * shortcuts are the exceptions, and stay in the browser
+	 * out, how and when what happened while they were away is offered
+	 * (src/lib/away), how the site looks, whether a phone's dock is folded
+	 * into the mark, where Bluesky links open, and the keyboard shortcuts (on
+	 * a page of their own too, src/routes/settings/shortcuts). How to put the
+	 * site on a phone's home screen, which a suggestion over the page offers
+	 * once (src/lib/install), is kept here for whenever it is wanted after
+	 * that. And where all of that is kept: in this browser, and, once they
+	 * sign in, in a private space in their own account, so that every device
+	 * they sign in on shares it (src/lib/settings). The minimap, the dock and
+	 * the shortcuts are the exceptions, and stay in the browser
 	 * (src/lib/floor/corner.svelte.ts, src/lib/ui/dockfold.svelte.ts,
 	 * src/lib/keys). So are notifications, which belong to each device
 	 * (src/lib/push).
@@ -468,6 +471,68 @@
 				every device you sign in on agrees.
 			</p>
 		</section>
+
+		<section class="card" aria-labelledby="away-title">
+			<h2 id="away-title">When you come back</h2>
+			<p>
+				Back after a while away, the site can tell you what happened in the rooms while you were
+				gone: where things were added and how much, when, who took part, and what’s for you.
+			</p>
+			<div class="away-choice">
+				<p class="small muted" id="away-way">Show it as</p>
+				<div class="modes switch" role="group" aria-labelledby="away-way" {@attach thumb}>
+					{#each AWAY_WAYS as way (way.id)}
+						<button
+							class="btn"
+							data-size="small"
+							type="button"
+							aria-pressed={away.way === way.id}
+							onclick={() => settings.set({ awaySummary: way.id })}
+						>
+							{way.name}
+						</button>
+					{/each}
+				</div>
+			</div>
+			{#if away.way !== 'off'}
+				<div class="away-choice">
+					<p class="small muted" id="away-after">Once I’ve been away for</p>
+					<div
+						class="modes switch"
+						data-two
+						role="group"
+						aria-labelledby="away-after"
+						{@attach thumb}
+					>
+						{#each AWAY_AFTERS as after (after.id)}
+							<button
+								class="btn"
+								data-size="small"
+								type="button"
+								aria-pressed={away.after === after.id}
+								onclick={() => settings.set({ awayAfter: after.id })}
+							>
+								{after.name}
+							</button>
+						{/each}
+					</div>
+				</div>
+				<p class="small muted">
+					{away.way === 'card'
+						? 'A card comes up at the top of the window, with a way to see it or put it away.'
+						: 'It comes as one of your notifications instead, and the bell counts it.'}
+					Either way, the summary stays in the overview for 12 hours after you come back, under “What
+					happened while you were away”. It counts from the last time you were on the site in this browser,
+					or looked in a room on any device, whichever was later.
+				</p>
+			{:else}
+				<p class="small muted">
+					Nothing is shown when you come back, and it isn’t in the overview either. This browser
+					still notes when you were last here, and keeps that to itself, so turning it back on works
+					straight away.
+				</p>
+			{/if}
+		</section>
 	{/if}
 
 	<section class="card" aria-labelledby="look-title">
@@ -779,6 +844,12 @@
 		grid-template-columns: repeat(3, 1fr);
 		gap: 4px;
 		max-width: 360px;
+	}
+
+	/* A choice with its question over it. */
+	.away-choice {
+		display: grid;
+		gap: 6px;
 	}
 
 	.modes[data-two] {
