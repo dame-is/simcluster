@@ -5,7 +5,8 @@
  * wanted: may this sign-in make, edit and delete Bluesky posts? Like and
  * repost from the Feed? Follow and block? May it publish the person's Aturi
  * declaration? May it post an announcement, and read their Bluesky
- * notifications? May it opt them out of Crossings, and back in?
+ * notifications? May it opt them out of Crossings, and back in? May it file
+ * an issue on the site's repository on Tangled?
  * Pure, so it can be tested.
  */
 
@@ -18,7 +19,9 @@ import {
 	DECLARATION,
 	GRAPH,
 	NOTIFY_METHOD,
-	OPTOUT
+	OPTOUT,
+	TANGLED_ATTESTATION,
+	TANGLED_WRITE
 } from './config.ts';
 
 const POST = 'app.bsky.feed.post';
@@ -112,6 +115,14 @@ export const grantsNotifying = (granted: string | null | undefined) =>
 /** Whether a sign-in may opt the person out of Crossings and back in: make the record, and delete it. */
 export const grantsOptingOut = (granted: string | null | undefined) =>
 	grants(granted, 'create', OPTOUT) && grants(granted, 'delete', OPTOUT);
+
+/**
+ * Whether a sign-in may file an issue on a repository on Tangled, whose DID
+ * is `repo`: get a token from the person's server for making a record
+ * there, and write the note in their own account that the issue is theirs.
+ */
+export const grantsFiling = (granted: string | null | undefined, repo = '*') =>
+	grantsRpc(granted, TANGLED_WRITE, repo) && grants(granted, 'create', TANGLED_ATTESTATION);
 
 /**
  * Whether a sign-in may like and repost from the Feed: make and delete

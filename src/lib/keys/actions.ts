@@ -73,6 +73,7 @@ const GO_KEYS: Record<string, string> = {
 	directory: 'D',
 	whiteboard: 'W',
 	rainshare: 'R',
+	forge: 'O',
 	landmarks: 'K',
 	notifications: 'N',
 	settings: 'S'
