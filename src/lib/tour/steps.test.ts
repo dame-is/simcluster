@@ -4,6 +4,7 @@ import { ROOMS } from '#lib/rooms.ts';
 import {
 	DATE_AHEAD,
 	doneIn,
+	goesNow,
 	isOut,
 	joinTours,
 	nextOf,
@@ -229,6 +230,19 @@ describe('what is kept', () => {
 		expect(tourAhead({ rooms: [], tasks: [], putAway: iso(NOW) }, theirs)).toBe(true);
 		expect(tourAhead(NO_TOUR, undefined)).toBe(false);
 		expect(tourAhead({ rooms: ['chat'], tasks: [] }, undefined)).toBe(true);
+	});
+
+	it('puts itself away once it is all done, unless it was finished and brought back', () => {
+		const back = { rooms: [], tasks: [], putAway: iso(NOW), broughtBack: iso(NOW + 1) };
+		expect(goesNow(NO_TOUR, false, true)).toBe(false);
+		expect(goesNow(NO_TOUR, true, true)).toBe(true);
+		// Finished before the page opened, and never brought back.
+		expect(goesNow(NO_TOUR, true, false)).toBe(true);
+		expect(goesNow(back, true, false)).toBe(false);
+		// Put away and brought back part of the way round, and finished now.
+		expect(goesNow(back, true, true)).toBe(true);
+		// Away already.
+		expect(goesNow({ rooms: [], tasks: [], putAway: iso(NOW) }, true, true)).toBe(false);
 	});
 
 	it('is out until put away, and again once brought back after that', () => {
