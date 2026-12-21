@@ -74,6 +74,16 @@ type Main = {
 	 * Whether the accounts this person mutes on Bluesky are hidden from them in the group's rooms: what those accounts write there stands behind a stub they can open, and where they are isn't shown. Missing: hidden. Blocks are not a choice here: the site always hides an account the person blocks, or that blocks them.
 	 */
 	mutes?: 'hide' | 'show' | l.UnknownString;
+
+	/**
+	 * How the site offers a summary of what happened in the rooms while this person was away: as a card at the top of the window, as one of their notifications, or not at all (off also takes it out of the overview). Missing: the site's default, a card.
+	 */
+	awaySummary?: 'card' | 'notification' | 'off' | l.UnknownString;
+
+	/**
+	 * After how long away the summary is offered: 8 hours or a day. Missing: the site's default, 8 hours.
+	 */
+	awayAfter?: '8h' | '24h' | l.UnknownString;
 	updatedAt: l.DatetimeString;
 };
 
@@ -122,6 +132,14 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 		tour: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<Tour>((() => tour) as any)),
 		mutes: /*#__PURE__*/ l.optional(
 			/*#__PURE__*/ l.string<{ maxLength: 32; knownValues: ['hide', 'show'] }>({ maxLength: 32 })
+		),
+		awaySummary: /*#__PURE__*/ l.optional(
+			/*#__PURE__*/ l.string<{ maxLength: 32; knownValues: ['card', 'notification', 'off'] }>({
+				maxLength: 32
+			})
+		),
+		awayAfter: /*#__PURE__*/ l.optional(
+			/*#__PURE__*/ l.string<{ maxLength: 32; knownValues: ['8h', '24h'] }>({ maxLength: 32 })
 		),
 		updatedAt: /*#__PURE__*/ l.string({ format: 'datetime' })
 	})

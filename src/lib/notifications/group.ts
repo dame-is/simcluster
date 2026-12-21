@@ -76,8 +76,8 @@ export const replyHref = (thread: string, reply: string) =>
 export const pollHref = (id: string) => `/polls?poll=${encodeURIComponent(id)}`;
 const questionHref = (id: string) => `/icebreakers?q=${encodeURIComponent(id)}`;
 
-/** What a closed poll came to, in a line. */
-function outcome(poll: Poll): string {
+/** What a closed poll came to, in a line (src/lib/away says it too). */
+export function outcome(poll: Poll): string {
 	if (!poll.votes.length) return 'Nobody voted.';
 	const { leaders, shares } = standing(poll);
 	const votes = `${poll.votes.length} ${poll.votes.length === 1 ? 'vote' : 'votes'}`;
