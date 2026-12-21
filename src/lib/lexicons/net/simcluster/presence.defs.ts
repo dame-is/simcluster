@@ -27,6 +27,7 @@ type Main = {
 		| 'directory'
 		| 'whiteboard'
 		| 'rainshare'
+		| 'forge'
 		| 'landmarks'
 		| l.UnknownString;
 
@@ -60,6 +61,7 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 				'directory',
 				'whiteboard',
 				'rainshare',
+				'forge',
 				'landmarks'
 			];
 		}>({ maxLength: 64 }),
