@@ -26,7 +26,7 @@ import { tidTime } from '#lib/atproto/tid.ts';
 import { CHAT_LINES, type Db, type GameId } from '#lib/data/types.ts';
 import { anchorOf } from '#lib/forum/tree.ts';
 import { snippet } from '#lib/notifications/notes.ts';
-import { ABOUT, HOME_NAME, PAGES, UNLISTED } from '#lib/place.ts';
+import { ABOUT, HOME_NAME, PAGES, SETTINGS, UNLISTED } from '#lib/place.ts';
 import { roomById, subColor, subroomForPath, type Room, type Subroom } from '#lib/rooms.ts';
 import { channelHref, channelInSearch, linesIn, MAIN, roomOf, type ChannelId } from './channels.ts';
 
@@ -144,7 +144,7 @@ export function spotOf(href: string, homes: readonly string[]): Spot | null {
 
 	const room = roomById(parts[0]);
 	if (!room) {
-		const page = [ABOUT, ...PAGES, ...UNLISTED].find((p) => p.path === `/${parts[0]}`);
+		const page = [ABOUT, SETTINGS, ...PAGES, ...UNLISTED].find((p) => p.path === `/${parts[0]}`);
 		return page && parts.length === 1
 			? { room: null, what: { kind: 'page', name: page.name }, path }
 			: null;

@@ -859,7 +859,7 @@ As of December 2026 the lexicon is only on the `testing` branch of [atpota-to/at
 
 ## Settings
 
-`/settings` is a page of its own. It is in the list of places, and linked from the appearance popover ("All settings") and from the account menu. It has these parts:
+`/settings` is a page of its own. It is third in the list of places and in the overview, after Home and About, and linked from the appearance popover ("All settings") and from the account menu. It has these parts:
 
 - **Your status**, for members: an emoji and up to 60 characters, for a while or until cleared ([above](#statuses)).
 - **Who sees where you are**, for members: shown, or hidden for an hour, a day, a week or always ([above](#hiding-where-you-are)). It can't be changed until the tab knows the current choice. Someone who isn't a member is told what it will do once they are.

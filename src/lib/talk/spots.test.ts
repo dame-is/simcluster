@@ -104,6 +104,8 @@ describe('spotOf', () => {
 		expect(spot('/arcade')).toMatchObject({ room: { id: 'arcade' }, what: { kind: 'room' } });
 		expect(spot('/')).toMatchObject({ room: null, what: { kind: 'home' }, path: '/' });
 		expect(spot('/about')).toMatchObject({ room: null, what: { kind: 'page', name: 'About' } });
+		expect(spot('/settings')?.what).toEqual({ kind: 'page', name: 'Settings' });
+		expect(spot('/notifications')?.what).toEqual({ kind: 'page', name: 'Notifications' });
 		expect(spot('/group')?.what).toEqual({ kind: 'page', name: 'The group' });
 	});
 
