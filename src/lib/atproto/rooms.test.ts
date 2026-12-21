@@ -269,6 +269,25 @@ describe('SharedRooms', () => {
 		rooms.close();
 	});
 
+	it('replies to a line, and hands a refused reply back with the line it answered', async () => {
+		const rooms = await open();
+		const first = rooms.say('tea or coffee?');
+		rooms.say('tea', 'chat', first);
+		expect(rooms.db.messages.map((m) => [m.text, m.parent])).toEqual([
+			['tea or coffee?', undefined],
+			['tea', first]
+		]);
+		fake.state.refuseWrites = true;
+		rooms.say('coffee, actually', 'chat', first);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(rooms.refused).toMatchObject({
+			text: 'coffee, actually',
+			channel: 'chat',
+			parent: first
+		});
+		rooms.close();
+	});
+
 	it('upvotes, and takes the upvote back', async () => {
 		seed(ADA, make.experiment('Toy', '', 'https://example.com/', Date.now() - 1000));
 		const rooms = await open();

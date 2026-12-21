@@ -10,7 +10,8 @@
  * closing; upvotes on your Lab projects; answers to your icebreaker
  * questions, and your question coming up; replies to your icebreaker
  * answers, and later ones under an answer you replied to; someone beating
- * your best in the arcade; your handle in a room's channel of chat, in a
+ * your best in the arcade; replies to your lines of chat; your handle in a
+ * room's channel of chat, in a
  * thread or a reply in the forum, or in a reply to an answer, and being
  * called to a channel (`@@`, src/lib/talk/summons.ts); reactions to your
  * lines of chat, to your threads and replies, and to your answers and
@@ -407,21 +408,36 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 	}
 
 	// ── The rooms' channels of chat ──
+	// A line's id starts with its writer's DID, so a reply to a line of yours is known even when that
+	// line is older than the chat keeps.
+	const yours = me ? `${me}/` : null;
 	for (const message of db.messages) {
-		if (message.by.id === me || message.veil || !mentions(message.text, handle)) continue;
-		const called = calls(message.text, handle);
+		if (message.by.id === me || message.veil) continue;
 		const where = channelName(message.channel);
-		add({
-			key: `mention ${message.id}`,
-			kind: called ? 'summon' : 'mention',
+		const base = {
 			at: message.at,
 			by: message.by,
-			verb: called ? `called you to ${where}` : `mentioned you in ${where}`,
 			quote: snippet(message.text),
 			href: lineHref(message.id, message.channel),
 			room: message.channel,
 			personal: true
-		});
+		};
+		if (mentions(message.text, handle)) {
+			const called = calls(message.text, handle);
+			add({
+				...base,
+				key: `mention ${message.id}`,
+				kind: called ? 'summon' : 'mention',
+				verb: called ? `called you to ${where}` : `mentioned you in ${where}`
+			});
+		} else if (yours && message.parent?.startsWith(yours)) {
+			add({
+				...base,
+				key: `reply-to-you ${message.parent}`,
+				kind: 'reply-to-you',
+				verb: `replied to you in ${where}`
+			});
+		}
 	}
 
 	// ── Reactions to what you wrote, one notification an emoji ──

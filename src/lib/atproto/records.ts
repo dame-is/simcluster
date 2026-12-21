@@ -23,7 +23,10 @@
  * A line of chat is in the channel of the room it names, or in the chat
  * room's own when it names none (src/lib/talk/channels.ts). Each channel
  * keeps its newest CHAT_LINES, and a line naming a room this site does not
- * have is left out.
+ * have is left out. A line can reply to another line (`parent`). One that
+ * names a line in another channel, itself, or anything but a line of chat
+ * replies to nothing. One whose parent is gone keeps naming it, so the chat
+ * can say the line it answered is not there.
  *
  * A `vote` with an emoji is a reaction, not an upvote: it counts on the
  * chat line, thread, reply or icebreaker answer it names
@@ -302,12 +305,16 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 				// A line for a channel this site has no room for is not shown somewhere else instead.
 				const channel = channelOf(valid.value.channel);
 				if (!channel) break;
+				// A reply names a line of chat; anything else it names, it replies to nothing.
+				const to = valid.value.parent ? parseUri(valid.value.parent) : null;
+				const parent = to?.collection === COLLECTIONS.message ? idOf(to.repo, to.rkey) : undefined;
 				messages.push({
 					id,
 					by: by(repo),
 					text: valid.value.text,
 					at: when(valid.value.createdAt, now),
-					channel
+					channel,
+					...(parent && parent !== id ? { parent } : {})
 				});
 				break;
 			}
@@ -542,6 +549,13 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 	drawings.sort(order);
 	notes.sort((a, b) => a.moved - b.moved || order(a, b));
 
+	// A reply to a line in another channel replies to nothing: the line is shown, without what it answered.
+	const channelOfLine = new Map(messages.map((m) => [m.id, m.channel]));
+	for (const line of messages) {
+		const there = line.parent && channelOfLine.get(line.parent);
+		if (there && there !== line.channel) delete line.parent;
+	}
+
 	// Reactions, once a member an emoji, on chat lines still kept, and on threads, replies and
 	// answers still here.
 	const chat = newestIn(messages, CHAT_LINES);
@@ -706,14 +720,27 @@ function fit(collection: string, rkey: string, record: Write['record']): Write |
 
 /** Records for what a person does in the rooms. Text is expected cleaned already (src/lib/data/text.ts). */
 export const make = {
-	/** A line of chat in a room's channel. The chat room's own channel is named by naming none. */
-	message: (text: string, now = Date.now(), channel: ChannelId = MAIN) =>
-		fit(COLLECTIONS.message, tid(now), {
+	/**
+	 * A line of chat in a room's channel. The chat room's own channel is
+	 * named by naming none. With `parent`, the id of a line (`repo/rkey`),
+	 * it is a reply to that line.
+	 */
+	message: (
+		text: string,
+		now = Date.now(),
+		channel: ChannelId = MAIN,
+		parent: string | null = null
+	) => {
+		const above = parent === null ? null : uriOfId(COLLECTIONS.message, parent);
+		if (parent !== null && !above) return null;
+		return fit(COLLECTIONS.message, tid(now), {
 			$type: COLLECTIONS.message,
 			text,
 			...(channel === MAIN ? {} : { channel }),
+			...(above ? { parent: above } : {}),
 			createdAt: stamp(now)
-		}),
+		});
+	},
 
 	thread: (title: string, body: string, now = Date.now()) =>
 		fit(COLLECTIONS.thread, tid(now), {

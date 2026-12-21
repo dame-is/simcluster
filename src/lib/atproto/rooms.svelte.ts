@@ -43,6 +43,7 @@ import { missingScope, notAllowed, refusalOf as codeOf } from './xrpc.ts';
 import {
 	ballotKeys,
 	check,
+	idOf,
 	keyOf,
 	labelsOf,
 	make,
@@ -138,8 +139,16 @@ export class SharedRooms {
 	#unsaved = new Map<string, number>();
 	/** Counts every send that starts or settles, so whatever shows a thing as on its way looks again. */
 	#settled = $state(0);
-	/** A line of chat this member's server refused, with its words and its channel, until that channel's box takes it back. */
-	refused = $state.raw<{ id: string; text: string; channel: ChannelId } | null>(null);
+	/**
+	 * A line of chat this member's server refused, with its words, its
+	 * channel and the line it replied to, until that channel's box takes it back.
+	 */
+	refused = $state.raw<{
+		id: string;
+		text: string;
+		channel: ChannelId;
+		parent: string | null;
+	} | null>(null);
 	#cursor: string | undefined;
 	/** Repos whose last pull failed (their server was down, say), to try again next time. */
 	#retry = new Set<string>();
@@ -541,10 +550,20 @@ export class SharedRooms {
 			else this.#recs.delete(key);
 			this.#version++;
 			if (!quiet) this.error = this.#sayWhy(e);
-			// The words of a line of chat are not lost with it.
-			const { text, channel } = write.record as { text?: unknown; channel?: unknown };
+			// The words of a line of chat are not lost with it, nor the line it replied to.
+			const { text, channel, parent } = write.record as {
+				text?: unknown;
+				channel?: unknown;
+				parent?: unknown;
+			};
 			if (write.collection === COLLECTIONS.message && typeof text === 'string') {
-				this.refused = { id, text, channel: channelOf(channel) ?? MAIN };
+				const to = typeof parent === 'string' ? parseUri(parent) : null;
+				this.refused = {
+					id,
+					text,
+					channel: channelOf(channel) ?? MAIN,
+					parent: to ? idOf(to.repo, to.rkey) : null
+				};
 			}
 			return false;
 		} finally {
@@ -612,9 +631,9 @@ export class SharedRooms {
 		return `${this.did}/${write.rkey}`;
 	}
 
-	/** A line of chat, in a room's channel. */
-	say(text: string, channel: ChannelId = MAIN) {
-		return this.#fire(make.message(text, Date.now(), channel));
+	/** A line of chat, in a room's channel: a reply to the line with id `parent`, if one is named. */
+	say(text: string, channel: ChannelId = MAIN, parent: string | null = null) {
+		return this.#fire(make.message(text, Date.now(), channel, parent));
 	}
 
 	startThread(title: string, body: string) {

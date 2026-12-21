@@ -34,6 +34,11 @@ type Main = {
 		| 'forge'
 		| 'landmarks'
 		| l.UnknownString;
+
+	/**
+	 * The line this one replies to, as a space record URI (net.simcluster.message), in the same channel. Left out, it replies to nothing.
+	 */
+	parent?: l.AtUriString;
 	createdAt: l.DatetimeString;
 };
 
@@ -66,6 +71,7 @@ const main = /*#__PURE__*/ l.record<'tid', Main>(
 				];
 			}>({ maxLength: 64 })
 		),
+		parent: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'at-uri' })),
 		createdAt: /*#__PURE__*/ l.string({ format: 'datetime' })
 	})
 );
