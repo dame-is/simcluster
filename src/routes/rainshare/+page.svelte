@@ -34,7 +34,6 @@
 	import { rainshare } from '#lib/rainshare/rainshare.svelte.ts';
 	import { REPO_URL } from '#lib/site.ts';
 	import { roomById } from '#lib/rooms.ts';
-	import { tour } from '#lib/tour/tour.svelte.ts';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Compose, { bones as composeBones } from '#lib/ui/Compose.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
@@ -112,21 +111,6 @@
 	});
 
 	const asked = (id: string) => goto(linkTo(id));
-
-	// A suggestion for the site from this member ticks off the tour's last thing
-	// to try (src/lib/tour/), as an issue filed from the Forge does: without a
-	// word if it was on the board when it opened.
-	let boardRead = false;
-	$effect(() => {
-		const did = viewer;
-		const mine = asks.some((ask) => ask.mine && isForSite(ask.value.subject));
-		if (!did || status !== 'live') return;
-		untrack(() => {
-			const quietly = !boardRead;
-			boardRead = true;
-			if (mine) tour.done('suggest', did, quietly);
-		});
-	});
 
 	/** Why the last write didn't save, taken from the board so it shows beside what was pressed. */
 	function whyNot(): string {
