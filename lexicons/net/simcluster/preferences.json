@@ -66,6 +66,12 @@
 						"ref": "#tour",
 						"description": "How far this person has got with the site's tour: the rooms they have gone into and the things they have tried. It only grows."
 					},
+					"awaySummary": {
+						"type": "string",
+						"maxLength": 32,
+						"knownValues": ["8h", "24h", "off"],
+						"description": "When the site offers, by itself, a summary of what happened in the rooms while this person was away: after 8 hours away, after a day, or never. Missing: the site's default, after 8 hours. Never still leaves the summary to be opened from the overview."
+					},
 					"updatedAt": {
 						"type": "string",
 						"format": "datetime"

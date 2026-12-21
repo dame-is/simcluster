@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { access, locked, whoGetsIn } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
+	import { away } from '#lib/away/away.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { composer } from '#lib/bluesky/composer.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
@@ -92,7 +93,7 @@
 		jump?: Stop;
 		/** Whether it is where going back goes. */
 		first?: boolean;
-		glyph?: 'post' | 'door' | 'shade' | 'palette' | 'map' | 'keys' | 'report' | 'out';
+		glyph?: 'post' | 'door' | 'shade' | 'palette' | 'map' | 'keys' | 'report' | 'out' | 'away';
 	};
 
 	/** How many people the list shows before anything is typed. */
@@ -226,6 +227,17 @@
 
 	const things = $derived.by((): Item[] => {
 		const list: Item[] = [];
+		// Back after a while away: what happened meanwhile, whether or not the card offered it (src/lib/away).
+		if (now.kind === 'member' && away.at(clock.now)) {
+			list.push({
+				id: 'away',
+				kind: 'do',
+				label: 'What happened while you were away',
+				words: 'since you were gone last here missed catch up summary recap back welcome news',
+				glyph: 'away',
+				run: () => away.show()
+			});
+		}
 		if (account.status === 'in') {
 			list.push({
 				id: 'post',
@@ -531,6 +543,16 @@
 						fill="none"
 						stroke="currentColor"
 						stroke-width="1.5"
+					/>
+				{:else if item.glyph === 'away'}
+					<!-- A clock, with the way round it going back. -->
+					<path
+						d="M2.6 8.8A5.5 5.5 0 1 0 4.1 4.1M2.25 2.25v2.6h2.6M8 5v3.25l2.25 1.4"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.5"
+						stroke-linecap="round"
+						stroke-linejoin="round"
 					/>
 				{:else if item.glyph === 'map'}
 					<!-- A corner of the screen with the floor in it, and someone on the floor. -->

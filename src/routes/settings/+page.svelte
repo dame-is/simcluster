@@ -2,6 +2,8 @@
 	import { resolve } from '$app/paths';
 	import { access } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
+	import { AWAY_CHOICES } from '#lib/away/choice.ts';
+	import { away } from '#lib/away/away.svelte.ts';
 	import { client } from '#lib/clients/client.svelte.ts';
 	import ClientChooser from '#lib/clients/ClientChooser.svelte';
 	import { isClient } from '#lib/clients/clients.ts';
@@ -25,7 +27,8 @@
 	/**
 	 * Everything a person can choose on the site, in one place: their status,
 	 * whether other members see where they are, the minimap in the corner,
-	 * whether the tour is out, how the site looks, where Bluesky links open,
+	 * whether the tour is out, when what happened while they were away is
+	 * offered (src/lib/away), how the site looks, where Bluesky links open,
 	 * and the keyboard shortcuts (on a page of their own,
 	 * src/routes/settings/shortcuts). And where all of that is kept: in
 	 * this browser, and, once they sign in, in a private space in their own
@@ -196,6 +199,33 @@
 			<p class="small muted">
 				How far you’ve got, and whether it’s out, are kept in your account with these settings, so
 				every device you sign in on agrees.
+			</p>
+		</section>
+
+		<section class="card" aria-labelledby="away-title">
+			<h2 id="away-title">When you come back</h2>
+			<p>
+				Back after a while away, a card at the top of the window says how long you were gone and how
+				much was added, and opens a summary: what’s for you, a line on each room with the threads,
+				polls and scores worth knowing about, and who took part. Choose when it comes up by itself.
+			</p>
+			<div class="modes switch" role="group" aria-label="When you come back" {@attach thumb}>
+				{#each AWAY_CHOICES as choice (choice.id)}
+					<button
+						class="btn"
+						data-size="small"
+						type="button"
+						aria-pressed={away.choice === choice.id}
+						onclick={() => settings.set({ awaySummary: choice.id })}
+					>
+						{choice.name}
+					</button>
+				{/each}
+			</div>
+			<p class="small muted">
+				Whichever you choose, the summary stays in the overview for a few hours after you come back,
+				under “What happened while you were away”. It counts from the last time you were on the site
+				in this browser, or looked in a room on any device, whichever was later.
 			</p>
 		</section>
 	{/if}

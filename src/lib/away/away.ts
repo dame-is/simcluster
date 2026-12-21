@@ -1,0 +1,428 @@
+/**
+ * What happened in the rooms while a member was away: a few lines for
+ * someone coming back after a while, worked out from what the rooms already
+ * read (src/lib/data/store.svelte.ts) and the notifications made from them
+ * (src/lib/notifications), so nothing more is fetched.
+ *
+ * When someone was last here, and so whether they are coming back, is
+ * ./away.svelte.ts. What is said about the time between is here:
+ *
+ *   for you    announcements, and what the notifications have about the
+ *              member: replies, mentions, votes in their polls and the rest
+ *   the rooms  how much others added to each room, with a few things picked
+ *              out: the threads with the most going on, polls that closed
+ *              and how they came out, new polls and Lab projects, a new top
+ *              score on an arcade board, and the day's question
+ *   who        everyone who added something, the busiest first
+ *
+ * It counts what the tiles on Home count (src/lib/news/news.ts), but from
+ * when the member was last on the site rather than from when they last
+ * looked in each room, so a room's count here can be smaller than its
+ * tile's. Votes, upvotes and reactions are left out, as they are there.
+ * How an open poll stands is not said, since the member may not have voted
+ * and the poll would not show them (src/lib/data/polls.ts). The chat keeps
+ * only its last CHAT_LINES lines, so a long time away can hold more than it
+ * can count, and then it says "at least". The Rainshare board is read only
+ * from its own room, so it is not here.
+ *
+ * Pure, so it can be tested without a browser.
+ */
+
+import { GAMES, GAME_IDS, leaderboard } from '#lib/arcade/board.ts';
+import { isOpen } from '#lib/data/polls.ts';
+import { dayOf, promptOfDay } from '#lib/data/prompts.ts';
+import { count } from '#lib/data/text.ts';
+import { CHAT_LINES, type Author, type Db } from '#lib/data/types.ts';
+import { AHEAD, type Looks } from '#lib/news/news.ts';
+import { forumHref, outcome, pollHref } from '#lib/notifications/group.ts';
+import type { Note } from '#lib/notifications/notes.ts';
+import { ROOMS, type RoomId } from '#lib/rooms.ts';
+import { AWAY_CHOICES, type AwayChoice } from './choice.ts';
+
+export { AWAY_CHOICES, DEFAULT_AWAY, isAwayChoice, type AwayChoice } from './choice.ts';
+
+const H = 3_600_000;
+
+/* ── Being away, and coming back ── */
+
+/** The least time that counts as being away, whatever is chosen: the shortest of the choices. */
+export const LEAST_AWAY = 8 * H;
+
+/** How long the card stays up unanswered before it puts itself away (./AwayNote.svelte). */
+export const OFFER_MS = 10 * 60_000;
+
+/** How long after coming back the summary of that time away can still be opened. */
+export const KEEP_MS = 12 * H;
+
+/**
+ * Coming back: away since `since`, back at `at`. `answered` once the card
+ * has been opened or put away, so it does not come up again for this time
+ * away, in this tab or any other.
+ */
+export type Return = { since: number; at: number; answered: boolean };
+
+/**
+ * Whether someone last here at `lastHere` is coming back at `now`: away for
+ * LEAST_AWAY at least. Someone never seen here before (0) is not coming
+ * back: there is no telling from when.
+ */
+export function cameBack(lastHere: number, now: number): Return | null {
+	if (!(lastHere > 0) || now - lastHere < LEAST_AWAY) return null;
+	return { since: lastHere, at: now, answered: false };
+}
+
+/**
+ * A return looked at again in the light of what the account says: that the
+ * person was on the site at `seen`, on some device. Something from before
+ * they came back and after they left moves `since` up to it, and if that
+ * leaves too short a time to count as away, there was no return (null).
+ * Something from after they came back is this visit, and says nothing.
+ */
+export function heard(ret: Return, seen: number): Return | null {
+	if (!(seen > ret.since) || seen >= ret.at) return ret;
+	return ret.at - seen >= LEAST_AWAY ? { ...ret, since: seen } : null;
+}
+
+/**
+ * The latest the account says the person was on the site: their last look
+ * in a room, on any device (src/lib/news). How far they have read their
+ * notifications does not say: it is the date of the newest one read, not
+ * when it was read, which may have been this visit.
+ */
+export function lastLookIn(looks: Looks | undefined): number {
+	let latest = 0;
+	for (const { at } of looks?.rooms ?? []) {
+		const ms = Date.parse(at);
+		if (Number.isFinite(ms)) latest = Math.max(latest, ms);
+	}
+	return latest;
+}
+
+/**
+ * Whether the card comes up by itself for this return, as `choice` has it:
+ * away long enough, not answered yet, and not so long ago that the summary
+ * has gone from the overview too.
+ */
+export function offers(choice: AwayChoice, ret: Return | null, now: number): boolean {
+	const ms = AWAY_CHOICES.find((c) => c.id === choice)?.ms ?? null;
+	return !!ret && !ret.answered && ms !== null && ret.at - ret.since >= ms && !!current(ret, now);
+}
+
+/** The return whose summary can still be opened at `now`, if there is one. */
+export const current = (ret: Return | null, now: number): Return | null =>
+	ret && now - ret.at < KEEP_MS && now >= ret.since ? ret : null;
+
+/** A return as a browser keeps it, checked: null when it is not one. */
+export function readReturn(raw: string | null): Return | null {
+	if (!raw) return null;
+	try {
+		const v = JSON.parse(raw) as Partial<Return>;
+		const { since, at } = v;
+		if (typeof since !== 'number' || typeof at !== 'number') return null;
+		if (!Number.isFinite(since) || !Number.isFinite(at) || !(since > 0) || at <= since) return null;
+		return { since, at, answered: v.answered === true };
+	} catch {
+		return null;
+	}
+}
+
+/* ── What happened ── */
+
+/** Something picked out of a room: what it is, where it is, and a few words on it. */
+export type Highlight = { text: string; href: string; note?: string };
+
+export type RoomPart = {
+	room: RoomId;
+	/** How many things others added to the room. */
+	count: number;
+	/** What they were, in a sentence or two: "142 lines from 12 people." */
+	line: string;
+	/** A few of them picked out. */
+	picks: Highlight[];
+};
+
+export type Summary = {
+	since: number;
+	/** The rooms with something to say, in the order Home and the minimap have them. */
+	rooms: RoomPart[];
+	/** How many things others added, in every room. */
+	total: number;
+	/** Everyone who added something, the busiest first. */
+	people: Author[];
+	/** Announcements, and notifications about the member, from while they were away, newest first. */
+	forYou: Note[];
+};
+
+/** How many things a room picks out at most. */
+export const PICKS = 3;
+
+/** "Ada", "Ada and Bo", "Ada, Bo and Cy": the way the site writes a list, without a comma before the last. */
+const and = (parts: readonly string[]) =>
+	parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : (parts[0] ?? '');
+
+const people = (n: number) => count(n, 'person', 'people');
+
+/**
+ * What happened in the rooms for member `me` between `since` and `now`:
+ * what others added, and what `notes` (the notifications, newest first)
+ * have for them in that time.
+ */
+export function summaryOf(
+	db: Db,
+	me: string,
+	since: number,
+	now: number,
+	notes: readonly Note[] = []
+): Summary {
+	const within = (at: number) => at > since && at <= now + AHEAD;
+	const others = <T extends { by: Author; at: number }>(list: readonly T[]) =>
+		list.filter((it) => it.by.id !== me && within(it.at));
+
+	const busy = new Map<string, { by: Author; n: number }>();
+	const tally = (list: readonly { by: Author }[]) => {
+		for (const { by } of list) {
+			const had = busy.get(by.id);
+			if (had) had.n++;
+			else busy.set(by.id, { by, n: 1 });
+		}
+	};
+	const authors = (list: readonly { by: Author }[]) => new Set(list.map((it) => it.by.id)).size;
+
+	const parts: RoomPart[] = [];
+	const add = (room: RoomId, n: number, line: string, picks: Highlight[] = []) => {
+		if (n > 0 || picks.length) parts.push({ room, count: n, line, picks: picks.slice(0, PICKS) });
+	};
+
+	// ── The chat ──
+	{
+		const lines = others(db.messages);
+		tally(lines);
+		const oldest = db.messages.reduce((min, m) => Math.min(min, m.at), Infinity);
+		// Full, and its oldest line is from after they left: there may have been more than it keeps.
+		const full = db.messages.length >= CHAT_LINES && oldest > since;
+		const said = `${count(lines.length, 'line')} from ${people(authors(lines))}`;
+		add(
+			'chat',
+			lines.length,
+			full ? `At least ${said} (the chat keeps its last ${CHAT_LINES}).` : `${said}.`
+		);
+	}
+
+	// ── The forum ──
+	{
+		const threads = others(db.threads);
+		const replies = others(db.replies);
+		tally([...threads, ...replies]);
+		const fresh = new Set(threads.map((t) => t.id));
+		const repliesIn = new Map<string, number>();
+		for (const reply of replies)
+			repliesIn.set(reply.thread, (repliesIn.get(reply.thread) ?? 0) + 1);
+		const picks = db.threads
+			.filter((t) => fresh.has(t.id) || repliesIn.has(t.id))
+			.map((t) => ({ t, n: repliesIn.get(t.id) ?? 0, isNew: fresh.has(t.id) }))
+			.sort((a, b) => b.n + +b.isNew - (a.n + +a.isNew) || b.t.at - a.t.at)
+			.map(({ t, n, isNew }) => ({
+				text: t.title,
+				href: forumHref(t.id),
+				note: isNew
+					? n
+						? `New, ${count(n, 'reply', 'replies')}`
+						: `New, from ${t.by.name}`
+					: count(n, 'new reply', 'new replies')
+			}));
+		const said = [
+			threads.length ? count(threads.length, 'new thread') : '',
+			replies.length ? count(replies.length, 'reply', 'replies') : ''
+		].filter(Boolean);
+		add(
+			'forum',
+			threads.length + replies.length,
+			said.length ? `${and(said)} from ${people(authors([...threads, ...replies]))}.` : '',
+			picks
+		);
+	}
+
+	// ── Polls ──
+	{
+		const polls = others(db.polls);
+		const comments = others(db.comments);
+		tally([...polls, ...comments]);
+		// Closed while they were away, whoever asked: how a closed poll came out is for everyone to see.
+		const closed = db.polls.filter((p) => p.closes !== null && p.closes > since && !isOpen(p, now));
+		const shut = new Set(closed.map((p) => p.id));
+		const picks: Highlight[] = [
+			...closed
+				.sort((a, b) => (b.closes ?? 0) - (a.closes ?? 0))
+				.map((p) => ({ text: p.question, href: pollHref(p.id), note: `Closed. ${outcome(p)}` })),
+			...polls
+				.filter((p) => !shut.has(p.id))
+				.sort((a, b) => b.at - a.at)
+				.map((p) => ({ text: p.question, href: pollHref(p.id), note: `New, from ${p.by.name}` }))
+		];
+		const said = [
+			polls.length ? count(polls.length, 'new poll') : '',
+			comments.length ? count(comments.length, 'comment') : ''
+		].filter(Boolean);
+		const line = [
+			said.length ? `${and(said)} from ${people(authors([...polls, ...comments]))}.` : '',
+			closed.length ? `${count(closed.length, 'poll')} closed.` : ''
+		]
+			.filter(Boolean)
+			.join(' ');
+		add('polls', polls.length + comments.length, line, picks);
+	}
+
+	// ── The Lab ──
+	{
+		const projects = others(db.experiments);
+		tally(projects);
+		add(
+			'lab',
+			projects.length,
+			`${count(projects.length, 'new project')} from ${people(authors(projects))}.`,
+			[...projects]
+				.sort((a, b) => b.at - a.at)
+				.map((e) => ({ text: e.title, href: '/lab', note: `From ${e.by.name}` }))
+		);
+	}
+
+	// ── The arcade ──
+	{
+		const scores = others(db.scores);
+		tally(scores);
+		const picks: Highlight[] = [];
+		for (const game of GAME_IDS) {
+			const top = leaderboard(db.scores, game, 1)[0];
+			if (!top || top.by.id === me || !within(top.at)) continue;
+			picks.push({
+				text: `A new top score in ${GAMES[game].name}`,
+				href: GAMES[game].path,
+				note: `${top.by.name}, ${GAMES[game].show(top.value)}`
+			});
+		}
+		add(
+			'arcade',
+			scores.length,
+			`${count(scores.length, 'game')} played by ${people(authors(scores))}.`,
+			picks
+		);
+	}
+
+	// ── Icebreakers ──
+	{
+		const answers = others(db.answers);
+		const replies = others(db.answerReplies);
+		tally([...answers, ...replies]);
+		const days = dayOf(now) - dayOf(since);
+		const today = promptOfDay(now, db.questions);
+		const answered = db.answers.filter((a) => a.prompt === today.id).length;
+		const said = [
+			answers.length ? count(answers.length, 'answer') : '',
+			replies.length ? count(replies.length, 'reply', 'replies') : ''
+		].filter(Boolean);
+		const line = [
+			said.length ? `${and(said)} from ${people(authors([...answers, ...replies]))}.` : '',
+			days > 0 ? `${count(days, 'new question')} came up.` : ''
+		]
+			.filter(Boolean)
+			.join(' ');
+		add(
+			'icebreakers',
+			answers.length + replies.length,
+			line,
+			days > 0
+				? [
+						{
+							text: today.text,
+							href: '/icebreakers',
+							note: `Today’s question, ${count(answered, 'answer')} so far`
+						}
+					]
+				: []
+		);
+	}
+
+	// ── The whiteboard ──
+	{
+		const drawings = others(db.drawings);
+		const put = others(db.notes);
+		// Moved or changed while they were away, but put up before.
+		const moved = db.notes.filter((n) => n.by.id !== me && !within(n.at) && within(n.moved));
+		tally([...drawings, ...put, ...moved]);
+		const said = [
+			drawings.length ? count(drawings.length, 'drawing') : '',
+			put.length ? count(put.length, 'new note') : '',
+			moved.length ? count(moved.length, 'note moved or changed', 'notes moved or changed') : ''
+		].filter(Boolean);
+		add(
+			'whiteboard',
+			drawings.length + put.length + moved.length,
+			said.length ? `${and(said)} from ${people(authors([...drawings, ...put, ...moved]))}.` : ''
+		);
+	}
+
+	// The site's own order, so each room is where it always is: busiest first would put a run of
+	// arcade scores above a thread with a dozen replies, since a count weighs every thing alike.
+	const order = (room: RoomId) => ROOMS.findIndex((r) => r.id === room);
+	const rooms = parts.sort((a, b) => order(a.room) - order(b.room));
+
+	const forYou = notes.filter(
+		(note) =>
+			(note.source === 'announcement' || (note.source === 'group' && note.personal)) &&
+			within(note.at)
+	);
+
+	return {
+		since,
+		rooms,
+		total: rooms.reduce((sum, part) => sum + part.count, 0),
+		people: [...busy.values()]
+			.sort((a, b) => b.n - a.n || a.by.name.localeCompare(b.by.name))
+			.map(({ by }) => by),
+		forYou
+	};
+}
+
+/** Whether there is enough to come up by itself for: something added, or something for the member. */
+export const worthTelling = (summary: Summary) => summary.total > 0 || summary.forYou.length > 0;
+
+/* ── In words ── */
+
+/** How long someone was away, in a word or two: "9 hours", "3 days", "2 weeks". */
+export function awayFor(since: number, now: number): string {
+	const hours = Math.max(1, Math.round((now - since) / H));
+	if (hours < 36) return hours === 1 ? 'an hour' : `${hours} hours`;
+	const days = Math.round(hours / 24);
+	if (days < 14) return `${days} days`;
+	const weeks = Math.round(days / 7);
+	if (weeks < 9) return `${weeks} weeks`;
+	return `${Math.round(days / 30)} months`;
+}
+
+/** The whole of it, in a line: "214 new things in 6 rooms, from 18 people." */
+export function headline(summary: Summary): string {
+	const busy = summary.rooms.filter((part) => part.count > 0).length;
+	if (!summary.total) return 'Nobody added anything to the rooms.';
+	return `${count(summary.total, 'new thing')} in ${busy === 1 ? 'one room' : count(busy, 'room')}, from ${people(summary.people.length)}.`;
+}
+
+/**
+ * When someone was last here, in a few words: "earlier today at 9:12 AM",
+ * "yesterday at 11:40 PM", "on Thursday at 11:40 PM", "on Dec 12 at
+ * 11:40 PM". In the browser's own way of writing times.
+ */
+export function whenWas(at: number, now: number): string {
+	const when = new Date(at);
+	const time = when.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+	const days = dayOf(now) - dayOf(at);
+	if (days <= 0) return `earlier today at ${time}`;
+	if (days === 1) return `yesterday at ${time}`;
+	if (days < 7) return `on ${when.toLocaleDateString(undefined, { weekday: 'long' })} at ${time}`;
+	const sameYear = when.getFullYear() === new Date(now).getFullYear();
+	const day = when.toLocaleDateString(undefined, {
+		month: 'short',
+		day: 'numeric',
+		...(sameYear ? {} : { year: 'numeric' })
+	});
+	return `on ${day} at ${time}`;
+}

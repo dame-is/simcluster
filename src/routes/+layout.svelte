@@ -6,6 +6,8 @@
 	import favicon from '#lib/assets/favicon.svg';
 	import { access, gate } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
+	import AwayNote from '#lib/away/AwayNote.svelte';
+	import AwaySummary from '#lib/away/AwaySummary.svelte';
 	import { wantFaces } from '#lib/atproto/faces.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { moderation } from '#lib/atproto/moderation.svelte.ts';
@@ -243,6 +245,8 @@
 	<ModNote />
 	<ReactionPicker />
 	<Summons />
+	<AwayNote />
+	<AwaySummary />
 {/if}
 
 <style>

@@ -312,3 +312,17 @@ describe('how far round the tour', () => {
 		expect(recordOf({ tour }, { theme: 'dark' }, NOW).tour).toEqual(tour);
 	});
 });
+
+describe('when the summary of time away comes up', () => {
+	it('is read when it is one of the choices, and not otherwise', () => {
+		expect(prefsOf({ awaySummary: '24h' })).toEqual({ awaySummary: '24h' });
+		expect(prefsOf({ awaySummary: 'off' })).toEqual({ awaySummary: 'off' });
+		expect(prefsOf({ awaySummary: 'sometimes' })).toEqual({});
+		expect(prefsOf({ awaySummary: 8 })).toEqual({});
+	});
+
+	it('is set over what was there, and left as it is by a change to something else', () => {
+		expect(recordOf({ awaySummary: '8h' }, { awaySummary: 'off' }, NOW).awaySummary).toBe('off');
+		expect(recordOf({ awaySummary: '24h' }, { theme: 'dark' }, NOW).awaySummary).toBe('24h');
+	});
+});

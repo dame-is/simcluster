@@ -59,14 +59,14 @@ type Event = Omit<Note, 'id' | 'who' | 'count' | 'source'> & {
 	by: Author | null;
 };
 
-const forumHref = (id: string) => `/forum?thread=${encodeURIComponent(id)}`;
+export const forumHref = (id: string) => `/forum?thread=${encodeURIComponent(id)}`;
 /** A reply, in its thread: the forum opens what it is folded under and brings it into view. */
 const replyHref = (thread: string, reply: string) => `${forumHref(thread)}#${anchorOf(reply)}`;
-const pollHref = (id: string) => `/polls?poll=${encodeURIComponent(id)}`;
+export const pollHref = (id: string) => `/polls?poll=${encodeURIComponent(id)}`;
 const questionHref = (id: string) => `/icebreakers?q=${encodeURIComponent(id)}`;
 
-/** What a closed poll came to, in a line. */
-function outcome(poll: Poll): string {
+/** What a closed poll came to, in a line (src/lib/away says it too). */
+export function outcome(poll: Poll): string {
 	if (!poll.votes.length) return 'Nobody voted.';
 	const { leaders, shares } = standing(poll);
 	const votes = `${poll.votes.length} ${poll.votes.length === 1 ? 'vote' : 'votes'}`;

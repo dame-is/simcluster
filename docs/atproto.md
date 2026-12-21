@@ -616,11 +616,12 @@ As of December 2026 the lexicon is only on the `testing` branch of [atpota-to/at
 
 ## Settings
 
-`/settings` is a page of its own. It is in the list of places, and linked from the appearance popover ("All settings") and from the account menu. It has six parts:
+`/settings` is a page of its own. It is in the list of places, and linked from the appearance popover ("All settings") and from the account menu. It has seven parts:
 
 - **Your status**, for members: an emoji and up to 60 characters, for a while or until cleared ([above](#statuses)).
 - **Who sees where you are**, for members: shown, or hidden for an hour, a day, a week or always ([above](#hiding-where-you-are)). It can't be changed until the tab knows the current choice. Someone who isn't a member is told what it will do once they are.
 - **Tour**, for members: whether the tour is out, and how far round it they are ([below](#the-tour)).
+- **When you come back**, for members: whether the card offering what happened while they were away comes up by itself after 8 hours away, after a day, or never ([below](#when-you-come-back)).
 - **Appearance**: system, light or dark, and the palette, with the same controls as the Appearance button among the site's tools.
 - **Bluesky links**: the app they open in, with the same list as elsewhere, plus "Ask each time" and, when they have one, their Aturi declaration. Signed in, it also shows what that declaration says, with a button to publish the app picked here ([The Aturi declaration](#the-aturi-declaration)).
 - **Where these are kept**: which of the cases below applies.
@@ -642,6 +643,7 @@ Signed in, also in a personal space in the person's own account, `at:space/<thei
 | `notificationsSeen` | how far the notifications have been read ([docs/notifications.md](notifications.md#what-has-been-read)) |
 | `roomsLooked`       | when each room was last looked at, and when keeping track began ([below](#what-is-new-in-each-room))    |
 | `tour`              | how far round the tour they are, and whether it is out ([below](#the-tour))                             |
+| `awaySummary`       | when the summary of time away comes up by itself: `8h`, `24h` or `off` ([below](#when-you-come-back))   |
 | `updatedAt`         | when it was last written                                                                                |
 
 Every field but `updatedAt` is optional, and a field left out means the person hasn't chosen. Without `blueskyClient`, links follow their Aturi declaration or ask ([above](#where-bluesky-links-open)). The lexicons are `lexicons/net/simcluster/settings.json` (the space type) and `preferences.json` (the record).
@@ -655,7 +657,7 @@ Nothing is written for someone who doesn't change anything, with three exception
 `src/lib/settings/settings.svelte.ts` does this, and `src/lib/settings/prefs.ts` reads and builds the record (no requests, with tests).
 
 - **Reading.** When someone signs in or opens the site signed in, when they come back to the tab more than 15 seconds after the last read, and before each presence write if the last read is more than 30 seconds old. What the account holds wins over what the browser had.
-- **The first read of a visit** adds to the account what was chosen in this browser and never in the account: a theme other than the system's, a palette, an app or "Ask each time", or Hidden (with its time, if it has one and it hasn't run out), how far the notifications were read here when that is further than the account has, any room looked at here later than the account says, and anything on the tour ticked off here that the account doesn't have. So signing in never undoes a choice. For presence it only goes that way: Hidden chosen while the account couldn't be reached stays Hidden.
+- **The first read of a visit** adds to the account what was chosen in this browser and never in the account: a theme other than the system's, a palette, an app or "Ask each time", when the summary of time away comes up, or Hidden (with its time, if it has one and it hasn't run out), how far the notifications were read here when that is further than the account has, any room looked at here later than the account says, and anything on the tour ticked off here that the account doesn't have. So signing in never undoes a choice. For presence it only goes that way: Hidden chosen while the account couldn't be reached stays Hidden.
 - **A time to be hidden until** is taken away the same way when someone chooses Always or shows themselves again: a save sends `presenceUntil: null`, and another device that reads a record without it drops its own.
 - **A status** is only ever taken from the account, never added to it from the browser, since it isn't kept in the browser. Clearing it saves `status: null`, and another device that reads a record without it clears its own.
 - **The app for Bluesky links** is the other setting that can be removed rather than changed ("Follow my declaration here"). A save sends it as `null`, which drops the field, and another tab or device drops its own pick at its next read. A device that hasn't read since, opening a new visit, adds its pick back on that first read, as above.
@@ -711,6 +713,26 @@ Both lists only grow. Reading the record adds its rooms and things to the browse
 It is saved the first time a member goes into each room and does each thing, when they first see the tour, and each time they put it away or bring it back, with the settings' usual 600 milliseconds' wait, so a run of ticks is one write. Rooms and things are still ticked off while the tour is put away, so bringing it back shows where they are. For a member who joined before there was a tour, what they had already done is ticked off without a notice on the first read of the rooms, and saved in one write.
 
 None of it has been tried with real accounts. `src/lib/tour/steps.test.ts` tests the order, what counts as done, what to suggest next, and reading and joining records, and `src/lib/settings/prefs.test.ts` tests `tour` in the settings record. The views were looked at in Chromium with the account, the group's answers and the rooms stood in for: someone who has just joined, after the welcome, and a member who joined before, in a wide window and a phone-sized one, light and dark. Not yet seen: a suggestion on a real board being ticked off, two devices at once, and reduced motion.
+
+### When you come back
+
+A member back on the site after a while away is offered what happened meanwhile (`src/lib/away/`). A card at the top of the window says how long they were away, how many things others added and in how many rooms, and how many notifications are for them, with "See what happened" and "Not now". The first opens the summary:
+
+- **For you**: announcements, and what the notifications have about them (replies, mentions, votes in their polls, a poll of theirs closing and the rest), one line each, the newest four, with a link to the others.
+- **In the rooms**: each room others added something to, in the order Home has them, with a line on how much and from how many people, and up to three things picked out: the threads with the most new replies, and new threads; polls that closed and how they came out; new polls and Lab projects; a new top score on an arcade board; and the day's question once a new day has begun.
+- **Who took part**: everyone who added something, the busiest first.
+
+It counts what Home's tiles count ([What is new in each room](#what-is-new-in-each-room)), but from when the member was last on the site rather than from when they last looked in each room, so a room can have fewer here than on its tile. Votes, upvotes and reactions are left out, as they are there. How an open poll stands is never said, since the member may not have voted. The chat keeps its last 400 lines, and when the time away goes back further than that the count says "at least". The Rainshare board is read only from its own room, so it isn't in the summary. Nothing more is fetched: it is all worked out from what the rooms and the notifications already hold.
+
+**Being away.** While a tab is being looked at, it notes the time every minute and as it is put away (`simcluster:last-here:<DID>` in `localStorage`, shared by the browser's tabs). A tab opened or looked at again eight hours or more after that is a return, and so is one whose minute comes round that late, as when a laptop wakes. The settings record is then read again, and the latest `roomsLooked` time from before the return moves the start of the time away up to it, or cancels the return when that leaves less than eight hours. So someone who read the chat on their phone an hour ago isn't told on their laptop that they have been gone three days. `notificationsSeen` doesn't count, since it is the date of the newest notification read, not when it was read. A visit on another device that went no further than Home looked in no room, so it doesn't count either. A member never noted in this browser counts from their last look in a room here, so the first visit after this was added can be a return too. Nothing new is written to the account for any of this.
+
+The return is kept in the browser (`simcluster:came-back:<DID>`), so a reload or another tab finds it and the card isn't offered twice. Answering the card in one tab answers it in all of them. Left up and unanswered for ten minutes, it answers itself. Either way, "What happened while you were away" stays in the overview for twelve hours after the return.
+
+**One thing at a time.** The card waits until the rooms have been read, so its counts don't climb as they open, and until the settings record has been read since the return (unless the settings aren't kept in the account). It waits while the welcome is up, which a member who joined before there was a welcome has the first time they come back, while the tour's card is open, and while a call to the chat stands where it goes. It isn't offered when nobody added anything and nothing is for them.
+
+**The choice.** When the card comes up by itself is a setting, on the Settings page and at the foot of the summary: after 8 hours away (the default), after a day, or never. It is kept in the browser (`simcluster:away-summary`) and in the settings record as `awaySummary`. Never still leaves the summary in the overview.
+
+Tried in Chromium against stand-in data (an account, the group's answers and the rooms planted in the page), in a wide window and a phone-sized one, light and dark: the card and the summary after two days away, the card waiting behind the welcome and coming up after it, Not now holding through a reload, the summary opened from the overview, following a link out of it, five hours away not counting, and a return with nothing added. `src/lib/away/away.test.ts` tests the counting, the wording, coming back and the account's say on it, in several time zones, and `src/lib/settings/prefs.test.ts` tests `awaySummary`. Not yet tried with real accounts, with two devices at once, with a laptop really waking from sleep, with reduced motion or with a screen reader.
 
 ## Posting to Bluesky
 

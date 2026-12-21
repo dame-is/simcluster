@@ -10,6 +10,7 @@
  */
 
 import { PREFERENCES } from '#lib/atproto/config.ts';
+import { isAwayChoice, type AwayChoice } from '#lib/away/choice.ts';
 import { isChoice } from '#lib/clients/clients.ts';
 import { statusOf, statusRecord, type StatusRecord } from '#lib/data/status.ts';
 import { laterLooks, looksOf, type Looks } from '#lib/news/news.ts';
@@ -60,6 +61,11 @@ export type Prefs = {
 	 * is lost.
 	 */
 	tour?: TourRecord;
+	/**
+	 * When the site offers, by itself, what happened while the person was
+	 * away (src/lib/away): after 8 hours away, after a day, or never.
+	 */
+	awaySummary?: AwayChoice;
 };
 
 export const PREF_KEYS = [
@@ -71,7 +77,8 @@ export const PREF_KEYS = [
 	'blueskyClient',
 	'notificationsSeen',
 	'roomsLooked',
-	'tour'
+	'tour',
+	'awaySummary'
 ] as const;
 export type PrefKey = (typeof PREF_KEYS)[number];
 
@@ -110,6 +117,7 @@ export function prefsOf(value: unknown): Prefs {
 	if (looks) out.roomsLooked = looks;
 	const tour = tourOf(v.tour);
 	if (tour) out.tour = tour;
+	if (isAwayChoice(v.awaySummary)) out.awaySummary = v.awaySummary;
 	return out;
 }
 

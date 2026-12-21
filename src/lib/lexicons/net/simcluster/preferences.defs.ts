@@ -63,6 +63,11 @@ type Main = {
 	 * How far this person has got with the site's tour: the rooms they have gone into and the things they have tried. It only grows.
 	 */
 	tour?: Tour;
+
+	/**
+	 * When the site offers, by itself, a summary of what happened in the rooms while this person was away: after 8 hours away, after a day, or never. Missing: the site's default, after 8 hours. Never still leaves the summary to be opened from the overview.
+	 */
+	awaySummary?: '8h' | '24h' | 'off' | l.UnknownString;
 	updatedAt: l.DatetimeString;
 };
 
@@ -107,6 +112,11 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 			/*#__PURE__*/ l.ref<RoomsLooked>((() => roomsLooked) as any)
 		),
 		tour: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<Tour>((() => tour) as any)),
+		awaySummary: /*#__PURE__*/ l.optional(
+			/*#__PURE__*/ l.string<{ maxLength: 32; knownValues: ['8h', '24h', 'off'] }>({
+				maxLength: 32
+			})
+		),
 		updatedAt: /*#__PURE__*/ l.string({ format: 'datetime' })
 	})
 );
