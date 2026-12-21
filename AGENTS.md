@@ -1,6 +1,6 @@
 # Working on the simcluster site
 
-Notes for anyone changing this repository, and for the coding agents they bring with them, including an agent sent here from an ask on the Rainshare board. The [README](README.md) says what the site is and does, and has the map of the code under "How the code is laid out". `docs/` goes deeper on each part. This file covers the rest: the commands, the rules the code keeps, and the mistakes that cost the most to undo.
+Notes for anyone changing this repository, and for the coding agents they bring with them, including an agent sent here from an ask on the Rainshare board. The [README](README.md) says what the site is and how to run it, `CONTRIBUTING.md` has the map of the code under "How the code is laid out", and `docs/` goes deeper on each part. This file covers the rest: the commands, the rules the code keeps, and the mistakes that cost the most to undo.
 
 ## Setting up and checking your work
 
@@ -57,9 +57,9 @@ Change the source and run the command. Both `npm run palettes` and `npm run lexi
 
 **Anything that moves has a still version** for people who ask for less motion. 37 files in `src/` already handle it, with `prefersReducedMotion` from `svelte/motion` or the `prefers-reduced-motion` media query.
 
-**Phones are a layout of their own.** At 760px and under, the tools become a dock at the foot of the screen and what they open comes up as a sheet (README, "Getting about"). Look at a change at a phone's width and in a wide window, in light and in dark.
+**Phones are a layout of their own.** At 760px and under, the tools become a dock at the foot of the screen and what they open comes up as a sheet (`docs/interface.md`, "Getting about"). Look at a change at a phone's width and in a wide window, in light and in dark.
 
-**Waiting shows the page's own layout** in bones (`src/lib/ui/Skeleton.svelte`), not a spinner. README, "Waiting", has how.
+**Waiting shows the page's own layout** in bones (`src/lib/ui/Skeleton.svelte`), not a spinner. `docs/interface.md`, "Waiting", has how.
 
 Prettier settles the rest: tabs, single quotes, no trailing commas, 100 columns. TypeScript is strict.
 
@@ -72,7 +72,7 @@ Some things have one name on the site and another in the code.
 | Word              | What it is                                                                                        |
 | ----------------- | ------------------------------------------------------------------------------------------------- |
 | Home, the floor   | The canvas of rooms. The page is Home; the code says floor (`src/lib/floor/`, `FLOOR`).           |
-| room              | One of the fifteen on Home, listed in `ROOMS` in `src/lib/rooms.ts`. `OPEN_ROOMS` are for anyone. |
+| room              | One of the sixteen on Home, listed in `ROOMS` in `src/lib/rooms.ts`. `OPEN_ROOMS` are for anyone. |
 | subroom           | A room inside Landmarks (`Subroom` in `rooms.ts`).                                                |
 | the mark          | The site's logo, which moves (`src/lib/ui/Logo.svelte`, `mark.ts`).                               |
 | paper, ink        | A palette's background and its four colours.                                                      |
@@ -107,7 +107,7 @@ Some things have one name on the site and another in the code.
 
 ## Adding something
 
-The README's "Contributing" section has the steps for a game, a room, a keyboard shortcut, a palette, a date on the About page, an announcer and an icebreaker question. Follow them. Several steps are held by tests, so a test that starts failing after you add something is usually naming a list you missed:
+`CONTRIBUTING.md`, "Small ways in", has the steps for a game, a room, a keyboard shortcut, a palette, a date on the About page, an announcer and an icebreaker question. Follow them. Several steps are held by tests, so a test that starts failing after you add something is usually naming a list you missed:
 
 - a page under `src/routes` with no share card fails `src/lib/og/cards.test.ts`;
 - a room that overlaps another, leaves the floor or covers a hall fails `src/lib/rooms.test.ts`;
@@ -118,7 +118,7 @@ The README's "Contributing" section has the steps for a game, a room, a keyboard
 
 ## Docs are part of the change
 
-When what the site does changes, update what the README says about it (most parts have a bullet under "Status") and the page in `docs/` that covers it, in the same pull request. The docs say what was tried and what wasn't ("Tried in a browser against stand-in data, not yet with real accounts"). Keep that honest: if you didn't try something with a real account, a phone or another browser, say so.
+When what the site does changes, update its entry in `docs/status.md` (most parts have a bullet under "Status") and the page in `docs/` that covers it, in the same pull request. Keep the README short: it changes only when a room, a command or a page in `docs/` is added, removed or renamed, or when something it says stops being true. The docs say what was tried and what wasn't ("Tried in a browser against stand-in data, not yet with real accounts"). Keep that honest: if you didn't try something with a real account, a phone or another browser, say so.
 
 The README, the docs, the comments and the commit messages share one way of writing. `src/lib/writing.test.ts` holds the files to the em dash and the spelling rules (it leaves out tests, whose inputs are real titles and posts, and the consumer's SQL migrations); the rest is for you to keep:
 

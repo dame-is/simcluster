@@ -2,7 +2,7 @@
 	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { access, locked, whoGetsIn } from '#lib/atproto/access.svelte.ts';
+	import { access, building, locked, whoGetsIn } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { composer } from '#lib/bluesky/composer.svelte.ts';
@@ -31,6 +31,7 @@
 	import { overview } from './overview.svelte.ts';
 	import { find, type Entry } from './overview.ts';
 	import Roll from './Roll.svelte';
+	import Wip from './Wip.svelte';
 	import { dockFold } from './dockfold.svelte.ts';
 	import { display } from './screen.svelte.ts';
 	import { lookOf, type Stop } from './trail.ts';
@@ -81,6 +82,8 @@
 		color?: string;
 		/** A room that is shut to this person. */
 		shut?: boolean;
+		/** Shut because it is still being built. */
+		building?: boolean;
 		/** Whether this is the page that is open. */
 		here?: boolean;
 		/** How many are there, and what they are doing; for a person or a room inside a room, where it is. */
@@ -155,6 +158,7 @@
 				href: room.path,
 				color: room.color,
 				shut: locked(room),
+				building: building(room),
 				here: place.room?.id === room.id && !place.sub,
 				count: people.filter((p) => p.place === room.id).length,
 				doing: room.doing
@@ -606,6 +610,9 @@
 		<!-- A place this tab has been says nothing more; the first has its keys, drawn by the row. -->
 	{:else if item.here}
 		<span class="pill">here</span>
+	{:else if item.building}
+		<span class="note" title="Under construction"><Wip size={12} /></span>
+		<span class="sr-only">(under construction)</span>
 	{:else if item.shut}
 		<span class="note" title="Members only"><Lock size={12} /></span>
 		<span class="sr-only">(members only)</span>

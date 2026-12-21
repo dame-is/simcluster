@@ -503,4 +503,9 @@ describe('sayVeiled', () => {
 		expect(sayVeiled('mute', 'message', 2, 2)).toBe('2 messages from people you mute');
 		expect(sayVeiled('mute', 'comment', 1200)).toBe('1,200 comments from someone you mute');
 	});
+
+	it('says “an” before an album', () => {
+		expect(sayVeiled('block', 'album')).toBe('An album hidden because of a block');
+		expect(sayVeiled('mute', 'album', 2)).toBe('2 albums from someone you mute');
+	});
 });

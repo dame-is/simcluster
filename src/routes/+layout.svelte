@@ -5,7 +5,7 @@
 	import { page } from '$app/state';
 	import { countVisits } from '#lib/analytics.ts';
 	import favicon from '#lib/assets/favicon.svg';
-	import { access, gate } from '#lib/atproto/access.svelte.ts';
+	import { access, building, gate } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { wantFaces } from '#lib/atproto/faces.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
@@ -24,13 +24,14 @@
 	import ReportDialog from '#lib/moderation/ReportDialog.svelte';
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
+	import { photos } from '#lib/photos/photos.svelte.ts';
 	import { rainshare } from '#lib/rainshare/rainshare.svelte.ts';
 	import { redthat } from '#lib/redthat/redthat.svelte.ts';
 	import { looked } from '#lib/news/looked.svelte.ts';
 	import { lookedUpTo } from '#lib/news/news.ts';
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
 	import { push } from '#lib/push/push.svelte.ts';
-	import { roomForPath } from '#lib/rooms.ts';
+	import { roomById, roomForPath } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
 	import ChannelPanel from '#lib/talk/ChannelPanel.svelte';
 	import { talk } from '#lib/talk/channels.svelte.ts';
@@ -153,25 +154,29 @@
 	});
 
 	// For a member, the blocks either way between them and everyone who has
-	// written in the rooms (and in the redthat community, once it's open) are
-	// read, and whom they mute, if they want people they mute hidden and have
-	// let the site see that (src/lib/blocks).
+	// written in the rooms (and in the redthat community and the Photos room's
+	// pool, once each is open) are read, and whom they mute, if they want
+	// people they mute hidden and have let the site see that (src/lib/blocks).
 	$effect(() => {
 		const session = group.isMember ? account.session : null;
 		const rooms = store.shared?.writers ?? [];
-		const community = redthat.space?.writers ?? [];
-		const writers = community.length ? [...new Set([...rooms, ...community])] : rooms;
+		const others = [...(redthat.space?.writers ?? []), ...(photos.space?.writers ?? [])];
+		const writers = others.length ? [...new Set([...rooms, ...others])] : rooms;
 		const mutes = settings.mutes === 'hide' && account.readingMutes !== 'no';
 		untrack(() => hidden.keep(session, writers, mutes));
 	});
 
-	// The Rainshare board and the redthat community, opened in their rooms, are shut again on signing out.
+	// The Rainshare board, the redthat community and the photos, each opened in its room, are
+	// shut again on signing out, and for someone a room no longer lets in while it is being built.
 	$effect(() => {
 		const session = account.session;
 		const member = group.isMember;
+		const redthatShut = building(roomById('redthat')!);
+		const photosShut = building(roomById('photos')!);
 		untrack(() => {
 			rainshare.keep(session, member);
-			redthat.keep(session, member);
+			redthat.keep(session, member && !redthatShut);
+			photos.keep(session, member && !photosShut);
 		});
 	});
 
@@ -253,9 +258,11 @@
 		if (!room || !store.shared || !looked.visible) return;
 		const board = rainshare.space;
 		const asks = board?.status === 'live' ? board.asks : null;
+		const pool = photos.space;
+		const albums = pool?.status === 'live' ? pool.albums : null;
 		const db = store.db;
 		void clock.now;
-		untrack(() => looked.mark(room, lookedUpTo(room, db, Date.now(), asks)));
+		untrack(() => looked.mark(room, lookedUpTo(room, db, Date.now(), { asks, albums })));
 	});
 
 	// And once more on leaving the room, or putting the tab away, when the

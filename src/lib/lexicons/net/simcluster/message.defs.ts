@@ -34,6 +34,7 @@ type Main = {
 		| 'rainshare'
 		| 'forge'
 		| 'landmarks'
+		| 'photos'
 		| l.UnknownString;
 
 	/**
@@ -69,7 +70,8 @@ const main = /*#__PURE__*/ l.record<'tid', Main>(
 					'whiteboard',
 					'rainshare',
 					'forge',
-					'landmarks'
+					'landmarks',
+					'photos'
 				];
 			}>({ maxLength: 64 })
 		),

@@ -7,6 +7,7 @@
 	import Lock from '#lib/ui/Lock.svelte';
 	import { pop } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
+	import Wip from '#lib/ui/Wip.svelte';
 
 	/**
 	 * A room on the floor: a rectangle of cells in the room's colour, with its
@@ -51,6 +52,7 @@
 		picked,
 		facing = false,
 		locked = false,
+		building = false,
 		unseen = false,
 		pending = false,
 		looking = false,
@@ -67,6 +69,8 @@
 		picked: boolean;
 		facing?: boolean;
 		locked?: boolean;
+		/** Locked because it is still being built: marked as under construction, not members only. */
+		building?: boolean;
 		unseen?: boolean;
 		pending?: boolean;
 		looking?: boolean;
@@ -89,15 +93,17 @@
 	const status = $derived(
 		unsure
 			? 'Finding out whether you can go in'
-			: locked
-				? 'Members only'
-				: unseen
-					? 'Open to all'
-					: people.length
-						? `${people.length} ${room.doing}`
-						: looking
-							? 'Looking for who is here'
-							: 'Quiet'
+			: building
+				? 'Under construction'
+				: locked
+					? 'Members only'
+					: unseen
+						? 'Open to all'
+						: people.length
+							? `${people.length} ${room.doing}`
+							: looking
+								? 'Looking for who is here'
+								: 'Quiet'
 	);
 	// As many discs as fit beside the arrow; the rest are a number.
 	const room4 = $derived(Math.max(1, Math.floor((cells.w * CELL - 28 - 44) / 30)));
@@ -150,7 +156,7 @@
 			{#if unsure || unknown}
 				<i class="bone" style:--bone-w="6.5em" aria-hidden="true"></i>
 			{:else}
-				{#if locked}<Lock size={12} />{/if}
+				{#if building}<Wip size={12} />{:else if locked}<Lock size={12} />{/if}
 				{#if counted}
 					<span><Roll value={people.length} /> {room.doing}</span>
 				{:else}
@@ -209,13 +215,19 @@
 	<a
 		class="enter"
 		href={resolve(room.path)}
-		aria-label={shut ? `${room.name} is for members` : `Go into ${room.name}`}
+		aria-label={building
+			? `${room.name} is under construction`
+			: shut
+				? `${room.name} is for members`
+				: `Go into ${room.name}`}
 		onclick={(event) => {
 			event.preventDefault();
 			onenter();
 		}}
 	>
-		{#if shut}
+		{#if building}
+			<Wip size={14} />
+		{:else if shut}
 			<Lock size={14} />
 		{:else}
 			<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">

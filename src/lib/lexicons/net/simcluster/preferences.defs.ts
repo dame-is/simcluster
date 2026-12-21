@@ -218,6 +218,7 @@ type RoomNewsMode = {
 		| 'icebreakers'
 		| 'whiteboard'
 		| 'rainshare'
+		| 'photos'
 		| l.UnknownString;
 
 	/**
@@ -242,7 +243,8 @@ const roomNewsMode = /*#__PURE__*/ l.typedObject<RoomNewsMode>(
 				'arcade',
 				'icebreakers',
 				'whiteboard',
-				'rainshare'
+				'rainshare',
+				'photos'
 			];
 		}>({ maxLength: 64 }),
 		mode: /*#__PURE__*/ l.string<{ maxLength: 32; knownValues: ['watch', 'count', 'mute'] }>({
@@ -276,6 +278,7 @@ type Tour = {
 		| 'rainshare'
 		| 'forge'
 		| 'landmarks'
+		| 'photos'
 		| l.UnknownString
 	)[];
 
@@ -327,7 +330,8 @@ const tour = /*#__PURE__*/ l.typedObject<Tour>(
 					'whiteboard',
 					'rainshare',
 					'forge',
-					'landmarks'
+					'landmarks',
+					'photos'
 				];
 			}>({ maxLength: 64 }),
 			{ maxLength: 64 }
@@ -362,6 +366,7 @@ type RoomLook = {
 		| 'icebreakers'
 		| 'whiteboard'
 		| 'rainshare'
+		| 'photos'
 		| l.UnknownString;
 
 	/**
@@ -386,7 +391,8 @@ const roomLook = /*#__PURE__*/ l.typedObject<RoomLook>(
 				'arcade',
 				'icebreakers',
 				'whiteboard',
-				'rainshare'
+				'rainshare',
+				'photos'
 			];
 		}>({ maxLength: 64 }),
 		at: /*#__PURE__*/ l.string({ format: 'datetime' })

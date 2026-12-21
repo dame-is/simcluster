@@ -11,6 +11,7 @@ How signing in, the group and the shared rooms work, and what an admin has to se
 - **Posting to Bluesky.** A signed-in person can write a Bluesky post or thread from the Post button among the site's tools, with pictures, a link card or an embedded post, feed, list or starter pack. The site can also open the composer to reply to a post, quote one, or edit one of the person's own, and it can delete posts. Everything goes into their own account, like a post written in any other app. The permission is a box on the sign-in screen that they can untick; if they do, the composer asks the first time they post. See [Posting to Bluesky](#posting-to-bluesky).
 - **Rainshare** is the group's board on [Rainshare](https://rainshare.dev), in a second space of the group: `at:space/did:plc:abqp36iodrdpajuied3h3spq/dev.rainshare.board/self`. It holds Rainshare's own records, so the same asks show on rainshare.dev to members signed in there with their groups. Only members can read it. See [The Rainshare room](#the-rainshare-room).
 - **redthat** is the group's community on [redthat](https://redth.at), in a third space of the group: `at:space/did:plc:abqp36iodrdpajuied3h3spq/at.redth.forum/self`. It holds redthat's own records, so the same posts show on redth.at to members signed in there. Only members can read it. See [The redthat room](#the-redthat-room).
+- **Photos** keeps albums in the group's Grain pool, `at:space/did:plc:abqp36iodrdpajuied3h3spq/social.grain.group.pool/self`, which Grain makes when an admin connects it to the group and keeps the group's galleries for members. It hasn't been made yet. Its records are Grain's own, so an album is a gallery on grain.social too, for members signed in there. See [The Photos room](#the-photos-room).
 - **The Feed, the Map, the Directory and Landmarks are open to anyone.** They are drawn from public data (`static/graph/`, `static/landmarks/`, the posts the Directory's accounts are making (`docs/feed.md`), and what Bluesky and the landmarks' own bots publish), not from the group's space, so there is nothing in them to keep from visitors. They are listed in `OPEN_ROOMS` in `src/lib/rooms.ts`. The Directory's Hosts tab (`/directory/hosts`) also asks each server its accounts are on whether it takes new accounts, with `com.atproto.server.describeServer` from the visitor's browser, which needs no sign-in. Who is around (presence) is kept in the space, so visitors don't see it, even in these rooms. A member can hide where they are from the other members on the Settings page.
 - **Settings** (whether other members see where you are, light or dark, the palette, and where Bluesky links open) are kept in the browser, and for someone signed in also in a personal space in their own account, so every device they sign in on shares them. See [Settings](#settings).
 - **Following and blocking.** Anyone signed in, member or not, can follow, unfollow, block and unblock accounts on Bluesky from the Directory, from each account's page, and from the Map's panel for an account, and sees how they and that account stand: who follows whom, any block, and who they follow that follows the account too. See [Following and blocking](#following-and-blocking).
@@ -146,6 +147,8 @@ Two more are asked for the same way, when first wanted, and `ALL_SCOPE` lists bo
 Filing an issue from the Forge asks for `FILE_SCOPES`, the first time someone files one ([docs/forge.md](forge.md)): `rpc:com.atproto.repo.createRecord?aud=*`, so the person's server will give the site a token for writing the issue on the knot that keeps the site's repository, and `repo:org.tangled.graph.attestation?action=create`, for the note in their own account that the issue is theirs. The first is wider than it looks: `aud=*` lets the site ask the person's server for a token to create a record at any service, not only Tangled's knot. The permission spec allows an exact audience only as a DID with a service fragment (the repository's would be `did:plc:6gj2qshlv56npwpdjeeg5d7k#atproto_pds`), while the knot takes tokens addressed to the repository's bare DID, which is what Tangled's own site asks for, under `aud=*`. Whether a server would issue a bare-DID token under a permission that names the fragment wasn't tried, so the site asks for what Tangled's site does. It only ever asks for a token addressed to the one repository's DID. Like the others, it keeps what was granted already, and `ALL_SCOPE` lists both.
 
 Acting for the group asks for `MODERATE_SCOPES`, in a second sign-in, to the group's own account ([Moderation](#acting-as-the-group)). They are never part of a person's own sign-in. `ALL_SCOPE` lists them all the same, because the client metadata has to name every scope the site asks any server for.
+
+The Photos room asks for `PHOTO_SCOPES` the first time a member opens it: a `space:` permission for the group's Grain pool, with Grain's six collections named, and `blob:image/*` for uploading pictures ([The permission](#the-permission)). It keeps what was granted already, and `ALL_SCOPE` lists both. Posting asks for the same `blob:` scope, so `ALL_SCOPE` holds each scope once.
 
 Seeing whom someone mutes needs `MUTE_SCOPES`: two `rpc:` permissions at Bluesky's AppView only, `app.bsky.graph.getMutes` (the accounts they mute) and `app.bsky.graph.getListMutes` (the lists they mute). Both are about the person alone, so asking them tells Bluesky nothing about who is in the rooms. It is never asked for at sign-in, only when someone who wants muted people hidden presses "Allow" on the Settings page ([Blocks and mutes](#blocks-and-mutes)). `account.readingMutes` reads it from the granted scope (`grantsReadingMutes`, needing both). Blocks need no permission: they are public records, read signed out.
 
@@ -635,9 +638,17 @@ As in the rooms: the group labels a record in the board's space with a `com.atpr
 - The room reads the group's labels without asking for the label collection in its scope, as the rooms do. If a server ever refuses that, labels would stop being read and nothing would be taken out.
 - The kit is a copy. When Rainshare changes its records or its prompt, the copy has to be taken again.
 
+## Rooms under construction
+
+A room listed in `UNDER_CONSTRUCTION` in `src/lib/rooms.ts` is still being built, and only members whose roles in the group include `admin` can go in, to try it. redthat and Photos are listed. The site reads the roles from the host's answer about the signed-in member (`group.standing.roles`, `isAdmin` in `src/lib/atproto/access.svelte.ts`). To any other member, `gate` answers `building`: Home, the menu of places, the overview and the card of a picked room mark the room "Under construction" instead of "Members only", the page says it isn't open yet (`src/lib/ui/Locked.svelte`), and the tour leaves it out (`progressOf` in `src/lib/tour/steps.ts`). Their browser doesn't open the room's space either: each room's page connects only when `gate` lets them in, and the layout closes the space if that stops being so. An admin in the room sees a line under its name saying members can't come in yet.
+
+This is what the site shows, not what keeps a space private. Both spaces let every member read and write, so a member can read the redthat community on redth.at, and the photo pool, once it exists, from Grain or any other app. Someone who isn't a member is shut out as from any members' room, with no mention of the building work. Taking a room out of `UNDER_CONSTRUCTION` opens it to members. Only members' rooms can be listed there: `gate` lets anyone into an open room before it asks who they are, and `src/lib/rooms.test.ts` checks that the two lists don't overlap.
+
 ## The redthat room
 
 [redthat](https://redth.at) is a forum built on Atmosphere Groups and spaces, launched in alpha on 20 December 2026. A group's community on it is a space of the type `at.redth.forum`, key `self`, which the group makes and whose members read and write. The redthat room is this group's community, inside the site. It sits beside the forum for now, so the two can be compared before deciding whether the forum stays.
+
+The room is under construction: only the group's admins can go in for now. See [Rooms under construction](#rooms-under-construction).
 
 The space was made on redth.at on 21 December 2026. Its policy: members read and write, admins too, and admins may also write the group's topics and labels; `publicRead` is false. Until a group has one, or if a member can't read it, the room says there is no community to open.
 
@@ -682,6 +693,86 @@ As in the rooms and Rainshare: the group labels a record in the space with a `co
 - In the group's settings, the moderator role is given label records in the rooms space only (`space:net.simcluster.rooms?skey=self&collection=com.atproto.label.record`), and the redthat space's policy gives label records to admins. So a moderator who isn't an admin may find Hide fails in the redthat room until the role is given the same for `at.redth.forum`. I don't know whether canopy.site turns away the group sign-in for asking for more than a role allows, or quietly grants less.
 - The pictures assume that a blob uploaded to a member's own server can be read back through the space, as the spaces documentation says. That hasn't been seen.
 - The room doesn't count what is new, as the rooms with news do: it is read only on its own page, like Rainshare's board, and counting it would mean keeping the community open in the background.
+
+## The Photos room
+
+[Grain](https://grain.social) is a photo-sharing app on atproto. Its galleries can be kept for a group: a space of the type `social.grain.group.pool`, key `self`, that the group owns and whose members read and write. The Photos room is a view of this group's pool inside the site. An album in the room is a Grain gallery, written with Grain's own record types, so the same records are meant to show on grain.social to members signed in there.
+
+The room is under construction: only the group's admins can go in for now. See [Rooms under construction](#rooms-under-construction).
+
+### Making the pool
+
+It hasn't been made yet. Grain's own notes on groups ([`docs/groups.md`](https://github.com/grainsocial/grain/blob/main/docs/groups.md) in Grain's repository, read on 21 December 2026) describe how it is made: an admin connects Grain to the group from Grain, approving a read-only session as the group at the group's host, and then picks "Make galleries members-only", which asks the host for a session that can also make the pool and makes it, with members reading and writing. Being connected is also what lets Grain show the group's galleries. The room reads `at:space/did:plc:abqp36iodrdpajuied3h3spq/social.grain.group.pool/self` (`GRAIN` in `src/lib/atproto/config.ts`), and until that space exists, or if the member can't read it, it says the group has no photo pool and links to the group's page on Grain. An admin sees a line more, naming the space's type and key.
+
+Those notes were written against Grain's own group host. Whether canopy.site, which hosts this group, answers Grain's connect flow the same way wasn't checked. Making the space some other way, for instance with the group tools' `space_create`, would give the room somewhere to write; Grain's notes say it reads the group's spaces to find a pool, so a connected Grain may pick one up, but that wasn't tried either, so the room's text points to Grain.
+
+### Records
+
+All six are Grain's, in each member's own account inside the pool. Records in the pool name each other with plain `at://` URIs.
+
+| Collection                  | What it holds                                                                          | The room writes it |
+| --------------------------- | -------------------------------------------------------------------------------------- | ------------------ |
+| `social.grain.gallery`      | An album: a title (up to 100 bytes), a description, and content warnings.              | Yes                |
+| `social.grain.photo`        | One picture: the blob (up to 1,000,000 bytes), what it shows, its width and height.    | Yes                |
+| `social.grain.gallery.item` | Puts a photo in an album, at a position.                                               | Yes                |
+| `social.grain.photo.exif`   | Camera details for a photo, with numbers multiplied by 1,000,000 as Grain writes them. | No, only reads     |
+| `social.grain.favorite`     | A member's favourite, naming an album.                                                 | Yes                |
+| `social.grain.comment`      | A comment on an album, which can name one photo in it and the comment it answers.      | Yes                |
+
+An album is written in one `com.atproto.space.applyWrites`, in the order Grain uses: the photos, then the gallery, then an item for each photo (`albumWrites` in `src/lib/photos/draft.ts`, with tests). The record keys are made before anything is written, so each record can name the others. No EXIF record is written: `src/lib/bluesky/images.ts` redraws every picture before upload, which drops what the file carried, location included.
+
+`src/lib/photos/album.ts` builds the albums from what was read (pure, with tests). A few rules there are the room's own choices:
+
+- An item or EXIF record counts only from the gallery author's own repo, so nobody can add a photo to someone else's album.
+- Photos are in item position order, then by date, then by key.
+- One favourite counts per member, however many records they have on an album.
+- A comment naming a photo that isn't in the album keeps its place but loses the photo.
+- Dates in the future are read as now.
+- An album with no photos shows only to its author, who can delete it.
+- Records in the group's own repo are ignored, apart from its labels.
+
+### What a member can do
+
+Share an album of 1 to 20 photos (Grain's guide gives 20 as its own limit, and 2,000 pixels on the longer side, which is what `images.ts` scales to), each with a description, ordered by moving a photo earlier in the tray. A content warning can be put on the album: one of Bluesky's adult-content labels (sexual, nudity, porn) and graphic media, written as the gallery's self-labels. An album with a warning is covered as the Feed covers labelled media. In the list its cover is a hatched panel naming the warning; opened, the same panel stands in for the photos, with a "Show" button, and none of its pictures are fetched until that is pressed.
+
+Open a photo full size, step through with the arrow keys, read its description and any camera details, and comment on that one photo from there.
+
+Favourite an album, and take it back. Comment on an album or one of its photos, answer a comment, and delete their own comments. Comments are 300 characters (3,000 bytes), as Grain's lexicon has them.
+
+Delete their own album. That deletes, in one write: their own comments and favourite on it, the items, the EXIF records, the photos and the gallery. Other members' favourites and comments on it stay in those members' accounts, naming an album that is gone, and nothing shows them.
+
+Editing an album, adding photos to one, and favouriting single photos are not in the room.
+
+### Reading, and the pictures
+
+`src/lib/photos/space.svelte.ts` reads the pool the way the Rainshare board's space is read: the writer set from the group's host, then each changed repo from its owner's server, four at a time, every 20 seconds while the tab is visible. After a failed read it waits longer each time, up to 90 seconds. It opens only when a member first goes to the room, and closes when they sign out.
+
+A picture in the pool is a blob that only members may read, so it can't be shown by address the way a public picture is. `Picture.svelte` asks for one when it comes within half a screen of view; the space fetches it from the author's server with `getBlob` and the space's credential, checks it against its CID, and shows it from memory. Three are fetched at once, and 40 are kept after they go off screen so that going back to an album doesn't fetch them again. Pictures a member has just uploaded are shown from their own copy.
+
+### The permission
+
+`PHOTO_SCOPES` holds a `space:` permission for the pool only (authority the group's DID, key `self`), with Grain's six collections named, and `blob:image/*` for uploading. Signing in never asks for them, so adding the room sent nobody back to sign in. The first time a member opens the room it asks, with "Allow at" their server, which signs in again with these and everything the sign-in already had ([What signing in asks for](#what-signing-in-asks-for)). A write or read refused for want of the scope brings the same card back.
+
+If the pool refuses the site itself (`AppNotAuthorized`), the room says an admin can let it in from the group's settings for its spaces, and that Grain still shows the albums.
+
+### Blocks, mutes and labels
+
+Blocks and mutes hold as in the rooms ([Blocks and mutes](#blocks-and-mutes)): an album or comment by someone hidden keeps its place as a stub, which reads "An album hidden because of a block" or, under a mute, has a Show button. A stubbed album's pictures aren't fetched. Hidden people are left out of "Favourited by", though their favourites still count. Unlike the rooms, the pool isn't screened before the page reads it, so behind a block stub the album's title is in the page's memory, though not on the page.
+
+The group's labels work as they do on the Rainshare board: a `com.atproto.label.record` in the group's own repo in the pool, `!takedown` or `!hide`, on one record or on a member's DID. Grain reads them a little differently, going by its code (`crates/grain-serve/src/spaces/member.rs`):
+
+- Grain hides on `!takedown` only. The room hides on both, as the rooms do.
+- Grain also reads labels written in the pool by Grain's own moderation account. The room reads only the group's.
+- Grain keeps, of each subject and value, only the label made last, until it expires, so a later label with an expiry ends an earlier one without. The room drops only labels that have themselves expired.
+
+The back room doesn't list the pool and the room has no report button, so there is no way yet to hide something in the pool from this site.
+
+### Not tried yet
+
+- None of it with real accounts or a real pool: reading, uploading, writing an album, favourites, comments, deleting. The room was looked at in Chromium against a stand-in pool, wide and phone-sized, and `album.ts` and `draft.ts` have unit tests.
+- Whether members' servers grant the pool's `space:` permission, and whether `getBlob` with the space's credential works against every member's server.
+- Whether Grain shows an album made here as it shows its own, and the reverse. Both write the same record types to the same space, following Grain's lexicons and the order Grain's code writes them in, but that hasn't been seen.
+- How the room copes with a large pool. Every album's records are read at the start, as the board's are, and pictures are fetched only when near the screen.
 
 ## Following and blocking
 
@@ -809,7 +900,7 @@ Home marks each room with how many things others have added since the member las
 }
 ```
 
-`since` is when the site began keeping track for the person, the earliest of any of their devices. A room with no look of its own counts from then. The chat's count is of lines in every room's channel, since the Chat room holds them all, less any line already read in its own channel (see [Channels](#channels)), so a line read in the chat over the Forum does not come back as new on the Chat room's tile. Only the rooms that can have something new are kept: the chat, the forum, Polls, the Lab, the Arcade, Icebreakers, the whiteboard and Rainshare.
+`since` is when the site began keeping track for the person, the earliest of any of their devices. A room with no look of its own counts from then. The chat's count is of lines in every room's channel, since the Chat room holds them all, less any line already read in its own channel (see [Channels](#channels)), so a line read in the chat over the Forum does not come back as new on the Chat room's tile. Only the rooms that can have something new are kept: the chat, the forum, Polls, the Lab, the Arcade, Icebreakers, the whiteboard, Rainshare and Photos. Rainshare and Photos are read only from their own pages, so their counts start once the member has opened them that visit; in Photos the count is of albums, not favourites or comments.
 
 - **When it is written.** Not every time a room is marked, which happens whenever something comes in and as the clock ticks. What has changed is sent when the member leaves a room, when the tab is put away (straight off, since the tab may be closing), and every three minutes or so while a room stays open. Each send is a settings save like any other: read, then write.
 - **When another device sees it.** At that device's next read of the settings: when its tab is looked at again more than 15 seconds after the last read, or before it next says where the person is, if its last read is more than 30 seconds old. So a room read on the phone can still show as new on the laptop for a few seconds after the laptop is picked up.
@@ -992,6 +1083,7 @@ Video, GIFs, the newer `app.bsky.embed.gallery` (up to 20 pictures; it is new, a
 - Blocks and mutes have not been tried with real accounts or the real space. They have unit tests (`src/lib/blocks/`, against stand-in servers for the reads), and the answers they read were checked against Bluesky's servers signed out in December 2026: `listRecords` order on `bsky.social`, and `getList`, including what a deleted list answers. Not yet seen: `getMutes` and `getListMutes` passed on by a real server with the permission granted, and how long the reads take with a few hundred members.
 - Members' faces were checked against one real account's server, Bluesky's own (above). Servers run by others may answer differently, and a member whose server refuses a browser's request shows initials.
 - Rainshare's records here can be read by rainshare.dev and any other tool a member signs in to with the board's permission, since that's what the space is for. Only members can sign in to it.
+- The same goes for the Photos room's pool: once the group connects Grain, Grain reads it as the group, and any app a member allows into it can read every album there.
 - `npm audit` reports advisories in `zod` 3 and `minimatch`, which come in through the atproto packages and their build tooling. They cannot be updated without those packages moving first.
 
 ## Files
@@ -1062,6 +1154,15 @@ src/lib/rainshare/
   finder.svelte.ts               a member's repos on Tangled, knotless and GitHub, for the form
 src/routes/rainshare/            the Rainshare room
 scripts/vendor-rainshare-kit.mjs copies kit.js in from a Rainshare checkout
+src/lib/photos/
+  album.ts                       the albums from what was read; what deleting one takes with it (pure, tested)
+  draft.ts                       the records an album, a favourite and a comment are written as (pure, tested)
+  space.svelte.ts                the group's Grain pool: polling, pulling, writing, fetching pictures
+  photos.svelte.ts               opening it for a member, closing it on signing out
+  Picture.svelte                 one picture, fetched when it comes near the screen
+  NewAlbum.svelte                the form for sharing an album
+  Viewer.svelte                  a photo at full size, with the next and previous
+src/routes/photos/               the Photos room
 src/lib/bluesky/
   richtext.ts                    counting, finding mentions, links and tags, facets (pure, tested)
   embed.ts                       which link gets the card or embed, and the embed records (tested)
