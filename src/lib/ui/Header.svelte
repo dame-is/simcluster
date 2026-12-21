@@ -1460,20 +1460,20 @@
 
 		.lead {
 			flex: 1;
-			gap: 0;
+			gap: 6px;
 		}
 
+		/* The mark keeps its box, as the buttons on the dock's other end do. */
 		.mark {
-			--logo-size: 26px;
-			width: 44px;
-			height: 44px;
-			background: none;
-			border-color: transparent;
+			width: 40px;
+			height: 40px;
 			box-shadow: none;
 		}
 
 		.way {
 			flex: 1;
+			align-items: center;
+			gap: 2px;
 			background: none;
 			border: 0;
 			box-shadow: none;
@@ -1490,12 +1490,18 @@
 		/*
 		 * The way up is its arrow alone: the dock has the site's mark beside it
 		 * and no room for two names, and of the two, where you are says more.
-		 * Where it goes is still said to anyone who is read to.
+		 * Where it goes is still said to anyone who is read to. Alone, it is a
+		 * button in a box of its own, like the mark beside it.
 		 */
 		.up {
 			flex: none;
-			padding-left: 8px;
-			border-right: 0;
+			justify-content: center;
+			width: 40px;
+			height: 40px;
+			padding: 0;
+			color: var(--text-primary);
+			background: var(--bg-elevated);
+			border: var(--edge) solid var(--border-medium);
 		}
 
 		.up-name {
@@ -1509,21 +1515,6 @@
 
 		.place {
 			flex: 0 1 auto;
-		}
-
-		/* A hairline between the two, standing clear of the dock's edges. */
-		.up + .place {
-			position: relative;
-			margin-left: 9px;
-		}
-
-		.up + .place::before {
-			content: '';
-			position: absolute;
-			left: -5px;
-			top: 10px;
-			bottom: 10px;
-			border-left: 1px solid var(--border-medium);
 		}
 
 		/* The list comes up from the dock, so the arrow points up. */
