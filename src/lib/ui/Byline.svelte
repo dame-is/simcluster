@@ -9,8 +9,9 @@
 	 * Who wrote something and how long ago, in one line. The name opens
 	 * their card (src/lib/directory/Peek.svelte), except where the byline is
 	 * inside a link to what they wrote (`peek` false): there a press on the
-	 * name goes where the link goes. With `handle`, as in the chat, they are
-	 * named by their handle rather than the name they go by.
+	 * name goes where the link goes. With `handle`, as in the chat and the
+	 * redthat room, they are named by their handle rather than the name they
+	 * go by.
 	 */
 	let {
 		by,
@@ -40,9 +41,16 @@
 		align-items: baseline;
 		gap: 0 8px;
 		font-size: 0.9rem;
+		/* A handle has no spaces to break at, and may be longer than a phone is wide. */
+		overflow-wrap: anywhere;
 	}
 
+	/*
+	 * A space in the mono is as wide as a letter, which leaves the short words here ("1 h ago")
+	 * further apart than they are long. Half of it is taken back.
+	 */
 	time {
 		color: var(--text-tertiary);
+		word-spacing: -0.3em;
 	}
 </style>

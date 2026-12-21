@@ -602,6 +602,15 @@ They are Rainshare's, not the site's, and the room makes them with Rainshare's o
 
 `src/lib/rainshare/space.svelte.ts` reads the space the way `rooms.svelte.ts` reads the rooms: the writer set from the group's host, then each changed repo from its owner's server, every 20 seconds while the tab is visible. It is loaded only when a member first opens the room, and closed when they sign out. `board.ts` puts the board together from what was read (pure, with tests): each ask with its takes, turn-ins and comments, where it stands, and nothing the group has taken out.
 
+The room lists the asks in sections, by where each stands (`sectionsOf` in `board.ts`), newest first in each:
+
+- **Wanted**: nobody is on it. Always there, even with nothing in it.
+- **On it**: someone has said they're on it, and their day hasn't run out. Once it has, the ask is back under Wanted.
+- **Turned in**: there is a turn-in, whether or not someone else is still on it. It stays here until whoever asked says which one did it, or closes the ask.
+- **Done or closed**: folded away.
+
+On it, Turned in, and Done or closed show only when there is something in them.
+
 A member can:
 
 - ask, for something on this site, for one of their projects, or for an idea (see [Asking](#asking) below);
@@ -633,7 +642,7 @@ As in the rooms: the group labels a record in the board's space with a `com.atpr
 ### Not tried yet
 
 - None of it has been tried with real accounts: reading the board, writing an ask, a take, a turn-in or a comment, or whether members' servers grant the board's `space:` permission. The views were looked at in a browser with the space stood in for, and `board.ts` has unit tests.
-- The asking form was tried in a browser with the board and the forges stood in for (GitHub's, Tangled's and knotless's answers, and a member's Rainshare settings, written by hand to the shapes Rainshare's code reads). It hasn't been tried against the real forges from the site, so a change in one of their APIs would show only there. The room's list, with its suggestion card and "For this site" marks, was checked by the type checker and the build, not looked at with a real board.
+- The asking form was tried in a browser with the board and the forges stood in for (GitHub's, Tangled's and knotless's answers, and a member's Rainshare settings, written by hand to the shapes Rainshare's code reads). It hasn't been tried against the real forges from the site, so a change in one of their APIs would show only there. The room's list, with its sections, its suggestion card and "For this site" marks, was looked at in a browser on 21 December 2026 with the member and the board stood in for, not with a real board.
 - Whether rainshare.dev shows asks made here, and the reverse, depends on both reading the same space with the same records, which they should, but that hasn't been seen.
 - The room reads the group's labels without asking for the label collection in its scope, as the rooms do. If a server ever refuses that, labels would stop being read and nothing would be taken out.
 - The kit is a copy. When Rainshare changes its records or its prompt, the copy has to be taken again.
@@ -672,10 +681,12 @@ Records point at each other by their address in the space (`at:space/<group>/at.
 A member can:
 
 - read the posts by Hot, New or Top, and narrow them to a topic. Top is by score. Hot is the room's own sum, the score plus one worn down by the post's age in hours to the power 1.5, as Hacker News ranks; redthat's own Hot may differ, since its code isn't public;
-- post: a title, and a link, words, a topic and pictures. A link gets the title and description of the page it goes to, from Cardyb as a Bluesky post's link card does, and the page's title fills the post's if it is empty. A post shares one thing, so with pictures the link goes at the top of the words;
+- post: a title with a link, some words or both, and a topic and pictures if they like. The form asks for the link or the words, since a title alone looks bare in the list; the rule is the site's own, so a post made on redth.at may have neither. A link gets the title and description of the page it goes to, from Cardyb as a Bluesky post's link card does, and the page's title fills the post's if it is empty. A post shares one thing, so with pictures the link goes at the top of the words;
 - vote a post or comment up or down, change the vote, or take it back;
 - comment on a post, with pictures, or answer a comment. Comments nest and fold away as the forum's replies do, the best-liked first at every level;
 - delete their own post or comment.
+
+Posts and comments are signed with handles, as lines in the chat are, rather than the names people go by. The handles come from the group's member list, or from a Bluesky profile the browser already has, so Bluesky isn't asked about anyone.
 
 A new post or comment is voted up by its author as it is written, since redth.at does that: the first post and the first comment in the space each had one from its author, written the same second.
 

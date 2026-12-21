@@ -4,6 +4,7 @@ import {
 	blobCid,
 	commentRecord,
 	communityFrom,
+	hasSubstance,
 	hotness,
 	ordered,
 	parseUri,
@@ -299,6 +300,15 @@ describe('writing', () => {
 			'app.bsky.richtext.facet#mention'
 		]);
 		expect(record).not.toHaveProperty('embed.description');
+	});
+
+	it('asks for words or a link under a title, and takes either or both', () => {
+		const link = 'https://example.com/';
+		expect(hasSubstance({ text: '', link: null })).toBe(false);
+		expect(hasSubstance({ text: ' \n ', link: null })).toBe(false);
+		expect(hasSubstance({ text: 'Hello', link: null })).toBe(true);
+		expect(hasSubstance({ text: '', link })).toBe(true);
+		expect(hasSubstance({ text: 'Hello', link })).toBe(true);
 	});
 
 	it('leaves out what is empty, and puts pictures before a link', () => {

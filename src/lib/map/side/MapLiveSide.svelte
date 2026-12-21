@@ -96,9 +96,9 @@
 	<div class="nx-about">
 		<h2>Live</h2>
 		<p class="nx-text">
-			Interactions between accounts on the map as they happen, read from Bluesky’s Jetstream in this
-			browser. Each is an arc from the account that made it to the account it is about, gone after a
-			few seconds. Blocks are never shown.
+			Interactions between accounts on the map as they happen, read in this browser from Bluesky’s
+			Jetstream, or from microcosm’s when that can’t be reached. Each is an arc from the account
+			that made it to the account it is about, gone after a few seconds. Blocks are never shown.
 		</p>
 		<p class="mono nx-count" aria-live="polite">{streamLine}</p>
 		{#if picked}

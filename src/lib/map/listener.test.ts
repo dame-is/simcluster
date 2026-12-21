@@ -114,6 +114,25 @@ describe('LiveListener', () => {
 		live.close();
 	});
 
+	it('counts a record once when a socket opened again repeats it', async () => {
+		const live = new LiveListener();
+		live.open([A, B]);
+		const liked = { ...like(A, B), rkey: '3msame' };
+		const outside = { ...like(A, OUT), rkey: '3mout' };
+		FakeSocket.all[0].open();
+		FakeSocket.all[0].send(liked);
+		FakeSocket.all[0].send(outside);
+		FakeSocket.all[0].onclose?.();
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(FakeSocket.all).toHaveLength(2);
+		FakeSocket.all[1].open();
+		FakeSocket.all[1].send(liked);
+		FakeSocket.all[1].send(outside);
+		expect(live.heard).toHaveLength(1);
+		expect(live.off.likes).toBe(1);
+		live.close();
+	});
+
 	it('reads the pulse on opening and again every minute', async () => {
 		const live = new LiveListener();
 		live.open([A, B]);
