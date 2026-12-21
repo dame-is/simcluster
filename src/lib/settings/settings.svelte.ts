@@ -25,11 +25,12 @@
  * would bring back one cleared elsewhere. The rooms copy it into the
  * presence record, so it shows only where the person does.
  *
- * Two things kept here are not choices but how far the person has got: how
- * far they have read their notifications, and when they last looked in each
- * room (src/lib/news). Both only move forward, so whichever device got
- * further wins. Looking in a room writes to the account, a few minutes apart
- * at most, which also makes the settings space the first time.
+ * Three things kept here are not choices but how far the person has got:
+ * how far they have read their notifications, when they last looked in each
+ * room (src/lib/news), and how far round the tour they are (src/lib/tour).
+ * All three only move forward, so whichever device got further wins. Looking
+ * in a room writes to the account, a few minutes apart at most, which also
+ * makes the settings space the first time.
  */
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';
@@ -42,6 +43,8 @@ import { looked } from '#lib/news/looked.svelte.ts';
 import { ahead } from '#lib/news/news.ts';
 import { seen } from '#lib/notifications/seen.svelte.ts';
 import { theme } from '#lib/theme.svelte.ts';
+import { tourAhead } from '#lib/tour/steps.ts';
+import { tour } from '#lib/tour/tour.svelte.ts';
 import {
 	hiddenAt,
 	isEmpty,
@@ -129,6 +132,8 @@ class Settings {
 	constructor() {
 		// What has been looked at in the rooms is sent like a choice.
 		looked.keepWith((roomsLooked) => this.set({ roomsLooked }));
+		// And so is how far round the tour they are.
+		tour.keepWith((record) => this.set({ tour: record }));
 		if (typeof window === 'undefined') return;
 		window.addEventListener('focus', this.#wake);
 		document.addEventListener('visibilitychange', this.#wake);
@@ -195,6 +200,7 @@ class Settings {
 		seen.use(session?.did ?? null);
 		this.status = null;
 		looked.use(session?.did ?? null);
+		tour.use(session?.did ?? null);
 		if (!session) {
 			this.presence = 'shown';
 			this.presenceUntil = null;
@@ -313,6 +319,8 @@ class Settings {
 		if (seen.at > theirSeen) out.notificationsSeen = new Date(seen.at).toISOString();
 		// The same for a room looked in here later than the account says.
 		if (ahead(looked.kept(), theirs.roomsLooked)) out.roomsLooked = looked.looks();
+		// And for the tour.
+		if (tour.whose && tourAhead(tour.record, theirs.tour)) out.tour = tour.record;
 		return out;
 	}
 
@@ -327,6 +335,7 @@ class Settings {
 		if (prefs.notificationsSeen) seen.advance(Date.parse(prefs.notificationsSeen));
 		if (prefs.status !== undefined) this.status = prefs.status ? statusOf(prefs.status) : null;
 		if (prefs.roomsLooked) looked.take(prefs.roomsLooked);
+		if (prefs.tour) tour.take(prefs.tour);
 		if (prefs.presence || prefs.presenceUntil !== undefined) {
 			if (prefs.presence) this.presence = prefs.presence;
 			if (prefs.presenceUntil !== undefined) {

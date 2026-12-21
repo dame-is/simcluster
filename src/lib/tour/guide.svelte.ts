@@ -1,0 +1,54 @@
+/**
+ * The tour as the page shows it: whether it is out, where the person has
+ * got to, and what it suggests next from where they are (./steps.ts). The
+ * site's tools have its button and card (src/lib/ui/Header.svelte), Home
+ * ticks off its rooms and points to the next one (src/lib/floor/), and the
+ * Settings page brings it back once it has been put away.
+ *
+ * It is for members: everything on its list is in the members' rooms. It
+ * waits until the person's account has been read, so a tour put away on
+ * another device is not shown here for a moment and then taken away.
+ *
+ * A room counts as gone into once the tour has seen it open, or once the
+ * person has looked in it at all (src/lib/news), which started before there
+ * was a tour, so someone who has been coming for weeks finds most rooms
+ * ticked off already.
+ */
+
+import { page } from '$app/state';
+import { access } from '#lib/atproto/access.svelte.ts';
+import { looked } from '#lib/news/looked.svelte.ts';
+import { roomForPath } from '#lib/rooms.ts';
+import { settings } from '#lib/settings/settings.svelte.ts';
+import { isOut, nextOf, nextRoom, progressOf, type Next, type Progress } from './steps.ts';
+import { tour } from './tour.svelte.ts';
+
+class Guide {
+	/** Whether the tour is out: for a member whose settings have been read, who has not put it away. */
+	get on(): boolean {
+		return (
+			access().kind === 'member' &&
+			tour.whose !== null &&
+			settings.sync !== 'reading' &&
+			isOut(tour.record)
+		);
+	}
+
+	/** Whether the tour has been shown to the person before, on any device. */
+	get greeted(): boolean {
+		return !!tour.record.greeted;
+	}
+
+	/** The rooms gone into. */
+	seen = $derived(new Set<string>([...tour.record.rooms, ...Object.keys(looked.rooms)]));
+
+	progress: Progress = $derived(progressOf(this.seen, new Set(tour.record.tasks)));
+
+	/** What to do next, from the room this tab is in. */
+	next: Next | null = $derived(nextOf(this.progress, roomForPath(page.url.pathname)?.id ?? null));
+
+	/** The room Home points to as the next. */
+	nextRoom = $derived(nextRoom(this.next));
+}
+
+export const guide = new Guide();

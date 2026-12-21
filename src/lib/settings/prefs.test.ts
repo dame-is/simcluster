@@ -275,3 +275,40 @@ describe('when each room was looked at', () => {
 		expect(record.roomsLooked).toBe(roomsLooked);
 	});
 });
+
+describe('how far round the tour', () => {
+	const EARLY = '2026-12-20T09:00:00.000Z';
+	const LATE = '2026-12-20T11:00:00.000Z';
+
+	it('is read when it is a record of the tour, and not otherwise', () => {
+		const tour = { rooms: ['chat'], tasks: ['chat'], greeted: EARLY };
+		expect(prefsOf({ tour })).toEqual({ tour });
+		expect(prefsOf({ tour: 'chat' })).toEqual({});
+	});
+
+	it('puts two together, whichever side each is on', () => {
+		const a = { tour: { rooms: ['chat'], tasks: [], putAway: LATE } };
+		const b = { tour: { rooms: ['map'], tasks: ['vote'], putAway: EARLY } };
+		const want = { rooms: ['chat', 'map'], tasks: ['vote'], putAway: LATE };
+		expect(merge(a, b).tour).toEqual(want);
+		expect(merge(b, a).tour).toEqual(want);
+	});
+
+	it('never loses what the record holds when it is written', () => {
+		const record = recordOf(
+			{ tour: { rooms: ['chat', 'cellar'], tasks: ['chat'], greeted: EARLY } },
+			{ tour: { rooms: ['map'], tasks: [] } },
+			NOW
+		);
+		expect(record.tour).toEqual({
+			rooms: ['cellar', 'chat', 'map'],
+			tasks: ['chat'],
+			greeted: EARLY
+		});
+	});
+
+	it('is left as it is by a change to something else', () => {
+		const tour = { rooms: ['chat'], tasks: [] };
+		expect(recordOf({ tour }, { theme: 'dark' }, NOW).tour).toEqual(tour);
+	});
+});
