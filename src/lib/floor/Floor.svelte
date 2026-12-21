@@ -12,6 +12,7 @@
 	} from 'd3';
 	import { access, locked } from '#lib/atproto/access.svelte.ts';
 	import { presence, type Person } from '#lib/data/presence.svelte.ts';
+	import { looked } from '#lib/news/looked.svelte.ts';
 	import {
 		CELL,
 		FLOOR,
@@ -54,6 +55,7 @@
 	import { AT_REST, CARRY, give, pulled, speedOf, type Sample, type Speed } from './glide.ts';
 	import Inspector from './Inspector.svelte';
 	import { press, WANDER } from './press.ts';
+	import Pulls from './Pulls.svelte';
 	import RoomTile from './RoomTile.svelte';
 	import { seek } from './seek.svelte.ts';
 
@@ -90,6 +92,12 @@
 	 * what the tools and the card leave clear. What the card says changes
 	 * with a short fade when the pick does.
 	 *
+	 * A room with something new in it since the member last looked says how
+	 * many in a tag on its tile, and where that tag is out of view a pull at
+	 * the window's edge, level with it as far as the edge goes, nudges the
+	 * way to go and brings the room into view when pressed (src/lib/news/,
+	 * Pulls.svelte).
+	 *
 	 * On a phone the floor is under the site's dock, and the card is a sheet
 	 * that comes up over its foot when there is something to say: a room or a
 	 * person was picked, or the visitor is not in the group yet. Putting the
@@ -116,6 +124,8 @@
 	const CARD = 320;
 	const GAP = 14;
 	const MARGIN = 12;
+	/** On a phone, how far the buttons over the floor's lower part stand above it: their height and the gap under them. */
+	const PHONE_BUTTONS = 52;
 
 	let size = $state({ w: 0, h: 0 });
 	/** How much of the floor's head the site's tools (or a phone's status bar) cover, and how much of its foot its own tools, a phone's dock and the sheet do. */
@@ -178,6 +188,14 @@
 	const checking = $derived(now.kind === 'checking');
 	/** Whether this person is outside the group, so there is something to say to them. */
 	const outside = $derived(now.kind !== 'member');
+	/** How many new things each room holds for a member, since they last looked in it. */
+	const news = $derived(looked.counts);
+	const newsy = $derived(
+		ROOMS.filter((room) => (news[room.id] ?? 0) > 0 && !locked(room)).map((room) => ({
+			room,
+			count: news[room.id]!
+		}))
+	);
 
 	/** Where a person is on the floor: the room they are in, or where they stand in the halls. */
 	function placeOf(person: Person): Box | null {
@@ -645,6 +663,19 @@
 		else glideTo(held(to));
 	}
 
+	/**
+	 * A pull at the window's edge was pressed: its room is brought into view,
+	 * as a drag would bring it, and where the window comes to rest on things
+	 * it comes to rest on that room.
+	 */
+	function toward(id: RoomId) {
+		if (!box || !zoom || !ready) return;
+		const thing = thingBy(id);
+		if (rests()) return land(thing, t);
+		placed = null;
+		glideTo(held(settle(rooms, thing.box, t, size.w, size.h, covered)));
+	}
+
 	function fitAll() {
 		facing = null;
 		place('whole', 380);
@@ -859,6 +890,7 @@
 						pending={checking}
 						looking={!presence.known}
 						inner={subroomsOf(room.id)}
+						news={news[room.id] ?? 0}
 						onpick={() => pickRoom(room)}
 						onenter={() => enter(room)}
 					/>
@@ -880,6 +912,25 @@
 			{/each}
 		</div>
 	</div>
+
+	<!--
+	  Pulls towards rooms out of view with something new in them. On a phone
+	  the buttons that stand over the lower part (out to the whole floor, who
+	  is around) are no part of its height, so the pulls keep above them too.
+	-->
+	{#if ready && !entering && newsy.length}
+		<Pulls
+			rooms={newsy}
+			{t}
+			width={size.w}
+			height={size.h}
+			insets={{
+				top: covered.top,
+				bottom: covered.bottom + (display.phone ? PHONE_BUTTONS : 0)
+			}}
+			onpull={toward}
+		/>
+	{/if}
 
 	<!-- In a wide window, what is picked is described beside it. -->
 	{#if card}

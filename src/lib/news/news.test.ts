@@ -1,0 +1,192 @@
+import { describe, expect, it } from 'vitest';
+import type { Db } from '#lib/data/types.ts';
+import type { RoomId } from '#lib/rooms.ts';
+import { AHEAD, lookedUpTo, newsOf, newWords, readKept, shownCount, together } from './news.ts';
+
+const ME = 'did:plc:me';
+const ADA = { id: 'did:plc:ada', name: 'Ada' };
+const YOU = { id: ME, name: 'You' };
+
+/** Noon UTC on 20 December 2026. */
+const NOW = Date.parse('2026-12-20T12:00:00Z');
+const H = 3_600_000;
+
+const empty = (): Db => ({
+	v: 1,
+	messages: [],
+	threads: [],
+	replies: [],
+	experiments: [],
+	scores: [],
+	answers: [],
+	questions: [],
+	polls: [],
+	comments: [],
+	drawings: [],
+	notes: [],
+	reactions: []
+});
+
+/** Every room last looked at an hour ago. */
+const anHourAgo = () => NOW - H;
+const news = (db: Db, lookedAt: (room: RoomId) => number = anHourAgo, asks = null) =>
+	newsOf(db, ME, lookedAt, { now: NOW, asks });
+
+describe('newsOf', () => {
+	it('counts what others wrote since a room was looked at, and nothing of your own', () => {
+		const db = empty();
+		db.messages = [
+			{ id: 'a/1', by: ADA, text: 'before', at: NOW - 2 * H },
+			{ id: 'a/2', by: ADA, text: 'after', at: NOW - H / 2 },
+			{ id: 'a/3', by: ADA, text: 'after too', at: NOW - H / 4 },
+			{ id: 'me/1', by: YOU, text: 'mine', at: NOW - H / 4 }
+		];
+		expect(news(db)).toEqual({ chat: 2 });
+	});
+
+	it('does not count what is dated well ahead of now until its date comes', () => {
+		const db = empty();
+		db.messages = [
+			{ id: 'a/1', by: ADA, text: 'a minute fast', at: NOW + AHEAD / 2 },
+			{ id: 'a/2', by: ADA, text: 'next year', at: NOW + 365 * 24 * H }
+		];
+		expect(news(db)).toEqual({ chat: 1 });
+	});
+
+	it('leaves out a room with nothing new', () => {
+		const db = empty();
+		db.messages = [{ id: 'a/1', by: ADA, text: 'old', at: NOW - 2 * H }];
+		expect(news(db)).toEqual({});
+	});
+
+	it('counts each room from when that room was looked at', () => {
+		const db = empty();
+		db.messages = [{ id: 'a/1', by: ADA, text: 'hi', at: NOW - H / 2 }];
+		db.threads = [{ id: 'a/2', title: 'T', body: 'B', by: ADA, at: NOW - H / 2 }];
+		const lookedAt = (room: RoomId) => (room === 'chat' ? NOW - H / 4 : NOW - H);
+		expect(news(db, lookedAt)).toEqual({ forum: 1 });
+	});
+
+	it('calls nothing new in a room it does not know when was looked at', () => {
+		const db = empty();
+		db.messages = [{ id: 'a/1', by: ADA, text: 'hi', at: NOW - H / 2 }];
+		expect(news(db, () => 0)).toEqual({});
+	});
+
+	it('counts threads with replies, polls with comments, and notes by when they last moved', () => {
+		const db = empty();
+		const at = NOW - H / 2;
+		db.threads = [{ id: 'a/t', title: 'T', body: 'B', by: ADA, at }];
+		db.replies = [
+			{ id: 'a/r', thread: 'a/t', parent: null, body: 'R', by: ADA, at },
+			{ id: 'me/r', thread: 'a/t', parent: null, body: 'mine', by: YOU, at }
+		];
+		db.polls = [
+			{
+				id: 'a/p',
+				question: 'Q',
+				options: ['x', 'y'],
+				method: 'single',
+				results: 'voters',
+				closes: null,
+				by: ADA,
+				at: NOW - 3 * H,
+				votes: [{ by: 'did:plc:bo', picks: [0], at }]
+			}
+		];
+		db.comments = [{ id: 'a/c', poll: 'a/p', body: 'C', by: ADA, at }];
+		db.notes = [
+			{
+				id: 'a/n',
+				by: ADA,
+				text: 'moved',
+				x: 0,
+				y: 0,
+				color: 'data-1',
+				at: NOW - 5 * H,
+				moved: at
+			},
+			{ id: 'a/m', by: ADA, text: 'still', x: 0, y: 0, color: 'data-2', at: NOW - 5 * H, moved: 0 }
+		];
+		db.drawings = [{ id: 'a/d', by: ADA, at, strokes: [] }];
+		// The vote on the old poll is not news; the comment is.
+		expect(news(db)).toEqual({ forum: 2, polls: 1, whiteboard: 2 });
+	});
+
+	it('counts a new day’s question in the icebreakers, and the answers to it', () => {
+		const db = empty();
+		db.answers = [{ id: 'a/1', prompt: 'p', text: 'A', by: ADA, at: NOW - H / 2 }];
+		expect(news(db)).toEqual({ icebreakers: 1 });
+		const yesterday = () => NOW - 30 * H;
+		expect(news(db, yesterday)).toEqual({ icebreakers: 2 });
+	});
+
+	it('counts asks on the Rainshare board once it has been read, and not your own', () => {
+		const asks = [
+			{ at: NOW - H / 2, mine: false },
+			{ at: NOW - H / 2, mine: true },
+			{ at: NOW - 2 * H, mine: false }
+		];
+		expect(newsOf(empty(), ME, anHourAgo, { now: NOW, asks })).toEqual({ rainshare: 1 });
+		expect(newsOf(empty(), ME, anHourAgo, { now: NOW })).toEqual({});
+	});
+
+	it('has nothing to say about the rooms that read public data', () => {
+		const lookedAt = (room: RoomId) => (room === 'feed' || room === 'map' ? 1 : 0);
+		expect(newsOf(empty(), ME, lookedAt, { now: NOW })).toEqual({});
+	});
+});
+
+describe('lookedUpTo', () => {
+	it('is now, or the latest thing in the room if a fast clock dated it a little later', () => {
+		const db = empty();
+		db.messages = [{ id: 'a/1', by: ADA, text: 'x', at: NOW - H }];
+		expect(lookedUpTo('chat', db, NOW)).toBe(NOW);
+		db.messages.push({ id: 'me/1', by: YOU, text: 'y', at: NOW + AHEAD / 2 });
+		expect(lookedUpTo('chat', db, NOW)).toBe(NOW + AHEAD / 2);
+		expect(lookedUpTo('forum', db, NOW)).toBe(NOW);
+	});
+
+	it('is not taken further ahead by something dated next year', () => {
+		const db = empty();
+		db.messages = [{ id: 'a/1', by: ADA, text: 'x', at: NOW + 365 * 24 * H }];
+		expect(lookedUpTo('chat', db, NOW)).toBe(NOW);
+	});
+});
+
+describe('how a count is shown', () => {
+	it('stops counting past 99', () => {
+		expect(shownCount(7)).toBe(7);
+		expect(shownCount(99)).toBe(99);
+		expect(shownCount(100)).toBe('99+');
+	});
+
+	it('says it in words', () => {
+		expect(newWords(1)).toBe('1 new since you last looked');
+		expect(newWords(140)).toBe('More than 99 new since you last looked');
+	});
+});
+
+describe('what a browser keeps', () => {
+	it('reads what it wrote', () => {
+		const raw = JSON.stringify({ since: 10, rooms: { chat: 20, forum: 30 } });
+		expect(readKept(raw)).toEqual({ since: 10, rooms: { chat: 20, forum: 30 } });
+	});
+
+	it('leaves out what is not a room or not a time', () => {
+		const raw = JSON.stringify({
+			since: 'x',
+			rooms: { chat: 'soon', kitchen: 5, forum: -1, lab: 4 }
+		});
+		expect(readKept(raw)).toEqual({ since: 0, rooms: { lab: 4 } });
+		expect(readKept('not json')).toEqual({ since: 0, rooms: {} });
+		expect(readKept(null)).toEqual({ since: 0, rooms: {} });
+	});
+
+	it('puts two tabs’ looking together without either undoing the other', () => {
+		const a = { since: 10, rooms: { chat: 50, forum: 20 } };
+		const b = { since: 5, rooms: { chat: 40, lab: 30 } };
+		expect(together(a, b)).toEqual({ since: 5, rooms: { chat: 50, forum: 20, lab: 30 } });
+		expect(together({ since: 0, rooms: {} }, b).since).toBe(5);
+	});
+});

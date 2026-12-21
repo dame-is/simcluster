@@ -9,6 +9,7 @@
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { moderation } from '#lib/atproto/moderation.svelte.ts';
 	import { declaration } from '#lib/clients/declaration.svelte.ts';
+	import { clock } from '#lib/data/clock.svelte.ts';
 	import LinkPicker from '#lib/clients/LinkPicker.svelte';
 	import MinimapCorner from '#lib/floor/MinimapCorner.svelte';
 	import MiniPlayer from '#lib/listening/MiniPlayer.svelte';
@@ -17,6 +18,8 @@
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { rainshare } from '#lib/rainshare/rainshare.svelte.ts';
+	import { looked } from '#lib/news/looked.svelte.ts';
+	import { lookedUpTo } from '#lib/news/news.ts';
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
 	import { roomForPath } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
@@ -96,6 +99,26 @@
 			shared?.go(place);
 			shared?.quicken(place === 'chat' || place === 'whiteboard');
 		});
+	});
+
+	// What is new in each room is kept for the member whose rooms are open.
+	$effect(() => {
+		const did = store.shared?.did ?? null;
+		untrack(() => looked.use(did));
+	});
+
+	// The room this tab is in is being looked at while the tab is: what is in it
+	// now, and whatever comes into it while it is open, is no longer new. It is
+	// marked again as the clock ticks, and once more on leaving.
+	$effect(() => {
+		const room = roomForPath(page.url.pathname)?.id;
+		if (!room || !store.shared || !looked.visible) return;
+		const board = rainshare.space;
+		const asks = board?.status === 'live' ? board.asks : null;
+		const db = store.db;
+		void clock.now;
+		untrack(() => looked.mark(room, lookedUpTo(room, db, Date.now(), asks)));
+		return () => untrack(() => looked.mark(room, Date.now()));
 	});
 
 	// And whether the member lets others see where they are: nothing is said until that is known.
