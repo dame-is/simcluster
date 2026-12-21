@@ -4,6 +4,7 @@
  * Everything here is public, and the same for every visitor.
  */
 
+import { PUSH_AUDIENCE, REGISTER_METHOD } from '#lib/push/config.ts';
 import { ROOMS } from '#lib/rooms.ts';
 
 /**
@@ -361,6 +362,18 @@ export const NOTIFY_SCOPES: string[] = [
 ];
 
 /**
+ * Showing that a device is the person's, so it can be sent what is about
+ * them (src/lib/push, docs/push.md): their server signs a short-lived
+ * token for the push service, which the consumer checks. It lets the site
+ * ask for that token and nothing else, and is never part of signing in:
+ * the Settings page asks for it the first time someone turns on a kind of
+ * notification that is about them.
+ */
+export const PUSH_SCOPES: string[] = [
+	`rpc:${REGISTER_METHOD}?aud=${encodeURIComponent(PUSH_AUDIENCE)}`
+];
+
+/**
  * Everything the site may ask for, as its client metadata declares it. A
  * sign-in may ask for less than this, never for more.
  */
@@ -373,6 +386,7 @@ export const ALL_SCOPE = [
 	...ANNOUNCE_SCOPES,
 	...NOTIFY_SCOPES,
 	...OPTOUT_SCOPES,
+	...PUSH_SCOPES,
 	...MODERATE_SCOPES.filter((scope) => scope !== 'atproto')
 ].join(' ');
 

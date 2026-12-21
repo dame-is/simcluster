@@ -8,6 +8,7 @@
  *   node --env-file=consumer/.env consumer/main.ts labels     read the labeler in full now
  *   node --env-file=consumer/.env consumer/main.ts tick       do what the clock does, once
  *   node --env-file=consumer/.env consumer/main.ts status     print where the consumer is
+ *   node consumer/main.ts vapid                                 make a VAPID key pair, for push notifications
  *
  * Needs Node 22.18 or newer (it runs TypeScript as it is) and nothing from npm.
  */
@@ -18,8 +19,22 @@ import { Consumer, errorText, seed, VERSION } from './lib/consumer.ts';
 import { makeLog } from './lib/log.ts';
 import { labelerEndpoint, readLabels } from './lib/members.ts';
 import { Store } from './lib/store.ts';
+import { makeVapidKeys } from './lib/push/webpush.ts';
 
 const command = process.argv[2] ?? 'run';
+
+// Needs no settings: it only prints a new key pair (docs/push.md, "Keys").
+if (command === 'vapid') {
+	const keys = makeVapidKeys();
+	console.log(
+		`# consumer/.env\nVAPID_PUBLIC_KEY=${keys.publicKey}\nVAPID_PRIVATE_KEY=${keys.privateKey}\n`
+	);
+	console.log(
+		`# The site's build (Vercel: Project Settings, Environment Variables)\nPUBLIC_VAPID_KEY=${keys.publicKey}`
+	);
+	process.exit(0);
+}
+
 const config = readConfig();
 const log = makeLog(config.logLevel);
 const store = new Store({ restUrl: config.restUrl, key: config.key, schema: config.schema });
@@ -75,7 +90,7 @@ async function main() {
 		}
 		default:
 			console.error(
-				`unknown command ${command}: run, backfill, reconcile, seed, labels, tick or status`
+				`unknown command ${command}: run, backfill, reconcile, seed, labels, tick, status or vapid`
 			);
 			process.exit(2);
 	}
