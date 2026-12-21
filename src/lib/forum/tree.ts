@@ -2,7 +2,7 @@
  * Replies as a tree: each reply under the one it answers, oldest first at
  * every level, as a conversation is read. The forum's replies to a thread,
  * the replies under an icebreaker answer and the comments on a post in the
- * redthat room (src/lib/redthat/) are all laid out this way.
+ * redth.at room (src/lib/redthat/) are all laid out this way.
  *
  * Anyone in the rooms can write any record, so the tree does not trust what
  * a reply says it answers. A reply whose parent is gone (deleted, or taken
@@ -18,7 +18,7 @@ import type { Reply } from '#lib/data/types.ts';
 
 /**
  * What can be put in a tree at all: something with an id that answers
- * another by its id, or answers the top (null). A redthat comment is one.
+ * another by its id, or answers the top (null). A redth.at comment is one.
  */
 export type Twig = { id: string; parent: string | null };
 

@@ -258,13 +258,13 @@ describe('SharedRooms', () => {
 
 	it('says a line in a room’s channel, and hands a refused one back to that channel', async () => {
 		const rooms = await open();
-		rooms.say('in the forum', 'forum');
-		expect(rooms.db.messages.map((m) => [m.text, m.channel])).toEqual([['in the forum', 'forum']]);
+		rooms.say('in the polls', 'polls');
+		expect(rooms.db.messages.map((m) => [m.text, m.channel])).toEqual([['in the polls', 'polls']]);
 		fake.state.refuseWrites = true;
-		rooms.say('also the forum', 'forum');
+		rooms.say('also the polls', 'polls');
 		await vi.advanceTimersByTimeAsync(0);
-		expect(rooms.refused).toMatchObject({ text: 'also the forum', channel: 'forum' });
-		expect(rooms.takeRefused()).toBe('also the forum');
+		expect(rooms.refused).toMatchObject({ text: 'also the polls', channel: 'polls' });
+		expect(rooms.takeRefused()).toBe('also the polls');
 		expect(rooms.refused).toBeNull();
 		rooms.close();
 	});
@@ -285,21 +285,6 @@ describe('SharedRooms', () => {
 			channel: 'chat',
 			parent: first
 		});
-		rooms.close();
-	});
-
-	it('upvotes, and takes the upvote back', async () => {
-		seed(ADA, make.experiment('Toy', '', 'https://example.com/', Date.now() - 1000));
-		const rooms = await open();
-		const experiment = rooms.db.experiments[0].id;
-		rooms.toggleVote(experiment);
-		expect(rooms.db.experiments[0].votes).toEqual([ME]);
-		await vi.advanceTimersByTimeAsync(1000);
-		rooms.toggleVote(experiment);
-		expect(rooms.db.experiments[0].votes).toEqual([]);
-		await vi.advanceTimersByTimeAsync(1000);
-		expect(writes().map((w) => w.op)).toEqual(['create', 'delete']);
-		expect(rooms.db.experiments[0].votes).toEqual([]);
 		rooms.close();
 	});
 
@@ -333,14 +318,14 @@ describe('SharedRooms', () => {
 		await vi.advanceTimersByTimeAsync(0);
 		expect(presenceWrites()).toEqual(['put', 'delete']);
 		expect(fake.state.repos.get(ME)?.records.has(`${COLLECTIONS.presence}/self`)).toBe(false);
-		rooms.go('forum');
+		rooms.go('polls');
 		await vi.advanceTimersByTimeAsync(200_000);
 		expect(presenceWrites()).toEqual(['put', 'delete']);
 		rooms.close();
 	});
 
 	it('takes back what an earlier visit said, for someone hidden', async () => {
-		seed(ME, make.presence('lab', Date.now() - 60_000));
+		seed(ME, make.presence('arcade', Date.now() - 60_000));
 		const rooms = await open();
 		rooms.show(false);
 		await vi.advanceTimersByTimeAsync(0);
@@ -363,12 +348,12 @@ describe('SharedRooms', () => {
 		const at = Date.now() - 1000;
 		seed(ADA, make.message('from ada', at - 1000));
 		seed(BO, make.message('from bo', at));
-		seed(ADA, make.presence('lab', at));
+		seed(ADA, make.presence('arcade', at));
 		seed(BO, make.presence('chat', at));
-		seed(ADA, make.experiment('Toy', '', 'https://example.com/', at));
 		const rooms = await open({ sight: (did) => (did === BO ? 'block' : null) });
-		const toy = rooms.db.experiments[0].id;
-		seed(BO, make.vote(toy, at));
+		const poll = make.poll('Tea?', ['Yes', 'No'], 'everyone', null, at - 2000);
+		seed(ADA, poll);
+		seed(BO, make.ballot(`${ADA}/${poll!.rkey}`, 0, at));
 		await vi.advanceTimersByTimeAsync(20_000);
 		// Their message is a stub, with nothing of what it said or who said it.
 		expect(rooms.db.messages.map((m) => [m.text, m.by.name, m.veil])).toEqual([
@@ -376,9 +361,8 @@ describe('SharedRooms', () => {
 			['', '', 'block']
 		]);
 		expect(rooms.here.map((h) => h.did)).toEqual([ADA]);
-		// Their upvote still counts, without their name for the notifications.
-		expect(rooms.db.experiments[0].votes).toEqual([BO]);
-		expect(rooms.db.experiments[0].voted).toEqual([]);
+		// Their vote still counts, without when, so the notifications don't name them.
+		expect(rooms.db.polls[0].votes).toEqual([{ by: BO, picks: [0] }]);
 		rooms.close();
 	});
 
@@ -452,12 +436,12 @@ describe('SharedRooms', () => {
 			const rooms = await open({ mayShow: () => held.then(() => true) });
 			rooms.show(true);
 			rooms.setStatus({ emoji: '🍵', text: 'Tea', until: null });
-			rooms.go('forum');
+			rooms.go('polls');
 			await vi.advanceTimersByTimeAsync(2500);
 			release();
 			await vi.advanceTimersByTimeAsync(0);
 			expect(presenceWrites()).toEqual(['put']);
-			expect(said()).toMatchObject({ place: 'forum', status: { emoji: '🍵', text: 'Tea' } });
+			expect(said()).toMatchObject({ place: 'polls', status: { emoji: '🍵', text: 'Tea' } });
 			rooms.close();
 		});
 
@@ -514,11 +498,11 @@ describe('SharedRooms', () => {
 		seed(ADA, make.presence('chat'));
 		await vi.advanceTimersByTimeAsync(10 * 60_000);
 		clock.now = Date.now();
-		seed(BO, make.presence('forum'));
+		seed(BO, make.presence('polls'));
 		const rooms = await open();
 		expect(fake.state.glances).toEqual([BO]);
 		expect(fake.state.pulls).toEqual([BO, ADA]);
-		expect(rooms.here.map((h) => [h.did, h.place])).toEqual([[BO, 'forum']]);
+		expect(rooms.here.map((h) => [h.did, h.place])).toEqual([[BO, 'polls']]);
 		rooms.close();
 	});
 
@@ -547,19 +531,19 @@ describe('SharedRooms', () => {
 		fake.state.holdGlance.set(ADA, glance.promise);
 		const rooms = await open();
 		// Ada moves before her repo is read whole, and after her presence was asked for.
-		seed(ADA, make.presence('forum'));
+		seed(ADA, make.presence('polls'));
 		pull.resolve();
 		await vi.advanceTimersByTimeAsync(0);
-		expect(rooms.here.map((h) => h.place)).toEqual(['forum']);
+		expect(rooms.here.map((h) => h.place)).toEqual(['polls']);
 		glance.resolve();
 		await vi.advanceTimersByTimeAsync(0);
-		expect(rooms.here.map((h) => h.place)).toEqual(['forum']);
+		expect(rooms.here.map((h) => h.place)).toEqual(['polls']);
 		rooms.close();
 	});
 
 	it('takes nobody being there, or a server not answering, as nobody found yet', async () => {
 		seed(ADA, make.message('no presence here'));
-		seed(BO, make.presence('lab'));
+		seed(BO, make.presence('arcade'));
 		fake.state.down.add(BO);
 		const rooms = await open();
 		expect(rooms.looked).toBe(true);

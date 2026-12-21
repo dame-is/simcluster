@@ -29,13 +29,19 @@ export function handleOf(did: string): string | null {
 }
 
 /**
- * What the chat and the redthat room call an account: its handle, from the
- * Bluesky profile this browser already has or else the group's member list,
- * so a line says who wrote it the way a mention of them is written. Until
- * either is read, the name `nameOf` gives.
+ * An account's handle, from the Bluesky profile this browser already has or
+ * else the group's member list; null until either is read.
+ */
+export function knownHandle(did: string): string | null {
+	const fresh = profiles.get(did)?.handle;
+	return fresh && fresh !== 'handle.invalid' ? fresh : handleOf(did);
+}
+
+/**
+ * What the chat and the redth.at room call an account: its handle, so a line
+ * says who wrote it the way a mention of them is written. Until its handle
+ * is known, the name `nameOf` gives.
  */
 export function handleName(did: string): string {
-	const fresh = profiles.get(did)?.handle;
-	if (fresh && fresh !== 'handle.invalid') return fresh;
-	return handleOf(did) ?? nameOf(did);
+	return knownHandle(did) ?? nameOf(did);
 }

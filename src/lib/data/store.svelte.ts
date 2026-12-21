@@ -12,7 +12,7 @@ import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { account } from '#lib/atproto/account.svelte.ts';
 import type { SharedRooms, SharedRoomsOptions } from '#lib/atproto/rooms.svelte.ts';
 import { placeNote, type Pt } from '#lib/board/board.ts';
-import { cleanText, safeUrl } from './text.ts';
+import { cleanText } from './text.ts';
 import { isOpen } from './polls.ts';
 import { dayOf, rotation } from './prompts.ts';
 import { MAIN, type ChannelId } from '#lib/talk/channels.ts';
@@ -35,7 +35,6 @@ const EMPTY: Db = Object.freeze({
 	messages: [],
 	threads: [],
 	replies: [],
-	experiments: [],
 	scores: [],
 	answers: [],
 	questions: [],
@@ -134,23 +133,6 @@ class Store {
 		return text ? (this.#live()?.say(text, channel, parent) ?? null) : null;
 	}
 
-	/* ── Forum ── */
-
-	startThread(rawTitle: string, rawBody: string): string | null {
-		const title = cleanText(rawTitle, 140).replace(/\n/g, ' ');
-		const body = cleanText(rawBody);
-		return title && body ? (this.#live()?.startThread(title, body) ?? null) : null;
-	}
-
-	/** Reply in a thread: to the thread itself, or to the reply in it with id `parent`. */
-	reply(thread: string, rawBody: string, parent: string | null = null): string | null {
-		const body = cleanText(rawBody);
-		if (!body || !this.db.threads.some((t) => t.id === thread)) return null;
-		if (parent !== null && !this.db.replies.some((r) => r.id === parent && r.thread === thread))
-			return null;
-		return this.#live()?.reply(thread, body, parent) ?? null;
-	}
-
 	/* ── Reactions ── */
 
 	/**
@@ -240,20 +222,6 @@ class Store {
 		const body = cleanText(rawBody);
 		if (!body || !this.db.polls.some((p) => p.id === poll)) return null;
 		return this.#live()?.comment(poll, body) ?? null;
-	}
-
-	/* ── Lab ── */
-
-	addExperiment(rawTitle: string, rawAbout: string, rawUrl: string): string | null {
-		const title = cleanText(rawTitle, 80).replace(/\n/g, ' ');
-		const about = cleanText(rawAbout, 400);
-		const url = safeUrl(rawUrl);
-		return title && url ? (this.#live()?.addExperiment(title, about, url) ?? null) : null;
-	}
-
-	/** Upvote an experiment, or take the upvote back. */
-	toggleVote(id: string) {
-		this.#live()?.toggleVote(id);
 	}
 
 	/* ── Arcade ── */
@@ -361,8 +329,8 @@ export const POLL_OPTIONS = 10;
 
 /**
  * How long a reply to an icebreaker answer can be: as long as an answer.
- * The record would take more (it is the forum's), but a longer talk is
- * the forum's to have.
+ * The record would take more (the forum, which has closed, wrote it too),
+ * but a longer talk is redth.at's to have.
  */
 export const ANSWER_REPLY = 600;
 

@@ -1,5 +1,5 @@
 /**
- * What the reader has done in the redthat room this visit, kept while they
+ * What the reader has done in the redth.at room this visit, kept while they
  * go from post to post and back: how the posts are ordered and which topic
  * is picked, which comments they folded away, which one they are answering,
  * and what they have written and not sent yet. None of it is saved: a

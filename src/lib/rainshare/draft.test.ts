@@ -8,7 +8,7 @@ const ask = (draft: Parameters<typeof seedInput>[0]) => records.seed(seedInput(d
 
 describe('a suggestion for the site', () => {
 	it('points at the site’s own repository, as a project that works and is still changing', () => {
-		const rec = ask({ ...freshDraft('site'), title: 'Pin a thread in the Forum' });
+		const rec = ask({ ...freshDraft('site'), title: 'Pin a post in redth.at' });
 		expect(rec.subject).toEqual(parseSubject(REPO_URL));
 		expect(rec.subject).toEqual({
 			$type: `${SEED}#repo`,

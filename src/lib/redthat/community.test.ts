@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { selfLabels } from '#lib/labels/labels.ts';
 import { GROUP, LABEL, REDTHAT } from '#lib/atproto/config.ts';
 import {
 	blobCid,
@@ -211,6 +212,30 @@ describe('communityFrom', () => {
 		expect(community.comments.size).toBe(0);
 	});
 
+	it('reads the content warnings on a post or comment, and those the group adds', () => {
+		const warned = post(KAI, 'Warned', 3, { labels: selfLabels(['nudity']) });
+		const plain = post(ADA, 'Plain', 2, { labels: 'porn' });
+		const answer = comment(ADA, warned, warned, 'Look');
+		const { posts, comments } = communityFrom(
+			[
+				warned,
+				plain,
+				answer,
+				label(uriOf(warned), 'graphic-media'),
+				label(uriOf(answer), 'sexual'),
+				// Another member can't put one on someone else's post, and a pin isn't one.
+				label(uriOf(plain), 'porn', KAI),
+				label(uriOf(plain), 'pin')
+			],
+			opts
+		);
+		expect(posts.map((p) => [p.title, p.warnings])).toEqual([
+			['Plain', []],
+			['Warned', ['nudity', 'graphic-media']]
+		]);
+		expect(comments.get(posts[1].id)![0].warnings).toEqual(['sexual']);
+	});
+
 	it('stubs what someone hidden from the viewer wrote, and waits on who isn’t known yet', () => {
 		const blocked = post(KAI, 'Blocked', 3, { text: 'secret' });
 		const muted = post(ADA, 'Muted', 2);
@@ -309,6 +334,23 @@ describe('writing', () => {
 		expect(hasSubstance({ text: 'Hello', link: null })).toBe(true);
 		expect(hasSubstance({ text: '', link })).toBe(true);
 		expect(hasSubstance({ text: 'Hello', link })).toBe(true);
+	});
+
+	it('puts content warnings on pictures the way Bluesky and Grain do, and only on pictures', () => {
+		const pictures = [{ blob: { cid: 1 }, alt: '' }];
+		const warnings = ['sexual'];
+		const labels = {
+			$type: 'com.atproto.label.defs#selfLabels',
+			values: [{ val: 'sexual' }]
+		};
+		const made = { title: 'Pictures', text: 'Look', members, now: NOW };
+		expect(postRecord({ ...made, pictures, warnings }).labels).toEqual(labels);
+		expect(postRecord({ ...made, pictures, warnings: [] })).not.toHaveProperty('labels');
+		expect(postRecord({ ...made, warnings })).not.toHaveProperty('labels');
+		const root = { uri: `${REDTHAT.space}/${KAI}/${C.post}/3abc`, cid: 'bafyone' };
+		const said = { root, parent: root, text: 'Look', members, now: NOW };
+		expect(commentRecord({ ...said, pictures, warnings }).labels).toEqual(labels);
+		expect(commentRecord({ ...said, warnings })).not.toHaveProperty('labels');
 	});
 
 	it('leaves out what is empty, and puts pictures before a link', () => {

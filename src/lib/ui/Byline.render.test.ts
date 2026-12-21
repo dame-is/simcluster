@@ -30,6 +30,26 @@ describe('Byline', () => {
 			expect(body).not.toContain('<strong>Bea</strong>');
 		}
 	});
+
+	it('with `both`, puts the handle after the name, inside a link or out of one', () => {
+		const cy = { id: 'did:plc:cy', name: 'Cy' };
+		profiles.set(cy.id, { did: cy.id, handle: 'cy.test', displayName: 'Cy' });
+		for (const peek of [true, false]) {
+			const { body } = render(Byline, { props: { by: cy, at: 0, peek, both: true } });
+			expect(body).toMatch(/<strong>Cy<\/strong>.*@cy\.test<\/span>.*<time/s);
+		}
+	});
+
+	it('with `both`, says a handle once where it is the only name there is, and none that isn’t known', () => {
+		const dee = { id: 'did:plc:dee', name: 'dee.test' };
+		profiles.set(dee.id, { did: dee.id, handle: 'dee.test' });
+		const { body } = render(Byline, { props: { by: dee, at: 0, both: true } });
+		expect(body).toContain('<strong>dee.test</strong>');
+		expect(body).not.toContain('@dee.test');
+		const unknown = render(Byline, { props: { by: ada, at: 0, both: true } });
+		expect(unknown.body).toContain('<strong>Ada</strong>');
+		expect(unknown.body).not.toContain('@');
+	});
 });
 
 describe('Disc', () => {

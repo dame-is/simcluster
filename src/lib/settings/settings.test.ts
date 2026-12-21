@@ -373,7 +373,7 @@ describe('settings', () => {
 		it('carries looks made in this browser into the account', async () => {
 			localStorage.setItem(
 				KEY,
-				JSON.stringify({ since: NOW - 5 * H, rooms: { lab: NOW - 2 * H } })
+				JSON.stringify({ since: NOW - 5 * H, rooms: { polls: NOW - 2 * H } })
 			);
 			fake.state.record = { roomsLooked: { rooms: [{ room: 'chat', at: iso(NOW - H) }] } };
 			const { settings, looked } = await loadLooked();
@@ -385,7 +385,7 @@ describe('settings', () => {
 				{
 					roomsLooked: {
 						since: iso(NOW - 5 * H),
-						rooms: [{ room: 'lab', at: iso(NOW - 2 * H) }]
+						rooms: [{ room: 'polls', at: iso(NOW - 2 * H) }]
 					}
 				}
 			]);
@@ -466,14 +466,14 @@ describe('settings', () => {
 			const { settings, watching } = await loadWatching();
 			await settings.connect(session());
 			watching.setMode('arcade', 'mute');
-			watching.setMode('lab', 'count');
+			watching.setMode('polls', 'count');
 			await vi.advanceTimersByTimeAsync(1000);
 			expect(fake.state.writes).toEqual([
 				{
 					roomNews: {
 						rooms: [
 							{ room: 'arcade', mode: 'mute' },
-							{ room: 'lab', mode: 'count' }
+							{ room: 'polls', mode: 'count' }
 						]
 					}
 				}

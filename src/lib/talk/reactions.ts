@@ -1,8 +1,9 @@
 /**
  * Reactions: an emoji a member puts on a line in the chat, a thread or a
- * reply in the forum, an icebreaker answer or a reply to one. Each is a `vote` record in the rooms space with an
- * `emoji` beside its `subject` (an upvote in the Lab is the same record
- * without one), so adding them asked nobody to sign in again.
+ * reply in the forum, an icebreaker answer or a reply to one. Each is a
+ * `vote` record in the rooms space with an `emoji` beside its `subject` (one
+ * without an emoji was an upvote in the Lab, a room that has closed), so
+ * adding them asked nobody to sign in again.
  *
  * What is here decides what counts as an emoji, and gathers the reactions
  * on each thing by emoji. Pure, so it can be tested without a browser.

@@ -15,7 +15,14 @@
 import { GAMES } from '#lib/arcade/board.ts';
 import type { GameId } from '#lib/data/types.ts';
 import { TIER_NAME, type Member } from '#lib/directory/members.ts';
-import { OPEN_ROOMS, ROOMS, SUBROOMS, type RoomId, type SubroomId } from '#lib/rooms.ts';
+import {
+	CLOSED_ROOMS,
+	OPEN_ROOMS,
+	ROOMS,
+	SUBROOMS,
+	type RoomId,
+	type SubroomId
+} from '#lib/rooms.ts';
 import { SITE_LINE, SITE_NAME } from '#lib/site.ts';
 
 /** Which drawing a card carries: one for Home, one for each room and each thing inside one, one for an account. */
@@ -78,7 +85,10 @@ export const HOME_CARD: Card = {
 	open: true
 };
 
-const ROOM_CARDS: Card[] = ROOMS.map((room) => ({
+/** The name of the token a colour is, as the pictures look it up: `room-chat` for `var(--room-chat)`. */
+const token = (color: string) => color.slice('var(--'.length, -1);
+
+const ROOM_CARDS: Card[] = [...ROOMS, ...CLOSED_ROOMS].map((room) => ({
 	path: room.path,
 	image: room.id,
 	name: room.name,
@@ -88,8 +98,8 @@ const ROOM_CARDS: Card[] = ROOMS.map((room) => ({
 	alt: `${room.name}, a room on the ${SITE_NAME} site. ${room.blurb}`,
 	within: null,
 	room: room.id,
-	ink: `room-${room.id}`,
-	on: `on-room-${room.id}`,
+	ink: token(room.color),
+	on: token(room.on),
 	scene: room.id,
 	open: OPEN_ROOMS.has(room.id)
 }));

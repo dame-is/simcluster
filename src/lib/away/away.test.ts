@@ -42,7 +42,6 @@ const empty = (): Db => ({
 	messages: [],
 	threads: [],
 	replies: [],
-	experiments: [],
 	scores: [],
 	answers: [],
 	questions: [],
@@ -111,7 +110,7 @@ describe('coming back', () => {
 			lastLookIn({
 				rooms: [
 					{ room: 'chat', at: '2026-12-21T10:00:00.000Z' },
-					{ room: 'forum', at: '2026-12-20T10:00:00.000Z' }
+					{ room: 'polls', at: '2026-12-20T10:00:00.000Z' }
 				]
 			})
 		).toBe(Date.parse('2026-12-21T10:00:00.000Z'));
@@ -188,7 +187,7 @@ describe('summaryOf', () => {
 			by: ADA,
 			text: 'busy',
 			at: SINCE + H + i,
-			channel: 'forum' as const
+			channel: 'polls' as const
 		}));
 		expect(part(db, 'chat')?.line).toBe(
 			`At least ${CHAT_LINES} lines from 1 person (each channel keeps its last ${CHAT_LINES}).`
@@ -220,40 +219,20 @@ describe('summaryOf', () => {
 			{ id: 'h/1', by: hidden, text: '', at: NOW - H, channel: 'chat', veil: 'block' },
 			{ id: 'b/1', by: BO, text: 'shh', at: NOW - H, channel: 'chat', veil: 'mute' }
 		];
-		db.threads = [
-			{ id: 'h/t', title: '', body: '', by: hidden, at: NOW - 2 * H, veil: 'block' },
-			{ id: 'b/t', title: 'Muted', body: '', by: BO, at: NOW - 2 * H, veil: 'mute' }
-		];
-		db.replies = [{ id: 'a/r', thread: 'h/t', parent: null, body: 'reply', by: ADA, at: NOW - H }];
+		db.comments = [{ id: 'a/c', poll: 'b/p', body: 'comment', by: ADA, at: NOW - H }];
 		db.polls = [poll({ id: 'b/p', question: 'Muted?', by: BO, at: NOW - H, veil: 'mute' })];
 		const summary = summaryOf(db, ME, SINCE, NOW);
 		expect(part(db, 'chat')?.count).toBe(1);
-		// A reply of someone else's under a hidden thread still counts, but the thread isn't picked out.
-		expect(part(db, 'forum')).toMatchObject({ count: 1, picks: [] });
-		expect(part(db, 'polls')).toBeUndefined();
+		// A comment of someone else's on a hidden poll still counts, but the poll isn't picked out.
+		expect(part(db, 'polls')).toMatchObject({ count: 1, picks: [] });
 		expect(summary.people.map((p) => p.id)).toEqual([ADA.id]);
 	});
 
-	it('picks out the threads with the most going on in the forum', () => {
+	it('says nothing of the forum, which has closed', () => {
 		const db = empty();
-		db.threads = [
-			{ id: 'me/t', title: 'Mine', body: '', by: YOU, at: SINCE - 10 * H },
-			{ id: 'a/t', title: 'Fresh', body: '', by: ADA, at: NOW - 2 * H },
-			{ id: 'b/t', title: 'Quiet', body: '', by: BO, at: SINCE - 5 * H }
-		];
-		db.replies = [
-			{ id: 'a/1', thread: 'me/t', parent: null, body: 'x', by: ADA, at: SINCE + H },
-			{ id: 'b/1', thread: 'me/t', parent: null, body: 'y', by: BO, at: SINCE + 2 * H },
-			{ id: 'me/1', thread: 'me/t', parent: null, body: 'z', by: YOU, at: SINCE + 3 * H },
-			{ id: 'c/1', thread: 'b/t', parent: null, body: 'w', by: CY, at: SINCE - H }
-		];
-		const forum = part(db, 'forum')!;
-		expect(forum.count).toBe(3);
-		expect(forum.line).toBe('1 new thread and 2 replies from 2 people.');
-		expect(forum.picks).toEqual([
-			{ text: 'Mine', href: '/forum?thread=me%2Ft', note: '2 new replies' },
-			{ text: 'Fresh', href: '/forum?thread=a%2Ft', note: 'New, from Ada' }
-		]);
+		db.threads = [{ id: 'a/t', title: 'Old', body: '', by: ADA, at: NOW - H }];
+		expect(part(db, 'forum')).toBeUndefined();
+		expect(summary(db).total).toBe(0);
 	});
 
 	it('says how a poll that closed came out, and never how an open one stands', () => {
@@ -362,16 +341,14 @@ describe('summaryOf', () => {
 			{ id: 'b/2', by: BO, text: '2', at: NOW - H, channel: 'chat' },
 			{ id: 'a/1', by: ADA, text: '3', at: NOW - H, channel: 'chat' }
 		];
-		db.experiments = [
-			{ id: 'c/e', title: 'Thing', about: '', url: '/', by: CY, at: NOW - H, votes: [] }
-		];
-		db.threads = [{ id: 'c/t', title: 'T', body: '', by: CY, at: NOW - H }];
+		db.drawings = [{ id: 'c/d', by: CY, at: NOW - H, strokes: [] }];
+		db.comments = [{ id: 'c/c', poll: 'x/p', body: 'C', by: CY, at: NOW - H }];
 		const all = summaryOf(db, ME, NOW - 2 * H, NOW);
-		// The forum comes before the Lab on Home, though the chat had more.
+		// The polls come before the whiteboard on Home, whatever order they were added in.
 		expect(all.rooms.filter((p) => p.count > 0).map((p) => p.room)).toEqual([
 			'chat',
-			'forum',
-			'lab'
+			'polls',
+			'whiteboard'
 		]);
 		expect(all.total).toBe(5);
 		expect(all.people.map((p) => p.name)).toEqual(['Bo', 'Cy', 'Ada']);
@@ -407,7 +384,7 @@ describe('when things were added', () => {
 			{ id: 'b/2', by: BO, text: '3', at: NOW - 3 * H + 120_000, channel: 'chat' },
 			{ id: 'c/1', by: CY, text: '4', at: NOW - 3 * H + 180_000, channel: 'chat' }
 		];
-		db.threads = [{ id: 'c/t', title: 'T', body: '', by: CY, at: NOW - 3 * H + 240_000 }];
+		db.comments = [{ id: 'c/c', poll: 'x/p', body: 'C', by: CY, at: NOW - 3 * H + 240_000 }];
 		return summary(db);
 	};
 
@@ -427,7 +404,7 @@ describe('when things were added', () => {
 		expect(rhythm.stretches.length).toBeLessThanOrEqual(49);
 		expect(rhythm.stretches.reduce((sum, it) => sum + it.total, 0)).toBe(all.total);
 		const top = rhythm.stretches.find((it) => it.total === 4)!;
-		expect(top.rooms).toEqual({ chat: 3, forum: 1 });
+		expect(top.rooms).toEqual({ chat: 3, polls: 1 });
 		expect(top.at).toBeLessThanOrEqual(NOW - 3 * H + 60_000);
 		// Ten days is not 240 hours, but days.
 		expect(rhythmOf(all.rooms, NOW - 240 * H, NOW).step).toBe(6 * H);
@@ -463,7 +440,7 @@ describe('as a notification', () => {
 			{ id: 'b/2', by: BO, text: '2', at: NOW - H, channel: 'chat' },
 			{ id: 'a/1', by: ADA, text: '3', at: NOW - H, channel: 'chat' }
 		];
-		db.threads = [{ id: 'c/t', title: 'T', body: '', by: CY, at: NOW - H }];
+		db.comments = [{ id: 'c/c', poll: 'x/p', body: 'C', by: CY, at: NOW - H }];
 		const ret: Return = { since: SINCE, at: NOW, answered: false };
 		const note = awayNote(summary(db), ret)!;
 		expect(note).toMatchObject({

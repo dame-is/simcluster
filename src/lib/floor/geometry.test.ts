@@ -236,9 +236,9 @@ describe('near', () => {
 	});
 
 	it('opens beside the room someone has come out of', () => {
-		const lab = room('lab');
-		const t = near(floor, heart, lab, 390, 844, { top: 0, bottom: 76 });
-		expect(lab.x * t.k + t.x + (lab.w * t.k) / 2).toBeCloseTo(195);
+		const map = room('map');
+		const t = near(floor, heart, map, 390, 844, { top: 0, bottom: 76 });
+		expect(map.x * t.k + t.x + (map.w * t.k) / 2).toBeCloseTo(195);
 		// At the same size as it opens on the heart.
 		expect(t.k).toBe(near(floor, heart, heart, 390, 844, { top: 0, bottom: 76 }).k);
 	});
@@ -351,14 +351,14 @@ describe('the things the window rests on', () => {
 	const at = (x: number, y: number) => ({ x: x * CELL, y: y * CELL });
 
 	it('finds the thing a point is on', () => {
-		expect(nearestTo(things, at(25, 12)).id).toBe('lab');
+		expect(nearestTo(things, at(25, 12)).id).toBe('map');
 		expect(nearestTo(things, at(18, 11)).id).toBe('centre');
 	});
 
 	it('finds the nearest, for a point in a hall or off the floor', () => {
-		// In the hall over the mark, nearer the mark than the Forum.
+		// In the hall over the mark, nearer the mark than redth.at.
 		expect(nearestTo(things, at(18, 7.4)).id).toBe('centre');
-		expect(nearestTo(things, at(18, 6.4)).id).toBe('forum');
+		expect(nearestTo(things, at(18, 6.4)).id).toBe('redthat');
 		expect(nearestTo(things, at(-3, -3)).id).toBe('chat');
 	});
 
@@ -371,7 +371,7 @@ describe('the things the window rests on', () => {
 	const rest = (from: Transform, window: Window) => resting(floor, things, from, ...window);
 
 	it('rests on what is in the middle of the window', () => {
-		for (const id of ['centre', 'feed', 'arcade', 'lab', 'directory']) {
+		for (const id of ['centre', 'feed', 'arcade', 'map', 'directory']) {
 			const from = beside(id, upright);
 			expect(rest(from, upright).thing.id).toBe(id);
 			// It is there already.
@@ -381,15 +381,15 @@ describe('the things the window rests on', () => {
 
 	it('goes to the nearer thing from between two', () => {
 		const mark = beside('centre', upright);
-		const lab = beside('lab', upright);
-		const part = (share: number) => ({ ...mark, x: mark.x + (lab.x - mark.x) * share });
+		const map = beside('map', upright);
+		const part = (share: number) => ({ ...mark, x: mark.x + (map.x - mark.x) * share });
 		expect(rest(part(0.3), upright)).toEqual({ thing: by('centre'), to: mark });
-		expect(rest(part(0.7), upright)).toEqual({ thing: by('lab'), to: lab });
+		expect(rest(part(0.7), upright)).toEqual({ thing: by('map'), to: map });
 	});
 
 	it('passes over a room that would not be in the middle, for one that is', () => {
-		// The Forum is over the mark on an upright phone, in view and not in the middle.
-		expect(rest(beside('forum', upright), upright).thing.id).toBe('centre');
+		// redth.at is over the mark on an upright phone, in view and not in the middle.
+		expect(rest(beside('redthat', upright), upright).thing.id).toBe('centre');
 	});
 
 	it('is not moved by a pull past the floor’s edge', () => {
@@ -403,12 +403,12 @@ describe('the things the window rests on', () => {
 	});
 
 	it('rests at the floor’s edge on a room the edge keeps out of the middle', () => {
-		// On its side, a phone goes up and down the floor a little way: not far enough to put the Forum in the middle.
+		// On its side, a phone goes up and down the floor a little way: not far enough to put redth.at in the middle.
 		const mark = beside('centre', onSide);
-		const top = beside('forum', onSide);
+		const top = beside('redthat', onSide);
 		const foot = beside('whiteboard', onSide);
 		expect(rest(mark, onSide).thing.id).toBe('centre');
-		expect(rest(top, onSide)).toEqual({ thing: by('forum'), to: top });
+		expect(rest(top, onSide)).toEqual({ thing: by('redthat'), to: top });
 		expect(rest(foot, onSide)).toEqual({ thing: by('whiteboard'), to: foot });
 		// Most of the way there is enough, and a little way is not.
 		const part = (share: number) => ({ ...mark, y: mark.y + (foot.y - mark.y) * share });
@@ -427,9 +427,9 @@ describe('the things the window rests on', () => {
 
 	it('goes from the mark to the room on each side of it', () => {
 		const mark = by('centre');
-		expect(beyond(things, mark, 1, 0)?.id).toBe('lab');
+		expect(beyond(things, mark, 1, 0)?.id).toBe('map');
 		expect(beyond(things, mark, -1, 0)?.id).toBe('arcade');
-		expect(beyond(things, mark, 0, -1)?.id).toBe('forum');
+		expect(beyond(things, mark, 0, -1)?.id).toBe('redthat');
 		expect(beyond(things, mark, 0, 1)?.id).toBe('whiteboard');
 	});
 

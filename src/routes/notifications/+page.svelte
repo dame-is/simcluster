@@ -262,10 +262,9 @@
 			</li>
 			<li>
 				<strong>The rooms</strong>: replies in your threads, comments and votes on your polls and
-				those polls closing, upvotes on your Lab projects, answers to your icebreaker questions and
-				the day one comes up, someone beating your best in the arcade, and your handle in the chat.
-				The bell counts those. New threads, polls and Lab projects show here too, without adding to
-				it. All from the last 30 days.
+				those polls closing, answers to your icebreaker questions and the day one comes up, someone
+				beating your best in the arcade, and your handle in the chat. The bell counts those. New
+				threads and polls show here too, without adding to it. All from the last 30 days.
 				{#if !member}Only members see these.{/if}
 			</li>
 			<li>

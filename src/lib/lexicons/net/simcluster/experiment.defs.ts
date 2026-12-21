@@ -10,7 +10,7 @@ type $nsid = typeof $nsid;
 
 export { $nsid };
 
-/** A project, prototype or experiment listed in the lab room. */
+/** A project, prototype or experiment, listed in the Lab, a room the site had until 21 December 2026. The site writes no more of these. */
 type Main = {
 	$type: 'net.simcluster.experiment';
 	title: string;
@@ -25,7 +25,7 @@ type Main = {
 
 export type { Main };
 
-/** A project, prototype or experiment listed in the lab room. */
+/** A project, prototype or experiment, listed in the Lab, a room the site had until 21 December 2026. The site writes no more of these. */
 const main = /*#__PURE__*/ l.record<'tid', Main>(
 	'tid',
 	$nsid,

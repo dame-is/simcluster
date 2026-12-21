@@ -10,9 +10,8 @@
  *   for you    announcements, and what the notifications have about the
  *              member: replies, mentions, votes in their polls and the rest
  *   the rooms  how much others added to each room, with a few things picked
- *              out: the threads with the most going on, polls that closed
- *              and how they came out, new polls and Lab projects, a new top
- *              score on an arcade board, and the day's question
+ *              out: polls that closed and how they came out, new polls, a
+ *              new top score on an arcade board, and the day's question
  *   who        everyone who added something, the busiest first
  *   when       each thing added, by whom and when, so the summary can
  *              draw the time away and play it back (./AwaySummary.svelte),
@@ -30,8 +29,8 @@
  * hidden from the member by a Bluesky block or mute (src/lib/blocks) is
  * counted, named or picked out: what stands as a stub for them in the
  * rooms is left out here, and the rest of what they wrote the rooms leave
- * out already. The Rainshare board is read only from its own room, so it is
- * not here.
+ * out already. The Rainshare board, the redth.at community and the photos
+ * are read only from their own rooms, so they are not here.
  *
  * Pure, so it can be tested without a browser.
  */
@@ -42,7 +41,7 @@ import { dayOf, promptOfDay } from '#lib/data/prompts.ts';
 import { count } from '#lib/data/text.ts';
 import { CHAT_LINES, type Author, type Db } from '#lib/data/types.ts';
 import { AHEAD, type Looks } from '#lib/news/news.ts';
-import { forumHref, outcome, pollHref } from '#lib/notifications/group.ts';
+import { outcome, pollHref } from '#lib/notifications/group.ts';
 import type { Note } from '#lib/notifications/notes.ts';
 import { roomById, ROOMS, type RoomId } from '#lib/rooms.ts';
 import { linesIn, type ChannelId } from '#lib/talk/channels.ts';
@@ -214,8 +213,6 @@ const unveiled = <T extends { veil?: unknown }>(list: readonly T[]) => list.filt
 const unveil = (db: Db): Db => ({
 	...db,
 	messages: unveiled(db.messages),
-	threads: unveiled(db.threads),
-	replies: unveiled(db.replies),
 	polls: unveiled(db.polls),
 	comments: unveiled(db.comments),
 	answerReplies: unveiled(db.answerReplies)
@@ -273,39 +270,6 @@ export function summaryOf(
 		);
 	}
 
-	// ── The forum ──
-	{
-		const threads = others(db.threads);
-		const replies = others(db.replies);
-		const fresh = new Set(threads.map((t) => t.id));
-		const repliesIn = new Map<string, number>();
-		for (const reply of replies)
-			repliesIn.set(reply.thread, (repliesIn.get(reply.thread) ?? 0) + 1);
-		const picks = db.threads
-			.filter((t) => fresh.has(t.id) || repliesIn.has(t.id))
-			.map((t) => ({ t, n: repliesIn.get(t.id) ?? 0, isNew: fresh.has(t.id) }))
-			.sort((a, b) => b.n + +b.isNew - (a.n + +a.isNew) || b.t.at - a.t.at)
-			.map(({ t, n, isNew }) => ({
-				text: t.title,
-				href: forumHref(t.id),
-				note: isNew
-					? n
-						? `New, ${count(n, 'reply', 'replies')}`
-						: `New, from ${t.by.name}`
-					: count(n, 'new reply', 'new replies')
-			}));
-		const said = [
-			threads.length ? count(threads.length, 'new thread') : '',
-			replies.length ? count(replies.length, 'reply', 'replies') : ''
-		].filter(Boolean);
-		add(
-			'forum',
-			[...threads, ...replies],
-			said.length ? `${and(said)} from ${people(authors([...threads, ...replies]))}.` : '',
-			picks
-		);
-	}
-
 	// ── Polls ──
 	{
 		const polls = others(db.polls);
@@ -333,19 +297,6 @@ export function summaryOf(
 			.filter(Boolean)
 			.join(' ');
 		add('polls', [...polls, ...comments], line, picks);
-	}
-
-	// ── The Lab ──
-	{
-		const projects = others(db.experiments);
-		add(
-			'lab',
-			projects,
-			`${count(projects.length, 'new project')} from ${people(authors(projects))}.`,
-			[...projects]
-				.sort((a, b) => b.at - a.at)
-				.map((e) => ({ text: e.title, href: '/lab', note: `From ${e.by.name}` }))
-		);
 	}
 
 	// ── The arcade ──
@@ -422,7 +373,7 @@ export function summaryOf(
 	}
 
 	// The site's own order, so each room is where it always is: busiest first would put a run of
-	// arcade scores above a thread with a dozen replies, since a count weighs every thing alike.
+	// arcade scores above a poll with a dozen comments, since a count weighs every thing alike.
 	const order = (room: RoomId) => ROOMS.findIndex((r) => r.id === room);
 	const rooms = parts.sort((a, b) => order(a.room) - order(b.room));
 

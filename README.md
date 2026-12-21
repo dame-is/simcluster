@@ -1,6 +1,6 @@
 # simcluster
 
-The website of the simcluster, a community on Bluesky. It is a set of sixteen rooms laid out on one canvas that you can drag and zoom: some are open to anyone, and the rest are for members of the group `simcluster.net`.
+The website of the simcluster, a community on Bluesky. It is a set of fourteen rooms laid out on one canvas that you can drag and zoom: some are open to anyone, and the rest are for members of the group `simcluster.net`.
 
 The site is static and has no server of its own. People sign in with an atproto account, and what members write in the rooms is kept in their own accounts, in spaces only members can read.
 
@@ -11,9 +11,7 @@ It is a work in progress. Much of it has been tried only against stand-in data, 
 | Room           | What it is                                                                   | Open to |
 | -------------- | ---------------------------------------------------------------------------- | ------- |
 | Chat           | A channel for every room, with replies, reactions and mentions               | Members |
-| Forum          | Threads with nested replies                                                  | Members |
-| redthat        | The group's community on [redthat](https://redth.at)                         | Members |
-| Lab            | Projects and experiments by members, with upvotes                            | Members |
+| redth.at       | The group's community on [redth.at](https://redth.at)                        | Members |
 | Arcade         | Six small games with scoreboards                                             | Members |
 | Icebreakers    | One question a day                                                           | Members |
 | Polls          | Questions put to the group, with votes and comments                          | Members |
@@ -27,7 +25,7 @@ It is a work in progress. Much of it has been tried only against stand-in data, 
 | Forge          | This site's code and issues, read from Tangled                               | Anyone  |
 | Landmarks      | Projects the cluster has made its own: Top Chicken, a museum, BiskBot        | Anyone  |
 
-redthat and Photos are under construction, and only the group's admins can go in for now.
+Photos is under construction, and only the group's admins can go in for now.
 
 ## Running it locally
 

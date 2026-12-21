@@ -15,7 +15,6 @@ describe('placeFor', () => {
 			'/forum',
 			'/polls',
 			'/map',
-			'/lab',
 			'/arcade',
 			'/icebreakers',
 			'/directory',

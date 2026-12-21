@@ -12,6 +12,8 @@
 	import { declaration } from '#lib/clients/declaration.svelte.ts';
 	import { declares, describeEntry, splits } from '#lib/clients/declaration.ts';
 	import Kbd from '#lib/keys/Kbd.svelte';
+	import { labelChoices } from '#lib/labels/choices.svelte.ts';
+	import { choiceFor, SELF_LABELS } from '#lib/labels/labels.ts';
 	import { keys } from '#lib/keys/keys.svelte.ts';
 	import { STATUS_MAX } from '#lib/data/status.ts';
 	import { CORNER_MODES, corner } from '#lib/floor/corner.svelte.ts';
@@ -95,6 +97,9 @@
 	const youMute = $derived(names('muted'));
 	const blockYou = $derived(hidden.list.filter((one) => one.why === 'blockedBy').length);
 	const and = new Intl.ListFormat('en', { type: 'conjunction' });
+
+	/** What they chose on Bluesky for each kind of picture under a warning, in a word. */
+	const CHOSEN = { show: 'Shown', warn: 'Covered', hide: 'Left out' } as const;
 
 	/** Whether something picked here (an app, or asking) overrides what their declaration says. */
 	const differs = $derived(
@@ -225,6 +230,71 @@
 		<PushSettings />
 	</section>
 
+	{#if account.status === 'in'}
+		<section class="card" aria-labelledby="warnings-title">
+			<h2 id="warnings-title">Content warnings</h2>
+			<p>
+				Pictures with a content warning are covered here: in the Feed, and in the rooms where
+				members share pictures. The warnings are the same ones Bluesky has.
+			</p>
+			{#if account.readingLabelPrefs === 'no'}
+				<p>
+					The site can follow what you’ve chosen on Bluesky, and show, cover or leave out each kind
+					the way Bluesky does. Those choices are private, so it asks your permission first. Your
+					server hands over all of your Bluesky settings at once: the site keeps the ones about
+					warnings while the page is open, drops the rest, and can’t change any of them.
+				</p>
+				<div class="row">
+					<button
+						class="btn"
+						data-size="small"
+						data-kind="primary"
+						type="button"
+						disabled={account.busy}
+						onclick={() => account.allowReadingLabelPrefs()}
+					>
+						Allow at {account.server ?? 'your server'}
+					</button>
+				</div>
+				<p class="small muted">
+					Until then, everything with a warning is covered, with a Show button.
+				</p>
+			{:else if labelChoices.choices}
+				{const choices = $derived(labelChoices.choices)}
+				<p>Your choices on Bluesky hold here too:</p>
+				<dl class="hidden-now">
+					{#each SELF_LABELS as label (label.val)}
+						<dt>{label.name}</dt>
+						<dd>{CHOSEN[choiceFor(label.val, choices)]}</dd>
+					{/each}
+				</dl>
+				{#if !choices.adult}
+					<p>
+						Adult content is turned off in your Bluesky settings, so what has a warning for it stays
+						out of the lists here, and a link to it opens covered, with no Show button.
+					</p>
+				{/if}
+				<p class="small muted">
+					Change them in <a
+						href="https://bsky.app/moderation"
+						target="_blank"
+						rel="noopener noreferrer"
+					>
+						Bluesky’s moderation settings
+					</a>. The site reads them again when you come back to it. You always see what you posted
+					yourself.
+				</p>
+			{:else if labelChoices.status === 'error'}
+				<p role="alert">
+					Your choices couldn’t be read just now, so everything with a warning is covered. The site
+					tries again when you come back to this page.
+				</p>
+			{:else}
+				<p class="small muted" role="status">Reading your choices from Bluesky…</p>
+			{/if}
+		</section>
+	{/if}
+
 	{#if member}
 		<section class="card" aria-labelledby="blocks-title">
 			<h2 id="blocks-title">Blocks and mutes</h2>
@@ -233,7 +303,7 @@
 				directly or with a moderation list, neither of you sees the other in the rooms. Where one of
 				you wrote, the other sees only “hidden because of a block”, with no name or words, and it
 				reads the same whoever blocked. Neither of you sees where the other is. A hidden person’s
-				votes in polls and the Lab still count, without their name.
+				votes in polls still count, without their name.
 			</p>
 
 			<h3 class="sub" id="mutes-title">People you mute on Bluesky</h3>

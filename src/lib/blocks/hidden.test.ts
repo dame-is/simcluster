@@ -75,31 +75,6 @@ function rooms(): Db {
 				at: NOW - 3 * H
 			}
 		],
-		experiments: [
-			{
-				id: `${ME}/e1`,
-				title: 'Mine',
-				about: '',
-				url: '/lab',
-				by: YOU,
-				at: NOW - 6 * H,
-				votes: [ME, ADA.id, BO.id],
-				voted: [
-					{ by: ME, at: NOW - 6 * H },
-					{ by: ADA.id, at: NOW - 2 * H },
-					{ by: BO.id, at: NOW - H }
-				]
-			},
-			{
-				id: `${BO.id}/e2`,
-				title: 'Bo’s',
-				about: '',
-				url: '/lab',
-				by: BO,
-				at: NOW - 6 * H,
-				votes: []
-			}
-		],
 		scores: [
 			{ id: `${ADA.id}/s1`, game: 'circle', value: 90, by: ADA, at: NOW - H },
 			{ id: `${BO.id}/s2`, game: 'circle', value: 95, by: BO, at: NOW - H }
@@ -386,13 +361,9 @@ describe('screen', () => {
 	it('leaves out what a stub would say nothing about', () => {
 		for (const sight of [blocked, muted, waiting]) {
 			const db = screen(rooms(), sight);
-			const authors = [
-				...db.experiments,
-				...db.scores,
-				...db.answers,
-				...db.drawings,
-				...db.notes
-			].map((item) => item.by.id);
+			const authors = [...db.scores, ...db.answers, ...db.drawings, ...db.notes].map(
+				(item) => item.by.id
+			);
 			expect(authors).not.toContain(BO.id);
 			expect(db.scores.map((s) => s.id)).toEqual([`${ADA.id}/s1`]);
 		}
@@ -417,16 +388,13 @@ describe('screen', () => {
 				{ by: ADA.id, picks: [0], at: NOW - 2 * H },
 				{ by: BO.id, picks: [1] }
 			]);
-			const [mine] = db.experiments;
-			expect(mine.votes).toEqual([ME, ADA.id, BO.id]);
-			expect(mine.voted?.map((v) => v.by)).toEqual([ME, ADA.id]);
 
 			const nameOf = (did: string) => ({ [ADA.id]: 'Ada', [BO.id]: 'Bo' })[did] ?? did;
 			const namedIn = (rooms: Db) =>
 				groupNotes(rooms, ME, { now: NOW, offset: 0, nameOf }).flatMap((note) =>
 					note.who.map((who) => who.id)
 				);
-			// Unscreened, Bo's vote, upvote and comment would each name them.
+			// Unscreened, Bo's vote and comment would each name them.
 			expect(namedIn(rooms())).toContain(BO.id);
 			expect(namedIn(db)).toContain(ADA.id);
 			expect(namedIn(db)).not.toContain(BO.id);

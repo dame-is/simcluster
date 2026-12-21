@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Poll, Thread } from '#lib/data/types.ts';
 import { completePlace, placingAt, suggestPlaces } from './places.ts';
-import type { Known } from './spots.ts';
+import { pollHref, type Known } from './spots.ts';
 
 const ORIGIN = 'https://simcluster.example';
 const bo = { id: 'did:plc:bo', name: 'Bo' };
@@ -66,42 +66,44 @@ describe('suggestPlaces', () => {
 	const names = (query: string) =>
 		suggestPlaces(query, known, ORIGIN).map((p) => `${p.kind}: ${p.label.what}`);
 
-	it('lists the latest threads and polls first with nothing typed, then the rooms', () => {
+	it('lists the latest polls first with nothing typed, then the rooms', () => {
 		expect(names('').slice(0, 5)).toEqual([
-			'Thread: Arcade high scores',
 			'Poll: Where should the meetup be?',
-			'Thread: Where next',
 			'Room: Chat',
-			'Room: Feed'
+			'Room: Feed',
+			'Room: Listening room',
+			'Room: redth.at'
 		]);
 	});
 
 	it('puts a room before what is in it, when both start with what is typed', () => {
-		expect(names('arc')).toEqual(['Room: Arcade', 'Thread: Arcade high scores']);
+		const asked: Known = { ...known, polls: [{ ...poll, question: 'Arcade night, when?' }] };
+		const found = suggestPlaces('arc', asked, ORIGIN).map((p) => `${p.kind}: ${p.label.what}`);
+		expect(found).toEqual(['Room: Arcade', 'Poll: Arcade night, when?']);
 	});
 
-	it('doesn’t offer a thread or poll that stands as a stub', () => {
-		const veiled: Known = {
-			...known,
-			threads: known.threads.map((t) => ({ ...t, veil: 'mute' as const })),
-			polls: [{ ...poll, veil: 'block' as const }]
-		};
-		const kinds = suggestPlaces('', veiled, ORIGIN).map((p) => p.kind);
-		expect(kinds).not.toContain('Thread');
-		expect(kinds).not.toContain('Poll');
+	it('doesn’t offer a poll that stands as a stub', () => {
+		const veiled: Known = { ...known, polls: [{ ...poll, veil: 'block' as const }] };
+		expect(suggestPlaces('', veiled, ORIGIN).map((p) => p.kind)).not.toContain('Poll');
 	});
 
-	it('finds a thread, a poll or a game by any word of its name', () => {
-		expect(names('where')).toEqual(['Poll: Where should the meetup be?', 'Thread: Where next']);
+	it('offers neither the forum, which has closed, nor its threads', () => {
+		expect(known.threads.length).toBeGreaterThan(0);
+		expect(names('forum')).toEqual([]);
+		expect(names('where next')).toEqual([]);
+	});
+
+	it('finds a poll or a game by any word of its name', () => {
+		expect(names('where')).toEqual(['Poll: Where should the meetup be?']);
 		expect(names('meetup')).toEqual(['Poll: Where should the meetup be?']);
 		expect(names('circle')).toEqual(['Game: Perfect circle']);
 		expect(names('museum')).toEqual(['Landmarks: Museum']);
 	});
 
 	it('gives each the address a spot is read from', () => {
-		const [place] = suggestPlaces('where next', known, ORIGIN);
-		expect(place.path).toBe('/forum?thread=did:plc:bo/3lb');
-		expect(place.label).toMatchObject({ where: 'Forum', ink: 'var(--room-forum)' });
+		const [place] = suggestPlaces('meetup', known, ORIGIN);
+		expect(place.path).toBe(pollHref(poll.id));
+		expect(place.label).toMatchObject({ where: 'Polls', ink: 'var(--room-polls)' });
 	});
 
 	it('lists nothing for a word that names no place', () => {

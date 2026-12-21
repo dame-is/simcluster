@@ -187,10 +187,10 @@ describe('what a subject is', () => {
 			by: BO,
 			at: NOW
 		});
-		const inLab = check(rec(BO, make.message('in the lab', NOW, 'lab')))!;
-		expect(gistOf(inLab)).toMatchObject({
-			what: 'A line in the Lab chat',
-			href: '/chat?channel=lab'
+		const inArcade = check(rec(BO, make.message('in the arcade', NOW, 'arcade')))!;
+		expect(gistOf(inArcade)).toMatchObject({
+			what: 'A line in the Arcade chat',
+			href: '/chat?channel=arcade'
 		});
 
 		const thread = rec(ADA, make.thread('Hello', 'First post', NOW));

@@ -5,7 +5,14 @@
 	import { gate } from '#lib/atproto/access.svelte.ts';
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import HereNow from '#lib/floor/HereNow.svelte';
-	import { subColor, subOn, UNDER_CONSTRUCTION, type Room, type Subroom } from '#lib/rooms.ts';
+	import {
+		isClosed,
+		subColor,
+		subOn,
+		UNDER_CONSTRUCTION,
+		type Room,
+		type Subroom
+	} from '#lib/rooms.ts';
 	import { SITE_NAME } from '#lib/site.ts';
 	import { talk } from '#lib/talk/channels.svelte.ts';
 	import Roll from './Roll.svelte';
@@ -100,8 +107,8 @@
 	const door = $derived(gate(room));
 	/** Whether the page has moved from its top, and so has paper behind the name. */
 	const moved = $derived((scrollY.current ?? 0) > 0);
-	/** Whether the room has a Chat button: not the chat room, which is all channels. */
-	const talks = $derived(room.id !== 'chat' && talk.canTalk);
+	/** Whether the room has a Chat button: not the chat room, which is all channels, or one that has closed. */
+	const talks = $derived(room.id !== 'chat' && !isClosed(room) && talk.canTalk);
 	const fresh = $derived(talks ? talk.unseen(room.id) : 0);
 	const name = $derived(sub?.name ?? room.name);
 	const blurb = $derived(sub?.blurb ?? room.blurb);

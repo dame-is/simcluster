@@ -165,7 +165,7 @@
 				id: room.id,
 				kind: 'room',
 				label: room.name,
-				words: `${room.doing} ${room.blurb}`,
+				words: `${room.id} ${room.doing} ${room.blurb}`,
 				href: room.path,
 				color: room.color,
 				shut: locked(room),
