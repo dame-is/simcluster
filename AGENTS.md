@@ -4,7 +4,7 @@ Notes for anyone changing this repository, and for the coding agents they bring 
 
 ## Setting up and checking your work
 
-You need Node 22.17 or newer.
+You need Node 22.19 or newer. npm refuses an older one (`engines` in `package.json`, with `engine-strict` in `.npmrc`). SvelteKit asks for 22.17, but `@atproto/lex`, which `npm run lexicons` runs, needs 22.19 through what it depends on, and running a TypeScript script in `scripts/` as it is needs 22.18. If you raise the floor, change the oldest Node in `.github/workflows/site.yml` to match.
 
 ```sh
 npm install
@@ -21,7 +21,7 @@ npm test        # Vitest, 109 files and 1,589 tests, about 10 seconds
 npm run lint    # Prettier, about 10 seconds; npm run format fixes what it finds
 ```
 
-GitHub runs the same three on every push to a branch of this repository and on every pull request from a fork (`.github/workflows/site.yml`). There `npm run check` fails on a warning as well as an error, and two more steps check that `src/palettes.css` and `src/lib/lexicons/` match what they are made from and that the site builds. Run the commands yourself first anyway: it is quicker than waiting for GitHub, and as of 21 December 2026 nothing stops a change that fails the check from being merged. Vercel's build is `vite build`, which runs none of them.
+GitHub runs the same three on every pull request and on main (`.github/workflows/site.yml`), twice: on 22.19.0, the oldest Node allowed, and on the newest LTS, which is what Vercel builds the site with. There `npm run check` fails on a warning as well as an error, and two more steps check that `src/palettes.css` and `src/lib/lexicons/` match what they are made from and that the site builds. Since 21 December 2026 main takes a change only through a pull request whose two checks have passed. Run the commands yourself first anyway: it is quicker than waiting for GitHub. Vercel's build is `vite build`, which runs none of them.
 
 `npm run build` (about 25 seconds) writes the static site to `build/` and draws a share card for every page. Run it when you add a page or touch `src/lib/og/`.
 
@@ -113,25 +113,26 @@ The README's "Contributing" section has the steps for a game, a room, a keyboard
 - a room that overlaps another, leaves the floor or covers a hall fails `src/lib/rooms.test.ts`;
 - a shortcut whose keys don't read or clash with another's fails `src/lib/keys/keys.test.ts`;
 - a palette that falls below its contrast fails `src/lib/palettes.test.ts`;
-- a moment on the About timeline citing a source that isn't listed fails `src/lib/about/timeline.test.ts`.
+- a moment on the About timeline citing a source that isn't listed fails `src/lib/about/timeline.test.ts`;
+- an em dash, or an American spelling in a Markdown file's prose, fails `src/lib/writing.test.ts`, which names the file, the line and what to write instead.
 
 ## Docs are part of the change
 
 When what the site does changes, update what the README says about it (most parts have a bullet under "Status") and the page in `docs/` that covers it, in the same pull request. The docs say what was tried and what wasn't ("Tried in a browser against stand-in data, not yet with real accounts"). Keep that honest: if you didn't try something with a real account, a phone or another browser, say so.
 
-The README, the docs, the comments and the commit messages share one way of writing:
+The README, the docs, the comments and the commit messages share one way of writing. `src/lib/writing.test.ts` holds the files to the em dash and the spelling rules (it leaves out tests, whose inputs are real titles and posts, and the consumer's SQL migrations); the rest is for you to keep:
 
 - Plain words for what a person sees and does: "the page shows bones while the rooms open", not "renders skeleton loaders while data is fetched".
 - People, members and visitors, not users.
 - British spelling: colour, licence.
-- No em dashes. The README and `docs/` have none.
+- No em dashes, in the Markdown, the comments or the words on the site. A divider in a comment is drawn with ── instead.
 - Dates written out ("on 20 December 2026"), never "recently" or "now".
 
 A commit's first line names the part of the site, then what changed: "Icebreakers: replies and emoji reactions on answers". The body says in paragraphs what changed and why, and ends with what was and wasn't tried.
 
 ## Pull requests
 
-Open them on GitHub, at dame-is/simcluster, against main. The repository on Tangled is a copy of main, pushed by `.github/workflows/mirror-tangled.yml`, and a change pushed there directly stops the copying until someone sorts it out. Issues can go on either.
+Open them on GitHub, at dame-is/simcluster, against main. Main refuses a push straight to it, a force push and being deleted, so every change, a maintainer's or an agent's included, goes in through a pull request, and that pull request merges only once both of the Site checks have passed. The repository on Tangled is a copy of main, pushed by `.github/workflows/mirror-tangled.yml`, and a change pushed there directly stops the copying until someone sorts it out. Issues can go on either.
 
 Fill in the template GitHub opens with a new pull request (`.github/pull_request_template.md`): what changed, what was tried and what wasn't, and a short list to tick. An agent opening the pull request through the API should copy its headings.
 
