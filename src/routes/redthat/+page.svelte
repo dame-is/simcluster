@@ -693,9 +693,16 @@
 		width: 48px;
 	}
 
+	/*
+	 * A post with less to say than its votes are tall stands halfway down them; one with more
+	 * has them beside its title. The link is as tall as the votes at least, so a press above or
+	 * below a short post's words still opens it.
+	 */
 	.entry a,
 	.entry .body {
 		display: grid;
+		align-self: stretch;
+		align-content: center;
 		gap: 4px;
 		justify-items: start;
 		color: inherit;
