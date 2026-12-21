@@ -677,6 +677,8 @@ A member can:
 - comment on a post, with pictures, or answer a comment. Comments nest and fold away as the forum's replies do, the best-liked first at every level;
 - delete their own post or comment.
 
+Posts and comments are signed with handles, as lines in the chat are, rather than the names people go by. The handles come from the group's member list, or from a Bluesky profile the browser already has, so Bluesky isn't asked about anyone.
+
 A new post or comment is voted up by its author as it is written, since redth.at does that: the first post and the first comment in the space each had one from its author, written the same second.
 
 Pictures are uploaded to the member's own server, and the record in the space points at them. They are read back through the space (`com.atproto.space.getBlob`), since only members may see them, and checked against their CID. The list of posts says how many pictures a post has rather than loading them; an open post loads its own.

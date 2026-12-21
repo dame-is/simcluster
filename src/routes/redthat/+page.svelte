@@ -243,31 +243,45 @@
 				{#if why}
 					<span class="small muted">{timeAgo(post.last, clock.now)}</span>
 				{:else}
-					<Byline by={post.by} at={post.at} peek={false} />
+					<Byline by={post.by} at={post.at} peek={false} handle />
 				{/if}
-				<span class="pills">
-					{#each why ? [] : post.topics.slice(0, 1) as name (name)}
-						<span class="pill" data-topic>{name}</span>
-					{/each}
-					{#if shots}<span class="pill">{count(shots, 'picture')}</span>{/if}
-					<span class="pill">{count(post.comments, 'comment')}</span>
+				<span class="fact">
+					<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+						<path
+							d="M2.5 4.5A1.5 1.5 0 0 1 4 3h8a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 12 11H7.5l-3 2.5V11H4a1.5 1.5 0 0 1-1.5-1.5z"
+						/>
+					</svg>
+					{count(post.comments, 'comment')}
 				</span>
+				{#if shots}
+					<span class="fact">
+						<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+							<path d="M2.5 3h11v10h-11zM2.5 11l3.5-3.5 2.5 2.5 1.5-1.5 3.5 3.5" />
+						</svg>
+						{count(shots, 'picture')}
+					</span>
+				{/if}
+				{#each why ? [] : post.topics.slice(0, 1) as name (name)}
+					<span class="pill" data-topic>{name}</span>
+				{/each}
 			</span>
 		</a>
 	</div>
 {/snippet}
 
-<!-- A post not yet read: its votes, a title, its site, who posted it and its pills. -->
+<!-- A post not yet read: its votes, a title, its site, who posted it and how many comments it has. -->
 {#snippet bone(w: number)}
 	<li class="card">
 		<div class="entry">
-			<i class="bone" data-shape="block" style:--bone-w="48px" style:--bone-h="76px"></i>
+			<span class="votes-gap">
+				<i class="bone" data-shape="block" style:--bone-w="24px" style:--bone-h="84px"></i>
+			</span>
 			<span class="body">
 				<span class="t"><i class="bone" style:--bone-w="{w}%"></i></span>
 				<i class="bone" style:--bone-w="7em"></i>
 				<span class="meta">
 					<i class="bone" style:--bone-w="10em"></i>
-					<i class="bone" data-shape="block" style:--bone-w="6em" style:--bone-h="22px"></i>
+					<i class="bone" style:--bone-w="6em"></i>
 				</span>
 			</span>
 		</div>
@@ -387,7 +401,11 @@
 									{/if}
 									<h2 class="display">{open.title}</h2>
 									<div class="by">
-										<Disc author={open.by} size={26} peek /><Byline by={open.by} at={open.at} />
+										<Disc author={open.by} size={26} peek /><Byline
+											by={open.by}
+											at={open.at}
+											handle
+										/>
 										<ModMenu
 											class="by-more"
 											collection={REDTHAT.collections.post}
@@ -668,8 +686,10 @@
 		padding: 14px 18px 14px 14px;
 	}
 
-	/* A hidden post's stub keeps the place its votes would take. */
+	/* A hidden post's stub keeps the place its votes would take, and so does a post not yet read. */
 	.votes-gap {
+		display: grid;
+		justify-items: center;
 		width: 48px;
 	}
 
@@ -724,9 +744,29 @@
 	.meta {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: center;
-		gap: 6px 12px;
+		align-items: baseline;
+		gap: 6px 14px;
 		margin-top: 4px;
+	}
+
+	/* How many comments and pictures a post has: said plainly, so only its topic is in a box. */
+	.fact {
+		display: inline-flex;
+		align-items: baseline;
+		gap: 6px;
+		font-size: 0.86rem;
+		color: var(--text-secondary);
+	}
+
+	.fact svg {
+		align-self: center;
+	}
+
+	.fact path {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.4;
+		stroke-linejoin: round;
 	}
 
 	.pills {
@@ -735,7 +775,9 @@
 		gap: 6px;
 	}
 
+	/* The spaces in the mono are drawn in, as they are in a byline's time. */
 	.pill[data-topic] {
+		word-spacing: -0.3em;
 		color: var(--text-primary);
 		border-color: var(--room);
 	}
@@ -842,14 +884,15 @@
 		overflow-wrap: anywhere;
 	}
 
+	/* A long handle breaks onto a second line beside the disc, and doesn't go under it. */
 	.by {
 		display: flex;
-		flex-wrap: wrap;
 		align-items: center;
 		gap: 10px;
 	}
 
 	.by :global(.by-more) {
+		flex: none;
 		margin-left: auto;
 	}
 
