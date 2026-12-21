@@ -13,6 +13,8 @@
 	import { keys } from '#lib/keys/keys.svelte.ts';
 	import { STATUS_MAX } from '#lib/data/status.ts';
 	import { CORNER_MODES, corner } from '#lib/floor/corner.svelte.ts';
+	import { watching } from '#lib/news/watch.svelte.ts';
+	import { notWatched } from '#lib/news/watch.ts';
 	import PresenceChoice from '#lib/settings/PresenceChoice.svelte';
 	import { settings } from '#lib/settings/settings.svelte.ts';
 	import StatusChoice from '#lib/settings/StatusChoice.svelte';
@@ -27,14 +29,15 @@
 	/**
 	 * Everything a person can choose on the site, in one place: their status,
 	 * whether other members see where they are, whether people they mute on
-	 * Bluesky are hidden from them, the minimap in the corner, whether the
-	 * tour is out, how the site looks, where Bluesky links open, and the
-	 * keyboard shortcuts (on a page of their own,
-	 * src/routes/settings/shortcuts). And where all of that is kept: in
-	 * this browser, and, once they sign in, in a private space in their own
-	 * account, so that every device they sign in on shares it
-	 * (src/lib/settings). The minimap and the shortcuts are the exceptions, and
-	 * stay in the browser (src/lib/floor/corner.svelte.ts, src/lib/keys).
+	 * Bluesky are hidden from them, the minimap in the corner, which rooms
+	 * say when there is something new in them (on a page of their own,
+	 * src/routes/settings/rooms), whether the tour is out, how the site
+	 * looks, where Bluesky links open, and the keyboard shortcuts (on a page
+	 * of their own too, src/routes/settings/shortcuts). And where all of that
+	 * is kept: in this browser, and, once they sign in, in a private space in
+	 * their own account, so that every device they sign in on shares it
+	 * (src/lib/settings). The minimap and the shortcuts are the exceptions,
+	 * and stay in the browser (src/lib/floor/corner.svelte.ts, src/lib/keys).
 	 */
 
 	const now = $derived(access());
@@ -42,6 +45,21 @@
 
 	/** How many shortcuts have keys other than the site's own. */
 	const rebound = $derived(Object.keys(keys.prefs.bound).length);
+
+	/** Which rooms only count, which are muted, and whether the pointers (Home's pulls) are on, in words. */
+	const roomsChosen = $derived.by(() => {
+		const { count, mute } = notWatched(watching.chosen);
+		const names = (rooms: { name: string }[]) =>
+			new Intl.ListFormat('en', { type: 'conjunction' }).format(rooms.map((room) => room.name));
+		const said = [
+			watching.pulls ? '' : 'The pointers are off.',
+			mute.length ? `You’ve muted ${names(mute)}.` : '',
+			count.length
+				? `${names(count)} only ${count.length === 1 ? 'counts' : 'count'}, without a pointer.`
+				: ''
+		].filter(Boolean);
+		return said.length ? said.join(' ') : 'You watch every room.';
+	});
 
 	/** Whether the tour is out, and how far round it they are. */
 	const tourOut = $derived(isOut(tour.record));
@@ -267,6 +285,19 @@
 				has no corner to spare, so there the minimap is at the top of the list of places, which the
 				name of where you are in the dock opens, and on Home in the list of who is around.
 			</p>
+		</section>
+
+		<section class="card" aria-labelledby="rooms-title">
+			<h2 id="rooms-title">Rooms</h2>
+			<p>
+				A room with something new in it since you last looked says how many on its tile on Home, and
+				while its tile is off the screen, a pointer at the edge of Home shows the way to it. Watch a
+				room for both, count it without the pointer, or mute it.
+			</p>
+			<p>{roomsChosen}</p>
+			<div class="row">
+				<a class="btn" data-size="small" href={resolve('/settings/rooms')}>Choose for each room</a>
+			</div>
 		</section>
 
 		<section class="card" aria-labelledby="tour-title">

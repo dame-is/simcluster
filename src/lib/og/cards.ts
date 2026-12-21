@@ -136,6 +136,9 @@ const GAME_CARDS: Card[] = (Object.keys(GAMES) as GameId[]).map((id) => {
 const SETTINGS_LINE =
 	'Who sees where you are, how the site looks, and which app Bluesky links open in. Kept in your browser, and in your own account once you sign in.';
 
+const ROOMS_LINE =
+	'Which rooms say when there’s something new in them, which have Home point the way to them, and which say nothing at all.';
+
 const SHORTCUTS_LINE =
 	'Keys for getting about the site without the pointer, and the way to change them, give them more keys, or turn them off.';
 
@@ -185,6 +188,21 @@ const PAGE_CARDS: Card[] = [
 		description: SETTINGS_LINE,
 		alt: `Settings on the ${SITE_NAME} site: who sees where you are, and how the site looks.`,
 		within: 'Yours',
+		room: null,
+		ink: 'text-primary',
+		on: 'bg-primary',
+		scene: 'settings',
+		open: true
+	},
+	{
+		path: '/settings/rooms',
+		image: 'settings-rooms',
+		name: 'Rooms',
+		line: ROOMS_LINE,
+		title: titled('Rooms settings'),
+		description: ROOMS_LINE,
+		alt: `Settings for the rooms on the ${SITE_NAME} site: which ones say when there’s something new in them.`,
+		within: 'Settings',
 		room: null,
 		ink: 'text-primary',
 		on: 'bg-primary',

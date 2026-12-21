@@ -47,6 +47,11 @@ describe('placeFor', () => {
 			name: 'Keyboard shortcuts',
 			up: { href: '/settings', label: 'Settings' }
 		});
+		expect(placeFor('/settings/rooms')).toEqual({
+			room: null,
+			name: 'Rooms',
+			up: { href: '/settings', label: 'Settings' }
+		});
 		expect(placeFor('/oauth/callback').up?.href).toBe('/');
 	});
 
