@@ -42,6 +42,8 @@ export type Cells = { x: number; y: number; w: number; h: number };
 export type Room = {
 	id: RoomId;
 	name: string;
+	/** A shorter name, for where there is little room for one: the minimap. Most rooms need none. */
+	short?: string;
 	path: `/${RoomId}`;
 	/** One line on what the room is for. */
 	blurb: string;
@@ -89,6 +91,7 @@ export const ROOMS: Room[] = [
 	{
 		id: 'listening',
 		name: 'Listening room',
+		short: 'Listening',
 		path: '/listening',
 		blurb:
 			'What the simcluster is listening to, from teal.fm and Rocksky. And music made here, to play.',
