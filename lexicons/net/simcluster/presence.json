@@ -5,7 +5,7 @@
 		"main": {
 			"type": "record",
 			"key": "literal:self",
-			"description": "Which room someone is in. Rewritten while they have the site open; read as gone once updatedAt is a few minutes old.",
+			"description": "Which room someone is in, and what they say they are up to. Rewritten while they have the site open; read as gone once updatedAt is a few minutes old.",
 			"record": {
 				"type": "object",
 				"required": ["place", "updatedAt"],
@@ -30,10 +30,39 @@
 							"landmarks"
 						]
 					},
+					"status": {
+						"type": "ref",
+						"ref": "#status",
+						"description": "What they say they are up to, shown beside them while they are around. Left out when they have set none."
+					},
 					"updatedAt": {
 						"type": "string",
 						"format": "datetime"
 					}
+				}
+			}
+		},
+		"status": {
+			"type": "object",
+			"description": "A few words and one emoji that someone shows beside their name, for a while or until they clear it.",
+			"required": ["emoji"],
+			"properties": {
+				"emoji": {
+					"type": "string",
+					"maxLength": 64,
+					"maxGraphemes": 1,
+					"description": "One emoji."
+				},
+				"text": {
+					"type": "string",
+					"maxLength": 600,
+					"maxGraphemes": 60,
+					"description": "Up to 60 characters, on one line. Left out for a status that is the emoji alone."
+				},
+				"until": {
+					"type": "string",
+					"format": "datetime",
+					"description": "When it stops being shown. Left out: until they clear it."
 				}
 			}
 		}

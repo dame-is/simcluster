@@ -11,6 +11,8 @@
 
 import { PREFERENCES } from '#lib/atproto/config.ts';
 import { isChoice } from '#lib/clients/clients.ts';
+import { statusOf, statusRecord, type StatusRecord } from '#lib/data/status.ts';
+import { laterLooks, looksOf, type Looks } from '#lib/news/news.ts';
 import { PALETTES, THEMES, type PaletteId, type ThemeChoice } from '#lib/theme.svelte.ts';
 
 /** Whether other members see which room this person is in. */
@@ -24,6 +26,12 @@ export type Prefs = {
 	 * it away.
 	 */
 	presenceUntil?: string | null;
+	/**
+	 * The status this person shows with where they are (src/lib/data/status.ts),
+	 * as the record holds it. One whose time is up is still here until it is
+	 * replaced: it just reads as none. In a change, null takes it away.
+	 */
+	status?: StatusRecord | null;
 	theme?: ThemeChoice;
 	palette?: PaletteId;
 	/**
@@ -38,15 +46,23 @@ export type Prefs = {
 	 * each came from, so a device that read less never sends it back.
 	 */
 	notificationsSeen?: string;
+	/**
+	 * When the person last looked in each room, so every device agrees on
+	 * what is new in it (src/lib/news). Like `notificationsSeen` it only
+	 * moves forward: of two looks at a room, the later wins.
+	 */
+	roomsLooked?: Looks;
 };
 
 export const PREF_KEYS = [
 	'presence',
 	'presenceUntil',
+	'status',
 	'theme',
 	'palette',
 	'blueskyClient',
-	'notificationsSeen'
+	'notificationsSeen',
+	'roomsLooked'
 ] as const;
 export type PrefKey = (typeof PREF_KEYS)[number];
 
@@ -75,16 +91,21 @@ export function prefsOf(value: unknown): Prefs {
 	const out: Prefs = {};
 	if (isPresence(v.presence)) out.presence = v.presence;
 	if (isDate(v.presenceUntil)) out.presenceUntil = v.presenceUntil;
+	const status = statusOf(v.status);
+	if (status) out.status = statusRecord(status);
 	if (isTheme(v.theme)) out.theme = v.theme;
 	if (isPalette(v.palette)) out.palette = v.palette;
 	if (isChoice(v.blueskyClient)) out.blueskyClient = v.blueskyClient;
 	if (isDate(v.notificationsSeen)) out.notificationsSeen = v.notificationsSeen;
+	const looks = looksOf(v.roomsLooked);
+	if (looks) out.roomsLooked = looks;
 	return out;
 }
 
 /**
  * `over` laid on `under`: whatever `over` has chosen wins, except how far
- * notifications have been read, where the later wins.
+ * notifications have been read and when each room was looked at, where the
+ * later wins.
  */
 export function merge(under: Prefs, over: Prefs): Prefs {
 	const out: Prefs = { ...under };
@@ -93,6 +114,8 @@ export function merge(under: Prefs, over: Prefs): Prefs {
 	}
 	const seen = later(under.notificationsSeen, over.notificationsSeen);
 	if (seen !== undefined) out.notificationsSeen = seen;
+	const looks = laterLooks(under.roomsLooked, over.roomsLooked);
+	if (looks !== undefined) out.roomsLooked = looks;
 	return out;
 }
 
@@ -135,5 +158,9 @@ export function recordOf(
 		patch.notificationsSeen
 	);
 	if (seen !== undefined) kept.notificationsSeen = seen;
+	// The same for each room's look. Sent nothing about rooms, what is there is left as it is.
+	if (patch.roomsLooked) {
+		kept.roomsLooked = laterLooks(looksOf(current?.roomsLooked, now), patch.roomsLooked);
+	}
 	return { ...kept, $type: PREFERENCES, updatedAt: new Date(now).toISOString() };
 }

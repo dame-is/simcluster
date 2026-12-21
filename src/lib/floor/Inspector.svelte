@@ -6,8 +6,10 @@
 	import { client } from '#lib/clients/client.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { roomFacts } from '#lib/data/facts.ts';
-	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
+	import { presence, type Person } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
+	import { news } from '#lib/news/news.svelte.ts';
+	import { newWords } from '#lib/news/news.ts';
 	import { subColor, subroomsOf, type Room } from '#lib/rooms.ts';
 	import {
 		BLUESKY_HANDLE,
@@ -20,6 +22,7 @@
 	} from '#lib/site.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import Lock from '#lib/ui/Lock.svelte';
+	import PersonName from '#lib/ui/PersonName.svelte';
 	import Roll from '#lib/ui/Roll.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
 	import Wip from '#lib/ui/Wip.svelte';
@@ -68,6 +71,8 @@
 	const inside = $derived(room ? people.filter((p) => p.place === room.id) : []);
 	const shut = $derived(room ? locked(room) : false);
 	const facts = $derived(room && !shut ? roomFacts(room.id, store.db, store.me, clock.now) : []);
+	/** How many new things the room holds since the member last looked in it. */
+	const fresh = $derived(room && !shut ? (news.byRoom[room.id] ?? 0) : 0);
 	// Who is around shows only to members, so an open room tells a visitor that it is open instead.
 	const status = $derived(
 		!room
@@ -85,8 +90,8 @@
 {#snippet row(p: Person)}
 	<li>
 		<button class="row" type="button" onclick={() => onperson(p)}>
-			<Disc person={p} size={26} />
-			<span class="row-name">{nameOf(p)}</span>
+			<Disc person={p} size={26} badge={false} />
+			<PersonName person={p} />
 			{#if p.you}<span class="pill">{p.hidden ? 'you, hidden' : 'you'}</span>{/if}
 		</button>
 	</li>
@@ -115,6 +120,11 @@
 			{status}
 		{/if}
 	</p>
+	{#if fresh}
+		<p class="fresh mono" style:--room={room.color}>
+			<i aria-hidden="true"></i>{newWords(fresh)}
+		</p>
+	{/if}
 	<p>{room.blurb}</p>
 	<div class="actions">
 		{#if shut && now.kind === 'out'}
@@ -298,6 +308,26 @@
 		font-size: calc(0.9rem * var(--mono-scale));
 		font-weight: 500;
 		color: color-mix(in srgb, var(--room) var(--name-mix), var(--text-primary));
+	}
+
+	/* Something new since the member last looked: under the line of who is here, marked in the room's ink. */
+	.fresh {
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		margin-top: -8px;
+		font-size: calc(0.9rem * var(--mono-scale));
+		font-weight: 700;
+		color: var(--text-primary);
+	}
+
+	.fresh i {
+		flex: none;
+		width: 8px;
+		height: 8px;
+		background: var(--room);
+		border-radius: 2px;
+		box-shadow: 0 0 0 2px color-mix(in srgb, var(--room) 25%, transparent);
 	}
 
 	.rows {

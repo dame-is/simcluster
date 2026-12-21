@@ -228,7 +228,7 @@
 						{#each comments as c (c.id)}
 							<article class="card post" in:fresh>
 								<div class="by">
-									<Disc author={c.by} size={26} /><Byline by={c.by} at={c.at} />
+									<Disc author={c.by} size={26} peek /><Byline by={c.by} at={c.at} />
 									<ModMenu
 										class="by-more"
 										collection={COLLECTIONS.reply}

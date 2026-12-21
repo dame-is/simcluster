@@ -240,6 +240,74 @@ describe('settings', () => {
 		});
 	});
 
+	describe('a status', () => {
+		const HOUR = 60 * 60_000;
+
+		it('is set, saved to the account, and stands until its time is up', async () => {
+			const { settings } = await load();
+			await settings.connect(session());
+			const until = Date.now() + HOUR;
+			settings.setStatus({ emoji: '🎧', text: 'Records', until });
+			expect(settings.liveStatus).toEqual({ emoji: '🎧', text: 'Records', until });
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(fake.state.writes).toEqual([
+				{ status: { emoji: '🎧', text: 'Records', until: new Date(until).toISOString() } }
+			]);
+			await vi.advanceTimersByTimeAsync(HOUR);
+			expect(settings.liveStatus).toBeNull();
+			// Nothing is written for its running out: the record keeps the time gone by.
+			expect(fake.state.writes).toHaveLength(1);
+		});
+
+		it('is cleared, in the account too', async () => {
+			fake.state.record = { status: { emoji: '🌴', text: 'Away' } };
+			const { settings } = await load();
+			await settings.connect(session());
+			expect(settings.liveStatus).toEqual({ emoji: '🌴', text: 'Away', until: null });
+			settings.setStatus(null);
+			expect(settings.liveStatus).toBeNull();
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(fake.state.writes).toEqual([{ status: null }]);
+		});
+
+		it('takes up one set on another device, and its clearing', async () => {
+			const { settings } = await load();
+			await settings.connect(session());
+			expect(settings.status).toBeNull();
+			fake.state.record = { status: { emoji: '🍵', text: 'Tea' } };
+			await settings.refresh();
+			expect(settings.liveStatus?.text).toBe('Tea');
+			fake.state.record = { theme: 'dark' };
+			await settings.refresh();
+			expect(settings.status).toBeNull();
+		});
+
+		it('is not kept in the browser, nor carried from it into the account', async () => {
+			const first = await load();
+			await first.settings.connect(session());
+			first.settings.setStatus({ emoji: '🍵', text: 'Tea', until: null });
+			await vi.advanceTimersByTimeAsync(1000);
+			// Cleared on another device; this browser does not bring it back.
+			fake.state.record = {};
+			fake.state.writes = [];
+			vi.resetModules();
+			const again = await load();
+			await again.settings.connect(session());
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(again.settings.status).toBeNull();
+			expect(fake.state.writes).toEqual([]);
+		});
+
+		it('goes with signing out', async () => {
+			fake.state.record = { status: { emoji: '🌴' } };
+			const { settings } = await load();
+			await settings.connect(session());
+			expect(settings.status).not.toBeNull();
+			await settings.connect(null);
+			expect(settings.status).toBeNull();
+		});
+	});
+
 	describe('the app Bluesky links open in', () => {
 		it('carries an app picked in this browser into the account', async () => {
 			const { settings, client } = await load();
@@ -271,6 +339,104 @@ describe('settings', () => {
 			await vi.advanceTimersByTimeAsync(1000);
 			expect(fake.state.writes).toEqual([{ blueskyClient: null }, { blueskyClient: 'ask' }]);
 			expect(client.asking).toBe(true);
+		});
+	});
+
+	describe('when each room was looked at', () => {
+		const NOW = Date.parse('2026-12-20T12:00:00Z');
+		const H = 3_600_000;
+		const iso = (t: number) => new Date(t).toISOString();
+		const KEY = 'simcluster:rooms-looked:did:plc:me';
+
+		beforeEach(() => vi.setSystemTime(NOW));
+
+		async function loadLooked() {
+			const loaded = await load();
+			const { looked } = await import('#lib/news/looked.svelte.ts');
+			return { ...loaded, looked };
+		}
+
+		it('takes up looks from another device', async () => {
+			fake.state.record = {
+				roomsLooked: { since: iso(NOW - 48 * H), rooms: [{ room: 'chat', at: iso(NOW - H) }] }
+			};
+			const { settings, looked } = await loadLooked();
+			await settings.connect(session());
+			expect(looked.since).toBe(NOW - 48 * H);
+			expect(looked.at('chat')).toBe(NOW - H);
+			expect(looked.at('forum')).toBe(NOW - 48 * H);
+			// Nothing here was later, so nothing is written back.
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(fake.state.writes).toEqual([]);
+		});
+
+		it('carries looks made in this browser into the account', async () => {
+			localStorage.setItem(
+				KEY,
+				JSON.stringify({ since: NOW - 5 * H, rooms: { lab: NOW - 2 * H } })
+			);
+			fake.state.record = { roomsLooked: { rooms: [{ room: 'chat', at: iso(NOW - H) }] } };
+			const { settings, looked } = await loadLooked();
+			await settings.connect(session());
+			expect(looked.at('chat')).toBe(NOW - H);
+			await vi.advanceTimersByTimeAsync(1000);
+			// What the account has is kept when this is written (recordOf, in ./prefs.ts).
+			expect(fake.state.writes).toEqual([
+				{
+					roomsLooked: {
+						since: iso(NOW - 5 * H),
+						rooms: [{ room: 'lab', at: iso(NOW - 2 * H) }]
+					}
+				}
+			]);
+		});
+
+		it('writes nothing for someone who has only signed in', async () => {
+			const { settings, looked } = await loadLooked();
+			await settings.connect(session());
+			expect(looked.since).toBe(NOW);
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(fake.state.writes).toEqual([]);
+		});
+
+		it('sends what was looked at on leaving a room, and not each time it is marked', async () => {
+			const { settings, looked } = await loadLooked();
+			await settings.connect(session());
+			looked.mark('chat', NOW + 1000);
+			await vi.advanceTimersByTimeAsync(30_000);
+			looked.mark('chat', NOW + 31_000);
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(fake.state.writes).toEqual([]);
+			looked.flush();
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(fake.state.writes).toEqual([
+				{ roomsLooked: { since: iso(NOW), rooms: [{ room: 'chat', at: iso(NOW + 31_000) }] } }
+			]);
+			// Nothing new since: leaving again sends nothing.
+			looked.flush();
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(fake.state.writes).toHaveLength(1);
+		});
+
+		it('sends what was looked at every few minutes while a room stays open', async () => {
+			const { settings, looked } = await loadLooked();
+			await settings.connect(session());
+			for (let minute = 1; minute <= 4; minute++) {
+				await vi.advanceTimersByTimeAsync(60_000);
+				looked.mark('chat', Date.now());
+			}
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(fake.state.writes).toHaveLength(1);
+		});
+
+		it('keeps no look at a room that never has anything new', async () => {
+			const { settings, looked } = await loadLooked();
+			await settings.connect(session());
+			looked.mark('feed', NOW + 1000);
+			looked.flush();
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(looked.rooms).toEqual({});
+			expect(fake.state.writes).toEqual([]);
 		});
 	});
 });

@@ -7,6 +7,7 @@
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fades } from '#lib/ui/fades.ts';
 	import { moved, pop } from '#lib/ui/motion.ts';
+	import PersonName from '#lib/ui/PersonName.svelte';
 	import Roll from '#lib/ui/Roll.svelte';
 	import SheetClose from '#lib/ui/SheetClose.svelte';
 	import Minimap from './Minimap.svelte';
@@ -14,9 +15,10 @@
 
 	/**
 	 * Who is in a room, at the head of its page: their discs, the first six,
-	 * and how many more. Pressed, they open who is here by name, each a way
-	 * to their profile; the minimap, for who is everywhere else and a way
-	 * there; and, at the foot, who sees where you are.
+	 * and how many more. Pressed, they open who is here by name, with their
+	 * statuses, each a way to their profile; the minimap, for who is
+	 * everywhere else and a way there; and, at the foot, your status and who
+	 * sees where you are.
 	 *
 	 * A profile is a page in the Directory for someone in the list it reads,
 	 * and otherwise their profile in the app this visitor reads Bluesky with.
@@ -121,8 +123,8 @@
 				{#each here as person (person.key)}
 					{const profile = $derived(profileOf(person.did))}
 					{#snippet row()}
-						<Disc {person} size={28} />
-						<span class="row-name">{nameOf(person)}</span>
+						<Disc {person} size={28} badge={false} />
+						<PersonName {person} />
 						{#if person.you}<span class="pill">you</span>{/if}
 						{#if profile}
 							<svg class="go" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
@@ -340,14 +342,6 @@
 
 	a.row:hover {
 		background: var(--bg-secondary);
-	}
-
-	.row-name {
-		min-width: 0;
-		font-weight: 600;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 	}
 
 	.go {

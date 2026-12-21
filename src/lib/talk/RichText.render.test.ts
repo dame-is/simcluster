@@ -39,6 +39,15 @@ describe('RichText', () => {
 		expect(body).toContain('target="_blank"');
 	});
 
+	it('makes a mention open the member’s card, and keeps it a link to their profile', () => {
+		group.members = [{ did: 'did:plc:ada', handle: 'ada.example.com', roles: ['member'] }];
+		const { body } = render(RichText, { props: { text: 'hi @ada.example.com' } });
+		const mention = body.match(/<a [^>]*class="mention[^>]*>/)?.[0] ?? '';
+		expect(mention).toContain('data-peek');
+		expect(mention).toContain('aria-haspopup="dialog"');
+		expect(mention).toContain('href="https://bsky.app/profile/did:plc:ada"');
+	});
+
 	it('marks a call to the chat only where calls are taken', () => {
 		group.members = [{ did: 'did:plc:ada', handle: 'ada.example.com', roles: ['member'] }];
 		const text = 'come @@ada.example.com';

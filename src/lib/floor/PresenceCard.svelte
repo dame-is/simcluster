@@ -4,7 +4,9 @@
 	import { faceFor } from '#lib/atproto/faces.svelte.ts';
 	import { handleOf } from '#lib/atproto/names.svelte.ts';
 	import { client } from '#lib/clients/client.svelte.ts';
+	import { clock } from '#lib/data/clock.svelte.ts';
 	import { nameOf, type Person } from '#lib/data/presence.svelte.ts';
+	import { timeAhead } from '#lib/data/text.ts';
 	import Avatar from '#lib/directory/Avatar.svelte';
 	import { slugOf } from '#lib/directory/load.ts';
 	import { profiles } from '#lib/directory/profiles.svelte.ts';
@@ -13,8 +15,8 @@
 
 	/**
 	 * Someone on the floor as an ID card, the way they come up when their disc
-	 * is pressed: their picture, their name and handle, and where they are
-	 * now. It fills the card that rises beside them (or a phone's sheet), and
+	 * is pressed: their picture, their name and handle, where they are now,
+	 * and their status, if they have one. It fills the card that rises beside them (or a phone's sheet), and
 	 * its band, in the colour of the room they are in, runs to that card's
 	 * edges.
 	 *
@@ -23,7 +25,8 @@
 	 * visitor reads Bluesky with. Whether they are in the list is found out
 	 * the first time a card opens: the list is read then, once a visit.
 	 *
-	 * Your own card also says who sees where you are, and changes it.
+	 * Your own card also sets your status, and says who sees where you are,
+	 * and changes it.
 	 */
 	let { person, onroom, close }: { person: Person; onroom: (room: Room) => void; close: Snippet } =
 		$props();
@@ -31,6 +34,7 @@
 	const face = $derived(faceFor(person.did));
 	const handle = $derived(profiles.get(person.did)?.handle ?? handleOf(person.did));
 	const where = $derived(roomById(person.place) ?? null);
+	const status = $derived(person.status);
 	const their = $derived(person.you ? 'your' : 'their');
 	const titleId = $props.id();
 
@@ -83,6 +87,20 @@
 				{/if}
 			</dd>
 		</div>
+		{#if status && !person.you}
+			<div>
+				<dt>Status</dt>
+				<dd class="status">
+					<span class="emoji" aria-hidden="true">{status.emoji}</span>
+					<span>
+						<span class="words">{status.text || status.emoji}</span>
+						{#if status.until !== null}
+							<span class="small muted">until {timeAhead(status.until, clock.now)}</span>
+						{/if}
+					</span>
+				</dd>
+			</div>
+		{/if}
 	</dl>
 
 	{#if person.you}
@@ -183,6 +201,35 @@
 	dd {
 		margin-top: 3px;
 		font-weight: 600;
+	}
+
+	.fields > div + div {
+		margin-top: 10px;
+	}
+
+	/* Their status: the emoji, then the words, and under them when it clears. */
+	.status {
+		display: flex;
+		gap: 8px;
+		align-items: flex-start;
+	}
+
+	.status .emoji {
+		font-size: 1.2rem;
+		line-height: 1.2;
+	}
+
+	.status > span:last-child {
+		display: grid;
+		min-width: 0;
+	}
+
+	.words {
+		overflow-wrap: anywhere;
+	}
+
+	.status .small {
+		font-weight: 500;
 	}
 
 	.where {

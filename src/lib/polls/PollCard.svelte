@@ -123,7 +123,7 @@
 		<a class="q" {href}>{poll.question}</a>
 	{/if}
 	<div class="by">
-		<Disc author={poll.by} size={22} /><Byline by={poll.by} at={poll.at} />
+		<Disc author={poll.by} size={22} peek /><Byline by={poll.by} at={poll.at} />
 		<ModMenu
 			class="by-more"
 			collection={COLLECTIONS.poll}

@@ -30,6 +30,7 @@ import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { SpaceClient } from '@atproto/lex-space';
 import type { Cid } from '@atproto/lex-data';
 import { clock } from '#lib/data/clock.svelte.ts';
+import { sameStatus, type Status } from '#lib/data/status.ts';
 import type { NoteColor, PollMethod, PollResults, ReactionOn, Stroke } from '#lib/data/types.ts';
 import * as net from '#lib/lexicons/net.ts';
 import { pinsOf } from '#lib/talk/pins.ts';
@@ -147,8 +148,12 @@ export class SharedRooms {
 	/** Whether others may see where this member is: null until their settings say. */
 	#shown: boolean | null = null;
 	#mayShow: () => Promise<boolean>;
+	/** What this member says they are up to, said with where they are. */
+	#status: Status | null = null;
 	/** The presence write on its way, if one is. */
 	#saying: Promise<unknown> = Promise.resolve();
+	/** Whether a presence write is waiting its turn: it says whatever is current when that comes. */
+	#waiting = false;
 
 	constructor(session: OAuthSession, options: SharedRoomsOptions = {}) {
 		this.did = session.did;
@@ -760,20 +765,35 @@ export class SharedRooms {
 		this.#sayWhere();
 	}
 
+	/**
+	 * What this member says they are up to (src/lib/data/status.ts), or null
+	 * for nothing: it goes with where they are, so a change is said at once,
+	 * if where they are is being said at all.
+	 */
+	setStatus(status: Status | null) {
+		if (sameStatus(status, this.#status)) return;
+		this.#status = status;
+		this.#sayWhere();
+	}
+
 	#sayWhere() {
 		if (this.status !== 'live' || this.#shown === null) return;
 		if (!this.#shown) return void this.#unsay();
 		if (document.visibilityState === 'hidden') return;
-		const place = this.#place;
+		// One already waiting will say whatever is current by then.
+		if (this.#waiting) return;
+		this.#waiting = true;
 		// One after another, so that what was said last is what lands last.
 		this.#saying = this.#saying
 			.catch(() => undefined)
-			.then(() => this.#mayShow())
-			.then((may) => {
+			.then(async () => {
+				// Not knowing whether it may is the same as may not.
+				const may = await this.#mayShow().catch(() => false);
+				this.#waiting = false;
 				// Hidden while that was being asked, or since: say nothing.
 				if (!may || !this.#shown || this.#closed) return;
 				// Presence is best effort: a failed beat is not worth a message.
-				return this.#send(make.presence(place), true, true);
+				return this.#send(make.presence(this.#place, Date.now(), this.#status), true, true);
 			});
 	}
 

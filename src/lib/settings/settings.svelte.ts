@@ -19,6 +19,17 @@
  * account, the rooms are told nothing, and say nothing about where this
  * person is (`known`). Hidden can be for a while (`presenceUntil`), after
  * which they are shown again without anyone pressing anything.
+ *
+ * A status (src/lib/data/status.ts) is kept in the account only, not in the
+ * browser: the account is where it is cleared, and a copy left in a browser
+ * would bring back one cleared elsewhere. The rooms copy it into the
+ * presence record, so it shows only where the person does.
+ *
+ * Two things kept here are not choices but how far the person has got: how
+ * far they have read their notifications, and when they last looked in each
+ * room (src/lib/news). Both only move forward, so whichever device got
+ * further wins. Looking in a room writes to the account, a few minutes apart
+ * at most, which also makes the settings space the first time.
  */
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';
@@ -26,6 +37,9 @@ import type { SettingsSpace } from '#lib/atproto/settings-space.ts';
 import { spaceFailure } from '#lib/atproto/xrpc.ts';
 import { client } from '#lib/clients/client.svelte.ts';
 import { clock } from '#lib/data/clock.svelte.ts';
+import { liveAt, statusOf, statusRecord, type Status } from '#lib/data/status.ts';
+import { looked } from '#lib/news/looked.svelte.ts';
+import { ahead } from '#lib/news/news.ts';
 import { seen } from '#lib/notifications/seen.svelte.ts';
 import { theme } from '#lib/theme.svelte.ts';
 import {
@@ -89,6 +103,8 @@ class Settings {
 	presence = $state<Presence>('shown');
 	/** With `presence` hidden, when that runs out: null for hidden until they choose otherwise. */
 	presenceUntil = $state<number | null>(null);
+	/** The status this person set, even once its time is up: `liveStatus` says whether it stands now. */
+	status = $state.raw<Status | null>(null);
 	/** Whether `presence` is known for the account signed in: false while it is still being found out. */
 	known = $state(true);
 	/** Where the choices are kept, and how that is going. */
@@ -102,6 +118,8 @@ class Settings {
 	#reading: Promise<void> | null = null;
 	#saving: Promise<void> | null = null;
 	#saveTimer: ReturnType<typeof setTimeout> | undefined;
+	/** Whether a save is waiting on `#saveTimer`. */
+	#queued = false;
 	#retryTimer: ReturnType<typeof setTimeout> | undefined;
 	/** Counts saves, so a read that began before one finished is not laid over it. */
 	#writes = 0;
@@ -109,9 +127,12 @@ class Settings {
 	#first = true;
 
 	constructor() {
+		// What has been looked at in the rooms is sent like a choice.
+		looked.keepWith((roomsLooked) => this.set({ roomsLooked }));
 		if (typeof window === 'undefined') return;
 		window.addEventListener('focus', this.#wake);
 		document.addEventListener('visibilitychange', this.#wake);
+		document.addEventListener('visibilitychange', this.#hide);
 	}
 
 	/** Whether this person is hidden now. It turns false by itself when the time they hid for is up. */
@@ -130,6 +151,16 @@ class Settings {
 	/** Show where this person is again. */
 	reveal() {
 		this.set({ presence: 'shown', presenceUntil: null });
+	}
+
+	/** This person's status, while it stands. It turns null by itself when the time it was set for is up. */
+	get liveStatus(): Status | null {
+		return liveAt(this.status, clock.now);
+	}
+
+	/** Set a status, or, given null, clear it. */
+	setStatus(status: Status | null) {
+		this.set({ status: status ? statusRecord(status) : null });
 	}
 
 	/** Whether the choices are in the person's account, rather than only in this browser. */
@@ -154,6 +185,7 @@ class Settings {
 		if (session === this.#session) return;
 		this.#session = session;
 		clearTimeout(this.#saveTimer);
+		this.#queued = false;
 		clearTimeout(this.#retryTimer);
 		this.#remote = null;
 		this.#pending = {};
@@ -161,6 +193,8 @@ class Settings {
 		this.#first = true;
 		this.#writes++;
 		seen.use(session?.did ?? null);
+		this.status = null;
+		looked.use(session?.did ?? null);
 		if (!session) {
 			this.presence = 'shown';
 			this.presenceUntil = null;
@@ -208,6 +242,20 @@ class Settings {
 		if (document.visibilityState === 'visible') void this.refresh(FRESH_MS / 2);
 	};
 
+	/**
+	 * The tab is being put away, and may be closing: whatever is waiting to be
+	 * saved goes now. It waits a turn first, for the room this tab was in to be
+	 * marked looked at (src/routes/+layout.svelte does that as the tab hides).
+	 */
+	#hide = () => {
+		if (document.visibilityState !== 'hidden') return;
+		setTimeout(() => {
+			if (!this.#queued) return;
+			clearTimeout(this.#saveTimer);
+			void this.#save();
+		}, 0);
+	};
+
 	async #read() {
 		const remote = this.#remote!;
 		const writes = this.#writes;
@@ -226,8 +274,13 @@ class Settings {
 				// What was changed here and not yet saved wins over what was read. The
 				// account not naming an app means none is picked (another device may
 				// have taken the pick away), so that is put here too, and the same for
-				// a time to be hidden until.
-				this.#apply(merge({ blueskyClient: null, presenceUntil: null, ...theirs }, this.#pending));
+				// a time to be hidden until, and a status.
+				this.#apply(
+					merge(
+						{ blueskyClient: null, presenceUntil: null, status: null, ...theirs },
+						this.#pending
+					)
+				);
 			}
 			this.known = true;
 			if (!this.#saving) this.sync = 'synced';
@@ -258,6 +311,8 @@ class Settings {
 		// Read further in this browser than the account says: the account catches up.
 		const theirSeen = theirs.notificationsSeen ? Date.parse(theirs.notificationsSeen) : 0;
 		if (seen.at > theirSeen) out.notificationsSeen = new Date(seen.at).toISOString();
+		// The same for a room looked in here later than the account says.
+		if (ahead(looked.kept(), theirs.roomsLooked)) out.roomsLooked = looked.looks();
 		return out;
 	}
 
@@ -270,6 +325,8 @@ class Settings {
 			else client.choose(prefs.blueskyClient);
 		}
 		if (prefs.notificationsSeen) seen.advance(Date.parse(prefs.notificationsSeen));
+		if (prefs.status !== undefined) this.status = prefs.status ? statusOf(prefs.status) : null;
+		if (prefs.roomsLooked) looked.take(prefs.roomsLooked);
 		if (prefs.presence || prefs.presenceUntil !== undefined) {
 			if (prefs.presence) this.presence = prefs.presence;
 			if (prefs.presenceUntil !== undefined) {
@@ -283,10 +340,12 @@ class Settings {
 
 	#queueSave() {
 		clearTimeout(this.#saveTimer);
+		this.#queued = true;
 		this.#saveTimer = setTimeout(() => void this.#save(), SAVE_WAIT_MS);
 	}
 
 	async #save() {
+		this.#queued = false;
 		if (this.#saving) {
 			void this.#saving.then(() => this.#queueSave());
 			return;

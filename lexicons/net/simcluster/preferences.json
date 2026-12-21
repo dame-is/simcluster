@@ -21,6 +21,11 @@
 						"format": "datetime",
 						"description": "With presence hidden, when it stops being hidden: after this the site shows where the person is again. Missing while hidden: hidden until they choose otherwise. Ignored while presence is shown."
 					},
+					"status": {
+						"type": "ref",
+						"ref": "net.simcluster.presence#status",
+						"description": "The status this person has set, kept here so every device they sign in on shows the same one. The site copies it into their presence record while they are around. Missing: no status."
+					},
 					"theme": {
 						"type": "string",
 						"maxLength": 32,
@@ -51,10 +56,61 @@
 						"format": "datetime",
 						"description": "How far this person has read their notifications on the site: anything after this is new to them. It only moves forward."
 					},
+					"roomsLooked": {
+						"type": "ref",
+						"ref": "#roomsLooked",
+						"description": "When this person last looked in each room, so that every device they use agrees on what is new in it. It only moves forward."
+					},
 					"updatedAt": {
 						"type": "string",
 						"format": "datetime"
 					}
+				}
+			}
+		},
+		"roomsLooked": {
+			"type": "object",
+			"description": "When a person last looked in each of the site's rooms.",
+			"required": ["rooms"],
+			"properties": {
+				"since": {
+					"type": "string",
+					"format": "datetime",
+					"description": "When the site began keeping track for this person: a room with no look of its own counts as looked at then."
+				},
+				"rooms": {
+					"type": "array",
+					"maxLength": 64,
+					"items": {
+						"type": "ref",
+						"ref": "#roomLook"
+					}
+				}
+			}
+		},
+		"roomLook": {
+			"type": "object",
+			"required": ["room", "at"],
+			"properties": {
+				"room": {
+					"type": "string",
+					"maxLength": 64,
+					"knownValues": [
+						"chat",
+						"forum",
+						"polls",
+						"lab",
+						"arcade",
+						"icebreakers",
+						"whiteboard",
+						"rainshare"
+					],
+					"description": "The room's id on the site."
+				},
+				"at": {
+					"type": "string",
+					"format": "datetime",
+					"description": "When the person last looked in the room: anything in it dated after this is new to them."
 				}
 			}
 		}

@@ -2,18 +2,23 @@
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { timeAhead } from '#lib/data/text.ts';
 	import { settings } from './settings.svelte.ts';
+	import StatusChoice from './StatusChoice.svelte';
 
 	/**
 	 * Whether other members see where you are, and the way to change it, in
 	 * one small piece that goes wherever you are shown: the account menu,
 	 * who is in a room (its discs), the list of who is around, your card in
-	 * the halls, your row in the chat, and Settings.
+	 * the halls, your row in the chat, and Settings. Above it, your status
+	 * (./StatusChoice.svelte), which goes with where you are; Settings gives
+	 * that a card of its own instead (`status` false).
 	 *
 	 * It says how things stand (shown, or hidden until when), and hides you
 	 * for an hour, a day, a week or until you show yourself again. Hiding
 	 * again while hidden starts the time over. Nothing can be pressed until
 	 * the tab knows what you chose last (src/lib/settings/settings.svelte.ts).
 	 */
+
+	let { status = true }: { status?: boolean } = $props();
 
 	const HOUR = 60 * 60_000;
 	const SPANS = [
@@ -34,6 +39,10 @@
 </script>
 
 <div class="choice">
+	{#if status}
+		<StatusChoice />
+		<hr />
+	{/if}
 	<div class="state">
 		<p id="{id}-state" aria-live="polite">
 			<i class="dot" data-hidden={hidden || undefined} aria-hidden="true"></i>
@@ -73,6 +82,12 @@
 	.choice {
 		display: grid;
 		gap: 10px;
+	}
+
+	hr {
+		margin: 2px 0;
+		border: 0;
+		border-top: var(--edge) solid var(--border-subtle);
 	}
 
 	.state {

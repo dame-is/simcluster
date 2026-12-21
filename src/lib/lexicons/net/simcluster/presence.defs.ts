@@ -10,7 +10,7 @@ type $nsid = typeof $nsid;
 
 export { $nsid };
 
-/** Which room someone is in. Rewritten while they have the site open; read as gone once updatedAt is a few minutes old. */
+/** Which room someone is in, and what they say they are up to. Rewritten while they have the site open; read as gone once updatedAt is a few minutes old. */
 type Main = {
 	$type: 'net.simcluster.presence';
 	place:
@@ -29,12 +29,17 @@ type Main = {
 		| 'rainshare'
 		| 'landmarks'
 		| l.UnknownString;
+
+	/**
+	 * What they say they are up to, shown beside them while they are around. Left out when they have set none.
+	 */
+	status?: Status;
 	updatedAt: l.DatetimeString;
 };
 
 export type { Main };
 
-/** Which room someone is in. Rewritten while they have the site open; read as gone once updatedAt is a few minutes old. */
+/** Which room someone is in, and what they say they are up to. Rewritten while they have the site open; read as gone once updatedAt is a few minutes old. */
 const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 	'literal:self',
 	$nsid,
@@ -58,6 +63,7 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 				'landmarks'
 			];
 		}>({ maxLength: 64 }),
+		status: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<Status>((() => status) as any)),
 		updatedAt: /*#__PURE__*/ l.string({ format: 'datetime' })
 	})
 );
@@ -81,3 +87,38 @@ export const $parse = /*#__PURE__*/ main.parse.bind(main);
 export const $safeParse = /*#__PURE__*/ main.safeParse.bind(main);
 export const $validate = /*#__PURE__*/ main.validate.bind(main);
 export const $safeValidate = /*#__PURE__*/ main.safeValidate.bind(main);
+
+/** A few words and one emoji that someone shows beside their name, for a while or until they clear it. */
+type Status = {
+	$type?: 'net.simcluster.presence#status';
+
+	/**
+	 * One emoji.
+	 */
+	emoji: string;
+
+	/**
+	 * Up to 60 characters, on one line. Left out for a status that is the emoji alone.
+	 */
+	text?: string;
+
+	/**
+	 * When it stops being shown. Left out: until they clear it.
+	 */
+	until?: l.DatetimeString;
+};
+
+export type { Status };
+
+/** A few words and one emoji that someone shows beside their name, for a while or until they clear it. */
+const status = /*#__PURE__*/ l.typedObject<Status>(
+	$nsid,
+	'status',
+	/*#__PURE__*/ l.object({
+		emoji: /*#__PURE__*/ l.string({ maxLength: 64, maxGraphemes: 1 }),
+		text: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ maxLength: 600, maxGraphemes: 60 })),
+		until: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'datetime' }))
+	})
+);
+
+export { status };
