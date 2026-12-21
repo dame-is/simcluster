@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
+	import { page } from '$app/state';
 	import { COLLECTIONS } from '#lib/atproto/config.ts';
 	import { REMOVES } from '#lib/atproto/labels.ts';
 	import { moderation } from '#lib/atproto/moderation.svelte.ts';
@@ -15,10 +16,12 @@
 	import MentionField from '#lib/talk/MentionField.svelte';
 	import type { Mentionable } from '#lib/talk/mentions.ts';
 	import PinIcon from '#lib/talk/PinIcon.svelte';
+	import { land, landing } from '#lib/talk/landing.svelte.ts';
 	import { pinLine, pinnedUntil, type Pin } from '#lib/talk/pins.ts';
 	import ReactButton from '#lib/talk/ReactButton.svelte';
 	import Reactions from '#lib/talk/Reactions.svelte';
 	import RichText from '#lib/talk/RichText.svelte';
+	import { lineAnchor, lineHref } from '#lib/talk/spots.ts';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fades } from '#lib/ui/fades.ts';
@@ -54,6 +57,11 @@
 	 * pinned. A pin for a set time leaves the strip by itself when it is up.
 	 * Whoever may pin gets Pin and Unpin in a line's menu, and, signed in as
 	 * the group, Unpin in the strip too.
+	 *
+	 * Each line has an address of its own (`/chat#line-…`, from Copy link in
+	 * its menu), and a link to it brings the log to the line and lights it
+	 * (src/lib/talk/landing.svelte.ts). A link in a line to another place on
+	 * the site is drawn as that place (src/lib/talk/SpotLink.svelte).
 	 */
 
 	const room = roomById('chat')!;
@@ -146,23 +154,30 @@
 		if (pinned.length < 2) untrack(() => (allPins = false));
 	});
 
-	/** A line's element in the log, for going to it from the strip. */
-	const lineAnchor = (id: string) => `line-${id.replaceAll(':', '_').replaceAll('/', '~')}`;
-
 	/** Go to a pinned line in the log, and light it for a moment so it can be found. */
 	function goTo(id: string) {
 		const line = document.getElementById(lineAnchor(id));
-		if (!line) return;
-		line.scrollIntoView({ block: 'center', behavior: still() ? 'auto' : 'smooth' });
-		play(
-			line,
-			[
-				{ backgroundColor: 'color-mix(in srgb, var(--room) 16%, transparent)' },
-				{ backgroundColor: 'transparent' }
-			],
-			{ duration: 1600, delay: still() ? 0 : 250, easing: EASE.soft, fill: 'backwards' }
-		);
+		if (line) void land(line);
 	}
+
+	/* ── A link to one line (#line-…), as Copy link and the notifications give ── */
+
+	const target = $derived.by(() => {
+		const hash = page.url.hash.slice(1);
+		if (!hash.startsWith('line-')) return null;
+		return store.db.messages.find((m) => lineAnchor(m.id) === hash)?.id ?? null;
+	});
+	/** The line and the press last landed on, so a line is brought into view once for each. */
+	let reached = '';
+
+	// Brought into view and lit: on arriving, once the rooms are read, and each time a link to it is pressed.
+	$effect(() => {
+		const id = target;
+		const key = `${id} ${landing.n}`;
+		if (!id || key === reached) return;
+		reached = key;
+		void tick().then(() => goTo(id));
+	});
 
 	function send(event?: SubmitEvent) {
 		event?.preventDefault();
@@ -369,6 +384,7 @@
 								data-sending={store.sending(message.id) || undefined}
 								data-picked={picked === message.id || undefined}
 								data-pinned={pinnedIds.has(message.id) || undefined}
+								data-target={target === message.id || undefined}
 								onclick={(event) => pick(event, message.id)}
 							>
 								{#if lead}
@@ -397,6 +413,7 @@
 											id={message.id}
 											by={message.by}
 											what="this line"
+											link={lineHref(message.id)}
 											pinnable
 										/>
 									</div>
@@ -444,8 +461,8 @@
 						</button>
 					</form>
 					<p class="small muted keys">
-						Enter sends. Shift and Enter starts a new line. @ mentions someone, and @@ calls them to
-						the chat.
+						Enter sends. Shift and Enter starts a new line. @ mentions someone, @@ calls them to the
+						chat, and # links to a room, a thread or a poll.
 					</p>
 				{/if}
 			</div>
@@ -638,6 +655,12 @@
 
 	.line[data-lead][data-pinned]::before {
 		top: 14px;
+	}
+
+	/* The line the address points to, tinted a little, so it can be found again. */
+	.line[data-target] {
+		background: color-mix(in srgb, var(--room) 8%, transparent);
+		border-radius: var(--radius-control);
 	}
 
 	/* The log's window: the lines scroll in it, and the tag for new ones sits over its foot. */

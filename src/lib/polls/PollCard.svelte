@@ -6,6 +6,7 @@
 	import { count } from '#lib/data/text.ts';
 	import type { Poll } from '#lib/data/types.ts';
 	import ModMenu from '#lib/moderation/ModMenu.svelte';
+	import { pollHref } from '#lib/talk/spots.ts';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fold } from '#lib/ui/motion.ts';
@@ -129,6 +130,7 @@
 			id={poll.id}
 			by={poll.by}
 			what="this poll"
+			link={pollHref(poll.id)}
 		/>
 	</div>
 

@@ -8,6 +8,7 @@
 	import { store } from '#lib/data/store.svelte.ts';
 	import { count, timeAgo } from '#lib/data/text.ts';
 	import type { Author } from '#lib/data/types.ts';
+	import { land, landing } from '#lib/talk/landing.svelte.ts';
 	import MentionField from '#lib/talk/MentionField.svelte';
 	import PinIcon from '#lib/talk/PinIcon.svelte';
 	import { pinLine, pinnedFirst, pinsOn } from '#lib/talk/pins.ts';
@@ -15,6 +16,7 @@
 	import Reactions from '#lib/talk/Reactions.svelte';
 	import ReplyTree from '#lib/forum/ReplyTree.svelte';
 	import RichText from '#lib/talk/RichText.svelte';
+	import { threadHref } from '#lib/talk/spots.ts';
 	import { allIds, anchorOf, idOfAnchor, pathTo, replyTree } from '#lib/forum/tree.ts';
 	import { forumUi } from '#lib/forum/ui.svelte.ts';
 	import ModMenu from '#lib/moderation/ModMenu.svelte';
@@ -24,7 +26,7 @@
 	import Compose, { bones as composeBones } from '#lib/ui/Compose.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fades } from '#lib/ui/fades.ts';
-	import { fresh, moved, still } from '#lib/ui/motion.ts';
+	import { fresh, moved } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
 
@@ -110,27 +112,28 @@
 		else for (const node of tree) forumUi.collapsed.add(node.id);
 	}
 
-	/* ── A link to one reply (#reply-…), as notifications give ── */
+	/* ── A link to one reply (#reply-…), as notifications and Copy link give ── */
 
 	const target = $derived(page.url.hash ? idOfAnchor(tree, page.url.hash) : null);
-	/** The thread and anchor last gone to, so a reply is only brought into view once. */
+	/** The thread, anchor and press last gone to, so a reply is brought into view once for each. */
 	let reached = '';
 
-	// What it is under is opened, and it is brought into view: on arriving, and once the rooms are read.
+	// What it is under is opened, and it is brought into view and lit (src/lib/talk/landing.svelte.ts):
+	// on arriving, once the rooms are read, and each time a link to it is pressed.
 	$effect(() => {
 		const id = target;
-		const key = `${openId} ${page.url.hash}`;
+		const key = `${openId} ${page.url.hash} ${landing.n}`;
 		if (!id || key === reached) return;
 		reached = key;
 		untrack(() => {
 			for (const above of pathTo(tree, id) ?? []) forumUi.collapsed.delete(above);
 			forumUi.collapsed.delete(id);
 		});
-		void tick().then(() =>
-			document
-				.getElementById(anchorOf(id))
-				?.scrollIntoView({ block: 'center', behavior: still() ? 'auto' : 'smooth' })
-		);
+		void tick().then(() => {
+			const node = document.getElementById(anchorOf(id));
+			const card = node?.querySelector<HTMLElement>(':scope > [data-land]') ?? node;
+			if (card) void land(card);
+		});
 	});
 
 	let title = $state('');
@@ -248,6 +251,7 @@
 								id={open.id}
 								by={open.by}
 								what="this thread"
+								link={threadHref(open.id)}
 								pinnable
 							/>
 						</div>

@@ -17,9 +17,14 @@
 
 	/**
 	 * The menu on something written in the rooms (a line in the chat, a
-	 * thread, a reply): Report, for any member but the one who wrote it, and
-	 * Hide, for an admin or moderator whose roles let them label in the rooms.
-	 * Nobody else gets the button.
+	 * thread, a reply): Copy link, where it has an address of its own
+	 * (`link`), for any member; Report, for any member but the one who wrote
+	 * it; and Hide, for an admin or moderator whose roles let them label in
+	 * the rooms. With none of those, there is no button.
+	 *
+	 * The link copied is the whole address, on the origin the page is open
+	 * at. Put into a line of chat or a forum post, it is drawn as the place
+	 * it goes to (src/lib/talk/spots.ts).
 	 *
 	 * Where it is `pinnable` (a line in the chat, a thread, a reply to a
 	 * thread), the same people get Pin, which asks how long for: an hour, a
@@ -35,6 +40,7 @@
 		id,
 		by,
 		what,
+		link,
 		pinnable = false,
 		class: extra = ''
 	}: {
@@ -45,6 +51,8 @@
 		by: Author;
 		/** What to call it, for the report form and for a screen reader: "this line", "this reply". */
 		what: string;
+		/** Its address on the site (`/chat#line-…`), for Copy link; without one, there is none. */
+		link?: string;
 		/** Whether it can be pinned where it is shown. */
 		pinnable?: boolean;
 		class?: string;
@@ -85,6 +93,26 @@
 		return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 	});
 
+	/** Whether the link was just copied, or could not be, while the menu says so. */
+	let copied = $state<'yes' | 'no' | null>(null);
+	let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+
+	/** Copy the link, say so for a moment, and put the menu away. */
+	async function copyLink() {
+		if (!link) return;
+		clearTimeout(copiedTimer);
+		try {
+			await navigator.clipboard.writeText(new URL(link, location.href).href);
+			copied = 'yes';
+		} catch {
+			copied = 'no';
+		}
+		copiedTimer = setTimeout(() => {
+			if (copied === 'yes') menu?.hidePopover();
+			copied = null;
+		}, 900);
+	}
+
 	function report() {
 		if (!uri) return;
 		menu?.hidePopover();
@@ -120,7 +148,7 @@
 	const DOING = { hide: 'Hiding', pin: 'Pinning', unpin: 'Unpinning' } as const;
 </script>
 
-{#if uri && (canReport || canHide || canPin)}
+{#if uri && ((link && store.me) || canReport || canHide || canPin)}
 	<button
 		class="more {extra}"
 		type="button"
@@ -146,6 +174,7 @@
 				asking = null;
 				choosing = false;
 				until = '';
+				copied = null;
 			}
 		}}
 	>
@@ -204,6 +233,14 @@
 			{/if}
 			<button type="button" class="back" onclick={() => (view = 'list')}>Back</button>
 		{:else}
+			{#if link && store.me}
+				<button type="button" onclick={copyLink}>
+					{copied === 'yes' ? 'Copied' : copied === 'no' ? 'Could not copy' : 'Copy link'}
+				</button>
+				<span class="sr-only" aria-live="polite">
+					{copied === 'yes' ? 'Link copied' : copied === 'no' ? 'The link could not be copied' : ''}
+				</span>
+			{/if}
 			{#if canReport}
 				<button type="button" aria-haspopup="dialog" onclick={report}>Report…</button>
 			{/if}

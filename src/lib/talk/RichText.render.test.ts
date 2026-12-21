@@ -1,5 +1,5 @@
 import { render } from 'svelte/server';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { group } from '#lib/atproto/group.svelte.ts';
 import RichText from './RichText.svelte';
 
@@ -54,5 +54,26 @@ describe('RichText', () => {
 		const { body } = render(RichText, { props: { text: '<img src=x onerror=alert(1)>' } });
 		expect(body).not.toContain('<img');
 		expect(words(body)).toBe('<img src=x onerror=alert(1)>');
+	});
+
+	it('draws a link to a place on the site as that place, staying in the tab', () => {
+		vi.stubGlobal('location', {
+			origin: 'https://simcluster.example',
+			href: 'https://simcluster.example/chat'
+		});
+		try {
+			const { body } = render(RichText, {
+				props: { text: 'over in https://simcluster.example/arcade/circle and https://example.org' }
+			});
+			expect(words(body)).toBe('over in ArcadePerfect circle and https://example.org');
+			expect(body).toContain('aria-label="Arcade: Perfect circle"');
+			expect(body).toContain('class="spot ');
+			expect(body).toContain('href="https://simcluster.example/arcade/circle"');
+			expect(body).toContain('--spot: var(--room-arcade)');
+			// Only the link elsewhere opens in a new tab.
+			expect(body.match(/target="_blank"/g)).toHaveLength(1);
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 });

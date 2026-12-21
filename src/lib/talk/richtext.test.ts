@@ -117,4 +117,23 @@ describe('pieces', () => {
 		const got = pieces(text, members, { summons: true });
 		expect(got.map((p) => p.text).join('')).toBe(text);
 	});
+
+	it('makes a spot of a link to a place on this site, and leaves other links as links', () => {
+		const homes = ['https://simcluster.example.com'];
+		const text = 'see simcluster.example.com/forum?thread=did:plc:bo/3lt and example.com/forum';
+		const got = pieces(text, members, { homes });
+		expect(got.map((p) => p.kind)).toEqual(['text', 'spot', 'text', 'link']);
+		expect(got[1]).toMatchObject({
+			text: 'simcluster.example.com/forum?thread=did:plc:bo/3lt',
+			href: 'https://simcluster.example.com/forum?thread=did:plc:bo/3lt',
+			spot: { room: { id: 'forum' }, what: { kind: 'thread', id: 'did:plc:bo/3lt' } }
+		});
+		expect(got.map((p) => p.text).join('')).toBe(text);
+	});
+
+	it('leaves a link to this site that is not a place as a link', () => {
+		const homes = ['https://simcluster.example'];
+		const got = pieces('https://simcluster.example/og/chat.png', members, { homes });
+		expect(got.map((p) => p.kind)).toEqual(['link']);
+	});
 });
