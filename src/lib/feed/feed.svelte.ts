@@ -248,13 +248,15 @@ class Feed {
 				if (this.earlier) this.earlier = { progress };
 			},
 			onFloor: () => (this.exhausted = true),
-			onSettled: () => {
+			onSettled: (whole) => {
 				this.#back = null;
 				this.earlier = null;
-				this.since = from;
-			},
-			onTrouble: (trouble) => {
-				if (trouble) this.problem = 'Jetstream can’t be reached just now. Trying again…';
+				if (whole) this.since = from;
+				else {
+					// Some of it never came: leave the stretch to be read again.
+					this.exhausted = false;
+					this.problem = 'Jetstream can’t be reached just now, so nothing older could be read.';
+				}
 			}
 		});
 		this.#back.start();
@@ -278,12 +280,11 @@ class Feed {
 			},
 			onFloor: () => (this.exhausted = true),
 			onSettled: () => {
-				this.status = 'live';
+				this.status = this.#live?.troubled ? 'trouble' : 'live';
 				this.showFresh();
 			},
 			onTrouble: (trouble) => {
-				if (trouble) this.status = 'trouble';
-				else if (this.status === 'trouble') this.status = this.cut ? 'live' : 'catching-up';
+				this.status = trouble ? 'trouble' : this.#live?.settled ? 'live' : 'catching-up';
 			}
 		});
 		this.connected = true;

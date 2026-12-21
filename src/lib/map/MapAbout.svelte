@@ -254,12 +254,12 @@
 					<span class="mono">From Jetstream, in your browser</span>
 				</header>
 				<p>
-					The live layer, the one the map opens on, listens to Jetstream from this page and draws a
-					short line each time one account on the map replies to, quotes, mentions, reposts, likes
-					or follows another. Blocks are left out. Nothing is kept after you leave, and it stops
-					while the page is out of sight. The Live button beside the room’s name pauses it. Beside
-					it, the cluster’s database says how many members made any record in the last 30 minutes,
-					asked again each minute.
+					The live layer, the one the map opens on, listens from this page to Bluesky’s Jetstream,
+					or to microcosm’s when that can’t be reached, and draws a short line each time one account
+					on the map replies to, quotes, mentions, reposts, likes or follows another. Blocks are
+					left out. Nothing is kept after you leave, and it stops while the page is out of sight.
+					The Live button beside the room’s name pauses it. Beside it, the cluster’s database says
+					how many members made any record in the last 30 minutes, asked again each minute.
 				</p>
 				<p>
 					<button
