@@ -3,7 +3,7 @@
 	import { client } from '#lib/clients/client.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { opens } from '#lib/directory/peek.svelte.ts';
-	import { pieces } from './richtext.ts';
+	import { facetPieces, pieces, type RichFacet } from './richtext.ts';
 	import { people } from './people.svelte.ts';
 	import SpotLink from './SpotLink.svelte';
 	import { homes } from './spots.ts';
@@ -25,14 +25,28 @@
 	 * line in the chat) is a spot, drawn in that room's colour and named by
 	 * what is there (./SpotLink.svelte). Links are marked as written by a
 	 * member (`ugc`).
+	 *
+	 * Words from another app that marks its links and mentions in the record
+	 * (`facets`, as redthat's posts do) are shown as those say instead
+	 * (./richtext.ts); without any, they are found in the words as here.
 	 */
 	let {
 		text,
+		facets = [],
 		summons = false,
 		class: extra = ''
-	}: { text: string; summons?: boolean; class?: string } = $props();
+	}: {
+		text: string;
+		facets?: readonly RichFacet[];
+		summons?: boolean;
+		class?: string;
+	} = $props();
 
-	const parts = $derived(pieces(text, people.byHandle, { summons, homes: homes() }));
+	const parts = $derived(
+		facets.length
+			? facetPieces(text, facets, { homes: homes() })
+			: pieces(text, people.byHandle, { summons, homes: homes() })
+	);
 
 	/** Whether an address is somewhere other than this site. */
 	function away(href: string): boolean {

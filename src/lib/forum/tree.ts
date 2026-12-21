@@ -1,7 +1,8 @@
 /**
  * Replies as a tree: each reply under the one it answers, oldest first at
  * every level, as a conversation is read. The forum's replies to a thread,
- * and the replies under an icebreaker answer, are both laid out this way.
+ * the replies under an icebreaker answer and the comments on a post in the
+ * redthat room (src/lib/redthat/) are all laid out this way.
  *
  * Anyone in the rooms can write any record, so the tree does not trust what
  * a reply says it answers. A reply whose parent is gone (deleted, or taken
@@ -15,15 +16,21 @@
 
 import type { Reply } from '#lib/data/types.ts';
 
-/** What the tree needs of a reply: a forum reply and a reply to an answer both have it. */
+/**
+ * What can be put in a tree at all: something with an id that answers
+ * another by its id, or answers the top (null). A redthat comment is one.
+ */
+export type Twig = { id: string; parent: string | null };
+
+/** What the forum's tree needs of a reply: a forum reply and a reply to an answer both have it. */
 export type Branch = Pick<Reply, 'id' | 'parent' | 'body' | 'by' | 'at' | 'veil'>;
 
-export type TreeNode = {
+export type TreeNode<T extends Twig = Branch> = {
 	/** The reply's id, or the id a gone reply had. */
 	id: string;
 	/** The reply, or null for one that is no longer there and has replies under it. */
-	reply: Branch | null;
-	children: TreeNode[];
+	reply: T | null;
+	children: TreeNode<T>[];
 	/** How many replies are under it, at every depth, not counting stand-ins. */
 	under: number;
 };
@@ -32,11 +39,11 @@ export type TreeNode = {
  * The replies of one thread, or under one answer, as a tree. `replies`
  * should be oldest first, as the rooms give them.
  */
-export function replyTree(replies: readonly Branch[]): TreeNode[] {
+export function replyTree<T extends Twig = Branch>(replies: readonly T[]): TreeNode<T>[] {
 	const byId = new Map(replies.map((r) => [r.id, r] as const));
-	const kids = new Map<string, Branch[]>();
+	const kids = new Map<string, T[]>();
 	/** What sits at the top, in order: replies to the thread, and stand-ins, where their first reply came. */
-	const top: { id: string; reply: Branch | null }[] = [];
+	const top: { id: string; reply: T | null }[] = [];
 	const placed = new Set<string>();
 
 	for (const reply of replies) {
@@ -55,9 +62,9 @@ export function replyTree(replies: readonly Branch[]): TreeNode[] {
 	}
 
 	const seen = new Set<string>();
-	const build = (id: string, reply: Branch | null): TreeNode => {
+	const build = (id: string, reply: T | null): TreeNode<T> => {
 		seen.add(id);
-		const children: TreeNode[] = [];
+		const children: TreeNode<T>[] = [];
 		for (const child of kids.get(id) ?? []) {
 			// The parent's own parent can be among its children only in a ring: it is placed already.
 			if (child.parent === child.id || seen.has(child.id)) continue;
@@ -76,7 +83,7 @@ export function replyTree(replies: readonly Branch[]): TreeNode[] {
 }
 
 /** The ids from the top of the tree down to the node with `id`, not counting it; null when it is not there. */
-export function pathTo(nodes: readonly TreeNode[], id: string): string[] | null {
+export function pathTo<T extends Twig>(nodes: readonly TreeNode<T>[], id: string): string[] | null {
 	for (const node of nodes) {
 		if (node.id === id) return [];
 		const below = pathTo(node.children, id);
@@ -86,7 +93,7 @@ export function pathTo(nodes: readonly TreeNode[], id: string): string[] | null 
 }
 
 /** Every node's id, at every depth. */
-export function allIds(nodes: readonly TreeNode[]): string[] {
+export function allIds<T extends Twig>(nodes: readonly TreeNode<T>[]): string[] {
 	return nodes.flatMap((node) => [node.id, ...allIds(node.children)]);
 }
 
@@ -98,7 +105,10 @@ export function allIds(nodes: readonly TreeNode[]): string[] {
 export const anchorOf = (id: string) => `reply-${id.replaceAll(':', '_').replaceAll('/', '~')}`;
 
 /** The id of the node whose anchor is `hash` (with or without its `#`), if it is in the tree. */
-export function idOfAnchor(nodes: readonly TreeNode[], hash: string): string | null {
+export function idOfAnchor<T extends Twig>(
+	nodes: readonly TreeNode<T>[],
+	hash: string
+): string | null {
 	let name = hash.startsWith('#') ? hash.slice(1) : hash;
 	try {
 		name = decodeURIComponent(name);

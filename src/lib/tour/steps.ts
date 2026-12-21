@@ -36,6 +36,7 @@ export const TOUR_ROOMS: readonly RoomId[] = [
 	'chat',
 	'icebreakers',
 	'forum',
+	'redthat',
 	'polls',
 	'arcade',
 	'whiteboard',

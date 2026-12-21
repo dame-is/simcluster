@@ -190,6 +190,9 @@ export function spotOf(href: string, homes: readonly string[]): Spot | null {
 		case 'feed':
 			if (query.get('post')) return at({ kind: 'post' });
 			break;
+		case 'redthat':
+			if (query.get('post')) return at({ kind: 'post' });
+			break;
 		case 'rainshare':
 			if (query.get('ask')) return at({ kind: 'ask' });
 			break;

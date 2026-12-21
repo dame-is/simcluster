@@ -830,7 +830,7 @@ class Account {
 
 	/** Everything signing in asks for, and these on top. */
 	#scopeOf(extra: readonly More[]): string {
-		return [...SCOPES, ...extra.flatMap((one) => MORE[one].scopes)].join(' ');
+		return [...new Set([...SCOPES, ...extra.flatMap((one) => MORE[one].scopes)])].join(' ');
 	}
 
 	/** The server refused a post, edit or delete: this sign-in may not after all. */

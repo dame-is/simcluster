@@ -80,3 +80,77 @@ export function pieces(
 	plain(text.slice(cursor));
 	return out;
 }
+
+/**
+ * A facet as a record keeps it (`app.bsky.richtext.facet`): a range of the
+ * text in UTF-8 bytes, and what is there. Posts and comments from redthat
+ * carry these (src/lib/redthat/), written by whichever app wrote them.
+ */
+export type RichFacet = {
+	index: { byteStart: number; byteEnd: number };
+	features: readonly (
+		| { $type: 'app.bsky.richtext.facet#link'; uri: string }
+		| { $type: 'app.bsky.richtext.facet#mention'; did: string }
+		| { $type: 'app.bsky.richtext.facet#tag'; tag: string }
+	)[];
+};
+
+/**
+ * `text` in pieces, as its facets mark it rather than as it reads: where a
+ * record says what is a link and what a mention, that is what it is, the
+ * way Bluesky shows a post. So a link shown shortened goes where its facet
+ * says, and a mention is of the account the facet names, member or not,
+ * even if they have since changed their handle. A facet that overlaps one
+ * before it, falls outside the text or splits a character is left out, as
+ * is a link that isn't http(s). Tags stay plain, as they do in the forum.
+ */
+export function facetPieces(
+	text: string,
+	facets: readonly RichFacet[],
+	{ homes = [] }: { homes?: readonly string[] } = {}
+): Piece[] {
+	const encoder = new TextEncoder();
+	const decoder = new TextDecoder();
+	const bytes = encoder.encode(text);
+	const out: Piece[] = [];
+	const plain = (b: Uint8Array) => {
+		const words = decoder.decode(b);
+		if (!words) return;
+		const last = out[out.length - 1];
+		if (last?.kind === 'text') last.text += words;
+		else out.push({ kind: 'text', text: words });
+	};
+	/** Whether a byte offset starts a character, rather than falling inside one. */
+	const onEdge = (at: number) => at === bytes.length || (bytes[at] & 0xc0) !== 0x80;
+	let cursor = 0;
+	const ordered = [...facets].sort((a, b) => a.index.byteStart - b.index.byteStart);
+	for (const facet of ordered) {
+		const { byteStart: start, byteEnd: end } = facet.index;
+		if (start < cursor || end <= start || end > bytes.length) continue;
+		if (!onEdge(start) || !onEdge(end)) continue;
+		const words = decoder.decode(bytes.subarray(start, end));
+		let piece: Piece | null = null;
+		for (const feature of facet.features) {
+			if (feature.$type === 'app.bsky.richtext.facet#link') {
+				const href = /^https?:\/\//i.test(feature.uri) ? safeUrl(feature.uri) : null;
+				if (!href) continue;
+				const spot = homes.length ? spotOf(href, homes) : null;
+				piece = spot
+					? { kind: 'spot', text: words, href, spot }
+					: { kind: 'link', text: words, href };
+				break;
+			}
+			if (feature.$type === 'app.bsky.richtext.facet#mention' && feature.did.startsWith('did:')) {
+				const handle = words.replace(/^@/, '').toLowerCase();
+				piece = { kind: 'mention', text: words, did: feature.did, handle };
+				break;
+			}
+		}
+		if (!piece) continue;
+		plain(bytes.subarray(cursor, start));
+		out.push(piece);
+		cursor = end;
+	}
+	plain(bytes.subarray(cursor));
+	return out;
+}

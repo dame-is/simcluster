@@ -94,6 +94,31 @@ export const RAINSHARE = {
 	}
 } as const;
 
+/**
+ * The group's community on redthat (https://redth.at), a forum where members
+ * share posts and links, vote them up or down, and talk them over in
+ * comments. It is a space of redthat's own type, one per group, keyed
+ * `self`, that members read and write. Each member's posts, comments and
+ * votes are in their own repo in it; the group's repo holds the topics posts
+ * are filed under, and its moderation labels. The records are redthat's, so
+ * the same community shows on redth.at for members signed in there
+ * (src/lib/redthat/). Its lexicons are published in redth.at's own repo
+ * (`com.atproto.lexicon.schema`), found by the `_lexicon` DNS record.
+ */
+export const REDTHAT = {
+	type: 'at.redth.forum',
+	space: `at:space/${GROUP.did}/at.redth.forum/self`,
+	collections: {
+		post: 'at.redth.forum.post',
+		comment: 'at.redth.forum.comment',
+		vote: 'at.redth.forum.vote'
+	},
+	/** The group's own record: its topics, and its reading list. Members don't write it. */
+	topics: 'at.redth.forum.topics',
+	/** The community's page on redth.at, by the group's handle. */
+	page: `https://redth.at/c/${GROUP.handle}`
+} as const;
+
 /** The group's two spaces that every group has (Atmosphere Groups §4). */
 export const META_SPACE = `at:space/${GROUP.did}/org.atgrp.meta/self` as const;
 export const MEMBERS_SPACE = `at:space/${GROUP.did}/org.atgrp.members/self` as const;
@@ -172,14 +197,16 @@ export const MEMBERSHIP = 'org.atgrp.membership';
  * - The Atmosphere Groups moderation set: labels in the group's meta and
  *   members spaces, putting a member out (deleting their membership), and
  *   the queue of reports.
- * - Labels in the rooms space, by name, so that a role with no more than
- *   that need not hold labels everywhere. The moderation set alone covers
- *   only the meta and members spaces.
+ * - Labels in the rooms space and in the group's redthat community, by
+ *   name, so that a role with no more than that need not hold labels
+ *   everywhere. The moderation set alone covers only the meta and members
+ *   spaces.
  */
 export const MODERATE_SCOPES: string[] = [
 	'atproto',
 	'include:org.atgrp.authModerate',
-	`space:${ROOMS_TYPE}?authority=${GROUP.did}&skey=self&collection=${LABEL}`
+	`space:${ROOMS_TYPE}?authority=${GROUP.did}&skey=self&collection=${LABEL}`,
+	`space:${REDTHAT.type}?authority=${GROUP.did}&skey=self&collection=${LABEL}`
 ];
 
 /** Bluesky's follow and block records, which the site writes and deletes in a person's own repo. */
@@ -214,6 +241,14 @@ export const BSKY_METHODS = {
  * - The Rainshare room: read this group's Rainshare board, and write their
  *   own asks, the notes that they are on one, the work they turn in, and
  *   comments, as Rainshare's records (RAINSHARE).
+ * - The redthat room: read this group's redthat community, and write their
+ *   own posts, comments and votes in it, as redthat's records (REDTHAT).
+ *   The same three collections redthat's own sign-in asks for
+ *   (`at.redth.authParticipate`), for this group only.
+ * - `blob:image/*`: upload pictures, for the pictures in a redthat post or
+ *   comment. A picture is uploaded to their own server, as for any post,
+ *   and the record in the space points at it; only members of the space
+ *   can fetch it from there (`com.atproto.space.getBlob`).
  * - Their settings: make a personal space of the site's settings type in
  *   their own account (`manage=create`, which making any space needs),
  *   and read and write the one collection it holds. With no `authority`
@@ -235,6 +270,10 @@ export const SCOPES: string[] = [
 	`space:${RAINSHARE.type}?authority=${GROUP.did}&skey=self&${Object.values(RAINSHARE.collections)
 		.map((c) => `collection=${c}`)
 		.join('&')}`,
+	`space:${REDTHAT.type}?authority=${GROUP.did}&skey=self&${Object.values(REDTHAT.collections)
+		.map((c) => `collection=${c}`)
+		.join('&')}`,
+	'blob:image/*',
 	`space:${SETTINGS_TYPE}?skey=self&manage=create&collection=${PREFERENCES}`
 ];
 
@@ -313,7 +352,7 @@ export const MUTE_SCOPES: string[] = Object.values(MUTE_METHODS).map(appview);
 export const POST_SCOPES: string[] = ['repo:app.bsky.feed.post', 'blob:image/*'];
 
 /** What signing in asks for with posting: everything signing in does, and posting. */
-export const POST_SCOPE = [...SCOPES, ...POST_SCOPES].join(' ');
+export const POST_SCOPE = [...new Set([...SCOPES, ...POST_SCOPES])].join(' ');
 
 /**
  * Aturi's client declaration: a public record in a person's own repo, key
@@ -414,17 +453,19 @@ export const FILE_SCOPES: string[] = [
  * sign-in may ask for less than this, never for more.
  */
 export const ALL_SCOPE = [
-	...SCOPES,
-	...REACT_SCOPES,
-	...FOLLOW_SCOPES,
-	...POST_SCOPES,
-	...DECLARE_SCOPES,
-	...ANNOUNCE_SCOPES,
-	...NOTIFY_SCOPES,
-	...OPTOUT_SCOPES,
-	...FILE_SCOPES,
-	...MODERATE_SCOPES.filter((scope) => scope !== 'atproto'),
-	...MUTE_SCOPES
+	...new Set([
+		...SCOPES,
+		...REACT_SCOPES,
+		...FOLLOW_SCOPES,
+		...POST_SCOPES,
+		...DECLARE_SCOPES,
+		...ANNOUNCE_SCOPES,
+		...NOTIFY_SCOPES,
+		...OPTOUT_SCOPES,
+		...FILE_SCOPES,
+		...MODERATE_SCOPES.filter((scope) => scope !== 'atproto'),
+		...MUTE_SCOPES
+	])
 ].join(' ');
 
 /** The places a person can be, as presence records name them. */

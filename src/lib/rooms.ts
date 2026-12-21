@@ -10,7 +10,9 @@
  *
  * There is one floor, for every window. The rooms are set round the mark
  * like the sails of a windmill, with the feed and the listening room down
- * one side, and Rainshare, the Forge and the Directory down the other. A window wide enough shows the whole of it. A phone shows the
+ * one side, and two columns down the other: redthat, the Map and the Lab
+ * beside the mark, and Rainshare, the Forge and the Directory at the edge.
+ * A window wide enough shows the whole of it. A phone shows the
  * part round the mark, at a size that can be read and pressed, and the rest
  * is a drag away (src/lib/floor/Floor.svelte). Add a room here and it shows
  * up on the floor and in the lists of places; it still needs its page under
@@ -26,6 +28,7 @@ export type RoomId =
 	| 'feed'
 	| 'listening'
 	| 'forum'
+	| 'redthat'
 	| 'lab'
 	| 'arcade'
 	| 'icebreakers'
@@ -57,8 +60,10 @@ export type Room = {
 	 * Whether what people do here is kept in the group’s rooms space (the
 	 * Feed, Map, Directory and Landmarks read public data instead). Rainshare
 	 * keeps its asks in a space of its own, the group’s Rainshare board
-	 * (src/lib/rainshare/), so it says false here and reports on that space
-	 * itself; it is still for members only, because it is not in OPEN_ROOMS.
+	 * (src/lib/rainshare/), and redthat its posts in the group’s redthat
+	 * community (src/lib/redthat/), so they say false here and report on
+	 * those spaces themselves; they are still for members only, because they
+	 * are not in OPEN_ROOMS.
 	 */
 	keeps: boolean;
 	/** Where it is on the floor. */
@@ -114,6 +119,18 @@ export const ROOMS: Room[] = [
 		cells: { x: 12, y: 1, w: 9, h: 5 }
 	},
 	{
+		id: 'redthat',
+		name: 'redthat',
+		path: '/redthat',
+		blurb:
+			'The group’s community on redthat: posts and links, voted up or down and talked over. The same posts are on redth.at.',
+		doing: 'posting',
+		color: 'var(--room-redthat)',
+		on: 'var(--on-room-redthat)',
+		keeps: false,
+		cells: { x: 22, y: 1, w: 6, h: 4 }
+	},
+	{
 		id: 'map',
 		name: 'Map',
 		path: '/map',
@@ -122,7 +139,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-map)',
 		on: 'var(--on-room-map)',
 		keeps: false,
-		cells: { x: 22, y: 1, w: 6, h: 9 }
+		cells: { x: 22, y: 6, w: 6, h: 4 }
 	},
 	{
 		id: 'lab',
@@ -313,8 +330,8 @@ export function subroomForPath(pathname: string): Subroom | null {
  * group's rooms space, so there is nothing in them to keep from visitors.
  * Every other room is for members, and the group's host enforces that by
  * letting nobody else read the space their writing is kept in (for
- * Rainshare, the group's Rainshare board). Listing a room that keeps writing
- * here does nothing.
+ * Rainshare, the group's Rainshare board, and for redthat, its community).
+ * Listing a room that keeps writing here does nothing.
  */
 export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>([
 	'feed',

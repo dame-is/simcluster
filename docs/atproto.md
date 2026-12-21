@@ -10,6 +10,7 @@ How signing in, the group and the shared rooms work, and what an admin has to se
 - **Only members get into the rooms that keep things.** Signed out, the chat, forum, polls, Lab, arcade, icebreakers and whiteboard show as locked: on Home, in the list of places, and on each room's own page, each with a way to sign in. Signed in but not a member, they point to the group page to join or accept an invitation. A member gets into them once the rooms space exists. The lock is real: the group's host refuses to let anyone but members read the space. There is no demo or practice mode.
 - **Posting to Bluesky.** A signed-in person can write a Bluesky post or thread from the Post button among the site's tools, with pictures, a link card or an embedded post, feed, list or starter pack. The site can also open the composer to reply to a post, quote one, or edit one of the person's own, and it can delete posts. Everything goes into their own account, like a post written in any other app. The permission is a box on the sign-in screen that they can untick; if they do, the composer asks the first time they post. See [Posting to Bluesky](#posting-to-bluesky).
 - **Rainshare** is the group's board on [Rainshare](https://rainshare.dev), in a second space of the group: `at:space/did:plc:abqp36iodrdpajuied3h3spq/dev.rainshare.board/self`. It holds Rainshare's own records, so the same asks show on rainshare.dev to members signed in there with their groups. Only members can read it. See [The Rainshare room](#the-rainshare-room).
+- **redthat** is the group's community on [redthat](https://redth.at), in a third space of the group: `at:space/did:plc:abqp36iodrdpajuied3h3spq/at.redth.forum/self`. It holds redthat's own records, so the same posts show on redth.at to members signed in there. Only members can read it. See [The redthat room](#the-redthat-room).
 - **The Feed, the Map, the Directory and Landmarks are open to anyone.** They are drawn from public data (`static/graph/`, `static/landmarks/`, the posts the Directory's accounts are making (`docs/feed.md`), and what Bluesky and the landmarks' own bots publish), not from the group's space, so there is nothing in them to keep from visitors. They are listed in `OPEN_ROOMS` in `src/lib/rooms.ts`. The Directory's Hosts tab (`/directory/hosts`) also asks each server its accounts are on whether it takes new accounts, with `com.atproto.server.describeServer` from the visitor's browser, which needs no sign-in. Who is around (presence) is kept in the space, so visitors don't see it, even in these rooms. A member can hide where they are from the other members on the Settings page.
 - **Settings** (whether other members see where you are, light or dark, the palette, and where Bluesky links open) are kept in the browser, and for someone signed in also in a personal space in their own account, so every device they sign in on shares them. See [Settings](#settings).
 - **Following and blocking.** Anyone signed in, member or not, can follow, unfollow, block and unblock accounts on Bluesky from the Directory, from each account's page, and from the Map's panel for an account, and sees how they and that account stand: who follows whom, any block, and who they follow that follows the account too. See [Following and blocking](#following-and-blocking).
@@ -87,7 +88,7 @@ Longer sign-ins would need the site to become a confidential client: a server of
 1. **Your handle.** As they type, after a short pause and from two letters on, the box lists up to five matching accounts from Bluesky's public search (`app.bsky.actor.searchActorsTypeahead` at `public.api.bsky.app`). So Bluesky sees what is typed there, a little at a time. Accounts that have never used Bluesky can still sign in; they just are not listed.
 2. **Finding you…** On "Sign in", the site does the lookup that signing in itself does, with the OAuth library's own resolver: the handle to a DID (through `public.api.bsky.app`, because a browser cannot look up DNS), the DID document (from `plc.directory`, or from the account's domain for `did:web`), then the person's server's OAuth metadata, which names the server that will ask for their password.
 3. **Is this you?** Their name, picture and handle, then "What you're allowing", in two folds that start closed. Each fold's heading says in a line what is inside it, so nothing is hidden by folding it:
-   - **Taking part here**, marked Required: the rooms and the Rainshare board, a private space for their settings, groups, and reports to moderators. Opened, it lists the four with a tick each; none can be turned off.
+   - **Taking part here**, marked Required: the rooms, the Rainshare board and the redthat community (with uploading pictures for it), a private space for their settings, groups, and reports to moderators. Opened, it lists the four with a tick each; none can be turned off.
    - **Bluesky**, marked Optional: three boxes they can untick, for liking and reposting from the Feed, following and blocking, and posting (which takes in replies, quotes, edits and deletes from the Feed). Folded, the heading names what is ticked ("Liking, following and posting", or "Nothing for now" with all three off). Each box has a line under it that says what ticking it means, or what happens if it is left off.
 
    Then a button that says where they are going: "Continue at bsky.social", or their own server's name. "Not you?" goes back. Only then does the page leave for their server. The sign-in asks for `SCOPES` and, on top, `REACT_SCOPES`, `FOLLOW_SCOPES` and `POST_SCOPES` for whichever boxes are ticked (all below). Each box starts ticked unless the person unticked it the last time they signed in from this browser (`simcluster:ask-reacting`, `simcluster:ask-following` and `simcluster:ask-posting` in `localStorage`).
@@ -108,8 +109,10 @@ Each of these is shown to the person by their own server before they agree. What
 - One `space:` permission for the rooms space only, with the rooms' collections listed by name, so their server does not need to look up the site's lexicons to grant it.
 - One `space:` permission for their own settings space: `space:net.simcluster.settings?skey=self&manage=create&collection=net.simcluster.preferences`. With no `authority` it means a space of their own, `manage=create` lets the site make it the first time something is saved, and the one collection is named for the same reason as above. See [Settings](#settings).
 - One more `space:` permission for the group's Rainshare board only (`dev.rainshare.board`, key `self`), with Rainshare's five collections listed by name the same way: `dev.rainshare.seed`, `take`, `delivery`, `comment` and `profile`.
+- One more for the group's redthat community only (`at.redth.forum`, key `self`), with the three collections a member writes: `at.redth.forum.post`, `comment` and `vote`. redthat publishes a permission set, `at.redth.authParticipate`, that covers the same three, but for any group's community (`authority=*`), so the site lists them for this group instead.
+- `blob:image/*`, for the pictures in a redthat post or comment, which are uploaded to the member's own server like any other. It is also one of `POST_SCOPES` (below); the site asks for it once.
 
-If this list grows in a later version, people who signed in before are asked to sign in again. Adding the whiteboard's two collections was such a change, and so were adding the settings space and adding `poll`, `ballot` and `question` for the polls and members' icebreaker questions, and adding the Rainshare board. A sign-in that asked for more than the list holds now is fine: what is checked is that it asked for every scope in `SCOPES` (`asksFor` in `scope.ts`), not that it asked for exactly them. "Sign in again" (`account.signInAgain()`) asks for `SCOPES` and for each Bluesky part the sign-in already had, so it takes nothing away.
+If this list grows in a later version, people who signed in before are asked to sign in again. Adding the whiteboard's two collections was such a change, and so were adding the settings space and adding `poll`, `ballot` and `question` for the polls and members' icebreaker questions, adding the Rainshare board, and adding the redthat community with `blob:image/*`. A sign-in that asked for more than the list holds now is fine: what is checked is that it asked for every scope in `SCOPES` (`asksFor` in `scope.ts`), not that it asked for exactly them. "Sign in again" (`account.signInAgain()`) asks for `SCOPES` and for each Bluesky part the sign-in already had, so it takes nothing away.
 
 #### The Bluesky parts
 
@@ -508,6 +511,7 @@ The group sign-in asks for `MODERATE_SCOPES`:
 - `atproto`.
 - `include:org.atgrp.authModerate`, the spec's moderation set: labels in the group's meta and members spaces, deleting memberships, and the queue methods (`querySubjects`, `querySubjectHistory`, `updateSubject`).
 - `space:net.simcluster.rooms?authority=<the group>&skey=self&collection=com.atproto.label.record`, for labels in the rooms, which the set leaves out.
+- `space:at.redth.forum?authority=<the group>&skey=self&collection=com.atproto.label.record`, the same for the redthat community, so Hide works there too. Admins who signed in as the group before it was added are asked to sign in as it again the first time they hide something there.
 
 canopy.site's authorization server metadata lists only `atproto` under `scopes_supported`, so I can't tell from it whether it grants the other two.
 
@@ -630,6 +634,54 @@ As in the rooms: the group labels a record in the board's space with a `com.atpr
 - Whether rainshare.dev shows asks made here, and the reverse, depends on both reading the same space with the same records, which they should, but that hasn't been seen.
 - The room reads the group's labels without asking for the label collection in its scope, as the rooms do. If a server ever refuses that, labels would stop being read and nothing would be taken out.
 - The kit is a copy. When Rainshare changes its records or its prompt, the copy has to be taken again.
+
+## The redthat room
+
+[redthat](https://redth.at) is a forum built on Atmosphere Groups and spaces, launched in alpha on 20 December 2026. A group's community on it is a space of the type `at.redth.forum`, key `self`, which the group makes and whose members read and write. The redthat room is this group's community, inside the site. It sits beside the forum for now, so the two can be compared before deciding whether the forum stays.
+
+The space was made on redth.at on 21 December 2026. Its policy: members read and write, admins too, and admins may also write the group's topics and labels; `publicRead` is false. Until a group has one, or if a member can't read it, the room says there is no community to open.
+
+### redthat's records
+
+redthat's code isn't public, so the room's code (`src/lib/redthat/`) is written from the lexicons it publishes from its own account (`redth.at`, `did:plc:zxafuu73y227xvsr3ubkmfko`), and checked against the first records in the group's space.
+
+| Collection               | What it is                                                                                                                                                     |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `at.redth.forum.post`    | A post: a title, and any of some words (with links and mentions), a topic, and one thing shared: up to eight pictures, a link, or an article on standard.site. |
+| `at.redth.forum.comment` | A comment, on the post (`reply.root`) and answering the post or another comment (`reply.parent`). Words, and up to four pictures.                              |
+| `at.redth.forum.vote`    | Up or down, on a post or comment. Its key is the subject's author's DID and the subject's key (`did:plc:…:3n57…`), so each member has one vote on each thing.  |
+| `at.redth.forum.topics`  | The group's topics, in the group's own repo under `self`, and a reading list. The room shows them; it doesn't change them. Admins set them on redth.at.        |
+
+Records point at each other by their address in the space (`at:space/<group>/at.redth.forum/self/<repo>/<collection>/<key>`), as redth.at writes them. The room also reads a plain `at://` address in case another app writes one.
+
+### What the room does
+
+`src/lib/redthat/space.svelte.ts` reads the space the way the Rainshare room reads its board: the writer set from the group's host, then each changed repo from its owner's server, every 20 seconds while the tab is visible. It is loaded only when a member first opens the room, and closed when they sign out. `community.ts` puts the community together from what was read (pure, with tests): the posts with their votes and comments, each member's latest vote on each thing, and nothing the group has taken out.
+
+A member can:
+
+- read the posts by Hot, New or Top, and narrow them to a topic. Top is by score. Hot is the room's own sum, the score plus one worn down by the post's age in hours to the power 1.5, as Hacker News ranks; redthat's own Hot may differ, since its code isn't public;
+- post: a title, and a link, words, a topic and pictures. A link gets the title and description of the page it goes to, from Cardyb as a Bluesky post's link card does, and the page's title fills the post's if it is empty. A post shares one thing, so with pictures the link goes at the top of the words;
+- vote a post or comment up or down, change the vote, or take it back;
+- comment on a post, with pictures, or answer a comment. Comments nest and fold away as the forum's replies do, the best-liked first at every level;
+- delete their own post or comment.
+
+A new post or comment is voted up by its author as it is written, since redth.at does that: the first post and the first comment in the space each had one from its author, written the same second.
+
+Pictures are uploaded to the member's own server, and the record in the space points at them. They are read back through the space (`com.atproto.space.getBlob`), since only members may see them, and checked against their CID. The list of posts says how many pictures a post has rather than loading them; an open post loads its own.
+
+### Moderation
+
+As in the rooms and Rainshare: the group labels a record in the space with a `com.atproto.label.record` of its own, `!takedown` or `!hide`, or labels a member's DID to take out everything they wrote. Labels from anyone else are ignored. The "…" menu on a post or comment has Report and, for whoever may hide things, Hide for everyone, which writes the label into the group's repo in this space rather than the rooms. Pinning is for the rooms only. Blocks and mutes work as they do in the forum: a post or comment from someone hidden from the member is a stub.
+
+### Not tried yet
+
+- None of it has been tried with real accounts: reading the space, posting, commenting, voting, uploading pictures, or whether members' servers grant the new permission. The room's model was tested against the shapes of the first records in the space, read through the group's host, and the type checker and the build passed. The pages were looked at in a browser with the space stood in for.
+- Whether redth.at shows a post made here as it shows its own depends on it reading what the lexicons say and nothing more. I couldn't load redth.at from where this was written, so the room links to the group's page there, not to each post, since I don't know redth.at's address for one.
+- Whether redth.at honours the group's `!hide` labels the same way, I don't know. If it doesn't, something hidden here would still show there.
+- In the group's settings, the moderator role is given label records in the rooms space only (`space:net.simcluster.rooms?skey=self&collection=com.atproto.label.record`), and the redthat space's policy gives label records to admins. So a moderator who isn't an admin may find Hide fails in the redthat room until the role is given the same for `at.redth.forum`. I don't know whether canopy.site turns away the group sign-in for asking for more than a role allows, or quietly grants less.
+- The pictures assume that a blob uploaded to a member's own server can be read back through the space, as the spaces documentation says. That hasn't been seen.
+- The room doesn't count what is new, as the rooms with news do: it is read only on its own page, like Rainshare's board, and counting it would mean keeping the community open in the background.
 
 ## Following and blocking
 
