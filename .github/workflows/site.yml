@@ -1,0 +1,86 @@
+name: Site
+
+# Checks the site on every pull request, and again on main once one is merged: types and Svelte's
+# checks (where a warning fails too), the tests (the rules for how the repository's words are
+# written among them), formatting, that the files made by scripts match what they are made from,
+# and that the site builds. These are the commands AGENTS.md asks for before a change is called
+# done. Main takes changes only through a pull request whose checks here have passed: the ruleset
+# in .github/rulesets/main.json, set on the repository under Settings → Rules.
+#
+# Each check runs twice, on two versions of Node: the oldest package.json allows (`engines`, which
+# npm holds to because .npmrc says engine-strict), and the newest LTS, which is what Vercel builds
+# the site with for a range like that one. When `engines` changes, change the oldest here too. The
+# ruleset requires both jobs by name, so a job's name stays put when its version changes; rename
+# one and the ruleset has to change with it, or no pull request can merge.
+#
+# Pull requests from forks run with a read-only token and no secrets, and this needs neither.
+# Every check runs even after one fails, so a single run says everything that needs fixing.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.event.pull_request.number || github.ref }}
+  # A newer push to a pull request makes the run before it moot, but every commit on main keeps its run.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  check:
+    name: Site (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: oldest Node
+            node: 22.19.0
+          - name: newest Node
+            node: lts/*
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - id: install
+        run: npm ci
+
+      - name: Types and Svelte's checks
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run check -- --fail-on-warnings
+
+      - name: Tests, and how the words are written
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm test
+
+      - name: Formatting
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          if ! npm run lint; then
+            echo "::error title=Formatting::Run npm run format and commit what it changes."
+            exit 1
+          fi
+
+      - name: Files made by scripts match their sources
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          npm run palettes
+          npm run lexicons
+          changed=$(git status --porcelain -- src/palettes.css src/lib/lexicons)
+          if [ -n "$changed" ]; then
+            echo "$changed"
+            git --no-pager diff --stat
+            echo "::error title=Generated files::src/palettes.css or src/lib/lexicons/ doesn't match what it is made from. Run npm run palettes and npm run lexicons, and commit what they change."
+            exit 1
+          fi
+
+      - name: Build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build
