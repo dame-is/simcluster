@@ -8,7 +8,7 @@
 	import { roomFacts } from '#lib/data/facts.ts';
 	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
-	import { looked } from '#lib/news/looked.svelte.ts';
+	import { news } from '#lib/news/news.svelte.ts';
 	import { newWords } from '#lib/news/news.ts';
 	import { subColor, subroomsOf, type Room } from '#lib/rooms.ts';
 	import {
@@ -71,7 +71,7 @@
 	const shut = $derived(room ? locked(room) : false);
 	const facts = $derived(room && !shut ? roomFacts(room.id, store.db, store.me, clock.now) : []);
 	/** How many new things the room holds since the member last looked in it. */
-	const fresh = $derived(room && !shut ? (looked.counts[room.id] ?? 0) : 0);
+	const fresh = $derived(room && !shut ? (news.byRoom[room.id] ?? 0) : 0);
 	// Who is around shows only to members, so an open room tells a visitor that it is open instead.
 	const status = $derived(
 		!room

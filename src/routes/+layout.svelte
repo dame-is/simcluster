@@ -101,15 +101,10 @@
 		});
 	});
 
-	// What is new in each room is kept for the member whose rooms are open.
-	$effect(() => {
-		const did = store.shared?.did ?? null;
-		untrack(() => looked.use(did));
-	});
-
 	// The room this tab is in is being looked at while the tab is: what is in it
 	// now, and whatever comes into it while it is open, is no longer new. It is
-	// marked again as the clock ticks, and once more on leaving.
+	// marked again as the clock ticks (src/lib/news/looked.svelte.ts, which the
+	// settings keep for whoever is signed in).
 	$effect(() => {
 		const room = roomForPath(page.url.pathname)?.id;
 		if (!room || !store.shared || !looked.visible) return;
@@ -118,7 +113,18 @@
 		const db = store.db;
 		void clock.now;
 		untrack(() => looked.mark(room, lookedUpTo(room, db, Date.now(), asks)));
-		return () => untrack(() => looked.mark(room, Date.now()));
+	});
+
+	// And once more on leaving the room, or putting the tab away, when the
+	// person's other devices are sent what has been looked at.
+	$effect(() => {
+		const room = roomForPath(page.url.pathname)?.id;
+		if (!room || !store.shared || !looked.visible) return;
+		return () =>
+			untrack(() => {
+				looked.mark(room, Date.now());
+				looked.flush();
+			});
 	});
 
 	// And whether the member lets others see where they are: nothing is said until that is known.

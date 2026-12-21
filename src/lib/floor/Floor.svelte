@@ -12,7 +12,7 @@
 	} from 'd3';
 	import { access, locked } from '#lib/atproto/access.svelte.ts';
 	import { presence, type Person } from '#lib/data/presence.svelte.ts';
-	import { looked } from '#lib/news/looked.svelte.ts';
+	import { news } from '#lib/news/news.svelte.ts';
 	import {
 		CELL,
 		FLOOR,
@@ -189,11 +189,11 @@
 	/** Whether this person is outside the group, so there is something to say to them. */
 	const outside = $derived(now.kind !== 'member');
 	/** How many new things each room holds for a member, since they last looked in it. */
-	const news = $derived(looked.counts);
+	const counts = $derived(news.byRoom);
 	const newsy = $derived(
-		ROOMS.filter((room) => (news[room.id] ?? 0) > 0 && !locked(room)).map((room) => ({
+		ROOMS.filter((room) => (counts[room.id] ?? 0) > 0 && !locked(room)).map((room) => ({
 			room,
-			count: news[room.id]!
+			count: counts[room.id]!
 		}))
 	);
 
@@ -890,7 +890,7 @@
 						pending={checking}
 						looking={!presence.known}
 						inner={subroomsOf(room.id)}
-						news={news[room.id] ?? 0}
+						news={counts[room.id] ?? 0}
 						onpick={() => pickRoom(room)}
 						onenter={() => enter(room)}
 					/>

@@ -267,8 +267,9 @@
 			</p>
 			<p class="small muted">
 				Only you, and apps you let in, can read that space. Your host keeps it as it keeps the rest
-				of your account: private, but not encrypted. Choices you haven’t made aren’t written down,
-				and nothing is written until you change something.
+				of your account: private, but not encrypted. Choices you haven’t made aren’t written down.
+				The same space also keeps how far you’ve read your notifications and when you last looked in
+				each room, so your devices agree on what’s new.
 			</p>
 		{:else if settings.sync === 'denied'}
 			<p>

@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import type { Db } from '#lib/data/types.ts';
 import type { RoomId } from '#lib/rooms.ts';
-import { AHEAD, lookedUpTo, newsOf, newWords, readKept, shownCount, together } from './news.ts';
+import {
+	ahead,
+	AHEAD,
+	keptOf,
+	laterLooks,
+	lookedUpTo,
+	looksFrom,
+	looksOf,
+	newsOf,
+	newWords,
+	readKept,
+	shownCount,
+	together
+} from './news.ts';
 
 const ME = 'did:plc:me';
 const ADA = { id: 'did:plc:ada', name: 'Ada' };
@@ -188,5 +201,110 @@ describe('what a browser keeps', () => {
 		const b = { since: 5, rooms: { chat: 40, lab: 30 } };
 		expect(together(a, b)).toEqual({ since: 5, rooms: { chat: 50, forum: 20, lab: 30 } });
 		expect(together({ since: 0, rooms: {} }, b).since).toBe(5);
+	});
+});
+
+describe('what the account keeps', () => {
+	const at = (h: number) => new Date(NOW + h * H).toISOString();
+
+	it('reads a record of looking, one look a room, the later where one is named twice', () => {
+		const looks = looksOf(
+			{
+				since: at(-48),
+				rooms: [
+					{ room: 'forum', at: at(-2) },
+					{ room: 'chat', at: at(-5) },
+					{ room: 'chat', at: at(-1) }
+				]
+			},
+			NOW
+		);
+		expect(looks).toEqual({
+			since: at(-48),
+			rooms: [
+				{ room: 'chat', at: at(-1) },
+				{ room: 'forum', at: at(-2) }
+			]
+		});
+	});
+
+	it('leaves out what is not a look, and keeps a room this copy does not know', () => {
+		const looks = looksOf(
+			{
+				since: 'last week',
+				rooms: [
+					{ room: 'chat', at: 'soon' },
+					{ room: 'Not A Room!', at: at(-1) },
+					{ room: 'garden', at: at(-1) },
+					null,
+					'lab'
+				]
+			},
+			NOW
+		);
+		expect(looks).toEqual({ rooms: [{ room: 'garden', at: at(-1) }] });
+		expect(looksOf({ rooms: [] }, NOW)).toBeUndefined();
+		expect(looksOf('chat', NOW)).toBeUndefined();
+		expect(looksOf([], NOW)).toBeUndefined();
+	});
+
+	it('leaves out a look dated further ahead than a fast clock explains', () => {
+		const looks = looksOf(
+			{
+				since: at(24 * 365),
+				rooms: [
+					{ room: 'chat', at: new Date(NOW + AHEAD).toISOString() },
+					{ room: 'forum', at: at(24 * 365) }
+				]
+			},
+			NOW
+		);
+		expect(looks).toEqual({ rooms: [{ room: 'chat', at: new Date(NOW + AHEAD).toISOString() }] });
+	});
+
+	it('puts two devices’ looking together without either undoing the other', () => {
+		const phone = { since: at(-10), rooms: [{ room: 'chat', at: at(-1) }] };
+		const laptop = {
+			since: at(-30),
+			rooms: [
+				{ room: 'chat', at: at(-3) },
+				{ room: 'lab', at: at(-2) }
+			]
+		};
+		const both = {
+			since: at(-30),
+			rooms: [
+				{ room: 'chat', at: at(-1) },
+				{ room: 'lab', at: at(-2) }
+			]
+		};
+		expect(laterLooks(phone, laptop)).toEqual(both);
+		expect(laterLooks(laptop, phone)).toEqual(both);
+		expect(laterLooks(undefined, phone)).toBe(phone);
+		expect(laterLooks({ rooms: [] }, phone)?.since).toBe(phone.since);
+	});
+
+	it('turns between what the browser keeps and what the account keeps', () => {
+		const kept = { since: NOW - 30 * H, rooms: { chat: NOW - H, lab: NOW - 2 * H } };
+		const looks = looksFrom(kept);
+		expect(looks).toEqual({
+			since: at(-30),
+			rooms: [
+				{ room: 'chat', at: at(-1) },
+				{ room: 'lab', at: at(-2) }
+			]
+		});
+		expect(keptOf(looks)).toEqual(kept);
+		// A room this copy does not know stays in the account, not in the browser.
+		expect(keptOf({ rooms: [{ room: 'garden', at: at(-1) }] })).toEqual({ since: 0, rooms: {} });
+	});
+
+	it('knows when the account is behind this browser', () => {
+		const kept = { since: NOW - 30 * H, rooms: { chat: NOW - H } };
+		expect(ahead(kept, undefined)).toBe(true);
+		expect(ahead(kept, { rooms: [{ room: 'chat', at: at(-2) }] })).toBe(true);
+		expect(ahead(kept, { rooms: [{ room: 'chat', at: at(-1) }] })).toBe(false);
+		// Having begun keeping track is not by itself worth writing.
+		expect(ahead({ since: NOW, rooms: {} }, undefined)).toBe(false);
 	});
 });

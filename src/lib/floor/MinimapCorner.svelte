@@ -2,7 +2,9 @@
 	import { page } from '$app/state';
 	import { access } from '#lib/atproto/access.svelte.ts';
 	import { presence } from '#lib/data/presence.svelte.ts';
-	import { rise } from '#lib/ui/motion.ts';
+	import { news } from '#lib/news/news.svelte.ts';
+	import { shownCount } from '#lib/news/news.ts';
+	import { pop, rise } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
 	import { corner } from './corner.svelte.ts';
@@ -29,6 +31,9 @@
 	 *
 	 * Until it is known who is around, it says it is still looking, as
 	 * Home's does, and does not say that nobody else is.
+	 *
+	 * Folded, it also says how many new things the other rooms hold since the
+	 * member last looked (src/lib/news), and open, the map shows which.
 	 */
 
 	/** Pages with the whole window and tools of their own in the corner. */
@@ -45,6 +50,13 @@
 	);
 	/** Whoever a disc under the map is pointing out on it. */
 	let lit = $state<string | null>(null);
+	/** How many new things the rooms hold, but for the one this tab is in, which is being looked at. */
+	const fresh = $derived(
+		Object.entries(news.byRoom).reduce(
+			(sum, [room, count]) => (room === presence.place ? sum : sum + (count ?? 0)),
+			0
+		)
+	);
 </script>
 
 {#if shown}
@@ -97,6 +109,11 @@
 				{:else}
 					<span>Looking around…</span>
 				{/if}
+				{#if fresh}
+					<span class="new mono" transition:pop>
+						<Roll value={shownCount(fresh)} /> new<span class="sr-only"> in the rooms</span>
+					</span>
+				{/if}
 				<span class="sr-only">. Show the map of who is where</span>
 				<svg class="chevron" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
 					<path d="m4 9.5 4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" />
@@ -140,6 +157,17 @@
 		gap: 7px;
 		min-height: 34px;
 		box-shadow: var(--shadow-tool);
+	}
+
+	/* How much is new in the rooms: set as a room's count is on Home, in the site's ink rather than a room's. */
+	.new {
+		padding: 1px 6px;
+		font-size: calc(0.74rem * var(--mono-scale));
+		font-weight: 700;
+		line-height: 1.4;
+		color: var(--bg-elevated);
+		background: var(--text-primary);
+		border-radius: 999px;
 	}
 
 	.chevron {

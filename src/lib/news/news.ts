@@ -178,3 +178,108 @@ export function together(a: Kept, b: Kept): Kept {
 	}
 	return { since, rooms };
 }
+
+/* ── What the account keeps (src/lib/settings) ── */
+
+/**
+ * When each room was last looked at, as the person's settings record keeps
+ * it (`roomsLooked` in net.simcluster.preferences), so that every device
+ * they sign in on agrees on what is new. Dates are written as the record
+ * writes them. A room this copy of the site does not know (one a newer copy
+ * added) is kept as it is, so writing from here never takes it away.
+ */
+export type Looks = { since?: string; rooms: { room: string; at: string }[] };
+
+/** How many rooms a record may name, which is more than there will ever be. */
+const MOST_ROOMS = 64;
+
+const isDate = (v: unknown): v is string =>
+	typeof v === 'string' && v.length <= 64 && Number.isFinite(Date.parse(v));
+const isRoomName = (v: unknown): v is string =>
+	typeof v === 'string' && /^[a-z0-9-]{1,64}$/.test(v);
+
+/** The rooms of a record, one entry each, the later where one is named twice, in order of name. */
+function byRoom(entries: Iterable<{ room: string; at: string }>): Looks['rooms'] {
+	const best = new Map<string, string>();
+	for (const { room, at } of entries) {
+		const had = best.get(room);
+		if (had === undefined || Date.parse(at) > Date.parse(had)) best.set(room, at);
+	}
+	return [...best]
+		.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+		.slice(0, MOST_ROOMS)
+		.map(([room, at]) => ({ room, at }));
+}
+
+/**
+ * What a record holds, checked: undefined when it holds nothing usable. The
+ * record is the person's own, but another app with access to the space
+ * could have written it. A look dated further ahead of `now` than a clock
+ * running fast explains (`AHEAD`) is left out: it would keep its room from
+ * saying anything is new until then, on every device.
+ */
+export function looksOf(value: unknown, now = Date.now()): Looks | undefined {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+	const v = value as { since?: unknown; rooms?: unknown };
+	const fits = (at: unknown): at is string => isDate(at) && Date.parse(at) <= now + AHEAD;
+	const rooms = byRoom(
+		(Array.isArray(v.rooms) ? v.rooms.slice(0, MOST_ROOMS * 2) : []).filter(
+			(entry): entry is { room: string; at: string } =>
+				!!entry && typeof entry === 'object' && isRoomName(entry.room) && fits(entry.at)
+		)
+	);
+	const since = fits(v.since) ? v.since : undefined;
+	if (!since && !rooms.length) return undefined;
+	return since ? { since, rooms } : { rooms };
+}
+
+/**
+ * Two records of looking put together, from wherever each came: the earlier
+ * start, and the later look at each room. Neither ever undoes the other, so
+ * a device that looked less never sends the account back.
+ */
+export function laterLooks(a: Looks | undefined, b: Looks | undefined): Looks | undefined {
+	if (!a) return b;
+	if (!b) return a;
+	const since =
+		a.since && b.since
+			? Date.parse(b.since) < Date.parse(a.since)
+				? b.since
+				: a.since
+			: (a.since ?? b.since);
+	const rooms = byRoom([...a.rooms, ...b.rooms]);
+	return since ? { since, rooms } : { rooms };
+}
+
+/** A record of looking as this browser keeps it: the rooms this copy knows, in milliseconds. */
+export function keptOf(looks: Looks): Kept {
+	const rooms: Kept['rooms'] = {};
+	for (const { room, at } of looks.rooms) {
+		if (roomById(room)) rooms[room as RoomId] = Date.parse(at);
+	}
+	const since = looks.since ? Date.parse(looks.since) : 0;
+	return { since, rooms };
+}
+
+/** What this browser keeps, as the record writes it. */
+export function looksFrom(kept: Kept): Looks {
+	const rooms = byRoom(
+		(Object.entries(kept.rooms) as [RoomId, number][]).map(([room, at]) => ({
+			room,
+			at: new Date(at).toISOString()
+		}))
+	);
+	return kept.since ? { since: new Date(kept.since).toISOString(), rooms } : { rooms };
+}
+
+/**
+ * Whether this browser has looked in a room later than the account says:
+ * then the account has to catch up. When keeping track began does not count
+ * by itself, so signing in writes nothing until a room has been looked at.
+ */
+export function ahead(kept: Kept, theirs: Looks | undefined): boolean {
+	const known = new Map((theirs?.rooms ?? []).map(({ room, at }) => [room, Date.parse(at)]));
+	return (Object.entries(kept.rooms) as [RoomId, number][]).some(
+		([room, at]) => at > (known.get(room) ?? 0)
+	);
+}
