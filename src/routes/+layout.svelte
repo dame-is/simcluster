@@ -29,6 +29,7 @@
 	import Arrival from '#lib/ui/Arrival.svelte';
 	import Header from '#lib/ui/Header.svelte';
 	import { dismissSplash } from '#lib/ui/splash.ts';
+	import { trail } from '#lib/ui/trail.svelte.ts';
 	import { travel } from '#lib/ui/travel.ts';
 	import type { LayoutProps } from './$types';
 
@@ -45,6 +46,9 @@
 
 	// Going from one page to another is shown as a move, where the browser can draw one.
 	onNavigate(travel);
+
+	// Where this tab has been, so that one press goes back to the last place (src/lib/ui/trail.svelte.ts).
+	trail.follow();
 
 	// Wherever this tab goes, say so: that is what presence is.
 	$effect(() => {

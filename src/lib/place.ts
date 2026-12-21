@@ -62,6 +62,17 @@ export const UNLISTED = [
 	{ path: '/backroom', name: 'Back room' }
 ] as const;
 
+/**
+ * The page off Home that is not a room and that a path is on: About, one of
+ * the listed pages, or one the menus leave out. Undefined anywhere else,
+ * which is a room, Home, or something passed through on the way (the page
+ * that signing in comes back to).
+ */
+export function pageFor(pathname: string): { path: string; name: string } | undefined {
+	const first = pathname.split('/').filter(Boolean)[0];
+	return [ABOUT, ...PAGES, ...UNLISTED].find((p) => p.path === `/${first}`);
+}
+
 /** What each room calls its own front page, when something inside it is open. */
 const INSIDE: Partial<Record<Room['id'], string>> = {
 	feed: 'The feed',
@@ -90,10 +101,7 @@ export function placeFor(
 	if (!parts.length) return { room: null, name: HOME_NAME, up: null };
 
 	const room = roomForPath(pathname);
-	if (!room) {
-		const page = [ABOUT, ...PAGES, ...UNLISTED].find((p) => p.path === `/${parts[0]}`);
-		return { room: null, name: page?.name ?? 'simcluster', up: HOME };
-	}
+	if (!room) return { room: null, name: pageFor(pathname)?.name ?? 'simcluster', up: HOME };
 
 	const query = new URLSearchParams(search);
 	const sub = subroomForPath(pathname);
