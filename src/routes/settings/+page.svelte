@@ -22,19 +22,23 @@
 	import TourBar from '#lib/tour/TourBar.svelte';
 	import { tour } from '#lib/tour/tour.svelte.ts';
 	import Appearance from '#lib/ui/Appearance.svelte';
+	import { DOCK_MODES, dockFold } from '#lib/ui/dockfold.svelte.ts';
 	import { thumb } from '#lib/ui/motion.ts';
+	import { display } from '#lib/ui/screen.svelte.ts';
 
 	/**
 	 * Everything a person can choose on the site, in one place: their status,
 	 * whether other members see where they are, whether people they mute on
 	 * Bluesky are hidden from them, the minimap in the corner, whether the
-	 * tour is out, how the site looks, where Bluesky links open, and the
-	 * keyboard shortcuts (on a page of their own,
-	 * src/routes/settings/shortcuts). And where all of that is kept: in
-	 * this browser, and, once they sign in, in a private space in their own
-	 * account, so that every device they sign in on shares it
-	 * (src/lib/settings). The minimap and the shortcuts are the exceptions, and
-	 * stay in the browser (src/lib/floor/corner.svelte.ts, src/lib/keys).
+	 * tour is out, how the site looks, whether a phone's dock is folded into
+	 * the mark, where Bluesky links open, and the keyboard shortcuts (on a
+	 * page of their own, src/routes/settings/shortcuts). And where all of
+	 * that is kept: in this browser, and, once they sign in, in a private
+	 * space in their own account, so that every device they sign in on
+	 * shares it (src/lib/settings). The minimap, the dock and the shortcuts
+	 * are the exceptions, and stay in the browser
+	 * (src/lib/floor/corner.svelte.ts, src/lib/ui/dockfold.svelte.ts,
+	 * src/lib/keys).
 	 */
 
 	const now = $derived(access());
@@ -314,6 +318,36 @@
 		<h2 id="look-title">Appearance</h2>
 		<Appearance />
 	</section>
+
+	<!-- A wide window has no dock: its tools are in the top corners. -->
+	{#if display.phone}
+		<section class="card" aria-labelledby="dock-title">
+			<h2 id="dock-title">Dock</h2>
+			<p>
+				The site’s tools sit in a dock along the foot of the screen, where a thumb reaches them, and
+				where a thumb can press them by mistake while typing or scrolling. Folded, the dock is only
+				the site’s mark, in the bottom left corner, with a count on it when you have new
+				notifications. Press the mark and the whole dock comes out. It folds again when you go to
+				another page, press anywhere else, or scroll.
+			</p>
+			<div class="modes switch" data-two role="group" aria-labelledby="dock-title" {@attach thumb}>
+				{#each DOCK_MODES as mode (mode.id)}
+					<button
+						class="btn"
+						data-size="small"
+						type="button"
+						aria-pressed={dockFold.mode === mode.id}
+						onclick={() => dockFold.set(mode.id)}
+					>
+						{mode.name}
+					</button>
+				{/each}
+			</div>
+			<p class="small muted">
+				Kept in this browser only, since it’s about the screen in front of you.
+			</p>
+		</section>
+	{/if}
 
 	<section class="card" aria-labelledby="keys-title">
 		<h2 id="keys-title">Keyboard shortcuts</h2>

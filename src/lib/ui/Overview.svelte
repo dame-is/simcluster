@@ -31,6 +31,7 @@
 	import { overview } from './overview.svelte.ts';
 	import { find, type Entry } from './overview.ts';
 	import Roll from './Roll.svelte';
+	import { dockFold } from './dockfold.svelte.ts';
 	import { display } from './screen.svelte.ts';
 	import { lookOf, type Stop } from './trail.ts';
 	import { trail } from './trail.svelte.ts';
@@ -92,7 +93,7 @@
 		jump?: Stop;
 		/** Whether it is where going back goes. */
 		first?: boolean;
-		glyph?: 'post' | 'door' | 'shade' | 'palette' | 'map' | 'keys' | 'report' | 'out';
+		glyph?: 'post' | 'door' | 'shade' | 'palette' | 'map' | 'dock' | 'keys' | 'report' | 'out';
 	};
 
 	/** How many people the list shows before anything is typed. */
@@ -322,6 +323,19 @@
 				run: () => corner.set(shown ? 'off' : 'open')
 			});
 		}
+		// Folding the dock into the mark is a phone's: a wide window has no dock (src/lib/ui/dockfold.svelte.ts).
+		if (display.phone) {
+			const folded = dockFold.mode === 'folded';
+			list.push({
+				id: 'dock',
+				kind: 'do',
+				label: folded ? 'Keep the dock whole' : 'Fold the dock into the mark',
+				words: 'dock bar toolbar navigation bottom fold collapse hide shrink logo mark tools thumb',
+				glyph: 'dock',
+				stay: true,
+				run: () => dockFold.set(folded ? 'full' : 'folded')
+			});
+		}
 		return list;
 	});
 
@@ -531,6 +545,25 @@
 						fill="none"
 						stroke="currentColor"
 						stroke-width="1.5"
+					/>
+				{:else if item.glyph === 'dock'}
+					<!-- A screen with the dock along its foot. -->
+					<rect
+						x="2.75"
+						y="2.75"
+						width="10.5"
+						height="10.5"
+						rx="1.5"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.5"
+					/>
+					<path
+						d="M5 10.25h6"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
 					/>
 				{:else if item.glyph === 'map'}
 					<!-- A corner of the screen with the floor in it, and someone on the floor. -->

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
@@ -33,6 +33,7 @@
 	import { busy } from './busy.svelte.ts';
 	import Disc from './Disc.svelte';
 	import { dock } from './dock.svelte.ts';
+	import { dockFold } from './dockfold.svelte.ts';
 	import { fades } from './fades.ts';
 	import { here } from './here.svelte.ts';
 	import HomeIcon from './HomeIcon.svelte';
@@ -91,6 +92,17 @@
 	 *
 	 * On a phone the dock also carries the page's own tools, in a strip above
 	 * the way-finding (dock.svelte.ts), so that they are in reach as well.
+	 *
+	 * A phone's dock can be folded into the site's mark instead, where that
+	 * is chosen (dockfold.svelte.ts, on the Settings page and in the
+	 * overview): a thumb that is typing, scrolling or swiping the browser
+	 * away lands on the foot of the screen too. Folded, the dock is the mark
+	 * alone in its left corner, waiting while anything is waited for as the
+	 * mark always does, with how many notifications are new on its corner.
+	 * Pressed, the dock comes out of it whole, the page's tools and all, over
+	 * the page and without moving it. It goes back into the mark on the way
+	 * to another page, at a press anywhere but on it, once the page has been
+	 * scrolled a little, and at Escape; not while a sheet it opened is up.
 	 *
 	 * While a member has the tour out (src/lib/tour/), it has a button beside
 	 * the way-finding in a wide window: a bar of the rooms, filling in as they
@@ -232,8 +244,10 @@
 		});
 	});
 	// Going somewhere puts away whatever was open. Arriving at the site is not going somewhere: nothing is open yet.
-	afterNavigate(({ type }) => {
+	// Going to another page folds the dock back into the mark, where it folds; moving about on one page does not.
+	afterNavigate(({ type, from, to }) => {
 		if (type !== 'enter') shut();
+		if (from?.url.pathname !== to?.url.pathname) foldAway();
 	});
 
 	// Back from allowing posting at their server: the composer opens again, with the draft.
@@ -294,6 +308,76 @@
 		}
 	}
 
+	/**
+	 * The dock folded into the mark, where that is chosen (dockfold.svelte.ts).
+	 * A phone's only: a wide window has no dock. `folded` is whether the mark
+	 * alone is showing.
+	 */
+	const folding = $derived(display.phone && dockFold.mode === 'folded');
+	const folded = $derived(folding && !dockFold.out);
+	let dockBox = $state<HTMLElement>();
+	let markAlone = $state<HTMLElement>();
+
+	/** Out of the mark. A focus on the mark goes to where you are, so it is not lost as the mark goes. */
+	function unfold() {
+		const focused = document.activeElement === markAlone;
+		dockFold.out = true;
+		if (focused) void tick().then(() => placeButton?.focus({ preventScroll: true }));
+	}
+
+	/** Back into the mark, and a focus on the dock goes back to the mark with it. */
+	function foldAway() {
+		if (!dockFold.out) return;
+		const focused = !!dockBox?.contains(document.activeElement);
+		dockFold.out = false;
+		if (focused) void tick().then(() => markAlone?.focus({ preventScroll: true }));
+	}
+
+	/** Something the dock opened, over the page: a sheet, the composer, the overview. */
+	const OVER = ':is([popover=""], [popover="auto"]):popover-open, dialog:modal';
+	/** A box to type in, among the page's tools on the dock. */
+	const FIELD = 'input, textarea, select, [contenteditable]';
+	/** How far the page scrolls under the dock before it folds again, in pixels. */
+	const SCROLL_AWAY = 48;
+
+	/*
+	 * Out of the mark, the dock is there for a moment. It goes back at a
+	 * press anywhere but on it, once the page has scrolled a little either
+	 * way, and at Escape. Not while something it opened is over the page,
+	 * which a press outside puts away first, and not on scrolling while
+	 * something is being typed in the page's tools on it, since bringing the
+	 * keyboard up can scroll the page by itself.
+	 */
+	$effect(() => {
+		if (!folding || !dockFold.out) return;
+		const from = window.scrollY;
+		const over = () => document.querySelector(OVER) !== null;
+		const typing = () => {
+			const focus = document.activeElement;
+			return !!focus && !!dockBox?.contains(focus) && focus.matches(FIELD);
+		};
+		const down = (event: PointerEvent) => {
+			const at = event.target as Node;
+			if (dockBox?.contains(at) || markAlone?.contains(at) || over()) return;
+			foldAway();
+		};
+		const scrolled = () => {
+			if (Math.abs(window.scrollY - from) > SCROLL_AWAY && !typing() && !over()) foldAway();
+		};
+		// Before a sheet hears it, so that an Escape that puts a sheet away does only that.
+		const key = (event: KeyboardEvent) => {
+			if (event.key === 'Escape' && !over()) foldAway();
+		};
+		window.addEventListener('pointerdown', down, true);
+		window.addEventListener('scroll', scrolled, { passive: true });
+		window.addEventListener('keydown', key, true);
+		return () => {
+			window.removeEventListener('pointerdown', down, true);
+			window.removeEventListener('scroll', scrolled);
+			window.removeEventListener('keydown', key, true);
+		};
+	});
+
 	/** Where a place in the list of places has keys that go there, they are named beside it. */
 	const goKeys = (path: string) => goingTo(path)?.id;
 
@@ -307,9 +391,48 @@
   A page runs on under the tools: under the dock on a phone, under the two
   corners in a wide window. This keeps its lines from showing round them.
 -->
-<div class="fade" data-home={place.up ? undefined : ''} aria-hidden="true"></div>
+<div
+	class="fade"
+	data-home={place.up ? undefined : ''}
+	data-folded={folded || undefined}
+	aria-hidden="true"
+></div>
 
-<div class="dock">
+<!--
+  The dock folded into the mark, on a phone where that is chosen: pressed,
+  the dock comes out of it. The bell is folded away with the rest, so how
+  many notifications are new is on the mark's corner instead, and so is the
+  tour's dot until the tour has been seen.
+-->
+{#if folding}
+	<button
+		class="mark-alone"
+		type="button"
+		bind:this={markAlone}
+		inert={!folded}
+		aria-expanded="false"
+		aria-controls="site-dock"
+		onclick={unfold}
+	>
+		<Logo waiting={busy.any || navigating.to !== null} />
+		<span class="sr-only">
+			simcluster: the site's tools{fresh ? `, ${fresh} new notifications` : ''}
+		</span>
+		{#if fresh}
+			<span class="count mono" aria-hidden="true">{fresh > 9 ? '9+' : fresh}</span>
+		{:else if guide.on && !guide.greeted}
+			<i class="tour-dot" aria-hidden="true"></i>
+		{/if}
+	</button>
+{/if}
+
+<div
+	class="dock"
+	id="site-dock"
+	data-fold={folding ? (folded ? 'folded' : 'out') : undefined}
+	inert={folded}
+	bind:this={dockBox}
+>
 	{#if display.phone && dock.tools}
 		<div
 			class="dock-strip"
@@ -1873,9 +1996,112 @@
 			display: flex;
 			align-items: center;
 			gap: 6px;
-			height: var(--dock-tools);
+			height: var(--dock-strip);
 			padding: 0 6px;
 			border-bottom: 1px solid var(--border-medium);
+		}
+
+		/*
+		 * Folded into the mark (dockfold.svelte.ts). The dock keeps its place
+		 * and its size, and what it is drawn as, its paper, edge and shadow, is
+		 * a shell behind its tools that draws in to the dock's left corner as
+		 * they fade, until it is a square as tall as the dock with the mark in
+		 * it. Coming out, the shell opens from that corner and the tools come
+		 * in after it. Folded, the dock is inert, so a press goes through it to
+		 * the page and nothing in it can be reached but the mark.
+		 */
+		.dock[data-fold] {
+			background: none;
+			border-color: transparent;
+			box-shadow: none;
+		}
+
+		.dock[data-fold]::before {
+			content: '';
+			position: absolute;
+			bottom: calc(-1 * var(--edge));
+			left: calc(-1 * var(--edge));
+			z-index: -1;
+			width: calc(100% + 2 * var(--edge));
+			height: calc(100% + 2 * var(--edge));
+			background: var(--bg-elevated);
+			border: var(--edge) solid var(--border-strong);
+			border-radius: var(--radius-dock);
+			box-shadow: var(--shadow-pop);
+			transition:
+				width var(--motion-panel) var(--ease-soft),
+				height var(--motion-panel) var(--ease-soft);
+		}
+
+		.dock[data-fold='folded']::before {
+			width: var(--dock-h);
+			height: var(--dock-h);
+			transition-timing-function: var(--ease-move);
+		}
+
+		/* The tools come in once the shell is most of the way open, and go at once as it closes. */
+		.dock[data-fold] > * {
+			transition:
+				opacity var(--motion-quick) var(--ease-soft) var(--motion-press),
+				visibility 0s;
+		}
+
+		.dock[data-fold='folded'] > * {
+			opacity: 0;
+			visibility: hidden;
+			transition:
+				opacity var(--motion-press) var(--ease-exit),
+				visibility 0s linear var(--motion-press);
+		}
+
+		/*
+		 * The mark alone: over the shell's square, which is all that is drawn
+		 * of the dock then. It comes in as the shell arrives, and goes at once
+		 * when it is pressed, as the shell opens out from under it.
+		 */
+		.mark-alone {
+			--logo-size: 28px;
+			position: fixed;
+			bottom: var(--dock-bottom);
+			left: var(--dock-gap);
+			z-index: 31;
+			display: grid;
+			place-items: center;
+			width: var(--dock-h);
+			height: var(--dock-h);
+			padding: 0;
+			color: var(--text-primary);
+			background: none;
+			border: 0;
+			border-radius: var(--radius-dock);
+			cursor: pointer;
+			transition:
+				opacity var(--motion-quick) var(--ease-soft) var(--motion-quick),
+				visibility 0s;
+		}
+
+		.mark-alone[inert] {
+			opacity: 0;
+			visibility: hidden;
+			transition:
+				opacity var(--motion-press) var(--ease-exit),
+				visibility 0s linear var(--motion-press);
+		}
+
+		/* Over the page, the tab and the dot are ringed in the page's colour, not the dock's. */
+		.mark-alone .count {
+			top: -6px;
+			right: -6px;
+			border-color: var(--bg-primary);
+		}
+
+		.mark-alone .tour-dot {
+			border-color: var(--bg-primary);
+		}
+
+		/* While the page changes, the mark is drawn over the dock's square, as it always is. */
+		:global(html[data-travel]) .mark-alone {
+			view-transition-name: dock-mark;
 		}
 
 		/* In a room, what is switched on is in the room's colour, as on its page. */
@@ -1914,6 +2140,12 @@
 			);
 			opacity: 1;
 			animation: none;
+			transition: opacity var(--motion-panel) var(--ease-soft);
+		}
+
+		/* Folded into the mark, the dock is a square in its corner, and the page shows round it. */
+		.fade[data-folded] {
+			opacity: 0;
 		}
 
 		.lead {
