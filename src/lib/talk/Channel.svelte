@@ -21,7 +21,16 @@
 	import { EASE, fold, PANEL, play, pop, still } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
-	import { channelName, channelOf, linesIn, MAIN, roomOf, type ChannelId } from './channels.ts';
+	import {
+		channelName,
+		channelOf,
+		linesIn,
+		MAIN,
+		newAtFoot,
+		roomOf,
+		type ChannelId,
+		type Mark
+	} from './channels.ts';
 	import { talk } from './channels.svelte.ts';
 	import { land, landing } from './landing.svelte.ts';
 	import MentionField from './MentionField.svelte';
@@ -49,6 +58,12 @@
 	 * back, new lines do not pull you down: a tag over the foot counts them,
 	 * and takes you there when it is pressed. While you are at the foot the
 	 * channel counts as read (./channels.svelte.ts).
+	 *
+	 * Only lines after the last one are new. Older lines read late go in
+	 * further up without moving anything and are not counted: on opening, a
+	 * repo pulled after the others, or someone's lines held back until it is
+	 * known whether they block the reader (src/lib/blocks). Scrolled up, the
+	 * line being read stays where it is while they go in above it.
 	 *
 	 * Links in a line are links, and mentions of members are marked. Typing
 	 * @ in the box lists members to mention, whoever is where you are first;
@@ -145,9 +160,12 @@
 		return there.place === 'floor' ? 'on Home' : `in ${roomById(there.place)?.name ?? 'a room'}`;
 	}
 
-	type Line =
-		| { kind: 'said'; key: string; message: Message; lead: boolean }
-		| { kind: 'veil'; key: string; veil: Veil; ids: string[]; by: Set<string> };
+	/** A line in the log, standing in the channel's order (`at`, `id`) where its first message does. */
+	type Line = Mark &
+		(
+			| { kind: 'said'; message: Message; lead: boolean }
+			| { kind: 'veil'; veil: Veil; ids: string[]; by: Set<string> }
+		);
 
 	// Lines from one person within five minutes run together under one name. Lines from someone
 	// hidden run together as one stub, whoever wrote them, and the line after a stub starts afresh.
@@ -166,6 +184,8 @@
 					out.push({
 						kind: 'veil',
 						key: `veil ${message.id}`,
+						at: message.at,
+						id: message.id,
 						veil,
 						ids: [message.id],
 						by: new Set([message.by.id])
@@ -177,6 +197,8 @@
 			out.push({
 				kind: 'said',
 				key: message.id,
+				at: message.at,
+				id: message.id,
 				message,
 				lead: !before || before.by.id !== message.by.id || message.at - before.at > GAP
 			});
@@ -284,17 +306,40 @@
 	let atFoot = $state(true);
 	/** How many lines have come in while the reader was further up. */
 	let unread = $state(0);
-	/** How many lines the log held, and how tall they stood, when it was last looked at. */
-	let held = 0;
-	let stood = 0;
+	/** The line at the foot of the log when it was last looked at: what comes after it is new. */
+	let foot: Mark | null = null;
+	/**
+	 * The move that brings new lines in, while it plays. It makes the log
+	 * taller for a moment, and a scroll then would read as the reader having
+	 * left the foot, so where they are is looked at again once it is over.
+	 */
+	let moving: Animation | undefined;
+	/** Scrolled up: the line at the top of the window, and how far down it stood, just before the lines changed. */
+	let anchor: { line: Element; top: number } | null = null;
 
 	const footOf = (node: HTMLElement) => node.scrollHeight - node.scrollTop - node.clientHeight;
 
 	function onscroll() {
-		if (!log) return;
+		if (!log || moving) return;
 		atFoot = footOf(log) < 24;
 		if (atFoot) unread = 0;
 	}
+
+	/** The first line that shows at the top of the window, any of it, and how far down it stands. */
+	function topLine(node: HTMLElement): { line: Element; top: number } | null {
+		const top = node.getBoundingClientRect().top;
+		for (const line of node.firstElementChild?.children ?? []) {
+			const box = line.getBoundingClientRect();
+			if (box.bottom > top) return { line, top: box.top - top };
+		}
+		return null;
+	}
+
+	// Taken before the lines change, so that the line being read can be put back where it was.
+	$effect.pre(() => {
+		void lines;
+		untrack(() => (anchor = log && !atFoot ? topLine(log) : null));
+	});
 
 	function toFoot() {
 		log?.scrollTo({ top: log.scrollHeight, behavior: still() ? 'auto' : 'smooth' });
@@ -310,39 +355,60 @@
 	/**
 	 * Whenever lines arrive: at the foot, the log moves up to make room and
 	 * the new lines come in under it; further up, they are only counted.
-	 * Someone's own line always takes them to the foot.
+	 * Someone's own line always takes them to the foot. Lines that go in
+	 * above the foot are older ones read late, and are neither.
 	 */
 	function follow(node: HTMLElement) {
 		// Counted in lines as shown, so a line that joins a stub adds nothing.
-		const shown = lines.length;
+		const shown = lines;
 		const last = said.at(-1);
 		untrack(() => {
-			const added = shown - held;
-			const first = held === 0;
+			const first = foot === null;
+			const added = newAtFoot(shown, foot);
 			const mine = !!last && last.by.id === store.me?.id && store.sending(last.id);
-			held = shown;
-			if (added > 0 && !first && !atFoot && !mine) {
+			const end = shown.at(-1);
+			foot = end ? { key: end.key, at: end.at, id: end.id } : null;
+			const kept = anchor;
+			anchor = null;
+			if (!atFoot && !mine && !first) {
+				if (kept?.line.isConnected) {
+					node.scrollTop +=
+						kept.line.getBoundingClientRect().top - node.getBoundingClientRect().top - kept.top;
+				}
 				unread += added;
-			} else if (atFoot || mine || first) {
+			} else {
 				node.scrollTop = node.scrollHeight;
 				atFoot = true;
 				unread = 0;
 				if (added > 0 && !first) arrive(node, added, mine);
 			}
-			stood = node.scrollHeight;
 		});
 	}
 
-	/** The log goes up by what the new lines add, and they come in with it. */
+	/** The log goes up by as much as the new lines take, and they come in with it. */
 	function arrive(node: HTMLElement, added: number, mine: boolean) {
 		const run = node.firstElementChild;
-		const up = Math.min(node.scrollHeight - stood, node.clientHeight);
-		if (!run || up <= 0) return;
+		const fresh = run ? [...run.children].slice(-added) : [];
+		if (!run || !fresh.length) return;
+		const up = Math.min(
+			fresh.at(-1)!.getBoundingClientRect().bottom - fresh[0].getBoundingClientRect().top,
+			node.clientHeight
+		);
+		if (up <= 0) return;
 		const timing = { duration: PANEL, easing: EASE.move };
-		play(run, [{ transform: `translateY(${up}px)` }, { transform: 'none' }], timing);
+		const move = play(run, [{ transform: `translateY(${up}px)` }, { transform: 'none' }], timing);
+		if (move) {
+			moving = move;
+			const over = () => {
+				if (moving !== move) return;
+				moving = undefined;
+				onscroll();
+			};
+			move.finished.then(over, over);
+		}
 		// Someone else's line fades in a little way under its place. Your own comes up whole, out of the box's edge.
 		if (mine) return;
-		for (const line of [...run.children].slice(-added)) {
+		for (const line of fresh) {
 			play(
 				line,
 				[
@@ -712,12 +778,18 @@
 		min-height: 0;
 	}
 
+	/*
+	 * The log keeps the line being read in place itself when lines go in
+	 * above it (follow, above), since Safari before 27 doesn't. The browser's
+	 * own anchoring is off, so the two never both move it.
+	 */
 	.lines {
 		display: flex;
 		flex-direction: column;
 		min-height: 0;
 		padding: 16px 20px;
 		overflow-y: auto;
+		overflow-anchor: none;
 		overscroll-behavior: contain;
 	}
 
