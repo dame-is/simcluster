@@ -5,6 +5,7 @@
 	import { CELL, subColor, type Cells, type Room, type Subroom } from '#lib/rooms.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import Lock from '#lib/ui/Lock.svelte';
+	import { pop } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
 	import Wip from '#lib/ui/Wip.svelte';
 
@@ -168,7 +169,7 @@
 		<span class="news mono" aria-hidden="true"><Roll value={shownCount(fresh)} /> new</span>
 	{/if}
 	{#if toured === 'seen'}
-		<span class="toured" aria-hidden="true">
+		<span class="toured" aria-hidden="true" out:pop>
 			<svg viewBox="0 0 16 16">
 				<path
 					d="M3.5 8.5 6.5 11.5 12.5 4.5"
@@ -181,7 +182,7 @@
 			</svg>
 		</span>
 	{:else if toured === 'next'}
-		<span class="toured next mono" aria-hidden="true">Next</span>
+		<span class="toured next mono" aria-hidden="true" out:pop>Next</span>
 	{/if}
 	{#if inner.length && !locked}
 		<ul class="inner" aria-label="Inside {room.name}">

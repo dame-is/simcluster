@@ -216,6 +216,8 @@
 		shut();
 		if (!display.phone) anchorTour();
 		pop.showPopover();
+		// Said here as well as when it toggles, which is a moment later: a tour that is all done goes once it is not open.
+		tour.open = guide.on;
 	}
 
 	/** Seeing the tour once is enough for it to stop calling to be seen. */
@@ -227,20 +229,22 @@
 	// Asked to open, once the welcome is over or by its note: as soon as it is out.
 	$effect(() => {
 		if (!tour.asked || !guide.on) return;
-		untrack(() => {
+		// After whatever asked has gone: the welcome's doors, a press on the note.
+		setTimeout(() => {
+			openTour();
 			tour.asked = false;
-			// After whatever asked has gone: the welcome's doors, a press on the note.
-			setTimeout(openTour, 0);
-		});
+		}, 0);
 	});
 
 	/**
 	 * A member who has never seen the tour, on Home in a wide window, is shown
 	 * it once, as a visitor is shown the box for signing in: it hangs from its
 	 * button and goes with the first press anywhere else. Not while anything
-	 * else is open, such as the welcome, which opens it itself when it is over.
+	 * else is open, such as the welcome, which opens it itself when it is over,
+	 * and not when they have done it all already, since then it goes.
 	 */
 	$effect(() => {
+		if (guide.progress.finished) return;
 		if (!guide.on || guide.greeted || display.phone || place.up || !tourButton) return;
 		untrack(() => {
 			if (overview.open || document.querySelector('dialog:modal, [popover]:popover-open')) return;
@@ -583,7 +587,7 @@
 					out:fold={{ axis: 'x' }}
 				>
 					<span class="tour-word">Tour</span>
-					<TourBar rooms={guide.progress.rooms} size="small" />
+					<TourBar rooms={guide.progress.rooms} size="small" leaving={tour.leaving} />
 					{#if !guide.greeted}<i class="tour-dot" aria-hidden="true"></i>{/if}
 				</button>
 			{/if}
