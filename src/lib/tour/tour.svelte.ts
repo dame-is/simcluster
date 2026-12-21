@@ -8,7 +8,9 @@
  * laptop agree on it. Everything in it only moves forward, so neither ever
  * undoes the other: a room gone into on the phone stays ticked off on the
  * laptop. Putting the tour away and bringing it back are dates, and the
- * later of the two decides.
+ * later of the two decides. Once everything on it is done the tour puts
+ * itself away in the same way, and stays on the screen for a moment first
+ * (`leaving`, which ./TourNote.svelte starts and ends).
  *
  * The layout says when a room has been gone into and when the rooms show a
  * thing done (src/routes/+layout.svelte). Something ticked off in front of
@@ -45,6 +47,8 @@ class Tour {
 	asked = $state(false);
 	/** Whether the tour is open in this tab, where it says for itself what has been ticked off. */
 	open = $state(false);
+	/** Whether the tour, all done and put away, is still on the screen for a last moment. */
+	leaving = $state(false);
 
 	/** Whose it is: an account's DID, or null for nobody. */
 	#did: string | null = null;
@@ -67,6 +71,7 @@ class Tour {
 		this.#key = did ? `${KEY}:${did}` : null;
 		this.ticked = null;
 		this.asked = false;
+		this.leaving = false;
 		this.record = this.#key ? load(this.#key) : NO_TOUR;
 	}
 
@@ -101,11 +106,28 @@ class Tour {
 	putAway() {
 		if (!this.#did) return;
 		this.asked = false;
+		this.leaving = false;
 		this.#change({ rooms: [], tasks: [], putAway: new Date().toISOString() });
+	}
+
+	/**
+	 * It is all done: put away at once, so that it is even if the tab closes
+	 * now, and left on the screen until `left`.
+	 */
+	finish() {
+		if (!this.#did) return;
+		this.putAway();
+		this.leaving = true;
+	}
+
+	/** The last moment is over. */
+	left() {
+		this.leaving = false;
 	}
 
 	bringBack() {
 		if (!this.#did) return;
+		this.leaving = false;
 		this.#change({ rooms: [], tasks: [], broughtBack: new Date().toISOString() });
 	}
 

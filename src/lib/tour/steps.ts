@@ -313,3 +313,14 @@ export function isOut(record: TourRecord): boolean {
 	if (!record.putAway) return true;
 	return !!record.broughtBack && Date.parse(record.broughtBack) > Date.parse(record.putAway);
 }
+
+/**
+ * Whether the tour should put itself away now: it is out, and it is all
+ * done. `wasShort` is whether it has been seen in this tab with something
+ * still to do, so the last of it has only just been ticked off. Otherwise
+ * it was finished before the page opened, and then it goes too, unless the
+ * person has ever brought it back, which is taken as wanting it out.
+ */
+export function goesNow(record: TourRecord, finished: boolean, wasShort: boolean): boolean {
+	return finished && isOut(record) && (wasShort || !record.broughtBack);
+}
