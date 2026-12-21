@@ -1177,7 +1177,7 @@ It can't be used from the site as it is:
 
 - **It is for an app's backend, not for browsers.** Its stream and archive hold every space it follows and check nobody. Its documentation says never to put them on the internet, and that the app has to check who may read before passing anything on. So the site would need a server of its own between the two, which signs members in or checks who they are, and asks the group's host whether they are still members.
 - **It reads as a member.** For each space it needs someone's sign-in, kept on that server, that may read the whole space: an admin's, most likely.
-- **It needs a public HTTPS address** for the group's host to tell it of changes, and the host has to support that (`com.atproto.space.authorizeSpaceSync`). Whether canopy.site does has not been checked. The interfaces it uses are still drafts.
+- **It needs a public HTTPS address** for the group's host to tell it of changes. The host has to take that address when it gives out a credential (`notify`, in `com.atproto.space.authorizeSpaceSync`) and then call it. The site already gets its own credential for the rooms with that method, but without an address, so whether canopy.site takes one and calls it has not been checked. The interfaces it uses are still drafts.
 
 The larger cost is what it changes for members. What they write in the rooms would also be kept on a server the group runs, where now it is only on their own servers and in each other's browsers, and "The site has no server of its own" would stop being true. The consumer already runs on a server and could have it beside it, but the consumer holds only public records.
 
