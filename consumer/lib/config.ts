@@ -6,6 +6,7 @@
 import { fileURLToPath } from 'node:url';
 import { readCollections } from './collections.ts';
 import { HOSTS } from './jetstream.ts';
+import { checkVapidKeys, type VapidKeys } from './push/webpush.ts';
 
 export type Config = {
 	/** The Data API's address: SUPABASE_URL + /rest/v1, or SUPABASE_REST_URL as given (a local PostgREST). */
@@ -33,9 +34,18 @@ export type Config = {
 	appview: string;
 	plc: string;
 	logLevel: string;
+	/** The site's VAPID keys, for push notifications, or null when they aren't set (docs/push.md). */
+	vapid: VapidKeys | null;
+	/** Who runs the sender, as push services are told: a mailto: or https: address. */
+	vapidSubject: string;
+	/** The accounts whose announcements are pushed: ANNOUNCERS in src/lib/atproto/config.ts. */
+	announcers: string[];
 };
 
 const DEFAULT_LABELER = 'did:plc:oz2totnf4oo4sj3n7yxvot57'; // mods.ver.ooo
+/** The site's announcers. src/lib/atproto/config.ts has the same list; consumer/lib/push/push.test.ts keeps them the same. */
+export const DEFAULT_ANNOUNCERS = ['did:plc:gq4fo3u6tqzzdkjlwzpb23tj']; // dame.is
+const DEFAULT_VAPID_SUBJECT = 'https://github.com/dame-is/simcluster';
 const DEFAULT_GRAPH = fileURLToPath(new URL('../../static/graph/simcluster.json', import.meta.url));
 
 function number(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
@@ -44,6 +54,18 @@ function number(env: NodeJS.ProcessEnv, name: string, fallback: number): number 
 	const n = Number(raw);
 	if (!Number.isFinite(n)) throw new Error(`${name} should be a number, not ${raw}`);
 	return n;
+}
+
+/** The VAPID keys, if both are set; a pair that doesn't fit stops the consumer, rather than sending what no browser can read. */
+function vapidOf(env: NodeJS.ProcessEnv): VapidKeys | null {
+	const publicKey = env.VAPID_PUBLIC_KEY?.trim();
+	const privateKey = env.VAPID_PRIVATE_KEY?.trim();
+	if (!publicKey && !privateKey) return null;
+	if (!publicKey || !privateKey)
+		throw new Error('Set both VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY, or neither.');
+	const problem = checkVapidKeys({ publicKey, privateKey });
+	if (problem) throw new Error(problem);
+	return { publicKey, privateKey };
 }
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -71,6 +93,12 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
 		concurrency: number(env, 'CONCURRENCY', 8),
 		appview: env.APPVIEW_URL?.trim().replace(/\/+$/, '') || 'https://public.api.bsky.app',
 		plc: env.PLC_URL?.trim().replace(/\/+$/, '') || 'https://plc.directory',
-		logLevel: env.LOG_LEVEL?.trim() || 'info'
+		logLevel: env.LOG_LEVEL?.trim() || 'info',
+		vapid: vapidOf(env),
+		vapidSubject: env.VAPID_SUBJECT?.trim() || DEFAULT_VAPID_SUBJECT,
+		announcers:
+			env.ANNOUNCERS?.split(',')
+				.map((d) => d.trim())
+				.filter(Boolean) ?? DEFAULT_ANNOUNCERS
 	};
 }

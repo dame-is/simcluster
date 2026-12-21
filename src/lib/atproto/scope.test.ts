@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PREFERRED_CLIENTS_NSID } from '#lib/clients/preferred-clients.ts';
+import { REGISTER_METHOD } from '#lib/push/config.ts';
 import {
 	ALL_SCOPE,
 	ANNOUNCE_SCOPES,
@@ -16,6 +17,7 @@ import {
 	OPTOUT_SCOPES,
 	PHOTO_SCOPES,
 	POST_SCOPE,
+	PUSH_SCOPES,
 	REACT_SCOPES,
 	SCOPE,
 	SCOPES,
@@ -33,6 +35,7 @@ import {
 	grantsOptingOut,
 	grantsPhotos,
 	grantsPosting,
+	grantsPushing,
 	grantsReacting,
 	grantsReadingMutes,
 	grantsRpc,
@@ -221,6 +224,25 @@ describe('the Crossings opt-out permission', () => {
 	});
 });
 
+describe('the push permission', () => {
+	it('is in the client metadata, and never in signing in', () => {
+		const all = ALL_SCOPE.split(' ');
+		for (const scope of PUSH_SCOPES) expect(all).toContain(scope);
+		expect(SCOPE).not.toContain(REGISTER_METHOD);
+		expect(POST_SCOPE).not.toContain(REGISTER_METHOD);
+	});
+
+	it('is yes for what turning it on asks for, and no without it', () => {
+		expect(grantsPushing([SCOPE, ...PUSH_SCOPES].join(' '))).toBe(true);
+		expect(grantsPushing([SCOPE, ...NOTIFY_SCOPES].join(' '))).toBe(false);
+		expect(grantsPushing(SCOPE)).toBe(false);
+		expect(grantsPushing(`atproto rpc:${REGISTER_METHOD}?aud=did:web:example.com%23x`)).toBe(false);
+		// Both proofs: tying a device and relaying from the rooms.
+		expect(grantsPushing(`atproto ${PUSH_SCOPES[0]}`)).toBe(false);
+		expect(PUSH_SCOPES).toHaveLength(2);
+	});
+});
+
 describe('the permission to file an issue on Tangled', () => {
 	const REPO = 'did:plc:6gj2qshlv56npwpdjeeg5d7k';
 
@@ -311,7 +333,8 @@ describe('grantsPhotos', () => {
 	it('is no without it, or without the pictures', () => {
 		expect(grantsPhotos(SCOPE)).toBe(false);
 		expect(grantsPhotos('atproto transition:generic')).toBe(false);
-		expect(grantsPhotos([SCOPE, PHOTO_SCOPES[0]].join(' '))).toBe(false);
+		// Signing in itself now asks for pictures (for redthat), so this is the pool without signing in's scopes.
+		expect(grantsPhotos(['atproto', PHOTO_SCOPES[0]].join(' '))).toBe(false);
 	});
 
 	it('is in what signing in for everything asks for, but not what signing in asks for', () => {

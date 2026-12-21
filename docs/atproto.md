@@ -10,6 +10,7 @@ How signing in, the group and the shared rooms work, and what an admin has to se
 - **Only members get into the rooms that keep things.** Signed out, the chat, forum, polls, Lab, arcade, icebreakers and whiteboard show as locked: on Home, in the list of places, and on each room's own page, each with a way to sign in. Signed in but not a member, they point to the group page to join or accept an invitation. A member gets into them once the rooms space exists. The lock is real: the group's host refuses to let anyone but members read the space. There is no demo or practice mode.
 - **Posting to Bluesky.** A signed-in person can write a Bluesky post or thread from the Post button among the site's tools, with pictures, a link card or an embedded post, feed, list or starter pack. The site can also open the composer to reply to a post, quote one, or edit one of the person's own, and it can delete posts. Everything goes into their own account, like a post written in any other app. The permission is a box on the sign-in screen that they can untick; if they do, the composer asks the first time they post. See [Posting to Bluesky](#posting-to-bluesky).
 - **Rainshare** is the group's board on [Rainshare](https://rainshare.dev), in a second space of the group: `at:space/did:plc:abqp36iodrdpajuied3h3spq/dev.rainshare.board/self`. It holds Rainshare's own records, so the same asks show on rainshare.dev to members signed in there with their groups. Only members can read it. See [The Rainshare room](#the-rainshare-room).
+- **redthat** is the group's community on [redthat](https://redth.at), in a third space of the group: `at:space/did:plc:abqp36iodrdpajuied3h3spq/at.redth.forum/self`. It holds redthat's own records, so the same posts show on redth.at to members signed in there. Only members can read it. See [The redthat room](#the-redthat-room).
 - **Photos** keeps albums in the group's Grain pool, `at:space/did:plc:abqp36iodrdpajuied3h3spq/social.grain.group.pool/self`, which Grain makes when an admin connects it to the group and keeps the group's galleries for members. It hasn't been made yet. Its records are Grain's own, so an album is a gallery on grain.social too, for members signed in there. See [The Photos room](#the-photos-room).
 - **The Feed, the Map, the Directory and Landmarks are open to anyone.** They are drawn from public data (`static/graph/`, `static/landmarks/`, the posts the Directory's accounts are making (`docs/feed.md`), and what Bluesky and the landmarks' own bots publish), not from the group's space, so there is nothing in them to keep from visitors. They are listed in `OPEN_ROOMS` in `src/lib/rooms.ts`. The Directory's Hosts tab (`/directory/hosts`) also asks each server its accounts are on whether it takes new accounts, with `com.atproto.server.describeServer` from the visitor's browser, which needs no sign-in. Who is around (presence) is kept in the space, so visitors don't see it, even in these rooms. A member can hide where they are from the other members on the Settings page.
 - **Settings** (whether other members see where you are, light or dark, the palette, and where Bluesky links open) are kept in the browser, and for someone signed in also in a personal space in their own account, so every device they sign in on shares them. See [Settings](#settings).
@@ -88,7 +89,7 @@ Longer sign-ins would need the site to become a confidential client: a server of
 1. **Your handle.** As they type, after a short pause and from two letters on, the box lists up to five matching accounts from Bluesky's public search (`app.bsky.actor.searchActorsTypeahead` at `public.api.bsky.app`). So Bluesky sees what is typed there, a little at a time. Accounts that have never used Bluesky can still sign in; they just are not listed.
 2. **Finding you…** On "Sign in", the site does the lookup that signing in itself does, with the OAuth library's own resolver: the handle to a DID (through `public.api.bsky.app`, because a browser cannot look up DNS), the DID document (from `plc.directory`, or from the account's domain for `did:web`), then the person's server's OAuth metadata, which names the server that will ask for their password.
 3. **Is this you?** Their name, picture and handle, then "What you're allowing", in two folds that start closed. Each fold's heading says in a line what is inside it, so nothing is hidden by folding it:
-   - **Taking part here**, marked Required: the rooms and the Rainshare board, a private space for their settings, groups, and reports to moderators. Opened, it lists the four with a tick each; none can be turned off.
+   - **Taking part here**, marked Required: the rooms, the Rainshare board and the redthat community (with uploading pictures for it), a private space for their settings, groups, and reports to moderators. Opened, it lists the four with a tick each; none can be turned off.
    - **Bluesky**, marked Optional: three boxes they can untick, for liking and reposting from the Feed, following and blocking, and posting (which takes in replies, quotes, edits and deletes from the Feed). Folded, the heading names what is ticked ("Liking, following and posting", or "Nothing for now" with all three off). Each box has a line under it that says what ticking it means, or what happens if it is left off.
 
    Then a button that says where they are going: "Continue at bsky.social", or their own server's name. "Not you?" goes back. Only then does the page leave for their server. The sign-in asks for `SCOPES` and, on top, `REACT_SCOPES`, `FOLLOW_SCOPES` and `POST_SCOPES` for whichever boxes are ticked (all below). Each box starts ticked unless the person unticked it the last time they signed in from this browser (`simcluster:ask-reacting`, `simcluster:ask-following` and `simcluster:ask-posting` in `localStorage`).
@@ -109,8 +110,10 @@ Each of these is shown to the person by their own server before they agree. What
 - One `space:` permission for the rooms space only, with the rooms' collections listed by name, so their server does not need to look up the site's lexicons to grant it.
 - One `space:` permission for their own settings space: `space:net.simcluster.settings?skey=self&manage=create&collection=net.simcluster.preferences`. With no `authority` it means a space of their own, `manage=create` lets the site make it the first time something is saved, and the one collection is named for the same reason as above. See [Settings](#settings).
 - One more `space:` permission for the group's Rainshare board only (`dev.rainshare.board`, key `self`), with Rainshare's five collections listed by name the same way: `dev.rainshare.seed`, `take`, `delivery`, `comment` and `profile`.
+- One more for the group's redthat community only (`at.redth.forum`, key `self`), with the three collections a member writes: `at.redth.forum.post`, `comment` and `vote`. redthat publishes a permission set, `at.redth.authParticipate`, that covers the same three, but for any group's community (`authority=*`), so the site lists them for this group instead.
+- `blob:image/*`, for the pictures in a redthat post or comment, which are uploaded to the member's own server like any other. It is also one of `POST_SCOPES` (below); the site asks for it once.
 
-If this list grows in a later version, people who signed in before are asked to sign in again. Adding the whiteboard's two collections was such a change, and so were adding the settings space and adding `poll`, `ballot` and `question` for the polls and members' icebreaker questions, and adding the Rainshare board. A sign-in that asked for more than the list holds now is fine: what is checked is that it asked for every scope in `SCOPES` (`asksFor` in `scope.ts`), not that it asked for exactly them. "Sign in again" (`account.signInAgain()`) asks for `SCOPES` and for each Bluesky part the sign-in already had, so it takes nothing away.
+If this list grows in a later version, people who signed in before are asked to sign in again. Adding the whiteboard's two collections was such a change, and so were adding the settings space and adding `poll`, `ballot` and `question` for the polls and members' icebreaker questions, adding the Rainshare board, and adding the redthat community with `blob:image/*`. A sign-in that asked for more than the list holds now is fine: what is checked is that it asked for every scope in `SCOPES` (`asksFor` in `scope.ts`), not that it asked for exactly them. "Sign in again" (`account.signInAgain()`) asks for `SCOPES` and for each Bluesky part the sign-in already had, so it takes nothing away.
 
 #### The Bluesky parts
 
@@ -374,6 +377,8 @@ A room's heading has a Chat button (`src/lib/ui/RoomShell.svelte`) that opens th
 
 The Chat room shows one channel at a time (`src/lib/talk/Channel.svelte`, which the card over a room uses too), with every channel listed beside it (`src/lib/talk/ChannelList.svelte`). The channel open is in the address, `/chat?channel=forum`, so notifications and the back room link to a line's channel. A channel other than its own has a head naming the room and a link to go there.
 
+On a phone the list is a strip over the log that slides sideways. Each channel in it is positioned, so that the words it holds for a screen reader (how many are new, how many are in the room) are placed inside the strip. Until 21 December 2026 they were not, and those of a channel far along the strip stood past the window's right edge, so the whole page grew wider than the phone: it slid sideways along with the strip, and the dock, which is as wide as the page, ran off the screen. This was found on an iPhone and tried in Chromium as an iPhone 13 and in a wide window, with the member and the rooms stood in for; the fix has not yet been seen on an iPhone.
+
 What has been read is kept in the browser (`simcluster:channels` in `localStorage`): the time of the last line seen in each channel, marked while the log is scrolled to its foot. The list and each room's Chat button count lines from others after that. A channel never opened in this browser counts from the first time the browser kept anything, so the first visit does not call every old line new. Another device keeps its own count. What is half written in a channel's box is kept for as long as the tab is open, so switching channels or putting the card away loses nothing.
 
 Older versions of the site, still open in someone's tab, know nothing of `channel` and show every line in the one chat until the tab is reloaded.
@@ -474,11 +479,15 @@ The page lets a member take a question back only until it comes up, and keeps ea
 
 A reply to an icebreaker answer is a `reply` record whose `thread` is the answer's URI, the way a comment on a poll names the poll. A reaction to an answer is a `vote` with an `emoji` whose `subject` is the answer's URI, as in the chat and the forum ([Reactions](#reactions)). Both collections were already in the sign-in, so nobody had to sign in again for them.
 
-The replies to an answer are one list under it, oldest first. A reply can't answer another reply here: readers ignore `parent` on these, as on a comment on a poll, and a forum reply whose `parent` names one of them answers its thread instead. They can @mention members and link to places on the site, as forum replies do, and take reactions of their own. The site holds a reply to 600 characters, the length of an answer; the record would take the forum's 4000.
+The replies under an answer nest as the forum's do, and are drawn by the forum's own code (`src/lib/forum/ReplyTree.svelte` and `tree.ts`). A reply can answer another reply under the same answer: its record then has `parent`, the URI of that reply, as a forum reply's does ([The forum](#the-forum)). Reply on the answer writes one without `parent`, and Reply on a reply opens a box under that reply. Each reply folds away with what is under it, by its arrow or the line down the side. Past five steps in, replies stay in line and say who they answer, and a reply whose parent is gone keeps its place under a stand-in. They sit inside the answer's card, so they have no cards of their own (the tree's `compact` look), and they can't be pinned. There is no "Collapse all" under an answer. They can @mention members and link to places on the site, and take reactions of their own. The site holds a reply to 600 characters, the length of an answer; the record would take the forum's 4000.
+
+When the rooms are read, a `parent` that names a reply under another answer, a forum reply, a comment on a poll, or the reply itself is dropped, and the reply answers the answer. A forum reply whose `parent` names a reply to an answer answers its thread instead.
+
+Until 21 December 2026 the replies to an answer were one list, and only the answer had a Reply button, so a member who had been replied to found nothing beside the reply to answer it with. Readers then ignored `parent` on these, so a version of the site from before then shows nested replies as one list, oldest first. Replies written before then have no `parent` and answer the answer. Tried in Chromium, wide and phone-sized, with the member and the rooms stood in for; not yet with real accounts.
 
 An answer is kept under its question's id, so changing it rewrites the same record at the same URI. Its replies and reactions stay with it, which means a reply written to the first version sits under the new words. When the answer is gone (hidden by the group, or deleted with another app), its replies, and the reactions on them, are left out.
 
-Each answer has an address of its own, `/icebreakers?q=<question>#answer-…`, which the "…" menu's Copy link gives and the notifications use. The page lands on it as the chat lands on a line, and coming back to the page by going back does not land on it again. Put in the chat or the forum, the address shows as "Ada's answer to …". The question is always in it, even for today's, so the link still reaches the answer once another question is up.
+Each answer has an address of its own, `/icebreakers?q=<question>#answer-…`, which the "…" menu's Copy link gives and the notifications use. The page lands on it as the chat lands on a line, and coming back to the page by going back does not land on it again. Put in the chat or the forum, the address shows as "Ada's answer to …". The question is always in it, even for today's, so the link still reaches the answer once another question is up. A reply under an answer has one too, `/icebreakers?q=<question>#reply-…`, with the same `reply-` anchor as a forum reply. The page opens whatever it is folded under and lands on it, the notifications about a reply use it, and in the chat or the forum it shows as "Bo's reply under Ada's answer to …".
 
 ### Moderation
 
@@ -505,6 +514,7 @@ The group sign-in asks for `MODERATE_SCOPES`:
 - `atproto`.
 - `include:org.atgrp.authModerate`, the spec's moderation set: labels in the group's meta and members spaces, deleting memberships, and the queue methods (`querySubjects`, `querySubjectHistory`, `updateSubject`).
 - `space:net.simcluster.rooms?authority=<the group>&skey=self&collection=com.atproto.label.record`, for labels in the rooms, which the set leaves out.
+- `space:at.redth.forum?authority=<the group>&skey=self&collection=com.atproto.label.record`, the same for the redthat community, so Hide works there too. Admins who signed in as the group before it was added are asked to sign in as it again the first time they hide something there.
 
 canopy.site's authorization server metadata lists only `atproto` under `scopes_supported`, so I can't tell from it whether it grants the other two.
 
@@ -628,15 +638,67 @@ As in the rooms: the group labels a record in the board's space with a `com.atpr
 - The room reads the group's labels without asking for the label collection in its scope, as the rooms do. If a server ever refuses that, labels would stop being read and nothing would be taken out.
 - The kit is a copy. When Rainshare changes its records or its prompt, the copy has to be taken again.
 
+## Rooms under construction
+
+A room listed in `UNDER_CONSTRUCTION` in `src/lib/rooms.ts` is still being built, and only members whose roles in the group include `admin` can go in, to try it. redthat and Photos are listed. The site reads the roles from the host's answer about the signed-in member (`group.standing.roles`, `isAdmin` in `src/lib/atproto/access.svelte.ts`). To any other member, `gate` answers `building`: Home, the menu of places, the overview and the card of a picked room mark the room "Under construction" instead of "Members only", the page says it isn't open yet (`src/lib/ui/Locked.svelte`), and the tour leaves it out (`progressOf` in `src/lib/tour/steps.ts`). Their browser doesn't open the room's space either: each room's page connects only when `gate` lets them in, and the layout closes the space if that stops being so. An admin in the room sees a line under its name saying members can't come in yet.
+
+This is what the site shows, not what keeps a space private. Both spaces let every member read and write, so a member can read the redthat community on redth.at, and the photo pool, once it exists, from Grain or any other app. Someone who isn't a member is shut out as from any members' room, with no mention of the building work. Taking a room out of `UNDER_CONSTRUCTION` opens it to members. Only members' rooms can be listed there: `gate` lets anyone into an open room before it asks who they are, and `src/lib/rooms.test.ts` checks that the two lists don't overlap.
+
+## The redthat room
+
+[redthat](https://redth.at) is a forum built on Atmosphere Groups and spaces, launched in alpha on 20 December 2026. A group's community on it is a space of the type `at.redth.forum`, key `self`, which the group makes and whose members read and write. The redthat room is this group's community, inside the site. It sits beside the forum for now, so the two can be compared before deciding whether the forum stays.
+
+The room is under construction: only the group's admins can go in for now. See [Rooms under construction](#rooms-under-construction).
+
+The space was made on redth.at on 21 December 2026. Its policy: members read and write, admins too, and admins may also write the group's topics and labels; `publicRead` is false. Until a group has one, or if a member can't read it, the room says there is no community to open.
+
+### redthat's records
+
+redthat's code isn't public, so the room's code (`src/lib/redthat/`) is written from the lexicons it publishes from its own account (`redth.at`, `did:plc:zxafuu73y227xvsr3ubkmfko`), and checked against the first records in the group's space.
+
+| Collection               | What it is                                                                                                                                                     |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `at.redth.forum.post`    | A post: a title, and any of some words (with links and mentions), a topic, and one thing shared: up to eight pictures, a link, or an article on standard.site. |
+| `at.redth.forum.comment` | A comment, on the post (`reply.root`) and answering the post or another comment (`reply.parent`). Words, and up to four pictures.                              |
+| `at.redth.forum.vote`    | Up or down, on a post or comment. Its key is the subject's author's DID and the subject's key (`did:plc:…:3n57…`), so each member has one vote on each thing.  |
+| `at.redth.forum.topics`  | The group's topics, in the group's own repo under `self`, and a reading list. The room shows them; it doesn't change them. Admins set them on redth.at.        |
+
+Records point at each other by their address in the space (`at:space/<group>/at.redth.forum/self/<repo>/<collection>/<key>`), as redth.at writes them. The room also reads a plain `at://` address in case another app writes one.
+
+### What the room does
+
+`src/lib/redthat/space.svelte.ts` reads the space the way the Rainshare room reads its board: the writer set from the group's host, then each changed repo from its owner's server, every 20 seconds while the tab is visible. It is loaded only when a member first opens the room, and closed when they sign out. `community.ts` puts the community together from what was read (pure, with tests): the posts with their votes and comments, each member's latest vote on each thing, and nothing the group has taken out.
+
+A member can:
+
+- read the posts by Hot, New or Top, and narrow them to a topic. Top is by score. Hot is the room's own sum, the score plus one worn down by the post's age in hours to the power 1.5, as Hacker News ranks; redthat's own Hot may differ, since its code isn't public;
+- post: a title, and a link, words, a topic and pictures. A link gets the title and description of the page it goes to, from Cardyb as a Bluesky post's link card does, and the page's title fills the post's if it is empty. A post shares one thing, so with pictures the link goes at the top of the words;
+- vote a post or comment up or down, change the vote, or take it back;
+- comment on a post, with pictures, or answer a comment. Comments nest and fold away as the forum's replies do, the best-liked first at every level;
+- delete their own post or comment.
+
+A new post or comment is voted up by its author as it is written, since redth.at does that: the first post and the first comment in the space each had one from its author, written the same second.
+
+Pictures are uploaded to the member's own server, and the record in the space points at them. They are read back through the space (`com.atproto.space.getBlob`), since only members may see them, and checked against their CID. The list of posts says how many pictures a post has rather than loading them; an open post loads its own.
+
+### Moderation
+
+As in the rooms and Rainshare: the group labels a record in the space with a `com.atproto.label.record` of its own, `!takedown` or `!hide`, or labels a member's DID to take out everything they wrote. Labels from anyone else are ignored. The "…" menu on a post or comment has Report and, for whoever may hide things, Hide for everyone, which writes the label into the group's repo in this space rather than the rooms. Pinning is for the rooms only. Blocks and mutes work as they do in the forum: a post or comment from someone hidden from the member is a stub.
+
+### Not tried yet
+
+- None of it has been tried with real accounts: reading the space, posting, commenting, voting, uploading pictures, or whether members' servers grant the new permission. The room's model was tested against the shapes of the first records in the space, read through the group's host, and the type checker and the build passed. The pages were looked at in a browser with the space stood in for.
+- Whether redth.at shows a post made here as it shows its own depends on it reading what the lexicons say and nothing more. I couldn't load redth.at from where this was written, so the room links to the group's page there, not to each post, since I don't know redth.at's address for one.
+- Whether redth.at honours the group's `!hide` labels the same way, I don't know. If it doesn't, something hidden here would still show there.
+- In the group's settings, the moderator role is given label records in the rooms space only (`space:net.simcluster.rooms?skey=self&collection=com.atproto.label.record`), and the redthat space's policy gives label records to admins. So a moderator who isn't an admin may find Hide fails in the redthat room until the role is given the same for `at.redth.forum`. I don't know whether canopy.site turns away the group sign-in for asking for more than a role allows, or quietly grants less.
+- The pictures assume that a blob uploaded to a member's own server can be read back through the space, as the spaces documentation says. That hasn't been seen.
+- The room doesn't count what is new, as the rooms with news do: it is read only on its own page, like Rainshare's board, and counting it would mean keeping the community open in the background.
+
 ## The Photos room
 
 [Grain](https://grain.social) is a photo-sharing app on atproto. Its galleries can be kept for a group: a space of the type `social.grain.group.pool`, key `self`, that the group owns and whose members read and write. The Photos room is a view of this group's pool inside the site. An album in the room is a Grain gallery, written with Grain's own record types, so the same records are meant to show on grain.social to members signed in there.
 
-### Under construction
-
-The room is listed in `UNDER_CONSTRUCTION` in `src/lib/rooms.ts`, so only members whose roles in the group include `admin` can go in. The site reads the roles from the host's answer about the signed-in member (`group.standing.roles`, `isAdmin` in `src/lib/atproto/access.svelte.ts`). To any other member, `gate` answers `building`: Home, the menu of places, the overview and the card of a picked room mark the room "Under construction" instead of "Members only", the page says it isn't open yet (`src/lib/ui/Locked.svelte`), and the tour leaves it out (`progressOf` in `src/lib/tour/steps.ts`). Their browser doesn't open the pool either: the page connects only when `gate` lets them in, and the layout closes it if that stops being so. An admin in the room sees a line under its name saying members can't come in yet.
-
-This is what the site shows, not what keeps the pool private. The pool lets every member read and write, so once it exists, a member can read its albums from Grain or any other app. Someone who isn't a member is shut out as from any members' room, with no mention of the building work. Taking `'photos'` out of `UNDER_CONSTRUCTION` opens the room to members. Only members' rooms can be listed there: `gate` lets anyone into an open room before it asks who they are, and `src/lib/rooms.test.ts` checks that the two lists don't overlap.
+The room is under construction: only the group's admins can go in for now. See [Rooms under construction](#rooms-under-construction).
 
 ### Making the pool
 
@@ -887,7 +949,7 @@ The tour (`src/lib/tour/`) shows a member a room to go into next and a few thing
 ```
 
 - **`rooms`** are the rooms they have gone into, by their ids in `src/lib/rooms.ts`. A room counts once its page has opened for a member. A room already counted as looked at for [what is new](#what-is-new-in-each-room) shows as gone into as well, and is written here the next time its page opens.
-- **`tasks`** are the things on the list they have done: `chat` (a line in the chat), `icebreaker` (an answer to an icebreaker), `vote` (a vote on a poll), `score` (a finished game in the arcade), `whiteboard` (a drawing or a note on the whiteboard), `status` (a status set) and `suggest` (a problem reported or something suggested: an issue filed from the Forge, or an ask on the Rainshare board that is a suggestion for this site). Each is found in what the browser reads anyway: the rooms space for the first five, the settings for `status`, and for `suggest` the Forge's open issues and the Rainshare board. Those two are only read while their room is open, so an issue or a suggestion made before there was a tour is ticked off the next time its author opens the room. An issue filed from the Forge ticks it off as it is filed; one filed earlier counts only while it is open and among the first page of open issues, and only if Tangled's index names its author's DID, which hasn't been seen with real data ([docs/forge.md](forge.md#what-was-and-wasnt-tried)). The id is still `suggest` from when the tour sent people to the Rainshare board for this, so a tick from then still counts.
+- **`tasks`** are the things on the list they have done: `chat` (a line in the chat), `vote` (a vote on a poll), `score` (a finished game in the arcade), `whiteboard` (a drawing or a note on the whiteboard) and `status` (a status set). Each is found in what the browser reads anyway: the rooms space for the first four and the settings for `status`. The list used to ask for an answer to the day's icebreaker (`icebreaker`) and for a problem reported or something suggested (`suggest`). Now the tour only takes people into the Icebreakers and the Forge, and answering or filing is up to them. A record that has those two ids keeps them, as it keeps any id it doesn't know, but they no longer count towards the tour.
 - **`greeted`** is when the tour was first shown to them. Until then its button has a dot on it, and the tour opens by itself once: when the welcome closes, for someone who has just joined, or the first time they come to Home in a wide window, for someone who joined before.
 - **`putAway`** and **`broughtBack`**: the tour is out unless `putAway` is there and `broughtBack` is missing or earlier. The card's "Put the tour away" and Settings set one, and Settings sets the other.
 
@@ -895,7 +957,7 @@ Both lists only grow. Reading the record adds its rooms and things to the browse
 
 It is saved the first time a member goes into each room and does each thing, when they first see the tour, and each time they put it away or bring it back, with the settings' usual 600 milliseconds' wait, so a run of ticks is one write. Rooms and things are still ticked off while the tour is put away, so bringing it back shows where they are. For a member who joined before there was a tour, what they had already done is ticked off without a notice on the first read of the rooms, and saved in one write.
 
-None of it has been tried with real accounts. `src/lib/tour/steps.test.ts` tests the order, what counts as done, what to suggest next, and reading and joining records, and `src/lib/settings/prefs.test.ts` tests `tour` in the settings record. The views were looked at in Chromium with the account, the group's answers and the rooms stood in for: someone who has just joined, after the welcome, and a member who joined before, in a wide window and a phone-sized one, light and dark. Not yet seen: an issue filed from the Forge or a suggestion on a real board being ticked off, two devices at once, and reduced motion.
+None of it has been tried with real accounts. `src/lib/tour/steps.test.ts` tests the order, what counts as done, what to suggest next, and reading and joining records, and `src/lib/settings/prefs.test.ts` tests `tour` in the settings record. The views were looked at in Chromium with the account, the group's answers and the rooms stood in for: someone who has just joined, after the welcome, and a member who joined before, in a wide window and a phone-sized one, light and dark. Not yet seen: two devices at once, and reduced motion.
 
 ## Posting to Bluesky
 

@@ -13,8 +13,11 @@
 	import { keys } from '#lib/keys/keys.svelte.ts';
 	import { STATUS_MAX } from '#lib/data/status.ts';
 	import { CORNER_MODES, corner } from '#lib/floor/corner.svelte.ts';
+	import HowTo from '#lib/install/HowTo.svelte';
+	import { homeScreen } from '#lib/install/install.svelte.ts';
 	import { watching } from '#lib/news/watch.svelte.ts';
 	import { notWatched } from '#lib/news/watch.ts';
+	import PushSettings from '#lib/push/PushSettings.svelte';
 	import PresenceChoice from '#lib/settings/PresenceChoice.svelte';
 	import { settings } from '#lib/settings/settings.svelte.ts';
 	import StatusChoice from '#lib/settings/StatusChoice.svelte';
@@ -31,17 +34,21 @@
 	/**
 	 * Everything a person can choose on the site, in one place: their status,
 	 * whether other members see where they are, whether people they mute on
-	 * Bluesky are hidden from them, the minimap in the corner, which rooms
-	 * say when there is something new in them (on a page of their own,
-	 * src/routes/settings/rooms), whether the tour is out, how the site
-	 * looks, whether a phone's dock is folded into the mark, where Bluesky
-	 * links open, and the keyboard shortcuts (on a page of their own too,
-	 * src/routes/settings/shortcuts). And where all of that is kept: in this
-	 * browser, and, once they sign in, in a private space in their own
-	 * account, so that every device they sign in on shares it
-	 * (src/lib/settings). The minimap, the dock and the shortcuts are the
-	 * exceptions, and stay in the browser (src/lib/floor/corner.svelte.ts,
-	 * src/lib/ui/dockfold.svelte.ts, src/lib/keys).
+	 * Bluesky are hidden from them, notifications on this device, the minimap
+	 * in the corner, which rooms say when there is something new in them (on
+	 * a page of their own, src/routes/settings/rooms), whether the tour is
+	 * out, how the site looks, whether a phone's dock is folded into the
+	 * mark, where Bluesky links open, and the keyboard shortcuts (on a page
+	 * of their own too, src/routes/settings/shortcuts). How to put the site
+	 * on a phone's home screen, which a suggestion over the page offers once
+	 * (src/lib/install), is kept here for whenever it is wanted after that.
+	 * And where all of that is kept: in this browser, and, once they sign in,
+	 * in a private space in their own account, so that every device they sign
+	 * in on shares it (src/lib/settings). The minimap, the dock and the
+	 * shortcuts are the exceptions, and stay in the browser
+	 * (src/lib/floor/corner.svelte.ts, src/lib/ui/dockfold.svelte.ts,
+	 * src/lib/keys). So are notifications, which belong to each device
+	 * (src/lib/push).
 	 */
 
 	const now = $derived(access());
@@ -165,6 +172,54 @@
 				Once you’re a member, this is where you choose.
 			</p>
 		{/if}
+	</section>
+
+	{#if homeScreen.seen.device || homeScreen.offered || homeScreen.opened}
+		<section class="card" id="home-screen" aria-labelledby="home-screen-title">
+			<h2 id="home-screen-title">On your home screen</h2>
+			{#if homeScreen.opened}
+				<p>
+					You’re using {SITE_NAME}
+					{homeScreen.seen.device ? 'from your home screen' : 'as an installed app'}.
+				</p>
+			{:else if homeScreen.seen.device && homeScreen.seen.inApp}
+				<p>
+					{SITE_NAME} can go on your home screen and open from its own icon, like an app. Open this page
+					in your phone’s browser to do it: the browser inside another app can’t.
+				</p>
+			{:else if homeScreen.seen.device}
+				<p>
+					{SITE_NAME} can go on your home screen and open from its own icon, full screen, without the
+					browser around it.
+				</p>
+				{#if homeScreen.offered}
+					<div class="row">
+						<button
+							class="btn"
+							data-size="small"
+							type="button"
+							onclick={() => homeScreen.install()}
+						>
+							Install
+						</button>
+					</div>
+				{:else}
+					<HowTo seen={homeScreen.seen} signedIn={account.status === 'in'} />
+				{/if}
+			{:else}
+				<p>This browser can install {SITE_NAME} as an app, to open in a window of its own.</p>
+				<div class="row">
+					<button class="btn" data-size="small" type="button" onclick={() => homeScreen.install()}>
+						Install
+					</button>
+				</div>
+			{/if}
+		</section>
+	{/if}
+
+	<section class="card" id="notifications" aria-labelledby="push-title">
+		<h2 id="push-title">Notifications on this device</h2>
+		<PushSettings />
 	</section>
 
 	{#if member}

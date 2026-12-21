@@ -69,7 +69,7 @@
 	const last = $derived(pieces.at(-1));
 	const shownArtists = $derived(artists.length);
 
-	// ——— The piece on its plinth ———
+	// ─── The piece on its plinth ───
 
 	const prev = $derived(index > 0 ? pieces[index - 1] : undefined);
 	const next = $derived(index >= 0 && index < pieces.length - 1 ? pieces[index + 1] : undefined);
@@ -144,7 +144,7 @@
 		'app.bsky.graph.starterpack': 'starter pack'
 	};
 
-	// ——— The front ———
+	// ─── The front ───
 
 	let filter = $state('');
 	let allArtists = $state(false);
@@ -567,7 +567,7 @@
 		overflow-wrap: anywhere;
 	}
 
-	/* ——— The plan ——— */
+	/* ─── The plan ─── */
 
 	.plan {
 		display: grid;
@@ -687,7 +687,7 @@
 		margin-bottom: var(--cell);
 	}
 
-	/* ——— Artists ——— */
+	/* ─── Artists ─── */
 
 	.find .field {
 		width: min(100%, calc(var(--cell) * 7));
@@ -730,7 +730,7 @@
 		padding-left: 1.2em;
 	}
 
-	/* ——— The plinth ——— */
+	/* ─── The plinth ─── */
 
 	.plinth {
 		display: grid;

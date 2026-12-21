@@ -26,6 +26,7 @@ import {
 	TANGLED_ATTESTATION,
 	TANGLED_WRITE
 } from './config.ts';
+import { PUSH_AUDIENCE, REGISTER_METHOD, RELAY_METHOD } from '#lib/push/config.ts';
 
 const POST = 'app.bsky.feed.post';
 
@@ -114,6 +115,14 @@ export const grantsAnnouncing = (granted: string | null | undefined) =>
 /** Whether a sign-in may read the person's Bluesky notifications, from Bluesky's AppView. */
 export const grantsNotifying = (granted: string | null | undefined) =>
 	grantsRpc(granted, NOTIFY_METHOD, APPVIEW_AUDIENCE);
+
+/**
+ * Whether a sign-in may ask the person's server for the push service's
+ * proofs: that a device is theirs, and that a relay is from them.
+ */
+export const grantsPushing = (granted: string | null | undefined) =>
+	grantsRpc(granted, REGISTER_METHOD, PUSH_AUDIENCE) &&
+	grantsRpc(granted, RELAY_METHOD, PUSH_AUDIENCE);
 
 /** Whether a sign-in may read whom the person mutes, and which lists (src/lib/blocks). */
 export const grantsReadingMutes = (granted: string | null | undefined) =>

@@ -111,8 +111,22 @@ function rooms(): Db {
 		],
 		answerReplies: [
 			// Bo replies under my answer, and Ada under Bo's.
-			{ id: `${BO.id}/ar1`, answer: `${ME}/a3`, body: 'nice', by: BO, at: NOW - H / 2 },
-			{ id: `${ADA.id}/ar2`, answer: `${BO.id}/a2`, body: 'same', by: ADA, at: NOW - H / 2 }
+			{
+				id: `${BO.id}/ar1`,
+				answer: `${ME}/a3`,
+				parent: null,
+				body: 'nice',
+				by: BO,
+				at: NOW - H / 2
+			},
+			{
+				id: `${ADA.id}/ar2`,
+				answer: `${BO.id}/a2`,
+				parent: null,
+				body: 'same',
+				by: ADA,
+				at: NOW - H / 2
+			}
 		],
 		questions: [
 			{ id: `${ADA.id}/q1`, text: 'First?', by: ADA, at: NOW - 30 * 24 * H },
@@ -425,6 +439,7 @@ describe('screen', () => {
 			{
 				id: `${BO.id}/ar1`,
 				answer: `${ME}/a3`,
+				parent: null,
 				body: '',
 				by: { id: BO.id, name: '' },
 				at: NOW - H / 2,

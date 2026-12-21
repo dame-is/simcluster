@@ -5,6 +5,18 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="color-scheme" content="light dark" />
 		<meta name="text-scale" content="scale" />
+		<!--
+			The site as an app (src/lib/pwa, docs/push.md): its manifest, the icon iOS
+			puts on the Home Screen, and the colour of the browser's bar. The bar's
+			colour here is the default palette's paper; src/lib/theme.svelte.ts keeps it
+			on whatever the page is wearing once the site's code has arrived.
+		-->
+		<link rel="manifest" href="/manifest.webmanifest" />
+		<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+		<meta name="apple-mobile-web-app-title" content="simcluster" />
+		<meta name="mobile-web-app-capable" content="yes" />
+		<meta name="theme-color" content="#f9f5ee" media="(prefers-color-scheme: light)" />
+		<meta name="theme-color" content="#130e04" media="(prefers-color-scheme: dark)" />
 		<script>
 			// What the page wears, decided before anything is drawn: the visitor's
 			// choices if they made any, the system's otherwise. Light or dark, and

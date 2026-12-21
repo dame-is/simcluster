@@ -1074,6 +1074,52 @@ describe('replies and reactions on icebreaker answers', () => {
 		expect(db.answerReplies).toEqual([]);
 	});
 
+	it('reads a reply to a reply under the same answer, as the forum does', () => {
+		const first = rec(BO, make.answerReply(answerId, 'Which moss?', NOW - 5000));
+		const firstId = idOf(BO, first.rkey);
+		const write = make.answerReply(answerId, 'Sphagnum', NOW - 4000, firstId);
+		expect(write?.record.parent).toBe(uriOf(BO, COLLECTIONS.reply, first.rkey));
+		const db = toDb([answer, first, rec(ADA, write)], names, NOW);
+		expect(db.answerReplies.map((r) => [r.body, r.parent])).toEqual([
+			['Which moss?', null],
+			['Sphagnum', firstId]
+		]);
+		expect(make.answerReply(answerId, 'Hm', NOW)?.record).not.toHaveProperty('parent');
+		expect(make.answerReply(answerId, 'Hm', NOW, 'nonsense')).toBeNull();
+	});
+
+	it('keeps naming a parent that is gone, so the replies under it stay together', () => {
+		const reply = rec(ADA, make.answerReply(answerId, 'Sphagnum', NOW - 4000, idOf(BO, 'gone')));
+		expect(toDb([answer, reply], names, NOW).answerReplies[0].parent).toBe(idOf(BO, 'gone'));
+	});
+
+	it('answers the answer instead when the parent is under another answer, in the forum, or itself', () => {
+		const other = rec(BO, make.answer('rabbit-hole', 'Lichen', NOW - 50_000));
+		const otherId = idOf(BO, other.rkey);
+		const there = rec(ADA, make.answerReply(otherId, 'Grey?', NOW - 6000));
+		const thread = rec(BO, make.thread('Tea', 'Which?', NOW - 9000));
+		const inForum = rec(ADA, make.reply(idOf(BO, thread.rkey), 'Green', NOW - 7000));
+		const across = rec(BO, make.answerReply(answerId, 'Across', NOW - 3000, idOf(ADA, there.rkey)));
+		const forum = rec(BO, make.answerReply(answerId, 'Forum', NOW - 2000, idOf(ADA, inForum.rkey)));
+		const self: Rec = {
+			repo: BO,
+			collection: COLLECTIONS.reply,
+			rkey: '3selfselfself2',
+			value: {
+				$type: COLLECTIONS.reply,
+				thread: answerUri,
+				parent: uriOf(BO, COLLECTIONS.reply, '3selfselfself2'),
+				body: 'Self',
+				createdAt: iso(NOW - 1000)
+			}
+		};
+		const db = toDb([answer, other, there, thread, inForum, across, forum, self], names, NOW);
+		const parentOf = (body: string) => db.answerReplies.find((r) => r.body === body)?.parent;
+		expect(parentOf('Across')).toBeNull();
+		expect(parentOf('Forum')).toBeNull();
+		expect(parentOf('Self')).toBeNull();
+	});
+
 	it('does not let a forum reply answer a reply to an answer', () => {
 		const thread = rec(BO, make.thread('Tea', 'Which?', NOW - 9000));
 		const threadId = idOf(BO, thread.rkey);

@@ -17,6 +17,7 @@ consumer/
     seed.ts          communities and subgroups, from the saved graph
     backfill.ts      reading follows, blocks, the last week's records and Crossings opt-outs from each account's PDS
     crossings.ts     Crossings, the game on the Map: calls its clock every minute
+    push/            push notifications: encrypting and sending, proofs, what each says (docs/push.md)
     store.ts         Supabase's Data API (PostgREST), over fetch
     net.ts           DID documents, handles, listing a repo's records
     config.ts        settings, from the environment
@@ -24,8 +25,10 @@ consumer/
     001_simcluster.sql   the schema: tables, views, the functions the consumer calls
     002_status_where.sql for a schema made before 20 December 2026: see Setting it up, step 1
     003_crossings.sql    Crossings, the game on the Map: optional, see docs/crossings.md
+    004_push.sql         push notifications: optional, see docs/push.md
     test.sql             checks for it, on a local Postgres
     test_crossings.sql   checks for 003, on a local Postgres
+    test_push.sql        checks for 004, on a local Postgres
     where.ts             finds updates and deletes with no where, for the unit tests
     roles.sql            Supabase's roles, for that local Postgres only
   droplet/
@@ -44,6 +47,8 @@ Run `consumer/sql/001_simcluster.sql` once, as a whole, in the project's SQL edi
 A schema made before 20 December 2026 needs `consumer/sql/002_status_where.sql` as well. Supabase refuses an `update` or `delete` without a `where` from the Data API, inside functions too, and the first version had nine. A plain local Postgres doesn't, so a unit test reads the files for them instead.
 
 `consumer/sql/003_crossings.sql` adds Crossings, the game on the Map, and can be run then or any time later. `docs/crossings.md` has what it does and how to run a season.
+
+`consumer/sql/004_push.sql` adds push notifications, and can also be run any time. They need VAPID keys as well: `docs/push.md`, "Setting it up", has the steps.
 
 Then add `simcluster` to **Exposed schemas** under Project Settings → Data API, and save. Until then the Data API answers every request for the schema with an error, and the consumer stops at start with a message saying so.
 
@@ -167,6 +172,10 @@ Then save the private half, `/root/simcluster-actions-key`, as the repository se
 | 30 seconds | looks up handles and hosts again for accounts the stream said changed identity                          |
 | minute     | the clock (`simcluster.tick()`): activity samples, day roll-ups, closeness, pruning                     |
 | minute     | Crossings (`simcluster.crossings_tick()`), once 003 is in: new crossings and opt-outs                   |
+| 3 seconds  | push, once 004 and the keys are in: relays from the rooms, checked and sent                             |
+| 5 seconds  | push: proofs that a device is someone's, checked                                                        |
+| 15 seconds | push: Bluesky replies, quotes, mentions and follows by the cluster, for devices that want them          |
+| minute     | push: new announcements, for every device that wants them                                               |
 | 2 minutes  | asks the labeler for labels newer than the last it saw                                                  |
 | 6 hours    | reads the labeler in full, in case a label was taken off without a negation to say so                   |
 | day        | from 04:00 UTC, reads every account's follows and blocks from its PDS (`RECONCILE_HOUR_UTC` changes it) |
@@ -191,6 +200,14 @@ psql -q -d sc_test -f consumer/sql/roles.sql   # complains harmlessly if the rol
 psql -q -v ON_ERROR_STOP=1 -d sc_test -f consumer/sql/001_simcluster.sql -f consumer/sql/test.sql
 ```
 
-It ends with `simcluster schema: all checks passed`, or stops at the first check that fails. Crossings has its own, run on 001 and 003 together; `docs/crossings.md` has the commands.
+It ends with `simcluster schema: all checks passed`, or stops at the first check that fails. Crossings has its own, run on 001 and 003 together; `docs/crossings.md` has the commands. Push has its own too, on 001 and 004:
+
+```sh
+dropdb --if-exists sc_push; createdb sc_push
+psql -q -d sc_push -f consumer/sql/roles.sql
+psql -q -v ON_ERROR_STOP=1 -d sc_push -f consumer/sql/001_simcluster.sql -f consumer/sql/004_push.sql -f consumer/sql/test_push.sql
+```
+
+It ends with `push: all checks passed`.
 
 To run the whole consumer against a local database, put [PostgREST](https://postgrest.org) in front of it with `db-schemas = "simcluster"` and `db-anon-role = "anon"`, and set `SUPABASE_REST_URL` (for example `http://localhost:3000`) in place of `SUPABASE_URL`, with a JWT for the role `service_role` signed with PostgREST's `jwt-secret` as the key.

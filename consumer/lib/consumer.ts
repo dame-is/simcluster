@@ -22,10 +22,11 @@ import type { Log } from './log.ts';
 import { labelerEndpoint, readLabels } from './members.ts';
 import { handlesOf, pdsOf } from './net.ts';
 import type { Message, Row } from './parse.ts';
+import { PushClock } from './push/clock.ts';
 import { seedRows } from './seed.ts';
 import { retry, StoreError, type Store } from './store.ts';
 
-export const VERSION = '2026-12-20';
+export const VERSION = '2026-12-21';
 
 const BATCH = 500;
 /** With this many rows waiting (Supabase unreachable for a long while), the stream is let go and picked up again from the cursor. */
@@ -39,6 +40,11 @@ const LABELS_MS = 2 * 60_000;
 const FULL_LABELS_MS = 6 * 60 * 60_000;
 const IDENTITY_MS = 30_000;
 const GRAPH_CHECK_MS = 10 * 60_000;
+const PUSH_PROOFS_MS = 5_000;
+/** Relays from the rooms: a mention should arrive while it still matters. */
+const PUSH_RELAYS_MS = 3_000;
+const PUSH_EVENTS_MS = 15_000;
+const PUSH_ANNOUNCEMENTS_MS = 60_000;
 
 type Waiting = { row: Row; lane: number; generation: number; us: number };
 type Status = {
@@ -67,6 +73,7 @@ export class Consumer {
 	#stopping = false;
 	#wants: (collection: string) => boolean;
 	#crossings: CrossingsClock;
+	#push: PushClock;
 
 	constructor(config: Config, store: Store, log: Log) {
 		this.#config = config;
@@ -74,6 +81,13 @@ export class Consumer {
 		this.#log = log;
 		this.#wants = matcher(config.collections);
 		this.#crossings = new CrossingsClock(store, log);
+		this.#push = new PushClock(store, log, {
+			vapid: config.vapid,
+			subject: config.vapidSubject,
+			announcers: config.announcers,
+			plc: config.plc,
+			appview: config.appview
+		});
 		this.#stream = new Stream({
 			hosts: config.hosts,
 			collections: config.collections,
@@ -104,6 +118,10 @@ export class Consumer {
 		this.#every(FLUSH_MS, () => this.#flush());
 		this.#every(TICK_MS, () => this.#tick());
 		this.#every(TICK_MS, () => this.#crossings.tick());
+		this.#every(PUSH_PROOFS_MS, () => this.#push.proofs());
+		this.#every(PUSH_EVENTS_MS, () => this.#push.events());
+		this.#every(PUSH_ANNOUNCEMENTS_MS, () => this.#push.announcements());
+		this.#every(PUSH_RELAYS_MS, () => this.#push.relays());
 		this.#every(LABELS_MS, () => this.#readLabels(false));
 		this.#every(FULL_LABELS_MS, () => this.#readLabels(true));
 		this.#every(IDENTITY_MS, () => this.#refreshIdentities());

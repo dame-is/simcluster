@@ -21,6 +21,7 @@
  */
 
 import { store } from '#lib/data/store.svelte.ts';
+import { redthat } from '#lib/redthat/redthat.svelte.ts';
 import {
 	pinnedUntil,
 	pinnedWhere,
@@ -31,7 +32,15 @@ import {
 	type PinFor
 } from '#lib/talk/pins.ts';
 import { account } from './account.svelte.ts';
-import { GROUP, LABEL, MEMBERS_SPACE, MEMBERSHIP, MOD_METHODS, ROOMS_SPACE } from './config.ts';
+import {
+	GROUP,
+	LABEL,
+	MEMBERS_SPACE,
+	MEMBERSHIP,
+	MOD_METHODS,
+	REDTHAT,
+	ROOMS_SPACE
+} from './config.ts';
 import { group } from './group.svelte.ts';
 import { asPerson } from './host.ts';
 import {
@@ -60,6 +69,34 @@ type After =
 	| { act: 'hide'; uri: string }
 	| { act: 'pin'; uri: string; for: PinFor }
 	| { act: 'unpin'; uri: string };
+
+/**
+ * Where a label goes: the space it is written in, and what holds that
+ * space's records here, which shows the label at once. The rooms, or the
+ * group's redthat community (src/lib/redthat/), by the URI of what it labels.
+ */
+type Holder = {
+	space: string;
+	keeper: {
+		asGroup(
+			rkey: string,
+			record: Record<string, unknown> | null,
+			send: () => Promise<unknown>
+		): Promise<void>;
+	};
+};
+
+/** Whether a URI is of something in the group's redthat community rather than the rooms. */
+const inRedthat = (uri: string) => uri.startsWith(`${REDTHAT.space}/`);
+
+function holderFor(uri: string): Holder | null {
+	if (inRedthat(uri)) {
+		const space = redthat.space;
+		return space ? { space: REDTHAT.space, keeper: space } : null;
+	}
+	const shared = store.shared;
+	return shared ? { space: ROOMS_SPACE, keeper: shared } : null;
+}
 
 /** Something to report: an account's DID or a record's URI, and how to name it in the form. */
 export type Reporting = { subject: string; cid?: string; what: string; by?: string };
@@ -188,17 +225,18 @@ class Moderation {
 			await account.signInAsGroup();
 			return false;
 		}
-		const shared = store.shared;
-		if (!shared) return false;
+		const holder = holderFor(uri);
+		if (!holder) return false;
 		const now = Date.now();
 		const rkey = tid(now);
 		const record = labelRecord(uri, '!hide', now, cid);
 		const ok = await this.#forGroup((session) =>
-			this.#label(shared, session, rkey, record).then(() => true)
+			this.#label(holder, session, rkey, record).then(() => true)
 		);
 		if (ok) {
-			this.#say('Hidden from the rooms, for everyone.', async () => {
-				if (await this.#unlabel([rkey])) this.#say('Shown again.');
+			const where = inRedthat(uri) ? 'the community' : 'the rooms';
+			this.#say(`Hidden from ${where}, for everyone.`, async () => {
+				if (await this.#unlabel([rkey], holder)) this.#say('Shown again.');
 			});
 		}
 		return !!ok;
@@ -211,31 +249,30 @@ class Moderation {
 		return ok;
 	}
 
-	async #unlabel(rkeys: readonly string[]): Promise<boolean> {
-		const shared = store.shared;
-		if (!shared) return false;
+	async #unlabel(rkeys: readonly string[], holder = holderFor(ROOMS_SPACE)): Promise<boolean> {
+		if (!holder) return false;
 		const ok = await this.#forGroup(async (session) => {
-			for (const rkey of rkeys) await this.#label(shared, session, rkey, null);
+			for (const rkey of rkeys) await this.#label(holder, session, rkey, null);
 			return true;
 		});
 		if (ok) this.done = null;
 		return !!ok;
 	}
 
-	/** Write one of the group's labels in the rooms (`record`), or delete it (null), shown at once. */
+	/** Write one of the group's labels in a space (`record`), or delete it (null), shown at once. */
 	#label(
-		shared: NonNullable<typeof store.shared>,
+		{ space, keeper }: Holder,
 		session: NonNullable<typeof account.groupSession>,
 		rkey: string,
 		record: Record<string, unknown> | null
 	) {
-		return shared.asGroup(rkey, record, () =>
+		return keeper.asGroup(rkey, record, () =>
 			record
 				? own(session, 'com.atproto.space.createRecord', {
-						body: { space: ROOMS_SPACE, repo: GROUP.did, collection: LABEL, rkey, record }
+						body: { space, repo: GROUP.did, collection: LABEL, rkey, record }
 					})
 				: own(session, 'com.atproto.space.deleteRecord', {
-						body: { space: ROOMS_SPACE, repo: GROUP.did, collection: LABEL, rkey }
+						body: { space, repo: GROUP.did, collection: LABEL, rkey }
 					})
 		);
 	}
@@ -257,8 +294,9 @@ class Moderation {
 			return false;
 		}
 		const shared = store.shared;
+		const holder = holderFor(ROOMS_SPACE);
 		const on = pinOnOf(uri);
-		if (!shared || !on) return false;
+		if (!shared || !holder || !on) return false;
 		const now = Date.now();
 		const until = untilOf(choice, now);
 		if (until !== null && !(until > now)) {
@@ -269,8 +307,8 @@ class Moderation {
 		const rkey = tid(now);
 		const record = labelRecord(uri, PIN, now, undefined, until);
 		const ok = await this.#forGroup(async (session) => {
-			await this.#label(shared, session, rkey, record);
-			for (const old of earlier?.rkeys ?? []) await this.#label(shared, session, old, null);
+			await this.#label(holder, session, rkey, record);
+			for (const old of earlier?.rkeys ?? []) await this.#label(holder, session, old, null);
 			return true;
 		});
 		if (ok) {
@@ -313,8 +351,21 @@ class Moderation {
 	 * either changes.
 	 */
 	finishAsGroup() {
-		if (!this.asGroup || store.shared?.status !== 'live') return;
+		if (!this.asGroup) return;
 		const after = readAfter();
+		// Something in the redthat community waits for the community to be open, in its room.
+		if (after?.act === 'hide' && inRedthat(after.uri)) {
+			const space = redthat.space;
+			if (space?.status !== 'live') return;
+			writeAfter(null);
+			const there = space.community;
+			const gone = ![...there.posts, ...[...there.comments.values()].flat()].some(
+				(item) => item.uri === after.uri
+			);
+			if (!gone) void this.hide(after.uri);
+			return;
+		}
+		if (store.shared?.status !== 'live') return;
 		writeAfter(null);
 		if (!after || !store.shared.peek(after.uri)) return;
 		if (after.act === 'hide') void this.hide(after.uri);

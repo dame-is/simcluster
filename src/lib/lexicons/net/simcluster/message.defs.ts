@@ -23,6 +23,7 @@ type Main = {
 		| 'feed'
 		| 'listening'
 		| 'forum'
+		| 'redthat'
 		| 'polls'
 		| 'map'
 		| 'lab'
@@ -59,6 +60,7 @@ const main = /*#__PURE__*/ l.record<'tid', Main>(
 					'feed',
 					'listening',
 					'forum',
+					'redthat',
 					'polls',
 					'map',
 					'lab',

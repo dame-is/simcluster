@@ -98,8 +98,8 @@
 		if (!action) return;
 		if (action.path) {
 			shutTools();
-			// Every one is a page without parameters. There are more of them than TypeScript will
-			// match one by one against resolve's argument types (25), so it is told which kind they are.
+			// Every path in the list is a page (./actions.ts), but there are more of them than
+			// TypeScript will check against resolve's routes one by one, so it is told one.
 			void goto(resolve(action.path as '/'));
 			return;
 		}

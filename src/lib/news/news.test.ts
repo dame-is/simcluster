@@ -154,7 +154,9 @@ describe('newsOf', () => {
 		const db = empty();
 		db.answers = [{ id: 'a/1', prompt: 'p', text: 'A', by: ADA, at: NOW - H / 2 }];
 		expect(news(db)).toEqual({ icebreakers: 1 });
-		db.answerReplies = [{ id: 'a/r', answer: 'a/1', body: 'R', by: ADA, at: NOW - H / 4 }];
+		db.answerReplies = [
+			{ id: 'a/r', answer: 'a/1', parent: null, body: 'R', by: ADA, at: NOW - H / 4 }
+		];
 		expect(news(db)).toEqual({ icebreakers: 2 });
 		db.answerReplies = [];
 		const yesterday = () => NOW - 30 * H;

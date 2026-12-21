@@ -39,7 +39,7 @@ import { dayOf, promptById, rotation } from '#lib/data/prompts.ts';
 import type { Answer, Author, Db, GameId, Poll } from '#lib/data/types.ts';
 import { anchorOf } from '#lib/forum/tree.ts';
 import { channelName } from '#lib/talk/channels.ts';
-import { answerHref, lineHref } from '#lib/talk/spots.ts';
+import { answerHref, answerReplyHref, lineHref } from '#lib/talk/spots.ts';
 import { calls } from '#lib/talk/summons.ts';
 import { dayKey, snippet, type Note } from './notes.ts';
 
@@ -68,10 +68,11 @@ type Event = Omit<Note, 'id' | 'who' | 'count' | 'source'> & {
 	by: Author | null;
 };
 
-const forumHref = (id: string) => `/forum?thread=${encodeURIComponent(id)}`;
+export const forumHref = (id: string) => `/forum?thread=${encodeURIComponent(id)}`;
 /** A reply, in its thread: the forum opens what it is folded under and brings it into view. */
-const replyHref = (thread: string, reply: string) => `${forumHref(thread)}#${anchorOf(reply)}`;
-const pollHref = (id: string) => `/polls?poll=${encodeURIComponent(id)}`;
+export const replyHref = (thread: string, reply: string) =>
+	`${forumHref(thread)}#${anchorOf(reply)}`;
+export const pollHref = (id: string) => `/polls?poll=${encodeURIComponent(id)}`;
 const questionHref = (id: string) => `/icebreakers?q=${encodeURIComponent(id)}`;
 
 /** What a closed poll came to, in a line. */
@@ -331,8 +332,10 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 		}
 	}
 
-	// Replies to answers: to yours, and later ones under an answer you replied to.
+	// Replies to answers: to yours, to your replies under one, and later ones under an answer you
+	// replied to.
 	const answers = new Map(db.answers.map((a) => [a.id, a]));
+	const answerReplyAuthor = new Map(db.answerReplies.map((r) => [r.id, r.by.id]));
 	/** What the question an answer answers says, in a few words. */
 	const askedIn = (answer: Answer) => {
 		const question = promptById(answer.prompt, db.questions);
@@ -357,7 +360,7 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 			by: reply.by,
 			subject: askedIn(answer),
 			quote: snippet(reply.body),
-			href: answerHref(answer.prompt, answer.id),
+			href: answerReplyHref(answer.prompt, reply.id),
 			room: 'icebreakers' as const,
 			personal: true
 		};
@@ -367,6 +370,13 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 				key: `mention ${reply.id}`,
 				kind: 'mention',
 				verb: `mentioned you in a reply under ${whose(answer, reply.by.id)} answer to`
+			});
+		} else if (reply.parent !== null && answerReplyAuthor.get(reply.parent) === me) {
+			add({
+				...base,
+				key: `reply-to-you ${answer.id}`,
+				kind: 'reply-to-you',
+				verb: `replied to you under ${whose(answer, reply.by.id)} answer to`
 			});
 		} else if (answer.by.id === me) {
 			add({
@@ -509,7 +519,7 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 				verb: `reacted ${reaction.emoji} to your reply under ${whose(answer, reaction.by)} answer to`,
 				subject: askedIn(answer),
 				quote: snippet(reply.body),
-				href: answerHref(answer.prompt, answer.id),
+				href: answerReplyHref(answer.prompt, reply.id),
 				room: 'icebreakers'
 			});
 		}

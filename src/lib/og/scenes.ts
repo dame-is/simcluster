@@ -365,6 +365,32 @@ function whiteboard(t: Tone): string {
 	);
 }
 
+/**
+ * The redthat room's posts: each with its votes down the side (up, the
+ * score, down), its title, where its link goes, who posted it, and how many
+ * comments. The first is voted up and wears the room's ink.
+ */
+function redthat(t: Tone): string {
+	const titles = [300, 236, 330, 204];
+	let out = '';
+	titles.forEach((w, i) => {
+		const y = i * 109;
+		const up = i === 0;
+		out +=
+			panel(t, 0, y, SCENE_W, 93) +
+			path(`M30 ${y + 16}l-10 12h20Z`, { fill: up ? t.ink : t.soft }) +
+			bar(22, y + 40, 16, 10, up ? t.strong : t.soft) +
+			path(`M30 ${y + 76}l-10 -12h20Z`, { fill: t.faint }) +
+			bar(62, y + 18, w, 14, t.strong) +
+			bar(62, y + 40, 76 + (i % 3) * 18, 8, t.faint) +
+			person(t, 72, y + 68, 9, i + 2) +
+			bar(88, y + 64, 84, 9, t.soft) +
+			box(384, y + 56, 76, 24, { fill: t.paper, stroke: t.edge, line: 1.5, r: 12 }) +
+			bar(398, y + 64, 48, 8, t.soft);
+	});
+	return out;
+}
+
 /** The board's asks: what each one wants, who asked and where it lives, and how far along it is. */
 function rainshare(t: Tone): string {
 	const titles = [286, 214, 318, 190];
@@ -884,6 +910,7 @@ const SCENES: Record<Exclude<Scene, 'home' | 'map' | 'account'>, (t: Tone) => st
 	polls,
 	directory,
 	whiteboard,
+	redthat,
 	rainshare,
 	forge,
 	landmarks,

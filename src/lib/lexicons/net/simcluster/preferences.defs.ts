@@ -267,6 +267,7 @@ type Tour = {
 		| 'feed'
 		| 'listening'
 		| 'forum'
+		| 'redthat'
 		| 'map'
 		| 'lab'
 		| 'arcade'
@@ -319,6 +320,7 @@ const tour = /*#__PURE__*/ l.typedObject<Tour>(
 					'feed',
 					'listening',
 					'forum',
+					'redthat',
 					'map',
 					'lab',
 					'arcade',

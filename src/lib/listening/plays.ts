@@ -256,7 +256,7 @@ export function appleTrack(url: string | null): string | null {
 	}
 }
 
-// ——— Telling listens apart ———
+// ─── Telling listens apart ───
 
 /**
  * A name folded for comparing: case, accents, punctuation and spacing
@@ -376,7 +376,7 @@ export function listens(plays: Iterable<Play>): Play[] {
 	return out.sort((a, b) => b.at - a.at || (a.uri < b.uri ? -1 : 1));
 }
 
-// ——— The charts ———
+// ─── The charts ───
 
 export type Row = {
 	key: string;
@@ -524,7 +524,7 @@ export function chart(list: readonly Play[]): Chart {
 	};
 }
 
-// ——— Windows ———
+// ─── Windows ───
 
 export type Window = 'today' | 'week';
 
@@ -587,7 +587,7 @@ export function buckets(list: readonly Play[], window: Window, now: number): Buc
 	return out;
 }
 
-// ——— Now playing ———
+// ─── Now playing ───
 
 export type NowPlaying = {
 	did: string;

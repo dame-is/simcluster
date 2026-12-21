@@ -1,8 +1,8 @@
 /**
  * Links to somewhere on this site, written in the chat or the forum: a
  * room, a thread, a reply in one, a line in the chat, a poll, an
- * icebreaker question or an answer to one, a game, an account in the
- * Directory. A link like that is a spot, and RichText shows
+ * icebreaker question, an answer to one or a reply under an answer, a
+ * game, an account in the Directory. A link like that is a spot, and RichText shows
  * it as one (./SpotLink.svelte): in the colour of the room it goes to, and
  * named by what is there (the thread's title, who said the line) rather
  * than by its address.
@@ -42,6 +42,7 @@ export type What =
 	| { kind: 'poll'; id: string }
 	| { kind: 'question'; id: string }
 	| { kind: 'answer'; question: string; anchor: string }
+	| { kind: 'answer-reply'; question: string; anchor: string }
 	| { kind: 'game'; game: string }
 	| { kind: 'account'; account: string }
 	| { kind: 'post' }
@@ -94,6 +95,10 @@ export const answerAnchor = (id: string) =>
  */
 export const answerHref = (question: string, id: string) =>
 	`/icebreakers?q=${param(question)}#${answerAnchor(id)}`;
+
+/** A reply under an icebreaker answer, by the question and the reply's id: its anchor is a forum reply's. */
+export const answerReplyHref = (question: string, id: string) =>
+	`/icebreakers?q=${param(question)}#${anchorOf(id)}`;
 
 /* ── Reading a link ── */
 
@@ -172,6 +177,8 @@ export function spotOf(href: string, homes: readonly string[]): Spot | null {
 			const question = query.get('q');
 			if (question && hash.startsWith('answer-'))
 				return at({ kind: 'answer', question, anchor: hash });
+			if (question && hash.startsWith('reply-'))
+				return at({ kind: 'answer-reply', question, anchor: hash });
 			if (question) return at({ kind: 'question', id: question });
 			break;
 		}
@@ -182,6 +189,9 @@ export function spotOf(href: string, homes: readonly string[]): Spot | null {
 			if (parts[1]) return at({ kind: 'account', account: decodeURIComponent(parts[1]) });
 			break;
 		case 'feed':
+			if (query.get('post')) return at({ kind: 'post' });
+			break;
+		case 'redthat':
 			if (query.get('post')) return at({ kind: 'post' });
 			break;
 		case 'rainshare':
@@ -199,7 +209,7 @@ export function spotOf(href: string, homes: readonly string[]): Spot | null {
 /** What the rooms know, for naming what a spot points at. */
 export type Known = Pick<
 	Db,
-	'messages' | 'threads' | 'replies' | 'polls' | 'questions' | 'answers'
+	'messages' | 'threads' | 'replies' | 'polls' | 'questions' | 'answers' | 'answerReplies'
 >;
 
 export type Label = {
@@ -284,6 +294,20 @@ export function labelOf(spot: Spot, known: Known, settled = false): Label {
 			);
 			if (answer) return named(`${answer.by.name}’s answer to ${asked}`);
 			return missing(`An answer to ${asked}`, `Answer to ${asked} not found`);
+		}
+		case 'answer-reply': {
+			const question = promptById(what.question, known.questions);
+			if (!question) return missing('A reply', 'Reply not found');
+			const asked = `“${snippet(question.text, 80)}”`;
+			const reply = known.answerReplies.find((r) => anchorOf(r.id) === what.anchor);
+			const answer = reply && known.answers.find((a) => a.id === reply.answer);
+			if (!reply || answer?.prompt !== question.id)
+				return missing(
+					`A reply under an answer to ${asked}`,
+					`Reply under an answer to ${asked} not found`
+				);
+			if (reply.veil) return named(`A hidden reply under ${answer.by.name}’s answer to ${asked}`);
+			return named(`${reply.by.name}’s reply under ${answer.by.name}’s answer to ${asked}`);
 		}
 		case 'game':
 			// The games are written into the site, so one that is not among them is never there.

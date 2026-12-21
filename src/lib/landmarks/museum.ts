@@ -72,7 +72,7 @@ export const hangingUri = (file: MuseumFile, piece: Piece) =>
 export const shownUri = (file: MuseumFile, piece: Piece) =>
 	quotedUri(file, piece) ?? (piece.o ? hangingUri(file, piece) : null);
 
-// ——— Reading the threads (the gather script) ———
+// ─── Reading the threads (the gather script) ───
 
 /** A post in a thread, as the AppView gives it, cut to what is read here. */
 export type ThreadPost = {
@@ -205,7 +205,7 @@ export function artistBook(artists: Artist[]) {
 	};
 }
 
-// ——— Walking the museum (the room) ———
+// ─── Walking the museum (the room) ───
 
 /** A piece with where it hangs. */
 export type Hung = Piece & {

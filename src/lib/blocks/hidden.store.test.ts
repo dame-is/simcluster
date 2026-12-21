@@ -27,6 +27,7 @@ const fake = vi.hoisted(() => ({
 	},
 	settings: { mutes: 'hide' as 'hide' | 'show' },
 	here: new Map<string, boolean>(),
+	followedHere: new Map<string, boolean>(),
 	/** Each repo's records, by collection, newest first. */
 	repos: new Map<string, Map<string, unknown[]>>(),
 	/** Who is on each list Bluesky knows of. */
@@ -44,7 +45,10 @@ const fake = vi.hoisted(() => ({
 vi.mock('#lib/atproto/account.svelte.ts', () => ({ account: fake.account }));
 vi.mock('#lib/settings/settings.svelte.ts', () => ({ settings: fake.settings }));
 vi.mock('#lib/relations/relations.svelte.ts', () => ({
-	relations: { blockedHere: (did: string) => fake.here.get(did) }
+	relations: {
+		blockedHere: (did: string) => fake.here.get(did),
+		followedHere: (did: string) => fake.followedHere.get(did)
+	}
 }));
 
 const { hidden } = await import('./hidden.svelte.ts');
@@ -134,6 +138,15 @@ function blocksWith(by: string, ...lists: string[]) {
 	fake.repos.set(by, repo);
 }
 
+function follows(by: string, ...subjects: string[]) {
+	const repo = fake.repos.get(by) ?? new Map<string, unknown[]>();
+	repo.set(
+		'app.bsky.graph.follow',
+		subjects.map((subject) => ({ $type: 'app.bsky.graph.follow', subject, createdAt: '' }))
+	);
+	fake.repos.set(by, repo);
+}
+
 /** Let every read under way finish. */
 async function settle() {
 	for (let i = 0; i < 100; i++) await new Promise((done) => setTimeout(done, 0));
@@ -147,6 +160,7 @@ beforeEach(() => {
 	fake.account.readingMutes = 'yes';
 	fake.settings.mutes = 'hide';
 	fake.here.clear();
+	fake.followedHere.clear();
 	fake.repos.clear();
 	fake.lists.clear();
 	fake.mutes = [];
@@ -193,6 +207,91 @@ describe('hidden', () => {
 		expect(hidden.why(ADA)).toBe('blocking');
 		expect(hidden.why(BO)).toBe('blockedBy');
 		expect(hidden.why(CY)).toBeNull();
+	});
+
+	it('doesn’t count the member’s list block or list mute against someone they follow, as Bluesky doesn’t', async () => {
+		fake.lists.set(list('mine'), [ADA, BO]);
+		fake.lists.set(list('muted'), [CY, plc('dee')]);
+		blocksWith(ME, list('mine'));
+		fake.muteLists = [list('muted')];
+		follows(ME, plc('x'), ADA, CY);
+		hidden.keep(session, [...WRITERS, plc('dee')], true);
+		await settle();
+		expect(hidden.why(ADA)).toBeNull();
+		expect(hidden.why(BO)).toBe('blocking');
+		expect(hidden.why(CY)).toBeNull();
+		expect(hidden.why(plc('dee'))).toBe('muted');
+	});
+
+	it('still counts a block or mute the member made directly, whoever they follow', async () => {
+		blocks(ME, ADA);
+		fake.mutes = [BO];
+		follows(ME, ADA, BO);
+		hidden.keep(session, WRITERS, true);
+		await settle();
+		expect(hidden.why(ADA)).toBe('blocking');
+		expect(hidden.why(BO)).toBe('muted');
+	});
+
+	it('doesn’t count someone’s list block of the member when they follow the member', async () => {
+		fake.lists.set(list('theirs'), [plc('y'), ME]);
+		blocksWith(ADA, list('theirs'));
+		follows(ADA, ...Array.from({ length: 250 }, () => plc('someone')), ME);
+		blocksWith(BO, list('theirs'));
+		follows(BO, plc('someone'));
+		// A direct block holds even so.
+		blocks(CY, ME);
+		follows(CY, ME);
+		// Only the subscriber's follow counts: the member following them changes nothing.
+		follows(ME, BO);
+		hidden.keep(session, WRITERS, false);
+		await settle();
+		expect(hidden.why(ADA)).toBeNull();
+		expect(hidden.why(BO)).toBe('blockedBy');
+		expect(hidden.why(CY)).toBe('blockedBy');
+	});
+
+	it('reads someone’s follows only when a list of theirs has the member on it', async () => {
+		fake.lists.set(list('theirs'), [plc('y')]);
+		blocksWith(ADA, list('theirs'));
+		follows(ADA, ME);
+		hidden.keep(session, WRITERS, false);
+		await settle();
+		const asked = fake.urls.filter(
+			(url) => url.searchParams.get('collection') === 'app.bsky.graph.follow'
+		);
+		expect(asked.map((url) => url.searchParams.get('repo'))).toEqual([ME]);
+	});
+
+	it('takes a follow or unfollow made here over what was read', async () => {
+		fake.lists.set(list('mine'), [ADA, BO]);
+		blocksWith(ME, list('mine'));
+		follows(ME, BO);
+		hidden.keep(session, WRITERS, false);
+		await settle();
+		fake.followedHere.set(ADA, true);
+		fake.followedHere.set(BO, false);
+		expect(hidden.why(ADA)).toBeNull();
+		expect(hidden.why(BO)).toBe('blocking');
+	});
+
+	it('hears within minutes that someone whose list blocks the member has followed them', async () => {
+		vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+		fake.lists.set(list('theirs'), [ME]);
+		blocksWith(ADA, list('theirs'));
+		hidden.keep(session, WRITERS, false);
+		await settle();
+		expect(hidden.why(ADA)).toBe('blockedBy');
+
+		follows(ADA, ME);
+		vi.advanceTimersByTime(3 * 60_000);
+		await settle();
+		expect(hidden.why(ADA)).toBeNull();
+
+		follows(ADA);
+		vi.advanceTimersByTime(20 * 60_000);
+		await settle();
+		expect(hidden.why(ADA)).toBe('blockedBy');
 	});
 
 	it('reads every page of someone’s blocks', async () => {

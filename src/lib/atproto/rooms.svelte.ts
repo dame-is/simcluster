@@ -34,6 +34,7 @@ import { clock } from '#lib/data/clock.svelte.ts';
 import { sameStatus, type Status } from '#lib/data/status.ts';
 import type { NoteColor, PollMethod, PollResults, ReactionOn, Stroke } from '#lib/data/types.ts';
 import * as net from '#lib/lexicons/net.ts';
+import type { Written } from '#lib/push/relay.ts';
 import { channelOf, MAIN, type ChannelId } from '#lib/talk/channels.ts';
 import { pinsOf } from '#lib/talk/pins.ts';
 import { COLLECTIONS, GROUP, LABEL, ROOMS_SPACE } from './config.ts';
@@ -93,6 +94,12 @@ export type SharedRoomsOptions = {
 	 * here before this tab says anything more.
 	 */
 	mayShow?: () => Promise<boolean>;
+	/**
+	 * Told of each line, thread, reply and comment once the member's server
+	 * has kept it, so the people it mentions or answers can be sent a push
+	 * (src/lib/push/relay.ts). Never told of a write that was refused.
+	 */
+	written?: (written: Written) => void;
 	/**
 	 * How much of a member this member sees (src/lib/blocks): everything, a
 	 * stub in place of what they wrote, or nothing yet. Anyone not seen in
@@ -172,6 +179,7 @@ export class SharedRooms {
 	#writers: string[] = [];
 	/** What this member says they are up to, said with where they are. */
 	#status: Status | null = null;
+	#written: (written: Written) => void;
 	/** The presence write on its way, if one is. */
 	#saying: Promise<unknown> = Promise.resolve();
 	/** Whether a presence write is waiting its turn: it says whatever is current when that comes. */
@@ -180,6 +188,7 @@ export class SharedRooms {
 	constructor(session: OAuthSession, options: SharedRoomsOptions = {}) {
 		this.did = session.did;
 		this.#mayShow = options.mayShow ?? (async () => true);
+		this.#written = options.written ?? (() => {});
 		this.#sight = options.sight ?? (() => null);
 		// The session is the agent: requests go to the member's own server, signed with their key.
 		const agent = {
@@ -625,24 +634,49 @@ export class SharedRooms {
 	 * or null when there is nothing to send. Whether it saved shows later: it
 	 * is taken back, with a message, if the member's server refuses it.
 	 */
-	#fire(write: Write | null, replace = false): string | null {
+	#fire(write: Write | null, replace = false, told?: (id: string) => Written): string | null {
 		if (!write) return null;
-		void this.#send(write, replace);
-		return `${this.did}/${write.rkey}`;
+		const id = `${this.did}/${write.rkey}`;
+		void this.#send(write, replace).then((saved) => {
+			if (!saved || !told) return;
+			try {
+				this.#written(told(id));
+			} catch (e) {
+				console.warn('Rooms written', e);
+			}
+		});
+		return id;
 	}
 
 	/** A line of chat, in a room's channel: a reply to the line with id `parent`, if one is named. */
 	say(text: string, channel: ChannelId = MAIN, parent: string | null = null) {
-		return this.#fire(make.message(text, Date.now(), channel, parent));
+		return this.#fire(make.message(text, Date.now(), channel, parent), false, (id) => ({
+			kind: 'message',
+			id,
+			text,
+			channel,
+			parent
+		}));
 	}
 
 	startThread(title: string, body: string) {
-		return this.#fire(make.thread(title, body));
+		return this.#fire(make.thread(title, body), false, (id) => ({
+			kind: 'thread',
+			id,
+			title,
+			body
+		}));
 	}
 
 	/** A reply in a thread: to the thread, or to the reply in it with id `parent`. */
 	reply(thread: string, body: string, parent: string | null = null) {
-		return this.#fire(make.reply(thread, body, Date.now(), parent));
+		return this.#fire(make.reply(thread, body, Date.now(), parent), false, (id) => ({
+			kind: 'reply',
+			id,
+			thread,
+			parent,
+			body
+		}));
 	}
 
 	/** Add an experiment, with the member's own upvote on it once it is saved. */
@@ -683,9 +717,9 @@ export class SharedRooms {
 		return this.#fire(make.answer(prompt, text), true);
 	}
 
-	/** A reply to an icebreaker answer. */
-	replyToAnswer(answer: string, body: string) {
-		return this.#fire(make.answerReply(answer, body));
+	/** A reply to an icebreaker answer, or to a reply under it (`parent`). */
+	replyToAnswer(answer: string, body: string, parent: string | null = null) {
+		return this.#fire(make.answerReply(answer, body, Date.now(), parent));
 	}
 
 	addQuestion(text: string) {
@@ -745,7 +779,12 @@ export class SharedRooms {
 	}
 
 	comment(poll: string, body: string) {
-		return this.#fire(make.comment(poll, body));
+		return this.#fire(make.comment(poll, body), false, (id) => ({
+			kind: 'comment',
+			id,
+			poll,
+			body
+		}));
 	}
 
 	/* ── The whiteboard ── */

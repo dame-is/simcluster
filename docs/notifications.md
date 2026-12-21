@@ -6,6 +6,8 @@ A bell among the site's tools, beside the theme button, opens a panel of the lat
 - **The rooms**, for members: what happened in the group's rooms that is about them, and what is new.
 - **Bluesky**, for anyone signed in who allows it: all their Bluesky notifications, with those from accounts in the cluster marked.
 
+The same things about you in the rooms, announcements, and some of Bluesky can also reach a phone or computer while the site is closed, as push notifications turned on per device on the Settings page ([docs/push.md](push.md)).
+
 The bell shows for anyone signed in, and for a visitor only while there is an announcement. A number on it counts what is new since the list was last opened, of what is the simcluster's: announcements, what is about you in the rooms, and Bluesky notifications from the cluster. Bluesky notifications from anyone else, and news from around the group, are listed without adding to it.
 
 ### Filters
@@ -62,13 +64,13 @@ About you, and counted on the bell:
 - upvotes on your Lab projects
 - reactions to your chat lines, threads, replies, icebreaker answers and replies to answers, one notification for each emoji ("Ada and Bo reacted 🎉 to your thread")
 - answers to your icebreaker questions, and the day your question comes up
-- replies to your icebreaker answers, and later replies under an answer you replied to
+- replies to your icebreaker answers, replies to your replies under an answer, and later replies under an answer you replied to
 - replies to your lines in any room's chat ("replied to you in the Lab chat"), gathered by the line they answer, so two people answering one line on one day is one notification. A line's id starts with its writer's DID, so a reply to one of your lines counts even when that line is older than the 400 the chat keeps
 - someone beating your best score in an arcade game
 - your handle in a room's chat, in a thread or a reply in the forum, or in a reply to an icebreaker answer ("mentioned you in the Forum chat", say, which opens that channel in the Chat room at the line)
 - someone calling you to a room's chat with @@ and your handle, which reads "called you to the Lab chat" (or "to the chat", for the Chat room's own) rather than "mentioned you"
 
-A forum reply that could be more than one of these counts as the one most about you: a mention, then a reply to your reply, then a reply in your thread. A line of chat that replies to you and mentions or calls you counts as the mention or the call. Each mention is a notification of its own, as in the chat. A notification about a reply opens the thread at that reply, opening whatever it is folded under. A reply to an icebreaker answer that mentions you counts as a mention, even under your own answer. A notification about an answer, or a reply to one, opens its question at that answer.
+A forum reply that could be more than one of these counts as the one most about you: a mention, then a reply to your reply, then a reply in your thread. A line of chat that replies to you and mentions or calls you counts as the mention or the call. Each mention is a notification of its own, as in the chat. A notification about a reply opens the thread at that reply, opening whatever it is folded under. A reply under an icebreaker answer is ranked the same way: a mention (even under your own answer), then a reply to your reply, then a reply to your answer. A notification about an answer opens its question at that answer, and one about a reply under an answer opens it at that reply, opening whatever it is folded under.
 
 From around the group, listed but not counted: new threads, new polls and new Lab projects by other people. A new thread that mentions you is about you instead.
 

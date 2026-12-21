@@ -39,6 +39,7 @@ import {
 	MODERATE_SCOPES,
 	MUTE_SCOPES,
 	NOTIFY_SCOPES,
+	PUSH_SCOPES,
 	OPTOUT_SCOPES,
 	PHOTO_SCOPES,
 	POST_SCOPES,
@@ -56,6 +57,7 @@ import {
 	grantsOptingOut,
 	grantsPhotos,
 	grantsPosting,
+	grantsPushing,
 	grantsReacting,
 	grantsReadingMutes
 } from './scope.ts';
@@ -101,6 +103,7 @@ const ASKING_DECLARE = 'simcluster:asking-declare';
 const ASKING_ANNOUNCE = 'simcluster:asking-announce';
 const ASKING_NOTIFY = 'simcluster:asking-notify';
 const ASKING_OPTOUT = 'simcluster:asking-optout';
+const ASKING_PUSH = 'simcluster:asking-push';
 const ASKING_MUTES = 'simcluster:asking-mutes';
 const ASKING_FILE = 'simcluster:asking-file';
 const ASKING_PHOTOS = 'simcluster:asking-photos';
@@ -153,6 +156,7 @@ type More =
 	| 'announce'
 	| 'notify'
 	| 'optout'
+	| 'push'
 	| 'file'
 	| 'mutes'
 	| 'photos';
@@ -164,6 +168,7 @@ const MORE: Record<More, { key: string; scopes: string[] }> = {
 	announce: { key: ASKING_ANNOUNCE, scopes: ANNOUNCE_SCOPES },
 	notify: { key: ASKING_NOTIFY, scopes: NOTIFY_SCOPES },
 	optout: { key: ASKING_OPTOUT, scopes: OPTOUT_SCOPES },
+	push: { key: ASKING_PUSH, scopes: PUSH_SCOPES },
 	file: { key: ASKING_FILE, scopes: FILE_SCOPES },
 	mutes: { key: ASKING_MUTES, scopes: MUTE_SCOPES },
 	photos: { key: ASKING_PHOTOS, scopes: PHOTO_SCOPES }
@@ -177,6 +182,7 @@ const NOT_ASKED: Asked = {
 	announce: false,
 	notify: false,
 	optout: false,
+	push: false,
 	file: false,
 	mutes: false,
 	photos: false
@@ -294,6 +300,8 @@ class Account {
 	notifying = $state<Posting>('unknown');
 	/** Whether this sign-in may opt the person out of Crossings and back in (src/lib/crossings/optout.svelte.ts). */
 	optingOut = $state<Posting>('unknown');
+	/** Whether this sign-in may ask for a proof that a device is the person's, for push notifications (src/lib/push). */
+	pushing = $state<Posting>('unknown');
 	/** Whether this sign-in may file an issue on the site's repository on Tangled (src/lib/forge/file.ts). */
 	filing = $state<Posting>('unknown');
 	/** Whether this sign-in may read whom the person mutes on Bluesky, and which lists (src/lib/blocks). */
@@ -529,6 +537,7 @@ class Account {
 		this.announcing = 'unknown';
 		this.notifying = 'unknown';
 		this.optingOut = 'unknown';
+		this.pushing = 'unknown';
 		this.filing = 'unknown';
 		this.readingMutes = 'unknown';
 		this.photos = 'unknown';
@@ -546,6 +555,7 @@ class Account {
 				this.announcing = grantsAnnouncing(info.scope) ? 'yes' : asked.announce ? 'unknown' : 'no';
 				this.notifying = grantsNotifying(info.scope) ? 'yes' : asked.notify ? 'unknown' : 'no';
 				this.optingOut = grantsOptingOut(info.scope) ? 'yes' : asked.optout ? 'unknown' : 'no';
+				this.pushing = grantsPushing(info.scope) ? 'yes' : asked.push ? 'unknown' : 'no';
 				this.filing = grantsFiling(info.scope) ? 'yes' : asked.file ? 'unknown' : 'no';
 				this.readingMutes = grantsReadingMutes(info.scope) ? 'yes' : asked.mutes ? 'unknown' : 'no';
 				this.photos = grantsPhotos(info.scope) ? 'yes' : asked.photos ? 'unknown' : 'no';
@@ -671,6 +681,7 @@ class Account {
 		this.announcing = 'unknown';
 		this.notifying = 'unknown';
 		this.optingOut = 'unknown';
+		this.pushing = 'unknown';
 		this.filing = 'unknown';
 		this.readingMutes = 'unknown';
 		this.photos = 'unknown';
@@ -804,6 +815,7 @@ class Account {
 			announce: this.announcing,
 			notify: this.notifying,
 			optout: this.optingOut,
+			push: this.pushing,
 			file: this.filing,
 			mutes: this.readingMutes,
 			photos: this.photos
@@ -818,6 +830,15 @@ class Account {
 	 */
 	allowOptingOut() {
 		return this.#allow('optout');
+	}
+
+	/**
+	 * The same, to let the site ask their server for a proof that a device
+	 * is theirs, so it can be sent push notifications about them. They come
+	 * back to the page they were on.
+	 */
+	allowPushing() {
+		return this.#allow('push');
 	}
 
 	/**
@@ -895,6 +916,11 @@ class Account {
 	/** The server refused to make or delete the opt-out: this sign-in may not after all. */
 	cannotOptOut() {
 		this.optingOut = 'no';
+	}
+
+	/** The server refused to sign a proof for push notifications: this sign-in may not after all. */
+	cannotPush() {
+		this.pushing = 'no';
 	}
 
 	/** The server refused a token for filing an issue on Tangled: this sign-in may not after all. */

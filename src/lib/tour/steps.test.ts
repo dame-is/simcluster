@@ -54,6 +54,15 @@ describe('the way round', () => {
 		}
 		expect(new Set(TASKS.map((task) => task.id)).size).toBe(TASKS.length);
 	});
+
+	it('goes into the Icebreakers, the Forge and Rainshare without asking for anything there', () => {
+		expect(TOUR_ROOMS).toContain('icebreakers');
+		expect(TOUR_ROOMS).toContain('forge');
+		const rooms = TASKS.map((task) => task.room);
+		expect(rooms).not.toContain('icebreakers');
+		expect(rooms).not.toContain('forge');
+		expect(rooms).not.toContain('rainshare');
+	});
 });
 
 describe('doneIn', () => {
@@ -70,7 +79,7 @@ describe('doneIn', () => {
 		expect(doneIn(db, ME)).toEqual(['chat']);
 	});
 
-	it('counts a vote on anyone’s poll, a score, an answer, and a drawing or a note', () => {
+	it('counts a vote on anyone’s poll, a score, and a drawing or a note, but not an answer', () => {
 		const db = empty();
 		db.polls.push({
 			id: 'p',
@@ -95,7 +104,7 @@ describe('doneIn', () => {
 			at: NOW,
 			moved: NOW
 		});
-		expect(doneIn(db, ME).sort()).toEqual(['icebreaker', 'score', 'vote', 'whiteboard']);
+		expect(doneIn(db, ME).sort()).toEqual(['score', 'vote', 'whiteboard']);
 	});
 });
 
@@ -117,17 +126,14 @@ describe('progress and what comes next', () => {
 	});
 
 	it('turns to what is left to do once every room has been gone into', () => {
-		const p = progressOf(new Set(TOUR_ROOMS), new Set(['chat', 'icebreaker']));
+		const p = progressOf(new Set(TOUR_ROOMS), new Set(['chat']));
 		const next = nextOf(p, null);
 		expect(next).toMatchObject({ kind: 'task', task: { id: 'vote' } });
 		expect(nextRoom(next)).toBe('polls');
 		expect(
 			nextRoom(
 				nextOf(
-					progressOf(
-						new Set(TOUR_ROOMS),
-						new Set(['chat', 'icebreaker', 'vote', 'score', 'whiteboard'])
-					),
+					progressOf(new Set(TOUR_ROOMS), new Set(['chat', 'vote', 'score', 'whiteboard'])),
 					null
 				)
 			)
@@ -156,6 +162,13 @@ describe('progress and what comes next', () => {
 		const p = progressOf(new Set(['chat', 'basement']), new Set(['juggle']));
 		expect(p.seen).toBe(1);
 		expect(p.done).toBe(0);
+	});
+
+	it('leaves out an answer or a suggestion ticked off when the list asked for them', () => {
+		const p = progressOf(new Set(TOUR_ROOMS), new Set(['icebreaker', 'suggest']));
+		expect(p.done).toBe(0);
+		expect(nextOf(p, 'icebreakers')).toMatchObject({ kind: 'task', task: { id: 'chat' } });
+		expect(nextOf(p, 'forge')).toMatchObject({ kind: 'task', task: { id: 'chat' } });
 	});
 });
 

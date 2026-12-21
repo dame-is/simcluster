@@ -1,10 +1,15 @@
 /**
  * The tour: a way round the site for someone new to it. It asks them into
  * every room, one after another, and suggests a few things to try on the
- * way: say something in the chat, answer the day's icebreaker, report a
- * problem with the site or suggest something. Each room is ticked off as they go into it and
- * each thing as they do it, and a bar of the rooms, one piece each in the
- * room's own ink, fills up as they go (./TourCard.svelte, ./TourBar.svelte).
+ * way: say something in the chat, vote in a poll, set a status. Each room
+ * is ticked off as they go into it and each thing as they do it, and a bar
+ * of the rooms, one piece each in the room's own ink, fills up as they go
+ * (./TourCard.svelte, ./TourBar.svelte).
+ *
+ * Some rooms are only for going into. The Icebreakers and the Forge are on
+ * the way round, so someone new sees the day's question and where to
+ * report a problem or suggest something, but answering or filing is left to
+ * them: nothing on the list asks for it.
  *
  * Nothing has to be pressed to tick a thing off. A room is ticked off once
  * its page has been open to them, and a thing once the rooms hold what it
@@ -31,6 +36,7 @@ export const TOUR_ROOMS: readonly RoomId[] = [
 	'chat',
 	'icebreakers',
 	'forum',
+	'redthat',
 	'polls',
 	'arcade',
 	'whiteboard',
@@ -45,7 +51,7 @@ export const TOUR_ROOMS: readonly RoomId[] = [
 	'landmarks'
 ];
 
-export type TaskId = 'chat' | 'icebreaker' | 'vote' | 'score' | 'whiteboard' | 'status' | 'suggest';
+export type TaskId = 'chat' | 'vote' | 'score' | 'whiteboard' | 'status';
 
 /** Where a thing is done: a room, or Settings. */
 export type TaskPath = Room['path'] | '/settings';
@@ -63,8 +69,6 @@ export type Task = {
 	room: RoomId | null;
 	/** Where to go to do it. */
 	path: TaskPath;
-	/** What to put after the address, to open what it is done with: `?new=idea` opens the Forge's form for a suggestion. */
-	search?: `?${string}`;
 };
 
 export const TASKS: readonly Task[] = [
@@ -75,14 +79,6 @@ export const TASKS: readonly Task[] = [
 		how: 'Hello is plenty. The box to write in is at the foot of the room.',
 		room: 'chat',
 		path: '/chat'
-	},
-	{
-		id: 'icebreaker',
-		name: 'Answer the day’s icebreaker',
-		did: 'Answered an icebreaker',
-		how: 'There is one question a day. A line or two will do.',
-		room: 'icebreakers',
-		path: '/icebreakers'
 	},
 	{
 		id: 'vote',
@@ -115,15 +111,6 @@ export const TASKS: readonly Task[] = [
 		how: 'An emoji and a few words that show beside your name. It’s on the Settings page, and in the menu under your picture.',
 		room: null,
 		path: '/settings'
-	},
-	{
-		id: 'suggest',
-		name: 'Report a problem or suggest something',
-		did: 'Reported a problem or suggested something',
-		how: 'Something that doesn’t work, or something you’d like added. It goes in the site’s issues on Tangled, for whoever works on the site to pick up.',
-		room: 'forge',
-		path: '/forge',
-		search: '?new=idea'
 	}
 ];
 
@@ -132,15 +119,12 @@ export const taskById = (id: string): Task | undefined => TASKS.find((task) => t
 /**
  * What the rooms show `me` has done: the things on the list that leave
  * something behind in the group's rooms space. A status is kept in the
- * person's settings and a problem or a suggestion on the site's code on
- * Tangled, so those two are ticked off where they are seen
- * (src/routes/+layout.svelte, the Forge). A suggestion for the site on the
- * Rainshare board counts as well (the Rainshare room).
+ * person's settings, so it is ticked off where that is read
+ * (src/routes/+layout.svelte).
  */
 export function doneIn(db: Db, me: string): TaskId[] {
 	const out: TaskId[] = [];
 	if (db.messages.some((m) => m.by.id === me)) out.push('chat');
-	if (db.answers.some((a) => a.by.id === me)) out.push('icebreaker');
 	if (db.polls.some((p) => p.votes.some((v) => v.by === me))) out.push('vote');
 	if (db.scores.some((s) => s.by.id === me)) out.push('score');
 	if (db.drawings.some((d) => d.by.id === me) || db.notes.some((n) => n.by.id === me)) {

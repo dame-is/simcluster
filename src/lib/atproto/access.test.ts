@@ -116,9 +116,11 @@ describe('a room under construction', () => {
 	it('is shut to a member who is not an admin, with its own reason', () => {
 		signedIn(true, ['member', 'group-a']);
 		expect(isAdmin()).toBe(false);
-		expect(gate(room('photos'))).toEqual({ kind: 'building' });
-		expect(building(room('photos'))).toBe(true);
-		expect(locked(room('photos'))).toBe(true);
+		for (const id of ['redthat', 'photos']) {
+			expect(gate(room(id)), id).toEqual({ kind: 'building' });
+			expect(building(room(id)), id).toBe(true);
+			expect(locked(room(id)), id).toBe(true);
+		}
 		// The rooms that are finished are as they were.
 		expect(gate(room('rainshare')).kind).toBe('open');
 		expect(locked(room('rainshare'))).toBe(false);
@@ -127,9 +129,11 @@ describe('a room under construction', () => {
 	it('lets an admin in', () => {
 		signedIn(true, ['admin']);
 		expect(isAdmin()).toBe(true);
-		expect(gate(room('photos')).kind).toBe('open');
-		expect(building(room('photos'))).toBe(false);
-		expect(locked(room('photos'))).toBe(false);
+		for (const id of ['redthat', 'photos']) {
+			expect(gate(room(id)).kind, id).toBe('open');
+			expect(building(room(id)), id).toBe(false);
+			expect(locked(room(id)), id).toBe(false);
+		}
 	});
 
 	it('is shut to anyone else as any members’ room is, without saying it is being built', () => {
