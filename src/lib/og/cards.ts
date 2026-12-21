@@ -136,6 +136,9 @@ const GAME_CARDS: Card[] = (Object.keys(GAMES) as GameId[]).map((id) => {
 const SETTINGS_LINE =
 	'Who sees where you are, how the site looks, and which app Bluesky links open in. Kept in your browser, and in your own account once you sign in.';
 
+const SHORTCUTS_LINE =
+	'Keys for getting about the site without the pointer, and the way to change them, give them more keys, or turn them off.';
+
 /** What Notifications holds: the page says it in its own words once it knows who is looking. */
 const NOTIFICATIONS_LINE =
 	'Announcements for everyone, what happens in the rooms for members, and Bluesky notifications from the cluster for anyone who allows it.';
@@ -182,6 +185,21 @@ const PAGE_CARDS: Card[] = [
 		description: SETTINGS_LINE,
 		alt: `Settings on the ${SITE_NAME} site: who sees where you are, and how the site looks.`,
 		within: 'Yours',
+		room: null,
+		ink: 'text-primary',
+		on: 'bg-primary',
+		scene: 'settings',
+		open: true
+	},
+	{
+		path: '/settings/shortcuts',
+		image: 'settings-shortcuts',
+		name: 'Keyboard shortcuts',
+		line: SHORTCUTS_LINE,
+		title: titled('Keyboard shortcuts'),
+		description: SHORTCUTS_LINE,
+		alt: `Keyboard shortcuts on the ${SITE_NAME} site: the keys for each place and tool, and how to change them.`,
+		within: 'Settings',
 		room: null,
 		ink: 'text-primary',
 		on: 'bg-primary',

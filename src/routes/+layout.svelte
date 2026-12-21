@@ -14,6 +14,7 @@
 	import LinkPicker from '#lib/clients/LinkPicker.svelte';
 	import Peek from '#lib/directory/Peek.svelte';
 	import MinimapCorner from '#lib/floor/MinimapCorner.svelte';
+	import KeyHost from '#lib/keys/KeyHost.svelte';
 	import MiniPlayer from '#lib/listening/MiniPlayer.svelte';
 	import ModNote from '#lib/moderation/ModNote.svelte';
 	import ReportDialog from '#lib/moderation/ReportDialog.svelte';
@@ -227,6 +228,7 @@
 </svelte:head>
 
 <Header />
+<KeyHost />
 <main id="main" tabindex="-1">
 	{@render children()}
 </main>

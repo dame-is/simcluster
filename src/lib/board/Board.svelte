@@ -2,6 +2,7 @@
 	import { flushSync, onMount } from 'svelte';
 	import { NOTE_TEXT, store } from '#lib/data/store.svelte.ts';
 	import type { Ink, Note, NoteColor } from '#lib/data/types.ts';
+	import { keys } from '#lib/keys/keys.svelte.ts';
 	import { CELL } from '#lib/rooms.ts';
 	import { theme } from '#lib/theme.svelte.ts';
 	import DockTools from '#lib/ui/DockTools.svelte';
@@ -650,6 +651,9 @@
 			// Space held down moves the board, as in other drawing tools.
 			if (!(e.target instanceof HTMLButtonElement)) e.preventDefault();
 			space = true;
+		} else if (!keys.letters) {
+			// Single keys are turned off (Settings, Keyboard shortcuts): the tools are pressed instead.
+			return;
 		} else if (KEYS[key]) {
 			pick(KEYS[key]);
 		} else if (key === 's' || key === 'n') {
@@ -666,6 +670,9 @@
 	function keyup(e: KeyboardEvent) {
 		if (e.key === ' ') space = false;
 	}
+
+	// The board's own keys are its own while it is open: the site's shortcuts leave them alone (src/lib/keys).
+	$effect(() => keys.claim('whiteboard'));
 
 	onMount(() => {
 		const el = port!;
@@ -709,7 +716,7 @@
 				type="button"
 				aria-pressed={mode === m.id}
 				aria-label={m.name}
-				title="{m.name} ({m.key})"
+				title={keys.letters ? `${m.name} (${m.key})` : m.name}
 				onclick={(e) => pick(m.id, e)}
 			>
 				<Icon name={m.id} />
@@ -843,7 +850,7 @@
 			data-size="small"
 			type="button"
 			aria-label="Show everything on the board"
-			title="Show everything (0)"
+			title={keys.letters ? 'Show everything (0)' : 'Show everything'}
 			onclick={fit}
 		>
 			<Icon name="fit" />

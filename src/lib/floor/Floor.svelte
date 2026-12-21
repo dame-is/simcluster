@@ -59,6 +59,7 @@
 	import Pulls from './Pulls.svelte';
 	import RoomTile from './RoomTile.svelte';
 	import { seek } from './seek.svelte.ts';
+	import { keys } from '#lib/keys/keys.svelte.ts';
 
 	/**
 	 * Home: every room a rectangle on one grid, the site's mark in the square
@@ -783,6 +784,9 @@
 	function onescape(event: KeyboardEvent) {
 		if (event.key === 'Escape' && picked && !event.defaultPrevented) clear();
 	}
+
+	// The floor's keys are its own on Home: the site's shortcuts leave them alone (src/lib/keys).
+	$effect(() => keys.claim('home'));
 
 	/** The arrow keys, as the way each points across the floor: right and down are positive. */
 	const WAYS: Record<string, [number, number]> = {
