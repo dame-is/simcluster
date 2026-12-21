@@ -60,21 +60,24 @@ export const AHEAD = 60_000;
  */
 type Dated = { at: number; by: string | null; channel?: ChannelId };
 
+/** Leaves out what stands as a stub (src/lib/blocks): nothing from someone hidden counts as new. */
+const unveiled = <T extends { veil?: unknown }>(list: readonly T[]) => list.filter((x) => !x.veil);
+
 /** Everything a room holds that can be new, dated and with whose it is. */
 function itemsIn(room: RoomId, db: Db, asks: readonly AskLike[] | null, me: string): Dated[] {
 	switch (room) {
 		case 'chat':
-			return db.messages.map((m) => ({ at: m.at, by: m.by.id, channel: m.channel }));
+			return unveiled(db.messages).map((m) => ({ at: m.at, by: m.by.id, channel: m.channel }));
 		case 'forum':
-			return [...db.threads, ...db.replies].map((t) => ({ at: t.at, by: t.by.id }));
+			return unveiled([...db.threads, ...db.replies]).map((t) => ({ at: t.at, by: t.by.id }));
 		case 'polls':
-			return [...db.polls, ...db.comments].map((p) => ({ at: p.at, by: p.by.id }));
+			return unveiled([...db.polls, ...db.comments]).map((p) => ({ at: p.at, by: p.by.id }));
 		case 'lab':
 			return db.experiments.map((e) => ({ at: e.at, by: e.by.id }));
 		case 'arcade':
 			return db.scores.map((s) => ({ at: s.at, by: s.by.id }));
 		case 'icebreakers':
-			return [...db.answers, ...db.answerReplies].map((a) => ({ at: a.at, by: a.by.id }));
+			return [...db.answers, ...unveiled(db.answerReplies)].map((a) => ({ at: a.at, by: a.by.id }));
 		case 'whiteboard':
 			return [
 				...db.drawings.map((d) => ({ at: d.at, by: d.by.id })),

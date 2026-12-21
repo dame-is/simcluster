@@ -15,13 +15,35 @@ export type Author = { id: string; name: string };
 /** The member using this browser. */
 export type Me = Author;
 
+/**
+ * Why something stands in the rooms as a stub (src/lib/blocks): a block,
+ * either way, said the same both ways so a stub never tells who blocked
+ * whom; or a mute. Under a block, what was written is left out and the
+ * author's name with it. Under a mute it is kept, behind a Show button.
+ */
+export type Veil = 'block' | 'mute';
+
 /** A line of chat, in the channel of the room it was said in (src/lib/talk/channels.ts). */
-export type Message = { id: string; by: Author; text: string; at: number; channel: ChannelId };
+export type Message = {
+	id: string;
+	by: Author;
+	text: string;
+	at: number;
+	channel: ChannelId;
+	veil?: Veil;
+};
 
 /** A chat is the recent past: the newest lines kept in each channel, and the rooms let older ones go. */
 export const CHAT_LINES = 400;
 
-export type Thread = { id: string; title: string; body: string; by: Author; at: number };
+export type Thread = {
+	id: string;
+	title: string;
+	body: string;
+	by: Author;
+	at: number;
+	veil?: Veil;
+};
 
 /**
  * A reply in a forum thread. `parent` is the reply it answers (`repo/rkey`),
@@ -36,6 +58,7 @@ export type Reply = {
 	body: string;
 	by: Author;
 	at: number;
+	veil?: Veil;
 };
 
 export type Experiment = {
@@ -68,10 +91,21 @@ export type Answer = { id: string; prompt: string; text: string; by: Author; at:
  * that points at the answer, the way a comment points at its poll. The
  * replies to an answer are one list, oldest first: none answers another.
  */
-export type AnswerReply = { id: string; answer: string; body: string; by: Author; at: number };
+export type AnswerReply = {
+	id: string;
+	answer: string;
+	body: string;
+	by: Author;
+	at: number;
+	veil?: Veil;
+};
 
-/** A question a member added to the icebreakers' rotation. */
-export type Question = { id: string; text: string; by: Author; at: number };
+/**
+ * A question a member added to the icebreakers' rotation. `by` is left out
+ * when its author is hidden from the member looking (src/lib/blocks): the
+ * question keeps its turn, without their name.
+ */
+export type Question = { id: string; text: string; by?: Author; at: number };
 
 /** Who sees how a poll stands while it is open: the people who have voted, or everyone. */
 export type PollResults = 'voters' | 'everyone';
@@ -100,10 +134,18 @@ export type Poll = {
 	 * ranked poll.
 	 */
 	votes: { by: string; picks: number[]; at?: number }[];
+	veil?: Veil;
 };
 
 /** A comment on a poll. Kept as a reply (net.simcluster.reply) that points at the poll. */
-export type Comment = { id: string; poll: string; body: string; by: Author; at: number };
+export type Comment = {
+	id: string;
+	poll: string;
+	body: string;
+	by: Author;
+	at: number;
+	veil?: Veil;
+};
 
 /**
  * A colour on the whiteboard, as one of the palette's inks, so everyone sees

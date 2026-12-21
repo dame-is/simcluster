@@ -3,12 +3,14 @@
 	import { onMount, untrack } from 'svelte';
 	import { onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
+	import { countVisits } from '#lib/analytics.ts';
 	import favicon from '#lib/assets/favicon.svg';
 	import { access, gate } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { wantFaces } from '#lib/atproto/faces.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { moderation } from '#lib/atproto/moderation.svelte.ts';
+	import { hidden } from '#lib/blocks/hidden.svelte.ts';
 	import { declaration } from '#lib/clients/declaration.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import LinkPicker from '#lib/clients/LinkPicker.svelte';
@@ -53,6 +55,9 @@
 		dismissSplash();
 	});
 
+	// Count this page and the ones after it, where the site was built on Vercel (src/lib/analytics.ts).
+	onMount(countVisits);
+
 	// A tap that puts away whatever is open over the page goes no further than that.
 	onMount(dismissOnly);
 
@@ -95,10 +100,28 @@
 
 	// A member gets the rooms; for anyone else they stay shut. Before each time
 	// the rooms say where this tab is, they check that the member still lets them.
+	// Whoever is hidden from the member, by a block either way or a mute, shows
+	// as a stub where they wrote, and not at all among who is around (src/lib/blocks).
 	$effect(() => {
 		const session = account.session;
 		const member = group.isMember;
-		untrack(() => void store.connect(session, member, { mayShow: () => settings.mayShow() }));
+		untrack(
+			() =>
+				void store.connect(session, member, {
+					mayShow: () => settings.mayShow(),
+					sight: (did) => hidden.sight(did)
+				})
+		);
+	});
+
+	// For a member, the blocks either way between them and everyone who has
+	// written in the rooms are read, and whom they mute, if they want people
+	// they mute hidden and have let the site see that (src/lib/blocks).
+	$effect(() => {
+		const session = group.isMember ? account.session : null;
+		const writers = store.shared?.writers ?? [];
+		const mutes = settings.mutes === 'hide' && account.readingMutes !== 'no';
+		untrack(() => hidden.keep(session, writers, mutes));
 	});
 
 	// The Rainshare board, opened in its room, is shut again on signing out.

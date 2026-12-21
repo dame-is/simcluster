@@ -109,10 +109,13 @@ export function suggestPlaces(
 		add(linkable(sub.path, roomById(sub.parent)?.name ?? 'Room'), sub.name, 1);
 	}
 	for (const game of Object.values(GAMES)) add(linkable(game.path, 'Game'), game.name, 2);
+	// A thread or poll that stands as a stub (src/lib/blocks) isn't offered: its name isn't to be shown.
 	for (const thread of known.threads) {
+		if (thread.veil) continue;
 		add(linkable(threadHref(thread.id), 'Thread'), thread.title, 2, last.get(thread.id));
 	}
 	for (const poll of known.polls) {
+		if (poll.veil) continue;
 		add(linkable(pollHref(poll.id), 'Poll'), poll.question, 2, poll.at);
 	}
 

@@ -65,7 +65,8 @@ export const linesIn = (messages: readonly Message[], channel: ChannelId): Messa
 
 /**
  * How many lines in a channel someone has not seen: written by someone else
- * after `seen`, the time of the last line they saw there.
+ * after `seen`, the time of the last line they saw there. A stub where
+ * someone hidden wrote (src/lib/blocks) isn't counted.
  */
 export function unseenIn(
 	messages: readonly Message[],
@@ -75,7 +76,7 @@ export function unseenIn(
 ): number {
 	let count = 0;
 	for (const line of messages) {
-		if (line.channel === channel && line.at > seen && line.by.id !== me) count++;
+		if (line.channel === channel && line.at > seen && line.by.id !== me && !line.veil) count++;
 	}
 	return count;
 }

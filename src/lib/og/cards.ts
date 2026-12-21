@@ -261,6 +261,26 @@ const CROSSINGS_CARD: Card = {
 	open: OPEN_ROOMS.has('map')
 };
 
+/** Hosts, the Directory's list of servers (src/routes/directory/hosts), drawn on the Directory's own scene. */
+const HOSTS_LINE =
+	'The servers the Directory’s accounts are on, off Bluesky’s own, and which of them take new accounts, asked of each one as the page opens.';
+
+const HOSTS_CARD: Card = {
+	path: '/directory/hosts',
+	image: 'directory-hosts',
+	name: 'Hosts',
+	line: HOSTS_LINE,
+	title: titled('Hosts'),
+	description: HOSTS_LINE,
+	alt: `Hosts, a list in the Directory room on the ${SITE_NAME} site. ${HOSTS_LINE}`,
+	within: 'Directory',
+	room: 'directory',
+	ink: 'room-directory',
+	on: 'on-room-directory',
+	scene: 'directory',
+	open: OPEN_ROOMS.has('directory')
+};
+
 /** Every page with a card that does not depend on who it is about, Home first. */
 export const CARDS: Card[] = [
 	HOME_CARD,
@@ -268,6 +288,7 @@ export const CARDS: Card[] = [
 	...SUB_CARDS,
 	...GAME_CARDS,
 	CROSSINGS_CARD,
+	HOSTS_CARD,
 	...PAGE_CARDS
 ];
 

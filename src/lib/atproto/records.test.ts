@@ -931,7 +931,7 @@ describe('icebreaker questions from members', () => {
 
 	it('reads a member’s question as one line', () => {
 		const db = toDb([question], names, NOW);
-		expect(db.questions.map((q) => [q.id, q.text, q.by.name])).toEqual([
+		expect(db.questions.map((q) => [q.id, q.text, q.by?.name])).toEqual([
 			[questionId, 'What did you learn this week?', 'Bo']
 		]);
 	});

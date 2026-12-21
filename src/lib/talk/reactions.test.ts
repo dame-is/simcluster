@@ -75,6 +75,13 @@ describe('whoReacted', () => {
 		expect(whoReacted(['a', 'b', 'c', 'd', 'e'], null, nameOf)).toBe('Ada, Bo, Cy and 2 others');
 		expect(whoReacted(['a', 'me', 'b', 'c'], 'me', nameOf)).toBe('Ada, Bo, one other and you');
 	});
+
+	it('counts someone hidden from the member without naming them', () => {
+		const hiding = (did: string) => (did === 'b' ? null : names[did]);
+		expect(whoReacted(['a', 'b'], 'me', hiding)).toBe('Ada and one other');
+		expect(whoReacted(['b'], 'me', hiding)).toBe('one other');
+		expect(whoReacted(['b', 'me'], 'me', hiding)).toBe('one other and you');
+	});
 });
 
 describe('the picker’s emoji', () => {

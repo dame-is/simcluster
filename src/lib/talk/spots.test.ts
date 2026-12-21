@@ -202,6 +202,22 @@ describe('labelOf', () => {
 		expect(label('/directory/ada.example.com').what).toBe('@ada.example.com');
 	});
 
+	it('names what stands as a stub only as hidden, with nothing of what it says', () => {
+		const veiled: Known = {
+			...known,
+			messages: [{ ...line, text: '', by: { ...ada, name: '' }, veil: 'block' }],
+			threads: [{ ...thread, veil: 'mute' }],
+			replies: [{ ...reply, veil: 'block' }],
+			polls: [{ ...poll, veil: 'mute' }]
+		};
+		expect(label(lineHref(line.id), veiled)).toMatchObject({ what: 'A hidden line', gone: false });
+		expect(label(threadHref(thread.id), veiled).what).toBe('A hidden thread');
+		expect(label(replyHref(thread.id, reply.id), veiled).what).toBe(
+			'A hidden reply in a hidden thread'
+		);
+		expect(label(pollHref(poll.id), veiled).what).toBe('A hidden poll');
+	});
+
 	it('names a room’s channel, and a line in one, by whose chat it is', () => {
 		const inForum: Message = { ...line, id: 'did:plc:ada/3lforum', channel: 'forum' };
 		const withForum = { ...known, messages: [line, inForum] };

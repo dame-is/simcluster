@@ -4,6 +4,8 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { COLLECTIONS } from '#lib/atproto/config.ts';
+	import { hidden } from '#lib/blocks/hidden.svelte.ts';
+	import Veiled from '#lib/blocks/Veiled.svelte';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { dateOf, dayOf, promptById, rotation, type Turn } from '#lib/data/prompts.ts';
 	import { ANSWER_REPLY, QUESTION_TEXT, QUESTIONS_WAITING, store } from '#lib/data/store.svelte.ts';
@@ -361,27 +363,34 @@
 							>
 								{#each replies as reply (reply.id)}
 									{const whose = $derived(`the reply from ${reply.by.name}`)}
-									<li class="reply" in:fresh>
-										<div class="by">
-											<Disc author={reply.by} size={22} peek /><Byline
-												by={reply.by}
-												at={reply.at}
-											/>
-											<span class="tools">
-												{#if store.me && !store.sending(reply.id)}
-													<ReactButton on="reply" id={reply.id} what={whose} />
-												{/if}
-												<ModMenu
-													collection={COLLECTIONS.reply}
-													id={reply.id}
+									{const veil = $derived(hidden.veilOf(reply))}
+									{#if veil}
+										<li class="reply" data-veiled in:fresh>
+											<Veiled {veil} what="reply" ids={[reply.id]} />
+										</li>
+									{:else}
+										<li class="reply" in:fresh>
+											<div class="by">
+												<Disc author={reply.by} size={22} peek /><Byline
 													by={reply.by}
-													what="this reply"
+													at={reply.at}
 												/>
-											</span>
-										</div>
-										<RichText text={reply.body} />
-										<Reactions on="reply" id={reply.id} what={whose} add={false} />
-									</li>
+												<span class="tools">
+													{#if store.me && !store.sending(reply.id)}
+														<ReactButton on="reply" id={reply.id} what={whose} />
+													{/if}
+													<ModMenu
+														collection={COLLECTIONS.reply}
+														id={reply.id}
+														by={reply.by}
+														what="this reply"
+													/>
+												</span>
+											</div>
+											<RichText text={reply.body} />
+											<Reactions on="reply" id={reply.id} what={whose} add={false} />
+										</li>
+									{/if}
 								{/each}
 							</ol>
 

@@ -57,6 +57,7 @@ import {
 	merge,
 	PREF_KEYS,
 	prefsOf,
+	type Mutes,
 	type Presence,
 	type Prefs
 } from './prefs.ts';
@@ -116,6 +117,12 @@ class Settings {
 	status = $state.raw<Status | null>(null);
 	/** Whether `presence` is known for the account signed in: false while it is still being found out. */
 	known = $state(true);
+	/**
+	 * Whether people this person mutes on Bluesky are hidden from them in the
+	 * rooms (src/lib/blocks). Hidden until they choose otherwise. Kept only in
+	 * their account, since only members use it.
+	 */
+	mutes = $state<Mutes>('hide');
 	/** Where the choices are kept, and how that is going. */
 	sync = $state<Sync>('local');
 
@@ -210,6 +217,7 @@ class Settings {
 		looked.use(session?.did ?? null);
 		tour.use(session?.did ?? null);
 		watching.use(session?.did ?? null);
+		this.mutes = 'hide';
 		if (!session) {
 			this.presence = 'shown';
 			this.presenceUntil = null;
@@ -347,6 +355,7 @@ class Settings {
 		if (prefs.roomsLooked) looked.take(prefs.roomsLooked);
 		if (prefs.tour) tour.take(prefs.tour);
 		if (prefs.roomNews) watching.take(prefs.roomNews);
+		if (prefs.mutes) this.mutes = prefs.mutes;
 		if (prefs.presence || prefs.presenceUntil !== undefined) {
 			if (prefs.presence) this.presence = prefs.presence;
 			if (prefs.presenceUntil !== undefined) {

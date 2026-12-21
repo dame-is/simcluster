@@ -79,6 +79,17 @@ describe('newsOf', () => {
 		expect(news(db)).toEqual({ chat: 1 });
 	});
 
+	it('counts nothing that stands as a stub, from someone hidden from the member', () => {
+		const db = empty();
+		const hidden = { id: 'did:plc:bo', name: '' };
+		db.messages = [
+			{ id: 'a/1', by: ADA, text: 'hi', at: NOW - H / 2, channel: 'chat' },
+			{ id: 'b/1', by: hidden, text: '', at: NOW - H / 2, channel: 'chat', veil: 'block' }
+		];
+		db.threads = [{ id: 'b/2', title: '', body: '', by: hidden, at: NOW - H / 2, veil: 'block' }];
+		expect(news(db)).toEqual({ chat: 1 });
+	});
+
 	it('leaves out a room with nothing new', () => {
 		const db = empty();
 		db.messages = [{ id: 'a/1', by: ADA, text: 'old', at: NOW - 2 * H, channel: 'chat' }];

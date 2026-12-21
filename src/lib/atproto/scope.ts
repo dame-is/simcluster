@@ -6,7 +6,7 @@
  * repost from the Feed? Follow and block? May it publish the person's Aturi
  * declaration? May it post an announcement, and read their Bluesky
  * notifications? May it opt them out of Crossings, and back in? May it file
- * an issue on the site's repository on Tangled?
+ * an issue on the site's repository on Tangled? May it see whom they mute?
  * Pure, so it can be tested.
  */
 
@@ -18,6 +18,7 @@ import {
 	BSKY_METHODS,
 	DECLARATION,
 	GRAPH,
+	MUTE_METHODS,
 	NOTIFY_METHOD,
 	OPTOUT,
 	TANGLED_ATTESTATION,
@@ -111,6 +112,10 @@ export const grantsAnnouncing = (granted: string | null | undefined) =>
 /** Whether a sign-in may read the person's Bluesky notifications, from Bluesky's AppView. */
 export const grantsNotifying = (granted: string | null | undefined) =>
 	grantsRpc(granted, NOTIFY_METHOD, APPVIEW_AUDIENCE);
+
+/** Whether a sign-in may read whom the person mutes, and which lists (src/lib/blocks). */
+export const grantsReadingMutes = (granted: string | null | undefined) =>
+	Object.values(MUTE_METHODS).every((nsid) => grantsRpc(granted, nsid, APPVIEW_AUDIENCE));
 
 /** Whether a sign-in may opt the person out of Crossings and back in: make the record, and delete it. */
 export const grantsOptingOut = (granted: string | null | undefined) =>
