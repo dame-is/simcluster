@@ -55,6 +55,7 @@
 		looking = false,
 		inner = [],
 		news = 0,
+		arriving = new Set(),
 		toured = null,
 		onpick,
 		onenter
@@ -70,6 +71,8 @@
 		looking?: boolean;
 		inner?: Subroom[];
 		news?: number;
+		/** Those flying in, whose discs wait out of sight till they land (Roamers.svelte). */
+		arriving?: ReadonlySet<string>;
 		/** Where the room stands on the tour, while it is out: gone into, next, or neither (null). */
 		toured?: 'seen' | 'next' | null;
 		onpick: () => void;
@@ -189,7 +192,13 @@
 	{#if !shut}
 		<div class="who" aria-hidden="true">
 			{#each shown as person (person.key)}
-				<Disc {person} size={26} />
+				<span
+					class="seat"
+					data-seat={person.key}
+					data-arriving={arriving.has(person.key) || undefined}
+				>
+					<Disc {person} size={26} />
+				</span>
 			{/each}
 			{#if shown.length < people.length}
 				<span class="more">+<Roll value={people.length - shown.length} /></span>
@@ -427,6 +436,15 @@
 		align-items: center;
 		gap: 4px;
 		pointer-events: none;
+	}
+
+	/* Each disc, by who it is, for one flying in to find; out of sight till it lands. */
+	.seat {
+		display: contents;
+	}
+
+	.seat[data-arriving] {
+		visibility: hidden;
 	}
 
 	.more {

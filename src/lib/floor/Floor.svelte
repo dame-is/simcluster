@@ -57,6 +57,7 @@
 	import Inspector from './Inspector.svelte';
 	import { press, WANDER } from './press.ts';
 	import Pulls from './Pulls.svelte';
+	import Roamers from './Roamers.svelte';
 	import RoomTile from './RoomTile.svelte';
 	import { seek } from './seek.svelte.ts';
 	import { keys } from '#lib/keys/keys.svelte.ts';
@@ -102,6 +103,12 @@
 	 *
 	 * While a member has the tour out, the rooms they have gone into are
 	 * ticked, and the one it suggests next is tagged (src/lib/tour/).
+	 *
+	 * In the gaps between the rooms and round the floor's edge, small plain
+	 * circles walk: one for each of the cluster's accounts active on Bluesky
+	 * in the last half hour, the cluster out on the network. When someone
+	 * comes to the site, the nearest flies to where their disc goes and turns
+	 * into them (Roamers.svelte).
 	 *
 	 * On a phone the floor is under the site's dock, and the card is a sheet
 	 * that comes up over its foot when there is something to say: a room or a
@@ -182,6 +189,8 @@
 	const minK = $derived(Math.min(fit.k * MIN_ZOOM, MAX_ZOOM));
 
 	const people = $derived(presence.people);
+	/** Who is flying in just now, as a circle turning into them: their own discs wait out of sight till it lands. */
+	let arriving = $state<ReadonlySet<string>>(new Set());
 	const hall = $derived(people.filter((p) => p.place === 'floor'));
 	const spots = $derived(hallSpots(FLOOR.halls, hall.length));
 
@@ -883,6 +892,8 @@
 			}}
 			{onfocusin}
 		>
+			<Roamers {people} known={presence.known} quiet={entering !== null} bind:arriving />
+
 			<Centre cells={FLOOR.centre} facing={lit === 'centre'} />
 
 			{#each ROOMS as room (room.id)}
@@ -899,6 +910,7 @@
 						looking={!presence.known}
 						inner={subroomsOf(room.id)}
 						news={counts[room.id] ?? 0}
+						{arriving}
 						toured={guide.on
 							? guide.nextRoom === room.id
 								? 'next'
@@ -917,6 +929,8 @@
 					class="walker"
 					type="button"
 					data-picked={pickedPerson?.key === person.key || undefined}
+					data-seat={person.key}
+					data-arriving={arriving.has(person.key) || undefined}
 					style:left="{spots[i]?.x ?? 0}px"
 					style:top="{spots[i]?.y ?? 0}px"
 					aria-pressed={pickedPerson?.key === person.key}
@@ -1097,6 +1111,7 @@
 	/* Going in: the other rooms, the mark and the halls step back as the one room grows. */
 	.floor[data-entering] .slot:not([data-entering]) :global(.tile),
 	.floor[data-entering] :global(.centre),
+	.floor[data-entering] :global(.roam),
 	.floor[data-entering] .walker {
 		opacity: 0;
 	}
@@ -1129,6 +1144,11 @@
 
 	.walker[data-picked] {
 		transform: scale(1.12);
+	}
+
+	/* Someone coming in: here once the circle flying in has turned into them. */
+	.walker[data-arriving] {
+		visibility: hidden;
 	}
 
 	.walker[data-picked] :global(.disc) {
