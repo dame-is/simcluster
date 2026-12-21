@@ -15,6 +15,7 @@
 	import ReactButton from '#lib/talk/ReactButton.svelte';
 	import Reactions from '#lib/talk/Reactions.svelte';
 	import RichText from '#lib/talk/RichText.svelte';
+	import { replyHref } from '#lib/talk/spots.ts';
 	import ReplyTree from './ReplyTree.svelte';
 	import { anchorOf, type TreeNode } from './tree.ts';
 	import { forumUi } from './ui.svelte.ts';
@@ -101,8 +102,10 @@
 			data-target={target === node.id || undefined}
 			{@attach reveal(node.id)}
 		>
+			<!-- A link to the reply lands on its card, not on the replies under it. -->
 			<article
 				class="card post"
+				data-land
 				data-folded={folded || undefined}
 				data-gone={!reply || undefined}
 				data-pinned={pin ? true : undefined}
@@ -175,6 +178,7 @@
 								id={node.id}
 								by={reply.by}
 								what="this reply"
+								link={replyHref(thread, node.id)}
 								pinnable={depth === 0}
 							/>
 						</div>

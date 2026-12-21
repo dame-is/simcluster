@@ -323,6 +323,14 @@ The picker's emoji are written out in `src/lib/talk/emoji.ts`, with the words ea
 
 Away from the chat a tab reads the rooms every 20 seconds, and not at all while it is hidden, so a call can take up to 20 seconds to arrive, or arrive when the tab is shown again. A handle that isn't on the group's member list is left as plain text in the line, as a mention would be. The @@ list says where each member is on the site, from presence; members who hide where they are are listed without a place, and are called all the same.
 
+### Links to places
+
+A link to another part of the site is stored as nothing more than its address, written out whole in the line's or the reply's text, as any other link is. There is no new field or record for it, so the sign-in did not change, and another app reading the record sees an ordinary link that opens the page. The site works out what an address names when it draws the text (`spotOf` in `src/lib/talk/spots.ts`), and only for addresses on the origin the page is open on or on `__SITE_ORIGIN__`.
+
+A chat line's address is `/chat#line-…` and a reply's is `/forum?thread=…#reply-…`, where `…` is the record's author DID and record key with `:` written as `_` and `/` as `~`. A thread's is `/forum?thread=did:plc:…/rkey` and a poll's `/polls?poll=…`. The name on the tile comes from the records the browser already holds: who wrote the line and up to its first 80 characters, the thread's title, the poll's question. While the rooms are first being read, something not read yet is named only by kind ("A line", "A thread"). Once they have been read through, what they still do not hold is drawn as an empty tile, with a dashed edge and no tint, the way the Feed draws a deleted quoted post. A chat line older than the oldest of the 400 the chat keeps (`CHAT_LINES` in `src/lib/data/types.ts`) says "Line too old to show"; its record key is a TID, which carries when it was written, so this is told apart from a deleted line only while the chat is full. Anything else says it is not found ("Thread not found", "Reply not found in …"), which covers deleted, hidden by the group, and addresses that never named anything. A gone tile is still a link: to a line it opens the chat with nothing lit, and to a thread it opens the forum's "That thread is not here".
+
+The # list (`src/lib/talk/places.ts`) offers rooms, the rooms inside Landmarks, games, threads and polls, matched on the start of a name, the start of a word in it, or, from three letters, anywhere in it. With nothing typed after the # it lists the three newest threads or polls, a thread counting from its last reply, then the rooms. The # opens it only at the start of the text or after a space or an opening bracket, so `issue#4` and `C#` leave it shut. In the chat Enter sends, so while the list is open Enter picks from it instead; Escape puts it away.
+
 ### The whiteboard
 
 The board is 6,000 units across and 4,000 down, and everything on it is one of two records.
@@ -356,6 +364,8 @@ A ranked poll is counted like this (`runoff` in `src/lib/data/polls.ts`, with te
 3. Otherwise the answer with the fewest goes out, and the count runs again. Answers with no votes all go out together.
 4. When answers tie for fewest, the one with fewer in the latest earlier round where they differed goes out. If they tied in every round, a draw decides. The draw is seeded from the poll's id, so every member's app draws the same answer.
 5. If the last two answers tie, the poll is a tie, and both are shown as level.
+
+The group can pin a poll to the top of the polls from its "…" menu, as it pins a thread to the top of the forum ([Pinning](#pinning)).
 
 The card shows the last round's shares and says which round each other answer went out in. On the poll's own page, "How it was counted" lists every round. There are other ways to count ranked votes (Borda counts, Condorcet methods), and they can pick a different winner from the same ballots. Instant runoff is what "ranked-choice voting" usually means in public elections that use a ranked ballot to pick one winner.
 
@@ -425,7 +435,7 @@ Pressing Hide while not signed in as the group says so in the menu first. "Sign 
 
 #### Pinning
 
-Whoever may hide things in the rooms may pin them too: a line in the chat, a forum thread, or a reply to a thread. A reply to a reply can't be pinned, since it stays under what it answers. The "…" menu has Pin…, which asks how long for: an hour, a day, a week, until it is unpinned, or until a date and time. On something already pinned the menu has Unpin and Change how long instead.
+Whoever may hide things in the rooms may pin them too: a line in the chat, a forum thread, a reply to a thread, or a poll. A reply to a reply can't be pinned, since it stays under what it answers. The "…" menu has Pin…, which asks how long for: an hour, a day, a week, until it is unpinned, or until a date and time. On something already pinned the menu has Unpin and Change how long instead.
 
 A pin is a label like Hide's, written as the group into its own repo in the rooms space, with `val: "pin"`. A pin for a set time carries the label's `exp`. Every member's browser stops showing it once that time has passed, within 30 seconds, since that is how often the site's clock ticks. The label record stays in the group's repo after it lapses; nothing deletes it. Unpin deletes every pin label on the record, and its Undo pins it again until the same time. Changing how long writes a new label, then deletes the old ones. If two labels pin one record (two admins pinned it at once, say), they count as one pin that lasts as long as the longer of them. `src/lib/talk/pins.ts` reads them, and has tests.
 
@@ -434,6 +444,7 @@ Where pins show:
 - **The chat.** A strip over the log holds the latest pinned line, with the rest behind "2 pinned" (or however many). Pressing a pinned line in the strip scrolls the log to it and lights it for a moment. Pinned lines in the log have a bar down their left side. A pinned line older than the 400 the log keeps is still in the strip, read from the rooms, but has nowhere to go to. Whoever may pin, once signed in as the group, also gets Unpin (×) in the strip.
 - **The forum's list.** Pinned threads come first, latest pinned first, then the rest by latest activity, each pinned one with "Pinned" or "Pinned until …" over its title. "Other threads", beside an open thread, keeps the same order and marks them with a pin.
 - **A thread's replies.** Pinned replies come first, with the replies under them, and say so over who wrote them.
+- **The polls.** Pinned polls come first, latest pinned first, then the rest newest first, each pinned one edged in the room's colour with "Pinned" or "Pinned until …" over its question. "Still open" leaves out a pinned poll once it has closed, as it does any other, so a pinned poll that has ended stays at the top of "All" until it is unpinned or its pin runs out. A poll's own page says it is pinned over the question, and "Other polls" beside it keeps the same order and marks the pinned ones with a pin. A comment on a poll can't be pinned.
 - **The back room.** Everything pinned, when, and until when, with Unpin.
 
 Pinning asked for no new permission. The group sign-in already asks for label records in the rooms space (`MODERATE_SCOPES`), and a pin is one. What I don't know yet:
@@ -467,7 +478,7 @@ Labels on a whole account go in the members space, which the rooms don't read, s
 
 #### What was and wasn't tried
 
-None of this has been tried with real accounts or against canopy.site. It has unit tests (`moderation.test.ts` for powers, the queue, history and what a record says; `records.test.ts` for reading and writing labels) and was looked at in Chromium with the account, the group's answers, the rooms and the queue stood in for: the menu in the chat and the forum as an admin and as a moderator, the report form, and the back room signed in as the group and not, in a desktop window and a phone-sized one, and as a plain member. Not yet seen:
+None of this has been tried with real accounts or against canopy.site. It has unit tests (`moderation.test.ts` for powers, the queue, history and what a record says; `records.test.ts` for reading and writing labels) and was looked at in Chromium with the account, the group's answers, the rooms and the queue stood in for: the menu in the chat and the forum as an admin and as a moderator, the report form, and the back room signed in as the group and not, in a desktop window and a phone-sized one, and as a plain member. Pinned polls were looked at the same way: the list's order and marks, a poll's own page and "Other polls", and the menu as an admin and as a plain member, in a desktop window and a phone-sized one. The menu's Pin was not pressed through to a write. Not yet seen:
 
 - whether canopy.site grants `MODERATE_SCOPES` as written, or only some of them;
 - whether the queue methods work sent straight to the group's own server (canopy.site, which holds the group's account) with the group session and no `atproto-proxy` header;
@@ -618,26 +629,51 @@ Signed in, also in a personal space in the person's own account, `at:space/<thei
 | `palette`           | the id of one of the six palettes                                                                       |
 | `blueskyClient`     | the id of the app Bluesky links open in, from Aturi's catalog, or `ask`                                 |
 | `notificationsSeen` | how far the notifications have been read ([docs/notifications.md](notifications.md#what-has-been-read)) |
+| `roomsLooked`       | when each room was last looked at, and when keeping track began ([below](#what-is-new-in-each-room))    |
 | `updatedAt`         | when it was last written                                                                                |
 
 Every field but `updatedAt` is optional, and a field left out means the person hasn't chosen. Without `blueskyClient`, links follow their Aturi declaration or ask ([above](#where-bluesky-links-open)). The lexicons are `lexicons/net/simcluster/settings.json` (the space type) and `preferences.json` (the record).
 
 A personal space can be read by its owner and by the apps they let in, and by no one else ([Spaces data](https://atproto.com/guides/spaces-data)). Their host keeps it like the rest of their data and can read it: it is private, not encrypted. Every request goes to the person's own server with their session (`src/lib/atproto/settings-space.ts`), so the site never needs a space credential for it.
 
-Nothing is written for someone who doesn't change anything, with one exception: opening the notifications saves how far they have been read. The space is made the first time something is saved. The other save nobody pressed for is described below: choices made in this browser before signing in.
+Nothing is written for someone who doesn't change anything, with two exceptions: opening the notifications saves how far they have been read, and looking in a room saves when (see [What is new in each room](#what-is-new-in-each-room)). The space is made the first time something is saved, so for most members it will be made the first time they look in a room. The other save nobody pressed for is described below: choices made in this browser before signing in.
 
 ### Keeping devices in step
 
 `src/lib/settings/settings.svelte.ts` does this, and `src/lib/settings/prefs.ts` reads and builds the record (no requests, with tests).
 
 - **Reading.** When someone signs in or opens the site signed in, when they come back to the tab more than 15 seconds after the last read, and before each presence write if the last read is more than 30 seconds old. What the account holds wins over what the browser had.
-- **The first read of a visit** adds to the account what was chosen in this browser and never in the account: a theme other than the system's, a palette, an app or "Ask each time", or Hidden (with its time, if it has one and it hasn't run out), and how far the notifications were read here when that is further than the account has. So signing in never undoes a choice. For presence it only goes that way: Hidden chosen while the account couldn't be reached stays Hidden.
+- **The first read of a visit** adds to the account what was chosen in this browser and never in the account: a theme other than the system's, a palette, an app or "Ask each time", or Hidden (with its time, if it has one and it hasn't run out), how far the notifications were read here when that is further than the account has, and any room looked at here later than the account says. So signing in never undoes a choice. For presence it only goes that way: Hidden chosen while the account couldn't be reached stays Hidden.
 - **A time to be hidden until** is taken away the same way when someone chooses Always or shows themselves again: a save sends `presenceUntil: null`, and another device that reads a record without it drops its own.
 - **A status** is only ever taken from the account, never added to it from the browser, since it isn't kept in the browser. Clearing it saves `status: null`, and another device that reads a record without it clears its own.
 - **The app for Bluesky links** is the other setting that can be removed rather than changed ("Follow my declaration here"). A save sends it as `null`, which drops the field, and another tab or device drops its own pick at its next read. A device that hasn't read since, opening a new visit, adds its pick back on that first read, as above.
 - **Saving.** A change holds on the page at once and goes to the account 600 milliseconds later, so a run of presses is one write. Each save reads the record first and changes only the fields changed here. Fields it doesn't know are kept, so an older tab won't drop a setting a later version adds.
-- **Two devices saving at the same moment** (one's write landing between the other's read and write) can undo the other's change, even to a different setting; the later write wins. The save doesn't use `swapRecord`. The worst case is a setting flipping back where the person can see it, which seemed better than a save that can fail. `notificationsSeen` is the exception: a save keeps whichever time is later, the record's or this browser's, so it never moves back.
+- **Two devices saving at the same moment** (one's write landing between the other's read and write) can undo the other's change, even to a different setting; the later write wins. The save doesn't use `swapRecord`. The worst case is a setting flipping back where the person can see it, which seemed better than a save that can fail. `notificationsSeen` and `roomsLooked` are the exceptions: a save keeps whichever time is later, the record's or this browser's (for `roomsLooked`, room by room), so neither moves back.
 - **When it can't.** If the sign-in predates the permission, the page says so and offers to sign in again. If their host answers that it doesn't keep spaces, the page says that. Either way the choices stay in this browser. If a read or save fails for another reason, it is tried again every 30 seconds while the page is open, and nothing chosen meanwhile is lost.
+
+### What is new in each room
+
+Home marks each room with how many things others have added since the member last looked in it, and so do the map of the rooms and the room's card (`src/lib/news/`). When each room was last looked at is kept in the browser (`simcluster:rooms-looked:<DID>` in `localStorage`), and also in the settings record as `roomsLooked`, so a phone and a laptop agree:
+
+```json
+"roomsLooked": {
+  "since": "2026-12-01T09:12:00.000Z",
+  "rooms": [
+    { "room": "chat", "at": "2026-12-21T07:40:12.000Z" },
+    { "room": "forum", "at": "2026-12-20T22:03:55.000Z" }
+  ]
+}
+```
+
+`since` is when the site began keeping track for the person, the earliest of any of their devices. A room with no look of its own counts from then. Only the rooms that can have something new are kept: the chat, the forum, Polls, the Lab, the Arcade, Icebreakers, the whiteboard and Rainshare.
+
+- **When it is written.** Not every time a room is marked, which happens whenever something comes in and as the clock ticks. What has changed is sent when the member leaves a room, when the tab is put away (straight off, since the tab may be closing), and every three minutes or so while a room stays open. Each send is a settings save like any other: read, then write.
+- **When another device sees it.** At that device's next read of the settings: when its tab is looked at again more than 15 seconds after the last read, or before it next says where the person is, if its last read is more than 30 seconds old. So a room read on the phone can still show as new on the laptop for a few seconds after the laptop is picked up.
+- **Nothing is lost if a write doesn't happen.** A tab closed before its last looks were sent, or a save that failed, leaves them in that browser, and the first read of the next visit there sends any room looked at later than the account says.
+- **It only moves forward.** Of two looks at a room, from wherever, the later is kept, and a save keeps the record's look where it is later than this browser's. A room this copy of the site doesn't know (one a later version adds) is kept as it is.
+- **A clock set wrong.** A look dated more than a minute ahead of the reading device's clock is left out when the record is read, and dropped the next time a device with a right clock writes its looks, so a device whose clock says next year can't keep a room quiet on every device until then. That device can still keep writing such dates, and the others keep dropping them.
+
+The lexicon is `#roomsLooked` and `#roomLook` in `lexicons/net/simcluster/preferences.json`. Tests are in `src/lib/news/news.test.ts`, `src/lib/settings/prefs.test.ts` and `src/lib/settings/settings.test.ts`.
 
 ## Posting to Bluesky
 

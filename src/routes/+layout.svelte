@@ -9,6 +9,7 @@
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { moderation } from '#lib/atproto/moderation.svelte.ts';
 	import { declaration } from '#lib/clients/declaration.svelte.ts';
+	import { clock } from '#lib/data/clock.svelte.ts';
 	import LinkPicker from '#lib/clients/LinkPicker.svelte';
 	import Peek from '#lib/directory/Peek.svelte';
 	import MinimapCorner from '#lib/floor/MinimapCorner.svelte';
@@ -18,6 +19,8 @@
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { rainshare } from '#lib/rainshare/rainshare.svelte.ts';
+	import { looked } from '#lib/news/looked.svelte.ts';
+	import { lookedUpTo } from '#lib/news/news.ts';
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
 	import { roomForPath } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
@@ -26,6 +29,7 @@
 	import Arrival from '#lib/ui/Arrival.svelte';
 	import Header from '#lib/ui/Header.svelte';
 	import { dismissSplash } from '#lib/ui/splash.ts';
+	import { trail } from '#lib/ui/trail.svelte.ts';
 	import { travel } from '#lib/ui/travel.ts';
 	import type { LayoutProps } from './$types';
 
@@ -42,6 +46,9 @@
 
 	// Going from one page to another is shown as a move, where the browser can draw one.
 	onNavigate(travel);
+
+	// Where this tab has been, so that one press goes back to the last place (src/lib/ui/trail.svelte.ts).
+	trail.follow();
 
 	// Wherever this tab goes, say so: that is what presence is.
 	$effect(() => {
@@ -116,6 +123,32 @@
 		untrack(() => {
 			if (shown !== null) shared?.show(shown);
 		});
+	});
+
+	// The room this tab is in is being looked at while the tab is: what is in it
+	// now, and whatever comes into it while it is open, is no longer new. It is
+	// marked again as the clock ticks (src/lib/news/looked.svelte.ts, which the
+	// settings keep for whoever is signed in).
+	$effect(() => {
+		const room = roomForPath(page.url.pathname)?.id;
+		if (!room || !store.shared || !looked.visible) return;
+		const board = rainshare.space;
+		const asks = board?.status === 'live' ? board.asks : null;
+		const db = store.db;
+		void clock.now;
+		untrack(() => looked.mark(room, lookedUpTo(room, db, Date.now(), asks)));
+	});
+
+	// And once more on leaving the room, or putting the tab away, when the
+	// person's other devices are sent what has been looked at.
+	$effect(() => {
+		const room = roomForPath(page.url.pathname)?.id;
+		if (!room || !store.shared || !looked.visible) return;
+		return () =>
+			untrack(() => {
+				looked.mark(room, Date.now());
+				looked.flush();
+			});
 	});
 
 	// Back from signing in as the group to hide, pin or unpin something in the rooms: it is done once they are open.

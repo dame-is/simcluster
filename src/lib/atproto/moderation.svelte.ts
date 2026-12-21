@@ -243,12 +243,12 @@ class Moderation {
 	/* ── Pinning ── */
 
 	/**
-	 * Pin a line in the chat, a thread, or a reply to a thread, for everyone:
-	 * a `pin` label from the group, which comes down by itself at the time
-	 * chosen, if one was. Pinning something already pinned sets how long it
-	 * stays: the new label goes up and the old ones come down. As with Hide,
-	 * someone not signed in as the group is sent to sign in first, and it is
-	 * pinned once they are back.
+	 * Pin a line in the chat, a thread, a reply to a thread, or a poll, for
+	 * everyone: a `pin` label from the group, which comes down by itself at
+	 * the time chosen, if one was. Pinning something already pinned sets how
+	 * long it stays: the new label goes up and the old ones come down. As
+	 * with Hide, someone not signed in as the group is sent to sign in first,
+	 * and it is pinned once they are back.
 	 */
 	async pin(uri: string, choice: PinFor): Promise<boolean> {
 		if (!this.asGroup) {

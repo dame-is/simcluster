@@ -5,6 +5,8 @@
 	import { opens } from '#lib/directory/peek.svelte.ts';
 	import { pieces } from './richtext.ts';
 	import { people } from './people.svelte.ts';
+	import SpotLink from './SpotLink.svelte';
+	import { homes } from './spots.ts';
 
 	/**
 	 * A line of chat's or a forum post's words, with its links made links
@@ -19,7 +21,10 @@
 	 *
 	 * A link to somewhere else opens in a new tab, so following one from the
 	 * chat doesn't leave it (or stop the little player); one to this site
-	 * stays in the tab. Links are marked as written by a member (`ugc`).
+	 * stays in the tab. A link to a place on this site (a room, a thread, a
+	 * line in the chat) is a spot, drawn in that room's colour and named by
+	 * what is there (./SpotLink.svelte). Links are marked as written by a
+	 * member (`ugc`).
 	 */
 	let {
 		text,
@@ -27,7 +32,7 @@
 		class: extra = ''
 	}: { text: string; summons?: boolean; class?: string } = $props();
 
-	const parts = $derived(pieces(text, people.byHandle, { summons }));
+	const parts = $derived(pieces(text, people.byHandle, { summons, homes: homes() }));
 
 	/** Whether an address is somewhere other than this site. */
 	function away(href: string): boolean {
@@ -42,7 +47,9 @@
 
 <p class="text {extra}">
 	{#each parts as part, i (i)}
-		{#if part.kind === 'link'}
+		{#if part.kind === 'spot'}
+			<SpotLink spot={part.spot} href={part.href} text={part.text} />
+		{:else if part.kind === 'link'}
 			{#if away(part.href)}
 				<a class="link" href={part.href} target="_blank" rel="noopener noreferrer nofollow ugc">
 					{part.text}

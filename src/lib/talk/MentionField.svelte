@@ -4,6 +4,7 @@
 	import Disc from '#lib/ui/Disc.svelte';
 	import { complete, suggestMembers, typingAt, type Mentionable } from './mentions.ts';
 	import { people } from './people.svelte.ts';
+	import { completePlace, placingAt, suggestPlaces, type Linkable } from './places.ts';
 
 	/**
 	 * A box to write a line of chat or a forum post in. Typing @ lists
@@ -11,8 +12,11 @@
 	 * and narrows the list as a name or handle is typed (./mentions.ts says
 	 * why it is the group's own list and not Bluesky's search). With
 	 * `summons`, as in the chat, @@ lists members to call there instead
-	 * (./summons.ts), whoever is around elsewhere first. Up and down choose,
-	 * Enter or Tab puts the handle in, Escape puts the list away. Ctrl or ⌘
+	 * (./summons.ts), whoever is around elsewhere first. Typing # lists
+	 * places to link to (./places.ts): rooms, threads, polls and games, and
+	 * picking one writes its address, which the line or the post shows as
+	 * the place (./SpotLink.svelte). Up and down choose, Enter or Tab puts
+	 * the handle or the address in, Escape puts the list away. Ctrl or ⌘
 	 * and Enter sends the form, and so does Enter alone with `enterSends`
 	 * (Shift and Enter then starts a new line); Escape with no list open
 	 * calls `oncancel`, if there is one.
@@ -75,6 +79,8 @@
 	let scrolled = $state(0);
 
 	const partial = $derived(focused ? typingAt(value, caret, summons) : null);
+	/** A link to a place being typed after #, where no mention is. */
+	const placing = $derived(focused && !partial ? placingAt(value, caret) : null);
 	const options = $derived<Mentionable[]>(
 		partial
 			? suggestMembers(people.all, partial.query, {
@@ -83,13 +89,27 @@
 				})
 			: []
 	);
-	const listing = $derived(!!partial && partial.start !== shutAt && options.length > 0);
-	const query = $derived(partial?.query ?? null);
+	const places = $derived<Linkable[]>(
+		placing ? suggestPlaces(placing.query, store.db, location.origin) : []
+	);
+	/** Where what is being typed starts, and how many there are to choose from. */
+	const startAt = $derived(partial?.start ?? placing?.start ?? -1);
+	const count = $derived(partial ? options.length : places.length);
+	const listing = $derived(startAt >= 0 && startAt !== shutAt && count > 0);
+	const query = $derived(partial ? `@${partial.query}` : placing ? `#${placing.query}` : null);
+	/** What the list hangs from: the @, @@ or # being typed. */
+	const lead = $derived(partial ? (partial.summon ? '@@' : '@') : '#');
 
 	// A new list starts at its first name.
 	$effect(() => {
 		void query;
 		active = 0;
+	});
+
+	// Once nothing is being typed after an @ or a #, the next one lists again, even where the one
+	// put away started (at the start of the box, after a message is sent).
+	$effect(() => {
+		if (startAt < 0) shutAt = -1;
 	});
 
 	// Under the line the mention is on, or over it when there is no room under it.
@@ -112,9 +132,7 @@
 		caret = field?.selectionStart ?? value.length;
 	}
 
-	async function choose(option: Mentionable) {
-		if (!partial) return;
-		const out = complete(value, partial, option.handle);
+	async function put(out: { text: string; caret: number }) {
 		value = out.text;
 		await tick();
 		field?.focus();
@@ -122,9 +140,24 @@
 		caret = out.caret;
 	}
 
+	function choose(option: Mentionable) {
+		if (partial) void put(complete(value, partial, option.handle));
+	}
+
+	function link(place: Linkable) {
+		if (placing) void put(completePlace(value, placing, `${location.origin}${place.path}`));
+	}
+
+	/** Put in the one the arrow keys are on. */
+	function pickActive() {
+		const i = Math.min(active, count - 1);
+		if (partial) choose(options[i]);
+		else link(places[i]);
+	}
+
 	function onkeydown(event: KeyboardEvent) {
-		if (listing && partial) {
-			const n = options.length;
+		if (listing) {
+			const n = count;
 			if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 				event.preventDefault();
 				active = event.key === 'ArrowDown' ? (active + 1) % n : (active - 1 + n) % n;
@@ -132,13 +165,13 @@
 			}
 			if ((event.key === 'Enter' && !event.shiftKey) || event.key === 'Tab') {
 				event.preventDefault();
-				void choose(options[Math.min(active, n - 1)]);
+				pickActive();
 				return;
 			}
 			if (event.key === 'Escape') {
 				event.preventDefault();
 				event.stopPropagation();
-				shutAt = partial.start;
+				shutAt = startAt;
 				return;
 			}
 		}
@@ -187,9 +220,9 @@
 			if (focus) node.focus();
 		}}></textarea>
 
-	{#if listing && partial}
+	{#if listing}
 		<div class="field mirror" aria-hidden="true">
-			{value.slice(0, partial.start)}<span bind:this={mark}>{partial.summon ? '@@' : '@'}</span>
+			{value.slice(0, startAt)}<span bind:this={mark}>{lead}</span>
 		</div>
 	{/if}
 
@@ -197,7 +230,11 @@
 		id="{id}-list"
 		class="list"
 		role="listbox"
-		aria-label={partial?.summon ? 'Members to call to the chat' : 'Members to mention'}
+		aria-label={placing
+			? 'Places to link to'
+			: partial?.summon
+				? 'Members to call to the chat'
+				: 'Members to mention'}
 		hidden={!listing}
 		bind:offsetHeight={listHeight}
 		style:top="{listAt.top}px"
@@ -205,7 +242,26 @@
 	>
 		{#if partial?.summon}
 			<li class="head small muted" role="presentation">Call to the chat</li>
+		{:else if placing}
+			<li class="head small muted" role="presentation">Link to</li>
 		{/if}
+		{#each places as place, i (place.path)}
+			<!-- svelte-ignore a11y_click_events_have_key_events -->
+			<li
+				id="{id}-opt-{i}"
+				role="option"
+				aria-selected={i === active}
+				style:--spot={place.label.ink}
+				onmousedown={(event) => event.preventDefault()}
+				onclick={() => link(place)}
+			>
+				<i class="place-swatch" aria-hidden="true"></i>
+				<span class="opt">
+					<span class="opt-name">{place.label.what}</span>
+				</span>
+				<span class="opt-note small">{place.kind}</span>
+			</li>
+		{/each}
 		{#each options as option, i (option.did)}
 			{const said = $derived(note?.(option, !!partial?.summon) ?? null)}
 			<!-- The box keeps the focus: the list is worked from it, by arrow keys or a press. -->
@@ -227,9 +283,11 @@
 		{/each}
 	</ul>
 	<p class="sr-only" aria-live="polite">
-		{listing
-			? `${options.length} ${options.length === 1 ? 'member' : 'members'} to ${partial?.summon ? 'call to the chat' : 'mention'}. Up and down to choose, Enter to put one in.`
-			: ''}
+		{!listing
+			? ''
+			: placing
+				? `${count} ${count === 1 ? 'place' : 'places'} to link to. Up and down to choose, Enter to put one in.`
+				: `${count} ${count === 1 ? 'member' : 'members'} to ${partial?.summon ? 'call to the chat' : 'mention'}. Up and down to choose, Enter to put one in.`}
 	</p>
 </div>
 
@@ -309,7 +367,17 @@
 		color: var(--text-tertiary);
 	}
 
-	/* Where they are, or that they are here: at the row's end. */
+	/* A place, in the colour of its room, as a room's name is marked at the head of its page. */
+	.place-swatch {
+		flex: none;
+		width: 12px;
+		height: 12px;
+		margin: 0 8px 0 4px;
+		background: var(--spot);
+		border-radius: 3px;
+	}
+
+	/* Where they are, or that they are here (or what kind of place it is): at the row's end. */
 	.opt-note {
 		flex: none;
 		margin-left: auto;

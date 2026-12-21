@@ -193,3 +193,85 @@ describe('a status', () => {
 		expect(isEmpty({ status: null })).toBe(false);
 	});
 });
+
+describe('when each room was looked at', () => {
+	const EARLY = '2026-12-19T10:00:00.000Z';
+	const LATE = '2026-12-20T10:00:00.000Z';
+	const NEXT_YEAR = '2027-12-20T10:00:00.000Z';
+
+	it('is read when it is a record of looking, and not otherwise', () => {
+		const roomsLooked = { since: EARLY, rooms: [{ room: 'chat', at: LATE }] };
+		expect(prefsOf({ roomsLooked })).toEqual({ roomsLooked });
+		expect(prefsOf({ roomsLooked: 'chat' })).toEqual({});
+		expect(prefsOf({ roomsLooked: { rooms: [{ room: 'chat', at: 'now' }] } })).toEqual({});
+	});
+
+	it('takes the later look at each room, whichever side it is on', () => {
+		const a = { roomsLooked: { rooms: [{ room: 'chat', at: LATE }] } };
+		const b = {
+			roomsLooked: {
+				rooms: [
+					{ room: 'chat', at: EARLY },
+					{ room: 'lab', at: EARLY }
+				]
+			}
+		};
+		const both = {
+			roomsLooked: {
+				rooms: [
+					{ room: 'chat', at: LATE },
+					{ room: 'lab', at: EARLY }
+				]
+			}
+		};
+		expect(merge(a, b)).toEqual(both);
+		expect(merge(b, a)).toEqual(both);
+	});
+
+	it('is never written back to an earlier look than the record holds', () => {
+		const record = recordOf(
+			{
+				$type: PREFERENCES,
+				updatedAt: EARLY,
+				roomsLooked: {
+					rooms: [
+						{ room: 'chat', at: LATE },
+						{ room: 'garden', at: EARLY }
+					]
+				}
+			},
+			{ roomsLooked: { rooms: [{ room: 'chat', at: EARLY }] } },
+			NOW
+		);
+		// The garden is a room this copy does not know: it stays.
+		expect(record.roomsLooked).toEqual({
+			rooms: [
+				{ room: 'chat', at: LATE },
+				{ room: 'garden', at: EARLY }
+			]
+		});
+	});
+
+	it('lets a look dated next year go when it is written', () => {
+		const record = recordOf(
+			{
+				$type: PREFERENCES,
+				updatedAt: EARLY,
+				roomsLooked: { rooms: [{ room: 'chat', at: NEXT_YEAR }] }
+			},
+			{ roomsLooked: { rooms: [{ room: 'chat', at: LATE }] } },
+			NOW
+		);
+		expect(record.roomsLooked).toEqual({ rooms: [{ room: 'chat', at: LATE }] });
+	});
+
+	it('is left as it is by a change to something else', () => {
+		const roomsLooked = { rooms: [{ room: 'chat', at: NEXT_YEAR }], extra: true };
+		const record = recordOf(
+			{ $type: PREFERENCES, updatedAt: EARLY, roomsLooked },
+			{ theme: 'dark' },
+			NOW
+		);
+		expect(record.roomsLooked).toBe(roomsLooked);
+	});
+});

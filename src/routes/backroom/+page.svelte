@@ -293,8 +293,8 @@
 				<p class="muted">The rooms aren’t open yet.</p>
 			{:else if pinned.length === 0}
 				<p class="muted">
-					Nothing is pinned. Pin a line in the chat, a thread, or a reply to a thread from its “…”
-					menu.
+					Nothing is pinned. Pin a line in the chat, a thread, a reply to a thread, or a poll from
+					its “…” menu.
 				</p>
 			{:else}
 				<ul class="hidden">

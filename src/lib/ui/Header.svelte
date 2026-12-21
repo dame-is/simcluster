@@ -36,6 +36,8 @@
 	import { display } from './screen.svelte.ts';
 	import SheetClose from './SheetClose.svelte';
 	import SignIn from './SignIn.svelte';
+	import { lookOf } from './trail.ts';
+	import { trail } from './trail.svelte.ts';
 	import { depthOf } from './travel.ts';
 
 	/**
@@ -56,13 +58,25 @@
 	 * type into. On Home the mark is in the middle of the rooms and does the
 	 * same. Ctrl or ⌘ with K opens it from anywhere.
 	 *
+	 * Beside them, once this tab has been somewhere else, is the way back:
+	 * the last place before this one, at whatever was open there, as far
+	 * down as it was left (trail.svelte.ts). Pressed, it goes there, and the
+	 * button turns to name the place it came from, so pressing it again
+	 * comes back. Ctrl or ⌘ with J does the same from anywhere. It never
+	 * offers Home, or the room a room inside a room is in, since the way up
+	 * goes there already. On a phone the dock has no room for it, so it is
+	 * pinned to the foot of the list of places instead, nearest the thumb.
+	 *
 	 * The corner on the right is for you: what the simcluster is (the ⓘ, to
 	 * the About page), writing a post, your notifications, how the site looks,
 	 * and who you are signed in as. The bell is there for anyone signed in,
 	 * and for a visitor while there is an announcement. On a phone the ⓘ is
 	 * in the dock on Home only: in a room the dock also holds the site's mark
 	 * and the way up, and the room's name needs the room more. There, About
-	 * is second in the list of places, just under Home.
+	 * is second in the list of places, just under Home. On a phone the mark
+	 * is the first of these buttons, not beside the way up: the way up and
+	 * where you are have the left end of the dock to themselves, and every
+	 * button is on the right.
 	 *
 	 * On a phone the dock also carries the page's own tools, in a strip above
 	 * the way-finding (dock.svelte.ts), so that they are in reach as well.
@@ -126,6 +140,10 @@
 		depthWas = depth;
 		return heading;
 	});
+
+	/** Where going back goes from here, and what that place is called and wears. */
+	const back = $derived(trail.back);
+	const backLook = $derived(back ? lookOf(back.at) : null);
 
 	const paletteName = $derived(PALETTES.find((p) => p.id === theme.palette)?.name ?? '');
 	const themeName = $derived(THEMES.find((t) => t.id === theme.choice)?.name ?? '');
@@ -208,17 +226,31 @@
 		}
 	}
 
-	/** ⌘K where the keyboard has a ⌘, Ctrl K where it does not: the overview, from anywhere. */
+	/**
+	 * ⌘ where the keyboard has a ⌘, Ctrl where it does not. With K, the
+	 * overview, from anywhere; with J, back to the last place. Where there is
+	 * nowhere to go back to, J is left to the browser.
+	 */
 	const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 	function keys(event: KeyboardEvent) {
-		if (event.key.toLowerCase() !== 'k' || event.altKey || event.shiftKey) return;
+		const key = event.key.toLowerCase();
+		if ((key !== 'k' && key !== 'j') || event.altKey || event.shiftKey) return;
 		if (mac ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) return;
 		// Not over a box that is already open: a post half written, say.
 		if (document.querySelector('dialog:modal:not(.overview)')) return;
+		if (key === 'j' && !trail.any) return;
 		event.preventDefault();
 		shut();
-		overview.toggle();
+		if (key === 'k') {
+			overview.toggle();
+		} else {
+			overview.hide();
+			trail.jump();
+		}
 	}
+
+	/** The two arrows on the way back: one going, one coming back. */
+	const SWAP = 'M2.75 5.5h9.5M9.75 3l2.5 2.5-2.5 2.5M13.25 10.5h-9.5M6.25 8l-2.5 2.5 2.5 2.5';
 </script>
 
 <svelte:window onkeydown={keys} />
@@ -243,24 +275,32 @@
 			{@render dock.tools()}
 		</div>
 	{/if}
+	<!--
+	  The site's mark, off Home: beside the way-finding in a wide window, and
+	  first of the buttons on a phone, so that where you are has the dock's
+	  left end to itself. On Home the mark is in the middle of the rooms
+	  (src/lib/floor/Centre.svelte).
+	-->
+	{#snippet mark(show: boolean)}
+		{#if show}
+			<button
+				class="mark"
+				type="button"
+				aria-haspopup="dialog"
+				title="Search and overview ({mac ? '⌘' : 'Ctrl '}K)"
+				onclick={() => overview.show()}
+				in:fold={{ axis: 'x' }}
+				out:fold={{ axis: 'x' }}
+			>
+				<!-- The mark waits while anything on the page is waited for, or the next page is. -->
+				<Logo waiting={busy.any || navigating.to !== null} />
+				<span class="sr-only">simcluster: search and overview</span>
+			</button>
+		{/if}
+	{/snippet}
 	<header class="site" data-home={place.up ? undefined : ''}>
 		<div class="lead">
-			<!-- On Home the mark is in the middle of the rooms (src/lib/floor/Centre.svelte). -->
-			{#if place.up}
-				<button
-					class="mark"
-					type="button"
-					aria-haspopup="dialog"
-					title="Search and overview ({mac ? '⌘' : 'Ctrl '}K)"
-					onclick={() => overview.show()}
-					in:fold={{ axis: 'x' }}
-					out:fold={{ axis: 'x' }}
-				>
-					<!-- The mark waits while anything on the page is waited for, or the next page is. -->
-					<Logo waiting={busy.any || navigating.to !== null} />
-					<span class="sr-only">simcluster: search and overview</span>
-				</button>
-			{/if}
+			{@render mark(!!place.up && !display.phone)}
 
 			<nav class="way" aria-label="Where you are">
 				{#if place.up}
@@ -306,9 +346,34 @@
 					</svg>
 				</button>
 			</nav>
+
+			<!-- Back to the last place, and again to come back here. Not on a phone: the list of places has it there. -->
+			{#if back && backLook}
+				<a
+					class="back"
+					href={back.href}
+					title="Jump back to {backLook.name}{back.title ? `: ${back.title}` : ''} ({mac
+						? '⌘'
+						: 'Ctrl '}J)"
+					aria-keyshortcuts={mac ? 'Meta+J' : 'Control+J'}
+					style:--room={backLook.color}
+					onclick={(event) => trail.press(event, back)}
+					in:fold={{ axis: 'x' }}
+					out:fold={{ axis: 'x' }}
+				>
+					<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+						<path d={SWAP} fill="none" stroke="currentColor" stroke-width="1.5" />
+					</svg>
+					{#if backLook.color}<i class="swatch" aria-hidden="true"></i>{/if}
+					<span class="back-name">
+						<span class="sr-only">Jump back to </span><Roll value={backLook.name} />
+					</span>
+				</a>
+			{/if}
 		</div>
 
 		<div class="tools">
+			{@render mark(!!place.up && display.phone)}
 			<a
 				class="btn about"
 				data-size="small"
@@ -420,6 +485,34 @@
 		<p class="pop-title">Go to</p>
 		<SheetClose target="site-go" />
 	</div>
+	<!-- The way back: at the head of the list here, and at its foot on a phone, nearest the thumb. -->
+	{#if back && backLook}
+		<div class="go-back">
+			<a
+				class="dest"
+				href={back.href}
+				style:--room={backLook.color}
+				style:--i={0}
+				onclick={(event) => {
+					shut();
+					trail.press(event, back);
+				}}
+			>
+				<span class="dest-mark">
+					<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+						<path d={SWAP} fill="none" stroke="currentColor" stroke-width="1.5" />
+					</svg>
+				</span>
+				<span class="go-back-text">
+					<span class="dest-name">
+						Back to
+						{#if backLook.color}<i class="swatch" aria-hidden="true"></i>{/if}{backLook.name}
+					</span>
+					{#if back.title}<span class="go-back-title">{back.title}</span>{/if}
+				</span>
+			</a>
+		</div>
+	{/if}
 	<nav aria-label="Go to" {@attach fades}>
 		{#if mapInList}
 			<section class="around" aria-labelledby="site-go-around" style:--i={0}>
@@ -991,6 +1084,55 @@
 		color: var(--text-secondary);
 	}
 
+	/*
+	 * The way back: a control of its own beside the way-finding, as tall as
+	 * the mark, with the ink of the place it goes to. It is narrower than the
+	 * name of where you are can be, so a long name gives way first here.
+	 */
+	.back {
+		display: inline-flex;
+		flex: 0 1 auto;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+		max-width: 14em;
+		height: 37px;
+		padding: 0 12px 0 10px;
+		font-size: 0.9rem;
+		font-weight: 600;
+		line-height: 1;
+		white-space: nowrap;
+		color: var(--text-secondary);
+		text-decoration: none;
+		background: var(--bg-elevated);
+		border: var(--edge) solid var(--border-medium);
+		border-radius: var(--radius-control);
+		box-shadow: var(--shadow-tool);
+		transition:
+			background var(--motion-quick) var(--ease-soft),
+			border-color var(--motion-quick) var(--ease-soft),
+			color var(--motion-quick) var(--ease-soft);
+	}
+
+	.back svg {
+		flex: none;
+	}
+
+	.back-name {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		color: var(--text-primary);
+	}
+
+	@media (hover: hover) {
+		.back:hover {
+			color: var(--text-primary);
+			background: var(--bg-secondary);
+			border-color: var(--border-strong);
+		}
+	}
+
 	/* ─── The corner for you ─── */
 
 	.tools {
@@ -1426,6 +1568,46 @@
 		color: var(--text-tertiary);
 	}
 
+	/*
+	 * The way back, pinned at the end of the list nearest the button that
+	 * opened it: the head here, under the tools, and the foot on a phone,
+	 * over the dock. It stays put while the places scroll past it.
+	 */
+	.go-back {
+		flex: none;
+		padding: 8px 8px 6px;
+		border-bottom: var(--edge) solid var(--border-subtle);
+	}
+
+	.go-back .dest {
+		min-height: 48px;
+		padding-block: 6px;
+	}
+
+	.go-back-text {
+		display: grid;
+		min-width: 0;
+	}
+
+	.go-back-text > * {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.go-back .swatch {
+		display: inline-block;
+		width: 10px;
+		height: 10px;
+		margin: 0 5px 0 3px;
+	}
+
+	.go-back-title {
+		font-size: 0.84rem;
+		font-weight: 500;
+		color: var(--text-secondary);
+	}
+
 	/* ─── Appearance ─── */
 
 	.more {
@@ -1439,8 +1621,9 @@
 	/*
 	 * ─── A phone ───
 	 * The tools are a dock that floats over the foot of the page, and what it
-	 * opens comes up from it as a sheet. Left to right: the site's mark (off
-	 * Home), the way up, where you are, and you.
+	 * opens comes up from it as a sheet. Left to right: the way up and where
+	 * you are, as one control, and then the buttons: the site's mark (off
+	 * Home), the ⓘ (on Home), writing a post, the bell, and you.
 	 */
 	@media (max-width: 760px) {
 		/* Here the dock is what stays put while the page changes, and the strip is a part of it. */
@@ -1485,9 +1668,16 @@
 			--accent-soft-border: color-mix(in srgb, var(--room) 60%, var(--bg-elevated));
 		}
 
+		/*
+		 * The buttons on the dock are --key square and --key-gap apart: small
+		 * enough that the name of where you are has room beside them, and
+		 * pressed over more than is drawn (below), so a finger still finds them.
+		 */
 		.site {
+			--key: 34px;
+			--key-gap: 4px;
 			position: static;
-			gap: 4px;
+			gap: 6px;
 			height: calc(var(--dock-h) - 2 * var(--edge));
 			padding: 0 6px;
 			pointer-events: auto;
@@ -1511,42 +1701,40 @@
 
 		.lead {
 			flex: 1;
-			gap: 0;
 		}
 
+		/* The mark keeps its box, as the buttons beside it do. */
 		.mark {
-			--logo-size: 26px;
-			width: 44px;
-			height: 44px;
-			background: none;
-			border-color: transparent;
+			--logo-size: 20px;
+			width: var(--key);
+			height: var(--key);
 			box-shadow: none;
 		}
 
+		/* Up, and where you are: two halves of one box, as in a wide window, as tall as the buttons. */
 		.way {
-			flex: 1;
-			background: none;
-			border: 0;
+			flex: 0 1 auto;
 			box-shadow: none;
 		}
 
 		.up,
 		.place {
-			height: 44px;
-			padding: 0 10px;
+			height: calc(var(--key) - 2 * var(--edge));
+			padding: 0 8px;
 			font-size: 0.94rem;
-			border-radius: var(--radius-control);
 		}
 
 		/*
-		 * The way up is its arrow alone: the dock has the site's mark beside it
-		 * and no room for two names, and of the two, where you are says more.
-		 * Where it goes is still said to anyone who is read to.
+		 * The way up is its arrow alone: the dock has no room for two names,
+		 * and of the two, where you are says more. Where it goes is still said
+		 * to anyone who is read to.
 		 */
 		.up {
 			flex: none;
-			padding-left: 8px;
-			border-right: 0;
+			justify-content: center;
+			width: var(--key);
+			padding: 0;
+			color: var(--text-primary);
 		}
 
 		.up-name {
@@ -1558,23 +1746,11 @@
 			white-space: nowrap;
 		}
 
+		/* Closer set than in a wide window, so a long name such as the Listening room's fits a small phone. */
 		.place {
 			flex: 0 1 auto;
-		}
-
-		/* A hairline between the two, standing clear of the dock's edges. */
-		.up + .place {
-			position: relative;
-			margin-left: 9px;
-		}
-
-		.up + .place::before {
-			content: '';
-			position: absolute;
-			left: -5px;
-			top: 10px;
-			bottom: 10px;
-			border-left: 1px solid var(--border-medium);
+			gap: 6px;
+			padding-right: 6px;
 		}
 
 		/* The list comes up from the dock, so the arrow points up. */
@@ -1584,6 +1760,10 @@
 
 		.dock:has(~ #site-go:popover-open) .chevron {
 			rotate: 0deg;
+		}
+
+		.tools {
+			gap: var(--key-gap);
 		}
 
 		.tools > .btn {
@@ -1600,29 +1780,62 @@
 			display: none;
 		}
 
-		.about,
-		.bell {
-			width: 44px;
-			background: none;
-			border-color: transparent;
-		}
-
-		.about[aria-current='page'] {
-			background: var(--accent-soft);
-			border-color: var(--accent-soft-border);
-		}
-
-		.count {
-			top: 2px;
-			right: 2px;
-			border-color: var(--bg-elevated);
-		}
-
-		.compose {
-			width: 44px;
+		/*
+		 * The ⓘ, writing a post and the bell keep a button's box, so they read
+		 * as things to press. Your disc is pressed as a face is, and needs no box.
+		 */
+		.tools > .about,
+		.tools > .compose,
+		.tools > .bell {
+			width: var(--key);
+			min-height: var(--key);
 			padding: 0;
-			background: none;
-			border-color: transparent;
+		}
+
+		/*
+		 * Each box is pressed over more than is drawn: taller, to near the
+		 * dock's edges, and out to halfway across the gap on either side, so
+		 * that the boxes meet and there is nowhere between them that misses.
+		 */
+		.mark,
+		.up,
+		.place,
+		.tools > .about,
+		.tools > .compose,
+		.tools > .bell {
+			position: relative;
+		}
+
+		.mark::after,
+		.tools > .about::after,
+		.tools > .compose::after,
+		.tools > .bell::after,
+		.who[data-out]::after {
+			content: '';
+			position: absolute;
+			inset: calc((var(--key) - 46px) / 2) calc(var(--key-gap) / -2);
+		}
+
+		/* Signed out, Sign in is as tall as the boxes beside it, and pressed over as much. */
+		.tools > .who[data-out] {
+			position: relative;
+			min-height: var(--key);
+			padding: 0 12px;
+		}
+
+		/* The two halves of the way meet each other already, so they reach only up and down. */
+		.up::after,
+		.place::after {
+			content: '';
+			position: absolute;
+			inset: -7px 0;
+		}
+
+		/* The tab sits on the box's corner, ringed in the dock's colour, as it does on the bell in a wide window. */
+		.count {
+			top: -5px;
+			right: -5px;
+			border-color: var(--bg-elevated);
 		}
 
 		.compose-name {
@@ -1634,11 +1847,19 @@
 			white-space: nowrap;
 		}
 
+		/* As wide as your disc, and pressed out to halfway across the gap before it, as the boxes are. */
 		.who:has(:global(.disc)) {
-			width: 44px;
+			position: relative;
+			width: 32px;
 			padding: 0;
 			background: none;
 			border-color: transparent;
+		}
+
+		.who:has(:global(.disc))::after {
+			content: '';
+			position: absolute;
+			inset: 0 0 0 calc(var(--key-gap) / -2);
 		}
 
 		.who :global(.disc) {
@@ -1707,6 +1928,22 @@
 			justify-content: space-between;
 			gap: 8px;
 			padding: 8px 16px 0;
+		}
+
+		/* The dock has no room for the way back: here it is the foot of the list of places, over the dock. */
+		.back {
+			display: none;
+		}
+
+		.go-back {
+			order: 1;
+			padding: 6px 8px 0;
+			border-top: var(--edge) solid var(--border-subtle);
+			border-bottom: 0;
+		}
+
+		.go-back .dest {
+			min-height: 56px;
 		}
 
 		.dest {

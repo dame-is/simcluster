@@ -4,6 +4,7 @@ import { FLOOR, ROOMS, type Cells, type RoomId } from '#lib/rooms.ts';
 import {
 	crowd,
 	DOT,
+	freshTag,
 	holds,
 	LABEL,
 	mapName,
@@ -66,6 +67,30 @@ describe('LABEL', () => {
 	it('leaves rooms five cells tall three rows of dots', () => {
 		for (const room of ROOMS.filter((r) => r.cells.h === 5))
 			expect(holds(under(room.cells)).rows, room.id).toBe(3);
+	});
+});
+
+describe('freshTag', () => {
+	const meets = (a: Cells, b: Cells) =>
+		a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+	it('sits on a room’s top right corner, over no other room and not over Home', () => {
+		for (const room of ROOMS) {
+			for (const count of [3, 12, '99+']) {
+				const tag = freshTag(room.cells, count);
+				expect(tag.y + tag.h / 2).toBe(room.cells.y);
+				expect(tag.x + tag.w).toBeGreaterThan(room.cells.x + room.cells.w);
+				for (const other of [...ROOMS.filter((r) => r !== room).map((r) => r.cells), FLOOR.centre])
+					expect(meets(tag, other), `${room.id} ${count}`).toBe(false);
+			}
+		}
+	});
+
+	it('grows with the count, and is never narrower than it is tall', () => {
+		const box = { x: 0, y: 0, w: 6, h: 4 };
+		const one = freshTag(box, 3);
+		expect(one.w).toBe(one.h);
+		expect(freshTag(box, '99+').w).toBeGreaterThan(freshTag(box, 12).w);
 	});
 });
 
