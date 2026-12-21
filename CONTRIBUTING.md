@@ -28,6 +28,7 @@ src/
     landmarks/          the front, and top-chicken/ museum/ bisk/ inside it
     redthat/            the group's redthat community: the posts, one post and its comments, posting
     rainshare/          the group's Rainshare board: the asks, one ask, asking
+    photos/             the group's albums: every album, one album, sharing one
     forge/              the site's code from Tangled: files, changes, issues, and filing one
     about/              what the simcluster is
     group/              the group: profile, rules, your membership, members
@@ -36,6 +37,8 @@ src/
     notifications/      every notification, and posting an announcement
     oauth/callback/     where signing in comes back to
     og/                 the share cards' pictures, drawn when the site is built
+    manifest.webmanifest/ icons/   what installing the site as an app needs, made when the site is built
+  service-worker/       keeps pages for offline, shows push notifications (docs/push.md)
   hooks.server.ts       writes each page's share card tags into its head
   lib/
     rooms.ts            the rooms, and which grid cells each one takes
@@ -50,6 +53,9 @@ src/
     notifications/      the bell's notifications: from the rooms, announcements, Bluesky (docs/notifications.md)
     news/               what is new in each room since you last looked in it, and when that was (kept in the browser)
     tour/               the tour: the rooms in order, the things to try, and how far you have got (kept in the browser and your account)
+    push/               push notifications on this device, and passing on mentions from the rooms (docs/push.md)
+    pwa/                the web app manifest and the icons
+    install/            suggesting the site go on a phone's home screen, and the steps for each phone and browser
     bluesky/            the composer for posting to Bluesky
     lexicons/           generated from lexicons/ by npm run lexicons
     data/               the store, presence and statuses, text helpers, the icebreaker rotation, poll tallies
@@ -69,6 +75,8 @@ src/
     landmarks/          reading each landmark's posts and records, and their rooms
     redthat/            the redthat community's space, the posts and comments built from it, votes, the room's parts
     rainshare/          the Rainshare board's space, the board built from it, and Rainshare's kit
+    photos/             the Grain pool's space, the albums built from it, the pictures fetched from it,
+                        the records an album is written as, and the album form and viewer
     forge/              reading the repository from Tangled, and filing an issue there (docs/forge.md)
     relations/          following and blocking: how you and an account stand, and the buttons
     clients/            where Bluesky links open: the apps from Aturi's catalog, the chooser, the list beside a link, the Aturi declaration

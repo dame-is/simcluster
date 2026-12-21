@@ -93,7 +93,8 @@ const INSIDE: Partial<Record<Room['id'], string>> = {
 	icebreakers: 'Today’s question',
 	map: 'The map',
 	rainshare: 'Everything asked',
-	forge: 'The forge'
+	forge: 'The forge',
+	photos: 'Every album'
 };
 
 /**
@@ -146,6 +147,7 @@ export function placeFor(
 		(room.id === 'feed' && query.has('post')) ||
 		(room.id === 'polls' && query.has('poll')) ||
 		(room.id === 'rainshare' && query.has('ask')) ||
+		(room.id === 'photos' && query.has('album')) ||
 		(room.id === 'forge' && FORGE_INSIDE.some((key) => query.has(key))) ||
 		(room.id === 'icebreakers' && !!asked && asked !== today);
 	const front = INSIDE[room.id];

@@ -1,6 +1,6 @@
 # simcluster
 
-The website of the simcluster, a community on Bluesky. It is a set of fifteen rooms laid out on one canvas that you can drag and zoom: some are open to anyone, and the rest are for members of the group `simcluster.net`.
+The website of the simcluster, a community on Bluesky. It is a set of sixteen rooms laid out on one canvas that you can drag and zoom: some are open to anyone, and the rest are for members of the group `simcluster.net`.
 
 The site is static and has no server of its own. People sign in with an atproto account, and what members write in the rooms is kept in their own accounts, in spaces only members can read.
 
@@ -8,23 +8,26 @@ It is a work in progress. Much of it has been tried only against stand-in data, 
 
 ## The rooms
 
-| Room           | What it is                                                            | Open to |
-| -------------- | --------------------------------------------------------------------- | ------- |
-| Chat           | A channel for every room, with replies, reactions and mentions        | Members |
-| Forum          | Threads with nested replies                                           | Members |
-| redthat        | The group's community on [redthat](https://redth.at)                  | Members |
-| Lab            | Projects and experiments by members, with upvotes                     | Members |
-| Arcade         | Six small games with scoreboards                                      | Members |
-| Icebreakers    | One question a day                                                    | Members |
-| Polls          | Questions put to the group, with votes and comments                   | Members |
-| Whiteboard     | A shared board for drawing and sticky notes                           | Members |
-| Rainshare      | Requests for things to be made, on [Rainshare](https://rainshare.dev) | Members |
-| Feed           | What the cluster posts on Bluesky, live                               | Anyone  |
-| Listening room | What the cluster plays on teal.fm and Rocksky, and music made here    | Anyone  |
-| Map            | The cluster's social graph, to explore                                | Anyone  |
-| Directory      | Every account in the cluster, and the servers they are on             | Anyone  |
-| Forge          | This site's code and issues, read from Tangled                        | Anyone  |
-| Landmarks      | Projects the cluster has made its own: Top Chicken, a museum, BiskBot | Anyone  |
+| Room           | What it is                                                                   | Open to |
+| -------------- | ---------------------------------------------------------------------------- | ------- |
+| Chat           | A channel for every room, with replies, reactions and mentions               | Members |
+| Forum          | Threads with nested replies                                                  | Members |
+| redthat        | The group's community on [redthat](https://redth.at)                         | Members |
+| Lab            | Projects and experiments by members, with upvotes                            | Members |
+| Arcade         | Six small games with scoreboards                                             | Members |
+| Icebreakers    | One question a day                                                           | Members |
+| Polls          | Questions put to the group, with votes and comments                          | Members |
+| Whiteboard     | A shared board for drawing and sticky notes                                  | Members |
+| Rainshare      | Requests for things to be made, on [Rainshare](https://rainshare.dev)        | Members |
+| Photos         | Albums shared by members, kept as galleries on [Grain](https://grain.social) | Members |
+| Feed           | What the cluster posts on Bluesky, live                                      | Anyone  |
+| Listening room | What the cluster plays on teal.fm and Rocksky, and music made here           | Anyone  |
+| Map            | The cluster's social graph, to explore                                       | Anyone  |
+| Directory      | Every account in the cluster, and the servers they are on                    | Anyone  |
+| Forge          | This site's code and issues, read from Tangled                               | Anyone  |
+| Landmarks      | Projects the cluster has made its own: Top Chicken, a museum, BiskBot        | Anyone  |
+
+redthat and Photos are under construction, and only the group's admins can go in for now.
 
 ## Running it locally
 
@@ -73,7 +76,7 @@ The site is written in TypeScript with Svelte 5 and SvelteKit.
 - [atproto](docs/atproto.md): signing in, the group, records, moderation and settings
 - Rooms: [Feed](docs/feed.md), [Forge](docs/forge.md), [Landmarks](docs/landmarks.md), [Listening room](docs/listening.md), [Map](docs/map.md)
 - [Crossings](docs/crossings.md): the game played across the Map
-- [Notifications](docs/notifications.md) and [share cards](docs/share-cards.md)
+- [Notifications](docs/notifications.md), [installing the site and push notifications](docs/push.md), and [share cards](docs/share-cards.md)
 - The consumer: [what it keeps](docs/consumer.md) and [how to run it](consumer/README.md)
 
 ## Contributing

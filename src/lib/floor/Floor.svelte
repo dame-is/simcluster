@@ -10,7 +10,7 @@
 		type ZoomBehavior,
 		type ZoomTransform
 	} from 'd3';
-	import { access, locked } from '#lib/atproto/access.svelte.ts';
+	import { access, building, locked } from '#lib/atproto/access.svelte.ts';
 	import { presence, type Person } from '#lib/data/presence.svelte.ts';
 	import { watching } from '#lib/news/watch.svelte.ts';
 	import { news } from '#lib/news/news.svelte.ts';
@@ -911,6 +911,7 @@
 						picked={pickedRoom?.id === room.id}
 						facing={lit === room.id}
 						locked={locked(room)}
+						building={building(room)}
 						unseen={outside}
 						pending={checking}
 						looking={!presence.known}

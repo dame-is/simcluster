@@ -30,6 +30,7 @@ type Main = {
 		| 'rainshare'
 		| 'forge'
 		| 'landmarks'
+		| 'photos'
 		| l.UnknownString;
 
 	/**
@@ -64,7 +65,8 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 				'whiteboard',
 				'rainshare',
 				'forge',
-				'landmarks'
+				'landmarks',
+				'photos'
 			];
 		}>({ maxLength: 64 }),
 		status: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<Status>((() => status) as any)),

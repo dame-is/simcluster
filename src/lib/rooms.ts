@@ -9,10 +9,10 @@
  * people who are between rooms stand by the mark.
  *
  * There is one floor, for every window. The rooms are set round the mark
- * like the sails of a windmill, with the feed and the listening room down
- * one side, and two columns down the other: redthat, the Map and the Lab
- * beside the mark, and Rainshare, the Forge and the Directory at the edge.
- * A window wide enough shows the whole of it. A phone shows the
+ * like the sails of a windmill, with the feed, the Photos room and the
+ * listening room down one side, and two columns down the other: redthat,
+ * the Map and the Lab beside the mark, and Rainshare, the Forge and the
+ * Directory at the edge. A window wide enough shows the whole of it. A phone shows the
  * part round the mark, at a size that can be read and pressed, and the rest
  * is a drag away (src/lib/floor/Floor.svelte). Add a room here and it shows
  * up on the floor and in the lists of places; it still needs its page under
@@ -38,7 +38,8 @@ export type RoomId =
 	| 'whiteboard'
 	| 'rainshare'
 	| 'forge'
-	| 'landmarks';
+	| 'landmarks'
+	| 'photos';
 
 /** A rectangle on the floor's grid, in cells from the top left. */
 export type Cells = { x: number; y: number; w: number; h: number };
@@ -60,10 +61,11 @@ export type Room = {
 	 * Whether what people do here is kept in the group’s rooms space (the
 	 * Feed, Map, Directory and Landmarks read public data instead). Rainshare
 	 * keeps its asks in a space of its own, the group’s Rainshare board
-	 * (src/lib/rainshare/), and redthat its posts in the group’s redthat
-	 * community (src/lib/redthat/), so they say false here and report on
-	 * those spaces themselves; they are still for members only, because they
-	 * are not in OPEN_ROOMS.
+	 * (src/lib/rainshare/), redthat its posts in the group’s redthat
+	 * community (src/lib/redthat/), and the Photos room its albums in the
+	 * group's Grain pool (src/lib/photos/), so they say false here and report
+	 * on those spaces themselves; they are still for members only, because
+	 * they are not in OPEN_ROOMS.
 	 */
 	keeps: boolean;
 	/** Where it is on the floor. */
@@ -92,7 +94,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-feed)',
 		on: 'var(--on-room-feed)',
 		keeps: false,
-		cells: { x: 1, y: 7, w: 6, h: 9 }
+		cells: { x: 1, y: 7, w: 6, h: 4 }
 	},
 	{
 		id: 'listening',
@@ -244,6 +246,18 @@ export const ROOMS: Room[] = [
 		on: 'var(--on-room-landmarks)',
 		keeps: false,
 		cells: { x: 25, y: 16, w: 10, h: 5 }
+	},
+	{
+		id: 'photos',
+		name: 'Photos',
+		path: '/photos',
+		blurb:
+			'Albums members share with each other, kept for members only. Each one is a gallery on Grain too.',
+		doing: 'looking at photos',
+		color: 'var(--room-photos)',
+		on: 'var(--on-room-photos)',
+		keeps: false,
+		cells: { x: 1, y: 12, w: 6, h: 4 }
 	}
 ];
 
@@ -330,7 +344,8 @@ export function subroomForPath(pathname: string): Subroom | null {
  * group's rooms space, so there is nothing in them to keep from visitors.
  * Every other room is for members, and the group's host enforces that by
  * letting nobody else read the space their writing is kept in (for
- * Rainshare, the group's Rainshare board, and for redthat, its community).
+ * Rainshare, the group's Rainshare board; for redthat, its community; for
+ * Photos, its Grain pool).
  * Listing a room that keeps writing here does nothing.
  */
 export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>([
@@ -341,6 +356,22 @@ export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>([
 	'forge',
 	'landmarks'
 ]);
+
+/**
+ * Rooms still being built. They stand on the floor and in the lists like
+ * the others, marked as under construction, but only the group's admins
+ * can go in, to try them; a member sees a sign saying the room isn't open
+ * yet (src/lib/atproto/access.svelte.ts, src/lib/ui/Locked.svelte). The
+ * tour leaves them out. Take a room out of here to open it to members.
+ *
+ * Only members' rooms can be listed: an open room (OPEN_ROOMS) is let into
+ * before anyone is asked who they are (./rooms.test.ts).
+ *
+ * Like the members-only lock, this is what the site shows, not what keeps
+ * anything private: a member could still read the room's space from
+ * elsewhere, Grain say, if the space is there.
+ */
+export const UNDER_CONSTRUCTION: ReadonlySet<RoomId> = new Set<RoomId>(['redthat', 'photos']);
 
 /**
  * The floor: its size in cells, a clear cell all round the rooms, the square

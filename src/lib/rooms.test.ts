@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { FLOOR, ROOMS, roomForPath, SUBROOMS, subroomForPath, type Cells } from './rooms.ts';
+import {
+	FLOOR,
+	OPEN_ROOMS,
+	ROOMS,
+	roomForPath,
+	SUBROOMS,
+	subroomForPath,
+	UNDER_CONSTRUCTION,
+	type Cells
+} from './rooms.ts';
 
 const overlap = (a: Cells, b: Cells) =>
 	a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -135,5 +144,13 @@ describe('subroomForPath', () => {
 			expect(sub.path.startsWith(`/${sub.parent}/`)).toBe(true);
 			expect(roomForPath(sub.path)?.id).toBe(sub.parent);
 		}
+	});
+});
+
+describe('rooms under construction', () => {
+	// The gate lets anyone into an open room before it asks who they are
+	// (src/lib/atproto/access.svelte.ts), so an open room can't be shut this way.
+	it('are members’ rooms, none of them open to all', () => {
+		for (const id of UNDER_CONSTRUCTION) expect(OPEN_ROOMS.has(id), id).toBe(false);
 	});
 });

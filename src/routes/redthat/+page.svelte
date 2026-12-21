@@ -3,7 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { access } from '#lib/atproto/access.svelte.ts';
+	import { gate } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { REDTHAT } from '#lib/atproto/config.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
@@ -68,11 +68,12 @@
 
 	const room = roomById('redthat')!;
 
-	// The community opens for a member when they come in, and stays open while they are one.
+	// The community opens for a member when they come in, and stays open while they are one; not
+	// while the room is being built and shut to them (UNDER_CONSTRUCTION in src/lib/rooms.ts).
 	$effect(() => {
 		const session = account.session;
-		const member = access().kind === 'member';
-		untrack(() => void redthat.connect(session, member));
+		const allowed = gate(room).kind === 'open';
+		untrack(() => void redthat.connect(session, allowed));
 	});
 
 	const space = $derived(redthat.space);

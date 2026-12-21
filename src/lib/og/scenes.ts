@@ -416,6 +416,30 @@ function rainshare(t: Tone): string {
 	return out;
 }
 
+/** Albums: each one's cover (a hill and a sun), its title and who shared it. The newest wears the room's ink. */
+function photos(t: Tone): string {
+	let out = '';
+	[
+		[0, 0],
+		[248, 0],
+		[0, 214],
+		[248, 214]
+	].forEach(([x, y], i) => {
+		const first = i === 0;
+		out +=
+			panel(t, x, y, 232, 206) +
+			box(x, y, 232, 128, { fill: first ? t.ink : t.faint, r: 4 }) +
+			disc(x + 176, y + 38, 14, { fill: first ? t.on : t.soft }) +
+			path(`M${x} ${y + 128}V${y + 100}l52-40 40 30 46-48 94 70v16Z`, {
+				fill: first ? t.on : t.soft
+			}) +
+			bar(x + 16, y + 146, [150, 118, 170, 104][i], 13, t.strong) +
+			person(t, x + 24, y + 182, 8, i + 1) +
+			bar(x + 40, y + 178, [72, 90, 64, 84][i], 9, t.soft);
+	});
+	return out;
+}
+
 /**
  * The Forge: the code's files, folders first, under the branch they are on,
  * and the line of changes that made them, the newest in the room's ink.
@@ -890,6 +914,7 @@ const SCENES: Record<Exclude<Scene, 'home' | 'map' | 'account'>, (t: Tone) => st
 	rainshare,
 	forge,
 	landmarks,
+	photos,
 	'top-chicken': topChicken,
 	museum,
 	bisk,

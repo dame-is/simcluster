@@ -4,6 +4,7 @@
  * Everything here is public, and the same for every visitor.
  */
 
+import { PUSH_AUDIENCE, REGISTER_METHOD, RELAY_METHOD } from '#lib/push/config.ts';
 import { ROOMS } from '#lib/rooms.ts';
 
 /**
@@ -117,6 +118,36 @@ export const REDTHAT = {
 	topics: 'at.redth.forum.topics',
 	/** The community's page on redth.at, by the group's handle. */
 	page: `https://redth.at/c/${GROUP.handle}`
+} as const;
+
+/**
+ * The group's photos: albums of pictures members put up for each other, kept
+ * the way Grain (https://grain.social) keeps a group's members-only
+ * galleries. It is a space of Grain's own type, one per group, keyed `self`,
+ * that members read and write, and Grain calls it the group's pool. Each
+ * album is a Grain gallery, with a photo record for each picture and an item
+ * placing it in the album; favourites and comments are Grain's too. So an
+ * album made here is the same records Grain's own "Post to" writes, and the
+ * same albums show on grain.social to members, once an admin has connected
+ * the group to Grain there (src/lib/photos/).
+ *
+ * Grain's lexicons, which these records follow, are in its repository
+ * (github.com/grainsocial/grain, lexicons/social/grain), and docs/groups.md
+ * there says how it reads a group.
+ */
+export const GRAIN = {
+	type: 'social.grain.group.pool',
+	space: `at:space/${GROUP.did}/social.grain.group.pool/self`,
+	collections: {
+		gallery: 'social.grain.gallery',
+		item: 'social.grain.gallery.item',
+		photo: 'social.grain.photo',
+		exif: 'social.grain.photo.exif',
+		favorite: 'social.grain.favorite',
+		comment: 'social.grain.comment'
+	},
+	/** Grain's own page for the group, where its galleries show to members signed in there. */
+	page: `https://grain.social/profile/${GROUP.handle}`
 } as const;
 
 /** The group's two spaces that every group has (Atmosphere Groups §4). */
@@ -423,6 +454,20 @@ export const NOTIFY_SCOPES: string[] = [
 ];
 
 /**
+ * Push notifications (src/lib/push, docs/push.md). Their server signs a
+ * short-lived token for the push service, which the consumer checks, for
+ * one of two things: showing that a device is theirs, so it can be sent
+ * what is about them, and asking for the people a line, thread or reply of
+ * theirs mentions or answers to be told. It lets the site ask for those
+ * tokens and nothing else. Never part of signing in, which would send
+ * everyone signed in now back to sign in again: the Settings page asks for
+ * it when someone turns notifications on.
+ */
+export const PUSH_SCOPES: string[] = [REGISTER_METHOD, RELAY_METHOD].map(
+	(method) => `rpc:${method}?aud=${encodeURIComponent(PUSH_AUDIENCE)}`
+);
+
+/**
  * Filing an issue on the site's repository on Tangled, from the Forge
  * (src/lib/forge/file.ts). Tangled keeps a repository's issues in the
  * repository's own account, on its knot, which writes one for whoever
@@ -449,8 +494,31 @@ export const FILE_SCOPES: string[] = [
 ];
 
 /**
+ * The Photos room: reading the group's pool of photos (GRAIN) and putting
+ * albums, favourites and comments in it. Never part of signing in, so adding
+ * the room sent nobody back to sign in again: the room asks for it the first
+ * time a member opens it, sending them to their server once more, with
+ * whatever else this sign-in already has.
+ *
+ * - The pool: read this group's pool, and write and delete their own records
+ *   in it, of Grain's six collections, listed by name as the rooms' are, so
+ *   their server need not look Grain's lexicons up to know what it grants.
+ * - `blob:image/*`: upload pictures, for the photos in an album. Signing in
+ *   asks for the same now, for redthat's pictures (SCOPES), and so does
+ *   posting (POST_SCOPES); it is asked for here too for a sign-in from
+ *   before that.
+ */
+export const PHOTO_SCOPES: string[] = [
+	`space:${GRAIN.type}?authority=${GROUP.did}&skey=self&${Object.values(GRAIN.collections)
+		.map((c) => `collection=${c}`)
+		.join('&')}`,
+	'blob:image/*'
+];
+
+/**
  * Everything the site may ask for, as its client metadata declares it. A
- * sign-in may ask for less than this, never for more.
+ * sign-in may ask for less than this, never for more. Each scope once:
+ * posting and photos both upload pictures.
  */
 export const ALL_SCOPE = [
 	...new Set([
@@ -462,9 +530,11 @@ export const ALL_SCOPE = [
 		...ANNOUNCE_SCOPES,
 		...NOTIFY_SCOPES,
 		...OPTOUT_SCOPES,
+		...PUSH_SCOPES,
 		...FILE_SCOPES,
 		...MODERATE_SCOPES.filter((scope) => scope !== 'atproto'),
-		...MUTE_SCOPES
+		...MUTE_SCOPES,
+		...PHOTO_SCOPES
 	])
 ].join(' ');
 

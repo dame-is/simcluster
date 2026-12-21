@@ -18,6 +18,8 @@
  *   whiteboard   drawings, and notes put up, moved or changed
  *   rainshare    asks, once the board has been opened this visit (it is
  *                read only from its own room, src/lib/rainshare/)
+ *   photos       albums, once the photos have been opened this visit (they
+ *                are read only from their own room, src/lib/photos/)
  *
  * The chat room holds every room's channel (src/lib/talk/channels.ts), so
  * its count is of lines in any of them. A line already read in its channel,
@@ -42,8 +44,14 @@ export type News = Partial<Record<RoomId, number>>;
 /** When a room was last looked at, in milliseconds. 0 is not known, and then nothing in it is called new. */
 export type LookedAt = (room: RoomId) => number;
 
-/** An ask on the Rainshare board, as far as this needs it (src/lib/rainshare/board.ts). */
+/**
+ * An ask on the Rainshare board (src/lib/rainshare/board.ts), or an album in
+ * the Photos room (src/lib/photos/album.ts), as far as this needs it.
+ */
 export type AskLike = { at: number; mine: boolean };
+
+/** What the rooms with spaces of their own have read, once they have been opened: null until then. */
+export type Pooled = { asks?: readonly AskLike[] | null; albums?: readonly AskLike[] | null };
 
 /**
  * How far ahead of now something may be dated and still count: a clock a
@@ -64,7 +72,7 @@ type Dated = { at: number; by: string | null; channel?: ChannelId };
 const unveiled = <T extends { veil?: unknown }>(list: readonly T[]) => list.filter((x) => !x.veil);
 
 /** Everything a room holds that can be new, dated and with whose it is. */
-function itemsIn(room: RoomId, db: Db, asks: readonly AskLike[] | null, me: string): Dated[] {
+function itemsIn(room: RoomId, db: Db, { asks, albums }: Pooled, me: string): Dated[] {
 	switch (room) {
 		case 'chat':
 			return unveiled(db.messages).map((m) => ({ at: m.at, by: m.by.id, channel: m.channel }));
@@ -85,6 +93,8 @@ function itemsIn(room: RoomId, db: Db, asks: readonly AskLike[] | null, me: stri
 			];
 		case 'rainshare':
 			return (asks ?? []).map((a) => ({ at: a.at, by: a.mine ? me : null }));
+		case 'photos':
+			return (albums ?? []).map((a) => ({ at: a.at, by: a.mine ? me : null }));
 		default:
 			return [];
 	}
@@ -99,7 +109,8 @@ export const NEWSY: readonly RoomId[] = [
 	'arcade',
 	'icebreakers',
 	'whiteboard',
-	'rainshare'
+	'rainshare',
+	'photos'
 ];
 
 /**
@@ -115,15 +126,16 @@ export function newsOf(
 	{
 		now,
 		asks = null,
+		albums = null,
 		seen
-	}: { now: number; asks?: readonly AskLike[] | null; seen?: (channel: ChannelId) => number }
+	}: Pooled & { now: number; seen?: (channel: ChannelId) => number }
 ): News {
 	const out: News = {};
 	for (const room of NEWSY) {
 		const since = lookedAt(room);
 		if (!(since > 0)) continue;
 		let count = 0;
-		for (const item of itemsIn(room, db, asks, me)) {
+		for (const item of itemsIn(room, db, { asks, albums }, me)) {
 			const after = item.channel && seen ? Math.max(since, seen(item.channel)) : since;
 			if (item.at > after && item.at <= now + AHEAD && item.by !== me) count++;
 		}
@@ -140,14 +152,9 @@ export function newsOf(
  * runs a little fast is not new again once it has been seen. Never further
  * ahead than AHEAD.
  */
-export function lookedUpTo(
-	room: RoomId,
-	db: Db,
-	now: number,
-	asks: readonly AskLike[] | null = null
-): number {
+export function lookedUpTo(room: RoomId, db: Db, now: number, pooled: Pooled = {}): number {
 	let upTo = now;
-	for (const item of itemsIn(room, db, asks, '')) {
+	for (const item of itemsIn(room, db, pooled, '')) {
 		if (item.at > upTo && item.at <= now + AHEAD) upTo = item.at;
 	}
 	return upTo;
