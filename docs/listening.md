@@ -31,7 +31,7 @@ A play counts at the time it says it was played (teal.fm's `playedTime`, Rocksky
 
 ## Live
 
-Once the lists are in, the room opens Jetstream for the listening accounts' plays, scrobbles and "now playing" records, starting two minutes before the reading began so nothing written in between falls through. It uses the same connection code as the Feed (`Slice` in `src/lib/feed/jetstream.ts`), which splits a long list of accounts into lanes of at most 150. A play Jetstream sees more than eight days after it says it was played is an import and is skipped.
+Once the lists are in, the room opens Jetstream for the listening accounts' plays, scrobbles and "now playing" records, starting two minutes before the reading began so nothing written in between falls through. It uses the same connection code as the Feed (`Slice` in `src/lib/feed/jetstream.ts`), which splits a long list of accounts into lanes of at most 150 and moves to another host, microcosm's included, when one can't be reached. A play Jetstream sees more than eight days after it says it was played is an import and is skipped.
 
 As with the Feed, the room lives for the visit: walking to another room and back keeps what was read. The socket lets go a minute after the room or the tab is out of sight and picks up from its cursor when it is back.
 

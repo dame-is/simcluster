@@ -1230,6 +1230,8 @@
 	.by {
 		overflow: hidden;
 		font-family: var(--font-mono);
+		letter-spacing: var(--mono-tracking);
+		word-spacing: var(--mono-word);
 		font-variation-settings: var(--mono-axes);
 		font-size: 12px;
 		color: var(--text-secondary);

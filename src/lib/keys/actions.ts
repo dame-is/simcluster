@@ -18,7 +18,7 @@
  */
 
 import { ROOMS, SUBROOMS, type Room, type Subroom } from '#lib/rooms.ts';
-import { ABOUT, HOME_NAME, PAGES, UNLISTED } from '#lib/place.ts';
+import { ABOUT, HOME_NAME, PAGES, SETTINGS, UNLISTED } from '#lib/place.ts';
 import type { Binding, Chord } from './keys.ts';
 
 export type Group = 'general' | 'go';
@@ -29,6 +29,7 @@ export type Path =
 	| Room['path']
 	| Subroom['path']
 	| typeof ABOUT.path
+	| typeof SETTINGS.path
 	| (typeof PAGES)[number]['path']
 	| (typeof UNLISTED)[number]['path']
 	| '/settings/rooms'
@@ -152,6 +153,7 @@ const GENERAL: Action[] = [
 const GO: Action[] = [
 	go('home', HOME_NAME, '/'),
 	go('about', ABOUT.name, ABOUT.path),
+	go('settings', SETTINGS.name, SETTINGS.path),
 	...ROOMS.flatMap((room) => [
 		go(room.id, room.name, room.path),
 		...SUBROOMS.filter((sub) => sub.parent === room.id).map((sub) => go(sub.id, sub.name, sub.path))

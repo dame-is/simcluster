@@ -21,7 +21,7 @@ import { promptOfDay } from '#lib/data/prompts.ts';
 import { roomForPath, subroomForPath, type Room, type Subroom } from '#lib/rooms.ts';
 
 export type Up = {
-	href: '/' | Room['path'] | Subroom['path'] | (typeof PAGES)[number]['path'];
+	href: '/' | Room['path'] | Subroom['path'] | typeof SETTINGS.path;
 	label: string;
 };
 
@@ -48,16 +48,20 @@ const HOME: Up = { href: '/', label: HOME_NAME };
  */
 export const ABOUT = { path: '/about', name: 'About' } as const;
 
+/**
+ * The page for a person's own choices. The menus list it under About, ahead
+ * of the rooms as well: after them it was the last thing in a long list,
+ * out of sight until the list was scrolled to its end.
+ */
+export const SETTINGS = { path: '/settings', name: 'Settings' } as const;
+
 /** The other pages off Home that are not rooms, as the site's menus list them, after the rooms. */
-export const PAGES = [
-	{ path: '/notifications', name: 'Notifications' },
-	{ path: '/settings', name: 'Settings' }
-] as const;
+export const PAGES = [{ path: '/notifications', name: 'Notifications' }] as const;
 
 /** Pages inside the pages that are not rooms: each is a level down from the one it is in. */
 export const INNER = [
-	{ path: '/settings/rooms', name: 'Rooms', in: '/settings' },
-	{ path: '/settings/shortcuts', name: 'Keyboard shortcuts', in: '/settings' }
+	{ path: '/settings/rooms', name: 'Rooms', in: SETTINGS },
+	{ path: '/settings/shortcuts', name: 'Keyboard shortcuts', in: SETTINGS }
 ] as const;
 
 /**
@@ -72,14 +76,14 @@ export const UNLISTED = [
 ] as const;
 
 /**
- * The page off Home that is not a room and that a path is on: About, one of
- * the listed pages, or one the menus leave out. Undefined anywhere else,
- * which is a room, Home, or something passed through on the way (the page
- * that signing in comes back to).
+ * The page off Home that is not a room and that a path is on: About,
+ * Settings, another listed page, or one the menus leave out. Undefined
+ * anywhere else, which is a room, Home, or something passed through on the
+ * way (the page that signing in comes back to).
  */
 export function pageFor(pathname: string): { path: string; name: string } | undefined {
 	const first = pathname.split('/').filter(Boolean)[0];
-	return [ABOUT, ...PAGES, ...UNLISTED].find((p) => p.path === `/${first}`);
+	return [ABOUT, SETTINGS, ...PAGES, ...UNLISTED].find((p) => p.path === `/${first}`);
 }
 
 /** What each room calls its own front page, when something inside it is open. */
@@ -122,8 +126,7 @@ export function placeFor(
 	const room = roomForPath(pathname);
 	const inner = INNER.find((p) => p.path === `/${parts.join('/')}`);
 	if (inner) {
-		const outer = PAGES.find((p) => p.path === inner.in)!;
-		return { room: null, name: inner.name, up: { href: outer.path, label: outer.name } };
+		return { room: null, name: inner.name, up: { href: inner.in.path, label: inner.in.name } };
 	}
 	if (!room) return { room: null, name: pageFor(pathname)?.name ?? 'simcluster', up: HOME };
 

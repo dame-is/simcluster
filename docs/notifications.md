@@ -65,7 +65,7 @@ About you, and counted on the bell:
 - answers to your icebreaker questions, and the day your question comes up
 - replies to your icebreaker answers, replies to your replies under an answer, and later replies under an answer you replied to
 - replies to your lines in any room's chat ("replied to you in the Arcade chat"), gathered by the line they answer, so two people answering one line on one day is one notification. A line's id starts with its writer's DID, so a reply to one of your lines counts even when that line is older than the 400 the chat keeps
-- someone beating your best score in an arcade game
+- someone beating your best score in an arcade game (at Typing speed, your best at the same way of playing)
 - your handle in a room's chat, in a thread or a reply in the forum (which has closed, so only an old one), or in a reply to an icebreaker answer ("mentioned you in the Polls chat", say, which opens that channel in the Chat room at the line)
 - someone calling you to a room's chat with @@ and your handle, which reads "called you to the Arcade chat" (or "to the chat", for the Chat room's own) rather than "mentioned you"
 

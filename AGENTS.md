@@ -55,6 +55,8 @@ Change the source and run the command. Both `npm run palettes` and `npm run lexi
 
 **Colours come from the tokens** in `src/app.css` and `src/palettes.css`, never written out in a component. Each palette is a paper and four inks, and the rooms, discs and the Map's communities all take theirs from those. `palettes.test.ts` holds every palette to 4.5:1 for text (7:1 in high contrast) and 3:1 for an ink against the paper.
 
+**Mono is spaced as words.** A rule that sets `--font-mono` adds `letter-spacing: var(--mono-tracking)` and `word-spacing: var(--mono-word)`, or `word-spacing: normal` for code and anything that lines up by the character. The face gives a space the width of an m, so without them a time like "3 h ago" reads as separate letters. `.mono`, `h3`, `h4` and `.pill` already have them. `docs/interface.md`, "Mono is spaced as words", has why.
+
 **Anything that moves has a still version** for people who ask for less motion. 37 files in `src/` already handle it, with `prefersReducedMotion` from `svelte/motion` or the `prefers-reduced-motion` media query.
 
 **Phones are a layout of their own.** At 760px and under, the tools become a dock at the foot of the screen and what they open comes up as a sheet (`docs/interface.md`, "Getting about"). Look at a change at a phone's width and in a wide window, in light and in dark.
@@ -115,6 +117,7 @@ Some things have one name on the site and another in the code.
 - a shortcut whose keys don't read or clash with another's fails `src/lib/keys/keys.test.ts`;
 - a palette that falls below its contrast fails `src/lib/palettes.test.ts`;
 - a moment on the About timeline citing a source that isn't listed fails `src/lib/about/timeline.test.ts`;
+- a rule that sets the mono face without saying how its words are spaced fails `src/lib/type.test.ts`;
 - an em dash, or an American spelling in a Markdown file's prose, fails `src/lib/writing.test.ts`, which names the file, the line and what to write instead.
 
 ## Docs are part of the change

@@ -5,7 +5,7 @@ How the Feed room gets its posts, which ones it shows, what someone signed in ca
 ## In short
 
 - The Feed is every post and repost by the 537 accounts in the Directory, newest first, as they happen.
-- It is read from Bluesky's Jetstream, in the visitor's browser. The site has no server and keeps nothing: close the tab and the timeline is gone.
+- It is read from Bluesky's Jetstream, in the visitor's browser, or from microcosm's when neither of Bluesky's hosts can be reached. The site has no server and keeps nothing: close the tab and the timeline is gone.
 - What a post says, its pictures, counts and labels come from Bluesky's AppView, 25 posts per call, and only for the posts about to be drawn.
 - It reaches back about a day and a half at most, because that is what Jetstream keeps.
 - Anyone signed in can like, repost, reply and quote, and edit or delete their own posts. Those are records in their own Bluesky account, as if they had done it in Bluesky's app.
@@ -21,19 +21,46 @@ wss://jetstream.us-east.bsky.network/xrpc/network.bsky.jetstream.subscribeEvents
   &kinds=commit&cursor=<unix time in microseconds>
 ```
 
-with `jetstream.us-west.bsky.network` as the other host. Each message is a commit (a post or repost made or deleted) or an info message.
+with `jetstream.us-west.bsky.network` as the other host, and microcosm's two behind them ("When a host can't be reached", below). Each message is a commit (a post or repost made or deleted) or an info message.
 
 **Lanes.** Jetstream's documentation allows up to 10,000 accounts in one filter, but the accounts go in the address, and long addresses are refused before Jetstream sees them. In testing, an address with 180 accounts (about 7.7 KB) opened and one with 300 (about 12.7 KB) did not. So the room splits the 537 accounts into lanes of at most 150 and opens one socket for each: four, at the moment. Each lane keeps its own cursor. The split is `lanesOf` in `src/lib/feed/jetstream.ts`.
 
 **Catching up.** On entering, the room asks each lane for the last half hour, then stays connected for what comes next. Jetstream sends nothing at all for a quiet set of accounts, and nothing to say how far a replay has got: there is no heartbeat. So a lane's progress can only be read from the events it does send. A lane counts as caught up when one of its events is within 3 seconds of now, or when it falls quiet for 1.2 seconds having already reached within 5 minutes of now, or falls quiet after another lane has caught up (then its own accounts have just been quiet lately). The rules are in `src/lib/feed/jetstream.ts`.
 
-Quiet alone is not enough. Measured on 21 December 2026, from one place, Jetstream went silent for up to 8 seconds at a time in the first minutes of an hour's replay, and for over a second in a half hour's. Until then a lane counted as caught up after 1.2 seconds of quiet, so the room usually showed the list after replaying only the first few minutes of the hour, and the rest poured in above the reader, fifty or so posts in a few seconds. The same rule closed the lanes of a stretch read further back, so a lane that paused could be closed before it had replayed its stretch. A live lane that still hasn't caught up after 20 seconds (60 for a stretch further back) is taken as caught up anyway; anything it brings from the past after that waits behind the "new posts" button (see below).
+Quiet alone is not enough. Measured on 21 December 2026, from one place, Jetstream went silent for up to 8 seconds at a time in the first minutes of an hour's replay, and for over a second in a half hour's. Until then a lane counted as caught up after 1.2 seconds of quiet, so the room usually showed the list after replaying only the first few minutes of the hour, and the rest poured in above the reader, fifty or so posts in a few seconds. The same rule closed the lanes of a stretch read further back, so a lane that paused could be closed before it had replayed its stretch. A live lane that still hasn't caught up 20 seconds after the first lane connected is taken as caught up anyway; anything it brings from the past after that waits behind the "new posts" button (see below). A stretch further back may take as long as it needs while something keeps coming, and is given up after 60 seconds of nothing.
 
 **How long it takes.** The same day, replaying 15 minutes took under a second, 30 minutes 3 to 5 seconds, 45 minutes 5 to 9, and an hour 10 to 25, with a slow start of 7 to 13 seconds. So the room starts half an hour back: the list showed after about 6 seconds, against about 11 for an hour. The rest comes in below as the reader scrolls. When the Feed was first built the hour took one to three seconds, so these numbers change with Jetstream, and will drift.
 
-**Further back.** At the end of the list the room reads the two hours before, on separate sockets that close once they reach the start of what is already loaded. It can keep doing that until Jetstream has nothing older. Version 1 kept about 36 and a half hours when measured; version 2 says it keeps about 36. Asking for older than that gets an `OutdatedCursor` info message, and the room says it has reached the end.
+**Further back.** At the end of the list the room reads the two hours before, on separate sockets that close once they reach the start of what is already loaded. It can keep doing that until Jetstream has nothing older. Version 1 kept about 36 and a half hours when measured; version 2 says it keeps about 36. Asking for older than that gets an `OutdatedCursor` info message, and the room says it has reached the end. If the stretch can't be read, the room says so and offers to try again. Until 21 December 2026 it counted the stretch as read and went on to the one before, which left a hole.
 
-**Coming and going.** Leaving the room keeps the stream open for a minute, so opening a thread and coming back doesn't start over. A hidden tab lets go of its sockets after a minute and picks up from its cursors when it is shown again. A dropped socket reconnects with a growing wait, and every second failure in a row it tries the other host.
+**Coming and going.** Leaving the room keeps the stream open for a minute, so opening a thread and coming back doesn't start over. A hidden tab lets go of its sockets after a minute and picks up from its cursors when it is shown again.
+
+**When a host can't be reached.** There are four, listed in order in `src/lib/feed/hosts.ts`:
+
+| Host                             | Whose     | Jetstream | Goes back |
+| -------------------------------- | --------- | --------- | --------- |
+| `jetstream.us-east.bsky.network` | Bluesky   | version 2 | 36 hours  |
+| `jetstream.us-west.bsky.network` | Bluesky   | version 2 | 36 hours  |
+| `jetstream.fire.hose.cam`        | microcosm | version 1 | 24 hours  |
+| `jetstream2.fr.hose.cam`         | microcosm | version 1 | 6 hours   |
+
+The last column was measured on 21 December 2026. [microcosm](https://www.microcosm.blue) is run by one person and kept up by donations, so its hosts are a backup and not a third and fourth choice to spread visitors over.
+
+- A lane moves to the next host after two failures in a row, or after one try that nobody answers within 10 seconds. A failure is a socket refused or dropped, and it is forgotten once a socket has stayed open for 10 seconds, so a host that opens and drops at once is left too.
+- The four are each tried within about 8 seconds if they refuse, and 40 if they never answer. After that the waits grow to 30 seconds.
+- While the browser says it has no network, a lane stays where it is, since no host is to blame.
+- A lane that has heard nothing for 10 minutes is opened again on Bluesky's other host, in case its own has stopped sending without closing. If both of Bluesky's go silent without closing, the lane goes back and forth between them and never tries microcosm's: silence alone can't be told from accounts that are quiet.
+- A lane on one of microcosm's hosts goes back to try Bluesky's after half an hour. The host that last worked is remembered for as long, so the next stretch, or the next room, starts there.
+- On a different host a lane goes by time and not by sequence number, from 2 seconds before what it last saw, because each host's times are its own. They differed by up to 0.8 seconds when measured. A post that comes twice shows once.
+- The room says "Can't reach Jetstream" while any lane has no host, and "Live" only when none is in trouble.
+
+microcosm's hosts run version 1, which has another address, other names for what is asked, no sequence numbers and messages of another shape. `hosts.ts` asks in its words and turns its messages into version 2's, so the rest of the code reads one kind. Version 1 also doesn't say when it is asked for more than it keeps: it starts at the oldest it has. So a lane isn't sent there for anything older than the host keeps.
+
+For the same half hour on 21 December 2026, microcosm's hosts sent all 253 posts and reposts that any host had, and Bluesky's sent 250. The other three were one account's, and why Bluesky's leave it out isn't known. microcosm's are slower to replay: half an hour took 14 seconds against 2, and two hours about 75 against 8.
+
+Tried in Chromium that day, against the real hosts, with Bluesky's cut off in the browser: refused, the Feed was live from Montreal 23 seconds after it started and the Map after 8; never answering, the Feed took 41. With all four cut off it went on saying it couldn't reach Jetstream. A real outage hasn't been seen yet, the Listening room has only been tested with stand-in sockets, and none of it has been tried on a real phone or in another browser. The room's "Try again" at the end of the list was tried at a phone's width and in a wide window.
+
+The consumer (`docs/consumer.md`) stays on Bluesky's two. It keeps its place and replays up to 36 hours when they are back, so an outage costs it nothing but time.
 
 **Old posts sent again.** A post or repost dated more than a day before Jetstream saw it is left out. While building this, one account's 3,779 posts, going back to January 2023, came through again in a single second (an imported archive or a moved repo, most likely; the stream doesn't say which), and they filled the counts beside the feed. A post that is a few hours late, made offline say, still shows, at its own date. The rule is `OLD_MS` in `src/lib/feed/timeline.ts`.
 
@@ -89,7 +116,8 @@ This is not all of Bluesky's moderation. Labelers the person subscribes to are n
 ```
 src/routes/feed/+page.svelte       the room: the timeline, or a thread when the address names a post
 src/lib/feed/
-  jetstream.ts                     the sockets: lanes, catching up, reading back, reconnecting
+  hosts.ts                         the Jetstream hosts, what differs between them, and which is next (tested)
+  jetstream.ts                     the sockets: lanes, catching up, reading back, moving between hosts (tested)
   timeline.ts                      posts, reposts and deletes in order, and what is shown (tested)
   feed.svelte.ts                   the room's state: the stream, the choices, new posts
   appview.ts, posts.svelte.ts      reading posts and threads from the AppView

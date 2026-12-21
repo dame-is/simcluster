@@ -87,4 +87,4 @@ The Map is a port of the social graph explorer from [aturi](https://github.com/a
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE). The files ported from aturi, in `src/lib/map/` and `scripts/`, are published there under GPL-3.0-or-later; their author has released the copies here under MIT, and each says so at the top.
+MIT. See [LICENSE](LICENSE). The files ported from aturi, in `src/lib/map/` and `scripts/`, are published there under GPL-3.0-or-later; their author has released the copies here under MIT, and each says so at the top. The text Typing speed gives to type, in `src/lib/arcade/texts.ts`, is from the docs and blog at atproto.com: © Bluesky Social PBC and contributors, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), with links and formatting taken off.

@@ -70,7 +70,22 @@ export type Reply = {
 
 export type GameId = 'circle' | 'reaction' | 'seconds' | 'numbers' | 'targets' | 'typing';
 
-export type Score = { id: string; game: GameId; value: number; by: Author; at: number };
+/**
+ * The ways to play Typing speed (src/lib/arcade/modes.ts). Scores are stored
+ * under these ids, so they don't change.
+ */
+export const TYPING_MODES = ['sentences', 'words', 'passage', 'flawless'] as const;
+export type TypingMode = (typeof TYPING_MODES)[number];
+
+/** A score. `mode` is only for Typing speed, whose scores all have one. */
+export type Score = {
+	id: string;
+	game: GameId;
+	mode?: TypingMode;
+	value: number;
+	by: Author;
+	at: number;
+};
 
 /**
  * An answer to an icebreaker. `prompt` is the question's id: one of the

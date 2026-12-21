@@ -18,7 +18,8 @@ import {
 	uriOf,
 	uriOfId
 } from './records.ts';
-import type { Stroke } from '#lib/data/types.ts';
+import { TYPING_MODES, type Stroke } from '#lib/data/types.ts';
+import scoreLexicon from '../../../lexicons/net/simcluster/score.json' with { type: 'json' };
 import { tidTime } from './tid.ts';
 
 /** A poll's votes without when they were cast: who, and for what. */
@@ -122,6 +123,19 @@ describe('make', () => {
 		expect(make.score('typing', 87.6, NOW)?.record.value).toBe(88);
 		expect(make.score('typing', 0.4, NOW)).toBeNull();
 		expect(make.score('typing', 401, NOW)).toBeNull();
+	});
+
+	it('writes how Typing speed was played, and nothing of the kind for the others', () => {
+		for (const mode of TYPING_MODES) {
+			expect(make.score('typing', 50, NOW, mode)?.record.mode).toBe(mode);
+		}
+		expect(make.score('typing', 50, NOW)?.record).not.toHaveProperty('mode');
+		expect(make.score('circle', 50, NOW, 'words')?.record).not.toHaveProperty('mode');
+	});
+
+	it('names every mode in the lexicon', () => {
+		const { mode } = scoreLexicon.defs.main.record.properties;
+		expect(mode.knownValues).toEqual([...TYPING_MODES]);
 	});
 });
 
@@ -328,6 +342,38 @@ describe('toDb', () => {
 			['seconds', 48],
 			['targets', 431],
 			['typing', 72]
+		]);
+	});
+
+	it('keeps how Typing speed was played, and takes a score with no mode as Words', () => {
+		const raw = (rkey: string, more: object): Rec => ({
+			repo: BO,
+			collection: COLLECTIONS.score,
+			rkey,
+			value: {
+				$type: COLLECTIONS.score,
+				game: 'typing',
+				value: 50,
+				createdAt: iso(NOW),
+				...more
+			}
+		});
+		const db = toDb(
+			[
+				rec(ADA, make.score('typing', 61, NOW, 'sentences')),
+				raw('old', {}),
+				// A mode there isn't, a mode that isn't a word, and a mode on a game that has none.
+				raw('odd', { mode: 'backwards' }),
+				raw('bad', { mode: 7 }),
+				raw('circle', { game: 'circle', mode: 'words' })
+			],
+			names,
+			NOW
+		);
+		expect(db.scores.map((s) => [s.game, s.mode, s.value]).sort()).toEqual([
+			['circle', undefined, 5],
+			['typing', 'sentences', 61],
+			['typing', 'words', 50]
 		]);
 	});
 

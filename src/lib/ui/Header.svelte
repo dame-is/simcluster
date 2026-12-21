@@ -21,7 +21,7 @@
 	import { keys } from '#lib/keys/keys.svelte.ts';
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
 	import { reportHref } from '#lib/forge/link.ts';
-	import { ABOUT, HOME_NAME, PAGES } from '#lib/place.ts';
+	import { ABOUT, HOME_NAME, PAGES, SETTINGS } from '#lib/place.ts';
 	import { ROOMS, subColor, subroomsOf } from '#lib/rooms.ts';
 	import PresenceChoice from '#lib/settings/PresenceChoice.svelte';
 	import { TANGLED_URL } from '#lib/site.ts';
@@ -87,7 +87,9 @@
 	 * and for a visitor while there is an announcement. On a phone the ⓘ is
 	 * in the dock on Home only: in a room the dock also holds the site's mark
 	 * and the way up, and the room's name needs the room more. There, About
-	 * is second in the list of places, just under Home. On a phone the mark
+	 * is second in the list of places, just under Home. Settings comes after
+	 * it there, ahead of the rooms, at any width: at the end of the list it
+	 * was out of sight until the list was scrolled. On a phone the mark
 	 * is the first of these buttons, not beside the way up: the way up and
 	 * where you are have the left end of the dock to themselves, and every
 	 * button is on the right.
@@ -812,8 +814,48 @@
 					<Kbd id={goKeys(ABOUT.path)} quiet />
 				</a>
 			</li>
+			<li>
+				<a
+					class="dest"
+					href={resolve(SETTINGS.path)}
+					aria-current={page.url.pathname.startsWith(SETTINGS.path) ? 'page' : undefined}
+					style:--i={2}
+					onclick={shut}
+				>
+					<span class="dest-mark">
+						<!-- Two sliders, as in the overview. -->
+						<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+							<path
+								d="M2.5 4.5h6m4 0h1M2.5 11.5h1m4 0h6"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.5"
+								stroke-linecap="round"
+							/>
+							<circle
+								cx="10.5"
+								cy="4.5"
+								r="2"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.5"
+							/>
+							<circle
+								cx="5.5"
+								cy="11.5"
+								r="2"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.5"
+							/>
+						</svg>
+					</span>
+					<span class="dest-name">{SETTINGS.name}</span>
+					<Kbd id={goKeys(SETTINGS.path)} quiet />
+				</a>
+			</li>
 		</ul>
-		<h3 style:--i={2}>Rooms</h3>
+		<h3 style:--i={3}>Rooms</h3>
 		<ul>
 			{#each ROOMS as room, i (room.id)}
 				{const inside = $derived(people.filter((p) => p.place === room.id).length)}
@@ -825,7 +867,7 @@
 						aria-current={place.room?.id === room.id ? 'page' : undefined}
 						style:--room={room.color}
 						style:--on-room={room.on}
-						style:--i={i + 3}
+						style:--i={i + 4}
 						onclick={shut}
 					>
 						<span class="dest-mark">
@@ -867,7 +909,7 @@
 										href={resolve(sub.path)}
 										aria-current={place.sub?.id === sub.id ? 'page' : undefined}
 										style:--room={subColor(sub)}
-										style:--i={i + 4}
+										style:--i={i + 5}
 										onclick={shut}
 									>
 										<span class="dest-mark"><i class="swatch" aria-hidden="true"></i></span>

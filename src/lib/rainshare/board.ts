@@ -140,9 +140,28 @@ export function boardFrom(
 	return asks.sort((a, b) => b.at - a.at);
 }
 
-/** Whether an ask still wants someone: nobody has finished it, and it is not closed. */
+/** Whether an ask is still open: nobody has finished it, and it is not closed. */
 export const isOpen = (ask: Ask) =>
 	ask.status === 'open' || ask.status === 'on-it' || ask.status === 'turned-in';
+
+/**
+ * The sections of the room's list for asks still open, in the order an ask
+ * goes through them. An ask with work turned in is there whoever else is on
+ * it, and one whose helpers' days have all run out is wanted again
+ * (`progressOf` in the kit decides both).
+ */
+const SECTIONS = [
+	{ status: 'open', name: 'Wanted' },
+	{ status: 'on-it', name: 'On it' },
+	{ status: 'turned-in', name: 'Turned in' }
+] as const;
+
+/** The open asks by section, in the order given. Wanted is always there, the others only when they hold something. */
+export const sectionsOf = (asks: Ask[]) =>
+	SECTIONS.map((section) => ({
+		...section,
+		asks: asks.filter((ask) => ask.status === section.status)
+	})).filter((section) => section.status === 'open' || section.asks.length > 0);
 
 /** What to say about where an ask stands, in a few words. */
 export const STATUS_WORDS: Record<Status, string> = {
