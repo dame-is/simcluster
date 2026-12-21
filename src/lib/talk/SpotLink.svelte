@@ -114,6 +114,8 @@
 	.spot-where {
 		flex: none;
 		font-family: var(--font-mono);
+		letter-spacing: var(--mono-tracking);
+		word-spacing: var(--mono-word);
 		font-variation-settings: var(--mono-axes);
 		font-size: calc(0.78rem * var(--mono-scale));
 		color: color-mix(in srgb, var(--spot) var(--name-mix), var(--text-primary));

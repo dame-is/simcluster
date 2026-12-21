@@ -207,6 +207,8 @@
 		padding: 4px 0 10px;
 		overflow-x: auto;
 		font-family: var(--font-mono);
+		/* Lined up by the character, so the face's own spacing (src/app.css, --mono-word). */
+		word-spacing: normal;
 		font-size: calc(0.9rem * var(--mono-scale));
 		line-height: 1.55;
 		counter-reset: none;

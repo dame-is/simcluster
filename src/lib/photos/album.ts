@@ -85,6 +85,8 @@ export type Album = {
 	comments: Comment[];
 	/** The content warnings its author put on it (Bluesky's self-labels: sexual, nudity, porn, graphic-media). */
 	warnings: string[];
+	/** Where a photo added to it goes: the position after its last item's, 0 if it has none. */
+	next: number;
 };
 
 /* ── Small checks ── */
@@ -412,7 +414,8 @@ export function albumsFrom(
 			mine,
 			myFave: viewer ? (byWhom.get(viewer) ?? null) : null,
 			comments: said,
-			warnings: warningsOf(v.labels)
+			warnings: warningsOf(v.labels),
+			next: placed.reduce((most, item) => Math.max(most, item.position + 1), 0)
 		});
 	}
 	return albums.sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1));

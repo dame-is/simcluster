@@ -75,6 +75,7 @@ describe('albumsFrom', () => {
 		const recs = [g, a, b, c, item(KAI, g, c, 2), item(KAI, g, a, 0), item(KAI, g, b, 1)];
 		const [one] = albumsFrom(recs, { viewer: null, now: NOW });
 		expect(one.photos.map((p) => p.rkey)).toEqual([a.rkey, b.rkey, c.rkey]);
+		expect(one.next).toBe(3);
 	});
 
 	it("never places someone else's photo, or places one by someone else", () => {
@@ -87,18 +88,20 @@ describe('albumsFrom', () => {
 			theirs,
 			item(KAI, g, own),
 			item(KAI, g, theirs), // Kai placing my photo
-			item(ME, g, theirs) // me placing a photo in Kai's album
+			item(ME, g, theirs, 9) // me placing a photo in Kai's album
 		];
 		const [one] = albumsFrom(recs, { viewer: ME, now: NOW });
 		expect(one.photos.map((p) => p.uri)).toEqual([uriOf(own)]);
+		// What someone else wrote doesn't move where Kai's next photo goes.
+		expect(one.next).toBe(1);
 	});
 
 	it('leaves out empty albums, except to their author', () => {
 		const g = gallery(KAI, 'Empty');
 		const mine = gallery(ME, 'Mine, empty');
-		expect(albumsFrom([g, mine], { viewer: ME, now: NOW }).map((a) => a.title)).toEqual([
-			'Mine, empty'
-		]);
+		const albums = albumsFrom([g, mine], { viewer: ME, now: NOW });
+		expect(albums.map((a) => a.title)).toEqual(['Mine, empty']);
+		expect(albums[0].next).toBe(0);
 	});
 
 	it('checks what it reads', () => {

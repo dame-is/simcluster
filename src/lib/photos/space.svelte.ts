@@ -28,7 +28,15 @@ import { tid } from '#lib/atproto/tid.ts';
 import { clock } from '#lib/data/clock.svelte.ts';
 import { prepareImage } from '#lib/bluesky/images.ts';
 import { albumsFrom, blobOf, idOf, ownedBy, type Album, type Raw } from './album.ts';
-import { albumWrites, commentRecord, faveRecord, type BlobRef, type Write } from './draft.ts';
+import {
+	addProblem,
+	addWrites,
+	albumWrites,
+	commentRecord,
+	faveRecord,
+	type BlobRef,
+	type Write
+} from './draft.ts';
 
 /**
  * `opening`: the first read. `live`: reading and writing. `missing`: the
@@ -74,6 +82,9 @@ export class Picture {
 
 /** A photo to go into a new album: the file picked, and what's said of it. */
 export type Pick = { file: File; alt: string };
+
+/** A picked photo once uploaded: its blob, its size and description, and the member's own copy. */
+type Uploaded = { blob: BlobRef; width: number; height: number; alt: string; local: Blob };
 
 export class PhotoSpace {
 	status = $state<PoolStatus>('opening');
@@ -415,43 +426,88 @@ export class PhotoSpace {
 	}
 
 	/**
-	 * Make an album of these photos: each one redrawn (which leaves what the
-	 * file carried besides the picture behind) and uploaded to the member's
-	 * own server, then everything written in the pool in one go. `progress`
-	 * hears how many are uploaded. The new album's id comes back; null, with
-	 * the reason in `error`, if something refused.
+	 * Each photo redrawn (which leaves what the file carried besides the
+	 * picture behind) and uploaded to the member's own server, in turn.
+	 * `progress` hears how many are uploaded. Null, with the reason in
+	 * `error`, if one couldn't be read; a refusal from the server is thrown.
+	 */
+	async #upload(picks: Pick[], progress: (done: number) => void): Promise<Uploaded[] | null> {
+		const ready: Uploaded[] = [];
+		for (const pick of picks) {
+			let prepared;
+			try {
+				prepared = await prepareImage(pick.file);
+			} catch {
+				this.error = `“${pick.file.name}” couldn’t be read as a picture, or made small enough to share.`;
+				return null;
+			}
+			const out = await uploadBlob<{ blob?: BlobRef }>(this.#session, prepared.blob);
+			if (!out?.blob) throw new Error('No blob in the answer');
+			ready.push({ ...prepared, blob: out.blob, alt: pick.alt, local: prepared.blob });
+			progress(ready.length);
+		}
+		return ready;
+	}
+
+	/** Write these, and keep the member's own copies of the pictures to show at once. */
+	async #applyWithPictures(writes: Write[], ready: Uploaded[]) {
+		await this.#apply(writes);
+		for (const one of ready) {
+			const cid = blobOf(one.blob)?.cid;
+			if (cid) this.#keep(this.did, cid, one.local);
+		}
+		this.error = null;
+	}
+
+	/**
+	 * Make an album of these photos: each one uploaded, then everything
+	 * written in the pool in one go. `progress` hears how many are uploaded.
+	 * The new album's id comes back; null, with the reason in `error`, if
+	 * something refused.
 	 */
 	async createAlbum(
 		album: { title: string; description: string; warnings: string[]; photos: Pick[] },
 		progress: (done: number) => void = () => {}
 	): Promise<string | null> {
-		const ready: { blob: BlobRef; width: number; height: number; alt: string; local: Blob }[] = [];
 		try {
-			for (const pick of album.photos) {
-				let prepared;
-				try {
-					prepared = await prepareImage(pick.file);
-				} catch {
-					this.error = `“${pick.file.name}” couldn’t be read as a picture, or made small enough to share.`;
-					return null;
-				}
-				const out = await uploadBlob<{ blob?: BlobRef }>(this.#session, prepared.blob);
-				if (!out?.blob) throw new Error('No blob in the answer');
-				ready.push({ ...prepared, blob: out.blob, alt: pick.alt, local: prepared.blob });
-				progress(ready.length);
-			}
+			const ready = await this.#upload(album.photos, progress);
+			if (!ready) return null;
 			const { writes, rkey } = albumWrites(this.did, { ...album, photos: ready });
-			await this.#apply(writes);
-			for (const one of ready) {
-				const cid = blobOf(one.blob)?.cid;
-				if (cid) this.#keep(this.did, cid, one.local);
-			}
-			this.error = null;
+			await this.#applyWithPictures(writes, ready);
 			return idOf(this.did, rkey);
 		} catch (e) {
 			console.warn('Photos album', e);
 			this.error = this.#sayWhy(e);
 			return null;
+		}
+	}
+
+	/**
+	 * Add these photos to one of the member's albums, after its last: each
+	 * uploaded, then the photos and their items written in one go, as
+	 * `createAlbum` writes them. False, with the reason in `error`, if
+	 * something refused.
+	 */
+	async addPhotos(
+		album: Album,
+		photos: Pick[],
+		progress: (done: number) => void = () => {}
+	): Promise<boolean> {
+		if (album.repo !== this.did) return false;
+		const problem = addProblem(album.photos.length, photos.length);
+		if (problem) {
+			this.error = problem;
+			return false;
+		}
+		try {
+			const ready = await this.#upload(photos, progress);
+			if (!ready) return false;
+			await this.#applyWithPictures(addWrites(this.did, album, ready), ready);
+			return true;
+		} catch (e) {
+			console.warn('Photos add', e);
+			this.error = this.#sayWhy(e);
+			return false;
 		}
 	}
 

@@ -68,6 +68,17 @@ Sizes, fonts and a note on what each token is for are in `src/app.css`.
 
 The type is Atkinson Hyperlegible Next, in its heaviest weight for names, and Atkinson Hyperlegible Mono for labels, counts and times. It is the same in every palette.
 
+### Mono is spaced as words
+
+A monospaced face gives every character a box of the same width, so a space or an i takes as much room as an m. Atkinson Hyperlegible Mono's box is 0.632em, about 5% wider than JetBrains Mono's, and its space is as wide, where a space in the reading face is 0.28em. Set with the face's own spacing, a time such as "3 h ago" or "yesterday" falls apart into letters with gaps between them. So mono set as words takes two tokens from `src/app.css`: `--mono-word` (-0.32em) brings the space back to about the reading face's, and `--mono-tracking` (-0.03em) draws the letters a little closer. This was settled on 21 December 2026 after setting the same labels four ways side by side.
+
+`.mono`, the small headings (`h3`, `h4`) and `.pill` have both already, so most labels need nothing more. A component's own rule that sets `--font-mono` adds them too. Two kinds of rule keep something of the face's own spacing instead:
+
+- Code, and anything that lines up by the character (a file's text in the Forge, the typing game's passage, the Numbers game's digits), says `word-spacing: normal`. `code`, `pre` and `samp` keep the face's own spacing with the `.mono` class or without.
+- Capitals spread on purpose, such as the labels on a Directory card, keep their own letter spacing and take only `--mono-word`.
+
+`src/lib/type.test.ts` fails on any rule that sets the mono face without saying how its words are spaced, and names the file and the line.
+
 ## The mark
 
 The mark is the Map in small: eleven accounts in three outlines. Its follows carry the site's initials. Four accounts of the first community are joined in a row that reads as an S, and four of the second as a C. The other follows inside those two are cut more lightly, so the letters lead, and the third community is three accounts in two places, which keeps the whole in balance. A small mark would lose its follows if they only shrank with it, so each is cut a second time at a width in pixels that does not shrink: 1.2px for most, 0.6px for the lighter ones. `src/lib/ui/Logo.svelte` draws it in the three inks the Map gives those communities, so it changes with the palette. Given `lit`, it draws one community's outline in full and the other two faintly, which is how a card in the Directory shows where an account sits.

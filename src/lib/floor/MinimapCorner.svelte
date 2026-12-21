@@ -210,10 +210,11 @@
 	.title {
 		flex: 1;
 		font-family: var(--font-mono);
+		word-spacing: var(--mono-word);
 		font-variation-settings: var(--mono-axes);
 		font-size: calc(0.9rem * var(--mono-scale));
 		font-weight: 600;
-		letter-spacing: 0;
+		letter-spacing: var(--mono-tracking);
 		color: var(--text-secondary);
 	}
 

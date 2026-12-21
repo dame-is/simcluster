@@ -415,6 +415,8 @@
 		flex-wrap: wrap;
 		column-gap: 0.15em;
 		font-family: var(--font-mono);
+		/* Lined up by the character, so the face's own spacing (src/app.css, --mono-word). */
+		word-spacing: normal;
 		font-variant-ligatures: none;
 		font-size: clamp(1.1rem, 2.4vw, 1.4rem);
 		color: var(--text-secondary);
