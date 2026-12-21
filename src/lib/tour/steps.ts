@@ -1,8 +1,8 @@
 /**
  * The tour: a way round the site for someone new to it. It asks them into
  * every room, one after another, and suggests a few things to try on the
- * way: say something in the chat, answer the day's icebreaker, suggest
- * something for the site. Each room is ticked off as they go into it and
+ * way: say something in the chat, answer the day's icebreaker, report a
+ * problem with the site or suggest something. Each room is ticked off as they go into it and
  * each thing as they do it, and a bar of the rooms, one piece each in the
  * room's own ink, fills up as they go (./TourCard.svelte, ./TourBar.svelte).
  *
@@ -62,7 +62,7 @@ export type Task = {
 	room: RoomId | null;
 	/** Where to go to do it. */
 	path: TaskPath;
-	/** What to put after the address, to open what it is done with: `?suggest` opens the form for a suggestion. */
+	/** What to put after the address, to open what it is done with: `?new=idea` opens the Forge's form for a suggestion. */
 	search?: `?${string}`;
 };
 
@@ -117,12 +117,12 @@ export const TASKS: readonly Task[] = [
 	},
 	{
 		id: 'suggest',
-		name: 'Suggest something for the site',
-		did: 'Suggested something for the site',
-		how: 'Something you’d like added, or something that doesn’t work. It goes on the Rainshare board, where another member can pick it up.',
-		room: 'rainshare',
-		path: '/rainshare',
-		search: '?suggest'
+		name: 'Report a problem or suggest something',
+		did: 'Reported a problem or suggested something',
+		how: 'Something that doesn’t work, or something you’d like added. It goes in the site’s issues on Tangled, for whoever works on the site to pick up.',
+		room: 'forge',
+		path: '/forge',
+		search: '?new=idea'
 	}
 ];
 
@@ -131,9 +131,10 @@ export const taskById = (id: string): Task | undefined => TASKS.find((task) => t
 /**
  * What the rooms show `me` has done: the things on the list that leave
  * something behind in the group's rooms space. A status is kept in the
- * person's settings and a suggestion on the Rainshare board, so those two
- * are ticked off where they are seen (src/routes/+layout.svelte, the
- * Rainshare room).
+ * person's settings and a problem or a suggestion on the site's code on
+ * Tangled, so those two are ticked off where they are seen
+ * (src/routes/+layout.svelte, the Forge). A suggestion for the site on the
+ * Rainshare board counts as well (the Rainshare room).
  */
 export function doneIn(db: Db, me: string): TaskId[] {
 	const out: TaskId[] = [];
