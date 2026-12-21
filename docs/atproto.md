@@ -672,7 +672,7 @@ Records point at each other by their address in the space (`at:space/<group>/at.
 A member can:
 
 - read the posts by Hot, New or Top, and narrow them to a topic. Top is by score. Hot is the room's own sum, the score plus one worn down by the post's age in hours to the power 1.5, as Hacker News ranks; redthat's own Hot may differ, since its code isn't public;
-- post: a title, and a link, words, a topic and pictures. A link gets the title and description of the page it goes to, from Cardyb as a Bluesky post's link card does, and the page's title fills the post's if it is empty. A post shares one thing, so with pictures the link goes at the top of the words;
+- post: a title with a link, some words or both, and a topic and pictures if they like. The form asks for the link or the words, since a title alone looks bare in the list; the rule is the site's own, so a post made on redth.at may have neither. A link gets the title and description of the page it goes to, from Cardyb as a Bluesky post's link card does, and the page's title fills the post's if it is empty. A post shares one thing, so with pictures the link goes at the top of the words;
 - vote a post or comment up or down, change the vote, or take it back;
 - comment on a post, with pictures, or answer a comment. Comments nest and fold away as the forum's replies do, the best-liked first at every level;
 - delete their own post or comment.

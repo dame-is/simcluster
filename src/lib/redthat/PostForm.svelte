@@ -4,17 +4,19 @@
 	import { hostOf, safeUrl } from '#lib/data/text.ts';
 	import MentionField from '#lib/talk/MentionField.svelte';
 	import { people } from '#lib/talk/people.svelte.ts';
-	import { fits, LIMITS, postRecord } from './community.ts';
+	import { fits, hasSubstance, LIMITS, postRecord } from './community.ts';
 	import PicturePicker, { type Chosen } from './PicturePicker.svelte';
 	import type { RedthatSpace } from './space.svelte.ts';
 
 	/**
-	 * A new post in the community: a title, and any of a link, some words,
-	 * a topic and pictures. A link gets the title and description of the
-	 * page it goes to, when they can be had (from Cardyb, as a Bluesky post
-	 * does), and its title fills the post's if that is still empty. A post
-	 * with pictures shares those and leaves the link to its words: a redthat
-	 * post shares one thing.
+	 * A new post in the community: a title, with a link or some words or
+	 * both, and a topic and pictures for whoever wants them. A title alone
+	 * can't be posted, or one with only pictures, since the list shows how
+	 * many pictures there are and not the pictures. A link gets the title
+	 * and description of the page it goes to, when they can be had (from
+	 * Cardyb, as a Bluesky post does), and its title fills the post's if that
+	 * is still empty. A post with pictures shares those and leaves the link
+	 * to its words: a redthat post shares one thing.
 	 */
 	let {
 		space,
@@ -94,7 +96,9 @@
 	const titleFits = $derived(fits(title, LIMITS.title));
 	const textFits = $derived(fits(text, LIMITS.post));
 	const linkBad = $derived(link.trim() !== '' && !web);
-	const ready = $derived(!!title.trim() && titleFits && textFits && !linkBad && !busy);
+	/** Whether there is anything under the title yet. */
+	const bare = $derived(!hasSubstance({ text, link: web }));
+	const ready = $derived(!!title.trim() && !bare && titleFits && textFits && !linkBad && !busy);
 
 	async function send(event: SubmitEvent) {
 		event.preventDefault();
@@ -156,34 +160,37 @@
 		{#if !titleFits}<span class="small bad">That’s longer than redthat takes.</span>{/if}
 	</div>
 
-	<div class="field-row">
-		<label class="label" for="{uid}-link">A link (if you like)</label>
-		<input
-			id="{uid}-link"
-			class="field"
-			type="url"
-			inputmode="url"
-			placeholder="https://…"
-			maxlength="2048"
-			aria-invalid={linkBad}
-			bind:value={link}
-		/>
-		{#if linkBad}
-			<span class="small bad">That isn’t a web address.</span>
-		{:else if web && carding === web}
-			<span class="small muted">Looking at {hostOf(web)}…</span>
-		{:else if web && card?.uri === web}
-			<span class="card-peek small">
-				<strong>{card.title || hostOf(web)}</strong>
-				{#if card.description}<span class="muted">{card.description}</span>{/if}
-			</span>
-		{/if}
-	</div>
+	<div class="either" role="group" aria-labelledby="{uid}-either">
+		<p class="small muted" id="{uid}-either">Then a link, some words, or both.</p>
+		<div class="field-row">
+			<label class="label" for="{uid}-link">Link</label>
+			<input
+				id="{uid}-link"
+				class="field"
+				type="url"
+				inputmode="url"
+				placeholder="https://…"
+				maxlength="2048"
+				aria-invalid={linkBad}
+				bind:value={link}
+			/>
+			{#if linkBad}
+				<span class="small bad">That isn’t a web address.</span>
+			{:else if web && carding === web}
+				<span class="small muted">Looking at {hostOf(web)}…</span>
+			{:else if web && card?.uri === web}
+				<span class="card-peek small">
+					<strong>{card.title || hostOf(web)}</strong>
+					{#if card.description}<span class="muted">{card.description}</span>{/if}
+				</span>
+			{/if}
+		</div>
 
-	<div class="field-row">
-		<label class="label" for="{uid}-text">Words (if you like)</label>
-		<MentionField id="{uid}-text" rows={5} maxlength={LIMITS.post} bind:value={text} />
-		{#if !textFits}<span class="small bad">That’s longer than redthat takes.</span>{/if}
+		<div class="field-row">
+			<label class="label" for="{uid}-text">Words</label>
+			<MentionField id="{uid}-text" rows={5} maxlength={LIMITS.post} bind:value={text} />
+			{#if !textFits}<span class="small bad">That’s longer than redthat takes.</span>{/if}
+		</div>
 	</div>
 
 	{#if topics.length}
@@ -204,7 +211,9 @@
 		bind:this={picker}
 		bind:chosen={pictures}
 	/>
-	{#if pictures.length && web}
+	{#if pictures.length && bare}
+		<p class="small muted">Pictures need a link or some words with them.</p>
+	{:else if pictures.length && web}
 		<p class="small muted">With pictures, the link goes at the top of the words.</p>
 	{/if}
 
@@ -220,6 +229,17 @@
 		display: grid;
 		gap: 14px;
 		justify-items: start;
+	}
+
+	.either {
+		display: grid;
+		gap: 14px;
+		width: 100%;
+	}
+
+	/* The line over the two is nearer to them than they are to each other. */
+	.either > p {
+		margin-bottom: -6px;
 	}
 
 	.field-row {

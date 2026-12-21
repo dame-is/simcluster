@@ -239,12 +239,14 @@
 			<span class="t" data-veiled={why || undefined}>{titleOf(post)}</span>
 			{#if site}<span class="host mono">{site}</span>{/if}
 			{#if !why && post.text}<span class="gist">{snippet(post.text, 220)}</span>{/if}
-			<span class="meta">
+			<span class="who">
 				{#if why}
 					<span class="small muted">{timeAgo(post.last, clock.now)}</span>
 				{:else}
 					<Byline by={post.by} at={post.at} peek={false} handle />
 				{/if}
+			</span>
+			<span class="facts">
 				<span class="fact">
 					<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
 						<path
@@ -279,10 +281,8 @@
 			<span class="body">
 				<span class="t"><i class="bone" style:--bone-w="{w}%"></i></span>
 				<i class="bone" style:--bone-w="7em"></i>
-				<span class="meta">
-					<i class="bone" style:--bone-w="10em"></i>
-					<i class="bone" style:--bone-w="6em"></i>
-				</span>
+				<span class="who"><i class="bone" style:--bone-w="10em"></i></span>
+				<span class="facts"><i class="bone" style:--bone-w="6em"></i></span>
 			</span>
 		</div>
 	</li>
@@ -748,12 +748,16 @@
 		line-clamp: 2;
 	}
 
-	.meta {
+	/* Who posted it and when, on a line of their own, and under it what the post has. */
+	.who {
+		margin-top: 4px;
+	}
+
+	.facts {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: baseline;
 		gap: 6px 14px;
-		margin-top: 4px;
 	}
 
 	/* How many comments and pictures a post has: said plainly, so only its topic is in a box. */
