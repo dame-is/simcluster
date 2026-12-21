@@ -15,8 +15,8 @@
 	import PeekButton from '#lib/directory/PeekButton.svelte';
 	import { snippet } from '#lib/notifications/notes.ts';
 	import { graphemes, warningName, type Album, type Comment } from '#lib/photos/album.ts';
-	import { COMMENT_CHARS, commentProblem } from '#lib/photos/draft.ts';
-	import NewAlbum from '#lib/photos/NewAlbum.svelte';
+	import { COMMENT_CHARS, commentProblem, MAX_PHOTOS } from '#lib/photos/draft.ts';
+	import AlbumForm from '#lib/photos/AlbumForm.svelte';
 	import { photos } from '#lib/photos/photos.svelte.ts';
 	import Picture from '#lib/photos/Picture.svelte';
 	import Viewer from '#lib/photos/Viewer.svelte';
@@ -45,7 +45,8 @@
 	 * notifications do, so signing in doesn't ask everyone for it.
 	 *
 	 * `?album=<repo/rkey>` in the address opens one album, so it can be
-	 * linked to.
+	 * linked to. Beside your own album are adding photos to it, which only
+	 * its creator can do (src/lib/photos/album.ts), and deleting it.
 	 */
 
 	const room = roomById('photos')!;
@@ -126,6 +127,8 @@
 	let commented = $state(false);
 	let actError = $state<string | null>(null);
 	let sure = $state(false);
+	/** Whether the form for adding photos to your album is open. */
+	let adding = $state(false);
 	let said = $state('');
 	let focus = $state<string | null>(null);
 	let replyTo = $state<Comment | null>(null);
@@ -140,6 +143,7 @@
 			focus = null;
 			replyTo = null;
 			sure = false;
+			adding = false;
 			actError = null;
 		});
 	});
@@ -464,7 +468,9 @@
 						</ul>
 					{:else}
 						<p class="card empty">
-							There are no photos left in this album.{open.mine ? ' You can delete it.' : ''}
+							There are no photos left in this album.{open.mine
+								? ' You can add some, or delete it.'
+								: ''}
 						</p>
 					{/if}
 
@@ -665,35 +671,63 @@
 					{#if open.mine}
 						<section class="card part" aria-labelledby="ph-yours">
 							<h3 id="ph-yours">Your album</h3>
-							<div class="row">
+							{#if adding && space}
+								<AlbumForm
+									{space}
+									to={open}
+									onmade={() => (adding = false)}
+									oncancel={() => (adding = false)}
+								/>
+							{:else}
+								<div class="row">
+									{#if sure}
+										<button
+											class="btn gone"
+											type="button"
+											disabled={!!busy}
+											onclick={() => forget(open)}
+										>
+											{busy === 'delete' ? 'Deleting…' : 'Delete it for good'}
+										</button>
+										<button
+											class="btn"
+											data-kind="quiet"
+											type="button"
+											onclick={() => (sure = false)}
+										>
+											Keep it
+										</button>
+									{:else}
+										{#if open.photos.length < MAX_PHOTOS}
+											<button
+												class="btn"
+												type="button"
+												disabled={!!busy}
+												onclick={() => (adding = true)}
+											>
+												Add photos
+											</button>
+										{/if}
+										<button
+											class="btn"
+											data-kind="quiet"
+											type="button"
+											onclick={() => (sure = true)}
+										>
+											Delete
+										</button>
+									{/if}
+								</div>
 								{#if sure}
-									<button
-										class="btn gone"
-										type="button"
-										disabled={!!busy}
-										onclick={() => forget(open)}
-									>
-										{busy === 'delete' ? 'Deleting…' : 'Delete it for good'}
-									</button>
-									<button
-										class="btn"
-										data-kind="quiet"
-										type="button"
-										onclick={() => (sure = false)}
-									>
-										Keep it
-									</button>
-								{:else}
-									<button class="btn" data-kind="quiet" type="button" onclick={() => (sure = true)}>
-										Delete
-									</button>
+									<p class="small muted">
+										The photos, and your own comments and favourite on it, go with it, here and on
+										Grain.
+									</p>
+								{:else if open.photos.length >= MAX_PHOTOS}
+									<p class="small muted">
+										It holds {MAX_PHOTOS} photos, as many as an album can.
+									</p>
 								{/if}
-							</div>
-							{#if sure}
-								<p class="small muted">
-									The photos, and your own comments and favourite on it, go with it, here and on
-									Grain.
-								</p>
 							{/if}
 						</section>
 					{/if}
@@ -756,7 +790,7 @@
 			>
 				{#if space}
 					{#key space.did}
-						<NewAlbum {space} onmade={made} />
+						<AlbumForm {space} onmade={made} />
 					{/key}
 				{/if}
 			</Compose>

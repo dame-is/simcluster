@@ -723,19 +723,23 @@ All six are Grain's, in each member's own account inside the pool. Records in th
 
 An album is written in one `com.atproto.space.applyWrites`, in the order Grain uses: the photos, then the gallery, then an item for each photo (`albumWrites` in `src/lib/photos/draft.ts`, with tests). The record keys are made before anything is written, so each record can name the others. No EXIF record is written: `src/lib/bluesky/images.ts` redraws every picture before upload, which drops what the file carried, location included.
 
+Photos added to an album later go in one `applyWrites` too: the photos, then an item for each at the positions after the album's last (`addWrites` in `draft.ts`, and `next` on each album in `album.ts`). The gallery record isn't touched.
+
 `src/lib/photos/album.ts` builds the albums from what was read (pure, with tests). A few rules there are the room's own choices:
 
-- An item or EXIF record counts only from the gallery author's own repo, so nobody can add a photo to someone else's album.
+- An item or EXIF record counts only from the gallery author's own repo, so nobody can add a photo to someone else's album. Grain reads an album in a pool the same way (`crates/grain-serve/src/read/group.rs` in Grain's repository, read on 21 December 2026).
 - Photos are in item position order, then by date, then by key.
 - One favourite counts per member, however many records they have on an album.
 - A comment naming a photo that isn't in the album keeps its place but loses the photo.
 - Dates in the future are read as now.
-- An album with no photos shows only to its author, who can delete it.
+- An album with no photos shows only to its author, who can add photos to it or delete it.
 - Records in the group's own repo are ignored, apart from its labels.
 
 ### What a member can do
 
 Share an album of 1 to 20 photos (Grain's guide gives 20 as its own limit, and 2,000 pixels on the longer side, which is what `images.ts` scales to), each with a description, ordered by moving a photo earlier in the tray. A content warning can be put on the album: one of Bluesky's adult-content labels (sexual, nudity, porn) and graphic media, written as the gallery's self-labels. An album with a warning is covered as the Feed covers labelled media. In the list its cover is a hatched panel naming the warning; opened, the same panel stands in for the photos, with a "Show" button, and none of its pictures are fetched until that is pressed.
+
+Add photos to their own album later, with Add photos beside it: the same tray, with a description for each, as many as keep the album to 20, going after the photos already there. Only the album's creator can. There is no setting to let other members add to an album: Grain counts only its creator's photos, so an album that took other people's would look different here and on Grain. None of Grain's own apps was seen adding photos to a gallery after it was made, so whether Grain shows the added ones in order, as its lexicon and the code that reads a pool suggest, hasn't been seen.
 
 Open a photo full size, step through with the arrow keys, read its description and any camera details, and comment on that one photo from there.
 
@@ -743,7 +747,7 @@ Favourite an album, and take it back. Comment on an album or one of its photos, 
 
 Delete their own album. That deletes, in one write: their own comments and favourite on it, the items, the EXIF records, the photos and the gallery. Other members' favourites and comments on it stay in those members' accounts, naming an album that is gone, and nothing shows them.
 
-Editing an album, adding photos to one, and favouriting single photos are not in the room.
+Changing an album's title, description or warning, taking a photo out of one or moving it, and favouriting single photos are not in the room.
 
 ### Reading, and the pictures
 
@@ -771,7 +775,7 @@ The back room doesn't list the pool and the room has no report button, so there 
 
 ### Not tried yet
 
-- None of it with real accounts or the real pool, which was empty when it was made on 21 December 2026: reading, uploading, writing an album, favourites, comments, deleting. The room was looked at in Chromium against a stand-in pool, wide and phone-sized, and `album.ts` and `draft.ts` have unit tests.
+- None of it with real accounts or the real pool, which was empty when it was made on 21 December 2026: reading, uploading, writing an album, adding photos to one, favourites, comments, deleting. The room was looked at in Chromium against a stand-in pool, wide and phone-sized, and `album.ts` and `draft.ts` have unit tests.
 - Whether the pool lets the site in. The group's other spaces do, but the pool hasn't been opened from the site yet.
 - Whether members' servers grant the pool's `space:` permission, and whether `getBlob` with the space's credential works against every member's server.
 - Whether Grain shows an album made here as it shows its own, and the reverse. Both write the same record types to the same space, following Grain's lexicons and the order Grain's code writes them in, but that hasn't been seen.
@@ -1163,7 +1167,7 @@ src/lib/photos/
   space.svelte.ts                the group's Grain pool: polling, pulling, writing, fetching pictures
   photos.svelte.ts               opening it for a member, closing it on signing out
   Picture.svelte                 one picture, fetched when it comes near the screen
-  NewAlbum.svelte                the form for sharing an album
+  AlbumForm.svelte               the form for sharing an album, or adding to one
   Viewer.svelte                  a photo at full size, with the next and previous
 src/routes/photos/               the Photos room
 src/lib/bluesky/
