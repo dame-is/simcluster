@@ -1146,6 +1146,91 @@
 	border: 0;
 }
 
+/* The ledger: the latest interactions by community, in the map's
+   bottom-left corner (MapLedger.svelte). Its paper lets the map show
+   through a little, and the pointer goes through it to the dots. A new line
+   comes in at the foot and the older ones move up, fainter. */
+.nx-ledger {
+	position: absolute;
+	bottom: 12px;
+	left: 12px;
+	z-index: 2;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	width: max-content;
+	max-width: calc(100% - 24px);
+	padding: 7px 10px 8px;
+	font-family: var(--font-mono);
+	font-size: calc(0.86rem * var(--mono-scale));
+	font-variation-settings: var(--mono-axes);
+	font-variant-ligatures: none;
+	line-height: 1.35;
+	color: var(--text-secondary);
+	background: color-mix(in srgb, var(--bg-primary) 84%, transparent);
+	border: var(--edge) solid var(--border-subtle);
+	border-radius: var(--radius-card);
+	pointer-events: none;
+}
+
+.nx-ledger-head {
+	font-size: 0.9em;
+	font-weight: 600;
+	color: var(--text-tertiary);
+}
+
+.nx-ledger ol {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.nx-ledger li {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
+	white-space: nowrap;
+	animation: nx-ledger-in var(--motion-quick) var(--ease-soft);
+}
+
+.nx-ledger-group {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	font-weight: 600;
+	color: var(--text-primary);
+}
+
+.nx-ledger .nx-swatch {
+	width: 8px;
+	height: 8px;
+}
+
+.nx-ledger-n {
+	color: var(--text-primary);
+}
+
+/* How long ago, at the right, the same place on every line. */
+.nx-ledger-ago {
+	margin-left: auto;
+	padding-left: 10px;
+	color: var(--text-tertiary);
+}
+
+@keyframes nx-ledger-in {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.nx-ledger li {
+		animation: none;
+	}
+}
+
 /* ─── The replay's bar ───
    Under the map, across its column: the controls, then the week with its
    activity line, the stretches without one, midnights, and the playhead.
@@ -2187,6 +2272,18 @@ button.nx-row[aria-pressed='true'] .nx-row-bar {
 
 	.nx-tl-track {
 		height: 40px;
+	}
+
+	/* The ledger keeps its four newest lines, closer to the corner, so the map keeps its room. */
+	.nx-ledger {
+		bottom: 8px;
+		left: 8px;
+		max-width: calc(100% - 16px);
+		padding: 6px 8px 7px;
+	}
+
+	.nx-ledger li:nth-last-child(n + 5) {
+		display: none;
 	}
 
 	.nx-find {

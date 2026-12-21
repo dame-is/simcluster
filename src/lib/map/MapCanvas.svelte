@@ -37,6 +37,10 @@
   keeps an account's own links from showing when it is pointed at or picked,
   so on that layer every line is an interaction.
 
+  `children`, if given, is drawn over the map inside its box (the live
+  layer's ledger, MapLedger.svelte), and keeps out of the pointer's way only
+  if its own style says so.
+
   With `plainWheel` false a wheel scrolls the page as usual and zooms only
   with Ctrl or ⌘, which is also what a trackpad pinch sends, and one finger
   scrolls the page past the map. With it true (the Map room, where there is
@@ -64,7 +68,7 @@
 </script>
 
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
 	import {
 		select,
@@ -150,6 +154,8 @@
 		tipFor: (pos: number) => MapTip;
 		onPick: (pos: number) => void;
 		onZoom: (state: ZoomState) => void;
+		/** Drawn over the map, inside its box. */
+		children?: Snippet;
 	};
 
 	let {
@@ -181,7 +187,8 @@
 		label,
 		tipFor,
 		onPick,
-		onZoom
+		onZoom,
+		children
 	}: Props = $props();
 
 	let size = $state.raw({ w: 0, h: 0 });
@@ -828,4 +835,5 @@
 			{/if}
 		</div>
 	{/if}
+	{@render children?.()}
 </div>

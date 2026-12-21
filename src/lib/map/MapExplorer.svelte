@@ -109,6 +109,7 @@
 	import { LiveListener } from '#lib/map/live.svelte.ts';
 	import {
 		countHeard,
+		ledgerLines,
 		LIVE_KINDS,
 		liveChoiceOf,
 		marksNow,
@@ -183,6 +184,7 @@
 	import MapLiveSide, { type LiveGroup } from '#lib/map/side/MapLiveSide.svelte';
 	import MapDayButton from '#lib/map/MapDayButton.svelte';
 	import MapLiveButton from '#lib/map/MapLiveButton.svelte';
+	import MapLedger from '#lib/map/MapLedger.svelte';
 	import MapTimeline from '#lib/map/MapTimeline.svelte';
 	import MapReplaySide from '#lib/map/side/MapReplaySide.svelte';
 	import { ReplayPlayer } from '#lib/map/replay.svelte.ts';
@@ -563,6 +565,20 @@
 			: null
 	);
 	const liveRecent = $derived(liveAsked ? recentShown(live.heard, liveChoice, pickedDid) : []);
+	// The ledger on the map tells the same by community, always the broadest, whatever the split.
+	const liveLedger = $derived(
+		liveAsked
+			? ledgerLines(
+					live.heard,
+					(did) => {
+						const pos = posOf.get(did);
+						return pos === undefined ? -1 : levels[0].cluster[pos];
+					},
+					liveChoice,
+					pickedDid
+				)
+			: []
+	);
 	const groupOfDid = (did: string) => {
 		const pos = posOf.get(did);
 		return pos === undefined ? -1 : view.cluster[pos];
@@ -1528,7 +1544,16 @@
 			{tipFor}
 			onPick={pick}
 			onZoom={(next) => (zoom = next)}
-		/>
+		>
+			{#if liveAsked}
+				<MapLedger
+					lines={liveLedger}
+					names={levels[0].clusters}
+					colors={colorBy < 0 ? levelColors[0] : undefined}
+					now={live.now}
+				/>
+			{/if}
+		</MapCanvas>
 		{#if replayAsked}
 			<MapTimeline
 				span={player.span}
