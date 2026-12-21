@@ -11,13 +11,14 @@
 	import { store } from '#lib/data/store.svelte.ts';
 	import { timeAgo } from '#lib/data/text.ts';
 	import QueueItem from '#lib/moderation/QueueItem.svelte';
+	import { pinnedUntil } from '#lib/talk/pins.ts';
 	import { GROUP_URL, SITE_NAME } from '#lib/site.ts';
 	import SignIn from '#lib/ui/SignIn.svelte';
 
 	/**
 	 * The back room: for the group's admins and moderators, and nobody
-	 * else. Reports from members, what the group has hidden in the rooms,
-	 * and the member list with a way to put someone out. All of it is done
+	 * else. Reports from members, what the group has hidden and pinned in
+	 * the rooms, and the member list with a way to put someone out. All of it is done
 	 * as the group, through a sign-in as the group's own account
 	 * (src/lib/atproto/moderation.svelte.ts). What the group's host lets
 	 * each person do here follows their roles; the page only offers what it
@@ -38,6 +39,13 @@
 		hiddenOf(store.shared?.labels ?? []).map((item) => {
 			const valid = store.shared?.peek(item.uri);
 			return { item, gist: valid ? gistOf(valid, 160) : null };
+		})
+	);
+	/** What the group has pinned, latest pinned first, each with what it is as far as the rooms have it. */
+	const pinned = $derived(
+		(store.shared?.pins ?? []).map((pin) => {
+			const valid = store.shared?.peek(pin.uri);
+			return { pin, gist: valid ? gistOf(valid, 160) : null };
 		})
 	);
 	const members = $derived(
@@ -269,6 +277,60 @@
 				</ul>
 				{#if powers.hide && !asGroup}
 					<p class="small muted">Sign in as the group to show something again.</p>
+				{/if}
+			{/if}
+		</section>
+
+		<section class="card" aria-labelledby="pinned-title">
+			<h2 id="pinned-title">Pinned in the rooms</h2>
+			{#if !moderation.canPin}
+				<p class="small muted">
+					Your roles don’t let you pin things in the rooms. Pinning goes with hiding: an admin can
+					give your role that in the group’s console.
+				</p>
+			{/if}
+			{#if store.shared?.status !== 'live'}
+				<p class="muted">The rooms aren’t open yet.</p>
+			{:else if pinned.length === 0}
+				<p class="muted">
+					Nothing is pinned. Pin a line in the chat, a thread, or a reply to a thread from its “…”
+					menu.
+				</p>
+			{:else}
+				<ul class="hidden">
+					{#each pinned as { pin, gist } (pin.uri)}
+						<li>
+							<div class="gist">
+								<p>
+									{#if gist}
+										{gist.what}, by <b>{nameOf(gist.by)}</b>
+									{:else}
+										Something the rooms no longer have
+									{/if}
+								</p>
+								{#if gist?.says}<p class="small says">{gist.says}</p>{/if}
+								<p class="small muted">
+									Pinned {timeAgo(pin.at, clock.now)}, {pinnedUntil(pin.until, clock.now)}.
+									{#if gist?.href}<a href={gist.href}>Go to it</a>{/if}
+								</p>
+							</div>
+							{#if moderation.canPin && asGroup}
+								<button
+									class="btn"
+									data-kind="quiet"
+									data-size="small"
+									type="button"
+									disabled={moderation.busy}
+									onclick={() => moderation.unpin(pin.uri)}
+								>
+									Unpin
+								</button>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+				{#if moderation.canPin && !asGroup}
+					<p class="small muted">Sign in as the group to unpin something.</p>
 				{/if}
 			{/if}
 		</section>

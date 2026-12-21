@@ -492,6 +492,20 @@ describe('moderation', () => {
 		expect(removed([written], NOW)).toEqual(new Set([uri]));
 		expect(labelRecord(uri, '!hide', NOW, 'bafyx').cid).toBe('bafyx');
 	});
+
+	it('writes an expiry when there is one, and reads it back', () => {
+		const record = labelRecord(uri, 'pin', NOW, undefined, NOW + 3_600_000);
+		expect(record.exp).toBe(iso(NOW + 3_600_000));
+		expect(labelRecord(uri, 'pin', NOW, undefined, null)).not.toHaveProperty('exp');
+		expect(labelRecord(uri, 'pin', NOW, undefined, Number.NaN)).not.toHaveProperty('exp');
+		const written: Rec = { repo: GROUP.did, collection: LABEL, rkey: tid(NOW), value: record };
+		expect(labelsOf([written], NOW)[0].expires).toBe(NOW + 3_600_000);
+		expect(labelsOf([written], NOW + 3_600_000)).toEqual([]);
+	});
+
+	it('does not take a pinned thing out of the rooms', () => {
+		expect(toDb([message, label(GROUP.did, 'pin')], names, NOW).messages).toHaveLength(1);
+	});
 });
 
 describe('presenceOf', () => {

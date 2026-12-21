@@ -19,7 +19,7 @@ import { snippet } from '#lib/notifications/notes.ts';
 import { COLLECTIONS, ROOMS_SPACE } from './config.ts';
 import type { Standing } from './group.svelte.ts';
 import { idOf, parseUri } from './addresses.ts';
-import { REMOVES, type Label } from './labels.ts';
+import { PIN, REMOVES, type Label } from './labels.ts';
 import type { check } from './records.ts';
 
 /* ── Who may do what ── */
@@ -235,6 +235,7 @@ export function eventLine(what: ModEvent['what']): string {
 		}
 		case 'label':
 			if (REMOVES.has(what.val)) return what.deleted ? 'Shown again' : 'Hidden';
+			if (what.val === PIN) return what.deleted ? 'Unpinned' : 'Pinned';
 			return what.deleted ? `Label ${what.val} taken off` : `Labelled ${what.val}`;
 		case 'eject':
 			return 'Put out of the group';

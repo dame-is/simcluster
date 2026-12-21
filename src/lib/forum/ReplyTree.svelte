@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { COLLECTIONS } from '#lib/atproto/config.ts';
+	import { clock } from '#lib/data/clock.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import { count } from '#lib/data/text.ts';
@@ -9,6 +10,8 @@
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fresh, PANEL, still } from '#lib/ui/motion.ts';
 	import MentionField from '#lib/talk/MentionField.svelte';
+	import PinIcon from '#lib/talk/PinIcon.svelte';
+	import { pinLine, type Pin } from '#lib/talk/pins.ts';
 	import ReactButton from '#lib/talk/ReactButton.svelte';
 	import Reactions from '#lib/talk/Reactions.svelte';
 	import RichText from '#lib/talk/RichText.svelte';
@@ -28,6 +31,10 @@
 	 * is tinted for a moment, as replies always have been here. One sent from
 	 * under another reply is brought into view, since it goes at the end of
 	 * that reply's replies and may be out of sight.
+	 *
+	 * A reply to the thread itself can be pinned to the top of the replies,
+	 * with what is under it, by whoever may pin (src/lib/talk/pins.ts). The
+	 * forum puts the pinned ones first; here they say so.
 	 */
 	let {
 		nodes,
@@ -35,7 +42,8 @@
 		depth = 0,
 		above = null,
 		first = [],
-		target = null
+		target = null,
+		pins = new Map()
 	}: {
 		nodes: readonly TreeNode[];
 		/** The thread's id. */
@@ -48,6 +56,8 @@
 		first?: readonly string[];
 		/** The reply the address points to, marked so it can be found. */
 		target?: string | null;
+		/** The replies to the thread that are pinned, by id: only at the top, where `depth` is 0. */
+		pins?: ReadonlyMap<string, Pin>;
 	} = $props();
 
 	/** How many steps in replies are set before they stay in line. */
@@ -84,6 +94,7 @@
 			reply ? `the reply from ${reply.by.name}` : 'the reply that is no longer here'
 		)}
 		{const draft = $derived(forumUi.drafts.get(node.id) ?? '')}
+		{const pin = $derived(depth === 0 && reply ? (pins.get(node.id) ?? null) : null)}
 		<li
 			class="node"
 			id={anchor}
@@ -94,8 +105,12 @@
 				class="card post"
 				data-folded={folded || undefined}
 				data-gone={!reply || undefined}
+				data-pinned={pin ? true : undefined}
 				in:fresh
 			>
+				{#if pin && !folded}
+					<p class="pinned small"><PinIcon size={13} />{pinLine(pin, clock.now)}</p>
+				{/if}
 				<div class="by">
 					{#if reply}
 						<Disc author={reply.by} size={folded ? 22 : 26} />
@@ -107,6 +122,9 @@
 						<span class="small muted">A reply that is no longer here</span>
 					{/if}
 					{#if folded}
+						{#if pin}<PinIcon class="folded-pin" size={13} /><span class="sr-only">
+								Pinned.
+							</span>{/if}
 						{#if reply}<span class="gist small muted">{snippet(reply.body, 120)}</span>{/if}
 						{#if node.under}<span class="pill">+{node.under}</span>{/if}
 					{/if}
@@ -157,6 +175,7 @@
 								id={node.id}
 								by={reply.by}
 								what="this reply"
+								pinnable={depth === 0}
 							/>
 						</div>
 						{#if forumUi.answering === node.id}
@@ -316,6 +335,26 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+
+	/* A reply pinned to the top, edged in the room's colour, with what pins it over who wrote it. */
+	.post[data-pinned] {
+		border-color: color-mix(in srgb, var(--room) 55%, var(--border-medium));
+	}
+
+	.pinned {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin: -2px 0 -4px;
+		font-weight: 600;
+		color: var(--text-secondary);
+	}
+
+	.pinned :global(svg),
+	.by :global(.folded-pin) {
+		flex: none;
+		color: var(--room);
 	}
 
 	.post[data-gone] {

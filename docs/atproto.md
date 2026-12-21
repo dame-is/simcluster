@@ -364,7 +364,7 @@ The page lets a member take a question back only until it comes up, and keeps ea
 
 ### Moderation
 
-The group can label a record in the rooms space with a `com.atproto.label.record` of its own. A record labelled `!takedown` or `!hide` by the group is left out of the rooms. For the whiteboard, that takes the drawing's eraser strokes away with its ink. Labels from anyone else are ignored, and so is a label whose `exp` has passed. There is no standard yet for taking a space label back, so a label stands until the group deletes it. `src/lib/atproto/labels.ts` reads them.
+The group can label a record in the rooms space with a `com.atproto.label.record` of its own. A record labelled `!takedown` or `!hide` by the group is left out of the rooms. For the whiteboard, that takes the drawing's eraser strokes away with its ink. A record labelled `pin` is pinned to the top of its room (see [Pinning](#pinning)). Labels from anyone else are ignored, and so is a label whose `exp` has passed. There is no standard yet for taking a space label back, so a label stands until the group deletes it. `src/lib/atproto/labels.ts` reads them.
 
 Members report things, and admins and moderators act on them as the group, from a room's "…" menu or from the back room (`/backroom`).
 
@@ -394,7 +394,26 @@ canopy.site's authorization server metadata lists only `atproto` under `scopes_s
 
 Hide writes a label with `val: "!hide"` into the group's repo in the rooms space (`com.atproto.space.createRecord`), naming the record's URI and the time. The moderator's own rooms leave the record out at once and put it back if the host refuses; other members' browsers leave it out when they next pull. Undo, and Show again in the back room, delete every label that hides it.
 
-Pressing Hide while not signed in as the group says so in the menu first. "Sign in as the group" goes to canopy.site, and on coming back the site hides the record, if that is within 15 minutes and the rooms still have it (`simcluster:hide-after` in session storage).
+Pressing Hide while not signed in as the group says so in the menu first. "Sign in as the group" goes to canopy.site, and on coming back the site hides the record, if that is within 15 minutes and the rooms still have it (`simcluster:as-group-after` in session storage, which Pin and Unpin use the same way).
+
+#### Pinning
+
+Whoever may hide things in the rooms may pin them too: a line in the chat, a forum thread, or a reply to a thread. A reply to a reply can't be pinned, since it stays under what it answers. The "…" menu has Pin…, which asks how long for: an hour, a day, a week, until it is unpinned, or until a date and time. On something already pinned the menu has Unpin and Change how long instead.
+
+A pin is a label like Hide's, written as the group into its own repo in the rooms space, with `val: "pin"`. A pin for a set time carries the label's `exp`. Every member's browser stops showing it once that time has passed, within 30 seconds, since that is how often the site's clock ticks. The label record stays in the group's repo after it lapses; nothing deletes it. Unpin deletes every pin label on the record, and its Undo pins it again until the same time. Changing how long writes a new label, then deletes the old ones. If two labels pin one record (two admins pinned it at once, say), they count as one pin that lasts as long as the longer of them. `src/lib/talk/pins.ts` reads them, and has tests.
+
+Where pins show:
+
+- **The chat.** A strip over the log holds the latest pinned line, with the rest behind "2 pinned" (or however many). Pressing a pinned line in the strip scrolls the log to it and lights it for a moment. Pinned lines in the log have a bar down their left side. A pinned line older than the 400 the log keeps is still in the strip, read from the rooms, but has nowhere to go to. Whoever may pin, once signed in as the group, also gets Unpin (×) in the strip.
+- **The forum's list.** Pinned threads come first, latest pinned first, then the rest by latest activity, each pinned one with "Pinned" or "Pinned until …" over its title. "Other threads", beside an open thread, keeps the same order and marks them with a pin.
+- **A thread's replies.** Pinned replies come first, with the replies under them, and say so over who wrote them.
+- **The back room.** Everything pinned, when, and until when, with Unpin.
+
+Pinning asked for no new permission. The group sign-in already asks for label records in the rooms space (`MODERATE_SCOPES`), and a pin is one. What I don't know yet:
+
+- The Atmosphere Groups spec says a group declares its own label values in a `labeler` record in its members space. It doesn't say whether the host turns away a value that isn't declared. If canopy.site does, pinning fails with "That didn't work. Try again in a moment.", and `pin` would have to be declared for the group first.
+- The spec doesn't mention `exp` at all. If canopy.site keeps the record as written, timed pins work as above. If it drops fields it doesn't know, a timed pin would stay up for everyone, once their browsers read the stored record, until someone unpins it.
+- The host keeps a history of label writes, so pins will likely show in the queue's history as "Pinned" and "Unpinned" (`eventLine` says so for the `pin` value). I haven't seen whether the host records label writes on things nobody reported.
 
 #### The back room
 
@@ -404,6 +423,7 @@ It has:
 
 - The reports, once signed in as the group, open or resolved (`querySubjects`). Each shows what was reported and what it says, as far as the rooms still have it, and how many reports it has had. It can be resolved or opened again with a note for the other moderators (`updateSubject`), given a note on its own, hidden or shown again if it is in the rooms, and its history read (`querySubjectHistory`), with who did what where the host says.
 - What the group has hidden in the rooms, from the labels every member already reads, with Show again. This list shows without the group sign-in; Show again needs it.
+- What the group has pinned in the rooms, from the same labels, with Unpin, which needs the group sign-in too.
 - The members, with Put out (signed in as the group), which asks twice. It deletes the group's membership record for that member in the members space, and the host then takes them out of the spaces' writer sets. Only an invitation brings them back.
 - A link to Canopy's console for roles, rules, invitations and the group's profile.
 
@@ -725,7 +745,7 @@ src/lib/atproto/
   group.svelte.ts                the group: profile, standing, join, confirm, leave, members
   records.ts                     records to and from the rooms' data (pure, tested)
   addresses.ts                   where a record is in the rooms: its key in memory, its id, its URI
-  labels.ts                      the group's labels in the rooms: reading them, what they hide, writing one (pure, tested in records.test.ts)
+  labels.ts                      the group's labels in the rooms: reading them, what they hide, the pin label, writing one with or without an expiry (pure, tested in records.test.ts)
   moderation.ts                  what someone may do for the group, reasons for a report, the queue and its history, what a record says, what is hidden (pure, tested)
   moderation.svelte.ts           acting for the group (hiding, showing, putting out, the queue) and reporting as a member
   tid.ts                         record keys
@@ -750,6 +770,8 @@ src/lib/talk/                    shared by the chat and the forum
   Reactions.svelte               the row of reactions under a line, thread or reply
   ReactButton.svelte             the button that opens the picker
   ReactionPicker.svelte          the picker: a search box and the emoji, in a sheet on a phone
+  pins.ts                        what the group has pinned, the pinned first, how long a pin lasts, in words (pure, tested)
+  PinIcon.svelte                 the pushpin beside anything pinned
   summons.ts                     which lines call whom to the chat (pure, tested)
   summons.svelte.ts              the calls waiting for this member, and which were answered
   Summons.svelte                 the card that says someone is calling you to the chat
@@ -808,7 +830,7 @@ src/lib/ui/Welcome.svelte        the welcome for someone who has just joined: th
 src/lib/directory/Badge.svelte   the badge, a member's card in small
 src/lib/directory/bars.ts        the bars along a badge's foot, worked out from a DID (pure, tested)
 src/lib/moderation/
-  ModMenu.svelte                 the "…" beside something in the rooms: Report, and Hide for whoever may
+  ModMenu.svelte                 the "…" beside something in the rooms: Report, and Hide and Pin for whoever may
   ReportDialog.svelte            the report form
   ModNote.svelte                 what was just done, with Undo, or what went wrong
   QueueItem.svelte               one reported thing in the back room

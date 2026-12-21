@@ -9,6 +9,8 @@
 	import { count, timeAgo } from '#lib/data/text.ts';
 	import type { Author } from '#lib/data/types.ts';
 	import MentionField from '#lib/talk/MentionField.svelte';
+	import PinIcon from '#lib/talk/PinIcon.svelte';
+	import { pinLine, pinnedFirst, pinsOn } from '#lib/talk/pins.ts';
 	import ReactButton from '#lib/talk/ReactButton.svelte';
 	import Reactions from '#lib/talk/Reactions.svelte';
 	import ReplyTree from '#lib/forum/ReplyTree.svelte';
@@ -28,6 +30,15 @@
 
 	const room = roomById('forum')!;
 
+	/*
+	 * What the group has pinned (src/lib/talk/pins.ts): threads go to the top
+	 * of the list, and replies to a thread, with what is under them, to the
+	 * top of its replies. The latest pinned goes first, and a pin for a set
+	 * time comes down by itself.
+	 */
+	const pins = $derived(store.shared?.pins ?? []);
+	const threadPins = $derived(pinsOn(pins, 'thread'));
+
 	// The thread that is open is in the address, so a thread can be linked to.
 	const openId = $derived(page.url.searchParams.get('thread'));
 	const open = $derived(store.db.threads.find((thread) => thread.id === openId) ?? null);
@@ -38,20 +49,33 @@
 	);
 	// Each reply under the one it answers (src/lib/forum/tree.ts).
 	const tree = $derived(replyTree(replies));
-
-	// Threads by what happened last in them, newest first.
-	const threads = $derived(
-		store.db.threads
-			.map((thread) => {
-				const theirs = store.db.replies.filter((reply) => reply.thread === thread.id);
-				return {
-					thread,
-					replies: theirs.length,
-					last: Math.max(thread.at, ...theirs.map((reply) => reply.at))
-				};
-			})
-			.sort((a, b) => b.last - a.last)
+	// Only a reply to the thread itself can be pinned to the top: one deeper stays with what it answers.
+	const replyPins = $derived(
+		new Map(
+			[...pinsOn(pins, 'reply')].filter(([id]) => tree.some((node) => node.id === id && node.reply))
+		)
 	);
+	const shownTree = $derived(pinnedFirst(tree, (node) => node.id, replyPins));
+
+	// Threads by what happened last in them, newest first, after whatever is pinned.
+	const threads = $derived(
+		pinnedFirst(
+			store.db.threads
+				.map((thread) => {
+					const theirs = store.db.replies.filter((reply) => reply.thread === thread.id);
+					return {
+						thread,
+						replies: theirs.length,
+						last: Math.max(thread.at, ...theirs.map((reply) => reply.at)),
+						pin: threadPins.get(thread.id) ?? null
+					};
+				})
+				.sort((a, b) => b.last - a.last),
+			({ thread }) => thread.id,
+			threadPins
+		)
+	);
+	const openPin = $derived(open ? (threadPins.get(open.id) ?? null) : null);
 
 	const linkTo = (id: string) => resolve(`/forum?thread=${encodeURIComponent(id)}`);
 
@@ -212,6 +236,9 @@
 			<div class="thread">
 				{#if open}
 					<article class="card post" data-first>
+						{#if openPin}
+							<p class="pinned small"><PinIcon size={13} />{pinLine(openPin, clock.now)}</p>
+						{/if}
 						<h2 class="display">{open.title}</h2>
 						<div class="by">
 							<Disc author={open.by} size={26} /><Byline by={open.by} at={open.at} />
@@ -221,6 +248,7 @@
 								id={open.id}
 								by={open.by}
 								what="this thread"
+								pinnable
 							/>
 						</div>
 						<RichText text={open.body} />
@@ -250,7 +278,7 @@
 								</button>
 							{/if}
 						</div>
-						<ReplyTree nodes={tree} thread={open.id} {first} {target} />
+						<ReplyTree nodes={shownTree} thread={open.id} {first} {target} pins={replyPins} />
 					{/key}
 
 					<div class="card form">
@@ -323,10 +351,14 @@
 						<section aria-labelledby="forum-others">
 							<h3 id="forum-others">Other threads</h3>
 							<ul class="others">
-								{#each others.slice(0, SHOWN.others) as { thread, replies: n, last } (thread.id)}
+								{#each others.slice(0, SHOWN.others) as { thread, replies: n, last, pin } (thread.id)}
 									<li>
 										<a href={linkTo(thread.id)}>
-											<span class="t">{thread.title}</span>
+											<span class="t">
+												{#if pin}<PinIcon class="t-pin" size={13} /><span class="sr-only">
+														Pinned:
+													</span>{/if}{thread.title}
+											</span>
 											<span class="small muted">
 												{count(n, 'reply', 'replies')} · {timeAgo(last, clock.now)}
 											</span>
@@ -349,9 +381,17 @@
 			<section aria-label="Threads">
 				<ul class="list">
 					<!-- A thread someone has just written in goes up to the top, and the rest part for a new one. -->
-					{#each threads as { thread, replies: n, last }, i (thread.id)}
-						<li class="card" animate:moved={{ i }} in:fresh={{ parted: true }}>
+					{#each threads as { thread, replies: n, last, pin }, i (thread.id)}
+						<li
+							class="card"
+							data-pinned={pin ? true : undefined}
+							animate:moved={{ i }}
+							in:fresh={{ parted: true }}
+						>
 							<a href={linkTo(thread.id)}>
+								{#if pin}
+									<span class="pinned small"><PinIcon size={13} />{pinLine(pin, clock.now)}</span>
+								{/if}
 								<span class="t">{thread.title}</span>
 								<span class="meta">
 									<Byline by={thread.by} at={last} />
@@ -414,6 +454,31 @@
 
 	.list .card:has(a):hover {
 		border-color: var(--room);
+	}
+
+	/* A pinned thread, edged in the room's colour, with what pins it over its title. */
+	.list .card[data-pinned] {
+		border-color: color-mix(in srgb, var(--room) 55%, var(--border-medium));
+	}
+
+	.pinned {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin: 0;
+		font-weight: 600;
+		color: var(--text-secondary);
+	}
+
+	.pinned :global(svg) {
+		flex: none;
+		color: var(--room);
+	}
+
+	.others :global(.t-pin) {
+		margin-right: 5px;
+		color: var(--room);
+		vertical-align: -1px;
 	}
 
 	.t {

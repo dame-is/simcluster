@@ -32,6 +32,7 @@ import type { Cid } from '@atproto/lex-data';
 import { clock } from '#lib/data/clock.svelte.ts';
 import type { NoteColor, PollMethod, PollResults, ReactionOn, Stroke } from '#lib/data/types.ts';
 import * as net from '#lib/lexicons/net.ts';
+import { pinsOf } from '#lib/talk/pins.ts';
 import { COLLECTIONS, GROUP, LABEL, ROOMS_SPACE } from './config.ts';
 import { nameOf } from './names.svelte.ts';
 import { tidTime } from './tid.ts';
@@ -189,6 +190,9 @@ export class SharedRooms {
 		void this.#version;
 		return labelsOf(this.#recs.values(), clock.now);
 	});
+
+	/** What the group has pinned in the rooms, latest pinned first (src/lib/talk/pins.ts). */
+	pins = $derived(pinsOf(this.labels));
 
 	/**
 	 * Whatever the rooms hold at a URI in the space, checked, even if the

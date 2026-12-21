@@ -8,10 +8,10 @@
  * - A report is the member's own: service auth from their own server, for
  *   one method at the group's host, under the participation set every
  *   sign-in already asks for (src/lib/atproto/host.ts).
- * - Everything else is the group's: hiding and showing things in the rooms
- *   (writing and deleting the group's label records in the rooms space),
- *   putting a member out (deleting the group's membership record), and the
- *   queue of reports. Those go through a session for the group's own
+ * - Everything else is the group's: hiding and showing things in the rooms,
+ *   and pinning and unpinning them (writing and deleting the group's label
+ *   records in the rooms space), putting a member out (deleting the group's
+ *   membership record), and the queue of reports. Those go through a session for the group's own
  *   account, which the admin or moderator makes by signing in as the group
  *   (`account.signInAsGroup`). The group's host checks every one against
  *   the roles of whoever made that session.
@@ -21,6 +21,15 @@
  */
 
 import { store } from '#lib/data/store.svelte.ts';
+import {
+	pinnedUntil,
+	pinnedWhere,
+	pinOnOf,
+	pinsOf,
+	readPinFor,
+	untilOf,
+	type PinFor
+} from '#lib/talk/pins.ts';
 import { account } from './account.svelte.ts';
 import { GROUP, LABEL, MEMBERS_SPACE, MEMBERSHIP, MOD_METHODS, ROOMS_SPACE } from './config.ts';
 import { group } from './group.svelte.ts';
@@ -35,13 +44,22 @@ import {
 	type ReasonType,
 	type Subject
 } from './moderation.ts';
-import { labelRecord } from './labels.ts';
+import { labelRecord, PIN } from './labels.ts';
 import { tid } from './tid.ts';
 import { missingScope, notAllowed, own, refusalOf } from './xrpc.ts';
 
-/** Set while this tab is away signing in as the group to hide something: what, and until when. */
-const HIDE_AFTER = 'simcluster:hide-after';
-const HIDE_AFTER_MS = 15 * 60_000;
+/**
+ * Set while this tab is away signing in as the group to do something in the
+ * rooms: what to do, to what, and until when it is still wanted.
+ */
+const AFTER = 'simcluster:as-group-after';
+const AFTER_MS = 15 * 60_000;
+
+/** What to do once back from signing in as the group. */
+type After =
+	| { act: 'hide'; uri: string }
+	| { act: 'pin'; uri: string; for: PinFor }
+	| { act: 'unpin'; uri: string };
 
 /** Something to report: an account's DID or a record's URI, and how to name it in the form. */
 export type Reporting = { subject: string; cid?: string; what: string; by?: string };
@@ -65,24 +83,24 @@ export function sayWhy(e: unknown, asGroup = true): string {
 	return 'That didn’t work. Try again in a moment.';
 }
 
-function readHideAfter(): string | null {
+function readAfter(): After | null {
 	try {
-		const raw: unknown = JSON.parse(sessionStorage.getItem(HIDE_AFTER) ?? 'null');
-		const { uri, until } = (raw ?? {}) as { uri?: unknown; until?: unknown };
-		return typeof uri === 'string' && typeof until === 'number' && until > Date.now() ? uri : null;
+		const raw: unknown = JSON.parse(sessionStorage.getItem(AFTER) ?? 'null');
+		const { act, uri, until, for: span } = (raw ?? {}) as Record<string, unknown>;
+		if (typeof uri !== 'string' || typeof until !== 'number' || until <= Date.now()) return null;
+		if (act === 'hide' || act === 'unpin') return { act, uri };
+		const choice = act === 'pin' ? readPinFor(span) : null;
+		return choice ? { act: 'pin', uri, for: choice } : null;
 	} catch {
 		return null;
 	}
 }
 
-function writeHideAfter(uri: string | null) {
+function writeAfter(after: After | null) {
 	try {
-		if (uri)
-			sessionStorage.setItem(
-				HIDE_AFTER,
-				JSON.stringify({ uri, until: Date.now() + HIDE_AFTER_MS })
-			);
-		else sessionStorage.removeItem(HIDE_AFTER);
+		if (after)
+			sessionStorage.setItem(AFTER, JSON.stringify({ ...after, until: Date.now() + AFTER_MS }));
+		else sessionStorage.removeItem(AFTER);
 	} catch {
 		// Then it is pressed again on coming back.
 	}
@@ -93,6 +111,11 @@ class Moderation {
 	powers = $derived(powersOf(group.standing));
 	/** Whether they may do anything for the group: who the back room is for. */
 	moderates = $derived(moderates(this.powers));
+	/**
+	 * Whether they may pin things in the rooms. A pin is a label in the rooms
+	 * as hiding is, so the host allows it to whoever it lets hide things.
+	 */
+	canPin = $derived(this.powers.hide);
 
 	/** True while a request for the group is on its way. */
 	busy = $state(false);
@@ -161,7 +184,7 @@ class Moderation {
 	 */
 	async hide(uri: string, cid?: string): Promise<boolean> {
 		if (!this.asGroup) {
-			writeHideAfter(uri);
+			writeAfter({ act: 'hide', uri });
 			await account.signInAsGroup();
 			return false;
 		}
@@ -171,13 +194,7 @@ class Moderation {
 		const rkey = tid(now);
 		const record = labelRecord(uri, '!hide', now, cid);
 		const ok = await this.#forGroup((session) =>
-			shared
-				.asGroup(rkey, record, () =>
-					own(session, 'com.atproto.space.createRecord', {
-						body: { space: ROOMS_SPACE, repo: GROUP.did, collection: LABEL, rkey, record }
-					})
-				)
-				.then(() => true)
+			this.#label(shared, session, rkey, record).then(() => true)
 		);
 		if (ok) {
 			this.#say('Hidden from the rooms, for everyone.', async () => {
@@ -198,28 +215,111 @@ class Moderation {
 		const shared = store.shared;
 		if (!shared) return false;
 		const ok = await this.#forGroup(async (session) => {
-			for (const rkey of rkeys) {
-				await shared.asGroup(rkey, null, () =>
-					own(session, 'com.atproto.space.deleteRecord', {
-						body: { space: ROOMS_SPACE, repo: GROUP.did, collection: LABEL, rkey }
-					})
-				);
-			}
+			for (const rkey of rkeys) await this.#label(shared, session, rkey, null);
 			return true;
 		});
 		if (ok) this.done = null;
 		return !!ok;
 	}
 
+	/** Write one of the group's labels in the rooms (`record`), or delete it (null), shown at once. */
+	#label(
+		shared: NonNullable<typeof store.shared>,
+		session: NonNullable<typeof account.groupSession>,
+		rkey: string,
+		record: Record<string, unknown> | null
+	) {
+		return shared.asGroup(rkey, record, () =>
+			record
+				? own(session, 'com.atproto.space.createRecord', {
+						body: { space: ROOMS_SPACE, repo: GROUP.did, collection: LABEL, rkey, record }
+					})
+				: own(session, 'com.atproto.space.deleteRecord', {
+						body: { space: ROOMS_SPACE, repo: GROUP.did, collection: LABEL, rkey }
+					})
+		);
+	}
+
+	/* ── Pinning ── */
+
 	/**
-	 * Back from signing in as the group to hide something: hide it now, once
-	 * the rooms are open and still have it. Called whenever either changes.
+	 * Pin a line in the chat, a thread, or a reply to a thread, for everyone:
+	 * a `pin` label from the group, which comes down by itself at the time
+	 * chosen, if one was. Pinning something already pinned sets how long it
+	 * stays: the new label goes up and the old ones come down. As with Hide,
+	 * someone not signed in as the group is sent to sign in first, and it is
+	 * pinned once they are back.
 	 */
-	finishHiding() {
+	async pin(uri: string, choice: PinFor): Promise<boolean> {
+		if (!this.asGroup) {
+			writeAfter({ act: 'pin', uri, for: choice });
+			await account.signInAsGroup();
+			return false;
+		}
+		const shared = store.shared;
+		const on = pinOnOf(uri);
+		if (!shared || !on) return false;
+		const now = Date.now();
+		const until = untilOf(choice, now);
+		if (until !== null && !(until > now)) {
+			this.error = 'That time has already gone. Choose a later one.';
+			return false;
+		}
+		const earlier = pinsOf(shared.labels).find((pin) => pin.uri === uri);
+		const rkey = tid(now);
+		const record = labelRecord(uri, PIN, now, undefined, until);
+		const ok = await this.#forGroup(async (session) => {
+			await this.#label(shared, session, rkey, record);
+			for (const old of earlier?.rkeys ?? []) await this.#label(shared, session, old, null);
+			return true;
+		});
+		if (ok) {
+			const text = `${earlier ? 'Now pinned' : 'Pinned'} ${pinnedWhere(on)} ${pinnedUntil(until, now)}.`;
+			// A first pin can be taken back. A change to how long it stays is changed again from the menu.
+			this.#say(
+				text,
+				earlier
+					? undefined
+					: async () => {
+							if (await this.#unlabel([rkey])) this.#say('Unpinned.');
+						}
+			);
+		}
+		return !!ok;
+	}
+
+	/** Take a pin down, for everyone: every label that pins it is deleted. */
+	async unpin(uri: string): Promise<boolean> {
+		if (!this.asGroup) {
+			writeAfter({ act: 'unpin', uri });
+			await account.signInAsGroup();
+			return false;
+		}
+		const pin = pinsOf(store.shared?.labels ?? []).find((p) => p.uri === uri);
+		if (!pin) return true;
+		const ok = await this.#unlabel(pin.rkeys);
+		if (ok) {
+			const until = pin.until;
+			this.#say('Unpinned.', async () => {
+				await this.pin(uri, until === null ? { kind: 'open' } : { kind: 'until', at: until });
+			});
+		}
+		return ok;
+	}
+
+	/**
+	 * Back from signing in as the group to hide, pin or unpin something: do
+	 * it now, once the rooms are open and still have it. Called whenever
+	 * either changes.
+	 */
+	finishAsGroup() {
 		if (!this.asGroup || store.shared?.status !== 'live') return;
-		const uri = readHideAfter();
-		writeHideAfter(null);
-		if (uri && store.shared.peek(uri)) void this.hide(uri);
+		const after = readAfter();
+		writeAfter(null);
+		if (!after || !store.shared.peek(after.uri)) return;
+		if (after.act === 'hide') void this.hide(after.uri);
+		else if (after.act === 'pin') void this.pin(after.uri, after.for);
+		else void this.unpin(after.uri);
 	}
 
 	/* ── Members ── */
