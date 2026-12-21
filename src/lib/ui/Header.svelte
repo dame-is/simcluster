@@ -1434,9 +1434,16 @@
 			--accent-soft-border: color-mix(in srgb, var(--room) 60%, var(--bg-elevated));
 		}
 
+		/*
+		 * The buttons on the dock are --key square and --key-gap apart: small
+		 * enough that the name of where you are has room beside them, and
+		 * pressed over more than is drawn (below), so a finger still finds them.
+		 */
 		.site {
+			--key: 36px;
+			--key-gap: 4px;
 			position: static;
-			gap: 4px;
+			gap: 0;
 			height: calc(var(--dock-h) - 2 * var(--edge));
 			padding: 0 6px;
 			pointer-events: auto;
@@ -1460,20 +1467,21 @@
 
 		.lead {
 			flex: 1;
-			gap: 6px;
+			gap: var(--key-gap);
 		}
 
 		/* The mark keeps its box, as the buttons on the dock's other end do. */
 		.mark {
-			width: 40px;
-			height: 40px;
+			--logo-size: 22px;
+			width: var(--key);
+			height: var(--key);
 			box-shadow: none;
 		}
 
 		.way {
 			flex: 1;
 			align-items: center;
-			gap: 2px;
+			gap: 0;
 			background: none;
 			border: 0;
 			box-shadow: none;
@@ -1482,7 +1490,7 @@
 		.up,
 		.place {
 			height: 44px;
-			padding: 0 10px;
+			padding: 0 8px;
 			font-size: 0.94rem;
 			border-radius: var(--radius-control);
 		}
@@ -1496,8 +1504,8 @@
 		.up {
 			flex: none;
 			justify-content: center;
-			width: 40px;
-			height: 40px;
+			width: var(--key);
+			height: var(--key);
 			padding: 0;
 			color: var(--text-primary);
 			background: var(--bg-elevated);
@@ -1513,8 +1521,11 @@
 			white-space: nowrap;
 		}
 
+		/* Closer set than in a wide window, so a long name such as the Listening room's fits a small phone. */
 		.place {
 			flex: 0 1 auto;
+			gap: 6px;
+			padding-right: 6px;
 		}
 
 		/* The list comes up from the dock, so the arrow points up. */
@@ -1524,6 +1535,10 @@
 
 		.dock:has(~ #site-go:popover-open) .chevron {
 			rotate: 0deg;
+		}
+
+		.tools {
+			gap: var(--key-gap);
 		}
 
 		.tools > .btn {
@@ -1542,15 +1557,37 @@
 
 		/*
 		 * The ⓘ, writing a post and the bell keep a button's box, so they read
-		 * as things to press, at the size of the buttons in the strip above
-		 * them. Your disc is pressed as a face is, and needs no box.
+		 * as things to press. Your disc is pressed as a face is, and needs no box.
 		 */
 		.tools > .about,
 		.tools > .compose,
 		.tools > .bell {
-			width: 40px;
-			min-height: 40px;
+			width: var(--key);
+			min-height: var(--key);
 			padding: 0;
+		}
+
+		/*
+		 * Each box is pressed over more than is drawn: taller, to near the
+		 * dock's edges, and out to halfway across the gap on either side, so
+		 * that the boxes meet and there is nowhere between them that misses.
+		 */
+		.mark,
+		.up,
+		.tools > .about,
+		.tools > .compose,
+		.tools > .bell {
+			position: relative;
+		}
+
+		.mark::after,
+		.up::after,
+		.tools > .about::after,
+		.tools > .compose::after,
+		.tools > .bell::after {
+			content: '';
+			position: absolute;
+			inset: -6px calc(var(--key-gap) / -2);
 		}
 
 		/* The tab sits on the box's corner, ringed in the dock's colour, as it does on the bell in a wide window. */
@@ -1570,7 +1607,7 @@
 		}
 
 		.who:has(:global(.disc)) {
-			width: 44px;
+			width: var(--key);
 			padding: 0;
 			background: none;
 			border-color: transparent;
