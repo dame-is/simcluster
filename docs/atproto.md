@@ -63,6 +63,23 @@ Sign-in only works on that address. A Vercel branch alias such as `simcluster-gi
 
 **Locally**, `npm run dev` serves the site on `http://127.0.0.1:5173`, and it signs in as a loopback client, which needs no metadata document. It has to be `127.0.0.1`, not `localhost`; going to `localhost` and pressing sign in sends you to `127.0.0.1` first.
 
+### How long a sign-in lasts
+
+Mostly the person's server decides. I read `@atproto/oauth-provider` 0.30.1, the OAuth code in the reference PDS, on 21 December 2026. For a public client like this site (`token_endpoint_auth_method: none`) that the server's operator hasn't marked as trusted, it does four things:
+
+- A sign-in lasts two weeks at most from when it was made, and its refresh token stops working after two weeks unused. A confidential client gets two years and three months.
+- Every trip to the server shows the permission screen, including for permissions granted before: it forces `prompt=consent` on public clients and refuses `prompt=none`, so the site can't sign anyone in again silently.
+- It asks for the password again when more than seven days have passed since the person last typed it there in that browser.
+- Access tokens last an hour. The library refreshes them on its own, so nobody sees that.
+
+bsky.social and most self-hosted PDSes run this code, but I don't know which version any given server runs, and other server software may differ. Safari can also end a sign-in sooner: WebKit's tracking prevention deletes a site's IndexedDB and local storage after seven days of Safari use in which the person hasn't interacted with the site (WebKit blog, March 2020).
+
+What the site can do is not lose a sign-in before its server ends it. `account.svelte.ts` picks up the kept sign-in by the person's DID, not by whichever account the library used last, which can be the group. It lets go of it only when the library says it is over (`isExpectedSessionError`: refused at refresh, revoked, gone from IndexedDB, or unreadable), and then says "Your sign-in has run out". Anything else, such as their server not answering, a request timing out or the library not loading, leaves it kept and tries again after 2, 5, 15, 30, 60 and 120 seconds, then every 5 minutes, and at once when the browser comes back online or the tab is shown. For the first three tries the header shows the face it expects. After that it shows "Sign in", and the sign-in box says the site is still trying. A trip to their server for something more (posting, notifications, acting as the group) that comes back with nothing, because they pressed Deny or took too long, leaves them signed in as before. Before 21 December 2026 each of these signed the person out. A sign-in as the group follows the same rule.
+
+Two things on the site's side still send people back to their server. Adding a scope to `SCOPES` asks everyone who signed in before to sign in again (below). Each Bluesky part left unticked at sign-in, and each permission asked for later, is its own trip, with the permission screen.
+
+Longer sign-ins would need the site to become a confidential client: a server of ours holding a private key would sign the site's token requests (`private_key_jwt`, with the public key at a `jwks_uri`). The reference PDS would then also stop forcing the permission screen, and skip it for permissions granted before. That puts a server of ours into signing in, which the site has avoided so far, so it hasn't been done.
+
 ### The sign-in box
 
 `src/lib/ui/SignIn.svelte` takes a person through it a step at a time. The wording and the steps follow Anisota's sign-in (anisota.net), which the group pointed to as the model.
