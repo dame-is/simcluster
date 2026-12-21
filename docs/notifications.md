@@ -1,12 +1,13 @@
 # Notifications
 
-A bell among the site's tools, beside the theme button, opens a panel of the latest notifications, and the Notifications page (`/notifications`) has all of them. There are three kinds:
+A bell among the site's tools, beside the theme button, opens a panel of the latest notifications, and the Notifications page (`/notifications`) has all of them. There are three kinds, and a fourth for members who choose it:
 
 - **Announcements**, written on the site by its announcers, for everyone, signed in or not.
 - **The rooms**, for members: what happened in the group's rooms that is about them, and what is new.
 - **Bluesky**, for anyone signed in who allows it: all their Bluesky notifications, with those from accounts in the cluster marked.
+- **While you were away**, for a member who has chosen in Settings to have it here rather than as a card: back after a while away, one notification saying who added how much and in how many rooms. Pressing it opens the summary of the time away instead of going anywhere. See [When you come back](atproto.md#when-you-come-back).
 
-The bell shows for anyone signed in, and for a visitor only while there is an announcement. A number on it counts what is new since the list was last opened, of what is the simcluster's: announcements, what is about you in the rooms, and Bluesky notifications from the cluster. Bluesky notifications from anyone else, and news from around the group, are listed without adding to it.
+The bell shows for anyone signed in, and for a visitor only while there is an announcement. A number on it counts what is new since the list was last opened, of what is the simcluster's: announcements, what is about you in the rooms, and Bluesky notifications from the cluster, and the time away. Bluesky notifications from anyone else, and news from around the group, are listed without adding to it.
 
 ### Filters
 
@@ -136,6 +137,7 @@ src/lib/notifications/
   NoteRow.svelte               one notification
   NoteList.svelte              the list, as the panel and the page show it
   NoteFilter.svelte            All, simcluster, Bluesky, Announcements
+src/lib/away/away.ts           the time away as a notification, for a member who chose that (awayNote)
 src/lib/ui/Header.svelte       the bell and its panel
 src/routes/notifications/      the page, and the announcement form
 ```

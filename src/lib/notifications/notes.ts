@@ -1,16 +1,17 @@
 /**
  * What a notification is, wherever it comes from: an announcement, something
- * in the group's rooms, or something on Bluesky, from someone in the cluster
- * or not. Each source turns what it read into these (./group.ts,
- * ./announcements.ts, ./bluesky.ts), and the panel shows them in one list,
- * newest first.
+ * in the group's rooms, something on Bluesky, from someone in the cluster
+ * or not, or what happened while the member was away, for one who would
+ * rather have that here than as a card. Each source turns what it read into
+ * these (./group.ts, ./announcements.ts, ./bluesky.ts, src/lib/away), and
+ * the panel shows them in one list, newest first.
  *
  * Pure, so it can be tested without a browser.
  */
 
 import type { RoomId } from '#lib/rooms.ts';
 
-export type Source = 'announcement' | 'group' | 'bluesky';
+export type Source = 'announcement' | 'group' | 'bluesky' | 'away';
 
 /** Someone a notification is about: their DID, and what to call them. */
 export type Who = { id: string; name: string; handle?: string; avatar?: string };
@@ -67,12 +68,14 @@ export function shows(filter: Filter, note: Note): boolean {
 
 /**
  * Whether a notification counts towards the number on the bell: an
- * announcement, something in the rooms about the person, or something on
- * Bluesky from the cluster. News from around the group and Bluesky from
- * elsewhere are listed without counting.
+ * announcement, something in the rooms about the person, something on
+ * Bluesky from the cluster, or what happened while they were away. News
+ * from around the group and Bluesky from elsewhere are listed without
+ * counting.
  */
 export const counts = (note: Note) =>
 	note.source === 'announcement' ||
+	note.source === 'away' ||
 	(note.source === 'group' && note.personal) ||
 	(note.source === 'bluesky' && note.cluster === true);
 

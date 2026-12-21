@@ -40,9 +40,18 @@ import { AHEAD, type Looks } from '#lib/news/news.ts';
 import { forumHref, outcome, pollHref } from '#lib/notifications/group.ts';
 import type { Note } from '#lib/notifications/notes.ts';
 import { roomById, ROOMS, type RoomId } from '#lib/rooms.ts';
-import { AWAY_CHOICES, type AwayChoice } from './choice.ts';
+import { msOf, type AwayAfter } from './choice.ts';
 
-export { AWAY_CHOICES, DEFAULT_AWAY, isAwayChoice, type AwayChoice } from './choice.ts';
+export {
+	AWAY_AFTERS,
+	AWAY_WAYS,
+	DEFAULT_AFTER,
+	DEFAULT_WAY,
+	isAwayAfter,
+	isAwayWay,
+	type AwayAfter,
+	type AwayWay
+} from './choice.ts';
 
 const H = 3_600_000;
 
@@ -102,14 +111,18 @@ export function lastLookIn(looks: Looks | undefined): number {
 }
 
 /**
- * Whether the card comes up by itself for this return, as `choice` has it:
- * away long enough, not answered yet, and not so long ago that the summary
- * has gone from the overview too.
+ * Whether a return is one to tell the member about, as they have chosen:
+ * away for at least `after`, and not so long ago that the summary has gone
+ * from the overview. Whether they have answered the card makes no
+ * difference: a notification stays in the list once read.
  */
-export function offers(choice: AwayChoice, ret: Return | null, now: number): boolean {
-	const ms = AWAY_CHOICES.find((c) => c.id === choice)?.ms ?? null;
-	return !!ret && !ret.answered && ms !== null && ret.at - ret.since >= ms && !!current(ret, now);
+export function due(after: AwayAfter, ret: Return | null, now: number): boolean {
+	return !!ret && ret.at - ret.since >= msOf(after) && !!current(ret, now);
 }
+
+/** Whether the card comes up by itself for a return: due, and not answered yet. */
+export const offers = (after: AwayAfter, ret: Return | null, now: number): boolean =>
+	due(after, ret, now) && !ret?.answered;
 
 /** The return whose summary can still be opened at `now`, if there is one. */
 export const current = (ret: Return | null, now: number): Return | null =>
@@ -401,6 +414,28 @@ export function summaryOf(
 
 /** Whether there is enough to come up by itself for: something added, or something for the member. */
 export const worthTelling = (summary: Summary) => summary.total > 0 || summary.forYou.length > 0;
+
+/**
+ * The time away as a notification, for a member who would rather have it
+ * with their others than as a card: who added things, the busiest first,
+ * and how much, dated when they came back, so it is new to them. Pressing
+ * it opens the summary (src/lib/notifications/NoteRow.svelte). Null when
+ * nobody added anything: what is for them is in the list already.
+ */
+export function awayNote(summary: Summary, ret: Return): Note | null {
+	if (!summary.total) return null;
+	const busy = summary.rooms.filter((part) => part.count > 0).length;
+	return {
+		id: `away:${ret.since}`,
+		source: 'away',
+		kind: 'away',
+		at: ret.at,
+		who: summary.people.slice(0, 3).map(({ id, name }) => ({ id, name })),
+		count: summary.people.length,
+		verb: `added ${count(summary.total, 'thing')} in ${busy === 1 ? 'one room' : count(busy, 'room')} while you were away`,
+		personal: true
+	};
+}
 
 /* ── When ── */
 

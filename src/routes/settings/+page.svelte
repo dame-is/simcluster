@@ -2,7 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { access } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
-	import { AWAY_CHOICES } from '#lib/away/choice.ts';
+	import { AWAY_AFTERS, AWAY_WAYS } from '#lib/away/choice.ts';
 	import { away } from '#lib/away/away.svelte.ts';
 	import { client } from '#lib/clients/client.svelte.ts';
 	import ClientChooser from '#lib/clients/ClientChooser.svelte';
@@ -205,28 +205,63 @@
 		<section class="card" aria-labelledby="away-title">
 			<h2 id="away-title">When you come back</h2>
 			<p>
-				Back after a while away, a card at the top of the window says how long you were gone and how
-				much was added, and opens a summary: what’s for you, a line on each room with the threads,
-				polls and scores worth knowing about, and who took part. Choose when it comes up by itself.
+				Back after a while away, the site can tell you what happened in the rooms while you were
+				gone: where things were added and how much, when, who took part, and what’s for you.
 			</p>
-			<div class="modes switch" role="group" aria-label="When you come back" {@attach thumb}>
-				{#each AWAY_CHOICES as choice (choice.id)}
-					<button
-						class="btn"
-						data-size="small"
-						type="button"
-						aria-pressed={away.choice === choice.id}
-						onclick={() => settings.set({ awaySummary: choice.id })}
-					>
-						{choice.name}
-					</button>
-				{/each}
+			<div class="away-choice">
+				<p class="small muted" id="away-way">Show it as</p>
+				<div class="modes switch" role="group" aria-labelledby="away-way" {@attach thumb}>
+					{#each AWAY_WAYS as way (way.id)}
+						<button
+							class="btn"
+							data-size="small"
+							type="button"
+							aria-pressed={away.way === way.id}
+							onclick={() => settings.set({ awaySummary: way.id })}
+						>
+							{way.name}
+						</button>
+					{/each}
+				</div>
 			</div>
-			<p class="small muted">
-				Whichever you choose, the summary stays in the overview for a few hours after you come back,
-				under “What happened while you were away”. It counts from the last time you were on the site
-				in this browser, or looked in a room on any device, whichever was later.
-			</p>
+			{#if away.way !== 'off'}
+				<div class="away-choice">
+					<p class="small muted" id="away-after">Once I’ve been away for</p>
+					<div
+						class="modes switch"
+						data-two
+						role="group"
+						aria-labelledby="away-after"
+						{@attach thumb}
+					>
+						{#each AWAY_AFTERS as after (after.id)}
+							<button
+								class="btn"
+								data-size="small"
+								type="button"
+								aria-pressed={away.after === after.id}
+								onclick={() => settings.set({ awayAfter: after.id })}
+							>
+								{after.name}
+							</button>
+						{/each}
+					</div>
+				</div>
+				<p class="small muted">
+					{away.way === 'card'
+						? 'A card comes up at the top of the window, with a way to see it or put it away.'
+						: 'It comes as one of your notifications instead, and the bell counts it.'}
+					Either way, the summary stays in the overview for 12 hours after you come back, under “What
+					happened while you were away”. It counts from the last time you were on the site in this browser,
+					or looked in a room on any device, whichever was later.
+				</p>
+			{:else}
+				<p class="small muted">
+					Nothing is shown when you come back, and it isn’t in the overview either. This browser
+					still notes when you were last here, and keeps that to itself, so turning it back on works
+					straight away.
+				</p>
+			{/if}
 		</section>
 	{/if}
 
@@ -485,6 +520,12 @@
 		grid-template-columns: repeat(3, 1fr);
 		gap: 4px;
 		max-width: 360px;
+	}
+
+	/* A choice with its question over it. */
+	.away-choice {
+		display: grid;
+		gap: 6px;
 	}
 
 	.modes[data-two] {

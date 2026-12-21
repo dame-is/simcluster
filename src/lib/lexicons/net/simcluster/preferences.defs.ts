@@ -65,9 +65,14 @@ type Main = {
 	tour?: Tour;
 
 	/**
-	 * When the site offers, by itself, a summary of what happened in the rooms while this person was away: after 8 hours away, after a day, or never. Missing: the site's default, after 8 hours. Never still leaves the summary to be opened from the overview.
+	 * How the site offers a summary of what happened in the rooms while this person was away: as a card at the top of the window, as one of their notifications, or not at all (off also takes it out of the overview). Missing: the site's default, a card.
 	 */
-	awaySummary?: '8h' | '24h' | 'off' | l.UnknownString;
+	awaySummary?: 'card' | 'notification' | 'off' | l.UnknownString;
+
+	/**
+	 * After how long away the summary is offered: 8 hours or a day. Missing: the site's default, 8 hours.
+	 */
+	awayAfter?: '8h' | '24h' | l.UnknownString;
 	updatedAt: l.DatetimeString;
 };
 
@@ -113,9 +118,12 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 		),
 		tour: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<Tour>((() => tour) as any)),
 		awaySummary: /*#__PURE__*/ l.optional(
-			/*#__PURE__*/ l.string<{ maxLength: 32; knownValues: ['8h', '24h', 'off'] }>({
+			/*#__PURE__*/ l.string<{ maxLength: 32; knownValues: ['card', 'notification', 'off'] }>({
 				maxLength: 32
 			})
+		),
+		awayAfter: /*#__PURE__*/ l.optional(
+			/*#__PURE__*/ l.string<{ maxLength: 32; knownValues: ['8h', '24h'] }>({ maxLength: 32 })
 		),
 		updatedAt: /*#__PURE__*/ l.string({ format: 'datetime' })
 	})

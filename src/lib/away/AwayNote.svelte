@@ -5,12 +5,12 @@
 	import { store } from '#lib/data/store.svelte.ts';
 	import { count } from '#lib/data/text.ts';
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
-	import { settings } from '#lib/settings/settings.svelte.ts';
 	import { summons } from '#lib/talk/summons.svelte.ts';
 	import { guide } from '#lib/tour/guide.svelte.ts';
 	import { tour } from '#lib/tour/tour.svelte.ts';
 	import { awayFor, headline, OFFER_MS, offers, summaryOf, worthTelling } from './away.ts';
 	import { away } from './away.svelte.ts';
+	import { vouched } from './vouched.svelte.ts';
 	import AwayMini from './AwayMini.svelte';
 
 	/**
@@ -31,7 +31,8 @@
 	 * back, while the tour's card is open, and while a call to the chat
 	 * stands where it would (src/lib/talk/Summons.svelte). It is not
 	 * offered when nothing was added and nothing is for them, nor when they
-	 * have chosen never to be offered it (Settings).
+	 * have chosen to have it as a notification instead, or not at all
+	 * (Settings).
 	 *
 	 * Drawn by the layout, for whoever is signed in. It comes down from the
 	 * top of the window, unless less motion is asked for, and a screen
@@ -41,15 +42,12 @@
 	const back = $derived(away.back);
 	const me = $derived(store.me);
 	const settled = $derived(store.shared?.status === 'live' || store.shared?.status === 'error');
-	/** The account has had its say on this return, or the choices are not kept there. */
-	const vouched = $derived(
-		!!back && (away.heardAt >= back.at || (settings.sync !== 'reading' && !settings.inAccount))
-	);
 	/** Whether the card would come up now, if there turns out to be enough to tell. */
 	const due = $derived(
 		!!back &&
-			offers(away.choice, back, clock.now) &&
-			vouched &&
+			away.way === 'card' &&
+			offers(away.after, back, clock.now) &&
+			vouched() &&
 			settled &&
 			access().kind === 'member' &&
 			!away.open &&

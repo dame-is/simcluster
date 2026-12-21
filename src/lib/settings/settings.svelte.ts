@@ -321,7 +321,8 @@ class Settings {
 		if (!theirs.theme && theme.choice !== 'system') out.theme = theme.choice;
 		if (!theirs.palette && theme.picked) out.palette = theme.picked;
 		if (!theirs.blueskyClient && client.picked) out.blueskyClient = client.picked;
-		if (!theirs.awaySummary && away.picked) out.awaySummary = away.picked;
+		if (!theirs.awaySummary && away.pickedWay) out.awaySummary = away.pickedWay;
+		if (!theirs.awayAfter && away.pickedAfter) out.awayAfter = away.pickedAfter;
 		// Read further in this browser than the account says: the account catches up.
 		const theirSeen = theirs.notificationsSeen ? Date.parse(theirs.notificationsSeen) : 0;
 		if (seen.at > theirSeen) out.notificationsSeen = new Date(seen.at).toISOString();
@@ -343,7 +344,9 @@ class Settings {
 		if (prefs.notificationsSeen) seen.advance(Date.parse(prefs.notificationsSeen));
 		if (prefs.status !== undefined) this.status = prefs.status ? statusOf(prefs.status) : null;
 		if (prefs.roomsLooked) looked.take(prefs.roomsLooked);
-		if (prefs.awaySummary && prefs.awaySummary !== away.picked) away.choose(prefs.awaySummary);
+		if (prefs.awaySummary && prefs.awaySummary !== away.pickedWay)
+			away.chooseWay(prefs.awaySummary);
+		if (prefs.awayAfter && prefs.awayAfter !== away.pickedAfter) away.chooseAfter(prefs.awayAfter);
 		if (prefs.tour) tour.take(prefs.tour);
 		if (prefs.presence || prefs.presenceUntil !== undefined) {
 			if (prefs.presence) this.presence = prefs.presence;

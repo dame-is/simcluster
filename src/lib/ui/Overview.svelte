@@ -227,8 +227,8 @@
 
 	const things = $derived.by((): Item[] => {
 		const list: Item[] = [];
-		// Back after a while away: what happened meanwhile, whether or not the card offered it (src/lib/away).
-		if (now.kind === 'member' && away.at(clock.now)) {
+		// Back after a while away: what happened meanwhile, however it was offered, unless it is off (src/lib/away).
+		if (now.kind === 'member' && away.way !== 'off' && away.at(clock.now)) {
 			list.push({
 				id: 'away',
 				kind: 'do',

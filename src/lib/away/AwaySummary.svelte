@@ -11,15 +11,7 @@
 	import Disc from '#lib/ui/Disc.svelte';
 	import { kept } from '#lib/ui/kept.svelte.ts';
 	import { still, thumb } from '#lib/ui/motion.ts';
-	import {
-		AWAY_CHOICES,
-		awayFor,
-		busiest,
-		headline,
-		rhythmOf,
-		summaryOf,
-		whenWas
-	} from './away.ts';
+	import { AWAY_WAYS, awayFor, busiest, headline, rhythmOf, summaryOf, whenWas } from './away.ts';
 	import { away } from './away.svelte.ts';
 	import AwayFloor from './AwayFloor.svelte';
 	import AwayRhythm from './AwayRhythm.svelte';
@@ -45,8 +37,8 @@
 	 * say how it ended.
 	 *
 	 * It counts on to now while it is open, so something added as it is read
-	 * is in it too. At its foot is when the card comes up by itself, the same
-	 * choice as on the Settings page.
+	 * is in it too. At its foot is how it is offered next time (a card, a
+	 * notification, or not at all), the same choice as on the Settings page.
 	 *
 	 * Drawn by the layout, for whoever is signed in. It drops in as the other
 	 * dialogs do (`dialog.drop` in src/motion.css).
@@ -383,20 +375,21 @@
 
 			<footer class="foot">
 				<div class="choice">
-					<p class="small muted" id="{uid}-choice">Offer this when I come back</p>
+					<p class="small muted" id="{uid}-choice">Next time I come back, show this as</p>
 					<div class="modes switch" role="group" aria-labelledby="{uid}-choice" {@attach thumb}>
-						{#each AWAY_CHOICES as choice (choice.id)}
+						{#each AWAY_WAYS as way (way.id)}
 							<button
 								class="btn"
 								data-size="small"
 								type="button"
-								aria-pressed={away.choice === choice.id}
-								onclick={() => settings.set({ awaySummary: choice.id })}
+								aria-pressed={away.way === way.id}
+								onclick={() => settings.set({ awaySummary: way.id })}
 							>
-								{choice.name}
+								{way.name}
 							</button>
 						{/each}
 					</div>
+					<a class="more small" href={resolve('/settings')}>How long away counts, in Settings</a>
 				</div>
 				<button class="btn" data-kind="primary" type="button" onclick={close}>Done</button>
 			</footer>

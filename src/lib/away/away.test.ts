@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { dayOf, promptOfDay } from '#lib/data/prompts.ts';
 import { CHAT_LINES, type Db, type Poll } from '#lib/data/types.ts';
-import type { Note } from '#lib/notifications/notes.ts';
+import { counts, whoLine, type Note } from '#lib/notifications/notes.ts';
 import {
 	awayFor,
+	awayNote,
 	busiest,
 	cameBack,
 	current,
+	due,
 	headline,
 	heard,
 	KEEP_MS,
@@ -119,12 +121,20 @@ describe('coming back', () => {
 		const ret: Return = { since: NOW - 10 * H, at: NOW, answered: false };
 		expect(offers('8h', ret, NOW)).toBe(true);
 		expect(offers('24h', ret, NOW)).toBe(false);
-		expect(offers('off', ret, NOW)).toBe(false);
 		expect(offers('8h', { ...ret, answered: true }, NOW)).toBe(false);
 		// Held back a while (behind the welcome, say), it still comes up.
 		expect(offers('8h', ret, NOW + OFFER_MS)).toBe(true);
 		expect(offers('8h', ret, NOW + KEEP_MS)).toBe(false);
 		expect(offers('8h', null, NOW)).toBe(false);
+	});
+
+	it('is due, for a notification, whether or not it has been answered', () => {
+		const ret: Return = { since: NOW - 30 * H, at: NOW, answered: true };
+		expect(due('8h', ret, NOW)).toBe(true);
+		expect(due('24h', ret, NOW)).toBe(true);
+		expect(due('24h', { ...ret, since: NOW - 10 * H }, NOW)).toBe(false);
+		expect(due('8h', ret, NOW + KEEP_MS)).toBe(false);
+		expect(due('8h', null, NOW)).toBe(false);
 	});
 
 	it('keeps the summary to hand for a while after coming back, answered or not', () => {
@@ -399,6 +409,41 @@ describe('when things were added', () => {
 			NOW
 		);
 		expect(busiest(rhythmOf(once.rooms, SINCE, NOW), NOW)).toBeNull();
+	});
+});
+
+describe('as a notification', () => {
+	it('says who added how much, dated when you came back, and counts on the bell', () => {
+		const db = empty();
+		db.messages = [
+			{ id: 'b/1', by: BO, text: '1', at: NOW - H },
+			{ id: 'b/2', by: BO, text: '2', at: NOW - H },
+			{ id: 'a/1', by: ADA, text: '3', at: NOW - H }
+		];
+		db.threads = [{ id: 'c/t', title: 'T', body: '', by: CY, at: NOW - H }];
+		const ret: Return = { since: SINCE, at: NOW, answered: false };
+		const note = awayNote(summary(db), ret)!;
+		expect(note).toMatchObject({
+			id: `away:${SINCE}`,
+			source: 'away',
+			at: NOW,
+			who: [BO, ADA, CY],
+			count: 3,
+			verb: 'added 4 things in 2 rooms while you were away',
+			personal: true
+		});
+		expect(counts(note)).toBe(true);
+		expect(
+			whoLine(
+				note.who.map((w) => w.name),
+				note.count
+			)
+		).toBe('Bo, Ada and one other');
+	});
+
+	it('is not made when nobody added anything', () => {
+		const ret: Return = { since: SINCE, at: NOW, answered: false };
+		expect(awayNote(summary(empty(), [note({})]), ret)).toBeNull();
 	});
 });
 
