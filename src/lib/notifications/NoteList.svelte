@@ -1,3 +1,26 @@
+<script lang="ts" module>
+	/** Where someone who put the Bluesky offer away is remembered, in this browser. */
+	const NOT_NOW = 'simcluster:bluesky-notes-offer';
+
+	/** Shared by the panel and the page, so putting it away in one moves it in the other. */
+	let notNow = $state(readNotNow());
+	function readNotNow(): boolean {
+		try {
+			return localStorage.getItem(NOT_NOW) === 'no';
+		} catch {
+			return false;
+		}
+	}
+	function putAway() {
+		notNow = true;
+		try {
+			localStorage.setItem(NOT_NOW, 'no');
+		} catch {
+			// Put away for this visit.
+		}
+	}
+</script>
+
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { access } from '#lib/atproto/access.svelte.ts';
@@ -12,8 +35,10 @@
 	 * The notifications, newest first: announcements pinned at the top, then
 	 * everything else, narrowed to `filter` (./notes.ts). The bell's panel
 	 * shows the first few (`limit`); the Notifications page shows them all.
-	 * Under them, for someone signed in who has not allowed it, an offer to
-	 * show their Bluesky notifications as well.
+	 * For someone signed in who has not allowed it, an offer to show their
+	 * Bluesky notifications as well: above the rest, so a long list doesn't
+	 * bury it, until it is put away. Put away, it leaves the panel and goes
+	 * to the foot of the page. Narrowed to Bluesky it is always above.
 	 */
 	let {
 		limit,
@@ -24,7 +49,7 @@
 	}: {
 		limit?: number;
 		filter?: Filter;
-		/** In the bell's panel: older announcements are left to the page, and the offer can be put away. */
+		/** In the bell's panel: older announcements are left to the page, and the offer, once put away, isn't shown. */
 		compact?: boolean;
 		onpick?: () => void;
 		/** Drawn under each announcement: the announcer's button to take it down. */
@@ -33,8 +58,6 @@
 
 	/** In the panel, announcements older than this give way to the rest, unless they are new. */
 	const PINNED_MS = 14 * 86_400_000;
-	/** Where someone who put the Bluesky offer away is remembered, in this browser. */
-	const NOT_NOW = 'simcluster:bluesky-notes-offer';
 
 	const now = $derived(access());
 	const announced = $derived(
@@ -57,34 +80,44 @@
 	);
 	const more = $derived(limit !== undefined && narrowed.length > rest.length);
 
-	let notNow = $state(readNotNow());
-	function readNotNow(): boolean {
-		try {
-			return localStorage.getItem(NOT_NOW) === 'no';
-		} catch {
-			return false;
-		}
-	}
-	function putAway() {
-		notNow = true;
-		try {
-			localStorage.setItem(NOT_NOW, 'no');
-		} catch {
-			// Put away for this visit.
-		}
-	}
-
 	const offer = $derived(
-		account.status === 'in' &&
-			notifications.bluesky === 'ask' &&
-			filter !== 'announcements' &&
-			!(compact && notNow)
+		account.status === 'in' && notifications.bluesky === 'ask' && filter !== 'announcements'
 	);
+	/** Narrowed to Bluesky, the offer is what there is to see, so it is shown even if put away. */
+	const offerFirst = $derived(offer && (!notNow || filter === 'bluesky'));
+	/** Put away, it stays at the foot of the page, and out of the panel. */
+	const offerLast = $derived(offer && !offerFirst && !compact);
 	const waiting = $derived(
 		(now.kind === 'member' && store.loading && (filter === 'all' || filter === 'simcluster')) ||
 			(notifications.bluesky === 'loading' && filter !== 'announcements')
 	);
 </script>
+
+{#snippet blueskyOffer(first: boolean)}
+	<div class="offer">
+		<p class="small">
+			<strong>Bluesky, too?</strong> See your Bluesky notifications here, with those from people in the
+			cluster marked. The site only reads them: nothing is marked as read in your Bluesky app.
+		</p>
+		<div class="row">
+			<button
+				class="btn"
+				data-size="small"
+				data-kind="primary"
+				type="button"
+				disabled={account.busy}
+				onclick={() => account.allowNotifying()}
+			>
+				Allow at {account.server ?? 'your server'}
+			</button>
+			{#if first && filter !== 'bluesky'}
+				<button class="btn" data-size="small" data-kind="quiet" type="button" onclick={putAway}>
+					Not now
+				</button>
+			{/if}
+		</div>
+	</div>
+{/snippet}
 
 <div class="list" data-compact={compact || undefined}>
 	{#if announced.length}
@@ -97,6 +130,10 @@
 				</li>
 			{/each}
 		</ul>
+	{/if}
+
+	{#if offerFirst}
+		{@render blueskyOffer(true)}
 	{/if}
 
 	{#if rest.length}
@@ -121,6 +158,8 @@
 		{#if !announced.length}
 			<p class="empty small muted">No announcements right now.</p>
 		{/if}
+	{:else if filter === 'bluesky' && offerFirst}
+		<!-- The offer above says what to do. -->
 	{:else}
 		<p class="empty small muted">
 			{#if filter === 'bluesky'}
@@ -128,9 +167,7 @@
 					? 'Nothing on Bluesky in the last 30 days.'
 					: notifications.bluesky === 'error'
 						? (notifications.blueskyError ?? 'Bluesky did not answer just now.')
-						: account.status === 'in'
-							? 'Allow it below to see your Bluesky notifications here.'
-							: 'Sign in to see your Bluesky notifications here.'}
+						: 'Sign in to see your Bluesky notifications here.'}
 			{:else if now.kind === 'member'}
 				Nothing yet. Replies to you, votes in your polls, and what’s new in the rooms will show
 				here.
@@ -146,30 +183,8 @@
 		</p>
 	{/if}
 
-	{#if offer}
-		<div class="offer">
-			<p class="small">
-				<strong>Bluesky, too?</strong> See your Bluesky notifications here, with those from people in
-				the cluster marked. The site only reads them: nothing is marked as read in your Bluesky app.
-			</p>
-			<div class="row">
-				<button
-					class="btn"
-					data-size="small"
-					data-kind="primary"
-					type="button"
-					disabled={account.busy}
-					onclick={() => account.allowNotifying()}
-				>
-					Allow at {account.server ?? 'your server'}
-				</button>
-				{#if compact}
-					<button class="btn" data-size="small" data-kind="quiet" type="button" onclick={putAway}>
-						Not now
-					</button>
-				{/if}
-			</div>
-		</div>
+	{#if offerLast}
+		{@render blueskyOffer(false)}
 	{/if}
 
 	{#if more}

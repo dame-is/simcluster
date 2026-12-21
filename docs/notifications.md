@@ -84,7 +84,9 @@ Likes and reposts of one post on one day are gathered into one, as Bluesky does,
 
 ### The permission
 
-Reading them needs `NOTIFY_SCOPES`: `rpc:app.bsky.notification.listNotifications?aud=did:web:api.bsky.app%23bsky_appview`. That is a permission to call one method on Bluesky's AppView through the person's own server, and nothing else. Like the announcing permission, it is never asked for at sign-in. The list offers "Allow at <their server>" to anyone signed in who hasn't allowed it, and the bell's panel has "Not now", remembered in the browser. So nobody already signed in is sent back to sign in again.
+Reading them needs `NOTIFY_SCOPES`: `rpc:app.bsky.notification.listNotifications?aud=did:web:api.bsky.app%23bsky_appview`. That is a permission to call one method on Bluesky's AppView through the person's own server, and nothing else. Like the announcing permission, it is never asked for at sign-in. The list offers "Allow at <their server>" to anyone signed in who hasn't allowed it. So nobody already signed in is sent back to sign in again.
+
+The offer sits at the top of the list, under any pinned announcements, so someone with many notifications sees it without scrolling past them all. Beside it is "Not now", remembered in the browser and shared by the panel and the page. Once put away, it leaves the panel and moves to the foot of the Notifications page. With the list narrowed to Bluesky, the offer is always shown at the top, without "Not now", since there is nothing else to see there until it is allowed.
 
 ### Reading
 
