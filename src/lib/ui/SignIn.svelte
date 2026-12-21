@@ -360,7 +360,12 @@
 					{/each}
 				</ul>
 			</div>
-			{#if problem}<p id="{uid}-problem" class="problem small" role="alert">{problem}</p>{/if}
+			{#if problem}
+				<p id="{uid}-problem" class="problem small" role="alert">{problem}</p>
+			{:else if account.error}
+				<!-- Why they are signed out: their sign-in ran out, say, or is still being picked up. -->
+				<p class="problem small" role="alert">{account.error}</p>
+			{/if}
 			<button class="btn go" data-kind="primary" type="submit" disabled={step === 'finding'}>
 				{step === 'finding' ? 'Finding you…' : 'Sign in'}
 			</button>
