@@ -24,7 +24,7 @@
 	import TourBar from '#lib/tour/TourBar.svelte';
 	import { tour } from '#lib/tour/tour.svelte.ts';
 	import Appearance from '#lib/ui/Appearance.svelte';
-	import { DOCK_MODES, dockFold } from '#lib/ui/dockfold.svelte.ts';
+	import { DOCK_MODES, DOCK_SIDES, dockFold } from '#lib/ui/dockfold.svelte.ts';
 	import { thumb } from '#lib/ui/motion.ts';
 	import { display } from '#lib/ui/screen.svelte.ts';
 
@@ -357,9 +357,10 @@
 			<p>
 				The site’s tools sit in a dock along the foot of the screen, where a thumb reaches them, and
 				where a thumb can press them by mistake while typing or scrolling. Folded, the dock is only
-				the site’s mark, in the bottom left corner, with a count on it when you have new
-				notifications. Press the mark and the whole dock comes out. It folds again when you go to
-				another page, press anywhere else, or scroll.
+				the site’s mark, in a bottom corner, with a count on it when you have new notifications.
+				What stood above the dock, like who is around on Home, comes down beside it. Press the mark
+				and the whole dock comes out. It folds again when you go to another page, press anywhere
+				else, or scroll.
 			</p>
 			<div class="modes switch" data-two role="group" aria-labelledby="dock-title" {@attach thumb}>
 				{#each DOCK_MODES as mode (mode.id)}
@@ -374,8 +375,31 @@
 					</button>
 				{/each}
 			</div>
+			{#if dockFold.mode === 'folded'}
+				<h3 class="sub" id="dock-side-title">Which corner</h3>
+				<div
+					class="modes switch"
+					data-two
+					role="group"
+					aria-labelledby="dock-side-title"
+					{@attach thumb}
+				>
+					{#each DOCK_SIDES as side (side.id)}
+						<button
+							class="btn"
+							data-size="small"
+							type="button"
+							aria-pressed={dockFold.side === side.id}
+							onclick={() => dockFold.setSide(side.id)}
+						>
+							{side.name}
+						</button>
+					{/each}
+				</div>
+			{/if}
 			<p class="small muted">
-				Kept in this browser only, since it’s about the screen in front of you.
+				Kept in this browser only, since it’s about the screen in front of you and the hand you hold
+				it in.
 			</p>
 		</section>
 	{/if}

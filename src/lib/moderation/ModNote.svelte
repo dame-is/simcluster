@@ -42,11 +42,12 @@
 {/if}
 
 <style>
+	/* With the dock folded into the mark, it comes down beside the mark, its foot level with the mark's (src/app.css, --dock-drop). */
 	.note {
 		position: fixed;
-		right: var(--page-edge);
-		bottom: calc(var(--dock-space) + 8px);
-		left: var(--page-edge);
+		right: calc(var(--page-edge) + var(--dock-aside-right));
+		bottom: calc(var(--dock-space) + 8px * (1 - var(--dock-folded)) - var(--dock-drop));
+		left: calc(var(--page-edge) + var(--dock-aside-left));
 		z-index: 30;
 		display: flex;
 		gap: 12px;
@@ -60,6 +61,10 @@
 		border: var(--edge) solid var(--border-strong);
 		border-radius: var(--radius-dock);
 		box-shadow: var(--shadow-pop);
+		transition:
+			bottom var(--dock-move),
+			left var(--dock-step),
+			right var(--dock-step);
 	}
 
 	.note[data-kind='problem'] {

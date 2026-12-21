@@ -335,6 +335,18 @@
 				stay: true,
 				run: () => dockFold.set(folded ? 'full' : 'folded')
 			});
+			if (folded) {
+				const across = dockFold.side === 'left' ? 'right' : 'left';
+				list.push({
+					id: 'dock-side',
+					kind: 'do',
+					label: `Fold the dock into the ${across} corner`,
+					words: 'dock corner side left right hand thumb mark logo move',
+					glyph: 'dock',
+					stay: true,
+					run: () => dockFold.setSide(across)
+				});
+			}
 		}
 		return list;
 	});
