@@ -15,6 +15,7 @@ import { placeNote, type Pt } from '#lib/board/board.ts';
 import { cleanText, safeUrl } from './text.ts';
 import { isOpen } from './polls.ts';
 import { dayOf, rotation } from './prompts.ts';
+import { MAIN, type ChannelId } from '#lib/talk/channels.ts';
 import { toEmoji } from '#lib/talk/reactions.ts';
 import type {
 	Db,
@@ -112,9 +113,10 @@ class Store {
 
 	/* ── Chat ── */
 
-	say(raw: string): string | null {
+	/** Say something in a room's channel: the chat room's own, unless another is named. */
+	say(raw: string, channel: ChannelId = MAIN): string | null {
 		const text = cleanText(raw, 2000);
-		return text ? (this.#live()?.say(text) ?? null) : null;
+		return text ? (this.#live()?.say(text, channel) ?? null) : null;
 	}
 
 	/* ── Forum ── */

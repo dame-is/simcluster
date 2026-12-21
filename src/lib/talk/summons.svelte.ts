@@ -1,7 +1,7 @@
 /**
- * The calls to the chat waiting for the member using this browser
- * (./summons.ts), and which they have answered: by going to the chat, or
- * by putting the card away. Answered calls are kept in this browser, so a
+ * The calls waiting for the member using this browser (./summons.ts), and
+ * which they have answered: by going to the channel they were called to,
+ * or by putting the card away. Answered calls are kept in this browser, so a
  * card put away stays away when the page is opened again, or in another
  * tab; they are let go once they are older than any call that can still
  * come up.
@@ -10,6 +10,7 @@
 import { account } from '#lib/atproto/account.svelte.ts';
 import { clock } from '#lib/data/clock.svelte.ts';
 import { store } from '#lib/data/store.svelte.ts';
+import type { ChannelId } from './channels.ts';
 import { SUMMON_WINDOW, waitingCalls } from './summons.ts';
 
 const KEY = 'simcluster:summons';
@@ -51,9 +52,11 @@ class Summons {
 		});
 	}
 
-	/** Answer every call waiting: they came, or they put the card away. */
-	answer() {
-		const ids = this.waiting.map((line) => line.id);
+	/** Answer the calls waiting in a channel, or every call waiting: they came, or they put the card away. */
+	answer(channel?: ChannelId) {
+		const ids = this.waiting
+			.filter((line) => !channel || line.channel === channel)
+			.map((line) => line.id);
 		if (!ids.length) return;
 		const now = Date.now();
 		const kept = Object.entries({ ...read(), ...this.#answered }).filter(

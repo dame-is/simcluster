@@ -21,6 +21,8 @@
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
 	import { roomForPath } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
+	import ChannelPanel from '#lib/talk/ChannelPanel.svelte';
+	import { talk } from '#lib/talk/channels.svelte.ts';
 	import ReactionPicker from '#lib/talk/ReactionPicker.svelte';
 	import Summons from '#lib/talk/Summons.svelte';
 	import Arrival from '#lib/ui/Arrival.svelte';
@@ -89,13 +91,15 @@
 		untrack(() => rainshare.keep(session, member));
 	});
 
-	// The shared rooms hear where this tab is, and look for news more often in the chat and at the whiteboard.
+	// The shared rooms hear where this tab is, and look for news more often wherever a channel
+	// is on the screen (the chat room, or the chat over a room) and at the whiteboard.
 	$effect(() => {
 		const shared = store.shared;
 		const place = presence.place;
+		const talking = talk.viewing !== null;
 		untrack(() => {
 			shared?.go(place);
-			shared?.quicken(place === 'chat' || place === 'whiteboard');
+			shared?.quicken(talking || place === 'chat' || place === 'whiteboard');
 		});
 	});
 
@@ -159,6 +163,7 @@
 	<ReportDialog />
 	<ModNote />
 	<ReactionPicker />
+	<ChannelPanel />
 	<Summons />
 {/if}
 

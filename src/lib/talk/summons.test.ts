@@ -32,7 +32,8 @@ describe('waitingCalls', () => {
 		id,
 		by: { id: by, name: by },
 		text,
-		at: NOW - ago
+		at: NOW - ago,
+		channel: 'chat'
 	});
 
 	it('lists lines from others in the last ten minutes that call me and are not answered', () => {
@@ -45,5 +46,16 @@ describe('waitingCalls', () => {
 		];
 		expect(waitingCalls(lines, me, NOW, new Set(['answered'])).map((l) => l.id)).toEqual(['yes']);
 		expect(waitingCalls(lines, { id: me.id, handle: null }, NOW)).toEqual([]);
+	});
+
+	it('finds calls in every room’s channel, each with its channel', () => {
+		const lines = [
+			{ ...line('forum', 'did:plc:ada', '@@me.example.com', 3000), channel: 'forum' as const },
+			line('chat', 'did:plc:bo', '@@me.example.com', 2000)
+		];
+		expect(waitingCalls(lines, me, NOW).map((l) => [l.id, l.channel])).toEqual([
+			['forum', 'forum'],
+			['chat', 'chat']
+		]);
 	});
 });

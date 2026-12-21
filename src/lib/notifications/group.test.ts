@@ -379,9 +379,9 @@ describe('the Lab, icebreakers, arcade and chat', () => {
 
 		const db = empty();
 		db.messages.push(
-			{ id: 'm1', by: ADA, text: 'ask @me.test', at: NOW - H },
-			{ id: 'm2', by: BO, text: 'or @me.test', at: NOW - H },
-			{ id: 'm3', by: YOU, text: 'I am @me.test', at: NOW - H }
+			{ id: 'm1', by: ADA, text: 'ask @me.test', at: NOW - H, channel: 'chat' },
+			{ id: 'm2', by: BO, text: 'or @me.test', at: NOW - H, channel: 'chat' },
+			{ id: 'm3', by: YOU, text: 'I am @me.test', at: NOW - H, channel: 'chat' }
 		);
 		// Each mention stands alone.
 		expect(kinds(notes(db, 'me.test'))).toEqual(['mention', 'mention']);
@@ -392,18 +392,37 @@ describe('the Lab, icebreakers, arcade and chat', () => {
 		expect(mentions('come @@me.test', 'me.test')).toBe(true);
 		expect(mentions('x@@me.test', 'me.test')).toBe(false);
 		const db = empty();
-		db.messages.push({ id: 'm1', by: ADA, text: 'come here @@me.test', at: NOW - H });
+		db.messages.push({
+			id: 'm1',
+			by: ADA,
+			text: 'come here @@me.test',
+			at: NOW - H,
+			channel: 'chat'
+		});
 		const [note] = notes(db, 'me.test');
 		expect(note.kind).toBe('summon');
 		expect(note.verb).toBe('called you to the chat');
 		expect(note.href).toBe('/chat');
 	});
 
+	it('names the room’s channel a mention or a call was in, and links to it', () => {
+		const db = empty();
+		db.messages.push(
+			{ id: 'm1', by: ADA, text: 'see @me.test', at: NOW - 2 * H, channel: 'forum' },
+			{ id: 'm2', by: BO, text: 'come @@me.test', at: NOW - H, channel: 'arcade' }
+		);
+		const found = notes(db, 'me.test').map((n) => [n.verb, n.href, n.room]);
+		expect(found).toEqual([
+			['called you to the Arcade chat', '/chat?channel=arcade', 'arcade'],
+			['mentioned you in the Forum chat', '/chat?channel=forum', 'forum']
+		]);
+	});
+
 	it('gathers reactions to what I wrote, one notification an emoji', () => {
 		const db = empty();
 		db.messages.push(
-			{ id: `${ME}/m1`, by: YOU, text: 'Morning all', at: NOW - 3 * H },
-			{ id: `${ADA.id}/m2`, by: ADA, text: 'Morning', at: NOW - 3 * H }
+			{ id: `${ME}/m1`, by: YOU, text: 'Morning all', at: NOW - 3 * H, channel: 'chat' },
+			{ id: `${ADA.id}/m2`, by: ADA, text: 'Morning', at: NOW - 3 * H, channel: 'chat' }
 		);
 		db.threads.push({ id: `${ME}/t1`, title: 'Tea', body: 'Which?', by: YOU, at: NOW - 3 * H });
 		db.replies.push({

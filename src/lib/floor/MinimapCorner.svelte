@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import { access } from '#lib/atproto/access.svelte.ts';
 	import { presence } from '#lib/data/presence.svelte.ts';
+	import { talk } from '#lib/talk/channels.svelte.ts';
 	import { rise } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
@@ -29,6 +30,10 @@
 	 *
 	 * Until it is known who is around, it says it is still looking, as
 	 * Home's does, and does not say that nobody else is.
+	 *
+	 * While the chat over a room is open it stands in this corner
+	 * (src/lib/talk/ChannelPanel.svelte), and the minimap steps aside until
+	 * it is put away.
 	 */
 
 	/** Pages with the whole window and tools of their own in the corner. */
@@ -41,7 +46,8 @@
 		!display.phone &&
 			corner.mode !== 'off' &&
 			access().kind === 'member' &&
-			!OWN_CORNER.has(page.route.id ?? '')
+			!OWN_CORNER.has(page.route.id ?? '') &&
+			!talk.openOver(page.url.pathname)
 	);
 	/** Whoever a disc under the map is pointing out on it. */
 	let lit = $state<string | null>(null);

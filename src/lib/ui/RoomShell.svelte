@@ -6,6 +6,8 @@
 	import HereNow from '#lib/floor/HereNow.svelte';
 	import { subColor, subOn, type Room, type Subroom } from '#lib/rooms.ts';
 	import { SITE_NAME } from '#lib/site.ts';
+	import { talk } from '#lib/talk/channels.svelte.ts';
+	import Roll from './Roll.svelte';
 	import { here as placeHere } from './here.svelte.ts';
 	import Locked from './Locked.svelte';
 	import RoomNotice from './RoomNotice.svelte';
@@ -49,6 +51,12 @@
 	 * A room inside a room (`sub`) has its own name, line and colour, and
 	 * lets in whoever its room lets in.
 	 *
+	 * Every room but the chat room has a Chat button at the end of the bar,
+	 * for anyone the rooms are open to: it opens the room's own channel over
+	 * the room (src/lib/talk/ChannelPanel.svelte), and while that is put
+	 * away it counts the lines in it that are new to you. A room inside a
+	 * room talks in the channel of the room it is in.
+	 *
 	 * A room that has just been walked into sets itself down: the rule under
 	 * its name is drawn from the left, and its cards come up in turn, the
 	 * first six of them. It does this once, as it arrives, so what turns up
@@ -88,6 +96,9 @@
 	 */
 	const upByName = $derived(!(sub && up?.href === room.path));
 	const door = $derived(gate(room));
+	/** Whether the room has a Chat button: not the chat room, which is all channels. */
+	const talks = $derived(room.id !== 'chat' && talk.canTalk);
+	const fresh = $derived(talks ? talk.unseen(room.id) : 0);
 	const name = $derived(sub?.name ?? room.name);
 	const blurb = $derived(sub?.blurb ?? room.blurb);
 	/** What is being found out, in words, while it is. */
@@ -143,6 +154,37 @@
 				{#if here.length}
 					<div class="here">
 						<HereNow {here} name={room.name} />
+					</div>
+				{/if}
+				{#if talks}
+					<div class="talk">
+						<button
+							class="btn talk-button"
+							data-size="small"
+							type="button"
+							aria-expanded={talk.open}
+							aria-controls={talk.open ? 'channel-panel' : undefined}
+							title={talk.open ? 'Put the chat away' : `Talk in ${room.name}`}
+							onclick={() => talk.toggle()}
+						>
+							<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+								<path
+									d="M2.5 4.5A1.5 1.5 0 0 1 4 3h8a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 12 11H7.5l-3 2.5V11H4a1.5 1.5 0 0 1-1.5-1.5z"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="1.5"
+									stroke-linejoin="round"
+								/>
+							</svg>
+							<span class="talk-name">Chat</span>
+							<span class="sr-only"> in {room.name}</span>
+							{#if fresh && !talk.open}
+								<span class="fresh mono" aria-hidden="true">
+									<Roll value={fresh > 99 ? '99+' : fresh} />
+								</span>
+								<span class="sr-only">, {fresh} new</span>
+							{/if}
+						</button>
 					</div>
 				{/if}
 			</header>
@@ -209,7 +251,7 @@
 		top: calc(var(--bar-h) + var(--inset-top));
 		z-index: 10;
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr) auto;
+		grid-template-columns: auto minmax(0, 1fr) auto auto;
 		align-items: center;
 		gap: 0 20px;
 		height: var(--room-bar);
@@ -417,6 +459,31 @@
 		align-items: center;
 	}
 
+	.talk {
+		grid-column: 4;
+		display: flex;
+		align-items: center;
+	}
+
+	/* Open, it is lit in the room's colour, as a button that is on. */
+	.talk-button[aria-expanded='true'] {
+		color: var(--accent-soft-fg);
+		background: var(--accent-soft);
+		border-color: var(--accent-soft-border);
+	}
+
+	/* How many lines in the room's channel are new: in the room's colour. */
+	.fresh {
+		min-width: 1.6em;
+		margin-right: -2px;
+		padding: 2px 5px;
+		font-size: calc(0.8rem * var(--mono-scale));
+		text-align: center;
+		color: var(--on-room);
+		background: var(--room);
+		border-radius: var(--radius-pill);
+	}
+
 	/* A room's page in the room's colour: what is switched on in it is the room's. */
 	.room {
 		--accent-soft: color-mix(in srgb, var(--room) 16%, var(--bg-elevated));
@@ -441,12 +508,26 @@
 		}
 
 		.bar {
-			grid-template-columns: minmax(0, 1fr) auto;
+			grid-template-columns: minmax(0, 1fr) auto auto;
 			gap: 0 12px;
 		}
 
 		.here {
 			grid-column: 2;
+		}
+
+		.talk {
+			grid-column: 3;
+		}
+
+		/* The bubble says what it is: the room's name has the width. */
+		.talk-name {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip: rect(0 0 0 0);
+			white-space: nowrap;
 		}
 
 		.blurb {

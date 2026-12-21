@@ -5,7 +5,7 @@
 		"main": {
 			"type": "record",
 			"key": "tid",
-			"description": "A line in the chat room.",
+			"description": "A line of chat, in one room's channel.",
 			"record": {
 				"type": "object",
 				"required": ["text", "createdAt"],
@@ -14,6 +14,26 @@
 						"type": "string",
 						"maxLength": 10000,
 						"maxGraphemes": 2000
+					},
+					"channel": {
+						"type": "string",
+						"maxLength": 64,
+						"description": "The room whose channel the line is in. Left out for the chat room's own channel, which is where every line written before rooms had channels is.",
+						"knownValues": [
+							"chat",
+							"feed",
+							"listening",
+							"forum",
+							"polls",
+							"map",
+							"lab",
+							"arcade",
+							"icebreakers",
+							"directory",
+							"whiteboard",
+							"rainshare",
+							"landmarks"
+						]
 					},
 					"createdAt": {
 						"type": "string",

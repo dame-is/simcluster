@@ -33,6 +33,7 @@ import { clock } from '#lib/data/clock.svelte.ts';
 import { sameStatus, type Status } from '#lib/data/status.ts';
 import type { NoteColor, PollMethod, PollResults, ReactionOn, Stroke } from '#lib/data/types.ts';
 import * as net from '#lib/lexicons/net.ts';
+import { channelOf, MAIN, type ChannelId } from '#lib/talk/channels.ts';
 import { pinsOf } from '#lib/talk/pins.ts';
 import { COLLECTIONS, GROUP, LABEL, ROOMS_SPACE } from './config.ts';
 import { nameOf } from './names.svelte.ts';
@@ -128,8 +129,8 @@ export class SharedRooms {
 	#unsaved = new Map<string, number>();
 	/** Counts every send that starts or settles, so whatever shows a thing as on its way looks again. */
 	#settled = $state(0);
-	/** A line of chat this member's server refused, with its words, until the chat takes it back. */
-	refused = $state.raw<{ id: string; text: string } | null>(null);
+	/** A line of chat this member's server refused, with its words and its channel, until that channel's box takes it back. */
+	refused = $state.raw<{ id: string; text: string; channel: ChannelId } | null>(null);
 	#cursor: string | undefined;
 	/** Repos whose last pull failed (their server was down, say), to try again next time. */
 	#retry = new Set<string>();
@@ -505,9 +506,9 @@ export class SharedRooms {
 			this.#version++;
 			if (!quiet) this.error = this.#sayWhy(e);
 			// The words of a line of chat are not lost with it.
-			const { text } = write.record as { text?: unknown };
+			const { text, channel } = write.record as { text?: unknown; channel?: unknown };
 			if (write.collection === COLLECTIONS.message && typeof text === 'string') {
-				this.refused = { id, text };
+				this.refused = { id, text, channel: channelOf(channel) ?? MAIN };
 			}
 			return false;
 		} finally {
@@ -575,8 +576,9 @@ export class SharedRooms {
 		return `${this.did}/${write.rkey}`;
 	}
 
-	say(text: string) {
-		return this.#fire(make.message(text));
+	/** A line of chat, in a room's channel. */
+	say(text: string, channel: ChannelId = MAIN) {
+		return this.#fire(make.message(text, Date.now(), channel));
 	}
 
 	startThread(title: string, body: string) {

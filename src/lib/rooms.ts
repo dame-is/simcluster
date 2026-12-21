@@ -69,7 +69,7 @@ export const ROOMS: Room[] = [
 		id: 'chat',
 		name: 'Chat',
 		path: '/chat',
-		blurb: 'One live room. Say hi, think out loud, see who is around.',
+		blurb: 'Say hi, think out loud, see who is around. Every room’s chat is here too.',
 		doing: 'chatting',
 		color: 'var(--room-chat)',
 		on: 'var(--on-room-chat)',

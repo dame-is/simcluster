@@ -4,6 +4,7 @@
  * knows where they live (the group's rooms space).
  */
 
+import type { ChannelId } from '#lib/talk/channels.ts';
 import type { Reaction } from '#lib/talk/reactions.ts';
 
 export type { Reaction, ReactionOn } from '#lib/talk/reactions.ts';
@@ -14,7 +15,8 @@ export type Author = { id: string; name: string };
 /** The member using this browser. */
 export type Me = Author;
 
-export type Message = { id: string; by: Author; text: string; at: number };
+/** A line of chat, in the channel of the room it was said in (src/lib/talk/channels.ts). */
+export type Message = { id: string; by: Author; text: string; at: number; channel: ChannelId };
 
 export type Thread = { id: string; title: string; body: string; by: Author; at: number };
 

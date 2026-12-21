@@ -20,6 +20,11 @@
  * first. Comments on a poll are replies that point at it, as replies in the
  * forum point at their thread.
  *
+ * A line of chat is in the channel of the room it names, or in the chat
+ * room's own when it names none (src/lib/talk/channels.ts). Each channel
+ * keeps its newest CHAT_LINES, and a line naming a room this site does not
+ * have is left out.
+ *
  * A `vote` with an emoji is a reaction, not an upvote: it counts on the
  * chat line, thread or reply it names (src/lib/talk/reactions.ts), once a
  * member an emoji, and never in the Lab. One on anything else, or whose
@@ -35,6 +40,7 @@ import * as net from '#lib/lexicons/net.ts';
 import { BOARD, INKS, NOTE_COLORS, placeNote, WIDTHS } from '#lib/board/board.ts';
 import { safeUrl } from '#lib/data/text.ts';
 import { toEmoji, type Reaction, type ReactionOn } from '#lib/talk/reactions.ts';
+import { channelOf, MAIN, type ChannelId } from '#lib/talk/channels.ts';
 import { liveAt, statusOf, statusRecord, type Status } from '#lib/data/status.ts';
 import type {
 	Answer,
@@ -84,7 +90,7 @@ export { tid };
 
 /** How long after its last update a presence record still counts as someone being there. */
 export const PRESENCE_WINDOW = 4 * 60_000;
-/** A chat is the recent past: the newest lines kept. */
+/** A chat is the recent past: the newest lines kept, in each channel. */
 export const CHAT_LINES = 400;
 
 /** When something was written, as milliseconds; never later than now, so nobody can pin a post to the top. */
@@ -285,14 +291,19 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 		if (gone.has(uriOf(repo, collection, rkey))) continue;
 		const id = idOf(repo, rkey);
 		switch (valid.kind) {
-			case 'message':
+			case 'message': {
+				// A line for a channel this site has no room for is not shown somewhere else instead.
+				const channel = channelOf(valid.value.channel);
+				if (!channel) break;
 				messages.push({
 					id,
 					by: by(repo),
 					text: valid.value.text,
-					at: when(valid.value.createdAt, now)
+					at: when(valid.value.createdAt, now),
+					channel
 				});
 				break;
+			}
 			case 'thread':
 				threads.push({
 					id,
@@ -516,7 +527,7 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 	notes.sort((a, b) => a.moved - b.moved || order(a, b));
 
 	// Reactions, once a member an emoji, on chat lines still kept and on threads and replies still here.
-	const chat = messages.slice(-CHAT_LINES);
+	const chat = newestIn(messages, CHAT_LINES);
 	const present: Record<ReactionOn, Set<string>> = {
 		message: new Set(chat.map((m) => m.id)),
 		thread: new Set(threads.map((t) => t.id)),
@@ -637,6 +648,23 @@ export function reactionKeys(
  * The keys of `did`'s ballots in a poll, oldest key first. The site keeps
  * one a poll, but another app might have written more.
  */
+/**
+ * The newest `most` lines of each channel, still in order: so a busy
+ * channel does not push a quiet one's lines out of what is kept.
+ */
+function newestIn(messages: Message[], most: number): Message[] {
+	const counts = new Map<ChannelId, number>();
+	const kept: Message[] = [];
+	for (let i = messages.length - 1; i >= 0; i--) {
+		const line = messages[i];
+		const n = counts.get(line.channel) ?? 0;
+		if (n >= most) continue;
+		counts.set(line.channel, n + 1);
+		kept.push(line);
+	}
+	return kept.reverse();
+}
+
 export function ballotKeys(recs: Iterable<Rec>, did: string, poll: string): string[] {
 	const keys: string[] = [];
 	for (const raw of recs) {
@@ -658,8 +686,14 @@ function fit(collection: string, rkey: string, record: Write['record']): Write |
 
 /** Records for what a person does in the rooms. Text is expected cleaned already (src/lib/data/text.ts). */
 export const make = {
-	message: (text: string, now = Date.now()) =>
-		fit(COLLECTIONS.message, tid(now), { $type: COLLECTIONS.message, text, createdAt: stamp(now) }),
+	/** A line of chat in a room's channel. The chat room's own channel is named by naming none. */
+	message: (text: string, now = Date.now(), channel: ChannelId = MAIN) =>
+		fit(COLLECTIONS.message, tid(now), {
+			$type: COLLECTIONS.message,
+			text,
+			...(channel === MAIN ? {} : { channel }),
+			createdAt: stamp(now)
+		}),
 
 	thread: (title: string, body: string, now = Date.now()) =>
 		fit(COLLECTIONS.thread, tid(now), {
