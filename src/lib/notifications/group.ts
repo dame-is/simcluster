@@ -34,6 +34,7 @@
  */
 
 import { bestFor, GAMES } from '#lib/arcade/board.ts';
+import { MODES } from '#lib/arcade/modes.ts';
 import { standing } from '#lib/data/polls.ts';
 import { dayOf, promptById, rotation } from '#lib/data/prompts.ts';
 import type { Answer, Author, Db, GameId, Poll } from '#lib/data/types.ts';
@@ -403,13 +404,15 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 		for (const score of db.scores) {
 			if (score.game !== game || score.by.id === me || score.at <= best.at) continue;
 			if (better === 'higher' ? score.value <= best.value : score.value >= best.value) continue;
+			// Which way it was played, for a game with more than one: its board is where the score is.
+			const how = score.mode ? ` in ${MODES[score.mode].name}` : '';
 			add({
 				key: `beat ${game}`,
 				kind: 'beat',
 				at: score.at,
 				by: score.by,
 				verb: `beat your best at ${name}`,
-				subject: `${show(score.value)}, against your ${show(best.value)}`,
+				subject: `${show(score.value)}${how}, against your ${show(best.value)}`,
 				href: path,
 				room: 'arcade',
 				personal: true

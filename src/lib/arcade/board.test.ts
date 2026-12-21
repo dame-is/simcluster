@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Score } from '#lib/data/types.ts';
-import { bestFor, GAME_IDS, GAMES, leaderboard, standings } from './board.ts';
+import { bestFor, GAME_IDS, GAMES, leaderboard, showScore, standings } from './board.ts';
 
 const score = (id: string, game: Score['game'], who: string, value: number, at = 0): Score => ({
 	id,
@@ -118,6 +118,49 @@ describe('bestFor', () => {
 		expect(bestFor(scores, 'reaction', 'a')?.id).toBe('2');
 		expect(bestFor(scores, 'reaction', 'b')).toBeNull();
 		expect(bestFor(scores, 'reaction', undefined)).toBeNull();
+	});
+});
+
+describe('a game with modes', () => {
+	const played = (id: string, who: string, value: number, mode: Score['mode']): Score => ({
+		...score(id, 'typing', who, value),
+		mode
+	});
+	const scores = [
+		played('1', 'a', 80, 'words'),
+		played('2', 'a', 60, 'sentences'),
+		played('3', 'b', 70, 'sentences'),
+		played('4', 'b', 12, 'flawless')
+	];
+
+	it('has a board for each mode', () => {
+		const board = (mode: Score['mode']) =>
+			leaderboard(scores, 'typing', 10, 0, mode).map((s) => s.id);
+		expect(board('words')).toEqual(['1']);
+		expect(board('sentences')).toEqual(['3', '2']);
+		expect(board('flawless')).toEqual(['4']);
+		expect(board('passage')).toEqual([]);
+	});
+
+	it('takes a best from one mode, or from any of them', () => {
+		expect(bestFor(scores, 'typing', 'a', 'sentences')?.id).toBe('2');
+		expect(bestFor(scores, 'typing', 'a', 'passage')).toBeNull();
+		expect(bestFor(scores, 'typing', 'a')?.id).toBe('1');
+	});
+
+	it('is one game in the standings, by the best from any mode', () => {
+		expect(standings(scores).map((row) => [row.by.id, row.medals, row.played])).toEqual([
+			['a', [1, 0, 0], 1],
+			['b', [0, 1, 0], 1]
+		]);
+	});
+
+	it('shows a score in its mode’s own words on that mode’s board', () => {
+		expect(showScore('typing', 31.4)).toBe('31 wpm');
+		expect(showScore('typing', 31.4, 'sentences')).toBe('31 wpm');
+		expect(showScore('typing', 31.4, 'flawless')).toBe('31 words');
+		expect(showScore('typing', 1, 'flawless')).toBe('1 word');
+		expect(showScore('circle', 90)).toBe('90.0%');
 	});
 });
 

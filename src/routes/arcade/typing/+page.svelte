@@ -1,77 +1,127 @@
 <script lang="ts">
 	import { bestFor, GAMES } from '#lib/arcade/board.ts';
 	import GameSide, { bones as sideBones } from '#lib/arcade/GameSide.svelte';
+	import { MODES } from '#lib/arcade/modes.ts';
+	import { BOOKS, pickPassage, pickSentences, type Book } from '#lib/arcade/texts.ts';
+	import { picked } from '#lib/arcade/typing.svelte.ts';
 	import {
 		astray,
 		letters,
 		makeWords,
+		missed,
 		newRun,
+		over,
 		result,
-		SECONDS,
+		slip,
 		take,
 		verdictFor,
 		type Result,
-		type Run
+		type Run,
+		type Slip
 	} from '#lib/arcade/typing.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { count } from '#lib/data/text.ts';
+	import { TYPING_MODES, type TypingMode } from '#lib/data/types.ts';
 	import { roomById } from '#lib/rooms.ts';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
 
 	const room = roomById('arcade')!;
 	const game = GAMES.typing;
 
-	/** How long a run lasts, in milliseconds. */
-	const LIMIT = SECONDS * 1000;
 	/** How many words are put up at a time, and how few may be left to type before more are. */
 	const BATCH = 60;
 	const AHEAD = 20;
 	/** How many lines of words show at once. */
 	const LINES = 3;
 	/**
-	 * How long after the clock stops the keyboard is let settle. Someone
-	 * typing fast is still typing when the words go, and those keys should
-	 * not scroll the page or start the next run.
+	 * How long the keyboard has to be quiet after a run before it is taken to
+	 * have settled. Someone typing fast is still typing when the words go,
+	 * most of all when a mistake has ended the run, and those keys should not
+	 * scroll the page, start the next run or set off one of the site's
+	 * shortcuts, some of which are a single letter.
 	 */
 	const SETTLE = 1000;
 	/** How many of this visit's runs to show under the pad. */
 	const SHOWN = 5;
+	/** How far into a run its speed is first shown: before that a letter either way swings it wildly. */
+	const FAIR = 3000;
+	/** How many of the words that were missed to name after a run. */
+	const NAMED = 6;
 
 	/**
 	 * idle: nothing started. ready: the words are up and the clock waits for
-	 * the first letter. running: it has been typed. done: time is up.
+	 * the first letter. running: it has been typed. done: the run is over.
 	 */
 	type Phase = 'idle' | 'ready' | 'running' | 'done';
 
 	let phase = $state<Phase>('idle');
 	let run = $state.raw<Run>(newRun([]));
-	/** How much of the run is left, in milliseconds. */
-	let left = $state(LIMIT);
+	/** How long the run has been going, in milliseconds. */
+	let elapsed = $state(0);
 	/**
-	 * What the last run came to, the best there was before it, and whether
-	 * the rooms took it: they take nothing that rounds to no words at all,
-	 * and nothing past what the board will believe (GAME_RANGE in
-	 * src/lib/atproto/records.ts).
+	 * What the last run came to, the best there was before it at the same
+	 * mode, and whether the rooms took it: they take nothing that rounds to
+	 * no words at all, and nothing past what the board will believe
+	 * (GAME_RANGE in src/lib/atproto/records.ts).
 	 */
-	let outcome = $state.raw<(Result & { saved: boolean; before: number | null }) | null>(null);
-	/** This visit's runs in words a minute, latest last. */
-	let runs = $state<number[]>([]);
+	type Outcome = Result & {
+		saved: boolean;
+		before: number | null;
+		/** How long it took, in milliseconds. */
+		ms: number;
+		missed: Slip[];
+		/** The mistake that ended it, in No mistakes. */
+		slip: Slip | null;
+	};
+	let outcome = $state.raw<Outcome | null>(null);
+	/** This visit's runs, latest last. */
+	let runs = $state<{ mode: TypingMode; value: number }[]>([]);
+	/** The passage that is up, or was last. */
+	let passage = $state.raw<{ text: string; book: Book } | null>(null);
+	/** The sentences this run has had. */
+	let sentences: string[] = [];
 
 	let startedAt = 0;
-	let endedAt = 0;
 	let ticker: ReturnType<typeof setInterval> | undefined;
 	let settling: ReturnType<typeof setTimeout> | undefined;
 
 	let view = $state<HTMLElement | null>(null);
 	let list = $state<HTMLElement | null>(null);
+	let field = $state<HTMLInputElement | null>(null);
 	let again = $state<HTMLElement | null>(null);
+	let modes = $state<HTMLElement | null>(null);
 	/** How far up the words have been moved, in pixels, to keep the one in hand in view. */
 	let shift = $state(0);
 
+	const mode = $derived(MODES[picked.mode]);
+	/** How long a run lasts, in milliseconds. A passage lasts until it is typed. */
+	const limit = $derived(mode.seconds === null ? Infinity : mode.seconds * 1000);
 	/** Which word is in hand. */
 	const at = $derived(run.entered.length);
-	/** The latest few runs, oldest first, for the row under the pad. */
-	const recent = $derived(runs.slice(-SHOWN));
+	/** How much of the run is left, from 1 down to 0: of the time, or of a passage's words. */
+	const left = $derived(
+		mode.seconds === null
+			? 1 - at / Math.max(1, run.words.length)
+			: Math.max(0, 1 - elapsed / limit)
+	);
+	/** The latest few runs at this mode, oldest first, for the row under the pad. */
+	const recent = $derived(runs.filter((r) => r.mode === picked.mode).slice(-SHOWN));
+
+	/**
+	 * What a run comes to after `ms`. No mistakes counts words typed, not how
+	 * fast, so it is always worked out over the whole of its minute.
+	 */
+	const scored = (of: Run, ms: number) => result(of, of.mode === 'flawless' ? limit : ms);
+
+	/** What stands at the head of the page: how long a run is, how it is going, or that it is over. */
+	const clock = $derived.by(() => {
+		if (phase === 'done') return outcome?.slip ? 'A slip' : mode.seconds ? 'Time’s up' : 'Finished';
+		if (phase !== 'running') return mode.seconds ? `${mode.seconds} seconds` : 'To the end';
+		const time = mode.seconds
+			? `${Math.ceil((limit - elapsed) / 1000)} s left`
+			: `${Math.floor(elapsed / 1000)} s`;
+		return elapsed < FAIR ? time : `${mode.show(scored(run, elapsed).wpm)} · ${time}`;
+	});
 
 	// Leaving mid-run must not leave the clock ticking into nothing.
 	$effect(() => () => {
@@ -92,36 +142,82 @@
 	}
 	$effect(follow);
 
+	/** The words a run starts with: all of a passage, or the first batch of the others. */
+	function firstWords(): string[] {
+		sentences = [];
+		if (picked.mode === 'passage') {
+			passage = pickPassage(Math.random, passage?.text);
+			return passage.text.split(' ');
+		}
+		return moreWords();
+	}
+
+	/** Another batch for a run that is going, after the word `last`. */
+	function moreWords(last?: string): string[] {
+		if (picked.mode === 'words') return makeWords(BATCH, Math.random, last);
+		const more = pickSentences(BATCH, Math.random, sentences);
+		sentences.push(...more);
+		return more.join(' ').split(' ');
+	}
+
 	function ready() {
 		clearInterval(ticker);
 		clearTimeout(settling);
-		run = newRun(makeWords(BATCH));
-		left = LIMIT;
+		run = newRun(firstWords(), picked.mode);
+		elapsed = 0;
 		shift = 0;
 		outcome = null;
 		phase = 'ready';
+		// Already there when a run is started over: a new field takes the keyboard by itself.
+		field?.focus();
 	}
 
-	function finish() {
+	/** Picks a way of playing. A run that is going is dropped, and nothing of it is saved. */
+	function pick(id: TypingMode) {
+		if (picked.mode === id) return;
+		clearInterval(ticker);
+		clearTimeout(settling);
+		picked.mode = id;
+		outcome = null;
+		phase = 'idle';
+	}
+
+	/** The run is over, `ms` after its first letter. */
+	function finish(ms: number) {
 		if (phase !== 'running') return;
 		clearInterval(ticker);
-		left = 0;
-		endedAt = performance.now();
-		const came = result(run);
-		const before = bestFor(store.db.scores, 'typing', store.me?.id)?.value ?? null;
-		outcome = { ...came, before, saved: store.addScore('typing', came.wpm) !== null };
-		runs.push(came.wpm);
+		elapsed = ms;
+		const id = picked.mode;
+		const came = scored(run, ms);
+		const before = bestFor(store.db.scores, 'typing', store.me?.id, id)?.value ?? null;
+		outcome = {
+			...came,
+			before,
+			ms,
+			missed: missed(run),
+			slip: id === 'flawless' ? slip(run) : null,
+			saved: store.addScore('typing', came.wpm, id) !== null
+		};
+		runs.push({ mode: id, value: came.wpm });
 		phase = 'done';
-		// Once the keyboard has settled it goes to "Play again", unless it has been put somewhere since.
+		quieten();
+	}
+
+	/** Whether the keyboard is nowhere in particular, as it is once the field has gone. */
+	const loose = () => !document.activeElement || document.activeElement === document.body;
+
+	/** Waits for the keyboard to settle, and then gives it to "Play again", unless it has been put somewhere since. */
+	function quieten() {
+		clearTimeout(settling);
 		settling = setTimeout(() => {
-			const held = document.activeElement;
-			if (!held || held === document.body) again?.focus();
+			settling = undefined;
+			if (loose()) again?.focus();
 		}, SETTLE);
 	}
 
 	function tick() {
-		left = Math.max(0, LIMIT - (performance.now() - startedAt));
-		if (!left) finish();
+		elapsed = Math.min(limit, performance.now() - startedAt);
+		if (elapsed >= limit) finish(limit);
 	}
 
 	/** What the field holds has changed to `value`. */
@@ -134,19 +230,17 @@
 			startedAt = now;
 			phase = 'running';
 			ticker = setInterval(tick, 100);
-		} else if (now - startedAt >= LIMIT) {
+		} else if (now - startedAt >= limit) {
 			// A key after time is up: the clock's own tick comes late in a tab that has been asleep.
-			finish();
+			finish(limit);
 			return;
 		}
 		let next = take(run, value);
-		if (next.words.length - next.entered.length < AHEAD) {
-			next = {
-				...next,
-				words: [...next.words, ...makeWords(BATCH, Math.random, next.words.at(-1))]
-			};
+		if (next.mode !== 'passage' && next.words.length - next.entered.length < AHEAD) {
+			next = { ...next, words: [...next.words, ...moreWords(next.words.at(-1))] };
 		}
 		run = next;
+		if (over(next)) finish(now - startedAt);
 	}
 
 	/** Enter does what a space does, for a keyboard whose space is not where the thumb expects. */
@@ -155,17 +249,25 @@
 		typed(run.rest + ' ');
 	}
 
-	/** Keys still coming just after the clock has stopped go nowhere. */
+	/**
+	 * Keys still coming just after a run go nowhere, and put off the settling.
+	 * Heard on the way down, before the site's own shortcuts hear them.
+	 */
 	function settle(event: KeyboardEvent) {
-		if (phase !== 'done' || performance.now() - endedAt >= SETTLE) return;
-		if (event.key === ' ' || event.key === 'Enter') event.preventDefault();
+		if (phase !== 'done' || settling === undefined || !loose()) return;
+		if (event.ctrlKey || event.metaKey || event.altKey) return;
+		if (event.key.length > 1 && event.key !== 'Enter') return;
+		event.preventDefault();
+		quieten();
 	}
 
-	/** Puts the keyboard where it is needed next. */
-	const focus = (node: HTMLElement) => node.focus();
+	/** Puts the keyboard where it is needed next, unless it is going along the modes. */
+	const focus = (node: HTMLElement) => {
+		if (!modes?.contains(document.activeElement)) node.focus();
+	};
 </script>
 
-<svelte:window onkeydown={settle} onresize={follow} />
+<svelte:window onkeydowncapture={settle} onresize={follow} />
 
 <RoomShell {room} title={game.name}>
 	{#snippet bones()}
@@ -175,6 +277,15 @@
 					<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
 					<h2><i class="bone" style:--bone-w="7em"></i></h2>
 					<span class="clock mono"><i class="bone" style:--bone-w="6em"></i></span>
+				</div>
+				<div class="modes">
+					{#each TYPING_MODES as id (id)}
+						<i
+							class="bone"
+							data-shape="block"
+							style:--bone-w="{MODES[id].name.length * 0.6 + 1.6}em"
+						></i>
+					{/each}
 				</div>
 				<div class="pad card" data-waiting></div>
 				<ol class="runs">
@@ -197,37 +308,71 @@
 		<section>
 			<div class="top">
 				<h2 class="display">{game.name}</h2>
-				<span class="clock mono">
-					{phase === 'running'
-						? `${Math.ceil(left / 1000)} s left`
-						: phase === 'done'
-							? 'Time’s up'
-							: `${SECONDS} seconds`}
-				</span>
+				<span class="clock mono">{clock}</span>
+			</div>
+
+			<div class="modes" role="group" aria-label="What to type" bind:this={modes}>
+				{#each TYPING_MODES as id (id)}
+					<button
+						class="btn"
+						data-size="small"
+						type="button"
+						aria-pressed={picked.mode === id}
+						onclick={() => pick(id)}
+					>
+						{MODES[id].name}
+					</button>
+				{/each}
 			</div>
 
 			<div class="pad card" data-phase={phase}>
 				{#if phase === 'idle'}
 					<div class="say">
-						<strong>Type the words</strong>
-						<span>
-							You have {SECONDS} seconds, and the clock starts with your first letter. Put a space after
-							each word.
-						</span>
+						<strong>{mode.name}</strong>
+						<span>{mode.how}</span>
+						<span class="small">The clock starts with your first letter.</span>
 						<button class="btn" data-kind="primary" type="button" onclick={ready} {@attach focus}>
 							Start
 						</button>
 					</div>
 				{:else if phase === 'done' && outcome}
 					<div class="say" role="status">
-						<strong>{game.show(outcome.wpm)}</strong>
-						<span>{verdictFor(outcome.wpm)}</span>
-						<span class="small">
-							{Math.floor(outcome.accuracy)}% of your letters were right. {count(
-								outcome.right,
-								'word'
-							)} right, {outcome.wrong.toLocaleString()} wrong.
-						</span>
+						<strong>{mode.show(outcome.wpm)}</strong>
+						{#if picked.mode === 'flawless'}
+							<span>
+								{#if outcome.slip}
+									You typed “{outcome.slip.typed}” where it says “{outcome.slip.word}”.
+								{:else}
+									A whole minute without a mistake.
+								{/if}
+							</span>
+						{:else}
+							<span>{verdictFor(outcome.wpm)}</span>
+							<span class="small">
+								{Math.floor(outcome.accuracy)}% of your letters were right.
+								{#if picked.mode === 'passage'}
+									{count(run.words.length, 'word')} in {(outcome.ms / 1000).toFixed(1)} seconds.
+								{:else}
+									{count(outcome.right, 'word')} right, {outcome.wrong.toLocaleString()} wrong.
+								{/if}
+							</span>
+						{/if}
+						{#if outcome.missed.length && picked.mode !== 'flawless'}
+							<span class="small">
+								Missed: {outcome.missed
+									.slice(0, NAMED)
+									.map((m) => `“${m.word}”`)
+									.join(' ')}{outcome.missed.length > NAMED
+									? ` and ${(outcome.missed.length - NAMED).toLocaleString()} more`
+									: ''}
+							</span>
+						{/if}
+						{#if picked.mode === 'passage' && passage}
+							<span class="small">
+								From <cite>{passage.book.title}</cite> by {passage.book.author}, {passage.book
+									.year}.
+							</span>
+						{/if}
 						{#if !outcome.saved}
 							<span>
 								{Math.round(outcome.wpm) < 1
@@ -235,11 +380,11 @@
 									: 'Nothing saved: that is faster than the board will believe.'}
 							</span>
 						{:else if outcome.before === null}
-							<span class="small">Your first score on the board.</span>
+							<span class="small">Your first score on this board.</span>
 						{:else if Math.round(outcome.wpm) > Math.round(outcome.before)}
-							<span class="small">A new best, up from {game.show(outcome.before)}.</span>
+							<span class="small">A new best, up from {mode.show(outcome.before)}.</span>
 						{:else}
-							<span class="small">Your best is {game.show(outcome.before)}.</span>
+							<span class="small">Your best is {mode.show(outcome.before)}.</span>
 						{/if}
 						<button class="btn" data-kind="primary" type="button" onclick={ready} bind:this={again}>
 							Play again
@@ -248,12 +393,7 @@
 				{:else}
 					<div class="typing">
 						<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (a press on the words puts the keyboard in the field, where a key already is) -->
-						<div
-							class="view"
-							style:--lines={LINES}
-							bind:this={view}
-							onclick={() => document.getElementById('typed')?.focus()}
-						>
+						<div class="view" style:--lines={LINES} bind:this={view} onclick={() => field?.focus()}>
 							<div class="words" style:translate="0 {-shift}px" bind:this={list}>
 								{#each run.words as word, i (i)}
 									{#if i === at}
@@ -282,7 +422,7 @@
 								{/each}
 							</div>
 						</div>
-						<form onsubmit={enter}>
+						<form class="entry" onsubmit={enter}>
 							<label class="sr-only" for="typed">Type the words, with a space after each</label>
 							<input
 								id="typed"
@@ -294,39 +434,49 @@
 								spellcheck="false"
 								enterkeyhint="next"
 								maxlength="24"
-								placeholder={phase === 'ready' ? 'Start typing' : ''}
+								placeholder={phase === 'ready' ? 'Type here' : ''}
 								bind:value={() => run.rest, typed}
 								onpaste={(event) => event.preventDefault()}
 								ondrop={(event) => event.preventDefault()}
+								bind:this={field}
 								{@attach focus}
 							/>
+							<button class="btn" type="button" onclick={ready}>Start over</button>
 						</form>
 					</div>
 					<div class="time" aria-hidden="true">
-						<i style:scale="{left / LIMIT} 1"></i>
+						<i style:scale="{left} 1"></i>
 					</div>
 				{/if}
 			</div>
 
 			<ol class="runs" aria-label="Your last runs">
 				{#each { length: SHOWN }, i (i)}
-					{const wpm = $derived(recent[i])}
-					<li class="mono" data-done={wpm !== undefined || undefined}>
-						{wpm === undefined ? '·' : game.show(wpm)}
+					{const last = $derived(recent[i])}
+					<li class="mono" data-done={last !== undefined || undefined}>
+						{last === undefined ? '·' : mode.show(last.value)}
 					</li>
 				{/each}
 			</ol>
 
 			<p class="small muted">
-				A space enters a word, and a word entered wrong counts for nothing: there is no going back
-				to it. Your score is words a minute, counting five characters as a word, so higher is
-				better. Every run that scores is saved, and the board keeps your best, so go again as often
-				as you like.
+				{mode.rule} Higher is better. Every run that scores is saved, so go again as often as you like.
+			</p>
+			<p class="small muted">
+				Each way of playing has a board of its own. On the Arcade’s front page and in its standings
+				Typing speed is one game, and your best from any of them counts.
+				{#if picked.mode === 'sentences' || picked.mode === 'flawless'}
+					The sentences are from {#each BOOKS as book, i (book.title)}{i === 0
+							? ''
+							: i === BOOKS.length - 1
+								? ' and '
+								: ', '}<cite>{book.title}</cite>{/each}.
+				{/if}
 			</p>
 		</section>
 
 		<aside>
-			<GameSide game="typing" />
+			<GameSide game="typing" mode={picked.mode} />
 		</aside>
 	</div>
 </RoomShell>
@@ -359,6 +509,12 @@
 	.clock {
 		color: var(--text-tertiary);
 		font-variant-numeric: tabular-nums;
+	}
+
+	.modes {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
 	}
 
 	.pad {
@@ -471,6 +627,12 @@
 		background: var(--text-primary);
 	}
 
+	.entry {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: 8px;
+	}
+
 	.typing .field {
 		font-size: 1.3rem;
 		letter-spacing: 0.04em;
@@ -522,6 +684,12 @@
 			gap: 16px;
 		}
 
+		/* All four on one line, so that the words are no further down the screen than they need be. */
+		.modes .btn {
+			flex: 1 1 auto;
+			padding-inline: 6px;
+		}
+
 		.pad {
 			padding: 16px;
 		}
@@ -534,6 +702,13 @@
 
 		.view {
 			--line: 2.3rem;
+		}
+	}
+
+	/* Too narrow for that: two lines of two. */
+	@media (max-width: 350px) {
+		.modes .btn {
+			flex-basis: 40%;
 		}
 	}
 </style>

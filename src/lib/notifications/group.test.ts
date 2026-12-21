@@ -389,6 +389,19 @@ describe('the Lab, icebreakers, arcade and chat', () => {
 		expect(beaten[1].subject).toBe('95.0%, against your 90.0%');
 	});
 
+	it('says which way of playing Typing speed beat my best', () => {
+		const db = empty();
+		db.scores.push(
+			{ id: 's1', game: 'typing', mode: 'words', value: 70, by: YOU, at: NOW - 5 * H },
+			{ id: 's2', game: 'typing', mode: 'sentences', value: 82, by: ADA, at: NOW - 2 * H },
+			{ id: 's3', game: 'typing', mode: 'flawless', value: 40, by: BO, at: NOW - H }
+		);
+		const beaten = notes(db).filter((n) => n.kind === 'beat');
+		expect(beaten.map((n) => [n.verb, n.subject])).toEqual([
+			['beat your best at Typing speed', '82 wpm in Sentences, against your 70 wpm']
+		]);
+	});
+
 	describe('nested replies and mentions', () => {
 		const forum = () => {
 			const db = empty();
