@@ -33,11 +33,11 @@
  * Pure, so it can be tested without a browser.
  */
 
-import { bestFor, GAMES } from '#lib/arcade/board.ts';
+import { bestFor, GAMES, showScore } from '#lib/arcade/board.ts';
 import { MODES } from '#lib/arcade/modes.ts';
 import { standing } from '#lib/data/polls.ts';
 import { dayOf, promptById, rotation } from '#lib/data/prompts.ts';
-import type { Answer, Author, Db, GameId, Poll } from '#lib/data/types.ts';
+import type { Answer, Author, Db, GameId, Poll, Score, TypingMode } from '#lib/data/types.ts';
 import { anchorOf } from '#lib/forum/tree.ts';
 import { channelName } from '#lib/talk/channels.ts';
 import { answerHref, answerReplyHref, lineHref } from '#lib/talk/spots.ts';
@@ -397,22 +397,29 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 	}
 
 	// ── The arcade ──
+	const held = new Map<string, Score | null>();
+	/** My best at a game, or at one way of playing it, worked out once. */
+	const bests = (game: GameId, mode?: TypingMode) => {
+		const key = `${game} ${mode ?? ''}`;
+		if (!held.has(key)) held.set(key, bestFor(db.scores, game, me, mode));
+		return held.get(key) ?? null;
+	};
 	for (const game of Object.keys(GAMES) as GameId[]) {
-		const best = bestFor(db.scores, game, me);
-		if (!best) continue;
-		const { better, name, path, show } = GAMES[game];
+		const { better, name, path } = GAMES[game];
 		for (const score of db.scores) {
-			if (score.game !== game || score.by.id === me || score.at <= best.at) continue;
+			if (score.game !== game || score.by.id === me) continue;
+			// Each way of playing has a board of its own, so a score is held against mine at the same one.
+			const best = bests(game, score.mode);
+			if (!best || score.at <= best.at) continue;
 			if (better === 'higher' ? score.value <= best.value : score.value >= best.value) continue;
-			// Which way it was played, for a game with more than one: its board is where the score is.
 			const how = score.mode ? ` in ${MODES[score.mode].name}` : '';
 			add({
-				key: `beat ${game}`,
+				key: score.mode ? `beat ${game} ${score.mode}` : `beat ${game}`,
 				kind: 'beat',
 				at: score.at,
 				by: score.by,
 				verb: `beat your best at ${name}`,
-				subject: `${show(score.value)}${how}, against your ${show(best.value)}`,
+				subject: `${showScore(game, score.value, score.mode)}${how}, against your ${showScore(game, best.value, score.mode)}`,
 				href: path,
 				room: 'arcade',
 				personal: true

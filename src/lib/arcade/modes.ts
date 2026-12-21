@@ -8,9 +8,9 @@ import type { TypingMode } from '#lib/data/types.ts';
  *
  * Every mode's score is words a minute at heart, five characters to a word.
  * No mistakes counts the words typed before the first wrong letter, in a
- * minute at most, so its number is never more than the same typing would
- * score in Sentences. That is what lets the Arcade's front page and its
- * standings take a player's best from any of them (board.ts).
+ * minute at most. Each mode has a board of its own, and Sentences is the one
+ * that counts on the Arcade's front page and in its standings (`ranked` in
+ * board.ts).
  */
 export type Mode = {
 	name: string;

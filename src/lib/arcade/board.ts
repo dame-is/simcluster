@@ -25,6 +25,8 @@ export type Game = {
 	about: string;
 	better: 'higher' | 'lower';
 	show: (value: number) => string;
+	/** For a game with modes, the one that counts on the Arcade's front page and in its standings. */
+	ranked?: TypingMode;
 	art: Art;
 };
 
@@ -89,6 +91,7 @@ export const GAMES: Record<GameId, Game> = {
 			'Sentences against the clock, common words, a passage to finish, or a run that ends at your first mistake.',
 		better: 'higher',
 		show: (value) => `${Math.round(value)} wpm`,
+		ranked: 'sentences',
 		art: {
 			lines: ['M10 34h100v52H10Z', 'M42 70h36'],
 			dots: [
@@ -119,9 +122,10 @@ const beats = (game: GameId, a: number, b: number) =>
  * Each player's best at a game, best first; ties go to whoever got there
  * first. Only scores made at `since` or later count, so a board can be for
  * the last week as well as for all time. With a `mode`, only scores made
- * that way of playing count. Without one a player's best is from any of
- * them, which is how the Arcade's front page and the standings count Typing
- * speed: as one game.
+ * that way of playing count. Without one it is the game's `ranked` mode, if
+ * it has modes, which is how the Arcade's front page and the standings count
+ * Typing speed: by Sentences alone, since some ways of playing are quicker
+ * than others.
  */
 export function leaderboard(
 	scores: readonly Score[],
@@ -130,9 +134,10 @@ export function leaderboard(
 	since = 0,
 	mode?: TypingMode
 ): Score[] {
+	const way = mode ?? GAMES[game].ranked;
 	const best = new Map<string, Score>();
 	for (const score of scores) {
-		if (score.game !== game || score.at < since || (mode && score.mode !== mode)) continue;
+		if (score.game !== game || score.at < since || (way && score.mode !== way)) continue;
 		const held = best.get(score.by.id);
 		if (!held || beats(game, score.value, held.value)) best.set(score.by.id, score);
 	}
@@ -143,7 +148,7 @@ export function leaderboard(
 		.slice(0, limit);
 }
 
-/** One player's best at a game, or at one mode of it, or null if they have not played. */
+/** One player's best at a game, or at one mode of it, counted as a board counts it, or null if they have none. */
 export function bestFor(
 	scores: readonly Score[],
 	game: GameId,

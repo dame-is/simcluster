@@ -142,16 +142,18 @@ describe('a game with modes', () => {
 		expect(board('passage')).toEqual([]);
 	});
 
-	it('takes a best from one mode, or from any of them', () => {
+	it('takes a best from the mode asked for, or else from the one that is ranked', () => {
 		expect(bestFor(scores, 'typing', 'a', 'sentences')?.id).toBe('2');
 		expect(bestFor(scores, 'typing', 'a', 'passage')).toBeNull();
-		expect(bestFor(scores, 'typing', 'a')?.id).toBe('1');
+		expect(bestFor(scores, 'typing', 'a')?.id).toBe('2');
+		expect(bestFor([scores[0]], 'typing', 'a')).toBeNull();
 	});
 
-	it('is one game in the standings, by the best from any mode', () => {
-		expect(standings(scores).map((row) => [row.by.id, row.medals, row.played])).toEqual([
-			['a', [1, 0, 0], 1],
-			['b', [0, 1, 0], 1]
+	it('is one game in the standings, by Sentences alone', () => {
+		const table = standings([...scores, played('5', 'c', 200, 'words')]);
+		expect(table.map((row) => [row.by.id, row.medals, row.played])).toEqual([
+			['b', [1, 0, 0], 1],
+			['a', [0, 1, 0], 1]
 		]);
 	});
 
