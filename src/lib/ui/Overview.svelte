@@ -27,6 +27,8 @@
 	import { find, type Entry } from './overview.ts';
 	import Roll from './Roll.svelte';
 	import { display } from './screen.svelte.ts';
+	import { lookOf, type Stop } from './trail.ts';
+	import { trail } from './trail.svelte.ts';
 
 	/**
 	 * The overview: the sheet the site's mark opens. It is two things in one
@@ -46,6 +48,11 @@
 	 * pointer, is pointed out on it. Taking a person goes to where they are:
 	 * the room they are in, or Home, where they are picked, when they are
 	 * between rooms (src/lib/floor/seek.svelte.ts).
+	 *
+	 * With nothing typed, the list starts with the places this tab has been,
+	 * newest first, each at whatever was open there (src/lib/ui/trail.ts).
+	 * The first is where going back goes, and it is lit when the sheet
+	 * opens, so Ctrl+K and then Enter go back as Ctrl+J does.
 	 */
 
 	type Href = Up['href'] | typeof ABOUT.path | (typeof PAGES)[number]['path'];
@@ -71,6 +78,10 @@
 		person?: Person;
 		/** A look that is the one being worn. */
 		on?: boolean;
+		/** A place this tab has been, gone back to at whatever was open there. */
+		jump?: Stop;
+		/** Whether it is where going back goes. */
+		first?: boolean;
 		glyph?: 'post' | 'door' | 'shade' | 'palette' | 'map';
 	};
 
@@ -165,6 +176,24 @@
 		return list;
 	});
 
+	/** The places this tab has been, newest first, as kinds of place the list knows how to draw. */
+	const recent = $derived(
+		trail.recent(4).map((stop, i): Item => {
+			const at = placeFor(stop.at);
+			const look = lookOf(stop.at);
+			return {
+				id: `back:${stop.at}`,
+				kind: at.sub ? 'sub' : at.room ? 'room' : at.up ? 'page' : 'home',
+				label: look.name,
+				words: stop.title,
+				color: look.color,
+				doing: stop.title,
+				jump: stop,
+				first: i === 0
+			};
+		})
+	);
+
 	/** Everyone who is around but you, each a way to where they are. */
 	const around = $derived(
 		people
@@ -257,17 +286,23 @@
 	});
 
 	const searching = $derived(query.trim() !== '');
+	/*
+	 * The places this tab has been are left out once something is typed: a
+	 * room's name finds the room, as it always has, and not whatever was
+	 * open in it last.
+	 */
 	const found = $derived(
 		searching
 			? {
+					recent: [] as Item[],
 					places: find(places, query),
 					people: find(around, query),
 					things: find(things, query)
 				}
-			: { places, people: around.slice(0, SOME), things: [] }
+			: { recent, places, people: around.slice(0, SOME), things: [] }
 	);
 	/** Everything in the list, in the order it is shown. */
-	const options = $derived([...found.places, ...found.people, ...found.things]);
+	const options = $derived([...found.recent, ...found.places, ...found.people, ...found.things]);
 	const placeOf = $derived(new Map(options.map((item, i) => [item.id, i])));
 	const lit = $derived(Math.min(active, Math.max(0, options.length - 1)));
 	/** The person the keys or the pointer have lit in the list, to point out on the minimap. */
@@ -369,7 +404,7 @@
 						stroke-linecap="round"
 						stroke-linejoin="round"
 					/>
-				{:else if item.id === '/notifications'}
+				{:else if (item.jump?.at ?? item.id) === '/notifications'}
 					<path
 						d="M4 11.5V7a4 4 0 0 1 8 0v4.5l1 1.2H3zM6.5 14a1.6 1.6 0 0 0 3 0"
 						fill="none"
@@ -377,7 +412,7 @@
 						stroke-width="1.5"
 						stroke-linejoin="round"
 					/>
-				{:else if item.id === '/settings'}
+				{:else if (item.jump?.at ?? item.id) === '/settings'}
 					<!-- Two sliders, so that the circled i stays About's alone. -->
 					<path
 						d="M2.5 4.5h6m4 0h1M2.5 11.5h1m4 0h6"
@@ -441,7 +476,13 @@
 {/snippet}
 
 {#snippet note(item: Item)}
-	{#if item.here}
+	{#if item.jump}
+		{#if item.first}
+			<span class="note jump-keys mono" aria-hidden="true">
+				<kbd>{mac ? '⌘' : 'Ctrl'}</kbd><kbd>J</kbd>
+			</span>
+		{/if}
+	{:else if item.here}
 		<span class="pill">here</span>
 	{:else if item.shut}
 		<span class="note" title="Members only"><Lock size={12} /></span>
@@ -462,7 +503,29 @@
 
 {#snippet row(item: Item)}
 	{const i = $derived(placeOf.get(item.id) ?? -1)}
-	{#if item.href}
+	{#if item.jump}
+		{const stop = $derived(item.jump)}
+		<a
+			id="{uid}-o{i}"
+			class="opt"
+			role="option"
+			aria-selected={i === lit}
+			aria-keyshortcuts={item.first ? (mac ? 'Meta+J' : 'Control+J') : undefined}
+			tabindex="-1"
+			href={stop.href}
+			onclick={(event) => {
+				trail.press(event, stop);
+				went(item);
+			}}
+			onpointermove={() => (active = i)}
+		>
+			{@render glyph(item)}
+			<span class="opt-name">
+				{item.label}{#if stop.title}<span class="opt-title">{stop.title}</span>{/if}
+			</span>
+			{@render note(item)}
+		</a>
+	{:else if item.href}
 		<a
 			id="{uid}-o{i}"
 			class="opt"
@@ -577,12 +640,23 @@
 		{/if}
 
 		<div id="{uid}-list" class="list" role="listbox" aria-label="Places, people and things to do">
+			<!-- The places this tab has been, over everywhere there is to go: one column. -->
 			{#if found.places.length}
-				<div class="group go" role="group" aria-labelledby="{uid}-go">
-					<h3 id="{uid}-go">Go to</h3>
-					{#each found.places as item (item.id)}
-						{@render row(item)}
-					{/each}
+				<div class="go">
+					{#if found.recent.length}
+						<div class="group" role="group" aria-labelledby="{uid}-back">
+							<h3 id="{uid}-back">Back to</h3>
+							{#each found.recent as item (item.id)}
+								{@render row(item)}
+							{/each}
+						</div>
+					{/if}
+					<div class="group" role="group" aria-labelledby="{uid}-go">
+						<h3 id="{uid}-go">Go to</h3>
+						{#each found.places as item (item.id)}
+							{@render row(item)}
+						{/each}
+					</div>
 				</div>
 			{/if}
 			{#if !searching || found.people.length}
@@ -871,8 +945,12 @@
 	}
 
 	.go {
+		display: grid;
 		grid-column: 1;
 		grid-row: 2 / span 4;
+		align-content: start;
+		gap: 14px;
+		min-width: 0;
 	}
 
 	.where,
@@ -892,7 +970,8 @@
 		margin: 0 0 6px;
 	}
 
-	.body[data-searching] .group {
+	.body[data-searching] .group,
+	.body[data-searching] .go {
 		grid-column: 1;
 		grid-row: auto;
 	}
@@ -958,6 +1037,17 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+
+	/* What was open in a place this tab has been: a thread's title, say. */
+	.opt-title {
+		margin-left: 10px;
+		font-weight: 500;
+		color: var(--text-secondary);
+	}
+
+	.jump-keys {
+		gap: 3px;
 	}
 
 	.mark {
@@ -1218,7 +1308,8 @@
 			min-height: 44px;
 		}
 
-		.keys {
+		.keys,
+		.jump-keys {
 			display: none;
 		}
 	}
