@@ -56,7 +56,8 @@ export const COLLECTIONS = {
 	note: `${NS}.note`,
 	poll: `${NS}.poll`,
 	ballot: `${NS}.ballot`,
-	question: `${NS}.question`
+	question: `${NS}.question`,
+	poem: `${NS}.poem`
 } as const;
 
 /** The group's rooms space. */
@@ -208,7 +209,7 @@ export const BSKY_METHODS = {
  *   member list, invites waiting for them, and turning one down.
  * - The rooms: read this group's rooms space, and write their own lines,
  *   threads, votes, scores, answers, whiteboard strokes and notes, polls,
- *   ballots, icebreaker questions and presence in it. The collections are
+ *   ballots, icebreaker questions, poems and presence in it. The collections are
  *   listed rather than left to the space type, so their server need not
  *   look the site's lexicons up to know what it is granting.
  * - The Rainshare room: read this group's Rainshare board, and write their
@@ -310,6 +311,22 @@ export const DECLARATION = 'to.aturi.client.declaration';
 export const DECLARE_SCOPES: string[] = [`repo:${DECLARATION}?action=create&action=update`];
 
 /**
+ * Anisota's poems (https://anisota.net), which Post Poetry's poems have the
+ * shape of: a public record in a person's own repo that Anisota shows on
+ * their profile and in its poetry feed. "Put it on Anisota too" writes a
+ * copy of a poem there (src/lib/poetry/anisota.ts).
+ */
+export const ANISOTA_POEM = 'net.anisota.lab.poetry';
+
+/**
+ * Making and replacing those copies. Never part of signing in. Post Poetry
+ * asks for it the first time someone puts a poem on Anisota, sending them
+ * to their server once more, with whatever else this sign-in already has.
+ * No deletes: taking a copy down again is done on Anisota.
+ */
+export const ANISOTA_SCOPES: string[] = [`repo:${ANISOTA_POEM}?action=create&action=update`];
+
+/**
  * Opting out of Crossings, the game on the Map (src/lib/crossings,
  * docs/crossings.md): a public record in a person's own repo that the
  * consumer watches for. Making one opts them out; deleting every one opts
@@ -396,6 +413,7 @@ export const ALL_SCOPE = [
 	...FOLLOW_SCOPES,
 	...POST_SCOPES,
 	...DECLARE_SCOPES,
+	...ANISOTA_SCOPES,
 	...ANNOUNCE_SCOPES,
 	...NOTIFY_SCOPES,
 	...OPTOUT_SCOPES,

@@ -10,7 +10,7 @@ type $nsid = typeof $nsid;
 
 export { $nsid };
 
-/** Which room someone is in, and what they say they are up to. Rewritten while they have the site open; read as gone once updatedAt is a few minutes old. */
+/** Which room someone is in, and what they say they are up to. Rewritten while they have the site open; read as gone once updatedAt is a few minutes old. A place of whiteboard is from before the whiteboard went inside Create, and is read as create. */
 type Main = {
 	$type: 'net.simcluster.presence';
 	place:
@@ -26,6 +26,7 @@ type Main = {
 		| 'icebreakers'
 		| 'directory'
 		| 'whiteboard'
+		| 'create'
 		| 'rainshare'
 		| 'forge'
 		| 'landmarks'
@@ -40,7 +41,7 @@ type Main = {
 
 export type { Main };
 
-/** Which room someone is in, and what they say they are up to. Rewritten while they have the site open; read as gone once updatedAt is a few minutes old. */
+/** Which room someone is in, and what they say they are up to. Rewritten while they have the site open; read as gone once updatedAt is a few minutes old. A place of whiteboard is from before the whiteboard went inside Create, and is read as create. */
 const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 	'literal:self',
 	$nsid,
@@ -60,6 +61,7 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 				'icebreakers',
 				'directory',
 				'whiteboard',
+				'create',
 				'rainshare',
 				'forge',
 				'landmarks'

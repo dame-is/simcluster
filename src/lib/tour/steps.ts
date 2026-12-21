@@ -19,7 +19,14 @@
  */
 
 import type { Db } from '#lib/data/types.ts';
-import { roomById, ROOMS, type Room, type RoomId } from '#lib/rooms.ts';
+import {
+	roomById,
+	ROOMS,
+	type Room,
+	type RoomId,
+	type Subroom,
+	type SubroomId
+} from '#lib/rooms.ts';
 
 /**
  * The rooms in the order the tour goes through them: the ones for talking
@@ -33,7 +40,7 @@ export const TOUR_ROOMS: readonly RoomId[] = [
 	'forum',
 	'polls',
 	'arcade',
-	'whiteboard',
+	'create',
 	'lab',
 	'rainshare',
 	'forge',
@@ -44,10 +51,11 @@ export const TOUR_ROOMS: readonly RoomId[] = [
 	'landmarks'
 ];
 
-export type TaskId = 'chat' | 'icebreaker' | 'vote' | 'score' | 'whiteboard' | 'status' | 'suggest';
+export type TaskId =
+	'chat' | 'icebreaker' | 'vote' | 'score' | 'whiteboard' | 'poem' | 'status' | 'suggest';
 
-/** Where a thing is done: a room, or Settings. */
-export type TaskPath = Room['path'] | '/settings';
+/** Where a thing is done: a room, a room inside one, or Settings. */
+export type TaskPath = Room['path'] | Subroom['path'] | '/settings';
 
 /** Something to try on the way round. */
 export type Task = {
@@ -60,6 +68,8 @@ export type Task = {
 	how: string;
 	/** The room it is done in, or null for one done anywhere (a status). */
 	room: RoomId | null;
+	/** The room inside that room it is done in, if it is done in one. */
+	sub?: SubroomId;
 	/** Where to go to do it. */
 	path: TaskPath;
 	/** What to put after the address, to open what it is done with: `?suggest` opens the form for a suggestion. */
@@ -103,9 +113,19 @@ export const TASKS: readonly Task[] = [
 		id: 'whiteboard',
 		name: 'Leave a mark on the whiteboard',
 		did: 'Left a mark on the whiteboard',
-		how: 'Draw a line, or put a sticky note up.',
-		room: 'whiteboard',
-		path: '/whiteboard'
+		how: 'Draw a line, or put a sticky note up. The whiteboard is in Create.',
+		room: 'create',
+		sub: 'whiteboard',
+		path: '/create/whiteboard'
+	},
+	{
+		id: 'poem',
+		name: 'Make a poem out of a post',
+		did: 'Hung a poem on the wall',
+		how: 'In Post Poetry, in Create. The day’s post is cut into word tiles: move them into a few lines and hang it.',
+		room: 'create',
+		sub: 'poetry',
+		path: '/create/poetry'
 	},
 	{
 		id: 'status',
@@ -144,6 +164,7 @@ export function doneIn(db: Db, me: string): TaskId[] {
 	if (db.drawings.some((d) => d.by.id === me) || db.notes.some((n) => n.by.id === me)) {
 		out.push('whiteboard');
 	}
+	if (db.poems.some((p) => p.by.id === me)) out.push('poem');
 	return out;
 }
 
@@ -159,8 +180,16 @@ export type Progress = {
 	finished: boolean;
 };
 
+/**
+ * Where someone has got to, from the rooms they have gone into and the
+ * things they have done, by id. A room counts as gone into under any id it
+ * has been kept under (`formerly`, src/lib/rooms.ts).
+ */
 export function progressOf(seen: ReadonlySet<string>, done: ReadonlySet<string>): Progress {
-	const rooms = TOUR_ROOMS.map((id) => ({ room: roomById(id)!, seen: seen.has(id) }));
+	const rooms = TOUR_ROOMS.map((id) => {
+		const room = roomById(id)!;
+		return { room, seen: seen.has(id) || !!room.formerly?.some((old) => seen.has(old)) };
+	});
 	const tasks = TASKS.map((task) => ({ task, done: done.has(task.id) }));
 	const seenCount = rooms.filter((r) => r.seen).length;
 	const doneCount = tasks.filter((t) => t.done).length;
@@ -175,16 +204,23 @@ export function progressOf(seen: ReadonlySet<string>, done: ReadonlySet<string>)
 
 /**
  * What the tour suggests next. In a room with something on the list still
- * to do there, that (`here`). Otherwise the next room not yet gone into, in
+ * to do there, that (`here`): in a room inside a room, only what is done in
+ * that one. Otherwise the next room not yet gone into, in
  * the tour's order (`room`), and once every room has been, the first thing
  * still to do (`task`). Null once it is all done.
  */
 export type Next =
 	{ kind: 'here'; task: Task } | { kind: 'room'; room: Room } | { kind: 'task'; task: Task };
 
-export function nextOf(progress: Progress, here: RoomId | null): Next | null {
+export function nextOf(
+	progress: Progress,
+	here: RoomId | null,
+	inside: SubroomId | null = null
+): Next | null {
 	if (here) {
-		const there = progress.tasks.find((t) => !t.done && t.task.room === here);
+		const there = progress.tasks.find(
+			(t) => !t.done && t.task.room === here && (!inside || !t.task.sub || t.task.sub === inside)
+		);
 		if (there) return { kind: 'here', task: there.task };
 	}
 	const room = progress.rooms.find((r) => !r.seen);

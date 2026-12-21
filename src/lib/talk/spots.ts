@@ -2,7 +2,7 @@
  * Links to somewhere on this site, written in the chat or the forum: a
  * room, a thread, a reply in one, a line in the chat, a poll, an
  * icebreaker question or an answer to one, a game, an account in the
- * Directory. A link like that is a spot, and RichText shows
+ * Directory, a poem in Post Poetry. A link like that is a spot, and RichText shows
  * it as one (./SpotLink.svelte): in the colour of the room it goes to, and
  * named by what is there (the thread's title, who said the line) rather
  * than by its address.
@@ -27,7 +27,14 @@ import { CHAT_LINES, type Db, type GameId } from '#lib/data/types.ts';
 import { anchorOf } from '#lib/forum/tree.ts';
 import { snippet } from '#lib/notifications/notes.ts';
 import { ABOUT, HOME_NAME, PAGES, UNLISTED } from '#lib/place.ts';
-import { roomById, subColor, subroomForPath, type Room, type Subroom } from '#lib/rooms.ts';
+import {
+	movedPath,
+	roomById,
+	subColor,
+	subroomForPath,
+	type Room,
+	type Subroom
+} from '#lib/rooms.ts';
 
 /** What a spot names, inside the room it is in. */
 export type What =
@@ -43,12 +50,13 @@ export type What =
 	| { kind: 'game'; game: string }
 	| { kind: 'account'; account: string }
 	| { kind: 'post' }
-	| { kind: 'ask' };
+	| { kind: 'ask' }
+	| { kind: 'poem'; id: string };
 
 export type Spot = {
 	/** The room it is in, or null for Home and the pages that are not rooms. */
 	room: Room | null;
-	/** The room inside that room, if it is in one (a landmark). */
+	/** The room inside that room, if it is in one (a landmark, the whiteboard). */
 	sub?: Subroom;
 	what: What;
 	/** Where it is on the site: the path, the query and the hash, to go to without leaving the tab. */
@@ -79,6 +87,10 @@ export const threadHref = (id: string) => `/forum?thread=${param(id)}`;
 export const replyHref = (thread: string, id: string) => `${threadHref(thread)}#${anchorOf(id)}`;
 /** A poll. */
 export const pollHref = (id: string) => `/polls?poll=${param(id)}`;
+/** A poem on Post Poetry's wall. */
+export const poemHref = (id: string) => `/create/poetry?poem=${param(id)}`;
+/** The id of a poem's card on the wall. */
+export const poemAnchor = (id: string) => `poem-${id.replaceAll(':', '_').replaceAll('/', '~')}`;
 
 /** The id of an icebreaker answer's element, for a link straight to it (`#answer-…`), made as a line's is. */
 export const answerAnchor = (id: string) =>
@@ -128,6 +140,10 @@ export function spotOf(href: string, homes: readonly string[]): Spot | null {
 	}
 	if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
 	if (!homes.includes(url.origin)) return null;
+
+	// A link from before a room moved goes where the room is now.
+	const moved = movedPath(url.pathname);
+	if (moved) return spotOf(`${url.origin}${moved}${url.search}${url.hash}`, homes);
 
 	const path = `${url.pathname}${url.search}${url.hash}`;
 	const parts = url.pathname.split('/').filter(Boolean);
@@ -180,6 +196,11 @@ export function spotOf(href: string, homes: readonly string[]): Spot | null {
 		case 'rainshare':
 			if (query.get('ask')) return at({ kind: 'ask' });
 			break;
+		case 'create': {
+			const poem = query.get('poem');
+			if (sub?.id === 'poetry' && poem) return at({ kind: 'poem', id: poem });
+			break;
+		}
 	}
 	return at({ kind: 'room' });
 }
@@ -189,7 +210,7 @@ export function spotOf(href: string, homes: readonly string[]): Spot | null {
 /** What the rooms know, for naming what a spot points at. */
 export type Known = Pick<
 	Db,
-	'messages' | 'threads' | 'replies' | 'polls' | 'questions' | 'answers'
+	'messages' | 'threads' | 'replies' | 'polls' | 'questions' | 'answers' | 'poems'
 >;
 
 export type Label = {
@@ -275,6 +296,11 @@ export function labelOf(spot: Spot, known: Known, settled = false): Label {
 			return named('A post');
 		case 'ask':
 			return named('An ask');
+		case 'poem': {
+			const poem = known.poems.find((p) => p.id === what.id);
+			if (!poem) return missing('A poem', 'Poem not found');
+			return named(poem.name ? `“${poem.name}” by ${poem.by.name}` : `${poem.by.name}’s poem`);
+		}
 	}
 }
 

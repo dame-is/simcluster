@@ -10,6 +10,7 @@
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { account } from '#lib/atproto/account.svelte.ts';
+import type { PoemDraft } from '#lib/atproto/records.ts';
 import type { SharedRooms, SharedRoomsOptions } from '#lib/atproto/rooms.svelte.ts';
 import { placeNote, type Pt } from '#lib/board/board.ts';
 import { cleanText, safeUrl } from './text.ts';
@@ -42,6 +43,7 @@ const EMPTY: Db = Object.freeze({
 	answerReplies: [],
 	drawings: [],
 	notes: [],
+	poems: [],
 	reactions: []
 }) as Db;
 
@@ -147,8 +149,8 @@ class Store {
 	/* ── Reactions ── */
 
 	/**
-	 * Put an emoji on a chat line, a thread, a reply or an icebreaker answer
-	 * (by its collection and id), or take it off if the member has it on
+	 * Put an emoji on a chat line, a thread, a reply, an icebreaker answer or
+	 * a poem (by its collection and id), or take it off if the member has it on
 	 * already. False when it is not one emoji or the thing is not here.
 	 */
 	react(on: ReactionOn, id: string, raw: string): boolean {
@@ -162,7 +164,9 @@ class Store {
 					? has(db.threads)
 					: on === 'answer'
 						? has(db.answers)
-						: has(db.replies) || has(db.comments) || has(db.answerReplies);
+						: on === 'poem'
+							? has(db.poems)
+							: has(db.replies) || has(db.comments) || has(db.answerReplies);
 		const live = this.#live();
 		if (!emoji || !here || !live) return false;
 		live.react(on, id, emoji);
@@ -331,12 +335,42 @@ class Store {
 		if (rkey) this.#live()?.removeNote(rkey);
 	}
 
+	/* ── Post Poetry ── */
+
+	/**
+	 * Hang a poem on the wall: the tiles that have a word on them, at most
+	 * POEM_TILES, under a name cut to POEM_NAME. Null when there is no tile.
+	 */
+	addPoem(draft: PoemDraft): string | null {
+		const tiles = draft.tiles.filter((t) => t.word.trim()).slice(0, POEM_TILES);
+		if (!tiles.length) return null;
+		const name = oneLine(draft.name, POEM_NAME);
+		return this.#live()?.addPoem({ ...draft, name, tiles }) ?? null;
+	}
+
+	/** Note where the member shared one of their own poems: on Anisota, or on Bluesky. */
+	async sharedPoem(id: string, where: { anisota?: string; bluesky?: string }): Promise<boolean> {
+		const rkey = this.#ownKey(id);
+		return rkey ? ((await this.#live()?.sharedPoem(rkey, where)) ?? false) : false;
+	}
+
+	/** Take one of the member's own poems down. */
+	removePoem(id: string) {
+		const rkey = this.#ownKey(id);
+		if (rkey) this.#live()?.removePoem(rkey);
+	}
+
 	/** The record key of something the member wrote, from its id (`repo/rkey`); null if it is someone else's. */
 	#ownKey(id: string): string | null {
 		const me = this.me;
 		return me && id.startsWith(`${me.id}/`) ? id.slice(me.id.length + 1) : null;
 	}
 }
+
+/** How long a poem's name can be, in characters. */
+export const POEM_NAME = 100;
+/** How many tiles a poem can have. */
+export const POEM_TILES = 100;
 
 /** How long a sticky note's writing can be, in characters. */
 export const NOTE_TEXT = 200;

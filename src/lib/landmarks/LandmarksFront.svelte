@@ -3,7 +3,7 @@
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { count, timeAgo } from '#lib/data/text.ts';
 	import { profiles, shown, wantProfiles } from '#lib/directory/profiles.svelte.ts';
-	import { subColor, subOn, subroomsOf, type SubroomId } from '#lib/rooms.ts';
+	import { subColor, subOn, subroomsOf, type SubroomIn } from '#lib/rooms.ts';
 	import { sites } from './bisk.ts';
 	import { fmt, profileLink } from './format.ts';
 	import { loadBisk, loadMuseum, loadTopChicken } from './live.ts';
@@ -16,7 +16,8 @@
 	 */
 
 	type Status = { lines: string[]; failed?: boolean };
-	let status = $state<Record<SubroomId, Status>>({
+	type Landmark = SubroomIn<'landmarks'>['id'];
+	let status = $state<Record<Landmark, Status>>({
 		'top-chicken': { lines: [] },
 		museum: { lines: [] },
 		bisk: { lines: [] }
@@ -71,7 +72,7 @@
 		reigning ? shown(profiles.get(reigning.did))?.displayName?.trim() || `@${reigning.handle}` : ''
 	);
 
-	const BY: Record<SubroomId, { who: string; did: string }[]> = {
+	const BY: Record<Landmark, { who: string; did: string }[]> = {
 		'top-chicken': [
 			{ who: 'dave', did: 'dave.9000ish.uk' },
 			{ who: 'Grace', did: 'gracekind.net' },
@@ -80,7 +81,7 @@
 		museum: [{ who: 'Norvid', did: 'norvid-studies.bsky.social' }],
 		bisk: [{ who: 'rob', did: 'bisks.net' }]
 	};
-	const ROLE: Record<SubroomId, string> = {
+	const ROLE: Record<Landmark, string> = {
 		'top-chicken': 'The ranking and the bot by dave, after Grace; the labeler by thebadcode',
 		museum: 'Collected by Norvid',
 		bisk: 'Made and run by rob'

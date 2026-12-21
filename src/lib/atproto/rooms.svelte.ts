@@ -52,6 +52,7 @@ import {
 	uriOfId,
 	voteKey,
 	type Rec,
+	type PoemDraft,
 	type Write
 } from './records.ts';
 
@@ -64,7 +65,7 @@ import {
  */
 export type RoomsStatus = 'opening' | 'live' | 'missing' | 'denied' | 'error';
 
-/** How often to ask what changed: in the chat and at the whiteboard, elsewhere. */
+/** How often to ask what changed: in the chat and in Create, and elsewhere. */
 const FAST_MS = 5_000;
 const SLOW_MS = 20_000;
 /** The longest wait after failures. */
@@ -253,7 +254,7 @@ export class SharedRooms {
 		document.removeEventListener('visibilitychange', this.#onVisibility);
 	}
 
-	/** Ask more often while someone is in the chat or at the whiteboard. */
+	/** Ask more often while someone is in the chat or in Create. */
 	quicken(fast: boolean) {
 		if (fast === this.#fast) return;
 		this.#fast = fast;
@@ -606,8 +607,8 @@ export class SharedRooms {
 	}
 
 	/**
-	 * Put a reaction on a chat line, a thread, a reply or an icebreaker
-	 * answer, or take it off if this member has it on already. `emoji` is
+	 * Put a reaction on a chat line, a thread, a reply, an icebreaker answer
+	 * or a poem, or take it off if this member has it on already. `emoji` is
 	 * expected one (toEmoji).
 	 */
 	react(on: ReactionOn, id: string, emoji: string) {
@@ -745,6 +746,28 @@ export class SharedRooms {
 
 	removeNote(rkey: string) {
 		void this.#remove(COLLECTIONS.note, rkey);
+	}
+
+	/* ── Post Poetry ── */
+
+	/** Hang a poem on the wall. */
+	addPoem(poem: PoemDraft) {
+		return this.#fire(make.poem(poem));
+	}
+
+	/**
+	 * Note on one of this member's poems where they shared it: its copy on
+	 * Anisota, or the Bluesky post. The poem is written again with
+	 * everything else as it was. False when it is not theirs, or not here.
+	 */
+	sharedPoem(rkey: string, where: { anisota?: string; bluesky?: string }): Promise<boolean> {
+		const poem = this.db.poems.find((p) => p.id === `${this.did}/${rkey}`);
+		if (!poem) return Promise.resolve(false);
+		return this.#send(make.repoem(rkey, { ...poem, ...where }), true);
+	}
+
+	removePoem(rkey: string) {
+		void this.#remove(COLLECTIONS.poem, rkey);
 	}
 
 	/** Let go of the last message. */

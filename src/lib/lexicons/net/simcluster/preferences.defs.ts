@@ -163,7 +163,7 @@ type Tour = {
 	$type?: 'net.simcluster.preferences#tour';
 
 	/**
-	 * The rooms this person has gone into.
+	 * The rooms this person has gone into. whiteboard is from before the whiteboard went inside Create, and counts as create.
 	 */
 	rooms: (
 		| 'chat'
@@ -177,6 +177,7 @@ type Tour = {
 		| 'polls'
 		| 'directory'
 		| 'whiteboard'
+		| 'create'
 		| 'rainshare'
 		| 'forge'
 		| 'landmarks'
@@ -187,7 +188,15 @@ type Tour = {
 	 * The things on the tour's list this person has done.
 	 */
 	tasks: (
-		'chat' | 'icebreaker' | 'vote' | 'score' | 'whiteboard' | 'status' | 'suggest' | l.UnknownString
+		| 'chat'
+		| 'icebreaker'
+		| 'vote'
+		| 'score'
+		| 'whiteboard'
+		| 'poem'
+		| 'status'
+		| 'suggest'
+		| l.UnknownString
 	)[];
 
 	/**
@@ -228,6 +237,7 @@ const tour = /*#__PURE__*/ l.typedObject<Tour>(
 					'polls',
 					'directory',
 					'whiteboard',
+					'create',
 					'rainshare',
 					'forge',
 					'landmarks'
@@ -238,7 +248,16 @@ const tour = /*#__PURE__*/ l.typedObject<Tour>(
 		tasks: /*#__PURE__*/ l.array(
 			/*#__PURE__*/ l.string<{
 				maxLength: 64;
-				knownValues: ['chat', 'icebreaker', 'vote', 'score', 'whiteboard', 'status', 'suggest'];
+				knownValues: [
+					'chat',
+					'icebreaker',
+					'vote',
+					'score',
+					'whiteboard',
+					'poem',
+					'status',
+					'suggest'
+				];
 			}>({ maxLength: 64 }),
 			{ maxLength: 64 }
 		),
@@ -254,7 +273,7 @@ type RoomLook = {
 	$type?: 'net.simcluster.preferences#roomLook';
 
 	/**
-	 * The room's id on the site.
+	 * The room's id on the site. whiteboard is from before the whiteboard went inside Create, and is read as create.
 	 */
 	room:
 		| 'chat'
@@ -264,6 +283,7 @@ type RoomLook = {
 		| 'arcade'
 		| 'icebreakers'
 		| 'whiteboard'
+		| 'create'
 		| 'rainshare'
 		| l.UnknownString;
 
@@ -289,6 +309,7 @@ const roomLook = /*#__PURE__*/ l.typedObject<RoomLook>(
 				'arcade',
 				'icebreakers',
 				'whiteboard',
+				'create',
 				'rainshare'
 			];
 		}>({ maxLength: 64 }),

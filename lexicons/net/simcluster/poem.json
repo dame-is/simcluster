@@ -1,0 +1,131 @@
+{
+	"lexicon": 1,
+	"id": "net.simcluster.poem",
+	"defs": {
+		"main": {
+			"type": "record",
+			"key": "tid",
+			"description": "A poem made in Post Poetry, out of word tiles cut from posts: the day's post, which everyone gets the same words from, or the poet's own posts, or another member's. It keeps the tiles where the poet left them, and its text is the tiles read in rows. It has the shape of Anisota's net.anisota.lab.poetry, so a copy can be put there as it is.",
+			"record": {
+				"type": "object",
+				"required": ["text", "tiles", "createdAt"],
+				"properties": {
+					"name": {
+						"type": "string",
+						"maxLength": 800,
+						"maxGraphemes": 100,
+						"description": "A title, if the poet gave it one."
+					},
+					"text": {
+						"type": "string",
+						"maxLength": 6000,
+						"maxGraphemes": 1000,
+						"description": "The poem as words: the tiles read top to bottom and left to right, a line to each row."
+					},
+					"tiles": {
+						"type": "array",
+						"minLength": 1,
+						"maxLength": 100,
+						"items": { "type": "ref", "ref": "#tile" }
+					},
+					"board": {
+						"type": "ref",
+						"ref": "#board",
+						"description": "The box the tiles took up when it was made, so it can be laid out again at any size with the same gaps."
+					},
+					"sources": {
+						"type": "array",
+						"maxLength": 100,
+						"description": "The posts its words were cut from.",
+						"items": { "type": "string", "format": "at-uri" }
+					},
+					"day": {
+						"type": "string",
+						"maxLength": 10,
+						"description": "When its words are the day's post: that day, as YYYY-MM-DD."
+					},
+					"anisota": {
+						"type": "string",
+						"format": "at-uri",
+						"description": "The copy the poet put on Anisota, in their own repo, if they did."
+					},
+					"bluesky": {
+						"type": "string",
+						"format": "at-uri",
+						"description": "The Bluesky post the poet shared it in, if they did."
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "datetime"
+					},
+					"updatedAt": {
+						"type": "string",
+						"format": "datetime",
+						"description": "When it was last written again: when the poet put it on Anisota or posted it to Bluesky."
+					}
+				}
+			}
+		},
+		"tile": {
+			"type": "object",
+			"description": "A word tile where the poet put it.",
+			"required": ["word", "x", "y"],
+			"properties": {
+				"word": {
+					"type": "string",
+					"maxLength": 640,
+					"maxGraphemes": 64
+				},
+				"fragment": {
+					"type": "boolean",
+					"description": "A word ending (s, ed, ing) that joins the tile before it."
+				},
+				"x": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 1000,
+					"description": "The tile's centre, in thousandths of the field's width from its left edge."
+				},
+				"y": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 1000,
+					"description": "The tile's centre, in thousandths of the field's height from its top edge."
+				},
+				"rot": {
+					"type": "integer",
+					"minimum": -180,
+					"maximum": 180,
+					"description": "How far it is turned, in degrees."
+				},
+				"src": {
+					"type": "array",
+					"maxLength": 6,
+					"description": "The posts this word was cut from. Words added to every kit (the, of, ing) have none.",
+					"items": { "type": "string", "format": "at-uri" }
+				}
+			}
+		},
+		"board": {
+			"type": "object",
+			"description": "The box round the tiles, in the units of the tiles' x and y, and two ratios, scaled to whole numbers since records hold no fractions.",
+			"required": ["aspect", "font", "bx", "by", "bw", "bh"],
+			"properties": {
+				"aspect": {
+					"type": "integer",
+					"minimum": 1,
+					"description": "The box's width over its height, times 1000."
+				},
+				"font": {
+					"type": "integer",
+					"minimum": 1,
+					"description": "The tiles' type size over the box's width, times 100000."
+				},
+				"bx": { "type": "integer", "minimum": 0, "maximum": 1000 },
+				"by": { "type": "integer", "minimum": 0, "maximum": 1000 },
+				"bw": { "type": "integer", "minimum": 1, "maximum": 1000 },
+				"bh": { "type": "integer", "minimum": 1, "maximum": 1000 }
+			}
+		}
+	}
+}

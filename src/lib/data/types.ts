@@ -136,6 +136,58 @@ export type Note = {
 	moved: number;
 };
 
+/**
+ * A word tile in a poem, where the poet left it. `x` and `y` are its centre
+ * in thousandths of the field's width and height; `rot` is degrees.
+ */
+export type PoemTile = {
+	word: string;
+	/** A word ending (s, ed, ing) that joins the tile before it. */
+	fragment: boolean;
+	x: number;
+	y: number;
+	rot: number;
+	/** The posts the word was cut from, as at-uris. None for the words every kit has. */
+	src: string[];
+};
+
+/**
+ * The box round a poem's tiles when it was made, so it can be laid out at
+ * any size with the same gaps (src/lib/poetry/layout.ts). `bx` to `bh` are in
+ * the tiles' units; `aspect` is the box's width over its height times 1000,
+ * `font` the tiles' type size over its width times 100000.
+ */
+export type PoemBoard = {
+	aspect: number;
+	font: number;
+	bx: number;
+	by: number;
+	bw: number;
+	bh: number;
+};
+
+/** A poem made in Post Poetry (net.simcluster.poem). */
+export type Poem = {
+	id: string;
+	by: Author;
+	/** Its title, or '' when it has none. */
+	name: string;
+	/** The tiles read in rows, a line to a row. */
+	text: string;
+	tiles: PoemTile[];
+	board: PoemBoard | null;
+	/** The posts its words were cut from. */
+	sources: string[];
+	/** When its words are the day's post: that day, as YYYY-MM-DD. */
+	day: string | null;
+	/** Its copy on Anisota, and the Bluesky post it was shared in, as at-uris, if the poet made them. */
+	anisota: string | null;
+	bluesky: string | null;
+	at: number;
+	/** When it was written, as the record has it, to keep when it is written again. */
+	createdAt: string;
+};
+
 export type Db = {
 	v: 1;
 	messages: Message[];
@@ -154,6 +206,8 @@ export type Db = {
 	drawings: Drawing[];
 	/** The whiteboard's notes, lowest first. */
 	notes: Note[];
-	/** Reactions on chat lines, threads, replies and icebreaker answers that are still here, oldest first. */
+	/** Poems from Post Poetry, oldest first. */
+	poems: Poem[];
+	/** Reactions on chat lines, threads, replies, icebreaker answers and poems that are still here, oldest first. */
 	reactions: Reaction[];
 };

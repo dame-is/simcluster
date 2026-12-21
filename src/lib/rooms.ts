@@ -16,9 +16,10 @@
  * up on the floor and in the lists of places; it still needs its page under
  * src/routes/.
  *
- * One room has rooms inside it: Landmarks, which holds the cluster's own
- * institutions (SUBROOMS below). They are drawn inside its tile on the floor
- * and listed under it wherever the rooms are listed.
+ * Two rooms have rooms inside them (SUBROOMS below): Landmarks, which holds
+ * the cluster's own institutions, and Create, which holds the Whiteboard and
+ * Post Poetry. They are drawn inside their room's tile on the floor and
+ * listed under it wherever the rooms are listed.
  */
 
 export type RoomId =
@@ -32,7 +33,7 @@ export type RoomId =
 	| 'polls'
 	| 'map'
 	| 'directory'
-	| 'whiteboard'
+	| 'create'
 	| 'rainshare'
 	| 'forge'
 	| 'landmarks';
@@ -63,6 +64,13 @@ export type Room = {
 	keeps: boolean;
 	/** Where it is on the floor. */
 	cells: Cells;
+	/**
+	 * Ids it was kept under before, which records and settings written then
+	 * still say: where someone was, when they last looked in it, which rooms
+	 * the tour had been to. They are read as this room. Create was the
+	 * Whiteboard's tile until the Whiteboard went inside it.
+	 */
+	formerly?: readonly string[];
 };
 
 export const ROOMS: Room[] = [
@@ -182,15 +190,17 @@ export const ROOMS: Room[] = [
 		cells: { x: 29, y: 11, w: 6, h: 4 }
 	},
 	{
-		id: 'whiteboard',
-		name: 'Whiteboard',
-		path: '/whiteboard',
-		blurb: 'One big board for everyone. Draw on it, stick a note up, rub something out.',
-		doing: 'drawing',
-		color: 'var(--room-whiteboard)',
-		on: 'var(--on-room-whiteboard)',
+		id: 'create',
+		name: 'Create',
+		path: '/create',
+		blurb:
+			'Make things together: a whiteboard to draw on, and Post Poetry, where the day’s post is cut into words to remix.',
+		doing: 'making',
+		color: 'var(--room-create)',
+		on: 'var(--on-room-create)',
 		keeps: true,
-		cells: { x: 15, y: 16, w: 9, h: 5 }
+		cells: { x: 15, y: 16, w: 9, h: 5 },
+		formerly: ['whiteboard']
 	},
 	{
 		id: 'rainshare',
@@ -230,18 +240,33 @@ export const ROOMS: Room[] = [
 	}
 ];
 
-export type SubroomId = 'top-chicken' | 'museum' | 'bisk';
+/** The rooms that have rooms inside them, and the rooms inside each. */
+type Inside = {
+	landmarks: 'top-chicken' | 'museum' | 'bisk';
+	create: 'whiteboard' | 'poetry';
+};
+
+export type ParentId = keyof Inside;
+export type SubroomId = Inside[ParentId];
 
 /**
  * A room inside a room. It has its own page and its own colour, one of the
  * inks for drawings, but people in it are in the room that holds it.
  */
 export type Subroom = {
-	id: SubroomId;
-	/** The room it is in. Only Landmarks has rooms inside it so far. */
-	parent: 'landmarks';
-	name: string;
-	path: `/landmarks/${SubroomId}`;
+	[P in ParentId]: {
+		id: Inside[P];
+		/** The room it is in. */
+		parent: P;
+		name: string;
+		path: `/${P}/${Inside[P]}`;
+	} & SubroomAbout;
+}[ParentId];
+
+/** The rooms inside one room. */
+export type SubroomIn<P extends ParentId> = Extract<Subroom, { parent: P }>;
+
+type SubroomAbout = {
 	/** One line on what it is. */
 	blurb: string;
 	/** The ink it wears: --data-1 to --data-3 (src/palettes.css). */
@@ -253,9 +278,11 @@ export type Subroom = {
 };
 
 /**
- * The landmarks. Each one is somebody else's project: these rooms read what
- * the project publishes on atproto and show it, and say whose it is
- * (src/lib/landmarks/).
+ * The rooms inside rooms. The landmarks are each somebody else's project:
+ * these rooms read what the project publishes on atproto and show it, and
+ * say whose it is (src/lib/landmarks/). The rooms in Create keep what
+ * members make there in the group's rooms space, as the room they are in
+ * does (src/lib/board/, src/lib/poetry/).
  */
 export const SUBROOMS: Subroom[] = [
 	{
@@ -288,10 +315,35 @@ export const SUBROOMS: Subroom[] = [
 		ink: 3,
 		front: 'All sites',
 		inside: ['site']
+	},
+	{
+		id: 'whiteboard',
+		parent: 'create',
+		name: 'Whiteboard',
+		path: '/create/whiteboard',
+		blurb: 'One big board for everyone. Draw on it, stick a note up, rub something out.',
+		ink: 1,
+		front: 'Whiteboard',
+		inside: []
+	},
+	{
+		id: 'poetry',
+		parent: 'create',
+		name: 'Post Poetry',
+		path: '/create/poetry',
+		blurb:
+			'A post a day, cut into word tiles for everyone to remix into a poem. Or your own posts, or a member’s.',
+		ink: 2,
+		front: 'Post Poetry',
+		inside: ['poem', 'words']
 	}
 ];
 
-export const subroomsOf = (id: RoomId) => SUBROOMS.filter((sub) => sub.parent === id);
+export function subroomsOf<P extends ParentId>(id: P): SubroomIn<P>[];
+export function subroomsOf(id: RoomId): Subroom[];
+export function subroomsOf(id: RoomId): Subroom[] {
+	return SUBROOMS.filter((sub) => sub.parent === id);
+}
 export const subroomById = (id: SubroomId) => SUBROOMS.find((sub) => sub.id === id)!;
 
 /** A subroom's colour, and the colour of what is written on it. */
@@ -302,6 +354,25 @@ export const subOn = (sub: Subroom) => `var(--on-data-${sub.ink})`;
 export function subroomForPath(pathname: string): Subroom | null {
 	const [first, second] = pathname.split('/').filter(Boolean);
 	return SUBROOMS.find((sub) => sub.path === `/${first}/${second}`) ?? null;
+}
+
+/**
+ * Where an address from before a room moved goes now: `/whiteboard` (and
+ * anything under it) is `/create/whiteboard`. A room inside a room that
+ * was a room of its own kept its id as the room inside, so the old first
+ * part of the path names it. Null for an address that has not moved.
+ */
+export function movedPath(pathname: string): string | null {
+	const parts = pathname.split('/').filter(Boolean);
+	if (!parts.length || roomById(parts[0])) return null;
+	const room = ROOMS.find((r) => r.formerly?.includes(parts[0]));
+	const sub = room && SUBROOMS.find((s) => s.parent === room.id && s.id === parts[0]);
+	return sub ? [sub.path, ...parts.slice(1)].join('/') : null;
+}
+
+/** The room an id stands for, as stored: the room with that id, or one that was kept under it. */
+export function roomByStoredId(id: string): Room | undefined {
+	return roomById(id) ?? ROOMS.find((room) => room.formerly?.includes(id));
 }
 
 /**

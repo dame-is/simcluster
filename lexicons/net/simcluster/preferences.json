@@ -101,7 +101,7 @@
 				"rooms": {
 					"type": "array",
 					"maxLength": 64,
-					"description": "The rooms this person has gone into.",
+					"description": "The rooms this person has gone into. whiteboard is from before the whiteboard went inside Create, and counts as create.",
 					"items": {
 						"type": "string",
 						"maxLength": 64,
@@ -117,6 +117,7 @@
 							"polls",
 							"directory",
 							"whiteboard",
+							"create",
 							"rainshare",
 							"forge",
 							"landmarks"
@@ -136,6 +137,7 @@
 							"vote",
 							"score",
 							"whiteboard",
+							"poem",
 							"status",
 							"suggest"
 						]
@@ -173,9 +175,10 @@
 						"arcade",
 						"icebreakers",
 						"whiteboard",
+						"create",
 						"rainshare"
 					],
-					"description": "The room's id on the site."
+					"description": "The room's id on the site. whiteboard is from before the whiteboard went inside Create, and is read as create."
 				},
 				"at": {
 					"type": "string",

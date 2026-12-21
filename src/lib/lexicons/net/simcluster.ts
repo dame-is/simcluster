@@ -10,6 +10,7 @@ export * as experiment from './simcluster/experiment.ts';
 export * as message from './simcluster/message.ts';
 export * as note from './simcluster/note.ts';
 export * as optout from './simcluster/optout.ts';
+export * as poem from './simcluster/poem.ts';
 export * as poll from './simcluster/poll.ts';
 export * as preferences from './simcluster/preferences.ts';
 export * as question from './simcluster/question.ts';

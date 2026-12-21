@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { FLOOR, ROOMS, roomForPath, SUBROOMS, subroomForPath, type Cells } from './rooms.ts';
+import {
+	FLOOR,
+	movedPath,
+	roomByStoredId,
+	ROOMS,
+	roomForPath,
+	SUBROOMS,
+	subroomForPath,
+	subroomsOf,
+	type Cells
+} from './rooms.ts';
 
 const overlap = (a: Cells, b: Cells) =>
 	a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -88,7 +98,7 @@ describe('the floor', () => {
 			const column = rooms.filter(
 				({ cells }) => cells.x < centre.x + centre.w && centre.x < cells.x + cells.w
 			);
-			expect(column.map((room) => room.id).sort()).toEqual(['forum', 'whiteboard']);
+			expect(column.map((room) => room.id).sort()).toEqual(['create', 'forum']);
 			for (const room of column) expect(within(room.cells), room.name).toBe(true);
 		});
 
@@ -135,5 +145,32 @@ describe('subroomForPath', () => {
 			expect(sub.path.startsWith(`/${sub.parent}/`)).toBe(true);
 			expect(roomForPath(sub.path)?.id).toBe(sub.parent);
 		}
+	});
+});
+
+describe('Create', () => {
+	it('holds the Whiteboard and Post Poetry', () => {
+		expect(subroomsOf('create').map((sub) => [sub.id, sub.path])).toEqual([
+			['whiteboard', '/create/whiteboard'],
+			['poetry', '/create/poetry']
+		]);
+		expect(subroomForPath('/create/poetry')?.name).toBe('Post Poetry');
+	});
+
+	it('sends an address from before the Whiteboard moved to where it is now', () => {
+		expect(movedPath('/whiteboard')).toBe('/create/whiteboard');
+		expect(movedPath('/whiteboard/')).toBe('/create/whiteboard');
+		expect(movedPath('/whiteboard/more')).toBe('/create/whiteboard/more');
+		expect(movedPath('/create/whiteboard')).toBeNull();
+		expect(movedPath('/chat')).toBeNull();
+		expect(movedPath('/nowhere')).toBeNull();
+		expect(movedPath('/')).toBeNull();
+	});
+
+	it('reads a room stored under its old id as the room it went into', () => {
+		expect(roomByStoredId('whiteboard')?.id).toBe('create');
+		expect(roomByStoredId('create')?.id).toBe('create');
+		expect(roomByStoredId('chat')?.id).toBe('chat');
+		expect(roomByStoredId('nowhere')).toBeUndefined();
 	});
 });

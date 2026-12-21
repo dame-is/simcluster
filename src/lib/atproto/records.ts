@@ -21,9 +21,13 @@
  * forum point at their thread.
  *
  * A `vote` with an emoji is a reaction, not an upvote: it counts on the
- * chat line, thread, reply or icebreaker answer it names
+ * chat line, thread, reply, icebreaker answer or poem it names
  * (src/lib/talk/reactions.ts), once a member an emoji, and never in the
  * Lab. One on anything else, or whose emoji is not one, is left out.
+ *
+ * A poem keeps its tiles where the poet left them, inside the field, and
+ * names the posts its words were cut from. One with no word on any tile is
+ * left out, and so is a board whose box is not in the field.
  *
  * A reply that points at an icebreaker answer is a reply to that answer,
  * as one that points at a poll is a comment on it. It goes with the
@@ -54,6 +58,9 @@ import type {
 	Message,
 	Note,
 	NoteColor,
+	Poem,
+	PoemBoard,
+	PoemTile,
 	Poll,
 	PollMethod,
 	PollResults,
@@ -63,6 +70,8 @@ import type {
 	Stroke,
 	Thread
 } from '#lib/data/types.ts';
+import { roomByStoredId } from '#lib/rooms.ts';
+import { onField, poemText, readingOrder } from '#lib/poetry/layout.ts';
 import { COLLECTIONS, PLACES } from './config.ts';
 import { idOf, keyOf, parseUri, uriOf, uriOfId, type Rec } from './addresses.ts';
 import { removed } from './labels.ts';
@@ -112,6 +121,7 @@ type Checked = {
 	poll: ReturnType<typeof lex.poll.$parse>;
 	ballot: ReturnType<typeof lex.ballot.$parse>;
 	question: ReturnType<typeof lex.question.$parse>;
+	poem: ReturnType<typeof lex.poem.$parse>;
 };
 
 const SCHEMAS: { [K in keyof Checked]: { $safeParse(v: unknown): unknown } } = {
@@ -127,7 +137,8 @@ const SCHEMAS: { [K in keyof Checked]: { $safeParse(v: unknown): unknown } } = {
 	note: lex.note,
 	poll: lex.poll,
 	ballot: lex.ballot,
-	question: lex.question
+	question: lex.question,
+	poem: lex.poem
 };
 
 const KIND = new Map(
@@ -277,6 +288,7 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 	const answers: Answer[] = [];
 	const drawings: Drawing[] = [];
 	const notes: Note[] = [];
+	const poems: Poem[] = [];
 	const votes: { voter: string; subject: string; at: number }[] = [];
 	const reacts: { voter: string; subject: string; emoji: string; at: number; rkey: string }[] = [];
 	const questions: Question[] = [];
@@ -452,6 +464,11 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 				});
 				break;
 			}
+			case 'poem': {
+				const poem = poemOf(valid.value);
+				if (poem) poems.push({ id, by: by(repo), at: when(valid.value.createdAt, now), ...poem });
+				break;
+			}
 		}
 	}
 
@@ -530,6 +547,7 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 	kept.answerReplies.sort(order);
 	drawings.sort(order);
 	notes.sort((a, b) => a.moved - b.moved || order(a, b));
+	poems.sort(order);
 
 	// Reactions, once a member an emoji, on chat lines still kept, and on threads, replies and
 	// answers still here.
@@ -538,13 +556,15 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 		message: new Set(chat.map((m) => m.id)),
 		thread: new Set(threads.map((t) => t.id)),
 		reply: new Set([...replies, ...kept.comments, ...kept.answerReplies].map((r) => r.id)),
-		answer: answerIds
+		answer: answerIds,
+		poem: new Set(poems.map((p) => p.id))
 	};
 	const onOf = new Map<string, ReactionOn>([
 		[COLLECTIONS.message, 'message'],
 		[COLLECTIONS.thread, 'thread'],
 		[COLLECTIONS.reply, 'reply'],
-		[COLLECTIONS.answer, 'answer']
+		[COLLECTIONS.answer, 'answer'],
+		[COLLECTIONS.poem, 'poem']
 	]);
 	const reactions: Reaction[] = [];
 	const reacted = new Set<string>();
@@ -574,8 +594,74 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 		answerReplies: kept.answerReplies,
 		drawings,
 		notes,
+		poems,
 		reactions
 	};
+}
+
+/** Where on a poem's field a tile can be: thousandths of its width and height. */
+const FIELD = 1000;
+
+/** At most how many places a word says it was cut from (the lexicon's limit). */
+const TILE_SOURCES = 6;
+
+/**
+ * A public record's address, `at://` then a DID, a collection and a key, as
+ * a poem names the posts its words came from and its copies elsewhere.
+ */
+const AT_URI =
+	/^at:\/\/did:[a-z]+:[A-Za-z0-9._:%-]+\/[A-Za-z][A-Za-z0-9-]*(\.[A-Za-z0-9-]+)+\/[A-Za-z0-9._:~-]{1,512}$/;
+export const isAtUri = (uri: string) => uri.length <= 8192 && AT_URI.test(uri);
+
+/** A list of public at-uris, as given, without ones that are not, or that come twice. */
+function uris(list: readonly string[] | undefined, most: number): string[] {
+	return [...new Set((list ?? []).filter(isAtUri))].slice(0, most);
+}
+
+/**
+ * A poem record as Post Poetry lays it out, or null when it has nothing to
+ * show. Tiles without a word are dropped; the text is kept as written, since
+ * that is what the poet saw when they hung it.
+ */
+function poemOf(value: Checked['poem']): Omit<Poem, 'id' | 'by' | 'at'> | null {
+	const tiles: PoemTile[] = [];
+	for (const tile of value.tiles) {
+		const word = tile.word.trim();
+		if (!word) continue;
+		tiles.push({
+			word,
+			fragment: tile.fragment === true,
+			x: tile.x,
+			y: tile.y,
+			rot: tile.rot ?? 0,
+			src: uris(tile.src, TILE_SOURCES)
+		});
+	}
+	if (!tiles.length) return null;
+	const day = value.day && DAY.test(value.day) ? value.day : null;
+	const link = (uri: string | undefined) => (uri && isAtUri(uri) ? uri : null);
+	return {
+		name: oneLine(value.name ?? ''),
+		text: value.text,
+		tiles,
+		board: boardOf(value.board),
+		sources: uris(value.sources, 100),
+		day,
+		anisota: link(value.anisota),
+		bluesky: link(value.bluesky),
+		createdAt: value.createdAt
+	};
+}
+
+/** A day as a poem names it. */
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A poem's board, if its box is inside the field. */
+function boardOf(board: Checked['poem']['board']): PoemBoard | null {
+	if (!board) return null;
+	const { aspect, font, bx, by, bw, bh } = board;
+	if (bx + bw > FIELD + 1 || by + bh > FIELD + 1) return null;
+	return { aspect, font, bx, by, bw, bh };
 }
 
 export type Here = {
@@ -600,6 +686,14 @@ function checkPresence(raw: Rec) {
 	return bare?.kind === 'presence' ? bare.value : null;
 }
 
+/**
+ * A place as presence records name it, as the rooms now have it: a room
+ * that has moved is found under the id it had (src/lib/rooms.ts).
+ */
+export function placeOf(name: string): Here['place'] | undefined {
+	return PLACES.find((p) => p === name) ?? roomByStoredId(name)?.id;
+}
+
 /** Who has said lately where they are, where, and what they are up to if they said. */
 export function presenceOf(recs: Iterable<Rec>, now = Date.now()): Here[] {
 	const out: Here[] = [];
@@ -607,7 +701,7 @@ export function presenceOf(recs: Iterable<Rec>, now = Date.now()): Here[] {
 		if (raw.collection !== COLLECTIONS.presence || raw.rkey !== 'self') continue;
 		const value = checkPresence(raw);
 		if (!value) continue;
-		const place = PLACES.find((p) => p === value.place);
+		const place = placeOf(value.place);
 		const at = Date.parse(value.updatedAt);
 		// A clock a minute fast is let off; further ahead than that is not believed.
 		if (!place || !Number.isFinite(at) || at > now + 60_000 || now - at > PRESENCE_WINDOW) continue;
@@ -674,6 +768,52 @@ const stamp = (now: number) => new Date(now).toISOString();
 /** A record built for writing, if it fits its lexicon. */
 function fit(collection: string, rkey: string, record: Write['record']): Write | null {
 	return check({ repo: '', collection, rkey, value: record }) ? { collection, rkey, record } : null;
+}
+
+/** A poem as Post Poetry hands it over to be hung: its tiles where the poet left them. */
+export type PoemDraft = {
+	name: string;
+	tiles: readonly PoemTile[];
+	board: PoemBoard | null;
+	/** The day's post's day, as YYYY-MM-DD, when the words are the day's post. */
+	day: string | null;
+};
+
+/**
+ * A poem's record: its tiles in reading order, held to the field, with the
+ * posts their words came from gathered up, and its text from them unless
+ * it already has one.
+ */
+function poemRecord(poem: PoemDraft & { text?: string }, createdAt: string): Write['record'] {
+	const tiles = readingOrder(poem.tiles)
+		.flat()
+		.map((t) => {
+			const src = uris(t.src, TILE_SOURCES);
+			const rot = Math.round(t.rot);
+			return {
+				word: t.word,
+				...(t.fragment ? { fragment: true } : {}),
+				x: onField(t.x),
+				y: onField(t.y),
+				...(rot ? { rot } : {}),
+				...(src.length ? { src } : {})
+			};
+		});
+	const sources = uris(
+		tiles.flatMap((t) => t.src ?? []),
+		100
+	);
+	const name = oneLine(poem.name);
+	return {
+		$type: COLLECTIONS.poem,
+		...(name ? { name } : {}),
+		text: poem.text ?? poemText(tiles.map((t) => ({ ...t, fragment: t.fragment === true }))),
+		tiles,
+		...(poem.board ? { board: { ...poem.board } } : {}),
+		...(sources.length ? { sources } : {}),
+		...(poem.day ? { day: poem.day } : {}),
+		createdAt
+	};
 }
 
 /** Records for what a person does in the rooms. Text is expected cleaned already (src/lib/data/text.ts). */
@@ -905,6 +1045,25 @@ export const make = {
 			y,
 			color,
 			createdAt: stamp(now)
+		}),
+
+	/**
+	 * A poem from Post Poetry. Its text is worked out from where the tiles
+	 * are (poemText), so what is read is what was laid out.
+	 */
+	poem: (poem: PoemDraft, now = Date.now()) =>
+		fit(COLLECTIONS.poem, tid(now), poemRecord(poem, stamp(now))),
+
+	/**
+	 * A poem written again under its own key: how Post Poetry notes where the
+	 * poet shared it. Everything else stays as it was.
+	 */
+	repoem: (rkey: string, poem: Poem, now = Date.now()) =>
+		fit(COLLECTIONS.poem, rkey, {
+			...poemRecord(poem, poem.createdAt),
+			...(poem.anisota ? { anisota: poem.anisota } : {}),
+			...(poem.bluesky ? { bluesky: poem.bluesky } : {}),
+			updatedAt: stamp(now)
 		}),
 
 	/** A note written again under its own key, moved or changed. */

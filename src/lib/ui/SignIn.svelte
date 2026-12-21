@@ -593,6 +593,10 @@
 						Publish which app you open Bluesky links in, as a public record other apps can read, if
 						you ask it to in Settings
 					</li>
+					<li>
+						Put a copy of a poem you made in Post Poetry on Anisota, as a public record, when you
+						ask it to
+					</li>
 				</ul>
 			</div>
 			<div>

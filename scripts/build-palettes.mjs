@@ -40,7 +40,7 @@ export const ROOMS = [
 	'icebreakers',
 	'polls',
 	'directory',
-	'whiteboard',
+	'create',
 	'rainshare',
 	'forge',
 	'landmarks'
@@ -55,11 +55,11 @@ export const ROOMS = [
  *           the paper in light and in dark. They colour the rooms, the map's
  *           communities and people's discs.
  *   rooms   which ink each room wears, in the order of ROOMS. Neighbours on
- *           the floor get different inks where the palette has enough. The
- *           whiteboard sits between three rooms in three inks, so it takes
- *           the fourth. Landmarks wears the fourth, quietest ink in every
- *           palette too, far from the whiteboard on the wide floor: the
- *           rooms inside it are drawn in the other three (src/lib/rooms.ts).
+ *           the floor get different inks where the palette has enough.
+ *           Create sits between three rooms in three inks, so it takes the
+ *           fourth. Landmarks wears the fourth, quietest ink in every
+ *           palette too, far from Create on the wide floor. The rooms inside
+ *           each of them are drawn in the other three (src/lib/rooms.ts).
  *           The feed, at the other end, takes an ink that neither the chat
  *           nor the arcade beside it wears. The polls take the chat's ink:
  *           the feed, the arcade and the icebreakers round them all wear
@@ -70,7 +70,7 @@ export const ROOMS = [
  *           ink, which neither of them wears. The Forge, under Rainshare,
  *           beside the map and over the directory, takes the ink that none
  *           of those three wears: the fourth in most palettes. Landmarks and
- *           the whiteboard wear it too, but they are across the floor.
+ *           Create wear it too, but they are across the floor.
  *   accent  the ink that links, the focus ring and the grid lines take
  *   danger, live  the inks for "this deletes something" and "this is on"
  *   more    true for the high-contrast palette: stronger edges, no tints

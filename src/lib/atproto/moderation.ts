@@ -350,7 +350,7 @@ export function gistOf(valid: Valid, max = 200): Gist {
 				...base,
 				what: 'A note on the whiteboard',
 				says: cut(valid.value.text),
-				href: '/whiteboard'
+				href: '/create/whiteboard'
 			};
 		case 'drawing': {
 			const n = valid.value.strokes.length;
@@ -358,9 +358,20 @@ export function gistOf(valid: Valid, max = 200): Gist {
 				...base,
 				what: 'A drawing on the whiteboard',
 				says: `${n} ${n === 1 ? 'stroke' : 'strokes'}`,
-				href: '/whiteboard'
+				href: '/create/whiteboard'
 			};
 		}
+		case 'poem':
+			return {
+				...base,
+				what: 'A poem in Post Poetry',
+				says: cut(
+					[valid.value.name, valid.value.text.replace(/\s*\n\s*/g, ' / ')]
+						.filter(Boolean)
+						.join('. ')
+				),
+				href: `/create/poetry?poem=${encodeURIComponent(id)}`
+			};
 		case 'score':
 			return {
 				...base,

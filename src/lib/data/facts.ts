@@ -75,16 +75,18 @@ export function roomFacts(room: RoomId, db: Db, me: Me | null, now: number): str
 				'The accounts of the simcluster and who follows whom',
 				'Zoom in, search, compare any two'
 			];
-		case 'whiteboard': {
+		case 'create': {
 			const strokes = db.drawings.reduce((sum, d) => sum + d.strokes.length, 0);
-			if (!strokes && !db.notes.length) return ['Nothing on it yet'];
 			const last = Math.max(
 				db.drawings.at(-1)?.at ?? 0,
-				db.notes.reduce((most, n) => Math.max(most, n.moved), 0)
+				db.notes.reduce((most, n) => Math.max(most, n.moved), 0),
+				db.poems.at(-1)?.at ?? 0
 			);
+			if (!last) return ['Nothing made here yet'];
 			return [
-				`${count(db.notes.length, 'note')}, ${count(strokes, 'stroke')}`,
-				`Last change ${timeAgo(last, now)}`
+				`Whiteboard: ${count(db.notes.length, 'note')}, ${count(strokes, 'stroke')}`,
+				`Post Poetry: ${count(db.poems.length, 'poem')}`,
+				`Last made ${timeAgo(last, now)}`
 			];
 		}
 		case 'rainshare':

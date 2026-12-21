@@ -5,7 +5,7 @@
 		"main": {
 			"type": "record",
 			"key": "literal:self",
-			"description": "Which room someone is in, and what they say they are up to. Rewritten while they have the site open; read as gone once updatedAt is a few minutes old.",
+			"description": "Which room someone is in, and what they say they are up to. Rewritten while they have the site open; read as gone once updatedAt is a few minutes old. A place of whiteboard is from before the whiteboard went inside Create, and is read as create.",
 			"record": {
 				"type": "object",
 				"required": ["place", "updatedAt"],
@@ -26,6 +26,7 @@
 							"icebreakers",
 							"directory",
 							"whiteboard",
+							"create",
 							"rainshare",
 							"forge",
 							"landmarks"

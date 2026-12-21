@@ -18,7 +18,7 @@
  * more than one helper can try at once.
  */
 
-import { ROOMS } from '#lib/rooms.ts';
+import { roomByStoredId, ROOMS } from '#lib/rooms.ts';
 import { REPO_URL } from '#lib/site.ts';
 import { describeSubject, parseSubject, type SeedInput, type Subject } from './kit.js';
 
@@ -98,7 +98,9 @@ export const SITE_PLACES: readonly { id: string; name: string; said: string; pat
 
 /** The line a suggestion ends with when it's about one part of the site. */
 export function placeLine(place: string): string {
-	const at = SITE_PLACES.find((p) => p.id === place);
+	// A room that has moved since the draft was made is named as it is now.
+	const id = roomByStoredId(place)?.id ?? place;
+	const at = SITE_PLACES.find((p) => p.id === id);
 	return at ? `Where on the site: ${at.said}, at ${at.path}.` : '';
 }
 

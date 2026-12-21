@@ -38,6 +38,7 @@ const empty = (): Db => ({
 	answerReplies: [],
 	drawings: [],
 	notes: [],
+	poems: [],
 	reactions: []
 });
 
@@ -124,7 +125,7 @@ describe('newsOf', () => {
 		];
 		db.drawings = [{ id: 'a/d', by: ADA, at, strokes: [] }];
 		// The vote on the old poll is not news; the comment is.
-		expect(news(db)).toEqual({ forum: 2, polls: 1, whiteboard: 2 });
+		expect(news(db)).toEqual({ forum: 2, polls: 1, create: 2 });
 	});
 
 	it('counts a new day’s question in the icebreakers, and the answers and replies to it', () => {

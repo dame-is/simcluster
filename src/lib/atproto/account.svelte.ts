@@ -31,6 +31,7 @@ import { profiles, wantProfiles } from '#lib/directory/profiles.svelte.ts';
 import { CALLBACK_PATH, isLoopback, webClientMetadata } from './client-metadata.ts';
 import {
 	ALL_SCOPE,
+	ANISOTA_SCOPES,
 	ANNOUNCE_SCOPES,
 	DECLARE_SCOPES,
 	FILE_SCOPES,
@@ -46,6 +47,7 @@ import {
 } from './config.ts';
 import {
 	asksFor,
+	grantsAnisota,
 	grantsAnnouncing,
 	grantsDeclaring,
 	grantsFiling,
@@ -85,8 +87,9 @@ const PATIENCE = 2;
  * Set while this tab is away at the person's server having asked for
  * posting, liking and reposting, or following and blocking (signing in with
  * them, or allowing them later), for publishing their Aturi declaration,
- * for posting announcements, for reading their Bluesky notifications or
- * for opting out of Crossings, so that the page knows what it asked for
+ * for posting announcements, for reading their Bluesky notifications, for
+ * opting out of Crossings or for putting a poem on Anisota, so that the
+ * page knows what it asked for
  * when it comes back. In this tab only: it lasts the trip there and back,
  * and no longer.
  */
@@ -98,6 +101,7 @@ const ASKING_ANNOUNCE = 'simcluster:asking-announce';
 const ASKING_NOTIFY = 'simcluster:asking-notify';
 const ASKING_OPTOUT = 'simcluster:asking-optout';
 const ASKING_FILE = 'simcluster:asking-file';
+const ASKING_ANISOTA = 'simcluster:asking-anisota';
 
 /**
  * Set while this tab is away at the group's host, signing in as the group
@@ -139,7 +143,8 @@ function writeAsGroup(kept: AsGroup | null) {
 }
 
 /** What can be allowed later, on top of signing in, and what each asks for. */
-type More = 'post' | 'react' | 'follow' | 'declare' | 'announce' | 'notify' | 'optout' | 'file';
+type More =
+	'post' | 'react' | 'follow' | 'declare' | 'announce' | 'notify' | 'optout' | 'file' | 'anisota';
 const MORE: Record<More, { key: string; scopes: string[] }> = {
 	post: { key: ASKING_POST, scopes: POST_SCOPES },
 	react: { key: ASKING_REACT, scopes: REACT_SCOPES },
@@ -148,7 +153,8 @@ const MORE: Record<More, { key: string; scopes: string[] }> = {
 	announce: { key: ASKING_ANNOUNCE, scopes: ANNOUNCE_SCOPES },
 	notify: { key: ASKING_NOTIFY, scopes: NOTIFY_SCOPES },
 	optout: { key: ASKING_OPTOUT, scopes: OPTOUT_SCOPES },
-	file: { key: ASKING_FILE, scopes: FILE_SCOPES }
+	file: { key: ASKING_FILE, scopes: FILE_SCOPES },
+	anisota: { key: ASKING_ANISOTA, scopes: ANISOTA_SCOPES }
 };
 type Asked = Record<More, boolean>;
 const NOT_ASKED: Asked = {
@@ -159,7 +165,8 @@ const NOT_ASKED: Asked = {
 	announce: false,
 	notify: false,
 	optout: false,
-	file: false
+	file: false,
+	anisota: false
 };
 
 function asking(key: string, set?: boolean): boolean {
@@ -276,6 +283,8 @@ class Account {
 	optingOut = $state<Posting>('unknown');
 	/** Whether this sign-in may file an issue on the site's repository on Tangled (src/lib/forge/file.ts). */
 	filing = $state<Posting>('unknown');
+	/** Whether this sign-in may put a copy of a poem on Anisota (src/lib/poetry/anisota.svelte.ts). */
+	anisota = $state<Posting>('unknown');
 	/** True once a sign-in has just finished here, until the page has said where they stand (src/lib/ui/Arrival.svelte). */
 	arrived = $state(false);
 	/**
@@ -506,6 +515,7 @@ class Account {
 		this.notifying = 'unknown';
 		this.optingOut = 'unknown';
 		this.filing = 'unknown';
+		this.anisota = 'unknown';
 		writeKept({ did: session.did, scope });
 		wantProfiles([session.did]);
 		// What the server granted, as it said when it signed them in.
@@ -521,6 +531,7 @@ class Account {
 				this.notifying = grantsNotifying(info.scope) ? 'yes' : asked.notify ? 'unknown' : 'no';
 				this.optingOut = grantsOptingOut(info.scope) ? 'yes' : asked.optout ? 'unknown' : 'no';
 				this.filing = grantsFiling(info.scope) ? 'yes' : asked.file ? 'unknown' : 'no';
+				this.anisota = grantsAnisota(info.scope) ? 'yes' : asked.anisota ? 'unknown' : 'no';
 			},
 			() => {}
 		);
@@ -644,6 +655,7 @@ class Account {
 		this.notifying = 'unknown';
 		this.optingOut = 'unknown';
 		this.filing = 'unknown';
+		this.anisota = 'unknown';
 		this.arrived = false;
 		writeKept(null);
 	}
@@ -774,7 +786,8 @@ class Account {
 			announce: this.announcing,
 			notify: this.notifying,
 			optout: this.optingOut,
-			file: this.filing
+			file: this.filing,
+			anisota: this.anisota
 		}[more];
 		return state === 'yes';
 	}
@@ -795,6 +808,15 @@ class Account {
 	 */
 	allowFiling() {
 		return this.#allow('file');
+	}
+
+	/**
+	 * The same, to let the site put a copy of a poem on Anisota for them: a
+	 * public record of Anisota's in their own account. They come back to Post
+	 * Poetry, and the copy they asked for is made then.
+	 */
+	allowAnisota() {
+		return this.#allow('anisota');
 	}
 
 	/**
@@ -846,6 +868,11 @@ class Account {
 	/** The server refused to make or delete the opt-out: this sign-in may not after all. */
 	cannotOptOut() {
 		this.optingOut = 'no';
+	}
+
+	/** The server refused to write a poem on Anisota: this sign-in may not after all. */
+	cannotAnisota() {
+		this.anisota = 'no';
 	}
 
 	/** The server refused a token for filing an issue on Tangled: this sign-in may not after all. */

@@ -6,11 +6,13 @@
  * repost from the Feed? Follow and block? May it publish the person's Aturi
  * declaration? May it post an announcement, and read their Bluesky
  * notifications? May it opt them out of Crossings, and back in? May it file
- * an issue on the site's repository on Tangled?
+ * an issue on the site's repository on Tangled? May it put a copy of a poem
+ * on Anisota?
  * Pure, so it can be tested.
  */
 
 import {
+	ANISOTA_POEM,
 	ANNOUNCEMENT,
 	APPVIEW_AUDIENCE,
 	APPVIEW_METHODS,
@@ -80,6 +82,10 @@ export const grantsPosting = (granted: string | null | undefined) =>
 /** Whether a sign-in may publish the person's Aturi declaration: make it, and replace it. */
 export const grantsDeclaring = (granted: string | null | undefined) =>
 	grants(granted, 'create', DECLARATION) && grants(granted, 'update', DECLARATION);
+
+/** Whether a sign-in may put a copy of a poem on Anisota: make one, and replace it. */
+export const grantsAnisota = (granted: string | null | undefined) =>
+	grants(granted, 'create', ANISOTA_POEM) && grants(granted, 'update', ANISOTA_POEM);
 
 /**
  * Whether `granted` lets a sign-in call method `nsid` at service `aud`

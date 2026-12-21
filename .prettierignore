@@ -10,3 +10,6 @@ bun.lockb
 
 # Rainshare's kit, copied in as it is built there (scripts/vendor-rainshare-kit.mjs)
 /src/lib/rainshare/kit.js
+
+# Post Poetry's daily posts, written by scripts/gather-daily-posts.ts
+/src/lib/poetry/daily.json

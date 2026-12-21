@@ -10,7 +10,7 @@ type $nsid = typeof $nsid;
 
 export { $nsid };
 
-/** An upvote for a lab experiment, or, with an emoji, a reaction to a chat line, a forum thread, a forum reply, an icebreaker answer or a reply to one. Deleting it takes the upvote or the reaction back. */
+/** An upvote for a lab experiment, or, with an emoji, a reaction to a chat line, a forum thread, a forum reply, an icebreaker answer or a reply to one, or a poem in Post Poetry. Deleting it takes the upvote or the reaction back. */
 type Main = {
 	$type: 'net.simcluster.vote';
 
@@ -28,7 +28,7 @@ type Main = {
 
 export type { Main };
 
-/** An upvote for a lab experiment, or, with an emoji, a reaction to a chat line, a forum thread, a forum reply, an icebreaker answer or a reply to one. Deleting it takes the upvote or the reaction back. */
+/** An upvote for a lab experiment, or, with an emoji, a reaction to a chat line, a forum thread, a forum reply, an icebreaker answer or a reply to one, or a poem in Post Poetry. Deleting it takes the upvote or the reaction back. */
 const main = /*#__PURE__*/ l.record<'tid', Main>(
 	'tid',
 	$nsid,

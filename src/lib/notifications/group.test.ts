@@ -38,6 +38,7 @@ const empty = (): Db => ({
 	answerReplies: [],
 	drawings: [],
 	notes: [],
+	poems: [],
 	reactions: []
 });
 

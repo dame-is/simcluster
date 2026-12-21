@@ -4,6 +4,7 @@ import {
 	CHAT_LINES,
 	type Answer,
 	type Message,
+	type Poem,
 	type Poll,
 	type Reply,
 	type Thread
@@ -15,6 +16,8 @@ import {
 	labelOf,
 	lineAnchor,
 	lineHref,
+	poemAnchor,
+	poemHref,
 	pollHref,
 	replyHref,
 	spotOf,
@@ -55,13 +58,28 @@ const answer: Answer = {
 	by: bo,
 	at: 1
 };
+const poem: Poem = {
+	id: 'did:plc:ada/3lpoem',
+	by: ada,
+	name: 'Moss',
+	text: 'soft green\nunder the arcade',
+	tiles: [],
+	board: null,
+	sources: [],
+	day: null,
+	anisota: null,
+	bluesky: null,
+	at: 1,
+	createdAt: '2026-12-21T00:00:00.000Z'
+};
 const known: Known = {
 	messages: [line],
 	threads: [thread],
 	replies: [reply],
 	polls: [poll],
 	questions: [],
-	answers: [answer]
+	answers: [answer],
+	poems: [poem, { ...poem, id: 'did:plc:bo/3lpoem', by: bo, name: '' }]
 };
 const nothing: Known = {
 	messages: [],
@@ -69,7 +87,8 @@ const nothing: Known = {
 	replies: [],
 	polls: [],
 	questions: [],
-	answers: []
+	answers: [],
+	poems: []
 };
 
 const spot = (path: string) => spotOf(`${HOME}${path}`, homes);
@@ -136,6 +155,25 @@ describe('spotOf', () => {
 		});
 	});
 
+	it('reads a poem on the wall, and the Whiteboard from before it moved into Create', () => {
+		expect(spot(poemHref(poem.id))).toMatchObject({
+			room: { id: 'create' },
+			sub: { id: 'poetry' },
+			what: { kind: 'poem', id: poem.id }
+		});
+		expect(poemHref(poem.id)).toBe('/create/poetry?poem=did:plc:ada/3lpoem');
+		expect(poemAnchor(poem.id)).toBe('poem-did_plc_ada~3lpoem');
+		expect(spot('/create/poetry')?.what).toEqual({ kind: 'room' });
+		for (const path of ['/create/whiteboard', '/whiteboard']) {
+			expect(spot(path)).toMatchObject({
+				room: { id: 'create' },
+				sub: { id: 'whiteboard' },
+				path: '/create/whiteboard'
+			});
+		}
+		expect(spot('/whiteboard?x=1#y')?.path).toBe('/create/whiteboard?x=1#y');
+	});
+
 	it('keeps the path, the query and the hash, to go to in the tab', () => {
 		expect(spot(replyHref(thread.id, reply.id))?.path).toBe(replyHref(thread.id, reply.id));
 	});
@@ -177,6 +215,11 @@ describe('labelOf', () => {
 		});
 		expect(label('/arcade/circle')).toMatchObject({ where: 'Arcade', what: 'Perfect circle' });
 		expect(label('/directory/ada.example.com').what).toBe('@ada.example.com');
+		expect(label(poemHref(poem.id))).toMatchObject({
+			where: 'Post Poetry',
+			what: '“Moss” by Ada'
+		});
+		expect(label(poemHref('did:plc:bo/3lpoem')).what).toBe('Bo’s poem');
 	});
 
 	it('names what the rooms do not have by its kind while they are still being read', () => {

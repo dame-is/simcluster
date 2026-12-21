@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Db } from '#lib/data/types.ts';
-import { ROOMS } from '#lib/rooms.ts';
+import { ROOMS, SUBROOMS } from '#lib/rooms.ts';
 import {
 	DATE_AHEAD,
 	doneIn,
@@ -37,6 +37,7 @@ const empty = (): Db => ({
 	answerReplies: [],
 	drawings: [],
 	notes: [],
+	poems: [],
 	reactions: []
 });
 
@@ -49,7 +50,9 @@ describe('the way round', () => {
 		for (const task of TASKS) {
 			if (task.room) {
 				expect(TOUR_ROOMS).toContain(task.room);
-				expect(task.path).toBe(`/${task.room}`);
+				const sub = task.sub ? SUBROOMS.find((s) => s.id === task.sub) : null;
+				if (sub) expect(sub.parent).toBe(task.room);
+				expect(task.path).toBe(sub ? sub.path : `/${task.room}`);
 			}
 		}
 		expect(new Set(TASKS.map((task) => task.id)).size).toBe(TASKS.length);
@@ -126,7 +129,7 @@ describe('progress and what comes next', () => {
 				nextOf(
 					progressOf(
 						new Set(TOUR_ROOMS),
-						new Set(['chat', 'icebreaker', 'vote', 'score', 'whiteboard'])
+						new Set(['chat', 'icebreaker', 'vote', 'score', 'whiteboard', 'poem'])
 					),
 					null
 				)

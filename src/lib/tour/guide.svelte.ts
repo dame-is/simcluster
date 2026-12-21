@@ -18,7 +18,7 @@
 import { page } from '$app/state';
 import { access } from '#lib/atproto/access.svelte.ts';
 import { looked } from '#lib/news/looked.svelte.ts';
-import { roomForPath } from '#lib/rooms.ts';
+import { roomForPath, subroomForPath } from '#lib/rooms.ts';
 import { settings } from '#lib/settings/settings.svelte.ts';
 import { isOut, nextOf, nextRoom, progressOf, type Next, type Progress } from './steps.ts';
 import { tour } from './tour.svelte.ts';
@@ -45,7 +45,13 @@ class Guide {
 	progress: Progress = $derived(progressOf(this.seen, new Set(tour.record.tasks)));
 
 	/** What to do next, from the room this tab is in. */
-	next: Next | null = $derived(nextOf(this.progress, roomForPath(page.url.pathname)?.id ?? null));
+	next: Next | null = $derived(
+		nextOf(
+			this.progress,
+			roomForPath(page.url.pathname)?.id ?? null,
+			subroomForPath(page.url.pathname)?.id ?? null
+		)
+	);
 
 	/** The room Home points to as the next. */
 	nextRoom = $derived(nextRoom(this.next));

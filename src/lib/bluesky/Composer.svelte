@@ -159,7 +159,7 @@
 	type Made = { context?: ReplyContext; quoted?: ShownPost; editing?: Editing; thumbs?: string[] };
 
 	async function open(intent: Intent, did: string): Promise<Made> {
-		if (intent.kind === 'new') return {};
+		if (intent.kind === 'new' || intent.kind === 'share') return {};
 		if (intent.kind === 'reply') {
 			const got = await fetchReplyContext(intent.uri);
 			if (!got) throw new Blocked('That post could not be found, so it can’t be replied to here.');
@@ -221,8 +221,19 @@
 			posts = [post];
 			return;
 		}
-		posts = draft?.posts.length ? draft.posts.map((p) => new PostState(p)) : [new PostState()];
+		posts = draft?.posts.length ? draft.posts.map((p) => new PostState(p)) : [startOf(intent)];
 		if (intent.kind === 'quote' && draft?.quoting !== false) posts[0].quote = quoted;
+	}
+
+	/** The post a share starts with, before anything of it has been kept: its words and picture. */
+	function startOf(intent: Intent): PostState {
+		if (intent.kind !== 'share') return new PostState();
+		return new PostState({
+			text: intent.text,
+			pictures: intent.picture ? [intent.picture] : [],
+			labels: [],
+			dismissed: []
+		});
 	}
 
 	function clear() {
@@ -523,7 +534,8 @@
 		new: 'Post to Bluesky',
 		reply: 'Reply on Bluesky',
 		quote: 'Quote on Bluesky',
-		edit: 'Edit your post'
+		edit: 'Edit your post',
+		share: 'Post to Bluesky'
 	};
 
 	const placeholder = (index: number) =>

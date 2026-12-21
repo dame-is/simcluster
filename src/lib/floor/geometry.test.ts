@@ -406,13 +406,13 @@ describe('the things the window rests on', () => {
 		// On its side, a phone goes up and down the floor a little way: not far enough to put the Forum in the middle.
 		const mark = beside('centre', onSide);
 		const top = beside('forum', onSide);
-		const foot = beside('whiteboard', onSide);
+		const foot = beside('create', onSide);
 		expect(rest(mark, onSide).thing.id).toBe('centre');
 		expect(rest(top, onSide)).toEqual({ thing: by('forum'), to: top });
-		expect(rest(foot, onSide)).toEqual({ thing: by('whiteboard'), to: foot });
+		expect(rest(foot, onSide)).toEqual({ thing: by('create'), to: foot });
 		// Most of the way there is enough, and a little way is not.
 		const part = (share: number) => ({ ...mark, y: mark.y + (foot.y - mark.y) * share });
-		expect(rest(part(0.85), onSide).thing.id).toBe('whiteboard');
+		expect(rest(part(0.85), onSide).thing.id).toBe('create');
 		expect(rest(part(0.4), onSide)).toEqual({ thing: by('centre'), to: mark });
 	});
 
@@ -430,7 +430,7 @@ describe('the things the window rests on', () => {
 		expect(beyond(things, mark, 1, 0)?.id).toBe('lab');
 		expect(beyond(things, mark, -1, 0)?.id).toBe('arcade');
 		expect(beyond(things, mark, 0, -1)?.id).toBe('forum');
-		expect(beyond(things, mark, 0, 1)?.id).toBe('whiteboard');
+		expect(beyond(things, mark, 0, 1)?.id).toBe('create');
 	});
 
 	it('goes nowhere from a room at the floor’s edge', () => {

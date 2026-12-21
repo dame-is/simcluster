@@ -103,7 +103,7 @@ const SUB_CARDS: Card[] = SUBROOMS.map((sub) => {
 		line: sub.blurb,
 		title: titled(sub.name),
 		description: sub.blurb,
-		alt: `${sub.name}, one of the ${parent.name} on the ${SITE_NAME} site. ${sub.blurb}`,
+		alt: `${sub.name}, a room in ${parent.name} on the ${SITE_NAME} site. ${sub.blurb}`,
 		within: parent.name,
 		room: parent.id,
 		ink: `data-${sub.ink}`,
@@ -257,9 +257,10 @@ export const CARDS: Card[] = [
  * Pages that are left without a card on purpose: a link to one of them
  * shows nothing of its own. Signing in comes back to the first, and nobody
  * should be sent there. The back room is only for the group's admins and
- * moderators, and has nothing to show anyone else.
+ * moderators, and has nothing to show anyone else. The whiteboard's old
+ * address only sends the visitor on to where it is now, in Create.
  */
-export const NO_CARD: readonly string[] = ['/oauth/callback', '/backroom'];
+export const NO_CARD: readonly string[] = ['/oauth/callback', '/backroom', '/whiteboard'];
 
 const key = (path: string) => (path.length > 1 ? path.replace(/\/+$/, '') : path);
 const BY_PATH = new Map(CARDS.map((card) => [card.path, card]));

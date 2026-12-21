@@ -15,7 +15,8 @@
  *   arcade       scores
  *   icebreakers  answers and replies to them, and the day's question once a
  *                new day has begun
- *   whiteboard   drawings, and notes put up, moved or changed
+ *   create       on the whiteboard, drawings, and notes put up, moved or
+ *                changed; in Post Poetry, poems hung on the wall
  *   rainshare    asks, once the board has been opened this visit (it is
  *                read only from its own room, src/lib/rainshare/)
  *
@@ -29,7 +30,7 @@
 
 import { dayOf } from '#lib/data/prompts.ts';
 import type { Db } from '#lib/data/types.ts';
-import { roomById, type RoomId } from '#lib/rooms.ts';
+import { roomByStoredId, type RoomId } from '#lib/rooms.ts';
 
 /** How many new things each room holds, for the rooms that hold any. */
 export type News = Partial<Record<RoomId, number>>;
@@ -67,10 +68,11 @@ function itemsIn(room: RoomId, db: Db, asks: readonly AskLike[] | null, me: stri
 			return db.scores.map((s) => ({ at: s.at, by: s.by.id }));
 		case 'icebreakers':
 			return [...db.answers, ...db.answerReplies].map((a) => ({ at: a.at, by: a.by.id }));
-		case 'whiteboard':
+		case 'create':
 			return [
 				...db.drawings.map((d) => ({ at: d.at, by: d.by.id })),
-				...db.notes.map((n) => ({ at: Math.max(n.at, n.moved), by: n.by.id }))
+				...db.notes.map((n) => ({ at: Math.max(n.at, n.moved), by: n.by.id })),
+				...db.poems.map((p) => ({ at: p.at, by: p.by.id }))
 			];
 		case 'rainshare':
 			return (asks ?? []).map((a) => ({ at: a.at, by: a.mine ? me : null }));
@@ -87,7 +89,7 @@ export const NEWSY: readonly RoomId[] = [
 	'lab',
 	'arcade',
 	'icebreakers',
-	'whiteboard',
+	'create',
 	'rainshare'
 ];
 
@@ -150,7 +152,11 @@ export type Kept = { since: number; rooms: Partial<Record<RoomId, number>> };
 
 export const NOTHING: Kept = { since: 0, rooms: {} };
 
-/** What a browser holds for an account, checked: a room that is not one, or a look that is not a time, is left out. */
+/**
+ * What a browser holds for an account, checked: a room that is not one, or a
+ * look that is not a time, is left out. A room that has moved is read under
+ * the id it has now (src/lib/rooms.ts), the later look where both are kept.
+ */
 export function readKept(raw: string | null): Kept {
 	if (!raw) return NOTHING;
 	try {
@@ -158,9 +164,10 @@ export function readKept(raw: string | null): Kept {
 		const since = Number(value?.since);
 		const rooms: Kept['rooms'] = {};
 		if (value?.rooms && typeof value.rooms === 'object') {
-			for (const [room, at] of Object.entries(value.rooms as Record<string, unknown>)) {
-				if (roomById(room) && typeof at === 'number' && Number.isFinite(at) && at > 0) {
-					rooms[room as RoomId] = at;
+			for (const [name, at] of Object.entries(value.rooms as Record<string, unknown>)) {
+				const room = roomByStoredId(name)?.id;
+				if (room && typeof at === 'number' && Number.isFinite(at) && at > (rooms[room] ?? 0)) {
+					rooms[room] = at;
 				}
 			}
 		}
@@ -252,11 +259,16 @@ export function laterLooks(a: Looks | undefined, b: Looks | undefined): Looks | 
 	return since ? { since, rooms } : { rooms };
 }
 
-/** A record of looking as this browser keeps it: the rooms this copy knows, in milliseconds. */
+/**
+ * A record of looking as this browser keeps it: the rooms this copy knows,
+ * in milliseconds, a room that has moved under the id it has now.
+ */
 export function keptOf(looks: Looks): Kept {
 	const rooms: Kept['rooms'] = {};
-	for (const { room, at } of looks.rooms) {
-		if (roomById(room)) rooms[room as RoomId] = Date.parse(at);
+	for (const { room: name, at } of looks.rooms) {
+		const room = roomByStoredId(name)?.id;
+		const ms = Date.parse(at);
+		if (room && ms > (rooms[room] ?? 0)) rooms[room] = ms;
 	}
 	const since = looks.since ? Date.parse(looks.since) : 0;
 	return { since, rooms };

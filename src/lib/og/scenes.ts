@@ -20,7 +20,7 @@ import { GROUP } from '#lib/atproto/config.ts';
 import type { GameId } from '#lib/data/types.ts';
 import { outlinesIn } from '#lib/directory/ground.ts';
 import type { Member } from '#lib/directory/members.ts';
-import { SUBROOMS } from '#lib/rooms.ts';
+import { SUBROOMS, type ParentId } from '#lib/rooms.ts';
 import { SITE_NAME } from '#lib/site.ts';
 import type { Card, Scene } from './cards.ts';
 import { box, crown, disc, grid, mark, markInks, n, path, place, rule, within } from './draw.ts';
@@ -421,20 +421,79 @@ function forge(t: Tone): string {
 	return out + disc(440, line, 13, { fill: t.ink });
 }
 
-/** The three landmarks, as they stand on the Landmarks room's front: each a door in its own ink. */
-function landmarks(t: Tone): string {
+/**
+ * A room that has rooms inside it: a card for each, in its own ink, with
+ * its name and the way in. Landmarks has three, Create two, drawn taller.
+ */
+function inside(t: Tone, parent: ParentId): string {
+	const subs = SUBROOMS.filter((sub) => sub.parent === parent);
+	const gap = 18;
+	const h = (SCENE_H - gap * (subs.length - 1)) / subs.length;
 	let out = '';
-	SUBROOMS.forEach((sub, i) => {
-		const y = i * 146;
+	subs.forEach((sub, i) => {
+		const y = i * (h + gap);
 		const ink = t.set[`data-${sub.ink}`];
 		const on = t.set[`on-data-${sub.ink}`];
 		out +=
-			box(0, y, SCENE_W, 128, { fill: t.paper, stroke: mix(ink, 45, t.paper), line: 1.5, r: 4 }) +
+			box(0, y, SCENE_W, h, { fill: t.paper, stroke: mix(ink, 45, t.paper), line: 1.5, r: 4 }) +
 			path(`M0 ${y + 4}a4 4 0 0 1 4 -4h${SCENE_W - 8}a4 4 0 0 1 4 4v52H0Z`, { fill: ink }) +
 			write(sub.name, { x: 20, y: y + 38, face: 'display', size: 26, fill: on }) +
 			path(`M${SCENE_W - 46} ${y + 28}h18m-7 -7 7 7 -7 7`, { stroke: on, line: 2.5 }) +
-			bar(20, y + 76, [330, 300, 350][i], 11, mix(ink, 24, t.paper)) +
-			bar(20, y + 98, [210, 240, 180][i], 11, mix(ink, 24, t.paper));
+			bar(20, y + 76, [330, 300, 350][i % 3], 11, mix(ink, 24, t.paper)) +
+			bar(20, y + 98, [210, 240, 180][i % 3], 11, mix(ink, 24, t.paper));
+	});
+	return out;
+}
+
+/** Landmarks: the three landmarks, a card each. */
+const landmarks = (t: Tone) => inside(t, 'landmarks');
+
+/** Create: the whiteboard and Post Poetry, a card each. */
+const create = (t: Tone) => inside(t, 'create');
+
+/**
+ * Post Poetry: a field with word tiles set out in a few lines, a little
+ * turned, and the heap of tiles still to use under it. The tiles are blank:
+ * no words are made up.
+ */
+function poetry(t: Tone): string {
+	const tile = (x: number, y: number, w: number, rot: number, fill: string, edge: string) =>
+		`<g transform="rotate(${rot} ${x + w / 2} ${y + 14})">` +
+		box(x, y, w, 28, { fill, stroke: edge, line: 1.5, r: 2 }) +
+		bar(x + 9, y + 10, w - 18, 8, t.strong) +
+		'</g>';
+	const lines: [number, number, number][][] = [
+		[
+			[60, 46, -2],
+			[118, 72, 1],
+			[202, 38, -1]
+		],
+		[
+			[96, 58, 2],
+			[166, 88, -1],
+			[266, 50, 1],
+			[328, 30, 0]
+		],
+		[
+			[74, 66, -1],
+			[152, 44, 2]
+		]
+	];
+	let out = panel(t, 0, 0, SCENE_W, 262);
+	lines.forEach((line, row) => {
+		for (const [x, w, rot] of line) out += tile(x, 52 + row * 62, w, rot, t.paper, t.edge);
+	});
+	out += panel(t, 0, 280, SCENE_W, 140);
+	const heap = [54, 40, 70, 32, 58, 46, 64, 36, 50, 60, 42, 56];
+	let x = 18;
+	let y = 300;
+	heap.forEach((w, i) => {
+		if (x + w > SCENE_W - 18) {
+			x = 18;
+			y += 42;
+		}
+		out += tile(x, y, w, [1, -1, 0, 2, -2][i % 5], t.faint, mix(t.ink, 28, t.paper));
+		x += w + 10;
 	});
 	return out;
 }
@@ -859,7 +918,9 @@ const SCENES: Record<Exclude<Scene, 'home' | 'map' | 'account'>, (t: Tone) => st
 	icebreakers,
 	polls,
 	directory,
+	create,
 	whiteboard,
+	poetry,
 	rainshare,
 	forge,
 	landmarks,

@@ -98,7 +98,9 @@
 		if (!action) return;
 		if (action.path) {
 			shutTools();
-			void goto(resolve(action.path));
+			// Every shortcut's path is one of the site's own pages (Path in ./actions.ts), but there are
+			// more of them than the type checker will match against the routes one by one.
+			void goto(resolve(action.path as '/'));
 			return;
 		}
 		switch (id) {

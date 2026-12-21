@@ -1,0 +1,33 @@
+/*
+ * A word tile and the paper it sits on, wherever a poem is drawn: the
+ * studio, the wall, a poem on its own. The picture a poem is posted to
+ * Bluesky as is drawn from these as they are on the page (./picture.ts),
+ * so its padding and line height are kept to what that draws: 0.28em and
+ * 0.45em round a line one em high.
+ */
+
+.poem-paper {
+	background: color-mix(in srgb, var(--room, var(--data-2)) 16%, var(--bg-primary));
+	border: var(--edge) solid color-mix(in srgb, var(--room, var(--data-2)) 40%, var(--border-medium));
+	border-radius: var(--radius-card);
+}
+
+.poem-tile {
+	box-sizing: border-box;
+	padding: 0.28em 0.45em;
+	font-family: var(--font-sans);
+	font-weight: 600;
+	line-height: 1;
+	color: var(--text-primary);
+	white-space: nowrap;
+	background: var(--bg-elevated);
+	border: 1px solid var(--border-medium);
+	border-radius: 2px;
+	box-shadow: 0 0.08em 0 color-mix(in srgb, var(--text-primary) 16%, transparent);
+}
+
+/* An ending (ing, ed) is set a little apart, so it reads as half a word. */
+.poem-tile[data-fragment] {
+	font-style: italic;
+	font-weight: 500;
+}
