@@ -15,6 +15,9 @@
  *   server, once they have allowed it (account.notifying), every minute
  *   while the tab is looked at (./bluesky.ts). Those from the cluster
  *   count towards the bell; the rest are listed without counting.
+ * - What happened while a member was away is one, for a member who chose
+ *   to have it here rather than as a card (src/lib/away). Pressing it
+ *   opens the summary.
  *
  * What is new is what is dated after the last time the list was looked at
  * (./seen.svelte.ts), which a signed-in person's settings carry to their
@@ -25,6 +28,9 @@
 
 import { untrack } from 'svelte';
 import { account } from '#lib/atproto/account.svelte.ts';
+import { awayNote, due, summaryOf } from '#lib/away/away.ts';
+import { away } from '#lib/away/away.svelte.ts';
+import { vouched } from '#lib/away/vouched.svelte.ts';
 import { ANNOUNCEMENT, ANNOUNCERS, NOTIFY_METHOD } from '#lib/atproto/config.ts';
 import { group } from '#lib/atproto/group.svelte.ts';
 import { nameOf } from '#lib/atproto/names.svelte.ts';
@@ -157,6 +163,12 @@ class Notifications {
 		const me = store.me;
 		if (me) {
 			lists.push(groupNotes(store.db, me.id, { now, handle: account.handle, nameOf }));
+			// Back after a while away, for a member who would have that here (src/lib/away).
+			const back = away.back;
+			if (away.way === 'notification' && store.settled && due(away.after, back, now) && vouched()) {
+				const note = back && awayNote(summaryOf(store.db, me.id, back.since, now), back);
+				if (note) lists.push([note]);
+			}
 		}
 		const directory = this.#directory;
 		if (this.bluesky !== 'off' && this.bluesky !== 'ask' && directory) {

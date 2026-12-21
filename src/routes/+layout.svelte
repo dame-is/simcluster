@@ -7,6 +7,8 @@
 	import favicon from '#lib/assets/favicon.svg';
 	import { access, building, gate } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
+	import AwayNote from '#lib/away/AwayNote.svelte';
+	import AwaySummary from '#lib/away/AwaySummary.svelte';
 	import { faceFor, wantFaces } from '#lib/atproto/faces.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { known } from '#lib/atproto/known.svelte.ts';
@@ -350,6 +352,8 @@
 	<ReactionPicker />
 	<ChannelPanel />
 	<Summons />
+	<AwayNote />
+	<AwaySummary />
 {/if}
 
 <style>
