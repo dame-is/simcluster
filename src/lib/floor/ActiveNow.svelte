@@ -1,12 +1,14 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { clusterPulse } from '#lib/simcluster/pulse.svelte.ts';
+	import { fold } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
 
 	/**
-	 * How many of the cluster's accounts are active now, as a line in a menu
-	 * of who is around, and a way to the Map, whose live layer opens on the
-	 * same count and draws what they are doing.
+	 * How many of the cluster's accounts are active now, as one line in a
+	 * menu of who is around ("98 of 568 active in the cluster"), and a way to
+	 * the Map, whose live layer opens on the same count and draws what they
+	 * are doing. The half hour it counts over is in its title and its label.
 	 *
 	 * Who is around is who has this site open. This is the cluster at large:
 	 * how many of the accounts with the simcluster or simfriends label made a
@@ -19,9 +21,10 @@
 	 * live button has, since the site's status colours are close to some
 	 * palettes' room colours: a filled dot that beats while the count is
 	 * fresh, one that breathes while it is first read, and a hollow ring when
-	 * the count is stale, behind, or couldn't be read. A stale count is greyed
-	 * and says so, and one that couldn't be read again says when it is from,
-	 * so an old number is not taken for now.
+	 * the count is stale, behind, or couldn't be read. A stale count is greyed,
+	 * and a second line folds out under it to say so; for one that couldn't be
+	 * read again, it says when the count is from, so an old number is not
+	 * taken for now.
 	 */
 	let {
 		onjump
@@ -38,16 +41,9 @@
 	);
 	const time = (at: number) =>
 		new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+	/** Only when the count isn't now: why. */
 	const note = $derived(
-		!pulse
-			? null
-			: `of ${pulse.members.toLocaleString()}, ${
-					stale
-						? 'but the count may be behind'
-						: failed
-							? `as of ${time(pulse.at)}`
-							: `in the last ${pulse.minutes} minutes`
-				}`
+		!pulse ? null : stale ? 'may be behind' : failed ? `as of ${time(pulse.at)}` : null
 	);
 	const said = $derived(
 		[
@@ -95,23 +91,22 @@
 	{@attach watching}
 >
 	<i class="live" data-looking={look === 'reading' || undefined} aria-hidden="true"></i>
-	<span class="words" aria-hidden="true">
+	<span class="what" aria-hidden="true">
 		{#if pulse}
-			<span class="what">
-				<strong class="n mono"><Roll value={pulse.active} /></strong> active in the cluster
-			</span>
-			<span class="note mono">{note}</span>
+			<strong class="n mono"><Roll value={pulse.active} /></strong> of {pulse.members.toLocaleString()}
+			active in the cluster
 		{:else if failed}
-			<span class="what">Active in the cluster</span>
-			<span class="note mono">couldn’t count them just now</span>
+			Couldn’t count who is active
 		{:else}
-			<span class="what">Counting the cluster…</span>
-			<i class="bone" style:--bone-w="11em"></i>
+			Counting the cluster…
 		{/if}
 	</span>
 	<svg class="go" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
 		<path d="M3 8h9.5M9 4.5 12.5 8 9 11.5" fill="none" stroke="currentColor" stroke-width="1.5" />
 	</svg>
+	{#if note}
+		<span class="note mono" aria-hidden="true" transition:fold>{note}</span>
+	{/if}
 </a>
 
 <style>
@@ -119,7 +114,7 @@
 		display: grid;
 		grid-template-columns: 8px minmax(0, 1fr) auto;
 		align-items: center;
-		gap: 10px;
+		gap: 8px 10px;
 		padding: 6px 8px;
 		color: inherit;
 		text-decoration: none;
@@ -163,14 +158,10 @@
 		}
 	}
 
-	.words {
-		display: grid;
-		min-width: 0;
-		line-height: 1.3;
-	}
-
 	.what {
-		font-size: 0.9rem;
+		min-width: 0;
+		font-size: 0.86rem;
+		line-height: 1.3;
 	}
 
 	.n {
@@ -182,13 +173,12 @@
 		color: var(--text-tertiary);
 	}
 
+	/* Under the words, when the count isn't now. */
 	.note {
+		grid-column: 2 / -1;
+		margin-top: -8px;
 		font-size: calc(0.74rem * var(--mono-scale));
 		color: var(--text-tertiary);
-	}
-
-	.bone {
-		font-size: calc(0.74rem * var(--mono-scale));
 	}
 
 	.go {
