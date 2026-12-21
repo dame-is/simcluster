@@ -446,6 +446,8 @@
 	{:else if item.shut}
 		<span class="note" title="Members only"><Lock size={12} /></span>
 		<span class="sr-only">(members only)</span>
+	{:else if item.kind === 'home' && now.kind === 'member' && !presence.known}
+		<span class="note mono"><span>Looking around…</span></span>
 	{:else if item.kind === 'home' && item.count}
 		<span class="note mono"><span><Roll value={item.count} /> around</span></span>
 	{:else if item.kind === 'room' && item.count}

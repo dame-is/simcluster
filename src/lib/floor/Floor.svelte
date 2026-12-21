@@ -857,6 +857,7 @@
 						locked={locked(room)}
 						unseen={outside}
 						pending={checking}
+						looking={!presence.known}
 						inner={subroomsOf(room.id)}
 						onpick={() => pickRoom(room)}
 						onenter={() => enter(room)}

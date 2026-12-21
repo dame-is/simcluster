@@ -20,6 +20,11 @@
 	 * glance, and a room or a disc on it to go straight there.
 	 *
 	 * Only a member is shown who is around, so only a member has this.
+	 *
+	 * Until it is known who is around (`presence.known`), it says it is still
+	 * looking instead of how many, and the list has a bone where whoever else
+	 * is found will be: so someone arriving is not told they are alone just
+	 * because the others have not been read yet.
 	 */
 	let { people, onperson }: { people: Person[]; onperson: (person: Person) => void } = $props();
 
@@ -30,8 +35,12 @@
 </script>
 
 <button class="btn around" data-size="small" type="button" popovertarget="{uid}-list">
-	<i class="live" aria-hidden="true"></i>
-	<span><Roll value={people.length} /> around</span>
+	<i class="live" data-looking={!presence.known || undefined} aria-hidden="true"></i>
+	{#if presence.known}
+		<span><Roll value={people.length} /> around</span>
+	{:else}
+		<span>Looking around…</span>
+	{/if}
 	<svg class="chevron" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
 		<path d="m4 9.5 4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" />
 	</svg>
@@ -75,6 +84,13 @@
 					</button>
 				</li>
 			{/each}
+			{#if !presence.known}
+				<li class="waiting">
+					<i class="bone" data-shape="disc" style:--bone-s="26px" aria-hidden="true"></i>
+					<i class="bone" style:--bone-w="7.5em" aria-hidden="true"></i>
+					<span class="sr-only">Looking for who else is around</span>
+				</li>
+			{/if}
 		</ul>
 	</div>
 	<div class="mine">
@@ -158,6 +174,15 @@
 		background: var(--bg-secondary);
 	}
 
+	/* Where whoever else is around will be, once it is known. */
+	.waiting {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 40px;
+		padding: 4px 8px;
+	}
+
 	.row-name {
 		min-width: 0;
 		font-weight: 600;
@@ -205,7 +230,8 @@
 			border-radius: var(--radius-dock);
 		}
 
-		.row {
+		.row,
+		.waiting {
 			min-height: 48px;
 		}
 	}

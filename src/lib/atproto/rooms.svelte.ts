@@ -10,12 +10,20 @@
  * few seconds which repos have changed and pulls only those, and only what
  * changed in them. It stops asking while the tab is hidden.
  *
+ * Who is around comes first. Pulling a repo whole, the first time, can take
+ * a while, so on opening the rooms first read just the record that says
+ * where its member is from each repo written to in the last few minutes
+ * (anyone around has written to theirs in the last minute and a half), and
+ * pull the repos written to most lately first. Until those records have
+ * come, it is not known yet who is around (`looked`), and the page says it
+ * is still looking rather than that nobody is there.
+ *
  * What a member writes shows at once, and is taken back if their server
  * refuses it. Until their server has it, it is known to be on its way
  * (`sending`), so a room can show it as not yet saved; a refused line of
  * chat is handed back (`refused`), to go into the box it was typed in. This
- * file is loaded only for someone who can use the space, so the space
- * library is not part of what every visitor downloads.
+ * file is loaded only for someone signed in, so the space library is not
+ * part of what every visitor downloads.
  */
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';
@@ -26,6 +34,7 @@ import type { NoteColor, PollMethod, PollResults, Stroke } from '#lib/data/types
 import * as net from '#lib/lexicons/net.ts';
 import { COLLECTIONS, GROUP, LABEL, ROOMS_SPACE } from './config.ts';
 import { nameOf } from './names.svelte.ts';
+import { tidTime } from './tid.ts';
 import { missingScope, notAllowed, refusalOf as codeOf } from './xrpc.ts';
 import {
 	ballotKeys,
@@ -35,6 +44,7 @@ import {
 	make,
 	parseUri,
 	presenceOf,
+	PRESENCE_WINDOW,
 	toDb,
 	uriOfId,
 	voteKey,
@@ -60,6 +70,12 @@ const BACKOFF_MS = 60_000;
 const BEAT_MS = 90_000;
 /** How many repos are pulled at once. */
 const LANES = 4;
+/** How many presence records are read at once, on opening: each is small. */
+const GLANCES = 8;
+/** The longest who is around is waited for, on opening, before what has come is taken as all there is. */
+const GLANCE_MS = 4_000;
+/** A repo last written longer ago than this holds nobody who is around now: the presence window, and some leeway for servers' clocks. */
+const LATELY_MS = PRESENCE_WINDOW + 2 * 60_000;
 
 type Space = SpaceClient<typeof net.simcluster.rooms.main>;
 
@@ -76,13 +92,19 @@ type Head = NonNullable<Parameters<SpaceClient['pullRepo']>[0]['head']>;
 type AnyRecord = Parameters<SpaceClient['createRecord']>[0];
 
 /** Run `work` on each item, a few at a time. */
-async function lanes<T>(items: T[], work: (item: T) => Promise<void>) {
+async function lanes<T>(items: T[], work: (item: T) => Promise<void>, width = LANES) {
 	let next = 0;
 	await Promise.all(
-		Array.from({ length: Math.min(LANES, items.length) }, async () => {
+		Array.from({ length: Math.min(width, items.length) }, async () => {
 			while (next < items.length) await work(items[next++]);
 		})
 	);
+}
+
+/** When a repo was last written, by the writer set's revisions; now, when they do not say. */
+function writtenAt(writer: { repoRev: string; spaceRev: string }): number {
+	const times = [tidTime(writer.repoRev), tidTime(writer.spaceRev)].filter((t) => t !== null);
+	return times.length ? Math.max(...times) : Date.now();
 }
 
 export class SharedRooms {
@@ -109,6 +131,8 @@ export class SharedRooms {
 	/** Repos whose last pull failed (their server was down, say), to try again next time. */
 	#retry = new Set<string>();
 	#version = $state(0);
+	/** Whether the presence records read first, on opening, have come (or been waited for long enough). */
+	#glanced = $state(false);
 
 	#closed = false;
 	#running = false;
@@ -143,6 +167,15 @@ export class SharedRooms {
 		void this.#version;
 		return toDb(this.#recs.values(), nameOf);
 	});
+
+	/**
+	 * Whether it is known yet who is around: once the first look at who
+	 * could be has come back, or the rooms are open, or shut for good.
+	 * Before that, the people in `here` are only those found so far.
+	 */
+	get looked(): boolean {
+		return this.#glanced || this.status !== 'opening';
+	}
 
 	/** Who is around, by their presence records. */
 	here = $derived.by(() => {
@@ -245,6 +278,8 @@ export class SharedRooms {
 		this.#running = true;
 		try {
 			const dirty = new Set<string>(this.#retry);
+			/** When each repo listed was last written. */
+			const lately = new Map<string, number>();
 			let top = this.#cursor;
 			for await (const writer of this.#space.writers(
 				this.#cursor ? { cursor: this.#cursor } : {}
@@ -255,12 +290,26 @@ export class SharedRooms {
 					this.#heads.delete(writer.repo);
 					this.#retry.delete(writer.repo);
 					dirty.delete(writer.repo);
-				} else if (this.#heads.get(writer.repo)?.rev !== writer.repoRev) {
-					dirty.add(writer.repo);
+					lately.delete(writer.repo);
+				} else {
+					lately.set(writer.repo, writtenAt(writer));
+					if (this.#heads.get(writer.repo)?.rev !== writer.repoRev) dirty.add(writer.repo);
 				}
 			}
+			// The repos written to last go first: whoever is around now is among them.
+			const now = Date.now();
+			const order = [...dirty].sort((a, b) => (lately.get(b) ?? now) - (lately.get(a) ?? now));
+			// Before any repo is pulled whole for the first time, where its member is, if they could be around.
+			const glance = this.#glance(
+				order.filter(
+					(repo) =>
+						repo !== this.did &&
+						!this.#heads.has(repo) &&
+						now - (lately.get(repo) ?? now) <= LATELY_MS
+				)
+			);
 			// One member's server being down holds up nobody else's lines.
-			await lanes([...dirty], (repo) =>
+			await lanes(order, (repo) =>
 				this.#pull(repo).then(
 					() => void this.#retry.delete(repo),
 					(e) => {
@@ -269,6 +318,7 @@ export class SharedRooms {
 					}
 				)
 			);
+			await glance;
 			this.#cursor = top;
 			if (this.#closed) return;
 			if (this.status !== 'live') {
@@ -308,6 +358,40 @@ export class SharedRooms {
 			this.#running = false;
 			this.#schedule();
 		}
+	}
+
+	/**
+	 * Read just the record that says where each of these repos' members is:
+	 * a small read, where pulling a repo whole can take a while. A repo
+	 * pulled whole in the meantime has the last word. Once these have come,
+	 * or GLANCE_MS has gone by, it is known who is around (`looked`).
+	 */
+	async #glance(repos: string[]) {
+		const enough = this.#glanced ? undefined : setTimeout(() => (this.#glanced = true), GLANCE_MS);
+		await lanes(
+			repos,
+			async (repo) => {
+				try {
+					const { body } = await this.#space.getRecord(COLLECTIONS.presence, 'self', {
+						repo: repo as `did:${string}:${string}`
+					});
+					if (this.#closed || this.#heads.has(repo)) return;
+					const rec: Rec = {
+						repo,
+						collection: COLLECTIONS.presence,
+						rkey: 'self',
+						value: body.value
+					};
+					this.#recs.set(keyOf(repo, COLLECTIONS.presence, 'self'), rec);
+					this.#version++;
+				} catch {
+					// Nothing there (they hide where they are), or their server did not answer: the pull will tell.
+				}
+			},
+			GLANCES
+		);
+		clearTimeout(enough);
+		this.#glanced = true;
 	}
 
 	/** Bring one repo up to date: what changed since last time, or all of it. */

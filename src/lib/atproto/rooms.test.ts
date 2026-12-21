@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OAuthSession } from '@atproto/oauth-client-browser';
+import { clock } from '#lib/data/clock.svelte.ts';
 import { COLLECTIONS } from './config.ts';
 import { make, type Write } from './records.ts';
 
@@ -11,29 +12,45 @@ import { make, type Write } from './records.ts';
 
 const fake = vi.hoisted(() => {
 	type Stored = { collection: string; rkey: string; record: unknown; cid: string };
-	type Repo = { rev: number; records: Map<string, Stored> };
+	type Repo = { rev: string; records: Map<string, Stored> };
 	const state = {
 		repos: new Map<string, Repo>(),
 		/** The writer set: each repo's latest update, by space revision. */
 		writers: new Map<string, { spaceRev: string; repoRev: string }>(),
-		spaceRev: 0,
 		pulls: [] as string[],
+		/** The repos whose presence record alone was asked for. */
+		glances: [] as string[],
+		/** Repos whose whole pull, or presence record, waits until the promise here settles. */
+		holdPull: new Map<string, Promise<void>>(),
+		holdGlance: new Map<string, Promise<void>>(),
 		down: new Set<string>(),
 		missing: false,
 		refuseWrites: false,
 		writes: [] as { op: string; collection: string; rkey: string }[]
 	};
-	const rev = (n: number) => String(n).padStart(10, '0');
+
+	/** A revision, as a server makes them: a TID of the time now, each later than the last. */
+	const S32 = '234567abcdefghijklmnopqrstuvwxyz';
+	let last = 0;
+	function rev() {
+		last = Math.max(Date.now() * 1000, last + 1);
+		let n = BigInt(last) << 10n;
+		let out = '';
+		for (let i = 0; i < 13; i++) {
+			out = S32[Number(n & 31n)] + out;
+			n >>= 5n;
+		}
+		return out;
+	}
 
 	function touch(repo: string) {
 		const r = state.repos.get(repo)!;
-		r.rev++;
-		state.spaceRev++;
-		state.writers.set(repo, { spaceRev: rev(state.spaceRev), repoRev: rev(r.rev) });
+		r.rev = rev();
+		state.writers.set(repo, { spaceRev: rev(), repoRev: r.rev });
 	}
 
 	function put(repo: string, collection: string, rkey: string, record: unknown) {
-		if (!state.repos.has(repo)) state.repos.set(repo, { rev: 0, records: new Map() });
+		if (!state.repos.has(repo)) state.repos.set(repo, { rev: '', records: new Map() });
 		const r = state.repos.get(repo)!;
 		r.records.set(`${collection}/${rkey}`, {
 			collection,
@@ -65,12 +82,24 @@ const fake = vi.hoisted(() => {
 		}
 		async pullRepo({ repo }: { repo: string }) {
 			state.pulls.push(repo);
+			await state.holdPull.get(repo);
 			if (state.down.has(repo)) throw new Error('server down');
 			const r = state.repos.get(repo)!;
 			return {
 				type: 'snapshot',
-				head: { rev: rev(r.rev), state: new Uint8Array() },
+				head: { rev: r.rev, state: new Uint8Array() },
 				records: [...r.records.values()]
+			};
+		}
+		/** One record, as it was when asked for, however long the answer takes. */
+		async getRecord(collection: string, rkey: string, { repo }: { repo: string }) {
+			state.glances.push(repo);
+			const stored = state.repos.get(repo)?.records.get(`${collection}/${rkey}`);
+			await state.holdGlance.get(repo);
+			if (state.down.has(repo)) throw new Error('server down');
+			if (!stored) throw refusal('RecordNotFound', 400);
+			return {
+				body: { uri: `${repo}/${collection}/${rkey}`, cid: stored.cid, value: stored.record }
 			};
 		}
 	}
@@ -140,6 +169,8 @@ const presenceWrites = () =>
 
 beforeEach(() => {
 	vi.useFakeTimers();
+	// The site's clock ticks only in a window, so each test sets it.
+	clock.now = Date.now();
 	vi.stubGlobal('document', {
 		visibilityState: 'visible',
 		addEventListener: vi.fn(),
@@ -148,8 +179,10 @@ beforeEach(() => {
 	const s = fake.state;
 	s.repos.clear();
 	s.writers.clear();
-	s.spaceRev = 0;
 	s.pulls = [];
+	s.glances = [];
+	s.holdPull.clear();
+	s.holdGlance.clear();
 	s.down.clear();
 	s.missing = false;
 	s.refuseWrites = false;
@@ -290,6 +323,83 @@ describe('SharedRooms', () => {
 		may = false;
 		await vi.advanceTimersByTimeAsync(200_000);
 		expect(presenceWrites()).toEqual(['put']);
+		rooms.close();
+	});
+
+	it('finds who is around before their repos have been pulled whole', async () => {
+		seed(ADA, make.presence('chat', Date.now() - 30_000));
+		seed(ADA, make.message('from ada', Date.now() - 20_000));
+		seed(BO, make.message('from bo', Date.now() - 10_000));
+		const { promise, resolve } = Promise.withResolvers<void>();
+		fake.state.holdPull.set(ADA, promise);
+		const rooms = await open();
+		expect(rooms.status).toBe('opening');
+		expect(rooms.looked).toBe(true);
+		expect(rooms.here.map((h) => [h.did, h.place])).toEqual([[ADA, 'chat']]);
+		expect(texts(rooms)).toEqual(['from bo']);
+		resolve();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(rooms.status).toBe('live');
+		expect(texts(rooms)).toEqual(['from ada', 'from bo']);
+		expect(rooms.here.map((h) => h.did)).toEqual([ADA]);
+		rooms.close();
+	});
+
+	it('looks only in repos written to lately, and pulls those first', async () => {
+		seed(ADA, make.presence('chat'));
+		await vi.advanceTimersByTimeAsync(10 * 60_000);
+		clock.now = Date.now();
+		seed(BO, make.presence('forum'));
+		const rooms = await open();
+		expect(fake.state.glances).toEqual([BO]);
+		expect(fake.state.pulls).toEqual([BO, ADA]);
+		expect(rooms.here.map((h) => [h.did, h.place])).toEqual([[BO, 'forum']]);
+		rooms.close();
+	});
+
+	it('is still looking until who is around is known, and waits for that only so long', async () => {
+		seed(ADA, make.presence('chat'));
+		const held = Promise.withResolvers<void>();
+		fake.state.holdPull.set(ADA, held.promise);
+		fake.state.holdGlance.set(ADA, held.promise);
+		const rooms = await open();
+		expect(rooms.looked).toBe(false);
+		expect(rooms.here).toEqual([]);
+		await vi.advanceTimersByTimeAsync(4_000);
+		expect(rooms.looked).toBe(true);
+		expect(rooms.status).toBe('opening');
+		held.resolve();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(rooms.here.map((h) => h.did)).toEqual([ADA]);
+		rooms.close();
+	});
+
+	it('lets a repo pulled whole have the last word over an older glance at it', async () => {
+		seed(ADA, make.presence('chat'));
+		const pull = Promise.withResolvers<void>();
+		const glance = Promise.withResolvers<void>();
+		fake.state.holdPull.set(ADA, pull.promise);
+		fake.state.holdGlance.set(ADA, glance.promise);
+		const rooms = await open();
+		// Ada moves before her repo is read whole, and after her presence was asked for.
+		seed(ADA, make.presence('forum'));
+		pull.resolve();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(rooms.here.map((h) => h.place)).toEqual(['forum']);
+		glance.resolve();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(rooms.here.map((h) => h.place)).toEqual(['forum']);
+		rooms.close();
+	});
+
+	it('takes nobody being there, or a server not answering, as nobody found yet', async () => {
+		seed(ADA, make.message('no presence here'));
+		seed(BO, make.presence('lab'));
+		fake.state.down.add(BO);
+		const rooms = await open();
+		expect(rooms.looked).toBe(true);
+		expect(rooms.here).toEqual([]);
+		expect(rooms.status).toBe('live');
 		rooms.close();
 	});
 
