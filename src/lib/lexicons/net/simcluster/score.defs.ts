@@ -16,7 +16,12 @@ type Main = {
 	game: 'circle' | 'reaction' | 'seconds' | 'numbers' | 'targets' | 'typing' | l.UnknownString;
 
 	/**
-	 * For circle, how round the circle was in tenths of a percent (0 to 1000). For reaction, the average reaction time in milliseconds. For seconds, how far from ten seconds the press was, in milliseconds. For numbers, how many digits long the longest number recalled was. For targets, the average time to hit each target, in milliseconds. For typing, how fast words were typed over thirty seconds, in words a minute, counting five characters as a word and only what was typed right.
+	 * For typing, which way it was played: a minute of sentences, thirty seconds of common words, a passage typed to its end, or sentences until the first mistake. A typing score with none was made before there were others, and is for words. The other games have no modes.
+	 */
+	mode?: 'sentences' | 'words' | 'passage' | 'flawless' | l.UnknownString;
+
+	/**
+	 * For circle, how round the circle was in tenths of a percent (0 to 1000). For reaction, the average reaction time in milliseconds. For seconds, how far from ten seconds the press was, in milliseconds. For numbers, how many digits long the longest number recalled was. For targets, the average time to hit each target, in milliseconds. For typing, how fast it was typed, in words a minute, counting five characters as a word and only what was typed right. For typing's flawless mode, the words typed before the first mistake, in a minute at most, counted the same way.
 	 */
 	value: number;
 	createdAt: l.DatetimeString;
@@ -33,6 +38,12 @@ const main = /*#__PURE__*/ l.record<'tid', Main>(
 			maxLength: 64;
 			knownValues: ['circle', 'reaction', 'seconds', 'numbers', 'targets', 'typing'];
 		}>({ maxLength: 64 }),
+		mode: /*#__PURE__*/ l.optional(
+			/*#__PURE__*/ l.string<{
+				maxLength: 64;
+				knownValues: ['sentences', 'words', 'passage', 'flawless'];
+			}>({ maxLength: 64 })
+		),
 		value: /*#__PURE__*/ l.integer({ minimum: 0 }),
 		createdAt: /*#__PURE__*/ l.string({ format: 'datetime' })
 	})

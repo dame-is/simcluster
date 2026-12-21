@@ -32,7 +32,15 @@ import type { Cid } from '@atproto/lex-data';
 import { screen, type Sight } from '#lib/blocks/hidden.ts';
 import { clock } from '#lib/data/clock.svelte.ts';
 import { sameStatus, type Status } from '#lib/data/status.ts';
-import type { NoteColor, PollMethod, PollResults, ReactionOn, Stroke } from '#lib/data/types.ts';
+import type {
+	GameId,
+	NoteColor,
+	PollMethod,
+	PollResults,
+	ReactionOn,
+	Stroke,
+	TypingMode
+} from '#lib/data/types.ts';
 import * as net from '#lib/lexicons/net.ts';
 import type { Written } from '#lib/push/relay.ts';
 import { channelOf, MAIN, type ChannelId } from '#lib/talk/channels.ts';
@@ -709,8 +717,8 @@ export class SharedRooms {
 		else this.#fire(make.reaction(on, id, emoji));
 	}
 
-	addScore(game: Parameters<typeof make.score>[0], value: number) {
-		return this.#fire(make.score(game, value));
+	addScore(game: GameId, value: number, mode?: TypingMode) {
+		return this.#fire(make.score(game, value, Date.now(), mode));
 	}
 
 	answer(prompt: string, text: string) {

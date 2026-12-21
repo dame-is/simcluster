@@ -47,7 +47,7 @@ import * as net from '#lib/lexicons/net.ts';
 import { BOARD, INKS, NOTE_COLORS, placeNote, WIDTHS } from '#lib/board/board.ts';
 import { safeUrl } from '#lib/data/text.ts';
 import { toEmoji, type Reaction, type ReactionOn } from '#lib/talk/reactions.ts';
-import { CHAT_LINES } from '#lib/data/types.ts';
+import { CHAT_LINES, TYPING_MODES } from '#lib/data/types.ts';
 import { channelOf, MAIN, type ChannelId } from '#lib/talk/channels.ts';
 import { liveAt, statusOf, statusRecord, type Status } from '#lib/data/status.ts';
 import type {
@@ -70,7 +70,8 @@ import type {
 	Reply,
 	Score,
 	Stroke,
-	Thread
+	Thread,
+	TypingMode
 } from '#lib/data/types.ts';
 import { COLLECTIONS, PLACES } from './config.ts';
 import { idOf, keyOf, parseUri, uriOf, uriOfId, type Rec } from './addresses.ts';
@@ -186,6 +187,17 @@ const GAME_RANGE: Record<GameId, [number, number]> = {
 	// Words a minute: four hundred is past anyone's hands.
 	typing: [1, 400]
 };
+
+/**
+ * How a stored Typing speed score was played. One with no mode is from
+ * before there was more than one, when every run was common words. Null for
+ * a mode this version of the site doesn't have, whose scores can't be put on
+ * any board here.
+ */
+function typingMode(stored: string | undefined): TypingMode | null {
+	if (stored === undefined) return 'words';
+	return TYPING_MODES.find((mode) => mode === stored) ?? null;
+}
 
 const isGame = (game: string): game is GameId => Object.hasOwn(GAME_RANGE, game);
 
@@ -379,9 +391,12 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 				if (!game) break;
 				const [low, high] = GAME_RANGE[game];
 				if (valid.value.value < low || valid.value.value > high) break;
+				const mode = game === 'typing' ? typingMode(valid.value.mode) : undefined;
+				if (mode === null) break;
 				scores.push({
 					id,
 					game,
+					...(mode && { mode }),
 					value: scoreValue(game, valid.value.value),
 					by: by(repo),
 					at: when(valid.value.createdAt, now)
@@ -801,8 +816,12 @@ export const make = {
 			: null;
 	},
 
-	/** A score as the arcade gives it: circle in percent (to a tenth), the rest in the whole units its game counts in. */
-	score: (game: GameId, value: number, now = Date.now()) => {
+	/**
+	 * A score as the arcade gives it: circle in percent (to a tenth), the rest
+	 * in the whole units its game counts in. `mode` is how Typing speed was
+	 * played, and is left out of the other games' records.
+	 */
+	score: (game: GameId, value: number, now = Date.now(), mode?: TypingMode) => {
 		if (!Number.isFinite(value)) return null;
 		const [low, high] = GAME_RANGE[game];
 		const stored = Math.round(game === 'circle' ? value * 10 : value);
@@ -810,6 +829,7 @@ export const make = {
 		return fit(COLLECTIONS.score, tid(now), {
 			$type: COLLECTIONS.score,
 			game,
+			...(game === 'typing' && mode && { mode }),
 			value: stored,
 			createdAt: stamp(now)
 		});
