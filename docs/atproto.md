@@ -241,7 +241,9 @@ There is no live stream of a space to a browser yet. `src/lib/atproto/rooms.svel
 1. Ask the group's host for the writer set, from a cursor, which lists only the repos that changed since the last time.
 2. Pull each changed repo from its owner's server: the whole repo the first time (checked against its latest commit), and only the changes after that.
 
-It asks every 5 seconds while a channel of chat is on the screen (the Chat room, or a room's chat open over it) or someone is at the whiteboard, every 20 seconds elsewhere, and not at all while the tab is hidden. One member's server being down does not hold up anyone else's records; that repo is tried again next time.
+It asks every 5 seconds while a channel of chat is on the screen (the Chat room, or a room's chat open over it) or someone is at the whiteboard, every 20 seconds elsewhere, and not at all while the tab is hidden. One member's server being down does not hold up anyone else's records (below).
+
+A round reads the members' servers eight at a time (`src/lib/atproto/lanes.ts`), those written to last first. The group's host has 20 seconds to answer. A member's server that hasn't answered in 5 seconds is no longer waited for: the round goes on without it, and what it sends shows if it comes. After 45 seconds it counts as having failed. One that failed is tried again at the next round, and if it fails again, after 30 seconds, then twice as long each time, up to ten minutes. The rooms and the spaces that open in a room of their own (redthat, Photos, Rainshare) all read this way, through `src/lib/atproto/copy.ts`, and share one lookup of where each member's server is (`resolver.ts`, `servers.ts`), so a DID document is fetched once a visit.
 
 Every record read is checked against its lexicon before it is shown. Lab links are checked again the way the Lab checks a link typed into it, so a member cannot add a `javascript:` link. Dates later than now are shown as now. Scores outside a game's range are dropped. All of this lives in `src/lib/atproto/records.ts`, which makes no requests and has tests.
 
@@ -252,9 +254,30 @@ A few things about this:
 - A profile that carries the `!no-unauthenticated` self-label asks apps not to show the account to anyone signed out. Everyone in the rooms is signed in, so its name and picture are shown there, as the Feed's side does for signed-in members. Anywhere a face could reach someone signed out (an announcement's sender, say), it shows the handle from the group host's member list and initials instead. The Directory still lists such an account by handle only.
 - The picture is the original the member uploaded, not a thumbnail, since thumbnails come from Bluesky's CDN. The one I tried was 1023 pixels square and 256 KB, for a disc 44 pixels across. Fine for a group of tens; a large group would want something smaller.
 - Bluesky's own servers answer `getBlob` with a redirect to a storage address. I loaded one in Chromium in an `<img>` and it showed; servers run by others answer with the picture itself. `getRecord` and `plc.directory` both answer any origin (`access-control-allow-origin: *`), checked in December 2026.
-- A member with no profile record, or whose server cannot be reached, is shown by handle and initials. Each member is read once a visit, three at a time.
+- A member with no profile record, or whose server cannot be reached, is shown by handle and initials. Each member is read once a visit, six at a time. Until then the name and picture they had on the last visit stand in ([below](#opening-and-what-the-browser-keeps)).
 
 The name shown is the display name from that profile, then the handle from the member list, then a shortened DID (`src/lib/atproto/names.svelte.ts`). The chat is the exception: a line, a pin and a reply there are signed with the handle (`handleName` in the same file), from the Bluesky profile when the browser has one and otherwise from the member list, and only fall back to the display name while neither has been read.
+
+### Opening, and what the browser keeps
+
+Each member's records are on that member's own server, so a first visit asks as many servers as there are people who have written. They answer in no particular order. Before 21 December 2026 the page showed each answer as it came, so lines turned up out of order, a room could say nothing had been said in it while it was still being read, and people's names went from a DID to a handle to a name. Two things changed.
+
+**The rooms open whole.** `src/lib/atproto/opening.svelte.ts` keeps a space shut, with the page showing its bones, until it has been read through, it is known of everyone who has written in it whether a block hides them, and there are names to call people by. The last two are waited for 5 seconds at most. If nobody's server could be read, the room says so and tries again. After about two seconds of bones a note says how many members have been read, and of how many ([docs/interface.md](interface.md#waiting)).
+
+**The browser keeps a copy between visits.** `src/lib/atproto/saved.ts` keeps, in IndexedDB (`simcluster-saved`):
+
+- every member's records in the rooms space and, once they have been opened, in the redthat, Photos and Rainshare spaces, as last read, with how far each repo had been read;
+- what was read of the members' blocks, their lists and the member's own follows and mutes, so it is known from the start who is hidden;
+- the members' handles, and the names and picture addresses of those the pages have shown.
+
+On the next visit the rooms open from that copy as soon as the group's host has said that the person is still a member, not before. Then the host is asked for the whole list of writers, which is one request, and only the repos that have changed since are asked for what is new. What changed is gathered for a second and a half at most, so that it shows together. Nothing counts as new until that is done.
+
+Whose copy it is, is written in `localStorage` (`simcluster:saved`), and it is used for nobody else. It is deleted when they sign out, when their sign-in runs out, and when the group's host says they are no longer a member. If the tab closes before that is finished, the next visit finishes it. A copy not used for 30 days is thrown away and read again. The credential a space is read with is never kept. Records from the copy go through the same checks in `records.ts` as records from a server. Where IndexedDB or `localStorage` can't be used, nothing is kept and every visit is a first one. The Settings page tells members that the copy is there.
+
+What this means for a member:
+
+- Something deleted, or hidden by the group, since their last visit can show for a moment, until the first round of the visit is done. The same goes for the writing of someone who has blocked them since: it shows until that person's blocks are read again, which is as the page opens if the last read was more than three minutes ago.
+- The copy is on the device, unencrypted, in the site's own storage. Anyone who can use that browser profile could already open the rooms while the member is signed in. On a shared computer, signing out is what removes both.
 
 ### Writing
 
@@ -310,7 +333,8 @@ The mention suggestions, in the chat and the forum, leave hidden people out too.
 
 A block made here, from an account's page in the Directory, holds at once (`relations.blockedHere`). For the rest:
 
-- **First load.** Until both sides' blocks have been read, a member's writing and disc are held back, with no stub, so someone who blocks you isn't shown even for a moment and a stub doesn't appear and then go when the read finds no block. Four servers are read at once. If a member's server doesn't answer, they are shown, and asked again at the next round: a server that is down shouldn't hide someone for good. A mute not read yet hides nobody.
+- **First load.** Until both sides' blocks have been read, a member's writing and disc are held back, with no stub, so a stub doesn't appear and then go when the read finds no block. The rooms stay shut meanwhile, for 5 seconds at most ([Opening](#opening-and-what-the-browser-keeps)), so people don't turn up in them one by one. Eight servers are read at once, and one account's blocks and list blocks are read side by side. Whom the member follows is waited for only if they block with a list, since a list doesn't count against someone they follow. If a member's server doesn't answer, they are shown, and asked again at the next round: a server that is down shouldn't hide someone for good. A mute not read yet hides nobody.
+- **On later visits** what was read last time is kept in the browser and holds from the start. The member's own blocks are read again as the page opens, and everyone else's when the next read below is due, counted from the last visit.
 - **Afterwards**, while the page is visible: every three minutes the first page of each account's blocks is read again, and their list blocks, and the member's mutes. Bluesky's servers list the newest records first (checked against `bsky.social` in December 2026), so a new block shows up there. Every twenty minutes every page is read again, and every list, which is how an unblock is heard of: the first page alone can't tell an unblock from a block further on.
 - **Limits.** Up to 100 pages of 100 are read for each account's blocks and for each list, so a block beyond the ten-thousandth record, or a list member beyond the ten-thousandth, is missed. A server that lists records oldest first gets new blocks noticed at the twenty-minute read.
 
@@ -749,7 +773,7 @@ Editing an album, adding photos to one, and favouriting single photos are not in
 
 ### Reading, and the pictures
 
-`src/lib/photos/space.svelte.ts` reads the pool the way the Rainshare board's space is read: the writer set from the group's host, then each changed repo from its owner's server, four at a time, every 20 seconds while the tab is visible. After a failed read it waits longer each time, up to 90 seconds. It opens only when a member first goes to the room, and closes when they sign out.
+`src/lib/photos/space.svelte.ts` reads the pool the way the Rainshare board's space is read: the writer set from the group's host, then each changed repo from its owner's server, eight at a time, every 20 seconds while the tab is visible. After a failed read it waits longer each time, up to 90 seconds. It opens only when a member first goes to the room, and closes when they sign out.
 
 A picture in the pool is a blob that only members may read, so it can't be shown by address the way a public picture is. `Picture.svelte` asks for one when it comes within half a screen of view; the space fetches it from the author's server with `getBlob` and the space's credential, checks it against its CID, and shows it from memory. Three are fetched at once, and 40 are kept after they go off screen so that going back to an album doesn't fetch them again. Pictures a member has just uploaded are shown from their own copy.
 
@@ -1068,7 +1092,8 @@ Video, GIFs, the newer `app.bsky.embed.gallery` (up to 20 pictures; it is new, a
 
 ## Limits worth knowing
 
-- The first load reads every record in the space, from every member's server. That is fine for a group of tens or a few hundred people with a modest history; a big, busy group would want a sync service (`jetstream-spaces`) in front, which needs a server.
+- The first load on a device reads every record in the space, from every member's server. That is fine for a group of tens or a few hundred people with a modest history; a big, busy group would want a sync service in front, which needs a server ([below](#a-sync-service)).
+- Opening the rooms whole, and the copy the browser keeps, were tried in Chromium with the member, the group's host and up to 47 members' servers stood in for, on 21 December 2026, in a wide window and at a phone's size, light, dark and with less motion: a first visit, a second one (3 repos read again, not 47), a server that never answers, someone who blocks the member, a line written between visits, and signing out, which emptied the copy. They have unit tests (`copy.test.ts`, `saved.test.ts`, `opening.test.ts`, `rooms.test.ts`, `hidden.store.test.ts`). Not yet tried with a real account or real servers, on a real phone, or in Safari or Firefox, so how long a real first visit takes is not known.
 - Scores are whatever members' browsers report. There is no cheating check.
 - Following, blocking and known followers were not tried with a real account either. The public reads were checked against Bluesky's AppView in December 2026, and the buttons were checked in a browser against a stand-in session that answered the writes and the known-followers read itself. A server other than Bluesky's own PDS has to support passing requests on (`atproto-proxy`) for known followers to show; where it doesn't, that line is left out and the rest works.
 - Polls and members' icebreaker questions were tried in a browser against a stand-in for the space, as the whiteboard was, and have unit tests for reading the records, counting votes and working out the rotation. They have not been tried with real accounts or the real space.
@@ -1090,6 +1115,20 @@ Video, GIFs, the newer `app.bsky.embed.gallery` (up to 20 pictures; it is new, a
 - Rainshare's records here can be read by rainshare.dev and any other tool a member signs in to with the board's permission, since that's what the space is for. Only members can sign in to it.
 - The same goes for the Photos room's pool: once the group connects Grain, Grain reads it as the group, and any app a member allows into it can read every album there.
 - `npm audit` reports advisories in `zod` 3 and `minimatch`, which come in through the atproto packages and their build tooling. They cannot be updated without those packages moving first.
+
+## A sync service
+
+[jetstream-spaces](https://github.com/bluesky-social/jetstream-spaces) is Bluesky's program for keeping one up-to-date copy of many spaces. The notes here are from reading its documentation as it was on 1 December 2026. I haven't run it.
+
+It would help with two things the browser can't: a first visit could be one request to one server, not one to each member's, and new lines could arrive as they are written, where the site now asks every 5 or 20 seconds. It would not replace the copy the browser keeps, which is still the quickest way to open for someone coming back.
+
+It can't be used from the site as it is:
+
+- **It is for an app's backend, not for browsers.** Its stream and archive hold every space it follows and check nobody. Its documentation says never to put them on the internet, and that the app has to check who may read before passing anything on. So the site would need a server of its own between the two, which signs members in or checks who they are, and asks the group's host whether they are still members.
+- **It reads as a member.** For each space it needs someone's sign-in, kept on that server, that may read the whole space: an admin's, most likely.
+- **It needs a public HTTPS address** for the group's host to tell it of changes, and the host has to support that (`com.atproto.space.authorizeSpaceSync`). Whether canopy.site does has not been checked. The interfaces it uses are still drafts.
+
+The larger cost is what it changes for members. What they write in the rooms would also be kept on a server the group runs, where now it is only on their own servers and in each other's browsers, and "The site has no server of its own" would stop being true. The consumer already runs on a server and could have it beside it, but the consumer holds only public records.
 
 ## Files
 
@@ -1114,6 +1153,13 @@ src/lib/atproto/
   moderation.svelte.ts           acting for the group (hiding, showing, putting out, the queue) and reporting as a member
   tid.ts                         record keys
   rooms.svelte.ts                the shared rooms: polling, pulling, writing, presence
+  pool.svelte.ts                 what the redthat, Photos and Rainshare spaces have in common: opening, polling, pulling
+  copy.ts                        a copy of one space: who has written, pulling what changed, slow servers (tested)
+  saved.ts                       what this browser keeps between visits, whose it is, and clearing it (tested)
+  opening.svelte.ts              when a space can be shown, so that it opens whole (tested)
+  known.svelte.ts                the members' handles, names and pictures as of the last visit
+  lanes.ts                       doing a list of things a few at a time
+  resolver.ts, servers.ts        where a member's server is, looked up once a visit for everything that asks
   names.svelte.ts                what to call an account
   faces.ts                       where a member's server is, and their name and picture from its profile (pure, tested)
   faces.svelte.ts                reading members' faces from their own servers, a few at a time

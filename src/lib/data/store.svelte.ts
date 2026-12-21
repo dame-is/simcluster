@@ -55,23 +55,33 @@ class Store {
 
 	/** Whose rooms are open: the member's DID, or null. */
 	#want: string | null = null;
+	/** Whether the rooms' code is on its way, for a member. */
+	#fetching = $state(false);
 
-	/** True while the rooms are being read for the first time. */
+	/**
+	 * True from when someone is known to be a member until there is something
+	 * whole to show them: the rooms as they are, or as they were on their
+	 * last visit (`ready` in src/lib/atproto/rooms.svelte.ts).
+	 */
 	get loading(): boolean {
-		return this.shared?.status === 'opening';
+		if (!this.shared) return this.#fetching;
+		const { status, ready } = this.shared;
+		return !ready && (status === 'opening' || status === 'live');
 	}
 
 	/**
-	 * True once the rooms have been read through: from then on, something
+	 * True once the rooms have been read through on this visit: from then on, something
 	 * they do not hold is not there (deleted, taken down, or older than the
 	 * chat keeps), where before it may only not have been read yet.
 	 */
 	get settled(): boolean {
-		return this.shared?.status === 'live';
+		return this.shared?.status === 'live' && this.shared.ready;
 	}
 
+	/** What the rooms hold: nothing until there is something whole to show, so they never fill up piece by piece. */
 	get db(): Db {
-		return this.shared?.db ?? EMPTY;
+		const shared = this.#live();
+		return shared?.ready ? shared.db : EMPTY;
 	}
 
 	/** The member writing, once the rooms are open to them. */
@@ -95,10 +105,12 @@ class Store {
 		this.#want = want;
 		this.shared?.close();
 		this.shared = null;
+		this.#fetching = want !== null;
 		if (!want || !session) return;
 		const { SharedRooms } = await loadRooms();
 		if (this.#want !== want) return;
 		this.shared = new SharedRooms(session, options);
+		this.#fetching = false;
 	}
 
 	/**

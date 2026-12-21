@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { access } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
+	import { group } from '#lib/atproto/group.svelte.ts';
 	import { nameOf } from '#lib/atproto/names.svelte.ts';
 	import { hidden } from '#lib/blocks/hidden.svelte.ts';
 	import { client } from '#lib/clients/client.svelte.ts';
@@ -656,6 +657,12 @@
 			<p>
 				In this browser for now: your account couldn’t be reached just now. What you change holds
 				here, and goes to your account once it can be reached.
+			</p>
+		{/if}
+		{#if group.isMember}
+			<p class="small muted">
+				This browser also keeps a copy of what it last read in the members’ rooms, so they open
+				sooner when you come back. Signing out deletes it.
 			</p>
 		{/if}
 	</section>

@@ -1,3 +1,7 @@
+<script module lang="ts">
+	export { bones };
+</script>
+
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { presence } from '#lib/data/presence.svelte.ts';
@@ -16,6 +20,9 @@
 	 * over the log that slides sideways, the channel open in the middle of
 	 * it. Each is a link to the chat room on that channel, so a channel has
 	 * an address of its own.
+	 *
+	 * While the rooms open, `bones` stands in for it: a bone for each
+	 * channel, about as wide as its name.
 	 */
 	let { current }: { current: ChannelId } = $props();
 
@@ -30,6 +37,23 @@
 		node.scrollTo({ left, behavior: still() ? 'auto' : 'smooth' });
 	}
 </script>
+
+{#snippet bones()}
+	<div class="channels">
+		<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
+		<h3 class="title"><i class="bone" style:--bone-w="5em"></i></h3>
+		<ul>
+			{#each CHANNELS as id (id)}
+				<li>
+					<span class="channel">
+						<i class="bone mark" data-shape="block" style:--bone-w="12px" style:--bone-h="12px"></i>
+						<i class="bone" style:--bone-w="{roomOf(id).name.length * 0.5}em"></i>
+					</span>
+				</li>
+			{/each}
+		</ul>
+	</div>
+{/snippet}
 
 <nav class="channels" aria-label="Channels">
 	<h3 class="title">Channels</h3>
@@ -137,6 +161,10 @@
 		height: 12px;
 		background: var(--room);
 		border-radius: min(3px, var(--radius-control));
+	}
+
+	.mark {
+		flex: none;
 	}
 
 	.name {

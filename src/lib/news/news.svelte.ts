@@ -22,11 +22,13 @@ import { looked } from './looked.svelte.ts';
 import { newsOf, type News } from './news.ts';
 
 class Counts {
-	/** Nothing until the rooms have been read once, so a count does not climb as they open. */
+	/** Nothing until the rooms have been read once this visit, so a count does not climb as they catch up. */
 	byRoom = $derived.by((): News => {
 		const me = store.me;
 		const status = store.shared?.status;
-		if (!me || !looked.since || (status !== 'live' && status !== 'error')) return {};
+		if (!me || !looked.since || store.loading || (status !== 'live' && status !== 'error')) {
+			return {};
+		}
 		const board = rainshare.space;
 		const asks = board && board.status === 'live' ? board.asks : null;
 		const pool = photos.space;

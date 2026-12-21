@@ -59,7 +59,7 @@
 	});
 
 	const space = $derived(photos.space);
-	const status = $derived(space?.status ?? 'opening');
+	const status = $derived(space?.showing ?? 'opening');
 	const albums = $derived(space?.albums ?? []);
 	const viewer = $derived(account.did);
 	const isAdmin = $derived(admin());
@@ -311,19 +311,46 @@
 	</a>
 {/snippet}
 
-<RoomShell {room} title={open && !openSight ? open.title || 'Untitled album' : room.name}>
+<RoomShell
+	{room}
+	title={open && !openSight ? open.title || 'Untitled album' : room.name}
+	opening={status === 'opening' && !mustAllow
+		? { text: 'Opening the photos…', progress: space?.progress }
+		: null}
+>
 	{#snippet bones()}
-		<div class="photos">
-			<div class="lists">
-				<p class="small lede"><i class="bone" style:--bone-w="80%"></i></p>
-				<ul class="grid">
-					{#each [58, 72, 44, 66] as w (w)}
-						{@render albumBone(w)}
-					{/each}
-				</ul>
+		{#if openId}
+			<div class="photos" data-view="album">
+				<div class="album-view">
+					<div class="card post" data-first>
+						<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
+						<h2><i class="bone" style:--bone-w="45%"></i></h2>
+						<div class="by">
+							<i class="bone" data-shape="disc" style:--bone-s="26px"></i>
+							<i class="bone" style:--bone-w="11em"></i>
+						</div>
+						<i class="bone" style:--bone-w="12em"></i>
+					</div>
+					<ul class="shots">
+						{#each { length: 8 }, i (i)}
+							<li><i class="bone" data-shape="block"></i></li>
+						{/each}
+					</ul>
+				</div>
 			</div>
-			{@render composeBones(3)}
-		</div>
+		{:else}
+			<div class="photos">
+				<div class="lists">
+					<p class="small lede"><i class="bone" style:--bone-w="80%"></i></p>
+					<ul class="grid">
+						{#each [58, 72, 44, 66] as w (w)}
+							{@render albumBone(w)}
+						{/each}
+					</ul>
+				</div>
+				{@render composeBones(3)}
+			</div>
+		{/if}
 	{/snippet}
 
 	{#if space?.error && (status === 'live' || status === 'error')}
@@ -357,16 +384,6 @@
 			<p class="small muted">
 				It covers the group’s photos and uploading pictures, and nothing else of yours.
 			</p>
-		</div>
-	{:else if status === 'opening'}
-		<div class="photos">
-			<div class="lists">
-				<ul class="grid" aria-busy="true" aria-label="Opening the photos">
-					{#each [58, 72, 44] as w (w)}
-						{@render albumBone(w)}
-					{/each}
-				</ul>
-			</div>
 		</div>
 	{:else if status === 'missing'}
 		<div class="card say">
@@ -1097,6 +1114,11 @@
 		border: 0;
 		border-radius: var(--radius-control);
 		cursor: zoom-in;
+	}
+
+	.shots .bone {
+		height: auto;
+		aspect-ratio: 1;
 	}
 
 	.shot:disabled {

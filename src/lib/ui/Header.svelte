@@ -682,10 +682,10 @@
 				popovertarget="site-who"
 				onclick={toForm}
 			>
-				{#if account.status === 'in'}
+				{#if account.status === 'in' && !account.unnamed}
 					<Disc author={{ id: account.did ?? '', name: account.name }} size={24} />
 					<span class="who-name">{account.name}</span>
-				{:else if account.status === 'starting'}
+				{:else if account.status !== 'out'}
 					<!--
 					  This lasts past the first moment only when the browser kept a
 					  sign-in, so what is on its way is most likely a face and a name.
@@ -694,7 +694,9 @@
 					<span class="who-name">
 						<i class="bone" style:--bone-w="5.5em" aria-hidden="true"></i>
 					</span>
-					<span class="sr-only">Checking whether you are signed in</span>
+					<span class="sr-only">
+						{account.status === 'in' ? 'Your account' : 'Checking whether you are signed in'}
+					</span>
 				{:else}
 					Sign in
 				{/if}

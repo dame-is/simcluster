@@ -1,14 +1,17 @@
 import { SvelteMap } from 'svelte/reactivity';
 import { profiles, shown, thumb } from '#lib/directory/profiles.svelte.ts';
 import { account } from './account.svelte.ts';
-import { didDocUrl, faceFromProfile, pdsOf, type Face } from './faces.ts';
+import { faceFromProfile, type Face } from './faces.ts';
+import { known } from './known.svelte.ts';
+import { serverOf } from './servers.ts';
 
 /**
  * Members' faces, for their discs and cards: from the Bluesky profile this
  * browser already has when it has one (yours, and anyone the Directory or
  * the Map has shown), and otherwise from each member's own server
  * (./faces.ts says why not Bluesky's AppView). Each is read once a visit,
- * and only for someone the page is showing.
+ * and only for someone the page is showing. Until it has been, the face
+ * they had on the last visit stands in (./known.svelte.ts).
  *
  * Someone who asks apps not to show them to anyone signed out (Bluesky's
  * `!no-unauthenticated` label) has their face shown to signed-in members,
@@ -23,7 +26,7 @@ const asked = new Set<string>();
 const queue: string[] = [];
 let flying = 0;
 /** How many members are read at once. */
-const LANES = 3;
+const LANES = 6;
 const TIMEOUT_MS = 10_000;
 
 /** A member's face, as far as it is known. Undefined until it is, or when there is none to show. */
@@ -40,7 +43,7 @@ export function faceFor(did: string): Face | undefined {
 			photo: profile.avatar
 		};
 	}
-	const face = read.get(did) ?? undefined;
+	const face = (read.has(did) ? read.get(did) : known.face(did)) ?? undefined;
 	return face && (signedIn || !face.signedInOnly) ? face : undefined;
 }
 
@@ -70,11 +73,15 @@ async function json(url: string): Promise<unknown> {
 	return res.json();
 }
 
+function learn(did: string, face: Face | null) {
+	read.set(did, face);
+	known.learnFace(did, face);
+}
+
 async function readOne(did: string) {
 	try {
-		const where = didDocUrl(did);
-		const pds = where ? pdsOf(await json(where)) : null;
-		if (!pds) return void read.set(did, null);
+		const pds = await serverOf(did);
+		if (!pds) return;
 		const params = new URLSearchParams({
 			repo: did,
 			collection: 'app.bsky.actor.profile',
@@ -83,10 +90,11 @@ async function readOne(did: string) {
 		const body = (await json(`${pds}/xrpc/com.atproto.repo.getRecord?${params}`)) as {
 			value?: unknown;
 		};
-		read.set(did, faceFromProfile(pds, did, body?.value));
+		learn(did, faceFromProfile(pds, did, body?.value));
 	} catch (e) {
 		// No profile record (a 400 RecordNotFound) means nothing to show; anything else is left
-		// unknown, and their initials stand in, without asking again this visit.
-		if ((e as { status?: number }).status === 400) read.set(did, null);
+		// unknown, and their initials (or their face from the last visit) stand in, without asking again
+		// this visit.
+		if ((e as { status?: number }).status === 400) learn(did, null);
 	}
 }

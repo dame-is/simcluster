@@ -23,11 +23,14 @@
  * signed in, and the page tries again to pick them up. Every new sign-in
  * means their server's permission screen again, so one is never thrown away
  * for a failure that would have passed.
+ *
+ * What this browser keeps of the group's rooms between visits (./saved.ts)
+ * lasts as long as the sign-in: letting go of it clears that too.
  */
 
 import type { BrowserOAuthClient, OAuthSession } from '@atproto/oauth-client-browser';
 import { goto } from '$app/navigation';
-import { profiles, wantProfiles } from '#lib/directory/profiles.svelte.ts';
+import { profiles, unread, wantProfiles } from '#lib/directory/profiles.svelte.ts';
 import { CALLBACK_PATH, isLoopback, webClientMetadata } from './client-metadata.ts';
 import {
 	ALL_SCOPE,
@@ -61,6 +64,8 @@ import {
 	grantsReacting,
 	grantsReadingMutes
 } from './scope.ts';
+import { known } from './known.svelte.ts';
+import { forgetSaved, keepFor, tidySaved } from './saved.ts';
 
 /** This browser's signed-in account, and the permissions asked for when it signed in. */
 const KEY = 'simcluster:account';
@@ -338,11 +343,22 @@ class Account {
 		return (this.did && profiles.get(this.did)?.handle) || null;
 	}
 
-	/** What to call them: their display name, else their handle, else their DID cut short. */
+	/** What to call them: their display name, else their handle, by what they had on the last visit until it is read, else their DID cut short. */
 	get name(): string {
 		if (!this.did) return '';
 		const profile = profiles.get(this.did);
-		return profile?.displayName?.trim() || profile?.handle || `${this.did.slice(0, 16)}…`;
+		return (
+			profile?.displayName?.trim() ||
+			profile?.handle ||
+			known.face(this.did)?.name ||
+			known.handle(this.did) ||
+			`${this.did.slice(0, 16)}…`
+		);
+	}
+
+	/** Whether what to call them is still on its way: until it is here, the header shows bones and not their DID. */
+	get unnamed(): boolean {
+		return !!this.did && unread(this.did) && !known.face(this.did)?.name && !known.handle(this.did);
 	}
 
 	/** The host name of the server that signs this person in (bsky.social, say), once signed in. */
@@ -404,6 +420,8 @@ class Account {
 		if (this.#started) return;
 		this.#started = true;
 		const kept = readKept();
+		// What this browser kept of the rooms for someone else, or could not clear in time, goes.
+		tidySaved(kept?.did ?? null);
 		const returning = location.pathname === CALLBACK_PATH;
 		const asked = { ...NOT_ASKED };
 		for (const more of Object.keys(MORE) as More[]) {
@@ -542,6 +560,7 @@ class Account {
 		this.readingMutes = 'unknown';
 		this.photos = 'unknown';
 		writeKept({ did: session.did, scope });
+		keepFor(session.did);
 		wantProfiles([session.did]);
 		// What the server granted, as it said when it signed them in.
 		session.getTokenInfo(false).then(
@@ -687,6 +706,8 @@ class Account {
 		this.photos = 'unknown';
 		this.arrived = false;
 		writeKept(null);
+		// What was kept of the rooms was theirs to read only while they were signed in.
+		forgetSaved();
 	}
 
 	/**

@@ -1,0 +1,242 @@
+/**
+ * One of the group's spaces that another app made and that opens in a room
+ * of its own: the redthat community (src/lib/redthat), the Photos room's
+ * Grain pool (src/lib/photos) and the Rainshare board (src/lib/rainshare).
+ * Each builds on this, which reads the space the way the rooms' is read
+ * (./rooms.svelte.ts): the group's host keeps the list of who has written
+ * and decides who may read, each member's records are in their own repo on
+ * their own server, and this asks the host now and then which repos have
+ * changed and pulls those (./copy.ts). It opens on what this browser kept
+ * from the last visit, when it has that, and whole (./opening.svelte.ts).
+ *
+ * What each space's records mean, and writing them, is each one's own.
+ */
+
+import type { OAuthSession } from '@atproto/oauth-client-browser';
+import { SpaceClient } from '@atproto/lex-space';
+import { l } from '@atproto/lex-schema';
+import { SpaceCopy, type Copied } from './copy.ts';
+import { Opening, type OpeningOptions } from './opening.svelte.ts';
+import { didResolver } from './resolver.ts';
+import { missingScope, notAllowed } from './xrpc.ts';
+
+/**
+ * `opening`: the first read. `live`: reading and writing. `missing`: the
+ * group has no such space, or does not let this member read it. `denied`:
+ * this sign-in may not use it, or the space doesn't let this site in.
+ * `error`: the last read failed; it is tried again.
+ */
+export type PoolStatus = 'opening' | 'live' | 'missing' | 'denied' | 'error';
+
+const EVERY_MS = 20_000;
+const BACKOFF_MS = 90_000;
+
+/** The space's collections are left out: each room checks its records when they are read. */
+const schemaOf = (type: `${string}.${string}.${string}`) => l.space('literal:self', type, []);
+type Space = SpaceClient<ReturnType<typeof schemaOf>>;
+export type AnyRecord = Parameters<SpaceClient['createRecord']>[0];
+
+export type PoolOptions = OpeningOptions & {
+	/** The kind of space it is, and its address. */
+	type: `${string}.${string}.${string}`;
+	uri: `at:space/did:${string}:${string}/${string}.${string}.${string}/${string}`;
+	/** What to call it in the console. */
+	name: string;
+	/** What to say when it could not be read. */
+	unread: string;
+	/** What to say, if anything, when the space doesn't let this site in, or the sign-in doesn't allow it. */
+	refused?: { app: string; signIn: string };
+	/** A repo that is not one of the people in the space: the group's own, where that only holds its labels. */
+	not?: string;
+};
+
+export function codeOf(e: unknown): { error?: string; status?: number } {
+	if (!e || typeof e !== 'object') return {};
+	const { error, status } = e as { error?: unknown; status?: unknown };
+	return {
+		error: typeof error === 'string' ? error : undefined,
+		status: typeof status === 'number' ? status : undefined
+	};
+}
+
+export abstract class Pool {
+	status = $state<PoolStatus>('opening');
+	error = $state<string | null>(null);
+	/** Why, when `denied`: the space doesn't let this site in, or the sign-in doesn't allow it. */
+	denied = $state<'app' | 'sign-in' | null>(null);
+	/** Everyone who has written in it, for the blocks and mutes the site reads (src/lib/blocks). */
+	writers = $state.raw<string[]>([]);
+	readonly did: string;
+
+	protected readonly session: OAuthSession;
+	protected readonly space: Space;
+	/** Every record read, and what the member has just written over it. */
+	protected readonly recs: Map<string, Copied>;
+	protected readonly opening: Opening;
+	protected closed = false;
+
+	#copy: SpaceCopy;
+	#options: PoolOptions;
+	#running = false;
+	#failures = 0;
+	#timer: ReturnType<typeof setTimeout> | undefined;
+
+	constructor(session: OAuthSession, options: PoolOptions) {
+		this.did = session.did;
+		this.session = session;
+		this.#options = options;
+		this.opening = new Opening(options);
+		const agent = {
+			did: session.did,
+			fetchHandler: (path: `/${string}`, init: RequestInit) => session.fetchHandler(path, init)
+		};
+		this.space = SpaceClient.openSpace(schemaOf(options.type), options.uri, {
+			agent,
+			didResolver
+		});
+		this.#copy = new SpaceCopy(this.space, {
+			space: options.uri,
+			did: this.did,
+			name: options.name,
+			changed: (repo) => {
+				this.pulled(repo);
+				this.opening.changed();
+			}
+		});
+		this.recs = this.#copy.recs;
+	}
+
+	/** Begin reading. Each space does this at the end of its own constructor, once all of it is there. */
+	protected async start() {
+		document.addEventListener('visibilitychange', this.#onVisibility);
+		// Nothing is asked of the host until this is done, so the two do not get in each other's way.
+		this.#running = true;
+		const kept = await this.#copy.restore();
+		this.#running = false;
+		if (this.closed) return;
+		if (kept) {
+			this.noteWriters();
+			this.opening.from(() => this.writers);
+		}
+		await this.#sync();
+	}
+
+	/** A repo's records have just been read: for a space that keeps something of its own over them. */
+	protected pulled(repo: string) {
+		void repo;
+	}
+
+	/**
+	 * How the room stands, for its page: `status`, but `opening` until there
+	 * is something whole to show, and `live` as soon as there is, though it
+	 * be from the last visit.
+	 */
+	get showing(): PoolStatus {
+		if (this.status !== 'opening' && this.status !== 'live') return this.status;
+		return this.opening.ready ? 'live' : 'opening';
+	}
+
+	/** How far the first read of all has got, while there is nothing to show yet (./opening.svelte.ts). */
+	get progress() {
+		return this.opening.progress;
+	}
+
+	/** Whether the room is showing as it was on the last visit, while what has changed since is read. */
+	get catchingUp(): boolean {
+		return this.status === 'opening' && this.opening.ready;
+	}
+
+	close() {
+		this.closed = true;
+		this.#copy.close();
+		this.opening.close();
+		clearTimeout(this.#timer);
+		document.removeEventListener('visibilitychange', this.#onVisibility);
+	}
+
+	/** Look again soon: after writing, or when asked to. */
+	refresh() {
+		this.#schedule(300);
+	}
+
+	dismiss() {
+		this.error = null;
+	}
+
+	#onVisibility = () => {
+		if (document.visibilityState === 'visible') {
+			this.#schedule(0);
+		} else {
+			clearTimeout(this.#timer);
+			// The tab may not be looked at again before it goes.
+			void this.#copy.keep();
+		}
+	};
+
+	#schedule(ms?: number) {
+		clearTimeout(this.#timer);
+		if (this.closed || document.visibilityState === 'hidden') return;
+		const wait =
+			ms ?? (this.#failures ? Math.min(BACKOFF_MS, EVERY_MS * 2 ** this.#failures) : EVERY_MS);
+		this.#timer = setTimeout(() => void this.#sync(), wait);
+	}
+
+	async #sync() {
+		if (this.#running || this.closed) return;
+		this.#running = true;
+		const { name, refused, unread } = this.#options;
+		try {
+			await this.#copy.round({
+				listed: (repos) => this.opening.begin(repos.length),
+				tried: () => this.opening.step()
+			});
+			if (this.closed) return;
+			this.noteWriters();
+			this.opening.together();
+			this.opening.deal(this.writers);
+			this.status = 'live';
+			this.error = null;
+			this.#failures = 0;
+		} catch (e) {
+			if (this.closed) return;
+			console.warn(name, e);
+			this.opening.together();
+			const { error, status } = codeOf(e);
+			if (error === 'SpaceNotFound' || error === 'SpaceDeleted' || notAllowed(error)) {
+				this.status = 'missing';
+				this.#shut();
+				return;
+			}
+			if (error === 'AppNotAuthorized' || missingScope(error) || status === 403) {
+				this.denied = error === 'AppNotAuthorized' ? 'app' : 'sign-in';
+				this.status = 'denied';
+				if (refused) this.error = this.denied === 'app' ? refused.app : refused.signIn;
+				this.#shut();
+				return;
+			}
+			this.#failures++;
+			if (this.status !== 'live') {
+				this.status = 'error';
+				this.opening.anyway();
+			}
+			this.error = unread;
+		} finally {
+			this.#running = false;
+			this.#schedule();
+		}
+	}
+
+	/** Stop, and keep nothing of it in this browser: this person may not read it. */
+	#shut() {
+		this.#copy.drop();
+		this.close();
+	}
+
+	/** Who has written, from the records held: whose blocks are read. */
+	protected noteWriters() {
+		const seen = new Set<string>();
+		for (const { repo } of this.recs.values()) if (repo !== this.#options.not) seen.add(repo);
+		const list = [...seen].sort();
+		if (list.join(' ') !== this.writers.join(' ')) this.writers = list;
+	}
+}

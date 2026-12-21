@@ -73,7 +73,7 @@
 	});
 
 	const space = $derived(rainshare.space);
-	const status = $derived(space?.status ?? 'opening');
+	const status = $derived(space?.showing ?? 'opening');
 	const asks = $derived(space?.asks ?? []);
 	const viewer = $derived(account.did);
 	const wanted = $derived(asks.filter(isOpen));
@@ -270,24 +270,62 @@
 	</a>
 {/snippet}
 
-<RoomShell {room} title={open ? open.value.title : room.name}>
+<RoomShell
+	{room}
+	title={open ? open.value.title : room.name}
+	opening={status === 'opening' ? { text: 'Opening the board…', progress: space?.progress } : null}
+>
 	{#snippet bones()}
-		<div class="rainshare">
-			<ul class="list">
-				{#each [58, 72, 44, 66] as w (w)}
-					<li class="card">
-						<span class="entry">
-							<span class="t"><i class="bone" style:--bone-w="{w}%"></i></span>
-							<span class="meta">
-								<i class="bone" style:--bone-w="10em"></i>
-								<i class="bone" data-shape="block" style:--bone-w="7em" style:--bone-h="22px"></i>
+		{#if openId}
+			<div class="rainshare" data-view="ask">
+				<div class="ask">
+					<div class="card post" data-first>
+						<i class="bone" data-shape="block" style:--bone-w="7em" style:--bone-h="22px"></i>
+						<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
+						<h2><i class="bone" style:--bone-w="64%"></i></h2>
+						<div class="by">
+							<i class="bone" data-shape="disc" style:--bone-s="26px"></i>
+							<i class="bone" style:--bone-w="11em"></i>
+						</div>
+						<div>
+							<i class="bone"></i>
+							<i class="bone" style:--bone-w="92%"></i>
+							<i class="bone" style:--bone-w="96%"></i>
+							<i class="bone" style:--bone-w="48%"></i>
+						</div>
+					</div>
+				</div>
+				<div class="side">
+					<div class="card part">
+						<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
+						<h3><i class="bone" style:--bone-w="7em"></i></h3>
+						<p class="small">
+							<i class="bone"></i>
+							<i class="bone" style:--bone-w="92%"></i>
+							<i class="bone" style:--bone-w="64%"></i>
+						</p>
+						<i class="bone" data-shape="block" style:--bone-w="72%"></i>
+					</div>
+				</div>
+			</div>
+		{:else}
+			<div class="rainshare">
+				<ul class="list">
+					{#each [58, 72, 44, 66] as w (w)}
+						<li class="card">
+							<span class="entry">
+								<span class="t"><i class="bone" style:--bone-w="{w}%"></i></span>
+								<span class="meta">
+									<i class="bone" style:--bone-w="10em"></i>
+									<i class="bone" data-shape="block" style:--bone-w="7em" style:--bone-h="22px"></i>
+								</span>
 							</span>
-						</span>
-					</li>
-				{/each}
-			</ul>
-			{@render composeBones()}
-		</div>
+						</li>
+					{/each}
+				</ul>
+				{@render composeBones()}
+			</div>
+		{/if}
 	{/snippet}
 
 	{#if space?.error && (status === 'live' || status === 'error')}
@@ -299,20 +337,7 @@
 		</p>
 	{/if}
 
-	{#if status === 'opening'}
-		<div class="rainshare">
-			<ul class="list" aria-busy="true" aria-label="Opening the board">
-				{#each [58, 72, 44] as w (w)}
-					<li class="card">
-						<span class="entry">
-							<span class="t"><i class="bone" style:--bone-w="{w}%"></i></span>
-							<span class="meta"><i class="bone" style:--bone-w="10em"></i></span>
-						</span>
-					</li>
-				{/each}
-			</ul>
-		</div>
-	{:else if status === 'missing'}
+	{#if status === 'missing'}
 		<div class="card say">
 			<h2 class="display">No board to open</h2>
 			<p>
