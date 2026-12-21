@@ -22,6 +22,11 @@
  * open, since nothing new comes sooner: on the minute the pulse is asked,
  * the day is asked too if its last reading is five minutes old.
  *
+ * Home watches the count too, for as long as it is open, to draw the
+ * cluster as circles walking between its rooms (src/lib/floor/Roamers.svelte).
+ * It has no use for the day, so a page with Home open and every menu shut
+ * asks for the count alone.
+ *
  * A read that fails keeps the last answer, as the Map does, and says what
  * went wrong. A day that fails is tried again five minutes on.
  */
@@ -78,6 +83,7 @@ export class PulseWatch {
 	dayError = $state<string | null>(null);
 
 	#watchers = 0;
+	#dayWatchers = 0;
 	#visible = true;
 	#asking = false;
 	#next: ReturnType<typeof setTimeout> | undefined;
@@ -101,15 +107,23 @@ export class PulseWatch {
 		this.#dayEvery = dayEvery;
 	}
 
-	/** Start watching. What it returns stops this watch; the asking stops with the last. */
-	watch(): () => void {
+	/**
+	 * Start watching. What it returns stops this watch; the asking stops with
+	 * the last. A watch that has no use for the past day (`day` false, as
+	 * Home's circles have none) asks for the count alone, and the day is read
+	 * only while some watch wants it.
+	 */
+	watch({ day = true }: { day?: boolean } = {}): () => void {
 		this.#watchers++;
+		if (day) this.#dayWatchers++;
 		if (this.#watchers === 1) this.#go();
+		else if (day) this.#dayIfDue();
 		let done = false;
 		return () => {
 			if (done) return;
 			done = true;
 			this.#watchers--;
+			if (day) this.#dayWatchers--;
 			if (!this.#watchers) clearTimeout(this.#next);
 		};
 	}
@@ -169,9 +183,9 @@ export class PulseWatch {
 		if (this.#running) this.#wait(this.#every);
 	}
 
-	/** Read the day, if something is watching and the last reading, or try, is five minutes old. */
+	/** Read the day, if something watching wants it and the last reading, or try, is five minutes old. */
 	#dayIfDue() {
-		if (!this.#running || this.#dayAsking) return;
+		if (!this.#running || !this.#dayWatchers || this.#dayAsking) return;
 		if (this.#dayAt && Date.now() - this.#dayAt < this.#dayEvery) return;
 		void this.#askDay();
 	}
@@ -190,7 +204,7 @@ export class PulseWatch {
 	}
 }
 
-/** The one every menu reads. */
+/** The one every menu reads, and Home's circles (src/lib/floor/Roamers.svelte). */
 export const clusterPulse = new PulseWatch();
 
 if (typeof document !== 'undefined') {
