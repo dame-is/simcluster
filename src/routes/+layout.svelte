@@ -27,6 +27,7 @@
 	import ReactionPicker from '#lib/talk/ReactionPicker.svelte';
 	import Summons from '#lib/talk/Summons.svelte';
 	import Arrival from '#lib/ui/Arrival.svelte';
+	import { dismissOnly } from '#lib/ui/dismiss.ts';
 	import Header from '#lib/ui/Header.svelte';
 	import { dismissSplash } from '#lib/ui/splash.ts';
 	import { trail } from '#lib/ui/trail.svelte.ts';
@@ -43,6 +44,9 @@
 		notifications.start();
 		dismissSplash();
 	});
+
+	// A tap that puts away whatever is open over the page goes no further than that.
+	onMount(dismissOnly);
 
 	// Going from one page to another is shown as a move, where the browser can draw one.
 	onNavigate(travel);
