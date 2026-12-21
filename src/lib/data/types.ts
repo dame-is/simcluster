@@ -16,6 +16,9 @@ export type Me = Author;
 
 export type Message = { id: string; by: Author; text: string; at: number };
 
+/** A chat is the recent past: the newest lines kept, and the rooms let older ones go. */
+export const CHAT_LINES = 400;
+
 export type Thread = { id: string; title: string; body: string; by: Author; at: number };
 
 /**

@@ -396,7 +396,8 @@ describe('the Lab, icebreakers, arcade and chat', () => {
 		const [note] = notes(db, 'me.test');
 		expect(note.kind).toBe('summon');
 		expect(note.verb).toBe('called you to the chat');
-		expect(note.href).toBe('/chat');
+		// It goes to the line itself, which the chat brings into view.
+		expect(note.href).toBe('/chat#line-m1');
 	});
 
 	it('gathers reactions to what I wrote, one notification an emoji', () => {
@@ -440,8 +441,12 @@ describe('the Lab, icebreakers, arcade and chat', () => {
 		const got = notes(db).map((n) => [n.who.map((w) => w.name).join(' '), n.verb, n.href]);
 		expect(got).toEqual(
 			expect.arrayContaining([
-				['Bo Ada', 'reacted 👍 to your line in the chat', '/chat'],
-				['Cy', 'reacted 🎉 to your line in the chat', '/chat'],
+				[
+					'Bo Ada',
+					'reacted 👍 to your line in the chat',
+					`/chat#line-${ME.replaceAll(':', '_')}~m1`
+				],
+				['Cy', 'reacted 🎉 to your line in the chat', `/chat#line-${ME.replaceAll(':', '_')}~m1`],
 				['Ada', 'reacted ❤️ to your thread', `/forum?thread=${encodeURIComponent(`${ME}/t1`)}`],
 				['Ada', 'reacted 😂 to your reply in', expect.stringContaining('#reply-')]
 			])

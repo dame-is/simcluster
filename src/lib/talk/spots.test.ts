@@ -1,0 +1,210 @@
+import { describe, expect, it } from 'vitest';
+import { tid } from '#lib/atproto/tid.ts';
+import { CHAT_LINES, type Message, type Poll, type Reply, type Thread } from '#lib/data/types.ts';
+import { anchorOf } from '#lib/forum/tree.ts';
+import {
+	labelOf,
+	lineAnchor,
+	lineHref,
+	pollHref,
+	replyHref,
+	spotOf,
+	threadHref,
+	type Known
+} from './spots.ts';
+
+const HOME = 'https://simcluster.example';
+const homes = [HOME, 'http://127.0.0.1:5173'];
+
+const ada = { id: 'did:plc:ada', name: 'Ada' };
+const bo = { id: 'did:plc:bo', name: 'Bo' };
+const line: Message = { id: 'did:plc:ada/3lline', by: ada, text: 'Meet at the arcade?', at: 1 };
+const thread: Thread = { id: 'did:plc:bo/3lthread', title: 'Where next', body: '', by: bo, at: 1 };
+const reply: Reply = {
+	id: 'did:plc:ada/3lreply',
+	thread: thread.id,
+	parent: null,
+	body: 'Here',
+	by: ada,
+	at: 2
+};
+const poll: Poll = {
+	id: 'did:plc:bo/3lpoll',
+	question: 'Tea or coffee?',
+	options: ['Tea', 'Coffee'],
+	method: 'single',
+	results: 'voters',
+	closes: null,
+	by: bo,
+	at: 1,
+	votes: []
+};
+const known: Known = {
+	messages: [line],
+	threads: [thread],
+	replies: [reply],
+	polls: [poll],
+	questions: []
+};
+const nothing: Known = { messages: [], threads: [], replies: [], polls: [], questions: [] };
+
+const spot = (path: string) => spotOf(`${HOME}${path}`, homes);
+
+describe('spotOf', () => {
+	it('reads only links to this site, on either of its origins', () => {
+		expect(spotOf('https://example.org/forum', homes)).toBeNull();
+		expect(spotOf('https://simcluster.example.evil.org/chat', homes)).toBeNull();
+		expect(spotOf('http://127.0.0.1:5173/chat', homes)?.room?.id).toBe('chat');
+		expect(spotOf('not a link', homes)).toBeNull();
+	});
+
+	it('reads a room, Home and the pages that are not rooms', () => {
+		expect(spot('/arcade')).toMatchObject({ room: { id: 'arcade' }, what: { kind: 'room' } });
+		expect(spot('/')).toMatchObject({ room: null, what: { kind: 'home' }, path: '/' });
+		expect(spot('/about')).toMatchObject({ room: null, what: { kind: 'page', name: 'About' } });
+		expect(spot('/group')?.what).toEqual({ kind: 'page', name: 'The group' });
+	});
+
+	it('leaves alone what is on the site but is not a place', () => {
+		expect(spot('/og/chat.png')).toBeNull();
+		expect(spot('/oauth/callback')).toBeNull();
+		expect(spot('/about/more')).toBeNull();
+	});
+
+	it('reads a line in the chat, a thread, and a reply in one', () => {
+		expect(spot(lineHref(line.id))?.what).toEqual({ kind: 'line', anchor: lineAnchor(line.id) });
+		expect(spot(threadHref(thread.id))?.what).toEqual({ kind: 'thread', id: thread.id });
+		expect(spot(replyHref(thread.id, reply.id))?.what).toEqual({
+			kind: 'reply',
+			thread: thread.id,
+			anchor: anchorOf(reply.id)
+		});
+	});
+
+	it('reads an id however its address was written: encoded, or as it is', () => {
+		const encoded = `/forum?thread=${encodeURIComponent(thread.id)}`;
+		expect(spot(encoded)?.what).toEqual({ kind: 'thread', id: thread.id });
+		expect(threadHref(thread.id)).toBe('/forum?thread=did:plc:bo/3lthread');
+	});
+
+	it('reads polls, questions, games, accounts, posts, asks and landmarks', () => {
+		expect(spot(pollHref(poll.id))?.what).toEqual({ kind: 'poll', id: poll.id });
+		expect(spot('/icebreakers?q=p12')?.what).toEqual({ kind: 'question', id: 'p12' });
+		expect(spot('/arcade/circle')?.what).toEqual({ kind: 'game', game: 'circle' });
+		expect(spot('/directory/ada.example.com')?.what).toEqual({
+			kind: 'account',
+			account: 'ada.example.com'
+		});
+		expect(spot('/feed?post=did:plc:ada/3lpost')?.what).toEqual({ kind: 'post' });
+		expect(spot('/rainshare?ask=did:plc:ada/3lask')?.what).toEqual({ kind: 'ask' });
+		expect(spot('/landmarks/museum?piece=x')).toMatchObject({
+			room: { id: 'landmarks' },
+			sub: { id: 'museum' },
+			what: { kind: 'room' }
+		});
+	});
+
+	it('keeps the path, the query and the hash, to go to in the tab', () => {
+		expect(spot(replyHref(thread.id, reply.id))?.path).toBe(replyHref(thread.id, reply.id));
+	});
+});
+
+describe('labelOf', () => {
+	const label = (path: string, from: Known = known, settled = false) =>
+		labelOf(spot(path)!, from, settled);
+
+	it('names a room by itself, in its own ink', () => {
+		expect(label('/arcade')).toEqual({
+			where: null,
+			what: 'Arcade',
+			ink: 'var(--room-arcade)',
+			gone: false
+		});
+		expect(label('/landmarks/museum')).toEqual({
+			where: null,
+			what: 'Museum',
+			ink: 'var(--data-1)',
+			gone: false
+		});
+		expect(label('/')).toMatchObject({ where: null, what: 'Home' });
+	});
+
+	it('names what is in a room by what it is, after the room', () => {
+		expect(label(lineHref(line.id))).toEqual({
+			where: 'Chat',
+			what: 'Ada: Meet at the arcade?',
+			ink: 'var(--room-chat)',
+			gone: false
+		});
+		expect(label(threadHref(thread.id))).toMatchObject({ where: 'Forum', what: 'Where next' });
+		expect(label(replyHref(thread.id, reply.id)).what).toBe('Ada’s reply in “Where next”');
+		expect(label(pollHref(poll.id)).what).toBe('Tea or coffee?');
+		expect(label('/arcade/circle')).toMatchObject({ where: 'Arcade', what: 'Perfect circle' });
+		expect(label('/directory/ada.example.com').what).toBe('@ada.example.com');
+	});
+
+	it('names what the rooms do not have by its kind while they are still being read', () => {
+		for (const path of [
+			lineHref(line.id),
+			threadHref(thread.id),
+			replyHref(thread.id, reply.id),
+			pollHref(poll.id)
+		]) {
+			expect(label(path, nothing).gone).toBe(false);
+		}
+		expect(label(lineHref(line.id), nothing).what).toBe('A line');
+		expect(label(threadHref(thread.id), nothing).what).toBe('A thread');
+		expect(label(replyHref(thread.id, reply.id), nothing).what).toBe('A reply');
+		expect(label(pollHref(poll.id), nothing).what).toBe('A poll');
+		expect(label('/directory/did:plc:ada').what).toBe('An account');
+	});
+
+	it('says what is gone once the rooms have been read through', () => {
+		const gone = (path: string, from: Known = nothing) => label(path, from, true);
+		expect(gone(lineHref(line.id))).toEqual({
+			where: 'Chat',
+			what: 'Line not found',
+			ink: 'var(--room-chat)',
+			gone: true
+		});
+		expect(gone(threadHref(thread.id))).toMatchObject({ what: 'Thread not found', gone: true });
+		expect(gone(replyHref(thread.id, reply.id))).toMatchObject({
+			what: 'Reply not found',
+			gone: true
+		});
+		expect(gone(replyHref(thread.id, reply.id), { ...known, replies: [] })).toMatchObject({
+			what: 'Reply not found in “Where next”',
+			gone: true
+		});
+		expect(gone(pollHref(poll.id))).toMatchObject({ what: 'Poll not found', gone: true });
+		// What is there is not gone, and an account or a post is never known to be.
+		expect(gone(threadHref(thread.id), known).gone).toBe(false);
+		expect(gone('/directory/did:plc:ada').gone).toBe(false);
+		expect(gone('/feed?post=at://x').gone).toBe(false);
+	});
+
+	it('knows a game that is not one of the site’s at once', () => {
+		expect(label('/arcade/constructor')).toMatchObject({ what: 'Game not found', gone: true });
+	});
+
+	it('tells a line let go for its age from one deleted', () => {
+		const start = Date.UTC(2026, 11, 1);
+		// Made first: tid() never goes back in time, so a key made after the chat's would be later.
+		const before = `did:plc:bo/${tid(start - 3_600_000)}`;
+		const within = `did:plc:bo/${tid(start + 30_000)}`;
+		const full: Message[] = Array.from({ length: CHAT_LINES }, (_, i) => {
+			const at = start + i * 60_000;
+			return { id: `did:plc:ada/${tid(at)}`, by: ada, text: `Line ${i}`, at };
+		});
+		const chat = { ...nothing, messages: full };
+		expect(label(lineHref(before), chat, true).what).toBe('Line too old to show');
+		expect(label(lineHref(within), chat, true).what).toBe('Line not found');
+		// With room left in the chat, nothing has been let go: an older line was deleted.
+		const some = { ...nothing, messages: full.slice(-10) };
+		expect(label(lineHref(before), some, true).what).toBe('Line not found');
+		expect(label(lineHref(full[0].id), chat, true)).toMatchObject({
+			what: 'Ada: Line 0',
+			gone: false
+		});
+	});
+});
