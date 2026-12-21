@@ -53,6 +53,11 @@ type Main = {
 	 * How far this person has read their notifications on the site: anything after this is new to them. It only moves forward.
 	 */
 	notificationsSeen?: l.DatetimeString;
+
+	/**
+	 * When this person last looked in each room, so that every device they use agrees on what is new in it. It only moves forward.
+	 */
+	roomsLooked?: RoomsLooked;
 	updatedAt: l.DatetimeString;
 };
 
@@ -93,6 +98,9 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 			/*#__PURE__*/ l.string<{ maxLength: 64; knownValues: ['ask'] }>({ maxLength: 64 })
 		),
 		notificationsSeen: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'datetime' })),
+		roomsLooked: /*#__PURE__*/ l.optional(
+			/*#__PURE__*/ l.ref<RoomsLooked>((() => roomsLooked) as any)
+		),
 		updatedAt: /*#__PURE__*/ l.string({ format: 'datetime' })
 	})
 );
@@ -116,3 +124,78 @@ export const $parse = /*#__PURE__*/ main.parse.bind(main);
 export const $safeParse = /*#__PURE__*/ main.safeParse.bind(main);
 export const $validate = /*#__PURE__*/ main.validate.bind(main);
 export const $safeValidate = /*#__PURE__*/ main.safeValidate.bind(main);
+
+/** When a person last looked in each of the site's rooms. */
+type RoomsLooked = {
+	$type?: 'net.simcluster.preferences#roomsLooked';
+
+	/**
+	 * When the site began keeping track for this person: a room with no look of its own counts as looked at then.
+	 */
+	since?: l.DatetimeString;
+	rooms: RoomLook[];
+};
+
+export type { RoomsLooked };
+
+/** When a person last looked in each of the site's rooms. */
+const roomsLooked = /*#__PURE__*/ l.typedObject<RoomsLooked>(
+	$nsid,
+	'roomsLooked',
+	/*#__PURE__*/ l.object({
+		since: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'datetime' })),
+		rooms: /*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<RoomLook>((() => roomLook) as any), {
+			maxLength: 64
+		})
+	})
+);
+
+export { roomsLooked };
+
+type RoomLook = {
+	$type?: 'net.simcluster.preferences#roomLook';
+
+	/**
+	 * The room's id on the site.
+	 */
+	room:
+		| 'chat'
+		| 'forum'
+		| 'polls'
+		| 'lab'
+		| 'arcade'
+		| 'icebreakers'
+		| 'whiteboard'
+		| 'rainshare'
+		| l.UnknownString;
+
+	/**
+	 * When the person last looked in the room: anything in it dated after this is new to them.
+	 */
+	at: l.DatetimeString;
+};
+
+export type { RoomLook };
+
+const roomLook = /*#__PURE__*/ l.typedObject<RoomLook>(
+	$nsid,
+	'roomLook',
+	/*#__PURE__*/ l.object({
+		room: /*#__PURE__*/ l.string<{
+			maxLength: 64;
+			knownValues: [
+				'chat',
+				'forum',
+				'polls',
+				'lab',
+				'arcade',
+				'icebreakers',
+				'whiteboard',
+				'rainshare'
+			];
+		}>({ maxLength: 64 }),
+		at: /*#__PURE__*/ l.string({ format: 'datetime' })
+	})
+);
+
+export { roomLook };

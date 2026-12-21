@@ -57,7 +57,7 @@ export const PAGES = [
  * room, the arrival dialog. The back room is for the group's admins and
  * moderators, from the account menu, which offers it only to them.
  */
-const UNLISTED = [
+export const UNLISTED = [
 	{ path: '/group', name: 'The group' },
 	{ path: '/backroom', name: 'Back room' }
 ] as const;

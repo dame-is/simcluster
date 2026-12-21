@@ -164,6 +164,48 @@ html[data-travel='enter']::view-transition-old(travel-name):only-child {
 	display: none;
 }
 
+/*
+ * A link in the chat or the forum to somewhere else on the site goes to
+ * what it names (travel.ts): it is drawn moving and growing from where it
+ * was pressed to the line, the reply or the heading it lands on, over the
+ * pages changing under it. The link itself fades early, so its words are
+ * not seen stretched; what it lands on comes up as it arrives.
+ */
+::view-transition-group(travel-spot) {
+	z-index: 2;
+	animation-duration: var(--motion-travel);
+	animation-timing-function: var(--ease-move);
+}
+
+::view-transition-old(travel-spot) {
+	animation: travel-spot-off calc(var(--motion-travel) * 0.55) var(--ease-exit) both;
+}
+
+::view-transition-new(travel-spot) {
+	animation: travel-spot-on var(--motion-travel) var(--ease-soft) both;
+}
+
+/* A link with nowhere to land, on a page that has not got what it names: it fades where it was. */
+::view-transition-old(travel-spot):only-child {
+	animation: travel-spot-off var(--motion-quick) var(--ease-exit) both;
+}
+
+@keyframes travel-spot-off {
+	to {
+		opacity: 0;
+	}
+}
+
+@keyframes travel-spot-on {
+	from {
+		opacity: 0;
+	}
+
+	40% {
+		opacity: 0.4;
+	}
+}
+
 /* Where the tile is in the window: how far in from each edge (travel.ts measures it). */
 @keyframes travel-open {
 	from {

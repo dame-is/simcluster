@@ -24,6 +24,12 @@
  * browser: the account is where it is cleared, and a copy left in a browser
  * would bring back one cleared elsewhere. The rooms copy it into the
  * presence record, so it shows only where the person does.
+ *
+ * Two things kept here are not choices but how far the person has got: how
+ * far they have read their notifications, and when they last looked in each
+ * room (src/lib/news). Both only move forward, so whichever device got
+ * further wins. Looking in a room writes to the account, a few minutes apart
+ * at most, which also makes the settings space the first time.
  */
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';
@@ -32,6 +38,8 @@ import { spaceFailure } from '#lib/atproto/xrpc.ts';
 import { client } from '#lib/clients/client.svelte.ts';
 import { clock } from '#lib/data/clock.svelte.ts';
 import { liveAt, statusOf, statusRecord, type Status } from '#lib/data/status.ts';
+import { looked } from '#lib/news/looked.svelte.ts';
+import { ahead } from '#lib/news/news.ts';
 import { seen } from '#lib/notifications/seen.svelte.ts';
 import { theme } from '#lib/theme.svelte.ts';
 import {
@@ -110,6 +118,8 @@ class Settings {
 	#reading: Promise<void> | null = null;
 	#saving: Promise<void> | null = null;
 	#saveTimer: ReturnType<typeof setTimeout> | undefined;
+	/** Whether a save is waiting on `#saveTimer`. */
+	#queued = false;
 	#retryTimer: ReturnType<typeof setTimeout> | undefined;
 	/** Counts saves, so a read that began before one finished is not laid over it. */
 	#writes = 0;
@@ -117,9 +127,12 @@ class Settings {
 	#first = true;
 
 	constructor() {
+		// What has been looked at in the rooms is sent like a choice.
+		looked.keepWith((roomsLooked) => this.set({ roomsLooked }));
 		if (typeof window === 'undefined') return;
 		window.addEventListener('focus', this.#wake);
 		document.addEventListener('visibilitychange', this.#wake);
+		document.addEventListener('visibilitychange', this.#hide);
 	}
 
 	/** Whether this person is hidden now. It turns false by itself when the time they hid for is up. */
@@ -172,6 +185,7 @@ class Settings {
 		if (session === this.#session) return;
 		this.#session = session;
 		clearTimeout(this.#saveTimer);
+		this.#queued = false;
 		clearTimeout(this.#retryTimer);
 		this.#remote = null;
 		this.#pending = {};
@@ -180,6 +194,7 @@ class Settings {
 		this.#writes++;
 		seen.use(session?.did ?? null);
 		this.status = null;
+		looked.use(session?.did ?? null);
 		if (!session) {
 			this.presence = 'shown';
 			this.presenceUntil = null;
@@ -225,6 +240,20 @@ class Settings {
 
 	#wake = () => {
 		if (document.visibilityState === 'visible') void this.refresh(FRESH_MS / 2);
+	};
+
+	/**
+	 * The tab is being put away, and may be closing: whatever is waiting to be
+	 * saved goes now. It waits a turn first, for the room this tab was in to be
+	 * marked looked at (src/routes/+layout.svelte does that as the tab hides).
+	 */
+	#hide = () => {
+		if (document.visibilityState !== 'hidden') return;
+		setTimeout(() => {
+			if (!this.#queued) return;
+			clearTimeout(this.#saveTimer);
+			void this.#save();
+		}, 0);
 	};
 
 	async #read() {
@@ -282,6 +311,8 @@ class Settings {
 		// Read further in this browser than the account says: the account catches up.
 		const theirSeen = theirs.notificationsSeen ? Date.parse(theirs.notificationsSeen) : 0;
 		if (seen.at > theirSeen) out.notificationsSeen = new Date(seen.at).toISOString();
+		// The same for a room looked in here later than the account says.
+		if (ahead(looked.kept(), theirs.roomsLooked)) out.roomsLooked = looked.looks();
 		return out;
 	}
 
@@ -295,6 +326,7 @@ class Settings {
 		}
 		if (prefs.notificationsSeen) seen.advance(Date.parse(prefs.notificationsSeen));
 		if (prefs.status !== undefined) this.status = prefs.status ? statusOf(prefs.status) : null;
+		if (prefs.roomsLooked) looked.take(prefs.roomsLooked);
 		if (prefs.presence || prefs.presenceUntil !== undefined) {
 			if (prefs.presence) this.presence = prefs.presence;
 			if (prefs.presenceUntil !== undefined) {
@@ -308,10 +340,12 @@ class Settings {
 
 	#queueSave() {
 		clearTimeout(this.#saveTimer);
+		this.#queued = true;
 		this.#saveTimer = setTimeout(() => void this.#save(), SAVE_WAIT_MS);
 	}
 
 	async #save() {
+		this.#queued = false;
 		if (this.#saving) {
 			void this.#saving.then(() => this.#queueSave());
 			return;

@@ -28,6 +28,7 @@ import { standing } from '#lib/data/polls.ts';
 import { dayOf, rotation } from '#lib/data/prompts.ts';
 import type { Author, Db, GameId, Poll } from '#lib/data/types.ts';
 import { anchorOf } from '#lib/forum/tree.ts';
+import { lineHref } from '#lib/talk/spots.ts';
 import { calls } from '#lib/talk/summons.ts';
 import { dayKey, snippet, type Note } from './notes.ts';
 
@@ -339,7 +340,7 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 			by: message.by,
 			verb: called ? 'called you to the chat' : 'mentioned you in the chat',
 			quote: snippet(message.text),
-			href: '/chat',
+			href: lineHref(message.id),
 			room: 'chat',
 			personal: true
 		});
@@ -365,7 +366,7 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 				...base,
 				verb: `reacted ${reaction.emoji} to your line in the chat`,
 				quote: snippet(line.text),
-				href: '/chat',
+				href: lineHref(line.id),
 				room: 'chat'
 			});
 		} else if (reaction.on === 'thread') {

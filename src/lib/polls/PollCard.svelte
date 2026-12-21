@@ -6,6 +6,7 @@
 	import { count } from '#lib/data/text.ts';
 	import type { Poll } from '#lib/data/types.ts';
 	import ModMenu from '#lib/moderation/ModMenu.svelte';
+	import { pollHref } from '#lib/talk/spots.ts';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fold } from '#lib/ui/motion.ts';
@@ -122,13 +123,14 @@
 		<a class="q" {href}>{poll.question}</a>
 	{/if}
 	<div class="by">
-		<Disc author={poll.by} size={22} /><Byline by={poll.by} at={poll.at} />
+		<Disc author={poll.by} size={22} peek /><Byline by={poll.by} at={poll.at} />
 		<ModMenu
 			class="by-more"
 			collection={COLLECTIONS.poll}
 			id={poll.id}
 			by={poll.by}
 			what="this poll"
+			link={pollHref(poll.id)}
 		/>
 	</div>
 
