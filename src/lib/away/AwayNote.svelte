@@ -9,15 +9,16 @@
 	import { summons } from '#lib/talk/summons.svelte.ts';
 	import { guide } from '#lib/tour/guide.svelte.ts';
 	import { tour } from '#lib/tour/tour.svelte.ts';
-	import Disc from '#lib/ui/Disc.svelte';
 	import { awayFor, headline, OFFER_MS, offers, summaryOf, worthTelling } from './away.ts';
 	import { away } from './away.svelte.ts';
+	import AwayMini from './AwayMini.svelte';
 
 	/**
 	 * A member back after a while away is offered what happened meanwhile:
-	 * a card at the top of the window, wherever they came back to, saying how
-	 * long they were away and how much there is, with a way to see it
-	 * (./AwaySummary.svelte) and Not now. Either answers it, for this time
+	 * a card at the top of the window, wherever they came back to, with Home's
+	 * floor drawn small and lit where things were added (./AwayMini.svelte),
+	 * saying how long they were away and how much there is, with a way to see
+	 * it (./AwaySummary.svelte) and Not now. Either answers it, for this time
 	 * away, in every tab. Left up unanswered for OFFER_MS it answers itself,
 	 * and the summary can still be opened from the overview for a while
 	 * after.
@@ -65,7 +66,6 @@
 			: null
 	);
 	const offered = $derived(!!summary && worthTelling(summary));
-	const faces = $derived(summary?.people.slice(0, 3) ?? []);
 
 	// Up and unanswered for long enough, it answers itself: the overview still has the summary.
 	$effect(() => {
@@ -78,13 +78,7 @@
 <div class="away-anchor" aria-live="polite">
 	{#if offered && summary && back}
 		<section class="away-note" aria-labelledby="away-note-title">
-			{#if faces.length}
-				<div class="faces" aria-hidden="true">
-					{#each faces as by (by.id)}
-						<Disc author={by} size={30} />
-					{/each}
-				</div>
-			{/if}
+			<div class="floor"><AwayMini parts={summary.rooms} /></div>
 			<div class="words">
 				<p class="title" id="away-note-title"><strong>Welcome back</strong></p>
 				<p class="said small">
@@ -129,16 +123,13 @@
 		pointer-events: none;
 	}
 
-	/*
-	 * No room's ink, since it is about all of them: the stripe down its side
-	 * is the mark's three, a third each.
-	 */
+	/* Home's floor, small, where things happened, and the words beside it. */
 	.away-note {
 		position: relative;
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr);
-		gap: 14px;
-		padding: 14px 16px 14px 22px;
+		grid-template-columns: 108px minmax(0, 1fr);
+		gap: 16px;
+		padding: 14px 16px;
 		overflow: hidden;
 		color: var(--text-primary);
 		background: var(--bg-elevated);
@@ -149,22 +140,6 @@
 		animation: away-in var(--motion-panel) var(--ease-soft);
 	}
 
-	.away-note::before {
-		content: '';
-		position: absolute;
-		inset: 0 auto 0 0;
-		width: 6px;
-		background: linear-gradient(
-			var(--data-1) 0 33.3%,
-			var(--data-2) 33.3% 66.6%,
-			var(--data-3) 66.6% 100%
-		);
-	}
-
-	.away-note:not(:has(.faces)) {
-		grid-template-columns: minmax(0, 1fr);
-	}
-
 	@keyframes away-in {
 		from {
 			opacity: 0;
@@ -172,13 +147,9 @@
 		}
 	}
 
-	.faces {
-		display: flex;
+	.floor {
 		align-self: start;
-	}
-
-	.faces > :global(*:not(:first-child)) {
-		margin-left: -10px;
+		padding-top: 3px;
 	}
 
 	.words {
@@ -214,6 +185,11 @@
 	@media (max-width: 760px) {
 		.away-anchor {
 			top: calc(var(--inset-top) + 8px);
+		}
+
+		.away-note {
+			grid-template-columns: 84px minmax(0, 1fr);
+			gap: 12px;
 		}
 	}
 </style>

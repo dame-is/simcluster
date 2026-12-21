@@ -14,6 +14,9 @@
  *              and how they came out, new polls and Lab projects, a new top
  *              score on an arcade board, and the day's question
  *   who        everyone who added something, the busiest first
+ *   when       each thing added, by whom and when, so the summary can
+ *              draw the time away and play it back (./AwaySummary.svelte),
+ *              and the stretch of it that was busiest
  *
  * It counts what the tiles on Home count (src/lib/news/news.ts), but from
  * when the member was last on the site rather than from when they last
@@ -36,7 +39,7 @@ import { CHAT_LINES, type Author, type Db } from '#lib/data/types.ts';
 import { AHEAD, type Looks } from '#lib/news/news.ts';
 import { forumHref, outcome, pollHref } from '#lib/notifications/group.ts';
 import type { Note } from '#lib/notifications/notes.ts';
-import { ROOMS, type RoomId } from '#lib/rooms.ts';
+import { roomById, ROOMS, type RoomId } from '#lib/rooms.ts';
 import { AWAY_CHOICES, type AwayChoice } from './choice.ts';
 
 export { AWAY_CHOICES, DEFAULT_AWAY, isAwayChoice, type AwayChoice } from './choice.ts';
@@ -131,10 +134,17 @@ export function readReturn(raw: string | null): Return | null {
 /** Something picked out of a room: what it is, where it is, and a few words on it. */
 export type Highlight = { text: string; href: string; note?: string };
 
+/** Something someone added: who, and when. */
+export type Moment = { at: number; by: Author };
+
 export type RoomPart = {
 	room: RoomId;
-	/** How many things others added to the room. */
+	/** How many things others added to the room: as many as there are moments. */
 	count: number;
+	/** Each of them, the earliest first. */
+	moments: Moment[];
+	/** Who added them, the busiest first. */
+	people: Author[];
 	/** What they were, in a sentence or two: "142 lines from 12 people." */
 	line: string;
 	/** A few of them picked out. */
@@ -162,6 +172,19 @@ const and = (parts: readonly string[]) =>
 
 const people = (n: number) => count(n, 'person', 'people');
 
+/** Who added things, the busiest first, and by name when two added as many. */
+function busiestFirst(moments: readonly Moment[]): Author[] {
+	const busy = new Map<string, { by: Author; n: number }>();
+	for (const { by } of moments) {
+		const had = busy.get(by.id);
+		if (had) had.n++;
+		else busy.set(by.id, { by, n: 1 });
+	}
+	return [...busy.values()]
+		.sort((a, b) => b.n - a.n || a.by.name.localeCompare(b.by.name))
+		.map(({ by }) => by);
+}
+
 /**
  * What happened in the rooms for member `me` between `since` and `now`:
  * what others added, and what `notes` (the notifications, newest first)
@@ -178,32 +201,32 @@ export function summaryOf(
 	const others = <T extends { by: Author; at: number }>(list: readonly T[]) =>
 		list.filter((it) => it.by.id !== me && within(it.at));
 
-	const busy = new Map<string, { by: Author; n: number }>();
-	const tally = (list: readonly { by: Author }[]) => {
-		for (const { by } of list) {
-			const had = busy.get(by.id);
-			if (had) had.n++;
-			else busy.set(by.id, { by, n: 1 });
-		}
-	};
 	const authors = (list: readonly { by: Author }[]) => new Set(list.map((it) => it.by.id)).size;
 
 	const parts: RoomPart[] = [];
-	const add = (room: RoomId, n: number, line: string, picks: Highlight[] = []) => {
-		if (n > 0 || picks.length) parts.push({ room, count: n, line, picks: picks.slice(0, PICKS) });
+	const add = (room: RoomId, added: readonly Moment[], line: string, picks: Highlight[] = []) => {
+		if (!added.length && !picks.length) return;
+		const moments = added.map(({ at, by }) => ({ at, by })).sort((a, b) => a.at - b.at);
+		parts.push({
+			room,
+			count: moments.length,
+			moments,
+			people: busiestFirst(moments),
+			line,
+			picks: picks.slice(0, PICKS)
+		});
 	};
 
 	// ── The chat ──
 	{
 		const lines = others(db.messages);
-		tally(lines);
 		const oldest = db.messages.reduce((min, m) => Math.min(min, m.at), Infinity);
 		// Full, and its oldest line is from after they left: there may have been more than it keeps.
 		const full = db.messages.length >= CHAT_LINES && oldest > since;
 		const said = `${count(lines.length, 'line')} from ${people(authors(lines))}`;
 		add(
 			'chat',
-			lines.length,
+			lines,
 			full ? `At least ${said} (the chat keeps its last ${CHAT_LINES}).` : `${said}.`
 		);
 	}
@@ -212,7 +235,6 @@ export function summaryOf(
 	{
 		const threads = others(db.threads);
 		const replies = others(db.replies);
-		tally([...threads, ...replies]);
 		const fresh = new Set(threads.map((t) => t.id));
 		const repliesIn = new Map<string, number>();
 		for (const reply of replies)
@@ -236,7 +258,7 @@ export function summaryOf(
 		].filter(Boolean);
 		add(
 			'forum',
-			threads.length + replies.length,
+			[...threads, ...replies],
 			said.length ? `${and(said)} from ${people(authors([...threads, ...replies]))}.` : '',
 			picks
 		);
@@ -246,7 +268,6 @@ export function summaryOf(
 	{
 		const polls = others(db.polls);
 		const comments = others(db.comments);
-		tally([...polls, ...comments]);
 		// Closed while they were away, whoever asked: how a closed poll came out is for everyone to see.
 		const closed = db.polls.filter((p) => p.closes !== null && p.closes > since && !isOpen(p, now));
 		const shut = new Set(closed.map((p) => p.id));
@@ -269,16 +290,15 @@ export function summaryOf(
 		]
 			.filter(Boolean)
 			.join(' ');
-		add('polls', polls.length + comments.length, line, picks);
+		add('polls', [...polls, ...comments], line, picks);
 	}
 
 	// ── The Lab ──
 	{
 		const projects = others(db.experiments);
-		tally(projects);
 		add(
 			'lab',
-			projects.length,
+			projects,
 			`${count(projects.length, 'new project')} from ${people(authors(projects))}.`,
 			[...projects]
 				.sort((a, b) => b.at - a.at)
@@ -289,7 +309,6 @@ export function summaryOf(
 	// ── The arcade ──
 	{
 		const scores = others(db.scores);
-		tally(scores);
 		const picks: Highlight[] = [];
 		for (const game of GAME_IDS) {
 			const top = leaderboard(db.scores, game, 1)[0];
@@ -302,7 +321,7 @@ export function summaryOf(
 		}
 		add(
 			'arcade',
-			scores.length,
+			scores,
 			`${count(scores.length, 'game')} played by ${people(authors(scores))}.`,
 			picks
 		);
@@ -312,7 +331,6 @@ export function summaryOf(
 	{
 		const answers = others(db.answers);
 		const replies = others(db.answerReplies);
-		tally([...answers, ...replies]);
 		const days = dayOf(now) - dayOf(since);
 		const today = promptOfDay(now, db.questions);
 		const answered = db.answers.filter((a) => a.prompt === today.id).length;
@@ -328,7 +346,7 @@ export function summaryOf(
 			.join(' ');
 		add(
 			'icebreakers',
-			answers.length + replies.length,
+			[...answers, ...replies],
 			line,
 			days > 0
 				? [
@@ -348,7 +366,6 @@ export function summaryOf(
 		const put = others(db.notes);
 		// Moved or changed while they were away, but put up before.
 		const moved = db.notes.filter((n) => n.by.id !== me && !within(n.at) && within(n.moved));
-		tally([...drawings, ...put, ...moved]);
 		const said = [
 			drawings.length ? count(drawings.length, 'drawing') : '',
 			put.length ? count(put.length, 'new note') : '',
@@ -356,7 +373,8 @@ export function summaryOf(
 		].filter(Boolean);
 		add(
 			'whiteboard',
-			drawings.length + put.length + moved.length,
+			// A note moved or changed counts from when that was done.
+			[...drawings, ...put, ...moved.map((n) => ({ at: n.moved, by: n.by }))],
 			said.length ? `${and(said)} from ${people(authors([...drawings, ...put, ...moved]))}.` : ''
 		);
 	}
@@ -376,15 +394,106 @@ export function summaryOf(
 		since,
 		rooms,
 		total: rooms.reduce((sum, part) => sum + part.count, 0),
-		people: [...busy.values()]
-			.sort((a, b) => b.n - a.n || a.by.name.localeCompare(b.by.name))
-			.map(({ by }) => by),
+		people: busiestFirst(rooms.flatMap((part) => part.moments)),
 		forYou
 	};
 }
 
 /** Whether there is enough to come up by itself for: something added, or something for the member. */
 export const worthTelling = (summary: Summary) => summary.total > 0 || summary.forYou.length > 0;
+
+/* ── When ── */
+
+/** How many of `moments` (the earliest first) had happened by `t`. */
+export function upTo(moments: readonly Moment[], t: number): number {
+	let lo = 0;
+	let hi = moments.length;
+	while (lo < hi) {
+		const mid = (lo + hi) >> 1;
+		if (moments[mid].at <= t) lo = mid + 1;
+		else hi = mid;
+	}
+	return lo;
+}
+
+/** A stretch of the time away, and how much was added in it, in all and room by room. */
+export type Stretch = { at: number; total: number; rooms: Partial<Record<RoomId, number>> };
+
+export type Rhythm = { from: number; to: number; step: number; stretches: Stretch[] };
+
+/** The lengths the time away is cut into, shortest first: an hour up to a week. */
+const STEPS = [1, 2, 3, 6, 12, 24, 48, 168].map((h) => h * H);
+
+/**
+ * The time away from `from` to `to`, cut into equal stretches, at most
+ * about `most` of them: an hour each if that is few enough, else two, three,
+ * six or twelve hours, or days. They start on the hour (on midnight, for
+ * days) in the browser's time, so the first can begin a little before
+ * `from`. Each says how much was added in it, in all and in each room.
+ */
+export function rhythmOf(rooms: readonly RoomPart[], from: number, to: number, most = 48): Rhythm {
+	const span = Math.max(H, to - from);
+	const step = STEPS.find((s) => span / s <= most) ?? STEPS.at(-1)!;
+	const start = new Date(from);
+	start.setMinutes(0, 0, 0);
+	if (step >= 24 * H) start.setHours(0);
+	const first = start.getTime();
+	const n = Math.max(1, Math.ceil((to - first) / step));
+	const stretches: Stretch[] = Array.from({ length: n }, (_, i) => ({
+		at: first + i * step,
+		total: 0,
+		rooms: {}
+	}));
+	for (const part of rooms) {
+		for (const { at } of part.moments) {
+			const i = Math.floor((at - first) / step);
+			if (i < 0 || i >= n) continue;
+			const it = stretches[i];
+			it.total++;
+			it.rooms[part.room] = (it.rooms[part.room] ?? 0) + 1;
+		}
+	}
+	return { from: first, to: first + n * step, step, stretches };
+}
+
+/** A step in words, for "the busiest hour": "hour", "two hours", "day". */
+const stepWords = (step: number) =>
+	({
+		1: 'hour',
+		2: 'two hours',
+		3: 'three hours',
+		6: 'six hours',
+		12: 'twelve hours',
+		24: 'day',
+		48: 'two days',
+		168: 'week'
+	})[step / H] ?? 'stretch';
+
+/** The room with the most in a stretch, and whether it had more than half. */
+function mostIn(it: Stretch): { room: RoomId; most: boolean } | null {
+	let best: [RoomId, number] | null = null;
+	for (const [room, n] of Object.entries(it.rooms) as [RoomId, number][])
+		if (!best || n > best[1]) best = [room, n];
+	return best ? { room: best[0], most: best[1] * 2 > it.total } : null;
+}
+
+/**
+ * The busiest stretch, in a line: "The busiest hour began yesterday at
+ * 9:00 PM, mostly in Chat." Null when there was nothing, or when it was
+ * all in one stretch, which says nothing the rest does not.
+ */
+export function busiest(rhythm: Rhythm, now: number): string | null {
+	const busy = rhythm.stretches.filter((it) => it.total > 0);
+	if (busy.length < 2) return null;
+	const top = busy.reduce((a, b) => (b.total > a.total ? b : a));
+	const most = mostIn(top);
+	const where = most
+		? most.most
+			? `, mostly in ${roomById(most.room)?.name ?? most.room}`
+			: `, across ${count(Object.keys(top.rooms).length, 'room')}`
+		: '';
+	return `The busiest ${stepWords(rhythm.step)} began ${whenWas(top.at, now)}${where}.`;
+}
 
 /* ── In words ── */
 

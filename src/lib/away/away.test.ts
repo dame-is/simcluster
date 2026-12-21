@@ -4,6 +4,7 @@ import { CHAT_LINES, type Db, type Poll } from '#lib/data/types.ts';
 import type { Note } from '#lib/notifications/notes.ts';
 import {
 	awayFor,
+	busiest,
 	cameBack,
 	current,
 	headline,
@@ -14,7 +15,9 @@ import {
 	OFFER_MS,
 	offers,
 	readReturn,
+	rhythmOf,
 	summaryOf,
+	upTo,
 	whenWas,
 	worthTelling,
 	type Return
@@ -157,6 +160,12 @@ describe('summaryOf', () => {
 		expect(part(db, 'chat')).toEqual({
 			room: 'chat',
 			count: 3,
+			moments: [
+				{ at: SINCE + H, by: ADA },
+				{ at: SINCE + 2 * H, by: BO },
+				{ at: NOW - H, by: ADA }
+			],
+			people: [ADA, BO],
 			line: '3 lines from 2 people.',
 			picks: []
 		});
@@ -292,6 +301,8 @@ describe('summaryOf', () => {
 		expect(part(db, 'whiteboard')?.line).toBe(
 			'1 drawing, 1 new note and 1 note moved or changed from 3 people.'
 		);
+		// A note moved counts from when it was moved, not from when it was put up.
+		expect(part(db, 'whiteboard')?.moments.every((m) => m.at === NOW - H)).toBe(true);
 	});
 
 	it('keeps the rooms in the site’s order, counts everything, and lists who took part, busiest first', () => {
@@ -334,6 +345,60 @@ describe('summaryOf', () => {
 		const all = summaryOf(empty(), ME, NOW - 10 * H, NOW);
 		expect(worthTelling(all)).toBe(false);
 		expect(headline(all)).toBe('Nobody added anything to the rooms.');
+	});
+});
+
+describe('when things were added', () => {
+	const chatter = () => {
+		const db = empty();
+		db.messages = [
+			{ id: 'a/1', by: ADA, text: '1', at: SINCE + 30 * 60_000 },
+			{ id: 'b/1', by: BO, text: '2', at: NOW - 3 * H + 60_000 },
+			{ id: 'b/2', by: BO, text: '3', at: NOW - 3 * H + 120_000 },
+			{ id: 'c/1', by: CY, text: '4', at: NOW - 3 * H + 180_000 }
+		];
+		db.threads = [{ id: 'c/t', title: 'T', body: '', by: CY, at: NOW - 3 * H + 240_000 }];
+		return summary(db);
+	};
+
+	it('counts how many things had been added by a time', () => {
+		const chat = chatter().rooms.find((p) => p.room === 'chat')!;
+		expect(upTo(chat.moments, SINCE)).toBe(0);
+		expect(upTo(chat.moments, SINCE + H)).toBe(1);
+		expect(upTo(chat.moments, NOW - 3 * H + 120_000)).toBe(3);
+		expect(upTo(chat.moments, NOW)).toBe(4);
+	});
+
+	it('cuts the time away into hours, or longer stretches when it was long, and counts each', () => {
+		const all = chatter();
+		const rhythm = rhythmOf(all.rooms, SINCE, NOW);
+		expect(rhythm.step).toBe(H);
+		expect(rhythm.stretches.length).toBeGreaterThanOrEqual(48);
+		expect(rhythm.stretches.length).toBeLessThanOrEqual(49);
+		expect(rhythm.stretches.reduce((sum, it) => sum + it.total, 0)).toBe(all.total);
+		const top = rhythm.stretches.find((it) => it.total === 4)!;
+		expect(top.rooms).toEqual({ chat: 3, forum: 1 });
+		expect(top.at).toBeLessThanOrEqual(NOW - 3 * H + 60_000);
+		// Ten days is not 240 hours, but days.
+		expect(rhythmOf(all.rooms, NOW - 240 * H, NOW).step).toBe(6 * H);
+		expect(rhythmOf(all.rooms, NOW - 240 * H, NOW, 12).step).toBe(24 * H);
+	});
+
+	it('says which stretch was busiest, and where', () => {
+		const all = chatter();
+		const rhythm = rhythmOf(all.rooms, SINCE, NOW);
+		const top = rhythm.stretches.find((it) => it.total === 4)!;
+		expect(busiest(rhythm, NOW)).toBe(
+			`The busiest hour began ${whenWas(top.at, NOW)}, mostly in Chat.`
+		);
+		// Everything in one stretch: nothing to say.
+		const once = summaryOf(
+			{ ...empty(), messages: [{ id: 'a/1', by: ADA, text: '1', at: NOW - 60_000 }] },
+			ME,
+			SINCE,
+			NOW
+		);
+		expect(busiest(rhythmOf(once.rooms, SINCE, NOW), NOW)).toBeNull();
 	});
 });
 
