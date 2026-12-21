@@ -12,6 +12,7 @@
 	} from '#lib/simcluster/spark.ts';
 	import { fold } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
+	import { roaming } from './roaming.svelte.ts';
 
 	/**
 	 * How many of the cluster's accounts are active now, in a menu of who is
@@ -41,6 +42,10 @@
 	 * or couldn't be read. A stale count is greyed, and a line folds out under
 	 * it to say so; for one that couldn't be read again, it says when the
 	 * count is from, so an old number is not taken for now.
+	 *
+	 * On Home the same count walks the floor as circles (Roamers.svelte).
+	 * Pointing at this, or reaching it with Tab, lights them up in the colour
+	 * of its dot, so the two can be seen to be one (./roaming.svelte.ts).
 	 */
 	let {
 		onjump
@@ -125,6 +130,23 @@
 			.join('. ')
 	);
 
+	/** Point out Home's circles while this is pointed at or focused, and stop when it goes. */
+	function pointing(node: HTMLElement) {
+		const on = () => (roaming.lit = true);
+		const off = () => (roaming.lit = false);
+		const events = [
+			['pointerenter', on],
+			['focus', on],
+			['pointerleave', off],
+			['blur', off]
+		] as const;
+		for (const [name, act] of events) node.addEventListener(name, act);
+		return () => {
+			for (const [name, act] of events) node.removeEventListener(name, act);
+			off();
+		};
+	}
+
 	/**
 	 * Watch the count while this is on the screen: while the menu, sheet or
 	 * card it is in is open, and not scrolled out of sight within it.
@@ -151,9 +173,10 @@
 	href={resolve('/map')}
 	data-state={look}
 	aria-label={said}
-	title="Accounts in the cluster that posted, liked, followed or otherwise made a record on Bluesky in the last half hour, and the same over the past 24 hours. Opens the Map’s live layer."
+	title="Accounts in the cluster that posted, liked, followed or otherwise made a record on Bluesky in the last half hour, and the same over the past 24 hours. On Home, each is a circle walking between the rooms. Opens the Map’s live layer."
 	onclick={onjump}
 	{@attach watching}
+	{@attach pointing}
 >
 	<span class="label" aria-hidden="true">
 		{#if read}

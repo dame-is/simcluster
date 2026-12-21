@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { CELL, FLOOR, ROOMS } from '#lib/rooms.ts';
 import {
 	catchUp,
+	cellNear,
 	exits,
 	lanesOf,
 	middleOf,
 	nearestOf,
+	offAt,
 	onEdge,
 	onward,
 	openCells,
@@ -13,6 +15,8 @@ import {
 	seeded,
 	setOff,
 	SIDE,
+	walkOff,
+	wayOut,
 	whereAt,
 	type Roamer
 } from './roam.ts';
@@ -197,6 +201,95 @@ describe('nearestOf', () => {
 		expect(nearestOf(small, roamers, { x: 180, y: 130 }, 0)).toBe(1);
 		expect(nearestOf(small, roamers, { x: 0, y: 0 }, 0)).toBe(0);
 		expect(nearestOf(small, [], { x: 0, y: 0 }, 0)).toBe(-1);
+	});
+});
+
+describe('cellNear', () => {
+	it('finds the open cell whose lane runs nearest a point', () => {
+		// In the middle of the room: its corners are as near as each other, and the first wins.
+		expect(cellNear(small, { x: 2 * CELL, y: 2 * CELL })).toBe(at(1, 0));
+		expect(cellNear(small, { x: 2.9 * CELL, y: 1.6 * CELL })).toBe(at(3, 1));
+		expect(cellNear(lanesOf(2, 2, [{ x: 0, y: 0, w: 2, h: 2 }]), { x: 0, y: 0 })).toBe(-1);
+	});
+});
+
+describe('wayOut', () => {
+	/*
+	 * Seven by five, with a room round three sides of the middle:
+	 *
+	 *   . . . . . . .
+	 *   . # # # # # .
+	 *   . # . . . # .
+	 *   . # # . # # .
+	 *   . . . . . . .
+	 */
+	const nook = lanesOf(7, 5, [
+		{ x: 1, y: 1, w: 5, h: 1 },
+		{ x: 1, y: 2, w: 1, h: 2 },
+		{ x: 5, y: 2, w: 1, h: 2 },
+		{ x: 2, y: 3, w: 1, h: 1 },
+		{ x: 4, y: 3, w: 1, h: 1 }
+	]);
+	const cell = (c: number, r: number) => r * 7 + c;
+
+	it('goes the shortest way to the edge, ending on it', () => {
+		expect(wayOut(nook, cell(2, 2))).toEqual([cell(3, 2), cell(3, 3), cell(3, 4)]);
+		expect(wayOut(nook, cell(3, 3))).toEqual([cell(3, 4)]);
+	});
+
+	it('has nowhere to go from the edge, or from a cell shut in', () => {
+		expect(wayOut(nook, cell(0, 2))).toEqual([]);
+		const shut = lanesOf(3, 3, [
+			{ x: 1, y: 0, w: 1, h: 1 },
+			{ x: 0, y: 1, w: 1, h: 1 },
+			{ x: 2, y: 1, w: 1, h: 1 },
+			{ x: 1, y: 2, w: 1, h: 1 }
+		]);
+		expect(wayOut(shut, 4)).toEqual([]);
+	});
+
+	it('finds the edge from every open cell on Home', () => {
+		const home = lanesOf(FLOOR.cols, FLOOR.rows, [
+			...ROOMS.map((room) => room.cells),
+			FLOOR.centre,
+			...FLOOR.halls
+		]);
+		for (const from of openCells(home)) {
+			const way = wayOut(home, from);
+			if (onEdge(home, from)) expect(way).toEqual([]);
+			else {
+				expect(onEdge(home, way.at(-1)!)).toBe(true);
+				[from, ...way].slice(1).forEach((step, i) => {
+					expect(exits(home, [from, ...way][i])).toContain(step);
+				});
+			}
+		}
+	});
+});
+
+describe('walkOff', () => {
+	it('walks the way out briskly without stopping, and stands at the end of it', () => {
+		// Up and right are as short as each other; up is tried first.
+		const leaving = walkOff(small, at(3, 1), 1000, always(0.5));
+		expect(leaving.to).toBe(at(3, 0));
+		expect(leaving.route).toEqual([]);
+		expect(leaving.pace).toBe(PACE[0]);
+		expect(offAt(leaving)).toBe(1000 + PACE[0]);
+		const later = catchUp(small, leaving, 1000 + 5 * PACE[0], always(0.05));
+		expect(later.to).toBe(at(3, 0));
+		expect(later.rest).toBe(0);
+	});
+
+	it('takes as long as its way is long', () => {
+		const lane = lanesOf(5, 3, [
+			{ x: 0, y: 0, w: 5, h: 1 },
+			{ x: 0, y: 2, w: 4, h: 1 },
+			{ x: 0, y: 1, w: 1, h: 1 }
+		]);
+		// From (1, 1) along the middle row to (4, 1) on the right edge: three legs.
+		const leaving = walkOff(lane, 6, 0, always(0.5));
+		expect([leaving.to, ...leaving.route!]).toEqual([7, 8, 9]);
+		expect(offAt(leaving)).toBe(3 * PACE[0]);
 	});
 });
 
