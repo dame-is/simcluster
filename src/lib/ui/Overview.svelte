@@ -19,7 +19,7 @@
 	import Kbd from '#lib/keys/Kbd.svelte';
 	import { capsOf, chordsOf } from '#lib/keys/keys.ts';
 	import { keys } from '#lib/keys/keys.svelte.ts';
-	import { ABOUT, HOME_NAME, PAGES, placeFor, type Up } from '#lib/place.ts';
+	import { ABOUT, HOME_NAME, PAGES, placeFor, SETTINGS, type Up } from '#lib/place.ts';
 	import { ROOMS, roomById, subColor, subroomsOf } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
 	import { SITE_LINE, SITE_NAME, TANGLED_URL } from '#lib/site.ts';
@@ -149,6 +149,15 @@
 				words: 'what is the simcluster help how it works info information',
 				href: ABOUT.path,
 				here: page.url.pathname.startsWith(ABOUT.path)
+			},
+			// Ahead of the rooms too, so that it is in sight when the sheet opens.
+			{
+				id: SETTINGS.path,
+				kind: 'page',
+				label: SETTINGS.name,
+				words: 'preferences options choices',
+				href: SETTINGS.path,
+				here: page.url.pathname.startsWith(SETTINGS.path)
 			}
 		];
 		for (const room of ROOMS) {

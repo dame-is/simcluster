@@ -859,7 +859,7 @@ As of December 2026 the lexicon is only on the `testing` branch of [atpota-to/at
 
 ## Settings
 
-`/settings` is a page of its own. It is in the list of places, and linked from the appearance popover ("All settings") and from the account menu. It has these parts:
+`/settings` is a page of its own. It is third in the list of places and in the overview, after Home and About, and linked from the appearance popover ("All settings") and from the account menu. It has these parts:
 
 - **Your status**, for members: an emoji and up to 60 characters, for a while or until cleared ([above](#statuses)).
 - **Who sees where you are**, for members: shown, or hidden for an hour, a day, a week or always ([above](#hiding-where-you-are)). It can't be changed until the tab knows the current choice. Someone who isn't a member is told what it will do once they are.
@@ -884,7 +884,7 @@ Signed in, also in a personal space in the person's own account, `at:space/<thei
 | `presenceUntil`     | with `presence` hidden, when that runs out; left out for hidden until they choose otherwise                  |
 | `status`            | their status: `emoji`, and `text` and `until` when it has them ([Statuses](#statuses))                       |
 | `theme`             | `system`, `light` or `dark`                                                                                  |
-| `palette`           | the id of one of the six palettes                                                                            |
+| `palette`           | the id of one of the eight palettes                                                                          |
 | `blueskyClient`     | the id of the app Bluesky links open in, from Aturi's catalog, or `ask`                                      |
 | `mutes`             | `hide` or `show`: whether people they mute on Bluesky are hidden from them in the rooms; left out means hide |
 | `notificationsSeen` | how far the notifications have been read ([docs/notifications.md](notifications.md#what-has-been-read))      |

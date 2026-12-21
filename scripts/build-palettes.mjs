@@ -59,9 +59,10 @@ export const ROOMS = [
  *   rooms   which ink each room wears, in the order of ROOMS. Neighbours on
  *           the floor get different inks where the palette has enough. The
  *           whiteboard sits between three rooms in three inks, so it takes
- *           the fourth. Landmarks wears the fourth, quietest ink in every
- *           palette too, far from the whiteboard on the wide floor: the
- *           rooms inside it are drawn in the other three (src/lib/rooms.ts).
+ *           the fourth, the quietest ink in most palettes. Landmarks wears
+ *           the fourth in every palette too, far from the whiteboard on the
+ *           wide floor: the rooms inside it are drawn in the other three
+ *           (src/lib/rooms.ts).
  *           The feed, at the other end, takes an ink that neither the chat
  *           nor the arcade beside it wears. The polls take the chat's ink:
  *           the feed, the arcade and the icebreakers round them all wear
@@ -142,6 +143,27 @@ export const PALETTES = [
 		accent: 0,
 		danger: 0,
 		live: 2
+	},
+	{
+		// The trans pride flag: light blue, pink, white, pink, on the flag's blue
+		// thinned to a paper. In dark the first three stand about as light as the
+		// flag's own (#5bcefa, #f5a9b8, #ffffff). On light paper those are too pale
+		// to read, so the blue and the pink are deeper, and the white stripe, which
+		// the cards have already, is a slate. The second pink is far enough from
+		// the first, and from the slate, for people who see colour differently.
+		id: 'trans',
+		name: 'Trans pride',
+		ground: { h: 228, c: 1 },
+		inks: [
+			{ h: 226.5, c: 0.12, light: 3.1, dark: 10.7 },
+			{ h: 6.3, c: 0.14, light: 3.1, dark: 10.4 },
+			{ h: 228, c: 0.02, light: 11, dark: 17.5 },
+			{ h: 2, c: 0.17, light: 5.5, dark: 5.8 }
+		],
+		rooms: [0, 2, 1, 1, 3, 2, 0, 1, 2, 0, 1, 3, 0, 3, 3, 3],
+		accent: 0,
+		danger: 1,
+		live: 0
 	},
 	{
 		id: 'mono',

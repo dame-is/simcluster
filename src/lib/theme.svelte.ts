@@ -28,6 +28,7 @@ export const PALETTES = [
 	{ id: 'triadic', name: 'Triadic', about: 'Three hues, evenly spaced round the wheel' },
 	{ id: 'complementary', name: 'Complementary', about: 'Two opposite hues, each in two tones' },
 	{ id: 'analogous', name: 'Analogous', about: 'Three warm hues that sit side by side' },
+	{ id: 'trans', name: 'Trans pride', about: 'Light blue, pink and white, from the flag' },
 	{ id: 'mono', name: 'Monochrome', about: 'One hue in four tones' },
 	{ id: 'grayscale', name: 'Grayscale', about: 'No colour at all' },
 	{ id: 'contrast', name: 'High contrast', about: 'Black and white, with strong edges' }

@@ -39,6 +39,7 @@ type Main = {
 		| 'triadic'
 		| 'complementary'
 		| 'analogous'
+		| 'trans'
 		| 'mono'
 		| 'grayscale'
 		| 'contrast'
@@ -113,6 +114,7 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 					'triadic',
 					'complementary',
 					'analogous',
+					'trans',
 					'mono',
 					'grayscale',
 					'contrast'
