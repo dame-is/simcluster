@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOOKS, PASSAGES, pickPassage, pickSentences, SENTENCES } from './texts.ts';
+import { PASSAGES, pickPassage, pickSentences, SENTENCES, SITE, SOURCES } from './texts.ts';
 
 const ALL = [...SENTENCES, ...PASSAGES.map((passage) => passage.text)];
 
@@ -29,12 +29,16 @@ describe('what there is to type', () => {
 		}
 	});
 
-	it('says where each comes from', () => {
-		for (const book of BOOKS) {
-			expect(book.title).not.toBe('');
-			expect(book.author).not.toBe('');
-			expect(book.year).toBeLessThan(1930);
+	it('says who wrote each, and where it is, as its licence asks', () => {
+		for (const source of SOURCES) {
+			expect(source.title).not.toBe('');
+			expect(source.by).not.toBe('');
+			expect(new URL(source.path, SITE).href, source.title).toMatch(
+				/^https:\/\/atproto\.com\/(articles|blog|guides)\/[a-z0-9-]+$/
+			);
+			expect(source.sentences.length + source.passages.length).toBeGreaterThan(0);
 		}
+		expect(new Set(SOURCES.map((source) => source.path)).size).toBe(SOURCES.length);
 	});
 });
 
@@ -62,9 +66,9 @@ describe('pickSentences', () => {
 });
 
 describe('pickPassage', () => {
-	it('gives a passage and its book, and not the last one again', () => {
+	it('gives a passage and its source, and not the last one again', () => {
 		const first = pickPassage(() => 0);
-		expect(first.book.passages).toContain(first.text);
+		expect(first.source.passages).toContain(first.text);
 		expect(pickPassage(() => 0, first.text).text).not.toBe(first.text);
 		expect(pickPassage(() => 1).text).toBe(PASSAGES.at(-1)!.text);
 	});

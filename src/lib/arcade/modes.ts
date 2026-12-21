@@ -29,7 +29,7 @@ export const MODES: Record<TypingMode, Mode> = {
 	sentences: {
 		name: 'Sentences',
 		seconds: 60,
-		how: 'A minute of sentences from old books.',
+		how: 'A minute of sentences from the atproto docs and blog.',
 		show: wpm
 	},
 	words: {
@@ -41,7 +41,7 @@ export const MODES: Record<TypingMode, Mode> = {
 	passage: {
 		name: 'Passage',
 		seconds: null,
-		how: 'A few lines from an old book, start to finish. Fix mistakes as you go.',
+		how: 'A few lines, start to finish. Fix mistakes as you go.',
 		show: wpm
 	},
 	flawless: {

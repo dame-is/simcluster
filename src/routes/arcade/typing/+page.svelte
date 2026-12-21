@@ -2,7 +2,14 @@
 	import { bestFor, GAMES } from '#lib/arcade/board.ts';
 	import GameSide, { bones as sideBones } from '#lib/arcade/GameSide.svelte';
 	import { MODES } from '#lib/arcade/modes.ts';
-	import { pickPassage, pickSentences, type Book } from '#lib/arcade/texts.ts';
+	import {
+		LICENCE,
+		pickPassage,
+		pickSentences,
+		SITE,
+		SOURCES,
+		type Source
+	} from '#lib/arcade/texts.ts';
 	import { picked } from '#lib/arcade/typing.svelte.ts';
 	import {
 		astray,
@@ -77,7 +84,7 @@
 	/** This visit's runs, latest last. */
 	let runs = $state<{ mode: TypingMode; value: number }[]>([]);
 	/** The passage that is up, or was last. */
-	let passage = $state.raw<{ text: string; book: Book } | null>(null);
+	let passage = $state.raw<{ text: string; source: Source } | null>(null);
 	/** The sentences this run has had. */
 	let sentences: string[] = [];
 
@@ -269,6 +276,11 @@
 
 <svelte:window onkeydowncapture={settle} onresize={follow} />
 
+{#snippet credit({ title, by, year, path }: Source)}
+	<a href="{SITE}{path}" target="_blank" rel="noopener noreferrer">{title}</a>
+	by {by}{year ? `, ${year}` : ''}
+{/snippet}
+
 <RoomShell {room} title={game.name}>
 	{#snippet bones()}
 		<div class="game">
@@ -293,6 +305,7 @@
 						<li class="mono"><i class="bone" style:--bone-w="60%"></i></li>
 					{/each}
 				</ol>
+				<p class="small"><i class="bone" style:--bone-w="11em"></i></p>
 			</section>
 			<aside>
 				{@render sideBones()}
@@ -364,8 +377,7 @@
 						{/if}
 						{#if picked.mode === 'passage' && passage}
 							<span class="small">
-								From <cite>{passage.book.title}</cite> by {passage.book.author}, {passage.book
-									.year}.
+								From {@render credit(passage.source)}.
 							</span>
 						{/if}
 						{#if !outcome.saved}
@@ -453,6 +465,22 @@
 					</li>
 				{/each}
 			</ol>
+
+			{#if picked.mode !== 'words'}
+				<details class="credits small muted">
+					<summary>Text from atproto.com</summary>
+					<p>
+						Word for word from the docs and blog, without their links and formatting. © Bluesky
+						Social PBC and contributors,
+						<a href={LICENCE} target="_blank" rel="noopener noreferrer">CC BY 4.0</a>.
+					</p>
+					<ul>
+						{#each SOURCES as source (source.path)}
+							<li>{@render credit(source)}</li>
+						{/each}
+					</ul>
+				</details>
+			{/if}
 		</section>
 
 		<aside>
@@ -656,6 +684,22 @@
 	.runs li[data-done] {
 		color: var(--text-primary);
 		border-color: var(--border-medium);
+	}
+
+	/* Whose words they are, folded away until someone asks. */
+	.credits summary {
+		width: fit-content;
+		cursor: pointer;
+	}
+
+	.credits p {
+		margin-top: 8px;
+	}
+
+	.credits ul {
+		display: grid;
+		gap: 4px;
+		margin-top: 8px;
 	}
 
 	@media (max-width: 760px) {
