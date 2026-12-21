@@ -187,6 +187,11 @@ describe('what a subject is', () => {
 			by: BO,
 			at: NOW
 		});
+		const inLab = check(rec(BO, make.message('in the lab', NOW, 'lab')))!;
+		expect(gistOf(inLab)).toMatchObject({
+			what: 'A line in the Lab chat',
+			href: '/chat?channel=lab'
+		});
 
 		const thread = rec(ADA, make.thread('Hello', 'First post', NOW));
 		const threadId = idOf(ADA, thread.rkey);
@@ -203,6 +208,13 @@ describe('what a subject is', () => {
 		const comment = gistOf(check(rec(BO, make.comment(pollId, 'yes please', NOW)))!);
 		expect(comment.what).toBe('A comment on a poll');
 		expect(comment.href).toBe(`/polls?poll=${encodeURIComponent(pollId)}`);
+		const answerId = idOf(ADA, 'rabbit-hole');
+		const toAnswer = gistOf(check(rec(BO, make.answerReply(answerId, 'Which moss?', NOW)))!);
+		expect(toAnswer).toMatchObject({
+			what: 'A reply to an icebreaker answer',
+			says: 'Which moss?',
+			href: '/icebreakers'
+		});
 	});
 
 	it('cuts what a record says short', () => {

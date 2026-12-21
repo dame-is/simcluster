@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { access } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { client } from '#lib/clients/client.svelte.ts';
@@ -6,6 +7,8 @@
 	import { isClient } from '#lib/clients/clients.ts';
 	import { declaration } from '#lib/clients/declaration.svelte.ts';
 	import { declares, describeEntry, splits } from '#lib/clients/declaration.ts';
+	import Kbd from '#lib/keys/Kbd.svelte';
+	import { keys } from '#lib/keys/keys.svelte.ts';
 	import { STATUS_MAX } from '#lib/data/status.ts';
 	import { CORNER_MODES, corner } from '#lib/floor/corner.svelte.ts';
 	import PresenceChoice from '#lib/settings/PresenceChoice.svelte';
@@ -22,15 +25,20 @@
 	/**
 	 * Everything a person can choose on the site, in one place: their status,
 	 * whether other members see where they are, the minimap in the corner,
-	 * whether the tour is out, how the site looks, and where Bluesky links open. And where all of that is kept: in
+	 * whether the tour is out, how the site looks, where Bluesky links open,
+	 * and the keyboard shortcuts (on a page of their own,
+	 * src/routes/settings/shortcuts). And where all of that is kept: in
 	 * this browser, and, once they sign in, in a private space in their own
 	 * account, so that every device they sign in on shares it
-	 * (src/lib/settings). The minimap is the exception, and stays in the
-	 * browser (src/lib/floor/corner.svelte.ts).
+	 * (src/lib/settings). The minimap and the shortcuts are the exceptions, and
+	 * stay in the browser (src/lib/floor/corner.svelte.ts, src/lib/keys).
 	 */
 
 	const now = $derived(access());
 	const member = $derived(now.kind === 'member');
+
+	/** How many shortcuts have keys other than the site's own. */
+	const rebound = $derived(Object.keys(keys.prefs.bound).length);
 
 	/** Whether the tour is out, and how far round it they are. */
 	const tourOut = $derived(isOut(tour.record));
@@ -195,6 +203,32 @@
 	<section class="card" aria-labelledby="look-title">
 		<h2 id="look-title">Appearance</h2>
 		<Appearance />
+	</section>
+
+	<section class="card" aria-labelledby="keys-title">
+		<h2 id="keys-title">Keyboard shortcuts</h2>
+		<p>
+			{#if keys.prefs.mode === 'off'}
+				Off in this browser.
+			{:else}
+				{keys.prefs.mode === 'held'
+					? `Only those held with ${keys.platform === 'mac' ? '⌘' : 'Ctrl'} are on.`
+					: 'On.'}
+				Press <Kbd binding="?" /> anywhere for the list of them, and G then a letter to go to a room.
+			{/if}
+			{#if rebound}
+				You’ve changed the keys for {rebound === 1 ? 'one of them' : `${rebound} of them`}.
+			{/if}
+		</p>
+		<div class="row">
+			<a class="btn" data-size="small" href={resolve('/settings/shortcuts')}>
+				See and change shortcuts
+			</a>
+		</div>
+		<p class="small muted">
+			Kept in this browser only, since which keys come easily depends on the keyboard in front of
+			you.
+		</p>
 	</section>
 
 	<section class="card" aria-labelledby="links-title">

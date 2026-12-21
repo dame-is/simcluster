@@ -4,7 +4,7 @@
  * The site has three levels: Home, the rooms (and the pages that are not
  * rooms: the group, About, Notifications and Settings), and whatever a room opens inside
  * itself: a thread, a post, a game, an account's page, an earlier question,
- * an ask.
+ * an ask. Settings has a page inside it too, for the keyboard shortcuts.
  * A room with rooms inside it (Landmarks) adds a level: its rooms are under
  * it, and what they open is under them. The site's tools
  * (src/lib/ui/Header.svelte) read this to name where the visitor is and to
@@ -20,7 +20,10 @@
 import { promptOfDay } from '#lib/data/prompts.ts';
 import { roomForPath, subroomForPath, type Room, type Subroom } from '#lib/rooms.ts';
 
-export type Up = { href: '/' | Room['path'] | Subroom['path']; label: string };
+export type Up = {
+	href: '/' | Room['path'] | Subroom['path'] | (typeof PAGES)[number]['path'];
+	label: string;
+};
 
 export type Place = {
 	/** The room the page is in, or null on Home and on the pages that are not rooms. */
@@ -49,6 +52,11 @@ export const ABOUT = { path: '/about', name: 'About' } as const;
 export const PAGES = [
 	{ path: '/notifications', name: 'Notifications' },
 	{ path: '/settings', name: 'Settings' }
+] as const;
+
+/** Pages inside the pages that are not rooms: each is a level down from the one it is in. */
+export const INNER = [
+	{ path: '/settings/shortcuts', name: 'Keyboard shortcuts', in: '/settings' }
 ] as const;
 
 /**
@@ -109,6 +117,11 @@ export function placeFor(
 	if (!parts.length) return { room: null, name: HOME_NAME, up: null };
 
 	const room = roomForPath(pathname);
+	const inner = INNER.find((p) => p.path === `/${parts.join('/')}`);
+	if (inner) {
+		const outer = PAGES.find((p) => p.path === inner.in)!;
+		return { room: null, name: inner.name, up: { href: outer.path, label: outer.name } };
+	}
 	if (!room) return { room: null, name: pageFor(pathname)?.name ?? 'simcluster', up: HOME };
 
 	const query = new URLSearchParams(search);

@@ -1,7 +1,8 @@
 /**
  * Links to somewhere on this site, written in the chat or the forum: a
- * room, a thread, a reply in one, a line in the chat, a poll, a game, an
- * account in the Directory. A link like that is a spot, and RichText shows
+ * room, a thread, a reply in one, a line in the chat, a poll, an
+ * icebreaker question or an answer to one, a game, an account in the
+ * Directory. A link like that is a spot, and RichText shows
  * it as one (./SpotLink.svelte): in the colour of the room it goes to, and
  * named by what is there (the thread's title, who said the line) rather
  * than by its address.
@@ -27,17 +28,20 @@ import { anchorOf } from '#lib/forum/tree.ts';
 import { snippet } from '#lib/notifications/notes.ts';
 import { ABOUT, HOME_NAME, PAGES, UNLISTED } from '#lib/place.ts';
 import { roomById, subColor, subroomForPath, type Room, type Subroom } from '#lib/rooms.ts';
+import { channelHref, channelInSearch, linesIn, MAIN, roomOf, type ChannelId } from './channels.ts';
 
 /** What a spot names, inside the room it is in. */
 export type What =
 	| { kind: 'home' }
 	| { kind: 'page'; name: string }
 	| { kind: 'room' }
-	| { kind: 'line'; anchor: string }
+	| { kind: 'channel'; channel: ChannelId }
+	| { kind: 'line'; anchor: string; channel: ChannelId }
 	| { kind: 'thread'; id: string }
 	| { kind: 'reply'; thread: string; anchor: string }
 	| { kind: 'poll'; id: string }
 	| { kind: 'question'; id: string }
+	| { kind: 'answer'; question: string; anchor: string }
 	| { kind: 'game'; game: string }
 	| { kind: 'account'; account: string }
 	| { kind: 'post' }
@@ -69,14 +73,26 @@ const param = (id: string) => id.replace(/[^\w:.~/-]/g, encodeURIComponent);
  */
 export const lineAnchor = (id: string) => `line-${id.replaceAll(':', '_').replaceAll('/', '~')}`;
 
-/** A line in the chat. */
-export const lineHref = (id: string) => `/chat#${lineAnchor(id)}`;
+/** A line in the chat, in the channel it was said in (./channels.ts). */
+export const lineHref = (id: string, channel: ChannelId = MAIN) =>
+	`${channelHref(channel)}#${lineAnchor(id)}`;
 /** A thread in the forum. */
 export const threadHref = (id: string) => `/forum?thread=${param(id)}`;
 /** A reply, in its thread: the forum opens what it is folded under and brings it into view. */
 export const replyHref = (thread: string, id: string) => `${threadHref(thread)}#${anchorOf(id)}`;
 /** A poll. */
 export const pollHref = (id: string) => `/polls?poll=${param(id)}`;
+
+/** The id of an icebreaker answer's element, for a link straight to it (`#answer-…`), made as a line's is. */
+export const answerAnchor = (id: string) =>
+	`answer-${id.replaceAll(':', '_').replaceAll('/', '~')}`;
+/**
+ * An icebreaker answer, under its question. The question is always named,
+ * even today's, so the link still goes to the answer once another question
+ * is up.
+ */
+export const answerHref = (question: string, id: string) =>
+	`/icebreakers?q=${param(question)}#${answerAnchor(id)}`;
 
 /* ── Reading a link ── */
 
@@ -134,9 +150,12 @@ export function spotOf(href: string, homes: readonly string[]): Spot | null {
 	const at = (what: What): Spot => ({ room, ...(sub ? { sub } : {}), what, path });
 
 	switch (room.id) {
-		case 'chat':
-			if (hash.startsWith('line-')) return at({ kind: 'line', anchor: hash });
+		case 'chat': {
+			const channel = channelInSearch(query);
+			if (hash.startsWith('line-')) return at({ kind: 'line', anchor: hash, channel });
+			if (channel !== MAIN) return at({ kind: 'channel', channel });
 			break;
+		}
 		case 'forum': {
 			const thread = query.get('thread');
 			if (thread && hash.startsWith('reply-')) return at({ kind: 'reply', thread, anchor: hash });
@@ -150,6 +169,8 @@ export function spotOf(href: string, homes: readonly string[]): Spot | null {
 		}
 		case 'icebreakers': {
 			const question = query.get('q');
+			if (question && hash.startsWith('answer-'))
+				return at({ kind: 'answer', question, anchor: hash });
 			if (question) return at({ kind: 'question', id: question });
 			break;
 		}
@@ -172,7 +193,10 @@ export function spotOf(href: string, homes: readonly string[]): Spot | null {
 /* ── Naming it ── */
 
 /** What the rooms know, for naming what a spot points at. */
-export type Known = Pick<Db, 'messages' | 'threads' | 'replies' | 'polls' | 'questions'>;
+export type Known = Pick<
+	Db,
+	'messages' | 'threads' | 'replies' | 'polls' | 'questions' | 'answers'
+>;
 
 export type Label = {
 	/** Where it is ("Forum"), said before what it is; null when what it is says it already. */
@@ -209,13 +233,18 @@ export function labelOf(spot: Spot, known: Known, settled = false): Label {
 			return { ...named(what.name), where: null };
 		case 'room':
 			return { ...named(where ?? HOME_NAME), where: null };
+		case 'channel':
+			return { ...named(`${roomOf(what.channel).name} chat`), where: null };
 		case 'line': {
 			const line = known.messages.find((m) => lineAnchor(m.id) === what.anchor);
-			if (line) return named(`${line.by.name}: ${snippet(line.text, 80)}`);
-			return missing(
-				'A line',
-				olderThanKept(what.anchor, known) ? 'Line too old to show' : 'Line not found'
-			);
+			// A line out of the chat room's own channel says whose chat it is in.
+			const channel = line?.channel ?? what.channel;
+			const said = channel === MAIN ? where : `${roomOf(channel).name} chat`;
+			if (line) return { ...named(`${line.by.name}: ${snippet(line.text, 80)}`), where: said };
+			const gone = olderThanKept(what.anchor, channel, known)
+				? 'Line too old to show'
+				: 'Line not found';
+			return { ...missing('A line', gone), where: said };
 		}
 		case 'thread': {
 			const thread = known.threads.find((t) => t.id === what.id);
@@ -237,6 +266,16 @@ export function labelOf(spot: Spot, known: Known, settled = false): Label {
 			const question = promptById(what.id, known.questions);
 			return question ? named(question.text) : missing('A question', 'Question not found');
 		}
+		case 'answer': {
+			const question = promptById(what.question, known.questions);
+			if (!question) return missing('An answer', 'Answer not found');
+			const asked = `“${snippet(question.text, 80)}”`;
+			const answer = known.answers.find(
+				(a) => a.prompt === question.id && answerAnchor(a.id) === what.anchor
+			);
+			if (answer) return named(`${answer.by.name}’s answer to ${asked}`);
+			return missing(`An answer to ${asked}`, `Answer to ${asked} not found`);
+		}
 		case 'game':
 			// The games are written into the site, so one that is not among them is never there.
 			if (Object.hasOwn(GAMES, what.game)) return named(GAMES[what.game as GameId].name);
@@ -252,13 +291,14 @@ export function labelOf(spot: Spot, known: Known, settled = false): Label {
 
 /**
  * Whether a chat line, by its anchor, is older than the oldest line the
- * rooms keep, in a chat that is keeping as many as it can: then it was let
- * go for its age, not deleted. Its record key is a TID, which carries when
- * it was made.
+ * rooms keep in its channel, where that channel is keeping as many as it
+ * can: then it was let go for its age, not deleted. Its record key is a
+ * TID, which carries when it was made.
  */
-function olderThanKept(anchor: string, known: Known): boolean {
-	const oldest = known.messages[0];
-	if (!oldest || known.messages.length < CHAT_LINES) return false;
+function olderThanKept(anchor: string, channel: ChannelId, known: Known): boolean {
+	const kept = linesIn(known.messages, channel);
+	const oldest = kept[0];
+	if (!oldest || kept.length < CHAT_LINES) return false;
 	const made = tidTime(anchor.slice(anchor.lastIndexOf('~') + 1));
 	return made !== null && made < oldest.at;
 }

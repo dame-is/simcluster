@@ -18,6 +18,7 @@
 	import { bounds, frame, into, type Insets, type Transform } from '#lib/floor/geometry.ts';
 	import { CARRY, pulled, speedOf, type Sample, type Speed } from '#lib/floor/glide.ts';
 	import { press, WANDER } from '#lib/floor/press.ts';
+	import { keys as shortcuts } from '#lib/keys/keys.svelte.ts';
 	import { CELL } from '#lib/rooms.ts';
 	import { move, still, TRAVEL } from '#lib/ui/motion.ts';
 	import { display } from '#lib/ui/screen.svelte.ts';
@@ -436,6 +437,9 @@
 		const id = neighbour(by);
 		if (id) onpick(id);
 	}
+
+	// The timeline's keys are its own on the About page: the site's shortcuts leave them alone (src/lib/keys).
+	$effect(() => shortcuts.claim('about'));
 
 	function onkeydown(event: KeyboardEvent) {
 		const onTile = event.target !== event.currentTarget;

@@ -10,17 +10,17 @@ type $nsid = typeof $nsid;
 
 export { $nsid };
 
-/** A reply to a forum thread, or a comment on a poll, in the same space. In the forum a reply can answer another reply, which `parent` names. */
+/** A reply to a forum thread, a comment on a poll, or a reply to an icebreaker answer, in the same space. In the forum a reply can answer another reply, which `parent` names. */
 type Main = {
 	$type: 'net.simcluster.reply';
 
 	/**
-	 * The thread replied to, or the poll commented on, as a space record URI.
+	 * The thread replied to, the poll commented on, or the icebreaker answer (net.simcluster.answer) replied to, as a space record URI.
 	 */
 	thread: l.AtUriString;
 
 	/**
-	 * The reply this one answers, as a space record URI, when it answers a reply in the thread rather than the thread itself. Left out, it answers the thread. Readers ignore it on a comment on a poll.
+	 * The reply this one answers, as a space record URI, when it answers a reply in the thread rather than the thread itself. Left out, it answers the thread. Readers ignore it on a comment on a poll and on a reply to an answer.
 	 */
 	parent?: l.AtUriString;
 	body: string;
@@ -29,7 +29,7 @@ type Main = {
 
 export type { Main };
 
-/** A reply to a forum thread, or a comment on a poll, in the same space. In the forum a reply can answer another reply, which `parent` names. */
+/** A reply to a forum thread, a comment on a poll, or a reply to an icebreaker answer, in the same space. In the forum a reply can answer another reply, which `parent` names. */
 const main = /*#__PURE__*/ l.record<'tid', Main>(
 	'tid',
 	$nsid,

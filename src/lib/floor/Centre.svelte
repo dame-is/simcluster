@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { navigating } from '$app/state';
+	import { keys } from '#lib/keys/keys.svelte.ts';
 	import { CELL, type Cells } from '#lib/rooms.ts';
 	import { SITE_NAME, SITE_STATE } from '#lib/site.ts';
 	import { busy } from '#lib/ui/busy.svelte.ts';
@@ -32,7 +33,8 @@
 	class="centre"
 	type="button"
 	aria-haspopup="dialog"
-	title="Search and overview"
+	title={keys.titleOf('Search and overview', 'overview')}
+	aria-keyshortcuts={keys.ariaFor('overview')}
 	data-facing={facing || undefined}
 	style:left="{cells.x * CELL}px"
 	style:top="{cells.y * CELL}px"

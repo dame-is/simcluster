@@ -10,10 +10,14 @@
 	import { moderation } from '#lib/atproto/moderation.svelte.ts';
 	import { client } from '#lib/clients/client.svelte.ts';
 	import Faces from '#lib/floor/Faces.svelte';
+	import ActiveNow from '#lib/floor/ActiveNow.svelte';
 	import Minimap from '#lib/floor/Minimap.svelte';
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import NoteFilter from '#lib/notifications/NoteFilter.svelte';
 	import NoteList from '#lib/notifications/NoteList.svelte';
+	import { goingTo } from '#lib/keys/actions.ts';
+	import Kbd from '#lib/keys/Kbd.svelte';
+	import { keys } from '#lib/keys/keys.svelte.ts';
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
 	import { reportHref } from '#lib/forge/link.ts';
 	import { ABOUT, HOME_NAME, PAGES } from '#lib/place.ts';
@@ -60,7 +64,10 @@
 	 * along the top. Off Home the site's mark stands beside them, and opens
 	 * the overview (Overview.svelte): everything at a glance, and a box to
 	 * type into. On Home the mark is in the middle of the rooms and does the
-	 * same. Ctrl or ⌘ with K opens it from anywhere.
+	 * same. Ctrl or ⌘ with K opens it from anywhere, and the site's other
+	 * keyboard shortcuts are in src/lib/keys/. In a wide window with a
+	 * pointer, the keys for a place are named beside it in the list, and
+	 * the keys for a tool in its title.
 	 *
 	 * Beside them, once this tab has been somewhere else, is the way back:
 	 * the last place before this one, at whatever was open there, as far
@@ -98,6 +105,8 @@
 	 * a member the list of places starts with it there: the rooms drawn
 	 * small with everyone in them, and everyone else as discs under it. A
 	 * room or a disc goes straight there, as anything else in the list does.
+	 * Under them, how many in the cluster are active on Bluesky now, and the
+	 * way to the Map (src/lib/floor/ActiveNow.svelte).
 	 *
 	 * Your own disc opens who you are, and first in it is your profile: your
 	 * page in the Directory, or, when you are not in the list it reads, your
@@ -285,34 +294,12 @@
 		}
 	}
 
-	/**
-	 * ⌘ where the keyboard has a ⌘, Ctrl where it does not. With K, the
-	 * overview, from anywhere; with J, back to the last place. Where there is
-	 * nowhere to go back to, J is left to the browser.
-	 */
-	const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
-	function keys(event: KeyboardEvent) {
-		const key = event.key.toLowerCase();
-		if ((key !== 'k' && key !== 'j') || event.altKey || event.shiftKey) return;
-		if (mac ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) return;
-		// Not over a box that is already open: a post half written, say.
-		if (document.querySelector('dialog:modal:not(.overview)')) return;
-		if (key === 'j' && !trail.any) return;
-		event.preventDefault();
-		shut();
-		if (key === 'k') {
-			overview.toggle();
-		} else {
-			overview.hide();
-			trail.jump();
-		}
-	}
+	/** Where a place in the list of places has keys that go there, they are named beside it. */
+	const goKeys = (path: string) => goingTo(path)?.id;
 
 	/** The two arrows on the way back: one going, one coming back. */
 	const SWAP = 'M2.75 5.5h9.5M9.75 3l2.5 2.5-2.5 2.5M13.25 10.5h-9.5M6.25 8l-2.5 2.5 2.5 2.5';
 </script>
-
-<svelte:window onkeydown={keys} />
 
 <a class="skip" href="#main">Skip to the page</a>
 
@@ -346,7 +333,8 @@
 				class="mark"
 				type="button"
 				aria-haspopup="dialog"
-				title="Search and overview ({mac ? '⌘' : 'Ctrl '}K)"
+				title={keys.titleOf('Search and overview', 'overview')}
+				aria-keyshortcuts={keys.ariaFor('overview')}
 				onclick={() => overview.show()}
 				in:fold={{ axis: 'x' }}
 				out:fold={{ axis: 'x' }}
@@ -415,10 +403,11 @@
 				<a
 					class="back"
 					href={back.href}
-					title="Jump back to {backLook.name}{back.title ? `: ${back.title}` : ''} ({mac
-						? '⌘'
-						: 'Ctrl '}J)"
-					aria-keyshortcuts={mac ? 'Meta+J' : 'Control+J'}
+					title={keys.titleOf(
+						`Jump back to ${backLook.name}${back.title ? `: ${back.title}` : ''}`,
+						'back'
+					)}
+					aria-keyshortcuts={keys.ariaFor('back')}
 					style:--room={backLook.color}
 					onclick={(event) => trail.press(event, back)}
 					in:fold={{ axis: 'x' }}
@@ -458,7 +447,7 @@
 				class="btn about"
 				data-size="small"
 				href={resolve(ABOUT.path)}
-				title="About the simcluster"
+				title={keys.titleOf('About the simcluster', 'go-about')}
 				aria-label="About the simcluster"
 				aria-current={page.url.pathname.startsWith(ABOUT.path) ? 'page' : undefined}
 			>
@@ -479,6 +468,8 @@
 					data-size="small"
 					type="button"
 					aria-haspopup="dialog"
+					title={keys.titleOf('Post to Bluesky', 'post')}
+					aria-keyshortcuts={keys.ariaFor('post')}
 					onclick={() => composer.show()}
 				>
 					<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -499,7 +490,8 @@
 					data-size="small"
 					type="button"
 					popovertarget="site-notes"
-					title="Notifications"
+					title={keys.titleOf('Notifications', 'notifications')}
+					aria-keyshortcuts={keys.ariaFor('notifications')}
 					aria-label={fresh ? `Notifications, ${fresh} new` : 'Notifications'}
 					in:fold={{ axis: 'x' }}
 				>
@@ -616,6 +608,7 @@
 				{#if others.length}
 					<div class="around-faces"><Faces people={others} size={30} onjump={shut} /></div>
 				{/if}
+				<div class="around-cluster"><ActiveNow onjump={shut} /></div>
 			</section>
 		{/if}
 		<ul>
@@ -639,6 +632,7 @@
 							</span>
 						</span>
 					{/if}
+					<Kbd id={goKeys('/')} quiet />
 				</a>
 			</li>
 			<li>
@@ -663,6 +657,7 @@
 					</span>
 					<span class="dest-name">{ABOUT.name}</span>
 					<span class="dest-note">What is the simcluster?</span>
+					<Kbd id={goKeys(ABOUT.path)} quiet />
 				</a>
 			</li>
 		</ul>
@@ -706,6 +701,7 @@
 						{:else if inside}
 							<span class="dest-note mono"><span><Roll value={inside} /> {room.doing}</span></span>
 						{/if}
+						<Kbd id={goKeys(room.path)} quiet />
 					</a>
 					{#if subroomsOf(room.id).length}
 						<ul class="inner" aria-label="Inside {room.name}">
@@ -721,6 +717,7 @@
 									>
 										<span class="dest-mark"><i class="swatch" aria-hidden="true"></i></span>
 										<span class="dest-name">{sub.name}</span>
+										<Kbd id={goKeys(sub.path)} quiet />
 									</a>
 								</li>
 							{/each}
@@ -791,6 +788,7 @@
 					>
 						<span class="dest-mark"></span>
 						<span class="dest-name">{p.name}</span>
+						<Kbd id={goKeys(p.path)} quiet />
 					</a>
 				</li>
 			{/each}
@@ -1720,14 +1718,22 @@
 		--face: 40px;
 	}
 
+	/* How many in the cluster are active now (src/lib/floor/ActiveNow.svelte): its dot under the heading's. */
+	.around-cluster {
+		margin: 0 -8px;
+	}
+
 	.go ul {
 		display: grid;
 		gap: 1px;
 	}
 
+	/* The mark and the name, then whatever is said about the place, and its keys. */
 	.dest {
 		display: grid;
-		grid-template-columns: 26px minmax(0, 1fr) auto;
+		grid-auto-flow: column;
+		grid-template-columns: 26px minmax(0, 1fr);
+		grid-auto-columns: auto;
 		align-items: center;
 		gap: 8px;
 		min-height: 40px;

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clusterPulse } from '#lib/simcluster/pulse.svelte.ts';
 import { LiveListener } from './live.svelte.ts';
 import { PULSE_EVERY_MS } from './live.ts';
 
@@ -127,6 +128,14 @@ describe('LiveListener', () => {
 		live.close();
 		await vi.advanceTimersByTimeAsync(PULSE_EVERY_MS * 3);
 		expect(fetches).toHaveLength(2);
+	});
+
+	it('hands each pulse it reads to the menus of who is around', async () => {
+		const live = new LiveListener();
+		live.open([A]);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(clusterPulse.value?.active).toBe(174);
+		live.close();
 	});
 
 	it('keeps the last count when a later read fails, and says the read failed', async () => {

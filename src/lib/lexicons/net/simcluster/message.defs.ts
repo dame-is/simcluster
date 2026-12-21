@@ -10,17 +10,62 @@ type $nsid = typeof $nsid;
 
 export { $nsid };
 
-/** A line in the chat room. */
-type Main = { $type: 'net.simcluster.message'; text: string; createdAt: l.DatetimeString };
+/** A line of chat, in one room's channel. */
+type Main = {
+	$type: 'net.simcluster.message';
+	text: string;
+
+	/**
+	 * The room whose channel the line is in. Left out for the chat room's own channel, which is where every line written before rooms had channels is.
+	 */
+	channel?:
+		| 'chat'
+		| 'feed'
+		| 'listening'
+		| 'forum'
+		| 'polls'
+		| 'map'
+		| 'lab'
+		| 'arcade'
+		| 'icebreakers'
+		| 'directory'
+		| 'whiteboard'
+		| 'rainshare'
+		| 'forge'
+		| 'landmarks'
+		| l.UnknownString;
+	createdAt: l.DatetimeString;
+};
 
 export type { Main };
 
-/** A line in the chat room. */
+/** A line of chat, in one room's channel. */
 const main = /*#__PURE__*/ l.record<'tid', Main>(
 	'tid',
 	$nsid,
 	/*#__PURE__*/ l.object({
 		text: /*#__PURE__*/ l.string({ maxLength: 10000, maxGraphemes: 2000 }),
+		channel: /*#__PURE__*/ l.optional(
+			/*#__PURE__*/ l.string<{
+				maxLength: 64;
+				knownValues: [
+					'chat',
+					'feed',
+					'listening',
+					'forum',
+					'polls',
+					'map',
+					'lab',
+					'arcade',
+					'icebreakers',
+					'directory',
+					'whiteboard',
+					'rainshare',
+					'forge',
+					'landmarks'
+				];
+			}>({ maxLength: 64 })
+		),
 		createdAt: /*#__PURE__*/ l.string({ format: 'datetime' })
 	})
 );

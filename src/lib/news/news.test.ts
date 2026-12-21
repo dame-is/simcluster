@@ -35,6 +35,7 @@ const empty = (): Db => ({
 	questions: [],
 	polls: [],
 	comments: [],
+	answerReplies: [],
 	drawings: [],
 	notes: [],
 	reactions: []
@@ -49,32 +50,44 @@ describe('newsOf', () => {
 	it('counts what others wrote since a room was looked at, and nothing of your own', () => {
 		const db = empty();
 		db.messages = [
-			{ id: 'a/1', by: ADA, text: 'before', at: NOW - 2 * H },
-			{ id: 'a/2', by: ADA, text: 'after', at: NOW - H / 2 },
-			{ id: 'a/3', by: ADA, text: 'after too', at: NOW - H / 4 },
-			{ id: 'me/1', by: YOU, text: 'mine', at: NOW - H / 4 }
+			{ id: 'a/1', by: ADA, text: 'before', at: NOW - 2 * H, channel: 'chat' },
+			{ id: 'a/2', by: ADA, text: 'after', at: NOW - H / 2, channel: 'chat' },
+			{ id: 'a/3', by: ADA, text: 'after too', at: NOW - H / 4, channel: 'chat' },
+			{ id: 'me/1', by: YOU, text: 'mine', at: NOW - H / 4, channel: 'chat' }
 		];
 		expect(news(db)).toEqual({ chat: 2 });
+	});
+
+	it('counts lines in every channel, but not one already read in its channel', () => {
+		const db = empty();
+		db.messages = [
+			{ id: 'a/1', by: ADA, text: 'in the chat', at: NOW - H / 2, channel: 'chat' },
+			{ id: 'a/2', by: ADA, text: 'read in Forum', at: NOW - H / 2, channel: 'forum' },
+			{ id: 'a/3', by: ADA, text: 'new in Forum', at: NOW - H / 4, channel: 'forum' }
+		];
+		expect(news(db)).toEqual({ chat: 3 });
+		const seen = (channel: string) => (channel === 'forum' ? NOW - H / 3 : 0);
+		expect(newsOf(db, ME, anHourAgo, { now: NOW, seen })).toEqual({ chat: 2 });
 	});
 
 	it('does not count what is dated well ahead of now until its date comes', () => {
 		const db = empty();
 		db.messages = [
-			{ id: 'a/1', by: ADA, text: 'a minute fast', at: NOW + AHEAD / 2 },
-			{ id: 'a/2', by: ADA, text: 'next year', at: NOW + 365 * 24 * H }
+			{ id: 'a/1', by: ADA, text: 'a minute fast', at: NOW + AHEAD / 2, channel: 'chat' },
+			{ id: 'a/2', by: ADA, text: 'next year', at: NOW + 365 * 24 * H, channel: 'chat' }
 		];
 		expect(news(db)).toEqual({ chat: 1 });
 	});
 
 	it('leaves out a room with nothing new', () => {
 		const db = empty();
-		db.messages = [{ id: 'a/1', by: ADA, text: 'old', at: NOW - 2 * H }];
+		db.messages = [{ id: 'a/1', by: ADA, text: 'old', at: NOW - 2 * H, channel: 'chat' }];
 		expect(news(db)).toEqual({});
 	});
 
 	it('counts each room from when that room was looked at', () => {
 		const db = empty();
-		db.messages = [{ id: 'a/1', by: ADA, text: 'hi', at: NOW - H / 2 }];
+		db.messages = [{ id: 'a/1', by: ADA, text: 'hi', at: NOW - H / 2, channel: 'chat' }];
 		db.threads = [{ id: 'a/2', title: 'T', body: 'B', by: ADA, at: NOW - H / 2 }];
 		const lookedAt = (room: RoomId) => (room === 'chat' ? NOW - H / 4 : NOW - H);
 		expect(news(db, lookedAt)).toEqual({ forum: 1 });
@@ -82,7 +95,7 @@ describe('newsOf', () => {
 
 	it('calls nothing new in a room it does not know when was looked at', () => {
 		const db = empty();
-		db.messages = [{ id: 'a/1', by: ADA, text: 'hi', at: NOW - H / 2 }];
+		db.messages = [{ id: 'a/1', by: ADA, text: 'hi', at: NOW - H / 2, channel: 'chat' }];
 		expect(news(db, () => 0)).toEqual({});
 	});
 
@@ -126,10 +139,13 @@ describe('newsOf', () => {
 		expect(news(db)).toEqual({ forum: 2, polls: 1, whiteboard: 2 });
 	});
 
-	it('counts a new day’s question in the icebreakers, and the answers to it', () => {
+	it('counts a new day’s question in the icebreakers, and the answers and replies to it', () => {
 		const db = empty();
 		db.answers = [{ id: 'a/1', prompt: 'p', text: 'A', by: ADA, at: NOW - H / 2 }];
 		expect(news(db)).toEqual({ icebreakers: 1 });
+		db.answerReplies = [{ id: 'a/r', answer: 'a/1', body: 'R', by: ADA, at: NOW - H / 4 }];
+		expect(news(db)).toEqual({ icebreakers: 2 });
+		db.answerReplies = [];
 		const yesterday = () => NOW - 30 * H;
 		expect(news(db, yesterday)).toEqual({ icebreakers: 2 });
 	});
@@ -153,16 +169,16 @@ describe('newsOf', () => {
 describe('lookedUpTo', () => {
 	it('is now, or the latest thing in the room if a fast clock dated it a little later', () => {
 		const db = empty();
-		db.messages = [{ id: 'a/1', by: ADA, text: 'x', at: NOW - H }];
+		db.messages = [{ id: 'a/1', by: ADA, text: 'x', at: NOW - H, channel: 'chat' }];
 		expect(lookedUpTo('chat', db, NOW)).toBe(NOW);
-		db.messages.push({ id: 'me/1', by: YOU, text: 'y', at: NOW + AHEAD / 2 });
+		db.messages.push({ id: 'me/1', by: YOU, text: 'y', at: NOW + AHEAD / 2, channel: 'chat' });
 		expect(lookedUpTo('chat', db, NOW)).toBe(NOW + AHEAD / 2);
 		expect(lookedUpTo('forum', db, NOW)).toBe(NOW);
 	});
 
 	it('is not taken further ahead by something dated next year', () => {
 		const db = empty();
-		db.messages = [{ id: 'a/1', by: ADA, text: 'x', at: NOW + 365 * 24 * H }];
+		db.messages = [{ id: 'a/1', by: ADA, text: 'x', at: NOW + 365 * 24 * H, channel: 'chat' }];
 		expect(lookedUpTo('chat', db, NOW)).toBe(NOW);
 	});
 });

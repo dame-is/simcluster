@@ -26,6 +26,7 @@
 	import { wantPosts } from './posts.svelte.ts';
 	import Wall from './Wall.svelte';
 	import Who from './Who.svelte';
+	import { keys as shortcuts } from '#lib/keys/keys.svelte.ts';
 
 	/**
 	 * Norvid's museum. What is open is in the address: nothing (the plan of
@@ -103,6 +104,11 @@
 		while (pieces.length > 1 && i === index) i = Math.floor(Math.random() * pieces.length);
 		go(pieces[i], false);
 	}
+
+	// Looking at a piece, the arrows walk on: the site's shortcuts leave them alone (src/lib/keys).
+	$effect(() => {
+		if (view === 'piece') return shortcuts.claim('museum');
+	});
 
 	function keys(event: KeyboardEvent) {
 		if (view !== 'piece' || event.metaKey || event.ctrlKey || event.altKey) return;
