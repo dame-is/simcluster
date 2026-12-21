@@ -510,10 +510,9 @@
 						it takes them by invitation, and the first invitations go to every account with either
 						label in the Directory, simcluster or simfriends. Sign in here and the site checks for
 						one. If an invitation is waiting, you can accept it on the spot, and a short
-						confirmation goes into your own account saying so. Anyone else needs someone in the
-						group to invite them. How it takes members now is on the <a href={resolve('/group')}>
-							Group page
-						</a>.
+						confirmation goes into your own account saying so. Invitations follow the label, so for
+						anyone else the way in is the one this section starts with. How it takes members now is
+						on the <a href={resolve('/group')}> Group page </a>.
 					</p>
 				</section>
 

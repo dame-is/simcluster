@@ -318,9 +318,9 @@
 				{:else if told.policy === 'invite'}
 					<h2 id="{uid}-title" class="display">You’re not a member yet</h2>
 					<p>
-						{groupName} takes members by invitation. The first invitations are going to the accounts labelled
-						{tiers} in the Directory, and yours isn’t one of them, so someone in the group would need
-						to invite you.
+						{groupName} invites the accounts labelled {tiers}, and yours isn’t one of them yet. The
+						labels are worked out from who follows whom, so the way in is to be part of the scene:
+						follow people in it, and talk with them.
 					</p>
 					<p class="small muted">
 						The Feed, the Map, the Directory and Landmarks are open to everyone, and the About page

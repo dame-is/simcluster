@@ -142,7 +142,9 @@ Admitting, inviting, roles and rules are not in the site. They stay in Canopy's 
 
 ### Who gets in first
 
-For now the group takes members by invitation, and its admins invite every account with the simcluster or simfriends label in the saved list the Directory reads (`INVITED_TIERS` in `src/lib/site.ts`). They do that in Canopy's console; the site sends no invitations. Anyone else needs someone in the group to invite them.
+For now the group takes members by invitation, and its admins invite every account with the simcluster or simfriends label in the saved list the Directory reads (`INVITED_TIERS` in `src/lib/site.ts`). They do that in Canopy's console; the site sends no invitations. Only the admin role can invite (as of 20 December 2026 the member and moderator roles have no `invite` action), so the site doesn't tell anyone to ask a member for one. Invitations follow the label, so for anyone without one, the Group page, the sign-in screen and the About page say how the label is come by: being part of the scene, following people in it and talking with them.
+
+The Group page tells the same cases apart for someone who isn't invited: with a label in `INVITED_TIERS`, that their invitation hasn't arrived, with a link to their card; without one, how the label is worked out, with links to the About page's section on it and to the Directory.
 
 ### What someone sees when they sign in
 
