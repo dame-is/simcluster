@@ -10,7 +10,7 @@ Each input line is JSON: `{"id": "...", "kind": "post|reply|thread|quote", "medi
 
 ## Scales
 
-**w — warmth toward people** (the reader, the person replied to, or people discussed)
+**w: warmth toward people** (the reader, the person replied to, or people discussed)
 
 - `-2` hostile: contempt, insults, mockery aimed at someone, aggression
 - `-1` cool: curt, dismissive, snarky, condescending, coldly critical
@@ -18,7 +18,7 @@ Each input line is JSON: `{"id": "...", "kind": "post|reply|thread|quote", "medi
 - `1` friendly: kind, polite, appreciative, playful in a friendly way
 - `2` very warm: affection, heartfelt thanks, praise, enthusiasm for someone, comfort
 
-**v — emotional valence** (the overall feeling of the post)
+**v: emotional valence** (the overall feeling of the post)
 
 - `-2` very negative: despair, rage, grief, disgust
 - `-1` negative: complaint, worry, frustration, annoyance, sadness

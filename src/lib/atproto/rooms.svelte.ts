@@ -683,9 +683,9 @@ export class SharedRooms {
 		return this.#fire(make.answer(prompt, text), true);
 	}
 
-	/** A reply to an icebreaker answer. */
-	replyToAnswer(answer: string, body: string) {
-		return this.#fire(make.answerReply(answer, body));
+	/** A reply to an icebreaker answer, or to a reply under it (`parent`). */
+	replyToAnswer(answer: string, body: string, parent: string | null = null) {
+		return this.#fire(make.answerReply(answer, body, Date.now(), parent));
 	}
 
 	addQuestion(text: string) {

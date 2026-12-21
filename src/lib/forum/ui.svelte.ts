@@ -1,18 +1,22 @@
 /**
- * What the reader has done to the forum this visit, kept while they go from
- * thread to thread and back: which replies they folded away, which reply
+ * What the reader has done to a set of replies this visit, kept while they
+ * go from page to page and back: which replies they folded away, which one
  * they are answering, and what they have written and not sent yet. None of
- * it is saved anywhere: a reload starts afresh.
+ * it is saved anywhere: a reload starts afresh. The forum keeps one, and
+ * the icebreakers another, for the replies under their answers.
  */
 
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 
-class ForumUi {
+export class RepliesUi {
 	/** Replies folded away, with everything under them, by id. */
 	collapsed = new SvelteSet<string>();
-	/** The reply being answered in place, by id. One at a time. */
+	/**
+	 * What is being answered in place, by id, one at a time: a reply, or (in
+	 * the icebreakers) an answer.
+	 */
 	answering = $state<string | null>(null);
-	/** Words written and not sent yet, by what they answer: a reply's id, or the thread's. */
+	/** Words written and not sent yet, by what they answer: a reply's id, or the thread's or the answer's. */
 	drafts = new SvelteMap<string, string>();
 	/** The reply just sent from under another reply, to bring into view once it is drawn. */
 	reveal = $state<string | null>(null);
@@ -22,10 +26,13 @@ class ForumUi {
 		else this.collapsed.add(id);
 	}
 
-	/** Answer the reply with `id` in place, or stop answering it. */
+	/** Answer what has `id` in place, or stop answering it. */
 	answer(id: string | null) {
 		this.answering = this.answering === id ? null : id;
 	}
 }
 
-export const forumUi = new ForumUi();
+export const forumUi = new RepliesUi();
+
+/** The replies under the icebreakers' answers. */
+export const icebreakersUi = new RepliesUi();

@@ -95,12 +95,14 @@ export type Answer = { id: string; prompt: string; text: string; by: Author; at:
 
 /**
  * A reply to an icebreaker answer. Kept as a reply (net.simcluster.reply)
- * that points at the answer, the way a comment points at its poll. The
- * replies to an answer are one list, oldest first: none answers another.
+ * that points at the answer, the way a comment points at its poll. As in
+ * the forum, a reply can answer another reply under the same answer:
+ * `parent` is that reply's id, or null for one that answers the answer.
  */
 export type AnswerReply = {
 	id: string;
 	answer: string;
+	parent: string | null;
 	body: string;
 	by: Author;
 	at: number;

@@ -31,7 +31,8 @@ const known: Known = {
 	],
 	polls: [poll],
 	questions: [],
-	answers: []
+	answers: [],
+	answerReplies: []
 };
 
 describe('placingAt', () => {

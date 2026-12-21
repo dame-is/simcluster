@@ -35,8 +35,8 @@
 	/** Just starting: a line on what this is. */
 	const fresh = $derived(p.seen + p.done < 4);
 
-	/** Where a thing is done, with whatever opens it there. */
-	const hrefOf = (task: Task) => resolve(task.path) + (task.search ?? '');
+	/** Where a thing is done. */
+	const hrefOf = (task: Task) => resolve(task.path);
 
 	/** A thing's ink: its room's, or the site's own for one done anywhere. */
 	const inkOf = (task: Task) => (task.room ? roomById(task.room)?.color : 'var(--text-accent)');

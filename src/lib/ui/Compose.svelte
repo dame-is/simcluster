@@ -124,14 +124,24 @@
 		font-size: 1.14rem;
 	}
 
+	/* With the dock folded into the mark, it comes down beside the mark, centred on its row (src/app.css, --dock-drop). */
 	.fab {
 		position: fixed;
-		right: var(--page-edge);
+		right: calc(var(--page-edge) + var(--dock-aside-right));
 		bottom: calc(var(--dock-space) + 8px);
 		z-index: 25;
 		min-height: 48px;
 		padding: 0 18px 0 14px;
 		box-shadow: var(--shadow-pop);
+		translate: 0 calc(var(--dock-drop) + 4px * var(--dock-folded));
+		/* A button's own, and how it moves with the dock. */
+		transition:
+			background var(--motion-quick) var(--ease-soft),
+			border-color var(--motion-quick) var(--ease-soft),
+			opacity var(--motion-quick) var(--ease-soft),
+			transform var(--motion-press) var(--ease-soft),
+			translate var(--dock-move),
+			right var(--dock-step);
 	}
 
 	.sheet {

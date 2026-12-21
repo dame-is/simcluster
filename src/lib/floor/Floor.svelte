@@ -1324,6 +1324,36 @@
 			bottom: calc(100% + 8px);
 		}
 
+		/*
+		 * With the dock folded into the mark (src/lib/ui/dockfold.svelte.ts),
+		 * and no sheet under them, both come down onto the mark's row, clear
+		 * of its corner, and go back up as the dock comes out. They are moved,
+		 * not set again, so the lower part keeps its height and the floor is
+		 * not fitted anew each time. The 2px more is what the lower part keeps
+		 * over the dock, so they sit square on the mark's row.
+		 */
+		.controls {
+			transition:
+				translate var(--dock-move),
+				left var(--dock-step);
+		}
+
+		.around {
+			transition:
+				translate var(--dock-move),
+				right var(--dock-step);
+		}
+
+		.lower:not(:has(> .sheet)) > .controls {
+			left: calc(var(--dock-gap) + var(--dock-aside-left));
+			translate: 0 calc(var(--dock-drop) + 2px * var(--dock-folded));
+		}
+
+		.lower:not(:has(> .sheet)) > .around {
+			right: calc(var(--dock-gap) + var(--dock-aside-right));
+			translate: 0 calc(var(--dock-drop) + 2px * var(--dock-folded));
+		}
+
 		.controls .btn {
 			min-height: 40px;
 			box-shadow: var(--shadow-pop);

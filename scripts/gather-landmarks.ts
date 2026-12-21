@@ -131,7 +131,7 @@ function readOld<T>(name: string): T | null {
 	}
 }
 
-// ——— Top Chicken ———
+// ─── Top Chicken ───
 
 async function topChicken(): Promise<TopChickenFile> {
 	const crownsOf = (records: Json[]) =>
@@ -186,7 +186,7 @@ async function topChicken(): Promise<TopChickenFile> {
 	};
 }
 
-// ——— The museum ———
+// ─── The museum ───
 
 async function getPosts(uris: string[]): Promise<Json[]> {
 	const out: Json[] = [];
@@ -255,7 +255,7 @@ async function museum(): Promise<MuseumFile> {
 	return { gathered: new Date().toISOString(), curator: NORVID, artists, wings };
 }
 
-// ——— BiskBot ———
+// ─── BiskBot ───
 
 async function bisk(): Promise<BiskFile> {
 	const people: Asker[] = [];
@@ -284,7 +284,7 @@ async function bisk(): Promise<BiskFile> {
 	return { gathered: new Date().toISOString(), bot: BISK, people, builds };
 }
 
-// ——— Writing ———
+// ─── Writing ───
 
 const files: { mu?: MuseumFile; bb?: BiskFile } = {};
 if (want('top-chicken')) writeJson(join(OUT, 'top-chicken.json'), await topChicken());

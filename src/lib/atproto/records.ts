@@ -337,17 +337,15 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 					body: valid.value.body,
 					at: when(valid.value.createdAt, now)
 				};
+				const above = valid.value.parent ? parseUri(valid.value.parent) : null;
+				const parent =
+					above?.collection === COLLECTIONS.reply ? idOf(above.repo, above.rkey) : null;
 				if (to?.collection === COLLECTIONS.thread) {
-					const above = valid.value.parent ? parseUri(valid.value.parent) : null;
-					replies.push({
-						...reply,
-						thread: idOf(to.repo, to.rkey),
-						parent: above?.collection === COLLECTIONS.reply ? idOf(above.repo, above.rkey) : null
-					});
+					replies.push({ ...reply, thread: idOf(to.repo, to.rkey), parent });
 				} else if (to?.collection === COLLECTIONS.poll) {
 					comments.push({ ...reply, poll: idOf(to.repo, to.rkey) });
 				} else if (to?.collection === COLLECTIONS.answer) {
-					answerReplies.push({ ...reply, answer: idOf(to.repo, to.rkey) });
+					answerReplies.push({ ...reply, answer: idOf(to.repo, to.rkey), parent });
 				}
 				break;
 			}
@@ -506,19 +504,20 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 		poll.votes.push({ by: voter, picks, at: Math.min(at, now) });
 	}
 
-	// A reply answers a reply in its own thread, or else the thread. A parent not read at all may
-	// be one that is gone, and is kept; one that is a comment on a poll, or a reply to an
-	// icebreaker answer, is not.
-	const threadOf = new Map(replies.map((r) => [r.id, r.thread] as const));
-	const commentIds = new Set([...comments, ...answerReplies].map((c) => c.id));
-	for (const reply of replies) {
+	// A reply answers a reply in its own thread, or else the thread; one under an icebreaker
+	// answer, a reply under the same answer, or else the answer. A parent not read at all may be
+	// one that is gone, and is kept; one that is somewhere else (a reply in another thread or
+	// under another answer, or a comment on a poll) is not.
+	const whereOf = new Map<string, string>([
+		...replies.map((r) => [r.id, r.thread]),
+		...answerReplies.map((r) => [r.id, r.answer])
+	] as [string, string][]);
+	const commentIds = new Set(comments.map((c) => c.id));
+	for (const reply of [...replies, ...answerReplies]) {
 		if (reply.parent === null) continue;
-		const where = threadOf.get(reply.parent);
-		if (
-			reply.parent === reply.id ||
-			commentIds.has(reply.parent) ||
-			(where && where !== reply.thread)
-		)
+		const where = whereOf.get(reply.parent);
+		const own = 'thread' in reply ? reply.thread : reply.answer;
+		if (reply.parent === reply.id || commentIds.has(reply.parent) || (where && where !== own))
 			reply.parent = null;
 	}
 
@@ -843,17 +842,22 @@ export const make = {
 			: null;
 	},
 
-	/** A reply to the icebreaker answer with id `answer` (`repo/rkey`): a reply that points at it. */
-	answerReply: (answer: string, body: string, now = Date.now()) => {
+	/**
+	 * A reply to the icebreaker answer with id `answer` (`repo/rkey`): a reply
+	 * that points at it, and at the reply under it that it answers, if any,
+	 * as a forum reply does.
+	 */
+	answerReply: (answer: string, body: string, now = Date.now(), parent: string | null = null) => {
 		const uri = uriOfId(COLLECTIONS.answer, answer);
-		return uri
-			? fit(COLLECTIONS.reply, tid(now), {
-					$type: COLLECTIONS.reply,
-					thread: uri,
-					body,
-					createdAt: stamp(now)
-				})
-			: null;
+		const above = parent === null ? null : uriOfId(COLLECTIONS.reply, parent);
+		if (!uri || (parent !== null && !above)) return null;
+		return fit(COLLECTIONS.reply, tid(now), {
+			$type: COLLECTIONS.reply,
+			thread: uri,
+			...(above ? { parent: above } : {}),
+			body,
+			createdAt: stamp(now)
+		});
 	},
 
 	/** A question for the icebreakers' rotation. */

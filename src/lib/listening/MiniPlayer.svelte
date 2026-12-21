@@ -300,11 +300,17 @@
 	}
 
 	@media (max-width: 760px) {
+		/* With the dock folded into the mark, it comes down beside the mark, narrower by as much (src/app.css, --dock-drop). */
 		.mini-player {
 			grid-template-columns: auto minmax(0, 1fr) auto auto;
 			gap: 4px 10px;
-			bottom: calc(var(--dock-space) - var(--player-space));
-			width: calc(100vw - 2 * var(--page-edge));
+			bottom: calc(var(--dock-space) - var(--player-space) - var(--dock-drop));
+			width: calc(100vw - 2 * var(--page-edge) - var(--dock-aside-left) - var(--dock-aside-right));
+			margin-left: calc((var(--dock-aside-left) - var(--dock-aside-right)) / 2);
+			transition:
+				bottom var(--dock-move),
+				width var(--dock-step),
+				margin-left var(--dock-step);
 		}
 
 		.seek {
