@@ -12,8 +12,9 @@
  * This is the arithmetic: which cells are open, how a circle goes from one
  * to the next, and where it is at a moment. A circle mostly keeps on the way
  * it is going, turns at a crossing now and then, comes back only at a dead
- * end, and stops for a while here and there. Pure, so it can be tested
- * without a browser; the drawing is Roamers.svelte.
+ * end, and stops for a while here and there. One that is someone leaving
+ * the site walks the shortest way to the floor's edge instead (`walkOff`).
+ * Pure, so it can be tested without a browser; the drawing is Roamers.svelte.
  */
 
 import { CELL, type Cells } from '#lib/rooms.ts';
@@ -101,6 +102,8 @@ export type Roamer = {
 	/** How far from the lane's middle it walks. */
 	dx: number;
 	dy: number;
+	/** For one walking off: the cells still to go after `to`, in order. It stands at the last. */
+	route?: readonly number[];
 };
 
 const pick = <T>(items: readonly T[], rand: () => number) =>
@@ -136,6 +139,10 @@ function ahead(lanes: Lanes, from: number, to: number): number | null {
 /** Its next leg, from where it has got to: on, mostly, or round a corner; back only where there is no other way. */
 export function onward(lanes: Lanes, roamer: Roamer, rand: () => number): Roamer {
 	const start = roamer.start + roamer.leg + roamer.rest;
+	if (roamer.route) {
+		const [next = roamer.to, ...route] = roamer.route;
+		return { ...roamer, from: roamer.to, to: next, start, leg: roamer.pace, rest: 0, route };
+	}
 	const straight = ahead(lanes, roamer.from, roamer.to);
 	let to: number;
 	if (straight !== null && rand() < KEEP_ON) to = straight;
@@ -169,6 +176,69 @@ export function whereAt(lanes: Lanes, roamer: Roamer, now: number): { x: number;
 	const b = middleOf(lanes, roamer.to);
 	const t = Math.min(1, Math.max(0, (now - roamer.start) / roamer.leg));
 	return { x: a.x + (b.x - a.x) * t + roamer.dx, y: a.y + (b.y - a.y) * t + roamer.dy };
+}
+
+/** The open cell whose lane's middle is nearest a point, or -1 on a floor with none. */
+export function cellNear(lanes: Lanes, point: { x: number; y: number }): number {
+	let best = -1;
+	let least = Infinity;
+	lanes.open.forEach((open, i) => {
+		if (!open) return;
+		const at = middleOf(lanes, i);
+		const far = Math.hypot(at.x - point.x, at.y - point.y);
+		if (far < least) [best, least] = [i, far];
+	});
+	return best;
+}
+
+/**
+ * The shortest way from a cell to the floor's edge, through open cells: the
+ * cells after it, in order, ending on the edge. Empty for a cell on the edge
+ * already, or one with no way there.
+ */
+export function wayOut(lanes: Lanes, from: number): number[] {
+	if (onEdge(lanes, from)) return [];
+	const back = new Map<number, number>([[from, from]]);
+	const queue = [from];
+	while (queue.length) {
+		const at = queue.shift()!;
+		for (const next of exits(lanes, at)) {
+			if (back.has(next)) continue;
+			back.set(next, at);
+			if (onEdge(lanes, next)) {
+				const way = [next];
+				for (let step = at; step !== from; step = back.get(step)!) way.unshift(step);
+				return way;
+			}
+			queue.push(next);
+		}
+	}
+	return [];
+}
+
+/**
+ * Someone leaving, as a circle: from a cell, at a brisk walk and without
+ * stopping, along the shortest way to the floor's edge, where it stands.
+ * When it gets there is `offAt`.
+ */
+export function walkOff(lanes: Lanes, at: number, now: number, rand: () => number): Roamer {
+	const [to = at, ...route] = wayOut(lanes, at);
+	return {
+		from: at,
+		to,
+		start: now,
+		leg: PACE[0],
+		rest: 0,
+		pace: PACE[0],
+		dx: (rand() * 2 - 1) * SIDE,
+		dy: (rand() * 2 - 1) * SIDE,
+		route
+	};
+}
+
+/** When one walking off reaches the end of its way. */
+export function offAt(roamer: Roamer): number {
+	return roamer.start + roamer.leg * (1 + (roamer.route?.length ?? 0));
 }
 
 /** Which of them is nearest a point at a moment: its place in the list, or -1 for none. */

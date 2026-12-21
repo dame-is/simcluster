@@ -7,15 +7,19 @@
 	import { EASE, still } from '#lib/ui/motion.ts';
 	import {
 		catchUp,
+		cellNear,
 		lanesOf,
 		nearestOf,
+		offAt,
 		onEdge,
 		openCells,
 		PACE,
 		setOff,
+		walkOff,
 		whereAt,
 		type Roamer
 	} from './roam.ts';
+	import { roaming } from './roaming.svelte.ts';
 
 	/**
 	 * The cluster out on the network, on Home: a small plain circle for each
@@ -37,8 +41,19 @@
 	 * and the halls). Those who were around when the floor opened are not
 	 * flown in, and nor is anyone while a room is being gone into (`quiet`).
 	 *
+	 * When someone goes, their disc shrinks back into a circle in the nearest
+	 * gap, which walks the shortest way to the floor's edge and fades there.
+	 * It walks off rather than joining the rest, so the circles stay as many
+	 * as the count. Where each disc is drawn is noted just before the rooms
+	 * redraw for a change in who is around, since by the time someone is
+	 * missing their disc is gone. A crowd coming or going at once (more than
+	 * four) just appears or goes.
+	 *
+	 * Pointing at the count in a menu of who is around lights the circles up
+	 * in the colour of its dot (./roaming.svelte.ts).
+	 *
 	 * Someone who has asked for less motion sees the circles standing still,
-	 * here and there, and the newcomer's disc simply there.
+	 * here and there, and the newcomer's disc simply there, or gone.
 	 *
 	 * They are drawn under the rooms and the people and take no presses: they
 	 * are the floor's weather, not something to pick.
@@ -86,7 +101,15 @@
 	 * the browser has one thing to redraw and not a couple of hundred; only
 	 * the few fading in or out at a time are circles of their own.
 	 */
-	type Dot = { roamer: Roamer; fading: 'in' | 'out' | null; node?: SVGCircleElement };
+	type Dot = {
+		roamer: Roamer;
+		fading: 'in' | 'out' | null;
+		node?: SVGCircleElement;
+		/** Someone who has left the site, walking off: not one of the count. */
+		going?: boolean;
+	};
+	/** One of the count: not fading out, and not someone walking off. */
+	const counted = (dot: Dot) => dot.fading !== 'out' && !dot.going;
 	/** Every one there is, kept out of the way of the page's reactivity: they change every frame. */
 	const live = new Map<number, Dot>();
 	/** Those fading in or out, drawn as circles of their own. */
@@ -106,11 +129,11 @@
 	 */
 	function balance(now: number, all: boolean) {
 		let count = 0;
-		for (const dot of live.values()) if (dot.fading !== 'out') count++;
+		for (const dot of live.values()) if (counted(dot)) count++;
 		if (count === want) return;
 		const first = !come;
 		if (!all && !first && now < changeAt) return;
-		const staying = [...live.entries()].filter(([, dot]) => dot.fading !== 'out');
+		const staying = [...live.entries()].filter(([, dot]) => counted(dot));
 		changeAt = now + EVERY;
 		const many = all || first ? Math.abs(want - staying.length) : 1;
 		if (staying.length < want) {
@@ -216,42 +239,82 @@
 		return () => cancelAnimationFrame(frame);
 	});
 
-	/* ── Coming in ── */
+	/* ── Coming and going ── */
 
+	type Spot = { x: number; y: number; size: number };
 	type Ghost = {
 		key: string;
 		person: Person;
-		from: { x: number; y: number };
-		to: { x: number; y: number };
-		size: number;
+		/** Where their disc is, or was, and how big, in the floor's units. */
+		disc: Spot;
+		/** Where the circle is, or is to be. */
+		lane: { x: number; y: number };
+		way: 'in' | 'out';
+		/** For someone leaving: the circle that walks off once the disc has shrunk into it. */
+		then?: Roamer;
 	};
 	let ghosts = $state<Ghost[]>([]);
 	let svg = $state<SVGSVGElement>();
-	/** Who was around last time, once it is known: anyone not among them is new. */
-	let seen: Set<string> | null = null;
+	/** Who was around last time, once it is known: anyone not among them is new, and anyone among them missing now has gone. */
+	let seen: Map<string, Person> | null = null;
+	/** Where each disc was drawn just before the last change in who is around. */
+	let seats = new Map<string, Spot>();
+	/** At most this many are flown in, or seen off, at once. */
+	const AT_ONCE = 4;
+
+	/** Where something on the floor is drawn, in the floor's own units. */
+	function spotOf(el: Element): Spot | null {
+		const box = svg?.getBoundingClientRect();
+		const k = box ? box.width / WIDE : 0;
+		const r = el.getBoundingClientRect();
+		if (!box || !k || !r.width) return null;
+		return {
+			x: (r.left + r.width / 2 - box.left) / k,
+			y: (r.top + r.height / 2 - box.top) / k,
+			size: r.width / k
+		};
+	}
+
+	/** Every disc on the floor, by whose it is. */
+	function measure(): Map<string, Spot> {
+		const out = new Map<string, Spot>();
+		for (const seat of svg?.parentElement?.querySelectorAll<HTMLElement>('[data-seat]') ?? []) {
+			const spot = spotOf(seat.querySelector('.disc') ?? seat);
+			if (spot && seat.dataset.seat) out.set(seat.dataset.seat, spot);
+		}
+		return out;
+	}
+
+	// Just before the rooms redraw for a change in who is around: where everyone is, while they are all still drawn.
+	$effect.pre(() => {
+		void people;
+		untrack(() => {
+			if (!quiet && !still()) seats = measure();
+		});
+	});
 
 	$effect(() => {
-		const keys = people.map((person) => person.key);
+		const here = new Map(people.map((person) => [person.key, person]));
 		const ready = known;
 		untrack(() => {
 			if (!ready) {
 				seen = null;
 				return;
 			}
-			if (!seen) {
-				seen = new Set(keys);
-				return;
-			}
-			const come = people.filter((person) => !person.you && !seen!.has(person.key));
-			seen = new Set(keys);
-			if (come.length && !quiet && !still()) void welcome(come);
+			const before = seen;
+			seen = here;
+			if (!before || quiet || still()) return;
+			const come = people.filter((person) => !person.you && !before.has(person.key));
+			const gone = [...before.values()].filter((person) => !person.you && !here.has(person.key));
+			if (come.length) void welcome(come.slice(0, AT_ONCE));
+			for (const person of gone.slice(0, AT_ONCE)) farewell(person);
 		});
 	});
 
-	/** The circle nearest a point, taken off the floor to fly: where it was, or null if there is none. */
+	/** The circle of the count nearest a point, taken off the floor to fly: where it was, or null if there is none. */
 	function take(point: { x: number; y: number }) {
 		const now = performance.now();
-		const staying = [...live.entries()].filter(([, dot]) => dot.fading !== 'out');
+		const staying = [...live.entries()].filter(([, dot]) => counted(dot));
 		const i = nearestOf(
 			lanes,
 			staying.map(([, dot]) => dot.roamer),
@@ -275,29 +338,18 @@
 		arriving = new Set([...arriving, ...come.map((person) => person.key)]);
 		await tick();
 		const floor = svg?.parentElement;
-		const box = svg?.getBoundingClientRect();
-		const k = box ? box.width / WIDE : 0;
 		const flying: Ghost[] = [];
 		for (const person of come) {
-			const seat =
-				floor?.querySelector(`[data-seat="${CSS.escape(person.key)}"]`) ??
-				floor?.querySelector(`.tile[data-room="${CSS.escape(person.place)}"] .more`);
-			const disc = seat?.querySelector('.disc') ?? seat;
-			if (!disc || !box || !k) {
+			const seat = floor?.querySelector(`[data-seat="${CSS.escape(person.key)}"]`);
+			const more = floor?.querySelector(`.tile[data-room="${CSS.escape(person.place)}"] .more`);
+			const found = seat ? spotOf(seat.querySelector('.disc') ?? seat) : more ? spotOf(more) : null;
+			const disc = found && (seat ? found : { ...found, size: 26 });
+			const lane = disc && take(disc);
+			if (!disc || !lane) {
 				land(person.key);
 				continue;
 			}
-			const r = disc.getBoundingClientRect();
-			const to = {
-				x: (r.left + r.width / 2 - box.left) / k,
-				y: (r.top + r.height / 2 - box.top) / k
-			};
-			const from = take(to);
-			if (!from) {
-				land(person.key);
-				continue;
-			}
-			flying.push({ key: person.key, person, from, to, size: disc === seat ? 26 : r.width / k });
+			flying.push({ key: person.key, person, disc, lane, way: 'in' });
 		}
 		ghosts = [...ghosts, ...flying];
 	}
@@ -307,17 +359,52 @@
 		ghosts = ghosts.filter((ghost) => ghost.key !== key);
 	}
 
+	/** See someone off: from where their disc was, into a circle in the nearest gap, which then walks off. */
+	function farewell(person: Person) {
+		const disc = seats.get(person.key);
+		const cell = disc ? cellNear(lanes, disc) : -1;
+		if (!disc || cell < 0) return;
+		const then = walkOff(lanes, cell, 0, Math.random);
+		const lane = whereAt(lanes, then, 0);
+		ghosts = [...ghosts, { key: `${person.key} going`, person, disc, lane, way: 'out', then }];
+	}
+
+	/** The disc has shrunk into its circle: it walks to the floor's edge, and fades there. */
+	function walkAway(ghost: Ghost) {
+		ghosts = ghosts.filter((g) => g.key !== ghost.key);
+		if (!ghost.then) return;
+		const now = performance.now();
+		const roamer = { ...ghost.then, start: now };
+		const id = ++made;
+		live.set(id, { roamer, fading: null, going: true });
+		setTimeout(
+			() => {
+				const dot = live.get(id);
+				if (!dot) return;
+				dot.fading = 'out';
+				fades = [...fades, { id, out: true }];
+				setTimeout(() => drop(id), FADE);
+			},
+			offAt(roamer) - now
+		);
+	}
+
 	/**
-	 * The flight: from the circle's place and size to the disc's, over a
-	 * little under a second, a little longer the further it goes. The circle
-	 * firms up as it grows, then fades as the disc comes up through it.
+	 * The flight between a circle's place and size and a disc's, over a
+	 * little under a second, a little longer the further it goes. Coming in,
+	 * the circle firms up as it grows, then fades as the disc comes up
+	 * through it; going, the same played backwards, gathering speed.
 	 */
 	const fly = (ghost: Ghost) => (node: HTMLElement) => {
-		const dx = ghost.from.x - ghost.to.x;
-		const dy = ghost.from.y - ghost.to.y;
+		const dx = ghost.lane.x - ghost.disc.x;
+		const dy = ghost.lane.y - ghost.disc.y;
 		const duration = Math.min(1400, 750 + Math.hypot(dx, dy) * 0.6);
-		const small = (2 * R) / ghost.size;
-		const timing = { duration, fill: 'both' } as const;
+		const small = (2 * R) / ghost.disc.size;
+		const timing: KeyframeAnimationOptions = {
+			duration,
+			fill: 'both',
+			direction: ghost.way === 'in' ? 'normal' : 'reverse'
+		};
 		const flight = node.animate(
 			[
 				{ transform: `translate(${dx}px, ${dy}px) scale(${small})` },
@@ -334,7 +421,7 @@
 				[{ opacity: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 1, offset: 0.85 }],
 				timing
 			);
-		flight.onfinish = () => land(ghost.key);
+		flight.onfinish = () => (ghost.way === 'in' ? land(ghost.key) : walkAway(ghost));
 		return () => [flight, dot, face].forEach((a) => a?.cancel());
 	};
 </script>
@@ -345,6 +432,8 @@
 	height={TALL}
 	viewBox="0 0 {WIDE} {TALL}"
 	aria-hidden="true"
+	data-lit={roaming.lit || undefined}
+	data-stale={(clusterPulse.value && !clusterPulse.value.fresh) || undefined}
 	bind:this={svg}
 >
 	{#if come}
@@ -359,13 +448,13 @@
 	<div
 		class="ghost"
 		aria-hidden="true"
-		style:left="{ghost.to.x}px"
-		style:top="{ghost.to.y}px"
-		style:--s="{ghost.size}px"
+		style:left="{ghost.disc.x}px"
+		style:top="{ghost.disc.y}px"
+		style:--s="{ghost.disc.size}px"
 		{@attach fly(ghost)}
 	>
 		<i class="ghost-dot"></i>
-		<span class="ghost-face"><Disc person={ghost.person} size={ghost.size} /></span>
+		<span class="ghost-face"><Disc person={ghost.person} size={ghost.disc.size} /></span>
 	</div>
 {/each}
 
@@ -386,6 +475,19 @@
 		fill: var(--text-tertiary);
 		fill-opacity: 0.45;
 		animation: appear 1.2s var(--ease-soft) both;
+		transition:
+			fill var(--motion-panel) var(--ease-soft),
+			fill-opacity var(--motion-panel) var(--ease-soft);
+	}
+
+	/* Pointed out from the count in a menu: in the colour of its dot, which is grey when the count is stale. */
+	.roam[data-lit] :is(.walking, circle) {
+		fill: var(--status-live);
+		fill-opacity: 0.85;
+	}
+
+	.roam[data-lit][data-stale] :is(.walking, circle) {
+		fill: var(--text-secondary);
 	}
 
 	circle {
