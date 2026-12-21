@@ -33,7 +33,8 @@ import {
 	grantsPosting,
 	grantsReacting,
 	grantsReadingMutes,
-	grantsRpc
+	grantsRpc,
+	scopeRefusal
 } from './scope.ts';
 
 describe('grants', () => {
@@ -297,5 +298,33 @@ describe('asksFor', () => {
 		expect(asksFor(SCOPES.slice(1).join(' '), SCOPES)).toBe(false);
 		expect(asksFor('', SCOPES)).toBe(false);
 		expect(asksFor(undefined, SCOPES)).toBe(false);
+	});
+});
+
+describe('scopeRefusal', () => {
+	it('explains a server turning down what was asked, in its own words', () => {
+		const e = Object.assign(new Error('OAuth "invalid_scope" error'), {
+			error: 'invalid_scope',
+			errorDescription: 'Scope "blob:image/*" is not declared in the client metadata'
+		});
+		const said = scopeRefusal(e);
+		expect(said).toContain('Your server turned down what the site asks for.');
+		expect(said).toContain(
+			'It said: “Scope "blob:image/*" is not declared in the client metadata”'
+		);
+		expect(said).toContain('try again in a few minutes');
+	});
+
+	it('still explains it when the server gave no reason', () => {
+		const said = scopeRefusal({ error: 'invalid_scope' });
+		expect(said).toContain('Your server turned down what the site asks for.');
+		expect(said).not.toContain('It said');
+	});
+
+	it('leaves every other failure to the caller', () => {
+		expect(scopeRefusal({ error: 'invalid_request', errorDescription: 'No' })).toBeNull();
+		expect(scopeRefusal(new Error('Failed to fetch'))).toBeNull();
+		expect(scopeRefusal(null)).toBeNull();
+		expect(scopeRefusal('invalid_scope')).toBeNull();
 	});
 });

@@ -337,6 +337,12 @@
 				{space?.error ??
 					'Your sign-in does not allow the Rainshare board yet. Sign out and in again to grant it.'}
 			</p>
+			{#if !account.stale}
+				<p class="small">
+					Your sign-in already allows the Rainshare board, so signing in again may not change this:
+					the group’s host turned the site away for some other reason. If it lasts, tell an admin.
+				</p>
+			{/if}
 			<div class="row">
 				<button
 					class="btn"
@@ -345,9 +351,11 @@
 					disabled={account.busy}
 					onclick={() => account.signInAgain()}
 				>
-					Sign in again
+					{account.busy ? 'Going to your server…' : 'Sign in again'}
 				</button>
 			</div>
+			<!-- Why signing in again didn't start, where it didn't: the server's answer, or the network's. -->
+			{#if account.error}<p class="small bad" role="alert">{account.error}</p>{/if}
 		</div>
 	{:else if openId}
 		<div class="rainshare" data-view="ask">
@@ -862,6 +870,11 @@
 		gap: 12px;
 		max-width: 560px;
 		padding: 20px;
+	}
+
+	.bad {
+		margin: 0;
+		color: var(--danger);
 	}
 
 	.gone {

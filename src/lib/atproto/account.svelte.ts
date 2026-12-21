@@ -55,7 +55,8 @@ import {
 	grantsOptingOut,
 	grantsPosting,
 	grantsReacting,
-	grantsReadingMutes
+	grantsReadingMutes,
+	scopeRefusal
 } from './scope.ts';
 
 /** This browser's signed-in account, and the permissions asked for when it signed in. */
@@ -904,9 +905,11 @@ class Account {
 			// Back from the sign-in page with the browser's back button: nothing went wrong.
 			if (e instanceof Error && e.message === 'User navigated back') return;
 			console.warn('Sign-in', e);
-			this.error = options.prompt
-				? 'That host could not be reached just now. Try again, or pick another.'
-				: 'Signing in did not start. Try again in a moment.';
+			this.error =
+				scopeRefusal(e) ??
+				(options.prompt
+					? 'That host could not be reached just now. Try again, or pick another.'
+					: 'Signing in did not start. Try again in a moment.');
 		} finally {
 			this.busy = false;
 		}

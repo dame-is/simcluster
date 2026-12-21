@@ -1046,7 +1046,7 @@
 					disabled={account.busy}
 					onclick={() => account.signInAgain()}
 				>
-					Sign in again
+					{account.busy ? 'Going to your server…' : 'Sign in again'}
 				</button>
 			{/if}
 			<button
@@ -1059,6 +1059,10 @@
 				Sign out
 			</button>
 		</div>
+		<!-- Why signing in again didn't start, where it didn't (src/lib/atproto/scope.ts, scopeRefusal). -->
+		{#if account.stale && account.error}
+			<p class="small refused" role="alert">{account.error}</p>
+		{/if}
 	{:else}
 		<SignIn framed={false} />
 	{/if}
@@ -1137,6 +1141,11 @@
 </div>
 
 <style>
+	.refused {
+		margin: 0;
+		color: var(--danger);
+	}
+
 	/* For the keyboard: past the tools, to the page. */
 	.skip {
 		position: fixed;

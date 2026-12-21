@@ -160,3 +160,28 @@ export function asksFor(asked: string | null | undefined, wanted: readonly strin
 	const had = new Set((asked ?? '').split(/\s+/).filter(Boolean));
 	return wanted.every((scope) => had.has(scope));
 }
+
+/**
+ * What to tell someone whose server turned a sign-in away, before it began,
+ * because of what the sign-in asked for (an OAuth `invalid_scope` answer):
+ * in the server's own words where it gave some. Null for any other failure.
+ *
+ * A server checks what a sign-in asks for against the site's list of what it
+ * may ask for (its client metadata, src/lib/atproto/client-metadata.ts), and
+ * may keep a copy of that list for a while: the reference server keeps one
+ * for up to ten minutes. So just after the site starts asking for something
+ * new, a sign-in can be turned away for asking for it, and works later.
+ */
+export function scopeRefusal(e: unknown): string | null {
+	if (!e || typeof e !== 'object') return null;
+	const { error, errorDescription } = e as { error?: unknown; errorDescription?: unknown };
+	if (error !== 'invalid_scope') return null;
+	const said = typeof errorDescription === 'string' ? errorDescription.trim() : '';
+	return [
+		'Your server turned down what the site asks for.',
+		said ? `It said: “${said}”.` : '',
+		'It may still have an old copy of the list of what this site may ask for (some keep one for up to ten minutes), so try again in a few minutes.'
+	]
+		.filter(Boolean)
+		.join(' ');
+}
