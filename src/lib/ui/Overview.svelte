@@ -11,6 +11,10 @@
 	import { promptOfDay } from '#lib/data/prompts.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { corner } from '#lib/floor/corner.svelte.ts';
+	import { goingTo } from '#lib/keys/actions.ts';
+	import Kbd from '#lib/keys/Kbd.svelte';
+	import { capsOf, chordsOf } from '#lib/keys/keys.ts';
+	import { keys } from '#lib/keys/keys.svelte.ts';
 	import Minimap from '#lib/floor/Minimap.svelte';
 	import { pathOf, seek } from '#lib/floor/seek.svelte.ts';
 	import { ABOUT, HOME_NAME, PAGES, placeFor, type Up } from '#lib/place.ts';
@@ -39,6 +43,11 @@
 	 * The box at the top is what the keys work: Up and Down move through the
 	 * list, Enter takes the one that is lit. Everything in the list is a link
 	 * or a button as well, so it can be pressed.
+	 *
+	 * Where a place or a thing to do has a keyboard shortcut, its keys are
+	 * named at the end of its line, in a wide window with a pointer
+	 * (src/lib/keys). The foot of the sheet says the keys that work in it,
+	 * and opens the list of all of them.
 	 *
 	 * For a member, who is around comes with the minimap: Home drawn small,
 	 * with everyone on it (src/lib/floor/Minimap.svelte). A room on it goes
@@ -71,7 +80,7 @@
 		person?: Person;
 		/** A look that is the one being worn. */
 		on?: boolean;
-		glyph?: 'post' | 'door' | 'shade' | 'palette' | 'map';
+		glyph?: 'post' | 'door' | 'shade' | 'palette' | 'map' | 'keys';
 	};
 
 	/** How many people the list shows before anything is typed. */
@@ -100,7 +109,8 @@
 	const now = $derived(access());
 	const people = $derived(presence.people);
 	const groupName = $derived(group.face?.displayName ?? SITE_NAME);
-	const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+	/** The keys that open the overview from anywhere, if any are on. */
+	const opener = $derived(keys.liveOf('overview'));
 
 	const places = $derived.by((): Item[] => {
 		const list: Item[] = [
@@ -240,6 +250,14 @@
 				run: () => settings.set({ palette: p.id })
 			});
 		}
+		list.push({
+			id: 'shortcuts',
+			kind: 'do',
+			label: 'Keyboard shortcuts',
+			words: 'keys keyboard hotkeys help cheat sheet',
+			glyph: 'keys',
+			run: () => keys.showSheet()
+		});
 		// The minimap in the corner is a member's, and a wide window's: a phone has no corner for it.
 		if (now.kind === 'member' && !display.phone) {
 			const shown = corner.mode !== 'off';
@@ -272,6 +290,13 @@
 	const lit = $derived(Math.min(active, Math.max(0, options.length - 1)));
 	/** The person the keys or the pointer have lit in the list, to point out on the minimap. */
 	const litPerson = $derived(options[lit]?.person?.key ?? null);
+
+	/** The shortcut for something in the list, whose keys are named beside it. */
+	function shortcutOf(item: Item): string | undefined {
+		if (item.href && item.kind !== 'person') return goingTo(item.href)?.id;
+		if (item.id === 'post' || item.id === 'minimap' || item.id === 'shortcuts') return item.id;
+		return undefined;
+	}
 
 	/** Go where something in the list goes: to a person, that is where they are, and they are looked for there. */
 	function went(item: Item) {
@@ -416,6 +441,25 @@
 				{:else if item.glyph === 'shade'}
 					<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" />
 					<path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor" />
+				{:else if item.glyph === 'keys'}
+					<!-- A key seen from above, with a bar for what is written on it. -->
+					<rect
+						x="2.75"
+						y="3.75"
+						width="10.5"
+						height="8.5"
+						rx="1.5"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.5"
+					/>
+					<path
+						d="M5.5 10h5"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.5"
+						stroke-linecap="round"
+					/>
 				{:else if item.glyph === 'map'}
 					<!-- A corner of the screen with the floor in it, and someone on the floor. -->
 					<path
@@ -478,6 +522,7 @@
 			{@render glyph(item)}
 			<span class="opt-name">{item.label}</span>
 			{@render note(item)}
+			<Kbd id={shortcutOf(item)} quiet />
 		</a>
 	{:else}
 		<button
@@ -493,6 +538,7 @@
 			{@render glyph(item)}
 			<span class="opt-name">{item.label}</span>
 			{@render note(item)}
+			<Kbd id={shortcutOf(item)} quiet />
 		</button>
 	{/if}
 {/snippet}
@@ -731,11 +777,26 @@
 		{/if}
 	</div>
 
-	<footer class="keys mono" aria-hidden="true">
-		<span><kbd>↑</kbd><kbd>↓</kbd> move</span>
-		<span><kbd>↵</kbd> go</span>
-		<span><kbd>esc</kbd> close</span>
-		<span class="anywhere"><kbd>{mac ? '⌘' : 'Ctrl'}</kbd><kbd>K</kbd> opens this anywhere</span>
+	<footer class="keys mono">
+		<span aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> move</span>
+		<span aria-hidden="true"><kbd>↵</kbd> go</span>
+		<span aria-hidden="true"><kbd>esc</kbd> close</span>
+		{#if opener}
+			<span class="anywhere" aria-hidden="true">
+				{#each chordsOf(opener) as chord, i (i)}
+					{#each capsOf(chord, keys.platform) as cap, j (j)}<kbd>{cap}</kbd>{/each}
+				{/each}
+				opens this anywhere
+			</span>
+		{/if}
+		<button
+			class="all"
+			data-alone={opener ? undefined : ''}
+			type="button"
+			onclick={() => then(() => keys.showSheet())}
+		>
+			All shortcuts
+		</button>
 	</footer>
 </dialog>
 
@@ -922,9 +983,12 @@
 
 	/* ─── One thing in the list ─── */
 
+	/* The mark and the name, then whatever is said about it, and its keys. */
 	.opt {
 		display: grid;
-		grid-template-columns: 26px minmax(0, 1fr) auto;
+		grid-auto-flow: column;
+		grid-template-columns: 26px minmax(0, 1fr);
+		grid-auto-columns: auto;
 		align-items: center;
 		gap: 8px;
 		width: 100%;
@@ -1115,8 +1179,27 @@
 		gap: 4px;
 	}
 
-	.anywhere {
+	.anywhere,
+	.all[data-alone] {
 		margin-left: auto;
+	}
+
+	.all {
+		padding: 0;
+		font: inherit;
+		color: var(--text-secondary);
+		text-decoration: underline;
+		text-decoration-color: var(--border-strong);
+		text-underline-offset: 3px;
+		background: none;
+		border: 0;
+		cursor: pointer;
+	}
+
+	@media (hover: hover) {
+		.all:hover {
+			color: var(--text-primary);
+		}
 	}
 
 	kbd {

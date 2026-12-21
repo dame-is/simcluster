@@ -14,6 +14,9 @@
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import NoteFilter from '#lib/notifications/NoteFilter.svelte';
 	import NoteList from '#lib/notifications/NoteList.svelte';
+	import { goingTo } from '#lib/keys/actions.ts';
+	import Kbd from '#lib/keys/Kbd.svelte';
+	import { keys } from '#lib/keys/keys.svelte.ts';
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
 	import { ABOUT, HOME_NAME, PAGES } from '#lib/place.ts';
 	import { ROOMS, subColor, subroomsOf } from '#lib/rooms.ts';
@@ -52,7 +55,10 @@
 	 * along the top. Off Home the site's mark stands beside them, and opens
 	 * the overview (Overview.svelte): everything at a glance, and a box to
 	 * type into. On Home the mark is in the middle of the rooms and does the
-	 * same. Ctrl or ⌘ with K opens it from anywhere.
+	 * same. Ctrl or ⌘ with K opens it from anywhere, and the site's other
+	 * keyboard shortcuts are in src/lib/keys/. In a wide window with a
+	 * pointer, the keys for a place are named beside it in the list, and
+	 * the keys for a tool in its title.
 	 *
 	 * The corner on the right is for you: what the simcluster is (the ⓘ, to
 	 * the About page), writing a post, your notifications, how the site looks,
@@ -209,20 +215,9 @@
 		}
 	}
 
-	/** ⌘K where the keyboard has a ⌘, Ctrl K where it does not: the overview, from anywhere. */
-	const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
-	function keys(event: KeyboardEvent) {
-		if (event.key.toLowerCase() !== 'k' || event.altKey || event.shiftKey) return;
-		if (mac ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) return;
-		// Not over a box that is already open: a post half written, say.
-		if (document.querySelector('dialog:modal:not(.overview)')) return;
-		event.preventDefault();
-		shut();
-		overview.toggle();
-	}
+	/** Where a place in the list of places has keys that go there, they are named beside it. */
+	const goKeys = (path: string) => goingTo(path)?.id;
 </script>
-
-<svelte:window onkeydown={keys} />
 
 <a class="skip" href="#main">Skip to the page</a>
 
@@ -256,7 +251,8 @@
 				class="mark"
 				type="button"
 				aria-haspopup="dialog"
-				title="Search and overview ({mac ? '⌘' : 'Ctrl '}K)"
+				title={keys.titleOf('Search and overview', 'overview')}
+				aria-keyshortcuts={keys.ariaFor('overview')}
 				onclick={() => overview.show()}
 				in:fold={{ axis: 'x' }}
 				out:fold={{ axis: 'x' }}
@@ -323,7 +319,7 @@
 				class="btn about"
 				data-size="small"
 				href={resolve(ABOUT.path)}
-				title="About the simcluster"
+				title={keys.titleOf('About the simcluster', 'go-about')}
 				aria-label="About the simcluster"
 				aria-current={page.url.pathname.startsWith(ABOUT.path) ? 'page' : undefined}
 			>
@@ -344,6 +340,8 @@
 					data-size="small"
 					type="button"
 					aria-haspopup="dialog"
+					title={keys.titleOf('Post to Bluesky', 'post')}
+					aria-keyshortcuts={keys.ariaFor('post')}
 					onclick={() => composer.show()}
 				>
 					<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -364,7 +362,8 @@
 					data-size="small"
 					type="button"
 					popovertarget="site-notes"
-					title="Notifications"
+					title={keys.titleOf('Notifications', 'notifications')}
+					aria-keyshortcuts={keys.ariaFor('notifications')}
 					aria-label={fresh ? `Notifications, ${fresh} new` : 'Notifications'}
 					in:fold={{ axis: 'x' }}
 				>
@@ -464,6 +463,7 @@
 							</span>
 						</span>
 					{/if}
+					<Kbd id={goKeys('/')} quiet />
 				</a>
 			</li>
 			<li>
@@ -488,6 +488,7 @@
 					</span>
 					<span class="dest-name">{ABOUT.name}</span>
 					<span class="dest-note">What is the simcluster?</span>
+					<Kbd id={goKeys(ABOUT.path)} quiet />
 				</a>
 			</li>
 		</ul>
@@ -512,6 +513,7 @@
 						{:else if inside}
 							<span class="dest-note mono"><span><Roll value={inside} /> {room.doing}</span></span>
 						{/if}
+						<Kbd id={goKeys(room.path)} quiet />
 					</a>
 					{#if subroomsOf(room.id).length}
 						<ul class="inner" aria-label="Inside {room.name}">
@@ -527,6 +529,7 @@
 									>
 										<span class="dest-mark"><i class="swatch" aria-hidden="true"></i></span>
 										<span class="dest-name">{sub.name}</span>
+										<Kbd id={goKeys(sub.path)} quiet />
 									</a>
 								</li>
 							{/each}
@@ -548,6 +551,7 @@
 					>
 						<span class="dest-mark"></span>
 						<span class="dest-name">{p.name}</span>
+						<Kbd id={goKeys(p.path)} quiet />
 					</a>
 				</li>
 			{/each}
@@ -1333,9 +1337,12 @@
 		gap: 1px;
 	}
 
+	/* The mark and the name, then whatever is said about the place, and its keys. */
 	.dest {
 		display: grid;
-		grid-template-columns: 26px minmax(0, 1fr) auto;
+		grid-auto-flow: column;
+		grid-template-columns: 26px minmax(0, 1fr);
+		grid-auto-columns: auto;
 		align-items: center;
 		gap: 8px;
 		min-height: 40px;
