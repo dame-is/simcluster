@@ -264,6 +264,8 @@
 	.number {
 		max-width: 100%;
 		font-family: var(--font-mono);
+		/* Read digit by digit, spread on purpose, so the face's own word spacing (src/app.css, --mono-word). */
+		word-spacing: normal;
 		/* Smaller the longer it gets, so a long number still fits on a line or two. */
 		font-size: clamp(1.4rem, calc(28rem / (var(--length) + 2)), 4.2rem);
 		font-weight: 600;

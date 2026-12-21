@@ -317,6 +317,8 @@
 
 	.head {
 		font-family: var(--font-mono);
+		letter-spacing: var(--mono-tracking);
+		word-spacing: var(--mono-word);
 		font-size: calc(0.76rem * var(--mono-scale));
 		font-variation-settings: var(--mono-axes);
 		font-weight: 600;
@@ -377,6 +379,8 @@
 		gap: 5px;
 		align-items: center;
 		font-family: var(--font-mono);
+		letter-spacing: var(--mono-tracking);
+		word-spacing: var(--mono-word);
 		font-size: calc(0.84rem * var(--mono-scale));
 		font-variation-settings: var(--mono-axes);
 		font-weight: 600;
