@@ -49,10 +49,10 @@
 	import { display } from '#lib/ui/screen.svelte.ts';
 
 	/**
-	 * The group's community on redthat (redth.at), for its members: posts
+	 * The group's community on redth.at, for its members: posts
 	 * with a title and a link, some words or pictures, voted up or down and
 	 * talked over in comments that answer each other. The records are
-	 * redthat's own, kept in the group's redthat space, so the same posts are
+	 * redth.at's own, kept in the group's redth.at space, so the same posts are
 	 * on redth.at for members signed in there, and what is posted there shows
 	 * here.
 	 *
@@ -336,8 +336,9 @@
 		<div class="card say">
 			<h2 class="display">No community to open</h2>
 			<p>
-				{groupName} hasn’t started its community on redthat yet, or doesn’t let you read it. Once it has,
-				what members post here is shared between them, and on redth.at, and nobody else can read it.
+				{groupName} hasn’t started its community on redth.at yet, or doesn’t let you read it. Once it
+				has, what members post here is shared between them, and on redth.at, and nobody else can read
+				it.
 			</p>
 			{#if isAdmin}
 				<p class="small">
@@ -355,7 +356,7 @@
 			<h2 class="display">One more step</h2>
 			<p>
 				{space?.error ??
-					'Your sign-in does not allow the group’s redthat community yet. Sign out and in again to grant it.'}
+					'Your sign-in does not allow the group’s redth.at community yet. Sign out and in again to grant it.'}
 			</p>
 			<div class="row">
 				<button
@@ -529,7 +530,7 @@
 			<section aria-label="Posts">
 				<div class="tools">
 					<!-- On a phone the order goes to the dock, with the button that posts. -->
-					<DockTools label="redthat tools">
+					<DockTools label="redth.at tools">
 						<div class="sort switch" role="group" aria-label="Order the posts" {@attach thumb}>
 							{#each SORTS as sort (sort.id)}
 								<button

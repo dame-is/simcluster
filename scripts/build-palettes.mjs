@@ -65,7 +65,7 @@ export const ROOMS = [
  *           The feed, at the other end, takes an ink that neither the chat
  *           nor the arcade beside it wears. The polls take the chat's ink:
  *           the feed, the arcade and the icebreakers round them all wear
- *           others. Rainshare, in the top right corner beside redthat and
+ *           others. Rainshare, in the top right corner beside redth.at and
  *           over the Forge, takes the first ink too, which neither of them
  *           wears. The listening
  *           room, under the feed and beside the icebreakers, takes the second
@@ -73,7 +73,7 @@ export const ROOMS = [
  *           beside the map and over the directory, takes the ink that none
  *           of those three wears: the fourth in most palettes. Landmarks and
  *           the whiteboard wear it too, but they are across the floor.
- *           redthat, between the forum and Rainshare and over the map,
+ *           redth.at, between the forum and Rainshare and over the map,
  *           takes the fourth ink, which none of those three wears; it
  *           meets the Forge only at a corner. The Photos room, between the
  *           feed and the listening room and beside the polls, takes the

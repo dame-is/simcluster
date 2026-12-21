@@ -26,7 +26,7 @@ src/
     arcade/             the arcade, one folder per game
     directory/          the list, hosts/ for the servers they are on, and [account]/ for each account's page
     landmarks/          the front, and top-chicken/ museum/ bisk/ inside it
-    redthat/            the group's redthat community: the posts, one post and its comments, posting
+    redthat/            the group's redth.at community: the posts, one post and its comments, posting
     rainshare/          the group's Rainshare board: the asks, one ask, asking
     photos/             the group's albums: every album, one album, sharing one
     forge/              the site's code from Tangled: files, changes, issues, and filing one
@@ -73,7 +73,7 @@ src/
     feed/               the Feed: Jetstream, the timeline, posts, taking part (docs/feed.md)
     listening/          the listening room: plays, charts, links, the plyr.fm shelf and the player (docs/listening.md)
     landmarks/          reading each landmark's posts and records, and their rooms
-    redthat/            the redthat community's space, the posts and comments built from it, votes, the room's parts
+    redthat/            the redth.at community's space, the posts and comments built from it, votes, the room's parts
     rainshare/          the Rainshare board's space, the board built from it, and Rainshare's kit
     photos/             the Grain pool's space, the albums built from it, the pictures fetched from it,
                         the records an album is written as, and the album form and viewer

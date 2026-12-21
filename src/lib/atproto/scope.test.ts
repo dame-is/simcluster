@@ -333,7 +333,7 @@ describe('grantsPhotos', () => {
 	it('is no without it, or without the pictures', () => {
 		expect(grantsPhotos(SCOPE)).toBe(false);
 		expect(grantsPhotos('atproto transition:generic')).toBe(false);
-		// Signing in itself now asks for pictures (for redthat), so this is the pool without signing in's scopes.
+		// Signing in itself now asks for pictures (for redth.at), so this is the pool without signing in's scopes.
 		expect(grantsPhotos(['atproto', PHOTO_SCOPES[0]].join(' '))).toBe(false);
 	});
 

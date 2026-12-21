@@ -366,7 +366,7 @@ function whiteboard(t: Tone): string {
 }
 
 /**
- * The redthat room's posts: each with its votes down the side (up, the
+ * The redth.at room's posts: each with its votes down the side (up, the
  * score, down), its title, where its link goes, who posted it, and how many
  * comments. The first is voted up and wears the room's ink.
  */

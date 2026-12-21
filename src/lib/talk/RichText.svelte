@@ -27,7 +27,7 @@
 	 * member (`ugc`).
 	 *
 	 * Words from another app that marks its links and mentions in the record
-	 * (`facets`, as redthat's posts do) are shown as those say instead
+	 * (`facets`, as redth.at's posts do) are shown as those say instead
 	 * (./richtext.ts); without any, they are found in the words as here.
 	 */
 	let {

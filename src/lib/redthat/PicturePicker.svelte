@@ -30,7 +30,7 @@
 		send
 	}: {
 		id: string;
-		/** How many redthat takes: eight on a post, four on a comment. */
+		/** How many redth.at takes: eight on a post, four on a comment. */
 		max: number;
 		chosen?: Chosen[];
 		/** What the form has to say, between the pictures and the buttons. */

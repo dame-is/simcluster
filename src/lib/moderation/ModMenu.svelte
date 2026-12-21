@@ -31,7 +31,7 @@
 	 * day, a week, until it is unpinned, or until a time they choose. On
 	 * something pinned it offers Unpin, and Change how long.
 	 *
-	 * Something in the group's redthat community (src/lib/redthat/) gives its
+	 * Something in the group's redth.at community (src/lib/redthat/) gives its
 	 * `uri` in the space, since it isn't in the rooms; it can be reported and
 	 * hidden, not pinned. What someone wrote there themself also has Delete
 	 * (`remove`), which asks once more in the menu before it does it.
@@ -62,7 +62,7 @@
 		link?: string;
 		/** Whether it can be pinned where it is shown. */
 		pinnable?: boolean;
-		/** Its address, where it is not in the rooms: in the redthat community. */
+		/** Its address, where it is not in the rooms: in the redth.at community. */
 		uri?: string;
 		/** Delete it, where whoever is reading wrote it and may; without this, there is no Delete. */
 		remove?: () => unknown;

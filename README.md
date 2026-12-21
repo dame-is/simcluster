@@ -12,7 +12,7 @@ It is a work in progress. Much of it has been tried only against stand-in data, 
 | -------------- | ---------------------------------------------------------------------------- | ------- |
 | Chat           | A channel for every room, with replies, reactions and mentions               | Members |
 | Forum          | Threads with nested replies                                                  | Members |
-| redthat        | The group's community on [redthat](https://redth.at)                         | Members |
+| redth.at       | The group's community on [redth.at](https://redth.at)                        | Members |
 | Lab            | Projects and experiments by members, with upvotes                            | Members |
 | Arcade         | Six small games with scoreboards                                             | Members |
 | Icebreakers    | One question a day                                                           | Members |
@@ -27,7 +27,7 @@ It is a work in progress. Much of it has been tried only against stand-in data, 
 | Forge          | This site's code and issues, read from Tangled                               | Anyone  |
 | Landmarks      | Projects the cluster has made its own: Top Chicken, a museum, BiskBot        | Anyone  |
 
-redthat and Photos are under construction, and only the group's admins can go in for now.
+redth.at and Photos are under construction, and only the group's admins can go in for now.
 
 ## Running it locally
 

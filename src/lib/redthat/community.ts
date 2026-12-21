@@ -1,12 +1,12 @@
 /**
- * The group's redthat community, put together from what was read from its
+ * The group's redth.at community, put together from what was read from its
  * space (./space.svelte.ts): each post, with its votes and its comments,
  * and the topics the group files posts under. Pure, so it can be tested.
  *
- * The records are redthat's (https://redth.at), in each member's own repo
+ * The records are redth.at's (https://redth.at), in each member's own repo
  * inside the group's `at.redth.forum` space, so redth.at shows the same
  * community to members signed in there. Their shapes are the lexicons
- * redthat publishes (`at.redth.forum.post`, `.comment`, `.vote` and
+ * redth.at publishes (`at.redth.forum.post`, `.comment`, `.vote` and
  * `.topics`). Anyone in the space can write any record, so what another
  * member wrote is checked before it is used, and anything the group has
  * taken out with a label is left out, as in the rooms.
@@ -111,7 +111,7 @@ export type Community = {
 
 /* ── Addresses ── */
 
-/** A record's address in the group's redthat space. */
+/** A record's address in the group's redth.at space. */
 export const recordUri = (repo: string, collection: string, rkey: string) =>
 	`${REDTHAT.space}/${repo}/${collection}/${rkey}`;
 
@@ -143,7 +143,7 @@ export function parseUri(uri: string): { repo: string; collection: string; rkey:
 
 /**
  * The key of a vote on something: its author's DID, a colon and its own
- * key, as redthat's lexicon has it, so each person has one vote on each
+ * key, as redth.at's lexicon has it, so each person has one vote on each
  * post or comment. Null when that would not be a key a record can have.
  */
 export function voteKey(subject: { repo: string; rkey: string }): string | null {
@@ -232,7 +232,7 @@ function picturesOf(repo: string, v: unknown, max: number): Picture[] {
 		.filter((p): p is Picture => p !== null);
 }
 
-/** What a post's `embed` shares, if it is one of the three redthat knows. */
+/** What a post's `embed` shares, if it is one of the three redth.at knows. */
 function embedOf(repo: string, v: unknown): Embed | null {
 	const embed = obj(v);
 	if (!embed) return null;
@@ -506,7 +506,7 @@ export const SORTS: readonly { id: Sort; name: string }[] = [
 /**
  * How a post ranks under Hot: its score, plus one, worn down by its age in
  * hours (as Hacker News ranks). A new post with a vote or two goes above an
- * old one with more, and a day's worth of age counts for a lot. redthat's
+ * old one with more, and a day's worth of age counts for a lot. redth.at's
  * own Hot may rank differently: its code isn't public, so this is the
  * room's own.
  */
@@ -552,7 +552,7 @@ export const refTo = (item: Pick<Written, 'uri' | 'cid'>): Ref => ({
 	cid: item.cid
 });
 
-/** The limits redthat's lexicons set, in characters as a reader counts them. */
+/** The limits redth.at's lexicons set, in characters as a reader counts them. */
 export const LIMITS = {
 	title: 300,
 	post: 40_000,
@@ -661,11 +661,11 @@ export function voteRecord(subject: Ref, direction: Direction, now = Date.now())
 /**
  * Whether a new post has something under its title: words, a link, or both.
  * The site asks for one of them, since a title alone looks bare in the list.
- * The rule is the site's own: redthat takes a title by itself, so one posted
+ * The rule is the site's own: redth.at takes a title by itself, so one posted
  * on redth.at may have neither.
  */
 export const hasSubstance = (input: { text: string; link: string | null }) =>
 	!!input.text.trim() || !!input.link;
 
-/** Whether a title, or words, are within what redthat takes. */
+/** Whether a title, or words, are within what redth.at takes. */
 export const fits = (text: string, limit: number) => graphemes(text.trim()) <= limit;

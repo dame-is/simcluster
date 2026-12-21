@@ -1,12 +1,12 @@
 /**
- * The group's redthat community, read and written as the signed-in member,
+ * The group's redth.at community, read and written as the signed-in member,
  * the way the Rainshare board is (src/lib/rainshare/space.svelte.ts): the
  * group's host keeps the list of who has written and decides who may read;
  * each member's records are in their own repo, kept by their own server.
  * This asks the host now and then which repos changed and pulls those. It
- * is loaded only when a member opens the redthat room.
+ * is loaded only when a member opens the redth.at room.
  *
- * The records are redthat's (./community.ts), so what is posted here shows
+ * The records are redth.at's (./community.ts), so what is posted here shows
  * on redth.at too, and the other way round.
  */
 
@@ -36,7 +36,7 @@ import {
 
 /**
  * `opening`: the first read. `live`: reading and writing. `missing`: the
- * group has no redthat community, or does not let this member read it.
+ * group has no redth.at community, or does not let this member read it.
  * `denied`: this sign-in may not use it (signing in again grants it).
  * `error`: the last read failed; it is tried again.
  */
@@ -46,7 +46,7 @@ const EVERY_MS = 20_000;
 const BACKOFF_MS = 90_000;
 const LANES = 4;
 
-/** redthat's space type. Its collections are left out: the records are checked when read (./community.ts). */
+/** redth.at's space type. Its collections are left out: the records are checked when read (./community.ts). */
 const SCHEMA = l.space('literal:self', REDTHAT.type, []);
 type Space = SpaceClient<typeof SCHEMA>;
 type Head = NonNullable<Parameters<SpaceClient['pullRepo']>[0]['head']>;
@@ -196,8 +196,8 @@ export class RedthatSpace {
 				this.status = 'denied';
 				this.error =
 					error === 'AppNotAuthorized'
-						? 'The group’s redthat community does not let this site in.'
-						: 'Your sign-in does not allow the group’s redthat community yet. Sign out and in again to grant it.';
+						? 'The group’s redth.at community does not let this site in.'
+						: 'Your sign-in does not allow the group’s redth.at community yet. Sign out and in again to grant it.';
 				this.close();
 				return;
 			}
@@ -285,14 +285,14 @@ export class RedthatSpace {
 		if (status === 429)
 			return 'Your server says you have written a lot just now. Wait a little and try again.';
 		if (missingScope(error) || status === 401)
-			return 'Your sign-in does not allow writing in the group’s redthat community yet. Sign out and in again to grant it.';
+			return 'Your sign-in does not allow writing in the group’s redth.at community yet. Sign out and in again to grant it.';
 		if (notAllowed(error) || status === 403)
-			return 'The group does not let you write in its redthat community.';
+			return 'The group does not let you write in its redth.at community.';
 		return 'That did not save. Try again in a moment.';
 	}
 
 	/**
-	 * Write a record of redthat's into this member's repo in the space: a new
+	 * Write a record of redth.at's into this member's repo in the space: a new
 	 * one under a new key, or one under the key given (a vote, which has one
 	 * of its own). What comes back once their server has it is its id,
 	 * address and CID; null, with the reason in `error`, if it refused.

@@ -74,6 +74,7 @@ Some things have one name on the site and another in the code.
 | Home, the floor   | The canvas of rooms. The page is Home; the code says floor (`src/lib/floor/`, `FLOOR`).           |
 | room              | One of the sixteen on Home, listed in `ROOMS` in `src/lib/rooms.ts`. `OPEN_ROOMS` are for anyone. |
 | subroom           | A room inside Landmarks (`Subroom` in `rooms.ts`).                                                |
+| redth.at          | The room for the group's community on redth.at. Its id, its address and the code say `redthat`.   |
 | the mark          | The site's logo, which moves (`src/lib/ui/Logo.svelte`, `mark.ts`).                               |
 | paper, ink        | A palette's background and its four colours.                                                      |
 | bones             | What stands in for words and pictures while they arrive.                                          |

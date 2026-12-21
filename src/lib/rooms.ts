@@ -10,7 +10,7 @@
  *
  * There is one floor, for every window. The rooms are set round the mark
  * like the sails of a windmill, with the feed, the Photos room and the
- * listening room down one side, and two columns down the other: redthat,
+ * listening room down one side, and two columns down the other: redth.at,
  * the Map and the Lab beside the mark, and Rainshare, the Forge and the
  * Directory at the edge. A window wide enough shows the whole of it. A phone shows the
  * part round the mark, at a size that can be read and pressed, and the rest
@@ -61,7 +61,7 @@ export type Room = {
 	 * Whether what people do here is kept in the group’s rooms space (the
 	 * Feed, Map, Directory and Landmarks read public data instead). Rainshare
 	 * keeps its asks in a space of its own, the group’s Rainshare board
-	 * (src/lib/rainshare/), redthat its posts in the group’s redthat
+	 * (src/lib/rainshare/), redth.at its posts in the group’s redth.at
 	 * community (src/lib/redthat/), and the Photos room its albums in the
 	 * group's Grain pool (src/lib/photos/), so they say false here and report
 	 * on those spaces themselves; they are still for members only, because
@@ -122,10 +122,10 @@ export const ROOMS: Room[] = [
 	},
 	{
 		id: 'redthat',
-		name: 'redthat',
+		name: 'redth.at',
 		path: '/redthat',
 		blurb:
-			'The group’s community on redthat: posts and links, voted up or down and talked over. The same posts are on redth.at.',
+			'The group’s community on redth.at: posts and links, voted up or down and talked over. The same posts are on the site itself.',
 		doing: 'posting',
 		color: 'var(--room-redthat)',
 		on: 'var(--on-room-redthat)',
@@ -344,7 +344,7 @@ export function subroomForPath(pathname: string): Subroom | null {
  * group's rooms space, so there is nothing in them to keep from visitors.
  * Every other room is for members, and the group's host enforces that by
  * letting nobody else read the space their writing is kept in (for
- * Rainshare, the group's Rainshare board; for redthat, its community; for
+ * Rainshare, the group's Rainshare board; for redth.at, its community; for
  * Photos, its Grain pool).
  * Listing a room that keeps writing here does nothing.
  */

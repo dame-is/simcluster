@@ -16,7 +16,7 @@
 	 * and description of the page it goes to, when they can be had (from
 	 * Cardyb, as a Bluesky post does), and its title fills the post's if that
 	 * is still empty. A post with pictures shares those and leaves the link
-	 * to its words: a redthat post shares one thing.
+	 * to its words: a redth.at post shares one thing.
 	 */
 	let {
 		space,
@@ -49,7 +49,7 @@
 		untrack(() => (chosenTopic = picked && topics.includes(picked) ? picked : ''));
 	});
 
-	/** The link typed, if it is a web address; a path on this site isn't one redthat could follow. */
+	/** The link typed, if it is a web address; a path on this site isn't one redth.at could follow. */
 	const web = $derived.by(() => {
 		const url = safeUrl(link);
 		return url && !url.startsWith('/') ? url : null;

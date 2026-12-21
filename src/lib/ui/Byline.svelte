@@ -10,8 +10,8 @@
 	 * their card (src/lib/directory/Peek.svelte), except where the byline is
 	 * inside a link to what they wrote (`peek` false): there a press on the
 	 * name goes where the link goes. With `handle`, as in the chat and the
-	 * list of redthat posts, they are named by their handle rather than the
-	 * name they go by. With `both`, as in an open redthat post, the handle
+	 * list of redth.at posts, they are named by their handle rather than the
+	 * name they go by. With `both`, as in an open redth.at post, the handle
 	 * comes after the name, unless it is all there is to call them.
 	 */
 	let {

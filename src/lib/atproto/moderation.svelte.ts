@@ -73,7 +73,7 @@ type After =
 /**
  * Where a label goes: the space it is written in, and what holds that
  * space's records here, which shows the label at once. The rooms, or the
- * group's redthat community (src/lib/redthat/), by the URI of what it labels.
+ * group's redth.at community (src/lib/redthat/), by the URI of what it labels.
  */
 type Holder = {
 	space: string;
@@ -86,7 +86,7 @@ type Holder = {
 	};
 };
 
-/** Whether a URI is of something in the group's redthat community rather than the rooms. */
+/** Whether a URI is of something in the group's redth.at community rather than the rooms. */
 const inRedthat = (uri: string) => uri.startsWith(`${REDTHAT.space}/`);
 
 function holderFor(uri: string): Holder | null {
@@ -353,7 +353,7 @@ class Moderation {
 	finishAsGroup() {
 		if (!this.asGroup) return;
 		const after = readAfter();
-		// Something in the redthat community waits for the community to be open, in its room.
+		// Something in the redth.at community waits for the community to be open, in its room.
 		if (after?.act === 'hide' && inRedthat(after.uri)) {
 			const space = redthat.space;
 			if (space?.status !== 'live') return;

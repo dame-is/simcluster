@@ -96,12 +96,12 @@ export const RAINSHARE = {
 } as const;
 
 /**
- * The group's community on redthat (https://redth.at), a forum where members
+ * The group's community on redth.at (https://redth.at), a forum where members
  * share posts and links, vote them up or down, and talk them over in
- * comments. It is a space of redthat's own type, one per group, keyed
+ * comments. It is a space of redth.at's own type, one per group, keyed
  * `self`, that members read and write. Each member's posts, comments and
  * votes are in their own repo in it; the group's repo holds the topics posts
- * are filed under, and its moderation labels. The records are redthat's, so
+ * are filed under, and its moderation labels. The records are redth.at's, so
  * the same community shows on redth.at for members signed in there
  * (src/lib/redthat/). Its lexicons are published in redth.at's own repo
  * (`com.atproto.lexicon.schema`), found by the `_lexicon` DNS record.
@@ -228,7 +228,7 @@ export const MEMBERSHIP = 'org.atgrp.membership';
  * - The Atmosphere Groups moderation set: labels in the group's meta and
  *   members spaces, putting a member out (deleting their membership), and
  *   the queue of reports.
- * - Labels in the rooms space and in the group's redthat community, by
+ * - Labels in the rooms space and in the group's redth.at community, by
  *   name, so that a role with no more than that need not hold labels
  *   everywhere. The moderation set alone covers only the meta and members
  *   spaces.
@@ -272,11 +272,11 @@ export const BSKY_METHODS = {
  * - The Rainshare room: read this group's Rainshare board, and write their
  *   own asks, the notes that they are on one, the work they turn in, and
  *   comments, as Rainshare's records (RAINSHARE).
- * - The redthat room: read this group's redthat community, and write their
- *   own posts, comments and votes in it, as redthat's records (REDTHAT).
- *   The same three collections redthat's own sign-in asks for
+ * - The redth.at room: read this group's redth.at community, and write their
+ *   own posts, comments and votes in it, as redth.at's records (REDTHAT).
+ *   The same three collections redth.at's own sign-in asks for
  *   (`at.redth.authParticipate`), for this group only.
- * - `blob:image/*`: upload pictures, for the pictures in a redthat post or
+ * - `blob:image/*`: upload pictures, for the pictures in a redth.at post or
  *   comment. A picture is uploaded to their own server, as for any post,
  *   and the record in the space points at it; only members of the space
  *   can fetch it from there (`com.atproto.space.getBlob`).
@@ -504,7 +504,7 @@ export const FILE_SCOPES: string[] = [
  *   in it, of Grain's six collections, listed by name as the rooms' are, so
  *   their server need not look Grain's lexicons up to know what it grants.
  * - `blob:image/*`: upload pictures, for the photos in an album. Signing in
- *   asks for the same now, for redthat's pictures (SCOPES), and so does
+ *   asks for the same now, for redth.at's pictures (SCOPES), and so does
  *   posting (POST_SCOPES); it is asked for here too for a sign-in from
  *   before that.
  */

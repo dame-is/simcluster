@@ -38,7 +38,7 @@ export function knownHandle(did: string): string | null {
 }
 
 /**
- * What the chat and the redthat room call an account: its handle, so a line
+ * What the chat and the redth.at room call an account: its handle, so a line
  * says who wrote it the way a mention of them is written. Until its handle
  * is known, the name `nameOf` gives.
  */
