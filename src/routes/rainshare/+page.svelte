@@ -114,7 +114,8 @@
 	const asked = (id: string) => goto(linkTo(id));
 
 	// A suggestion for the site from this member ticks off the tour's last thing
-	// to try (src/lib/tour/): without a word if it was on the board when it opened.
+	// to try (src/lib/tour/), as an issue filed from the Forge does: without a
+	// word if it was on the board when it opened.
 	let boardRead = false;
 	$effect(() => {
 		const did = viewer;
