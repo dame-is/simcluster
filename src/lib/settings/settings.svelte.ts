@@ -25,6 +25,11 @@
  * would bring back one cleared elsewhere. The rooms copy it into the
  * presence record, so it shows only where the person does.
  *
+ * Which rooms the person follows, counts only or has muted, and whether
+ * Home draws its pulls (src/lib/news/follow.ts), is a choice like the
+ * theme, but kept for each account in the browser, since only a member has
+ * anything new to be told about.
+ *
  * Three things kept here are not choices but how far the person has got:
  * how far they have read their notifications, when they last looked in each
  * room (src/lib/news), and how far round the tour they are (src/lib/tour).
@@ -39,6 +44,7 @@ import { spaceFailure } from '#lib/atproto/xrpc.ts';
 import { client } from '#lib/clients/client.svelte.ts';
 import { clock } from '#lib/data/clock.svelte.ts';
 import { liveAt, statusOf, statusRecord, type Status } from '#lib/data/status.ts';
+import { following } from '#lib/news/follow.svelte.ts';
 import { looked } from '#lib/news/looked.svelte.ts';
 import { ahead } from '#lib/news/news.ts';
 import { seen } from '#lib/notifications/seen.svelte.ts';
@@ -134,6 +140,8 @@ class Settings {
 		looked.keepWith((roomsLooked) => this.set({ roomsLooked }));
 		// And so is how far round the tour they are.
 		tour.keepWith((record) => this.set({ tour: record }));
+		// Which rooms they follow is a choice, made on the page for the rooms (src/routes/settings/rooms).
+		following.keepWith((roomNews) => this.set({ roomNews }));
 		if (typeof window === 'undefined') return;
 		window.addEventListener('focus', this.#wake);
 		document.addEventListener('visibilitychange', this.#wake);
@@ -201,6 +209,7 @@ class Settings {
 		this.status = null;
 		looked.use(session?.did ?? null);
 		tour.use(session?.did ?? null);
+		following.use(session?.did ?? null);
 		if (!session) {
 			this.presence = 'shown';
 			this.presenceUntil = null;
@@ -314,6 +323,7 @@ class Settings {
 		if (!theirs.theme && theme.choice !== 'system') out.theme = theme.choice;
 		if (!theirs.palette && theme.picked) out.palette = theme.picked;
 		if (!theirs.blueskyClient && client.picked) out.blueskyClient = client.picked;
+		if (!theirs.roomNews && following.whose && following.chosen) out.roomNews = following.chosen;
 		// Read further in this browser than the account says: the account catches up.
 		const theirSeen = theirs.notificationsSeen ? Date.parse(theirs.notificationsSeen) : 0;
 		if (seen.at > theirSeen) out.notificationsSeen = new Date(seen.at).toISOString();
@@ -336,6 +346,7 @@ class Settings {
 		if (prefs.status !== undefined) this.status = prefs.status ? statusOf(prefs.status) : null;
 		if (prefs.roomsLooked) looked.take(prefs.roomsLooked);
 		if (prefs.tour) tour.take(prefs.tour);
+		if (prefs.roomNews) following.take(prefs.roomNews);
 		if (prefs.presence || prefs.presenceUntil !== undefined) {
 			if (prefs.presence) this.presence = prefs.presence;
 			if (prefs.presenceUntil !== undefined) {

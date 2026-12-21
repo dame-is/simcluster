@@ -12,6 +12,7 @@
 import { PREFERENCES } from '#lib/atproto/config.ts';
 import { isChoice } from '#lib/clients/clients.ts';
 import { statusOf, statusRecord, type StatusRecord } from '#lib/data/status.ts';
+import { roomNewsOf, type RoomNews } from '#lib/news/follow.ts';
 import { laterLooks, looksOf, type Looks } from '#lib/news/news.ts';
 import { PALETTES, THEMES, type PaletteId, type ThemeChoice } from '#lib/theme.svelte.ts';
 import { joinTours, tourOf, type TourRecord } from '#lib/tour/steps.ts';
@@ -54,6 +55,12 @@ export type Prefs = {
 	 */
 	roomsLooked?: Looks;
 	/**
+	 * Which rooms the person follows, counts only or has muted, and whether
+	 * Home draws its pulls towards rooms with something new in them
+	 * (src/lib/news/follow.ts). A choice like the theme: the last made wins.
+	 */
+	roomNews?: RoomNews;
+	/**
 	 * How far the person has got with the tour (src/lib/tour): the rooms
 	 * gone into, the things done, and when it was put away or brought back.
 	 * It only moves forward: two are put together, and nothing either had
@@ -71,6 +78,7 @@ export const PREF_KEYS = [
 	'blueskyClient',
 	'notificationsSeen',
 	'roomsLooked',
+	'roomNews',
 	'tour'
 ] as const;
 export type PrefKey = (typeof PREF_KEYS)[number];
@@ -108,6 +116,8 @@ export function prefsOf(value: unknown): Prefs {
 	if (isDate(v.notificationsSeen)) out.notificationsSeen = v.notificationsSeen;
 	const looks = looksOf(v.roomsLooked);
 	if (looks) out.roomsLooked = looks;
+	const roomNews = roomNewsOf(v.roomNews);
+	if (roomNews) out.roomNews = roomNews;
 	const tour = tourOf(v.tour);
 	if (tour) out.tour = tour;
 	return out;

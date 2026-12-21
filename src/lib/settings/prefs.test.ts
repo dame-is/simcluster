@@ -312,3 +312,27 @@ describe('how far round the tour', () => {
 		expect(recordOf({ tour }, { theme: 'dark' }, NOW).tour).toEqual(tour);
 	});
 });
+
+describe('which rooms are followed', () => {
+	const muted = { rooms: [{ room: 'arcade', mode: 'mute' as const }] };
+
+	it('is read when it is choices for the rooms, and not otherwise', () => {
+		expect(prefsOf({ roomNews: muted })).toEqual({ roomNews: muted });
+		expect(prefsOf({ roomNews: { pulls: false, rooms: [] } })).toEqual({
+			roomNews: { pulls: false, rooms: [] }
+		});
+		expect(prefsOf({ roomNews: 'mute' })).toEqual({});
+	});
+
+	it('is a choice, so what is laid over wins whole', () => {
+		const off = { pulls: false as const, rooms: [] };
+		expect(merge({ roomNews: muted }, { roomNews: off }).roomNews).toEqual(off);
+		expect(merge({ roomNews: muted }, { theme: 'dark' }).roomNews).toEqual(muted);
+	});
+
+	it('is written whole, and left as it is by a change to something else', () => {
+		const record = recordOf({ roomNews: muted }, { roomNews: { rooms: [] } }, NOW);
+		expect(record.roomNews).toEqual({ rooms: [] });
+		expect(recordOf({ roomNews: muted }, { theme: 'dark' }, NOW).roomNews).toEqual(muted);
+	});
+});

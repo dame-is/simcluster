@@ -439,4 +439,81 @@ describe('settings', () => {
 			expect(fake.state.writes).toEqual([]);
 		});
 	});
+
+	describe('which rooms are followed', () => {
+		const KEY = 'simcluster:room-news:did:plc:me';
+		const muted = { rooms: [{ room: 'arcade', mode: 'mute' }] };
+
+		async function loadFollowing() {
+			const loaded = await load();
+			const { following } = await import('#lib/news/follow.svelte.ts');
+			return { ...loaded, following };
+		}
+
+		it('takes up the account’s choices on signing in, and keeps them in this browser', async () => {
+			fake.state.record = { roomNews: { pulls: false, rooms: muted.rooms } };
+			const { settings, following } = await loadFollowing();
+			await settings.connect(session());
+			expect(following.pulls).toBe(false);
+			expect(following.modeOf('arcade')).toBe('mute');
+			expect(following.modeOf('chat')).toBe('follow');
+			expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual({ pulls: false, rooms: muted.rooms });
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(fake.state.writes).toEqual([]);
+		});
+
+		it('sends a change to the account, and starting again as a choice of its own', async () => {
+			const { settings, following } = await loadFollowing();
+			await settings.connect(session());
+			following.setMode('arcade', 'mute');
+			following.setMode('lab', 'count');
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(fake.state.writes).toEqual([
+				{
+					roomNews: {
+						rooms: [
+							{ room: 'arcade', mode: 'mute' },
+							{ room: 'lab', mode: 'count' }
+						]
+					}
+				}
+			]);
+			following.reset();
+			await vi.advanceTimersByTimeAsync(1000);
+			// Written, not taken away: so a browser that still has the old choices doesn't put them back.
+			expect(fake.state.writes[1]).toEqual({ roomNews: { rooms: [] } });
+			expect(following.changed).toBe(false);
+		});
+
+		it('adds choices made in this browser to an account that has none', async () => {
+			localStorage.setItem(KEY, JSON.stringify(muted));
+			fake.state.record = { theme: 'dark' };
+			const { settings, following } = await loadFollowing();
+			await settings.connect(session());
+			expect(following.modeOf('arcade')).toBe('mute');
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(fake.state.writes).toEqual([{ roomNews: muted }]);
+		});
+
+		it('lets the account’s choices win over this browser’s', async () => {
+			localStorage.setItem(KEY, JSON.stringify(muted));
+			fake.state.record = { roomNews: { rooms: [] } };
+			const { settings, following } = await loadFollowing();
+			// Known from this browser before the account has been read.
+			const connecting = settings.connect(session());
+			expect(following.modeOf('arcade')).toBe('mute');
+			await connecting;
+			expect(following.modeOf('arcade')).toBe('follow');
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(fake.state.writes).toEqual([]);
+		});
+
+		it('chooses nothing for someone signed out', async () => {
+			const { following } = await loadFollowing();
+			following.setMode('arcade', 'mute');
+			expect(following.modeOf('arcade')).toBe('follow');
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(fake.state.writes).toEqual([]);
+		});
+	});
 });

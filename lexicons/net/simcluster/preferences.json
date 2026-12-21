@@ -61,6 +61,11 @@
 						"ref": "#roomsLooked",
 						"description": "When this person last looked in each room, so that every device they use agrees on what is new in it. It only moves forward."
 					},
+					"roomNews": {
+						"type": "ref",
+						"ref": "#roomNews",
+						"description": "Which rooms this person follows, counts only or has muted, and whether the site's Home points the way to rooms with something new in them. Missing: every room is followed, and the pulls are on."
+					},
 					"tour": {
 						"type": "ref",
 						"ref": "#tour",
@@ -90,6 +95,53 @@
 						"type": "ref",
 						"ref": "#roomLook"
 					}
+				}
+			}
+		},
+		"roomNews": {
+			"type": "object",
+			"description": "How the site's rooms tell a person they have something new in them. Only what differs from the default is written.",
+			"required": ["rooms"],
+			"properties": {
+				"pulls": {
+					"type": "boolean",
+					"description": "False: Home draws no chip at the window's edge pointing the way to a room with something new in it whose tile is off the screen. Missing: it does, for every followed room."
+				},
+				"rooms": {
+					"type": "array",
+					"maxLength": 64,
+					"description": "The rooms this person does not follow, one entry each. A room left out is followed.",
+					"items": {
+						"type": "ref",
+						"ref": "#roomNewsMode"
+					}
+				}
+			}
+		},
+		"roomNewsMode": {
+			"type": "object",
+			"required": ["room", "mode"],
+			"properties": {
+				"room": {
+					"type": "string",
+					"maxLength": 64,
+					"knownValues": [
+						"chat",
+						"forum",
+						"polls",
+						"lab",
+						"arcade",
+						"icebreakers",
+						"whiteboard",
+						"rainshare"
+					],
+					"description": "The room's id on the site."
+				},
+				"mode": {
+					"type": "string",
+					"maxLength": 32,
+					"knownValues": ["follow", "count", "mute"],
+					"description": "follow: the room says how many new things it holds, and Home points the way to it while it is off the screen. count: it says how many, and Home does not point the way. mute: it says nothing is new in it."
 				}
 			}
 		},

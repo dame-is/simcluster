@@ -56,6 +56,7 @@ export const PAGES = [
 
 /** Pages inside the pages that are not rooms: each is a level down from the one it is in. */
 export const INNER = [
+	{ path: '/settings/rooms', name: 'Rooms', in: '/settings' },
 	{ path: '/settings/shortcuts', name: 'Keyboard shortcuts', in: '/settings' }
 ] as const;
 

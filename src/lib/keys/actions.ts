@@ -31,6 +31,7 @@ export type Path =
 	| typeof ABOUT.path
 	| (typeof PAGES)[number]['path']
 	| (typeof UNLISTED)[number]['path']
+	| '/settings/rooms'
 	| '/settings/shortcuts';
 
 export const GROUPS: readonly { id: Group; name: string; about: string }[] = [
@@ -157,6 +158,7 @@ const GO: Action[] = [
 	]),
 	...PAGES.map((p) => go(p.path.slice(1), p.name, p.path)),
 	go('group', UNLISTED[0].name, UNLISTED[0].path),
+	go('rooms-page', 'Rooms settings', '/settings/rooms'),
 	go('shortcuts-page', 'Keyboard shortcuts settings', '/settings/shortcuts')
 ];
 
