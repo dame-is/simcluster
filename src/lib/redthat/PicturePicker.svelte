@@ -8,6 +8,7 @@
 <script lang="ts">
 	import { onDestroy, tick, type Snippet } from 'svelte';
 	import { MAX_ALT, prepareImage } from '#lib/bluesky/images.ts';
+	import WarningPicker from '#lib/labels/WarningPicker.svelte';
 	import type { PictureInput } from './community.ts';
 	import type { RedthatSpace } from './space.svelte.ts';
 
@@ -18,7 +19,8 @@
 	 * the device, made small enough to post (#lib/bluesky/images.ts), and
 	 * shown as squares, as they are when writing a Bluesky post
 	 * (#lib/bluesky/Pictures.svelte): ALT opens a line to say what one shows
-	 * for anyone who can't see it, and the cross takes it out. They are
+	 * for anyone who can't see it, and the cross takes it out. A content
+	 * warning can go on them too, as on a Bluesky post. They are
 	 * uploaded to the member's own server only when the post is sent
 	 * (`upload`).
 	 */
@@ -26,6 +28,7 @@
 		id,
 		max,
 		chosen = $bindable([]),
+		warnings = $bindable([]),
 		children,
 		send
 	}: {
@@ -33,6 +36,8 @@
 		/** How many redth.at takes: eight on a post, four on a comment. */
 		max: number;
 		chosen?: Chosen[];
+		/** The content warnings chosen for them (src/lib/labels). */
+		warnings?: string[];
 		/** What the form has to say, between the pictures and the buttons. */
 		children?: Snippet;
 		/** The button that sends the form. */
@@ -111,6 +116,7 @@
 	export function clear() {
 		for (const picture of chosen) URL.revokeObjectURL(picture.preview);
 		chosen = [];
+		warnings = [];
 		describing = null;
 		problem = null;
 	}
@@ -178,6 +184,17 @@
 			</div>
 		{:else if undescribed && !reading}
 			<p class="small muted">Press ALT to say what a picture shows, for anyone who can’t see it.</p>
+		{/if}
+		{#if chosen.length}
+			<WarningPicker
+				bind:labels={warnings}
+				what={chosen.length > 1 ? 'these pictures' : 'this picture'}
+			>
+				<p class="small muted">
+					It covers them on this site. redth.at has no content warnings yet, so expect them to show
+					uncovered there.
+				</p>
+			</WarningPicker>
 		{/if}
 	{/if}
 	{#if problem}<p class="small bad" role="alert">{problem}</p>{/if}

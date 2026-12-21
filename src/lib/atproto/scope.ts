@@ -20,6 +20,7 @@ import {
 	GRAIN,
 	GRAPH,
 	GROUP,
+	LABEL_PREFS_METHOD,
 	MUTE_METHODS,
 	NOTIFY_METHOD,
 	OPTOUT,
@@ -127,6 +128,10 @@ export const grantsPushing = (granted: string | null | undefined) =>
 /** Whether a sign-in may read whom the person mutes, and which lists (src/lib/blocks). */
 export const grantsReadingMutes = (granted: string | null | undefined) =>
 	Object.values(MUTE_METHODS).every((nsid) => grantsRpc(granted, nsid, APPVIEW_AUDIENCE));
+
+/** Whether a sign-in may read the person's choices about content warnings on Bluesky (src/lib/labels). */
+export const grantsReadingLabelPrefs = (granted: string | null | undefined) =>
+	grantsRpc(granted, LABEL_PREFS_METHOD, APPVIEW_AUDIENCE);
 
 /** Whether a sign-in may opt the person out of Crossings and back in: make the record, and delete it. */
 export const grantsOptingOut = (granted: string | null | undefined) =>

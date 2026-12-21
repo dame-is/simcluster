@@ -11,6 +11,7 @@
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { moderation } from '#lib/atproto/moderation.svelte.ts';
 	import { hidden } from '#lib/blocks/hidden.svelte.ts';
+	import { labelChoices } from '#lib/labels/choices.svelte.ts';
 	import { declaration } from '#lib/clients/declaration.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import LinkPicker from '#lib/clients/LinkPicker.svelte';
@@ -164,6 +165,14 @@
 		const writers = others.length ? [...new Set([...rooms, ...others])] : rooms;
 		const mutes = settings.mutes === 'hide' && account.readingMutes !== 'no';
 		untrack(() => hidden.keep(session, writers, mutes));
+	});
+
+	// What the person has chosen on Bluesky about adult content and other pictures under a
+	// warning, once they let the site see it, so the same holds here (src/lib/labels).
+	$effect(() => {
+		const session = account.session;
+		const allowed = account.readingLabelPrefs !== 'no';
+		untrack(() => labelChoices.keep(session, allowed));
 	});
 
 	// The Rainshare board, the redth.at community and the photos, each opened in its room, are

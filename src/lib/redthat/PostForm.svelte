@@ -39,6 +39,7 @@
 	let text = $state('');
 	let chosenTopic = $state('');
 	let pictures = $state<Chosen[]>([]);
+	let warnings = $state<string[]>([]);
 	let picker = $state<ReturnType<typeof PicturePicker>>();
 	let busy = $state(false);
 	let problem = $state<string | null>(null);
@@ -126,7 +127,8 @@
 						}
 					: null,
 				topic: chosenTopic || null,
-				pictures: uploaded
+				pictures: uploaded,
+				warnings
 			});
 			const written = await space.write(record);
 			if (!written) {
@@ -157,7 +159,7 @@
 			aria-invalid={!titleFits}
 			bind:value={title}
 		/>
-		{#if !titleFits}<span class="small bad">That’s longer than redthat takes.</span>{/if}
+		{#if !titleFits}<span class="small bad">That’s longer than redth.at takes.</span>{/if}
 	</div>
 
 	<div class="either" role="group" aria-labelledby="{uid}-either">
@@ -189,7 +191,7 @@
 		<div class="field-row">
 			<label class="label" for="{uid}-text">Words</label>
 			<MentionField id="{uid}-text" rows={5} maxlength={LIMITS.post} bind:value={text} />
-			{#if !textFits}<span class="small bad">That’s longer than redthat takes.</span>{/if}
+			{#if !textFits}<span class="small bad">That’s longer than redth.at takes.</span>{/if}
 		</div>
 	</div>
 
@@ -210,6 +212,7 @@
 		max={LIMITS.postPictures}
 		bind:this={picker}
 		bind:chosen={pictures}
+		bind:warnings
 	>
 		{#if pictures.length && bare}
 			<p class="small muted">Pictures need a link or some words with them.</p>

@@ -369,6 +369,19 @@ export const MUTE_METHODS = {
  */
 export const MUTE_SCOPES: string[] = Object.values(MUTE_METHODS).map(appview);
 
+/** Where someone's Bluesky settings are read, for their choices about content warnings (src/lib/labels). */
+export const LABEL_PREFS_METHOD = 'app.bsky.actor.getPreferences';
+
+/**
+ * Doing the same here with adult content and other pictures under a warning
+ * as the person has chosen on Bluesky (src/lib/labels). Those choices are
+ * private, so this too is never part of signing in: the Settings page asks
+ * for it. It is one read, of all their Bluesky settings at once, since
+ * Bluesky has no way to ask for less; the site keeps the choices about
+ * warnings and drops the rest. It can't change a setting.
+ */
+export const LABEL_PREFS_SCOPES: string[] = [appview(LABEL_PREFS_METHOD)];
+
 /**
  * Posting to Bluesky, which signing in asks for only when the person leaves
  * it ticked on the sign-in screen. Otherwise, the first time they post or
@@ -535,6 +548,7 @@ export const ALL_SCOPE = [
 		...FILE_SCOPES,
 		...MODERATE_SCOPES.filter((scope) => scope !== 'atproto'),
 		...MUTE_SCOPES,
+		...LABEL_PREFS_SCOPES,
 		...PHOTO_SCOPES
 	])
 ].join(' ');

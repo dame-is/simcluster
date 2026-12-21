@@ -19,7 +19,7 @@
 
 import { GRAIN, GROUP } from '#lib/atproto/config.ts';
 import { labelsOf, REMOVES } from '#lib/atproto/labels.ts';
-import { SELF_LABELS } from '#lib/bluesky/embed.ts';
+import { warningsOf } from '#lib/labels/labels.ts';
 
 /** A record as the space hands it back, its CID as text. */
 export type Raw = { repo: string; collection: string; rkey: string; value: unknown; cid: string };
@@ -215,17 +215,6 @@ export function exifOf(v: Record<string, unknown>): Exif | null {
 	const taken = Number.isFinite(takenAt) ? takenAt : null;
 	if (!camera && !lens && !settings.length && taken === null) return null;
 	return { camera, lens, settings, taken };
-}
-
-/** The self-labels on a gallery, as content warnings. */
-function warningsOf(v: unknown): string[] {
-	const labels = obj(v);
-	if (labels?.$type !== 'com.atproto.label.defs#selfLabels' || !Array.isArray(labels.values))
-		return [];
-	return labels.values.flatMap((one) => {
-		const val = obj(one)?.val;
-		return typeof val === 'string' && val.length <= 128 ? [val] : [];
-	});
 }
 
 /* ── The albums ── */
@@ -450,7 +439,3 @@ export function ownedBy(album: Album, recs: Iterable<Raw>): { collection: string
 		({ collection, rkey }) => ({ collection, rkey })
 	);
 }
-
-/** What a content warning says: Bluesky's name for one the room knows, else the label itself. */
-export const warningName = (val: string) =>
-	SELF_LABELS.find((label) => label.val === val)?.name ?? val.replace(/^!/, '');

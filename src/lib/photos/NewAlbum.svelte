@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { SELF_LABELS } from '#lib/bluesky/embed.ts';
+	import WarningPicker from '#lib/labels/WarningPicker.svelte';
 	import BusyButton from '#lib/ui/BusyButton.svelte';
 	import { bytes } from './album.ts';
 	import { albumProblem, ALT_CHARS, DESCRIPTION_BYTES, MAX_PHOTOS, TITLE_BYTES } from './draft.ts';
@@ -23,7 +23,6 @@
 	let title = $state('');
 	let description = $state('');
 	let warnings = $state<string[]>([]);
-	let warning = $state(false);
 	let describing = $state<number | null>(null);
 	let busy = $state(false);
 	/** Whether the last album went in, for the button's "Shared". */
@@ -40,13 +39,6 @@
 	const problem = $derived(albumProblem({ title, description, photos: picked.length }));
 	const titleLeft = $derived(TITLE_BYTES - bytes(title.trim()));
 	const descriptionLeft = $derived(DESCRIPTION_BYTES - bytes(description.trim()));
-
-	const ADULT = SELF_LABELS.filter((l) => l.val !== 'graphic-media');
-	const adult = $derived(warnings.find((w) => ADULT.some((a) => a.val === w)) ?? '');
-	const graphic = $derived(warnings.includes('graphic-media'));
-	const warningWords = $derived(
-		warnings.map((val) => SELF_LABELS.find((l) => l.val === val)?.name ?? val).join(', ')
-	);
 
 	function pick(files: FileList | null) {
 		error = null;
@@ -82,20 +74,11 @@
 		area?.focus();
 	}
 
-	function setAdult(val: string) {
-		warnings = [...(val ? [val] : []), ...(graphic ? ['graphic-media'] : [])];
-	}
-
-	function setGraphic(on: boolean) {
-		warnings = [...(adult ? [adult] : []), ...(on ? ['graphic-media'] : [])];
-	}
-
 	function reset() {
 		for (const one of picked) URL.revokeObjectURL(one.url);
 		picked = [];
 		title = description = '';
 		warnings = [];
-		warning = false;
 		describing = null;
 	}
 
@@ -260,43 +243,7 @@
 		{/if}
 	</div>
 
-	<div class="warn">
-		<button
-			class="link-btn small"
-			type="button"
-			aria-expanded={warning}
-			aria-controls="{uid}-warning"
-			disabled={busy}
-			onclick={() => (warning = !warning)}
-		>
-			{warnings.length ? `Content warning: ${warningWords}` : 'Add a content warning'}
-		</button>
-		{#if warning}
-			<fieldset class="warn-set" id="{uid}-warning" disabled={busy}>
-				<legend class="sr-only">Content warnings for this album</legend>
-				<label class="small" for="{uid}-adult">Adult content</label>
-				<select
-					id="{uid}-adult"
-					class="field"
-					value={adult}
-					onchange={(event) => setAdult(event.currentTarget.value)}
-				>
-					<option value="">None</option>
-					{#each ADULT as label (label.val)}
-						<option value={label.val}>{label.name}</option>
-					{/each}
-				</select>
-				<label class="check small">
-					<input
-						type="checkbox"
-						checked={graphic}
-						onchange={(event) => setGraphic(event.currentTarget.checked)}
-					/>
-					Graphic media
-				</label>
-			</fieldset>
-		{/if}
-	</div>
+	<WarningPicker bind:labels={warnings} what="this album" disabled={busy} />
 
 	{#if error}<p class="notice" role="alert"><span>{error}</span></p>{/if}
 	<BusyButton
@@ -471,56 +418,6 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 8px;
-	}
-
-	.warn {
-		gap: 8px;
-	}
-
-	.link-btn {
-		justify-self: start;
-		padding: 0;
-		font-weight: 600;
-		color: var(--text-accent);
-		background: none;
-		border: 0;
-		cursor: pointer;
-		text-align: left;
-	}
-
-	.link-btn:hover {
-		text-decoration: underline;
-	}
-
-	.warn-set {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 8px 12px;
-		margin: 0;
-		padding: 0;
-		border: 0;
-	}
-
-	.warn-set select {
-		width: auto;
-		min-height: 32px;
-		padding-block: 4px;
-		font-size: 0.9rem;
-	}
-
-	.check {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		cursor: pointer;
-	}
-
-	.check input {
-		width: 16px;
-		height: 16px;
-		margin: 0;
-		accent-color: var(--text-accent);
 	}
 
 	@media (max-width: 760px) {

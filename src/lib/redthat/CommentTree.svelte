@@ -189,7 +189,11 @@
 
 				{#if comment && !veil && !folded}
 					{#if comment.text}<RichText text={comment.text} facets={comment.facets} />{/if}
-					{#if comment.pictures.length}<Pictures {space} pictures={comment.pictures} />{/if}
+					{#if comment.pictures.length}<Pictures
+							{space}
+							pictures={comment.pictures}
+							warnings={comment.warnings}
+						/>{/if}
 					<div class="acts">
 						<Votes tally={comment.tally} what={who} vote={vote(comment)} row />
 						{#if !closed}

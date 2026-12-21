@@ -152,6 +152,8 @@ The Photos room asks for `PHOTO_SCOPES` the first time a member opens it: a `spa
 
 Seeing whom someone mutes needs `MUTE_SCOPES`: two `rpc:` permissions at Bluesky's AppView only, `app.bsky.graph.getMutes` (the accounts they mute) and `app.bsky.graph.getListMutes` (the lists they mute). Both are about the person alone, so asking them tells Bluesky nothing about who is in the rooms. It is never asked for at sign-in, only when someone who wants muted people hidden presses "Allow" on the Settings page ([Blocks and mutes](#blocks-and-mutes)). `account.readingMutes` reads it from the granted scope (`grantsReadingMutes`, needing both). Blocks need no permission: they are public records, read signed out.
 
+Doing here with content warnings what someone has chosen on Bluesky needs `LABEL_PREFS_SCOPES`: one `rpc:` permission at Bluesky's AppView, `app.bsky.actor.getPreferences`. It is asked for on the Settings page and never at sign-in ([Content warnings](#content-warnings)). `account.readingLabelPrefs` reads it from the granted scope (`grantsReadingLabelPrefs`).
+
 ## The group
 
 `src/lib/atproto/group.svelte.ts` talks to the group host in two ways:
@@ -319,6 +321,25 @@ A block made here, from an account's page in the Directory, holds at once (`rela
 **It is cooperative.** The rooms are one space that every member can read in full. Each member's copy of the site hides people for them; nothing stops a member using another app from reading everything in the space, a blocked person's writing and presence included. The Settings page says so. Hiding where you are ([above](#hiding-where-you-are)) is the only way to keep your presence from everyone, since then no record is written.
 
 **Blocks have no switch.** The side that protects is enforced by the other person's copy: if Ada blocks Bo, it is Bo's copy of the site that keeps Ada's writing from Bo, and Ada's that keeps Bo's from Ada. Bo's copy can't know a setting Ada made in private. A published opt-out would be possible, but a block on Bluesky already means both ways, so the site doesn't offer one.
+
+### Content warnings
+
+Pictures can carry a content warning, and the Feed, Photos and redth.at treat one the same way. The warnings are atproto's self-labels, `com.atproto.label.defs#selfLabels` in a record's `labels`, with the four values Bluesky's composer offers: `sexual`, `nudity`, `porn` and `graphic-media`. Bluesky's posts and Grain's galleries have that field in their lexicons. redth.at's `post` and `comment` don't (read on 21 December 2026). A record may hold a field its lexicon doesn't name, so the site writes the same one there, on posts and comments with pictures only, and reads it back. redth.at can't be expected to cover those pictures until it reads the field, and the form says so. In the redth.at space the group's own labels count too: one of the four that the group puts on a post or comment covers its pictures like the author's.
+
+`src/lib/labels/labels.ts` has the rules (pure, with tests). They follow `moderatePost` in Bluesky's own code (`@atproto/api` 0.34.2, read in December 2026):
+
+| What they have chosen on Bluesky                  | `porn`, `sexual`, `graphic-media`                                        | `nudity`                    |
+| ------------------------------------------------- | ------------------------------------------------------------------------ | --------------------------- |
+| Adult content off, which is how an account starts | Left out of lists. From a link, covered with no Show button              | Their choice, usually shown |
+| Adult content on                                  | Their choice for each. Usually `porn` left out and the other two covered | Their choice, usually shown |
+| Not known: the site hasn't been let in            | Covered, with a Show button                                              | Covered, with a Show button |
+| Signed out                                        | Covered. Only `graphic-media` has a Show button                          | Covered, no Show button     |
+
+What someone posted themselves is never left out for them, and they can always uncover it. A list that is short because of this says how many it left out and links to Settings. Covered pictures are not fetched until Show is pressed. A self-label the site doesn't know covers an album or a redth.at post as well, since whoever wrote it meant something by it; in the Feed, where labels also come from moderation services, only the four count.
+
+The choices are private, so `choices.svelte.ts` reads them as the person, through their own server, once they have allowed it. `getPreferences` answers with all of someone's Bluesky settings, since there is no way to ask for less. `choicesFrom` takes whether adult content is on and the choice for each of the four, and the rest is dropped. They are held while the page is open, never written to the browser or to the settings space, and read again when the page is looked at after more than 30 seconds away. The site can't change them: Settings links to Bluesky for that. A choice made for one moderation service alone is not read.
+
+Not tried: a real account. The rules and the reading have unit tests, the latter against a stand-in server, and the covers, the lists, the form and the Settings card were looked at in Chromium in light and dark, wide and phone-sized, with the choices stood in for. How a server's own screen words the permission hasn't been seen, nor whether redth.at takes a record with the extra field without complaint.
 
 ### Statuses
 
@@ -679,6 +700,7 @@ A member can:
 
 - read the posts by Hot, New or Top, and narrow them to a topic. Top is by score. Hot is the room's own sum, the score plus one worn down by the post's age in hours to the power 1.5, as Hacker News ranks; redth.at's own Hot may differ, since its code isn't public;
 - post: a title with a link, some words or both, and a topic and pictures if they like. The form asks for the link or the words, since a title alone looks bare in the list; the rule is the site's own, so a post made on redth.at may have neither. A link gets the title and description of the page it goes to, from Cardyb as a Bluesky post's link card does, and the page's title fills the post's if it is empty. A post shares one thing, so with pictures the link goes at the top of the words;
+- put a content warning on the pictures in a post or comment ([Content warnings](#content-warnings));
 - vote a post or comment up or down, change the vote, or take it back;
 - comment on a post, with pictures, or answer a comment. Comments nest and fold away as the forum's replies do, the best-liked first at every level;
 - delete their own post or comment, from its "…" menu, which asks once more first.
@@ -743,7 +765,7 @@ An album is written in one `com.atproto.space.applyWrites`, in the order Grain u
 
 ### What a member can do
 
-Share an album of 1 to 20 photos (Grain's guide gives 20 as its own limit, and 2,000 pixels on the longer side, which is what `images.ts` scales to), each with a description, ordered by moving a photo earlier in the tray. A content warning can be put on the album: one of Bluesky's adult-content labels (sexual, nudity, porn) and graphic media, written as the gallery's self-labels. An album with a warning is covered as the Feed covers labelled media. In the list its cover is a hatched panel naming the warning; opened, the same panel stands in for the photos, with a "Show" button, and none of its pictures are fetched until that is pressed.
+Share an album of 1 to 20 photos (Grain's guide gives 20 as its own limit, and 2,000 pixels on the longer side, which is what `images.ts` scales to), each with a description, ordered by moving a photo earlier in the tray. A content warning can be put on the album: one of Bluesky's adult-content labels (sexual, nudity, porn) and graphic media, written as the gallery's self-labels. An album with a warning is covered, shown or left out of the list by the same rules as in the Feed ([Content warnings](#content-warnings)). In the list its cover is a hatched panel naming the warning; opened, the same panel stands in for the photos, with a "Show" button, and none of its pictures are fetched until that is pressed.
 
 Open a photo full size, step through with the arrow keys, read its description and any camera details, and comment on that one photo from there.
 
@@ -1124,6 +1146,11 @@ src/lib/atproto/
   faces.ts                       where a member's server is, and their name and picture from its profile (pure, tested)
   faces.svelte.ts                reading members' faces from their own servers, a few at a time
   settings-space.ts              the settings space in a person's own account: reading, writing, making it
+src/lib/labels/
+  labels.ts                      content warnings: the labels, someone's choices on Bluesky, and what covers a picture (pure, tested)
+  choices.svelte.ts              reading those choices, once it is allowed (tested against a stand-in server)
+  Cover.svelte                   what stands over covered pictures; LeftOut.svelte says how many things a list left out
+  WarningPicker.svelte           putting a warning on pictures before they are posted
 src/lib/forum/
   tree.ts                        a thread's replies as a tree, and links to one reply (pure, tested)
   ui.svelte.ts                   what is folded, being answered and not sent yet

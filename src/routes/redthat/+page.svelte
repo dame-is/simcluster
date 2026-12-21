@@ -13,6 +13,9 @@
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { count, hostOf, timeAgo } from '#lib/data/text.ts';
 	import { allIds, anchorOf, idOfAnchor, pathTo, replyTree } from '#lib/forum/tree.ts';
+	import { labelChoices } from '#lib/labels/choices.svelte.ts';
+	import { coverFor, warningNames } from '#lib/labels/labels.ts';
+	import LeftOut from '#lib/labels/LeftOut.svelte';
 	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import CommentTree from '#lib/redthat/CommentTree.svelte';
 	import {
@@ -86,7 +89,12 @@
 
 	// A topic picked that the group has since taken away goes back to every post.
 	const topic = $derived(ui.topic && topics.includes(ui.topic) ? ui.topic : null);
-	const listed = $derived(ordered(posts, ui.sort, clock.now, topic));
+	const inOrder = $derived(ordered(posts, ui.sort, clock.now, topic));
+
+	/** Whether a post goes in the lists: not one the member has chosen, on Bluesky, to leave out for its warnings. */
+	const inLists = (post: Post) =>
+		!coverFor(post.warnings, labelChoices.viewer, post.repo)?.leaveOut;
+	const listed = $derived(inOrder.filter(inLists));
 
 	// The post that is open is in the address, so it can be linked to.
 	const openId = $derived(page.url.searchParams.get('post'));
@@ -121,7 +129,9 @@
 
 	// What stands beside an open post: the others, as Hot puts them.
 	const others = $derived(
-		open ? ordered(posts, 'hot', clock.now).filter((post) => post.id !== open.id) : []
+		open
+			? ordered(posts, 'hot', clock.now).filter((post) => post.id !== open.id && inLists(post))
+			: []
 	);
 
 	/* ── Folding, and a link to one comment (#reply-…) ── */
@@ -168,6 +178,7 @@
 	/** What is written to the post itself and not sent yet. */
 	const answer = $derived(open ? (ui.drafts.get(open.id) ?? '') : '');
 	let pictures = $state<Chosen[]>([]);
+	let warnings = $state<string[]>([]);
 	let picker = $state<ReturnType<typeof PicturePicker>>();
 	let sending = $state(false);
 	let problem = $state<string | null>(null);
@@ -192,7 +203,8 @@
 					parent: refTo(post),
 					text: answer,
 					members: people.byHandle,
-					pictures: uploaded
+					pictures: uploaded,
+					warnings
 				})
 			);
 			if (!written) {
@@ -252,6 +264,9 @@
 						</svg>
 						{count(shots, 'picture')}
 					</span>
+					{#if post.warnings.length}
+						<span class="pill" title="Content warning">{warningNames(post.warnings)}</span>
+					{/if}
 				{/if}
 				{#each why ? [] : post.topics.slice(0, 1) as name (name)}
 					<span class="pill" data-topic>{name}</span>
@@ -280,7 +295,7 @@
 
 {#snippet shared(post: Post)}
 	{#if post.embed?.kind === 'images'}
-		<Pictures space={space!} pictures={post.embed.images} />
+		<Pictures space={space!} pictures={post.embed.images} warnings={post.warnings} />
 	{:else if post.embed}
 		<a class="shared" href={post.embed.uri} rel="noopener noreferrer" target="_blank">
 			{#if post.embed.kind === 'article'}<span class="small muted">An article</span>{/if}
@@ -393,11 +408,16 @@
 											both
 										/>
 									</div>
-									{#if open.topics.length}
+									{#if open.topics.length || (picturesIn(open) && open.warnings.length)}
 										<span class="pills">
 											{#each open.topics as name (name)}<span class="pill" data-topic>
 													{name}
 												</span>{/each}
+											{#if picturesIn(open) && open.warnings.length}
+												<span class="pill" title="Content warning">
+													{warningNames(open.warnings)}
+												</span>
+											{/if}
 										</span>
 									{/if}
 								</div>
@@ -463,6 +483,7 @@
 									max={LIMITS.commentPictures}
 									bind:this={picker}
 									bind:chosen={pictures}
+									bind:warnings
 								>
 									{#if problem}<p class="small bad" role="alert">{problem}</p>{/if}
 									{#snippet send()}
@@ -516,7 +537,7 @@
 					{/if}
 					<div>
 						<p class="small">
-							<a href={resolve('/redthat')}>Every post ({posts.length})</a>
+							<a href={resolve('/redthat')}>Every post ({posts.filter(inLists).length})</a>
 						</p>
 						<p class="small">
 							<a href={REDTHAT.page} rel="noopener">The community on redth.at</a>
@@ -586,13 +607,15 @@
 							</li>
 						{/each}
 					</ul>
-				{:else}
+				{:else if !inOrder.length}
 					<p class="card empty">
 						{topic
 							? `Nothing’s been posted under ${topic} yet.`
 							: 'Nothing’s been posted yet. Share a link, a picture or a thought for the others to vote on and talk over.'}
 					</p>
 				{/if}
+
+				<LeftOut n={inOrder.length - listed.length} what="post" />
 
 				<p class="small elsewhere">
 					<a href={REDTHAT.page} rel="noopener">The community on redth.at</a>

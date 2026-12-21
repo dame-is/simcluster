@@ -10,6 +10,8 @@ import {
 	FILE_SCOPES,
 	FOLLOW_SCOPES,
 	MUTE_METHODS,
+	LABEL_PREFS_METHOD,
+	LABEL_PREFS_SCOPES,
 	MUTE_SCOPES,
 	NOTIFY_METHOD,
 	NOTIFY_SCOPES,
@@ -37,6 +39,7 @@ import {
 	grantsPosting,
 	grantsPushing,
 	grantsReacting,
+	grantsReadingLabelPrefs,
 	grantsReadingMutes,
 	grantsRpc,
 	grantsSpace
@@ -167,6 +170,28 @@ describe('the permissions asked for when wanted', () => {
 		expect(grantsAnnouncing([SCOPE, ...ANNOUNCE_SCOPES].join(' '))).toBe(true);
 		expect(grantsAnnouncing(`atproto repo:${ANNOUNCEMENT}?action=create`)).toBe(false);
 		expect(grantsAnnouncing(POST_SCOPE)).toBe(false);
+	});
+});
+
+describe('the permission to read someone’s choices about content warnings', () => {
+	it('is one read at Bluesky’s AppView, and nothing that writes', () => {
+		expect(LABEL_PREFS_SCOPES).toEqual([
+			`rpc:app.bsky.actor.getPreferences?aud=${encodeURIComponent('did:web:api.bsky.app#bsky_appview')}`
+		]);
+	});
+
+	it('is in the client metadata, and never in signing in', () => {
+		for (const scope of LABEL_PREFS_SCOPES) expect(ALL_SCOPE.split(' ')).toContain(scope);
+		for (const scope of [SCOPE, POST_SCOPE, FOLLOW_SCOPES.join(' '), REACT_SCOPES.join(' ')])
+			expect(scope).not.toContain(LABEL_PREFS_METHOD);
+	});
+
+	it('is yes for what asking for it asks for, and no otherwise', () => {
+		expect(grantsReadingLabelPrefs([SCOPE, ...LABEL_PREFS_SCOPES].join(' '))).toBe(true);
+		expect(grantsReadingLabelPrefs([SCOPE, ...MUTE_SCOPES].join(' '))).toBe(false);
+		expect(grantsReadingLabelPrefs(`rpc:${LABEL_PREFS_METHOD}?aud=did:web:elsewhere.example`)).toBe(
+			false
+		);
 	});
 });
 

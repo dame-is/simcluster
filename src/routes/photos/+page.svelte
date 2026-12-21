@@ -14,7 +14,11 @@
 	import type { Author, Veil } from '#lib/data/types.ts';
 	import PeekButton from '#lib/directory/PeekButton.svelte';
 	import { snippet } from '#lib/notifications/notes.ts';
-	import { graphemes, warningName, type Album, type Comment } from '#lib/photos/album.ts';
+	import { labelChoices } from '#lib/labels/choices.svelte.ts';
+	import MediaCover from '#lib/labels/Cover.svelte';
+	import { coverFor, warningNames, type Cover } from '#lib/labels/labels.ts';
+	import LeftOut from '#lib/labels/LeftOut.svelte';
+	import { graphemes, type Album, type Comment } from '#lib/photos/album.ts';
 	import { COMMENT_CHARS, commentProblem } from '#lib/photos/draft.ts';
 	import NewAlbum from '#lib/photos/NewAlbum.svelte';
 	import { photos } from '#lib/photos/photos.svelte.ts';
@@ -79,12 +83,14 @@
 		return seen ? hidden.veilOf({ id: item.id, veil: seen }) : null;
 	}
 
-	const shown = $derived(
+	const readable = $derived(
 		albums.flatMap((album) => {
 			const veil = sightOf(album);
 			return veil === 'wait' ? [] : [{ album, veil }];
 		})
 	);
+	/** The albums in the list: not those the member has chosen, on Bluesky, to leave out for their warnings. */
+	const shown = $derived(readable.filter(({ album }) => !warned(album)?.leaveOut));
 
 	// The album that is open is in the address, so it can be linked to.
 	const openId = $derived(page.url.searchParams.get('album'));
@@ -105,14 +111,20 @@
 
 	/*
 	 * ── Content warnings ──
-	 * An album that carries one is covered, as the Feed covers a labelled
-	 * post's pictures (src/lib/feed/PostEmbed.svelte), until the member
-	 * chooses to see it. Its pictures aren't fetched until then.
+	 * An album that carries one is covered, left out of the list or shown, as
+	 * the member has chosen on Bluesky (src/lib/labels), and until the site
+	 * can read that, covered until they choose to see it. Its pictures aren't
+	 * fetched until then.
 	 */
 
 	let shownWarned = $state<Set<string>>(new Set());
-	const covered = (album: Album) => album.warnings.length > 0 && !shownWarned.has(album.id);
-	const warningWords = (album: Album) => album.warnings.map(warningName).join(', ');
+	const warned = (album: Album) => coverFor(album.warnings, labelChoices.viewer, album.repo);
+
+	/** What covers an album now, or null: nothing does, or the member has chosen to see it. */
+	function covered(album: Album): Cover | null {
+		const cover = warned(album);
+		return cover && (cover.shut || !shownWarned.has(album.id)) ? cover : null;
+	}
 
 	function reveal(album: Album) {
 		shownWarned = new Set([...shownWarned, album.id]);
@@ -272,15 +284,16 @@
 {/snippet}
 
 <!-- What a content warning covers an album's pictures with, as the Feed covers a post's. -->
-{#snippet hatch(album: Album)}
-	<span class="hatch"><span class="mono">{warningWords(album)}</span></span>
+{#snippet hatch(cover: Cover)}
+	<span class="hatch"><span class="mono">{cover.says}</span></span>
 {/snippet}
 
 {#snippet entry(album: Album)}
+	{const cover = $derived(covered(album))}
 	<a href={linkTo(album.id)}>
 		<span class="cover">
-			{#if covered(album)}
-				{@render hatch(album)}
+			{#if cover}
+				{@render hatch(cover)}
 			{:else if album.photos[0] && space}
 				<Picture {space} photo={album.photos[0]} />
 			{:else}
@@ -438,19 +451,19 @@
 							</button>
 							<span class="mono tally">{count(open.photos.length, 'photo')}</span>
 							{#if open.warnings.length}
-								<span class="pill" title="Content warning">{warningWords(open)}</span>
+								<span class="pill" title="Content warning">{warningNames(open.warnings)}</span>
 							{/if}
 						</div>
 					</article>
 
-					{#if open.photos.length && covered(open)}
-						<div class="hatch gate">
-							<p class="mono">{warningWords(open)}</p>
-							<p class="small muted">Whoever shared this album put a content warning on it.</p>
-							<button class="btn" data-size="small" type="button" onclick={() => reveal(open)}>
-								Show
-							</button>
-						</div>
+					{const cover = $derived(covered(open))}
+					{#if open.photos.length && cover}
+						<MediaCover
+							{cover}
+							note="Whoever shared this album put a content warning on it."
+							offer
+							lift={() => reveal(open)}
+						/>
 					{:else if open.photos.length}
 						<ul class="shots" aria-label="Photos">
 							{#each open.photos as photo, i (photo.uri)}
@@ -535,7 +548,7 @@
 												<button
 													class="act"
 													type="button"
-													disabled={covered(open)}
+													disabled={!!covered(open)}
 													onclick={() => (looking = n - 1)}
 												>
 													{#if space && !covered(open)}
@@ -743,9 +756,10 @@
 							</li>
 						{/each}
 					</ul>
-				{:else}
+				{:else if !readable.length}
 					<p class="card empty">No albums yet. Share the first.</p>
 				{/if}
+				<LeftOut n={readable.length - shown.length} what="album" />
 			</div>
 
 			<Compose
@@ -854,12 +868,6 @@
 	.hatch .mono {
 		font-weight: 600;
 		color: var(--text-secondary);
-	}
-
-	.gate {
-		min-height: calc(var(--cell) * 5);
-		border: var(--edge) solid var(--border-medium);
-		border-radius: var(--radius-card);
 	}
 
 	.about {

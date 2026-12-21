@@ -12,10 +12,12 @@
 	import { count } from '#lib/data/text.ts';
 	import { EASE, PANEL, play } from '#lib/ui/motion.ts';
 	import { feed } from './feed.svelte.ts';
+	import { labelChoices } from '#lib/labels/choices.svelte.ts';
 	import { decide } from './moderation.ts';
 	import PostCard from './PostCard.svelte';
 	import { posts } from './posts.svelte.ts';
 	import { shownAsRepost, type Item } from './timeline.ts';
+	import type { PostView } from './types.ts';
 
 	/**
 	 * The timeline: the posts that are shown, read from the AppView a page at
@@ -43,6 +45,12 @@
 	let taking = $state(false);
 
 	const signedIn = $derived(account.status === 'in');
+
+	/** Whether a post goes in the list: not one that is hidden, or that the person has chosen to leave out. */
+	function inList(view: PostView): boolean {
+		const says = decide(view, labelChoices.viewer);
+		return !says.hide && !says.leaveOut;
+	}
 	const ready = $derived(account.status !== 'starting');
 
 	/**
@@ -290,13 +298,13 @@
 				{const who = $derived(asRepost ? reposters(item) : [])}
 				{#if view === undefined}
 					<li class="waiting card" aria-hidden="true"><i></i><i></i><i></i></li>
-				{:else if view && !decide(view, signedIn).hide && (!asRepost || who.length)}
+				{:else if view && inList(view) && (!asRepost || who.length)}
 					{const parent = $derived(
 						!asRepost && item.parent ? posts.views.get(item.parent) : undefined
 					)}
 					{#snippet line()}{@render reposted(item)}{/snippet}
 					<li>
-						{#if parent && !decide(parent, signedIn).hide}
+						{#if parent && inList(parent)}
 							<PostCard view={parent} variant="parent" threaded />
 						{/if}
 						<PostCard {view} context={asRepost ? line : undefined} />
