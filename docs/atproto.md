@@ -171,17 +171,17 @@ The Group page tells the same cases apart for someone who isn't invited: with a 
 
 Coming back from signing in, the site asks the group host where the person stands and tells them once, in a screen over the page they started from. The screen is `src/lib/ui/Arrival.svelte`; which one it shows, and when, is `src/lib/atproto/arrival.ts`, which has tests.
 
-| Where they stand                                  | Screen                             | What they can do                                 | What it writes                                                                 |
-| ------------------------------------------------- | ---------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------ |
-| A member who has confirmed                        | None: the rooms are open           |                                                  |                                                                                |
-| Invited                                           | You’re invited, with the note sent | Accept and join, or not now                      | `requestJoin`, which the host answers by admitting them; then the confirmation |
-| Just joined, wherever they joined from            | You’re in, with their badge        | Enter, or go to the chat                         |                                                                                |
-| A member without a confirmation                   | One more step                      | Confirm, or later                                | The confirmation                                                               |
-| Asked to join, waiting                            | Your request is waiting            | OK, or the group page                            |                                                                                |
-| Not invited, with a label in `INVITED_TIERS`      | Your invitation hasn’t arrived yet | Look around, see their card, sign out            |                                                                                |
-| Not invited, without one                          | You’re not a member yet            | Look around, read how membership works, sign out |                                                                                |
-| Not invited, in a group open to all, or that asks | You’re not a member yet            | Join (open), or ask to join on the group page    | For open: `requestJoin`, then the confirmation                                 |
-| The host could not be asked                       | We couldn’t check your membership  | Try again                                        |                                                                                |
+| Where they stand                                  | Screen                             | What they can do                              | What it writes                                                                 |
+| ------------------------------------------------- | ---------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------ |
+| A member who has confirmed                        | None: the rooms are open           |                                               |                                                                                |
+| Invited                                           | You’re invited, with the note sent | Accept and join, or not now                   | `requestJoin`, which the host answers by admitting them; then the confirmation |
+| Just joined, wherever they joined from            | You’re in, with their badge        | Enter, or go to the chat                      |                                                                                |
+| A member without a confirmation                   | One more step                      | Confirm, or later                             | The confirmation                                                               |
+| Asked to join, waiting                            | Your request is waiting            | OK, or the group page                         |                                                                                |
+| Not invited, with a label in `INVITED_TIERS`      | Your invitation hasn’t arrived yet | Look around, see their card, sign out         |                                                                                |
+| Not invited, without one                          | Hey, glad you’re here              | Look around, read how it works, sign out      |                                                                                |
+| Not invited, in a group open to all, or that asks | Come on in / Want to join?         | Join (open), or ask to join on the group page | For open: `requestJoin`, then the confirmation                                 |
+| The host could not be asked                       | We couldn’t check your membership  | Try again                                     |                                                                                |
 
 The two rows about a label are for an invite-only group, as this one is now; the row after them is for a group open to all, or one that approves who joins, as its profile gives the policy. Only in an invite-only group does the screen need to know whether the person carries a label, and only then does it read the saved list, in the browser.
 

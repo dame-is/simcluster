@@ -872,8 +872,7 @@
 			</div>
 		{:else if now.kind === 'outsider'}
 			<p class="small">
-				You’re not a member of {group.face?.displayName ?? 'the group'} yet, so the members’ rooms are
-				shut to you.
+				The members’ rooms open once you’re in the group.
 				{group.invites.length ? 'You have an invitation waiting.' : ''}
 			</p>
 		{:else if now.kind === 'unknown'}
