@@ -1,6 +1,7 @@
 <script lang="ts" module>
 	import { display } from '#lib/ui/screen.svelte.ts';
 	import People, { bones as peopleBones } from './People.svelte';
+	import Tabs, { bones as tabBones } from './Tabs.svelte';
 	import { directoryView, VIEWS } from './view.svelte.ts';
 
 	export { bones };
@@ -17,6 +18,7 @@
 	import { count } from '#lib/data/text.ts';
 	import DockTools from '#lib/ui/DockTools.svelte';
 	import { fades } from '#lib/ui/fades.ts';
+	import { hostsOf } from './hosts.ts';
 	import Joined from './Joined.svelte';
 	import { communityColor, longDate } from './load.ts';
 	import {
@@ -47,8 +49,13 @@
 	 * which). A member of the group can also narrow it to the accounts that
 	 * have joined the group, or to those that haven't, since only a member
 	 * can read the group's member list.
+	 *
+	 * Above it all, two tabs: this list, and the servers everyone is on
+	 * (./HostsList.svelte).
 	 */
 	let { directory }: { directory: Directory } = $props();
+
+	const hostCount = $derived(hostsOf(directory).length);
 
 	const uid = $props.id();
 	let field = $state<HTMLInputElement>();
@@ -189,6 +196,7 @@
   filters, the line that counts, and a window's worth of cards.
 -->
 {#snippet bones()}
+	{@render tabBones()}
 	<div class="tools">
 		<i class="bone find" data-shape="block"></i>
 		{#if !display.phone}
@@ -360,6 +368,8 @@
 		</select>
 	</label>
 {/snippet}
+
+<Tabs accounts={directory.members.length} hosts={hostCount} />
 
 <div class="tools">
 	<label class="find">
