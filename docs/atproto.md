@@ -49,9 +49,11 @@ Things worth checking after it is made, which I could not test here:
 
 ## Signing in
 
+This section is about the browser client, which is how everyone signs in today. The site can also sign people in through a server of its own, which is built and switched off; [docs/backend-oauth.md](backend-oauth.md) has how it works and how to turn it on.
+
 `src/lib/atproto/account.svelte.ts` uses `@atproto/oauth-client-browser`. The session is kept in the browser's IndexedDB, bound to a key that cannot be read out of it. The library is loaded only when it is needed (to sign in, to come back from signing in, or to pick up a session the browser already has), so visitors who never sign in do not download it.
 
-The site is a public OAuth client. Its client id is the address of its metadata document, `/oauth-client-metadata.json`, which is generated at build time for the site's own address:
+The site is a public OAuth client. Its client id is the address of its metadata document, `/oauth/browser-client-metadata.json`, which is generated at build time for the site's own address. (Until December 2026 it was `/oauth-client-metadata.json`. That address now belongs to the server's client, since a PDS names a client by its bare host only at that exact path; moving it ended every browser sign-in once. See [docs/backend-oauth.md](backend-oauth.md#two-clients-one-switch).) The address is:
 
 - `PUBLIC_SITE_ORIGIN`, if it is set when building (for example `https://simcluster.example`).
 - On Vercel otherwise: the production address for a production build, and the deployment's own address for a preview.
@@ -78,7 +80,7 @@ What the site can do is not lose a sign-in before its server ends it. `account.s
 
 Two things on the site's side still send people back to their server. Adding a scope to `SCOPES` asks everyone who signed in before to sign in again (below). Each Bluesky part left unticked at sign-in, and each permission asked for later, is its own trip, with the permission screen.
 
-Longer sign-ins would need the site to become a confidential client: a server of ours holding a private key would sign the site's token requests (`private_key_jwt`, with the public key at a `jwks_uri`). The reference PDS would then also stop forcing the permission screen, and skip it for permissions granted before. That puts a server of ours into signing in, which the site has avoided so far, so it hasn't been done.
+Longer sign-ins need the site to be a confidential client: a server of ours holding a private key signs the site's token requests (`private_key_jwt`, with the public key at a `jwks_uri`). That is built, and off until it is switched on: [docs/backend-oauth.md](backend-oauth.md). It still asks for the permission screen at every sign-in, on purpose.
 
 ### The sign-in box
 
@@ -903,7 +905,10 @@ lexicons/net/simcluster/         the rooms' and the settings' lexicons (JSON)
 src/lib/lexicons/                generated from them
 src/lib/atproto/
   config.ts                      the group, its host, the rooms and settings spaces, the sign-in scopes, the Bluesky parts (liking, following, posting), the declaring, announcing and notification scopes, the announcers
-  client-metadata.ts             the OAuth client metadata
+  client-metadata.ts             the OAuth client metadata, for the browser client and the server's client
+  session.ts                     what the rest of the site needs from a sign-in, whichever client made it
+  backend.ts                     what the page and the site's server agree on: paths, cookies, the Bluesky parts by name
+  backend-session.ts             a sign-in through the site's server, as the page sees it: asking who is in, the proxy, signing out
   account.svelte.ts              signing in and out, finding an account, making one, allowing liking, following, posting, declaring, announcing and reading notifications, and signing in as the group
   scope.ts                       whether a granted scope allows liking, following, posting, declaring, announcing, or reading notifications, and whether a sign-in asked for all it needs
   typeahead.ts                   the accounts listed as a handle is typed
@@ -1017,5 +1022,10 @@ src/routes/group/                the group page
 src/routes/backroom/             the back room, for admins and moderators
 src/routes/settings/             the settings page
 src/routes/oauth/callback/       where sign-in comes back to
-src/routes/oauth-client-metadata.json/   the metadata document, built per address
+src/routes/oauth/browser-client-metadata.json/   the browser client's metadata document, built per address
+src/routes/oauth-client-metadata.json/   the server's client's document, only where it is set up (docs/backend-oauth.md)
+src/routes/oauth/jwks.json/      the public half of the server's signing keys
+src/routes/api/oauth/            signing in through the site's server: login, callback, session, logout, and the proxy
+src/lib/server/oauth/            the server's side of that: settings, keys, the sealed stores, the lock, the proxy's list
+sql/oauth/                       its tables, and the job that sweeps them
 ```

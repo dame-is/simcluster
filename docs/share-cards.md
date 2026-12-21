@@ -72,7 +72,7 @@ A page that is none of those needs an entry in `PAGE_CARDS` in `src/lib/og/cards
 Measured on one machine on 20 December 2026:
 
 - `npm run build` took about 21 seconds. With the pictures' routes and the hook taken out it took about 6. It draws 558 pictures: 21 for Home, the rooms and the other pages, and 537 for the accounts.
-- The pictures come to about 57 MB in `build/og/`. A room's is 40 to 95 KB and an account's is 100 to 115 KB, most of which is the map.
+- The pictures come to about 57 MB in `.vercel/output/static/og/` after a build. A room's is 40 to 95 KB and an account's is 100 to 115 KB, most of which is the map.
 
 If that is more than the accounts' pages are worth, remove `src/routes/og/directory/` and have `accountCard` in `cards.ts` give `image: 'directory'`. Every account's link then shows the Directory's picture with its own title and line.
 

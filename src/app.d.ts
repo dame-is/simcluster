@@ -17,6 +17,9 @@ declare global {
 
 	/** Whether the site counts its page views with Vercel Web Analytics: built on Vercel (vite.config.ts). */
 	const __ANALYTICS__: boolean;
+
+	/** Which OAuth client a new sign-in uses: the site's server (`bff`) or the browser (vite.config.ts). */
+	const __AUTH_MODE__: 'bff' | 'browser';
 }
 
 export {};

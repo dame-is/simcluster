@@ -10,7 +10,7 @@
  * so what is asked or turned in here shows on rainshare.dev too.
  */
 
-import type { OAuthSession } from '@atproto/oauth-client-browser';
+import type { Session } from '#lib/atproto/session.ts';
 import { SpaceClient } from '@atproto/lex-space';
 import type { Cid } from '@atproto/lex-data';
 import { l } from '@atproto/lex-schema';
@@ -68,7 +68,7 @@ export class RainshareSpace {
 	#failures = 0;
 	#timer: ReturnType<typeof setTimeout> | undefined;
 
-	constructor(session: OAuthSession) {
+	constructor(session: Session) {
 		this.did = session.did;
 		const agent = {
 			did: session.did,

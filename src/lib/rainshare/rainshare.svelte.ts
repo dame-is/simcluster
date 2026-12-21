@@ -4,7 +4,7 @@
  * being a member. The space library and Rainshare's kit load only then.
  */
 
-import type { OAuthSession } from '@atproto/oauth-client-browser';
+import type { Session } from '#lib/atproto/session.ts';
 import type { RainshareSpace } from './space.svelte.ts';
 
 class Rainshare {
@@ -12,7 +12,7 @@ class Rainshare {
 	#want: string | null = null;
 
 	/** Open the board for a signed-in member (once), or close it for anyone else. */
-	async connect(session: OAuthSession | null, member: boolean) {
+	async connect(session: Session | null, member: boolean) {
 		const want = session && member ? session.did : null;
 		if (want === this.#want) return;
 		this.#want = want;
@@ -25,7 +25,7 @@ class Rainshare {
 	}
 
 	/** Close it if it's open and no longer this person's: signed out, or not a member. */
-	keep(session: OAuthSession | null, member: boolean) {
+	keep(session: Session | null, member: boolean) {
 		if (this.#want && (!session || !member || session.did !== this.#want))
 			void this.connect(null, false);
 	}

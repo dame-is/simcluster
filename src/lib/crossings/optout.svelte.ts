@@ -1,4 +1,4 @@
-import type { OAuthSession } from '@atproto/oauth-client-browser';
+import type { Session } from '#lib/atproto/session.ts';
 import { account } from '#lib/atproto/account.svelte.ts';
 import { missingScope, XrpcError } from '#lib/atproto/xrpc.ts';
 import { optIn, optOut, readOptout } from './optout.ts';
@@ -50,10 +50,10 @@ class Optout {
 	/** True when the last press didn't go through, for a reason other than permission. */
 	failed = $state(false);
 
-	#session: OAuthSession | null = null;
+	#session: Session | null = null;
 
 	/** Read the opt-out of whoever is signed in now, or forget it. */
-	async connect(session: OAuthSession | null) {
+	async connect(session: Session | null) {
 		if (session === this.#session) return;
 		this.#session = session;
 		this.out = false;

@@ -33,7 +33,7 @@
  * makes the settings space the first time.
  */
 
-import type { OAuthSession } from '@atproto/oauth-client-browser';
+import type { Session } from '#lib/atproto/session.ts';
 import type { SettingsSpace } from '#lib/atproto/settings-space.ts';
 import { spaceFailure } from '#lib/atproto/xrpc.ts';
 import { client } from '#lib/clients/client.svelte.ts';
@@ -120,7 +120,7 @@ class Settings {
 	/** Where the choices are kept, and how that is going. */
 	sync = $state<Sync>('local');
 
-	#session: OAuthSession | null = null;
+	#session: Session | null = null;
 	#remote: SettingsSpace | null = null;
 	/** Changes made here that the account does not have yet. */
 	#pending: Prefs = {};
@@ -193,7 +193,7 @@ class Settings {
 	 * session for the same account (after signing in again to grant more) is
 	 * started afresh too, since it may be allowed what the last was not.
 	 */
-	async connect(session: OAuthSession | null) {
+	async connect(session: Session | null) {
 		if (session === this.#session) return;
 		this.#session = session;
 		clearTimeout(this.#saveTimer);

@@ -1,9 +1,20 @@
 /**
  * Signing in, with atproto OAuth: the person's own server (their PDS) asks
  * them whether to let this site act for them, and with what permissions
- * (src/lib/atproto/config.ts lists them). The site is a browser-only OAuth
- * client: the session lives in this browser's IndexedDB, bound to a key that
- * cannot be read out of it, and nothing passes through a server of ours.
+ * (src/lib/atproto/config.ts lists them). There are two ways the site does
+ * it (docs/backend-oauth.md), and which a new sign-in takes is decided when
+ * the site is built (`__AUTH_MODE__`, vite.config.ts):
+ *
+ * - As a browser-only client: the session lives in this browser's
+ *   IndexedDB, bound to a key that cannot be read out of it, and nothing
+ *   passes through a server of ours.
+ * - Through the site's own server, as a confidential client
+ *   (src/lib/atproto/backend-session.ts): the tokens stay on the server, the
+ *   browser holds a cookie its scripts can't read, and requests to the
+ *   person's server go through the site's. These sign-ins last far longer.
+ *
+ * A sign-in of either kind keeps working whichever way new ones go. Signing
+ * in as the group, below, is always the browser client.
  *
  * The OAuth library is loaded only when it is needed: to sign in, to come
  * back from signing in, or to pick up a session this browser already has.
@@ -28,23 +39,17 @@
 import type { BrowserOAuthClient, OAuthSession } from '@atproto/oauth-client-browser';
 import { goto } from '$app/navigation';
 import { profiles, wantProfiles } from '#lib/directory/profiles.svelte.ts';
-import { CALLBACK_PATH, isLoopback, webClientMetadata } from './client-metadata.ts';
+import { PART_SCOPES, type Part } from './backend.ts';
 import {
-	ALL_SCOPE,
-	ANNOUNCE_SCOPES,
-	DECLARE_SCOPES,
-	FILE_SCOPES,
-	FOLLOW_SCOPES,
-	GROUP,
-	MODERATE_SCOPES,
-	MUTE_SCOPES,
-	NOTIFY_SCOPES,
-	OPTOUT_SCOPES,
-	POST_SCOPES,
-	REACT_SCOPES,
-	SCOPE,
-	SCOPES
-} from './config.ts';
+	endServerSession,
+	goSignIn,
+	hasSignedInHint,
+	probeServerSession,
+	readSignInError,
+	serverSession
+} from './backend-session.ts';
+import { CALLBACK_PATH, isLoopback, webClientMetadata } from './client-metadata.ts';
+import { ALL_SCOPE, GROUP, MODERATE_SCOPES, SCOPE, SCOPES } from './config.ts';
 import {
 	asksFor,
 	grantsAnnouncing,
@@ -57,6 +62,7 @@ import {
 	grantsReacting,
 	grantsReadingMutes
 } from './scope.ts';
+import type { Session } from './session.ts';
 
 /** This browser's signed-in account, and the permissions asked for when it signed in. */
 const KEY = 'simcluster:account';
@@ -68,7 +74,8 @@ const KEY = 'simcluster:account';
  */
 const HANDLE_RESOLVER = 'https://public.api.bsky.app';
 
-type Kept = { did: string; scope: string };
+/** `via` is `server` for a sign-in through the site's server. */
+type Kept = { did: string; scope: string; via?: 'server' };
 
 /**
  * How long to wait before trying again to pick up a sign-in that could not
@@ -109,6 +116,13 @@ const ASKING_FILE = 'simcluster:asking-file';
 const ASKING_GROUP = 'simcluster:asking-group';
 
 /**
+ * Set while this tab is away signing in through the site's server, which
+ * sends it back to the page it left rather than to CALLBACK_PATH. Same tab,
+ * same trip.
+ */
+const ASKING_SERVER = 'simcluster:asking-server';
+
+/**
  * A sign-in as the group that this browser keeps, and whose it is: the DID
  * of the person who was signed in when they made it, and what the group's
  * host granted. It is picked up again only for that person, and let go
@@ -142,18 +156,17 @@ function writeAsGroup(kept: AsGroup | null) {
 }
 
 /** What can be allowed later, on top of signing in, and what each asks for. */
-type More =
-	'post' | 'react' | 'follow' | 'declare' | 'announce' | 'notify' | 'optout' | 'file' | 'mutes';
-const MORE: Record<More, { key: string; scopes: string[] }> = {
-	post: { key: ASKING_POST, scopes: POST_SCOPES },
-	react: { key: ASKING_REACT, scopes: REACT_SCOPES },
-	follow: { key: ASKING_FOLLOW, scopes: FOLLOW_SCOPES },
-	declare: { key: ASKING_DECLARE, scopes: DECLARE_SCOPES },
-	announce: { key: ASKING_ANNOUNCE, scopes: ANNOUNCE_SCOPES },
-	notify: { key: ASKING_NOTIFY, scopes: NOTIFY_SCOPES },
-	optout: { key: ASKING_OPTOUT, scopes: OPTOUT_SCOPES },
-	file: { key: ASKING_FILE, scopes: FILE_SCOPES },
-	mutes: { key: ASKING_MUTES, scopes: MUTE_SCOPES }
+type More = Part;
+const MORE: Record<More, { key: string; scopes: readonly string[] }> = {
+	post: { key: ASKING_POST, scopes: PART_SCOPES.post },
+	react: { key: ASKING_REACT, scopes: PART_SCOPES.react },
+	follow: { key: ASKING_FOLLOW, scopes: PART_SCOPES.follow },
+	declare: { key: ASKING_DECLARE, scopes: PART_SCOPES.declare },
+	announce: { key: ASKING_ANNOUNCE, scopes: PART_SCOPES.announce },
+	notify: { key: ASKING_NOTIFY, scopes: PART_SCOPES.notify },
+	optout: { key: ASKING_OPTOUT, scopes: PART_SCOPES.optout },
+	file: { key: ASKING_FILE, scopes: PART_SCOPES.file },
+	mutes: { key: ASKING_MUTES, scopes: PART_SCOPES.mutes }
 };
 type Asked = Record<More, boolean>;
 const NOT_ASKED: Asked = {
@@ -182,9 +195,13 @@ function readKept(): Kept | null {
 	try {
 		const raw: unknown = JSON.parse(localStorage.getItem(KEY) ?? 'null');
 		if (!raw || typeof raw !== 'object') return null;
-		const { did, scope } = raw as Record<string, unknown>;
+		const { did, scope, via } = raw as Record<string, unknown>;
 		return typeof did === 'string' && did.startsWith('did:')
-			? { did, scope: typeof scope === 'string' ? scope : '' }
+			? {
+					did,
+					scope: typeof scope === 'string' ? scope : '',
+					...(via === 'server' ? { via } : {})
+				}
 			: null;
 	} catch {
 		return null;
@@ -264,8 +281,8 @@ class Account {
 	error = $state<string | null>(null);
 	/** True when the site now asks for more than this session was granted: signing in again fixes it. */
 	stale = $state(false);
-	/** The OAuth session, for making requests as the person. */
-	session = $state.raw<OAuthSession | null>(null);
+	/** The session, for making requests as the person: the browser client's, or one through the site's server. */
+	session = $state.raw<Session | null>(null);
 	/** Whether this sign-in may post to Bluesky, and edit and delete posts. */
 	posting = $state<Posting>('unknown');
 	/** Whether this sign-in may like and repost from the Feed, and read posts as the person (src/lib/feed). */
@@ -302,6 +319,8 @@ class Account {
 
 	#client: Promise<BrowserOAuthClient> | null = null;
 	#started = false;
+	/** Whether the person's own session is through the site's server. */
+	#viaServer = false;
 	/** The library's test for an error that means a session is over, once the library is loaded. */
 	#isOver: ((e: unknown) => boolean) | null = null;
 	/** Tries made to pick up the kept sign-in that failed for a reason that may pass. */
@@ -353,7 +372,8 @@ class Account {
 				// A session revoked or run out elsewhere: this browser is signed out, of it alone.
 				onSessionDeleted: (sub) => {
 					if (sub === GROUP.did) this.#forgetGroup();
-					else if (sub === this.did) this.#forget();
+					// A browser session they had before signing in through the server is not this one.
+					else if (sub === this.did && !this.#viaServer) this.#forget();
 				}
 			});
 		});
@@ -381,19 +401,41 @@ class Account {
 		this.#started = true;
 		const kept = readKept();
 		const returning = location.pathname === CALLBACK_PATH;
+		// Back from signing in through the site's server, on the page it left.
+		const viaServer = asking(ASKING_SERVER);
+		asking(ASKING_SERVER, false);
 		const asked = { ...NOT_ASKED };
 		for (const more of Object.keys(MORE) as More[]) {
-			asked[more] = returning && asking(MORE[more].key);
+			asked[more] = (returning || viaServer) && asking(MORE[more].key);
 			asking(MORE[more].key, false);
 		}
 		const askedGroup = returning && asking(ASKING_GROUP);
 		asking(ASKING_GROUP, false);
-		if (!this.mode || (!kept && !returning)) {
+		// The site's server sends a sign-in that didn't work back with why.
+		const failed = readSignInError(new URL(location.href));
+		if (failed) {
+			const url = new URL(location.href);
+			url.searchParams.delete('oauth_error');
+			await goto(url.pathname + url.search + url.hash, { replace: true, shallow: true }).catch(
+				() => {}
+			);
+		}
+		const hinted = hasSignedInHint();
+		if (!this.mode || (!kept && !returning && !viaServer && !hinted)) {
 			this.status = 'out';
+			if (failed) this.error = failed;
 			if (returning) await goto('/', { replaceState: true });
 			return;
 		}
-		if (!returning) return this.#resume(kept!);
+		if (!returning) {
+			if (viaServer || kept?.via === 'server' || (!kept && hinted)) {
+				await this.#resumeServer(kept, viaServer && !failed ? asked : null);
+			} else {
+				await this.#resume(kept!);
+			}
+			if (failed) this.error = failed;
+			return;
+		}
 		try {
 			const client = await this.#load();
 			// Back here with nothing to finish (the page opened again, say): as on any other page.
@@ -410,7 +452,9 @@ class Account {
 				await this.#arriveAsGroup(client, result.session, kept, askedGroup);
 			} else {
 				this.#use(result.session, SCOPE, asked);
-				await this.#pickUpGroup(client, result.session.did);
+				// Signed in with the browser client over one through the server: that one goes.
+				if (kept?.via === 'server') void endServerSession();
+				await this.#pickUpGroup(result.session.did, client);
 				this.arrived = true;
 			}
 			await goto(backTo(result.state), { replaceState: true });
@@ -466,20 +510,61 @@ class Account {
 				this.error =
 					'Your sign-in could not be picked up just now. The site is still trying, or you can sign in again.';
 			}
-			this.#waitToResume(kept);
+			this.#waitToResume(() => this.#resume(kept));
 			return;
 		}
 		this.#tries = 0;
 		this.#use(session, kept.scope);
-		await this.#pickUpGroup(client, session.did);
+		await this.#pickUpGroup(session.did, client);
 	}
 
-	/** Wait to try picking up the kept sign-in again: for a while, or until the browser is back online or the tab is shown. */
-	#waitToResume(kept: Kept) {
+	/**
+	 * Pick up a sign-in through the site's server: ask the server who is
+	 * signed in. As with the browser client, only a definite no signs them
+	 * out here; the server not answering is tried again, the same way. A
+	 * browser sign-in this browser kept from before is picked up instead,
+	 * when the server has none (a sign-in through it that didn't finish).
+	 * `asked` is what was asked for, when just back from signing in.
+	 */
+	async #resumeServer(kept: Kept | null, asked: Asked | null = null) {
+		this.#stopWaiting?.();
+		this.#stopWaiting = null;
+		const probe = await probeServerSession();
+		if (probe.status === 'in') {
+			this.#tries = 0;
+			const session: Session = serverSession(probe.info, () => {
+				if (this.session !== session) return;
+				this.#forget();
+				this.error = 'Your sign-in has run out. You can sign in again.';
+			});
+			const same = kept?.via === 'server' && kept.did === probe.info.did;
+			this.#use(session, asked || !same ? SCOPE : kept.scope, asked ?? NOT_ASKED, true);
+			if (asked) this.arrived = true;
+			await this.#pickUpGroup(session.did);
+			return;
+		}
+		if (probe.status === 'out') {
+			if (kept && kept.via !== 'server') return this.#resume(kept);
+			const had = kept?.via === 'server';
+			this.#forget();
+			if (had) this.error = 'Your sign-in has run out. You can sign in again.';
+			return;
+		}
+		this.#tries += 1;
+		if (this.#tries > PATIENCE && this.status === 'starting') {
+			this.status = 'out';
+			this.error =
+				'Your sign-in could not be picked up just now. The site is still trying, or you can sign in again.';
+		}
+		this.#waitToResume(() => this.#resumeServer(kept, asked));
+	}
+
+	/** Wait to try picking up the sign-in again: for a while, or until the browser is back online or the tab is shown. */
+	#waitToResume(again: () => Promise<void>) {
 		const delay = AGAIN[Math.min(this.#tries, AGAIN.length) - 1] ?? AGAIN[0];
 		const now = () => {
 			stop();
-			void this.#resume(kept);
+			void again();
 		};
 		const shown = () => {
 			if (document.visibilityState === 'visible') now();
@@ -496,9 +581,10 @@ class Account {
 		this.#stopWaiting = stop;
 	}
 
-	#use(session: OAuthSession, scope: string, asked: Asked = NOT_ASKED) {
+	#use(session: Session, scope: string, asked: Asked = NOT_ASKED, viaServer = false) {
 		this.#stopWaiting?.();
 		this.#tries = 0;
+		this.#viaServer = viaServer;
 		this.session = session;
 		this.did = session.did;
 		this.status = 'in';
@@ -515,7 +601,7 @@ class Account {
 		this.optingOut = 'unknown';
 		this.filing = 'unknown';
 		this.readingMutes = 'unknown';
-		writeKept({ did: session.did, scope });
+		writeKept({ did: session.did, scope, ...(viaServer ? { via: 'server' as const } : {}) });
 		wantProfiles([session.did]);
 		// What the server granted, as it said when it signed them in.
 		session.getTokenInfo(false).then(
@@ -559,17 +645,28 @@ class Account {
 			this.error = why;
 			return;
 		}
-		this.#use(await client.restore(kept.did), kept.scope);
+		if (kept.via === 'server') await this.#resumeServer(kept);
+		else this.#use(await client.restore(kept.did), kept.scope);
 		if (!asked) this.error = why;
 	}
 
 	/**
 	 * Pick up the sign-in as the group this browser keeps, if it was made by
-	 * the person now signed in. One made by anyone else is let go.
+	 * the person now signed in. One made by anyone else is let go. `client`
+	 * is the browser client their own session came from; with none (a
+	 * sign-in through the site's server) it is loaded only if there is a
+	 * sign-in as the group to pick up.
 	 */
-	async #pickUpGroup(client: BrowserOAuthClient, did: string) {
+	async #pickUpGroup(did: string, own?: BrowserOAuthClient) {
 		const held = readAsGroup();
 		if (!held) return;
+		let client: BrowserOAuthClient;
+		try {
+			client = own ?? (await this.#load());
+		} catch (e) {
+			console.warn('Group session', e);
+			return;
+		}
 		if (held.by === did) {
 			try {
 				this.#useGroup(await client.restore(GROUP.did), did);
@@ -584,8 +681,9 @@ class Account {
 			writeAsGroup(null);
 			await client.revoke(GROUP.did).catch((e) => console.warn('Group session', e));
 		}
-		// Either of those leaves the library pointing at the group: point it back at the person.
-		await client.restore(did).catch((e) => console.warn('Sign-in', e));
+		// Either of those leaves the library pointing at the group: point it back at the
+		// person, when their own session is the library's.
+		if (own) await own.restore(did).catch((e) => console.warn('Sign-in', e));
 	}
 
 	#useGroup(session: OAuthSession, by: string) {
@@ -701,7 +799,7 @@ class Account {
 	signIn(input: string, choices: Choices = {}) {
 		const chosen = CHOICES.filter((one) => choices[one]);
 		for (const one of CHOICES) asking(MORE[one].key, chosen.includes(one));
-		return this.#go(cleanHandle(input), { scope: this.#scopeOf(chosen) });
+		return this.#go(cleanHandle(input), { parts: chosen });
 	}
 
 	/**
@@ -715,7 +813,7 @@ class Account {
 		if (!who) return;
 		const kept = (Object.keys(MORE) as More[]).filter((one) => this.#has(one));
 		for (const one of Object.keys(MORE) as More[]) asking(MORE[one].key, kept.includes(one));
-		return this.#go(who, { scope: this.#scopeOf(kept) });
+		return this.#go(who, { parts: kept });
 	}
 
 	/**
@@ -772,7 +870,7 @@ class Account {
 		const who = this.handle ?? this.did;
 		if (!who) return;
 		asking(MORE[more].key, true);
-		return this.#go(who, { scope: this.#scopeWith(more) });
+		return this.#go(who, { parts: this.#withMore(more) });
 	}
 
 	/** Whether this sign-in has been granted one of the things allowed later. */
@@ -818,14 +916,12 @@ class Account {
 	}
 
 	/**
-	 * What to ask for when allowing one more thing: everything signing in
-	 * asks for, what this sign-in already has, and the new thing. Asking
-	 * again without what it has would take that away.
+	 * What to ask for when allowing one more thing, on top of everything
+	 * signing in asks for: what this sign-in already has, and the new thing.
+	 * Asking again without what it has would take that away.
 	 */
-	#scopeWith(more: More): string {
-		return this.#scopeOf(
-			(Object.keys(MORE) as More[]).filter((one) => one === more || this.#has(one))
-		);
+	#withMore(more: More): More[] {
+		return (Object.keys(MORE) as More[]).filter((one) => one === more || this.#has(one));
 	}
 
 	/** Everything signing in asks for, and these on top. */
@@ -878,10 +974,40 @@ class Account {
 		this.readingMutes = 'no';
 	}
 
-	async #go(input: string, options: { prompt?: 'create'; scope?: string }) {
+	/**
+	 * Go to sign in: with `parts` on top of what signing in always asks for,
+	 * or with `scope` as it stands (signing in as the group).
+	 */
+	async #go(
+		input: string,
+		options: { prompt?: 'create'; parts?: readonly More[]; scope?: string }
+	) {
 		if (!input || this.busy) return;
 		if (!this.mode) {
 			this.error = 'Signing in works on the site’s own address.';
+			return;
+		}
+		// Through the site's server, when this build signs in that way. Signing in
+		// as the group stays with the browser client: the group's host signs it in.
+		if (__AUTH_MODE__ === 'bff' && this.mode === 'web' && !options.scope) {
+			this.busy = true;
+			this.error = null;
+			asking(ASKING_SERVER, true);
+			// Back with the browser's back button, from a page the browser kept as it was.
+			const shown = (event: PageTransitionEvent) => {
+				if (!event.persisted) return;
+				window.removeEventListener('pageshow', shown);
+				for (const one of Object.values(MORE)) asking(one.key, false);
+				asking(ASKING_SERVER, false);
+				this.busy = false;
+			};
+			window.addEventListener('pageshow', shown);
+			goSignIn(
+				input,
+				options.prompt ? [] : (options.parts ?? []),
+				location.pathname + location.search,
+				options.prompt === 'create'
+			);
 			return;
 		}
 		// A loopback sign-in comes back to 127.0.0.1, and the session must be kept there too.
@@ -895,7 +1021,7 @@ class Account {
 			const client = await this.#load();
 			await client.signIn(input, {
 				...(options.prompt ? { prompt: options.prompt } : {}),
-				scope: options.scope ?? SCOPE,
+				scope: options.scope ?? this.#scopeOf(options.parts ?? []),
 				state: location.pathname + location.search
 			});
 		} catch (e) {

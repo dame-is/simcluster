@@ -1,12 +1,23 @@
-import { json } from '@sveltejs/kit';
-import { webClientMetadata } from '#lib/atproto/client-metadata.ts';
+/**
+ * The confidential client's document (src/lib/atproto/client-metadata.ts),
+ * served by the site's server rather than written at build time, so it
+ * can be withheld from a deployment that can't back it up.
+ */
 
-// Written once, when the site is built, for the address it is built for.
-export const prerender = true;
+import { confidentialClientMetadata } from '#lib/atproto/client-metadata.ts';
+import { isConfigured } from '#lib/server/oauth/env.ts';
+import { json, siteOrigin } from '#lib/server/oauth/http.ts';
 
-export function GET() {
-	// A build with no public address (a local one) has no web client to describe:
-	// it signs in as a loopback client, which needs no document.
-	if (!__SITE_ORIGIN__) return json({ note: 'This build has no public address to sign in at.' });
-	return json(webClientMetadata(__SITE_ORIGIN__));
+export const prerender = false;
+
+export function GET({ url }) {
+	const origin = siteOrigin(url);
+	// Not found, rather than a browser client's document in its place: an
+	// authorization server that read a public document at this address would
+	// take the confidential client's id for a public one. And a confidential
+	// document whose keys can't be served is a client no one can sign in to.
+	if (!origin || !isConfigured()) return new Response('Not found', { status: 404 });
+	// Not cached here: authorization servers keep their own copy for minutes,
+	// and a second cache in front only hides a deploy.
+	return json(confidentialClientMetadata(origin));
 }

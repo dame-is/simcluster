@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitest/config';
-import adapter from '@sveltejs/adapter-static';
+import adapter from '@sveltejs/adapter-vercel';
 import { sveltekit } from '@sveltejs/kit/vite';
 
 /**
@@ -65,11 +65,42 @@ function analytics(): boolean {
 	return process.env.VERCEL === '1';
 }
 
+/**
+ * Which OAuth client a new sign-in uses (docs/backend-oauth.md): `bff`, the
+ * site's own server (src/routes/api/oauth), or anything else, the browser
+ * client, as it always was. Decided when the site is built, because the
+ * pages are static and can't ask the server whether it has a key and a
+ * database. Set it in the same change as the server's variables. Either
+ * way, a sign-in someone already has, of either kind, keeps working.
+ */
+function authMode(): 'bff' | 'browser' {
+	return process.env.PUBLIC_AUTH_MODE?.trim() === 'bff' ? 'bff' : 'browser';
+}
+
+/**
+ * Anything named PUBLIC_ can end up in the site's code, which every visitor
+ * downloads. The backend's signing key, database key and encryption key must
+ * never be named so: a build with a name like that stops here.
+ */
+function noPublicSecrets() {
+	const risky = Object.keys(process.env).filter(
+		(name) => /^PUBLIC_/.test(name) && /(JWK|SERVICE|SECRET|ENC_KEY|PRIVATE)/i.test(name)
+	);
+	if (risky.length) {
+		throw new Error(
+			`These variables look like secrets but are named PUBLIC_, which can put them in the site's code: ${risky.join(', ')}. Rename them without PUBLIC_.`
+		);
+	}
+}
+
+noPublicSecrets();
+
 export default defineConfig({
 	define: {
 		__SITE_ORIGIN__: JSON.stringify(siteOrigin()),
 		__SUPABASE__: JSON.stringify(supabase()),
-		__ANALYTICS__: JSON.stringify(analytics())
+		__ANALYTICS__: JSON.stringify(analytics()),
+		__AUTH_MODE__: JSON.stringify(authMode())
 	},
 	// Locally the site signs in as a loopback client, which has to be served from 127.0.0.1.
 	server: { host: '127.0.0.1' },
@@ -81,7 +112,12 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter()
+			// Every page is still prerendered to a static file (src/routes/+layout.ts).
+			// Only the backend sign-in's routes (src/routes/api/oauth, and the client
+			// documents beside them) run as functions. iad1 is next to the Supabase
+			// project that keeps the sessions (us-east-1); a function elsewhere pays
+			// the distance on every database read.
+			adapter: adapter({ regions: ['iad1'], maxDuration: 30 })
 		})
 	],
 	test: {

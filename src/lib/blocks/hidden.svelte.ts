@@ -36,7 +36,7 @@
  * does no harm a block guards against.
  */
 
-import type { OAuthSession } from '@atproto/oauth-client-browser';
+import type { Session } from '#lib/atproto/session.ts';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { account } from '#lib/atproto/account.svelte.ts';
 import { GRAPH, GROUP, MUTE_METHODS } from '#lib/atproto/config.ts';
@@ -105,7 +105,7 @@ class Hidden {
 	#for: string | null = null;
 	/** Counts sign-ins, so a read for someone signed in before lands nowhere. */
 	#gen = 0;
-	#session: OAuthSession | null = null;
+	#session: Session | null = null;
 	/** Everyone who has written in the rooms, but the member. */
 	#watched = new SvelteSet<string>();
 
@@ -146,7 +146,7 @@ class Hidden {
 	 * they mute when `mutes`: they want people they mute hidden, and haven't
 	 * been refused the permission for it. Called whenever any of that changes.
 	 */
-	keep(session: OAuthSession | null, writers: readonly string[], mutes: boolean) {
+	keep(session: Session | null, writers: readonly string[], mutes: boolean) {
 		const did = session?.did ?? null;
 		if (did !== this.#for) this.#reset(did);
 		this.#session = session;

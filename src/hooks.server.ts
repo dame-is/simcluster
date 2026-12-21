@@ -9,12 +9,18 @@
  * the other files the site serves pass through untouched.
  */
 
+import { building, dev } from '$app/env';
 import type { Handle } from '@sveltejs/kit/hooks';
 import { cardFor } from '#lib/og/cards.ts';
 import { shareTags, withTags } from '#lib/og/tags.ts';
 import { world } from '#lib/og/world.ts';
 
 export const handle: Handle = ({ event, resolve }) => {
+	// While the pages are being written, and on the dev server. Deployed, the
+	// server answers only the backend sign-in's routes (src/routes/api/oauth)
+	// and addresses no page has, none of which has a card, and the graph
+	// `world()` reads from the project's folder isn't there to read.
+	if (!building && !dev) return resolve(event);
 	const card = cardFor(event.url.pathname, world().bySlug);
 	if (!card) return resolve(event);
 	// The site is served from the root of its origin, as signing in already needs it to be (vite.config.ts).

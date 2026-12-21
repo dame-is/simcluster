@@ -26,7 +26,7 @@
  * part of what every visitor downloads.
  */
 
-import type { OAuthSession } from '@atproto/oauth-client-browser';
+import type { Session } from '#lib/atproto/session.ts';
 import { SpaceClient } from '@atproto/lex-space';
 import type { Cid } from '@atproto/lex-data';
 import { screen, type Sight } from '#lib/blocks/hidden.ts';
@@ -168,7 +168,7 @@ export class SharedRooms {
 	/** Whether a presence write is waiting its turn: it says whatever is current when that comes. */
 	#waiting = false;
 
-	constructor(session: OAuthSession, options: SharedRoomsOptions = {}) {
+	constructor(session: Session, options: SharedRoomsOptions = {}) {
 		this.did = session.did;
 		this.#mayShow = options.mayShow ?? (async () => true);
 		this.#sight = options.sight ?? (() => null);

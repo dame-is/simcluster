@@ -90,13 +90,13 @@ npm run check    # types, and Svelte's own checks
 npm test         # unit tests (Vitest)
 npm run lint     # formatting check (Prettier)
 npm run format   # fix formatting
-npm run build    # static site into build/
+npm run build    # the site, for Vercel (.vercel/output)
 npm run palettes # rewrite src/palettes.css after changing a palette
-npm run preview  # serve build/ locally
+npm run preview  # serve the build locally
 npm run lexicons # regenerate src/lib/lexicons from lexicons/
 ```
 
-The site builds to static files with `@sveltejs/adapter-static`, so any static host can serve it. Pages are rendered in the browser, since everything they show is in the browser. The build writes one small HTML file per account in the directory, so `/directory/<handle>` works without a server.
+The site builds with `@sveltejs/adapter-vercel`. Every page is still prerendered to a static file and rendered in the browser, since everything they show is in the browser. The build writes one small HTML file per account in the directory, so `/directory/<handle>` works without a server. The only things that run on a server are the routes for signing in through the site's own server, which are built and switched off: see [docs/backend-oauth.md](docs/backend-oauth.md). Until that is switched on, nothing the site does needs them.
 
 The build also draws a share card for every page: the picture, title and line a link to it shows when it is posted somewhere. `docs/share-cards.md` has what they look like and how they are made.
 
@@ -124,6 +124,7 @@ src/
     settings/           your settings, and where they are kept; shortcuts/ for the keyboard shortcuts
     notifications/      every notification, and posting an announcement
     oauth/callback/     where signing in comes back to
+    api/oauth/          signing in through the site's own server, and its proxy (docs/backend-oauth.md); switched off
     og/                 the share cards' pictures, drawn when the site is built
   hooks.server.ts       writes each page's share card tags into its head
   lib/
@@ -134,6 +135,7 @@ src/
                         towards rooms with something new
     about/              the About page's sources, and its timeline: the moments, how they are laid out, the canvas
     atproto/            sign-in, the group, the shared rooms, moderation, the settings space, members' faces (docs/atproto.md)
+    server/oauth/       the server's side of signing in through the site (docs/backend-oauth.md); never in the pages
     settings/           your choices, kept in the browser and in your account
     keys/               keyboard shortcuts: what each does and its keys, listening for them, the hints, the list of them
     notifications/      the bell's notifications: from the rooms, announcements, Bluesky (docs/notifications.md)
@@ -172,7 +174,10 @@ static/landmarks/       the snapshots the Landmarks rooms start from
 scripts/                the scripts that gathered and analysed that graph,
                         gather-landmarks.ts, which writes static/landmarks/,
                         build-palettes.mjs, which writes the palettes,
-                        and vendor-rainshare-kit.mjs, which copies in Rainshare's kit
+                        vendor-rainshare-kit.mjs, which copies in Rainshare's kit,
+                        and three for signing in through the site's server: generate-oauth-key.mjs,
+                        check-oauth-config.mjs and check-backend-oauth.mjs (docs/backend-oauth.md)
+sql/oauth/              the tables that signing in through the site's server keeps, and their sweep
 ```
 
 Svelte 5 with runes, SvelteKit 3, TypeScript, d3 for pan and zoom. Imports from `src/lib` are written `#lib/…` with the file extension.
