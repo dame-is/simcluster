@@ -20,8 +20,9 @@ export const REMOVES: ReadonlySet<string> = new Set(['!takedown', '!hide']);
 /**
  * A label of the group's own that pins something in the rooms: a line to
  * the top of the chat, a thread to the top of the forum, a reply to the top
- * of its thread's replies (src/lib/talk/pins.ts). With `exp` it comes down
- * by itself; without, it stays until the group deletes it.
+ * of its thread's replies, a poll to the top of the polls
+ * (src/lib/talk/pins.ts). With `exp` it comes down by itself; without, it
+ * stays until the group deletes it.
  */
 export const PIN = 'pin';
 

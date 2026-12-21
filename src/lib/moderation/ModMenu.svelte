@@ -17,7 +17,7 @@
 
 	/**
 	 * The menu on something written in the rooms (a line in the chat, a
-	 * thread, a reply): Copy link, where it has an address of its own
+	 * thread, a reply, a poll): Copy link, where it has an address of its own
 	 * (`link`), for any member; Report, for any member but the one who wrote
 	 * it; and Hide, for an admin or moderator whose roles let them label in
 	 * the rooms. With none of those, there is no button.
@@ -27,7 +27,7 @@
 	 * it goes to (src/lib/talk/spots.ts).
 	 *
 	 * Where it is `pinnable` (a line in the chat, a thread, a reply to a
-	 * thread), the same people get Pin, which asks how long for: an hour, a
+	 * thread, a poll), the same people get Pin, which asks how long for: an hour, a
 	 * day, a week, until it is unpinned, or until a time they choose. On
 	 * something pinned it offers Unpin, and Change how long.
 	 *
