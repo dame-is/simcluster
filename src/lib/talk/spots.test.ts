@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { tid } from '#lib/atproto/tid.ts';
-import { CHAT_LINES, type Message, type Poll, type Reply, type Thread } from '#lib/data/types.ts';
+import {
+	CHAT_LINES,
+	type Answer,
+	type Message,
+	type Poll,
+	type Reply,
+	type Thread
+} from '#lib/data/types.ts';
 import { anchorOf } from '#lib/forum/tree.ts';
 import {
+	answerAnchor,
+	answerHref,
 	labelOf,
 	lineAnchor,
 	lineHref,
@@ -45,14 +54,29 @@ const poll: Poll = {
 	at: 1,
 	votes: []
 };
+const answer: Answer = {
+	id: 'did:plc:bo/rabbit-hole',
+	prompt: 'rabbit-hole',
+	text: 'Moss',
+	by: bo,
+	at: 1
+};
 const known: Known = {
 	messages: [line],
 	threads: [thread],
 	replies: [reply],
 	polls: [poll],
-	questions: []
+	questions: [],
+	answers: [answer]
 };
-const nothing: Known = { messages: [], threads: [], replies: [], polls: [], questions: [] };
+const nothing: Known = {
+	messages: [],
+	threads: [],
+	replies: [],
+	polls: [],
+	questions: [],
+	answers: []
+};
 
 const spot = (path: string) => spotOf(`${HOME}${path}`, homes);
 
@@ -113,6 +137,14 @@ describe('spotOf', () => {
 	it('reads polls, questions, games, accounts, posts, asks and landmarks', () => {
 		expect(spot(pollHref(poll.id))?.what).toEqual({ kind: 'poll', id: poll.id });
 		expect(spot('/icebreakers?q=p12')?.what).toEqual({ kind: 'question', id: 'p12' });
+		expect(spot(answerHref('rabbit-hole', answer.id))?.what).toEqual({
+			kind: 'answer',
+			question: 'rabbit-hole',
+			anchor: answerAnchor(answer.id)
+		});
+		expect(answerHref('rabbit-hole', answer.id)).toBe(
+			'/icebreakers?q=rabbit-hole#answer-did_plc_bo~rabbit-hole'
+		);
 		expect(spot('/arcade/circle')?.what).toEqual({ kind: 'game', game: 'circle' });
 		expect(spot('/directory/ada.example.com')?.what).toEqual({
 			kind: 'account',
@@ -162,6 +194,10 @@ describe('labelOf', () => {
 		expect(label(threadHref(thread.id))).toMatchObject({ where: 'Forum', what: 'Where next' });
 		expect(label(replyHref(thread.id, reply.id)).what).toBe('Ada’s reply in “Where next”');
 		expect(label(pollHref(poll.id)).what).toBe('Tea or coffee?');
+		expect(label(answerHref('rabbit-hole', answer.id))).toMatchObject({
+			where: 'Icebreakers',
+			what: 'Bo’s answer to “What is the last rabbit hole you fell down?”'
+		});
 		expect(label('/arcade/circle')).toMatchObject({ where: 'Arcade', what: 'Perfect circle' });
 		expect(label('/directory/ada.example.com').what).toBe('@ada.example.com');
 	});
@@ -222,6 +258,16 @@ describe('labelOf', () => {
 			gone: true
 		});
 		expect(gone(pollHref(poll.id))).toMatchObject({ what: 'Poll not found', gone: true });
+		expect(gone(answerHref('nonsense', answer.id))).toMatchObject({
+			what: 'Answer not found',
+			gone: true
+		});
+		expect(gone(answerHref('rabbit-hole', answer.id))).toMatchObject({
+			what: 'Answer to “What is the last rabbit hole you fell down?” not found',
+			gone: true
+		});
+		// An answer to another question is not this one.
+		expect(gone(answerHref('place', answer.id), known).gone).toBe(true);
 		// What is there is not gone, and an account or a post is never known to be.
 		expect(gone(threadHref(thread.id), known).gone).toBe(false);
 		expect(gone('/directory/did:plc:ada').gone).toBe(false);

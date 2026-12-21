@@ -970,3 +970,79 @@ describe('icebreaker questions from members', () => {
 		expect(db.answers.map((a) => a.prompt)).toEqual(['rabbit-hole']);
 	});
 });
+
+describe('replies and reactions on icebreaker answers', () => {
+	const answer = rec(ADA, make.answer('rabbit-hole', 'Moss', NOW - 60_000));
+	const answerId = idOf(ADA, answer.rkey);
+	const answerUri = uriOf(ADA, COLLECTIONS.answer, answer.rkey);
+
+	it('writes a reply to an answer as a reply that points at it', () => {
+		const write = make.answerReply(answerId, 'Which moss?', NOW);
+		expect(write?.collection).toBe(COLLECTIONS.reply);
+		expect(write?.record).toEqual({
+			$type: COLLECTIONS.reply,
+			thread: answerUri,
+			body: 'Which moss?',
+			createdAt: iso(NOW)
+		});
+		expect(make.answerReply('nonsense', 'Hm', NOW)).toBeNull();
+	});
+
+	it('keeps replies to an answer apart from the forum’s replies and the polls’ comments', () => {
+		const later = rec(ADA, make.answerReply(answerId, 'Sphagnum', NOW - 1000));
+		const first = rec(BO, make.answerReply(answerId, 'Which moss?', NOW - 5000));
+		const db = toDb([answer, later, first], names, NOW);
+		expect(db.replies).toEqual([]);
+		expect(db.comments).toEqual([]);
+		expect(db.answerReplies.map((r) => [r.answer, r.body, r.by.name])).toEqual([
+			[answerId, 'Which moss?', 'Bo'],
+			[answerId, 'Sphagnum', 'Ada']
+		]);
+	});
+
+	it('keeps the replies when an answer is changed, since it is kept under the same key', () => {
+		const reply = rec(BO, make.answerReply(answerId, 'Which moss?', NOW - 5000));
+		const changed = rec(ADA, make.answer('rabbit-hole', 'Moss, and lichen', NOW - 1000));
+		expect(changed.rkey).toBe(answer.rkey);
+		const db = toDb([changed, reply], names, NOW);
+		expect(db.answers.map((a) => a.text)).toEqual(['Moss, and lichen']);
+		expect(db.answerReplies.map((r) => r.body)).toEqual(['Which moss?']);
+	});
+
+	it('drops replies to an answer that is gone, or that the group hides', () => {
+		const reply = rec(BO, make.answerReply(answerId, 'Which moss?', NOW - 5000));
+		expect(toDb([reply], names, NOW).answerReplies).toEqual([]);
+		const hide: Rec = {
+			repo: GROUP.did,
+			collection: 'com.atproto.label.record',
+			rkey: '3l',
+			value: { $type: 'com.atproto.label.record', uri: answerUri, val: '!hide', cts: iso(NOW) }
+		};
+		const db = toDb([answer, reply, hide], names, NOW);
+		expect(db.answers).toEqual([]);
+		expect(db.answerReplies).toEqual([]);
+	});
+
+	it('does not let a forum reply answer a reply to an answer', () => {
+		const thread = rec(BO, make.thread('Tea', 'Which?', NOW - 9000));
+		const threadId = idOf(BO, thread.rkey);
+		const reply = rec(BO, make.answerReply(answerId, 'Which moss?', NOW - 5000));
+		const crossed = rec(ADA, make.reply(threadId, 'Over here', NOW - 1000, idOf(BO, reply.rkey)));
+		const db = toDb([answer, thread, reply, crossed], names, NOW);
+		expect(db.replies.map((r) => r.parent)).toEqual([null]);
+	});
+
+	it('reads reactions on an answer and on a reply to one, and drops them with the answer', () => {
+		const reply = rec(BO, make.answerReply(answerId, 'Which moss?', NOW - 5000));
+		const replyId = idOf(BO, reply.rkey);
+		const onAnswer = rec(BO, make.reaction('answer', answerId, '🌱', NOW - 4000));
+		const onReply = rec(ADA, make.reaction('reply', replyId, '😂', NOW - 3000));
+		expect(onAnswer.value).toMatchObject({ subject: answerUri, emoji: '🌱' });
+		const db = toDb([answer, reply, onAnswer, onReply], names, NOW);
+		expect(db.reactions.map(({ on, subject, emoji, by }) => ({ on, subject, emoji, by }))).toEqual([
+			{ on: 'answer', subject: answerId, emoji: '🌱', by: BO },
+			{ on: 'reply', subject: replyId, emoji: '😂', by: ADA }
+		]);
+		expect(toDb([reply, onAnswer, onReply], names, NOW).reactions).toEqual([]);
+	});
+});

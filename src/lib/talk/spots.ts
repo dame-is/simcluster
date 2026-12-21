@@ -1,7 +1,8 @@
 /**
  * Links to somewhere on this site, written in the chat or the forum: a
- * room, a thread, a reply in one, a line in the chat, a poll, a game, an
- * account in the Directory. A link like that is a spot, and RichText shows
+ * room, a thread, a reply in one, a line in the chat, a poll, an
+ * icebreaker question or an answer to one, a game, an account in the
+ * Directory. A link like that is a spot, and RichText shows
  * it as one (./SpotLink.svelte): in the colour of the room it goes to, and
  * named by what is there (the thread's title, who said the line) rather
  * than by its address.
@@ -40,6 +41,7 @@ export type What =
 	| { kind: 'reply'; thread: string; anchor: string }
 	| { kind: 'poll'; id: string }
 	| { kind: 'question'; id: string }
+	| { kind: 'answer'; question: string; anchor: string }
 	| { kind: 'game'; game: string }
 	| { kind: 'account'; account: string }
 	| { kind: 'post' }
@@ -80,6 +82,17 @@ export const threadHref = (id: string) => `/forum?thread=${param(id)}`;
 export const replyHref = (thread: string, id: string) => `${threadHref(thread)}#${anchorOf(id)}`;
 /** A poll. */
 export const pollHref = (id: string) => `/polls?poll=${param(id)}`;
+
+/** The id of an icebreaker answer's element, for a link straight to it (`#answer-…`), made as a line's is. */
+export const answerAnchor = (id: string) =>
+	`answer-${id.replaceAll(':', '_').replaceAll('/', '~')}`;
+/**
+ * An icebreaker answer, under its question. The question is always named,
+ * even today's, so the link still goes to the answer once another question
+ * is up.
+ */
+export const answerHref = (question: string, id: string) =>
+	`/icebreakers?q=${param(question)}#${answerAnchor(id)}`;
 
 /* ── Reading a link ── */
 
@@ -156,6 +169,8 @@ export function spotOf(href: string, homes: readonly string[]): Spot | null {
 		}
 		case 'icebreakers': {
 			const question = query.get('q');
+			if (question && hash.startsWith('answer-'))
+				return at({ kind: 'answer', question, anchor: hash });
 			if (question) return at({ kind: 'question', id: question });
 			break;
 		}
@@ -178,7 +193,10 @@ export function spotOf(href: string, homes: readonly string[]): Spot | null {
 /* ── Naming it ── */
 
 /** What the rooms know, for naming what a spot points at. */
-export type Known = Pick<Db, 'messages' | 'threads' | 'replies' | 'polls' | 'questions'>;
+export type Known = Pick<
+	Db,
+	'messages' | 'threads' | 'replies' | 'polls' | 'questions' | 'answers'
+>;
 
 export type Label = {
 	/** Where it is ("Forum"), said before what it is; null when what it is says it already. */
@@ -247,6 +265,16 @@ export function labelOf(spot: Spot, known: Known, settled = false): Label {
 		case 'question': {
 			const question = promptById(what.id, known.questions);
 			return question ? named(question.text) : missing('A question', 'Question not found');
+		}
+		case 'answer': {
+			const question = promptById(what.question, known.questions);
+			if (!question) return missing('An answer', 'Answer not found');
+			const asked = `“${snippet(question.text, 80)}”`;
+			const answer = known.answers.find(
+				(a) => a.prompt === question.id && answerAnchor(a.id) === what.anchor
+			);
+			if (answer) return named(`${answer.by.name}’s answer to ${asked}`);
+			return missing(`An answer to ${asked}`, `Answer to ${asked} not found`);
 		}
 		case 'game':
 			// The games are written into the site, so one that is not among them is never there.

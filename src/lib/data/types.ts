@@ -63,6 +63,13 @@ export type Score = { id: string; game: GameId; value: number; by: Author; at: n
  */
 export type Answer = { id: string; prompt: string; text: string; by: Author; at: number };
 
+/**
+ * A reply to an icebreaker answer. Kept as a reply (net.simcluster.reply)
+ * that points at the answer, the way a comment points at its poll. The
+ * replies to an answer are one list, oldest first: none answers another.
+ */
+export type AnswerReply = { id: string; answer: string; body: string; by: Author; at: number };
+
 /** A question a member added to the icebreakers' rotation. */
 export type Question = { id: string; text: string; by: Author; at: number };
 
@@ -139,6 +146,8 @@ export type Db = {
 	experiments: Experiment[];
 	scores: Score[];
 	answers: Answer[];
+	/** Replies to the icebreaker answers still here, oldest first. */
+	answerReplies: AnswerReply[];
 	/** The questions members have added to the icebreakers, oldest first. */
 	questions: Question[];
 	polls: Poll[];
@@ -147,6 +156,6 @@ export type Db = {
 	drawings: Drawing[];
 	/** The whiteboard's notes, lowest first. */
 	notes: Note[];
-	/** Reactions on chat lines, threads and replies that are still here, oldest first. */
+	/** Reactions on chat lines, threads, replies and icebreaker answers that are still here, oldest first. */
 	reactions: Reaction[];
 };

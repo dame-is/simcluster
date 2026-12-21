@@ -40,6 +40,7 @@ const EMPTY: Db = Object.freeze({
 	questions: [],
 	polls: [],
 	comments: [],
+	answerReplies: [],
 	drawings: [],
 	notes: [],
 	reactions: []
@@ -148,19 +149,22 @@ class Store {
 	/* ── Reactions ── */
 
 	/**
-	 * Put an emoji on a chat line, a thread or a reply (by its collection and
-	 * id), or take it off if the member has it on already. False when it is
-	 * not one emoji or the thing is not here.
+	 * Put an emoji on a chat line, a thread, a reply or an icebreaker answer
+	 * (by its collection and id), or take it off if the member has it on
+	 * already. False when it is not one emoji or the thing is not here.
 	 */
 	react(on: ReactionOn, id: string, raw: string): boolean {
 		const emoji = toEmoji(raw);
 		const db = this.db;
+		const has = (list: readonly { id: string }[]) => list.some((it) => it.id === id);
 		const here =
 			on === 'message'
-				? db.messages.some((m) => m.id === id)
+				? has(db.messages)
 				: on === 'thread'
-					? db.threads.some((t) => t.id === id)
-					: db.replies.some((r) => r.id === id) || db.comments.some((c) => c.id === id);
+					? has(db.threads)
+					: on === 'answer'
+						? has(db.answers)
+						: has(db.replies) || has(db.comments) || has(db.answerReplies);
 		const live = this.#live();
 		if (!emoji || !here || !live) return false;
 		live.react(on, id, emoji);
@@ -260,6 +264,13 @@ class Store {
 		return text ? (this.#live()?.answer(prompt, text) ?? null) : null;
 	}
 
+	/** Reply to an icebreaker answer that is here. */
+	replyToAnswer(answer: string, rawBody: string): string | null {
+		const body = cleanText(rawBody, ANSWER_REPLY);
+		if (!body || !this.db.answers.some((a) => a.id === answer)) return null;
+		return this.#live()?.replyToAnswer(answer, body) ?? null;
+	}
+
 	/** Add a question to the rotation, unless the member already has QUESTIONS_WAITING waiting. */
 	addQuestion(raw: string): string | null {
 		const text = oneLine(raw, QUESTION_TEXT);
@@ -336,6 +347,13 @@ export const NOTE_TEXT = 200;
 export const POLL_QUESTION = 300;
 export const POLL_OPTION = 100;
 export const POLL_OPTIONS = 10;
+
+/**
+ * How long a reply to an icebreaker answer can be: as long as an answer.
+ * The record would take more (it is the forum's), but a longer talk is
+ * the forum's to have.
+ */
+export const ANSWER_REPLY = 600;
 
 /** How long an icebreaker question a member adds can be. */
 export const QUESTION_TEXT = 300;

@@ -35,6 +35,7 @@ const empty = (): Db => ({
 	questions: [],
 	polls: [],
 	comments: [],
+	answerReplies: [],
 	drawings: [],
 	notes: [],
 	reactions: []
@@ -238,6 +239,108 @@ describe('the Lab, icebreakers, arcade and chat', () => {
 		const up = list.find((n) => n.kind === 'question-up');
 		expect(up?.verb).toMatch(/^Your question (is today’s|was the day’s) icebreaker$/);
 		expect(up?.at).toBeLessThanOrEqual(NOW);
+	});
+
+	describe('replies and reactions on answers', () => {
+		const mine = {
+			id: `${ME}/rabbit-hole`,
+			prompt: 'rabbit-hole',
+			text: 'Moss',
+			by: YOU,
+			at: NOW - 6 * H
+		};
+		const adas = {
+			id: `${ADA.id}/rabbit-hole`,
+			prompt: 'rabbit-hole',
+			text: 'Ovens',
+			by: ADA,
+			at: NOW - 6 * H
+		};
+		const reply = (id: string, answer: string, body: string, by: typeof ADA, at: number) => ({
+			id,
+			answer,
+			body,
+			by,
+			at
+		});
+		const href = (answer: string) =>
+			`/icebreakers?q=rabbit-hole#answer-${answer.replaceAll(':', '_').replaceAll('/', '~')}`;
+
+		it('tells me of replies to my answer, and later ones under an answer I replied to', () => {
+			const db = empty();
+			db.answers.push(mine, adas);
+			db.answerReplies.push(
+				reply('r1', mine.id, 'Which moss?', BO, NOW - 2 * H),
+				reply('r2', adas.id, 'Early', BO, NOW - 5 * H),
+				reply('r3', adas.id, 'Mine', YOU, NOW - 4 * H),
+				reply('r4', adas.id, 'Late', CY, NOW - 3 * H),
+				reply('r5', adas.id, 'Pictures soon', ADA, NOW - H)
+			);
+			const list = notes(db);
+			const toMine = list.find((n) => n.kind === 'answer-reply');
+			expect(toMine).toMatchObject({
+				verb: 'replied to your answer to',
+				subject: 'What is the last rabbit hole you fell down?',
+				quote: 'Which moss?',
+				href: href(mine.id),
+				room: 'icebreakers',
+				personal: true
+			});
+			// Cy's and Ada's came after mine, Bo's before; they are gathered as one, with the latest's words.
+			const also = list.filter((n) => n.kind === 'also-answer-reply');
+			expect(also).toHaveLength(1);
+			expect(also[0]).toMatchObject({
+				who: [ADA, CY],
+				verb: 'also replied under their answer to',
+				quote: 'Pictures soon',
+				href: href(adas.id)
+			});
+		});
+
+		it('tells me when a reply mentions me, above its being a reply to my answer', () => {
+			const db = empty();
+			db.answers.push(mine, adas);
+			db.answerReplies.push(
+				reply('r1', mine.id, 'Ask @me.example.com', BO, NOW - 2 * H),
+				reply('r2', adas.id, 'Also @me.example.com', BO, NOW - H)
+			);
+			const list = notes(db, 'me.example.com');
+			expect(kinds(list)).toEqual(['mention', 'mention']);
+			expect(list.map((n) => n.verb)).toEqual([
+				'mentioned you in a reply under Ada’s answer to',
+				'mentioned you in a reply under your answer to'
+			]);
+		});
+
+		it('says nothing of replies to answers that are gone, or of my own', () => {
+			const db = empty();
+			db.answers.push(mine);
+			db.answerReplies.push(
+				reply('r1', `${ADA.id}/gone`, 'Hm', BO, NOW - H),
+				reply('r2', mine.id, 'Talking to myself', YOU, NOW - H)
+			);
+			expect(notes(db)).toEqual([]);
+		});
+
+		it('gathers reactions to my answer and to my replies under answers', () => {
+			const db = empty();
+			db.answers.push(mine, adas);
+			db.answerReplies.push(reply(`${ME}/r1`, adas.id, 'Which ovens?', YOU, NOW - 3 * H));
+			db.reactions.push(
+				{ id: 'x1', on: 'answer', subject: mine.id, emoji: '🌱', by: ADA.id, at: NOW - 2 * H },
+				{ id: 'x2', on: 'answer', subject: mine.id, emoji: '🌱', by: BO.id, at: NOW - H },
+				{ id: 'x3', on: 'answer', subject: adas.id, emoji: '🍞', by: BO.id, at: NOW - H },
+				{ id: 'x4', on: 'reply', subject: `${ME}/r1`, emoji: '👍', by: ADA.id, at: NOW - H }
+			);
+			const got = notes(db).map((n) => [n.who.map((w) => w.name).join(' '), n.verb, n.href]);
+			expect(got).toEqual(
+				expect.arrayContaining([
+					['Bo Ada', 'reacted 🌱 to your answer to', href(mine.id)],
+					['Ada', 'reacted 👍 to your reply under their answer to', href(adas.id)]
+				])
+			);
+			expect(got).toHaveLength(2);
+		});
 	});
 
 	it('tells me when someone beats my best, whichever way better goes', () => {

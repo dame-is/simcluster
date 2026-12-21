@@ -13,7 +13,8 @@
  *   polls        polls and comments on them
  *   lab          projects
  *   arcade       scores
- *   icebreakers  answers, and the day's question once a new day has begun
+ *   icebreakers  answers and replies to them, and the day's question once a
+ *                new day has begun
  *   whiteboard   drawings, and notes put up, moved or changed
  *   rainshare    asks, once the board has been opened this visit (it is
  *                read only from its own room, src/lib/rainshare/)
@@ -73,7 +74,7 @@ function itemsIn(room: RoomId, db: Db, asks: readonly AskLike[] | null, me: stri
 		case 'arcade':
 			return db.scores.map((s) => ({ at: s.at, by: s.by.id }));
 		case 'icebreakers':
-			return db.answers.map((a) => ({ at: a.at, by: a.by.id }));
+			return [...db.answers, ...db.answerReplies].map((a) => ({ at: a.at, by: a.by.id }));
 		case 'whiteboard':
 			return [
 				...db.drawings.map((d) => ({ at: d.at, by: d.by.id })),

@@ -608,8 +608,9 @@ export class SharedRooms {
 	}
 
 	/**
-	 * Put a reaction on a chat line, a thread or a reply, or take it off if
-	 * this member has it on already. `emoji` is expected one (toEmoji).
+	 * Put a reaction on a chat line, a thread, a reply or an icebreaker
+	 * answer, or take it off if this member has it on already. `emoji` is
+	 * expected one (toEmoji).
 	 */
 	react(on: ReactionOn, id: string, emoji: string) {
 		const subject = uriOfId(COLLECTIONS[on], id);
@@ -625,6 +626,11 @@ export class SharedRooms {
 
 	answer(prompt: string, text: string) {
 		return this.#fire(make.answer(prompt, text), true);
+	}
+
+	/** A reply to an icebreaker answer. */
+	replyToAnswer(answer: string, body: string) {
+		return this.#fire(make.answerReply(answer, body));
 	}
 
 	addQuestion(text: string) {

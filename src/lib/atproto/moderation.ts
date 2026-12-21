@@ -310,6 +310,14 @@ export function gistOf(valid: Valid, max = 200): Gist {
 					href: `/polls?poll=${encodeURIComponent(onId)}`
 				};
 			}
+			if (on?.collection === COLLECTIONS.answer) {
+				return {
+					...base,
+					what: 'A reply to an icebreaker answer',
+					says: cut(valid.value.body),
+					href: '/icebreakers'
+				};
+			}
 			return {
 				...base,
 				what: 'A reply in the forum',
