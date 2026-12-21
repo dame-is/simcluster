@@ -4,22 +4,24 @@
 
 <script lang="ts">
 	import { store } from '#lib/data/store.svelte.ts';
-	import type { GameId } from '#lib/data/types.ts';
+	import type { GameId, TypingMode } from '#lib/data/types.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { moved, rise } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
-	import { GAMES, leaderboard } from './board.ts';
+	import { leaderboard, showScore } from './board.ts';
+	import { MODES } from './modes.ts';
 	import { period } from './period.svelte.ts';
 
 	/**
 	 * A game's best scores, one row a player. A row is its player's, whichever
 	 * score of theirs it shows, so a better score moves their row up the board
 	 * and rolls its figure over. It counts the stretch of time the Arcade is
-	 * set to (period.svelte.ts): all time, or the last seven days.
+	 * set to (period.svelte.ts): all time, or the last seven days. With a
+	 * `mode`, it is the board for that way of playing alone.
 	 */
-	let { game, limit = 8 }: { game: GameId; limit?: number } = $props();
+	let { game, mode, limit = 8 }: { game: GameId; mode?: TypingMode; limit?: number } = $props();
 
-	const rows = $derived(leaderboard(store.db.scores, game, limit, period.since));
+	const rows = $derived(leaderboard(store.db.scores, game, limit, period.since, mode));
 </script>
 
 <!-- What stands in for a scoreboard until the scores have been read. -->
@@ -41,7 +43,7 @@
 {/snippet}
 
 <div class="board">
-	<h3>Scoreboard</h3>
+	<h3>Scoreboard{mode ? `: ${MODES[mode].name}` : ''}</h3>
 	{#if rows.length}
 		<ol>
 			{#each rows as score, i (score.by.id)}
@@ -54,7 +56,7 @@
 					<span class="rank mono">{i + 1}</span>
 					<Disc author={score.by} size={22} />
 					<span class="who">{score.by.name}</span>
-					<span class="value mono"><Roll value={GAMES[game].show(score.value)} /></span>
+					<span class="value mono"><Roll value={showScore(game, score.value, mode)} /></span>
 				</li>
 			{/each}
 		</ol>

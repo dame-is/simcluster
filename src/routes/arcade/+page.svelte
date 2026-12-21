@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { bestFor, GAME_IDS, GAMES } from '#lib/arcade/board.ts';
+	import { MODES } from '#lib/arcade/modes.ts';
 	import GameArt from '#lib/arcade/GameArt.svelte';
 	import Period from '#lib/arcade/Period.svelte';
 	import Scoreboard, { bones as boardBones } from '#lib/arcade/Scoreboard.svelte';
@@ -69,11 +70,15 @@
 					<h2 class="display">{game.name}</h2>
 					<p>{game.about}</p>
 					<p class="small muted">
-						{best ? `Your best: ${game.show(best.value)}` : 'You have not played yet.'}
+						{#if best}
+							Your best: {game.show(best.value)}
+						{:else}
+							You have not played {game.ranked ? `${MODES[game.ranked].name} ` : ''}yet.
+						{/if}
 					</p>
 					<a class="btn" data-kind="primary" href={resolve(game.path)}>Play</a>
 				</div>
-				<Scoreboard game={id} limit={5} />
+				<Scoreboard game={id} mode={game.ranked} limit={5} />
 			</li>
 		{/each}
 	</ul>

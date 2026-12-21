@@ -15,10 +15,12 @@
 	import PeekButton from '#lib/directory/PeekButton.svelte';
 	import { snippet } from '#lib/notifications/notes.ts';
 	import { graphemes, warningName, type Album, type Comment } from '#lib/photos/album.ts';
-	import { COMMENT_CHARS, commentProblem } from '#lib/photos/draft.ts';
-	import NewAlbum from '#lib/photos/NewAlbum.svelte';
+	import { COMMENT_CHARS, commentProblem, MAX_PHOTOS } from '#lib/photos/draft.ts';
+	import AlbumForm from '#lib/photos/AlbumForm.svelte';
 	import { photos } from '#lib/photos/photos.svelte.ts';
 	import Picture from '#lib/photos/Picture.svelte';
+	import { fitFor, rowsFor, shapeOf } from '#lib/photos/rows.ts';
+	import { pileFor } from '#lib/photos/stack.ts';
 	import Viewer from '#lib/photos/Viewer.svelte';
 	import { REPO_URL } from '#lib/site.ts';
 	import { roomById } from '#lib/rooms.ts';
@@ -44,11 +46,21 @@
 	 * (src/lib/atproto/account.svelte.ts, `allowPhotos`), as the
 	 * notifications do, so signing in doesn't ask everyone for it.
 	 *
+	 * The list shows each album as a pile of prints (src/lib/photos/stack.ts).
 	 * `?album=<repo/rkey>` in the address opens one album, so it can be
-	 * linked to.
+	 * linked to: its title, large, then its photos whole, in rows across the
+	 * room (src/lib/photos/rows.ts), then the talk about it. Beside your own
+	 * album are adding photos to it, which only its creator can do
+	 * (src/lib/photos/album.ts), and deleting it.
 	 */
 
 	const room = roomById('photos')!;
+
+	// The bones of an album: its photos' shapes, width over height, a row at a time.
+	const FRAMES = [
+		[1.5, 0.75, 1.33],
+		[0.8, 1.5, 1.5]
+	];
 
 	// The pool opens for a member when they come in, once their sign-in allows it, and not
 	// while the room is being built and shut to them (UNDER_CONSTRUCTION in src/lib/rooms.ts).
@@ -121,11 +133,25 @@
 	/* ── An album ── */
 
 	let looking = $state<number | null>(null);
+	/** How wide the album's gallery is, which its rows are laid out to fill (src/lib/photos/rows.ts). */
+	let galleryWidth = $state(0);
+	const fit = $derived(fitFor(galleryWidth));
+	const rows = $derived(
+		open
+			? rowsFor(
+					open.photos.map((photo) => photo.width / photo.height),
+					galleryWidth,
+					fit
+				)
+			: []
+	);
 	let busy = $state<string | null>(null);
 	/** Whether the last comment went in, for the button's "Posted". */
 	let commented = $state(false);
 	let actError = $state<string | null>(null);
 	let sure = $state(false);
+	/** Whether the form for adding photos to your album is open. */
+	let adding = $state(false);
 	let said = $state('');
 	let focus = $state<string | null>(null);
 	let replyTo = $state<Comment | null>(null);
@@ -140,6 +166,7 @@
 			focus = null;
 			replyTo = null;
 			sure = false;
+			adding = false;
 			actError = null;
 		});
 	});
@@ -259,9 +286,13 @@
 
 <!-- An album card while the albums are on their way: the shape of one, in bones. -->
 {#snippet albumBone(w: number)}
-	<li class="card album">
+	<li class="album">
 		<span class="entry">
-			<span class="cover"><i class="bone" data-shape="block"></i></span>
+			<span class="pile">
+				<span class="print" style:width="{w + 30}%" style:--shape="4 / 3">
+					<i class="bone" data-shape="block"></i>
+				</span>
+			</span>
 			<span class="about">
 				<span class="t"><i class="bone" style:--bone-w="{w}%"></i></span>
 				<i class="bone" style:--bone-w="9em"></i>
@@ -276,16 +307,36 @@
 	<span class="hatch"><span class="mono">{warningWords(album)}</span></span>
 {/snippet}
 
+<!--
+  An album in the list: its cover on top of up to two of its next photos,
+  as prints in a pile (src/lib/photos/stack.ts). Behind a content warning
+  the prints under the cover are blank, and the cover says what it warns of.
+-->
 {#snippet entry(album: Album)}
+	{const hide = $derived(covered(album))}
 	<a href={linkTo(album.id)}>
-		<span class="cover">
-			{#if covered(album)}
-				{@render hatch(album)}
-			{:else if album.photos[0] && space}
-				<Picture {space} photo={album.photos[0]} />
-			{:else}
-				<span class="none small muted">No photos</span>
-			{/if}
+		<span class="pile">
+			{#each pileFor( album.id, album.photos.map((photo) => photo.width / photo.height) ) as print (print.depth)}
+				{const photo = $derived(print.photo === null ? null : album.photos[print.photo])}
+				<span
+					class="print"
+					data-depth={print.depth}
+					style:width="{print.width * 100}%"
+					style:--shape={print.shape}
+					style:--tilt="{print.tilt}deg"
+					style:--x="{print.shift[0] * 100}%"
+					style:--y="{print.shift[1] * 100}%"
+					style:z-index={3 - print.depth}
+				>
+					{#if hide && !print.depth}
+						{@render hatch(album)}
+					{:else if photo && !hide && space}
+						<Picture {space} {photo} />
+					{:else if !photo}
+						<span class="none small muted">No photos</span>
+					{/if}
+				</span>
+			{/each}
 		</span>
 		<span class="about">
 			<span class="t">{album.title || 'Untitled album'}</span>
@@ -322,20 +373,26 @@
 		{#if openId}
 			<div class="photos" data-view="album">
 				<div class="album-view">
-					<div class="card post" data-first>
+					<div class="hero">
+						<p class="kicker"><i class="bone" style:--bone-w="8em"></i></p>
 						<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
-						<h2><i class="bone" style:--bone-w="45%"></i></h2>
-						<div class="by">
-							<i class="bone" data-shape="disc" style:--bone-s="26px"></i>
-							<i class="bone" style:--bone-w="11em"></i>
+						<h2 class="display"><i class="bone" style:--bone-w="70%"></i></h2>
+						<div class="credit">
+							<div class="by">
+								<i class="bone" data-shape="disc" style:--bone-s="28px"></i>
+								<i class="bone" style:--bone-w="11em"></i>
+							</div>
 						</div>
-						<i class="bone" style:--bone-w="12em"></i>
 					</div>
-					<ul class="shots">
-						{#each { length: 8 }, i (i)}
-							<li><i class="bone" data-shape="block"></i></li>
+					<div class="gallery" style:--gap="8px">
+						{#each FRAMES as row, r (r)}
+							<div class="row">
+								{#each row as shape, i (i)}
+									<i class="bone frame" data-shape="block" style:--shape={shape}></i>
+								{/each}
+							</div>
 						{/each}
-					</ul>
+					</div>
 				</div>
 			</div>
 		{:else}
@@ -430,16 +487,23 @@
 						<p><a href={resolve('/photos')}>Every album</a></p>
 					</div>
 				{:else if open}
-					<article class="card post" data-first>
+					<header class="hero">
+						<p class="kicker mono">
+							<span>Album</span>
+							<span>{count(open.photos.length, 'photo')}</span>
+							{#if open.warnings.length}
+								<span class="pill" title="Content warning">{warningWords(open)}</span>
+							{/if}
+						</p>
 						<h2 class="display">{open.title || 'Untitled album'}</h2>
-						<div class="by">
-							<Disc author={by(open.repo)} size={26} peek /><Byline
-								by={by(open.repo)}
-								at={open.at}
-							/>
-						</div>
-						{#if open.description}<p class="text">{open.description}</p>{/if}
-						<div class="acts">
+						{#if open.description}<p class="lede">{open.description}</p>{/if}
+						<div class="credit">
+							<div class="by">
+								<Disc author={by(open.repo)} size={28} peek /><Byline
+									by={by(open.repo)}
+									at={open.at}
+								/>
+							</div>
 							<button
 								class="act"
 								type="button"
@@ -453,12 +517,8 @@
 								Favourite
 								<span class="mono">{open.faves.length || ''}</span>
 							</button>
-							<span class="mono tally">{count(open.photos.length, 'photo')}</span>
-							{#if open.warnings.length}
-								<span class="pill" title="Content warning">{warningWords(open)}</span>
-							{/if}
 						</div>
-					</article>
+					</header>
 
 					{#if open.photos.length && covered(open)}
 						<div class="hatch gate">
@@ -469,193 +529,216 @@
 							</button>
 						</div>
 					{:else if open.photos.length}
-						<ul class="shots" aria-label="Photos">
-							{#each open.photos as photo, i (photo.uri)}
-								<li>
-									<button class="shot" type="button" onclick={() => (looking = i)}>
-										{#if space}<Picture {space} {photo} />{/if}
-										<span class="sr-only">Photo {i + 1}{photo.alt ? `: ${photo.alt}` : ''}</span>
-									</button>
-								</li>
+						<div
+							class="gallery"
+							role="list"
+							aria-label="Photos"
+							style:--gap="{fit.gap}px"
+							bind:clientWidth={galleryWidth}
+						>
+							{#each rows as row, r (r)}
+								<div class="row" role="none" style:height="{row.height}px">
+									{#each row.photos as i (open.photos[i].uri)}
+										{const photo = $derived(open.photos[i])}
+										{const shape = $derived(shapeOf(photo.width / photo.height))}
+										<div
+											class="cell"
+											role="listitem"
+											style:flex={row.fills ? `${shape} 1 0px` : 'none'}
+											style:width={row.fills ? null : `${shape * row.height}px`}
+										>
+											<button class="shot" type="button" onclick={() => (looking = i)}>
+												{#if space}<Picture {space} {photo} />{/if}
+												<span class="sr-only">
+													Photo {i + 1}{photo.alt ? `: ${photo.alt}` : ''}
+												</span>
+											</button>
+										</div>
+									{/each}
+								</div>
 							{/each}
-						</ul>
+						</div>
 					{:else}
 						<p class="card empty">
-							There are no photos left in this album.{open.mine ? ' You can delete it.' : ''}
+							There are no photos left in this album.{open.mine
+								? ' You can add some, or delete it.'
+								: ''}
 						</p>
 					{/if}
 
-					{#key open.id}
-						<h3 class="talk" id="comments">
-							<Roll value={open.comments.length} />
-							{open.comments.length === 1 ? 'comment' : 'comments'}
-						</h3>
-						{#each open.comments as c (c.uri)}
-							{const veil = $derived(sightOf(c))}
-							{#if veil !== 'wait'}
-								<article
-									class="card post talk"
-									id={anchorOf(c)}
-									tabindex="-1"
-									data-veiled={veil || undefined}
-									in:fresh
-								>
-									{#if veil}
-										<Veiled {veil} what="comment" ids={[c.id]} />
-									{:else}
-										<div class="by">
-											<Disc author={by(c.repo)} size={26} peek /><Byline
-												by={by(c.repo)}
-												at={c.at}
-											/>
-											{#if c.repo === viewer}
-												<button
-													class="btn by-more"
-													data-size="small"
-													data-kind="quiet"
-													type="button"
-													disabled={!!busy}
-													onclick={() => unsay(c)}
-												>
-													Delete
-												</button>
-											{/if}
-										</div>
-										{#if c.replyTo}
-											{const to = $derived(commentByUri.get(c.replyTo))}
-											{#if to && !sightOf(to)}
-												<button class="answers" type="button" onclick={() => goUp(to)}>
-													<span class="sr-only">In reply to</span>
-													<span class="answers-disc" aria-hidden="true">
-														<Disc author={by(to.repo)} size={16} />
-													</span>
-													<span class="answers-who">{nameOf(to.repo)}</span>
-													<span class="answers-says">{snippet(to.text, 140)}</span>
-												</button>
-											{:else}
-												<span class="answers" data-gone>
-													<span class="sr-only">In reply to:</span>
-													<span class="answers-says">
-														{to ? 'A hidden comment' : 'A comment that isn’t here'}
-													</span>
-												</span>
-											{/if}
-										{/if}
-										<p class="text">{c.text}</p>
-										<div class="acts">
-											<button class="act" type="button" onclick={() => answer(c)}>
-												{@render replyArrow()}
-												Reply<span class="sr-only"> to {nameOf(c.repo)}</span>
-											</button>
-											{#if c.focus && photoNumber(open, c.focus)}
-												{const n = $derived(photoNumber(open, c.focus))}
-												<button
-													class="act"
-													type="button"
-													disabled={covered(open)}
-													onclick={() => (looking = n - 1)}
-												>
-													{#if space && !covered(open)}
-														<span class="thumb" aria-hidden="true">
-															<Picture {space} photo={open.photos[n - 1]} />
+					<div class="talk-col">
+						{#key open.id}
+							<h3 class="talk" id="comments">
+								<Roll value={open.comments.length} />
+								{open.comments.length === 1 ? 'comment' : 'comments'}
+							</h3>
+							{#each open.comments as c (c.uri)}
+								{const veil = $derived(sightOf(c))}
+								{#if veil !== 'wait'}
+									<article
+										class="card post talk"
+										id={anchorOf(c)}
+										tabindex="-1"
+										data-veiled={veil || undefined}
+										in:fresh
+									>
+										{#if veil}
+											<Veiled {veil} what="comment" ids={[c.id]} />
+										{:else}
+											<div class="by">
+												<Disc author={by(c.repo)} size={26} peek /><Byline
+													by={by(c.repo)}
+													at={c.at}
+												/>
+												{#if c.repo === viewer}
+													<button
+														class="btn by-more"
+														data-size="small"
+														data-kind="quiet"
+														type="button"
+														disabled={!!busy}
+														onclick={() => unsay(c)}
+													>
+														Delete
+													</button>
+												{/if}
+											</div>
+											{#if c.replyTo}
+												{const to = $derived(commentByUri.get(c.replyTo))}
+												{#if to && !sightOf(to)}
+													<button class="answers" type="button" onclick={() => goUp(to)}>
+														<span class="sr-only">In reply to</span>
+														<span class="answers-disc" aria-hidden="true">
+															<Disc author={by(to.repo)} size={16} />
 														</span>
-													{/if}
-													About photo {n}
-												</button>
+														<span class="answers-who">{nameOf(to.repo)}</span>
+														<span class="answers-says">{snippet(to.text, 140)}</span>
+													</button>
+												{:else}
+													<span class="answers" data-gone>
+														<span class="sr-only">In reply to:</span>
+														<span class="answers-says">
+															{to ? 'A hidden comment' : 'A comment that isn’t here'}
+														</span>
+													</span>
+												{/if}
 											{/if}
-										</div>
-									{/if}
-								</article>
-							{/if}
-						{/each}
-					{/key}
-
-					<div class="card form talk">
-						<form onsubmit={(e) => comment(e, open)}>
-							<label class="label" for="ph-comment">
-								{account.name ? `Comment as ${account.name}` : 'Comment'}
-							</label>
-							{#if replyingTo}
-								<div class="replying" in:fold out:fold>
-									{@render replyArrow()}
-									<span class="replying-what">
-										Replying to <strong>{nameOf(replyingTo.repo)}</strong>
-										<span class="replying-says">{snippet(replyingTo.text, 140)}</span>
-									</span>
-									<button
-										class="replying-off"
-										type="button"
-										title="Don’t reply"
-										onclick={() => {
-											replyTo = null;
-											field?.focus();
-										}}
-									>
-										<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
-											<path
-												d="m4 4 8 8m0-8-8 8"
-												fill="none"
-												stroke="currentColor"
-												stroke-width="1.6"
-											/>
-										</svg>
-										<span class="sr-only">Don’t reply: comment on the album</span>
-									</button>
-								</div>
-							{/if}
-							{#if focus && photoNumber(open, focus)}
-								{const n = $derived(photoNumber(open, focus))}
-								<div class="replying" in:fold out:fold>
-									{#if space && !covered(open)}
-										<span class="thumb" aria-hidden="true">
-											<Picture {space} photo={open.photos[n - 1]} />
-										</span>
-									{/if}
-									<span class="replying-what">About photo {n}</span>
-									<button
-										class="replying-off"
-										type="button"
-										title="About the whole album"
-										onclick={() => {
-											focus = null;
-											field?.focus();
-										}}
-									>
-										<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
-											<path
-												d="m4 4 8 8m0-8-8 8"
-												fill="none"
-												stroke="currentColor"
-												stroke-width="1.6"
-											/>
-										</svg>
-										<span class="sr-only">Comment on the whole album instead</span>
-									</button>
-								</div>
-							{/if}
-							<textarea
-								id="ph-comment"
-								class="field"
-								rows="3"
-								bind:value={said}
-								bind:this={field}
-								required></textarea>
-							<div class="submit">
-								<BusyButton
-									label="Post comment"
-									doing="Posting"
-									done="Posted"
-									busy={busy === 'comment'}
-									ok={commented}
-									data-kind="primary"
-									type="submit"
-									disabled={!!sayProblem || (!!busy && busy !== 'comment')}
-								/>
-								{#if saidLeft < 40}
-									<span class="mono count" data-over={saidLeft < 0 || undefined}>{saidLeft}</span>
+											<p class="text">{c.text}</p>
+											<div class="acts">
+												<button class="act" type="button" onclick={() => answer(c)}>
+													{@render replyArrow()}
+													Reply<span class="sr-only"> to {nameOf(c.repo)}</span>
+												</button>
+												{#if c.focus && photoNumber(open, c.focus)}
+													{const n = $derived(photoNumber(open, c.focus))}
+													<button
+														class="act"
+														type="button"
+														disabled={covered(open)}
+														onclick={() => (looking = n - 1)}
+													>
+														{#if space && !covered(open)}
+															<span class="thumb" aria-hidden="true">
+																<Picture {space} photo={open.photos[n - 1]} />
+															</span>
+														{/if}
+														About photo {n}
+													</button>
+												{/if}
+											</div>
+										{/if}
+									</article>
 								{/if}
-							</div>
-						</form>
+							{/each}
+						{/key}
+
+						<div class="card form talk">
+							<form onsubmit={(e) => comment(e, open)}>
+								<label class="label" for="ph-comment">
+									{account.name ? `Comment as ${account.name}` : 'Comment'}
+								</label>
+								{#if replyingTo}
+									<div class="replying" in:fold out:fold>
+										{@render replyArrow()}
+										<span class="replying-what">
+											Replying to <strong>{nameOf(replyingTo.repo)}</strong>
+											<span class="replying-says">{snippet(replyingTo.text, 140)}</span>
+										</span>
+										<button
+											class="replying-off"
+											type="button"
+											title="Don’t reply"
+											onclick={() => {
+												replyTo = null;
+												field?.focus();
+											}}
+										>
+											<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+												<path
+													d="m4 4 8 8m0-8-8 8"
+													fill="none"
+													stroke="currentColor"
+													stroke-width="1.6"
+												/>
+											</svg>
+											<span class="sr-only">Don’t reply: comment on the album</span>
+										</button>
+									</div>
+								{/if}
+								{#if focus && photoNumber(open, focus)}
+									{const n = $derived(photoNumber(open, focus))}
+									<div class="replying" in:fold out:fold>
+										{#if space && !covered(open)}
+											<span class="thumb" aria-hidden="true">
+												<Picture {space} photo={open.photos[n - 1]} />
+											</span>
+										{/if}
+										<span class="replying-what">About photo {n}</span>
+										<button
+											class="replying-off"
+											type="button"
+											title="About the whole album"
+											onclick={() => {
+												focus = null;
+												field?.focus();
+											}}
+										>
+											<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+												<path
+													d="m4 4 8 8m0-8-8 8"
+													fill="none"
+													stroke="currentColor"
+													stroke-width="1.6"
+												/>
+											</svg>
+											<span class="sr-only">Comment on the whole album instead</span>
+										</button>
+									</div>
+								{/if}
+								<textarea
+									id="ph-comment"
+									class="field"
+									rows="3"
+									bind:value={said}
+									bind:this={field}
+									required></textarea>
+								<div class="submit">
+									<BusyButton
+										label="Post comment"
+										doing="Posting"
+										done="Posted"
+										busy={busy === 'comment'}
+										ok={commented}
+										data-kind="primary"
+										type="submit"
+										disabled={!!sayProblem || (!!busy && busy !== 'comment')}
+									/>
+									{#if saidLeft < 40}
+										<span class="mono count" data-over={saidLeft < 0 || undefined}>{saidLeft}</span>
+									{/if}
+								</div>
+							</form>
+						</div>
 					</div>
 
 					{#if space}
@@ -682,35 +765,63 @@
 					{#if open.mine}
 						<section class="card part" aria-labelledby="ph-yours">
 							<h3 id="ph-yours">Your album</h3>
-							<div class="row">
+							{#if adding && space}
+								<AlbumForm
+									{space}
+									to={open}
+									onmade={() => (adding = false)}
+									oncancel={() => (adding = false)}
+								/>
+							{:else}
+								<div class="row">
+									{#if sure}
+										<button
+											class="btn gone"
+											type="button"
+											disabled={!!busy}
+											onclick={() => forget(open)}
+										>
+											{busy === 'delete' ? 'Deleting…' : 'Delete it for good'}
+										</button>
+										<button
+											class="btn"
+											data-kind="quiet"
+											type="button"
+											onclick={() => (sure = false)}
+										>
+											Keep it
+										</button>
+									{:else}
+										{#if open.photos.length < MAX_PHOTOS}
+											<button
+												class="btn"
+												type="button"
+												disabled={!!busy}
+												onclick={() => (adding = true)}
+											>
+												Add photos
+											</button>
+										{/if}
+										<button
+											class="btn"
+											data-kind="quiet"
+											type="button"
+											onclick={() => (sure = true)}
+										>
+											Delete
+										</button>
+									{/if}
+								</div>
 								{#if sure}
-									<button
-										class="btn gone"
-										type="button"
-										disabled={!!busy}
-										onclick={() => forget(open)}
-									>
-										{busy === 'delete' ? 'Deleting…' : 'Delete it for good'}
-									</button>
-									<button
-										class="btn"
-										data-kind="quiet"
-										type="button"
-										onclick={() => (sure = false)}
-									>
-										Keep it
-									</button>
-								{:else}
-									<button class="btn" data-kind="quiet" type="button" onclick={() => (sure = true)}>
-										Delete
-									</button>
+									<p class="small muted">
+										The photos, and your own comments and favourite on it, go with it, here and on
+										Grain.
+									</p>
+								{:else if open.photos.length >= MAX_PHOTOS}
+									<p class="small muted">
+										It holds {MAX_PHOTOS} photos, as many as an album can.
+									</p>
 								{/if}
-							</div>
-							{#if sure}
-								<p class="small muted">
-									The photos, and your own comments and favourite on it, go with it, here and on
-									Grain.
-								</p>
 							{/if}
 						</section>
 					{/if}
@@ -751,9 +862,11 @@
 				{#if shown.length}
 					<ul class="grid">
 						{#each shown as { album, veil }, i (album.id)}
-							<li class="card album" animate:moved={{ i }} in:fresh={{ parted: true }}>
+							<li class="album" animate:moved={{ i }} in:fresh={{ parted: true }}>
 								{#if veil}
-									<span class="entry stub"><Veiled {veil} what="album" ids={[album.id]} /></span>
+									<span class="card entry stub">
+										<Veiled {veil} what="album" ids={[album.id]} />
+									</span>
 								{:else}
 									{@render entry(album)}
 								{/if}
@@ -773,7 +886,7 @@
 			>
 				{#if space}
 					{#key space.did}
-						<NewAlbum {space} onmade={made} />
+						<AlbumForm {space} onmade={made} />
 					{/key}
 				{/if}
 			</Compose>
@@ -798,54 +911,107 @@
 		margin: 0;
 	}
 
+	/* The albums, as piles of prints on the room's paper. */
 	.grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(100%, 13em), 1fr));
-		gap: 12px;
-	}
-
-	.album {
-		overflow: hidden;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 15em), 1fr));
+		gap: 28px 24px;
 	}
 
 	.album a,
 	.album .entry {
 		display: grid;
+		gap: 4px;
+		align-content: start;
 		height: 100%;
 		color: inherit;
 		text-decoration: none;
-		border-radius: inherit;
+		border-radius: var(--radius-card);
 	}
 
-	.album:has(a):hover {
-		border-color: var(--room);
+	.album a:focus-visible {
+		outline: 2px solid var(--text-accent);
+		outline-offset: 4px;
 	}
 
-	.cover {
+	/*
+	 * A pile: a box of the same shape for every album (PILE in
+	 * src/lib/photos/stack.ts), so the titles under a row of them line up,
+	 * with its prints in the middle, one on another. A print is its photo
+	 * whole, at its own shape, on a border of paper; content-box, so the
+	 * border doesn't crop the photo.
+	 */
+	.pile {
+		display: grid;
+		place-items: center;
+		aspect-ratio: 5 / 4;
+		padding: 14px;
+	}
+
+	.print {
+		grid-area: 1 / 1;
 		position: relative;
 		display: block;
-		aspect-ratio: 4 / 3;
+		box-sizing: content-box;
+		aspect-ratio: var(--shape);
 		overflow: hidden;
 		background: var(--bg-secondary);
+		border: 5px solid var(--bg-elevated);
+		border-radius: 2px;
+		box-shadow:
+			0 0 0 var(--edge) var(--border-subtle),
+			var(--shadow-tool);
+		rotate: var(--tilt, 0deg);
+		translate: var(--x, 0) var(--y, 0);
+		transition:
+			rotate var(--motion-panel) var(--ease-soft),
+			translate var(--motion-panel) var(--ease-soft),
+			box-shadow var(--motion-quick) var(--ease-soft);
 	}
 
-	.cover :global(.picture),
-	.cover .bone,
-	.cover .hatch {
+	.print :global(.picture),
+	.print .bone,
+	.print .hatch,
+	.print .none {
 		position: absolute;
 		inset: 0;
 	}
 
-	.cover .bone {
+	.print .bone {
 		width: 100%;
 		height: 100%;
 		border-radius: 0;
 	}
 
+	/* Picked up: the cover lifts. The prints under it fan out, unless less motion is asked for. */
+	.album a:is(:hover, :focus-visible) .print[data-depth='0'] {
+		box-shadow:
+			0 0 0 var(--edge) var(--border-subtle),
+			var(--shadow-pop);
+	}
+
+	.album a:is(:hover, :focus-visible) .t {
+		text-decoration: underline;
+		text-decoration-color: var(--room);
+		text-decoration-thickness: 2px;
+		text-underline-offset: 3px;
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		.album a:is(:hover, :focus-visible) .print[data-depth='0'] {
+			translate: 0 -4px;
+		}
+
+		.album a:is(:hover, :focus-visible) .print:not([data-depth='0']) {
+			rotate: calc(var(--tilt) * 1.6);
+			translate: calc(var(--x) * 1.7) calc(var(--y) * 1.7);
+		}
+	}
+
 	.none {
 		display: grid;
 		place-items: center;
-		height: 100%;
+		background: var(--bg-elevated);
 	}
 
 	/*
@@ -883,7 +1049,7 @@
 		display: grid;
 		gap: 4px;
 		align-content: start;
-		padding: 12px 16px 14px;
+		padding: 0 4px;
 	}
 
 	.stub {
@@ -956,10 +1122,104 @@
 		border-radius: var(--radius-control);
 	}
 
+	/*
+	 * An album: its header, then its photos across the whole room, as large
+	 * as the width allows, then the talk about it beside what can be done
+	 * about it (the side, which stays in view down a long talk).
+	 */
+	.photos[data-view='album'] {
+		grid-template-areas:
+			'head head'
+			'gallery gallery'
+			'talk side';
+		gap: 16px var(--cell);
+	}
+
 	.album-view {
+		display: contents;
+	}
+
+	.album-view > .post,
+	.album-view > .hero {
+		grid-area: head;
+	}
+
+	/*
+	 * An album's own heading, on the room's paper rather than a card, as the
+	 * group's page opens (src/routes/group/+page.svelte): what it is and how
+	 * many photos, small and spaced; its title, large; what its creator says
+	 * about it; then who shared it and the favourite, on one line.
+	 */
+	.hero {
+		display: grid;
+		gap: 10px;
+		padding: 12px 0 16px;
+	}
+
+	.hero .kicker {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 10px;
+		margin: 0;
+		font-size: calc(0.8rem * var(--mono-scale));
+		color: var(--text-tertiary);
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+	}
+
+	.hero .kicker > span + span:not(.pill)::before {
+		content: '·';
+		margin-right: 10px;
+	}
+
+	.hero .kicker .pill {
+		text-transform: none;
+		letter-spacing: normal;
+	}
+
+	.hero h2 {
+		max-width: 24ch;
+		font-size: clamp(2.1rem, 5.2cqw, 3.6rem);
+		line-height: 1.02;
+		overflow-wrap: anywhere;
+		text-wrap: balance;
+	}
+
+	.hero .lede {
+		max-width: 62ch;
+		margin: 2px 0 0;
+		font-size: 1.12rem;
+		line-height: 1.5;
+		color: var(--text-secondary);
+		white-space: pre-line;
+	}
+
+	.credit {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px 18px;
+		margin-top: 6px;
+	}
+
+	.album-view > .gallery,
+	.album-view > .gate,
+	.album-view > .empty {
+		grid-area: gallery;
+	}
+
+	.talk-col {
+		grid-area: talk;
 		display: grid;
 		gap: 12px;
+		align-content: start;
+		min-width: 0;
 		max-width: calc(var(--cell) * 22);
+	}
+
+	.side {
+		grid-area: side;
 	}
 
 	.post {
@@ -968,10 +1228,6 @@
 		grid-template-columns: minmax(0, 1fr);
 		gap: 10px;
 		padding: 18px 20px;
-	}
-
-	.post[data-first] {
-		border-color: var(--room);
 	}
 
 	.post h2 {
@@ -1098,16 +1354,32 @@
 		height: 100%;
 	}
 
-	.shots {
+	/*
+	 * The photos, each whole and at its own shape, in rows that fill the
+	 * width (src/lib/photos/rows.ts works out each row's height): the photos
+	 * in a full row share its width by their shapes; a last row that isn't
+	 * full sits at their own widths.
+	 */
+	.gallery {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(100%, 10em), 1fr));
-		gap: 6px;
+		gap: var(--gap);
+		min-width: 0;
+	}
+
+	.row {
+		display: flex;
+		gap: var(--gap);
+	}
+
+	.cell {
+		min-width: 0;
+		height: 100%;
 	}
 
 	.shot {
 		display: block;
 		width: 100%;
-		aspect-ratio: 1;
+		height: 100%;
 		padding: 0;
 		overflow: hidden;
 		background: var(--bg-secondary);
@@ -1116,9 +1388,24 @@
 		cursor: zoom-in;
 	}
 
-	.shots .bone {
-		height: auto;
-		aspect-ratio: 1;
+	/* A photo's stand-in: as wide as its shape asks beside the others, so a row fills the width. */
+	.frame {
+		--bone-w: auto;
+		--bone-h: auto;
+
+		flex: var(--shape) 1 0px;
+		aspect-ratio: var(--shape);
+	}
+
+	/* A phone fits about one to a row. */
+	@media (max-width: 760px) {
+		.frame {
+			flex-grow: 1;
+		}
+
+		.frame:not(:first-child) {
+			display: none;
+		}
 	}
 
 	.shot:disabled {
@@ -1347,33 +1634,21 @@
 		white-space: nowrap;
 	}
 
-	/* One column: what you can do about an album comes after it and before the talk about it. */
+	/* One column: what you can do about an album comes after its photos and before the talk about it. */
 	@container (max-width: 920px) {
 		.photos[data-view='album'] {
 			grid-template-columns: minmax(0, 1fr);
+			grid-template-areas: 'head' 'gallery' 'side' 'talk';
 			gap: 12px;
 		}
 
-		.album-view {
-			display: contents;
-		}
-
-		.album-view > :global(*),
 		.side {
 			max-width: calc(var(--cell) * 22);
-		}
-
-		.side {
-			order: 1;
 			position: static;
 			max-height: none;
 			margin: 0 0 12px;
 			padding: 0;
 			overflow: visible;
-		}
-
-		.talk {
-			order: 2;
 		}
 	}
 
@@ -1393,11 +1668,19 @@
 		/* Two albums across, so a phone shows more than one at a time. */
 		.grid {
 			grid-template-columns: repeat(auto-fill, minmax(min(100%, 9em), 1fr));
-			gap: 8px;
+			gap: 20px 12px;
+		}
+
+		.pile {
+			padding: 10px;
+		}
+
+		.print {
+			border-width: 3px;
 		}
 
 		.about {
-			padding: 10px 12px 12px;
+			padding: 0 2px;
 		}
 
 		.post {

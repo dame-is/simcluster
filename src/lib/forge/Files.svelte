@@ -182,6 +182,8 @@
 
 	.up a {
 		font-family: var(--font-mono);
+		letter-spacing: var(--mono-tracking);
+		word-spacing: var(--mono-word);
 	}
 
 	.last {

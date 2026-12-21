@@ -2,8 +2,15 @@
 	import { tick } from 'svelte';
 	import { SELF_LABELS } from '#lib/bluesky/embed.ts';
 	import BusyButton from '#lib/ui/BusyButton.svelte';
-	import { bytes } from './album.ts';
-	import { albumProblem, ALT_CHARS, DESCRIPTION_BYTES, MAX_PHOTOS, TITLE_BYTES } from './draft.ts';
+	import { bytes, type Album } from './album.ts';
+	import {
+		addProblem,
+		albumProblem,
+		ALT_CHARS,
+		DESCRIPTION_BYTES,
+		MAX_PHOTOS,
+		TITLE_BYTES
+	} from './draft.ts';
 	import type { PhotoSpace } from './space.svelte.ts';
 
 	/**
@@ -12,8 +19,23 @@
 	 * it needs a content warning. It becomes a gallery on Grain
 	 * (./draft.ts). The page passes in the pool and is told the new album's
 	 * id.
+	 *
+	 * Given `to`, one of the member's own albums, the same form adds photos
+	 * to it instead: only the photos, as many as the album has room for,
+	 * going after its last. The page is told the album's id once they are
+	 * in, and `oncancel` puts the form away.
 	 */
-	let { space, onmade }: { space: PhotoSpace; onmade: (id: string) => void } = $props();
+	let {
+		space,
+		to,
+		onmade,
+		oncancel
+	}: {
+		space: PhotoSpace;
+		to?: Album;
+		onmade: (id: string) => void;
+		oncancel?: () => void;
+	} = $props();
 
 	const uid = $props.id();
 
@@ -26,7 +48,7 @@
 	let warning = $state(false);
 	let describing = $state<number | null>(null);
 	let busy = $state(false);
-	/** Whether the last album went in, for the button's "Shared". */
+	/** Whether the last album or photos went in, for the button's "Shared" or "Added". */
 	let shared = $state(false);
 	let uploaded = $state(0);
 	let error = $state<string | null>(null);
@@ -37,7 +59,13 @@
 	const open = $derived(picked.find((p) => p.id === describing) ?? null);
 	const openIndex = $derived(open ? picked.indexOf(open) : -1);
 	const undescribed = $derived(picked.filter((p) => !p.alt.trim()).length);
-	const problem = $derived(albumProblem({ title, description, photos: picked.length }));
+	/** How many photos may be picked: 20, or what the album has room for. */
+	const room = $derived(MAX_PHOTOS - (to?.photos.length ?? 0));
+	const problem = $derived(
+		to
+			? addProblem(to.photos.length, picked.length)
+			: albumProblem({ title, description, photos: picked.length })
+	);
 	const titleLeft = $derived(TITLE_BYTES - bytes(title.trim()));
 	const descriptionLeft = $derived(DESCRIPTION_BYTES - bytes(description.trim()));
 
@@ -50,11 +78,13 @@
 
 	function pick(files: FileList | null) {
 		error = null;
-		const room = MAX_PHOTOS - picked.length;
+		const left = room - picked.length;
 		const pictures = [...(files ?? [])].filter((file) => file.type.startsWith('image/'));
-		if (pictures.length > room)
-			error = `An album holds ${MAX_PHOTOS} photos at most, so only the first ${room} were added.`;
-		for (const file of pictures.slice(0, Math.max(0, room)))
+		if (pictures.length > left)
+			error = to
+				? `This album has room for ${room} more, so only the first ${left} were added.`
+				: `An album holds ${MAX_PHOTOS} photos at most, so only the first ${left} were added.`;
+		for (const file of pictures.slice(0, Math.max(0, left)))
 			picked.push({ id: next++, file, url: URL.createObjectURL(file), alt: '' });
 		if (input) input.value = '';
 	}
@@ -68,10 +98,10 @@
 
 	function move(id: number, by: number) {
 		const at = picked.findIndex((p) => p.id === id);
-		const to = at + by;
-		if (at < 0 || to < 0 || to >= picked.length) return;
+		const there = at + by;
+		if (at < 0 || there < 0 || there >= picked.length) return;
 		const list = [...picked];
-		[list[at], list[to]] = [list[to], list[at]];
+		[list[at], list[there]] = [list[there], list[at]];
 		picked = list;
 	}
 
@@ -111,15 +141,11 @@
 		shared = false;
 		uploaded = 0;
 		error = null;
-		const id = await space.createAlbum(
-			{
-				title,
-				description,
-				warnings,
-				photos: picked.map(({ file, alt }) => ({ file, alt }))
-			},
-			(done) => (uploaded = done)
-		);
+		const photos = picked.map(({ file, alt }) => ({ file, alt }));
+		const progress = (done: number) => (uploaded = done);
+		const id = to
+			? (await space.addPhotos(to, photos, progress)) && to.id
+			: await space.createAlbum({ title, description, warnings, photos }, progress);
 		busy = false;
 		shared = !!id;
 		if (!id) {
@@ -181,7 +207,7 @@
 				type="file"
 				accept="image/*"
 				multiple
-				disabled={busy || picked.length >= MAX_PHOTOS}
+				disabled={busy || picked.length >= room}
 				bind:this={input}
 				onchange={(event) => pick(event.currentTarget.files)}
 			/>
@@ -189,12 +215,14 @@
 				class="btn"
 				data-size="small"
 				for="{uid}-files"
-				aria-disabled={busy || picked.length >= MAX_PHOTOS || undefined}
+				aria-disabled={busy || picked.length >= room || undefined}
 			>
-				{picked.length ? 'Add more photos' : 'Pick photos'}
+				{picked.length ? (to ? 'Pick more' : 'Add more photos') : 'Pick photos'}
 			</label>
 			{#if picked.length}
-				<span class="mono count">{picked.length} of {MAX_PHOTOS}</span>
+				<span class="mono count">{picked.length} of {room}</span>
+			{:else if to}
+				<span class="small muted">Room for {room} more</span>
 			{:else}
 				<span class="small muted">Up to {MAX_PHOTOS}</span>
 			{/if}
@@ -228,87 +256,108 @@
 			</div>
 		{:else if undescribed}
 			<p class="small muted">
-				{undescribed === 1 && picked.length === 1
-					? 'The photo has no description yet.'
-					: `${undescribed} of the photos have no description yet.`}
+				{undescribed > 1
+					? `${undescribed} of the photos have no description yet.`
+					: picked.length === 1
+						? 'The photo has no description yet.'
+						: 'One of the photos has no description yet.'}
 				Press ALT to add one, for people using screen readers.
 			</p>
 		{/if}
 	</div>
 
-	<div>
-		<label class="label" for="{uid}-title">Title</label>
-		<input
-			id="{uid}-title"
-			class="field"
-			placeholder="Saturday at the lake"
-			bind:value={title}
-			disabled={busy}
-			required
-		/>
-		{#if titleLeft < 20}
-			<span class="mono count" data-over={titleLeft < 0 || undefined}>{titleLeft}</span>
-		{/if}
-	</div>
+	{#if !to}
+		<div>
+			<label class="label" for="{uid}-title">Title</label>
+			<input
+				id="{uid}-title"
+				class="field"
+				placeholder="Saturday at the lake"
+				bind:value={title}
+				disabled={busy}
+				required
+			/>
+			{#if titleLeft < 20}
+				<span class="mono count" data-over={titleLeft < 0 || undefined}>{titleLeft}</span>
+			{/if}
+		</div>
 
-	<div>
-		<label class="label" for="{uid}-description">About it (if you like)</label>
-		<textarea id="{uid}-description" class="field" rows="3" bind:value={description} disabled={busy}
-		></textarea>
-		{#if descriptionLeft < 100}
-			<span class="mono count" data-over={descriptionLeft < 0 || undefined}>{descriptionLeft}</span>
-		{/if}
-	</div>
+		<div>
+			<label class="label" for="{uid}-description">About it (if you like)</label>
+			<textarea
+				id="{uid}-description"
+				class="field"
+				rows="3"
+				bind:value={description}
+				disabled={busy}></textarea>
+			{#if descriptionLeft < 100}
+				<span class="mono count" data-over={descriptionLeft < 0 || undefined}>
+					{descriptionLeft}
+				</span>
+			{/if}
+		</div>
 
-	<div class="warn">
-		<button
-			class="link-btn small"
-			type="button"
-			aria-expanded={warning}
-			aria-controls="{uid}-warning"
-			disabled={busy}
-			onclick={() => (warning = !warning)}
-		>
-			{warnings.length ? `Content warning: ${warningWords}` : 'Add a content warning'}
-		</button>
-		{#if warning}
-			<fieldset class="warn-set" id="{uid}-warning" disabled={busy}>
-				<legend class="sr-only">Content warnings for this album</legend>
-				<label class="small" for="{uid}-adult">Adult content</label>
-				<select
-					id="{uid}-adult"
-					class="field"
-					value={adult}
-					onchange={(event) => setAdult(event.currentTarget.value)}
-				>
-					<option value="">None</option>
-					{#each ADULT as label (label.val)}
-						<option value={label.val}>{label.name}</option>
-					{/each}
-				</select>
-				<label class="check small">
-					<input
-						type="checkbox"
-						checked={graphic}
-						onchange={(event) => setGraphic(event.currentTarget.checked)}
-					/>
-					Graphic media
-				</label>
-			</fieldset>
-		{/if}
-	</div>
+		<div class="warn">
+			<button
+				class="link-btn small"
+				type="button"
+				aria-expanded={warning}
+				aria-controls="{uid}-warning"
+				disabled={busy}
+				onclick={() => (warning = !warning)}
+			>
+				{warnings.length ? `Content warning: ${warningWords}` : 'Add a content warning'}
+			</button>
+			{#if warning}
+				<fieldset class="warn-set" id="{uid}-warning" disabled={busy}>
+					<legend class="sr-only">Content warnings for this album</legend>
+					<label class="small" for="{uid}-adult">Adult content</label>
+					<select
+						id="{uid}-adult"
+						class="field"
+						value={adult}
+						onchange={(event) => setAdult(event.currentTarget.value)}
+					>
+						<option value="">None</option>
+						{#each ADULT as label (label.val)}
+							<option value={label.val}>{label.name}</option>
+						{/each}
+					</select>
+					<label class="check small">
+						<input
+							type="checkbox"
+							checked={graphic}
+							onchange={(event) => setGraphic(event.currentTarget.checked)}
+						/>
+						Graphic media
+					</label>
+				</fieldset>
+			{/if}
+		</div>
+	{/if}
 
 	{#if error}<p class="notice" role="alert"><span>{error}</span></p>{/if}
-	<BusyButton
-		label="Share the album"
-		doing={uploaded < picked.length ? `Uploading ${uploaded + 1} of ${picked.length}` : 'Sharing'}
-		done="Shared"
-		{busy}
-		ok={shared}
-		data-kind="primary"
-		type="submit"
-		disabled={!!problem}
-	/>
+	<div class="send">
+		<BusyButton
+			label={to ? 'Add to the album' : 'Share the album'}
+			doing={uploaded < picked.length
+				? `Uploading ${uploaded + 1} of ${picked.length}`
+				: to
+					? 'Adding'
+					: 'Sharing'}
+			done={to ? 'Added' : 'Shared'}
+			{busy}
+			ok={shared}
+			data-kind="primary"
+			type="submit"
+			disabled={!!problem}
+		/>
+		{#if oncancel}
+			<button class="btn" data-kind="quiet" type="button" disabled={busy} onclick={oncancel}>
+				Cancel
+			</button>
+		{/if}
+	</div>
 	{#if problem && (title || picked.length)}
 		<p class="small muted">{problem}</p>
 	{/if}
@@ -329,6 +378,14 @@
 
 	.photos {
 		gap: 8px;
+	}
+
+	form > .send {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+		width: auto;
 	}
 
 	.row {

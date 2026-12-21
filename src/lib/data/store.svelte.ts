@@ -25,7 +25,8 @@ import type {
 	PollMethod,
 	PollResults,
 	ReactionOn,
-	Stroke
+	Stroke,
+	TypingMode
 } from './types.ts';
 
 /** What the rooms hold before they have been read, or when they cannot be. */
@@ -269,8 +270,9 @@ class Store {
 
 	/* ── Arcade ── */
 
-	addScore(game: GameId, value: number): string | null {
-		return Number.isFinite(value) ? (this.#live()?.addScore(game, value) ?? null) : null;
+	/** Save a score. `mode` is how it was played, for Typing speed. */
+	addScore(game: GameId, value: number, mode?: TypingMode): string | null {
+		return Number.isFinite(value) ? (this.#live()?.addScore(game, value, mode) ?? null) : null;
 	}
 
 	/* ── Icebreakers ── */

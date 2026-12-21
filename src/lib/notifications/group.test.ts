@@ -389,6 +389,25 @@ describe('the Lab, icebreakers, arcade and chat', () => {
 		expect(beaten[1].subject).toBe('95.0%, against your 90.0%');
 	});
 
+	it('holds a Typing speed score against my best at the same way of playing', () => {
+		const db = empty();
+		db.scores.push(
+			{ id: 's1', game: 'typing', mode: 'words', value: 70, by: YOU, at: NOW - 5 * H },
+			{ id: 's2', game: 'typing', mode: 'sentences', value: 60, by: YOU, at: NOW - 5 * H },
+			{ id: 's3', game: 'typing', mode: 'flawless', value: 20, by: YOU, at: NOW - 5 * H },
+			// Slower than my Words, but quicker than my Sentences.
+			{ id: 's4', game: 'typing', mode: 'sentences', value: 65, by: ADA, at: NOW - 2 * H },
+			{ id: 's5', game: 'typing', mode: 'flawless', value: 31, by: BO, at: NOW - H },
+			// Quicker than all of mine, at one I have not played.
+			{ id: 's6', game: 'typing', mode: 'passage', value: 120, by: BO, at: NOW - H }
+		);
+		const beaten = notes(db).filter((n) => n.kind === 'beat');
+		expect(beaten.map((n) => [n.verb, n.subject])).toEqual([
+			['beat your best at Typing speed', '31 words in No mistakes, against your 20 words'],
+			['beat your best at Typing speed', '65 wpm in Sentences, against your 60 wpm']
+		]);
+	});
+
 	describe('nested replies and mentions', () => {
 		const forum = () => {
 			const db = empty();

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { GRAIN } from '#lib/atproto/config.ts';
 import { albumsFrom, type Raw } from './album.ts';
 import {
+	addProblem,
+	addWrites,
 	albumProblem,
 	albumWrites,
 	commentProblem,
@@ -84,6 +86,64 @@ describe('albumWrites', () => {
 		const [album] = albumsFrom(recs, { viewer: ME, now: NOW });
 		expect(album.title).toBe('Round trip');
 		expect(album.photos.map((p) => p.alt)).toEqual(['a heron', '']);
+	});
+});
+
+describe('addWrites', () => {
+	const photos = [
+		{ blob, width: 4, height: 3, alt: 'a heron' },
+		{ blob, width: 3, height: 4, alt: ' a duck ' }
+	];
+	const records = (writes: ReturnType<typeof addWrites>): Raw[] =>
+		writes.flatMap((w) =>
+			'value' in w
+				? [{ repo: ME, collection: w.collection, rkey: w.rkey, value: w.value, cid: CID }]
+				: []
+		);
+
+	it('writes the photos, then items placing them from the album’s next position', () => {
+		const gallery = `at://${ME}/${C.gallery}/3kalbum`;
+		const writes = addWrites(ME, { uri: gallery, next: 3 }, photos, NOW, keys());
+		expect(writes.map((w) => w.collection)).toEqual([C.photo, C.photo, C.item, C.item]);
+		const [first, second, one, two] = writes as Extract<
+			(typeof writes)[number],
+			{ value: unknown }
+		>[];
+		expect(writes.some((w) => w.collection === C.gallery)).toBe(false);
+		expect(second.value).toMatchObject({ alt: 'a duck', aspectRatio: { width: 3, height: 4 } });
+		expect(one.value).toEqual({
+			$type: C.item,
+			gallery,
+			item: `at://${ME}/${C.photo}/${first.rkey}`,
+			position: 3,
+			createdAt: '2026-12-20T12:00:00.000Z'
+		});
+		expect(two.value).toMatchObject({ item: `at://${ME}/${C.photo}/${second.rkey}`, position: 4 });
+	});
+
+	it('reads back with the new photos after the old, and moves the album’s next position on', () => {
+		const made = albumWrites(
+			ME,
+			{ title: 'Pond', description: '', warnings: [], photos: [photos[0]] },
+			NOW,
+			keys()
+		);
+		const [before] = albumsFrom(records(made.writes), { viewer: ME, now: NOW });
+		expect(before.next).toBe(1);
+		let n = 0;
+		const added = addWrites(ME, before, [photos[1]], NOW + 1000, () => `3kadd${++n}`);
+		const [after] = albumsFrom(records([...made.writes, ...added]), { viewer: ME, now: NOW });
+		expect(after.photos.map((p) => p.alt)).toEqual(['a heron', 'a duck']);
+		expect(after.next).toBe(2);
+	});
+});
+
+describe('addProblem', () => {
+	it('asks for a photo, and keeps an album to as many as Grain takes', () => {
+		expect(addProblem(3, 0)).toMatch(/at least one/);
+		expect(addProblem(3, 17)).toBeNull();
+		expect(addProblem(3, 18)).toMatch(/room for 17 more/);
+		expect(addProblem(MAX_PHOTOS, 1)).toMatch(/as many as an album can/);
 	});
 });
 

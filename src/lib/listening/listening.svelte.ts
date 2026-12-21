@@ -349,10 +349,9 @@ class Listening {
 			from,
 			until: null,
 			onChange: (change) => this.#apply(change),
-			onSettled: () => (this.stream = 'live'),
+			onSettled: () => (this.stream = this.#live?.troubled ? 'trouble' : 'live'),
 			onTrouble: (trouble) => {
-				if (trouble) this.stream = 'trouble';
-				else if (this.stream === 'trouble') this.stream = 'live';
+				this.stream = trouble ? 'trouble' : this.#live?.settled ? 'live' : 'connecting';
 			}
 		});
 		this.connected = true;

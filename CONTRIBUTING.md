@@ -7,6 +7,7 @@ Before you open a pull request, run `npm run check`, `npm test` and `npm run lin
 ## Small ways in
 
 - **A game.** Add a folder under `src/routes/arcade/`, put its scoring in `src/lib/arcade/` with a test, add its id to `GameId` in `src/lib/data/types.ts`, and list it in `GAMES` in `src/lib/arcade/board.ts`, with its picture, so it gets a card on the front page, a scoreboard and a place in the standings. Put `GameSide` beside the game, as the other games do, for your best and the board. For its scores to be kept in the shared rooms, give it a range in `GAME_RANGE` in `src/lib/atproto/records.ts` and add it to `knownValues` in `lexicons/net/simcluster/score.json` (then `npm run lexicons`). Its share card needs a drawing in `SCENES` in `src/lib/og/scenes.ts`; the tests fail until it has one. Since the game is a field of the one score record, a new game asks no one to sign in again.
+- **Something to type.** Typing speed's sentences and passages are in `src/lib/arcade/texts.ts`, under the page each is from. They are from the docs and blog at [atproto.com](https://atproto.com), word for word, and can be checked against [the site's repository](https://github.com/bluesky-social/atproto-website). Give the title, the writer and the address of any page you add: the game lists them, as the text's licence asks. Text from anywhere else has to be under a licence that allows it, or used with the writer's permission. `src/lib/arcade/texts.test.ts` fails if one has a character an ordinary keyboard doesn't, such as a curly quote or a long dash.
 - **An icebreaker question.** Members can add one on the Icebreakers page. The site's own questions are `PROMPTS` in `src/lib/data/prompts.ts`, but changing that list changes which question comes up on which day from then on, so adding from the page is the gentler way.
 - **A date on the About page.** Add its source to `src/lib/about/sources.ts`, cite it in the essay, and add a moment to `MOMENTS` in `src/lib/about/timeline.ts`. The line is laid out from that list. `src/lib/about/timeline.test.ts` fails if a moment cites a source that is not listed, if it cannot be found in the section it names, or if two tiles would overlap.
 - **A room.** Add it to `ROOMS` in `src/lib/rooms.ts` and add its route. Then give it an ink: add its id to `ROOMS` in `scripts/build-palettes.mjs` and a number to each palette's `rooms`, and run `npm run palettes`. Home, the list of places and the overview read from the list in `rooms.ts`. If the room is for members, hand `RoomShell` a `bones` snippet in the shape of its page, to stand in while the rooms open.
@@ -59,7 +60,7 @@ src/
     bluesky/            the composer for posting to Bluesky
     lexicons/           generated from lexicons/ by npm run lexicons
     data/               the store, presence and statuses, text helpers, the icebreaker rotation, poll tallies
-    arcade/             scoring for each game, the scoreboards and the standings
+    arcade/             scoring for each game, the scoreboards and the standings, and what Typing speed gives to type
     board/              the whiteboard: its geometry, drawing on a canvas, the board itself
     polls/              a poll's card: its answers, voting and the results
     talk/               shared by the chat and the forum: each room's channel and the chat over a room, replies to

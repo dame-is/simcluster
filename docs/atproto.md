@@ -219,7 +219,7 @@ The lexicons are JSON files in `lexicons/net/simcluster/`, and `npm run lexicons
 | `reply`      | TID             | A forum reply, a comment on a poll or a reply to an icebreaker answer: `thread` is the thread's, poll's or answer's URI, `parent` any reply it answers. |
 | `experiment` | TID             | A Lab entry with a link.                                                                                                                                |
 | `vote`       | TID             | An upvote; `subject` is the experiment's space record URI. With `emoji`, a reaction to a chat line, thread, reply or icebreaker answer.                 |
-| `score`      | TID             | An arcade score, an integer: circle in tenths of a percent, numbers in digits, typing in words a minute, else in ms.                                    |
+| `score`      | TID             | An arcade score, an integer: circle in tenths of a percent, numbers in digits, typing in words a minute (`mode` says how it was played), else in ms.    |
 | `answer`     | the question id | An icebreaker answer. One a question: answering again replaces it. For a member's question, `question` is its URI.                                      |
 | `question`   | TID             | An icebreaker question a member has added to the rotation.                                                                                              |
 | `poll`       | TID             | A poll: its question, two to ten answers, how people vote, who sees the results while it is open, and when it closes.                                   |
@@ -245,7 +245,7 @@ It asks every 5 seconds while a channel of chat is on the screen (the Chat room,
 
 A round reads the members' servers eight at a time (`src/lib/atproto/lanes.ts`), those written to last first. The group's host has 20 seconds to answer. A member's server that hasn't answered in 5 seconds is no longer waited for: the round goes on without it, and what it sends shows if it comes. After 45 seconds it counts as having failed. One that failed is tried again at the next round, and if it fails again, after 30 seconds, then twice as long each time, up to ten minutes. The rooms and the spaces that open in a room of their own (redthat, Photos, Rainshare) all read this way, through `src/lib/atproto/copy.ts`, and share one lookup of where each member's server is (`resolver.ts`, `servers.ts`), so a DID document is fetched once a visit.
 
-Every record read is checked against its lexicon before it is shown. Lab links are checked again the way the Lab checks a link typed into it, so a member cannot add a `javascript:` link. Dates later than now are shown as now. Scores outside a game's range are dropped. All of this lives in `src/lib/atproto/records.ts`, which makes no requests and has tests.
+Every record read is checked against its lexicon before it is shown. Lab links are checked again the way the Lab checks a link typed into it, so a member cannot add a `javascript:` link. Dates later than now are shown as now. Scores outside a game's range are dropped, and so are Typing speed scores with a `mode` the site doesn't know; one with no `mode` is from before there were any, and counts as `words`. All of this lives in `src/lib/atproto/records.ts`, which makes no requests and has tests.
 
 Names and pictures come from each member's own profile record, read from their own server (`src/lib/atproto/faces.ts` and `faces.svelte.ts`). The rooms do not look members up on Bluesky's AppView, because that would tell Bluesky's public API who is in a members-only group. For each member the page is showing, the browser reads their DID document (from `plc.directory`, or from their domain for `did:web`), then `app.bsky.actor.profile` with key `self` from their server with `com.atproto.repo.getRecord`, and shows the picture straight from their server with `com.atproto.sync.getBlob`. So `plc.directory` sees which accounts' documents a member's browser asks for, and each member's server sees that their profile was read, but no one server sees the whole member list being looked up. If the browser already has someone's public Bluesky profile from the Directory or the Map, that is used instead and nothing more is asked.
 
@@ -626,6 +626,15 @@ They are Rainshare's, not the site's, and the room makes them with Rainshare's o
 
 `src/lib/rainshare/space.svelte.ts` reads the space the way `rooms.svelte.ts` reads the rooms: the writer set from the group's host, then each changed repo from its owner's server, every 20 seconds while the tab is visible. It is loaded only when a member first opens the room, and closed when they sign out. `board.ts` puts the board together from what was read (pure, with tests): each ask with its takes, turn-ins and comments, where it stands, and nothing the group has taken out.
 
+The room lists the asks in sections, by where each stands (`sectionsOf` in `board.ts`), newest first in each:
+
+- **Wanted**: nobody is on it. Always there, even with nothing in it.
+- **On it**: someone has said they're on it, and their day hasn't run out. Once it has, the ask is back under Wanted.
+- **Turned in**: there is a turn-in, whether or not someone else is still on it. It stays here until whoever asked says which one did it, or closes the ask.
+- **Done or closed**: folded away.
+
+On it, Turned in, and Done or closed show only when there is something in them.
+
 A member can:
 
 - ask, for something on this site, for one of their projects, or for an idea (see [Asking](#asking) below);
@@ -657,7 +666,7 @@ As in the rooms: the group labels a record in the board's space with a `com.atpr
 ### Not tried yet
 
 - None of it has been tried with real accounts: reading the board, writing an ask, a take, a turn-in or a comment, or whether members' servers grant the board's `space:` permission. The views were looked at in a browser with the space stood in for, and `board.ts` has unit tests.
-- The asking form was tried in a browser with the board and the forges stood in for (GitHub's, Tangled's and knotless's answers, and a member's Rainshare settings, written by hand to the shapes Rainshare's code reads). It hasn't been tried against the real forges from the site, so a change in one of their APIs would show only there. The room's list, with its suggestion card and "For this site" marks, was checked by the type checker and the build, not looked at with a real board.
+- The asking form was tried in a browser with the board and the forges stood in for (GitHub's, Tangled's and knotless's answers, and a member's Rainshare settings, written by hand to the shapes Rainshare's code reads). It hasn't been tried against the real forges from the site, so a change in one of their APIs would show only there. The room's list, with its sections, its suggestion card and "For this site" marks, was looked at in a browser on 21 December 2026 with the member and the board stood in for, not with a real board.
 - Whether rainshare.dev shows asks made here, and the reverse, depends on both reading the same space with the same records, which they should, but that hasn't been seen.
 - The room reads the group's labels without asking for the label collection in its scope, as the rooms do. If a server ever refuses that, labels would stop being read and nothing would be taken out.
 - The kit is a copy. When Rainshare changes its records or its prompt, the copy has to be taken again.
@@ -749,19 +758,23 @@ All six are Grain's, in each member's own account inside the pool. Records in th
 
 An album is written in one `com.atproto.space.applyWrites`, in the order Grain uses: the photos, then the gallery, then an item for each photo (`albumWrites` in `src/lib/photos/draft.ts`, with tests). The record keys are made before anything is written, so each record can name the others. No EXIF record is written: `src/lib/bluesky/images.ts` redraws every picture before upload, which drops what the file carried, location included.
 
+Photos added to an album later go in one `applyWrites` too: the photos, then an item for each at the positions after the album's last (`addWrites` in `draft.ts`, and `next` on each album in `album.ts`). The gallery record isn't touched.
+
 `src/lib/photos/album.ts` builds the albums from what was read (pure, with tests). A few rules there are the room's own choices:
 
-- An item or EXIF record counts only from the gallery author's own repo, so nobody can add a photo to someone else's album.
+- An item or EXIF record counts only from the gallery author's own repo, so nobody can add a photo to someone else's album. Grain reads an album in a pool the same way (`crates/grain-serve/src/read/group.rs` in Grain's repository, read on 21 December 2026).
 - Photos are in item position order, then by date, then by key.
 - One favourite counts per member, however many records they have on an album.
 - A comment naming a photo that isn't in the album keeps its place but loses the photo.
 - Dates in the future are read as now.
-- An album with no photos shows only to its author, who can delete it.
+- An album with no photos shows only to its author, who can add photos to it or delete it.
 - Records in the group's own repo are ignored, apart from its labels.
 
 ### What a member can do
 
 Share an album of 1 to 20 photos (Grain's guide gives 20 as its own limit, and 2,000 pixels on the longer side, which is what `images.ts` scales to), each with a description, ordered by moving a photo earlier in the tray. A content warning can be put on the album: one of Bluesky's adult-content labels (sexual, nudity, porn) and graphic media, written as the gallery's self-labels. An album with a warning is covered as the Feed covers labelled media. In the list its cover is a hatched panel naming the warning; opened, the same panel stands in for the photos, with a "Show" button, and none of its pictures are fetched until that is pressed.
+
+Add photos to their own album later, with Add photos beside it: the same tray, with a description for each, as many as keep the album to 20, going after the photos already there. Only the album's creator can. There is no setting to let other members add to an album: Grain counts only its creator's photos, so an album that took other people's would look different here and on Grain. None of Grain's own apps was seen adding photos to a gallery after it was made, so whether Grain shows the added ones in order, as its lexicon and the code that reads a pool suggest, hasn't been seen.
 
 Open a photo full size, step through with the arrow keys, read its description and any camera details, and comment on that one photo from there.
 
@@ -769,7 +782,13 @@ Favourite an album, and take it back. Comment on an album or one of its photos, 
 
 Delete their own album. That deletes, in one write: their own comments and favourite on it, the items, the EXIF records, the photos and the gallery. Other members' favourites and comments on it stay in those members' accounts, naming an album that is gone, and nothing shows them.
 
-Editing an album, adding photos to one, and favouriting single photos are not in the room.
+Changing an album's title, description or warning, taking a photo out of one or moving it, and favouriting single photos are not in the room.
+
+### How the albums look
+
+The list shows each album as a small pile of prints on the room's paper (`stack.ts`). The cover is on top, whole and at its own shape, on a border of paper. Up to two of the album's next photos lie under it, turned 2 to 5.5 degrees and pushed a little the way they lean, so their edges show. How far each print turns comes from the album's id, so a pile looks the same each time and the piles in a list don't all lean alike. Pointing at an album, or moving to it with the keyboard, lifts its cover and fans out the prints under it; with less motion asked for, only the cover's shadow and the title's underline change. An album behind a content warning has the hatched panel on its cover and blank prints under it. So the list fetches up to three pictures for each album, where a single cover would need one.
+
+An opened album starts with a line saying it is an album and how many photos it holds, then its title, large, on the room's paper, then what its creator wrote about it, who shared it and the favourite. Under that its photos run the full width of the room in rows (`rows.ts`). Each photo is whole, at its own shape, and each row is as tall as its photos need to fill the width. A row aims at a height that grows with the window, from 220 to 340 pixels, and ends with a photo or before it, whichever leaves it nearer that height. The last row stays at that height rather than being stretched, unless the whole album fits in one row: then the row grows as large as the width allows, up to 1.8 times the aim, so an album of one or two photos fills the page. The comments come after the photos, beside what can be done about the album.
 
 ### Reading, and the pictures
 
@@ -797,7 +816,8 @@ The back room doesn't list the pool and the room has no report button, so there 
 
 ### Not tried yet
 
-- None of it with real accounts or the real pool, which was empty when it was made on 21 December 2026: reading, uploading, writing an album, favourites, comments, deleting. The room was looked at in Chromium against a stand-in pool, wide and phone-sized, and `album.ts` and `draft.ts` have unit tests.
+- None of it with real accounts or the real pool, which was empty when it was made on 21 December 2026: reading, uploading, writing an album, adding photos to one, favourites, comments, deleting. The room was looked at in Chromium against a stand-in pool, wide and phone-sized, in light and dark, and `album.ts`, `draft.ts`, `rows.ts` and `stack.ts` have unit tests.
+- The piles and rows with real photographs. The stand-in pool's photos are drawn landscapes of three or four shapes, so very tall or very wide photos, and a list fetching three full-size pictures an album from members' servers, haven't been seen.
 - Whether the pool lets the site in. The group's other spaces do, but the pool hasn't been opened from the site yet.
 - Whether members' servers grant the pool's `space:` permission, and whether `getBlob` with the space's credential works against every member's server.
 - Whether Grain shows an album made here as it shows its own, and the reverse. Both write the same record types to the same space, following Grain's lexicons and the order Grain's code writes them in, but that hasn't been seen.
@@ -863,7 +883,7 @@ As of December 2026 the lexicon is only on the `testing` branch of [atpota-to/at
 
 ## Settings
 
-`/settings` is a page of its own. It is in the list of places, and linked from the appearance popover ("All settings") and from the account menu. It has these parts:
+`/settings` is a page of its own. It is third in the list of places and in the overview, after Home and About, and linked from the appearance popover ("All settings") and from the account menu. It has these parts:
 
 - **Your status**, for members: an emoji and up to 60 characters, for a while or until cleared ([above](#statuses)).
 - **Who sees where you are**, for members: shown, or hidden for an hour, a day, a week or always ([above](#hiding-where-you-are)). It can't be changed until the tab knows the current choice. Someone who isn't a member is told what it will do once they are.
@@ -887,7 +907,7 @@ Signed in, also in a personal space in the person's own account, `at:space/<thei
 | `presenceUntil`     | with `presence` hidden, when that runs out; left out for hidden until they choose otherwise                  |
 | `status`            | their status: `emoji`, and `text` and `until` when it has them ([Statuses](#statuses))                       |
 | `theme`             | `system`, `light` or `dark`                                                                                  |
-| `palette`           | the id of one of the six palettes                                                                            |
+| `palette`           | the id of one of the eight palettes                                                                          |
 | `blueskyClient`     | the id of the app Bluesky links open in, from Aturi's catalog, or `ask`                                      |
 | `mutes`             | `hide` or `show`: whether people they mute on Bluesky are hidden from them in the rooms; left out means hide |
 | `notificationsSeen` | how far the notifications have been read ([docs/notifications.md](notifications.md#what-has-been-read))      |
@@ -1208,10 +1228,12 @@ scripts/vendor-rainshare-kit.mjs copies kit.js in from a Rainshare checkout
 src/lib/photos/
   album.ts                       the albums from what was read; what deleting one takes with it (pure, tested)
   draft.ts                       the records an album, a favourite and a comment are written as (pure, tested)
+  rows.ts                        an opened album's photos in rows that fill the width (pure, tested)
+  stack.ts                       an album in the list as a pile of prints (pure, tested)
   space.svelte.ts                the group's Grain pool: polling, pulling, writing, fetching pictures
   photos.svelte.ts               opening it for a member, closing it on signing out
   Picture.svelte                 one picture, fetched when it comes near the screen
-  NewAlbum.svelte                the form for sharing an album
+  AlbumForm.svelte               the form for sharing an album, or adding to one
   Viewer.svelte                  a photo at full size, with the next and previous
 src/routes/photos/               the Photos room
 src/lib/bluesky/
