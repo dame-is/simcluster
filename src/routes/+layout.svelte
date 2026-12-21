@@ -22,6 +22,7 @@
 	import ReportDialog from '#lib/moderation/ReportDialog.svelte';
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
+	import { photos } from '#lib/photos/photos.svelte.ts';
 	import { rainshare } from '#lib/rainshare/rainshare.svelte.ts';
 	import { looked } from '#lib/news/looked.svelte.ts';
 	import { lookedUpTo } from '#lib/news/news.ts';
@@ -117,18 +118,22 @@
 	// For a member, the blocks either way between them and everyone who has
 	// written in the rooms are read, and whom they mute, if they want people
 	// they mute hidden and have let the site see that (src/lib/blocks).
+	// Those who have shared photos count as writers too, once the Photos room has opened its pool.
 	$effect(() => {
 		const session = group.isMember ? account.session : null;
-		const writers = store.shared?.writers ?? [];
+		const writers = [...(store.shared?.writers ?? []), ...(photos.space?.writers ?? [])];
 		const mutes = settings.mutes === 'hide' && account.readingMutes !== 'no';
 		untrack(() => hidden.keep(session, writers, mutes));
 	});
 
-	// The Rainshare board, opened in its room, is shut again on signing out.
+	// The Rainshare board and the photos, each opened in its room, are shut again on signing out.
 	$effect(() => {
 		const session = account.session;
 		const member = group.isMember;
-		untrack(() => rainshare.keep(session, member));
+		untrack(() => {
+			rainshare.keep(session, member);
+			photos.keep(session, member);
+		});
 	});
 
 	// The shared rooms hear where this tab is, and look for news more often wherever a channel
@@ -209,9 +214,11 @@
 		if (!room || !store.shared || !looked.visible) return;
 		const board = rainshare.space;
 		const asks = board?.status === 'live' ? board.asks : null;
+		const pool = photos.space;
+		const albums = pool?.status === 'live' ? pool.albums : null;
 		const db = store.db;
 		void clock.now;
-		untrack(() => looked.mark(room, lookedUpTo(room, db, Date.now(), asks)));
+		untrack(() => looked.mark(room, lookedUpTo(room, db, Date.now(), { asks, albums })));
 	});
 
 	// And once more on leaving the room, or putting the tab away, when the

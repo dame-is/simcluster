@@ -94,6 +94,36 @@ export const RAINSHARE = {
 	}
 } as const;
 
+/**
+ * The group's photos: albums of pictures members put up for each other, kept
+ * the way Grain (https://grain.social) keeps a group's members-only
+ * galleries. It is a space of Grain's own type, one per group, keyed `self`,
+ * that members read and write, and Grain calls it the group's pool. Each
+ * album is a Grain gallery, with a photo record for each picture and an item
+ * placing it in the album; favourites and comments are Grain's too. So an
+ * album made here is the same records Grain's own "Post to" writes, and the
+ * same albums show on grain.social to members, once an admin has connected
+ * the group to Grain there (src/lib/photos/).
+ *
+ * Grain's lexicons, which these records follow, are in its repository
+ * (github.com/grainsocial/grain, lexicons/social/grain), and docs/groups.md
+ * there says how it reads a group.
+ */
+export const GRAIN = {
+	type: 'social.grain.group.pool',
+	space: `at:space/${GROUP.did}/social.grain.group.pool/self`,
+	collections: {
+		gallery: 'social.grain.gallery',
+		item: 'social.grain.gallery.item',
+		photo: 'social.grain.photo',
+		exif: 'social.grain.photo.exif',
+		favorite: 'social.grain.favorite',
+		comment: 'social.grain.comment'
+	},
+	/** Grain's own page for the group, where its galleries show to members signed in there. */
+	page: `https://grain.social/profile/${GROUP.handle}`
+} as const;
+
 /** The group's two spaces that every group has (Atmosphere Groups §4). */
 export const META_SPACE = `at:space/${GROUP.did}/org.atgrp.meta/self` as const;
 export const MEMBERS_SPACE = `at:space/${GROUP.did}/org.atgrp.members/self` as const;
@@ -410,21 +440,45 @@ export const FILE_SCOPES: string[] = [
 ];
 
 /**
+ * The Photos room: reading the group's pool of photos (GRAIN) and putting
+ * albums, favourites and comments in it. Never part of signing in, so adding
+ * the room sent nobody back to sign in again: the room asks for it the first
+ * time a member opens it, sending them to their server once more, with
+ * whatever else this sign-in already has.
+ *
+ * - The pool: read this group's pool, and write and delete their own records
+ *   in it, of Grain's six collections, listed by name as the rooms' are, so
+ *   their server need not look Grain's lexicons up to know what it grants.
+ * - `blob:image/*`: upload pictures, for the photos in an album. Posting asks
+ *   for the same (POST_SCOPES).
+ */
+export const PHOTO_SCOPES: string[] = [
+	`space:${GRAIN.type}?authority=${GROUP.did}&skey=self&${Object.values(GRAIN.collections)
+		.map((c) => `collection=${c}`)
+		.join('&')}`,
+	'blob:image/*'
+];
+
+/**
  * Everything the site may ask for, as its client metadata declares it. A
- * sign-in may ask for less than this, never for more.
+ * sign-in may ask for less than this, never for more. Each scope once:
+ * posting and photos both upload pictures.
  */
 export const ALL_SCOPE = [
-	...SCOPES,
-	...REACT_SCOPES,
-	...FOLLOW_SCOPES,
-	...POST_SCOPES,
-	...DECLARE_SCOPES,
-	...ANNOUNCE_SCOPES,
-	...NOTIFY_SCOPES,
-	...OPTOUT_SCOPES,
-	...FILE_SCOPES,
-	...MODERATE_SCOPES.filter((scope) => scope !== 'atproto'),
-	...MUTE_SCOPES
+	...new Set([
+		...SCOPES,
+		...REACT_SCOPES,
+		...FOLLOW_SCOPES,
+		...POST_SCOPES,
+		...DECLARE_SCOPES,
+		...ANNOUNCE_SCOPES,
+		...NOTIFY_SCOPES,
+		...OPTOUT_SCOPES,
+		...FILE_SCOPES,
+		...MODERATE_SCOPES.filter((scope) => scope !== 'atproto'),
+		...MUTE_SCOPES,
+		...PHOTO_SCOPES
+	])
 ].join(' ');
 
 /** The places a person can be, as presence records name them. */

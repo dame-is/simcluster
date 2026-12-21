@@ -43,7 +43,8 @@ export const ROOMS = [
 	'whiteboard',
 	'rainshare',
 	'forge',
-	'landmarks'
+	'landmarks',
+	'photos'
 ];
 
 /**
@@ -70,7 +71,9 @@ export const ROOMS = [
  *           ink, which neither of them wears. The Forge, under Rainshare,
  *           beside the map and over the directory, takes the ink that none
  *           of those three wears: the fourth in most palettes. Landmarks and
- *           the whiteboard wear it too, but they are across the floor.
+ *           the whiteboard wear it too, but they are across the floor. The
+ *           Photos room, between the feed and the listening room and beside
+ *           the polls, takes the fourth ink, which none of them wears.
  *   accent  the ink that links, the focus ring and the grid lines take
  *   danger, live  the inks for "this deletes something" and "this is on"
  *   more    true for the high-contrast palette: stronger edges, no tints
@@ -86,7 +89,7 @@ export const PALETTES = [
 			{ h: 88, c: 0.17, light: 3.1, dark: 11 },
 			{ h: 70, c: 0.025, light: 11, dark: 12.5 }
 		],
-		rooms: [0, 2, 1, 1, 2, 0, 1, 2, 0, 1, 3, 0, 3, 3],
+		rooms: [0, 2, 1, 1, 2, 0, 1, 2, 0, 1, 3, 0, 3, 3, 3],
 		accent: 0,
 		danger: 1,
 		live: 0
@@ -101,7 +104,7 @@ export const PALETTES = [
 			{ h: 165, c: 0.16, light: 4.6, dark: 7.4 },
 			{ h: 285, c: 0.03, light: 10.5, dark: 12.5 }
 		],
-		rooms: [0, 2, 1, 1, 2, 0, 1, 2, 0, 1, 3, 0, 3, 3],
+		rooms: [0, 2, 1, 1, 2, 0, 1, 2, 0, 1, 3, 0, 3, 3, 3],
 		accent: 0,
 		danger: 1,
 		live: 2
@@ -116,7 +119,7 @@ export const PALETTES = [
 			{ h: 252, c: 0.11, light: 11.5, dark: 12.5 },
 			{ h: 66, c: 0.12, light: 8.4, dark: 12.5 }
 		],
-		rooms: [0, 2, 1, 1, 2, 0, 3, 2, 0, 3, 3, 0, 1, 3],
+		rooms: [0, 2, 1, 1, 2, 0, 3, 2, 0, 3, 3, 0, 1, 3, 3],
 		accent: 0,
 		danger: 1,
 		live: 0
@@ -131,7 +134,7 @@ export const PALETTES = [
 			{ h: 85, c: 0.16, light: 3, dark: 13 },
 			{ h: 50, c: 0.035, light: 11.5, dark: 10 }
 		],
-		rooms: [0, 2, 1, 1, 2, 0, 1, 2, 0, 1, 3, 0, 3, 3],
+		rooms: [0, 2, 1, 1, 2, 0, 1, 2, 0, 1, 3, 0, 3, 3, 3],
 		accent: 0,
 		danger: 0,
 		live: 2
@@ -146,7 +149,7 @@ export const PALETTES = [
 			{ h: 256, c: 0.15, light: 3.1, dark: 3.8 },
 			{ h: 258, c: 0.06, light: 8, dark: 9.5 }
 		],
-		rooms: [0, 2, 1, 1, 2, 0, 1, 2, 0, 1, 3, 0, 3, 3],
+		rooms: [0, 2, 1, 1, 2, 0, 1, 2, 0, 1, 3, 0, 3, 3, 3],
 		accent: 0,
 		danger: 1,
 		live: 0
@@ -161,7 +164,7 @@ export const PALETTES = [
 			{ h: 0, c: 0, light: 3.1, dark: 3.8 },
 			{ h: 0, c: 0, light: 8.4, dark: 9.6 }
 		],
-		rooms: [0, 2, 1, 1, 2, 0, 1, 2, 0, 1, 3, 0, 3, 3],
+		rooms: [0, 2, 1, 1, 2, 0, 1, 2, 0, 1, 3, 0, 3, 3, 3],
 		accent: 1,
 		danger: 1,
 		live: 1
@@ -176,7 +179,7 @@ export const PALETTES = [
 			{ h: 325, c: 0.24, light: 12.5, dark: 14 },
 			{ h: 0, c: 0, light: 21, dark: 21 }
 		],
-		rooms: [0, 2, 1, 1, 2, 0, 1, 2, 0, 1, 3, 0, 3, 3],
+		rooms: [0, 2, 1, 1, 2, 0, 1, 2, 0, 1, 3, 0, 3, 3, 3],
 		accent: 0,
 		danger: 1,
 		live: 0,

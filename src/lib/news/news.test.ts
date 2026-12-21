@@ -171,6 +171,18 @@ describe('newsOf', () => {
 		expect(newsOf(empty(), ME, anHourAgo, { now: NOW })).toEqual({});
 	});
 
+	it('counts albums in the Photos room once it has been read, and not your own', () => {
+		const albums = [
+			{ at: NOW - H / 2, mine: false },
+			{ at: NOW - H / 4, mine: false },
+			{ at: NOW - H / 2, mine: true }
+		];
+		expect(newsOf(empty(), ME, anHourAgo, { now: NOW, albums })).toEqual({ photos: 2 });
+		expect(lookedUpTo('photos', empty(), NOW, { albums: [{ at: NOW + 1000, mine: false }] })).toBe(
+			NOW + 1000
+		);
+	});
+
 	it('has nothing to say about the rooms that read public data', () => {
 		const lookedAt = (room: RoomId) => (room === 'feed' || room === 'map' ? 1 : 0);
 		expect(newsOf(empty(), ME, lookedAt, { now: NOW })).toEqual({});

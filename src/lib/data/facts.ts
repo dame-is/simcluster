@@ -91,6 +91,9 @@ export function roomFacts(room: RoomId, db: Db, me: Me | null, now: number): str
 		case 'rainshare':
 			// Its asks are in a space of its own, opened only on its page, so it says what it is for.
 			return ['What members want made or need a hand with', 'Point your agent at one'];
+		case 'photos':
+			// Its albums are in the group's Grain pool, opened only on its page, so it says what it is for.
+			return ['Albums for members only', 'Galleries on Grain too'];
 		case 'forge':
 			// What is in it is read from Tangled on its page, so it says what it is for.
 			return ['The site’s code, read from Tangled', 'Report a problem or suggest something'];

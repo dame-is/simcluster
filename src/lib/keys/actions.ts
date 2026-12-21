@@ -76,6 +76,7 @@ const GO_KEYS: Record<string, string> = {
 	rainshare: 'R',
 	forge: 'O',
 	landmarks: 'K',
+	photos: 'T',
 	notifications: 'N',
 	settings: 'S'
 };

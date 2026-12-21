@@ -9,8 +9,9 @@
  * people who are between rooms stand by the mark.
  *
  * There is one floor, for every window. The rooms are set round the mark
- * like the sails of a windmill, with the feed and the listening room down
- * one side, and Rainshare, the Forge and the Directory down the other. A window wide enough shows the whole of it. A phone shows the
+ * like the sails of a windmill, with the feed, the Photos room and the
+ * listening room down one side, and Rainshare, the Forge and the Directory
+ * down the other. A window wide enough shows the whole of it. A phone shows the
  * part round the mark, at a size that can be read and pressed, and the rest
  * is a drag away (src/lib/floor/Floor.svelte). Add a room here and it shows
  * up on the floor and in the lists of places; it still needs its page under
@@ -35,7 +36,8 @@ export type RoomId =
 	| 'whiteboard'
 	| 'rainshare'
 	| 'forge'
-	| 'landmarks';
+	| 'landmarks'
+	| 'photos';
 
 /** A rectangle on the floor's grid, in cells from the top left. */
 export type Cells = { x: number; y: number; w: number; h: number };
@@ -59,6 +61,8 @@ export type Room = {
 	 * keeps its asks in a space of its own, the group’s Rainshare board
 	 * (src/lib/rainshare/), so it says false here and reports on that space
 	 * itself; it is still for members only, because it is not in OPEN_ROOMS.
+	 * So does the Photos room, whose albums are in the group's Grain pool
+	 * (src/lib/photos/).
 	 */
 	keeps: boolean;
 	/** Where it is on the floor. */
@@ -87,7 +91,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-feed)',
 		on: 'var(--on-room-feed)',
 		keeps: false,
-		cells: { x: 1, y: 7, w: 6, h: 9 }
+		cells: { x: 1, y: 7, w: 6, h: 4 }
 	},
 	{
 		id: 'listening',
@@ -227,6 +231,18 @@ export const ROOMS: Room[] = [
 		on: 'var(--on-room-landmarks)',
 		keeps: false,
 		cells: { x: 25, y: 16, w: 10, h: 5 }
+	},
+	{
+		id: 'photos',
+		name: 'Photos',
+		path: '/photos',
+		blurb:
+			'Albums members share with each other, kept for members only. Each one is a gallery on Grain too.',
+		doing: 'looking at photos',
+		color: 'var(--room-photos)',
+		on: 'var(--on-room-photos)',
+		keeps: false,
+		cells: { x: 1, y: 12, w: 6, h: 4 }
 	}
 ];
 
@@ -313,8 +329,8 @@ export function subroomForPath(pathname: string): Subroom | null {
  * group's rooms space, so there is nothing in them to keep from visitors.
  * Every other room is for members, and the group's host enforces that by
  * letting nobody else read the space their writing is kept in (for
- * Rainshare, the group's Rainshare board). Listing a room that keeps writing
- * here does nothing.
+ * Rainshare, the group's Rainshare board; for Photos, its Grain pool).
+ * Listing a room that keeps writing here does nothing.
  */
 export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>([
 	'feed',

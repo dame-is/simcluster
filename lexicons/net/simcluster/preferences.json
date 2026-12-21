@@ -139,7 +139,8 @@
 						"arcade",
 						"icebreakers",
 						"whiteboard",
-						"rainshare"
+						"rainshare",
+						"photos"
 					],
 					"description": "The room's id on the site."
 				},
@@ -177,7 +178,8 @@
 							"whiteboard",
 							"rainshare",
 							"forge",
-							"landmarks"
+							"landmarks",
+							"photos"
 						]
 					}
 				},
@@ -231,7 +233,8 @@
 						"arcade",
 						"icebreakers",
 						"whiteboard",
-						"rainshare"
+						"rainshare",
+						"photos"
 					],
 					"description": "The room's id on the site."
 				},

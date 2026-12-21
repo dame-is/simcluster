@@ -263,14 +263,15 @@ export function screen(db: Db, sight: (did: string) => Sight): Db {
 }
 
 /** What a stub stands in for. */
-export type Stubbed = 'message' | 'thread' | 'reply' | 'poll' | 'comment';
+export type Stubbed = 'message' | 'thread' | 'reply' | 'poll' | 'comment' | 'album';
 
 const PLURAL: Record<Stubbed, string> = {
 	message: 'messages',
 	thread: 'threads',
 	reply: 'replies',
 	poll: 'polls',
-	comment: 'comments'
+	comment: 'comments',
+	album: 'albums'
 };
 
 /**
@@ -279,7 +280,10 @@ const PLURAL: Record<Stubbed, string> = {
  * them, said only for a mute: whom the member mutes is theirs to know.
  */
 export function sayVeiled(veil: Veil, what: Stubbed, n = 1, people = 1): string {
-	const things = n === 1 ? `A ${what}` : `${n.toLocaleString('en')} ${PLURAL[what]}`;
+	const things =
+		n === 1
+			? `${/^[aeiou]/.test(what) ? 'An' : 'A'} ${what}`
+			: `${n.toLocaleString('en')} ${PLURAL[what]}`;
 	if (veil === 'block') return `${things} hidden because of a block`;
 	return `${things} from ${people === 1 ? 'someone' : 'people'} you mute`;
 }

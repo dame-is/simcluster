@@ -45,7 +45,8 @@ export type What =
 	| { kind: 'game'; game: string }
 	| { kind: 'account'; account: string }
 	| { kind: 'post' }
-	| { kind: 'ask' };
+	| { kind: 'ask' }
+	| { kind: 'album' };
 
 export type Spot = {
 	/** The room it is in, or null for Home and the pages that are not rooms. */
@@ -186,6 +187,9 @@ export function spotOf(href: string, homes: readonly string[]): Spot | null {
 		case 'rainshare':
 			if (query.get('ask')) return at({ kind: 'ask' });
 			break;
+		case 'photos':
+			if (query.get('album')) return at({ kind: 'album' });
+			break;
 	}
 	return at({ kind: 'room' });
 }
@@ -291,6 +295,9 @@ export function labelOf(spot: Spot, known: Known, settled = false): Label {
 			return named('A post');
 		case 'ask':
 			return named('An ask');
+		case 'album':
+			// Its albums are in a pool opened only in its room, so it can't be named from here.
+			return named('An album');
 	}
 }
 

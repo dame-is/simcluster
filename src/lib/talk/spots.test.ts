@@ -152,6 +152,7 @@ describe('spotOf', () => {
 		});
 		expect(spot('/feed?post=did:plc:ada/3lpost')?.what).toEqual({ kind: 'post' });
 		expect(spot('/rainshare?ask=did:plc:ada/3lask')?.what).toEqual({ kind: 'ask' });
+		expect(spot('/photos?album=did:plc:ada/3lalb')?.what).toEqual({ kind: 'album' });
 		expect(spot('/landmarks/museum?piece=x')).toMatchObject({
 			room: { id: 'landmarks' },
 			sub: { id: 'museum' },

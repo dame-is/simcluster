@@ -40,6 +40,7 @@ import {
 	MUTE_SCOPES,
 	NOTIFY_SCOPES,
 	OPTOUT_SCOPES,
+	PHOTO_SCOPES,
 	POST_SCOPES,
 	REACT_SCOPES,
 	SCOPE,
@@ -53,6 +54,7 @@ import {
 	grantsFollowing,
 	grantsNotifying,
 	grantsOptingOut,
+	grantsPhotos,
 	grantsPosting,
 	grantsReacting,
 	grantsReadingMutes
@@ -101,6 +103,7 @@ const ASKING_NOTIFY = 'simcluster:asking-notify';
 const ASKING_OPTOUT = 'simcluster:asking-optout';
 const ASKING_MUTES = 'simcluster:asking-mutes';
 const ASKING_FILE = 'simcluster:asking-file';
+const ASKING_PHOTOS = 'simcluster:asking-photos';
 
 /**
  * Set while this tab is away at the group's host, signing in as the group
@@ -143,7 +146,16 @@ function writeAsGroup(kept: AsGroup | null) {
 
 /** What can be allowed later, on top of signing in, and what each asks for. */
 type More =
-	'post' | 'react' | 'follow' | 'declare' | 'announce' | 'notify' | 'optout' | 'file' | 'mutes';
+	| 'post'
+	| 'react'
+	| 'follow'
+	| 'declare'
+	| 'announce'
+	| 'notify'
+	| 'optout'
+	| 'file'
+	| 'mutes'
+	| 'photos';
 const MORE: Record<More, { key: string; scopes: string[] }> = {
 	post: { key: ASKING_POST, scopes: POST_SCOPES },
 	react: { key: ASKING_REACT, scopes: REACT_SCOPES },
@@ -153,7 +165,8 @@ const MORE: Record<More, { key: string; scopes: string[] }> = {
 	notify: { key: ASKING_NOTIFY, scopes: NOTIFY_SCOPES },
 	optout: { key: ASKING_OPTOUT, scopes: OPTOUT_SCOPES },
 	file: { key: ASKING_FILE, scopes: FILE_SCOPES },
-	mutes: { key: ASKING_MUTES, scopes: MUTE_SCOPES }
+	mutes: { key: ASKING_MUTES, scopes: MUTE_SCOPES },
+	photos: { key: ASKING_PHOTOS, scopes: PHOTO_SCOPES }
 };
 type Asked = Record<More, boolean>;
 const NOT_ASKED: Asked = {
@@ -165,7 +178,8 @@ const NOT_ASKED: Asked = {
 	notify: false,
 	optout: false,
 	file: false,
-	mutes: false
+	mutes: false,
+	photos: false
 };
 
 function asking(key: string, set?: boolean): boolean {
@@ -284,6 +298,8 @@ class Account {
 	filing = $state<Posting>('unknown');
 	/** Whether this sign-in may read whom the person mutes on Bluesky, and which lists (src/lib/blocks). */
 	readingMutes = $state<Posting>('unknown');
+	/** Whether this sign-in may use the Photos room: read the group's pool, add to it, upload pictures (src/lib/photos). */
+	photos = $state<Posting>('unknown');
 	/** True once a sign-in has just finished here, until the page has said where they stand (src/lib/ui/Arrival.svelte). */
 	arrived = $state(false);
 	/**
@@ -515,6 +531,7 @@ class Account {
 		this.optingOut = 'unknown';
 		this.filing = 'unknown';
 		this.readingMutes = 'unknown';
+		this.photos = 'unknown';
 		writeKept({ did: session.did, scope });
 		wantProfiles([session.did]);
 		// What the server granted, as it said when it signed them in.
@@ -531,6 +548,7 @@ class Account {
 				this.optingOut = grantsOptingOut(info.scope) ? 'yes' : asked.optout ? 'unknown' : 'no';
 				this.filing = grantsFiling(info.scope) ? 'yes' : asked.file ? 'unknown' : 'no';
 				this.readingMutes = grantsReadingMutes(info.scope) ? 'yes' : asked.mutes ? 'unknown' : 'no';
+				this.photos = grantsPhotos(info.scope) ? 'yes' : asked.photos ? 'unknown' : 'no';
 			},
 			() => {}
 		);
@@ -655,6 +673,7 @@ class Account {
 		this.optingOut = 'unknown';
 		this.filing = 'unknown';
 		this.readingMutes = 'unknown';
+		this.photos = 'unknown';
 		this.arrived = false;
 		writeKept(null);
 	}
@@ -786,7 +805,8 @@ class Account {
 			notify: this.notifying,
 			optout: this.optingOut,
 			file: this.filing,
-			mutes: this.readingMutes
+			mutes: this.readingMutes,
+			photos: this.photos
 		}[more];
 		return state === 'yes';
 	}
@@ -818,6 +838,15 @@ class Account {
 	}
 
 	/**
+	 * The same, to let the site open the group's photos for them, and put up
+	 * albums, favourites and comments there with the pictures in them
+	 * (src/lib/photos). They come back to the Photos room.
+	 */
+	allowPhotos() {
+		return this.#allow('photos');
+	}
+
+	/**
 	 * What to ask for when allowing one more thing: everything signing in
 	 * asks for, what this sign-in already has, and the new thing. Asking
 	 * again without what it has would take that away.
@@ -828,9 +857,9 @@ class Account {
 		);
 	}
 
-	/** Everything signing in asks for, and these on top. */
+	/** Everything signing in asks for, and these on top, each once (posting and photos both upload pictures). */
 	#scopeOf(extra: readonly More[]): string {
-		return [...SCOPES, ...extra.flatMap((one) => MORE[one].scopes)].join(' ');
+		return [...new Set([...SCOPES, ...extra.flatMap((one) => MORE[one].scopes)])].join(' ');
 	}
 
 	/** The server refused a post, edit or delete: this sign-in may not after all. */
