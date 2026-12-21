@@ -45,7 +45,8 @@ export const NEW_IN: Partial<Record<RoomId, string>> = {
 	arcade: 'Scores',
 	icebreakers: 'Answers, replies to them, and each day’s question',
 	whiteboard: 'Drawings, and notes put up, moved or changed',
-	rainshare: 'Asks, once the board has been opened that visit'
+	rainshare: 'Asks, once the board has been opened that visit',
+	photos: 'Albums, once the photos have been opened that visit'
 };
 
 /**

@@ -15,6 +15,7 @@ import {
 	NOTIFY_SCOPES,
 	OPTOUT,
 	OPTOUT_SCOPES,
+	PHOTO_SCOPES,
 	POST_SCOPE,
 	PUSH_SCOPES,
 	REACT_SCOPES,
@@ -32,11 +33,13 @@ import {
 	grantsFollowing,
 	grantsNotifying,
 	grantsOptingOut,
+	grantsPhotos,
 	grantsPosting,
 	grantsPushing,
 	grantsReacting,
 	grantsReadingMutes,
-	grantsRpc
+	grantsRpc,
+	grantsSpace
 } from './scope.ts';
 
 describe('grants', () => {
@@ -319,5 +322,42 @@ describe('asksFor', () => {
 		expect(asksFor(SCOPES.slice(1).join(' '), SCOPES)).toBe(false);
 		expect(asksFor('', SCOPES)).toBe(false);
 		expect(asksFor(undefined, SCOPES)).toBe(false);
+	});
+});
+
+describe('grantsPhotos', () => {
+	it('is yes for what asking for the Photos room asks for', () => {
+		expect(grantsPhotos([SCOPE, ...PHOTO_SCOPES].join(' '))).toBe(true);
+	});
+
+	it('is no without it, or without the pictures', () => {
+		expect(grantsPhotos(SCOPE)).toBe(false);
+		expect(grantsPhotos('atproto transition:generic')).toBe(false);
+		// Signing in itself now asks for pictures (for redthat), so this is the pool without signing in's scopes.
+		expect(grantsPhotos(['atproto', PHOTO_SCOPES[0]].join(' '))).toBe(false);
+	});
+
+	it('is in what signing in for everything asks for, but not what signing in asks for', () => {
+		for (const scope of PHOTO_SCOPES) expect(ALL_SCOPE.split(' ')).toContain(scope);
+		expect(SCOPES).not.toContain(PHOTO_SCOPES[0]);
+	});
+});
+
+describe('grantsSpace', () => {
+	const pool = { type: 'x.pool', authority: 'did:plc:g', skey: 'self' };
+
+	it('reads the type, authority, key, collections and actions', () => {
+		const one = 'space:x.pool?authority=did:plc:g&skey=self&collection=x.a&collection=x.b';
+		expect(grantsSpace(one, pool, ['x.a', 'x.b'], ['read', 'create'])).toBe(true);
+		expect(grantsSpace(one, pool, ['x.c'], ['read'])).toBe(false);
+		expect(grantsSpace(one, { ...pool, authority: 'did:plc:h' }, ['x.a'], ['read'])).toBe(false);
+		expect(grantsSpace(one, { ...pool, type: 'y.pool' }, ['x.a'], ['read'])).toBe(false);
+		const reading = 'space:*?authority=*&collection=*&action=read';
+		expect(grantsSpace(reading, pool, ['x.a'], ['read'])).toBe(true);
+		expect(grantsSpace(reading, pool, ['x.a'], ['delete'])).toBe(false);
+	});
+
+	it('is no when the authority is left out: that means the person’s own spaces', () => {
+		expect(grantsSpace('space:x.pool?collection=*', pool, ['x.a'], ['read'])).toBe(false);
 	});
 });

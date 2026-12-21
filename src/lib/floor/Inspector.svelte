@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { access, locked, whoGetsIn } from '#lib/atproto/access.svelte.ts';
+	import { access, building, locked, whoGetsIn } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { client } from '#lib/clients/client.svelte.ts';
@@ -70,6 +70,8 @@
 	const people = $derived(presence.people);
 	const inside = $derived(room ? people.filter((p) => p.place === room.id) : []);
 	const shut = $derived(room ? locked(room) : false);
+	/** Shut because it is still being built (UNDER_CONSTRUCTION in src/lib/rooms.ts). */
+	const unbuilt = $derived(room ? building(room) : false);
 	const facts = $derived(room && !shut ? roomFacts(room.id, store.db, store.me, clock.now) : []);
 	/** How many new things the room holds since the member last looked in it. */
 	const fresh = $derived(room && !shut ? (news.byRoom[room.id] ?? 0) : 0);
@@ -77,13 +79,15 @@
 	const status = $derived(
 		!room
 			? ''
-			: shut
-				? 'Members only'
-				: now.kind !== 'member'
-					? 'Open to all'
-					: inside.length
-						? `${inside.length} ${room.doing}`
-						: 'Nobody here right now'
+			: unbuilt
+				? 'Under construction'
+				: shut
+					? 'Members only'
+					: now.kind !== 'member'
+						? 'Open to all'
+						: inside.length
+							? `${inside.length} ${room.doing}`
+							: 'Nobody here right now'
 	);
 </script>
 
@@ -113,7 +117,7 @@
 		{@render close()}
 	</div>
 	<p class="status mono" style:--room={room.color}>
-		{#if shut}<Lock size={12} />{/if}
+		{#if unbuilt}<Wip size={12} />{:else if shut}<Lock size={12} />{/if}
 		{#if !shut && now.kind === 'member' && inside.length}
 			<span><Roll value={inside.length} /> {room.doing}</span>
 		{:else}
