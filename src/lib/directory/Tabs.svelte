@@ -3,79 +3,98 @@
 </script>
 
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 
 	/**
 	 * The two lists the Directory keeps, at the head of each: everyone in it,
 	 * and the servers they are on (/directory/hosts). Links, so each list has
-	 * an address of its own; the one open is marked as the page you are on.
+	 * an address of its own; the one open is marked as the page you are on,
+	 * underlined in the room's colour. Text and not buttons, so they read as
+	 * where you are and not as more tools. A list can put a link of its own
+	 * at the far end of the row (`end`).
 	 */
-	let { accounts, hosts }: { accounts: number; hosts: number } = $props();
+	let { accounts, hosts, end }: { accounts: number; hosts: number; end?: Snippet } = $props();
 
 	const onHosts = $derived(page.url.pathname.replace(/\/+$/, '').endsWith('/directory/hosts'));
 </script>
 
 {#snippet bones()}
 	<div class="tabs">
-		<i class="bone" data-shape="block" style:--bone-w="8em" style:--bone-h="32px"></i>
-		<i class="bone" data-shape="block" style:--bone-w="6.5em" style:--bone-h="32px"></i>
+		<i class="bone" style:--bone-w="7.5em"></i>
+		<i class="bone" style:--bone-w="5.5em"></i>
 	</div>
 {/snippet}
 
 <nav class="tabs" aria-label="Directory">
-	<a
-		class="btn"
-		data-size="small"
-		href={resolve('/directory')}
-		aria-current={onHosts ? undefined : 'page'}
-	>
+	<a href={resolve('/directory')} aria-current={onHosts ? undefined : 'page'}>
 		Accounts <span class="n mono">{accounts}</span>
 	</a>
 	<a
-		class="btn"
-		data-size="small"
 		href={resolve('/directory/hosts')}
 		aria-current={onHosts ? 'page' : undefined}
 		title="The servers they are on, and which take new accounts"
 	>
 		Hosts <span class="n mono">{hosts}</span>
 	</a>
+	{#if end}<span class="end">{@render end()}</span>{/if}
 </nav>
 
 <style>
 	/* A cell high, so what comes under it starts on one of the paper's lines. */
 	.tabs {
 		display: flex;
-		gap: 4px;
-		align-items: center;
-		min-height: var(--cell);
+		gap: calc(var(--u) * 3);
+		align-items: stretch;
+		height: var(--cell);
+		margin-bottom: var(--u);
 	}
 
-	/* The list you are on, as a pressed button shows it. */
-	.btn[aria-current='page'] {
-		color: var(--accent-soft-fg);
-		background: var(--accent-soft);
-		border-color: var(--accent-soft-border);
+	a {
+		display: inline-flex;
+		gap: 8px;
+		align-items: center;
+		font-weight: 600;
+		color: var(--text-secondary);
+		text-decoration: none;
+		border-bottom: 3px solid transparent;
+		transition:
+			color var(--motion-quick) var(--ease-soft),
+			border-color var(--motion-quick) var(--ease-soft);
+	}
+
+	@media (hover: hover) {
+		a:hover {
+			color: var(--text-primary);
+			border-bottom-color: var(--border-strong);
+		}
+	}
+
+	a[aria-current='page'] {
+		color: var(--text-primary);
+		border-bottom-color: var(--room);
+	}
+
+	a:focus-visible {
+		outline: 2px solid var(--text-accent);
+		outline-offset: 2px;
 	}
 
 	.n {
 		font-size: calc(0.8rem * var(--mono-scale));
+		font-weight: 400;
 		color: var(--text-tertiary);
 	}
 
-	.btn[aria-current='page'] .n {
-		color: inherit;
+	.bone {
+		align-self: center;
 	}
 
-	/* The buttons fill the row on a phone, so a little room under them before the search. */
-	@media (max-width: 760px) {
-		.tabs {
-			margin-bottom: var(--u);
-		}
-
-		.tabs .btn {
-			flex: 1 1 0;
-		}
+	.end {
+		display: inline-flex;
+		align-items: center;
+		margin-left: auto;
+		font-size: 0.9rem;
 	}
 </style>
