@@ -321,15 +321,13 @@
 						Until then, the Feed, the Map, the Directory and Landmarks are open to everyone.
 					</p>
 				{:else if told.policy === 'invite'}
-					<h2 id="{uid}-title" class="display">You’re not a member yet</h2>
+					<h2 id="{uid}-title" class="display">Hey, glad you’re here</h2>
 					<p>
-						{groupName} invites the accounts labelled {tiers}, and yours isn’t one of them yet. The
-						labels are worked out from who follows whom, so the way in is to be part of the scene:
-						follow people in it, and talk with them.
+						Invites go to accounts labelled {tiers}, and the labels come from who follows whom.
+						Follow people, chat with them, and you might pick one up along the way.
 					</p>
 					<p class="small muted">
-						The Feed, the Map, the Directory and Landmarks are open to everyone, and the About page
-						says how people become part of the simcluster.
+						Meanwhile, the Feed, Map, Directory and Landmarks are open to everyone.
 					</p>
 				{:else if told.policy === 'open'}
 					<h2 id="{uid}-title" class="display">You’re not a member yet</h2>
@@ -370,9 +368,7 @@
 								See your card
 							</a>
 						{:else}
-							<a class="btn" href="{resolve('/about')}#joining" onclick={close}>
-								How membership works
-							</a>
+							<a class="btn" href="{resolve('/about')}#joining" onclick={close}> How it works </a>
 						{/if}
 						<button
 							class="btn"
