@@ -149,6 +149,12 @@ describe('the queue', () => {
 		]);
 	});
 
+	it('says pinning and unpinning in a line', () => {
+		expect(eventLine({ kind: 'label', val: 'pin', deleted: false })).toBe('Pinned');
+		expect(eventLine({ kind: 'label', val: 'pin', deleted: true })).toBe('Unpinned');
+		expect(eventLine({ kind: 'label', val: 'spoiler', deleted: false })).toBe('Labelled spoiler');
+	});
+
 	it('names a reason the site does not know', () => {
 		expect(reasonName(`${DEFS}#reasonRude`)).toBe('Rude or hateful');
 		expect(reasonName('com.example#reasonNew')).toBe('Another reason');

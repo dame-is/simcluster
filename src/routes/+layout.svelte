@@ -108,11 +108,11 @@
 		});
 	});
 
-	// Back from signing in as the group to hide something in the rooms: it is hidden once they are open.
+	// Back from signing in as the group to hide, pin or unpin something in the rooms: it is done once they are open.
 	$effect(() => {
 		void account.groupSession;
 		void store.shared?.status;
-		untrack(() => moderation.finishHiding());
+		untrack(() => moderation.finishAsGroup());
 	});
 
 	// Whoever signs out, or stops acting as the group, leaves nothing of the group's queue behind.

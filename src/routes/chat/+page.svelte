@@ -1,14 +1,21 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { COLLECTIONS } from '#lib/atproto/config.ts';
+	import { REMOVES } from '#lib/atproto/labels.ts';
+	import { moderation } from '#lib/atproto/moderation.svelte.ts';
+	import { nameOf as nameOfDid } from '#lib/atproto/names.svelte.ts';
+	import { clock } from '#lib/data/clock.svelte.ts';
 	import { nameOf, presence } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import type { Message } from '#lib/data/types.ts';
 	import ModMenu from '#lib/moderation/ModMenu.svelte';
+	import { snippet } from '#lib/notifications/notes.ts';
 	import { roomById } from '#lib/rooms.ts';
 	import PresencePop from '#lib/settings/PresencePop.svelte';
 	import MentionField from '#lib/talk/MentionField.svelte';
 	import type { Mentionable } from '#lib/talk/mentions.ts';
+	import PinIcon from '#lib/talk/PinIcon.svelte';
+	import { pinLine, pinnedUntil, type Pin } from '#lib/talk/pins.ts';
 	import ReactButton from '#lib/talk/ReactButton.svelte';
 	import Reactions from '#lib/talk/Reactions.svelte';
 	import RichText from '#lib/talk/RichText.svelte';
@@ -40,6 +47,13 @@
 	 * elsewhere first, and a member called that way gets a card wherever
 	 * they are on the site (src/lib/talk/Summons.svelte). Each line takes
 	 * emoji reactions, from the face beside its menu.
+	 *
+	 * Lines the group has pinned (src/lib/talk/pins.ts) sit in a strip over
+	 * the log, the latest pinned first, with the rest a press away; each goes
+	 * to its line in the log, which is marked down its side while it is
+	 * pinned. A pin for a set time leaves the strip by itself when it is up.
+	 * Whoever may pin gets Pin and Unpin in a line's menu, and, signed in as
+	 * the group, Unpin in the strip too.
 	 */
 
 	const room = roomById('chat')!;
@@ -91,6 +105,64 @@
 			};
 		})
 	);
+
+	/* ── Pinned lines ── */
+
+	/**
+	 * What the group has pinned in the chat, latest pinned first. A pinned
+	 * line older than the log holds is looked up in the rooms, unless the
+	 * group has hidden it; one the rooms do not have is left out.
+	 */
+	const pinned = $derived(
+		(store.shared?.pins ?? []).flatMap((pin) => {
+			if (pin.on !== 'message') return [];
+			const inLog = store.db.messages.find((m) => m.id === pin.id);
+			const message = inLog ?? olderLine(pin);
+			return message ? [{ pin, message, inLog: !!inLog }] : [];
+		})
+	);
+	const pinnedIds = $derived(new Set(pinned.map(({ pin }) => pin.id)));
+
+	function olderLine(pin: Pin): Message | null {
+		const shared = store.shared;
+		const valid = shared?.peek(pin.uri);
+		if (!shared || valid?.kind !== 'message') return null;
+		if (shared.labels.some((label) => label.uri === pin.uri && REMOVES.has(label.val))) return null;
+		const at = Date.parse(valid.value.createdAt);
+		const repo = valid.rec.repo;
+		return {
+			id: pin.id,
+			by: { id: repo, name: nameOfDid(repo) },
+			text: valid.value.text,
+			at: Number.isFinite(at) ? at : 0
+		};
+	}
+
+	/** Whether every pinned line is listed in the strip, or only the latest. */
+	let allPins = $state(false);
+	const shownPins = $derived(allPins ? pinned : pinned.slice(0, 1));
+
+	$effect(() => {
+		if (pinned.length < 2) untrack(() => (allPins = false));
+	});
+
+	/** A line's element in the log, for going to it from the strip. */
+	const lineAnchor = (id: string) => `line-${id.replaceAll(':', '_').replaceAll('/', '~')}`;
+
+	/** Go to a pinned line in the log, and light it for a moment so it can be found. */
+	function goTo(id: string) {
+		const line = document.getElementById(lineAnchor(id));
+		if (!line) return;
+		line.scrollIntoView({ block: 'center', behavior: still() ? 'auto' : 'smooth' });
+		play(
+			line,
+			[
+				{ backgroundColor: 'color-mix(in srgb, var(--room) 16%, transparent)' },
+				{ backgroundColor: 'transparent' }
+			],
+			{ duration: 1600, delay: still() ? 0 : 250, easing: EASE.soft, fill: 'backwards' }
+		);
+	}
 
 	function send(event?: SubmitEvent) {
 		event?.preventDefault();
@@ -226,6 +298,65 @@
 
 	<div class="chat">
 		<section class="card log" aria-label="Messages">
+			{#if pinned.length}
+				<div class="pins" data-all={allPins || undefined} in:fold out:fold>
+					<h3 class="sr-only">Pinned</h3>
+					<ul>
+						{#each shownPins as { pin, message, inLog } (pin.uri)}
+							<li class="pin" in:fold out:fold>
+								<PinIcon class="pin-icon" />
+								{#if inLog}
+									<button class="pin-go" type="button" onclick={() => goTo(message.id)}>
+										<span class="pin-who">{message.by.name}</span>
+										<span class="pin-says">{snippet(message.text, 240)}</span>
+										<span class="sr-only">. Go to the line</span>
+									</button>
+								{:else}
+									<span class="pin-go" title="Older than the lines the chat shows">
+										<span class="pin-who">{message.by.name}</span>
+										<span class="pin-says">{snippet(message.text, 240)}</span>
+									</span>
+								{/if}
+								<span class="pin-until small muted" title={pinLine(pin, clock.now)}>
+									{pin.until === null ? 'Pinned' : pinnedUntil(pin.until, clock.now)}
+								</span>
+								{#if moderation.canPin && moderation.asGroup}
+									<button
+										class="pin-off"
+										type="button"
+										title="Unpin"
+										disabled={moderation.busy}
+										onclick={() => moderation.unpin(pin.uri)}
+									>
+										<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+											<path
+												d="m4 4 8 8m0-8-8 8"
+												fill="none"
+												stroke="currentColor"
+												stroke-width="1.6"
+											/>
+										</svg>
+										<span class="sr-only">Unpin the line from {message.by.name}</span>
+									</button>
+								{/if}
+							</li>
+						{/each}
+					</ul>
+					{#if pinned.length > 1}
+						<button
+							class="pin-more"
+							type="button"
+							aria-expanded={allPins}
+							onclick={() => (allPins = !allPins)}
+						>
+							{allPins ? 'Fewer' : `${pinned.length} pinned`}
+							<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+								<path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" />
+							</svg>
+						</button>
+					{/if}
+				</div>
+			{/if}
 			<div class="window">
 				<div class="lines" bind:this={log} {onscroll} {@attach follow} {@attach fades}>
 					<ol class="run">
@@ -233,9 +364,11 @@
 							<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (a press on a line, where nothing can point, brings up its tools; with keys, Tab reaches them) -->
 							<li
 								class="line"
+								id={lineAnchor(message.id)}
 								data-lead={lead || undefined}
 								data-sending={store.sending(message.id) || undefined}
 								data-picked={picked === message.id || undefined}
+								data-pinned={pinnedIds.has(message.id) || undefined}
 								onclick={(event) => pick(event, message.id)}
 							>
 								{#if lead}
@@ -243,6 +376,7 @@
 								{/if}
 								<div class="said">
 									{#if lead}<Byline by={message.by} at={message.at} />{/if}
+									{#if pinnedIds.has(message.id)}<span class="sr-only">Pinned. </span>{/if}
 									<RichText text={message.text} summons />
 									<Reactions
 										class="line-reactions"
@@ -263,6 +397,7 @@
 											id={message.id}
 											by={message.by}
 											what="this line"
+											pinnable
 										/>
 									</div>
 								{/if}
@@ -358,6 +493,151 @@
 		height: calc(100dvh - var(--bar-h) - var(--cell) * 5);
 		min-height: calc(var(--cell) * 8);
 		overflow: hidden;
+	}
+
+	/* With lines pinned, their strip takes the top of the card, over the log. */
+	.log:has(> .pins) {
+		grid-template-rows: auto minmax(0, 1fr) auto;
+	}
+
+	.pins {
+		display: flex;
+		align-items: flex-start;
+		gap: 4px;
+		padding: 6px 10px 6px 16px;
+		background: color-mix(in srgb, var(--room) 7%, var(--bg-elevated));
+		border-bottom: 1px solid var(--border-subtle);
+	}
+
+	.pins ul {
+		display: grid;
+		flex: 1;
+		min-width: 0;
+	}
+
+	/* All of them listed: as many as fit in a few lines, and the rest scroll. */
+	.pins[data-all] ul {
+		max-height: 11.5em;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+
+	.pin {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto auto;
+		align-items: center;
+		gap: 4px 8px;
+		min-height: 32px;
+	}
+
+	.pins :global(.pin-icon) {
+		flex: none;
+		color: var(--room);
+	}
+
+	.pin-go {
+		display: flex;
+		gap: 8px;
+		min-width: 0;
+		padding: 4px 6px;
+		margin-left: -6px;
+		font: inherit;
+		font-size: 0.92rem;
+		color: inherit;
+		text-align: left;
+		background: none;
+		border: 0;
+		border-radius: var(--radius-control);
+	}
+
+	button.pin-go {
+		cursor: pointer;
+	}
+
+	@media (hover: hover) {
+		button.pin-go:hover {
+			background: color-mix(in srgb, var(--room) 10%, transparent);
+		}
+	}
+
+	.pin-who {
+		flex: none;
+		font-weight: 600;
+	}
+
+	.pin-says {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.pin-until {
+		white-space: nowrap;
+	}
+
+	.pin-off,
+	.pin-more {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 4px;
+		min-height: 28px;
+		padding: 0 8px;
+		font: inherit;
+		font-size: 0.82rem;
+		font-weight: 600;
+		color: var(--text-secondary);
+		white-space: nowrap;
+		cursor: pointer;
+		background: none;
+		border: 0;
+		border-radius: var(--radius-control);
+	}
+
+	.pin-off {
+		width: 28px;
+		padding: 0;
+	}
+
+	.pin-more {
+		flex: none;
+		margin-top: 2px;
+	}
+
+	.pin-more svg {
+		transition: rotate var(--motion-quick) var(--ease-soft);
+	}
+
+	.pin-more[aria-expanded='true'] svg {
+		rotate: 180deg;
+	}
+
+	@media (hover: hover) {
+		.pin-off:hover:not(:disabled),
+		.pin-more:hover {
+			color: var(--text-primary);
+			background: var(--bg-secondary);
+		}
+	}
+
+	.pin-off:disabled {
+		cursor: default;
+		opacity: 0.6;
+	}
+
+	/* A line that is pinned, marked down its side in the room's colour. */
+	.line[data-pinned]::before {
+		content: '';
+		position: absolute;
+		inset: 0 auto 0 -10px;
+		width: 3px;
+		background: var(--room);
+		border-radius: 2px;
+	}
+
+	.line[data-lead][data-pinned]::before {
+		top: 14px;
 	}
 
 	/* The log's window: the lines scroll in it, and the tag for new ones sits over its foot. */
@@ -549,6 +829,44 @@
 
 		.compose {
 			padding: 10px;
+		}
+
+		.pins {
+			position: relative;
+			padding: 4px 6px 4px 12px;
+		}
+
+		/* The count goes to the foot of the strip, beside how long the last pin stays, so what is pinned has the width. */
+		.pin-more {
+			position: absolute;
+			right: 6px;
+			bottom: 2px;
+			min-height: 26px;
+			margin: 0;
+		}
+
+		/* On a phone how long a pin stays goes under what it says. */
+		.pin {
+			grid-template-columns: auto minmax(0, 1fr) auto;
+			row-gap: 0;
+		}
+
+		.pin-until {
+			grid-row: 2;
+			grid-column: 2;
+			margin-top: -4px;
+			padding-bottom: 4px;
+		}
+
+		.pin-off {
+			grid-row: 1;
+			grid-column: 3;
+			width: 36px;
+			min-height: 36px;
+		}
+
+		.line[data-pinned]::before {
+			left: -7px;
 		}
 
 		/* A phone's keyboard has no Shift and Enter to explain. */

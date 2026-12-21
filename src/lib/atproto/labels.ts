@@ -17,6 +17,14 @@ function when(iso: string, now: number): number {
 /** The labels that take something out of the rooms when the group sets them. */
 export const REMOVES: ReadonlySet<string> = new Set(['!takedown', '!hide']);
 
+/**
+ * A label of the group's own that pins something in the rooms: a line to
+ * the top of the chat, a thread to the top of the forum, a reply to the top
+ * of its thread's replies (src/lib/talk/pins.ts). With `exp` it comes down
+ * by itself; without, it stays until the group deletes it.
+ */
+export const PIN = 'pin';
+
 /** A label the group has put on something in the rooms, as the rooms read it. */
 export type Label = {
 	/** The label record's key in the group's repo: deleting that record takes the label back. */
@@ -69,13 +77,22 @@ export function removed(recs: Iterable<Rec>, now = Date.now()): Set<string> {
 	);
 }
 
-/** The record a label for the group to write: `val` on `uri`, from now. */
-export function labelRecord(uri: string, val: string, now = Date.now(), cid?: string) {
+/** The record a label for the group to write: `val` on `uri`, from now, and until `expires` if given. */
+export function labelRecord(
+	uri: string,
+	val: string,
+	now = Date.now(),
+	cid?: string,
+	expires?: number | null
+) {
 	return {
 		$type: LABEL,
 		uri,
 		val,
 		cts: new Date(now).toISOString(),
-		...(cid ? { cid } : {})
+		...(cid ? { cid } : {}),
+		...(typeof expires === 'number' && Number.isFinite(expires)
+			? { exp: new Date(expires).toISOString() }
+			: {})
 	};
 }

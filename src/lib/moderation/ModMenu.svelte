@@ -3,8 +3,17 @@
 	import { moderation } from '#lib/atproto/moderation.svelte.ts';
 	import { uriOfId } from '#lib/atproto/addresses.ts';
 	import { HOST } from '#lib/atproto/config.ts';
+	import { clock } from '#lib/data/clock.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import type { Author } from '#lib/data/types.ts';
+	import {
+		PIN_SPANS,
+		pinLine,
+		pinnedWhere,
+		pinOnOf,
+		untilOf,
+		type PinFor
+	} from '#lib/talk/pins.ts';
 
 	/**
 	 * The menu on something written in the rooms (a line in the chat, a
@@ -12,15 +21,21 @@
 	 * Hide, for an admin or moderator whose roles let them label in the rooms.
 	 * Nobody else gets the button.
 	 *
-	 * Hiding is done as the group. Someone not signed in as the group yet is
-	 * told so in the menu, and sent to sign in as it; it is hidden once they
-	 * are back (src/lib/atproto/moderation.svelte.ts).
+	 * Where it is `pinnable` (a line in the chat, a thread, a reply to a
+	 * thread), the same people get Pin, which asks how long for: an hour, a
+	 * day, a week, until it is unpinned, or until a time they choose. On
+	 * something pinned it offers Unpin, and Change how long.
+	 *
+	 * Hiding and pinning are done as the group. Someone not signed in as the
+	 * group yet is told so in the menu, and sent to sign in as it; it is done
+	 * once they are back (src/lib/atproto/moderation.svelte.ts).
 	 */
 	let {
 		collection,
 		id,
 		by,
 		what,
+		pinnable = false,
 		class: extra = ''
 	}: {
 		/** The collection it is in (COLLECTIONS in src/lib/atproto/config.ts). */
@@ -30,19 +45,45 @@
 		by: Author;
 		/** What to call it, for the report form and for a screen reader: "this line", "this reply". */
 		what: string;
+		/** Whether it can be pinned where it is shown. */
+		pinnable?: boolean;
 		class?: string;
 	} = $props();
 
+	/** What the group does, once someone not signed in as it is back from signing in. */
+	type Act = { act: 'hide' } | { act: 'pin'; for: PinFor } | { act: 'unpin' };
+
 	const uid = $props.id();
 	let menu = $state<HTMLElement>();
-	/** Whether the menu is saying that hiding means signing in as the group first. */
-	let asking = $state(false);
+	/** What the menu shows: its list, the lengths to pin for, or that it means signing in as the group first. */
+	let view = $state<'list' | 'pin' | 'asking'>('list');
+	/** What signing in as the group is for, while the menu says so. */
+	let asking = $state.raw<Act | null>(null);
+	/** The time typed for "Until a time…", while it is open. */
+	let choosing = $state(false);
+	let until = $state('');
 
 	const uri = $derived(uriOfId(collection, id));
 	const mine = $derived(by.id === store.me?.id);
 	const canReport = $derived(!!store.me && !mine);
 	const canHide = $derived(moderation.powers.hide);
+	const canPin = $derived(pinnable && moderation.canPin && !!uri && !!pinOnOf(uri));
+	const pinned = $derived(
+		canPin ? (store.shared?.pins.find((pin) => pin.uri === uri) ?? null) : null
+	);
 	const host = new URL(HOST.origin).host;
+	const groupName = $derived(group.face?.displayName ?? 'the group');
+
+	/** The time typed, as milliseconds: NaN until it is one, or when it has gone. */
+	const untilAt = $derived(until ? new Date(until).getTime() : Number.NaN);
+	const untilBad = $derived(until !== '' && !(untilAt > clock.now));
+
+	/** The earliest time to offer: the next minute, local time, as the field writes it. */
+	const soonest = $derived.by(() => {
+		const at = new Date(clock.now + 60_000);
+		at.setSeconds(0, 0);
+		return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+	});
 
 	function report() {
 		if (!uri) return;
@@ -50,18 +91,36 @@
 		moderation.report({ subject: uri, what, by: by.name });
 	}
 
-	async function hide() {
+	/** Do it as the group; or, not signed in as it yet, say that first, then go to sign in. */
+	async function act(todo: Act) {
 		if (!uri) return;
-		if (!moderation.asGroup && !asking) {
-			asking = true;
+		if (!moderation.asGroup && view !== 'asking') {
+			asking = todo;
+			view = 'asking';
 			return;
 		}
-		// Signed in as the group, this hides it here and now; otherwise it goes to sign in first.
-		if (await moderation.hide(uri)) menu?.hidePopover();
+		// Signed in as the group, this is done here and now; otherwise it goes to sign in first.
+		const ok =
+			todo.act === 'hide'
+				? await moderation.hide(uri)
+				: todo.act === 'pin'
+					? await moderation.pin(uri, todo.for)
+					: await moderation.unpin(uri);
+		if (ok) menu?.hidePopover();
 	}
+
+	function pinUntil(event: SubmitEvent) {
+		event.preventDefault();
+		if (untilBad || !Number.isFinite(untilAt)) return;
+		void act({ act: 'pin', for: { kind: 'until', at: untilAt } });
+	}
+
+	/** What the group does, in the words for "it's … once you're back here". */
+	const DONE = { hide: 'hidden', pin: 'pinned', unpin: 'unpinned' } as const;
+	const DOING = { hide: 'Hiding', pin: 'Pinning', unpin: 'Unpinning' } as const;
 </script>
 
-{#if uri && (canReport || canHide)}
+{#if uri && (canReport || canHide || canPin)}
 	<button
 		class="more {extra}"
 		type="button"
@@ -82,22 +141,89 @@
 		bind:this={menu}
 		onbeforetoggle={(event) => {
 			// Asked afresh each time it opens. Not as it closes: it would change its words while it rolled up.
-			if ((event as ToggleEvent).newState === 'open') asking = false;
+			if ((event as ToggleEvent).newState === 'open') {
+				view = 'list';
+				asking = null;
+				choosing = false;
+				until = '';
+			}
 		}}
 	>
-		{#if asking}
+		{#if view === 'asking' && asking}
 			<p>
-				Hiding is done as {group.face?.displayName ?? 'the group'}. You’ll sign in as the group at {host},
-				and it’s hidden once you’re back here.
+				{DOING[asking.act]} is done as {groupName}. You’ll sign in as the group at {host}, and it’s
+				{DONE[asking.act]} once you’re back here.
 			</p>
-			<button type="button" disabled={moderation.busy} onclick={hide}>Sign in as the group</button>
-			<button type="button" onclick={() => (asking = false)}>Not now</button>
+			<button type="button" disabled={moderation.busy} onclick={() => asking && act(asking)}>
+				Sign in as the group
+			</button>
+			<button type="button" onclick={() => (view = 'list')}>Not now</button>
+		{:else if view === 'pin' && uri}
+			<p class="head">
+				Pin {what}
+				{pinnedWhere(pinOnOf(uri) ?? 'message')}{#if pinned}<span class="muted">
+						. {pinLine(pinned, clock.now)} now.
+					</span>{/if}
+			</p>
+			{#each PIN_SPANS as span (span.label)}
+				<button
+					type="button"
+					disabled={moderation.busy}
+					onclick={() => act({ act: 'pin', for: span.for })}
+				>
+					{span.label}
+				</button>
+			{/each}
+			{#if choosing}
+				<form class="until" onsubmit={pinUntil}>
+					<label class="sr-only" for="{uid}-until">Pinned until</label>
+					<input
+						id="{uid}-until"
+						class="field"
+						type="datetime-local"
+						min={soonest}
+						required
+						aria-invalid={untilBad}
+						bind:value={until}
+					/>
+					{#if untilBad}<span class="small bad">That time has already gone.</span>{/if}
+					<button
+						class="btn"
+						data-kind="primary"
+						data-size="small"
+						type="submit"
+						disabled={moderation.busy || !until || untilBad}
+					>
+						Pin
+					</button>
+				</form>
+			{:else}
+				<button type="button" aria-expanded="false" onclick={() => (choosing = true)}>
+					Until a time…
+				</button>
+			{/if}
+			<button type="button" class="back" onclick={() => (view = 'list')}>Back</button>
 		{:else}
 			{#if canReport}
 				<button type="button" aria-haspopup="dialog" onclick={report}>Report…</button>
 			{/if}
+			{#if canPin}
+				{#if pinned}
+					<button type="button" disabled={moderation.busy} onclick={() => act({ act: 'unpin' })}>
+						{moderation.asGroup ? 'Unpin' : 'Unpin…'}
+					</button>
+					<button type="button" onclick={() => (view = 'pin')}>Change how long…</button>
+				{:else}
+					<button type="button" onclick={() => (view = 'pin')}>Pin…</button>
+				{/if}
+			{/if}
 			{#if canHide}
-				<button type="button" class="danger" disabled={moderation.busy} onclick={hide}>
+				<button
+					type="button"
+					class="danger"
+					disabled={moderation.busy}
+					onclick={() => act({ act: 'hide' })}
+				>
 					{moderation.asGroup ? 'Hide for everyone' : 'Hide for everyone…'}
 				</button>
 			{/if}
@@ -189,7 +315,7 @@
 		}
 	}
 
-	.menu button {
+	.menu > button {
 		display: block;
 		padding: 8px 10px;
 		font: inherit;
@@ -202,11 +328,11 @@
 		border-radius: var(--radius-control);
 	}
 
-	.menu button:hover:not(:disabled) {
+	.menu > button:hover:not(:disabled) {
 		background: var(--bg-secondary);
 	}
 
-	.menu button:disabled {
+	.menu > button:disabled {
 		cursor: default;
 		opacity: 0.6;
 	}
@@ -220,6 +346,41 @@
 		margin: 0;
 		padding: 8px 10px 6px;
 		font-size: 0.92rem;
+	}
+
+	/* What is being pinned, over the lengths to pin it for. */
+	.menu .head {
+		padding-bottom: 4px;
+		font-weight: 600;
+	}
+
+	.menu .head .muted {
+		font-weight: 400;
+	}
+
+	.menu .back {
+		color: var(--text-secondary);
+	}
+
+	/* "Until a time…", opened: the time, and the button that pins it until then. */
+	.until {
+		display: grid;
+		gap: 6px;
+		justify-items: start;
+		max-width: 260px;
+		padding: 4px 10px 8px;
+	}
+
+	.until .field {
+		width: 100%;
+	}
+
+	.until .btn {
+		padding-inline: 12px;
+	}
+
+	.bad {
+		color: var(--danger);
 	}
 
 	@media (max-width: 760px) {
