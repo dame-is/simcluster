@@ -63,7 +63,7 @@
 		<h2 id="status-title">Your status</h2>
 		{#if member}
 			<div class="presence">
-				<StatusChoice heading={false} />
+				<StatusChoice named={false} />
 			</div>
 			<p>
 				An emoji and a few words, up to {STATUS_MAX} characters, that other members see beside your name
