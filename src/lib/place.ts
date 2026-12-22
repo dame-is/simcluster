@@ -77,6 +77,15 @@ export function pageFor(pathname: string): { path: string; name: string } | unde
 	return [ABOUT, SETTINGS, ...PAGES, ...UNLISTED].find((p) => p.path === `/${first}`);
 }
 
+/**
+ * What a place is called where there is little room for its name: a phone's
+ * dock, beside the count of who is around (src/lib/ui/Header.svelte). A room
+ * with a shorter name goes by it. A room inside a room keeps its own name,
+ * and so does a page that is not a room.
+ */
+export const shortNameOf = (place: Place): string =>
+	place.room && !place.sub ? (place.room.short ?? place.name) : place.name;
+
 /** What each room calls its own front page, when something inside it is open. */
 const INSIDE: Partial<Record<Room['id'], string>> = {
 	feed: 'The feed',

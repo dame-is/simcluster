@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { afterNavigate } from '$app/navigation';
 	import { presence, type Person } from '#lib/data/presence.svelte.ts';
 	import { roomById } from '#lib/rooms.ts';
 	import PresenceFold from '#lib/settings/PresenceFold.svelte';
@@ -26,11 +27,28 @@
 	 * (src/lib/settings/PresenceFold.svelte). On a phone the floor is too big
 	 * to see at once, so the list there is a sheet with the minimap at its head.
 	 *
+	 * A phone's dock has it too, on every page but Home (`dock`, drawn by
+	 * src/lib/ui/Header.svelte): a room's page has no corner for it there, and
+	 * without it nothing on the screen says anyone is in another room. In the
+	 * dock the button is the dot and the number alone, in a box like the
+	 * dock's other buttons, and the sheet says the rest: its heading says how
+	 * many are around, and the page behind it is dimmed, as it is behind the
+	 * dock's other sheets. There, pressing a name goes to where its person is.
+	 *
 	 * Until it is known who is around (`presence.known`), it says it is still
 	 * looking, so someone arriving is not told they are alone just because the
 	 * others have not been read yet.
 	 */
-	let { people, onperson }: { people: Person[]; onperson: (person: Person) => void } = $props();
+	let {
+		people,
+		onperson,
+		dock = false
+	}: {
+		people: Person[];
+		onperson: (person: Person) => void;
+		/** Drawn as one of a phone's dock's buttons. */
+		dock?: boolean;
+	} = $props();
 
 	/** How many others the list shows before it folds the rest away. */
 	const SOME = 5;
@@ -50,26 +68,51 @@
 	const folds = $derived(others.length > SOME + 1);
 	const first = $derived(folds ? others.slice(0, SOME) : others);
 	const rest = $derived(folds ? others.slice(SOME) : []);
+
+	// The dock goes from page to page with its sheet, so the sheet is put away on the way. Home's goes with Home.
+	afterNavigate(() => {
+		if (list?.matches(':popover-open')) list.hidePopover();
+	});
 </script>
 
-<button
-	class="btn around"
-	data-size="small"
-	type="button"
-	popovertarget="{uid}-list"
-	bind:offsetHeight={tall}
->
-	<i class="live" data-looking={!presence.known || undefined} aria-hidden="true"></i>
-	{#if presence.known}
-		<span><Roll value={people.length} /> around</span>
-	{:else}
-		<span>Looking around…</span>
-	{/if}
-	<svg class="chevron" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-		<path d="m4 9.5 4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" />
-	</svg>
-	{#if !display.phone}<ActiveLine />{/if}
-</button>
+{#if dock}
+	<!-- The dot and the number alone: the dock has no room for the word, which the sheet's heading says. -->
+	<button
+		class="btn around"
+		data-dock
+		data-size="small"
+		type="button"
+		popovertarget="{uid}-list"
+		title="Who is around"
+	>
+		<i class="live" data-looking={!presence.known || undefined} aria-hidden="true"></i>
+		{#if presence.known}
+			<span class="n mono"><Roll value={people.length} /></span>
+			<span class="sr-only">around. See who, and where</span>
+		{:else}
+			<span class="sr-only">Looking for who is around</span>
+		{/if}
+	</button>
+{:else}
+	<button
+		class="btn around"
+		data-size="small"
+		type="button"
+		popovertarget="{uid}-list"
+		bind:offsetHeight={tall}
+	>
+		<i class="live" data-looking={!presence.known || undefined} aria-hidden="true"></i>
+		{#if presence.known}
+			<span><Roll value={people.length} /> around</span>
+		{:else}
+			<span>Looking around…</span>
+		{/if}
+		<svg class="chevron" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+			<path d="m4 9.5 4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" />
+		</svg>
+		{#if !display.phone}<ActiveLine />{/if}
+	</button>
+{/if}
 
 {#snippet row(person: Person)}
 	{const room = $derived(roomById(person.place))}
@@ -98,6 +141,7 @@
 <div
 	id="{uid}-list"
 	class="who rise"
+	data-dock={dock || undefined}
 	popover
 	style:--button-h={tall ? `${tall}px` : null}
 	bind:this={list}
@@ -106,7 +150,14 @@
 	}}
 >
 	<div class="head">
-		<h3>Around now</h3>
+		{#if dock}
+			<h3>
+				<i class="live" data-looking={!presence.known || undefined} aria-hidden="true"></i>
+				{#if presence.known}<Roll value={people.length} /> around{:else}Looking around…{/if}
+			</h3>
+		{:else}
+			<h3>Around now</h3>
+		{/if}
 		<SheetClose target="{uid}-list" />
 	</div>
 	<div class="rise-body" {@attach fades}>
@@ -187,10 +238,47 @@
 	}
 
 	.live {
+		flex: none;
 		width: 8px;
 		height: 8px;
 		background: var(--status-live);
 		border-radius: 50%;
+	}
+
+	/*
+	 * In a phone's dock: a box as tall as the dock's other buttons (--key and
+	 * --key-gap are the dock's, src/lib/ui/Header.svelte), as wide as its
+	 * number needs, and pressed over more than is drawn, as they are.
+	 */
+	.btn.around[data-dock] {
+		position: relative;
+		display: inline-flex;
+		flex: none;
+		grid-template: none;
+		gap: 4px;
+		min-width: var(--key, 34px);
+		min-height: var(--key, 34px);
+		padding: 0 7px;
+		box-shadow: none;
+	}
+
+	.btn.around[data-dock]::after {
+		position: absolute;
+		inset: calc((var(--key, 34px) - 46px) / 2) calc(var(--key-gap, 4px) / -2);
+		content: '';
+	}
+
+	/* Lit while its sheet is up, as a button that is on. */
+	.btn.around[data-dock]:has(+ .who:popover-open) {
+		color: var(--accent-soft-fg);
+		background: var(--accent-soft);
+		border-color: var(--accent-soft-border);
+	}
+
+	.n {
+		font-size: calc(0.86rem * var(--mono-scale));
+		font-weight: 700;
+		line-height: 1;
 	}
 
 	.chevron {
@@ -221,6 +309,9 @@
 	}
 
 	.head h3 {
+		display: flex;
+		align-items: center;
+		gap: 7px;
 		margin: 0;
 	}
 
@@ -361,6 +452,26 @@
 
 		.more {
 			min-height: 44px;
+		}
+
+		/* Up from the dock, the page behind is dimmed, as it is behind the dock's other sheets. */
+		.who[data-dock]::backdrop {
+			background: var(--veil);
+			opacity: 0;
+			transition:
+				opacity var(--motion-quick) var(--ease-soft),
+				overlay var(--motion-quick) allow-discrete,
+				display var(--motion-quick) allow-discrete;
+		}
+
+		.who[data-dock]:popover-open::backdrop {
+			opacity: 1;
+		}
+
+		@starting-style {
+			.who[data-dock]:popover-open::backdrop {
+				opacity: 0;
+			}
 		}
 	}
 </style>

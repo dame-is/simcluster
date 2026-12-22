@@ -1,16 +1,15 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
-	import { scrollY } from 'svelte/reactivity/window';
-	import { afterNavigate } from '$app/navigation';
+	import { innerWidth, scrollY } from 'svelte/reactivity/window';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
 	import { access, building, locked } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { composer } from '#lib/bluesky/composer.svelte.ts';
-	import Faces from '#lib/floor/Faces.svelte';
-	import ActiveNow from '#lib/floor/ActiveNow.svelte';
-	import Minimap from '#lib/floor/Minimap.svelte';
-	import { presence } from '#lib/data/presence.svelte.ts';
+	import { presence, type Person } from '#lib/data/presence.svelte.ts';
+	import Around from '#lib/floor/Around.svelte';
+	import { pathOf, seek } from '#lib/floor/seek.svelte.ts';
 	import NoteFilter from '#lib/notifications/NoteFilter.svelte';
 	import NoteList from '#lib/notifications/NoteList.svelte';
 	import { goingTo } from '#lib/keys/actions.ts';
@@ -18,7 +17,7 @@
 	import { keys } from '#lib/keys/keys.svelte.ts';
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
 	import { reportHref } from '#lib/forge/link.ts';
-	import { ABOUT, HOME_NAME, PAGES, SETTINGS } from '#lib/place.ts';
+	import { ABOUT, HOME_NAME, PAGES, SETTINGS, shortNameOf } from '#lib/place.ts';
 	import { ROOMS, subColor, subroomsOf } from '#lib/rooms.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
 	import { guide } from '#lib/tour/guide.svelte.ts';
@@ -86,9 +85,9 @@
 	 * is second in the list of places, just under Home. Settings comes after
 	 * it there, ahead of the rooms, at any width: at the end of the list it
 	 * was out of sight until the list was scrolled. On a phone the mark
-	 * is the first of these buttons, not beside the way up: the way up and
-	 * where you are have the left end of the dock to themselves, and every
-	 * button is on the right.
+	 * is the first of these buttons, after a member's count of who is around
+	 * (below), not beside the way up: the way up and where you are have the
+	 * left end of the dock to themselves, and every button is on the right.
 	 *
 	 * On a phone the dock also carries the page's own tools, in a strip above
 	 * the way-finding (dock.svelte.ts), so that they are in reach as well.
@@ -116,11 +115,18 @@
 	 * joined before there was a tour comes to Home.
 	 *
 	 * A phone has no corner to spare for the minimap (src/lib/floor/), so for
-	 * a member the list of places starts with it there: the rooms drawn
-	 * small with everyone in them, and everyone else as discs under it. A
-	 * room or a disc goes straight there, as anything else in the list does.
-	 * Under them, how many in the cluster are active on Bluesky now, and the
-	 * way to the Map (src/lib/floor/ActiveNow.svelte).
+	 * a member the dock says how many are around instead, first of its
+	 * buttons: the dot and the number, on every page but Home, where the same
+	 * button stands over the dock already. It opens Home's sheet of who is
+	 * around (src/lib/floor/Around.svelte): the minimap, everyone else by name
+	 * with where they are, how many in the cluster are active on Bluesky now,
+	 * and you. A room or a name goes straight there. Until 22 December 2026
+	 * the map headed the list of places instead, and nothing on a room's page
+	 * said anyone was in another room until that list was opened. The count
+	 * takes width the name of where you are had, so in a dock narrower than
+	 * ROOMY the name gives up its arrowhead and is the room's shorter one
+	 * where it has one (`shortNameOf` in src/lib/place.ts), and in the
+	 * narrowest the buttons are drawn a little smaller.
 	 *
 	 * Your own disc opens who you are (AccountMenu.svelte): your card in small,
 	 * which is the way to your profile, then your status and who sees where
@@ -137,8 +143,23 @@
 	const place = $derived(here());
 	const now = $derived(access());
 	const people = $derived(presence.people);
-	const others = $derived(people.filter((p) => !p.you));
-	const mapInList = $derived(display.phone && now.kind === 'member' && people.length > 0);
+	/** Whether the dock says how many are around: a member's, on a phone, off Home. */
+	const aroundInDock = $derived(display.phone && now.kind === 'member' && !!place.up);
+
+	/**
+	 * How wide a phone's window has to be, in pixels, for its dock to hold the
+	 * count of who is around beside the longest name with nothing given up.
+	 */
+	const ROOMY = 420;
+	const tight = $derived(aroundInDock && (innerWidth.current ?? ROOMY) < ROOMY);
+	/** What the dock calls where you are. */
+	const placeName = $derived(tight ? shortNameOf(place) : place.name);
+
+	/** From the dock's list of who is around: to where someone is, where they are pointed out. */
+	function goTo(person: Person) {
+		seek.find(person.did);
+		void goto(resolve(pathOf(person.place)));
+	}
 
 	/** Whether who you are is open: what is in it reads the Directory the first time it is (AccountMenu.svelte). */
 	let whoOpen = $state(false);
@@ -454,7 +475,7 @@
 			</button>
 		{/if}
 	{/snippet}
-	<header class="site" data-home={place.up ? undefined : ''}>
+	<header class="site" data-home={place.up ? undefined : ''} data-tight={tight || undefined}>
 		<div class="lead">
 			{@render mark(!!place.up && !display.phone)}
 
@@ -493,7 +514,7 @@
 						<span class="house" in:fold={{ axis: 'x' }} out:fold={{ axis: 'x' }}><HomeIcon /></span>
 					{/if}
 					<span class="place-name">
-						<span class="sr-only">You are in </span><Roll value={place.name} {way} />
+						<span class="sr-only">You are in </span><Roll value={placeName} {way} />
 					</span>
 					<span class="sr-only">. Go somewhere else</span>
 					<svg class="chevron" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
@@ -549,6 +570,11 @@
 		</div>
 
 		<div class="tools">
+			{#if aroundInDock}
+				<div class="around" in:fold={{ axis: 'x' }} out:fold={{ axis: 'x' }}>
+					<Around dock {people} onperson={goTo} />
+				</div>
+			{/if}
 			{@render mark(!!place.up && display.phone)}
 			<a
 				class="btn about"
@@ -704,19 +730,6 @@
 			<div class="tour-head" style:--i={0}>
 				<TourCard rooms={false} onjump={shut} />
 			</div>
-		{/if}
-		{#if mapInList}
-			<section class="around" aria-labelledby="site-go-around" style:--i={0}>
-				<h3 id="site-go-around">
-					<i class="live" data-looking={!presence.known || undefined} aria-hidden="true"></i>
-					{presence.known ? `${people.length} around` : 'Looking around…'}
-				</h3>
-				<Minimap {people} here={presence.place} onjump={shut} />
-				{#if others.length}
-					<div class="around-faces"><Faces people={others} size={30} onjump={shut} /></div>
-				{/if}
-				<div class="around-cluster"><ActiveNow onjump={shut} /></div>
-			</section>
 		{/if}
 		<ul>
 			<li>
@@ -1534,7 +1547,6 @@
 	 * the handle suggestions under the sign-in field.
 	 */
 	.pop:not(.go):popover-open > :global(*),
-	.go:popover-open .around,
 	.go:popover-open .dest,
 	.go:popover-open h3 {
 		animation: row-in var(--motion-quick) var(--ease-soft) backwards;
@@ -1593,7 +1605,7 @@
 		overscroll-behavior: contain;
 	}
 
-	/* On a phone, the tour heads the list of places, set off from it as the minimap is. */
+	/* On a phone, the tour heads the list of places, set off from them by a rule. */
 	.tour-head {
 		margin-bottom: 4px;
 		padding: 4px 8px 14px;
@@ -1620,39 +1632,6 @@
 
 	.go h3 {
 		margin: 10px 8px 4px;
-	}
-
-	/* On a phone, for a member: the minimap at the head of the list, set off from the places under it. */
-	.around {
-		display: grid;
-		gap: 8px;
-		margin-bottom: 4px;
-		padding: 0 8px 12px;
-		border-bottom: var(--edge) solid var(--border-subtle);
-	}
-
-	.go .around h3 {
-		display: flex;
-		align-items: center;
-		gap: 7px;
-		margin: 6px 0 0;
-	}
-
-	.live {
-		width: 8px;
-		height: 8px;
-		background: var(--status-live);
-		border-radius: 50%;
-	}
-
-	/* For a thumb. */
-	.around-faces {
-		--face: 40px;
-	}
-
-	/* How many in the cluster are active now (src/lib/floor/ActiveNow.svelte): its dot under the heading's. */
-	.around-cluster {
-		margin: 0 -8px;
 	}
 
 	.go ul {
@@ -1935,6 +1914,16 @@
 			pointer-events: auto;
 		}
 
+		/* The narrowest docks with the count in them: the buttons a little smaller and closer, and pressed over as much as before. */
+		@media (max-width: 379px) {
+			.site[data-tight] {
+				--key: 32px;
+				--key-gap: 3px;
+				gap: 4px;
+				padding: 0 5px;
+			}
+		}
+
 		/* Here it is under the dock that the page runs on, and it always does. */
 		.fade,
 		.fade[data-home] {
@@ -2013,8 +2002,27 @@
 			rotate: 0deg;
 		}
 
+		/*
+		 * With the count of who is around in a dock too narrow for it beside a
+		 * long name (`tight`), the name gives up its arrowhead. Every other
+		 * button in the dock opens a sheet without one.
+		 */
+		.site[data-tight] .chevron {
+			display: none;
+		}
+
+		.site[data-tight] .place {
+			padding-right: 8px;
+		}
+
 		.tools {
 			gap: var(--key-gap);
+		}
+
+		/* Who is around (src/lib/floor/Around.svelte), which draws its own button to the dock's sizes. */
+		.around {
+			display: flex;
+			flex: none;
 		}
 
 		.tools > .btn {
