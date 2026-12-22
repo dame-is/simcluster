@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { resolve } from '$app/paths';
+	import { client } from '#lib/clients/client.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { count, timeAgo } from '#lib/data/text.ts';
@@ -300,11 +301,12 @@
 										<ul class="notes">
 											{#each summary.forYou.slice(0, FOR_YOU) as note (note.id)}
 												{const from = $derived(roomById(note.room ?? ''))}
-												{const outside = $derived(!!note.href && /^https?:\/\//.test(note.href))}
+												{const href = $derived(note.href && client.link(note.href))}
+												{const outside = $derived(!!href && /^https?:\/\//.test(href))}
 												<li style:--room={from?.color ?? 'var(--text-tertiary)'}>
-													{#if note.href}
+													{#if href}
 														<a
-															href={note.href}
+															{href}
 															target={outside ? '_blank' : undefined}
 															rel={outside ? 'noopener noreferrer' : undefined}
 														>

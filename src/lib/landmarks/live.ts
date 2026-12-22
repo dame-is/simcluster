@@ -29,8 +29,8 @@ import {
 /**
  * The Landmarks' data: each room's file in static/landmarks/, read once a
  * visit, topped up with whatever its source has published since the file
- * was gathered. A top-up that fails leaves the file as it is: `live` says
- * whether it worked.
+ * was gathered. A top-up that fails, or takes too long, leaves the file as
+ * it is: `live` says whether it worked.
  */
 
 export type Live<T> = T & { live: boolean };
@@ -66,9 +66,15 @@ const file = <T>(name: 'top-chicken' | 'museum' | 'bisk' | 'people') =>
 		}
 	);
 
+/** How long a top-up may keep a room waiting, all its requests together. */
+const TOP_UP_MS = 8_000;
+
 async function topUp<T>(base: T, more: (base: T) => Promise<T>): Promise<Live<T>> {
 	try {
-		return { ...(await more(base)), live: true };
+		const slow = new Promise<never>((_, no) =>
+			setTimeout(() => no(new Error('The top-up took too long')), TOP_UP_MS)
+		);
+		return { ...(await Promise.race([more(base), slow])), live: true };
 	} catch {
 		return { ...base, live: false };
 	}

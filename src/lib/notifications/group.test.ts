@@ -659,6 +659,37 @@ describe('the icebreakers, arcade and chat', () => {
 		expect(got).toHaveLength(4);
 		expect(notes(db).every((n) => n.personal && n.kind === 'reaction')).toBe(true);
 	});
+
+	it('names no title in a reaction to my reply in a thread that is hidden from me', () => {
+		const db = empty();
+		db.threads.push({
+			id: `${BO.id}/t1`,
+			title: 'Bo’s thread',
+			body: '',
+			by: BO,
+			at: NOW - 3 * H,
+			veil: 'mute'
+		});
+		db.replies.push({
+			id: `${ME}/r1`,
+			thread: `${BO.id}/t1`,
+			parent: null,
+			body: 'Green',
+			by: YOU,
+			at: NOW - 2 * H
+		});
+		db.reactions.push({
+			id: `${ADA.id}/x1`,
+			on: 'reply',
+			subject: `${ME}/r1`,
+			emoji: '👍',
+			by: ADA.id,
+			at: NOW - H
+		});
+		expect(notes(db).map((n) => [n.verb, n.subject])).toEqual([
+			['reacted 👍 to your reply in a hidden thread', '']
+		]);
+	});
 });
 
 describe('what is looked at', () => {
@@ -670,6 +701,17 @@ describe('what is looked at', () => {
 			{ id: 'ahead', title: 'Ahead', body: '', by: ADA, at: NOW + H }
 		);
 		expect(notes(db).map((n) => n.subject)).toEqual(['New']);
+	});
+
+	it('remembers from before then where I have replied', () => {
+		const db = empty();
+		const old = NOW - WINDOW_MS - DAY;
+		db.threads.push({ id: 't', title: 'Tea', body: '', by: ADA, at: old });
+		db.replies.push(
+			{ id: 'mine', thread: 't', parent: null, body: 'Green', by: YOU, at: old },
+			{ id: 'later', thread: 't', parent: null, body: 'Black', by: BO, at: NOW - H }
+		);
+		expect(kinds(notes(db))).toEqual(['also-reply']);
 	});
 });
 

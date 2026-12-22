@@ -106,7 +106,8 @@
 		reaction: 'A reply, nothing built',
 		maintenance: 'Upkeep'
 	};
-	let previewing = $state(false);
+	/** The site being previewed, by name. */
+	let previewing = $state<string | null>(null);
 </script>
 
 {#snippet asker(p: number, size = 24)}
@@ -122,7 +123,7 @@
 		<p class="small"><a href="?" data-sveltekit-replacestate>← All sites</a></p>
 		<div class="site-head">
 			<div>
-				<h2 id="site-title" class="mono">{site.name}.bisks.net</h2>
+				<h2 id="site-title" class="mono">{siteUrl(site.name).replace('https://', '')}</h2>
 				<p class="small muted">
 					First built {shortDate(site.first.t * 1000)}{site.builds.length > 1
 						? `, changed ${count(site.builds.length - 1, 'time')} since, last ${timeAgo(site.last.t * 1000, clock.now)}`
@@ -136,19 +137,19 @@
 				<button
 					class="btn"
 					type="button"
-					aria-pressed={previewing}
-					onclick={() => (previewing = !previewing)}
+					aria-pressed={previewing === site.name}
+					onclick={() => (previewing = previewing === site.name ? null : site.name)}
 				>
-					{previewing ? 'Close the preview' : 'Preview it here'}
+					{previewing === site.name ? 'Close the preview' : 'Preview it here'}
 				</button>
 			</div>
 		</div>
-		{#if previewing}
+		{#if previewing === site.name}
 			<!-- Sandboxed: the site's scripts run, but it can't reach this page, open windows or submit forms. -->
 			<iframe
 				class="preview"
 				src={siteUrl(site.name)}
-				title="{site.name}.bisks.net"
+				title={siteUrl(site.name).replace('https://', '')}
 				sandbox="allow-scripts"
 				loading="lazy"
 				referrerpolicy="no-referrer"

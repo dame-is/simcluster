@@ -146,6 +146,7 @@ class Notifications {
 	#announceTimer: ReturnType<typeof setTimeout> | undefined;
 	#announceAt = 0;
 	#blueskyTimer: ReturnType<typeof setTimeout> | undefined;
+	#blueskyAt = 0;
 	#blueskyFor: string | null = null;
 	#started = false;
 
@@ -253,11 +254,23 @@ class Notifications {
 
 	#wake = () => {
 		if (document.visibilityState !== 'visible') return;
-		if (Date.now() - this.#announceAt > ANNOUNCE_MS / 2) void this.#announce();
-		if (this.#blueskyFor && this.bluesky !== 'ask') void this.#pollBluesky(this.#blueskyFor, false);
+		// What was asked only a moment ago is asked again when its time comes, not at every return.
+		const announced = Date.now() - this.#announceAt;
+		if (announced > ANNOUNCE_MS / 2) void this.#announce();
+		else this.#announceIn(ANNOUNCE_MS - announced);
+		const did = this.#blueskyFor;
+		if (!did || this.bluesky === 'ask') return;
+		const polled = Date.now() - this.#blueskyAt;
+		if (polled > BLUESKY_MS / 2) void this.#pollBluesky(did, false);
+		else this.#pollBlueskyIn(did, BLUESKY_MS - polled);
 	};
 
 	/* ── Announcements ── */
+
+	#announceIn(wait: number) {
+		clearTimeout(this.#announceTimer);
+		this.#announceTimer = setTimeout(() => void this.#announce(), wait);
+	}
 
 	async #announce() {
 		clearTimeout(this.#announceTimer);
@@ -295,9 +308,7 @@ class Notifications {
 				.sort((a, b) => b.at - a.at);
 		} finally {
 			this.announced = true;
-			if (document.visibilityState === 'visible') {
-				this.#announceTimer = setTimeout(() => void this.#announce(), ANNOUNCE_MS);
-			}
+			if (document.visibilityState === 'visible') this.#announceIn(ANNOUNCE_MS);
 		}
 	}
 
@@ -385,6 +396,7 @@ class Notifications {
 		clearTimeout(this.#blueskyTimer);
 		if (did !== this.#blueskyFor) {
 			this.#blueskyFor = did;
+			this.#blueskyAt = 0;
 			this.#items = [];
 			this.#posts = new Map();
 			this.blueskySeen = 0;
@@ -414,6 +426,11 @@ class Notifications {
 		return this.#directory;
 	}
 
+	#pollBlueskyIn(did: string, wait: number) {
+		clearTimeout(this.#blueskyTimer);
+		this.#blueskyTimer = setTimeout(() => void this.#pollBluesky(did, false), wait);
+	}
+
 	async #pollBluesky(did: string, first: boolean) {
 		clearTimeout(this.#blueskyTimer);
 		const session = account.session;
@@ -422,8 +439,12 @@ class Notifications {
 			this.bluesky = 'ask';
 			return;
 		}
+		this.#blueskyAt = Date.now();
 		try {
-			await this.#cluster();
+			// Who is in the cluster is read alongside, and waited for before the list is shown: if it
+			// fails, it is thrown there.
+			const cluster = this.#cluster();
+			cluster.catch(() => {});
 			const now = Date.now();
 			const since = now - WINDOW_MS;
 			const read: BlueskyItem[] = [];
@@ -442,6 +463,7 @@ class Notifications {
 				cursor = typeof answer?.cursor === 'string' && answer.cursor ? answer.cursor : undefined;
 				if (!cursor || !items.length || items.at(-1)!.at < since) break;
 			}
+			await cluster;
 			if (did !== this.#blueskyFor) return;
 			const byUri = new Map(this.#items.map((item) => [`${item.reason} ${item.uri}`, item]));
 			for (const item of read) byUri.set(`${item.reason} ${item.uri}`, item);
@@ -464,9 +486,7 @@ class Notifications {
 			this.bluesky = this.#items.length ? 'live' : 'error';
 			this.blueskyError = 'Bluesky did not answer just now. It is asked again in a minute.';
 		}
-		if (document.visibilityState === 'visible') {
-			this.#blueskyTimer = setTimeout(() => void this.#pollBluesky(did, false), BLUESKY_MS);
-		}
+		if (document.visibilityState === 'visible') this.#pollBlueskyIn(did, BLUESKY_MS);
 	}
 
 	/** The words of the posts that likes and reposts are about, through the person's own server. */

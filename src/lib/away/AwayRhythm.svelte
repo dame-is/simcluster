@@ -108,7 +108,7 @@
 				style:left="{col.from * 100}%"
 				style:width="{(col.to - col.from) * 100}%"
 				data-later={(now !== null && col.from >= now) || undefined}
-				data-lit={hovered?.col === col || undefined}
+				data-lit={hovered?.col.it.at === col.it.at || undefined}
 			>
 				{#if total}
 					<div class="bar" style:height="{(total / top) * 100}%">

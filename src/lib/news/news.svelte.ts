@@ -32,7 +32,8 @@ class Counts {
 		const board = rainshare.space;
 		const asks = board && board.status === 'live' ? board.asks : null;
 		const pool = photos.space;
-		// Nothing from someone hidden from the member counts as new (src/lib/blocks).
+		// Albums by someone hidden from the member are not counted, as the Photos room doesn't show them
+		// (src/lib/blocks). The Rainshare board shows everyone's asks, so they all count.
 		const albums =
 			pool && pool.status === 'live' ? pool.albums.filter((a) => !hidden.sight(a.repo)) : null;
 		const all = newsOf(store.db, me.id, (room) => looked.at(room), {

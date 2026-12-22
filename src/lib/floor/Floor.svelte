@@ -201,6 +201,10 @@
 	const pickedRoom = $derived(ROOMS.find((r) => r.id === roomId) ?? null);
 	const pickedPerson = $derived(people.find((p) => p.key === personKey) ?? null);
 	const picked = $derived(pickedRoom !== null || pickedPerson !== null);
+	// Someone picked who leaves is put down, so their card doesn't open by itself when they come back.
+	$effect(() => {
+		if (personKey !== null && !pickedPerson) personKey = null;
+	});
 	const now = $derived(access());
 	/** Whether it is still being found out who this is, and what they are to the group. */
 	const checking = $derived(now.kind === 'checking');
@@ -318,7 +322,8 @@
 			move.on('end.moving interrupt.moving cancel.moving', () => {
 				if (moving === mine) moving = 0;
 			});
-			if (then) move.on('end', then);
+			// Stopped on the way (a turn of the wheel, another press), it counts as arrived.
+			if (then) move.on('end.then interrupt.then cancel.then', then);
 		} else {
 			select(box).call(zoom.transform, target);
 			then?.();

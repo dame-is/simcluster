@@ -4,7 +4,8 @@
  * account (and for nobody in particular, signed out, where there are only
  * announcements), and for someone signed in also in their settings space,
  * as `notificationsSeen` (src/lib/settings), so that reading on one device
- * clears the count on the others. It only ever moves forward.
+ * clears the count on the others. It only ever moves forward. Tabs of the
+ * same browser share it, so reading in one clears the count in another.
  *
  * src/lib/settings tells it whose it is and hands it what the account
  * holds; src/lib/notifications moves it on when the list has been looked at.
@@ -29,6 +30,13 @@ class Seen {
 	 */
 	at = $state(readKept(KEY));
 	#key = KEY;
+
+	constructor() {
+		if (typeof window === 'undefined') return;
+		window.addEventListener('storage', (event) => {
+			if (event.key === this.#key) this.at = Math.max(this.at, readKept(this.#key));
+		});
+	}
 
 	/** Whose it is now: an account's DID, or null for whoever is signed out. */
 	use(did: string | null) {

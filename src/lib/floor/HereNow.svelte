@@ -69,7 +69,8 @@
 		sheet.style.setProperty('--x', `${Math.round(left)}px`);
 		sheet.style.setProperty('--y', `${Math.round(at.bottom + 8)}px`);
 		sheet.style.setProperty('--w', `${Math.round(width)}px`);
-		if (slugs) return;
+		// An empty list is one that couldn't be read, so it is asked for again.
+		if (slugs?.size) return;
 		import('#lib/directory/load.ts')
 			.then(({ loadDirectory }) => loadDirectory())
 			.then(

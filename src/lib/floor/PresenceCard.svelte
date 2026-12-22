@@ -41,11 +41,13 @@
 
 	/** Their name in the Directory's addresses: null when they are not in it, undefined until that is known. */
 	let slug = $state<string | null | undefined>(undefined);
+	// `person` is a new object whenever anyone's presence changes. Only another DID is someone else.
+	const did = $derived(person.did);
 	$effect(() => {
-		const did = person.did;
+		const asked = did;
 		slug = undefined;
-		void slugOf(did).then((found) => {
-			if (person.did === did) slug = found;
+		void slugOf(asked).then((found) => {
+			if (did === asked) slug = found;
 		});
 	});
 </script>
