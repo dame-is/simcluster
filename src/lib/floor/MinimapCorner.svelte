@@ -25,8 +25,8 @@
 	 * them out on the map. At its foot, how many in the cluster are active on
 	 * Bluesky now, and the way to the Map (ActiveNow.svelte), read only while
 	 * it is open. Whether it is open, folded or off is kept in this
-	 * browser (corner.svelte.ts), and the Settings page and the overview can
-	 * turn it off and on again.
+	 * browser (corner.svelte.ts), and Appearance, under Settings, and the
+	 * overview can turn it off and on again.
 	 *
 	 * On a phone the corners are the dock's and the room's, so there it is
 	 * not drawn at all. The map is at the head of the list of places that

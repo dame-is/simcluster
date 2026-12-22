@@ -2,15 +2,16 @@
 
 A share card is what a link to the site shows when it is posted somewhere: a picture 1200 by 630, a title and a line. Every page has its own. Home's is also the one a page without a card would get.
 
-| Page                                 | Its card says                                                        | Picture                        |
-| ------------------------------------ | -------------------------------------------------------------------- | ------------------------------ |
-| Home                                 | The site's name and its line (`src/lib/site.ts`)                     | `/og/home.png`                 |
-| Each room                            | The room's name and blurb (`ROOMS` in `src/lib/rooms.ts`)            | `/og/<room>.png`               |
-| Each landmark                        | Its name and blurb (`SUBROOMS`), under "Landmarks"                   | `/og/landmarks-<landmark>.png` |
-| Each game                            | Its name and what it is (`GAMES` in `src/lib/arcade/board.ts`)       | `/og/arcade-<game>.png`        |
-| About, The group, Settings           | The page's heading and a line about it                               | `/og/about.png` and so on      |
-| Each account's page in the Directory | The account's handle and what the saved list says about it           | `/og/directory/<account>.png`  |
-| `/oauth/callback`                    | Nothing. Signing in comes back there and nobody should be sent to it | None                           |
+| Page                                 | Its card says                                                                           | Picture                        |
+| ------------------------------------ | --------------------------------------------------------------------------------------- | ------------------------------ |
+| Home                                 | The site's name and its line (`src/lib/site.ts`)                                        | `/og/home.png`                 |
+| Each room                            | The room's name and blurb (`ROOMS` in `src/lib/rooms.ts`)                               | `/og/<room>.png`               |
+| Each landmark                        | Its name and blurb (`SUBROOMS`), under "Landmarks"                                      | `/og/landmarks-<landmark>.png` |
+| Each game                            | Its name and what it is (`GAMES` in `src/lib/arcade/board.ts`)                          | `/og/arcade-<game>.png`        |
+| About, The group, Settings           | The page's heading and a line about it                                                  | `/og/about.png` and so on      |
+| Each area of Settings                | Its name and a line about it (`AREAS` in `src/lib/settings/areas.ts`), under "Settings" | `/og/settings-<area>.png`      |
+| Each account's page in the Directory | The account's handle and what the saved list says about it                              | `/og/directory/<account>.png`  |
+| `/oauth/callback`                    | Nothing. Signing in comes back there and nobody should be sent to it                    | None                           |
 
 A room for members says "Members only" with the padlock, as its tile on Home does. A page anyone can open says nothing about who it is for.
 

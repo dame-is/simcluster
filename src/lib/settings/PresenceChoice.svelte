@@ -9,9 +9,10 @@
 	 * Whether other members see where you are, and the way to change it, in
 	 * one small piece that goes wherever you are shown: the account menu,
 	 * who is in a room (its discs), the list of who is around, your card in
-	 * the halls, your row in the chat, and Settings. Above it, your status
-	 * (./StatusChoice.svelte), which goes with where you are; Settings gives
-	 * that a card of its own instead (`status` false).
+	 * the halls, your row in the chat, and the Presence page under Settings
+	 * (src/routes/settings/presence). Above it, your status
+	 * (./StatusChoice.svelte), which goes with where you are; that page gives
+	 * the status a card of its own instead (`status` false).
 	 *
 	 * It says how things stand (shown, or hidden until when), and hides you
 	 * for an hour, a day, a week or until you show yourself again. Hiding

@@ -3,7 +3,7 @@
  * got to, and what it suggests next from where they are (./steps.ts). The
  * site's tools have its button and card (src/lib/ui/Header.svelte), Home
  * ticks off its rooms and points to the next one (src/lib/floor/), and the
- * Settings page brings it back once it has been put away, by the person or
+ * Rooms page under Settings brings it back once it has been put away, by the person or
  * by itself when it was all done (./TourNote.svelte).
  *
  * It is for members: everything on its list is in the members' rooms. It

@@ -5,8 +5,12 @@
 
 	/**
 	 * Light or dark, and the palette: the same controls in the site's bar and
-	 * on the settings page. A choice holds at once, and goes to the person's
-	 * account when they are signed in (src/lib/settings).
+	 * on the Appearance page under Settings (src/routes/settings/appearance).
+	 * A choice holds at once, and goes to the person's account when they are
+	 * signed in (src/lib/settings).
+	 *
+	 * Where what holds it is wide and says so (a container, as that page's
+	 * card is), the palettes stand two abreast.
 	 */
 </script>
 
@@ -112,6 +116,17 @@
 	@media (max-width: 760px) {
 		.palette {
 			min-height: 48px;
+		}
+	}
+
+	@container (min-width: 520px) {
+		.shades {
+			max-width: 360px;
+		}
+
+		.palettes {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 2px 8px;
 		}
 	}
 </style>
