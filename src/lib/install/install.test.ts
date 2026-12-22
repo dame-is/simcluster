@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { seeing } from './device.ts';
 import {
+	add,
 	AWAY,
 	DECLINES,
 	decline,
@@ -134,14 +135,34 @@ describe('when it is suggested', () => {
 
 	it('is not suggested again once the steps are read or it is installed', () => {
 		expect(due(finish(visits(VISITS)), start, STAY)).toBe(false);
+		expect(due(add(visits(VISITS)), start, STAY)).toBe(false);
+	});
+
+	it('knows it is on the home screen once it has been put there, and not from the steps being read', () => {
+		expect(finish(visits(1)).added).toBe(false);
+		expect(add(visits(1)).added).toBe(true);
+		// What was kept before this was asked of it says nothing of it.
+		expect(readKept({ visits: 4, seen: start, done: true })).toMatchObject({
+			done: true,
+			added: false
+		});
 	});
 
 	it('reads back what was kept, and takes anything it does not understand as never having happened', () => {
-		const kept: Kept = { visits: 4, seen: start, declined: 1, rest: start + REST, done: false };
+		const kept: Kept = {
+			visits: 4,
+			seen: start,
+			declined: 1,
+			rest: start + REST,
+			done: false,
+			added: true
+		};
 		expect(readKept(JSON.parse(JSON.stringify(kept)))).toEqual(kept);
 		expect(readKept(null)).toEqual(FRESH);
 		expect(readKept('nonsense')).toEqual(FRESH);
-		expect(readKept({ visits: -3, seen: 'yesterday', declined: 1.5, done: 'yes' })).toEqual({
+		expect(
+			readKept({ visits: -3, seen: 'yesterday', declined: 1.5, done: 'yes', added: 1 })
+		).toEqual({
 			...FRESH,
 			declined: 1
 		});

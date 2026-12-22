@@ -14,6 +14,9 @@
  * thing done (src/routes/+layout.svelte). Something ticked off in front of
  * the person, rather than found out from what the rooms or the account
  * already held, is `ticked`, for a moment's notice of it (./TourNote.svelte).
+ * So is something optional done on this device (`doneHere`), which is not
+ * kept here: the device itself says how it stands (`extras` in
+ * ./guide.svelte.ts).
  *
  * Like src/lib/news/looked.svelte.ts it knows nothing of the account or the
  * settings, so the settings can hand it what the account holds, and it can
@@ -21,12 +24,19 @@
  */
 
 import type { RoomId } from '#lib/rooms.ts';
-import { joinTours, NO_TOUR, readTour, type TaskId, type TourRecord } from './steps.ts';
+import {
+	joinTours,
+	NO_TOUR,
+	readTour,
+	type ExtraId,
+	type TaskId,
+	type TourRecord
+} from './steps.ts';
 
 const KEY = 'simcluster:tour';
 
-/** Something just ticked off: a room or a thing, and when, so the same one twice is still news. */
-export type Ticked = { kind: 'room' | 'task'; id: string; at: number };
+/** Something just ticked off: a room, a thing or something optional, and when, so the same one twice is still news. */
+export type Ticked = { kind: 'room' | 'task' | 'extra'; id: string; at: number };
 
 function load(key: string): TourRecord {
 	try {
@@ -90,6 +100,11 @@ class Tour {
 		if (whose !== this.#did || this.record.tasks.includes(task)) return;
 		this.#change({ rooms: [], tasks: [task] });
 		if (!quietly) this.ticked = { kind: 'task', id: task, at: Date.now() };
+	}
+
+	/** Something optional has been done on this device, in front of the person. Nothing is kept of it. */
+	doneHere(extra: ExtraId) {
+		if (this.#did) this.ticked = { kind: 'extra', id: extra, at: Date.now() };
 	}
 
 	/** The tour has been shown to the person, the first time. */

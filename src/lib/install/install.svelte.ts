@@ -1,5 +1,5 @@
 import { openedAsApp, seeing, type Seen } from './device.ts';
-import { decline, due, finish, FRESH, look, readKept, type Kept } from './timing.ts';
+import { add, decline, due, finish, FRESH, look, readKept, type Kept } from './timing.ts';
 
 /**
  * Putting the site on the home screen of a phone or tablet: whether to
@@ -7,7 +7,8 @@ import { decline, due, finish, FRESH, look, readKept, type Kept } from './timing
  * (src/lib/install/HowTo.svelte), and, where the browser offers, doing it
  * with one press. The suggestion is src/lib/install/InstallHint.svelte;
  * Notifications, under Settings (src/routes/settings/notifications), has the
- * same steps for whenever they are wanted.
+ * same steps for whenever they are wanted, and the tour offers it to a member
+ * and ticks it off (src/lib/tour).
  *
  * It counts visits and how long the site is in view, and keeps that, and
  * what was said to the suggestion, in this browser. None of it goes
@@ -80,6 +81,14 @@ class HomeScreen {
 	/** Whether the site could be put on this device's home screen from here. */
 	readonly possible = $derived(this.seen.device !== null && !this.seen.inApp && !this.opened);
 
+	/**
+	 * Whether the site is on this device's home screen, as far as can be told
+	 * from here. On an iPhone or iPad only the copy opened from there knows.
+	 * On Android the browser says so when it is put there. A browser that
+	 * offers to install it again no longer has it.
+	 */
+	readonly installed = $derived(this.opened || (this.kept.added && !this.offered));
+
 	/** Whether to suggest it now. */
 	readonly due = $derived(this.possible && due(this.kept, this.#now, this.inView));
 
@@ -94,7 +103,7 @@ class HomeScreen {
 		});
 		window.addEventListener('appinstalled', () => {
 			this.#offer = null;
-			this.#keep(finish(this.kept));
+			this.#keep(add(this.kept));
 		});
 	}
 
@@ -104,6 +113,8 @@ class HomeScreen {
 		this.#started = true;
 		this.opened = openedAsApp();
 		this.kept = read();
+		// On Android the browser and the copy on the home screen share what is kept, so this tells the browser.
+		if (this.opened && !this.kept.added) this.#keep(add(this.kept));
 		if (!this.possible || this.kept.done) return;
 
 		let since: number | null = null;
@@ -158,7 +169,7 @@ class HomeScreen {
 		try {
 			await offer.prompt();
 			const { outcome } = await offer.userChoice;
-			if (outcome === 'accepted') this.#keep(finish(this.kept));
+			if (outcome === 'accepted') this.#keep(add(this.kept));
 		} catch {
 			// The browser would not make it after all: the steps are still there.
 		}

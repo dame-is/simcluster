@@ -1076,11 +1076,24 @@ Both lists only grow. Reading the record adds its rooms and things to the browse
 
 It is saved the first time a member goes into each room and does each thing, when they first see the tour, and each time they put it away or bring it back, with the settings' usual 600 milliseconds' wait, so a run of ticks is one write. Rooms and things are still ticked off while the tour is put away, so bringing it back shows where they are. For a member who joined before there was a tour, what they had already done is ticked off without a notice on the first read of the rooms, and saved in one write.
 
+#### What is optional on the tour
+
+Under the things to try, the card has a short list headed "On this device" and marked optional (`EXTRAS` in `src/lib/tour/steps.ts`):
+
+- **Put simcluster.net on your home screen**, on a phone or tablet. It goes to the steps on the Notifications page in Settings, or, where the browser has offered to install the site, makes that offer. It isn't shown on a computer, or in a browser inside another app that says so, which can't do it.
+- **Turn on notifications**, on any device that can be sent them. It goes to the Notifications page, where the button is, with what it asks for. On an iPhone or iPad in Safari it says that the home screen comes first. It isn't shown where the browser can't be sent notifications, or on a build with no `PUBLIC_VAPID_KEY`.
+
+Neither counts towards finishing the tour, and neither is ever what the tour suggests next. Both are about a device rather than a person, so nothing of them is in the `tour` record. Each device shows how it stands itself: someone who turned notifications on at their laptop still finds them offered on their phone. Turned off again, they are offered again. Whether the site is on the home screen can't always be told. The copy opened from there knows. On Android the browser it was installed from knows too. Safari on an iPhone doesn't, so there it stays unticked, and the line says it is ticked off in the copy on the home screen ([docs/push.md](push.md#suggesting-it)).
+
+One done while the tour is out has the same short notice as a room or a thing, without a count, unless the card is open and shows it already.
+
 #### When the tour is done
 
 When the last room or thing is ticked off, `putAway` is written at once, so the tour is away on every device even if the tab closes there and then. On the screen it stays a moment longer: the notice says that's the whole tour for seven seconds, and once it has gone the tour's button folds up and the ticks go from Home. If the member opens the card in that time, the tour goes when they close it. A tour that was already all done when the page opened is put away without a notice, unless `broughtBack` is there, since then the member brought it back and wants it out. `goesNow` in `src/lib/tour/steps.ts` decides, and `src/lib/tour/TourNote.svelte` does it.
 
 None of it has been tried with real accounts. `src/lib/tour/steps.test.ts` tests the order, what counts as done, what to suggest next, and reading and joining records, and `src/lib/settings/prefs.test.ts` tests `tour` in the settings record. The views were looked at in Chromium with the account, the group's answers and the rooms stood in for: someone who has just joined, after the welcome, and a member who joined before, in a wide window and a phone-sized one, light and dark. The end of the tour was tried the same way on 21 December 2026, with the last room gone into: the notice, the card opened from it and closed, a tour finished before the page opened, one brought back, and less motion asked for. Not yet seen: two devices at once, and the rest of the tour with less motion.
+
+What is optional was tried the same way on 22 December 2026, with the member stood in for: as an iPhone 13 in Safari (both lines, and the first one landing on the steps) and opened from its home screen (`navigator.standalone` stood in for: the first ticked, and the notice when notifications came on), as a Pixel 7 with a stand-in for Chrome's offer to install (made from the line, and the line ticked in the open card), and in a wide window, with the tour finished and notifications still off as well. Turning notifications on was stood in for by setting the state it leaves, since headless Chromium has no push service. Not tried on a real phone or with a real account.
 
 ### When you come back
 

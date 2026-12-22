@@ -45,7 +45,9 @@ Where Chrome, Edge or Samsung Internet offer to install the site (`beforeinstall
 
 The same steps stay on the Notifications page in Settings under "On your home screen", just below "On this device", whose iPhone text points to them rather than repeating them. That card shows on a phone or tablet, or wherever the browser offers to install the site.
 
-What it remembers is one entry in the browser's localStorage, `simcluster:home-screen`: the number of visits, when the site was last in view, how many times the card was put away and until when, and whether it is done with. None of it leaves the browser. Removing that entry starts it over, which is also how to see the card again while working on it.
+The tour offers a member the home screen as well, on a phone or tablet, and turning on notifications on any device that can be sent them. Both are optional, and both are ticked off by how the device stands ([docs/atproto.md](atproto.md#what-is-optional-on-the-tour)).
+
+What it remembers is one entry in the browser's localStorage, `simcluster:home-screen`: the number of visits, when the site was last in view, how many times the card was put away and until when, whether it is done with, and whether the site is known to have been put on the home screen (`added`), which the tour ticks off. `added` is set when the browser says it has installed the site, and when the site is opened from the home screen, which on Android shares its storage with the browser. A browser that offers to install the site again no longer has it, so the tour's tick goes. None of it leaves the browser. Removing that entry starts it over, which is also how to see the card again while working on it.
 
 ## Turning them on
 

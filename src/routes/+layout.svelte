@@ -39,7 +39,7 @@
 	import { talk } from '#lib/talk/channels.svelte.ts';
 	import { picker } from '#lib/talk/picker.svelte.ts';
 	import { guide } from '#lib/tour/guide.svelte.ts';
-	import { doneIn } from '#lib/tour/steps.ts';
+	import { doneIn, type ExtraId } from '#lib/tour/steps.ts';
 	import TourNote from '#lib/tour/TourNote.svelte';
 	import { tour } from '#lib/tour/tour.svelte.ts';
 	import Arrival from '#lib/ui/Arrival.svelte';
@@ -283,6 +283,20 @@
 			const quietly = statusFor !== did;
 			statusFor = did;
 			if (set) tour.done('status', did, quietly);
+		});
+	});
+
+	// What is optional on the tour is about this device, which says itself how it stands
+	// (guide.extras). One seen undone in this tab and then done is news; one done before is not.
+	const undone = new Set<ExtraId>();
+	$effect(() => {
+		if (!guide.on) return;
+		const extras = guide.extras;
+		untrack(() => {
+			for (const { extra, done } of extras) {
+				if (!done) undone.add(extra.id);
+				else if (undone.delete(extra.id)) tour.doneHere(extra.id);
+			}
 		});
 	});
 
