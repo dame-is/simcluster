@@ -1,5 +1,5 @@
 import { SvelteMap } from 'svelte/reactivity';
-import { loadTopChicken } from './live.ts';
+import { follow, loadTopChicken } from './live.ts';
 import { chickens, records, type Chicken } from './topChicken.ts';
 
 /**
@@ -15,7 +15,8 @@ let started = false;
 function start() {
 	if (started) return;
 	started = true;
-	loadTopChicken().then(
+	follow(
+		loadTopChicken(),
 		(file) => {
 			for (const chicken of chickens(file.crowns)) crowns.set(chicken.did, chicken);
 			reigningDid = file.crowns.at(-1)?.did ?? null;

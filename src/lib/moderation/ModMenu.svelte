@@ -17,24 +17,14 @@
 
 	/**
 	 * The menu on something written in the rooms (a line in the chat, a
-	 * thread, a reply, a poll): Copy link, where it has an address of its own
-	 * (`link`), for any member; Report, for any member but the one who wrote
-	 * it; and Hide, for an admin or moderator whose roles let them label in
-	 * the rooms. With none of those, there is no button.
-	 *
-	 * The link copied is the whole address, on the origin the page is open
-	 * at. Put into a line of chat or a forum post, it is drawn as the place
-	 * it goes to (src/lib/talk/spots.ts).
-	 *
-	 * Where it is `pinnable` (a line in the chat, a thread, a reply to a
-	 * thread, a poll), the same people get Pin, which asks how long for: an hour, a
-	 * day, a week, until it is unpinned, or until a time they choose. On
-	 * something pinned it offers Unpin, and Change how long.
+	 * thread, a reply, a poll): Copy link and Report for any member; Hide, and
+	 * Pin where it is `pinnable`, for an admin or moderator whose roles let
+	 * them label in the rooms. With none of those, there is no button.
 	 *
 	 * Something in the group's redth.at community (src/lib/redthat/) gives its
 	 * `uri` in the space, since it isn't in the rooms; it can be reported and
 	 * hidden, not pinned. What someone wrote there themself also has Delete
-	 * (`remove`), which asks once more in the menu before it does it.
+	 * (`remove`).
 	 *
 	 * Hiding and pinning are done as the group. Someone not signed in as the
 	 * group yet is told so in the menu, and sent to sign in as it; it is done
@@ -51,25 +41,20 @@
 		remove,
 		class: extra = ''
 	}: {
-		/** The collection it is in (COLLECTIONS in src/lib/atproto/config.ts). */
 		collection: string;
-		/** Its id in the rooms, `repo/rkey`. */
 		id: string;
 		by: Author;
 		/** What to call it, for the report form and for a screen reader: "this line", "this reply". */
 		what: string;
 		/** Its address on the site (`/chat#line-…`), for Copy link; without one, there is none. */
 		link?: string;
-		/** Whether it can be pinned where it is shown. */
 		pinnable?: boolean;
 		/** Its address, where it is not in the rooms: in the redth.at community. */
 		uri?: string;
-		/** Delete it, where whoever is reading wrote it and may; without this, there is no Delete. */
 		remove?: () => unknown;
 		class?: string;
 	} = $props();
 
-	/** What the group does, once someone not signed in as it is back from signing in. */
 	type Act = { act: 'hide' } | { act: 'pin'; for: PinFor } | { act: 'unpin' };
 
 	const uid = $props.id();
@@ -79,9 +64,7 @@
 	 * first, or whether to delete it after all.
 	 */
 	let view = $state<'list' | 'pin' | 'asking' | 'deleting'>('list');
-	/** What signing in as the group is for, while the menu says so. */
 	let asking = $state.raw<Act | null>(null);
-	/** The time typed for "Until a time…", while it is open. */
 	let choosing = $state(false);
 	let until = $state('');
 
@@ -107,11 +90,9 @@
 		return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 	});
 
-	/** Whether the link was just copied, or could not be, while the menu says so. */
 	let copied = $state<'yes' | 'no' | null>(null);
 	let copiedTimer: ReturnType<typeof setTimeout> | undefined;
 
-	/** Copy the link, say so for a moment, and put the menu away. */
 	async function copyLink() {
 		if (!link) return;
 		clearTimeout(copiedTimer);
@@ -147,7 +128,6 @@
 			view = 'asking';
 			return;
 		}
-		// Signed in as the group, this is done here and now; otherwise it goes to sign in first.
 		const ok =
 			todo.act === 'hide'
 				? await moderation.hide(uri)
@@ -344,7 +324,6 @@
 		}
 	}
 
-	/* It unrolls downward from the button and rolls back up, quicker, as the Feed's menu does. */
 	.menu {
 		transition:
 			overlay var(--motion-quick) allow-discrete,
@@ -412,7 +391,6 @@
 		font-size: 0.92rem;
 	}
 
-	/* What is being pinned, over the lengths to pin it for. */
 	.menu .head {
 		padding-bottom: 4px;
 		font-weight: 600;
@@ -426,7 +404,6 @@
 		color: var(--text-secondary);
 	}
 
-	/* "Until a time…", opened: the time, and the button that pins it until then. */
 	.until {
 		display: grid;
 		gap: 6px;

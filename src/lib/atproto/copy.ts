@@ -22,7 +22,9 @@
  * round, less and less often while it goes on failing. One that has not
  * answered after PATIENCE_MS is no longer waited for: the round goes on
  * without it, what it sends shows if it comes, and after PULL_MS it counts
- * as having failed.
+ * as having failed. A round that most of the servers have yet to answer does
+ * not make the copy whole, though: it is not kept to open the next visit on,
+ * and what the host has of the space is still wanted.
  *
  * On a first visit there is nothing kept to open on, and the slowest
  * members' servers have the page waiting. So the group's host is asked at
@@ -79,8 +81,8 @@ type Head = NonNullable<Parameters<SpaceClient['pullRepo']>[0]['head']>;
 type Space = Pick<SpaceClient, 'writers' | 'pullRepo'>;
 type Writer = ReturnType<Space['writers']> extends AsyncIterable<infer T> ? T : never;
 
-/** What is held of one repo: how far it was read, and its records as its server has them. */
-type Held = { rev: string; head: Head | null; records: Map<string, Copied> };
+/** What is held of one repo: how far it was read, its records as its server has them, and when it was asked for them. */
+type Held = { rev: string; head: Head | null; records: Map<string, Copied>; asked?: number };
 
 /** A repo to be pulled: when it was last written, and whether some of it is here already. */
 export type Listed = { repo: string; at: number; known: boolean };
@@ -88,12 +90,13 @@ export type Listed = { repo: string; at: number; known: boolean };
 export type CopyOptions = {
 	/** The space's address. */
 	space: string;
-	/** The member reading. */
 	did: string;
 	/** What to call the space in the console. */
 	name: string;
 	/** Told when a repo's records in `recs` have changed. */
 	changed: (repo: string) => void;
+	/** Told when more of a repo (`partly`) is not to be waited for: its server failed, or it was put out of the space. */
+	missed?: (repo: string) => void;
 };
 
 /** When a repo was last written, by the writer set's revisions; now, when they do not say. */
@@ -116,6 +119,8 @@ export class SpaceCopy {
 	#held = new Map<string, Held>();
 	/** Repos whose records in `recs` are the host's word for them: none has been read from its own server yet. */
 	#laid = new Set<string>();
+	/** Whether what the host has said of the space so far is not all it has. */
+	#part = false;
 	/** A repo whose server sent what the host had said, by its CIDs, which nobody has been told of yet. */
 	#quiet: string | undefined;
 	/** Stops asking the host for the whole space: everyone has been read from their own server. */
@@ -130,7 +135,7 @@ export class SpaceCopy {
 	#closed = false;
 	#since = performance.now();
 
-	/** Whether a round has been gone through to its end, this visit or before: until then, more is missing than not. */
+	/** Whether a round has been gone through to its end with most of it read, this visit or before. */
 	#whole = false;
 	/** Whether what the browser keeps says as much. */
 	#wholeKept = false;
@@ -148,6 +153,43 @@ export class SpaceCopy {
 	/** How far a repo has been read, or null if it has not been. */
 	revOf(repo: string): string | null {
 		return this.#held.get(repo)?.rev ?? null;
+	}
+
+	/**
+	 * Whether a repo has been written to and nothing is here of it yet,
+	 * though it may still come: its server has neither answered nor failed.
+	 */
+	unread(repo: string): boolean {
+		return this.#late(repo) && !this.#laid.has(repo);
+	}
+
+	/**
+	 * Whether there may be more of a repo to come than is here: it is
+	 * `unread`, or all there is of it is some of what the host has, which has
+	 * older records of the space still to send, or could not send them.
+	 */
+	partly(repo: string): boolean {
+		return this.#late(repo) && (this.#part || !this.#laid.has(repo));
+	}
+
+	/** Whether a repo's own server has neither answered nor failed. */
+	#late(repo: string): boolean {
+		return this.#heard.has(repo) && !this.#held.has(repo) && !this.#trouble.has(repo);
+	}
+
+	/**
+	 * A record, by its `keyOf`, as its own server last sent it, whatever has
+	 * been laid over it in `recs`: null when it isn't there, undefined until
+	 * its repo has been read.
+	 */
+	read(key: string): Copied | null | undefined {
+		const held = this.#held.get(key.slice(0, key.indexOf(' ')));
+		return held && (held.records.get(key) ?? null);
+	}
+
+	/** When a repo's server was asked for what it last sent, by `performance.now()`: 0 until it has been on this visit. */
+	askedAt(repo: string): number {
+		return this.#held.get(repo)?.asked ?? 0;
 	}
 
 	/**
@@ -196,6 +238,7 @@ export class SpaceCopy {
 		try {
 			await read(laying.signal, (list, short) => {
 				if (laying.signal.aborted) return;
+				this.#part = short.size > 0;
 				for (const rec of list) {
 					// Read already, or put out of the space since: the list of writers has been read by the time any repo has.
 					if (this.#held.has(rec.repo) || (this.#cursor && !this.#heard.has(rec.repo))) continue;
@@ -259,13 +302,14 @@ export class SpaceCopy {
 		if (this.#heard.size && !this.#held.size) throw new Error('No member’s server could be read');
 		if (this.#quiet) this.#options.changed(this.#quiet);
 		this.#quiet = undefined;
-		const unread = [...this.#heard.keys()].filter((repo) => !this.#held.has(repo)).length;
+		const all = [...this.#heard.keys()];
+		if (!this.#whole && all.filter((repo) => this.#late(repo)).length * 2 > all.length) return;
+		const read = all.filter((repo) => this.#held.has(repo)).length;
 		if (this.#laying && !this.#whole) {
-			const read = this.#heard.size - unread;
-			this.#time(`read from ${read} of ${this.#heard.size} members’ own servers`);
+			this.#time(`read from ${read} of ${all.length} members’ own servers`);
 		}
 		this.#whole = true;
-		if (!unread) this.#laying?.abort();
+		if (read === all.length) this.#laying?.abort();
 		// The first time, at once: the visit may be a short one, and the next should not have to begin again.
 		if (this.#wholeKept) this.#keepSoon();
 		else void this.keep();
@@ -348,12 +392,14 @@ export class SpaceCopy {
 
 	/** A repo is no longer in the space: neither are its records. */
 	#gone(repo: string) {
+		const unread = this.unread(repo);
 		this.#heard.delete(repo);
 		this.#trouble.delete(repo);
 		this.#pulling.get(repo)?.stop();
 		const read = this.#held.delete(repo);
 		if (read) this.#unkept.add(repo);
 		if (this.#laid.delete(repo) || read) this.#show(repo, []);
+		else if (unread) this.#options.missed?.(repo);
 	}
 
 	/** Bring one repo up to date. It never fails: a server that does is left for a later round. */
@@ -366,9 +412,11 @@ export class SpaceCopy {
 				(e) => {
 					if (this.#closed || !this.#heard.has(repo)) return;
 					console.warn(`${this.#options.name}: pull`, repo, e);
+					const partly = this.partly(repo);
 					const times = (this.#trouble.get(repo)?.times ?? 0) + 1;
 					const wait = times < 2 ? 0 : Math.min(TROUBLE_MOST_MS, TROUBLE_MS * 2 ** (times - 2));
 					this.#trouble.set(repo, { times, until: Date.now() + wait });
+					if (partly) this.#options.missed?.(repo);
 				}
 			)
 			.finally(() => {
@@ -376,7 +424,6 @@ export class SpaceCopy {
 			});
 	}
 
-	/** Wait for a pull, but not for long. */
 	#patiently(pull: Promise<void>): Promise<void> {
 		return new Promise((done) => {
 			const timer = setTimeout(done, PATIENCE_MS);
@@ -389,6 +436,7 @@ export class SpaceCopy {
 
 	async #read(repo: string, signal: AbortSignal) {
 		const held = this.#held.get(repo);
+		const at = performance.now();
 		// Whatever comes back answers for what the host had said by now, and not for anything it says meanwhile.
 		const asked = this.#heard.get(repo)?.rev ?? '';
 		const reached = (rev: string) => (rev > asked ? rev : asked);
@@ -417,7 +465,12 @@ export class SpaceCopy {
 					this.recs.delete(key);
 				}
 			}
-			this.#held.set(repo, { rev: reached(pulled.head.rev), head: pulled.head, records });
+			this.#held.set(repo, {
+				rev: reached(pulled.head.rev),
+				head: pulled.head,
+				records,
+				asked: at
+			});
 			this.#unkept.add(repo);
 			this.#options.changed(repo);
 			return;
@@ -436,7 +489,8 @@ export class SpaceCopy {
 			// With no such repo on its server any more, that is all there is to it until it is written to again.
 			rev: pulled.type === 'snapshot' ? reached(pulled.head.rev) : asked,
 			head: pulled.type === 'snapshot' ? pulled.head : null,
-			records: new Map(list.map((rec) => [keyOf(repo, rec.collection, rec.rkey), rec]))
+			records: new Map(list.map((rec) => [keyOf(repo, rec.collection, rec.rkey), rec])),
+			asked: at
 		});
 		this.#unkept.add(repo);
 		this.#show(repo, list);
@@ -450,15 +504,17 @@ export class SpaceCopy {
 	 */
 	#show(repo: string, list: Copied[]) {
 		const prefix = `${repo} `;
-		const before = [...this.recs].filter(([key]) => key.startsWith(prefix));
+		const before: string[] = [];
+		for (const key of this.recs.keys()) if (key.startsWith(prefix)) before.push(key);
 		const after = list.map((rec) => [keyOf(repo, rec.collection, rec.rkey), rec] as const);
 		const same =
 			this.#laid.delete(repo) &&
 			before.length === after.length &&
 			after.every(([key, { cid }]) => this.recs.get(key)?.cid === cid);
-		for (const [key] of before) this.recs.delete(key);
+		for (const key of before) this.recs.delete(key);
 		for (const [key, rec] of after) this.recs.set(key, rec);
-		if (same) this.#quiet = repo;
+		// While only some of what the host has is here, whoever is all here is waited for no longer, and that shows.
+		if (same && !this.#part) this.#quiet = repo;
 		else this.#options.changed(repo);
 	}
 
@@ -475,8 +531,7 @@ export class SpaceCopy {
 
 /**
  * Do something, but not for longer than this: past it, or when `stop` is
- * called, it fails. That is not left to what is being done, which may go on
- * waiting for a server after its signal has told it to stop.
+ * called, it fails even if the work ignores its signal.
  */
 function within<T>(ms: number, work: (signal: AbortSignal) => Promise<T>) {
 	const controller = new AbortController();

@@ -1,16 +1,18 @@
 <script lang="ts">
 	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { fades } from '#lib/ui/fades.ts';
 	import { ACTIONS, GROUPS } from './actions.ts';
 	import Kbd from './Kbd.svelte';
 	import { keys } from './keys.svelte.ts';
 
 	/**
 	 * The list of keyboard shortcuts, over the page: ? opens it and closes it
-	 * again, as does Escape. It lists the shortcuts that are on, with the keys
-	 * they have in this browser, and then the keys the page that is open keeps
-	 * for itself. The Keyboard shortcuts page in Settings is where they are
-	 * changed (src/routes/settings/shortcuts).
+	 * again. It lists the shortcuts that are on, with the keys they have in
+	 * this browser, and then the keys the page that is open keeps for itself.
+	 * They are changed in Settings (src/routes/settings/shortcuts). The heading
+	 * stays put, and the list scrolls under it, fading where there is more
+	 * (src/lib/ui/fades.ts).
 	 */
 
 	const uid = $props.id();
@@ -59,7 +61,7 @@
 		</button>
 	</header>
 
-	<div class="body">
+	<div class="body" {@attach fades}>
 		{#if keys.prefs.mode === 'off'}
 			<p class="note">
 				Shortcuts are turned off in this browser.
@@ -263,7 +265,7 @@
 		border-top: 1px solid var(--border-medium);
 	}
 
-	/* A phone with a keyboard: one column, a sheet from the top of the screen like the overview. */
+	/* A phone with a keyboard: one column, in a sheet from the top of the screen. */
 	@media (max-width: 760px) {
 		.keys-sheet {
 			position: fixed;

@@ -568,5 +568,8 @@ describe('while the member’s own are being read', () => {
 		await settle();
 		// Whether the list counts against Bo depends on whether the member follows them.
 		expect(hidden.sight(BO)).toBe('wait');
+		// Nobody else is on it, so nobody else waits for that.
+		expect(hidden.sight(ADA)).toBe('block');
+		expect(hidden.sight(CY)).toBeNull();
 	});
 });

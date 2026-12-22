@@ -3,30 +3,24 @@
  * project, through four functions anyone may call with the public key
  * (consumer/sql/004_push.sql). The table itself can't be read with that key.
  *
- * A subscription is named by its endpoint, the address its push service gave
- * it, and every call but the first carries its secret too (`auth`, which
- * only the browser and the sender know), so nobody else can change or read
- * back a device's choices by knowing where it gets its pushes.
- *
- * Pure apart from fetch, which can be handed in, so it can be tested.
- * Loaded by the service worker as well as the page.
+ * A subscription is named by its endpoint, and every call but the first
+ * carries its secret too (`auth`, which only the browser and the sender
+ * know), so nobody else can change or read back a device's choices by knowing
+ * where it gets its pushes. Loaded by the service worker as well as the page.
  */
 
 import { PUBLISHABLE_KEY, REST_URL } from '#lib/simcluster/client.ts';
 import type { Kind, RelayItem } from './config.ts';
 
-/** A subscription as the browser gives it (PushSubscription.toJSON()). */
 export type SubscriptionJson = {
 	endpoint?: string;
 	keys?: Record<string, string>;
 };
 
-/** How a device stands with the server. */
 export type Standing = {
 	kinds: Kind[];
 	/** The account the device is tied to, once a proof has been checked. */
 	did: string | null;
-	/** A proof is waiting to be checked. */
 	checking: boolean;
 	/** Why the last proof was refused, in the consumer's words. */
 	refused: string | null;
@@ -116,13 +110,11 @@ export async function register(
 	);
 }
 
-/** How the server has a subscription, or null if it doesn't. */
 export async function standing(sub: SubscriptionJson, get?: Fetch): Promise<Standing | null> {
 	const { endpoint, auth } = parts(sub);
 	return readStanding(await call('push_status', { p_endpoint: endpoint, p_auth: auth }, get));
 }
 
-/** Forget a subscription. */
 export async function unregister(sub: SubscriptionJson, get?: Fetch): Promise<void> {
 	const { endpoint, auth } = parts(sub);
 	await call('push_unregister', { p_endpoint: endpoint, p_auth: auth }, get);
@@ -153,9 +145,8 @@ export async function moveSubscription(
 
 /**
  * Ask for the people a write in the rooms is about to be told
- * (src/lib/push/relay.ts). `proof` is service auth from the writer's server
- * for RELAY_METHOD; the consumer checks it before anyone is told. The
- * answer says nothing about who has notifications on.
+ * (./relay.ts). `proof` is service auth from the writer's server for
+ * RELAY_METHOD. The answer says nothing about who has notifications on.
  */
 export async function relay(
 	proof: string,

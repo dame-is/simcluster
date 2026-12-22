@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PROMPTS, promptOfDay } from './data/prompts.ts';
-import { HOME_NAME, placeFor } from './place.ts';
+import { HOME_NAME, placeFor, shortNameOf } from './place.ts';
 
 const NOW = Date.UTC(2026, 11, 20, 12);
 
@@ -140,5 +140,23 @@ describe('placeFor', () => {
 	it('ignores a trailing slash', () => {
 		expect(placeFor('/forum/').up?.href).toBe('/');
 		expect(placeFor('/arcade/circle/').up?.href).toBe('/arcade');
+	});
+});
+
+describe('shortNameOf', () => {
+	it('calls a room by its shorter name where it has one', () => {
+		expect(shortNameOf(placeFor('/listening'))).toBe('Listening');
+		expect(placeFor('/listening').name).toBe('Listening room');
+	});
+
+	it('leaves a room with no shorter name as it is', () => {
+		expect(shortNameOf(placeFor('/chat'))).toBe('Chat');
+		expect(shortNameOf(placeFor('/icebreakers'))).toBe('Icebreakers');
+	});
+
+	it('keeps the name of a room inside a room, a page that is not a room, and Home', () => {
+		expect(shortNameOf(placeFor('/landmarks/top-chicken'))).toBe('Top Chicken');
+		expect(shortNameOf(placeFor('/notifications'))).toBe('Notifications');
+		expect(shortNameOf(placeFor('/'))).toBe(HOME_NAME);
 	});
 });

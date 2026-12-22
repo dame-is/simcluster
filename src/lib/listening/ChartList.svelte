@@ -18,9 +18,7 @@
 
 	/**
 	 * One of the charts: tracks, artists or albums, most played first, each
-	 * with its cover, how many plays, who played it and where to hear it. A
-	 * track links to itself where that is known; an album or an artist is a
-	 * search on each service, since no record says where their pages are.
+	 * with its cover, how many plays, who played it and where to hear it.
 	 */
 	let {
 		rows,
@@ -34,7 +32,6 @@
 		members?: Members;
 		/** How many to show before "Show more". */
 		first?: number;
-		/** What the list is, for a screen reader. */
 		label: string;
 	} = $props();
 
@@ -166,7 +163,7 @@
 		width: calc(var(--cell) * 2.6);
 		min-height: 18px;
 		padding-left: 6px;
-		font-size: calc(0.8rem);
+		font-size: 0.8rem;
 		color: var(--text-primary);
 	}
 

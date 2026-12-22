@@ -10,6 +10,10 @@ afterEach(() => void vi.useRealTimers());
 
 const ADA = 'did:plc:ada';
 const BO = 'did:plc:bo';
+const CY = 'did:plc:cy';
+
+/** Whether Cy is hidden never comes to be known. */
+const notCy = (did: string): Sight => (did === CY ? 'wait' : null);
 
 describe('Opening', () => {
 	it('is ready once it is known of everyone in it whether they are hidden', () => {
@@ -35,21 +39,65 @@ describe('Opening', () => {
 		opening.close();
 	});
 
-	it('does not wait long for either', () => {
-		const opening = new Opening({ sight: () => 'wait', named: () => false });
-		opening.deal([ADA]);
+	it('does not wait long for either, if it is known of most', () => {
+		const opening = new Opening({ sight: notCy, named: () => false });
+		opening.deal([ADA, BO, CY]);
 		vi.advanceTimersByTime(4_999);
 		expect(opening.ready).toBe(false);
 		vi.advanceTimersByTime(1);
 		expect(opening.ready).toBe(true);
+		expect(opening.awaited).toEqual([CY]);
+		opening.close();
+	});
+
+	it('stays shut for longer while most are missing, and then opens with whatever there is', () => {
+		const known = new SvelteMap<string, 'block' | null>();
+		const waiting = () => {
+			const opening = new Opening({
+				sight: (did) => (known.has(did) ? (known.get(did) ?? null) : 'wait')
+			});
+			opening.deal([ADA, BO, CY]);
+			return opening;
+		};
+		const slow = waiting();
+		vi.advanceTimersByTime(14_999);
+		expect(slow.ready).toBe(false);
+		vi.advanceTimersByTime(1);
+		expect(slow.ready).toBe(true);
+		expect(slow.awaited).toEqual([ADA, BO, CY]);
+
+		const opening = waiting();
+		vi.advanceTimersByTime(6_000);
+		known.set(ADA, null);
+		expect(opening.ready).toBe(false);
+		known.set(BO, 'block');
+		expect(opening.ready).toBe(true);
+		opening.close();
+	});
+
+	it('counts whose records have not been read among the missing', () => {
+		const unread = new Set([ADA, BO]);
+		const opening = new Opening({ coming: (did) => unread.has(did) });
+		opening.begin(3, [ADA, BO, CY]);
+		opening.deal([CY]);
+		expect(opening.ready).toBe(false);
+		unread.delete(ADA);
+		opening.changed();
+		// The one still to come is not waited for, but is owned up to.
+		expect(opening.ready).toBe(true);
+		expect(opening.awaited).toEqual([BO]);
+		unread.delete(BO);
+		opening.changed();
+		expect(opening.awaited).toEqual([]);
+		opening.close();
 	});
 
 	it('counts that wait from when it was known who is in it, and leaves a second for the rest', () => {
 		const opened = (reading: number) => {
-			const opening = new Opening({ sight: () => 'wait' });
-			opening.begin(1);
+			const opening = new Opening({ sight: notCy });
+			opening.begin(3);
 			vi.advanceTimersByTime(reading);
-			opening.deal([ADA]);
+			opening.deal([ADA, BO, CY]);
 			let ms = 0;
 			for (; !opening.ready; ms += 100) vi.advanceTimersByTime(100);
 			return ms;
@@ -66,11 +114,14 @@ describe('Opening', () => {
 		expect(opening.ready).toBe(true);
 	});
 
-	it('is not shut again by someone who turns up later', () => {
+	it('is not shut again by people who turn up later', () => {
 		const opening = new Opening({ sight: (did) => (did === ADA ? null : 'wait') });
 		opening.deal([ADA]);
-		opening.deal([ADA, BO]);
 		expect(opening.ready).toBe(true);
+		opening.begin(2, [BO, CY]);
+		opening.deal([ADA, BO, CY]);
+		expect(opening.ready).toBe(true);
+		expect(opening.awaited).toEqual([BO, CY]);
 		opening.close();
 	});
 

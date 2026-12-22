@@ -3,43 +3,24 @@
   src/components/explore/network/NetworkView.tsx and NetworkExplorer.tsx).
   Copyright (C) dame. MIT here (see LICENSE); GPL-3.0-or-later in aturi.
 
-  The Map room's explorer: the map, the tools over it and the details
-  beside it. One instance fills the room, and the same one takes the whole
-  window while the address ends in `#graph` (`full`).
+  The Map room's explorer: the map (MapCanvas.svelte), the tools over it and
+  the details beside it (side/). One instance fills the room, and the same one
+  takes the whole window while the address ends in `#graph` (`full`), so the
+  zoom and the search survive the change. docs/map.md says what each layer
+  shows.
 
-  What is being looked at comes from the address (`viewId`, `layer`,
-  `split`, `account`, `other`) and goes back to it (`onQuery`); how it is
-  drawn is `prefs`. With `split` the file's communities give way to finer
-  ones found inside them (networkCommunities.ts), and everything that names
-  a community (the key, the ground, the colours, the panel) names those.
-  On the blocks layer (a file that has them, and `layer` asking for them)
-  the map is about communities alone: the accounts sit where they were,
-  with no names and no lines of their own, and arrows run between
-  communities that block each other more often than the map does overall.
-  A click picks a community, never an account, and the panel counts blocks
-  by community (networkBlocks.ts). It goes no finer than the file has
-  figures for. The day layer is the same kind of layer, drawn from the
-  consumer's database instead of a file: arrows between communities for
-  one UTC day's interactions, one kind or all of them, read when the layer
-  is asked for (networkDays.ts, stored.ts). Its counts are for the whole
-  map's communities, so it shows the view with every account, unsplit.
-  The interaction layers (replies, quotes, reposts, likes,
-  and all four weighed together) do the same with ties, read from a file
-  of their own the first time one of them is asked for
-  (networkInteractions.ts).
-
-  What is only passing (the search, what the key narrows the map to, the
-  zoom, the sheets on a phone) lives here.
+  What is being looked at comes from the address (`viewId`, `layer`, `split`,
+  `account`, `other`, `day`, `kind`, `at`) and goes back to it (`onQuery`);
+  how it is drawn is `prefs`; what is only passing (the search, what the key
+  narrows the map to, the zoom, the sheets on a phone) lives here.
 
   On a phone the tools are not in the header: they go to the strip on the
   site's dock, by the thumb (DockTools.svelte), or to a bar of the map's own
-  at the foot while it has the whole window. Find opens the search under
-  the header, where the keyboard leaves it in view; Options brings the menus
-  and switches up from the dock.
+  at the foot while it has the whole window.
 
-  Escape undoes one thing at a time (a sheet, the account
-  compared with, the account picked, what the key narrowed the map to) and
-  closes the full screen once there is nothing left to undo.
+  Escape undoes one thing at a time (a sheet, the account compared with, the
+  account picked, what the key narrowed the map to) and closes the full screen
+  once there is nothing left to undo.
 -->
 <script lang="ts" module>
 	import { groupColors, PALETTE } from '#lib/map/colors.ts';
@@ -70,9 +51,8 @@
 	};
 
 	/**
-	 * The colours of a facet's values, from the palette's inks (colors.ts):
-	 * one each for up to four values, and the quiet grey for the value a
-	 * facet marks as its background.
+	 * A facet's values take the palette's inks (colors.ts) in turn, and the
+	 * value it marks as its background takes the quiet grey.
 	 */
 	const MUTED = 'var(--data-muted)';
 	const colorOfValue = (values: readonly GraphFacetValue[], value: number) =>
@@ -84,13 +64,11 @@
 	const splitLevel = (split: string) =>
 		Math.max(0, Math.min(MAX_SPLIT, Math.floor(Number(split)) || 0));
 	const SPLITS = ['broad', 'finer', 'finest'];
-	/** The layer of one day's interactions between communities, from the consumer's database. */
 	const DAY_LAYER = 'day';
-	/** The layer of interactions as they happen, from Jetstream, with the pulse from the consumer's database. */
 	const LIVE_LAYER = 'live';
 	const REPLAY_LAYER = 'replay';
 	const errorText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
-	/** Every dot's radius on the blocks layer, at 1× zoom. */
+	/** Every dot's radius on a layer about communities, at 1× zoom. */
 	const BLOCK_DOT = 2.8;
 
 	const isEditable = (t: EventTarget | null) =>
@@ -151,6 +129,7 @@
 		ratioText
 	} from '#lib/map/networkBlocks.ts';
 	import {
+		choiceWords,
 		dayArrows,
 		dayAsked,
 		dayBeside,
@@ -216,7 +195,11 @@
 	type Props = {
 		sample: GraphSample;
 		viewId: string;
-		/** `live` (the default) for interactions as they happen, `blocks` for the blocks layer, `day` for a day's interactions, `replay` for the past week, `replies`, `quotes`, `reposts`, `likes` or `interactions` for the interaction layers; `links`, or anything else, is the links. */
+		/**
+		 * The layer, as the address names it: `live` (the default), `replay`,
+		 * `day`, `blocks`, one of the interaction layers
+		 * (networkInteractions.ts), or the links for `links` and anything else.
+		 */
 		layer?: string;
 		/** How many times the communities are split again: '' for the file's own, '1' or '2'. */
 		split?: string;
@@ -229,7 +212,6 @@
 		at?: string;
 		prefs: GraphPrefs;
 		onPrefs: (next: GraphPrefs) => void;
-		/** Whether the map has the whole window. */
 		full: boolean;
 		onQuery: (next: Partial<GraphQuery>) => void;
 		onFull: () => void;
@@ -271,7 +253,9 @@
 	/** The layers that draw one account's interactions with another as arcs. */
 	const arcsAsked = $derived(liveAsked || replayAsked);
 	const wholeId = $derived((sample.views.find((v) => v.nodes === null) ?? sample.views[0]).id);
-	const base = $derived(buildView(sample, daysAsked || arcsAsked ? wholeId : viewId));
+	// The id on its own first, so a change of layer that keeps the view doesn't build it again.
+	const baseId = $derived(daysAsked || arcsAsked ? wholeId : viewId);
+	const base = $derived(buildView(sample, baseId));
 	// The blocks layer: the file's figures for this view, which go only as fine as its groups are large.
 	const blockView = $derived(blocksOfView(sample.blocks, base.id));
 	const blocksAsked = $derived(layer === 'blocks' && blockDepth(blockView) >= 0);
@@ -345,9 +329,11 @@
 	$effect(() => {
 		void dayTry;
 		const shown = dayShown?.day;
-		if (!shown || dayRows?.day === shown) return;
-		let live = true;
+		if (!shown) return;
+		// Another day's failure goes even when this one is already read.
 		dayError = null;
+		if (dayRows?.day === shown) return;
+		let live = true;
 		loadDay(shown).then(
 			(rows) => live && (dayRows = { day: shown, rows }),
 			(e) => live && (dayError = errorText(e, 'The day’s counts didn’t load.'))
@@ -359,12 +345,7 @@
 			? dayFigures(dayRows.rows, view.clusters, dayChoice)
 			: null
 	);
-	const dayWords = $derived(
-		dayChoice === 'all'
-			? { one: 'interaction', many: 'interactions', did: 'interacted with' }
-			: DAY_KIND_WORDS[dayChoice]
-	);
-	// What the header's day button says: reading, failed, nothing counted yet, or the day drawn.
+	const dayWords = $derived(choiceWords(dayChoice));
 	const dayState = $derived(
 		dayError ? 'error' : dayList && !dayList.length ? 'none' : dayFigs ? 'ready' : 'reading'
 	);
@@ -448,8 +429,8 @@
 		return () => document.removeEventListener('visibilitychange', look);
 	});
 
-	// What the map draws: the links' view, the same one with ties for links, or on the blocks
-	// layer with every dot one size, so no account stands out from its community.
+	// What the map draws: the links' view, the same one with ties for links, or on a layer about
+	// communities with every dot one size, so no account stands out from its community.
 	const drawn = $derived(
 		onTies
 			? tiesView(view, onTies)
@@ -552,18 +533,12 @@
 				: [{ key: h.id, from, to, color: colors[from] }];
 		});
 	});
+	const groupOfDid = (did: string) => {
+		const pos = posOf.get(did);
+		return pos === undefined ? -1 : view.cluster[pos];
+	};
 	const liveCounts = $derived(
-		liveAsked
-			? countHeard(
-					live.heard,
-					(did) => {
-						const pos = posOf.get(did);
-						return pos === undefined ? -1 : view.cluster[pos];
-					},
-					liveChoice,
-					pickedDid
-				)
-			: null
+		liveAsked ? countHeard(live.heard, groupOfDid, liveChoice, pickedDid) : null
 	);
 	const liveRecent = $derived(liveAsked ? recentShown(live.heard, liveChoice, pickedDid) : []);
 	// The ledger on the map tells the same by community, always the broadest, whatever the split.
@@ -580,10 +555,6 @@
 				)
 			: []
 	);
-	const groupOfDid = (did: string) => {
-		const pos = posOf.get(did);
-		return pos === undefined ? -1 : view.cluster[pos];
-	};
 
 	// On the replay: the arcs behind the playhead, the hour it is in counted, and the latest before it.
 	const replayDrawn = $derived.by((): MapMark[] | null => {
@@ -621,11 +592,6 @@
 			size: levels[0].cluster.reduce((n, at) => n + (at === c ? 1 : 0), 0),
 			color: colorOfGroup(c, 0)
 		}))
-	);
-	const liveWords = $derived(
-		liveChoice === 'all'
-			? { many: 'interactions', did: 'interacts with' }
-			: DAY_KIND_WORDS[liveChoice]
 	);
 
 	const shared = $derived(selected >= 0 && other >= 0 ? sharedLinks(view, selected, other) : []);
@@ -819,7 +785,6 @@
 		};
 	};
 
-	// On the day layer, as on the blocks layer, a dot stands for its community.
 	const dayTip = (pos: number): MapTip => {
 		const c = view.cluster[pos];
 		const size = view.cluster.filter((cl) => cl === c).length;
@@ -937,9 +902,9 @@
 				wide: false
 			}));
 		} else if (level && tops) {
-			// Split finer and coloured by community, a key entry for every part (up to
-			// three dozen) would fill the header: the key names the file's communities,
-			// each with a strip of its parts' shades, and the panel lists the parts.
+			// Split finer, an entry for every part (up to three dozen) would fill the header: the key
+			// names the file's communities, each with a strip of its parts' shades, and the panel lists
+			// the parts.
 			const shades = levelColors[level];
 			items = levels[0].clusters.map((label, c): KeyItem => {
 				const parts = tops.flatMap((top, f) => (top === c ? [f] : []));
@@ -978,9 +943,9 @@
 
 	const label = $derived(
 		replayAsked
-			? `Map of ${fmt(view.ids.length)} accounts in ${view.clusters.length} communities. Replay of the past week at ${momentText(player.at)}: an arc for each time one account ${liveChoice === 'all' ? 'interacted with' : liveWords.did} another just before that moment. The bar under the map moves through the week; the panel beside it counts the hour.`
+			? `Map of ${fmt(view.ids.length)} accounts in ${view.clusters.length} communities. Replay of the past week at ${momentText(player.at)}: an arc for each time one account ${choiceWords(liveChoice).did} another just before that moment. The bar under the map moves through the week; the panel beside it counts the hour.`
 			: liveAsked
-				? `Map of ${fmt(view.ids.length)} accounts in ${view.clusters.length} communities. Live: an arc appears for a moment each time one account ${liveChoice === 'all' ? 'interacts with' : liveWords.did} another. A click picks an account; the panel beside it counts what has been heard.`
+				? `Map of ${fmt(view.ids.length)} accounts in ${view.clusters.length} communities. Live: an arc appears for a moment each time one account ${liveChoice === 'all' ? 'interacts with' : DAY_KIND_WORDS[liveChoice].did} another. A click picks an account; the panel beside it counts what has been heard.`
 				: daysAsked
 					? `Map of ${fmt(view.ids.length)} accounts in ${view.clusters.length} communities, with arrows for the ${dayWords.many} between communities on ${dayShown ? day(dayShown.day) : 'one day'}. A click picks a community; the panel beside it counts every pair.`
 					: blocksAsked
@@ -1194,7 +1159,6 @@
 			{#if replayAsked}
 				<span class="mono nx-status">Replay · {momentText(player.at)}</span>
 			{:else if liveAsked}
-				<!-- On the live layer the line gives way to a short button that opens the details. -->
 				<MapLiveButton
 					id="{uid}-live"
 					stream={live.stream}
@@ -1209,7 +1173,6 @@
 					onLeave={() => changeLayer(LINKS_LAYER)}
 				/>
 			{:else if daysAsked}
-				<!-- So does the day layer's, which keeps the sample's name and date in its box. -->
 				<MapDayButton
 					id="{uid}-day"
 					phase={dayState}
@@ -1233,7 +1196,6 @@
 				</span>
 			{/if}
 		</div>
-		<!-- The key, and after it the way to Crossings. -->
 		<div class="nx-key-row">
 			<ul
 				class="nx-keys"
@@ -1264,7 +1226,7 @@
 				{/each}
 			</ul>
 			<!-- The game the three communities play across their borders (src/routes/map/crossings). -->
-			<a class="nx-link" href={resolve('/map/crossings')}>Crossings</a>
+			<a class="nx-crossings" href={resolve('/map/crossings')}>Crossings</a>
 		</div>
 		{#if !display.phone}
 			<div class="nx-tools">{@render tools()}</div>
@@ -1564,6 +1526,7 @@
 				samples={player.samples}
 				outages={player.outages}
 				lineError={player.lineError}
+				hourError={replayHour?.state === 'error' ? replayHour.message : null}
 				at={player.at}
 				playing={player.playing}
 				speed={player.speed}

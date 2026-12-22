@@ -28,6 +28,7 @@ const facts = (over: Partial<Facts> = {}): Facts => ({
 	invites: [],
 	policy: 'invite',
 	tier: null,
+	unlisted: false,
 	joined: false,
 	...over
 });
@@ -53,8 +54,16 @@ describe('arrivalFor', () => {
 			arrivalFor(facts({ ...member, standing: standing({ member: true, confirmed: true }) }))
 		).toEqual({ kind: 'none' });
 		expect(arrivalFor(facts({ ...member, standing: standing({ member: true }) }))).toEqual({
-			kind: 'confirm'
+			kind: 'confirm',
+			guest: false
 		});
+	});
+
+	it('asks a guest to confirm as a guest', () => {
+		const roles = ['member', 'guest'];
+		expect(
+			arrivalFor(facts({ access: { kind: 'member' }, standing: standing({ member: true, roles }) }))
+		).toEqual({ kind: 'confirm', guest: true });
 	});
 
 	it('welcomes someone who joined from the screen, unless their confirmation is still missing', () => {
@@ -71,11 +80,26 @@ describe('arrivalFor', () => {
 		const request = { createdAt: '2026-12-19T10:00:00.000Z' };
 		expect(arrivalFor(facts({ invites: [INVITE], standing: standing({ request }) }))).toEqual({
 			kind: 'invited',
-			invite: INVITE
+			invite: INVITE,
+			guest: false
 		});
 		expect(arrivalFor(facts({ standing: standing({ request }) }))).toEqual({
 			kind: 'waiting',
 			since: request.createdAt
+		});
+	});
+
+	it('invites someone the saved list does not hold as a guest, once it has been read', () => {
+		const invites = [INVITE];
+		expect(arrivalFor(facts({ invites, tier: undefined })).kind).toBe('wait');
+		expect(arrivalFor(facts({ invites, tier: null, unlisted: true }))).toEqual({
+			kind: 'invited',
+			invite: INVITE,
+			guest: true
+		});
+		// A list that could not be read says nothing about anyone.
+		expect(arrivalFor(facts({ invites, tier: null, unlisted: false }))).toMatchObject({
+			guest: false
 		});
 	});
 
@@ -131,7 +155,7 @@ describe('worthTelling', () => {
 	});
 
 	it('opens for someone already signed in only for what waits on them and was not put away', () => {
-		const invited = { kind: 'invited', invite: INVITE } as const;
+		const invited = { kind: 'invited', invite: INVITE, guest: false } as const;
 		expect(worthTelling(invited, false, false)).toBe(true);
 		expect(worthTelling(invited, false, true)).toBe(false);
 		expect(worthTelling({ kind: 'outsider', policy: 'invite', tier: null }, false, false)).toBe(
@@ -142,10 +166,13 @@ describe('worthTelling', () => {
 
 describe('seenKey', () => {
 	it('names an invitation by when it was sent, so a new one is told again', () => {
-		const key = seenKey({ kind: 'invited', invite: INVITE }, 'did:plc:me');
+		const key = seenKey({ kind: 'invited', invite: INVITE, guest: false }, 'did:plc:me');
 		expect(key).toBe('invite:did:plc:me:2026-12-20T10:00:00.000Z');
 		expect(
-			seenKey({ kind: 'invited', invite: { createdAt: '2027-01-01T00:00:00Z' } }, 'did:plc:me')
+			seenKey(
+				{ kind: 'invited', invite: { createdAt: '2027-01-01T00:00:00Z' }, guest: false },
+				'did:plc:me'
+			)
 		).not.toBe(key);
 		expect(seenKey({ kind: 'outsider', policy: 'invite', tier: null }, 'did:plc:me')).toBeNull();
 	});
@@ -196,6 +223,8 @@ describe('owedWelcome', () => {
 describe('welcomedKey', () => {
 	it('is one name for each account, and none of the names a screen is put away under', () => {
 		expect(welcomedKey('did:plc:a')).not.toBe(welcomedKey('did:plc:b'));
-		expect(welcomedKey('did:plc:a')).not.toBe(seenKey({ kind: 'confirm' }, 'did:plc:a'));
+		expect(welcomedKey('did:plc:a')).not.toBe(
+			seenKey({ kind: 'confirm', guest: true }, 'did:plc:a')
+		);
 	});
 });

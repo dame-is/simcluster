@@ -1,17 +1,15 @@
 /**
- * What a line of chat or a forum post is made of, for showing it: plain
- * text, links, and mentions of members of the group; in the chat, calls to
- * it (`@@handle`, ./summons.ts); and links to somewhere on this site, which
- * are spots (./spots.ts).
+ * What a line of chat or anything longer a member writes is made of, for
+ * showing it: plain text, links, and mentions of members of the group; in
+ * the chat, calls to it (`@@handle`, ./summons.ts); and links to somewhere
+ * on this site, which are spots (./spots.ts).
  *
  * Links and mentions are found the way the Bluesky composer finds them
- * (src/lib/bluesky/richtext.ts), so "example.com" is a link and "e.g." is
- * not, wherever someone writes it on the site. Nothing is stored about
- * them: the words are the record, and they are read again each time. A
- * mention is marked only when its handle belongs to a member now, so
- * someone outside the group, or a member who has since changed their
- * handle, reads as plain text. Hashtags stay plain: the forum has nowhere
- * for them to go.
+ * (src/lib/bluesky/richtext.ts), each time the words are shown: nothing is
+ * stored about them. A mention is marked only when its handle belongs to a
+ * member now, so someone outside the group, or a member who has since
+ * changed their handle, reads as plain text. Hashtags stay plain, as they
+ * lead nowhere on this site.
  *
  * Pure, so it can be tested without a browser.
  */
@@ -102,7 +100,7 @@ export type RichFacet = {
  * says, and a mention is of the account the facet names, member or not,
  * even if they have since changed their handle. A facet that overlaps one
  * before it, falls outside the text or splits a character is left out, as
- * is a link that isn't http(s). Tags stay plain, as they do in the forum.
+ * is a link that isn't http(s). Tags stay plain.
  */
 export function facetPieces(
 	text: string,

@@ -4,19 +4,16 @@
  * it can be tested without a browser.
  *
  * A moment says nothing the essay does not. It names the sources the essay
- * cites for it, and the section that tells it, so pressing it can find the
- * place in the essay, and reading the essay can find it on the line.
+ * cites for it and the section that tells it, so each can be found from the
+ * other.
  *
  * The line is not drawn to scale: six years with almost everything in the
  * last few weeks would be one long empty line and a smudge. Days are spaced
- * by how far apart they are, more slowly the further that is, and a stretch
- * of more than ten months is cut out of the line and drawn hatched, with the
- * year it comes back in written large after it. The ruler under the canvas
- * is to scale, and shows how much of the six years the window is looking at.
+ * by how far apart they are, more slowly the further that is, and a long
+ * empty stretch is cut out of the line and drawn hatched. The ruler under
+ * the canvas is to scale.
  *
  * Everything is laid out in cells, the site's grid, and handed back in pixels.
- * A day stands on a line of the grid, and each moment that day has a tile of
- * its own, above or below the line, kept clear of every other tile.
  */
 
 import { CELL } from '#lib/rooms.ts';
@@ -40,9 +37,8 @@ export type Moment = {
 	on: string;
 	precision: Precision;
 	kind: Kind;
-	/** What it was, in a few words. */
 	title: string;
-	/** Who, or a line more: what the tile says under the title. */
+	/** What the tile says under the title. */
 	line?: string;
 	/** Whose it is, where the same person has other moments on the line. */
 	who?: string;
@@ -63,10 +59,9 @@ export const inkOf = (kind: Kind) => KINDS.find((k) => k.kind === kind)?.ink ?? 
 
 /**
  * Every moment, in the order it happened. Two that the page dates only
- * loosely are put in order by their sources: Twitter's code (the page says
- * 2023) went up on 31 March 2023, before the first Bluesky post here, and the
- * labeler's history (`plc`) shows @mods.ver.ooo was made on 16 October 2026,
- * before the two posts later that month.
+ * loosely are put in order by their sources: Twitter's code went up on 31
+ * March 2023, and the labeler's history (`plc`) shows @mods.ver.ooo was made
+ * on 16 October 2026.
  */
 export const MOMENTS: readonly Moment[] = [
 	{
@@ -310,13 +305,13 @@ export function dateLabel(m: Pick<Moment, 'on' | 'precision'>, long = false): st
 /* ─── The layout ─── */
 
 /** A tile's size, in cells, and how far in from its left edge the day's stem reaches it. */
-export const TILE = { w: 6, h: 3, in: 1 } as const;
+const TILE = { w: 6, h: 3, in: 1 } as const;
 /** Cells between the line and the nearest tile, and between two tiles in a stack. */
 const ROW_GAP = 1;
 /** Cells between two tiles side by side. */
 const AIR = 1;
 /** How long a stretch, in days, is cut out of the line. */
-export const CUT_AFTER = 300;
+const CUT_AFTER = 300;
 /** How wide the hatched band that stands for a cut is, in cells. */
 const BAND = 2;
 /** How wide the year written after a cut is, in cells. */
@@ -361,7 +356,7 @@ export type Layout = {
 	placed: Placed[];
 	cuts: Cut[];
 	years: Year[];
-	/** Where the line ends: the day the sources were read. */
+	/** Where the line ends (READ_ON). */
 	end: number;
 	/** Everything drawn, with room round it: the canvas's extent. */
 	world: Box;
@@ -391,11 +386,10 @@ const px = (box: Box): Box => ({
 });
 
 /**
- * Where everything goes. Days are taken in order. Each goes as far along
- * as its distance from the day before says, and further if a tile of its
- * would come too near one already placed on the same side. A day with one
- * moment takes whichever side is clearer; a day with more shares them out,
- * starting with the clearer side, and stacks them outward from the line.
+ * Where everything goes. Each day goes as far along as its distance from the
+ * day before says, and further if a tile of its would come too near one
+ * already placed on the same side. Its moments are shared between the two
+ * sides, the clearer one first, and stacked outward from the line.
  */
 export function layout(moments: readonly Moment[] = MOMENTS): Layout {
 	const groups: { on: string; items: { moment: Moment; index: number }[] }[] = [];
@@ -458,11 +452,9 @@ export function layout(moments: readonly Moment[] = MOMENTS): Layout {
 			const one: Placed = { moment, index, x: x * CELL, side, level, box };
 			placed.push(one);
 			day.moments.push(one);
-			// The stem reaches the nearest tile on each side: further tiles are stacked on it.
-			if (level === 0) {
-				if (side < 0) day.up = ROW_GAP * CELL;
-				else day.down = ROW_GAP * CELL;
-			}
+			// The stem reaches the near edge of the furthest tile on each side, which comes last.
+			if (side < 0) day.up = -(box.y + box.h);
+			else day.down = box.y;
 		});
 		for (const side of used) reach[side] = x - TILE.in + TILE.w;
 		knots.push({ time: timeOf(group.on), x: x * CELL });
@@ -488,7 +480,7 @@ export function layout(moments: readonly Moment[] = MOMENTS): Layout {
 	return { days, placed, cuts, years, end: end * CELL, world, knots };
 }
 
-/** Where a time falls on the line, between the dates either side of it. Before the first or after the last, it is held at the end. */
+/** Where a time falls on the line. Before the first date or after the last, it is held at the end. */
 export function xOfTime(at: Layout, time: number): number {
 	const { knots } = at;
 	if (time <= knots[0].time) return knots[0].x;

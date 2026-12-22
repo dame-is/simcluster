@@ -15,19 +15,11 @@
 
 	/**
 	 * The chat room: every room's channel (src/lib/talk/channels.ts), one at
-	 * a time, with the list of them to switch between. Its own channel comes
-	 * first, and is where a line goes that is said here without another
-	 * channel open. Every other room's channel is the talk in that room, from
-	 * the chat that opens over it (src/lib/talk/ChannelPanel.svelte), and
-	 * can be read and joined from here as well: a line said here in the
-	 * Polls' channel is in the Polls' chat.
+	 * a time, with the list of them to switch between. The log itself, with
+	 * its pins and its box, is src/lib/talk/Channel.svelte.
 	 *
 	 * The channel open is in the address (`?channel=polls`), so it can be
 	 * linked to: notifications and the back room link to a line's channel.
-	 * The log itself, with its pins and its box, is src/lib/talk/Channel.svelte.
-	 *
-	 * In a wide window the list stands beside the log, over who is here; on a
-	 * phone it is a strip over the log that slides sideways.
 	 */
 
 	const room = roomById('chat')!;
@@ -99,7 +91,6 @@
 								<span class="pill">{person.hidden ? 'you, hidden' : 'you'}</span>
 							</PresencePop>
 						{:else}
-							<!-- Anyone else's opens their card. -->
 							<PeekButton class="them" did={person.did} name={nameOf(person)}>
 								<Disc {person} size={26} badge={false} />
 								<PersonName {person} />
@@ -138,7 +129,6 @@
 {/snippet}
 
 <style>
-	/* The log on the left; on the right, the channels and, under them, who is here. */
 	.chat {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) calc(var(--cell) * 7);
@@ -153,7 +143,7 @@
 	.log {
 		grid-area: log;
 		/* What is left of the window under the site's bar, the room's name and the space round the card. */
-		height: calc(100dvh - var(--bar-h) - var(--cell) * 5);
+		height: calc(var(--window-h) - var(--bar-h) - var(--cell) * 5);
 		min-height: calc(var(--cell) * 8);
 		overflow: hidden;
 	}
@@ -237,7 +227,6 @@
 		flex: 1;
 	}
 
-	/* The bones: lines, and a box. The list beside them has its own. */
 	.bone-lines {
 		display: flex;
 		flex-direction: column;
@@ -280,7 +269,7 @@
 
 		/* The card runs from under the strip to just over the dock, with what is typed nearest the thumb. */
 		.log {
-			height: calc(100dvh - var(--chrome-h) - var(--cell) * 2.5 - 50px);
+			height: calc(var(--window-h) - var(--chrome-h) - var(--cell) * 2.5 - 50px);
 			min-height: calc(var(--cell) * 6);
 		}
 

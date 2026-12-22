@@ -6,19 +6,16 @@
 	import Setting from '#lib/settings/Setting.svelte';
 
 	/**
-	 * Content warnings, an area of Settings (src/lib/settings/areas.ts): how
-	 * pictures under a warning are shown in the Feed and in the rooms where
-	 * members share pictures (src/lib/labels). The warnings are Bluesky's, and
-	 * so are the choices: the site only reads what someone chose there, once
-	 * they allow it, and says here what those choices come to. Changing them
-	 * is done on Bluesky.
+	 * Content warnings, an area of Settings: how pictures under a warning are
+	 * shown in the Feed and in the rooms (src/lib/labels). The site only reads
+	 * what someone chose on Bluesky, once they allow it; changing it is done
+	 * there.
 	 *
-	 * Those choices are private and come with the rest of the person's
-	 * Bluesky settings, so the page says what is read and what is dropped
-	 * before the button that asks for it.
+	 * Those choices come with the rest of the person's Bluesky settings, so the
+	 * page says what is read and what is dropped before the button that asks
+	 * for it.
 	 */
 
-	/** What they chose on Bluesky for each kind of picture under a warning, in a word. */
 	const CHOSEN = { show: 'Shown', warn: 'Covered', hide: 'Left out' } as const;
 </script>
 

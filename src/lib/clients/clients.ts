@@ -1,10 +1,9 @@
 /**
- * Where a link to Bluesky opens: bsky.app, or another app that shows the
- * same posts and profiles. The list, and how each app spells a profile's or
- * a post's address, come from Aturi's catalog of Atmosphere apps
- * (@aturi.to/waypoints, https://aturi.to). This file picks out the apps
- * that read Bluesky's data and turns a link into one for the app chosen. It
- * makes no requests, so it has tests.
+ * Where a link to Bluesky opens: bsky.app, or another app that shows the same
+ * posts and profiles. The list, and how each app spells a profile's or a post's
+ * address, come from Aturi's catalog of Atmosphere apps (@aturi.to/waypoints,
+ * https://aturi.to). This file picks out the apps that read Bluesky's data and
+ * turns a link into one for the app chosen (./client.svelte.ts).
  */
 
 import {
@@ -33,10 +32,8 @@ export type Client = {
 };
 
 /**
- * bsky.app: the app whose addresses the site writes its Bluesky links in,
- * and where a link goes when nothing else can open it. Until someone picks
- * an app or has declared one, links are written for it and pressing one
- * asks which app to open it in (`ASK`).
+ * bsky.app: the app whose addresses the site writes its Bluesky links in, and
+ * where a link goes when nothing else can open it.
  */
 export const DEFAULT_CLIENT = 'bluesky';
 
@@ -49,10 +46,8 @@ export const DEFAULT_CLIENT = 'bluesky';
 export const ASK = 'ask';
 
 /**
- * Aturi, which the catalog files with other Atmosphere apps, opens a record
- * on a page of its own that lists every app that can show it. It goes last,
- * under a heading of its own: a way to pick each time on Aturi's page,
- * rather than in the list this site opens (`ASK`).
+ * Aturi, which opens a record on a page of its own that lists every app that
+ * can show it. It goes last, under a heading of its own.
  */
 export const EVERY_APP = 'aturi';
 
@@ -78,11 +73,10 @@ function hostOf(waypoint: WaypointData): string {
  * The apps listed first, in this order. Every other app the catalog has for
  * Bluesky goes under "More apps".
  *
- * Parfait (parfait.social) has its place here already, but it shows only
- * once Aturi's catalog lists it: the site takes each app and how to link to
- * it from the catalog, and version 0.1.4 does not have it. When a version
- * that does comes out, update the package; if the catalog gives Parfait
- * another id than `parfait`, change it here.
+ * Parfait (parfait.social) shows only once Aturi's catalog lists it, which
+ * version 0.1.4 does not. When a version that does comes out, update the
+ * package; if the catalog gives Parfait another id than `parfait`, change it
+ * here.
  */
 export const FEATURED: readonly string[] = [
 	'bluesky',
@@ -94,10 +88,6 @@ export const FEATURED: readonly string[] = [
 	'lea'
 ];
 
-/**
- * Where an app goes in the list: the featured ones first, in their order,
- * then the rest by the catalog's own order of kinds, with Aturi's page last.
- */
 function rank(waypoint: WaypointData): number {
 	const featured = FEATURED.indexOf(waypoint.id);
 	if (featured >= 0) return featured - FEATURED.length;
@@ -107,8 +97,8 @@ function rank(waypoint: WaypointData): number {
 /**
  * The apps that show Bluesky's posts and profiles: those the catalog puts in
  * its `bluesky-social` family, which is how it says two apps read the same
- * records. The featured ones first, then the rest grouped by kind, in the
- * catalog's order within each.
+ * records. The featured ones first, then the rest grouped by kind, and Aturi's
+ * page last.
  */
 export const CLIENTS: readonly Client[] = WAYPOINT_ORDER.map((id) => WAYPOINT_DESTINATIONS_DATA[id])
 	.filter(
@@ -127,10 +117,8 @@ export const CLIENTS: readonly Client[] = WAYPOINT_ORDER.map((id) => WAYPOINT_DE
 		featured: FEATURED.includes(w.id)
 	}));
 
-/** The apps listed first. */
 export const FEATURED_CLIENTS: readonly Client[] = CLIENTS.filter((c) => c.featured);
 
-/** The other apps, in their groups, in order. */
 export const CLIENT_GROUPS: readonly { name: string; clients: Client[] }[] = CLIENTS.filter(
 	(c) => !c.featured
 ).reduce<{ name: string; clients: Client[] }[]>((groups, client) => {
@@ -144,7 +132,6 @@ export const CLIENT_GROUPS: readonly { name: string; clients: Client[] }[] = CLI
 export const clientById = (id: string | null | undefined): Client =>
 	CLIENTS.find((c) => c.id === id) ?? CLIENTS.find((c) => c.id === DEFAULT_CLIENT)!;
 
-/** Whether an id names an app on the list. */
 export const isClient = (id: unknown): id is string =>
 	typeof id === 'string' && CLIENTS.some((c) => c.id === id);
 
@@ -161,10 +148,9 @@ export function profileIn(clientId: string, did: string): string {
 export type Target = ClientLinkTarget & { kind: 'profile' | 'post'; handle: string };
 
 /**
- * What a link to bsky.app points at, when it is something another app can
- * show: a profile or a post, and only when the catalog reads every part of
- * the address. A feed or a starter pack is not something it models (it
- * would read a feed's address as its maker's profile), so those, and
+ * What a link to bsky.app points at, when it is something another app can show:
+ * a profile or a post. A feed or a starter pack is not something the catalog
+ * models (it would read a feed's address as its maker's profile), so those, and
  * anything it does not recognise, give null.
  */
 export function targetOf(href: string): Target | null {
@@ -195,10 +181,7 @@ export function targetOf(href: string): Target | null {
 	};
 }
 
-/**
- * A link to bsky.app, made into the same link in another app. Only a
- * profile or a post is changed (`targetOf`); anything else stays as it is.
- */
+/** A link to bsky.app, made into the same link in another app, or left as it is (`targetOf`). */
 export function linkIn(clientId: string, href: string): string {
 	const target = targetOf(href);
 	if (!target) return href;

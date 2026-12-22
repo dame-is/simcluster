@@ -7,6 +7,7 @@
 import type { Tier } from '#lib/directory/members.ts';
 import type { Access } from './access.svelte.ts';
 import type { Invite, JoinPolicy, Standing } from './group.svelte.ts';
+import { isGuest } from './guests.ts';
 
 export type Arrival =
 	/** Still finding out: where they stand, or which label they carry. */
@@ -19,9 +20,10 @@ export type Arrival =
 	 * are having it now.
 	 */
 	| { kind: 'joined' }
-	/** A member whose own side of the membership is not written yet. */
-	| { kind: 'confirm' }
-	| { kind: 'invited'; invite: Invite }
+	/** A member whose own side of the membership is not written yet. `guest`: they have the guest role. */
+	| { kind: 'confirm'; guest: boolean }
+	/** Invited. `guest`: they are not on the saved list, so the group asked them in by hand. */
+	| { kind: 'invited'; invite: Invite; guest: boolean }
 	/** Their request to join is waiting on the group. */
 	| { kind: 'waiting'; since: string }
 	/** Not a member and not invited. `tier` is the label the saved list gives them, if any. */
@@ -35,6 +37,8 @@ export type Facts = {
 	policy: JoinPolicy | undefined;
 	/** The label the saved list gives the account: null for none, undefined until it has been read. */
 	tier: Tier | null | undefined;
+	/** Whether the saved list was read and they are not on it. False when it could not be read. */
+	unlisted: boolean;
 	/** Whether they are owed the welcome: they joined or confirmed here this visit, or did before there was one. */
 	joined: boolean;
 };
@@ -49,11 +53,15 @@ export function arrivalFor(facts: Facts): Arrival {
 		case 'unknown':
 			return { kind: 'unknown', error: access.error };
 		case 'member':
-			if (!standing?.confirmed) return { kind: 'confirm' };
+			if (!standing?.confirmed) return { kind: 'confirm', guest: isGuest(standing?.roles) };
 			return facts.joined ? { kind: 'joined' } : { kind: 'none' };
 		case 'outsider': {
 			const invite = facts.invites[0];
-			if (invite) return { kind: 'invited', invite };
+			if (invite) {
+				// Whether they are asked in as a guest depends on the list, and the words should not change under them.
+				if (facts.tier === undefined) return { kind: 'wait' };
+				return { kind: 'invited', invite, guest: facts.unlisted };
+			}
 			if (standing?.request) return { kind: 'waiting', since: standing.request.createdAt };
 			// Only an invite-only group's words depend on the label.
 			if (facts.policy === 'invite' && facts.tier === undefined) return { kind: 'wait' };
@@ -86,10 +94,7 @@ export const WELCOME_SINCE = '2026-12-20T20:35:00Z';
  */
 export const WELCOME_OWED_UNTIL = '2027-03-01T00:00:00Z';
 
-/**
- * When a confirmation was written, from the answer the person's own server
- * gives for the record: null when it does not say.
- */
+/** When a confirmation was written, from the record as the person's own server gives it. */
 export function confirmedAtOf(answer: unknown): string | null {
 	const value = (answer as { value?: unknown } | null)?.value;
 	const at = (value as { createdAt?: unknown } | null)?.createdAt;
@@ -97,10 +102,9 @@ export function confirmedAtOf(answer: unknown): string | null {
 }
 
 /**
- * Whether a member who has confirmed is owed the welcome late: they
- * confirmed before there was one. Someone whose confirmation could not be
- * read (`confirmedAt` is null) is given the benefit of the doubt, which is
- * one reason this has an end.
+ * Whether a member who has confirmed is owed the welcome late. Someone whose
+ * confirmation could not be read (`confirmedAt` is null) is given the benefit
+ * of the doubt.
  */
 export function owedWelcome(confirmedAt: string | null, now: number): boolean {
 	if (now >= Date.parse(WELCOME_OWED_UNTIL)) return false;
@@ -111,10 +115,9 @@ export function owedWelcome(confirmedAt: string | null, now: number): boolean {
 export const welcomedKey = (did: string) => `welcome:${did}`;
 
 /**
- * Whether to open the screen. Someone who has just joined is welcomed,
- * wherever they joined from: the screen, a locked room, the Group page.
- * Coming back from signing in, anything there is to tell. Otherwise only what
- * waits on them and has not been put away in this browser.
+ * Whether to open the screen. Someone who has just joined, or come back from
+ * signing in, is told whatever there is to tell. Otherwise only what waits on
+ * them and has not been put away in this browser.
  */
 export function worthTelling(arrival: Arrival, fresh: boolean, seen: boolean): boolean {
 	if (arrival.kind === 'wait' || arrival.kind === 'none') return false;

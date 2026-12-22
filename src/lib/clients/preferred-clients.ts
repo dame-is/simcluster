@@ -12,6 +12,7 @@ import {
 	type RedirectCompatFamily,
 	type WaypointData
 } from '@aturi.to/waypoints';
+import { isObject } from '#lib/data/json.ts';
 
 /**
  * Preferred clients: an account's public declaration of which app it wants
@@ -131,10 +132,6 @@ const MAX_TEMPLATE_LENGTH = 1024;
 const TEMPLATE_KINDS: readonly ClientLinkTemplateKind[] = ['profile', 'post', 'list', 'record'];
 
 type Json = Record<string, unknown>;
-
-function isObject(value: unknown): value is Json {
-	return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function boundedString(value: unknown, max: number): string | undefined {
 	return typeof value === 'string' && value.length > 0 && value.length <= max ? value : undefined;

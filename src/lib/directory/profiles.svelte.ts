@@ -1,4 +1,5 @@
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+import { PUBLIC_APPVIEW } from '#lib/atproto/config.ts';
 
 /**
  * Bluesky profiles, read live from Bluesky's public AppView the way a
@@ -8,7 +9,6 @@ import { SvelteMap, SvelteSet } from 'svelte/reactivity';
  * each visit rather than copied into this repository.
  */
 
-const APPVIEW = 'https://public.api.bsky.app';
 /** The most accounts one getProfiles call takes. */
 const BATCH = 25;
 /** How many calls are in the air at once. */
@@ -35,7 +35,7 @@ export type Profile = {
 /** Each account asked about, by DID. `null`: Bluesky has no profile for it (deleted, deactivated or taken down). */
 export const profiles = new SvelteMap<string, Profile | null>();
 /** Accounts whose read failed, so a page can say so and offer to try again. */
-export const failed = new SvelteSet<string>();
+const failed = new SvelteSet<string>();
 
 const asked = new Set<string>();
 const queue: string[] = [];
@@ -53,13 +53,12 @@ export function wantProfiles(dids: readonly string[]) {
 }
 
 /**
- * Whether an account's profile is still on its way: asked for, and neither
- * back nor given up on. Until it is, a page shows a bone where the name and
- * the picture will be.
+ * Whether an account's profile is still to come: neither back nor given up
+ * on. Until it is, a page shows a bone where the name and the picture will
+ * be.
  */
 export const unread = (did: string) => !profiles.has(did) && !failed.has(did);
 
-/** Ask again for an account whose read failed. */
 export function retryProfile(did: string) {
 	asked.delete(did);
 	wantProfiles([did]);
@@ -78,7 +77,7 @@ function pump() {
 async function read(batch: string[]) {
 	try {
 		const params = new URLSearchParams(batch.map((did) => ['actors', did]));
-		const res = await fetch(`${APPVIEW}/xrpc/app.bsky.actor.getProfiles?${params}`);
+		const res = await fetch(`${PUBLIC_APPVIEW}/xrpc/app.bsky.actor.getProfiles?${params}`);
 		if (!res.ok) throw new Error(String(res.status));
 		const data = (await res.json()) as { profiles?: Profile[] };
 		const got = new Map((data.profiles ?? []).map((profile) => [profile.did, profile]));
@@ -93,10 +92,10 @@ async function read(batch: string[]) {
 }
 
 /**
- * Some people ask apps not to show their account to anyone signed out
- * (Bluesky's "discourage apps from showing my account to logged-out users",
- * the `!no-unauthenticated` label). Nobody is signed in here, so for them
- * this site shows the handle and a link, and nothing else.
+ * Whether an account asks apps not to show it to anyone signed out (the
+ * `!no-unauthenticated` label). Profiles are read here as a signed-out
+ * visitor would read them, so for these the site shows the handle and a link,
+ * and nothing else.
  */
 export const asksForPrivacy = (profile: Profile | null | undefined) =>
 	!!profile?.labels?.some((label) => label.val === '!no-unauthenticated');

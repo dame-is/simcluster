@@ -34,12 +34,14 @@
 	} from './channels.ts';
 	import { talk } from './channels.svelte.ts';
 	import { land, landing } from './landing.svelte.ts';
+	import { LINE, LINE_BYTES, lineOverBy } from './length.ts';
 	import MentionField from './MentionField.svelte';
 	import type { Mentionable } from './mentions.ts';
 	import PinIcon from './PinIcon.svelte';
 	import { pinLine, pinnedUntil } from './pins.ts';
 	import ReactButton from './ReactButton.svelte';
 	import Reactions from './Reactions.svelte';
+	import { putBack, type RefusedLine } from './refused.ts';
 	import RichText from './RichText.svelte';
 	import { lineAnchor, lineHref } from './spots.ts';
 
@@ -49,58 +51,21 @@
 	 * time, with the list of them beside it (src/routes/chat), and a room
 	 * shows its own in the chat that opens over it (./ChannelPanel.svelte).
 	 *
-	 * A new line does not just appear. The log moves up by the line's height
-	 * and the line comes in under it. Your own line shows at once, in grey
-	 * while it is on its way to your server and in ink once it is saved; if
-	 * your server refuses it, it is taken out of the log and its words go
-	 * back into the box of the channel it was said in.
-	 *
-	 * The log keeps to its foot only while you are there. Scrolled up to read
-	 * back, new lines do not pull you down: a tag over the foot counts them,
-	 * and takes you there when it is pressed. While you are at the foot the
-	 * channel counts as read (./channels.svelte.ts).
-	 *
-	 * Only lines after the last one are new. Older lines read late go in
-	 * further up without moving anything and are not counted: on opening, a
-	 * repo pulled after the others, or someone's lines held back until it is
-	 * known whether they block the reader (src/lib/blocks). Scrolled up, the
-	 * line being read stays where it is while they go in above it.
+	 * The log keeps to its foot only while you are there, and then the channel
+	 * counts as read (./channels.svelte.ts). Scrolled up to read back, new
+	 * lines do not pull you down: a tag over the foot counts them, and takes
+	 * you there when it is pressed.
 	 *
 	 * Each line is signed with its writer's handle, the way a mention of them
 	 * is written, rather than the name they go by.
 	 *
 	 * Any line can be replied to, from the arrow among its tools. The reply
 	 * goes at the foot like any other line, under a small line saying whose
-	 * line it answers and how that starts; pressing it takes the log up to
-	 * that line and lights it. While a reply is being written, the box says
-	 * whose line it answers, and × or Escape makes it a plain line again.
-	 *
-	 * Links in a line are links, and mentions of members are marked. Typing
-	 * @ in the box lists members to mention, whoever is where you are first;
-	 * @@ lists members to call to the channel, whoever is around elsewhere
-	 * first, and a member called that way gets a card wherever they are on
-	 * the site (./Summons.svelte). Each line takes emoji reactions, from the
-	 * face beside its menu.
+	 * line it answers and how that starts.
 	 *
 	 * Lines from someone hidden from you (src/lib/blocks) are a stub, and a
-	 * run of them one stub: "2 messages hidden because of a block", the same
-	 * whoever blocked whom, or "from someone you mute", with Show.
-	 *
-	 * Lines the group has pinned (./pins.ts) in this channel sit in a strip
-	 * over the log, the latest pinned first, with the rest a press away; each
-	 * goes to its line in the log, which is marked down its side while it is
-	 * pinned. A pin for a set time leaves the strip by itself when it is up.
-	 * Whoever may pin gets Pin and Unpin in a line's menu, and, signed in as
-	 * the group, Unpin in the strip too.
-	 *
-	 * What is half written, and the line it replies to, stays with the
-	 * channel while the tab is open, so switching to another channel and
-	 * back, or putting the chat over a room away, loses nothing.
-	 *
-	 * Each line has an address of its own (`/chat?channel=…#line-…`, from
-	 * Copy link in its menu), and a link to it brings the log to the line and
-	 * lights it (./landing.svelte.ts). A link in a line to another place on
-	 * the site is drawn as that place (./SpotLink.svelte).
+	 * run of them one stub. Lines the group has pinned (./pins.ts) sit in a
+	 * strip over the log, and each goes to its line in it.
 	 */
 	let {
 		channel,
@@ -132,7 +97,6 @@
 	/** What the chat calls someone: their handle (src/lib/atproto/names.svelte.ts). */
 	const who = (author: Author) => handleName(author.id);
 
-	/** The lines in this channel. */
 	const said = $derived(linesIn(store.db.messages, channel));
 	const here = $derived(presence.in(place));
 
@@ -232,9 +196,8 @@
 
 	/**
 	 * What the group has pinned in this channel, latest pinned first. A
-	 * pinned line older than the log holds is looked up in the rooms, unless
-	 * the group has hidden it; one the rooms do not have is left out. One
-	 * from someone hidden from the member is a stub there too, as in the log.
+	 * pinned line older than the log holds is looked up in the rooms; one the
+	 * rooms do not have is left out.
 	 */
 	const pinned = $derived(
 		(store.shared?.pins ?? []).flatMap((pin) => {
@@ -292,10 +255,8 @@
 		return { kind: 'line', message, inLog: !!inLog, veil: hidden.veilOf(message) };
 	}
 
-	/** What the box is replying to, while it is. */
 	const replying = $derived(replyTo ? answered(replyTo) : null);
 
-	/** Reply to a line: the box says whose it is, and takes the caret. */
 	function replyToLine(id: string) {
 		replyTo = id;
 		picked = null;
@@ -310,7 +271,6 @@
 		if (pinned.length < 2) untrack(() => (allPins = false));
 	});
 
-	/** Go to a line in the log, and light it for a moment so it can be found. */
 	function goTo(id: string) {
 		const line = document.getElementById(lineAnchor(id));
 		if (line) void land(line);
@@ -344,22 +304,22 @@
 		replyTo = null;
 	}
 
-	// A line the member's server refused, said here: its words come back into the box, ahead of
-	// anything typed since, and so does the line it replied to, unless another reply was started since.
+	/** The refused lines put back in the box so far, so that the next goes in its order among them. */
+	let putBackSoFar: RefusedLine[] = [];
+
+	// Lines the member's server refused, said here: their words come back into the box, ahead of
+	// anything typed since, and so does the line they replied to, unless another reply was started since.
 	$effect(() => {
-		if (store.shared?.refused?.channel !== channel) return;
+		if (!store.shared?.refused.some((line) => line.channel === channel)) return;
 		untrack(() => {
-			const parent = store.shared?.refused?.parent ?? null;
-			const text = store.shared?.takeRefused();
-			if (!text) return;
-			draft = draft.trim() ? `${text}\n${draft}` : text;
-			if (parent && !replyTo) replyTo = parent;
+			const lines = store.shared?.takeRefused(channel) ?? [];
+			({ draft, lines: putBackSoFar } = putBack(draft, lines, putBackSoFar));
+			replyTo ??= lines.find((line) => line.parent)?.parent ?? null;
 			// The box's edge shows, for a moment, that something came back.
 			play(field, [{ borderColor: 'var(--danger)' }, {}], { duration: 900, easing: EASE.soft });
 		});
 	});
 
-	/** The log, as a window onto its lines. */
 	let log = $state<HTMLElement>();
 	/** Whether the reader is at the foot of the log, give or take a line. */
 	let atFoot = $state(true);
@@ -497,6 +457,9 @@
 		const me = store.me ? who(store.me) : '';
 		if (replying) return short ? 'Reply' : `Reply as ${me}`;
 		if (channel === MAIN) return short ? 'Say something' : `Say something as ${me}`;
+		// Not "say something in Icebreakers", which reads as the place to suggest a question.
+		if (channel === 'icebreakers')
+			return short ? 'Chat with the group' : `Chat with the group as ${me}`;
 		return short ? `Say something in ${where}` : `Say something in ${where} as ${me}`;
 	});
 </script>
@@ -724,7 +687,8 @@
 				<MentionField
 					id="{uid}-draft"
 					rows={1}
-					maxlength={2000}
+					limit={LINE}
+					limitBytes={LINE_BYTES}
 					enterSends
 					enterkeyhint="send"
 					summons
@@ -737,7 +701,12 @@
 					bind:field
 					bind:value={draft}
 				/>
-				<button class="btn" data-kind="primary" type="submit" disabled={!draft.trim()}>
+				<button
+					class="btn"
+					data-kind="primary"
+					type="submit"
+					disabled={!draft.trim() || lineOverBy(draft) > 0}
+				>
 					Send
 				</button>
 			</form>
@@ -783,7 +752,6 @@
 {/snippet}
 
 <style>
-	/* The head, the pins, the log and the box, one under another, filling whatever holds them. */
 	.channel {
 		display: flex;
 		flex-direction: column;
@@ -808,7 +776,6 @@
 		min-width: 0;
 	}
 
-	/* All of them listed: as many as fit in a few lines, and the rest scroll. */
 	.pins[data-all] ul {
 		max-height: 11.5em;
 		overflow-y: auto;
@@ -923,7 +890,6 @@
 		opacity: 0.6;
 	}
 
-	/* A line that is pinned, marked down its side in the room's colour. */
 	.line[data-pinned]::before {
 		content: '';
 		position: absolute;
@@ -984,7 +950,6 @@
 		margin-top: auto;
 	}
 
-	/* A channel nobody has talked in yet says so, at the foot where the first line will be. */
 	.empty {
 		max-width: 34em;
 		padding: 8px 0 4px;
@@ -1005,9 +970,8 @@
 	}
 
 	/*
-	 * Over a reply, whose line it answers, in small, set in line with the
-	 * name under it. A curve comes up from the reply's face and turns
-	 * towards it, as a thread is drawn. Pressed, it goes up to the line.
+	 * Over a reply, whose line it answers. A curve comes up from the
+	 * reply's face and turns towards it, as a thread is drawn.
 	 */
 	.answers {
 		position: relative;
@@ -1089,7 +1053,6 @@
 		color: var(--text-tertiary);
 	}
 
-	/* A stub where someone hidden wrote: in line with what people say, apart from it. */
 	.line.veil {
 		padding-top: 12px;
 	}
@@ -1098,16 +1061,14 @@
 		min-width: 0;
 	}
 
-	/* A line's reactions, under its words. */
 	.said :global(.line-reactions) {
 		margin: 4px 0 2px;
 	}
 
 	/*
-	 * A line's tools (react, and the menu with Report, and Hide for a
-	 * moderator) float over its top right corner while the line is pointed
-	 * at or has the focus, or one of them is open. Where nothing can point,
-	 * they come up on the line that was last pressed.
+	 * A line's tools float over its top right corner while the line is
+	 * pointed at or has the focus, or one of them is open. Where nothing
+	 * can point, they come up on the line that was last pressed.
 	 */
 	.line-tools {
 		position: absolute;

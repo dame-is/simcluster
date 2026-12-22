@@ -1,13 +1,12 @@
 /**
  * How an album sits in the list of albums (src/routes/photos/+page.svelte):
  * as a small pile of prints, its cover on top and up to two of its next
- * photos under it, each whole and at its own shape, turned a little as
- * prints left on a table are. Pure, so it can be tested; the page draws
- * the prints.
+ * photos under it, each whole and at its own shape. Pure, so it can be
+ * tested; the page draws the prints.
  *
  * How far each print is turned comes from the album's id, so an album's
  * pile looks the same each time it is drawn and the piles in a list don't
- * all lean alike. The cover is turned least.
+ * all lean alike.
  */
 
 import { shapeOf } from './rows.ts';

@@ -9,8 +9,6 @@
 	import { composer } from '#lib/bluesky/composer.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
-	import { promptOfDay } from '#lib/data/prompts.ts';
-	import { store } from '#lib/data/store.svelte.ts';
 	import { corner } from '#lib/floor/corner.svelte.ts';
 	import Minimap from '#lib/floor/Minimap.svelte';
 	import { pathOf, seek } from '#lib/floor/seek.svelte.ts';
@@ -22,50 +20,55 @@
 	import { ABOUT, HOME_NAME, PAGES, placeFor, SETTINGS, type Up } from '#lib/place.ts';
 	import { ROOMS, roomById, subColor, subroomsOf } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
-	import { SITE_LINE, SITE_NAME } from '#lib/site.ts';
+	import { GROUP_NAME, SITE_LINE, SITE_NAME } from '#lib/site.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
 	import Disc from './Disc.svelte';
 	import { fades } from './fades.ts';
+	import { here } from './here.svelte.ts';
 	import { HOME_PATH } from './HomeIcon.svelte';
+	import { keyboardLift } from './keyboard.ts';
 	import Lock from './Lock.svelte';
 	import { thumb } from './motion.ts';
 	import { overview } from './overview.svelte.ts';
 	import { find, type Entry } from './overview.ts';
 	import Roll from './Roll.svelte';
 	import Wip from './Wip.svelte';
+	import YourCard from './YourCard.svelte';
 	import { dockFold } from './dockfold.svelte.ts';
 	import { display } from './screen.svelte.ts';
 	import { lookOf, type Stop } from './trail.ts';
 	import { trail } from './trail.svelte.ts';
 
 	/**
-	 * The overview: the sheet the site's mark opens. It is two things in one
-	 * place. With nothing typed it is the site at a glance: everywhere there is
-	 * to go and how many are there, who is around, who you are here, and how
-	 * the site looks. Typed into, it is a list of whatever answers, from the
-	 * rooms, the people and the things there are to do, and Enter goes to the
-	 * first of them.
+	 * The overview: the sheet the site's mark opens. With nothing typed it is
+	 * the site at a glance; typed into, it is a list of whatever answers, from
+	 * the rooms, the people and the things there are to do (./overview.ts). The
+	 * keys work the list from the box at its head, and everything in it is a
+	 * link or a button as well, so it can be pressed.
 	 *
-	 * The box at the top is what the keys work: Up and Down move through the
-	 * list, Enter takes the one that is lit. Everything in the list is a link
-	 * or a button as well, so it can be pressed.
+	 * On a phone the sheet comes up from the dock, as the dock's own sheets
+	 * do, and the box is at its foot, where a thumb is. Pressed, the box
+	 * brings the keyboard up over the foot of the window, so the sheet lifts
+	 * itself to stand on the keys (./keyboard.ts), with what is found above
+	 * the box.
 	 *
-	 * Where a place or a thing to do has a keyboard shortcut, its keys are
-	 * named at the end of its line, in a wide window with a pointer
-	 * (src/lib/keys). The foot of the sheet says the keys that work in it,
-	 * and opens the list of all of them.
+	 * For a member, who is around comes with the minimap
+	 * (src/lib/floor/Minimap.svelte). Taking a person goes to where they are
+	 * (src/lib/floor/seek.svelte.ts).
 	 *
-	 * For a member, who is around comes with the minimap: Home drawn small,
-	 * with everyone on it (src/lib/floor/Minimap.svelte). A room on it goes
-	 * into that room, and a person in the list, lit by the keys or the
-	 * pointer, is pointed out on it. Taking a person goes to where they are:
-	 * the room they are in, or Home, where they are picked, when they are
-	 * between rooms (src/lib/floor/seek.svelte.ts).
+	 * On a phone the places, the map and who is around are left out until
+	 * something is typed (`glance`): the sheet the dock opens from the name of
+	 * where you are has them there, so here the sheet is the box for
+	 * searching, what the site is, where this tab has been, you, and how the
+	 * site looks.
 	 *
-	 * With nothing typed, the list starts with the places this tab has been,
-	 * newest first, each at whatever was open there (src/lib/ui/trail.ts).
-	 * The first is where going back goes, and it is lit when the sheet
-	 * opens, so Ctrl+K and then Enter go back as Ctrl+J does.
+	 * Under that, someone signed in has their card in small
+	 * (./YourCard.svelte), as the account menu has it, with the ways to post,
+	 * to the group and to sign out beneath it.
+	 *
+	 * With nothing typed, the list starts with the places this tab has been
+	 * (src/lib/ui/trail.ts). The first is where going back goes, and it is lit
+	 * when the sheet opens, so Ctrl+K and then Enter go back as Ctrl+J does.
 	 */
 
 	type Href = Up['href'] | typeof ABOUT.path | (typeof PAGES)[number]['path'];
@@ -73,19 +76,15 @@
 	type Item = Entry & {
 		id: string;
 		kind: 'home' | 'room' | 'sub' | 'page' | 'person' | 'do';
-		/** Where it goes, for a place or a person. */
 		href?: Href;
-		/** What it does, for something to do. */
 		run?: () => void;
 		/** Whether the sheet stays up afterwards, to try another. */
 		stay?: boolean;
-		/** A room's ink. */
 		color?: string;
 		/** A room that is shut to this person. */
 		shut?: boolean;
 		/** Shut because it is still being built. */
 		building?: boolean;
-		/** Whether this is the page that is open. */
 		here?: boolean;
 		/** How many are there, and what they are doing; for a person or a room inside a room, where it is. */
 		count?: number;
@@ -116,17 +115,10 @@
 	let body = $state<HTMLElement>();
 	let where = $state<HTMLElement>();
 
-	const place = $derived(
-		placeFor(
-			page.url.pathname,
-			page.url.search,
-			clock.now,
-			promptOfDay(clock.now, store.db.questions).id
-		)
-	);
+	const place = $derived(here());
 	const now = $derived(access());
 	const people = $derived(presence.people);
-	const groupName = $derived(group.face?.displayName ?? SITE_NAME);
+	const groupName = $derived(group.face?.displayName ?? GROUP_NAME);
 	/** The keys that open the overview from anywhere, if any are on. */
 	const opener = $derived(keys.liveOf('overview'));
 
@@ -141,7 +133,6 @@
 				here: !place.up,
 				count: people.length
 			},
-			// What the simcluster is: first after Home, where someone new looks.
 			{
 				id: ABOUT.path,
 				kind: 'page',
@@ -150,7 +141,6 @@
 				href: ABOUT.path,
 				here: page.url.pathname.startsWith(ABOUT.path)
 			},
-			// Ahead of the rooms too, so that it is in sight when the sheet opens.
 			{
 				id: SETTINGS.path,
 				kind: 'page',
@@ -376,11 +366,18 @@
 	});
 
 	const searching = $derived(query.trim() !== '');
-	/*
-	 * The places this tab has been are left out once something is typed: a
-	 * room's name finds the room, as it always has, and not whatever was
-	 * open in it last.
+	/**
+	 * Whether the sheet is the site at a glance before anything is typed: every
+	 * place, the minimap and who is around. A phone's is not. Its dock opens a
+	 * sheet of its own with the map, who is around and the places in it
+	 * (src/lib/floor/Whereabouts.svelte, in ./Header.svelte), and the two
+	 * sheets, a button apart in the dock, said the same things. There this
+	 * one is for searching: typed into, it finds a place or a person as it
+	 * does anywhere.
 	 */
+	const glance = $derived(!display.phone);
+	// Left out once something is typed, so that a room's name finds the room and not what
+	// was open in it last.
 	const found = $derived(
 		searching
 			? {
@@ -389,13 +386,17 @@
 					people: find(around, query),
 					things: find(things, query)
 				}
-			: { recent, places, people: around.slice(0, SOME), things: [] }
+			: {
+					recent,
+					places: glance ? places : [],
+					people: glance ? around.slice(0, SOME) : [],
+					things: []
+				}
 	);
 	/** Everything in the list, in the order it is shown. */
 	const options = $derived([...found.recent, ...found.places, ...found.people, ...found.things]);
 	const placeOf = $derived(new Map(options.map((item, i) => [item.id, i])));
 	const lit = $derived(Math.min(active, Math.max(0, options.length - 1)));
-	/** The person the keys or the pointer have lit in the list, to point out on the minimap. */
 	const litPerson = $derived(options[lit]?.person?.key ?? null);
 
 	/** The shortcut for something in the list, whose keys are named beside it. */
@@ -427,10 +428,41 @@
 	});
 
 	const close = () => overview.hide();
-	// Going somewhere puts it away.
 	afterNavigate(close);
 
-	/** Put the sheet away, then do something. */
+	/* ── A phone's keyboard ── */
+
+	/**
+	 * How much of the window's foot the keyboard covers while the sheet is
+	 * open on a phone, and how tall the part still in sight is: 0 for both
+	 * while no keyboard is up. The box is at the sheet's foot there, so the
+	 * sheet stands this far up the window, and is no taller than what is left.
+	 * They are read as the sheet opens and each time the browser says the
+	 * part in sight has changed. Shut, the sheet keeps the last of them, so
+	 * it goes from where it stood while the keyboard is still on its way down.
+	 */
+	let under = $state(0);
+	let sight = $state(0);
+
+	$effect(() => {
+		if (!overview.open || !display.phone) return;
+		const view = window.visualViewport;
+		if (!view) return;
+		const read = () => {
+			const lift = keyboardLift(window.innerHeight, view);
+			under = lift?.keys ?? 0;
+			sight = lift?.seen ?? 0;
+		};
+		read();
+		// An iPhone slides the part in sight down the window as well as shortening it.
+		view.addEventListener('resize', read);
+		view.addEventListener('scroll', read);
+		return () => {
+			view.removeEventListener('resize', read);
+			view.removeEventListener('scroll', read);
+		};
+	});
+
 	function then(run: () => void) {
 		close();
 		run();
@@ -454,6 +486,7 @@
 	}
 
 	function onkeys(event: KeyboardEvent) {
+		if (event.isComposing) return;
 		const last = options.length - 1;
 		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 			event.preventDefault();
@@ -520,7 +553,7 @@
 					/>
 					<circle cx="10.5" cy="4.5" r="2" fill="none" stroke="currentColor" stroke-width="1.5" />
 					<circle cx="5.5" cy="11.5" r="2" fill="none" stroke="currentColor" stroke-width="1.5" />
-				{:else if item.kind === 'page'}
+				{:else if (item.jump?.at ?? item.id) === ABOUT.path}
 					<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" />
 					<path
 						d="M8 7.2v4M8 4.6v.2"
@@ -528,6 +561,14 @@
 						stroke="currentColor"
 						stroke-width="1.7"
 						stroke-linecap="round"
+					/>
+				{:else if item.kind === 'page'}
+					<path
+						d="M4 2.5h5L12.5 6v7.5H4zM9 2.5V6h3.5"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.5"
+						stroke-linejoin="round"
 					/>
 				{:else if item.glyph === 'post'}
 					<path
@@ -727,6 +768,9 @@
 <dialog
 	class="overview drop"
 	aria-label="Search and overview"
+	data-keys={under ? '' : undefined}
+	style:--keys={under ? `${under}px` : undefined}
+	style:--seen={under ? `${sight}px` : undefined}
 	bind:this={dialog}
 	onclose={close}
 	onpointerdown={(event) => (downOnVeil = event.target === event.currentTarget)}
@@ -735,7 +779,8 @@
 		if (downOnVeil && event.target === event.currentTarget) close();
 	}}
 >
-	<div class="top">
+	<!-- The box: at the head of the sheet in a wide window, and at its foot on a phone. -->
+	<div class="box">
 		<!-- First in the sheet, so that opening it on a phone does not bring the keyboard up; drawn at the far end. -->
 		<button class="btn shut" data-kind="quiet" data-size="small" type="button" onclick={close}>
 			<span class="mono shut-key" aria-hidden="true">esc</span>
@@ -744,37 +789,40 @@
 			</svg>
 			<span class="sr-only">Close</span>
 		</button>
-		<svg class="lens" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
-			<circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.6" />
-			<path
-				d="m10.5 10.5 3.25 3.25"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="1.6"
-				stroke-linecap="round"
+		<!-- On a phone the lens and the field are drawn in a box of their own, with the cross outside it. -->
+		<div class="query">
+			<svg class="lens" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
+				<circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.6" />
+				<path
+					d="m10.5 10.5 3.25 3.25"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="1.6"
+					stroke-linecap="round"
+				/>
+			</svg>
+			<input
+				class="ask"
+				type="text"
+				role="combobox"
+				aria-expanded="true"
+				aria-controls="{uid}-list"
+				aria-activedescendant={options.length ? `${uid}-o${lit}` : undefined}
+				aria-autocomplete="list"
+				aria-label="Search the rooms, who is around, and things to do"
+				placeholder={display.phone
+					? 'Search rooms and people'
+					: 'Go to a room, find someone, change the look'}
+				autocomplete="off"
+				autocapitalize="off"
+				spellcheck="false"
+				enterkeyhint="go"
+				bind:this={field}
+				bind:value={query}
+				oninput={() => (active = 0)}
+				onkeydown={onkeys}
 			/>
-		</svg>
-		<input
-			class="ask"
-			type="text"
-			role="combobox"
-			aria-expanded="true"
-			aria-controls="{uid}-list"
-			aria-activedescendant={options.length ? `${uid}-o${lit}` : undefined}
-			aria-autocomplete="list"
-			aria-label="Search the rooms, who is around, and things to do"
-			placeholder={display.phone
-				? 'Search rooms and people'
-				: 'Go to a room, find someone, change the look'}
-			autocomplete="off"
-			autocapitalize="off"
-			spellcheck="false"
-			enterkeyhint="go"
-			bind:this={field}
-			bind:value={query}
-			oninput={() => (active = 0)}
-			onkeydown={onkeys}
-		/>
+		</div>
 	</div>
 
 	<div class="body" data-searching={searching ? '' : undefined} bind:this={body} {@attach fades}>
@@ -795,7 +843,7 @@
 		{/if}
 
 		<!-- Not in the list: the keys move through the people under it, and light them on it. -->
-		{#if !searching && now.kind === 'member'}
+		{#if !searching && glance && now.kind === 'member'}
 			<section class="where" aria-labelledby="{uid}-around" bind:this={where}>
 				<h3 id="{uid}-around">Around now</h3>
 				<Minimap {people} here={presence.place} lit={litPerson} onjump={close} />
@@ -804,7 +852,7 @@
 
 		<div id="{uid}-list" class="list" role="listbox" aria-label="Places, people and things to do">
 			<!-- The places this tab has been, over everywhere there is to go: one column. -->
-			{#if found.places.length}
+			{#if found.places.length || found.recent.length}
 				<div class="go">
 					{#if found.recent.length}
 						<div class="group" role="group" aria-labelledby="{uid}-back">
@@ -814,15 +862,17 @@
 							{/each}
 						</div>
 					{/if}
-					<div class="group" role="group" aria-labelledby="{uid}-go">
-						<h3 id="{uid}-go">Go to</h3>
-						{#each found.places as item (item.id)}
-							{@render row(item)}
-						{/each}
-					</div>
+					{#if found.places.length}
+						<div class="group" role="group" aria-labelledby="{uid}-go">
+							<h3 id="{uid}-go">Go to</h3>
+							{#each found.places as item (item.id)}
+								{@render row(item)}
+							{/each}
+						</div>
+					{/if}
 				</div>
 			{/if}
-			{#if !searching || found.people.length}
+			{#if (!searching && glance) || found.people.length}
 				<div class="group around" role="group" aria-labelledby="{uid}-around">
 					<!-- Over the minimap, when it is drawn. -->
 					{#if searching || now.kind !== 'member'}<h3 id="{uid}-around">Around now</h3>{/if}
@@ -859,27 +909,7 @@
 			<section class="you" aria-labelledby="{uid}-you">
 				<h3 id="{uid}-you">You</h3>
 				{#if account.status === 'in'}
-					<div class="me">
-						<Disc author={{ id: account.did ?? '', name: account.name }} size={32} />
-						<div class="me-names">
-							<p class="me-name">{account.name}</p>
-							{#if account.handle && account.handle !== account.name}
-								<p class="small muted mono">@{account.handle}</p>
-							{/if}
-						</div>
-					</div>
-					{#if now.kind === 'member'}
-						<p class="small">{group.memberLine}</p>
-					{:else if now.kind === 'outsider'}
-						<p class="small">
-							The members’ rooms open once you’re in the group.
-							{group.invites.length ? 'You have an invitation waiting.' : ''}
-						</p>
-					{:else if now.kind === 'unknown'}
-						<p class="small">{now.error}</p>
-					{:else if now.kind === 'checking'}
-						<p class="small muted">{now.text}</p>
-					{/if}
+					<YourCard open={overview.open} small onpick={close} />
 					<div class="acts">
 						<button
 							class="btn"
@@ -1018,13 +1048,18 @@
 
 	/* ─── The box ─── */
 
-	.top {
+	.box {
 		display: flex;
 		flex: none;
 		align-items: center;
 		gap: 10px;
 		padding: 0 10px 0 16px;
 		border-bottom: 1px solid var(--border-medium);
+	}
+
+	/* The lens and the field stand in the box's own row, except on a phone. */
+	.query {
+		display: contents;
 	}
 
 	.lens {
@@ -1066,10 +1101,9 @@
 	/* ─── What is under it ─── */
 
 	/*
-	 * Two columns under the lines about the site: the places down the left,
-	 * and on the right the minimap, who is around, you, and the look. The
-	 * last row takes whatever height the places have over the rest, so those
-	 * stand together at the top of their column.
+	 * Two columns under the lines about the site. The last row takes whatever
+	 * height the places have over the rest, so those stand together at the top
+	 * of their column.
 	 */
 	.body {
 		display: grid;
@@ -1107,9 +1141,9 @@
 	}
 
 	/*
-	 * The list is one thing to the keys and two to the eye: its groups are
-	 * laid out by the body, the places down the left and the people on the
-	 * right, between the two things that are not in the list.
+	 * The list is one thing to the keys and two to the eye: its groups are laid
+	 * out by the body, in both columns, between the two things that are not in
+	 * the list.
 	 */
 	.list {
 		display: contents;
@@ -1274,23 +1308,10 @@
 		padding-top: 2px;
 	}
 
-	.me {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		min-width: 0;
-	}
-
-	.me-names {
-		min-width: 0;
-	}
-
-	.me-name {
-		font-weight: 700;
-		line-height: 1.25;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+	/* Your card in small (./YourCard.svelte), closer set than in the account menu: the column is narrow. */
+	.you {
+		--you-inset: 12px;
+		--you-band: 36px;
 	}
 
 	.acts {
@@ -1387,9 +1408,12 @@
 		margin-left: auto;
 	}
 
+	/* A browser gives a button spacing of its own, so the mono's is taken from around it. */
 	.all {
 		padding: 0;
 		font: inherit;
+		letter-spacing: inherit;
+		word-spacing: inherit;
 		color: var(--text-secondary);
 		text-decoration: underline;
 		text-decoration-color: var(--border-strong);
@@ -1419,31 +1443,75 @@
 	}
 
 	/*
-	 * A phone: a sheet from the top of the screen, one column, the places
-	 * first. The keys it names are not there to press, so they are not named,
-	 * and there is a cross to close it by.
+	 * A phone: a sheet up from the dock, where the dock's own sheets stand
+	 * (src/lib/ui/Header.svelte), in one column. The box is at its foot, in
+	 * reach of a thumb, and the cross that closes the sheet is beside it. The
+	 * keys the sheet names are not there to press, so they are not named.
 	 */
 	@media (max-width: 760px) {
 		.overview {
 			position: fixed;
-			inset: calc(var(--inset-top) + var(--dock-gap)) var(--dock-gap) auto var(--dock-gap);
+			inset: auto var(--dock-gap) calc(var(--dock-space) + 2px) var(--dock-gap);
 			width: auto;
-			max-height: calc(100dvh - var(--inset-top) - 2 * var(--dock-gap));
+			max-height: calc(100dvh - var(--dock-space) - var(--inset-top) - 16px);
 			margin: 0;
 			border-radius: var(--radius-dock);
+			/* It comes up into its place, where a wide window's comes down (`dialog.drop` in src/motion.css). */
+			translate: 0 14px;
 		}
 
-		.top {
-			padding: 0 6px 0 14px;
+		@starting-style {
+			.overview[open] {
+				translate: 0 14px;
+			}
+		}
+
+		/*
+		 * The keyboard is up, over the dock and the foot of the window: the sheet
+		 * stands on the keys, and is no taller than what is left in sight
+		 * (./keyboard.ts works both out).
+		 */
+		.overview[data-keys] {
+			bottom: calc(var(--keys) + var(--dock-gap));
+			max-height: calc(var(--seen) - var(--inset-top) - 2 * var(--dock-gap));
+		}
+
+		/*
+		 * The box, last in the sheet. Its field starts where the cards and the
+		 * rows over it start, and the cross ends where they end.
+		 */
+		.box {
+			order: 1;
+			gap: 0;
+			padding: 8px 4px 8px 18px;
+			border-top: 1px solid var(--border-medium);
+			border-bottom: 0;
+		}
+
+		/* A field of its own, so the cross beside it reads as closing the sheet and not as emptying the field. */
+		.query {
+			display: flex;
+			flex: 1;
+			align-items: center;
+			gap: 10px;
+			min-width: 0;
+			padding: 0 12px;
+			border: var(--edge) solid var(--border-medium);
+			border-radius: var(--radius-control);
+		}
+
+		.query:focus-within {
+			border-color: var(--text-accent);
 		}
 
 		.ask {
-			height: 54px;
+			height: 42px;
 			font-size: 16px;
 		}
 
 		.shut {
 			width: 44px;
+			height: 44px;
 			padding: 0;
 		}
 

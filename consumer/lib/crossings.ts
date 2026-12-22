@@ -1,9 +1,7 @@
 /**
- * Crossings, the game played across the Map's borders (docs/crossings.md):
- * once a minute, simcluster.crossings_tick() reads what events has gained
- * and turns replies answered across a border, and new mutuals, into
- * crossings, and reads opt-out records. All of it is in the database
- * (consumer/sql/003_crossings.sql); this only calls it.
+ * Crossings, the game played across the Map's borders (docs/crossings.md).
+ * All of it is in the database (consumer/sql/003_crossings.sql); this only
+ * calls simcluster.crossings_tick(), once a minute.
  *
  * The game is optional. On a schema without 003 the function is missing,
  * the Data API answers 404, and the clock says so once and asks again
@@ -36,7 +34,7 @@ export class CrossingsClock {
 		this.#log = log;
 	}
 
-	/** One minute's reading. Returns what the database said, or null when it wasn't asked or the game isn't set up. */
+	/** What the database said, or null when it wasn't asked or the game isn't set up. */
 	async tick(now = Date.now()): Promise<CrossingsOut | null> {
 		if (this.#missingAt !== null && now - this.#missingAt < MISSING_RETRY_MS) return null;
 		let out: CrossingsOut;

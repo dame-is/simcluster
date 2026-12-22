@@ -11,13 +11,11 @@
  *   node scripts/graph-analysis/tone-sample.mjs static/graph/simcluster.json [--per-account 20] [--batch-size 600] [--check 300]
  *
  * Posts already drawn are kept and never drawn again, so a second run tops
- * the sample up rather than replacing it. A post needs at least 20
- * characters once links and mentions are taken out. New posts get opaque ids,
- * are shuffled across accounts and written as batches for raters
+ * the sample up rather than replacing it. New posts get opaque ids, are
+ * shuffled across accounts and written as batches for raters
  * (tone/batches/round-N/batch_K.jsonl) with a check file of posts for a
  * second rater; the key that ties an id to its account (tone/key.json) stays
- * in the cache and is never shown to a rater. How to rate is
- * tone-rubric.md.
+ * in the cache and is never shown to a rater. How to rate is tone-rubric.md.
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';

@@ -8,20 +8,11 @@
 
 	/**
 	 * The Settings page. The settings themselves are sorted into areas, each
-	 * on a page of its own under this one (src/lib/settings/areas.ts), and
-	 * the layout round this page lists them (./+layout.svelte): on a phone
-	 * that list is most of this page.
-	 *
-	 * What is left for the page itself is what is true of all of them: where
-	 * they are kept. In this browser, and, once someone signs in, in a
-	 * private space in their own account, so that every device they sign in
-	 * on shares them (src/lib/settings/settings.svelte.ts). A few belong to
-	 * the device in front of them and stay in the browser: notifications
-	 * (src/lib/push), the minimap (src/lib/floor/corner.svelte.ts), the dock
-	 * (src/lib/ui/dockfold.svelte.ts) and the keyboard shortcuts
-	 * (src/lib/keys). Each of those wears a tag that says so. A member's
-	 * browser also keeps a copy of what it last read in the rooms, which is
-	 * said here too, since this is where someone looks for what is kept.
+	 * on a page of its own (src/lib/settings/areas.ts), and the layout round
+	 * this page lists them (./+layout.svelte). What is left for the page itself
+	 * is what is true of all of them: where they are kept
+	 * (src/lib/settings/settings.svelte.ts). Those kept in this browser only
+	 * wear a tag that says so.
 	 */
 </script>
 
@@ -52,7 +43,8 @@
 			</p>
 			<p>
 				Choices you haven’t made aren’t written down. The same space keeps how far you’ve read your
-				notifications and when you last looked in each room, so your devices agree on what’s new.
+				notifications, which announcements you’ve dismissed and when you last looked in each room,
+				so your devices agree on what’s new.
 			</p>
 		</More>
 	{:else if settings.sync === 'denied'}

@@ -5,16 +5,19 @@ import {
 	generateKeyPairSync,
 	hkdfSync,
 	sign,
-	verify
+	verify,
+	type ECDH
 } from 'node:crypto';
+import { Resolver } from 'node:dns/promises';
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ANNOUNCERS } from '#lib/atproto/config.ts';
 import * as site from '#lib/push/config.ts';
+import { SITE_NAME } from '#lib/site.ts';
 import { DEFAULT_ANNOUNCERS, readConfig } from '../config.ts';
 import type { Log } from '../log.ts';
 import { StoreError } from '../store.ts';
-import { PushClock } from './clock.ts';
+import { ASK_AGAIN_MS, PROOF_WAIT_MS, PushClock, RELAY_STALE_MS, ROUND_WAIT_MS } from './clock.ts';
 import * as names from './names.ts';
 import {
 	announcementMessage,
@@ -25,7 +28,7 @@ import {
 	relayMessage,
 	type EventRow
 } from './messages.ts';
-import { claimedHandle, publicHandle, verifiedHandle } from './handles.ts';
+import { claimedHandle, handleNames, verifiedHandle } from './handles.ts';
 import { base58, checkProof, methodKey, signingKey } from './proof.ts';
 import {
 	checkVapidKeys,
@@ -38,6 +41,26 @@ import {
 
 const quiet: Log = { debug() {}, info() {}, warn() {}, error() {} };
 const unwrap = (s: string) => s.replace(/\s+/g, '');
+
+/** What a browser makes of a push sealed for it (RFC 8291 §3.4, from the other side). */
+function open(body: Buffer, browser: ECDH, auth: Buffer): Buffer {
+	const salt = body.subarray(0, 16);
+	const idlen = body[20];
+	const asPublic = body.subarray(21, 21 + idlen);
+	const sealed = body.subarray(21 + idlen);
+	const shared = browser.computeSecret(asPublic);
+	const info = Buffer.concat([Buffer.from('WebPush: info\0'), browser.getPublicKey(), asPublic]);
+	const ikm = Buffer.from(hkdfSync('sha256', shared, auth, info, 32));
+	const cek = Buffer.from(
+		hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: aes128gcm\0'), 16)
+	);
+	const nonce = Buffer.from(
+		hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: nonce\0'), 12)
+	);
+	const decipher = createDecipheriv('aes-128-gcm', cek, nonce);
+	decipher.setAuthTag(sealed.subarray(sealed.length - 16));
+	return Buffer.concat([decipher.update(sealed.subarray(0, sealed.length - 16)), decipher.final()]);
+}
 
 // ── Encryption ──
 
@@ -78,27 +101,8 @@ describe('encrypting a push (RFC 8291)', () => {
 		);
 		expect(one.subarray(0, 16).equals(two.subarray(0, 16))).toBe(false);
 
-		// What the browser does (RFC 8291 §3.4, from the other side).
-		const salt = one.subarray(0, 16);
 		expect(one.readUInt32BE(16)).toBe(4096);
-		const idlen = one[20];
-		const asPublic = one.subarray(21, 21 + idlen);
-		const sealed = one.subarray(21 + idlen);
-		const shared = browser.computeSecret(asPublic);
-		const info = Buffer.concat([Buffer.from('WebPush: info\0'), browser.getPublicKey(), asPublic]);
-		const ikm = Buffer.from(hkdfSync('sha256', shared, auth, info, 32));
-		const cek = Buffer.from(
-			hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: aes128gcm\0'), 16)
-		);
-		const nonce = Buffer.from(
-			hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: nonce\0'), 12)
-		);
-		const decipher = createDecipheriv('aes-128-gcm', cek, nonce);
-		decipher.setAuthTag(sealed.subarray(sealed.length - 16));
-		const opened = Buffer.concat([
-			decipher.update(sealed.subarray(0, sealed.length - 16)),
-			decipher.final()
-		]);
+		const opened = open(one, browser, auth);
 		expect(opened[opened.length - 1]).toBe(2);
 		expect(opened.subarray(0, -1).toString('utf8')).toBe(text);
 	});
@@ -384,6 +388,13 @@ describe('checking a proof that a device is someone’s', () => {
 		});
 		expect(asked).toEqual([`https://plc.example/${a.did}`]);
 		expect(key?.curve.alg).toBe('ES256');
+		// A document that couldn't be asked for says nothing about the key.
+		for (const status of [0, 429, 503]) {
+			const get = async () => ({ status, body: null, headers: new Headers() });
+			await expect(signingKey(a.did, 'https://plc.example', get)).rejects.toThrow(String(status));
+		}
+		const gone = async () => ({ status: 404, body: null, headers: new Headers() });
+		expect(await signingKey(a.did, 'https://plc.example', gone)).toBeNull();
 		// A document for another DID is not taken.
 		expect(
 			await signingKey(a.did, 'https://plc.example', async () => ({
@@ -392,6 +403,10 @@ describe('checking a proof that a device is someone’s', () => {
 				headers: new Headers()
 			}))
 		).toBeNull();
+	});
+
+	it('takes no key longer than either curve has', () => {
+		expect(methodKey({ type: 'Multikey', publicKeyMultibase: `z${'2'.repeat(101)}` })).toBeNull();
 	});
 
 	it('reads base58 as it is written', () => {
@@ -447,8 +462,9 @@ describe('what a push says', () => {
 			['a', '/arcade', now - 60_000],
 			['e', null, now]
 		]);
+		// The consumer writes the site's name out, so this holds it to the site's own.
 		expect(announcementMessage(fresh[0])).toEqual({
-			title: 'simcluster',
+			title: SITE_NAME,
 			body: 'Game night at 8',
 			url: '/arcade',
 			tag: 'announcement:a',
@@ -562,6 +578,11 @@ describe('what a push from the rooms says', () => {
 		expect(relayMessage({ ...row, path: '//evil.example' }, 'a.b')).toBeNull();
 		expect(relayMessage({ ...row, path: 'https://evil.example' }, 'a.b')).toBeNull();
 		expect(relayMessage({ ...row, path: '/\\evil.example' }, 'a.b')).toBeNull();
+		for (const path of ['/a//b', '/chat/\\x'])
+			expect(relayMessage({ ...row, path }, 'a.b'), path).toBeNull();
+		// After the ? or the # they are only part of the link.
+		const path = '/chat?channel=a//b#line-c\\d';
+		expect(relayMessage({ ...row, path }, 'a.b')!.url).toBe(path);
 	});
 
 	it('names the same reasons and rooms as the site', () => {
@@ -606,12 +627,27 @@ describe('a writer’s handle', () => {
 		).toBeNull();
 	});
 
-	it('is never one that would make the consumer ask a private address', () => {
-		for (const h of ['localhost', 'printer.local', '10.0.0.1', 'x.internal', 'a..b', 'host']) {
-			expect(publicHandle(h), h).toBe(false);
+	it('is not asked for over HTTPS when its DNS doesn’t answer', async () => {
+		const silent = Object.assign(new Error('silent'), { code: 'ETIMEOUT' });
+		const asked = (['resolveTxt', 'resolve4', 'resolve6'] as const).map((kind) =>
+			vi.spyOn(Resolver.prototype, kind).mockRejectedValue(silent)
+		);
+		const fetched = vi.fn(async () => new Response(did));
+		vi.stubGlobal('fetch', fetched);
+		try {
+			expect(await handleNames('ada.example.com', did)).toBe(false);
+			expect(asked.map((spy) => spy.mock.calls.length)).toEqual([1, 1, 1]);
+			expect(fetched).not.toHaveBeenCalled();
+		} finally {
+			vi.restoreAllMocks();
+			vi.unstubAllGlobals();
 		}
-		expect(publicHandle('ada.bsky.social')).toBe(true);
+	});
+
+	it('is only ever the name of a public host', () => {
 		expect(claimedHandle({ alsoKnownAs: ['at://192.168.1.1'] })).toBeNull();
+		expect(claimedHandle({ alsoKnownAs: ['at://printer.local'] })).toBeNull();
+		expect(claimedHandle(doc)).toBe('ada.example.com');
 	});
 });
 
@@ -649,7 +685,14 @@ function fakeStore(options: { missing?: boolean } = {}) {
 	const selects: string[] = [];
 	const claimed = new Set<string>();
 	const store = {
-		subs: [] as { endpoint: string; p256dh: string; auth: string; did?: string; proof?: string }[],
+		subs: [] as {
+			endpoint: string;
+			p256dh: string;
+			auth: string;
+			did?: string;
+			proof?: string;
+			updated_at?: string;
+		}[],
 		events: [] as EventRow[],
 		relays: [] as { id: number; proof: string; items: unknown; at: string }[],
 		accounts: [] as { did: string; handle: string | null }[],
@@ -699,6 +742,11 @@ function fakeStore(options: { missing?: boolean } = {}) {
 }
 
 describe('the push clock', () => {
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	});
+
 	const now = Date.UTC(2026, 11, 21, 12);
 	const browser = createECDH('prime256v1');
 	browser.generateKeys();
@@ -715,7 +763,7 @@ describe('the push clock', () => {
 				status: 200,
 				body: {
 					id: did,
-					service: [{ id: '#atproto_pds', serviceEndpoint: 'https://pds.example' }]
+					service: [{ id: '#atproto_pds', serviceEndpoint: 'https://pds.example.com' }]
 				},
 				headers: new Headers()
 			};
@@ -910,6 +958,248 @@ describe('the push clock', () => {
 		const claims = store.calls.filter((c) => c.fn === 'push_relay_claim');
 		expect(claims).toHaveLength(2);
 		expect(claims.every((c) => c.args.p_sender === writer.did)).toBe(true);
+	});
+
+	it('checks a round of relays’ proofs at the same time, each once', async () => {
+		const writer = account('P-256');
+		const store = fakeStore();
+		const s = now / 1000;
+		const token = (exp: number) =>
+			writer.token({
+				iss: writer.did,
+				aud: names.PUSH_AUDIENCE,
+				lxm: names.RELAY_METHOD,
+				iat: s,
+				exp
+			});
+		const [one, two] = [token(s + 600), token(s + 601)];
+		const at = new Date(now - 2000).toISOString();
+		store.relays = [one, two, one].map((proof, id) => ({ id, proof, items: [], at }));
+		let asked = 0;
+		let both = () => {};
+		const waiting = new Promise<void>((done) => (both = done));
+		const clock = new PushClock(store, quiet, {
+			vapid: makeVapidKeys(),
+			subject: 'https://example.com',
+			announcers: [],
+			plc: 'https://plc.example',
+			appview: 'https://appview.example',
+			get,
+			fetch: pushFetch,
+			proof: {
+				// The first is answered only once the second has been asked for.
+				keyOf: async () => {
+					if (++asked === 2) both();
+					await waiting;
+					return methodKey(writer.method);
+				}
+			}
+		});
+		await clock.relays(now);
+		expect(asked).toBe(2);
+		expect(store.calls.filter((c) => c.fn === 'push_relay_claim')).toHaveLength(3);
+	});
+
+	/**
+	 * A clock and a store where Ada and a stranger write about Bo, with their
+	 * documents and handles found as `found` says, and the titles of what is sent.
+	 */
+	function between(found: {
+		status?: () => number;
+		txt?: (name: string) => Promise<string[][]>;
+		/** For a host that never answers. */
+		silent?: (host: string) => boolean;
+	}) {
+		const ada = account('P-256');
+		const stranger = 'did:web:stranger.example.com';
+		const store = fakeStore();
+		const auth = 'BTBZMqHH6r4Tts7J_aSIgg';
+		const endpoint = 'https://web.push.apple.com/bo';
+		store.subs = [{ endpoint, p256dh, auth, did: 'did:plc:bo' }];
+		store.accounts = [{ did: ada.did, handle: 'ada.example.com' }];
+		const token = (iss: string, lxm: string) => {
+			const s = now / 1000;
+			return ada.token({ iss, aud: names.PUSH_AUDIENCE, lxm, iat: s, exp: s + 3600 });
+		};
+		const relay = (iss: string, rkey: string) => ({
+			id: 1,
+			proof: token(iss, names.RELAY_METHOD),
+			items: [
+				{ ref: `${iss}/${rkey}`, to: 'did:plc:bo', why: 'mention', room: 'chat', path: '/chat' }
+			],
+			at: new Date(now).toISOString()
+		});
+		const titles: string[] = [];
+		let asked = 0;
+		const clock = new PushClock(store, quiet, {
+			vapid: makeVapidKeys(),
+			subject: 'https://example.com',
+			announcers: [],
+			plc: 'https://plc.example',
+			appview: 'https://appview.example',
+			get: async (url) => {
+				asked++;
+				const status = found.status?.() ?? 200;
+				const { hostname } = new URL(url);
+				if (found.silent?.(hostname)) return new Promise(() => {});
+				const id = hostname === 'plc.example' ? ada.did : `did:web:${hostname}`;
+				const alsoKnownAs = ['at://slow.example.com'];
+				const body = { id, alsoKnownAs, verificationMethod: [ada.method] };
+				return { status, body: status === 200 ? body : null, headers: new Headers() };
+			},
+			fetch: (async (_url: string, init: RequestInit) => {
+				const opened = open(init.body as Buffer, browser, fromB64url(auth));
+				titles.push(JSON.parse(opened.subarray(0, -1).toString()).title);
+				return new Response(null, { status: 201 });
+			}) as unknown as typeof fetch,
+			handles: { txt: found.txt, text: async () => null }
+		});
+		return { ada, stranger, store, token, relay, titles, clock, asked: () => asked };
+	}
+
+	it('sends a relay without a handle that takes too long, and with it from then on', async () => {
+		vi.useFakeTimers();
+		let answer = (_: string[][]) => {};
+		const txt = () => new Promise<string[][]>((done) => (answer = done));
+		const { ada, stranger, store, relay, titles, clock } = between({ txt });
+		store.relays = [relay(stranger, '3lbcdefghij2a'), relay(ada.did, '3lbcdefghij2b')];
+		const round = clock.relays(now);
+		await vi.advanceTimersByTimeAsync(ROUND_WAIT_MS);
+		expect(await round).toBe(2);
+		expect(titles).toEqual([
+			'Someone in the group mentioned you in the chat',
+			'@ada.example.com mentioned you in the chat'
+		]);
+		answer([[`did=${stranger}`]]);
+		await vi.advanceTimersByTimeAsync(0);
+		store.relays = [relay(stranger, '3lbcdefghij2c')];
+		expect(await clock.relays(now + 6000)).toBe(1);
+		expect(titles[2]).toBe('@slow.example.com mentioned you in the chat');
+	});
+
+	it('waits as long for several slow handles as for one', async () => {
+		vi.useFakeTimers();
+		const { store, relay, titles, clock } = between({ txt: () => new Promise(() => {}) });
+		const strangers = Array.from({ length: 40 }, (_, i) => `did:web:s${i}.example.com`);
+		store.relays = strangers.map((did) => relay(did, '3lbcdefghij2a'));
+		const round = clock.relays(now);
+		await vi.advanceTimersByTimeAsync(ROUND_WAIT_MS);
+		expect(await round).toBe(40);
+		expect(new Set(titles)).toEqual(new Set(['Someone in the group mentioned you in the chat']));
+	});
+
+	it('waits only so long for keys, and sends what it could check', async () => {
+		vi.useFakeTimers();
+		const { ada, store, relay, titles, clock } = between({ silent: (h) => h.startsWith('s') });
+		const strangers = Array.from({ length: 40 }, (_, i) => `did:web:s${i}.example.com`);
+		store.relays = [...strangers, ada.did].map((did) => relay(did, '3lbcdefghij2a'));
+		const round = clock.relays(now);
+		await vi.advanceTimersByTimeAsync(ROUND_WAIT_MS);
+		expect(await round).toBe(1);
+		expect(titles).toEqual(['@ada.example.com mentioned you in the chat']);
+	});
+
+	it.each(['select', 'push_results'])('sends the rest when %s fails for one', async (what) => {
+		const { ada, stranger, store, relay, titles, clock } = between({});
+		store.relays = [relay(stranger, '3lbcdefghij2b'), relay(ada.did, '3lbcdefghij2a')];
+		let left = 1;
+		const { rpc, selectAll } = store;
+		const fail = (now: boolean) => {
+			if (now && left-- > 0) throw new StoreError('no', 503);
+		};
+		store.selectAll = async (path) => (fail(what === 'select'), selectAll(path));
+		store.rpc = async (fn, args) => (fail(fn === what), rpc(fn, args));
+		await clock.relays(now);
+		expect(titles).toContain('@ada.example.com mentioned you in the chat');
+	});
+
+	it('sends what it has claimed when the database fails on a later one', async () => {
+		const { ada, stranger, store, relay, titles, clock } = between({});
+		store.relays = [relay(ada.did, '3lbcdefghij2a'), relay(stranger, '3lbcdefghij2b')];
+		const rpc = store.rpc;
+		store.rpc = async (fn, args) => {
+			if (fn === 'push_relay_claim' && args?.p_sender === stranger) throw new StoreError('no', 503);
+			return rpc(fn, args);
+		};
+		expect(await clock.relays(now)).toBe(1);
+		expect(titles).toEqual(['@ada.example.com mentioned you in the chat']);
+	});
+
+	it('holds a relay whose key can’t be asked for, and sends it once it can', async () => {
+		let status = 429;
+		const { ada, store, relay, titles, clock, asked } = between({ status: () => status });
+		store.relays = [relay(ada.did, '3lbcdefghij2a')];
+		expect(await clock.relays(now)).toBe(0);
+		status = 200;
+		expect(await clock.relays(now + 3000)).toBe(0);
+		expect(asked()).toBe(1);
+		expect(await clock.relays(now + ASK_AGAIN_MS)).toBe(1);
+		expect(titles).toEqual(['@ada.example.com mentioned you in the chat']);
+		expect(await clock.relays(now + 2 * ASK_AGAIN_MS)).toBe(0);
+		expect(titles).toHaveLength(1);
+	});
+
+	it('lets a held relay go when it is too old, and one with no key at once', async () => {
+		let status = 503;
+		const { ada, store, relay, titles, clock } = between({ status: () => status });
+		store.relays = [relay(ada.did, '3lbcdefghij2a')];
+		expect(await clock.relays(now)).toBe(0);
+		status = 200;
+		expect(await clock.relays(now + RELAY_STALE_MS + 1)).toBe(0);
+		status = 404;
+		store.relays = [relay('did:web:other.example.com', '3lbcdefghij2a')];
+		expect(await clock.relays(now)).toBe(0);
+		status = 200;
+		expect(await clock.relays(now + ASK_AGAIN_MS)).toBe(0);
+		expect(titles).toEqual([]);
+	});
+
+	it('leaves a device’s proof waiting while its key can’t be asked for, and then refuses it', async () => {
+		let status = 429;
+		const { ada, store, token, clock } = between({ status: () => status });
+		const checked = () =>
+			store.calls.filter((c) => c.fn === 'push_checked').map((c) => c.args.p_results);
+		const proof = token(ada.did, names.REGISTER_METHOD);
+		const device = { ...store.subs[0], proof, updated_at: new Date(now).toISOString() };
+		store.subs = [device];
+		expect(await clock.proofs(now)).toBe(0);
+		expect(checked()).toEqual([]);
+		status = 200;
+		expect(await clock.proofs(now + ASK_AGAIN_MS)).toBe(1);
+		expect(checked()).toEqual([[{ endpoint: device.endpoint, proof, did: ada.did }]]);
+
+		status = 429;
+		device.proof = token('did:web:other.example.com', names.REGISTER_METHOD);
+		expect(await clock.proofs(now + PROOF_WAIT_MS)).toBe(1);
+		expect(checked()[1]).toEqual([
+			{
+				endpoint: device.endpoint,
+				proof: device.proof,
+				refused: expect.stringMatching(/couldn’t be looked up/)
+			}
+		]);
+	});
+
+	it('follows no redirect when it reads announcements', async () => {
+		const asked: [string, unknown][] = [];
+		vi.stubGlobal('fetch', async (address: string, init: RequestInit) => {
+			const url = new URL(address);
+			asked.push([url.hostname, init.redirect]);
+			const { status, body } = await get(address);
+			return new Response(JSON.stringify(body), { status });
+		});
+		const clock = new PushClock(fakeStore(), quiet, {
+			vapid: makeVapidKeys(),
+			subject: 'https://example.com',
+			announcers: [did],
+			plc: 'https://plc.example',
+			appview: 'https://appview.example'
+		});
+		await clock.announcements(now);
+		expect(asked).toEqual([
+			['plc.example', 'manual'],
+			['pds.example.com', 'manual']
+		]);
 	});
 
 	it('waits an hour when the schema has no push tables, and does nothing without keys', async () => {

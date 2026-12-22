@@ -1,8 +1,7 @@
 /**
- * Which phone or tablet the site is open on, as far as putting it on the
- * home screen goes: the steps are not the same on an iPhone or iPad as on
- * an Android phone, nor in one browser as in another. What the browser
- * says it is, is all a page has to go on, so this reads that.
+ * Which phone or tablet the site is open on, and in which browser, since the
+ * steps for putting it on the home screen differ. What the browser says it is,
+ * is all a page has to go on, so this reads that.
  */
 
 import { isApple } from '#lib/push/device.ts';
@@ -19,8 +18,7 @@ export type Seen = {
 	/**
 	 * Whether the page is open in a browser inside another app (Instagram,
 	 * say), which has no way to put it on the home screen. Only the apps
-	 * that say so can be told: one that opens links in a plain Safari or
-	 * Chrome sheet looks like the browser itself.
+	 * that say so can be told.
 	 */
 	inApp: boolean;
 };
@@ -34,7 +32,7 @@ const WEB_VIEW = /; wv\)/;
 
 function browserOf(agent: string): Browser {
 	if (/SamsungBrowser/.test(agent)) return 'samsung';
-	// Edge, Firefox, Opera and the rest name themselves alongside Chrome or Safari: they are none of the three.
+	// Edge, Firefox, Opera and the rest name themselves alongside Chrome or Safari.
 	if (/EdgiOS|EdgA\/|FxiOS|Firefox\/|OPR\/|OPT\/|OPiOS|YaBrowser|DuckDuckGo|Ddg\//.test(agent))
 		return 'other';
 	if (/CriOS|Chrome\//.test(agent)) return 'chrome';
@@ -43,12 +41,11 @@ function browserOf(agent: string): Browser {
 }
 
 /**
- * What the browser says it is (navigator.userAgent), and how many fingers
- * its screen takes at once (navigator.maxTouchPoints), which is how an
- * iPad is told from a Mac: it asks for the sites a Mac is given, and says
- * it is one. Whether it is an iPhone or iPad is the push notifications'
- * own test (src/lib/push/device.ts), since only from the Home Screen can
- * one of those be sent them.
+ * What the browser says it is (navigator.userAgent), and how many fingers its
+ * screen takes at once (navigator.maxTouchPoints), which is how an iPad is told
+ * from a Mac: it says it is one. The test for an iPhone or iPad is the push
+ * notifications' own (src/lib/push/device.ts), since only from the Home Screen
+ * can one of those be sent them.
  */
 export function seeing(agent: string, touchPoints: number): Seen {
 	const browser = browserOf(agent);

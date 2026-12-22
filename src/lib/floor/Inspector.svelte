@@ -11,7 +11,14 @@
 	import { news } from '#lib/news/news.svelte.ts';
 	import { newWords } from '#lib/news/news.ts';
 	import { subColor, subroomsOf, type Room } from '#lib/rooms.ts';
-	import { BLUESKY_HANDLE, BLUESKY_URL, SITE_LINE, SITE_NAME, SITE_STATE } from '#lib/site.ts';
+	import {
+		BLUESKY_HANDLE,
+		BLUESKY_URL,
+		GROUP_NAME,
+		SITE_LINE,
+		SITE_STANDING,
+		SITE_STATE
+	} from '#lib/site.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import Lock from '#lib/ui/Lock.svelte';
 	import PersonName from '#lib/ui/PersonName.svelte';
@@ -27,19 +34,11 @@
 	 * which says less.
 	 *
 	 * With nothing picked it speaks only to someone who is not in the group:
-	 * which rooms are open to them, and how to join. That is the note in the
-	 * corner of a wide window, and a phone's sheet. A member needs no such
-	 * word, and is shown who is around instead (Around.svelte, and the
-	 * overview the site's mark opens).
-	 *
-	 * Someone who is not signed in is also told, in a line at its foot, that
-	 * the site is a work in progress, and where to follow it: the group's
-	 * account on Bluesky, and the code. It is one line, because the floor is
-	 * fitted in what the note leaves clear.
-	 *
-	 * It does not list the rooms: the floor is that list, and the site's
-	 * tools have it in words. Signing in is the site's own button, not a box
-	 * here.
+	 * what the site is (SITE_STANDING in src/lib/site.ts), who gets in, and
+	 * where to follow the site. That is the note in the corner of a wide
+	 * window, and a phone's sheet. A member is shown who is around instead
+	 * (Around.svelte). The note's foot is one line, because the floor is fitted
+	 * in what the note leaves clear.
 	 */
 	let {
 		room,
@@ -58,7 +57,7 @@
 	} = $props();
 
 	const now = $derived(access());
-	const groupName = $derived(group.face?.displayName ?? SITE_NAME);
+	const groupName = $derived(group.face?.displayName ?? GROUP_NAME);
 	const people = $derived(presence.people);
 	const inside = $derived(room ? people.filter((p) => p.place === room.id) : []);
 	const shut = $derived(room ? locked(room) : false);
@@ -209,9 +208,11 @@
 	<!-- A phone's sheet says what the place is. The mark over it has its name, and the dock under it the button that signs in. -->
 	{#if display.phone}<p>{SITE_LINE}</p>{/if}
 	<p class={['small', display.phone && 'muted']}>
-		{whoGetsIn(groupName)}
+		{#if !display.phone}A hangout for the simcluster.{/if}
+		{SITE_STANDING}
 		<a href={resolve('/about')}>What is the simcluster?</a>
 	</p>
+	<p class={['small', display.phone && 'muted']}>{whoGetsIn(groupName)}</p>
 	<p class="follow mono">
 		<span class="state"><Wip size={12} />{SITE_STATE}</span>
 		<span class="links">
@@ -312,7 +313,6 @@
 		color: color-mix(in srgb, var(--room) var(--name-mix), var(--text-primary));
 	}
 
-	/* Something new since the member last looked: under the line of who is here, marked in the room's ink. */
 	.fresh {
 		display: flex;
 		align-items: center;
@@ -402,7 +402,6 @@
 		color: var(--text-secondary);
 	}
 
-	/* The line at the foot of the note to a visitor: the state the site is in, as the mark's tile has it, and where to follow it. */
 	.follow,
 	.links {
 		display: flex;

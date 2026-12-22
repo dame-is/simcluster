@@ -139,9 +139,16 @@ export type ThreadNode =
 	| { $type: 'app.bsky.feed.defs#notFoundPost'; uri: string; notFound: true }
 	| { $type: 'app.bsky.feed.defs#blockedPost'; uri: string; blocked: true };
 
-/** The parts of an at:// URI: whose repo, which collection, which record. */
+const AT_URI =
+	/^at:\/\/(did:[a-z]{1,32}:[\w.:%-]{0,2000}[\w.-])\/([a-zA-Z0-9.-]+)\/(?!\.{1,2}$)([\w.:~-]{1,512})$/;
+
+/**
+ * The parts of an at:// URI: whose repo, which collection, which record.
+ * Null unless it is one the AppView takes: an account by its DID, and a key
+ * the protocol allows.
+ */
 export function parseAtUri(uri: string): { did: string; collection: string; rkey: string } | null {
-	const match = /^at:\/\/([^/]+)\/([^/]+)\/([^/?#]+)$/.exec(uri);
+	const match = AT_URI.exec(uri);
 	return match ? { did: match[1], collection: match[2], rkey: match[3] } : null;
 }
 

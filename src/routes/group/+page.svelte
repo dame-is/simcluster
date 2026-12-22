@@ -12,20 +12,29 @@
 	import { loadDirectory } from '#lib/directory/load.ts';
 	import type { Member } from '#lib/directory/members.ts';
 	import { ROOMS } from '#lib/rooms.ts';
-	import { GROUP_URL, INVITED_TIERS, REPO_URL, SITE_NAME, SITE_LINE } from '#lib/site.ts';
+	import {
+		GROUP_NAME,
+		GROUP_STANDING,
+		GROUP_URL,
+		INVITED_TIERS,
+		REPO_URL,
+		SITE_NAME,
+		SITE_LINE
+	} from '#lib/site.ts';
 	import SignIn from '#lib/ui/SignIn.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
+	import YourCard from '#lib/ui/YourCard.svelte';
 
 	/**
 	 * The group behind the site, as Atmosphere Groups has it: its profile and
 	 * rules, the signed-in person's place in it (joining, confirming,
-	 * leaving), and its members, for a member.
+	 * leaving), and its members, for a member. A member's place is shown as
+	 * the account menu shows it: their picture and name, a seal for being in,
+	 * and a chip for each role (src/lib/ui/YourCard.svelte).
 	 *
-	 * The group is invite-only in the protocol's terms, but nobody applies
-	 * and members can't invite (only the admin role can): the invitations go
-	 * to the accounts with a label in INVITED_TIERS. So for someone who isn't
-	 * invited, the page says how the label is come by rather than who to ask,
-	 * and for someone who carries one, that their invitation is on its way.
+	 * Members can't invite (only the admin role can), and the invitations go to
+	 * the accounts with a label in INVITED_TIERS. So for someone who isn't
+	 * invited, the page says how the label is come by rather than who to ask.
 	 * The sign-in screen (src/lib/ui/Arrival.svelte) says the same.
 	 */
 
@@ -48,7 +57,7 @@
 	/** Their account in the saved list the Directory reads: null when it is not there, undefined until read. */
 	let listed = $state<Member | null | undefined>(undefined);
 	let listedFor: string | null = null;
-	/** Signed in and not a member, with no invitation or request to show: what the card says then depends on the policy, and in an invite-only group on the label. */
+	/** Signed in and not a member, with no invitation or request to show. */
 	const outsider = $derived(
 		!!standing && !standing.member && !standing.request && !group.invites.length
 	);
@@ -104,12 +113,13 @@
 <div class="page">
 	<section class="intro">
 		<p class="kicker mono">An Atmosphere Group</p>
-		<h1 class="display">{face?.displayName ?? SITE_NAME}</h1>
+		<h1 class="display">{face?.displayName ?? GROUP_NAME}</h1>
 		<p class="mono muted handle">@{face?.handle ?? GROUP.handle}</p>
 		<p class="lede">{face?.description ?? SITE_LINE}</p>
+		<p class="small">{GROUP_STANDING}</p>
 		<p class="small muted">
 			{#if policy === 'invite'}
-				Invitations go to the accounts labelled {tiers} on Bluesky.
+				Invitations go to the accounts labelled {tiers} on Bluesky, and now and then to a guest.
 				<a href="{resolve('/about')}#joining">How the label works</a>.
 			{:else if policy}
 				{POLICY[policy]}
@@ -146,14 +156,13 @@
 						Try again
 					</button>
 				{:else if standing.member}
-					<p>
-						You are a member, signed in as <strong>
-							{account.name}
-						</strong>{#if standing.roles.length}, with the {standing.roles.length === 1
-								? 'role'
-								: 'roles'}
-							<span class="mono">{standing.roles.join(', ')}</span>{/if}.
-					</p>
+					<YourCard part="face" />
+					{#if group.isGuest}
+						<p>
+							Someone who runs the group asked you in, and every members’ room is open to you, the
+							same as for anyone else here.
+						</p>
+					{/if}
 					{#if !standing.confirmed}
 						<p>
 							The group has added you. Confirm it to say you are in, which puts you on the member
@@ -275,9 +284,10 @@
 					</div>
 				{:else}
 					<p>
-						No form to fill in: invites follow the labels, which come from who follows whom on
-						Bluesky. So just hang out, follow people in the simcluster and chat with them. The
-						labels are meant to be worked out again each month.
+						No form to fill in, and no number of followers to reach: invites follow the labels,
+						which come from how deep an account sits in the web of mutual follows on Bluesky. So
+						just hang out, follow people in the simcluster and chat with them. The labels are meant
+						to be worked out again each month.
 					</p>
 					<div class="row">
 						<a class="btn" data-size="small" href="{resolve('/about')}#joining">
@@ -297,7 +307,7 @@
 	<section class="card" aria-labelledby="rooms-title">
 		<h2 id="rooms-title">The rooms</h2>
 		{#if checking}
-			<!-- Which of the lines below is theirs is not known yet. The card above says what is waited for. -->
+			<!-- Which of the lines below is theirs is not known yet. -->
 			<p aria-hidden="true">
 				<i class="bone"></i>
 				<i class="bone" style:--bone-w="74%"></i>
@@ -338,7 +348,6 @@
 				</button>
 			</div>
 		{:else}
-			<!-- A member whose rooms are being read: the line that says they are in is on its way. -->
 			<p role="status">
 				<span class="sr-only">Opening the rooms…</span>
 				<i class="bone" aria-hidden="true"></i>
@@ -463,10 +472,14 @@
 		font-size: 1.15rem;
 	}
 
-	/* What a card holds, where it is waited for: spaced as the card spaces things. */
 	.stack {
 		display: grid;
 		gap: 12px;
+	}
+
+	/* A member's picture, name and chips (YourCard) stand on the card's own edge, not in from it. */
+	.you {
+		--you-inset: 0px;
 	}
 
 	.row {
@@ -536,7 +549,8 @@
 	}
 
 	code {
-		font-family: var(--font-mono, monospace);
+		font-family: var(--font-mono);
+		word-spacing: normal;
 		font-size: 0.92em;
 	}
 

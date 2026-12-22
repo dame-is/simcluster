@@ -1,33 +1,30 @@
 /**
  * A Bluesky post's text: where its mentions, links and tags are, how long it
- * is, and the facets that mark them in the record.
+ * is, and the facets that mark them in the record. Pure: no requests, no DOM.
  *
- * Detection follows Bluesky's own, `detectFacets` in @atproto/api (0.34), so a
- * post written here is marked up the way the Bluesky app would mark it up:
- * the same patterns, the same list of top-level domains for a link written
- * without https://, and the same trimming before it is sent. Two things
- * differ on purpose: domains are matched whatever their case (Bluesky's
- * check misses "@Alice.Bsky.Social"), and spans that would overlap are
- * dropped after the first, since a post's facets should not overlap.
+ * Detection follows Bluesky's own, `detectFacets` in @atproto/api (0.34), so
+ * a post written here is marked up the way the Bluesky app would mark it up.
+ * Two things differ on purpose: domains are matched whatever their case
+ * (Bluesky's check misses "@Alice.Bsky.Social"), and spans that would overlap
+ * are dropped after the first, since a post's facets should not overlap.
  *
  * Counting comes from Anisota's composer: grapheme clusters (what a reader
- * sees as one character), and links shortened the way Bluesky shortens
- * them before counting and before writing, so a long address costs what it
- * will cost in the post.
+ * sees as one character), and links shortened the way Bluesky shortens them
+ * before counting and before writing, so a long address costs what it will
+ * cost in the post.
  *
  * Offsets in spans are UTF-16 indexes into the text, as JavaScript strings
  * count. Facets in the record count UTF-8 bytes instead.
- *
- * Pure: no requests, no DOM.
  */
 
 import TLDS from 'tlds';
+import { bytes, graphemes } from '#lib/data/text.ts';
 
 /** What app.bsky.feed.post allows: 300 graphemes, and 3000 bytes. */
 export const MAX_GRAPHEMES = 300;
 export const MAX_BYTES = 3000;
 /** The longest tag a facet may carry, in graphemes. */
-export const MAX_TAG = 64;
+const MAX_TAG = 64;
 
 export type Span =
 	| { kind: 'mention'; start: number; end: number; handle: string }
@@ -64,25 +61,6 @@ export function isValidDomain(domain: string): boolean {
 	const dot = domain.lastIndexOf('.');
 	return dot > 0 && TLD_SET.has(domain.slice(dot + 1).toLowerCase());
 }
-
-const segmenter =
-	typeof Intl !== 'undefined' && 'Segmenter' in Intl
-		? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
-		: null;
-
-/** Length in grapheme clusters: a flag or an emoji with a skin tone is one. */
-export function graphemes(text: string): number {
-	if (!text) return 0;
-	if (!segmenter) return [...text].length;
-	let n = 0;
-	for (const _ of segmenter.segment(text)) n++;
-	return n;
-}
-
-const encoder = new TextEncoder();
-
-/** Length in UTF-8 bytes. */
-export const bytes = (text: string) => encoder.encode(text).length;
 
 /**
  * Every mention, link and tag in `text`, in order, as Bluesky would find them.
@@ -217,7 +195,6 @@ export type Prepared = {
 	spans: Span[];
 	graphemes: number;
 	bytes: number;
-	/** Over 300 graphemes, or over 3000 bytes. */
 	over: boolean;
 };
 

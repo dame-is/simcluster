@@ -162,6 +162,40 @@ describe('settings', () => {
 		expect(fake.state.writes).toEqual([]);
 	});
 
+	it('reads the account once the code for it loads, and saves what was changed meanwhile', async () => {
+		const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		let failures = 1;
+		vi.doMock('#lib/atproto/settings-space.ts', () => {
+			if (failures-- > 0) throw new TypeError('Failed to fetch');
+			return { SettingsSpace: fake.SettingsSpace };
+		});
+		fake.state.record = { presence: 'shown', theme: 'dark' };
+		const { settings, theme } = await load();
+		void settings.connect(session());
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(settings.sync).toBe('error');
+		expect(settings.known).toBe(false);
+		settings.set({ presence: 'hidden' });
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(settings.sync).toBe('synced');
+		expect(settings.known).toBe(true);
+		expect(settings.hidden).toBe(true);
+		expect(theme.choice).toBe('dark');
+		expect(fake.state.writes).toEqual([{ presence: 'hidden' }]);
+		warned.mockRestore();
+	});
+
+	it('saves a change made before the account has been read', async () => {
+		fake.state.record = { theme: 'light' };
+		const { settings, theme } = await load();
+		const connecting = settings.connect(session());
+		settings.set({ theme: 'dark' });
+		await connecting;
+		expect(theme.choice).toBe('dark');
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(fake.state.writes).toEqual([{ theme: 'dark' }]);
+	});
+
 	it('remembers whether an account hides, so a reload knows at once', async () => {
 		fake.state.record = { presence: 'hidden' };
 		const first = await load();
@@ -437,6 +471,43 @@ describe('settings', () => {
 			await vi.advanceTimersByTimeAsync(1000);
 			expect(looked.rooms).toEqual({});
 			expect(fake.state.writes).toEqual([]);
+		});
+	});
+
+	describe('announcements dismissed', () => {
+		const uri = (rkey: string) => `at://did:plc:announcer/net.simcluster.announcement/${rkey}`;
+		const list = async () => (await import('#lib/notifications/dismissed.svelte.ts')).dismissed;
+
+		it('goes to the account, and is taken up from it on another device', async () => {
+			const { settings } = await load();
+			const dismissed = await list();
+			await settings.connect(session());
+			dismissed.add(uri('3a'));
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(fake.state.writes).toEqual([{ announcementsDismissed: [uri('3a')] }]);
+			fake.state.record = { announcementsDismissed: [uri('3b'), uri('3a')] };
+			await settings.refresh();
+			expect(dismissed.uris).toEqual([uri('3b'), uri('3a')]);
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(fake.state.writes).toHaveLength(1);
+		});
+
+		it('catches the account up with what was dismissed while it could not be reached', async () => {
+			const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+			fake.state.refuse = { error: 'ScopeMissingError', status: 403 };
+			const first = await load();
+			await first.settings.connect(session());
+			(await list()).add(uri('3b'));
+			vi.resetModules();
+			fake.state.refuse = null;
+			fake.state.record = { announcementsDismissed: [uri('3a')] };
+			const again = await load();
+			await again.settings.connect(session());
+			expect((await list()).uris).toEqual([uri('3b'), uri('3a')]);
+			await vi.advanceTimersByTimeAsync(1000);
+			// What this browser had is sent, and put together with the record as it is written (./prefs.ts).
+			expect(fake.state.writes).toEqual([{ announcementsDismissed: [uri('3b')] }]);
+			warned.mockRestore();
 		});
 	});
 

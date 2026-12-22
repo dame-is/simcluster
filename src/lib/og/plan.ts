@@ -1,8 +1,6 @@
 /**
  * Home's floor, drawn for a share card: every room where src/lib/rooms.ts
- * puts it, in its tint, round the site's mark. It is the floor as someone
- * who has not signed in sees it, which is who a share card is shown to: the
- * rooms for members are hatched (src/lib/floor/RoomTile.svelte).
+ * puts it, round the site's mark, as someone who has not signed in sees it.
  */
 
 import { FLOOR, OPEN_ROOMS, ROOMS, subroomsOf, type Cells } from '#lib/rooms.ts';

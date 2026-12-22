@@ -6,19 +6,12 @@
  * The Map room's explorer (src/lib/map/): its frame, the header and toolbar
  * over the map, the map itself, and the panel beside it. One stylesheet for
  * all of its components, every class under `nx-`, so the panel's parts can
- * be shared between them without each restating the rules.
+ * share the rules. Buttons, fields, tags and boxes are the site's own
+ * (src/app.css).
  *
- * Buttons, fields, tags and boxes are the site's own (.btn, .field, .pill,
- * .card, .mono, .display in src/app.css); what is here places them and
- * draws what only the map has. Every colour, face, edge and corner is a
- * token, so the map follows whichever look the site is in, and a change of
- * look repaints it without a reload. The only literal corners are true
- * circles: a dot, a face, a community's round badge.
- *
- * The map is one SVG group scaled by the zoom, so anything that should
- * keep its size on screen (a line's width, a name's type) is set in
- * --nx-px, which MapCanvas keeps at one screen pixel in the drawing's own
- * units.
+ * The map is one SVG group scaled by the zoom, so anything that should keep
+ * its size on screen (a line's width, a name's type) is set in --nx-px, which
+ * MapCanvas keeps at one screen pixel in the drawing's own units.
  */
 
 /* ─── The frame ─── */
@@ -72,8 +65,8 @@
 
 /* ─── The header: what this is, the key, and the window's controls ─── */
 
-/* Three columns that never wrap under each other: what this is, the key,
-   the window's controls. A key too long for its column scrolls sideways. */
+/* Three columns that never wrap under each other. A key too long for its
+   column scrolls sideways. */
 .nx-head {
 	display: grid;
 	grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
@@ -128,8 +121,7 @@
 	min-width: 0;
 }
 
-/* The way to Crossings, after the key. */
-.nx-link {
+.nx-crossings {
 	flex: none;
 	font-size: 0.86rem;
 	font-weight: 600;
@@ -137,7 +129,7 @@
 	text-underline-offset: 3px;
 }
 
-.nx-link:hover {
+.nx-crossings:hover {
 	color: var(--text-primary);
 }
 
@@ -163,6 +155,7 @@
    bars while paused. */
 .nx-live-button i,
 .nx-live-line i {
+	position: relative;
 	flex: none;
 	width: 8px;
 	height: 8px;
@@ -170,7 +163,13 @@
 	border-radius: 50%;
 }
 
-.nx-live-button[data-state='live'] i {
+.nx-live-button[data-state='live'] i::after {
+	position: absolute;
+	inset: 0;
+	content: '';
+	background: inherit;
+	border-radius: 50%;
+	opacity: 0;
 	animation: nx-live-beat 2.4s var(--ease-soft) infinite;
 }
 
@@ -196,7 +195,6 @@
 	border-radius: 1px;
 }
 
-/* A stale count is greyed, as in the panel. */
 .nx-live-button[data-state='stale'] .nx-head-n {
 	color: var(--text-tertiary);
 }
@@ -213,14 +211,16 @@
 	color: var(--danger);
 }
 
+/* A ring moved and faded, not a shadow that grows, which would be painted again on every frame. */
 @keyframes nx-live-beat {
 	0%,
 	100% {
-		box-shadow: 0 0 0 0 color-mix(in srgb, var(--status-live) 50%, transparent);
+		opacity: 0.5;
 	}
 
 	50% {
-		box-shadow: 0 0 0 5px transparent;
+		opacity: 0;
+		transform: scale(2.2);
 	}
 }
 
@@ -407,7 +407,6 @@
 	align-items: center;
 	gap: 10px;
 	min-width: 0;
-	/* Room for a focus ring, which a box that scrolls would otherwise cut. */
 	margin: -3px;
 	padding: 3px;
 	overflow-x: auto;
@@ -637,7 +636,6 @@
 	display: none;
 }
 
-/* The button that puts it away is lit while the panel is out. */
 .btn.nx-side-toggle[aria-expanded='true'] {
 	color: var(--accent-soft-fg);
 	background: var(--accent-soft);
@@ -778,16 +776,12 @@
 
 /* ─── The blocks layer ───
    (And the day layer, which draws its arrows the same way.)
-   Counted by community, never by account: no account's lines or names, and
-   an arrow from one community's middle to another's where the one blocks
-   the other out of proportion, thicker the more it does. It takes the
-   colour of the community making the blocks (--nx-flow-color), at full
-   strength so a community's shade stays its own, or a neutral ink when the
-   dots are coloured by something else, and has an edge of the background
-   so it stands clear of the dots it starts on. With a community picked its
-   arrows run solid where it blocks and dashed where it is blocked, as the
-   panel's marks do (.nx-way). Colour on this layer always means a
-   community: the grid of who blocks whom is shaded in a neutral ink. */
+   An arrow takes the colour of the community making the blocks
+   (--nx-flow-color), or a neutral ink when the dots are coloured by
+   something else. With a community picked its arrows run solid where it
+   blocks and dashed where it is blocked, as the panel's marks do (.nx-way).
+   Colour on this layer always means a community, so the grid of who blocks
+   whom is shaded in a neutral ink. */
 
 .nx-canvas[data-layer='groups'] .nx-dots circle:not([data-dim]) {
 	opacity: 0.66;
@@ -974,10 +968,8 @@
 }
 
 /* ─── The day layer ───
-   Drawn like the blocks layer (data-layer='groups' on the canvas): arrows
-   between communities, wider for a larger share of one day's interactions.
-   In the panel, the days there are counts for, as a row of bars to pick
-   from, the newest at the end. */
+   Drawn like the blocks layer (data-layer='groups' on the canvas). In the
+   panel, the days there are counts for, as a row of bars, newest last. */
 
 .nx-days {
 	display: flex;
@@ -1041,9 +1033,9 @@
    Each interaction heard is an arc from the dot that made it to the dot it
    is about, with a ring round the second. It draws itself in, holds, and
    fades over the six seconds the explorer keeps it (MARK_MS in live.ts).
-   With reduced motion it neither draws in nor fades: it is there, still,
-   until it is let go. (The site's own rule would cut the fade to nothing
-   and hide the mark at once, so the animation is taken off here.) */
+   With reduced motion it is there, still, until it is let go: the site's
+   own rule would cut the fade to nothing and hide the mark at once, so the
+   animation is taken off here. */
 
 .nx-mark {
 	animation: nx-mark-fade 6s ease-in forwards;
@@ -1146,10 +1138,9 @@
 	border: 0;
 }
 
-/* The ledger: the latest interactions by community, in the map's
-   bottom-left corner (MapLedger.svelte). Its paper lets the map show
-   through a little, and the pointer goes through it to the dots. A new line
-   comes in at the foot and the older ones move up, fainter. */
+/* The ledger, in the map's bottom-left corner (MapLedger.svelte). Its paper
+   lets the map show through a little, and the pointer goes through it to the
+   dots. */
 .nx-ledger {
 	position: absolute;
 	bottom: 12px;
@@ -1213,7 +1204,6 @@
 	color: var(--text-primary);
 }
 
-/* How long ago, at the right, the same place on every line. */
 .nx-ledger-ago {
 	margin-left: auto;
 	padding-left: 10px;
@@ -1278,6 +1268,12 @@
 	margin-left: auto;
 }
 
+/* Why the replay has stopped at an hour, on a line of its own so a phone's one row of controls has room. */
+.nx-tl-failed {
+	font-size: 0.8rem;
+	color: var(--text-secondary);
+}
+
 /* The week. Grabbing it anywhere moves the playhead there. */
 .nx-tl-track {
 	position: relative;
@@ -1312,7 +1308,6 @@
 	stroke-linejoin: round;
 }
 
-/* The part of the week already played, faintly. */
 .nx-tl-played {
 	position: absolute;
 	inset: 0 auto 0 0;
@@ -1405,11 +1400,9 @@
 
 /* ─── The interaction layers ───
    The same map with ties for lines, in ink (colour belongs to the
-   communities), in three bands:
-   the faint mass of single likes and passing replies, the middle, and the
-   strongest tenth. For the account picked or pointed at, a line says which
-   way the tie runs, as on the blocks layer: solid for what it gave, dashed
-   for what it got, heavier where both. */
+   communities), in three bands by strength. For the account picked or
+   pointed at, a line says which way the tie runs, as on the blocks layer:
+   solid for what it gave, dashed for what it got, heavier where both. */
 
 .nx-canvas[data-layer='ties'] .nx-link {
 	stroke: var(--text-primary);
@@ -1911,7 +1904,6 @@ button.nx-row[aria-pressed='true'] .nx-row-bar {
 	color: var(--text-tertiary);
 }
 
-/* Who an account is: its picture, its name and its handle. */
 .nx-who {
 	display: flex;
 	align-items: center;
@@ -1950,9 +1942,8 @@ button.nx-row[aria-pressed='true'] .nx-row-bar {
 	overflow-wrap: anywhere;
 }
 
-/* A picked community's portrait, under its row and set in on a rule, as
-   the finer communities are: figures in a small table, the community's
-   column first and the comparison's quieter beside it. */
+/* A picked community's portrait, under its row and set in on a rule, as the
+   finer communities are. */
 .nx-portrait {
 	display: flex;
 	flex-direction: column;
@@ -2035,7 +2026,7 @@ button.nx-row[aria-pressed='true'] .nx-row-bar {
 	color: var(--text-tertiary);
 }
 
-.nx-mark {
+.nx-figs-mark {
 	margin-left: 3px;
 	font-size: 0.65rem;
 	color: var(--text-secondary);
@@ -2101,8 +2092,15 @@ button.nx-row[aria-pressed='true'] .nx-row-bar {
 	width: min(760px, calc(100vw - 32px));
 	max-height: min(86dvh, 900px);
 	padding: 0;
+	overflow: hidden;
 	color: var(--text-primary);
 	box-shadow: var(--shadow-pop);
+}
+
+/* The box keeps its edge and its shadow: what is under its heading scrolls (src/lib/ui/fades.ts). */
+.card.nx-dialog[open] {
+	display: flex;
+	flex-direction: column;
 }
 
 /* A veil of the page's own colour, whichever look that is. */
@@ -2114,14 +2112,19 @@ button.nx-row[aria-pressed='true'] .nx-row-bar {
 	display: flex;
 	flex-direction: column;
 	gap: 22px;
-	padding: 18px 20px 22px;
+	min-height: 0;
+	padding: 10px 20px 22px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
 }
 
 .nx-dialog-head {
 	display: flex;
+	flex: none;
 	align-items: center;
 	justify-content: space-between;
 	gap: 12px;
+	padding: 18px 20px 12px;
 }
 
 .nx-dialog-head h2 {
@@ -2222,7 +2225,6 @@ button.nx-row[aria-pressed='true'] .nx-row-bar {
 }
 
 @media (max-width: 760px) {
-	/* The panel goes under the map. */
 	.nx-body {
 		grid-template-columns: minmax(0, 1fr);
 		grid-template-rows: minmax(0, 1fr) auto;
@@ -2249,14 +2251,11 @@ button.nx-row[aria-pressed='true'] .nx-row-bar {
 		grid-template-rows: minmax(0, 1fr) auto auto;
 	}
 
-	.nx-body[data-replay] > .nx-side {
-		grid-row: 3;
-		grid-column: 1;
-	}
-
 	/* The bar keeps to one row of controls (the header says the time) and a
 	   short track, and the panel gives up some height, so the map keeps room. */
 	.nx-body[data-replay] > .nx-side {
+		grid-row: 3;
+		grid-column: 1;
 		max-height: 28dvh;
 	}
 
@@ -2311,10 +2310,9 @@ button.nx-row[aria-pressed='true'] .nx-row-bar {
 		font-size: 0.86rem;
 	}
 
-	/* A phone's header is the room's name and the line saying what is
-	   drawn. The tools are on the dock, by the thumb. The key goes: the
-	   panel under the map names each community in its colour, and its lines
-	   are worth more as map. */
+	/* A phone's header is the room's name and the line saying what is drawn.
+	   The tools are on the dock, and the key goes: the panel under the map
+	   names each community in its colour. */
 	.nx-head {
 		display: flex;
 		align-items: baseline;
@@ -2325,13 +2323,10 @@ button.nx-row[aria-pressed='true'] .nx-row-bar {
 
 	/* The line saying what is drawn goes under the name where it doesn't fit beside it. */
 	.nx-title {
+		flex: 1 1 auto;
 		flex-wrap: wrap;
 		align-items: baseline;
 		gap: 2px 8px;
-	}
-
-	.nx-title {
-		flex: 1 1 auto;
 	}
 
 	.nx-title h1 {
@@ -2524,7 +2519,11 @@ button.nx-row[aria-pressed='true'] .nx-row-bar {
 		min-height: 40px;
 	}
 
+	.nx-dialog-head {
+		padding: 14px 14px 10px;
+	}
+
 	.nx-dialog-body {
-		padding: 14px 14px 18px;
+		padding: 8px 14px 18px;
 	}
 }

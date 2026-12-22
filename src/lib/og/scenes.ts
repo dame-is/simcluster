@@ -1,18 +1,12 @@
 /**
- * A drawing for each page: what is in the room, in outline.
+ * A drawing for each page: what is in the room, in outline, as bars and
+ * discs where its lines and its people would be, like the bones a room shows
+ * while it loads. No names, posts or numbers are made up: what is real is
+ * what the site itself holds, such as the Map, an account's place on it and
+ * the landmarks' names.
  *
- * The site shows a room's shape before the room has loaded, as bars and
- * discs in the room's colour where its lines and its people will be (the
- * bones in src/app.css). A card's scene is that idea made into a picture:
- * the chat as lines of talk, the forum as a list of threads, the Directory
- * as cards. Nothing in one is made up to look like content. There are no
- * names, no posts and no numbers, since the site has no sample content
- * anywhere else either. What is real is what the site itself holds: the
- * Map, which is the saved graph drawn by the Map room's own code, an
- * account's place on it, Home's floor, and the landmarks' names.
- *
- * Every scene is drawn in a box SCENE_W by SCENE_H and placed by whatever
- * uses it.
+ * Every scene but the Map and Home's floor is drawn in a box SCENE_W by
+ * SCENE_H and made to fit wherever it is put (tile.ts).
  */
 
 import { GAME_IDS, GAMES } from '#lib/arcade/board.ts';
@@ -21,7 +15,7 @@ import type { GameId } from '#lib/data/types.ts';
 import { outlinesIn } from '#lib/directory/ground.ts';
 import type { Member } from '#lib/directory/members.ts';
 import { SUBROOMS } from '#lib/rooms.ts';
-import { SITE_NAME } from '#lib/site.ts';
+import { GROUP_NAME } from '#lib/site.ts';
 import type { Card, Scene } from './cards.ts';
 import { box, crown, disc, grid, mark, markInks, n, path, place, rule, within } from './draw.ts';
 import { mix, type Inks } from './inks.ts';
@@ -32,7 +26,6 @@ import { world } from './world.ts';
 export const SCENE_W = 480;
 export const SCENE_H = 420;
 
-/** The colours a scene is drawn in: the page's ink, and what that ink makes on the paper. */
 export type Tone = {
 	set: Inks;
 	ink: string;
@@ -153,7 +146,7 @@ function gameArt(game: GameId, x: number, y: number, size: number, stroke: strin
 		(art.rings ?? []).map(([cx, cy, r]) => disc(cx, cy, r, { stroke, line })).join('') +
 		(art.lines ?? []).map((d) => path(d, round)).join('') +
 		(art.dots ?? []).map(([cx, cy, r]) => disc(cx, cy, r, { fill: stroke })).join('');
-	return `<g transform="translate(${n(x)} ${n(y)}) scale(${n(s)})">${inner}</g>`;
+	return place(x, y, s, inner);
 }
 
 /** The standings across the top, and each game under them with the top of its scoreboard. */
@@ -246,11 +239,7 @@ function polls(t: Tone): string {
 	);
 }
 
-/**
- * What is playing now, as two cards with a cover each; the listens by hour
- * as columns; and the most played, each with its cover, a bar for its plays
- * and who played it.
- */
+/** What is playing now, as two cards; the listens by hour; and the most played, with a bar for its plays and who played it. */
 function listening(t: Tone): string {
 	let out = '';
 	[0, 248].forEach((x, i) => {
@@ -341,11 +330,7 @@ function whiteboard(t: Tone): string {
 	);
 }
 
-/**
- * The redth.at room's posts: each with its votes down the side (up, the
- * score, down), its title, where its link goes, who posted it, and how many
- * comments. The first is voted up and wears the room's ink.
- */
+/** Posts, each with its votes down the side (up, the score, down). The first is voted up and wears the room's ink. */
 function redthat(t: Tone): string {
 	const titles = [300, 236, 330, 204];
 	let out = '';
@@ -416,10 +401,7 @@ function photos(t: Tone): string {
 	return out;
 }
 
-/**
- * Tangled: the code's files, folders first, under the branch they are on,
- * and the line of changes that made them, the newest in the room's ink.
- */
+/** Tangled: the code's files, folders first, and the line of changes that made them, the newest in the room's ink. */
 function forge(t: Tone): string {
 	const names = [132, 96, 160, 118, 84];
 	let out =
@@ -550,7 +532,7 @@ function circle(t: Tone): string {
 			grid(t.set, t.paper, { x: 0, y: 0, w: SCENE_W, h: SCENE_H }, 30)
 		) +
 		disc(240, 210, 132, { stroke: t.edge, line: 2, dash: '7 9' }) +
-		`<g transform="translate(60 30) scale(3)">${path(GAMES.circle.art.lines![0], { stroke: t.ink, line: 3.6, cap: 'round' })}</g>`
+		place(60, 30, 3, path(GAMES.circle.art.lines![0], { stroke: t.ink, line: 3.6, cap: 'round' }))
 	);
 }
 
@@ -703,7 +685,7 @@ function group(t: Tone): string {
 	let out =
 		panel(t, 0, 0, SCENE_W, 178) +
 		mark(22, 22, 76, markInks(t.set)) +
-		write(SITE_NAME, { x: 116, y: 62, face: 'display', size: 34, fill: text }) +
+		write(GROUP_NAME, { x: 116, y: 62, face: 'display', size: 34, fill: text }) +
 		write(`@${GROUP.handle}`, {
 			x: 116,
 			y: 88,
@@ -760,10 +742,7 @@ function settings(t: Tone): string {
 	return out;
 }
 
-/**
- * Notifications: an announcement across the top, then a list, each with
- * whoever it was and what they did, the newest marked as new.
- */
+/** Notifications: an announcement across the top, then a list, the newest marked as new. */
 function notifications(t: Tone): string {
 	let out =
 		box(0, 0, SCENE_W, 96, { fill: t.faint, stroke: t.strong, line: 1.5, r: 4 }) +
@@ -794,11 +773,9 @@ function notifications(t: Tone): string {
 /* ---------- The map ---------- */
 
 /**
- * The map's ground. With no account it is the Map room's picture: each
- * community's territory in its ink, and its accounts. With one, it is the
- * small map on that account's card (src/lib/directory/Locator.svelte): its
- * community stronger, the finer ones it is in stronger again, and a ring
- * round its own place.
+ * The map's ground. With no account it is the Map room's picture. With one,
+ * it is the small map on that account's card (src/lib/directory/Locator.svelte):
+ * its communities stronger, and a ring round its own place.
  */
 function mapScene(t: Tone, w: number, h: number, member?: Member): string {
 	const { directory, ground } = world();
@@ -856,14 +833,10 @@ function mapScene(t: Tone, w: number, h: number, member?: Member): string {
 			disc(x, y, 30, { stroke: text, line: px(2) }) +
 			disc(x, y, 10, { fill: t.paper, stroke: text, line: px(2) });
 	}
-	return `<g transform="translate(${n(ox)} ${n(oy)}) scale(${n(scale)})">${out}</g>`;
+	return place(ox, oy, scale, out);
 }
 
-/**
- * Home: the floor, every room in its tint, as large as fits a box w by h
- * and in the middle of it. The clear cell round the floor's edge is left
- * off, so it is the rooms that fill the box.
- */
+/** Home: the floor, without the clear cell round its edge, so it is the rooms that fill the box. */
 function floor(t: Tone, w: number, h: number): string {
 	const cell = Math.min(w / PLAN_ROOMS.w, h / PLAN_ROOMS.h);
 	return plan({
@@ -908,11 +881,7 @@ const SCENES: Record<Exclude<Scene, 'home' | 'map' | 'account'>, (t: Tone) => st
 /** Whether a card's scene is the map, which is drawn to the size it is given and has no panel of its own. */
 export const isMap = (card: Card) => card.scene === 'map' || card.scene === 'account';
 
-/**
- * A card's scene in a box w by h with its top left at 0, 0. The map and
- * Home's floor are drawn to the box. The rest are drawn at their own size
- * and made to fit, in the middle of it.
- */
+/** A card's scene in a box w by h with its top left at 0, 0. */
 export function scene(card: Card, t: Tone, w = SCENE_W, h = SCENE_H): string {
 	if (card.scene === 'map' || card.scene === 'account') return mapScene(t, w, h, card.member);
 	if (card.scene === 'home') return floor(t, w, h);

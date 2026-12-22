@@ -11,6 +11,7 @@ A share card is what a link to the site shows when it is posted somewhere: a pic
 | About, The group, Settings           | The page's heading and a line about it                                                  | `/og/about.png` and so on      |
 | Each area of Settings                | Its name and a line about it (`AREAS` in `src/lib/settings/areas.ts`), under "Settings" | `/og/settings-<area>.png`      |
 | Each account's page in the Directory | The account's handle and what the saved list says about it                              | `/og/directory/<account>.png`  |
+| Hosts and Guests, in the Directory   | Its name and a line about it, under "Directory". Guests names nobody                    | `/og/directory-hosts.png`      |
 | `/oauth/callback`                    | Nothing. Signing in comes back there and nobody should be sent to it                    | None                           |
 
 A room for members says "Members only" with the padlock, as its tile on Home does. A page anyone can open says nothing about who it is for.
@@ -22,7 +23,7 @@ A card is the page's tile from Home, drawn large (`src/lib/og/tile.ts`). The til
 - A room for members is hatched, as its tile on Home is for someone who has not signed in.
 - A landmark or a game says which room it is in above its name, and a landmark wears its own ink.
 - Home, About, The group and Settings are not rooms. They stand on a white tile edged in ink, which is the square the mark has in the middle of the floor.
-- Home's card has the mark over the site's name, and the floor itself on the right with every room named. The name is not written a second time at the foot.
+- Home's card has the mark over the site's name, and the floor itself on the right with every room named. The name is not written a second time at the foot. It is the site's address, simcluster.net, and is kept on one line at a smaller size, where another page's long name would be broken at its dot (`oneLine` in `src/lib/og/parts.ts`).
 - An account's tile wears its community's ink, and the sketch is the account's place on the map.
 
 The sketches are in `src/lib/og/scenes.ts`. They are bars and discs where a room's lines and people would be, like the bones a room shows while it loads. None holds a made-up name, post or number, because the site has no sample content anywhere else. What is real in them is what the site itself holds: the Map is the saved graph, Home's floor is drawn from the rooms' cells, Landmarks names its three landmarks, and The group shows the group's handle.
@@ -32,7 +33,7 @@ The sketches are in `src/lib/og/scenes.ts`. They are bars and discs where a room
 Everything happens when the site is built. Nothing is drawn while someone waits, and no pictures are kept in the repository.
 
 1. `src/lib/og/cards.ts` says what each page's card holds. It reads the rooms, the landmarks and the games from the lists the site already keeps, so a new room gets a card without anything being added here.
-2. `src/lib/og/render.ts` draws a card as SVG and turns it into a PNG. The type is the site's own: `src/lib/og/type.ts` lays out Archivo and Martian Mono with fontkit and writes each line as outlines, so the picture does not depend on which fonts the machine has. `@resvg/resvg-js` turns the SVG into a PNG. No browser is involved.
+2. `src/lib/og/render.ts` draws a card as SVG and turns it into a PNG. The type is the site's own: `src/lib/og/type.ts` lays out Atkinson Hyperlegible Next and Atkinson Hyperlegible Mono with fontkit, the mono spaced as words as it is on the page, and writes each line as outlines, so the picture does not depend on which fonts the machine has. `@resvg/resvg-js` turns the SVG into a PNG. No browser is involved.
 3. `src/routes/og/[image].png/+server.ts` and `src/routes/og/directory/[account].png/+server.ts` are prerendered, one picture for each card.
 4. `src/hooks.server.ts` writes the tags into each page's head (`src/lib/og/tags.ts`). It has to be done there. The pages are drawn in the browser, so a `<svelte:head>` in a page never reaches the HTML that is served, and whatever reads a link reads that HTML without running it.
 
@@ -48,7 +49,7 @@ The picture's address is a whole one (`https://…/og/chat.png`) when the build 
 
 An account's card shows what the saved list holds and nothing else: its handle, its number, its label (Simcluster or Simfriends), the communities it sits in, how many mutuals it has here, and its place on the map. The site does not keep names, pictures or bios (`src/lib/directory/profiles.svelte.ts` reads them live), so a card has none.
 
-The card is headed by the handle without an @. The title beside the picture is `@handle · simcluster`, which is the page's own title. To drop the @ there as well, change `accountTitle` in `src/lib/og/cards.ts`.
+The card is headed by the handle without an @. The title beside the picture is `@handle · simcluster.net`, which is the page's own title. To drop the @ there as well, change `accountTitle` in `src/lib/og/cards.ts`.
 
 A handle too long for one line breaks before a dot, and one too long for the lines it has is cut short with an ellipsis. An account with no handle is headed by its DID. There are four in the list today.
 

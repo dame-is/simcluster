@@ -1,19 +1,16 @@
 /**
- * The trail: the places this tab has been, newest first, so that one press
- * goes back to the last of them and the same press again comes back.
+ * The trail: the places this tab has been, newest first, so that one press goes
+ * back to the last of them and the same press again comes back.
  *
- * A place is Home, a room, a room inside a room, or one of the pages off
- * Home (src/lib/place.ts). Each place on the trail remembers the address
- * that was last open in it, how far down that page was scrolled, and what
- * the page called itself, so going back to the forum goes back to the
- * thread that was open there and not to the forum's front. Moving about
- * inside one place (from thread to thread, from game to game) moves
- * nothing on the trail: the place just remembers the newer address.
+ * A place is Home, a room, a room inside a room, or one of the pages off Home
+ * (src/lib/place.ts). Each remembers the address that was last open in it, how
+ * far down that page was scrolled, and what the page called itself, so going
+ * back to redth.at goes back to the post that was open there. Moving about
+ * inside one place moves nothing on the trail.
  *
- * Going back skips Home, and the room that a room inside a room is in,
- * since the way up already leads there in one press (Header.svelte,
- * RoomShell.svelte). They are gone back to only when there is nowhere
- * else, so that someone who came in from Home and goes back still goes
+ * Going back skips Home, and the room that a room inside a room is in, since
+ * the way up already leads there in one press. They are gone back to only when
+ * there is nowhere else, so that someone who came in from Home still goes
  * somewhere.
  *
  * Pure, so it can be tested without a browser; trail.svelte.ts keeps it.
@@ -30,11 +27,10 @@ export type Stop = {
 	href: string;
 	/** How far down the page was scrolled when it was left, in pixels, when it was. */
 	y?: number;
-	/** What the page called itself when it was left, when that says more than the place's name: a thread's title, say. */
+	/** What the page called itself when it was left, when that says more than the place's name. */
 	title?: string;
 };
 
-/** How many places the trail keeps. */
 export const KEEP = 8;
 
 const HOME = '/';
@@ -47,18 +43,19 @@ export function placeOf(pathname: string): string | null {
 	);
 }
 
-/** The path in an address. */
 const pathIn = (href: string): string => new URL(href, 'http://localhost').pathname;
 
-/** The fragments that only say what to land on: a line in the chat, a reply in the forum, an icebreaker answer. */
+/**
+ * The fragments that only say what to land on: a line in the chat, a reply, an
+ * icebreaker answer.
+ */
 const LANDING = /^#(line|reply|answer)-/;
 
 /**
- * An address as a place remembers it. A fragment that only says what to land
- * on (src/lib/talk/landing.svelte.ts) is left off: coming back, the page is
- * put back as far down as it was left, and landing again would move it to
- * the line it was first reached by and light that once more. A fragment
- * that is part of what the page shows, such as the Map's `#graph`, is kept.
+ * An address as a place remembers it. A fragment that only says what to land on
+ * (src/lib/talk/landing.svelte.ts) is left off: coming back, the page is put
+ * back as far down as it was left, and landing again would move it. One that is
+ * part of what the page shows, such as the Map's `#graph`, is kept.
  */
 export function addressOf(href: string): string {
 	const at = href.indexOf('#');
@@ -96,9 +93,8 @@ export function above(at: string): string[] {
 }
 
 /**
- * The places to offer from a path, newest first, at most `most` of them:
- * everywhere this tab has been but here and the places the way up reaches.
- * The first is where going back goes.
+ * The places to offer from a path, newest first: everywhere this tab has been
+ * but here and the places the way up reaches.
  */
 export function recentFrom(trail: readonly Stop[], pathname: string, most = 4): Stop[] {
 	const here = placeOf(pathname);
@@ -107,9 +103,8 @@ export function recentFrom(trail: readonly Stop[], pathname: string, most = 4): 
 }
 
 /**
- * Where going back from a path goes: the last place before this one that
- * the way up does not already reach, or, when there is none, the last
- * place before this one. Null when this tab has been nowhere else.
+ * Where going back from a path goes: the last place that the way up does not
+ * already reach, or, when there is none, the last place before this one.
  */
 export function backFrom(trail: readonly Stop[], pathname: string): Stop | null {
 	const here = placeOf(pathname);
@@ -124,8 +119,8 @@ export function lookOf(at: string): { name: string; color?: string } {
 
 /**
  * What a page called itself, from the window's title, when it says more than
- * the name of its place: "A thread's title · simcluster" gives the thread's
- * title, and "Forum · simcluster" gives nothing.
+ * the name of its place: "A post's title · simcluster.net" does, and "Chat ·
+ * simcluster.net" does not.
  */
 export function titleIn(windowTitle: string, at: string): string | undefined {
 	const end = ` · ${SITE_NAME}`;

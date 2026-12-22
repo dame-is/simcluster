@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { group } from '#lib/atproto/group.svelte.ts';
 	import { client } from '#lib/clients/client.svelte.ts';
 	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
 	import { count } from '#lib/data/text.ts';
+	import { passHref } from '#lib/directory/passes.ts';
 	import PresenceFold from '#lib/settings/PresenceFold.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fades } from '#lib/ui/fades.ts';
@@ -25,12 +27,9 @@
 	 * (src/lib/settings/PresenceFold.svelte).
 	 *
 	 * A profile is a page in the Directory for someone in the list it reads,
-	 * and otherwise their profile in the app this visitor reads Bluesky with.
+	 * a guest's pass for a guest who isn't, and otherwise their profile in the app this visitor reads Bluesky with.
 	 * The list is read the first time this opens (the Directory's code with
 	 * it, not with every room), and until then the names are not links.
-	 *
-	 * Someone who came here from the minimap or the overview to find a person
-	 * sees that person's disc ringed for a moment (seek.svelte.ts).
 	 *
 	 * Until it is known who is around, a bone stands after the discs for
 	 * whoever else may be here, so being shown alone is not taken for being
@@ -50,9 +49,9 @@
 	function profileOf(did: string) {
 		if (!slugs) return undefined;
 		const slug = slugs.get(did);
-		return slug
-			? { href: resolve('/directory/[account]', { account: slug }), outside: false }
-			: { href: client.profile(did), outside: true };
+		if (slug) return { href: resolve('/directory/[account]', { account: slug }), outside: false };
+		if (group.guests?.has(did)) return { href: passHref(did), outside: false };
+		return { href: client.profile(did), outside: true };
 	}
 
 	/**
@@ -69,7 +68,8 @@
 		sheet.style.setProperty('--x', `${Math.round(left)}px`);
 		sheet.style.setProperty('--y', `${Math.round(at.bottom + 8)}px`);
 		sheet.style.setProperty('--w', `${Math.round(width)}px`);
-		if (slugs) return;
+		// An empty list is one that couldn't be read, so it is asked for again.
+		if (slugs?.size) return;
 		import('#lib/directory/load.ts')
 			.then(({ loadDirectory }) => loadDirectory())
 			.then(
@@ -263,7 +263,7 @@
 		color: var(--text-secondary);
 	}
 
-	/* It unrolls downward out of the discs, as who sees where you are did. */
+	/* It unrolls downward out of the discs. */
 	.sheet {
 		position: fixed;
 		inset: var(--y, 64px) auto auto var(--x, 8px);
@@ -374,7 +374,6 @@
 		color: var(--text-primary);
 	}
 
-	/* You, folded into a row, level with the rows above it. */
 	.mine {
 		flex: none;
 		padding: 4px 8px 8px;

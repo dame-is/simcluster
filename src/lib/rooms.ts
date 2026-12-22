@@ -1,29 +1,12 @@
 /**
  * The rooms, and where each sits on the floor: the canvas the home page is
- * (the page is called Home; in the code its canvas is the floor).
+ * (the page is called Home; in the code its canvas is the floor). A room's
+ * place is a rectangle on the floor's grid, in cells. The middle of the floor
+ * is not a room but the site's mark, with the rooms set round it (FLOOR
+ * below). There is one floor, for every window (src/lib/floor/Floor.svelte).
  *
- * A room's place is a rectangle on the floor's grid, in cells: every room is
- * the same shape and they differ only in size. The middle of the floor is
- * not a room. It is the site's mark, in a square of its own (FLOOR below),
- * with the rooms set round it and the halls above and below it, so the
- * people who are between rooms stand by the mark.
- *
- * There is one floor, for every window. The rooms are set round the mark
- * like the sails of a windmill, with the feed, the Photos room and the
- * listening room down one side, and two columns down the other: Rainshare
- * over the Map beside the mark, and Tangled over the Directory at the
- * edge. redth.at is over the mark. A window wide enough shows the whole of it. A phone shows the
- * part round the mark, at a size that can be read and pressed, and the rest
- * is a drag away (src/lib/floor/Floor.svelte). Add a room here and it shows
- * up on the floor and in the lists of places; it still needs its page under
- * src/routes/.
- *
- * One room has rooms inside it: Landmarks, which holds the cluster's own
- * institutions (SUBROOMS below). They are drawn inside its tile on the floor
- * and listed under it wherever the rooms are listed.
- *
- * A room that has closed (CLOSED_ROOMS below) is on no floor and in no
- * list, and keeps its page, for the links to what was written there.
+ * Add a room here and it shows up on the floor and in the lists of places; it
+ * still needs its page under src/routes/.
  *
  * A room's address is its id, but for Tangled's. That room was called the
  * Forge, and its id is still `forge`, since the id is in what members have
@@ -53,13 +36,11 @@ export type Cells = { x: number; y: number; w: number; h: number };
 export type Room = {
 	id: RoomId;
 	name: string;
-	/** A shorter name, for where there is little room for one: the minimap. Most rooms need none. */
+	/** A shorter name, for where there is little room for one: the minimap, and a narrow phone's dock. Most rooms need none. */
 	short?: string;
-	/** The room's address: its id, but for Tangled's, whose id is from when it was called the Forge. */
 	path: `/${Exclude<RoomId, 'forge'>}` | '/tangled';
-	/** The address it had before, if it has moved. A link to that still finds the room, and the page left there sends people on. */
+	/** The address it had before, if it has moved: a link to that still finds the room. */
 	was?: `/${string}`;
-	/** One line on what the room is for. */
 	blurb: string;
 	/** What a person does there, for "3 chatting". */
 	doing: string;
@@ -67,17 +48,13 @@ export type Room = {
 	color: string;
 	on: string;
 	/**
-	 * Whether what people do here is kept in the group’s rooms space (the
-	 * Feed, Map, Directory and Landmarks read public data instead). Rainshare
-	 * keeps its asks in a space of its own, the group’s Rainshare board
-	 * (src/lib/rainshare/), redth.at its posts in the group’s redth.at
-	 * community (src/lib/redthat/), and the Photos room its albums in the
-	 * group's Grain pool (src/lib/photos/), so they say false here and report
-	 * on those spaces themselves; they are still for members only, because
-	 * they are not in OPEN_ROOMS.
+	 * Whether what people do here is kept in the group’s rooms space.
+	 * Rainshare, redth.at and Photos say false because each keeps what is
+	 * written in a space of its own and reports on it itself
+	 * (src/lib/rainshare/, src/lib/redthat/, src/lib/photos/). They are still
+	 * for members only, because they are not in OPEN_ROOMS.
 	 */
 	keeps: boolean;
-	/** Where it is on the floor. */
 	cells: Cells;
 };
 
@@ -249,16 +226,13 @@ export const ROOMS: Room[] = [
 ];
 
 /**
- * Rooms that have closed. They are not on Home, in the lists of places, the
- * tour, the shortcuts or the chat's channels, and nothing in them counts as
- * new, but each keeps its page, so that a link to something written there
- * still opens it: an old notification, a line in the chat, a bookmark.
- * Whoever has one open is between rooms, as far as the others can see. Each
- * is drawn in the ink of the room that took over from it, and `cells` is
- * where it stood, which is that room's place now.
+ * Rooms that have closed. They are listed nowhere and nothing in them counts as
+ * new, but each keeps its page, so that a link to something written there still
+ * opens it. Whoever has one open is between rooms, as far as the others can
+ * see. Each is drawn in the ink of the room that took over from it, and `cells`
+ * is that room's place.
  *
- * The forum closed on 21 December 2026, once the redth.at room was there.
- * Its threads can be read, and not added to (src/routes/forum).
+ * The forum's threads can be read, and not added to (src/routes/forum).
  */
 export const CLOSED_ROOMS: readonly Room[] = [
 	{
@@ -274,7 +248,6 @@ export const CLOSED_ROOMS: readonly Room[] = [
 	}
 ];
 
-/** Whether a room has closed (CLOSED_ROOMS). */
 export const isClosed = (room: Room): boolean => CLOSED_ROOMS.some((one) => one.id === room.id);
 
 export type SubroomId = 'top-chicken' | 'museum' | 'bisk';
@@ -289,7 +262,6 @@ export type Subroom = {
 	parent: 'landmarks';
 	name: string;
 	path: `/landmarks/${SubroomId}`;
-	/** One line on what it is. */
 	blurb: string;
 	/** The ink it wears: --data-1 to --data-3 (src/palettes.css). */
 	ink: 1 | 2 | 3;
@@ -300,8 +272,8 @@ export type Subroom = {
 };
 
 /**
- * The landmarks. Each one is somebody else's project: these rooms read what
- * the project publishes on atproto and show it, and say whose it is
+ * The landmarks. Each one is somebody else's project: these rooms read what the
+ * project publishes on atproto and show it, and say whose it is
  * (src/lib/landmarks/).
  */
 export const SUBROOMS: Subroom[] = [
@@ -341,28 +313,20 @@ export const SUBROOMS: Subroom[] = [
 export const subroomsOf = (id: RoomId) => SUBROOMS.filter((sub) => sub.parent === id);
 export const subroomById = (id: SubroomId) => SUBROOMS.find((sub) => sub.id === id)!;
 
-/** A subroom's colour, and the colour of what is written on it. */
 export const subColor = (sub: Subroom) => `var(--data-${sub.ink})`;
 export const subOn = (sub: Subroom) => `var(--on-data-${sub.ink})`;
 
-/** The subroom a path is in, or null. */
 export function subroomForPath(pathname: string): Subroom | null {
 	const [first, second] = pathname.split('/').filter(Boolean);
 	return SUBROOMS.find((sub) => sub.path === `/${first}/${second}`) ?? null;
 }
 
 /**
- * Rooms anyone may go into, signed in or not: the Feed, the listening room,
- * the Map, the Directory, Tangled and Landmarks. What they show is built
- * from public data (static/graph/ and static/landmarks/, the posts and plays
- * the Directory's accounts are making, what Bluesky and the projects
- * publish, and the site's own code on Tangled), not from the
- * group's rooms space, so there is nothing in them to keep from visitors.
- * Every other room is for members, and the group's host enforces that by
- * letting nobody else read the space their writing is kept in (for
- * Rainshare, the group's Rainshare board; for redth.at, its community; for
- * Photos, its Grain pool).
- * Listing a room that keeps writing here does nothing.
+ * Rooms anyone may go into, signed in or not. What they show is built from
+ * public data, so there is nothing in them to keep from visitors. Every other
+ * room is for members, and the group's host enforces that by letting nobody
+ * else read the space its writing is kept in. Listing a room that keeps writing
+ * here does nothing.
  */
 export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>([
 	'feed',
@@ -374,31 +338,27 @@ export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>([
 ]);
 
 /**
- * Rooms still being built. They stand on the floor and in the lists like
- * the others, marked as under construction, but only the group's admins
- * can go in, to try them; a member sees a sign saying the room isn't open
- * yet (src/lib/atproto/access.svelte.ts, src/lib/ui/Locked.svelte). The
- * tour leaves them out. Take a room out of here to open it to members.
- * None is listed since Photos opened, on 22 December 2026.
+ * Rooms still being built. They stand on the floor and in the lists like the
+ * others, but only the group's admins can go in, to try them; a member sees a
+ * sign saying the room isn't open yet (src/lib/atproto/access.svelte.ts,
+ * src/lib/ui/Locked.svelte). Take a room out of here to open it to members.
  *
  * Only members' rooms can be listed: an open room (OPEN_ROOMS) is let into
  * before anyone is asked who they are (./rooms.test.ts).
  *
  * Like the members-only lock, this is what the site shows, not what keeps
- * anything private: a member could still read the room's space from
- * elsewhere, Grain say, if the space is there.
+ * anything private: a member could still read the room's space from elsewhere.
  */
 export const UNDER_CONSTRUCTION: ReadonlySet<RoomId> = new Set<RoomId>([]);
 
 /**
- * The floor: its size in cells, a clear cell all round the rooms, the square
- * in the middle where the site's mark stands, and the halls, the open strips
- * above the mark and below it where the people who are between rooms stand.
+ * The floor: its size in cells, the square in the middle where the site's mark
+ * stands, and the halls, the open strips above the mark and below it where the
+ * people who are between rooms stand.
  *
- * Its heart is what a window opens on when it is too small to show the
- * whole floor at a size that can be read, as a phone's is: the mark, the
- * rooms above and below it whole, and the near edges of the rooms either
- * side, which say there is more that way.
+ * Its heart is what a window opens on when it is too small to show the whole
+ * floor, as a phone's is: the mark, the rooms above and below it whole, and the
+ * near edges of the rooms either side, which say there is more that way.
  */
 export const FLOOR: {
 	cols: number;
@@ -425,8 +385,8 @@ export const roomById = (id: string): Room | undefined =>
 	ROOMS.find((room) => room.id === id) ?? CLOSED_ROOMS.find((room) => room.id === id);
 
 /**
- * The room a path is in, one that has closed included, or null on the home
- * page and anywhere else. The address a room had before counts as its own.
+ * The room a path is in, one that has closed included, or null anywhere else.
+ * The address a room had before counts as its own.
  */
 export function roomForPath(pathname: string): Room | null {
 	const first = `/${pathname.split('/').filter(Boolean)[0] ?? ''}`;

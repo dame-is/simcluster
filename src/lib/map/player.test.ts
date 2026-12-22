@@ -221,7 +221,9 @@ describe('the replay player', () => {
 		if (failed?.state === 'error') expect(failed.message).toMatch(/flows.*503/);
 		expect(player.lineError).toMatch(/activity|outages/);
 
+		// Play asks for the hour once more, and stops when it fails again.
 		player.play(true);
+		await vi.advanceTimersByTimeAsync(0);
 		runFrames(0);
 		expect(player.playing).toBe(false);
 
@@ -231,6 +233,22 @@ describe('the replay player', () => {
 		expect(player.current?.state).toBe('ready');
 		expect(player.lineError).toBeNull();
 		expect(player.samples).toHaveLength(2);
+	});
+
+	it('reads an hour that failed again when played, and moves once it is read', async () => {
+		failing = true;
+		player.open(DIDS, null, false);
+		const start = player.at;
+		await vi.advanceTimersByTimeAsync(0);
+		expect(player.current?.state).toBe('error');
+
+		failing = false;
+		player.play(true);
+		expect(player.current?.state).toBe('loading');
+		await vi.advanceTimersByTimeAsync(0);
+		runFrames(0, 100);
+		expect(player.playing).toBe(true);
+		expect(player.at).toBe(start + 6000);
 	});
 
 	it('keeps at most eight hours, letting go of the furthest', async () => {

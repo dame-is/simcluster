@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { beforeNavigate } from '$app/navigation';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { fades } from '#lib/ui/fades.ts';
 	import { kept } from '#lib/ui/kept.svelte.ts';
@@ -8,13 +9,10 @@
 	import { overlay } from './overlay.svelte.ts';
 
 	/**
-	 * What opens over the Feed room: a post's pictures at full size, with
-	 * their descriptions, and the sign-in box for someone who pressed like,
-	 * repost or reply while signed out. Each is a modal dialog, so Escape or
-	 * a press on the veil puts it away. Each drops in as the veil comes up
-	 * (`dialog.drop` in src/motion.css), and keeps what it shows until it has
-	 * gone. Also the line that says when Bluesky turned down something the
-	 * person tried.
+	 * What opens over the Feed room: a post's pictures at full size, with their
+	 * descriptions, and the sign-in box for someone who pressed like, repost or
+	 * reply while signed out. Also the line that says when Bluesky turned down
+	 * something the person tried.
 	 */
 
 	let pictures = $state<HTMLDialogElement>();
@@ -23,6 +21,9 @@
 	/** The pictures being looked at, and what the sign-in box asks: each kept while its dialog goes. */
 	const looking = kept(() => overlay.pictures);
 	const asking = kept(() => overlay.signIn);
+	/** Why they can't, kept as long: it is over as soon as they can. */
+	const standing = kept(() => (actions.standing === 'ok' ? null : actions.standing));
+	const again = kept(() => actions.again);
 
 	const picture = $derived(looking.current ? looking.current.images[looking.current.index] : null);
 	const many = $derived((looking.current?.images.length ?? 0) > 1);
@@ -37,6 +38,13 @@
 		if (!signing) return;
 		if (overlay.signIn && !signing.open) signing.showModal();
 		if (!overlay.signIn && signing.open) signing.close();
+	});
+
+	// None of it belongs to the next page, or to this one on a later visit.
+	beforeNavigate(() => {
+		overlay.pictures = null;
+		overlay.signIn = null;
+		actions.problem = null;
 	});
 
 	// Once signed in (and allowed to like and so on), there is nothing left to ask.
@@ -102,7 +110,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <dialog
 	class="signing drop"
-	aria-label="Sign in"
+	aria-label={standing.current === 'silent' ? 'Your server isn’t answering' : 'Sign in'}
 	bind:this={signing}
 	onclose={() => (overlay.signIn = null)}
 	onclick={(event) => {
@@ -110,14 +118,14 @@
 	}}
 >
 	{#if asking.current}
-		{#if actions.standing === 'out'}
+		{#if standing.current === 'out'}
 			<SignIn
 				framed={false}
 				line="Sign in to {asking.current} from here. It is done in your own Bluesky account, as if you did it on Bluesky."
 			/>
-		{:else if actions.standing === 'unallowed'}
+		{:else if standing.current === 'unallowed'}
 			<h2>Allow liking and reposting</h2>
-			<p>{actions.again}</p>
+			<p>{again.current}</p>
 			<button
 				class="btn"
 				data-kind="primary"
@@ -127,9 +135,12 @@
 			>
 				{account.busy ? 'Opening…' : `Allow at ${account.server ?? 'your host'}`}
 			</button>
+		{:else if standing.current === 'silent'}
+			<h2>Your server isn’t answering</h2>
+			<p>{again.current}</p>
 		{:else}
 			<h2>Sign in again</h2>
-			<p>{actions.again}</p>
+			<p>{again.current}</p>
 			<button
 				class="btn"
 				data-kind="primary"
@@ -175,7 +186,7 @@
 	.pictures {
 		width: 100vw;
 		max-width: none;
-		height: 100dvh;
+		height: var(--window-h);
 		max-height: none;
 		margin: 0;
 		padding: 0;
@@ -272,8 +283,7 @@
 
 	/*
 	 * While the handle's suggestions are up, they hang past the foot of the
-	 * box, over the veil, as they do from the sheet the site's tools open.
-	 * Kept inside it, they were cut off at its edge.
+	 * box, over the veil: kept inside it, they are cut off at its edge.
 	 */
 	.signing:has(:global([role='listbox']:not([hidden]))) {
 		overflow: visible;

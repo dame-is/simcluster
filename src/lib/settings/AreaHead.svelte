@@ -1,11 +1,7 @@
 <!--
-  The head of one area's page under Settings (src/routes/settings): its name,
-  a line on what it holds, and the page's title, all from the list of areas
-  (./areas.ts).
-
-  On a phone the page stands alone, so a link over the name leads back up to
-  Settings. A wide window has the list of areas beside the page instead
-  (src/routes/settings/+layout.svelte), and the link is left out.
+  The head of one area's page under Settings: its name, a line on what it
+  holds, and the page's title, all from ./areas.ts. On a phone, where the list
+  of areas isn't beside the page, a link over the name leads back to Settings.
 
   `device` is for an area that is kept in this browser only, all of it: the
   page wears the tag once, under its name, and its cards don't.

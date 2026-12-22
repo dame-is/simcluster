@@ -6,6 +6,7 @@ import {
 	idOf,
 	labelRecord,
 	labelsOf,
+	nextChange,
 	make,
 	parseUri,
 	PRESENCE_WINDOW,
@@ -159,7 +160,7 @@ describe('toDb', () => {
 		const stray = rec(BO, make.reply(idOf(ADA, 'missing'), 'Hm', NOW - 8000));
 		const db = toDb([thread, reply, stray], names, NOW);
 		expect(db.threads).toHaveLength(1);
-		expect(db.replies.filter((r) => r.thread === threadId).map((r) => r.body)).toEqual(['Hi Ada']);
+		expect(db.replies.map((r) => [r.thread, r.body])).toEqual([[threadId, 'Hi Ada']]);
 	});
 
 	describe('replies to replies', () => {
@@ -577,6 +578,12 @@ describe('moderation', () => {
 		expect(toDb([message, lapsing(NOW + 60_000)], names, NOW).messages).toEqual([]);
 		expect(toDb([message, lapsing(NOW)], names, NOW).messages).toHaveLength(1);
 		expect(removed([lapsing(NOW - 1)], NOW)).toEqual(new Set());
+		// Until it lapses, that is when what shows next changes; a pin that lapses changes nothing.
+		expect(nextChange([message, lapsing(NOW + 60_000)], NOW)).toBe(NOW + 60_000);
+		expect(nextChange([message, lapsing(NOW + 60_000)], NOW + 60_000)).toBe(Infinity);
+		const pin = { ...label(GROUP.did, 'pin') };
+		pin.value = { ...(pin.value as object), exp: iso(NOW + 60_000) };
+		expect(nextChange([message, pin, label(GROUP.did, '!hide')], NOW)).toBe(Infinity);
 	});
 
 	it('lists the group’s labels with the key that takes each back, oldest first', () => {
@@ -767,6 +774,18 @@ describe('the whiteboard', () => {
 		expect(db.drawings.map((d) => d.by.name)).toEqual(['Ada']);
 		expect(db.drawings[0].at).toBe(NOW);
 		expect(toDb([ahead], names, NOW + 10 * 60_000).drawings).toHaveLength(1);
+	});
+
+	it('says when a drawing dated ahead is due, the soonest first', () => {
+		const drawing = (at: number) => rec(BO, make.drawing([marker([1, 1])], at));
+		const minute = 60_000;
+		const recs = [drawing(NOW + 9 * minute), drawing(NOW + 3 * minute), drawing(NOW - minute)];
+		const soonest = nextChange(recs, NOW);
+		expect(soonest).toBe(NOW + 2 * minute);
+		expect(toDb(recs, names, soonest - 1).drawings).toHaveLength(1);
+		expect(toDb(recs, names, soonest).drawings).toHaveLength(2);
+		expect(nextChange(recs, soonest)).toBe(NOW + 8 * minute);
+		expect(nextChange(recs, NOW + 8 * minute)).toBe(Infinity);
 	});
 
 	it('leaves out a drawing the group hides', () => {

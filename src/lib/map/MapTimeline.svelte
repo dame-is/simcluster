@@ -28,6 +28,7 @@
 		samples,
 		outages,
 		lineError,
+		hourError,
 		at,
 		playing,
 		speed,
@@ -41,6 +42,8 @@
 		samples: readonly Sample[] | null;
 		outages: readonly Outage[] | null;
 		lineError: string | null;
+		/** Why the hour at the playhead didn't load, if it didn't: playing stops there. */
+		hourError: string | null;
 		at: number;
 		playing: boolean;
 		speed: Speed;
@@ -91,6 +94,8 @@
 	}
 
 	function key(event: KeyboardEvent) {
+		// With one of these held it is the browser's shortcut, such as Alt+Left for Back.
+		if (event.altKey || event.ctrlKey || event.metaKey) return;
 		const step = keyStep(event.key, event.shiftKey);
 		if (step === null) return;
 		event.preventDefault();
@@ -127,6 +132,9 @@
 			Back to live
 		</button>
 	</div>
+	{#if hourError}
+		<p class="nx-tl-failed" role="status">{hourError}</p>
+	{/if}
 
 	<div
 		bind:this={track}

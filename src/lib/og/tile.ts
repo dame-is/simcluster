@@ -1,11 +1,10 @@
 /**
  * The look every share card wears: the page as its room's tile on Home,
- * drawn large. The tile wears the room's tint and its edge, the name is
- * where Home writes it, and what is in the room shows inside it. A room for
+ * drawn large, with what is in the room (scenes.ts) on its right. A room for
  * members is hatched, as it is on Home for someone who is not one. An
- * account's tile wears its community's ink, and what shows inside it is the
- * account's place on the map. Home and the pages that are not rooms stand
- * on the square the mark has in the middle of the floor: white, edged in ink.
+ * account's tile wears its community's ink. Home and the pages that are not
+ * rooms stand on the square the mark has in the middle of the floor: white,
+ * edged in ink.
  */
 
 import type { Card } from './cards.ts';
@@ -90,7 +89,7 @@ export function tile(card: Card, set: Inks): string {
 			text: name,
 			count: set['text-secondary'],
 			arrow: set['text-tertiary']
-		}).svg;
+		});
 		y += 92;
 		if (y <= FOOT - 26) {
 			out += write(facts.mutuals, {
@@ -121,9 +120,8 @@ export function tile(card: Card, set: Inks): string {
 
 /**
  * Home's words. Its name is the site's, so it is not written a second time
- * beside the mark at the tile's foot: the mark stands over the name, as it
- * does in the middle of the floor, with the site's line under them, and the
- * three are set in the middle of the tile's height.
+ * at the tile's foot: the mark, the name and the site's line stand together
+ * in the middle of the tile's height.
  */
 function front(card: Card, set: Inks, max: number): string {
 	const size = 108;
@@ -133,7 +131,8 @@ function front(card: Card, set: Inks, max: number): string {
 		max,
 		size: 92,
 		least: 24,
-		fill: set['text-primary']
+		fill: set['text-primary'],
+		oneLine: true
 	});
 	const line = passage(card.line, {
 		x: LEFT,

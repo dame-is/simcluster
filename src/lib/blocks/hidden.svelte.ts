@@ -2,53 +2,23 @@
  * Who is hidden from the signed-in member in the rooms, and why: by their
  * Bluesky blocks, which always count both ways, and by their mutes, if they
  * choose (src/lib/settings). hidden.ts decides; this reads what it decides
- * from.
+ * from, and keeps it between visits (src/lib/atproto/saved.ts).
+ * docs/atproto.md, "Blocks and mutes", says what is read where and how often.
  *
  * None of it asks Bluesky about anyone in the rooms, since that would tell
- * Bluesky's AppView who is in a members-only group (the reason members'
- * faces are read from their own servers, src/lib/atproto/faces.ts):
+ * Bluesky's AppView who is in a members-only group. Blocks and follows are
+ * read from each account's own server, signed out. Only who is on a
+ * moderation list is read from the AppView, signed out too, so Bluesky learns
+ * that a list is being read and not by which account. Mutes are private, so
+ * they are read as the member, once allowed (MUTE_SCOPES).
  *
- * - Blocks are public records in each account's own repo. The member's are
- *   read from their own server, and those of everyone who has written in
- *   the rooms from each one's own server, signed out
- *   (`com.atproto.repo.listRecords`), as their faces are.
- * - A block can also be a moderation list someone subscribes to (an
- *   `app.bsky.graph.listblock` record, read the same way). Who is on a list
- *   is read from Bluesky's public AppView (`app.bsky.graph.getList`), signed
- *   out: Bluesky learns that a list is being read, not by which account.
- * - Mutes are private, so they are read as the member, through their own
- *   server: whom they mute (`app.bsky.graph.getMutes`) and which lists they
- *   mute (`app.bsky.graph.getListMutes`). Both are about the member alone.
- *   That happens only while they want people they mute hidden and have
- *   allowed it (MUTE_SCOPES).
- * - A list blocks or mutes nobody its subscriber follows (hidden.ts), so
- *   follows are read too, as blocks are, from each account's own server:
- *   all of the member's, and someone else's only when one of their lists
- *   has the member on it, until the member is found among them.
+ * What someone wrote stays hidden until it is known whether there is a block
+ * (`wait` in hidden.ts). A mute not read yet hides nobody: seeing someone you
+ * muted for a moment does no harm a block guards against.
  *
- * Every three minutes, while the page is looked at, the first page of each
- * account's blocks (and of those follows) is read again, which is where
- * Bluesky's servers list the newest, and whom the member mutes. Every
- * twenty, all of it is, and who is on each list: that is how an unblock,
- * or an unfollow, is heard of. A block or follow made here, from someone's
- * page in the Directory, holds at once.
- *
- * Until it is known whether someone blocks the member, or is blocked by
- * them, what they wrote is hidden: a moment's wait is better than showing,
- * even briefly, someone who blocks the member. If their server doesn't
- * answer they are shown, and asked about again at the next round. A mute
- * not read yet doesn't hide anyone: seeing someone you muted for a moment
- * does no harm a block guards against. The rooms stay shut meanwhile, for
- * a few seconds at most, so that people don't turn up in them one by one
- * (`ready` in src/lib/atproto/rooms.svelte.ts).
- *
- * All of this is kept in the browser until the member signs out, beside
- * the rooms it is about (src/lib/atproto/saved.ts), so a visit after the
- * first knows at once who was hidden at the end of the last. The member's
- * own blocks are read again as the page opens, and everyone else's when the
- * round they were last read in is due to come again, as if the page had
- * been open all along. So for the few seconds that takes, someone who has
- * blocked the member since the last visit can still be seen.
+ * A quick round reads the first page of each listing, which is where
+ * Bluesky's servers put the newest. Only a full one hears of an unblock or an
+ * unfollow.
  */
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';
@@ -110,9 +80,8 @@ const SETTLE_MS = 1500;
 
 /**
  * How reading whom the member mutes is going. `off`: it isn't wanted, or
- * isn't allowed. `reading`, `read`, and `error` when the last try failed
- * (their server may not pass requests on to Bluesky), which is tried again
- * at the next round.
+ * isn't allowed. `error`: the last try failed (their server may not pass
+ * requests on to Bluesky), and it is tried again at the next round.
  */
 export type MuteStatus = 'off' | 'reading' | 'read' | 'error';
 
@@ -304,7 +273,6 @@ class Hidden {
 		this.#keepTimer ??= setTimeout(() => this.#keepNow(), KEEP_MS);
 	}
 
-	/** Keep it now, if there is anything new to keep. */
 	#keepNow() {
 		if (this.#keepTimer === undefined) return;
 		clearTimeout(this.#keepTimer);
@@ -329,41 +297,44 @@ class Hidden {
 		} satisfies Kept);
 	}
 
-	/** Whether someone is on any of these lists, as far as has been read. */
 	#on(lists: readonly string[], who: string): boolean {
 		return lists.some((list) => this.#members.get(list)?.has(who));
 	}
 
-	/**
-	 * How the member stands with an account, as far as has been read. A list
-	 * counts only against someone its subscriber doesn't follow (hidden.ts).
-	 */
+	/** How the member stands with an account, as far as has been read. */
 	#standing(did: string): Standing {
 		const me = this.#for;
 		const theirs = this.#theirs.get(did);
 		const follows = relations.followedHere(did) ?? !!this.#follows?.has(did);
 		const listed = (lists: readonly string[]) => !follows && this.#on(lists, did);
 		return {
-			blocking: (relations.blockedHere(did) ?? !!this.#mine?.has(did)) || listed(this.#myLists),
+			// A list of either kind waits for the member's follows: it doesn't count against anyone they follow.
+			blocking:
+				(relations.blockedHere(did) ?? !!this.#mine?.has(did)) ||
+				(this.#followsKnown && listed(this.#myLists)),
 			blockedBy:
 				!!me &&
 				!!theirs &&
 				theirs !== 'failed' &&
 				(theirs.direct || (!theirs.followsMe && this.#on(theirs.lists, me))),
-			// A mute list waits for the member's follows, so nobody they follow is muted for a moment.
 			muted: this.#muted.has(did) || (this.#followsKnown && listed(this.#muteLists))
 		};
 	}
 
-	/** Whether it is known yet whether there is a block between the member and this account. */
+	/**
+	 * Whether it is known yet whether there is a block between the member and
+	 * this account. Whom the member follows matters only to someone on a list
+	 * they block with.
+	 */
 	#known(did: string): boolean {
-		return this.#mineKnown && this.#theirs.has(did);
+		return (
+			this.#mineKnown &&
+			this.#theirs.has(did) &&
+			(this.#followsKnown || !this.#on(this.#myLists, did))
+		);
 	}
 
-	/**
-	 * Why someone is hidden from the member, or null. Null for the member
-	 * themselves, and while nobody is signed in.
-	 */
+	/** Why someone is hidden from the member, or null. */
 	why(did: string): Why | null {
 		const me = account.did;
 		if (!me || did === me || me !== this.#for) return null;
@@ -371,10 +342,8 @@ class Hidden {
 	}
 
 	/**
-	 * How much of someone the member sees in the rooms: everything (null), a
-	 * stub for a block either way or a mute they chose to hide, or nothing
-	 * yet (`wait`) while it isn't known whether there is a block. Anyone but
-	 * the member is `wait` until this has been told who is signed in.
+	 * `sightOf` for someone in the rooms. Anyone but the member is `wait` until
+	 * this has been told who is signed in.
 	 */
 	sight(did: string): Sight {
 		const me = account.did;
@@ -386,12 +355,10 @@ class Hidden {
 	/** Stubs of muted people's posts the member chose to show, this visit, by the post's id. */
 	#shown = new SvelteSet<string>();
 
-	/** Whether the member chose to show this muted post. */
 	shown(id: string): boolean {
 		return this.#shown.has(id);
 	}
 
-	/** Show these muted posts, for the rest of the visit. */
 	show(ids: readonly string[]) {
 		for (const id of ids) this.#shown.add(id);
 	}
@@ -484,7 +451,6 @@ class Hidden {
 		}
 	}
 
-	/** Whether anyone's blocks, or the member's mutes, name this list. */
 	#inUse(list: string): boolean {
 		if (this.#myLists.includes(list) || this.#muteLists.includes(list)) return true;
 		for (const theirs of this.#theirs.values()) {
@@ -548,12 +514,9 @@ class Hidden {
 
 	/**
 	 * The member's own blocks, and whom they follow, from their own server.
-	 * `full`: every page, which also hears of an unblock or unfollow;
-	 * otherwise the first, which adds new ones to what was read.
-	 *
-	 * Everyone in the rooms waits on this, so whom they follow, which can be
-	 * thousands, is waited for only where it matters: when the member blocks
-	 * with a list, since a list doesn't count against someone they follow.
+	 * Everyone in the rooms waits on the blocks, so whom they follow, which
+	 * can be thousands, is waited for only by whoever is on a list the member
+	 * blocks with (`#known`).
 	 */
 	async #readMine(full: boolean, gen: number) {
 		const me = this.#for;
@@ -586,8 +549,6 @@ class Hidden {
 			]);
 			if (gen !== this.#gen) return;
 			const next = unique(quick ? [...this.#myLists, ...lists] : lists);
-			if (next.length) await following;
-			if (gen !== this.#gen) return;
 			this.#mine = new Set(quick ? [...this.#mine!, ...blocks] : blocks);
 			this.#myLists = next;
 			await Promise.all(next.map((list) => this.#list(list, gen)));
@@ -698,7 +659,6 @@ class Hidden {
 		}
 	}
 
-	/** Whom the member mutes, and which lists, read as them through their own server. */
 	async #readMutes(gen: number) {
 		const session = this.#session;
 		if (!session || this.#mutesBusy) return;

@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
+	bytes,
 	cleanText,
+	dayAhead,
+	graphemes,
 	ordinal,
 	inkFor,
 	inkColor,
@@ -31,6 +34,10 @@ describe('safeUrl', () => {
 	});
 	it('adds https to a bare address', () => {
 		expect(safeUrl('example.com/thing')).toBe('https://example.com/thing');
+	});
+	it('keeps a path as it was written, only when it stays on this site', () => {
+		expect(safeUrl('/polls?open=1#latest')).toBe('/polls?open=1#latest');
+		expect(safeUrl('/\\polls')).toBeNull();
 	});
 	it('refuses anything that could run or is not a link', () => {
 		expect(safeUrl('javascript:alert(1)')).toBeNull();
@@ -84,6 +91,32 @@ describe('timeAhead', () => {
 	});
 });
 
+describe('dayAhead', () => {
+	const now = new Date(2026, 11, 20, 10, 0).getTime();
+
+	it('says only the time later today, as timeAhead does', () => {
+		const at = new Date(2026, 11, 20, 23, 30).getTime();
+		expect(dayAhead(at, now)).toBe(timeAhead(at, now));
+	});
+
+	it('says tomorrow and leaves the time out', () => {
+		expect(dayAhead(new Date(2026, 11, 21, 9, 5).getTime(), now)).toBe('tomorrow');
+		expect(dayAhead(new Date(2026, 11, 21, 23, 59).getTime(), now)).toBe('tomorrow');
+	});
+
+	it('gives the date further on and leaves the time out', () => {
+		const at = new Date(2026, 11, 27, 10, 0).getTime();
+		const said = dayAhead(at, now);
+		expect(said).toBe(
+			new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+		);
+		expect(said).toContain('27');
+		expect(said).not.toContain('tomorrow');
+		expect(said).not.toContain(timeAhead(at, now).split(' at ')[1]);
+		expect(said.length).toBeLessThan(timeAhead(at, now).length);
+	});
+});
+
 describe('initials', () => {
 	it('takes two letters', () => {
 		expect(initials('moss')).toBe('MO');
@@ -113,6 +146,29 @@ describe('count', () => {
 		expect(count(1, 'thread')).toBe('1 thread');
 		expect(count(3, 'thread')).toBe('3 threads');
 		expect(count(2, 'reply', 'replies')).toBe('2 replies');
+	});
+});
+
+describe('graphemes and bytes', () => {
+	it('counts what a reader sees as one character as one', () => {
+		expect(graphemes('👍🏽')).toBe(1);
+		expect(graphemes('🇳🇿')).toBe(1);
+		expect(graphemes('e\u0301')).toBe(1);
+		expect(graphemes('👨‍👩‍👧‍👦')).toBe(1);
+		expect(graphemes('👋🏽 hi')).toBe(4);
+		expect(graphemes('')).toBe(0);
+		expect(bytes('👨‍👩‍👧‍👦')).toBe(25);
+	});
+
+	it('counts code points in a browser without Intl.Segmenter', async () => {
+		vi.stubGlobal('Intl', {});
+		vi.resetModules();
+		try {
+			const without = await import('./text.ts');
+			expect(without.graphemes('héllo 🎧')).toBe(7);
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 });
 

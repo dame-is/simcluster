@@ -1,15 +1,11 @@
 /**
  * A member's face, read from their own server: the name and picture in
- * their Bluesky profile record (`app.bsky.actor.profile`, key `self`),
- * which is public and lives in their own repo.
+ * their Bluesky profile record (`app.bsky.actor.profile`, key `self`).
  *
  * The rooms do not ask Bluesky's AppView about members, since that would
- * tell it who is in a members-only group (src/lib/atproto/names.svelte.ts).
- * Asking each member's own server instead tells nobody anything new: the
- * rooms already resolve each member's DID (at plc.directory, for most) and
- * pull their records from that same server.
- *
- * Pure, so it can be tested without a network.
+ * tell it who is in a members-only group. Asking each member's own server
+ * tells nobody anything new: the rooms already resolve each member's DID (at
+ * plc.directory, for most) and pull their records from that same server.
  */
 
 export type Face = {
@@ -63,9 +59,8 @@ export function pdsOf(doc: unknown): string | null {
 const CID = /^b[a-z2-7]{20,100}$/;
 
 /**
- * What a profile record offers to show. When the person asks not to be shown
- * to anyone signed out (the `!no-unauthenticated` self-label) the face says
- * so, and only a signed-in member is shown it (./faces.svelte.ts).
+ * What a profile record offers to show. Someone who asks not to be shown to
+ * anyone signed out (the `!no-unauthenticated` self-label) is marked as such.
  */
 export function faceFromProfile(pds: string, did: string, value: unknown): Face {
 	if (!value || typeof value !== 'object') return {};

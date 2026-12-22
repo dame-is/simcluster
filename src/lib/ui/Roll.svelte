@@ -4,16 +4,12 @@
 
 	/**
 	 * Words or a figure that roll over to the next when they change, in place
-	 * of changing in one frame: a count of votes or replies, the name of where
-	 * you are, what a button says.
+	 * of changing in one frame.
 	 *
 	 * A number rolls figure by figure, so only the figures that change move,
-	 * and it rolls upward when it grows and downward when it shrinks. Words
-	 * roll as one piece, the way `way` says (1 is upward), and the space they
-	 * take follows the new words across.
-	 *
-	 * It is the size of what it shows and sits on the line like any other
-	 * word. Nothing rolls when the page first shows it.
+	 * upward when it grows and downward when it shrinks. Words roll as one
+	 * piece, the way `way` says (1 is upward), and the space they take goes
+	 * across to its new width. Nothing rolls when the page first shows it.
 	 */
 	let { value, way = 1 }: { value: string | number; way?: 1 | -1 } = $props();
 
@@ -41,8 +37,9 @@
 		width = untrack(() => box)?.getBoundingClientRect().width ?? 0;
 	});
 
-	// After it has: the space the words take goes across to its new width with them. While it
-	// does, the words are cut at its edge and not shortened to fit it (see `data-sizing` below).
+	// After it has: the space the words take goes across to its new width with them, and
+	// until it is there the words are cut at its edge and not shortened to fit it
+	// (`data-sizing` below).
 	$effect(() => {
 		void text;
 		const node = box;
@@ -121,8 +118,8 @@
 	}
 
 	/*
-	 * While the space is changing width, an ellipsis would come and go in the middle of the
-	 * roll. The words keep their own width, and the space cuts them off at its edge.
+	 * An ellipsis would come and go in the middle of the roll. The words keep
+	 * their own width, and the space cuts them off at its edge.
 	 */
 	.words:global([data-sizing]) {
 		overflow-x: clip;

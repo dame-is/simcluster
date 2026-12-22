@@ -8,16 +8,11 @@
 	import { SITE_NAME } from '#lib/site.ts';
 
 	/**
-	 * Notifications, an area of Settings (src/lib/settings/areas.ts): what is
-	 * sent to this device while the site is closed (src/lib/push,
-	 * docs/push.md), and how to put the site on a phone's home screen, which
-	 * an iPhone needs before it can be sent anything. A suggestion over the
-	 * page offers the home screen once (src/lib/install); the steps are kept
-	 * here for whenever they are wanted after that.
-	 *
-	 * Each device chooses for itself, so none of this goes to the person's
-	 * account. What the rooms say is new while the site is open is another
-	 * area (src/routes/settings/rooms).
+	 * Notifications, an area of Settings: what is sent to this device while the
+	 * site is closed (src/lib/push, docs/push.md), and how to put the site on a
+	 * phone's home screen, which an iPhone needs before it can be sent
+	 * anything. Each device chooses for itself, so none of this goes to the
+	 * person's account.
 	 */
 </script>
 

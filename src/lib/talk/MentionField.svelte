@@ -1,30 +1,33 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { hidden } from '#lib/blocks/hidden.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
+	import { count as counted } from '#lib/data/text.ts';
 	import Disc from '#lib/ui/Disc.svelte';
+	import { fold } from '#lib/ui/motion.ts';
+	import { overBy } from './length.ts';
 	import { complete, suggestMembers, typingAt, type Mentionable } from './mentions.ts';
 	import { people } from './people.svelte.ts';
 	import { completePlace, placingAt, suggestPlaces, type Linkable } from './places.ts';
 
 	/**
 	 * A box to write a line of chat, a reply or a comment in. Typing @ lists
-	 * members to mention, people already in the thread (or the chat) first,
-	 * and narrows the list as a name or handle is typed (./mentions.ts says
-	 * why it is the group's own list and not Bluesky's search). With
-	 * `summons`, as in the chat, @@ lists members to call there instead
-	 * (./summons.ts), whoever is around elsewhere first. Typing # lists
-	 * places to link to (./places.ts): rooms, threads, polls and games, and
-	 * picking one writes its address, which the line or the post shows as
-	 * the place (./SpotLink.svelte). Up and down choose, Enter or Tab puts
-	 * the handle or the address in, Escape puts the list away. Ctrl or ⌘
-	 * and Enter sends the form, and so does Enter alone with `enterSends`
-	 * (Shift and Enter then starts a new line); Escape with no list open
-	 * calls `oncancel`, if there is one.
+	 * members to mention (./mentions.ts), people already in the thread (or the
+	 * chat) first. With `summons`, as in the chat, @@ lists members to call
+	 * there instead (./summons.ts). Typing # lists places to link to
+	 * (./places.ts).
+	 *
+	 * Up and down choose, Enter or Tab puts the handle or the address in,
+	 * Escape puts the list away. Ctrl or ⌘ and Enter sends the form, and so
+	 * does Enter alone with `enterSends`; Escape with no list open calls
+	 * `oncancel`, if there is one.
 	 *
 	 * The list hangs under the line being written, found by a hidden copy of
 	 * the text set the same way as the box, or over it where there is no
 	 * room under it.
+	 *
+	 * With `limit`, words that are too long stay whole and a line under the
+	 * box says by how much (./length.ts). The form is not to send them.
 	 */
 	let {
 		id,
@@ -32,6 +35,8 @@
 		field = $bindable(),
 		rows = 4,
 		maxlength = 4000,
+		limit,
+		limitBytes,
 		required = false,
 		focus = false,
 		first = [],
@@ -48,7 +53,12 @@
 		/** The box itself, for whatever wants to move it or mark it. */
 		field?: HTMLTextAreaElement;
 		rows?: number;
+		/** Where the box stops taking more, for one without a `limit`. */
 		maxlength?: number;
+		/** How long what is written can be, in characters. */
+		limit?: number;
+		/** And in bytes, where that is less than a reply can be. */
+		limitBytes?: number;
 		required?: boolean;
 		/** Put the caret in it as soon as it is drawn. */
 		focus?: boolean;
@@ -78,6 +88,7 @@
 	let width = $state(0);
 	/** Counts the box's scrolls, so the list follows the line it hangs from. */
 	let scrolled = $state(0);
+	const over = $derived(limit === undefined ? 0 : overBy(value, limit, limitBytes));
 
 	const partial = $derived(focused ? typingAt(value, caret, summons) : null);
 	/** A link to a place being typed after #, where no mention is. */
@@ -154,7 +165,6 @@
 		if (placing) void put(completePlace(value, placing, `${location.origin}${place.path}`));
 	}
 
-	/** Put in the one the arrow keys are on. */
 	function pickActive() {
 		const i = Math.min(active, count - 1);
 		if (partial) choose(options[i]);
@@ -162,6 +172,8 @@
 	}
 
 	function onkeydown(event: KeyboardEvent) {
+		// While a word is being composed, the keys are the input method's.
+		if (event.isComposing) return;
 		if (listing) {
 			const n = count;
 			if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -181,9 +193,7 @@
 				return;
 			}
 		}
-		const sends = enterSends
-			? !event.shiftKey && !event.isComposing
-			: event.metaKey || event.ctrlKey;
+		const sends = enterSends ? !event.shiftKey : event.metaKey || event.ctrlKey;
 		if (event.key === 'Enter' && sends) {
 			event.preventDefault();
 			field?.form?.requestSubmit();
@@ -204,7 +214,7 @@
 		bind:this={field}
 		bind:value
 		{rows}
-		{maxlength}
+		maxlength={limit === undefined ? maxlength : undefined}
 		{required}
 		{placeholder}
 		{enterkeyhint}
@@ -212,6 +222,8 @@
 		aria-autocomplete="list"
 		aria-controls="{id}-list"
 		aria-activedescendant={listing ? `${id}-opt-${active}` : undefined}
+		aria-invalid={over > 0 || undefined}
+		aria-describedby={over ? `${id}-over` : undefined}
 		oninput={where}
 		onkeyup={where}
 		onpointerup={where}
@@ -223,8 +235,11 @@
 		onblur={() => (focused = false)}
 		{onkeydown}
 		{@attach (node) => {
-			if (focus) node.focus();
+			if (untrack(() => focus)) node.focus();
 		}}></textarea>
+	{#if over}
+		<p id="{id}-over" class="over small" in:fold out:fold>{counted(over, 'character')} over</p>
+	{/if}
 
 	{#if listing}
 		<div class="field mirror" aria-hidden="true">
@@ -303,6 +318,12 @@
 		width: 100%;
 	}
 
+	.over {
+		padding-top: 4px;
+		font-weight: 600;
+		color: var(--danger);
+	}
+
 	/* The box and its hidden copy wrap their words the same way. */
 	textarea,
 	.mirror {
@@ -373,7 +394,6 @@
 		color: var(--text-tertiary);
 	}
 
-	/* A place, in the colour of its room, as a room's name is marked at the head of its page. */
 	.place-swatch {
 		flex: none;
 		width: 12px;
@@ -383,7 +403,6 @@
 		border-radius: 3px;
 	}
 
-	/* Where they are, or that they are here (or what kind of place it is): at the row's end. */
 	.opt-note {
 		flex: none;
 		margin-left: auto;

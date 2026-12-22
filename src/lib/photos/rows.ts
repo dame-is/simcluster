@@ -1,20 +1,16 @@
 /**
- * How an album's photos are laid out on its page (src/routes/photos/+page.svelte):
- * in rows that run the width of the room, each photo whole, at its own
- * shape, and each row as tall as its photos need to fill it. Nothing is
- * cropped, as a photographer's own page would have it. Pure, so it can be
- * tested; the page measures the width and draws the rows.
+ * How an album's photos are laid out on its page
+ * (src/routes/photos/+page.svelte): in rows that run the width of the room,
+ * each photo whole, at its own shape, and each row as tall as its photos
+ * need to fill it. Pure, so it can be tested; the page measures the width
+ * and draws the rows.
  *
  * A row is filled photo by photo until it would be shorter than the height
  * aimed at, and then ends either with that photo or before it, whichever
- * leaves the row nearer that height. The last row is left at that height
- * rather than stretched to fill, unless the whole album fits in one row:
- * then it is shown as large as the width allows, up to `most`, so an album
- * of one or two photos fills the page.
+ * leaves the row nearer that height.
  */
 
 export type Row = {
-	/** Its height, in pixels. */
 	height: number;
 	/** The photos in it, by their place in the album. */
 	photos: number[];
@@ -46,8 +42,7 @@ const heightFor = (ratios: number[], width: number, gap: number) =>
 
 /**
  * The rows for photos of these shapes, each its width over its height, in
- * a gallery `width` pixels across. A shape that isn't a positive number is
- * taken as 1, square.
+ * a gallery `width` pixels across.
  */
 export function rowsFor(ratios: number[], width: number, fit: Fit = fitFor(width)): Row[] {
 	if (!(width > 0) || !ratios.length) return [];

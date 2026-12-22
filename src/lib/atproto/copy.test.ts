@@ -350,6 +350,94 @@ describe('between visits', () => {
 		expect(says(copy)).toEqual(['one', 'two']);
 	});
 
+	it('nor when the host has said what is in it: its word is not kept, so the next visit asks again', async () => {
+		vi.spyOn(console, 'info').mockImplementation(() => {});
+		host.put(ME, 'm', note('mine'));
+		for (const repo of [ADA, BO, CY]) {
+			host.put(repo, 'a', note('late'));
+			host.hold.set(repo, new Promise(() => {}));
+		}
+		const first = open().copy;
+		await first.lay(
+			async (_, got) =>
+				got(
+					[ADA, BO, CY].map((repo) => ({
+						repo,
+						collection: NOTE,
+						rkey: 'a',
+						value: note('from the host'),
+						cid: CIDS[0]
+					})),
+					new Set()
+				),
+			() => {}
+		);
+		void first.round();
+		await vi.advanceTimersByTimeAsync(5_000);
+		expect([ADA, BO, CY].some((repo) => first.unread(repo))).toBe(false);
+		void first.keep();
+		await settle();
+		first.close();
+		expect(await open().copy.restore()).toBe(false);
+	});
+
+	it('knows whose things are here only in part, while the host has older ones to send', async () => {
+		vi.spyOn(console, 'info').mockImplementation(() => {});
+		host.put(ME, 'm', note('mine'));
+		host.put(ADA, 'a', note('late'));
+		host.hold.set(ADA, new Promise(() => {}));
+		const { copy } = open();
+		void copy.round();
+		await settle();
+		const some = [{ repo: ADA, collection: NOTE, rkey: 'a', value: note('late'), cid: CIDS[0] }];
+		let rest = () => {};
+		const laying = copy.lay(
+			async (_, got) => {
+				got(some, new Set([NOTE]));
+				await new Promise<void>((done) => (rest = done));
+				got([], new Set());
+			},
+			() => {}
+		);
+		await settle();
+		expect([ME, ADA].map((repo) => copy.unread(repo))).toEqual([false, false]);
+		expect([ME, ADA].map((repo) => copy.partly(repo))).toEqual([false, true]);
+		rest();
+		await laying;
+		expect(copy.partly(ADA)).toBe(false);
+		copy.close();
+	});
+
+	it('does not take a round that hardly anyone’s server answered for the whole space', async () => {
+		host.put(ME, 'm', note('mine'));
+		for (const repo of [ADA, BO, CY]) {
+			host.put(repo, 'a', note('late'));
+			host.hold.set(repo, new Promise(() => {}));
+		}
+		const first = open().copy;
+		void first.round();
+		await vi.advanceTimersByTimeAsync(5_000);
+		expect([ME, ADA, BO, CY].map((repo) => first.unread(repo))).toEqual([false, true, true, true]);
+		void first.keep();
+		await settle();
+		// So what the host has of it is still wanted, and stands in for them when it comes.
+		vi.spyOn(console, 'info').mockImplementation(() => {});
+		const list = [ADA, BO, CY].map((repo) => ({
+			repo,
+			collection: NOTE,
+			rkey: 'a',
+			value: note('from the host'),
+			cid: CIDS[0]
+		}));
+		const laid = vi.fn();
+		await first.lay(async (_, got) => got(list, new Set()), laid);
+		expect(laid).toHaveBeenCalledOnce();
+		expect(first.unread(ADA)).toBe(false);
+		first.close();
+		// And the next visit does not open on one person's things.
+		expect(await open().copy.restore()).toBe(false);
+	});
+
 	it('keeps what servers hold, not what was laid over it', async () => {
 		host.put(ME, 'a', note('saved'));
 		const { copy } = open();
@@ -361,6 +449,20 @@ describe('between visits', () => {
 		const next = open().copy;
 		await next.restore();
 		expect(says(next)).toEqual(['saved']);
+	});
+
+	it('says what a repo’s server sent for a record, whatever has been laid over it', async () => {
+		host.put(ADA, '1', note('one'));
+		const { copy } = open();
+		const key = keyOf(ADA, NOTE, '1');
+		expect(copy.read(key)).toBeUndefined();
+		await copy.round();
+		copy.recs.delete(key);
+		expect(copy.read(key)).toMatchObject({ value: note('one'), cid: CIDS[0] });
+		host.delete(ADA, '1');
+		await copy.round();
+		expect(copy.read(key)).toBeNull();
+		copy.close();
 	});
 
 	it('pulls whole again what does not read back', async () => {

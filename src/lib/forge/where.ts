@@ -1,10 +1,7 @@
 /**
  * Where the Tangled room is, from its address, and the address of each thing
- * in it.
- *
- * The front (/tangled) has the repository at a glance: its files, the latest
- * changes, the open issues and the ways to help. Everything else is a level
- * down from it (src/lib/place.ts), in the address so it can be linked to:
+ * in it. Everything but the front (/tangled) is a level down from it
+ * (src/lib/place.ts):
  *
  *   ?tree=src/lib          a folder
  *   ?blob=src/lib/rooms.ts a file (#L12 for one of its lines)
@@ -71,10 +68,7 @@ export function lineOf(hash: string): number | null {
 	return m ? Number(m[1]) : null;
 }
 
-/**
- * The address of a place in the Tangled room. Slashes in a path are left as
- * they are, so the address reads as the path does.
- */
+/** The address of a place in the room. Slashes in a path are left as they are, so it reads as the path does. */
 export function hrefOf(where: Where): string {
 	const q = (pairs: [string, string][]) =>
 		'/tangled?' +
@@ -110,7 +104,21 @@ export function hrefOf(where: Where): string {
 	}
 }
 
-/** What the page is called at the head of the room, for each place. */
+/** Which of a phone's two tabs a place is under (./Tabs.svelte), or null for the issues and the form, under neither. */
+export function tabOf(where: Where): 'code' | 'changes' | null {
+	switch (where.view) {
+		case 'front':
+		case 'tree':
+		case 'blob':
+			return 'code';
+		case 'commits':
+			return 'changes';
+		default:
+			return null;
+	}
+}
+
+/** What the page is called at the head of the room. */
 export function titleOf(where: Where): string {
 	switch (where.view) {
 		case 'front':

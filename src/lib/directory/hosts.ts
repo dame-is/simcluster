@@ -1,15 +1,12 @@
+import { isObject } from '#lib/data/json.ts';
 import { safeUrl } from '#lib/data/text.ts';
 import type { Directory, Member } from './members.ts';
 
 /**
- * The servers the Directory's accounts live on, off Bluesky's own: each
- * one's name and who from the list is on it, as the graph file has them
- * (static/graph/simcluster.json, read on the day it was gathered). Whether
- * a server takes new accounts is not in the file. The page asks each one
- * itself (hosts.svelte.ts), and `readDescription` makes sense of the answer.
- *
- * The file knows who is on a server, not who runs it, so nothing here says
- * whose a server is.
+ * The servers the Directory's accounts live on, off Bluesky's own: each one's
+ * name and who from the list is on it, as the graph file has them. Whether a
+ * server takes new accounts is not in the file. The page asks each one itself
+ * (hosts.svelte.ts), and `readDescription` makes sense of the answer.
  */
 
 export type Host = {
@@ -75,12 +72,9 @@ export type Description = {
 	privacy?: string;
 };
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-	typeof value === 'object' && value !== null && !Array.isArray(value);
-
 /** A server's description, or null when what came back isn't one. */
 export function readDescription(body: unknown): Description | null {
-	if (!isRecord(body)) return null;
+	if (!isObject(body)) return null;
 	const domains = Array.isArray(body.availableUserDomains)
 		? [
 				...new Set(
@@ -100,9 +94,12 @@ export function readDescription(body: unknown): Description | null {
 			: invite === true
 				? 'invite'
 				: 'unsaid';
-	const links = isRecord(body.links) ? body.links : {};
-	const link = (value: unknown) =>
-		typeof value === 'string' ? (safeUrl(value) ?? undefined) : undefined;
+	const links = isObject(body.links) ? body.links : {};
+	// Only a whole address: a path alone would open a page of this site.
+	const link = (value: unknown) => {
+		const url = typeof value === 'string' ? safeUrl(value) : null;
+		return url && !url.startsWith('/') ? url : undefined;
+	};
 	return {
 		signup,
 		domains,

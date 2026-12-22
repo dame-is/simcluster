@@ -9,8 +9,10 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { account } from '#lib/atproto/account.svelte.ts';
+	import { group } from '#lib/atproto/group.svelte.ts';
+	import { handedPass } from '#lib/atproto/guests.ts';
 	import Badge from '#lib/directory/Badge.svelte';
-	import { cardNumber, loadDirectory } from '#lib/directory/load.ts';
+	import { cardNumber, dayOf, loadDirectory } from '#lib/directory/load.ts';
 	import type { Directory, Member } from '#lib/directory/members.ts';
 	import { profiles, unread } from '#lib/directory/profiles.svelte.ts';
 	import { EASE, QUICK, still } from './motion.ts';
@@ -47,6 +49,11 @@
 	 * Someone who joined before there was any of this has it the next time
 	 * they are here (`late`), with words that say so and the day they did
 	 * join on the badge.
+	 *
+	 * A guest is handed a guest pass, with words of their own: someone with
+	 * the group's guest role, or someone who has just joined and is not on
+	 * the saved list while the group is invite-only, since then only an admin's
+	 * asking gets them in and the role may not have been given yet (handedPass in src/lib/atproto/guests.ts).
 	 */
 	let {
 		titleId,
@@ -103,12 +110,17 @@
 	const short = $derived((innerHeight.current ?? 800) < 600);
 
 	/** The day they joined, where they are, as the saved list writes a day: null when it is not known. */
-	const day = $derived.by(() => {
-		const at = since ? new Date(since) : null;
-		if (!at || Number.isNaN(at.getTime())) return null;
-		const two = (n: number) => String(n).padStart(2, '0');
-		return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
-	});
+	const day = $derived(dayOf(since));
+
+	/** Whether what they are handed is a guest pass. A list that did not load leaves it to the role. */
+	const guest = $derived(
+		handedPass({
+			roles: group.standing?.roles,
+			justJoined: !late,
+			inviteOnly: group.face?.joinPolicy === 'invite',
+			onList: directory && member !== undefined ? member !== null : undefined
+		})
+	);
 
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -257,7 +269,7 @@
 	<div class="scene" bind:this={scene}>
 		<div class="issue">
 			<div class="slot mono" aria-hidden="true">
-				<span>{groupName} · members</span>
+				<span>{groupName} · {guest ? 'guests' : 'members'}</span>
 				<i class="lamp"></i>
 			</div>
 			<div class="feed">
@@ -274,6 +286,7 @@
 								{directory}
 								{member}
 								joined={day}
+								{guest}
 								size={small ? 'small' : 'full'}
 								foot={!short}
 								fresh
@@ -285,7 +298,17 @@
 		</div>
 
 		<div class="words" bind:this={words}>
-			{#if late}
+			{#if guest}
+				<h2 id={titleId} class="display" style:--i="0">
+					{late ? 'Here’s your guest pass' : 'You’re in'}
+				</h2>
+				<p id="{titleId}-line" style:--i="1">
+					Welcome to {groupName}{called ? `, ${called}` : ''}. {late
+						? 'Your guest pass opens'
+						: 'This is your guest pass, and it opens'} every members’ room. What you write in them is
+					kept in your own account, and only members can read it.
+				</p>
+			{:else if late}
 				<h2 id={titleId} class="display" style:--i="0">Here’s your badge</h2>
 				<p id="{titleId}-line" style:--i="1">
 					You joined {groupName} before badges were handed out{called ? `, ${called}` : ''}. This
@@ -339,10 +362,8 @@
 <style>
 	.welcome {
 		/*
-		 * When each thing happens, counted from when the screen opens: the
-		 * slot comes down, the badge is fed out, it is let go, the light
-		 * passes while it settles, the words come up. The badge reads the
-		 * light from here.
+		 * When each thing happens, counted from when the screen opens. The
+		 * badge reads the light from here.
 		 */
 		--at-slot: 200ms;
 		--at-feed: 480ms;
@@ -393,8 +414,7 @@
 
 	/*
 	 * Each half is the site's paper with its grid drawn, set out from the
-	 * middle of the window, so the two halves' lines meet and the paper reads
-	 * as one sheet until it parts.
+	 * middle of the window, so the two halves' lines meet until it parts.
 	 */
 	.door {
 		position: relative;
@@ -436,7 +456,7 @@
 		left: 0;
 	}
 
-	/* Going in: the edges show where they meet, and then they part, each a little past its side of the window. */
+	/* The edges show, and then the doors part, each a little past its side of the window. */
 	[data-leaving] .door {
 		box-shadow: var(--shadow-pop);
 	}
@@ -475,11 +495,7 @@
 		justify-items: center;
 	}
 
-	/*
-	 * The slot the badge comes out of: a bar of ink a little wider than the
-	 * badge, with a lamp that blinks while it works. Once the badge is out it
-	 * goes back up, and is not seen again.
-	 */
+	/* The slot the badge comes out of, a bar of ink with a lamp that blinks while it works. */
 	.slot {
 		position: relative;
 		z-index: 1;
@@ -549,7 +565,6 @@
 		}
 	}
 
-	/* On for each push, off between them. */
 	@keyframes slot-lamp {
 		0%,
 		24%,
@@ -575,9 +590,9 @@
 	}
 
 	/*
-	 * Where the badge comes out. While it is being fed, nothing shows above
-	 * the slot's foot: the badge is there, higher up, and cut away. Its
-	 * shadow and its swing are let past the other three sides.
+	 * While the badge is being fed, nothing shows above the slot's foot: it is
+	 * there, higher up, and cut away. Its shadow and its swing are let past the
+	 * other three sides.
 	 */
 	.feed {
 		/* Tucked a little under the slot, and with room at its foot for the drop the badge hangs at. */
@@ -664,9 +679,8 @@
 	}
 
 	/*
-	 * The badge itself, off the paper once it is let go: it leans towards a
-	 * mouse (--lean-x and --lean-y, which `lean` sets), and goes to their disc
-	 * when they go in.
+	 * The badge itself: it leans towards a mouse (--lean-x and --lean-y, which
+	 * `lean` sets), and goes to their disc when they go in.
 	 */
 	.tilt {
 		border-radius: var(--radius-card);
@@ -732,9 +746,9 @@
 	}
 
 	/*
-	 * Where the words reach past the foot of the window (a small phone, a
-	 * long name, large type), the way in does not go down with them. It stays
-	 * at the foot on a strip of paper, and the rest moves under it.
+	 * Where the words reach past the foot of the window, the way in does not go
+	 * down with them. It stays at the foot on a strip of paper, and the rest
+	 * moves under it.
 	 */
 	[data-tall] .row {
 		position: sticky;
@@ -743,7 +757,7 @@
 		z-index: 2;
 	}
 
-	/* The strip: paper, let in softly along its top, and drawn out to both edges of the window, which takes no room. */
+	/* The strip: paper, let in softly along its top, and drawn out to both edges of the window. */
 	[data-tall] .row::before {
 		position: absolute;
 		inset: -20px 0 calc(-1 * var(--foot));
@@ -752,7 +766,6 @@
 		border-image: linear-gradient(transparent, var(--bg-primary) 20px) fill 0 / 0 / 0 100vw;
 	}
 
-	/* A window with little room: everything sits closer. */
 	[data-size='small'] .scene {
 		--foot: calc(14px + env(safe-area-inset-bottom, 0px));
 
@@ -792,9 +805,8 @@
 	}
 
 	/*
-	 * Where less motion is asked for, nothing here moves: the badge is there,
-	 * and the way in under it. The slot only ever has work to show,
-	 * so it is left out. A delay is not shortened by the rule at the end of
+	 * Where less motion is asked for, the slot, which only ever has work to
+	 * show, is left out. A delay is not shortened by the rule at the end of
 	 * src/app.css, so what would have waited its turn is told not to.
 	 */
 	@media (prefers-reduced-motion: reduce) {

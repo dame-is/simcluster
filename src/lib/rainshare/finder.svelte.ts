@@ -47,7 +47,6 @@ export type Issue = {
 	subject: Subject;
 };
 
-/** One of the member's repos, on whichever forge. */
 export type Repo = {
 	key: string;
 	forge: Forge;
@@ -132,7 +131,6 @@ export class Finder {
 	login = $state<string | null>(null);
 	/** Where it came from: typed here, or the member's Rainshare settings. */
 	loginFrom = $state<'here' | 'rainshare' | null>(null);
-	/** Whether the GitHub username is still being looked for. */
 	lookingForLogin = $state(false);
 	#started = false;
 	/** Each forge's latest listing, so an answer to an earlier one (a username since changed) is dropped. */

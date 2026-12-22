@@ -28,6 +28,11 @@ const fake = vi.hoisted(() => {
 		own: [] as { method: string; query: Record<string, unknown> }[],
 		registered: [] as { kinds: Kind[]; proof?: string; untie?: boolean }[],
 		relayed: [] as { proof: string; items: unknown[] }[],
+		/** Whether the database can't be reached. */
+		down: false,
+		/** Set to run while their server is signing a proof, or while the database is taking one in. */
+		signing: null as null | (() => Promise<void>),
+		takingIn: null as null | (() => Promise<void>),
 		/** What the database has for the device. */
 		standing: null as null | { kinds: Kind[]; did: string | null; checking: boolean; refused: null }
 	};
@@ -50,6 +55,7 @@ vi.mock('#lib/atproto/xrpc.ts', () => ({
 	missingScope: () => false,
 	own: async (_session: unknown, method: string, { query }: { query: Record<string, unknown> }) => {
 		fake.own.push({ method, query });
+		await fake.signing?.();
 		return { token: `token.for.${String(query.lxm)}` };
 	}
 }));
@@ -59,7 +65,9 @@ vi.mock('./registry.ts', () => ({
 		kinds: Kind[],
 		options: { proof?: string; untie?: boolean } = {}
 	) => {
+		if (fake.down) throw new Error('Not reached');
 		fake.registered.push({ kinds: [...kinds], ...options });
+		if (options.proof) await fake.takingIn?.();
 		const was = fake.standing;
 		fake.standing = {
 			kinds: [...kinds],
@@ -71,6 +79,7 @@ vi.mock('./registry.ts', () => ({
 	},
 	// The consumer checks a waiting proof by the next time the page asks.
 	standing: async () => {
+		if (fake.down) throw new Error('Not reached');
 		if (fake.standing?.checking)
 			fake.standing = { ...fake.standing, did: 'did:plc:me', checking: false };
 		return fake.standing;
@@ -82,6 +91,13 @@ vi.mock('./registry.ts', () => ({
 		fake.relayed.push({ proof, items });
 	}
 }));
+
+/** Storage over a map, so a test can look in it, and a page opened again finds what is there. */
+const storage = (kept: Map<string, string>) => ({
+	getItem: (k: string) => kept.get(k) ?? null,
+	setItem: (k: string, v: string) => void kept.set(k, v),
+	removeItem: (k: string) => void kept.delete(k)
+});
 
 /** A browser that can be sent pushes, and has permission once asked. */
 function browser(permission: NotificationPermission = 'default') {
@@ -102,6 +118,7 @@ function browser(permission: NotificationPermission = 'default') {
 		}
 	};
 	const kept = new Map<string, string>();
+	const local = new Map<string, string>();
 	const Notification = {
 		permission,
 		requestPermission: async () => (Notification.permission = 'granted')
@@ -114,12 +131,9 @@ function browser(permission: NotificationPermission = 'default') {
 		maxTouchPoints: 0,
 		serviceWorker: { ready: Promise.resolve(reg) }
 	});
-	vi.stubGlobal('sessionStorage', {
-		getItem: (k: string) => kept.get(k) ?? null,
-		setItem: (k: string, v: string) => void kept.set(k, v),
-		removeItem: (k: string) => void kept.delete(k)
-	});
-	return { kept, subscribe: () => (sub = made()) };
+	vi.stubGlobal('sessionStorage', storage(kept));
+	vi.stubGlobal('localStorage', storage(local));
+	return { kept, local, reg, subscribe: () => (sub = made()) };
 }
 
 async function fresh() {
@@ -137,12 +151,17 @@ beforeEach(() => {
 	fake.own = [];
 	fake.registered = [];
 	fake.relayed = [];
+	fake.down = false;
+	fake.signing = null;
+	fake.takingIn = null;
 	fake.standing = null;
+	vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 
 afterEach(() => {
 	vi.useRealTimers();
 	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
 });
 
 describe('turning notifications on', () => {
@@ -192,11 +211,6 @@ describe('turning notifications on', () => {
 		// Back from their server: a new page, the same tab.
 		fake.account.pushing = 'yes';
 		vi.resetModules();
-		vi.stubGlobal('sessionStorage', {
-			getItem: (k: string) => b.kept.get(k) ?? null,
-			setItem: (k: string, v: string) => void b.kept.set(k, v),
-			removeItem: (k: string) => void b.kept.delete(k)
-		});
 		const back = await fresh();
 		const started = back.start();
 		await vi.advanceTimersByTimeAsync(5000);
@@ -209,11 +223,232 @@ describe('turning notifications on', () => {
 		expect(b.kept.size).toBe(0);
 	});
 
+	/** Turn them on as someone whose sign-in doesn't allow proofs yet: they are away at their server. */
+	async function away() {
+		fake.account.pushing = 'no';
+		const b = browser();
+		const push = await fresh();
+		await push.start();
+		await push.turnOn();
+		expect(b.kept.size).toBe(1);
+		vi.resetModules();
+		return b;
+	}
+
+	it('finishes once the sign-in is picked up, when that comes after the device is looked at', async () => {
+		const b = await away();
+		fake.account.pushing = 'yes';
+		fake.account.session = null;
+		const back = await fresh();
+		await back.start();
+		expect(back.state).toBe('on');
+		expect(back.kinds).toEqual(['announcements']);
+		expect(b.kept.size).toBe(1);
+
+		fake.account.session = { did: 'did:plc:me' };
+		const tied = back.finishTying();
+		await vi.advanceTimersByTimeAsync(5000);
+		await tied;
+		expect(back.mine).toBe(true);
+		expect(back.kinds).toEqual(['rooms', 'announcements']);
+		expect(b.kept.size).toBe(0);
+	});
+
+	it('does not send them back to their server when they said no there', async () => {
+		const b = await away();
+		const back = await fresh();
+		await back.start();
+		expect(fake.account.allowPushing).toHaveBeenCalledOnce();
+		expect(back.kinds).toEqual(['announcements']);
+		expect(b.kept.size).toBe(0);
+	});
+
+	it('leaves what one person chose out of it when someone else signs in', async () => {
+		const b = await away();
+		fake.account.pushing = 'yes';
+		fake.account.session = { did: 'did:plc:bo' };
+		const back = await fresh();
+		await back.start();
+		expect(fake.own).toEqual([]);
+		expect(back.kinds).toEqual(['announcements']);
+		expect(b.kept.size).toBe(0);
+	});
+
+	it('shows them as off when the browser will not say, so they can be turned on', async () => {
+		const b = browser('granted');
+		b.reg.pushManager.getSubscription = async () => {
+			throw new Error('No push service');
+		};
+		const push = await fresh();
+		await push.start();
+		expect(push.state).toBe('off');
+	});
+
 	it('shows blocked when the browser says no', async () => {
 		browser('denied');
 		const push = await fresh();
 		await push.start();
 		expect(push.state).toBe('blocked');
+	});
+});
+
+describe('signing out', () => {
+	/** A device the person has already tied to them, on a page just opened. */
+	async function tied() {
+		const b = browser('granted');
+		b.subscribe();
+		fake.standing = {
+			kinds: ['rooms', 'announcements'],
+			did: 'did:plc:me',
+			checking: false,
+			refused: null
+		};
+		return { b, push: await fresh() };
+	}
+	const letGo = { kinds: ['announcements'], untie: true };
+
+	it('lets the device go, keeping announcements', async () => {
+		const { b, push } = await tied();
+		await push.start();
+		await push.signedOut('did:plc:me');
+		expect(fake.registered).toEqual([letGo]);
+		expect(push.kinds).toEqual(['announcements']);
+		expect(b.local.size).toBe(0);
+	});
+
+	it('lets it go when they sign out before the device has been looked at', async () => {
+		const { b, push } = await tied();
+		const started = push.start();
+		await push.signedOut('did:plc:me');
+		await started;
+		expect(fake.registered).toEqual([letGo]);
+		expect(fake.standing!.did).toBeNull();
+		expect(b.local.size).toBe(0);
+	});
+
+	it('lets it go on the next visit when the database cannot be reached', async () => {
+		const { b, push } = await tied();
+		await push.start();
+		fake.down = true;
+		await push.signedOut('did:plc:me');
+		expect(fake.standing!.did).toBe('did:plc:me');
+
+		// A visit with the database still out of reach, and one after it is back.
+		vi.resetModules();
+		await (await fresh()).start();
+		expect(b.local.size).toBe(1);
+		fake.down = false;
+		vi.resetModules();
+		await (await fresh()).start();
+		expect(fake.registered).toEqual([letGo]);
+		expect(b.local.size).toBe(0);
+	});
+
+	it('lets go of a device whose proof is still being checked', async () => {
+		const { push } = await tied();
+		fake.standing!.did = null;
+		await push.start();
+		push.standing = { ...push.standing!, checking: true };
+		await push.signedOut('did:plc:me');
+		expect(fake.registered).toEqual([letGo]);
+	});
+
+	it('does not tie the device when they sign out before their server has signed the proof', async () => {
+		const b = browser();
+		const push = await fresh();
+		await push.start();
+		fake.signing = async () => {
+			fake.account.session = null;
+			await push.signedOut('did:plc:me');
+		};
+		await push.turnOn();
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(fake.registered).toEqual([{ kinds: ['announcements'] }]);
+		expect(push.error).toBeNull();
+		expect(push.busy).toBe(false);
+		expect(b.local.size).toBe(0);
+	});
+
+	it('lets it go again when they sign out while the proof is on its way in', async () => {
+		const b = browser();
+		const push = await fresh();
+		await push.start();
+		fake.takingIn = async () => {
+			fake.account.session = null;
+			await push.signedOut('did:plc:me');
+		};
+		await push.turnOn();
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(fake.registered.at(-1)).toEqual(letGo);
+		expect(fake.standing).toMatchObject({ did: null, checking: false });
+		expect(push.kinds).toEqual(['announcements']);
+		expect(b.local.size).toBe(0);
+	});
+
+	it.each<[string, () => Promise<void>]>([
+		['its answer is lost', () => Promise.reject(new TypeError('Failed to fetch'))],
+		['the tab is closed', () => new Promise(() => {})]
+	])(
+		'goes on the next visit when they sign out with the proof on its way in and %s',
+		async (_, end) => {
+			browser();
+			const push = await fresh();
+			await push.start();
+			fake.takingIn = async () => {
+				fake.account.session = null;
+				await push.signedOut('did:plc:me');
+				fake.standing = { kinds: ['rooms'], did: null, checking: true, refused: null };
+				await end();
+			};
+			void push.turnOn();
+			await vi.advanceTimersByTimeAsync(60_000);
+			// The consumer takes the proof all the same.
+			fake.standing = { ...fake.standing!, did: 'did:plc:me', checking: false };
+			vi.resetModules();
+			await (await fresh()).start();
+			expect(fake.standing).toMatchObject({ did: null });
+		}
+	);
+
+	it('is let go when someone else signs in, not when a sign-in has run out', async () => {
+		const { push } = await tied();
+		await push.start();
+		await push.finishTying();
+		expect(fake.standing).toMatchObject({ did: 'did:plc:me' });
+		fake.account.session = { did: 'did:plc:bo' } as typeof fake.account.session;
+		await push.finishTying();
+		expect(fake.standing).toMatchObject({ did: null });
+	});
+
+	it('leaves alone a device tied to someone else, and one with no subscription', async () => {
+		const { b, push } = await tied();
+		await push.start();
+		await push.signedOut('did:plc:bo');
+		expect(fake.standing!.did).toBe('did:plc:me');
+		expect(b.local.size).toBe(0);
+
+		const without = browser('granted');
+		vi.resetModules();
+		const other = await fresh();
+		await other.start();
+		await other.signedOut('did:plc:me');
+		expect(fake.registered).toEqual([]);
+		expect(without.local.size).toBe(0);
+	});
+
+	it('keeps it for someone who has signed in again and tied it again since', async () => {
+		const { b, push } = await tied();
+		await push.start();
+		fake.down = true;
+		await push.signedOut('did:plc:me');
+		fake.down = false;
+		const again = push.tie(['rooms', 'announcements']);
+		await vi.advanceTimersByTimeAsync(5000);
+		await again;
+		expect(b.local.size).toBe(0);
+		vi.resetModules();
+		await (await fresh()).start();
+		expect(fake.standing!.did).toBe('did:plc:me');
 	});
 });
 

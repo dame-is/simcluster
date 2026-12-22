@@ -6,23 +6,13 @@
 /**
  * Where the map's state is kept, and opening and closing its full screen.
  *
- * What is being looked at (the view, the layer, how finely its communities
- * are split, the account picked, the account it is compared with, the day
- * on the day layer, the moment on the replay, and the kind of interaction
- * on the day, live and replay layers)
- * is in the query string, so a link reopens it, and a change replaces the
- * address rather than adding an entry: Back leaves the room in one step
- * however much was explored.
+ * What is being looked at (`GraphQuery`) is in the query string, so a link
+ * reopens it, and a change replaces the address rather than adding an entry:
+ * Back leaves the room in one step however much was explored. The map is full
+ * screen while the address ends in `#graph`, so Back closes it.
  *
- * The map opens on the live layer: an address that names no layer means it,
- * and choosing it again takes `layer` out of the address. The links of the
- * file (mutuals, for the simcluster sample) are `layer=links`.
- *
- * The map is full screen while the address ends in `#graph`, so Back closes
- * it.
- *
- * Every change goes through SvelteKit's `goto`, so `page.url` follows and
- * the room reads its state from there.
+ * Every change goes through SvelteKit's `goto`, so `page.url` follows and the
+ * room reads its state from there.
  */
 
 import { goto } from '$app/navigation';
@@ -31,7 +21,7 @@ const HASH = '#graph';
 
 /** The layer the map opens on, and the one an address without `layer` means. */
 export const DEFAULT_LAYER = 'live';
-/** The file's links (mutuals, for the simcluster sample), which the map opened on before live did. */
+/** The file's links: mutuals, for the simcluster sample. */
 export const LINKS_LAYER = 'links';
 
 let pushed = false;
@@ -57,16 +47,6 @@ export type GraphQuery = {
 	kind: string;
 	at: string;
 };
-export const GRAPH_QUERY_KEYS = [
-	'view',
-	'layer',
-	'split',
-	'account',
-	'with',
-	'day',
-	'kind',
-	'at'
-] as const;
 
 export const isGraphHash = (hash: string) => hash === HASH;
 
@@ -90,8 +70,7 @@ const settle = { replace: true, reset: false } as const;
 
 /**
  * The query string for `search` with `next` written over it: an empty value
- * takes its key out, and so does the default layer, so the address says
- * only what differs from opening the map.
+ * takes its key out, and so does the default layer.
  */
 export function graphSearch(search: string, next: Partial<GraphQuery>): string {
 	const params = new URLSearchParams(search);
@@ -128,9 +107,8 @@ export const openerOf = () => opener;
 /**
  * Closing goes back over the entry opening added, when this page added it,
  * and clears the hash in place when the visitor arrived with it. Going back
- * also restores the query as it was before opening, so what was picked
- * while full screen is written again once the address has settled: the map
- * in the room shows the account the full screen was closed on.
+ * also restores the query as it was before opening, so what was picked while
+ * full screen is written again once the address has settled.
  */
 export function closeGraph() {
 	const keep = `${window.location.pathname}${window.location.search}`;

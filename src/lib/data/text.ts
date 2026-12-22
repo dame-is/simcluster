@@ -10,6 +10,9 @@ export function cleanText(raw: string, max = 4000): string {
 		.slice(0, max);
 }
 
+/** Stands in for the site's own address, to tell whether a link stays on it. */
+const HERE = 'https://here.invalid';
+
 /**
  * A link someone gave, if it is one we will make
  * clickable: an http(s) address, or a path on this site. Anything else
@@ -18,9 +21,14 @@ export function cleanText(raw: string, max = 4000): string {
 export function safeUrl(raw: string): string | null {
 	const text = raw.trim();
 	if (!text) return null;
-	if (/^\/(?!\/)/.test(text)) return text;
-	// "//host" would be read as a path by one reader and an address by another.
-	if (text.startsWith('//')) return null;
+	if (text.startsWith('/')) {
+		// Not every text that starts with a slash is a path to a browser: "//host" is an address.
+		try {
+			return new URL(text, HERE).origin === HERE ? text : null;
+		} catch {
+			return null;
+		}
+	}
 	const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(text) ? text : `https://${text}`;
 	try {
 		const url = new URL(withScheme);
@@ -42,7 +50,6 @@ export function hostOf(url: string): string {
 	}
 }
 
-/** How long ago `at` was, in a few words. */
 export function timeAgo(at: number, now: number): string {
 	const s = Math.max(0, Math.round((now - at) / 1000));
 	if (s < 45) return 'just now';
@@ -75,6 +82,21 @@ export function timeAhead(at: number, now: number): string {
 	return `${day} at ${time}`;
 }
 
+/**
+ * When `at`, still to come, will be, as short as it can be said, for a row
+ * with little room: the time for later today ("4:12 PM"), then "tomorrow",
+ * then the date ("Dec 27"). `timeAhead` says the whole of it.
+ */
+export function dayAhead(at: number, now: number): string {
+	const when = new Date(at);
+	const tomorrow = new Date(now);
+	tomorrow.setDate(tomorrow.getDate() + 1);
+	if (when.toDateString() === new Date(now).toDateString())
+		return when.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+	if (when.toDateString() === tomorrow.toDateString()) return 'tomorrow';
+	return when.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
 /** Up to two letters to stand for a name on a disc. */
 export function initials(name: string): string {
 	const words = name
@@ -86,6 +108,25 @@ export function initials(name: string): string {
 		words.length === 1 ? [...words[0]].slice(0, 2) : [[...words[0]][0], [...words[1]][0]];
 	return letters.join('').toUpperCase();
 }
+
+const segmenter =
+	typeof Intl !== 'undefined' && 'Segmenter' in Intl
+		? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+		: null;
+
+/** How many characters a reader sees (graphemes), as the lexicons' `maxGraphemes` counts them: a flag or an emoji with a skin tone is one. */
+export function graphemes(text: string): number {
+	if (!text) return 0;
+	if (!segmenter) return [...text].length;
+	let n = 0;
+	for (const _ of segmenter.segment(text)) n++;
+	return n;
+}
+
+const encoder = new TextEncoder();
+
+/** A text's length in UTF-8 bytes, as the lexicons' `maxLength` counts it. */
+export const bytes = (text: string) => encoder.encode(text).length;
 
 /** How many inks a palette has for drawings: --data-1 to --data-4 (src/palettes.css). */
 export const INKS = 4;

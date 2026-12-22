@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ANNOUNCEMENT } from '#lib/atproto/config.ts';
-import {
-	ANNOUNCEMENT_MAX,
-	announcementNotes,
-	announcementProblem,
-	makeAnnouncement,
-	readAnnouncements
-} from './announcements.ts';
+import { makeAnnouncement, readAnnouncements } from './announce.ts';
+import { ANNOUNCEMENT_MAX, announcementNotes, announcementProblem } from './announcements.ts';
 import { blueskyNotes, feedHref, readItems, readSeenAt, subjectsOf } from './bluesky.ts';
 
 const NOW = Date.parse('2026-12-20T12:00:00Z');
@@ -64,6 +59,19 @@ describe('reading announcements', () => {
 			personal: true
 		});
 		expect(note.href).toBeUndefined();
+	});
+
+	it('marks the ones the person dismissed, and leaves them in', () => {
+		const list = readAnnouncements(
+			ANNOUNCER,
+			{ records: [rec('3a', { text: 'One' }), rec('3b', { text: 'Two' })] },
+			NOW
+		);
+		const notes = announcementNotes(list, (id) => ({ id, name: 'The mods' }), [uri('3b')]);
+		expect(notes.map((n) => [n.quote, n.dismissed ?? false])).toEqual([
+			['One', false],
+			['Two', true]
+		]);
 	});
 });
 

@@ -20,7 +20,9 @@ import { SpaceCopy, type Copied } from './copy.ts';
 import { Opening, type OpeningOptions } from './opening.svelte.ts';
 import { didResolver } from './resolver.ts';
 import { readWhole } from './whole.ts';
-import { missingScope, notAllowed } from './xrpc.ts';
+import { missingScope, notAllowed, refusalOf as codeOf } from './xrpc.ts';
+
+export { codeOf };
 
 /**
  * `opening`: the first read. `live`: reading and writing. `missing`: the
@@ -54,15 +56,6 @@ export type PoolOptions = OpeningOptions & {
 	not?: string;
 };
 
-export function codeOf(e: unknown): { error?: string; status?: number } {
-	if (!e || typeof e !== 'object') return {};
-	const { error, status } = e as { error?: unknown; status?: unknown };
-	return {
-		error: typeof error === 'string' ? error : undefined,
-		status: typeof status === 'number' ? status : undefined
-	};
-}
-
 export abstract class Pool {
 	status = $state<PoolStatus>('opening');
 	error = $state<string | null>(null);
@@ -91,7 +84,7 @@ export abstract class Pool {
 		this.did = session.did;
 		this.session = session;
 		this.#options = options;
-		this.opening = new Opening(options);
+		this.opening = new Opening({ ...options, coming: (did) => this.#copy.partly(did) });
 		const agent = {
 			did: session.did,
 			fetchHandler: (path: `/${string}`, init: RequestInit) => session.fetchHandler(path, init)
@@ -107,7 +100,8 @@ export abstract class Pool {
 			changed: (repo) => {
 				this.pulled(repo);
 				this.opening.changed();
-			}
+			},
+			missed: () => this.opening.changed()
 		});
 		this.recs = this.#copy.recs;
 	}
@@ -122,7 +116,7 @@ export abstract class Pool {
 		if (this.closed) return;
 		if (kept) {
 			this.noteWriters();
-			this.opening.from(() => this.writers);
+			this.opening.from(() => this.#others(this.writers));
 		} else {
 			void this.#fromHost();
 		}
@@ -146,7 +140,7 @@ export abstract class Pool {
 					this.pulled(repo);
 				}
 				this.noteWriters();
-				if (first) this.opening.from(() => this.writers);
+				if (first) this.opening.from(() => this.#others(this.writers));
 				else this.opening.changed();
 			}
 		);
@@ -175,6 +169,11 @@ export abstract class Pool {
 	/** Whether the room is showing as it was on the last visit, while what has changed since is read. */
 	get catchingUp(): boolean {
 		return this.status === 'opening' && this.opening.ready;
+	}
+
+	/** With the room open, how many members' records are not showing yet and may still come (./opening.svelte.ts). */
+	get awaited(): number {
+		return this.opening.ready ? this.opening.awaited.length : 0;
 	}
 
 	close() {
@@ -219,19 +218,16 @@ export abstract class Pool {
 		try {
 			await this.#copy.round({
 				listed: (repos) => {
-					if (this.status === 'opening') {
-						this.expected = repos
-							.map(({ repo }) => repo)
-							.filter((repo) => repo !== this.#options.not);
-					}
-					this.opening.begin(repos.length);
+					const who = repos.map(({ repo }) => repo).filter((repo) => repo !== this.#options.not);
+					if (this.status === 'opening') this.expected = who;
+					this.opening.begin(repos.length, this.#others(who));
 				},
 				tried: () => this.opening.step()
 			});
 			if (this.closed) return;
 			this.noteWriters();
 			this.opening.together();
-			this.opening.deal(this.writers);
+			this.opening.deal(this.#others(this.writers));
 			this.status = 'live';
 			this.error = null;
 			this.#failures = 0;
@@ -269,6 +265,8 @@ export abstract class Pool {
 		this.#copy.drop();
 		this.close();
 	}
+
+	#others = (repos: readonly string[]) => repos.filter((repo) => repo !== this.did);
 
 	/** Who has written, from the records held: whose blocks are read. */
 	protected noteWriters() {

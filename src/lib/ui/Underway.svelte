@@ -1,14 +1,12 @@
 <!--
   Over a room's bones, once they have been showing for a while: the mark
   waiting, what is being waited for, and how far it has got. Most rooms open
-  sooner than that, and it is never seen; a member's first visit on a
-  device, when every other member's records are read whole, takes longer
-  (src/lib/atproto/copy.ts).
+  sooner than that; a member's first visit on a device, when every member's
+  records are read whole, takes longer (src/lib/atproto/copy.ts).
 
-  It stands at the head of the room and stays in view as the bones scroll.
-  The bones it stands on are hidden from screen readers, and so is this:
-  src/lib/ui/Skeleton.svelte says once, in words, what is being waited for,
-  where this would be read out again at every step.
+  It is hidden from screen readers, as the bones are: Skeleton.svelte says
+  once what is being waited for, where this would be read out again at every
+  step.
 -->
 <script lang="ts">
 	import Logo from './Logo.svelte';

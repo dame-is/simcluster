@@ -6,17 +6,13 @@
  *
  * The rules all of it keeps to:
  *
- *   Four lengths of time: a press, something quick, a panel, and travel
- *   from one place to another (the --motion tokens in src/app.css). Nearly
- *   everything takes one of them.
- *   Leaving is quicker than arriving.
+ *   Nearly everything takes one of four lengths of time (the --motion tokens
+ *   in src/app.css), and leaving is quicker than arriving.
  *   Only what is cheap to move moves: where a thing is, how big it is drawn,
- *   how much of it shows. The few things that open their own space (a
- *   notice, the floor's panel) are small and move alone.
- *   Nothing waits for an animation: a press does what it does at once, and
- *   the motion catches up.
- *   One thing at a time. A list that comes in comes in over six steps at
- *   most.
+ *   how much of it shows. The few things that open their own space are small
+ *   and move alone.
+ *   Nothing waits for an animation: a press does what it does at once.
+ *   A list that comes in comes in over six steps at most.
  *   Where less motion is asked for there is none (the last rule in
  *   src/app.css, and `still` in src/lib/ui/motion.ts).
  */
@@ -25,18 +21,14 @@
 
 /*
  * src/lib/ui/travel.ts says what kind of move each navigation is
- * (data-travel on <html>), and the browser draws the page that is left and
- * the page that is reached as two pictures, one over the other: a view
- * transition. The rules here say how each picture moves. A browser that
- * cannot do this changes pages in one frame, as the site always did.
+ * (data-travel on <html>), and the browser draws the two pages as pictures,
+ * one over the other: a view transition. A browser that cannot do this
+ * changes pages in one frame.
  *
- *   enter      from the floor into a room: the room's page opens out of its
- *              tile, and the tile's name goes up to be the page's
+ *   enter      from the floor into a room: the page opens out of its tile
  *   leave      back to the floor: the page closes into its tile
- *   across     from one room to another: the pages move the way the two
- *              rooms lie on the floor
- *   deeper     into something a room holds, a thread or a game: it comes in
- *              from the right
+ *   across     from one room to another, the way the two lie on the floor
+ *   deeper     into something a room holds: it comes in from the right
  *   shallower  back out of it: the same, the other way
  *   step       anywhere else: one page fades into the other
  */
@@ -52,9 +44,8 @@
 }
 
 /*
- * The site's bar is one thing on every page, so it is not part of either
- * picture: it stays where it is, and what changes in it changes in place
- * (src/lib/ui/Header.svelte gives it the name).
+ * The site's bar is one thing on every page, so it is part of neither picture:
+ * what changes in it changes in place (src/lib/ui/Header.svelte names it).
  */
 html[data-travel]::view-transition-old(site-bar) {
 	display: none;
@@ -65,21 +56,19 @@ html[data-travel]::view-transition-new(site-bar) {
 }
 
 /*
- * On a phone the bar is a dock, and a page can put its own tools in a strip
- * along the top of it, which makes the dock taller. The dock takes its new
- * height in one go, its foot where it was, and is not stretched from one
- * height to the other: that would draw the taller dock from the old one's
- * top down, and push the bar off the foot of the window for a moment.
+ * On a phone the bar is a dock, taller where a page puts its own tools on it.
+ * It takes its new height in one go: stretched from one height to the other, it
+ * would be drawn from the old one's top down, and the bar pushed off the foot
+ * of the window for a moment.
  */
 html[data-travel]::view-transition-group(site-bar) {
 	animation: none;
 }
 
 /*
- * The tools are their own picture (Header.svelte names the strip). A page
- * that brings tools to a dock that had none has them come up into it, and
- * tools that give way to another page's are changed in place. The old
- * page's are not shown: the dock under them has gone by then.
+ * The tools on the dock are their own picture (Header.svelte names the strip).
+ * They come up into a dock that had none, and are changed in place where it had
+ * some. The old page's are not shown: the dock under them has gone by then.
  */
 html[data-travel]::view-transition-group(dock-tools) {
 	animation: none;
@@ -104,7 +93,10 @@ html[data-travel]::view-transition-new(dock-tools):only-child {
 	}
 }
 
-/* A menu that was closing when the move began is gone at once, not caught half shut in the old picture. */
+/*
+ * A menu that was closing when the move began is gone at once, not caught half
+ * shut in the picture.
+ */
 html[data-travel] [popover]:not(:popover-open) {
 	display: none !important;
 	transition: none !important;
@@ -135,7 +127,10 @@ html[data-travel='leave']::view-transition-old(root) {
 	animation: travel-shut calc(var(--motion-travel) - 40ms) var(--ease-move) both;
 }
 
-/* The name on the tile and the name at the head of the page are one name, which goes between them. */
+/*
+ * The name on the tile and the name at the head of the page are one name, which
+ * goes between them.
+ */
 ::view-transition-group(travel-name) {
 	animation-duration: var(--motion-travel);
 	animation-timing-function: var(--ease-move);
@@ -154,22 +149,20 @@ html[data-travel='leave'] .nx-title h1 {
 
 /*
  * The Map's heading gives its name to the tile on the way out, and does not
- * take it on the way in. It is drawn twice, once while the graph is being
- * read and again with the map, and a heading that is taken away while the
- * browser is carrying a name to it ends the whole move there and then. So
- * the Map opens from its tile like any room, and the tile's name, with no
- * heading to go to, is simply not drawn over the page that opens.
+ * take it on the way in: it is drawn twice, once while the graph is read and
+ * again with the map, and a heading taken away while the browser is carrying a
+ * name to it ends the whole move there and then. So the tile's name has no
+ * heading to go to, and is not drawn.
  */
 html[data-travel='enter']::view-transition-old(travel-name):only-child {
 	display: none;
 }
 
 /*
- * A link in the chat or the forum to somewhere else on the site goes to
- * what it names (travel.ts): it is drawn moving and growing from where it
- * was pressed to the line, the reply or the heading it lands on, over the
- * pages changing under it. The link itself fades early, so its words are
- * not seen stretched; what it lands on comes up as it arrives.
+ * A link in the chat or a reply to somewhere else on the site is drawn moving
+ * from where it was pressed to the line, the reply or the heading it lands on
+ * (travel.ts). The link itself fades early, so its words are not seen
+ * stretched.
  */
 ::view-transition-group(travel-spot) {
 	z-index: 2;
@@ -239,7 +232,6 @@ html[data-travel='enter']::view-transition-old(travel-name):only-child {
 	}
 }
 
-/* Room to room, and in and out of what a room holds: the old page goes off one way and the new one comes in after it. */
 html[data-travel='across']::view-transition-old(root),
 html[data-travel='deeper']::view-transition-old(root),
 html[data-travel='shallower']::view-transition-old(root) {
@@ -278,9 +270,8 @@ html[data-travel='shallower']::view-transition-new(root) {
 /* ─── A button that is working ─── */
 
 /*
- * While what a button started is under way, a short line runs along its
- * foot (src/lib/ui/BusyButton.svelte says when). It is the colour of the
- * button's words, so it shows on a filled button and a plain one alike.
+ * While what a button started is under way, a line runs along its foot, in the
+ * colour of the button's words (src/lib/ui/BusyButton.svelte).
  */
 .btn[data-doing] {
 	position: relative;
@@ -300,7 +291,6 @@ html[data-travel='shallower']::view-transition-new(root) {
 	animation: btn-run 720ms linear infinite;
 }
 
-/* From just off one end of the button to just off the other. */
 @keyframes btn-run {
 	from {
 		translate: -100% 0;
@@ -314,20 +304,14 @@ html[data-travel='shallower']::view-transition-new(root) {
 /* ─── A sheet ─── */
 
 /*
- * A dialog that comes down a little way into its place while the veil comes
- * up behind it, and goes back up, quicker, when it is closed: the sheet a
- * phone writes a new thread in, the box a post is written in, the box that
- * asks someone signed out to sign in, the notes on how signing in works and
- * on what the Map is drawn from, the box that says where someone stands with
- * the group. Every modal dialog on the site is one of these, or moves its
- * own way (the welcome, src/lib/ui/Welcome.svelte).
+ * A dialog that comes down a little way into its place while the veil comes up
+ * behind it, and goes back up when it is closed. Every modal dialog on the site
+ * is one of these, or moves its own way (the welcome,
+ * src/lib/ui/Welcome.svelte).
  *
- * Its veil and its box are drawn for a moment after it is closed, so what is
- * in it has to stay that long too: a dialog that empties when it closes keeps
- * what it showed with `kept` (src/lib/ui/kept.svelte.ts).
- *
- * A browser that cannot keep a closed dialog drawn until it has gone opens
- * and closes it at once, as before.
+ * Its veil and its box are drawn for a moment after it is closed, so what is in
+ * it has to stay that long too: a dialog that empties when it closes keeps what
+ * it showed with `kept` (src/lib/ui/kept.svelte.ts).
  */
 dialog.drop {
 	opacity: 0;
@@ -380,12 +364,9 @@ dialog.drop[open]::backdrop {
 
 /*
  * A few buttons of which one is pressed. The pressed look is a thumb that
- * slides to whichever button is pressed (`thumb` in src/lib/ui/motion.ts
- * puts it there). It goes between each button's paper and its words: the
- * paper is drawn under the thumb, and the edge and the words over it, so the
- * thumb is seen all the way across and never covers what a button says.
- * Until the thumb is there, the pressed button wears the look itself, as
- * any pressed button does.
+ * slides to whichever button that is (`thumb` in src/lib/ui/motion.ts). It goes
+ * between each button's paper, drawn under it, and its words. Until the thumb
+ * is there, the pressed button wears the look itself.
  */
 .switch {
 	position: relative;

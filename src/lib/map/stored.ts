@@ -21,12 +21,7 @@ const kinds = `in.(${DAY_ROW_KINDS.join(',')})`;
 
 let days: Promise<DaySummary[]> | null = null;
 
-/**
- * The days the roll-up has counts for, with the cluster's totals by kind.
- * About 28 rows a day (each kind, inside the cluster and out), so a year of
- * them is ten requests; if that grows tiresome, a narrower `day` filter or a
- * function in the schema would do it in one.
- */
+/** The days the roll-up has counts for, with the cluster's totals by kind: about 28 rows a day. */
 export function loadDays(): Promise<DaySummary[]> {
 	if (!days) {
 		const pending = readRows(
@@ -81,9 +76,9 @@ type Reading = Pick<ReadOptions, 'fetch' | 'signal'>;
 /** A week of samples is 2,016; more than this means the filter went wrong. */
 const MOST_SAMPLES = 5000;
 /**
- * A busy hour had 1,290 rows on 20 December 2026. Past this an hour is
- * refused rather than read without end, as after a burst of old records
- * sent again (docs/consumer.md).
+ * A busy hour is about 1,300 rows. Past this an hour is refused rather than
+ * read without end, as after a burst of old records sent again
+ * (docs/consumer.md).
  */
 const MOST_HOUR_ROWS = 20_000;
 

@@ -12,8 +12,7 @@
 	 * (seek.svelte.ts). Pointing at one, or reaching it with Tab, sets `lit`,
 	 * for the map above to point them out.
 	 *
-	 * How big each one is to press is --face (32px unless set): a phone's
-	 * sheet sets it larger, for a thumb.
+	 * How big each one is to press is --face (32px unless set).
 	 */
 	let {
 		people,
@@ -23,7 +22,6 @@
 	}: {
 		/** Everyone but you. */
 		people: Person[];
-		/** How big each disc is drawn. */
 		size?: number;
 		lit?: string | null;
 		/** After a disc is pressed: to put away what it was in. */

@@ -1,10 +1,7 @@
 /**
- * Whether a side panel is open, remembered in this browser. The Map's is
- * the only one there is. A panel starts open.
- *
- * This is a wide window's panel. On a phone the Map's panel sits under the
- * map and starts shut on every visit, so the component that uses this
- * ignores what is kept there and follows src/lib/map/phonePanel.ts instead.
+ * Whether a side panel is open, remembered in this browser. The Map's is the
+ * only one there is. This is a wide window's panel: on a phone the Map's
+ * ignores what is kept here and follows src/lib/map/phonePanel.ts instead.
  */
 
 const KEY = 'simcluster:panel:';

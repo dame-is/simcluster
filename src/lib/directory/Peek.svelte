@@ -3,8 +3,11 @@
 	import { beforeNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { faceFor, wantFaces } from '#lib/atproto/faces.svelte.ts';
+	import { group } from '#lib/atproto/group.svelte.ts';
 	import { handleOf } from '#lib/atproto/names.svelte.ts';
 	import OpenIn from '#lib/clients/OpenIn.svelte';
+	import { SITE_NAME } from '#lib/site.ts';
+	import { fades } from '#lib/ui/fades.ts';
 	import Logo from '#lib/ui/Logo.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
 	import SheetClose from '#lib/ui/SheetClose.svelte';
@@ -12,32 +15,32 @@
 	import { loadDirectory, shortDate } from './load.ts';
 	import MemberCard, { bones } from './MemberCard.svelte';
 	import type { Directory } from './members.ts';
+	import { passHref } from './passes.ts';
 	import { peek } from './peek.svelte.ts';
 	import { profiles, wantProfiles } from './profiles.svelte.ts';
 
 	/**
 	 * The card that opens from someone's name in the chat, the forum and the
 	 * other rooms (./peek.svelte.ts): one for the whole site, drawn by the
-	 * layout. In a wide window it hangs under the name, or over it where
-	 * there is no room under it, and follows it as the page scrolls; on a
-	 * phone it comes up from the dock as a sheet.
+	 * layout. In a wide window it hangs from the name and follows it as the
+	 * page scrolls; on a phone it comes up from the dock as a sheet.
 	 *
-	 * For an account in the Directory it is that account's small card, the
-	 * one the Directory lists (./MemberCard.svelte), which opens their page
-	 * there, as the button under it does; beside that button, their profile
-	 * in the app the visitor reads Bluesky with, and the way to change which
-	 * app that is (src/lib/clients). The Directory's list is read the first
-	 * time a card opens, once a visit.
+	 * For an account in the Directory it is the small card the Directory lists
+	 * (./MemberCard.svelte), with the way to their page there and to their
+	 * profile in the app the visitor reads Bluesky with (src/lib/clients).
 	 *
 	 * Someone not in the Directory has no card there, so theirs says so, and
 	 * shows only what the rooms already know of them: the face read from
 	 * their own server and the handle on the group's member list. Their
 	 * profile is not asked of Bluesky, which would tell Bluesky's public API
 	 * who is in a members-only group (src/lib/atproto/names.svelte.ts). For
-	 * the same reason it has no follow button. An account in the Directory
+	 * the same reason it has no follow button. A guest's says they are one,
+	 * and leads to their pass (./GuestsList.svelte). An account in the Directory
 	 * is public already, and its card reads Bluesky as the Directory does.
 	 *
-	 * A press outside it, Escape, or going to another page puts it away.
+	 * A press outside it, Escape, or going to another page puts it away. In a
+	 * window too short for it, the card scrolls inside the box and fades where
+	 * there is more (src/lib/ui/fades.ts).
 	 */
 
 	const id = 'peek';
@@ -53,6 +56,7 @@
 	/** For someone not in the Directory: only what this browser has already. */
 	const face = $derived(target ? faceFor(target.did) : undefined);
 	const name = $derived(face?.name || target?.name || '');
+	const guest = $derived(!!target && !!group.guests?.has(target.did));
 	const handle = $derived(
 		target ? (profiles.get(target.did)?.handle ?? handleOf(target.did)) : null
 	);
@@ -121,10 +125,9 @@
 	beforeNavigate(() => peek.close());
 
 	/**
-	 * Under the name, its left edge with the name's, or over it where there is
-	 * no room under it. Over it, it is held by its foot. A name scrolled out
-	 * of the window takes its card with it. On a phone the sheet stays where
-	 * the stylesheet puts it.
+	 * Under the name, or over it where there is no room under it, held then by
+	 * its foot. A name scrolled out of the window takes its card with it. On a
+	 * phone the sheet stays where the stylesheet puts it.
 	 */
 	function place() {
 		const t = peek.for;
@@ -182,44 +185,52 @@
 			<SheetClose target={id} />
 		</div>
 
-		{#if directory === undefined}
-			<div class="card">{@render bones()}</div>
-		{:else if directory && member}
-			<div class="card"><MemberCard {directory} {member} /></div>
-		{:else}
-			<div class="card outside">
-				<span class="strip">
-					<Logo />
-					<span class="display">simcluster</span>
-				</span>
-				<span class="face">
-					<Avatar did={target.did} {name} src={face?.photo} size={48} shape="photo" />
-					<span class="who">
-						<strong>{name}</strong>
-						{#if handle}<span class="handle mono">@{handle}</span>{/if}
-						<span class="where mono">
-							{directory
-								? `Not in the Directory’s list of ${shortDate(directory.gathered).replaceAll(' ', '\u00a0')}`
-								: 'The Directory’s list didn’t load'}
+		<!-- What scrolls, in a window too short for the card: the box keeps its edge, and this fades (fades.ts). -->
+		<div class="scroll" {@attach fades}>
+			{#if directory === undefined}
+				<div class="card">{@render bones()}</div>
+			{:else if directory && member}
+				<div class="card"><MemberCard {directory} {member} /></div>
+			{:else}
+				<div class="card outside">
+					<span class="strip">
+						<Logo />
+						<span class="display">{SITE_NAME}</span>
+						{#if guest}<span class="pass mono">Guest</span>{/if}
+					</span>
+					<span class="face">
+						<Avatar did={target.did} {name} src={face?.photo} size={48} shape="photo" />
+						<span class="who">
+							<strong>{name}</strong>
+							{#if handle}<span class="handle mono">@{handle}</span>{/if}
+							<span class="where mono">
+								{guest
+									? 'Asked in by the group'
+									: directory
+										? `Not in the Directory’s list of ${shortDate(directory.gathered).replaceAll(' ', '\u00a0')}`
+										: 'The Directory’s list didn’t load'}
+							</span>
 						</span>
 					</span>
-				</span>
-			</div>
-		{/if}
-
-		<div class="actions">
-			{#if directory === undefined}
-				<i class="bone" data-shape="block" style:--bone-w="8.5em" style:--bone-h="32px"></i>
-			{:else if member}
-				<a
-					class="btn"
-					data-size="small"
-					href={resolve('/directory/[account]', { account: member.slug })}
-				>
-					Directory page
-				</a>
+				</div>
 			{/if}
-			<OpenIn did={target.did} small />
+
+			<div class="actions">
+				{#if directory === undefined}
+					<i class="bone" data-shape="block" style:--bone-w="8.5em" style:--bone-h="32px"></i>
+				{:else if member}
+					<a
+						class="btn"
+						data-size="small"
+						href={resolve('/directory/[account]', { account: member.slug })}
+					>
+						Directory page
+					</a>
+				{:else if guest}
+					<a class="btn" data-size="small" href={passHref(target.did)}>Guest pass</a>
+				{/if}
+				<OpenIn did={target.did} small />
+			</div>
 		</div>
 	{/if}
 </div>
@@ -235,9 +246,7 @@
 		width: min(calc(var(--cell) * 8.5), calc(100vw - 16px));
 		max-height: var(--space, calc(100dvh - 16px));
 		margin: 0;
-		padding: 8px;
-		overflow-y: auto;
-		overscroll-behavior: contain;
+		padding: 0;
 		/* Its own type, and the Directory's ink for the card's edge, whatever room it opened in. */
 		font-size: 1rem;
 		line-height: 1.5;
@@ -251,9 +260,19 @@
 	}
 
 	.peek:popover-open {
+		display: flex;
+		flex-direction: column;
+		animation: peek-open var(--motion-panel) var(--ease-soft);
+	}
+
+	/* The card and what can be done from it: the padding is theirs, so they can scroll under the box's edge. */
+	.scroll {
 		display: grid;
 		gap: 8px;
-		animation: peek-open var(--motion-panel) var(--ease-soft);
+		min-height: 0;
+		padding: 8px;
+		overflow-y: auto;
+		overscroll-behavior: contain;
 	}
 
 	@keyframes peek-open {
@@ -310,6 +329,13 @@
 		--logo-size: 22px;
 	}
 
+	.outside .pass {
+		margin-left: auto;
+		font-size: calc(0.76rem * var(--mono-scale));
+		font-weight: 600;
+		color: var(--text-secondary);
+	}
+
 	.outside .face {
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr);
@@ -359,7 +385,6 @@
 			inset: auto var(--dock-gap) calc(var(--dock-space) + 2px) var(--dock-gap);
 			width: auto;
 			max-height: calc(100dvh - var(--dock-space) - var(--inset-top) - 16px);
-			padding: 12px;
 			border-radius: var(--radius-dock);
 		}
 
@@ -367,12 +392,19 @@
 			background: var(--veil);
 		}
 
+		/* The heading stays put, and the card scrolls under it. */
 		.head {
 			display: flex;
+			flex: none;
 			gap: 12px;
 			align-items: center;
 			justify-content: space-between;
 			min-width: 0;
+			padding: 12px 12px 0;
+		}
+
+		.scroll {
+			padding: 8px 12px 12px;
 		}
 
 		.title {

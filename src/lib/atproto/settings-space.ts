@@ -1,18 +1,14 @@
 /**
  * A person's settings, kept in their own account: a personal space of the
  * site's settings type (`net.simcluster.settings`, key `self`), with one
- * record in it (`net.simcluster.preferences`, key `self`). A personal space
- * is readable by its owner, and by apps they let in, and by no one else
- * (https://atproto.com/guides/spaces-data). Their host can read it, as it
- * can everything it keeps for them: it is private, not encrypted.
+ * record in it (`net.simcluster.preferences`, key `self`). Only its owner,
+ * and apps they let in, can read it (https://atproto.com/guides/spaces-data),
+ * and their host: it is private, not encrypted.
  *
  * Everything here goes to the person's own server, with their session, so
  * no space credential is ever needed. The space is made the first time
- * something is saved, not when they sign in: someone who never changes a
- * setting has nothing written for them.
- *
- * Loaded only for someone signed in, so the space library is not part of
- * what every visitor downloads.
+ * something is saved, not when they sign in. Loaded only for someone signed
+ * in, for the space library.
  */
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';
@@ -74,7 +70,6 @@ export class SettingsSpace {
 		return record;
 	}
 
-	/** Make the space: personal, so that only its owner (and apps they let in) can read it. */
 	async #make() {
 		try {
 			this.#space = await SpaceClient.createSpace(this.#agent, net.simcluster.settings.main, {

@@ -4,21 +4,19 @@
  *
  * Turning them on asks the browser's permission, subscribes the browser's
  * push service against the site's VAPID key, and hands the subscription to
- * the consumer's database (registry.ts), which keeps it until the device turns
- * them off or its push service says it is gone. Announcements need nothing
- * more. Kinds about one person need the device tied to their account: the
- * site asks their own server for a short-lived signed proof, which the
- * consumer checks within a few seconds. The first time, their server asks
- * them to allow that (account.allowPushing), and they come back here.
+ * the consumer's database (registry.ts). Kinds about one person also need the
+ * device tied to their account: their own server signs a short-lived proof,
+ * which the consumer checks within a few seconds. The first time, their
+ * server asks them to allow that (account.allowPushing), and they come back
+ * here.
  *
  * Signing out lets the device go from that account, so someone else using
- * the browser after them isn't sent what is theirs.
+ * the browser after them isn't sent what is theirs. If the database can't
+ * be reached just then, it is let go on the next visit.
  *
- * It also sends this member's relays: when a line, thread, reply or comment
- * of theirs is kept, the people it mentions or answers are asked to be told
- * (relay.ts), under a proof from their server that it is them. That needs
- * the same permission, so a member who has turned notifications on tells
- * others too.
+ * It also sends this member's relays (relay.ts): asks for the people a line
+ * or comment of theirs mentions or answers to be told, under the same
+ * permission.
  */
 
 import { access } from '#lib/atproto/access.svelte.ts';
@@ -44,13 +42,14 @@ const KEY = typeof __PUSH_KEY__ === 'undefined' ? null : __PUSH_KEY__;
 
 /** Set while away at the person's server allowing proofs, so coming back finishes tying the device. */
 const TYING = 'simcluster:push-tying';
+/** Set as someone signs out, until the database has let this device go from them. */
+const OWED = 'simcluster:push-owed';
 /** How long to wait for the consumer to check a proof before saying it is still checking. */
 const CHECK_MS = 30_000;
 
 export type PushState =
 	/** Not looked yet. */
 	| 'unknown'
-	/** This device can't be sent notifications (see `reach`). */
 	| 'unavailable'
 	/** It can, and they are off. */
 	| 'off'
@@ -58,13 +57,25 @@ export type PushState =
 	| 'blocked'
 	| 'on';
 
-/** The kinds being tied while away at the person's server, kept for the tab; null when nothing is. */
-function tying(set?: readonly Kind[] | false): Kind[] | null {
+type Tying = { did: string; kinds: readonly Kind[] };
+
+function tying(set?: Tying | null): Tying | null {
 	try {
-		if (set === false) sessionStorage.removeItem(TYING);
-		else if (set) sessionStorage.setItem(TYING, JSON.stringify(set));
-		const kept: unknown = JSON.parse(sessionStorage.getItem(TYING) ?? 'null');
-		return Array.isArray(kept) ? KINDS.filter((k) => kept.includes(k)) : null;
+		if (set) sessionStorage.setItem(TYING, JSON.stringify(set));
+		else if (set === null) sessionStorage.removeItem(TYING);
+		const { did, kinds } = JSON.parse(sessionStorage.getItem(TYING) ?? '{}');
+		if (typeof did !== 'string' || !Array.isArray(kinds)) return null;
+		return { did, kinds: KINDS.filter((k) => kinds.includes(k)) };
+	} catch {
+		return null;
+	}
+}
+
+function owed(set?: string | null): string | null {
+	try {
+		if (set) localStorage.setItem(OWED, set);
+		else if (set === null) localStorage.removeItem(OWED);
+		return localStorage.getItem(OWED);
 	} catch {
 		return null;
 	}
@@ -72,7 +83,6 @@ function tying(set?: readonly Kind[] | false): Kind[] | null {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** The service worker's registration, once it is running; null where there is none to wait for. */
 async function registration(): Promise<ServiceWorkerRegistration | null> {
 	if (!('serviceWorker' in navigator)) return null;
 	return Promise.race([navigator.serviceWorker.ready, sleep(10_000).then(() => null)]);
@@ -85,14 +95,13 @@ export class Push {
 	apple = $state(false);
 	/** How the server has this device, once asked. */
 	standing = $state.raw<Standing | null>(null);
-	/** True while something is being done. */
 	busy = $state(false);
-	/** What went wrong last, in words for the person. */
 	error = $state<string | null>(null);
 
 	#sub: PushSubscription | null = null;
 	#started = false;
-	/** The site's public VAPID key, from the build; null when it has none. */
+	/** Whether a proof is on its way to the database, whose answer would say the device is somebody's. */
+	#proving = false;
 	#key: string | null;
 	/** The last relay proof, kept while it has time left, for whose sign-in. */
 	#relayProof: { did: string; token: string; until: number } | null = null;
@@ -101,7 +110,6 @@ export class Push {
 		this.#key = key;
 	}
 
-	/** Kinds this device gets. */
 	get kinds(): readonly Kind[] {
 		return this.standing?.kinds ?? [];
 	}
@@ -111,7 +119,6 @@ export class Push {
 		return !!this.standing?.did && this.standing.did === account.did;
 	}
 
-	/** Look at how things stand: once a page is open, and again whenever it is worth it. */
 	async start() {
 		if (typeof window === 'undefined') return;
 		const standalone =
@@ -133,12 +140,24 @@ export class Push {
 		if (this.#started) return this.refresh();
 		this.#started = true;
 		await this.refresh();
-		// Back from allowing proofs at their server: finish what was started.
-		const kinds = tying();
-		if (kinds && this.state === 'on') {
-			tying(false);
-			await this.tie(kinds);
-		}
+		await this.finishTying();
+	}
+
+	/**
+	 * Back from allowing proofs at their server: tie the device as they chose
+	 * before they went. It needs the device looked at and their sign-in picked
+	 * up, and either can come last, so it is called after each. If they said
+	 * no there, they are not sent to be asked again.
+	 */
+	async finishTying() {
+		const did = account.session?.did;
+		// Still tied to someone whose sign-in ran out here before this one.
+		const before = this.standing?.did;
+		if (did && before && before !== did) await this.signedOut(before);
+		const chosen = tying();
+		if (!chosen || !did || this.state !== 'on') return;
+		tying(null);
+		if (chosen.did === did && account.pushing !== 'no') await this.tie(chosen.kinds);
 	}
 
 	/** Read the browser's subscription and the server's record of it, and put right what has drifted. */
@@ -148,21 +167,30 @@ export class Push {
 			this.state = 'blocked';
 			return;
 		}
-		const reg = await registration();
-		let sub = (await reg?.pushManager.getSubscription()) ?? null;
-		// Made against a key the site no longer has: nothing can reach it. Start again, keeping its kinds.
-		if (sub && !madeWith(sub.options.applicationServerKey, this.#key)) {
-			const kinds = (await standing(sub.toJSON()).catch(() => null))?.kinds ?? ['announcements'];
-			await unregister(sub.toJSON()).catch(() => {});
-			await sub.unsubscribe().catch(() => {});
-			sub = null;
-			if (reg && Notification.permission === 'granted') {
-				sub = await reg.pushManager.subscribe({
-					userVisibleOnly: true,
-					applicationServerKey: keyBytes(this.#key)
-				});
-				await register(sub.toJSON(), kinds as Kind[]).catch(() => null);
+		let sub: PushSubscription | null;
+		try {
+			const reg = await registration();
+			sub = (await reg?.pushManager.getSubscription()) ?? null;
+			// Made against a key the site no longer has: nothing can reach it. Start again, keeping its kinds.
+			if (sub && !madeWith(sub.options.applicationServerKey, this.#key)) {
+				const kinds = (await standing(sub.toJSON()).catch(() => null))?.kinds ?? ['announcements'];
+				await unregister(sub.toJSON()).catch(() => {});
+				await sub.unsubscribe().catch(() => {});
+				sub = null;
+				if (reg && Notification.permission === 'granted') {
+					sub = await reg.pushManager.subscribe({
+						userVisibleOnly: true,
+						applicationServerKey: keyBytes(this.#key)
+					});
+					await register(sub.toJSON(), kinds as Kind[]).catch(() => null);
+				}
 			}
+			// Nothing reaches the browser now, whoever it was tied to.
+			if (reg && !sub) owed(null);
+		} catch (e) {
+			// The browser wouldn't say, or wouldn't subscribe. Turn on asks it again, and says if it fails.
+			console.warn('Push', e);
+			sub = null;
 		}
 		this.#sub = sub;
 		if (!sub) {
@@ -175,6 +203,7 @@ export class Push {
 			// The server lost it (dropped after failures, say): keep it again, for announcements.
 			if (!now) now = await register(sub.toJSON(), ['announcements']);
 			this.standing = now;
+			await this.#letGo();
 			this.state = 'on';
 		} catch {
 			// The server can't be reached: the browser still has the subscription.
@@ -182,7 +211,6 @@ export class Push {
 		}
 	}
 
-	/** What turning on gives: for a member, the rooms too. */
 	get defaults(): Kind[] {
 		return defaultKinds(access().kind === 'member');
 	}
@@ -224,7 +252,6 @@ export class Push {
 		if (on && kinds.some((k) => PERSONAL.includes(k))) await this.choose(kinds);
 	}
 
-	/** Turn them off on this device. */
 	async turnOff() {
 		if (this.busy) return;
 		this.busy = true;
@@ -248,8 +275,7 @@ export class Push {
 	}
 
 	/**
-	 * Change which kinds this device gets. A kind about the person needs the
-	 * device tied to them: that is asked for here, and the kind is kept only
+	 * Change which kinds this device gets. A kind about the person is kept only
 	 * once a proof has gone in.
 	 */
 	async choose(kinds: readonly Kind[]) {
@@ -279,8 +305,7 @@ export class Push {
 	/**
 	 * Tie this device to the person signed in, and give it `kinds`: by
 	 * default what it has, and if none of that is about them, what turning
-	 * on gives as well. Asks their server for a proof, sending them there
-	 * first to allow it if this sign-in can't yet.
+	 * on gives as well.
 	 */
 	async tie(kinds?: readonly Kind[]) {
 		const sub = this.#sub;
@@ -294,7 +319,7 @@ export class Push {
 					has.includes(k) || (!has.some((h) => PERSONAL.includes(h)) && this.defaults.includes(k))
 			);
 		if (account.pushing === 'no') {
-			tying(wanted);
+			tying({ did: session.did, kinds: wanted });
 			// Keeps what isn't about them until they are back, so nothing goes missing meanwhile.
 			await register(
 				sub.toJSON(),
@@ -302,6 +327,8 @@ export class Push {
 			).catch(() => null);
 			return account.allowPushing();
 		}
+		/** Whether they have signed out since, so that the device must not become theirs. */
+		const gone = () => account.session !== session;
 		this.busy = true;
 		this.error = null;
 		try {
@@ -309,14 +336,30 @@ export class Push {
 			const { token } = await own<{ token: string }>(session, 'com.atproto.server.getServiceAuth', {
 				query: { aud: PUSH_AUDIENCE, lxm: REGISTER_METHOD, exp }
 			});
+			if (gone()) return;
+			this.#proving = true;
 			this.standing = await register(sub.toJSON(), wanted, { proof: token });
+			this.#proving = false;
+			if (gone()) {
+				// Signed out here, which left it to this, or in another tab.
+				owed(session.did);
+				return await this.#letGo();
+			}
+			owed(null);
 			// The consumer checks proofs every few seconds.
 			const until = Date.now() + CHECK_MS;
 			while (this.standing?.checking && Date.now() < until) {
 				await sleep(2_000);
-				this.standing = (await standing(sub.toJSON()).catch(() => null)) ?? this.standing;
+				const now = await standing(sub.toJSON()).catch(() => null);
+				if (gone()) return;
+				this.standing = now ?? this.standing;
 			}
 		} catch (e) {
+			if (gone()) {
+				// It may have gone in all the same: the next visit looks.
+				if (this.#proving) owed(session.did);
+				return;
+			}
 			if (
 				e instanceof XrpcError &&
 				(missingScope(e.error) || e.status === 401 || e.status === 403)
@@ -328,32 +371,48 @@ export class Push {
 				this.error = 'Your server couldn’t be asked just now. Try again in a moment.';
 			}
 		} finally {
+			this.#proving = false;
 			this.busy = false;
 		}
 	}
 
-	/** Let this device go from whoever it is tied to, keeping only what isn't about anyone. */
-	async untie() {
+	/**
+	 * Let this device go from whoever signed out, keeping only what isn't about
+	 * anyone. While the server can't be reached it stays owed.
+	 */
+	async #letGo() {
+		const did = owed();
 		const sub = this.#sub;
-		if (!sub || !this.standing?.did) return;
-		this.standing = await register(
-			sub.toJSON(),
-			this.kinds.filter((k) => !PERSONAL.includes(k)),
-			{ untie: true }
-		).catch(() => this.standing);
+		if (!did || !sub) return;
+		try {
+			this.standing ??= await standing(sub.toJSON());
+			if (this.standing?.did === did || this.standing?.checking) {
+				this.standing = await register(
+					sub.toJSON(),
+					this.kinds.filter((k) => !PERSONAL.includes(k)),
+					{ untie: true }
+				);
+			}
+			owed(null);
+		} catch (e) {
+			console.warn('Push', e);
+		}
 	}
 
-	/** Someone signed out: a device tied to them is let go. */
 	async signedOut(did: string) {
-		if (this.standing?.did === did) await this.untie();
 		if (this.#relayProof?.did === did) this.#relayProof = null;
+		// Looked at already, and not subscribed: there is nothing to let go.
+		if (!this.#sub && this.state !== 'unknown') return;
+		owed(did);
+		// While it is still being looked at, refresh() lets it go as it ends, and tie() while a
+		// proof is on its way in. If that never answers, the next visit does.
+		if (this.state !== 'unknown' && !this.#proving) await this.#letGo();
 	}
 
 	/**
-	 * A line, thread, reply or comment of this member's has been kept: ask
-	 * for the people it is about to be told. Quietly does nothing when there
-	 * is nobody, or when their sign-in doesn't allow the proof yet. A relay
-	 * that fails is let go: the bell still has it.
+	 * A line or comment of this member's has been kept: ask for the people
+	 * it is about to be told. Quietly does nothing when their sign-in doesn't
+	 * allow the proof. A relay that fails is let go: the bell still has it.
 	 */
 	async relayWrite(written: Written, db: Db) {
 		const session = account.session;

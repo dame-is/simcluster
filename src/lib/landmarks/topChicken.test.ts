@@ -4,7 +4,6 @@ import {
 	mergeCrowns,
 	missedDays,
 	parseCrown,
-	postLink,
 	records,
 	reigns,
 	type Crown
@@ -105,10 +104,5 @@ describe('the tallies', () => {
 
 	it('lists the days with no crown', () => {
 		expect(missedDays(list)).toEqual(['2026-06-05']);
-	});
-
-	it('links a post on bsky.app', () => {
-		expect(postLink(WIN)).toBe('https://bsky.app/profile/did:plc:winner/post/3abc');
-		expect(postLink('at://did:plc:x/app.bsky.feed.like/1')).toBeNull();
 	});
 });

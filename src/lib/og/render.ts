@@ -11,11 +11,10 @@ import { tile } from './tile.ts';
 /** Whether the site's cards are drawn in the light palette or the dark one. */
 export const SHADE: Shade = 'light';
 
-/** A shade by name, as `?shade=` gives it while the site is being worked on. Anything but "light" or "dark" is the one the site's cards wear. */
+/** A shade by name, as `?shade=` gives it while the site is being worked on. */
 export const shadeNamed = (name: string | null): Shade =>
 	name === 'light' || name === 'dark' ? name : SHADE;
 
-/** A card's drawing, as SVG. */
 export function drawCard(card: Card, shade: Shade = SHADE): string {
 	return tile(card, inks(shade));
 }

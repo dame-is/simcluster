@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-	bytes,
 	completeMention,
 	detect,
 	facets,
-	graphemes,
 	isValidDomain,
 	MAX_BYTES,
 	partialMention,
@@ -95,16 +93,6 @@ describe('detect: tags', () => {
 	it('refuses a tag longer than 64 characters', () => {
 		expect(detect(`#${'a'.repeat(65)}`)).toEqual([]);
 		expect(detect(`#${'a'.repeat(64)}`)).toHaveLength(1);
-	});
-});
-
-describe('graphemes and bytes', () => {
-	it('counts what a reader sees as one character as one', () => {
-		expect(graphemes('👍🏽')).toBe(1);
-		expect(graphemes('🇳🇿')).toBe(1);
-		expect(graphemes('e\u0301')).toBe(1);
-		expect(graphemes('👨‍👩‍👧‍👦')).toBe(1);
-		expect(bytes('👨‍👩‍👧‍👦')).toBe(25);
 	});
 });
 

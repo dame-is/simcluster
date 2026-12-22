@@ -9,7 +9,7 @@ import { client } from '#lib/clients/client.svelte.ts';
 import { parseAtUri } from './types.ts';
 
 /** The `post` parameter for a post: `did/rkey`. */
-export const postKey = (uri: string) => {
+const postKey = (uri: string) => {
 	const parts = parseAtUri(uri);
 	return parts ? `${parts.did}/${parts.rkey}` : '';
 };
@@ -20,7 +20,6 @@ export function uriFromKey(key: string | null): string | null {
 	return match ? `at://${match[1]}/app.bsky.feed.post/${match[2]}` : null;
 }
 
-/** A post's page in the Feed room. */
 export const postHref = (uri: string) =>
 	resolve(`/feed?post=${postKey(uri).replace(/[^\w:.~/-]/g, encodeURIComponent)}`);
 

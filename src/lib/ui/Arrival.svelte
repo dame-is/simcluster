@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { access } from '#lib/atproto/access.svelte.ts';
+	import { access, openToAll } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import {
 		arrivalFor,
@@ -19,9 +19,10 @@
 	import type { Member } from '#lib/directory/members.ts';
 	import { profiles } from '#lib/directory/profiles.svelte.ts';
 	import { ROOMS } from '#lib/rooms.ts';
-	import { INVITED_TIERS, SITE_NAME } from '#lib/site.ts';
+	import { GROUP_NAME, GROUP_STANDING, INVITED_TIERS } from '#lib/site.ts';
 	import { tour } from '#lib/tour/tour.svelte.ts';
 	import BusyButton from './BusyButton.svelte';
+	import { fades } from './fades.ts';
 	import { kept } from './kept.svelte.ts';
 	import Logo from './Logo.svelte';
 	import { still } from './motion.ts';
@@ -32,19 +33,12 @@
 	 * signing in, and when an invitation waits for someone already signed in.
 	 * Which screen, and when, is src/lib/atproto/arrival.ts.
 	 *
-	 * Someone who has just joined is not told in a box. The box opens out to
-	 * fill the window, their badge is handed to them there, and they are
-	 * asked in (src/lib/ui/Welcome.svelte). That happens wherever they joined
-	 * from: this screen, a locked room, the Group page.
-	 *
-	 * Someone who joined before there was a welcome has it the next time they
-	 * are here, once in each browser, until WELCOME_OWED_UNTIL.
-	 *
-	 * Once the welcome is over, the tour opens (src/lib/tour/).
-	 *
-	 * The box drops in as the veil comes up, and goes back up when it is put
-	 * away (`dialog.drop` in src/motion.css), saying what it said until it has
-	 * gone. The welcome has its own way in and out, and is not dropped.
+	 * Someone who has just joined, wherever they joined from, is not told in a
+	 * box. The box opens out to fill the window and their badge is handed to
+	 * them there (src/lib/ui/Welcome.svelte). Someone who joined before there
+	 * was a welcome has it the next time they are here, once in each browser,
+	 * until WELCOME_OWED_UNTIL. Once it is over, the tour opens
+	 * (src/lib/tour/).
 	 */
 
 	const uid = $props.id();
@@ -79,6 +73,8 @@
 	/** Their account in the saved list the Directory reads: null when it is not there, undefined until read. */
 	let listed = $state<Member | null | undefined>(undefined);
 	let listedFor: string | null = null;
+	/** Whether that list was read and they are not on it, which a list that did not load doesn't say. */
+	let unlisted = $state(false);
 	let shownKey: string | null = null;
 
 	const now = $derived(
@@ -88,35 +84,33 @@
 			invites: group.invites,
 			policy: group.face?.joinPolicy,
 			tier: listed === undefined ? undefined : (listed?.tier ?? null),
+			unlisted,
 			joined: group.welcome !== null
 		})
 	);
 	const welcoming = $derived(showing && now.kind === 'joined');
 	/**
-	 * What the box tells, while it is up and for the moment it takes to go:
-	 * put away because there was nothing left to say (they signed out, say),
-	 * it would otherwise empty as it went.
+	 * What the box tells, while it is up and for the moment it takes to go: put
+	 * away because there was nothing left to say (they signed out, say), it
+	 * would otherwise empty as it went.
 	 */
 	const said = kept(() => (showing && now.kind !== 'joined' ? now : null));
 	const told = $derived(said.current);
 	/**
 	 * Whether the dialog is dressed as the welcome, kept on while it closes.
-	 * Closing it ends the welcome in the same moment, and a dialog that lost
-	 * the welcome's dress before the browser drew it closing would go as the
-	 * box goes, an empty box rising away, rather than at once.
+	 * Closing it ends the welcome in the same moment, and without its dress the
+	 * dialog would go as the box goes, an empty box rising away.
 	 */
 	const dressed = kept(() => welcoming || null);
 
-	const groupName = $derived(group.face?.displayName ?? SITE_NAME);
+	const groupName = $derived(group.face?.displayName ?? GROUP_NAME);
 	// Your own picture, whatever your profile asks of signed-out apps: this is you, signed in.
 	const me = $derived(account.did ? profiles.get(account.did) : undefined);
 	const tiers = INVITED_TIERS.join(' or ');
-	/** The rooms joining opens, as a sentence names them: "chat, redth.at… and whiteboard". */
-	const roomNames = ROOMS.filter((room) => room.keeps).map((room) => room.name.toLowerCase());
-	const membersRooms =
-		roomNames.length > 1
-			? `${roomNames.slice(0, -1).join(', ')} and ${roomNames.at(-1)}`
-			: roomNames[0];
+	const named = (rooms: typeof ROOMS) =>
+		new Intl.ListFormat('en-GB').format(rooms.map((room) => room.name));
+	const membersRooms = `members’ rooms (${named(ROOMS.filter((room) => !openToAll(room)))})`;
+	const openRooms = named(ROOMS.filter(openToAll));
 	const firstInvited = $derived(
 		told?.kind === 'outsider' && !!told.tier && INVITED_TIERS.includes(told.tier)
 	);
@@ -129,11 +123,14 @@
 			if (did !== listedFor) {
 				listedFor = did;
 				listed = undefined;
+				unlisted = false;
 			}
 			if (!did || !outsider || listed !== undefined) return;
 			loadDirectory().then(
 				(directory) => {
-					if (account.did === did) listed = directory.members.find((m) => m.did === did) ?? null;
+					if (account.did !== did) return;
+					listed = directory.members.find((m) => m.did === did) ?? null;
+					unlisted = !listed;
 				},
 				() => {
 					if (account.did === did) listed = null;
@@ -142,7 +139,6 @@
 		});
 	});
 
-	// Open once there is something to tell; close when there is nothing left to say.
 	$effect(() => {
 		const arrival = now;
 		const fresh = account.arrived;
@@ -182,13 +178,13 @@
 			void group.loadConfirmedAt().then((at) => {
 				if (account.did !== did || group.welcome) return;
 				if (owedWelcome(at, Date.now())) group.welcome = 'late';
-				// They joined since, and had it then, in whichever browser that was: it is not looked up here again.
+				// They joined since, and had it then: it is not looked up here again.
 				else markSeen(welcomedKey(did));
 			});
 		});
 	});
 
-	// Before the welcome takes the box's place, note where the box stands in the window.
+	// Where the box stands in the window, before the welcome takes its place.
 	let was: string | null = null;
 	$effect.pre(() => {
 		const kind = now.kind;
@@ -213,9 +209,7 @@
 		if (shownKey) markSeen(shownKey);
 		shownKey = null;
 		showing = false;
-		// They have been welcomed: it is not told twice, now or on another visit in this browser.
 		if (group.welcome && account.did) markSeen(welcomedKey(account.did));
-		// And in they go, with the tour to show them round (src/lib/tour/).
 		if (group.welcome) tour.ask();
 		group.welcome = null;
 		from = null;
@@ -253,7 +247,7 @@
 			onenter={close}
 		/>
 	{:else if told}
-		<div class="body" data-kind={told.kind}>
+		<div class="body" data-kind={told.kind} {@attach fades}>
 			<div class="faces" aria-hidden="true">
 				{#if account.did}
 					<Avatar did={account.did} name={account.name} src={me?.avatar} size={44} />
@@ -264,12 +258,18 @@
 
 			{#if told.kind === 'invited'}
 				<h2 id="{uid}-title" class="display">You’re invited</h2>
-				<p>{groupName} has invited you to join.</p>
+				<p>
+					{told.guest
+						? `${groupName} has invited you to join as a guest.`
+						: `${groupName} has invited you to join.`}
+				</p>
 				{#if told.invite.message}<blockquote>{told.invite.message}</blockquote>{/if}
 				<p class="small muted">
-					Joining opens the {membersRooms} to you. It also puts a short confirmation in your own account,
-					saying you accepted. You can leave whenever you like, from the group page.
+					Joining opens the {membersRooms} to you{told.guest ? ', and gets you a guest pass' : ''}.
+					It also puts a short confirmation in your own account, saying you accepted. You can leave
+					whenever you like, from the group page.
 				</p>
+				<p class="small muted">{GROUP_STANDING}</p>
 				<div class="row">
 					<BusyButton
 						label="Accept and join"
@@ -285,8 +285,11 @@
 			{:else if told.kind === 'confirm'}
 				<h2 id="{uid}-title" class="display">One more step</h2>
 				<p>
-					{groupName} has made you a member, and the rooms are open to you. Confirm it, and a short note
-					goes into your own account saying you accepted. That is what puts you on the member list.
+					{told.guest
+						? `${groupName} has asked you in as a guest`
+						: `${groupName} has made you a member`}, and the rooms are open to you. Confirm it, and
+					a short note goes into your own account saying you accepted. That is what puts you on the
+					member list{told.guest ? ', and your guest pass is next' : ''}.
 				</p>
 				<div class="row">
 					<BusyButton
@@ -318,13 +321,14 @@
 						show up the next time you open the site.
 					</p>
 					<p class="small muted">
-						Until then, the Feed, the Map, the Directory and Landmarks are open to everyone.
+						Until then, {openRooms} are open to everyone.
 					</p>
 				{:else if told.policy === 'invite'}
 					<h2 id="{uid}-title" class="display">Hey, glad you’re here</h2>
 					<p>
-						Invites go to accounts labelled {tiers}, and the labels come from who follows whom.
-						Follow people, chat with them, and you might pick one up along the way.
+						Invites go to accounts labelled {tiers}. The labels come from how deep an account sits
+						in the web of mutual follows, so there’s no number of followers to reach. Follow people,
+						chat with them, and you might pick one up along the way.
 					</p>
 					<p class="small muted">Meanwhile, the rest of the site is open to everyone.</p>
 				{:else if told.policy === 'open'}
@@ -414,22 +418,28 @@
 		box-shadow: var(--shadow-pop);
 	}
 
+	/* The box keeps its edge and its shadow, and what is in it scrolls, fading where there is more (./fades.ts). */
+	.arrival[open]:not([data-welcome]) {
+		display: flex;
+		flex-direction: column;
+		overflow: hidden;
+	}
+
 	.arrival::backdrop {
 		background: rgb(0 0 0 / 0.5);
 		backdrop-filter: blur(2px);
 	}
 
 	/*
-	 * The welcome is not a box: the dialog is the whole window, and what
-	 * fills it is the welcome's own paper (src/lib/ui/Welcome.svelte). The
-	 * page is not dimmed behind it, because when that paper parts the page is
-	 * what is seen, as it is.
+	 * The welcome is not a box: the dialog is the whole window, filled by the
+	 * welcome's own paper. The page is not dimmed behind it, because when that
+	 * paper parts the page is what is seen.
 	 */
 	.arrival[data-welcome] {
 		inset: 0;
 		width: 100%;
 		max-width: none;
-		height: 100dvh;
+		height: var(--window-h);
 		max-height: none;
 		margin: 0;
 		overflow: hidden;
@@ -450,7 +460,10 @@
 	.body {
 		display: grid;
 		gap: 14px;
+		min-height: 0;
 		padding: 22px;
+		overflow-y: auto;
+		overscroll-behavior: contain;
 	}
 
 	/* The person, a line to the group, and the group's mark: dashed until they are in it. */

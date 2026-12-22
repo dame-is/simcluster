@@ -44,11 +44,9 @@ export const disc = (x: number, y: number, r: number, style: Look) =>
 export const path = (d: string, style: Look & { cap?: 'round' | 'butt'; join?: 'round' }) =>
 	`<path d="${d}" ${look(style)}${style.cap ? ` stroke-linecap="${style.cap}"` : ''}${style.join ? ` stroke-linejoin="${style.join}"` : ''}/>`;
 
-/** A straight rule. */
 export const rule = (x1: number, y1: number, x2: number, y2: number, stroke: string, line = 1) =>
 	`<path d="M${n(x1)} ${n(y1)}L${n(x2)} ${n(y2)}" fill="none" stroke="${stroke}" stroke-width="${n(line)}"/>`;
 
-/** Something moved, and drawn larger or smaller, as one group. */
 export const place = (x: number, y: number, scale: number, inner: string) =>
 	`<g transform="translate(${n(x)} ${n(y)}) scale(${n(scale)})">${inner}</g>`;
 
@@ -66,10 +64,10 @@ export function within(
 }
 
 /**
- * The drawn grid: a line at every cell, and where `every` is given a
- * stronger one at each of that many, as Home's canvas has at every fifth
- * (src/lib/floor/Floor.svelte). `ground` is the colour under it, which the
- * palette's see-through grid lines are worked out against.
+ * The drawn grid: a line at every cell, and a stronger one at each `every`,
+ * as Home's canvas has at every fifth (src/lib/floor/Floor.svelte). `ground`
+ * is the colour under it, which the palette's see-through grid lines are
+ * worked out against.
  */
 export function grid(
 	set: Inks,
@@ -145,9 +143,9 @@ type Drawing = { ties: string; hulls: string[] };
 let drawing: Drawing | undefined;
 
 /**
- * The mark's shapes, read out of the component that draws it on a page
- * (src/lib/ui/Logo.svelte), so a card's mark is that drawing and not a copy
- * of it: the strokes between the communities, and the three outlines.
+ * The mark's shapes, read out of the component that draws it on a page, so a
+ * card's mark is that drawing and not a copy of it: the strokes between the
+ * communities, and the three outlines.
  */
 function shapes(): Drawing {
 	if (drawing) return drawing;
@@ -162,9 +160,8 @@ function shapes(): Drawing {
 
 /**
  * The site's mark, standing still, `size` square with its top left at x, y.
- * `inks` are the three communities' colours and `tie` the colour of the
- * strokes between them. With `lit`, only that community keeps its ink, as
- * on a card in the Directory.
+ * With `lit`, only that community keeps its ink, as on a card in the
+ * Directory.
  */
 export function mark(
 	x: number,
@@ -203,7 +200,6 @@ export const markInks = (set: Inks) => ({
 	tie: set['text-primary']
 });
 
-/** A whole card: its drawing, on a ground. */
 export const card = (ground: string, inner: string) =>
 	`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">` +
 	`<rect width="${W}" height="${H}" fill="${ground}"/>${inner}</svg>`;

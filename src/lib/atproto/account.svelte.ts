@@ -3,29 +3,21 @@
  * them whether to let this site act for them, and with what permissions
  * (src/lib/atproto/config.ts lists them). The site is a browser-only OAuth
  * client: the session lives in this browser's IndexedDB, bound to a key that
- * cannot be read out of it, and nothing passes through a server of ours.
- *
- * The OAuth library is loaded only when it is needed: to sign in, to come
- * back from signing in, or to pick up a session this browser already has.
- * A visitor who never signs in never downloads it.
+ * cannot be read out of it, and nothing passes through a server of ours. The
+ * OAuth library is loaded only when it is needed.
  *
  * An admin or moderator can also sign in as the group, at the group's host,
  * to act for it (`signInAsGroup`). That is a second session, kept beside
- * their own and never in place of it, and only for them: it is picked up
- * only while the person who made it is signed in, and goes when they sign
- * out. The library keeps one "current" account per browser, the last one
- * used, so the person's own session is always picked up by their DID.
+ * their own and never in place of it, and only for the person who made it.
+ * The library keeps one "current" account per browser, the last one used, so
+ * the person's own session is always picked up by their DID.
  *
  * A sign-in is let go only when it is over: run out or revoked at their
- * server, or no longer in this browser. Their server not answering, the
- * library not loading, or a trip to their server that does not come back
- * with anything (they pressed Deny, say) leaves whoever was signed in here
- * signed in, and the page tries again to pick them up. Every new sign-in
- * means their server's permission screen again, so one is never thrown away
- * for a failure that would have passed.
- *
- * What this browser keeps of the group's rooms between visits (./saved.ts)
- * lasts as long as the sign-in: letting go of it clears that too.
+ * server, or no longer in this browser. A server that doesn't answer, a
+ * library that doesn't load or a trip that comes back with nothing leaves
+ * them signed in, and the page tries again: every new sign-in means their
+ * server's permission screen again. Letting go clears what this browser keeps
+ * of the rooms too (./saved.ts).
  */
 
 import type { BrowserOAuthClient, OAuthSession } from '@atproto/oauth-client-browser';
@@ -47,13 +39,14 @@ import {
 	OPTOUT_SCOPES,
 	PHOTO_SCOPES,
 	POST_SCOPES,
+	PUBLIC_APPVIEW,
 	REACT_SCOPES,
 	SCOPE,
 	SCOPES,
 	WHOLE_SCOPES
 } from './config.ts';
 import {
-	asksFor,
+	coversSignIn,
 	grantsAnnouncing,
 	grantsDeclaring,
 	grantsFiling,
@@ -69,16 +62,16 @@ import {
 } from './scope.ts';
 import { known } from './known.svelte.ts';
 import { forgetSaved, keepFor, tidySaved } from './saved.ts';
+import { endSession } from './sign-out.ts';
 
 /** This browser's signed-in account, and the permissions asked for when it signed in. */
 const KEY = 'simcluster:account';
 
 /**
- * Who turns a handle into an account before signing in. A browser cannot ask
- * DNS itself, so this is Bluesky's public API, the same place the Directory
- * reads profiles from: it learns the handle being signed in with.
+ * Who turns a handle into an account before signing in, since a browser
+ * cannot ask DNS itself. It learns the handle being signed in with.
  */
-const HANDLE_RESOLVER = 'https://public.api.bsky.app';
+const HANDLE_RESOLVER = PUBLIC_APPVIEW;
 
 type Kept = { did: string; scope: string };
 
@@ -95,14 +88,12 @@ const AGAIN = [2e3, 5e3, 15e3, 30e3, 60e3, 120e3, 300e3];
  */
 const PATIENCE = 2;
 
+const RUN_OUT = 'Your sign-in has run out. You can sign in again.';
+
 /**
  * Set while this tab is away at the person's server having asked for
- * posting, liking and reposting, or following and blocking (signing in with
- * them, or allowing them later), for publishing their Aturi declaration,
- * for posting announcements, for reading their Bluesky notifications, for
- * opting out of Crossings or for seeing whom they mute, so that the page
- * knows what it asked for when it comes back. In this tab only: it lasts the trip there and back,
- * and no longer.
+ * that part, so that the page knows what it asked for when it comes back. In
+ * this tab only.
  */
 const ASKING_POST = 'simcluster:asking-post';
 const ASKING_REACT = 'simcluster:asking-react';
@@ -117,18 +108,13 @@ const ASKING_LABELS = 'simcluster:asking-labels';
 const ASKING_FILE = 'simcluster:asking-file';
 const ASKING_PHOTOS = 'simcluster:asking-photos';
 
-/**
- * Set while this tab is away at the group's host, signing in as the group
- * for an admin or moderator. Same tab, same trip, as the ones above.
- */
 const ASKING_GROUP = 'simcluster:asking-group';
 
 /**
- * A sign-in as the group that this browser keeps, and whose it is: the DID
- * of the person who was signed in when they made it, and what the group's
- * host granted. It is picked up again only for that person, and let go
- * when they sign out, so someone else signing in on the same browser never
- * finds themselves able to act as the group.
+ * A sign-in as the group that this browser keeps, and the DID of the person
+ * who made it. It is picked up again only for them, and let go when they sign
+ * out, so someone else on the same browser never finds themselves able to act
+ * as the group.
  */
 const AS_GROUP = 'simcluster:as-group';
 
@@ -232,7 +218,6 @@ function writeKept(kept: Kept | null) {
 	}
 }
 
-/** A path on this site to come back to, or the floor. */
 function backTo(state: string | null | undefined): string {
 	return state && state.startsWith('/') && !state.startsWith('//') ? state : '/';
 }
@@ -248,18 +233,17 @@ function mode(): 'web' | 'loopback' | null {
 export type Status = 'starting' | 'out' | 'in';
 
 /**
- * Whether this sign-in may post to Bluesky, and edit and delete posts:
- * `yes`, `no` (signing in to post would allow it), or `unknown` until the
- * sign-in's scope has been read, or when it could not be read. Unknown is
- * tried: the server says if it is no.
+ * Whether this sign-in may do one of the optional things: `unknown` until its
+ * scope has been read, or when it could not be read. Unknown is tried: the
+ * server says if it is no.
  */
 export type Posting = 'unknown' | 'yes' | 'no';
 
-/**
- * The Bluesky parts the sign-in screen offers, each a box the person can
- * untick: posting, liking and reposting, and following and blocking. Any
- * left out can be allowed later, the first time it is wanted.
- */
+/** Just back from allowing something (`asked`), a scope that reads as no is left for the server to say. */
+const allowed = (granted: boolean, asked: boolean): Posting =>
+	granted ? 'yes' : asked ? 'unknown' : 'no';
+
+/** The Bluesky parts the sign-in screen offers, each a box the person can untick. */
 export type Choice = 'post' | 'react' | 'follow';
 export type Choices = Partial<Record<Choice, boolean>>;
 const CHOICES: readonly Choice[] = ['post', 'react', 'follow'];
@@ -273,7 +257,6 @@ export type Found = {
 	host: string;
 };
 
-/** Why a handle could not be looked up. */
 export class FindError extends Error {
 	constructor(readonly reason: 'missing' | 'offline' | 'unsupported' | 'elsewhere') {
 		super(reason);
@@ -290,46 +273,36 @@ class Account {
 	/** `starting` until the page knows whether this browser is signed in. */
 	status = $state<Status>('starting');
 	did = $state<string | null>(null);
+	/** Whose sign-in this browser keeps, picked up yet or not: undefined until the page has looked. */
+	whose = $state<string | null | undefined>(undefined);
+	/** Who last signed out on this page. A sign-in that runs out leaves it as it was. */
+	left = $state<string | null>(null);
 	/** True while signing in or out. */
 	busy = $state(false);
 	/** What went wrong last, in words for the person. */
 	error = $state<string | null>(null);
 	/** True when the site now asks for more than this session was granted: signing in again fixes it. */
 	stale = $state(false);
-	/** The OAuth session, for making requests as the person. */
 	session = $state.raw<OAuthSession | null>(null);
-	/** Whether this sign-in may post to Bluesky, and edit and delete posts. */
+	/** What this sign-in may do on top of signing in, each as in Posting. */
 	posting = $state<Posting>('unknown');
-	/** Whether this sign-in may like and repost from the Feed, and read posts as the person (src/lib/feed). */
 	reacting = $state<Posting>('unknown');
-	/** Whether this sign-in may follow and block, and read who they know in common (src/lib/relations). */
 	following = $state<Posting>('unknown');
-	/** Whether this sign-in may publish the person's Aturi declaration (src/lib/clients/declaration.svelte.ts). */
 	declaring = $state<Posting>('unknown');
-	/** Whether this sign-in may post announcements, for an announcer (src/lib/notifications). */
 	announcing = $state<Posting>('unknown');
-	/** Whether this sign-in may read the person's Bluesky notifications (src/lib/notifications). */
 	notifying = $state<Posting>('unknown');
-	/** Whether this sign-in may opt the person out of Crossings and back in (src/lib/crossings/optout.svelte.ts). */
 	optingOut = $state<Posting>('unknown');
-	/** Whether this sign-in may ask for a proof that a device is the person's, for push notifications (src/lib/push). */
 	pushing = $state<Posting>('unknown');
-	/** Whether this sign-in may file an issue on the site's repository on Tangled (src/lib/forge/file.ts). */
 	filing = $state<Posting>('unknown');
-	/** Whether this sign-in may read whom the person mutes on Bluesky, and which lists (src/lib/blocks). */
 	readingMutes = $state<Posting>('unknown');
-	/** Whether this sign-in may read the person's choices about content warnings on Bluesky (src/lib/labels). */
 	readingLabelPrefs = $state<Posting>('unknown');
-	/** Whether this sign-in may use the Photos room: read the group's pool, add to it, upload pictures (src/lib/photos). */
 	photos = $state<Posting>('unknown');
 	/** True once a sign-in has just finished here, until the page has said where they stand (src/lib/ui/Arrival.svelte). */
 	arrived = $state(false);
 	/**
 	 * A session for the group's own account, for an admin or moderator acting
-	 * for the group (src/lib/atproto/moderation.svelte.ts). Its requests go
-	 * to the group's host, which allows each one only as far as the roles of
-	 * the person who made it allow. Null for everyone else, and until they
-	 * sign in as the group.
+	 * for the group (./moderation.svelte.ts). The group's host allows each
+	 * request only as far as the roles of the person who made it go.
 	 */
 	groupSession = $state.raw<OAuthSession | null>(null);
 	/** What the group's host granted that session, as it said. */
@@ -344,10 +317,8 @@ class Account {
 	#isOver: ((e: unknown) => boolean) | null = null;
 	/** Tries made to pick up the kept sign-in that failed for a reason that may pass. */
 	#tries = 0;
-	/** Stops waiting to try again, while the page waits. */
 	#stopWaiting: (() => void) | null = null;
 
-	/** The person's handle, once their profile has been read. */
 	get handle(): string | null {
 		return (this.did && profiles.get(this.did)?.handle) || null;
 	}
@@ -400,9 +371,14 @@ class Account {
 				handleResolver: HANDLE_RESOLVER,
 				responseMode: 'fragment',
 				// A session revoked or run out elsewhere: this browser is signed out, of it alone.
-				onSessionDeleted: (sub) => {
+				onSessionDeleted: (sub, cause) => {
 					if (sub === GROUP.did) this.#forgetGroup();
-					else if (sub === this.did) this.#forget();
+					else if (sub === this.did) {
+						this.#forget();
+						// Their server refused it. Signed out here or in another tab, there is nothing to say.
+						if (cause instanceof lib.TokenRefreshError || cause instanceof lib.TokenInvalidError)
+							this.error = RUN_OUT;
+					}
 				}
 			});
 		});
@@ -415,10 +391,9 @@ class Account {
 	}
 
 	/**
-	 * Whether an error picking up a session means it is over: run out or
-	 * revoked at the person's server, no longer in this browser, or unusable.
-	 * The library has deleted it by then. Anything else (their server not
-	 * answering, a request that timed out, the library not loading) may pass.
+	 * Whether an error picking up a session means it is over: run out, revoked,
+	 * no longer in this browser, or unusable. The library has deleted it by
+	 * then. Anything else may pass.
 	 */
 	#over(e: unknown): boolean {
 		return this.#isOver?.(e) ?? false;
@@ -429,6 +404,7 @@ class Account {
 		if (this.#started) return;
 		this.#started = true;
 		const kept = readKept();
+		this.whose = kept?.did ?? null;
 		// What this browser kept of the rooms for someone else, or could not clear in time, goes.
 		tidySaved(kept?.did ?? null);
 		const returning = location.pathname === CALLBACK_PATH;
@@ -444,7 +420,13 @@ class Account {
 			if (returning) await goto('/', { replaceState: true });
 			return;
 		}
-		if (!returning) return this.#resume(kept!);
+		if (!returning) {
+			// Signed out in another tab while this one is still picking them up.
+			window.addEventListener('storage', ({ key }) => {
+				if (key === KEY && this.whose && !this.did) this.#gone(this.whose);
+			});
+			return this.#resume(kept!);
+		}
 		try {
 			const client = await this.#load();
 			// Back here with nothing to finish (the page opened again, say): as on any other page.
@@ -483,22 +465,16 @@ class Account {
 	}
 
 	/**
-	 * Pick up the sign-in this browser keeps, by the person's DID, not by
-	 * whichever account the library used last (that can be the group). If it
-	 * is over, they are signed out here and told so. If it fails for a reason
-	 * that may pass, it is kept, and tried again: after a moment, when the
-	 * browser comes back online, or when they come back to the tab. After a
-	 * few tries the page shows them signed out meanwhile, and says it is still
-	 * trying; signing in again from there works as ever.
+	 * Pick up the sign-in this browser keeps, by the person's DID, since the
+	 * account the library used last can be the group. If it fails for a reason
+	 * that may pass, it is kept and tried again; after a few tries the page
+	 * shows them signed out meanwhile, and signing in again from there works as
+	 * ever.
 	 */
 	async #resume(kept: Kept) {
 		this.#stopWaiting?.();
 		this.#stopWaiting = null;
-		// Signed out, or in as someone else, in another tab meanwhile: nothing to pick up.
-		if (readKept()?.did !== kept.did) {
-			if (this.status === 'starting') this.status = 'out';
-			return;
-		}
+		if (this.#gone(kept.did)) return;
 		let client: BrowserOAuthClient;
 		let session: OAuthSession;
 		try {
@@ -506,9 +482,10 @@ class Account {
 			session = await client.restore(kept.did);
 		} catch (e) {
 			console.warn('Sign-in', e);
+			if (this.#gone(kept.did)) return;
 			if (this.#over(e)) {
 				this.#forget();
-				this.error = 'Your sign-in has run out. You can sign in again.';
+				this.error = RUN_OUT;
 				return;
 			}
 			this.#tries += 1;
@@ -520,12 +497,22 @@ class Account {
 			this.#waitToResume(kept);
 			return;
 		}
+		// Renewing it can put it back in the browser after another tab has taken it out.
+		if (this.#gone(kept.did)) return this.#end(client, session.did, session);
 		this.#tries = 0;
 		this.#use(session, kept.scope);
 		await this.#pickUpGroup(client, session.did);
 	}
 
-	/** Wait to try picking up the kept sign-in again: for a while, or until the browser is back online or the tab is shown. */
+	/** Whether whoever this page is still picking up has signed out in another tab meanwhile, or someone else in. */
+	#gone(did: string): boolean {
+		const now = readKept()?.did ?? null;
+		if (now === did) return false;
+		this.whose = now;
+		if (this.status === 'starting') this.status = 'out';
+		return true;
+	}
+
 	#waitToResume(kept: Kept) {
 		const delay = AGAIN[Math.min(this.#tries, AGAIN.length) - 1] ?? AGAIN[0];
 		const now = () => {
@@ -547,16 +534,7 @@ class Account {
 		this.#stopWaiting = stop;
 	}
 
-	#use(session: OAuthSession, scope: string, asked: Asked = NOT_ASKED) {
-		this.#stopWaiting?.();
-		this.#tries = 0;
-		this.session = session;
-		this.did = session.did;
-		this.status = 'in';
-		this.error = null;
-		// Asking for more than signing in asks for now is fine: a sign-in from before the
-		// Bluesky parts were optional asked for them all, and still has what it needs.
-		this.stale = !asksFor(scope, SCOPES);
+	#clearAllowed() {
 		this.posting = 'unknown';
 		this.reacting = 'unknown';
 		this.following = 'unknown';
@@ -569,6 +547,21 @@ class Account {
 		this.readingMutes = 'unknown';
 		this.readingLabelPrefs = 'unknown';
 		this.photos = 'unknown';
+	}
+
+	#use(session: OAuthSession, scope: string, asked: Asked = NOT_ASKED) {
+		this.#stopWaiting?.();
+		this.#tries = 0;
+		this.session = session;
+		this.did = session.did;
+		this.whose = session.did;
+		this.status = 'in';
+		this.error = null;
+		// Asking for more than signing in asks for now is fine: a sign-in from before the
+		// Bluesky parts were optional asked for them all, and still has what it needs. So
+		// does one that asked for the group's spaces by name.
+		this.stale = !coversSignIn(scope);
+		this.#clearAllowed();
 		writeKept({ did: session.did, scope });
 		keepFor(session.did);
 		wantProfiles([session.did]);
@@ -576,23 +569,18 @@ class Account {
 		session.getTokenInfo(false).then(
 			(info) => {
 				if (this.session !== session) return;
-				// Just back from allowing it: if the scope reads as no, let the server decide.
-				this.posting = grantsPosting(info.scope) ? 'yes' : asked.post ? 'unknown' : 'no';
-				this.reacting = grantsReacting(info.scope) ? 'yes' : asked.react ? 'unknown' : 'no';
-				this.following = grantsFollowing(info.scope) ? 'yes' : asked.follow ? 'unknown' : 'no';
-				this.declaring = grantsDeclaring(info.scope) ? 'yes' : asked.declare ? 'unknown' : 'no';
-				this.announcing = grantsAnnouncing(info.scope) ? 'yes' : asked.announce ? 'unknown' : 'no';
-				this.notifying = grantsNotifying(info.scope) ? 'yes' : asked.notify ? 'unknown' : 'no';
-				this.optingOut = grantsOptingOut(info.scope) ? 'yes' : asked.optout ? 'unknown' : 'no';
-				this.pushing = grantsPushing(info.scope) ? 'yes' : asked.push ? 'unknown' : 'no';
-				this.filing = grantsFiling(info.scope) ? 'yes' : asked.file ? 'unknown' : 'no';
-				this.readingMutes = grantsReadingMutes(info.scope) ? 'yes' : asked.mutes ? 'unknown' : 'no';
-				this.readingLabelPrefs = grantsReadingLabelPrefs(info.scope)
-					? 'yes'
-					: asked.labels
-						? 'unknown'
-						: 'no';
-				this.photos = grantsPhotos(info.scope) ? 'yes' : asked.photos ? 'unknown' : 'no';
+				this.posting = allowed(grantsPosting(info.scope), asked.post);
+				this.reacting = allowed(grantsReacting(info.scope), asked.react);
+				this.following = allowed(grantsFollowing(info.scope), asked.follow);
+				this.declaring = allowed(grantsDeclaring(info.scope), asked.declare);
+				this.announcing = allowed(grantsAnnouncing(info.scope), asked.announce);
+				this.notifying = allowed(grantsNotifying(info.scope), asked.notify);
+				this.optingOut = allowed(grantsOptingOut(info.scope), asked.optout);
+				this.pushing = allowed(grantsPushing(info.scope), asked.push);
+				this.filing = allowed(grantsFiling(info.scope), asked.file);
+				this.readingMutes = allowed(grantsReadingMutes(info.scope), asked.mutes);
+				this.readingLabelPrefs = allowed(grantsReadingLabelPrefs(info.scope), asked.labels);
+				this.photos = allowed(grantsPhotos(info.scope), asked.photos);
 			},
 			() => {}
 		);
@@ -611,7 +599,7 @@ class Account {
 		asked: boolean
 	) {
 		if (kept && asked) this.#useGroup(session, kept.did);
-		else await session.signOut().catch((e) => console.warn('Group sign-in', e));
+		else await this.#end(client, session.did, session);
 		// Signing in to the site with the group's own handle lands here too.
 		const why = asked
 			? 'Sign in as yourself first, then act for the group from the back room.'
@@ -625,26 +613,26 @@ class Account {
 		if (!asked) this.error = why;
 	}
 
-	/**
-	 * Pick up the sign-in as the group this browser keeps, if it was made by
-	 * the person now signed in. One made by anyone else is let go.
-	 */
+	/** Pick up the sign-in as the group this browser keeps, if the person now signed in made it. */
 	async #pickUpGroup(client: BrowserOAuthClient, did: string) {
 		const held = readAsGroup();
 		if (!held) return;
 		if (held.by === did) {
 			try {
-				this.#useGroup(await client.restore(GROUP.did), did);
+				const session = await client.restore(GROUP.did);
+				// Signed out while the group's host was being asked.
+				if (this.did !== did) return;
+				this.#useGroup(session, did);
 			} catch (e) {
+				if (this.did !== did) return;
 				console.warn('Group session', e);
-				// Run out, or revoked at the host: they sign in as the group again when they
-				// need to. Anything else (the host not answering, say) is tried again the
-				// next time the page opens.
+				// Run out or revoked: they sign in as the group again when they need
+				// to. Anything else is tried again the next time the page opens.
 				if (this.#over(e)) writeAsGroup(null);
 			}
 		} else {
 			writeAsGroup(null);
-			await client.revoke(GROUP.did).catch((e) => console.warn('Group session', e));
+			await this.#end(client, GROUP.did, null);
 		}
 		// Either of those leaves the library pointing at the group: point it back at the person.
 		await client.restore(did).catch((e) => console.warn('Sign-in', e));
@@ -672,11 +660,9 @@ class Account {
 	}
 
 	/**
-	 * Go to the group's host to sign in as the group, for an admin or
-	 * moderator. The host asks who they are at their own server, checks
-	 * their roles, and asks whether to let this site act for the group as
-	 * far as those roles allow (MODERATE_SCOPES). They come back to the page
-	 * they were on, still signed in as themselves.
+	 * Go to the group's host to sign in as the group. The host asks who they
+	 * are at their own server and checks their roles (MODERATE_SCOPES). They
+	 * come back to the page they were on, still signed in as themselves.
 	 */
 	signInAsGroup() {
 		if (!this.did) return;
@@ -684,54 +670,64 @@ class Account {
 		return this.#go(GROUP.did, { scope: MODERATE_SCOPES.join(' ') });
 	}
 
-	/** Stop acting as the group in this browser: the host forgets the session, and so does the site. */
+	/** Stop acting as the group in this browser, and have the host forget the session. */
 	async signOutOfGroup() {
 		const session = this.groupSession;
 		this.#forgetGroup();
-		await session?.signOut().catch((e) => console.warn('Group sign-out', e));
+		const client = await this.#client;
+		if (!client) return;
+		await this.#end(client, GROUP.did, session);
+		// One being renewed just now is put back when it comes: the library waits for it, then takes it out.
+		void client.revoke(GROUP.did).catch((e) => console.warn('Group sign-out', e));
 	}
 
-	#forget() {
+	/** Take a session out of this browser, and tell its server (./sign-out.ts). */
+	#end(client: BrowserOAuthClient, did: OAuthSession['did'], session: OAuthSession | null) {
+		return endSession(client, did, session, () => this.#load()).catch((e) =>
+			console.warn('Sign-out', e)
+		);
+	}
+
+	/**
+	 * Forget who is signed in here. A sign-in as the group goes too, so it
+	 * never outlasts theirs. Their own session is out of this browser already
+	 * when it has run out or another tab has ended it: `ending` is it when it
+	 * isn't. The page forgets at once, and what comes back is done when the
+	 * browser has.
+	 */
+	async #forget(ending: OAuthSession | null = null) {
 		this.#stopWaiting?.();
 		this.#tries = 0;
-		// Whoever is no longer signed in here no longer acts as the group here either.
+		const loaded = this.#client;
 		const group = this.groupSession;
-		const orphan = !group && readAsGroup() !== null;
+		// The library's client goes with whoever was signed in: an answer still on its way to it
+		// (a renewed token, say) would put their session back.
+		const leaving = this.session !== null;
+		if (leaving) this.#client = null;
 		this.#forgetGroup();
-		if (group) void group.signOut().catch((e) => console.warn('Group sign-out', e));
-		else if (orphan) {
-			void this.#client
-				?.then((client) => client.revoke(GROUP.did))
-				.catch((e) => console.warn('Group sign-out', e));
-		}
 		this.session = null;
 		this.did = null;
+		this.whose = null;
 		this.status = 'out';
 		this.stale = false;
-		this.posting = 'unknown';
-		this.reacting = 'unknown';
-		this.following = 'unknown';
-		this.declaring = 'unknown';
-		this.announcing = 'unknown';
-		this.notifying = 'unknown';
-		this.optingOut = 'unknown';
-		this.pushing = 'unknown';
-		this.filing = 'unknown';
-		this.readingMutes = 'unknown';
-		this.readingLabelPrefs = 'unknown';
-		this.photos = 'unknown';
+		this.#clearAllowed();
 		this.arrived = false;
 		writeKept(null);
 		// What was kept of the rooms was theirs to read only while they were signed in.
 		forgetSaved();
+		const client = await loaded?.catch(() => null);
+		if (!client) return;
+		await Promise.all([
+			ending && this.#end(client, ending.did, ending),
+			this.#end(client, GROUP.did, group)
+		]);
+		if (leaving) await client.dispose();
 	}
 
 	/**
 	 * Find the account behind a handle, and the server that will sign them in,
 	 * without signing in yet: the same lookup signing in does, so what is
-	 * shown is where they will go. The handle goes to the handle resolver
-	 * above; the account's DID document comes from the PLC directory (or the
-	 * account's own domain), and the rest from their server.
+	 * shown is where they will go.
 	 */
 	async find(input: string): Promise<Found> {
 		const handle = cleanHandle(input);
@@ -758,12 +754,9 @@ class Account {
 
 	/**
 	 * Go to the person's server to sign in, with a handle (alice.bsky.social),
-	 * a DID, or their server's address. The page leaves and comes back to
-	 * /oauth/callback, then to where they were. It always asks for SCOPES,
-	 * and for each Bluesky part in `choices` as well: posting (POST_SCOPES),
-	 * liking and reposting (REACT_SCOPES), following and blocking
-	 * (FOLLOW_SCOPES). For any left out, the site asks the first time it is
-	 * wanted.
+	 * a DID, or their server's address, asking for the Bluesky parts in
+	 * `choices` as well as SCOPES. The page comes back to /oauth/callback, then
+	 * to where they were.
 	 */
 	signIn(input: string, choices: Choices = {}) {
 		const chosen = CHOICES.filter((one) => choices[one]);
@@ -772,10 +765,8 @@ class Account {
 	}
 
 	/**
-	 * Sign in again as the person signed in now, for a sign-in from before
-	 * the site wanted something (`stale`). It asks for what signing in asks
-	 * for now, and for whatever this sign-in was allowed on top, so signing
-	 * in again takes nothing away.
+	 * Sign in again, for a sign-in from before the site wanted something
+	 * (`stale`), with whatever it was allowed on top, so nothing is taken away.
 	 */
 	signInAgain() {
 		const who = this.handle ?? this.did;
@@ -794,43 +785,29 @@ class Account {
 	}
 
 	/**
-	 * Go to the person's server to let the site post to Bluesky for them (and
-	 * edit or delete their posts), as well as everything signing in already
-	 * allows, and come back to where they were. Their server shows them what
-	 * is being asked.
+	 * Each of these goes to the person's server to ask for one part more, with
+	 * everything this sign-in already has, and comes back to where they were.
 	 */
 	allowPosting() {
 		return this.#allow('post');
 	}
 
-	/**
-	 * The same, to let the site like and repost for them from the Feed, and
-	 * read posts as they see them, so it knows what they have liked.
-	 */
 	allowReacting() {
 		return this.#allow('react');
 	}
 
-	/** The same, to follow and block for them, and see who they know in common with an account. */
 	allowFollowing() {
 		return this.#allow('follow');
 	}
 
-	/**
-	 * The same, to let the site publish the person's Aturi declaration: the
-	 * one public record saying which app they open Bluesky links in. They
-	 * come back to the page they were on.
-	 */
 	allowDeclaring() {
 		return this.#allow('declare');
 	}
 
-	/** The same, for an announcer, to post an announcement and take one down. */
 	allowAnnouncing() {
 		return this.#allow('announce');
 	}
 
-	/** The same, to read the person's Bluesky notifications for the notifications panel. */
 	allowNotifying() {
 		return this.#allow('notify');
 	}
@@ -842,7 +819,6 @@ class Account {
 		return this.#go(who, { scope: this.#scopeWith(more) });
 	}
 
-	/** Whether this sign-in has been granted one of the things allowed later. */
 	#has(more: More): boolean {
 		const state = {
 			post: this.posting,
@@ -861,63 +837,33 @@ class Account {
 		return state === 'yes';
 	}
 
-	/**
-	 * The same, to let the site opt the person out of Crossings and back in:
-	 * make or delete the one record that says so. They come back to the page
-	 * they were on.
-	 */
 	allowOptingOut() {
 		return this.#allow('optout');
 	}
 
-	/**
-	 * The same, to let the site ask their server for a proof that a device
-	 * is theirs, so it can be sent push notifications about them. They come
-	 * back to the page they were on.
-	 */
 	allowPushing() {
 		return this.#allow('push');
 	}
 
-	/**
-	 * The same, to let the site file an issue on its repository on Tangled
-	 * for them (src/lib/forge/file.ts). They come back to the form, with what
-	 * they wrote still in it.
-	 */
 	allowFiling() {
 		return this.#allow('file');
 	}
 
-	/**
-	 * The same, to let the site see whom the person mutes on Bluesky, so it
-	 * can hide those people from them in the rooms (src/lib/blocks).
-	 */
 	allowReadingMutes() {
 		return this.#allow('mutes');
 	}
 
-	/**
-	 * The same, to let the site read what the person has chosen on Bluesky
-	 * about adult content and other pictures under a warning, so it can do
-	 * the same here (src/lib/labels). They come back to the page they were on.
-	 */
 	allowReadingLabelPrefs() {
 		return this.#allow('labels');
 	}
 
-	/**
-	 * The same, to let the site open the group's photos for them, and put up
-	 * albums, favourites and comments there with the pictures in them
-	 * (src/lib/photos). They come back to the Photos room.
-	 */
 	allowPhotos() {
 		return this.#allow('photos');
 	}
 
 	/**
-	 * What to ask for when allowing one more thing: everything signing in
-	 * asks for, what this sign-in already has, and the new thing. Asking
-	 * again without what it has would take that away.
+	 * What to ask for when allowing one more thing. It includes what this
+	 * sign-in already has, since asking again without that would take it away.
 	 */
 	#scopeWith(more: More): string {
 		return this.#scopeOf(
@@ -932,57 +878,47 @@ class Account {
 		].join(' ');
 	}
 
-	/** The server refused a post, edit or delete: this sign-in may not after all. */
+	/** The server refused that part: this sign-in may not after all. */
 	cannotPost() {
 		this.posting = 'no';
 	}
 
-	/** The server refused a like or repost, or to pass on a read of posts: this sign-in may not after all. */
 	cannotReact() {
 		this.reacting = 'no';
 	}
 
-	/** The server refused a follow or block: this sign-in may not after all. */
 	cannotFollow() {
 		this.following = 'no';
 	}
 
-	/** The server refused to write the declaration: this sign-in may not after all. */
 	cannotDeclare() {
 		this.declaring = 'no';
 	}
 
-	/** The server refused to write or delete an announcement: this sign-in may not after all. */
 	cannotAnnounce() {
 		this.announcing = 'no';
 	}
 
-	/** The server refused to pass on a read of Bluesky notifications: this sign-in may not after all. */
 	cannotNotify() {
 		this.notifying = 'no';
 	}
 
-	/** The server refused to make or delete the opt-out: this sign-in may not after all. */
 	cannotOptOut() {
 		this.optingOut = 'no';
 	}
 
-	/** The server refused to sign a proof for push notifications: this sign-in may not after all. */
 	cannotPush() {
 		this.pushing = 'no';
 	}
 
-	/** The server refused a token for filing an issue on Tangled: this sign-in may not after all. */
 	cannotFile() {
 		this.filing = 'no';
 	}
 
-	/** The server refused to pass on a read of profiles: this sign-in may not see whom they mute after all. */
 	cannotReadMutes() {
 		this.readingMutes = 'no';
 	}
 
-	/** The server refused a read of the person's Bluesky settings: this sign-in may not see their choices after all. */
 	cannotReadLabelPrefs() {
 		this.readingLabelPrefs = 'no';
 	}
@@ -1022,22 +958,16 @@ class Account {
 	}
 
 	/**
-	 * Sign out: the person's server forgets the session, and so does this
-	 * browser. A sign-in as the group goes first, so it never outlasts them.
+	 * Sign out: the session goes from this browser at once, in every tab, and
+	 * a sign-in as the group with it. Their servers are told after, and
+	 * however slow one is, or if it fails, nothing is left here to sign in
+	 * with.
 	 */
 	async signOut() {
-		const session = this.session;
 		this.busy = true;
-		try {
-			await this.signOutOfGroup();
-			await session?.signOut();
-		} catch (e) {
-			// Forget it here anyway: the token cannot be used without this browser's key.
-			console.warn('Sign-out', e);
-		} finally {
-			this.#forget();
-			this.busy = false;
-		}
+		this.left = this.did;
+		await this.#forget(this.session);
+		this.busy = false;
 	}
 }
 

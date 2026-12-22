@@ -8,7 +8,7 @@
 	import { hostOf, timeAgo } from '#lib/data/text.ts';
 	import PostEmbed from './PostEmbed.svelte';
 	import { blueskyPost, postHref } from './links.ts';
-	import { decide } from './moderation.ts';
+	import { decide, signedOutOnly } from './moderation.ts';
 	import { overlay } from './overlay.svelte.ts';
 	import { webLink } from './richtext.ts';
 	import type { EmbeddedRecord, EmbedView, MediaView } from './types.ts';
@@ -145,9 +145,9 @@
 	{#if quoted && quoteSays}
 		{#if quoteSays.hide}
 			<p class="gone small">
-				A quoted post that isn’t shown here{account.status === 'in'
-					? ''
-					: ': its account asks not to be shown to people who are signed out'}.
+				A quoted post that isn’t shown here{account.status !== 'in' && signedOutOnly(quoted.author)
+					? ': its account asks not to be shown to people who are signed out'
+					: ''}.
 			</p>
 		{:else}
 			<a class="quote" href={postHref(quoted.uri)}>

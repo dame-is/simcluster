@@ -1,7 +1,8 @@
 /**
  * The minimap: Home's floor drawn small, with a dot for everyone who is
- * around, for the corner of the other pages (MinimapCorner.svelte) and for
- * the overview (src/lib/ui/Overview.svelte). This is its arithmetic, in the
+ * around, for the corner of the other pages (MinimapCorner.svelte), for the
+ * overview (src/lib/ui/Overview.svelte) and for the sheet a phone's dock
+ * opens (Whereabouts.svelte). This is its arithmetic, in the
  * floor's own cells, so it can be tested without a browser: how much of the
  * floor it shows, where each room's name is written, where each person's
  * dot stands, and how a few names are written in a line.
@@ -12,6 +13,15 @@ import { FLOOR, roomById, type Cells, type Room, type RoomId } from '#lib/rooms.
 /** What the minimap shows: the floor less half of the clear cell round the rooms, as Home fits it. */
 export const VIEW: Cells = { x: 0.5, y: 0.5, w: FLOOR.cols - 1, h: FLOOR.rows - 1 };
 
+/**
+ * The same with nothing clear at its sides: the rooms at the floor's left and
+ * right ends stand on the edges of the drawing. It is for a map set among
+ * rows in a sheet (Whereabouts.svelte), whose sides then land where the rows'
+ * own do. The half cell above and below stays, for what hangs on a room's top
+ * edge.
+ */
+export const FLUSH: Cells = { x: 1, y: VIEW.y, w: FLOOR.cols - 2, h: VIEW.h };
+
 /** How far apart two dots stand, how far in from a room's edge the nearest may be, and a dot's radius, in cells. */
 export const STEP = 1.25;
 export const PAD = 0.75;
@@ -20,21 +30,18 @@ export const DOT = 0.52;
 export type Spot = { x: number; y: number };
 
 /**
- * Each room's name, written small along its top, since four inks are not
- * enough to tell thirteen rooms apart: its size, how far in from the room's
- * top left corner it starts, how far short of the right edge it must stop
- * (where it is cut, should it run on), and the strip along the top it takes,
- * which the dots stand under. In cells. The strip is a cell, so that a room
- * five cells tall still holds three rows of dots.
+ * Each room's name along its top, in cells: its size, how far in from the
+ * room's top left corner it starts, how far short of the right edge it is
+ * cut, and the strip along the top it takes, which the dots stand under. The
+ * strip is a cell, so that a room five cells tall still holds three rows of
+ * dots.
  */
 export const LABEL = { size: 0.95, inset: 0.4, end: 0.25, strip: 1 };
 
 /**
  * Where a room's count of new things sits (src/lib/news): on its top right
- * corner, as a count sits on an app's icon, half of it out in the cell
- * between rooms, so the room's name runs under it no more than a little.
- * Wide enough for the count, which is never more than three characters
- * ("99+"). In cells, with the size of its figures.
+ * corner, half of it out in the cell between rooms, so the room's name runs
+ * under it no more than a little. In cells, with the size of its figures.
  */
 export function freshTag(
 	box: Cells,
@@ -47,7 +54,6 @@ export function freshTag(
 	return { x: right - w, y: box.y - h / 2, w, h, size };
 }
 
-/** What a room is called on the minimap: its short name, if it has one. */
 export const mapName = (room: Room) => room.short ?? room.name;
 
 /** Where a room's dots stand: the room less the strip its name is written in. */
@@ -66,11 +72,10 @@ export function holds(box: Cells, step = STEP, pad = PAD): { cols: number; rows:
 }
 
 /**
- * Where `count` dots stand in a run of rectangles: the first rectangle takes
- * as many as it holds, then the next, and so on. In each the dots are set in
- * rows gathered in its middle, a short last row in the middle too. When there
- * are more dots than all of them hold, the last place goes to how many more
- * there are (`more`), so nobody is drawn outside the rooms.
+ * Where `count` dots stand in a run of rectangles, each filled in rows
+ * gathered in its middle before the next. When there are more dots than all
+ * of them hold, the last place goes to how many more there are (`more`), so
+ * nobody is drawn outside the rooms.
  */
 export function crowd(
 	boxes: readonly Cells[],
@@ -107,9 +112,9 @@ type Placed = { key: string; place: RoomId | 'floor' };
 
 /**
  * Where everyone's dot stands: in the room they are in, under its name, or
- * in the halls above and below the mark for anyone between rooms, as on
- * Home. People keep their order within a place, so whoever is first (you,
- * in presence's list) is never the one left out for a number.
+ * in the halls for anyone between rooms. People keep their order within a
+ * place, so whoever is first (you, in presence's list) is never the one left
+ * out for a number.
  */
 export function placeAll<P extends Placed>(
 	people: readonly P[]

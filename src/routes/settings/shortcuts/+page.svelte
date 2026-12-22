@@ -9,15 +9,14 @@
 	import Switch from '#lib/ui/Switch.svelte';
 
 	/**
-	 * Keyboard shortcuts, an area of Settings (src/lib/settings/areas.ts):
-	 * which are on, whether their keys are named beside the places and tools
-	 * they are for, and the keys for each one (src/lib/keys). Kept in this
-	 * browser only, since which keys come easily depends on the keyboard.
+	 * Keyboard shortcuts, an area of Settings: which are on, whether their keys
+	 * are named beside the places and tools they are for, and the keys for each
+	 * one (src/lib/keys). Kept in this browser only, since which keys come
+	 * easily depends on the keyboard.
 	 *
 	 * Turning single keys off (or all of them) is there for anyone a letter
 	 * by itself gets in the way of: someone who speaks to their computer, or
-	 * whose hand rests on the keys. The whiteboard's own letters go off with
-	 * the site's.
+	 * whose hand rests on the keys.
 	 */
 
 	const held = $derived(keys.platform === 'mac' ? '⌘' : 'Ctrl');

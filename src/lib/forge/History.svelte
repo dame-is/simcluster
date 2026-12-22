@@ -5,11 +5,7 @@
 	import { forge } from './forge.svelte.ts';
 	import { tangledAt } from './link.ts';
 
-	/**
-	 * Every change on the default branch, newest first, read a page at a
-	 * time. Pressing a change's first line folds out the rest of its message;
-	 * its short name opens it on Tangled, with every line it changed.
-	 */
+	/** Every change on the default branch, newest first, read a page at a time. */
 
 	onMount(() => {
 		if (!forge.history.length) void forge.more();

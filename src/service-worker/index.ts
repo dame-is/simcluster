@@ -1,6 +1,6 @@
 /**
- * The site's service worker (docs/push.md). SvelteKit builds it and
- * registers it for every visitor. It does three things:
+ * The site's service worker (docs/push.md), which SvelteKit builds and
+ * registers for every visitor. It does three things:
  *
  * 1. Shows push notifications, and opens the page one points to when it is
  *    pressed: in a window of the site that is already open if there is one,
@@ -11,17 +11,17 @@
  *    and new.
  * 3. When the network is down, serves the page from the last time it was
  *    loaded, or Home's, which draws whichever page was asked for: every page
- *    is the same shell that draws itself in the browser (src/routes/+layout.ts).
+ *    is the same shell (src/routes/+layout.ts).
  *
- * Nothing else is kept: not the rooms, not the graph, not any other site's
- * files. Every page is asked for from the network first, so a new version
- * of the site shows as soon as it is out.
+ * Nothing else is kept. Every page is asked for from the network first, so
+ * a new version of the site shows as soon as it is out.
  */
 
 import { version } from '$app/env';
 import { self as sw } from '$app/service-worker';
 import { moveSubscription } from '#lib/push/registry.ts';
-import type { PushMessage } from '#lib/push/config.ts';
+import { sitePath, type PushMessage } from '#lib/push/config.ts';
+import { SITE_NAME } from '#lib/site.ts';
 
 const CACHE = `simcluster-${version}`;
 const SHELL = '/';
@@ -58,37 +58,46 @@ sw.addEventListener('fetch', (event) => {
 	if (url.origin !== sw.location.origin) return;
 
 	if (url.pathname.startsWith('/_app/immutable/')) {
-		event.respondWith(kept(request));
+		event.respondWith(kept(event));
 	} else if (request.mode === 'navigate' && !NEVER.test(url.pathname)) {
-		event.respondWith(page(request, url));
+		event.respondWith(page(event, url));
 	}
 });
 
-/** Built code: from what is kept, else the network, keeping what comes. */
-async function kept(request: Request): Promise<Response> {
-	const cache = await caches.open(CACHE);
-	const hit = await cache.match(request);
+// What is kept only helps. Where it can't be read or added to (a full disk, say), the
+// network's answer is given all the same, and it is never held back while a copy is made.
+
+const openKept = () => caches.open(CACHE).catch(() => null);
+
+function keep(event: FetchEvent, cache: Cache | null, response: Response) {
+	if (!cache || !response.ok || response.type !== 'basic') return;
+	event.waitUntil(cache.put(event.request, response.clone()).catch(() => {}));
+}
+
+async function kept(event: FetchEvent): Promise<Response> {
+	const cache = await openKept();
+	const hit = await cache?.match(event.request).catch(() => undefined);
 	if (hit) return hit;
-	const response = await fetch(request);
-	if (response.ok && response.type === 'basic') await cache.put(request, response.clone());
+	const response = await fetch(event.request);
+	keep(event, cache, response);
 	return response;
 }
 
 /** A page: from the network, keeping a copy; offline, the copy, or Home's. */
-async function page(request: Request, url: URL): Promise<Response> {
-	const cache = await caches.open(CACHE);
+async function page(event: FetchEvent, url: URL): Promise<Response> {
+	const cache = await openKept();
+	let response: Response;
 	try {
-		const response = await fetch(request);
-		// Only plain addresses are kept, so a page with ?anything doesn't pile up copies.
-		if (response.ok && response.type === 'basic' && !url.search) {
-			await cache.put(request, response.clone());
-		}
-		return response;
+		response = await fetch(event.request);
 	} catch (e) {
-		const copy = (await cache.match(request, { ignoreSearch: true })) ?? (await cache.match(SHELL));
+		const copy =
+			(await cache?.match(event.request, { ignoreSearch: true })) ?? (await cache?.match(SHELL));
 		if (copy) return copy;
 		throw e;
 	}
+	// Only plain addresses are kept, so a page with ?anything doesn't pile up copies.
+	if (!url.search) keep(event, cache, response);
+	return response;
 }
 
 // ── Push ──
@@ -109,21 +118,11 @@ function read(event: PushEvent): PushMessage {
 	} catch {
 		// Not JSON: shown as the plain note.
 	}
-	return { title: 'simcluster', body: 'Something new on the site.', url: '/notifications' };
+	return { title: SITE_NAME, body: 'Something new on the site.', url: '/notifications' };
 }
 
 /** A path on this site, or Notifications: a push can only open the site. */
-function pathOf(url: string | undefined): string {
-	if (!url) return '/notifications';
-	try {
-		const parsed = new URL(url, sw.location.origin);
-		return parsed.origin === sw.location.origin
-			? parsed.pathname + parsed.search + parsed.hash
-			: '/notifications';
-	} catch {
-		return '/notifications';
-	}
-}
+const pathOf = (url: unknown): string => (sitePath(url) ? url : '/notifications');
 
 sw.addEventListener('push', (event) => {
 	const message = read(event);

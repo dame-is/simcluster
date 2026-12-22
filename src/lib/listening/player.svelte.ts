@@ -1,16 +1,11 @@
 import type { PlyrTrack } from './plyr.ts';
 
 /**
- * The little player: plyr.fm tracks played here, in the browser, straight
- * from where each track's audio is kept (src/lib/listening/plyr.ts). There
- * is one for the whole visit, so a track keeps playing while the visitor
- * walks into another room; it shows itself along the foot of every page
- * while it has something to play (MiniPlayer.svelte).
- *
- * It plays a list: the tracks as the room showed them when one was pressed,
- * going on to the next when one ends and stopping after the last. The
- * system's own controls (a phone's lock screen, a keyboard's media keys)
- * work it too, through the Media Session API, where the browser has one.
+ * The little player: plyr.fm tracks played in the browser, straight from
+ * where each track's audio is kept (plyr.ts). There is one for the whole
+ * visit, so a track keeps playing while the visitor walks into another room
+ * (MiniPlayer.svelte shows it). It plays the list a track was pressed in,
+ * and stops after the last.
  *
  * Nothing is written anywhere: listening here does not scrobble.
  */
@@ -18,14 +13,12 @@ import type { PlyrTrack } from './plyr.ts';
 class Player {
 	queue = $state.raw<PlyrTrack[]>([]);
 	index = $state(-1);
-	/** Whether it is playing, as opposed to paused or stopped. */
 	playing = $state(false);
 	/** Whether it is waiting for audio. */
 	waiting = $state(false);
 	/** Where it is in the track, and how long the track is, in seconds. */
 	time = $state(0);
 	duration = $state(0);
-	/** Why the track can't be played, in words, when it can't. */
 	problem = $state<string | null>(null);
 
 	readonly track = $derived(this.queue[this.index] ?? null);
@@ -45,7 +38,6 @@ class Player {
 		this.#load(queue.findIndex((t) => t.uri === track.uri));
 	}
 
-	/** Whether this track is the one loaded. */
 	isLoaded = (track: PlyrTrack) => this.track?.uri === track.uri;
 
 	toggle() {
@@ -119,7 +111,7 @@ class Player {
 		} catch (error) {
 			// A browser that wants a press first says NotAllowedError; anything else is the audio itself.
 			if (error instanceof DOMException && error.name === 'AbortError') return;
-			this.playing = false;
+			this.#setPlaying(false);
 			if (!(error instanceof DOMException && error.name === 'NotAllowedError'))
 				this.problem = 'This track can’t be played just now.';
 		}
@@ -129,8 +121,8 @@ class Player {
 		if (this.#audio) return this.#audio;
 		const audio = new Audio();
 		audio.preload = 'auto';
-		audio.addEventListener('play', () => (this.playing = true));
-		audio.addEventListener('pause', () => (this.playing = false));
+		audio.addEventListener('play', () => this.#setPlaying(true));
+		audio.addEventListener('pause', () => this.#setPlaying(false));
 		audio.addEventListener('waiting', () => (this.waiting = true));
 		audio.addEventListener('playing', () => (this.waiting = false));
 		audio.addEventListener('canplay', () => (this.waiting = false));
@@ -143,17 +135,24 @@ class Player {
 		});
 		audio.addEventListener('ended', () => {
 			if (this.hasNext) this.#load(this.index + 1);
-			else this.playing = false;
+			else this.#setPlaying(false);
 		});
 		audio.addEventListener('error', () => {
 			if (!audio.getAttribute('src')) return;
-			this.playing = false;
+			this.#setPlaying(false);
 			this.waiting = false;
 			this.problem = 'This track can’t be played just now.';
 		});
 		this.#audio = audio;
 		this.#controls();
 		return audio;
+	}
+
+	/** Note whether it is playing, here and for the system's controls, which `close` has already put away. */
+	#setPlaying(playing: boolean) {
+		this.playing = playing;
+		if (this.track && typeof navigator !== 'undefined' && 'mediaSession' in navigator)
+			navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
 	}
 
 	/** Tell the system what is playing, for its own controls. */
@@ -173,7 +172,6 @@ class Player {
 
 	#position() {
 		if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
-		navigator.mediaSession.playbackState = this.playing ? 'playing' : 'paused';
 		if (!this.duration || !('setPositionState' in navigator.mediaSession)) return;
 		try {
 			navigator.mediaSession.setPositionState({
@@ -195,8 +193,12 @@ class Player {
 				// Not every browser knows every action.
 			}
 		};
-		set('play', () => this.toggle());
-		set('pause', () => this.toggle());
+		set('play', () => {
+			if (!this.playing) this.toggle();
+		});
+		set('pause', () => {
+			if (this.playing) this.toggle();
+		});
 		set('nexttrack', () => this.next());
 		set('previoustrack', () => this.previous());
 		set('seekto', (details) => {

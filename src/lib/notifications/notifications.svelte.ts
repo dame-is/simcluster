@@ -6,23 +6,19 @@
  * (src/lib/ui/Header.svelte, src/routes/notifications/).
  *
  * - Announcements are read from each announcer's own server (ANNOUNCERS in
- *   src/lib/atproto/config.ts) when the site opens, and every few minutes
- *   while the tab is looked at. They are public records, so this works
+ *   src/lib/atproto/config.ts). They are public records, so this works
  *   signed out.
  * - The rooms' notifications are worked out from what the rooms already
- *   read (./group.ts). Nothing more is fetched for them.
+ *   read (./group.ts).
  * - Bluesky's are asked of Bluesky's AppView through the person's own
- *   server, once they have allowed it (account.notifying), every minute
- *   while the tab is looked at (./bluesky.ts). Those from the cluster
- *   count towards the bell; the rest are listed without counting.
+ *   server, once they have allowed it (account.notifying, ./bluesky.ts).
  * - What happened while a member was away is one, for a member who chose
- *   to have it here rather than as a card (src/lib/away). Pressing it
- *   opens the summary.
+ *   to have it here rather than as a card (src/lib/away).
  *
  * What is new is what is dated after the last time the list was looked at
- * (./seen.svelte.ts), which a signed-in person's settings carry to their
- * other devices, and for Bluesky's, also after what the person has read in
- * their Bluesky app. Nothing here tells Bluesky what has been read: the
+ * (./seen.svelte.ts), and for Bluesky's, also after what the person has read
+ * in their Bluesky app. An announcement someone signed in has dismissed
+ * (./dismissed.svelte.ts) shows only in the list of announcements. Nothing here tells Bluesky what has been read: the
  * permission asked for covers listNotifications and nothing else.
  */
 
@@ -45,8 +41,6 @@ import {
 	ANNOUNCEMENT_MAX,
 	PER_ANNOUNCER,
 	announcementNotes,
-	makeAnnouncement,
-	readAnnouncements,
 	type Announcement
 } from './announcements.ts';
 import {
@@ -57,6 +51,7 @@ import {
 	subjectsOf,
 	type BlueskyItem
 } from './bluesky.ts';
+import { dismissed } from './dismissed.svelte.ts';
 import { groupNotes, WINDOW_MS } from './group.ts';
 import {
 	FILTERS,
@@ -111,9 +106,7 @@ function whoFor(did: string): Who {
 }
 
 class Notifications {
-	/** The announcements showing, newest first. */
 	announcements = $state.raw<Announcement[]>([]);
-	/** True once announcements have been read at least once this visit. */
 	announced = $state(false);
 
 	/** The person's Bluesky notifications as Bluesky gave them, newest first, before the cluster is picked out. */
@@ -123,16 +116,10 @@ class Notifications {
 	/** Who is in the cluster: the Directory's accounts, with their pages. */
 	#directory = $state.raw<ReadonlyMap<string, string> | null>(null);
 	bluesky = $state<BlueskyStatus>('off');
-	/** What went wrong with Bluesky last, in words. */
 	blueskyError = $state<string | null>(null);
-	/**
-	 * How far the person has read in their Bluesky app, as Bluesky last said:
-	 * a Bluesky notification from before it is not new here. Only read; the
-	 * site never moves it.
-	 */
+	/** How far the person has read in their Bluesky app, as Bluesky last said. Only read; the site never moves it. */
 	blueskySeen = $state(0);
 
-	/** Which notifications the panel and the page show, as last picked in this browser. */
 	filter = $state<Filter>(readFilter());
 
 	/** How far the list had been read when it was last opened: what is after this shows as new while it is open. */
@@ -140,7 +127,6 @@ class Notifications {
 	/** How many places are showing the list now (the bell's panel, the page). */
 	#watching = $state(0);
 
-	/** True while an announcement is being posted or taken down. */
 	busy = $state(false);
 	/** What went wrong posting or taking down an announcement. */
 	error = $state<string | null>(null);
@@ -148,10 +134,10 @@ class Notifications {
 	#announceTimer: ReturnType<typeof setTimeout> | undefined;
 	#announceAt = 0;
 	#blueskyTimer: ReturnType<typeof setTimeout> | undefined;
+	#blueskyAt = 0;
 	#blueskyFor: string | null = null;
 	#started = false;
 
-	/** Whether the signed-in person is one of the site's announcers. */
 	get announcer(): boolean {
 		return !!account.did && (ANNOUNCERS as readonly string[]).includes(account.did);
 	}
@@ -159,7 +145,7 @@ class Notifications {
 	/** Every notification there is for this person, newest first. */
 	notes = $derived.by((): Note[] => {
 		const now = clock.now;
-		const lists: Note[][] = [announcementNotes(this.announcements, whoFor)];
+		const lists: Note[][] = [announcementNotes(this.announcements, whoFor, dismissed.uris)];
 		const me = store.me;
 		if (me) {
 			lists.push(groupNotes(store.db, me.id, { now, handle: account.handle, nameOf }));
@@ -187,7 +173,6 @@ class Notifications {
 		return together(...lists);
 	});
 
-	/** How many are new, of those that count towards the bell. */
 	unread = $derived(unread(this.notes, seen.at, this.blueskySeen));
 
 	/** Whether a notification is new: dated after the list was last looked at, and for Bluesky's, after the Bluesky app was. */
@@ -200,7 +185,6 @@ class Notifications {
 		return account.status === 'in' ? this.filter : 'all';
 	}
 
-	/** Pick which notifications to show, and remember it in this browser. */
 	choose(filter: Filter) {
 		this.filter = filter;
 		try {
@@ -208,6 +192,17 @@ class Notifications {
 		} catch {
 			// Kept for this visit.
 		}
+	}
+
+	/** The announcement a notification was made from, while it is still up. */
+	announcementOf(note: Note): Announcement | undefined {
+		return this.announcements.find((one) => `announcement ${one.uri}` === note.id);
+	}
+
+	/** Take an announcement out of the notifications, for this person only. The list of announcements keeps it. */
+	dismiss(note: Note) {
+		const one = this.announcementOf(note);
+		if (one) dismissed.add(one.uri);
 	}
 
 	/** Start reading announcements, and keep up with whoever signs in. Once per page load. */
@@ -255,11 +250,23 @@ class Notifications {
 
 	#wake = () => {
 		if (document.visibilityState !== 'visible') return;
-		if (Date.now() - this.#announceAt > ANNOUNCE_MS / 2) void this.#announce();
-		if (this.#blueskyFor && this.bluesky !== 'ask') void this.#pollBluesky(this.#blueskyFor, false);
+		// What was asked only a moment ago is asked again when its time comes, not at every return.
+		const announced = Date.now() - this.#announceAt;
+		if (announced > ANNOUNCE_MS / 2) void this.#announce();
+		else this.#announceIn(ANNOUNCE_MS - announced);
+		const did = this.#blueskyFor;
+		if (!did || this.bluesky === 'ask') return;
+		const polled = Date.now() - this.#blueskyAt;
+		if (polled > BLUESKY_MS / 2) void this.#pollBluesky(did, false);
+		else this.#pollBlueskyIn(did, BLUESKY_MS - polled);
 	};
 
 	/* ── Announcements ── */
+
+	#announceIn(wait: number) {
+		clearTimeout(this.#announceTimer);
+		this.#announceTimer = setTimeout(() => void this.#announce(), wait);
+	}
 
 	async #announce() {
 		clearTimeout(this.#announceTimer);
@@ -272,10 +279,16 @@ class Notifications {
 					const pds = await serverOf(did);
 					if (!pds) return null;
 					try {
-						const answer = await remote(pds, 'com.atproto.repo.listRecords', {
-							query: { repo: did, collection: ANNOUNCEMENT, limit: PER_ANNOUNCER },
-							signal: AbortSignal.timeout(TIMEOUT_MS)
-						});
+						const answer: { records?: unknown[] } = await remote(
+							pds,
+							'com.atproto.repo.listRecords',
+							{
+								query: { repo: did, collection: ANNOUNCEMENT, limit: PER_ANNOUNCER },
+								signal: AbortSignal.timeout(TIMEOUT_MS)
+							}
+						);
+						if (!answer?.records?.length) return [];
+						const { readAnnouncements } = await import('./announce.ts');
 						return readAnnouncements(did, answer, now);
 					} catch (e) {
 						console.warn('Announcements', did, e);
@@ -291,9 +304,7 @@ class Notifications {
 				.sort((a, b) => b.at - a.at);
 		} finally {
 			this.announced = true;
-			if (document.visibilityState === 'visible') {
-				this.#announceTimer = setTimeout(() => void this.#announce(), ANNOUNCE_MS);
-			}
+			if (document.visibilityState === 'visible') this.#announceIn(ANNOUNCE_MS);
 		}
 	}
 
@@ -308,11 +319,12 @@ class Notifications {
 			void account.allowAnnouncing();
 			return false;
 		}
-		const made = makeAnnouncement(text, link, until);
-		if (!made) return false;
 		this.busy = true;
 		this.error = null;
 		try {
+			const { makeAnnouncement, readAnnouncements } = await import('./announce.ts');
+			const made = makeAnnouncement(text, link, until);
+			if (!made) return false;
 			await own(session, 'com.atproto.repo.createRecord', {
 				body: {
 					repo: session.did,
@@ -339,7 +351,6 @@ class Notifications {
 		}
 	}
 
-	/** Take down one of the signed-in announcer's own announcements. */
 	async withdraw(one: Announcement): Promise<boolean> {
 		const session = account.session;
 		if (!session || one.did !== session.did || this.busy) return false;
@@ -380,6 +391,7 @@ class Notifications {
 		clearTimeout(this.#blueskyTimer);
 		if (did !== this.#blueskyFor) {
 			this.#blueskyFor = did;
+			this.#blueskyAt = 0;
 			this.#items = [];
 			this.#posts = new Map();
 			this.blueskySeen = 0;
@@ -409,6 +421,11 @@ class Notifications {
 		return this.#directory;
 	}
 
+	#pollBlueskyIn(did: string, wait: number) {
+		clearTimeout(this.#blueskyTimer);
+		this.#blueskyTimer = setTimeout(() => void this.#pollBluesky(did, false), wait);
+	}
+
 	async #pollBluesky(did: string, first: boolean) {
 		clearTimeout(this.#blueskyTimer);
 		const session = account.session;
@@ -417,8 +434,12 @@ class Notifications {
 			this.bluesky = 'ask';
 			return;
 		}
+		this.#blueskyAt = Date.now();
 		try {
-			await this.#cluster();
+			// Who is in the cluster is read alongside, and waited for before the list is shown: if it
+			// fails, it is thrown there.
+			const cluster = this.#cluster();
+			cluster.catch(() => {});
 			const now = Date.now();
 			const since = now - WINDOW_MS;
 			const read: BlueskyItem[] = [];
@@ -437,6 +458,7 @@ class Notifications {
 				cursor = typeof answer?.cursor === 'string' && answer.cursor ? answer.cursor : undefined;
 				if (!cursor || !items.length || items.at(-1)!.at < since) break;
 			}
+			await cluster;
 			if (did !== this.#blueskyFor) return;
 			const byUri = new Map(this.#items.map((item) => [`${item.reason} ${item.uri}`, item]));
 			for (const item of read) byUri.set(`${item.reason} ${item.uri}`, item);
@@ -459,9 +481,7 @@ class Notifications {
 			this.bluesky = this.#items.length ? 'live' : 'error';
 			this.blueskyError = 'Bluesky did not answer just now. It is asked again in a minute.';
 		}
-		if (document.visibilityState === 'visible') {
-			this.#blueskyTimer = setTimeout(() => void this.#pollBluesky(did, false), BLUESKY_MS);
-		}
+		if (document.visibilityState === 'visible') this.#pollBlueskyIn(did, BLUESKY_MS);
 	}
 
 	/** The words of the posts that likes and reposts are about, through the person's own server. */

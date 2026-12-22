@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { Resvg } from '@resvg/resvg-js';
 import { describe, expect, it } from 'vitest';
+import { SITE_NAME } from '#lib/site.ts';
 import { drawIcon, ICONS, iconNamed, PAPER, type Icon } from './icons.ts';
 import { manifest } from './manifest.ts';
 
@@ -134,8 +135,29 @@ describe('the manifest', () => {
 		const apple = /<link rel="apple-touch-icon" href="\/icons\/([^"]+)"/.exec(html)?.[1];
 		expect(iconNamed(apple ?? '')?.kind).toBe('apple');
 	});
+
+	it('is named as the site is, where the name is written out', () => {
+		expect(m.name).toBe(SITE_NAME);
+		expect(m.short_name).toBe(SITE_NAME);
+		// src/app.html can't read src/lib/site.ts, so it says the name itself, twice.
+		const html = readFileSync('src/app.html', 'utf8');
+		expect(html).toContain(`<meta name="apple-mobile-web-app-title" content="${SITE_NAME}" />`);
+		expect(html).toContain(`<span>${SITE_NAME} is loading</span>`);
+	});
 });
 
+/*
+ * Opened from an iPhone's Home Screen, the page runs to the very foot of the
+ * screen, under the home indicator and into the screen's round corners. iOS
+ * says how much of that to keep clear (env(safe-area-inset-bottom), which the
+ * dock in src/app.css stands on) only to a page that has asked for the whole
+ * screen, so there, and nowhere else, the page asks. In Safari the browser's
+ * own bar is at the foot.
+ *
+ * It asks only while the phone is held upright. On its side the parts to keep
+ * clear of are at the left and the right, which the pages do not allow for,
+ * so the page goes back to being fitted between them.
+ */
 describe('the viewport, on an iPhone', () => {
 	const html = readFileSync('src/app.html', 'utf8');
 	const written = /<meta name="viewport" content="([^"]+)"/.exec(html)?.[1] ?? '';

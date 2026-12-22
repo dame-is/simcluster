@@ -1,33 +1,26 @@
 /**
- * The cluster's posts and reposts as the network sees them, from Bluesky's
- * public Jetstream (https://bsky.network/docs/jetstream): one WebSocket per
+ * The cluster's posts and reposts as the network sees them, from public
+ * Jetstream hosts (https://bsky.network/docs/jetstream): one WebSocket per
  * lane of accounts, each asked to start from a moment in the past, so it
- * replays what happened since and then carries on live.
- *
- * There are four hosts to listen to (hosts.ts), Bluesky's two and then
- * microcosm's two. Each lane finds its own way along them: two failed tries
- * in a row on one host, or one that is never answered, and it moves to the
- * next. A host has to hold a socket open for a while to count as working,
- * since one that opens and drops at once is as good as down. A lane on one
- * of microcosm's goes back to try Bluesky's after half an hour.
+ * replays what happened since and then carries on live. docs/feed.md, "Where
+ * the posts come from", has the measurements behind the numbers here.
  *
  * Why lanes: Jetstream takes the accounts it is asked about in the address,
  * and an address much over 8 KB is refused, which is about 180 DIDs. So the
- * cluster's accounts are split into lanes of no more than 150 each, every
- * lane its own socket, and their changes go into one timeline.
+ * accounts are split into lanes of no more than 150 each, every lane its own
+ * socket.
  *
- * A slice is one stretch of time. The live slice starts a little in the
- * past and stays open. An earlier slice replays the stretch before what the
- * room already has and closes when it reaches it. Jetstream keeps about a
- * day and a half; asked for more, it says so and starts where its history
- * does.
+ * Each lane finds its own way along the hosts (hosts.ts), moving to the next
+ * when one fails it.
  *
- * Nothing here is sent anywhere but Jetstream, and what it is sent is
- * public: the DIDs in the Directory and the two collections.
+ * A slice is one stretch of time. The live slice starts a little in the past
+ * and stays open. An earlier slice replays the stretch before what the room
+ * already has and closes when it reaches it.
  *
- * The listening room reads its own collections the same way
- * (src/lib/listening/), so a slice is told which collections to ask for and
- * how to read a message; the Feed's are the defaults below.
+ * What the hosts are sent is public: the DIDs in the Directory and the
+ * collections. The listening room reads its own collections the same way
+ * (src/lib/listening/), so a slice is told which to ask for and how to read a
+ * message.
  */
 
 import { addressOf, fromV1, HOSTS, nextHost, protocolsOf } from './hosts.ts';
@@ -40,13 +33,11 @@ export type Heard<C> = Omit<Message, 'change'> & { change: C | null };
 export const MOST_PER_LANE = 150;
 
 /**
- * A lane that has said nothing for this long has caught up with the
- * network, if it had read close to the end of its stretch (`CLOSE_MS`) or
- * another lane has got there. Quiet alone says nothing: Jetstream falls
- * silent for seconds at a time while it replays, the further back the
- * longer, and there is no heartbeat to tell a pause from the end. In
- * December 2026 an hour's replay went quiet for up to 8 seconds in its
- * first minutes, and a half hour's for over a second.
+ * A lane that has said nothing for this long has caught up with the network,
+ * if it had read close to the end of its stretch (`CLOSE_MS`) or another lane
+ * has got there. Quiet alone says nothing: Jetstream falls silent for seconds
+ * at a time while it replays, and there is no heartbeat to tell a pause from
+ * the end.
  */
 const IDLE_MS = 1200;
 /** How close to the end of its stretch (now, for a live slice) a lane must have read before falling quiet means it is done. */
@@ -59,15 +50,17 @@ const NEAR_MS = 3000;
  */
 const WAIT_MS = 20_000;
 /**
- * The longest an earlier slice waits without hearing anything. Not the
- * longest it may take: microcosm's hosts took about 75 seconds to replay two
- * hours in December 2026, where Bluesky's took 8.
+ * The longest an earlier slice waits without hearing anything. It may take
+ * longer than this in all: microcosm's hosts are slow to replay.
  */
 const EARLIER_WAIT_MS = 60_000;
 
-/** A socket not open by now isn't going to be. In December 2026 every host opened one in under a second. */
+/** A socket not open by now isn't going to be. */
 const OPEN_MS = 10_000;
-/** A socket open this long is a host that works: what failed before it is forgotten. */
+/**
+ * A socket open this long is a host that works, since one that opens and
+ * drops at once is as good as down.
+ */
 const STEADY_MS = 10_000;
 /** Tries that fail in a row on one host before moving to the next. */
 const TRIES = 2;
@@ -84,8 +77,8 @@ const SILENT_MS = 10 * 60_000;
 const HOME_MS = 30 * 60_000;
 /**
  * How far back a lane reaches when it goes by time, since each host's times
- * are its own. In December 2026 they differed by up to 0.8 seconds. What
- * comes twice is for the rooms to pass over.
+ * are its own and can be most of a second apart. What comes twice is for the
+ * rooms to pass over.
  */
 const OVERLAP_MS = 2000;
 
@@ -120,9 +113,7 @@ const offline = () => typeof navigator !== 'undefined' && navigator.onLine === f
 
 export type SliceOptions<C> = {
 	dids: readonly string[];
-	/** The record types to ask for. */
 	collections: readonly string[];
-	/** How to read one message from the stream. */
 	read: (raw: unknown) => Heard<C>;
 	/** Where the slice starts, in milliseconds. */
 	from: number;
@@ -158,11 +149,9 @@ class Lane {
 	missed = false;
 	/** Which of `HOSTS` it is on. */
 	host: number;
-	/** Whether its socket is open. */
 	open = false;
 	/** Whether its socket has shown it works: something came, or it has stayed open. */
 	works = false;
-	/** Whether it can't reach a host just now. */
 	trouble = false;
 	/** Whether anything has come on it, on any host. */
 	heard = false;
@@ -210,7 +199,6 @@ export class Slice<C> {
 		return this.#settled;
 	}
 
-	/** Whether some lane can't reach a host just now. */
 	get troubled() {
 		return this.#troubled;
 	}
@@ -239,7 +227,6 @@ export class Slice<C> {
 		for (const lane of this.#lanes) this.#close(lane);
 	}
 
-	/** Open them again from where they were. */
 	resume() {
 		if (this.#stopped || !this.#paused) return;
 		this.#paused = false;
@@ -317,7 +304,6 @@ export class Slice<C> {
 		};
 	}
 
-	/** The lane's socket has shown that its host works. */
 	#works(lane: Lane) {
 		if (lane.works) return;
 		// The longest wait is for a replay, so it starts when there is one.
@@ -400,12 +386,7 @@ export class Slice<C> {
 		lane.idle = setTimeout(() => this.#quiet(lane), IDLE_MS);
 	}
 
-	/**
-	 * A lane fell quiet. That means it is done if it had read close to the
-	 * end of its stretch, or if another lane has reached the end: then its
-	 * own accounts have only been quiet lately. Otherwise it is between two
-	 * stretches of a replay, and is waited for.
-	 */
+	/** A lane fell quiet, which may be only a pause in its replay (`IDLE_MS`). */
 	#quiet(lane: Lane) {
 		if (lane.state !== 'replaying') return;
 		const end = this.#options.until ?? Date.now();

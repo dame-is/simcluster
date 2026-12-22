@@ -36,7 +36,7 @@
 
 	/* As tall as the board is (src/lib/board/Board.svelte). */
 	.board {
-		--bone-h: calc(100dvh - var(--bar-h) - var(--cell) * 6 - 2.5rem);
+		--bone-h: calc(var(--window-h) - var(--bar-h) - var(--cell) * 6 - 2.5rem);
 		min-height: calc(var(--cell) * 8);
 	}
 
@@ -47,7 +47,7 @@
 		}
 
 		.board {
-			--bone-h: calc(100dvh - var(--chrome-h) - var(--cell) * 2.5);
+			--bone-h: calc(var(--window-h) - var(--chrome-h) - var(--cell) * 2.5);
 			min-height: calc(var(--cell) * 6);
 		}
 	}

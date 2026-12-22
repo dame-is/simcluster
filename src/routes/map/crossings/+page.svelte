@@ -9,10 +9,10 @@
 	import { resolve } from '$app/paths';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { OPTOUT } from '#lib/atproto/config.ts';
+	import { group } from '#lib/atproto/group.svelte.ts';
 	import {
-		BORDERS,
+		boardReader,
 		leaders,
-		readBoard,
 		share,
 		sidesOf,
 		TEAMS,
@@ -33,34 +33,40 @@
 	const room = roomById('map')!;
 	const connection = __SUPABASE__;
 
-	/** How often the board is read again while the page is open: the consumer counts once a minute. */
+	/** How often the board is read again while the page is in view: the consumer counts once a minute. */
 	const EVERY_MS = 2 * 60_000;
 
 	let board = $state.raw<Board | null>(null);
 	let failed = $state<string | null>(null);
 	let reading = $state(!!connection);
 
-	async function read() {
-		if (!connection) return;
-		try {
-			board = await readBoard(connection);
-			failed = null;
-		} catch (e) {
-			failed = e instanceof Error ? e.message : 'The board could not be read.';
-			console.warn('Crossings board', e);
-		} finally {
-			reading = false;
-		}
-	}
+	const read =
+		connection &&
+		boardReader(
+			connection,
+			(answer) => {
+				board = answer;
+				failed = null;
+				reading = false;
+			},
+			(e) => {
+				failed = e instanceof Error ? e.message : 'The board could not be read.';
+				reading = false;
+				console.warn('Crossings board', e);
+			}
+		);
 
 	$effect(() => {
+		if (!read) return;
+		const look = () => {
+			if (document.visibilityState === 'visible') void read();
+		};
 		void read();
-		const timer = setInterval(read, EVERY_MS);
-		const back = () => void read();
-		window.addEventListener('focus', back);
+		const timer = setInterval(look, EVERY_MS);
+		document.addEventListener('visibilitychange', look);
 		return () => {
 			clearInterval(timer);
-			window.removeEventListener('focus', back);
+			document.removeEventListener('visibilitychange', look);
 		};
 	});
 
@@ -252,6 +258,9 @@
 						You're on team <strong>{myTeam}</strong>.
 					{:else if onMap}
 						The saved map has no community for you, so you aren't on a team this season.
+					{:else if dir && group.isGuest}
+						You're here as a guest, so you aren't on a team. The teams are the Map's communities,
+						which are drawn from the labelled accounts.
 					{:else if dir}
 						You aren't on the map saved on {longDate(dir.gathered)}, so you aren't on a team this
 						season. Teams are only redrawn when the map is.

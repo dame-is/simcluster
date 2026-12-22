@@ -16,40 +16,26 @@
 	import { roaming } from './roaming.svelte.ts';
 
 	/**
-	 * How many of the cluster's accounts are active now, in a menu of who is
-	 * around: the number, how many there are in all under it, and beside it a
+	 * How many of the cluster's accounts are active now, as a tile in a menu
+	 * of who is around: the number, how many there are in all under it, and a
 	 * line of the same count over the past 24 hours, ending on now. The whole
-	 * of it is a way to the Map, whose live layer opens on the same count and
-	 * draws what they are doing.
+	 * of it is a way to the Map, whose live layer opens on the same count.
 	 *
 	 * Who is around is who has this site open. This is the cluster at large:
 	 * how many of the accounts with the simcluster or simfriends label made a
-	 * record on Bluesky in the last half hour (posted, liked, followed and
-	 * so on), as the cluster's database counts them. One reading serves
-	 * every menu on the page (src/lib/simcluster/pulse.svelte.ts), and the
-	 * buttons the menus open from, which show the same count as one small
-	 * line (ActiveLine.svelte). While this is on the screen the day is read
-	 * as often as there is something new in it; a button alone asks for it
-	 * seldom.
+	 * record on Bluesky in the last half hour, as the cluster's database
+	 * counts them (src/lib/simcluster/pulse.svelte.ts). The line is broken
+	 * where the database took no samples (src/lib/simcluster/spark.ts), and
+	 * pointing along it reads it.
 	 *
-	 * The line runs from nought at its foot to the day's peak at its top, so
-	 * its shape shows; how much of the cluster that is, is the number under
-	 * the count. It is broken where the database took no samples
-	 * (src/lib/simcluster/spark.ts). Pointing along it reads it: the words
-	 * over it say how many there were at that time, and a hair marks the
-	 * place. The day's low and high are in its label, for a screen reader.
+	 * The dot at the line's end is now, and has a shape for each state as well
+	 * as a colour, since the site's status colours are close to some palettes'
+	 * room colours: filled and beating while the count is fresh, and a hollow
+	 * ring when it is stale, behind or couldn't be read. A line folds out under
+	 * it then to say why, so an old number is not taken for now.
 	 *
-	 * The dot at the line's end is now, and has a shape for each state as
-	 * well as a colour, as the Map's live button has, since the site's status
-	 * colours are close to some palettes' room colours: filled and beating
-	 * while the count is fresh, and a hollow ring when it is stale, behind,
-	 * or couldn't be read. A stale count is greyed, and a line folds out under
-	 * it to say so; for one that couldn't be read again, it says when the
-	 * count is from, so an old number is not taken for now.
-	 *
-	 * On Home the same count walks the floor as circles (Roamers.svelte).
-	 * Pointing at this, or reaching it with Tab, lights them up in the colour
-	 * of its dot, so the two can be seen to be one (./roaming.svelte.ts).
+	 * Pointing at this, or reaching it with Tab, lights up the circles that
+	 * walk Home's floor for the same count (Roamers.svelte, ./roaming.svelte.ts).
 	 */
 	let {
 		onjump
@@ -132,7 +118,6 @@
 			.join('. ')
 	);
 
-	/** Point out Home's circles while this is pointed at or focused, and stop when it goes. */
 	function pointing(node: HTMLElement) {
 		const on = () => (roaming.lit = true);
 		const off = () => (roaming.lit = false);
@@ -149,10 +134,7 @@
 		};
 	}
 
-	/**
-	 * Watch the count while this is on the screen: while the menu, sheet or
-	 * card it is in is open, and not scrolled out of sight within it.
-	 */
+	/** Watch the count while this is on the screen: not in a menu put away, or scrolled out of sight in one. */
 	function watching(node: HTMLElement) {
 		let stop: (() => void) | null = null;
 		const seen = new IntersectionObserver((entries) => {
@@ -228,10 +210,6 @@
 </a>
 
 <style>
-	/*
-	 * A stat tile, small: what it is on top, the number and the line under
-	 * it side by side, and the arrow at the end of both.
-	 */
 	.active {
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr) auto;
@@ -296,7 +274,6 @@
 		white-space: nowrap;
 	}
 
-	/* A stale count is greyed, as on the Map. */
 	.active[data-state='stale'] .n {
 		color: var(--text-tertiary);
 	}
@@ -320,7 +297,6 @@
 		width: 100%;
 	}
 
-	/* The line: thin and quiet, the data and nothing else; the now at its end is the one thing in colour. */
 	.line {
 		fill: none;
 		stroke: var(--text-tertiary);
@@ -342,7 +318,6 @@
 		stroke-width: 1;
 	}
 
-	/* Drawn in from the left each time it comes to be shown, and the wash under it comes up with it. */
 	@keyframes draw {
 		from {
 			stroke-dashoffset: 1;

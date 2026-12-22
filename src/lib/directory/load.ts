@@ -1,13 +1,19 @@
 import { inkColor, INKS, onInk } from '#lib/data/text.ts';
-import { loadGraphSample } from '#lib/map/sample.ts';
-import { buildDirectory, type Directory } from './members.ts';
+import type { Directory } from './members.ts';
 
 let pending: Promise<Directory> | undefined;
 
-/** The directory, built once per visit from the graph file the Map room also reads. */
+/**
+ * The directory, built once per visit from the graph file the Map room also
+ * reads. What builds it is fetched only when it is asked for, since the
+ * layout imports this file for its small helpers.
+ */
 export function loadDirectory(): Promise<Directory> {
 	if (!pending) {
-		pending = loadGraphSample('simcluster').then(buildDirectory);
+		pending = Promise.all([import('#lib/map/sample.ts'), import('./members.ts')]).then(
+			([{ loadGraphSample }, { buildDirectory }]) =>
+				loadGraphSample('simcluster').then(buildDirectory)
+		);
 		// A failed read is tried again next time, not kept.
 		pending.catch(() => (pending = undefined));
 	}
@@ -52,6 +58,14 @@ export const compactCount = (n: number) => COMPACT.format(n);
 
 /** A number as it is printed on a card: at least three figures, "004". */
 export const cardNumber = (n: number) => String(n).padStart(3, '0');
+
+/** The day a moment falls on where the visitor is, in the file's own form (YYYY-MM-DD): null when it is no date. */
+export function dayOf(moment: string | null | undefined): string | null {
+	const at = moment ? new Date(moment) : null;
+	if (!at || Number.isNaN(at.getTime())) return null;
+	const two = (n: number) => String(n).padStart(2, '0');
+	return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+}
 
 /** A day in the file's own form (YYYY-MM-DD) as "19 Dec 2026", for a card's small print. */
 export function shortDate(day: string): string {

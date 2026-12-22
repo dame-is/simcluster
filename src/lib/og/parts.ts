@@ -51,22 +51,20 @@ export type Headline = {
 	size: number;
 	least: number;
 	fill: string;
+	/** Kept on one line, however much smaller than the size asked for that makes it. */
+	oneLine?: boolean;
 };
 
-/** The face a page's name is set in, and how many lines it may take. */
 const NAME_FACE: Face = 'display';
 const NAME_LINES = 3;
 
 /**
  * A page's name, as large as fits: on one line where that is no smaller
  * than three quarters of the size asked for, and broken over more lines
- * where it is. Returns the drawing, the size it came to, where its last
- * baseline is, and the lines it was set in.
+ * where it is. `oneLine` is for Home's: it is the site's address, which would
+ * break at its dot. Returns the drawing and where its last baseline is.
  */
-export function headline(
-	text: string,
-	o: Headline
-): { svg: string; size: number; bottom: number; lines: string[] } {
+export function headline(text: string, o: Headline): { svg: string; bottom: number } {
 	const face = NAME_FACE;
 	const most = NAME_LINES;
 	let size = o.size;
@@ -78,7 +76,7 @@ export function headline(
 			: null;
 	};
 	const whole = width(text, face, o.size);
-	if (whole > o.max && (o.size * o.max) / whole < o.size * 0.75) {
+	if (!o.oneLine && whole > o.max && (o.size * o.max) / whole < o.size * 0.75) {
 		// Broken: the largest size at which it takes no more lines than it may.
 		for (size = o.size; size >= o.least; size -= 2) {
 			const tried = fits(size);
@@ -107,7 +105,7 @@ export function headline(
 	const svg = lines
 		.map((line, i) => write(line, { x: o.x, y: o.y + cap + i * leading, face, size, fill: o.fill }))
 		.join('');
-	return { svg, size, bottom: o.y + cap + (lines.length - 1) * leading, lines };
+	return { svg, bottom: o.y + cap + (lines.length - 1) * leading };
 }
 
 export type Passage = {
@@ -144,7 +142,7 @@ export function passage(text: string, o: Passage): { svg: string; end: number } 
 	return { svg: '', end: o.y };
 }
 
-/** The site's mark with its name beside it, as the band of a card in the Directory has them. */
+/** The site's mark with its name beside it. */
 export function lockup(set: Inks, x: number, y: number, size: number): string {
 	const type = size * 0.62;
 	return (
@@ -159,11 +157,7 @@ export function lockup(set: Inks, x: number, y: number, size: number): string {
 	);
 }
 
-/**
- * Who a room is for, where it is for members: "Members only" with the
- * padlock, as Home says it on a room's tile. A page anyone may open says
- * nothing: being open is not something to call out. Returns nothing for one.
- */
+/** "Members only" with the padlock, as Home says it on a room's tile. A page anyone may open says nothing. */
 export function standing(card: Card, x: number, y: number, size: number, fill: string): string {
 	if (card.open) return '';
 	return (
@@ -182,12 +176,8 @@ export const label = (text: string, x: number, y: number, size: number, fill: st
 export type Facts = {
 	/** "No. 094" */
 	number: string;
-	/** "Simcluster" or "Simfriends" */
-	tier: string;
 	/** "135 mutuals here" */
 	mutuals: string;
-	/** Its community's place among the file's own, for its ink: 0 for A. */
-	community: number;
 	/** The ink its community wears, and what is written on that, as token names. */
 	ink: string;
 	on: string;
@@ -199,19 +189,15 @@ export function factsOf(member: Member): Facts {
 	const ink = (community % 4) + 1;
 	return {
 		number: `No. ${String(member.number).padStart(3, '0')}`,
-		tier: TIER_NAME[member.tier],
 		mutuals: `${member.mutuals} ${member.mutuals === 1 ? 'mutual' : 'mutuals'} here`,
-		community,
 		ink: `data-${ink}`,
 		on: `on-data-${ink}`
 	};
 }
 
 /**
- * The communities an account sits in, coarsest first, as the badges under
- * the small map on its card (src/lib/directory/GroupPath.svelte): each a
- * little stronger than the one it is in, with how many accounts it holds.
- * Returns the drawing and how wide it came to.
+ * The communities an account sits in, coarsest first, each with how many
+ * accounts it holds, as src/lib/directory/GroupPath.svelte draws them.
  */
 export function pathBadges(
 	set: Inks,
@@ -220,7 +206,7 @@ export function pathBadges(
 	y: number,
 	size: number,
 	colours: { ink: string; on: string; paper: string; text: string; count: string; arrow: string }
-): { svg: string; width: number } {
+): string {
 	const { directory } = world();
 	const high = size * 1.9;
 	let at = x;
@@ -258,7 +244,7 @@ export function pathBadges(
 		});
 		at += width(held, 'mono', size * 0.9) + size * 0.7;
 	});
-	return { svg, width: at - x };
+	return svg;
 }
 
 /** The label an account carries, with its swatch: solid for simcluster, an outline for simfriends (src/lib/directory/Tier.svelte). */

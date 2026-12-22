@@ -10,25 +10,21 @@
 
 	/**
 	 * Someone as a disc: their picture when one is known, otherwise their
-	 * initials on a colour of their own. Given a `person` it is someone who
-	 * is around now (ringed for you, and the ring dashed when you have
-	 * hidden where you are); given an `author` it is whoever wrote something,
-	 * with the `picture` the page gives, or else their face as the site
-	 * knows it (src/lib/atproto/faces.svelte.ts), which it asks for.
+	 * initials on a colour of their own, which stays under the picture until it
+	 * has loaded. Given a `person` it is someone who is around now (ringed for
+	 * you, and the ring dashed when you have hidden where you are); given an
+	 * `author` it is whoever wrote something, with the `picture` the page gives
+	 * or their face as the site knows it (src/lib/atproto/faces.svelte.ts),
+	 * which it asks for.
 	 *
-	 * The colour stays under the picture, so a picture still on its way, or
-	 * one that will not load, shows as the disc it would have been.
-	 *
-	 * Someone around who has a status (src/lib/data/status.ts) wears its
-	 * emoji at the foot of their disc, and its words are in the disc's
-	 * title. A list that writes the status out beside the disc
-	 * (PersonName.svelte) leaves the emoji off (`badge` false).
+	 * Someone around who has a status (src/lib/data/status.ts) wears its emoji.
+	 * A list that writes the status out beside the disc (PersonName.svelte)
+	 * leaves it off (`badge` false).
 	 *
 	 * With `peek`, a press on the disc opens the person's card
-	 * (src/lib/directory/Peek.svelte), as their name beside it does. Only
-	 * beside a name that does that too: the disc is then left out of the
-	 * keys' way and what a screen reader reads, so the name is said once and
-	 * pressed once.
+	 * (src/lib/directory/Peek.svelte). Only beside a name that does that too:
+	 * the disc is then left out of the keys' way and what a screen reader
+	 * reads, so the name is said once and pressed once.
 	 */
 	let {
 		person,
@@ -51,12 +47,10 @@
 	const ink = $derived(person?.ink ?? inkFor(author?.id ?? ''));
 	const you = $derived(person ? person.you : !!author && author.id === store.me?.id);
 	const hidden = $derived(!!person?.you && !!person.hidden);
-	/** Shown on the disc, and said with its name: not when the list beside it says it already. */
 	const status = $derived(badge ? (person?.status ?? null) : null);
 	const label = $derived(
 		`${name}${you ? (hidden ? ' (you, hidden)' : ' (you)') : ''}${status ? `: ${statusLine(status)}` : ''}`
 	);
-	/** Whose card a press opens, with `peek`. */
 	const did = $derived(peek ? (person?.did ?? author?.id ?? null) : null);
 
 	// An author's face is read once a visit; yours comes with your sign-in, so it is not asked for here.

@@ -6,7 +6,7 @@
  * the site still reads, and one written by a newer copy keeps what this copy
  * does not know about when it is written again.
  *
- * Pure, so it can be tested without a browser.
+ * In a change, null takes a choice away.
  */
 
 import { PREFERENCES } from '#lib/atproto/config.ts';
@@ -15,10 +15,10 @@ import { isChoice } from '#lib/clients/clients.ts';
 import { statusOf, statusRecord, type StatusRecord } from '#lib/data/status.ts';
 import { roomNewsOf, type RoomNews } from '#lib/news/watch.ts';
 import { laterLooks, looksOf, type Looks } from '#lib/news/news.ts';
+import { dismissedOf, joinDismissed } from '#lib/notifications/dismissed.ts';
 import { PALETTES, THEMES, type PaletteId, type ThemeChoice } from '#lib/theme.svelte.ts';
 import { joinTours, tourOf, type TourRecord } from '#lib/tour/steps.ts';
 
-/** Whether other members see which room this person is in. */
 export type Presence = 'shown' | 'hidden';
 
 /**
@@ -31,22 +31,20 @@ export type Prefs = {
 	presence?: Presence;
 	/**
 	 * With `presence` hidden, when it stops being hidden, as an ISO date.
-	 * Missing: hidden until they choose otherwise. In a change, null takes
-	 * it away.
+	 * Missing: hidden until they choose otherwise.
 	 */
 	presenceUntil?: string | null;
 	/**
-	 * The status this person shows with where they are (src/lib/data/status.ts),
-	 * as the record holds it. One whose time is up is still here until it is
-	 * replaced: it just reads as none. In a change, null takes it away.
+	 * As the record holds it (src/lib/data/status.ts). One whose time is up is
+	 * still here until it is replaced: it just reads as none.
 	 */
 	status?: StatusRecord | null;
 	theme?: ThemeChoice;
 	palette?: PaletteId;
 	/**
 	 * The app Bluesky links open in, or `ask` to be asked each time
-	 * (src/lib/clients). In a change, null takes the choice away, so the
-	 * person's Aturi declaration decides again, or the site asks.
+	 * (src/lib/clients). Without one, the person's Aturi declaration decides,
+	 * or the site asks.
 	 */
 	blueskyClient?: string | null;
 	/**
@@ -56,10 +54,11 @@ export type Prefs = {
 	 */
 	notificationsSeen?: string;
 	/**
-	 * When the person last looked in each room, so every device agrees on
-	 * what is new in it (src/lib/news). Like `notificationsSeen` it only
-	 * moves forward: of two looks at a room, the later wins.
+	 * The announcements the person has dismissed (src/lib/notifications), by
+	 * the address of each record. It only grows: two are put together.
 	 */
+	announcementsDismissed?: string[];
+	/** When the person last looked in each room (src/lib/news). It only moves forward too. */
 	roomsLooked?: Looks;
 	/**
 	 * Which rooms the person watches, counts only or has muted, and whether
@@ -68,18 +67,12 @@ export type Prefs = {
 	 */
 	roomNews?: RoomNews;
 	/**
-	 * How far the person has got with the tour (src/lib/tour): the rooms
-	 * gone into, the things done, and when it was put away or brought back.
-	 * It only moves forward: two are put together, and nothing either had
-	 * is lost.
+	 * How far the person has got with the tour (src/lib/tour). It only moves
+	 * forward: two are put together, and nothing either had is lost.
 	 */
 	tour?: TourRecord;
-	/** Whether people the person mutes on Bluesky are hidden from them in the rooms. */
 	mutes?: Mutes;
-	/**
-	 * How the site offers what happened while the person was away
-	 * (src/lib/away): as a card, as a notification, or not at all.
-	 */
+	/** How the site offers what happened while the person was away (src/lib/away). */
 	awaySummary?: AwayWay;
 	/** After how long away it is offered: 8 hours or a day. */
 	awayAfter?: AwayAfter;
@@ -93,6 +86,7 @@ export const PREF_KEYS = [
 	'palette',
 	'blueskyClient',
 	'notificationsSeen',
+	'announcementsDismissed',
 	'roomsLooked',
 	'roomNews',
 	'tour',
@@ -109,7 +103,6 @@ const isPalette = (v: unknown): v is PaletteId => PALETTES.some((p) => p.id === 
 const isDate = (v: unknown): v is string =>
 	typeof v === 'string' && v.length <= 64 && Number.isFinite(Date.parse(v));
 
-/** The later of two dates as the record holds them, either of which may be missing. */
 export function later(a: string | undefined, b: string | undefined): string | undefined {
 	if (a === undefined) return b;
 	if (b === undefined) return a;
@@ -134,6 +127,8 @@ export function prefsOf(value: unknown): Prefs {
 	if (isPalette(v.palette)) out.palette = v.palette;
 	if (isChoice(v.blueskyClient)) out.blueskyClient = v.blueskyClient;
 	if (isDate(v.notificationsSeen)) out.notificationsSeen = v.notificationsSeen;
+	const dismissed = dismissedOf(v.announcementsDismissed);
+	if (dismissed) out.announcementsDismissed = dismissed;
 	const looks = looksOf(v.roomsLooked);
 	if (looks) out.roomsLooked = looks;
 	const roomNews = roomNewsOf(v.roomNews);
@@ -147,9 +142,8 @@ export function prefsOf(value: unknown): Prefs {
 }
 
 /**
- * `over` laid on `under`: whatever `over` has chosen wins, except how far
- * notifications have been read and when each room was looked at, where the
- * later wins, and the tour, where the two are put together.
+ * `over` laid on `under`: whatever `over` has chosen wins, except in what
+ * only moves forward, where the further does.
  */
 export function merge(under: Prefs, over: Prefs): Prefs {
 	const out: Prefs = { ...under };
@@ -158,6 +152,8 @@ export function merge(under: Prefs, over: Prefs): Prefs {
 	}
 	const seen = later(under.notificationsSeen, over.notificationsSeen);
 	if (seen !== undefined) out.notificationsSeen = seen;
+	const dismissed = joinDismissed(under.announcementsDismissed, over.announcementsDismissed);
+	if (dismissed !== undefined) out.announcementsDismissed = dismissed;
 	const looks = laterLooks(under.roomsLooked, over.roomsLooked);
 	if (looks !== undefined) out.roomsLooked = looks;
 	const tour = joinTours(under.tour, over.tour);
@@ -165,10 +161,6 @@ export function merge(under: Prefs, over: Prefs): Prefs {
 	return out;
 }
 
-/**
- * Whether someone is hidden at `now`: they chose Hidden, and the time they
- * chose it for, if they chose one, has not run out.
- */
 export function hiddenAt(
 	presence: Presence | undefined,
 	until: number | null | undefined,
@@ -181,9 +173,8 @@ export const isEmpty = (prefs: Prefs) => PREF_KEYS.every((key) => prefs[key] ===
 
 /**
  * The record to write: the one already there, with these choices put over
- * it and the time it was changed. A choice set to null is taken out. Fields
- * this copy does not know are kept, so writing from here never takes away a
- * choice made in a newer copy.
+ * it. Fields this copy does not know are kept, so writing from here never
+ * takes away a choice made in a newer copy.
  */
 export function recordOf(
 	current: Record<string, unknown> | null,
@@ -204,6 +195,13 @@ export function recordOf(
 		patch.notificationsSeen
 	);
 	if (seen !== undefined) kept.notificationsSeen = seen;
+	// What was dismissed on either stays dismissed.
+	if (patch.announcementsDismissed) {
+		kept.announcementsDismissed = joinDismissed(
+			dismissedOf(current?.announcementsDismissed),
+			patch.announcementsDismissed
+		);
+	}
 	// The same for each room's look. Sent nothing about rooms, what is there is left as it is.
 	if (patch.roomsLooked) {
 		kept.roomsLooked = laterLooks(looksOf(current?.roomsLooked, now), patch.roomsLooked);

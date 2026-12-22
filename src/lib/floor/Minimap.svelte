@@ -6,36 +6,36 @@
 	import { newWords, shownCount } from '#lib/news/news.ts';
 	import { FLOOR, ROOMS, roomById, type Room } from '#lib/rooms.ts';
 	import { HOME_PATH } from '#lib/ui/HomeIcon.svelte';
-	import { DOT, freshTag, LABEL, mapName, names, placeAll, VIEW } from './minimap.ts';
+	import { DOT, FLUSH, freshTag, LABEL, mapName, names, placeAll, VIEW } from './minimap.ts';
 	import { pathOf, seek } from './seek.svelte.ts';
 
 	/**
 	 * Home's floor drawn small: every room in its ink where it stands on Home,
 	 * with its name written small along its top (the inks alone repeat), the
 	 * square in the middle for Home itself, and a dot for everyone who is
-	 * around, in the colour of their disc. The room this tab is in has its edge
-	 * in its own ink, and your dot is ringed (dashed, when you have hidden
-	 * where you are). Someone who goes to another room glides there.
-	 *
-	 * Pressing a room goes into it, the middle goes Home, and a dot goes to
-	 * where that person is (seek.svelte.ts). The line under the map says what
-	 * is pointed at: a room and who is in it, or a person and where they are.
-	 * With nothing pointed at it says where you are.
+	 * around. Pressing a room goes into it, the middle goes Home, and a dot
+	 * goes to where that person is (seek.svelte.ts). The line under the map
+	 * says what is pointed at, or with nothing pointed at, where you are.
 	 *
 	 * The dots are for a pointer only: they are small, and whatever holds the
 	 * map also lists the same people as links that a keyboard and a thumb can
 	 * reach (MinimapCorner.svelte, src/lib/ui/Overview.svelte). That list can
-	 * point someone out on the map (`lit`). The rooms and the middle are links
-	 * of their own, each saying who is in it.
+	 * point someone out on the map (`lit`).
 	 *
-	 * A room with something new in it since the member last looked carries
-	 * how many on its top edge, as its tile on Home does (src/lib/news). The
-	 * room this tab is in does not: it is being looked at.
+	 * A room with something new in it carries how many, as its tile on Home
+	 * does (src/lib/news). The room this tab is in does not: it is being
+	 * looked at.
+	 *
+	 * Round the rooms it leaves half a cell clear. Set among rows in a sheet,
+	 * that made it narrower than everything above and below it, so there it
+	 * is drawn out to its sides (`flush`): the rooms at each end stand on the
+	 * edges of its box.
 	 */
 	let {
 		people,
 		here,
 		lit = null,
+		flush = false,
 		onjump
 	}: {
 		people: Person[];
@@ -43,11 +43,14 @@
 		here: Place;
 		/** Someone to point out, by their key: the one a list beside the map has lit. */
 		lit?: string | null;
+		/** Drawn out to the sides of its box, with nothing left clear there. */
+		flush?: boolean;
 		/** Called as a room, the middle or a dot is pressed, before the page changes. */
 		onjump?: () => void;
 	} = $props();
 
-	/** What the pointer or the focus is on. */
+	const view = $derived(flush ? FLUSH : VIEW);
+
 	type Pointed = { room: Room } | { home: true } | { person: Person };
 	let pointed = $state<Pointed | null>(null);
 
@@ -66,7 +69,6 @@
 		return names(list.some((p) => p.you) ? [...others, 'you'] : others);
 	}
 
-	/** How many new things a room holds, for a room other than this tab's. */
 	const freshIn = (room: Room) => (room.id === here ? 0 : (news.byRoom[room.id] ?? 0));
 
 	function roomLabel(room: Room): string {
@@ -81,7 +83,6 @@
 		`Home, ${between.length ? `${between.length} between rooms: ${who(between)}` : 'nobody between rooms'}`
 	);
 
-	/** The line under the map. */
 	const caption = $derived.by(
 		(): { swatch?: string; on?: string; title: string; line: string; fresh?: number } => {
 			if (pointed && 'room' in pointed) {
@@ -116,7 +117,6 @@
 		}
 	);
 
-	/** Point at something while the pointer is over it or it has the focus, and stop when it leaves. */
 	const point = (what: Pointed) => ({
 		onpointerenter: () => (pointed = what),
 		onpointerleave: () => (pointed = null),
@@ -124,7 +124,6 @@
 		onblur: () => (pointed = null)
 	});
 
-	// Home's house, as everywhere else Home is named, drawn in the middle of the mark's square.
 	const GLYPH = HOME_PATH;
 	const glyphSize = 2.2;
 	const glyphAt = {
@@ -133,9 +132,10 @@
 	};
 </script>
 
-<figure class="minimap">
+<figure class="minimap" data-flush={flush || undefined}>
 	<svg
-		viewBox="{VIEW.x} {VIEW.y} {VIEW.w} {VIEW.h}"
+		viewBox="{view.x} {view.y} {view.w} {view.h}"
+		style:aspect-ratio="{view.w} / {view.h}"
 		role="group"
 		aria-label="The rooms, and who is in each"
 	>
@@ -273,8 +273,7 @@
 		display: block;
 		width: 100%;
 		height: auto;
-		aspect-ratio: 35 / 21;
-		/* A ring at the edge of a room by the edge of the map is not cut off. */
+		/* As wide for its height as what it shows, which is set on it. A ring at the edge of a room by the edge of the map is not cut off. */
 		overflow: visible;
 	}
 
@@ -303,14 +302,12 @@
 		stroke: var(--room);
 	}
 
-	/* Where you are: the edge in the room's own ink, and a deeper tint. */
 	.room[data-here] rect {
 		fill: color-mix(in srgb, var(--room) calc(var(--tile-mix) + 22%), var(--bg-elevated));
 		stroke: var(--room);
 		stroke-width: 2px;
 	}
 
-	/* The name, in the room's ink leant toward the text's, as rooms are named on Home. */
 	.name {
 		font-family: var(--font-sans);
 		font-variation-settings: var(--sans-axes);
@@ -321,7 +318,6 @@
 		user-select: none;
 	}
 
-	/* What is new: a count on the room's top edge, in its ink, as on Home's tiles. */
 	.fresh {
 		pointer-events: none;
 		transform-box: fill-box;
@@ -466,6 +462,11 @@
 		font-size: 0.84rem;
 		line-height: 1.35;
 		white-space: nowrap;
+	}
+
+	/* Drawn out to its sides, the map is wider than what is written round it: the line under it keeps to the words (--map-inset, from whatever holds the map). */
+	.minimap[data-flush] .caption {
+		padding-inline: var(--map-inset, 0);
 	}
 
 	.swatch {
