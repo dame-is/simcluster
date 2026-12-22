@@ -22,6 +22,7 @@
 	import { GROUP_NAME, GROUP_STANDING, INVITED_TIERS } from '#lib/site.ts';
 	import { tour } from '#lib/tour/tour.svelte.ts';
 	import BusyButton from './BusyButton.svelte';
+	import { fades } from './fades.ts';
 	import { kept } from './kept.svelte.ts';
 	import Logo from './Logo.svelte';
 	import { still } from './motion.ts';
@@ -240,7 +241,7 @@
 			onenter={close}
 		/>
 	{:else if told}
-		<div class="body" data-kind={told.kind}>
+		<div class="body" data-kind={told.kind} {@attach fades}>
 			<div class="faces" aria-hidden="true">
 				{#if account.did}
 					<Avatar did={account.did} name={account.name} src={me?.avatar} size={44} />
@@ -402,6 +403,13 @@
 		box-shadow: var(--shadow-pop);
 	}
 
+	/* The box keeps its edge and its shadow, and what is in it scrolls, fading where there is more (./fades.ts). */
+	.arrival[open]:not([data-welcome]) {
+		display: flex;
+		flex-direction: column;
+		overflow: hidden;
+	}
+
 	.arrival::backdrop {
 		background: rgb(0 0 0 / 0.5);
 		backdrop-filter: blur(2px);
@@ -437,7 +445,10 @@
 	.body {
 		display: grid;
 		gap: 14px;
+		min-height: 0;
 		padding: 22px;
+		overflow-y: auto;
+		overscroll-behavior: contain;
 	}
 
 	/* The person, a line to the group, and the group's mark: dashed until they are in it. */

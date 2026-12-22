@@ -23,11 +23,14 @@
 	} from '#lib/site.ts';
 	import SignIn from '#lib/ui/SignIn.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
+	import YourCard from '#lib/ui/YourCard.svelte';
 
 	/**
 	 * The group behind the site, as Atmosphere Groups has it: its profile and
 	 * rules, the signed-in person's place in it (joining, confirming,
-	 * leaving), and its members, for a member.
+	 * leaving), and its members, for a member. A member's place is shown as
+	 * the account menu shows it: their picture and name, a seal for being in,
+	 * and a chip for each role (src/lib/ui/YourCard.svelte).
 	 *
 	 * Members can't invite (only the admin role can), and the invitations go to
 	 * the accounts with a label in INVITED_TIERS. So for someone who isn't
@@ -153,14 +156,7 @@
 						Try again
 					</button>
 				{:else if standing.member}
-					<p>
-						You are a member, signed in as <strong>
-							{account.name}
-						</strong>{#if standing.roles.length}, with the {standing.roles.length === 1
-								? 'role'
-								: 'roles'}
-							<span class="mono">{standing.roles.join(', ')}</span>{/if}.
-					</p>
+					<YourCard part="face" />
 					{#if !standing.confirmed}
 						<p>
 							The group has added you. Confirm it to say you are in, which puts you on the member
@@ -472,6 +468,11 @@
 	.stack {
 		display: grid;
 		gap: 12px;
+	}
+
+	/* A member's picture, name and chips (YourCard) stand on the card's own edge, not in from it. */
+	.you {
+		--you-inset: 0px;
 	}
 
 	.row {

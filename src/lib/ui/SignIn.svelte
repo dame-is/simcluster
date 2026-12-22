@@ -12,6 +12,7 @@
 	import Avatar from '#lib/directory/Avatar.svelte';
 	import { profiles, shown, wantProfiles } from '#lib/directory/profiles.svelte.ts';
 	import { SITE_NAME } from '#lib/site.ts';
+	import { fades } from './fades.ts';
 
 	/**
 	 * Signing in, a step at a time. A handle first, then the account and the
@@ -500,13 +501,14 @@
 		if (event.target === help) help?.close();
 	}}
 >
-	<div class="help-body">
-		<div class="head">
-			<h2 id="{uid}-help" class="display">How signing in works</h2>
-			<button class="btn" data-size="small" data-kind="quiet" onclick={() => help?.close()}>
-				Close
-			</button>
-		</div>
+	<!-- The heading and the way out stay put, and the telling scrolls under them, fading where there is more. -->
+	<div class="head help-head">
+		<h2 id="{uid}-help" class="display">How signing in works</h2>
+		<button class="btn" data-size="small" data-kind="quiet" onclick={() => help?.close()}>
+			Close
+		</button>
+	</div>
+	<div class="help-body" {@attach fades}>
 		<p>
 			It works like signing in with Google: the same open standard, with your host in Google’s
 			place.
@@ -975,7 +977,14 @@
 		background: var(--bg-elevated);
 		border: var(--edge) solid var(--border-strong);
 		border-radius: var(--radius-card);
+		overflow: hidden;
 		box-shadow: var(--shadow-pop);
+	}
+
+	/* The box keeps its edge and its shadow, and what is under the heading scrolls (./fades.ts). */
+	.help[open] {
+		display: flex;
+		flex-direction: column;
 	}
 
 	.help::backdrop {
@@ -983,10 +992,18 @@
 		backdrop-filter: blur(2px);
 	}
 
+	.help-head {
+		flex: none;
+		padding: 20px 22px 0;
+	}
+
 	.help-body {
 		display: grid;
 		gap: 16px;
-		padding: 20px 22px 22px;
+		min-height: 0;
+		padding: 16px 22px 22px;
+		overflow-y: auto;
+		overscroll-behavior: contain;
 	}
 
 	.flow {

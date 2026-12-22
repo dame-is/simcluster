@@ -944,20 +944,22 @@
 <!-- The tour, in a wide window: what its button opens. On a phone it heads the list of places. -->
 <div
 	id="site-tour"
-	class="pop tour"
+	class="pop fits tour"
 	popover
 	bind:this={tourPop}
 	onbeforetoggle={anchorTour}
 	ontoggle={tourToggled}
 >
-	{#if guide.on}
-		<TourCard onjump={shut} />
-	{/if}
+	<div class="pop-scroll" data-rows {@attach fades}>
+		{#if guide.on}
+			<TourCard onjump={shut} />
+		{/if}
+	</div>
 </div>
 
 <div
 	id="site-who"
-	class="pop"
+	class="pop fits"
 	data-form={account.status === 'in' ? undefined : ''}
 	data-tall={whoLooking || undefined}
 	popover
@@ -1012,18 +1014,20 @@
 	</div>
 </div>
 
-<div id="site-look" class="pop" popover bind:this={look}>
-	<p class="pop-title">Appearance</p>
-	<Appearance />
-	<a
-		class="btn more"
-		data-size="small"
-		data-kind="quiet"
-		href={resolve('/settings')}
-		onclick={shut}
-	>
-		All settings
-	</a>
+<div id="site-look" class="pop fits" popover bind:this={look}>
+	<div class="pop-scroll" data-rows {@attach fades}>
+		<p class="pop-title">Appearance</p>
+		<Appearance />
+		<a
+			class="btn more"
+			data-size="small"
+			data-kind="quiet"
+			href={resolve('/settings')}
+			onclick={shut}
+		>
+			All settings
+		</a>
+	</div>
 </div>
 
 <style>
@@ -1534,11 +1538,33 @@
 	 * the handle suggestions under the sign-in field.
 	 */
 	.pop:not(.go):popover-open > :global(*),
+	.pop:popover-open > :global([data-rows]) > :global(*),
 	.go:popover-open .around,
 	.go:popover-open .dest,
 	.go:popover-open h3 {
 		animation: row-in var(--motion-quick) var(--ease-soft) backwards;
 		animation-delay: calc(50ms + min(var(--i, 0), 8) * 22ms);
+	}
+
+	/* A box of rows (below) is not held back itself: the rows in it are, each in its turn. */
+	.pop:not(.go):popover-open > :global([data-rows]) {
+		animation: none;
+	}
+
+	.pop:popover-open > :global([data-rows]) > :global(:nth-child(1)) {
+		--i: 1;
+	}
+
+	.pop:popover-open > :global([data-rows]) > :global(:nth-child(2)) {
+		--i: 2;
+	}
+
+	.pop:popover-open > :global([data-rows]) > :global(:nth-child(3)) {
+		--i: 3;
+	}
+
+	.pop:popover-open > :global([data-rows]) > :global(:nth-child(n + 4)) {
+		--i: 4;
 	}
 
 	.pop:popover-open > :global(:nth-child(2)) {
@@ -1569,6 +1595,38 @@
 	}
 
 	/*
+	 * A panel that can be taller than the window: who you are, how the site
+	 * looks, the tour. It stops short of the window's foot and keeps its edge
+	 * and its shadow, and the box in it (.pop-scroll here, and the one in
+	 * ./AccountMenu.svelte) has the padding and scrolls, so that it can fade
+	 * where there is more past an edge (./fades.ts).
+	 */
+	.pop.fits {
+		max-height: calc(100dvh - var(--bar-h) - 8px);
+		padding: 0;
+	}
+
+	.pop.fits:popover-open {
+		display: flex;
+		flex-direction: column;
+		gap: 0;
+	}
+
+	/* The box for signing in is short, and the handle suggestions hang below it. */
+	.pop.fits[data-form]:not([data-tall]) {
+		max-height: none;
+	}
+
+	.pop-scroll {
+		display: grid;
+		gap: 12px;
+		min-height: 0;
+		padding: 16px;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+
+	/*
 	 * The list of places. The box keeps its edge and its shadow, and the list
 	 * inside it is what scrolls, so it can fade where there are more past an edge.
 	 */
@@ -1584,13 +1642,10 @@
 		flex-direction: column;
 	}
 
-	/* The tour's card, under its button: it scrolls within the window when the window is short. */
+	/* The tour's card, under its button: what is in it scrolls when the window is short (.fits). */
 	.tour {
 		inset: calc(var(--bar-h) - 4px) auto auto var(--x, var(--tool-edge));
 		width: min(340px, calc(100vw - 2 * var(--tool-edge)));
-		max-height: calc(100dvh - var(--bar-h) - 8px);
-		overflow-y: auto;
-		overscroll-behavior: contain;
 	}
 
 	/* On a phone, the tour heads the list of places, set off from it as the minimap is. */
@@ -2133,9 +2188,9 @@
 			--rolled: inset(100% -24px -24px -24px);
 		}
 
-		.pop:not(.go, .notes) {
-			overflow-y: auto;
-			overscroll-behavior: contain;
+		/* A sheet stops short of the top of the screen, as the list of places does. */
+		.pop.fits {
+			max-height: calc(100dvh - var(--dock-space) - var(--inset-top) - 16px);
 		}
 
 		.pop::backdrop {
@@ -2167,12 +2222,10 @@
 
 		/*
 		 * With how the site looks unfolded in it, that sheet is taller than a
-		 * phone: it stops short of the dock then, and scrolls.
+		 * phone: it stops short of the dock then, and what is in it scrolls.
 		 */
-		.pop[data-form][data-tall] {
+		.pop.fits[data-form][data-tall] {
 			max-height: calc(100dvh - var(--dock-space) - var(--inset-top) - 2 * var(--dock-gap));
-			overflow-y: auto;
-			overscroll-behavior: contain;
 		}
 
 		.go {

@@ -1,8 +1,8 @@
 /**
  * A member's roles in the group, as its host gives them
- * (./group.svelte.ts), made ready to show: as chips in the account menu
- * (src/lib/ui/AccountMenu.svelte), and in the line the overview tells a
- * member what they are to the group with. Pure, so it can be tested.
+ * (./group.svelte.ts), made ready to show as chips on your card in small
+ * (src/lib/ui/YourCard.svelte), which the account menu, the overview and
+ * the group's page each show. Pure, so it can be tested.
  *
  * The host names roles as it likes (admin, moderator, and whatever else the
  * group's admins have made), so nothing here knows the names but one.

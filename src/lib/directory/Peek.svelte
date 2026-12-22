@@ -6,6 +6,7 @@
 	import { handleOf } from '#lib/atproto/names.svelte.ts';
 	import OpenIn from '#lib/clients/OpenIn.svelte';
 	import { SITE_NAME } from '#lib/site.ts';
+	import { fades } from '#lib/ui/fades.ts';
 	import Logo from '#lib/ui/Logo.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
 	import SheetClose from '#lib/ui/SheetClose.svelte';
@@ -34,7 +35,9 @@
 	 * the same reason it has no follow button. An account in the Directory
 	 * is public already, and its card reads Bluesky as the Directory does.
 	 *
-	 * A press outside it, Escape, or going to another page puts it away.
+	 * A press outside it, Escape, or going to another page puts it away. In a
+	 * window too short for it, the card scrolls inside the box and fades where
+	 * there is more (src/lib/ui/fades.ts).
 	 */
 
 	const id = 'peek';
@@ -178,44 +181,47 @@
 			<SheetClose target={id} />
 		</div>
 
-		{#if directory === undefined}
-			<div class="card">{@render bones()}</div>
-		{:else if directory && member}
-			<div class="card"><MemberCard {directory} {member} /></div>
-		{:else}
-			<div class="card outside">
-				<span class="strip">
-					<Logo />
-					<span class="display">{SITE_NAME}</span>
-				</span>
-				<span class="face">
-					<Avatar did={target.did} {name} src={face?.photo} size={48} shape="photo" />
-					<span class="who">
-						<strong>{name}</strong>
-						{#if handle}<span class="handle mono">@{handle}</span>{/if}
-						<span class="where mono">
-							{directory
-								? `Not in the Directory’s list of ${shortDate(directory.gathered).replaceAll(' ', '\u00a0')}`
-								: 'The Directory’s list didn’t load'}
+		<!-- What scrolls, in a window too short for the card: the box keeps its edge, and this fades (fades.ts). -->
+		<div class="scroll" {@attach fades}>
+			{#if directory === undefined}
+				<div class="card">{@render bones()}</div>
+			{:else if directory && member}
+				<div class="card"><MemberCard {directory} {member} /></div>
+			{:else}
+				<div class="card outside">
+					<span class="strip">
+						<Logo />
+						<span class="display">{SITE_NAME}</span>
+					</span>
+					<span class="face">
+						<Avatar did={target.did} {name} src={face?.photo} size={48} shape="photo" />
+						<span class="who">
+							<strong>{name}</strong>
+							{#if handle}<span class="handle mono">@{handle}</span>{/if}
+							<span class="where mono">
+								{directory
+									? `Not in the Directory’s list of ${shortDate(directory.gathered).replaceAll(' ', '\u00a0')}`
+									: 'The Directory’s list didn’t load'}
+							</span>
 						</span>
 					</span>
-				</span>
-			</div>
-		{/if}
-
-		<div class="actions">
-			{#if directory === undefined}
-				<i class="bone" data-shape="block" style:--bone-w="8.5em" style:--bone-h="32px"></i>
-			{:else if member}
-				<a
-					class="btn"
-					data-size="small"
-					href={resolve('/directory/[account]', { account: member.slug })}
-				>
-					Directory page
-				</a>
+				</div>
 			{/if}
-			<OpenIn did={target.did} small />
+
+			<div class="actions">
+				{#if directory === undefined}
+					<i class="bone" data-shape="block" style:--bone-w="8.5em" style:--bone-h="32px"></i>
+				{:else if member}
+					<a
+						class="btn"
+						data-size="small"
+						href={resolve('/directory/[account]', { account: member.slug })}
+					>
+						Directory page
+					</a>
+				{/if}
+				<OpenIn did={target.did} small />
+			</div>
 		</div>
 	{/if}
 </div>
@@ -231,9 +237,7 @@
 		width: min(calc(var(--cell) * 8.5), calc(100vw - 16px));
 		max-height: var(--space, calc(100dvh - 16px));
 		margin: 0;
-		padding: 8px;
-		overflow-y: auto;
-		overscroll-behavior: contain;
+		padding: 0;
 		/* Its own type, and the Directory's ink for the card's edge, whatever room it opened in. */
 		font-size: 1rem;
 		line-height: 1.5;
@@ -247,9 +251,19 @@
 	}
 
 	.peek:popover-open {
+		display: flex;
+		flex-direction: column;
+		animation: peek-open var(--motion-panel) var(--ease-soft);
+	}
+
+	/* The card and what can be done from it: the padding is theirs, so they can scroll under the box's edge. */
+	.scroll {
 		display: grid;
 		gap: 8px;
-		animation: peek-open var(--motion-panel) var(--ease-soft);
+		min-height: 0;
+		padding: 8px;
+		overflow-y: auto;
+		overscroll-behavior: contain;
 	}
 
 	@keyframes peek-open {
@@ -355,7 +369,6 @@
 			inset: auto var(--dock-gap) calc(var(--dock-space) + 2px) var(--dock-gap);
 			width: auto;
 			max-height: calc(100dvh - var(--dock-space) - var(--inset-top) - 16px);
-			padding: 12px;
 			border-radius: var(--radius-dock);
 		}
 
@@ -363,12 +376,19 @@
 			background: var(--veil);
 		}
 
+		/* The heading stays put, and the card scrolls under it. */
 		.head {
 			display: flex;
+			flex: none;
 			gap: 12px;
 			align-items: center;
 			justify-content: space-between;
 			min-width: 0;
+			padding: 12px 12px 0;
+		}
+
+		.scroll {
+			padding: 8px 12px 12px;
 		}
 
 		.title {
