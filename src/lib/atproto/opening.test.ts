@@ -44,6 +44,20 @@ describe('Opening', () => {
 		expect(opening.ready).toBe(true);
 	});
 
+	it('counts that wait from when it was known who is in it, and leaves a second for the rest', () => {
+		const opened = (reading: number) => {
+			const opening = new Opening({ sight: () => 'wait' });
+			opening.begin(1);
+			vi.advanceTimersByTime(reading);
+			opening.deal([ADA]);
+			let ms = 0;
+			for (; !opening.ready; ms += 100) vi.advanceTimersByTime(100);
+			return ms;
+		};
+		expect(opened(500)).toBe(4_500);
+		expect(opened(20_000)).toBe(1_000);
+	});
+
 	it('stays shut with nothing read, but opens to say it could not be', () => {
 		const opening = new Opening();
 		vi.advanceTimersByTime(60_000);

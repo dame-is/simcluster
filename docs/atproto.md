@@ -102,7 +102,7 @@ The person's own profile is read from Bluesky's public API too, to show their na
 
 ### What signing in asks for
 
-Each of these is shown to the person by their own server before they agree. What every sign-in asks for is `SCOPES` in `src/lib/atproto/config.ts`, and it has nothing on Bluesky in it:
+Each of these is shown to the person by their own server before they agree. What every sign-in needs is `SCOPES` in `src/lib/atproto/config.ts`, and it has nothing on Bluesky in it:
 
 - `atproto`: who they are.
 - `include:org.atgrp.authParticipate`: the Atmosphere Groups permission set for taking part in a group. It covers reading groups' public info, writing and deleting their own confirmation of membership, receiving invites, and asking to join, cancelling, leaving, and the spec's `org.atgrp.mod.*` methods, as themselves. Their server has to be able to look up that permission set's lexicon to grant it.
@@ -113,7 +113,9 @@ Each of these is shown to the person by their own server before they agree. What
 - One more for the group's redth.at community only (`at.redth.forum`, key `self`), with the three collections a member writes: `at.redth.forum.post`, `comment` and `vote`. redth.at publishes a permission set, `at.redth.authParticipate`, that covers the same three, but for any group's community (`authority=*`), so the site lists them for this group instead.
 - `blob:image/*`, for the pictures in a redth.at post or comment, which are uploaded to the member's own server like any other. It is also one of `POST_SCOPES` (below); the site asks for it once.
 
-If this list grows in a later version, people who signed in before are asked to sign in again. Adding the whiteboard's two collections was such a change, and so were adding the settings space and adding `poll`, `ballot` and `question` for the polls and members' icebreaker questions, adding the Rainshare board, and adding the redth.at community with `blob:image/*`. A sign-in that asked for more than the list holds now is fine: what is checked is that it asked for every scope in `SCOPES` (`asksFor` in `scope.ts`), not that it asked for exactly them. "Sign in again" (`account.signInAgain()`) asks for `SCOPES` and for each Bluesky part the sign-in already had, so it takes nothing away.
+Every sign-in also asks for one thing it can do without, `WHOLE_SCOPES`: an `rpc:` permission for one more of the group host's own methods, `org.atgrp.internal.listSpaceRecords`, at canopy.site only. It lists what is in one of the group's spaces, to someone who may read that space anyway, and a first visit opens on it ([Opening](#opening-and-what-the-browser-keeps)). It is kept out of `SCOPES`, so nobody who signed in before 22 December 2026 is asked to sign in again for it; their rooms open the way they did.
+
+If the list in `SCOPES` grows in a later version, people who signed in before are asked to sign in again. Adding the whiteboard's two collections was such a change, and so were adding the settings space and adding `poll`, `ballot` and `question` for the polls and members' icebreaker questions, adding the Rainshare board, and adding the redth.at community with `blob:image/*`. A sign-in that asked for more than the list holds now is fine: what is checked is that it asked for every scope in `SCOPES` (`asksFor` in `scope.ts`), not that it asked for exactly them. "Sign in again" (`account.signInAgain()`) asks for `SCOPES`, `WHOLE_SCOPES` and each Bluesky part the sign-in already had, so it takes nothing away.
 
 #### The Bluesky parts
 
@@ -262,9 +264,9 @@ The name shown is the display name from that profile, then the handle from the m
 
 ### Opening, and what the browser keeps
 
-Each member's records are on that member's own server, so a first visit asks as many servers as there are people who have written. They answer in no particular order. Before 21 December 2026 the page showed each answer as it came, so lines turned up out of order, a room could say nothing had been said in it while it was still being read, and people's names went from a DID to a handle to a name. Two things changed.
+Each member's records are on that member's own server, so a first visit asks as many servers as there are people who have written. They answer in no particular order. Before 21 December 2026 the page showed each answer as it came, so lines turned up out of order, a room could say nothing had been said in it while it was still being read, and people's names went from a DID to a handle to a name. Three things changed.
 
-**The rooms open whole.** `src/lib/atproto/opening.svelte.ts` keeps a space shut, with the page showing its bones, until it has been read through, it is known of everyone who has written in it whether a block hides them, and there are names to call people by. The last two are waited for 5 seconds at most. If nobody's server could be read, the room says so and tries again. After about two seconds of bones a note says how many members have been read, and of how many ([docs/interface.md](interface.md#waiting)).
+**The rooms open whole.** `src/lib/atproto/opening.svelte.ts` keeps a space shut, with the page showing its bones, until it has been read through, it is known of everyone who has written in it whether a block hides them, and there are names to call people by. The last two are waited for 5 seconds at most, counted from when the host says who has written, since everyone's blocks are read from then on; when reading the space took longer than that, they get one more second. If nobody's server could be read, the room says so and tries again. After about two seconds of bones a note says how many members have been read, and of how many ([docs/interface.md](interface.md#waiting)).
 
 **The browser keeps a copy between visits.** `src/lib/atproto/saved.ts` keeps, in IndexedDB (`simcluster-saved`):
 
@@ -276,7 +278,18 @@ On the next visit the rooms open from that copy as soon as the group's host has 
 
 Whose copy it is, is written in `localStorage` (`simcluster:saved`), and it is used for nobody else. It is deleted when they sign out, when their sign-in runs out, and when the group's host says they are no longer a member. If the tab closes before that is finished, the next visit finishes it. A copy not used for 30 days is thrown away and read again. The credential a space is read with is never kept. Records from the copy go through the same checks in `records.ts` as records from a server. Where IndexedDB or `localStorage` can't be used, nothing is kept and every visit is a first one. The Settings page tells members that the copy is there, under "Only in this browser".
 
-What this means for a member:
+**A first visit asks the group's host for all of it.** With no copy to open from, `src/lib/atproto/whole.ts` asks the host for what it has of the space while the members' own servers are being read. The host keeps an index of each of its spaces for its own pages, and `org.atgrp.internal.listSpaceRecords` lists it, 100 records at a time. The rooms take 14 requests at once, one for each kind of record and one for the group's labels, and more where a kind has over 100. If all of it comes before the members' servers have been read, the space opens on it. If not, or if any of it fails, it opens as it would have without.
+
+- The members' own servers are read all the same. What each one sends takes the place of what the host said, and only that is kept in the browser. The host's word can't be checked against a member's own signature, and doesn't say how far into a repo it goes, so the next visit couldn't start from it.
+- The host checks on every call that the person may read the space. It learns that they opened it, which it already did from being asked who has written. Records it lists go through the same checks as any others.
+- It leaves out what the group has taken down, and a member whose server is down is still in it, as the host last read them.
+- Before each page the host looks for anything new on the writers' servers, for up to 5 seconds. So one server that never answers can make every page take that long.
+- The method belongs to the group host's software ([group-host](https://github.com/bluesky-social/group-host), read at version 0.15.0) and not to the Atmosphere Groups spec, so it could change or go, and a group hosted elsewhere may not have it.
+- The browser's console says how long each way took: "Rooms: 58 records from the group's host, after 740 ms", and then "Rooms: read from every member's own server", with its own time.
+
+The redth.at, Photos and Rainshare spaces open the same way.
+
+What the copy means for a member:
 
 - Something deleted, or hidden by the group, since their last visit can show for a moment, until the first round of the visit is done. The same goes for the writing of someone who has blocked them since: it shows until that person's blocks are read again, which is as the page opens if the last read was more than three minutes ago.
 - The copy is on the device, unencrypted, in the site's own storage. Anyone who can use that browser profile could already open the rooms while the member is signed in. On a shared computer, signing out is what removes both.
@@ -1183,7 +1196,8 @@ Video, GIFs, the newer `app.bsky.embed.gallery` (up to 20 pictures; it is new, a
 
 ## Limits worth knowing
 
-- The first load on a device reads every record in the space, from every member's server. That is fine for a group of tens or a few hundred people with a modest history; a big, busy group would want a sync service in front, which needs a server ([below](#a-sync-service)).
+- The first load on a device reads every record in the space, from every member's server, though it can open before that is done, on what the group's host has. That is fine for a group of tens or a few hundred people with a modest history; a big, busy group would want a sync service in front, which needs a server ([below](#a-sync-service)).
+- Opening on what the group's host has was tried on 22 December 2026 in Chromium, with the host and 47 members' servers stood in for, and it has unit tests (`whole.test.ts`, `copy.test.ts`, `rooms.test.ts`). Servers that took about 0.7 seconds each had the Chat room open 7.4 seconds after the page was asked for, against 10.9 without this; servers that took about 4 seconds, 7.1 seconds against more than 22; and one server that never answered, 11.4 against 14.1. About 3.5 seconds of each is the development build starting and finding out that the person is a member. Most of the rest is reading everyone's blocks, which the rooms wait for either way. The redth.at, Photos and Rainshare rooms opened from it as well. Not yet tried with a real account, so not known: whether a member's server grants the permission as it is written, how quickly canopy.site answers, and whether it answers a browser as it answers other programs. canopy.site did answer the method on 21 December 2026, to a program signed in for one of the group's admins.
 - Opening the rooms whole, and the copy the browser keeps, were tried in Chromium with the member, the group's host and up to 47 members' servers stood in for, on 21 December 2026, in a wide window and at a phone's size, light, dark and with less motion: a first visit, a second one (3 repos read again, not 47), a server that never answers, someone who blocks the member, a line written between visits, and signing out, which emptied the copy. They have unit tests (`copy.test.ts`, `saved.test.ts`, `opening.test.ts`, `rooms.test.ts`, `hidden.store.test.ts`). Not yet tried with a real account or real servers, on a real phone, or in Safari or Firefox, so how long a real first visit takes is not known.
 - Scores are whatever members' browsers report. There is no cheating check.
 - Following, blocking and known followers were not tried with a real account either. The public reads were checked against Bluesky's AppView in December 2026, and the buttons were checked in a browser against a stand-in session that answered the writes and the known-followers read itself. A server other than Bluesky's own PDS has to support passing requests on (`atproto-proxy`) for known followers to show; where it doesn't, that line is left out and the rest works.
@@ -1211,7 +1225,7 @@ Video, GIFs, the newer `app.bsky.embed.gallery` (up to 20 pictures; it is new, a
 
 [jetstream-spaces](https://github.com/bluesky-social/jetstream-spaces) is Bluesky's program for keeping one up-to-date copy of many spaces. The notes here are from reading its documentation as it was on 1 December 2026. I haven't run it.
 
-It would help with two things the browser can't: a first visit could be one request to one server, not one to each member's, and new lines could arrive as they are written, where the site now asks every 5 or 20 seconds. It would not replace the copy the browser keeps, which is still the quickest way to open for someone coming back.
+It would help with one thing the browser can't do: new lines could arrive as they are written, where the site now asks every 5 or 20 seconds. The other, a first visit read from one server and not from each member's, the group's host offers already ([Opening](#opening-and-what-the-browser-keeps)). It would not replace the copy the browser keeps, which is still the quickest way to open for someone coming back.
 
 It can't be used from the site as it is:
 
@@ -1246,6 +1260,7 @@ src/lib/atproto/
   rooms.svelte.ts                the shared rooms: polling, pulling, writing, presence
   pool.svelte.ts                 what the redth.at, Photos and Rainshare spaces have in common: opening, polling, pulling
   copy.ts                        a copy of one space: who has written, pulling what changed, slow servers (tested)
+  whole.ts                       all of a space as the group's host has it, for a first visit to open on (tested)
   saved.ts                       what this browser keeps between visits, whose it is, and clearing it (tested)
   opening.svelte.ts              when a space can be shown, so that it opens whole (tested)
   known.svelte.ts                the members' handles, names and pictures as of the last visit

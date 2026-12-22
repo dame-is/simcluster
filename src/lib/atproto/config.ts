@@ -309,7 +309,21 @@ export const SCOPES: string[] = [
 	`space:${SETTINGS_TYPE}?skey=self&manage=create&collection=${PREFERENCES}`
 ];
 
-export const SCOPE = SCOPES.join(' ');
+/**
+ * Reading one of the group's spaces from the group's host alone, which a
+ * first visit opens on (./whole.ts): the host's own list of what is in it.
+ * Every sign-in asks for this and none needs it. A sign-in from before it
+ * was asked for still opens the rooms, from each member's own server, so
+ * adding it sent nobody back to sign in again: it is not in SCOPES, which a
+ * sign-in is checked against.
+ */
+export const WHOLE_METHOD = 'org.atgrp.internal.listSpaceRecords';
+export const WHOLE_SCOPES: string[] = [
+	`rpc:${WHOLE_METHOD}?aud=${encodeURIComponent(HOST_AUDIENCE)}`
+];
+
+/** What every sign-in asks for. */
+export const SCOPE = [...SCOPES, ...WHOLE_SCOPES].join(' ');
 
 /** A Bluesky AppView method, asked through the person's server, at Bluesky's AppView only. */
 const appview = (nsid: string) => `rpc:${nsid}?aud=${encodeURIComponent(APPVIEW_AUDIENCE)}`;
@@ -537,6 +551,7 @@ export const PHOTO_SCOPES: string[] = [
 export const ALL_SCOPE = [
 	...new Set([
 		...SCOPES,
+		...WHOLE_SCOPES,
 		...REACT_SCOPES,
 		...FOLLOW_SCOPES,
 		...POST_SCOPES,
