@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseCid } from '@atproto/lex-data';
-import { SpaceCopy } from './copy.ts';
+import { SpaceCopy, type Copied } from './copy.ts';
 import { keyOf } from './addresses.ts';
 import { forgetSaved, keepFor, readRepos, writeRepos } from './saved.ts';
 import { tid } from './tid.ts';
@@ -420,6 +420,16 @@ describe('what the group’s host has of the whole space', () => {
 		cid
 	});
 
+	/** Lay what the host has, in one piece, and say whether there was anything to show. */
+	async function lay(copy: SpaceCopy, list: Copied[] | Error) {
+		const laid = vi.fn();
+		await copy.lay(async (_, got) => {
+			if (list instanceof Error) throw list;
+			got(list, new Set());
+		}, laid);
+		return laid.mock.calls.length > 0;
+	}
+
 	beforeEach(() => {
 		vi.spyOn(console, 'info').mockImplementation(() => {});
 	});
@@ -432,7 +442,7 @@ describe('what the group’s host has of the whole space', () => {
 		host.hold.set(BO, host.hold.get(ADA)!);
 		const { copy, changed } = open();
 		const round = copy.round();
-		expect(await copy.lay(async () => [from(ADA, 'a', 'one'), from(BO, 'b', 'two')])).toBe(true);
+		expect(await lay(copy, [from(ADA, 'a', 'one'), from(BO, 'b', 'two')])).toBe(true);
 		expect(says(copy)).toEqual(['one', 'two']);
 		answer();
 		await round;
@@ -448,11 +458,7 @@ describe('what the group’s host has of the whole space', () => {
 		const { copy } = open();
 		void copy.round();
 		await vi.advanceTimersByTimeAsync(0);
-		await copy.lay(async () => [
-			from(ADA, 'a', 'old'),
-			from(BO, 'b', 'slow'),
-			from(CY, 'c', 'gone')
-		]);
+		await lay(copy, [from(ADA, 'a', 'old'), from(BO, 'b', 'slow'), from(CY, 'c', 'gone')]);
 		expect(says(copy)).toEqual(['read', 'slow']);
 	});
 
@@ -460,7 +466,7 @@ describe('what the group’s host has of the whole space', () => {
 		host.put(ADA, 'a', note('as signed'));
 		host.put(BO, 'b', note('two'));
 		const { copy, changed } = open();
-		await copy.lay(async () => [from(ADA, 'a', 'made up'), from(BO, 'b', 'two')]);
+		await lay(copy, [from(ADA, 'a', 'made up'), from(BO, 'b', 'two')]);
 		await copy.round();
 		expect(says(copy)).toEqual(['as signed', 'two']);
 		expect(changed).toHaveLength(1);
@@ -469,7 +475,7 @@ describe('what the group’s host has of the whole space', () => {
 	it('goes when the host’s list of writers leaves them out', async () => {
 		host.put(ADA, 'a', note('one'));
 		const { copy } = open();
-		await copy.lay(async () => [from(ADA, 'a', 'one'), from(CY, 'c', 'gone')]);
+		await lay(copy, [from(ADA, 'a', 'one'), from(CY, 'c', 'gone')]);
 		expect(says(copy)).toEqual(['gone', 'one']);
 		await copy.round();
 		expect(says(copy)).toEqual(['one']);
@@ -480,7 +486,7 @@ describe('what the group’s host has of the whole space', () => {
 		host.put(BO, 'b', note('two'));
 		host.down.add(BO);
 		const { copy } = open();
-		await copy.lay(async () => [from(ADA, 'a', 'one'), from(BO, 'b', 'two')]);
+		await lay(copy, [from(ADA, 'a', 'one'), from(BO, 'b', 'two')]);
 		await copy.round();
 		expect(says(copy)).toEqual(['one', 'two']);
 		await settle();
@@ -491,25 +497,83 @@ describe('what the group’s host has of the whole space', () => {
 		host.put(ADA, 'a', note('one'));
 		const { copy } = open();
 		let stopped = false;
+		const laid = vi.fn();
 		const late = copy.lay(
-			(signal) =>
-				new Promise((_, fail) =>
+			(signal, got) =>
+				new Promise<void>((_, fail) =>
 					signal.addEventListener('abort', () => {
 						stopped = true;
+						got([from(BO, 'b', 'late')], new Set());
 						fail(signal.reason);
 					})
-				)
+				),
+			laid
 		);
 		await copy.round();
-		expect(await late).toBe(false);
+		await late;
+		expect(laid).not.toHaveBeenCalled();
 		expect(stopped).toBe(true);
-		expect(await copy.lay(async () => [from(BO, 'b', 'late')])).toBe(false);
+		expect(await lay(copy, [from(BO, 'b', 'late')])).toBe(false);
 		expect(says(copy)).toEqual(['one']);
 		expect(console.warn).not.toHaveBeenCalled();
 
 		const other = open().copy;
-		expect(await other.lay(async () => null)).toBe(false);
-		expect(await other.lay(() => Promise.reject(new Error('no such method')))).toBe(false);
+		await other.lay(async () => {}, laid);
+		expect(laid).not.toHaveBeenCalled();
+		expect(await lay(other, new Error('no such method'))).toBe(false);
 		expect(console.warn).toHaveBeenCalledOnce();
+	});
+
+	it('shows the newest first and the older as it comes, and says what there is more of', async () => {
+		host.put(ADA, 'a', note('one'));
+		host.hold.set(ADA, new Promise(() => {}));
+		const { copy } = open();
+		void copy.round();
+		const seen: unknown[] = [];
+		let older = () => {};
+		const laying = copy.lay(
+			async (_, got) => {
+				got([from(ADA, 'b', 'new')], new Set([NOTE]));
+				await new Promise<void>((done) => (older = done));
+				got([from(ADA, 'a', 'old')], new Set());
+			},
+			(short) => seen.push([says(copy), [...short]])
+		);
+		await vi.advanceTimersByTimeAsync(0);
+		older();
+		await laying;
+		expect(seen).toEqual([
+			[['new'], [NOTE]],
+			[['new', 'old'], []]
+		]);
+	});
+
+	it('keeps what has come when the rest can’t be had', async () => {
+		const { copy } = open();
+		await copy.lay(async (_, got) => {
+			got([from(ADA, 'b', 'new')], new Set([NOTE]));
+			throw new Error('no answer');
+		}, vi.fn());
+		expect(says(copy)).toEqual(['new']);
+		expect(console.warn).toHaveBeenCalledOnce();
+	});
+
+	it('still comes after the others have been read, for someone whose own server did not answer', async () => {
+		host.put(ADA, 'a', note('one'));
+		host.put(BO, 'b', note('two'));
+		host.down.add(BO);
+		const { copy } = open();
+		let answer = () => {};
+		const laid = vi.fn();
+		const laying = copy.lay(async (_, got) => {
+			await new Promise<void>((done) => (answer = done));
+			got([from(ADA, 'a', 'old'), from(BO, 'b', 'two')], new Set());
+		}, laid);
+		await copy.round();
+		expect(says(copy)).toEqual(['one']);
+		answer();
+		await laying;
+		expect(laid).toHaveBeenCalledOnce();
+		expect(says(copy)).toEqual(['one', 'two']);
 	});
 });

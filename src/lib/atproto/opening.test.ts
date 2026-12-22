@@ -90,6 +90,45 @@ describe('Opening', () => {
 		expect(opening.watch()).toBe(before + 2);
 	});
 
+	it('goes on saying how far the read has got when it opened with only some of what there is', () => {
+		const opening = new Opening();
+		opening.begin(3);
+		opening.step();
+		opening.from(() => [ADA], true);
+		expect(opening.ready).toBe(true);
+		vi.advanceTimersByTime(60_000);
+		opening.step();
+		expect(opening.progress).toEqual({ done: 2, of: 3 });
+		opening.together();
+		expect(opening.progress).toBeNull();
+
+		const kept = new Opening();
+		kept.from(() => [ADA]);
+		kept.begin(3);
+		expect(kept.progress).toBeNull();
+		kept.close();
+	});
+
+	it('shows what is still to come every so often until there is no more, when it opened with some of it', () => {
+		const opening = new Opening();
+		opening.from(() => [ADA], true);
+		let before = opening.watch();
+		for (let i = 0; i < 3; i++) {
+			opening.changed();
+			opening.changed();
+			vi.advanceTimersByTime(1_499);
+			expect(opening.watch()).toBe(before);
+			vi.advanceTimersByTime(1);
+			expect(opening.watch()).toBe(++before);
+		}
+		opening.together();
+		// From then on each shows as it comes.
+		opening.changed();
+		expect(opening.watch()).toBe(before + 1);
+		vi.advanceTimersByTime(60_000);
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
 	it('holds what has changed back for a moment at most, and says nothing if nothing has', () => {
 		const slow = new Opening();
 		slow.from(() => [ADA]);

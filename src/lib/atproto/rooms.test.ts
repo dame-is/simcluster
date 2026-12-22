@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { clock } from '#lib/data/clock.svelte.ts';
 import { COLLECTIONS } from './config.ts';
+import { Opening } from './opening.svelte.ts';
 import { make, type Write } from './records.ts';
 
 /**
@@ -151,11 +152,23 @@ vi.mock('./saved.ts', async (real) => ({
 }));
 
 /** What the group's host has of the whole space (./whole.ts): nothing, unless a test says. */
-const whole = vi.hoisted(() => ({ list: null as import('./copy.ts').Copied[] | null, asked: 0 }));
-vi.mock('./whole.ts', () => ({
-	readWhole: async () => {
+const whole = vi.hoisted(() => ({
+	list: null as import('./copy.ts').Copied[] | null,
+	/** The older records, handed over once `more` is called, and what kind they are. */
+	older: [] as import('./copy.ts').Copied[],
+	short: [] as string[],
+	more: () => {},
+	asked: 0
+}));
+vi.mock('./whole.ts', async (real) => ({
+	...(await real<typeof import('./whole.ts')>()),
+	readWhole: async (...[, , , , got]: Parameters<typeof import('./whole.ts').readWhole>) => {
 		whole.asked++;
-		return whole.list;
+		if (!whole.list) return;
+		got(whole.list, new Set(whole.short));
+		if (!whole.short.length) return;
+		await new Promise<void>((done) => (whole.more = done));
+		got(whole.older, new Set());
 	}
 }));
 
@@ -218,6 +231,8 @@ beforeEach(() => {
 	kept.repos = [];
 	kept.dropped = 0;
 	whole.list = null;
+	whole.older = [];
+	whole.short = [];
 	whole.asked = 0;
 });
 
@@ -718,6 +733,42 @@ describe('opening the rooms', () => {
 		await vi.advanceTimersByTimeAsync(0);
 		expect(rooms.status).toBe('live');
 		expect(texts(rooms)).toEqual(['from ada', 'from bo']);
+		rooms.close();
+	});
+
+	it('opens the chat on its newest lines, and a room that counts once it has all of its own', async () => {
+		seed(ADA, make.message('old line', Date.now() - 9000));
+		seed(ADA, make.score('circle', 90));
+		whole.older = listed(ADA);
+		seed(BO, make.message('new line', Date.now() - 1000));
+		whole.list = listed(BO);
+		whole.short = [COLLECTIONS.message, COLLECTIONS.score];
+		for (const repo of [ADA, BO]) fake.state.holdPull.set(repo, new Promise(() => {}));
+		const rooms = await open();
+		expect(texts(rooms)).toEqual(['new line']);
+		expect(rooms.readyFor('chat')).toBe(true);
+		expect(rooms.readyFor('polls')).toBe(true);
+		expect(rooms.readyFor('arcade')).toBe(false);
+		// How far it has got goes on being said, for whoever is waiting at the Arcade.
+		expect(rooms.progress).toEqual({ done: 0, of: 2 });
+		// The Arcade opens with the end of its list in it, and not a moment before that shows.
+		const show = vi.spyOn(Opening.prototype, 'show');
+		whole.more();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(rooms.readyFor('arcade')).toBe(true);
+		expect(show).toHaveBeenCalledOnce();
+		expect(rooms.db.scores).toHaveLength(1);
+		expect(texts(rooms)).toEqual(['old line', 'new line']);
+		rooms.close();
+	});
+
+	it('opens every room once each server has been read or tried, whatever the host still has to say', async () => {
+		seed(ADA, make.score('circle', 90));
+		whole.list = listed(ADA);
+		whole.short = [COLLECTIONS.score];
+		const rooms = await open();
+		expect(rooms.status).toBe('live');
+		expect(rooms.readyFor('arcade')).toBe(true);
 		rooms.close();
 	});
 

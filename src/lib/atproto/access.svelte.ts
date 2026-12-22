@@ -95,8 +95,9 @@ export function gate(room: Room): Gate {
 		case 'opening':
 		case 'live':
 		case 'error':
-			// From what this browser kept of the last visit, they can open before they have been read again.
-			return { kind: shared.ready ? 'open' : 'opening' };
+			// From what this browser kept of the last visit, they can open before they have been read again,
+			// and on a first visit the chat can open before a room that needs all of a long list.
+			return { kind: shared.readyFor(room.id) ? 'open' : 'opening' };
 		case 'missing':
 			return { kind: 'closed' };
 		case 'denied':

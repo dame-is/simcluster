@@ -9,7 +9,7 @@ const fake = vi.hoisted(() => ({
 		standing: null as { member: boolean; roles?: string[] } | null,
 		error: null as string | null
 	},
-	store: { shared: null as { status: string; error: string | null; ready?: boolean } | null }
+	store: { shared: null as object | null }
 }));
 
 vi.mock('./account.svelte.ts', () => ({ account: fake.account }));
@@ -24,6 +24,12 @@ vi.mock('#lib/data/store.svelte.ts', () => ({ store: fake.store }));
 const { access, building, gate, isAdmin, locked } = await import('./access.svelte.ts');
 
 const room = (id: string) => roomById(id) as Room;
+/** The rooms, ready or not, with any that still wait for more of their own lists. */
+const rooms = (status: string, ready: boolean, error: string | null = null, waiting = ['']) => ({
+	status,
+	error,
+	readyFor: (id: string) => ready && !waiting.includes(id)
+});
 const ME = 'did:plc:me';
 
 function signedIn(member: boolean | null, roles: string[] = []) {
@@ -99,24 +105,31 @@ describe('gate', () => {
 	it('lets a member into the kept rooms once the rooms space is open to them', () => {
 		signedIn(true);
 		expect(gate(room('chat')).kind).toBe('opening');
-		fake.store.shared = { status: 'opening', error: null, ready: false };
+		fake.store.shared = rooms('opening', false);
 		expect(gate(room('chat')).kind).toBe('opening');
 		// Read, but not known yet of everyone in them whether they are hidden from this member.
-		fake.store.shared = { status: 'live', error: null, ready: false };
+		fake.store.shared = rooms('live', false);
 		expect(gate(room('chat')).kind).toBe('opening');
-		fake.store.shared = { status: 'live', error: null, ready: true };
+		fake.store.shared = rooms('live', true);
 		expect(gate(room('polls')).kind).toBe('open');
 		// A room that has closed is for whoever it was for.
 		expect(gate(room('forum')).kind).toBe('open');
 		// A failed read after the first still shows the room, with the error above it.
-		fake.store.shared = { status: 'error', error: 'Trying again.', ready: true };
+		fake.store.shared = rooms('error', true, 'Trying again.');
 		expect(gate(room('polls')).kind).toBe('open');
 	});
 
 	it('opens a room as it was on the last visit, before it has been read again', () => {
 		signedIn(true);
-		fake.store.shared = { status: 'opening', error: null, ready: true };
+		fake.store.shared = rooms('opening', true);
 		expect(gate(room('chat')).kind).toBe('open');
+	});
+
+	it('opens the chat before a room that still waits for all of a long list', () => {
+		signedIn(true);
+		fake.store.shared = rooms('opening', true, null, ['arcade']);
+		expect(gate(room('chat')).kind).toBe('open');
+		expect(gate(room('arcade')).kind).toBe('opening');
 	});
 
 	it('says when the group has no rooms space, or the sign-in may not use it', () => {

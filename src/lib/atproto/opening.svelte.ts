@@ -12,6 +12,9 @@
  *
  * What has changed since the last visit comes in member by member. It is
  * held back until all of it has, or for a moment at most, and shows at once.
+ * On a first visit that opened on the newest, the rest comes in a page and a
+ * member at a time as well, and shows every so often: drawing hundreds of
+ * lines again for each would have the page too busy to read them.
  */
 
 import type { Sight } from '#lib/blocks/hidden.ts';
@@ -23,7 +26,7 @@ import type { Sight } from '#lib/blocks/hidden.ts';
  */
 const KNOW_MS = 5_000;
 const LEAST_MS = 1_000;
-/** The longest what has changed since the last visit is held back, to show together. */
+/** The longest what has changed since the last visit, or what is still to come on a first, is held back, to show together. */
 const GATHER_MS = 1_500;
 
 export type OpeningOptions = {
@@ -47,10 +50,13 @@ export class Opening {
 	#begunAt: number | undefined;
 	/**
 	 * How far the first read of all has got: how many members' records have
-	 * been read, and of how many. Null with a copy from the last visit to
-	 * show, and once it is over.
+	 * been read, and of how many. It goes on after there is something to
+	 * show, for a room that waits for more (`readyFor` in ./rooms.svelte.ts).
+	 * Null with a copy from the last visit to show, and once it is over.
 	 */
 	progress = $state.raw<{ done: number; of: number } | null>(null);
+	/** Whether it opened with only some of what there is. */
+	#more = false;
 	/** Set while what has changed since the last visit is held back. */
 	#gathering: ReturnType<typeof setTimeout> | undefined;
 	/** Whether anything has been. */
@@ -99,18 +105,28 @@ export class Opening {
 	 * the copy from the last visit or what the group's host has: show that,
 	 * and gather what turns out to differ from it. `cast` is asked for only
 	 * once it shows, since whatever works it out may still have the answer
-	 * from before.
+	 * from before. With `more`, some of it is still to come and there is a
+	 * room that waits for that, so how far the read has got goes on being said.
 	 */
-	from(cast: () => readonly string[]) {
-		this.progress = null;
+	from(cast: () => readonly string[], more = false) {
+		this.#more = more;
+		if (!more) this.progress = null;
 		this.show();
 		this.deal(cast());
-		this.#gathering = setTimeout(() => this.together(), GATHER_MS);
+		this.#gather();
+	}
+
+	/** Hold back what changes for a moment, and with more still to come, for another after that. */
+	#gather() {
+		this.#gathering = setTimeout(() => {
+			this.#release();
+			if (this.#more) this.#gather();
+		}, GATHER_MS);
 	}
 
 	/** The first read is about to go through this many members' records, and what else is to be known of them is being read as well. */
 	begin(of: number) {
-		if (this.#cast) return;
+		if (this.#cast && !this.#more) return;
 		this.progress = { done: 0, of };
 		this.#begunAt ??= Date.now();
 	}
@@ -120,11 +136,17 @@ export class Opening {
 		if (this.progress) this.progress = { ...this.progress, done: this.progress.done + 1 };
 	}
 
-	/** Everything has been read, or a moment has gone by: hold nothing back any more, and show it all. */
+	/** Everything has been read: hold nothing back any more, and show it all. */
 	together() {
+		this.#more = false;
+		this.progress = null;
+		this.#release();
+	}
+
+	/** That, or a moment has gone by. */
+	#release() {
 		clearTimeout(this.#gathering);
 		this.#gathering = undefined;
-		this.progress = null;
 		this.showHeld();
 	}
 

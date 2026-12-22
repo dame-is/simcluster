@@ -13,9 +13,10 @@
  * The browser keeps a copy of what was read, for as long as its member is
  * signed in, so a visit after the first opens on the rooms as they were
  * left and catches up from there. A first visit asks the host for all it
- * has of the rooms as well (./whole.ts), which can come sooner than every
- * member's own server does. They open when there is something whole to show,
- * and not member by member (./opening.svelte.ts).
+ * has of the rooms as well (./whole.ts), newest first, which can come sooner
+ * than every member's own server does. They open when there is something
+ * whole to show, and not member by member (./opening.svelte.ts): the chat on
+ * its newest lines, and each other room once it has all of its own lists.
  *
  * Who is around comes first. Pulling a repo whole, the first time, can take
  * a while, so on opening the rooms first read just the record that says
@@ -49,6 +50,7 @@ import type {
 } from '#lib/data/types.ts';
 import * as net from '#lib/lexicons/net.ts';
 import type { Written } from '#lib/push/relay.ts';
+import type { RoomId } from '#lib/rooms.ts';
 import { channelOf, MAIN, type ChannelId } from '#lib/talk/channels.ts';
 import { pinsOf } from '#lib/talk/pins.ts';
 import { COLLECTIONS, GROUP, LABEL, ROOMS_SPACE } from './config.ts';
@@ -57,7 +59,7 @@ import { LANES, lanes } from './lanes.ts';
 import { nameOf } from './names.svelte.ts';
 import { Opening, type OpeningOptions } from './opening.svelte.ts';
 import { didResolver } from './resolver.ts';
-import { readWhole } from './whole.ts';
+import { NEEDS, readWhole } from './whole.ts';
 import { missingScope, notAllowed, refusalOf as codeOf } from './xrpc.ts';
 import {
 	ballotKeys,
@@ -234,16 +236,33 @@ export class SharedRooms {
 		await this.#sync();
 	}
 
-	/** Open on what the group's host has of the rooms (./whole.ts), which says who is around as well. */
+	/**
+	 * Open on what the group's host has of the rooms (./whole.ts), which says
+	 * who is around as well. Its older pages show as they come, and so does
+	 * what it has of someone whose own server did not answer in time.
+	 */
 	async #fromHost(session: OAuthSession) {
 		const kinds = Object.values(COLLECTIONS);
-		const laid = await this.#copy.lay((signal) => readWhole(session, ROOMS_SPACE, kinds, signal));
-		if (!laid || this.#closed) return;
-		this.#reapply();
-		this.#opening.from(() => this.writers);
-		clearTimeout(this.#glanceTimer);
-		this.#around.clear();
-		this.#glanced = true;
+		let opened = false;
+		await this.#copy.lay(
+			(signal, got) => readWhole(session, ROOMS_SPACE, kinds, signal, got),
+			(short) => {
+				const done = short.size < this.#short.size;
+				this.#short = short;
+				this.#reapply();
+				if (opened || this.status !== 'opening') {
+					// A room that waited for all of a list opens now, so the end of it has to show now too.
+					if (done) this.#opening.show();
+					else this.#opening.changed();
+					return;
+				}
+				opened = true;
+				this.#opening.from(() => this.writers, short.size > 0);
+				clearTimeout(this.#glanceTimer);
+				this.#around.clear();
+				this.#glanced = true;
+			}
+		);
 	}
 
 	/**
@@ -255,7 +274,20 @@ export class SharedRooms {
 		return this.#opening.ready;
 	}
 
-	/** How far the first read of all has got, while there is nothing to show yet (./opening.svelte.ts). */
+	/** The kinds of record the group's host has older ones of still to come, on a first visit that opened on the newest. */
+	#short = $state.raw<ReadonlySet<string>>(new Set());
+
+	/**
+	 * Whether one room can be shown: the rooms are ready, and there is
+	 * nothing missing from the lists it has to have all of (NEEDS in
+	 * ./whole.ts), or everyone's own server has been read, or tried.
+	 */
+	readyFor(room: RoomId): boolean {
+		if (!this.ready) return false;
+		return this.status !== 'opening' || !NEEDS[room]?.some((kind) => this.#short.has(kind));
+	}
+
+	/** How far the first read of all has got, until it is done (./opening.svelte.ts). */
 	get progress() {
 		return this.#opening.progress;
 	}
@@ -308,7 +340,8 @@ export class SharedRooms {
 	/**
 	 * Whoever the host says has written in the rooms, before what they wrote
 	 * has been read: their blocks are read meanwhile (src/lib/blocks), since
-	 * the rooms open only once those are known.
+	 * the rooms open only once those are known. Whoever wrote last comes
+	 * first, since the chat opens on the newest lines.
 	 */
 	expected = $state.raw<string[]>([]);
 
@@ -426,7 +459,9 @@ export class SharedRooms {
 			await this.#copy.round({
 				listed: (repos) => {
 					if (this.status === 'opening')
-						this.expected = this.#others(repos.map(({ repo }) => repo));
+						this.expected = repos
+							.map(({ repo }) => repo)
+							.filter((repo) => repo !== this.did && repo !== GROUP.did);
 					this.#glance(repos);
 					this.#opening.begin(repos.length);
 				},

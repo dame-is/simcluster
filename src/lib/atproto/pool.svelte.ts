@@ -129,16 +129,27 @@ export abstract class Pool {
 		await this.#sync();
 	}
 
-	/** Open on what the group's host has of the space, if it says before every member's own server has (./whole.ts). */
+	/**
+	 * Open on what the group's host has of the space, if it says all of it
+	 * before every member's own server has (./whole.ts): the page counts and
+	 * orders what is in it, so the newest alone won't do. After that it is
+	 * for whoever's own server did not answer in time.
+	 */
 	async #fromHost() {
 		const { uri, collections } = this.#options;
-		const laid = await this.#copy.lay((signal) =>
-			readWhole(this.session, uri, collections, signal)
+		await this.#copy.lay(
+			(signal, got) => readWhole(this.session, uri, collections, signal, got),
+			(short) => {
+				const first = this.status === 'opening';
+				if (first && short.size) return;
+				for (const repo of new Set([...this.recs.values()].map((rec) => rec.repo))) {
+					this.pulled(repo);
+				}
+				this.noteWriters();
+				if (first) this.opening.from(() => this.writers);
+				else this.opening.changed();
+			}
 		);
-		if (!laid || this.closed) return;
-		for (const repo of new Set([...this.recs.values()].map((rec) => rec.repo))) this.pulled(repo);
-		this.noteWriters();
-		this.opening.from(() => this.writers);
 	}
 
 	/** A repo's records have just been read: for a space that keeps something of its own over them. */

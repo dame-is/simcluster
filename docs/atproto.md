@@ -278,16 +278,25 @@ On the next visit the rooms open from that copy as soon as the group's host has 
 
 Whose copy it is, is written in `localStorage` (`simcluster:saved`), and it is used for nobody else. It is deleted when they sign out, when their sign-in runs out, and when the group's host says they are no longer a member. If the tab closes before that is finished, the next visit finishes it. A copy not used for 30 days is thrown away and read again. The credential a space is read with is never kept. Records from the copy go through the same checks in `records.ts` as records from a server. Where IndexedDB or `localStorage` can't be used, nothing is kept and every visit is a first one. The Settings page tells members that the copy is there, under "Only in this browser".
 
-**A first visit asks the group's host for all of it.** With no copy to open from, `src/lib/atproto/whole.ts` asks the host for what it has of the space while the members' own servers are being read. The host keeps an index of each of its spaces for its own pages, and `org.atgrp.internal.listSpaceRecords` lists it, 100 records at a time. The rooms take 14 requests at once, one for each kind of record and one for the group's labels, and more where a kind has over 100. If all of it comes before the members' servers have been read, the space opens on it. If not, or if any of it fails, it opens as it would have without.
+**A first visit asks the group's host for all of it.** With no copy to open from, `src/lib/atproto/whole.ts` asks the host for what it has of the space while the members' own servers are being read. The host keeps an index of each of its spaces for its own pages, and `org.atgrp.internal.listSpaceRecords` lists it, 100 records at a time. The rooms take 14 requests at once, one for each kind of record and one for the group's labels, and more where a kind has over 100.
+
+**The newest comes first.** Before each page the host looks for anything new on the writers' servers, one after another, for up to 5 seconds, and a page can be asked for only once the one before it has come. So with a member's server that never answers, a list costs up to 5 seconds for every hundred records, and a thousand lines of chat could take most of a minute. Until this changed, the rooms waited for the end of every list, and often opened the old way instead. Now the newest page of every kind is asked for at once, which is one wait for all of them, and each older page is put in as it comes:
+
+- The Chat room opens on the newest lines. Older ones go in above without moving what is being read, and don't count as new.
+- A room that ranks, counts or lists things stays shut until the lists it needs are complete (`NEEDS` in `whole.ts`), or every member's own server has been read or tried: the Arcade for scores, Polls for polls, votes and replies, the whiteboard for drawings and notes, and so on.
+- The group's labels are read to the end before anything shows, so nothing the group has hidden turns up for a moment.
+- Reactions are waited for by no room, so an older line can show fewer than it has until the rest come.
+- What comes after the rooms have opened is gathered and shown every second and a half, and a room that was waiting opens with the end of its list in it.
+- If a member's own server hasn't answered by the time the others have, the host is still listened to, so what they wrote shows. If the host fails part of the way, what it had sent stays, and the members' servers give the rest.
 
 - The members' own servers are read all the same. What each one sends takes the place of what the host said, and only that is kept in the browser. The host's word can't be checked against a member's own signature, and doesn't say how far into a repo it goes, so the next visit couldn't start from it.
 - The host checks on every call that the person may read the space. It learns that they opened it, which it already did from being asked who has written. Records it lists go through the same checks as any others.
 - It leaves out what the group has taken down, and a member whose server is down is still in it, as the host last read them.
-- Before each page the host looks for anything new on the writers' servers, for up to 5 seconds. So one server that never answers can make every page take that long.
+- The host's wait is not something the site can shorten. With one server that never answers, a first visit still takes about 5 seconds for the first page. That could be mended only in the host's software, by not looking again before the second page and those after it, and by reading the writers' servers side by side.
 - The method belongs to the group host's software ([group-host](https://github.com/bluesky-social/group-host), read at version 0.15.0) and not to the Atmosphere Groups spec, so it could change or go, and a group hosted elsewhere may not have it.
-- The browser's console says how long each way took: "Rooms: 58 records from the group's host, after 740 ms", and then "Rooms: read from every member's own server", with its own time.
+- The browser's console says how long each part took: "Rooms: newest 306 records from the group's host, after 550 ms", "Rooms: all 1556 records from the group's host", and "Rooms: read from 46 of 47 members' own servers", each with its own time.
 
-The redth.at, Photos and Rainshare spaces open the same way.
+The redth.at, Photos and Rainshare spaces ask the host in the same way, but open only once all of it has come, since each is one page that shows the whole of its space.
 
 What the copy means for a member:
 
@@ -348,7 +357,7 @@ The mention suggestions, in the chat and the forum, leave hidden people out too.
 
 A block made here, from an account's page in the Directory, holds at once (`relations.blockedHere`). For the rest:
 
-- **First load.** Until both sides' blocks have been read, a member's writing and disc are held back, with no stub, so a stub doesn't appear and then go when the read finds no block. The rooms stay shut meanwhile, for 5 seconds at most ([Opening](#opening-and-what-the-browser-keeps)), so people don't turn up in them one by one. Eight servers are read at once, and one account's blocks and list blocks are read side by side. Whom the member follows is waited for only if they block with a list, since a list doesn't count against someone they follow. If a member's server doesn't answer, they are shown, and asked again at the next round: a server that is down shouldn't hide someone for good. A mute not read yet hides nobody.
+- **First load.** Until both sides' blocks have been read, a member's writing and disc are held back, with no stub, so a stub doesn't appear and then go when the read finds no block. The rooms stay shut meanwhile, for 5 seconds at most ([Opening](#opening-and-what-the-browser-keeps)), so people don't turn up in them one by one. On a first visit 24 servers are read at once, since the rooms wait for them all, and eight at the rounds after that. One account's blocks and list blocks are read side by side. Whoever wrote last is read first. Whom the member follows is waited for only if they block with a list, since a list doesn't count against someone they follow. If a member's server doesn't answer, they are shown, and asked again at the next round: a server that is down shouldn't hide someone for good. A mute not read yet hides nobody.
 - **On later visits** what was read last time is kept in the browser and holds from the start. The member's own blocks are read again as the page opens, and everyone else's when the next read below is due, counted from the last visit.
 - **Afterwards**, while the page is visible: every three minutes the first page of each account's blocks is read again, and their list blocks, and the member's mutes. Bluesky's servers list the newest records first (checked against `bsky.social` in December 2026), so a new block shows up there. Every twenty minutes every page is read again, and every list, which is how an unblock is heard of: the first page alone can't tell an unblock from a block further on.
 - **Limits.** Up to 100 pages of 100 are read for each account's blocks and for each list, so a block beyond the ten-thousandth record, or a list member beyond the ten-thousandth, is missed. A server that lists records oldest first gets new blocks noticed at the twenty-minute read.
@@ -1198,6 +1207,20 @@ Video, GIFs, the newer `app.bsky.embed.gallery` (up to 20 pictures; it is new, a
 
 - The first load on a device reads every record in the space, from every member's server, though it can open before that is done, on what the group's host has. That is fine for a group of tens or a few hundred people with a modest history; a big, busy group would want a sync service in front, which needs a server ([below](#a-sync-service)).
 - Opening on what the group's host has was tried on 22 December 2026 in Chromium, with the host and 47 members' servers stood in for, and it has unit tests (`whole.test.ts`, `copy.test.ts`, `rooms.test.ts`). Servers that took about 0.7 seconds each had the Chat room open 7.4 seconds after the page was asked for, against 10.9 without this; servers that took about 4 seconds, 7.1 seconds against more than 22; and one server that never answered, 11.4 against 14.1. About 3.5 seconds of each is the development build starting and finding out that the person is a member. Most of the rest is reading everyone's blocks, which the rooms wait for either way. The redth.at, Photos and Rainshare rooms opened from it as well. Not yet tried with a real account, so not known: whether a member's server grants the permission as it is written, how quickly canopy.site answers, and whether it answers a browser as it answers other programs. canopy.site did answer the method on 21 December 2026, to a program signed in for one of the group's admins.
+- Opening on the newest of it was timed on 22 December 2026 in Chromium against the built site, the version before beside this one, with canopy.site and 47 members' servers stood in for and 1,000 lines of chat, 250 scores and 300 reactions. Times are from asking for the page, each measured between one and four times and averaged, so they are a guide and not a promise:
+
+  | Members' servers             | The host's wait before a page | Page   | Before | After  |
+  | ---------------------------- | ----------------------------- | ------ | ------ | ------ |
+  | 0.7 seconds each             | none                          | Chat   | 7.8 s  | 4.0 s  |
+  | 0.7 seconds each             | 1 second                      | Arcade | 7.5 s  | 5.3 s  |
+  | 3 seconds each               | 1 second                      | Chat   | 15.5 s | 7.5 s  |
+  | 3 seconds each               | none                          | Chat   | 7.1 s  | 7.5 s  |
+  | 0.7 seconds each, one silent | 5 seconds                     | Chat   | 8.0 s  | 7.7 s  |
+  | 4 seconds each, one silent   | 5 seconds                     | Chat   | 27.2 s | 7.9 s  |
+  | 4 seconds each, one silent   | 5 seconds                     | Arcade | 27.4 s | 17.5 s |
+
+  So it helps most where the host has to wait before its pages and the members' servers are slow. It hardly helps when one server is silent and the rest are quick, and not at all when only the members' servers are slow: reading everyone's blocks takes the 5 seconds the rooms wait for it either way. The Chat room was looked at in a wide window in light and at a phone's size in dark, the Arcade in a wide window in light, and its card on Home in both. Not tried with a real account, with canopy.site itself, on a real phone, or in Safari or Firefox. `whole.test.ts`, `copy.test.ts`, `rooms.test.ts`, `opening.test.ts` and `pool.test.ts` test it.
+
 - Opening the rooms whole, and the copy the browser keeps, were tried in Chromium with the member, the group's host and up to 47 members' servers stood in for, on 21 December 2026, in a wide window and at a phone's size, light, dark and with less motion: a first visit, a second one (3 repos read again, not 47), a server that never answers, someone who blocks the member, a line written between visits, and signing out, which emptied the copy. They have unit tests (`copy.test.ts`, `saved.test.ts`, `opening.test.ts`, `rooms.test.ts`, `hidden.store.test.ts`). Not yet tried with a real account or real servers, on a real phone, or in Safari or Firefox, so how long a real first visit takes is not known.
 - Scores are whatever members' browsers report. There is no cheating check.
 - Following, blocking and known followers were not tried with a real account either. The public reads were checked against Bluesky's AppView in December 2026, and the buttons were checked in a browser against a stand-in session that answered the writes and the known-followers read itself. A server other than Bluesky's own PDS has to support passing requests on (`atproto-proxy`) for known followers to show; where it doesn't, that line is left out and the rest works.
@@ -1258,9 +1281,9 @@ src/lib/atproto/
   moderation.svelte.ts           acting for the group (hiding, showing, putting out, the queue) and reporting as a member
   tid.ts                         record keys
   rooms.svelte.ts                the shared rooms: polling, pulling, writing, presence
-  pool.svelte.ts                 what the redth.at, Photos and Rainshare spaces have in common: opening, polling, pulling
+  pool.svelte.ts                 what the redth.at, Photos and Rainshare spaces have in common: opening, polling, pulling (tested)
   copy.ts                        a copy of one space: who has written, pulling what changed, slow servers (tested)
-  whole.ts                       all of a space as the group's host has it, for a first visit to open on (tested)
+  whole.ts                       all of a space as the group's host has it, the newest first, for a first visit to open on (tested)
   saved.ts                       what this browser keeps between visits, whose it is, and clearing it (tested)
   opening.svelte.ts              when a space can be shown, so that it opens whole (tested)
   known.svelte.ts                the members' handles, names and pictures as of the last visit
