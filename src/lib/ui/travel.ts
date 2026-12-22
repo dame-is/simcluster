@@ -2,28 +2,22 @@
  * Going from one page to another, as a move and not a cut.
  *
  * Each navigation is one of a few kinds of move, told apart by where the two
- * pages are (src/lib/place.ts): into a room from the floor, back out to it,
- * from one room to another, in and out of something a room holds. The kind
- * is written on <html> as `data-travel`, and the browser draws the page that
- * is left and the page that is reached as two pictures (a view transition),
- * which the rules in src/motion.css move according to the kind.
+ * pages are (src/lib/place.ts). The kind is written on <html> as `data-travel`,
+ * and the browser draws the page that is left and the page that is reached as
+ * two pictures (a view transition), which the rules in src/motion.css move.
+ * Into a room and back out, the page opens out of the room's tile on the floor
+ * and closes onto it, so the tile's place in the window is measured and handed
+ * to the stylesheet.
  *
- * Two kinds need to know where things are on the screen. Going into a room,
- * the page opens out of the room's tile on the floor, and going back it
- * closes onto it: the tile's place in the window is measured and handed to
- * the stylesheet as four lengths. Going from room to room, the pages move
- * the way the two rooms lie on the floor.
+ * A link in the chat or a reply to somewhere else on the site
+ * (src/lib/talk/spots.ts) goes with the move: it is drawn travelling to the
+ * line or the reply the address points at, or else to the page's heading. A
+ * page that lands on something waits for the move to be over (`moved`) before
+ * it lights it (src/lib/talk/landing.svelte.ts).
  *
- * A link in the chat or the forum to somewhere else on the site (a spot,
- * src/lib/talk/spots.ts) goes with the move: the link that was pressed is
- * drawn travelling to what it names, to the line or the reply the address
- * points at, or else to the page's heading, as a tile's name goes up to be
- * a room's. A page that lands on something waits for the move to be over
- * (`moved`) before it lights it (src/lib/talk/landing.svelte.ts).
- *
- * A browser that cannot draw a view transition, or a person who has asked
- * for less motion, gets the pages changing in one frame, as before. The
- * first half of this file is pure, so it can be tested without a browser.
+ * A browser that cannot draw a view transition, or a person who has asked for
+ * less motion, gets the pages changing in one frame. The first half of this
+ * file is pure, so it can be tested without a browser.
  */
 
 import { tick } from 'svelte';
@@ -47,9 +41,9 @@ export function depthOf(place: Place): number {
 }
 
 /**
- * What kind of move it is from one address to another, or null when it is
- * not a move at all: the same page with something about it changed (a
- * filter, the next piece along), which changes in place.
+ * What kind of move it is from one address to another, or null when it is the
+ * same page with something about it changed (a filter, the next piece along),
+ * which changes in place.
  */
 export function moveBetween(from: URL, to: URL, now = Date.now()): Move | null {
 	const a = placeFor(from.pathname, from.search, now);
@@ -76,7 +70,6 @@ export function heading(from: Room, to: Room): { x: number; y: number } {
 
 /* ── In the browser ── */
 
-/** A navigation, as the router describes one to `onNavigate`. */
 type Navigation = Parameters<Parameters<typeof onNavigate>[0]>[0];
 
 /** How far off its place a page starts when it comes in from one side, in pixels. */
@@ -98,18 +91,17 @@ let over: Promise<void> = Promise.resolve();
 /** Once the move under way, if there is one, is over: for whatever a page does once it is set down. */
 export const moved = (): Promise<void> => over;
 
-/** The link to a spot that was just pressed, and where it goes, until the move it starts takes it. */
+/** The link to a spot that was just pressed, until the move it starts takes it. */
 let carried: { link: HTMLElement; to: URL } | null = null;
 
 /**
- * The link to a spot that is being followed: it goes with the move it
- * starts. Called as it is pressed, before the navigation.
+ * Follow a link to a spot with the move it starts. Called as it is pressed,
+ * before the navigation.
  */
 export function carry(link: HTMLElement, to: string) {
 	carried = { link, to: new URL(to, location.href) };
 }
 
-/** A hash as an element's id: without its # and percent-decoded where it can be. */
 function idOfHash(hash: string): string {
 	try {
 		return decodeURIComponent(hash.slice(1));
@@ -120,10 +112,8 @@ function idOfHash(hash: string): string {
 
 /**
  * Where a page reached by a link to a spot sets it down: the element the
- * address's hash names (or the part of it marked `data-land`, where only
- * part of it is the thing itself, as a reply is its card and not the
- * replies under it), or else the page's heading. Returns it and whether it
- * was found by the hash, or null when there is nowhere.
+ * address's hash names (or the part of it marked `data-land`, as a reply is its
+ * card and not the replies under it), or else the page's heading.
  */
 function landingOf(url: URL): { node: HTMLElement; byHash: boolean } | null {
 	const at = url.hash.length > 1 ? document.getElementById(idOfHash(url.hash)) : null;
@@ -148,10 +138,9 @@ export const travels = (): boolean =>
 const tileOf = (room: Room) => document.querySelector<HTMLElement>(`.tile[data-room="${room.id}"]`);
 
 /**
- * Tell the stylesheet where a tile is in the window, as how far it is in
- * from each edge, and give its name the name the page's heading has, so the
- * browser carries the one to the other. Returns the tile's name, or null
- * when the tile is not in view: then nothing is said, and the page opens
+ * Tell the stylesheet where a tile is in the window, and give its name the name
+ * the page's heading has, so the browser carries the one to the other. Returns
+ * the tile's name, or null when the tile is not in view: then the page opens
  * from the middle of the window.
  */
 function aim(tile: HTMLElement | null): HTMLElement | null {
@@ -171,12 +160,11 @@ function aim(tile: HTMLElement | null): HTMLElement | null {
 }
 
 /**
- * Show a navigation as a move. Called for every navigation, from the
- * layout's `onNavigate`; what it returns holds the navigation back for the
- * moment the browser takes to draw the page being left.
+ * Show a navigation as a move, from the layout's `onNavigate`. What it returns
+ * holds the navigation back for the moment the browser takes to draw the page
+ * being left.
  */
 export function travel(navigation: Navigation): void | Promise<void> {
-	// The link to a spot that was pressed, if this is where it goes.
 	const pressed = carried;
 	carried = null;
 	if (!travels() || !navigation.from || !navigation.to || navigation.willUnload) return;
@@ -194,7 +182,7 @@ export function travel(navigation: Navigation): void | Promise<void> {
 	const root = document.documentElement;
 	const mine = ++trip;
 	let kind: Travel = move?.kind ?? 'step';
-	/** The tile's name while it carries the heading's name, to give it back its own. */
+	/** The tile's name while it carries the heading's, to give it back its own. */
 	let named: HTMLElement | null = null;
 	/** What the pressed link is drawn travelling to, once the page is there. */
 	let landed: HTMLElement | null = null;
@@ -210,8 +198,7 @@ export function travel(navigation: Navigation): void | Promise<void> {
 	} else if (move?.kind === 'deeper' || move?.kind === 'shallower') {
 		root.style.setProperty('--travel-x', `${move.kind === 'deeper' ? FAR : -FAR}px`);
 	}
-	// The pressed link is drawn as it is now, to go to where it lands. Back to the floor, the
-	// page closes onto its tile instead.
+	// Back to the floor, the page closes onto its tile instead.
 	const goes = !!link && move?.kind !== 'enter' && move?.kind !== 'leave';
 	if (link && goes) link.style.viewTransitionName = 'travel-spot';
 	under = kind;
@@ -235,13 +222,12 @@ export function travel(navigation: Navigation): void | Promise<void> {
 			await tick();
 			if (mine !== trip) return;
 			if (move?.kind === 'leave') {
-				// The floor is the page now: the old page closes onto the tile it was reached by.
 				named = aim(tileOf(move.room));
 				if (!named && !document.querySelector('.tile')) root.dataset.travel = under = 'step';
 			}
-			// Whatever the address points at is put in the middle of its window, where the page
-			// will light it, so the link goes to where it will stay. Without a link going there
-			// (Back, say), the page is left where it was put.
+			// Whatever the address points at is put in the middle of its window, so the
+			// link goes to where it will stay. Without a link going there (Back, say),
+			// the page is left where it was put.
 			const landing = goes ? landingOf(to) : null;
 			if (landing?.byHash) landing.node.scrollIntoView({ block: 'center', behavior: 'instant' });
 			if (landing && inView(landing.node)) {

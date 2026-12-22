@@ -3,13 +3,11 @@
  * the Map, and the About page's timeline.
  *
  * d3-zoom allows a mouse no movement at all between going down and coming
- * up. One pixel and the press is a drag, and d3 throws the click away, so
- * a tile pressed by a hand that shifted slightly did nothing and had to be
- * pressed again. Each canvas gives the mouse WANDER instead
- * (zoom.clickDistance) and keeps a press() through each gesture. Until the
- * mouse has gone further than that, what it is doing is a press. When it
- * comes up, the canvas puts back how things stood when it went down, so a
- * press never moves the canvas, however little.
+ * up: one pixel and the press is a drag, and its click is thrown away. Each
+ * canvas gives the mouse WANDER instead (zoom.clickDistance) and keeps a
+ * press() through each gesture. When the mouse comes up no further than that
+ * from where it went down, the canvas puts back how things stood, so a press
+ * never moves it, however little.
  *
  * A finger is left to d3, which allows it more already (tapDistance).
  * Pure, so it can be tested without a browser.

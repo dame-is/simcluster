@@ -19,8 +19,7 @@
 	/**
 	 * The room's inside: who is playing what right now, what the cluster has
 	 * listened to today or this week, and the music people here have put up
-	 * on plyr.fm, to play. Everything is read in the browser, from each
-	 * account's own records (src/lib/listening/listening.svelte.ts).
+	 * on plyr.fm, to play. Its state is in listening.svelte.ts.
 	 */
 
 	const WINDOWS: { id: Window; name: string }[] = [
@@ -40,6 +39,8 @@
 			room.reading !== 'failed' &&
 			(room.window === 'week' || !room.todayIn)
 	);
+	/** It couldn't start, so who plays what isn't known, and only the failure is shown. */
+	const lost = $derived(room.reading === 'failed');
 	const waiting = $derived(
 		(room.reading === 'idle' || room.reading === 'lists' || room.reading === 'plays') &&
 			!room.current.length
@@ -166,37 +167,37 @@
 
 <div class="room-listening">
 	<div class="main">
-		{#if room.reading === 'failed'}
+		{#if lost}
 			<section class="card failed" role="alert">
 				<p>{room.problem}</p>
 				<button class="btn" data-size="small" type="button" onclick={() => room.retry()}>
 					Try again
 				</button>
 			</section>
+		{:else}
+			<section class="block first" aria-labelledby="now-title">
+				<h3 id="now-title">Playing now</h3>
+				{#if room.reading === 'idle' || room.reading === 'lists'}
+					<div class="now-bones" aria-hidden="true">
+						{#each [0, 1] as i (i)}
+							<i class="bone" data-shape="block" style:--bone-h="96px"></i>
+						{/each}
+					</div>
+				{:else if room.now.length}
+					<NowPlaying now={room.now} members={room.members ?? undefined} />
+				{:else}
+					<p class="small muted quiet">
+						Nobody here is playing anything just now, as far as their scrobblers say. Not every
+						scrobbler says: some only write a listen once it is over, and those turn up below.
+					</p>
+				{/if}
+			</section>
+
+			<div class="head">
+				<h2 class="display window-title">{room.window === 'today' ? 'Today' : 'This week'}</h2>
+				{#if !display.phone}{@render windows()}{/if}
+			</div>
 		{/if}
-
-		<section class="block first" aria-labelledby="now-title">
-			<h3 id="now-title">Playing now</h3>
-			{#if room.reading === 'idle' || room.reading === 'lists'}
-				<div class="now-bones" aria-hidden="true">
-					{#each [0, 1] as i (i)}
-						<i class="bone" data-shape="block" style:--bone-h="96px"></i>
-					{/each}
-				</div>
-			{:else if room.now.length}
-				<NowPlaying now={room.now} members={room.members ?? undefined} />
-			{:else}
-				<p class="small muted quiet">
-					Nobody here is playing anything just now, as far as their scrobblers say. Not every
-					scrobbler says: some only write a listen once it is over, and those turn up below.
-				</p>
-			{/if}
-		</section>
-
-		<div class="head">
-			<h2 class="display window-title">{room.window === 'today' ? 'Today' : 'This week'}</h2>
-			{#if !display.phone}{@render windows()}{/if}
-		</div>
 
 		{#if waiting}
 			<div class="tiles" aria-hidden="true">
@@ -213,11 +214,13 @@
 					: '…'}
 			</p>
 		{:else if !room.current.length}
-			<p class="quiet">
-				{room.window === 'today'
-					? 'Nothing played yet today. The day’s listening shows up here as it happens.'
-					: 'Nothing played this week, as far as anyone’s records say.'}
-			</p>
+			{#if !lost}
+				<p class="quiet">
+					{room.window === 'today'
+						? 'Nothing played yet today. The day’s listening shows up here as it happens.'
+						: 'Nothing played this week, as far as anyone’s records say.'}
+				</p>
+			{/if}
 		{:else}
 			<dl class="tiles">
 				<div class="tile">
@@ -298,7 +301,7 @@
 			</div>
 		{/if}
 
-		{#if display.phone}{@render shelf()}{/if}
+		{#if display.phone && !lost}{@render shelf()}{/if}
 
 		{#if room.current.length}
 			<section class="block card panel" aria-labelledby="feed-title">
@@ -366,7 +369,7 @@
 			</section>
 		{/if}
 
-		{#if !display.phone}{@render shelf()}{/if}
+		{#if !display.phone && !lost}{@render shelf()}{/if}
 
 		<p class="small muted about">
 			Listens come from <a href="https://teal.fm" target="_blank" rel="noopener noreferrer">
@@ -389,7 +392,7 @@
 
 {#if display.phone}
 	<DockTools label="Listening room tools">
-		{@render windows()}
+		{#if !lost}{@render windows()}{/if}
 		{@render state()}
 	</DockTools>
 {/if}
@@ -564,6 +567,7 @@
 	}
 
 	.state i {
+		position: relative;
 		flex: none;
 		width: 9px;
 		height: 9px;
@@ -573,6 +577,15 @@
 
 	.state[data-state='live']:not([data-paused]) i {
 		background: var(--status-live);
+	}
+
+	.state[data-state='live']:not([data-paused]) i::after {
+		position: absolute;
+		inset: 0;
+		content: '';
+		background: inherit;
+		border-radius: 50%;
+		opacity: 0;
 		animation: pulse 2.4s var(--ease-soft) infinite;
 	}
 
@@ -580,19 +593,15 @@
 		background: var(--danger);
 	}
 
+	/* Moved and faded, not a shadow that grows, which would be painted again on every frame. */
 	@keyframes pulse {
 		0%,
 		100% {
-			box-shadow: 0 0 0 0 color-mix(in srgb, var(--status-live) 50%, transparent);
+			opacity: 0.5;
 		}
 		50% {
-			box-shadow: 0 0 0 5px transparent;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.state i {
-			animation: none !important;
+			opacity: 0;
+			transform: scale(2.2);
 		}
 	}
 

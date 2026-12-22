@@ -1,7 +1,7 @@
 /**
- * Every record the tracked accounts make, from Bluesky's public Jetstream:
- * one WebSocket per lane of accounts, all collections, with account and
- * identity events too.
+ * Every record the tracked accounts make in the collections asked for, from
+ * Bluesky's public Jetstream: one WebSocket per lane of accounts, with
+ * account and identity events too.
  *
  * Lanes for the same reason as the Feed's (src/lib/feed/jetstream.ts):
  * Jetstream takes the accounts it is asked about in the address, and an
@@ -218,7 +218,6 @@ export class Stream {
 			lane.live = false;
 			if (this.#stopped || generation !== this.#generation) return;
 			lane.fails += 1;
-			// Every second failure in a row, try the other host.
 			const switching = lane.fails % 2 === 0;
 			if (switching) lane.host += 1;
 			const wait = Math.min(30_000, 1000 * 2 ** Math.min(lane.fails, 5)) + Math.random() * 500;

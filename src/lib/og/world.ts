@@ -1,8 +1,7 @@
 /**
  * The saved graph, read once for the cards: the Directory's list of
  * accounts, and the map's ground (each account's place and each
- * community's outline). Both are worked out by the rooms' own code, so the
- * map on a card is the Map room's map.
+ * community's outline), both worked out by the rooms' own code.
  *
  * Read from the project's root, where the site is built and the tests run.
  */

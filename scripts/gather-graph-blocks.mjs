@@ -15,13 +15,10 @@
  * subscribes to:
  *
  *  1. Each account's own app.bsky.graph.block records, from its PDS
- *     (com.atproto.repo.listRecords). The record is the block, and says
- *     when it was made. Most of what comes back names accounts outside the
- *     graph (half a million records for the sample) and is dropped.
+ *     (com.atproto.repo.listRecords), which say when each was made.
  *  2. The AppView's app.bsky.graph.getRelationships for every pair, 30
- *     accounts a request and each pair asked once: about N²/60 requests
- *     (5,058 for the sample's 537). It is the only place a block through a
- *     list shows, and it stands in for an account whose PDS does not answer.
+ *     accounts a request. It is the only place a block through a list shows,
+ *     and it stands in for an account whose PDS does not answer.
  *
  * A direct block is one either read found. The whole run is about ten
  * minutes for the sample, paced under Bluesky's documented 3,000 requests
@@ -29,25 +26,27 @@
  *
  * What is read, account by account, goes into the cache folder
  * (.graph-cache/<id>/blocks.json, ignored by git) and stays there. The
- * graph file gets only a summary of it (`BlockSummary` in
- * src/lib/map/networkBlocks.ts): for each view, and for each level of its
- * communities whose every group has at least ten accounts, how many blocks
- * each group's accounts made on each group's, and how many of the accounts
- * on each side they involve. Its "Blocks" note is written too, and the rest
- * of the file is left as it was. Which list a list block came through is
- * not kept anywhere: a list's name is its author's word for the people on it.
+ * graph file gets only its "Blocks" note and a summary by community
+ * (`BlockSummary` in src/lib/map/networkBlocks.ts). Which list a list block
+ * came through is not kept anywhere: a list's name is its author's word for
+ * the people on it.
  *
  * With --cached nothing is read from the network: the summary is made again
  * from the cache, as when the communities have changed.
- *
- * The finer communities are the ones the map finds in the browser, so this
- * runs the map's own code to find them, and that code is TypeScript: it
- * needs a Node that runs .ts files (22.18 or later).
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { args, cacheDir, readJson, writeJson } from './graph-analysis/lib.mjs';
+import {
+	APPVIEW,
+	args,
+	cacheDir,
+	getJson,
+	pdsOf,
+	pool,
+	readJson,
+	writeJson
+} from './graph-analysis/lib.mjs';
 import { communityLevels, MAX_SPLIT } from '../src/lib/map/networkCommunities.ts';
 import { buildView, parseGraph } from '../src/lib/map/networkGraph.ts';
 import { summarizeBlocks } from '../src/lib/map/networkBlocks.ts';
@@ -64,63 +63,15 @@ const sample = JSON.parse(readFileSync(path, 'utf8'));
 const dids = sample.nodes.map((n) => n.did);
 const at = new Map(dids.map((did, i) => [did, i]));
 const CACHE = join(cacheDir(opts, sample.id ?? 'sample'), 'blocks.json');
-const APPVIEW = 'https://public.api.bsky.app';
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const fmt = (n) => n.toLocaleString('en-US');
-
-/** A JSON GET that waits out a 429 and retries a dropped connection. */
-async function getJson(url, tries = 5) {
-	for (let t = 0; t < tries; t++) {
-		try {
-			const res = await fetch(url, {
-				signal: AbortSignal.timeout(25_000),
-				headers: { accept: 'application/json' }
-			});
-			if (res.status === 429) {
-				const reset = Number(res.headers.get('ratelimit-reset')) * 1000;
-				await sleep(
-					reset > Date.now() ? Math.min(reset - Date.now() + 500, 300_000) : 5000 * (t + 1)
-				);
-				continue;
-			}
-			if (!res.ok) return { error: `HTTP ${res.status}` };
-			return { body: await res.json() };
-		} catch (e) {
-			if (t === tries - 1) return { error: String(e?.cause?.code ?? e?.message ?? e) };
-			await sleep(1500 * (t + 1));
-		}
-	}
-	return { error: 'rate limited' };
-}
-
-async function pool(items, n, fn) {
-	let next = 0;
-	await Promise.all(
-		Array.from({ length: n }, async () => {
-			while (next < items.length) await fn(items[next++]);
-		})
-	);
-}
-
-async function pdsOf(did) {
-	const url = did.startsWith('did:web:')
-		? `https://${decodeURIComponent(did.slice(8))}/.well-known/did.json`
-		: `https://plc.directory/${did}`;
-	const { body } = await getJson(url);
-	return (
-		body?.service
-			?.find((s) => String(s.id).endsWith('#atproto_pds'))
-			?.serviceEndpoint?.replace(/\/$/, '') ?? null
-	);
-}
 
 if (!opts.cached) await gather();
 summarize();
 
 /**
- * Reads every block between the file's accounts from the network and keeps
- * it in the cache folder, account by account, with the accounts named by
- * DID so it still lines up with a file rebuilt in another order.
+ * Reads every block between the file's accounts from the network into the
+ * cache folder, account by account, with the accounts named by DID so it
+ * still lines up with a file rebuilt in another order.
  */
 async function gather() {
 	/* ── 1. Each account's own block records ── */
@@ -142,8 +93,8 @@ async function gather() {
 				limit: '100'
 			});
 			if (cursor) q.set('cursor', cursor);
-			const { body, error } = await getJson(`${pds}/xrpc/com.atproto.repo.listRecords?${q}`);
-			if (error) {
+			const { status, body } = await getJson(`${pds}/xrpc/com.atproto.repo.listRecords?${q}`);
+			if (status !== 200) {
 				failed = true;
 				break;
 			}
@@ -179,8 +130,8 @@ async function gather() {
 	await pool(jobs, 6, async ([i, others]) => {
 		const q = new URLSearchParams({ actor: dids[i] });
 		for (const other of others) q.append('others', other);
-		const { body, error } = await getJson(`${APPVIEW}/xrpc/app.bsky.graph.getRelationships?${q}`);
-		if (error) unanswered += 1;
+		const { status, body } = await getJson(`${APPVIEW}app.bsky.graph.getRelationships?${q}`);
+		if (status !== 200) unanswered += 1;
 		for (const r of body?.relationships ?? []) {
 			const j = at.get(r.did);
 			if (j === undefined) continue;
@@ -196,7 +147,6 @@ async function gather() {
 			}
 		}
 		if (++asked % 500 === 0) console.log(`pairs: ${asked} of ${jobs.length} requests`);
-		await sleep(450);
 	});
 	if (unanswered) {
 		console.error(
@@ -223,7 +173,7 @@ async function gather() {
 /**
  * The graph file's summary of the cached blocks: each view's communities,
  * split as finely as the map splits them, and the blocks from each group on
- * each. The blocks themselves stay in the cache.
+ * each.
  */
 function summarize() {
 	const cache = readJson(CACHE, null);

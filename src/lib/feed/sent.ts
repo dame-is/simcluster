@@ -37,7 +37,7 @@ export type Into = {
 };
 
 /** A post just made, as a view: its record, no embed until the AppView's view of it arrives. */
-export function freshView(post: Posted, author: Author): PostView {
+function freshView(post: Posted, author: Author): PostView {
 	return {
 		uri: post.uri,
 		cid: post.cid,
@@ -52,7 +52,6 @@ export function freshView(post: Posted, author: Author): PostView {
 	};
 }
 
-/** The post a record quotes, if it quotes one. */
 export function quotedBy(record: PostRecord | undefined): string | null {
 	const embed = record?.embed as {
 		$type?: string;

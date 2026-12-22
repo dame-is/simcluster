@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { flushSync, onMount } from 'svelte';
+	import { flushSync, onMount, untrack } from 'svelte';
 	import { NOTE_TEXT, store } from '#lib/data/store.svelte.ts';
 	import type { Ink, Note, NoteColor } from '#lib/data/types.ts';
+	import { unsent, type NoteDraft } from '#lib/forum/unsent.svelte.ts';
 	import { keys } from '#lib/keys/keys.svelte.ts';
 	import { CELL } from '#lib/rooms.ts';
 	import { theme } from '#lib/theme.svelte.ts';
@@ -39,10 +40,9 @@
 	 * writer's own repo in the group's rooms space, and the board is all of
 	 * them laid down together (src/lib/atproto/records.ts).
 	 *
-	 * Two canvases, the board and its ink, under a layer of notes that moves
-	 * with them. Ink is laid down in the order it was drawn, and an eraser
-	 * takes away the ink under it that came before it, whoever drew that
-	 * (src/lib/board/ink.ts). A note is its writer's: only they can move it,
+	 * Two canvases, the board and its ink (src/lib/board/ink.ts), under a
+	 * layer of notes that moves with them. An eraser takes away the ink under
+	 * it, whoever drew it, but a note is its writer's: only they can move it,
 	 * change it or take it down.
 	 *
 	 * One finger or the mouse draws, erases or puts a note up, depending on
@@ -477,7 +477,10 @@
 				}
 				return;
 			case 'drag':
-				if (!cancelled && dragAt) store.editNote(g.note.id, { at: dragAt });
+				if (!cancelled && dragAt) {
+					store.editNote(g.note.id, { at: dragAt });
+					keepWords(g.note.id, { ...g.note, x: dragAt.x, y: dragAt.y });
+				}
 				dragAt = null;
 				return;
 		}
@@ -519,8 +522,8 @@
 
 	/* ── Notes ── */
 
-	type Editing = { id: string | null; x: number; y: number; text: string; color: NoteColor };
-	let editing = $state<Editing | null>(null);
+	/** The note being written, kept with those that were refused (src/lib/forum/unsent.svelte.ts). */
+	const editing = $derived(unsent.note);
 	let editor = $state<HTMLTextAreaElement>();
 	let barSize = $state({ w: 0, h: 0 });
 
@@ -543,14 +546,19 @@
 		};
 	});
 
-	function openEditor(next: Editing) {
-		editing = next;
+	function openEditor(next: NoteDraft) {
+		if (unsent.note) finishEditing();
+		unsent.note = next;
 		// The keyboard comes up only for a field focused while the tap is still being handled.
 		flushSync();
 		editor?.focus({ preventScroll: true });
 		const len = editor?.value.length ?? 0;
 		editor?.setSelectionRange(len, len);
-		// Bring the note close enough to write on, and clear of a phone's keyboard.
+		bringNear(next);
+	}
+
+	/** Bring a note close enough to write on, and clear of a phone's keyboard. */
+	function bringNear(next: Pt) {
 		const box = { x: next.x, y: next.y, w: NOTE, h: NOTE };
 		const left = view.x + box.x * view.k;
 		const top = view.y + box.y * view.k;
@@ -582,32 +590,51 @@
 		openEditor({ id: note.id, x: note.x, y: note.y, text: note.text, color: note.color });
 	}
 
+	/** If a write to one of the member's notes is refused, its words are not lost with it. */
+	function keepWords(id: string, was: NoteDraft) {
+		store.ifRefused(id, () => {
+			const there = store.db.notes.find((n) => n.id === id);
+			unsent.giveBackNote(id, was, there);
+		});
+	}
+
+	// A refused note goes back in the editor once no other is in it: here, or when the board is next
+	// opened. The caret stays where it is, since the member may be writing something else.
+	$effect(() => {
+		if (!size.w) return;
+		const next = unsent.nextNote();
+		if (next && !gesture) untrack(() => bringNear(next));
+	});
+
 	/** Done writing: a new note goes up if it says anything, a changed one is saved. */
 	function finishEditing() {
-		const was = editing;
-		editing = null;
+		const was = unsent.note;
+		unsent.note = null;
 		if (!was) return;
 		const text = was.text.trim();
 		if (!was.id) {
-			if (text) store.addNote(was.text, { x: was.x, y: was.y }, was.color);
+			const id = store.addNote(was.text, { x: was.x, y: was.y }, was.color);
+			if (id) keepWords(id, was);
 			noteColor = was.color;
 			return;
 		}
 		const before = notes.find((n) => n.id === was.id);
-		if (before && text && (before.text !== text || before.color !== was.color))
+		if (before && text && (before.text !== text || before.color !== was.color)) {
 			store.editNote(was.id, { text: was.text, color: was.color });
+			keepWords(was.id, was);
+		}
 	}
 
 	function removeEditing() {
 		if (editing?.id) store.removeNote(editing.id);
-		editing = null;
+		unsent.note = null;
 	}
 
 	function editorKey(e: KeyboardEvent) {
 		if (e.key === 'Escape') {
 			e.preventDefault();
 			// An empty new note is let go; anything written is kept.
-			if (editing && !editing.id && !editing.text.trim()) editing = null;
+			if (editing && !editing.id && !editing.text.trim()) unsent.note = null;
 			else finishEditing();
 		} else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
 			e.preventDefault();
@@ -678,6 +705,8 @@
 		const el = port!;
 		const flush = () => batch.flush();
 		const hidden = () => document.visibilityState === 'hidden' && batch.flush();
+		// Space let go of in another window is not heard here.
+		const away = () => (space = false);
 		const cancelMenu = (e: Event) => {
 			if (mode === 'marker' || mode === 'eraser') e.preventDefault();
 		};
@@ -687,6 +716,7 @@
 		el.addEventListener('contextmenu', cancelMenu);
 		window.addEventListener('keydown', keydown);
 		window.addEventListener('keyup', keyup);
+		window.addEventListener('blur', away);
 		window.addEventListener('pagehide', flush);
 		document.addEventListener('visibilitychange', hidden);
 		return () => {
@@ -696,6 +726,7 @@
 			el.removeEventListener('contextmenu', cancelMenu);
 			window.removeEventListener('keydown', keydown);
 			window.removeEventListener('keyup', keyup);
+			window.removeEventListener('blur', away);
 			window.removeEventListener('pagehide', flush);
 			document.removeEventListener('visibilitychange', hidden);
 			cancelAnimationFrame(frame);
@@ -1080,7 +1111,6 @@
 		min-width: 0;
 	}
 
-	/* A colour or a size to pick: a mark in a small square, ringed when it is the one picked. */
 	.swatch {
 		display: grid;
 		place-items: center;
@@ -1137,7 +1167,7 @@
 		 * space under it (three cells), the tools (one), the paper's foot (two), and the
 		 * line of help under the board with the gaps round it.
 		 */
-		height: calc(100dvh - var(--bar-h) - var(--cell) * 6 - 2.5rem);
+		height: calc(var(--window-h) - var(--bar-h) - var(--cell) * 6 - 2.5rem);
 		min-height: calc(var(--cell) * 8);
 		overflow: hidden;
 		background: var(--bg-tertiary);
@@ -1185,7 +1215,6 @@
 		pointer-events: none;
 	}
 
-	/* A note: an ink thinned into a card, with a band of the ink along its top. */
 	.note {
 		position: absolute;
 		display: grid;
@@ -1321,7 +1350,7 @@
 		}
 
 		.port {
-			height: calc(100dvh - var(--chrome-h) - var(--cell) * 2.5);
+			height: calc(var(--window-h) - var(--chrome-h) - var(--cell) * 2.5);
 			min-height: calc(var(--cell) * 6);
 		}
 

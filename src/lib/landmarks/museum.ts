@@ -1,15 +1,14 @@
 /**
- * Norvid's museum: since February 2026 Norvid (norvid-studies.bsky.social)
- * has kept a Bluesky thread of the simcluster's art projects, one reply for
- * each piece, quoting the post it was shared in. The first thread grew past
- * a thousand replies, until it crashed the app on phones, and closed on
- * 8 October 2026 with a summary; the second ("2.0") opened the same day and
- * is still growing. Each thread is a wing here; each month a gallery in it.
+ * Norvid's museum: Norvid (norvid-studies.bsky.social) keeps a Bluesky
+ * thread of the simcluster's art projects, one reply for each piece, quoting
+ * the post it was shared in. There are two threads, since the first grew
+ * until it crashed the app on phones: that one is closed, and the second is
+ * still growing. Each is a wing here, and each month a gallery in it.
  *
  * The file in static/landmarks/museum.json keeps only the threads' shape:
  * which post each reply quotes, when, and Norvid's note on it, if any. The
  * pieces themselves are read from Bluesky when they are looked at, so a post
- * its author deletes is gone here too (live.ts).
+ * its author deletes is gone here too (posts.svelte.ts).
  *
  * Here: turning the threads' posts into wings (for the gather script), and
  * the lookups the room needs. Pure.
@@ -257,7 +256,6 @@ export function oeuvres(file: MuseumFile, pieces: readonly Hung[]) {
 	const by = new Map<number, Hung[]>();
 	for (const piece of pieces) {
 		const handle = piece.a === undefined ? null : file.artists[piece.a][1];
-		// Not listed: those who ask not to be shown, and accounts Bluesky no longer has (kept by DID).
 		if (piece.a === undefined || handle === null || handle.startsWith('did:')) continue;
 		const list = by.get(piece.a);
 		if (list) list.push(piece);

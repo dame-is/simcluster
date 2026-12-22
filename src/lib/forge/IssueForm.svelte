@@ -13,12 +13,10 @@
 	 * The form for a new issue on the site's repository on Tangled
 	 * (./filing.svelte.ts keeps it, ./file.ts files it). It is a problem or
 	 * an idea, which only changes what the form asks for. Come from a file
-	 * (`about`) or a page (`from`), the words start with a line saying so,
-	 * which can be changed or taken out like anything else in them: what is
-	 * in the fields is all that is sent.
+	 * (`about`) or a page (`from`), the words start with a line saying so:
+	 * what is in the fields is all that is sent.
 	 *
 	 * Anyone signed in with an atproto account can file one, as on Tangled.
-	 * Signed out, the form says how to sign in, and where else to file it.
 	 */
 	let { kind, about, from }: { kind: Kind; about: string | null; from: string | null } = $props();
 
@@ -272,12 +270,5 @@
 	.elsewhere {
 		display: grid;
 		gap: 6px;
-	}
-
-	/* The one open, drawn as a pressed button is. */
-	.kinds .btn[aria-current='page'] {
-		color: var(--accent-soft-fg);
-		background: var(--accent-soft);
-		border-color: var(--accent-soft-border);
 	}
 </style>

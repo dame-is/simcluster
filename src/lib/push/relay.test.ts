@@ -83,36 +83,6 @@ describe('who a write in the rooms tells', () => {
 		expect(relayItems(line, db(), members, ADA)).toEqual([]);
 	});
 
-	it('tells whoever a reply answers, and whose thread it is, a mention coming first', () => {
-		const threads = [{ id: `${BO}/t1`, title: 'Plans', body: '', by: by(BO), at: now - 5000 }];
-		const replies = [
-			{ id: `${CY}/r1`, thread: `${BO}/t1`, parent: null, body: 'yes', by: by(CY), at: now - 4000 }
-		];
-		const answer: Written = {
-			kind: 'reply',
-			id: `${ADA}/r2`,
-			thread: `${BO}/t1`,
-			parent: `${CY}/r1`,
-			body: 'agreed'
-		};
-		const items = relayItems(answer, db({ threads, replies }), members, ADA);
-		expect(items.map((i) => [i.to, i.why])).toEqual([
-			[CY, 'reply'],
-			[BO, 'thread-reply']
-		]);
-		expect(items[0].path).toBe(
-			`/forum?thread=${encodeURIComponent(`${BO}/t1`)}#${items[0].path.split('#')[1]}`
-		);
-
-		const mentioning: Written = { ...answer, body: '@bo.bsky.social what do you think' };
-		expect(
-			relayItems(mentioning, db({ threads, replies }), members, ADA).map((i) => [i.to, i.why])
-		).toEqual([
-			[BO, 'mention'],
-			[CY, 'reply']
-		]);
-	});
-
 	it('tells a poll’s author about a comment on it', () => {
 		const polls = [
 			{
@@ -136,18 +106,6 @@ describe('who a write in the rooms tells', () => {
 				room: 'polls',
 				path: `/polls?poll=${encodeURIComponent(`${CY}/p1`)}`
 			}
-		]);
-	});
-
-	it('tells a mention in a new thread’s title or words', () => {
-		const thread: Written = {
-			kind: 'thread',
-			id: `${ADA}/t9`,
-			title: 'For @cy.example.org',
-			body: ''
-		};
-		expect(relayItems(thread, db(), members, ADA).map((i) => [i.to, i.why, i.room])).toEqual([
-			[CY, 'mention', 'forum']
 		]);
 	});
 

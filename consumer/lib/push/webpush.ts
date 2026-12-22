@@ -2,14 +2,8 @@
  * Web Push, with nothing but node:crypto: a message encrypted for one
  * browser (RFC 8291, "aes128gcm"), signed for the push service with the
  * site's VAPID key (RFC 8292), and posted to the subscription's endpoint
- * (RFC 8030).
- *
- * The browser made a key pair and a secret when it subscribed, and gave us
- * the public half and the secret. Each message gets a key pair of its own;
- * the two pairs agree on a shared secret, which with the browser's secret
- * and a random salt makes the key the message is sealed with. Only that
- * browser can open it: the push service carries it without being able to
- * read it.
+ * (RFC 8030). Only that browser can open it: the push service carries it
+ * without being able to read it.
  *
  * The VAPID key pair is the site's: its public half is built into the site
  * (PUBLIC_VAPID_KEY), and a browser subscribes against it, so a push service

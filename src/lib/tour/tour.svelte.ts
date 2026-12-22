@@ -4,13 +4,11 @@
  * they have put the tour away.
  *
  * It is kept in this browser for each account, and in the person's account
- * with their other settings (`tour`, src/lib/settings), so a phone and a
- * laptop agree on it. Everything in it only moves forward, so neither ever
- * undoes the other: a room gone into on the phone stays ticked off on the
- * laptop. Putting the tour away and bringing it back are dates, and the
- * later of the two decides. Once everything on it is done the tour puts
- * itself away in the same way, and stays on the screen for a moment first
- * (`leaving`, which ./TourNote.svelte starts and ends).
+ * with their other settings (`tour`, src/lib/settings). Everything in it only
+ * moves forward, so a phone and a laptop never undo each other: putting the
+ * tour away and bringing it back are dates, and the later of the two decides.
+ * Once everything on it is done the tour puts itself away, and stays on the
+ * screen for a moment first (`leaving`, which ./TourNote.svelte ends).
  *
  * The layout says when a room has been gone into and when the rooms show a
  * thing done (src/routes/+layout.svelte). Something ticked off in front of
@@ -49,7 +47,6 @@ function load(key: string): TourRecord {
 }
 
 class Tour {
-	/** How far the person has got, as kept. */
 	record = $state.raw<TourRecord>(NO_TOUR);
 	/** The last thing ticked off in front of the person, in this tab. */
 	ticked = $state.raw<Ticked | null>(null);
@@ -74,7 +71,6 @@ class Tour {
 		});
 	}
 
-	/** Whose it is now: an account's DID, or null for nobody. */
 	use(did: string | null) {
 		if (did === this.#did) return;
 		this.#did = did;
@@ -85,7 +81,6 @@ class Tour {
 		this.record = this.#key ? load(this.#key) : NO_TOUR;
 	}
 
-	/** The account the record is for, or null. */
 	get whose(): string | null {
 		return this.#did;
 	}
@@ -151,7 +146,6 @@ class Tour {
 		if (this.#did) this.asked = true;
 	}
 
-	/** Where to send the record: the settings say, when they start (src/lib/settings). */
 	keepWith(send: (record: TourRecord) => void) {
 		this.#send = send;
 	}

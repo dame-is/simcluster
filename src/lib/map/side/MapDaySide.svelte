@@ -1,19 +1,19 @@
 <!--
-  Beside the map on its day layer: how the communities interacted on one
-  UTC day, from the consumer's daily roll-up (networkDays.ts). The days
-  there are counts for, as a row of bars to pick from; the pairs of
-  communities, largest share first; each community with itself; and the
-  day's counts of each kind, which pick the kind. With a community picked
-  (from the key, a list or the map) the pairs are its own, to and from it.
+  Beside the map on its day layer: how the communities interacted on one UTC
+  day, from the consumer's daily roll-up (networkDays.ts). The days there are
+  counts for, to pick from; the pairs of communities, largest share first;
+  each community with itself; and the day's counts of each kind, which pick
+  the kind. With a community picked the pairs are its own.
 
   Every figure is about a community. The roll-up holds nothing about one
   account, so neither does this.
 -->
 <script lang="ts">
-	import { day as longDay, fmt } from '#lib/map/format.ts';
+	import { cap, day as longDay, fmt } from '#lib/map/format.ts';
 	import {
 		arrowMinimum,
 		choiceTotal,
+		choiceWords,
 		dayCount,
 		DAY_KIND_WORDS,
 		DAY_KINDS,
@@ -73,14 +73,8 @@
 			: null
 	);
 
-	const words = $derived(
-		choice === 'all' ? { one: 'interaction', many: 'interactions' } : DAY_KIND_WORDS[choice]
-	);
-	const title = $derived(
-		choice === 'all'
-			? 'Interactions between communities'
-			: `${words.many[0].toUpperCase()}${words.many.slice(1)} between communities`
-	);
+	const words = $derived(choiceWords(choice));
+	const title = $derived(`${cap(words.many)} between communities`);
 
 	/** "Monday, December 14" and "Mon 14" from YYYY-MM-DD, in UTC. */
 	const weekday = (iso: string, style: 'long' | 'short') => {

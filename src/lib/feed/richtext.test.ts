@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { segments, shortLink, webLink } from './richtext.ts';
+import { segments, webLink } from './richtext.ts';
 import type { Facet } from './types.ts';
 
 const bytes = (s: string) => new TextEncoder().encode(s).length;
@@ -81,14 +81,5 @@ describe('segments', () => {
 		expect(webLink('javascript:alert(1)')).toBeNull();
 		expect(webLink('data:text/html,hi')).toBeNull();
 		expect(webLink('https://example.com')).toBe('https://example.com/');
-	});
-});
-
-describe('short links', () => {
-	it('writes a link short, without its scheme', () => {
-		expect(shortLink('https://www.example.com/a')).toBe('example.com/a');
-		expect(shortLink('https://example.com/a-very-long-path-that-goes-on-and-on', 20)).toBe(
-			'example.com/a-very-…'
-		);
 	});
 });

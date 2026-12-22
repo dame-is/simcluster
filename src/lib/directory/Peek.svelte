@@ -19,16 +19,12 @@
 	/**
 	 * The card that opens from someone's name in the chat, the forum and the
 	 * other rooms (./peek.svelte.ts): one for the whole site, drawn by the
-	 * layout. In a wide window it hangs under the name, or over it where
-	 * there is no room under it, and follows it as the page scrolls; on a
-	 * phone it comes up from the dock as a sheet.
+	 * layout. In a wide window it hangs from the name and follows it as the
+	 * page scrolls; on a phone it comes up from the dock as a sheet.
 	 *
-	 * For an account in the Directory it is that account's small card, the
-	 * one the Directory lists (./MemberCard.svelte), which opens their page
-	 * there, as the button under it does; beside that button, their profile
-	 * in the app the visitor reads Bluesky with, and the way to change which
-	 * app that is (src/lib/clients). The Directory's list is read the first
-	 * time a card opens, once a visit.
+	 * For an account in the Directory it is the small card the Directory lists
+	 * (./MemberCard.svelte), with the way to their page there and to their
+	 * profile in the app the visitor reads Bluesky with (src/lib/clients).
 	 *
 	 * Someone not in the Directory has no card there, so theirs says so, and
 	 * shows only what the rooms already know of them: the face read from
@@ -122,10 +118,9 @@
 	beforeNavigate(() => peek.close());
 
 	/**
-	 * Under the name, its left edge with the name's, or over it where there is
-	 * no room under it. Over it, it is held by its foot. A name scrolled out
-	 * of the window takes its card with it. On a phone the sheet stays where
-	 * the stylesheet puts it.
+	 * Under the name, or over it where there is no room under it, held then by
+	 * its foot. A name scrolled out of the window takes its card with it. On a
+	 * phone the sheet stays where the stylesheet puts it.
 	 */
 	function place() {
 		const t = peek.for;

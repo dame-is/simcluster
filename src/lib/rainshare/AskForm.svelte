@@ -36,7 +36,7 @@
 	 * projects (picked from the repos you have on Tangled, knotless and
 	 * GitHub, or pasted), or an idea with nothing built yet. What it writes is
 	 * the record rainshare.dev's form writes (./draft.ts has how a draft
-	 * becomes one). The page passes in the board and is told the new ask's id.
+	 * becomes one).
 	 */
 	let {
 		space,
@@ -778,7 +778,6 @@
 		border-radius: var(--radius-control);
 	}
 
-	/* The less usual choices, folded away, with what they are set to on the fold (as the polls do). */
 	.advanced {
 		width: 100%;
 		border-top: 1px solid var(--border-subtle);

@@ -23,7 +23,6 @@
 	}: {
 		/** Everyone but you. */
 		people: Person[];
-		/** How big each disc is drawn. */
 		size?: number;
 		lit?: string | null;
 		/** After a disc is pressed: to put away what it was in. */

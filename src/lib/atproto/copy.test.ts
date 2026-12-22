@@ -363,6 +363,20 @@ describe('between visits', () => {
 		expect(says(next)).toEqual(['saved']);
 	});
 
+	it('says what a repo’s server sent for a record, whatever has been laid over it', async () => {
+		host.put(ADA, '1', note('one'));
+		const { copy } = open();
+		const key = keyOf(ADA, NOTE, '1');
+		expect(copy.read(key)).toBeUndefined();
+		await copy.round();
+		copy.recs.delete(key);
+		expect(copy.read(key)).toMatchObject({ value: note('one'), cid: CIDS[0] });
+		host.delete(ADA, '1');
+		await copy.round();
+		expect(copy.read(key)).toBeNull();
+		copy.close();
+	});
+
 	it('pulls whole again what does not read back', async () => {
 		host.put(ADA, 'a', note('one'));
 		await visit();

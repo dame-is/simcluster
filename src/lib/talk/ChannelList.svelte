@@ -14,15 +14,9 @@
 	/**
 	 * Every room's channel, for the chat room to switch between: each in its
 	 * room's colour, with how many lines in it are new to you and how many
-	 * people are in its room. A channel nobody has talked in yet is fainter.
-	 *
-	 * In a wide window it is a list beside the log. On a phone it is a strip
-	 * over the log that slides sideways, the channel open in the middle of
-	 * it. Each is a link to the chat room on that channel, so a channel has
-	 * an address of its own.
-	 *
-	 * While the rooms open, `bones` stands in for it: a bone for each
-	 * channel, about as wide as its name.
+	 * people are in its room. In a wide window it is a list beside the log; on
+	 * a phone, a strip over the log that slides sideways. While the rooms
+	 * open, `bones` stands in for it.
 	 */
 	let { current }: { current: ChannelId } = $props();
 
@@ -120,10 +114,9 @@
 
 	/*
 	 * Positioned, so the words for a screen reader inside it (.sr-only, which
-	 * is absolute) are placed in the channel and not against the page. On a
-	 * phone the strip scrolls, and without this the words of a channel far
-	 * along it stood out past the window's right edge, widening the whole page
-	 * so it slid sideways and a phone zoomed out to fit it.
+	 * is absolute) are placed in the channel and not against the page. Without
+	 * this, those of a channel far along a phone's strip widen the whole page,
+	 * so it slides sideways.
 	 */
 	.channel {
 		position: relative;
@@ -175,7 +168,6 @@
 		white-space: nowrap;
 	}
 
-	/* How many are new: in the room's colour. How many are in the room: quietly. */
 	.fresh,
 	.there {
 		flex: none;

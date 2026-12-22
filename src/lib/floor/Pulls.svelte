@@ -9,14 +9,10 @@
 	/**
 	 * Pulls towards the rooms on Home that have something new in them, where
 	 * the tag on the room's tile is out of view: a chip at the edge of the
-	 * window on the line to it, with the room's name, an arrow at it and how
-	 * many new things it holds, and a glow on that edge in the room's ink. Every few seconds the chip
-	 * leans towards the room and the glow brightens with it, a nudge the way
-	 * to go; where there are several they take turns. Pressing one brings the
-	 * room into view (Floor.svelte). Where less motion is asked for they hold
-	 * still.
-	 *
-	 * Where the chips go is worked out in pull.ts.
+	 * window on the line to it, and a glow on that edge in the room's ink.
+	 * Every few seconds the chip leans towards the room; where there are
+	 * several they take turns. Pressing one brings the room into view
+	 * (Floor.svelte). Where the chips go is worked out in pull.ts.
 	 */
 	let {
 		rooms,
@@ -109,10 +105,7 @@
 		pointer-events: none;
 	}
 
-	/*
-	 * One nudge every few seconds: a lean towards the room, quick out and
-	 * slow back, then stillness. Each pull's turn comes round in order.
-	 */
+	/* One nudge every few seconds: quick out and slow back, then stillness. Each pull's turn comes round in order. */
 	.pull {
 		--every: 3.6s;
 	}

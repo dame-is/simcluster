@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	CUT,
 	HOME,
@@ -8,6 +8,7 @@ import {
 	OUTWARD,
 	PART,
 	outlines,
+	run,
 	type Arrival,
 	type Idle
 } from '#lib/ui/mark.ts';
@@ -387,5 +388,78 @@ describe('waiting', () => {
 		expect(mark.act).toBeNull();
 		expect(mark.trip).toBeNull();
 		expect(mark.hop).toBeNull();
+	});
+});
+
+describe('keeping it going', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		vi.restoreAllMocks();
+	});
+
+	/** Runs a mark on a pretend screen. What comes back shows so many frames, and says how many were drawn. */
+	function show(mark: Mark, rate: number): (frames: number) => number {
+		let now = 0;
+		let drawn = 0;
+		let next: FrameRequestCallback | undefined;
+		vi.spyOn(performance, 'now').mockImplementation(() => now);
+		vi.stubGlobal('requestAnimationFrame', (step: FrameRequestCallback) => ((next = step), 1));
+		mark.draw = () => void drawn++;
+		run(mark);
+		return (frames) => {
+			drawn = 0;
+			for (let i = 0; i < frames; i++) {
+				now += 1000 / rate;
+				next?.(now);
+			}
+			return drawn;
+		};
+	}
+
+	it('draws a slow thing about thirty times a second, however fast the screen is', () => {
+		for (const rate of [60, 120, 144]) {
+			const frames = show(new Mark({ rest: ['drift'] }, 1), rate);
+			frames(rate);
+
+			const drawn = frames(rate * 4) / 4;
+			expect(drawn).toBeGreaterThan(25);
+			expect(drawn).toBeLessThan(38);
+		}
+	});
+
+	it('draws every frame while it arrives, waits, signals or answers someone', () => {
+		const mark = new Mark({ arrive: ['pop'], rest: ['drift'], point: ['lean'] }, 1);
+		const frames = show(mark, 60);
+		mark.arrive();
+		expect(frames(60)).toBe(60);
+
+		frames(600);
+		expect(frames(60)).toBe(30);
+		mark.point([70, 30], true, false);
+		expect(frames(60)).toBe(60);
+		mark.point(null, false, false);
+		// Springing back is quick as well, once it has begun.
+		expect(frames(6)).toBeGreaterThanOrEqual(5);
+
+		frames(600);
+		mark.startHop();
+		expect(frames(20)).toBe(20);
+
+		frames(600);
+		mark.wait(true);
+		expect(frames(60)).toBe(60);
+	});
+
+	it('goes the same way at the same pace, however often it is drawn', () => {
+		const [often, less] = [1, 1].map((seed) => new Mark({ rest: ['drift', 'breathe'] }, seed));
+		Object.defineProperty(often, 'gentle', { value: false });
+		show(often, 60)(601);
+		show(less, 60)(601);
+
+		expect(less.t).toBeCloseTo(often.t, 1);
+		for (let i = 0; i < HOME.length; i++) {
+			expect(Math.hypot(less.X[i] - often.X[i], less.Y[i] - often.Y[i])).toBeLessThan(0.2);
+			expect(Math.abs(less.reach[i] - often.reach[i])).toBeLessThan(0.01);
+		}
 	});
 });

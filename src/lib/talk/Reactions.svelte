@@ -14,9 +14,6 @@
 	 * at the end. Nothing at all while there are none: the button for the
 	 * first one is wherever the thing keeps its other actions. Where that
 	 * button is always in sight (the forum's), `add` is left off.
-	 *
-	 * Pressing a tally puts that emoji on as yours, or takes yours off. Yours
-	 * are drawn pressed. Pointing at one says who put it on.
 	 */
 	let {
 		on,

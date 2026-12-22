@@ -1,23 +1,16 @@
 /**
  * Whether the dock on a phone is kept whole, or folded into the site's mark
- * (src/lib/ui/Header.svelte), and which bottom corner the mark is in. The
- * dock is along the foot of the screen, where a thumb reaches, and so where
- * a thumb also lands by mistake: while typing, scrolling, or swiping the
- * browser away. Folded, it is the mark alone in one corner until the mark is
- * pressed. Then the whole dock comes out of it, and goes back into it on the
- * way to another page, at a press anywhere else, once the page has been
- * scrolled, or at Escape.
+ * (src/lib/ui/Header.svelte), and which bottom corner the mark is in. The dock
+ * is where a thumb reaches, and so where one also lands by mistake: while
+ * typing, scrolling, or swiping the browser away. Pressed, the mark lets the
+ * whole dock out for a moment.
  *
- * While it is folded, what stands over the foot of the page above the dock
- * (Home's buttons, the little player, a note) comes down onto the mark's
- * row, clear of its corner, and goes back up as the dock comes out. Where
- * that is, src/app.css says: --dock-drop, --dock-aside-left and
- * --dock-aside-right.
+ * While it is folded, what stands over the foot of the page comes down onto the
+ * mark's row, clear of its corner (--dock-drop in src/app.css).
  *
- * Both choices are kept in this browser and not in the person's account, as
- * the minimap's corner is (src/lib/floor/corner.svelte.ts), since they are
- * about the screen in front of them, and the hand that holds it. Other tabs
- * on the same browser follow a change. Whether the folded dock is out for
+ * Both choices are kept in this browser and not in the person's account, since
+ * they are about the screen in front of them, and the hand that holds it. Other
+ * tabs on the same browser follow a change. Whether the folded dock is out for
  * now is kept nowhere: every page starts with it folded.
  */
 
@@ -48,9 +41,7 @@ function keep(key: string, value: string) {
 }
 
 class DockFold {
-	/** Whole, as it always was, until someone chooses otherwise. */
 	mode = $state<DockMode>('full');
-	/** The corner the mark is in, folded: the left, where the dock starts, until someone chooses. */
 	side = $state<DockSide>('left');
 	/** With the dock folded, whether it has been brought out of the mark for now. */
 	out = $state(false);
@@ -77,10 +68,7 @@ class DockFold {
 		if (kept) keep(KEY, mode);
 	}
 
-	/**
-	 * Which corner the mark folds into. A folded dock goes across, and one
-	 * out of the mark folds into the new corner, to show it.
-	 */
+	/** Which corner the mark folds into. A dock that is out folds into the new one, to show it. */
 	setSide(side: DockSide) {
 		this.side = side;
 		this.out = false;

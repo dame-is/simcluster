@@ -1,11 +1,9 @@
 /**
  * How the group's spaces find each member's server: one resolver between
- * all of them (@atproto/lex-space makes one for each space otherwise), so
- * a member's DID document is fetched once a visit however many spaces they
- * have written in. What it finds is passed on to ./servers.ts, so reading
- * their blocks and their face does not fetch it again either.
- *
- * Loaded only with the space library, for someone signed in.
+ * all of them, since @atproto/lex-space makes one for each space otherwise,
+ * so a member's DID document is fetched once a visit. What it finds is passed
+ * on to ./servers.ts, for reading their blocks and their face. Loaded only
+ * with the space library, for someone signed in.
  */
 
 import { createDidResolver, type AtprotoDidResolver } from '@atproto-labs/did-resolver';

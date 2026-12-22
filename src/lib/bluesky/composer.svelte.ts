@@ -1,20 +1,13 @@
 /**
  * Whether the post composer is open, and what it was opened for: a new post
- * or thread, a reply, a quote, or an edit. The bar opens it for a new post
- * (src/lib/ui/Header.svelte); anything else on the site can open it for the
- * rest, with a post's AT URI:
- *
- *     composer.reply('at://did:plc:…/app.bsky.feed.post/…');
- *     composer.quote(uri);
- *     composer.edit(uri); // one of the signed-in person's own posts
- *
- * A page that shows posts can hear what goes out, to show it at once:
- *
- *     const stop = composer.listen((sent) => { … });
+ * or thread, or, by a post's AT URI, a reply, a quote or an edit. The bar
+ * opens it for a new post (src/lib/ui/Header.svelte); anything else on the
+ * site can open it for the rest, and hear what goes out, to show it at once
+ * (src/lib/feed/sent.ts).
  *
  * Its code, Composer.svelte and what it uses, is loaded the first time it
- * opens, so a visitor who never posts never downloads it. Drafts are kept
- * per account and per thing being written (drafts.ts).
+ * opens, so a visitor who never posts never downloads it. Drafts are kept per
+ * account and per thing being written (drafts.ts).
  */
 
 import type { Posted } from './post.ts';
@@ -34,7 +27,6 @@ export type Sent =
 	| { kind: 'edited'; post: Posted }
 	| { kind: 'deleted'; uris: string[] };
 
-/** The draft slot an intent writes to. */
 export const slotOf = (intent: Intent) =>
 	intent.kind === 'new' ? 'new' : `${intent.kind} ${intent.uri}`;
 

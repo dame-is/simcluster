@@ -23,7 +23,6 @@ class Peek {
 		this.for = null;
 	}
 
-	/** Whether it is open from this element. */
 	openFrom(anchor: Element | null | undefined): boolean {
 		return !!anchor && this.for?.anchor === anchor;
 	}

@@ -11,11 +11,14 @@
  * them on the roster. Both live in the members space.
  */
 
+import type { OAuthSession } from '@atproto/oauth-client-browser';
+import { obj } from '#lib/data/json.ts';
 import { account } from './account.svelte.ts';
 import { confirmedAtOf } from './arrival.ts';
 import { GROUP, GROUP_METHODS, HOST_METHODS, MEMBERS_SPACE } from './config.ts';
 import { asAnyone, asPerson, forgetTokens } from './host.ts';
 import { known } from './known.svelte.ts';
+import { rolesWorn } from './roles.ts';
 import { emptySaved } from './saved.ts';
 import { missingScope, notAllowed, own, XrpcError } from './xrpc.ts';
 
@@ -49,8 +52,6 @@ export type Member = { did: string; handle?: string; roles: string[] };
 
 export type Invite = { createdAt: string; message?: string; uri?: string };
 
-const obj = (v: unknown): Record<string, unknown> | null =>
-	v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 const str = (v: unknown, max = 20_000) =>
 	typeof v === 'string' && v.trim() && v.length <= max ? v.trim() : undefined;
 const roleList = (v: unknown) =>
@@ -59,7 +60,7 @@ const roleList = (v: unknown) =>
 		.filter((r): r is string => typeof r === 'string');
 
 /** The group's face from the host's answer, checked: what is wrong is left out. */
-export function readFace(answer: unknown): GroupFace | null {
+function readFace(answer: unknown): GroupFace | null {
 	const g = obj(obj(answer)?.group);
 	if (!g || g.did !== GROUP.did || typeof g.handle !== 'string') return null;
 	const policy = g.joinPolicy;
@@ -84,8 +85,7 @@ export function readFace(answer: unknown): GroupFace | null {
 	};
 }
 
-/** The person's standing from the host's answer to them. */
-export function readStanding(answer: unknown): Standing {
+function readStanding(answer: unknown): Standing {
 	const viewer = obj(obj(obj(answer)?.group)?.viewer);
 	const request = obj(viewer?.request);
 	return {
@@ -139,6 +139,25 @@ function readInvites(answer: unknown): Invite[] {
 	);
 }
 
+/** How long after a failure the member list is read again. The wait doubles from there, up to MOST_MS. */
+const FIRST_MS = 5_000;
+const MOST_MS = 60_000;
+
+/**
+ * Ask the host something as the signed-in person. It throws when they have
+ * signed out by the time the answer comes, so what the host said to them
+ * isn't shown to whoever is there next.
+ */
+async function ask<T>(
+	session: OAuthSession,
+	nsid: string,
+	options: Parameters<typeof asPerson>[2]
+): Promise<T> {
+	const answer = await asPerson<T>(session, nsid, options);
+	if (account.did !== session.did) throw new Error('Signed out before the host answered');
+	return answer;
+}
+
 /** Words for a refusal from the host or the person's server. */
 function say(e: unknown): string {
 	if (e instanceof XrpcError) {
@@ -169,6 +188,8 @@ class Group {
 	roster = $derived(this.members ? new Set(this.members.map((m) => m.did)) : null);
 	/** Invitations waiting for the signed-in person. */
 	invites = $state<Invite[]>([]);
+	/** The members' handles, by DID, for what to call each (./names.svelte.ts): null until the list is read. */
+	handles = $derived(this.members ? new Map(this.members.map((m) => [m.did, m.handle])) : null);
 	/** True while an action is under way. */
 	busy = $state(false);
 	/** What went wrong last. */
@@ -177,18 +198,19 @@ class Group {
 	loadedFor = $state<string | null>(null);
 	/**
 	 * Set while the person is owed the handing over of their badge, until
-	 * they have had it and gone in (src/lib/ui/Arrival.svelte). 'new' once
-	 * they have joined or confirmed from this page, wherever on it they
-	 * pressed. 'late' for someone who confirmed before there was a welcome
-	 * and is having it now (owedWelcome in arrival.ts).
+	 * they have gone in (src/lib/ui/Arrival.svelte): 'new' once they have
+	 * joined or confirmed here, 'late' for someone who confirmed before there
+	 * was a welcome (owedWelcome in arrival.ts).
 	 */
 	welcome = $state<'new' | 'late' | null>(null);
 	/**
-	 * When they wrote their side of the membership, as their own account has
-	 * it: undefined until it has been asked for, null when it could not be
-	 * read.
+	 * When they wrote their side of the membership: undefined until it has been
+	 * asked for, null when it could not be read.
 	 */
 	confirmedAt = $state<string | null | undefined>(undefined);
+	/** Waiting to read the member list again, after a failure, and how long the next wait is. */
+	#again: ReturnType<typeof setTimeout> | undefined;
+	#wait = FIRST_MS;
 
 	get isMember() {
 		return !!this.standing?.member;
@@ -196,7 +218,7 @@ class Group {
 
 	/** What a member is told they are to the group: "You are a member of simcluster (admin)." */
 	get memberLine(): string {
-		const roles = this.standing?.roles.filter((role) => role !== 'member') ?? [];
+		const roles = rolesWorn(this.standing?.roles);
 		const name = this.face?.displayName ?? 'the group';
 		return `You are a member of ${name}${roles.length ? ` (${roles.join(', ')})` : ''}.`;
 	}
@@ -222,7 +244,7 @@ class Group {
 			return;
 		}
 		try {
-			const answer = await asPerson(session, HOST_METHODS.getGroup, {
+			const answer = await ask(session, HOST_METHODS.getGroup, {
 				query: { group: GROUP.did }
 			});
 			this.face = readFace(answer) ?? this.face;
@@ -231,6 +253,7 @@ class Group {
 			// Someone the group no longer has as a member keeps nothing of its rooms here.
 			if (this.standing && !this.standing.member) emptySaved(session.did);
 		} catch (e) {
+			if (account.did !== session.did) return;
 			console.warn('Group standing', e);
 			this.standing = null;
 			this.error = say(e);
@@ -238,9 +261,10 @@ class Group {
 		if (!this.standing?.member) {
 			try {
 				this.invites = readInvites(
-					await asPerson(session, HOST_METHODS.getActorInvites, { query: { group: GROUP.did } })
+					await ask(session, HOST_METHODS.getActorInvites, { query: { group: GROUP.did } })
 				);
 			} catch (e) {
+				if (account.did !== session.did) return;
 				console.warn('Group invites', e);
 				this.invites = [];
 			}
@@ -250,7 +274,7 @@ class Group {
 		this.loadedFor = session.did;
 	}
 
-	/** Read the member list, a page of up to 100 at a time, up to 1,000. */
+	/** Read the member list, a page of up to 100 at a time, up to 1,000. The first time, until it is read. */
 	async loadMembers() {
 		const session = account.session;
 		if (!session || !this.standing?.member) return;
@@ -258,7 +282,7 @@ class Group {
 		let cursor: string | undefined;
 		try {
 			for (let page = 0; page < 10; page++) {
-				const answer = await asPerson<{ cursor?: string }>(session, HOST_METHODS.listMembers, {
+				const answer = await ask<{ cursor?: string }>(session, HOST_METHODS.listMembers, {
 					query: { group: GROUP.did, limit: 100, cursor }
 				});
 				all.push(...readMembers(answer));
@@ -267,9 +291,26 @@ class Group {
 			}
 			this.members = all;
 			known.learnHandles(all);
+			this.#stopWaiting();
 		} catch (e) {
+			if (account.did !== session.did) return;
+			// A list read before stands. With none, nothing else would ask for it again, and
+			// asking again changes nothing when they are refused it.
+			const refused = e instanceof XrpcError && (e.status === 401 || e.status === 403);
+			if (!this.members && !refused) this.#readAgain();
 			console.warn('Group members', e);
 		}
+	}
+
+	#readAgain() {
+		clearTimeout(this.#again);
+		this.#again = setTimeout(() => void this.loadMembers(), this.#wait);
+		this.#wait = Math.min(this.#wait * 2, MOST_MS);
+	}
+
+	#stopWaiting() {
+		clearTimeout(this.#again);
+		this.#wait = FIRST_MS;
 	}
 
 	async #act(work: () => Promise<void>) {
@@ -305,10 +346,9 @@ class Group {
 	}
 
 	/**
-	 * Read when the person's confirmation was written, from their own account,
-	 * where it is kept. The sign-in lets the site read it: the participation
-	 * set covers reading that one collection in a group's members space.
-	 * Null when it cannot be read.
+	 * Read when the person's confirmation was written, from their own account.
+	 * The participation set covers reading that one collection. Null when it
+	 * cannot be read.
 	 */
 	async loadConfirmedAt(): Promise<string | null> {
 		const session = account.session;
@@ -335,7 +375,6 @@ class Group {
 	/**
 	 * Ask to join, or accept an invitation: the host admits them at once when
 	 * the group is open or they were invited, and queues the request otherwise.
-	 * Once admitted, their confirmation is written too.
 	 */
 	join(options: { message?: string; invite?: string } = {}) {
 		return this.#act(async () => {
@@ -353,12 +392,10 @@ class Group {
 		});
 	}
 
-	/** Confirm a membership the group has already granted. */
 	confirm() {
 		return this.#act(() => this.#confirm());
 	}
 
-	/** Turn down the group's invitation. */
 	declineInvite() {
 		return this.#act(async () => {
 			const session = account.session;
@@ -367,7 +404,6 @@ class Group {
 		});
 	}
 
-	/** Withdraw a waiting request to join. */
 	cancelRequest() {
 		return this.#act(async () => {
 			const session = account.session;
@@ -396,9 +432,9 @@ class Group {
 		});
 	}
 
-	/** Forget the signed-in person's standing, as they sign out. */
 	forget(did: string) {
 		forgetTokens(did);
+		this.#stopWaiting();
 		this.standing = null;
 		this.members = null;
 		this.invites = [];

@@ -19,7 +19,7 @@
 	import FollowButton from '#lib/relations/FollowButton.svelte';
 	import RelationLine from '#lib/relations/RelationLine.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
-	import { longDate } from './load.ts';
+	import { compactCount, longDate } from './load.ts';
 	import { mutualsOf, type Directory, type Member } from './members.ts';
 	import {
 		asksForPrivacy,
@@ -58,7 +58,11 @@
 	const links = $derived(
 		(profile?.links ?? [])
 			.map((link) => ({ url: safeUrl(link.url), title: link.title?.trim() }))
-			.filter((link): link is { url: string; title: string | undefined } => !!link.url)
+			// Only whole addresses: a path alone would open a page of this site.
+			.filter(
+				(link): link is { url: string; title: string | undefined } =>
+					!!link.url && !link.url.startsWith('/')
+			)
 	);
 
 	/** A page here for someone the person knows in common with this account, if they have one. */
@@ -78,7 +82,6 @@
 	const marks = $derived<Landmarked>(people?.accounts[member.did] ?? {});
 	const landmarked = $derived(!!chicken || !!marks.m || !!marks.b);
 
-	const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 	const since = $derived(
 		profile?.createdAt
 			? new Date(profile.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long' })
@@ -170,15 +173,15 @@
 					<dl class="counts">
 						<div>
 							<dt>Followers</dt>
-							<dd class="mono">{compact.format(profile?.followersCount ?? 0)}</dd>
+							<dd class="mono">{compactCount(profile?.followersCount ?? 0)}</dd>
 						</div>
 						<div>
 							<dt>Following</dt>
-							<dd class="mono">{compact.format(profile?.followsCount ?? 0)}</dd>
+							<dd class="mono">{compactCount(profile?.followsCount ?? 0)}</dd>
 						</div>
 						<div>
 							<dt>Posts</dt>
-							<dd class="mono">{compact.format(profile?.postsCount ?? 0)}</dd>
+							<dd class="mono">{compactCount(profile?.postsCount ?? 0)}</dd>
 						</div>
 						{#if since}<div>
 								<dt>On Bluesky since</dt>
@@ -207,7 +210,7 @@
 			<div class="links">
 				<h3>Their links</h3>
 				<ul>
-					{#each links as link (link.url)}
+					{#each links as link, i (i)}
 						<li>
 							<a href={link.url} rel="noopener noreferrer nofollow">
 								{link.title || hostOf(link.url)}

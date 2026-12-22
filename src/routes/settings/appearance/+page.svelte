@@ -9,16 +9,11 @@
 	import Switch from '#lib/ui/Switch.svelte';
 
 	/**
-	 * Appearance, an area of Settings (src/lib/settings/areas.ts): light or
-	 * dark and the palette, with the same controls as the button among the
-	 * site's tools (src/lib/ui/Appearance.svelte), and what sits in the
-	 * corners of the screen: for members the minimap
-	 * (src/lib/floor/corner.svelte.ts), and on a phone whether the dock is
-	 * folded into the mark (src/lib/ui/dockfold.svelte.ts).
-	 *
-	 * The colours go to the person's account once they sign in
-	 * (src/lib/settings). The minimap and the dock stay in this browser,
-	 * since they are about the screen in front of them.
+	 * Appearance, an area of Settings: light or dark and the palette
+	 * (src/lib/ui/Appearance.svelte), and what sits in the corners of the
+	 * screen: the minimap for members (src/lib/floor/corner.svelte.ts), and on
+	 * a phone the dock (src/lib/ui/dockfold.svelte.ts). The last two stay in
+	 * this browser, since they are about the screen in front of them.
 	 */
 
 	const member = $derived(access().kind === 'member');

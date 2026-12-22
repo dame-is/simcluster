@@ -1,14 +1,11 @@
 /**
- * Places to link to from the chat and wherever else members write, as
- * someone types # and the start of a name: the rooms (and the landmarks
- * inside Landmarks), the polls and the arcade's games. Picking one writes
- * its whole address into the box, which the line or the post then shows as
- * the place itself (./spots.ts, ./SpotLink.svelte).
+ * Places to link to, as someone types # and the start of a name wherever
+ * members write: the rooms (and the landmarks inside Landmarks), the polls
+ * and the arcade's games. Picking one writes its whole address into the box,
+ * which is then shown as the place itself (./spots.ts, ./SpotLink.svelte).
  *
- * A # starts a list only where a word starts, so one in the middle of an
- * address stays where it is. Hashtags lead nowhere on this site, so a # is
- * free to mean this. A # that matches nothing shows no list, and stays as
- * it was written.
+ * Hashtags lead nowhere on this site, so a # is free to mean this. A # that
+ * matches nothing shows no list, and stays as it was written.
  *
  * Pure, so it can be tested without a browser.
  */
@@ -74,10 +71,8 @@ function fit(name: string, q: string): number | null {
 
 /**
  * Up to `limit` places for what has been typed after the # (`query`, which
- * may be empty), best match first. With nothing typed, the latest
- * polls come first, then the rooms; as a name is
- * typed, rooms come before what is in them where they match as well.
- * `origin` is the site's, as the page is open at.
+ * may be empty), best match first, and rooms before what is in them where
+ * they match as well. `origin` is the site's, as the page is open at.
  */
 export function suggestPlaces(
 	query: string,

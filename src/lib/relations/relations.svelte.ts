@@ -1,7 +1,7 @@
 import { untrack } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { account } from '#lib/atproto/account.svelte.ts';
-import { APPVIEW_AUDIENCE, BSKY_METHODS, GRAPH } from '#lib/atproto/config.ts';
+import { APPVIEW_AUDIENCE, BSKY_METHODS, GRAPH, PUBLIC_APPVIEW } from '#lib/atproto/config.ts';
 import { missingScope, own, XrpcError } from '#lib/atproto/xrpc.ts';
 import {
 	FIELD,
@@ -18,27 +18,23 @@ import {
 
 /**
  * How the signed-in person stands with the accounts on the page, and the
- * follows and blocks they make here.
+ * follows and blocks they make here. read.ts reads the answers and makes the
+ * records.
  *
- * Who follows and blocks whom is public on Bluesky, so it is read the way
- * the Directory reads profiles: from Bluesky's public AppView, signed out,
- * thirty accounts a call (`app.bsky.graph.getRelationships`). Who they know
- * in common is not public: it is read as them, one account at a time, by
- * asking their own server to pass `app.bsky.actor.getProfile` on to
- * Bluesky's AppView.
+ * Who follows and blocks whom is public on Bluesky, so it is read signed out,
+ * from Bluesky's public AppView. Who they know in common is not public: it is
+ * read as them, one account at a time, by asking their own server to pass
+ * `app.bsky.actor.getProfile` on to the AppView.
  *
- * Following and blocking write a record into the person's own repo, and
- * undoing either deletes it: what any Bluesky app does. What is written
- * shows straight away; if their server refuses, it is taken back and the
- * page says why.
+ * What is written shows straight away; if their server refuses, it is taken
+ * back and the page says why.
  *
- * Both, and the read of who they know in common, need the following
+ * Writing, and the read of who they know in common, need the following
  * permission (FOLLOW_SCOPES), which signing in may have left out. Then
- * nothing is asked as them, the buttons are off, and the page offers to
- * allow it (account.following).
+ * nothing is asked as them, the buttons are off, and the page offers to allow
+ * it (account.following).
  */
 
-const APPVIEW = 'https://public.api.bsky.app';
 /** The most accounts one getRelationships call takes. */
 const BATCH = 30;
 /** How many calls are in the air at once. */
@@ -67,9 +63,7 @@ class Relations {
 	 * cached for a while, so later reads do not overwrite them.
 	 */
 	#touched = new Set<string>();
-	/** Accounts blocked or unblocked here this visit. */
 	#blocked = new Set<string>();
-	/** Accounts followed or unfollowed here this visit. */
 	#followed = new Set<string>();
 	#asked = new Set<string>();
 	#askedKnown = new Set<string>();
@@ -112,7 +106,6 @@ class Relations {
 		return this.#current ? this.#known.get(did) : undefined;
 	}
 
-	/** Whether a follow or block of this account is being written or deleted. */
 	busy(did: string) {
 		return this.#current && this.#busy.has(did);
 	}
@@ -124,9 +117,9 @@ class Relations {
 
 	/**
 	 * Whether the person blocked this account here this visit (true), or
-	 * unblocked it (false), while the block is being written too. Undefined
-	 * if they did neither: src/lib/blocks reads their blocks for itself, and
-	 * takes this over what it read, which can be minutes old.
+	 * unblocked it (false), while it is being written too. Undefined if they
+	 * did neither. src/lib/blocks takes this over the blocks it read for
+	 * itself, which can be minutes old.
 	 */
 	blockedHere(did: string): boolean | undefined {
 		if (!this.#current || !this.#blocked.has(did)) return undefined;
@@ -134,10 +127,9 @@ class Relations {
 	}
 
 	/**
-	 * Whether the person followed this account here this visit (true), or
-	 * unfollowed it (false). Undefined if they did neither. src/lib/blocks
-	 * takes it over the follows it read, as it does blockedHere, since a
-	 * moderation list doesn't block or mute someone its subscriber follows.
+	 * The same for a follow. src/lib/blocks takes it over the follows it read,
+	 * since a moderation list doesn't block or mute someone its subscriber
+	 * follows.
 	 */
 	followedHere(did: string): boolean | undefined {
 		if (!this.#current || !this.#followed.has(did)) return undefined;
@@ -169,7 +161,6 @@ class Relations {
 		}
 	}
 
-	/** Ask again about an account whose read failed. */
 	retry(did: string) {
 		this.#asked.delete(did);
 		this.want([did]);
@@ -191,7 +182,7 @@ class Relations {
 				['actor', viewer],
 				...batch.map((did) => ['others', did])
 			]);
-			const res = await fetch(`${APPVIEW}/xrpc/app.bsky.graph.getRelationships?${params}`, {
+			const res = await fetch(`${PUBLIC_APPVIEW}/xrpc/app.bsky.graph.getRelationships?${params}`, {
 				credentials: 'omit'
 			});
 			const body: unknown = await res.json().catch(() => null);
@@ -215,9 +206,8 @@ class Relations {
 	}
 
 	/**
-	 * Ask who the person follows that follows this account. Their server
-	 * passes the request on to Bluesky's AppView, signed as them, so it needs
-	 * the permission for it; without it, this is left unknown.
+	 * Ask who the person follows that follows this account. Without the
+	 * permission it is left unknown.
 	 */
 	wantKnown(did: string) {
 		const viewer = this.#sync();

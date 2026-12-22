@@ -2,17 +2,15 @@
  * The share card for every page: what a link to it shows when it is posted
  * somewhere, which is a picture, a title and a line.
  *
- * A card is made from what the site already says about the page (the rooms
- * in src/lib/rooms.ts, the games in src/lib/arcade/board.ts, an account's
- * entry in the Directory), so adding a room gives it a card. The pictures
- * are drawn from this by src/lib/og/render.ts, and the tags that point at
- * them are written into each page by src/hooks.server.ts. docs/share-cards.md
- * has the whole of it.
+ * A card is made from what the site already says about the page, so adding a
+ * room gives it one. render.ts draws the pictures from this, and
+ * src/hooks.server.ts writes the tags that point at them into each page
+ * (docs/share-cards.md).
  *
  * Pure, so it can be tested without a browser.
  */
 
-import { GAMES } from '#lib/arcade/board.ts';
+import { GAME_IDS, GAMES } from '#lib/arcade/board.ts';
 import type { GameId } from '#lib/data/types.ts';
 import { TIER_NAME, type Member } from '#lib/directory/members.ts';
 import {
@@ -26,7 +24,7 @@ import {
 import { AREAS, type AreaId } from '#lib/settings/areas.ts';
 import { GROUP_NAME, SITE_LINE, SITE_NAME } from '#lib/site.ts';
 
-/** Which drawing a card carries: one for Home, one for each room and each thing inside one, one for an account. */
+/** Which drawing a card carries (scenes.ts). */
 export type Scene =
 	| 'home'
 	| RoomId
@@ -39,19 +37,15 @@ export type Scene =
 	| 'account';
 
 export type Card = {
-	/** The page's address on the site. */
 	path: string;
 	/** The picture's name: it is served at /og/<image>.png. */
 	image: string;
 	/** What the page is called on the card, set large. */
 	name: string;
-	/** One line on what it is. */
 	line: string;
-	/** What the card is called where a link is shown: the page's title. */
+	/** What is said beside the picture where a link is shown. */
 	title: string;
-	/** What is said under that title. */
 	description: string;
-	/** The picture, in words, for someone who cannot see it. */
 	alt: string;
 	/** What the page is in, where that is not Home: "Landmarks", "Arcade", "Directory". */
 	within: string | null;
@@ -63,7 +57,6 @@ export type Card = {
 	scene: Scene;
 	/** Whether anyone may go in. The rooms that keep what people write are for members. */
 	open: boolean;
-	/** The account the card is for, on an account's card. */
 	member?: Member;
 };
 
@@ -124,7 +117,7 @@ const SUB_CARDS: Card[] = SUBROOMS.map((sub) => {
 	};
 });
 
-const GAME_CARDS: Card[] = (Object.keys(GAMES) as GameId[]).map((id) => {
+const GAME_CARDS: Card[] = GAME_IDS.map((id) => {
 	const game = GAMES[id];
 	return {
 		path: game.path,
@@ -147,7 +140,6 @@ const GAME_CARDS: Card[] = (Object.keys(GAMES) as GameId[]).map((id) => {
 const SETTINGS_LINE =
 	'Who sees where you are, how the site looks, and which app Bluesky links open in. Kept in your browser, and in your own account once you sign in.';
 
-/** What each area of Settings holds (src/lib/settings/areas.ts), for the card of its page. */
 const AREA_LINES: Record<AreaId, string> = {
 	presence:
 		'A member’s status, an emoji and a few words beside their name, and whether the other members see which room they’re in.',
@@ -167,7 +159,6 @@ const AREA_LINES: Record<AreaId, string> = {
 		'The app that links to Bluesky profiles and posts open in, and your Aturi declaration of it.'
 };
 
-/** A card for each area of Settings, drawn on the scene Settings has. */
 const AREA_CARDS: Card[] = AREAS.map((area) => ({
 	path: area.path,
 	image: `settings-${area.id}`,
@@ -184,7 +175,6 @@ const AREA_CARDS: Card[] = AREAS.map((area) => ({
 	open: true
 }));
 
-/** What Notifications holds: the page says it in its own words once it knows who is looking. */
 const NOTIFICATIONS_LINE =
 	'Announcements for everyone, what happens in the rooms for members, and Bluesky notifications from the cluster for anyone who allows it.';
 
@@ -254,7 +244,6 @@ const PAGE_CARDS: Card[] = [
 	}
 ];
 
-/** Crossings, the game on the Map (src/routes/map/crossings), drawn on the map's own scene. */
 const CROSSINGS_LINE =
 	'A game the three communities on the Map play by talking across their borders. Replies back and forth, and new mutual follows, lay planks on the bridges between them.';
 
@@ -274,7 +263,6 @@ const CROSSINGS_CARD: Card = {
 	open: OPEN_ROOMS.has('map')
 };
 
-/** Hosts, the Directory's list of servers (src/routes/directory/hosts), drawn on the Directory's own scene. */
 const HOSTS_LINE =
 	'The servers the Directory’s accounts are on, off Bluesky’s own, and which of them take new accounts, asked of each one as the page opens.';
 
@@ -306,10 +294,9 @@ export const CARDS: Card[] = [
 ];
 
 /**
- * Pages that are left without a card on purpose: a link to one of them
- * shows nothing of its own. Signing in comes back to the first, and nobody
- * should be sent there. The back room is only for the group's admins and
- * moderators, and has nothing to show anyone else.
+ * Pages that are left without a card on purpose. Signing in comes back to
+ * the first, and nobody should be sent there. The back room is only for the
+ * group's admins and moderators.
  */
 export const NO_CARD: readonly string[] = ['/oauth/callback', '/backroom'];
 
@@ -317,16 +304,12 @@ const key = (path: string) => (path.length > 1 ? path.replace(/\/+$/, '') : path
 const BY_PATH = new Map(CARDS.map((card) => [card.path, card]));
 const BY_IMAGE = new Map(CARDS.map((card) => [card.image, card]));
 
-/** The card a picture's name stands for, among the pages that are not accounts. */
 export const cardForImage = (image: string) => BY_IMAGE.get(image);
 
 /** A number as it is printed on a card in the Directory: "004". */
 const numbered = (n: number) => String(n).padStart(3, '0');
 
-/**
- * An account as its card names it: its handle, with no @ before it, or its
- * DID where it has no handle of its own.
- */
+/** An account as its card names it: its handle with no @, or its DID where it has no handle. */
 export const accountName = (member: Member) =>
 	member.slug.startsWith('did:') ? member.slug : member.handle;
 
@@ -364,9 +347,8 @@ export function accountCard(member: Member): Card {
 }
 
 /**
- * The card for an address. An account's page is found among `members`,
- * where they are given; anything else unknown gets Home's card, and a page
- * left out on purpose gets none.
+ * The card for an address. An account's page is found among `members`. A
+ * page nobody gave a card gets Home's, and one left out on purpose gets none.
  */
 export function cardFor(pathname: string, members?: ReadonlyMap<string, Member>): Card | null {
 	const path = key(pathname);

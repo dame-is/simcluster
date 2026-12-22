@@ -5,11 +5,10 @@
 	import { kept } from '#lib/ui/kept.svelte.ts';
 
 	/**
-	 * The report form: why something should come to the moderators' notice,
-	 * and a line more if the member wants. It opens over whatever room the
-	 * thing is in (`moderation.report`), and the report goes from the
-	 * member's own account to the group's host, which puts it in the queue
-	 * the back room reads.
+	 * The report form: why something should come to the moderators' notice. It
+	 * opens over whatever room the thing is in (`moderation.report`), and the
+	 * report goes from the member's own account to the group's host, which puts
+	 * it in the back room's queue.
 	 */
 
 	const uid = $props.id();
@@ -39,6 +38,7 @@
 			rule = '';
 			words = '';
 			problem = null;
+			sending = false;
 			sent = false;
 			dialog.showModal();
 		}
@@ -54,7 +54,10 @@
 		const cited = breaksRule ? rules.find((r) => r.title === rule) : undefined;
 		// The rule goes by its record where the host gave one, and by its title in the words either way.
 		const text = cited ? `Rule: ${cited.title}${words.trim() ? `\n\n${words.trim()}` : ''}` : words;
-		problem = await moderation.submitReport(what, reason, text, cited?.uri);
+		const refused = await moderation.submitReport(what, reason, text, cited?.uri);
+		// Closed meanwhile, and perhaps opened for something else: that form isn't this report's.
+		if (moderation.reporting !== what) return;
+		problem = refused;
 		sending = false;
 		if (!problem) sent = true;
 	}
@@ -105,7 +108,7 @@
 						<label class="label" for="{uid}-rule">Which rule?</label>
 						<select id="{uid}-rule" class="field" bind:value={rule} required>
 							<option value="" disabled>Pick one</option>
-							{#each rules as r (r.title)}
+							{#each rules as r, i (i)}
 								<option value={r.title}>{r.title}</option>
 							{/each}
 						</select>

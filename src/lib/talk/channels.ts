@@ -4,12 +4,9 @@
  * and a line that names none is in the chat room's own channel, which is
  * where every line written before rooms had channels still is.
  *
- * Talk in a room goes into that room's channel, from the chat that opens
- * over the room (./ChannelPanel.svelte). The chat room holds every channel,
- * with a list to switch between them, so a channel can be read and joined
- * from there as well (src/routes/chat). A room inside a room (Landmarks'
- * rooms) talks in the channel of the room it is in, as the people in it are
- * in that room.
+ * The chat that opens over a room (./ChannelPanel.svelte) shows that room's
+ * channel, and the chat room (src/routes/chat) holds them all. A room inside
+ * a room (Landmarks' rooms) talks in the channel of the room it is in.
  *
  * Pure, so it can be tested without a browser.
  */
@@ -17,7 +14,6 @@
 import type { Message } from '#lib/data/types.ts';
 import { ROOMS, roomById, roomForPath, type Room, type RoomId } from '#lib/rooms.ts';
 
-/** A channel is named by its room. */
 export type ChannelId = RoomId;
 
 /** The chat room's own channel: where a line that names no channel is. */
@@ -45,10 +41,8 @@ export function channelForPath(pathname: string): ChannelId | null {
 	return room && KNOWN.has(room.id) ? room.id : null;
 }
 
-/** The room a channel belongs to. */
 export const roomOf = (channel: ChannelId): Room => roomById(channel)!;
 
-/** Where a channel is read in full: the chat room, on that channel. */
 export const channelHref = (channel: ChannelId): '/chat' | `/chat?channel=${ChannelId}` =>
 	channel === MAIN ? '/chat' : `/chat?channel=${channel}`;
 
@@ -60,14 +54,13 @@ export const channelInSearch = (search: { get(name: string): string | null }): C
 export const channelName = (channel: ChannelId): string =>
 	channel === MAIN ? 'the chat' : `the ${roomOf(channel).name} chat`;
 
-/** The lines in one channel, in the order they came. */
 export const linesIn = (messages: readonly Message[], channel: ChannelId): Message[] =>
 	messages.filter((line) => line.channel === channel);
 
 /**
- * A line as the log shows it, by its key and where it stands in the
- * channel's order: by time, and lines from the same millisecond by id, as
- * the rooms sort them (src/lib/atproto/records.ts).
+ * A line by its key and where it stands in the channel's order: by time, and
+ * lines from the same millisecond by id, as the rooms sort them
+ * (src/lib/atproto/records.ts).
  */
 export type Mark = { key: string; at: number; id: string };
 
@@ -75,12 +68,11 @@ const later = (a: Mark, b: Mark) => a.at > b.at || (a.at === b.at && a.id > b.id
 
 /**
  * How many lines at the foot of a log came after `last`, the line that was
- * at its foot before: the new ones. Lines that go in above it are not new.
- * Those are older lines read late: a repo pulled after the others on
- * opening, or someone's lines held back until it is known whether they
- * block the member (src/lib/blocks). If `last` has gone (taken down, or now
- * part of a stub), whatever comes after where it stood is new. With nothing
- * at the foot before, nothing is.
+ * at its foot before: the new ones. Lines that go in above it are older ones
+ * read late: a repo pulled after the others on opening, or someone's lines
+ * held back until it is known whether they block the member
+ * (src/lib/blocks). If `last` has gone (taken down, or now part of a stub),
+ * whatever comes after where it stood is new.
  */
 export function newAtFoot(lines: readonly Mark[], last: Mark | null): number {
 	if (!last) return 0;

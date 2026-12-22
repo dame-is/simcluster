@@ -6,7 +6,7 @@ How the Feed room gets its posts, which ones it shows, what someone signed in ca
 
 - The Feed is every post and repost by the 537 accounts in the Directory, newest first, as they happen.
 - It is read from Bluesky's Jetstream, in the visitor's browser, or from microcosm's when neither of Bluesky's hosts can be reached. The site has no server and keeps nothing: close the tab and the timeline is gone.
-- What a post says, its pictures, counts and labels come from Bluesky's AppView, 25 posts per call, and only for the posts about to be drawn.
+- What a post says, its pictures, counts and labels come from Bluesky's AppView, at most 25 posts per call, and only for the posts about to be drawn.
 - It reaches back about a day and a half at most, because that is what Jetstream keeps.
 - Anyone signed in can like, repost, reply and quote, and edit or delete their own posts. Those are records in their own Bluesky account, as if they had done it in Bluesky's app.
 - The room is open to anyone (`OPEN_ROOMS` in `src/lib/rooms.ts`). It reads only public data.
@@ -31,9 +31,9 @@ Quiet alone is not enough. Measured on 21 December 2026, from one place, Jetstre
 
 **How long it takes.** The same day, replaying 15 minutes took under a second, 30 minutes 3 to 5 seconds, 45 minutes 5 to 9, and an hour 10 to 25, with a slow start of 7 to 13 seconds. So the room starts half an hour back: the list showed after about 6 seconds, against about 11 for an hour. The rest comes in below as the reader scrolls. When the Feed was first built the hour took one to three seconds, so these numbers change with Jetstream, and will drift.
 
-**Further back.** At the end of the list the room reads the two hours before, on separate sockets that close once they reach the start of what is already loaded. It can keep doing that until Jetstream has nothing older. Version 1 kept about 36 and a half hours when measured; version 2 says it keeps about 36. Asking for older than that gets an `OutdatedCursor` info message, and the room says it has reached the end. If the stretch can't be read, the room says so and offers to try again. Until 21 December 2026 it counted the stretch as read and went on to the one before, which left a hole.
+**Further back.** At the end of the list the room reads the two hours before, on separate sockets that close once they reach the start of what is already loaded. It keeps doing that while the end stays in view, until Jetstream has nothing older or three stretches in a row have brought nothing that fits what is chosen; then a button reads on. An end reached while Jetstream can't be reached is read past once the connection is back. Version 1 kept about 36 and a half hours when measured; version 2 says it keeps about 36. Asking for older than that gets an `OutdatedCursor` info message, and the room says it has reached the end. If the stretch can't be read, the room says so and offers to try again. Until 21 December 2026 it counted the stretch as read and went on to the one before, which left a hole.
 
-**Coming and going.** Leaving the room keeps the stream open for a minute, so opening a thread and coming back doesn't start over. A hidden tab lets go of its sockets after a minute and picks up from its cursors when it is shown again.
+**Coming and going.** Leaving the room keeps the stream open for a minute, so opening a thread and coming back doesn't start over. A hidden tab lets go of its sockets after a minute and picks up from its cursors when it is shown again. So does a tab that was opened out of sight.
 
 **When a host can't be reached.** There are four, listed in order in `src/lib/feed/hosts.ts`:
 
@@ -52,7 +52,7 @@ The last column was measured on 21 December 2026. [microcosm](https://www.microc
 - A lane that has heard nothing for 10 minutes is opened again on Bluesky's other host, in case its own has stopped sending without closing. If both of Bluesky's go silent without closing, the lane goes back and forth between them and never tries microcosm's: silence alone can't be told from accounts that are quiet.
 - A lane on one of microcosm's hosts goes back to try Bluesky's after half an hour. The host that last worked is remembered for as long, so the next stretch, or the next room, starts there.
 - On a different host a lane goes by time and not by sequence number, from 2 seconds before what it last saw, because each host's times are its own. They differed by up to 0.8 seconds when measured. A post that comes twice shows once.
-- The room says "Can't reach Jetstream" while any lane has no host, and "Live" only when none is in trouble.
+- The room says "Can't reach Jetstream" while any lane has no host, and "Live" only when none is in trouble. If the list of accounts itself didn't load, the room says so and to reload the page, and its state reads "Not loaded".
 
 microcosm's hosts run version 1, which has another address, other names for what is asked, no sequence numbers and messages of another shape. `hosts.ts` asks in its words and turns its messages into version 2's, so the rest of the code reads one kind. Version 1 also doesn't say when it is asked for more than it keeps: it starts at the oldest it has. So a lane isn't sent there for anything older than the host keeps.
 
@@ -78,7 +78,7 @@ The code that keeps the posts, reposts and deletes in order, and decides what is
 - **Replies.** By default a reply shows only when it answers someone in the Directory, with the post it answers above it. The other choices are all replies, or none.
 - **Reposts.** A post reposted by several people shows once, with who reposted it, on one line over the post: a name too long for the line is cut short. It sits at its latest repost. When the post itself is in the timeline too (its author is in the Directory), it still shows once, wherever the later of the two puts it.
 - **New posts** wait behind an "N new posts" button, so nothing moves while someone is reading. At the top of the page up to three at a time come straight in, once the AppView has them, so each arrives whole rather than as a grey placeholder that grows; the list moves down to make room and they fade in above it. More than three at once wait behind the button even at the top, and so does any post made more than 30 seconds before the list last took posts in, which is one the replay brought late. The rules are in `FeedList.svelte` and `feed.svelte.ts`.
-- A post shown above a newer reply is not shown again as itself further down.
+- A post shown above a newer reply is not shown again as itself further down. A repost of it still is, since that says something the reply doesn't.
 
 ## Labels, mutes and blocks
 
@@ -89,7 +89,7 @@ The AppView puts each account's and each post's labels in what it returns, and t
 - `!warn`: the post is covered, with a button to show it.
 - `porn`, `sexual`, `nudity` and `graphic-media` (and `gore`, its older name): the pictures or video are covered, shown, or the post is left out of the timeline and of replies, as the person has chosen on Bluesky, once they let the site read that. Until then they are covered, with a button to show them. Signed out, the adult ones can't be uncovered here at all. The rules are the ones every room shares ([Content warnings](atproto.md#content-warnings)).
 
-Signed in, posts are read through the person's own server, so the AppView answers as it would in Bluesky's app: a muted account's posts are covered and a block either way hides the post.
+Signed in, posts are read through the person's own server, so the AppView answers as it would in Bluesky's app: a muted account's posts are covered and a block either way hides the post. If their server won't pass the question on (a refusal, or a 501 from one that can't), posts and threads are read as anyone sees them, and liking and reposting are off. If it only fails to answer, or says nothing for 15 seconds, a thread offers to try again, and a post the list has nothing of yet is shown as anyone sees it. Liking and reposting are off while any such post, or one read before they signed in, is waiting for their server: what anyone sees doesn't say what the person has already liked or whom they block. Posts that got no answer, from their server or from the AppView, are asked for again after a second and a half, then less often, up to once a minute, one call at a time. As soon as any call is answered, or the browser is back online, all of them are asked for at once.
 
 This is not all of Bluesky's moderation. Labelers the person subscribes to are not asked, and neither are the words they mute. Someone who relies on those should know that the Feed falls short of the app there.
 
@@ -98,14 +98,14 @@ This is not all of Bluesky's moderation. Labelers the person subscribes to are n
 - **Like and repost** write an `app.bsky.feed.like` or `app.bsky.feed.repost` record to the person's own repo. The button changes at once and changes back if their server says no. Pressing it again deletes the record.
 - **Reply** and **Quote** open the site's composer on that post (`composer.reply`, `composer.quote`, see "Posting to Bluesky" in `docs/atproto.md`), so what is written can have pictures, a link card or an embedded post, can go on as a thread, and is kept as a draft until it is sent. Signed out, they bring up the sign-in box instead. Quote is greyed out on a post whose author has turned quoting off, and Reply on one whose replies are closed.
 - On the person's own posts the "…" menu also has **Edit**, for as long as Bluesky would show the edit (one edit, within five minutes of the post going up), which opens the composer on it, and **Delete…**, which asks first and then deletes the record from their repo.
-- What the person sends shows here before Jetstream or the AppView has it (`src/lib/feed/sent.ts`). A new post, reply or quote goes into the timeline straight away, but only where the Feed would show it anyway: the person has to be in the Directory, and a reply has to pass the reply choice. So someone who isn't in the Directory sees their reply on the thread page and not in the timeline. If they are reading further down, it waits above with the other new posts. The post it answers or quotes counts it at once (from the record, so a quote made by pasting a link counts too), and then everything is read again from the AppView, which brings pictures and cards, since a record only points at them. An edit changes the words in place. A delete, from the menu or from the composer's panel, takes the post out of the timeline and the counts back down, and a thread page left open on a deleted post says it has gone.
+- What the person sends shows here before Jetstream or the AppView has it (`src/lib/feed/sent.ts`). A new post, reply or quote goes into the timeline straight away, but only where the Feed would show it anyway: the person has to be in the Directory, and a reply has to pass the reply choice. So someone who isn't in the Directory sees their reply on the thread page and not in the timeline. If they are reading further down, it waits above with the other new posts. The post it answers or quotes counts it at once (from the record, so a quote made by pasting a link counts too), and then everything is read again from the AppView, which brings pictures and cards, since a record only points at them. An edit changes the words in place, and they stay while the AppView still has the old version, for about 20 seconds; after that its answer is taken. A delete, from the menu or from the composer's panel, takes the post out of the timeline and the counts back down, and a thread page left open on a deleted post says it has gone.
 - The scopes this needs are listed in `docs/atproto.md`. Adding them means everyone who signed in before the Feed existed is asked to sign in again the next time they come. Liking and reposting need their own permission, a box on the sign-in screen that the person can untick. Without it, the Feed reads posts as anyone sees them, and pressing like or repost opens a box that offers to allow it at their host. Replying, quoting, editing and deleting all need posting allowed, another box on the sign-in screen. Without it, the composer says so and offers to allow it at their host, and so does Delete.
 - None of this has been tried with a real account yet. The calls follow the documented record types and the same OAuth session the rooms use, but the first real like, repost, reply, quote, edit and delete are still to come.
 
 ## What it costs a visitor
 
 - Four WebSockets while the room is open (and for a minute after), fewer when the tab is hidden.
-- One AppView call for every 25 posts drawn, and one for each thread opened.
+- One AppView call for every 25 posts drawn (fewer to a call when their addresses are long), and one for each thread opened.
 - Profiles for the "Reposted by" lines and the "Posting most" list, read the way the Directory reads them.
 
 ## Not yet
@@ -120,11 +120,12 @@ This is not all of Bluesky's moderation. Labelers the person subscribes to are n
 ```
 src/routes/feed/+page.svelte       the room: the timeline, or a thread when the address names a post
 src/lib/feed/
-  hosts.ts                         the Jetstream hosts, what differs between them, and which is next (tested)
+  hosts.ts                         the Jetstream hosts, what differs between them, which is next, and opening a message (tested)
   jetstream.ts                     the sockets: lanes, catching up, reading back, moving between hosts (tested)
   timeline.ts                      posts, reposts and deletes in order, and what is shown (tested)
-  feed.svelte.ts                   the room's state: the stream, the choices, new posts
-  appview.ts, posts.svelte.ts      reading posts and threads from the AppView
+  further.ts                       what the list does as its end comes near (tested)
+  feed.svelte.ts                   the room's state: the stream, the choices, new posts (tested)
+  appview.ts, posts.svelte.ts      reading posts and threads from the AppView (posts.svelte.ts tested)
   moderation.ts                    which labels hide or cover what (tested)
   richtext.ts                      facets, drawn as links, mentions and tags (tested)
   actions.svelte.ts                like, repost, and deleting your own posts

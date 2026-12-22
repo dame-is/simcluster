@@ -3,8 +3,7 @@
  * got to, and what it suggests next from where they are (./steps.ts). The
  * site's tools have its button and card (src/lib/ui/Header.svelte), Home
  * ticks off its rooms and points to the next one (src/lib/floor/), and the
- * Rooms page under Settings brings it back once it has been put away, by the person or
- * by itself when it was all done (./TourNote.svelte).
+ * Rooms page under Settings brings it back once it has been put away.
  *
  * It is for members: everything on its list is in the members' rooms. It
  * waits until the person's account has been read, so a tour put away on
@@ -55,7 +54,6 @@ class Guide {
 		return !!tour.record.greeted;
 	}
 
-	/** The rooms gone into. */
 	seen = $derived(new Set<string>([...tour.record.rooms, ...Object.keys(looked.rooms)]));
 
 	progress: Progress = $derived(progressOf(this.seen, new Set(tour.record.tasks)));
@@ -73,7 +71,6 @@ class Guide {
 	/** What to do next, from the room this tab is in. */
 	next: Next | null = $derived(nextOf(this.progress, roomForPath(page.url.pathname)?.id ?? null));
 
-	/** The room Home points to as the next. */
 	nextRoom = $derived(nextRoom(this.next));
 }
 

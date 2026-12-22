@@ -15,18 +15,15 @@
 	/**
 	 * The list of apps a Bluesky link can open in, to choose one. It is a
 	 * popover with the given id, opened by any button that names it
-	 * (`popovertarget`). In a wide window it hangs from that button; on a
-	 * phone it comes up from the dock as a sheet. A choice holds at once and
-	 * the list stays open, so the arrow keys can go down it; a press outside,
-	 * Escape or Done puts it away.
+	 * (`popovertarget`), and hangs from that button in a wide window. A choice
+	 * holds at once and the list stays open, so the arrow keys can go down it.
 	 *
-	 * At the top, asking each time (the list that opens from a link,
-	 * ./LinkPicker.svelte), and for someone who has declared an app in their
-	 * Aturi declaration, following it. Then a few apps (FEATURED in
-	 * ./clients.ts), and the rest folded under "More apps".
+	 * At the top, asking each time (./LinkPicker.svelte), and for someone who
+	 * has declared an app in their Aturi declaration, following it. Then a few
+	 * apps (FEATURED in ./clients.ts), and the rest folded under "More apps".
 	 *
-	 * The apps' marks come from Aturi's catalog too, and are only fetched the
-	 * first time the list opens: one of them alone is 34KB.
+	 * The apps' marks come from Aturi's catalog too, and are large, so they are
+	 * only fetched the first time the list opens.
 	 */
 	let { id }: { id: string } = $props();
 
@@ -255,7 +252,6 @@
 		display: none;
 	}
 
-	/* A chevron that turns down when the list unfolds. */
 	.more summary::before {
 		content: '';
 		width: 6px;
@@ -287,7 +283,6 @@
 		gap: 2px;
 	}
 
-	/* A row per app: its mark, its name, its address, and the row filled in when it is the one. */
 	.app {
 		display: grid;
 		grid-template-columns: 24px minmax(0, 1fr) auto;

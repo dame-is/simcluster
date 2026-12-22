@@ -20,10 +20,9 @@ export const boxOf = (cells: Cells): Box => ({
 });
 
 /**
- * What lies over the window's edges: the site's tools along the top, the
- * zoom buttons along the bottom, on a phone the dock and whatever sheet is
- * up, and beside a picked room the card that describes it. The floor is
- * fitted and centred in what they leave clear.
+ * What lies over the window's edges: the site's tools, on a phone the dock
+ * and whatever sheet is up, and beside a picked room the card that describes
+ * it. The floor is fitted and centred in what they leave clear.
  */
 export type Insets = { top: number; bottom: number; left?: number; right?: number };
 
@@ -57,7 +56,6 @@ export function frame(
 	};
 }
 
-/** A rectangle with `by` taken off every side. */
 export const inset = (box: Box, by: number): Box => ({
 	x: box.x + by,
 	y: box.y + by,
@@ -96,7 +94,6 @@ export function focus(
  */
 export const READABLE = 0.5;
 
-/** A range a number is kept in. */
 type Range = [min: number, max: number];
 
 const within = (value: number, [min, max]: Range) => Math.max(min, Math.min(max, value));
@@ -202,10 +199,8 @@ export function closeUp(heart: Box, width: number, height: number, insets: Inset
 
 /**
  * The transform a window like that opens on: the floor at that size, with
- * `about` in the middle of the window. `about` is the heart itself, or the
- * room someone has just come out of. Each way, the window stops at the
- * floor's edge, since there is nothing past it to show; a way the floor is
- * shorter than the window, it is centred.
+ * `about` in the middle of the window, as near as the floor's edges let it
+ * be. `about` is the heart itself, or the room someone has just come out of.
  */
 export function near(
 	floor: Box,
@@ -244,13 +239,11 @@ export function nearestTo(things: readonly Thing[], point: { x: number; y: numbe
 
 /**
  * The thing a window comes to rest on from where it is, and where that
- * leaves it. It is the one that takes least to bring it to rest on (`settle`),
+ * leaves it: the one that takes least to bring it to rest on (`settle`),
  * counting how far the floor has to move and how far from the middle of the
- * window the thing is once it has. So the thing in the middle of the window
- * wins, and where the floor's edge or a short floor keeps a thing out of the
- * middle, it can still be come to rest on: by going as far towards it as
- * the floor goes. A window that is past the floor's edge is counted from
- * the edge.
+ * window the thing is once it has. So a thing the floor's edge keeps out of
+ * the middle can still be come to rest on. A window that is past the floor's
+ * edge is counted from the edge.
  */
 export function resting(
 	floor: Box,

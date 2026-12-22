@@ -210,9 +210,3 @@ export function missedDays(crowns: readonly Crown[]): string[] {
 	}
 	return out;
 }
-
-/** The web address of a post on bsky.app. */
-export function postLink(uri: string): string | null {
-	const m = /^at:\/\/([^/]+)\/app\.bsky\.feed\.post\/([^/]+)$/.exec(uri);
-	return m ? `https://bsky.app/profile/${m[1]}/post/${m[2]}` : null;
-}

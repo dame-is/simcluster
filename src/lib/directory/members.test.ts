@@ -6,6 +6,7 @@ import {
 	buildDirectory,
 	filterMembers,
 	hostedOn,
+	letterOf,
 	memberNamed,
 	mutualsOf,
 	slugsFor
@@ -193,6 +194,12 @@ describe('the directory of the saved graph', () => {
 				expect(directory.groups.get(name)?.parent).toBe(at ? member.path[at - 1] : undefined);
 			});
 		}
+	});
+
+	it('finds the file’s community a finer one sits in', () => {
+		const finest = directory.members.find((m) => m.path.length === MAX_SPLIT + 1)!;
+		for (const name of finest.path) expect(letterOf(directory, name)).toBe(finest.community);
+		expect(letterOf(directory, '')).toBe('');
 	});
 
 	it('counts each community’s accounts', () => {

@@ -79,7 +79,6 @@ export type TiesSideProps = SideProps & {
 	days: number;
 	weights: KindWeights;
 	onWeights: (next: KindWeights) => void;
-	/** Open two accounts as a pair. */
 	onPair: (a: number, b: number) => void;
 };
 
@@ -116,7 +115,6 @@ export const rawCount = (counts: KindWeights, ties: Ties) =>
 		0
 	);
 
-/** A row in a list of accounts. */
 export type AccountRowData = { pos: number; handle: string; sub: string };
 
 /** How many rows a list shows before "Show all". */

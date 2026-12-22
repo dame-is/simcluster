@@ -1,9 +1,7 @@
 /**
  * What is new in each room since the person in this browser last looked in
  * it, worked out from what the rooms already read, so nothing more is
- * fetched. Home marks each room's tile with how many new things it holds,
- * and draws a pull at the window's edge towards a room that has some and is
- * off the screen (src/lib/floor/).
+ * fetched. Home shows it on its tiles and in its pulls (src/lib/floor/).
  *
  * New is what someone else wrote, dated after the room was last looked at
  * (./looked.svelte.ts):
@@ -23,10 +21,9 @@
  * its count is of lines in any of them. A line already read in its channel,
  * from the chat over a room or the chat room's list, is not counted again.
  *
- * Votes and reactions are not counted: they are small, and come in
- * runs. The rooms that read public data (the Feed, the listening room, the
- * Map, the Directory, Tangled and Landmarks) read it only on their own
- * pages, so they have nothing to say here.
+ * Votes and reactions are not counted: they are small, and come in runs.
+ * The other rooms read public data, and only on their own pages, so they
+ * have nothing to say here.
  *
  * Pure, so it can be tested without a browser.
  */
@@ -42,10 +39,7 @@ export type News = Partial<Record<RoomId, number>>;
 /** When a room was last looked at, in milliseconds. 0 is not known, and then nothing in it is called new. */
 export type LookedAt = (room: RoomId) => number;
 
-/**
- * An ask on the Rainshare board (src/lib/rainshare/board.ts), or an album in
- * the Photos room (src/lib/photos/album.ts), as far as this needs it.
- */
+/** An ask on the Rainshare board, or an album in the Photos room, as far as this needs it. */
 export type AskLike = { at: number; mine: boolean };
 
 /** What the rooms with spaces of their own have read, once they have been opened: null until then. */
@@ -54,22 +48,18 @@ export type Pooled = { asks?: readonly AskLike[] | null; albums?: readonly AskLi
 /**
  * How far ahead of now something may be dated and still count: a clock a
  * minute fast is let off (as src/lib/atproto/records.ts lets off a drawing).
- * Anything dated further ahead is not new until its date comes, and looking
- * at a room marks it looked at no further ahead than this, so that one line
- * dated next year cannot leave the room saying nothing is new until then.
+ * Looking at a room marks it looked at no further ahead than this either, so
+ * that one line dated next year cannot leave the room saying nothing is new
+ * until then.
  */
 export const AHEAD = 60_000;
 
-/**
- * Something in a room: when it is dated, and the DID of whoever wrote it, or
- * null for nobody (the day's question). A chat line also has its channel.
- */
+/** Something in a room: when it is dated, and the DID of whoever wrote it, or null for nobody (the day's question). */
 type Dated = { at: number; by: string | null; channel?: ChannelId };
 
 /** Leaves out what stands as a stub (src/lib/blocks): nothing from someone hidden counts as new. */
 const unveiled = <T extends { veil?: unknown }>(list: readonly T[]) => list.filter((x) => !x.veil);
 
-/** Everything a room holds that can be new, dated and with whose it is. */
 function itemsIn(room: RoomId, db: Db, { asks, albums }: Pooled, me: string): Dated[] {
 	switch (room) {
 		case 'chat':
@@ -106,10 +96,9 @@ export const NEWSY: readonly RoomId[] = [
 ];
 
 /**
- * How many new things each room holds for the member `me`: what others
- * wrote after the room was last looked at. A room with nothing new is left
- * out. `seen`, if given, is the time of the last line read in each channel
- * of chat, and a line no later than that is not new either.
+ * How many new things each room holds for the member `me`, leaving out a
+ * room with none. `seen`, if given, is the time of the last line read in each
+ * channel of chat, and a line no later than that is not new either.
  */
 export function newsOf(
 	db: Db,
@@ -152,10 +141,8 @@ export function lookedUpTo(room: RoomId, db: Db, now: number, pooled: Pooled = {
 	return upTo;
 }
 
-/** A count as a tile or a pull shows it: past 99 it stops counting. */
 export const shownCount = (count: number): string | number => (count > 99 ? '99+' : count);
 
-/** A count in words, for a screen reader and a room's card. */
 export const newWords = (count: number): string =>
 	`${count > 99 ? 'More than 99' : count.toLocaleString()} new since you last looked`;
 
@@ -229,11 +216,10 @@ function byRoom(entries: Iterable<{ room: string; at: string }>): Looks['rooms']
 }
 
 /**
- * What a record holds, checked: undefined when it holds nothing usable. The
- * record is the person's own, but another app with access to the space
- * could have written it. A look dated further ahead of `now` than a clock
- * running fast explains (`AHEAD`) is left out: it would keep its room from
- * saying anything is new until then, on every device.
+ * What a record holds, checked: undefined when it holds nothing usable.
+ * Another app with access to the person's space could have written it. A look
+ * dated further ahead of `now` than AHEAD is left out: it would keep its room
+ * from saying anything is new until then, on every device.
  */
 export function looksOf(value: unknown, now = Date.now()): Looks | undefined {
 	if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;

@@ -1,22 +1,14 @@
 /**
  * The tour: a way round the site for someone new to it. It asks them into
  * every room, one after another, and suggests a few things to try on the
- * way: say something in the chat, vote in a poll, set a status. Each room
- * is ticked off as they go into it and each thing as they do it, and a bar
- * of the rooms, one piece each in the room's own ink, fills up as they go
- * (./TourCard.svelte, ./TourBar.svelte).
- *
- * Some rooms are only for going into. The Icebreakers and Tangled are on
- * the way round, so someone new sees the day's question and where to
- * report a problem or suggest something, but answering or filing is left to
- * them: nothing on the list asks for it.
+ * way (./TourCard.svelte, ./TourBar.svelte). Nothing on the list asks for an
+ * answer to the icebreaker or an issue on Tangled: those are left to them.
  *
  * Nothing has to be pressed to tick a thing off. A room is ticked off once
  * its page has been open to them, and a thing once the rooms hold what it
- * leaves behind: a line of theirs in the chat, a vote of theirs on a poll.
- * So someone who said hello in the chat before there was a tour finds it
- * ticked off already. What has been ticked off stays ticked off, even once
- * the line has gone from the chat: it is kept for the person, in this
+ * leaves behind, so someone who said hello in the chat before there was a
+ * tour finds it ticked off already. What has been ticked off stays ticked
+ * off, even once the line has gone from the chat: it is kept for them, in this
  * browser and in their account (./tour.svelte.ts, `tour` in
  * net.simcluster.preferences).
  *
@@ -74,7 +66,6 @@ export type Task = {
 	how: string;
 	/** The room it is done in, or null for one done anywhere (a status). */
 	room: RoomId | null;
-	/** Where to go to do it. */
 	path: TaskPath;
 };
 
@@ -231,11 +222,7 @@ export type Progress = {
 	finished: boolean;
 };
 
-/**
- * Where someone has got to. A room still being built is left out, since
- * members can't go into it yet (UNDER_CONSTRUCTION in src/lib/rooms.ts),
- * and comes into the tour once it opens.
- */
+/** Where someone has got to. A room still being built is left out until it opens (UNDER_CONSTRUCTION in src/lib/rooms.ts). */
 export function progressOf(seen: ReadonlySet<string>, done: ReadonlySet<string>): Progress {
 	const rooms = TOUR_ROOMS.filter((id) => !UNDER_CONSTRUCTION.has(id)).map((id) => ({
 		room: roomById(id)!,

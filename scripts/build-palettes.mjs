@@ -55,27 +55,9 @@ export const ROOMS = [
  *           the paper in light and in dark. They colour the rooms, the map's
  *           communities and people's discs.
  *   rooms   which ink each room wears, in the order of ROOMS. Neighbours on
- *           the floor get different inks where the palette has enough. The
- *           whiteboard sits between three rooms in three inks, so it takes
- *           the fourth, the quietest ink in most palettes. Landmarks wears
- *           the fourth in every palette too, far from the whiteboard on the
- *           wide floor: the rooms inside it are drawn in the other three
- *           (src/lib/rooms.ts).
- *           The feed, at the other end, takes an ink that neither the chat
- *           nor the arcade beside it wears. The polls take the chat's ink:
- *           the feed, the arcade and the icebreakers round them all wear
- *           others. redth.at, over the mark between the chat and Rainshare,
- *           takes the second ink, which neither of them wears. Rainshare,
- *           between redth.at and Tangled and over the Map, takes the
- *           first ink too, which none of those three wears. The listening
- *           room, under the feed and beside the icebreakers, takes the second
- *           ink, which neither of them wears. Tangled, beside Rainshare in
- *           the top right corner and over the Directory, takes the ink that
- *           neither of those wears: the fourth in most palettes. Landmarks
- *           and the whiteboard wear it too, but they are across the floor.
- *           The Photos room, between the feed and the listening room and
- *           beside the polls, takes the fourth ink too, which none of them
- *           wears.
+ *           the floor (src/lib/rooms.ts) get different inks where the palette
+ *           has enough. Landmarks wears the fourth in every palette, since the
+ *           rooms inside it are drawn in the other three.
  *   accent  the ink that links, the focus ring and the grid lines take
  *   danger, live  the inks for "this deletes something" and "this is on"
  *   more    true for the high-contrast palette: stronger edges, no tints
@@ -142,12 +124,10 @@ export const PALETTES = [
 		live: 2
 	},
 	{
-		// The trans pride flag: light blue, pink, white, pink, on the flag's blue
-		// thinned to a paper. In dark the first three stand about as light as the
-		// flag's own (#5bcefa, #f5a9b8, #ffffff). On light paper those are too pale
-		// to read, so the blue and the pink are deeper, and the white stripe, which
-		// the cards have already, is a slate. The second pink is far enough from
-		// the first, and from the slate, for people who see colour differently.
+		// The trans pride flag: light blue, pink, white, pink, on the flag's blue thinned to a paper.
+		// On light paper the flag's own inks are too pale to read, so the blue and the pink are
+		// deeper, and the white stripe, which the cards have already, is a slate. The second pink is
+		// far enough from the first, and from the slate, for people who see colour differently.
 		id: 'trans',
 		name: 'Trans pride',
 		ground: { h: 228, c: 1 },

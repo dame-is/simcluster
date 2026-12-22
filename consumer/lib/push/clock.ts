@@ -1,15 +1,7 @@
 /**
- * Push notifications, on the consumer's clock (docs/push.md):
- *
- * - every few seconds, checks the proofs browsers have handed in, and ties
- *   each device to the account that signed it;
- * - every quarter minute, asks simcluster.push_events() for replies, quotes,
- *   mentions and follows by the cluster's accounts that someone's device
- *   wants, and sends them;
- * - every minute, reads each announcer's announcements from their own
- *   server, and sends any new one to every device that wants them;
- * - every few seconds, takes the relays members' browsers have handed in
- *   from the rooms, checks each proof, and tells the people each names.
+ * Push notifications, on the consumer's clock (docs/push.md): tying devices
+ * to accounts, Bluesky from the cluster, announcements, and relays from the
+ * rooms. consumer.ts has how often each runs.
  *
  * Like Crossings it is optional. Without 004_push.sql the functions are
  * missing, the Data API answers 404, and the clock says so once and asks
@@ -19,7 +11,7 @@
 
 import { PUSH_AUDIENCE, REGISTER_METHOD, RELAY_METHOD } from './names.ts';
 import type { Log } from '../log.ts';
-import { getJson, pdsOf, type FetchJson } from '../net.ts';
+import { getJson, pdsOf, REPO, sleep, type FetchJson } from '../net.ts';
 import { StoreError, type Store } from '../store.ts';
 import { verifiedHandle, type HandleDeps } from './handles.ts';
 import {
@@ -32,7 +24,7 @@ import {
 	type EventRow,
 	type RelayRow
 } from './messages.ts';
-import { checkProof, signingKey, type Checked, type ProofOptions } from './proof.ts';
+import { checkProof, signingKey, UNASKED, type Checked, type ProofOptions } from './proof.ts';
 import { sendPush, type Sent, type Subscription, type VapidKeys } from './webpush.ts';
 
 /** How long to wait before asking again for a schema that didn't have 004. */
@@ -43,8 +35,22 @@ const SENDING = 10;
 const PDS_MS = 60 * 60_000;
 /** How long a writer's handle is kept. */
 const HANDLE_MS = 60 * 60_000;
-/** A relay older than this when taken (the consumer was down, say) is let go: news, not history. */
+/** A relay older than this (the consumer was down, say) is let go: news, not history. */
 export const RELAY_STALE_MS = 10 * 60_000;
+/**
+ * How long a round waits for other people's servers: once for the keys its
+ * proofs were signed with, and once for its writers' handles.
+ */
+export const ROUND_WAIT_MS = 3000;
+/** How long before a key that couldn't be asked for is asked for again. */
+export const ASK_AGAIN_MS = 15_000;
+/**
+ * How long a device's proof is left waiting while its key can't be asked for:
+ * enough to ask once more, since the page that sent it looks for half a minute.
+ */
+export const PROOF_WAIT_MS = 20_000;
+/** The most relays held while their keys can't be asked for. */
+const MOST_HELD = 100;
 
 export type PushOptions = {
 	vapid: VapidKeys | null;
@@ -59,6 +65,11 @@ export type PushOptions = {
 };
 
 type Store_ = Pick<Store, 'rpc' | 'select' | 'selectAll'>;
+type Relay = { id: number; proof: string; items: unknown; at: string };
+
+/** What `asking` comes to, or `otherwise` when that takes longer than a round waits. */
+const inTime = <T>(asking: Promise<T>, otherwise: T): Promise<T> =>
+	Promise.race([asking, sleep(ROUND_WAIT_MS).then(() => otherwise)]);
 
 /** Run `work` on each item, a few at a time, keeping the answers in order. */
 async function lanes<T, R>(
@@ -90,8 +101,10 @@ export class PushClock {
 	#missingAt: number | null = null;
 	#saidNoKeys = false;
 	#pds = new Map<string, { url: string | null; at: number }>();
-	/** Relay proofs already checked, until they run out: a member's browser uses one for several writes. */
-	#relayProofs = new Map<string, { checked: Checked; until: number }>();
+	/** Proofs already checked, until they run out: a member's browser uses one for several writes. */
+	#proofs = new Map<string, { checked: Checked; until: number }>();
+	/** Relays whose writer's key couldn't be asked for yet. */
+	#held: Relay[] = [];
 	#handles = new Map<string, { handle: string | null; at: number }>();
 
 	constructor(store: Store_, log: Log, options: PushOptions) {
@@ -161,19 +174,24 @@ export class PushClock {
 	/** Proofs browsers have handed in: check each, and tie the device to the account that signed it. */
 	proofs(now = Date.now()) {
 		return this.#step(now, async () => {
-			const waiting = await this.#store.select<{ endpoint: string; proof: string }>(
-				'push_subscriptions?select=endpoint,proof&proof=not.is.null&order=updated_at&limit=50'
+			const waiting = await this.#store.select<{
+				endpoint: string;
+				proof: string;
+				updated_at: string;
+			}>(
+				'push_subscriptions?select=endpoint,proof,updated_at&proof=not.is.null&order=updated_at&limit=50'
 			);
-			if (!waiting.length) return 0;
-			const results = await lanes(waiting, async ({ endpoint, proof }) => {
-				const checked = await checkProof(proof, {
-					audience: PUSH_AUDIENCE,
-					method: REGISTER_METHOD,
-					keyOf: (did) => signingKey(did, this.#options.plc, this.#get),
-					...this.#options.proof
-				});
-				return { endpoint, proof, ...checked };
-			});
+			const made = await Promise.all(
+				waiting.map(async ({ endpoint, proof, updated_at }) => {
+					const checked = await this.#check(proof, REGISTER_METHOD, now);
+					if (!('unasked' in checked)) return { endpoint, proof, ...checked };
+					// Left where it is for the next round, though not for ever.
+					if (now - Date.parse(updated_at) < PROOF_WAIT_MS) return null;
+					return { endpoint, proof, refused: checked.unasked };
+				})
+			);
+			const results = made.filter((r) => r !== null);
+			if (!results.length) return 0;
 			const n = await this.#store.rpc<number>('push_checked', { p_results: results });
 			const tied = results.filter((r) => 'did' in r).length;
 			this.#log.info(`push: ${results.length} proofs checked, ${tied} taken, ${n} devices updated`);
@@ -207,13 +225,14 @@ export class PushClock {
 
 	/** New announcements, for every device that wants them. */
 	announcements(now = Date.now()) {
+		const get: FetchJson = this.#options.get ?? ((url) => getJson(url, REPO));
 		return this.#step(now, async () => {
 			let n = 0;
 			for (const did of this.#options.announcers) {
 				const pds = await this.#pdsOf(did, now);
 				if (!pds) continue;
 				const url = `${pds}/xrpc/com.atproto.repo.listRecords?repo=${encodeURIComponent(did)}&collection=${ANNOUNCEMENT}&limit=20`;
-				const { status, body } = await this.#get(url);
+				const { status, body } = await get(url);
 				if (status !== 200) {
 					this.#log.warn(`push: announcements from ${did}: ${status}`);
 					continue;
@@ -244,104 +263,144 @@ export class PushClock {
 	/** Relays from the rooms: check whose each is, and tell the people it names who want to know. */
 	relays(now = Date.now()) {
 		return this.#step(now, async () => {
-			type Taken = { id: number; proof: string; items: unknown; at: string };
-			const taken = (await this.#store.rpc<Taken[]>('push_relays_take', { p_limit: 100 })) ?? [];
-			if (!taken.length) return 0;
+			const taken = (await this.#store.rpc<Relay[]>('push_relays_take', { p_limit: 100 })) ?? [];
+			const waiting = [...this.#held.splice(0), ...taken];
+			if (!waiting.length) return 0;
+			const fresh = waiting.filter((r) => now - Date.parse(r.at) <= RELAY_STALE_MS);
+			const stale = waiting.length - fresh.length;
+			// All at once, so that one server slow to answer doesn't hold up the rest.
+			const proofs = [...new Set(fresh.map((r) => r.proof))];
+			const checks = await Promise.all(proofs.map((p) => this.#check(p, RELAY_METHOD, now)));
 			let n = 0;
 			let refused = 0;
-			let stale = 0;
 			let told = 0;
-			for (const relay of taken) {
-				if (now - Date.parse(relay.at) > RELAY_STALE_MS) {
-					stale++;
+			const due: { did: string; items: RelayRow[] }[] = [];
+			for (const relay of fresh) {
+				const checked = checks[proofs.indexOf(relay.proof)];
+				if ('unasked' in checked && this.#held.length < MOST_HELD) {
+					this.#held.push(relay);
 					continue;
 				}
-				const checked = await this.#relayProof(relay.proof, now);
 				if (!('did' in checked)) {
 					refused++;
 					continue;
 				}
-				const items =
-					(await this.#store.rpc<RelayRow[]>('push_relay_claim', {
-						p_sender: checked.did,
-						p_items: relay.items
-					})) ?? [];
-				if (!items.length) continue;
-				const handle = await this.#handleOf(checked.did, now);
-				const subs = await this.#store.selectAll<Subscription & { did: string }>(
-					`push_subscriptions?select=endpoint,p256dh,auth,did&kinds=cs.{rooms}&did=in.${quoted(items.map((i) => i.to))}`
-				);
-				for (const item of items) {
-					const message = relayMessage(item, handle, now);
-					const theirs = subs.filter((s) => s.did === item.to);
-					if (!message || !theirs.length) continue;
-					told++;
-					const sent = await this.#send(theirs, message, 'high');
-					n += sent.filter((s) => s.ok).length;
+				try {
+					const items =
+						(await this.#store.rpc<RelayRow[]>('push_relay_claim', {
+							p_sender: checked.did,
+							p_items: relay.items
+						})) ?? [];
+					if (items.length) due.push({ did: checked.did, items });
+				} catch (e) {
+					// What was claimed before it still has to go out: a claim is made once.
+					this.#log.warn(`push: a relay not claimed: ${(e as Error)?.message ?? e}`);
 				}
 			}
-			this.#log.info(
-				`push: ${taken.length} relays from the rooms, ${told} people told, ${n} sends taken` +
-					(refused ? `, ${refused} refused` : '') +
-					(stale ? `, ${stale} too old` : '')
-			);
+			const writers = [...new Set(due.map((d) => d.did))];
+			const handles = await Promise.all(writers.map((did) => this.#handleOf(did, now)));
+			for (const { did, items } of due) {
+				try {
+					const handle = handles[writers.indexOf(did)];
+					const subs = await this.#store.selectAll<Subscription & { did: string }>(
+						`push_subscriptions?select=endpoint,p256dh,auth,did&kinds=cs.{rooms}&did=in.${quoted(items.map((i) => i.to))}`
+					);
+					for (const item of items) {
+						const message = relayMessage(item, handle, now);
+						const theirs = subs.filter((s) => s.did === item.to);
+						if (!message || !theirs.length) continue;
+						told++;
+						const sent = await this.#send(theirs, message, 'high');
+						n += sent.filter((s) => s.ok).length;
+					}
+				} catch (e) {
+					this.#log.warn(`push: a relay not sent: ${(e as Error)?.message ?? e}`);
+				}
+			}
+			const held = this.#held.length;
+			if (taken.length || held < waiting.length) {
+				this.#log.info(
+					`push: ${taken.length} relays from the rooms, ${told} people told, ${n} sends taken` +
+						(refused ? `, ${refused} refused` : '') +
+						(stale ? `, ${stale} too old` : '') +
+						(held ? `, ${held} waiting for their writer’s key` : '')
+				);
+			}
 			return n;
 		});
 	}
 
-	async #relayProof(token: string, now: number): Promise<Checked> {
-		for (const [key, kept] of this.#relayProofs)
-			if (kept.until <= now) this.#relayProofs.delete(key);
-		const kept = this.#relayProofs.get(token);
+	/**
+	 * Whose a proof is. When that takes longer than a round waits it counts as
+	 * not asked for yet, and the answer is there for a later round.
+	 */
+	async #check(token: string, method: string, now: number): Promise<Checked> {
+		for (const [key, kept] of this.#proofs) if (kept.until <= now) this.#proofs.delete(key);
+		const key = `${method} ${token}`;
+		const kept = this.#proofs.get(key);
 		if (kept) return kept.checked;
-		const checked = await checkProof(token, {
+		const keep = (checked: Checked, until: number) => {
+			this.#proofs.set(key, { checked, until });
+			return checked;
+		};
+		const asking = checkProof(token, {
 			audience: PUSH_AUDIENCE,
-			method: RELAY_METHOD,
+			method,
 			now,
-			keyOf: (did) => signingKey(did, this.#options.plc, this.#get),
+			keyOf: (did) => signingKey(did, this.#options.plc, this.#options.get),
 			...this.#options.proof
-		});
-		// Kept until the token runs out, read from its own claims: a refusal for a minute.
-		let until = now + 60_000;
-		if ('did' in checked) {
-			try {
-				const exp = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).exp;
-				if (typeof exp === 'number') until = exp * 1000;
-			} catch {
-				// checkProof read it already; this can't fail.
+		}).then((checked) => {
+			if ('unasked' in checked) return keep(checked, now + ASK_AGAIN_MS);
+			// Kept until the token runs out, read from its own claims: a refusal for a minute.
+			let until = now + 60_000;
+			if ('did' in checked) {
+				try {
+					const exp = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).exp;
+					if (typeof exp === 'number') until = exp * 1000;
+				} catch {
+					// checkProof read it already; this can't fail.
+				}
 			}
-		}
-		this.#relayProofs.set(token, { checked, until });
-		return checked;
+			return keep(checked, until);
+		});
+		return inTime(asking, keep({ unasked: UNASKED }, now + ASK_AGAIN_MS));
 	}
 
-	/** A writer's handle: the one the consumer already has for a cluster account, else one checked both ways. */
+	/**
+	 * A writer's handle, or null when it takes longer than a round waits: the
+	 * push goes without it, and it is there for the next one.
+	 */
 	async #handleOf(did: string, now: number): Promise<string | null> {
 		const kept = this.#handles.get(did);
 		if (kept && now - kept.at < HANDLE_MS) return kept.handle;
-		let handle: string | null = null;
+		const keep = (handle: string | null) => {
+			this.#handles.set(did, { handle, at: now });
+			return handle;
+		};
+		return inTime(this.#findHandle(did).then(keep), keep(null));
+	}
+
+	/** The handle the consumer already has for a cluster account, else one checked both ways. */
+	async #findHandle(did: string): Promise<string | null> {
 		try {
 			const known = await this.#store.select<{ handle: string | null }>(
 				`accounts?select=handle&did=eq.${encodeURIComponent(did)}`
 			);
-			handle = known[0]?.handle ?? null;
-			if (!handle) {
-				handle = await verifiedHandle(did, this.#options.plc, {
-					get: this.#get,
-					...this.#options.handles
-				});
-			}
+			if (known[0]?.handle) return known[0].handle;
+			return await verifiedHandle(did, this.#options.plc, {
+				get: this.#options.get,
+				...this.#options.handles
+			});
 		} catch (e) {
 			this.#log.warn(`push: no handle for ${did}: ${(e as Error)?.message ?? e}`);
+			return null;
 		}
-		this.#handles.set(did, { handle, at: now });
-		return handle;
 	}
 
 	async #pdsOf(did: string, now: number): Promise<string | null> {
 		const kept = this.#pds.get(did);
 		if (kept && now - kept.at < PDS_MS) return kept.url;
-		const url = await pdsOf(did, this.#options.plc, this.#get);
+		const url = await pdsOf(did, this.#options.plc, this.#options.get);
 		this.#pds.set(did, { url, at: now });
 		return url;
 	}

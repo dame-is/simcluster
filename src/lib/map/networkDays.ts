@@ -38,10 +38,7 @@ const KIND_OF_ROW = new Map(DAY_KINDS.map((k) => [DAY_KIND_ROW[k], k]));
 /** The database's names for every kind the layer reads, for a filter. */
 export const DAY_ROW_KINDS: readonly string[] = DAY_KINDS.map((k) => DAY_KIND_ROW[k]);
 
-/**
- * What `all` weighs together. Blocks are left out: they are not an
- * interaction in the same sense, and they have a kind of their own.
- */
+/** What `all` weighs together. Not blocks, which are not an interaction in the same sense. */
 export const ALL_DAY_KINDS: readonly DayKind[] = DAY_KINDS.filter((k) => k !== 'blocks');
 
 export const DAY_KIND_WORDS: Record<DayKind, { one: string; many: string; did: string }> = {
@@ -54,14 +51,17 @@ export const DAY_KIND_WORDS: Record<DayKind, { one: string; many: string; did: s
 	blocks: { one: 'block', many: 'blocks', did: 'blocked' }
 };
 
-/** The choice the address asks for: a kind it names, or all of them. */
 export const dayChoiceOf = (kind: string): DayChoice =>
 	(DAY_KINDS as readonly string[]).includes(kind) ? (kind as DayKind) : 'all';
 
+export const choiceWords = (choice: DayChoice) =>
+	choice === 'all'
+		? { one: 'interaction', many: 'interactions', did: 'interacted with' }
+		: DAY_KIND_WORDS[choice];
+
 /** "1,204 likes", "1 reply", or with all of them, "1,204 interactions". */
 export function dayCount(choice: DayChoice, n: number): string {
-	const words =
-		choice === 'all' ? { one: 'interaction', many: 'interactions' } : DAY_KIND_WORDS[choice];
+	const words = choiceWords(choice);
 	return `${n.toLocaleString('en-US')} ${n === 1 ? words.one : words.many}`;
 }
 
@@ -162,12 +162,10 @@ export type DayFigures = {
 	flows: DayFlow[];
 	/** Interactions of the kinds counted between two of the cluster's accounts. */
 	total: number;
-	/** Of those: inside one community, between two, and with a member the map doesn't place. */
+	/** Of those: inside one community, between two, and with a member the map doesn't place (`?`, for those who joined after the graph was drawn). */
 	inside: number;
 	between: number;
 	unplaced: number;
-	/** The groups the map doesn't place (`?`, for members who joined after the graph was drawn). */
-	unplacedGroups: string[];
 	/** Each community's interactions with every other community, given and got. */
 	given: number[];
 	got: number[];
@@ -189,7 +187,6 @@ export function dayFigures(
 	const counted: readonly DayKind[] = choice === 'all' ? ALL_DAY_KINDS : [choice];
 	const byKind = zero();
 	const pairs = new Map<string, DayFlow>();
-	const unplacedGroups = new Set<string>();
 	const unplacedKinds = zero();
 
 	const inCluster = rows.filter(
@@ -202,8 +199,6 @@ export function dayFigures(
 		const from = at.get(row.from_community);
 		const to = at.get(row.to_community);
 		if (from === undefined || to === undefined) {
-			if (from === undefined) unplacedGroups.add(row.from_community);
-			if (to === undefined) unplacedGroups.add(row.to_community);
 			unplacedKinds[kind] += row.n;
 			continue;
 		}
@@ -255,7 +250,6 @@ export function dayFigures(
 		inside,
 		between,
 		unplaced,
-		unplacedGroups: [...unplacedGroups].sort(),
 		given,
 		got,
 		byKind

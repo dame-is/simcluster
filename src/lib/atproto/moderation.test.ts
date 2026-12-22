@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { anchorOf } from '#lib/forum/tree.ts';
 import { COLLECTIONS, GROUP, MEMBERS_SPACE, META_SPACE, ROOMS_SPACE } from './config.ts';
 import type { Standing } from './group.svelte.ts';
@@ -15,6 +15,15 @@ import {
 	reasonName
 } from './moderation.ts';
 import { check, idOf, make, uriOf, type Label, type Rec } from './records.ts';
+
+const host = vi.hoisted(() => ({ session: null as unknown }));
+vi.mock('./account.svelte.ts', () => ({
+	account: {
+		get groupSession() {
+			return host.session;
+		}
+	}
+}));
 
 const ADA = 'did:plc:ada';
 const BO = 'did:plc:bo';
@@ -243,5 +252,80 @@ describe('hiddenOf', () => {
 			[a, ['k1', 'k3'], NOW - 1000],
 			[b, ['k2'], NOW - 2000]
 		]);
+	});
+});
+
+describe('reading the queue', () => {
+	/** The host's answers, given when the test says. */
+	let asked: { status: string; answer: (res: Response) => void }[];
+	const page = (did: string, status: string) =>
+		Response.json({
+			subjects: [{ subject: did, status, createdAt: iso(NOW), updatedAt: iso(NOW) }]
+		});
+
+	async function backRoom() {
+		vi.resetModules();
+		const { moderation } = await import('./moderation.svelte.ts');
+		return moderation;
+	}
+
+	beforeEach(() => {
+		asked = [];
+		host.session = {
+			did: GROUP.did,
+			fetchHandler: (path: string) =>
+				new Promise<Response>((answer) =>
+					asked.push({ status: new URLSearchParams(path.split('?')[1]).get('status')!, answer })
+				)
+		};
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		return () => vi.restoreAllMocks();
+	});
+
+	it('shows the resolved reports when they are asked for while the open ones load', async () => {
+		for (const openFirst of [true, false]) {
+			asked = [];
+			const moderation = await backRoom();
+			const open = moderation.loadQueue();
+			const resolved = moderation.loadQueue('resolved');
+			expect(moderation.queueStatus).toBe('resolved');
+			// The page asks again whenever there is no list to show: that is the same read.
+			await moderation.loadQueue();
+			expect(asked.map((a) => a.status)).toEqual(['open', 'resolved']);
+
+			const answers = [
+				() => asked[0].answer(page(ADA, 'open')),
+				() => asked[1].answer(page(BO, 'resolved'))
+			];
+			const reads = [open, resolved];
+			for (const n of openFirst ? [0, 1] : [1, 0]) {
+				answers[n]();
+				await reads[n];
+				expect(moderation.queueLoading).toBe(openFirst && n === 0);
+			}
+			expect(moderation.queue?.map((s) => s.subject)).toEqual([BO]);
+		}
+	});
+
+	it('says nothing of a failure to read what is not wanted any more', async () => {
+		const moderation = await backRoom();
+		const open = moderation.loadQueue();
+		const resolved = moderation.loadQueue('resolved');
+		asked[0].answer(new Response('', { status: 502 }));
+		await open;
+		expect(moderation.queueError).toBeNull();
+		asked[1].answer(new Response('', { status: 502 }));
+		await resolved;
+		expect(moderation.queueError).toMatch(/did not answer/);
+	});
+
+	it('leaves the queue empty when they stop acting as the group before it is read', async () => {
+		const moderation = await backRoom();
+		const open = moderation.loadQueue();
+		moderation.forget();
+		expect(moderation.queueLoading).toBe(false);
+		asked[0].answer(page(ADA, 'open'));
+		await open;
+		expect(moderation.queue).toBeNull();
 	});
 });

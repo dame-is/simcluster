@@ -7,7 +7,7 @@
  * Every read is public and signed out:
  *
  *   top-chicken  the announcement posts of @topchicken.bsky.social and,
- *                before 6 June 2026, of dave.9000ish.uk, read from their
+ *                before 5 June 2026, of dave.9000ish.uk, read from their
  *                own PDSes (com.atproto.repo.listRecords); then each
  *                winner's label from the Top Chicken labeler
  *                (com.atproto.label.queryLabels)
@@ -19,12 +19,10 @@
  *
  * Writes static/landmarks/top-chicken.json, museum.json and bisk.json, and
  * people.json: for each account the graph file (static/graph/simcluster.json)
- * knows, its pieces in the museum and its BiskBot builds, for the Directory. What is kept is
- * set out in src/lib/landmarks/: no post text but the bots' own and
- * Norvid's notes, no BiskBot briefs, nothing about accounts that ask apps
- * not to show them to signed-out visitors but their DID.
- *
- * Node 22.18 or later runs this file as it is (it strips the types).
+ * knows, its pieces in the museum and its BiskBot builds, for the Directory.
+ * What is kept is set out in src/lib/landmarks/: no post text but the bots'
+ * own and Norvid's notes, no BiskBot briefs, nothing about accounts that ask
+ * apps not to show them to signed-out visitors but their DID.
  */
 
 import { readFileSync } from 'node:fs';

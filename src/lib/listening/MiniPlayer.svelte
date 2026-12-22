@@ -1,8 +1,9 @@
 <script lang="ts">
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { fly } from 'svelte/transition';
 	import Art from './Art.svelte';
 	import { player } from './player.svelte.ts';
-	import { clockTime } from './plyr.ts';
+	import { clockTime } from './time.ts';
 
 	/**
 	 * The little player, along the foot of every page while it has a plyr.fm
@@ -15,15 +16,16 @@
 		track ? (track.artist ? `${track.title} by ${track.artist}` : track.title) : ''
 	);
 	const length = $derived(player.duration || track?.seconds || 0);
-	const reduced =
-		typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 </script>
 
 {#if track}
 	<section
 		class="mini-player"
 		aria-label="Player"
-		transition:fly={{ y: reduced ? 0 : 24, duration: reduced ? 0 : 240 }}
+		transition:fly={{
+			y: prefersReducedMotion.current ? 0 : 24,
+			duration: prefersReducedMotion.current ? 0 : 240
+		}}
 	>
 		<a
 			class="cover"

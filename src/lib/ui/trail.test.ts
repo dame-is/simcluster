@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { anchorOf } from '../forum/tree.ts';
 import { answerHref, lineHref } from '../talk/spots.ts';
 import {
@@ -14,6 +14,19 @@ import {
 	trailFrom,
 	type Stop
 } from './trail.ts';
+
+/* A pretend router, for the trail this tab keeps (trail.svelte.ts). */
+const page = vi.hoisted(() => ({ url: new URL('https://simcluster.net/forum?thread=1') }));
+const router = vi.hoisted(() => ({
+	leave: (_: { from: { url: URL } }) => {},
+	reach: (_: { to: { url: URL } }) => {}
+}));
+vi.mock('$app/state', () => ({ page }));
+vi.mock('$app/navigation', () => ({
+	goto: vi.fn(),
+	beforeNavigate: (heard: typeof router.leave) => (router.leave = heard),
+	afterNavigate: (heard: typeof router.reach) => (router.reach = heard)
+}));
 
 /** The trail after visiting each address in turn, leaving each at the top of its page. */
 const walk = (...hrefs: string[]): Stop[] =>
@@ -227,5 +240,74 @@ describe('trailFrom', () => {
 				'chat'
 			])
 		).toEqual([{ at: '/map', href: '/map' }]);
+	});
+});
+
+describe('whose the trail is', () => {
+	let kept: Record<string, string>;
+	beforeEach(() => {
+		vi.resetModules();
+		kept = {};
+		vi.stubGlobal('sessionStorage', {
+			getItem: (key: string) => kept[key] ?? null,
+			setItem: (key: string, value: string) => (kept[key] = value),
+			removeItem: (key: string) => delete kept[key]
+		});
+		vi.stubGlobal('window', { scrollY: 0 });
+		vi.stubGlobal('document', { title: 'A thread · simcluster.net' });
+	});
+	afterEach(() => vi.unstubAllGlobals());
+
+	/** The page opened in this tab, or opened again. */
+	async function open(path: string) {
+		vi.resetModules();
+		const { trail } = await import('./trail.svelte.ts');
+		page.url = new URL(path, 'https://simcluster.net');
+		trail.follow();
+		router.reach({ to: { url: page.url } });
+		return trail;
+	}
+	function go(path: string) {
+		router.leave({ from: { url: page.url } });
+		page.url = new URL(path, 'https://simcluster.net');
+		router.reach({ to: { url: page.url } });
+	}
+
+	it('forgets all but where the tab is when they sign out, on the page and in its storage', async () => {
+		const trail = await open('/forum?thread=1');
+		trail.keepFor('did:plc:ann');
+		go('/chat');
+		expect(trail.recent().map((stop) => stop.title)).toEqual(['A thread']);
+		trail.keepFor(null);
+		expect(trail.stops).toEqual([{ at: '/chat', href: '/chat' }]);
+		expect(JSON.stringify(kept)).not.toContain('A thread');
+	});
+
+	it('forgets it when the page opens again and they are no longer signed in', async () => {
+		(await open('/forum?thread=1')).keepFor('did:plc:ann');
+		go('/chat');
+		for (const who of [null, 'did:plc:bo']) {
+			const was = { ...kept };
+			const trail = await open('/chat');
+			trail.keepFor(who);
+			expect(trail.stops).toEqual([{ at: '/chat', href: '/chat' }]);
+			kept = was;
+		}
+	});
+
+	it('keeps it when the page opens again and they still are', async () => {
+		(await open('/forum?thread=1')).keepFor('did:plc:ann');
+		go('/chat');
+		const trail = await open('/chat');
+		trail.keepFor('did:plc:ann');
+		expect(trail.recent().map((stop) => stop.title)).toEqual(['A thread']);
+	});
+
+	it('keeps what they looked at before they signed in', async () => {
+		const trail = await open('/forum?thread=1');
+		trail.keepFor(null);
+		go('/chat');
+		trail.keepFor('did:plc:ann');
+		expect(trail.recent().map((stop) => stop.title)).toEqual(['A thread']);
 	});
 });

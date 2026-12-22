@@ -2,7 +2,7 @@
  * Supabase's Data API (PostgREST), with nothing but fetch: calls to the
  * simcluster schema's functions and reads of its tables, as the service
  * role. The schema has to be in the project's exposed schemas
- * (consumer/README.md, "Setting up Supabase").
+ * (consumer/README.md, "Setting it up").
  */
 
 export class StoreError extends Error {
@@ -59,7 +59,6 @@ export class Store {
 		return text ? JSON.parse(text) : null;
 	}
 
-	/** Call one of the schema's functions with named arguments. */
 	rpc<T = unknown>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
 		return this.#send(`rpc/${fn}`, {
 			method: 'POST',

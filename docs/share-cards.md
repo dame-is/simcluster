@@ -32,7 +32,7 @@ The sketches are in `src/lib/og/scenes.ts`. They are bars and discs where a room
 Everything happens when the site is built. Nothing is drawn while someone waits, and no pictures are kept in the repository.
 
 1. `src/lib/og/cards.ts` says what each page's card holds. It reads the rooms, the landmarks and the games from the lists the site already keeps, so a new room gets a card without anything being added here.
-2. `src/lib/og/render.ts` draws a card as SVG and turns it into a PNG. The type is the site's own: `src/lib/og/type.ts` lays out Archivo and Martian Mono with fontkit and writes each line as outlines, so the picture does not depend on which fonts the machine has. `@resvg/resvg-js` turns the SVG into a PNG. No browser is involved.
+2. `src/lib/og/render.ts` draws a card as SVG and turns it into a PNG. The type is the site's own: `src/lib/og/type.ts` lays out Atkinson Hyperlegible Next and Atkinson Hyperlegible Mono with fontkit, the mono spaced as words as it is on the page, and writes each line as outlines, so the picture does not depend on which fonts the machine has. `@resvg/resvg-js` turns the SVG into a PNG. No browser is involved.
 3. `src/routes/og/[image].png/+server.ts` and `src/routes/og/directory/[account].png/+server.ts` are prerendered, one picture for each card.
 4. `src/hooks.server.ts` writes the tags into each page's head (`src/lib/og/tags.ts`). It has to be done there. The pages are drawn in the browser, so a `<svelte:head>` in a page never reaches the HTML that is served, and whatever reads a link reads that HTML without running it.
 

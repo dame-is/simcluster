@@ -150,11 +150,4 @@
 		align-items: center;
 		border-color: var(--danger-border);
 	}
-
-	/* The one open, drawn as a pressed button is. */
-	.states .btn[aria-current='page'] {
-		color: var(--accent-soft-fg);
-		background: var(--accent-soft);
-		border-color: var(--accent-soft-border);
-	}
 </style>

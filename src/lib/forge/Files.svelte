@@ -7,17 +7,15 @@
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { timeAgo } from '#lib/data/text.ts';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
-	import { isFolder, isLink, isSubmodule, join, messageOf, sortEntries } from './code.ts';
+	import { isFolder, isLink, isSubmodule, join, messageOf, parentOf, sortEntries } from './code.ts';
 	import Crumbs from './Crumbs.svelte';
 	import { forge } from './forge.svelte.ts';
 	import { forgeHref, githubAt, tangledAt } from './link.ts';
 
 	/**
 	 * A folder of the repository: folders first, then files, each with the
-	 * last change that touched it and when. A folder or file opens here, a
-	 * level down from the room's front. On the front (`path` ''), it is the
-	 * top of the repository, under a heading rather than a path. At its head
-	 * are links to the same folder on tangled.org and on GitHub.
+	 * last change that touched it and when. On the front (`path` ''), it is
+	 * the top of the repository, under a heading, not a path.
 	 */
 	let { path }: { path: string } = $props();
 
@@ -70,9 +68,7 @@
 				{#if path}
 					<li class="row up">
 						<span class="glyph" aria-hidden="true">↰</span>
-						<a href={forgeHref({ view: 'tree', path: path.split('/').slice(0, -1).join('/') })}>
-							..
-						</a>
+						<a href={forgeHref({ view: 'tree', path: parentOf(path) })}> .. </a>
 						<span></span>
 					</li>
 				{/if}

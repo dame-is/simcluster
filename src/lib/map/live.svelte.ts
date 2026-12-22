@@ -1,19 +1,14 @@
 /**
- * The live layer's listening: Jetstream's sockets for the accounts on the
- * map (src/lib/feed/jetstream.ts), the interactions heard between them, a
- * clock the marks fade by, and the pulse from the cluster's database, asked
- * again every minute.
+ * The live layer's listening: Jetstream's sockets for the accounts on the map
+ * (src/lib/feed/jetstream.ts), the interactions heard between them, a clock
+ * the marks fade by, and the pulse from the cluster's database, asked again
+ * every minute.
  *
- * Out of sight, the page stops listening: the sockets close and the pulse
- * isn't asked. Back in sight, it starts again from that moment rather than
- * replaying what it missed in one burst, and the counts say they cover only
- * the time it listened.
- *
- * A pause does the same to the sockets, at the visitor's asking, and holds
- * the marks on the map as they were; the clock and the pulse go on.
- *
- * Each pulse it reads is handed to the one the menus of who is around show
- * (src/lib/simcluster/pulse.svelte.ts), so they don't ask for it as well.
+ * Out of sight, the page stops listening and asking. Back in sight, it starts
+ * again from that moment rather than replaying what it missed in one burst,
+ * and the counts say they cover only the time it listened. A pause closes the
+ * sockets too and holds the marks as they were; the clock and the pulse go
+ * on.
  */
 
 import { Slice } from '#lib/feed/jetstream.ts';
@@ -32,17 +27,16 @@ import {
 } from './live.ts';
 
 /**
- * The most interactions kept between accounts on the map. At the rate the
- * consumer measured in December 2026 (about 24,000 a day between cluster
- * accounts) that is most of a day; past it the oldest are let go.
+ * The most interactions kept between accounts on the map: most of a day's, at
+ * the rate the consumer measured in December 2026. Past it the oldest are let
+ * go.
  */
 const MOST_KEPT = 20_000;
 /** Start this far back, so what happens while the sockets open isn't missed. */
 const BACK_MS = 5000;
 /**
- * How many records are remembered as heard already. A socket opened again,
- * on the same host or another, repeats the last few seconds
- * (src/lib/feed/jetstream.ts), and each record is to be counted once.
+ * How many records are remembered as heard already: a socket opened again
+ * repeats the last few seconds, and each record is to be counted once.
  */
 const MOST_KNOWN = 2000;
 
@@ -58,13 +52,12 @@ export class LiveListener {
 	off = $state.raw<Record<LiveKind, number>>(zeros());
 	pulse = $state.raw<Pulse | null>(null);
 	pulseError = $state<string | null>(null);
-	/** Whether the visitor has paused the listening. */
 	paused = $state(false);
 	/** Whether it has stopped listening for a while, paused or out of sight, since it opened. */
 	gapped = $state(false);
 
 	#heard: LiveHeard[] = [];
-	/** The records heard lately, the oldest first, so one that comes twice counts once. */
+	/** The records heard lately, the oldest first. */
 	#known = new Set<string>();
 	#dids: ReadonlySet<string> = new Set();
 	#slice: Slice<Interaction[]> | null = null;
@@ -196,7 +189,6 @@ export class LiveListener {
 		this.stream = this.paused ? 'paused' : 'off';
 	}
 
-	/** Take in what one record makes. */
 	#add(found: readonly Interaction[]) {
 		const uri = found[0]?.uri;
 		if (!uri || this.#known.has(uri)) return;

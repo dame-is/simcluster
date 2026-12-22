@@ -19,7 +19,7 @@ NODE="node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_
 
 # 1. Read each account's profile, PLC history, repo collections, the last 90
 #    days of posts and likes, and its follows. About an hour for 537 accounts.
-#    A rerun fetches only what is missing.
+#    A rerun fetches only what is missing or failed.
 node scripts/graph-analysis/gather.mjs $SAMPLE
 
 # 2. Draw posts for the tone ratings (up to 20 per account), in batches.

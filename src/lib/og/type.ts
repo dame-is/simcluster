@@ -4,9 +4,7 @@
  * A card is drawn where there is no browser, so nothing there knows the
  * fonts. Each line is laid out here with the font files the site ships
  * (@fontsource-variable, the ones src/app.css brings in) and written into
- * the drawing as the shapes of its letters. The faces are the ones
- * src/app.css names: the heaviest weight for names, the reading weight, and
- * the mono for labels and counts.
+ * the drawing as the shapes of its letters.
  *
  * Read from the project's root, where the site is built and the tests run.
  */
@@ -19,17 +17,26 @@ const FILES = {
 	mono: 'node_modules/@fontsource-variable/atkinson-hyperlegible-mono/files/atkinson-hyperlegible-mono-latin-wght-normal.woff2'
 };
 
-type Cut = { file: keyof typeof FILES; axes: Record<string, number>; tracking: number };
+type Cut = {
+	file: keyof typeof FILES;
+	axes: Record<string, number>;
+	tracking: number;
+	/** What is added to each space, in ems. */
+	word?: number;
+};
 
-/** The cuts a card is set in. `display` is src/app.css's --font-display with its weight and tracking. */
+/**
+ * The cuts a card is set in. `display` is src/app.css's --font-display with its weight and tracking,
+ * and the mono takes its --mono-tracking and --mono-word, since a card sets it as words.
+ */
 const FACES = {
 	display: { file: 'sans', axes: { wght: 800 }, tracking: -0.02 },
 	sans: { file: 'sans', axes: { wght: 400 }, tracking: 0 },
-	medium: { file: 'sans', axes: { wght: 500 }, tracking: 0 },
 	semi: { file: 'sans', axes: { wght: 600 }, tracking: 0 },
+	/** No card uses this one: src/lib/floor/minimap.test.ts measures the small map's names with it. */
 	bold: { file: 'sans', axes: { wght: 700 }, tracking: -0.01 },
-	mono: { file: 'mono', axes: { wght: 500 }, tracking: 0 },
-	monoBold: { file: 'mono', axes: { wght: 700 }, tracking: 0 }
+	mono: { file: 'mono', axes: { wght: 500 }, tracking: -0.03, word: -0.32 },
+	monoBold: { file: 'mono', axes: { wght: 700 }, tracking: -0.03, word: -0.32 }
 } satisfies Record<string, Cut>;
 
 export type Face = keyof typeof FACES;
@@ -60,7 +67,8 @@ type Laid = { ids: number[]; shapes: Step[][]; advance: number[]; dx: number[]; 
 
 /** A line laid out: its letters' shapes and how far each moves the pen, in the font's own units. */
 function lay(text: string, name: Face): Laid {
-	const { font, shapes } = face(name);
+	const { font, shapes, unitsPerEm } = face(name);
+	const word = ((FACES[name] as Cut).word ?? 0) * unitsPerEm;
 	const run = font.layout(text);
 	const laid: Laid = { ids: [], shapes: [], advance: [], dx: [], dy: [] };
 	run.glyphs.forEach((glyph, i) => {
@@ -73,7 +81,8 @@ function lay(text: string, name: Face): Laid {
 		}
 		laid.ids.push(glyph.id);
 		laid.shapes.push(shape);
-		laid.advance.push(run.positions[i].xAdvance);
+		const space = glyph.codePoints.includes(32);
+		laid.advance.push(run.positions[i].xAdvance + (space ? word : 0));
 		laid.dx.push(run.positions[i].xOffset);
 		laid.dy.push(run.positions[i].yOffset);
 	});
@@ -110,15 +119,17 @@ export type Line = {
 	opacity?: number;
 };
 
-/** A line of type, as one path. */
 export function write(text: string, line: Line): string {
 	if (!text) return '';
 	const { unitsPerEm } = face(line.face);
 	const scale = line.size / unitsPerEm;
 	const gap = spacing(line.face, line.tracking) * line.size;
-	const wide = width(text, line.face, line.size, line.tracking);
 	const laid = lay(text, line.face);
-	let pen = line.x - (line.anchor === 'middle' ? wide / 2 : line.anchor === 'end' ? wide : 0);
+	let pen = line.x;
+	if (line.anchor === 'middle' || line.anchor === 'end') {
+		const wide = width(text, line.face, line.size, line.tracking);
+		pen -= line.anchor === 'middle' ? wide / 2 : wide;
+	}
 	let d = '';
 	laid.shapes.forEach((shape, i) => {
 		const ox = pen + laid.dx[i] * scale;

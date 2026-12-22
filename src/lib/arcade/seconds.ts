@@ -4,7 +4,6 @@
  * late alike.
  */
 
-/** Ten seconds, in milliseconds. */
 export const GOAL = 10_000;
 
 /**

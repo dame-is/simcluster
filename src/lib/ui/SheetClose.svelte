@@ -1,13 +1,9 @@
 <script lang="ts">
 	/**
-	 * The way to put a sheet away, in its top right corner, on a phone. There
-	 * a sheet can cover the button that opened it, and a press outside it has
-	 * little room left to land, so each sheet has this, as the overview has
-	 * its own. In a wide window the sheets hang from their buttons, a press
-	 * anywhere else or Escape puts them away, and this is not drawn.
-	 *
-	 * It shuts the popover named by `target`, its own sheet, by the browser's
-	 * popover attributes: there is nothing to run.
+	 * The way to put a sheet away, in its top right corner, on a phone, where a
+	 * sheet can cover the button that opened it and leave little room to press
+	 * outside it. In a wide window it is not drawn. It shuts the popover named
+	 * by `target` by the browser's popover attributes.
 	 */
 	let { target }: { target: string } = $props();
 </script>

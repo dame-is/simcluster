@@ -11,21 +11,17 @@
 
 	/**
 	 * A moment's notice that something on the tour has been ticked off in
-	 * front of the person: the room they have just gone into, with the bar of
-	 * rooms and how many that makes, or the thing they have just done. In a
-	 * wide window it hangs from the tour's button among the site's tools,
-	 * whose bar has just filled a piece, and on a phone, where there is no
-	 * such button, it stands at the top of the screen with a bar of its own. Pressing
-	 * it opens the tour. It goes by itself after a few seconds, stays while
-	 * it is pointed at or has the focus, and goes at once when the tour is
-	 * opened, which says it all already.
+	 * front of the person: the room they have just gone into, or the thing they
+	 * have just done. In a wide window it hangs from the tour's button among
+	 * the site's tools, and on a phone, where there is no such button, it
+	 * stands at the top of the screen with a bar of its own. Pressing it opens
+	 * the tour. It goes by itself after a few seconds, stays while it is
+	 * pointed at or has the focus, and goes at once when the tour is opened.
 	 *
-	 * It also sees the tour off. When the last thing on it has been ticked
-	 * off, the tour is put away, and the notice says that it is all done. The
-	 * button stays until the notice has gone, and the card too if it was
-	 * opened from it, and then folds away. One that was already all done when
-	 * the page opened goes without a notice, unless it was brought back from
-	 * Settings.
+	 * It also sees the tour off. When the last thing on it has been ticked off,
+	 * the tour is put away, and its button stays until this has said that it is
+	 * all done. One that was already all done when the page opened goes without
+	 * a notice, unless it was brought back from Settings.
 	 *
 	 * What the rooms or the account already held when the page opened is not
 	 * news, and is ticked off without a word (./tour.svelte.ts).
@@ -222,8 +218,7 @@
 
 	/*
 	 * On a phone, at the top of the screen: over the dock it would cover what
-	 * a room has at its foot, such as the box to write in the chat, just as
-	 * the tour asks for something to be written there.
+	 * a room has at its foot, such as the box to write in the chat.
 	 */
 	@media (max-width: 760px) {
 		.note {

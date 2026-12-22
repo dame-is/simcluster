@@ -89,7 +89,6 @@ export class Opening {
 		else this.#version++;
 	}
 
-	/** Show what has been held back so far, if anything has, and go on holding back the rest. */
 	showHeld() {
 		if (this.#gathered) this.show();
 	}

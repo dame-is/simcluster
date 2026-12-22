@@ -1,28 +1,21 @@
 /**
  * When the person in this browser last looked in each room, and so what is
- * new in each since (./news.ts, ./news.svelte.ts).
+ * new in each since (./news.ts, ./news.svelte.ts). A room is looked at while
+ * its page is open and the tab is being looked at: the layout marks it
+ * (src/routes/+layout.svelte).
  *
- * A room is looked at while its page is open and the tab is being looked
- * at: the layout marks it then, and again whenever something comes into it
- * or the clock ticks, and once more on leaving (src/routes/+layout.svelte).
- * It is marked up to the latest thing in the room, if that is dated a little
- * later than the clock says, so a line written by a clock that runs fast is
- * not new again once it has been seen (./news.ts).
- *
- * It is kept in this browser for each account, and only moves forward. Tabs
- * of the same browser share it, so looking in the chat in one tab clears the
- * chat's count in another. It is also kept in the person's account, with
- * their other settings (`roomsLooked`, src/lib/settings), so that someone
- * who read the chat on their phone does not find it new on their laptop.
- * Looking does not write to the account each time a room is marked: what
- * has changed is sent on leaving a room, when the tab is put away, and every
- * few minutes while a room stays open. A tab closed before that is sent
- * catches the account up the next time the site is opened in that browser.
+ * It is kept in this browser for each account, shared by its tabs, and only
+ * moves forward. It is also kept in the person's account, with their other
+ * settings (`roomsLooked`, src/lib/settings), so that someone who read the
+ * chat on their phone does not find it new on their laptop. That is not
+ * written each time a room is marked: what has changed is sent on leaving a
+ * room, when the tab is put away, and every few minutes while a room stays
+ * open. A tab closed before that catches the account up the next time the
+ * site is opened in that browser.
  *
  * A room never looked in counts from when keeping track began for that
- * account (`since`), the earliest any of their devices began, not from the
- * start of the rooms: there is no telling when the person last looked before
- * then, and a first visit marked "214 new" everywhere would say nothing.
+ * account (`since`), not from the start of the rooms: a first visit marked
+ * "214 new" everywhere would say nothing.
  *
  * It knows nothing of the rooms or the account itself, so that the settings
  * can hand it what the account holds, and it can hand them what to send,
@@ -57,7 +50,6 @@ function load(key: string): Kept {
 class Looked {
 	/** When keeping track began for the person: 0 for nobody. */
 	since = $state(0);
-	/** When each room was last looked at. */
 	rooms = $state.raw<Kept['rooms']>({});
 	/** Whether this tab is being looked at: a room open in a hidden tab is not being read. */
 	visible = $state(true);
@@ -120,11 +112,7 @@ class Looked {
 		if (Date.now() - this.#sentAt >= SEND_EVERY_MS) this.flush();
 	}
 
-	/**
-	 * Send the account whatever has been looked at here since it was last
-	 * sent, if anything has: the layout does on leaving a room, and when the
-	 * tab is put away (src/routes/+layout.svelte).
-	 */
+	/** Send the account whatever has been looked at here since it was last sent, if anything has been. */
 	flush() {
 		if (!this.#key || !this.#send || this.#marks === this.#sentMarks) return;
 		this.#sentMarks = this.#marks;
@@ -132,7 +120,6 @@ class Looked {
 		this.#send(this.looks());
 	}
 
-	/** Where to send what has been looked at: the settings say, when they start (src/lib/settings). */
 	keepWith(send: (looks: Looks) => void) {
 		this.#send = send;
 	}
@@ -147,12 +134,10 @@ class Looked {
 		this.#save();
 	}
 
-	/** Everything this browser has, as the account keeps it. */
 	looks(): Looks {
 		return looksFrom(this.kept());
 	}
 
-	/** Everything this browser has. */
 	kept(): Kept {
 		return { since: this.since, rooms: this.rooms };
 	}

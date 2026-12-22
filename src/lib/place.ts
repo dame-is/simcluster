@@ -2,18 +2,14 @@
  * Where a page is, and what is one level up from it.
  *
  * The site has three levels: Home, the rooms (and the pages that are not
- * rooms: the group, About, Notifications and Settings), and whatever a room opens inside
- * itself: a thread, a post, a game, an account's page, an earlier question,
- * an ask. Settings has pages inside it too, one for each of its areas
- * (src/lib/settings/areas.ts).
- * A room with rooms inside it (Landmarks) adds a level: its rooms are under
- * it, and what they open is under them. The site's tools
- * (src/lib/ui/Header.svelte) read this to name where the visitor is and to
- * give them one button that always goes up exactly one level, and so does
- * a room's heading (src/lib/ui/RoomShell.svelte), which leads up too.
+ * rooms), and whatever a room opens inside itself, such as a thread, a game or
+ * an account's page. Settings has pages inside it too, one for each of its
+ * areas (src/lib/settings/areas.ts). A room with rooms inside it (Landmarks)
+ * adds a level. The site's tools (src/lib/ui/Header.svelte) and a room's
+ * heading (src/lib/ui/RoomShell.svelte) read this for the way up.
  *
- * Home is the page with every room on it. In the code its canvas is called
- * the floor (src/lib/floor/), and someone on it is "on the floor".
+ * Home is the page with every room on it. In the code its canvas is called the
+ * floor (src/lib/floor/), and someone on it is "on the floor".
  *
  * Pure, so it can be tested without a browser.
  */
@@ -31,7 +27,6 @@ export type Up = {
 export type Place = {
 	/** The room the page is in, or null on Home and on the pages that are not rooms. */
 	room: Room | null;
-	/** The room inside that room the page is in, if it is in one. */
 	sub?: Subroom;
 	/** What this place is called where the site says where you are. */
 	name: string;
@@ -39,39 +34,33 @@ export type Place = {
 	up: Up | null;
 };
 
-/** What the page with every room on it is called. */
 export const HOME_NAME = 'Home';
 
 const HOME: Up = { href: '/', label: HOME_NAME };
 
 /**
- * The page that says what the simcluster is. It is the first thing someone
- * new looks for, so the menus list it right under Home, ahead of the rooms,
- * and the site's tools have a button for it (the ⓘ).
+ * The page that says what the simcluster is. It is the first thing someone new
+ * looks for, so the menus list it right under Home, ahead of the rooms.
  */
 export const ABOUT = { path: '/about', name: 'About' } as const;
 
 /**
- * The page for a person's own choices. The menus list it under About, ahead
- * of the rooms as well: after them it was the last thing in a long list,
- * out of sight until the list was scrolled to its end.
+ * The page for a person's own choices. The menus list it under About, ahead of
+ * the rooms: after them it would be out of sight until the list was scrolled.
  */
 export const SETTINGS = { path: SETTINGS_PATH, name: 'Settings' } as const;
 
-/** The other pages off Home that are not rooms, as the site's menus list them, after the rooms. */
+/** The other pages off Home that are not rooms, which the site's menus list after the rooms. */
 export const PAGES = [{ path: '/notifications', name: 'Notifications' }] as const;
 
-/**
- * Pages inside the pages that are not rooms: each is a level down from the
- * one it is in. They are the areas of Settings.
- */
+/** Pages inside the pages that are not rooms, a level down: the areas of Settings. */
 export const INNER = AREAS.map((area) => ({ path: area.path, name: area.name, in: SETTINGS }));
 
 /**
  * Pages off Home that are not rooms and that the menus leave out. The group
  * page is reached from where membership comes up: the sign-in sheet, a shut
  * room, the arrival dialog. The back room is for the group's admins and
- * moderators, from the account menu, which offers it only to them.
+ * moderators, from the account menu.
  */
 export const UNLISTED = [
 	{ path: '/group', name: 'The group' },
@@ -79,10 +68,9 @@ export const UNLISTED = [
 ] as const;
 
 /**
- * The page off Home that is not a room and that a path is on: About,
- * Settings, another listed page, or one the menus leave out. Undefined
- * anywhere else, which is a room, Home, or something passed through on the
- * way (the page that signing in comes back to).
+ * The page off Home that is not a room and that a path is on, the ones the
+ * menus leave out included. Undefined anywhere else: a room, Home, or something
+ * passed through on the way.
  */
 export function pageFor(pathname: string): { path: string; name: string } | undefined {
 	const first = pathname.split('/').filter(Boolean)[0];
@@ -105,17 +93,16 @@ const INSIDE: Partial<Record<Room['id'], string>> = {
 };
 
 /**
- * What the Tangled room opens inside itself, a level down from its front: a folder,
- * a file, every change, every issue, one issue, and the form for a new one
+ * The query keys that open something inside the Tangled room, a level down
  * (src/lib/forge/where.ts).
  */
 const FORGE_INSIDE = ['tree', 'blob', 'commits', 'issues', 'issue', 'new'];
 
 /**
- * The place a page's address names. `today` is the id of today's
- * icebreaker, since asking for that one by name is not a level down. It
- * comes from the rooms, which know members' questions; without it, today's
- * is worked out from `now` and the site's own questions.
+ * The place a page's address names. `today` is the id of today's icebreaker,
+ * since asking for that one by name is not a level down. It comes from the
+ * rooms, which know members' questions; without it, today's is worked out from
+ * the site's own.
  */
 export function placeFor(
 	pathname: string,

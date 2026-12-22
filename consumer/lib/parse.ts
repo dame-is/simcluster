@@ -3,11 +3,9 @@
  * record made, changed or deleted, with the account it is about where the
  * record says (whose post was liked, who was followed).
  *
- * The record names its subject itself, so nothing has to be looked up: a
- * like or repost points at a post's at:// address, which starts with its
- * author's DID; a reply at the post it answers; a quote embeds the quoted
- * post's address; a follow, block or list item names the DID. A delete
- * names only the record's key; simcluster.ingest() finds what it was about.
+ * The record names its subject itself, so nothing has to be looked up. A
+ * delete names only the record's key; simcluster.ingest() finds what it was
+ * about.
  *
  * Messages are Jetstream v2's: { $type: 'message', payload: { $type:
  * 'network.bsky.jetstream.subscribeEvents#commit', did, collection, rkey,
@@ -68,7 +66,6 @@ const str = (v: unknown, most = 2048): string | null =>
 	typeof v === 'string' && v.length > 0 && v.length <= most ? v : null;
 
 const DID = /^did:[a-z]+:[a-zA-Z0-9._:%-]+$/;
-/** A DID, or null for anything else. */
 export function didOrNull(v: unknown): string | null {
 	const s = str(v, 2048);
 	return s && DID.test(s) ? s : null;
@@ -99,7 +96,6 @@ export function microsOf(iso: unknown): number {
 	return seconds * 1000 + Number(fraction);
 }
 
-/** The author of the post a record embeds as a quote, if it embeds one. */
 function quotedAuthor(embed: unknown): string | null {
 	if (!isObject(embed)) return null;
 	let ref: unknown = null;
@@ -179,11 +175,17 @@ export function describe(
 	}
 }
 
-/** createdAt as a time, or null. */
-function madeOf(record: unknown): { iso: string; ms: number } | null {
+const YEAR_1 = Date.parse('0001-01-01T00:00:00Z');
+const YEAR_9999 = Date.parse('9999-12-31T23:59:59.999Z');
+
+/**
+ * createdAt as a time, or null. Date reads years that Postgres can't store,
+ * and those count as no time at all.
+ */
+export function madeOf(record: unknown): { iso: string; ms: number } | null {
 	if (!isObject(record) || typeof record.createdAt !== 'string') return null;
 	const ms = Date.parse(record.createdAt);
-	return Number.isFinite(ms) ? { iso: new Date(ms).toISOString(), ms } : null;
+	return ms >= YEAR_1 && ms <= YEAR_9999 ? { iso: new Date(ms).toISOString(), ms } : null;
 }
 
 /**

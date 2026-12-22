@@ -32,7 +32,6 @@
 		gap: 2px;
 	}
 
-	/* A small square to press, quieter than the link beside it. */
 	.pick {
 		display: inline-grid;
 		place-items: center;

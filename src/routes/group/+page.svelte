@@ -29,17 +29,10 @@
 	 * rules, the signed-in person's place in it (joining, confirming,
 	 * leaving), and its members, for a member.
 	 *
-	 * The group is invite-only in the protocol's terms, but nobody applies
-	 * and members can't invite (only the admin role can): the invitations go
-	 * to the accounts with a label in INVITED_TIERS. So for someone who isn't
-	 * invited, the page says how the label is come by rather than who to ask,
-	 * and for someone who carries one, that their invitation is on its way.
+	 * Members can't invite (only the admin role can), and the invitations go to
+	 * the accounts with a label in INVITED_TIERS. So for someone who isn't
+	 * invited, the page says how the label is come by rather than who to ask.
 	 * The sign-in screen (src/lib/ui/Arrival.svelte) says the same.
-	 *
-	 * Under the group's own line the page says what the group is not: it is
-	 * the site's, and nobody has to be in it to be part of the simcluster
-	 * (GROUP_STANDING in src/lib/site.ts). It is said to everyone, since the
-	 * person it matters most to is the one with no invitation.
 	 */
 
 	const face = $derived(group.face);
@@ -61,7 +54,7 @@
 	/** Their account in the saved list the Directory reads: null when it is not there, undefined until read. */
 	let listed = $state<Member | null | undefined>(undefined);
 	let listedFor: string | null = null;
-	/** Signed in and not a member, with no invitation or request to show: what the card says then depends on the policy, and in an invite-only group on the label. */
+	/** Signed in and not a member, with no invitation or request to show. */
 	const outsider = $derived(
 		!!standing && !standing.member && !standing.request && !group.invites.length
 	);
@@ -311,7 +304,7 @@
 	<section class="card" aria-labelledby="rooms-title">
 		<h2 id="rooms-title">The rooms</h2>
 		{#if checking}
-			<!-- Which of the lines below is theirs is not known yet. The card above says what is waited for. -->
+			<!-- Which of the lines below is theirs is not known yet. -->
 			<p aria-hidden="true">
 				<i class="bone"></i>
 				<i class="bone" style:--bone-w="74%"></i>
@@ -352,7 +345,6 @@
 				</button>
 			</div>
 		{:else}
-			<!-- A member whose rooms are being read: the line that says they are in is on its way. -->
 			<p role="status">
 				<span class="sr-only">Opening the rooms…</span>
 				<i class="bone" aria-hidden="true"></i>
@@ -477,7 +469,6 @@
 		font-size: 1.15rem;
 	}
 
-	/* What a card holds, where it is waited for: spaced as the card spaces things. */
 	.stack {
 		display: grid;
 		gap: 12px;
@@ -550,7 +541,8 @@
 	}
 
 	code {
-		font-family: var(--font-mono, monospace);
+		font-family: var(--font-mono);
+		word-spacing: normal;
 		font-size: 0.92em;
 	}
 

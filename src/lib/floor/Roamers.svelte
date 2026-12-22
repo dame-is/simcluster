@@ -23,41 +23,23 @@
 
 	/**
 	 * The cluster out on the network, on Home: a small plain circle for each
-	 * of its accounts that made a record on Bluesky in the last half hour, as
-	 * the consumer counts them (the pulse, src/lib/simcluster/pulse.svelte.ts),
-	 * walking the gaps between the rooms and the strip round the floor's edge
-	 * (./roam.ts). The number is the one the menus of who is around show;
-	 * where the circles walk is made up, and nothing ties one to anyone. At
-	 * most one to an open cell, past which the gaps would be full.
-	 *
-	 * When the count goes up, the new ones come in from the floor's edge, one
-	 * at a time; when it goes down, as many fade where they are. The count is
-	 * asked for while Home is open, in a tab that is being looked at.
+	 * of its accounts that made a record on Bluesky in the last half hour (the
+	 * pulse, src/lib/simcluster/pulse.svelte.ts), walking the gaps between the
+	 * rooms and the strip round the floor's edge (./roam.ts). Where the circles
+	 * walk is made up, and nothing ties one to anyone. There is at most one to
+	 * an open cell, past which the gaps would be full. They are drawn under the
+	 * rooms and the people, and take no presses.
 	 *
 	 * When someone comes to the site, the circle nearest where their disc goes
-	 * flies there, grows, and turns into them. That is a picture of their
-	 * coming in, not a claim that they were that circle. Their disc is kept out
-	 * of sight while it flies (`arriving`, for the floor to pass to the rooms
-	 * and the halls). Those who were around when the floor opened are not
-	 * flown in, and nor is anyone while a room is being gone into (`quiet`).
-	 *
-	 * When someone goes, their disc shrinks back into a circle in the nearest
-	 * gap, which walks the shortest way to the floor's edge and fades there.
-	 * It walks off rather than joining the rest, so the circles stay as many
-	 * as the count. Where each disc is drawn is noted just before the rooms
-	 * redraw for a change in who is around, since by the time someone is
-	 * missing their disc is gone. A crowd coming or going at once (more than
-	 * four) just appears or goes.
-	 *
-	 * Pointing at the count in a menu of who is around, or on the button the
-	 * menu opens from, lights the circles up in the colour of its dot
-	 * (./roaming.svelte.ts).
+	 * flies there and turns into them: a picture of their coming in, not a
+	 * claim that they were that circle. Their disc is kept out of sight while
+	 * it flies (`arriving`). When someone goes, their disc shrinks back into a
+	 * circle that walks to the floor's edge and fades there, rather than joining
+	 * the rest, so the circles stay as many as the count. A crowd coming or
+	 * going at once (more than four) just appears or goes.
 	 *
 	 * Someone who has asked for less motion sees the circles standing still,
-	 * here and there, and the newcomer's disc simply there, or gone.
-	 *
-	 * They are drawn under the rooms and the people and take no presses: they
-	 * are the floor's weather, not something to pick.
+	 * and the newcomer's disc simply there, or gone.
 	 */
 	let {
 		people,
@@ -97,10 +79,9 @@
 	const want = $derived(Math.min(cells.length, clusterPulse.value?.active ?? 0));
 
 	/**
-	 * One of them: where it is going, and whether it is fading in or out.
-	 * Those walking are drawn together as one path, rewritten each frame, so
-	 * the browser has one thing to redraw and not a couple of hundred; only
-	 * the few fading in or out at a time are circles of their own.
+	 * One of them. Those walking are drawn together as one path, rewritten each
+	 * frame, so the browser has one thing to redraw and not a couple of hundred.
+	 * Only the few fading in or out at a time are circles of their own.
 	 */
 	type Dot = {
 		roamer: Roamer;
@@ -109,11 +90,9 @@
 		/** Someone who has left the site, walking off: not one of the count. */
 		going?: boolean;
 	};
-	/** One of the count: not fading out, and not someone walking off. */
 	const counted = (dot: Dot) => dot.fading !== 'out' && !dot.going;
 	/** Every one there is, kept out of the way of the page's reactivity: they change every frame. */
 	const live = new Map<number, Dot>();
-	/** Those fading in or out, drawn as circles of their own. */
 	let fades = $state<{ id: number; out: boolean }[]>([]);
 	/** Whether the first of them have come: the path fades in with them. */
 	let come = $state(false);
@@ -124,9 +103,8 @@
 	const pick = <T,>(items: readonly T[]) => items[Math.floor(Math.random() * items.length)];
 
 	/**
-	 * Bring how many there are towards how many there should be. The first
-	 * time, or `all` (when nothing moves), at once; after that, one at a time,
-	 * coming in from the floor's edge or fading where it is.
+	 * Bring how many there are towards how many there should be: at once the
+	 * first time, or for `all` (when nothing moves), and after that one at a time.
 	 */
 	function balance(now: number, all: boolean) {
 		let count = 0;
@@ -179,7 +157,6 @@
 		fades = fades.filter((fade) => fade.id !== id);
 	}
 
-	/** Everyone where they are at a moment: the walkers as one path, those fading each on its own. */
 	function draw(now: number) {
 		let d = '';
 		for (const dot of live.values()) {
@@ -223,7 +200,6 @@
 		});
 	});
 
-	// Moving: each frame, everyone a little further on.
 	$effect(() => {
 		if (still()) return;
 		let frame = 0;
@@ -276,7 +252,6 @@
 		};
 	}
 
-	/** Every disc on the floor, by whose it is. */
 	function measure(): Map<string, Spot> {
 		const out = new Map<string, Spot>();
 		for (const seat of svg?.parentElement?.querySelectorAll<HTMLElement>('[data-seat]') ?? []) {
@@ -330,10 +305,9 @@
 	}
 
 	/**
-	 * Fly a circle in for each newcomer: their discs held out of sight first,
-	 * then, once the rooms have drawn them, each measured where it is and a
-	 * circle sent from nearest it. Where their disc can't be found (a room too
-	 * full to show it), it goes to the count of the rest.
+	 * Fly a circle in for each newcomer, once the rooms have drawn their discs
+	 * and each can be measured. Where a disc can't be found (a room too full to
+	 * show it), the circle goes to the count of the rest.
 	 */
 	async function welcome(come: Person[]) {
 		arriving = new Set([...arriving, ...come.map((person) => person.key)]);
@@ -391,10 +365,8 @@
 	}
 
 	/**
-	 * The flight between a circle's place and size and a disc's, over a
-	 * little under a second, a little longer the further it goes. Coming in,
-	 * the circle firms up as it grows, then fades as the disc comes up
-	 * through it; going, the same played backwards, gathering speed.
+	 * The flight between a circle's place and size and a disc's, a little longer
+	 * the further it goes. Going is coming in played backwards, gathering speed.
 	 */
 	const fly = (ghost: Ghost) => (node: HTMLElement) => {
 		const dx = ghost.lane.x - ghost.disc.x;
@@ -460,7 +432,6 @@
 {/each}
 
 <style>
-	/* The whole floor, under everything on it. */
 	.roam {
 		position: absolute;
 		top: 0;

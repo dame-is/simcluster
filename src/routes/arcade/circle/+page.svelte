@@ -13,6 +13,8 @@
 	let points: Point[] = [];
 	let line = $state('');
 	let drawing = $state(false);
+	/** The finger, pen or mouse that is drawing. Any other on the pad is left out of it. */
+	let pointer = -1;
 	let result = $state<CircleResult | null>(null);
 
 	const why = {
@@ -27,7 +29,8 @@
 	}
 
 	function down(event: PointerEvent) {
-		if (event.button) return;
+		if (event.button || (drawing && event.pointerId !== pointer)) return;
+		pointer = event.pointerId;
 		(event.currentTarget as Element).setPointerCapture(event.pointerId);
 		const p = at(event);
 		points = [p];
@@ -37,7 +40,7 @@
 	}
 
 	function move(event: PointerEvent) {
-		if (!drawing) return;
+		if (!drawing || event.pointerId !== pointer) return;
 		// Every position the pointer passed through, not only the one a frame.
 		const pad = (event.currentTarget as Element).getBoundingClientRect();
 		let more = '';
@@ -49,12 +52,20 @@
 		line += more;
 	}
 
-	function up() {
-		if (!drawing) return;
+	function up(event: PointerEvent) {
+		if (!drawing || event.pointerId !== pointer) return;
 		drawing = false;
 		result = scoreCircle(points);
 		if (!result.ok) return;
 		store.addScore('circle', result.score);
+	}
+
+	/** The browser has taken the touch for something else, so what was drawn is not a finished circle. */
+	function cancel(event: PointerEvent) {
+		if (!drawing || event.pointerId !== pointer) return;
+		drawing = false;
+		points = [];
+		line = '';
 	}
 </script>
 
@@ -91,7 +102,7 @@
 				onpointerdown={down}
 				onpointermove={move}
 				onpointerup={up}
-				onpointercancel={up}
+				onpointercancel={cancel}
 			>
 				<svg aria-hidden="true">
 					{#if result?.ok}

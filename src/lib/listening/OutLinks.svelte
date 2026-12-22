@@ -3,9 +3,8 @@
 
 	/**
 	 * Where to listen to something: Spotify and Apple Music. A link that is a
-	 * search, not the track itself, says so when pointed at and to a screen
-	 * reader. They open in a new tab, so whatever the little player is
-	 * playing carries on here.
+	 * search, not the track itself, says so. They open in a new tab, so the
+	 * little player carries on here.
 	 */
 	let {
 		spotify,

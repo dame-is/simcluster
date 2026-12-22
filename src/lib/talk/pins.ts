@@ -1,22 +1,17 @@
 /**
  * Pins: what the group puts at the top of a room for a while. A line in
- * the chat goes in a strip over the log, a thread goes to the top of the
- * forum's list, a reply to a thread (with the replies under it) goes to
- * the top of that thread's replies, and a poll goes to the top of the
- * polls.
+ * the chat goes in a strip over the log, and a thread, a reply (with those
+ * under it) or a poll goes to the top of its list.
  *
  * A pin is a label of the group's own (`pin`, PIN in
  * src/lib/atproto/labels.ts), written as the group in the rooms space the
  * way Hide writes `!hide`, so whoever's role lets them hide things in the
- * rooms may pin them too, and pinning asked nobody for a new permission. A
- * pin for a set time carries the label's `exp`, and comes down by itself
- * when that passes; one without stays until it is unpinned, which deletes
- * the label.
+ * rooms may pin them too, with no new permission to ask for. A pin for a set
+ * time carries the label's `exp`, and comes down by itself when that passes;
+ * one without stays until the label is deleted.
  *
- * What is here reads the pins out of the group's labels, orders things with
- * the pinned ones first, and words how long a pin lasts. Pure, so it can be
- * tested without a browser; src/lib/atproto/moderation.svelte.ts writes and
- * deletes the labels.
+ * Pure, so it can be tested without a browser;
+ * src/lib/atproto/moderation.svelte.ts writes and deletes the labels.
  */
 
 import { idOf, parseUri } from '#lib/atproto/addresses.ts';
@@ -93,10 +88,7 @@ export function pinsOn(pins: readonly Pin[], on: PinOn): Map<string, Pin> {
 	return new Map(pins.filter((pin) => pin.on === on).map((pin) => [pin.id, pin]));
 }
 
-/**
- * `items` with the pinned ones first, latest pinned first, and the rest
- * after them in the order they came.
- */
+/** `items` with the pinned ones first, latest pinned first, and the rest in the order they came. */
 export function pinnedFirst<T>(
 	items: readonly T[],
 	idOf: (item: T) => string,

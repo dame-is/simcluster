@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { readMessage, shownAsRepost, Timeline, type Change, type Filter } from './timeline.ts';
+import {
+	readMessage,
+	shownAsRepost,
+	Timeline,
+	toldAbove,
+	type Change,
+	type Filter
+} from './timeline.ts';
 
 const A = 'did:plc:alice';
 const B = 'did:plc:bob';
@@ -40,6 +47,54 @@ describe('readMessage', () => {
 		cid: 'bafy'
 	};
 
+	it('skips a post whose reply is a list, which says nothing of whom it answers', () => {
+		const heard = readMessage(
+			message({
+				...base,
+				operation: 'create',
+				collection: 'app.bsky.feed.post',
+				rkey: '3k1',
+				record: { text: 'hi', createdAt: base.time, reply: [] }
+			})
+		);
+		expect(heard.change).toBeNull();
+	});
+
+	it('takes a reply or a repost only of a post’s own address', () => {
+		const heard = (collection: string, record: Record<string, unknown>) =>
+			readMessage(
+				message({
+					...base,
+					operation: 'create',
+					collection,
+					rkey: '3k1',
+					record: { text: 'hi', createdAt: base.time, ...record }
+				})
+			).change;
+		const answering = (uri: string) =>
+			heard('app.bsky.feed.post', { reply: { parent: { uri }, root: { uri } } });
+		const sharing = (uri: string) => heard('app.bsky.feed.repost', { subject: { uri } });
+
+		expect(answering(`at://${B}/app.bsky.feed.post/a.b_c:d~1-2`)).toMatchObject({ kind: 'post' });
+		expect(sharing(`at://did:web:example.com/app.bsky.feed.post/3j`)).toMatchObject({
+			kind: 'repost'
+		});
+		for (const uri of [
+			'nowhere',
+			`at://${B}/app.bsky.feed.post/two words`,
+			`at://${B}/app.bsky.feed.post/a%20b`,
+			`at://${B}/app.bsky.feed.post/.`,
+			`at://${B}/app.bsky.feed.post/${'a'.repeat(513)}`,
+			`at://${B}:/app.bsky.feed.post/3j`,
+			`at://did:web:${'a'.repeat(2100)}/app.bsky.feed.post/3j`,
+			'at://bob.test/app.bsky.feed.post/3j',
+			`at://${B}/app.bsky.feed.generator/3j`
+		]) {
+			expect(answering(uri), uri).toBeNull();
+			expect(sharing(uri), uri).toBeNull();
+		}
+	});
+
 	it('reads a post, a reply and a repost', () => {
 		const made = readMessage(
 			message({
@@ -69,11 +124,19 @@ describe('readMessage', () => {
 				record: {
 					text: 'yes',
 					createdAt: base.time,
-					reply: { parent: { uri: 'at://p', cid: 'c' }, root: { uri: 'at://r', cid: 'c' } }
+					reply: {
+						parent: { uri: `at://${B}/app.bsky.feed.post/p`, cid: 'c' },
+						root: { uri: `at://${B}/app.bsky.feed.post/r`, cid: 'c' }
+					}
 				}
 			})
 		);
-		expect(reply.change).toMatchObject({ reply: { parent: 'at://p', root: 'at://r' } });
+		expect(reply.change).toMatchObject({
+			reply: {
+				parent: `at://${B}/app.bsky.feed.post/p`,
+				root: `at://${B}/app.bsky.feed.post/r`
+			}
+		});
 
 		const shared = readMessage(
 			message({
@@ -318,5 +381,43 @@ describe('Timeline', () => {
 		expect(onlyA).toHaveLength(1);
 		expect(onlyA[0].reposters).toEqual([]);
 		expect(onlyA[0].at).toBe(100);
+	});
+});
+
+describe('toldAbove', () => {
+	const uri = (did: string, rkey: string) => `at://${did}/app.bsky.feed.post/${rkey}`;
+	const listed = (...changes: Change[]) => {
+		const t = new Timeline();
+		for (const change of changes) t.apply(change);
+		return t.items(filter());
+	};
+	const all = () => true;
+
+	it('names a post drawn above a newer reply to it', () => {
+		const items = listed(post(A, '1', 100), post(B, '2', 200, uri(A, '1')), post(A, '3', 300));
+		expect([...toldAbove(items, all)]).toEqual([uri(A, '1')]);
+	});
+
+	it('keeps a post whose only newer reply is hidden or gone', () => {
+		const items = listed(post(A, '1', 100), post(B, '2', 200, uri(A, '1')));
+		expect(toldAbove(items, (reply) => reply !== uri(B, '2')).size).toBe(0);
+	});
+
+	it('keeps the start of a longer conversation, since only the reply next to it is drawn above', () => {
+		const items = listed(
+			post(A, '1', 100),
+			post(B, '2', 200, uri(A, '1')),
+			post(A, '3', 300, uri(B, '2'))
+		);
+		expect([...toldAbove(items, all)]).toEqual([uri(B, '2')]);
+	});
+
+	it('keeps a post that shows as a repost', () => {
+		const items = listed(
+			post(A, '1', 100),
+			repost(B, 'r', uri(A, '1'), 150),
+			post(B, '2', 200, uri(A, '1'))
+		);
+		expect(toldAbove(items, all).size).toBe(0);
 	});
 });

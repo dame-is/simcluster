@@ -1,31 +1,18 @@
 /**
- * The icebreaker questions, and which one is up on a given date.
- *
- * The site has its own questions (PROMPTS), and members add more (their
- * `net.simcluster.question` records, which reach here as `Question`s). One
- * comes up each date, the same for everyone:
- *
- * - a question that has not come up yet, if one is waiting: the one added
- *   first;
- * - otherwise whichever has gone longest since it was last up.
- *
- * So a new question comes up a day or two after it is added, in its turn,
- * and then goes round with the rest. With no questions from members, that is
- * the site's own questions in order, one a date, as they went before members
- * could add any.
+ * The icebreaker questions, and which one is up on a given date: the site's
+ * own (PROMPTS), and members' (`net.simcluster.question` records). One comes
+ * up each date, the same for everyone: a question that has not come up yet,
+ * if one is waiting, the one added first; otherwise whichever has gone
+ * longest since it was last up.
  *
  * Dates turn over at local midnight. A question joins on the first date that
  * had not begun anywhere in the world when it was added, so a date's question
- * does not change once that date has begun somewhere. Two things can still
- * move it: a question that has already come up being taken away (by the
- * group, or by its author with another app), which moves every turn after it
- * along; and a question whose `createdAt` is dated in the past, since its
- * date is whatever the member's app wrote.
+ * does not change once that date has begun somewhere. docs/atproto.md,
+ * "Icebreaker questions", has what can still move it.
  */
 
 import type { Author, Question } from './types.ts';
 
-/** A question as the icebreakers show it. A member's has who added it, and when. */
 export type Prompt = { id: string; text: string; by?: Author; at?: number };
 
 /**
@@ -78,7 +65,6 @@ const before = (day: number) => PROMPTS[mod(day, PROMPTS.length)];
 
 const asPrompt = (q: Question): Prompt => ({ id: q.id, text: q.text, by: q.by, at: q.at });
 
-/** A question, and a date it was up or will be. */
 export type Turn = { prompt: Prompt; day: number };
 
 export type Rotation = {
@@ -96,8 +82,7 @@ export type Rotation = {
  * front, and members' questions that have not, in the order they were
  * added. Each date takes the front of the second if that question may come
  * up yet, and the front of the first otherwise, and puts whatever came up at
- * the back of the first. On START the first queue is the site's questions as
- * they stood the day before: the same order they had been going round in.
+ * the back of the first.
  */
 export function rotation(questions: readonly Question[], today: number): Rotation {
 	const n = PROMPTS.length;
@@ -141,13 +126,11 @@ export function rotation(questions: readonly Question[], today: number): Rotatio
 	};
 }
 
-/** Today's question. */
 export function promptOfDay(now: number, questions: readonly Question[] = []): Prompt {
 	const today = dayOf(now);
 	return rotation(questions, today).on(today);
 }
 
-/** A question by its id: one of the site's, or a member's. */
 export const promptById = (id: string, questions: readonly Question[] = []): Prompt | undefined => {
 	const own = PROMPTS.find((p) => p.id === id);
 	if (own) return own;

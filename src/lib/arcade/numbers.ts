@@ -27,10 +27,7 @@ export const digitsOf = (typed: string) => typed.replace(/\D/g, '');
 
 export type Mark = { digit: string; right: boolean };
 
-/**
- * Whether what was typed is the number, and the number digit by digit, each
- * marked right where the same digit was typed in the same place.
- */
+/** Whether what was typed is the number, and which of its digits were typed in the right place. */
 export function check(shown: string, typed: string): { right: boolean; marks: Mark[] } {
 	const given = digitsOf(typed);
 	return {

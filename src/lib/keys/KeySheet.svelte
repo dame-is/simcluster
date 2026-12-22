@@ -7,10 +7,9 @@
 
 	/**
 	 * The list of keyboard shortcuts, over the page: ? opens it and closes it
-	 * again, as does Escape. It lists the shortcuts that are on, with the keys
-	 * they have in this browser, and then the keys the page that is open keeps
-	 * for itself. The Keyboard shortcuts page in Settings is where they are
-	 * changed (src/routes/settings/shortcuts).
+	 * again. It lists the shortcuts that are on, with the keys they have in
+	 * this browser, and then the keys the page that is open keeps for itself.
+	 * They are changed in Settings (src/routes/settings/shortcuts).
 	 */
 
 	const uid = $props.id();

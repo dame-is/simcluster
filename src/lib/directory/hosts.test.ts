@@ -84,6 +84,14 @@ describe('readDescription', () => {
 		});
 	});
 
+	it('takes a link only as a whole address, not as a path', () => {
+		const links = { termsOfService: '/terms', privacyPolicy: 'eurosky.tech/privacy' };
+		expect(readDescription({ links })).toMatchObject({
+			terms: undefined,
+			privacy: 'https://eurosky.tech/privacy'
+		});
+	});
+
 	it('tells an invite apart from no handles and from saying nothing', () => {
 		const signup = (body: unknown) => readDescription(body)?.signup;
 		expect(signup({ inviteCodeRequired: true, availableUserDomains: ['.a.example'] })).toBe(

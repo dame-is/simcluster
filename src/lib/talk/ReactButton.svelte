@@ -22,7 +22,7 @@
 		id: string;
 		/** What it is, for a screen reader: "this line", "the reply from Ada". */
 		what: string;
-		/** Say "React" beside the face, as the forum's row of actions does. */
+		/** Say "React" beside the face, in a row of actions with names. */
 		label?: boolean;
 		class?: string;
 	} = $props();
@@ -106,7 +106,7 @@
 		background: var(--bg-secondary);
 	}
 
-	/* In a row of actions, with its name, as the forum's Reply is. */
+	/* In a row of actions, with its name. */
 	.labelled {
 		width: auto;
 		min-height: 32px;
