@@ -86,9 +86,10 @@ import {
 export type RoomsStatus = 'opening' | 'live' | 'missing' | 'denied' | 'error';
 
 /** How often to ask what changed: in the chat and at the whiteboard, elsewhere. */
-const FAST_MS = 5_000;
+const FAST_MS = 2_000;
 const SLOW_MS = 20_000;
-/** The longest wait after failures. */
+/** What the wait after a failure is doubled from, wherever the member is, and the longest it gets. */
+const TROUBLE_MS = 5_000;
 const BACKOFF_MS = 60_000;
 /** How often a member says where they are while the tab is open. */
 const BEAT_MS = 90_000;
@@ -410,7 +411,7 @@ export class SharedRooms {
 		const wait =
 			ms ??
 			(this.#failures
-				? Math.min(BACKOFF_MS, FAST_MS * 2 ** this.#failures)
+				? Math.min(BACKOFF_MS, TROUBLE_MS * 2 ** this.#failures)
 				: this.#fast
 					? FAST_MS
 					: SLOW_MS);
