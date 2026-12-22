@@ -8,13 +8,18 @@
 	 * outlines, and the way you voted is the one filled in. Pressing it again
 	 * takes the vote back. The vote shows the moment it is pressed, and goes
 	 * back to what was saved if it doesn't save.
+	 *
+	 * It stands one of three ways: one over the other beside a post, in a row
+	 * under a comment, and in a row with paper of its own on a tile of the
+	 * room's floor (./Floor.svelte).
 	 */
 	let {
 		tally,
 		what,
 		vote,
 		disabled = false,
-		row = false
+		row = false,
+		boxed = false
 	}: {
 		tally: Tally;
 		/** What is voted on, for a screen reader: "this post", "Sam’s comment". */
@@ -24,6 +29,8 @@
 		disabled?: boolean;
 		/** Side by side, for a comment; one over the other, for a post. */
 		row?: boolean;
+		/** With `row`, for a tile on the floor: on paper of its own, so the arrows read on any tint. */
+		boxed?: boolean;
 	} = $props();
 
 	/** The vote pressed and not saved yet; undefined when there is none on its way. */
@@ -57,7 +64,7 @@
 	}
 </script>
 
-<div class="votes" data-row={row || undefined}>
+<div class="votes" data-row={row || undefined} data-boxed={(row && boxed) || undefined}>
 	<button
 		type="button"
 		aria-pressed={mine === 'up'}
@@ -178,6 +185,37 @@
 		font-size: 1rem;
 	}
 
+	/*
+	 * For a tile on the floor: the row in a box, on the paper a card is on and
+	 * with a tile's edge, so the arrows and the ink of a vote read the same on
+	 * the palest tile and the deepest. It is no taller than the discs beside it
+	 * need, and a long score is set smaller to keep it narrow.
+	 */
+	.votes[data-row][data-boxed] {
+		gap: 0;
+		margin-left: 0;
+		background: var(--bg-elevated);
+		border: 1.5px solid color-mix(in srgb, var(--room) var(--tile-edge-mix), var(--tile-edge-base));
+		border-radius: var(--radius-control);
+	}
+
+	.votes[data-row][data-boxed] button {
+		position: relative;
+		width: 32px;
+		height: 28px;
+		border-radius: 0;
+	}
+
+	/* The ring round an arrow the keys are on is drawn inside the box, clear of the score. */
+	.votes[data-row][data-boxed] button:focus-visible {
+		outline-offset: -2px;
+	}
+
+	.votes[data-row][data-boxed] .score[data-long] {
+		font-size: 0.86rem;
+		line-height: 1;
+	}
+
 	/* A finger needs more to press than a pointer does. */
 	@media (max-width: 760px) {
 		button {
@@ -196,6 +234,18 @@
 		.votes[data-row] button {
 			width: 36px;
 			height: 36px;
+		}
+
+		.votes[data-row][data-boxed] button {
+			width: 36px;
+			height: 30px;
+		}
+
+		/* The box is kept short for the tile's sake, so each arrow takes a press from a little above and below it. */
+		.votes[data-row][data-boxed] button::after {
+			content: '';
+			position: absolute;
+			inset: -7px 0;
 		}
 	}
 </style>
