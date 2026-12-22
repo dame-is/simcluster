@@ -1,15 +1,22 @@
 /**
- * Where a phone's keyboard stands, for a sheet whose field is at its foot
- * and has to lift itself over the keys (./Overview.svelte, whose box for
- * searching is at the foot of the sheet on a phone).
+ * Where a phone's keyboard stands, and where it leaves the page once it has
+ * gone.
  *
  * A phone's keyboard does not make the window shorter: it comes up over the
  * foot of it, and what is fixed to the foot of the window is left underneath.
  * The browser says only which part of the window can still be seen
  * (`window.visualViewport`), so how much the keys cover is worked out from
- * that. On an iPhone the part in sight is also slid down the window to bring
- * the field into it, which is why where it starts is counted as well as how
- * tall it is.
+ * that (`keyboardLift`), for a sheet whose field is at its foot and has to
+ * lift itself over the keys (./Overview.svelte, whose box for searching is at
+ * the foot of the sheet on a phone). On an iPhone the part in sight is also
+ * slid down the window to bring the field into it, which is why where it
+ * starts is counted as well as how tall it is.
+ *
+ * An iPhone slides a page no taller than its window further up than the page
+ * goes, to bring a field at its foot over the keys, and when the keys go it
+ * can leave the page there, with nothing under its foot, until a finger moves
+ * it. `backToFoot` says where such a page belongs, and ./settle.ts puts it
+ * there.
  *
  * Pure, so it can be tested; ./keyboard.test.ts has the cases.
  */
@@ -50,4 +57,41 @@ export function keyboardLift(windowHeight: number, seen: Seen | null | undefined
 	const keys = Math.round(windowHeight - seen.offsetTop - seen.height);
 	if (!(keys >= LEAST)) return null;
 	return { keys, seen: Math.round(seen.height) };
+}
+
+/** Where the page stands, as the browser gives it. */
+export type Stand = {
+	/** How far down the page the part in sight starts (`visualViewport.pageTop`). */
+	top: number;
+	/** How far down the page says it is scrolled (`window.scrollY`). */
+	scrolled: number;
+	/** How tall the whole page is (`document.documentElement.scrollHeight`). */
+	page: number;
+};
+
+/**
+ * How far past the foot of the page the part in sight may reach and be left
+ * alone: figures that are not whole pixels put it a fraction over.
+ */
+const OVER = 1;
+
+/**
+ * How far down a page left scrolled past its own foot should be scrolled
+ * instead, or null where the part in sight ends within the page and nothing
+ * needs moving. The page goes no further up than brings its foot to the foot
+ * of what is in sight, and no further down than it already says it is, which
+ * is as far as an iPhone needs telling to put the two back together.
+ *
+ * While the keys are up the part in sight is short, and ends within the page
+ * however far the page was slid, so this is null then, as it is while the
+ * page is pinched in.
+ */
+export function backToFoot(seen: Seen | null | undefined, stand: Stand): number | null {
+	if (!seen || Math.abs(seen.scale - 1) > 0.01) return null;
+	const past = stand.top + seen.height - stand.page;
+	if (!(past > OVER)) return null;
+	const to = Math.max(0, Math.min(stand.scrolled, Math.floor(stand.page - seen.height)));
+	// A page shorter than what is in sight has nowhere else to stand.
+	if (!(stand.top - to > OVER)) return null;
+	return to;
 }

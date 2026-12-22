@@ -123,7 +123,10 @@
 	 * line at the foot of every page adds, so the foot of the page and the
 	 * dock came back down a pixel at a time, over four seconds. 100svh comes
 	 * from the screen and not from the page, so what is sized with this keeps
-	 * its height (docs/interface.md, "Getting about", has what was tried).
+	 * its height, and the dock is back as soon as the keyboard has gone. The
+	 * page can still be left scrolled past its own foot, which the shrinking
+	 * had hidden, and src/lib/ui/settle.ts brings it back down
+	 * (docs/interface.md, "Getting about", has what was seen and tried).
 	 * A height takes this and never 100dvh itself, and src/lib/window.test.ts
 	 * fails on one that doesn't. The most a sheet may be (max-height) shapes no
 	 * page, and can still say 100dvh.
