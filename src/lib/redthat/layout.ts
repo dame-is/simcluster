@@ -141,48 +141,42 @@ export const TALKERS = 4;
 export type Signed = 'handle' | 'disc' | 'none';
 
 /**
- * How a tile `w` cells across is signed along its foot, where the way in or
- * the arrows are too. With room it has its author's disc and their handle,
- * and with less the disc alone. A tile with the arrows on it (`votes`) has
- * less room than one with only its way in, and on the narrowest, which the
- * smallest phones have, the arrows take the whole foot and nobody signs it.
+ * Whether a tile `w` cells across has room along its foot for a way in of
+ * its own after the arrows, with its author's disc still at the other end.
+ * Only a wide window asks: there a press on a tile picks it, and the way in
+ * opens the post in one. Every tile has it where the floor is at its widest,
+ * and a narrower floor's small tiles go without.
  */
-export function signedWith(w: number, votes: boolean): Signed {
-	if (votes) return w >= 6 ? 'handle' : w >= 4 ? 'disc' : 'none';
-	return w >= 5 ? 'handle' : 'disc';
+export const hasWayIn = (w: number): boolean => w >= 5;
+
+/**
+ * How a tile `w` cells across is signed along its foot, where the arrows to
+ * vote with are too, and after them the way in if the tile has one
+ * (`wayIn`). With room it has its author's disc and their handle, and with
+ * less the disc alone. On the narrowest, three cells, the arrows take the
+ * whole foot and nobody signs it: the smallest phones have such tiles, and
+ * so does a window only just wide enough for the card, beside the plot.
+ */
+export function signedWith(w: number, wayIn = false): Signed {
+	if (wayIn) return w >= 7 ? 'handle' : 'disc';
+	return w >= 6 ? 'handle' : w >= 4 ? 'disc' : 'none';
 }
 
 /**
- * Whether a tile's line under its title says how many comments its post has:
- * every tile but a narrow one with no arrows, which has room for the points
- * alone. The discs of whoever is talking follow the count, so a tile whose
- * line leaves it out shows none.
- */
-export const saysComments = (w: number, votes: boolean, veiled = false): boolean =>
-	veiled || votes || w >= 5;
-
-/**
- * What a tile `w` cells across says under its title: its post's points, and
- * with room its pictures and its comments, the comments last so the discs of
- * whoever is talking stand next to them. A tile with the arrows on it
- * (`votes`) has the score between them, so the line leaves the points out,
- * and has the pictures a little sooner. A stub (`veiled`) has no votes to
- * count and no pictures to show, and says the comments.
+ * What a tile `w` cells across says under its title: with room its post's
+ * pictures, and its comments, last, so the discs of whoever is talking stand
+ * next to them. The points are not said: the score is between the arrows at
+ * the tile's foot. A stub (`veiled`) has no pictures to show, and says the
+ * comments.
  */
 export function tileSays(
-	post: Pick<Post, 'tally' | 'comments' | 'embed'>,
+	post: Pick<Post, 'comments' | 'embed'>,
 	w: number,
-	votes: boolean,
 	veiled = false
 ): string {
 	const comments = count(post.comments, 'comment');
-	if (veiled) return comments;
-	const shots = post.embed?.kind === 'images' ? post.embed.images.length : 0;
-	const pictures = shots ? [count(shots, 'picture')] : [];
-	if (votes) return [...(w > 5 ? pictures : []), comments].join(' · ');
-	const points = count(post.tally.score, 'point');
-	if (!saysComments(w, votes)) return points;
-	return [points, ...(w > 7 ? pictures : []), comments].join(' · ');
+	const shots = !veiled && post.embed?.kind === 'images' ? post.embed.images.length : 0;
+	return shots && w > 5 ? `${count(shots, 'picture')} · ${comments}` : comments;
 }
 
 /* ── How hot ── */
