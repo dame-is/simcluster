@@ -23,6 +23,7 @@
 	import type { Attachment } from 'svelte/attachments';
 	import Icon from '#lib/map/Icon.svelte';
 	import { day, fmt } from '#lib/map/format.ts';
+	import { fades } from '#lib/ui/fades.ts';
 	import { kept } from '#lib/ui/kept.svelte.ts';
 	import type { GraphSample } from '#lib/map/networkGraph.ts';
 	import {
@@ -134,21 +135,21 @@
 	}}
 >
 	{#if drawn.current}
-		<div class="nx-dialog-body">
-			<header class="nx-dialog-head">
-				<h2 id={titleId}>About this map</h2>
-				<button
-					type="button"
-					class="btn nx-close"
-					data-kind="quiet"
-					data-size="small"
-					onclick={() => (open = false)}
-					aria-label="Close"
-				>
-					<Icon name="x" size={16} />
-				</button>
-			</header>
-
+		<!-- The heading and the way out stay put, and the telling scrolls under them, fading where there is more. -->
+		<header class="nx-dialog-head">
+			<h2 id={titleId}>About this map</h2>
+			<button
+				type="button"
+				class="btn nx-close"
+				data-kind="quiet"
+				data-size="small"
+				onclick={() => (open = false)}
+				aria-label="Close"
+			>
+				<Icon name="x" size={16} />
+			</button>
+		</header>
+		<div class="nx-dialog-body" {@attach fades}>
 			<section class="nx-dialog-part">
 				<header>
 					<h3>What the sample shows</h3>

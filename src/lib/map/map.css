@@ -2092,8 +2092,15 @@ button.nx-row[aria-pressed='true'] .nx-row-bar {
 	width: min(760px, calc(100vw - 32px));
 	max-height: min(86dvh, 900px);
 	padding: 0;
+	overflow: hidden;
 	color: var(--text-primary);
 	box-shadow: var(--shadow-pop);
+}
+
+/* The box keeps its edge and its shadow: what is under its heading scrolls (src/lib/ui/fades.ts). */
+.card.nx-dialog[open] {
+	display: flex;
+	flex-direction: column;
 }
 
 /* A veil of the page's own colour, whichever look that is. */
@@ -2105,14 +2112,19 @@ button.nx-row[aria-pressed='true'] .nx-row-bar {
 	display: flex;
 	flex-direction: column;
 	gap: 22px;
-	padding: 18px 20px 22px;
+	min-height: 0;
+	padding: 10px 20px 22px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
 }
 
 .nx-dialog-head {
 	display: flex;
+	flex: none;
 	align-items: center;
 	justify-content: space-between;
 	gap: 12px;
+	padding: 18px 20px 12px;
 }
 
 .nx-dialog-head h2 {
@@ -2507,7 +2519,11 @@ button.nx-row[aria-pressed='true'] .nx-row-bar {
 		min-height: 40px;
 	}
 
+	.nx-dialog-head {
+		padding: 14px 14px 10px;
+	}
+
 	.nx-dialog-body {
-		padding: 14px 14px 18px;
+		padding: 8px 14px 18px;
 	}
 }

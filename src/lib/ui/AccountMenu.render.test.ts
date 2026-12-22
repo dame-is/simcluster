@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { account } from '#lib/atproto/account.svelte.ts';
 import { group, type Standing } from '#lib/atproto/group.svelte.ts';
 import { moderation } from '#lib/atproto/moderation.svelte.ts';
+import { settings } from '#lib/settings/settings.svelte.ts';
 import AccountMenu from './AccountMenu.svelte';
 import { display } from './screen.svelte.ts';
 
@@ -26,6 +27,9 @@ const standing = (member: boolean, roles: string[] = []): Standing => ({
 });
 const menu = () =>
 	render(AccountMenu, { props: { open: true, target: 'site-who', onpick: () => {} } }).body;
+/** The row for your status and who sees where you are, from its button to the button's end. */
+const presence = (body: string) =>
+	body.match(/<button class="link[^>]*aria-controls="[^"]*-presence"[\s\S]*?<\/button>/)?.[0];
 /** The chips under the name, in order. */
 const chips = (body: string) =>
 	[...body.matchAll(/<li class="pill[^"]*">(?:<svg[\s\S]*?<\/svg>)?\s*(?:<span>)?([^<]*)/g)].map(
@@ -47,6 +51,10 @@ beforeEach(() => {
 	group.standing = null;
 	group.loadedFor = null;
 	group.invites = [];
+	settings.presence = 'shown';
+	settings.presenceUntil = null;
+	settings.status = null;
+	settings.known = true;
 });
 
 afterEach(() => vi.restoreAllMocks());
@@ -72,19 +80,90 @@ describe('AccountMenu', () => {
 		expect(body).toContain('&lt;img src=x onerror=alert(1)>');
 	});
 
-	it('gives a member the way to hide, with the four lengths of time in one group', () => {
+	it('gives a member a row for their status and who sees them, folded, first of the rows', () => {
 		signIn(standing(true, ['member']));
 		const body = menu();
-		const group = body.match(/<div class="spans[^>]*role="group"[\s\S]*?<\/div>\s*<\/div>/)?.[0];
-		expect(group).toBeDefined();
-		expect(group!.split('<button').length - 1).toBe(4);
-		expect(group).toContain('Hide<span class="sr-only');
+		const row = presence(body);
+		expect(row).toBeDefined();
+		expect(row).toContain('aria-expanded="false"');
+		expect(row).toContain('<span>Presence</span>');
+		// The way to change them is under the row, and not there until it is unfolded.
+		expect(body).not.toContain('role="group"');
+		expect(body).not.toContain('Set a status');
+		expect(body.indexOf('<span>Presence</span>')).toBeLessThan(
+			body.indexOf('<span>Settings</span>')
+		);
 	});
 
-	it('gives someone who is not a member no chips and no way to hide, and says why', () => {
+	it('says on that row that members see you, and that you have no status', () => {
+		signIn(standing(true, ['member']));
+		const row = presence(menu())!;
+		expect(row).toContain('<span class="sr-only">Shown to members</span>');
+		expect(row).toMatch(/<span class="seen[^>]*aria-hidden="true">[\s\S]*?Shown\s*<\/span>/);
+		expect(row).not.toContain('data-hidden');
+		expect(row).toMatch(/data-none[^>]*>No status</);
+	});
+
+	it('wears your status on that row, written out as words', () => {
+		signIn(standing(true, ['member']));
+		settings.status = { emoji: '🌱', text: '<b>Tending</b> the garden', until: null };
+		const row = presence(menu())!;
+		expect(row).toContain('Shown to members · 🌱 &lt;b>Tending&lt;/b> the garden');
+		expect(row).toMatch(/<span class="emoji[^"]*">🌱<\/span>/);
+		expect(row).not.toContain('<b>Tending');
+		expect(row).not.toContain('No status');
+	});
+
+	it('says when the hiding ends in place of a status nobody sees', () => {
+		/** What the row wears after the pill, for the eye. */
+		const worn = (row: string) =>
+			row
+				.match(
+					/<span class="wears-name[^>]*aria-hidden="true">(<span[^>]*>until<\/span>[^<]*)</
+				)?.[1]
+				.replace(/<[^>]*>/g, '')
+				.trim();
+		signIn(standing(true, ['member']));
+		settings.status = { emoji: '🌱', text: 'Tending the garden', until: null };
+		settings.presence = 'hidden';
+		settings.presenceUntil = Date.now() + 5 * 24 * 3600_000;
+		const timed = presence(menu())!;
+		expect(timed).toMatch(/<span class="seen[^>]*data-hidden[\s\S]*?Hidden\s*<\/span>/);
+		expect(timed).not.toContain('Tending the garden');
+		// Whole for anyone who has it read to them, and for the eye as short as it can be said.
+		expect(timed).toMatch(/<span class="sr-only">Hidden until [^<]+ at [^<]+<\/span>/);
+		expect(worn(timed)).toMatch(/^until \S.*$/);
+		expect(worn(timed)).not.toContain(' at ');
+
+		settings.presenceUntil = null;
+		const always = presence(menu())!;
+		expect(always).toContain('<span class="sr-only">Hidden</span>');
+		expect(worn(always)).toBeUndefined();
+		expect(always).not.toContain('Tending the garden');
+	});
+
+	it('shows you again on that row once the time is up', () => {
+		signIn(standing(true, ['member']));
+		settings.presence = 'hidden';
+		settings.presenceUntil = Date.now() - 60_000;
+		const row = presence(menu())!;
+		expect(row).toContain('<span class="sr-only">Shown to members</span>');
+		expect(row).not.toContain('data-hidden');
+	});
+
+	it('says it is still reading until the tab knows what was chosen last', () => {
+		signIn(standing(true, ['member']));
+		settings.known = false;
+		const row = presence(menu())!;
+		expect(row).toContain('<span class="sr-only">Reading your settings</span>');
+		expect(row).not.toContain('No status');
+	});
+
+	it('gives someone who is not a member no chips and no row for presence, and says why', () => {
 		signIn(standing(false));
 		const body = menu();
 		expect(chips(body)).toEqual([]);
+		expect(presence(body)).toBeUndefined();
 		expect(body).not.toContain('role="group"');
 		expect(body).toContain('The members’ rooms open once you’re in the group.');
 		expect(body).not.toContain('You have an invitation waiting.');
@@ -129,8 +208,17 @@ describe('AccountMenu', () => {
 		vi.spyOn(display, 'phone', 'get').mockReturnValue(true);
 		const body = menu();
 		expect(body).toContain('<span>Appearance</span>');
-		expect(body).toMatch(/<button class="link[^>]*aria-expanded="false"/);
+		expect(body).toMatch(
+			/<button class="link[^>]*aria-expanded="false"[^>]*aria-controls="[^"]*-look"/
+		);
 		expect(body).not.toContain('All settings');
+		// Under the row for presence, and over the places to go.
+		expect(body.indexOf('<span>Presence</span>')).toBeLessThan(
+			body.indexOf('<span>Appearance</span>')
+		);
+		expect(body.indexOf('<span>Appearance</span>')).toBeLessThan(
+			body.indexOf('<span>Settings</span>')
+		);
 	});
 
 	it('asks to sign in again when the sign-in allows less than the site asks for', () => {

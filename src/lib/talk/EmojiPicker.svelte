@@ -5,6 +5,7 @@
 
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
+	import { fades } from '#lib/ui/fades.ts';
 	import SheetClose from '#lib/ui/SheetClose.svelte';
 	import { findEmoji, GROUPS } from './emoji.ts';
 	import { recentEmoji, topRow } from './reacting.svelte.ts';
@@ -20,7 +21,8 @@
 	 *
 	 * The box finds an emoji by its words (./emoji.ts), and takes any emoji
 	 * typed or pasted into it. The arrow keys move through the emoji, and
-	 * Enter or a press picks one.
+	 * Enter or a press picks one. The emoji scroll under the box, fading
+	 * where there are more (src/lib/ui/fades.ts).
 	 */
 	let {
 		id,
@@ -223,7 +225,7 @@
 		oninput={() => (active = 0)}
 		onkeydown={onsearchkey}
 	/>
-	<div class="grid" bind:this={grid} onkeydown={ongridkey} role="presentation">
+	<div class="grid" bind:this={grid} onkeydown={ongridkey} role="presentation" {@attach fades}>
 		{#if target}
 			{#each sections as section, s (section.name)}
 				{#if section.list.length}

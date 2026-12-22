@@ -82,6 +82,21 @@ export function timeAhead(at: number, now: number): string {
 	return `${day} at ${time}`;
 }
 
+/**
+ * When `at`, still to come, will be, as short as it can be said, for a row
+ * with little room: the time for later today ("4:12 PM"), then "tomorrow",
+ * then the date ("Dec 27"). `timeAhead` says the whole of it.
+ */
+export function dayAhead(at: number, now: number): string {
+	const when = new Date(at);
+	const tomorrow = new Date(now);
+	tomorrow.setDate(tomorrow.getDate() + 1);
+	if (when.toDateString() === new Date(now).toDateString())
+		return when.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+	if (when.toDateString() === tomorrow.toDateString()) return 'tomorrow';
+	return when.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
 /** Up to two letters to stand for a name on a disc. */
 export function initials(name: string): string {
 	const words = name

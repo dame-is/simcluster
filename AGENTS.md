@@ -17,7 +17,7 @@ Before you call a change done, run all three of these. On 22 December 2026 all t
 
 ```sh
 npm run check   # types and Svelte's checks, about 15 seconds
-npm test        # Vitest, 189 files and 2,538 tests, about 25 seconds
+npm test        # Vitest, 191 files and 2,556 tests, about 25 seconds
 npm run lint    # Prettier, about 10 seconds; npm run format fixes what it finds
 ```
 
@@ -64,6 +64,8 @@ Change the source and run the command. Both `npm run palettes` and `npm run lexi
 **Something as tall as the window takes `--window-h`**, not `100dvh`. On an iPhone `100dvh` is no taller than the page, so a page made exactly that tall lost height to the keyboard and got it back a pixel at a time. `max-height` can still say `100dvh`. `docs/interface.md`, "Getting about", has the rest.
 
 **Waiting shows the page's own layout** in bones (`src/lib/ui/Skeleton.svelte`), not a spinner. `docs/interface.md`, "Waiting", has how.
+
+**A box that scrolls fades at its edges** (`{@attach fades}`, from `src/lib/ui/fades.ts`), and a panel that can outgrow its window scrolls an inner box, with its heading and its close button above it. `docs/interface.md`, "Boxes that scroll", has how and which panels are left out.
 
 Prettier settles the rest: tabs, single quotes, no trailing commas, 100 columns. TypeScript is strict.
 

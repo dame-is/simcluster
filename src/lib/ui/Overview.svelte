@@ -32,6 +32,7 @@
 	import { find, type Entry } from './overview.ts';
 	import Roll from './Roll.svelte';
 	import Wip from './Wip.svelte';
+	import YourCard from './YourCard.svelte';
 	import { dockFold } from './dockfold.svelte.ts';
 	import { display } from './screen.svelte.ts';
 	import { lookOf, type Stop } from './trail.ts';
@@ -47,6 +48,10 @@
 	 * For a member, who is around comes with the minimap
 	 * (src/lib/floor/Minimap.svelte). Taking a person goes to where they are
 	 * (src/lib/floor/seek.svelte.ts).
+	 *
+	 * Under that, someone signed in has their card in small
+	 * (./YourCard.svelte), as the account menu has it, with the ways to post,
+	 * to the group and to sign out beneath it.
 	 *
 	 * With nothing typed, the list starts with the places this tab has been
 	 * (src/lib/ui/trail.ts). The first is where going back goes, and it is lit
@@ -834,27 +839,7 @@
 			<section class="you" aria-labelledby="{uid}-you">
 				<h3 id="{uid}-you">You</h3>
 				{#if account.status === 'in'}
-					<div class="me">
-						<Disc author={{ id: account.did ?? '', name: account.name }} size={32} />
-						<div class="me-names">
-							<p class="me-name">{account.name}</p>
-							{#if account.handle && account.handle !== account.name}
-								<p class="small muted mono">@{account.handle}</p>
-							{/if}
-						</div>
-					</div>
-					{#if now.kind === 'member'}
-						<p class="small">{group.memberLine}</p>
-					{:else if now.kind === 'outsider'}
-						<p class="small">
-							The members’ rooms open once you’re in the group.
-							{group.invites.length ? 'You have an invitation waiting.' : ''}
-						</p>
-					{:else if now.kind === 'unknown'}
-						<p class="small">{now.error}</p>
-					{:else if now.kind === 'checking'}
-						<p class="small muted">{now.text}</p>
-					{/if}
+					<YourCard open={overview.open} small onpick={close} />
 					<div class="acts">
 						<button
 							class="btn"
@@ -1248,23 +1233,10 @@
 		padding-top: 2px;
 	}
 
-	.me {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		min-width: 0;
-	}
-
-	.me-names {
-		min-width: 0;
-	}
-
-	.me-name {
-		font-weight: 700;
-		line-height: 1.25;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+	/* Your card in small (./YourCard.svelte), closer set than in the account menu: the column is narrow. */
+	.you {
+		--you-inset: 12px;
+		--you-band: 36px;
 	}
 
 	.acts {
