@@ -20,7 +20,11 @@
 			title: 'The rooms, announcements, and people in the cluster on Bluesky'
 		},
 		{ id: 'bluesky', name: 'Bluesky', title: 'All your Bluesky notifications' },
-		{ id: 'announcements', name: 'Announcements', title: 'Only announcements' }
+		{
+			id: 'announcements',
+			name: 'Announcements',
+			title: 'Only announcements, and those you dismissed'
+		}
 	];
 </script>
 

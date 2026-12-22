@@ -56,6 +56,11 @@ type Main = {
 	notificationsSeen?: l.DatetimeString;
 
 	/**
+	 * The site's announcements (net.simcluster.announcement records) this person has dismissed from their notifications, newest first. The list of announcements still shows them. It only grows, until the oldest are let go.
+	 */
+	announcementsDismissed?: l.AtUriString[];
+
+	/**
 	 * When this person last looked in each room, so that every device they use agrees on what is new in it. It only moves forward.
 	 */
 	roomsLooked?: RoomsLooked;
@@ -125,6 +130,9 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 			/*#__PURE__*/ l.string<{ maxLength: 64; knownValues: ['ask'] }>({ maxLength: 64 })
 		),
 		notificationsSeen: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'datetime' })),
+		announcementsDismissed: /*#__PURE__*/ l.optional(
+			/*#__PURE__*/ l.array(/*#__PURE__*/ l.string({ format: 'at-uri' }), { maxLength: 100 })
+		),
 		roomsLooked: /*#__PURE__*/ l.optional(
 			/*#__PURE__*/ l.ref<RoomsLooked>((() => roomsLooked) as any)
 		),

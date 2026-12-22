@@ -26,7 +26,7 @@
 	import { access } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
-	import type { Snippet } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import { shows, type Filter, type Note } from './notes.ts';
 	import { notifications } from './notifications.svelte.ts';
 	import NoteRow from './NoteRow.svelte';
@@ -39,6 +39,11 @@
 	 * Bluesky notifications as well: above the rest, so a long list doesn't
 	 * bury it, until it is put away. Put away, it leaves the panel and goes
 	 * to the foot of the page. Narrowed to Bluesky it is always above.
+	 *
+	 * Someone signed in can dismiss an announcement, which takes it out of
+	 * every list but the one of announcements. That one has no button for
+	 * it, and nor does the list of someone signed out, which holds nothing
+	 * else.
 	 */
 	let {
 		limit,
@@ -85,6 +90,22 @@
 	);
 	const offerFirst = $derived(offer && (!notNow || filter === 'bluesky'));
 	const offerLast = $derived(offer && !offerFirst && !compact);
+	const dismissable = $derived(account.status === 'in' && filter !== 'announcements');
+	let box = $state<HTMLElement>();
+	/** Said to a screen reader, since the announcement just goes. */
+	let said = $state('');
+
+	/** The button pressed goes with its announcement, so the focus moves to the next one's, or to the list. */
+	async function dismiss(note: Note) {
+		const at = announced.indexOf(note);
+		notifications.dismiss(note);
+		said = '';
+		await tick();
+		said = 'Dismissed. It stays in the list under Announcements.';
+		const left = box?.querySelectorAll<HTMLElement>('.dismiss') ?? [];
+		(left[Math.min(at, left.length - 1)] ?? box)?.focus({ preventScroll: true });
+	}
+
 	const waiting = $derived(
 		(now.kind === 'member' && store.loading && (filter === 'all' || filter === 'simcluster')) ||
 			(notifications.bluesky === 'loading' && filter !== 'announcements')
@@ -117,12 +138,18 @@
 	</div>
 {/snippet}
 
-<div class="list" data-compact={compact || undefined}>
+<div class="list" data-compact={compact || undefined} tabindex="-1" bind:this={box}>
+	<p class="sr-only" role="status">{said}</p>
 	{#if announced.length}
 		<ul class="pinned" aria-label="Announcements">
 			{#each announced as note (note.id)}
 				<li>
-					<NoteRow {note} fresh={notifications.isNew(note)} {onpick}>
+					<NoteRow
+						{note}
+						fresh={notifications.isNew(note)}
+						{onpick}
+						ondismiss={dismissable ? () => void dismiss(note) : undefined}
+					>
 						{@render announcement?.(note)}
 					</NoteRow>
 				</li>
@@ -196,6 +223,11 @@
 	.list {
 		display: grid;
 		gap: 10px;
+	}
+
+	/* It is only ever given the focus, once there is nothing left to dismiss. */
+	.list:focus {
+		outline: none;
 	}
 
 	ul {

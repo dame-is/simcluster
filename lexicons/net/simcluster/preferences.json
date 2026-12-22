@@ -57,6 +57,15 @@
 						"format": "datetime",
 						"description": "How far this person has read their notifications on the site: anything after this is new to them. It only moves forward."
 					},
+					"announcementsDismissed": {
+						"type": "array",
+						"maxLength": 100,
+						"description": "The site's announcements (net.simcluster.announcement records) this person has dismissed from their notifications, newest first. The list of announcements still shows them. It only grows, until the oldest are let go.",
+						"items": {
+							"type": "string",
+							"format": "at-uri"
+						}
+					},
 					"roomsLooked": {
 						"type": "ref",
 						"ref": "#roomsLooked",
