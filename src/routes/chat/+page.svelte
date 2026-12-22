@@ -6,7 +6,7 @@
 	import { roomById } from '#lib/rooms.ts';
 	import PresencePop from '#lib/settings/PresencePop.svelte';
 	import Channel from '#lib/talk/Channel.svelte';
-	import ChannelList from '#lib/talk/ChannelList.svelte';
+	import ChannelList, { bones as channelBones } from '#lib/talk/ChannelList.svelte';
 	import { channelInSearch, MAIN, roomOf } from '#lib/talk/channels.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fold } from '#lib/ui/motion.ts';
@@ -68,18 +68,7 @@
 					<p class="small keys"><i class="bone" style:--bone-w="19em"></i></p>
 				</div>
 			</div>
-			<div class="side">
-				<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
-				<h3><i class="bone" style:--bone-w="5.5em"></i></h3>
-				<ul>
-					{#each [54, 40, 62, 48, 58] as w (w)}
-						<li>
-							<i class="bone" style:--bone-s="12px" data-shape="block"></i>
-							<i class="bone" style:--bone-w="{w}%"></i>
-						</li>
-					{/each}
-				</ul>
-			</div>
+			<div class="list">{@render channelBones()}</div>
 		</div>
 	{/snippet}
 
@@ -248,7 +237,7 @@
 		flex: 1;
 	}
 
-	/* The bones: lines, a box, and a list beside them. */
+	/* The bones: lines, and a box. The list beside them has its own. */
 	.bone-lines {
 		display: flex;
 		flex-direction: column;
@@ -276,23 +265,6 @@
 	.chat > .card.log:has(> .bone-lines) {
 		display: grid;
 		grid-template-rows: minmax(0, 1fr) auto;
-	}
-
-	.side {
-		grid-area: list;
-		display: grid;
-		gap: 12px;
-	}
-
-	.side ul {
-		display: grid;
-		gap: 12px;
-	}
-
-	.side li {
-		display: flex;
-		align-items: center;
-		gap: 10px;
 	}
 
 	@media (max-width: 760px) {
@@ -325,8 +297,7 @@
 			display: none;
 		}
 
-		.who,
-		.side {
+		.who {
 			display: none;
 		}
 	}

@@ -15,6 +15,8 @@ import { account } from './account.svelte.ts';
 import { confirmedAtOf } from './arrival.ts';
 import { GROUP, GROUP_METHODS, HOST_METHODS, MEMBERS_SPACE } from './config.ts';
 import { asAnyone, asPerson, forgetTokens } from './host.ts';
+import { known } from './known.svelte.ts';
+import { emptySaved } from './saved.ts';
 import { missingScope, notAllowed, own, XrpcError } from './xrpc.ts';
 
 export type JoinPolicy = 'open' | 'approval' | 'invite';
@@ -226,6 +228,8 @@ class Group {
 			this.face = readFace(answer) ?? this.face;
 			this.standing = readStanding(answer);
 			this.error = null;
+			// Someone the group no longer has as a member keeps nothing of its rooms here.
+			if (this.standing && !this.standing.member) emptySaved(session.did);
 		} catch (e) {
 			console.warn('Group standing', e);
 			this.standing = null;
@@ -262,6 +266,7 @@ class Group {
 				if (!cursor) break;
 			}
 			this.members = all;
+			known.learnHandles(all);
 		} catch (e) {
 			console.warn('Group members', e);
 		}

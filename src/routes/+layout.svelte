@@ -9,15 +9,18 @@
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import AwayNote from '#lib/away/AwayNote.svelte';
 	import AwaySummary from '#lib/away/AwaySummary.svelte';
-	import { wantFaces } from '#lib/atproto/faces.svelte.ts';
+	import { faceFor, wantFaces } from '#lib/atproto/faces.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
+	import { known } from '#lib/atproto/known.svelte.ts';
 	import { moderation } from '#lib/atproto/moderation.svelte.ts';
+	import { haveNames } from '#lib/atproto/names.svelte.ts';
 	import { hidden } from '#lib/blocks/hidden.svelte.ts';
 	import { labelChoices } from '#lib/labels/choices.svelte.ts';
 	import { declaration } from '#lib/clients/declaration.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import LinkPicker from '#lib/clients/LinkPicker.svelte';
 	import Peek from '#lib/directory/Peek.svelte';
+	import { profiles } from '#lib/directory/profiles.svelte.ts';
 	import MinimapCorner from '#lib/floor/MinimapCorner.svelte';
 	import { homeScreen } from '#lib/install/install.svelte.ts';
 	import InstallHint from '#lib/install/InstallHint.svelte';
@@ -45,6 +48,7 @@
 	import TourNote from '#lib/tour/TourNote.svelte';
 	import { tour } from '#lib/tour/tour.svelte.ts';
 	import Arrival from '#lib/ui/Arrival.svelte';
+	import { busy } from '#lib/ui/busy.svelte.ts';
 	import { dismissOnly } from '#lib/ui/dismiss.ts';
 	import Header from '#lib/ui/Header.svelte';
 	import { dismissSplash } from '#lib/ui/splash.ts';
@@ -109,8 +113,9 @@
 		presence.go(room && !isClosed(room) ? room.id : 'floor');
 	});
 
-	// Whoever signs in, ask the group what they are to it; whoever signs out, forget it,
-	// and let go of this device if it was tied to them for notifications.
+	// Whoever signs in, ask the group what they are to it, and find what this browser kept of
+	// everyone's names; whoever signs out, forget it, and let go of this device if it was tied
+	// to them for notifications.
 	let standingOf: string | null = null;
 	$effect(() => {
 		const did = account.did;
@@ -120,8 +125,15 @@
 				void push.signedOut(standingOf);
 			}
 			standingOf = did;
+			void known.open(did);
 			if (did) void group.loadStanding();
 		});
+	});
+
+	// A member's own name and face, for the header to open with on their next visit.
+	$effect(() => {
+		const did = group.isMember ? account.did : null;
+		if (did && profiles.has(did)) known.learnFace(did, faceFor(did) ?? null);
 	});
 
 	// A member reads the member list once, for the names in the rooms.
@@ -152,7 +164,8 @@
 					mayShow: () => settings.mayShow(),
 					// Whoever a kept line, thread or reply mentions or answers can be sent a push.
 					written: (written) => void push.relayWrite(written, store.db),
-					sight: (did) => hidden.sight(did)
+					sight: (did) => hidden.sight(did),
+					named: haveNames
 				})
 		);
 	});
@@ -161,12 +174,15 @@
 	// written in the rooms (and in the redth.at community and the Photos room's
 	// pool, once each is open) are read, and whom they mute, if they want
 	// people they mute hidden and have let the site see that (src/lib/blocks).
+	// Whom they block themselves is asked of their own server while the group is
+	// still saying whether they are a member, since the rooms can't open without it.
 	$effect(() => {
-		const session = group.isMember ? account.session : null;
+		const asked = group.isMember || access().kind === 'checking';
+		const session = asked ? account.session : null;
 		const rooms = store.shared?.writers ?? [];
 		const others = [...(redthat.space?.writers ?? []), ...(photos.space?.writers ?? [])];
 		const writers = others.length ? [...new Set([...rooms, ...others])] : rooms;
-		const mutes = settings.mutes === 'hide' && account.readingMutes !== 'no';
+		const mutes = group.isMember && settings.mutes === 'hide' && account.readingMutes !== 'no';
 		untrack(() => hidden.keep(session, writers, mutes));
 	});
 
@@ -190,6 +206,15 @@
 			redthat.keep(session, member && !redthatShut);
 			photos.keep(session, member && !photosShut);
 		});
+	});
+
+	// While what is showing is from the last visit, and what has changed since is still being
+	// read, the mark waits: nothing else says so, since there is nothing to stand in for.
+	const catchingUp = $derived(
+		[store.shared, redthat.space, photos.space, rainshare.space].some((one) => one?.catchingUp)
+	);
+	$effect(() => {
+		if (catchingUp) return busy.hold();
 	});
 
 	// The shared rooms hear where this tab is, and look for news more often wherever a channel

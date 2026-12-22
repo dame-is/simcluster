@@ -80,7 +80,7 @@
 	});
 
 	const space = $derived(redthat.space);
-	const status = $derived(space?.status ?? 'opening');
+	const status = $derived(space?.showing ?? 'opening');
 	const community = $derived(space?.community ?? null);
 	const posts = $derived(community?.posts ?? []);
 	const topics = $derived(community?.topics ?? []);
@@ -308,26 +308,79 @@
 	{/if}
 {/snippet}
 
-<RoomShell {room} title={open ? (veil ? 'A hidden post' : open.title) : room.name}>
+<RoomShell
+	{room}
+	title={open ? (veil ? 'A hidden post' : open.title) : room.name}
+	opening={status === 'opening'
+		? { text: 'Opening the community…', progress: space?.progress }
+		: null}
+>
 	{#snippet bones()}
-		<div class="redthat">
-			<div>
-				<!-- On a phone the order is on the dock, which waits for the room. -->
-				{#if !display.phone}
-					<div class="sort">
-						{#each SORTS as sort (sort.id)}
-							<i class="bone" data-shape="block" style:--bone-w="3.4em" style:--bone-h="32px"></i>
-						{/each}
+		{#if openId}
+			<div class="redthat" data-view="post">
+				<div class="thread">
+					<div class="card post" data-first>
+						<div class="open">
+							<span class="vote votes-gap">
+								<i class="bone" data-shape="block" style:--bone-w="24px" style:--bone-h="84px"></i>
+							</span>
+							<div class="head">
+								<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
+								<h2><i class="bone" style:--bone-w="68%"></i></h2>
+								<div class="by">
+									<i class="bone" data-shape="disc" style:--bone-s="26px"></i>
+									<i class="bone" style:--bone-w="11em"></i>
+								</div>
+							</div>
+							<div class="said">
+								<div>
+									<i class="bone"></i>
+									<i class="bone" style:--bone-w="94%"></i>
+									<i class="bone" style:--bone-w="57%"></i>
+								</div>
+							</div>
+						</div>
 					</div>
-				{/if}
-				<ul class="list">
-					{#each [58, 72, 44, 66] as w (w)}
-						{@render bone(w)}
-					{/each}
-				</ul>
+					<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
+					<h3><i class="bone" style:--bone-w="7em"></i></h3>
+				</div>
+				<div class="side">
+					<section>
+						<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
+						<h3><i class="bone" style:--bone-w="7em"></i></h3>
+						<ul class="others">
+							{#each [78, 60, 86] as w (w)}
+								<li>
+									<span class="other">
+										<span class="t"><i class="bone" style:--bone-w="{w}%"></i></span>
+										<span class="small"><i class="bone" style:--bone-w="9em"></i></span>
+									</span>
+								</li>
+							{/each}
+						</ul>
+					</section>
+				</div>
 			</div>
-			{@render composeBones(3)}
-		</div>
+		{:else}
+			<div class="redthat">
+				<div>
+					<!-- On a phone the order is on the dock, which waits for the room. -->
+					{#if !display.phone}
+						<div class="sort">
+							{#each SORTS as sort (sort.id)}
+								<i class="bone" data-shape="block" style:--bone-w="3.4em" style:--bone-h="32px"></i>
+							{/each}
+						</div>
+					{/if}
+					<ul class="list">
+						{#each [58, 72, 44, 66] as w (w)}
+							{@render bone(w)}
+						{/each}
+					</ul>
+				</div>
+				{@render composeBones(3)}
+			</div>
+		{/if}
 	{/snippet}
 
 	{#if space?.error && (status === 'live' || status === 'error')}
@@ -339,15 +392,7 @@
 		</p>
 	{/if}
 
-	{#if status === 'opening'}
-		<div class="redthat">
-			<ul class="list" aria-busy="true" aria-label="Opening the community">
-				{#each [58, 72, 44] as w (w)}
-					{@render bone(w)}
-				{/each}
-			</ul>
-		</div>
-	{:else if status === 'missing'}
+	{#if status === 'missing'}
 		<div class="card say">
 			<h2 class="display">No community to open</h2>
 			<p>
@@ -983,7 +1028,8 @@
 		gap: 2px;
 	}
 
-	.others a {
+	.others a,
+	.others .other {
 		display: grid;
 		gap: 2px;
 		padding: 8px 10px;

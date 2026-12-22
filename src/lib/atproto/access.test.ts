@@ -9,7 +9,7 @@ const fake = vi.hoisted(() => ({
 		standing: null as { member: boolean; roles?: string[] } | null,
 		error: null as string | null
 	},
-	store: { shared: null as { status: string; error: string | null } | null }
+	store: { shared: null as { status: string; error: string | null; ready?: boolean } | null }
 }));
 
 vi.mock('./account.svelte.ts', () => ({ account: fake.account }));
@@ -94,15 +94,24 @@ describe('gate', () => {
 	it('lets a member into the kept rooms once the rooms space is open to them', () => {
 		signedIn(true);
 		expect(gate(room('chat')).kind).toBe('opening');
-		fake.store.shared = { status: 'opening', error: null };
+		fake.store.shared = { status: 'opening', error: null, ready: false };
 		expect(gate(room('chat')).kind).toBe('opening');
-		fake.store.shared = { status: 'live', error: null };
+		// Read, but not known yet of everyone in them whether they are hidden from this member.
+		fake.store.shared = { status: 'live', error: null, ready: false };
+		expect(gate(room('chat')).kind).toBe('opening');
+		fake.store.shared = { status: 'live', error: null, ready: true };
 		expect(gate(room('polls')).kind).toBe('open');
 		// A room that has closed is for whoever it was for.
 		expect(gate(room('forum')).kind).toBe('open');
 		// A failed read after the first still shows the room, with the error above it.
-		fake.store.shared = { status: 'error', error: 'Trying again.' };
+		fake.store.shared = { status: 'error', error: 'Trying again.', ready: true };
 		expect(gate(room('polls')).kind).toBe('open');
+	});
+
+	it('opens a room as it was on the last visit, before it has been read again', () => {
+		signedIn(true);
+		fake.store.shared = { status: 'opening', error: null, ready: true };
+		expect(gate(room('chat')).kind).toBe('open');
 	});
 
 	it('says when the group has no rooms space, or the sign-in may not use it', () => {

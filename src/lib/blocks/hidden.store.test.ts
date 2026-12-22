@@ -51,6 +51,15 @@ vi.mock('#lib/relations/relations.svelte.ts', () => ({
 	}
 }));
 
+/** What the browser kept from the last visit (src/lib/atproto/saved.ts). */
+const kept = vi.hoisted(() => new Map<string, unknown>());
+vi.mock('#lib/atproto/saved.ts', () => ({
+	readThing: async (did: string, name: string) =>
+		structuredClone(kept.get(`${did} ${name}`)) ?? null,
+	writeThing: async (did: string, name: string, value: unknown) =>
+		void kept.set(`${did} ${name}`, structuredClone(value))
+}));
+
 const { hidden } = await import('./hidden.svelte.ts');
 
 const pdsOf = (did: string) => `https://pds-${did.slice(8, 14)}.test`;
@@ -168,6 +177,7 @@ beforeEach(() => {
 	fake.down.clear();
 	fake.urls = [];
 	fake.asMe = [];
+	kept.clear();
 });
 
 afterEach(() => {
@@ -407,5 +417,119 @@ describe('hidden', () => {
 		hidden.keep(theirs, WRITERS, false);
 		expect(hidden.why(ADA)).toBeNull();
 		expect(hidden.sight(ADA)).toBe('wait');
+	});
+});
+
+describe('between visits', () => {
+	/** Let a while go by, and whatever was asked for come back. */
+	async function pass(ms: number) {
+		for (let i = 0; i < 40; i++) {
+			await vi.advanceTimersByTimeAsync(ms / 40);
+			await new Promise((done) => setImmediate(done));
+		}
+	}
+
+	/** Read everyone's blocks, keep them, and shut the tab. */
+	async function visit(mutes = false) {
+		hidden.keep(session, WRITERS, mutes);
+		await pass(2_000);
+		await pass(2_000);
+		hidden.keep(null, [], false);
+		fake.urls = [];
+	}
+	const read = (did: string, collection: string) =>
+		fake.urls.filter(
+			(url) =>
+				url.searchParams.get('repo') === did && url.searchParams.get('collection') === collection
+		).length;
+	const BLOCK = 'app.bsky.graph.block';
+
+	beforeEach(() => {
+		vi.useFakeTimers({
+			toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date']
+		});
+	});
+
+	it('knows at once who was hidden at the end of the last visit', async () => {
+		blocks(ME, ADA);
+		fake.lists.set(list('theirs'), [ME]);
+		blocksWith(BO, list('theirs'));
+		fake.mutes = [CY];
+		await visit(true);
+
+		// Nobody's server answers this time.
+		vi.stubGlobal('fetch', () => new Promise(() => {}));
+		hidden.keep(session, WRITERS, true);
+		await pass(0);
+		expect(hidden.why(ADA)).toBe('blocking');
+		expect(hidden.why(BO)).toBe('blockedBy');
+		expect(hidden.why(CY)).toBe('muted');
+	});
+
+	it('reads the member’s own again at once, and everyone else’s when their round is due', async () => {
+		await visit();
+		blocks(ME, ADA);
+		blocks(BO, ME);
+		hidden.keep(session, WRITERS, false);
+		await pass(1_000);
+		expect(hidden.why(ADA)).toBe('blocking');
+		expect(read(BO, BLOCK)).toBe(0);
+		// The round comes when it would have, had the page been open all along.
+		await pass(3 * 60_000);
+		expect(hidden.why(BO)).toBe('blockedBy');
+	});
+
+	it('reads everyone again as the page opens when that is overdue', async () => {
+		blocks(ADA, ME);
+		await visit();
+		vi.setSystemTime(Date.now() + 60 * 60_000);
+		blocks(ADA);
+		blocks(BO, ME);
+		hidden.keep(session, WRITERS, false);
+		await pass(1_000);
+		expect(hidden.why(ADA)).toBeNull();
+		expect(hidden.why(BO)).toBe('blockedBy');
+	});
+
+	it('reads someone new to the rooms as they turn up', async () => {
+		await visit();
+		const dee = plc('dee');
+		blocks(dee, ME);
+		hidden.keep(session, [...WRITERS, dee], false);
+		await pass(1_000);
+		expect(hidden.why(dee)).toBe('blockedBy');
+	});
+
+	it('takes nothing from what does not read back', async () => {
+		kept.set(`${ME} blocks`, { v: 1, theirs: 'nonsense' });
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		blocks(ADA, ME);
+		hidden.keep(session, WRITERS, false);
+		await pass(1_000);
+		expect(hidden.why(ADA)).toBe('blockedBy');
+		vi.restoreAllMocks();
+	});
+});
+
+describe('while the member’s own are being read', () => {
+	it('does not wait for whom they follow, unless they block with a list', async () => {
+		const slow = async (input: string | URL | Request) => {
+			if (String(input).includes('app.bsky.graph.follow')) await new Promise(() => {});
+			return serve(input);
+		};
+		vi.stubGlobal('fetch', vi.fn(slow));
+		blocks(ME, ADA);
+		hidden.keep(session, WRITERS, false);
+		await settle();
+		expect(hidden.sight(ADA)).toBe('block');
+		expect(hidden.sight(BO)).toBeNull();
+		hidden.keep(null, [], false);
+
+		fake.lists.set(list('mine'), [BO]);
+		blocksWith(ME, list('mine'));
+		hidden.keep(session, WRITERS, false);
+		await settle();
+		// Whether the list counts against Bo depends on whether the member follows them.
+		expect(hidden.sight(BO)).toBe('wait');
 	});
 });

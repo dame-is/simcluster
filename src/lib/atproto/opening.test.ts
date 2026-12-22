@@ -1,0 +1,95 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SvelteMap } from 'svelte/reactivity';
+import type { Sight } from '#lib/blocks/hidden.ts';
+import { Opening } from './opening.svelte.ts';
+
+/** When a space can be shown, and that what changed since the last visit shows at once. */
+
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
+
+const ADA = 'did:plc:ada';
+const BO = 'did:plc:bo';
+
+describe('Opening', () => {
+	it('is ready once it is known of everyone in it whether they are hidden', () => {
+		const known = new SvelteMap<string, Sight>();
+		const opening = new Opening({ sight: (did) => known.get(did) ?? 'wait' });
+		expect(opening.ready).toBe(false);
+		opening.deal([ADA, BO]);
+		expect(opening.ready).toBe(false);
+		known.set(ADA, 'block');
+		expect(opening.ready).toBe(false);
+		known.set(BO, 'mute');
+		expect(opening.ready).toBe(true);
+		opening.close();
+	});
+
+	it('waits for something to call people by', () => {
+		const names = new SvelteMap<string, boolean>();
+		const opening = new Opening({ named: () => names.has('read') });
+		opening.deal([ADA]);
+		expect(opening.ready).toBe(false);
+		names.set('read', true);
+		expect(opening.ready).toBe(true);
+		opening.close();
+	});
+
+	it('does not wait long for either', () => {
+		const opening = new Opening({ sight: () => 'wait', named: () => false });
+		opening.deal([ADA]);
+		vi.advanceTimersByTime(4_999);
+		expect(opening.ready).toBe(false);
+		vi.advanceTimersByTime(1);
+		expect(opening.ready).toBe(true);
+	});
+
+	it('stays shut with nothing read, but opens to say it could not be', () => {
+		const opening = new Opening();
+		vi.advanceTimersByTime(60_000);
+		expect(opening.ready).toBe(false);
+		opening.anyway();
+		expect(opening.ready).toBe(true);
+	});
+
+	it('is not shut again by someone who turns up later', () => {
+		const opening = new Opening({ sight: (did) => (did === ADA ? null : 'wait') });
+		opening.deal([ADA]);
+		opening.deal([ADA, BO]);
+		expect(opening.ready).toBe(true);
+		opening.close();
+	});
+
+	it('shows what has changed since the last visit together', () => {
+		const opening = new Opening();
+		opening.from(() => [ADA]);
+		const before = opening.watch();
+		opening.changed();
+		opening.changed();
+		expect(opening.watch()).toBe(before);
+		opening.together();
+		expect(opening.watch()).toBe(before + 1);
+		// From then on each shows as it comes, and there is nothing left to show in a while.
+		opening.changed();
+		expect(opening.watch()).toBe(before + 2);
+		vi.advanceTimersByTime(60_000);
+		expect(opening.watch()).toBe(before + 2);
+	});
+
+	it('holds what has changed back for a moment at most, and says nothing if nothing has', () => {
+		const slow = new Opening();
+		slow.from(() => [ADA]);
+		const before = slow.watch();
+		slow.changed();
+		vi.advanceTimersByTime(1_499);
+		expect(slow.watch()).toBe(before);
+		vi.advanceTimersByTime(1);
+		expect(slow.watch()).toBe(before + 1);
+
+		const still = new Opening();
+		still.from(() => [ADA]);
+		const then = still.watch();
+		still.together();
+		expect(still.watch()).toBe(then);
+	});
+});

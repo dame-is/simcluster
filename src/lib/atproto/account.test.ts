@@ -27,6 +27,7 @@ vi.mock('@atproto/oauth-client-browser', () => ({
 vi.mock('$app/navigation', () => ({ goto: fake.goto }));
 vi.mock('#lib/directory/profiles.svelte.ts', () => ({
 	profiles: new Map(),
+	unread: () => true,
 	wantProfiles: () => {}
 }));
 

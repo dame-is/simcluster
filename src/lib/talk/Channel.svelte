@@ -655,7 +655,7 @@
 					{/if}
 				{/each}
 			</ol>
-			{#if !lines.length && !store.loading}
+			{#if !lines.length && store.settled}
 				<p class="empty small muted" in:fold>
 					{channel === MAIN
 						? 'Nothing has been said here yet.'

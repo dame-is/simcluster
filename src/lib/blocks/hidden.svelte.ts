@@ -38,13 +38,25 @@
  * even briefly, someone who blocks the member. If their server doesn't
  * answer they are shown, and asked about again at the next round. A mute
  * not read yet doesn't hide anyone: seeing someone you muted for a moment
- * does no harm a block guards against.
+ * does no harm a block guards against. The rooms stay shut meanwhile, for
+ * a few seconds at most, so that people don't turn up in them one by one
+ * (`ready` in src/lib/atproto/rooms.svelte.ts).
+ *
+ * All of this is kept in the browser until the member signs out, beside
+ * the rooms it is about (src/lib/atproto/saved.ts), so a visit after the
+ * first knows at once who was hidden at the end of the last. The member's
+ * own blocks are read again as the page opens, and everyone else's when the
+ * round they were last read in is due to come again, as if the page had
+ * been open all along. So for the few seconds that takes, someone who has
+ * blocked the member since the last visit can still be seen.
  */
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { account } from '#lib/atproto/account.svelte.ts';
 import { GRAPH, GROUP, MUTE_METHODS } from '#lib/atproto/config.ts';
+import { LANES } from '#lib/atproto/lanes.ts';
+import { readThing, writeThing } from '#lib/atproto/saved.ts';
 import { serverOf } from '#lib/atproto/servers.ts';
 import { missingScope, remote, XrpcError } from '#lib/atproto/xrpc.ts';
 import { ask } from '#lib/feed/appview.ts';
@@ -75,8 +87,10 @@ const QUICK_MS = 3 * 60_000;
 const FULL_MS = 20 * 60_000;
 /** How often to look whether either is due. */
 const TICK_MS = 30_000;
-/** How many accounts' servers are read at once. */
-const LANES = 4;
+/** How long what is read is gathered before it is kept. */
+const KEEP_MS = 2_000;
+/** What it is kept under. */
+const KEPT_AS = 'blocks';
 const PER_PAGE = 100;
 const TIMEOUT_MS = 10_000;
 /**
@@ -101,6 +115,21 @@ export type MuteStatus = 'off' | 'reading' | 'read' | 'error';
  */
 type Theirs = { direct: boolean; lists: readonly string[]; followsMe?: boolean };
 
+/** What the browser keeps between visits: everything read, and when. */
+type Kept = {
+	v: 1;
+	mine: string[] | null;
+	myLists: string[];
+	follows: string[] | null;
+	theirs: [string, Theirs | 'failed'][];
+	members: [string, string[]][];
+	complete: string[];
+	muted: string[];
+	muteLists: string[];
+	quickAt: number;
+	fullAt: number;
+};
+
 const unique = (list: readonly string[]) => [...new Set(list)];
 
 /** A page of one collection in someone's repo, from their own server, signed out. */
@@ -121,12 +150,14 @@ class Hidden {
 
 	/** Accounts the member blocks directly; null until read. */
 	#mine = $state.raw<ReadonlySet<string> | null>(null);
-	/** Whether reading the member's blocks failed before anything was read. */
-	#mineFailed = $state(false);
+	/** Whether it is known whom the member blocks: read, with who is on their lists, or it couldn't be. */
+	#mineKnown = $state(false);
 	/** Lists the member blocks everyone on. */
 	#myLists = $state.raw<readonly string[]>([]);
-	/** Accounts the member follows; null until read, with their blocks. */
+	/** Accounts the member follows; null until read. */
 	#follows = $state.raw<ReadonlySet<string> | null>(null);
+	/** Whether whom they follow has been read, or couldn't be. */
+	#followsKnown = $state(false);
 	/** Each account's blocks, or 'failed' when their server couldn't be read at all. */
 	#theirs = new SvelteMap<string, Theirs | 'failed'>();
 	/** Who is on each list read. */
@@ -152,6 +183,19 @@ class Hidden {
 	#quickAt = 0;
 	#fullAt = 0;
 	#timer: ReturnType<typeof setInterval> | undefined;
+	/** Whether what was kept from the last visit has been looked for, so reading can begin. */
+	#begun = false;
+	/** The round that came due between the last visit and this one: who was kept from then is read again as they turn up. */
+	#owed: 'full' | 'quick' | null = null;
+	#keepTimer: ReturnType<typeof setTimeout> | undefined;
+
+	constructor() {
+		// The tab may not be looked at again before it goes.
+		if (typeof document === 'undefined') return;
+		document.addEventListener('visibilitychange', () => {
+			if (document.visibilityState === 'hidden') this.#keepNow();
+		});
+	}
 
 	/**
 	 * Keep an eye on these accounts for whoever is signed in, and read whom
@@ -165,31 +209,121 @@ class Hidden {
 		if (!session || !did) return;
 		const gen = this.#gen;
 
-		if (!this.#fullAt) {
-			this.#fullAt = this.#quickAt = Date.now();
-			this.#wantMine(true, gen);
-		}
 		for (const writer of writers) {
 			if (writer === did || this.#watched.has(writer)) continue;
 			this.#watched.add(writer);
-			this.#want(writer, true);
+			if (this.#begun) this.#meet(writer);
 		}
 		if (mutes !== this.#wantMutes) {
 			this.#wantMutes = mutes;
-			if (mutes) void this.#readMutes(gen);
-			else this.mutes = 'off';
+			if (!mutes) this.mutes = 'off';
+			else if (this.#begun) void this.#readMutes(gen);
 		}
-		this.#timer ??= setInterval(() => this.#tick(), TICK_MS);
+		if (this.#timer === undefined) {
+			this.#timer = setInterval(() => this.#tick(), TICK_MS);
+			void this.#begin(did, gen);
+		}
+	}
+
+	/** Take up what was kept from the last visit, then read what it doesn't have or what is due again. */
+	async #begin(did: string, gen: number) {
+		const kept = await readThing(did, KEPT_AS);
+		if (gen !== this.#gen) return;
+		this.#restore(kept);
+		this.#begun = true;
+		// The member's own are one account's, and what they change elsewhere should show when they come back.
+		this.#wantMine(true, gen);
+		if (this.#wantMutes) void this.#readMutes(gen);
+		if (this.#fullAt) this.#owed = this.#due();
+		else this.#fullAt = this.#quickAt = Date.now();
+		if (this.#owed === 'full') this.#readLists(gen);
+		for (const one of this.#watched) this.#meet(one);
+	}
+
+	/**
+	 * Read someone's blocks as they are first seen in the rooms this visit:
+	 * all of them, unless they were kept from the last, and then only as far
+	 * as the round that has come due since asks for, if one has.
+	 */
+	#meet(did: string) {
+		const theirs = this.#theirs.get(did);
+		if (!theirs || theirs === 'failed') this.#want(did, true);
+		else if (this.#owed) this.#want(did, this.#owed === 'full');
+	}
+
+	/** Which round is due, if one is, counting it as begun. */
+	#due(): 'full' | 'quick' | null {
+		const now = Date.now();
+		if (now - this.#fullAt >= FULL_MS) {
+			this.#fullAt = this.#quickAt = now;
+			return 'full';
+		}
+		if (now - this.#quickAt >= QUICK_MS) {
+			this.#quickAt = now;
+			return 'quick';
+		}
+		return null;
+	}
+
+	#restore(raw: unknown) {
+		const kept = raw as Kept | null;
+		if (kept?.v !== 1) return;
+		try {
+			const members = kept.members.map(([list, who]) => [list, new Set(who)] as const);
+			const theirs = new Map(kept.theirs);
+			this.#mine = kept.mine && new Set(kept.mine);
+			this.#myLists = kept.myLists;
+			this.#follows = kept.follows && new Set(kept.follows);
+			for (const [did, one] of theirs) this.#theirs.set(did, one);
+			for (const [list, who] of members) this.#members.set(list, who);
+			this.#complete = new Set(kept.complete);
+			this.#muted = new Set(kept.muted);
+			this.#muteLists = kept.muteLists;
+			this.#mineKnown = this.#mine !== null;
+			this.#followsKnown = this.#follows !== null;
+			// A clock put back would leave the next round far off.
+			if (kept.fullAt <= Date.now()) {
+				this.#fullAt = kept.fullAt;
+				this.#quickAt = kept.quickAt;
+			}
+		} catch (e) {
+			console.warn('Blocks: kept copy', e);
+		}
+	}
+
+	/** Keep what has been read, in a while: more of it is usually on its way. */
+	#keepSoon() {
+		this.#keepTimer ??= setTimeout(() => this.#keepNow(), KEEP_MS);
+	}
+
+	/** Keep it now, if there is anything new to keep. */
+	#keepNow() {
+		if (this.#keepTimer === undefined) return;
+		clearTimeout(this.#keepTimer);
+		this.#keepTimer = undefined;
+		const did = this.#for;
+		if (!did) return;
+		void writeThing(did, KEPT_AS, {
+			v: 1,
+			mine: this.#mine && [...this.#mine],
+			myLists: [...this.#myLists],
+			follows: this.#follows && [...this.#follows],
+			theirs: [...this.#theirs].map(([who, one]) => [
+				who,
+				one === 'failed' ? one : { ...one, lists: [...one.lists] }
+			]),
+			members: [...this.#members].map(([list, who]) => [list, [...who]]),
+			complete: [...this.#complete],
+			muted: [...this.#muted],
+			muteLists: [...this.#muteLists],
+			quickAt: this.#quickAt,
+			fullAt: this.#fullAt
+		} satisfies Kept);
 	}
 
 	/** Whether someone is on any of these lists, as far as has been read. */
 	#on(lists: readonly string[], who: string): boolean {
 		return lists.some((list) => this.#members.get(list)?.has(who));
-	}
-
-	/** Whether the member's own blocks and follows have been read, or couldn't be. */
-	get #mineRead(): boolean {
-		return this.#mine !== null || this.#mineFailed;
 	}
 
 	/**
@@ -209,13 +343,13 @@ class Hidden {
 				theirs !== 'failed' &&
 				(theirs.direct || (!theirs.followsMe && this.#on(theirs.lists, me))),
 			// A mute list waits for the member's follows, so nobody they follow is muted for a moment.
-			muted: this.#muted.has(did) || (this.#mineRead && listed(this.#muteLists))
+			muted: this.#muted.has(did) || (this.#followsKnown && listed(this.#muteLists))
 		};
 	}
 
 	/** Whether it is known yet whether there is a block between the member and this account. */
 	#known(did: string): boolean {
-		return this.#mineRead && this.#theirs.has(did);
+		return this.#mineKnown && this.#theirs.has(did);
 	}
 
 	/**
@@ -284,9 +418,10 @@ class Hidden {
 		this.#watched.clear();
 		this.#shown.clear();
 		this.#mine = null;
-		this.#mineFailed = false;
+		this.#mineKnown = false;
 		this.#myLists = [];
 		this.#follows = null;
+		this.#followsKnown = false;
 		this.#theirs.clear();
 		this.#members.clear();
 		this.#complete.clear();
@@ -301,36 +436,44 @@ class Hidden {
 		this.#again.clear();
 		this.#mineReading = this.#mineAgain = false;
 		this.#quickAt = this.#fullAt = 0;
+		this.#begun = false;
+		this.#owed = null;
 		clearInterval(this.#timer);
 		this.#timer = undefined;
+		clearTimeout(this.#keepTimer);
+		this.#keepTimer = undefined;
 	}
 
 	#tick() {
+		if (!this.#begun) return;
 		if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-		const gen = this.#gen;
-		const now = Date.now();
-		if (now - this.#fullAt >= FULL_MS) {
-			this.#fullAt = this.#quickAt = now;
-			this.#refresh(true, gen);
-		} else if (now - this.#quickAt >= QUICK_MS) {
-			this.#quickAt = now;
-			this.#refresh(false, gen);
-		}
+		const due = this.#due();
+		if (due) this.#refresh(due === 'full', this.#gen);
 	}
 
 	#refresh(full: boolean, gen: number) {
+		// Whoever turns up from here on was not kept from before this.
+		this.#owed = null;
 		this.#wantMine(full, gen);
 		for (const did of this.#watched) this.#want(did, full);
 		if (full) {
-			for (const list of [...this.#members.keys()]) {
-				if (this.#inUse(list)) void this.#list(list, gen, true);
-				else {
-					this.#members.delete(list);
-					this.#complete.delete(list);
-				}
+			for (const did of [...this.#theirs.keys()]) {
+				if (!this.#watched.has(did)) this.#theirs.delete(did);
 			}
+			this.#readLists(gen);
 		}
 		if (this.#wantMutes) void this.#readMutes(gen);
+	}
+
+	/** Read who is on each list again, and forget the lists nobody's blocks or mutes name any more. */
+	#readLists(gen: number) {
+		for (const list of [...this.#members.keys()]) {
+			if (this.#inUse(list)) void this.#list(list, gen, true);
+			else {
+				this.#members.delete(list);
+				this.#complete.delete(list);
+			}
+		}
 	}
 
 	/** Whether anyone's blocks, or the member's mutes, name this list. */
@@ -397,29 +540,56 @@ class Hidden {
 	 * The member's own blocks, and whom they follow, from their own server.
 	 * `full`: every page, which also hears of an unblock or unfollow;
 	 * otherwise the first, which adds new ones to what was read.
+	 *
+	 * Everyone in the rooms waits on this, so whom they follow, which can be
+	 * thousands, is waited for only where it matters: when the member blocks
+	 * with a list, since a list doesn't count against someone they follow.
 	 */
 	async #readMine(full: boolean, gen: number) {
 		const me = this.#for;
 		if (!me) return;
 		const quick = !full && this.#mine !== null;
 		const max = quick ? 1 : MAX_PAGES;
+		const pds = await serverOf(me);
+		const all = (collection: string, read: typeof blockPage) =>
+			pds
+				? readAll(records(pds, me, collection), read, undefined, max)
+				: Promise.reject(new Error('No server found'));
+		const following = all(GRAPH.follow, followPage).then(
+			(follows) => {
+				if (gen !== this.#gen) return;
+				this.#follows = new Set(quick ? [...(this.#follows ?? []), ...follows] : follows);
+				this.#followsKnown = true;
+				this.#keepSoon();
+			},
+			(e) => {
+				if (gen !== this.#gen) return;
+				console.warn('Follows', me, e);
+				// What was read before stands; with nothing read, a list counts against everyone on it.
+				this.#followsKnown = true;
+			}
+		);
 		try {
-			const pds = await serverOf(me);
-			if (!pds) throw new Error('No server found');
-			const blocks = await readAll(records(pds, me, GRAPH.block), blockPage, undefined, max);
-			const lists = await readAll(records(pds, me, LIST_BLOCK), listBlockPage, undefined, max);
-			const follows = await readAll(records(pds, me, GRAPH.follow), followPage, undefined, max);
+			const [blocks, lists] = await Promise.all([
+				all(GRAPH.block, blockPage),
+				all(LIST_BLOCK, listBlockPage)
+			]);
 			if (gen !== this.#gen) return;
-			this.#follows = new Set(quick ? [...(this.#follows ?? []), ...follows] : follows);
+			const next = unique(quick ? [...this.#myLists, ...lists] : lists);
+			if (next.length) await following;
+			if (gen !== this.#gen) return;
 			this.#mine = new Set(quick ? [...this.#mine!, ...blocks] : blocks);
-			this.#myLists = unique(quick ? [...this.#myLists, ...lists] : lists);
-			this.#mineFailed = false;
-			await Promise.all(this.#myLists.map((list) => this.#list(list, gen)));
+			this.#myLists = next;
+			await Promise.all(next.map((list) => this.#list(list, gen)));
+			if (gen !== this.#gen) return;
+			this.#keepSoon();
 		} catch (e) {
 			if (gen !== this.#gen) return;
 			console.warn('Blocks', me, e);
-			if (this.#mine === null) this.#mineFailed = true;
 		}
+		// Read, or it couldn't be: what was read before stands, and with nothing read, nobody is blocked.
+		this.#mineKnown = true;
+		await following;
 	}
 
 	/**
@@ -437,13 +607,10 @@ class Hidden {
 		try {
 			const pds = await serverOf(did);
 			if (!pds) throw new Error('No server found');
-			const blocks = await readAll(
-				records(pds, did, GRAPH.block),
-				blockPage,
-				(found) => found.includes(me),
-				max
-			);
-			const lists = await readAll(records(pds, did, LIST_BLOCK), listBlockPage, undefined, max);
+			const [blocks, lists] = await Promise.all([
+				readAll(records(pds, did, GRAPH.block), blockPage, (found) => found.includes(me), max),
+				readAll(records(pds, did, LIST_BLOCK), listBlockPage, undefined, max)
+			]);
 			if (gen !== this.#gen) return;
 			const kept = quick ? (before as Theirs) : null;
 			const next: Theirs = {
@@ -466,6 +633,7 @@ class Hidden {
 				next.followsMe = follows.includes(me) || (looked && !!next.followsMe);
 			}
 			this.#theirs.set(did, next);
+			this.#keepSoon();
 		} catch (e) {
 			if (gen !== this.#gen) return;
 			console.warn('Blocks', did, e);
@@ -548,6 +716,7 @@ class Hidden {
 			await Promise.all(this.#muteLists.map((list) => this.#list(list, gen)));
 			if (gen !== this.#gen) return;
 			this.mutes = 'read';
+			this.#keepSoon();
 		} catch (e) {
 			if (gen !== this.#gen) return;
 			console.warn('Mutes', e);

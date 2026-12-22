@@ -48,7 +48,7 @@ src/
                         the minimap of who is where, how many in the cluster are active now and over the day, the cluster walking between the rooms, and the pulls at the window's edge
                         towards rooms with something new
     about/              the About page's sources, and its timeline: the moments, how they are laid out, the canvas
-    atproto/            sign-in, the group, the shared rooms, moderation, the settings space, members' faces (docs/atproto.md)
+    atproto/            sign-in, the group, the shared rooms and the copy the browser keeps of them, moderation, the settings space, members' faces (docs/atproto.md)
     settings/           your choices, kept in the browser and in your account
     keys/               keyboard shortcuts: what each does and its keys, listening for them, the hints, the list of them
     notifications/      the bell's notifications: from the rooms, announcements, Bluesky (docs/notifications.md)
