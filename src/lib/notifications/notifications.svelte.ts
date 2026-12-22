@@ -219,6 +219,7 @@ class Notifications {
 				const did = account.session?.did ?? null;
 				const allows = account.notifying;
 				disconnected.use(did);
+				if (allows === 'yes') untrack(() => disconnected.allowed());
 				void disconnected.yes;
 				untrack(() => this.#keepBluesky(did, allows));
 			});
@@ -398,8 +399,9 @@ class Notifications {
 
 	/** Show them, by way of the person's server if this sign-in may not read them. */
 	connectBluesky() {
-		disconnected.set(false);
-		if (account.notifying === 'no') void account.allowNotifying();
+		if (account.notifying !== 'no') return disconnected.set(false);
+		disconnected.ask();
+		void account.allowNotifying();
 	}
 
 	/**

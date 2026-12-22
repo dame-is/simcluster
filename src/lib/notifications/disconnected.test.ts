@@ -71,5 +71,34 @@ describe('disconnecting Bluesky notifications', () => {
 		disconnected.use('did:plc:me');
 		disconnected.set(true);
 		expect(disconnected.yes).toBe(true);
+		expect(disconnected.unkept).toBe(true);
+		disconnected.use('did:plc:other');
+		expect(disconnected.yes).toBe(false);
+		expect(disconnected.unkept).toBe(false);
+		disconnected.use('did:plc:me');
+		expect(disconnected.yes).toBe(true);
+	});
+
+	it('goes on while they are at their server to allow them again, and if they turn back there', async () => {
+		let disconnected = await load();
+		disconnected.use('did:plc:me');
+		disconnected.set(true);
+		disconnected.ask();
+		vi.resetModules();
+		disconnected = await load();
+		disconnected.use('did:plc:me');
+		expect(disconnected.yes).toBe(true);
+	});
+
+	it('ends when they come back with the permission, and not for one who never went', async () => {
+		const disconnected = await load();
+		disconnected.use('did:plc:me');
+		disconnected.set(true);
+		disconnected.allowed();
+		expect(disconnected.yes).toBe(true);
+		disconnected.ask();
+		disconnected.allowed();
+		expect(disconnected.yes).toBe(false);
+		expect(kept.has(KEY)).toBe(false);
 	});
 });

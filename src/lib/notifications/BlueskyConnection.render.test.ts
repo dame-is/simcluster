@@ -1,5 +1,5 @@
 import { render } from 'svelte/server';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { account, type Posting } from '#lib/atproto/account.svelte.ts';
 import BlueskyConnection from './BlueskyConnection.svelte';
 import { disconnected } from './disconnected.svelte.ts';
@@ -10,7 +10,7 @@ import { notifications, type BlueskyStatus } from './notifications.svelte.ts';
 function drawn(status: BlueskyStatus, notifying: Posting, off = false) {
 	notifications.bluesky = status;
 	account.notifying = notifying;
-	disconnected.yes = off;
+	disconnected.set(off);
 	const { body } = render(BlueskyConnection);
 	const buttons = [...body.matchAll(/<button([^>]*)>(.*?)<\/button>/gs)].map(([, tag, words]) => ({
 		says: words.replace(/<!--.*?-->/gs, '').trim(),
@@ -19,7 +19,20 @@ function drawn(status: BlueskyStatus, notifying: Posting, off = false) {
 	return { body, buttons, says: buttons.map((button) => button.says) };
 }
 
+let full = false;
+beforeAll(() => {
+	vi.stubGlobal('localStorage', {
+		getItem: () => null,
+		setItem: () => {
+			if (full) throw new Error('Full');
+		},
+		removeItem: () => {}
+	});
+	disconnected.use('did:plc:me');
+	return () => vi.unstubAllGlobals();
+});
 afterEach(() => {
+	full = false;
 	drawn('off', 'unknown');
 	notifications.blueskyError = null;
 });
@@ -60,6 +73,12 @@ describe('the card for Bluesky notifications', () => {
 			'Take the permission back'
 		]);
 		expect(drawn('disconnected', 'unknown', true).says).toEqual(['Connect again']);
+	});
+
+	it('says so when the browser would not keep it', () => {
+		expect(drawn('disconnected', 'yes', true).body).not.toContain('couldn’t keep that');
+		full = true;
+		expect(drawn('disconnected', 'yes', true).body).toContain('couldn’t keep that');
 	});
 
 	it('says the permission is gone to someone who has taken it back, and not to someone who never gave it', () => {

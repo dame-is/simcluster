@@ -39,6 +39,12 @@
 		only reads them.
 	{/if}
 </p>
+{#if disconnected.yes && disconnected.unkept}
+	<p class="small muted">
+		This browser couldn’t keep that, so they’ll show again the next time you open the site. To stop
+		them for good, take the permission back.
+	</p>
+{/if}
 {#if disconnected.yes && push.state === 'on' && push.kinds.includes('bluesky')}
 	<p class="small muted">
 		This device is still sent some from the cluster while the site is closed. That’s chosen under
