@@ -17,16 +17,17 @@
 	import { goto } from '$app/navigation';
 	import { hidden } from '#lib/blocks/hidden.svelte.ts';
 	import { sayVeiled } from '#lib/blocks/hidden.ts';
-	import { count, hostOf } from '#lib/data/text.ts';
+	import { hostOf } from '#lib/data/text.ts';
 	import { snippet } from '#lib/notifications/notes.ts';
 	import { CELL } from '#lib/rooms.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fresh, moved } from '#lib/ui/motion.ts';
 	import { display } from '#lib/ui/screen.svelte.ts';
 	import type { Comment, Direction, Post } from './community.ts';
-	import { DEEP, discsFor, sheetCells, talkersOf, tintOf } from './layout.ts';
+	import { DEEP, discsFor, discsOn, sheetCells, talkersOf, tileSays, tintOf } from './layout.ts';
 	import Picked from './Picked.svelte';
 	import { redthatUi as ui } from './ui.svelte.ts';
+	import Votes from './Votes.svelte';
 
 	/**
 	 * The redth.at room's posts as a floor, drawn on the paper's cells the
@@ -34,9 +35,11 @@
 	 * post, in the order the list is in, the first the largest (./layout.ts).
 	 *
 	 * In a wide window a press picks a tile, and the picked post's card
-	 * stands beside the floor (./Picked.svelte). A second press, or the arrow
-	 * in a tile's corner, opens the post. Where there is no room for the card,
-	 * as on a phone, a tile is a link and one press opens the post.
+	 * stands beside the floor (./Picked.svelte), with the arrows to vote on
+	 * it. A second press, or the arrow in a tile's corner, opens the post.
+	 * Where there is no room for the card, as on a phone, a tile is a link and
+	 * one press opens the post, and the arrows are on the tile itself, in the
+	 * corner (./Votes.svelte), so a post is voted on there without opening it.
 	 *
 	 * A post from someone hidden from the member is a stub: what it is, and no
 	 * title or votes.
@@ -84,28 +87,14 @@
 
 	const siteOf = (post: Post) =>
 		post.embed?.kind === 'link' || post.embed?.kind === 'article' ? hostOf(post.embed.uri) : null;
-	const picturesIn = (post: Post) => (post.embed?.kind === 'images' ? post.embed.images.length : 0);
 </script>
 
-{#snippet words(post: Post, span: Span)}
+{#snippet words(post: Post, span: Span, votes: boolean)}
 	{const why = $derived(hidden.veilOf(post))}
-	{const shots = $derived(why ? 0 : picturesIn(post))}
 	<span class="title display" data-veiled={why || undefined}>
 		{why ? sayVeiled(why, 'post') : post.title}
 	</span>
-	<span class="status mono">
-		{#if why}
-			{count(post.comments, 'comment')}
-		{:else if span.w < 5}
-			{count(post.tally.score, 'point')}
-		{:else}
-			{count(post.tally.score, 'point')} · {count(
-				post.comments,
-				'comment'
-			)}{#if shots && span.w > 7}
-				· {count(shots, 'picture')}{/if}
-		{/if}
-	</span>
+	<span class="status mono">{tileSays(post, span.w, votes, !!why)}</span>
 	{#if !why && span.tier === 'lead' && shape.cols >= WIDE}
 		{const gist = $derived(post.text ? snippet(post.text, 200) : siteOf(post))}
 		{#if gist}<span class="gist">{gist}</span>{/if}
@@ -160,13 +149,14 @@
 		{#each posts as post, i (post.id)}
 			{const span = $derived(plan.tiles[i] ?? { w: 1, h: 1, tier: 'rest' as const })}
 			{const talkers = $derived(talkersOf(comments.get(post.id)))}
-			{const room = $derived(discsFor(span.w))}
-			{const shown = $derived(talkers.length > room ? talkers.slice(0, room - 1) : talkers)}
+			{const votes = $derived(!shape.beside && !hidden.veilOf(post))}
+			{const discs = $derived(discsOn(talkers, discsFor(span.w, votes)))}
 			{const on = $derived(shape.beside && picked?.id === post.id)}
 			<li
 				class="tile"
 				data-tier={span.tier}
 				data-picked={on ? '' : undefined}
+				data-votes={votes ? '' : undefined}
 				data-deep={(heat.get(post.id) ?? DEEP) < DEEP ? '' : undefined}
 				style="{area(span)} --tint: {tintOf(heat.get(post.id))}; --lines: {linesIn(span)};"
 				animate:moved={{ i }}
@@ -174,7 +164,7 @@
 			>
 				{#if shape.beside}
 					<button class="face" type="button" aria-pressed={on} onclick={() => press(post)}>
-						{@render words(post, span)}
+						{@render words(post, span, false)}
 						<span class="sr-only">
 							{on && ui.picked === post.id ? 'Press again to open it.' : 'Press for a closer look.'}
 						</span>
@@ -184,15 +174,19 @@
 						<span class="sr-only">Open “{hidden.veilOf(post) ? 'a hidden post' : post.title}”</span>
 					</a>
 				{:else}
-					<a class="face" href={linkTo(post.id)}>{@render words(post, span)}</a>
-					<span class="enter" aria-hidden="true">{@render arrow()}</span>
+					<a class="face" href={linkTo(post.id)}>{@render words(post, span, votes)}</a>
+					{#if votes}
+						<span class="vote">
+							<Votes tally={post.tally} what="“{post.title}”" vote={vote(post)} row boxed />
+						</span>
+					{:else}
+						<span class="enter" aria-hidden="true">{@render arrow()}</span>
+					{/if}
 				{/if}
-				{#if shown.length}
+				{#if discs.shown.length}
 					<span class="who" aria-hidden="true">
-						{#each shown as who (who.id)}<Disc author={who} size={22} />{/each}
-						{#if shown.length < talkers.length}
-							<span class="more">+{talkers.length - shown.length}</span>
-						{/if}
+						{#each discs.shown as who (who.id)}<Disc author={who} size={22} />{/each}
+						{#if discs.more}<span class="more">+{discs.more}</span>{/if}
 					</span>
 				{/if}
 			</li>
@@ -418,6 +412,23 @@
 	/* Where the tile itself is the link, the arrow is only a sign of it, and a press on it goes to the tile. */
 	span.enter {
 		pointer-events: none;
+	}
+
+	/*
+	 * The arrows to vote with, in that corner, where the tile is the link and
+	 * no card stands beside the floor. Their box lies over the link, so a
+	 * press that lands between the arrows doesn't open the post.
+	 */
+	.vote {
+		position: absolute;
+		right: 6px;
+		bottom: 6px;
+		display: flex;
+	}
+
+	/* The discs stand level with the middle of the arrows' box, which is taller than the way in. */
+	.tile[data-votes] .who {
+		bottom: 11px;
 	}
 
 	@media (hover: hover) {

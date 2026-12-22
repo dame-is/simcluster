@@ -150,8 +150,38 @@ describe('the floor', () => {
 		display.phone = true;
 		const { body } = render(Floor, { props: { ...props, onpost: () => {} } });
 		expect(times(body, /<a[^>]*class="face/g)).toBe(posts.length);
-		expect(body).not.toContain('<button');
+		expect(body).not.toMatch(/<button[^>]*class="face/);
 		expect(body).not.toContain('Post something');
 		expect(body).not.toContain('The post picked on the floor');
+	});
+
+	it('on a phone has the arrows on each tile, so a post is voted on without opening it', () => {
+		display.phone = true;
+		const { body } = render(Floor, { props: { ...props, onpost: () => {} } });
+		// Up and down for each post the member can see, and no other button.
+		expect(times(body, /Vote “The post called (one|two)” up/g)).toBe(2);
+		expect(times(body, /Vote “The post called (one|two)” down/g)).toBe(2);
+		expect(times(body, '<button')).toBe(4);
+		// The score is between the arrows, so the line under the title says the comments.
+		expect(times(body, 'data-votes')).toBe(2);
+		expect(body).toContain('2 comments');
+		expect(body).not.toMatch(/\d points? ·/);
+	});
+
+	it('on a phone leaves a hidden person’s post a stub, with its way in and nothing to vote on', () => {
+		display.phone = true;
+		const { body } = render(Floor, { props: { ...props, onpost: () => {} } });
+		expect(body).not.toContain('Not shown');
+		expect(body).not.toMatch(/Vote “Not shown”/);
+		expect(body).toContain('href="/redthat?post=hidden"');
+		expect(times(body, /<span[^>]*class="enter/g)).toBe(1);
+	});
+
+	it('in a wide window keeps the arrows to the card, and the points on the tiles', () => {
+		const { body } = render(Floor, { props: { ...props, onpost: () => {} } });
+		expect(body).not.toContain('data-votes');
+		expect(times(body, /Vote “The post called one” up/g)).toBe(1);
+		expect(body).not.toMatch(/Vote “The post called two”/);
+		expect(body).toContain('9 points · 2 comments');
 	});
 });

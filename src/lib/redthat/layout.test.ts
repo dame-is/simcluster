@@ -4,6 +4,7 @@ import {
 	bestAnswer,
 	DEEP,
 	discsFor,
+	discsOn,
 	floorPlan,
 	floorShape,
 	heatOf,
@@ -12,6 +13,7 @@ import {
 	sheetCells,
 	splitBar,
 	talkersOf,
+	tileSays,
 	tintOf,
 	WIDE
 } from './layout.ts';
@@ -182,6 +184,54 @@ describe('the floor’s plan', () => {
 		expect(discsFor(4)).toBe(2);
 		expect(discsFor(5)).toBe(3);
 		expect(discsFor(10)).toBe(4);
+	});
+
+	it('has room for fewer discs beside the arrows, and on the narrowest tile for none', () => {
+		expect(discsFor(3, true)).toBe(0);
+		expect(discsFor(4, true)).toBe(1);
+		expect(discsFor(5, true)).toBe(2);
+		expect(discsFor(6, true)).toBe(4);
+		expect(discsFor(10, true)).toBe(4);
+		for (let w = 3; w <= 28; w++) expect(discsFor(w, true)).toBeLessThanOrEqual(discsFor(w));
+	});
+
+	it('gives the count of the rest a disc’s place, and leaves it out where one disc is all that fits', () => {
+		const talkers = ['kai', 'noor', 'bea', 'sam', 'jo'];
+		expect(discsOn(talkers.slice(0, 3), 4)).toEqual({ shown: ['kai', 'noor', 'bea'], more: 0 });
+		expect(discsOn(talkers, 4)).toEqual({ shown: ['kai', 'noor', 'bea'], more: 2 });
+		expect(discsOn(talkers, 2)).toEqual({ shown: ['kai'], more: 4 });
+		expect(discsOn(talkers, 1)).toEqual({ shown: ['kai'], more: 0 });
+		expect(discsOn(talkers, 0)).toEqual({ shown: [], more: 0 });
+		expect(discsOn([], 4)).toEqual({ shown: [], more: 0 });
+	});
+});
+
+describe('what a tile says under its title', () => {
+	const shots = {
+		kind: 'images' as const,
+		images: [1, 2, 3].map((n) => ({ repo: 'did:plc:someone', cid: `b${n}`, alt: '', aspect: null }))
+	};
+	const plain = { ...post('plain', 9, 2), comments: 1 };
+	const pictured = { ...post('pictured', 4, 2, 1), comments: 12, embed: shots };
+
+	it('is the points on a narrow tile, with the comments and then the pictures as it widens', () => {
+		expect(tileSays(plain, 4, false)).toBe('9 points');
+		expect(tileSays(plain, 5, false)).toBe('9 points · 1 comment');
+		expect(tileSays(pictured, 7, false)).toBe('3 points · 12 comments');
+		expect(tileSays(pictured, 8, false)).toBe('3 points · 12 comments · 3 pictures');
+		expect(tileSays(plain, 8, false)).toBe('9 points · 1 comment');
+	});
+
+	it('leaves the points to the arrows where the tile has them, and says the comments', () => {
+		expect(tileSays(plain, 3, true)).toBe('1 comment');
+		expect(tileSays(pictured, 5, true)).toBe('12 comments');
+		expect(tileSays(pictured, 6, true)).toBe('12 comments · 3 pictures');
+		expect(tileSays(plain, 9, true)).toBe('1 comment');
+	});
+
+	it('says only the comments on a stub, which has no votes or pictures to show', () => {
+		expect(tileSays(pictured, 9, false, true)).toBe('12 comments');
+		expect(tileSays(pictured, 9, true, true)).toBe('12 comments');
 	});
 });
 
