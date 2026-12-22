@@ -14,7 +14,7 @@
 {#if n}
 	<p class="small muted left">
 		{count(n, what)} left out, by
-		<a href={resolve('/settings#warnings-title')}>your choices about content warnings</a>.
+		<a href={resolve('/settings/warnings')}>your choices about content warnings</a>.
 	</p>
 {/if}
 
