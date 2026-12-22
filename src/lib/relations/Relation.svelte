@@ -23,7 +23,9 @@
 		{#if account.did !== did}
 			<div class="row">
 				<FollowButton {did} {handle} />
-				<BlockButton {did} {handle} />
+				<!-- Made anew for each account: a side panel may keep this block while another is picked, and a
+				     block half asked for is only for the one it was asked about. -->
+				{#key did}<BlockButton {did} {handle} />{/key}
 			</div>
 		{/if}
 	</div>

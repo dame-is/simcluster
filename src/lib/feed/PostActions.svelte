@@ -3,6 +3,7 @@
 	import { composer } from '#lib/bluesky/composer.svelte.ts';
 	import { canStillEdit } from '#lib/bluesky/edit-window.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
+	import { compactCount } from '#lib/directory/load.ts';
 	import { actions } from './actions.svelte.ts';
 	import { client } from '#lib/clients/client.svelte.ts';
 	import { blueskyPost, bskyAppPost } from './links.ts';
@@ -27,8 +28,7 @@
 	/** Whether the menu is asking if the post should really go. */
 	let confirming = $state(false);
 
-	const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
-	const n = (value: number | undefined) => (value ? compact.format(value) : '');
+	const n = (value: number | undefined) => (value ? compactCount(value) : '');
 
 	const liked = $derived(!!view.viewer?.like);
 	const reposted = $derived(!!view.viewer?.repost);

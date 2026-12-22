@@ -49,6 +49,8 @@ const LINGER_MS = 60_000;
  * waiting, and only turning up now, was held up in the replay.
  */
 const SLACK_MS = 30_000;
+/** How often the timeline is read again while a stretch of it is replayed. */
+const REPLAY_MS = 250;
 
 export type Status = 'off' | 'catching-up' | 'live' | 'trouble';
 
@@ -91,7 +93,8 @@ class Feed {
 	#linger: ReturnType<typeof setTimeout> | undefined;
 	#open = 0;
 	#visible = $state(true);
-	#bump = 0;
+	/** Changes have come in that the timeline has still to be read again for. */
+	#bumping = false;
 	/** When the list last took in what was waiting, by the clock here. */
 	#tookAt = 0;
 
@@ -194,6 +197,7 @@ class Feed {
 				return;
 			}
 		}
+		this.problem = null;
 		if (!this.#live) this.#start();
 		else if (this.#visible) this.#resume();
 	}
@@ -217,8 +221,9 @@ class Feed {
 	showFresh() {
 		this.#tookAt = Date.now();
 		this.#placed.clear();
-		this.cut = Math.max(this.cut, this.all[0]?.at ?? 0);
+		// First, so the cut takes in changes the timeline has not been read again for yet.
 		this.#version++;
+		this.cut = Math.max(this.cut, this.all[0]?.at ?? 0);
 	}
 
 	/** Change what is chosen: everything that fits is shown afresh. */
@@ -299,12 +304,16 @@ class Feed {
 
 	#apply(change: Change) {
 		if (!this.#timeline.apply(change)) return;
-		// Changes come in bursts while a slice replays: read the timeline again once a frame.
-		if (this.#bump) return;
-		this.#bump = requestAnimationFrame(() => {
-			this.#bump = 0;
+		// Changes come in bursts, and each time the timeline is read again all of it is sorted: once a
+		// frame is enough, and less often while a slice replays, when every frame brings some.
+		if (this.#bumping) return;
+		this.#bumping = true;
+		const bump = () => {
+			this.#bumping = false;
 			this.#version++;
-		});
+		};
+		if (this.earlier || this.status === 'catching-up') setTimeout(bump, REPLAY_MS);
+		else requestAnimationFrame(bump);
 	}
 
 	#later() {

@@ -13,15 +13,15 @@
 
 /** Pictures in one post: what `app.bsky.embed.images` holds. */
 export const MAX_IMAGES = 4;
-export const IMAGE_BYTES = 1_000_000;
-export const IMAGE_SIDE = 2000;
+const IMAGE_BYTES = 1_000_000;
+const IMAGE_SIDE = 2000;
 /** Our own cap on a picture's description. The lexicon sets none. */
 export const MAX_ALT = 2000;
 
 export type Prepared = { blob: Blob; width: number; height: number };
 
 /** A picture's size once its longer side is at most `side`, never made larger. */
-export function fitWithin(width: number, height: number, side: number) {
+function fitWithin(width: number, height: number, side: number) {
 	const scale = Math.min(1, side / Math.max(width, height));
 	return {
 		width: Math.max(1, Math.round(width * scale)),
@@ -102,7 +102,7 @@ export async function prepareImage(file: Blob): Promise<Prepared> {
 }
 
 /** A link card's picture may be 1,000,000 bytes at most; this leaves some room. */
-export const THUMB_BYTES = 950_000;
+const THUMB_BYTES = 950_000;
 const KEEP = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 
 /** A link card's picture, kept as it came when it is small enough, else saved smaller. */

@@ -27,7 +27,7 @@ import { isObject } from '#lib/data/json.ts';
 import type { PostRecord } from './post.ts';
 import { detect, facets, prepare, toShortUrl, type Facet } from './richtext.ts';
 
-export { canStillEdit, EDIT_OFFER_MS, EDIT_WINDOW_MS } from './edit-window.ts';
+export { canStillEdit, EDIT_OFFER_MS } from './edit-window.ts';
 
 type Json = Record<string, unknown>;
 

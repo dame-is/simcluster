@@ -66,6 +66,10 @@ export async function ask<T>(asker: Asker, nsid: string, query: Query, signal?: 
 	return read<T>(nsid, res);
 }
 
+/** The AppView's own answer for a thread whose post is not there, as against any other refusal. */
+export const notFound = (e: unknown) =>
+	e instanceof XrpcError && e.status === 400 && e.error === 'NotFound';
+
 export async function getPosts(asker: Asker, uris: readonly string[]): Promise<PostView[]> {
 	const { posts } = await ask<{ posts?: PostView[] }>(asker, 'app.bsky.feed.getPosts', {
 		uris: [...uris]

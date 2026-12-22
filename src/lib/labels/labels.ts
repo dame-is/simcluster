@@ -74,7 +74,7 @@ const RENAMED: Readonly<Record<string, SelfLabel>> = {
 const current = (val: string) => (Object.hasOwn(RENAMED, val) ? RENAMED[val] : val);
 
 /** What a warning is called: Bluesky's name for one the site knows, else the label itself. */
-export const warningName = (val: string) =>
+const warningName = (val: string) =>
 	SELF_LABELS.find((label) => label.val === current(val))?.name ?? val.replace(/^!/, '');
 
 /** Several warnings, as a person reads them. */

@@ -28,7 +28,7 @@ import { bytes, graphemes } from '#lib/data/text.ts';
 export const MAX_GRAPHEMES = 300;
 export const MAX_BYTES = 3000;
 /** The longest tag a facet may carry, in graphemes. */
-export const MAX_TAG = 64;
+const MAX_TAG = 64;
 
 export type Span =
 	| { kind: 'mention'; start: number; end: number; handle: string }

@@ -9,7 +9,7 @@ import { client } from '#lib/clients/client.svelte.ts';
 import { parseAtUri } from './types.ts';
 
 /** The `post` parameter for a post: `did/rkey`. */
-export const postKey = (uri: string) => {
+const postKey = (uri: string) => {
 	const parts = parseAtUri(uri);
 	return parts ? `${parts.did}/${parts.rkey}` : '';
 };

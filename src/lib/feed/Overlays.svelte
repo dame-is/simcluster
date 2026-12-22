@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { beforeNavigate } from '$app/navigation';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { fades } from '#lib/ui/fades.ts';
 	import { kept } from '#lib/ui/kept.svelte.ts';
@@ -37,6 +38,13 @@
 		if (!signing) return;
 		if (overlay.signIn && !signing.open) signing.showModal();
 		if (!overlay.signIn && signing.open) signing.close();
+	});
+
+	// None of it belongs to the next page, or to this one on a later visit.
+	beforeNavigate(() => {
+		overlay.pictures = null;
+		overlay.signIn = null;
+		actions.problem = null;
 	});
 
 	// Once signed in (and allowed to like and so on), there is nothing left to ask.

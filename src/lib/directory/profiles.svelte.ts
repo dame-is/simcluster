@@ -35,7 +35,7 @@ export type Profile = {
 /** Each account asked about, by DID. `null`: Bluesky has no profile for it (deleted, deactivated or taken down). */
 export const profiles = new SvelteMap<string, Profile | null>();
 /** Accounts whose read failed, so a page can say so and offer to try again. */
-export const failed = new SvelteSet<string>();
+const failed = new SvelteSet<string>();
 
 const asked = new Set<string>();
 const queue: string[] = [];

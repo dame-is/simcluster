@@ -209,26 +209,32 @@ export async function publishThread(
 			.map(async (span) => {
 				if (span.kind !== 'mention') return;
 				const key = span.handle.toLowerCase();
-				const did = thread.dids.get(key) ?? (await resolveHandle(key));
+				const known = thread.dids.get(key);
+				const did = known ?? (await resolveHandle(key));
 				if (did) dids.set(key, did);
+				else if (did === undefined && known === undefined) {
+					throw new Error(
+						'A mention could not be looked up just now. Your post is still here; try again.'
+					);
+				}
 			})
 	);
 
 	const embeds: (Embed | null)[] = [];
 	for (const post of thread.posts) {
-		const images: ImageItem[] = [];
-		for (const image of post.images) {
-			try {
-				images.push({
+		let images: ImageItem[];
+		try {
+			images = await Promise.all(
+				post.images.map(async (image) => ({
 					image: await upload(session, image.blob),
 					alt: image.alt,
 					aspectRatio: { width: image.width, height: image.height }
-				});
-			} catch (e) {
-				if (e instanceof NeedsPermission) throw e;
-				console.warn('Picture', e);
-				throw new Error('A picture couldn’t be uploaded. Your post is still here; try again.');
-			}
+				}))
+			);
+		} catch (e) {
+			if (e instanceof NeedsPermission) throw e;
+			console.warn('Picture', e);
+			throw new Error('A picture couldn’t be uploaded. Your post is still here; try again.');
 		}
 		const card =
 			!images.length && post.card
@@ -333,6 +339,9 @@ export async function editPost(
 		return { uri: out.uri, cid: out.cid };
 	} catch (e) {
 		if (e instanceof XrpcError && missingScope(e.error)) throw new NeedsPermission();
+		// The edit went through after all, on this try or the one before it.
+		const there = await landed(session, repo, at.rkey);
+		if (there && there.cid === (await cidFor(record))) return there;
 		if (e instanceof XrpcError && e.error === 'InvalidSwap') {
 			throw new Error(
 				'The post changed somewhere else since it was opened here. Close this and open it again.'

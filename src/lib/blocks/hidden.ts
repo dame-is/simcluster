@@ -196,7 +196,13 @@ export async function readAll(
  *   out would move every question after it by a day for this member only, so
  *   they would be answering a different question from everyone else.
  */
-export function screen(db: Db, sight: (did: string) => Sight): Db {
+export function screen(db: Db, look: (did: string) => Sight): Db {
+	/** Each account looked up once, however much it wrote. */
+	const known = new Map<string, Sight>();
+	const sight = (did: string) => {
+		if (!known.has(did)) known.set(did, look(did));
+		return known.get(did) as Sight;
+	};
 	/** Seen in full, a stub, or left out (null). */
 	function veiled<T extends { by: Author; veil?: Veil }>(item: T, blank: Partial<T>): T | null {
 		const seen = sight(item.by.id);

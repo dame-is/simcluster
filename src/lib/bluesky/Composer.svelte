@@ -102,7 +102,7 @@
 	/** The time, kept current while something depends on it (an edit's window). */
 	let now = $state(Date.now());
 	$effect(() => {
-		if (!editing && phase.kind !== 'done') return;
+		if (!composer.open || (!editing && phase.kind !== 'done')) return;
 		now = Date.now();
 		const timer = setInterval(() => (now = Date.now()), 1000);
 		return () => clearInterval(timer);
@@ -245,15 +245,18 @@
 
 	$effect(() => {
 		if (!owner || !slot || (phase.kind !== 'writing' && phase.kind !== 'failed')) return;
-		const draft = snapshot();
+		const draft = unchanged ? null : snapshot();
 		const [did, at] = [owner, slot];
-		const timer = setTimeout(() => void keepDraft(did, at, draft), 400);
+		const timer = setTimeout(
+			() => void (draft ? keepDraft(did, at, draft) : dropDraft(did, at)),
+			400
+		);
 		return () => clearTimeout(timer);
 	});
 
 	async function flush() {
 		if (!owner || !slot || (phase.kind !== 'writing' && phase.kind !== 'failed')) return;
-		await keepDraft(owner, slot, snapshot());
+		await (unchanged ? dropDraft(owner, slot) : keepDraft(owner, slot, snapshot()));
 	}
 
 	/* ── Open and shut ── */
@@ -323,6 +326,8 @@
 			(posts[0].text !== editing.opened.raw ||
 				posts[0].pictures.some((p, i) => p.alt !== editing!.opened.alts[i]))
 	);
+	/** An edit that says what the post already says: there is nothing in it to keep. */
+	const unchanged = $derived(!!editing && !editChanged);
 	const editResult = $derived(
 		editing && posts[0]
 			? editedRecord(editing.record, {
@@ -391,12 +396,14 @@
 			if (got?.kind === 'card') draft.card = got.card;
 			if (got?.kind === 'record' && !draft.record) draft.record = strong(got.record);
 			drafts.push(draft);
+			// What they chose, not what was fetched for it: a card that fails to load on one try and
+			// loads on the next must not make this a different thread.
 			print.push([
 				draft.raw,
 				post.pictures.map((p) => [p.id, p.alt]),
 				draft.labels,
-				draft.record?.uri ?? null,
-				draft.card?.uri ?? null
+				post.quote?.uri ?? null,
+				t?.uri ?? null
 			]);
 		}
 		const printed = JSON.stringify(print);

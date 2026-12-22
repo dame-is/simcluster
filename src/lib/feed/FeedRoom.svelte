@@ -31,6 +31,8 @@
 		feed.enter();
 		const look = () => feed.seen(document.visibilityState === 'visible');
 		document.addEventListener('visibilitychange', look);
+		// The tab may have been opened out of sight.
+		look();
 		return () => {
 			document.removeEventListener('visibilitychange', look);
 			feed.leave();
@@ -38,8 +40,9 @@
 	});
 
 	// Posts are read as whoever is signed in sees them, once it is known who that is,
-	// unless their sign-in left liking out: then as anyone sees them.
-	$effect(() => {
+	// unless their sign-in left liking out: then as anyone sees them. Before the effects of what is
+	// inside, which read posts as soon as they run.
+	$effect.pre(() => {
 		if (account.status === 'starting') return;
 		const session =
 			account.session && !account.stale && account.reacting !== 'no' ? account.session : null;
@@ -85,9 +88,11 @@
 				<i aria-hidden="true"></i>
 				{feed.status === 'live'
 					? 'Live'
-					: feed.status === 'trouble'
-						? 'Can’t reach Jetstream'
-						: 'Catching up'}
+					: feed.status !== 'trouble'
+						? 'Catching up'
+						: feed.directory
+							? 'Can’t reach Jetstream'
+							: 'Not loaded'}
 			</span>
 		</DockTools>
 

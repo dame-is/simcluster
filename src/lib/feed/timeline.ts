@@ -67,6 +67,7 @@ export function readMessage(raw: unknown): Message {
 		return base;
 	if (collection !== POST && collection !== REPOST) return base;
 	const uri = `at://${did}/${collection}/${rkey}`;
+	if (!parseAtUri(uri)) return base;
 	const seen = base.time ?? Date.now();
 
 	if (operation === 'delete') return { ...base, change: { kind: 'delete', uri, at: seen } };
@@ -91,7 +92,8 @@ export function readMessage(raw: unknown): Message {
 	if (isObject(record.reply)) {
 		const parent = isObject(record.reply.parent) ? record.reply.parent.uri : undefined;
 		const root = isObject(record.reply.root) ? record.reply.root.uri : undefined;
-		if (typeof parent !== 'string' || typeof root !== 'string') return base;
+		if (typeof parent !== 'string' || parseAtUri(parent)?.collection !== POST) return base;
+		if (typeof root !== 'string') return base;
 		reply = { parent, root };
 	}
 	return { ...base, change: { kind: 'post', uri, did, at, reply } };
@@ -196,3 +198,21 @@ function keepsReply(post: PostMade, filter: Filter): boolean {
 /** Whether an item is shown as a repost: its latest moment was a repost, not the post being made. */
 export const shownAsRepost = (item: Item) =>
 	item.reposters.length > 0 && (!item.posted || item.reposters[0].at >= item.at);
+
+/**
+ * The posts already drawn higher up, above a newer reply to them, which are
+ * not drawn again as themselves further down. A repost of one still is: it
+ * says something the reply doesn't. `drawn` says whether a reply is really
+ * there to have its parent above it, not hidden or gone.
+ */
+export function toldAbove(items: readonly Item[], drawn: (uri: string) => boolean): Set<string> {
+	const above = new Set<string>();
+	const again = new Set<string>();
+	for (const item of items) {
+		if (shownAsRepost(item)) continue;
+		// One left out here has nothing drawn above it, so what it answers keeps its own place.
+		if (above.has(item.uri)) again.add(item.uri);
+		else if (item.parent && drawn(item.uri)) above.add(item.parent);
+	}
+	return again;
+}

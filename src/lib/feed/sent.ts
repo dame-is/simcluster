@@ -37,7 +37,7 @@ export type Into = {
 };
 
 /** A post just made, as a view: its record, no embed until the AppView's view of it arrives. */
-export function freshView(post: Posted, author: Author): PostView {
+function freshView(post: Posted, author: Author): PostView {
 	return {
 		uri: post.uri,
 		cid: post.cid,
