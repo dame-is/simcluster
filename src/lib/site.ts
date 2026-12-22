@@ -5,6 +5,14 @@ import type { Tier } from '#lib/directory/members.ts';
 export const SITE_NAME = 'simcluster';
 
 /**
+ * The site's name as it is written under the mark on Home: its address, so
+ * that it reads as a place and not as the simcluster itself. Tab titles,
+ * share cards, the install manifest and the sign-in words still say
+ * SITE_NAME.
+ */
+export const SITE_TITLE = 'simcluster.net';
+
+/**
  * What the site says it is, in one line. Home's description and share card,
  * the overview, a phone's sheet on Home and the install manifest all say it
  * in these words.
@@ -21,6 +29,12 @@ export const SITE_NAME = 'simcluster';
  * AGENTS.md has the rule, under "Docs are part of the change".
  */
 export const SITE_LINE = 'A third space for the simcluster to hang, collaborate, play, and more.';
+
+/**
+ * The same in three words: the line under the site's name on the mark's tile
+ * on Home, set as a room's line is.
+ */
+export const SITE_KIND = 'A third space';
 
 /**
  * Whose voice the site is not. Nobody runs the simcluster (the About page
@@ -59,8 +73,9 @@ export const BLUESKY_HANDLE = 'simcluster.net';
 export const BLUESKY_URL = `https://bsky.app/profile/${BLUESKY_HANDLE}`;
 
 /**
- * What state the site is in. Home says it on the mark's tile and in its note
- * to a visitor, in these words.
+ * What state the site is in. Home's note to a visitor says it at its foot,
+ * in these words. Until 22 December 2026 the mark's tile said it too, where
+ * it now says what the site is (SITE_KIND).
  */
 export const SITE_STATE = 'Work in progress';
 

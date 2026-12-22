@@ -73,7 +73,7 @@ Some things have one name on the site and another in the code.
 
 | Word              | What it is                                                                                                                                                |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| a hangout         | What the site calls itself, and "a third space" in its one line (`SITE_LINE`). Always with "a": it is not the simcluster's official site.                 |
+| a hangout         | What the site calls itself, and "a third space" in its one line and under the mark on Home. Always with "a": it is not the simcluster's official site.    |
 | Home, the floor   | The canvas of rooms. The page is Home; the code says floor (`src/lib/floor/`, `FLOOR`).                                                                   |
 | room              | One of the fourteen on Home, listed in `ROOMS` in `src/lib/rooms.ts`. `OPEN_ROOMS` are for anyone, and `CLOSED_ROOMS` keep a page but are listed nowhere. |
 | subroom           | A room inside Landmarks (`Subroom` in `rooms.ts`).                                                                                                        |
