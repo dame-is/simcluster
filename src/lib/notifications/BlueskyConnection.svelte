@@ -32,6 +32,8 @@
 		Disconnected. The site doesn’t read your Bluesky notifications, or list them.
 	{:else if is === 'error'}
 		Connected. {notifications.blueskyError ?? 'Bluesky did not answer just now.'}
+	{:else if is === 'loading'}
+		Connected. Your Bluesky notifications are being read…
 	{:else}
 		Connected. Your Bluesky notifications show in the bell and on the Notifications page. The site
 		only reads them.
@@ -44,13 +46,13 @@
 	</p>
 {/if}
 <div class="row">
-	<!-- One button whatever it says, so the focus stays on it as it is pressed. -->
+	<!-- One button whatever it says, and never off while that is being checked, so the focus stays on it as it is pressed. -->
 	<button
 		class="btn"
 		data-size="small"
 		data-kind={is === 'ask' && !disconnected.yes ? 'primary' : undefined}
 		type="button"
-		disabled={account.busy || checking}
+		disabled={account.busy}
 		onclick={() =>
 			is === 'ask' || is === 'disconnected'
 				? notifications.connectBluesky()

@@ -44,14 +44,7 @@ import {
 	announcementNotes,
 	type Announcement
 } from './announcements.ts';
-import {
-	REASONS,
-	blueskyNotes,
-	readItems,
-	readSeenAt,
-	subjectsOf,
-	type BlueskyItem
-} from './bluesky.ts';
+import { REASONS, blueskyNotes, subjectsOf, type BlueskyItem } from './bluesky.ts';
 import { disconnected } from './disconnected.svelte.ts';
 import { dismissed } from './dismissed.svelte.ts';
 import { groupNotes, WINDOW_MS } from './group.ts';
@@ -64,6 +57,7 @@ import {
 	type Note,
 	type Who
 } from './notes.ts';
+import { readPages, readTexts } from './reading.ts';
 import { seen } from './seen.svelte.ts';
 
 export { ANNOUNCEMENT_MAX };
@@ -408,12 +402,15 @@ class Notifications {
 		if (account.notifying === 'no') void account.allowNotifying();
 	}
 
-	/** Whether what was asked of Bluesky for `did` is still wanted, now that it has answered. */
-	#wanted(did: string): boolean {
-		return did === this.#blueskyFor && !disconnected.yes;
-	}
+	/**
+	 * Goes up each time what was read is forgotten, so that what was asked
+	 * before then is let go when it answers, even where they have connected
+	 * again since.
+	 */
+	#turn = 0;
 
 	#forgetBluesky() {
+		this.#turn++;
 		this.#blueskyAt = 0;
 		this.#items = [];
 		this.#posts = new Map();
@@ -440,7 +437,12 @@ class Notifications {
 			this.#forgetBluesky();
 			return;
 		}
-		if (this.bluesky === 'live') return;
+		if (this.bluesky === 'live') {
+			// Nothing to start again, but the next read, which was put off above, still has its time.
+			if (document.visibilityState === 'visible')
+				this.#pollBlueskyIn(did, BLUESKY_MS - (Date.now() - this.#blueskyAt));
+			return;
+		}
 		this.bluesky = 'loading';
 		// Until the scope is read the answer is unknown: wait a moment before trying, so a
 		// sign-in without it does not ask, then wait for the server to say no.
@@ -464,12 +466,14 @@ class Notifications {
 	async #pollBluesky(did: string, first: boolean) {
 		clearTimeout(this.#blueskyTimer);
 		const session = account.session;
-		if (!session || session.did !== did || !this.#wanted(did)) return;
+		if (!session || session.did !== did || did !== this.#blueskyFor || disconnected.yes) return;
 		if (account.notifying === 'no') {
 			this.bluesky = 'ask';
 			return;
 		}
 		this.#blueskyAt = Date.now();
+		const turn = this.#turn;
+		const wanted = () => turn === this.#turn && !disconnected.yes;
 		try {
 			// Who is in the cluster is read alongside, and waited for before the list is shown: if it
 			// fails, it is thrown there.
@@ -477,36 +481,31 @@ class Notifications {
 			cluster.catch(() => {});
 			const now = Date.now();
 			const since = now - WINDOW_MS;
-			const read: BlueskyItem[] = [];
-			let cursor: string | undefined;
-			const pages = first || !this.#items.length ? FIRST_PAGES : 1;
-			for (let page = 0; page < pages; page++) {
-				// The reasons the site knows. A kind Bluesky adds later is left out until the site learns it.
-				const answer = await ask<{ cursor?: string }>({ session }, NOTIFY_METHOD, {
-					limit: 100,
-					...(cursor ? { cursor } : {}),
-					reasons: [...REASONS]
-				});
-				if (!this.#wanted(did)) return;
-				if (page === 0) this.blueskySeen = Math.max(this.blueskySeen, readSeenAt(answer));
-				const items = readItems(answer, now);
-				read.push(...items);
-				cursor = typeof answer?.cursor === 'string' && answer.cursor ? answer.cursor : undefined;
-				if (!cursor || !items.length || items.at(-1)!.at < since) break;
-			}
+			// The reasons the site knows. A kind Bluesky adds later is left out until the site learns it.
+			const read = await readPages(
+				(cursor) =>
+					ask<{ cursor?: string }>({ session }, NOTIFY_METHOD, {
+						limit: 100,
+						...(cursor ? { cursor } : {}),
+						reasons: [...REASONS]
+					}),
+				{ pages: first || !this.#items.length ? FIRST_PAGES : 1, now, since, wanted }
+			);
+			if (!read) return;
 			await cluster;
-			if (!this.#wanted(did)) return;
+			if (!wanted()) return;
+			this.blueskySeen = Math.max(this.blueskySeen, read.seenAt);
 			const byUri = new Map(this.#items.map((item) => [`${item.reason} ${item.uri}`, item]));
-			for (const item of read) byUri.set(`${item.reason} ${item.uri}`, item);
+			for (const item of read.items) byUri.set(`${item.reason} ${item.uri}`, item);
 			this.#items = [...byUri.values()]
 				.filter((item) => item.at > since)
 				.sort((a, b) => b.at - a.at)
 				.slice(0, KEEP);
 			this.bluesky = 'live';
 			this.blueskyError = null;
-			void this.#readPosts(did);
+			void this.#readPosts(wanted);
 		} catch (e) {
-			if (!this.#wanted(did)) return;
+			if (!wanted()) return;
 			console.warn('Bluesky notifications', e);
 			const { error, status } = refusalOf(e);
 			if (missingScope(error) || status === 401 || status === 403) {
@@ -521,24 +520,17 @@ class Notifications {
 	}
 
 	/** The words of the posts that likes and reposts are about, through the person's own server. */
-	async #readPosts(did: string) {
+	async #readPosts(wanted: () => boolean) {
 		const session = account.session;
 		const want = subjectsOf(this.#items).filter((uri) => !this.#posts.has(uri));
 		if (!session || !want.length) return;
-		const found = new Map(this.#posts);
-		for (let i = 0; i < want.length; i += POSTS_PER_CALL) {
-			try {
-				const posts = await getPosts({ session }, want.slice(i, i + POSTS_PER_CALL));
-				for (const post of posts) {
-					const text = (post.record as { text?: unknown } | undefined)?.text;
-					found.set(post.uri, typeof text === 'string' ? text : '');
-				}
-			} catch (e) {
-				console.warn('Bluesky notifications: posts', e);
-				break;
-			}
-		}
-		if (this.#wanted(did)) this.#posts = found;
+		const found = await readTexts(
+			want,
+			POSTS_PER_CALL,
+			(uris) => getPosts({ session }, uris),
+			wanted
+		);
+		if (found) this.#posts = new Map([...this.#posts, ...found]);
 	}
 }
 

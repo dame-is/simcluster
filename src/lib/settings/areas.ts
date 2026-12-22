@@ -45,7 +45,8 @@ export const AREAS = [
 		path: '/settings/notifications',
 		name: 'Notifications',
 		title: 'Notification settings',
-		about: 'What reaches this device while the site is closed, and what shows from Bluesky.',
+		about:
+			'What reaches this device while the site is closed and, signed in, what shows from Bluesky.',
 		members: false
 	},
 	{

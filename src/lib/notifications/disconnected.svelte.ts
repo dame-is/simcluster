@@ -44,7 +44,7 @@ class Disconnected {
 			if (yes) localStorage.setItem(this.#key, 'yes');
 			else localStorage.removeItem(this.#key);
 		} catch {
-			// Kept for this visit.
+			// Kept until the page is closed, or someone else signs in on it.
 		}
 	}
 }

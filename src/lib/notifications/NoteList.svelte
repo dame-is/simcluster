@@ -111,11 +111,15 @@
 		(left[Math.min(at, left.length - 1)] ?? box)?.focus({ preventScroll: true });
 	}
 
-	/** Connected again without a trip to their server, the offer goes, button and all, so the focus moves to the list. */
+	/**
+	 * The offer goes once they are connected again, and moves up the page once they
+	 * have asked to be, button and all, so the focus moves to the list.
+	 */
 	async function connect() {
 		notifications.connectBluesky();
 		await tick();
-		if (!offer) box?.focus({ preventScroll: true });
+		if (!offer) said = 'Your Bluesky notifications are being read.';
+		if (!box?.contains(document.activeElement)) box?.focus({ preventScroll: true });
 	}
 
 	const waiting = $derived(

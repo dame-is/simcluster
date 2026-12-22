@@ -34,7 +34,15 @@ describe('the card for Bluesky notifications', () => {
 	it('claims nothing until it is known whether they are allowed', () => {
 		const { body, buttons } = drawn('loading', 'unknown');
 		expect(body).not.toContain('Connected.');
-		expect(buttons).toEqual([{ says: 'Disconnect', disabled: true }]);
+		// Not off, or pressing "Connect again" while it is being checked would lose the focus.
+		expect(buttons).toEqual([{ says: 'Disconnect', disabled: false }]);
+	});
+
+	it('does not say they show until they have been read', () => {
+		const { body, says } = drawn('loading', 'yes');
+		expect(body).toContain('are being read');
+		expect(body).not.toContain('show in the bell');
+		expect(says).toEqual(['Disconnect']);
 	});
 
 	it('says when Bluesky did not answer, and can still disconnect them', () => {
