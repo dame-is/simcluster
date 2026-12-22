@@ -9,10 +9,14 @@ import {
 	DECLARE_SCOPES,
 	FILE_SCOPES,
 	FOLLOW_SCOPES,
+	GRAIN,
+	GROUP,
+	GROUP_SPACES,
 	MUTE_METHODS,
 	LABEL_PREFS_METHOD,
 	LABEL_PREFS_SCOPES,
 	MUTE_SCOPES,
+	NEEDED_SPACES,
 	NOTIFY_METHOD,
 	NOTIFY_SCOPES,
 	OPTOUT,
@@ -28,6 +32,7 @@ import {
 } from './config.ts';
 import {
 	asksFor,
+	coversSignIn,
 	grants,
 	grantsAnnouncing,
 	grantsDeclaring,
@@ -350,21 +355,86 @@ describe('asksFor', () => {
 	});
 });
 
+/** How signing in named each of the group's spaces before it asked for them all at once. */
+const byName = (type: string, collections: string[]) =>
+	`space:${type}?authority=${GROUP.did}&skey=self&${collections.map((c) => `collection=${c}`).join('&')}`;
+
+/** What signing in asked for then. */
+const BY_NAME = SCOPES.flatMap((scope) =>
+	scope === GROUP_SPACES
+		? NEEDED_SPACES.map(({ type, collections }) => byName(type, collections))
+		: [scope]
+).join(' ');
+
+describe('the group’s spaces', () => {
+	const inSpace = (type: string, authority: string = GROUP.did) => ({
+		type,
+		authority,
+		skey: 'self'
+	});
+
+	it('are one permission, which reads and writes in every one of them', () => {
+		expect(SCOPES.filter((scope) => scope.includes(`authority=${GROUP.did}`))).toEqual([
+			GROUP_SPACES
+		]);
+		const all = ['read', 'create', 'update', 'delete'] as const;
+		for (const { type, collections } of NEEDED_SPACES)
+			expect(grantsSpace(GROUP_SPACES, inSpace(type), collections, all)).toBe(true);
+		expect(grantsSpace(GROUP_SPACES, inSpace('x.later'), ['x.later.record'], all)).toBe(true);
+	});
+
+	it('are no other group’s, and nothing in it makes or changes a space', () => {
+		const elsewhere = inSpace(NEEDED_SPACES[0].type, 'did:plc:h');
+		expect(
+			grantsSpace(GROUP_SPACES, elsewhere, NEEDED_SPACES[0].collections.slice(0, 1), ['read'])
+		).toBe(false);
+		expect(GROUP_SPACES).not.toContain('manage');
+	});
+
+	it('name every collection outright: without that, servers grant no writing', () => {
+		expect(GROUP_SPACES).toContain('collection=*');
+	});
+});
+
+describe('coversSignIn', () => {
+	it('is yes for what signing in asks for', () => {
+		expect(coversSignIn(SCOPE)).toBe(true);
+		expect(coversSignIn(POST_SCOPE)).toBe(true);
+	});
+
+	it('is yes for a sign-in that named the group’s spaces, so nobody is sent back', () => {
+		expect(BY_NAME).not.toContain(GROUP_SPACES);
+		expect(coversSignIn(BY_NAME)).toBe(true);
+	});
+
+	it('is no with a space, a collection or anything else missing', () => {
+		for (const { type, collections } of NEEDED_SPACES) {
+			const named = byName(type, collections);
+			expect(coversSignIn(BY_NAME.replace(named, ''))).toBe(false);
+			expect(coversSignIn(BY_NAME.replace(named, byName(type, collections.slice(1))))).toBe(false);
+		}
+		expect(coversSignIn(BY_NAME.replace('blob:image/*', ''))).toBe(false);
+		expect(coversSignIn(GROUP_SPACES)).toBe(false);
+		expect(coversSignIn('')).toBe(false);
+		expect(coversSignIn(undefined)).toBe(false);
+	});
+});
+
 describe('grantsPhotos', () => {
-	it('is yes for what asking for the Photos room asks for', () => {
-		expect(grantsPhotos([SCOPE, ...PHOTO_SCOPES].join(' '))).toBe(true);
+	it('is yes for what signing in asks for, and what the Photos room asks for', () => {
+		expect(grantsPhotos(SCOPE)).toBe(true);
+		expect(grantsPhotos(['atproto', ...PHOTO_SCOPES].join(' '))).toBe(true);
 	});
 
-	it('is no without it, or without the pictures', () => {
-		expect(grantsPhotos(SCOPE)).toBe(false);
+	it('is yes for a sign-in that asked for the pool by name', () => {
+		const pool = byName(GRAIN.type, Object.values(GRAIN.collections));
+		expect(grantsPhotos(`${BY_NAME} ${pool}`)).toBe(true);
+	});
+
+	it('is no without the pool, or without the pictures', () => {
+		expect(grantsPhotos(BY_NAME)).toBe(false);
 		expect(grantsPhotos('atproto transition:generic')).toBe(false);
-		// Signing in itself now asks for pictures (for redth.at), so this is the pool without signing in's scopes.
-		expect(grantsPhotos(['atproto', PHOTO_SCOPES[0]].join(' '))).toBe(false);
-	});
-
-	it('is in what signing in for everything asks for, but not what signing in asks for', () => {
-		for (const scope of PHOTO_SCOPES) expect(ALL_SCOPE.split(' ')).toContain(scope);
-		expect(SCOPES).not.toContain(PHOTO_SCOPES[0]);
+		expect(grantsPhotos(`atproto ${GROUP_SPACES}`)).toBe(false);
 	});
 });
 
