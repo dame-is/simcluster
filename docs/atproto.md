@@ -582,6 +582,8 @@ What can still move a date's question:
 
 The page lets a member take a question back only until it comes up, and keeps each member to three waiting at a time, so that one long list can't fill the coming weeks. Another app could write more, and the rotation would still take them in turn. The rules live in `src/lib/data/prompts.ts`, which has tests.
 
+The form for adding a question is under "Coming up", beside the day's question in a wide window and below the answers on a phone. A "Suggest a question" link under the question shown goes to it: it puts the room's chat away if that is open, since the chat would cover the form, and puts the caret in the box. The chat's box in this room says "Chat with the group" rather than "Say something in Icebreakers". Both date from 22 December 2026, so that a question meant for the form doesn't end up in the chat. They were tried in Chromium, in a wide window in light and as an iPhone 13 in dark, with the member and the rooms stood in for, not yet with a real account or on a phone.
+
 ### Replies and reactions on answers
 
 A reply to an icebreaker answer is a `reply` record whose `thread` is the answer's URI, the way a comment on a poll names the poll. A reaction to an answer is a `vote` with an `emoji` whose `subject` is the answer's URI, as in the chat and the forum ([Reactions](#reactions)). Both collections were already in the sign-in, so nobody had to sign in again for them.
