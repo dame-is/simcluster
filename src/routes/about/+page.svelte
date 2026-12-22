@@ -451,12 +451,18 @@
 						<a href={resolve('/directory')}>Directory</a> are one place to find them.
 					</p>
 					<p>
-						The label is worked out from public follows and nothing else. Each month the labelled
-						accounts become the new seeds, and any account that at least 20 of them follow is added
-						to the pool.{@render cite('method')} Inside the pool only mutual follows count, where two
-						accounts follow each other. In the first pass, an account got the simfriends label if it sat
-						in a group where every account had at least 50 mutual follows inside the group, and the simcluster
-						label if that number was 62. Asked on 19 December how to get labelled, Ver answered: “First
+						The label is worked out from public follows and nothing else, in roughly two steps.{@render cite(
+							'method'
+						)}
+						First a pool of accounts to look at is gathered: each month the labelled accounts become the
+						new seeds, and any account that at least 20 of them follow joins the pool. Being in the pool
+						is not the label. Then every account in the pool is given a depth. It goes by mutual follows,
+						where two accounts follow each other, and by how closely an account’s mutuals are tied to
+						one another. The labels go to the deepest. So no fixed number of followers or mutuals earns
+						one: where an account lands depends on the rest of the network.
+					</p>
+					<p>
+						The method may change. Asked on 19 December how to get labelled, Ver answered: “First
 						pass used only mutual follows. See my thread under OP. May iterate on heuristics…”{@render cite(
 							'heuristics'
 						)}
