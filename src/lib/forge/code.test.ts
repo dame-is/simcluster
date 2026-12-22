@@ -3,6 +3,7 @@ import {
 	cloneCommand,
 	crumbs,
 	decodeText,
+	githubPages,
 	isPicture,
 	join,
 	linesOf,
@@ -104,6 +105,14 @@ describe('the pages elsewhere', () => {
 		expect(at.blob('src/routes/+page.svelte')).toBe(`${page}/blob/main/src/routes/%2Bpage.svelte`);
 		expect(at.issue('3mabc')).toBe(`${page}/issues/3mabc`);
 		expect(cloneCommand(page)).toBe(`git clone ${page}`);
+	});
+
+	it('points at the same folder and file on GitHub', () => {
+		const github = 'https://github.com/dame-is/simcluster';
+		const there = githubPages(github, 'main');
+		expect(there.tree('')).toBe(github);
+		expect(there.tree('src/lib')).toBe(`${github}/tree/main/src/lib`);
+		expect(there.blob('src/app.css')).toBe(`${github}/blob/main/src/app.css`);
 	});
 });
 

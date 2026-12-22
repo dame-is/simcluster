@@ -27,7 +27,7 @@ import { CHAT_LINES, type Db, type GameId } from '#lib/data/types.ts';
 import { anchorOf } from '#lib/forum/tree.ts';
 import { snippet } from '#lib/notifications/notes.ts';
 import { ABOUT, HOME_NAME, PAGES, SETTINGS, UNLISTED } from '#lib/place.ts';
-import { roomById, subColor, subroomForPath, type Room, type Subroom } from '#lib/rooms.ts';
+import { roomForPath, subColor, subroomForPath, type Room, type Subroom } from '#lib/rooms.ts';
 import { channelHref, channelInSearch, linesIn, MAIN, roomOf, type ChannelId } from './channels.ts';
 
 /** What a spot names, inside the room it is in. */
@@ -123,6 +123,14 @@ function hashOf(url: URL): string {
 	}
 }
 
+/** A path as the site has it now: one at an address a room had before (`was` in src/lib/rooms.ts), at the room's own. */
+function nowAt(pathname: string): string {
+	const room = roomForPath(pathname);
+	return room?.was && (pathname === room.was || pathname.startsWith(`${room.was}/`))
+		? `${room.path}${pathname.slice(room.was.length)}`
+		: pathname;
+}
+
 /**
  * The spot a link goes to, or null when it goes somewhere else: another
  * site, or a part of this one that is not a place (a share card's picture,
@@ -138,11 +146,11 @@ export function spotOf(href: string, homes: readonly string[]): Spot | null {
 	if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
 	if (!homes.includes(url.origin)) return null;
 
-	const path = `${url.pathname}${url.search}${url.hash}`;
+	const path = `${nowAt(url.pathname)}${url.search}${url.hash}`;
 	const parts = url.pathname.split('/').filter(Boolean);
 	if (!parts.length) return { room: null, what: { kind: 'home' }, path };
 
-	const room = roomById(parts[0]);
+	const room = roomForPath(url.pathname);
 	if (!room) {
 		const page = [ABOUT, SETTINGS, ...PAGES, ...UNLISTED].find((p) => p.path === `/${parts[0]}`);
 		return page && parts.length === 1

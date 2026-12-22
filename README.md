@@ -22,7 +22,7 @@ It is a work in progress. Much of it has been tried only against stand-in data, 
 | Listening room | What the cluster plays on teal.fm and Rocksky, and music made here           | Anyone  |
 | Map            | The cluster's social graph, to explore                                       | Anyone  |
 | Directory      | Every account in the cluster, and the servers they are on                    | Anyone  |
-| Forge          | This site's code and issues, read from Tangled                               | Anyone  |
+| Tangled        | This site's code and issues, read from Tangled                               | Anyone  |
 | Landmarks      | Projects the cluster has made its own: Top Chicken, a museum, BiskBot        | Anyone  |
 
 Photos is under construction, and only the group's admins can go in for now.
@@ -72,7 +72,7 @@ The site is written in TypeScript with Svelte 5 and SvelteKit.
 - [Status](docs/status.md): what each part does, and what has been tried
 - [Interface](docs/interface.md): navigation, keyboard shortcuts, the grid, palettes, the mark and loading
 - [atproto](docs/atproto.md): signing in, the group, records, moderation and settings
-- Rooms: [Feed](docs/feed.md), [Forge](docs/forge.md), [Landmarks](docs/landmarks.md), [Listening room](docs/listening.md), [Map](docs/map.md)
+- Rooms: [Feed](docs/feed.md), [Landmarks](docs/landmarks.md), [Listening room](docs/listening.md), [Map](docs/map.md), [Tangled](docs/tangled.md)
 - [Crossings](docs/crossings.md): the game played across the Map
 - [Notifications](docs/notifications.md), [installing the site and push notifications](docs/push.md), and [share cards](docs/share-cards.md)
 - The consumer: [what it keeps](docs/consumer.md) and [how to run it](consumer/README.md)

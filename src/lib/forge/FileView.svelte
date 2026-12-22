@@ -75,7 +75,7 @@
 					</p>
 					<div class="links small">
 						<a href={tangledAt(forge.ref).blob(path)} target="_blank" rel="noopener noreferrer">
-							On Tangled
+							On tangled.org
 						</a>
 						<a href={githubAt(forge.ref).blob(path)} target="_blank" rel="noopener noreferrer">
 							On GitHub
@@ -100,14 +100,14 @@
 					<p class="note muted">
 						This file is too big to show here ({sizeName(read.size)}).
 						<a href={tangledAt(forge.ref).blob(path)} target="_blank" rel="noopener noreferrer">
-							Open it on Tangled
+							Open it on tangled.org
 						</a>.
 					</p>
 				{:else if text === null}
 					<p class="note muted">
 						This file isn’t text, so there are no lines to show.
 						<a href={tangledAt(forge.ref).blob(path)} target="_blank" rel="noopener noreferrer">
-							Open it on Tangled
+							Open it on tangled.org
 						</a>.
 					</p>
 				{:else}
@@ -124,7 +124,7 @@
 						<p class="note muted">
 							The first {MAX_LINES.toLocaleString()} lines.
 							<a href={tangledAt(forge.ref).blob(path)} target="_blank" rel="noopener noreferrer">
-								The rest are on Tangled
+								The rest are on tangled.org
 							</a>.
 						</p>
 					{/if}

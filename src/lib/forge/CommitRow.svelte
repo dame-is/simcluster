@@ -42,7 +42,7 @@
 			href={tangledAt(forge.ref).commit(commit.hash)}
 			target="_blank"
 			rel="noopener noreferrer"
-			title="This change on Tangled, with every line it changed"
+			title="This change on tangled.org, with every line it changed"
 		>
 			{shortHash(commit.hash)}
 		</a>

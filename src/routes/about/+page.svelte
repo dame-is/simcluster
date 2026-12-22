@@ -7,14 +7,8 @@
 	import { client } from '#lib/clients/client.svelte.ts';
 	import ClientChooser from '#lib/clients/ClientChooser.svelte';
 	import type { Insets } from '#lib/floor/geometry.ts';
-	import {
-		BLUESKY_HANDLE,
-		BLUESKY_URL,
-		GROUP_URL,
-		REPO_URL,
-		SITE_NAME,
-		TANGLED_URL
-	} from '#lib/site.ts';
+	import { reportHref } from '#lib/forge/link.ts';
+	import { BLUESKY_HANDLE, BLUESKY_URL, GROUP_URL, SITE_NAME } from '#lib/site.ts';
 	import { fades } from '#lib/ui/fades.ts';
 	import { EASE, play, still } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
@@ -442,12 +436,10 @@
 						The site is a work in progress. Rooms are still being added, and parts of it have not
 						been tried with real accounts yet, so expect some of it to change and some of it to
 						break. The group’s account on Bluesky is
-						<a href={client.link(BLUESKY_URL)} rel="noopener noreferrer">@{BLUESKY_HANDLE}</a>, and
-						the code is open, on
-						<a href={REPO_URL} rel="noopener noreferrer">GitHub</a>{#if TANGLED_URL}{' '}and
-							<a href={TANGLED_URL} rel="noopener noreferrer">Tangled</a>{/if}. Anyone can read it
-						in the <a href={resolve('/forge')}>Forge</a>, and report a problem or suggest something
-						there. Members can also say what they would like added or fixed in the
+						<a href={client.link(BLUESKY_URL)} rel="noopener noreferrer">@{BLUESKY_HANDLE}</a>. The
+						code is open: anyone can read it in the
+						<a href={resolve('/tangled')}>Tangled room</a>, and report a problem or suggest
+						something there. Members can also say what they would like added or fixed in the
 						<a href={resolve('/rainshare?suggest')}>Rainshare room</a>. A suggestion there points at
 						the site’s code, and any member can set their agent on it and send a pull request.
 					</p>
@@ -460,8 +452,8 @@
 						by handle only.
 					</p>
 					<p>
-						If you are listed and want your page taken down, open an issue on
-						<a href="{REPO_URL}/issues" rel="noopener noreferrer">the repository</a>.
+						If you are listed and want your page taken down, open an issue in the
+						<a href={reportHref(resolve('/about'))}>Tangled room</a>.
 					</p>
 					<p>
 						The chat, polls, arcade, icebreakers and whiteboard are for members of the group, who

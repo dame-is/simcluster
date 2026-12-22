@@ -1,7 +1,8 @@
 /**
- * Where the Forge is, from its address, and the address of each thing in it.
+ * Where the Tangled room is, from its address, and the address of each thing
+ * in it.
  *
- * The front (/forge) has the repository at a glance: its files, the latest
+ * The front (/tangled) has the repository at a glance: its files, the latest
  * changes, the open issues and the ways to help. Everything else is a level
  * down from it (src/lib/place.ts), in the address so it can be linked to:
  *
@@ -65,12 +66,12 @@ export function whereOf(search: Pick<URLSearchParams, 'get' | 'has'>): Where {
 }
 
 /**
- * The address of a place in the Forge. Slashes in a path are left as they
- * are, so the address reads as the path does.
+ * The address of a place in the Tangled room. Slashes in a path are left as
+ * they are, so the address reads as the path does.
  */
 export function hrefOf(where: Where): string {
 	const q = (pairs: [string, string][]) =>
-		'/forge?' +
+		'/tangled?' +
 		pairs
 			.map(([k, v]) =>
 				v === '' ? k : `${k}=${encodeURIComponent(v).replace(/%2F/g, '/').replace(/%3A/g, ':')}`
@@ -78,9 +79,9 @@ export function hrefOf(where: Where): string {
 			.join('&');
 	switch (where.view) {
 		case 'front':
-			return '/forge';
+			return '/tangled';
 		case 'tree':
-			return where.path ? q([['tree', where.path]]) : '/forge';
+			return where.path ? q([['tree', where.path]]) : '/tangled';
 		case 'blob':
 			return q([['blob', where.path]]);
 		case 'commits':
@@ -107,10 +108,10 @@ export function hrefOf(where: Where): string {
 export function titleOf(where: Where): string {
 	switch (where.view) {
 		case 'front':
-			return 'Forge';
+			return 'Tangled';
 		case 'tree':
 		case 'blob':
-			return where.path.split('/').at(-1) ?? 'Forge';
+			return where.path.split('/').at(-1) ?? 'Tangled';
 		case 'commits':
 			return 'Every change';
 		case 'issues':

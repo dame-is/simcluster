@@ -145,7 +145,7 @@
 				{/each}
 			</ul>
 			<p class="small muted">
-				The Feed, the listening room, the Map, the Directory, the Forge and Landmarks never say
+				The Feed, the listening room, the Map, the Directory, Tangled and Landmarks never say
 				anything is new: what they show is read only on their own pages.
 			</p>
 		</section>

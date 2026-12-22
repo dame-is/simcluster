@@ -11,15 +11,7 @@
 	import { news } from '#lib/news/news.svelte.ts';
 	import { newWords } from '#lib/news/news.ts';
 	import { subColor, subroomsOf, type Room } from '#lib/rooms.ts';
-	import {
-		BLUESKY_HANDLE,
-		BLUESKY_URL,
-		REPO_URL,
-		SITE_LINE,
-		SITE_NAME,
-		SITE_STATE,
-		TANGLED_URL
-	} from '#lib/site.ts';
+	import { BLUESKY_HANDLE, BLUESKY_URL, SITE_LINE, SITE_NAME, SITE_STATE } from '#lib/site.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import Lock from '#lib/ui/Lock.svelte';
 	import PersonName from '#lib/ui/PersonName.svelte';
@@ -223,13 +215,9 @@
 			>
 				@{BLUESKY_HANDLE}
 			</a>
-			<a href={resolve('/forge')} aria-label="Forge: the code, and where to report or suggest">
-				Forge
+			<a href={resolve('/tangled')} aria-label="Tangled: the code, and where to report or suggest">
+				Tangled
 			</a>
-			<a href={REPO_URL} rel="noopener noreferrer" aria-label="The code on GitHub">GitHub</a>
-			{#if TANGLED_URL}
-				<a href={TANGLED_URL} rel="noopener noreferrer" aria-label="The code on Tangled">Tangled</a>
-			{/if}
 		</span>
 	</p>
 {:else if now.kind === 'unknown'}

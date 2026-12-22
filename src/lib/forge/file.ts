@@ -84,7 +84,9 @@ export async function fileIssue(
 	);
 	const key = partsOf(saved.uri)?.key;
 	if (!key) throw new Error('The knot answered without the issue’s address.');
-	attest(session, saved).catch((e: unknown) => console.warn('Forge: the note that it is yours', e));
+	attest(session, saved).catch((e: unknown) =>
+		console.warn('Tangled: the note that it is yours', e)
+	);
 	return {
 		uri: saved.uri,
 		cid: saved.cid,

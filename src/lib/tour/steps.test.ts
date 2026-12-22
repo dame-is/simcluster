@@ -55,7 +55,7 @@ describe('the way round', () => {
 		expect(new Set(TASKS.map((task) => task.id)).size).toBe(TASKS.length);
 	});
 
-	it('goes into the Icebreakers, the Forge and Rainshare without asking for anything there', () => {
+	it('goes into the Icebreakers, Tangled and Rainshare without asking for anything there', () => {
 		expect(TOUR_ROOMS).toContain('icebreakers');
 		expect(TOUR_ROOMS).toContain('forge');
 		const rooms = TASKS.map((task) => task.room);

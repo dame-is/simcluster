@@ -64,14 +64,14 @@ describe('hrefOf', () => {
 	it('goes back to the same place', () => {
 		for (const place of places) {
 			const href = hrefOf(place);
-			expect(href.startsWith('/forge')).toBe(true);
+			expect(href.startsWith('/tangled')).toBe(true);
 			expect(whereOf(new URL(href, 'https://x.test').searchParams), href).toEqual(place);
 		}
 	});
 
 	it('reads as the path does', () => {
-		expect(hrefOf({ view: 'tree', path: 'src/lib' })).toBe('/forge?tree=src/lib');
-		expect(hrefOf({ view: 'blob', path: 'a b/c.ts' })).toBe('/forge?blob=a%20b/c.ts');
+		expect(hrefOf({ view: 'tree', path: 'src/lib' })).toBe('/tangled?tree=src/lib');
+		expect(hrefOf({ view: 'blob', path: 'a b/c.ts' })).toBe('/tangled?blob=a%20b/c.ts');
 	});
 });
 

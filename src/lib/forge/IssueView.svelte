@@ -44,7 +44,7 @@
 			<button class="btn" data-size="small" type="button" onclick={() => forge.retry()}>
 				Try again
 			</button>
-			<a href={page} target="_blank" rel="noopener noreferrer">Open it on Tangled</a>
+			<a href={page} target="_blank" rel="noopener noreferrer">Open it on tangled.org</a>
 		</p>
 	{/snippet}
 	{#snippet children({ found, comments })}
@@ -101,7 +101,7 @@
 				{/if}
 				<p class="small">
 					<a class="btn" data-size="small" href={page} target="_blank" rel="noopener noreferrer">
-						Answer on Tangled
+						Answer on tangled.org
 					</a>
 				</p>
 			</section>
