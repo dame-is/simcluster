@@ -46,9 +46,9 @@ export const ROUND_WAIT_MS = 3000;
 export const ASK_AGAIN_MS = 15_000;
 /**
  * How long a device's proof is left waiting while its key can't be asked for:
- * once more, since the page that sent it looks for half a minute.
+ * enough to ask once more, since the page that sent it looks for half a minute.
  */
-export const PROOF_WAIT_MS = 15_000;
+export const PROOF_WAIT_MS = 20_000;
 /** The most relays held while their keys can't be asked for. */
 const MOST_HELD = 100;
 
@@ -300,17 +300,21 @@ export class PushClock {
 			const writers = [...new Set(due.map((d) => d.did))];
 			const handles = await Promise.all(writers.map((did) => this.#handleOf(did, now)));
 			for (const { did, items } of due) {
-				const handle = handles[writers.indexOf(did)];
-				const subs = await this.#store.selectAll<Subscription & { did: string }>(
-					`push_subscriptions?select=endpoint,p256dh,auth,did&kinds=cs.{rooms}&did=in.${quoted(items.map((i) => i.to))}`
-				);
-				for (const item of items) {
-					const message = relayMessage(item, handle, now);
-					const theirs = subs.filter((s) => s.did === item.to);
-					if (!message || !theirs.length) continue;
-					told++;
-					const sent = await this.#send(theirs, message, 'high');
-					n += sent.filter((s) => s.ok).length;
+				try {
+					const handle = handles[writers.indexOf(did)];
+					const subs = await this.#store.selectAll<Subscription & { did: string }>(
+						`push_subscriptions?select=endpoint,p256dh,auth,did&kinds=cs.{rooms}&did=in.${quoted(items.map((i) => i.to))}`
+					);
+					for (const item of items) {
+						const message = relayMessage(item, handle, now);
+						const theirs = subs.filter((s) => s.did === item.to);
+						if (!message || !theirs.length) continue;
+						told++;
+						const sent = await this.#send(theirs, message, 'high');
+						n += sent.filter((s) => s.ok).length;
+					}
+				} catch (e) {
+					this.#log.warn(`push: a relay not sent: ${(e as Error)?.message ?? e}`);
 				}
 			}
 			const held = this.#held.length;

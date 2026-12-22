@@ -1099,6 +1099,20 @@ describe('the push clock', () => {
 		expect(titles).toEqual(['@ada.example.com mentioned you in the chat']);
 	});
 
+	it.each(['select', 'push_results'])('sends the rest when %s fails for one', async (what) => {
+		const { ada, stranger, store, relay, titles, clock } = between({});
+		store.relays = [relay(stranger, '3lbcdefghij2b'), relay(ada.did, '3lbcdefghij2a')];
+		let left = 1;
+		const { rpc, selectAll } = store;
+		const fail = (now: boolean) => {
+			if (now && left-- > 0) throw new StoreError('no', 503);
+		};
+		store.selectAll = async (path) => (fail(what === 'select'), selectAll(path));
+		store.rpc = async (fn, args) => (fail(fn === what), rpc(fn, args));
+		await clock.relays(now);
+		expect(titles).toContain('@ada.example.com mentioned you in the chat');
+	});
+
 	it('sends what it has claimed when the database fails on a later one', async () => {
 		const { ada, stranger, store, relay, titles, clock } = between({});
 		store.relays = [relay(ada.did, '3lbcdefghij2a'), relay(stranger, '3lbcdefghij2b')];
