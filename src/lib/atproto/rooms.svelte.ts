@@ -164,6 +164,8 @@ export class SharedRooms {
 	#recs: Map<string, Copied>;
 	/** The member's writes not yet confirmed, and the group's, by `keyOf`: the newest to each record. */
 	#pending = new Map<string, OnItsWay>();
+	/** What this browser saved itself, by `keyOf`, and when: each until its repo has been asked for again. */
+	#saved = new Map<string, { rec: Copied | null; at: number }>();
 	/** Counts every write that starts or settles, so whatever shows a thing as on its way looks again. */
 	#settled = $state(0);
 	/** The lines of chat this member's server refused, each until its channel's box takes it back. */
@@ -215,8 +217,8 @@ export class SharedRooms {
 			space: ROOMS_SPACE,
 			did: this.did,
 			name: 'Rooms',
-			changed: (repo) => {
-				this.#reapply(repo);
+			changed: () => {
+				this.#reapply();
 				this.#opening.changed();
 			}
 		});
@@ -533,15 +535,20 @@ export class SharedRooms {
 	}
 
 	/**
-	 * Lay the member's unconfirmed writes back over what was read, so nothing
-	 * flickers out. What was read has the last word on what is saved, over what
-	 * this browser saved there itself (which has no CID) too.
+	 * Lay the member's writes back over what was read, so nothing flickers out:
+	 * those not confirmed, and those saved since their server was asked for it.
+	 * What was asked for after a save has the last word on what is saved.
 	 */
-	#reapply(repo?: string) {
+	#reapply() {
+		for (const [key, { rec, at }] of this.#saved) {
+			const [repo] = key.split(' ');
+			if (this.#copy.askedAt(repo) > at) this.#saved.delete(key);
+			else this.#lay(key, rec);
+		}
 		for (const [key, write] of this.#pending) {
 			const read = this.#copy.read(key);
-			const own = write.saved?.cid === '' && write.saved.repo === repo;
-			if (own || (read !== write.read && !(read && read.cid === write.read?.cid))) {
+			const news = read !== write.read && !(read && read.cid === write.read?.cid);
+			if (!this.#saved.has(key) && (write.saved?.cid === '' || news)) {
 				write.read = read;
 				write.saved = read ?? null;
 				write.landed = sameRecord(write.saved, write.rec);
@@ -585,8 +592,9 @@ export class SharedRooms {
 				if (this.#closed || !newest()) return false;
 			}
 			await send();
+			// Too late to count, if what came after it has settled by now, or has been read back.
 			const next = this.#pending.get(key);
-			// Unless what came after this has been read back, which this answer came too late for.
+			if (next) this.#saved.set(key, { rec, at: performance.now() });
 			if (next && !next.landed) next.saved = rec;
 			this.#schedule(300);
 			return true;
@@ -623,9 +631,14 @@ export class SharedRooms {
 		});
 		const record = write.record as AnyRecord;
 		try {
-			return await this.#write(key, rec, () =>
-				replace ? space.putRecord(record, write.rkey) : space.createRecord(record, write.rkey)
-			);
+			return await this.#write(key, rec, async () => {
+				try {
+					if (replace) await space.putRecord(record, write.rkey);
+					else await space.createRecord(record, write.rkey);
+				} catch (e) {
+					if (!(await this.#wentThrough(write, e))) throw e;
+				}
+			});
 		} catch (e) {
 			console.warn('Rooms write', e);
 			if (!quiet) this.error = this.#sayWhy(e);
@@ -646,6 +659,28 @@ export class SharedRooms {
 				this.refused = [...this.refused, line];
 			}
 			return false;
+		}
+	}
+
+	/**
+	 * Whether a write that failed is on the server all the same: the answer to
+	 * one that was kept can be lost on its way back. Only a refusal says it isn't.
+	 */
+	async #wentThrough(
+		write: { collection: string; rkey: string; record: Write['record'] | null },
+		e: unknown
+	): Promise<boolean> {
+		const { status } = codeOf(e);
+		if (this.#closed || (status && status < 500)) return false;
+		try {
+			const { body } = await this.#space.getRecord(
+				write.collection as typeof COLLECTIONS.presence,
+				write.rkey as 'self',
+				{ repo: this.did as `did:${string}:${string}`, signal: AbortSignal.timeout(TURN_MS) }
+			);
+			return !!write.record && lexEquals(body.value as LexValue, write.record as LexValue);
+		} catch (e) {
+			return !write.record && codeOf(e).error === 'RecordNotFound';
 		}
 	}
 
@@ -680,9 +715,13 @@ export class SharedRooms {
 		const space = this.#space;
 		const key = keyOf(this.did, collection, rkey);
 		try {
-			return await this.#write(key, null, () =>
-				space.deleteRecord(collection as AnyRecord['$type'], rkey)
-			);
+			return await this.#write(key, null, async () => {
+				try {
+					await space.deleteRecord(collection as AnyRecord['$type'], rkey);
+				} catch (e) {
+					if (!(await this.#wentThrough({ collection, rkey, record: null }, e))) throw e;
+				}
+			});
 		} catch (e) {
 			console.warn('Rooms delete', e);
 			if (!quiet) this.error = this.#sayWhy(e);

@@ -60,14 +60,18 @@
 	$effect(() => () => clearTimeout(timer));
 
 	const says = $derived(phase === 'busy' ? doing : phase === 'done' && done ? done : label);
-	/** It looks as it does when it can be pressed, but a press does nothing. */
-	const deaf = $derived(phase === 'busy' || (phase === 'done' && !!disabled));
+	/**
+	 * It looks as it does when it can be pressed, but a press does nothing. This
+	 * and the attribute below read `disabled` first, whatever the phase: they
+	 * hear of a change to it only while they read it.
+	 */
+	const deaf = $derived((!!disabled && phase === 'done') || phase === 'busy');
 </script>
 
 <button
 	class="btn"
 	{...rest}
-	disabled={phase === 'idle' ? disabled : undefined}
+	disabled={(disabled && phase === 'idle') || undefined}
 	data-doing={phase === 'busy' ? '' : undefined}
 	aria-busy={phase === 'busy' ? 'true' : undefined}
 	aria-disabled={deaf ? 'true' : undefined}

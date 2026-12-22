@@ -16,6 +16,11 @@ import type { Stroke } from '#lib/data/types.ts';
 const fake = vi.hoisted(() => {
 	type Stored = { collection: string; rkey: string; record: unknown; cid: string };
 	type Repo = { rev: string; records: Map<string, Stored> };
+	/** A write on its way, and how it can end: `lose` has it kept and its answer lost, `drop` never arrive. */
+	type Held = { op: string; rkey: string } & Record<
+		'pass' | 'refuse' | 'lose' | 'drop',
+		() => void
+	>;
 	const state = {
 		repos: new Map<string, Repo>(),
 		/** The writer set: each repo's latest update, by space revision. */
@@ -28,7 +33,7 @@ const fake = vi.hoisted(() => {
 		holdGlance: new Map<string, Promise<void>>(),
 		down: new Set<string>(),
 		/** While this is a list, a write waits in it until a test lets it through or refuses it. */
-		held: null as { op: string; rkey: string; pass: () => void; refuse: () => void }[] | null,
+		held: null as Held[] | null,
 		missing: false,
 		/** The group's host turns the asking away, as it does past its limit. */
 		busy: false,
@@ -118,7 +123,15 @@ const fake = vi.hoisted(() => {
 		const { held } = state;
 		if (held) {
 			await new Promise<void>((pass, fail) => {
-				held.push({ op, rkey, pass, refuse: () => fail(refusal('InvalidRequest', 400)) });
+				const drop = () => fail(new TypeError('Failed to fetch'));
+				held.push({
+					op,
+					rkey,
+					pass,
+					refuse: () => fail(refusal('InvalidRequest', 400)),
+					drop,
+					lose: () => (carryOut(), drop())
+				});
 			});
 		}
 		if (state.refuseWrites) throw refusal('InvalidRequest', 400);
@@ -894,6 +907,125 @@ describe('writing in the rooms', () => {
 		await settle();
 		expect(rooms.db.notes.map((note) => note.text)).toEqual(['mine']);
 		expect(rooms.error).toMatch(/did not save/);
+		rooms.close();
+	});
+
+	describe('a read that began before something was saved', () => {
+		/** Rooms with a note saved in them, and a read of what their server has now, which `arrive` lets in. */
+		async function withOldRead() {
+			seed(ME, make.message('earlier', Date.now() - 60_000));
+			const rooms = await open();
+			rooms.addNote('one', 0, 0, 'data-1');
+			await settle();
+			let arrive = () => {};
+			vi.spyOn(fake.SpaceReader.prototype, 'pullRepo').mockImplementationOnce(async () => {
+				const { rev, records } = fake.state.repos.get(ME)!;
+				const then = [...records.values()];
+				await new Promise<void>((done) => (arrive = done));
+				return { type: 'snapshot', head: { rev, state: new Uint8Array() }, records: then };
+			});
+			await vi.advanceTimersByTimeAsync(400);
+			const rkey = rooms.db.notes[0].id.split('/')[1];
+			const notes = () => rooms.db.notes.map((note) => note.text);
+			return { rooms, rkey, notes, arrive: () => (arrive(), settle()) };
+		}
+
+		it('does not take away something new', async () => {
+			const { rooms, notes, arrive } = await withOldRead();
+			rooms.addNote('two', 0, 0, 'data-1');
+			await settle();
+			await arrive();
+			expect(notes().sort()).toEqual(['one', 'two']);
+			await readBack();
+			expect(notes().sort()).toEqual(['one', 'two']);
+			rooms.close();
+		});
+
+		it('does not bring back what was taken down', async () => {
+			const { rooms, rkey, notes, arrive } = await withOldRead();
+			rooms.removeNote(rkey);
+			await settle();
+			await arrive();
+			expect(notes()).toEqual([]);
+			await vi.advanceTimersByTimeAsync(25_000);
+			expect(notes()).toEqual([]);
+			rooms.close();
+		});
+
+		it('is not what is gone back to when a later change is refused', async () => {
+			const { rooms, rkey, notes, arrive } = await withOldRead();
+			rooms.editNote(rkey, { text: 'two' });
+			await settle();
+			const held = hold();
+			rooms.editNote(rkey, { text: 'three' });
+			await arrive();
+			expect(notes()).toEqual(['three']);
+			held[0].refuse();
+			await settle();
+			expect(notes()).toEqual(['two']);
+			rooms.close();
+		});
+
+		it('gives way to the next one, which may have a change from elsewhere', async () => {
+			const { rooms, rkey, notes, arrive } = await withOldRead();
+			rooms.editNote(rkey, { text: 'two' });
+			await settle();
+			await arrive();
+			fake.put(ME, COLLECTIONS.note, rkey, make.note('from a phone', 0, 0, 'data-1')!.record);
+			await vi.advanceTimersByTimeAsync(25_000);
+			expect(notes()).toEqual(['from a phone']);
+			rooms.close();
+		});
+	});
+
+	it('does not take the late answer to an earlier change for the newest', async () => {
+		const { rooms, id, votes, held } = await withPoll();
+		const slow = Promise.withResolvers<void>();
+		fake.state.holdPull.set(ADA, slow.promise);
+		seed(ADA, make.message('hello'));
+		rooms.vote(id, [0]);
+		rooms.vote(id, [1]);
+		await vi.advanceTimersByTimeAsync(30_000);
+		held[1].pass();
+		await settle();
+		held[0].pass();
+		await settle();
+		slow.resolve();
+		await settle();
+		expect(texts(rooms)).toEqual(['hello']);
+		expect(votes()).toEqual([1]);
+		rooms.close();
+	});
+
+	it('counts a write as saved when only its answer was lost, and gives nothing back', async () => {
+		const { rooms, id, held } = await withPoll();
+		const back = vi.fn();
+		rooms.ifRefused(rooms.comment(id, 'a long thought')!, back);
+		held[0].lose();
+		await settle();
+		expect(back).not.toHaveBeenCalled();
+		expect(rooms.error).toBeNull();
+		await readBack();
+		expect(rooms.db.comments).toHaveLength(1);
+
+		// One the server never had is given back.
+		rooms.ifRefused(rooms.comment(id, 'another')!, back);
+		held[1].drop();
+		await settle();
+		expect(back).toHaveBeenCalledOnce();
+		expect(rooms.error).toMatch(/did not save/);
+		rooms.close();
+	});
+
+	it('counts a deletion as done when only its answer was lost', async () => {
+		seed(ME, make.note('mine', 0, 0, 'data-1'));
+		const rooms = await open();
+		const held = hold();
+		rooms.removeNote(rooms.db.notes[0].id.split('/')[1]);
+		held[0].lose();
+		await settle();
+		expect(rooms.db.notes).toEqual([]);
+		expect(rooms.error).toBeNull();
 		rooms.close();
 	});
 
