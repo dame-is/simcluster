@@ -3,14 +3,14 @@ import type { Comment, Post } from './community.ts';
 import {
 	bestAnswer,
 	DEEP,
-	discsFor,
-	discsOn,
 	floorPlan,
 	floorShape,
 	heatOf,
 	mostVotes,
 	readView,
+	saysComments,
 	sheetCells,
+	signedWith,
 	splitBar,
 	talkersOf,
 	tileSays,
@@ -178,31 +178,22 @@ describe('the floor’s plan', () => {
 		expect(floorPlan(40, 18).tiles).toHaveLength(40);
 		expect(floorPlan(40, 8).tiles).toHaveLength(40);
 	});
+});
 
-	it('shows fewer discs on a narrower tile, and one at least', () => {
-		expect(discsFor(3)).toBe(1);
-		expect(discsFor(4)).toBe(2);
-		expect(discsFor(5)).toBe(3);
-		expect(discsFor(10)).toBe(4);
+describe('how a tile is signed along its foot', () => {
+	it('has the author’s handle beside their disc where there is room, and the disc alone where there is less', () => {
+		expect(signedWith(3, false)).toBe('disc');
+		expect(signedWith(4, false)).toBe('disc');
+		expect(signedWith(5, false)).toBe('handle');
+		expect(signedWith(10, false)).toBe('handle');
 	});
 
-	it('has room for fewer discs beside the arrows, and on the narrowest tile for none', () => {
-		expect(discsFor(3, true)).toBe(0);
-		expect(discsFor(4, true)).toBe(1);
-		expect(discsFor(5, true)).toBe(2);
-		expect(discsFor(6, true)).toBe(4);
-		expect(discsFor(10, true)).toBe(4);
-		for (let w = 3; w <= 28; w++) expect(discsFor(w, true)).toBeLessThanOrEqual(discsFor(w));
-	});
-
-	it('gives the count of the rest a disc’s place, and leaves it out where one disc is all that fits', () => {
-		const talkers = ['kai', 'noor', 'bea', 'sam', 'jo'];
-		expect(discsOn(talkers.slice(0, 3), 4)).toEqual({ shown: ['kai', 'noor', 'bea'], more: 0 });
-		expect(discsOn(talkers, 4)).toEqual({ shown: ['kai', 'noor', 'bea'], more: 2 });
-		expect(discsOn(talkers, 2)).toEqual({ shown: ['kai'], more: 4 });
-		expect(discsOn(talkers, 1)).toEqual({ shown: ['kai'], more: 0 });
-		expect(discsOn(talkers, 0)).toEqual({ shown: [], more: 0 });
-		expect(discsOn([], 4)).toEqual({ shown: [], more: 0 });
+	it('has less room beside the arrows, and none on the narrowest tile', () => {
+		expect(signedWith(3, true)).toBe('none');
+		expect(signedWith(4, true)).toBe('disc');
+		expect(signedWith(5, true)).toBe('disc');
+		expect(signedWith(6, true)).toBe('handle');
+		expect(signedWith(9, true)).toBe('handle');
 	});
 });
 
@@ -218,20 +209,34 @@ describe('what a tile says under its title', () => {
 		expect(tileSays(plain, 4, false)).toBe('9 points');
 		expect(tileSays(plain, 5, false)).toBe('9 points · 1 comment');
 		expect(tileSays(pictured, 7, false)).toBe('3 points · 12 comments');
-		expect(tileSays(pictured, 8, false)).toBe('3 points · 12 comments · 3 pictures');
 		expect(tileSays(plain, 8, false)).toBe('9 points · 1 comment');
+	});
+
+	it('says the comments last, where the discs of whoever is talking follow them', () => {
+		expect(tileSays(pictured, 8, false)).toBe('3 points · 3 pictures · 12 comments');
+		expect(tileSays(pictured, 6, true)).toBe('3 pictures · 12 comments');
 	});
 
 	it('leaves the points to the arrows where the tile has them, and says the comments', () => {
 		expect(tileSays(plain, 3, true)).toBe('1 comment');
 		expect(tileSays(pictured, 5, true)).toBe('12 comments');
-		expect(tileSays(pictured, 6, true)).toBe('12 comments · 3 pictures');
 		expect(tileSays(plain, 9, true)).toBe('1 comment');
 	});
 
 	it('says only the comments on a stub, which has no votes or pictures to show', () => {
 		expect(tileSays(pictured, 9, false, true)).toBe('12 comments');
 		expect(tileSays(pictured, 9, true, true)).toBe('12 comments');
+	});
+
+	it('counts the comments on every tile but a narrow one with no arrows', () => {
+		expect(saysComments(4, false)).toBe(false);
+		expect(saysComments(5, false)).toBe(true);
+		expect(saysComments(3, true)).toBe(true);
+		expect(saysComments(3, false, true)).toBe(true);
+		// Where the line counts them, it says so, and where it doesn't, it doesn't.
+		for (const votes of [false, true])
+			for (let w = 3; w <= 12; w++)
+				expect(tileSays(pictured, w, votes).includes('comments')).toBe(saysComments(w, votes));
 	});
 });
 
