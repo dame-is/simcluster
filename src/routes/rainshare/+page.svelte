@@ -276,6 +276,7 @@
 	{room}
 	title={open ? open.value.title : room.name}
 	opening={status === 'opening' ? { text: 'Opening the board…', progress: space?.progress } : null}
+	awaited={space?.awaited}
 >
 	{#snippet bones()}
 		{#if openId}

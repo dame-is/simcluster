@@ -326,6 +326,7 @@
 	opening={status === 'opening'
 		? { text: 'Opening the community…', progress: space?.progress }
 		: null}
+	awaited={space?.awaited}
 >
 	{#snippet bones()}
 		{#if openId}

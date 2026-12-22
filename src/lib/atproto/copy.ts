@@ -22,7 +22,9 @@
  * round, less and less often while it goes on failing. One that has not
  * answered after PATIENCE_MS is no longer waited for: the round goes on
  * without it, what it sends shows if it comes, and after PULL_MS it counts
- * as having failed.
+ * as having failed. A round that most of the servers have yet to answer does
+ * not make the copy whole, though: it is not kept to open the next visit on,
+ * and what the host has of the space is still wanted.
  *
  * On a first visit there is nothing kept to open on, and the slowest
  * members' servers have the page waiting. So the group's host is asked at
@@ -85,6 +87,8 @@ export type CopyOptions = {
 	name: string;
 	/** Told when a repo's records in `recs` have changed. */
 	changed: (repo: string) => void;
+	/** Told when a repo that was `unread` is not to be waited for: its server failed, or it was put out of the space. */
+	missed?: (repo: string) => void;
 };
 
 /** When a repo was last written, by the writer set's revisions; now, when they do not say. */
@@ -121,7 +125,7 @@ export class SpaceCopy {
 	#closed = false;
 	#since = performance.now();
 
-	/** Whether a round has been gone through to its end, this visit or before: until then, more is missing than not. */
+	/** Whether a round has been gone through to its end with most of it read, this visit or before. */
 	#whole = false;
 	/** Whether what the browser keeps says as much. */
 	#wholeKept = false;
@@ -139,6 +143,19 @@ export class SpaceCopy {
 	/** How far a repo has been read, or null if it has not been. */
 	revOf(repo: string): string | null {
 		return this.#held.get(repo)?.rev ?? null;
+	}
+
+	/**
+	 * Whether a repo has been written to and nothing is here of it yet,
+	 * though it may still come: its server has neither answered nor failed.
+	 */
+	unread(repo: string): boolean {
+		return (
+			this.#heard.has(repo) &&
+			!this.#held.has(repo) &&
+			!this.#laid.has(repo) &&
+			!this.#trouble.has(repo)
+		);
 	}
 
 	/**
@@ -257,6 +274,8 @@ export class SpaceCopy {
 		if (this.#heard.size && !this.#held.size) throw new Error('No member’s server could be read');
 		if (this.#quiet) this.#options.changed(this.#quiet);
 		this.#quiet = undefined;
+		const missing = [...this.#heard.keys()].filter((repo) => this.unread(repo)).length;
+		if (!this.#whole && missing * 2 > this.#heard.size) return;
 		if (this.#laying && !this.#whole) this.#time('read from every member’s own server');
 		this.#whole = true;
 		this.#laying?.abort();
@@ -342,12 +361,14 @@ export class SpaceCopy {
 
 	/** A repo is no longer in the space: neither are its records. */
 	#gone(repo: string) {
+		const unread = this.unread(repo);
 		this.#heard.delete(repo);
 		this.#trouble.delete(repo);
 		this.#pulling.get(repo)?.stop();
 		const read = this.#held.delete(repo);
 		if (read) this.#unkept.add(repo);
 		if (this.#laid.delete(repo) || read) this.#show(repo, []);
+		else if (unread) this.#options.missed?.(repo);
 	}
 
 	/** Bring one repo up to date. It never fails: a server that does is left for a later round. */
@@ -360,9 +381,11 @@ export class SpaceCopy {
 				(e) => {
 					if (this.#closed || !this.#heard.has(repo)) return;
 					console.warn(`${this.#options.name}: pull`, repo, e);
+					const unread = this.unread(repo);
 					const times = (this.#trouble.get(repo)?.times ?? 0) + 1;
 					const wait = times < 2 ? 0 : Math.min(TROUBLE_MOST_MS, TROUBLE_MS * 2 ** (times - 2));
 					this.#trouble.set(repo, { times, until: Date.now() + wait });
+					if (unread) this.#options.missed?.(repo);
 				}
 			)
 			.finally(() => {

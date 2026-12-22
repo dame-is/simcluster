@@ -376,6 +376,7 @@
 	opening={status === 'opening' && !mustAllow
 		? { text: 'Opening the photos…', progress: space?.progress }
 		: null}
+	awaited={space?.awaited}
 >
 	{#snippet bones()}
 		{#if openId}
