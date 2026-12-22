@@ -143,7 +143,7 @@
 	.log {
 		grid-area: log;
 		/* What is left of the window under the site's bar, the room's name and the space round the card. */
-		height: calc(100dvh - var(--bar-h) - var(--cell) * 5);
+		height: calc(var(--window-h) - var(--bar-h) - var(--cell) * 5);
 		min-height: calc(var(--cell) * 8);
 		overflow: hidden;
 	}
@@ -269,7 +269,7 @@
 
 		/* The card runs from under the strip to just over the dock, with what is typed nearest the thumb. */
 		.log {
-			height: calc(100dvh - var(--chrome-h) - var(--cell) * 2.5 - 50px);
+			height: calc(var(--window-h) - var(--chrome-h) - var(--cell) * 2.5 - 50px);
 			min-height: calc(var(--cell) * 6);
 		}
 

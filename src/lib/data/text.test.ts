@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
 	bytes,
 	cleanText,
+	dayAhead,
 	graphemes,
 	ordinal,
 	inkFor,
@@ -87,6 +88,32 @@ describe('timeAhead', () => {
 		const at = new Date(2026, 11, 27, 10, 0).getTime();
 		expect(timeAhead(at, now)).toMatch(new RegExp(`^.+ at ${time(at)}$`));
 		expect(timeAhead(at, now)).not.toMatch(/^tomorrow/);
+	});
+});
+
+describe('dayAhead', () => {
+	const now = new Date(2026, 11, 20, 10, 0).getTime();
+
+	it('says only the time later today, as timeAhead does', () => {
+		const at = new Date(2026, 11, 20, 23, 30).getTime();
+		expect(dayAhead(at, now)).toBe(timeAhead(at, now));
+	});
+
+	it('says tomorrow and leaves the time out', () => {
+		expect(dayAhead(new Date(2026, 11, 21, 9, 5).getTime(), now)).toBe('tomorrow');
+		expect(dayAhead(new Date(2026, 11, 21, 23, 59).getTime(), now)).toBe('tomorrow');
+	});
+
+	it('gives the date further on and leaves the time out', () => {
+		const at = new Date(2026, 11, 27, 10, 0).getTime();
+		const said = dayAhead(at, now);
+		expect(said).toBe(
+			new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+		);
+		expect(said).toContain('27');
+		expect(said).not.toContain('tomorrow');
+		expect(said).not.toContain(timeAhead(at, now).split(' at ')[1]);
+		expect(said.length).toBeLessThan(timeAhead(at, now).length);
 	});
 });
 

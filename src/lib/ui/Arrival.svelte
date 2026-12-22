@@ -22,6 +22,7 @@
 	import { GROUP_NAME, GROUP_STANDING, INVITED_TIERS } from '#lib/site.ts';
 	import { tour } from '#lib/tour/tour.svelte.ts';
 	import BusyButton from './BusyButton.svelte';
+	import { fades } from './fades.ts';
 	import { kept } from './kept.svelte.ts';
 	import Logo from './Logo.svelte';
 	import { still } from './motion.ts';
@@ -240,7 +241,7 @@
 			onenter={close}
 		/>
 	{:else if told}
-		<div class="body" data-kind={told.kind}>
+		<div class="body" data-kind={told.kind} {@attach fades}>
 			<div class="faces" aria-hidden="true">
 				{#if account.did}
 					<Avatar did={account.did} name={account.name} src={me?.avatar} size={44} />
@@ -311,8 +312,9 @@
 				{:else if told.policy === 'invite'}
 					<h2 id="{uid}-title" class="display">Hey, glad you’re here</h2>
 					<p>
-						Invites go to accounts labelled {tiers}, and the labels come from who follows whom.
-						Follow people, chat with them, and you might pick one up along the way.
+						Invites go to accounts labelled {tiers}. The labels come from how deep an account sits
+						in the web of mutual follows, so there’s no number of followers to reach. Follow people,
+						chat with them, and you might pick one up along the way.
 					</p>
 					<p class="small muted">Meanwhile, the rest of the site is open to everyone.</p>
 				{:else if told.policy === 'open'}
@@ -402,6 +404,13 @@
 		box-shadow: var(--shadow-pop);
 	}
 
+	/* The box keeps its edge and its shadow, and what is in it scrolls, fading where there is more (./fades.ts). */
+	.arrival[open]:not([data-welcome]) {
+		display: flex;
+		flex-direction: column;
+		overflow: hidden;
+	}
+
 	.arrival::backdrop {
 		background: rgb(0 0 0 / 0.5);
 		backdrop-filter: blur(2px);
@@ -416,7 +425,7 @@
 		inset: 0;
 		width: 100%;
 		max-width: none;
-		height: 100dvh;
+		height: var(--window-h);
 		max-height: none;
 		margin: 0;
 		overflow: hidden;
@@ -437,7 +446,10 @@
 	.body {
 		display: grid;
 		gap: 14px;
+		min-height: 0;
 		padding: 22px;
+		overflow-y: auto;
+		overscroll-behavior: contain;
 	}
 
 	/* The person, a line to the group, and the group's mark: dashed until they are in it. */

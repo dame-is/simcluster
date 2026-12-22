@@ -93,7 +93,10 @@
 		display: flex;
 		flex-direction: column;
 		width: min(400px, calc(100vw - 2 * var(--tool-edge)));
-		height: min(620px, calc(100dvh - var(--bar-h) - var(--dock-space) - 3 * var(--tool-edge)));
+		height: min(
+			620px,
+			calc(var(--window-h) - var(--bar-h) - var(--dock-space) - 3 * var(--tool-edge))
+		);
 		overflow: hidden;
 		box-shadow: var(--shadow-pop);
 		view-transition-name: channel-panel;
@@ -149,7 +152,7 @@
 			bottom: calc(var(--dock-space) + 4px);
 			left: 8px;
 			width: auto;
-			height: min(70dvh, calc(100dvh - var(--dock-space) - var(--inset-top) - 24px));
+			height: min(70dvh, calc(var(--window-h) - var(--dock-space) - var(--inset-top) - 24px));
 		}
 
 		.shut {

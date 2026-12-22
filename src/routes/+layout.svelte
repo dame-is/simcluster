@@ -379,7 +379,7 @@
 	 * Each page leaves its own room for a phone's dock.
 	 */
 	main {
-		min-height: calc(100dvh - var(--bar-h));
+		min-height: calc(var(--window-h) - var(--bar-h));
 		outline: none;
 	}
 </style>

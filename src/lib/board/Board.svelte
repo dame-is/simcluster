@@ -1167,7 +1167,7 @@
 		 * space under it (three cells), the tools (one), the paper's foot (two), and the
 		 * line of help under the board with the gaps round it.
 		 */
-		height: calc(100dvh - var(--bar-h) - var(--cell) * 6 - 2.5rem);
+		height: calc(var(--window-h) - var(--bar-h) - var(--cell) * 6 - 2.5rem);
 		min-height: calc(var(--cell) * 8);
 		overflow: hidden;
 		background: var(--bg-tertiary);
@@ -1350,7 +1350,7 @@
 		}
 
 		.port {
-			height: calc(100dvh - var(--chrome-h) - var(--cell) * 2.5);
+			height: calc(var(--window-h) - var(--chrome-h) - var(--cell) * 2.5);
 			min-height: calc(var(--cell) * 6);
 		}
 

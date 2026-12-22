@@ -979,7 +979,7 @@
 	/* The whole window: the page is pulled up under the strip the site's tools stand in. */
 	.page {
 		position: relative;
-		height: 100dvh;
+		height: var(--window-h);
 		margin-top: calc(var(--bar-h) * -1);
 		overflow: clip;
 	}
