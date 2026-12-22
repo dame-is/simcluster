@@ -477,7 +477,10 @@
 				}
 				return;
 			case 'drag':
-				if (!cancelled && dragAt) store.editNote(g.note.id, { at: dragAt });
+				if (!cancelled && dragAt) {
+					store.editNote(g.note.id, { at: dragAt });
+					keepWords(g.note.id, { ...g.note, x: dragAt.x, y: dragAt.y });
+				}
 				dragAt = null;
 				return;
 		}
@@ -582,6 +585,18 @@
 		openEditor({ id: note.id, x: note.x, y: note.y, text: note.text, color: note.color });
 	}
 
+	/**
+	 * If a write to one of the member's notes is refused and its words went
+	 * with it, they go back in an editor, unless a note is being written.
+	 */
+	function keepWords(id: string, was: Editing) {
+		store.ifRefused(id, () => {
+			const there = notes.find((n) => n.id === id);
+			if (editing || there?.text === was.text.trim()) return;
+			editing = { ...was, id: there?.id ?? null };
+		});
+	}
+
 	/** Done writing: a new note goes up if it says anything, a changed one is saved. */
 	function finishEditing() {
 		const was = editing;
@@ -589,13 +604,16 @@
 		if (!was) return;
 		const text = was.text.trim();
 		if (!was.id) {
-			if (text) store.addNote(was.text, { x: was.x, y: was.y }, was.color);
+			const id = store.addNote(was.text, { x: was.x, y: was.y }, was.color);
+			if (id) keepWords(id, was);
 			noteColor = was.color;
 			return;
 		}
 		const before = notes.find((n) => n.id === was.id);
-		if (before && text && (before.text !== text || before.color !== was.color))
+		if (before && text && (before.text !== text || before.color !== was.color)) {
 			store.editNote(was.id, { text: was.text, color: was.color });
+			keepWords(was.id, was);
+		}
 	}
 
 	function removeEditing() {
@@ -678,6 +696,8 @@
 		const el = port!;
 		const flush = () => batch.flush();
 		const hidden = () => document.visibilityState === 'hidden' && batch.flush();
+		// Space let go of in another window is not heard here.
+		const away = () => (space = false);
 		const cancelMenu = (e: Event) => {
 			if (mode === 'marker' || mode === 'eraser') e.preventDefault();
 		};
@@ -687,6 +707,7 @@
 		el.addEventListener('contextmenu', cancelMenu);
 		window.addEventListener('keydown', keydown);
 		window.addEventListener('keyup', keyup);
+		window.addEventListener('blur', away);
 		window.addEventListener('pagehide', flush);
 		document.addEventListener('visibilitychange', hidden);
 		return () => {
@@ -696,6 +717,7 @@
 			el.removeEventListener('contextmenu', cancelMenu);
 			window.removeEventListener('keydown', keydown);
 			window.removeEventListener('keyup', keyup);
+			window.removeEventListener('blur', away);
 			window.removeEventListener('pagehide', flush);
 			document.removeEventListener('visibilitychange', hidden);
 			cancelAnimationFrame(frame);

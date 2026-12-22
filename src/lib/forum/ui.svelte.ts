@@ -30,6 +30,17 @@ export class RepliesUi {
 	answer(id: string | null) {
 		this.answering = this.answering === id ? null : id;
 	}
+
+	/**
+	 * A reply to what has `id` was refused: its words go back in its box,
+	 * unless something else has been written there, and the box opens again,
+	 * unless another is open.
+	 */
+	giveBack(id: string, words: string) {
+		if (this.drafts.get(id)?.trim()) return;
+		this.drafts.set(id, words);
+		this.answering ??= id;
+	}
 }
 
 export const forumUi = new RepliesUi();

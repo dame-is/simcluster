@@ -26,11 +26,13 @@
  * is still looking rather than that nobody is there.
  *
  * What a member writes shows at once, and is taken back if their server
- * refuses it. Until their server has it, it is known to be on its way
- * (`sending`), so a room can show it as not yet saved; a refused line of
- * chat is handed back (`refused`), to go into the box it was typed in. This
- * file is loaded only for someone signed in, so the space library is not
- * part of what every visitor downloads.
+ * refuses it. Writes to one record go one after another (`#write`). Until
+ * their server has it, it is known to be on its way (`sending`), so a room
+ * can show it as not yet saved; a refused line of chat is handed back
+ * (`refused`), to go into the box it was typed in, and whatever wrote
+ * anything else can ask to be told (`ifRefused`). This file is loaded only
+ * for someone signed in, so the space library is not part of what every
+ * visitor downloads.
  */
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';
@@ -97,6 +99,8 @@ const BEAT_MS = 90_000;
 const GLANCE_MS = 4_000;
 /** A repo last written longer ago than this holds nobody who is around now: the presence window, and some leeway for servers' clocks. */
 const LATELY_MS = PRESENCE_WINDOW + 2 * 60_000;
+/** The longest a write waits for the one before it to the same record: a request that is never answered holds up nothing more. */
+const TURN_MS = 5_000;
 
 type Space = SpaceClient<typeof net.simcluster.rooms.main>;
 
@@ -109,8 +113,8 @@ export type SharedRoomsOptions = OpeningOptions & {
 	 */
 	mayShow?: () => Promise<boolean>;
 	/**
-	 * Told of each line, thread, reply and comment once the member's server
-	 * has kept it, so the people it mentions or answers can be sent a push
+	 * Told of each line and comment once the member's server has kept it, so
+	 * the people it mentions or answers can be sent a push
 	 * (src/lib/push/relay.ts). Never told of a write that was refused.
 	 */
 	written?: (written: Written) => void;
@@ -128,6 +132,18 @@ type AnyRecord = Parameters<SpaceClient['createRecord']>[0];
 /** A record of this member's, or of the group's, not yet read back: it has no CID until it is. */
 const unread = (rec: Rec): Copied => ({ ...rec, cid: '' });
 
+/** The newest write to a record that has not settled yet. */
+type OnItsWay = {
+	/** The record as it is to be, or null for a deletion. */
+	rec: Copied | null;
+	/** What the server has there, to go back to if this is refused. */
+	saved: Copied | null;
+	/** Settles when this does: the next write to the record waits for it. */
+	done: Promise<unknown>;
+	/** Told if this is refused (`ifRefused`). */
+	refused?: () => void;
+};
+
 export class SharedRooms {
 	status = $state<RoomsStatus>('opening');
 	/** What went wrong last, in words for the person. */
@@ -139,11 +155,9 @@ export class SharedRooms {
 	#copy: SpaceCopy;
 	/** Every record read, plus the member's own that are on their way. */
 	#recs: Map<string, Copied>;
-	/** The member's writes not yet confirmed: the record, or null for a deletion. */
-	#pending = new Map<string, Copied | null>();
-	/** How many sends each thing (`repo/rkey`) has on their way: more than one when it is changed again before the first has saved. */
-	#unsaved = new Map<string, number>();
-	/** Counts every send that starts or settles, so whatever shows a thing as on its way looks again. */
+	/** The member's writes not yet confirmed, and the group's, by `keyOf`: the newest to each record. */
+	#pending = new Map<string, OnItsWay>();
+	/** Counts every write that starts or settles, so whatever shows a thing as on its way looks again. */
 	#settled = $state(0);
 	/**
 	 * A line of chat this member's server refused, with its words, its
@@ -176,13 +190,13 @@ export class SharedRooms {
 	#sight: (did: string) => Sight;
 	/** The last list of writers given out, so it is the same list until someone new writes. */
 	#writers: string[] = [];
+	/** The last of `#content` given out, for the same reason. */
+	#lastContent: Copied[] = [];
 	/** What this member says they are up to, said with where they are. */
 	#status: Status | null = null;
 	#written: (written: Written) => void;
-	/** The presence write on its way, if one is. */
-	#saying: Promise<unknown> = Promise.resolve();
-	/** Whether a presence write is waiting its turn: it says whatever is current when that comes. */
-	#waiting = false;
+	/** Whether it is being asked if this tab may say where the member is. */
+	#asking = false;
 
 	constructor(session: OAuthSession, options: SharedRoomsOptions = {}) {
 		this.did = session.did;
@@ -265,11 +279,22 @@ export class SharedRooms {
 		return this.status === 'opening' && this.ready;
 	}
 
-	/** Everything in the rooms, rebuilt when a record changes or a name arrives. */
-	#all = $derived.by(() => {
+	/**
+	 * Every record but those that say where someone is: the same list until
+	 * one of them changes. Everyone around says where they are again every
+	 * BEAT_MS, and nothing in `db` comes of it.
+	 */
+	#content = $derived.by(() => {
 		this.#opening.watch();
-		return toDb(this.#recs.values(), nameOf);
+		const next = [...this.#recs.values()].filter((rec) => rec.collection !== COLLECTIONS.presence);
+		const last = this.#lastContent;
+		const same = next.length === last.length && next.every((rec, i) => rec === last[i]);
+		if (!same) this.#lastContent = next;
+		return this.#lastContent;
 	});
+
+	/** Everything in the rooms, rebuilt when a record changes or a name arrives. */
+	#all = $derived(toDb(this.#content, nameOf));
 
 	/** The rooms' data as this member sees them, without whoever is hidden from them. */
 	db = $derived(screen(this.#all, (did) => this.#sight(did)));
@@ -349,24 +374,8 @@ export class SharedRooms {
 		record: Record<string, unknown> | null,
 		send: () => Promise<unknown>
 	) {
-		const key = keyOf(GROUP.did, LABEL, rkey);
-		const before = this.#recs.get(key) ?? null;
 		const rec = record ? unread({ repo: GROUP.did, collection: LABEL, rkey, value: record }) : null;
-		this.#pending.set(key, rec);
-		if (rec) this.#recs.set(key, rec);
-		else this.#recs.delete(key);
-		this.#opening.show();
-		try {
-			await send();
-			this.#schedule(300);
-		} catch (e) {
-			if (before) this.#recs.set(key, before);
-			else this.#recs.delete(key);
-			this.#opening.show();
-			throw e;
-		} finally {
-			if (this.#pending.get(key) === rec) this.#pending.delete(key);
-		}
+		await this.#write(keyOf(GROUP.did, LABEL, rkey), rec, send);
 	}
 
 	/** Stop reading and writing: signed out, or no longer a member. */
@@ -449,13 +458,8 @@ export class SharedRooms {
 			console.warn('Rooms', e);
 			this.#opening.together();
 			const { error, status } = codeOf(e);
-			if (error === 'SpaceNotFound' || error === 'SpaceDeleted') {
-				this.status = 'missing';
-				this.#shut();
-				return;
-			}
-			if (notAllowed(error)) {
-				// The space is there, but the person's roles do not let them read it.
+			// Where it is not allowed, the space is there, but the person's roles do not let them read it.
+			if (error === 'SpaceNotFound' || error === 'SpaceDeleted' || notAllowed(error)) {
 				this.status = 'missing';
 				this.#shut();
 				return;
@@ -541,13 +545,69 @@ export class SharedRooms {
 
 	/** Lay the member's unconfirmed writes back over what was read, so nothing flickers out. */
 	#reapply() {
-		for (const [key, rec] of this.#pending) {
-			if (rec) this.#recs.set(key, rec);
-			else this.#recs.delete(key);
+		for (const [key, write] of this.#pending) {
+			const read = this.#recs.get(key) ?? null;
+			if (read === write.rec) continue;
+			// Read since the write was made: this is what there is to go back to now.
+			write.saved = read;
+			this.#lay(key, write.rec);
 		}
 	}
 
+	/** Put a record where it shows, or with null, take away what is there. */
+	#lay(key: string, rec: Copied | null) {
+		if (rec) this.#recs.set(key, rec);
+		else this.#recs.delete(key);
+	}
+
 	/* ── Writing, as the signed-in member ── */
+
+	/**
+	 * Every write goes through here. It shows at once: the record as it is
+	 * to be, or null for a deletion. The first write to a record is sent at
+	 * once too. The next waits for it to settle, so they cannot land the
+	 * other way round, and is not sent at all if a newer one has been made
+	 * by then, which says all that it would. True once the server has it.
+	 * When it is refused, what the server has shows again and it throws; but
+	 * not when a newer one has taken its place, since what comes of that one
+	 * is what counts. Then, and when it was not sent, it is false.
+	 */
+	async #write(key: string, rec: Copied | null, send: () => Promise<unknown>): Promise<boolean> {
+		const before = this.#pending.get(key);
+		const saved = before ? before.saved : (this.#recs.get(key) ?? null);
+		let settle = () => {};
+		const done = new Promise<void>((resolve) => (settle = resolve));
+		const write: OnItsWay = { rec, saved, done };
+		const newest = () => this.#pending.get(key) === write;
+		this.#pending.set(key, write);
+		this.#lay(key, rec);
+		this.#settled++;
+		this.#opening.show();
+		try {
+			if (before) {
+				await Promise.race([before.done, new Promise((late) => setTimeout(late, TURN_MS))]);
+				if (this.#closed || !newest()) return false;
+			}
+			await send();
+			const next = this.#pending.get(key);
+			if (next) next.saved = rec;
+			this.#schedule(300);
+			return true;
+		} catch (e) {
+			if (!newest()) {
+				console.warn('Rooms write', e);
+				return false;
+			}
+			this.#lay(key, write.saved);
+			this.#opening.show();
+			if (!this.#closed) write.refused?.();
+			throw e;
+		} finally {
+			if (newest()) this.#pending.delete(key);
+			this.#settled++;
+			settle();
+		}
+	}
 
 	/**
 	 * Show a write at once and send it. `replace` writes under a fixed key
@@ -557,30 +617,19 @@ export class SharedRooms {
 		const space = this.#space;
 		if (!write) return false;
 		const key = keyOf(this.did, write.collection, write.rkey);
-		const before = this.#recs.get(key) ?? null;
 		const rec = unread({
 			repo: this.did,
 			collection: write.collection,
 			rkey: write.rkey,
 			value: write.record
 		});
-		const id = `${this.did}/${write.rkey}`;
-		this.#pending.set(key, rec);
-		this.#recs.set(key, rec);
-		this.#unsaved.set(id, (this.#unsaved.get(id) ?? 0) + 1);
-		this.#settled++;
-		this.#opening.show();
+		const record = write.record as AnyRecord;
 		try {
-			const record = write.record as AnyRecord;
-			if (replace) await space.putRecord(record, write.rkey);
-			else await space.createRecord(record, write.rkey);
-			this.#schedule(300);
-			return true;
+			return await this.#write(key, rec, () =>
+				replace ? space.putRecord(record, write.rkey) : space.createRecord(record, write.rkey)
+			);
 		} catch (e) {
 			console.warn('Rooms write', e);
-			if (before) this.#recs.set(key, before);
-			else this.#recs.delete(key);
-			this.#opening.show();
 			if (!quiet) this.error = this.#sayWhy(e);
 			// The words of a line of chat are not lost with it, nor the line it replied to.
 			const { text, channel, parent } = write.record as {
@@ -591,26 +640,35 @@ export class SharedRooms {
 			if (write.collection === COLLECTIONS.message && typeof text === 'string') {
 				const to = typeof parent === 'string' ? parseUri(parent) : null;
 				this.refused = {
-					id,
+					id: idOf(this.did, write.rkey),
 					text,
 					channel: channelOf(channel) ?? MAIN,
 					parent: to ? idOf(to.repo, to.rkey) : null
 				};
 			}
 			return false;
-		} finally {
-			if (this.#pending.get(key) === rec) this.#pending.delete(key);
-			const left = (this.#unsaved.get(id) ?? 1) - 1;
-			if (left > 0) this.#unsaved.set(id, left);
-			else this.#unsaved.delete(id);
-			this.#settled++;
 		}
+	}
+
+	/** The write on its way for something this member wrote (`repo/rkey`), if there is one. */
+	#onItsWay(id: string): OnItsWay | undefined {
+		return [...this.#pending.values()].find(({ rec }) => rec && idOf(rec.repo, rec.rkey) === id);
 	}
 
 	/** Whether something this member wrote (`repo/rkey`) is still on its way to their server. */
 	sending(id: string): boolean {
 		void this.#settled;
-		return this.#unsaved.has(id);
+		return this.#onItsWay(id) !== undefined;
+	}
+
+	/**
+	 * What to do if what this member has just written (`repo/rkey`) is
+	 * refused. It is not called if they change it again before then: that
+	 * write has its own.
+	 */
+	ifRefused(id: string, back: () => void) {
+		const write = this.#onItsWay(id);
+		if (write) write.refused = back;
 	}
 
 	/** Take the refused line of chat, once: its words, or null when there is none. */
@@ -623,22 +681,14 @@ export class SharedRooms {
 	async #remove(collection: string, rkey: string, quiet = false): Promise<boolean> {
 		const space = this.#space;
 		const key = keyOf(this.did, collection, rkey);
-		const before = this.#recs.get(key) ?? null;
-		this.#pending.set(key, null);
-		this.#recs.delete(key);
-		this.#opening.show();
 		try {
-			await space.deleteRecord(collection as AnyRecord['$type'], rkey);
-			this.#schedule(300);
-			return true;
+			return await this.#write(key, null, () =>
+				space.deleteRecord(collection as AnyRecord['$type'], rkey)
+			);
 		} catch (e) {
 			console.warn('Rooms delete', e);
-			if (before) this.#recs.set(key, before);
-			this.#opening.show();
 			if (!quiet) this.error = this.#sayWhy(e);
 			return false;
-		} finally {
-			if (this.#pending.get(key) === null) this.#pending.delete(key);
 		}
 	}
 
@@ -868,32 +918,24 @@ export class SharedRooms {
 		if (this.status !== 'live' || this.#shown === null) return;
 		if (!this.#shown) return void this.#unsay();
 		if (document.visibilityState === 'hidden') return;
-		// One already waiting will say whatever is current by then.
-		if (this.#waiting) return;
-		this.#waiting = true;
-		// One after another, so that what was said last is what lands last.
-		this.#saying = this.#saying
-			.catch(() => undefined)
-			.then(async () => {
-				// Not knowing whether it may is the same as may not.
-				const may = await this.#mayShow().catch(() => false);
-				this.#waiting = false;
-				// Hidden while that was being asked, or since: say nothing.
+		// One already asking will say whatever is current by then.
+		if (this.#asking) return;
+		this.#asking = true;
+		// Not knowing whether it may is the same as may not.
+		void this.#mayShow()
+			.catch(() => false)
+			.then((may) => {
+				this.#asking = false;
+				// Hidden while that was being asked: say nothing.
 				if (!may || !this.#shown || this.#closed) return;
 				// Presence is best effort: a failed beat is not worth a message.
 				return this.#send(make.presence(this.#place, Date.now(), this.#status), true, true);
 			});
 	}
 
-	/**
-	 * Take back what this member said about where they are, once anything on
-	 * its way has landed (so the deletion cannot arrive before it). Nothing
-	 * is sent when there is nothing to take back.
-	 */
-	async #unsay() {
-		await this.#saying.catch(() => undefined);
-		if (this.#closed || this.#shown !== false) return;
-		if (!this.#recs.has(keyOf(this.did, COLLECTIONS.presence, 'self'))) return;
-		await this.#remove(COLLECTIONS.presence, 'self', true);
+	/** Take back what this member said about where they are, if there is anything to take back. */
+	#unsay() {
+		if (this.#closed || !this.#recs.has(keyOf(this.did, COLLECTIONS.presence, 'self'))) return;
+		void this.#remove(COLLECTIONS.presence, 'self', true);
 	}
 }

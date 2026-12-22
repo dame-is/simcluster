@@ -104,7 +104,6 @@ export { tid };
 
 /** How long after its last update a presence record still counts as someone being there. */
 export const PRESENCE_WINDOW = 4 * 60_000;
-export { CHAT_LINES };
 
 type Checked = {
 	message: ReturnType<typeof lex.message.$parse>;
@@ -271,8 +270,9 @@ const oneLine = (text: string) => text.replace(/\s*\n\s*/g, ' ').trim();
 /**
  * The rooms' data from every record in the space. `nameOf` gives the name to
  * show for an account. Records the group has removed are left out, and so
- * are replies, comments and ballots whose thread or poll is gone, answers to a member's question that is gone, and replies to an
- * answer that is gone.
+ * are replies, comments and ballots whose thread or poll is gone, answers
+ * to a member's question that is gone, and replies to an answer that is
+ * gone.
  */
 export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now = Date.now()): Db {
 	const all = [...recs];
@@ -501,13 +501,15 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 			reply.parent = null;
 	}
 
-	// Comments on polls still here, answers to members' questions still here, and replies to
-	// answers still here.
+	// Replies in threads still here, comments on polls still here, answers to members' questions
+	// still here, and replies to answers still here.
+	const threadIds = new Set(threads.map((t) => t.id));
 	const pollIds = new Set(polls.map((p) => p.id));
 	const questionIds = new Set(questions.map((q) => q.id));
 	const keptAnswers = answers.filter((a) => !a.prompt.includes('/') || questionIds.has(a.prompt));
 	const answerIds = new Set(keptAnswers.map((a) => a.id));
 	const kept = {
+		replies: replies.filter((r) => threadIds.has(r.thread)),
 		comments: comments.filter((c) => pollIds.has(c.poll)),
 		answers: keptAnswers,
 		answerReplies: answerReplies.filter((r) => answerIds.has(r.answer))
@@ -517,7 +519,7 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 		a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 	messages.sort(order);
 	threads.sort(order);
-	replies.sort(order);
+	kept.replies.sort(order);
 	scores.sort(order);
 	kept.answers.sort(order);
 	questions.sort(order);
@@ -539,8 +541,8 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 	const chat = newestIn(messages, CHAT_LINES);
 	const present: Record<ReactionOn, Set<string>> = {
 		message: new Set(chat.map((m) => m.id)),
-		thread: new Set(threads.map((t) => t.id)),
-		reply: new Set([...replies, ...kept.comments, ...kept.answerReplies].map((r) => r.id)),
+		thread: threadIds,
+		reply: new Set([...kept.replies, ...kept.comments, ...kept.answerReplies].map((r) => r.id)),
 		answer: answerIds
 	};
 	const onOf = new Map<string, ReactionOn>([
@@ -567,7 +569,7 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 		v: 1,
 		messages: chat,
 		threads,
-		replies,
+		replies: kept.replies,
 		scores,
 		answers: kept.answers,
 		questions,

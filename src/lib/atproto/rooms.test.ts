@@ -3,6 +3,9 @@ import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { clock } from '#lib/data/clock.svelte.ts';
 import { COLLECTIONS } from './config.ts';
 import { make, type Write } from './records.ts';
+import { uriOf } from './addresses.ts';
+import { labelRecord } from './labels.ts';
+import type { Stroke } from '#lib/data/types.ts';
 
 /**
  * The shared rooms against a pretend space: the space library is swapped for
@@ -24,6 +27,8 @@ const fake = vi.hoisted(() => {
 		holdPull: new Map<string, Promise<void>>(),
 		holdGlance: new Map<string, Promise<void>>(),
 		down: new Set<string>(),
+		/** While this is a list, a write waits in it until a test lets it through or refuses it. */
+		held: null as { op: string; rkey: string; pass: () => void; refuse: () => void }[] | null,
 		missing: false,
 		/** The group's host turns the asking away, as it does past its limit. */
 		busy: false,
@@ -107,25 +112,32 @@ const fake = vi.hoisted(() => {
 		}
 	}
 
+	/** The member's server takes a write or refuses it, at once or when a test says. */
+	async function take(op: string, collection: string, rkey: string, carryOut: () => void) {
+		state.writes.push({ op, collection, rkey });
+		const { held } = state;
+		if (held) {
+			await new Promise<void>((pass, fail) => {
+				held.push({ op, rkey, pass, refuse: () => fail(refusal('InvalidRequest', 400)) });
+			});
+		}
+		if (state.refuseWrites) throw refusal('InvalidRequest', 400);
+		carryOut();
+		return {};
+	}
+
 	class SpaceClient extends SpaceReader {
 		did = 'did:plc:me';
-		async createRecord(record: { $type: string }, rkey: string) {
-			state.writes.push({ op: 'create', collection: record.$type, rkey });
-			if (state.refuseWrites) throw refusal('InvalidRequest', 400);
-			put('did:plc:me', record.$type, rkey, record);
-			return {};
+		createRecord(record: { $type: string }, rkey: string) {
+			return take('create', record.$type, rkey, () =>
+				put('did:plc:me', record.$type, rkey, record)
+			);
 		}
-		async putRecord(record: { $type: string }, rkey: string) {
-			state.writes.push({ op: 'put', collection: record.$type, rkey });
-			if (state.refuseWrites) throw refusal('InvalidRequest', 400);
-			put('did:plc:me', record.$type, rkey, record);
-			return {};
+		putRecord(record: { $type: string }, rkey: string) {
+			return take('put', record.$type, rkey, () => put('did:plc:me', record.$type, rkey, record));
 		}
-		async deleteRecord(collection: string, rkey: string) {
-			state.writes.push({ op: 'delete', collection, rkey });
-			if (state.refuseWrites) throw refusal('InvalidRequest', 400);
-			remove('did:plc:me', collection, rkey);
-			return {};
+		deleteRecord(collection: string, rkey: string) {
+			return take('delete', collection, rkey, () => remove('did:plc:me', collection, rkey));
 		}
 	}
 
@@ -211,6 +223,7 @@ beforeEach(() => {
 	s.holdPull.clear();
 	s.holdGlance.clear();
 	s.down.clear();
+	s.held = null;
 	s.missing = false;
 	s.busy = false;
 	s.refuseWrites = false;
@@ -641,6 +654,295 @@ describe('SharedRooms', () => {
 		fake.state.pulls = [];
 		await vi.advanceTimersByTimeAsync(60_000);
 		expect(fake.state.pulls).toEqual([]);
+	});
+});
+
+describe('writing in the rooms', () => {
+	/** From here on, the member's writes wait to be let through or refused. */
+	const hold = (): NonNullable<typeof fake.state.held> => (fake.state.held = []);
+	/** Let what has just happened work its way through. */
+	const settle = () => vi.advanceTimersByTimeAsync(0);
+	/** Long enough for the rooms to have read back what was written. */
+	const readBack = () => vi.advanceTimersByTimeAsync(1_000);
+
+	/** The rooms with a poll of Ada's in them, and the member's writes held. */
+	async function withPoll() {
+		const poll = make.poll('Drinks?', ['Tea', 'Coffee'], 'everyone', null, Date.now() - 1000);
+		seed(ADA, poll);
+		const rooms = await open();
+		const id = `${ADA}/${poll!.rkey}`;
+		const votes = () => rooms.db.polls[0].votes.map((vote) => vote.picks[0]);
+		return { rooms, id, votes, held: hold() };
+	}
+
+	/** The rooms with a drawing of three strokes on its way from the member. */
+	async function withDrawing() {
+		const rooms = await open();
+		const held = hold();
+		const stroke: Stroke = { tool: 'marker', color: 'ink', width: 4, points: [10, 10] };
+		rooms.draw([stroke, stroke, stroke]);
+		const strokes = () => rooms.db.drawings.map((drawing) => drawing.strokes.length);
+		return { rooms, strokes, held };
+	}
+
+	it('starts the first write to a record at once, and the next once that has settled', async () => {
+		const { rooms, id, votes, held } = await withPoll();
+		rooms.vote(id, [0]);
+		expect(held).toHaveLength(1);
+		rooms.vote(id, [1]);
+		await settle();
+		expect(held).toHaveLength(1);
+		expect(votes()).toEqual([1]);
+		held[0].pass();
+		await settle();
+		expect(held.map((write) => write.op)).toEqual(['put', 'put']);
+		expect(held[1].rkey).toBe(held[0].rkey);
+		held[1].pass();
+		await readBack();
+		expect(votes()).toEqual([1]);
+		rooms.close();
+	});
+
+	it('shows what was there before two writes to one record, when both are refused', async () => {
+		const { rooms, id, votes, held } = await withPoll();
+		const first = rooms.vote(id, [0]);
+		rooms.vote(id, [1]);
+		held[0].refuse();
+		await settle();
+		// The change of vote is still on its way, and nothing has been said of the first.
+		expect(votes()).toEqual([1]);
+		expect(rooms.sending(first!)).toBe(true);
+		expect(rooms.error).toBeNull();
+		held[1].refuse();
+		await settle();
+		expect(votes()).toEqual([]);
+		expect(rooms.sending(first!)).toBe(false);
+		expect(rooms.error).toMatch(/did not save/);
+		rooms.close();
+	});
+
+	it('goes back to the write that was kept, when the one after it is refused', async () => {
+		const { rooms, id, votes, held } = await withPoll();
+		rooms.vote(id, [0]);
+		rooms.vote(id, [1]);
+		held[0].pass();
+		await settle();
+		held[1].refuse();
+		await settle();
+		expect(votes()).toEqual([0]);
+		await readBack();
+		expect(votes()).toEqual([0]);
+		rooms.close();
+	});
+
+	it('goes back to what was read while a write was on its way, when it is refused', async () => {
+		const { rooms, id, votes, held } = await withPoll();
+		rooms.vote(id, [1]);
+		// The member votes on another device as well, and that vote is read here first.
+		seed(ME, make.ballot(id, 0, Date.now(), held[0].rkey));
+		await vi.advanceTimersByTimeAsync(20_000);
+		expect(votes()).toEqual([1]);
+		held[0].refuse();
+		await settle();
+		expect(votes()).toEqual([0]);
+		rooms.close();
+	});
+
+	it('sends only the last of the writes that wait for the same record', async () => {
+		const { rooms, strokes, held } = await withDrawing();
+		rooms.unstroke();
+		rooms.unstroke();
+		await settle();
+		expect(strokes()).toEqual([1]);
+		expect(held.map((write) => write.op)).toEqual(['create']);
+		held[0].pass();
+		await settle();
+		expect(held.map((write) => write.op)).toEqual(['create', 'put']);
+		held[1].pass();
+		await readBack();
+		expect(strokes()).toEqual([1]);
+		expect(writes()).toHaveLength(2);
+		rooms.close();
+	});
+
+	it('keeps a drawing with a stroke taken back while it was on its way, though that way was refused', async () => {
+		const { rooms, strokes, held } = await withDrawing();
+		rooms.unstroke();
+		held[0].refuse();
+		await settle();
+		expect(strokes()).toEqual([2]);
+		held[1].pass();
+		await readBack();
+		expect(strokes()).toEqual([2]);
+		expect(rooms.error).toBeNull();
+		rooms.close();
+	});
+
+	it('takes a reaction off after it has gone on, however quickly it was pressed', async () => {
+		const line = make.message('hello', Date.now() - 1000);
+		seed(ADA, line);
+		const rooms = await open();
+		const held = hold();
+		const on = () => rooms.db.reactions.map((reaction) => reaction.emoji);
+		rooms.react('message', `${ADA}/${line!.rkey}`, '🌱');
+		expect(on()).toEqual(['🌱']);
+		rooms.react('message', `${ADA}/${line!.rkey}`, '🌱');
+		await settle();
+		expect(on()).toEqual([]);
+		expect(held.map((write) => write.op)).toEqual(['create']);
+		held[0].pass();
+		await settle();
+		expect(held.map((write) => write.op)).toEqual(['create', 'delete']);
+		held[1].pass();
+		await readBack();
+		expect(on()).toEqual([]);
+		rooms.close();
+	});
+
+	it('brings back something whose delete was refused', async () => {
+		seed(ME, make.note('mine', 0, 0, 'data-1'));
+		const rooms = await open();
+		const notes = () => rooms.db.notes.map((note) => note.text);
+		fake.state.refuseWrites = true;
+		rooms.removeNote(rooms.db.notes[0].id.split('/')[1]);
+		expect(notes()).toEqual([]);
+		await settle();
+		expect(notes()).toEqual(['mine']);
+		expect(rooms.error).toMatch(/did not save/);
+		rooms.close();
+	});
+
+	it('waits only so long for a write that is never answered', async () => {
+		const { rooms, id, votes, held } = await withPoll();
+		const vote = rooms.vote(id, [0])!;
+		rooms.vote(id, [1]);
+		await vi.advanceTimersByTimeAsync(4_900);
+		expect(held).toHaveLength(1);
+		await vi.advanceTimersByTimeAsync(100);
+		expect(held).toHaveLength(2);
+		held[1].pass();
+		await readBack();
+		expect(votes()).toEqual([1]);
+		expect(rooms.sending(vote)).toBe(false);
+		// The first fails at last, and changes nothing.
+		held[0].refuse();
+		await settle();
+		expect(votes()).toEqual([1]);
+		expect(rooms.error).toBeNull();
+		rooms.close();
+	});
+
+	it('sends nothing more once closed, and hands nothing back', async () => {
+		const { rooms, id, held } = await withPoll();
+		const back = vi.fn();
+		rooms.vote(id, [0]);
+		rooms.ifRefused(rooms.vote(id, [1])!, back);
+		rooms.close();
+		held[0].refuse();
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(held).toHaveLength(1);
+		const reopened = await open();
+		reopened.ifRefused(reopened.vote(id, [1])!, back);
+		reopened.close();
+		held[1].refuse();
+		await settle();
+		expect(back).not.toHaveBeenCalled();
+	});
+
+	it('tells whoever wrote something that it was refused, once it has been taken back', async () => {
+		const { rooms, id, held } = await withPoll();
+		const back = vi.fn(() => rooms.db.comments.length);
+		rooms.ifRefused(rooms.comment(id, 'a long thought')!, back);
+		held[0].refuse();
+		await settle();
+		expect(back).toHaveBeenCalledOnce();
+		expect(back).toHaveReturnedWith(0);
+		rooms.ifRefused(rooms.comment(id, 'another')!, back);
+		held[1].pass();
+		await readBack();
+		expect(back).toHaveBeenCalledOnce();
+		rooms.close();
+	});
+
+	it('does not count a write as refused when a newer one has taken its place', async () => {
+		const rooms = await open();
+		const held = hold();
+		const first = vi.fn();
+		const second = vi.fn();
+		const id = rooms.answer('first-computer', 'A beige one')!;
+		rooms.ifRefused(id, first);
+		expect(rooms.answer('first-computer', 'A grey one')).toBe(id);
+		rooms.ifRefused(id, second);
+		held[0].refuse();
+		await settle();
+		held[1].refuse();
+		await settle();
+		expect(first).not.toHaveBeenCalled();
+		expect(second).toHaveBeenCalledOnce();
+		expect(rooms.db.answers).toEqual([]);
+		rooms.close();
+	});
+
+	it('says where the member went only once it has said where they were', async () => {
+		const rooms = await open();
+		const held = hold();
+		rooms.show(true);
+		await settle();
+		rooms.go('chat');
+		await vi.advanceTimersByTimeAsync(2_000);
+		rooms.go('polls');
+		await vi.advanceTimersByTimeAsync(2_000);
+		expect(rooms.here.map((h) => h.place)).toEqual(['polls']);
+		expect(presenceWrites()).toEqual(['put']);
+		held[0].pass();
+		await settle();
+		held[1].pass();
+		await settle();
+		expect(presenceWrites()).toEqual(['put', 'put']);
+		expect(
+			fake.state.repos.get(ME)?.records.get(`${COLLECTIONS.presence}/self`)?.record
+		).toMatchObject({ place: 'polls' });
+		rooms.close();
+	});
+
+	it('takes back where the member is even when saying so was never answered', async () => {
+		const rooms = await open();
+		const held = hold();
+		rooms.show(true);
+		await settle();
+		rooms.show(false);
+		await settle();
+		expect(rooms.here).toEqual([]);
+		expect(presenceWrites()).toEqual(['put']);
+		await vi.advanceTimersByTimeAsync(5_000);
+		expect(presenceWrites()).toEqual(['put', 'delete']);
+		held[1].pass();
+		rooms.close();
+	});
+
+	it('shows a label of the group’s at once, takes it back if it is refused, and passes that on', async () => {
+		const line = make.message('hello', Date.now() - 1000);
+		seed(ADA, line);
+		const rooms = await open();
+		const label = labelRecord(uriOf(ADA, COLLECTIONS.message, line!.rkey), '!hide', Date.now());
+		const hiding = Promise.withResolvers<void>();
+		const showing = Promise.withResolvers<void>();
+		const asked: string[] = [];
+		const hidden = rooms.asGroup('one', label, () => (asked.push('hide'), hiding.promise));
+		expect(texts(rooms)).toEqual([]);
+		const shown = rooms.asGroup('one', null, () => (asked.push('show'), showing.promise));
+		await settle();
+		expect(texts(rooms)).toEqual(['hello']);
+		expect(asked).toEqual(['hide']);
+		hiding.resolve();
+		await hidden;
+		await settle();
+		expect(asked).toEqual(['hide', 'show']);
+		showing.reject(new Error('refused'));
+		await expect(shown).rejects.toThrow('refused');
+		// It was hidden, and showing it again did not go through.
+		expect(texts(rooms)).toEqual([]);
+		rooms.close();
 	});
 });
 

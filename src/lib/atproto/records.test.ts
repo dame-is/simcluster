@@ -159,7 +159,7 @@ describe('toDb', () => {
 		const stray = rec(BO, make.reply(idOf(ADA, 'missing'), 'Hm', NOW - 8000));
 		const db = toDb([thread, reply, stray], names, NOW);
 		expect(db.threads).toHaveLength(1);
-		expect(db.replies.filter((r) => r.thread === threadId).map((r) => r.body)).toEqual(['Hi Ada']);
+		expect(db.replies.map((r) => [r.thread, r.body])).toEqual([[threadId, 'Hi Ada']]);
 	});
 
 	describe('replies to replies', () => {

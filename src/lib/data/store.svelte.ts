@@ -126,6 +126,15 @@ class Store {
 		return !!id && (this.shared?.sending(id) ?? false);
 	}
 
+	/**
+	 * What to do if something the member has just written (by the id it was
+	 * given) is refused by their server: a form puts back the words it let
+	 * go of. Not called for a write a newer one has taken the place of.
+	 */
+	ifRefused(id: string, back: () => void) {
+		this.shared?.ifRefused(id, back);
+	}
+
 	/** The rooms, when they can take writing. */
 	#live(): SharedRooms | null {
 		const status = this.shared?.status;

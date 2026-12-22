@@ -61,7 +61,8 @@
 		pins = new Map(),
 		pinnable = false,
 		closed = false,
-		compact = false
+		compact = false,
+		maxlength = 4000
 	}: {
 		nodes: readonly TreeNode[];
 		/** Send a reply to the reply with id `parent`: its new id, or null when it could not go. */
@@ -86,6 +87,8 @@
 		closed?: boolean;
 		/** Replies inside a card, without cards of their own. */
 		compact?: boolean;
+		/** How long a reply can be, in characters. */
+		maxlength?: number;
 	} = $props();
 
 	/** How many steps in replies are set before they stay in line. */
@@ -93,8 +96,10 @@
 
 	function send(event: SubmitEvent, parent: string) {
 		event.preventDefault();
-		const id = post(ui.drafts.get(parent) ?? '', parent);
+		const words = ui.drafts.get(parent) ?? '';
+		const id = post(words, parent);
 		if (!id) return;
+		store.ifRefused(id, () => ui.giveBack(parent, words));
 		ui.drafts.delete(parent);
 		ui.answering = null;
 		ui.collapsed.delete(parent);
@@ -230,6 +235,7 @@
 								<MentionField
 									id="{anchor}-field"
 									rows={compact ? 2 : 3}
+									{maxlength}
 									focus
 									required
 									{first}
@@ -292,6 +298,7 @@
 						{pinnable}
 						{closed}
 						{compact}
+						{maxlength}
 					/>
 				</div>
 			{/if}

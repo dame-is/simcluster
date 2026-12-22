@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { SvelteMap } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -135,6 +136,11 @@
 		if (closes !== null && !(closes > Date.now())) return;
 		const id = store.startPoll(question, options, results, closes, method);
 		if (!id) return;
+		const asked = { question, options, results, method, length, until };
+		store.ifRefused(id, () => {
+			if (question.trim() || filled) return;
+			({ question, options, results, method, length, until } = asked);
+		});
 		sent = id;
 		question = '';
 		options = ['', ''];
@@ -162,16 +168,23 @@
 
 	/* ── Commenting ── */
 
-	let body = $state('');
+	/** Comments written and not sent yet, by the poll's id. */
+	const drafts = new SvelteMap<string, string>();
+	const body = $derived(open ? (drafts.get(open.id) ?? '') : '');
 	let said = $state<string | null>(null);
 
 	function comment(event: SubmitEvent) {
 		event.preventDefault();
 		if (!open) return;
-		const id = store.comment(open.id, body);
+		const poll = open.id;
+		const words = body;
+		const id = store.comment(poll, words);
 		if (!id) return;
+		store.ifRefused(id, () => {
+			if (!drafts.get(poll)?.trim()) drafts.set(poll, words);
+		});
 		said = id;
-		body = '';
+		drafts.delete(poll);
 	}
 </script>
 
@@ -209,7 +222,10 @@
 		<div class="polls" data-view="poll">
 			<div class="column">
 				{#if open}
-					<PollCard poll={open} big pin={openPin} />
+					<!-- Another poll starts it again: what is marked in one is not marked in the next. -->
+					{#key open.id}
+						<PollCard poll={open} big pin={openPin} />
+					{/key}
 					{#if ownPoll}
 						<div class="small yours">
 							{#if confirming === open.id}
@@ -291,7 +307,7 @@
 									class="field"
 									rows="3"
 									maxlength="4000"
-									bind:value={body}
+									bind:value={() => body, (v) => open && drafts.set(open.id, v)}
 									required></textarea>
 								<BusyButton
 									label="Post comment"

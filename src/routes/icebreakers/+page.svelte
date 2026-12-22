@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
+	import { SvelteMap } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { COLLECTIONS } from '#lib/atproto/config.ts';
@@ -103,19 +104,36 @@
 
 	/* ── Answering ── */
 
-	let draft = $state('');
-	let editing = $state(false);
+	/** Answers written and not sent yet, by the question's id: the question open can change under the form. */
+	const answerDrafts = new SvelteMap<string, string>();
+	const answerDraft = $derived(answerDrafts.get(prompt.id) ?? '');
+	/** The question whose answer is being changed. */
+	let editing = $state<string | null>(null);
 
 	function submit(event: SubmitEvent) {
 		event.preventDefault();
-		if (!store.answer(prompt.id, draft)) return;
-		draft = '';
-		editing = false;
+		const question = prompt.id;
+		const words = answerDraft;
+		const was = editing;
+		const id = store.answer(question, words);
+		if (!id) return;
+		store.ifRefused(id, () => {
+			if (answerDrafts.get(question)?.trim()) return;
+			answerDrafts.set(question, words);
+			editing ??= was;
+		});
+		answerDrafts.delete(question);
+		editing = null;
 	}
 
 	function edit() {
-		draft = mine?.text ?? '';
-		editing = true;
+		if (!answerDraft && mine) answerDrafts.set(prompt.id, mine.text);
+		editing = prompt.id;
+	}
+
+	function cancel() {
+		answerDrafts.delete(prompt.id);
+		editing = null;
 	}
 
 	/* ── Replying ── */
@@ -130,8 +148,10 @@
 
 	function sendReply(event: SubmitEvent, answer: string) {
 		event.preventDefault();
-		const id = store.replyToAnswer(answer, ui.drafts.get(answer) ?? '');
+		const words = ui.drafts.get(answer) ?? '';
+		const id = store.replyToAnswer(answer, words);
 		if (!id) return;
+		store.ifRefused(id, () => ui.giveBack(answer, words));
 		ui.drafts.delete(answer);
 		ui.answering = null;
 	}
@@ -204,8 +224,12 @@
 
 	function add(event: SubmitEvent) {
 		event.preventDefault();
-		const id = store.addQuestion(question);
+		const words = question;
+		const id = store.addQuestion(words);
 		if (!id) return;
+		store.ifRefused(id, () => {
+			if (!question.trim()) question = words;
+		});
 		sent = id;
 		question = '';
 	}
@@ -289,7 +313,7 @@
 
 				{#if comes !== null}
 					<p class="small muted">It can be answered once it comes up.</p>
-				{:else if mine && !editing}
+				{:else if mine && editing !== prompt.id}
 					<p class="small muted">
 						You answered this.
 						<button class="link" type="button" onclick={edit}>Change your answer</button>
@@ -302,19 +326,14 @@
 							class="field"
 							rows="3"
 							maxlength="600"
-							bind:value={draft}
+							bind:value={() => answerDraft, (v) => answerDrafts.set(prompt.id, v)}
 							required></textarea>
 						<div class="actions">
-							<button class="btn" data-kind="primary" type="submit" disabled={!draft.trim()}>
+							<button class="btn" data-kind="primary" type="submit" disabled={!answerDraft.trim()}>
 								{mine ? 'Save answer' : 'Answer'}
 							</button>
-							{#if editing}
-								<button
-									class="btn"
-									data-kind="quiet"
-									type="button"
-									onclick={() => (editing = false)}
-								>
+							{#if editing === prompt.id}
+								<button class="btn" data-kind="quiet" type="button" onclick={cancel}>
 									Cancel
 								</button>
 							{/if}
@@ -397,6 +416,7 @@
 									first={firstFor(answer)}
 									target={replyTarget?.id ?? null}
 									compact
+									maxlength={ANSWER_REPLY}
 								/>
 							</div>
 

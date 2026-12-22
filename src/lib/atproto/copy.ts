@@ -430,13 +430,14 @@ export class SpaceCopy {
 	 */
 	#show(repo: string, list: Copied[]) {
 		const prefix = `${repo} `;
-		const before = [...this.recs].filter(([key]) => key.startsWith(prefix));
+		const before: string[] = [];
+		for (const key of this.recs.keys()) if (key.startsWith(prefix)) before.push(key);
 		const after = list.map((rec) => [keyOf(repo, rec.collection, rec.rkey), rec] as const);
 		const same =
 			this.#laid.delete(repo) &&
 			before.length === after.length &&
 			after.every(([key, { cid }]) => this.recs.get(key)?.cid === cid);
-		for (const [key] of before) this.recs.delete(key);
+		for (const key of before) this.recs.delete(key);
 		for (const [key, rec] of after) this.recs.set(key, rec);
 		if (same) this.#quiet = repo;
 		else this.#options.changed(repo);
