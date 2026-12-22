@@ -2,16 +2,16 @@
 	import { navigating } from '$app/state';
 	import { keys } from '#lib/keys/keys.svelte.ts';
 	import { CELL, type Cells } from '#lib/rooms.ts';
-	import { SITE_KIND, SITE_TITLE } from '#lib/site.ts';
+	import { SITE_KIND, SITE_NAME } from '#lib/site.ts';
 	import { busy } from '#lib/ui/busy.svelte.ts';
 	import Logo from '#lib/ui/Logo.svelte';
 	import { overview } from '#lib/ui/overview.svelte.ts';
 
 	/**
 	 * The square in the middle of the rooms: the site's mark, drawn large,
-	 * with the site's name under it, written as its address (SITE_TITLE in
-	 * src/lib/site.ts). It is a tile on the same grid as the
-	 * rooms and moves with them. Pressing it opens the overview
+	 * with the site's name under it, which is its address (SITE_NAME in
+	 * src/lib/site.ts). It is a tile on the same grid as the rooms and moves
+	 * with them. Pressing it opens the overview
 	 * (src/lib/ui/Overview.svelte), as the small mark beside the way-finding
 	 * does on every other page.
 	 *
@@ -46,7 +46,7 @@
 >
 	<!-- Its name is under it, so its accounts arrive from every side but that one. -->
 	<Logo detail={1.2} away={Math.PI / 2} waiting={busy.any || navigating.to !== null} />
-	<span class="name display">{SITE_TITLE}</span>
+	<span class="name display">{SITE_NAME}</span>
 	<!-- Said in the button's name below, so it is not read twice. -->
 	<span class="status mono" aria-hidden="true">{SITE_KIND}</span>
 	<span class="sr-only">, {SITE_KIND.toLowerCase()}: search and overview</span>

@@ -13,6 +13,7 @@
 	import type { Member } from '#lib/directory/members.ts';
 	import { ROOMS } from '#lib/rooms.ts';
 	import {
+		GROUP_NAME,
 		GROUP_STANDING,
 		GROUP_URL,
 		INVITED_TIERS,
@@ -116,7 +117,7 @@
 <div class="page">
 	<section class="intro">
 		<p class="kicker mono">An Atmosphere Group</p>
-		<h1 class="display">{face?.displayName ?? SITE_NAME}</h1>
+		<h1 class="display">{face?.displayName ?? GROUP_NAME}</h1>
 		<p class="mono muted handle">@{face?.handle ?? GROUP.handle}</p>
 		<p class="lede">{face?.description ?? SITE_LINE}</p>
 		<p class="small">{GROUP_STANDING}</p>

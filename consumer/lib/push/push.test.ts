@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ANNOUNCERS } from '#lib/atproto/config.ts';
 import * as site from '#lib/push/config.ts';
+import { SITE_NAME } from '#lib/site.ts';
 import { DEFAULT_ANNOUNCERS, readConfig } from '../config.ts';
 import type { Log } from '../log.ts';
 import { StoreError } from '../store.ts';
@@ -447,8 +448,9 @@ describe('what a push says', () => {
 			['a', '/arcade', now - 60_000],
 			['e', null, now]
 		]);
+		// The consumer writes the site's name out, so this holds it to the site's own.
 		expect(announcementMessage(fresh[0])).toEqual({
-			title: 'simcluster',
+			title: SITE_NAME,
 			body: 'Game night at 8',
 			url: '/arcade',
 			tag: 'announcement:a',

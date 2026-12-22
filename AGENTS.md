@@ -1,4 +1,4 @@
-# Working on the simcluster site
+# Working on simcluster.net
 
 Notes for anyone changing this repository, and for the coding agents they bring with them, including an agent sent here from an ask on the Rainshare board. The [README](README.md) says what the site is and how to run it, `CONTRIBUTING.md` has the map of the code under "How the code is laid out", and `docs/` goes deeper on each part. This file covers the rest: the commands, the rules the code keeps, and the mistakes that cost the most to undo.
 
@@ -74,6 +74,7 @@ Some things have one name on the site and another in the code.
 | Word              | What it is                                                                                                                                                |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | a hangout         | What the site calls itself, and "a third space" in its one line and under the mark on Home. Always with "a": it is not the simcluster's official site.    |
+| simcluster.net    | The site's name (`SITE_NAME`) and the group's handle. The group's own name is simcluster (`GROUP_NAME`), and the simcluster is the scene.                 |
 | Home, the floor   | The canvas of rooms. The page is Home; the code says floor (`src/lib/floor/`, `FLOOR`).                                                                   |
 | room              | One of the fourteen on Home, listed in `ROOMS` in `src/lib/rooms.ts`. `OPEN_ROOMS` are for anyone, and `CLOSED_ROOMS` keep a page but are listed nowhere. |
 | subroom           | A room inside Landmarks (`Subroom` in `rooms.ts`).                                                                                                        |
@@ -128,7 +129,7 @@ When what the site does changes, update its entry in `docs/status.md` (most part
 
 The README, the docs, the comments and the commit messages share one way of writing. `src/lib/writing.test.ts` holds the files to the em dash and the spelling rules (it leaves out tests, whose inputs are real titles and posts, and the consumer's SQL migrations); the rest is for you to keep:
 
-- The site is a hangout for the simcluster, and in its one line a third space, always with "a". Nobody runs the simcluster, so the site is not its official site and is never "the website of the simcluster". Being in the group is not being in the simcluster either: write "members of the group". "Space" by itself still means an atproto space.
+- The site is a hangout for the simcluster, and in its one line a third space, always with "a". Its name is its address, simcluster.net: "simcluster" by itself is the group's name or one of the two labels, and "the simcluster" is the scene. Nobody runs the simcluster, so the site is not its official site and is never "the website of the simcluster". Being in the group is not being in the simcluster either: write "members of the group". "Space" by itself still means an atproto space.
 - Plain words for what a person sees and does: "the page shows bones while the rooms open", not "renders skeleton loaders while data is fetched".
 - People, members and visitors, not users.
 - British spelling: colour, licence.

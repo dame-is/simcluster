@@ -39,7 +39,7 @@
 	import AskForm from '#lib/rainshare/AskForm.svelte';
 	import { isForSite } from '#lib/rainshare/draft.ts';
 	import { rainshare } from '#lib/rainshare/rainshare.svelte.ts';
-	import { REPO_URL } from '#lib/site.ts';
+	import { GROUP_NAME, REPO_URL } from '#lib/site.ts';
 	import { roomById } from '#lib/rooms.ts';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Compose, { bones as composeBones } from '#lib/ui/Compose.svelte';
@@ -86,7 +86,7 @@
 	const sections = $derived(sectionsOf(asks));
 	const finished = $derived(asks.filter((ask) => !isOpen(ask)));
 	const isAdmin = $derived(!!group.standing?.roles.includes('admin'));
-	const groupName = $derived(group.face?.displayName ?? 'simcluster');
+	const groupName = $derived(group.face?.displayName ?? GROUP_NAME);
 
 	// The ask that is open is in the address, so it can be linked to.
 	const openId = $derived(page.url.searchParams.get('ask'));

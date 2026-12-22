@@ -2,15 +2,27 @@
 
 import type { Tier } from '#lib/directory/members.ts';
 
-export const SITE_NAME = 'simcluster';
+/**
+ * The site's name: its address, so that it reads as a place and not as the
+ * simcluster itself. Under the mark on Home, the end of each tab's title,
+ * the share cards, the install manifest, the sign-in words and the band of a
+ * card in the Directory all say it. Until 22 December 2026 it was
+ * "simcluster".
+ *
+ * Three other things keep the bare word, and none of them is this: the
+ * simcluster is the scene, GROUP_NAME below is the group, and "simcluster"
+ * is one of the two labels.
+ */
+export const SITE_NAME = 'simcluster.net';
 
 /**
- * The site's name as it is written under the mark on Home: its address, so
- * that it reads as a place and not as the simcluster itself. Tab titles,
- * share cards, the install manifest and the sign-in words still say
- * SITE_NAME.
+ * What the group calls itself on its own profile, for where that profile
+ * hasn't been read yet or can't be: a share card, the Rainshare board, and a
+ * sentence waiting for the group's name. The group's handle is simcluster.net
+ * (GROUP in src/lib/atproto/config.ts), which is why the two are easy to mix
+ * up.
  */
-export const SITE_TITLE = 'simcluster.net';
+export const GROUP_NAME = 'simcluster';
 
 /**
  * What the site says it is, in one line. Home's description and share card,

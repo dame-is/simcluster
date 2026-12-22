@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { Resvg } from '@resvg/resvg-js';
 import { describe, expect, it } from 'vitest';
+import { SITE_NAME } from '#lib/site.ts';
 import { drawIcon, ICONS, iconNamed, PAPER, type Icon } from './icons.ts';
 import { manifest } from './manifest.ts';
 
@@ -131,5 +132,14 @@ describe('the manifest', () => {
 		expect(html).toContain('<link rel="manifest" href="/manifest.webmanifest" />');
 		const apple = /<link rel="apple-touch-icon" href="\/icons\/([^"]+)"/.exec(html)?.[1];
 		expect(iconNamed(apple ?? '')?.kind).toBe('apple');
+	});
+
+	it('is named as the site is, where the name is written out', () => {
+		expect(m.name).toBe(SITE_NAME);
+		expect(m.short_name).toBe(SITE_NAME);
+		// src/app.html can't read src/lib/site.ts, so it says the name itself, twice.
+		const html = readFileSync('src/app.html', 'utf8');
+		expect(html).toContain(`<meta name="apple-mobile-web-app-title" content="${SITE_NAME}" />`);
+		expect(html).toContain(`<span>${SITE_NAME} is loading</span>`);
 	});
 });

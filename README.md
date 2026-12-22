@@ -1,4 +1,4 @@
-# simcluster
+# simcluster.net
 
 A hangout for the simcluster, a social scene on Bluesky. It is a set of fourteen rooms laid out on one canvas that you can drag and zoom: some are open to anyone, and the rest are for members of the group `simcluster.net`.
 

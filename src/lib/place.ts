@@ -21,6 +21,7 @@
 import { promptOfDay } from '#lib/data/prompts.ts';
 import { roomForPath, subroomForPath, type Room, type Subroom } from '#lib/rooms.ts';
 import { AREAS, SETTINGS_PATH } from '#lib/settings/areas.ts';
+import { SITE_NAME } from '#lib/site.ts';
 
 export type Up = {
 	href: '/' | Room['path'] | Subroom['path'] | typeof SETTINGS.path;
@@ -130,7 +131,7 @@ export function placeFor(
 	if (inner) {
 		return { room: null, name: inner.name, up: { href: inner.in.path, label: inner.in.name } };
 	}
-	if (!room) return { room: null, name: pageFor(pathname)?.name ?? 'simcluster', up: HOME };
+	if (!room) return { room: null, name: pageFor(pathname)?.name ?? SITE_NAME, up: HOME };
 
 	const query = new URLSearchParams(search);
 	const sub = subroomForPath(pathname);

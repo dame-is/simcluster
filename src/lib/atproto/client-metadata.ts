@@ -4,6 +4,7 @@
  * the site is asking for (https://atproto.com/specs/oauth).
  */
 
+import { SITE_NAME } from '#lib/site.ts';
 import { ALL_SCOPE } from './config.ts';
 
 /** Where a sign-in comes back to. */
@@ -16,7 +17,7 @@ export const METADATA_PATH = '/oauth-client-metadata.json';
 export function webClientMetadata(origin: string) {
 	return {
 		client_id: `${origin}${METADATA_PATH}`,
-		client_name: 'simcluster',
+		client_name: SITE_NAME,
 		client_uri: origin,
 		redirect_uris: [`${origin}${CALLBACK_PATH}`] as [string],
 		// Everything the site may ask for. Signing in asks for less (config.ts).

@@ -80,9 +80,15 @@ export function freshAnnouncements(did: string, answer: unknown, now: number): A
 	return out;
 }
 
+/**
+ * An announcement is from the site, so its title is the site's name, as
+ * SITE_NAME in src/lib/site.ts has it. The consumer is a program of its own
+ * and writes the name out; the site's service worker gives a push it can't
+ * read the same title (src/service-worker/index.ts).
+ */
 export function announcementMessage(a: Announcement): PushMessage {
 	return {
-		title: 'simcluster',
+		title: 'simcluster.net',
 		body: a.text,
 		// A link elsewhere is on the Notifications page, beside the announcement.
 		url: a.link ?? '/notifications',

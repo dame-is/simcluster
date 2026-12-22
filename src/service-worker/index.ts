@@ -22,6 +22,7 @@ import { version } from '$app/env';
 import { self as sw } from '$app/service-worker';
 import { moveSubscription } from '#lib/push/registry.ts';
 import type { PushMessage } from '#lib/push/config.ts';
+import { SITE_NAME } from '#lib/site.ts';
 
 const CACHE = `simcluster-${version}`;
 const SHELL = '/';
@@ -109,7 +110,7 @@ function read(event: PushEvent): PushMessage {
 	} catch {
 		// Not JSON: shown as the plain note.
 	}
-	return { title: 'simcluster', body: 'Something new on the site.', url: '/notifications' };
+	return { title: SITE_NAME, body: 'Something new on the site.', url: '/notifications' };
 }
 
 /** A path on this site, or Notifications: a push can only open the site. */

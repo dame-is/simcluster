@@ -125,7 +125,7 @@ The other way to do this would be an account of the group's own, a member, that 
 
 **Bluesky**: every 15 seconds, `push_events` finds replies, quotes, mentions and follows by tracked accounts in the last 15 minutes, of anyone whose device wants them, from the `events` table the consumer already fills from Jetstream. Only what came in live counts: a backfill, the daily read, or anything Jetstream replayed from longer ago is history. Each is claimed as it is returned, so nobody is told twice. The words of a post come from Bluesky's AppView, since posts are public. Likes and reposts are not sent.
 
-**Announcements**: every minute the consumer reads each announcer's latest 20 from their own server, as the site does, and sends any posted in the last six hours and not sent before to every device that wants them, with the words.
+**Announcements**: every minute the consumer reads each announcer's latest 20 from their own server, as the site does, and sends any posted in the last six hours and not sent before to every device that wants them, with the words. Its title is the site's name, simcluster.net.
 
 ## Sending
 

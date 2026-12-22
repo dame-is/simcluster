@@ -19,7 +19,7 @@
 	import type { Member } from '#lib/directory/members.ts';
 	import { profiles } from '#lib/directory/profiles.svelte.ts';
 	import { ROOMS } from '#lib/rooms.ts';
-	import { GROUP_STANDING, INVITED_TIERS, SITE_NAME } from '#lib/site.ts';
+	import { GROUP_NAME, GROUP_STANDING, INVITED_TIERS } from '#lib/site.ts';
 	import { tour } from '#lib/tour/tour.svelte.ts';
 	import BusyButton from './BusyButton.svelte';
 	import { kept } from './kept.svelte.ts';
@@ -111,7 +111,7 @@
 	 */
 	const dressed = kept(() => welcoming || null);
 
-	const groupName = $derived(group.face?.displayName ?? SITE_NAME);
+	const groupName = $derived(group.face?.displayName ?? GROUP_NAME);
 	// Your own picture, whatever your profile asks of signed-out apps: this is you, signed in.
 	const me = $derived(account.did ? profiles.get(account.did) : undefined);
 	const tiers = INVITED_TIERS.join(' or ');

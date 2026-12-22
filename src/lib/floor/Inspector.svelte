@@ -14,8 +14,8 @@
 	import {
 		BLUESKY_HANDLE,
 		BLUESKY_URL,
+		GROUP_NAME,
 		SITE_LINE,
-		SITE_NAME,
 		SITE_STANDING,
 		SITE_STATE
 	} from '#lib/site.ts';
@@ -68,7 +68,7 @@
 	} = $props();
 
 	const now = $derived(access());
-	const groupName = $derived(group.face?.displayName ?? SITE_NAME);
+	const groupName = $derived(group.face?.displayName ?? GROUP_NAME);
 	const people = $derived(presence.people);
 	const inside = $derived(room ? people.filter((p) => p.place === room.id) : []);
 	const shut = $derived(room ? locked(room) : false);

@@ -58,6 +58,8 @@ The site is a public OAuth client. Its client id is the address of its metadata 
 - `PUBLIC_SITE_ORIGIN`, if it is set when building (for example `https://simcluster.example`).
 - On Vercel otherwise: the production address for a production build, and the deployment's own address for a preview.
 
+The document gives the site's name as simcluster.net (`client_name`, which is `SITE_NAME`). Whether a person sees it is up to their server: the atproto OAuth specification says a server should not show a client's own name on its sign-in page unless it has reason to trust that client, so many will show the address the document was read from, which says the same.
+
 Sign-in only works on that address. A Vercel branch alias such as `simcluster-git-branch-….vercel.app` is a different address, so it shows a link to the right one instead. Two more things about previews:
 
 - If Vercel's Deployment Protection is on for previews, people's servers cannot read the metadata document, and signing in fails there. Production is not affected.

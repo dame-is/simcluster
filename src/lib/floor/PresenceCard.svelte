@@ -12,6 +12,7 @@
 	import { profiles } from '#lib/directory/profiles.svelte.ts';
 	import { roomById, type Room } from '#lib/rooms.ts';
 	import PresenceChoice from '#lib/settings/PresenceChoice.svelte';
+	import { SITE_NAME } from '#lib/site.ts';
 
 	/**
 	 * Someone on the floor as an ID card, the way they come up when their disc
@@ -52,7 +53,7 @@
 <article class="id" style:--c={where?.color ?? 'var(--border-strong)'} aria-labelledby={titleId}>
 	<header class="band">
 		<p class="issuer mono">
-			<span>simcluster</span>
+			<span>{SITE_NAME}</span>
 			<span class="kind">{person.you ? 'You' : 'Member'}</span>
 		</p>
 		{@render close()}
