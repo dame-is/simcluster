@@ -110,6 +110,24 @@ export function hrefOf(where: Where): string {
 	}
 }
 
+/**
+ * Which of a phone's two tabs a place is under (./Tabs.svelte): the code,
+ * which is the front, a folder or a file, or the changes to it. Null for the
+ * issues and the form for a new one, which are under neither.
+ */
+export function tabOf(where: Where): 'code' | 'changes' | null {
+	switch (where.view) {
+		case 'front':
+		case 'tree':
+		case 'blob':
+			return 'code';
+		case 'commits':
+			return 'changes';
+		default:
+			return null;
+	}
+}
+
 /** What the page is called at the head of the room, for each place. */
 export function titleOf(where: Where): string {
 	switch (where.view) {

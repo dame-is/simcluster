@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanPath, hrefOf, lineOf, titleOf, whereOf, type Where } from './where.ts';
+import { cleanPath, hrefOf, lineOf, tabOf, titleOf, whereOf, type Where } from './where.ts';
 
 const at = (search: string) => whereOf(new URLSearchParams(search));
 
@@ -82,6 +82,21 @@ describe('hrefOf', () => {
 	it('reads as the path does', () => {
 		expect(hrefOf({ view: 'tree', path: 'src/lib' })).toBe('/tangled?tree=src/lib');
 		expect(hrefOf({ view: 'blob', path: 'a b/c.ts' })).toBe('/tangled?blob=a%20b/c.ts');
+	});
+});
+
+describe('tabOf', () => {
+	it('puts the front, a folder and a file under the code, and every change under the changes', () => {
+		expect(tabOf(at(''))).toBe('code');
+		expect(tabOf(at('?tree=src/lib'))).toBe('code');
+		expect(tabOf(at('?blob=README.md'))).toBe('code');
+		expect(tabOf(at('?commits'))).toBe('changes');
+	});
+
+	it('puts the issues and the form under neither', () => {
+		for (const search of ['?issues', '?issues&state=closed', '?issue=3mabc2xyz', '?new=idea']) {
+			expect(tabOf(at(search)), search).toBeNull();
+		}
 	});
 });
 
