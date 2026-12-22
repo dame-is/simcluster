@@ -1150,9 +1150,11 @@
 		color: var(--text-tertiary);
 	}
 
+	/* One column no wider than the chat, or a long link in the box makes the box as long, and the page with it. */
 	.compose {
 		display: grid;
 		flex: none;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 6px;
 		padding: 14px 20px 16px;
 		background: var(--surface-subtle);

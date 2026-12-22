@@ -1,13 +1,15 @@
 /**
  * Where an emoji picker hangs (./EmojiPicker.svelte): under its button, its
  * right edge with the button's, or over it where there is no room under it.
- * One for emoji that go into a box hangs clear of the box as well.
+ * One for emoji that go into a box, over its button, hangs clear of the box
+ * as well.
  *
  * A phone's keyboard comes up over the foot of the window, and an iPhone also
  * slides the part in sight down it, so the room there is is what can be seen
  * and not the whole window (src/lib/ui/keyboard.ts has more on that). What is
  * fixed to the foot of the window stays under the keys, so `bottom` is still
- * measured from there.
+ * measured from there. Where there is less room than the shortest a picker is
+ * made, it reaches out of sight.
  *
  * Pure, so it can be tested.
  */
@@ -48,12 +50,13 @@ export function hang({
 }): Hung {
 	const end = seen.top + seen.height - EDGE;
 	const foot = Math.min(Math.min(button.top, clearOf.top) - GAP, end);
-	const under = end - (button.bottom + GAP);
+	const head = Math.max(button.bottom + GAP, seen.top + EDGE);
+	const under = end - head;
 	const over = foot - (seen.top + EDGE);
 	const down = size.height <= under || under >= over;
 	return {
 		x: Math.round(Math.max(EDGE, Math.min(button.right, seen.width - EDGE) - size.width)),
-		top: down ? Math.round(button.bottom + GAP) : null,
+		top: down ? Math.round(head) : null,
 		bottom: down ? null : Math.round(windowHeight - foot),
 		fits: Math.round(Math.max(down ? under : over, least))
 	};

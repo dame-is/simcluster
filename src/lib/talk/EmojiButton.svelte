@@ -16,8 +16,8 @@
 	 * The picker shuts itself on any press outside it, this button included,
 	 * before the press arrives here; so whether it was open is noted as the
 	 * press starts, as ./ReactButton.svelte does. A press by keys (`detail` is
-	 * 0) has no such start, and what was noted for one let go of elsewhere is
-	 * not for it.
+	 * 0) has no such start, so for one of those the note is not looked at: it
+	 * can be left over from a press that was dragged off the button.
 	 */
 	let {
 		field,

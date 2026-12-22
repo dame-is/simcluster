@@ -171,13 +171,13 @@
 	export function insert(words: string) {
 		if (!field) return;
 		const at = document.activeElement;
-		let put = false;
+		let undoable = false;
 		if (matchMedia('(hover: hover)').matches) {
 			field.focus({ preventScroll: true });
-			put = document.execCommand('insertText', false, words);
+			undoable = document.execCommand('insertText', false, words);
 			if (at instanceof HTMLElement && at !== document.body) at.focus({ preventScroll: true });
 		}
-		if (!put) field.setRangeText(words, field.selectionStart, field.selectionEnd, 'end');
+		if (!undoable) field.setRangeText(words, field.selectionStart, field.selectionEnd, 'end');
 		value = field.value;
 		where();
 		// A box that has grown as tall as it goes is not scrolled to its caret without the focus.
@@ -226,7 +226,8 @@
 			field?.form?.requestSubmit();
 			return;
 		}
-		if (event.key === 'Escape' && oncancel) {
+		// Not one meant for a picker that is open beside the box (./EmojiButton.svelte).
+		if (event.key === 'Escape' && oncancel && !field?.form?.querySelector(':popover-open')) {
 			event.preventDefault();
 			event.stopPropagation();
 			oncancel();

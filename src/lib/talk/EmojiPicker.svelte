@@ -188,7 +188,8 @@
 
 	function giveBack(t: EmojiTarget) {
 		// Put away by dragging over some words on the page: the focus in a box would lose what was selected.
-		if (t.back && getSelection()?.isCollapsed === false) return;
+		if (t.back && document.activeElement === document.body && getSelection()?.isCollapsed === false)
+			return;
 		(t.back ?? t.anchor).focus({ preventScroll: true });
 	}
 
@@ -201,7 +202,35 @@
 		giveBack(t);
 	}
 
+	/**
+	 * Pressing an emoji in one that stays, or a gap between them, puts the
+	 * focus in the search box, over what was looked for: letters typed next
+	 * look for another, where out of a box they are the site's shortcuts. A tap leaves it where it was,
+	 * since the box would bring a phone's keyboard up. A press on the grid
+	 * itself is on its scrollbar.
+	 */
+	function onmousedown(event: MouseEvent) {
+		if (!stay || event.target === event.currentTarget) return;
+		event.preventDefault();
+		if (matchMedia('(hover: hover)').matches) toSearch();
+	}
+
+	/** To the search box, over what was looked for, so that what is typed next takes its place. */
+	function toSearch() {
+		const search = sheet?.querySelector<HTMLInputElement>('input');
+		search?.focus({ preventScroll: true });
+		search?.select();
+	}
+
 	function ongridkey(event: KeyboardEvent) {
+		// A letter typed on an emoji in one that stays looks for another as well: the focus moves as
+		// the key goes down, so the letter lands in the box, and goes no further as a shortcut.
+		const held = event.ctrlKey || event.metaKey || event.altKey;
+		if (stay && !held && event.key.length === 1 && event.key !== ' ') {
+			event.stopPropagation();
+			toSearch();
+			return;
+		}
 		const { s, k } = locate(active);
 		const list = sections[s]?.list ?? [];
 		let next: number | null = null;
@@ -284,7 +313,14 @@
 		oninput={() => (active = 0)}
 		onkeydown={onsearchkey}
 	/>
-	<div class="grid" bind:this={grid} onkeydown={ongridkey} role="presentation" {@attach fades}>
+	<div
+		class="grid"
+		bind:this={grid}
+		onkeydown={ongridkey}
+		{onmousedown}
+		role="presentation"
+		{@attach fades}
+	>
 		{#if target}
 			{#each sections as section, s (section.name)}
 				{#if section.list.length}
@@ -300,11 +336,6 @@
 									tabindex={i === active ? 0 : -1}
 									aria-pressed={pressed?.(emoji)}
 									onfocus={() => (active = i)}
-									onmousedown={(event) => {
-										// Pressed with a mouse, it leaves the focus in the search box: letters
-										// typed next look for another, where on an emoji they are shortcuts.
-										if (stay) event.preventDefault();
-									}}
 									onclick={() => pick(emoji)}
 								>
 									{emoji}

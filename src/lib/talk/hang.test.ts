@@ -59,6 +59,14 @@ describe('hanging an emoji picker', () => {
 		expect(foot - at.fits).toBe(308);
 	});
 
+	it('starts in sight where its button has gone off the top', () => {
+		const button = { top: 210, bottom: 250, right: 300 };
+		const seen = { top: 300, width: 390, height: 364 };
+		const at = hang({ button, size, seen, windowHeight: 664, least: 120 });
+		expect(at.top).toBe(308);
+		expect(at.fits).toBe(348);
+	});
+
 	it('is made no shorter than the least', () => {
 		const button = { top: 80, bottom: 120, right: 300 };
 		const seen = { top: 0, width: 390, height: 200 };
