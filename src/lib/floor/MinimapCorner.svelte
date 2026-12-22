@@ -8,6 +8,7 @@
 	import { pop, rise } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
+	import ActiveLine from './ActiveLine.svelte';
 	import ActiveNow from './ActiveNow.svelte';
 	import { corner } from './corner.svelte.ts';
 	import Faces from './Faces.svelte';
@@ -19,12 +20,14 @@
 	 * the same corner (Around.svelte); the About page has the whole window,
 	 * and its timeline's tools are in that corner.
 	 *
-	 * Folded, it is a button like Home's who-is-around: how many are around.
+	 * Folded, it is a button like Home's who-is-around: how many are around,
+	 * and under that how many in the cluster are active on Bluesky now, with
+	 * that count over the past day as a small line (ActiveLine.svelte).
 	 * Open, it is the map, and under it everyone else who is around as a
 	 * disc: pressing one goes to where they are, and pointing at one points
-	 * them out on the map. At its foot, how many in the cluster are active on
-	 * Bluesky now, and the way to the Map (ActiveNow.svelte), read only while
-	 * it is open. Whether it is open, folded or off is kept in this
+	 * them out on the map. At its foot, the same count as a tile, and the way
+	 * to the Map (ActiveNow.svelte). Either way the count is read while the
+	 * corner is drawn. Whether it is open, folded or off is kept in this
 	 * browser (corner.svelte.ts), and Appearance, under Settings, and the
 	 * overview can turn it off and on again.
 	 *
@@ -115,20 +118,23 @@
 				onclick={() => corner.set('open')}
 			>
 				<i class="live" data-looking={!presence.known || undefined} aria-hidden="true"></i>
-				{#if presence.known}
-					<span><Roll value={people.length} /> around</span>
-				{:else}
-					<span>Looking around…</span>
-				{/if}
-				{#if fresh}
-					<span class="new mono" transition:pop>
-						<Roll value={shownCount(fresh)} /> new<span class="sr-only"> in the rooms</span>
-					</span>
-				{/if}
-				<span class="sr-only">. Show the map of who is where</span>
+				<span class="words">
+					{#if presence.known}
+						<span><Roll value={people.length} /> around</span>
+					{:else}
+						<span>Looking around…</span>
+					{/if}
+					{#if fresh}
+						<span class="new mono" transition:pop>
+							<Roll value={shownCount(fresh)} /> new<span class="sr-only"> in the rooms</span>
+						</span>
+					{/if}
+				</span>
 				<svg class="chevron" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
 					<path d="m4 9.5 4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" />
 				</svg>
+				<ActiveLine />
+				<span class="sr-only">. Show the map of who is where</span>
 			</button>
 		{/if}
 	</div>
@@ -164,10 +170,30 @@
 
 	/* ─── Folded: Home's who-is-around, in the same corner ─── */
 
-	.open {
-		gap: 7px;
+	/*
+	 * A grid, as Home's is, so that the second line starts under the words,
+	 * clear of the dot (ActiveLine.svelte): the dot, the words with what is
+	 * new beside them, the chevron. The first row is as tall as the count of
+	 * what is new, so the button is one height with it and without. Named as
+	 * a button too, so that its padding holds over a small button's
+	 * (src/app.css) whichever of the two rules the page meets last.
+	 */
+	.btn.open {
+		display: inline-grid;
+		grid-template-columns: auto 1fr auto;
+		grid-template-rows: 16px;
+		align-content: center;
+		gap: 4px 7px;
 		min-height: 34px;
+		padding: 8px 10px 7px;
+		text-align: left;
 		box-shadow: var(--shadow-tool);
+	}
+
+	.words {
+		display: flex;
+		align-items: center;
+		gap: 7px;
 	}
 
 	/* How much is new in the rooms: set as a room's count is on Home, in the site's ink rather than a room's. */

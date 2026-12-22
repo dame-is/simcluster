@@ -9,6 +9,7 @@
 	import Roll from '#lib/ui/Roll.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
 	import SheetClose from '#lib/ui/SheetClose.svelte';
+	import ActiveLine from './ActiveLine.svelte';
 	import ActiveNow from './ActiveNow.svelte';
 	import Minimap from './Minimap.svelte';
 
@@ -18,6 +19,12 @@
 	 * person is, and their status under it if they have one, and pressing
 	 * one points them out among the rooms. Someone arriving rises into the
 	 * list, and the others make room.
+	 *
+	 * In a wide window the button has a second line under how many are
+	 * around: how many in the cluster are active on Bluesky now, and that
+	 * count over the past day as a small line (ActiveLine.svelte). The list
+	 * stands clear of the button however tall that makes it. A phone's button
+	 * keeps to one line, over the dock.
 	 *
 	 * It is kept short. Past six others, the list shows five, and under them
 	 * the rest as a pile of small discs with how many more, which unfolds
@@ -47,6 +54,8 @@
 
 	const uid = $props.id();
 	let list = $state<HTMLElement>();
+	/** How tall the button is, with its second line or without, for the list to stand clear of. */
+	let tall = $state(0);
 	/** Whoever a name in the list is pointing out on the map. */
 	let lit = $state<string | null>(null);
 	/** Whether the rest of the list is unfolded, and you. Both fold again when the list is put away. */
@@ -60,7 +69,13 @@
 	const rest = $derived(folds ? others.slice(SOME) : []);
 </script>
 
-<button class="btn around" data-size="small" type="button" popovertarget="{uid}-list">
+<button
+	class="btn around"
+	data-size="small"
+	type="button"
+	popovertarget="{uid}-list"
+	bind:offsetHeight={tall}
+>
 	<i class="live" data-looking={!presence.known || undefined} aria-hidden="true"></i>
 	{#if presence.known}
 		<span><Roll value={people.length} /> around</span>
@@ -70,6 +85,7 @@
 	<svg class="chevron" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
 		<path d="m4 9.5 4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" />
 	</svg>
+	{#if !display.phone}<ActiveLine />{/if}
 </button>
 
 {#snippet row(person: Person)}
@@ -100,6 +116,7 @@
 	id="{uid}-list"
 	class="who rise"
 	popover
+	style:--button-h={tall ? `${tall}px` : null}
 	bind:this={list}
 	ontoggle={(event) => {
 		if (event.newState === 'closed') all = mine = false;
@@ -168,9 +185,23 @@
 </div>
 
 <style>
-	.around {
-		gap: 7px;
+	/*
+	 * A grid, so that a second line can start under the words, clear of the
+	 * dot (ActiveLine.svelte): the dot, the words, the chevron. The first row
+	 * is as tall as the minimap corner's, which has a count of what is new in
+	 * it, so the two buttons are one height. Named as a button too, so that
+	 * its padding holds over a small button's (src/app.css) whichever of the
+	 * two rules the page meets last.
+	 */
+	.btn.around {
+		display: inline-grid;
+		grid-template-columns: auto 1fr auto;
+		grid-template-rows: 16px;
+		align-content: center;
+		gap: 4px 7px;
 		min-height: 34px;
+		padding: 8px 10px 7px;
+		text-align: left;
 		box-shadow: var(--shadow-tool);
 	}
 
@@ -191,9 +222,9 @@
 		rotate: 180deg;
 	}
 
-	/* The list stands over the corner it came out of (the unrolling is `.rise`, in src/app.css). */
+	/* The list stands over the corner it came out of, clear of the button (the unrolling is `.rise`, in src/app.css). */
 	.who {
-		inset: auto var(--tool-edge) calc(var(--tool-edge) + 40px) auto;
+		inset: auto var(--tool-edge) calc(var(--tool-edge) + var(--button-h, 34px) + 6px) auto;
 		width: min(300px, calc(100vw - 2 * var(--tool-edge)));
 		max-height: min(60dvh, 480px);
 		padding: 10px 0 0;
@@ -330,8 +361,10 @@
 
 	/* A phone: a sheet up from the dock, the width of it, as the site's other sheets are. */
 	@media (max-width: 760px) {
-		.around {
+		/* A small button's sides on a phone (src/app.css), which the padding above would narrow. */
+		.btn.around {
 			min-height: 40px;
+			padding-inline: 12px;
 			box-shadow: var(--shadow-pop);
 		}
 

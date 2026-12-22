@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { activeWords, lookOf } from '#lib/simcluster/active.ts';
 	import { clusterPulse } from '#lib/simcluster/pulse.svelte.ts';
 	import {
 		dayLine,
@@ -25,8 +26,11 @@
 	 * how many of the accounts with the simcluster or simfriends label made a
 	 * record on Bluesky in the last half hour (posted, liked, followed and
 	 * so on), as the cluster's database counts them. One reading serves
-	 * every menu on the page (src/lib/simcluster/pulse.svelte.ts), and it is
-	 * read only while one of them is on the screen.
+	 * every menu on the page (src/lib/simcluster/pulse.svelte.ts), and the
+	 * buttons the menus open from, which show the same count as one small
+	 * line (ActiveLine.svelte). While this is on the screen the day is read
+	 * as often as there is something new in it; a button alone asks for it
+	 * seldom.
 	 *
 	 * The line runs from nought at its foot to the day's peak at its top, so
 	 * its shape shows; how much of the cluster that is, is the number under
@@ -63,9 +67,7 @@
 	const pulse = $derived(clusterPulse.value);
 	const failed = $derived(clusterPulse.error !== null);
 	const stale = $derived(pulse !== null && !pulse.fresh);
-	const look = $derived(
-		!pulse ? (failed ? 'trouble' : 'reading') : stale ? 'stale' : failed ? 'behind' : 'live'
-	);
+	const look = $derived(lookOf(pulse, failed));
 	const time = (at: number) =>
 		new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
@@ -118,7 +120,7 @@
 				? failed
 					? 'Couldn’t count who is active in the cluster'
 					: 'Counting who is active in the cluster'
-				: `${pulse.active.toLocaleString()} of the cluster’s ${pulse.members.toLocaleString()} accounts active on Bluesky in the last ${pulse.minutes} minutes`,
+				: activeWords(pulse),
 			range &&
 				drawn &&
 				`Over the past day, between ${range.low.active.toLocaleString()} at ${time(range.low.at)} and ${range.high.active.toLocaleString()} at ${time(range.high.at)}`,
