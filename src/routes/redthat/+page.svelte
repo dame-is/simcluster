@@ -12,7 +12,7 @@
 	import Veiled from '#lib/blocks/Veiled.svelte';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
-	import { count, hostOf, timeAgo } from '#lib/data/text.ts';
+	import { count, hostOf } from '#lib/data/text.ts';
 	import { allIds, anchorOf, idOfAnchor, pathTo, replyTree } from '#lib/forum/tree.ts';
 	import { labelChoices } from '#lib/labels/choices.svelte.ts';
 	import { coverFor, warningNames } from '#lib/labels/labels.ts';
@@ -27,28 +27,32 @@
 		ordered,
 		refTo,
 		SORTS,
+		type Comment,
 		type Direction,
 		type Post
 	} from '#lib/redthat/community.ts';
+	import Floor, { bones as floorBones } from '#lib/redthat/Floor.svelte';
+	import { heatOf, sheetCells, VIEWS } from '#lib/redthat/layout.ts';
+	import Ledger, { bones as ledgerBones } from '#lib/redthat/Ledger.svelte';
 	import PicturePicker, { type Chosen } from '#lib/redthat/PicturePicker.svelte';
 	import Pictures from '#lib/redthat/Pictures.svelte';
 	import PostForm from '#lib/redthat/PostForm.svelte';
 	import { redthat } from '#lib/redthat/redthat.svelte.ts';
 	import { redthatUi as ui } from '#lib/redthat/ui.svelte.ts';
+	import { redthatView } from '#lib/redthat/view.svelte.ts';
 	import Votes from '#lib/redthat/Votes.svelte';
 	import { REPO_URL } from '#lib/site.ts';
 	import { roomById } from '#lib/rooms.ts';
-	import { snippet } from '#lib/notifications/notes.ts';
 	import { land, landing } from '#lib/talk/landing.svelte.ts';
 	import MentionField from '#lib/talk/MentionField.svelte';
 	import { people } from '#lib/talk/people.svelte.ts';
 	import RichText from '#lib/talk/RichText.svelte';
 	import Byline from '#lib/ui/Byline.svelte';
-	import Compose, { bones as composeBones } from '#lib/ui/Compose.svelte';
+	import Compose from '#lib/ui/Compose.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
 	import DockTools from '#lib/ui/DockTools.svelte';
 	import { fades } from '#lib/ui/fades.ts';
-	import { fresh, moved, thumb } from '#lib/ui/motion.ts';
+	import { thumb } from '#lib/ui/motion.ts';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
 
@@ -60,9 +64,18 @@
 	 * on redth.at for members signed in there, and what is posted there shows
 	 * here.
 	 *
-	 * The list can be put in order by Hot, New or Top, and narrowed to one of
-	 * the topics the group has set out. `?post=` in the address opens a post,
-	 * so one can be linked to, and `#reply-…` after it a comment in it.
+	 * The posts are laid out one of two ways, which a switch at the end of
+	 * the room's tools picks and the browser remembers
+	 * (src/lib/redthat/view.svelte.ts): as a floor of tiles, the first in
+	 * the order largest (Floor.svelte), or as a ledger, a line to a post
+	 * (Ledger.svelte). Either can be put in order by Hot, New or Top, and
+	 * narrowed to one of the topics the group has set out. `?post=` in the
+	 * address opens a post, so one can be linked to, and `#reply-…` after it
+	 * a comment in it.
+	 *
+	 * The posts have the sheet's whole width, so the form that posts
+	 * something is a box the room opens: from the plot at the end of the
+	 * floor, from a button over the ledger, and on a phone from the dock.
 	 *
 	 * Who may read the community is the group's host's to decide, not this
 	 * page's: it shows what the space hands back, and says why when it hands
@@ -71,6 +84,9 @@
 	 */
 
 	const room = roomById('redthat')!;
+
+	/** No comments at all, for the views to look posts up in before the community is read. */
+	const NONE: ReadonlyMap<string, Comment[]> = new Map();
 
 	// The community opens for a member when they come in, and stays open while they are one.
 	$effect(() => {
@@ -96,6 +112,10 @@
 		!coverFor(post.warnings, labelChoices.viewer, post.repo)?.leaveOut;
 	const listed = $derived(inOrder.filter(inLists));
 
+	// How hot each post is beside all the others, whichever topic is picked: what the views tint by.
+	const heat = $derived(heatOf(posts.filter(inLists), clock.now));
+	const view = $derived(redthatView.current);
+
 	// The post that is open is in the address, so it can be linked to.
 	const openId = $derived(page.url.searchParams.get('post'));
 	const open = $derived(posts.find((post) => post.id === openId) ?? null);
@@ -115,10 +135,6 @@
 		const why = hidden.veilOf(post);
 		return why ? sayVeiled(why, 'post') : post.title;
 	};
-
-	/** Where a post's link goes, in a word: its site. */
-	const siteOf = (post: Post) =>
-		post.embed?.kind === 'link' || post.embed?.kind === 'article' ? hostOf(post.embed.uri) : null;
 
 	const picturesIn = (post: Post) => (post.embed?.kind === 'images' ? post.embed.images.length : 0);
 
@@ -227,70 +243,57 @@
 	};
 </script>
 
-{#snippet entry(post: Post)}
-	{const why = $derived(hidden.veilOf(post))}
-	{const site = $derived(why ? null : siteOf(post))}
-	{const shots = $derived(why ? 0 : picturesIn(post))}
-	<div class="entry">
-		{#if why}
-			<span class="votes-gap" aria-hidden="true"></span>
-		{:else}
-			<Votes tally={post.tally} what="“{post.title}”" vote={vote(post)} />
-		{/if}
-		<a href={linkTo(post.id)}>
-			<span class="t" data-veiled={why || undefined}>{titleOf(post)}</span>
-			{#if site}<span class="host mono">{site}</span>{/if}
-			{#if !why && post.text}<span class="gist">{snippet(post.text, 220)}</span>{/if}
-			<span class="who">
-				{#if why}
-					<span class="small muted">{timeAgo(post.last, clock.now)}</span>
-				{:else}
-					<Byline by={post.by} at={post.at} peek={false} handle />
-				{/if}
-			</span>
-			<span class="facts">
-				<span class="fact">
-					<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+<!-- The floor or the ledger. On the dock the two are their pictures alone; the names are still said. -->
+{#snippet views()}
+	<div class="views switch" role="group" aria-label="Lay the posts out" {@attach thumb}>
+		{#each VIEWS as v (v.id)}
+			<button
+				class="btn"
+				data-size="small"
+				type="button"
+				aria-pressed={view === v.id}
+				title={v.title}
+				onclick={() => redthatView.set(v.id)}
+			>
+				<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+					{#if v.id === 'floor'}
 						<path
-							d="M2.5 4.5A1.5 1.5 0 0 1 4 3h8a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 12 11H7.5l-3 2.5V11H4a1.5 1.5 0 0 1-1.5-1.5z"
+							d="M2.5 2.5h6.5v6.5H2.5zM11.5 2.5h2v6.5h-2zM2.5 11.5h4v2h-4zM9 11.5h4.5v2H9z"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.4"
+							stroke-linejoin="round"
 						/>
-					</svg>
-					{count(post.comments, 'comment')}
-				</span>
-				{#if shots}
-					<span class="fact">
-						<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
-							<path d="M2.5 3h11v10h-11zM2.5 11l3.5-3.5 2.5 2.5 1.5-1.5 3.5 3.5" />
-						</svg>
-						{count(shots, 'picture')}
-					</span>
-					{#if post.warnings.length}
-						<span class="pill" title="Content warning">{warningNames(post.warnings)}</span>
+					{:else}
+						<path
+							d="M2.5 3.5h11M2.5 8h11M2.5 12.5h11"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.5"
+							stroke-linecap="round"
+						/>
 					{/if}
-				{/if}
-				{#each why ? [] : post.topics.slice(0, 1) as name (name)}
-					<span class="pill" data-topic>{name}</span>
-				{/each}
-			</span>
-		</a>
+				</svg>
+				<span class="view-name">{v.name}</span>
+			</button>
+		{/each}
 	</div>
 {/snippet}
 
-<!-- A post not yet read: its votes, a title, its site, who posted it and how many comments it has. -->
-{#snippet bone(w: number)}
-	<li class="card">
-		<div class="entry">
-			<span class="votes-gap">
-				<i class="bone" data-shape="block" style:--bone-w="24px" style:--bone-h="84px"></i>
-			</span>
-			<span class="body">
-				<span class="t"><i class="bone" style:--bone-w="{w}%"></i></span>
-				<i class="bone" style:--bone-w="7em"></i>
-				<span class="who"><i class="bone" style:--bone-w="10em"></i></span>
-				<span class="facts"><i class="bone" style:--bone-w="6em"></i></span>
-			</span>
-		</div>
-	</li>
+<!-- The button that posts: over the ledger in a wide window, and on the dock on a phone. -->
+{#snippet add(words: string)}
+	<button
+		class="btn add"
+		data-size="small"
+		data-kind="primary"
+		type="button"
+		onclick={() => compose?.open()}
+	>
+		<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+			<path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8" />
+		</svg>
+		<span class="add-word">{words}</span>
+	</button>
 {/snippet}
 
 {#snippet shared(post: Post)}
@@ -363,22 +366,27 @@
 			</div>
 		{:else}
 			<div class="redthat">
-				<div>
-					<!-- On a phone the order is on the dock, which waits for the room. -->
-					{#if !display.phone}
+				<!-- On a phone the order and the switch are on the dock, which waits for the room. -->
+				{#if !display.phone}
+					<div class="tools">
 						<div class="sort">
 							{#each SORTS as sort (sort.id)}
 								<i class="bone" data-shape="block" style:--bone-w="3.4em" style:--bone-h="32px"></i>
 							{/each}
 						</div>
-					{/if}
-					<ul class="list">
-						{#each [58, 72, 44, 66] as w (w)}
-							{@render bone(w)}
-						{/each}
-					</ul>
-				</div>
-				{@render composeBones(3)}
+						<div class="end">
+							<i class="bone" data-shape="block" style:--bone-w="10.5em" style:--bone-h="32px"></i>
+						</div>
+					</div>
+				{/if}
+				{#if view === 'ledger'}
+					{@render ledgerBones(display.phone)}
+				{:else}
+					{@render floorBones(
+						sheetCells(document.documentElement.clientWidth, display.phone),
+						display.phone
+					)}
+				{/if}
 			</div>
 		{/if}
 	{/snippet}
@@ -595,7 +603,7 @@
 		<div class="redthat">
 			<section aria-label="Posts">
 				<div class="tools">
-					<!-- On a phone the order goes to the dock, with the button that posts. -->
+					<!-- On a phone the order goes to the dock, with the switch and the button that posts. -->
 					<DockTools label="redth.at tools">
 						<div class="sort switch" role="group" aria-label="Order the posts" {@attach thumb}>
 							{#each SORTS as sort (sort.id)}
@@ -611,18 +619,10 @@
 							{/each}
 						</div>
 						{#if display.phone}
-							<button
-								class="btn add"
-								data-size="small"
-								data-kind="primary"
-								type="button"
-								onclick={() => compose?.open()}
-							>
-								<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-									<path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8" />
-								</svg>
-								<span>Post <span class="more">something</span></span>
-							</button>
+							<div class="end">
+								{@render views()}
+								{@render add('Post')}
+							</div>
 						{/if}
 					</DockTools>
 					{#if topics.length}
@@ -642,22 +642,36 @@
 							{/each}
 						</div>
 					{/if}
+					<!-- The switch is last, so it stays where it is from one view to the other. The floor posts from its plot. -->
+					{#if !display.phone}
+						<div class="end">
+							{#if view === 'ledger'}{@render add('Post something')}{/if}
+							{@render views()}
+						</div>
+					{/if}
 				</div>
 
-				{#if listed.length}
-					<ul class="list">
-						{#each listed as post, i (post.id)}
-							<li class="card" animate:moved={{ i }} in:fresh={{ parted: true }}>
-								{@render entry(post)}
-							</li>
-						{/each}
-					</ul>
-				{:else if !inOrder.length}
+				{#if !inOrder.length}
 					<p class="card empty">
 						{topic
 							? `Nothing’s been posted under ${topic} yet.`
 							: 'Nothing’s been posted yet. Share a link, a picture or a thought for the others to vote on and talk over.'}
 					</p>
+				{/if}
+
+				{#if view === 'ledger'}
+					{#if listed.length}
+						<Ledger posts={listed} comments={community?.comments ?? NONE} {heat} {linkTo} {vote} />
+					{/if}
+				{:else if listed.length || !display.phone}
+					<Floor
+						posts={listed}
+						comments={community?.comments ?? NONE}
+						{heat}
+						{linkTo}
+						{vote}
+						onpost={() => compose?.open()}
+					/>
 				{/if}
 
 				<LeftOut n={inOrder.length - listed.length} what="post" />
@@ -677,6 +691,7 @@
 				title="Post something"
 				action="Post"
 				button={false}
+				aside={false}
 				note="Only {groupName}’s members will see it, here and on redth.at."
 			>
 				{#if space}
@@ -690,14 +705,23 @@
 </RoomShell>
 
 <style>
+	/* The posts have the sheet's whole width. An open post has its thread, and the other posts beside it. */
 	.redthat {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) calc(var(--cell) * 9);
-		gap: var(--cell);
+		grid-template-columns: minmax(0, 1fr);
 		align-items: start;
 	}
 
-	/* The order, and the topics when the group has set some out, a cell above the list. */
+	.redthat[data-view='post'] {
+		grid-template-columns: minmax(0, 1fr) calc(var(--cell) * 9);
+		gap: var(--cell);
+	}
+
+	/*
+	 * The order, the topics when the group has set some out, and at the far
+	 * end the switch between the floor and the ledger: a cell above the
+	 * posts, so the posts start on one of the paper's lines.
+	 */
 	.tools {
 		display: flex;
 		flex-wrap: wrap;
@@ -705,11 +729,23 @@
 		column-gap: 16px;
 	}
 
-	.sort {
+	.sort,
+	.views,
+	.end {
 		display: flex;
 		gap: 4px;
 		height: var(--cell);
 		align-items: start;
+	}
+
+	.end {
+		gap: 8px;
+		margin-left: auto;
+	}
+
+	.views .btn {
+		gap: 6px;
+		padding-inline: 9px;
 	}
 
 	.topics {
@@ -719,44 +755,11 @@
 		padding-bottom: 8px;
 	}
 
-	.list {
-		display: grid;
-		gap: 8px;
-	}
-
-	.entry {
-		display: grid;
-		grid-template-columns: auto minmax(0, 1fr);
-		align-items: start;
-		gap: 16px;
-		padding: 14px 18px 14px 14px;
-	}
-
-	/* A hidden post's stub keeps the place its votes would take, and so does a post not yet read. */
+	/* An open post not yet read keeps the place its votes would take. */
 	.votes-gap {
 		display: grid;
 		justify-items: center;
 		width: 48px;
-	}
-
-	/*
-	 * A post with less to say than its votes are tall stands halfway down them; one with more
-	 * has them beside its title. The link is as tall as the votes at least, so a press above or
-	 * below a short post's words still opens it.
-	 */
-	.entry a,
-	.entry .body {
-		display: grid;
-		align-self: stretch;
-		align-content: center;
-		gap: 4px;
-		justify-items: start;
-		color: inherit;
-		text-decoration: none;
-	}
-
-	.list .card:has(a:hover) {
-		border-color: var(--room);
 	}
 
 	.t {
@@ -778,54 +781,6 @@
 		color: var(--text-tertiary);
 	}
 
-	.host {
-		color: var(--text-tertiary);
-		overflow-wrap: anywhere;
-	}
-
-	/* The start of what a post says. */
-	.gist {
-		display: -webkit-box;
-		color: var(--text-secondary);
-		overflow: hidden;
-		overflow-wrap: anywhere;
-		-webkit-box-orient: vertical;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
-	}
-
-	/* Who posted it and when, on a line of their own, and under it what the post has. */
-	.who {
-		margin-top: 4px;
-	}
-
-	.facts {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 6px 14px;
-	}
-
-	/* How many comments and pictures a post has: said plainly, so only its topic is in a box. */
-	.fact {
-		display: inline-flex;
-		align-items: baseline;
-		gap: 6px;
-		font-size: 0.86rem;
-		color: var(--text-secondary);
-	}
-
-	.fact svg {
-		align-self: center;
-	}
-
-	.fact path {
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 1.4;
-		stroke-linejoin: round;
-	}
-
 	.pills {
 		display: inline-flex;
 		flex-wrap: wrap;
@@ -840,6 +795,7 @@
 	}
 
 	.empty {
+		margin-bottom: 8px;
 		padding: 14px 18px;
 	}
 
@@ -1075,35 +1031,30 @@
 	}
 
 	@media (max-width: 760px) {
-		.redthat {
-			grid-template-columns: minmax(0, 1fr);
-			gap: 16px;
-		}
-
 		.redthat[data-view='post'] {
+			grid-template-columns: minmax(0, 1fr);
 			gap: 24px;
 		}
 
-		/* On the dock: the order at one end, the button that posts at the other. */
-		.sort {
+		/* On the dock: the order at one end, and at the other the switch and the button that posts. */
+		.sort,
+		.views,
+		.end {
 			height: auto;
 		}
 
-		.add {
-			margin-left: auto;
-		}
-
-		.add span {
+		/* The dock has room for the two pictures and not their names, which are still said. */
+		.view-name {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
 			white-space: nowrap;
 		}
 
 		.topics {
 			padding-bottom: 12px;
-		}
-
-		.entry {
-			gap: 12px;
-			padding: 12px 14px 12px 12px;
 		}
 
 		.post {
@@ -1128,10 +1079,19 @@
 		}
 	}
 
-	/* The narrowest phones have room for the one word. */
+	/* The narrowest phones have room for the plus alone on the button that posts; its word is still said. */
 	@media (max-width: 359px) {
-		.more {
-			display: none;
+		.add-word {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+
+		.add {
+			padding-inline: 8px;
 		}
 	}
 </style>

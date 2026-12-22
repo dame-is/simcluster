@@ -17,12 +17,18 @@
 	 *
 	 * A room with other tools on the dock puts the button there with them
 	 * (`button={false}`, and `open()` from its own).
+	 *
+	 * A room whose list has the sheet's whole width has no room beside it
+	 * for the card (`aside={false}`, as the redth.at room's floor and ledger
+	 * do). There the form is a box in a wide window too, under the site's
+	 * tools, and the room opens it with `open()` from a button of its own.
 	 */
 	let {
 		title,
 		action,
 		note,
 		button = true,
+		aside = true,
 		children
 	}: {
 		/** What the card is headed: "Start a thread". */
@@ -33,13 +39,15 @@
 		note?: string;
 		/** Whether a phone gets the button over the corner, or the room opens the sheet itself. */
 		button?: boolean;
+		/** Whether a wide window keeps the card beside the list, or the room opens it as a box there too. */
+		aside?: boolean;
 		children: Snippet;
 	} = $props();
 
 	const uid = $props.id();
 	let sheet = $state<HTMLDialogElement>();
 
-	/** Bring the sheet up, on a phone. */
+	/** Bring the sheet up: on a phone, or wherever the card does not stand beside the list. */
 	export function open() {
 		sheet?.showModal();
 	}
@@ -72,8 +80,8 @@
 	{/if}
 {/snippet}
 
-{#if display.phone}
-	{#if button}
+{#if display.phone || !aside}
+	{#if display.phone && button}
 		<button class="btn fab" data-kind="primary" type="button" onclick={open}>
 			<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
 				<path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8" />
@@ -84,6 +92,7 @@
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 	<dialog
 		class="sheet drop"
+		data-wide={display.phone ? undefined : ''}
 		aria-labelledby="{uid}-title"
 		bind:this={sheet}
 		onclick={(event) => {
@@ -161,6 +170,19 @@
 
 	.sheet::backdrop {
 		background: var(--veil);
+	}
+
+	/* In a wide window: a box under the site's tools, as wide as the card beside a list would be and a little more. */
+	.sheet[data-wide] {
+		inset: calc(var(--bar-h) + 24px) 0 auto;
+		width: min(calc(var(--cell) * 12), calc(100vw - 2 * var(--page-edge)));
+		max-height: calc(100dvh - var(--bar-h) - 48px);
+		margin-inline: auto;
+		border-radius: var(--radius-card);
+	}
+
+	.sheet[data-wide] .body {
+		padding: 18px;
 	}
 
 	.sheet .body {
