@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { loadTopChicken } from '#lib/landmarks/live.ts';
+	import { loadTopChicken, type Live } from '#lib/landmarks/live.ts';
 	import RoomBones from '#lib/landmarks/RoomBones.svelte';
+	import type { TopChickenFile } from '#lib/landmarks/topChicken.ts';
 	import TopChickenRoom from '#lib/landmarks/TopChickenRoom.svelte';
 	import { roomById, SUBROOMS } from '#lib/rooms.ts';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
@@ -13,13 +14,20 @@
 		void tries; // read here so that Try again asks once more
 		return loadTopChicken();
 	});
+	let topped = $state.raw<Live<TopChickenFile>>();
+	$effect(() => {
+		reading.topped.then(
+			(file) => (topped = file),
+			() => {}
+		);
+	});
 </script>
 
 <RoomShell {room} {sub}>
-	<Skeleton of={reading} label="Reading the crowns…">
+	<Skeleton of={reading.saved} label="Reading the crowns…">
 		{#snippet bones()}<RoomBones />{/snippet}
-		{#snippet children(file)}
-			<TopChickenRoom {file} />
+		{#snippet children(saved)}
+			<TopChickenRoom file={topped ?? saved} />
 		{/snippet}
 		{#snippet failed(error)}
 			<p>{error instanceof Error ? error.message : 'The crowns didn’t load.'}</p>

@@ -10,8 +10,8 @@
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { OPTOUT } from '#lib/atproto/config.ts';
 	import {
+		boardReader,
 		leaders,
-		readBoard,
 		share,
 		sidesOf,
 		TEAMS,
@@ -39,20 +39,24 @@
 	let failed = $state<string | null>(null);
 	let reading = $state(!!connection);
 
-	async function read() {
-		if (!connection) return;
-		try {
-			board = await readBoard(connection);
-			failed = null;
-		} catch (e) {
-			failed = e instanceof Error ? e.message : 'The board could not be read.';
-			console.warn('Crossings board', e);
-		} finally {
-			reading = false;
-		}
-	}
+	const read =
+		connection &&
+		boardReader(
+			connection,
+			(answer) => {
+				board = answer;
+				failed = null;
+				reading = false;
+			},
+			(e) => {
+				failed = e instanceof Error ? e.message : 'The board could not be read.';
+				reading = false;
+				console.warn('Crossings board', e);
+			}
+		);
 
 	$effect(() => {
+		if (!read) return;
 		const look = () => {
 			if (document.visibilityState === 'visible') void read();
 		};

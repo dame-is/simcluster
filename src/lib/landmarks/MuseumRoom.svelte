@@ -25,9 +25,11 @@
 	} from './museum.ts';
 	import PostCard from './PostCard.svelte';
 	import { wantPosts } from './posts.svelte.ts';
+	import RoomBones from './RoomBones.svelte';
 	import Wall from './Wall.svelte';
 	import Who from './Who.svelte';
 	import { keys as shortcuts } from '#lib/keys/keys.svelte.ts';
+	import Skeleton from '#lib/ui/Skeleton.svelte';
 
 	/**
 	 * Norvid's museum. What is open is in the address: nothing (the plan of
@@ -513,6 +515,12 @@
 				<Wall {file} pieces={oeuvre.pieces} label={(p) => `${p.wing}·${p.no}`} />
 			{/key}
 		</section>
+	{:else if file.live === null}
+		<!-- What is asked for may be newer than the file: the top-up says. -->
+		<Skeleton label="Reading what was hung since…">
+			{#snippet bones()}<RoomBones />{/snippet}
+			{#snippet children()}{/snippet}
+		</Skeleton>
 	{:else}
 		<section class="block">
 			<h2 class="display">Nothing hangs there</h2>

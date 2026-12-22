@@ -75,6 +75,18 @@ export function groupsOf(sample, viewId, depth = 1) {
 
 /* ── Per-account measures ── */
 
+/**
+ * One account's file of one kind, or null where it is missing or wasn't read
+ * to the end (the error of a dropped connection is 0). The measures and the
+ * report's coverage both read through here, so the coverage counts the
+ * accounts the figures rest on.
+ */
+export function wholeRead(dir, kind, did) {
+	const part = { feed: 'items', likes: 'rows', follows: 'subjects' }[kind];
+	const read = readJson(accountPath(dir, kind, did), null);
+	return read?.[part] && read.error == null ? read : null;
+}
+
 const DAY = 86_400_000;
 const BLUESKY_NS = new Set(['app.bsky', 'chat.bsky']);
 export const APP_NAMES = {
@@ -185,8 +197,8 @@ export function accountFeatures(dir, sample) {
 
 		Object.assign(a, feedMeasures(dir, did, created));
 		Object.assign(a, likeMeasures(dir, did, created, a.items_per_day));
-		const fo = readJson(accountPath(dir, 'follows', did), null);
-		if (fo?.subjects && fo.error == null) {
+		const fo = wholeRead(dir, 'follows', did);
+		if (fo) {
 			a.follow_set = new Set(fo.subjects.filter((s) => s && s !== did));
 			if (a.follow_set.size)
 				a.follow_in_sample =
@@ -198,8 +210,8 @@ export function accountFeatures(dir, sample) {
 }
 
 function feedMeasures(dir, did, created) {
-	const fd = readJson(accountPath(dir, 'feed', did), null);
-	if (!fd || fd.error != null) return {};
+	const fd = wholeRead(dir, 'feed', did);
+	if (!fd) return {};
 	const a = {};
 	const gathered = time(fd.gathered);
 	const cutoff = Math.max(time(fd.cutoff), created ?? 0);
@@ -273,8 +285,8 @@ function atLeastTwice(sets) {
 }
 
 function likeMeasures(dir, did, created, itemsPerDay) {
-	const lk = readJson(accountPath(dir, 'likes', did), null);
-	if (!lk?.rows || lk.error != null) return {};
+	const lk = wholeRead(dir, 'likes', did);
+	if (!lk) return {};
 	const gathered = time(lk.gathered);
 	const cutoff = Math.max(gathered - 90 * DAY, created ?? 0);
 	const rows = lk.rows.filter((r) => time(r.at) != null && time(r.at) >= cutoff);

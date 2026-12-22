@@ -4,7 +4,8 @@
  * holds team totals only. No account is named in it, so a visitor who isn't
  * signed in can read it too.
  *
- * Pure apart from `readBoard`, which asks Supabase for it.
+ * Pure apart from `readBoard`, which asks Supabase for it, and
+ * `boardReader`, which asks through that.
  */
 
 import { isObject } from '#lib/data/json.ts';
@@ -156,6 +157,9 @@ export class BoardError extends Error {
 	}
 }
 
+/** Longer than this and a read is given up, so one that never answers can't keep the page waiting. */
+const TIMEOUT_MS = 20_000;
+
 /**
  * Ask Supabase for the board: a call to the public function, with the key
  * anyone may hold. A season can be named; otherwise the board picks one.
@@ -175,7 +179,8 @@ export async function readBoard(
 				'Content-Profile': 'simcluster',
 				'Accept-Profile': 'simcluster'
 			},
-			body: JSON.stringify(seasonId ? { p_season: seasonId } : {})
+			body: JSON.stringify(seasonId ? { p_season: seasonId } : {}),
+			signal: AbortSignal.timeout(TIMEOUT_MS)
 		});
 	} catch {
 		throw new BoardError('The board could not be reached.');
@@ -184,6 +189,31 @@ export async function readBoard(
 	const board = parseBoard(await res.json().catch(() => null));
 	if (!board) throw new BoardError('The board sent something this page does not understand.');
 	return board;
+}
+
+/**
+ * A read to call as often as wanted. A board that comes after a newer one is
+ * dropped, and only the latest call can fail.
+ */
+export function boardReader(
+	connection: Connection,
+	show: (board: Board) => void,
+	fail: (error: unknown) => void,
+	get: typeof fetch = fetch
+): () => Promise<void> {
+	let latest = 0;
+	let shown = 0;
+	return async () => {
+		const mine = ++latest;
+		try {
+			const board = await readBoard(connection, null, get);
+			if (mine < shown) return;
+			shown = mine;
+			show(board);
+		} catch (error) {
+			if (mine === latest) fail(error);
+		}
+	};
 }
 
 /** The share of a team that made at least one crossing in a week, from 0 to 1. */

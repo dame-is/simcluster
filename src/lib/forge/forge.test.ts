@@ -27,3 +27,29 @@ it('says the knot is down when the latest changes fail, though it answers the re
 	expect(forge.recent).toBeNull();
 	expect(forge.knotDown).toBe(true);
 });
+
+it('says when only the list of open issues fails, and reads it again', async () => {
+	vi.spyOn(console, 'warn').mockImplementation(() => {});
+	const ticket = {
+		uri: 'at://did:plc:repo/org.tangled.track.ticket/one',
+		state: 'open',
+		value: { title: 'A problem', createdAt: '2026-12-20T00:00:00Z' }
+	};
+	const answers: Record<string, unknown> = {
+		getRepoByName: { uri: 'at://did:plc:repo/sh.tangled.repo/one', knot: 'knot.example.com' },
+		countIssues: { count: 1 }
+	};
+	vi.stubGlobal('fetch', async (url: string) => {
+		const body = answers[new URL(url).pathname.split('.').at(-1)!];
+		return body ? Response.json(body) : new Response(null, { status: 503 });
+	});
+	await forge.enter();
+	forge.retry();
+	await vi.waitFor(() => expect(forge.openDown).toBe(true));
+	expect(forge.open).toBeNull();
+
+	answers.listIssues = { items: [ticket] };
+	forge.retry();
+	expect(forge.openDown).toBe(false);
+	await vi.waitFor(() => expect(forge.open?.map((i) => i.title)).toEqual(['A problem']));
+});

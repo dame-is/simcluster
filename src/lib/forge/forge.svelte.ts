@@ -65,6 +65,8 @@ class Forge {
 	knotDown = $state(false);
 	/** The open issues the front lists, newest first. */
 	open = $state.raw<Issue[] | null>(null);
+	/** Whether Tangled didn't send the front that list. */
+	openDown = $state(false);
 
 	/** Every change, a page at a time. */
 	history = $state.raw<Commit[]>([]);
@@ -153,7 +155,11 @@ class Forge {
 	#readOpen(repo: Repo) {
 		quietly(countIssues(repo, 'open'), (n) => (this.openCount = n));
 		quietly(countIssues(repo, 'closed'), (n) => (this.closedCount = n));
-		quietly(this.issues('open'), (r) => (this.open = r.issues));
+		this.openDown = false;
+		this.issues('open').catch((e: unknown) => {
+			console.warn('Tangled', e);
+			this.openDown = true;
+		});
 	}
 
 	/** A folder, '' for the top. */
@@ -197,7 +203,10 @@ class Forge {
 					// Filed from this tab and not yet in Tangled's index: kept at the top until it is.
 					const listed = new Set(r.issues.map((i) => i.key));
 					this.#justFiled = this.#justFiled.filter((i) => !listed.has(i.key));
-					return { ...r, issues: [...this.#justFiled, ...r.issues] };
+					// Whichever view asked, the list beside it is the same one.
+					const issues = [...this.#justFiled, ...r.issues];
+					this.open = issues;
+					return { ...r, issues };
 				});
 			p.catch(() => this.#issues.delete(state));
 			this.#issues.set(state, p);
@@ -266,7 +275,6 @@ class Forge {
 			this.#issues.clear();
 			this.issues('open').then(
 				(r) => {
-					this.open = r.issues;
 					this.#issues.set('open', Promise.resolve(r));
 					this.lists++;
 				},

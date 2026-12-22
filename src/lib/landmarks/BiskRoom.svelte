@@ -9,7 +9,9 @@
 	import { loadMembers, type Members } from './directory.ts';
 	import { dayMonth, fmt, profileLink, shortDate } from './format.ts';
 	import type { Live } from './live.ts';
+	import RoomBones from './RoomBones.svelte';
 	import Who from './Who.svelte';
+	import Skeleton from '#lib/ui/Skeleton.svelte';
 
 	/**
 	 * The BiskBot room: what the bot has built, newest first, every site it
@@ -48,6 +50,8 @@
 	const site = $derived(siteName ? all.find((s) => s.name === siteName) : undefined);
 	const who = $derived(query.get('who'));
 	const whoIndex = $derived(who ? file.people.findIndex(([did]) => did === who) : -1);
+	/** The address names what the file doesn't have, and the top-up may yet bring. */
+	const early = $derived(file.live === null && (siteName ? !site : !!who && whoIndex < 0));
 
 	let search = $state('');
 	let order = $state<'recent' | 'most' | 'name'>('recent');
@@ -178,6 +182,11 @@
 			<p class="small muted">Notes are the bot’s own, from its records.</p>
 		</div>
 	</section>
+{:else if early}
+	<Skeleton label="Reading the bot’s newest records…">
+		{#snippet bones()}<RoomBones />{/snippet}
+		{#snippet children()}{/snippet}
+	</Skeleton>
 {:else if siteName}
 	<section>
 		<h2 class="display">No site by that name</h2>

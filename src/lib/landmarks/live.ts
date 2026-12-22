@@ -28,12 +28,19 @@ import {
 
 /**
  * The Landmarks' data: each room's file in static/landmarks/, read once a
- * visit, topped up with whatever its source has published since the file
- * was gathered. A top-up that fails, or takes too long, leaves the file as
- * it is: `live` says whether it worked.
+ * visit, and then the same file topped up with whatever its source has
+ * published since it was gathered. A room shows the first as soon as it is
+ * read and puts the second in its place. A top-up that fails, or takes too
+ * long, leaves the file as it is.
  */
 
-export type Live<T> = T & { live: boolean };
+export type Live<T> = T & {
+	/** Whether the top-up worked. Null while it is still on its way. */
+	live: boolean | null;
+};
+
+/** A room's file as it was saved, and the one that takes its place once the top-up is over. */
+export type Reading<T> = { saved: Promise<Live<T>>; topped: Promise<Live<T>> };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = Record<string, any>;
@@ -66,7 +73,7 @@ const file = <T>(name: 'top-chicken' | 'museum' | 'bisk' | 'people') =>
 		}
 	);
 
-/** How long a top-up may keep a room waiting, all its requests together. */
+/** How long a top-up may take, all its requests together, so a room doesn't change long after it opened. */
 const TOP_UP_MS = 8_000;
 
 async function topUp<T>(base: T, more: (base: T) => Promise<T>): Promise<Live<T>> {
@@ -78,6 +85,25 @@ async function topUp<T>(base: T, more: (base: T) => Promise<T>): Promise<Live<T>
 	} catch {
 		return { ...base, live: false };
 	}
+}
+
+function room<T>(
+	name: 'top-chicken' | 'museum' | 'bisk',
+	more: (base: T) => Promise<T>
+): () => Reading<T> {
+	const saved = once(async (): Promise<Live<T>> => ({ ...(await file<T>(name)), live: null }));
+	const topped = once(async () => topUp(await saved(), more));
+	return () => ({ saved: saved(), topped: topped() });
+}
+
+/** Hands `show` the file as it was saved, and later the topped-up one; `failed` when there is none. */
+export function follow<T>(
+	{ saved, topped }: Reading<T>,
+	show: (file: Live<T>) => void,
+	failed: () => void
+) {
+	saved.then(show, failed);
+	topped.then(show, () => {});
 }
 
 // ─── Top Chicken ───
@@ -107,9 +133,7 @@ async function newCrowns(base: TopChickenFile): Promise<TopChickenFile> {
 	return { ...base, crowns: mergeCrowns(base.crowns, found) };
 }
 
-export const loadTopChicken = once(async () =>
-	topUp(await file<TopChickenFile>('top-chicken'), newCrowns)
-);
+export const loadTopChicken = room('top-chicken', newCrowns);
 
 // ─── The museum ───
 
@@ -158,7 +182,7 @@ async function newPieces(base: MuseumFile): Promise<MuseumFile> {
 	};
 }
 
-export const loadMuseum = once(async () => topUp(await file<MuseumFile>('museum'), newPieces));
+export const loadMuseum = room('museum', newPieces);
 
 // ─── BiskBot ───
 
@@ -205,7 +229,7 @@ async function newBuilds(base: BiskFile): Promise<BiskFile> {
 	return { ...base, people, builds: mergeBuilds(base.builds, found) };
 }
 
-export const loadBisk = once(async () => topUp(await file<BiskFile>('bisk'), newBuilds));
+export const loadBisk = room('bisk', newBuilds);
 
 /** Pieces and builds by account, for the Directory (no top-up: the rooms show what is new). */
 export const loadPeople = once(() => file<PeopleFile>('people'));

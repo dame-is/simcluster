@@ -26,7 +26,8 @@ import {
 	loadSample,
 	TOPICS,
 	toneByAccount,
-	toneRatings
+	toneRatings,
+	wholeRead
 } from './accounts.mjs';
 import {
 	ACTIVITY,
@@ -44,7 +45,7 @@ import {
 	toneOf,
 	topicsOf
 } from './compare.mjs';
-import { accountPath, args, cacheDir, mean, readJson } from './lib.mjs';
+import { args, cacheDir, mean, readJson } from './lib.mjs';
 
 const opts = args();
 const samplePath = opts._[0];
@@ -440,18 +441,18 @@ if (both.length) {
 w();
 w('## Coverage');
 w();
-const files = (kind) => dids.map((d) => readJson(accountPath(DIR, kind, d), null));
+const files = (kind) => dids.map((d) => wholeRead(DIR, kind, d)).filter(Boolean);
 const feeds = files('feed');
 const likes = files('likes');
 const follows = files('follows');
 w(
-	`- Feeds: ${feeds.filter((f) => f && f.error == null).length} of ${dids.length}; ${feeds.filter((f) => f?.capped).length} reached the 2,500-item cap (their rates use the span they cover).`
+	`- Feeds: ${feeds.length} of ${dids.length}; ${feeds.filter((f) => f.capped).length} reached the 2,500-item cap (their rates use the span they cover).`
 );
 w(
-	`- Likes: ${likes.filter((l) => l?.rows).length} of ${dids.length}; ${likes.filter((l) => l?.capped).length} reached the 2,000-like cap.`
+	`- Likes: ${likes.length} of ${dids.length}; ${likes.filter((l) => l.capped).length} reached the 2,000-like cap.`
 );
 w(
-	`- Follows: ${follows.filter((f) => f && !f.error).length} of ${dids.length} (${follows.filter((f) => f?.source === 'appview').length} from the AppView where the PDS did not answer).`
+	`- Follows: ${follows.length} of ${dids.length} (${follows.filter((f) => f.source === 'appview').length} from the AppView where the PDS did not answer).`
 );
 w(
 	`- Tone: ${ratings.first.size.toLocaleString('en')} posts rated from ${tone.size} accounts; ${ratings.bad} rating lines unusable.`
