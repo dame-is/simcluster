@@ -4,8 +4,13 @@
 	import { access } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { moderation } from '#lib/atproto/moderation.svelte.ts';
+	import { clock } from '#lib/data/clock.svelte.ts';
+	import { dayAhead, timeAhead } from '#lib/data/text.ts';
 	import { SETTINGS } from '#lib/place.ts';
+	import { presenceSaid } from '#lib/settings/areas.ts';
 	import PresenceChoice from '#lib/settings/PresenceChoice.svelte';
+	import Seen from '#lib/settings/Seen.svelte';
+	import { settings } from '#lib/settings/settings.svelte.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
 	import Appearance from './Appearance.svelte';
 	import { fades } from './fades.ts';
@@ -31,16 +36,21 @@
 	 * for it, fading at an edge with more past it (./fades.ts). What holds
 	 * this keeps the edge and the shadow, and gives it no padding of its own.
 	 *
-	 * Then, for a member, your status and whether members see where you are
-	 * (src/lib/settings/PresenceChoice.svelte). Then a list of rows like the
-	 * list of places: Settings, the group, and the back room for whoever
-	 * moderates. Signing out is last, set apart.
+	 * Then a list of rows like the list of places. The first, for a member, is
+	 * Presence: your status and whether members see where you are. It wears
+	 * how things stand, the pill your row in a list of who is around wears
+	 * (src/lib/settings/Seen.svelte) and then your status or when the hiding
+	 * ends, and unfolds the way to change them under itself
+	 * (src/lib/settings/PresenceChoice.svelte). Then Settings, the group, and
+	 * the back room for whoever moderates. Signing out is last, set apart.
 	 *
 	 * On a phone the dock has no room for a button for how the site looks, so
-	 * that is the first row of the list, signed in or out. It wears the inks of
+	 * that is a row of the list too, signed in or out. It wears the inks of
 	 * the palette chosen and names it, and unfolds ./Appearance.svelte under
-	 * itself when it is pressed. Putting the sheet away folds it again, so the
-	 * sheet opens short.
+	 * itself when it is pressed.
+	 *
+	 * One row is unfolded at a time, and putting the sheet away folds both, so
+	 * it opens short.
 	 *
 	 * `open` says whether the popover is open, `target` is its id, for the
 	 * button that puts a sheet away, and `onpick` is called when a row is
@@ -59,9 +69,42 @@
 
 	const palette = $derived(PALETTES.find((p) => p.id === theme.palette)?.name ?? '');
 	const shade = $derived(THEMES.find((t) => t.id === theme.choice)?.name ?? '');
-	// Put away, it folds how the site looks, so that it opens short again.
+
+	/** Whether your status and who sees where you are is unfolded. */
+	let showing = $state(false);
+	const status = $derived(settings.liveStatus);
+	const hidden = $derived(settings.hidden);
+	/** When the hiding ends, in words, or null for until you show yourself. */
+	const until = $derived(
+		settings.presenceUntil === null ? null : timeAhead(settings.presenceUntil, clock.now)
+	);
+	/** The same, as short as the row has room for: the unfolded control says the whole of it. */
+	const untilBrief = $derived(
+		settings.presenceUntil === null ? null : dayAhead(settings.presenceUntil, clock.now)
+	);
+	/** How things stand, as Settings says it of its Presence page, for anyone who has the row read to them. */
+	const said = $derived(
+		settings.known
+			? presenceSaid({
+					hidden,
+					until,
+					status: status ? [status.emoji, status.text].filter(Boolean).join(' ') : null
+				})
+			: 'Reading your settings'
+	);
+
+	// One row unfolded at a time, so the sheet stays short.
+	function unfold(which: 'presence' | 'look') {
+		const was = which === 'presence' ? showing : looking;
+		showing = which === 'presence' && !was;
+		looking = which === 'look' && !was;
+	}
+	// Put away, it folds both, so that it opens short again.
 	$effect(() => {
-		if (!open) looking = false;
+		if (!open) {
+			showing = false;
+			looking = false;
+		}
 	});
 	/** Unfolded in a sheet that scrolls: brought into view, at once for anyone who asks for less motion. */
 	function unfolded(event: CustomEvent<null>) {
@@ -75,6 +118,64 @@
 	const at = (path: string) => (page.url.pathname.startsWith(path) ? 'page' : undefined);
 </script>
 
+<!--
+	Your status and who sees where you are: a row that wears how things stand
+	and unfolds the way to change them. Nobody sees a status while its owner is
+	hidden, so the row says when the hiding ends in its place.
+-->
+{#snippet presence()}
+	<li>
+		<button
+			class="link presence"
+			type="button"
+			aria-expanded={showing}
+			aria-controls="{id}-presence"
+			onclick={() => unfold('presence')}
+		>
+			<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
+				<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" />
+				<path
+					d="M6 6.4v.7M10 6.4v.7M5.6 9.5c.55.85 1.4 1.3 2.4 1.3s1.85-.45 2.4-1.3"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="1.5"
+					stroke-linecap="round"
+				/>
+			</svg>
+			<span>Presence</span>
+			<span class="wears">
+				<span class="sr-only">{said}</span>
+				<Seen />
+				{#if !settings.known}
+					<!-- The pill alone, until the tab knows what was chosen last. -->
+				{:else if hidden}
+					{#if untilBrief}
+						<span class="wears-name mono" aria-hidden="true">
+							<span class="until">until</span>
+							{untilBrief}
+						</span>
+					{/if}
+				{:else if status}
+					<span class="wears-status" aria-hidden="true">
+						<span class="emoji">{status.emoji}</span>
+						{#if status.text}<span class="text">{status.text}</span>{/if}
+					</span>
+				{:else}
+					<span class="wears-status" data-none aria-hidden="true">No status</span>
+				{/if}
+			</span>
+			<svg class="caret" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+				<path d="m4 6.25 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" />
+			</svg>
+		</button>
+		{#if showing}
+			<div id="{id}-presence" class="under" transition:fold onintroend={unfolded}>
+				<PresenceChoice brief />
+			</div>
+		{/if}
+	</li>
+{/snippet}
+
 <!-- How the site looks, where the dock has no button of its own for it: a row that unfolds. -->
 {#snippet look(more: boolean)}
 	{#if display.phone}
@@ -84,7 +185,7 @@
 				type="button"
 				aria-expanded={looking}
 				aria-controls="{id}-look"
-				onclick={() => (looking = !looking)}
+				onclick={() => unfold('look')}
 			>
 				<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
 					<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" />
@@ -113,7 +214,7 @@
 				</svg>
 			</button>
 			{#if looking}
-				<div id="{id}-look" class="look" transition:fold onintroend={unfolded}>
+				<div id="{id}-look" class="under" transition:fold onintroend={unfolded}>
 					<Appearance />
 					{#if more}
 						<a
@@ -167,11 +268,10 @@
 			</div>
 		{/if}
 
-		{#if now.kind === 'member'}
-			<PresenceChoice />
-		{/if}
-
 		<ul class="links">
+			{#if now.kind === 'member'}
+				{@render presence()}
+			{/if}
 			{@render look(false)}
 			<li>
 				<a
@@ -406,16 +506,53 @@
 		color: var(--text-tertiary);
 	}
 
-	/* ─── Appearance, on a phone ─── */
+	/*
+	 * ─── The rows that unfold ───
+	 * Presence, and on a phone Appearance. Each wears how things stand at its
+	 * end, before a caret: something drawn, then a word or two.
+	 */
 
-	/* What the site is wearing: the palette's four inks on its paper, and its name. */
+	/* A status can be long: the row's name keeps its width, and what is worn is cut short. */
+	.link.presence {
+		grid-template-columns: 18px auto minmax(0, 1fr) auto;
+	}
+
 	.wears {
 		display: flex;
 		gap: 8px;
 		align-items: center;
+		justify-content: flex-end;
 		min-width: 0;
 		margin-right: -4px;
 	}
+
+	/* Your status as it reads beside your name: its emoji, then the words, cut short. */
+	.wears-status {
+		display: flex;
+		gap: 5px;
+		align-items: baseline;
+		min-width: 0;
+		font-size: 0.86rem;
+		font-weight: 400;
+		color: var(--text-secondary);
+		white-space: nowrap;
+	}
+
+	.wears-status[data-none] {
+		color: var(--text-tertiary);
+	}
+
+	.wears-status .emoji {
+		flex: none;
+	}
+
+	.wears-status .text {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	/* What the site is wearing: the palette's four inks on its paper, and its name. */
 
 	.chips {
 		display: flex;
@@ -450,7 +587,8 @@
 		rotate: 180deg;
 	}
 
-	.look {
+	/* What a row unfolds, under it. */
+	.under {
 		display: grid;
 		gap: 10px;
 		padding: 6px 8px 12px;
@@ -484,6 +622,13 @@
 		.link {
 			min-height: 44px;
 			font-size: 1.02rem;
+		}
+	}
+
+	/* The narrowest phones: beside the pill that says Hidden, when it ends is enough. */
+	@media (max-width: 340px) {
+		.until {
+			display: none;
 		}
 	}
 </style>

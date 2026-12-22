@@ -22,9 +22,10 @@
 	 * (src/lib/settings/settings.svelte.ts).
 	 *
 	 * `brief` is for under a row that already says how things stand
-	 * (./PresenceFold.svelte): it leaves out the line that says you are shown,
-	 * and keeps the line while you are hidden, for the way to show yourself
-	 * again.
+	 * (./PresenceFold.svelte, and the Presence row of
+	 * src/lib/ui/AccountMenu.svelte): it leaves out the line that says you are
+	 * shown, and keeps the line while you are hidden, for the way to show
+	 * yourself again.
 	 */
 
 	let { status = true, brief = false }: { status?: boolean; brief?: boolean } = $props();
