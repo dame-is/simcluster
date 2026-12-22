@@ -36,7 +36,10 @@ class Posts {
 	readonly views = new SvelteMap<string, PostView | null>();
 	/** Signed in, but the person's server would not pass questions on, so what they have liked is not known. */
 	blind = $state(false);
-	/** Posts shown as anyone sees them until the person's own server answers for them. */
+	/**
+	 * Posts shown as anyone sees them until the person's own server answers for
+	 * them, those read before they were signed in among them.
+	 */
 	readonly borrowed = new SvelteSet<string>();
 
 	#asker: Asker = null;
@@ -76,6 +79,7 @@ class Posts {
 		this.#asker = asker;
 		this.blind = false;
 		this.borrowed.clear();
+		if (asker) for (const [uri, view] of this.views) if (view) this.borrowed.add(uri);
 		this.#tries.clear();
 		this.#silent = 0;
 		clearTimeout(this.#waiting);
@@ -143,7 +147,9 @@ class Posts {
 		const asker = this.#asker;
 		if (!asker) return read(null);
 		try {
-			return await read(asker);
+			const answer = await read(asker);
+			if (asker === this.#asker) this.#answered();
+			return answer;
 		} catch (e) {
 			if (notFound(e) || !wontPassOn(e)) throw e;
 			console.warn('Feed: reading as the signed-in person', e);
@@ -192,6 +198,12 @@ class Posts {
 		this.#waiting = setTimeout(() => this.#askUnanswered(POSTS_PER_CALL), wait);
 	}
 
+	/** Something was answered: what is waiting is asked for at once. */
+	#answered() {
+		this.#silent = 0;
+		if (this.#unanswered.size) this.#askUnanswered();
+	}
+
 	#askUnanswered(most = Infinity) {
 		clearTimeout(this.#waiting);
 		this.#waiting = undefined;
@@ -228,13 +240,13 @@ class Posts {
 		// Someone signed in or out while this was in the air: those views are no longer theirs.
 		if (viewer !== this.#viewer) return this.#ask(batch, true);
 		if (!views) return this.#noAnswer(batch);
-		this.#silent = 0;
-		if (this.#unanswered.size) this.#askUnanswered();
+		this.#answered();
 
 		const got = new Map(views.map((view) => [view.uri, view]));
 		for (const uri of batch) {
-			this.borrowed.delete(uri);
 			const view = got.get(uri);
+			// What anyone sees and they don't, such as a post by someone they block, goes at once.
+			if (this.borrowed.delete(uri) && !view) this.views.delete(uri);
 			const tries = this.#tries.get(uri) ?? 0;
 			// An edit the AppView still hasn't got after the last try is one it won't show.
 			if (view && (!this.#behind(view) || tries >= AGAIN_MS.length)) {

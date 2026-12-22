@@ -21,6 +21,9 @@
 	/** The pictures being looked at, and what the sign-in box asks: each kept while its dialog goes. */
 	const looking = kept(() => overlay.pictures);
 	const asking = kept(() => overlay.signIn);
+	/** Why they can't, kept as long: it is over as soon as they can. */
+	const standing = kept(() => (actions.standing === 'ok' ? null : actions.standing));
+	const again = kept(() => actions.again);
 
 	const picture = $derived(looking.current ? looking.current.images[looking.current.index] : null);
 	const many = $derived((looking.current?.images.length ?? 0) > 1);
@@ -107,7 +110,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <dialog
 	class="signing drop"
-	aria-label="Sign in"
+	aria-label={standing.current === 'silent' ? 'Your server isn’t answering' : 'Sign in'}
 	bind:this={signing}
 	onclose={() => (overlay.signIn = null)}
 	onclick={(event) => {
@@ -115,14 +118,14 @@
 	}}
 >
 	{#if asking.current}
-		{#if actions.standing === 'out'}
+		{#if standing.current === 'out'}
 			<SignIn
 				framed={false}
 				line="Sign in to {asking.current} from here. It is done in your own Bluesky account, as if you did it on Bluesky."
 			/>
-		{:else if actions.standing === 'unallowed'}
+		{:else if standing.current === 'unallowed'}
 			<h2>Allow liking and reposting</h2>
-			<p>{actions.again}</p>
+			<p>{again.current}</p>
 			<button
 				class="btn"
 				data-kind="primary"
@@ -132,12 +135,12 @@
 			>
 				{account.busy ? 'Opening…' : `Allow at ${account.server ?? 'your host'}`}
 			</button>
-		{:else if actions.standing === 'silent'}
+		{:else if standing.current === 'silent'}
 			<h2>Your server isn’t answering</h2>
-			<p>{actions.again}</p>
+			<p>{again.current}</p>
 		{:else}
 			<h2>Sign in again</h2>
-			<p>{actions.again}</p>
+			<p>{again.current}</p>
 			<button
 				class="btn"
 				data-kind="primary"

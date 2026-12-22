@@ -24,7 +24,7 @@ const refusal = (status: number, error: string) => json({ error, message: error 
 const urisOf = (path: string) => new URL(path, 'https://a.test').searchParams.getAll('uris');
 const found = (path: string) => json({ posts: urisOf(path).map((at) => view(at)) });
 
-type Answer = (path: string) => Response | Promise<Response>;
+type Answer = (path: string, signal?: AbortSignal | null) => Response | Promise<Response>;
 
 /** What the public AppView answers, and what the person's own server does. */
 let anyone: Answer;
@@ -32,9 +32,9 @@ let theirs: Answer;
 /** Each question, by whom it was put to. */
 let asked: { of: 'anyone' | 'theirs'; path: string }[];
 const session: Fetcher = {
-	fetchHandler: async (path) => {
+	fetchHandler: async (path, init) => {
 		asked.push({ of: 'theirs', path });
-		return theirs(path);
+		return theirs(path, init?.signal);
 	}
 };
 let posts: (typeof import('./posts.svelte.ts'))['posts'];
@@ -250,6 +250,7 @@ describe('reading as the signed-in person', () => {
 		await vi.advanceTimersByTimeAsync(0);
 		theirs = found;
 		posts.seeAs('did:plc:bo', { session });
+		await vi.advanceTimersByTimeAsync(0);
 		expect(posts.borrowed.size).toBe(0);
 	});
 
@@ -319,4 +320,81 @@ it('splits a call whose addresses are too long for one', async () => {
 	posts.want(Array.from({ length: 25 }, (_, i) => uri(`${i}`.padEnd(13, 'b'))));
 	await vi.advanceTimersByTimeAsync(0);
 	expect(asked).toHaveLength(1);
+});
+
+describe('while their server is down', () => {
+	const one = uri('1');
+	const down = () => json({}, 502);
+
+	it('asks for what is waiting as soon as a thread is answered', async () => {
+		posts.seeAs(ME, { session });
+		theirs = down;
+		posts.want([one]);
+		await vi.advanceTimersByTimeAsync(100_000);
+		expect(posts.borrowed.size).toBe(1);
+		theirs = (path) =>
+			path.includes('getPostThread') ? json({ thread: { post: view(uri('2')) } }) : found(path);
+		await posts.asPerson((asker) => getThread(asker, uri('2')));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(posts.borrowed.size).toBe(0);
+	});
+
+	it('takes away what was shown as anyone sees it once their server leaves it out', async () => {
+		posts.seeAs(ME, { session });
+		theirs = down;
+		posts.want([one]);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(posts.get(one)).toBeTruthy();
+		theirs = () => json({ posts: [] });
+		await vi.advanceTimersByTimeAsync(1500);
+		expect(posts.get(one)).toBeUndefined();
+	});
+
+	it('counts what was read before they signed in as what anyone sees, until it answers', async () => {
+		posts.seeAs(null, null);
+		posts.want([one]);
+		await vi.advanceTimersByTimeAsync(0);
+		theirs = down;
+		posts.seeAs(ME, { session });
+		expect(posts.borrowed.has(one)).toBe(true);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(posts.get(one)).toBeTruthy();
+		expect(posts.borrowed.has(one)).toBe(true);
+		theirs = found;
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(posts.borrowed.size).toBe(0);
+	});
+
+	it('shows posts as anyone sees them once it has said nothing for 15 seconds', async () => {
+		posts.seeAs(ME, { session });
+		theirs = (_, signal) =>
+			new Promise((_, fail) => signal!.addEventListener('abort', () => fail(signal!.reason)));
+		posts.want([one]);
+		await vi.advanceTimersByTimeAsync(14_999);
+		expect(posts.get(one)).toBeUndefined();
+		await vi.advanceTimersByTimeAsync(1);
+		expect(posts.borrowed.has(one)).toBe(true);
+	});
+
+	it('waits for an answer that is long in coming, as long as some of it comes', async () => {
+		posts.seeAs(ME, { session });
+		const words = new TextEncoder().encode(JSON.stringify({ thread: { post: view(one) } }));
+		const third = Math.ceil(words.length / 3);
+		theirs = (_, signal) =>
+			new Response(
+				new ReadableStream({
+					async start(stream) {
+						signal!.addEventListener('abort', () => stream.error(signal!.reason));
+						for (let at = 0; at < words.length; at += third) {
+							await new Promise((next) => setTimeout(next, 10_000));
+							stream.enqueue(words.slice(at, at + third));
+						}
+						stream.close();
+					}
+				})
+			);
+		const read = posts.asPerson((asker) => getThread(asker, one));
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(await read).toMatchObject({ post: { uri: one } });
+	});
 });

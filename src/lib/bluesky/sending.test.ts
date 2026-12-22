@@ -284,6 +284,18 @@ describe('whether its links are the ones that are up', () => {
 	});
 });
 
+it('does not count a post that went up with the card of another of its links', async () => {
+	const words = 'https://example.com/a and https://example.com/b';
+	const card = (uri: string) => ({ card: { uri, title: 'T', description: '', image: null } });
+	const one = draft();
+	writes = 'lost';
+	reads = 'down';
+	await expect(one.send([post(words, card('https://example.com/a'))])).rejects.toThrow();
+	writes = reads = 'ok';
+	const { asWritten } = await one.send([post(words, card('https://example.com/b'))]);
+	expect(asWritten).toBe(false);
+});
+
 describe('letting go of a draft', () => {
 	it('finds what an earlier try put on the account, all of it', async () => {
 		const one = draft();

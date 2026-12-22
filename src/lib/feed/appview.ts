@@ -20,6 +20,13 @@ import type { PostView, ThreadNode } from './types.ts';
 /** The most posts one getPosts call takes. */
 export const POSTS_PER_CALL = 25;
 
+/**
+ * Nothing heard for longer than this and a server isn't answering. It is
+ * counted from the last of the answer to come in: a long thread takes longer
+ * than this in all over a poor line.
+ */
+const SILENT_MS = 15_000;
+
 type Query = Record<string, string | number | string[]>;
 
 function search(query: Query): string {
@@ -30,8 +37,22 @@ function search(query: Query): string {
 	return params.toString();
 }
 
-async function read<T>(nsid: string, res: Response): Promise<T> {
-	const text = await res.text();
+/** The words of an answer, with `heard` told each time some of it comes in. */
+async function textOf(res: Response, heard: () => void): Promise<string> {
+	if (!res.body) return res.text();
+	const reader = res.body.getReader();
+	const words = new TextDecoder();
+	let text = '';
+	for (;;) {
+		heard();
+		const { done, value } = await reader.read();
+		if (done) return text + words.decode();
+		text += words.decode(value, { stream: true });
+	}
+}
+
+async function read<T>(nsid: string, res: Response, heard: () => void = () => {}): Promise<T> {
+	const text = await textOf(res, heard);
 	let body: unknown = null;
 	try {
 		body = text ? JSON.parse(text) : null;
@@ -51,7 +72,13 @@ async function read<T>(nsid: string, res: Response): Promise<T> {
 /** Whether a question goes through the person's server (and comes back with what they have done), or to the public AppView. */
 export type Asker = { session: Fetcher } | null;
 
-export async function ask<T>(asker: Asker, nsid: string, query: Query, signal?: AbortSignal) {
+export async function ask<T>(
+	asker: Asker,
+	nsid: string,
+	query: Query,
+	signal?: AbortSignal,
+	heard?: () => void
+) {
 	const path = `/xrpc/${nsid}?${search(query)}` as const;
 	if (asker) {
 		const res = await asker.session.fetchHandler(path, {
@@ -59,10 +86,26 @@ export async function ask<T>(asker: Asker, nsid: string, query: Query, signal?: 
 			headers: { 'atproto-proxy': APPVIEW_AUDIENCE },
 			signal
 		});
-		return read<T>(nsid, res);
+		return read<T>(nsid, res, heard);
 	}
 	const res = await fetch(`${PUBLIC_APPVIEW}${path}`, { credentials: 'omit', signal });
-	return read<T>(nsid, res);
+	return read<T>(nsid, res, heard);
+}
+
+/** Ask, and give up once nothing has been heard for a while. */
+async function askWhileHeard<T>(asker: Asker, nsid: string, query: Query): Promise<T> {
+	const quiet = new AbortController();
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const heard = () => {
+		clearTimeout(timer);
+		timer = setTimeout(() => quiet.abort(new DOMException('No answer', 'TimeoutError')), SILENT_MS);
+	};
+	heard();
+	try {
+		return await ask<T>(asker, nsid, query, quiet.signal, heard);
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 /** The AppView's own answer for a thread whose post is not there, as against any other refusal. */
@@ -70,17 +113,17 @@ export const notFound = (e: unknown) =>
 	e instanceof XrpcError && e.status === 400 && e.error === 'NotFound';
 
 export async function getPosts(asker: Asker, uris: readonly string[]): Promise<PostView[]> {
-	const { posts } = await ask<{ posts?: PostView[] }>(asker, 'app.bsky.feed.getPosts', {
+	const { posts } = await askWhileHeard<{ posts?: PostView[] }>(asker, 'app.bsky.feed.getPosts', {
 		uris: [...uris]
 	});
 	return posts ?? [];
 }
 
 export async function getThread(asker: Asker, uri: string): Promise<ThreadNode> {
-	const { thread } = await ask<{ thread: ThreadNode }>(asker, 'app.bsky.feed.getPostThread', {
-		uri,
-		depth: 6,
-		parentHeight: 40
-	});
+	const { thread } = await askWhileHeard<{ thread: ThreadNode }>(
+		asker,
+		'app.bsky.feed.getPostThread',
+		{ uri, depth: 6, parentHeight: 40 }
+	);
 	return thread;
 }

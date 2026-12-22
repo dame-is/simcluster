@@ -84,7 +84,7 @@ export async function landed(
 function parts(record: PostRecord): {
 	images: ImageItem[];
 	quoted: string | null;
-	carded: boolean;
+	card: string | null;
 	links: string[];
 } {
 	const embed = record.embed;
@@ -94,7 +94,7 @@ function parts(record: PostRecord): {
 	return {
 		images: media?.$type === 'app.bsky.embed.images' ? media.images : [],
 		quoted: quote?.$type === 'app.bsky.embed.record' ? quote.record.uri : null,
-		carded: media?.$type === 'app.bsky.embed.external',
+		card: media?.$type === 'app.bsky.embed.external' ? media.external.uri : null,
 		links: (record.facets ?? [])
 			.flatMap((facet) => facet.features)
 			.flatMap((one) => (one.$type === 'app.bsky.richtext.facet#link' ? [one.uri] : []))
@@ -108,7 +108,7 @@ function parts(record: PostRecord): {
  * for that reason doesn't count.
  */
 function says(record: PostRecord, draft: PostDraft): boolean {
-	const { images, quoted, carded, links } = parts(record);
+	const { images, quoted, card, links } = parts(record);
 	const { text, spans } = prepare(draft.raw);
 	const now = spans.flatMap((span) => (span.kind === 'link' ? [span.uri] : []));
 	return (
@@ -116,7 +116,7 @@ function says(record: PostRecord, draft: PostDraft): boolean {
 		links.join('\n') === now.join('\n') &&
 		[...warningsOf(record.labels)].sort().join() === [...draft.labels].sort().join() &&
 		(draft.unloaded || !quoted || quoted === draft.record?.uri) &&
-		(draft.unloaded || !carded || !!draft.card) &&
+		(draft.unloaded || !card || card === draft.card?.uri) &&
 		images.length === draft.images.length &&
 		images.every(({ alt, image, aspectRatio }, i) => {
 			const now = draft.images[i];
