@@ -12,7 +12,7 @@ The rooms inside are listed in `SUBROOMS` in `src/lib/rooms.ts`. Each has its ow
 
 ## Where the data comes from
 
-Each room starts from a snapshot in `static/landmarks/` and tops it up in the visitor's browser with what the project has published since (`src/lib/landmarks/live.ts`). If the top-up fails, the room shows the snapshot and says how old it is.
+Each room starts from a snapshot in `static/landmarks/` and tops it up in the visitor's browser with what the project has published since (`src/lib/landmarks/live.ts`). If the top-up fails, or takes more than eight seconds, the room shows the snapshot and says how old it is.
 
 | File               | Gathered from                                                                                              | Topped up from                                                                    |
 | ------------------ | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
@@ -37,7 +37,7 @@ Node 22.18 or later runs the script as it is. It reads only public endpoints, si
 - **Top Chicken**: for each crown, when it was announced, the winner's DID and handle as written, the likes on the winning post, which post won, and the window's numbers when the announcement gives them. A crown is read from the post's mention of the winner, not the handle in its text, because handles change. The very first announcement linked nobody, so its winner is the author of the post it quotes.
 - **Museum**: the shape of the threads only. For each piece, Norvid's reply's rkey, when he posted it, which record it quotes and Norvid's note on it, if he wrote one. What a piece shows is read from Bluesky when someone looks at it, so a post its author deletes is gone here too. Replies with words only hang nothing; a reply with a link out hangs the link; one with pictures hangs itself.
 - **BiskBot**: what was built, for whom, when, and the bot's note on it, cut to 280 characters. Never the brief the bot works from: it quotes whole threads, other people's posts among them. The browser's top-up reads whole records (the PDS has no other way to give them) and drops the brief at once.
-- **People who ask not to be shown.** Bluesky's `!no-unauthenticated` label asks apps not to show an account to signed-out visitors, and nobody signs in to read these rooms. The museum keeps only the DID of an artist with that label: their pieces hang as blank frames with a link to Bluesky, they are not in the list of artists, and their page in the Directory does not count their pieces. Posts are checked again when they are read, and pictures Bluesky labels for adults stay behind a link, as bsky.app hides them from signed-out visitors.
+- **People who ask not to be shown.** Bluesky's `!no-unauthenticated` label asks apps not to show an account to signed-out visitors, and nobody signs in to read these rooms. The museum keeps only the DID of an artist with that label: their pieces hang as blank frames with a link to Bluesky, they are not in the list of artists, and their page in the Directory does not count their pieces. Posts are checked again when they are read, and pictures Bluesky labels for adults stay behind a link, as bsky.app hides them from signed-out visitors. Both hold for a post quoted inside another: its picture is left out, on the plinth and on the wall. A link card is shown only when its link is a web address.
 
 ## The rooms
 

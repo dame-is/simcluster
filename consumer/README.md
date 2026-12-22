@@ -184,13 +184,15 @@ When someone gains or loses a label, the consumer closes its sockets and opens n
 
 If writes fall behind and 100,000 rows are waiting, it closes the stream until they are written, then opens it again from the cursor. Old records sent again in bulk (an account importing an archive, say) are dropped before they wait, apart from follows and blocks, so in testing a burst of at least 30,000 old likes from one account no longer filled the queue.
 
+Other servers are read within limits (`consumer/lib/net.ts`). A DID document is read only over https from a public host name, without following a redirect, and up to 256 KB; an account's own server has to be https on a public host name too. Any other answer is read up to 16 MB, and a server that asks the consumer to wait is waited for five minutes at most. A list of follows or blocks that can't be read to its end counts as a failed read, and what was stored for that account stays as it was.
+
 ## Testing
 
 ```sh
 npx vitest run consumer
 ```
 
-runs the unit tests: parsing, lanes and reconnecting, labels, a check that the subgroups come out the same as the Map's, and one that no migration has an `update` or `delete` without a `where`.
+runs the unit tests: parsing, lanes and reconnecting, labels, reading other servers (which addresses, how long and how much), a check that the subgroups come out the same as the Map's, and two on the migrations: that none has an `update` or `delete` without a `where`, and that each takes back the right to call a function it creates, which Postgres gives everyone.
 
 The SQL has its own checks, for a local Postgres (not Supabase):
 
