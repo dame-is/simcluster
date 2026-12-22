@@ -6,17 +6,18 @@
 	import { push } from './push.svelte.ts';
 
 	/**
-	 * Notifications on this device, for the Settings page (docs/push.md):
-	 * turning them on and off, which kinds, and whose they are. Each device
-	 * is its own: turning them on on a phone doesn't turn them on on a
-	 * computer, since each browser holds its own subscription.
+	 * Notifications on this device, for the Notifications page under Settings
+	 * (src/routes/settings/notifications, docs/push.md): turning them on and
+	 * off, which kinds, and whose they are. Each device is its own: turning
+	 * them on on a phone doesn't turn them on on a computer, since each
+	 * browser holds its own subscription.
 	 */
 
 	const KIND_TEXT: Record<Kind, { name: string; about: string }> = {
 		rooms: {
 			name: 'The rooms',
 			about:
-				'Someone mentioning you, calling you to the chat with @@, replying to you in the forum, or commenting on your poll. It says who and where, not what they wrote.'
+				'Mentions, calls to the chat with @@, replies in the forum and comments on your polls. It says who and where, not what they wrote.'
 		},
 		announcements: {
 			name: 'Announcements',
@@ -25,7 +26,7 @@
 		bluesky: {
 			name: 'Bluesky, from the cluster',
 			about:
-				'Replies, mentions and quotes of your posts, and new follows, by accounts in the cluster. Not likes or reposts.'
+				'Replies, mentions, quotes and new follows from accounts in the cluster. Not likes or reposts.'
 		}
 	};
 
@@ -46,26 +47,26 @@
 	<p class="muted">Notifications aren’t set up on this version of the site yet.</p>
 {:else if push.reach === 'install'}
 	<p>
-		On an iPhone or iPad, a website can send notifications only once it’s on your Home Screen. The
-		steps are just above, under <a href="#home-screen">On your home screen</a>. Open {SITE_NAME} from
-		there, and this page will have a button to turn them on.
+		An iPhone or iPad takes notifications from a website only once it’s on your Home Screen. Add {SITE_NAME}
+		with the steps under <a href="#home-screen">On your home screen</a>, open it from there, and
+		turn them on here.
 	</p>
 	<p class="small muted">
-		That needs iOS or iPadOS 16.4 or later. Each copy of the site on a Home Screen is its own, so
-		turn notifications on in the one you use.
+		Needs iOS or iPadOS 16.4 or later. Each copy on a Home Screen is its own, so turn them on in the
+		one you use.
 	</p>
 {:else if push.reach === 'unsupported'}
 	<p>This browser can’t be sent notifications by websites.</p>
 {:else if push.state === 'blocked'}
 	<p>
-		Notifications from {SITE_NAME} are blocked in this browser’s settings. Allow them there, for this
-		site, then come back to this page.
+		Notifications from {SITE_NAME} are blocked in this browser’s settings. Allow them there, then come
+		back to this page.
 	</p>
 {:else if push.state === 'off'}
 	{#if member}
 		<p>
-			Get notified on this device when someone mentions you or replies to you in the rooms, and when
-			an announcer posts something, even with the site closed. You can change what once they’re on.
+			Mentions and replies in the rooms, and announcements, sent to this device even with the site
+			closed. You choose which once they’re on.
 		</p>
 		{#if account.pushing !== 'yes'}
 			<p class="small muted">
@@ -76,8 +77,8 @@
 		{/if}
 	{:else}
 		<p>
-			Get notified on this device when an announcer posts something, even with the site closed. You
-			choose what else once they’re on.
+			Announcements, sent to this device even with the site closed. You choose what else once
+			they’re on.
 		</p>
 	{/if}
 	<div class="row">
@@ -93,8 +94,7 @@
 		</button>
 	</div>
 	<p class="small muted">
-		Your browser asks first. They come through your browser’s own push service (Apple’s, Google’s,
-		Mozilla’s or Microsoft’s), which carries them sealed and can’t read them.
+		Your browser asks first. They travel sealed through its own push service, which can’t read them.
 	</p>
 {:else if push.state === 'on'}
 	<fieldset class="kinds">
@@ -154,8 +154,8 @@
 	{#if account.pushing === 'no' && account.status === 'in' && !push.mine}
 		<p class="small muted">
 			Choosing what’s about you sends you to {account.server ?? 'your server'} first, to let this site
-			ask it for a proof that this device is yours, and that what you write in the rooms is from you.
-			It lets the site ask for those and nothing else.
+			ask it for proof that this device is yours and that what you write in the rooms is from you, and
+			nothing else.
 		</p>
 	{/if}
 
@@ -175,8 +175,8 @@
 
 {#if member && account.status === 'in' && account.pushing === 'no' && push.state !== 'unknown' && !(push.state === 'off' && push.reach === 'yes')}
 	<p class="small muted">
-		Whatever happens on this device, the people you mention in the rooms are told only once you let
-		this site ask {account.server ?? 'your server'} for a proof that it’s you.
+		The people you mention in the rooms are told only once you let this site ask
+		{account.server ?? 'your server'} for proof that it’s you.
 		<button class="link" type="button" onclick={() => account.allowPushing()}>Allow it</button>
 	</p>
 {/if}

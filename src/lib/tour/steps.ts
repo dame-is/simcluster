@@ -53,8 +53,8 @@ export const TOUR_ROOMS: readonly RoomId[] = [
 
 export type TaskId = 'chat' | 'vote' | 'score' | 'whiteboard' | 'status';
 
-/** Where a thing is done: a room, or Settings. */
-export type TaskPath = Room['path'] | '/settings';
+/** Where a thing is done: a room, or the Presence page under Settings. */
+export type TaskPath = Room['path'] | '/settings/presence';
 
 /** Something to try on the way round. */
 export type Task = {
@@ -108,9 +108,9 @@ export const TASKS: readonly Task[] = [
 		id: 'status',
 		name: 'Set a status',
 		did: 'Set a status',
-		how: 'An emoji and a few words that show beside your name. It’s on the Settings page, and in the menu under your picture.',
+		how: 'An emoji and a few words that show beside your name. It’s under Presence in Settings, and in the menu under your picture.',
 		room: null,
-		path: '/settings'
+		path: '/settings/presence'
 	}
 ];
 

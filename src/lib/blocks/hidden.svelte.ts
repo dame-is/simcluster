@@ -551,7 +551,7 @@ class Hidden {
 		} catch (e) {
 			if (gen !== this.#gen) return;
 			console.warn('Mutes', e);
-			// Not allowed after all: the Settings page now says so, and offers to allow it.
+			// Not allowed after all: Blocks and mutes, under Settings, now says so, and offers to allow it.
 			if (e instanceof XrpcError && missingScope(e.error)) account.cannotReadMutes();
 			this.mutes = 'error';
 		} finally {

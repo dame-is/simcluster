@@ -19,6 +19,7 @@
 
 import { ROOMS, SUBROOMS, type Room, type Subroom } from '#lib/rooms.ts';
 import { ABOUT, HOME_NAME, PAGES, UNLISTED } from '#lib/place.ts';
+import { AREAS, type Area } from '#lib/settings/areas.ts';
 import type { Binding, Chord } from './keys.ts';
 
 export type Group = 'general' | 'go';
@@ -31,8 +32,7 @@ export type Path =
 	| typeof ABOUT.path
 	| (typeof PAGES)[number]['path']
 	| (typeof UNLISTED)[number]['path']
-	| '/settings/rooms'
-	| '/settings/shortcuts';
+	| Area['path'];
 
 export const GROUPS: readonly { id: Group; name: string; about: string }[] = [
 	{ id: 'general', name: 'Anywhere', about: 'Open things, write, and find your way.' },
@@ -160,8 +160,8 @@ const GO: Action[] = [
 	]),
 	...PAGES.map((p) => go(p.path.slice(1), p.name, p.path)),
 	go('group', UNLISTED[0].name, UNLISTED[0].path),
-	go('rooms-page', 'Rooms settings', '/settings/rooms'),
-	go('shortcuts-page', 'Keyboard shortcuts settings', '/settings/shortcuts')
+	// Each area of Settings has a page of its own. None has keys until someone gives it some.
+	...AREAS.map((area) => go(`${area.id}-page`, `${area.name} settings`, area.path))
 ];
 
 export const ACTIONS: readonly Action[] = [...GENERAL, ...GO];

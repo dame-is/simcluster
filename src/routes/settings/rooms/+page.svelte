@@ -1,258 +1,174 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
-	import { access } from '#lib/atproto/access.svelte.ts';
 	import { watching } from '#lib/news/watch.svelte.ts';
-	import { NEW_IN, NEWS_MODES } from '#lib/news/watch.ts';
+	import { NEW_IN, NEWS_MODES, type NewsMode } from '#lib/news/watch.ts';
 	import { NEWSY } from '#lib/news/news.ts';
 	import { ROOMS } from '#lib/rooms.ts';
-	import { settings } from '#lib/settings/settings.svelte.ts';
-	import { SITE_NAME } from '#lib/site.ts';
-	import { thumb } from '#lib/ui/motion.ts';
+	import AreaHead from '#lib/settings/AreaHead.svelte';
+	import Members from '#lib/settings/Members.svelte';
+	import Setting from '#lib/settings/Setting.svelte';
+	import { guide } from '#lib/tour/guide.svelte.ts';
+	import { isOut } from '#lib/tour/steps.ts';
+	import TourBar from '#lib/tour/TourBar.svelte';
+	import { tour } from '#lib/tour/tour.svelte.ts';
+	import Switch from '#lib/ui/Switch.svelte';
 
 	/**
-	 * How each room tells a member there is something new in it
-	 * (src/lib/news/watch.ts): whether Home points the way to rooms that
-	 * are off the screen at all, and for each room that can have something
-	 * new, whether it is watched (its count, and the pull at Home's edge),
-	 * counted only (its count, without the pull) or muted (nothing).
+	 * Rooms, an area of Settings (src/lib/settings/areas.ts): how each room
+	 * tells a member there is something new in it, and the tour round them.
 	 *
+	 * What is new (src/lib/news/watch.ts): whether Home points the way to
+	 * rooms that are off the screen at all, and for each room that can have
+	 * something new, whether it is watched (its count, and the pull at Home's
+	 * edge), counted only (its count, without the pull) or muted (nothing).
 	 * The chips at Home's edge are called pointers here, since each points
-	 * the way to its room; in the code they are pulls (src/lib/floor/Pulls.svelte).
+	 * the way to its room; in the code they are pulls
+	 * (src/lib/floor/Pulls.svelte).
 	 *
-	 * Kept with the rest of the settings, in the member's account once they
-	 * are signed in (src/lib/settings), so every device they sign in on
-	 * agrees. Only a member has anything new to be told about, so anyone else
-	 * is told what this will be for.
+	 * The tour (src/lib/tour): whether it is out, and how far round it they
+	 * are.
+	 *
+	 * All of it is kept with the rest of the settings, in the member's
+	 * account once they are signed in (src/lib/settings), so every device
+	 * they sign in on agrees. Only a member has anything new to be told
+	 * about, so anyone else is told what this is for.
 	 */
 
-	const now = $derived(access());
-	const member = $derived(now.kind === 'member');
+	const ON_OFF = [
+		{ id: 'on', name: 'On' },
+		{ id: 'off', name: 'Off' }
+	] as const;
 
-	/** The rooms that can have something new, in the order the site lists them. */
+	const TOUR = [
+		{ id: 'out', name: 'Out' },
+		{ id: 'away', name: 'Put away' }
+	] as const;
+
+	/** What each choice does, beside its name. */
+	const MODE_DOES: Record<NewsMode, string> = {
+		watch: 'Counts what’s new, and Home points the way.',
+		count: 'Counts what’s new, without a pointer.',
+		mute: 'Says nothing. Unmuted, it counts from when you last looked.'
+	};
+
+	/** The rooms that can have something new, in the order the site lists them, and the names of those that can't. */
 	const rooms = ROOMS.filter((room) => NEWSY.includes(room.id));
+	const quiet = new Intl.ListFormat('en', { type: 'conjunction' }).format(
+		ROOMS.filter((room) => !NEWSY.includes(room.id)).map((room) => room.name)
+	);
+
+	/** Whether the tour is out, and how far round it they are. */
+	const tourOut = $derived(isOut(tour.record));
+	const tourAt = $derived(guide.progress);
 </script>
 
-<svelte:head>
-	<title>Rooms settings · {SITE_NAME}</title>
-</svelte:head>
+<AreaHead id="rooms" />
 
-<div class="page">
-	<section class="intro">
-		<p class="kicker mono">Settings</p>
-		<h1 class="display">Rooms</h1>
-		<p class="lede">
-			What each room tells you when something new comes into it. Watch a room and Home points the
-			way to it; mute one and it says nothing at all.
+<Members
+	about="Each room tells a member how many new things it holds since they last looked, and Home points the way to it. Members choose which rooms do that, and whether the tour is out."
+>
+	<Setting name="Pointers on Home">
+		{#snippet control(by)}
+			<Switch
+				options={ON_OFF}
+				value={watching.pulls ? 'on' : 'off'}
+				pick={(id) => watching.setPulls(id === 'on')}
+				labelledby={by}
+			/>
+		{/snippet}
+		<p>
+			{#if watching.pulls}
+				When a room you watch has something new and its tile is off the screen, a pointer at Home’s
+				edge names it and shows the way.
+			{:else}
+				No pointers at Home’s edge. Rooms still count what’s new on their tiles, unless you’ve muted
+				them.
+			{/if}
 		</p>
-		{#if member}
+	</Setting>
+
+	<Setting name="Each room">
+		<dl class="key">
+			{#each NEWS_MODES as mode (mode.id)}
+				<div>
+					<dt>{mode.name}</dt>
+					<dd>{MODE_DOES[mode.id]}</dd>
+				</div>
+			{/each}
+		</dl>
+		{#if !watching.pulls}
 			<p class="small muted">
-				{#if settings.inAccount}
-					Kept in your account with your other settings, so every device you sign in on agrees.
-				{:else}
-					Kept in this browser for now.
-				{/if}
+				The pointers are off, so Watch and Count only come to the same for now.
 			</p>
 		{/if}
-	</section>
-
-	{#if member}
-		<section class="card" aria-labelledby="pointers-title">
-			<h2 id="pointers-title">Pointers on Home</h2>
-			<div class="switch two" role="group" aria-label="Pointers on Home" {@attach thumb}>
-				<button
-					class="btn"
-					data-size="small"
-					type="button"
-					aria-pressed={watching.pulls}
-					onclick={() => watching.setPulls(true)}
-				>
-					On
-				</button>
-				<button
-					class="btn"
-					data-size="small"
-					type="button"
-					aria-pressed={!watching.pulls}
-					onclick={() => watching.setPulls(false)}
-				>
-					Off
-				</button>
-			</div>
-			<p>
-				{#if watching.pulls}
-					When a room you watch has something new and its tile is off the screen, a pointer at the
-					edge of Home names it and says how many, with an arrow showing the way. Press it and the
-					room comes into view.
-				{:else}
-					No pointers at the edge of Home. The rooms still say how many new things they hold on
-					their tiles, in their cards and on the map of the rooms, unless you’ve muted them.
-				{/if}
-			</p>
-		</section>
-
-		<section class="card" aria-labelledby="each-title">
-			<div class="head">
-				<h2 id="each-title">Each room</h2>
-				<p class="small muted">Every room is watched until you choose otherwise.</p>
-			</div>
-			<dl class="key">
-				{#each NEWS_MODES as mode (mode.id)}
-					<div>
-						<dt>{mode.name}</dt>
-						<dd>
-							{#if mode.id === 'watch'}
-								It says how many new things it holds, and Home points the way to it while it’s off
-								the screen.
-							{:else if mode.id === 'count'}
-								It says how many, and Home doesn’t point the way.
-							{:else}
-								It says nothing is new. Unmute it and it counts from when you last looked in it.
-							{/if}
-						</dd>
+		<ul class="rooms">
+			{#each rooms as room (room.id)}
+				{const mode = $derived(watching.modeOf(room.id))}
+				<li class="room" style:--room={room.color} data-muted={mode === 'mute' || undefined}>
+					<div class="what">
+						<span class="name">
+							<i class="swatch" aria-hidden="true"></i>
+							{room.name}
+						</span>
+						<span class="small muted">{NEW_IN[room.id]}</span>
 					</div>
-				{/each}
-			</dl>
-			{#if !watching.pulls}
-				<p class="small muted">
-					The pointers are off, so Watch and Count only come to the same for now.
-				</p>
-			{/if}
-			<ul class="rooms">
-				{#each rooms as room (room.id)}
-					{const mode = $derived(watching.modeOf(room.id))}
-					<li class="room" style:--room={room.color} data-muted={mode === 'mute' || undefined}>
-						<div class="what">
-							<span class="name">
-								<i class="swatch" aria-hidden="true"></i>
-								{room.name}
-							</span>
-							<span class="small muted">{NEW_IN[room.id]}</span>
-						</div>
-						<div class="switch three" role="group" aria-label={room.name} {@attach thumb}>
-							{#each NEWS_MODES as choice (choice.id)}
-								<button
-									class="btn"
-									data-size="small"
-									type="button"
-									aria-pressed={mode === choice.id}
-									onclick={() => watching.setMode(room.id, choice.id)}
-								>
-									{choice.name}
-								</button>
-							{/each}
-						</div>
-					</li>
-				{/each}
-			</ul>
-			<p class="small muted">
-				The Feed, the listening room, the Map, the Directory, the Forge and Landmarks never say
-				anything is new: what they show is read only on their own pages.
-			</p>
-		</section>
+					<div class="modes">
+						<Switch
+							options={NEWS_MODES}
+							value={mode}
+							pick={(id) => watching.setMode(room.id, id)}
+							label={room.name}
+							wide
+						/>
+					</div>
+				</li>
+			{/each}
+		</ul>
+		<p class="small muted">{quiet} never say anything is new.</p>
+		<div class="reset">
+			<button
+				class="btn"
+				data-size="small"
+				type="button"
+				disabled={!watching.changed}
+				onclick={() => watching.reset()}
+			>
+				Reset all
+			</button>
+			<span class="small muted">Every room watched, with the pointers on.</span>
+		</div>
+	</Setting>
 
-		<section class="card" aria-labelledby="reset-title">
-			<h2 id="reset-title">Start again</h2>
-			<p>Every room watched, with the pointers on.</p>
-			<div class="row">
-				<button
-					class="btn"
-					data-size="small"
-					type="button"
-					disabled={!watching.changed}
-					onclick={() => watching.reset()}
-				>
-					Reset all
-				</button>
-				<a class="btn" data-size="small" data-kind="quiet" href={resolve('/settings')}>
-					Back to Settings
-				</a>
-			</div>
-		</section>
-	{:else}
-		<section class="card" aria-labelledby="later-title">
-			<h2 id="later-title">Once you’re a member</h2>
-			<p>
-				Each room says how many new things it holds since you last looked in it, and Home points the
-				way to a room with something new that’s off the screen. This is where you’ll choose which
-				rooms do that, which only count, and which say nothing.
+	<Setting name="Tour">
+		{#snippet control(by)}
+			<Switch
+				options={TOUR}
+				value={tourOut ? 'out' : 'away'}
+				pick={(id) => (id === 'out' ? tour.bringBack() : tour.putAway())}
+				labelledby={by}
+			/>
+		{/snippet}
+		<p>
+			A way round the site: a room to go into next and a few things to try, ticked off as you go.
+		</p>
+		<div class="tour-progress">
+			<TourBar rooms={tourAt.rooms} />
+			<p class="small mono">
+				{tourAt.seen} of {tourAt.rooms.length} rooms, {tourAt.done} of {tourAt.tasks.length} things tried
 			</p>
-			<div class="row">
-				<a class="btn" data-size="small" data-kind="quiet" href={resolve('/settings')}>
-					Back to Settings
-				</a>
-			</div>
-		</section>
-	{/if}
-</div>
+		</div>
+	</Setting>
+</Members>
 
 <style>
-	.page {
-		display: grid;
-		gap: 20px;
-		width: min(760px, calc(100% - 2 * var(--page-edge)));
-		margin: 0 auto;
-		padding: calc(40px + var(--inset-top)) 0 calc(64px + var(--dock-space));
-	}
-
-	.intro {
-		display: grid;
-		gap: 6px;
-	}
-
-	.kicker {
-		font-size: calc(0.8rem * var(--mono-scale));
-		text-transform: uppercase;
-		letter-spacing: 0.08em;
-		color: var(--text-tertiary);
-	}
-
-	h1 {
-		font-size: 2.4rem;
-	}
-
-	.lede {
-		font-size: 1.1rem;
-	}
-
-	.card {
-		display: grid;
-		gap: 12px;
-		padding: 20px;
-	}
-
-	h2 {
-		font-size: 1.15rem;
-	}
-
-	.head {
-		display: grid;
-		gap: 2px;
-	}
-
-	.switch {
-		display: grid;
-		gap: 4px;
-	}
-
-	.two {
-		grid-template-columns: repeat(2, 1fr);
-		max-width: 240px;
-	}
-
-	.three {
-		grid-template-columns: repeat(3, 1fr);
-		flex: 0 0 auto;
-		width: min(100%, 320px);
-	}
-
 	.key {
 		display: grid;
 		gap: 4px;
+		font-size: 0.92rem;
 	}
 
 	.key > div {
 		display: grid;
-		grid-template-columns: 7.5em 1fr;
+		grid-template-columns: 6em 1fr;
 		gap: 8px;
 	}
 
@@ -260,16 +176,8 @@
 		font-weight: 700;
 	}
 
-	/* On a phone each word goes over what it means, so neither is squeezed. */
-	@media (max-width: 520px) {
-		.key {
-			gap: 8px;
-		}
-
-		.key > div {
-			grid-template-columns: 1fr;
-			gap: 0;
-		}
+	.key dd {
+		color: var(--text-secondary);
 	}
 
 	.rooms {
@@ -285,8 +193,12 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 8px 16px;
-		padding: 12px 0;
+		padding: 10px 0;
 		border-top: 1px solid var(--border-subtle);
+	}
+
+	.room:last-child {
+		border-bottom: 1px solid var(--border-subtle);
 	}
 
 	.what {
@@ -316,9 +228,31 @@
 		opacity: 0.55;
 	}
 
-	.row {
+	.modes {
+		flex: 0 0 auto;
+		width: min(100%, 300px);
+	}
+
+	.reset {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 8px;
+		align-items: center;
+		gap: 8px 12px;
+	}
+
+	.tour-progress {
+		display: grid;
+		gap: 6px;
+		max-width: 380px;
+	}
+
+	.tour-progress p {
+		color: var(--text-secondary);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.name {
+			transition: none;
+		}
 	}
 </style>

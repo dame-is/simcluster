@@ -34,7 +34,7 @@ src/
     about/              what the simcluster is
     group/              the group: profile, rules, your membership, members
     backroom/           for admins and moderators: reports, what is hidden, members
-    settings/           your settings, and where they are kept; rooms/ for which rooms say what's new, shortcuts/ for the keyboard shortcuts
+    settings/           where your settings are kept, and a page for each area of them: presence/, blocks/, notifications/, rooms/, appearance/, shortcuts/, links/
     notifications/      every notification, and posting an announcement
     oauth/callback/     where signing in comes back to
     og/                 the share cards' pictures, drawn when the site is built

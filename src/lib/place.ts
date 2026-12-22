@@ -4,7 +4,8 @@
  * The site has three levels: Home, the rooms (and the pages that are not
  * rooms: the group, About, Notifications and Settings), and whatever a room opens inside
  * itself: a thread, a post, a game, an account's page, an earlier question,
- * an ask. Settings has a page inside it too, for the keyboard shortcuts.
+ * an ask. Settings has pages inside it too, one for each of its areas
+ * (src/lib/settings/areas.ts).
  * A room with rooms inside it (Landmarks) adds a level: its rooms are under
  * it, and what they open is under them. The site's tools
  * (src/lib/ui/Header.svelte) read this to name where the visitor is and to
@@ -19,6 +20,7 @@
 
 import { promptOfDay } from '#lib/data/prompts.ts';
 import { roomForPath, subroomForPath, type Room, type Subroom } from '#lib/rooms.ts';
+import { AREAS, SETTINGS_PATH } from '#lib/settings/areas.ts';
 
 export type Up = {
 	href: '/' | Room['path'] | Subroom['path'] | (typeof PAGES)[number]['path'];
@@ -51,14 +53,14 @@ export const ABOUT = { path: '/about', name: 'About' } as const;
 /** The other pages off Home that are not rooms, as the site's menus list them, after the rooms. */
 export const PAGES = [
 	{ path: '/notifications', name: 'Notifications' },
-	{ path: '/settings', name: 'Settings' }
+	{ path: SETTINGS_PATH, name: 'Settings' }
 ] as const;
 
-/** Pages inside the pages that are not rooms: each is a level down from the one it is in. */
-export const INNER = [
-	{ path: '/settings/rooms', name: 'Rooms', in: '/settings' },
-	{ path: '/settings/shortcuts', name: 'Keyboard shortcuts', in: '/settings' }
-] as const;
+/**
+ * Pages inside the pages that are not rooms: each is a level down from the
+ * one it is in. They are the areas of Settings.
+ */
+export const INNER = AREAS.map((area) => ({ path: area.path, name: area.name, in: SETTINGS_PATH }));
 
 /**
  * Pages off Home that are not rooms and that the menus leave out. The group

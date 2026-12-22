@@ -6,7 +6,7 @@ A bell among the site's tools, beside the theme button, opens a panel of the lat
 - **The rooms**, for members: what happened in the group's rooms that is about them, and what is new.
 - **Bluesky**, for anyone signed in who allows it: all their Bluesky notifications, with those from accounts in the cluster marked.
 
-The same things about you in the rooms, announcements, and some of Bluesky can also reach a phone or computer while the site is closed, as push notifications turned on per device on the Settings page ([docs/push.md](push.md)).
+The same things about you in the rooms, announcements, and some of Bluesky can also reach a phone or computer while the site is closed, as push notifications turned on per device in Settings, under Notifications ([docs/push.md](push.md)).
 
 The bell shows for anyone signed in, and for a visitor only while there is an announcement. A number on it counts what is new since the list was last opened, of what is the simcluster's: announcements, what is about you in the rooms, and Bluesky notifications from the cluster. Bluesky notifications from anyone else, and news from around the group, are listed without adding to it.
 

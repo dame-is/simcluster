@@ -17,7 +17,8 @@ import {
  * (`client.declared`) for this kind of device, so their Bluesky links open
  * where they declared unless they picked an app here.
  *
- * Publishing happens only when they press Publish on the Settings page. The
+ * Publishing happens only when they press Publish on the Links page under
+ * Settings (src/routes/settings/links). The
  * first time, their sign-in may not be allowed to write the record: they
  * go to their server to allow it, and when they come back to this tab the
  * publish they asked for is finished (`PENDING`).

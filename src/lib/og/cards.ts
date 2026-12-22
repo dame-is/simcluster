@@ -16,6 +16,7 @@ import { GAMES } from '#lib/arcade/board.ts';
 import type { GameId } from '#lib/data/types.ts';
 import { TIER_NAME, type Member } from '#lib/directory/members.ts';
 import { OPEN_ROOMS, ROOMS, SUBROOMS, type RoomId, type SubroomId } from '#lib/rooms.ts';
+import { AREAS, type AreaId } from '#lib/settings/areas.ts';
 import { SITE_LINE, SITE_NAME } from '#lib/site.ts';
 
 /** Which drawing a card carries: one for Home, one for each room and each thing inside one, one for an account. */
@@ -136,11 +137,40 @@ const GAME_CARDS: Card[] = (Object.keys(GAMES) as GameId[]).map((id) => {
 const SETTINGS_LINE =
 	'Who sees where you are, how the site looks, and which app Bluesky links open in. Kept in your browser, and in your own account once you sign in.';
 
-const ROOMS_LINE =
-	'Which rooms say when there’s something new in them, which have Home point the way to them, and which say nothing at all.';
+/** What each area of Settings holds (src/lib/settings/areas.ts), for the card of its page. */
+const AREA_LINES: Record<AreaId, string> = {
+	presence:
+		'A member’s status, an emoji and a few words beside their name, and whether the other members see which room they’re in.',
+	blocks:
+		'What Bluesky blocks do in the rooms, whether people you mute there are hidden here, and who is hidden from you now.',
+	notifications:
+		'What is sent to this device while the site is closed: mentions and replies in the rooms, announcements, and Bluesky from the cluster.',
+	rooms:
+		'Which rooms say when there’s something new in them, which have Home point the way to them, which say nothing at all, and the tour round them.',
+	appearance:
+		'Light or dark, the palette the site wears, the minimap in the corner, and on a phone whether the dock is folded away.',
+	shortcuts:
+		'Keys for getting about the site without the pointer, and the way to change them, give them more keys, or turn them off.',
+	links:
+		'The app that links to Bluesky profiles and posts open in, and your Aturi declaration of it.'
+};
 
-const SHORTCUTS_LINE =
-	'Keys for getting about the site without the pointer, and the way to change them, give them more keys, or turn them off.';
+/** A card for each area of Settings, drawn on the scene Settings has. */
+const AREA_CARDS: Card[] = AREAS.map((area) => ({
+	path: area.path,
+	image: `settings-${area.id}`,
+	name: area.name,
+	line: AREA_LINES[area.id],
+	title: titled(area.title),
+	description: AREA_LINES[area.id],
+	alt: `${area.title} on the ${SITE_NAME} site. ${AREA_LINES[area.id]}`,
+	within: 'Settings',
+	room: null,
+	ink: 'text-primary',
+	on: 'bg-primary',
+	scene: 'settings',
+	open: true
+}));
 
 /** What Notifications holds: the page says it in its own words once it knows who is looking. */
 const NOTIFICATIONS_LINE =
@@ -194,36 +224,7 @@ const PAGE_CARDS: Card[] = [
 		scene: 'settings',
 		open: true
 	},
-	{
-		path: '/settings/rooms',
-		image: 'settings-rooms',
-		name: 'Rooms',
-		line: ROOMS_LINE,
-		title: titled('Rooms settings'),
-		description: ROOMS_LINE,
-		alt: `Settings for the rooms on the ${SITE_NAME} site: which ones say when there’s something new in them.`,
-		within: 'Settings',
-		room: null,
-		ink: 'text-primary',
-		on: 'bg-primary',
-		scene: 'settings',
-		open: true
-	},
-	{
-		path: '/settings/shortcuts',
-		image: 'settings-shortcuts',
-		name: 'Keyboard shortcuts',
-		line: SHORTCUTS_LINE,
-		title: titled('Keyboard shortcuts'),
-		description: SHORTCUTS_LINE,
-		alt: `Keyboard shortcuts on the ${SITE_NAME} site: the keys for each place and tool, and how to change them.`,
-		within: 'Settings',
-		room: null,
-		ink: 'text-primary',
-		on: 'bg-primary',
-		scene: 'settings',
-		open: true
-	},
+	...AREA_CARDS,
 	{
 		path: '/notifications',
 		image: 'notifications',

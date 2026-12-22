@@ -8,7 +8,8 @@
 	 * version to the next: "Install app" in one Chrome is "Add to home
 	 * screen" in another.
 	 *
-	 * Used by the suggestion (InstallHint.svelte) and the Settings page.
+	 * Used by the suggestion (InstallHint.svelte) and by Notifications, under
+	 * Settings (src/routes/settings/notifications).
 	 */
 	let {
 		seen,

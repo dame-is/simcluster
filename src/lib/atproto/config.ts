@@ -361,7 +361,7 @@ export const MUTE_METHODS = {
  * (src/lib/blocks). Blocks are public records, so the site reads those
  * signed out and needs nothing for them; mutes are private, so they can
  * only be read by asking Bluesky as the person. Never part of signing in:
- * the Settings page asks for it, when someone wants people they mute hidden
+ * Blocks and mutes, under Settings, asks for it, when someone wants people they mute hidden
  * and the site can't yet see whom that is. It is two reads at Bluesky's
  * AppView: whom they mute, and which lists. It can't mute, unmute or change
  * anything.
@@ -397,7 +397,7 @@ export const DECLARATION = 'to.aturi.client.declaration';
  * Publishing which app the person opens Bluesky links in, as their Aturi
  * declaration: making the record, or replacing it. Never part of signing
  * in. The site asks for it the first time they press Publish on the
- * Settings page, sending them to their server once more, with whatever
+ * Links page under Settings, sending them to their server once more, with whatever
  * else this sign-in already has.
  */
 export const DECLARE_SCOPES: string[] = [`repo:${DECLARATION}?action=create&action=update`];
@@ -460,8 +460,8 @@ export const NOTIFY_SCOPES: string[] = [
  * what is about them, and asking for the people a line, thread or reply of
  * theirs mentions or answers to be told. It lets the site ask for those
  * tokens and nothing else. Never part of signing in, which would send
- * everyone signed in now back to sign in again: the Settings page asks for
- * it when someone turns notifications on.
+ * everyone signed in now back to sign in again: Notifications, under
+ * Settings, asks for it when someone turns notifications on.
  */
 export const PUSH_SCOPES: string[] = [REGISTER_METHOD, RELAY_METHOD].map(
 	(method) => `rpc:${method}?aud=${encodeURIComponent(PUSH_AUDIENCE)}`
