@@ -18,6 +18,7 @@ import { confirmedAtOf } from './arrival.ts';
 import { GROUP, GROUP_METHODS, HOST_METHODS, MEMBERS_SPACE } from './config.ts';
 import { asAnyone, asPerson, forgetTokens } from './host.ts';
 import { known } from './known.svelte.ts';
+import { rolesWorn } from './roles.ts';
 import { emptySaved } from './saved.ts';
 import { missingScope, notAllowed, own, XrpcError } from './xrpc.ts';
 
@@ -217,7 +218,7 @@ class Group {
 
 	/** What a member is told they are to the group: "You are a member of simcluster (admin)." */
 	get memberLine(): string {
-		const roles = this.standing?.roles.filter((role) => role !== 'member') ?? [];
+		const roles = rolesWorn(this.standing?.roles);
 		const name = this.face?.displayName ?? 'the group';
 		return `You are a member of ${name}${roles.length ? ` (${roles.join(', ')})` : ''}.`;
 	}
