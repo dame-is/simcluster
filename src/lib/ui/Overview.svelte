@@ -26,6 +26,7 @@
 	import { fades } from './fades.ts';
 	import { here } from './here.svelte.ts';
 	import { HOME_PATH } from './HomeIcon.svelte';
+	import { keyboardLift } from './keyboard.ts';
 	import Lock from './Lock.svelte';
 	import { thumb } from './motion.ts';
 	import { overview } from './overview.svelte.ts';
@@ -44,6 +45,12 @@
 	 * the rooms, the people and the things there are to do (./overview.ts). The
 	 * keys work the list from the box at its head, and everything in it is a
 	 * link or a button as well, so it can be pressed.
+	 *
+	 * On a phone the sheet comes up from the dock, as the dock's own sheets
+	 * do, and the box is at its foot, where a thumb is. Pressed, the box
+	 * brings the keyboard up over the foot of the window, so the sheet lifts
+	 * itself to stand on the keys (./keyboard.ts), with what is found above
+	 * the box.
 	 *
 	 * For a member, who is around comes with the minimap
 	 * (src/lib/floor/Minimap.svelte). Taking a person goes to where they are
@@ -423,6 +430,39 @@
 	const close = () => overview.hide();
 	afterNavigate(close);
 
+	/* ── A phone's keyboard ── */
+
+	/**
+	 * How much of the window's foot the keyboard covers while the sheet is
+	 * open on a phone, and how tall the part still in sight is: 0 for both
+	 * while no keyboard is up. The box is at the sheet's foot there, so the
+	 * sheet stands this far up the window, and is no taller than what is left.
+	 * They are read as the sheet opens and each time the browser says the
+	 * part in sight has changed. Shut, the sheet keeps the last of them, so
+	 * it goes from where it stood while the keyboard is still on its way down.
+	 */
+	let under = $state(0);
+	let sight = $state(0);
+
+	$effect(() => {
+		if (!overview.open || !display.phone) return;
+		const view = window.visualViewport;
+		if (!view) return;
+		const read = () => {
+			const lift = keyboardLift(window.innerHeight, view);
+			under = lift?.keys ?? 0;
+			sight = lift?.seen ?? 0;
+		};
+		read();
+		// An iPhone slides the part in sight down the window as well as shortening it.
+		view.addEventListener('resize', read);
+		view.addEventListener('scroll', read);
+		return () => {
+			view.removeEventListener('resize', read);
+			view.removeEventListener('scroll', read);
+		};
+	});
+
 	function then(run: () => void) {
 		close();
 		run();
@@ -728,6 +768,9 @@
 <dialog
 	class="overview drop"
 	aria-label="Search and overview"
+	data-keys={under ? '' : undefined}
+	style:--keys={under ? `${under}px` : undefined}
+	style:--seen={under ? `${sight}px` : undefined}
 	bind:this={dialog}
 	onclose={close}
 	onpointerdown={(event) => (downOnVeil = event.target === event.currentTarget)}
@@ -736,7 +779,8 @@
 		if (downOnVeil && event.target === event.currentTarget) close();
 	}}
 >
-	<div class="top">
+	<!-- The box: at the head of the sheet in a wide window, and at its foot on a phone. -->
+	<div class="box">
 		<!-- First in the sheet, so that opening it on a phone does not bring the keyboard up; drawn at the far end. -->
 		<button class="btn shut" data-kind="quiet" data-size="small" type="button" onclick={close}>
 			<span class="mono shut-key" aria-hidden="true">esc</span>
@@ -745,37 +789,40 @@
 			</svg>
 			<span class="sr-only">Close</span>
 		</button>
-		<svg class="lens" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
-			<circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.6" />
-			<path
-				d="m10.5 10.5 3.25 3.25"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="1.6"
-				stroke-linecap="round"
+		<!-- On a phone the lens and the field are drawn in a box of their own, with the cross outside it. -->
+		<div class="query">
+			<svg class="lens" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
+				<circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.6" />
+				<path
+					d="m10.5 10.5 3.25 3.25"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="1.6"
+					stroke-linecap="round"
+				/>
+			</svg>
+			<input
+				class="ask"
+				type="text"
+				role="combobox"
+				aria-expanded="true"
+				aria-controls="{uid}-list"
+				aria-activedescendant={options.length ? `${uid}-o${lit}` : undefined}
+				aria-autocomplete="list"
+				aria-label="Search the rooms, who is around, and things to do"
+				placeholder={display.phone
+					? 'Search rooms and people'
+					: 'Go to a room, find someone, change the look'}
+				autocomplete="off"
+				autocapitalize="off"
+				spellcheck="false"
+				enterkeyhint="go"
+				bind:this={field}
+				bind:value={query}
+				oninput={() => (active = 0)}
+				onkeydown={onkeys}
 			/>
-		</svg>
-		<input
-			class="ask"
-			type="text"
-			role="combobox"
-			aria-expanded="true"
-			aria-controls="{uid}-list"
-			aria-activedescendant={options.length ? `${uid}-o${lit}` : undefined}
-			aria-autocomplete="list"
-			aria-label="Search the rooms, who is around, and things to do"
-			placeholder={display.phone
-				? 'Search rooms and people'
-				: 'Go to a room, find someone, change the look'}
-			autocomplete="off"
-			autocapitalize="off"
-			spellcheck="false"
-			enterkeyhint="go"
-			bind:this={field}
-			bind:value={query}
-			oninput={() => (active = 0)}
-			onkeydown={onkeys}
-		/>
+		</div>
 	</div>
 
 	<div class="body" data-searching={searching ? '' : undefined} bind:this={body} {@attach fades}>
@@ -1001,13 +1048,18 @@
 
 	/* ─── The box ─── */
 
-	.top {
+	.box {
 		display: flex;
 		flex: none;
 		align-items: center;
 		gap: 10px;
 		padding: 0 10px 0 16px;
 		border-bottom: 1px solid var(--border-medium);
+	}
+
+	/* The lens and the field stand in the box's own row, except on a phone. */
+	.query {
+		display: contents;
 	}
 
 	.lens {
@@ -1391,31 +1443,75 @@
 	}
 
 	/*
-	 * A phone: a sheet from the top of the screen, in one column. The keys it
-	 * names are not there to press, so they are not named, and there is a cross
-	 * to close it by.
+	 * A phone: a sheet up from the dock, where the dock's own sheets stand
+	 * (src/lib/ui/Header.svelte), in one column. The box is at its foot, in
+	 * reach of a thumb, and the cross that closes the sheet is beside it. The
+	 * keys the sheet names are not there to press, so they are not named.
 	 */
 	@media (max-width: 760px) {
 		.overview {
 			position: fixed;
-			inset: calc(var(--inset-top) + var(--dock-gap)) var(--dock-gap) auto var(--dock-gap);
+			inset: auto var(--dock-gap) calc(var(--dock-space) + 2px) var(--dock-gap);
 			width: auto;
-			max-height: calc(100dvh - var(--inset-top) - 2 * var(--dock-gap));
+			max-height: calc(100dvh - var(--dock-space) - var(--inset-top) - 16px);
 			margin: 0;
 			border-radius: var(--radius-dock);
+			/* It comes up into its place, where a wide window's comes down (`dialog.drop` in src/motion.css). */
+			translate: 0 14px;
 		}
 
-		.top {
-			padding: 0 6px 0 14px;
+		@starting-style {
+			.overview[open] {
+				translate: 0 14px;
+			}
+		}
+
+		/*
+		 * The keyboard is up, over the dock and the foot of the window: the sheet
+		 * stands on the keys, and is no taller than what is left in sight
+		 * (./keyboard.ts works both out).
+		 */
+		.overview[data-keys] {
+			bottom: calc(var(--keys) + var(--dock-gap));
+			max-height: calc(var(--seen) - var(--inset-top) - 2 * var(--dock-gap));
+		}
+
+		/*
+		 * The box, last in the sheet. Its field starts where the cards and the
+		 * rows over it start, and the cross ends where they end.
+		 */
+		.box {
+			order: 1;
+			gap: 0;
+			padding: 8px 4px 8px 18px;
+			border-top: 1px solid var(--border-medium);
+			border-bottom: 0;
+		}
+
+		/* A field of its own, so the cross beside it reads as closing the sheet and not as emptying the field. */
+		.query {
+			display: flex;
+			flex: 1;
+			align-items: center;
+			gap: 10px;
+			min-width: 0;
+			padding: 0 12px;
+			border: var(--edge) solid var(--border-medium);
+			border-radius: var(--radius-control);
+		}
+
+		.query:focus-within {
+			border-color: var(--text-accent);
 		}
 
 		.ask {
-			height: 54px;
+			height: 42px;
 			font-size: 16px;
 		}
 
 		.shut {
 			width: 44px;
+			height: 44px;
 			padding: 0;
 		}
 

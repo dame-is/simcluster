@@ -265,7 +265,7 @@
 		border-top: 1px solid var(--border-medium);
 	}
 
-	/* A phone with a keyboard: one column, a sheet from the top of the screen like the overview. */
+	/* A phone with a keyboard: one column, in a sheet from the top of the screen. */
 	@media (max-width: 760px) {
 		.keys-sheet {
 			position: fixed;
