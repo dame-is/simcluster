@@ -9,7 +9,8 @@
  * down by the group) keeps its place under a stand-in for it, so the
  * replies to one gone reply stay together. Replies that answer each other
  * in a ring, which only a forged record can do, are cut at the oldest of
- * them, which goes to the top.
+ * them, which goes to the top. A chain of replies goes DEEPEST levels down
+ * and no further: what comes after is listed under the last of them.
  *
  * Pure, so it can be tested without a browser.
  */
@@ -36,11 +37,18 @@ export type TreeNode<T extends Twig = Branch> = {
 };
 
 /**
+ * How many levels the tree has at most. Each is drawn inside the last, and a
+ * page stops setting replies in long before this.
+ */
+export const DEEPEST = 50;
+
+/**
  * The replies of one thread, or under one answer, as a tree. `replies`
  * should be oldest first, as the rooms give them.
  */
 export function replyTree<T extends Twig = Branch>(replies: readonly T[]): TreeNode<T>[] {
-	const byId = new Map(replies.map((r) => [r.id, r] as const));
+	/** Where each reply comes in the order they were given. */
+	const order = new Map(replies.map((r, i) => [r.id, i] as const));
 	const kids = new Map<string, T[]>();
 	/** What sits at the top, in order: replies to the thread, and stand-ins, where their first reply came. */
 	const top: { id: string; reply: T | null }[] = [];
@@ -55,21 +63,31 @@ export function replyTree<T extends Twig = Branch>(replies: readonly T[]): TreeN
 		const list = kids.get(parent);
 		if (list) list.push(reply);
 		else kids.set(parent, [reply]);
-		if (!byId.has(parent) && !placed.has(parent)) {
+		if (!order.has(parent) && !placed.has(parent)) {
 			placed.add(parent);
 			top.push({ id: parent, reply: null });
 		}
 	}
 
 	const seen = new Set<string>();
-	const build = (id: string, reply: T | null): TreeNode<T> => {
+	const build = (id: string, reply: T | null, level = 1): TreeNode<T> => {
 		seen.add(id);
 		const children: TreeNode<T>[] = [];
-		for (const child of kids.get(id) ?? []) {
+		const last = level === DEEPEST - 1;
+		const below = [...(kids.get(id) ?? [])];
+		for (const child of below) {
 			// The parent's own parent can be among its children only in a ring: it is placed already.
 			if (child.parent === child.id || seen.has(child.id)) continue;
-			children.push(build(child.id, child));
+			if (last) {
+				// The replies to this one are listed beside it, since there is no level left for them.
+				seen.add(child.id);
+				children.push({ id: child.id, reply: child, children: [], under: 0 });
+				for (const next of kids.get(child.id) ?? []) below.push(next);
+			} else {
+				children.push(build(child.id, child, level + 1));
+			}
 		}
+		if (last) children.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
 		const under = children.reduce((n, c) => n + (c.reply ? 1 : 0) + c.under, 0);
 		return { id, reply, children, under };
 	};

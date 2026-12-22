@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
-	import { SvelteMap } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { COLLECTIONS } from '#lib/atproto/config.ts';
@@ -11,9 +10,11 @@
 	import ReplyTree from '#lib/forum/ReplyTree.svelte';
 	import { anchorOf, idOfAnchor, pathTo, replyTree, type TreeNode } from '#lib/forum/tree.ts';
 	import { icebreakersUi as ui } from '#lib/forum/ui.svelte.ts';
+	import { unsent } from '#lib/forum/unsent.svelte.ts';
 	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import { roomById } from '#lib/rooms.ts';
 	import { land, landing } from '#lib/talk/landing.svelte.ts';
+	import { overBy } from '#lib/talk/length.ts';
 	import MentionField from '#lib/talk/MentionField.svelte';
 	import ReactButton from '#lib/talk/ReactButton.svelte';
 	import Reactions from '#lib/talk/Reactions.svelte';
@@ -104,36 +105,28 @@
 
 	/* ── Answering ── */
 
-	/** Answers written and not sent yet, by the question's id: the question open can change under the form. */
-	const answerDrafts = new SvelteMap<string, string>();
-	const answerDraft = $derived(answerDrafts.get(prompt.id) ?? '');
-	/** The question whose answer is being changed. */
-	let editing = $state<string | null>(null);
+	const answerDraft = $derived(unsent.answers.get(prompt.id) ?? '');
 
 	function submit(event: SubmitEvent) {
 		event.preventDefault();
 		const question = prompt.id;
 		const words = answerDraft;
-		const was = editing;
+		const changing = unsent.changing === question;
 		const id = store.answer(question, words);
 		if (!id) return;
-		store.ifRefused(id, () => {
-			if (answerDrafts.get(question)?.trim()) return;
-			answerDrafts.set(question, words);
-			editing ??= was;
-		});
-		answerDrafts.delete(question);
-		editing = null;
+		store.ifRefused(id, () => unsent.giveBackAnswer(question, words, changing));
+		unsent.answers.delete(question);
+		if (changing) unsent.changing = null;
 	}
 
 	function edit() {
-		if (!answerDraft && mine) answerDrafts.set(prompt.id, mine.text);
-		editing = prompt.id;
+		if (!answerDraft && mine) unsent.answers.set(prompt.id, mine.text);
+		unsent.changing = prompt.id;
 	}
 
 	function cancel() {
-		answerDrafts.delete(prompt.id);
-		editing = null;
+		unsent.answers.delete(prompt.id);
+		unsent.changing = null;
 	}
 
 	/* ── Replying ── */
@@ -147,6 +140,7 @@
 	function sendReply(event: SubmitEvent, answer: string) {
 		event.preventDefault();
 		const words = ui.drafts.get(answer) ?? '';
+		if (overBy(words, ANSWER_REPLY)) return;
 		const id = store.replyToAnswer(answer, words);
 		if (!id) return;
 		store.ifRefused(id, () => ui.giveBack(answer, words));
@@ -213,7 +207,6 @@
 
 	/* ── Adding a question ── */
 
-	let question = $state('');
 	let sent = $state<string | null>(null);
 	const ownWaiting = $derived(
 		turns.waiting.filter((turn) => !!store.me && turn.prompt.by?.id === store.me.id).length
@@ -222,20 +215,18 @@
 
 	function add(event: SubmitEvent) {
 		event.preventDefault();
-		const words = question;
+		const words = unsent.question;
 		const id = store.addQuestion(words);
 		if (!id) return;
-		store.ifRefused(id, () => {
-			if (!question.trim()) question = words;
-		});
+		store.ifRefused(id, () => unsent.giveBackQuestion(words));
 		sent = id;
-		question = '';
+		unsent.question = '';
 	}
 
 	/** Take back one of your own questions before it comes up. Its words go back in the box, if that is empty. */
 	function takeBack(turn: Turn) {
 		store.removeQuestion(turn.prompt.id);
-		if (!question.trim()) question = turn.prompt.text;
+		unsent.giveBackQuestion(turn.prompt.text);
 	}
 </script>
 
@@ -311,7 +302,7 @@
 
 				{#if comes !== null}
 					<p class="small muted">It can be answered once it comes up.</p>
-				{:else if mine && editing !== prompt.id}
+				{:else if mine && unsent.changing !== prompt.id}
 					<p class="small muted">
 						You answered this.
 						<button class="link" type="button" onclick={edit}>Change your answer</button>
@@ -324,13 +315,13 @@
 							class="field"
 							rows="3"
 							maxlength="600"
-							bind:value={() => answerDraft, (v) => answerDrafts.set(prompt.id, v)}
+							bind:value={() => answerDraft, (v) => unsent.answers.set(prompt.id, v)}
 							required></textarea>
 						<div class="actions">
 							<button class="btn" data-kind="primary" type="submit" disabled={!answerDraft.trim()}>
 								{mine ? 'Save answer' : 'Answer'}
 							</button>
-							{#if editing === prompt.id}
+							{#if unsent.changing === prompt.id}
 								<button class="btn" data-kind="quiet" type="button" onclick={cancel}>
 									Cancel
 								</button>
@@ -430,8 +421,8 @@
 									<MentionField
 										id="{anchor}-field"
 										rows={2}
-										maxlength={ANSWER_REPLY}
-										focus
+										limit={ANSWER_REPLY}
+										focus={ui.pressed}
 										required
 										first={firstFor(answer)}
 										bind:value={() => draft, (v) => ui.drafts.set(answer.id, v)}
@@ -443,7 +434,7 @@
 											data-kind="primary"
 											data-size="small"
 											type="submit"
-											disabled={!draft.trim()}
+											disabled={!draft.trim() || overBy(draft, ANSWER_REPLY) > 0}
 										>
 											Post reply
 										</button>
@@ -506,7 +497,7 @@
 							rows="2"
 							maxlength={QUESTION_TEXT}
 							placeholder="What would you ask everyone?"
-							bind:value={question}
+							bind:value={unsent.question}
 							disabled={full}
 							required></textarea>
 						<BusyButton
@@ -518,7 +509,7 @@
 							data-kind="primary"
 							data-size="small"
 							type="submit"
-							disabled={full || !question.trim()}
+							disabled={full || !unsent.question.trim()}
 						/>
 						{#if full}
 							<p class="small muted" in:fold>

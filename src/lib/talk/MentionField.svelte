@@ -1,8 +1,11 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { hidden } from '#lib/blocks/hidden.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
+	import { count as counted } from '#lib/data/text.ts';
 	import Disc from '#lib/ui/Disc.svelte';
+	import { fold } from '#lib/ui/motion.ts';
+	import { overBy } from './length.ts';
 	import { complete, suggestMembers, typingAt, type Mentionable } from './mentions.ts';
 	import { people } from './people.svelte.ts';
 	import { completePlace, placingAt, suggestPlaces, type Linkable } from './places.ts';
@@ -22,6 +25,9 @@
 	 * The list hangs under the line being written, found by a hidden copy of
 	 * the text set the same way as the box, or over it where there is no
 	 * room under it.
+	 *
+	 * With `limit`, words that are too long stay whole and a line under the
+	 * box says by how much (./length.ts). The form is not to send them.
 	 */
 	let {
 		id,
@@ -29,6 +35,8 @@
 		field = $bindable(),
 		rows = 4,
 		maxlength = 4000,
+		limit,
+		limitBytes,
 		required = false,
 		focus = false,
 		first = [],
@@ -45,7 +53,12 @@
 		/** The box itself, for whatever wants to move it or mark it. */
 		field?: HTMLTextAreaElement;
 		rows?: number;
+		/** Where the box stops taking more, for one without a `limit`. */
 		maxlength?: number;
+		/** How long what is written can be, in characters. */
+		limit?: number;
+		/** And in bytes, where that is less than a reply can be. */
+		limitBytes?: number;
 		required?: boolean;
 		/** Put the caret in it as soon as it is drawn. */
 		focus?: boolean;
@@ -75,6 +88,7 @@
 	let width = $state(0);
 	/** Counts the box's scrolls, so the list follows the line it hangs from. */
 	let scrolled = $state(0);
+	const over = $derived(limit === undefined ? 0 : overBy(value, limit, limitBytes));
 
 	const partial = $derived(focused ? typingAt(value, caret, summons) : null);
 	/** A link to a place being typed after #, where no mention is. */
@@ -200,7 +214,7 @@
 		bind:this={field}
 		bind:value
 		{rows}
-		{maxlength}
+		maxlength={limit === undefined ? maxlength : undefined}
 		{required}
 		{placeholder}
 		{enterkeyhint}
@@ -208,6 +222,8 @@
 		aria-autocomplete="list"
 		aria-controls="{id}-list"
 		aria-activedescendant={listing ? `${id}-opt-${active}` : undefined}
+		aria-invalid={over > 0 || undefined}
+		aria-describedby={over ? `${id}-over` : undefined}
 		oninput={where}
 		onkeyup={where}
 		onpointerup={where}
@@ -219,8 +235,11 @@
 		onblur={() => (focused = false)}
 		{onkeydown}
 		{@attach (node) => {
-			if (focus) node.focus();
+			if (untrack(() => focus)) node.focus();
 		}}></textarea>
+	{#if over}
+		<p id="{id}-over" class="over small" in:fold out:fold>{counted(over, 'character')} over</p>
+	{/if}
 
 	{#if listing}
 		<div class="field mirror" aria-hidden="true">
@@ -297,6 +316,12 @@
 	.mention-field {
 		position: relative;
 		width: 100%;
+	}
+
+	.over {
+		padding-top: 4px;
+		font-weight: 600;
+		color: var(--danger);
 	}
 
 	/* The box and its hidden copy wrap their words the same way. */

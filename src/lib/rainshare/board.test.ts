@@ -169,6 +169,22 @@ describe('boardFrom', () => {
 		}
 	});
 
+	it('leaves out an ask with more words than Rainshare takes, counting as a person does', () => {
+		const flag = '🏳️‍🌈';
+		const fits = [{ spec: 'a'.repeat(10_000) }, { spec: flag.repeat(5_000) }, { spec: '' }];
+		const long = [
+			{ spec: 'a'.repeat(10_001) },
+			{ spec: '\r\n'.repeat(10_001) },
+			{ spec: `a${'\u0301'.repeat(40_000)}` },
+			{ specUrl: `https://example.com/${'a'.repeat(2048)}` },
+			{ wants: { notes: 'a'.repeat(2049) } }
+		];
+		const shown = (more: Record<string, unknown>) =>
+			boardFrom([seed(KAI, 'Long', 1, more)], { now: NOW }).length;
+		expect(fits.map(shown)).toEqual(fits.map(() => 1));
+		expect(long.map(shown)).toEqual(long.map(() => 0));
+	});
+
 	it('leaves out a take or work turned in with a field of the wrong kind', () => {
 		const ask = seed(ME, 'Fine', 2);
 		const url = 'https://github.com/dame-is/simcluster/pull/1';

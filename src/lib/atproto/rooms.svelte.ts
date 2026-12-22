@@ -35,6 +35,7 @@
  * visitor downloads.
  */
 
+import { lexEquals, type LexValue } from '@atproto/lex-data';
 import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { SpaceClient } from '@atproto/lex-space';
 import { screen, type Sight } from '#lib/blocks/hidden.ts';
@@ -52,6 +53,7 @@ import type {
 import * as net from '#lib/lexicons/net.ts';
 import type { Written } from '#lib/push/relay.ts';
 import { channelOf, MAIN, type ChannelId } from '#lib/talk/channels.ts';
+import type { RefusedLine } from '#lib/talk/refused.ts';
 import { pinsOf } from '#lib/talk/pins.ts';
 import { COLLECTIONS, GROUP, LABEL, ROOMS_SPACE } from './config.ts';
 import { SpaceCopy, type Copied, type Listed } from './copy.ts';
@@ -68,6 +70,7 @@ import {
 	keyOf,
 	labelsOf,
 	make,
+	nextChange,
 	parseUri,
 	presenceOf,
 	PRESENCE_WINDOW,
@@ -128,12 +131,20 @@ type AnyRecord = Parameters<SpaceClient['createRecord']>[0];
 /** A record of this member's, or of the group's, not yet read back: it has no CID until it is. */
 const unread = (rec: Rec): Copied => ({ ...rec, cid: '' });
 
+/** Whether two records say the same, or neither is there. */
+const sameRecord = (a: Copied | null, b: Copied | null) =>
+	a && b ? lexEquals(a.value as LexValue, b.value as LexValue) : a === b;
+
 /** The newest write to a record that has not settled yet. */
 type OnItsWay = {
 	/** The record as it is to be, or null for a deletion. */
 	rec: Copied | null;
 	/** What the server has there, to go back to if this is refused. */
 	saved: Copied | null;
+	/** What had last been read there (`SpaceCopy.read`). Once that is something else, it has been read since this was made. */
+	read: Copied | null | undefined;
+	/** Whether what has been read there since is what this was to leave: the server has it, answer or none. */
+	landed: boolean;
 	/** Settles when this does: the next write to the record waits for it. */
 	done: Promise<unknown>;
 	/** Told if this is refused (`ifRefused`). */
@@ -155,16 +166,8 @@ export class SharedRooms {
 	#pending = new Map<string, OnItsWay>();
 	/** Counts every write that starts or settles, so whatever shows a thing as on its way looks again. */
 	#settled = $state(0);
-	/**
-	 * A line of chat this member's server refused, with its words, its
-	 * channel and the line it replied to, until that channel's box takes it back.
-	 */
-	refused = $state.raw<{
-		id: string;
-		text: string;
-		channel: ChannelId;
-		parent: string | null;
-	} | null>(null);
+	/** The lines of chat this member's server refused, each until its channel's box takes it back. */
+	refused = $state.raw<readonly RefusedLine[]>([]);
 	#opening: Opening;
 	/** Whether the presence records read first, on opening, have come (or been waited for long enough). */
 	#glanced = $state(false);
@@ -212,8 +215,8 @@ export class SharedRooms {
 			space: ROOMS_SPACE,
 			did: this.did,
 			name: 'Rooms',
-			changed: () => {
-				this.#reapply();
+			changed: (repo) => {
+				this.#reapply(repo);
 				this.#opening.changed();
 			}
 		});
@@ -283,7 +286,13 @@ export class SharedRooms {
 		return this.#lastContent;
 	});
 
-	#all = $derived(toDb(this.#content, nameOf));
+	/** When what the rooms show next changes though no record does: once it has passed, `#all` is worked out again. */
+	#due = $derived(nextChange(this.#content, clock.now));
+
+	#all = $derived.by(() => {
+		void this.#due;
+		return toDb(this.#content, nameOf);
+	});
 
 	/** The rooms' data as this member sees them, without whoever is hidden from them. */
 	db = $derived(screen(this.#all, (did) => this.#sight(did)));
@@ -523,13 +532,20 @@ export class SharedRooms {
 		this.#glanced = true;
 	}
 
-	/** Lay the member's unconfirmed writes back over what was read, so nothing flickers out. */
-	#reapply() {
+	/**
+	 * Lay the member's unconfirmed writes back over what was read, so nothing
+	 * flickers out. What was read has the last word on what is saved, over what
+	 * this browser saved there itself (which has no CID) too.
+	 */
+	#reapply(repo?: string) {
 		for (const [key, write] of this.#pending) {
-			const read = this.#recs.get(key) ?? null;
-			if (read === write.rec) continue;
-			// Read since the write was made: this is what there is to go back to now.
-			write.saved = read;
+			const read = this.#copy.read(key);
+			const own = write.saved?.cid === '' && write.saved.repo === repo;
+			if (own || (read !== write.read && !(read && read.cid === write.read?.cid))) {
+				write.read = read;
+				write.saved = read ?? null;
+				write.landed = sameRecord(write.saved, write.rec);
+			}
 			this.#lay(key, write.rec);
 		}
 	}
@@ -549,14 +565,15 @@ export class SharedRooms {
 	 * round, and is not sent at all if a newer one has been made by then. True
 	 * once the server has it. When it is refused, what the server has shows
 	 * again and it throws, unless a newer one has taken its place, since what
-	 * comes of that one is what counts.
+	 * comes of that one is what counts. One whose answer was lost, but which has
+	 * been read back, went through.
 	 */
 	async #write(key: string, rec: Copied | null, send: () => Promise<unknown>): Promise<boolean> {
 		const before = this.#pending.get(key);
 		const saved = before ? before.saved : (this.#recs.get(key) ?? null);
 		let settle = () => {};
 		const done = new Promise<void>((resolve) => (settle = resolve));
-		const write: OnItsWay = { rec, saved, done };
+		const write: OnItsWay = { rec, saved, read: this.#copy.read(key), landed: false, done };
 		const newest = () => this.#pending.get(key) === write;
 		this.#pending.set(key, write);
 		this.#lay(key, rec);
@@ -569,7 +586,8 @@ export class SharedRooms {
 			}
 			await send();
 			const next = this.#pending.get(key);
-			if (next) next.saved = rec;
+			// Unless what came after this has been read back, which this answer came too late for.
+			if (next && !next.landed) next.saved = rec;
 			this.#schedule(300);
 			return true;
 		} catch (e) {
@@ -579,6 +597,7 @@ export class SharedRooms {
 			}
 			this.#lay(key, write.saved);
 			this.#opening.show();
+			if (write.landed) return true;
 			if (!this.#closed) write.refused?.();
 			throw e;
 		} finally {
@@ -618,12 +637,13 @@ export class SharedRooms {
 			};
 			if (write.collection === COLLECTIONS.message && typeof text === 'string') {
 				const to = typeof parent === 'string' ? parseUri(parent) : null;
-				this.refused = {
+				const line = {
 					id: idOf(this.did, write.rkey),
 					text,
 					channel: channelOf(channel) ?? MAIN,
 					parent: to ? idOf(to.repo, to.rkey) : null
 				};
+				this.refused = [...this.refused, line];
 			}
 			return false;
 		}
@@ -649,10 +669,11 @@ export class SharedRooms {
 		if (write) write.refused = back;
 	}
 
-	takeRefused(): string | null {
-		const text = this.refused?.text ?? null;
-		this.refused = null;
-		return text;
+	/** The lines refused in a channel, for its box to take back. */
+	takeRefused(channel: ChannelId): RefusedLine[] {
+		const lines = this.refused.filter((line) => line.channel === channel);
+		if (lines.length) this.refused = this.refused.filter((line) => line.channel !== channel);
+		return lines;
 	}
 
 	async #remove(collection: string, rkey: string, quiet = false): Promise<boolean> {

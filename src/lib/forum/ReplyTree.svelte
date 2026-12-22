@@ -12,6 +12,7 @@
 	import Byline from '#lib/ui/Byline.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fresh, PANEL, still } from '#lib/ui/motion.ts';
+	import { overBy } from '#lib/talk/length.ts';
 	import MentionField from '#lib/talk/MentionField.svelte';
 	import PinIcon from '#lib/talk/PinIcon.svelte';
 	import { pinLine, type Pin } from '#lib/talk/pins.ts';
@@ -83,6 +84,7 @@
 	function send(event: SubmitEvent, parent: string) {
 		event.preventDefault();
 		const words = ui.drafts.get(parent) ?? '';
+		if (overBy(words, maxlength)) return;
 		const id = post(words, parent);
 		if (!id) return;
 		store.ifRefused(id, () => ui.giveBack(parent, words));
@@ -221,8 +223,8 @@
 								<MentionField
 									id="{anchor}-field"
 									rows={compact ? 2 : 3}
-									{maxlength}
-									focus
+									limit={maxlength}
+									focus={ui.pressed}
 									required
 									{first}
 									bind:value={() => draft, (v) => ui.drafts.set(node.id, v)}
@@ -234,7 +236,7 @@
 										data-kind="primary"
 										data-size="small"
 										type="submit"
-										disabled={!draft.trim()}
+										disabled={!draft.trim() || overBy(draft, maxlength) > 0}
 									>
 										Post reply
 									</button>

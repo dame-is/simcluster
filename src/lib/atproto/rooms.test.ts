@@ -141,7 +141,7 @@ const fake = vi.hoisted(() => {
 		}
 	}
 
-	return { state, put, SpaceReader, SpaceClient };
+	return { state, put, remove, SpaceReader, SpaceClient };
 });
 
 vi.mock('@atproto/lex-space', () => ({
@@ -347,7 +347,7 @@ describe('SharedRooms', () => {
 		await vi.advanceTimersByTimeAsync(0);
 		expect(texts(rooms)).toEqual([]);
 		expect(rooms.error).toMatch(/did not save/);
-		expect(rooms.refused).toMatchObject({ text: 'will not save', channel: 'chat' });
+		expect(rooms.refused).toMatchObject([{ text: 'will not save', channel: 'chat' }]);
 		rooms.close();
 	});
 
@@ -358,9 +358,24 @@ describe('SharedRooms', () => {
 		fake.state.refuseWrites = true;
 		rooms.say('also the polls', 'polls');
 		await vi.advanceTimersByTimeAsync(0);
-		expect(rooms.refused).toMatchObject({ text: 'also the polls', channel: 'polls' });
-		expect(rooms.takeRefused()).toBe('also the polls');
-		expect(rooms.refused).toBeNull();
+		expect(rooms.takeRefused('chat')).toEqual([]);
+		expect(rooms.takeRefused('polls')).toMatchObject([
+			{ text: 'also the polls', channel: 'polls' }
+		]);
+		expect(rooms.refused).toEqual([]);
+		rooms.close();
+	});
+
+	it('keeps every refused line until its own channel takes it back', async () => {
+		const rooms = await open();
+		fake.state.refuseWrites = true;
+		rooms.say('one');
+		rooms.say('for the polls', 'polls');
+		rooms.say('two');
+		await vi.advanceTimersByTimeAsync(0);
+		expect(rooms.takeRefused('chat').map((line) => line.text)).toEqual(['one', 'two']);
+		expect(rooms.takeRefused('polls').map((line) => line.text)).toEqual(['for the polls']);
+		expect(rooms.takeRefused('chat')).toEqual([]);
 		rooms.close();
 	});
 
@@ -375,11 +390,9 @@ describe('SharedRooms', () => {
 		fake.state.refuseWrites = true;
 		rooms.say('coffee, actually', 'chat', first);
 		await vi.advanceTimersByTimeAsync(0);
-		expect(rooms.refused).toMatchObject({
-			text: 'coffee, actually',
-			channel: 'chat',
-			parent: first
-		});
+		expect(rooms.refused).toMatchObject([
+			{ text: 'coffee, actually', channel: 'chat', parent: first }
+		]);
 		rooms.close();
 	});
 
@@ -808,6 +821,78 @@ describe('writing in the rooms', () => {
 		expect(notes()).toEqual([]);
 		await settle();
 		expect(notes()).toEqual(['mine']);
+		expect(rooms.error).toMatch(/did not save/);
+		rooms.close();
+	});
+
+	it('counts a line as said when it was read back before its answer was lost', async () => {
+		const written = vi.fn();
+		const rooms = await open({ written });
+		const held = hold();
+		const id = rooms.say('hello')!;
+		const line = make.message('hello')!.record;
+		// Their server keeps its own copy, with its fields in an order of its own.
+		fake.put(ME, COLLECTIONS.message, held[0].rkey, {
+			text: 'hello',
+			createdAt: line.createdAt,
+			$type: line.$type
+		});
+		await vi.advanceTimersByTimeAsync(20_000);
+		expect(rooms.sending(id)).toBe(true);
+		held[0].refuse();
+		await settle();
+		expect(texts(rooms)).toEqual(['hello']);
+		expect(rooms.sending(id)).toBe(false);
+		expect(rooms.refused).toEqual([]);
+		expect(rooms.error).toBeNull();
+		expect(written).toHaveBeenCalledOnce();
+		rooms.close();
+	});
+
+	it('leaves something deleted when it was read as gone before the answer was lost', async () => {
+		seed(ME, make.note('mine', 0, 0, 'data-1'));
+		const rooms = await open();
+		const held = hold();
+		rooms.removeNote(rooms.db.notes[0].id.split('/')[1]);
+		fake.remove(ME, COLLECTIONS.note, held[0].rkey);
+		await vi.advanceTimersByTimeAsync(20_000);
+		held[0].refuse();
+		await settle();
+		expect(rooms.db.notes).toEqual([]);
+		expect(rooms.error).toBeNull();
+		await vi.advanceTimersByTimeAsync(20_000);
+		expect(rooms.db.notes).toEqual([]);
+		rooms.close();
+	});
+
+	it('leaves gone what was put up and taken down between two reads', async () => {
+		seed(ME, make.message('earlier'));
+		const rooms = await open();
+		const held = hold();
+		rooms.addNote('mine', 0, 0, 'data-1');
+		held[0].pass();
+		await settle();
+		rooms.removeNote(rooms.db.notes[0].id.split('/')[1]);
+		fake.remove(ME, COLLECTIONS.note, held[1].rkey);
+		await vi.advanceTimersByTimeAsync(20_000);
+		held[1].refuse();
+		await settle();
+		expect(rooms.db.notes).toEqual([]);
+		rooms.close();
+	});
+
+	it('brings back something whose delete was refused, though its repo was read meanwhile', async () => {
+		seed(ME, make.note('mine', 0, 0, 'data-1'));
+		const rooms = await open();
+		const held = hold();
+		rooms.removeNote(rooms.db.notes[0].id.split('/')[1]);
+		seed(ME, make.message('from another tab'));
+		await vi.advanceTimersByTimeAsync(20_000);
+		expect(texts(rooms)).toEqual(['from another tab']);
+		expect(rooms.db.notes).toEqual([]);
+		held[0].refuse();
+		await settle();
+		expect(rooms.db.notes.map((note) => note.text)).toEqual(['mine']);
 		expect(rooms.error).toMatch(/did not save/);
 		rooms.close();
 	});

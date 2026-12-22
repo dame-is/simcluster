@@ -34,12 +34,14 @@
 	} from './channels.ts';
 	import { talk } from './channels.svelte.ts';
 	import { land, landing } from './landing.svelte.ts';
+	import { LINE, LINE_BYTES, lineOverBy } from './length.ts';
 	import MentionField from './MentionField.svelte';
 	import type { Mentionable } from './mentions.ts';
 	import PinIcon from './PinIcon.svelte';
 	import { pinLine, pinnedUntil } from './pins.ts';
 	import ReactButton from './ReactButton.svelte';
 	import Reactions from './Reactions.svelte';
+	import { putBack, type RefusedLine } from './refused.ts';
 	import RichText from './RichText.svelte';
 	import { lineAnchor, lineHref } from './spots.ts';
 
@@ -302,16 +304,17 @@
 		replyTo = null;
 	}
 
-	// A line the member's server refused, said here: its words come back into the box, ahead of
-	// anything typed since, and so does the line it replied to, unless another reply was started since.
+	/** The refused lines put back in the box so far, so that the next goes in its order among them. */
+	let putBackSoFar: RefusedLine[] = [];
+
+	// Lines the member's server refused, said here: their words come back into the box, ahead of
+	// anything typed since, and so does the line they replied to, unless another reply was started since.
 	$effect(() => {
-		if (store.shared?.refused?.channel !== channel) return;
+		if (!store.shared?.refused.some((line) => line.channel === channel)) return;
 		untrack(() => {
-			const parent = store.shared?.refused?.parent ?? null;
-			const text = store.shared?.takeRefused();
-			if (!text) return;
-			draft = draft.trim() ? `${text}\n${draft}` : text;
-			if (parent && !replyTo) replyTo = parent;
+			const lines = store.shared?.takeRefused(channel) ?? [];
+			({ draft, lines: putBackSoFar } = putBack(draft, lines, putBackSoFar));
+			replyTo ??= lines.find((line) => line.parent)?.parent ?? null;
 			// The box's edge shows, for a moment, that something came back.
 			play(field, [{ borderColor: 'var(--danger)' }, {}], { duration: 900, easing: EASE.soft });
 		});
@@ -681,7 +684,8 @@
 				<MentionField
 					id="{uid}-draft"
 					rows={1}
-					maxlength={2000}
+					limit={LINE}
+					limitBytes={LINE_BYTES}
 					enterSends
 					enterkeyhint="send"
 					summons
@@ -694,7 +698,12 @@
 					bind:field
 					bind:value={draft}
 				/>
-				<button class="btn" data-kind="primary" type="submit" disabled={!draft.trim()}>
+				<button
+					class="btn"
+					data-kind="primary"
+					type="submit"
+					disabled={!draft.trim() || lineOverBy(draft) > 0}
+				>
 					Send
 				</button>
 			</form>

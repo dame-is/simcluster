@@ -10,6 +10,7 @@
  */
 
 import { gate } from '#lib/atproto/access.svelte.ts';
+import { whenAccountChanges } from '#lib/atproto/account-changes.svelte.ts';
 import { store } from '#lib/data/store.svelte.ts';
 import { roomById } from '#lib/rooms.ts';
 import { channelForPath, MAIN, unseenIn, type ChannelId } from './channels.ts';
@@ -36,9 +37,9 @@ class Talk {
 	viewing = $state<ChannelId | null>(null);
 
 	#kept = $state<Kept>({ since: Date.now(), seen: {} });
-	/** What is half written in each channel, for as long as the tab is open. */
+	/** What is half written in each channel, until the tab is closed or someone signs out. */
 	#drafts = new Map<ChannelId, string>();
-	/** The line being replied to in each channel, by id, for as long as the tab is open. */
+	/** The line being replied to in each channel, by id, for as long. */
 	#replies = new Map<ChannelId, string>();
 
 	constructor() {
@@ -98,6 +99,11 @@ class Talk {
 		else this.#replies.delete(channel);
 	}
 
+	forget() {
+		this.#drafts.clear();
+		this.#replies.clear();
+	}
+
 	seenAt(channel: ChannelId): number {
 		return this.#kept.seen[channel] ?? this.#kept.since;
 	}
@@ -133,3 +139,4 @@ class Talk {
 }
 
 export const talk = new Talk();
+whenAccountChanges(() => talk.forget());

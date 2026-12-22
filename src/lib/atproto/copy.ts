@@ -142,6 +142,16 @@ export class SpaceCopy {
 	}
 
 	/**
+	 * A record, by its `keyOf`, as its own server last sent it, whatever has
+	 * been laid over it in `recs`: null when it isn't there, undefined until
+	 * its repo has been read.
+	 */
+	read(key: string): Copied | null | undefined {
+		const held = this.#held.get(key.slice(0, key.indexOf(' ')));
+		return held && (held.records.get(key) ?? null);
+	}
+
+	/**
 	 * Bring back what this browser kept from the last visit. Whether that
 	 * is the space as it was then, to be shown: a first visit that ended
 	 * partway left something to go on from, but not something to look at.

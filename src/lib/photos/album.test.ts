@@ -164,6 +164,21 @@ describe('albumsFrom', () => {
 		expect(one.comments[1].focus).toBeNull();
 	});
 
+	it('shows an album whole beside a comment that is not one', () => {
+		const { g, pics, recs } = album(KAI, 'Whole');
+		const about = { text: 'hi', subject: uriOf(g), focus: uriOf(pics[0]) };
+		const kinds: unknown[] = [{}, [], null, 1, `${C.comment}#other`, Object.create(null)];
+		const odd = kinds.map(($type) => rec(ME, C.comment, { ...about, $type }));
+		const [one] = albumsFrom([...recs, ...odd, rec(ME, C.comment, about)], {
+			viewer: ME,
+			now: NOW
+		});
+		expect(one.photos).toEqual([
+			expect.objectContaining({ uri: uriOf(pics[0]), blob: CID, alt: 'a heron' })
+		]);
+		expect(one.comments.map((c) => c.focus)).toEqual([uriOf(pics[0])]);
+	});
+
 	it("leaves out what the group took down, by either address or by account, and only the group's word counts", () => {
 		const a = album(KAI, 'Taken down', 1, 3);
 		const b = album(ME, 'Hidden', 1, 2);

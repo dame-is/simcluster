@@ -43,7 +43,7 @@ import type {
 } from '#lib/data/types.ts';
 import { COLLECTIONS, PLACES } from './config.ts';
 import { idOf, keyOf, parseUri, uriOf, uriOfId, type Rec } from './addresses.ts';
-import { removed, when } from './labels.ts';
+import { labelsOf, removed, REMOVES, when } from './labels.ts';
 import { TID, tid } from './tid.ts';
 
 // Where records are, and the group's labels, live apart so that the back room and the
@@ -211,6 +211,25 @@ function strokesOf(value: { strokes: LexStroke[] }): Stroke[] {
  * year would otherwise rub out everything drawn under it until next year.
  */
 const AHEAD = 60_000;
+
+/**
+ * When what `toDb` makes of these records next changes by itself, though none
+ * of them does: a drawing dated ahead is due, or a label that hides something
+ * runs out. Infinity when nothing is waiting.
+ */
+export function nextChange(recs: readonly Rec[], now: number): number {
+	let next = Infinity;
+	for (const { val, expires } of labelsOf(recs, now)) {
+		if (expires !== undefined && REMOVES.has(val)) next = Math.min(next, expires);
+	}
+	for (const rec of recs) {
+		if (rec.collection !== COLLECTIONS.drawing) continue;
+		const valid = check(rec);
+		const due = valid?.kind === 'drawing' ? Date.parse(valid.value.createdAt) - AHEAD : NaN;
+		if (due > now) next = Math.min(next, due);
+	}
+	return next;
+}
 
 /** What a poll's `results` says, as the polls room reads it: anything but "everyone" is "voters". */
 const resultsOf = (value: string | undefined): PollResults =>

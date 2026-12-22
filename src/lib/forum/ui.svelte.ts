@@ -2,11 +2,13 @@
  * What the reader has done to a set of replies this visit, kept while they
  * go from page to page and back: which replies they folded away, which one
  * they are answering, and what they have written and not sent yet. None of
- * it is saved anywhere: a reload starts afresh. The forum keeps one, and
- * the icebreakers another, for the replies under their answers.
+ * it is saved anywhere: a reload starts afresh, and so does signing out.
+ * The forum keeps one, and the icebreakers another, for the replies under
+ * their answers.
  */
 
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+import { whenAccountChanges } from '#lib/atproto/account-changes.svelte.ts';
 
 export class RepliesUi {
 	/** Replies folded away, with everything under them, by id. */
@@ -16,6 +18,8 @@ export class RepliesUi {
 	 * the icebreakers) an answer.
 	 */
 	answering = $state<string | null>(null);
+	/** Whether they opened that box themselves, so the caret goes in it. */
+	pressed = $state(false);
 	/** Words written and not sent yet, by what they answer: a reply's id, or the thread's or the answer's. */
 	drafts = new SvelteMap<string, string>();
 	/** The reply just sent from under another reply, to bring into view once it is drawn. */
@@ -29,20 +33,36 @@ export class RepliesUi {
 	/** Answer what has `id` in place, or stop answering it. */
 	answer(id: string | null) {
 		this.answering = this.answering === id ? null : id;
+		this.pressed = true;
 	}
 
 	/**
 	 * A reply to what has `id` was refused: its words go back in its box,
 	 * unless something else has been written there, and the box opens again,
-	 * unless another is open.
+	 * unless another is open. The caret stays where it is: they may be
+	 * writing something else by then.
 	 */
 	giveBack(id: string, words: string) {
 		if (this.drafts.get(id)?.trim()) return;
 		this.drafts.set(id, words);
-		this.answering ??= id;
+		if (this.answering) return;
+		this.answering = id;
+		this.pressed = false;
+	}
+
+	forget() {
+		this.collapsed.clear();
+		this.answering = null;
+		this.drafts.clear();
+		this.reveal = null;
 	}
 }
 
 export const forumUi = new RepliesUi();
 
 export const icebreakersUi = new RepliesUi();
+
+whenAccountChanges(() => {
+	forumUi.forget();
+	icebreakersUi.forget();
+});

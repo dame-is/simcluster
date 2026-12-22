@@ -17,6 +17,7 @@ import { cleanText } from './text.ts';
 import { isOpen } from './polls.ts';
 import { dayOf, rotation } from './prompts.ts';
 import { MAIN, type ChannelId } from '#lib/talk/channels.ts';
+import { lineOverBy, overBy } from '#lib/talk/length.ts';
 import { toEmoji } from '#lib/talk/reactions.ts';
 import type {
 	Db,
@@ -137,7 +138,8 @@ class Store {
 
 	/*
 	 * Each of these returns the new thing's id, or null when there was
-	 * nothing to write (no text, or the rooms are not open).
+	 * nothing to write (no text, or the rooms are not open). A line of chat or
+	 * a reply that is too long gets null too, since its box says by how much.
 	 */
 
 	/* ── Chat ── */
@@ -147,8 +149,9 @@ class Store {
 	 * that channel, reply to that line.
 	 */
 	say(raw: string, channel: ChannelId = MAIN, parent: string | null = null): string | null {
-		const text = cleanText(raw, 2000);
-		return text ? (this.#live()?.say(text, channel, parent) ?? null) : null;
+		const text = cleanText(raw, Infinity);
+		if (!text || lineOverBy(text)) return null;
+		return this.#live()?.say(text, channel, parent) ?? null;
 	}
 
 	/* ── Reactions ── */
@@ -254,8 +257,9 @@ class Store {
 	}
 
 	replyToAnswer(answer: string, rawBody: string, parent: string | null = null): string | null {
-		const body = cleanText(rawBody, ANSWER_REPLY);
-		if (!body || !this.db.answers.some((a) => a.id === answer)) return null;
+		const body = cleanText(rawBody, Infinity);
+		if (!body || overBy(body, ANSWER_REPLY)) return null;
+		if (!this.db.answers.some((a) => a.id === answer)) return null;
 		if (
 			parent !== null &&
 			!this.db.answerReplies.some((r) => r.id === parent && r.answer === answer)

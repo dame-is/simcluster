@@ -12,6 +12,7 @@
 
 import { GROUP, RAINSHARE } from '#lib/atproto/config.ts';
 import { obj } from '#lib/data/json.ts';
+import { graphemes } from '#lib/data/text.ts';
 import { GROUP_NAME } from '#lib/site.ts';
 import {
 	isTakenOut,
@@ -49,6 +50,13 @@ const refTo = (v: unknown) => {
 };
 
 const isText = (v: unknown) => typeof v === 'string';
+/**
+ * Text of up to `most` characters as a person counts them, which is how
+ * Rainshare does, and of up to four times that as they are stored.
+ * Rainshare's kit writes nothing longer.
+ */
+const isTextTo = (most: number) => (v: unknown) =>
+	typeof v === 'string' && (v.length <= most || (v.length <= most * 4 && graphemes(v) <= most));
 const isNumberOrText = (v: unknown) => typeof v === 'number' || isText(v);
 const isTexts = (v: unknown) => Array.isArray(v) && v.every(isText);
 const isRefs = (v: unknown) => Array.isArray(v) && v.every((ref) => isText(obj(ref)?.uri));
@@ -61,11 +69,14 @@ function given(v: unknown, is: (field: unknown) => boolean, ...names: string[]):
 
 /** Whether what the room and Rainshare's kit read in an ask is of the kind they read it as. Any other field is let be. */
 const seedFits = (v: Record<string, unknown>) =>
-	given(v, isText, 'spec', 'specUrl', 'size', 'stage', 'owner', 'state') &&
+	given(v, isText, 'size', 'stage', 'owner', 'state') &&
+	given(v, isTextTo(10_000), 'spec') &&
+	given(v, isTextTo(2048), 'specUrl') &&
 	given(v, isRefs, 'sproutedWith') &&
 	given(v.subject, isText, '$type', 'url', 'name', 'repo', 'repoUrl', 'forge', 'uri') &&
 	given(v.subject, isNumberOrText, 'number') &&
-	given(v.wants, isText, 'level', 'tests', 'notes') &&
+	given(v.wants, isText, 'level', 'tests') &&
+	given(v.wants, isTextTo(2048), 'notes') &&
 	given(v.wants, isNumberOrText, 'maxDiffLines') &&
 	given(v.wants, isTexts, 'families', 'models', 'harnesses');
 

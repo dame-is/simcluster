@@ -26,5 +26,27 @@ describe('a reply that was refused', () => {
 		ui.giveBack('a', words);
 		expect(ui.drafts.get('a')).toBe(words);
 		expect(ui.answering).toBe('b');
+		expect(ui.pressed).toBe(true);
 	});
+
+	it('leaves the caret where it is, until Reply is pressed', () => {
+		const ui = new RepliesUi();
+		ui.answer('a');
+		expect(ui.pressed).toBe(true);
+		ui.answering = null;
+		ui.giveBack('a', words);
+		expect(ui.pressed).toBe(false);
+		ui.answer('b');
+		expect(ui.pressed).toBe(true);
+	});
+});
+
+it('forgets what was written, answered and folded', () => {
+	const ui = new RepliesUi();
+	ui.toggle('a');
+	ui.answer('b');
+	ui.drafts.set('b', words);
+	ui.reveal = 'c';
+	ui.forget();
+	expect([ui.collapsed.size, ui.answering, ui.drafts.size, ui.reveal]).toEqual([0, null, 0, null]);
 });
