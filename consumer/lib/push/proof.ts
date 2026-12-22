@@ -13,7 +13,11 @@ import { createPublicKey, ECDH, verify, type KeyObject } from 'node:crypto';
 import { didDocUrl, getDoc, type FetchJson } from '../net.ts';
 import { didOrNull } from '../parse.ts';
 
-export type Checked = { did: string } | { refused: string };
+/**
+ * Whose a proof is, why it was refused, or why that can't be told for now: the
+ * key couldn't be asked for, and the same proof may hold a little later.
+ */
+export type Checked = { did: string } | { refused: string } | { unasked: string };
 
 /** How far a token's times may be from ours, for servers' clocks. */
 const SKEW_S = 60;
@@ -117,7 +121,11 @@ export function methodKey(method: unknown): { curve: Curve; key: KeyObject } | n
 	return key ? { curve, key } : null;
 }
 
-/** The account's signing key, from its DID document: the method whose id ends in #atproto. */
+/**
+ * The account's signing key, from its DID document: the method whose id ends in
+ * #atproto. Throws when the document couldn't be asked for, since that says
+ * nothing about the key.
+ */
 export async function signingKey(
 	did: string,
 	plc?: string,
@@ -126,6 +134,7 @@ export async function signingKey(
 	const url = didDocUrl(did, plc);
 	if (!url) return null;
 	const { status, body } = await get(url);
+	if (status === 0 || status === 429 || status >= 500) throw new Error(`${url}: ${status}`);
 	if (status !== 200 || body?.id !== did || !Array.isArray(body?.verificationMethod)) return null;
 	const method = body.verificationMethod.find(
 		(m: { id?: unknown }) =>
@@ -143,6 +152,9 @@ export type ProofOptions = {
 	/** The account's signing key; by default read from its DID document. */
 	keyOf?: (did: string) => Promise<{ curve: Curve; key: KeyObject } | null>;
 };
+
+/** Said of a proof whose key couldn't be asked for. */
+export const UNASKED = 'The account’s signing key couldn’t be looked up.';
 
 /** Check a proof. Never throws: a refusal says why, in a few words the Settings page can show. */
 export async function checkProof(token: string, options: ProofOptions): Promise<Checked> {
@@ -170,7 +182,7 @@ export async function checkProof(token: string, options: ProofOptions): Promise<
 	try {
 		signer = await (options.keyOf ?? ((d) => signingKey(d)))(did);
 	} catch {
-		signer = null;
+		return { unasked: UNASKED };
 	}
 	if (!signer) return { refused: 'The account’s signing key couldn’t be found.' };
 	if (header.alg !== signer.curve.alg)

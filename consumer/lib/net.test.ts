@@ -1,16 +1,19 @@
 /**
  * Reading the public network (net.ts): which addresses are asked, how long a
  * server is waited for, how much of an answer is read, and when a collection's
- * records count as read. The network is stood in for, apart from one local
- * server that compresses its answer.
+ * records count as read. The network is stood in for, apart from local servers
+ * that compress an answer, point elsewhere or stand in for DNS.
  */
 
+import { createSocket } from 'node:dgram';
+import { Resolver } from 'node:dns/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { gzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	didDocUrl,
+	dnsAnswers,
 	getDoc,
 	getJson,
 	pdsOf,
@@ -26,6 +29,7 @@ const DID = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 afterEach(() => {
 	vi.useRealTimers();
 	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
 });
 
 describe('publicHost', () => {
@@ -134,7 +138,30 @@ describe('getJson', () => {
 		const got = getDoc('https://plc.example/x');
 		await vi.advanceTimersByTimeAsync(2000);
 		expect((await got).status).toBe(429);
-		expect(asked.map((init) => init.redirect)).toEqual(['error', 'error']);
+		expect(asked.map((init) => init.redirect)).toEqual(['manual', 'manual']);
+	});
+
+	it('gives up by the time it is given, and starts no wait that would outlast it', async () => {
+		vi.useFakeTimers();
+		const asked = answers(busy('300'));
+		const until = Date.now() + 12 * 60_000;
+		const got = getJson('https://pds.example.com', { until });
+		await vi.advanceTimersByTimeAsync(10 * 60_000);
+		expect((await got).status).toBe(429);
+		expect(asked).toHaveLength(3);
+		await vi.advanceTimersByTimeAsync(2 * 60_000);
+		expect((await getJson('https://pds.example.com', { until })).status).toBe(0);
+		expect(asked).toHaveLength(3);
+	});
+
+	it('reads no did:web document from a host whose DNS doesn’t answer', async () => {
+		const asked = answers(() => new Response('{}'));
+		const silent = Object.assign(new Error('silent'), { code: 'ETIMEOUT' });
+		vi.spyOn(Resolver.prototype, 'resolve4').mockRejectedValue(silent);
+		vi.spyOn(Resolver.prototype, 'resolve6').mockRejectedValue(silent);
+		expect((await getDoc('https://cara.example.com/.well-known/did.json')).status).toBe(0);
+		expect(asked).toHaveLength(0);
+		expect((await getDoc(`${PLC}/${DID}`)).status).toBe(200);
 	});
 
 	it('gives a good answer it can’t read as status 0, never as an empty 200', async () => {
@@ -171,6 +198,45 @@ describe('getJson', () => {
 		} finally {
 			server.closeAllConnections();
 			server.close();
+		}
+	});
+});
+
+describe('dnsAnswers', () => {
+	/** A resolver whose only server is a local one, which answers as `reply` does. */
+	async function dnsWith(reply: (query: Buffer) => Buffer | null) {
+		const socket = createSocket('udp4');
+		socket.on('message', (query, from) => {
+			const answer = reply(query);
+			if (answer) socket.send(answer, from.port, from.address);
+		});
+		await new Promise<void>((done) => socket.bind(0, '127.0.0.1', done));
+		const dns = new Resolver({ timeout: 60_000, tries: 1 });
+		dns.setServers([`127.0.0.1:${socket.address().port}`]);
+		return { dns, close: () => socket.close() };
+	}
+
+	it('is false for a server that says nothing, within two seconds', async () => {
+		const { dns, close } = await dnsWith(() => null);
+		try {
+			const start = performance.now();
+			expect(await dnsAnswers('cara.example.com', dns)).toBe(false);
+			expect(performance.now() - start).toBeLessThan(3000);
+		} finally {
+			close();
+		}
+	});
+
+	it('is true for one that says there is no such name', async () => {
+		const { dns, close } = await dnsWith((query) => {
+			const answer = Buffer.from(query);
+			answer.writeUInt16BE(0x8183, 2); // an answer, and NXDOMAIN
+			return answer;
+		});
+		try {
+			expect(await dnsAnswers('cara.example.com', dns)).toBe(true);
+		} finally {
+			close();
 		}
 	});
 });
@@ -220,16 +286,53 @@ describe('readCollection', () => {
 		expect(await read(async (url) => (cursorOf(url) ? page('b', 0) : page('a')))).toBe(1);
 	});
 
+	it('takes a whole collection in one answer, and goes on past a page it can’t read', async () => {
+		expect(await read(async () => page(undefined, 990))).toBe(990);
+		const odd = { ...page('b'), body: { cursor: 'b', records: [{ message: 'x' }] } };
+		expect(await read(async (url) => (url.includes('cursor') ? page() : odd))).toBe(1);
+	});
+
+	it('fails when a good answer has no list in it', async () => {
+		const down = { status: 200, body: { message: 'Down for maintenance' }, headers: new Headers() };
+		await expect(read(async () => down)).rejects.toMatchObject({
+			status: 0,
+			message: expect.stringMatching(/no list/)
+		});
+	});
+
+	it('reads from the account’s own server only', async () => {
+		const asked: string[] = [];
+		const server = createServer((req, res) => {
+			asked.push(new URL(req.url!, 'http://x').pathname);
+			if (req.url === '/elsewhere') return res.end('{"records":[]}');
+			res.writeHead(302, { location: '/elsewhere' });
+			res.end();
+		});
+		await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+		const pds = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+		try {
+			await expect(readCollection(pds, DID, FOLLOW, () => {})).rejects.toMatchObject({
+				status: 302
+			});
+			expect(asked).toEqual(['/xrpc/com.atproto.repo.listRecords']);
+		} finally {
+			server.closeAllConnections();
+			server.close();
+		}
+	});
+
 	it('fails, rather than give part of a list as all of it, when the pages don’t end', async () => {
 		await expect(read(async () => page('same'))).rejects.toMatchObject({
 			status: 0,
 			message: expect.stringMatching(/same cursor/)
 		});
 		let n = 0;
-		await expect(read(async () => page(String(n++)))).rejects.toMatchObject({
+		const { records } = page('', 1000).body;
+		const more = async () => ({ ...page(), body: { cursor: String(n++), records } });
+		await expect(read(more)).rejects.toMatchObject({
 			status: 0,
-			message: expect.stringMatching(/5000 pages/)
+			message: expect.stringMatching(/500000 records/)
 		});
-		expect(n).toBe(5000);
+		expect(n).toBe(501);
 	});
 });

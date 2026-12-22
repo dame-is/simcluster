@@ -4,6 +4,7 @@
  * both ways), and a collection of records from the repo itself.
  */
 
+import { Resolver } from 'node:dns/promises';
 import { didOrNull } from './parse.ts';
 
 type Answer = { status: number; body: any; headers: Headers };
@@ -15,6 +16,8 @@ type GetOptions = {
 	timeoutMs?: number;
 	/** The longest wait between tries, whatever the server asks for. */
 	maxWaitMs?: number;
+	/** When to give up, by the clock, whatever is left to try. */
+	until?: number;
 	/** The longest answer read, in bytes. */
 	most?: number;
 	redirect?: RequestRedirect;
@@ -22,8 +25,9 @@ type GetOptions = {
 
 /**
  * A JSON GET that waits out 429s and retries server errors a few times.
- * The status is 0 when the connection drops, and when a good answer is too
- * long or isn't JSON: left as a 200, it would read as an empty list.
+ * The status is 0 when the connection drops or the time runs out, and when a
+ * good answer is too long or isn't JSON: left as a 200, it would read as an
+ * empty list.
  */
 export async function getJson(
 	url: string,
@@ -31,30 +35,36 @@ export async function getJson(
 		retries = 4,
 		timeoutMs = 30_000,
 		maxWaitMs = 5 * 60_000,
+		until = Infinity,
 		most = 16 * 1024 * 1024,
 		redirect = 'follow'
 	}: GetOptions = {}
 ): Promise<Answer> {
 	for (let attempt = 0; ; attempt++) {
+		const left = until - Date.now();
+		if (left <= 0) return unanswered('out of time');
 		let res: Response;
 		let text: string | null;
 		try {
 			res = await fetch(url, {
 				headers: { Accept: 'application/json' },
 				redirect,
-				signal: AbortSignal.timeout(timeoutMs)
+				signal: AbortSignal.timeout(Math.min(timeoutMs, left))
 			});
 			if ((res.status === 429 || res.status >= 500) && attempt < retries) {
 				const reset = Number(res.headers.get('ratelimit-reset')) * 1000;
 				const after = Number(res.headers.get('retry-after')) * 1000;
-				const wait =
+				const asked =
 					Number.isFinite(reset) && reset > Date.now()
 						? reset - Date.now() + 500
 						: Number.isFinite(after) && after > 0
 							? after
 							: 1000 * 2 ** attempt;
-				await sleep(Math.min(wait, maxWaitMs));
-				continue;
+				const wait = Math.min(asked, maxWaitMs);
+				if (Date.now() + wait < until) {
+					await sleep(wait);
+					continue;
+				}
 			}
 			text = await textOf(res, most);
 		} catch (e) {
@@ -62,11 +72,7 @@ export async function getJson(
 				await sleep(1000 * 2 ** attempt);
 				continue;
 			}
-			return {
-				status: 0,
-				body: { error: String((e as Error)?.message ?? e) },
-				headers: new Headers()
-			};
+			return unanswered(String((e as Error)?.message ?? e));
 		}
 		let error = 'the answer is too long';
 		if (text !== null) {
@@ -81,6 +87,12 @@ export async function getJson(
 			: { status: res.status, body: null, headers: res.headers };
 	}
 }
+
+const unanswered = (error: string): Answer => ({
+	status: 0,
+	body: { error },
+	headers: new Headers()
+});
 
 /**
  * An answer's text, or null if it is longer than `most` bytes, counted once
@@ -99,11 +111,55 @@ export async function textOf(res: Response, most: number): Promise<string | null
 }
 
 /** How a DID document is read: only from the address its DID gives, and only a short one. */
-const DOC: GetOptions = { most: 256 * 1024, redirect: 'error' };
+export const DOC: GetOptions = { most: 256 * 1024, redirect: 'manual' };
+
+/**
+ * How a repo is read: from the server its DID document names and nowhere
+ * that server points to. Some servers answer with a whole collection at once,
+ * so a page has room for more than the hundred records asked for.
+ */
+export const REPO: GetOptions = { most: 8 * 1024 * 1024, redirect: 'manual' };
+
+/** Where a did:web's document is, on its own host. */
+const DID_JSON = '/.well-known/did.json';
 
 /** A DID document for something that is waiting on it, such as a proof: one retry, and seconds rather than minutes. */
-export const getDoc: FetchJson = (url) =>
-	getJson(url, { ...DOC, retries: 1, timeoutMs: 5000, maxWaitMs: 2000 });
+export const getDoc: FetchJson = async (url) =>
+	url.endsWith(DID_JSON) && !(await dnsAnswers(new URL(url).hostname))
+		? unanswered('DNS doesn’t answer')
+		: getJson(url, { ...DOC, retries: 1, timeoutMs: 5000, maxWaitMs: 2000 });
+
+/** How long DNS is given, where node would give it twenty seconds. */
+const DNS_MS = 2000;
+
+/** Ask DNS something, for `DNS_MS` at most. */
+export async function askDns<T>(
+	ask: (dns: Resolver) => Promise<T>,
+	dns = new Resolver({ timeout: DNS_MS / 2, tries: 2 })
+): Promise<T> {
+	const timer = setTimeout(() => dns.cancel(), DNS_MS);
+	try {
+		return await ask(dns);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+/**
+ * Whether DNS says anything about a host, even that it has no address. Asked
+ * before a fetch from an account's own host, since fetch can't be told to
+ * give up on DNS this soon.
+ */
+export async function dnsAnswers(host: string, dns?: Resolver): Promise<boolean> {
+	// Both kinds of address, as fetch asks for both.
+	const answers = await askDns(
+		(d) => Promise.allSettled([d.resolve4(host), d.resolve6(host)]),
+		dns
+	);
+	return answers.every(
+		(a) => a.status === 'fulfilled' || !['ETIMEOUT', 'ECANCELLED'].includes(a.reason?.code)
+	);
+}
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -142,7 +198,7 @@ export function didDocUrl(did: string, plc = 'https://plc.directory'): string | 
 			return null;
 		}
 		// atproto has no did:web with a path, nor one with a port outside localhost.
-		return publicHost(host) ? `https://${host}/.well-known/did.json` : null;
+		return publicHost(host) ? `https://${host}${DID_JSON}` : null;
 	}
 	return null;
 }
@@ -203,8 +259,8 @@ export class RepoError extends Error {
 	}
 }
 
-/** The most pages read of one collection: half a million records, far more than anyone follows. */
-const MOST_PAGES = 5000;
+/** The most records read of one collection: far more than anyone follows. */
+const MOST_RECORDS = 500_000;
 
 /**
  * A collection's records from the repo, newest first, a page at a time.
@@ -217,22 +273,28 @@ export async function readCollection(
 	did: string,
 	collection: string,
 	each: (page: RepoRecord[]) => boolean | void | Promise<boolean | void>,
-	get: FetchJson = getJson
+	get: FetchJson = (url) => getJson(url, REPO)
 ): Promise<number> {
 	let cursor: string | undefined;
 	let read = 0;
-	for (let page = 1; ; page++) {
+	let listed = 0;
+	for (;;) {
 		const q = new URLSearchParams({ repo: did, collection, limit: '100' });
 		if (cursor) q.set('cursor', cursor);
-		const { status, body } = await get(`${pds}/xrpc/com.atproto.repo.listRecords?${q}`);
+		let { status, body } = await get(`${pds}/xrpc/com.atproto.repo.listRecords?${q}`);
 		if (status !== 200) {
 			throw new RepoError(
 				`${collection}: ${status} ${body?.error ?? ''} ${body?.message ?? ''}`.trim(),
 				status
 			);
 		}
+		if (!Array.isArray(body?.records))
+			throw new RepoError(`${collection}: no list in the answer`, 0);
+		listed += body.records.length;
+		if (listed > MOST_RECORDS)
+			throw new RepoError(`${collection}: more than ${MOST_RECORDS} records`, 0);
 		const records: RepoRecord[] = [];
-		for (const r of Array.isArray(body?.records) ? body.records : []) {
+		for (const r of body.records) {
 			if (typeof r?.uri !== 'string') continue;
 			const rkey = r.uri.slice(r.uri.lastIndexOf('/') + 1);
 			if (rkey) records.push({ uri: r.uri, rkey, value: r.value });
@@ -240,10 +302,12 @@ export async function readCollection(
 		read += records.length;
 		const more = await each(records);
 		const next = typeof body?.cursor === 'string' ? body.cursor : undefined;
-		if (more === false || !next || !records.length) return read;
+		if (more === false || !next || !body.records.length) return read;
 		if (next === cursor) throw new RepoError(`${collection}: the same cursor twice`, 0);
-		if (page === MOST_PAGES) throw new RepoError(`${collection}: more than ${MOST_PAGES} pages`, 0);
 		cursor = next;
+		// Let go before the next is asked for: every lane would hold a page while it waits.
+		body = null;
+		records.length = 0;
 	}
 }
 

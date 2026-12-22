@@ -10,8 +10,15 @@
  * too, so as not to tell Bluesky who is writing in a members-only group.
  */
 
-import { resolveTxt } from 'node:dns/promises';
-import { didDocUrl, getDoc, publicHost, textOf, type FetchJson } from '../net.ts';
+import {
+	askDns,
+	didDocUrl,
+	dnsAnswers,
+	getDoc,
+	publicHost,
+	textOf,
+	type FetchJson
+} from '../net.ts';
 
 /** The handle a DID document claims: the first `at://` name in alsoKnownAs. */
 export function claimedHandle(doc: unknown): string | null {
@@ -33,6 +40,7 @@ export type HandleDeps = {
 
 async function httpsText(url: string): Promise<string | null> {
 	try {
+		if (!(await dnsAnswers(new URL(url).hostname))) return null;
 		const res = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(5000) });
 		if (!res.ok) return null;
 		return await textOf(res, 2048);
@@ -48,7 +56,7 @@ export async function handleNames(
 	deps: HandleDeps = {}
 ): Promise<boolean> {
 	if (!publicHost(handle)) return false;
-	const txt = deps.txt ?? resolveTxt;
+	const txt = deps.txt ?? ((name) => askDns((dns) => dns.resolveTxt(name)));
 	try {
 		const records = await txt(`_atproto.${handle}`);
 		const said = records.map((r) => r.join('')).filter((r) => r.startsWith('did='));
