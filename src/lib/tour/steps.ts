@@ -20,11 +20,20 @@
  * browser and in their account (./tour.svelte.ts, `tour` in
  * net.simcluster.preferences).
  *
+ * Two more things are offered and never asked for (EXTRAS): putting the
+ * site on the home screen of a phone or tablet, and turning on
+ * notifications. They are about the device in hand rather than the person,
+ * so they are ticked off for each device by how it stands, nothing of them
+ * is kept with the rest, and the tour can be finished without them.
+ *
  * Pure, so it can be tested without a browser.
  */
 
 import type { Db } from '#lib/data/types.ts';
+import type { Seen } from '#lib/install/device.ts';
+import type { Reach } from '#lib/push/device.ts';
 import { roomById, ROOMS, UNDER_CONSTRUCTION, type Room, type RoomId } from '#lib/rooms.ts';
+import { SITE_NAME } from '#lib/site.ts';
 
 /**
  * The rooms in the order the tour goes through them: the ones for talking
@@ -113,6 +122,85 @@ export const TASKS: readonly Task[] = [
 ];
 
 export const taskById = (id: string): Task | undefined => TASKS.find((task) => task.id === id);
+
+/* ── What is optional, on this device ── */
+
+export type ExtraId = 'home-screen' | 'notifications';
+
+/** Something about this device the tour offers, which doesn't count towards finishing it. */
+export type Extra = {
+	id: ExtraId;
+	/** What to do, as a line in the list. */
+	name: string;
+	/** What was done, for the moment it is ticked off. */
+	did: string;
+	/** Where to go to do it: the Notifications page under Settings has both. */
+	path: '/settings/notifications' | '/settings/notifications#home-screen';
+};
+
+/** In the order they are done: an iPhone can't have the second without the first. */
+export const EXTRAS: readonly Extra[] = [
+	{
+		id: 'home-screen',
+		name: `Put ${SITE_NAME} on your home screen`,
+		did: `Put ${SITE_NAME} on your home screen`,
+		path: '/settings/notifications#home-screen'
+	},
+	{
+		id: 'notifications',
+		name: 'Turn on notifications',
+		did: 'Turned on notifications',
+		path: '/settings/notifications'
+	}
+];
+
+export const extraById = (id: string): Extra | undefined => EXTRAS.find((extra) => extra.id === id);
+
+/** How this device stands, as far as the browser can tell. */
+export type Here = {
+	/** Which phone or tablet it is, if it is one, and in which browser (src/lib/install/device.ts). */
+	seen: Seen;
+	/** Whether the site is on its home screen (src/lib/install/install.svelte.ts). */
+	installed: boolean;
+	/** Whether it can be sent notifications (src/lib/push/device.ts): null until that has been looked at. */
+	reach: Reach | null;
+	/** Whether it is sent them. */
+	notified: boolean;
+};
+
+/** Something optional, as the card shows it: whether this device has it, and a line on it. */
+export type Offered = { extra: Extra; done: boolean; how: string };
+
+/**
+ * What is optional on this device, leaving out what can't be done on it.
+ * The home screen is for a phone or a tablet, and not from a browser inside
+ * another app, which has no way to do it. Notifications are for any device
+ * that can be sent them, and for an iPhone or iPad that could be once the
+ * site is on its home screen.
+ */
+export function extrasOf({ seen, installed, reach, notified }: Here): Offered[] {
+	const handheld = seen.device !== null && !seen.inApp;
+	const out: Offered[] = [];
+	for (const extra of EXTRAS) {
+		if (extra.id === 'home-screen') {
+			if (!handheld) continue;
+			// Safari can't say whether the site is on the home screen: only the copy opened from there knows.
+			const how =
+				seen.device === 'ios'
+					? 'It opens from its own icon then, like an app, and is ticked off there.'
+					: 'It opens from its own icon then, like an app.';
+			out.push({ extra, done: installed, how });
+		} else if (reach === 'yes') {
+			const how = 'Mentions, replies and announcements, sent here even with the site closed.';
+			out.push({ extra, done: notified, how });
+		} else if (reach === 'install' && handheld) {
+			const how =
+				'An iPhone or iPad is sent them only once the site is on its home screen, so do that first.';
+			out.push({ extra, done: false, how });
+		}
+	}
+	return out;
+}
 
 /**
  * What the rooms show `me` has done: the things on the list that leave

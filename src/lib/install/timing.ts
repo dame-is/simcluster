@@ -23,9 +23,11 @@ export type Kept = {
 	rest: number;
 	/** Whether it is done with: put on the home screen, or the steps read. */
 	done: boolean;
+	/** Whether it is known to have been put on the home screen, which the tour ticks off (src/lib/tour). */
+	added: boolean;
 };
 
-export const FRESH: Kept = { visits: 0, seen: 0, declined: 0, rest: 0, done: false };
+export const FRESH: Kept = { visits: 0, seen: 0, declined: 0, rest: 0, done: false, added: false };
 
 /** Away this long, and coming back is another visit: half an hour, as most counts of visits have it. */
 export const AWAY = 30 * 60_000;
@@ -57,7 +59,8 @@ export function readKept(raw: unknown): Kept {
 		seen: count(kept.seen),
 		declined: Math.floor(count(kept.declined)),
 		rest: count(kept.rest),
-		done: kept.done === true
+		done: kept.done === true,
+		added: kept.added === true
 	};
 }
 
@@ -84,7 +87,12 @@ export function decline(kept: Kept, now: number): Kept {
 	return { ...kept, declined: kept.declined + 1, rest: now + REST };
 }
 
-/** Done with: on the home screen, or the steps read. */
+/** Done with: the steps read. */
 export function finish(kept: Kept): Kept {
 	return { ...kept, done: true };
+}
+
+/** On the home screen, and so done with too. */
+export function add(kept: Kept): Kept {
+	return { ...kept, done: true, added: true };
 }

@@ -4,6 +4,9 @@ import { ROOMS, UNDER_CONSTRUCTION } from '#lib/rooms.ts';
 import {
 	DATE_AHEAD,
 	doneIn,
+	EXTRAS,
+	extraById,
+	extrasOf,
 	goesNow,
 	isOut,
 	joinTours,
@@ -12,10 +15,12 @@ import {
 	NO_TOUR,
 	progressOf,
 	readTour,
+	taskById,
 	TASKS,
 	tourAhead,
 	tourOf,
-	TOUR_ROOMS
+	TOUR_ROOMS,
+	type Here
 } from './steps.ts';
 
 const ME = 'did:plc:me';
@@ -169,6 +174,75 @@ describe('progress and what comes next', () => {
 		expect(p.done).toBe(0);
 		expect(nextOf(p, 'icebreakers')).toMatchObject({ kind: 'task', task: { id: 'chat' } });
 		expect(nextOf(p, 'forge')).toMatchObject({ kind: 'task', task: { id: 'chat' } });
+	});
+});
+
+describe('what is optional on this device', () => {
+	const COMPUTER: Here = {
+		seen: { device: null, browser: 'chrome', inApp: false },
+		installed: false,
+		reach: 'yes',
+		notified: false
+	};
+	const ANDROID: Here = {
+		...COMPUTER,
+		seen: { device: 'android', browser: 'chrome', inApp: false }
+	};
+	const IPHONE: Here = {
+		...COMPUTER,
+		seen: { device: 'ios', browser: 'safari', inApp: false },
+		reach: 'install'
+	};
+	const shown = (here: Here) => extrasOf(here).map((one) => [one.extra.id, one.done]);
+
+	it('offers a phone the home screen and notifications, and a computer only notifications', () => {
+		expect(shown(ANDROID)).toEqual([
+			['home-screen', false],
+			['notifications', false]
+		]);
+		expect(shown(COMPUTER)).toEqual([['notifications', false]]);
+		// Installed on a computer is still not a home screen.
+		expect(shown({ ...COMPUTER, installed: true })).toEqual([['notifications', false]]);
+	});
+
+	it('ticks each off by how the device stands', () => {
+		expect(shown({ ...ANDROID, installed: true })).toEqual([
+			['home-screen', true],
+			['notifications', false]
+		]);
+		expect(shown({ ...ANDROID, notified: true })).toEqual([
+			['home-screen', false],
+			['notifications', true]
+		]);
+	});
+
+	it('tells an iPhone that notifications come after the home screen, and only until then', () => {
+		const inSafari = extrasOf(IPHONE);
+		expect(inSafari.map((one) => one.extra.id)).toEqual(['home-screen', 'notifications']);
+		expect(inSafari[1].how).toContain('do that first');
+		const opened = extrasOf({ ...IPHONE, installed: true, reach: 'yes' });
+		expect(opened[0].done).toBe(true);
+		expect(opened[1].how).not.toContain('do that first');
+	});
+
+	it('leaves out what can’t be done here', () => {
+		// No notifications in this browser, none in this build, or not looked at yet.
+		for (const reach of ['unsupported', 'unset', null] as const) {
+			expect(shown({ ...ANDROID, reach })).toEqual([['home-screen', false]]);
+			expect(shown({ ...COMPUTER, reach })).toEqual([]);
+		}
+		// A browser inside another app can't put a site on the home screen.
+		expect(shown({ ...IPHONE, seen: { ...IPHONE.seen, inApp: true } })).toEqual([]);
+	});
+
+	it('is not among what the tour counts, or takes for a thing to try', () => {
+		for (const { id } of EXTRAS) {
+			expect(extraById(id)?.id).toBe(id);
+			expect(taskById(id)).toBeUndefined();
+		}
+		const all = progressOf(new Set(TOUR_ROOMS), new Set(TASKS.map((t) => t.id)));
+		expect(all.finished).toBe(true);
+		expect(all.tasks.length).toBe(TASKS.length);
 	});
 });
 

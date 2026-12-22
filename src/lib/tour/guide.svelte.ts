@@ -14,14 +14,29 @@
  * person has looked in it at all (src/lib/news), which started before there
  * was a tour, so someone who has been coming for weeks finds most rooms
  * ticked off already.
+ *
+ * What is optional (`extras`) is about this device, and read from it as it
+ * stands: whether the site is on its home screen (src/lib/install) and
+ * whether it is sent notifications (src/lib/push).
  */
 
 import { page } from '$app/state';
 import { access } from '#lib/atproto/access.svelte.ts';
+import { homeScreen } from '#lib/install/install.svelte.ts';
 import { looked } from '#lib/news/looked.svelte.ts';
+import { push } from '#lib/push/push.svelte.ts';
 import { roomForPath } from '#lib/rooms.ts';
 import { settings } from '#lib/settings/settings.svelte.ts';
-import { isOut, nextOf, nextRoom, progressOf, type Next, type Progress } from './steps.ts';
+import {
+	extrasOf,
+	isOut,
+	nextOf,
+	nextRoom,
+	progressOf,
+	type Next,
+	type Offered,
+	type Progress
+} from './steps.ts';
 import { tour } from './tour.svelte.ts';
 
 class Guide {
@@ -44,6 +59,16 @@ class Guide {
 	seen = $derived(new Set<string>([...tour.record.rooms, ...Object.keys(looked.rooms)]));
 
 	progress: Progress = $derived(progressOf(this.seen, new Set(tour.record.tasks)));
+
+	/** What is optional on this device, and whether it has it. */
+	extras: Offered[] = $derived(
+		extrasOf({
+			seen: homeScreen.seen,
+			installed: homeScreen.installed,
+			reach: push.state === 'unknown' ? null : push.reach,
+			notified: push.state === 'on'
+		})
+	);
 
 	/** What to do next, from the room this tab is in. */
 	next: Next | null = $derived(nextOf(this.progress, roomForPath(page.url.pathname)?.id ?? null));

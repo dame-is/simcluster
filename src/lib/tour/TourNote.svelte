@@ -6,7 +6,7 @@
 	import { display } from '#lib/ui/screen.svelte.ts';
 	import { guide } from './guide.svelte.ts';
 	import TourBar from './TourBar.svelte';
-	import { goesNow, taskById } from './steps.ts';
+	import { extraById, goesNow, taskById } from './steps.ts';
 	import { tour, type Ticked } from './tour.svelte.ts';
 
 	/**
@@ -29,6 +29,10 @@
 	 *
 	 * What the rooms or the account already held when the page opened is not
 	 * news, and is ticked off without a word (./tour.svelte.ts).
+	 *
+	 * Something optional done on this device has its notice too, without a
+	 * count, since it doesn't count towards the tour, and not while the tour
+	 * is open.
 	 */
 
 	/** How long it stays, in milliseconds. */
@@ -74,6 +78,11 @@
 				if (!on) shown = null;
 				return;
 			}
+			// The card, while it is open, shows what was done on this device being ticked off itself.
+			if (ticked.kind === 'extra' && tour.open) {
+				told = ticked;
+				return;
+			}
 			const button = display.phone ? null : document.querySelector('.tour-btn');
 			left = button ? Math.round(button.getBoundingClientRect().left) : null;
 			shown = told = ticked;
@@ -93,7 +102,7 @@
 		}, stays());
 	}
 
-	const stays = () => (guide.progress.finished ? LAST_STAYS : STAYS);
+	const stays = () => (last ? LAST_STAYS : STAYS);
 
 	// The tour goes once the notice has, and the card if it is open: a moment
 	// after, so that a card still closing is not emptied as it goes.
@@ -107,9 +116,10 @@
 
 	const room = $derived(shown?.kind === 'room' ? roomById(shown.id) : undefined);
 	const task = $derived(shown?.kind === 'task' ? taskById(shown.id) : undefined);
+	const extra = $derived(shown?.kind === 'extra' ? extraById(shown.id) : undefined);
 	const p = $derived(guide.progress);
 	/** The last of the tour has just been ticked off. */
-	const last = $derived(!!shown && p.finished);
+	const last = $derived(!!shown && !extra && p.finished);
 	const said = $derived(
 		last
 			? `That’s the whole tour: ${p.rooms.length} rooms and ${p.tasks.length} things tried.`
@@ -117,13 +127,15 @@
 				? `${room.name} ticked off: ${p.seen} of ${p.rooms.length} rooms.`
 				: task
 					? `${task.did}. ${p.done} of ${p.tasks.length} things tried.`
-					: ''
+					: extra
+						? `${extra.did}, on this device.`
+						: ''
 	);
 </script>
 
 <div class="sr-only" role="status">{said}</div>
 
-{#if shown && (room || task)}
+{#if shown && (room || task || extra)}
 	<button
 		class="note"
 		type="button"
@@ -171,6 +183,9 @@
 			{:else if task}
 				<span class="name">{task.did}</span>
 				<span class="mono small count"><Roll value={p.done} /> of {p.tasks.length} things</span>
+			{:else if extra}
+				<span class="name">{extra.did}</span>
+				<span class="mono small count">On this device</span>
 			{/if}
 		</span>
 		{#if (room || last) && display.phone}

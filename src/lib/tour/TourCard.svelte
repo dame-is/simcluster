@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { homeScreen } from '#lib/install/install.svelte.ts';
 	import { roomById } from '#lib/rooms.ts';
 	import { guide } from './guide.svelte.ts';
-	import type { Task } from './steps.ts';
+	import type { Offered, Task } from './steps.ts';
 	import { tour } from './tour.svelte.ts';
 	import TourBar from './TourBar.svelte';
 
@@ -16,6 +17,12 @@
 	 * goes where it says, and `onjump` is told, so whatever holds the card
 	 * can put itself away. Opened in the moment after the last of it was
 	 * done, it says that the tour goes once it is closed (./TourNote.svelte).
+	 *
+	 * Under the things to try is what is optional on this device: putting the
+	 * site on the home screen, on a phone or tablet, and turning on
+	 * notifications (`extrasOf` in ./steps.ts). Both go to Notifications under
+	 * Settings, except where the browser has offered to install the site: then
+	 * pressing the line makes the offer. They are never what comes next.
 	 *
 	 * In a wide window it is what the tour's button among the site's tools
 	 * opens. On a phone it heads the list of places, which already ticks off
@@ -32,6 +39,7 @@
 
 	const uid = $props.id();
 	const p = $derived(guide.progress);
+	const extras = $derived(guide.extras);
 	const next = $derived(guide.next);
 	/** Just starting: a line on what this is. */
 	const fresh = $derived(p.seen + p.done < 4);
@@ -41,6 +49,14 @@
 
 	/** A thing's ink: its room's, or the site's own for one done anywhere. */
 	const inkOf = (task: Task) => (task.room ? roomById(task.room)?.color : 'var(--text-accent)');
+
+	/** Something optional pressed: to its page, or, where the browser has offered to install the site, to its offer. */
+	function pressed(event: MouseEvent, { extra, done }: Offered) {
+		if (extra.id === 'home-screen' && !done && homeScreen.offered) {
+			event.preventDefault();
+			void homeScreen.install();
+		} else onjump?.();
+	}
 </script>
 
 {#snippet tick()}
@@ -93,6 +109,9 @@
 		<p class="done">
 			You’ve been into every room and tried everything on the list.
 			{tour.leaving ? 'The tour goes away when you close this.' : 'The tour can go now.'}
+			{#if extras.some((one) => !one.done)}
+				What’s optional stays in Settings, under Notifications.
+			{/if}
 		</p>
 	{/if}
 
@@ -120,6 +139,38 @@
 			{/each}
 		</ul>
 	</div>
+
+	{#if extras.length}
+		<div class="part">
+			<h3 id="{uid}-extras">
+				On this device <span class="mono part-count">optional</span>
+			</h3>
+			<ul class="tasks" aria-labelledby="{uid}-extras">
+				{#each extras as one (one.extra.id)}
+					<li>
+						<a
+							class="task extra"
+							href={resolve(one.extra.path)}
+							data-done={one.done || undefined}
+							onclick={(event) => pressed(event, one)}
+						>
+							<span class="check">
+								{#if one.done}{@render tick()}{/if}
+							</span>
+							<span class="extra-text">
+								<span class="task-name">{one.extra.name}</span>
+								{#if one.done}
+									<span class="sr-only">(done)</span>
+								{:else}
+									<span class="extra-how small">{one.how}</span>
+								{/if}
+							</span>
+						</a>
+					</li>
+				{/each}
+			</ul>
+		</div>
+	{/if}
 
 	{#if rooms}
 		<div class="part">
@@ -296,6 +347,27 @@
 	.task[data-done] .check {
 		background: var(--room);
 		border-color: var(--room);
+	}
+
+	/* Something optional: the site's own ink, and a line on it until it is done. */
+	.extra {
+		--room: var(--text-accent);
+		align-items: flex-start;
+		padding: 5px 6px;
+	}
+
+	.extra .check {
+		margin-top: 0.1em;
+	}
+
+	.extra-text {
+		display: grid;
+		min-width: 0;
+	}
+
+	.extra-how {
+		font-weight: 400;
+		color: var(--text-secondary);
 	}
 
 	/* The rooms as chips, each with its ink: an outline until it has been gone into, then filled and ticked. */
