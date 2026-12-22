@@ -5,6 +5,7 @@ import { combine, externalEmbed, recordEmbed, recordLink, target } from './embed
 import {
 	browserLanguages,
 	buildRecord,
+	ChangedElsewhere,
 	deletePosts,
 	editPost,
 	NeedsPermission,
@@ -12,6 +13,7 @@ import {
 	postProblem,
 	postUrl,
 	publishThread,
+	Unsettled,
 	type PostDraft,
 	type ThreadDraft
 } from './post.ts';
@@ -434,12 +436,19 @@ describe('publishThread', () => {
 			},
 			'com.atproto.repo.getRecord': () =>
 				answering
-					? [200, { uri: 'at://did:plc:me/app.bsky.feed.post/3lzzzzzzzzz02', cid: 'bafythere' }]
+					? [
+							200,
+							{
+								uri: 'at://did:plc:me/app.bsky.feed.post/3lzzzzzzzzz02',
+								cid: 'bafythere',
+								value: held.get('3lzzzzzzzzz02')
+							}
+						]
 					: [502, {}]
 		});
 		await expect(
 			publishThread(session, 'did:plc:me', thread([post('see example.com')]))
-		).rejects.toThrow('did not go through');
+		).rejects.toThrow('didn’t say whether the post went through');
 		answering = true;
 		const card = { uri: 'https://example.com', title: 'T', description: '', image: null };
 		const out = await publishThread(
@@ -453,15 +462,47 @@ describe('publishThread', () => {
 	});
 
 	it('finds posts that went through after all, instead of failing', async () => {
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const record = { $type: 'app.bsky.feed.post', text: 'hello, as it is there' };
 		const { session } = server({
 			'com.atproto.repo.applyWrites': () => [502, {}],
 			'com.atproto.repo.getRecord': () => [
 				200,
-				{ uri: 'at://did:plc:me/app.bsky.feed.post/3lzzzzzzzzz02', cid: 'bafythere' }
+				{
+					uri: 'at://did:plc:me/app.bsky.feed.post/3lzzzzzzzzz02',
+					cid: 'bafythere',
+					value: record
+				}
 			]
 		});
 		const out = await publishThread(session, 'did:plc:me', thread([post('hello')]));
-		expect(out[0]).toMatchObject({ cid: 'bafythere' });
+		expect(out).toEqual([
+			{
+				uri: 'at://did:plc:me/app.bsky.feed.post/3lzzzzzzzzz02',
+				cid: 'bafythere',
+				url: 'https://bsky.app/profile/did:plc:me/post/3lzzzzzzzzz02',
+				record
+			}
+		]);
+	});
+
+	it('says whether a failure is settled: refused, not there, or not known', async () => {
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const fails = (write: number, read: number, error = 'RecordNotFound') =>
+			publishThread(
+				server({
+					'com.atproto.repo.applyWrites': () => [write, { message: 'no thanks' }],
+					'com.atproto.repo.getRecord': () => [read, { error }]
+				}).session,
+				'did:plc:me',
+				thread([post('hello')])
+			).catch((e: Error) => [e instanceof Unsettled, e.message]);
+
+		expect(await fails(400, 400)).toEqual([false, 'Bluesky did not take the post: no thanks']);
+		expect(await fails(400, 502)).toEqual([true, 'Bluesky did not take the post: no thanks']);
+		// Not there yet, but a slow server may still be writing it.
+		expect(await fails(502, 404)).toEqual([true, expect.stringContaining('did not go through')]);
+		expect(await fails(502, 502)).toEqual([true, expect.stringContaining('didn’t say whether')]);
 	});
 
 	it('says when the sign-in may not post or upload', async () => {
@@ -522,9 +563,9 @@ describe('editPost and deletePosts', () => {
 		const { session } = server({
 			'com.atproto.repo.putRecord': () => [400, { error: 'InvalidSwap', message: 'no' }]
 		});
-		await expect(editPost(session, 'did:plc:me', { uri, cid: 'bafyold' }, record)).rejects.toThrow(
-			'changed somewhere else'
-		);
+		await expect(
+			editPost(session, 'did:plc:me', { uri, cid: 'bafyold' }, record)
+		).rejects.toBeInstanceOf(ChangedElsewhere);
 	});
 
 	it('finds an edit that went through though its answer was lost', async () => {
@@ -539,7 +580,8 @@ describe('editPost and deletePosts', () => {
 				current = cid;
 				return [502, {}];
 			},
-			'com.atproto.repo.getRecord': () => (connected ? [200, { uri, cid: current }] : [502, {}])
+			'com.atproto.repo.getRecord': () =>
+				connected ? [200, { uri, cid: current, value: record }] : [502, {}]
 		});
 		const edit = () => editPost(session, 'did:plc:me', { uri, cid: 'bafyold' }, record);
 		expect(await edit()).toEqual({ uri, cid });

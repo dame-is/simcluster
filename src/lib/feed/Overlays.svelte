@@ -132,6 +132,9 @@
 			>
 				{account.busy ? 'Opening…' : `Allow at ${account.server ?? 'your host'}`}
 			</button>
+		{:else if actions.standing === 'silent'}
+			<h2>Your server isn’t answering</h2>
+			<p>{actions.again}</p>
 		{:else}
 			<h2>Sign in again</h2>
 			<p>{actions.again}</p>

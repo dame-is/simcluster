@@ -38,6 +38,7 @@ const session: Fetcher = {
 	}
 };
 let posts: (typeof import('./posts.svelte.ts'))['posts'];
+let page: EventTarget;
 let getThread: (typeof import('./appview.ts'))['getThread'];
 
 const offline = () => Promise.reject(new TypeError('Failed to fetch'));
@@ -51,6 +52,8 @@ beforeEach(async () => {
 		asked.push({ of: 'anyone', path: address });
 		return anyone(address);
 	});
+	page = new EventTarget();
+	vi.stubGlobal('window', page);
 	vi.resetModules();
 	({ posts } = await import('./posts.svelte.ts'));
 	({ getThread } = await import('./appview.ts'));
@@ -88,8 +91,65 @@ describe('a call that gets no answer', () => {
 		anyone = offline;
 		posts.want([uri('1')]);
 		await vi.advanceTimersByTimeAsync(10 * 60_000);
-		// At once, then after 5, 10, 20 and 40 seconds, then every minute.
-		expect(asked.length).toBe(5 + 8);
+		// At once, then after 1.5, 3, 6, 12, 24 and 48 seconds, then every minute.
+		expect(asked.length).toBe(7 + 8);
+	});
+
+	const many = (n: number) => Array.from({ length: n }, (_, i) => uri(`${i}`));
+	const read = (uris: string[]) => uris.filter((at) => posts.get(at)).length;
+
+	it.each([50, 100, 200])('waits once for calls that fail together, with %i posts', async (n) => {
+		anyone = offline;
+		posts.want(many(n));
+		await vi.advanceTimersByTimeAsync(1000);
+		anyone = found;
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(read(many(n))).toBe(n);
+	});
+
+	it('tries with one call at a time while nothing answers, and with them all once one does', async () => {
+		anyone = offline;
+		posts.want(many(200));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(asked).toHaveLength(8);
+		await vi.advanceTimersByTimeAsync(20_000);
+		// After 1.5, 3 and 6 seconds.
+		expect(asked).toHaveLength(8 + 3);
+		anyone = found;
+		await vi.advanceTimersByTimeAsync(5_000);
+		expect(read(many(200))).toBe(200);
+		expect(asked).toHaveLength(8 + 3 + 8);
+	});
+
+	it('asks for all of them as soon as another call is answered', async () => {
+		anyone = offline;
+		posts.want(many(100));
+		await vi.advanceTimersByTimeAsync(100_000);
+		anyone = found;
+		posts.want([uri('new')]);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(read(many(100))).toBe(100);
+	});
+
+	it('asks for all of them as soon as the browser is back online', async () => {
+		anyone = offline;
+		posts.want(many(100));
+		await vi.advanceTimersByTimeAsync(100_000);
+		anyone = found;
+		page.dispatchEvent(new Event('online'));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(read(many(100))).toBe(100);
+	});
+
+	it('starts the wait again for someone who has just signed in', async () => {
+		anyone = theirs = offline;
+		posts.want([uri('1')]);
+		await vi.advanceTimersByTimeAsync(100_000);
+		posts.seeAs(ME, { session });
+		await vi.advanceTimersByTimeAsync(0);
+		theirs = found;
+		await vi.advanceTimersByTimeAsync(1500);
+		expect(posts.get(uri('1'))).toBeTruthy();
 	});
 });
 
@@ -133,13 +193,64 @@ describe('reading as the signed-in person', () => {
 		expect(asked.map((q) => q.of)).toEqual(['theirs', 'anyone', 'anyone']);
 	});
 
-	it('reads as anyone when their server fails, and asks it again next time', async () => {
+	it('reads as anyone when their server doesn’t pass questions on at all', async () => {
 		theirs = () => refusal(501, 'MethodNotImplemented');
 		anyone = answer;
 		expect(await thread()).toMatchObject({ post: { uri: uri('1') } });
+		expect(posts.blind).toBe(true);
+	});
+
+	it.each<[string, Answer]>([
+		['fails', () => refusal(502, 'UpstreamFailure')],
+		['asks for a wait', () => refusal(429, 'RateLimitExceeded')],
+		['can’t be reached', offline]
+	])('fails too when their server %s, and asks it again next time', async (_, fails) => {
+		anyone = answer;
+		theirs = fails;
+		await expect(thread()).rejects.toThrow();
 		expect(posts.blind).toBe(false);
-		await thread();
-		expect(asked.map((q) => q.of)).toEqual(['theirs', 'anyone', 'theirs', 'anyone']);
+		theirs = answer;
+		expect(await thread()).toMatchObject({ post: { uri: uri('1') } });
+		expect(asked.map((q) => q.of)).toEqual(['theirs', 'theirs']);
+	});
+
+	it('keeps what they have liked while their server fails', async () => {
+		const liked = (path: string) =>
+			json({ posts: urisOf(path).map((at) => view(at, { viewer: { like: 'at://mine' } })) });
+		theirs = liked;
+		posts.want([uri('1')]);
+		await vi.advanceTimersByTimeAsync(0);
+		theirs = () => json({}, 502);
+		posts.refresh([uri('1')]);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(asked.map((q) => q.of)).toEqual(['theirs', 'theirs']);
+		expect(posts.get(uri('1'))?.viewer?.like).toBe('at://mine');
+	});
+
+	it('shows a post it has nothing of as anyone sees it, until their server answers', async () => {
+		theirs = () => json({}, 502);
+		posts.want([uri('1')]);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(posts.get(uri('1'))?.uri).toBe(uri('1'));
+		expect([...posts.borrowed]).toEqual([uri('1')]);
+		expect(posts.blind).toBe(false);
+		// Their server is asked again; the public AppView, once it has answered, isn't.
+		await vi.advanceTimersByTimeAsync(1_500);
+		expect(asked.map((q) => q.of)).toEqual(['theirs', 'anyone', 'theirs']);
+		theirs = (path) =>
+			json({ posts: urisOf(path).map((at) => view(at, { viewer: { like: 'at://mine' } })) });
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(posts.get(uri('1'))?.viewer?.like).toBe('at://mine');
+		expect(posts.borrowed.size).toBe(0);
+	});
+
+	it('drops what it was shown as anyone sees it when someone else signs in', async () => {
+		theirs = () => json({}, 502);
+		posts.want([uri('1')]);
+		await vi.advanceTimersByTimeAsync(0);
+		theirs = found;
+		posts.seeAs('did:plc:bo', { session });
+		expect(posts.borrowed.size).toBe(0);
 	});
 
 	it('takes the AppView’s word, through their server, that a post is gone', async () => {

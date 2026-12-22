@@ -46,14 +46,15 @@ class Actions {
 	/**
 	 * Whether the person can like and repost from here, and if not, why not:
 	 * signed out, a sign-in from before the site asked for what it does now,
-	 * a sign-in that left liking out, or a server that won't let the site
-	 * read posts as them.
+	 * a sign-in that left liking out, a server that won't let the site read
+	 * posts as them, or one that isn't answering.
 	 */
-	get standing(): 'out' | 'stale' | 'unallowed' | 'blind' | 'ok' {
+	get standing(): 'out' | 'stale' | 'unallowed' | 'blind' | 'silent' | 'ok' {
 		if (account.status !== 'in' || !account.session) return 'out';
 		if (account.stale) return 'stale';
 		if (account.reacting === 'no') return 'unallowed';
 		if (posts.blind) return 'blind';
+		if (posts.borrowed.size) return 'silent';
 		return 'ok';
 	}
 
@@ -65,6 +66,8 @@ class Actions {
 			return `Liking and reposting from here need your OK at ${account.server ?? 'your host'}. It also lets the Feed see posts as you do, so it knows what you’ve already liked.`;
 		if (this.standing === 'blind')
 			return 'Your server wouldn’t let the site read posts as you, so it can’t tell what you have already liked or reposted. Signing in again may put that right.';
+		if (this.standing === 'silent')
+			return 'Your server isn’t answering just now, so posts show as anyone sees them, without what you have already liked or reposted. The site keeps asking it.';
 		return null;
 	}
 

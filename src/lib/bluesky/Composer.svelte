@@ -8,7 +8,14 @@
 	import { fades } from '#lib/ui/fades.ts';
 	import { composer, slotOf, type Intent } from './composer.svelte.ts';
 	import { dropDraft, keepDraft, readDraft, type StoredDraft } from './drafts.ts';
-	import { canStillEdit, EDIT_OFFER_MS, editedRecord, openForEdit, type Opened } from './edit.ts';
+	import {
+		canStillEdit,
+		EDIT_OFFER_MS,
+		editChanges,
+		editedRecord,
+		openForEdit,
+		type Opened
+	} from './edit.ts';
 	import Embedded from './Embedded.svelte';
 	import PostEditor from './PostEditor.svelte';
 	import { PostState } from './post-state.svelte.ts';
@@ -18,10 +25,8 @@
 		editPost,
 		MAX_THREAD,
 		NeedsPermission,
-		newKey,
 		postProblem,
 		postUrl,
-		publishThread,
 		readOwnPost,
 		type PostDraft,
 		type Posted,
@@ -35,6 +40,7 @@
 		type ReplyContext,
 		type ShownPost
 	} from './remote.ts';
+	import { afterFailure, isOver, landed, sendOnce, type Phase } from './sending.ts';
 
 	/**
 	 * Writing for Bluesky, in a sheet over the page: a post, a thread of them,
@@ -74,18 +80,11 @@
 	/** The post being quoted, as first found: put back by Discard. */
 	let quoted = $state.raw<ShownPost | null>(null);
 
-	type Phase =
-		| { kind: 'loading' }
-		| { kind: 'blocked'; error: string }
-		| { kind: 'writing' }
-		| { kind: 'sending' }
-		| { kind: 'failed'; error: string }
-		| { kind: 'done'; posted: Posted[]; createdAt: string; edited: boolean; reply: boolean }
-		| { kind: 'deleted'; count: number };
-
 	let phase = $state<Phase>({ kind: 'writing' });
 	const sending = $derived(phase.kind === 'sending');
 	const writing = $derived(phase.kind === 'writing' || phase.kind === 'failed' || sending);
+	/** Whether what is under way is a look for an earlier try, before letting go of a draft. */
+	let checking = $state(false);
 
 	const languages = browserLanguages();
 	let lang = $state(languages[0]);
@@ -128,9 +127,8 @@
 	async function begin(intent: Intent, did: string | null) {
 		if (!did || sending) return;
 		const next = slotOf(intent);
-		const over = phase.kind === 'done' || phase.kind === 'deleted' || phase.kind === 'blocked';
 		// Asked again for what is open: carry on with it.
-		if (did === owner && next === slot && !over) return;
+		if (did === owner && next === slot && !isOver(phase)) return;
 		const mine = ++token;
 		await flush();
 		owner = did;
@@ -202,6 +200,7 @@
 		context = made.context ?? null;
 		quoted = made.quoted ?? null;
 		editing = made.editing ?? null;
+		held = draft?.rkeys ?? [];
 		if (draft?.lang && languages.includes(draft.lang)) lang = draft.lang;
 		if (editing) {
 			for (const [handle, did] of editing.opened.dids) dids.set(handle, did);
@@ -232,31 +231,31 @@
 		context = null;
 		editing = null;
 		quoted = null;
-		tried = null;
+		held = [];
 	}
 
 	/* ── The draft ── */
 
+	/** The record keys the draft was last sent under, while it may have posts under them (sending.ts). */
+	let held: readonly string[] = [];
+
 	const snapshot = (): StoredDraft => ({
 		posts: posts.map((post) => post.stored()),
 		lang,
-		quoting: !!posts[0]?.quote
+		quoting: !!posts[0]?.quote,
+		rkeys: [...held]
 	});
 
 	$effect(() => {
 		if (!owner || !slot || (phase.kind !== 'writing' && phase.kind !== 'failed')) return;
-		const draft = unchanged ? null : snapshot();
-		const [did, at] = [owner, slot];
-		const timer = setTimeout(
-			() => void (draft ? keepDraft(did, at, draft) : dropDraft(did, at)),
-			400
-		);
+		const [did, at, draft, opened] = [owner, slot, snapshot(), editing?.opened];
+		const timer = setTimeout(() => void keepDraft(did, at, draft, opened), 400);
 		return () => clearTimeout(timer);
 	});
 
 	async function flush() {
 		if (!owner || !slot || (phase.kind !== 'writing' && phase.kind !== 'failed')) return;
-		await (unchanged ? dropDraft(owner, slot) : keepDraft(owner, slot, snapshot()));
+		await keepDraft(owner, slot, snapshot(), editing?.opened);
 	}
 
 	/* ── Open and shut ── */
@@ -319,14 +318,7 @@
 	/* ── An edit ── */
 
 	const editLeft = $derived(editing ? Date.parse(editing.since) + EDIT_OFFER_MS - now : 0);
-	const editChanged = $derived(
-		!!editing &&
-			!!posts[0] &&
-			(posts[0].text !== editing.opened.raw ||
-				posts[0].pictures.some((p, i) => p.alt !== editing!.opened.alts[i]))
-	);
-	/** An edit that says what the post already says: there is nothing in it to keep. */
-	const unchanged = $derived(!!editing && !editChanged);
+	const editChanged = $derived(!!editing && !!posts[0] && editChanges(editing.opened, posts[0]));
 	const editResult = $derived(
 		editing && posts[0]
 			? editedRecord(editing.record, {
@@ -341,9 +333,6 @@
 	);
 
 	/* ── Sending ── */
-
-	/** The last thread tried, and the keys it was tried under, so trying it again cannot post it twice. */
-	let tried: { print: string; rkeys: string[]; createdAt: string } | null = null;
 
 	const canSend = $derived(
 		(phase.kind === 'writing' || phase.kind === 'failed') &&
@@ -384,52 +373,51 @@
 			phase = { kind: 'failed', error: 'Wait a moment for the pictures to be ready.' };
 			return;
 		}
+		checking = false;
 		phase = { kind: 'sending' };
 
 		const drafts: PostDraft[] = [];
-		const print: unknown[] = [lang, context?.parent.uri ?? null];
 		for (const post of posts) {
 			const t = post.target;
-			const got = t && !(t.kind === 'card' && post.pictures.length) ? await loadTarget(t) : null;
+			const wanted = t && !(t.kind === 'card' && post.pictures.length) ? t : null;
+			const got = wanted && (await loadTarget(wanted));
 			const draft = shallow(post);
+			draft.unloaded = !!wanted && !got;
 			if (got?.kind === 'card') draft.card = got.card;
 			if (got?.kind === 'record' && !draft.record) draft.record = strong(got.record);
 			drafts.push(draft);
-			// What they chose, not what was fetched for it: a card that fails to load on one try and
-			// loads on the next must not make this a different thread.
-			print.push([
-				draft.raw,
-				post.pictures.map((p) => [p.id, p.alt]),
-				draft.labels,
-				post.quote?.uri ?? null,
-				t?.uri ?? null
-			]);
-		}
-		const printed = JSON.stringify(print);
-		if (!tried || tried.print !== printed) {
-			tried = {
-				print: printed,
-				rkeys: drafts.map(() => newKey()),
-				createdAt: new Date().toISOString()
-			};
 		}
 		const reply = context ? { root: context.root, parent: strong(context.parent) } : null;
 		try {
-			const posted = await publishThread(session, repo, {
-				posts: drafts,
-				reply,
-				dids,
-				langs: [lang],
-				rkeys: tried.rkeys,
-				createdAt: tried.createdAt
-			});
-			await dropDraft(repo, at);
-			phase = { kind: 'done', posted, createdAt: tried.createdAt, edited: false, reply: !!context };
-			tried = null;
-			composer.tell({ kind: 'posted', intent, posts: posted });
+			const { posted, asWritten } = await sendOnce(
+				session,
+				repo,
+				{ posts: drafts, reply, dids, langs: [lang] },
+				held,
+				(rkeys) => {
+					held = rkeys;
+					return keepDraft(repo, at, snapshot());
+				}
+			);
+			held = [];
+			if (asWritten) await dropDraft(repo, at);
+			else await keepDraft(repo, at, snapshot());
+			sent(
+				intent,
+				posted,
+				asWritten
+					? undefined
+					: 'An earlier try went through after all, as you had it then. What you have changed since is kept as a draft.'
+			);
 		} catch (e) {
 			failed(e, 'The post did not go through.');
 		}
+	}
+
+	function sent(intent: Intent, posted: Posted[], note?: string) {
+		const { createdAt } = posted[0].record;
+		phase = { kind: 'done', posted, createdAt, edited: false, reply: !!context, note };
+		composer.tell({ kind: 'posted', intent, posts: posted });
 	}
 
 	async function saveEdit(open: Editing) {
@@ -461,12 +449,8 @@
 	}
 
 	function failed(e: unknown, fallback: string) {
-		if (e instanceof NeedsPermission) {
-			account.cannotPost();
-			phase = { kind: 'writing' };
-			return;
-		}
-		phase = { kind: 'failed', error: e instanceof Error ? e.message : fallback };
+		if (e instanceof NeedsPermission) account.cannotPost();
+		phase = afterFailure(e, fallback);
 	}
 
 	async function allow() {
@@ -476,11 +460,36 @@
 	}
 
 	async function discard() {
+		const session = account.session;
+		if (held.length && session && owner && slot) {
+			// It may be on the account already, and then the words can't be let go of as if it weren't.
+			checking = true;
+			phase = { kind: 'sending' };
+			try {
+				const posted = await landed(session, owner, held);
+				if (posted.length) {
+					await dropDraft(owner, slot);
+					held = [];
+					sent(
+						composer.intent,
+						posted,
+						'An earlier try went through after all. You can delete it here.'
+					);
+					return;
+				}
+			} catch (e) {
+				return failed(e, 'The draft could not be discarded.');
+			}
+		}
 		if (owner && slot) await dropDraft(owner, slot);
+		if (isOver(phase)) {
+			// Nothing is open now, so it is all read again.
+			owner = null;
+			return begin(composer.intent, account.did);
+		}
 		for (const post of posts) post.release();
 		editors = [];
 		phase = { kind: 'writing' };
-		tried = null;
 		fill(composer.intent, null, {
 			context: context ?? undefined,
 			quoted: quoted ?? undefined,
@@ -625,11 +634,13 @@
 								: 'It’s on Bluesky.'}
 				</p>
 				<p class="muted">
-					{done.edited
-						? 'Bluesky shows the new version once it has taken it in, usually within a few seconds.'
-						: single
-							? 'Your post is in your own account, at your host, like any other.'
-							: 'Your posts are in your own account, at your host, like any others.'}
+					{done.note
+						? done.note
+						: done.edited
+							? 'Bluesky shows the new version once it has taken it in, usually within a few seconds.'
+							: single
+								? 'Your post is in your own account, at your host, like any other.'
+								: 'Your posts are in your own account, at your host, like any others.'}
 				</p>
 				{#if confirming}
 					<div class="confirm">
@@ -822,7 +833,7 @@
 				{:else}
 					<BusyButton
 						label={sendLabel}
-						doing={editing ? 'Saving' : 'Posting'}
+						doing={editing ? 'Saving' : checking ? 'Checking' : 'Posting'}
 						busy={sending}
 						data-kind="primary"
 						type="button"

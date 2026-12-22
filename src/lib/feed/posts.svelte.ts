@@ -1,4 +1,4 @@
-import { SvelteMap } from 'svelte/reactivity';
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { XrpcError } from '#lib/atproto/xrpc.ts';
 import { getPosts, notFound, POSTS_PER_CALL, type Asker } from './appview.ts';
 import type { PostView } from './types.ts';
@@ -9,17 +9,22 @@ import type { PostView } from './types.ts';
  * reach the room a moment before the AppView has it, so a post that comes
  * back missing is asked for again a few times before it counts as gone. A
  * call that gets no answer says nothing about its posts: they stay as they
- * are, and are asked for again until it does.
+ * are and wait together, and one call at a time tries again. Once anything
+ * answers, or the browser is back online, all of them are asked for at once.
  */
 
 /** A refusal from the person's server (not allowed, not signed in for it), as against no answer or a fault. */
 const refused = (error: unknown) =>
 	error instanceof XrpcError && error.status >= 400 && error.status < 500 && error.status !== 429;
 
+/** Whether the person's server won't pass a question on: it refuses to, or doesn't know how. */
+const wontPassOn = (error: unknown) =>
+	refused(error) || (error instanceof XrpcError && error.status === 501);
+
 /** How long to wait before asking again for a post the AppView didn't have, each time. */
 const AGAIN_MS = [1500, 5000, 15000];
 /** How long to wait before asking again after no answer: twice as long each time, up to a minute. */
-const SILENT_MS = 5000;
+const SILENT_MS = 1500;
 const SILENT_MOST_MS = 60_000;
 /** How long a call's list of posts may be. The AppView takes no address much over 8,000 characters. */
 const CALL_CHARS = 6000;
@@ -31,6 +36,8 @@ class Posts {
 	readonly views = new SvelteMap<string, PostView | null>();
 	/** Signed in, but the person's server would not pass questions on, so what they have liked is not known. */
 	blind = $state(false);
+	/** Posts shown as anyone sees them until the person's own server answers for them. */
+	readonly borrowed = new SvelteSet<string>();
 
 	#asker: Asker = null;
 	#viewer: string | null = null;
@@ -39,9 +46,21 @@ class Posts {
 	#queue: string[] = [];
 	#queued = new Set<string>();
 	#tries = new Map<string, number>();
-	/** Calls in a row that got no answer. */
+	/** Posts whose last call got no answer, waiting to be asked for again. */
+	#unanswered = new Set<string>();
+	#waiting: ReturnType<typeof setTimeout> | undefined;
+	/** Waits since anything last answered. Calls that fail during one wait count once. */
 	#silent = 0;
 	#flying = 0;
+
+	constructor() {
+		if (typeof window !== 'undefined') {
+			window.addEventListener('online', () => {
+				this.#silent = 0;
+				this.#askUnanswered();
+			});
+		}
+	}
 
 	/**
 	 * Whose eyes the views are seen through. When that changes (someone signs
@@ -56,7 +75,11 @@ class Posts {
 		this.#viewer = viewer;
 		this.#asker = asker;
 		this.blind = false;
+		this.borrowed.clear();
 		this.#tries.clear();
+		this.#silent = 0;
+		clearTimeout(this.#waiting);
+		this.#waiting = undefined;
 		this.#ask([...this.#wanted], true);
 	}
 
@@ -86,7 +109,9 @@ class Posts {
 	/** A view read some other way (a thread), kept for the feed too. */
 	put(view: PostView) {
 		this.#wanted.add(view.uri);
-		if (!this.#behind(view)) this.views.set(view.uri, view);
+		if (this.#behind(view)) return;
+		this.borrowed.delete(view.uri);
+		this.views.set(view.uri, view);
 	}
 
 	/**
@@ -109,9 +134,10 @@ class Posts {
 	}
 
 	/**
-	 * Ask the AppView as the person, and if their server won't pass it on (or
-	 * doesn't answer), as anyone. Once it has refused something anyone may
-	 * read, it is not asked again.
+	 * Ask the AppView as the person, and if their server won't pass it on, as
+	 * anyone. Once it has refused something anyone may read, it is not asked
+	 * again. When it only fails, so does this: what anyone sees leaves out what
+	 * the person has liked and whom they block.
 	 */
 	async asPerson<T>(read: (asker: Asker) => Promise<T>): Promise<T> {
 		const asker = this.#asker;
@@ -119,10 +145,10 @@ class Posts {
 		try {
 			return await read(asker);
 		} catch (e) {
-			if (notFound(e)) throw e;
+			if (notFound(e) || !wontPassOn(e)) throw e;
 			console.warn('Feed: reading as the signed-in person', e);
 			const answer = await read(null);
-			if (refused(e) && asker === this.#asker) {
+			if (asker === this.#asker) {
 				this.#asker = null;
 				this.blind = true;
 			}
@@ -132,6 +158,7 @@ class Posts {
 
 	#ask(uris: string[], again: boolean) {
 		for (const uri of uris) {
+			this.#unanswered.delete(uri);
 			if (this.#queued.has(uri) || (!again && this.views.has(uri))) continue;
 			this.#queued.add(uri);
 			this.#queue.push(uri);
@@ -157,6 +184,34 @@ class Posts {
 		}
 	}
 
+	/** Put posts by to be asked for again after a wait. A call's worth goes first, to see if anything answers. */
+	#noAnswer(batch: string[]) {
+		for (const uri of batch) this.#unanswered.add(uri);
+		if (this.#waiting) return;
+		const wait = Math.min(SILENT_MOST_MS, SILENT_MS * 2 ** this.#silent++);
+		this.#waiting = setTimeout(() => this.#askUnanswered(POSTS_PER_CALL), wait);
+	}
+
+	#askUnanswered(most = Infinity) {
+		clearTimeout(this.#waiting);
+		this.#waiting = undefined;
+		this.#ask([...this.#unanswered].slice(0, most), true);
+	}
+
+	/** Show the posts of a batch there is nothing to show of yet as anyone sees them. */
+	async #borrow(batch: string[]) {
+		const viewer = this.#viewer;
+		const bare = batch.filter((uri) => !this.views.has(uri));
+		if (!bare.length) return;
+		const views = await getPosts(null, bare).catch(() => []);
+		if (viewer !== this.#viewer) return;
+		for (const view of views) {
+			if (this.views.has(view.uri)) continue;
+			this.borrowed.add(view.uri);
+			this.views.set(view.uri, view);
+		}
+	}
+
 	async #read(batch: string[]) {
 		const viewer = this.#viewer;
 		/** Null when nothing answered. */
@@ -167,19 +222,18 @@ class Posts {
 			console.warn('Feed: reading posts', e);
 			// The AppView refused, and would again: as good as an answer without them.
 			if (refused(e)) views = [];
+			else if (this.#asker) await this.#borrow(batch);
 		}
 		for (const uri of batch) this.#queued.delete(uri);
 		// Someone signed in or out while this was in the air: those views are no longer theirs.
 		if (viewer !== this.#viewer) return this.#ask(batch, true);
-		if (!views) {
-			const wait = Math.min(SILENT_MOST_MS, SILENT_MS * 2 ** this.#silent++);
-			setTimeout(() => this.#ask(batch, true), wait);
-			return;
-		}
+		if (!views) return this.#noAnswer(batch);
 		this.#silent = 0;
+		if (this.#unanswered.size) this.#askUnanswered();
 
 		const got = new Map(views.map((view) => [view.uri, view]));
 		for (const uri of batch) {
+			this.borrowed.delete(uri);
 			const view = got.get(uri);
 			const tries = this.#tries.get(uri) ?? 0;
 			// An edit the AppView still hasn't got after the last try is one it won't show.

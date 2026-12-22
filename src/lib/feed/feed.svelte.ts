@@ -58,6 +58,8 @@ class Feed {
 	since = $state<number | null>(null);
 	/** Whether an earlier stretch is being read, and how far it has got. */
 	earlier = $state<{ progress: number } | null>(null);
+	/** How many earlier stretches in a row have brought nothing that fits what is chosen. */
+	empty = $state(0);
 	/** Jetstream has nothing older than what the room has. */
 	exhausted = $state(false);
 	/** Why the accounts, or an earlier stretch, could not be read, in words. */
@@ -219,16 +221,20 @@ class Feed {
 		if (change.tier !== undefined) this.tier = change.tier;
 		if (change.community !== undefined) this.community = change.community;
 		if (change.replies !== undefined) this.replies = change.replies;
+		this.empty = 0;
 		this.showFresh();
 	}
 
-	loadEarlier() {
+	/** Read the stretch before. `unasked` when the list came to its end, rather than someone pressing for it. */
+	loadEarlier(unasked = false) {
 		if (this.#back || this.exhausted || this.since === null || !this.directory) return;
+		if (!unasked) this.empty = 0;
 		const until = this.since;
 		const from = until - STEP_MS;
 		this.problem = null;
 		this.earlier = { progress: 0 };
 		const dids = this.directory.members.map((member) => member.did);
+		let floor = false;
 		this.#back = new Slice({
 			dids,
 			collections: COLLECTIONS,
@@ -239,14 +245,20 @@ class Feed {
 			onProgress: (progress) => {
 				if (this.earlier) this.earlier = { progress };
 			},
-			onFloor: () => (this.exhausted = true),
+			onFloor: () => (floor = true),
 			onSettled: (whole) => {
 				this.#back = null;
 				this.earlier = null;
-				if (whole) this.since = from;
-				else {
+				if (whole) {
+					// The timeline is read again first, so what came is counted here, and drawn by the time
+					// the list looks whether its end is still in view.
+					this.#version++;
+					const brought = this.all.some(({ at }) => at >= from && at < until);
+					this.empty = brought ? 0 : this.empty + 1;
+					this.since = from;
+					if (floor) this.exhausted = true;
+				} else {
 					// Some of it never came: leave the stretch to be read again.
-					this.exhausted = false;
 					this.problem = 'Jetstream can’t be reached just now, so nothing older could be read.';
 				}
 			}

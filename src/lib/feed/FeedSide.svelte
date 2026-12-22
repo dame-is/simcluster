@@ -82,6 +82,8 @@
 				{account.busy ? 'Opening…' : `Allow at ${account.server ?? 'your host'}`}
 			</button>
 		</div>
+	{:else if actions.standing === 'silent'}
+		<p class="small muted">{actions.again}</p>
 	{:else if actions.standing === 'ok'}
 		<p class="small muted">
 			Signed in as {account.handle ? `@${account.handle}` : account.name}. What you like, repost or

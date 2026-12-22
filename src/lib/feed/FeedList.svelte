@@ -12,6 +12,7 @@
 	import { count } from '#lib/data/text.ts';
 	import { EASE, PANEL, play } from '#lib/ui/motion.ts';
 	import { feed } from './feed.svelte.ts';
+	import { further } from './further.ts';
 	import { labelChoices } from '#lib/labels/choices.svelte.ts';
 	import { decide } from './moderation.ts';
 	import PostCard from './PostCard.svelte';
@@ -22,7 +23,8 @@
 	/**
 	 * The timeline: the posts that are shown, read from the AppView a page at a
 	 * time as the reader comes to them. At the end, the room reads further
-	 * back, until Jetstream has nothing older.
+	 * back, until Jetstream has nothing older or a few stretches in a row have
+	 * brought nothing (further.ts).
 	 *
 	 * New posts wait above it, with a button. At the top of the page a few come
 	 * straight in, read ahead so that each comes in whole rather than as a bone
@@ -98,20 +100,23 @@
 	});
 
 	const more = $derived(limit < feed.shown.length);
+	const next = $derived(
+		further({ more, status: feed.status, exhausted: feed.exhausted, empty: feed.empty })
+	);
 
 	// Nearing the end: draw more, and once all of it is drawn, read further back.
 	$effect(() => {
 		const sentinel = end;
-		if (!sentinel) return;
+		if (!sentinel || next === 'wait') return;
 		// An observer speaks only when the end comes near or goes. It may still be near after more is
 		// drawn, or after an earlier stretch arrives, so it is looked at afresh each time.
 		void limit;
-		void more;
+		void feed.since;
 		const watcher = new IntersectionObserver(
 			(entries) => {
 				if (!entries.some((entry) => entry.isIntersecting)) return;
-				if (more) limit += PAGE;
-				else if (feed.status === 'live') feed.loadEarlier();
+				if (next === 'draw') limit += PAGE;
+				else feed.loadEarlier(true);
 			},
 			{ rootMargin: '800px 0px' }
 		);

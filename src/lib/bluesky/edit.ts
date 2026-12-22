@@ -176,6 +176,12 @@ export type Opened = {
 	alts: string[];
 };
 
+/** Whether what is written now says anything the post, as it was opened, doesn't. */
+export const editChanges = (
+	opened: Opened,
+	now: { text: string; pictures: readonly { alt: string }[] }
+) => now.text !== opened.raw || now.pictures.some((picture, i) => picture.alt !== opened.alts[i]);
+
 /**
  * Open a post for editing, or say why it can't be edited here. Each shortened
  * link is written out in full again, so that writing it back makes the same
