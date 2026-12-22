@@ -140,6 +140,28 @@ describe('readMessage', () => {
 		expect(repost.seq).toBe(42);
 	});
 
+	it('reads an edit as the post being made, at the post’s own date', () => {
+		const edit = (createdAt: string) =>
+			readMessage(
+				message({
+					...base,
+					operation: 'update',
+					collection: 'app.bsky.feed.post',
+					rkey: '3k1',
+					record: { text: 'hi, spelt right', createdAt }
+				})
+			);
+		expect(edit('2026-12-20T04:58:00.000Z').change).toEqual({
+			kind: 'post',
+			uri: `at://${A}/app.bsky.feed.post/3k1`,
+			did: A,
+			at: Date.parse('2026-12-20T04:58:00.000Z'),
+			reply: null
+		});
+		// An old post edited now isn't news.
+		expect(edit('2026-12-18T04:58:00.000Z').change).toBeNull();
+	});
+
 	it('reads a delete, and Jetstream’s notes about the stream', () => {
 		const gone = readMessage(
 			message({ ...base, operation: 'delete', collection: 'app.bsky.feed.post', rkey: '3k1' })
@@ -199,6 +221,35 @@ describe('Timeline', () => {
 			`at://${B}/app.bsky.feed.post/2`,
 			`at://${A}/app.bsky.feed.post/1`
 		]);
+	});
+
+	it('shows an edited post once, where it was posted, whether or not its making came too', () => {
+		const from = (operation: string, time: string) =>
+			readMessage(
+				message({
+					$type: 'network.bsky.jetstream.subscribeEvents#commit',
+					did: A,
+					time,
+					operation,
+					collection: 'app.bsky.feed.post',
+					rkey: '1',
+					record: { text: 'hi', createdAt: '2026-12-20T05:00:00.000Z' }
+				})
+			).change!;
+		const made = from('create', '2026-12-20T05:00:01.000Z');
+		const edited = from('update', '2026-12-20T05:01:30.000Z');
+
+		const both = new Timeline();
+		expect(both.apply(made)).toBe(true);
+		expect(both.apply(edited)).toBe(false);
+		const only = new Timeline();
+		expect(only.apply(edited)).toBe(true);
+		expect(only.items(filter())).toEqual(both.items(filter()));
+		expect(only.items(filter())[0].at).toBe(Date.parse('2026-12-20T05:00:00.000Z'));
+
+		const gone = new Timeline();
+		gone.apply({ kind: 'delete', uri: made.uri, at: Date.parse('2026-12-20T05:02:00.000Z') });
+		expect(gone.apply(edited)).toBe(false);
 	});
 
 	it('keeps a deleted post out, even when an earlier slice replays its making afterwards', () => {

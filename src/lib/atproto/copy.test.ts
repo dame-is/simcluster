@@ -410,3 +410,106 @@ describe('between visits', () => {
 		copy.close();
 	});
 });
+
+describe('what the group’s host has of the whole space', () => {
+	const from = (repo: string, rkey: string, text: string, cid = CIDS[0]) => ({
+		repo,
+		collection: NOTE,
+		rkey,
+		value: note(text),
+		cid
+	});
+
+	beforeEach(() => {
+		vi.spyOn(console, 'info').mockImplementation(() => {});
+	});
+
+	it('is there to show before any member’s server has answered, and gives way to each as it does', async () => {
+		let answer = () => {};
+		host.put(ADA, 'a', note('one'));
+		host.put(BO, 'b', note('two, edited'), CIDS[1]);
+		host.hold.set(ADA, new Promise((done) => (answer = done)));
+		host.hold.set(BO, host.hold.get(ADA)!);
+		const { copy, changed } = open();
+		const round = copy.round();
+		expect(await copy.lay(async () => [from(ADA, 'a', 'one'), from(BO, 'b', 'two')])).toBe(true);
+		expect(says(copy)).toEqual(['one', 'two']);
+		answer();
+		await round;
+		// What turned out to differ is news at once, and the rest is said together at the end.
+		expect(changed).toEqual([BO, ADA]);
+		expect(says(copy)).toEqual(['one', 'two, edited']);
+	});
+
+	it('does not go over what has been read, or bring back someone put out of the space', async () => {
+		host.put(ADA, 'a', note('read'));
+		host.put(BO, 'b', note('slow'));
+		host.hold.set(BO, new Promise(() => {}));
+		const { copy } = open();
+		void copy.round();
+		await vi.advanceTimersByTimeAsync(0);
+		await copy.lay(async () => [
+			from(ADA, 'a', 'old'),
+			from(BO, 'b', 'slow'),
+			from(CY, 'c', 'gone')
+		]);
+		expect(says(copy)).toEqual(['read', 'slow']);
+	});
+
+	it('is not taken at its word: what a server sent shows, whatever CID the host gave', async () => {
+		host.put(ADA, 'a', note('as signed'));
+		host.put(BO, 'b', note('two'));
+		const { copy, changed } = open();
+		await copy.lay(async () => [from(ADA, 'a', 'made up'), from(BO, 'b', 'two')]);
+		await copy.round();
+		expect(says(copy)).toEqual(['as signed', 'two']);
+		expect(changed).toHaveLength(1);
+	});
+
+	it('goes when the host’s list of writers leaves them out', async () => {
+		host.put(ADA, 'a', note('one'));
+		const { copy } = open();
+		await copy.lay(async () => [from(ADA, 'a', 'one'), from(CY, 'c', 'gone')]);
+		expect(says(copy)).toEqual(['gone', 'one']);
+		await copy.round();
+		expect(says(copy)).toEqual(['one']);
+	});
+
+	it('stands in for a server that is down, and is not kept as if that had said it', async () => {
+		host.put(ADA, 'a', note('one'));
+		host.put(BO, 'b', note('two'));
+		host.down.add(BO);
+		const { copy } = open();
+		await copy.lay(async () => [from(ADA, 'a', 'one'), from(BO, 'b', 'two')]);
+		await copy.round();
+		expect(says(copy)).toEqual(['one', 'two']);
+		await settle();
+		expect((await readRepos(ME, SPACE)).repos.map((r) => r.repo)).toEqual([ADA]);
+	});
+
+	it('is let go of once everyone’s own server has been read, or if it can’t be had', async () => {
+		host.put(ADA, 'a', note('one'));
+		const { copy } = open();
+		let stopped = false;
+		const late = copy.lay(
+			(signal) =>
+				new Promise((_, fail) =>
+					signal.addEventListener('abort', () => {
+						stopped = true;
+						fail(signal.reason);
+					})
+				)
+		);
+		await copy.round();
+		expect(await late).toBe(false);
+		expect(stopped).toBe(true);
+		expect(await copy.lay(async () => [from(BO, 'b', 'late')])).toBe(false);
+		expect(says(copy)).toEqual(['one']);
+		expect(console.warn).not.toHaveBeenCalled();
+
+		const other = open().copy;
+		expect(await other.lay(async () => null)).toBe(false);
+		expect(await other.lay(() => Promise.reject(new Error('no such method')))).toBe(false);
+		expect(console.warn).toHaveBeenCalledOnce();
+	});
+});

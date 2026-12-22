@@ -1,6 +1,10 @@
-# The Forge
+# The Tangled room
 
-The Forge is the room for the site's own code. It reads the repository from [Tangled](https://tangled.org/simcluster.net/simcluster), where the group keeps a copy of it, and shows its folders and files, the changes on main, and the issues. Anyone signed in with an atproto account can report a problem or suggest something from it, and the issue goes on the repository on Tangled. The room is open to anyone, signed in or not. The code is in `src/lib/forge/`, and the page is `src/routes/forge/+page.svelte`.
+Tangled, on Home, is the room for the site's own code. It reads the repository from [Tangled](https://tangled.org/simcluster.net/simcluster), where the group keeps a copy of it, and shows its folders and files, the changes on main, and the issues. Anyone signed in with an atproto account can report a problem or suggest something from it, and the issue goes on the repository on Tangled. The room is open to anyone, signed in or not. The code is in `src/lib/forge/`, and the page is `src/routes/tangled/+page.svelte`.
+
+The room was called the Forge, at `/forge`, until 22 December 2026. Its id is still `forge`, in the code and in what members have written: the lines in its chat channel, who is in it, and how far along the tour they are. A link to `/forge` goes to the same folder, file, line, issue or form at `/tangled` (`src/routes/forge/+page.ts`), and one written in the chat goes there directly (`src/lib/talk/spots.ts`).
+
+In the room, "Tangled" is the service, and a link that leaves for its site says tangled.org.
 
 ## Where the repository is
 
@@ -32,17 +36,17 @@ The index lists a pull request as a ticket with a target branch. The room leaves
 
 The address says what is open, so any of it can be linked to (`src/lib/forge/where.ts`):
 
-| Address                         | What it shows                                                                                                      |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `/forge`                        | The top folder, the ways to help, and beside them the open issues, the latest changes and the repository's figures |
-| `/forge?tree=src/lib`           | A folder                                                                                                           |
-| `/forge?blob=src/lib/rooms.ts`  | A file, with numbered lines; each line is an anchor (`#L12`)                                                       |
-| `/forge?commits`                | Every change on main                                                                                               |
-| `/forge?issues`                 | The open issues (`&state=closed` for the closed ones)                                                              |
-| `/forge?issue=<key>`            | One issue and its comments, by its record key on Tangled                                                           |
-| `/forge?new=problem` or `=idea` | The form, with `&about=<path>` for a file or `&from=<page>` for a page                                             |
+| Address                           | What it shows                                                                                                      |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `/tangled`                        | The top folder, the ways to help, and beside them the open issues, the latest changes and the repository's figures |
+| `/tangled?tree=src/lib`           | A folder                                                                                                           |
+| `/tangled?blob=src/lib/rooms.ts`  | A file, with numbered lines; a link to a line (`#L12`) opens there                                                 |
+| `/tangled?commits`                | Every change on main                                                                                               |
+| `/tangled?issues`                 | The open issues (`&state=closed` for the closed ones)                                                              |
+| `/tangled?issue=<key>`            | One issue and its comments, by its record key on Tangled                                                           |
+| `/tangled?new=problem` or `=idea` | The form, with `&about=<path>` for a file or `&from=<page>` for a page                                             |
 
-Paths in the address can't climb out of the repository (`..` and `.` are dropped), and `from` takes only a path on this site. Each folder links to the same place on Tangled, and each file to Tangled, GitHub and its raw bytes.
+Paths in the address can't climb out of the repository (`..` and `.` are dropped), and `from` takes only a path on this site. Each folder links to the same place on tangled.org and GitHub, and each file to those and its raw bytes. The front's two links are at the head of the files, and again in the panel about the repository.
 
 A file shows as text when its bytes are UTF-8 with no NUL in them, up to 400 KB and 5,000 lines; past that, or for anything else, the room says so and links to it. Pictures (PNG, JPEG, GIF, WebP, AVIF, ICO, BMP) are shown as pictures. SVG shows as its text.
 
@@ -77,11 +81,12 @@ Pull requests go to GitHub. The repository on Tangled is a copy of main, pushed 
 
 ## Getting there from anywhere
 
-- The Forge is a room on Home and in the list of places, like the others.
-- The list of places has "Report or suggest", which opens the form saying which page it was opened from, and "The code on Tangled".
-- The overview finds "Report a problem or suggest something" for words such as bug, broken, idea, request and feedback, and "The site's code on Tangled".
-- Home's note to a visitor links to the Forge beside GitHub and Tangled, and the About page's "This site" paragraph points to it.
-- For a member, the Forge is one of the rooms on the tour. Going into it ticks it off; the tour doesn't ask them to file anything ([docs/atproto.md](atproto.md#the-tour)).
+- Tangled is a room on Home and in the list of places, like the others.
+- The site's own links to its code come here, not to GitHub or tangled.org; this room links out to both. Links to a page of the docs, such as "More on the spaces" in the members' rooms, still go to GitHub, which sets the Markdown out as a page.
+- The list of places has "Report or suggest", which opens the form saying which page it was opened from, and "The site's code", which opens the room.
+- The overview finds "Report a problem or suggest something" for words such as bug, broken, idea, request and feedback, and "The site's code" for words such as source, repo and GitHub. "Forge" still finds both.
+- Home's note to a visitor links to the room, and the About page's "This site" paragraph points to it. Someone listed on the site who wants their page taken down is sent to its form.
+- For a member, Tangled is one of the rooms on the tour. Going into it ticks it off; the tour doesn't ask them to file anything ([docs/atproto.md](atproto.md#the-tour)).
 
 ## What was and wasn't tried
 
@@ -89,3 +94,4 @@ Pull requests go to GitHub. The repository on Tangled is a copy of main, pushed 
 - The knot calls were tried by hand earlier the same day, and answered. While the room was being checked in a browser, the knot stopped answering from the test machine (the proxy there gave up after a minute with a 504), so the folders, files, changes and languages were checked against a stand-in that answered from a local copy of the repository in the knot's shapes. That also showed the room giving up after 20 seconds and offering to try again.
 - Filing has not been tried with a real account. Each step follows Tangled's own web client and its lexicons, but no server has been asked for the permission or the token, and no knot has been sent an issue from here.
 - `rpc:…?aud=*` is what Tangled's client asks for. A server that refuses it would leave filing from here unavailable. The form always has links for filing on Tangled or GitHub instead, signed in there.
+- The move from `/forge` was tried in Chromium on 22 December 2026 against the built site, signed out, with Tangled stood in for from a local copy of the repository: a folder, a file with a line, the form and the closed issues each opened at `/tangled` with what they named. A link to a line opened the file at that line and marked it, though the file arrives after the page does, from both addresses and with motion on and off; going back to a file returned to where it was left. It hasn't been tried signed in, or on a real phone.

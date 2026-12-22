@@ -309,7 +309,21 @@ export const SCOPES: string[] = [
 	`space:${SETTINGS_TYPE}?skey=self&manage=create&collection=${PREFERENCES}`
 ];
 
-export const SCOPE = SCOPES.join(' ');
+/**
+ * Reading one of the group's spaces from the group's host alone, which a
+ * first visit opens on (./whole.ts): the host's own list of what is in it.
+ * Every sign-in asks for this and none needs it. A sign-in from before it
+ * was asked for still opens the rooms, from each member's own server, so
+ * adding it sent nobody back to sign in again: it is not in SCOPES, which a
+ * sign-in is checked against.
+ */
+export const WHOLE_METHOD = 'org.atgrp.internal.listSpaceRecords';
+export const WHOLE_SCOPES: string[] = [
+	`rpc:${WHOLE_METHOD}?aud=${encodeURIComponent(HOST_AUDIENCE)}`
+];
+
+/** What every sign-in asks for. */
+export const SCOPE = [...SCOPES, ...WHOLE_SCOPES].join(' ');
 
 /** A Bluesky AppView method, asked through the person's server, at Bluesky's AppView only. */
 const appview = (nsid: string) => `rpc:${nsid}?aud=${encodeURIComponent(APPVIEW_AUDIENCE)}`;
@@ -362,7 +376,7 @@ export const MUTE_METHODS = {
  * (src/lib/blocks). Blocks are public records, so the site reads those
  * signed out and needs nothing for them; mutes are private, so they can
  * only be read by asking Bluesky as the person. Never part of signing in:
- * the Settings page asks for it, when someone wants people they mute hidden
+ * Blocks and mutes, under Settings, asks for it, when someone wants people they mute hidden
  * and the site can't yet see whom that is. It is two reads at Bluesky's
  * AppView: whom they mute, and which lists. It can't mute, unmute or change
  * anything.
@@ -375,8 +389,8 @@ export const LABEL_PREFS_METHOD = 'app.bsky.actor.getPreferences';
 /**
  * Doing the same here with adult content and other pictures under a warning
  * as the person has chosen on Bluesky (src/lib/labels). Those choices are
- * private, so this too is never part of signing in: the Settings page asks
- * for it. It is one read, of all their Bluesky settings at once, since
+ * private, so this too is never part of signing in: the Content warnings
+ * page in Settings asks for it. It is one read, of all their Bluesky settings at once, since
  * Bluesky has no way to ask for less; the site keeps the choices about
  * warnings and drops the rest. It can't change a setting.
  */
@@ -411,7 +425,7 @@ export const DECLARATION = 'to.aturi.client.declaration';
  * Publishing which app the person opens Bluesky links in, as their Aturi
  * declaration: making the record, or replacing it. Never part of signing
  * in. The site asks for it the first time they press Publish on the
- * Settings page, sending them to their server once more, with whatever
+ * Links page under Settings, sending them to their server once more, with whatever
  * else this sign-in already has.
  */
 export const DECLARE_SCOPES: string[] = [`repo:${DECLARATION}?action=create&action=update`];
@@ -474,19 +488,19 @@ export const NOTIFY_SCOPES: string[] = [
  * what is about them, and asking for the people a line, thread or reply of
  * theirs mentions or answers to be told. It lets the site ask for those
  * tokens and nothing else. Never part of signing in, which would send
- * everyone signed in now back to sign in again: the Settings page asks for
- * it when someone turns notifications on.
+ * everyone signed in now back to sign in again: Notifications, under
+ * Settings, asks for it when someone turns notifications on.
  */
 export const PUSH_SCOPES: string[] = [REGISTER_METHOD, RELAY_METHOD].map(
 	(method) => `rpc:${method}?aud=${encodeURIComponent(PUSH_AUDIENCE)}`
 );
 
 /**
- * Filing an issue on the site's repository on Tangled, from the Forge
+ * Filing an issue on the site's repository on Tangled, from the room of that name
  * (src/lib/forge/file.ts). Tangled keeps a repository's issues in the
  * repository's own account, on its knot, which writes one for whoever
  * proves who they are with a token from their own server. Never part of
- * signing in: the Forge asks for it the first time someone files an issue.
+ * signing in: the room asks for it the first time someone files an issue.
  *
  * - `rpc:com.atproto.repo.createRecord?aud=*`: ask their server for that
  *   token, for making a record. The permission isn't pinned to the one
@@ -537,6 +551,7 @@ export const PHOTO_SCOPES: string[] = [
 export const ALL_SCOPE = [
 	...new Set([
 		...SCOPES,
+		...WHOLE_SCOPES,
 		...REACT_SCOPES,
 		...FOLLOW_SCOPES,
 		...POST_SCOPES,

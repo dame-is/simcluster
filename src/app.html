@@ -3,6 +3,33 @@
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<script>
+			// Opened from an iPhone's Home Screen, the page runs to the very foot
+			// of the screen, under the home indicator and into the screen's round
+			// corners. iOS says how much of that to keep clear
+			// (env(safe-area-inset-bottom), which the dock in src/app.css stands
+			// on) only to a page that has asked for the whole screen, so there,
+			// and nowhere else, this asks. In Safari the browser's own bar is at
+			// the foot and the tag stays as it is written.
+			//
+			// Only while the phone is held upright. On its side the parts to keep
+			// clear of are at the left and the right, which the pages do not
+			// allow for, so the page goes back to being fitted between them.
+			// src/lib/pwa/pwa.test.ts runs this.
+			(function () {
+				try {
+					if (navigator.standalone !== true) return;
+					var tag = document.querySelector('meta[name="viewport"]');
+					var plain = tag.content;
+					var upright = window.matchMedia('(orientation: portrait)');
+					var fit = function () {
+						tag.content = upright.matches ? plain + ', viewport-fit=cover' : plain;
+					};
+					fit();
+					upright.addEventListener('change', fit);
+				} catch (e) {}
+			})();
+		</script>
 		<meta name="color-scheme" content="light dark" />
 		<meta name="text-scale" content="scale" />
 		<!--
@@ -13,7 +40,7 @@
 		-->
 		<link rel="manifest" href="/manifest.webmanifest" />
 		<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-		<meta name="apple-mobile-web-app-title" content="simcluster" />
+		<meta name="apple-mobile-web-app-title" content="simcluster.net" />
 		<meta name="mobile-web-app-capable" content="yes" />
 		<meta name="theme-color" content="#f9f5ee" media="(prefers-color-scheme: light)" />
 		<meta name="theme-color" content="#130e04" media="(prefers-color-scheme: dark)" />
@@ -237,7 +264,7 @@
 					/>
 				</g>
 			</svg>
-			<span>simcluster is loading</span>
+			<span>simcluster.net is loading</span>
 			<p>This is taking a while. <a href="">Load the page again</a></p>
 		</div>
 		<div style="display: contents">%sveltekit.body%</div>

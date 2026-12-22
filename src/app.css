@@ -165,7 +165,15 @@
 	--player-space: 88px;
 }
 
-/* On a phone the bar is a dock along the bottom, clear of the home indicator. */
+/*
+ * On a phone the bar is a dock along the bottom, clear of the home indicator
+ * where the page runs under one. That is the site opened from an iPhone's
+ * Home Screen: the page reaches the very foot of the screen there, and iOS
+ * says how much of it to keep clear (env(safe-area-inset-bottom)) only to a
+ * page that has asked for the whole screen, which a script in src/app.html
+ * does for that copy while it is held upright. Anywhere else the inset reads
+ * as nothing, and the dock stands --dock-gap up.
+ */
 @media (max-width: 760px) {
 	:root {
 		--bar-h: 0px;

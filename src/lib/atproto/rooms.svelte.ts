@@ -12,8 +12,10 @@
  *
  * The browser keeps a copy of what was read, for as long as its member is
  * signed in, so a visit after the first opens on the rooms as they were
- * left and catches up from there. They open when there is something whole
- * to show, and not member by member (./opening.svelte.ts).
+ * left and catches up from there. A first visit asks the host for all it
+ * has of the rooms as well (./whole.ts), which can come sooner than every
+ * member's own server does. They open when there is something whole to show,
+ * and not member by member (./opening.svelte.ts).
  *
  * Who is around comes first. Pulling a repo whole, the first time, can take
  * a while, so on opening the rooms first read just the record that says
@@ -55,6 +57,7 @@ import { LANES, lanes } from './lanes.ts';
 import { nameOf } from './names.svelte.ts';
 import { Opening, type OpeningOptions } from './opening.svelte.ts';
 import { didResolver } from './resolver.ts';
+import { readWhole } from './whole.ts';
 import { missingScope, notAllowed, refusalOf as codeOf } from './xrpc.ts';
 import {
 	ballotKeys,
@@ -83,9 +86,10 @@ import {
 export type RoomsStatus = 'opening' | 'live' | 'missing' | 'denied' | 'error';
 
 /** How often to ask what changed: in the chat and at the whiteboard, elsewhere. */
-const FAST_MS = 5_000;
+const FAST_MS = 2_000;
 const SLOW_MS = 20_000;
-/** The longest wait after failures. */
+/** What the wait after a failure is doubled from, wherever the member is, and the longest it gets. */
+const TROUBLE_MS = 5_000;
 const BACKOFF_MS = 60_000;
 /** How often a member says where they are while the tab is open. */
 const BEAT_MS = 90_000;
@@ -206,12 +210,16 @@ export class SharedRooms {
 		});
 		this.#recs = this.#copy.recs;
 		document.addEventListener('visibilitychange', this.#onVisibility);
-		void this.#open();
+		void this.#open(session);
 		this.#beat = setInterval(() => this.#sayWhere(), BEAT_MS);
 	}
 
-	/** Open on what was kept from the last visit, if anything was, and catch up. */
-	async #open() {
+	/**
+	 * Open on what was kept from the last visit, if anything was, and catch
+	 * up. With nothing kept, on what the group's host has of the rooms, if it
+	 * says before every member's own server has.
+	 */
+	async #open(session: OAuthSession) {
 		// Nothing is asked of the host until this is done, so the two do not get in each other's way.
 		this.#running = true;
 		const kept = await this.#copy.restore();
@@ -220,8 +228,22 @@ export class SharedRooms {
 		if (kept) {
 			this.#reapply();
 			this.#opening.from(() => this.writers);
+		} else {
+			void this.#fromHost(session);
 		}
 		await this.#sync();
+	}
+
+	/** Open on what the group's host has of the rooms (./whole.ts), which says who is around as well. */
+	async #fromHost(session: OAuthSession) {
+		const kinds = Object.values(COLLECTIONS);
+		const laid = await this.#copy.lay((signal) => readWhole(session, ROOMS_SPACE, kinds, signal));
+		if (!laid || this.#closed) return;
+		this.#reapply();
+		this.#opening.from(() => this.writers);
+		clearTimeout(this.#glanceTimer);
+		this.#around.clear();
+		this.#glanced = true;
 	}
 
 	/**
@@ -276,16 +298,24 @@ export class SharedRooms {
 	 */
 	writers = $derived.by(() => {
 		this.#opening.watch();
-		const found = new Set<string>();
-		for (const rec of this.#recs.values()) {
-			if (rec.repo !== this.did && rec.repo !== GROUP.did) found.add(rec.repo);
-		}
-		const next = [...found].sort();
+		const next = this.#others([...this.#recs.values()].map(({ repo }) => repo));
 		const same =
 			next.length === this.#writers.length && next.every((did, i) => did === this.#writers[i]);
 		if (!same) this.#writers = next;
 		return this.#writers;
 	});
+
+	/**
+	 * Whoever the host says has written in the rooms, before what they wrote
+	 * has been read: their blocks are read meanwhile (src/lib/blocks), since
+	 * the rooms open only once those are known.
+	 */
+	expected = $state.raw<string[]>([]);
+
+	/** These accounts without this member and the group, each once and in order. */
+	#others(repos: readonly string[]): string[] {
+		return [...new Set(repos)].filter((repo) => repo !== this.did && repo !== GROUP.did).sort();
+	}
 
 	/** The labels the group has put on things in the rooms, that still stand (src/lib/atproto/moderation.svelte.ts). */
 	labels = $derived.by(() => {
@@ -381,7 +411,7 @@ export class SharedRooms {
 		const wait =
 			ms ??
 			(this.#failures
-				? Math.min(BACKOFF_MS, FAST_MS * 2 ** this.#failures)
+				? Math.min(BACKOFF_MS, TROUBLE_MS * 2 ** this.#failures)
 				: this.#fast
 					? FAST_MS
 					: SLOW_MS);
@@ -395,6 +425,8 @@ export class SharedRooms {
 		try {
 			await this.#copy.round({
 				listed: (repos) => {
+					if (this.status === 'opening')
+						this.expected = this.#others(repos.map(({ repo }) => repo));
 					this.#glance(repos);
 					this.#opening.begin(repos.length);
 				},

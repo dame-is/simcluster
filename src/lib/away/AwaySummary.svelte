@@ -38,7 +38,7 @@
 	 *
 	 * It counts on to now while it is open, so something added as it is read
 	 * is in it too. At its foot is how it is offered next time (a card, a
-	 * notification, or not at all), the same choice as on the Settings page.
+	 * notification, or not at all), the same choice as on the Rooms page in Settings.
 	 *
 	 * Drawn by the layout, for whoever is signed in. It drops in as the other
 	 * dialogs do (`dialog.drop` in src/motion.css).
@@ -389,7 +389,9 @@
 							</button>
 						{/each}
 					</div>
-					<a class="more small" href={resolve('/settings')}>How long away counts, in Settings</a>
+					<a class="more small" href={resolve('/settings/rooms#away')}>
+						How long away counts, in Settings
+					</a>
 				</div>
 				<button class="btn" data-kind="primary" type="button" onclick={close}>Done</button>
 			</footer>

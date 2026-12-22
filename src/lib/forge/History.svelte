@@ -23,7 +23,7 @@
 			<span class="small muted count">{count(forge.total, 'change')} on {forge.ref}</span>
 		{/if}
 		<a class="small" href={tangledAt(forge.ref).commits} target="_blank" rel="noopener noreferrer">
-			On Tangled
+			On tangled.org
 		</a>
 	</div>
 

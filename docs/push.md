@@ -1,12 +1,12 @@
 # Push notifications and installing the site
 
-The site can be added to a phone's home screen or a computer's dock as an app, and a device can ask to be sent notifications while the site is closed. Each device chooses for itself, on the Settings page, under "Notifications on this device". Written December 2026. None of it has been tried on a real phone or with a real account yet: see [What was and wasn't tried](#what-was-and-wasnt-tried).
+The site can be added to a phone's home screen or a computer's dock as an app, and a device can ask to be sent notifications while the site is closed. Each device chooses for itself, on the Notifications page in Settings (`/settings/notifications`). Written December 2026. None of it has been tried on a real phone or with a real account yet: see [What was and wasn't tried](#what-was-and-wasnt-tried).
 
 ## In short
 
 - **Installing.** The site has a web app manifest, icons drawn from the favicon, and a service worker. Chrome, Edge and Android offer to install it; Safari on an iPhone or iPad adds it from Share, then Add to Home Screen. Once opened, a page that was visited before opens without a network.
-- **Turning notifications on.** One button on the Settings page. The browser asks permission, and the device is kept in the consumer's Supabase project. On an iPhone or iPad this works only in the copy of the site added to the Home Screen (iOS and iPadOS 16.4 or later), so Safari itself shows the steps instead.
-- **What is sent.** Three kinds, each a tick on the Settings page:
+- **Turning notifications on.** One button on that page. The browser asks permission, and the device is kept in the consumer's Supabase project. On an iPhone or iPad this works only in the copy of the site added to the Home Screen (iOS and iPadOS 16.4 or later), so Safari itself shows the steps instead.
+- **What is sent.** Three kinds, each a tick on that page:
   - **The rooms**: someone mentioning you, calling you to the chat with `@@`, replying to your line in a room's chat, or commenting on your poll. On by default for a member. The push says who and where, never what they wrote.
   - **Announcements**: what the announcers post, for everyone. On by default.
   - **Bluesky, from the cluster**: replies, mentions and quotes of your posts, and new follows, by accounts in the cluster. Off until chosen.
@@ -16,6 +16,10 @@ The site can be added to a phone's home screen or a computer's dock as an app, a
 ## Installing the site
 
 `src/routes/manifest.webmanifest` serves the manifest (`src/lib/pwa/manifest.ts`): the name, the paper colour for the splash and title bar, the icons, and shortcuts to the chat, redth.at, the feed and the notifications. `src/app.html` links it, with the icon iOS uses and two `theme-color` tags (the default palette's paper, light and dark). Once the page is running, `src/lib/theme.svelte.ts` sets both tags to the paper of whatever palette and shade the page wears, so the bar matches.
+
+On an iPhone, a page opened from the Home Screen is laid out to the very foot of the screen, under the home indicator and into the screen's round corners, where Safari would have its own bar. iOS tells a page how much of that to keep clear (`env(safe-area-inset-bottom)`) only when its viewport tag says `viewport-fit=cover`; without it the inset reads as nothing, and the dock stood 8px from the foot of the screen with its corners cut off. So a short script at the head of `src/app.html` adds those words when `navigator.standalone` is true, which is how Safari says a page was opened from the Home Screen. The dock then stands as far up as iOS asks (`--dock-bottom` in `src/app.css`, 34px on an iPhone without a home button), and the sheets, the cards over the foot of the page and the room each page leaves, all sized from `--dock-space`, go up with it. In Safari itself and on Android the tag is left as it is written, and nothing changes.
+
+It asks only while the phone is held upright. On its side the parts to keep clear of are at the left and the right, and the pages do not allow for those, so the script takes the words out again and iOS goes back to fitting the page between them, as it did before. `src/lib/pwa/pwa.test.ts` runs the script with stand-ins for the browser.
 
 The icons are drawn when the site is built (`src/routes/icons/[file]/+server.ts`, with resvg, as the share cards are) from `src/lib/assets/favicon.svg`, in its light colours only, since an icon can't follow the system's dark mode:
 
@@ -39,13 +43,13 @@ On a phone or tablet the site suggests, once, that it go on the home screen: a s
 
 Where Chrome, Edge or Samsung Internet offer to install the site (`beforeinstallprompt`, which Chrome fires only for a site whose service worker answers fetches, as this one's does), their own banner is held back and the card's button is Install, which makes the offer. Anywhere else the button shows the steps for the device and browser (`src/lib/install/HowTo.svelte`): Safari or Chrome on an iPhone or iPad, Chrome or Samsung Internet on Android, and a looser version for any other browser. The menu names are worded loosely on purpose ("Install app or Add to home screen"), since browsers rename them between versions. On an iPhone or iPad, once `PUBLIC_VAPID_KEY` is set, the card also says the Home Screen is how the site can send notifications. Someone signed in on an iPhone is told they may need to sign in again, since the Home Screen copy keeps its own storage.
 
-The same steps stay on the Settings page under "On your home screen", just above "Notifications on this device", whose iPhone text points to them rather than repeating them. That card shows on a phone or tablet, or wherever the browser offers to install the site.
+The same steps stay on the Notifications page in Settings under "On your home screen", just below "On this device", whose iPhone text points to them rather than repeating them. That card shows on a phone or tablet, or wherever the browser offers to install the site.
 
 What it remembers is one entry in the browser's localStorage, `simcluster:home-screen`: the number of visits, when the site was last in view, how many times the card was put away and until when, and whether it is done with. None of it leaves the browser. Removing that entry starts it over, which is also how to see the card again while working on it.
 
 ## Turning them on
 
-`src/lib/push/PushSettings.svelte` is the section on the Settings page; `src/lib/push/push.svelte.ts` does the work. What it shows depends on the device (`src/lib/push/device.ts`):
+`src/lib/push/PushSettings.svelte` is the "On this device" card on the Notifications page in Settings; `src/lib/push/push.svelte.ts` does the work. What it shows depends on the device (`src/lib/push/device.ts`):
 
 - **iPhone or iPad, in Safari.** That the site has to be on the Home Screen first, pointing to the steps in "On your home screen" just above, and that each Home Screen copy is its own. An iPad asking for desktop sites says it is a Mac, so a Mac that has touch points counts as an iPad.
 - **A browser with no push at all.** Says so.
@@ -53,7 +57,7 @@ What it remembers is one entry in the browser's localStorage, `simcluster:home-s
 - **Off.** One button. For a member it turns on the rooms and announcements; for anyone else, announcements.
 - **On.** The three ticks, how the device is tied, and a button to turn them off here.
 
-Turning on asks the browser's permission, subscribes the browser's push service against the site's public VAPID key, and calls `push_register` with the subscription. For the rooms or Bluesky it then ties the device (below). The first time, that sends the person to their own server to allow the push permission, and back to the Settings page, where it finishes by itself.
+Turning on asks the browser's permission, subscribes the browser's push service against the site's public VAPID key, and calls `push_register` with the subscription. For the rooms or Bluesky it then ties the device (below). The first time, that sends the person to their own server to allow the push permission, and back to the Notifications page, where it finishes by itself.
 
 Every visit, the page reads the browser's subscription and the server's record of it, and puts right what has drifted: a subscription made against an older key is made again, keeping its kinds, and one the server has dropped is kept again for announcements.
 
@@ -75,7 +79,7 @@ That lets the site ask the person's server for a token naming that audience and 
 1. The browser asks the person's server for service auth (`com.atproto.server.getServiceAuth`), with the audience above, `lxm` set to `net.simcluster.push.register`, and ten minutes to run.
 2. It hands the token in with `push_register`, which keeps it beside the subscription as waiting.
 3. Every five seconds the consumer checks waiting proofs (`consumer/lib/push/proof.ts`): the token's issuer is a DID, its audience and method are these, it hasn't run out (a minute's leeway for servers' clocks), and it is signed by the `#atproto` key in the issuer's DID document. Both of atproto's curves are checked with `node:crypto` (P-256 and secp256k1).
-4. `push_checked` ties the device to the DID, or keeps the reason it was refused, which the Settings page shows.
+4. `push_checked` ties the device to the DID, or keeps the reason it was refused, which the Notifications page shows.
 
 The page waits up to 30 seconds for that, asking every two. Signing out calls `push_register` with `untie`, which lets the device go and keeps only announcements, so someone using the browser after them isn't sent what is theirs.
 
@@ -115,7 +119,7 @@ The handle is the writer's own: the one the consumer already has for a cluster a
 ### What this way can't do, and what it gives away
 
 - **It covers writes made on this site.** Another app writing to the rooms space would tell nobody. Today the site is the only app that writes these records.
-- **It needs the writer's permission, not just the reader's.** A member who has never turned notifications on, and never pressed "Allow it" on the Settings page, can be told about mentions but tells nobody: their mentions reach only the bell. Members who signed in before this shipped have to do one or the other once.
+- **It needs the writer's permission, not just the reader's.** A member who has never turned notifications on, and never pressed "Allow it" on the Notifications page, can be told about mentions but tells nobody: their mentions reach only the bell. Members who signed in before this shipped have to do one or the other once.
 - **The consumer can't check membership.** The group's member list is members-only too. Anyone with an atproto account could get the permission and send a relay naming a member. What limits that: the member has to have turned the rooms on, the push names the sender by a handle that is really theirs, blocks count where the graph knows them, and the hourly limits above. It would be a nuisance, not a leak: a relay carries no words, so there is nothing in it to read.
 - **What the server sees.** Supabase and the consumer see who told whom, why, in which room and when, and the ids of the thread, reply or poll (they are in the path). Not the words. A relay is deleted within seconds of being taken; the claim that stops it being sent twice (`relay:<write id>:<DID>` in `push_sent`) is kept two days. The push services see that a device was sent something, when, and how big, and nothing of what it says, which is encrypted to the device.
 
@@ -125,7 +129,7 @@ The other way to do this would be an account of the group's own, a member, that 
 
 **Bluesky**: every 15 seconds, `push_events` finds replies, quotes, mentions and follows by tracked accounts in the last 15 minutes, of anyone whose device wants them, from the `events` table the consumer already fills from Jetstream. Only what came in live counts: a backfill, the daily read, or anything Jetstream replayed from longer ago is history. Each is claimed as it is returned, so nobody is told twice. The words of a post come from Bluesky's AppView, since posts are public. Likes and reposts are not sent.
 
-**Announcements**: every minute the consumer reads each announcer's latest 20 from their own server, as the site does, and sends any posted in the last six hours and not sent before to every device that wants them, with the words.
+**Announcements**: every minute the consumer reads each announcer's latest 20 from their own server, as the site does, and sends any posted in the last six hours and not sent before to every device that wants them, with the words. Its title is the site's name, simcluster.net.
 
 ## Sending
 
@@ -145,7 +149,7 @@ In this order, since the site turning notifications on before the database has t
 1. **Make the keys.** Anywhere with Node 22.18 or newer, `node consumer/main.ts vapid` prints a new pair, as lines for `consumer/.env` and for the site's build. Keep the private half to the droplet. A new pair later stops every device getting pushes until each opens the site again, which makes a new subscription by itself.
 2. **The database.** Run `consumer/sql/004_push.sql` in the Supabase SQL editor. It only adds tables and functions.
 3. **The consumer.** On the droplet, add `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` to `/opt/simcluster/consumer/.env`. `VAPID_SUBJECT` is optional (a `mailto:` or `https:` address push services can reach the sender at; by default the repository's address), and so is `ANNOUNCERS`, which must name the same DIDs as `ANNOUNCERS` in `src/lib/atproto/config.ts`. Then, once this is on `main`, open Actions, then Consumer, then Run workflow, and give `004_push.sql` under `migration`. That notes it as applied and deploys (consumer/README.md, "Deploying").
-4. **The site.** Add `PUBLIC_VAPID_KEY`, the public half, to the Vercel project's environment variables, and build again. Without it the Settings page says notifications aren't set up yet.
+4. **The site.** Add `PUBLIC_VAPID_KEY`, the public half, to the Vercel project's environment variables, and build again. Without it the Notifications page says notifications aren't set up yet.
 
 Without the keys the consumer says so once and sends nothing. Without 004 it says so once and asks again hourly.
 
@@ -156,15 +160,17 @@ Not tried at all:
 - **A real push service.** Nothing has been sent to Google's, Mozilla's, Apple's or Microsoft's push service. The encryption gives RFC 8291's worked example byte for byte, a push encrypted by the consumer decrypts with the receiving side's keys, and the VAPID token verifies with the public key, all in unit tests. That is the part most likely to be wrong in a way only a real push service shows.
 - **A real phone.** In particular, iOS: whether the Home Screen copy offers the permission as expected, whether `setAppBadge` shows, and whether the maskable icon looks right on Android launchers.
 - **A real account.** Whether a server grants the `rpc:` permission for this audience, whether it mints service auth for an audience whose DID document doesn't exist (`did:web:simcluster.net` serves none), and what its refusal looks like. The consumer never resolves the audience, but a server might. If one refuses, the fix may be a DID document at `https://simcluster.net/.well-known/did.json` naming a `#simcluster_push` service. That is unconfirmed.
-- **The member view of the Settings page.** It needs a member's sign-in, which wasn't possible where this was built.
+- **The member view of the Notifications page, with notifications on.** It needs a member's sign-in, which wasn't possible where this was built. On 22 December 2026 the page was looked at in Chromium with a member stood in for from the browser, but with no VAPID key, so all it showed was that notifications aren't set up yet, and the line that asks to let mentions be passed on.
 - **The suggestion on a real phone.** Whether the steps match the menus on today's iPhones and Android phones (the wording comes from current guides, and Safari's Share button moved into the ··· menu in iOS 26), whether Chrome makes its install offer for this site on a real phone, and whether signing in works from the Home Screen copy on an iPhone. Signing in goes to the person's own server and comes back to `/oauth/callback`, which is inside the app's scope; since iOS 12.2 that is meant to come back into the Home Screen copy, but it hasn't been tried here.
 - **The relays end to end.** Each part is tested on its own; a real line in the real chat has not reached a real phone.
+- **The dock on a real iPhone.** The dock standing clear of the home indicator in the Home Screen copy was added on 22 December 2026 from a screenshot of an iPhone that showed it too low, and has not been looked at on one since. What iOS does with `viewport-fit=cover` was read from WebKit's source and MDN, not seen. Two things to look for: that the dock is clear of the home indicator held upright, and that the top of the page is where it was. If iOS lays that copy out under the status bar once it asks for the whole screen, the pages keep clear of it with `--inset-top`, but Home's floor would run under the clock.
 
 Tried:
 
 - Unit tests: `consumer/lib/push/push.test.ts` (encryption, VAPID, sending, the endpoint list agreeing across the site, the database and the sender, proofs on both curves and the ways they are refused, handles checked both ways, what each push says, the clock with a stand-in store, and that the consumer imports nothing from outside `consumer/`), `src/lib/push/relay.test.ts` (who each kind of write tells, and that a chat line, a reply to a line included, tells exactly the people the bell tells, with the same link), `src/lib/push/push.test.ts` (turning on as a member and as anyone else, being sent to allow the permission and coming back to finish with just the kinds chosen, and one relay proof used for several lines), `src/lib/push/device.test.ts`, `src/lib/push/registry.test.ts`, `src/lib/pwa/pwa.test.ts` (each icon drawn and its pixels checked where platforms are particular, and the manifest), and `src/lib/atproto/scope.test.ts`.
 - The SQL, on a local Postgres 16 (`consumer/sql/test_push.sql`): what the public key can and can't do, proofs, untying, Bluesky events, claims, results, moving, forgetting, and relays (their shape, taking them once, who is left out, blocks, and the hourly limit).
 - The suggestion, in Chromium against the built site, with phone, tablet and computer profiles and the clock run forward: not on a first visit at 30 seconds but at four minutes, on a third visit at 20 seconds, "Not now" resting it 14 days, "Got it" ending it, the focus moving to the steps, Install making a stand-in for Chrome's offer and the card going once it was accepted, the dark palette's paper on the bar, the card beside the mark with the dock folded into it on either side, and none of it on a computer, in an arcade game or on Home on a phone. Not tried with the chat open over a room or with the tour out, which need a member's sign-in. Unit tests: `src/lib/install/install.test.ts` (which phone and browser from real user agents, and every rule of when).
+- The dock in the Home Screen copy, on 22 December 2026, in Chromium at an iPhone's size with `navigator.standalone` stood in for and the safe area's insets set over the DevTools protocol only when the viewport tag asked for the whole screen, as iOS does: 34px at the foot held upright, the dock 34px up on Home, the Feed, the Map, Settings and About, with the list of places open above it on Home; Home and Settings in dark as well as light; the tag back as written on its side, and asking again upright; nothing changed without `navigator.standalone`; the mark alone 34px up with the dock folded into it; and Home with a 59px inset at the top as well. Not looked at signed in.
 - In Chromium, against the built site: the service worker registering and controlling the page, a visited page opening offline, the manifest and icons served, the Settings section signed out (off, then on with a stand-in subscription, since headless Chromium has no push service), the iPhone steps with an iPhone's user agent, and the service worker's push handler given three messages over the DevTools protocol (a normal one, one that isn't JSON, and one whose link leads off the site).
 
 ## Files

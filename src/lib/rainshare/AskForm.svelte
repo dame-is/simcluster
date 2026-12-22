@@ -192,11 +192,7 @@
 	/* ── The kind of ask, and the choices that go with it ── */
 
 	const KINDS: readonly (readonly [AskKind, string, string])[] = [
-		[
-			'site',
-			`Something for ${SITE_NAME}’s site`,
-			'Added or changed here. It goes to the site’s code.'
-		],
+		['site', `Something for ${SITE_NAME}`, 'Added or changed here. It goes to the site’s code.'],
 		['project', 'A project of yours', 'One of your repos, or an issue on one.'],
 		['idea', 'An idea', 'Nothing’s been built yet.']
 	];

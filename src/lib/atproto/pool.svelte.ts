@@ -7,7 +7,8 @@
  * and decides who may read, each member's records are in their own repo on
  * their own server, and this asks the host now and then which repos have
  * changed and pulls those (./copy.ts). It opens on what this browser kept
- * from the last visit, when it has that, and whole (./opening.svelte.ts).
+ * from the last visit, when it has that, and otherwise on what the host has
+ * of the whole space (./whole.ts), and whole (./opening.svelte.ts).
  *
  * What each space's records mean, and writing them, is each one's own.
  */
@@ -18,6 +19,7 @@ import { l } from '@atproto/lex-schema';
 import { SpaceCopy, type Copied } from './copy.ts';
 import { Opening, type OpeningOptions } from './opening.svelte.ts';
 import { didResolver } from './resolver.ts';
+import { readWhole } from './whole.ts';
 import { missingScope, notAllowed } from './xrpc.ts';
 
 /**
@@ -40,6 +42,8 @@ export type PoolOptions = OpeningOptions & {
 	/** The kind of space it is, and its address. */
 	type: `${string}.${string}.${string}`;
 	uri: `at:space/did:${string}:${string}/${string}.${string}.${string}/${string}`;
+	/** The kinds of record the room reads, for asking the group's host for them (./whole.ts). */
+	collections: readonly string[];
 	/** What to call it in the console. */
 	name: string;
 	/** What to say when it could not be read. */
@@ -66,6 +70,8 @@ export abstract class Pool {
 	denied = $state<'app' | 'sign-in' | null>(null);
 	/** Everyone who has written in it, for the blocks and mutes the site reads (src/lib/blocks). */
 	writers = $state.raw<string[]>([]);
+	/** Whoever the host says has, before what they wrote has been read: their blocks are read meanwhile. */
+	expected = $state.raw<string[]>([]);
 	readonly did: string;
 
 	protected readonly session: OAuthSession;
@@ -117,8 +123,22 @@ export abstract class Pool {
 		if (kept) {
 			this.noteWriters();
 			this.opening.from(() => this.writers);
+		} else {
+			void this.#fromHost();
 		}
 		await this.#sync();
+	}
+
+	/** Open on what the group's host has of the space, if it says before every member's own server has (./whole.ts). */
+	async #fromHost() {
+		const { uri, collections } = this.#options;
+		const laid = await this.#copy.lay((signal) =>
+			readWhole(this.session, uri, collections, signal)
+		);
+		if (!laid || this.closed) return;
+		for (const repo of new Set([...this.recs.values()].map((rec) => rec.repo))) this.pulled(repo);
+		this.noteWriters();
+		this.opening.from(() => this.writers);
 	}
 
 	/** A repo's records have just been read: for a space that keeps something of its own over them. */
@@ -187,7 +207,14 @@ export abstract class Pool {
 		const { name, refused, unread } = this.#options;
 		try {
 			await this.#copy.round({
-				listed: (repos) => this.opening.begin(repos.length),
+				listed: (repos) => {
+					if (this.status === 'opening') {
+						this.expected = repos
+							.map(({ repo }) => repo)
+							.filter((repo) => repo !== this.#options.not);
+					}
+					this.opening.begin(repos.length);
+				},
 				tried: () => this.opening.step()
 			});
 			if (this.closed) return;

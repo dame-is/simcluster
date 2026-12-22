@@ -63,7 +63,7 @@
 					Try again
 				</button>
 				<a href={tangledAt(forge.ref).issues} target="_blank" rel="noopener noreferrer">
-					See them on Tangled
+					See them on tangled.org
 				</a>
 			</p>
 		{/snippet}
@@ -78,7 +78,7 @@
 					<p class="small muted">
 						The newest {read.issues.length}.
 						<a href={tangledAt(forge.ref).issues} target="_blank" rel="noopener noreferrer">
-							The rest are on Tangled
+							The rest are on tangled.org
 						</a>.
 					</p>
 				{/if}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanPath, hrefOf, titleOf, whereOf, type Where } from './where.ts';
+import { cleanPath, hrefOf, lineOf, titleOf, whereOf, type Where } from './where.ts';
 
 const at = (search: string) => whereOf(new URLSearchParams(search));
 
@@ -49,6 +49,16 @@ describe('whereOf', () => {
 	});
 });
 
+describe('lineOf', () => {
+	it('reads the line a fragment names, and nothing else', () => {
+		expect(lineOf('#L1')).toBe(1);
+		expect(lineOf('#L120')).toBe(120);
+		for (const other of ['', '#', '#L', '#L0', '#L01', '#l12', '#L12x', '#line-12', 'L12']) {
+			expect(lineOf(other), other).toBeNull();
+		}
+	});
+});
+
 describe('hrefOf', () => {
 	const places: Where[] = [
 		{ view: 'front' },
@@ -64,14 +74,14 @@ describe('hrefOf', () => {
 	it('goes back to the same place', () => {
 		for (const place of places) {
 			const href = hrefOf(place);
-			expect(href.startsWith('/forge')).toBe(true);
+			expect(href.startsWith('/tangled')).toBe(true);
 			expect(whereOf(new URL(href, 'https://x.test').searchParams), href).toEqual(place);
 		}
 	});
 
 	it('reads as the path does', () => {
-		expect(hrefOf({ view: 'tree', path: 'src/lib' })).toBe('/forge?tree=src/lib');
-		expect(hrefOf({ view: 'blob', path: 'a b/c.ts' })).toBe('/forge?blob=a%20b/c.ts');
+		expect(hrefOf({ view: 'tree', path: 'src/lib' })).toBe('/tangled?tree=src/lib');
+		expect(hrefOf({ view: 'blob', path: 'a b/c.ts' })).toBe('/tangled?blob=a%20b/c.ts');
 	});
 });
 

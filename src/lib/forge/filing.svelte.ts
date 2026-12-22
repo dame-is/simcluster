@@ -6,7 +6,7 @@ import type { Issue } from './tangled.ts';
 import type { Kind } from './where.ts';
 
 /**
- * The form for a new issue in the Forge (./file.ts files it).
+ * The form for a new issue in the Tangled room (./file.ts files it).
  *
  * Whether it is a problem or an idea comes from the page's address, so the
  * heading and the guidance always agree with it.
@@ -156,7 +156,7 @@ class Filing {
 				this.problem =
 					'That didn’t go through. What you wrote is still here: try again in a moment.';
 			}
-			console.warn('Forge: filing', e);
+			console.warn('Tangled: filing', e);
 		}
 	}
 }

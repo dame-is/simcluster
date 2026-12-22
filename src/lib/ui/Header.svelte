@@ -24,7 +24,6 @@
 	import { ABOUT, HOME_NAME, PAGES, SETTINGS } from '#lib/place.ts';
 	import { ROOMS, subColor, subroomsOf } from '#lib/rooms.ts';
 	import PresenceChoice from '#lib/settings/PresenceChoice.svelte';
-	import { TANGLED_URL } from '#lib/site.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
 	import { guide } from '#lib/tour/guide.svelte.ts';
 	import TourBar from '#lib/tour/TourBar.svelte';
@@ -98,7 +97,7 @@
 	 * the way-finding (dock.svelte.ts), so that they are in reach as well.
 	 *
 	 * A phone's dock can be folded into the site's mark instead, where that
-	 * is chosen (dockfold.svelte.ts, on the Settings page and in the
+	 * is chosen (dockfold.svelte.ts, under Appearance in Settings and in the
 	 * overview): a thumb that is typing, scrolling or swiping the browser
 	 * away lands on the foot of the screen too. Folded, the dock is the mark
 	 * alone in the bottom corner chosen for it, left or right, waiting while
@@ -927,12 +926,12 @@
 		</ul>
 		<h3 style:--i={8}>The simcluster</h3>
 		<ul>
-			<!-- Where to say something is wrong or ask for something, from any page: the Forge's form, told which page it was. -->
+			<!-- Where to say something is wrong or ask for something, from any page: the Tangled room's form, told which page it was. -->
 			<li>
 				<a
 					class="dest"
 					href={reportHref(page.url.pathname)}
-					aria-current={page.url.pathname.startsWith('/forge') && page.url.searchParams.has('new')
+					aria-current={page.url.pathname.startsWith('/tangled') && page.url.searchParams.has('new')
 						? 'page'
 						: undefined}
 					style:--i={8}
@@ -952,30 +951,23 @@
 					<span class="dest-name">Report or suggest</span>
 				</a>
 			</li>
-			{#if TANGLED_URL}
-				<li>
-					<a
-						class="dest"
-						href={TANGLED_URL}
-						target="_blank"
-						rel="noopener noreferrer"
-						style:--i={8}
-						onclick={shut}
-					>
-						<span class="dest-mark">
-							<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-								<path
-									d="M6 3.5h6.5V10M12.25 3.75 4 12"
-									fill="none"
-									stroke="currentColor"
-									stroke-width="1.5"
-								/>
-							</svg>
-						</span>
-						<span class="dest-name">The code on Tangled</span>
-					</a>
-				</li>
-			{/if}
+			<!-- The Tangled room again, by what is in it, for whoever doesn't know the name. The room's own row says when it is open. -->
+			<li>
+				<a class="dest" href={resolve('/tangled')} style:--i={8} onclick={shut}>
+					<span class="dest-mark">
+						<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+							<path
+								d="M5.5 4 1.5 8l4 4M10.5 4l4 4-4 4"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.5"
+								stroke-linejoin="round"
+							/>
+						</svg>
+					</span>
+					<span class="dest-name">The site’s code</span>
+				</a>
+			</li>
 			{#each PAGES as p (p.path)}
 				<li>
 					<a

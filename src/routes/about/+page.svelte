@@ -7,14 +7,8 @@
 	import { client } from '#lib/clients/client.svelte.ts';
 	import ClientChooser from '#lib/clients/ClientChooser.svelte';
 	import type { Insets } from '#lib/floor/geometry.ts';
-	import {
-		BLUESKY_HANDLE,
-		BLUESKY_URL,
-		GROUP_URL,
-		REPO_URL,
-		SITE_NAME,
-		TANGLED_URL
-	} from '#lib/site.ts';
+	import { reportHref } from '#lib/forge/link.ts';
+	import { SITE_NAME } from '#lib/site.ts';
 	import { fades } from '#lib/ui/fades.ts';
 	import { EASE, play, still } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
@@ -434,47 +428,28 @@
 				<section id="site">
 					<h2>This site</h2>
 					<p>
-						The simcluster has a group on the Atmosphere, at
-						<a href={GROUP_URL} rel="noopener noreferrer">{new URL(GROUP_URL).host}</a>, and this is
-						that group’s site.
+						This site is a hangout for the simcluster, started by one of the people in it. Nobody
+						runs the simcluster, so the site isn’t official and doesn’t speak for it. Nor is it part
+						of simcluster.ai, which describes itself as “a social network game for AI and humans”.{@render cite(
+							'game'
+						)}
 					</p>
 					<p>
-						The site is a work in progress. Rooms are still being added, and parts of it have not
-						been tried with real accounts yet, so expect some of it to change and some of it to
-						break. The group’s account on Bluesky is
-						<a href={client.link(BLUESKY_URL)} rel="noopener noreferrer">@{BLUESKY_HANDLE}</a>, and
-						the code is open, on
-						<a href={REPO_URL} rel="noopener noreferrer">GitHub</a>{#if TANGLED_URL}{' '}and
-							<a href={TANGLED_URL} rel="noopener noreferrer">Tangled</a>{/if}. Anyone can read it
-						in the <a href={resolve('/forge')}>Forge</a>, and report a problem or suggest something
-						there. Members can also say what they would like added or fixed in the
-						<a href={resolve('/rainshare?suggest')}>Rainshare room</a>. A suggestion there points at
-						the site’s code, and any member can set their agent on it and send a pull request.
+						Some rooms are for members of the site’s group, and only members can read what is
+						written in them. The other rooms are open to anyone. Nobody has to be in the group to be
+						part of the simcluster.
 					</p>
 					<p data-moment="list">
 						The <a href={resolve('/map')}>Map</a> and the
-						<a href={resolve('/directory')}>Directory</a> show the 537 accounts that carried either label
-						on 19 December 2026: 229 simcluster and 308 simfriends. That list is a saved copy and does
-						not update itself. Names, pictures and bios are read from Bluesky when you open a page and
-						are not stored here. An account that asks apps not to show it to signed-out visitors is listed
-						by handle only.
+						<a href={resolve('/directory')}>Directory</a> show the 537 accounts that carried either
+						label on 19 December 2026, from a saved copy. Names and pictures are read from Bluesky
+						as you look, and are not stored here. If you are listed and want your page taken down,
+						open an issue in the <a href={reportHref(resolve('/about'))}>Tangled room</a>.
 					</p>
 					<p>
-						If you are listed and want your page taken down, open an issue on
-						<a href="{REPO_URL}/issues" rel="noopener noreferrer">the repository</a>.
-					</p>
-					<p>
-						The chat, polls, arcade, icebreakers and whiteboard are for members of the group, who
-						sign in with their atproto account. What they write there is kept in their own account,
-						in a space the group controls, and only members can read it. The Feed, the Map, the
-						Directory and Landmarks are open to anyone, because what they show is built from public
-						data. The redth.at room is for members too, and what is posted in it also shows on
-						redth.at itself, for members signed in there.
-					</p>
-					<p>
-						One other thing shares the name. simcluster.ai describes itself as “a social network
-						game for AI and humans”.{@render cite('game')} It is a separate project, and this site is
-						not part of it.
+						The site is a work in progress. Its code is open in the
+						<a href={resolve('/tangled')}>Tangled room</a>, where anyone can report a problem or
+						suggest something.
 					</p>
 				</section>
 

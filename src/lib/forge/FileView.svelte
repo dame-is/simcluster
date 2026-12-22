@@ -4,25 +4,46 @@
 </script>
 
 <script lang="ts">
+	import { untrack } from 'svelte';
+	import { navigating, page } from '$app/state';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { timeAgo } from '#lib/data/text.ts';
+	import { land } from '#lib/talk/landing.svelte.ts';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import { decodeText, isPicture, linesOf, MAX_SHOWN, messageOf, sizeName } from './code.ts';
 	import Crumbs from './Crumbs.svelte';
 	import { forge } from './forge.svelte.ts';
 	import { forgeHref, githubAt, tangledAt } from './link.ts';
 	import { blobUrl } from './tangled.ts';
+	import { lineOf } from './where.ts';
 
 	/**
 	 * One file: where it is, how big, the last change to it, and what is in
 	 * it, line by line with numbers. A number is a link to its line, for
-	 * pointing someone at it. A picture is drawn. A file that isn't text, or
+	 * pointing someone at it: the page opens at the line the address names,
+	 * and marks it. A picture is drawn. A file that isn't text, or
 	 * is too big to show here, says so and opens on Tangled.
 	 */
 	let { path }: { path: string } = $props();
 
 	const file = $derived(forge.file(path, MAX_SHOWN));
 	const name = $derived(path.split('/').at(-1) ?? path);
+	/** The line the address names. It is marked from here, since `:target` misses a line that comes after the page. */
+	const named = $derived(lineOf(page.url.hash));
+
+	/**
+	 * The lines have come. The router goes to the line the address names (or,
+	 * going back, to where the page was left) as it sets the page down, and
+	 * that does for a file already read. One read just now comes after that,
+	 * so it is brought to its line here.
+	 */
+	function arrived(list: HTMLElement) {
+		untrack(() => {
+			if (navigating.to || !named) return;
+			const line = list.children[named - 1];
+			if (line instanceof HTMLElement) void land(line);
+		});
+	}
 </script>
 
 <section class="file" aria-labelledby="file-title">
@@ -75,7 +96,7 @@
 					</p>
 					<div class="links small">
 						<a href={tangledAt(forge.ref).blob(path)} target="_blank" rel="noopener noreferrer">
-							On Tangled
+							On tangled.org
 						</a>
 						<a href={githubAt(forge.ref).blob(path)} target="_blank" rel="noopener noreferrer">
 							On GitHub
@@ -100,20 +121,20 @@
 					<p class="note muted">
 						This file is too big to show here ({sizeName(read.size)}).
 						<a href={tangledAt(forge.ref).blob(path)} target="_blank" rel="noopener noreferrer">
-							Open it on Tangled
+							Open it on tangled.org
 						</a>.
 					</p>
 				{:else if text === null}
 					<p class="note muted">
 						This file isn’t text, so there are no lines to show.
 						<a href={tangledAt(forge.ref).blob(path)} target="_blank" rel="noopener noreferrer">
-							Open it on Tangled
+							Open it on tangled.org
 						</a>.
 					</p>
 				{:else}
-					<ol class="code" aria-label="The lines of {name}">
+					<ol class="code" aria-label="The lines of {name}" {@attach arrived}>
 						{#each lines.slice(0, MAX_LINES) as line, i (i)}
-							<li id="L{i + 1}">
+							<li id="L{i + 1}" data-at={named === i + 1 || undefined}>
 								<a class="n mono" href="#L{i + 1}" aria-label="Line {i + 1}" tabindex="-1">
 									{i + 1}
 								</a><code>{line || ' '}</code>
@@ -124,7 +145,7 @@
 						<p class="note muted">
 							The first {MAX_LINES.toLocaleString()} lines.
 							<a href={tangledAt(forge.ref).blob(path)} target="_blank" rel="noopener noreferrer">
-								The rest are on Tangled
+								The rest are on tangled.org
 							</a>.
 						</p>
 					{/if}
@@ -220,7 +241,7 @@
 		min-width: 100%;
 	}
 
-	.code li:target {
+	.code li[data-at] {
 		background: color-mix(in srgb, var(--room) 18%, transparent);
 	}
 

@@ -1,6 +1,6 @@
 # Contributing
 
-Pull requests and forks are welcome. Open pull requests on GitHub: the repository on Tangled is a copy of main, and a change pushed there directly would stop the copying until it was sorted out. Issues can go on either: the Forge files them on Tangled, and GitHub takes them too.
+Pull requests and forks are welcome. Open pull requests on GitHub: the repository on Tangled is a copy of main, and a change pushed there directly would stop the copying until it was sorted out. Issues can go on either: the site's Tangled room files them on Tangled, and GitHub takes them too.
 
 Before you open a pull request, run `npm run check`, `npm test` and `npm run lint`. GitHub runs them too, with a build, on every pull request, on the oldest Node the site allows and the newest (`.github/workflows/site.yml`), and main takes a change only through a pull request whose checks have passed. [AGENTS.md](AGENTS.md) has the rest of what a change needs, for people and for the coding agents they bring.
 
@@ -30,11 +30,12 @@ src/
     redthat/            the group's redth.at community: the posts, one post and its comments, posting
     rainshare/          the group's Rainshare board: the asks, one ask, asking
     photos/             the group's albums: every album, one album, sharing one
-    forge/              the site's code from Tangled: files, changes, issues, and filing one
+    tangled/            the site's code from Tangled: files, changes, issues, and filing one
+    forge/              where that room was, which sends people on to /tangled
     about/              what the simcluster is
     group/              the group: profile, rules, your membership, members
     backroom/           for admins and moderators: reports, what is hidden, members
-    settings/           your settings, and where they are kept; rooms/ for which rooms say what's new, shortcuts/ for the keyboard shortcuts
+    settings/           where your settings are kept, and a page for each area of them: presence/, blocks/, warnings/, notifications/, rooms/, appearance/, shortcuts/, links/
     notifications/      every notification, and posting an announcement
     oauth/callback/     where signing in comes back to
     og/                 the share cards' pictures, drawn when the site is built
@@ -79,7 +80,7 @@ src/
     rainshare/          the Rainshare board's space, the board built from it, and Rainshare's kit
     photos/             the Grain pool's space, the albums built from it, the pictures fetched from it,
                         the records an album is written as, and the album form and viewer
-    forge/              reading the repository from Tangled, and filing an issue there (docs/forge.md)
+    forge/              the Tangled room: reading the repository, and filing an issue (docs/tangled.md)
     relations/          following and blocking: how you and an account stand, and the buttons
     clients/            where Bluesky links open: the apps from Aturi's catalog, the chooser, the list beside a link, the Aturi declaration
     og/                 share cards: what each page's says, and how it is drawn (docs/share-cards.md)

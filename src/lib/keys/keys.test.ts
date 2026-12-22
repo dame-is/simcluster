@@ -273,7 +273,7 @@ describe('the site’s own shortcuts', () => {
 		const paths = ACTIONS.filter((action) => action.group === 'go').map((action) => action.path);
 		expect(paths).toContain('/');
 		expect(paths).toContain('/chat');
-		expect(paths).toContain('/forge');
+		expect(paths).toContain('/tangled');
 		expect(paths).toContain('/landmarks/museum');
 		expect(paths).toContain('/settings');
 	});

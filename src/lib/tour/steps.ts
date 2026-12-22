@@ -6,7 +6,7 @@
  * of the rooms, one piece each in the room's own ink, fills up as they go
  * (./TourCard.svelte, ./TourBar.svelte).
  *
- * Some rooms are only for going into. The Icebreakers and the Forge are on
+ * Some rooms are only for going into. The Icebreakers and Tangled are on
  * the way round, so someone new sees the day's question and where to
  * report a problem or suggest something, but answering or filing is left to
  * them: nothing on the list asks for it.
@@ -51,8 +51,8 @@ export const TOUR_ROOMS: readonly RoomId[] = [
 
 export type TaskId = 'chat' | 'vote' | 'score' | 'whiteboard' | 'status';
 
-/** Where a thing is done: a room, or Settings. */
-export type TaskPath = Room['path'] | '/settings';
+/** Where a thing is done: a room, or the Presence page under Settings. */
+export type TaskPath = Room['path'] | '/settings/presence';
 
 /** Something to try on the way round. */
 export type Task = {
@@ -106,9 +106,9 @@ export const TASKS: readonly Task[] = [
 		id: 'status',
 		name: 'Set a status',
 		did: 'Set a status',
-		how: 'An emoji and a few words that show beside your name. It’s on the Settings page, and in the menu under your picture.',
+		how: 'An emoji and a few words that show beside your name. It’s under Presence in Settings, and in the menu under your picture.',
 		room: null,
-		path: '/settings'
+		path: '/settings/presence'
 	}
 ];
 

@@ -3,11 +3,12 @@
  * piece at a time. The rooms (./rooms.svelte.ts) and the spaces that open
  * in a room of their own (./pool.svelte.ts) each have one.
  *
- * A space can be shown (`ready`) once it has been read through, or once
- * the copy from the last visit has been brought back (./copy.ts), and it is
- * known of everyone who has written in it whether they are hidden from the
- * member (src/lib/blocks) and what to call them. Anything still not known a
- * few seconds later is not waited for any longer.
+ * A space can be shown (`ready`) once it has been read through, or once the
+ * copy from the last visit has been brought back or, on a first visit, the
+ * group's host has said what is in it (./copy.ts), and it is known of
+ * everyone who has written in it whether they are hidden from the member
+ * (src/lib/blocks) and what to call them. Anything still not known a few
+ * seconds later is not waited for any longer.
  *
  * What has changed since the last visit comes in member by member. It is
  * held back until all of it has, or for a moment at most, and shows at once.
@@ -15,8 +16,13 @@
 
 import type { Sight } from '#lib/blocks/hidden.ts';
 
-/** The longest a space stays shut, once read, for what is not known yet about the people in it. */
+/**
+ * The longest a space stays shut, once read, for what is not known yet about
+ * the people in it, counted from when it was known who they are; and what it
+ * is given all the same when reading the space took longer than that.
+ */
 const KNOW_MS = 5_000;
+const LEAST_MS = 1_000;
 /** The longest what has changed since the last visit is held back, to show together. */
 const GATHER_MS = 1_500;
 
@@ -37,6 +43,8 @@ export class Opening {
 	/** Whether what is not known yet about them has been waited for long enough. */
 	#waited = $state(false);
 	#castTimer: ReturnType<typeof setTimeout> | undefined;
+	/** When it was first known who has written in the space, if that was before there was anything to show. */
+	#begunAt: number | undefined;
 	/**
 	 * How far the first read of all has got: how many members' records have
 	 * been read, and of how many. Null with a copy from the last visit to
@@ -87,19 +95,24 @@ export class Opening {
 	}
 
 	/**
-	 * There is a copy from the last visit to open on: show that, and gather
-	 * what has changed since. `cast` is asked for only once the copy shows,
-	 * since whatever works it out may still have the answer from before.
+	 * There is something to open on before everyone's records have been read,
+	 * the copy from the last visit or what the group's host has: show that,
+	 * and gather what turns out to differ from it. `cast` is asked for only
+	 * once it shows, since whatever works it out may still have the answer
+	 * from before.
 	 */
 	from(cast: () => readonly string[]) {
+		this.progress = null;
 		this.show();
 		this.deal(cast());
 		this.#gathering = setTimeout(() => this.together(), GATHER_MS);
 	}
 
-	/** The first read is about to go through this many members' records. */
+	/** The first read is about to go through this many members' records, and what else is to be known of them is being read as well. */
 	begin(of: number) {
-		if (!this.#cast) this.progress = { done: 0, of };
+		if (this.#cast) return;
+		this.progress = { done: 0, of };
+		this.#begunAt ??= Date.now();
 	}
 
 	/** One of them has been read, or is no longer waited for. */
@@ -119,7 +132,9 @@ export class Opening {
 	deal(cast: readonly string[]) {
 		if (this.#cast) return;
 		this.#cast = cast;
-		this.#castTimer = setTimeout(() => (this.#waited = true), KNOW_MS);
+		const since = Date.now() - (this.#begunAt ?? Date.now());
+		const wait = Math.max(LEAST_MS, KNOW_MS - since);
+		this.#castTimer = setTimeout(() => (this.#waited = true), wait);
 	}
 
 	/** Open with whatever there is: the space could not be read, and the page should say so. */

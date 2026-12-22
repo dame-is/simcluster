@@ -25,6 +25,8 @@ const fake = vi.hoisted(() => {
 		holdGlance: new Map<string, Promise<void>>(),
 		down: new Set<string>(),
 		missing: false,
+		/** The group's host turns the asking away, as it does past its limit. */
+		busy: false,
 		refuseWrites: false,
 		writes: [] as { op: string; collection: string; rkey: string }[]
 	};
@@ -75,6 +77,7 @@ const fake = vi.hoisted(() => {
 		}
 		async *writers(options: { cursor?: string } = {}) {
 			if (state.missing) throw refusal('SpaceNotFound', 400);
+			if (state.busy) throw refusal('RateLimitExceeded', 429);
 			for (const [repo, w] of state.writers) {
 				if (options.cursor && w.spaceRev <= options.cursor) continue;
 				yield { $type: 'com.atproto.space.defs#repoWrite', repo, ...w };
@@ -147,6 +150,15 @@ vi.mock('./saved.ts', async (real) => ({
 	dropSpace: async () => void kept.dropped++
 }));
 
+/** What the group's host has of the whole space (./whole.ts): nothing, unless a test says. */
+const whole = vi.hoisted(() => ({ list: null as import('./copy.ts').Copied[] | null, asked: 0 }));
+vi.mock('./whole.ts', () => ({
+	readWhole: async () => {
+		whole.asked++;
+		return whole.list;
+	}
+}));
+
 const ME = 'did:plc:me';
 const ADA = 'did:plc:ada';
 const BO = 'did:plc:bo';
@@ -155,6 +167,9 @@ const session = {
 	did: ME,
 	fetchHandler: vi.fn()
 } as unknown as OAuthSession;
+
+/** One after the other. */
+const chain = (a: () => void, b: () => void) => () => (a(), b());
 
 /** Put a record into someone's repo, as their own server would. */
 function seed(repo: string, write: Write | null) {
@@ -197,10 +212,13 @@ beforeEach(() => {
 	s.holdGlance.clear();
 	s.down.clear();
 	s.missing = false;
+	s.busy = false;
 	s.refuseWrites = false;
 	s.writes = [];
 	kept.repos = [];
 	kept.dropped = 0;
+	whole.list = null;
+	whole.asked = 0;
 });
 
 afterEach(() => {
@@ -228,6 +246,42 @@ describe('SharedRooms', () => {
 		// Their own repo changes too, as they say where they are.
 		expect(fake.state.pulls.filter((repo) => repo !== ME)).toEqual([BO]);
 		expect(texts(rooms)).toEqual(['first', 'second', 'third']);
+		rooms.close();
+	});
+
+	it('asks every two seconds in the chat or at the whiteboard, and every twenty elsewhere', async () => {
+		seed(ADA, make.message('first', Date.now() - 1000));
+		const rooms = await open();
+		rooms.quicken(true);
+		await vi.advanceTimersByTimeAsync(2_000);
+		seed(ADA, make.message('second'));
+		await vi.advanceTimersByTimeAsync(2_000);
+		expect(texts(rooms)).toEqual(['first', 'second']);
+		rooms.quicken(false);
+		await vi.advanceTimersByTimeAsync(2_000);
+		seed(ADA, make.message('third'));
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(texts(rooms)).toEqual(['first', 'second']);
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(texts(rooms)).toEqual(['first', 'second', 'third']);
+		rooms.close();
+	});
+
+	it('waits longer than that after a round that failed, even in the chat', async () => {
+		seed(ADA, make.message('from ada', Date.now() - 2000));
+		const rooms = await open();
+		rooms.quicken(true);
+		await vi.advanceTimersByTimeAsync(500);
+		seed(ADA, make.message('later'));
+		fake.state.busy = true;
+		await vi.advanceTimersByTimeAsync(2_000);
+		expect(rooms.error).toBe('The rooms could not be read just now. Trying again.');
+		fake.state.busy = false;
+		await vi.advanceTimersByTimeAsync(9_000);
+		expect(texts(rooms)).toEqual(['from ada']);
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(texts(rooms)).toEqual(['from ada', 'later']);
+		expect(rooms.error).toBeNull();
 		rooms.close();
 	});
 
@@ -630,6 +684,59 @@ describe('opening the rooms', () => {
 		expect(rooms.ready).toBe(false);
 		sight = null;
 		expect(rooms.ready).toBe(true);
+		rooms.close();
+	});
+
+	/** What the host has of someone's repo, as its own server has it. */
+	const listed = (repo: string) =>
+		[...fake.state.repos.get(repo)!.records.values()].map(({ collection, rkey, record, cid }) => ({
+			repo,
+			collection,
+			rkey,
+			value: record,
+			cid: String(cid)
+		}));
+
+	it('opens on what the group’s host has, on a first visit, before the members’ own servers answer', async () => {
+		seed(ADA, make.message('from ada', Date.now() - 2000));
+		seed(BO, make.message('from bo', Date.now() - 1000));
+		seed(BO, make.presence('polls', Date.now() - 1000));
+		whole.list = [...listed(ADA), ...listed(BO)];
+		let answer = () => {};
+		for (const repo of [ADA, BO]) {
+			fake.state.holdPull.set(repo, new Promise<void>((done) => (answer = chain(answer, done))));
+			fake.state.holdGlance.set(repo, new Promise(() => {}));
+		}
+		const rooms = await open();
+		expect(rooms.ready).toBe(true);
+		expect(rooms.catchingUp).toBe(true);
+		expect(texts(rooms)).toEqual(['from ada', 'from bo']);
+		// Who is around came with it, so nobody is looked for any longer.
+		expect(rooms.looked).toBe(true);
+		expect(rooms.here.map((h) => h.did)).toContain(BO);
+		answer();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(rooms.status).toBe('live');
+		expect(texts(rooms)).toEqual(['from ada', 'from bo']);
+		rooms.close();
+	});
+
+	it('says who has written before any of it is read, so that their blocks can be', async () => {
+		seed(ADA, make.message('from ada'));
+		seed(ME, make.message('mine'));
+		fake.state.holdPull.set(ADA, new Promise(() => {}));
+		const rooms = await open();
+		expect(rooms.writers).toEqual([]);
+		expect(rooms.expected).toEqual([ADA]);
+		rooms.close();
+	});
+
+	it('does not ask the host for the whole of it with a copy to open on', async () => {
+		seed(ADA, make.message('from ada'));
+		const { rev } = fake.state.repos.get(ADA)!;
+		kept.repos = [{ repo: ADA, rev, state: new Uint8Array(), records: '[]' }];
+		const rooms = await open();
+		expect(whole.asked).toBe(0);
 		rooms.close();
 	});
 

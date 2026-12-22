@@ -22,7 +22,7 @@
 	import { ABOUT, HOME_NAME, PAGES, placeFor, SETTINGS, type Up } from '#lib/place.ts';
 	import { ROOMS, roomById, subColor, subroomsOf } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
-	import { SITE_LINE, SITE_NAME, TANGLED_URL } from '#lib/site.ts';
+	import { GROUP_NAME, SITE_LINE, SITE_NAME } from '#lib/site.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
 	import Disc from './Disc.svelte';
 	import { fades } from './fades.ts';
@@ -98,7 +98,7 @@
 		/** Whether it is where going back goes. */
 		first?: boolean;
 		glyph?:
-			'post' | 'door' | 'shade' | 'palette' | 'map' | 'dock' | 'keys' | 'report' | 'out' | 'away';
+			'post' | 'door' | 'shade' | 'palette' | 'map' | 'dock' | 'keys' | 'report' | 'code' | 'away';
 	};
 
 	/** How many people the list shows before anything is typed. */
@@ -126,7 +126,7 @@
 	);
 	const now = $derived(access());
 	const people = $derived(presence.people);
-	const groupName = $derived(group.face?.displayName ?? SITE_NAME);
+	const groupName = $derived(group.face?.displayName ?? GROUP_NAME);
 	/** The keys that open the overview from anywhere, if any are on. */
 	const opener = $derived(keys.liveOf('overview'));
 
@@ -315,7 +315,7 @@
 			glyph: 'keys',
 			run: () => keys.showSheet()
 		});
-		// Saying something is wrong, or asking for something: the Forge's form, told which page this is.
+		// Saying something is wrong, or asking for something: the Tangled room's form, told which page this is.
 		const from = page.url.pathname;
 		list.push({
 			id: 'report',
@@ -325,17 +325,15 @@
 			glyph: 'report',
 			run: () => void goto(reportHref(from))
 		});
-		if (TANGLED_URL) {
-			const at = TANGLED_URL;
-			list.push({
-				id: 'tangled',
-				kind: 'do',
-				label: 'The site’s code on Tangled',
-				words: 'source repository repo git github forge contribute open',
-				glyph: 'out',
-				run: () => void window.open(at, '_blank', 'noopener,noreferrer')
-			});
-		}
+		// The Tangled room again, by what is in it, for whoever looks for that and not the name.
+		list.push({
+			id: 'code',
+			kind: 'do',
+			label: 'The site’s code',
+			words: 'source repository repo git github tangled forge contribute open',
+			glyph: 'code',
+			run: () => void goto(resolve('/tangled'))
+		});
 		// The minimap in the corner is a member's, and a wide window's: a phone has no corner for it.
 		if (now.kind === 'member' && !display.phone) {
 			const shown = corner.mode !== 'off';
@@ -577,12 +575,13 @@
 						stroke-width="1.5"
 						stroke-linejoin="round"
 					/>
-				{:else if item.glyph === 'out'}
+				{:else if item.glyph === 'code'}
 					<path
-						d="M6 3.5h6.5V10M12.25 3.75 4 12"
+						d="M5.5 4 1.5 8l4 4M10.5 4l4 4-4 4"
 						fill="none"
 						stroke="currentColor"
 						stroke-width="1.5"
+						stroke-linejoin="round"
 					/>
 				{:else if item.glyph === 'dock'}
 					<!-- A screen with the dock along its foot. -->

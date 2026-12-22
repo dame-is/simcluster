@@ -24,6 +24,7 @@ export class RainshareSpace extends Pool {
 		super(session, {
 			type: RAINSHARE.type,
 			uri: RAINSHARE.space,
+			collections: Object.values(RAINSHARE.collections),
 			name: 'Rainshare',
 			unread: 'The board could not be read just now. Trying again.',
 			refused: {

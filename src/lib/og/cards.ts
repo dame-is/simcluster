@@ -23,7 +23,8 @@ import {
 	type RoomId,
 	type SubroomId
 } from '#lib/rooms.ts';
-import { SITE_LINE, SITE_NAME } from '#lib/site.ts';
+import { AREAS, type AreaId } from '#lib/settings/areas.ts';
+import { GROUP_NAME, SITE_LINE, SITE_NAME } from '#lib/site.ts';
 
 /** Which drawing a card carries: one for Home, one for each room and each thing inside one, one for an account. */
 export type Scene =
@@ -76,7 +77,7 @@ export const HOME_CARD: Card = {
 	line: SITE_LINE,
 	title: SITE_NAME,
 	description: SITE_LINE,
-	alt: `The ${SITE_NAME} site’s floor plan: ${ROOMS.length} rooms set round the site’s mark.`,
+	alt: `The floor plan of ${SITE_NAME}: ${ROOMS.length} rooms set round the site’s mark.`,
 	within: null,
 	room: null,
 	ink: 'text-primary',
@@ -95,7 +96,7 @@ const ROOM_CARDS: Card[] = [...ROOMS, ...CLOSED_ROOMS].map((room) => ({
 	line: room.blurb,
 	title: titled(room.name),
 	description: room.blurb,
-	alt: `${room.name}, a room on the ${SITE_NAME} site. ${room.blurb}`,
+	alt: `${room.name}, a room on ${SITE_NAME}. ${room.blurb}`,
 	within: null,
 	room: room.id,
 	ink: token(room.color),
@@ -113,7 +114,7 @@ const SUB_CARDS: Card[] = SUBROOMS.map((sub) => {
 		line: sub.blurb,
 		title: titled(sub.name),
 		description: sub.blurb,
-		alt: `${sub.name}, one of the ${parent.name} on the ${SITE_NAME} site. ${sub.blurb}`,
+		alt: `${sub.name}, one of the ${parent.name} on ${SITE_NAME}. ${sub.blurb}`,
 		within: parent.name,
 		room: parent.id,
 		ink: `data-${sub.ink}`,
@@ -132,7 +133,7 @@ const GAME_CARDS: Card[] = (Object.keys(GAMES) as GameId[]).map((id) => {
 		line: game.about,
 		title: titled(game.name),
 		description: game.about,
-		alt: `${game.name}, a game in the Arcade on the ${SITE_NAME} site. ${game.about}`,
+		alt: `${game.name}, a game in the Arcade on ${SITE_NAME}. ${game.about}`,
 		within: 'Arcade',
 		room: 'arcade',
 		ink: 'room-arcade',
@@ -146,11 +147,42 @@ const GAME_CARDS: Card[] = (Object.keys(GAMES) as GameId[]).map((id) => {
 const SETTINGS_LINE =
 	'Who sees where you are, how the site looks, and which app Bluesky links open in. Kept in your browser, and in your own account once you sign in.';
 
-const ROOMS_LINE =
-	'Which rooms say when there’s something new in them, which have Home point the way to them, and which say nothing at all.';
+/** What each area of Settings holds (src/lib/settings/areas.ts), for the card of its page. */
+const AREA_LINES: Record<AreaId, string> = {
+	presence:
+		'A member’s status, an emoji and a few words beside their name, and whether the other members see which room they’re in.',
+	blocks:
+		'What Bluesky blocks do in the rooms, whether people you mute there are hidden here, and who is hidden from you now.',
+	warnings:
+		'How pictures with a content warning are shown: covered, or the way you chose on Bluesky once you let the site read those choices.',
+	notifications:
+		'What is sent to this device while the site is closed: mentions and replies in the rooms, announcements, and Bluesky from the cluster.',
+	rooms:
+		'Which rooms say when there’s something new in them, which have Home point the way to them, which say nothing at all, what you’re told when you come back, and the tour.',
+	appearance:
+		'Light or dark, the palette the site wears, the minimap in the corner, and on a phone whether the dock is folded away.',
+	shortcuts:
+		'Keys for getting about the site without the pointer, and the way to change them, give them more keys, or turn them off.',
+	links:
+		'The app that links to Bluesky profiles and posts open in, and your Aturi declaration of it.'
+};
 
-const SHORTCUTS_LINE =
-	'Keys for getting about the site without the pointer, and the way to change them, give them more keys, or turn them off.';
+/** A card for each area of Settings, drawn on the scene Settings has. */
+const AREA_CARDS: Card[] = AREAS.map((area) => ({
+	path: area.path,
+	image: `settings-${area.id}`,
+	name: area.name,
+	line: AREA_LINES[area.id],
+	title: titled(area.title),
+	description: AREA_LINES[area.id],
+	alt: `${area.title} on ${SITE_NAME}. ${AREA_LINES[area.id]}`,
+	within: 'Settings',
+	room: null,
+	ink: 'text-primary',
+	on: 'bg-primary',
+	scene: 'settings',
+	open: true
+}));
 
 /** What Notifications holds: the page says it in its own words once it knows who is looking. */
 const NOTIFICATIONS_LINE =
@@ -166,7 +198,7 @@ const PAGE_CARDS: Card[] = [
 		title: titled('About'),
 		description:
 			'What the simcluster is, where the name came from, what the label on Bluesky does and does not say, and how people become part of it.',
-		alt: `About the ${SITE_NAME}: what it is, and where the name came from.`,
+		alt: 'About the simcluster: what it is, and where the name came from.',
 		within: 'About',
 		room: null,
 		ink: 'text-primary',
@@ -181,7 +213,7 @@ const PAGE_CARDS: Card[] = [
 		line: SITE_LINE,
 		title: titled('The group'),
 		description: SITE_LINE,
-		alt: `The ${SITE_NAME} group: its profile, its rules and its members.`,
+		alt: `The ${GROUP_NAME} group: its profile, its rules and its members.`,
 		within: 'An Atmosphere Group',
 		room: null,
 		ink: 'text-primary',
@@ -196,7 +228,7 @@ const PAGE_CARDS: Card[] = [
 		line: SETTINGS_LINE,
 		title: titled('Settings'),
 		description: SETTINGS_LINE,
-		alt: `Settings on the ${SITE_NAME} site: who sees where you are, and how the site looks.`,
+		alt: `Settings on ${SITE_NAME}: who sees where you are, and how the site looks.`,
 		within: 'Yours',
 		room: null,
 		ink: 'text-primary',
@@ -204,36 +236,7 @@ const PAGE_CARDS: Card[] = [
 		scene: 'settings',
 		open: true
 	},
-	{
-		path: '/settings/rooms',
-		image: 'settings-rooms',
-		name: 'Rooms',
-		line: ROOMS_LINE,
-		title: titled('Rooms settings'),
-		description: ROOMS_LINE,
-		alt: `Settings for the rooms on the ${SITE_NAME} site: which ones say when there’s something new in them.`,
-		within: 'Settings',
-		room: null,
-		ink: 'text-primary',
-		on: 'bg-primary',
-		scene: 'settings',
-		open: true
-	},
-	{
-		path: '/settings/shortcuts',
-		image: 'settings-shortcuts',
-		name: 'Keyboard shortcuts',
-		line: SHORTCUTS_LINE,
-		title: titled('Keyboard shortcuts'),
-		description: SHORTCUTS_LINE,
-		alt: `Keyboard shortcuts on the ${SITE_NAME} site: the keys for each place and tool, and how to change them.`,
-		within: 'Settings',
-		room: null,
-		ink: 'text-primary',
-		on: 'bg-primary',
-		scene: 'settings',
-		open: true
-	},
+	...AREA_CARDS,
 	{
 		path: '/notifications',
 		image: 'notifications',
@@ -241,7 +244,7 @@ const PAGE_CARDS: Card[] = [
 		line: NOTIFICATIONS_LINE,
 		title: titled('Notifications'),
 		description: NOTIFICATIONS_LINE,
-		alt: `Notifications on the ${SITE_NAME} site: announcements, and what happens in the group.`,
+		alt: `Notifications on ${SITE_NAME}: announcements, and what happens in the group.`,
 		within: 'Yours',
 		room: null,
 		ink: 'text-primary',
@@ -262,7 +265,7 @@ const CROSSINGS_CARD: Card = {
 	line: CROSSINGS_LINE,
 	title: titled('Crossings'),
 	description: CROSSINGS_LINE,
-	alt: `Crossings, a game in the Map room on the ${SITE_NAME} site. ${CROSSINGS_LINE}`,
+	alt: `Crossings, a game in the Map room on ${SITE_NAME}. ${CROSSINGS_LINE}`,
 	within: 'Map',
 	room: 'map',
 	ink: 'room-map',
@@ -282,7 +285,7 @@ const HOSTS_CARD: Card = {
 	line: HOSTS_LINE,
 	title: titled('Hosts'),
 	description: HOSTS_LINE,
-	alt: `Hosts, a list in the Directory room on the ${SITE_NAME} site. ${HOSTS_LINE}`,
+	alt: `Hosts, a list in the Directory room on ${SITE_NAME}. ${HOSTS_LINE}`,
 	within: 'Directory',
 	room: 'directory',
 	ink: 'room-directory',

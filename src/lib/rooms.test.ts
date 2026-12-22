@@ -128,8 +128,22 @@ describe('roomForPath', () => {
 	it('finds the room a path is in', () => {
 		expect(roomForPath('/chat')?.id).toBe('chat');
 		expect(roomForPath('/arcade/circle')?.id).toBe('arcade');
+		expect(roomForPath('/tangled')?.id).toBe('forge');
 		expect(roomForPath('/')).toBeNull();
 		expect(roomForPath('/nowhere')).toBeNull();
+	});
+});
+
+describe('a room that has moved', () => {
+	it('is found at the address it had, which still has a page to send people on', () => {
+		const moved = ROOMS.filter((room) => room.was);
+		expect(moved.map((room) => room.id)).toEqual(['forge']);
+		for (const room of moved) {
+			expect(roomForPath(room.was!)).toBe(room);
+			expect(existsSync(`src/routes${room.was}/+page.ts`), room.was).toBe(true);
+			// Nothing else is at that address.
+			expect(ROOMS.some((other) => (other.path as string) === room.was)).toBe(false);
+		}
 	});
 });
 
@@ -178,6 +192,6 @@ describe('rooms under construction', () => {
 	// The gate lets anyone into an open room before it asks who they are
 	// (src/lib/atproto/access.svelte.ts), so an open room can't be shut this way.
 	it('are members’ rooms, none of them open to all', () => {
-		for (const id of UNDER_CONSTRUCTION) expect(OPEN_ROOMS.has(id), id).toBe(false);
+		expect([...UNDER_CONSTRUCTION].filter((id) => OPEN_ROOMS.has(id))).toEqual([]);
 	});
 });

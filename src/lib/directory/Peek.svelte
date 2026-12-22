@@ -5,6 +5,7 @@
 	import { faceFor, wantFaces } from '#lib/atproto/faces.svelte.ts';
 	import { handleOf } from '#lib/atproto/names.svelte.ts';
 	import OpenIn from '#lib/clients/OpenIn.svelte';
+	import { SITE_NAME } from '#lib/site.ts';
 	import Logo from '#lib/ui/Logo.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
 	import SheetClose from '#lib/ui/SheetClose.svelte';
@@ -190,7 +191,7 @@
 			<div class="card outside">
 				<span class="strip">
 					<Logo />
-					<span class="display">simcluster</span>
+					<span class="display">{SITE_NAME}</span>
 				</span>
 				<span class="face">
 					<Avatar did={target.did} {name} src={face?.photo} size={48} shape="photo" />

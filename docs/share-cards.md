@@ -2,15 +2,16 @@
 
 A share card is what a link to the site shows when it is posted somewhere: a picture 1200 by 630, a title and a line. Every page has its own. Home's is also the one a page without a card would get.
 
-| Page                                 | Its card says                                                        | Picture                        |
-| ------------------------------------ | -------------------------------------------------------------------- | ------------------------------ |
-| Home                                 | The site's name and its line (`src/lib/site.ts`)                     | `/og/home.png`                 |
-| Each room                            | The room's name and blurb (`ROOMS` in `src/lib/rooms.ts`)            | `/og/<room>.png`               |
-| Each landmark                        | Its name and blurb (`SUBROOMS`), under "Landmarks"                   | `/og/landmarks-<landmark>.png` |
-| Each game                            | Its name and what it is (`GAMES` in `src/lib/arcade/board.ts`)       | `/og/arcade-<game>.png`        |
-| About, The group, Settings           | The page's heading and a line about it                               | `/og/about.png` and so on      |
-| Each account's page in the Directory | The account's handle and what the saved list says about it           | `/og/directory/<account>.png`  |
-| `/oauth/callback`                    | Nothing. Signing in comes back there and nobody should be sent to it | None                           |
+| Page                                 | Its card says                                                                           | Picture                        |
+| ------------------------------------ | --------------------------------------------------------------------------------------- | ------------------------------ |
+| Home                                 | The site's name and its line (`src/lib/site.ts`)                                        | `/og/home.png`                 |
+| Each room                            | The room's name and blurb (`ROOMS` in `src/lib/rooms.ts`)                               | `/og/<room>.png`               |
+| Each landmark                        | Its name and blurb (`SUBROOMS`), under "Landmarks"                                      | `/og/landmarks-<landmark>.png` |
+| Each game                            | Its name and what it is (`GAMES` in `src/lib/arcade/board.ts`)                          | `/og/arcade-<game>.png`        |
+| About, The group, Settings           | The page's heading and a line about it                                                  | `/og/about.png` and so on      |
+| Each area of Settings                | Its name and a line about it (`AREAS` in `src/lib/settings/areas.ts`), under "Settings" | `/og/settings-<area>.png`      |
+| Each account's page in the Directory | The account's handle and what the saved list says about it                              | `/og/directory/<account>.png`  |
+| `/oauth/callback`                    | Nothing. Signing in comes back there and nobody should be sent to it                    | None                           |
 
 A room for members says "Members only" with the padlock, as its tile on Home does. A page anyone can open says nothing about who it is for.
 
@@ -21,7 +22,7 @@ A card is the page's tile from Home, drawn large (`src/lib/og/tile.ts`). The til
 - A room for members is hatched, as its tile on Home is for someone who has not signed in.
 - A landmark or a game says which room it is in above its name, and a landmark wears its own ink.
 - Home, About, The group and Settings are not rooms. They stand on a white tile edged in ink, which is the square the mark has in the middle of the floor.
-- Home's card has the mark over the site's name, and the floor itself on the right with every room named. The name is not written a second time at the foot.
+- Home's card has the mark over the site's name, and the floor itself on the right with every room named. The name is not written a second time at the foot. It is the site's address, simcluster.net, and is kept on one line at a smaller size, where another page's long name would be broken at its dot (`oneLine` in `src/lib/og/parts.ts`).
 - An account's tile wears its community's ink, and the sketch is the account's place on the map.
 
 The sketches are in `src/lib/og/scenes.ts`. They are bars and discs where a room's lines and people would be, like the bones a room shows while it loads. None holds a made-up name, post or number, because the site has no sample content anywhere else. What is real in them is what the site itself holds: the Map is the saved graph, Home's floor is drawn from the rooms' cells, Landmarks names its three landmarks, and The group shows the group's handle.
@@ -47,7 +48,7 @@ The picture's address is a whole one (`https://…/og/chat.png`) when the build 
 
 An account's card shows what the saved list holds and nothing else: its handle, its number, its label (Simcluster or Simfriends), the communities it sits in, how many mutuals it has here, and its place on the map. The site does not keep names, pictures or bios (`src/lib/directory/profiles.svelte.ts` reads them live), so a card has none.
 
-The card is headed by the handle without an @. The title beside the picture is `@handle · simcluster`, which is the page's own title. To drop the @ there as well, change `accountTitle` in `src/lib/og/cards.ts`.
+The card is headed by the handle without an @. The title beside the picture is `@handle · simcluster.net`, which is the page's own title. To drop the @ there as well, change `accountTitle` in `src/lib/og/cards.ts`.
 
 A handle too long for one line breaks before a dot, and one too long for the lines it has is cut short with an ellipsis. An account with no handle is headed by its DID. There are four in the list today.
 

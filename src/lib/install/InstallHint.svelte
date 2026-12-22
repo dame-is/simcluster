@@ -23,7 +23,7 @@
 	 * Home Screen is the only place a site can send notifications from, it
 	 * says so, once this build of the site can send them (docs/push.md). "Not now" puts it away for a
 	 * fortnight, and the second time for good; "Got it", once the steps have
-	 * been read, puts it away for good. The Settings page keeps the steps.
+	 * been read, puts it away for good. Notifications, under Settings, keeps the steps.
 	 *
 	 * It waits while there is a dialog up (someone's welcome, say), and
 	 * stays away from signing in and from the arcade's games, where a card

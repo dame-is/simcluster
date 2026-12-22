@@ -179,9 +179,8 @@
 	$effect(() => {
 		const asked = group.isMember || access().kind === 'checking';
 		const session = asked ? account.session : null;
-		const rooms = store.shared?.writers ?? [];
-		const others = [...(redthat.space?.writers ?? []), ...(photos.space?.writers ?? [])];
-		const writers = others.length ? [...new Set([...rooms, ...others])] : rooms;
+		const spaces = [store.shared, redthat.space, photos.space];
+		const writers = spaces.flatMap((space) => (space ? [...space.writers, ...space.expected] : []));
 		const mutes = group.isMember && settings.mutes === 'hide' && account.readingMutes !== 'no';
 		untrack(() => hidden.keep(session, writers, mutes));
 	});
