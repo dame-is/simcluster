@@ -1,8 +1,9 @@
 /**
  * The cluster's past day as a small line, for the menus of who is around
- * (src/lib/floor/ActiveNow.svelte): how many members were active, from the
- * consumer's `activity` samples (one every five minutes, each counting the
- * 30 minutes before it), ending on the pulse read now.
+ * (src/lib/floor/ActiveNow.svelte) and, smaller still, the buttons they
+ * open from (src/lib/floor/ActiveLine.svelte): how many members were
+ * active, from the consumer's `activity` samples (one every five minutes,
+ * each counting the 30 minutes before it), ending on the pulse read now.
  *
  * The line is broken where samples are more than two samples' time apart,
  * as the Map's replay breaks it (src/lib/map/replay.ts): the consumer takes

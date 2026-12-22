@@ -21,7 +21,7 @@ import type { GameId } from '#lib/data/types.ts';
 import { outlinesIn } from '#lib/directory/ground.ts';
 import type { Member } from '#lib/directory/members.ts';
 import { SUBROOMS } from '#lib/rooms.ts';
-import { SITE_NAME } from '#lib/site.ts';
+import { GROUP_NAME } from '#lib/site.ts';
 import type { Card, Scene } from './cards.ts';
 import { box, crown, disc, grid, mark, markInks, n, path, place, rule, within } from './draw.ts';
 import { mix, type Inks } from './inks.ts';
@@ -703,7 +703,7 @@ function group(t: Tone): string {
 	let out =
 		panel(t, 0, 0, SCENE_W, 178) +
 		mark(22, 22, 76, markInks(t.set)) +
-		write(SITE_NAME, { x: 116, y: 62, face: 'display', size: 34, fill: text }) +
+		write(GROUP_NAME, { x: 116, y: 62, face: 'display', size: 34, fill: text }) +
 		write(`@${GROUP.handle}`, {
 			x: 116,
 			y: 88,

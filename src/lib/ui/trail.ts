@@ -124,8 +124,8 @@ export function lookOf(at: string): { name: string; color?: string } {
 
 /**
  * What a page called itself, from the window's title, when it says more than
- * the name of its place: "A thread's title · simcluster" gives the thread's
- * title, and "Forum · simcluster" gives nothing.
+ * the name of its place: "A thread's title · simcluster.net" gives the
+ * thread's title, and "Forum · simcluster.net" gives nothing.
  */
 export function titleIn(windowTitle: string, at: string): string | undefined {
 	const end = ` · ${SITE_NAME}`;

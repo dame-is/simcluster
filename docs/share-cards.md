@@ -23,7 +23,7 @@ A card is the page's tile from Home, drawn large (`src/lib/og/tile.ts`). The til
 - A room for members is hatched, as its tile on Home is for someone who has not signed in.
 - A landmark or a game says which room it is in above its name, and a landmark wears its own ink.
 - Home, About, The group and Settings are not rooms. They stand on a white tile edged in ink, which is the square the mark has in the middle of the floor.
-- Home's card has the mark over the site's name, and the floor itself on the right with every room named. The name is not written a second time at the foot.
+- Home's card has the mark over the site's name, and the floor itself on the right with every room named. The name is not written a second time at the foot. It is the site's address, simcluster.net, and is kept on one line at a smaller size, where another page's long name would be broken at its dot (`oneLine` in `src/lib/og/parts.ts`).
 - An account's tile wears its community's ink, and the sketch is the account's place on the map.
 
 The sketches are in `src/lib/og/scenes.ts`. They are bars and discs where a room's lines and people would be, like the bones a room shows while it loads. None holds a made-up name, post or number, because the site has no sample content anywhere else. What is real in them is what the site itself holds: the Map is the saved graph, Home's floor is drawn from the rooms' cells, Landmarks names its three landmarks, and The group shows the group's handle.
@@ -49,7 +49,7 @@ The picture's address is a whole one (`https://…/og/chat.png`) when the build 
 
 An account's card shows what the saved list holds and nothing else: its handle, its number, its label (Simcluster or Simfriends), the communities it sits in, how many mutuals it has here, and its place on the map. The site does not keep names, pictures or bios (`src/lib/directory/profiles.svelte.ts` reads them live), so a card has none.
 
-The card is headed by the handle without an @. The title beside the picture is `@handle · simcluster`, which is the page's own title. To drop the @ there as well, change `accountTitle` in `src/lib/og/cards.ts`.
+The card is headed by the handle without an @. The title beside the picture is `@handle · simcluster.net`, which is the page's own title. To drop the @ there as well, change `accountTitle` in `src/lib/og/cards.ts`.
 
 A handle too long for one line breaks before a dot, and one too long for the lines it has is cut short with an ellipsis. An account with no handle is headed by its DID. There are four in the list today.
 

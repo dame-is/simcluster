@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { SITE_NAME } from '#lib/site.ts';
 	import Logo from '#lib/ui/Logo.svelte';
 	import Avatar from './Avatar.svelte';
 	import { barsLaidOut } from './bars.ts';
@@ -89,7 +90,7 @@
 			{:else}
 				<Logo lit={top < 0 ? undefined : top} />
 			{/if}
-			<span class="display">simcluster</span>
+			<span class="display">{SITE_NAME}</span>
 		</span>
 		{#if guest}
 			<p class="pass mono">Guest pass</p>

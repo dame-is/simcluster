@@ -10,7 +10,7 @@ How signing in, the group and the shared rooms work, and what an admin has to se
 - **Only members get into the rooms that keep things.** Signed out, the chat, polls, arcade, icebreakers and whiteboard show as locked: on Home, in the list of places, and on each room's own page, each with a way to sign in. Signed in but not a member, they point to the group page to join or accept an invitation. A member gets into them once the rooms space exists. The lock is real: the group's host refuses to let anyone but members read the space. There is no demo or practice mode.
 - **Posting to Bluesky.** A signed-in person can write a Bluesky post or thread from the Post button among the site's tools, with pictures, a link card or an embedded post, feed, list or starter pack. The site can also open the composer to reply to a post, quote one, or edit one of the person's own, and it can delete posts. Everything goes into their own account, like a post written in any other app. The permission is a box on the sign-in screen that they can untick; if they do, the composer asks the first time they post. See [Posting to Bluesky](#posting-to-bluesky).
 - **Rainshare** is the group's board on [Rainshare](https://rainshare.dev), in a second space of the group: `at:space/did:plc:abqp36iodrdpajuied3h3spq/dev.rainshare.board/self`. It holds Rainshare's own records, so the same asks show on rainshare.dev to members signed in there with their groups. Only members can read it. See [The Rainshare room](#the-rainshare-room).
-- **redth.at** is the group's community on [redth.at](https://redth.at), in a third space of the group: `at:space/did:plc:abqp36iodrdpajuied3h3spq/at.redth.forum/self`. It holds redth.at's own records, so the same posts show on redth.at to members signed in there. Only members can read it. See [The redth.at room](#the-redthat-room).
+- **redth.at** is the group's community on [redth.at](https://redth.at), in another space of the group: `at:space/did:plc:abqp36iodrdpajuied3h3spq/at.redth.forum/self`. It holds redth.at's own records, so the same posts show on redth.at to members signed in there. Only members can read it. See [The redth.at room](#the-redthat-room).
 - **Photos** keeps albums in the group's Grain pool, `at:space/did:plc:abqp36iodrdpajuied3h3spq/social.grain.group.pool/self`, made on 21 December 2026 with the group tools, with the policy Grain gives a pool it makes itself ([Making the pool](#making-the-pool)). Its records are Grain's own, so an album is a gallery on grain.social too, for members signed in there. See [The Photos room](#the-photos-room).
 - **The Feed, the Map, the Directory and Landmarks are open to anyone.** They are drawn from public data (`static/graph/`, `static/landmarks/`, the posts the Directory's accounts are making (`docs/feed.md`), and what Bluesky and the landmarks' own bots publish), not from the group's space, so there is nothing in them to keep from visitors. They are listed in `OPEN_ROOMS` in `src/lib/rooms.ts`. The Directory's Hosts tab (`/directory/hosts`) also asks each server its accounts are on whether it takes new accounts, with `com.atproto.server.describeServer` from the visitor's browser, which needs no sign-in. Who is around (presence) is kept in the space, so visitors don't see it, even in these rooms. A member can hide where they are from the other members, under Presence in Settings.
 - **Settings** (whether other members see where you are, light or dark, the palette, and where Bluesky links open) are kept in the browser, and for someone signed in also in a personal space in their own account, so every device they sign in on shares them. See [Settings](#settings).
@@ -57,6 +57,8 @@ The site is a public OAuth client. Its client id is the address of its metadata 
 
 - `PUBLIC_SITE_ORIGIN`, if it is set when building (for example `https://simcluster.example`).
 - On Vercel otherwise: the production address for a production build, and the deployment's own address for a preview.
+
+The document gives the site's name as simcluster.net (`client_name`, which is `SITE_NAME`). Whether a person sees it is up to their server: the atproto OAuth specification says a server should not show a client's own name on its sign-in page unless it has reason to trust that client, so many will show the address the document was read from, which says the same.
 
 Sign-in only works on that address. A Vercel branch alias such as `simcluster-git-branch-….vercel.app` is a different address, so it shows a link to the right one instead. Two more things about previews:
 
@@ -175,7 +177,7 @@ Admitting, inviting, roles and rules are not in the site. They stay in Canopy's 
 
 For now the group takes members by invitation, and its admins invite every account with the simcluster or simfriends label in the saved list the Directory reads (`INVITED_TIERS` in `src/lib/site.ts`). They do that in Canopy's console; the site sends no invitations. Only the admin role can invite (as of 20 December 2026 the member and moderator roles have no `invite` action), so the site doesn't tell anyone to ask a member for one. Invitations follow the label, so for anyone without one, the Group page, the sign-in screen and the About page say how the label is come by: being part of the scene, following people in it and talking with them.
 
-The Group page tells the same cases apart for someone who isn't invited: with a label in `INVITED_TIERS`, that their invitation hasn't arrived, with a link to their card; without one, how the label is worked out, with links to the About page's section on it and to the Directory.
+The Group page tells the same cases apart for someone who isn't invited: with a label in `INVITED_TIERS`, that their invitation hasn't arrived, with a link to their card; without one, how the label is worked out, with links to the About page's section on it and to the Directory. Under the group's own line the page also says what the group is not, to everyone: "The group is this hangout's own. Nobody has to be in it to be part of the simcluster." (`GROUP_STANDING` in `src/lib/site.ts`). The screen that offers an invitation after signing in says the same.
 
 ### Guests
 
@@ -191,13 +193,12 @@ The rooms themselves are the same for them as for any member. The Directory's li
 
 The Guests page (`/directory/guests`, `src/lib/directory/GuestsList.svelte`) shows every guest's pass to members, and anyone else is told only what a guest is. Its tab in the Directory shows to members, and only while there are guests. A guest has no page of their own at `/directory/<handle>`, because those pages are written when the site is built and anyone can read them, and who is in the group is for members to know. A member who opens that address for a guest is pointed to their pass. Guests' names and pictures come from their own servers, as every member's do in the rooms.
 
-To make someone a guest:
+The role itself was made on 22 December 2026, with the group tools' `role_set`: id `guest`, no permissions, and not the default. To make someone a guest, in Canopy's console:
 
-1. Make the role, once, in Canopy's console: id `guest`, no permissions, and not the default role. As of 22 December 2026 the group doesn't have it yet.
-2. Invite them there. An invitation can't name a role (`org.atgrp.invite` holds two dates and a note), so accepting it makes them a plain member.
-3. Once they have joined, give them `guest` as well, and keep `member`: without it the rooms shut to them.
+1. Invite them. An invitation can't name a role (`org.atgrp.invite` holds two dates and a note), so accepting it makes them a plain member.
+2. Once they have joined, give them `guest` as well, and keep `member`: without it the rooms shut to them.
 
-Between the second step and the third the site has only the saved list to go by. So while the group is invite-only, someone invited who isn't on the list is invited "as a guest", and is handed a guest pass when they join. After that only the role counts, and until they have it they show as a member. A list that didn't load makes nobody a guest.
+Between the two the site has only the saved list to go by. So while the group is invite-only, someone invited who isn't on the list is invited "as a guest", and is handed a guest pass when they join. After that only the role counts, and until they have it they show as a member. A list that didn't load makes nobody a guest.
 
 Whether the host lets a role be given to someone who hasn't accepted yet isn't known: it hasn't been tried.
 
@@ -227,7 +228,7 @@ Someone who confirmed before there was a welcome is handed their badge the next 
 
 The welcome was looked at in a browser with the group's answers stood in for: at desktop and phone sizes, light and dark, with a mouse, a keyboard and less motion asked for. It has not been seen with a real account joining, and reading a confirmation back has not been tried against a real server; who is owed the late welcome has tests (`arrival.test.ts`).
 
-Guests were looked at the same way on 22 December 2026, in Chromium with the group's answers stood in for: the invitation, the confirmation, the welcome with its pass, the Guests page, the account menu, the Group page, Crossings and a guest's name card, wide in light, and the welcome and the Guests page at a phone's size in dark. The card on Home was drawn on its own, not opened from the floor. None of it has been seen with a real guest, since the group has none and the role isn't made.
+Guests were looked at the same way on 22 December 2026, in Chromium with the group's answers stood in for: the invitation, the confirmation, the welcome with its pass, the Guests page, the account menu, the Group page, Crossings and a guest's name card, wide in light, and the welcome and the Guests page at a phone's size in dark. The card on Home was drawn on its own, not opened from the floor. None of it has been seen with a real guest, since the group has none yet.
 
 Someone already signed in when they open the site (the session this browser keeps) sees the screen only for what waits on them: an invitation, or a membership to confirm. Putting it away is remembered in this browser (`simcluster:seen` in localStorage), so it comes back for a new invitation, or the next time they sign in, and not on every visit. The invitation stays on offer elsewhere: a locked room shows it with Accept and join, the note in the corner of Home and the account menu point to it, and the Group page has it with Turn it down.
 
@@ -271,7 +272,7 @@ There is no live stream of a space to a browser yet. `src/lib/atproto/rooms.svel
 1. Ask the group's host for the writer set, from a cursor, which lists only the repos that changed since the last time.
 2. Pull each changed repo from its owner's server: the whole repo the first time (checked against its latest commit), and only the changes after that.
 
-It asks every 5 seconds while a channel of chat is on the screen (the Chat room, or a room's chat open over it) or someone is at the whiteboard, every 20 seconds elsewhere, and not at all while the tab is hidden. One member's server being down does not hold up anyone else's records (below).
+It asks every 2 seconds while a channel of chat is on the screen (the Chat room, or a room's chat open over it) or someone is at the whiteboard, every 20 seconds elsewhere, and not at all while the tab is hidden. Until 22 December 2026 it was every 5 seconds in the chat. When the host doesn't answer, the wait goes up to 10 seconds and then doubles, to a minute at most. The host takes 3,000 requests in five minutes from one internet address (`limits.rs` in its source, version 0.15.0), and a chat left open makes about 150 of them, so some 20 people with the chat open on one connection could reach it, at a meetup say. Their rooms would then say they can't be read just now, and try again. One member's server being down does not hold up anyone else's records (below).
 
 A round reads the members' servers eight at a time (`src/lib/atproto/lanes.ts`), those written to last first. The group's host has 20 seconds to answer. A member's server that hasn't answered in 5 seconds is no longer waited for: the round goes on without it, and what it sends shows if it comes. After 45 seconds it counts as having failed. One that failed is tried again at the next round, and if it fails again, after 30 seconds, then twice as long each time, up to ten minutes. The rooms and the spaces that open in a room of their own (redthat, Photos, Rainshare) all read this way, through `src/lib/atproto/copy.ts`, and share one lookup of where each member's server is (`resolver.ts`, `servers.ts`), so a DID document is fetched once a visit.
 
@@ -1251,7 +1252,7 @@ Video, GIFs, the newer `app.bsky.embed.gallery` (up to 20 pictures; it is new, a
 
 [jetstream-spaces](https://github.com/bluesky-social/jetstream-spaces) is Bluesky's program for keeping one up-to-date copy of many spaces. The notes here are from reading its documentation as it was on 1 December 2026. I haven't run it.
 
-It would help with one thing the browser can't do: new lines could arrive as they are written, where the site now asks every 5 or 20 seconds. The other, a first visit read from one server and not from each member's, the group's host offers already ([Opening](#opening-and-what-the-browser-keeps)). It would not replace the copy the browser keeps, which is still the quickest way to open for someone coming back.
+It would help with one thing the browser can't do: new lines could arrive as they are written, where the site now asks every 2 or 20 seconds. The other, a first visit read from one server and not from each member's, the group's host offers already ([Opening](#opening-and-what-the-browser-keeps)). It would not replace the copy the browser keeps, which is still the quickest way to open for someone coming back.
 
 It can't be used from the site as it is:
 

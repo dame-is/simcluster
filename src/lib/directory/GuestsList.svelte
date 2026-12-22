@@ -14,7 +14,7 @@
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { handleOf, nameOf } from '#lib/atproto/names.svelte.ts';
 	import OpenIn from '#lib/clients/OpenIn.svelte';
-	import { SITE_NAME } from '#lib/site.ts';
+	import { GROUP_NAME } from '#lib/site.ts';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import Badge from './Badge.svelte';
 	import { hostsOf } from './hosts.ts';
@@ -40,7 +40,7 @@
 	let { directory }: { directory: Directory } = $props();
 
 	const now = $derived(access());
-	const groupName = $derived(group.face?.displayName ?? SITE_NAME);
+	const groupName = $derived(group.face?.displayName ?? GROUP_NAME);
 	const hostCount = $derived(hostsOf(directory).length);
 
 	/** Your own pass, if you are a guest, whether or not the member list has been read. */
@@ -104,7 +104,7 @@
 		<div class="lede">
 			<p>
 				A guest is someone the group has asked in by hand, whether or not they carry one of the
-				labels the Directory lists. Who they are is for members of {groupName} to see.
+				labels the Directory lists. Who they are is for members of the {groupName} group to see.
 			</p>
 			<p class="small">
 				<a href={resolve('/group')}>
@@ -128,8 +128,8 @@
 				<div class="words">
 					<h2 id="your-pass" class="display">Your guest pass</h2>
 					<p>
-						Someone who runs {groupName} asked you in, and your pass opens every members’ room. You can
-						write, vote, play and be mentioned in them like anyone else here.
+						Someone who runs the {groupName} group asked you in, and your pass opens every members’ room.
+						You can write, vote, play and be mentioned in them like anyone else here.
 					</p>
 					<p>
 						The Directory’s list, the Map, the Feed, the Listening room and Crossings are drawn from

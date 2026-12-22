@@ -14,7 +14,15 @@
 	import type { Member } from '#lib/directory/members.ts';
 	import { passHref } from '#lib/directory/passes.ts';
 	import { ROOMS } from '#lib/rooms.ts';
-	import { GROUP_URL, INVITED_TIERS, REPO_URL, SITE_NAME, SITE_LINE } from '#lib/site.ts';
+	import {
+		GROUP_NAME,
+		GROUP_STANDING,
+		GROUP_URL,
+		INVITED_TIERS,
+		REPO_URL,
+		SITE_NAME,
+		SITE_LINE
+	} from '#lib/site.ts';
 	import SignIn from '#lib/ui/SignIn.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 
@@ -29,6 +37,11 @@
 	 * invited, the page says how the label is come by rather than who to ask,
 	 * and for someone who carries one, that their invitation is on its way.
 	 * The sign-in screen (src/lib/ui/Arrival.svelte) says the same.
+	 *
+	 * Under the group's own line the page says what the group is not: it is
+	 * the site's, and nobody has to be in it to be part of the simcluster
+	 * (GROUP_STANDING in src/lib/site.ts). It is said to everyone, since the
+	 * person it matters most to is the one with no invitation.
 	 */
 
 	const face = $derived(group.face);
@@ -106,9 +119,10 @@
 <div class="page">
 	<section class="intro">
 		<p class="kicker mono">An Atmosphere Group</p>
-		<h1 class="display">{face?.displayName ?? SITE_NAME}</h1>
+		<h1 class="display">{face?.displayName ?? GROUP_NAME}</h1>
 		<p class="mono muted handle">@{face?.handle ?? GROUP.handle}</p>
 		<p class="lede">{face?.description ?? SITE_LINE}</p>
+		<p class="small">{GROUP_STANDING}</p>
 		<p class="small muted">
 			{#if policy === 'invite'}
 				Invitations go to the accounts labelled {tiers} on Bluesky, and now and then to a guest.

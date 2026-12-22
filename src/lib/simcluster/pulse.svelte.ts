@@ -1,15 +1,17 @@
 /**
  * How many of the cluster's accounts are active now, for the menus of who
- * is around (src/lib/floor/ActiveNow.svelte): the pulse the Map's live layer
- * shows (`rpc/pulse`, ./client.ts), read here once for every menu on the
- * page.
+ * is around (src/lib/floor/ActiveNow.svelte) and the buttons they open from
+ * (src/lib/floor/ActiveLine.svelte): the pulse the Map's live layer shows
+ * (`rpc/pulse`, ./client.ts), read here once for everything on the page
+ * that shows it.
  *
- * It is asked for only while something watches it: a menu that is open, in
- * a tab that is being looked at. The first to watch asks at once, unless
- * the last answer is less than a minute old, and then it is asked again
- * every minute, as the Map asks. When the last one stops watching, or the
- * tab is put away, nothing more is asked, and the last answer is kept to
- * show the next time a menu opens, while it is asked again.
+ * It is asked for only while something watches it: a menu that is open or
+ * a button that is drawn, in a tab that is being looked at. The first to
+ * watch asks at once, unless the last answer is less than a minute old, and
+ * then it is asked again every minute, as the Map asks. When the last one
+ * stops watching, or the tab is put away, nothing more is asked, and the
+ * last answer is kept to show the next time something watches, while it is
+ * asked again.
  *
  * The Map's live layer asks on its own (src/lib/map/live.svelte.ts) and
  * hands each answer here, so a page with both open asks once a minute, not
@@ -21,6 +23,12 @@
  * the first menu opens and then at most every five minutes while one is
  * open, since nothing new comes sooner: on the minute the pulse is asked,
  * the day is asked too if its last reading is five minutes old.
+ *
+ * The buttons draw the same day a quarter as wide, where a pixel is half an
+ * hour or so, and they are on the screen for as long as the page is. So a
+ * watch can ask for the day `seldom`: every half hour, while no menu is
+ * open to want it sooner. The count at the line's end still moves with the
+ * minute.
  *
  * Home watches the count too, for as long as it is open, to draw the
  * cluster as circles walking between its rooms (src/lib/floor/Roamers.svelte).
@@ -39,12 +47,14 @@ import {
 	readRows,
 	type Pulse
 } from './client.ts';
-import { DAY_MS, SAMPLE_MS, type Point } from './spark.ts';
+import { DAY_MS, MINUTE, SAMPLE_MS, type Point } from './spark.ts';
 
 /** Longer than this and a read is given up, so a request that never answers can't stop the asking. */
 const TIMEOUT_MS = 20_000;
 /** A day has 288 samples; more than this means the filter went wrong. */
 const MOST_DAY_SAMPLES = 600;
+/** How often the day is read for a watch that draws it small. */
+export const SELDOM_MS = 30 * MINUTE;
 
 /** The samples from `since` on, oldest first. */
 export function readDay(since: number, options: { fetch?: typeof fetch } = {}): Promise<Point[]> {
@@ -68,7 +78,12 @@ type Options = {
 	readDay?: (since: number) => Promise<Point[]>;
 	/** How often to read the day. */
 	dayEvery?: number;
+	/** How often to read the day while only watches that want it seldom are left. */
+	daySeldom?: number;
 };
+
+/** Whether a watch wants the past day: as often as there is something new, seldom, or not at all. */
+export type WantsDay = boolean | 'seldom';
 
 export class PulseWatch {
 	/** The last answer, kept through a failed read and between watches. */
@@ -84,6 +99,7 @@ export class PulseWatch {
 
 	#watchers = 0;
 	#dayWatchers = 0;
+	#seldomWatchers = 0;
 	#visible = true;
 	#asking = false;
 	#next: ReturnType<typeof setTimeout> | undefined;
@@ -93,37 +109,44 @@ export class PulseWatch {
 	readonly #every: number;
 	readonly #readDay: (since: number) => Promise<Point[]>;
 	readonly #dayEvery: number;
+	readonly #daySeldom: number;
 
-	/** The options are for tests: the pulse and the samples themselves, a minute and five, unless given. */
+	/** The options are for tests: the pulse and the samples themselves, a minute, five and thirty, unless given. */
 	constructor({
 		read = () => readPulse(PULSE_MINUTES, { signal: AbortSignal.timeout(TIMEOUT_MS) }),
 		every = PULSE_EVERY_MS,
 		readDay: day = (since) => readDay(since),
-		dayEvery = SAMPLE_MS
+		dayEvery = SAMPLE_MS,
+		daySeldom = SELDOM_MS
 	}: Options = {}) {
 		this.#read = read;
 		this.#every = every;
 		this.#readDay = day;
 		this.#dayEvery = dayEvery;
+		this.#daySeldom = daySeldom;
 	}
 
 	/**
 	 * Start watching. What it returns stops this watch; the asking stops with
 	 * the last. A watch that has no use for the past day (`day` false, as
 	 * Home's circles have none) asks for the count alone, and the day is read
-	 * only while some watch wants it.
+	 * only while some watch wants it: every five minutes while one wants it
+	 * as it comes, and every half hour while those left want it `seldom`.
 	 */
-	watch({ day = true }: { day?: boolean } = {}): () => void {
-		this.#watchers++;
-		if (day) this.#dayWatchers++;
+	watch({ day = true }: { day?: WantsDay } = {}): () => void {
+		const count = (by: 1 | -1) => {
+			this.#watchers += by;
+			if (day === 'seldom') this.#seldomWatchers += by;
+			else if (day) this.#dayWatchers += by;
+		};
+		count(1);
 		if (this.#watchers === 1) this.#go();
 		else if (day) this.#dayIfDue();
 		let done = false;
 		return () => {
 			if (done) return;
 			done = true;
-			this.#watchers--;
-			if (day) this.#dayWatchers--;
+			count(-1);
 			if (!this.#watchers) clearTimeout(this.#next);
 		};
 	}
@@ -183,10 +206,15 @@ export class PulseWatch {
 		if (this.#running) this.#wait(this.#every);
 	}
 
-	/** Read the day, if something watching wants it and the last reading, or try, is five minutes old. */
+	/**
+	 * Read the day, if something watching wants it and the last reading, or
+	 * try, is old enough for the keenest of them: five minutes, or half an
+	 * hour when all that are left want it seldom.
+	 */
 	#dayIfDue() {
-		if (!this.#running || !this.#dayWatchers || this.#dayAsking) return;
-		if (this.#dayAt && Date.now() - this.#dayAt < this.#dayEvery) return;
+		const every = this.#dayWatchers ? this.#dayEvery : this.#seldomWatchers ? this.#daySeldom : 0;
+		if (!this.#running || !every || this.#dayAsking) return;
+		if (this.#dayAt && Date.now() - this.#dayAt < every) return;
 		void this.#askDay();
 	}
 
@@ -204,7 +232,7 @@ export class PulseWatch {
 	}
 }
 
-/** The one every menu reads, and Home's circles (src/lib/floor/Roamers.svelte). */
+/** The one every menu and button reads, and Home's circles (src/lib/floor/Roamers.svelte). */
 export const clusterPulse = new PulseWatch();
 
 if (typeof document !== 'undefined') {

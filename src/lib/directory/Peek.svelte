@@ -6,6 +6,7 @@
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { handleOf } from '#lib/atproto/names.svelte.ts';
 	import OpenIn from '#lib/clients/OpenIn.svelte';
+	import { SITE_NAME } from '#lib/site.ts';
 	import Logo from '#lib/ui/Logo.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
 	import SheetClose from '#lib/ui/SheetClose.svelte';
@@ -194,7 +195,7 @@
 			<div class="card outside">
 				<span class="strip">
 					<Logo />
-					<span class="display">simcluster</span>
+					<span class="display">{SITE_NAME}</span>
 					{#if guest}<span class="pass mono">Guest</span>{/if}
 				</span>
 				<span class="face">

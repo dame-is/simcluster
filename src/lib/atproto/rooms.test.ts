@@ -25,6 +25,8 @@ const fake = vi.hoisted(() => {
 		holdGlance: new Map<string, Promise<void>>(),
 		down: new Set<string>(),
 		missing: false,
+		/** The group's host turns the asking away, as it does past its limit. */
+		busy: false,
 		refuseWrites: false,
 		writes: [] as { op: string; collection: string; rkey: string }[]
 	};
@@ -75,6 +77,7 @@ const fake = vi.hoisted(() => {
 		}
 		async *writers(options: { cursor?: string } = {}) {
 			if (state.missing) throw refusal('SpaceNotFound', 400);
+			if (state.busy) throw refusal('RateLimitExceeded', 429);
 			for (const [repo, w] of state.writers) {
 				if (options.cursor && w.spaceRev <= options.cursor) continue;
 				yield { $type: 'com.atproto.space.defs#repoWrite', repo, ...w };
@@ -209,6 +212,7 @@ beforeEach(() => {
 	s.holdGlance.clear();
 	s.down.clear();
 	s.missing = false;
+	s.busy = false;
 	s.refuseWrites = false;
 	s.writes = [];
 	kept.repos = [];
@@ -242,6 +246,42 @@ describe('SharedRooms', () => {
 		// Their own repo changes too, as they say where they are.
 		expect(fake.state.pulls.filter((repo) => repo !== ME)).toEqual([BO]);
 		expect(texts(rooms)).toEqual(['first', 'second', 'third']);
+		rooms.close();
+	});
+
+	it('asks every two seconds in the chat or at the whiteboard, and every twenty elsewhere', async () => {
+		seed(ADA, make.message('first', Date.now() - 1000));
+		const rooms = await open();
+		rooms.quicken(true);
+		await vi.advanceTimersByTimeAsync(2_000);
+		seed(ADA, make.message('second'));
+		await vi.advanceTimersByTimeAsync(2_000);
+		expect(texts(rooms)).toEqual(['first', 'second']);
+		rooms.quicken(false);
+		await vi.advanceTimersByTimeAsync(2_000);
+		seed(ADA, make.message('third'));
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(texts(rooms)).toEqual(['first', 'second']);
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(texts(rooms)).toEqual(['first', 'second', 'third']);
+		rooms.close();
+	});
+
+	it('waits longer than that after a round that failed, even in the chat', async () => {
+		seed(ADA, make.message('from ada', Date.now() - 2000));
+		const rooms = await open();
+		rooms.quicken(true);
+		await vi.advanceTimersByTimeAsync(500);
+		seed(ADA, make.message('later'));
+		fake.state.busy = true;
+		await vi.advanceTimersByTimeAsync(2_000);
+		expect(rooms.error).toBe('The rooms could not be read just now. Trying again.');
+		fake.state.busy = false;
+		await vi.advanceTimersByTimeAsync(9_000);
+		expect(texts(rooms)).toEqual(['from ada']);
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(texts(rooms)).toEqual(['from ada', 'later']);
+		expect(rooms.error).toBeNull();
 		rooms.close();
 	});
 
