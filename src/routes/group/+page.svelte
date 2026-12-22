@@ -282,9 +282,10 @@
 					</div>
 				{:else}
 					<p>
-						No form to fill in: invites follow the labels, which come from who follows whom on
-						Bluesky. So just hang out, follow people in the simcluster and chat with them. The
-						labels are meant to be worked out again each month.
+						No form to fill in, and no number of followers to reach: invites follow the labels,
+						which come from how deep an account sits in the web of mutual follows on Bluesky. So
+						just hang out, follow people in the simcluster and chat with them. The labels are meant
+						to be worked out again each month.
 					</p>
 					<div class="row">
 						<a class="btn" data-size="small" href="{resolve('/about')}#joining">

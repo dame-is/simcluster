@@ -311,8 +311,9 @@
 				{:else if told.policy === 'invite'}
 					<h2 id="{uid}-title" class="display">Hey, glad you’re here</h2>
 					<p>
-						Invites go to accounts labelled {tiers}, and the labels come from who follows whom.
-						Follow people, chat with them, and you might pick one up along the way.
+						Invites go to accounts labelled {tiers}. The labels come from how deep an account sits
+						in the web of mutual follows, so there’s no number of followers to reach. Follow people,
+						chat with them, and you might pick one up along the way.
 					</p>
 					<p class="small muted">Meanwhile, the rest of the site is open to everyone.</p>
 				{:else if told.policy === 'open'}
