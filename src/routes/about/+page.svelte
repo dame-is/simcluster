@@ -451,36 +451,21 @@
 						<a href={resolve('/directory')}>Directory</a> are one place to find them.
 					</p>
 					<p>
-						The label is worked out from public follows and nothing else, in two steps, and no count
-						of followers earns it by itself.{@render cite('method')}
+						The label is worked out from public follows and nothing else, in roughly two steps.{@render cite(
+							'method'
+						)}
+						First a pool of accounts to look at is gathered: each month the labelled accounts become the
+						new seeds, and any account that at least 20 of them follow joins the pool. Being in the pool
+						is not the label. Then every account in the pool is given a depth. It goes by mutual follows,
+						where two accounts follow each other, and by how closely an account’s mutuals are tied to
+						one another. The labels go to the deepest. So no fixed number of followers or mutuals earns
+						one: where an account lands depends on the rest of the network.
 					</p>
 					<p>
-						The first step decides which accounts are looked at. Each month the labelled accounts
-						become the new seeds, and any account that at least 20 of them follow joins the pool.
-						Being in the pool is not the label. The first pool, gathered from the 31 seeds, held
-						4,603 accounts, and 537 of them came out of it labelled.
-					</p>
-					<p>
-						The second step gives every account in the pool a depth, and here only mutual follows
-						count, where two accounts follow each other. An account’s depth is the largest number
-						for which it sits in a group whose members each have at least that many mutuals inside
-						the group. In the first pass the deepest was 63. The simcluster label went to depth 62
-						and over, and simfriends to 50 and over. So having 62 mutuals was not enough by itself:
-						they had to be in one group together, each with 62 mutuals of their own inside it.
-					</p>
-					<p>
-						Where an account lands, then, depends on the accounts around it and how they are tied to
-						one another, not on a count of its own. On 22 December someone took the method to mean
-						that 20 people in the simcluster had to follow them, and Ver was asked whether that was
-						right. The answer: “That sooouuuunds partially right. There is then some bucketing based
-						on depth so I think the comparisons will always be relative to the rest of the network
-						and not a simple static heuristic.”{@render cite('relative')} The thread that sets out the
-						method does not say where the lines will fall when the labels are next worked out.
-					</p>
-					<p>
-						The method itself may change. Asked on 19 December how to get labelled, Ver answered:
-						“First pass used only mutual follows. See my thread under OP. May iterate on
-						heuristics…”{@render cite('heuristics')}
+						The method may change. Asked on 19 December how to get labelled, Ver answered: “First
+						pass used only mutual follows. See my thread under OP. May iterate on heuristics…”{@render cite(
+							'heuristics'
+						)}
 						The same day Ver wrote that “a mutual-interaction signal might be better”.{@render cite(
 							'interaction'
 						)}
@@ -505,9 +490,8 @@
 				<section id="sources" class="sources">
 					<h2>Sources</h2>
 					<p class="aside">
-						Read on 20 December 2026, apart from Ver’s answer of 22 December, which was read the day
-						it was posted. The two tweets were read in their author’s own archive, because x.com
-						could not be reached on 20 December.
+						Read on 20 December 2026. The two tweets were read in their author’s own archive,
+						because x.com could not be reached that day.
 					</p>
 					<p class="aside">
 						{client.name

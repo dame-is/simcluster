@@ -1,10 +1,9 @@
 /**
  * What the About page is read from. Every dated claim and every quotation on
  * the page, and every moment on its timeline (timeline.ts), was read at its
- * source on a day the page gives under "Sources"; anything that could not
+ * source on the day the page gives under "Sources"; anything that could not
  * be read first-hand was left out. Adding to the page: add the source here,
- * then cite it by key, and if it was read on a later day than the rest, say
- * so under "Sources" and move READ_ON in timeline.ts to that day.
+ * then cite it by key.
  */
 
 export const SOURCES = [
@@ -117,11 +116,6 @@ export const SOURCES = [
 		key: 'compare',
 		text: 'Ver on Bluesky, 18 December 2026, comparing the label with the weather channel’s map',
 		href: 'https://bsky.app/profile/ver.ooo/post/3n4xkdlo7222i'
-	},
-	{
-		key: 'relative',
-		text: 'Ver on Bluesky, 22 December 2026, on whether 20 followers in the simcluster is what the label takes',
-		href: 'https://bsky.app/profile/ver.ooo/post/3n5bdrf3rok22'
 	}
 ] as const;
 

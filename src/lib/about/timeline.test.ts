@@ -163,12 +163,4 @@ describe('the layout', () => {
 			expect(xOfTime(at, timeOfX(at, x))).toBeCloseTo(x, 3);
 		}
 	});
-
-	it('ends later than its last day, even when that is the day the sources were read', () => {
-		const onTheDay = layout([...MOMENTS, { ...MOMENTS.at(-1)!, id: 'read', on: READ_ON }]);
-		const [last, end] = onTheDay.knots.slice(-2);
-		expect(last.time).toBe(timeOf(READ_ON));
-		expect(end.time).toBeGreaterThan(last.time);
-		expect(end.x).toBeGreaterThan(last.x);
-	});
 });

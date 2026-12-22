@@ -263,25 +263,11 @@ export const MOMENTS: readonly Moment[] = [
 		line: '537 accounts, for the Map and the Directory',
 		sources: [],
 		section: 'site'
-	},
-	{
-		id: 'relative',
-		on: '2026-12-22',
-		precision: 'day',
-		kind: 'label',
-		title: '“not a simple static heuristic”',
-		line: 'Ver, on whether 20 followers is what it takes',
-		who: 'Ver',
-		sources: ['relative'],
-		section: 'joining'
 	}
 ];
 
-/**
- * The day the last of the page's sources was read, where the line ends. Most
- * were read on 20 December 2026; the page says which were read later.
- */
-export const READ_ON = '2026-12-22';
+/** The day the page's sources were read, where the line ends. */
+export const READ_ON = '2026-12-20';
 
 const MONTHS = [
 	'January',
@@ -370,7 +356,7 @@ export type Layout = {
 	placed: Placed[];
 	cuts: Cut[];
 	years: Year[];
-	/** Where the line ends (the close of READ_ON). */
+	/** Where the line ends (READ_ON). */
 	end: number;
 	/** Everything drawn, with room round it: the canvas's extent. */
 	world: Box;
@@ -479,8 +465,7 @@ export function layout(moments: readonly Moment[] = MOMENTS): Layout {
 
 	const lastX = prev?.x ?? 0;
 	const end = Math.max(lastX + 2, reach[-1] + AIR, reach[1] + AIR);
-	// The line runs to the close of the day the sources were read, so a moment on that day still comes before its end.
-	knots.push({ time: timeOf(READ_ON) + DAY, x: end * CELL });
+	knots.push({ time: timeOf(READ_ON), x: end * CELL });
 
 	const top = Math.min(0, ...placed.map((p) => p.box.y));
 	const bottom = Math.max(0, ...placed.map((p) => p.box.y + p.box.h));
