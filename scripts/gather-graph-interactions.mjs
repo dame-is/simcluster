@@ -42,7 +42,15 @@
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { args, cacheDir, getJson, pool, readJson, writeJson } from './graph-analysis/lib.mjs';
+import {
+	args,
+	cacheDir,
+	getJson,
+	pdsOf,
+	pool,
+	readJson,
+	writeJson
+} from './graph-analysis/lib.mjs';
 
 const opts = args();
 const path = opts._[0];
@@ -79,19 +87,6 @@ function quoted(embed) {
 	if (t === 'app.bsky.embed.record') return embed.record?.uri;
 	if (t === 'app.bsky.embed.recordWithMedia') return embed.record?.record?.uri;
 	return undefined;
-}
-
-async function pdsOf(did) {
-	const url = did.startsWith('did:web:')
-		? `https://${decodeURIComponent(did.slice(8))}/.well-known/did.json`
-		: `https://plc.directory/${did}`;
-	const { status, body } = await getJson(url);
-	if (status !== 200) return null;
-	return (
-		body?.service
-			?.find((s) => String(s.id).endsWith('#atproto_pds'))
-			?.serviceEndpoint?.replace(/\/$/, '') ?? null
-	);
 }
 
 /** One account's counts: `n[kind][b]` is how many times it did that to `b`'s posts. */

@@ -35,7 +35,6 @@
  * accounts of the built-in sample took about an hour.
  */
 
-import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import {
 	APPVIEW,
@@ -80,12 +79,20 @@ const xrpc = (base, method, params) => {
 };
 const appview = (method, params) => xrpc(APPVIEW.replace(/\/xrpc\/$/, ''), method, params);
 
+/**
+ * Whether something in the cache is still to be fetched: it isn't there, or
+ * it is an error. The status of a dropped connection is 0, so each is
+ * compared with null. An account a good answer left out (200) has gone.
+ */
+const failed = (x) =>
+	!x || x._error != null || x.error != null || (x._missing != null && x._missing !== 200);
+
 /* ── profiles ── */
 
 async function profiles() {
 	const path = join(DIR, 'profiles.json');
 	const got = readJson(path, {});
-	const todo = DIDS.filter((d) => !got[d]);
+	const todo = DIDS.filter((d) => failed(got[d]));
 	for (let i = 0; i < todo.length; i += 25) {
 		const batch = todo.slice(i, i + 25);
 		const { status, body } = await getJson(
@@ -95,7 +102,9 @@ async function profiles() {
 		for (const d of batch) got[d] = byDid.get(d) ?? { _missing: status };
 	}
 	writeJson(path, got);
-	console.error(`profiles: ${DIDS.filter((d) => !got[d]?._missing).length} of ${DIDS.length}`);
+	console.error(
+		`profiles: ${DIDS.filter((d) => got[d]._missing == null).length} of ${DIDS.length}`
+	);
 }
 
 /* ── PLC history and the PDS ── */
@@ -129,14 +138,14 @@ async function plcEntry(did) {
 async function plc() {
 	const path = join(DIR, 'plc.json');
 	const got = readJson(path, {});
-	const todo = DIDS.filter((d) => !got[d] || got[d]._error);
+	const todo = DIDS.filter((d) => failed(got[d]));
 	let n = 0;
 	await pool(todo, 4, async (did) => {
 		got[did] = await plcEntry(did);
 		if (++n % 100 === 0) writeJson(path, got);
 	});
 	writeJson(path, got);
-	console.error(`plc: ${DIDS.filter((d) => got[d] && !got[d]._error).length} of ${DIDS.length}`);
+	console.error(`plc: ${DIDS.filter((d) => !failed(got[d])).length} of ${DIDS.length}`);
 }
 
 let hosts;
@@ -148,7 +157,7 @@ async function repos() {
 	const path = join(DIR, 'repos.json');
 	const got = readJson(path, {});
 	const hosts = readJson(join(DIR, 'plc.json'), {});
-	const todo = DIDS.filter((d) => !got[d] || got[d]._error);
+	const todo = DIDS.filter((d) => failed(got[d]));
 	await pool(todo, 8, async (did) => {
 		const pds = hosts[did]?.pds;
 		if (!pds) return void (got[did] = { _error: 'no pds' });
@@ -161,7 +170,7 @@ async function repos() {
 				: { _error: status, detail: body?.error ?? null };
 	});
 	writeJson(path, got);
-	console.error(`repos: ${DIDS.filter((d) => got[d] && !got[d]._error).length} of ${DIDS.length}`);
+	console.error(`repos: ${DIDS.filter((d) => !failed(got[d])).length} of ${DIDS.length}`);
 }
 
 /* ── feed ── */
@@ -332,7 +341,10 @@ const PER_ACCOUNT = { feed, likes, follows };
 async function perAccount() {
 	const kinds = Object.keys(PER_ACCOUNT).filter(wanted);
 	const todo = kinds.flatMap((kind) =>
-		DIDS.filter((did) => !existsSync(accountPath(DIR, kind, did))).map((did) => [kind, did])
+		DIDS.filter((did) => failed(readJson(accountPath(DIR, kind, did), null))).map((did) => [
+			kind,
+			did
+		])
 	);
 	console.error(
 		`${todo.length} account files to fetch; cutoff ${new Date(CUTOFF).toISOString().slice(0, 10)}`

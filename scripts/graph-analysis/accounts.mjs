@@ -153,7 +153,7 @@ export function accountFeatures(dir, sample) {
 		const { did } = node;
 		const a = { did };
 		const p = profiles[did];
-		const ok = p && !p._missing;
+		const ok = p && p._missing == null;
 		const created = time(plc[did]?.created) ?? (ok ? time(p.createdAt) : null);
 		if (created) {
 			a.created = created;
@@ -165,15 +165,11 @@ export function accountFeatures(dir, sample) {
 			a.posts = p.postsCount ?? 0;
 			a.ratio = a.followers / Math.max(1, a.follows);
 			a.custom_domain = p.handle !== 'handle.invalid' && !p.handle.endsWith('.bsky.social');
-			a.avatar = Boolean(p.avatar);
-			a.has_bio = Boolean((p.description ?? '').trim());
 			a.pronouns = firstPronoun(p.pronouns) ?? 'none';
 			const assoc = p.associated ?? {};
 			a.feedgen = (assoc.feedgens ?? 0) > 0;
-			a.starterpack = (assoc.starterPacks ?? 0) > 0;
 			a.chat = assoc.chat?.allowIncoming ?? 'unset';
 			a.germ = 'germ' in assoc;
-			a.bot = (p.labels ?? []).some((l) => l.val === 'bot');
 		}
 		const rep = repos[did];
 		if (rep?.collections) {
@@ -193,7 +189,7 @@ export function accountFeatures(dir, sample) {
 		Object.assign(a, feedMeasures(dir, did, created));
 		Object.assign(a, likeMeasures(dir, did, created, a.items_per_day));
 		const fo = readJson(accountPath(dir, 'follows', did), null);
-		if (fo?.subjects && !fo.error) {
+		if (fo?.subjects && fo.error == null) {
 			a.follow_set = new Set(fo.subjects.filter((s) => s && s !== did));
 			if (a.follow_set.size)
 				a.follow_in_sample =
@@ -236,7 +232,6 @@ function feedMeasures(dir, did, created) {
 		const share = (test) => posts.filter(test).length / P;
 		a.link_share = share((p) => p.ext || p.links?.length);
 		a.image_share = share((p) => p.img);
-		a.video_share = share((p) => p.video);
 		const imgs = posts.reduce((s, p) => s + (p.img ?? 0), 0);
 		if (imgs >= 5) a.alt_share = posts.reduce((s, p) => s + (p.img ? (p.alt ?? 0) : 0), 0) / imgs;
 		a.tag_share = share((p) => p.tags?.length);
@@ -248,15 +243,12 @@ function feedMeasures(dir, did, created) {
 			langs.set(l, (langs.get(l) ?? 0) + 1);
 		}
 		a.lang_top = [...langs].sort((x, y) => y[1] - x[1])[0][0];
-		a.non_english = 1 - ((langs.get('en') ?? 0) + (langs.get('?') ?? 0)) / P;
 		const tops = posts.filter((p) => !p.parent);
 		if (tops.length >= 5) {
 			a.likes_per_top = median(tops.map((p) => p.likes));
-			a.replies_per_top = median(tops.map((p) => p.replies));
 			a.zero_like_share = tops.filter((p) => p.likes === 0).length / tops.length;
 		}
 		const drawn = shuffled(posts, seeded(did)).slice(0, WORD_SAMPLE);
-		a.sampled = drawn.length;
 		a.domains = atLeastTwice(
 			drawn.map((p) => new Set([p.ext, ...(p.links ?? [])].map(domain).filter(Boolean)))
 		);
@@ -271,7 +263,6 @@ function feedMeasures(dir, did, created) {
 	if (stamps.length >= 60) {
 		const hours = Array(24).fill(0);
 		for (const t of stamps) hours[new Date(t).getUTCHours()]++;
-		a.hours = hours.map((h) => h / stamps.length);
 		a.utc_offset = quietOffset(hours);
 		a.region = region(a.utc_offset);
 	}
@@ -287,7 +278,7 @@ function atLeastTwice(sets) {
 
 function likeMeasures(dir, did, created, itemsPerDay) {
 	const lk = readJson(accountPath(dir, 'likes', did), null);
-	if (!lk?.rows) return {};
+	if (!lk?.rows || lk.error != null) return {};
 	const gathered = time(lk.gathered);
 	const cutoff = Math.max(gathered - 90 * DAY, created ?? 0);
 	const rows = lk.rows.filter((r) => time(r.at) != null && time(r.at) >= cutoff);
@@ -406,28 +397,20 @@ export function toneRatings(dir) {
 export function toneByAccount({ key, first }) {
 	const byDid = new Map();
 	for (const [id, r] of first) {
-		const k = key[id];
-		if (!byDid.has(k.did)) byDid.set(k.did, []);
-		byDid.get(k.did).push({ r, kind: k.kind });
+		const { did } = key[id];
+		if (!byDid.has(did)) byDid.set(did, []);
+		byDid.get(did).push(r);
 	}
 	const out = new Map();
 	for (const [did, rs] of byDid) {
-		const avg = (f) => mean(rs.map(({ r }) => f(r)));
+		const avg = (f) => mean(rs.map(f));
 		const a = {
 			n: rs.length,
 			w: avg((r) => r.w),
-			v: avg((r) => r.v),
-			warm: avg((r) => r.w > 0),
-			cool: avg((r) => r.w < 0)
+			v: avg((r) => r.v)
 		};
-		a.pos = avg((r) => r.v > 0);
-		a.neg = avg((r) => r.v < 0);
 		for (const f of Object.keys(FLAGS)) a[f] = avg((r) => r[f]);
 		for (const t of TOPICS) a[`t_${t}`] = avg((r) => r.t === t);
-		const tops = rs.filter((x) => x.kind !== 'reply');
-		const replies = rs.filter((x) => x.kind === 'reply');
-		if (tops.length) a.w_top = mean(tops.map(({ r }) => r.w));
-		if (replies.length) a.w_reply = mean(replies.map(({ r }) => r.w));
 		out.set(did, a);
 	}
 	return out;

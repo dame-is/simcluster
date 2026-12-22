@@ -324,7 +324,9 @@ export async function outsideProfiles(dir, dids) {
 		const batch = todo.slice(i, i + 25);
 		const q = new URLSearchParams(batch.map((d) => ['actors', d]));
 		const { status, body } = await getJson(`${APPVIEW}app.bsky.actor.getProfiles?${q}`);
-		const byDid = new Map(status === 200 ? body.profiles.map((p) => [p.did, p]) : []);
+		// Left for a rerun to ask again: only an answer can say an account has gone.
+		if (status !== 200) continue;
+		const byDid = new Map(body.profiles.map((p) => [p.did, p]));
 		for (const d of batch) {
 			const p = byDid.get(d);
 			got[d] = p

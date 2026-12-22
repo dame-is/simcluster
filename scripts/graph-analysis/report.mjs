@@ -57,7 +57,7 @@ if (!samplePath) {
 }
 const sample = loadSample(samplePath);
 const DIR = cacheDir(opts, sample.id);
-const VIEW = opts.view ?? sample.views.at(-1).id;
+const VIEW = opts.view ?? sample.views[0].id;
 const DEPTH = Number(opts.depth ?? 2);
 const meta = readJson(join(DIR, 'meta.json'));
 

@@ -47,7 +47,16 @@
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { args, cacheDir, readJson, writeJson } from './graph-analysis/lib.mjs';
+import {
+	APPVIEW,
+	args,
+	cacheDir,
+	getJson,
+	pdsOf,
+	pool,
+	readJson,
+	writeJson
+} from './graph-analysis/lib.mjs';
 import { communityLevels, MAX_SPLIT } from '../src/lib/map/networkCommunities.ts';
 import { buildView, parseGraph } from '../src/lib/map/networkGraph.ts';
 import { summarizeBlocks } from '../src/lib/map/networkBlocks.ts';
@@ -64,55 +73,7 @@ const sample = JSON.parse(readFileSync(path, 'utf8'));
 const dids = sample.nodes.map((n) => n.did);
 const at = new Map(dids.map((did, i) => [did, i]));
 const CACHE = join(cacheDir(opts, sample.id ?? 'sample'), 'blocks.json');
-const APPVIEW = 'https://public.api.bsky.app';
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const fmt = (n) => n.toLocaleString('en-US');
-
-/** A JSON GET that waits out a 429 and retries a dropped connection. */
-async function getJson(url, tries = 5) {
-	for (let t = 0; t < tries; t++) {
-		try {
-			const res = await fetch(url, {
-				signal: AbortSignal.timeout(25_000),
-				headers: { accept: 'application/json' }
-			});
-			if (res.status === 429) {
-				const reset = Number(res.headers.get('ratelimit-reset')) * 1000;
-				await sleep(
-					reset > Date.now() ? Math.min(reset - Date.now() + 500, 300_000) : 5000 * (t + 1)
-				);
-				continue;
-			}
-			if (!res.ok) return { error: `HTTP ${res.status}` };
-			return { body: await res.json() };
-		} catch (e) {
-			if (t === tries - 1) return { error: String(e?.cause?.code ?? e?.message ?? e) };
-			await sleep(1500 * (t + 1));
-		}
-	}
-	return { error: 'rate limited' };
-}
-
-async function pool(items, n, fn) {
-	let next = 0;
-	await Promise.all(
-		Array.from({ length: n }, async () => {
-			while (next < items.length) await fn(items[next++]);
-		})
-	);
-}
-
-async function pdsOf(did) {
-	const url = did.startsWith('did:web:')
-		? `https://${decodeURIComponent(did.slice(8))}/.well-known/did.json`
-		: `https://plc.directory/${did}`;
-	const { body } = await getJson(url);
-	return (
-		body?.service
-			?.find((s) => String(s.id).endsWith('#atproto_pds'))
-			?.serviceEndpoint?.replace(/\/$/, '') ?? null
-	);
-}
 
 if (!opts.cached) await gather();
 summarize();
@@ -142,8 +103,8 @@ async function gather() {
 				limit: '100'
 			});
 			if (cursor) q.set('cursor', cursor);
-			const { body, error } = await getJson(`${pds}/xrpc/com.atproto.repo.listRecords?${q}`);
-			if (error) {
+			const { status, body } = await getJson(`${pds}/xrpc/com.atproto.repo.listRecords?${q}`);
+			if (status !== 200) {
 				failed = true;
 				break;
 			}
@@ -179,8 +140,8 @@ async function gather() {
 	await pool(jobs, 6, async ([i, others]) => {
 		const q = new URLSearchParams({ actor: dids[i] });
 		for (const other of others) q.append('others', other);
-		const { body, error } = await getJson(`${APPVIEW}/xrpc/app.bsky.graph.getRelationships?${q}`);
-		if (error) unanswered += 1;
+		const { status, body } = await getJson(`${APPVIEW}app.bsky.graph.getRelationships?${q}`);
+		if (status !== 200) unanswered += 1;
 		for (const r of body?.relationships ?? []) {
 			const j = at.get(r.did);
 			if (j === undefined) continue;
@@ -196,7 +157,6 @@ async function gather() {
 			}
 		}
 		if (++asked % 500 === 0) console.log(`pairs: ${asked} of ${jobs.length} requests`);
-		await sleep(450);
 	});
 	if (unanswered) {
 		console.error(
