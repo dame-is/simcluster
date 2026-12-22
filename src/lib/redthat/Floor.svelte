@@ -27,7 +27,7 @@
 	import type { Comment, Direction, Post } from './community.ts';
 	import {
 		DEEP,
-		saysComments,
+		hasWayIn,
 		sheetCells,
 		signedWith,
 		TALKERS,
@@ -47,15 +47,16 @@
 	 * A tile is signed at its foot with the disc of whoever posted it, and
 	 * their handle where there is room. The discs of whoever is talking in the
 	 * post are smaller, and follow its count of comments, so the two are not
-	 * taken for each other. Only the narrowest tile with the arrows on it goes
-	 * unsigned, since the arrows take its whole foot.
+	 * taken for each other. The arrows to vote with are at the other end of
+	 * the foot (./Votes.svelte), on every tile, so a post is voted on without
+	 * opening it. Only the narrowest tile goes unsigned, since the arrows take
+	 * its whole foot.
 	 *
 	 * In a wide window a press picks a tile, and the picked post's card
-	 * stands beside the floor (./Picked.svelte), with the arrows to vote on
-	 * it. A second press, or the arrow in a tile's corner, opens the post.
-	 * Where there is no room for the card, as on a phone, a tile is a link and
-	 * one press opens the post, and the arrows are on the tile itself, in the
-	 * corner (./Votes.svelte), so a post is voted on there without opening it.
+	 * stands beside the floor (./Picked.svelte) for a closer look. A second
+	 * press opens the post, and so does the way in, a link of its own after
+	 * the arrows on a tile with room for it. Where there is no room for the
+	 * card, as on a phone, a tile is a link and one press opens the post.
 	 *
 	 * A post from someone hidden from the member is a stub: what it is, and no
 	 * title, author or votes.
@@ -105,17 +106,15 @@
 		post.embed?.kind === 'link' || post.embed?.kind === 'article' ? hostOf(post.embed.uri) : null;
 </script>
 
-{#snippet words(post: Post, span: Span, votes: boolean)}
+{#snippet words(post: Post, span: Span)}
 	{const why = $derived(hidden.veilOf(post))}
-	{const talkers = $derived(
-		saysComments(span.w, votes, !!why) ? talkersOf(comments.get(post.id)) : []
-	)}
+	{const talkers = $derived(talkersOf(comments.get(post.id)))}
 	<span class="title display" data-veiled={why || undefined}>
 		{why ? sayVeiled(why, 'post') : post.title}
 	</span>
 	{#if !why}<span class="sr-only">Posted by {handleName(post.by.id)}.</span>{/if}
 	<span class="status">
-		<span class="says mono">{tileSays(post, span.w, votes, !!why)}</span>
+		<span class="says mono">{tileSays(post, span.w, !!why)}</span>
 		{#if talkers.length}
 			<!-- As many as the line has room for: one that doesn't fit goes to a line below, out of sight. -->
 			<span class="talk" aria-hidden="true">
@@ -180,8 +179,8 @@
 		{#each posts as post, i (post.id)}
 			{const span = $derived(plan.tiles[i] ?? { w: 1, h: 1, tier: 'rest' as const })}
 			{const why = $derived(hidden.veilOf(post))}
-			{const votes = $derived(!shape.beside && !why)}
-			{const signed = $derived(why ? 'none' : signedWith(span.w, votes))}
+			{const wayIn = $derived(shape.beside && (!!why || hasWayIn(span.w)))}
+			{const signed = $derived(why ? 'none' : signedWith(span.w, wayIn))}
 			{const on = $derived(shape.beside && picked?.id === post.id)}
 			<li
 				class="tile"
@@ -194,15 +193,15 @@
 			>
 				{#if shape.beside}
 					<button class="face" type="button" aria-pressed={on} onclick={() => press(post)}>
-						{@render words(post, span, false)}
+						{@render words(post, span)}
 						<span class="sr-only">
 							{on && ui.picked === post.id ? 'Press again to open it.' : 'Press for a closer look.'}
 						</span>
 					</button>
 				{:else}
-					<a class="face" href={linkTo(post.id)}>{@render words(post, span, votes)}</a>
+					<a class="face" href={linkTo(post.id)}>{@render words(post, span)}</a>
 				{/if}
-				<!-- Along the foot: who posted it, and the way in or the arrows to vote with. -->
+				<!-- Along the foot: who posted it, the arrows to vote with, and the way in where it has one. -->
 				<span class="foot">
 					{#if signed !== 'none'}
 						<span class="by" aria-hidden="true">
@@ -212,16 +211,17 @@
 							{/if}
 						</span>
 					{/if}
-					{#if shape.beside}
+					{#if !why}
+						<span class="vote">
+							<Votes tally={post.tally} what="“{post.title}”" vote={vote(post)} row boxed />
+						</span>
+					{/if}
+					{#if wayIn}
 						<a class="enter" href={linkTo(post.id)}>
 							{@render arrow()}
 							<span class="sr-only">Open “{why ? 'a hidden post' : post.title}”</span>
 						</a>
-					{:else if votes}
-						<span class="vote">
-							<Votes tally={post.tally} what="“{post.title}”" vote={vote(post)} row boxed />
-						</span>
-					{:else}
+					{:else if why}
 						<span class="enter" aria-hidden="true">{@render arrow()}</span>
 					{/if}
 				</span>
@@ -312,7 +312,7 @@
 		outline-offset: 3px;
 	}
 
-	/* The whole tile is pressed; what it says keeps clear of its author and the way in along its foot. */
+	/* The whole tile is pressed; what it says keeps clear of its author and the arrows along its foot. */
 	.face {
 		position: absolute;
 		inset: 0;
@@ -363,9 +363,10 @@
 		line-height: 1.1;
 	}
 
+	/* Three rows tall: its lines are set close, so two of them and the line under them stand clear of the foot. */
 	.tile[data-tier='second'] .title {
 		font-size: 19px;
-		line-height: 1.16;
+		line-height: 1.1;
 	}
 
 	.tile[data-tier='third'] .title {
@@ -456,13 +457,14 @@
 	}
 
 	/*
-	 * The tile's foot: whoever posted it at one end, and the way in or the
-	 * arrows at the other. It lies over the link and lets a press through to
-	 * it, but for the way in and the arrows.
+	 * The tile's foot: whoever posted it at one end, and at the other the
+	 * arrows to vote with, and the way in where it has one. It lies over the
+	 * tile's link or button and lets a press through to it, but for the arrows
+	 * and the way in.
 	 */
 	.foot {
 		position: absolute;
-		inset: auto 6px 6px 12px;
+		inset: auto 6px 5px 12px;
 		display: flex;
 		align-items: center;
 		justify-content: flex-end;
@@ -471,7 +473,7 @@
 	}
 
 	/*
-	 * Who posted it, in what the way in or the arrows leave of the foot: their
+	 * Who posted it, in what the arrows and the way in leave of the foot: their
 	 * disc, and their handle where the tile has room, cut short if it is long.
 	 * Like the talkers' line it is one disc tall and wraps, so where a long
 	 * score leaves no room for the disc, it is out of sight and not under the
@@ -512,7 +514,6 @@
 		place-items: center;
 		width: 28px;
 		height: 28px;
-		margin: 2px;
 		color: var(--bg-primary);
 		background: var(--text-primary);
 		border-radius: var(--radius-control);
@@ -527,9 +528,9 @@
 	}
 
 	/*
-	 * The arrows to vote with, in that corner, where the tile is the link and
-	 * no card stands beside the floor. Their box lies over the link, so a
-	 * press that lands between the arrows doesn't open the post.
+	 * The arrows to vote with. Their box lies over the tile's link or button,
+	 * so a press that lands between the arrows neither opens the post nor
+	 * picks it.
 	 */
 	.vote {
 		display: flex;

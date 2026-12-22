@@ -176,12 +176,19 @@ describe('the floor', () => {
 		expect(times(body, /<span[^>]*class="enter/g)).toBe(1);
 	});
 
-	it('in a wide window keeps the arrows to the card, and the points on the tiles', () => {
+	it('in a wide window has the arrows on each tile too, and the way in after them', () => {
 		const { body } = render(Floor, { props: { ...props, onpost: () => {} } });
-		expect(body).not.toContain('data-boxed');
-		expect(times(body, /Vote “The post called one” up/g)).toBe(1);
-		expect(body).not.toMatch(/Vote “The post called two”/);
-		expect(body).toContain('9 points · 2 comments');
+		// A box of arrows on each tile the member can see, and the card's own for the picked post.
+		expect(times(body, 'data-boxed')).toBe(2);
+		expect(times(body, /Vote “The post called one” up/g)).toBe(2);
+		expect(times(body, /Vote “The post called two” up/g)).toBe(1);
+		expect(body).not.toMatch(/Vote “Not shown”/);
+		// The score is between the arrows, so the line under the title says the comments.
+		expect(body).toContain('>2 comments<');
+		expect(body).not.toMatch(/\d points? ·/);
+		// Each tile is wide enough here to keep its way in, after the arrows. The stub has only that.
+		expect(times(body, /<a class="enter [^>]*href=/g)).toBe(posts.length);
+		expect(body).toMatch(/data-boxed(?:(?!<\/li>).)*<a class="enter /s);
 	});
 
 	it('signs each tile at its foot with whoever posted it, and not a stub', () => {

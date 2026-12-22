@@ -202,7 +202,7 @@
 	.votes[data-row][data-boxed] button {
 		position: relative;
 		width: 32px;
-		height: 28px;
+		height: 26px;
 		border-radius: 0;
 	}
 
@@ -238,14 +238,14 @@
 
 		.votes[data-row][data-boxed] button {
 			width: 36px;
-			height: 30px;
+			height: 28px;
 		}
 
 		/* The box is kept short for the tile's sake, so each arrow takes a press from a little above and below it. */
 		.votes[data-row][data-boxed] button::after {
 			content: '';
 			position: absolute;
-			inset: -7px 0;
+			inset: -8px 0;
 		}
 	}
 </style>
