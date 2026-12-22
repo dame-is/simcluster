@@ -14,6 +14,7 @@
 import { account } from './account.svelte.ts';
 import { confirmedAtOf } from './arrival.ts';
 import { GROUP, GROUP_METHODS, HOST_METHODS, MEMBERS_SPACE } from './config.ts';
+import { guestsAmong, isGuest, standingLine } from './guests.ts';
 import { asAnyone, asPerson, forgetTokens } from './host.ts';
 import { known } from './known.svelte.ts';
 import { emptySaved } from './saved.ts';
@@ -165,8 +166,12 @@ class Group {
 	standing = $state<Standing | null>(null);
 	/** The members, for a member who may see them. */
 	members = $state<Member[] | null>(null);
+	/** Whether the last try at reading them failed, so a page that is only the list can say so. */
+	membersFailed = $state(false);
 	/** The same, by DID, for telling at a glance whether someone is in: null until the list is read. */
 	roster = $derived(this.members ? new Set(this.members.map((m) => m.did)) : null);
+	/** The members who are guests (./guests.ts), by DID: null until the list is read. */
+	guests = $derived(this.members ? guestsAmong(this.members) : null);
 	/** Invitations waiting for the signed-in person. */
 	invites = $state<Invite[]>([]);
 	/** True while an action is under way. */
@@ -194,11 +199,14 @@ class Group {
 		return !!this.standing?.member;
 	}
 
+	/** Whether the signed-in person is a member who is here as a guest (./guests.ts). */
+	get isGuest() {
+		return this.isMember && isGuest(this.standing?.roles);
+	}
+
 	/** What a member is told they are to the group: "You are a member of simcluster (admin)." */
 	get memberLine(): string {
-		const roles = this.standing?.roles.filter((role) => role !== 'member') ?? [];
-		const name = this.face?.displayName ?? 'the group';
-		return `You are a member of ${name}${roles.length ? ` (${roles.join(', ')})` : ''}.`;
+		return standingLine(this.standing?.roles ?? [], this.face?.displayName ?? 'the group');
 	}
 
 	/** Read the group's public face. Works signed out. */
@@ -266,9 +274,11 @@ class Group {
 				if (!cursor) break;
 			}
 			this.members = all;
+			this.membersFailed = false;
 			known.learnHandles(all);
 		} catch (e) {
 			console.warn('Group members', e);
+			this.membersFailed = true;
 		}
 	}
 
@@ -401,6 +411,7 @@ class Group {
 		forgetTokens(did);
 		this.standing = null;
 		this.members = null;
+		this.membersFailed = false;
 		this.invites = [];
 		this.loadedFor = null;
 		this.welcome = null;

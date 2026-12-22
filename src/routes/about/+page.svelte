@@ -505,8 +505,9 @@
 						label in the Directory, simcluster or simfriends. Sign in here and the site checks for
 						one. If an invitation is waiting, you can accept it on the spot, and a short
 						confirmation goes into your own account saying so. Invitations follow the label, so for
-						anyone else the way in is the one this section starts with. How it takes members now is
-						on the <a href={resolve('/group')}> Group page </a>.
+						anyone else the way in is the one this section starts with. Now and then the group also
+						asks someone in by hand, as a guest. A guest can use every room a member can. How it
+						takes members now is on the <a href={resolve('/group')}> Group page </a>.
 					</p>
 				</section>
 

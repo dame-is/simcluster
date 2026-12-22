@@ -5,12 +5,14 @@
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { GROUP, HOST, ROOMS_TYPE } from '#lib/atproto/config.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
+	import { otherRoles } from '#lib/atproto/guests.ts';
 	import { nameOf } from '#lib/atproto/names.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { count, initials, inkColor, inkFor, onInk, timeAgo } from '#lib/data/text.ts';
 	import { loadDirectory } from '#lib/directory/load.ts';
 	import type { Member } from '#lib/directory/members.ts';
+	import { passHref } from '#lib/directory/passes.ts';
 	import { ROOMS } from '#lib/rooms.ts';
 	import { GROUP_URL, INVITED_TIERS, REPO_URL, SITE_NAME, SITE_LINE } from '#lib/site.ts';
 	import SignIn from '#lib/ui/SignIn.svelte';
@@ -109,7 +111,7 @@
 		<p class="lede">{face?.description ?? SITE_LINE}</p>
 		<p class="small muted">
 			{#if policy === 'invite'}
-				Invitations go to the accounts labelled {tiers} on Bluesky.
+				Invitations go to the accounts labelled {tiers} on Bluesky, and now and then to a guest.
 				<a href="{resolve('/about')}#joining">How the label works</a>.
 			{:else if policy}
 				{POLICY[policy]}
@@ -146,14 +148,21 @@
 						Try again
 					</button>
 				{:else if standing.member}
+					{const guest = $derived(group.isGuest)}
+					{const roles = $derived(guest ? otherRoles(standing.roles) : standing.roles)}
 					<p>
-						You are a member, signed in as <strong>
+						{guest ? 'You’re here as a guest' : 'You are a member'}, signed in as
+						<strong>
 							{account.name}
-						</strong>{#if standing.roles.length}, with the {standing.roles.length === 1
-								? 'role'
-								: 'roles'}
-							<span class="mono">{standing.roles.join(', ')}</span>{/if}.
+						</strong>{#if roles.length}, with the {roles.length === 1 ? 'role' : 'roles'}
+							<span class="mono">{roles.join(', ')}</span>{/if}.
 					</p>
+					{#if guest}
+						<p>
+							Someone who runs the group asked you in, and every members’ room is open to you, the
+							same as for anyone else here.
+						</p>
+					{/if}
 					{#if !standing.confirmed}
 						<p>
 							The group has added you. Confirm it to say you are in, which puts you on the member
@@ -171,6 +180,9 @@
 						</div>
 					{/if}
 					<div class="row">
+						{#if guest && account.did}
+							<a class="btn" data-size="small" href={passHref(account.did)}>See your guest pass</a>
+						{/if}
 						<button
 							class="btn"
 							data-size="small"

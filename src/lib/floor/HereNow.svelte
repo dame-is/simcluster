@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { group } from '#lib/atproto/group.svelte.ts';
 	import { client } from '#lib/clients/client.svelte.ts';
 	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
 	import { count } from '#lib/data/text.ts';
+	import { passHref } from '#lib/directory/passes.ts';
 	import PresenceFold from '#lib/settings/PresenceFold.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fades } from '#lib/ui/fades.ts';
@@ -25,7 +27,7 @@
 	 * (src/lib/settings/PresenceFold.svelte).
 	 *
 	 * A profile is a page in the Directory for someone in the list it reads,
-	 * and otherwise their profile in the app this visitor reads Bluesky with.
+	 * a guest's pass for a guest who isn't, and otherwise their profile in the app this visitor reads Bluesky with.
 	 * The list is read the first time this opens (the Directory's code with
 	 * it, not with every room), and until then the names are not links.
 	 *
@@ -50,9 +52,9 @@
 	function profileOf(did: string) {
 		if (!slugs) return undefined;
 		const slug = slugs.get(did);
-		return slug
-			? { href: resolve('/directory/[account]', { account: slug }), outside: false }
-			: { href: client.profile(did), outside: true };
+		if (slug) return { href: resolve('/directory/[account]', { account: slug }), outside: false };
+		if (group.guests?.has(did)) return { href: passHref(did), outside: false };
+		return { href: client.profile(did), outside: true };
 	}
 
 	/**

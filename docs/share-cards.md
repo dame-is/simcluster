@@ -11,6 +11,7 @@ A share card is what a link to the site shows when it is posted somewhere: a pic
 | About, The group, Settings           | The page's heading and a line about it                                                  | `/og/about.png` and so on      |
 | Each area of Settings                | Its name and a line about it (`AREAS` in `src/lib/settings/areas.ts`), under "Settings" | `/og/settings-<area>.png`      |
 | Each account's page in the Directory | The account's handle and what the saved list says about it                              | `/og/directory/<account>.png`  |
+| Hosts and Guests, in the Directory   | Its name and a line about it, under "Directory". Guests names nobody                    | `/og/directory-hosts.png`      |
 | `/oauth/callback`                    | Nothing. Signing in comes back there and nobody should be sent to it                    | None                           |
 
 A room for members says "Members only" with the padlock, as its tile on Home does. A page anyone can open says nothing about who it is for.

@@ -6,10 +6,13 @@
 	import type { Snippet } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { group } from '#lib/atproto/group.svelte.ts';
 
 	/**
-	 * The two lists the Directory keeps, at the head of each: everyone in it,
-	 * and the servers they are on (/directory/hosts). Links, so each list has
+	 * The lists the Directory keeps, at the head of each: everyone in it, and
+	 * the servers they are on (/directory/hosts). A member has a third while
+	 * the group has guests: who they are (/directory/guests), which nobody
+	 * else can see. Links, so each list has
 	 * an address of its own; the one open is marked as the page you are on,
 	 * underlined in the room's colour. Text and not buttons, so they read as
 	 * where you are and not as more tools. A list can put a link of its own
@@ -17,7 +20,16 @@
 	 */
 	let { accounts, hosts, end }: { accounts: number; hosts: number; end?: Snippet } = $props();
 
-	const onHosts = $derived(page.url.pathname.replace(/\/+$/, '').endsWith('/directory/hosts'));
+	const at = $derived(page.url.pathname.replace(/\/+$/, ''));
+	const on = $derived(
+		at.endsWith('/directory/hosts')
+			? 'hosts'
+			: at.endsWith('/directory/guests')
+				? 'guests'
+				: 'accounts'
+	);
+	/** How many guests the group has: none for anyone who can't read its member list. */
+	const guests = $derived(group.guests?.size ?? 0);
 </script>
 
 {#snippet bones()}
@@ -28,16 +40,25 @@
 {/snippet}
 
 <nav class="tabs" aria-label="Directory">
-	<a href={resolve('/directory')} aria-current={onHosts ? undefined : 'page'}>
+	<a href={resolve('/directory')} aria-current={on === 'accounts' ? 'page' : undefined}>
 		Accounts <span class="n mono">{accounts}</span>
 	</a>
 	<a
 		href={resolve('/directory/hosts')}
-		aria-current={onHosts ? 'page' : undefined}
+		aria-current={on === 'hosts' ? 'page' : undefined}
 		title="The servers they are on, and which take new accounts"
 	>
 		Hosts <span class="n mono">{hosts}</span>
 	</a>
+	{#if guests || on === 'guests'}
+		<a
+			href={resolve('/directory/guests')}
+			aria-current={on === 'guests' ? 'page' : undefined}
+			title="The people the group has asked in by hand"
+		>
+			Guests {#if guests}<span class="n mono">{guests}</span>{/if}
+		</a>
+	{/if}
 	{#if end}<span class="end">{@render end()}</span>{/if}
 </nav>
 

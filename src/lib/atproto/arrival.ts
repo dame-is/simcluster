@@ -7,6 +7,7 @@
 import type { Tier } from '#lib/directory/members.ts';
 import type { Access } from './access.svelte.ts';
 import type { Invite, JoinPolicy, Standing } from './group.svelte.ts';
+import { isGuest } from './guests.ts';
 
 export type Arrival =
 	/** Still finding out: where they stand, or which label they carry. */
@@ -19,9 +20,10 @@ export type Arrival =
 	 * are having it now.
 	 */
 	| { kind: 'joined' }
-	/** A member whose own side of the membership is not written yet. */
-	| { kind: 'confirm' }
-	| { kind: 'invited'; invite: Invite }
+	/** A member whose own side of the membership is not written yet. `guest`: they have the guest role. */
+	| { kind: 'confirm'; guest: boolean }
+	/** Invited. `guest`: they are not on the saved list, so the group asked them in by hand. */
+	| { kind: 'invited'; invite: Invite; guest: boolean }
 	/** Their request to join is waiting on the group. */
 	| { kind: 'waiting'; since: string }
 	/** Not a member and not invited. `tier` is the label the saved list gives them, if any. */
@@ -35,6 +37,8 @@ export type Facts = {
 	policy: JoinPolicy | undefined;
 	/** The label the saved list gives the account: null for none, undefined until it has been read. */
 	tier: Tier | null | undefined;
+	/** Whether the saved list was read and they are not on it. False when it could not be read. */
+	unlisted: boolean;
 	/** Whether they are owed the welcome: they joined or confirmed here this visit, or did before there was one. */
 	joined: boolean;
 };
@@ -49,11 +53,15 @@ export function arrivalFor(facts: Facts): Arrival {
 		case 'unknown':
 			return { kind: 'unknown', error: access.error };
 		case 'member':
-			if (!standing?.confirmed) return { kind: 'confirm' };
+			if (!standing?.confirmed) return { kind: 'confirm', guest: isGuest(standing?.roles) };
 			return facts.joined ? { kind: 'joined' } : { kind: 'none' };
 		case 'outsider': {
 			const invite = facts.invites[0];
-			if (invite) return { kind: 'invited', invite };
+			if (invite) {
+				// Whether they are asked in as a guest depends on the list, and the words should not change under them.
+				if (facts.tier === undefined) return { kind: 'wait' };
+				return { kind: 'invited', invite, guest: facts.unlisted };
+			}
 			if (standing?.request) return { kind: 'waiting', since: standing.request.createdAt };
 			// Only an invite-only group's words depend on the label.
 			if (facts.policy === 'invite' && facts.tier === undefined) return { kind: 'wait' };

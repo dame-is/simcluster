@@ -14,6 +14,7 @@
 	import ActiveNow from '#lib/floor/ActiveNow.svelte';
 	import Minimap from '#lib/floor/Minimap.svelte';
 	import { presence } from '#lib/data/presence.svelte.ts';
+	import { passHref } from '#lib/directory/passes.ts';
 	import NoteFilter from '#lib/notifications/NoteFilter.svelte';
 	import NoteList from '#lib/notifications/NoteList.svelte';
 	import { goingTo } from '#lib/keys/actions.ts';
@@ -127,7 +128,8 @@
 	 *
 	 * Your own disc opens who you are, and first in it is your profile: your
 	 * page in the Directory, or, when you are not in the list it reads, your
-	 * profile in the app you read Bluesky with.
+	 * guest pass if you are a guest, and otherwise your profile in the app
+	 * you read Bluesky with.
 	 *
 	 * The tools are the one thing that is on every page, so when the page
 	 * changes they change in place: the mark and the way up open beside the
@@ -162,9 +164,12 @@
 	const profile = $derived.by(() => {
 		const did = account.did;
 		if (!did || mine?.did !== did) return undefined;
-		return mine.slug
-			? { href: resolve('/directory/[account]', { account: mine.slug }), outside: false }
-			: { href: client.profile(did), outside: true };
+		if (mine.slug) {
+			const href = resolve('/directory/[account]', { account: mine.slug });
+			return { href, label: 'Your profile', outside: false };
+		}
+		if (group.isGuest) return { href: passHref(did), label: 'Your guest pass', outside: false };
+		return { href: client.profile(did), label: `Profile ${client.inApp}`, outside: true };
 	});
 
 	/**
@@ -1021,7 +1026,7 @@
 			</span>
 			{#if profile}
 				<span class="me-go small">
-					{profile.outside ? `Profile ${client.inApp}` : 'Your profile'}
+					{profile.label}
 					<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
 						{#if profile.outside}
 							<path

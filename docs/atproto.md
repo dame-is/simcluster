@@ -177,31 +177,57 @@ For now the group takes members by invitation, and its admins invite every accou
 
 The Group page tells the same cases apart for someone who isn't invited: with a label in `INVITED_TIERS`, that their invitation hasn't arrived, with a link to their card; without one, how the label is worked out, with links to the About page's section on it and to the Directory.
 
+### Guests
+
+The group can also ask in someone who carries neither label. They hold two roles: `member`, which is what every space's policy names and so what opens the rooms, and `guest`, which grants nothing and tells the site how they came. The site reads the role from the host's answers, as it does the others: `getGroup` for the person signed in and `listMembers` for everyone else (`src/lib/atproto/guests.ts`, which has tests). Someone on the saved list can be a guest too, if they are given the role.
+
+What a guest gets that differs:
+
+- a guest pass in place of a badge, on the welcome screen and on the Guests page;
+- "You are a guest of simcluster" in the account menu, with a link to their pass where there would be one to their page in the Directory, and words of their own on the Group page and in Crossings;
+- "Guest" on the card their name opens, and on the one their disc opens on Home.
+
+The rooms themselves are the same for them as for any member. The Directory's list, the Map, the Feed, the Listening room and Crossings' teams are all drawn from the labelled accounts, so a guest without a label is in none of them, and their pass's page says so.
+
+The Guests page (`/directory/guests`, `src/lib/directory/GuestsList.svelte`) shows every guest's pass to members, and anyone else is told only what a guest is. Its tab in the Directory shows to members, and only while there are guests. A guest has no page of their own at `/directory/<handle>`, because those pages are written when the site is built and anyone can read them, and who is in the group is for members to know. A member who opens that address for a guest is pointed to their pass. Guests' names and pictures come from their own servers, as every member's do in the rooms.
+
+To make someone a guest:
+
+1. Make the role, once, in Canopy's console: id `guest`, no permissions, and not the default role. As of 22 December 2026 the group doesn't have it yet.
+2. Invite them there. An invitation can't name a role (`org.atgrp.invite` holds two dates and a note), so accepting it makes them a plain member.
+3. Once they have joined, give them `guest` as well, and keep `member`: without it the rooms shut to them.
+
+Between the second step and the third the site has only the saved list to go by. So while the group is invite-only, someone invited who isn't on the list is invited "as a guest", and is handed a guest pass when they join. After that only the role counts, and until they have it they show as a member. A list that didn't load makes nobody a guest.
+
+Whether the host lets a role be given to someone who hasn't accepted yet isn't known: it hasn't been tried.
+
 ### What someone sees when they sign in
 
 Coming back from signing in, the site asks the group host where the person stands and tells them once, in a screen over the page they started from. The screen is `src/lib/ui/Arrival.svelte`; which one it shows, and when, is `src/lib/atproto/arrival.ts`, which has tests.
 
-| Where they stand                                  | Screen                             | What they can do                              | What it writes                                                                 |
-| ------------------------------------------------- | ---------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------ |
-| A member who has confirmed                        | None: the rooms are open           |                                               |                                                                                |
-| Invited                                           | You’re invited, with the note sent | Accept and join, or not now                   | `requestJoin`, which the host answers by admitting them; then the confirmation |
-| Just joined, wherever they joined from            | You’re in, with their badge        | Enter, or go to the chat                      |                                                                                |
-| A member without a confirmation                   | One more step                      | Confirm, or later                             | The confirmation                                                               |
-| Asked to join, waiting                            | Your request is waiting            | OK, or the group page                         |                                                                                |
-| Not invited, with a label in `INVITED_TIERS`      | Your invitation hasn’t arrived yet | Look around, see their card, sign out         |                                                                                |
-| Not invited, without one                          | Hey, glad you’re here              | Look around, read how it works, sign out      |                                                                                |
-| Not invited, in a group open to all, or that asks | Come on in / Want to join?         | Join (open), or ask to join on the group page | For open: `requestJoin`, then the confirmation                                 |
-| The host could not be asked                       | We couldn’t check your membership  | Try again                                     |                                                                                |
+| Where they stand                                  | Screen                              | What they can do                              | What it writes                                                                 |
+| ------------------------------------------------- | ----------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------ |
+| A member who has confirmed                        | None: the rooms are open            |                                               |                                                                                |
+| Invited                                           | You’re invited, with the note sent  | Accept and join, or not now                   | `requestJoin`, which the host answers by admitting them; then the confirmation |
+| Just joined, wherever they joined from            | You’re in, with their badge or pass | Enter, or go to the chat                      |                                                                                |
+| A member without a confirmation                   | One more step                       | Confirm, or later                             | The confirmation                                                               |
+| Asked to join, waiting                            | Your request is waiting             | OK, or the group page                         |                                                                                |
+| Not invited, with a label in `INVITED_TIERS`      | Your invitation hasn’t arrived yet  | Look around, see their card, sign out         |                                                                                |
+| Not invited, without one                          | Hey, glad you’re here               | Look around, read how it works, sign out      |                                                                                |
+| Not invited, in a group open to all, or that asks | Come on in / Want to join?          | Join (open), or ask to join on the group page | For open: `requestJoin`, then the confirmation                                 |
+| The host could not be asked                       | We couldn’t check your membership   | Try again                                     |                                                                                |
 
-The two rows about a label are for an invite-only group, as this one is now; the row after them is for a group open to all, or one that approves who joins, as its profile gives the policy. Only in an invite-only group does the screen need to know whether the person carries a label, and only then does it read the saved list, in the browser.
+The two rows about a label are for an invite-only group, as this one is now; the row after them is for a group open to all, or one that approves who joins, as its profile gives the policy. Only in an invite-only group does the screen need to know whether the person carries a label, and only then does it read the saved list, in the browser. An invitation waits for that list too, since it is worded for a [guest](#guests) when they aren't on it.
 
 Someone who has just joined, or confirmed, is handed their badge on a screen of its own (`src/lib/ui/Welcome.svelte`), which fills the window. It opens out of the box the invitation was in. A slot feeds the badge out a push at a time, the badge drops and hangs, a light passes across it, and the words and Enter come up under it. Enter sends the badge to their disc among the site's tools while the paper parts down the middle onto the page they were on. The whole thing takes about three seconds and keeps nobody waiting: Enter has the focus from the start, a press anywhere else jumps to the badge handed over, and Escape goes in. Where a device asks for less motion nothing moves, and the badge is there with Enter under it. They see it wherever they joined from (this screen, a locked room, the Group page), which is what `group.joined` is for.
 
-The badge (`src/lib/directory/Badge.svelte`) is their card from the Directory in small. The number, the label and the colour along the top are from the saved list, the picture and the name are Bluesky's, and the day is the day they joined. Someone the saved list does not hold gets a badge with no number and no label, edged in ink. The bars along its foot are worked out from their DID (`src/lib/directory/bars.ts`, which has tests); they are for show, and nothing reads them. In a window with little room the badge is smaller, and in a very short one it goes without the bars. If the words still reach past the foot of the window, Enter stays at the foot and the rest scrolls under it.
+The badge (`src/lib/directory/Badge.svelte`) is their card from the Directory in small. The number, the label and the colour along the top are from the saved list, the picture and the name are Bluesky's, and the day is the day they joined. Someone the saved list does not hold gets a badge with no number and no label, edged in ink. A [guest](#guests) gets a guest pass, which is the same card with "Guest pass" where the number would be, "Good for: Every room" where the label would be, and a band of the palette's four inks along the top. The bars along its foot are worked out from their DID (`src/lib/directory/bars.ts`, which has tests); they are for show, and nothing reads them. In a window with little room the badge is smaller, and in a very short one it goes without the bars. If the words still reach past the foot of the window, Enter stays at the foot and the rest scrolls under it.
 
 Someone who confirmed before there was a welcome is handed their badge the next time they are on the site, signed in. When a member who has confirmed opens the site in a browser where they have not had the welcome, the site reads their confirmation from their own account (`com.atproto.space.getRecord`, which the participation set allows for that one collection) to see when it was written. If that was before `WELCOME_SINCE` in `src/lib/atproto/arrival.ts`, they get the welcome, with words that say why it is late ("Here’s your badge") and the day they did join on the badge. If the confirmation cannot be read they get it as well, with no day on the badge. Having had it is remembered in that browser (`simcluster:seen` in localStorage, the same list the other screens use), so it shows once in each browser they use. Someone who joined after the welcome went live had it then, and is not shown it again on another device. All of this stops on `WELCOME_OWED_UNTIL` (1 March 2027), after which the two dates and what reads them can come out.
 
 The welcome was looked at in a browser with the group's answers stood in for: at desktop and phone sizes, light and dark, with a mouse, a keyboard and less motion asked for. It has not been seen with a real account joining, and reading a confirmation back has not been tried against a real server; who is owed the late welcome has tests (`arrival.test.ts`).
+
+Guests were looked at the same way on 22 December 2026, in Chromium with the group's answers stood in for: the invitation, the confirmation, the welcome with its pass, the Guests page, the account menu, the Group page, Crossings and a guest's name card, wide in light, and the welcome and the Guests page at a phone's size in dark. The card on Home was drawn on its own, not opened from the floor. None of it has been seen with a real guest, since the group has none and the role isn't made.
 
 Someone already signed in when they open the site (the session this browser keeps) sees the screen only for what waits on them: an invitation, or a membership to confirm. Putting it away is remembered in this browser (`simcluster:seen` in localStorage), so it comes back for a new invitation, or the next time they sign in, and not on every visit. The invitation stays on offer elsewhere: a locked room shows it with Accept and join, the note in the corner of Home and the account menu point to it, and the Group page has it with Turn it down.
 
@@ -421,7 +447,7 @@ Typing @ lists members to mention, people already in the conversation first (`sr
 
 Pressing a name in the rooms opens a small card beside it (`src/lib/directory/Peek.svelte`). That covers the name in a byline and the disc beside it, a mention, and a row in the chat's Here now, a thread's In this thread or an ask's On it. In a wide window the card hangs under the name and follows it as the page scrolls; on a phone it is a sheet over the dock. A byline inside a link to what was written (the forum's list of threads, Rainshare's list of asks) is left to the link. A mention is still a link to the member's profile in the app the visitor reads Bluesky with, so opening it in a new tab works as it did.
 
-For an account in the Directory's saved list, the card is the one the Directory shows for it, with a button for its page there and one for its profile in that app. Its name and picture are read from Bluesky's public AppView, as the Directory reads them: the account is listed publicly already. Someone not in the list gets a card that says so, with their face from their own server, their handle from the group's member list, and no follow button. Nothing about them is asked of the AppView, which would learn from it who is in a members-only group. The list is read the first time a card opens, once a visit.
+For an account in the Directory's saved list, the card is the one the Directory shows for it, with a button for its page there and one for its profile in that app. Its name and picture are read from Bluesky's public AppView, as the Directory reads them: the account is listed publicly already. Someone not in the list gets a card that says so, with their face from their own server, their handle from the group's member list, and no follow button. If they are a [guest](#guests) it says that instead, and has a button for their pass. Nothing about them is asked of the AppView, which would learn from it who is in a members-only group. The list is read the first time a card opens, once a visit.
 
 ### Reactions
 

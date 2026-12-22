@@ -79,6 +79,8 @@
 	/** Their account in the saved list the Directory reads: null when it is not there, undefined until read. */
 	let listed = $state<Member | null | undefined>(undefined);
 	let listedFor: string | null = null;
+	/** Whether that list was read and they are not on it, which a list that did not load doesn't say. */
+	let unlisted = $state(false);
 	let shownKey: string | null = null;
 
 	const now = $derived(
@@ -88,6 +90,7 @@
 			invites: group.invites,
 			policy: group.face?.joinPolicy,
 			tier: listed === undefined ? undefined : (listed?.tier ?? null),
+			unlisted,
 			joined: group.welcome !== null
 		})
 	);
@@ -129,11 +132,14 @@
 			if (did !== listedFor) {
 				listedFor = did;
 				listed = undefined;
+				unlisted = false;
 			}
 			if (!did || !outsider || listed !== undefined) return;
 			loadDirectory().then(
 				(directory) => {
-					if (account.did === did) listed = directory.members.find((m) => m.did === did) ?? null;
+					if (account.did !== did) return;
+					listed = directory.members.find((m) => m.did === did) ?? null;
+					unlisted = !listed;
 				},
 				() => {
 					if (account.did === did) listed = null;
@@ -264,11 +270,16 @@
 
 			{#if told.kind === 'invited'}
 				<h2 id="{uid}-title" class="display">You’re invited</h2>
-				<p>{groupName} has invited you to join.</p>
+				<p>
+					{told.guest
+						? `${groupName} has invited you to join as a guest.`
+						: `${groupName} has invited you to join.`}
+				</p>
 				{#if told.invite.message}<blockquote>{told.invite.message}</blockquote>{/if}
 				<p class="small muted">
-					Joining opens the {membersRooms} to you. It also puts a short confirmation in your own account,
-					saying you accepted. You can leave whenever you like, from the group page.
+					Joining opens the {membersRooms} to you{told.guest ? ', and gets you a guest pass' : ''}.
+					It also puts a short confirmation in your own account, saying you accepted. You can leave
+					whenever you like, from the group page.
 				</p>
 				<div class="row">
 					<BusyButton
@@ -285,8 +296,11 @@
 			{:else if told.kind === 'confirm'}
 				<h2 id="{uid}-title" class="display">One more step</h2>
 				<p>
-					{groupName} has made you a member, and the rooms are open to you. Confirm it, and a short note
-					goes into your own account saying you accepted. That is what puts you on the member list.
+					{told.guest
+						? `${groupName} has asked you in as a guest`
+						: `${groupName} has made you a member`}, and the rooms are open to you. Confirm it, and
+					a short note goes into your own account saying you accepted. That is what puts you on the
+					member list{told.guest ? ', and your guest pass is next' : ''}.
 				</p>
 				<div class="row">
 					<BusyButton

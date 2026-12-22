@@ -89,6 +89,7 @@ Some things have one name on the site and another in the code.
 | settings space    | A person's own space for their settings (`net.simcluster.settings`).                                                                                      |
 | presence          | The record saying which room someone is in.                                                                                                               |
 | members, visitors | People in the group, and people who aren't. The docs say people, not users.                                                                               |
+| a guest           | A member the group asked in by hand, who holds the role `guest` beside `member` and has a guest pass in place of a badge.                                 |
 | the consumer      | A separate program for a server, in `consumer/`.                                                                                                          |
 
 ## atproto: the rules that are easiest to break
