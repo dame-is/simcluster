@@ -6,7 +6,8 @@ import { decline, due, finish, FRESH, look, readKept, type Kept } from './timing
  * suggest it (src/lib/install/timing.ts says when), how
  * (src/lib/install/HowTo.svelte), and, where the browser offers, doing it
  * with one press. The suggestion is src/lib/install/InstallHint.svelte;
- * the Settings page has the same steps for whenever they are wanted.
+ * Notifications, under Settings (src/routes/settings/notifications), has the
+ * same steps for whenever they are wanted.
  *
  * It counts visits and how long the site is in view, and keeps that, and
  * what was said to the suggestion, in this browser. None of it goes

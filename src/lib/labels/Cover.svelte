@@ -38,7 +38,7 @@
 	{/if}
 	{#if offer && account.status === 'in' && account.readingLabelPrefs === 'no'}
 		<p class="small">
-			<a href={resolve('/settings#warnings-title')}>Use my choices from Bluesky</a>
+			<a href={resolve('/settings/warnings')}>Use my choices from Bluesky</a>
 		</p>
 	{/if}
 </div>

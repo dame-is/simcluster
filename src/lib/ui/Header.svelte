@@ -97,7 +97,7 @@
 	 * the way-finding (dock.svelte.ts), so that they are in reach as well.
 	 *
 	 * A phone's dock can be folded into the site's mark instead, where that
-	 * is chosen (dockfold.svelte.ts, on the Settings page and in the
+	 * is chosen (dockfold.svelte.ts, under Appearance in Settings and in the
 	 * overview): a thumb that is typing, scrolling or swiping the browser
 	 * away lands on the foot of the screen too. Folded, the dock is the mark
 	 * alone in the bottom corner chosen for it, left or right, waiting while

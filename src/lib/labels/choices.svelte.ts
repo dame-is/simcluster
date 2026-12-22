@@ -5,8 +5,8 @@
  *
  * They are private, so they are read as the person, through their own server
  * (`app.bsky.actor.getPreferences`), and only once they have allowed it
- * (LABEL_PREFS_SCOPES in src/lib/atproto/config.ts), which the Settings page
- * asks for. The answer holds the rest of their Bluesky settings too.
+ * (LABEL_PREFS_SCOPES in src/lib/atproto/config.ts), which the Content
+ * warnings page in Settings asks for (src/routes/settings/warnings). The answer holds the rest of their Bluesky settings too.
  * `choicesFrom` takes the two kinds it needs and the rest is dropped.
  *
  * The choices are held for the visit and never kept in the browser, which
@@ -101,7 +101,7 @@ class LabelChoices {
 			console.warn('Label choices', e);
 			// What was read before still holds; without it, everything labelled stays covered.
 			this.status = this.choices ? 'read' : 'error';
-			// Not allowed after all: the Settings page now says so, and offers to allow it.
+			// Not allowed after all: the Content warnings page in Settings now says so, and offers to allow it.
 			if (e instanceof XrpcError && missingScope(e.error)) account.cannotReadLabelPrefs();
 		} finally {
 			if (gen === this.#gen) this.#busy = false;

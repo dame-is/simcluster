@@ -4,8 +4,8 @@
  * their third visit, a little way in, or once they have stayed a while on
  * any visit. Put away with "Not now", it rests for a fortnight; put away
  * twice, it is not suggested again. Read the steps, or put it on the home
- * screen, and that is the end of it. The Settings page keeps the steps for
- * anyone who wants them after that.
+ * screen, and that is the end of it. Notifications, under Settings, keeps the
+ * steps for anyone who wants them after that.
  *
  * What is remembered of this is kept in the browser, in the shape `Kept`,
  * and src/lib/install/install.svelte.ts reads and writes it. These are the

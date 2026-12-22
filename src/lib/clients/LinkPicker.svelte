@@ -188,7 +188,7 @@
 				<span>Always use the app I pick</span>
 			</label>
 			<p class="small muted">
-				Or choose in <a href={resolve('/settings')} onclick={() => node?.hidePopover()}>
+				Or choose in <a href={resolve('/settings/links')} onclick={() => node?.hidePopover()}>
 					Settings
 				</a>.
 			</p>

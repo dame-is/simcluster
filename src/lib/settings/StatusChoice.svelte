@@ -19,7 +19,8 @@
 	 * Your status: one emoji and up to 60 characters that the other members
 	 * see beside you while you are around (src/lib/data/status.ts), and the
 	 * way to set, change or clear it. It goes where who sees where you are
-	 * goes (./PresenceChoice.svelte), and has a card of its own on Settings.
+	 * goes (./PresenceChoice.svelte), and has a card of its own on the
+	 * Presence page under Settings (src/routes/settings/presence).
 	 *
 	 * It is one row drawn like a field, to keep the menus it sits in short:
 	 * the emoji, the words and until when, or "Set a status" when there is
@@ -29,7 +30,7 @@
 	 * a week, at the end of today, or never. A cross at the end of the row
 	 * clears it. Nothing can be pressed until the tab knows what you chose
 	 * last, as for hiding. `named` false is for where a heading already says
-	 * what it is (Settings).
+	 * what it is (that page).
 	 */
 	let { named = true }: { named?: boolean } = $props();
 
