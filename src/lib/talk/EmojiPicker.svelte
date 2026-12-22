@@ -2,13 +2,13 @@
 	/**
 	 * What an emoji picker is open for: the button it hangs from, and what to
 	 * call what it picks for. For emoji that go into a box beside the button,
-	 * also the box, to be kept `clear` of where it hangs over the button, and
-	 * what gets the focus `back` once it is put away, if not the button.
+	 * also the box, for it to hang `clearOf`, and what gets the focus `back`
+	 * once it is put away, if not the button.
 	 */
 	export type EmojiTarget = {
 		anchor: HTMLElement;
 		what: string;
-		clear?: HTMLElement;
+		clearOf?: HTMLElement;
 		back?: HTMLElement;
 	};
 </script>
@@ -18,6 +18,7 @@
 	import { fades } from '#lib/ui/fades.ts';
 	import SheetClose from '#lib/ui/SheetClose.svelte';
 	import { findEmoji, GROUPS } from './emoji.ts';
+	import { hang } from './hang.ts';
 	import { recentEmoji, topRow } from './reacting.svelte.ts';
 	import { toEmoji } from './reactions.ts';
 
@@ -129,7 +130,9 @@
 	});
 
 	// One that stays keeps to its button, and clear of the box, as they move: the box grows as emoji
-	// go into it, and on a phone a keyboard going away moves the page (src/lib/ui/settle.ts).
+	// go into it, and is pushed up by the line under it that says a message is too long, which only
+	// what is round them both grows with. On a phone a keyboard moves the page, coming and going
+	// (src/lib/ui/settle.ts), and what is in sight of it.
 	$effect(() => {
 		const t = target;
 		const node = sheet;
@@ -137,40 +140,43 @@
 		const again = () => place(node, t);
 		const view = window.visualViewport;
 		const grown = new ResizeObserver(again);
-		if (t.clear) grown.observe(t.clear);
+		if (t.clearOf) grown.observe(t.clearOf.parentElement ?? t.clearOf);
 		view?.addEventListener('resize', again);
+		view?.addEventListener('scroll', again);
 		window.addEventListener('scroll', again, { passive: true });
 		return () => {
 			grown.disconnect();
 			view?.removeEventListener('resize', again);
+			view?.removeEventListener('scroll', again);
 			window.removeEventListener('scroll', again);
 		};
 	});
 
 	/**
-	 * Under the button, its right edge with the button's, or over it where
-	 * there is no room under it. Over it, it is held by its foot, so that as
-	 * a search leaves fewer emoji it shrinks toward the button, not away.
+	 * Under the button or over it (./hang.ts). Over it, it is held by its
+	 * foot, so that as a search leaves fewer emoji it shrinks toward the
+	 * button, not away.
 	 */
-	function place(node: HTMLElement, { anchor, clear }: EmojiTarget) {
+	function place(node: HTMLElement, { anchor, clearOf }: EmojiTarget) {
 		// Measured at its full height, not as squeezed for the last place it was hung.
 		node.style.removeProperty('--fits');
-		const r = anchor.getBoundingClientRect();
-		const top = Math.min(r.top, clear?.getBoundingClientRect().top ?? r.top);
 		const view = window.visualViewport;
-		const width = view?.width ?? innerWidth;
-		const height = view?.height ?? innerHeight;
-		const w = node.offsetWidth;
-		const h = node.offsetHeight;
-		const x = Math.max(8, Math.min(r.right - w, width - w - 8));
-		const under = height - 8 - (r.bottom + 6);
-		const over = top - 6 - 8;
-		const down = h <= under || under >= over;
-		node.style.setProperty('--x', `${Math.round(x)}px`);
-		node.style.setProperty('--top', down ? `${Math.round(r.bottom + 6)}px` : 'auto');
-		// From the foot of the window, which is under a keyboard while one is up, not over it.
-		node.style.setProperty('--bottom', down ? 'auto' : `${Math.round(innerHeight - top + 6)}px`);
-		node.style.setProperty('--fits', `${Math.round(Math.max(down ? under : over, 160))}px`);
+		const at = hang({
+			button: anchor.getBoundingClientRect(),
+			clearOf: clearOf?.getBoundingClientRect(),
+			size: { width: node.offsetWidth, height: node.offsetHeight },
+			seen: {
+				top: view?.offsetTop ?? 0,
+				width: view?.width ?? innerWidth,
+				height: view?.height ?? innerHeight
+			},
+			windowHeight: innerHeight,
+			least: stay ? 120 : 160
+		});
+		node.style.setProperty('--x', `${at.x}px`);
+		node.style.setProperty('--top', at.top === null ? 'auto' : `${at.top}px`);
+		node.style.setProperty('--bottom', at.bottom === null ? 'auto' : `${at.bottom}px`);
+		node.style.setProperty('--fits', `${at.fits}px`);
 	}
 
 	function focusAt(i: number, scroll = true) {
@@ -181,6 +187,8 @@
 	}
 
 	function giveBack(t: EmojiTarget) {
+		// Put away by dragging over some words on the page: the focus in a box would lose what was selected.
+		if (t.back && getSelection()?.isCollapsed === false) return;
 		(t.back ?? t.anchor).focus({ preventScroll: true });
 	}
 
@@ -292,6 +300,11 @@
 									tabindex={i === active ? 0 : -1}
 									aria-pressed={pressed?.(emoji)}
 									onfocus={() => (active = i)}
+									onmousedown={(event) => {
+										// Pressed with a mouse, it leaves the focus in the search box: letters
+										// typed next look for another, where on an emoji they are shortcuts.
+										if (stay) event.preventDefault();
+									}}
 									onclick={() => pick(emoji)}
 								>
 									{emoji}

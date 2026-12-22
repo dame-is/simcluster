@@ -23,10 +23,14 @@
 	const channel = $derived(talk.openOver(page.url.pathname));
 	const room = $derived(channel ? roomOf(channel) : null);
 
-	/** Escape puts it away, unless it was meant for something open in it: a list of names, a menu. */
+	/**
+	 * Escape puts it away, unless it was meant for something open in it: a list of names, a menu,
+	 * or the emoji for a message, which stay open with the focus outside them.
+	 */
 	function onkeydown(event: KeyboardEvent) {
 		if (event.key !== 'Escape' || event.defaultPrevented) return;
 		if ((event.target as Element | null)?.closest('[popover]')) return;
+		if ((event.currentTarget as Element).querySelector(':popover-open')) return;
 		talk.hide();
 	}
 </script>

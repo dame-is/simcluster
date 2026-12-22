@@ -15,7 +15,9 @@
 	 *
 	 * The picker shuts itself on any press outside it, this button included,
 	 * before the press arrives here; so whether it was open is noted as the
-	 * press starts, as ./ReactButton.svelte does.
+	 * press starts, as ./ReactButton.svelte does. A press by keys (`detail` is
+	 * 0) has no such start, and what was noted for one let go of elsewhere is
+	 * not for it.
 	 */
 	let {
 		field,
@@ -31,11 +33,11 @@
 	let button = $state<HTMLButtonElement>();
 	let target = $state.raw<EmojiTarget | null>(null);
 	/** What has gone in since the picker was opened, latest last, for a screen reader: the focus stays in the picker. */
-	let put = $state<string[]>([]);
+	let added = $state<string[]>([]);
 	let wasOpen = false;
 
-	function press() {
-		const was = wasOpen;
+	function press(event: MouseEvent) {
+		const was = event.detail > 0 && wasOpen;
 		wasOpen = false;
 		if (!button) return;
 		const back = matchMedia('(hover: none)').matches ? undefined : field;
@@ -44,8 +46,8 @@
 			back?.focus();
 			return;
 		}
-		put = [];
-		target = { anchor: button, what: 'for your message', clear: field, back };
+		added = [];
+		target = { anchor: button, what: 'for your message', clearOf: field, back };
 	}
 </script>
 
@@ -81,12 +83,12 @@
 	onpick={(emoji) => {
 		onpick(emoji);
 		usedEmoji(emoji);
-		put.push(emoji);
+		added.push(emoji);
 	}}
 	onclose={() => (target = null)}
 />
 <p class="sr-only" aria-live="polite">
-	{put.length ? `${put.at(-1)} put in, ${put.length} so far.` : ''}
+	{added.length ? `${added.at(-1)} put in, ${added.length} so far.` : ''}
 </p>
 
 <style>

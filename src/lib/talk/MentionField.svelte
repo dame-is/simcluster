@@ -160,12 +160,24 @@
 	/**
 	 * Put some words in where the caret is, or in place of what is selected,
 	 * and the caret after them. The box keeps both while the focus is
-	 * elsewhere, and is not given the focus: on a phone that would bring the
-	 * keyboard up over whatever the words were picked from.
+	 * elsewhere, and the focus is left where it was.
+	 *
+	 * Undo only takes back what the browser puts in itself, and it does that
+	 * only where the focus is; so with a pointer the box has the focus for as
+	 * long as that takes. Where nothing can point, that would bring a phone's
+	 * keyboard up over whatever the words were picked from, so there the words
+	 * are set, and undo passes them by.
 	 */
 	export function insert(words: string) {
 		if (!field) return;
-		field.setRangeText(words, field.selectionStart, field.selectionEnd, 'end');
+		const at = document.activeElement;
+		let put = false;
+		if (matchMedia('(hover: hover)').matches) {
+			field.focus({ preventScroll: true });
+			put = document.execCommand('insertText', false, words);
+			if (at instanceof HTMLElement && at !== document.body) at.focus({ preventScroll: true });
+		}
+		if (!put) field.setRangeText(words, field.selectionStart, field.selectionEnd, 'end');
 		value = field.value;
 		where();
 		// A box that has grown as tall as it goes is not scrolled to its caret without the focus.
