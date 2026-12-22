@@ -1,17 +1,16 @@
 /**
  * Opting out of Crossings: a public record in a person's own repo,
- * net.simcluster.optout. The consumer watches for it (consumer/lib/
- * crossings.ts and backfill.ts). While they have one, nothing they do
- * counts, and what they had already added is taken away. Deleting them all
- * opts them back in, from then on.
+ * net.simcluster.optout, which the consumer watches for
+ * (consumer/lib/crossings.ts and backfill.ts). docs/crossings.md has what it
+ * does with one. Deleting them all opts the person back in.
  *
- * Each opt-out is a new record, with its own key. The consumer keeps each
+ * Each opt-out is a new record, with its own key: the consumer keeps each
  * record's making and deleting once, by its key, so a second opt-out under
  * the same key within its week of history would go unseen until the daily
  * read.
  *
- * The record is public, like everything in a repo: anyone could see that
- * they opted out. The page says so before they press the button.
+ * The record is public, like everything in a repo, and the page says so
+ * before they press the button.
  */
 
 import { OPTOUT } from '#lib/atproto/config.ts';
@@ -26,7 +25,6 @@ type Listed = { uri: string; value?: unknown };
 /** The most records looked through: more than anyone makes by pressing a button. */
 const MOST = 500;
 
-/** Every opt-out record someone has, from their own server. */
 async function listOptouts(session: Fetcher, did: string): Promise<Listed[]> {
 	const all: Listed[] = [];
 	let cursor: string | undefined;
@@ -56,7 +54,6 @@ export async function readOptout(session: Fetcher, did: string): Promise<OptoutR
 	return { out: true, since: times.length ? Math.min(...times) : null };
 }
 
-/** The record that opts someone out. */
 export const optoutRecord = (now = Date.now()) => ({
 	$type: OPTOUT,
 	createdAt: new Date(now).toISOString()

@@ -21,7 +21,6 @@ import { networkShare } from './stats.ts';
  * an account's card and the map call its place by one name.
  */
 
-/** Which of the two labels an account carries. */
 export type Tier = 'simcluster' | 'simfriends';
 
 export type Member = {
@@ -63,7 +62,6 @@ export type Group = {
 	name: string;
 	/** How many times the map is split before it shows: 0 for the file's own. */
 	level: number;
-	/** How many accounts it holds. */
 	size: number;
 	/** The colour the map draws it in: its community's ink, darker or lighter for each part. */
 	color: string;
@@ -199,7 +197,6 @@ export function letterOf(directory: Directory, name: string): string {
 	return at?.name ?? '';
 }
 
-/** The account a page's name stands for. */
 export const memberNamed = (directory: Directory, slug: string) => directory.bySlug.get(key(slug));
 
 /** An account's mutuals here, the best connected first. */
@@ -221,7 +218,6 @@ export type Filter = {
 	order: Order;
 	/** For someone signed in: only the accounts that stand with them one way. */
 	follow?: FollowFilter;
-	/** Only the accounts that have joined the group, or only those that haven't, going by `roster`. */
 	joined?: JoinedFilter;
 	/** The DIDs on the group's member list. Without it, the filter by joining keeps everyone. */
 	roster?: ReadonlySet<string> | null;
@@ -229,9 +225,8 @@ export type Filter = {
 
 /**
  * The members a filter leaves, in order. `nameOf` gives an account's display
- * name where one is known, so a search finds people by the name they go by
- * as well as by handle. `relationOf` gives how the signed-in person stands
- * with an account, for the filter by follows.
+ * name where one is known, so a search finds people by the name they go by as
+ * well as by handle.
  */
 export function filterMembers(
 	members: readonly Member[],

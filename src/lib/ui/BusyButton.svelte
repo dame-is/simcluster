@@ -3,16 +3,14 @@
 	import Roll from './Roll.svelte';
 
 	/**
-	 * A button for something that takes a moment, such as writing to
-	 * someone's own server. While it is under way the button says so: its
-	 * words roll over to `doing` and a line runs along its foot (the rule for
-	 * `.btn[data-doing]` in src/motion.css). When it has gone well the button
-	 * says `done` beside a tick for a moment, and then goes back to `label`.
+	 * A button for something that takes a moment, such as writing to someone's
+	 * own server. While it is under way its words roll over to `doing` and a
+	 * line runs along its foot (`.btn[data-doing]` in src/motion.css). When it
+	 * has gone well it says `done` for a moment, and then goes back to `label`.
 	 *
-	 * It takes whatever a button takes. While it is busy, and while it says
-	 * that it is done, it keeps its look whatever `disabled` says, so that the
-	 * line is not running on a button that has gone faint as the form emptied.
-	 * A press does nothing then, unless there is something new to send.
+	 * It takes whatever a button takes. While it is busy or says that it is
+	 * done, it keeps its look whatever `disabled` says, so that the line does
+	 * not run on a button that has gone faint as the form emptied.
 	 */
 	let {
 		label,
@@ -30,7 +28,6 @@
 		doing: string;
 		/** What it says when that went well: "Posted". Left out, it goes straight back to `label`. */
 		done?: string;
-		/** Whether it is working now. */
 		busy: boolean;
 		/** Whether what it did went well, read a moment after it stops being busy. */
 		ok?: boolean;
@@ -38,7 +35,6 @@
 
 	/** The least time the busy word stays up, so a quick server does not make it a flicker. */
 	const LEAST = 480;
-	/** How long the done word stays. */
 	const SHOWN = 1400;
 
 	let phase = $state<'idle' | 'busy' | 'done'>('idle');

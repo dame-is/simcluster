@@ -45,5 +45,4 @@ export class RepliesUi {
 
 export const forumUi = new RepliesUi();
 
-/** The replies under the icebreakers' answers. */
 export const icebreakersUi = new RepliesUi();

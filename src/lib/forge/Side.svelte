@@ -15,9 +15,8 @@
 	/**
 	 * Beside the room: the way to report a problem or suggest something, the
 	 * open issues, the latest changes, and the repository on Tangled and on
-	 * GitHub with a few figures. Looking at a file, the two buttons say they
-	 * are about that file. On a phone this comes after the page, so under
-	 * the list of every change the latest few are left out.
+	 * GitHub with a few figures. On a phone this comes after the page, so
+	 * under the list of every change the latest few are left out.
 	 */
 	let { where }: { where: Where } = $props();
 

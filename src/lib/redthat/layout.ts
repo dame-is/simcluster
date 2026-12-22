@@ -5,11 +5,9 @@
  * discs it wears and which answer is quoted beside it. Pure, so it can be
  * tested. The posts and comments are the community's (./community.ts).
  *
- * The floor is drawn on the paper's own cells, as Home's is. A post's tile
- * goes by its place in the order the list is in (Hot, New or Top), the
- * first the largest. Its tint goes by how hot it is beside the others,
- * whichever order is picked, so under New or Top the floor still shows
- * where the talk is.
+ * A tile's size goes by its post's place in the order picked (Hot, New or
+ * Top), and its tint by how hot it is beside the others, so under New or Top
+ * the floor still shows where the talk is.
  */
 
 import type { Author } from '#lib/data/types.ts';
@@ -155,7 +153,6 @@ export function heatOf(posts: readonly Post[], now: number): Map<string, number>
 	return new Map(ordered(posts, 'hot', now).map((post, at) => [post.id, at]));
 }
 
-/** How deep the tint of the post at `place` among the hottest is, as a multiple of a room tile's. */
 export const tintOf = (place: number | undefined): number =>
 	place === undefined ? PALEST : (TINTS[place] ?? PALEST);
 
@@ -176,7 +173,6 @@ export function splitBar(
 	return { up: share(tally.up), down: share(tally.down) };
 }
 
-/** The most votes, up and down together, that any of `posts` has. */
 export const mostVotes = (posts: readonly Post[]): number =>
 	posts.reduce((most, post) => Math.max(most, post.tally.up + post.tally.down), 0);
 

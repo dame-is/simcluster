@@ -9,26 +9,20 @@
 	import { homes } from './spots.ts';
 
 	/**
-	 * A line of chat's or a forum post's words, with its links made links
-	 * and its mentions of members marked (./richtext.ts). A mention opens the
-	 * member's card (src/lib/directory/Peek.svelte), which goes on to their
-	 * page in the Directory or their profile in the app the visitor reads
-	 * Bluesky with. It is still a link to that profile (src/lib/clients), so
-	 * a press with a modifier key or the middle button opens it in a new tab
-	 * as before. A mention of you stands out a little more. In
-	 * the chat (`summons`), `@@handle` is a call to it, marked more strongly
-	 * still.
+	 * A line of chat's or a longer post's words, with its links made links and
+	 * its mentions of members marked (./richtext.ts). A mention opens the
+	 * member's card (src/lib/directory/Peek.svelte). It is still a link to
+	 * their profile (src/lib/clients), so a press with a modifier key or the
+	 * middle button opens that in a new tab. In the chat (`summons`),
+	 * `@@handle` is a call to it, marked more strongly.
 	 *
 	 * A link to somewhere else opens in a new tab, so following one from the
 	 * chat doesn't leave it (or stop the little player); one to this site
-	 * stays in the tab. A link to a place on this site (a room, a thread, a
-	 * line in the chat) is a spot, drawn in that room's colour and named by
-	 * what is there (./SpotLink.svelte). Links are marked as written by a
-	 * member (`ugc`).
+	 * stays in the tab. A link to a place on this site is a spot
+	 * (./SpotLink.svelte). Links are marked as written by a member (`ugc`).
 	 *
 	 * Words from another app that marks its links and mentions in the record
-	 * (`facets`, as redth.at's posts do) are shown as those say instead
-	 * (./richtext.ts); without any, they are found in the words as here.
+	 * (`facets`, as redth.at's posts do) are shown as those say instead.
 	 */
 	let {
 		text,

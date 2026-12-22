@@ -6,15 +6,14 @@
  *
  * The records are Grain's (https://grain.social), each member's in their own
  * repo inside the group's pool, so an album here is a gallery on Grain and
- * the other way round. Grain's lexicons are in its repository
- * (lexicons/social/grain); what is checked here follows them. What another
- * member wrote is checked before it is used, and anything the group has
- * taken out with a label is left out.
+ * the other way round. What another member wrote is checked before it is
+ * used, as Grain's lexicons have it (lexicons/social/grain in its
+ * repository), and anything the group has taken out with a label is left
+ * out.
  *
  * A gallery is put together only from its author's own records: an item in
  * someone else's repo can't put a picture in your album, nor an item of
- * yours a picture of theirs. Favourites and comments come from anyone in
- * the pool, about an album that is there.
+ * yours a picture of theirs.
  */
 
 import { GRAIN, GROUP } from '#lib/atproto/config.ts';
@@ -80,7 +79,6 @@ export type Album = {
 	at: number;
 	photos: Photo[];
 	faves: Fave[];
-	/** Whether it is the viewer's own. */
 	mine: boolean;
 	/** The viewer's favourite of it, to take back; null if they haven't given one. */
 	myFave: Fave | null;
@@ -117,10 +115,12 @@ export const atUri = (repo: string, collection: string, rkey: string) =>
 export const poolUri = (repo: string, collection: string, rkey: string) =>
 	`${GRAIN.space}/${repo}/${collection}/${rkey}`;
 
-/** A record's id in the room: its repo and key. */
 export const idOf = (repo: string, rkey: string) => `${repo}/${rkey}`;
 
-/** When something was written, as milliseconds: never later than now, and the key's time when the date is missing. */
+/**
+ * When something was written, as milliseconds, never later than now; null
+ * when the date is missing.
+ */
 function when(v: unknown, now: number): number | null {
 	if (typeof v !== 'string') return null;
 	const at = Date.parse(v);
@@ -208,7 +208,6 @@ export function exifOf(v: Record<string, unknown>): Exif | null {
 
 type Item = { gallery: string; photo: string; position: number; at: number; rkey: string };
 
-/** Put something in the list a map keeps under a key. */
 function add<T>(lists: Map<string, T[]>, key: string, one: T) {
 	const list = lists.get(key);
 	if (list) list.push(one);
@@ -241,7 +240,6 @@ export function albumsFrom(
 	const exifs = new Map<string, { rkey: string; exif: Exif }>();
 	const items: Item[] = [];
 	const galleries: Raw[] = [];
-	/** Favourites and comments, by the album they are about. */
 	const faves = new Map<string, Fave[]>();
 	const comments = new Map<string, Comment[]>();
 

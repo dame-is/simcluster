@@ -5,11 +5,10 @@
 	import { kept } from '#lib/ui/kept.svelte.ts';
 
 	/**
-	 * The report form: why something should come to the moderators' notice,
-	 * and a line more if the member wants. It opens over whatever room the
-	 * thing is in (`moderation.report`), and the report goes from the
-	 * member's own account to the group's host, which puts it in the queue
-	 * the back room reads.
+	 * The report form: why something should come to the moderators' notice. It
+	 * opens over whatever room the thing is in (`moderation.report`), and the
+	 * report goes from the member's own account to the group's host, which puts
+	 * it in the back room's queue.
 	 */
 
 	const uid = $props.id();

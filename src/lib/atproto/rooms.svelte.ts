@@ -79,11 +79,10 @@ import {
 } from './records.ts';
 
 /**
- * `opening`: the first read is under way. `live`: reading (and, for a
- * member, writing). `missing`: there is no rooms space this person can read,
- * either because the group has not made one or because it does not let them
- * in. `denied`: the space is there but this sign-in may not use it.
- * `error`: the last read failed; it is tried again.
+ * `missing`: there is no rooms space this person can read, because the group
+ * has not made one or does not let them in. `denied`: the space is there but
+ * this sign-in may not use it. `error`: the last read failed; it is tried
+ * again.
  */
 export type RoomsStatus = 'opening' | 'live' | 'missing' | 'denied' | 'error';
 
@@ -107,9 +106,8 @@ type Space = SpaceClient<typeof net.simcluster.rooms.main>;
 export type SharedRoomsOptions = OpeningOptions & {
 	/**
 	 * Asked just before each time this tab says where the member is: whether
-	 * it still may. src/lib/settings answers, reading the member's settings
-	 * again first if it has not lately, so hiding on another device holds
-	 * here before this tab says anything more.
+	 * it still may. src/lib/settings answers, so hiding on another device holds
+	 * here too.
 	 */
 	mayShow?: () => Promise<boolean>;
 	/**
@@ -119,11 +117,9 @@ export type SharedRoomsOptions = OpeningOptions & {
 	 */
 	written?: (written: Written) => void;
 	/**
-	 * How much of a member this member sees (src/lib/blocks): everything, a
-	 * stub in place of what they wrote, or nothing yet. Anyone not seen in
-	 * full isn't shown as around. Asked again whenever what it reads changes,
-	 * so a block takes effect without anything being read again (screen in
-	 * src/lib/blocks/hidden.ts).
+	 * How much of a member this member sees (src/lib/blocks). Anyone not seen
+	 * in full isn't shown as around. Asked again whenever what it reads
+	 * changes, so a block takes effect without anything being read again.
 	 */
 	sight?: (did: string) => Sight;
 };
@@ -195,7 +191,6 @@ export class SharedRooms {
 	/** What this member says they are up to, said with where they are. */
 	#status: Status | null = null;
 	#written: (written: Written) => void;
-	/** Whether it is being asked if this tab may say where the member is. */
 	#asking = false;
 
 	constructor(session: OAuthSession, options: SharedRoomsOptions = {}) {
@@ -228,11 +223,7 @@ export class SharedRooms {
 		this.#beat = setInterval(() => this.#sayWhere(), BEAT_MS);
 	}
 
-	/**
-	 * Open on what was kept from the last visit, if anything was, and catch
-	 * up. With nothing kept, on what the group's host has of the rooms, if it
-	 * says before every member's own server has.
-	 */
+	/** Open on what was kept from the last visit, if anything was, and catch up. */
 	async #open(session: OAuthSession) {
 		// Nothing is asked of the host until this is done, so the two do not get in each other's way.
 		this.#running = true;
@@ -274,7 +265,6 @@ export class SharedRooms {
 		return this.#opening.progress;
 	}
 
-	/** Whether the rooms are showing as they were on the last visit, while what has changed since is read. */
 	get catchingUp(): boolean {
 		return this.status === 'opening' && this.ready;
 	}
@@ -293,22 +283,19 @@ export class SharedRooms {
 		return this.#lastContent;
 	});
 
-	/** Everything in the rooms, rebuilt when a record changes or a name arrives. */
 	#all = $derived(toDb(this.#content, nameOf));
 
 	/** The rooms' data as this member sees them, without whoever is hidden from them. */
 	db = $derived(screen(this.#all, (did) => this.#sight(did)));
 
 	/**
-	 * Whether it is known yet who is around: once the first look at who
-	 * could be has come back, or the rooms are open, or shut for good.
-	 * Before that, the people in `here` are only those found so far.
+	 * Whether it is known yet who is around. Before that, the people in `here`
+	 * are only those found so far.
 	 */
 	get looked(): boolean {
 		return this.#glanced || this.status !== 'opening';
 	}
 
-	/** Who is around, by their presence records, but for whoever is hidden from this member. */
 	here = $derived.by(() => {
 		this.#opening.watch();
 		return presenceOf(this.#recs.values(), clock.now).filter(
@@ -342,19 +329,16 @@ export class SharedRooms {
 		return [...new Set(repos)].filter((repo) => repo !== this.did && repo !== GROUP.did).sort();
 	}
 
-	/** The labels the group has put on things in the rooms, that still stand (src/lib/atproto/moderation.svelte.ts). */
 	labels = $derived.by(() => {
 		this.#opening.watch();
 		return labelsOf(this.#recs.values(), clock.now);
 	});
 
-	/** What the group has pinned in the rooms, latest pinned first (src/lib/talk/pins.ts). */
 	pins = $derived(pinsOf(this.labels));
 
 	/**
 	 * Whatever the rooms hold at a URI in the space, checked, even if the
-	 * group has hidden it: for an admin or moderator to see what a label or
-	 * a report is about. Null for anything not read, or that does not fit.
+	 * group has hidden it, for an admin or moderator.
 	 */
 	peek(uri: string) {
 		this.#opening.watch();
@@ -396,7 +380,6 @@ export class SharedRooms {
 		this.close();
 	}
 
-	/** Ask more often while someone is in the chat or at the whiteboard. */
 	quicken(fast: boolean) {
 		if (fast === this.#fast) return;
 		this.#fast = fast;
@@ -489,10 +472,8 @@ export class SharedRooms {
 	/**
 	 * Find out who is around, among whoever has written lately: read just
 	 * the record that says where they are, a small read where pulling their
-	 * repo whole can take a while. For a repo read before, the pull itself
-	 * is as small. A repo pulled in the meantime has the last word. Once
-	 * everyone has been looked for, or GLANCE_MS has gone by, it is known
-	 * who is around (`looked`).
+	 * repo whole can take a while. A repo pulled in the meantime has the last
+	 * word.
 	 */
 	#glance(listed: Listed[]) {
 		const now = Date.now();
@@ -534,7 +515,6 @@ export class SharedRooms {
 		);
 	}
 
-	/** Someone who could be around has been looked for: once everyone has, it is known who is. */
 	#lookedFor(repo: string) {
 		if (!this.#around.delete(repo) || this.#around.size) return;
 		clearTimeout(this.#glanceTimer);
@@ -563,14 +543,13 @@ export class SharedRooms {
 	/* ── Writing, as the signed-in member ── */
 
 	/**
-	 * Every write goes through here. It shows at once: the record as it is
-	 * to be, or null for a deletion. The first write to a record is sent at
-	 * once too. The next waits for it to settle, so they cannot land the
-	 * other way round, and is not sent at all if a newer one has been made
-	 * by then, which says all that it would. True once the server has it.
-	 * When it is refused, what the server has shows again and it throws; but
-	 * not when a newer one has taken its place, since what comes of that one
-	 * is what counts. Then, and when it was not sent, it is false.
+	 * Every write goes through here, and shows at once: the record as it is to
+	 * be, or null for a deletion. The first write to a record is sent at once
+	 * too. The next waits for it to settle, so they cannot land the other way
+	 * round, and is not sent at all if a newer one has been made by then. True
+	 * once the server has it. When it is refused, what the server has shows
+	 * again and it throws, unless a newer one has taken its place, since what
+	 * comes of that one is what counts.
 	 */
 	async #write(key: string, rec: Copied | null, send: () => Promise<unknown>): Promise<boolean> {
 		const before = this.#pending.get(key);
@@ -662,16 +641,14 @@ export class SharedRooms {
 	}
 
 	/**
-	 * What to do if what this member has just written (`repo/rkey`) is
-	 * refused. It is not called if they change it again before then: that
-	 * write has its own.
+	 * What to do if what this member has just written is refused. It is not
+	 * called if they change it again before then: that write has its own.
 	 */
 	ifRefused(id: string, back: () => void) {
 		const write = this.#onItsWay(id);
 		if (write) write.refused = back;
 	}
 
-	/** Take the refused line of chat, once: its words, or null when there is none. */
 	takeRefused(): string | null {
 		const text = this.refused?.text ?? null;
 		this.refused = null;
@@ -721,7 +698,6 @@ export class SharedRooms {
 		return id;
 	}
 
-	/** A line of chat, in a room's channel: a reply to the line with id `parent`, if one is named. */
 	say(text: string, channel: ChannelId = MAIN, parent: string | null = null) {
 		return this.#fire(make.message(text, Date.now(), channel, parent), false, (id) => ({
 			kind: 'message',
@@ -733,9 +709,8 @@ export class SharedRooms {
 	}
 
 	/**
-	 * Put a reaction on a chat line, a thread, a reply or an icebreaker
-	 * answer, or take it off if this member has it on already. `emoji` is
-	 * expected one (toEmoji).
+	 * Put a reaction on something, or take it off if this member has it on
+	 * already. `emoji` is expected one (toEmoji).
 	 */
 	react(on: ReactionOn, id: string, emoji: string) {
 		const subject = uriOfId(COLLECTIONS[on], id);
@@ -753,7 +728,6 @@ export class SharedRooms {
 		return this.#fire(make.answer(prompt, text), true);
 	}
 
-	/** A reply to an icebreaker answer, or to a reply under it (`parent`). */
 	replyToAnswer(answer: string, body: string, parent: string | null = null) {
 		return this.#fire(make.answerReply(answer, body, Date.now(), parent));
 	}
@@ -793,10 +767,9 @@ export class SharedRooms {
 	}
 
 	/**
-	 * Vote in a poll: over this member's ballot there if they have one, so
-	 * changing a vote keeps one record. Always written whole (put, not
-	 * create), so a change made before the first vote has saved cannot fail
-	 * for finding the record already there.
+	 * Vote in a poll, over this member's ballot there if they have one. Always
+	 * written whole (put, not create), so a change made before the first vote
+	 * has saved cannot fail for finding the record already there.
 	 */
 	vote(poll: string, picks: readonly number[]) {
 		const uri = uriOfId(COLLECTIONS.poll, poll);
@@ -805,7 +778,6 @@ export class SharedRooms {
 		return this.#fire(make.ballot(poll, picks, Date.now(), held), true);
 	}
 
-	/** Take back this member's vote in a poll: every ballot of theirs in it. */
 	unvote(poll: string) {
 		const uri = uriOfId(COLLECTIONS.poll, poll);
 		if (!uri) return;
@@ -825,16 +797,14 @@ export class SharedRooms {
 
 	/* ── The whiteboard ── */
 
-	/** Put strokes on the whiteboard, as one record. */
 	draw(strokes: readonly Stroke[]) {
 		return this.#fire(make.drawing(strokes));
 	}
 
 	/**
 	 * Take back this member's last stroke: out of the record it is in, or
-	 * the record with it when it was the only one there. Their records are
-	 * keyed by when this site made them, so the last key is the last drawn.
-	 * False when they have drawn nothing.
+	 * the record with it when it was the only one there. False when they have
+	 * drawn nothing.
 	 */
 	unstroke(): boolean {
 		let last: { rkey: string; value: ReturnType<typeof net.simcluster.drawing.$parse> } | null =
@@ -879,7 +849,6 @@ export class SharedRooms {
 		void this.#remove(COLLECTIONS.note, rkey);
 	}
 
-	/** Let go of the last message. */
 	dismiss() {
 		this.error = null;
 	}
@@ -904,9 +873,8 @@ export class SharedRooms {
 	}
 
 	/**
-	 * What this member says they are up to (src/lib/data/status.ts), or null
-	 * for nothing: it goes with where they are, so a change is said at once,
-	 * if where they are is being said at all.
+	 * What this member says they are up to (src/lib/data/status.ts). It goes
+	 * with where they are, so it is said only if that is.
 	 */
 	setStatus(status: Status | null) {
 		if (sameStatus(status, this.#status)) return;
@@ -933,7 +901,6 @@ export class SharedRooms {
 			});
 	}
 
-	/** Take back what this member said about where they are, if there is anything to take back. */
 	#unsay() {
 		if (this.#closed || !this.#recs.has(keyOf(this.did, COLLECTIONS.presence, 'self'))) return;
 		void this.#remove(COLLECTIONS.presence, 'self', true);

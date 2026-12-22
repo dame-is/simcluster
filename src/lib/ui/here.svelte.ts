@@ -1,11 +1,9 @@
 /**
- * Where the page that is open is (src/lib/place.ts), read from its address.
- * The site's tools (Header.svelte) and a room's heading (RoomShell.svelte)
- * both say where you are and offer the way up, and they read it from here
- * so that the two never disagree.
+ * Where the page that is open is (src/lib/place.ts), read from its address. The
+ * site's tools (Header.svelte) and a room's heading (RoomShell.svelte) both
+ * read it from here, so that the two never disagree.
  *
- * Call it inside `$derived`: it reads the address, the clock and the rooms,
- * so it changes as they do.
+ * Call it inside `$derived`: it reads the address, the clock and the rooms.
  */
 
 import { page } from '$app/state';

@@ -1,8 +1,7 @@
 /**
  * The group's Grain pool, read and written as the signed-in member. The
  * reading is the same for every space that opens in a room of its own
- * (src/lib/atproto/pool.svelte.ts); this is what the pool's records come
- * to, writing them, and the pictures. It is loaded only when a member opens
+ * (src/lib/atproto/pool.svelte.ts). It is loaded only when a member opens
  * the Photos room.
  *
  * The records are Grain's (./album.ts), so an album made here is a gallery
@@ -53,7 +52,6 @@ export class Picture {
 	loading = false;
 }
 
-/** A photo to go into a new album: the file picked, and what's said of it. */
 export type Pick = { file: File; alt: string };
 
 /** A picked photo once uploaded: its blob, its size and description, and the member's own copy. */
@@ -79,7 +77,6 @@ export class PhotoSpace extends Pool {
 		void this.start();
 	}
 
-	/** The albums, rebuilt when a record changes. */
 	albums = $derived.by<Album[]>(() => {
 		this.opening.watch();
 		return albumsFrom(this.recs.values(), { viewer: this.did, now: clock.now });
@@ -277,9 +274,8 @@ export class PhotoSpace extends Pool {
 
 	/**
 	 * Make an album of these photos: each one uploaded, then everything
-	 * written in the pool in one go. `progress` hears how many are uploaded.
-	 * The new album's id comes back; null, with the reason in `error`, if
-	 * something refused.
+	 * written in the pool in one go. The new album's id comes back; null, with
+	 * the reason in `error`, if something refused.
 	 */
 	async createAlbum(
 		album: { title: string; description: string; warnings: string[]; photos: Pick[] },
@@ -299,8 +295,7 @@ export class PhotoSpace extends Pool {
 	}
 
 	/**
-	 * Add these photos to one of the member's albums, after its last: each
-	 * uploaded, then the photos and their items written in one go, as
+	 * Add these photos to one of the member's albums, after its last, as
 	 * `createAlbum` writes them. False, with the reason in `error`, if
 	 * something refused.
 	 */
@@ -361,7 +356,6 @@ export class PhotoSpace extends Pool {
 		return this.#create(commentRecord(album.uri, text, about));
 	}
 
-	/** Delete one of the member's comments. */
 	uncomment(rkey: string) {
 		return this.#remove(GRAIN.collections.comment, rkey);
 	}

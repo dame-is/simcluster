@@ -1,8 +1,6 @@
 /**
- * The repository's files and changes, made ready to show: folders before
- * files, where a path leads, how big a file is, whether it can be shown as
- * text, and a change's message split into its first line and the rest.
- * Also where the same thing is on Tangled and on GitHub.
+ * The repository's files and changes, made ready to show, and where the
+ * same thing is on Tangled and on GitHub.
  *
  * Pure, so it can be tested without a browser.
  */
@@ -26,7 +24,6 @@ export function sortEntries<T extends Pick<Entry, 'mode' | 'name'>>(entries: rea
 	);
 }
 
-/** A path inside a folder. */
 export const join = (folder: string, name: string) => (folder ? `${folder}/${name}` : name);
 
 /** The folder a path is in: '' for the top. */
@@ -85,10 +82,9 @@ export function linesOf(text: string): string[] {
 export const shortHash = (hash: string) => hash.slice(0, 7);
 
 /**
- * A change's message: its first line, and the rest with git's trailers
- * (Co-Authored-By:, Signed-off-by: and the like, a block of "Key: value"
- * lines at the very end) taken off, since they say who helped rather than
- * what changed. The trailers are given back on their own.
+ * A change's message: its first line, the rest, and git's trailers
+ * (Co-Authored-By:, Signed-off-by: and the like) on their own, since they
+ * say who helped, not what changed.
  */
 export function messageOf(message: string): { title: string; body: string; trailers: string[] } {
 	const lines = message.replace(/\r\n/g, '\n').trimEnd().split('\n');
@@ -103,13 +99,10 @@ export function messageOf(message: string): { title: string; body: string; trail
 	return { title, body, trailers };
 }
 
-/**
- * Where the same thing is on Tangled, from the repository's page there
- * (TANGLED_URL in src/lib/site.ts). Each part of a path is escaped on its
- * own, so the slashes stay slashes.
- */
+/** Each part of a path is escaped on its own, so the slashes stay slashes. */
 const segments = (path: string) => path.split('/').map(encodeURIComponent).join('/');
 
+/** Where the same thing is on Tangled, from the repository's page there (TANGLED_URL in src/lib/site.ts). */
 export const tangledPages = (page: string, ref: string) => ({
 	repo: page,
 	tree: (path: string) =>
@@ -132,5 +125,4 @@ export const githubPages = (page: string, ref: string) => ({
 	pulls: `${page}/pulls`
 });
 
-/** The command that copies the repository, from its page on Tangled. */
 export const cloneCommand = (page: string) => `git clone ${page}`;

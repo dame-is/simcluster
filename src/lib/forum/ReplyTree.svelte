@@ -23,31 +23,18 @@
 	import type { RepliesUi } from './ui.svelte.ts';
 
 	/**
-	 * Replies at one level of a thread, or of the replies under an icebreaker
-	 * answer, each with the replies to it under it, set in a step, down to
-	 * INDENTS steps; deeper than that they stay
-	 * in line and say who they answer. The line down the side of a reply's
-	 * replies folds them away with it, as the arrow on its card does. A
-	 * folded reply is one line: who wrote it, its first words, and how many
-	 * replies went with it. Pressing anywhere on that line opens it again.
+	 * Replies at one level, under an icebreaker answer or in one of the
+	 * forum's threads, each with the replies to it under it, set in a step,
+	 * down to INDENTS steps; deeper than that they stay in line and say who
+	 * they answer. The line down the side of a reply's replies folds them away
+	 * with it, as the arrow on its card does. A folded reply is one line, and
+	 * pressing anywhere on it opens it again.
 	 *
-	 * A reply that arrives while the thread is open opens its own space and
-	 * is tinted for a moment, as replies always have been here. One sent from
-	 * under another reply is brought into view, since it goes at the end of
-	 * that reply's replies and may be out of sight.
-	 *
-	 * In the forum, a reply to the thread itself can be pinned to the top of
-	 * the replies, with what is under it, by whoever may pin
-	 * (src/lib/talk/pins.ts). The forum puts the pinned ones first; here they
-	 * say so.
-	 *
-	 * `compact` is for replies inside a card, as under an answer: no card of
-	 * their own, and smaller discs, with the folding, the steps and the lines
-	 * the same.
+	 * One sent from under another reply is brought into view, since it goes at
+	 * the end of that reply's replies and may be out of sight.
 	 *
 	 * A reply from someone hidden from the member (src/lib/blocks) is a stub
-	 * with the replies to it still under it, and can't be answered. In a
-	 * thread that is `closed` (its start is a stub), the member can't reply at all.
+	 * with the replies to it still under it, and can't be answered.
 	 */
 	let {
 		nodes,
@@ -91,7 +78,6 @@
 		maxlength?: number;
 	} = $props();
 
-	/** How many steps in replies are set before they stay in line. */
 	const INDENTS = 5;
 
 	function send(event: SubmitEvent, parent: string) {
@@ -361,7 +347,6 @@
 		}
 	}
 
-	/* Folded: one line, and the whole of it opens it again. */
 	.post[data-folded] {
 		gap: 0;
 		padding-block: 10px;
@@ -393,7 +378,6 @@
 		white-space: nowrap;
 	}
 
-	/* A reply pinned to the top, edged in the room's colour, with what pins it over who wrote it. */
 	.post[data-pinned] {
 		border-color: color-mix(in srgb, var(--room) 55%, var(--border-medium));
 	}
@@ -435,7 +419,6 @@
 		margin: -4px 0 -6px -8px;
 	}
 
-	/* Report, and Hide for a moderator, at the far end of the row. */
 	.acts :global(.acts-more) {
 		margin-left: auto;
 	}

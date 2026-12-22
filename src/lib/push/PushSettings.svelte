@@ -7,10 +7,8 @@
 
 	/**
 	 * Notifications on this device, for the Notifications page under Settings
-	 * (src/routes/settings/notifications, docs/push.md): turning them on and
-	 * off, which kinds, and whose they are. Each device is its own: turning
-	 * them on on a phone doesn't turn them on on a computer, since each
-	 * browser holds its own subscription.
+	 * (docs/push.md): turning them on and off, which kinds, and whose they are.
+	 * Each browser holds its own subscription, so each device is its own.
 	 */
 
 	const KIND_TEXT: Record<Kind, { name: string; about: string }> = {
@@ -30,7 +28,6 @@
 		}
 	};
 
-	/** The kinds as they would be with one changed. */
 	const toggled = (kind: Kind, on: boolean): Kind[] =>
 		on ? [...push.kinds.filter((k) => k !== kind), kind] : push.kinds.filter((k) => k !== kind);
 

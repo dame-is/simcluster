@@ -51,7 +51,6 @@ async function read<T>(nsid: string, res: Response): Promise<T> {
 /** Whether a question goes through the person's server (and comes back with what they have done), or to the public AppView. */
 export type Asker = { session: Fetcher } | null;
 
-/** Ask the AppView something, as the person or as anyone. */
 export async function ask<T>(asker: Asker, nsid: string, query: Query, signal?: AbortSignal) {
 	const path = `/xrpc/${nsid}?${search(query)}` as const;
 	if (asker) {

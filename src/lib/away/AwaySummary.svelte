@@ -21,25 +21,16 @@
 	 * What happened while the member was away (./away.ts), opened from the
 	 * card that offers it (./AwayNote.svelte) or from the overview.
 	 *
-	 * It is Home's floor as it was while they were gone (./AwayFloor.svelte):
-	 * the rooms where something was added in their ink, with how much and
-	 * who, and under it the time away as a strip (./AwayRhythm.svelte) that
-	 * shows when. Beside it is one place at a time: the middle of the floor,
-	 * which is what came for the member and who took part, or a room, with
-	 * its line, a few things picked out of it and the way in. Pressing a room
-	 * on the floor puts it there, and Next goes round them in Home's order.
-	 * Everything in it goes to where it is, and going there puts the summary
-	 * away.
+	 * It is Home's floor as it was while they were gone (./AwayFloor.svelte),
+	 * and under it the time away as a strip (./AwayRhythm.svelte). Beside it is
+	 * one place at a time: the middle of the floor, which is what came for the
+	 * member and who took part, or a room, with a few things picked out of it
+	 * and the way in. Going anywhere from it puts it away.
 	 *
-	 * As it opens, the time away plays back in a few seconds: the line
-	 * crosses the strip and the rooms fill as things were added, so it can
-	 * be seen where it was busy and when. It plays again on asking, and not
-	 * by itself where less motion is asked for. Whatever is drawn, the words
-	 * say how it ended.
-	 *
-	 * It counts on to now while it is open, so something added as it is read
-	 * is in it too. At its foot is how it is offered next time (a card, a
-	 * notification, or not at all), the same choice as on the Rooms page in Settings.
+	 * As it opens, the time away plays back in a few seconds, but not by itself
+	 * where less motion is asked for. Whatever is drawn, the words say how it
+	 * ended, and it counts on to now while it is open. At its foot is how it is
+	 * offered next time, the same choice as on the Rooms page in Settings.
 	 *
 	 * Drawn by the layout, for whoever is signed in. It drops in as the other
 	 * dialogs do (`dialog.drop` in src/motion.css).
@@ -51,7 +42,6 @@
 	const FOR_YOU = 4;
 	/** How many faces before "and N more". */
 	const FACES = 14;
-	/** How long the time away takes to play back. */
 	const REPLAY_MS = 2800;
 
 	const uid = $props.id();
@@ -158,7 +148,6 @@
 		return `${[who, note.verb].filter(Boolean).join(' ')}${note.subject ? ` “${note.subject}”` : ''}`;
 	}
 
-	/** Where it was, and when. */
 	function where(note: Note): string {
 		const when = timeAgo(note.at, clock.now);
 		if (note.source === 'announcement') {
@@ -449,7 +438,6 @@
 		font-size: 0.75rem;
 	}
 
-	/* The floor and the strip on the left, the place beside them on the right. */
 	.main {
 		display: grid;
 		grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
@@ -525,7 +513,6 @@
 		);
 	}
 
-	/* The room's square, as at the head of its page. */
 	.mark {
 		width: 16px;
 		height: 16px;
@@ -546,7 +533,6 @@
 		list-style: none;
 	}
 
-	/* Something picked out of a room: a card in its ink, the whole of it a way there. */
 	.pick {
 		display: grid;
 		gap: 2px;
@@ -586,7 +572,6 @@
 		color: var(--text-primary);
 	}
 
-	/* The room's ink, as a notification wears it in the list. */
 	.swatch {
 		display: inline-block;
 		width: 7px;

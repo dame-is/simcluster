@@ -9,13 +9,10 @@
 	import { overlay } from './overlay.svelte.ts';
 
 	/**
-	 * What opens over the Feed room: a post's pictures at full size, with
-	 * their descriptions, and the sign-in box for someone who pressed like,
-	 * repost or reply while signed out. Each is a modal dialog, so Escape or
-	 * a press on the veil puts it away. Each drops in as the veil comes up
-	 * (`dialog.drop` in src/motion.css), and keeps what it shows until it has
-	 * gone. Also the line that says when Bluesky turned down something the
-	 * person tried.
+	 * What opens over the Feed room: a post's pictures at full size, with their
+	 * descriptions, and the sign-in box for someone who pressed like, repost or
+	 * reply while signed out. Also the line that says when Bluesky turned down
+	 * something the person tried.
 	 */
 
 	let pictures = $state<HTMLDialogElement>();
@@ -280,8 +277,7 @@
 
 	/*
 	 * While the handle's suggestions are up, they hang past the foot of the
-	 * box, over the veil, as they do from the sheet the site's tools open.
-	 * Kept inside it, they were cut off at its edge.
+	 * box, over the veil: kept inside it, they are cut off at its edge.
 	 */
 	.signing:has(:global([role='listbox']:not([hidden]))) {
 		overflow: visible;

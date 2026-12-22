@@ -92,7 +92,6 @@ export function pathTo<T extends Twig>(nodes: readonly TreeNode<T>[], id: string
 	return null;
 }
 
-/** Every node's id, at every depth. */
 export function allIds<T extends Twig>(nodes: readonly TreeNode<T>[]): string[] {
 	return nodes.flatMap((node) => [node.id, ...allIds(node.children)]);
 }

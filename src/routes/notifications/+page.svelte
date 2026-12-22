@@ -12,12 +12,11 @@
 	import BusyButton from '#lib/ui/BusyButton.svelte';
 
 	/**
-	 * Every notification, with a way to narrow them to the simcluster's,
-	 * Bluesky's or announcements (the same choice as in the bell's panel).
-	 * For the site's announcers, the place to post an announcement and take
-	 * one down (src/lib/notifications). While the page is open, what is on it
-	 * counts as read here, as it does while the bell's panel is open; nothing
-	 * is marked as read on Bluesky.
+	 * Every notification, with a way to narrow them (the same choice as in the
+	 * bell's panel), and for the site's announcers, the place to post an
+	 * announcement and take one down (src/lib/notifications). While the page is
+	 * open, what is on it counts as read here; nothing is marked as read on
+	 * Bluesky.
 	 */
 
 	const now = $derived(access());

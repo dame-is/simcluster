@@ -15,8 +15,8 @@
 	/**
 	 * The room's inside: the timeline with its side column, or one post's
 	 * thread when the address names a post. The stream runs while the room is
-	 * open and for a minute after, so a look at a thread and back doesn't
-	 * start it again; while the tab is hidden it lets go of its sockets.
+	 * open and for a minute after, so a look at a thread and back doesn't start
+	 * it again (feed.svelte.ts).
 	 */
 	let { post }: { post: string | null } = $props();
 

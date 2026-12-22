@@ -1,29 +1,22 @@
 /**
  * A status: one emoji and a few words a member shows beside their name
  * while they are around ("🎧 Listening to records"), for a while or until
- * they clear it.
+ * they clear it. This reads one, checks it and says when it runs out.
  *
  * It is kept in their settings (src/lib/settings), so every device they
  * sign in on has the same one, and copied into the presence record each of
  * their tabs writes in the rooms space (src/lib/atproto/rooms.svelte.ts), so
- * the other members see it where they see them. A member who hides where
- * they are writes no presence record, so their status is hidden with it.
- *
- * What is here reads one, checks it and says when it runs out. Pure, so it
- * can be tested without a browser.
+ * it is hidden when they hide where they are.
  */
 
 import { toEmoji } from '#lib/talk/reactions.ts';
 import { bytes, graphemes } from './text.ts';
 
-/** The most characters (graphemes) a status may have, as the lexicon says. */
+/** The most characters (graphemes) and UTF-8 bytes, as the lexicon says. */
 export const STATUS_MAX = 60;
-/** The most UTF-8 bytes, as the lexicon says. */
 const STATUS_BYTES = 600;
-/** The emoji a status starts with, until another is picked. */
 export const STATUS_EMOJI = '💬';
 
-/** A status as the site works with it. */
 export type Status = {
 	/** One emoji, fully qualified (toEmoji). */
 	emoji: string;
@@ -39,7 +32,6 @@ export type StatusRecord = { emoji: string; text?: string; until?: string };
 /** Words as a status keeps them: on one line, with runs of space made one, and trimmed. */
 export const statusText = (raw: string) => raw.replace(/\s+/g, ' ').trim();
 
-/** Whether words (as statusText leaves them) are short enough for a status. */
 export const fits = (text: string) => graphemes(text) <= STATUS_MAX && bytes(text) <= STATUS_BYTES;
 
 /**
@@ -66,7 +58,6 @@ export function statusOf(raw: unknown): Status | null {
 	return { emoji, text, until };
 }
 
-/** The status as a record holds it. */
 export function statusRecord({ emoji, text, until }: Status): StatusRecord {
 	return {
 		emoji,
@@ -75,15 +66,12 @@ export function statusRecord({ emoji, text, until }: Status): StatusRecord {
 	};
 }
 
-/** The status, while it still stands at `now`; null once its time is up. */
 export const liveAt = (status: Status | null | undefined, now: number): Status | null =>
 	status && (status.until === null || now < status.until) ? status : null;
 
-/** Whether two statuses say the same thing for the same time. */
 export const sameStatus = (a: Status | null, b: Status | null) =>
 	a === b || (!!a && !!b && a.emoji === b.emoji && a.text === b.text && a.until === b.until);
 
-/** The status in words, for a label or a title: "🎧 Listening to records". */
 export const statusLine = (status: Status) =>
 	status.text ? `${status.emoji} ${status.text}` : status.emoji;
 
@@ -106,7 +94,6 @@ export const STATUS_SPANS: readonly StatusSpan[] = [
 	{ id: '1w', name: 'After 1 week', ms: 7 * 24 * HOUR }
 ];
 
-/** When a status set at `now` for `span` runs out: null for until it is cleared. */
 export function untilOf(span: StatusSpan, now: number): number | null {
 	if (span.ms === null) return null;
 	if (span.ms !== 'today') return now + span.ms;

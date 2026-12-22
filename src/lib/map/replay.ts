@@ -25,10 +25,8 @@ const KIND_OF_ROW = new Map<string, LiveKind>(LIVE_KINDS.map((k) => [DAY_KIND_RO
 export const replayKindOf = (row: string): LiveKind | null => KIND_OF_ROW.get(row) ?? null;
 
 /**
- * How fast the replay plays, in replay time for each second: a minute, five
- * or fifteen. At the rate measured on 20 December 2026 (976 interactions
- * between tracked accounts in the hour from 15:00 UTC), a minute a second
- * shows about 16 a second.
+ * How fast the replay plays, in replay time for each second. In an hour of
+ * 1,000 interactions, a minute a second shows about 16 a second.
  */
 export const SPEEDS = [
 	{ id: '1', perSecond: MINUTE, label: '1 min a second' },
@@ -139,7 +137,6 @@ export function outagesIn(outages: readonly Outage[], span: Span): Outage[] {
 	return joined;
 }
 
-/** The outage a moment falls in, if any. */
 export const outageAt = (outages: readonly Outage[], t: number) =>
 	outages.find((o) => t >= o.started && t < o.ended) ?? null;
 
@@ -174,9 +171,8 @@ export type Played = LiveHeard;
 export type FlowRow = { id: number; at: number; actor: string; subject: string; kind: string };
 
 /**
- * The rows of one hour as interactions, oldest first. Each gets a number of
- * its own from `first` on, for drawing; rows of a kind the replay doesn't
- * show are dropped (the read asks for none).
+ * The rows of one hour as interactions, oldest first, numbered from `first`
+ * on, for drawing. Rows of a kind the replay doesn't show are dropped.
  */
 export function playedOf(rows: readonly FlowRow[], first: number): Played[] {
 	const out: Played[] = [];

@@ -1,7 +1,6 @@
 <!--
   The longer telling of a setting, folded under a line that names it, so a
-  settings page (src/routes/settings) reads short and still says everything
-  to whoever wants it: how a thing works, and what it can't do.
+  settings page reads short: how a thing works, and what it can't do.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';

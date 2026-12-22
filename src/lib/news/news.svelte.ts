@@ -1,13 +1,10 @@
 /**
  * How many new things each room holds for the member, now: what the rooms
  * have read (src/lib/data/store.svelte.ts, and the Rainshare board and the
- * Photos room's pool once each has been opened), counted from when each room was last looked at
- * (./looked.svelte.ts), and for chat lines from how far each channel has
- * been read (src/lib/talk/channels.svelte.ts), by ./news.ts. Home's tiles
- * and pulls, the card for a room, and the map of the rooms all show it.
- *
- * A room the member has muted is left out, so none of those says anything
- * is new in it (./watch.ts).
+ * Photos room's pool once each has been opened), counted by ./news.ts from
+ * when each room was last looked at (./looked.svelte.ts), and for chat lines
+ * from how far each channel has been read (src/lib/talk/channels.svelte.ts).
+ * A room the member has muted is left out (./watch.ts).
  */
 
 import { clock } from '#lib/data/clock.svelte.ts';

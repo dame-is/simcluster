@@ -2,16 +2,10 @@
  * The Tangled room's reading of the site's repository on Tangled (./tangled.ts).
  *
  * The repository is found once a page load, by the group's DID and the
- * name its page on Tangled has (TANGLED_URL in src/lib/site.ts). Then the
- * front's figures are read side by side: the languages, the stars, how many
- * changes the default branch has, the latest few, and the open issues.
- *
- * Folders, files, lists of issues, issues and their comments are each read
- * when first wanted and kept as the promise of them, so going back to one
- * shows it as it was (src/lib/ui/Skeleton.svelte does not wait twice for a
- * promise). Issues are read afresh after one is filed from here.
- *
- * Nothing is written by reading, and nothing here needs a sign-in.
+ * name its page on Tangled has. Folders, files, lists of issues, issues and
+ * their comments are each read when first wanted and kept as the promise of
+ * them, so going back to one shows it as it was. Issues are read afresh
+ * after one is filed from here.
  */
 
 import { GROUP } from '#lib/atproto/config.ts';
@@ -41,7 +35,7 @@ import {
 /** The repository's name on Tangled: the last part of its page's address. */
 export const REPO_NAME = TANGLED_URL?.split('/').filter(Boolean).at(-1) ?? null;
 
-/** How many of the latest changes the front shows. */
+/** How many of the latest changes the front reads. */
 const RECENT = 6;
 
 export type File = {
@@ -72,7 +66,7 @@ class Forge {
 	/** The open issues the front lists, newest first. */
 	open = $state.raw<Issue[] | null>(null);
 
-	/** Every change, a page at a time, for the list of them. */
+	/** Every change, a page at a time. */
 	history = $state.raw<Commit[]>([]);
 	historyCursor = $state<string | null>(null);
 	historyDone = $state(false);
@@ -90,14 +84,11 @@ class Forge {
 
 	/**
 	 * Bumped by `retry`, and by an issue filed from here. The methods below
-	 * read them, so a view that asks through one, in a `$derived`, asks
-	 * again: a promise that failed is no longer kept, and the issues are
-	 * read afresh, while what was read is handed back as it was.
+	 * read them, so a view that asks through one in a `$derived` asks again.
 	 */
 	tries = $state(0);
 	lists = $state(0);
 
-	/** The branch everything is read from. */
 	get ref(): string {
 		return this.repo?.defaultBranch ?? 'main';
 	}
@@ -138,7 +129,6 @@ class Forge {
 		return found;
 	}
 
-	/** Try again after Tangled or the knot couldn't be reached. */
 	retry() {
 		this.tries++;
 		if (this.repo) this.#front(this.repo);
@@ -194,7 +184,7 @@ class Forge {
 		return p;
 	}
 
-	/** The issues, open or closed, newest first: the first page of them. */
+	/** The first page of the issues, newest first. */
 	issues(state: 'open' | 'closed'): Promise<{ issues: Issue[]; cursor: string | null }> {
 		void this.tries;
 		void this.lists;
@@ -239,7 +229,6 @@ class Forge {
 		return p;
 	}
 
-	/** The next page of every change. */
 	async more() {
 		if (this.historyBusy || this.historyDone) return;
 		this.historyBusy = true;
@@ -263,7 +252,7 @@ class Forge {
 		}
 	}
 
-	/** An issue was just filed from here: read the issues again, with it among them. */
+	/** An issue was just filed from here. */
 	filed(issue: Issue) {
 		this.#justFiled = [issue, ...this.#justFiled.filter((i) => i.key !== issue.key)];
 		this.#issues.clear();

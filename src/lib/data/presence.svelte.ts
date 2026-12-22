@@ -48,7 +48,6 @@ class Presence {
 	/** Where this tab is. */
 	place = $state<Place>('floor');
 
-	/** Say this tab has moved. */
 	go(place: Place) {
 		this.place = place;
 	}
@@ -63,9 +62,8 @@ class Presence {
 	}
 
 	/**
-	 * Everyone there is to show: the member using this tab first, then the
-	 * members who have said lately where they are. Nobody, until the rooms
-	 * are open to this person.
+	 * The member using this tab first, then the members who have said lately
+	 * where they are. Nobody, until the rooms are open to this person.
 	 */
 	get people(): Person[] {
 		const me = store.me;
@@ -100,7 +98,6 @@ class Presence {
 		return out;
 	}
 
-	/** The people in one place. */
 	in(place: Place): Person[] {
 		return this.people.filter((person) => person.place === place);
 	}

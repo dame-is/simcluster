@@ -7,37 +7,30 @@
  *   node scripts/gather-graph-interactions.mjs static/graph/simcluster.json \
  *     [--days 90] [--cache DIR]
  *
- * One read, public and signed out: each account's own records from its PDS
- * (com.atproto.repo.listRecords), newest first, back to the start of the
- * window:
- *
- *   app.bsky.feed.post    a reply counts for the account whose post it
- *                         answers (reply.parent), and a quote for the
- *                         account whose post it embeds
- *   app.bsky.feed.repost  the account whose post it reposts
- *   app.bsky.feed.like    the account whose post it likes
+ * One read, public and signed out: each account's own posts, reposts and
+ * likes from its PDS (com.atproto.repo.listRecords), newest first, back to
+ * the start of the window. A reply counts for the account whose post it
+ * answers (reply.parent), and a quote for the account whose post it embeds.
  *
  * Only actions on another account in the file are kept, and only as a count
  * per pair and kind: which posts is not kept, and nothing is written about
- * accounts outside the file. Actions on one's own posts are left out.
+ * accounts outside the file.
  *
  * The window ends when the first run started (kept in the cache folder's
  * meta.json), so an account read again later counts the same stretch. An
  * account with more than CAP records of one kind in the window is read only
- * as far back as the CAP-th, and the file says how far that reached.
- * An account whose PDS does not answer is listed as unread: what it did is
- * missing, what others did to it is not.
+ * as far back as the CAP-th, and the file says how far that reached. An
+ * account whose PDS does not answer is listed as unread.
  *
- * Each account's counts go into the cache folder (.graph-cache/<id>/
- * interactions/, ignored by git) as they come in, so a stopped run picks up
- * where it stopped. Delete that folder to start a new window.
+ * Each account's counts go into the cache folder
+ * (.graph-cache/<id>/interactions/, ignored by git) as they come in, so a
+ * stopped run picks up where it stopped. Delete that folder to start a new
+ * window.
  *
- * Writes static/graph/<id>-interactions.json beside the graph file, which
- * is left as it was (the format is `InteractionFile` in
- * src/lib/map/networkInteractions.ts). It is a file of its own because it is
- * several times the size of the graph, and only the interaction layers read
- * it. Accounts are named by DID, so it still lines up with a graph file
- * rebuilt in another order.
+ * Writes static/graph/<id>-interactions.json beside the graph file (the
+ * format is `InteractionFile` in src/lib/map/networkInteractions.ts).
+ * Accounts are named by DID, so it still lines up with a graph file rebuilt
+ * in another order.
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';

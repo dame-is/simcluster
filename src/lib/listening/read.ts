@@ -3,15 +3,13 @@
  * public and read signed out:
  *
  *   - which accounts have written a kind of record at all, from the
- *     relay's collection index (`com.atproto.sync.listReposByCollection`),
- *     one call per kind for the whole network, kept to the Directory's
- *     accounts here;
- *   - where each of those accounts lives, and its "now playing" record,
- *     from Slingshot (slingshot.microcosm.blue), microcosm's cache of
- *     identities and records, with the account's DID document
- *     (src/lib/atproto/servers.ts) and its own host to fall back on;
- *   - the plays themselves, page by page from each account's own host
- *     (`com.atproto.repo.listRecords`), which Slingshot does not do.
+ *     relay's collection index;
+ *   - where each account lives, and its "now playing" record, from
+ *     Slingshot, microcosm's cache of identities and records, with the
+ *     account's DID document (src/lib/atproto/servers.ts) and its own host
+ *     to fall back on;
+ *   - the plays themselves, from each account's own host, since Slingshot
+ *     doesn't list records.
  */
 
 import { serverOf } from '#lib/atproto/servers.ts';
@@ -21,7 +19,6 @@ import { tidTime } from './plays.ts';
 const RELAYS = ['https://bsky.network', 'https://relay1.us-east.bsky.network'];
 const SLINGSHOT = 'https://slingshot.microcosm.blue';
 
-/** How long a server may take over one answer before it counts as failed. */
 const TIMEOUT_MS = 20_000;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -161,9 +158,7 @@ export async function listPage(
  * Whether a page reaches back past `from`. Records are listed by key, and a
  * play's key is a TID made when the record was written, which is never
  * before the play itself. So once a key is older than `from`, nothing
- * further on can be a play from after it, and the account is done. (An
- * import that wrote last year's plays today sorts with today's keys; those
- * are read and then left out by when they were played.)
+ * further on can be a play from after it.
  */
 export function reachesBack(records: readonly RawRecord[], from: number): boolean {
 	const last = records.at(-1);

@@ -2,20 +2,15 @@
  * Filing an issue on the site's repository on Tangled, as the person.
  *
  * Tangled keeps a repository's issues in the repository's own account, on
- * its knot, not in the account of whoever wrote them. So an issue is not
- * written to the person's server. Their server gives the site a token that
- * says, for a minute, that the request comes from them (service auth,
- * `com.atproto.server.getServiceAuth`, addressed to the repository's DID),
- * and the knot takes that token with the issue, checks that the repository
- * lets them, writes it, and marks it as theirs. This is what Tangled's own
- * site does in a browser (web/src/lib/api/cob.ts in its code).
+ * its knot, not in the account of whoever wrote them. So the person's
+ * server gives the site a token that says, for a minute, that a request
+ * comes from them (service auth, addressed to the repository's DID), and
+ * the knot takes the issue with that token and writes it as theirs. This is
+ * what Tangled's own site does (web/src/lib/api/cob.ts in its code).
  *
- * After the issue is written, a small record goes into the person's own
- * account to say it is theirs (`org.tangled.graph.attestation`), as
- * Tangled's site writes too. If that one fails the issue still stands.
- *
- * The permission for both is asked for the first time someone files an
- * issue (FILE_SCOPES in src/lib/atproto/config.ts).
+ * Then a small record goes into the person's own account to say the issue
+ * is theirs, as Tangled's site writes too. If that fails the issue still
+ * stands. The permission for both is FILE_SCOPES (src/lib/atproto/config.ts).
  */
 
 import { TANGLED_ATTESTATION, TANGLED_WRITE } from '#lib/atproto/config.ts';
@@ -30,7 +25,6 @@ export const BODY_MAX = 65_536;
 
 export type Draft = { title: string; body: string };
 
-/** What is wrong with a draft, in a few words, or null when it can be filed. */
 export function problemWith(draft: Draft): string | null {
 	const title = draft.title.trim();
 	if (!title) return 'Give it a title.';
@@ -40,9 +34,8 @@ export function problemWith(draft: Draft): string | null {
 }
 
 /**
- * The issue's record, as Tangled's lexicon has it (org.tangled.track.ticket):
- * a title, the words under it unless there are none (the knot refuses an
- * empty one), open, and when.
+ * The issue's record, as Tangled's lexicon has it. The words under the title
+ * are left out when there are none, since the knot refuses an empty body.
  */
 export function ticketOf(draft: Draft, now = new Date()) {
 	const title = draft.title.replace(/\s+/g, ' ').trim();
@@ -92,7 +85,6 @@ export async function fileIssue(
 	};
 }
 
-/** The note in the person's own account that the issue the knot wrote is theirs. */
 async function attest(
 	session: Fetcher & { did: string },
 	saved: { uri: string; cid: string; 'x-tngl-change'?: string }

@@ -1,13 +1,7 @@
 /**
  * Which collections the consumer keeps: COLLECTIONS in its settings, a
  * comma-separated list of collection names (NSIDs). A name ending in .*
- * stands for every collection under it, as Jetstream reads it: app.bsky.*
- * is every Bluesky record, fm.teal.* every teal.fm one. The default is
- * app.bsky.* alone.
- *
- * Jetstream is given the list and sends nothing else (account and identity
- * events still come), and the consumer checks each record against it too.
- * The list in use is logged in simcluster.coverage whenever it changes.
+ * stands for every collection under it, as Jetstream reads it.
  *
  * One collection is always kept, whatever the setting: OPTOUT, the record
  * someone writes in their own repo to leave Crossings (docs/crossings.md).
@@ -52,7 +46,6 @@ export function readCollections(raw: string | undefined): string[] {
 	return list;
 }
 
-/** Whether a collection is in the list. */
 export function matcher(list: readonly string[]): (collection: string) => boolean {
 	const exact = new Set(list.filter((n) => !n.endsWith('.*')));
 	const prefixes = list.filter((n) => n.endsWith('.*')).map((n) => n.slice(0, -1));

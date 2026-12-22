@@ -1,24 +1,20 @@
 /**
  * A Bluesky post's text: where its mentions, links and tags are, how long it
- * is, and the facets that mark them in the record.
+ * is, and the facets that mark them in the record. Pure: no requests, no DOM.
  *
- * Detection follows Bluesky's own, `detectFacets` in @atproto/api (0.34), so a
- * post written here is marked up the way the Bluesky app would mark it up:
- * the same patterns, the same list of top-level domains for a link written
- * without https://, and the same trimming before it is sent. Two things
- * differ on purpose: domains are matched whatever their case (Bluesky's
- * check misses "@Alice.Bsky.Social"), and spans that would overlap are
- * dropped after the first, since a post's facets should not overlap.
+ * Detection follows Bluesky's own, `detectFacets` in @atproto/api (0.34), so
+ * a post written here is marked up the way the Bluesky app would mark it up.
+ * Two things differ on purpose: domains are matched whatever their case
+ * (Bluesky's check misses "@Alice.Bsky.Social"), and spans that would overlap
+ * are dropped after the first, since a post's facets should not overlap.
  *
  * Counting comes from Anisota's composer: grapheme clusters (what a reader
- * sees as one character), and links shortened the way Bluesky shortens
- * them before counting and before writing, so a long address costs what it
- * will cost in the post.
+ * sees as one character), and links shortened the way Bluesky shortens them
+ * before counting and before writing, so a long address costs what it will
+ * cost in the post.
  *
  * Offsets in spans are UTF-16 indexes into the text, as JavaScript strings
  * count. Facets in the record count UTF-8 bytes instead.
- *
- * Pure: no requests, no DOM.
  */
 
 import TLDS from 'tlds';
@@ -199,7 +195,6 @@ export type Prepared = {
 	spans: Span[];
 	graphemes: number;
 	bytes: number;
-	/** Over 300 graphemes, or over 3000 bytes. */
 	over: boolean;
 };
 

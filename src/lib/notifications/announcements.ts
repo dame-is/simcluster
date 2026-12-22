@@ -15,9 +15,7 @@ import { bytes, cleanText, graphemes, safeUrl } from '#lib/data/text.ts';
 import type { Note, Who } from './notes.ts';
 
 export type Announcement = {
-	/** Its at:// address. */
 	uri: string;
-	/** Who wrote it. */
 	did: string;
 	rkey: string;
 	text: string;

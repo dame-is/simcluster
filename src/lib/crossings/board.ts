@@ -17,7 +17,6 @@ export type Border = (typeof BORDERS)[number];
 
 export type PerTeam = Record<Team, number>;
 
-/** One bridge: what has been built across one border. */
 export type Bridge = {
 	border: Border;
 	/** Planks: two for each pair who weren't mutuals when the season began, one for each who were. */
@@ -201,5 +200,4 @@ export function leaders(crossed: PerTeam, teams: PerTeam): Team[] {
 	return TEAMS.filter((_, i) => Math.abs(shares[i] - best) < 1e-9);
 }
 
-/** The two teams a border lies between. */
 export const sidesOf = (border: Border): [Team, Team] => [border[0] as Team, border[1] as Team];

@@ -3,7 +3,7 @@
  *
  * A push carries words to the lock screen of someone's phone, so it says
  * little: who, what, and for a Bluesky post the start of its words, which
- * are public anyway. It opens a page of the site when pressed.
+ * are public anyway.
  */
 
 import {
@@ -82,12 +82,7 @@ export function freshAnnouncements(did: string, answer: unknown, now: number): A
 	return out;
 }
 
-/**
- * An announcement is from the site, so its title is the site's name, as
- * SITE_NAME in src/lib/site.ts has it. The consumer is a program of its own
- * and writes the name out; the site's service worker gives a push it can't
- * read the same title (src/service-worker/index.ts).
- */
+/** The title is SITE_NAME from src/lib/site.ts, written out for the reason names.ts gives. */
 export function announcementMessage(a: Announcement): PushMessage {
 	return {
 		title: 'simcluster.net',
@@ -170,8 +165,7 @@ const ROOM_WORDS: Record<RelayRoom, string> = {
 /**
  * What a push from the rooms says: who and where, never what they wrote,
  * since the rooms are members-only and the words never leave members'
- * browsers. Pressing it opens the place on the site, where a member sees
- * the rest. Null for anything the site doesn't send.
+ * browsers. Null for anything the site doesn't send.
  */
 export function relayMessage(
 	row: RelayRow,

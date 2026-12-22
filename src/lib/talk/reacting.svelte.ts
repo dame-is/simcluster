@@ -4,9 +4,8 @@
  * picker, which whatever wants an emoji opens beside itself; and the emoji
  * this browser used last, to offer first.
  *
- * There is one picker for the whole site, not one a line: a chat of 400
- * lines with a few hundred emoji under each would be a great deal to draw
- * for nothing.
+ * There is one picker for the whole site, not one a line, which in a chat of
+ * 400 lines would be a great many emoji to draw for nothing.
  */
 
 import { store } from '#lib/data/store.svelte.ts';
@@ -30,7 +29,6 @@ export type PickFor = { on: ReactionOn; id: string; what: string; anchor: HTMLEl
 class Picker {
 	for = $state.raw<PickFor | null>(null);
 
-	/** Open the picker for a thing, or move it there from wherever it was. */
 	open(target: PickFor) {
 		this.for = target;
 	}
@@ -39,7 +37,6 @@ class Picker {
 		this.for = null;
 	}
 
-	/** Whether it is open from this button. */
 	openFrom(anchor: HTMLElement | undefined): boolean {
 		return !!anchor && this.for?.anchor === anchor;
 	}

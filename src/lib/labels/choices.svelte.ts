@@ -1,18 +1,14 @@
 /**
  * What the person signed in has chosen on Bluesky about adult content and
- * other pictures with a warning, so the Feed, Photos and redth.at can do the
- * same here. labels.ts decides what the choices mean; this reads them.
+ * other pictures with a warning, for labels.ts to apply in the Feed, Photos
+ * and redth.at.
  *
- * They are private, so they are read as the person, through their own server
- * (`app.bsky.actor.getPreferences`), and only once they have allowed it
- * (LABEL_PREFS_SCOPES in src/lib/atproto/config.ts), which the Content
- * warnings page in Settings asks for (src/routes/settings/warnings). The answer holds the rest of their Bluesky settings too.
- * `choicesFrom` takes the two kinds it needs and the rest is dropped.
- *
- * The choices are held for the visit and never kept in the browser, which
- * other people may use. They are read again when the page is looked at after
- * a while away, since that is how someone comes back from changing them on
- * Bluesky. The site only reads them; changing them is done on Bluesky.
+ * The choices are private, so they are read as the person, through their own
+ * server, and only once they have allowed it, on the Content warnings page in
+ * Settings (LABEL_PREFS_SCOPES in src/lib/atproto/config.ts). They are held
+ * for the visit and never kept in the browser, which other people may use.
+ * They are read again when the page is looked at after a while away, since
+ * that is how someone comes back from changing them on Bluesky.
  */
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';
@@ -51,7 +47,7 @@ class LabelChoices {
 		return { did: account.did, choices: this.choices };
 	}
 
-	/** Read them for whoever is signed in, when `allowed`: they haven't said no. Called when either changes. */
+	/** Read them for whoever is signed in, when `allowed`. Called when either changes. */
 	keep(session: OAuthSession | null, allowed: boolean) {
 		const next = allowed ? session : null;
 		if (next === this.#session) return;

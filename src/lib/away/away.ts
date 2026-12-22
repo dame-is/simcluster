@@ -20,21 +20,13 @@
  * It counts what the tiles on Home count (src/lib/news/news.ts), but from
  * when the member was last on the site rather than from when they last
  * looked in each room, so a room's count here can be smaller than its
- * tile's. Votes, upvotes and reactions are left out, as they are there.
- * How an open poll stands is not said, since the member may not have voted
- * and the poll would not show them (src/lib/data/polls.ts). The chat counts
- * lines in every room's channel (src/lib/talk/channels.ts), as its tile
- * does. Each channel keeps only its last CHAT_LINES lines, so a long time
- * away can hold more than it can count, and then it says "at least". Nobody
- * hidden from the member by a Bluesky block or mute (src/lib/blocks) is
- * counted, named or picked out: what stands as a stub for them in the
- * rooms is left out here, and the rest of what they wrote the rooms leave
- * out already. The Rainshare board, the redth.at community and the photos
- * are read only from their own rooms, so they are not here.
+ * tile's. How an open poll stands is not said, since the member may not have
+ * voted and the poll would not show them (src/lib/data/polls.ts). The
+ * Rainshare board, the redth.at community and the photos are read only from
+ * their own rooms, so they are not here.
  *
  * Pure, so it can be tested without a browser.
  */
-
 import { GAMES, GAME_IDS, leaderboard } from '#lib/arcade/board.ts';
 import { isOpen } from '#lib/data/polls.ts';
 import { dayOf, promptOfDay } from '#lib/data/prompts.ts';
@@ -116,10 +108,10 @@ export function lastLookIn(looks: Looks | undefined): number {
 }
 
 /**
- * Whether a return is one to tell the member about, as they have chosen:
- * away for at least `after`, and not so long ago that the summary has gone
- * from the overview. Whether they have answered the card makes no
- * difference: a notification stays in the list once read.
+ * Whether a return is one to tell the member about: away for at least
+ * `after`, and not so long ago that the summary has gone from the overview.
+ * Whether they have answered the card makes no difference: a notification
+ * stays in the list once read.
  */
 export function due(after: AwayAfter, ret: Return | null, now: number): boolean {
 	return !!ret && ret.at - ret.since >= msOf(after) && !!current(ret, now);
@@ -397,10 +389,10 @@ export const worthTelling = (summary: Summary) => summary.total > 0 || summary.f
 
 /**
  * The time away as a notification, for a member who would rather have it
- * with their others than as a card: who added things, the busiest first,
- * and how much, dated when they came back, so it is new to them. Pressing
- * it opens the summary (src/lib/notifications/NoteRow.svelte). Null when
- * nobody added anything: what is for them is in the list already.
+ * with their others than as a card, dated when they came back, so it is new
+ * to them. Pressing it opens the summary
+ * (src/lib/notifications/NoteRow.svelte). Null when nobody added anything:
+ * what is for them is in the list already.
  */
 export function awayNote(summary: Summary, ret: Return): Note | null {
 	if (!summary.total) return null;

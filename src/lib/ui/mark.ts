@@ -1,38 +1,24 @@
 /*
- * The simcluster mark, alive.
+ * The simcluster mark, alive. src/lib/ui/Logo.svelte draws the mark as it
+ * stands at rest and hands that drawing to a Mark, which redraws it from then
+ * on.
  *
- * The mark is eleven accounts in three communities. Nothing about its shape is
- * stored: each time it is drawn the three outlines are worked out again from
- * where the accounts are, so they flex, part and join as the accounts move.
+ * Nothing about its shape is stored: each time it is drawn the three outlines
+ * are worked out again from where the eleven accounts are, so they flex, part
+ * and join as the accounts move.
  *
- * The follows spell the site's initials. Four accounts of the first community
- * are joined in a row that reads as an S, and four of the second as a C. The
- * other follows inside those two are cut more lightly, so the letters lead.
- *
- * A mark draws lots for what it does: how it arrives, what it does at rest, how
- * it answers a pointer and a press, and the pace and size of each. Every draw
- * comes from one seed, so a visit can be played again, and no two visits are
- * quite alike.
- *
- * It can also wait. While the page is waiting for something the communities
- * take turns stepping out, round and round, and when it comes every account
- * lights once. That is the same every time, since it has to be known for what
- * it is; only its pace, which way round it goes and who goes first are drawn.
- *
- * src/lib/ui/Logo.svelte draws the mark as it stands at rest and hands that
- * drawing to a Mark, which redraws it from then on.
+ * A mark draws lots for how it arrives, what it does at rest, how it answers a
+ * pointer and a press, and the pace and size of each, all from one seed, so a
+ * visit can be played again. Waiting is the same every time, since it has to be
+ * known for what it is: only its pace, its way round and who goes first are
+ * drawn.
  */
 
-/** Ways to arrive: one is drawn each time the mark comes onto a page. */
 export type Arrival = 'gather' | 'dock' | 'bud' | 'pop';
-/** Things to do at rest. */
 export type Idle = 'drift' | 'breathe' | 'signal' | 'visit';
-/** Answers to a pointer: one is drawn each time a pointer comes. */
 export type Answer = 'lean' | 'shy' | 'spread';
-/** Answers to a press: one is drawn at each press. */
 export type Press = 'ripple' | 'squeeze' | 'signal';
 
-/** What a mark may do, by name. */
 export interface Habits {
 	arrive: Arrival[];
 	rest: Idle[];
@@ -45,8 +31,8 @@ export interface Habits {
 	/** How long the quiet between two things lasts. */
 	slow: number;
 	/**
-	 * A side that arrivals keep clear of, as the direction it lies in: 0 is to the
-	 * right, where the site's name stands beside the mark. null lets them come from anywhere.
+	 * A side that arrivals keep clear of, as the direction it lies in: 0 is to
+	 * the right. null lets them come from anywhere.
 	 */
 	away: number | null;
 }
@@ -55,7 +41,6 @@ type Slot = 'arrive' | 'rest' | 'point' | 'press';
 type Roll = () => number;
 type Point = [number, number];
 type Wave = [number, number, number, number];
-/** A stretch of time within an arrival. */
 interface Timed {
 	start: number;
 	took: number;
@@ -129,16 +114,14 @@ export const LINKS: [number, number][] = [
 ];
 /**
  * How wide a follow is cut out of an outline: in the drawing's own units, and
- * the least it may be on the page, in pixels. A small mark would lose its
- * follows if they only shrank with it, so below a certain size they stop
- * getting thinner. The lighter ones stay well under the rest at any size.
+ * the least it may be on the page, in pixels, since a small mark would lose its
+ * follows if they only shrank with it.
  */
 const FULL: [number, number] = [3.2, 1.2];
 const LIGHTER: [number, number] = [1.2, 0.6];
 /**
- * The cut of each follow, one of those two. A letter joins each of its
- * accounts to the next, so a follow inside a community that skips an account
- * is one of the lighter ones.
+ * The cut of each follow. A letter joins each of its accounts to the next, so a
+ * follow inside a community that skips an account is one of the lighter ones.
  */
 export const CUT = LINKS.map(([u, v]) =>
 	HOME[u][2] === HOME[v][2] && Math.abs(u - v) > 1 ? LIGHTER : FULL
@@ -146,10 +129,9 @@ export const CUT = LINKS.map(([u, v]) =>
 const N = HOME.length;
 const ACROSS = LINKS.filter(([u, v]) => HOME[u][2] !== HOME[v][2]);
 /**
- * Which part of its community each account is in. A community need not stand
- * all in one place: the third has an account at the top right and two at the
- * bottom. A part is the accounts that follows inside a community join, and
- * each part has its own way out from the middle of the mark.
+ * Which part of its community each account is in: the accounts that follows
+ * inside it join. A community need not stand all in one place, as the third
+ * does not, and each part has its own way out from the middle of the mark.
  */
 export const PART: number[] = (() => {
 	const part = HOME.map((_, i) => i);
@@ -498,11 +480,8 @@ function rank(order: number[]): number[] {
 }
 
 const clamp = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
-/** How far through a stretch of time: 0 before `start`, 1 once `took` has gone by. */
 const span = (age: number, start: number, took: number) => clamp((age - start) / took);
-/** Slow, fast, slow. */
 const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * t * (t * (t * 6 - 15) + 10));
-/** Fast at first, then settling. */
 const settle = (t: number) => 1 - (1 - clamp(t)) ** 3;
 /** Up past the mark and back to it. */
 const bounce = (t: number) => {
@@ -580,7 +559,6 @@ const ARRIVALS: Record<Arrival, (roll: Roll, away: number | null) => Plan> = {
 		const unfold = 0.55;
 		const groups = OUTWARD.map(([x, y], p) => {
 			const angle = clear(Math.atan2(y, x) + twist + (roll() - 0.5) * 0.5, away);
-			// The parts of a community set off together.
 			const start = turn[HOME[PART.indexOf(p)][2]] * gap;
 			const took = 0.7 + roll() * 0.2;
 			// A flight is all but over well before its time is up, so the opening starts then.
@@ -767,7 +745,6 @@ export class Mark {
 	plan: (Plan & { start: number }) | null = null;
 	act: { kind: Idle; until: number; drift: boolean } | null = null;
 	level = { drift: 0, breathe: 0, wait: 0 };
-	/** Whether the page is waiting for something. */
 	waiting = false;
 	/** How it waits: since when, how fast the turns go round, which way, and how far a turn reaches. */
 	round = { from: 0, rate: 4.6, way: 1, first: 0, step: 5.5, swell: 0.17 };
@@ -805,7 +782,6 @@ export class Mark {
 		return (this.last[slot] = fresh[Math.floor(this.roll() * fresh.length)]);
 	}
 
-	/** A new visit: every lot is drawn again, and the mark arrives. */
 	visit(seed = anySeed()) {
 		this.roll = dice(seed);
 		this.sway();
@@ -843,8 +819,6 @@ export class Mark {
 		this.now.arrive = this.now.rest = this.now.point = this.now.press = '';
 		this.stale = true;
 	}
-
-	/* The lots that give each behaviour its own character. */
 
 	/** How each account, and each community as a whole, wanders. */
 	sway() {
@@ -903,7 +877,6 @@ export class Mark {
 	/* What people do to it. */
 
 	point(at: Point | null, over: boolean, down: boolean) {
-		// Each time a pointer comes, the mark answers in a way drawn afresh.
 		if (over && !this.pointer.over) this.meet();
 		this.pointer.over = over;
 		this.pointer.down = over && down;
@@ -931,7 +904,6 @@ export class Mark {
 			const speed = this.between(80, 112);
 			const force = this.between(370, 480);
 			this.rings.push({ x: at[0], y: at[1], t: this.t, speed, force });
-			// Now and then a second, weaker ring follows the first.
 			if (this.roll() < 0.3)
 				this.rings.push({
 					x: at[0],
@@ -969,7 +941,6 @@ export class Mark {
 			for (let k = 0; k < 3; k++) this.W[i * 3 + k] = HOME[i][2] === k ? 1 : 0;
 		}
 		this.plan = { start: this.t, ...ARRIVALS[kind](this.roll, this.cfg.away) };
-		// Which end each follow is drawn from.
 		for (let l = 0; l < LINKS.length; l++) this.flip[l] = this.roll() < 0.5;
 		this.plan.place(0, this);
 		for (let i = 0; i < N; i++) {
@@ -984,8 +955,7 @@ export class Mark {
 
 	/**
 	 * Whether everything it is doing is slow: drifting, breathing, or an
-	 * account staying where it went. Arriving, waiting, a signal, an account on
-	 * its way and any answer to a person are not.
+	 * account staying where it went.
 	 */
 	get gentle(): boolean {
 		return (
@@ -1028,11 +998,9 @@ export class Mark {
 
 	/**
 	 * The page is waiting for something, or has stopped waiting. While it waits
-	 * the communities take turns stepping out from the middle and swelling,
-	 * round and round, and nothing else is begun. A community in two parts
-	 * steps out both ways at once. A mark that is still arriving finishes
-	 * arriving first. When the wait is over every account lights once, and the
-	 * mark settles to how it is drawn.
+	 * the communities take turns stepping out from the middle, and nothing else
+	 * is begun, though a mark that is still arriving finishes first. When the
+	 * wait is over every account lights once.
 	 *
 	 * `sudden` puts it straight into its stride, for a mark that is on the page
 	 * only to wait.
@@ -1058,7 +1026,7 @@ export class Mark {
 		this.onstir?.();
 	}
 
-	/** How far out community `k` is on its turn: 1 at the height of it, 0 between turns. */
+	/** How far out community `k` is on its turn: 1 at the height of it. */
 	turn(k: number): number {
 		const { from, rate, way, first } = this.round;
 		const phase = (this.t - from) * rate - (way * (((k - first + 3) % 3) * 2 * Math.PI)) / 3;
@@ -1111,7 +1079,6 @@ export class Mark {
 				}
 			} else if (idle && c.rest.length && t > this.nextAct) {
 				const kind = this.choose('rest', c.rest);
-				// Drift sometimes keeps another one company.
 				const withDrift = kind === 'drift' || (c.rest.includes('drift') && this.roll() < 0.3);
 				let until = Infinity;
 				if (kind === 'drift') until = t + this.between(7, 12);
@@ -1145,8 +1112,7 @@ export class Mark {
 		this.level.drift += ((drift ? 1 : 0) - this.level.drift) * toward;
 		this.level.breathe += ((breathe ? 1 : 0) - this.level.breathe) * toward;
 
-		// Waiting: each community in turn steps out from the middle, round and round.
-		// It comes on quickly, so a wait is seen at once, and goes a little slower.
+		// Waiting. It comes on quickly, so a wait is seen at once, and goes a little slower.
 		const wait = this.waiting && !this.plan;
 		this.level.wait +=
 			((wait ? 1 : 0) - this.level.wait) * (1 - Math.exp(-dt / (wait ? 0.22 : 0.3)));
@@ -1350,9 +1316,9 @@ export class Mark {
 	/* Putting it on the page. */
 
 	/**
-	 * Take over a drawing of the mark that is already on the page, the one
-	 * Logo.svelte renders. Returns what lets go of it again.
-	 * `step` is how finely the outlines are worked out, in the drawing's own units.
+	 * Take over the drawing of the mark that Logo.svelte renders. Returns what
+	 * lets go of it again. `step` is how finely the outlines are worked out, in
+	 * the drawing's own units.
 	 */
 	attach(svg: SVGSVGElement, step = 2.5): () => void {
 		const all = <T extends Element>(selector: string) => [...svg.querySelectorAll<T>(selector)];
@@ -1379,8 +1345,7 @@ export class Mark {
 
 	/**
 	 * Let people point at the mark and press it. `hit` is what they point at,
-	 * and `svg` is the drawing their pointer is measured against. Returns what
-	 * stops listening.
+	 * and `svg` is the drawing their pointer is measured against.
 	 */
 	listen(hit: Element, svg: SVGSVGElement): () => void {
 		const at = (event: PointerEvent): Point => {
@@ -1468,7 +1433,7 @@ export class Mark {
 					view.width[l] = widths[l];
 					view.cuts[l].setAttribute('stroke-width', String(widths[l]));
 				}
-				// The same follow again, at the least it may be on the page.
+				// The least it may be on the page.
 				view.least[l].setAttribute('d', cuts[l]);
 				if (view.floor[l] !== floors[l]) {
 					view.floor[l] = floors[l];
@@ -1493,10 +1458,9 @@ export class Mark {
 }
 
 /**
- * Keeps a mark going: a frame at a time while something is happening, and
- * asleep until the next thing is due while nothing is. What is slow looks the
- * same drawn half as often, so it is, since working out the outlines is most
- * of what an open page does. Returns what stops it.
+ * Keeps a mark going, and asleep until the next thing is due while nothing is
+ * happening. What is slow looks the same drawn half as often, so it is: working
+ * out the outlines is most of what an open page does. Returns what stops it.
  */
 export function run(mark: Mark): () => void {
 	let frame = 0;

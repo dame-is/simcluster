@@ -1,12 +1,11 @@
 /**
  * Whether this device can be sent notifications, and what stands in the way
- * if it can't. Pure: the browser's facts are handed in, so it can be tested.
+ * if it can't. Pure: the browser's facts are handed in.
  *
  * On an iPhone or iPad a website can be sent notifications only once it has
  * been added to the Home Screen and is opened from there (Safari 16.4 and
- * later), so a page open in Safari itself is told how to do that rather
- * than that it can't. Everywhere else it is the browser's say: most can,
- * some can't at all, and a person can have blocked the site.
+ * later). Everywhere else it is the browser's say, and a person can have
+ * blocked the site.
  */
 
 export type Facts = {
@@ -14,11 +13,8 @@ export type Facts = {
 	userAgent: string;
 	/** Touch points: an iPad asking for desktop sites says it is a Mac, but has them. */
 	maxTouchPoints: number;
-	/** Whether the page is open as an installed app rather than in a browser tab. */
 	standalone: boolean;
-	/** Whether the browser has service workers, PushManager and Notification at all. */
 	hasPush: boolean;
-	/** The site's VAPID public key, if this build has one. */
 	key: string | null;
 };
 

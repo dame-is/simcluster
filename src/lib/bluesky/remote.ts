@@ -1,11 +1,9 @@
 /**
  * What the composer reads from Bluesky's public services, without the
  * person's sign-in: who a handle belongs to, the posts, feeds, lists and
- * starter packs a post embeds or replies to (from the public AppView, where
- * the Directory reads profiles), and a card for any other link (from Cardyb,
- * the service the Bluesky app makes its link cards with). So Bluesky sees
- * the handles mentioned and the links put in a post, as it would if the
- * post were written in its own app.
+ * starter packs a post embeds or replies to (from the public AppView), and a
+ * card for any other link (from Cardyb, the service the Bluesky app makes its
+ * link cards with).
  *
  * Every read here answers null rather than throwing: a card that cannot be
  * made, or a handle that belongs to nobody, is an ordinary outcome. Only a
@@ -194,7 +192,6 @@ export type ReplyContext = {
 	gate: Gate | null;
 };
 
-/** The context for replying to the post at `uri`, or null when it cannot be found. */
 export async function fetchReplyContext(uri: string) {
 	const parent = (await fetchPosts([uri])).get(uri);
 	if (!parent) return null;
@@ -247,7 +244,6 @@ export async function fetchRecord(link: RecordLink): Promise<Embeddable | null> 
 /** What a link card shows. `image` is an address to fetch the picture from, if the page has one. */
 export type Card = { uri: string; title: string; description: string; image: string | null };
 
-/** A card for a link, from Cardyb, or null when none could be made. */
 export async function fetchCard(uri: string, signal?: AbortSignal): Promise<Card | null> {
 	const body = await getJson(`${CARDYB}/v1/extract?url=${encodeURIComponent(uri)}`, signal);
 	if (!body || body.error) return null;
@@ -259,10 +255,9 @@ export async function fetchCard(uri: string, signal?: AbortSignal): Promise<Card
 }
 
 /**
- * A card's picture as a file, small enough to upload: fetched through
- * Cardyb (which a browser may read from any page), then made smaller, as a
- * JPEG, if it is too big. Null when it cannot be fetched or made to fit; the
- * card then goes without a picture.
+ * A card's picture, small enough to upload: fetched through Cardyb, which a
+ * browser may read from any page. Null when it cannot be fetched or made to
+ * fit.
  */
 export async function fetchThumb(image: string): Promise<Blob | null> {
 	const url = image.startsWith(`${CARDYB}/`)

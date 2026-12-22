@@ -20,13 +20,12 @@
 	/**
 	 * Where the site's keyboard shortcuts are heard and done
 	 * (src/lib/keys/actions.ts lists them). It listens on the window, after
-	 * whatever the page does with a key: a key the page has used is left
-	 * alone, and so is one the page keeps for itself.
+	 * whatever the page does with a key: a key the page has used is left alone,
+	 * and so is one the page keeps for itself.
 	 *
-	 * Going somewhere is two keys. After the first (G), the site waits a
-	 * moment for the second, and if it does not come straight away it shows
-	 * what each key would do next, in a strip at the foot of the window. The
-	 * strip goes with the second key, with Escape, or after a few seconds.
+	 * Going somewhere is two keys. If the second does not come straight after
+	 * the first (G), a strip at the foot of the window shows what each key
+	 * would do next.
 	 *
 	 * Nothing happens while something is being typed, unless the shortcut is
 	 * held with ⌘, Ctrl or Alt, and nothing over a dialog except the shortcut
@@ -99,8 +98,8 @@
 		if (!action) return;
 		if (action.path) {
 			shutTools();
-			// Every path in the list is a page (./actions.ts), but there are more of them than
-			// TypeScript will check against resolve's routes one by one, so it is told one.
+			// Any path in the list is a page (./actions.ts), more than TypeScript will
+			// check one by one.
 			void goto(resolve(action.path as '/'));
 			return;
 		}
@@ -265,9 +264,9 @@
 
 <style>
 	/*
-	 * The strip of what the next key does, at the foot of the window and in
-	 * the middle, clear of Home's tools and the minimap in the corners. On a
-	 * phone, with a keyboard plugged in, it stands over the dock.
+	 * The strip of what the next key does, clear of Home's tools and the
+	 * minimap in the corners. On a phone, with a keyboard plugged in, it stands
+	 * over the dock.
 	 */
 	.waiting {
 		position: fixed;

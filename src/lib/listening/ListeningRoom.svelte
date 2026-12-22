@@ -19,8 +19,7 @@
 	/**
 	 * The room's inside: who is playing what right now, what the cluster has
 	 * listened to today or this week, and the music people here have put up
-	 * on plyr.fm, to play. Everything is read in the browser, from each
-	 * account's own records (src/lib/listening/listening.svelte.ts).
+	 * on plyr.fm, to play. Its state is in listening.svelte.ts.
 	 */
 
 	const WINDOWS: { id: Window; name: string }[] = [

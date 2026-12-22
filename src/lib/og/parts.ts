@@ -55,17 +55,14 @@ export type Headline = {
 	oneLine?: boolean;
 };
 
-/** The face a page's name is set in, and how many lines it may take. */
 const NAME_FACE: Face = 'display';
 const NAME_LINES = 3;
 
 /**
  * A page's name, as large as fits: on one line where that is no smaller
  * than three quarters of the size asked for, and broken over more lines
- * where it is. A name asked for on one line (`oneLine`) is never broken:
- * Home's is the site's address, which breaks at its dot and would read as
- * "simcluster" with ".net" under it. Returns the drawing and where its last
- * baseline is.
+ * where it is. `oneLine` is for Home's: it is the site's address, which would
+ * break at its dot. Returns the drawing and where its last baseline is.
  */
 export function headline(text: string, o: Headline): { svg: string; bottom: number } {
 	const face = NAME_FACE;
@@ -145,7 +142,7 @@ export function passage(text: string, o: Passage): { svg: string; end: number } 
 	return { svg: '', end: o.y };
 }
 
-/** The site's mark with its name beside it, as the band of a card in the Directory has them. */
+/** The site's mark with its name beside it. */
 export function lockup(set: Inks, x: number, y: number, size: number): string {
 	const type = size * 0.62;
 	return (
@@ -160,11 +157,7 @@ export function lockup(set: Inks, x: number, y: number, size: number): string {
 	);
 }
 
-/**
- * Who a room is for, where it is for members: "Members only" with the
- * padlock, as Home says it on a room's tile. A page anyone may open says
- * nothing: being open is not something to call out. Returns nothing for one.
- */
+/** "Members only" with the padlock, as Home says it on a room's tile. A page anyone may open says nothing. */
 export function standing(card: Card, x: number, y: number, size: number, fill: string): string {
 	if (card.open) return '';
 	return (
@@ -203,9 +196,8 @@ export function factsOf(member: Member): Facts {
 }
 
 /**
- * The communities an account sits in, coarsest first, as the badges under
- * the small map on its card (src/lib/directory/GroupPath.svelte): each a
- * little stronger than the one it is in, with how many accounts it holds.
+ * The communities an account sits in, coarsest first, each with how many
+ * accounts it holds, as src/lib/directory/GroupPath.svelte draws them.
  */
 export function pathBadges(
 	set: Inks,

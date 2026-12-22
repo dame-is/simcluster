@@ -1,18 +1,14 @@
 /**
  * The interaction layers: how often each account in a graph replied to,
  * quoted, reposted and liked another one's posts over a recent window. They
- * come from a file of their own beside the graph's (written by
- * scripts/gather-graph-interactions.mjs), several times its size, so the map
- * reads it only when one of these layers is asked for. Pure, like
- * networkGraph.ts: no fetch, no DOM.
+ * come from a file of their own (scripts/gather-graph-interactions.mjs),
+ * several times the graph's size, so the map reads it only when one of these
+ * layers is asked for. Pure: no fetch, no DOM.
  *
- * On the map they work as the blocks layer does. Every account stays where
- * its mutuals put it, and the lines become ties: `tiesView` stands in for
- * the links' view, so whatever reads a view's links (the names the map has
- * room for, the search's order, what pointing at a dot lights) reads ties.
- * A tie differs from a link or a block in having a size (how many times)
- * and a kind. A layer is one kind, counted, or all four weighed together
- * (`kindValues`).
+ * Every account stays where its mutuals put it, and the lines become ties:
+ * `tiesView` stands in for the links' view, so whatever reads a view's links
+ * (names, the search's order, what pointing at a dot lights) reads ties. A
+ * layer is one kind, counted, or all four weighed together (`kindValues`).
  */
 
 import { isObject } from '#lib/data/json.ts';
@@ -43,7 +39,6 @@ export function tieLayerOf(layer: string): TieLayer | null {
 	return INTERACTION_KINDS.find((kind) => KIND_LAYERS[kind] === layer) ?? null;
 }
 
-/** Words for each kind: "1 reply", "3 replies", "replied to". */
 export const KIND_WORDS: Record<InteractionKind, { one: string; many: string; did: string }> = {
 	reply: { one: 'reply', many: 'replies', did: 'replied to' },
 	quote: { one: 'quote', many: 'quotes', did: 'quoted' },
@@ -185,13 +180,11 @@ export type ViewInteractions = {
 	/** `out[kind][a]` maps each account `a` did it to, to how many times; `in[kind][b]` the same seen from `b`. */
 	out: Record<InteractionKind, Map<number, number>[]>;
 	in: Record<InteractionKind, Map<number, number>[]>;
-	/** How many of each kind the view holds. */
 	total: Record<InteractionKind, number>;
 	unread: Set<number>;
 	short: Map<number, { kind: InteractionKind; since: string }[]>;
 };
 
-/** The interactions between the accounts a view draws. */
 export function viewInteractions(
 	data: GraphInteractions,
 	view: Pick<GraphView, 'ids'>
@@ -240,15 +233,13 @@ export const EVEN_WEIGHTS: KindWeights = { reply: 1, quote: 1, repost: 1, like: 
 export const MAX_WEIGHT = 4;
 
 /**
- * What one of each kind is worth on a layer. On a layer of one kind, one
- * of it is worth one and the rest nothing, so a tie's size is a count.
+ * What one of each kind is worth on a layer. On a layer of one kind, one of
+ * it is worth one, so a tie's size is a count.
  *
- * On the layer with all four, each kind is first given the same share of
- * the whole, however common it is, and `weights` then scale those shares.
- * Likes outnumber replies many times over, so a plain sum would be the
- * likes layer again; this way, at even weights, a reply is worth as many
- * likes as there are likes to every reply. The values are in no unit: only
- * how they compare matters (the order of a list, the width of a dot).
+ * On the layer with all four, each kind is first given the same share of the
+ * whole, because likes outnumber replies many times over and a plain sum
+ * would be the likes layer again; `weights` then scale those shares. The
+ * values are in no unit: only how they compare matters.
  */
 export function kindValues(
 	ix: Pick<ViewInteractions, 'total'>,
@@ -309,7 +300,6 @@ export function weighTies(ix: ViewInteractions, layer: TieLayer, values: KindWei
 	return { layer, values, out, in: into, pairs, count };
 }
 
-/** How much passed from `a` to `b`, and back. */
 export const tieBetween = (ties: Ties, a: number, b: number) => ({
 	given: ties.out[a].get(b) ?? 0,
 	got: ties.in[a].get(b) ?? 0
@@ -325,12 +315,11 @@ export function tieWay(ties: Ties, a: number, b: number): TieWay | null {
 }
 
 /**
- * The same map with ties for links: every account where it was, as wide as
- * the number of accounts here that interacted with it, and joined to every
- * account it interacted with either way. Width goes by the square root, as
- * on the blocks layer, so the many accounts a few reach don't shrink to a
- * point beside the one that two hundred do. Counting accounts rather than
- * interactions keeps one keen follower from making anyone large.
+ * The same map with ties for links: every account where it was, joined to
+ * every account it interacted with either way, and as wide as the number of
+ * accounts here that interacted with it. Counting accounts rather than
+ * interactions keeps one keen follower from making anyone large, and the
+ * square root keeps the many accounts a few reach from shrinking to a point.
  */
 export function tiesView(view: GraphView, ties: Ties): GraphView {
 	const degree = ties.in.map((map) => map.size);
@@ -355,13 +344,10 @@ export type TieLines = 'strong' | 'all' | 'none';
 
 /**
  * The pairs to draw, in three bands by strength (faint, middling, strong),
- * so the drawing shows where ties are heavy as well as where they are.
- * The bands are cut at fixed points of every pair's strength, the middle
- * half and the top tenth, so a pair's band does not change with how many
- * are drawn. "strong" keeps each account's `per` strongest ties: every
- * account then has a line, and a crowd does not become a solid mat.
- *
- * It reads `pairs` once and relies on their order, strongest first.
+ * cut at the middle and at the top tenth of every pair there is, so a pair's
+ * band does not change with how many are drawn. "strong" keeps each account's
+ * `per` strongest ties: every account then has a line, and a crowd does not
+ * become a solid mat. It relies on the order of `pairs`, strongest first.
  */
 export function tieBands(ties: Ties, lines: TieLines, per = 2): [number, number][][] {
 	const bands: [number, number][][] = [[], [], []];
@@ -386,7 +372,6 @@ export function tieBands(ties: Ties, lines: TieLines, per = 2): [number, number]
 /* Counting                                                             */
 /* ------------------------------------------------------------------ */
 
-/** What one account did to another (or had done to it), kind by kind. */
 export function kindsBetween(ix: ViewInteractions, from: number, to: number): KindWeights {
 	return Object.fromEntries(
 		INTERACTION_KINDS.map((k) => [k, ix.out[k][from].get(to) ?? 0])
@@ -415,9 +400,8 @@ export function kindTotals(ix: ViewInteractions, pos: number, way: 'out' | 'in')
 /**
  * What passes from each community's accounts to each community's, against
  * what would pass if every account gave the same amount to every other
- * (`ratio`: 2 is twice the map's average for a pair, 0.5 half). Dividing by
- * the pairs there could be is what lets communities of different sizes
- * compare. The densest first.
+ * (`ratio`: 2 is twice the map's average for a pair), so communities of
+ * different sizes compare. The densest first.
  */
 export function tiesBetween(
 	view: GraphView,

@@ -1,41 +1,22 @@
 /**
  * What a person has chosen, on this device and, once they sign in, in their
- * account, so that every device they sign in on shares it.
+ * account, so that every device they sign in on shares it (./prefs.ts lists
+ * the choices).
  *
- * Signed out, the choices are kept in this browser, as they always were
- * (the theme in src/lib/theme.svelte.ts, the app Bluesky links open in in
- * src/lib/clients). The app is the one choice that can be taken back
- * (`blueskyClient: null`), so that the person's Aturi declaration decides
- * again, or the site asks. Signed in, they are also kept in a personal space in the
- * person's own account (src/lib/atproto/settings-space.ts), and what the
- * account holds wins: it is read when they sign in, again whenever the page
- * is looked at after a while away, and before this tab says where they are.
- * The first time, choices made in this browser that the account has not
- * made yet are added to it, so signing in never undoes a choice.
+ * Signed out, the choices are kept in this browser. Signed in, they are also
+ * kept in a personal space in the person's own account
+ * (src/lib/atproto/settings-space.ts), and what the account holds wins. The
+ * first time, choices made in this browser that the account has not made yet
+ * are added to it, so signing in never undoes a choice.
  *
  * Whether other members see where someone is (presence) is the one choice
  * that keeps something from others, so it is handled with more care: until
  * the account has been read, or this browser remembers the answer for that
  * account, the rooms are told nothing, and say nothing about where this
- * person is (`known`). Hidden can be for a while (`presenceUntil`), after
- * which they are shown again without anyone pressing anything.
+ * person is (`known`).
  *
- * A status (src/lib/data/status.ts) is kept in the account only, not in the
- * browser: the account is where it is cleared, and a copy left in a browser
- * would bring back one cleared elsewhere. The rooms copy it into the
- * presence record, so it shows only where the person does.
- *
- * Which rooms the person watches, counts only or has muted, and whether
- * Home draws its pulls (src/lib/news/watch.ts), is a choice like the
- * theme, but kept for each account in the browser, since only a member has
- * anything new to be told about.
- *
- * Three things kept here are not choices but how far the person has got:
- * how far they have read their notifications, when they last looked in each
- * room (src/lib/news), and how far round the tour they are (src/lib/tour).
- * All three only move forward, so whichever device got further wins. Looking
- * in a room writes to the account, a few minutes apart at most, which also
- * makes the settings space the first time.
+ * A status (src/lib/data/status.ts) is kept in the account only: a copy left
+ * in a browser would bring back one cleared elsewhere.
  */
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';
@@ -66,11 +47,10 @@ import {
 } from './prefs.ts';
 
 /**
- * Where the choices are kept. `local`: in this browser only (signed out).
- * `reading` and `saving`: on their way to or from the account. `synced`:
- * the account has them. `denied`: this sign-in may not use the settings
- * space (signing in again fixes it). `unsupported`: the person's host does
- * not keep spaces. `error`: the last try failed, and it is tried again.
+ * `local`: in this browser only (signed out). `denied`: this sign-in may not
+ * use the settings space (signing in again fixes it). `unsupported`: the
+ * person's host does not keep spaces. `error`: the last try failed, and it is
+ * tried again.
  */
 export type Sync = 'local' | 'reading' | 'synced' | 'saving' | 'denied' | 'unsupported' | 'error';
 
@@ -120,13 +100,8 @@ class Settings {
 	status = $state.raw<Status | null>(null);
 	/** Whether `presence` is known for the account signed in: false while it is still being found out. */
 	known = $state(true);
-	/**
-	 * Whether people this person mutes on Bluesky are hidden from them in the
-	 * rooms (src/lib/blocks). Hidden until they choose otherwise. Kept only in
-	 * their account, since only members use it.
-	 */
+	/** Kept only in the account, since only members use it. */
 	mutes = $state<Mutes>('hide');
-	/** Where the choices are kept, and how that is going. */
 	sync = $state<Sync>('local');
 
 	#session: OAuthSession | null = null;
@@ -137,7 +112,6 @@ class Settings {
 	#reading: Promise<void> | null = null;
 	#saving: Promise<void> | null = null;
 	#saveTimer: ReturnType<typeof setTimeout> | undefined;
-	/** Whether a save is waiting on `#saveTimer`. */
 	#queued = false;
 	#retryTimer: ReturnType<typeof setTimeout> | undefined;
 	/** Counts saves, so a read that began before one finished is not laid over it. */
@@ -146,11 +120,9 @@ class Settings {
 	#first = true;
 
 	constructor() {
-		// What has been looked at in the rooms is sent like a choice.
+		// These are chosen elsewhere, and sent like a choice made here.
 		looked.keepWith((roomsLooked) => this.set({ roomsLooked }));
-		// And so is how far round the tour they are.
 		tour.keepWith((record) => this.set({ tour: record }));
-		// Which rooms they watch is a choice, made on the page for the rooms (src/routes/settings/rooms).
 		watching.keepWith((roomNews) => this.set({ roomNews }));
 		// Someone coming back after a while: the account says whether they were on another device meanwhile.
 		away.askWith(() => void this.refresh());
@@ -160,7 +132,6 @@ class Settings {
 		document.addEventListener('visibilitychange', this.#hide);
 	}
 
-	/** Whether this person is hidden now. It turns false by itself when the time they hid for is up. */
 	get hidden(): boolean {
 		return hiddenAt(this.presence, this.presenceUntil, clock.now);
 	}
@@ -173,22 +144,18 @@ class Settings {
 		});
 	}
 
-	/** Show where this person is again. */
 	reveal() {
 		this.set({ presence: 'shown', presenceUntil: null });
 	}
 
-	/** This person's status, while it stands. It turns null by itself when the time it was set for is up. */
 	get liveStatus(): Status | null {
 		return liveAt(this.status, clock.now);
 	}
 
-	/** Set a status, or, given null, clear it. */
 	setStatus(status: Status | null) {
 		this.set({ status: status ? statusRecord(status) : null });
 	}
 
-	/** Whether the choices are in the person's account, rather than only in this browser. */
 	get inAccount(): boolean {
 		return this.sync === 'synced' || this.sync === 'saving';
 	}
@@ -247,7 +214,6 @@ class Settings {
 		await this.refresh();
 	}
 
-	/** Read the account's choices again, unless they were read in the last `within` milliseconds. */
 	refresh(within = 0): Promise<void> {
 		if (!this.#remote) return Promise.resolve();
 		if (this.#reading) return this.#reading;
@@ -301,10 +267,9 @@ class Settings {
 					this.#first = false;
 					this.#pending = merge(this.#unsynced(theirs), this.#pending);
 				}
-				// What was changed here and not yet saved wins over what was read. The
-				// account not naming an app means none is picked (another device may
-				// have taken the pick away), so that is put here too, and the same for
-				// a time to be hidden until, and a status.
+				// What was changed here and not yet saved wins over what was read.
+				// The account not naming one of these means another device may have
+				// taken it away, so that is put here too.
 				this.#apply(
 					merge(
 						{ blueskyClient: null, presenceUntil: null, status: null, ...theirs },
@@ -344,14 +309,13 @@ class Settings {
 		// Read further in this browser than the account says: the account catches up.
 		const theirSeen = theirs.notificationsSeen ? Date.parse(theirs.notificationsSeen) : 0;
 		if (seen.at > theirSeen) out.notificationsSeen = new Date(seen.at).toISOString();
-		// The same for a room looked in here later than the account says.
+		// The same for a room looked in here later than the account says, and for
+		// the tour.
 		if (ahead(looked.kept(), theirs.roomsLooked)) out.roomsLooked = looked.looks();
-		// And for the tour.
 		if (tour.whose && tourAhead(tour.record, theirs.tour)) out.tour = tour.record;
 		return out;
 	}
 
-	/** Put choices on this device. */
 	#apply(prefs: Prefs) {
 		if (prefs.theme && prefs.theme !== theme.choice) theme.set(prefs.theme);
 		if (prefs.palette && prefs.palette !== theme.picked) theme.setPalette(prefs.palette);
@@ -413,7 +377,6 @@ class Settings {
 			} catch (e) {
 				if (remote !== this.#remote) return;
 				console.warn('Settings save', e);
-				// What was not saved is kept, to send with the next try.
 				this.#failed(spaceFailure(e));
 			}
 		})().finally(() => (this.#saving = null));

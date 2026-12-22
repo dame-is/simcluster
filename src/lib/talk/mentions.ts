@@ -1,14 +1,12 @@
 /**
- * Members to mention in the chat and the forum, as someone types @ and the
- * start of a name or a handle; and, in the chat, members to call there,
- * after @@ (./summons.ts).
+ * Members to mention, as someone types @ and the start of a name or a
+ * handle; and, in the chat, members to call there, after @@ (./summons.ts).
  *
- * The list comes from the group's own member list (src/lib/atproto/
- * group.svelte.ts), which the site reads for members anyway. Bluesky's
- * public search, which the Bluesky composer uses, is not asked: it would
- * see who is being looked for in a members-only group, a little at a time.
- * Only members can be mentioned this way, which is also everyone who can
- * read the rooms.
+ * The list comes from the group's own member list
+ * (src/lib/atproto/group.svelte.ts), which the site reads for members
+ * anyway. Bluesky's public search, which the Bluesky composer uses, is not
+ * asked: it would see who is being looked for in a members-only group, a
+ * little at a time.
  *
  * Pure, so it can be tested without a browser.
  */
@@ -18,7 +16,6 @@ import { usableHandle } from './handle.ts';
 
 export { usableHandle };
 
-/** Someone who can be mentioned: their DID, their handle, and the name they go by. */
 export type Mentionable = { did: string; handle: string; name: string };
 
 /** Each member's handle, in lower case, to their DID: what ./richtext.ts marks as a mention. */

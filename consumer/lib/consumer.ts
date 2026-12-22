@@ -1,15 +1,13 @@
 /**
  * The consumer: keeps the stream open for every tracked account, writes
- * what it brings to Supabase in batches, and does what has to happen on a
- * clock (simcluster.tick, and crossings_tick for Crossings when the schema
- * has it: crossings.ts), checks the labeler for joins and leaves, and
- * reads everyone's follows and blocks once a day.
+ * what it brings to Supabase in batches, and does the rest on a clock: the
+ * roll-ups (simcluster.tick), Crossings (crossings.ts), push notifications
+ * (push/clock.ts), the labeler's joins and leaves, and everyone's follows
+ * and blocks once a day.
  *
  * The cursor. Each batch carries the Jetstream time up to which every lane
- * is stored, worked out before the batch is sent: for each lane, the
- * latest time it has seen, or just before its oldest row still waiting.
- * After a restart, every lane starts a few seconds before that, so nothing
- * is missed and what comes twice is stored once.
+ * is stored. After a restart, every lane starts a few seconds before that,
+ * so nothing is missed and what comes twice is stored once.
  */
 
 import { readFileSync } from 'node:fs';
@@ -424,7 +422,6 @@ export class Consumer {
 	}
 }
 
-/** Write the saved graph's accounts and communities (simcluster.seed_accounts). */
 export async function seed(store: Store, log: Log, graphFile: string) {
 	const rows = seedRows(JSON.parse(readFileSync(graphFile, 'utf8')));
 	const n = await retry(() => store.rpc<number>('seed_accounts', { p_rows: rows }));

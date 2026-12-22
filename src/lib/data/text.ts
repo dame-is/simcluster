@@ -50,7 +50,6 @@ export function hostOf(url: string): string {
 	}
 }
 
-/** How long ago `at` was, in a few words. */
 export function timeAgo(at: number, now: number): string {
 	const s = Math.max(0, Math.round((now - at) / 1000));
 	if (s < 45) return 'just now';

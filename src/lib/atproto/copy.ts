@@ -80,7 +80,6 @@ export type Listed = { repo: string; at: number; known: boolean };
 export type CopyOptions = {
 	/** The space's address. */
 	space: string;
-	/** The member reading. */
 	did: string;
 	/** What to call the space in the console. */
 	name: string;
@@ -356,7 +355,6 @@ export class SpaceCopy {
 			});
 	}
 
-	/** Wait for a pull, but not for long. */
 	#patiently(pull: Promise<void>): Promise<void> {
 		return new Promise((done) => {
 			const timer = setTimeout(done, PATIENCE_MS);
@@ -456,8 +454,7 @@ export class SpaceCopy {
 
 /**
  * Do something, but not for longer than this: past it, or when `stop` is
- * called, it fails. That is not left to what is being done, which may go on
- * waiting for a server after its signal has told it to stop.
+ * called, it fails even if the work ignores its signal.
  */
 function within<T>(ms: number, work: (signal: AbortSignal) => Promise<T>) {
 	const controller = new AbortController();

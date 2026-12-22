@@ -73,7 +73,7 @@
 		}
 		return out;
 	});
-	/** Each answer's replies laid out as a forum thread's: each under the one it answers (src/lib/forum/tree.ts). */
+	/** Each answer's replies, each under the one it answers (src/lib/forum/tree.ts). */
 	const trees = $derived(
 		new Map([...repliesTo].map(([answer, replies]) => [answer, replyTree(replies)] as const))
 	);
@@ -139,11 +139,9 @@
 	/* ── Replying ── */
 
 	/*
-	 * Replies nest as the forum's do, with the forum's own tree
-	 * (src/lib/forum/ReplyTree.svelte): Reply on a reply opens a box under it,
-	 * and Reply on the answer one under its replies. One box is open at a
-	 * time, either way (`ui.answering`: the answer's id or the reply's), and
-	 * what is written and not sent is kept by what it answers, for the visit.
+	 * One reply box is open at a time (`ui.answering`: the answer's id or the
+	 * reply's), and what is written and not sent is kept by what it answers,
+	 * for the visit.
 	 */
 
 	function sendReply(event: SubmitEvent, answer: string) {
@@ -190,7 +188,7 @@
 	let reached = '';
 
 	// Brought into view and lit: on arriving, once the rooms are read, and each time a link to it
-	// is pressed. For a reply, what it is under is opened first, as in the forum.
+	// is pressed. For a reply, what it is under is opened first.
 	$effect(() => {
 		const to = replyTarget;
 		const id = to?.id ?? target;
@@ -400,8 +398,7 @@
 								</div>
 							{/if}
 
-							<!-- Each reply under the one it answers, folding away as in the forum. Always there, even
-							     empty, so the first reply to come in is tinted like the rest. -->
+							<!-- Always there, even empty, so the first reply to come in is tinted like the rest. -->
 							<div
 								class="replies"
 								role="group"
@@ -655,7 +652,6 @@
 		box-shadow: 0 0 0 1px var(--room);
 	}
 
-	/* Reply and React, under the answer, as the forum's are under a reply. */
 	.acts {
 		display: flex;
 		align-items: center;
@@ -690,8 +686,6 @@
 		background: var(--bg-secondary);
 	}
 
-	/* The replies to an answer: a step in, with a line down the side, and the replies to those
-	   further in, as in the forum. */
 	.replies {
 		margin-top: 4px;
 		padding: 2px 0 2px 14px;

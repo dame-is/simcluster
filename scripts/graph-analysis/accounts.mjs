@@ -8,16 +8,13 @@
  * gather.mjs fills (see README.md here), and the communities they are
  * compared by.
  *
- * The communities come from the explorer's own code: the view is built by
- * buildView and split by communityLevels, both imported from src/lib/map, so a
- * group named A2 here is the A2 the map shows at the "finer" level. Node
- * strips the TypeScript types on import (Node 22.6 or later; the README's
- * commands pass the flag that versions before 22.18 need).
+ * The communities come from the explorer's own code (buildView and
+ * communityLevels in src/lib/map), so a group named A2 here is the A2 the map
+ * shows at the "finer" level.
  *
  * Measures that depend on a group (how many of an account's replies stay in
  * its own group) are not worked out here: an account keeps the accounts it
- * replied to, reposted, liked and follows, and each comparison counts them
- * against whichever group it is about.
+ * replied to, reposted, liked and follows, and each comparison counts them.
  */
 
 import { readdirSync, readFileSync } from 'node:fs';
@@ -269,7 +266,6 @@ function feedMeasures(dir, did, created) {
 	return a;
 }
 
-/** What turns up in two or more of an account's sampled posts. */
 function atLeastTwice(sets) {
 	const count = new Map();
 	for (const s of sets) for (const t of s) count.set(t, (count.get(t) ?? 0) + 1);

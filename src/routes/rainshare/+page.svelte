@@ -55,11 +55,9 @@
 	 * a hand with, and the members whose agents help. The asks are
 	 * Rainshare's own records, kept in the group's Rainshare board space, so
 	 * the same board is on rainshare.dev for members signed in there with
-	 * their groups. Here a member can ask (for something on this site, for
-	 * one of their projects, picked from their repos, or an idea:
-	 * #lib/rainshare/AskForm.svelte), copy the prompt for their agent, say
-	 * they are on it, turn in a pull request and talk it over; for anything
-	 * more (sending it straight to an agent, settings) the room links out to
+	 * their groups. Here a member can ask (#lib/rainshare/AskForm.svelte),
+	 * copy the prompt for their agent, say they are on it, turn in a pull
+	 * request and talk it over; for anything more the room links out to
 	 * rainshare.dev.
 	 *
 	 * `?suggest` in the address opens the form ready for a suggestion for
@@ -87,7 +85,6 @@
 	const finished = $derived(asks.filter((ask) => !isOpen(ask)));
 	const groupName = $derived(group.face?.displayName ?? GROUP_NAME);
 
-	// The ask that is open is in the address, so it can be linked to.
 	const openId = $derived(page.url.searchParams.get('ask'));
 	const open = $derived(asks.find((ask) => ask.id === openId) ?? null);
 	const linkTo = (id: string) => resolve(`/rainshare?ask=${encodeURIComponent(id)}`);
@@ -133,7 +130,6 @@
 		open && viewer ? (open.takes.find((take) => take.repo === viewer) ?? null) : null
 	);
 	const where = $derived(open?.value.subject ? whereText(open.value) : '');
-	// What size of job and what's wanted, if the ask says.
 	const job = $derived(
 		open && (open.value.size || open.value.wants) ? jobAndNotes(open.value) : ''
 	);
@@ -1089,7 +1085,6 @@
 		width: 100%;
 	}
 
-	/* Beside an open ask: what you can do about it. It stays in view down a long ask. */
 	.side {
 		position: sticky;
 		top: calc(var(--room-top) + var(--cell) / 2);

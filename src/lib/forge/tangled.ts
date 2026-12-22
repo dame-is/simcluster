@@ -5,27 +5,23 @@
  * DID, hosted by a knot: a server that keeps the git repository and serves
  * it over XRPC (`org.tangled.git.*`). Tangled's index, at api.tangled.org,
  * finds a repository by its owner and name and lists its issues and their
- * comments. Both answer any site's browser (they send
- * `Access-Control-Allow-Origin: *`) and need no sign-in to read a public
- * repository. The methods are in Tangled's own lexicons and docs:
- * https://tangled.org/tangled.org/core (lexicons/org/tangled/,
- * docs/src/content/docs/api/). docs/forge.md says what was tried.
+ * comments. Neither needs a sign-in. The methods are in Tangled's own
+ * lexicons and docs: https://tangled.org/tangled.org/core
+ * (lexicons/org/tangled/, docs/src/content/docs/api/), and docs/tangled.md
+ * says which are used.
  *
  * Writing an issue goes through the knot too, as the person: ./file.ts.
  */
 
 import { remote } from '#lib/atproto/xrpc.ts';
 
-/** Tangled's index of repositories, issues and comments. */
 export const TANGLED_API = 'https://api.tangled.org';
 
-/** Tangled's own pages, for a link to the same thing there. */
 export const TANGLED_WEB = 'https://tangled.org';
 
 /** The collection an issue is a record of. A pull request is the same record with a target branch. */
 export const TICKET = 'org.tangled.track.ticket';
 
-/** A repository on Tangled, as the room needs it. */
 export type Repo = {
 	/** The repository's own DID, which every knot method takes. */
 	did: string;
@@ -56,7 +52,6 @@ export type Tree = { entries: Entry[]; lastCommit?: Commit };
 
 export type Language = { name: string; size: number; percentage: number };
 
-/** An issue, as the room lists it. */
 export type Issue = {
 	uri: string;
 	cid: string;
@@ -83,9 +78,9 @@ export type Comment = {
 type Query = Record<string, string | number | undefined>;
 
 /**
- * How long a read waits for an answer before it is given up as failed. A
- * knot that is down can leave a request open for a minute or more, and the
- * room would show its bones all that time with no way to try again.
+ * How long a read waits before it is given up as failed. A knot that is
+ * down can leave a request open for a minute or more, with no way to try
+ * again.
  */
 export const WAIT = 20_000;
 
@@ -110,7 +105,7 @@ export function partsOf(uri: string): { did: string; collection: string; key: st
 	return m ? { did: m[1], collection: m[2], key: m[3] } : null;
 }
 
-/** Find a repository by its owner's DID and its name. */
+/** `owner` is a DID. */
 export async function findRepo(owner: string, name: string): Promise<Repo> {
 	const r = await api<{
 		uri: string;
@@ -137,7 +132,6 @@ export const getEntry = (repo: Repo, ref: string, path: string) =>
 export const blobUrl = (repo: Repo, ref: string, path: string) =>
 	`https://${repo.knot}/xrpc/org.tangled.git.getBlob?${new URLSearchParams({ repo: repo.did, ref, path })}`;
 
-/** A file's bytes. */
 export async function getBlob(repo: Repo, ref: string, path: string): Promise<Uint8Array> {
 	const res = await fetch(blobUrl(repo, ref, path), {
 		credentials: 'omit',
@@ -171,7 +165,6 @@ export const listLanguages = (repo: Repo, ref: string) =>
 		(r) => r.languages ?? []
 	);
 
-/** How many people have starred it on Tangled. */
 export const countStars = (repo: Repo) =>
 	api<{ count: number }>('org.tangled.feed.countStars', { subject: repo.did }).then((r) => r.count);
 
@@ -219,7 +212,6 @@ export async function listIssues(
 	};
 }
 
-/** One issue, by its address. */
 export async function getIssue(uri: string): Promise<Issue | null> {
 	const r = await api<Record<string, unknown>>('org.tangled.track.getTicketView', { uri });
 	const author = (r.author ?? {}) as Record<string, unknown>;

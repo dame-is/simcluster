@@ -33,7 +33,6 @@ const TICK = 5_000;
 /** How often, at most, it is written down that the site is still in view. */
 const NOTE = 30_000;
 
-/** The browser's offer to install the site. */
 type Offer = Event & {
 	prompt(): Promise<unknown>;
 	userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
@@ -71,7 +70,6 @@ class HomeScreen {
 	/** How long the site has been in view in this visit, in milliseconds, counted every few seconds. */
 	inView = $state(0);
 
-	/** When it was last counted. */
 	#now = $state(0);
 
 	#offer = $state.raw<Offer | null>(null);

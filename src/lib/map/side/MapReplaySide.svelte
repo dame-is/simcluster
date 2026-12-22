@@ -42,12 +42,10 @@
 	}: {
 		/** The playhead. */
 		at: number;
-		/** The activity sample for that moment, if there is one. */
 		sample: Sample | null;
 		/** When the activity line starts, once it is read. */
 		lineStart: number | null;
 		lineError: string | null;
-		/** The outage the moment falls in, if any. */
 		outage: Outage | null;
 		/** The hour the playhead is in, and how it stands. */
 		hourStart: number;

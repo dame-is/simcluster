@@ -12,15 +12,12 @@
 
 	/**
 	 * The card beside the redth.at room's floor (./Floor.svelte) for the post
-	 * that is picked on it: where it stands in the order, its topic, its
-	 * title, where its link goes, the start of what it says, who posted it,
-	 * its votes, how many comments it has and the best-liked of them, and
-	 * the way in. The floor's tiles have no room for votes, so this is where
-	 * a post is voted on without opening it.
+	 * that is picked on it. The floor's tiles have no room for votes, so this
+	 * is where a post is voted on without opening it. It stays in view while
+	 * the floor scrolls beside it.
 	 *
-	 * It stays in view while the floor scrolls beside it. A post from someone
-	 * hidden from the member says only that, and can still be opened, where
-	 * the stub has a way to show it.
+	 * A post from someone hidden from the member says only that, and can still
+	 * be opened, where the stub has a way to show it.
 	 */
 	let {
 		post,
@@ -189,7 +186,6 @@
 		color: var(--text-secondary);
 	}
 
-	/* What someone answered, set off from the post's own words. */
 	.answer {
 		display: grid;
 		gap: 6px;

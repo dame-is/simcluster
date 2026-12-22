@@ -2,27 +2,18 @@ import type { TypingMode } from '#lib/data/types.ts';
 
 /**
  * The arithmetic of Typing speed: words come up in a row and are typed with
- * a space after each. The score is words a minute, where a word is five
- * characters, the way typing tests count, so a run of short words is worth
- * no more than a run of long ones.
+ * a space after each. Only what was typed right counts. A word entered wrong
+ * is worth nothing, and there is no going back to it. Two of the modes
+ * (modes.ts) are stricter: in Passage a word can't be entered until it is
+ * right, and in No mistakes the first wrong letter ends the run.
  *
- * Only what was typed right counts. A word entered wrong is worth nothing,
- * and there is no going back to it, so leaning on the keys scores less than
- * typing does. Two of the modes (modes.ts) are stricter. In Passage a word
- * can't be entered until it is right, and the run is over when the last one
- * is. In No mistakes the first wrong letter ends the run.
- *
- * A sentence is its words, each with whatever punctuation touches it. The
- * common words are here, and the sentences and passages in texts.ts.
+ * The common words are here, and the sentences and passages in texts.ts.
  */
 
-/** How many characters count as one word. */
+/** How many characters count as one word, as typing tests have it, so short words are worth no more than long ones. */
 const WORD = 5;
 
-/**
- * What Words gives people to type: common words, in small letters, with
- * nothing in them a phone's keyboard has to hunt for.
- */
+/** What Words gives people to type, with nothing in it a phone's keyboard has to hunt for. */
 export const WORDS: readonly string[] = (
 	'the be to of and a in that have it for not on with he as you do at this but his by from ' +
 	'they we say her she or an will my one all would there their what so up out if about who ' +
@@ -96,13 +87,11 @@ export const plain = (typed: string) =>
 		.replace(/\s/g, ' ');
 
 /**
- * The run after the field changes to `value`. A space enters the word
- * before it, right or wrong, and the field starts again for the next. A
- * space with nothing before it enters nothing, so a doubled space does not
- * skip a word. In Passage, a space after a word that isn't right is one more
- * wrong key, and stays in the field to be taken back. Letters that were
- * already in the field are not counted twice, and letters taken back are not
- * taken off the count: a key pressed was pressed.
+ * The run after the field changes to `typed`. A space enters the word
+ * before it, right or wrong, and one with nothing before it enters nothing.
+ * In Passage, a space after a word that isn't right is one more wrong key,
+ * and stays in the field to be taken back. Letters that were already in the
+ * field are not counted twice, and letters taken back stay counted.
  */
 export function take(run: Run, typed: string): Run {
 	const value = plain(typed);
@@ -133,10 +122,7 @@ export function take(run: Run, typed: string): Run {
 
 export type Mark = 'right' | 'wrong' | 'todo';
 
-/**
- * A word letter by letter against what has been typed of it: each letter
- * typed is right or wrong, and the rest are still to do.
- */
+/** A word letter by letter against what has been typed of it. */
 export function letters(word: string, typed: string): { letter: string; mark: Mark }[] {
 	return [...word].map((letter, i) => ({
 		letter,
@@ -150,7 +136,6 @@ export const astray = (word: string, typed: string) => !word.startsWith(typed);
 /** A word that was typed wrong, and what was typed for it. */
 export type Slip = { word: string; typed: string };
 
-/** The words of a run that were entered wrong, in order. */
 export const missed = (run: Run): Slip[] =>
 	run.entered.flatMap((typed, i) =>
 		typed === run.words[i] ? [] : [{ word: run.words[i], typed }]
@@ -165,9 +150,8 @@ export function slip(run: Run): Slip | null {
 }
 
 /**
- * Whether a run is over before any clock says so: a passage typed to its
- * end, which needs no space after the last word, or a mistake in No
- * mistakes.
+ * Whether a run is over before any clock says so: a mistake in No mistakes,
+ * or a passage typed to its end, which needs no space after the last word.
  */
 export function over(run: Run): boolean {
 	if (run.mode === 'flawless') return slip(run) !== null;
@@ -188,9 +172,8 @@ export type Result = {
 
 /**
  * What a run comes to over `ms` milliseconds. Each word entered right
- * counts its letters and the space after it. So does as much of the word
- * in hand as has been typed, while it is right so far: the clock should
- * not throw away the last half of a word. For No mistakes, `ms` is its
+ * counts its letters and the space after it, and the word in hand what has
+ * been typed of it, while it is right so far. For No mistakes, `ms` is its
  * whole minute however soon the run ended, so that its words a minute are
  * the words typed.
  */

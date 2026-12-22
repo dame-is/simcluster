@@ -1,9 +1,8 @@
 /**
  * What the page is waiting for, counted. Whatever shows a stand-in for
  * something that has not arrived holds this while it does
- * (src/lib/ui/Skeleton.svelte), and the mark in the site's bar waits for as
- * long as anything is held (src/lib/ui/Header.svelte). So a page never has
- * to tell the bar that it is busy: showing bones is saying so.
+ * (src/lib/ui/Skeleton.svelte), and the site's mark waits for as long as
+ * anything is held (src/lib/ui/Header.svelte).
  */
 
 class Busy {
@@ -12,7 +11,6 @@ class Busy {
 	#held = 0;
 	#any = $state(false);
 
-	/** Whether anything is being waited for. */
 	get any(): boolean {
 		return this.#any;
 	}

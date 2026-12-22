@@ -1,10 +1,8 @@
 /**
  * Who gets in. The rooms that keep what people write are the group's, so
- * for those the site asks two things: is this person signed in, and is the
- * group's host saying they are a member? Until both are yes, those rooms
- * show as locked, with what would open them (src/lib/ui/Locked.svelte).
- * The Map and the Directory are open to everyone (OPEN_ROOMS in
- * src/lib/rooms.ts).
+ * they show as locked (src/lib/ui/Locked.svelte) until this person is signed
+ * in and the group's host says they are a member. The rest are open to
+ * everyone (OPEN_ROOMS in src/lib/rooms.ts).
  *
  * This is what the page shows, not what keeps the rooms private: the group's
  * host does that, by letting nobody but members read the rooms space.
@@ -18,7 +16,6 @@ import { group } from './group.svelte.ts';
 export type Access =
 	/** Still finding out: the sign-in is being picked up, or the group asked. */
 	| { kind: 'checking'; text: string }
-	/** Not signed in. */
 	| { kind: 'out' }
 	/** Signed in, and not a member (yet): the group page is where to join. */
 	| { kind: 'outsider' }
@@ -60,23 +57,19 @@ export function access(): Access {
 export const isAdmin = () => !!group.standing?.roles?.includes('admin');
 
 /**
- * Whether a room is still being built and so shut to this member: one in
- * UNDER_CONSTRUCTION, to a member who isn't an admin. Someone who isn't a
- * member is shut out of it as out of any members' room, so it says no for
- * them.
+ * Whether a room is still being built (UNDER_CONSTRUCTION) and so shut to
+ * this member. For someone who isn't a member it says no: they are shut out
+ * of it as out of any members' room.
  */
 export const building = (room: Room) =>
 	UNDER_CONSTRUCTION.has(room.id) && access().kind === 'member' && !isAdmin();
 
-/** Whether a room is open to everyone, signed in or not. */
 export const openToAll = (room: Room) => !room.keeps && OPEN_ROOMS.has(room.id);
 
 /**
- * Which rooms are open and which are not, in a sentence, for telling a
- * visitor what they can go into: "Feed, Map, Directory and Landmarks are
- * open to anyone. The other rooms are for members of the simcluster group."
- * It says "group" after the name, because the group is called what the
- * scene is, and being in one is not being in the other.
+ * Which rooms are open and which are not, in a sentence for a visitor. It
+ * says "group" after the name, because the group is called what the scene is,
+ * and being in one is not being in the other.
  */
 export function whoGetsIn(groupName: string): string {
 	const open = ROOMS.filter(openToAll).map((room) => room.name);
@@ -112,8 +105,7 @@ export function gate(room: Room): Gate {
 }
 
 /**
- * Whether a room shows as locked: on the home page, in the lists of places,
- * on the card of a picked room. One still being built is locked to a member
+ * Whether a room shows as locked. One still being built is locked to a member
  * who isn't an admin, and `building` says so, for its own mark.
  */
 export const locked = (room: Room) =>

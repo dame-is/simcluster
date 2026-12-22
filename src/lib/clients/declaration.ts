@@ -1,17 +1,14 @@
 /**
  * Aturi's client declaration (`to.aturi.client.declaration`, key `self`): a
- * public record in a person's own repo that says which app they open each
- * kind of atproto link in, for any app to read. This site reads the
- * signed-in person's, to open their Bluesky links in the app they declared
- * when they haven't picked one here, and publishes one when they ask it to.
+ * public record in a person's own repo that says which app they open each kind
+ * of atproto link in, for any app to read. This site reads the signed-in
+ * person's, to open their Bluesky links in the app they declared when they
+ * haven't picked one here, and publishes one when they ask it to
+ * (./declaration.svelte.ts).
  *
  * Publishing only ever changes what the record says for Bluesky links
- * (`bluesky-social`). Anything else in it, such as the explorer they use
- * for other records, or a kind of link this site has never heard of, is
- * written back as it was: those aren't this site's to change.
- *
- * No state, so it can be tested: reads and writes go through the session
- * they are given.
+ * (`bluesky-social`). Anything else in it, a kind of link this site has never
+ * heard of included, is written back as it was: it isn't this site's to change.
  */
 
 import { DECLARATION } from '#lib/atproto/config.ts';
@@ -43,11 +40,7 @@ export function blueskyEntry(record: PreferredClientsRecord | null): ClientPrefe
 	return record?.preferences.find((p) => p.category === BLUESKY) ?? null;
 }
 
-/**
- * What an entry declares, in words: "Blacksky", or "Mu, with Blacksky on
- * phones and tablets", or "Blacksky on phones and tablets and Mu on
- * computers".
- */
+/** What an entry declares, in words: "Blacksky", or "Mu, with Blacksky on phones and tablets". */
 export function describeEntry(entry: ClientPreference): string {
 	const devices = [
 		entry.mobile && `${declaredName(entry.mobile)} on phones and tablets`,
@@ -58,7 +51,6 @@ export function describeEntry(entry: ClientPreference): string {
 	return any ? `${any}, with ${devices.join(' and ')}` : devices.join(' and ');
 }
 
-/** Whether an entry names a different app for phones or computers. */
 export const splits = (entry: ClientPreference | null) => !!(entry?.mobile || entry?.desktop);
 
 /** Whether a declaration already names this catalog app for Bluesky links, on every device. */
@@ -68,10 +60,9 @@ export function declares(record: PreferredClientsRecord | null, waypoint: string
 }
 
 /**
- * The record to write: the one there (as it was written, not as parsed),
- * with `client` as the app for Bluesky links on every device, in place of
- * whatever it said for them before. Every other entry, and every other
- * field, is kept as it was. Stamped with its type and the time.
+ * The record to write: the one there, as it was written and not as parsed, so
+ * that every other entry and field is kept, with `client` as the app for
+ * Bluesky links on every device.
  */
 export function withBlueskyClient(
 	raw: unknown,
@@ -118,8 +109,7 @@ export async function readDeclaration(session: Fetcher, did: string): Promise<Re
 /**
  * Publish `client` as the app someone opens Bluesky links in: read what is
  * there, change only that, and write it back only if nobody else changed it
- * meanwhile (`swapRecord`). If someone did, Aturi on another device say,
- * read again and try once more. Gives back what was written.
+ * meanwhile (`swapRecord`). If someone did, read again and try once more.
  */
 export async function publishBlueskyClient(
 	session: Fetcher,

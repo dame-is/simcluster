@@ -64,18 +64,10 @@
 	 * on redth.at for members signed in there, and what is posted there shows
 	 * here.
 	 *
-	 * The posts are laid out one of two ways, which a switch at the end of
-	 * the room's tools picks and the browser remembers
-	 * (src/lib/redthat/view.svelte.ts): as a floor of tiles, the first in
-	 * the order largest (Floor.svelte), or as a ledger, a line to a post
-	 * (Ledger.svelte). Either can be put in order by Hot, New or Top, and
-	 * narrowed to one of the topics the group has set out. `?post=` in the
-	 * address opens a post, so one can be linked to, and `#reply-…` after it
-	 * a comment in it.
-	 *
-	 * The posts have the sheet's whole width, so the form that posts
-	 * something is a box the room opens: from the plot at the end of the
-	 * floor, from a button over the ledger, and on a phone from the dock.
+	 * The posts are laid out as a floor of tiles
+	 * (src/lib/redthat/Floor.svelte) or as a ledger, a line to a post
+	 * (src/lib/redthat/Ledger.svelte). `?post=` in the address opens a post,
+	 * so one can be linked to, and `#reply-…` after it a comment in it.
 	 *
 	 * Who may read the community is the group's host's to decide, not this
 	 * page's: it shows what the space hands back, and says why when it hands
@@ -115,7 +107,6 @@
 	const heat = $derived(heatOf(posts.filter(inLists), clock.now));
 	const view = $derived(redthatView.current);
 
-	// The post that is open is in the address, so it can be linked to.
 	const openId = $derived(page.url.searchParams.get('post'));
 	const open = $derived(posts.find((post) => post.id === openId) ?? null);
 	const linkTo = (id: string) => resolve(`/redthat?post=${encodeURIComponent(id)}`);
@@ -621,7 +612,6 @@
 		<div class="redthat">
 			<section aria-label="Posts">
 				<div class="tools">
-					<!-- On a phone the order goes to the dock, with the switch and the button that posts. -->
 					<DockTools label="redth.at tools">
 						<div class="sort switch" role="group" aria-label="Order the posts" {@attach thumb}>
 							{#each SORTS as sort (sort.id)}
@@ -723,7 +713,6 @@
 </RoomShell>
 
 <style>
-	/* The posts have the sheet's whole width. An open post has its thread, and the other posts beside it. */
 	.redthat {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
@@ -735,11 +724,7 @@
 		gap: var(--cell);
 	}
 
-	/*
-	 * The order, the topics when the group has set some out, and at the far
-	 * end the switch between the floor and the ledger: a cell above the
-	 * posts, so the posts start on one of the paper's lines.
-	 */
+	/* A cell above the posts, so the posts start on one of the paper's lines. */
 	.tools {
 		display: flex;
 		flex-wrap: wrap;
@@ -895,9 +880,8 @@
 	}
 
 	/*
-	 * The votes down the side, and beside them the title, who posted it, and then what it says, as
-	 * close under that as anywhere: the votes stand beside all of it, and don't push the words down.
-	 * The "…" has the corner to itself.
+	 * The votes stand beside all of the post, and don't push the words down. The "…" has the corner
+	 * to itself.
 	 */
 	.open {
 		display: grid;
@@ -1047,7 +1031,6 @@
 			gap: 24px;
 		}
 
-		/* On the dock: the order at one end, and at the other the switch and the button that posts. */
 		.sort,
 		.views,
 		.end {

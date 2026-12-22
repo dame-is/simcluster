@@ -1,16 +1,15 @@
 /**
  * What the site wears: light or dark, and one of a few palettes.
  *
- * Both follow the system until the visitor chooses, and each choice is kept
- * in this browser. Left alone, the shade follows the system's light or dark
- * and the palette is the first one, or the high-contrast one where the
- * system asks for more contrast. src/app.html sets `data-theme` and
- * `data-palette` on <html> before the first paint, so a reload never flashes
- * another look; from then on this module keeps them in step.
+ * Both follow the system until the visitor chooses (the palette is the
+ * high-contrast one where the system asks for more contrast), and each choice
+ * is kept in this browser. src/app.html sets `data-theme` and `data-palette` on
+ * <html> before the first paint, so a reload never flashes another look; from
+ * then on this module keeps them in step.
  *
  * The palettes' colours are in src/palettes.css, written from
- * scripts/build-palettes.mjs. The list here names them for the picker, in
- * the same order.
+ * scripts/build-palettes.mjs. The list here names them for the picker, in the
+ * same order.
  */
 
 export const THEMES = [
@@ -78,9 +77,7 @@ class Theme {
 
 	/** The palette the visitor picked, or null while they have not. */
 	picked = $state<PaletteId | null>(inBrowser ? kept(PALETTE_KEY, isPalette) : null);
-	/** Whether the system asks for more contrast. */
 	wantsContrast = $state(more?.matches ?? false);
-	/** The palette the page is wearing. */
 	palette = $derived<PaletteId>(
 		this.picked ?? (this.wantsContrast ? CONTRAST_PALETTE : DEFAULT_PALETTE)
 	);
@@ -111,10 +108,9 @@ class Theme {
 	}
 
 	/**
-	 * Put the look on the page. Where the browser can, the page in its old
-	 * colours fades into the page in its new ones (a view transition with
-	 * nothing said about it, which is a cross-fade: src/motion.css). Where it
-	 * cannot, or less motion is asked for, the colours change in one frame.
+	 * Put the look on the page. Where the browser can, the old colours fade
+	 * into the new ones (a view transition: src/motion.css). Where it cannot,
+	 * or less motion is asked for, they change in one frame.
 	 */
 	private wear() {
 		const root = document.documentElement;

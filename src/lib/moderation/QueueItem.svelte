@@ -15,9 +15,8 @@
 
 	/**
 	 * One reported thing in the back room's queue: what it is and says, as
-	 * far as the rooms still have it, how often it was reported, and what a
-	 * moderator can do about it (hide or show it, resolve it or open it
-	 * again, with a note) and what has been done before.
+	 * far as the rooms still have it, what a moderator can do about it, and
+	 * what has been done before.
 	 */
 	let { subject }: { subject: Subject } = $props();
 

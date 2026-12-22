@@ -3,29 +3,21 @@
  * them whether to let this site act for them, and with what permissions
  * (src/lib/atproto/config.ts lists them). The site is a browser-only OAuth
  * client: the session lives in this browser's IndexedDB, bound to a key that
- * cannot be read out of it, and nothing passes through a server of ours.
- *
- * The OAuth library is loaded only when it is needed: to sign in, to come
- * back from signing in, or to pick up a session this browser already has.
- * A visitor who never signs in never downloads it.
+ * cannot be read out of it, and nothing passes through a server of ours. The
+ * OAuth library is loaded only when it is needed.
  *
  * An admin or moderator can also sign in as the group, at the group's host,
  * to act for it (`signInAsGroup`). That is a second session, kept beside
- * their own and never in place of it, and only for them: it is picked up
- * only while the person who made it is signed in, and goes when they sign
- * out. The library keeps one "current" account per browser, the last one
- * used, so the person's own session is always picked up by their DID.
+ * their own and never in place of it, and only for the person who made it.
+ * The library keeps one "current" account per browser, the last one used, so
+ * the person's own session is always picked up by their DID.
  *
  * A sign-in is let go only when it is over: run out or revoked at their
- * server, or no longer in this browser. Their server not answering, the
- * library not loading, or a trip to their server that does not come back
- * with anything (they pressed Deny, say) leaves whoever was signed in here
- * signed in, and the page tries again to pick them up. Every new sign-in
- * means their server's permission screen again, so one is never thrown away
- * for a failure that would have passed.
- *
- * What this browser keeps of the group's rooms between visits (./saved.ts)
- * lasts as long as the sign-in: letting go of it clears that too.
+ * server, or no longer in this browser. A server that doesn't answer, a
+ * library that doesn't load or a trip that comes back with nothing leaves
+ * them signed in, and the page tries again: every new sign-in means their
+ * server's permission screen again. Letting go clears what this browser keeps
+ * of the rooms too (./saved.ts).
  */
 
 import type { BrowserOAuthClient, OAuthSession } from '@atproto/oauth-client-browser';
@@ -75,9 +67,8 @@ import { forgetSaved, keepFor, tidySaved } from './saved.ts';
 const KEY = 'simcluster:account';
 
 /**
- * Who turns a handle into an account before signing in. A browser cannot ask
- * DNS itself, so this is Bluesky's public API, the same place the Directory
- * reads profiles from: it learns the handle being signed in with.
+ * Who turns a handle into an account before signing in, since a browser
+ * cannot ask DNS itself. It learns the handle being signed in with.
  */
 const HANDLE_RESOLVER = PUBLIC_APPVIEW;
 
@@ -103,12 +94,8 @@ const SIGN_OUT_MS = 5e3;
 
 /**
  * Set while this tab is away at the person's server having asked for
- * posting, liking and reposting, or following and blocking (signing in with
- * them, or allowing them later), for publishing their Aturi declaration,
- * for posting announcements, for reading their Bluesky notifications, for
- * opting out of Crossings or for seeing whom they mute, so that the page
- * knows what it asked for when it comes back. In this tab only: it lasts the trip there and back,
- * and no longer.
+ * that part, so that the page knows what it asked for when it comes back. In
+ * this tab only.
  */
 const ASKING_POST = 'simcluster:asking-post';
 const ASKING_REACT = 'simcluster:asking-react';
@@ -123,18 +110,13 @@ const ASKING_LABELS = 'simcluster:asking-labels';
 const ASKING_FILE = 'simcluster:asking-file';
 const ASKING_PHOTOS = 'simcluster:asking-photos';
 
-/**
- * Set while this tab is away at the group's host, signing in as the group
- * for an admin or moderator. Same tab, same trip, as the ones above.
- */
 const ASKING_GROUP = 'simcluster:asking-group';
 
 /**
- * A sign-in as the group that this browser keeps, and whose it is: the DID
- * of the person who was signed in when they made it, and what the group's
- * host granted. It is picked up again only for that person, and let go
- * when they sign out, so someone else signing in on the same browser never
- * finds themselves able to act as the group.
+ * A sign-in as the group that this browser keeps, and the DID of the person
+ * who made it. It is picked up again only for them, and let go when they sign
+ * out, so someone else on the same browser never finds themselves able to act
+ * as the group.
  */
 const AS_GROUP = 'simcluster:as-group';
 
@@ -238,7 +220,6 @@ function writeKept(kept: Kept | null) {
 	}
 }
 
-/** A path on this site to come back to, or the floor. */
 function backTo(state: string | null | undefined): string {
 	return state && state.startsWith('/') && !state.startsWith('//') ? state : '/';
 }
@@ -254,10 +235,9 @@ function mode(): 'web' | 'loopback' | null {
 export type Status = 'starting' | 'out' | 'in';
 
 /**
- * Whether this sign-in may post to Bluesky, and edit and delete posts:
- * `yes`, `no` (signing in to post would allow it), or `unknown` until the
- * sign-in's scope has been read, or when it could not be read. Unknown is
- * tried: the server says if it is no.
+ * Whether this sign-in may do one of the optional things: `unknown` until its
+ * scope has been read, or when it could not be read. Unknown is tried: the
+ * server says if it is no.
  */
 export type Posting = 'unknown' | 'yes' | 'no';
 
@@ -265,11 +245,7 @@ export type Posting = 'unknown' | 'yes' | 'no';
 const allowed = (granted: boolean, asked: boolean): Posting =>
 	granted ? 'yes' : asked ? 'unknown' : 'no';
 
-/**
- * The Bluesky parts the sign-in screen offers, each a box the person can
- * untick: posting, liking and reposting, and following and blocking. Any
- * left out can be allowed later, the first time it is wanted.
- */
+/** The Bluesky parts the sign-in screen offers, each a box the person can untick. */
 export type Choice = 'post' | 'react' | 'follow';
 export type Choices = Partial<Record<Choice, boolean>>;
 const CHOICES: readonly Choice[] = ['post', 'react', 'follow'];
@@ -283,7 +259,6 @@ export type Found = {
 	host: string;
 };
 
-/** Why a handle could not be looked up. */
 export class FindError extends Error {
 	constructor(readonly reason: 'missing' | 'offline' | 'unsupported' | 'elsewhere') {
 		super(reason);
@@ -306,40 +281,26 @@ class Account {
 	error = $state<string | null>(null);
 	/** True when the site now asks for more than this session was granted: signing in again fixes it. */
 	stale = $state(false);
-	/** The OAuth session, for making requests as the person. */
 	session = $state.raw<OAuthSession | null>(null);
-	/** Whether this sign-in may post to Bluesky, and edit and delete posts. */
+	/** What this sign-in may do on top of signing in, each as in Posting. */
 	posting = $state<Posting>('unknown');
-	/** Whether this sign-in may like and repost from the Feed, and read posts as the person (src/lib/feed). */
 	reacting = $state<Posting>('unknown');
-	/** Whether this sign-in may follow and block, and read who they know in common (src/lib/relations). */
 	following = $state<Posting>('unknown');
-	/** Whether this sign-in may publish the person's Aturi declaration (src/lib/clients/declaration.svelte.ts). */
 	declaring = $state<Posting>('unknown');
-	/** Whether this sign-in may post announcements, for an announcer (src/lib/notifications). */
 	announcing = $state<Posting>('unknown');
-	/** Whether this sign-in may read the person's Bluesky notifications (src/lib/notifications). */
 	notifying = $state<Posting>('unknown');
-	/** Whether this sign-in may opt the person out of Crossings and back in (src/lib/crossings/optout.svelte.ts). */
 	optingOut = $state<Posting>('unknown');
-	/** Whether this sign-in may ask for a proof that a device is the person's, for push notifications (src/lib/push). */
 	pushing = $state<Posting>('unknown');
-	/** Whether this sign-in may file an issue on the site's repository on Tangled (src/lib/forge/file.ts). */
 	filing = $state<Posting>('unknown');
-	/** Whether this sign-in may read whom the person mutes on Bluesky, and which lists (src/lib/blocks). */
 	readingMutes = $state<Posting>('unknown');
-	/** Whether this sign-in may read the person's choices about content warnings on Bluesky (src/lib/labels). */
 	readingLabelPrefs = $state<Posting>('unknown');
-	/** Whether this sign-in may use the Photos room: read the group's pool, add to it, upload pictures (src/lib/photos). */
 	photos = $state<Posting>('unknown');
 	/** True once a sign-in has just finished here, until the page has said where they stand (src/lib/ui/Arrival.svelte). */
 	arrived = $state(false);
 	/**
 	 * A session for the group's own account, for an admin or moderator acting
-	 * for the group (src/lib/atproto/moderation.svelte.ts). Its requests go
-	 * to the group's host, which allows each one only as far as the roles of
-	 * the person who made it allow. Null for everyone else, and until they
-	 * sign in as the group.
+	 * for the group (./moderation.svelte.ts). The group's host allows each
+	 * request only as far as the roles of the person who made it go.
 	 */
 	groupSession = $state.raw<OAuthSession | null>(null);
 	/** What the group's host granted that session, as it said. */
@@ -354,10 +315,8 @@ class Account {
 	#isOver: ((e: unknown) => boolean) | null = null;
 	/** Tries made to pick up the kept sign-in that failed for a reason that may pass. */
 	#tries = 0;
-	/** Stops waiting to try again, while the page waits. */
 	#stopWaiting: (() => void) | null = null;
 
-	/** The person's handle, once their profile has been read. */
 	get handle(): string | null {
 		return (this.did && profiles.get(this.did)?.handle) || null;
 	}
@@ -430,10 +389,9 @@ class Account {
 	}
 
 	/**
-	 * Whether an error picking up a session means it is over: run out or
-	 * revoked at the person's server, no longer in this browser, or unusable.
-	 * The library has deleted it by then. Anything else (their server not
-	 * answering, a request that timed out, the library not loading) may pass.
+	 * Whether an error picking up a session means it is over: run out, revoked,
+	 * no longer in this browser, or unusable. The library has deleted it by
+	 * then. Anything else may pass.
 	 */
 	#over(e: unknown): boolean {
 		return this.#isOver?.(e) ?? false;
@@ -498,13 +456,11 @@ class Account {
 	}
 
 	/**
-	 * Pick up the sign-in this browser keeps, by the person's DID, not by
-	 * whichever account the library used last (that can be the group). If it
-	 * is over, they are signed out here and told so. If it fails for a reason
-	 * that may pass, it is kept, and tried again: after a moment, when the
-	 * browser comes back online, or when they come back to the tab. After a
-	 * few tries the page shows them signed out meanwhile, and says it is still
-	 * trying; signing in again from there works as ever.
+	 * Pick up the sign-in this browser keeps, by the person's DID, since the
+	 * account the library used last can be the group. If it fails for a reason
+	 * that may pass, it is kept and tried again; after a few tries the page
+	 * shows them signed out meanwhile, and signing in again from there works as
+	 * ever.
 	 */
 	async #resume(kept: Kept) {
 		this.#stopWaiting?.();
@@ -540,7 +496,6 @@ class Account {
 		await this.#pickUpGroup(client, session.did);
 	}
 
-	/** Wait to try picking up the kept sign-in again: for a while, or until the browser is back online or the tab is shown. */
 	#waitToResume(kept: Kept) {
 		const delay = AGAIN[Math.min(this.#tries, AGAIN.length) - 1] ?? AGAIN[0];
 		const now = () => {
@@ -562,7 +517,6 @@ class Account {
 		this.#stopWaiting = stop;
 	}
 
-	/** What a sign-in may do on top of signing in: not known yet, or nobody's. */
 	#clearAllowed() {
 		this.posting = 'unknown';
 		this.reacting = 'unknown';
@@ -640,10 +594,7 @@ class Account {
 		if (!asked) this.error = why;
 	}
 
-	/**
-	 * Pick up the sign-in as the group this browser keeps, if it was made by
-	 * the person now signed in. One made by anyone else is let go.
-	 */
+	/** Pick up the sign-in as the group this browser keeps, if the person now signed in made it. */
 	async #pickUpGroup(client: BrowserOAuthClient, did: string) {
 		const held = readAsGroup();
 		if (!held) return;
@@ -652,9 +603,8 @@ class Account {
 				this.#useGroup(await client.restore(GROUP.did), did);
 			} catch (e) {
 				console.warn('Group session', e);
-				// Run out, or revoked at the host: they sign in as the group again when they
-				// need to. Anything else (the host not answering, say) is tried again the
-				// next time the page opens.
+				// Run out or revoked: they sign in as the group again when they need
+				// to. Anything else is tried again the next time the page opens.
 				if (this.#over(e)) writeAsGroup(null);
 			}
 		} else {
@@ -687,11 +637,9 @@ class Account {
 	}
 
 	/**
-	 * Go to the group's host to sign in as the group, for an admin or
-	 * moderator. The host asks who they are at their own server, checks
-	 * their roles, and asks whether to let this site act for the group as
-	 * far as those roles allow (MODERATE_SCOPES). They come back to the page
-	 * they were on, still signed in as themselves.
+	 * Go to the group's host to sign in as the group. The host asks who they
+	 * are at their own server and checks their roles (MODERATE_SCOPES). They
+	 * come back to the page they were on, still signed in as themselves.
 	 */
 	signInAsGroup() {
 		if (!this.did) return;
@@ -733,9 +681,7 @@ class Account {
 	/**
 	 * Find the account behind a handle, and the server that will sign them in,
 	 * without signing in yet: the same lookup signing in does, so what is
-	 * shown is where they will go. The handle goes to the handle resolver
-	 * above; the account's DID document comes from the PLC directory (or the
-	 * account's own domain), and the rest from their server.
+	 * shown is where they will go.
 	 */
 	async find(input: string): Promise<Found> {
 		const handle = cleanHandle(input);
@@ -762,12 +708,9 @@ class Account {
 
 	/**
 	 * Go to the person's server to sign in, with a handle (alice.bsky.social),
-	 * a DID, or their server's address. The page leaves and comes back to
-	 * /oauth/callback, then to where they were. It always asks for SCOPES,
-	 * and for each Bluesky part in `choices` as well: posting (POST_SCOPES),
-	 * liking and reposting (REACT_SCOPES), following and blocking
-	 * (FOLLOW_SCOPES). For any left out, the site asks the first time it is
-	 * wanted.
+	 * a DID, or their server's address, asking for the Bluesky parts in
+	 * `choices` as well as SCOPES. The page comes back to /oauth/callback, then
+	 * to where they were.
 	 */
 	signIn(input: string, choices: Choices = {}) {
 		const chosen = CHOICES.filter((one) => choices[one]);
@@ -776,10 +719,8 @@ class Account {
 	}
 
 	/**
-	 * Sign in again as the person signed in now, for a sign-in from before
-	 * the site wanted something (`stale`). It asks for what signing in asks
-	 * for now, and for whatever this sign-in was allowed on top, so signing
-	 * in again takes nothing away.
+	 * Sign in again, for a sign-in from before the site wanted something
+	 * (`stale`), with whatever it was allowed on top, so nothing is taken away.
 	 */
 	signInAgain() {
 		const who = this.handle ?? this.did;
@@ -798,43 +739,29 @@ class Account {
 	}
 
 	/**
-	 * Go to the person's server to let the site post to Bluesky for them (and
-	 * edit or delete their posts), as well as everything signing in already
-	 * allows, and come back to where they were. Their server shows them what
-	 * is being asked.
+	 * Each of these goes to the person's server to ask for one part more, with
+	 * everything this sign-in already has, and comes back to where they were.
 	 */
 	allowPosting() {
 		return this.#allow('post');
 	}
 
-	/**
-	 * The same, to let the site like and repost for them from the Feed, and
-	 * read posts as they see them, so it knows what they have liked.
-	 */
 	allowReacting() {
 		return this.#allow('react');
 	}
 
-	/** The same, to follow and block for them, and see who they know in common with an account. */
 	allowFollowing() {
 		return this.#allow('follow');
 	}
 
-	/**
-	 * The same, to let the site publish the person's Aturi declaration: the
-	 * one public record saying which app they open Bluesky links in. They
-	 * come back to the page they were on.
-	 */
 	allowDeclaring() {
 		return this.#allow('declare');
 	}
 
-	/** The same, for an announcer, to post an announcement and take one down. */
 	allowAnnouncing() {
 		return this.#allow('announce');
 	}
 
-	/** The same, to read the person's Bluesky notifications for the notifications panel. */
 	allowNotifying() {
 		return this.#allow('notify');
 	}
@@ -846,7 +773,6 @@ class Account {
 		return this.#go(who, { scope: this.#scopeWith(more) });
 	}
 
-	/** Whether this sign-in has been granted one of the things allowed later. */
 	#has(more: More): boolean {
 		const state = {
 			post: this.posting,
@@ -865,63 +791,33 @@ class Account {
 		return state === 'yes';
 	}
 
-	/**
-	 * The same, to let the site opt the person out of Crossings and back in:
-	 * make or delete the one record that says so. They come back to the page
-	 * they were on.
-	 */
 	allowOptingOut() {
 		return this.#allow('optout');
 	}
 
-	/**
-	 * The same, to let the site ask their server for a proof that a device
-	 * is theirs, so it can be sent push notifications about them. They come
-	 * back to the page they were on.
-	 */
 	allowPushing() {
 		return this.#allow('push');
 	}
 
-	/**
-	 * The same, to let the site file an issue on its repository on Tangled
-	 * for them (src/lib/forge/file.ts). They come back to the form, with what
-	 * they wrote still in it.
-	 */
 	allowFiling() {
 		return this.#allow('file');
 	}
 
-	/**
-	 * The same, to let the site see whom the person mutes on Bluesky, so it
-	 * can hide those people from them in the rooms (src/lib/blocks).
-	 */
 	allowReadingMutes() {
 		return this.#allow('mutes');
 	}
 
-	/**
-	 * The same, to let the site read what the person has chosen on Bluesky
-	 * about adult content and other pictures under a warning, so it can do
-	 * the same here (src/lib/labels). They come back to the page they were on.
-	 */
 	allowReadingLabelPrefs() {
 		return this.#allow('labels');
 	}
 
-	/**
-	 * The same, to let the site open the group's photos for them, and put up
-	 * albums, favourites and comments there with the pictures in them
-	 * (src/lib/photos). They come back to the Photos room.
-	 */
 	allowPhotos() {
 		return this.#allow('photos');
 	}
 
 	/**
-	 * What to ask for when allowing one more thing: everything signing in
-	 * asks for, what this sign-in already has, and the new thing. Asking
-	 * again without what it has would take that away.
+	 * What to ask for when allowing one more thing. It includes what this
+	 * sign-in already has, since asking again without that would take it away.
 	 */
 	#scopeWith(more: More): string {
 		return this.#scopeOf(
@@ -936,57 +832,47 @@ class Account {
 		].join(' ');
 	}
 
-	/** The server refused a post, edit or delete: this sign-in may not after all. */
+	/** The server refused that part: this sign-in may not after all. */
 	cannotPost() {
 		this.posting = 'no';
 	}
 
-	/** The server refused a like or repost, or to pass on a read of posts: this sign-in may not after all. */
 	cannotReact() {
 		this.reacting = 'no';
 	}
 
-	/** The server refused a follow or block: this sign-in may not after all. */
 	cannotFollow() {
 		this.following = 'no';
 	}
 
-	/** The server refused to write the declaration: this sign-in may not after all. */
 	cannotDeclare() {
 		this.declaring = 'no';
 	}
 
-	/** The server refused to write or delete an announcement: this sign-in may not after all. */
 	cannotAnnounce() {
 		this.announcing = 'no';
 	}
 
-	/** The server refused to pass on a read of Bluesky notifications: this sign-in may not after all. */
 	cannotNotify() {
 		this.notifying = 'no';
 	}
 
-	/** The server refused to make or delete the opt-out: this sign-in may not after all. */
 	cannotOptOut() {
 		this.optingOut = 'no';
 	}
 
-	/** The server refused to sign a proof for push notifications: this sign-in may not after all. */
 	cannotPush() {
 		this.pushing = 'no';
 	}
 
-	/** The server refused a token for filing an issue on Tangled: this sign-in may not after all. */
 	cannotFile() {
 		this.filing = 'no';
 	}
 
-	/** The server refused to pass on a read of profiles: this sign-in may not see whom they mute after all. */
 	cannotReadMutes() {
 		this.readingMutes = 'no';
 	}
 
-	/** The server refused a read of the person's Bluesky settings: this sign-in may not see their choices after all. */
 	cannotReadLabelPrefs() {
 		this.readingLabelPrefs = 'no';
 	}

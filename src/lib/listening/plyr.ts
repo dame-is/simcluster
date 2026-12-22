@@ -1,19 +1,11 @@
 /**
- * Music the cluster makes, from plyr.fm (plyr.fm), where people upload their
- * own tracks into their own accounts as `fm.plyr.track` records. In
- * December 2026, 23 of the Directory's accounts had put 177 tracks there.
+ * Music the cluster makes, from plyr.fm, where people upload their own
+ * tracks into their own accounts as `fm.plyr.track` records.
  *
- * A track's audio is in one of two places: plyr.fm's own store, at the
- * address in `audioUrl`, or a blob in the person's own account
- * (`audioBlob`). Both can be played in the browser and both let a player
- * skip ahead. `audioUrl` comes first where a record has both: a blob is
- * served by the person's host, which may send the browser to a signed
- * address that runs out after a minute, and skipping ahead later in the
- * track would then fail.
- *
- * Some tracks are kept for supporters or for people signed in at plyr.fm,
- * or kept in a private space. Nobody signs in to plyr.fm here, so those
- * are left out.
+ * A track's audio is at plyr.fm (`audioUrl`), in the person's own account
+ * (`audioBlob`), or both, and then `audioUrl` comes first: a blob's host may
+ * send the browser to a signed address that runs out after a minute, and
+ * skipping ahead later in the track would then fail.
  *
  * Pure, so it can be tested without a browser.
  */
@@ -34,18 +26,14 @@ export type PlyrTrack = {
 	artist: string;
 	album: string | null;
 	description: string | null;
-	/** Length in seconds, when the record says. */
 	seconds: number | null;
-	/** Where the audio is. */
 	audio: string;
-	/** A picture for it, if it has one. */
 	image: string | null;
 	/** The account labels it as adult: its picture is covered until asked for. */
 	adult: boolean;
 	tags: string[];
 	/** When it was put up, in milliseconds. */
 	at: number;
-	/** Its page on plyr.fm. */
 	link: string;
 };
 
@@ -69,7 +57,6 @@ const https = (value: unknown): string | null => {
 	}
 };
 
-/** A blob's address on the host that keeps it. */
 export const blobUrl = (pds: string, did: string, cid: string) =>
 	`${pds.replace(/\/$/, '')}/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(did)}&cid=${encodeURIComponent(cid)}`;
 
@@ -86,7 +73,8 @@ const ADULT = new Set(['porn', 'sexual', 'nudity', 'graphic-media', 'gore']);
 
 /**
  * A track from its record, or null when it can't be played here: no audio,
- * or kept for supporters, people signed in, or a private space.
+ * or kept for supporters or a private space, since nobody signs in to
+ * plyr.fm here.
  */
 export function readTrack(uri: string, value: unknown, pds: string): PlyrTrack | null {
 	if (!isObject(value)) return null;
@@ -129,7 +117,7 @@ export function readTrack(uri: string, value: unknown, pds: string): PlyrTrack |
 	};
 }
 
-/** The track a plyr.fm like is for, from its record. */
+/** The address of the track a plyr.fm like is for. */
 export function likedTrack(value: unknown): string | null {
 	if (!isObject(value) || !isObject(value.subject)) return null;
 	const uri = value.subject.uri;

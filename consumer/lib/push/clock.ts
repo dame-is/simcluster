@@ -1,15 +1,7 @@
 /**
- * Push notifications, on the consumer's clock (docs/push.md):
- *
- * - every few seconds, checks the proofs browsers have handed in, and ties
- *   each device to the account that signed it;
- * - every quarter minute, asks simcluster.push_events() for replies, quotes,
- *   mentions and follows by the cluster's accounts that someone's device
- *   wants, and sends them;
- * - every minute, reads each announcer's announcements from their own
- *   server, and sends any new one to every device that wants them;
- * - every few seconds, takes the relays members' browsers have handed in
- *   from the rooms, checks each proof, and tells the people each names.
+ * Push notifications, on the consumer's clock (docs/push.md): tying devices
+ * to accounts, Bluesky from the cluster, announcements, and relays from the
+ * rooms. consumer.ts has how often each runs.
  *
  * Like Crossings it is optional. Without 004_push.sql the functions are
  * missing, the Data API answers 404, and the clock says so once and asks

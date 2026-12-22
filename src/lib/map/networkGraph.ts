@@ -5,29 +5,15 @@
 
 /**
  * A community's social graph as a map: a few hundred accounts, a link
- * wherever two of them are connected (in the built-in sample, wherever they
- * follow each other), a place for each account that puts it near the
- * accounts with the same connections, and the communities found in it.
- * Pure: no fetch, no clock, no React, no DOM. `components/explore/network/`
- * draws it, and the Social graph explorer tool (/tools/graph) opens it.
+ * wherever two of them are connected (mutuals, in the sample), a place for
+ * each account near the accounts with the same connections, and the
+ * communities found in it. Pure: no fetch, no clock, no DOM.
+ * MapExplorer.svelte draws it.
  *
- * A graph arrives as one JSON file (`parseGraph`), with its places and
- * communities already worked out: the explorer lays nothing out, and the
- * communities it shows first are the file's author's. A second graph is a
- * second file. The sample's is built by scripts/build-graph-sample.mjs.
- * The one thing worked out here is finer communities on request, each of
- * the file's split again by its own links (networkCommunities.ts).
- *
- * Distinct from `socialGraph.ts`, which is one account's neighbourhood
- * read live for the account Graph tab. This is many accounts, none of them
- * the centre, read once and kept.
- *
- * A file may also carry how often each community blocks each
- * (networkBlocks.ts): a second layer over the same map, counted by group
- * and never by account.
- *
- * The drawing's geometry comes from d3: d3-force nudges overlapping dots
- * apart, and d3-contour traces the edge of each community's territory.
+ * The graph's file (`parseGraph`), built by scripts/build-graph-sample.mjs,
+ * comes with its places and communities already worked out. Finer communities
+ * are found in the browser (networkCommunities.ts), and how often each
+ * community blocks each is a layer of its own (networkBlocks.ts).
  */
 
 import { contours, forceCollide, forceSimulation, forceX, forceY } from 'd3';
@@ -110,9 +96,8 @@ const isNumberList = (v: unknown, length: number): v is number[] =>
 	v.every((n) => typeof n === 'number' && Number.isFinite(n));
 
 /**
- * A graph file, checked. Everything the drawing indexes with is verified
- * here, once, so nothing downstream has to ask whether a link points at an
- * account that exists. Throws with what is wrong.
+ * A graph file, checked, so nothing downstream has to ask whether a link
+ * points at an account that exists. Throws with what is wrong.
  */
 export function parseGraph(raw: unknown): GraphSample {
 	const bad = (what: string): never => {
@@ -199,7 +184,6 @@ export type GraphView = {
 	/** Each account's links inside this view, most linked first. */
 	adj: number[][];
 	degree: number[];
-	/** How many links the view holds. */
 	links: number;
 	width: number;
 	height: number;
@@ -208,9 +192,8 @@ export type GraphView = {
 /**
  * One view of a graph, laid out to draw: the file's places scaled to the
  * drawing's box (one scale both ways, so distances keep their proportions),
- * each dot sized by how many links it has, and overlapping dots nudged
- * apart while staying near their computed place. The same input gives the
- * same drawing: d3-force's jitter is seeded.
+ * each dot sized by how many links it has, and overlapping dots nudged apart.
+ * The same input gives the same drawing: d3-force's jitter is seeded.
  */
 export function buildView(sample: GraphSample, viewId: string): GraphView {
 	const data = sample.views.find((v) => v.id === viewId) ?? sample.views[0];
@@ -288,8 +271,8 @@ export function sharedLinks(view: GraphView, a: number, b: number): number[] {
 
 /**
  * The shortest chain of links from one account to another, both ends
- * included, or null where no chain joins them. Two accounts that share a
- * link get one of the accounts they share, the most linked.
+ * included, or null where none joins them. Two accounts that share a link get
+ * the most linked of the accounts they share.
  */
 export function pathBetween(view: GraphView, a: number, b: number): number[] | null {
 	if (a === b) return [a];
@@ -312,7 +295,6 @@ export function pathBetween(view: GraphView, a: number, b: number): number[] | n
 	return path;
 }
 
-/** Every link in the view, each once, as pairs of positions. */
 export function allLinks(view: GraphView): [number, number][] {
 	const out: [number, number][] = [];
 	view.adj.forEach((list, a) => {
@@ -322,9 +304,8 @@ export function allLinks(view: GraphView): [number, number][] {
 }
 
 /**
- * Each account's `per` nearest links on the map, each pair once. Drawn in
- * place of every link (tens of thousands, a solid mat), this is the
- * drawing's texture: it shows where the graph is dense without hiding it.
+ * Each account's `per` nearest links on the map, each pair once: drawn in
+ * place of every link, since tens of thousands of lines are a solid mat.
  */
 export function nearestLinks(view: GraphView, per = 2): [number, number][] {
 	const seen = new Set<number>();
@@ -345,7 +326,6 @@ export function nearestLinks(view: GraphView, per = 2): [number, number][] {
 const dist2 = (view: GraphView, a: number, b: number) =>
 	(view.x[a] - view.x[b]) ** 2 + (view.y[a] - view.y[b]) ** 2;
 
-/** Straight lines between pairs of accounts, as one SVG path. */
 export function linkPath(view: GraphView, pairs: readonly (readonly [number, number])[]): string {
 	let d = '';
 	for (const [a, b] of pairs) d += `M${view.x[a]},${view.y[a]}L${view.x[b]},${view.y[b]}`;
@@ -364,21 +344,16 @@ const REACH = 15;
 const HOLD = 0.35;
 
 /**
- * Each community's territory, as an SVG path: the ground nearer to its
- * accounts than to any other community's, out to a set reach from the
- * nearest of them. Every account adds a smooth bump to its community's
- * field; a community holds a point where its field is the highest there and
- * high enough, and d3-contour traces the edge of that. So two communities
- * meet along one shared border and never overlap, and a stray account far
- * from its own gets a small island rather than stretching the territory
- * across the map.
+ * Each community's territory, as an SVG path. Every account adds a smooth
+ * bump to its community's field, and a community holds a point where its
+ * field is the highest there and above `HOLD`. So two communities meet along
+ * one shared border and never overlap, and a stray account gets a small
+ * island rather than stretching the territory across the map.
  *
- * With `parent` (each community's coarser community, where the view's are
- * a finer level: networkCommunities.ts) the coarser communities divide the
- * ground first, their fields the sum of their parts', and each part then
- * holds the stretch of its parent's ground where it is the strongest of
- * the parts. So the parts tile their parent's territory exactly, and its
- * edge, traced from the coarser view, runs along theirs.
+ * With `parent` (each community's coarser community, where the view's are a
+ * finer level) the coarser communities divide the ground first, and each part
+ * then holds the stretch of its parent's where it is the strongest of the
+ * parts, so the parts tile their parent's territory exactly.
  */
 export function territories(view: GraphView, parent?: readonly number[]): string[] {
 	const margin = REACH * 3;
@@ -448,12 +423,10 @@ export const BADGE_RISE = 15;
 const BADGE_H = 20;
 
 /**
- * Where each community's badge goes. The file's communities sit in one
- * region each, so theirs goes above their accounts, over the middle of
+ * Where each community's badge goes: above its accounts, over the middle of
  * them. Finer ones (`peak`) are often spread through their parent's ground,
- * where the middle of their accounts can fall on someone else's; theirs goes
- * over the account with the most of its own community close by, the top of
- * its field, which is where its ground is widest.
+ * where that middle can fall on someone else's; theirs goes over the account
+ * with the most of its own community close by.
  */
 export function clusterAnchors(view: GraphView, peak = false): { x: number; y: number }[] {
 	const members: number[][] = view.clusters.map(() => []);
@@ -479,10 +452,9 @@ export function clusterAnchors(view: GraphView, peak = false): { x: number; y: n
 }
 
 /**
- * The middle of each community, for a line from one to another: the
- * average place of its accounts, or for finer ones (`peak`), the top of its
- * field as for its badge, since their accounts' average can fall on someone
- * else's ground.
+ * The middle of each community, for a line from one to another: the average
+ * place of its accounts, or for finer ones (`peak`) the same account as its
+ * badge.
  */
 export function clusterCentres(view: GraphView, peak = false): { x: number; y: number }[] {
 	if (peak) return clusterAnchors(view, true);
@@ -498,7 +470,6 @@ export function clusterCentres(view: GraphView, peak = false): { x: number; y: n
 /**
  * The badges with room at a zoom of `k` screen pixels to the unit, larger
  * communities first, each left out where it would cover one already placed.
- * Zooming in spreads them apart, so more of them show, as names do.
  */
 export function badgesShown(
 	view: GraphView,
@@ -544,8 +515,7 @@ function sumFields(fields: readonly Float64Array[], parent: readonly number[]): 
 
 /**
  * For each field, how far it is above both `hold` and every other field at
- * each point: positive where it holds the ground. One pass finds each
- * point's highest field and the next, which is every field's rival there.
+ * each point: positive where it holds the ground.
  */
 function heldGround(fields: readonly Float64Array[], cells: number, hold = HOLD): Float64Array[] {
 	const top = new Int32Array(cells).fill(-1);
@@ -576,10 +546,9 @@ function heldGround(fields: readonly Float64Array[], cells: number, hold = HOLD)
 const fold = (s: string) => s.trim().replace(/^@/, '').toLowerCase();
 
 /**
- * The accounts in a view whose handle or DID contains the query, best
- * first: a handle that is the query, then one that starts with it, then by
- * links, so a common fragment turns up the accounts most of the graph
- * knows.
+ * The accounts in a view whose handle contains the query, or whose DID starts
+ * with it, best first: a handle that is the query, then one that starts with
+ * it, then by links.
  */
 export function searchNodes(
 	sample: GraphSample,
@@ -614,11 +583,7 @@ export function nodeNamed(sample: GraphSample, name: string): number {
 		: -1;
 }
 
-/**
- * The view to draw: the one asked for, unless the account asked for is
- * only drawn in another. A link to an account opens on a view that has it,
- * whichever view the link was made in.
- */
+/** The view to draw: the one asked for, unless the account asked for is only drawn in another. */
 export function viewFor(sample: GraphSample, viewId: string, name: string): string {
 	const id = nodeNamed(sample, name);
 	const draws = (view: GraphViewData) => id < 0 || view.nodes === null || view.nodes.includes(id);
@@ -636,7 +601,6 @@ export function findNode(sample: GraphSample, view: GraphView, name: string): nu
 	);
 }
 
-/** How many of the given accounts hold each value of a facet. */
 export function facetCounts(
 	sample: GraphSample,
 	view: GraphView,
@@ -672,7 +636,6 @@ export function clusterMembers(view: GraphView): number[][] {
 /** Where the drawing sits in its box: a drawing point (x, y) is at (x·k + tx, y·k + ty). */
 export type GraphTransform = { k: number; x: number; y: number };
 
-/** The transform that shows the whole drawing, centred, in a box. */
 export function fitTransform(
 	view: GraphView,
 	width: number,
@@ -687,17 +650,16 @@ export function fitTransform(
 }
 
 /**
- * How much a dot grows on screen as the drawing zooms: less than the
- * distances between dots do, so zooming in pulls a crowd apart instead of
- * only making it bigger. `k` is the zoom as a multiple of the one that fits
- * the drawing in its box.
+ * How much a dot grows on screen at a zoom of `k` times the one that fits the
+ * drawing in its box: less than the distances between dots do, so zooming in
+ * pulls a crowd apart instead of only making it bigger.
  */
 export const dotGrowth = (k: number) => Math.max(0.7, k) ** 0.45;
 
 /**
- * How big the dots start out, for a drawing that fits its box at `fit`
- * pixels to the unit: on a phone the whole map is a third the width it is
- * on a desk, and dots drawn the same size there would be one blot.
+ * How big the dots start out, for a drawing that fits its box at `fit` pixels
+ * to the unit: on a phone, dots drawn the size they are on a desk would be
+ * one blot.
  */
 export const dotScale = (fit: number) => Math.min(1.15, Math.max(0.45, fit ** 0.6));
 
@@ -729,13 +691,11 @@ const LABEL_H = 15;
 const LABEL_MAX = 30;
 
 /**
- * The names the map has room for at a zoom of `k` screen pixels to the
- * unit, where a dot is drawn `grow` times its radius: `first` (the picked
- * account and whoever the pointer is on) always, then the most linked
- * accounts for as long as their names don't run into one already placed.
- * Zooming in spreads the accounts out, so more of them are named; `max`
- * keeps a zoomed-out map from filling with text. They follow the zoom and
- * not where the window is, so panning never makes one come and go.
+ * The names the map has room for at a zoom of `k` screen pixels to the unit,
+ * where a dot is drawn `grow` times its radius: `first` (the picked account
+ * and whoever the pointer is on) always, then up to `max` of the most linked
+ * accounts whose names don't run into one already placed. They follow the
+ * zoom and not where the window is, so panning never makes one come and go.
  */
 export function labelPlan(
 	sample: GraphSample,
@@ -782,8 +742,8 @@ export function labelPlan(
 
 /**
  * How many names a map at this zoom is given room for, beyond the picked
- * ones: more as it zooms in, and fewer to begin with where the whole map
- * fits in a small box.
+ * ones: more as it zooms in, and fewer where the whole map fits in a small
+ * box.
  */
 export const labelBudget = (k: number, fit: number) =>
 	Math.round(Math.min(400, 14 * (k / fit) ** 2 * Math.min(1, fit) ** 1.5));

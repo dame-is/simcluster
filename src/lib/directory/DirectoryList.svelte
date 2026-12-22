@@ -42,25 +42,14 @@
 	 * the address can name one (`?community=A4b`), which is how a card's
 	 * communities link here.
 	 *
-	 * At the top, two tabs: this list, and the servers everyone is on
-	 * (./HostsList.svelte). Under them the Directory in figures and on the
-	 * map (./Hero.svelte), whose key is also the filter by community, and
-	 * whose map lights up what the list shows.
+	 * At the head is the Directory in figures and on the map (./Hero.svelte),
+	 * whose key is also the filter by community, and whose map lights up what
+	 * the list shows. People.svelte draws the list, in the layout
+	 * view.svelte.ts remembers. On a phone the filters are a sheet from the
+	 * dock.
 	 *
-	 * Then one row of tools. In a wide window it is the search, a Filter
-	 * button that opens the rest of the filters under the row (the label, the
-	 * community and the finer ones in it, and for someone signed in, the
-	 * group and who follows whom), and the order. On a phone the page keeps
-	 * only the search field. The dock has a button that goes to it from
-	 * anywhere down the list, and another that brings the filters up as a
-	 * sheet.
-	 *
-	 * Just over the list, the count, a chip for each filter that is narrowing
-	 * it (pressing one lets it go), and the three ways to lay it out: cards,
-	 * a list of fuller cards, or a ledger (view.svelte.ts remembers which). A
-	 * member of the group can also narrow it to the accounts that have joined
-	 * the group, or to those that haven't, since only a member can read the
-	 * group's member list.
+	 * Only a member can narrow it by who has joined the group, since only a
+	 * member can read the group's member list.
 	 */
 	let { directory }: { directory: Directory } = $props();
 
@@ -81,13 +70,10 @@
 	let order = $state<Order>('name');
 	let follow = $state<FollowFilter>('all');
 	let joined = $state<JoinedFilter>('all');
-	/** Whether the filters are open under the row of tools, in a wide window. */
 	let filtersOpen = $state(false);
 
 	const signedIn = $derived(account.status === 'in' && !!account.did);
-	/** The filter by follows only means something to someone signed in. */
 	const following = $derived(signedIn ? follow : 'all');
-	/** Who is in the group, for a member, who alone can read the list; otherwise null. */
 	const roster = $derived(group.roster);
 	const joining = $derived(roster ? joined : 'all');
 
@@ -125,10 +111,8 @@
 
 	/**
 	 * The labeler's starter pack, for following everyone with the simcluster
-	 * label at once, at the end of the tabs. In its own words it "follows the
-	 * label" (228 accounts on 20 December 2026), so it has nobody labelled
-	 * simfriends. Apps have no address for a starter pack, so client.link
-	 * leaves it on bsky.app for now.
+	 * label at once. It has nobody labelled simfriends. Apps have no address
+	 * for a starter pack, so client.link leaves it on bsky.app.
 	 */
 	const STARTER_PACK = 'https://bsky.app/starter-pack/mods.ver.ooo/3simcluster22';
 
@@ -157,7 +141,6 @@
 		return { counts, reading };
 	});
 
-	/** How many here have joined the group, and how many haven't, for a member to see. */
 	const joinedCount = $derived(
 		roster ? directory.members.filter((member) => roster.has(member.did)).length : 0
 	);
@@ -264,7 +247,6 @@
 	</div>
 {/snippet}
 
-<!-- For a member: whether they have joined the group. -->
 {#snippet membership()}
 	<div class="seg joined" role="group" aria-label="Whether they have joined the group">
 		<button
@@ -746,9 +728,8 @@
 	}
 
 	/*
-	 * Every control in the row is one height. Left alone the compact buttons
-	 * are 32px, a select 40px and a text field 42px, since a field's height
-	 * comes from its line of type and its padding.
+	 * Every control in the row is one height, which left alone they aren't: a
+	 * field's comes from its line of type and its padding.
 	 */
 	.tools .btn,
 	.tools .field {

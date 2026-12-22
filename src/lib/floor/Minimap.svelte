@@ -13,24 +13,18 @@
 	 * Home's floor drawn small: every room in its ink where it stands on Home,
 	 * with its name written small along its top (the inks alone repeat), the
 	 * square in the middle for Home itself, and a dot for everyone who is
-	 * around, in the colour of their disc. The room this tab is in has its edge
-	 * in its own ink, and your dot is ringed (dashed, when you have hidden
-	 * where you are). Someone who goes to another room glides there.
-	 *
-	 * Pressing a room goes into it, the middle goes Home, and a dot goes to
-	 * where that person is (seek.svelte.ts). The line under the map says what
-	 * is pointed at: a room and who is in it, or a person and where they are.
-	 * With nothing pointed at it says where you are.
+	 * around. Pressing a room goes into it, the middle goes Home, and a dot
+	 * goes to where that person is (seek.svelte.ts). The line under the map
+	 * says what is pointed at, or with nothing pointed at, where you are.
 	 *
 	 * The dots are for a pointer only: they are small, and whatever holds the
 	 * map also lists the same people as links that a keyboard and a thumb can
 	 * reach (MinimapCorner.svelte, src/lib/ui/Overview.svelte). That list can
-	 * point someone out on the map (`lit`). The rooms and the middle are links
-	 * of their own, each saying who is in it.
+	 * point someone out on the map (`lit`).
 	 *
-	 * A room with something new in it since the member last looked carries
-	 * how many on its top edge, as its tile on Home does (src/lib/news). The
-	 * room this tab is in does not: it is being looked at.
+	 * A room with something new in it carries how many, as its tile on Home
+	 * does (src/lib/news). The room this tab is in does not: it is being
+	 * looked at.
 	 */
 	let {
 		people,
@@ -47,7 +41,6 @@
 		onjump?: () => void;
 	} = $props();
 
-	/** What the pointer or the focus is on. */
 	type Pointed = { room: Room } | { home: true } | { person: Person };
 	let pointed = $state<Pointed | null>(null);
 
@@ -66,7 +59,6 @@
 		return names(list.some((p) => p.you) ? [...others, 'you'] : others);
 	}
 
-	/** How many new things a room holds, for a room other than this tab's. */
 	const freshIn = (room: Room) => (room.id === here ? 0 : (news.byRoom[room.id] ?? 0));
 
 	function roomLabel(room: Room): string {
@@ -81,7 +73,6 @@
 		`Home, ${between.length ? `${between.length} between rooms: ${who(between)}` : 'nobody between rooms'}`
 	);
 
-	/** The line under the map. */
 	const caption = $derived.by(
 		(): { swatch?: string; on?: string; title: string; line: string; fresh?: number } => {
 			if (pointed && 'room' in pointed) {
@@ -116,7 +107,6 @@
 		}
 	);
 
-	/** Point at something while the pointer is over it or it has the focus, and stop when it leaves. */
 	const point = (what: Pointed) => ({
 		onpointerenter: () => (pointed = what),
 		onpointerleave: () => (pointed = null),
@@ -124,7 +114,6 @@
 		onblur: () => (pointed = null)
 	});
 
-	// Home's house, as everywhere else Home is named, drawn in the middle of the mark's square.
 	const GLYPH = HOME_PATH;
 	const glyphSize = 2.2;
 	const glyphAt = {
@@ -303,14 +292,12 @@
 		stroke: var(--room);
 	}
 
-	/* Where you are: the edge in the room's own ink, and a deeper tint. */
 	.room[data-here] rect {
 		fill: color-mix(in srgb, var(--room) calc(var(--tile-mix) + 22%), var(--bg-elevated));
 		stroke: var(--room);
 		stroke-width: 2px;
 	}
 
-	/* The name, in the room's ink leant toward the text's, as rooms are named on Home. */
 	.name {
 		font-family: var(--font-sans);
 		font-variation-settings: var(--sans-axes);
@@ -321,7 +308,6 @@
 		user-select: none;
 	}
 
-	/* What is new: a count on the room's top edge, in its ink, as on Home's tiles. */
 	.fresh {
 		pointer-events: none;
 		transform-box: fill-box;

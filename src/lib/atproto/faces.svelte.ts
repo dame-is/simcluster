@@ -1,22 +1,21 @@
+/**
+ * Members' faces, for their discs and cards: from the Bluesky profile this
+ * browser already has when it has one, and otherwise from each member's own
+ * server (./faces.ts says why not Bluesky's AppView). Each is read once a
+ * visit, and only for someone the page is showing. Until it has been, the
+ * face they had on the last visit stands in (./known.svelte.ts).
+ *
+ * Someone who asks apps not to show them to anyone signed out (Bluesky's
+ * `!no-unauthenticated` label) has their face shown to signed-in members,
+ * as the Feed's side does, and not to anyone else.
+ */
+
 import { SvelteMap } from 'svelte/reactivity';
 import { profiles, shown, thumb } from '#lib/directory/profiles.svelte.ts';
 import { account } from './account.svelte.ts';
 import { faceFromProfile, type Face } from './faces.ts';
 import { known } from './known.svelte.ts';
 import { serverOf } from './servers.ts';
-
-/**
- * Members' faces, for their discs and cards: from the Bluesky profile this
- * browser already has when it has one (yours, and anyone the Directory or
- * the Map has shown), and otherwise from each member's own server
- * (./faces.ts says why not Bluesky's AppView). Each is read once a visit,
- * and only for someone the page is showing. Until it has been, the face
- * they had on the last visit stands in (./known.svelte.ts).
- *
- * Someone who asks apps not to show them to anyone signed out (Bluesky's
- * `!no-unauthenticated` label) has their face shown to signed-in members,
- * as the Feed's side does, and not to anyone else.
- */
 
 export type { Face };
 
@@ -101,9 +100,8 @@ async function readOne(did: string) {
 		};
 		learn(did, faceFromProfile(pds, did, body?.value));
 	} catch (e) {
-		// No profile record (a 400 RecordNotFound) means nothing to show; anything else is left
-		// unknown, and their initials (or their face from the last visit) stand in, without asking again
-		// this visit.
+		// No profile record (a 400 RecordNotFound) means nothing to show.
+		// Anything else is left unknown, and not asked again this visit.
 		if ((e as { status?: number }).status === 400) learn(did, null);
 	}
 }

@@ -8,11 +8,9 @@
 	import { forgeHref, tangledAt } from './link.ts';
 
 	/**
-	 * One issue on Tangled: its title, whether it is open, who opened it and
-	 * when, what they wrote, and the comments on it, oldest first. Tangled
-	 * writes its words in markdown; here they are shown as written, with
-	 * their links made links. Answering is done on Tangled, which the page
-	 * links to.
+	 * One issue on Tangled and the comments on it, oldest first. The words
+	 * are markdown there; here they are shown as written, with their links
+	 * made links. Answering is done on Tangled, which the page links to.
 	 */
 	let { key }: { key: string } = $props();
 

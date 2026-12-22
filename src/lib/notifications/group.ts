@@ -4,31 +4,16 @@
  * Nothing more is fetched and nothing is written: every member's browser
  * reads the same records, so each can work out its own notifications.
  *
- * About you: replies to your threads, to your replies in the forum, and
- * comments on your polls, and later ones where you have replied or
- * commented; votes in your polls, and your polls and the ones you voted in
- * closing; answers to your icebreaker
- * questions, and your question coming up; replies to your icebreaker
- * answers, and later ones under an answer you replied to; someone beating
- * your best in the arcade; replies to your lines of chat; your handle in a
- * room's channel of chat, in a
- * thread or a reply in the forum, or in a reply to an answer, and being
- * called to a channel (`@@`, src/lib/talk/summons.ts); reactions to your
- * lines of chat, to your threads and replies, and to your answers and
- * replies to answers. Each line of chat links to itself in its channel in
- * the chat room (src/lib/talk/channels.ts).
- * A reply that could be more than one of these is the one most about you:
- * a mention, then a reply to you, then a reply to your thread.
- *
- * From around the group: new threads and polls.
+ * docs/notifications.md, "The rooms", lists what counts as about you; new
+ * threads and polls are from around the group. A reply that could be more
+ * than one of these is the one most about you: a mention, then a reply to
+ * you, then a reply to your thread. What several people did to one thing on
+ * one day is one notification ("Ada and Bo voted in your poll").
  *
  * Nothing from anyone hidden from the member is said (src/lib/blocks): what
  * stands in the rooms as a stub is no notification, and a thread or poll
  * that is a stub is called "a hidden thread" or "a hidden poll", without
  * its title or question.
- *
- * What several people did to one thing on one day is one notification
- * ("Ada and Bo voted in your poll"). Only the last 30 days are looked at.
  *
  * Pure, so it can be tested without a browser.
  */
@@ -304,7 +289,6 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 	// replied to.
 	const answers = new Map(db.answers.map((a) => [a.id, a]));
 	const answerReplyAuthor = new Map(db.answerReplies.map((r) => [r.id, r.by.id]));
-	/** What the question an answer answers says, in a few words. */
 	const askedIn = (answer: Answer) => {
 		const question = promptById(answer.prompt, db.questions);
 		return question ? snippet(question.text, 80) : undefined;

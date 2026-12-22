@@ -3,16 +3,10 @@
  * room is open, which channel is on the screen, what is half written in
  * each and the line it replies to, and how far each has been read.
  *
- * The chat over a room (./ChannelPanel.svelte) stays open from room to room
- * once it is opened, showing each room's channel in turn, until it is put
- * away. In the chat room it is not needed, as every channel is there, and
- * on Home and the pages that are not rooms there is no room to talk in.
- *
  * What has been read is kept in this browser, as the time of the last line
- * seen in each channel, so the chat room's list and a room's Chat button
- * can say how many lines are new. A channel never opened here counts from
- * the first time this browser kept anything, so a visit does not open on
- * hundreds of lines called new.
+ * seen in each channel. A channel never opened here counts from the first
+ * time this browser kept anything, so a visit does not open on hundreds of
+ * lines called new.
  */
 
 import { gate } from '#lib/atproto/access.svelte.ts';
@@ -36,7 +30,7 @@ function read(): Kept | null {
 }
 
 class Talk {
-	/** Whether the chat over a room is open. */
+	/** Whether the chat over a room is open. It stays open from room to room until it is put away. */
 	open = $state(false);
 	/** The channel on the screen: in the chat room, or open over a room. Null when none is. */
 	viewing = $state<ChannelId | null>(null);
@@ -95,7 +89,6 @@ class Talk {
 		else this.#drafts.delete(channel);
 	}
 
-	/** The line a reply being written in a channel answers, if one is. */
 	replyingTo(channel: ChannelId): string | null {
 		return this.#replies.get(channel) ?? null;
 	}
@@ -105,7 +98,6 @@ class Talk {
 		else this.#replies.delete(channel);
 	}
 
-	/** The time of the last line read in a channel. */
 	seenAt(channel: ChannelId): number {
 		return this.#kept.seen[channel] ?? this.#kept.since;
 	}

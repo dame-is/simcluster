@@ -14,11 +14,10 @@
 	import { SITE_NAME } from '#lib/site.ts';
 
 	/**
-	 * Signing in, a step at a time. A handle first (with the accounts that
-	 * match it, as it is typed). Then the site finds the account and the
-	 * server that will sign them in, and asks "Is this you?" before sending
-	 * them there to give their password, so they know where they are going.
-	 * Someone without an account can make one at a host instead.
+	 * Signing in, a step at a time. A handle first, then the account and the
+	 * server that will sign them in, with "Is this you?" before they are sent
+	 * there to give their password, so they know where they are going. Someone
+	 * without an account can make one at a host instead.
 	 */
 	let {
 		line = 'Sign in with your Bluesky or Atmosphere handle to come in.',
@@ -49,7 +48,6 @@
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let asking: AbortController | undefined;
 
-	/** Said once, when the box first shows. */
 	const greeting = hello(new Date().getHours());
 
 	function hello(hour: number) {
@@ -78,8 +76,8 @@
 	];
 
 	/**
-	 * What it may also do on Bluesky, each a box they can untick. `word` is
-	 * how the folded section names it; `on` and `off` are said under the box.
+	 * What it may also do on Bluesky, each a box they can untick. `word` is how
+	 * the folded section names it; `on` and `off` are said under the box.
 	 */
 	const BLUESKY: { id: Choice; word: string; text: string; on: string; off: string }[] = [
 		{
@@ -174,7 +172,6 @@
 		return 'Something went wrong looking you up. Try again in a moment.';
 	}
 
-	/** Find the account behind what was typed, and say where they will sign in. */
 	async function look() {
 		stopAsking();
 		listing = false;
@@ -801,8 +798,7 @@
 
 	/*
 	 * What signing in asks for, in two folds: what taking part needs, fixed,
-	 * and the Bluesky parts, each up to them. Folded, each says in a line
-	 * what is in it.
+	 * and the Bluesky parts, each up to them.
 	 */
 	.perms {
 		display: grid;

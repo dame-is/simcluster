@@ -43,30 +43,19 @@
 	 * grid, the line through it, a dot on the line for each day the essay
 	 * dates, and a tile for each thing that happened that day.
 	 *
-	 * The essay leads. `current` is the moment the reader has come to, or the
-	 * one they pressed: the canvas comes to rest on it, and it stands forward
-	 * of the rest. `reached` is the furthest moment read, and the line is drawn
-	 * in ink up to it, filling the dots and tiles it passes. Tiles of other
-	 * sections than the one being read stand back. With `overview` the canvas
-	 * draws back to the whole line, as it does before the reader has begun.
-	 *
-	 * The canvas can be dragged, and zoomed with two fingers, a pinch or
-	 * Ctrl and the wheel; the wheel alone moves it along the line. Let go, it
-	 * carries on a little and stops, as Home's floor does where it shows the
-	 * whole of itself. The ruler under it is to scale, and shows which part of
-	 * the six years the window is looking at; pressing or dragging along it
-	 * goes there.
+	 * The essay leads (src/routes/about/+page.svelte). `current` is the moment
+	 * the reader has come to, or the one they pressed, and the canvas comes to
+	 * rest on it. `reached` is the furthest moment read, and the line is drawn
+	 * in ink up to it. Tiles of other sections than the one being read stand
+	 * back. With `overview` the canvas draws back to the whole line, as it does
+	 * before the reader has begun. `covered` is what lies over the canvas: it
+	 * fits itself, and centres a moment, in what that and its own tools leave
+	 * clear.
 	 *
 	 * Pressing a tile, the arrows beside the ruler, or an arrow key on the
-	 * canvas picks a moment (`onpick`): what the page does with that is the
-	 * page's. Pointing at a tile draws arcs to the other moments of the same
-	 * person, as the Map previews an account's links; the current moment's
-	 * are drawn when nothing is pointed at.
-	 *
-	 * `covered` is what lies over the canvas: the site's tools and the essay.
-	 * The canvas fits itself, and centres a moment, in what that and its own
-	 * tools leave clear. Where less motion is asked for, it goes from one
-	 * place to the next at once, and nothing is drawn in.
+	 * canvas picks a moment (`onpick`). Pointing at a tile draws arcs to the
+	 * other moments of the same person; the current moment's are drawn when
+	 * nothing is pointed at.
 	 */
 	let {
 		current = null,
@@ -92,18 +81,13 @@
 	let t = $state<Transform>({ k: 1, x: 0, y: 0 });
 	/** How tall the canvas's own tools are, which cover it too. */
 	let toolsH = $state(0);
-	/** The moment being pointed at, whose arcs are drawn. */
 	let pointed = $state<string | null>(null);
-	/**
-	 * What the zoom button asked for, until the reader moves on or the canvas
-	 * is moved by hand: the whole line, or a closer look at the moment being
-	 * read (the first, before any is).
-	 */
+	/** What the zoom button asked for, until the reader moves on or the canvas is moved by hand. */
 	let asked = $state<'whole' | 'close' | null>(null);
 	/** Whether the canvas has been laid out, and the line drawn in. */
 	let shown = $state(false);
 
-	/** Everything over the canvas: what the page says, and the canvas's own tools. */
+	/** Everything over the canvas: `covered`, and the canvas's own tools. */
 	const cover = $derived<Insets>(
 		display.phone
 			? { ...covered, top: covered.top + toolsH }
@@ -124,10 +108,9 @@
 	/** The sections that have moments: a section without any leaves the whole line as it is. */
 	const told = new Set(MOMENTS.map((m) => m.section));
 	const dimming = $derived(section !== null && told.has(section));
-	/** How far the line is drawn in ink: to the furthest moment read. */
 	const drawnTo = $derived(reached >= 0 ? (AT.placed[reached]?.x ?? 0) : 0);
 
-	/** The moment whose arcs are drawn, and the arcs: from it to each other moment of the same person, over the line. */
+	/** The moment whose arcs are drawn, to each other moment of the same person. */
 	const linked = $derived(pointed ? (byId.get(pointed) ?? null) : now);
 	const arcs = $derived(
 		linked
@@ -145,7 +128,7 @@
 	);
 	const arcInk = $derived(linked ? inkOf(linked.moment.kind) : 'transparent');
 
-	/** Each day's stem reaches the furthest of its tiles on each side: between the tiles of a stack it shows, and joins them. */
+	/** Each day's stem reaches the furthest of its tiles on each side, and shows between the tiles of a stack. */
 	const stems = AT.days.map((day) => ({
 		x: day.x,
 		up: day.up,
@@ -180,7 +163,6 @@
 	let rulerW = $state(0);
 	const onRuler = (time: number) => ((time - SPAN.from) / (SPAN.to - SPAN.from)) * rulerW;
 	const offRuler = (x: number) => SPAN.from + (x / Math.max(rulerW, 1)) * (SPAN.to - SPAN.from);
-	/** Where each year starts on the ruler and where its name goes, and where each moment is. */
 	const rulerYears = $derived(
 		RULER_YEARS.map((year) => {
 			const x = onRuler(Date.UTC(year, 0, 1));
@@ -217,10 +199,10 @@
 		if (box) select(box).interrupt('fly');
 	}
 
-	/** Where the canvas may be at a size: never so far that the line leaves what is clear. */
+	/** Held to where the line stays in what is clear. */
 	const kept = (to: Transform): Transform => into(AT.world, to, size.w, size.h, cover);
 
-	/** Where the window rests on a moment: its tile and its dot in the middle of what is clear, at the size it is read at. */
+	/** Where the window rests on a moment: its tile and its dot in the middle of what is clear. */
 	function viewOf(p: Placed): Transform {
 		const k = t.k < READ_K * 0.75 || t.k > MAX_K ? READ_K : t.k;
 		const x0 = Math.min(p.box.x, p.x - CELL / 2);
@@ -234,11 +216,7 @@
 		});
 	}
 
-	/**
-	 * Take the canvas somewhere, seen all the way. Far along the line it draws
-	 * back as it goes and comes in again as it arrives, the way a map flies, so
-	 * the stretch between is passed over and not jumped.
-	 */
+	/** Take the canvas somewhere, seen all the way: far along the line it draws back as it goes and comes in as it arrives. */
 	function fly(to: Transform) {
 		halt();
 		if (!box || !zoom) return;
@@ -290,7 +268,7 @@
 		else put(to);
 	}
 
-	// The reader moves on, or presses a moment: the canvas follows, a moment later, so a quick scroll is not chased step by step.
+	// The canvas follows the reader a moment later, so a quick scroll is not chased step by step.
 	let following: ReturnType<typeof setTimeout> | undefined;
 	$effect(() => {
 		void current;
@@ -303,7 +281,7 @@
 		return () => clearTimeout(following);
 	});
 
-	// The window changes size, or what covers it does: the canvas is set where it was going, at once.
+	// The window changes size, or what covers it does.
 	$effect(() => {
 		void size.w;
 		void size.h;
@@ -357,7 +335,6 @@
 				}
 				coast(speedOf(samples, performance.now()));
 			});
-		// Kept where the line stays in view, wherever the canvas is moved or sized.
 		zoom.constrain((transform: ZoomTransform) => {
 			const may = bounds(AT.world, transform.k, size.w, size.h, cover);
 			const x = Math.max(may.x[0], Math.min(may.x[1], transform.x));
@@ -412,7 +389,6 @@
 		};
 	}
 
-	/** A tile that takes the focus and is not in view is brought into it. */
 	function onfocusin(event: FocusEvent) {
 		const id = (event.target as HTMLElement).closest<HTMLElement>('[data-moment]')?.dataset.moment;
 		const p = id ? byId.get(id) : undefined;
@@ -792,7 +768,7 @@
 		transition: clip-path var(--motion-travel) var(--ease-move);
 	}
 
-	/* The line, the stems and the dots keep a weight on the screen however far the canvas is drawn back. */
+	/* The line, the stems and the dots keep their weight however far the canvas is drawn back. */
 	.piece {
 		--thick: max(2px, calc(1.4px / var(--k)));
 		position: absolute;
@@ -801,7 +777,6 @@
 		background: var(--border-medium);
 	}
 
-	/* Drawn in ink as far as the reader has read. */
 	.drawn .piece {
 		background: var(--text-primary);
 	}
@@ -819,7 +794,6 @@
 		border-inline: 2px solid var(--border-strong);
 	}
 
-	/* The year a stretch comes back in, written large where it starts. */
 	.year {
 		position: absolute;
 		top: 0;
@@ -870,7 +844,6 @@
 			0 0 0 5px color-mix(in srgb, var(--ring) 22%, transparent);
 	}
 
-	/* The other moments of the same person, arced to over the line and drawn in from the one they leave. */
 	.arcs {
 		position: absolute;
 		top: 0;
@@ -921,7 +894,7 @@
 			opacity var(--motion-panel) var(--ease-soft);
 	}
 
-	/* Read: coloured in, in its ink, as a room's tile is. */
+	/* Coloured in, in its ink, as a room's tile is. */
 	.moment[data-read] {
 		background: color-mix(in srgb, var(--ink) var(--tile-mix), var(--bg-elevated));
 		border-color: color-mix(in srgb, var(--ink) var(--tile-edge-mix), var(--tile-edge-base));
@@ -933,16 +906,12 @@
 		}
 	}
 
-	/* The one being read stands forward: its edge in its own ink, and a shadow under it. */
 	.moment[data-current] {
 		border-color: var(--ink);
 		box-shadow: var(--shadow-pop);
 	}
 
-	/*
-	 * Another section's, while one with moments of its own is read. Its words
-	 * stand back and its paper stays whole, so nothing behind it shows through.
-	 */
+	/* Its words stand back and its paper stays whole, so nothing behind it shows through. */
 	.moment[data-dim] {
 		background: var(--bg-elevated);
 		border-color: color-mix(in srgb, var(--ink) 18%, var(--tile-edge-base));
@@ -956,7 +925,6 @@
 		opacity: 0.42;
 	}
 
-	/* Too far to read: a block of its ink, read or not. */
 	.canvas[data-far] .moment {
 		background: color-mix(in srgb, var(--ink) 30%, var(--bg-elevated));
 		border-color: color-mix(in srgb, var(--ink) 70%, var(--tile-edge-base));
@@ -1003,7 +971,6 @@
 		line-clamp: 2;
 	}
 
-	/* Where the line ends: the day the page's sources were read. */
 	.end {
 		position: absolute;
 		top: 0;
@@ -1029,11 +996,7 @@
 
 	/* ─── Coming in ─── */
 
-	/*
-	 * The first time the canvas is shown the line is drawn along from its
-	 * start, and each stretch's dots, tiles and year come up after it, a
-	 * stretch at a time.
-	 */
+	/* The line is drawn along from its start, and the rest comes up after it, a stretch at a time. */
 	.canvas:not([data-shown]) .world {
 		visibility: hidden;
 	}

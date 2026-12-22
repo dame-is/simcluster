@@ -15,13 +15,10 @@
  * subscribes to:
  *
  *  1. Each account's own app.bsky.graph.block records, from its PDS
- *     (com.atproto.repo.listRecords). The record is the block, and says
- *     when it was made. Most of what comes back names accounts outside the
- *     graph (half a million records for the sample) and is dropped.
+ *     (com.atproto.repo.listRecords), which say when each was made.
  *  2. The AppView's app.bsky.graph.getRelationships for every pair, 30
- *     accounts a request and each pair asked once: about N²/60 requests
- *     (5,058 for the sample's 537). It is the only place a block through a
- *     list shows, and it stands in for an account whose PDS does not answer.
+ *     accounts a request. It is the only place a block through a list shows,
+ *     and it stands in for an account whose PDS does not answer.
  *
  * A direct block is one either read found. The whole run is about ten
  * minutes for the sample, paced under Bluesky's documented 3,000 requests
@@ -29,20 +26,13 @@
  *
  * What is read, account by account, goes into the cache folder
  * (.graph-cache/<id>/blocks.json, ignored by git) and stays there. The
- * graph file gets only a summary of it (`BlockSummary` in
- * src/lib/map/networkBlocks.ts): for each view, and for each level of its
- * communities whose every group has at least ten accounts, how many blocks
- * each group's accounts made on each group's, and how many of the accounts
- * on each side they involve. Its "Blocks" note is written too, and the rest
- * of the file is left as it was. Which list a list block came through is
- * not kept anywhere: a list's name is its author's word for the people on it.
+ * graph file gets only its "Blocks" note and a summary by community
+ * (`BlockSummary` in src/lib/map/networkBlocks.ts). Which list a list block
+ * came through is not kept anywhere: a list's name is its author's word for
+ * the people on it.
  *
  * With --cached nothing is read from the network: the summary is made again
  * from the cache, as when the communities have changed.
- *
- * The finer communities are the ones the map finds in the browser, so this
- * runs the map's own code to find them, and that code is TypeScript: it
- * needs a Node that runs .ts files (22.18 or later).
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -79,9 +69,9 @@ if (!opts.cached) await gather();
 summarize();
 
 /**
- * Reads every block between the file's accounts from the network and keeps
- * it in the cache folder, account by account, with the accounts named by
- * DID so it still lines up with a file rebuilt in another order.
+ * Reads every block between the file's accounts from the network into the
+ * cache folder, account by account, with the accounts named by DID so it
+ * still lines up with a file rebuilt in another order.
  */
 async function gather() {
 	/* ── 1. Each account's own block records ── */
@@ -183,7 +173,7 @@ async function gather() {
 /**
  * The graph file's summary of the cached blocks: each view's communities,
  * split as finely as the map splits them, and the blocks from each group on
- * each. The blocks themselves stay in the cache.
+ * each.
  */
 function summarize() {
 	const cache = readJson(CACHE, null);

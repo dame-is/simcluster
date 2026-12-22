@@ -20,16 +20,14 @@
 	import type { PostView } from './types.ts';
 
 	/**
-	 * The timeline: the posts that are shown, read from the AppView a page at
-	 * a time as the reader comes to them. At the end, the room reads further
+	 * The timeline: the posts that are shown, read from the AppView a page at a
+	 * time as the reader comes to them. At the end, the room reads further
 	 * back, until Jetstream has nothing older.
 	 *
-	 * New posts wait above it, with a button. At the top of the page a few
-	 * come straight in: read ahead, so each comes in whole rather than as a
-	 * bone that grows, and the list moves down to make room for them. A burst
-	 * waits with the button, and so does anything the replay brought late
-	 * (feed.svelte.ts), so what is being caught up on never pours in above
-	 * the reader.
+	 * New posts wait above it, with a button. At the top of the page a few come
+	 * straight in, read ahead so that each comes in whole rather than as a bone
+	 * that grows. A burst waits with the button, and so does anything the
+	 * replay brought late (feed.svelte.ts).
 	 */
 
 	/** How many posts are drawn at first, and how many more each time the reader nears the end. */

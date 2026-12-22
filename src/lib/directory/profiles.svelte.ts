@@ -53,13 +53,12 @@ export function wantProfiles(dids: readonly string[]) {
 }
 
 /**
- * Whether an account's profile is still on its way: asked for, and neither
- * back nor given up on. Until it is, a page shows a bone where the name and
- * the picture will be.
+ * Whether an account's profile is still to come: neither back nor given up
+ * on. Until it is, a page shows a bone where the name and the picture will
+ * be.
  */
 export const unread = (did: string) => !profiles.has(did) && !failed.has(did);
 
-/** Ask again for an account whose read failed. */
 export function retryProfile(did: string) {
 	asked.delete(did);
 	wantProfiles([did]);
@@ -93,10 +92,10 @@ async function read(batch: string[]) {
 }
 
 /**
- * Some people ask apps not to show their account to anyone signed out
- * (Bluesky's "discourage apps from showing my account to logged-out users",
- * the `!no-unauthenticated` label). Nobody is signed in here, so for them
- * this site shows the handle and a link, and nothing else.
+ * Whether an account asks apps not to show it to anyone signed out (the
+ * `!no-unauthenticated` label). Profiles are read here as a signed-out
+ * visitor would read them, so for these the site shows the handle and a link,
+ * and nothing else.
  */
 export const asksForPrivacy = (profile: Profile | null | undefined) =>
 	!!profile?.labels?.some((label) => label.val === '!no-unauthenticated');

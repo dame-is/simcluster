@@ -106,7 +106,6 @@
 		reaction: 'A reply, nothing built',
 		maintenance: 'Upkeep'
 	};
-	/** The site being previewed, by name. */
 	let previewing = $state<string | null>(null);
 </script>
 
@@ -490,7 +489,6 @@
 		line-clamp: 3;
 	}
 
-	/* Who asks: as wide as its rows need, its button with them. */
 	.askers {
 		max-width: calc(var(--cell) * 16);
 	}

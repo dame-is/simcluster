@@ -39,10 +39,9 @@
 	 * writer's own repo in the group's rooms space, and the board is all of
 	 * them laid down together (src/lib/atproto/records.ts).
 	 *
-	 * Two canvases, the board and its ink, under a layer of notes that moves
-	 * with them. Ink is laid down in the order it was drawn, and an eraser
-	 * takes away the ink under it that came before it, whoever drew that
-	 * (src/lib/board/ink.ts). A note is its writer's: only they can move it,
+	 * Two canvases, the board and its ink (src/lib/board/ink.ts), under a
+	 * layer of notes that moves with them. An eraser takes away the ink under
+	 * it, whoever drew it, but a note is its writer's: only they can move it,
 	 * change it or take it down.
 	 *
 	 * One finger or the mouse draws, erases or puts a note up, depending on
@@ -1102,7 +1101,6 @@
 		min-width: 0;
 	}
 
-	/* A colour or a size to pick: a mark in a small square, ringed when it is the one picked. */
 	.swatch {
 		display: grid;
 		place-items: center;
@@ -1207,7 +1205,6 @@
 		pointer-events: none;
 	}
 
-	/* A note: an ink thinned into a card, with a band of the ink along its top. */
 	.note {
 		position: absolute;
 		display: grid;

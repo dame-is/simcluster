@@ -19,10 +19,9 @@
 
 	/**
 	 * One file: where it is, how big, the last change to it, and what is in
-	 * it, line by line with numbers. A number is a link to its line, for
-	 * pointing someone at it: the page opens at the line the address names,
-	 * and marks it. A picture is drawn. A file that isn't text, or
-	 * is too big to show here, says so and opens on Tangled.
+	 * it. A line's number is a link to it, and the page opens at the line the
+	 * address names. A file that isn't text, or is too big to show here, says
+	 * so and opens on Tangled.
 	 */
 	let { path }: { path: string } = $props();
 
@@ -32,10 +31,9 @@
 	const named = $derived(lineOf(page.url.hash));
 
 	/**
-	 * The lines have come. The router goes to the line the address names (or,
-	 * going back, to where the page was left) as it sets the page down, and
-	 * that does for a file already read. One read just now comes after that,
-	 * so it is brought to its line here.
+	 * The lines have come. The router goes to the line the address names, or
+	 * back to where the page was left, as it sets the page down. A file read
+	 * just now comes after that, so it is brought to its line here.
 	 */
 	function arrived(list: HTMLElement) {
 		untrack(() => {

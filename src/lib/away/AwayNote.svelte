@@ -14,29 +14,21 @@
 	import AwayMini from './AwayMini.svelte';
 
 	/**
-	 * A member back after a while away is offered what happened meanwhile:
-	 * a card at the top of the window, wherever they came back to, with Home's
-	 * floor drawn small and lit where things were added (./AwayMini.svelte),
-	 * saying how long they were away and how much there is, with a way to see
-	 * it (./AwaySummary.svelte) and Not now. Either answers it, for this time
-	 * away, in every tab. Left up unanswered for OFFER_MS it answers itself,
-	 * and the summary can still be opened from the overview for a while
-	 * after.
+	 * A member back after a while away is offered what happened meanwhile: a
+	 * card at the top of the window, with Home's floor drawn small and lit
+	 * where things were added (./AwayMini.svelte), how long they were away and
+	 * how much there is, a way to see it (./AwaySummary.svelte) and Not now.
+	 * Either answers it, for this time away, in every tab. Left up unanswered
+	 * for OFFER_MS it answers itself, and the overview still has the summary.
 	 *
-	 * It waits until the rooms have been read, so the counts do not climb
-	 * as they open, and until the account has said whether the person was
-	 * on another device meanwhile (./away.svelte.ts). One thing at a time:
-	 * it waits while the welcome is up (src/lib/ui/Arrival.svelte), which a
-	 * member who joined before there was one has the first time they come
-	 * back, while the tour's card is open, and while a call to the chat
-	 * stands where it would (src/lib/talk/Summons.svelte). It is not
-	 * offered when nothing was added and nothing is for them, nor when they
-	 * have chosen to have it as a notification instead, or not at all
-	 * (Settings).
+	 * It waits until the rooms have been read, so the counts do not climb as
+	 * they open, and until the account has said whether the person was on
+	 * another device meanwhile (./away.svelte.ts). One thing at a time: it
+	 * waits too while the welcome is up (src/lib/ui/Arrival.svelte), while the
+	 * tour's card is open, and while a call to the chat stands where it would
+	 * (src/lib/talk/Summons.svelte).
 	 *
-	 * Drawn by the layout, for whoever is signed in. It comes down from the
-	 * top of the window, unless less motion is asked for, and a screen
-	 * reader is told politely.
+	 * Drawn by the layout, for whoever is signed in.
 	 */
 
 	const back = $derived(away.back);
@@ -65,7 +57,6 @@
 	);
 	const offered = $derived(!!summary && worthTelling(summary));
 
-	// Up and unanswered for long enough, it answers itself: the overview still has the summary.
 	$effect(() => {
 		if (!offered) return;
 		const timer = setTimeout(() => away.answer(), OFFER_MS);
@@ -121,7 +112,6 @@
 		pointer-events: none;
 	}
 
-	/* Home's floor, small, where things happened, and the words beside it. */
 	.away-note {
 		position: relative;
 		display: grid;

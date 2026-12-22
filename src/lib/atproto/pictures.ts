@@ -1,7 +1,6 @@
 /**
  * Which types of picture from a member's repo are shown, in the rooms that
- * fetch them through a space (redth.at and Photos). Pure, so it can be
- * tested.
+ * fetch them through a space (redth.at and Photos).
  */
 
 /** Only these types are shown. It lists what is let through, so one that isn't here is not shown. */

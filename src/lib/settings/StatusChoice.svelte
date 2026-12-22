@@ -15,21 +15,14 @@
 	import { settings } from './settings.svelte.ts';
 
 	/**
-	 * Your status: one emoji and up to 60 characters that the other members
-	 * see beside you while you are around (src/lib/data/status.ts), and the
-	 * way to set, change or clear it. It goes where who sees where you are
-	 * goes (./PresenceChoice.svelte), and has a card of its own on the
-	 * Presence page under Settings (src/routes/settings/presence).
+	 * Your status (src/lib/data/status.ts), and the way to set, change or clear
+	 * it, above ./PresenceChoice.svelte or in a card of its own on the Presence
+	 * page under Settings.
 	 *
-	 * It is one row drawn like a field, to keep the menus it sits in short:
-	 * the emoji, the words and until when, or "Set a status" when there is
-	 * none. Pressing the row opens a small form: the emoji (a press opens a
-	 * picker, inside whatever this is in, so that stays open), the words with
-	 * how many characters are left, and when to clear it, from 30 minutes to
-	 * a week, at the end of today, or never. A cross at the end of the row
-	 * clears it. Nothing can be pressed until the tab knows what you chose
-	 * last, as for hiding. `named` false is for where a heading already says
-	 * what it is (that page).
+	 * It is one row drawn like a field, to keep the menus it sits in short.
+	 * Pressing the row opens a small form. Nothing can be pressed until the tab
+	 * knows what you chose last. `named` false is for where a heading already
+	 * says what it is.
 	 */
 	let { named = true }: { named?: boolean } = $props();
 
@@ -45,7 +38,6 @@
 	/** When the status being changed runs out, if it does: keeping that is the first choice. */
 	let kept = $state<number | null>(null);
 	let field = $state<HTMLInputElement>();
-	/** The row that opens the form, which takes the focus back when the form or the status goes. */
 	let row = $state<HTMLButtonElement>();
 	let emojiButton = $state<HTMLButtonElement>();
 	let open = $state<EmojiTarget | null>(null);

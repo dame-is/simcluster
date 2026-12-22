@@ -4,16 +4,12 @@ import { getRecord } from './read.ts';
 
 /**
  * BridgeBeats (bridgebeats.link) finds a track on every service and keeps
- * what it found as a public record in its own account, one per track,
- * filed under the track's ISRC: `link.bridgebeats.lookup/track:<ISRC>`,
- * with the track's Spotify and Apple Music pages and a cover. That makes it
- * a lookup anyone can read, with no key, for any track someone has looked
- * up there. Of the cluster's 100 most-played tracks in a week of December
- * 2026, 44 had one.
+ * what it found as a public record in its own account, filed under the
+ * track's ISRC: its Spotify and Apple Music pages, and a cover. Anyone can
+ * read one, with no key, for any track someone has looked up there.
  *
  * Only the tracks a page is about to show are asked for, a few at a time,
- * through Slingshot. A track BridgeBeats has no record for is remembered as
- * null, so it isn't asked for again this visit.
+ * through Slingshot (read.ts).
  */
 
 /** BridgeBeats' account (atproto.pds.bridgebeats.link). */
@@ -21,7 +17,7 @@ const BRIDGEBEATS = 'did:plc:3fmh4hxoqtmlcho4h2j3gmq2';
 const COLLECTION = 'link.bridgebeats.lookup';
 const LANES = 3;
 
-/** What is known for each ISRC asked about. */
+/** What is known for each ISRC asked about: null where BridgeBeats has no record. */
 export const bridged = new SvelteMap<string, Bridged | null>();
 
 const asked = new Set<string>();

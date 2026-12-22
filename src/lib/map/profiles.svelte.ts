@@ -10,10 +10,10 @@ import { PUBLIC_APPVIEW } from '#lib/atproto/config.ts';
 export type Profile = { did: string; handle?: string; displayName?: string; avatar?: string };
 
 /**
- * Names and avatars for the accounts whose details are open. The graph file
- * holds handles alone, as they were when it was gathered; this is the one
- * live read the map makes, and only for the one or two accounts being
- * looked at. Kept for the visit, so an account is asked about once.
+ * Names and avatars for the accounts whose details are open, read live from
+ * Bluesky's public AppView: the graph file holds handles alone, as they were
+ * when it was gathered. Kept for the visit, so an account is asked about
+ * once.
  */
 export const profiles = new SvelteMap<string, Profile>();
 
@@ -36,5 +36,4 @@ export function wantProfiles(dids: readonly string[]): () => void {
 	return () => controller.abort();
 }
 
-/** An avatar's small rendition. */
 export const thumb = (url?: string) => url?.replace('/img/avatar/', '/img/avatar_thumbnail/');

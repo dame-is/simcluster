@@ -13,29 +13,21 @@ import {
 
 /**
  * The Feed room's state: the cluster's accounts (the Directory's list), the
- * timeline Jetstream fills, and what the room has chosen to show of it.
+ * timeline Jetstream fills, and what the room has chosen to show of it. It
+ * lives for the visit: going to another room and back keeps what was read.
  *
- * Opening the room starts a live slice half an hour back. Once every lane
- * has caught up the timeline is shown; after that, new posts wait above it
- * ("3 new posts"), so nothing moves under a reader. At the top of the page
- * a few can come straight in (FeedList.svelte), but not those the replay
- * brought late: a lane can fall quiet for many seconds in the middle of
- * replaying, and so be taken as caught up when it isn't (jetstream.ts).
- * Scrolling to the end asks for the two hours before what is there, until
- * Jetstream's history runs out, about a day and a half back.
- *
- * It lives for the visit: going to another room and back keeps what was
- * read. While the room is closed or the tab hidden the sockets close after
- * a little while, and open again from where they were.
+ * Opening the room starts a live slice half an hour back. Once every lane has
+ * caught up the timeline is shown; after that, new posts wait above it, so
+ * nothing moves under a reader. At the top of the page a few can come
+ * straight in (FeedList.svelte), but not those the replay brought late, from
+ * a lane taken as caught up when it wasn't (jetstream.ts).
  */
 
-/** The record types the Feed reads. */
 const COLLECTIONS = [POST, REPOST];
 
 /**
  * How far back the room starts. Jetstream replays the last few minutes at
- * once and slows the further back it is asked to go: in December 2026 half
- * an hour took 3 to 5 seconds and an hour 10 to 25. The rest comes in below,
+ * once and slows the further back it is asked to go. The rest comes in below,
  * as the reader scrolls (`loadEarlier`).
  */
 const FIRST_MS = 30 * 60_000;
@@ -44,9 +36,9 @@ const STEP_MS = 2 * 60 * 60_000;
 /** How long the sockets stay open with the room shut or the tab hidden. */
 const LINGER_MS = 60_000;
 /**
- * How long Jetstream may take to bring a post and it still count as news.
- * Anything made longer than this before the list last took in what was
- * waiting, and only turning up now, was held up in the replay.
+ * How long Jetstream may take to bring a post and it still count as news. One
+ * made longer than this before the list last took posts in was held up in the
+ * replay.
  */
 const SLACK_MS = 30_000;
 /** How often the timeline is read again while a stretch of it is replayed. */
@@ -60,7 +52,6 @@ class Feed {
 	status = $state<Status>('off');
 	/** How far the first catching up has got, 0 to 1. */
 	progress = $state(0);
-	/** Whether the sockets are open now. */
 	connected = $state(false);
 
 	/** The earliest moment the timeline covers. */
@@ -69,7 +60,7 @@ class Feed {
 	earlier = $state<{ progress: number } | null>(null);
 	/** Jetstream has nothing older than what the room has. */
 	exhausted = $state(false);
-	/** Why the room's last try to read further back did not work, in words. */
+	/** Why the accounts, or an earlier stretch, could not be read, in words. */
 	problem = $state<string | null>(null);
 
 	/** What is chosen: whose posts, and which replies. */
@@ -98,7 +89,6 @@ class Feed {
 	/** When the list last took in what was waiting, by the clock here. */
 	#tookAt = 0;
 
-	/** The accounts reading is wanted for, as the filter has it. */
 	wants = (did: string): boolean => {
 		const member = this.#members.get(did);
 		if (!member) return false;
@@ -139,13 +129,12 @@ class Feed {
 	);
 
 	/**
-	 * Whether anything waiting was made well before the list last took posts
-	 * in: the replay brought it late. Then what is waiting stays with the
-	 * button, even at the top, rather than pouring in above the reader.
+	 * Whether the replay brought anything that is waiting late. Then it all
+	 * stays with the button, even at the top, rather than pouring in above the
+	 * reader.
 	 */
 	readonly late = $derived(this.fresh.some((item) => item.at < this.#tookAt - SLACK_MS));
 
-	/** Whether the tab is in sight. */
 	get visible() {
 		return this.#visible;
 	}
@@ -208,7 +197,6 @@ class Feed {
 		if (this.#open === 0) this.#later();
 	}
 
-	/** The tab went out of sight, or came back. */
 	seen(visible: boolean) {
 		this.#visible = visible;
 		if (visible && this.#open) {
@@ -234,7 +222,6 @@ class Feed {
 		this.showFresh();
 	}
 
-	/** Read the stretch before what the room has. */
 	loadEarlier() {
 		if (this.#back || this.exhausted || this.since === null || !this.directory) return;
 		const until = this.since;
@@ -332,9 +319,8 @@ class Feed {
 	}
 
 	/**
-	 * Remember where every shown post sits now, so that a repost that comes
-	 * in later doesn't move it from under a reader. The room calls this each
-	 * time what is shown changes.
+	 * Remember where every shown post sits now (`#placed`). The room calls this
+	 * each time what is shown changes.
 	 */
 	pin() {
 		for (const item of this.shown) {

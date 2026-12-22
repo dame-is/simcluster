@@ -21,7 +21,6 @@ export class RoomSpace<Space extends { close(): void }> {
 		this.#load = load;
 	}
 
-	/** Open the space for a signed-in member (once), or close it for anyone else. */
 	async connect(session: OAuthSession | null, member: boolean) {
 		const want = session && member ? session.did : null;
 		if (want === this.#want) return;
@@ -34,7 +33,6 @@ export class RoomSpace<Space extends { close(): void }> {
 		if (Space) this.space = new Space(session);
 	}
 
-	/** Close it if it's open and no longer this person's: signed out, or not a member. */
 	keep(session: OAuthSession | null, member: boolean) {
 		if (this.#want && (!session || !member || session.did !== this.#want))
 			void this.connect(null, false);

@@ -25,7 +25,6 @@ import { parseAtUri, type PostView } from './types.ts';
  * at their host first (Overlays.svelte).
  */
 
-/** Why something didn't happen, in words. */
 function why(e: unknown, doing: string): string {
 	if (e instanceof XrpcError && missingScope(e.error))
 		return `Your sign-in is from before the feed could ${doing}. Sign in again to allow it.`;
@@ -85,7 +84,6 @@ class Actions {
 		});
 	}
 
-	/** Like the post, or take the like back. */
 	async toggleLike(view: PostView) {
 		const key = `like ${view.uri}`;
 		if (this.standing !== 'ok' || this.busy.has(key)) return;
@@ -118,7 +116,6 @@ class Actions {
 		}
 	}
 
-	/** Repost the post, or undo the repost. */
 	async toggleRepost(view: PostView) {
 		const key = `repost ${view.uri}`;
 		if (this.standing !== 'ok' || this.busy.has(key)) return;

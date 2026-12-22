@@ -1,11 +1,7 @@
 /**
- * Whether the overview is open: the sheet the site's mark opens, with a box
- * to search in over a list of everywhere there is to go, who is around, who
- * you are here, and how the site looks (src/lib/ui/Overview.svelte).
- *
- * The mark in the middle of the home page opens it, and so does the small
- * one among the site's tools on every other page, and Ctrl+K or ⌘K from
- * anywhere (src/lib/ui/Header.svelte). Its code is loaded the first time it
+ * Whether the overview is open: the sheet with a search box that the site's
+ * mark opens, on Home and among the site's tools, and Ctrl+K or ⌘K from
+ * anywhere (src/lib/ui/Overview.svelte). Its code is loaded the first time it
  * opens.
  */
 

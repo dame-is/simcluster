@@ -88,7 +88,6 @@ export class RedthatSpace extends Pool {
 		if (repo === GROUP.did) this.#reapply();
 	}
 
-	/** Put back the group's labels written from here that a pull has not caught up with. */
 	#reapply() {
 		for (const [key, raw] of this.#pending) {
 			if (raw) this.recs.set(key, raw);

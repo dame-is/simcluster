@@ -1,11 +1,8 @@
 /**
- * How the floor moves once it is let go. Pure, so it can be tested without
- * a browser.
- *
- * A floor that is dragged and released does not stop where the finger left
- * it. It carries on the way it was going and is drawn in to where it comes
- * to rest, in one movement that starts at the speed it was released at.
- * Pulled past its edge, it gives a little and goes back.
+ * How a canvas moves once it is let go, Home's floor (Floor.svelte) and the
+ * About page's timeline: it carries on the way it was going and is drawn in
+ * to where it comes to rest, in one movement. Pure, so it can be tested
+ * without a browser.
  */
 
 /** How fast something is moving across the screen, in pixels a millisecond. */

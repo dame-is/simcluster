@@ -13,16 +13,12 @@
 	/**
 	 * Someone has called you to a room's channel (`@@handle`, ./summons.ts):
 	 * a card wherever you are on the site, in that room's ink, with who is
-	 * calling and what they said, the way there, and Not now. The way there
-	 * is the chat room for its own channel, and for any other the room, with
-	 * its chat open over it (./ChannelPanel.svelte). Reading the channel
-	 * answers it, wherever you read it, and so does Not now. Several people
-	 * calling to one channel come together on one card; calls to another
-	 * channel wait their turn behind it.
+	 * calling and what they said, the way there, and Not now. Reading the
+	 * channel answers it, wherever you read it, and so does Not now. Several
+	 * people calling to one channel come together on one card; calls to
+	 * another channel wait their turn behind it.
 	 *
-	 * Drawn by the layout, for a member. It comes down from the top of the
-	 * window and gives a small knock as it lands, unless less motion is
-	 * asked for, and a screen reader is told at once.
+	 * Drawn by the layout, for a member.
 	 */
 
 	/** The channel of the latest call, and the calls waiting in it. */

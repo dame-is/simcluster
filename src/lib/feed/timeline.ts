@@ -43,9 +43,8 @@ export type Message = {
 
 /**
  * How much older than its arrival a post or repost may be dated and still
- * count as made then. Older ones are left out. They come in bursts: in
- * December 2026 one account's 3,779 posts back to 2023 were sent again in
- * one second, and would otherwise have filled the room's counts.
+ * count as made then. Older ones are left out: an account's whole archive can
+ * be sent again at once, and would fill the room's counts.
  */
 export const OLD_MS = 24 * 60 * 60 * 1000;
 
@@ -76,7 +75,6 @@ export function readMessage(raw: unknown): Message {
 	if ((operation !== 'create' && operation !== 'update') || !isObject(record)) return base;
 
 	const made = typeof record.createdAt === 'string' ? Date.parse(record.createdAt) : NaN;
-	// Old records arriving now (an archive imported, an account's posts sent again) aren't news.
 	if (Number.isFinite(made) && seen - made > OLD_MS) return base;
 	// A post dated in the future sorts as when it arrived; one dated a little earlier keeps its date.
 	const at = Number.isFinite(made) ? Math.min(made, seen) : seen;
@@ -99,7 +97,6 @@ export function readMessage(raw: unknown): Message {
 	return { ...base, change: { kind: 'post', uri, did, at, reply } };
 }
 
-/** Which replies the timeline keeps. */
 export type Replies = 'cluster' | 'all' | 'none';
 
 export type Filter = {
@@ -117,7 +114,6 @@ export type Filter = {
 
 /** One line of the timeline: a post, and the cluster's reposts of it. */
 export type Item = {
-	/** The post. */
 	uri: string;
 	/** When it was last posted or reposted: what the timeline is sorted by. */
 	at: number;
@@ -182,7 +178,6 @@ export class Timeline {
 		return items.sort((a, b) => b.at - a.at || (a.uri < b.uri ? 1 : -1));
 	}
 
-	/** How many posts and reposts the timeline holds, before any filter. */
 	get size() {
 		return this.posts.size + this.reposts.size;
 	}

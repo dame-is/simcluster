@@ -17,7 +17,6 @@ export type MusicChange =
 	/** A "now playing" record written (`value`) or deleted (null). */
 	| { kind: 'status'; did: string; collection: string; value: unknown };
 
-/** What the room asks Jetstream for. */
 export const STREAM_COLLECTIONS = [...PLAY_COLLECTIONS, ...STATUS_COLLECTIONS];
 
 const PLAYS = new Set<string>(PLAY_COLLECTIONS);
@@ -29,8 +28,7 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 
 /**
  * A Jetstream v2 message, read as far as the room needs it. A play from
- * further back than the week the room covers is skipped: it is history
- * being imported, and none of the room's windows would show it.
+ * before the week the room covers is skipped: it is history being imported.
  */
 export function readMusic(raw: unknown): Heard<MusicChange> {
 	const { base, commit } = openMessage(raw);

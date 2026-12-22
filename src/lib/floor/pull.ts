@@ -3,18 +3,11 @@
  * the tag on its tile that says so is not in view: a chip just inside the
  * edge of what the window leaves clear, and a glow on that edge behind it
  * (Pulls.svelte). It goes by the tag and not the whole tile, so a room with
- * news always shows one or the other, even when most of its tile is in view
- * and its tag is just off the edge.
+ * news always shows one or the other.
  *
  * The chip stands on the edge the tag is furthest beyond, as near the tag as
- * that edge goes: level with it, for a tag off to one side, so that it is
- * where the tag would come in if the floor were dragged straight across,
- * and in the corner for one off both ways. Its arrow points from there at
- * the tag. As the floor is dragged the chips slide along the edges, and one
- * goes once its tag has come into view.
- *
- * Chips on the same edge are moved apart along it so none covers another.
- * Pure, so it can be tested without a browser.
+ * that edge goes: where the tag would come in if the floor were dragged
+ * straight across. Pure, so it can be tested without a browser.
  */
 
 import { onScreen, type Box, type Insets, type Transform } from './geometry.ts';
@@ -50,7 +43,6 @@ export type Pull = {
 	/** Which way the tag lies from the chip, as a line one long. */
 	dx: number;
 	dy: number;
-	/** Which edge the chip is on. */
 	side: Side;
 };
 
@@ -82,8 +74,7 @@ const OUT: Record<Side, [number, number]> = {
 
 /**
  * The pulls for the targets that are not in view, under the transform `t`
- * in a window `width` by `height`, clear of `insets`. A target wholly in
- * view gets none, and a window too small to stand a chip in gets none.
+ * and clear of `insets`. A window too small to stand a chip in gets none.
  */
 export function pullsFor(
 	targets: readonly Target[],

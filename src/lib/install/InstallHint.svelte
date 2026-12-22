@@ -14,22 +14,19 @@
 	 * The suggestion to put the site on the home screen, on a phone or a
 	 * tablet, when src/lib/install/timing.ts says it is time: a card over the
 	 * foot of the window, above the dock on a phone and in the corner the
-	 * minimap leaves in a wider one. It asks nothing of anyone and stops
-	 * nothing: the page goes on under it, and it does not take the focus.
+	 * minimap leaves in a wider one. The page goes on under it, and it does not
+	 * take the focus.
 	 *
-	 * Where the browser has offered to install the site, it offers that, in
-	 * one press. Everywhere else it shows the steps for the phone and
-	 * browser it is in (HowTo.svelte). On an iPhone or iPad, where the
-	 * Home Screen is the only place a site can send notifications from, it
-	 * says so, once this build of the site can send them (docs/push.md). "Not now" puts it away for a
-	 * fortnight, and the second time for good; "Got it", once the steps have
-	 * been read, puts it away for good. Notifications, under Settings, keeps the steps.
+	 * Where the browser has offered to install the site, it offers that, in one
+	 * press. Everywhere else it shows the steps for the phone and browser it is
+	 * in (HowTo.svelte). On an iPhone or iPad, where the Home Screen is the
+	 * only place a site can send notifications from, it says so, once this
+	 * build of the site can send them (docs/push.md).
 	 *
-	 * It waits while there is a dialog up (someone's welcome, say), and
-	 * stays away from signing in and from the arcade's games, where a card
-	 * over the foot of the window would be in the way of play. On a phone it
-	 * stays away from Home too, whose own sheet over the floor's foot (what
-	 * is picked, or the note to a visitor) has that place.
+	 * It waits while there is a dialog up (someone's welcome, say), and stays
+	 * away from signing in and from the arcade's games, where it would be in
+	 * the way of play. On a phone it stays away from Home too, whose own sheet
+	 * has the foot of the screen.
 	 */
 
 	const uid = $props.id();
@@ -160,10 +157,8 @@
 	}
 
 	/*
-	 * On a phone it is as wide as the dock, just above it. With the dock
-	 * folded into the mark, it comes down beside the mark, its foot level
-	 * with the mark's, as the other notes over the dock do (src/app.css,
-	 * --dock-drop).
+	 * On a phone it is as wide as the dock, just above it, and comes down
+	 * beside the mark when the dock is folded (src/app.css, --dock-drop).
 	 */
 	@media (max-width: 760px) {
 		.hint {

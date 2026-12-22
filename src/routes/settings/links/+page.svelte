@@ -10,14 +10,11 @@
 	import { settings } from '#lib/settings/settings.svelte.ts';
 
 	/**
-	 * Links, an area of Settings (src/lib/settings/areas.ts): the app that
-	 * links to Bluesky profiles and posts open in (src/lib/clients), and, for
-	 * someone signed in, their Aturi declaration: the public record in their
-	 * account that names that app, which this page can publish
-	 * (docs/atproto.md, "Where Bluesky links open").
-	 *
-	 * The app picked here is kept with the rest of the settings, in the
-	 * browser and in the person's account once they sign in.
+	 * Links, an area of Settings: the app that links to Bluesky profiles and
+	 * posts open in (src/lib/clients), and, for someone signed in, their Aturi
+	 * declaration: the public record in their account that names that app,
+	 * which this page can publish (docs/atproto.md, "Where Bluesky links
+	 * open").
 	 */
 
 	/** An app picked here that their declaration doesn't name yet: what Publish would publish. */

@@ -412,7 +412,6 @@
 		text-align: right;
 	}
 
-	/* How many crowns, against the most anyone has: a thin bar from the left. */
 	.bar {
 		justify-self: start;
 		min-width: 4px;

@@ -19,16 +19,9 @@
 	/**
 	 * The redth.at room's posts as a ledger: a line to a post, in columns,
 	 * for reading down, as the directory has one for its accounts
-	 * (src/lib/directory/Ledger.svelte). In a wide window it is a table: the
-	 * post's place in the order, on a tint that says how hot it is; its
-	 * votes; its title, with who posted it, when and where its link goes;
-	 * its topic; its ups and downs as a bar; who is talking in it; and when
-	 * the last word was said. Each line is two of the paper's cells tall. A
-	 * narrower window drops the bar, and then the last word.
-	 *
-	 * On a phone a line is the votes and, beside them, the place, the topic,
-	 * the title and who posted it. The arrows are on the list itself, so a
-	 * post can be voted on with a thumb without opening it.
+	 * (src/lib/directory/Ledger.svelte). A narrower window drops the bar of
+	 * the votes, and then the last word. On a phone the arrows are on the list
+	 * itself, so a post can be voted on with a thumb without opening it.
 	 *
 	 * A post from someone hidden from the member is a stub: what it is, with
 	 * no title, votes or bar.
@@ -42,7 +35,6 @@
 	}: {
 		/** The posts to list, in the order picked. */
 		posts: Post[];
-		/** Each post's comments, by the post's id. */
 		comments: ReadonlyMap<string, Comment[]>;
 		/** Each post's place among the hottest, by its id (`heatOf` in ./layout.ts). */
 		heat: ReadonlyMap<string, number>;
@@ -378,7 +370,6 @@
 		color: var(--text-tertiary);
 	}
 
-	/* Who posted it and when, and after them where its link goes and how many pictures it has, on one line. */
 	td .meta {
 		display: flex;
 		align-items: baseline;
@@ -430,8 +421,7 @@
 
 	/*
 	 * The votes as one bar in the room's ink: the ups filled, the downs an
-	 * outline, a gap between them. The post with the most votes has a bar the
-	 * column's width, and the rest are as long as their share of that.
+	 * outline, a gap between them.
 	 */
 	.bar {
 		display: flex;

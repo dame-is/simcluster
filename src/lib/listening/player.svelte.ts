@@ -1,16 +1,11 @@
 import type { PlyrTrack } from './plyr.ts';
 
 /**
- * The little player: plyr.fm tracks played here, in the browser, straight
- * from where each track's audio is kept (src/lib/listening/plyr.ts). There
- * is one for the whole visit, so a track keeps playing while the visitor
- * walks into another room; it shows itself along the foot of every page
- * while it has something to play (MiniPlayer.svelte).
- *
- * It plays a list: the tracks as the room showed them when one was pressed,
- * going on to the next when one ends and stopping after the last. The
- * system's own controls (a phone's lock screen, a keyboard's media keys)
- * work it too, through the Media Session API, where the browser has one.
+ * The little player: plyr.fm tracks played in the browser, straight from
+ * where each track's audio is kept (plyr.ts). There is one for the whole
+ * visit, so a track keeps playing while the visitor walks into another room
+ * (MiniPlayer.svelte shows it). It plays the list a track was pressed in,
+ * and stops after the last.
  *
  * Nothing is written anywhere: listening here does not scrobble.
  */
@@ -18,14 +13,12 @@ import type { PlyrTrack } from './plyr.ts';
 class Player {
 	queue = $state.raw<PlyrTrack[]>([]);
 	index = $state(-1);
-	/** Whether it is playing, as opposed to paused or stopped. */
 	playing = $state(false);
 	/** Whether it is waiting for audio. */
 	waiting = $state(false);
 	/** Where it is in the track, and how long the track is, in seconds. */
 	time = $state(0);
 	duration = $state(0);
-	/** Why the track can't be played, in words, when it can't. */
 	problem = $state<string | null>(null);
 
 	readonly track = $derived(this.queue[this.index] ?? null);
@@ -45,7 +38,6 @@ class Player {
 		this.#load(queue.findIndex((t) => t.uri === track.uri));
 	}
 
-	/** Whether this track is the one loaded. */
 	isLoaded = (track: PlyrTrack) => this.track?.uri === track.uri;
 
 	toggle() {

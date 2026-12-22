@@ -38,10 +38,7 @@ const KIND_OF_ROW = new Map(DAY_KINDS.map((k) => [DAY_KIND_ROW[k], k]));
 /** The database's names for every kind the layer reads, for a filter. */
 export const DAY_ROW_KINDS: readonly string[] = DAY_KINDS.map((k) => DAY_KIND_ROW[k]);
 
-/**
- * What `all` weighs together. Blocks are left out: they are not an
- * interaction in the same sense, and they have a kind of their own.
- */
+/** What `all` weighs together. Not blocks, which are not an interaction in the same sense. */
 export const ALL_DAY_KINDS: readonly DayKind[] = DAY_KINDS.filter((k) => k !== 'blocks');
 
 export const DAY_KIND_WORDS: Record<DayKind, { one: string; many: string; did: string }> = {
@@ -54,11 +51,9 @@ export const DAY_KIND_WORDS: Record<DayKind, { one: string; many: string; did: s
 	blocks: { one: 'block', many: 'blocks', did: 'blocked' }
 };
 
-/** The choice the address asks for: a kind it names, or all of them. */
 export const dayChoiceOf = (kind: string): DayChoice =>
 	(DAY_KINDS as readonly string[]).includes(kind) ? (kind as DayKind) : 'all';
 
-/** The words for a choice: its kind's, or those for every kind. */
 export const choiceWords = (choice: DayChoice) =>
 	choice === 'all'
 		? { one: 'interaction', many: 'interactions', did: 'interacted with' }

@@ -1,14 +1,12 @@
 <!--
-  The Map room: the simcluster's social graph as a map you can pan, zoom
-  and pick accounts on. The explorer is the room; it fills the window under
-  the site's bar (over the dock, on a phone), and takes the whole window
-  while the address ends in `#graph`.
+  The Map room: the simcluster's social graph as a map you can pan, zoom and
+  pick accounts on. The explorer is the room; it fills the window under the
+  site's bar (over the dock, on a phone), and takes the whole window while the
+  address ends in `#graph`.
 
-  The address holds what is being looked at (`?view=`, `?layer=`, `?split=`,
-  `?account=`, `?with=`, and on the day layer `?day=` and `?kind=`), so a link reopens it, and picking on the map
-  replaces the address rather than adding to it, so Back never has to walk
-  through every dot that was clicked (src/lib/map/open.ts). With no `?layer=`
-  the map is live; the mutuals are `?layer=links`.
+  The address holds what is being looked at, so a link reopens it
+  (src/lib/map/open.ts). With no `?layer=` the map is live; the mutuals are
+  `?layer=links`.
 
   The map, its data and its analysis were ported from aturi.to's Social
   graph explorer (github.com/atpota-to/aturi, branch `testing` at ef585dd,
@@ -41,8 +39,8 @@
 	const SAMPLE = GRAPH_SAMPLES[0];
 	const door = $derived(gate(room));
 
-	// The graph is one file, fetched once the room lets you in (loadGraphSample keeps it for the
-	// visit, and forgets a failed read, so trying again reads it afresh).
+	// Fetched once the room lets you in. loadGraphSample keeps it for the visit, and forgets a
+	// failed read, so trying again reads it afresh.
 	let tries = $state(0);
 	const reading = $derived.by(() => {
 		void tries; // read here so that Try again asks once more

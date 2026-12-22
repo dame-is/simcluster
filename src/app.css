@@ -7,12 +7,9 @@
  * cells, and the cells are drawn. And colour means something: the interface
  * itself is ink on paper, and colour is kept for rooms and people.
  *
- * Colour is in src/palettes.css, which this file brings in: a few palettes,
- * each a small set of inks on a tinted paper, each tuned for light and for
- * dark. That file is written by scripts/build-palettes.mjs, so a colour is
- * changed there. Which palette and shade a page wears is decided before the
- * first paint (src/app.html) and follows the system unless the visitor has
- * chosen (src/lib/theme.svelte.ts).
+ * Colour is in src/palettes.css, written by scripts/build-palettes.mjs, so a
+ * colour is changed there. Which palette and shade a page wears is decided
+ * before the first paint (src/app.html, src/lib/theme.svelte.ts).
  *
  * What the colour tokens are for:
  *
@@ -51,9 +48,8 @@
 
 	/*
 	 * Type: Atkinson Hyperlegible Next for reading, its heaviest weight for
-	 * names, and Atkinson Hyperlegible Mono for everything that is a label, a
-	 * count or a time, spaced as words (--mono-word, below). Neither has a
-	 * width axis, so the axes are normal.
+	 * names, and Atkinson Hyperlegible Mono for labels, counts and times.
+	 * Neither has a width axis, so the axes are normal.
 	 */
 	--font-sans:
 		'Atkinson Hyperlegible Next Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -66,37 +62,28 @@
 	--mono-axes: normal;
 	--mono-scale: 0.84;
 	/*
-	 * Mono gives every character a box of the same width, a space or an i as
-	 * much as an m. Atkinson Hyperlegible Mono's box is 0.632em and its space
-	 * as wide, where the reading face's space is 0.28em, so a label or a time
-	 * set in it with the face's own spacing falls apart into letters ("3 h
-	 * ago"). Mono set as words takes these: the space brought back to about
-	 * the reading face's, the letters a little closer. Code, and text that
-	 * lines up by the character, keeps the face's own spacing with
-	 * `word-spacing: normal`. Capitals spread on purpose keep their own
-	 * letter spacing and take only --mono-word. src/lib/type.test.ts fails on
-	 * a rule that sets the mono face without saying which it is.
+	 * Mono's space is as wide as its m, so a time set with the face's own
+	 * spacing falls apart into letters ("3 h ago"). Mono set as words takes
+	 * these. Code, and text that lines up by the character, says `word-spacing:
+	 * normal` instead, and capitals spread on purpose take only --mono-word.
+	 * src/lib/type.test.ts fails on a rule that sets the mono face without
+	 * saying which.
 	 */
 	--mono-tracking: -0.03em;
 	--mono-word: -0.32em;
 
 	/*
 	 * The site's tools (src/lib/ui/Header.svelte), and how much of the window
-	 * they take. In a wide window they float in the top two corners, in a
-	 * strip that is --bar-h tall and --tool-edge in from the sides. The strip
-	 * has nothing of its own to show, and a page either starts under it or
-	 * pulls itself up to run beneath it. On a phone they are a dock that
-	 * floats over the foot of the page: --dock-space is what a page leaves
-	 * clear for it at the bottom, and --inset-top what a status bar or a
-	 * notch takes at the top once the site is on a home screen. --chrome-h is
-	 * both together, for anything sized to what is left. --dock-tools is the
-	 * strip a page's own tools take on the dock, when it has put any there
-	 * (src/lib/ui/DockTools.svelte), and --dock-strip how tall that strip is.
-	 * A dock folded into the site's mark (src/lib/ui/dockfold.svelte.ts)
-	 * keeps the strip folded away with the rest, so it takes nothing then.
-	 * --player-space is what the little
-	 * player takes at the foot of every page while it is out
-	 * (src/lib/listening/MiniPlayer.svelte), and it counts in --dock-space.
+	 * they take. In a wide window they float in the top two corners, in a strip
+	 * --bar-h tall and --tool-edge in from the sides, which a page either
+	 * starts under or pulls itself up to run beneath. On a phone they are a
+	 * dock over the foot of the page. --dock-tools is the strip a page's own
+	 * tools take on it (src/lib/ui/DockTools.svelte), and --player-space what
+	 * the little player takes at the foot of every page
+	 * (src/lib/listening/MiniPlayer.svelte). --dock-space is what a page leaves
+	 * clear for all of that, --inset-top what a status bar or a notch takes
+	 * once the site is on a home screen, and --chrome-h everything together,
+	 * for anything sized to what is left.
 	 */
 	--bar-h: 56px;
 	--dock-h: 0px;
@@ -107,17 +94,13 @@
 	--dock-space: var(--player-space);
 	--inset-top: 0px;
 	/*
-	 * Where what stands over the foot of the page above the dock goes while
-	 * the dock is folded into the mark (src/lib/ui/dockfold.svelte.ts):
-	 * --dock-drop is how far it comes down, onto the mark's row, and
-	 * --dock-aside-left and --dock-aside-right how far it keeps in from the
-	 * side the mark is on. Each is nothing while the dock is whole.
-	 * --dock-folded is 1 while it is folded and 0 otherwise, for the little
-	 * more each thing takes to sit square on that row. Up and down goes with
-	 * --dock-move and aside with --dock-step, one after the other, so what
-	 * comes down never crosses the dock or the mark: it steps aside as the
-	 * dock draws in and falls once it has, and as the dock comes out it
-	 * rises and then steps back.
+	 * For what stands over the foot of the page above the dock, while the dock
+	 * is folded into the mark (src/lib/ui/dockfold.svelte.ts): --dock-drop is
+	 * how far it comes down onto the mark's row, --dock-aside-* how far it
+	 * keeps in from the mark's side, and --dock-folded is 1, for the little
+	 * more each thing takes to sit square on that row. Down goes with
+	 * --dock-move and aside with --dock-step, one after the other, so that what
+	 * comes down never crosses the dock or the mark.
 	 */
 	--dock-drop: 0px;
 	--dock-aside-left: 0px;
@@ -131,12 +114,9 @@
 	--tool-edge: 12px;
 
 	/*
-	 * A room's name at the head of its page (src/lib/ui/RoomShell.svelte):
-	 * --room-bar is how tall it is, and it stays at the top as the page
-	 * scrolls, under the site's tools, its rule included. --room-top is how
-	 * far down the window that reaches, so that what a room keeps in view as
-	 * it scrolls (a column beside a thread, the Directory's headings) stands
-	 * clear of the name.
+	 * A room's name at the head of its page (src/lib/ui/RoomShell.svelte): how
+	 * tall it is, and how far down the window it reaches as it stays at the
+	 * top, so that what a room keeps in view as it scrolls stands clear of it.
 	 */
 	--room-bar: calc(var(--cell) * 2);
 	--room-top: calc(var(--bar-h) + var(--inset-top) + var(--room-bar));
@@ -145,11 +125,10 @@
 	--veil: color-mix(in srgb, var(--bg-primary) 70%, transparent);
 
 	/*
-	 * Motion: four lengths of time and three curves (src/motion.css says how
-	 * they are used). A press; something quick; a panel or a sheet; travel
-	 * from one place to another. Things arrive on the soft curve and leave,
-	 * quicker, on the exit one; what goes from one place to another and is
-	 * watched all the way takes the move one.
+	 * Motion: four lengths of time (a press; something quick; a panel or a
+	 * sheet; travel from one place to another) and three curves (arriving,
+	 * leaving, and going from one place to another in full view).
+	 * src/motion.css says how they are used.
 	 */
 	--motion-press: 120ms;
 	--motion-quick: 180ms;
@@ -166,13 +145,11 @@
 }
 
 /*
- * On a phone the bar is a dock along the bottom, clear of the home indicator
- * where the page runs under one. That is the site opened from an iPhone's
- * Home Screen: the page reaches the very foot of the screen there, and iOS
- * says how much of it to keep clear (env(safe-area-inset-bottom)) only to a
- * page that has asked for the whole screen, which a script in src/app.html
- * does for that copy while it is held upright. Anywhere else the inset reads
- * as nothing, and the dock stands --dock-gap up.
+ * On a phone the bar is a dock along the bottom, clear of the home indicator.
+ * iOS says how much to keep clear (env(safe-area-inset-bottom)) only to a page
+ * that has asked for the whole screen, which a script in src/app.html does for
+ * the copy opened from the Home Screen. Anywhere else the inset reads as
+ * nothing.
  */
 @media (max-width: 760px) {
 	:root {
@@ -191,14 +168,17 @@
 
 	/*
 	 * A page with tools on the dock has a taller dock to keep clear of. Not
-	 * while the dock is folded into the mark: then the strip comes out over
-	 * the page with the rest of the dock, for a moment, and the page stays put.
+	 * while the dock is folded into the mark: then the strip comes out over the
+	 * page for a moment, and the page stays put.
 	 */
 	:root:has(.dock:not([data-fold]) > .dock-strip) {
 		--dock-tools: var(--dock-strip);
 	}
 
-	/* Out of the mark with a page's tools, the dock is taller than it left room for: what stands above it rises over them. */
+	/*
+	 * Out of the mark, the dock is taller than the page left room for: what
+	 * stands above it rises.
+	 */
 	:root:has(.dock[data-fold='out'] > .dock-strip) {
 		--dock-drop: calc(-1 * var(--dock-strip));
 	}
@@ -460,9 +440,8 @@ textarea.field {
 }
 
 /*
- * A menu draws its own caret, so that it stands the same distance in from
- * the edge in every browser and takes the page's colours: two short strokes
- * that meet. --caret-gap is that distance, and a tight menu asks for less.
+ * A menu draws its own caret, so that it stands the same distance in from the
+ * edge (--caret-gap) in every browser and takes the page's colours.
  */
 select.field {
 	--caret-gap: 12px;
@@ -527,9 +506,9 @@ select.field {
 }
 
 /*
- * A section of a room on a card of its own, with room round its heading and
- * what it heads, so a list or a chart is read against the card and not the
- * paper's lines. A section that is already a run of cards stays on the paper.
+ * A section of a room on a card of its own, so a list or a chart is read
+ * against the card and not the paper's lines. A section that is already a run
+ * of cards stays on the paper.
  */
 .panel {
 	padding: 20px 24px;
@@ -550,9 +529,8 @@ select.field {
 }
 
 /*
- * A phone: a finger needs more to press than a pointer does, so the controls
- * grow to 44px (the small ones to 40px), and fields keep 16px type so that
- * iOS does not zoom the page when one takes the keyboard.
+ * A phone: a finger needs more to press than a pointer does, and fields keep
+ * 16px type so that iOS does not zoom the page when one takes the keyboard.
  */
 @media (max-width: 760px) {
 	.btn,
@@ -573,17 +551,12 @@ select.field {
 }
 
 /*
- * A sheet of choices that comes up from the dock on a phone, for a page's
- * tools (the Directory's filters). It is a popover, so a press outside it or
- * Escape puts it away. The page behind is not dimmed: what is chosen here
- * changes it as you go.
+ * A sheet of choices that comes up from the dock on a phone, for a page's tools
+ * (the Directory's filters): a popover, and the page behind it is not dimmed,
+ * since what is chosen here changes it as you go. The unrolling is cut a little
+ * past the edges, so the shadow is not cut with it.
  *
- * It unrolls upward out of the dock, as the bar's own menus do, and rolls
- * back down, quicker, when it is put away. What is cut away while it rolls
- * is set out a little past its edges, so its shadow is not cut with it.
- *
- * Its heading (.rise-head) stays put, and what is under it (.rise-body)
- * scrolls inside the sheet's edge, fading where there is more
+ * Its heading (.rise-head) stays put, and what is under it (.rise-body) scrolls
  * (src/lib/ui/fades.ts).
  */
 .rise {
@@ -645,11 +618,10 @@ select.field {
 /* ─── The grid under a canvas ─── */
 
 /*
- * How Home (src/lib/floor/Floor.svelte) and the About timeline
- * (src/lib/about/Timeline.svelte) say where their paper's grid is. Dragging
- * changes these on every frame, so they are not handed down: otherwise
- * everything on the canvas would be styled again each time. Only the
- * canvas's own background can read them.
+ * Where a canvas's paper has its grid, on Home (src/lib/floor/Floor.svelte) and
+ * the About timeline (src/lib/about/Timeline.svelte). Dragging changes these on
+ * every frame, so they are not inherited: everything on the canvas would be
+ * styled again each time.
  */
 @property --gs {
 	syntax: '<length>';
@@ -678,14 +650,10 @@ select.field {
 /* ─── Boxes that scroll ─── */
 
 /*
- * A box that scrolls by itself, inside the page, fades out at an edge where
- * there is more past it, and shows no scrollbar (src/lib/ui/fades.ts, which
- * marks the box and says how deep each fade is). The fade is a mask, so it
- * shows whatever paper is behind. A focused thing near an edge is scrolled
- * clear of the fade.
- *
- * Where the system picks the colours, or the browser can't draw the mask,
- * the box keeps its scrollbar and has no fades.
+ * A box that scrolls by itself fades out at an edge where there is more past
+ * it, and shows no scrollbar (src/lib/ui/fades.ts marks the box and says how
+ * deep each fade is). Where the system picks the colours, or the browser can't
+ * draw the mask, the box keeps its scrollbar and has no fades.
  */
 @property --fade-top {
 	syntax: '<length>';
@@ -750,20 +718,14 @@ select.field {
 /* ─── Waiting ─── */
 
 /*
- * A bone stands in for something that has not arrived yet: a line of words,
- * a picture, a button. It is the paper a shade nearer the ink (in a room,
- * nearer the room's ink), with a paler band passing over it. The band
- * crosses the window, not each bone, so a page of bones is swept as one.
+ * A bone stands in for something that has not arrived yet
+ * (src/lib/ui/Skeleton.svelte): the paper a shade nearer the ink, with a paler
+ * band passing over it. The band crosses the window, not each bone, so a page
+ * of bones is swept as one.
  *
- * By itself a bone is a line of words: as tall as the letters, and taking up
- * a whole line of the type it sits in, so a page of bones is laid out like
- * the page that replaces it. --bone-w is how much of the line it fills. A
- * disc stands in for a picture or a person (--bone-s across), and a block
- * for anything with a height of its own, such as a button or a field
- * (--bone-h).
- *
- * Bones say nothing to a screen reader. src/lib/ui/Skeleton.svelte shows
- * them until what they stand for arrives, and says what is being waited for.
+ * By itself a bone is a line of words, --bone-w wide, and takes up a whole line
+ * of the type it sits in. A disc stands in for a picture or a person (--bone-s
+ * across), and a block for anything with a height of its own (--bone-h).
  */
 .bone {
 	--bone: color-mix(in srgb, var(--room, var(--text-primary)) 12%, transparent);
@@ -794,14 +756,13 @@ select.field {
 }
 
 /*
- * A bone that may stand a long while is still: a picture far down a list is
- * not fetched until it is scrolled to, and nothing should keep moving for it.
+ * A bone that may stand a long while is still: a picture far down a list is not
+ * fetched until it is scrolled to.
  */
 .bone[data-still] {
 	animation: none;
 }
 
-/* One pass over the window, and a moment's rest before the next. */
 @keyframes bone-sweep {
 	to {
 		background-position-x: 80vw;
@@ -809,9 +770,9 @@ select.field {
 }
 
 /*
- * The dot beside how many are around (each place that shows it draws its
- * own, as `.live`) breathes while it is still being found out who is, so
- * the one it counts so far is not taken for everyone there.
+ * The dot beside how many are around (each place draws its own, as `.live`)
+ * breathes until it is known who is, so the one it counts so far is not taken
+ * for everyone there.
  */
 .live[data-looking] {
 	animation: looking 1.4s ease-in-out infinite;

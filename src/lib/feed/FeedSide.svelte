@@ -13,8 +13,8 @@
 	/**
 	 * What stands beside the feed in a wide window: whether it is live and how
 	 * far back it goes, what to show, signing in to take part, and who has
-	 * posted most in what it covers. `tools` leaves out the choosing, for a
-	 * phone, which has it on the dock instead.
+	 * posted most in what it covers. `tools` leaves out the choosing, which a
+	 * thread has no use for.
 	 */
 	let { tools = true }: { tools?: boolean } = $props();
 

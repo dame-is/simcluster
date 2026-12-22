@@ -1,10 +1,9 @@
 <!--
-  Beside the map on its day layer: how the communities interacted on one
-  UTC day, from the consumer's daily roll-up (networkDays.ts). The days
-  there are counts for, as a row of bars to pick from; the pairs of
-  communities, largest share first; each community with itself; and the
-  day's counts of each kind, which pick the kind. With a community picked
-  (from the key, a list or the map) the pairs are its own, to and from it.
+  Beside the map on its day layer: how the communities interacted on one UTC
+  day, from the consumer's daily roll-up (networkDays.ts). The days there are
+  counts for, to pick from; the pairs of communities, largest share first;
+  each community with itself; and the day's counts of each kind, which pick
+  the kind. With a community picked the pairs are its own.
 
   Every figure is about a community. The roll-up holds nothing about one
   account, so neither does this.

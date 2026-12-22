@@ -121,5 +121,4 @@ export const SOURCES = [
 
 export type SourceKey = (typeof SOURCES)[number]['key'];
 
-/** A source's number, as the page cites it: its place in the list, counted from 1. */
 export const numberOf = (key: SourceKey) => SOURCES.findIndex((source) => source.key === key) + 1;

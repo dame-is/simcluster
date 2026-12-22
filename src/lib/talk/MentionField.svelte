@@ -9,18 +9,15 @@
 
 	/**
 	 * A box to write a line of chat, a reply or a comment in. Typing @ lists
-	 * members to mention, people already in the thread (or the chat) first,
-	 * and narrows the list as a name or handle is typed (./mentions.ts says
-	 * why it is the group's own list and not Bluesky's search). With
-	 * `summons`, as in the chat, @@ lists members to call there instead
-	 * (./summons.ts), whoever is around elsewhere first. Typing # lists
-	 * places to link to (./places.ts): rooms, threads, polls and games, and
-	 * picking one writes its address, which the line or the post shows as
-	 * the place (./SpotLink.svelte). Up and down choose, Enter or Tab puts
-	 * the handle or the address in, Escape puts the list away. Ctrl or ⌘
-	 * and Enter sends the form, and so does Enter alone with `enterSends`
-	 * (Shift and Enter then starts a new line); Escape with no list open
-	 * calls `oncancel`, if there is one.
+	 * members to mention (./mentions.ts), people already in the thread (or the
+	 * chat) first. With `summons`, as in the chat, @@ lists members to call
+	 * there instead (./summons.ts). Typing # lists places to link to
+	 * (./places.ts).
+	 *
+	 * Up and down choose, Enter or Tab puts the handle or the address in,
+	 * Escape puts the list away. Ctrl or ⌘ and Enter sends the form, and so
+	 * does Enter alone with `enterSends`; Escape with no list open calls
+	 * `oncancel`, if there is one.
 	 *
 	 * The list hangs under the line being written, found by a hidden copy of
 	 * the text set the same way as the box, or over it where there is no
@@ -154,7 +151,6 @@
 		if (placing) void put(completePlace(value, placing, `${location.origin}${place.path}`));
 	}
 
-	/** Put in the one the arrow keys are on. */
 	function pickActive() {
 		const i = Math.min(active, count - 1);
 		if (partial) choose(options[i]);
@@ -373,7 +369,6 @@
 		color: var(--text-tertiary);
 	}
 
-	/* A place, in the colour of its room, as a room's name is marked at the head of its page. */
 	.place-swatch {
 		flex: none;
 		width: 12px;
@@ -383,7 +378,6 @@
 		border-radius: 3px;
 	}
 
-	/* Where they are, or that they are here (or what kind of place it is): at the row's end. */
 	.opt-note {
 		flex: none;
 		margin-left: auto;

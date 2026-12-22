@@ -1,12 +1,8 @@
 <!--
   The mark, waiting: for a wait that has the page, or a part of it, to itself.
-  The Map shows it while its graph is read, and the page a sign-in comes back
-  to shows it while that is finished. Where there is a layout to stand in for,
-  bones do that instead (src/lib/ui/Skeleton.svelte).
-
-  `label` says what is being waited for, under the mark. Like bones, a loader
-  holds back for a moment before it shows, so a wait that is over at once
-  shows nothing.
+  Where there is a layout to stand in for, bones do that instead
+  (src/lib/ui/Skeleton.svelte). Like bones, it holds back for a moment before
+  it shows, so a wait that is over at once shows nothing.
 
   The splash in src/app.html is the same drawing without the site's code, for
   the moment before that has arrived.
@@ -25,7 +21,7 @@
 		size?: number;
 	} = $props();
 
-	// The bar's mark waits along with this one.
+	// The site's own mark waits along with this one.
 	$effect(() => busy.hold());
 </script>
 

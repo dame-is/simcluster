@@ -47,15 +47,12 @@
 	 * it hands back nothing.
 	 *
 	 * The room asks for its own permission the first time a member comes in
-	 * (src/lib/atproto/account.svelte.ts, `allowPhotos`), as the
-	 * notifications do, so signing in doesn't ask everyone for it.
+	 * (src/lib/atproto/account.svelte.ts, `allowPhotos`), so signing in
+	 * doesn't ask everyone for it.
 	 *
 	 * The list shows each album as a pile of prints (src/lib/photos/stack.ts).
-	 * `?album=<repo/rkey>` in the address opens one album, so it can be
-	 * linked to: its title, large, then its photos whole, in rows across the
-	 * room (src/lib/photos/rows.ts), then the talk about it. Beside your own
-	 * album are adding photos to it, which only its creator can do
-	 * (src/lib/photos/album.ts), and deleting it.
+	 * `?album=<repo/rkey>` in the address opens one album, with its photos
+	 * whole, in rows across the room (src/lib/photos/rows.ts).
 	 */
 
 	const room = roomById('photos')!;
@@ -104,7 +101,6 @@
 	/** The albums in the list: not those the member has chosen, on Bluesky, to leave out for their warnings. */
 	const shown = $derived(readable.filter(({ album }) => !warned(album)?.leaveOut));
 
-	// The album that is open is in the address, so it can be linked to.
 	const openId = $derived(page.url.searchParams.get('album'));
 	const open = $derived(albums.find((album) => album.id === openId) ?? null);
 	// Still `wait` while it isn't known whether there is a block: the album isn't shown until it is.
@@ -298,7 +294,6 @@
 	</svg>
 {/snippet}
 
-<!-- An album card while the albums are on their way: the shape of one, in bones. -->
 {#snippet albumBone(w: number)}
 	<li class="album">
 		<span class="entry">
@@ -316,15 +311,14 @@
 	</li>
 {/snippet}
 
-<!-- What a content warning covers an album's pictures with, as the Feed covers a post's. -->
 {#snippet hatch(cover: Cover)}
 	<span class="hatch"><span class="mono">{cover.says}</span></span>
 {/snippet}
 
 <!--
-  An album in the list: its cover on top of up to two of its next photos,
-  as prints in a pile (src/lib/photos/stack.ts). Behind a content warning
-  the prints under the cover are blank, and the cover says what it warns of.
+  An album in the list, as prints in a pile (src/lib/photos/stack.ts).
+  Behind a content warning the prints under the cover are blank, and the
+  cover says what it warns of.
 -->
 {#snippet entry(album: Album)}
 	{const hide = $derived(covered(album))}
@@ -928,7 +922,6 @@
 		margin: 0;
 	}
 
-	/* The albums, as piles of prints on the room's paper. */
 	.grid {
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(min(100%, 15em), 1fr));
@@ -953,10 +946,9 @@
 
 	/*
 	 * A pile: a box of the same shape for every album (PILE in
-	 * src/lib/photos/stack.ts), so the titles under a row of them line up,
-	 * with its prints in the middle, one on another. A print is its photo
-	 * whole, at its own shape, on a border of paper; content-box, so the
-	 * border doesn't crop the photo.
+	 * src/lib/photos/stack.ts), so the titles under a row of them line up.
+	 * A print is its photo whole, at its own shape, on a border of paper;
+	 * content-box, so the border doesn't crop the photo.
 	 */
 	.pile {
 		display: grid;
@@ -1033,8 +1025,7 @@
 
 	/*
 	 * Pictures behind a content warning, as the Feed covers a labelled
-	 * post's (src/lib/feed/PostEmbed.svelte): the paper, ruled across, and
-	 * what the warning says.
+	 * post's (src/lib/feed/PostEmbed.svelte).
 	 */
 	.hatch {
 		display: grid;
@@ -1074,7 +1065,6 @@
 		overflow-wrap: anywhere;
 	}
 
-	/* How many photos, favourites and comments: figures, as the Feed counts likes. */
 	.tally {
 		display: flex;
 		flex-wrap: wrap;
@@ -1134,9 +1124,8 @@
 	}
 
 	/*
-	 * An album: its header, then its photos across the whole room, as large
-	 * as the width allows, then the talk about it beside what can be done
-	 * about it (the side, which stays in view down a long talk).
+	 * An album: its header, then its photos across the whole room, then the
+	 * talk about it beside what can be done about it.
 	 */
 	.photos[data-view='album'] {
 		grid-template-areas:
@@ -1157,9 +1146,7 @@
 
 	/*
 	 * An album's own heading, on the room's paper rather than a card, as the
-	 * group's page opens (src/routes/group/+page.svelte): what it is and how
-	 * many photos, small and spaced; its title, large; what its creator says
-	 * about it; then who shared it and the favourite, on one line.
+	 * group's page opens (src/routes/group/+page.svelte).
 	 */
 	.hero {
 		display: grid;
@@ -1261,8 +1248,7 @@
 	/*
 	 * Under the album and each comment: what can be done with it, in the
 	 * forum's quiet buttons (src/lib/forum/ReplyTree.svelte). The favourite
-	 * is drawn as the Feed draws a like (src/lib/feed/PostActions.svelte):
-	 * what someone has done is in the room's ink, on a wash of it.
+	 * is drawn as the Feed draws a like (src/lib/feed/PostActions.svelte).
 	 */
 	.acts {
 		display: flex;
@@ -1350,7 +1336,6 @@
 		}
 	}
 
-	/* A photo named beside what is said of it: the picture, small. */
 	.thumb {
 		display: block;
 		flex: none;
@@ -1366,10 +1351,9 @@
 	}
 
 	/*
-	 * The photos, each whole and at its own shape, in rows that fill the
-	 * width (src/lib/photos/rows.ts works out each row's height): the photos
-	 * in a full row share its width by their shapes; a last row that isn't
-	 * full sits at their own widths.
+	 * The photos, in rows that fill the width (src/lib/photos/rows.ts works
+	 * out each row's height): those in a full row share its width by their
+	 * shapes; a last row that isn't full sits at their own widths.
 	 */
 	.gallery {
 		display: grid;
@@ -1450,7 +1434,6 @@
 		outline-offset: 3px;
 	}
 
-	/* Over a reply: whose comment it answers and how that starts, as a way up to it (as in the chat). */
 	.answers {
 		display: flex;
 		justify-self: start;
@@ -1529,7 +1512,6 @@
 		margin-bottom: 0;
 	}
 
-	/* Above the box: what the comment will answer, or which photo it is about, as the chat says what a line replies to. */
 	.replying {
 		display: flex;
 		align-items: center;
@@ -1587,7 +1569,6 @@
 		gap: 12px;
 	}
 
-	/* How much is left, once little is: as the status box counts it. */
 	.count {
 		font-size: calc(0.86rem * var(--mono-scale));
 		color: var(--text-tertiary);
@@ -1608,7 +1589,6 @@
 		margin: 0;
 	}
 
-	/* Beside an open album: what you can do about it. It stays in view down a long album. */
 	.side {
 		position: sticky;
 		top: calc(var(--room-top) + var(--cell) / 2);
@@ -1645,7 +1625,6 @@
 		white-space: nowrap;
 	}
 
-	/* One column: what you can do about an album comes after its photos and before the talk about it. */
 	@container (max-width: 920px) {
 		.photos[data-view='album'] {
 			grid-template-columns: minmax(0, 1fr);

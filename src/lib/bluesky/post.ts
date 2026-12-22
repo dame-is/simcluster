@@ -78,7 +78,6 @@ export function browserLanguages(
 	return out.length ? out : ['en'];
 }
 
-/** The post's page on Bluesky. */
 export function postUrl(uri: string): string {
 	const [, , did, , rkey] = uri.split('/');
 	return `https://bsky.app/profile/${did}/post/${rkey}`;

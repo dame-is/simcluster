@@ -1,42 +1,23 @@
 /**
  * How many of the cluster's accounts are active now, for the menus of who
- * is around (src/lib/floor/ActiveNow.svelte) and the buttons they open from
- * (src/lib/floor/ActiveLine.svelte): the pulse the Map's live layer shows
- * (`rpc/pulse`, ./client.ts), read here once for everything on the page
- * that shows it.
+ * is around (src/lib/floor/ActiveNow.svelte), the buttons they open from
+ * (src/lib/floor/ActiveLine.svelte) and the circles on Home's floor
+ * (src/lib/floor/Roamers.svelte): the pulse (`rpc/pulse`, ./client.ts),
+ * read here once for everything on the page that shows it.
  *
- * It is asked for only while something watches it: a menu that is open or
- * a button that is drawn, in a tab that is being looked at. The first to
- * watch asks at once, unless the last answer is less than a minute old, and
- * then it is asked again every minute, as the Map asks. When the last one
- * stops watching, or the tab is put away, nothing more is asked, and the
- * last answer is kept to show the next time something watches, while it is
- * asked again.
- *
- * The Map's live layer asks on its own (src/lib/map/live.svelte.ts) and
- * hands each answer here, so a page with both open asks once a minute, not
- * twice.
+ * It is asked for every minute, and only while something watches it in a
+ * tab that is being looked at. The Map's live layer asks on its own
+ * (src/lib/map/live.svelte.ts) and hands each answer here, so a page with
+ * both open asks once a minute, not twice.
  *
  * With it, the past day of the same count, for the line drawn beside it
  * (./spark.ts): the consumer's `activity` samples from the last 24 hours,
- * one every five minutes, so 288 at most, in one request. That is read when
- * the first menu opens and then at most every five minutes while one is
- * open, since nothing new comes sooner: on the minute the pulse is asked,
- * the day is asked too if its last reading is five minutes old.
+ * one every five minutes, so 288 at most, in one request. That is read at
+ * most every five minutes, since nothing new comes sooner, and `seldom`,
+ * every half hour, for the buttons: they draw it so small that a pixel is
+ * half an hour or so, and are on the screen for as long as the page is.
  *
- * The buttons draw the same day a quarter as wide, where a pixel is half an
- * hour or so, and they are on the screen for as long as the page is. So a
- * watch can ask for the day `seldom`: every half hour, while no menu is
- * open to want it sooner. The count at the line's end still moves with the
- * minute.
- *
- * Home watches the count too, for as long as it is open, to draw the
- * cluster as circles walking between its rooms (src/lib/floor/Roamers.svelte).
- * It has no use for the day, so a page with Home open and every menu shut
- * asks for the count alone.
- *
- * A read that fails keeps the last answer, as the Map does, and says what
- * went wrong. A day that fails is tried again five minutes on.
+ * A read that fails keeps the last answer, and says what went wrong.
  */
 
 import {
@@ -68,13 +49,10 @@ export function readDay(since: number, options: { fetch?: typeof fetch } = {}): 
 }
 
 type Options = {
-	/** Read the pulse. */
 	read?: () => Promise<Pulse>;
-	/** How often to read the pulse. */
 	every?: number;
 	/** Read the samples from a moment on. */
 	readDay?: (since: number) => Promise<Point[]>;
-	/** How often to read the day. */
 	dayEvery?: number;
 	/** How often to read the day while only watches that want it seldom are left. */
 	daySeldom?: number;
@@ -92,7 +70,6 @@ export class PulseWatch {
 	readAt = $state(0);
 	/** The past day's samples, oldest first, kept as `value` is. */
 	day = $state.raw<Point[] | null>(null);
-	/** What went wrong reading the day, or null if it worked. */
 	dayError = $state<string | null>(null);
 
 	#watchers = 0;
@@ -126,10 +103,8 @@ export class PulseWatch {
 
 	/**
 	 * Start watching. What it returns stops this watch; the asking stops with
-	 * the last. A watch that has no use for the past day (`day` false, as
-	 * Home's circles have none) asks for the count alone, and the day is read
-	 * only while some watch wants it: every five minutes while one wants it
-	 * as it comes, and every half hour while those left want it `seldom`.
+	 * the last. `day` says whether it wants the past day as well: Home's
+	 * circles have no use for it, and ask for the count alone.
 	 */
 	watch({ day = true }: { day?: WantsDay } = {}): () => void {
 		const count = (by: 1 | -1) => {
@@ -206,8 +181,7 @@ export class PulseWatch {
 
 	/**
 	 * Read the day, if something watching wants it and the last reading, or
-	 * try, is old enough for the keenest of them: five minutes, or half an
-	 * hour when all that are left want it seldom.
+	 * try, is old enough for the keenest of them.
 	 */
 	#dayIfDue() {
 		const every = this.#dayWatchers ? this.#dayEvery : this.#seldomWatchers ? this.#daySeldom : 0;
@@ -230,7 +204,6 @@ export class PulseWatch {
 	}
 }
 
-/** The one every menu and button reads, and Home's circles (src/lib/floor/Roamers.svelte). */
 export const clusterPulse = new PulseWatch();
 
 if (typeof document !== 'undefined') {

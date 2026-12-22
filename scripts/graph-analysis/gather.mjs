@@ -31,8 +31,7 @@
  * meta.json records when the gathering started; ages and rates count from it.
  *
  * Every read is signed out and paced (lib.mjs): the AppView at 8 requests a
- * second, each PDS by the 16 accounts read at a time. A full run over the 537
- * accounts of the built-in sample took about an hour.
+ * second, each PDS by the 16 accounts read at a time.
  */
 
 import { join } from 'node:path';

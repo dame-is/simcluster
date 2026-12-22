@@ -1,17 +1,14 @@
 /**
- * Links to somewhere on this site, written in the chat or the forum: a
- * room, a thread, a reply in one, a line in the chat, a poll, an
- * icebreaker question, an answer to one or a reply under an answer, a
- * game, an account in the Directory. A link like that is a spot, and RichText shows
- * it as one (./SpotLink.svelte): in the colour of the room it goes to, and
- * named by what is there (the thread's title, who said the line) rather
- * than by its address.
+ * Links to somewhere on this site, in what members write. A link like that
+ * is a spot, and RichText shows it as one (./SpotLink.svelte): in the colour
+ * of the room it goes to, and named by what is there (the thread's title,
+ * who said the line) rather than by its address.
  *
  * Nothing is stored for a spot but the address in the words, as with any
  * link. A link counts as one when it is on this site's own origin: the one
- * the page is served from, and the one the site was built for
- * (`__SITE_ORIGIN__`), so a link copied in production still reads as a
- * spot in a preview built for it.
+ * the page is served from, or the one the site was built for
+ * (`__SITE_ORIGIN__`), so a link copied in production still reads as a spot
+ * in a preview built for it.
  *
  * Each thing a spot can name has its address made here too, so the "…"
  * menu's Copy link, the # list in the box and the notifications all write
@@ -30,7 +27,6 @@ import { ABOUT, HOME_NAME, PAGES, SETTINGS, UNLISTED } from '#lib/place.ts';
 import { roomForPath, subColor, subroomForPath, type Room, type Subroom } from '#lib/rooms.ts';
 import { channelHref, channelInSearch, linesIn, MAIN, roomOf, type ChannelId } from './channels.ts';
 
-/** What a spot names, inside the room it is in. */
 export type What =
 	| { kind: 'home' }
 	| { kind: 'page'; name: string }
@@ -70,19 +66,16 @@ const param = (id: string) => id.replace(/[^\w:.~/-]/g, encodeURIComponent);
 
 /**
  * The id of a line's element in the chat, for a link straight to it
- * (`#line-…`). Its characters are swapped the way a reply's are in the
+ * (`#line-…`), with its characters swapped the way a reply's are in the
  * forum (src/lib/forum/tree.ts).
  */
 export const lineAnchor = (id: string) => `line-${id.replaceAll(':', '_').replaceAll('/', '~')}`;
 
-/** A line in the chat, in the channel it was said in (./channels.ts). */
 export const lineHref = (id: string, channel: ChannelId = MAIN) =>
 	`${channelHref(channel)}#${lineAnchor(id)}`;
-/** A thread in the forum. */
 export const threadHref = (id: string) => `/forum?thread=${param(id)}`;
 /** A reply, in its thread: the forum opens what it is folded under and brings it into view. */
 export const replyHref = (thread: string, id: string) => `${threadHref(thread)}#${anchorOf(id)}`;
-/** A poll. */
 export const pollHref = (id: string) => `/polls?poll=${param(id)}`;
 
 /** The id of an icebreaker answer's element, for a link straight to it (`#answer-…`), made as a line's is. */
@@ -102,10 +95,7 @@ export const answerReplyHref = (question: string, id: string) =>
 
 /* ── Reading a link ── */
 
-/**
- * This site's origins: the one the page is served from, and the one it was
- * built for. Outside a browser, only the second, if there is one.
- */
+/** This site's origins. Outside a browser, only the one it was built for, if there is one. */
 export function homes(): string[] {
 	const out = new Set<string>();
 	if (typeof location !== 'undefined') out.add(location.origin);
@@ -233,18 +223,15 @@ export type Label = {
 /**
  * How a spot is named, from what the rooms hold now. Something the rooms
  * do not have is named by what kind of thing it is until they have been
- * read through (`settled`), since it may only not have been read yet. After
- * that it is gone, and says so: a chat line older than the oldest one kept,
- * where the chat is full, is too old to show, and anything else is not
- * found (deleted, taken down, or never there). What stands as a stub, for
- * someone hidden from the member (src/lib/blocks), is named only as hidden.
+ * read through (`settled`), since it may only not have been read yet; after
+ * that it is gone, and says so. What stands as a stub, for someone hidden
+ * from the member (src/lib/blocks), is named only as hidden.
  */
 export function labelOf(spot: Spot, known: Known, settled = false): Label {
 	const { room, sub, what } = spot;
 	const ink = sub ? subColor(sub) : (room?.color ?? 'var(--text-accent)');
 	const where = sub?.name ?? room?.name ?? null;
 	const named = (text: string): Label => ({ where, what: text, ink, gone: false });
-	/** What the rooms do not hold: its kind while they are still being read, then that it is gone. */
 	const missing = (kind: string, gone: string): Label =>
 		settled ? { where, what: gone, ink, gone: true } : named(kind);
 

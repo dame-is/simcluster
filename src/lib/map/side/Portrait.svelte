@@ -3,12 +3,10 @@
   src/components/explore/network/NetworkPortrait.tsx). Copyright (C) dame.
   MIT here (see LICENSE); GPL-3.0-or-later in aturi.
 
-  A community's portrait, under its row in the side panel once it is
-  picked: how active it is, how much of its talk stays inside it, its
-  topics and tone, the outside accounts and apps it favours, and what else
-  sets it apart, each against what it is compared with
-  (networkPortraits.ts). The figures come from a second static file beside
-  the graph, fetched the first time a community is picked.
+  A community's portrait, under its row in the side panel once it is picked:
+  how active it is, how much of its talk stays inside it, its topics and tone,
+  the outside accounts and apps it favours, and what else sets it apart, each
+  against what it is compared with (networkPortraits.ts).
 -->
 <script lang="ts" module>
 	import type { PortraitFigure } from '#lib/map/networkPortraits.ts';

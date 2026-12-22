@@ -30,11 +30,7 @@
 
 	const room = roomById('polls')!;
 
-	/*
-	 * What the group has pinned to the top of the polls (src/lib/talk/pins.ts),
-	 * by the poll's id. The latest pinned goes first, and a pin for a set time
-	 * comes down by itself.
-	 */
+	/* What the group has pinned to the top of the polls (src/lib/talk/pins.ts), by the poll's id. */
 	const pins = $derived(pinsOn(store.shared?.pins ?? [], 'poll'));
 
 	// The poll that is open is in the address, so a poll can be linked to.
@@ -50,7 +46,6 @@
 	// it (src/lib/blocks). Nobody here can comment on it while it is one.
 	const veil = $derived(open ? hidden.veilOf(open) : null);
 
-	/** How many comments each poll has. */
 	const talk = $derived.by(() => {
 		const out = new Map<string, number>();
 		for (const { poll } of store.db.comments) out.set(poll, (out.get(poll) ?? 0) + 1);
@@ -745,7 +740,6 @@
 		background: var(--danger-soft);
 	}
 
-	/* The less usual settings, folded away, with what they are set to on the fold. */
 	.advanced {
 		width: 100%;
 		border-top: 1px solid var(--border-subtle);
@@ -795,7 +789,6 @@
 		margin-left: 24px;
 	}
 
-	/* Beside an open poll: where else to go. It stays in view down a long poll. */
 	.side {
 		position: sticky;
 		top: calc(var(--room-top) + var(--cell) / 2);
@@ -841,7 +834,6 @@
 		line-clamp: 2;
 	}
 
-	/* A poll or comment hidden from the member: what its stub says, quietly. */
 	.others .t[data-veiled] {
 		font-weight: 400;
 		color: var(--text-tertiary);

@@ -6,18 +6,15 @@
  *   simcluster.reconcile_graph(), which adds what the stream missed and
  *   marks gone what is no longer there. The follows of everyone else are
  *   only counted: how many members follow each outside account, which is
- *   what simcluster.orbit keeps. About 913,000 follow records in December
- *   2026, so this is the slow part: several minutes.
+ *   what simcluster.orbit keeps.
  *
  * - The first time, the last few days of posts, reposts and likes as well,
- *   so the timeline and the roll-ups have a week from the start instead of
- *   the day and a half Jetstream keeps.
+ *   since Jetstream keeps only a day and a half.
  *
  * - Whether the account has the record that takes it out of Crossings
- *   (OPTOUT), told to simcluster.reconcile_optout(), so an opt-out the
- *   stream missed is caught within a day. Best effort: a PDS that can't
- *   list it, or a schema without consumer/sql/003_crossings.sql, leaves
- *   things as they were and never fails the account's read.
+ *   (OPTOUT), so an opt-out the stream missed is caught within a day. Best
+ *   effort: a PDS that can't list it, or a schema without
+ *   consumer/sql/003_crossings.sql, never fails the account's read.
  */
 
 import type { Config } from './config.ts';
@@ -132,8 +129,7 @@ export async function graphPass(opts: {
 
 	let orbitRows = 0;
 	if (!opts.only) {
-		// The orbit and closeness are only as good as the read: with most of
-		// the accounts read, they are kept; with many missing, they wait.
+		// The orbit and closeness are only as good as the read.
 		const complete = read + gone >= todo.length * 0.9;
 		if (complete) {
 			const rows = [...orbit]
@@ -162,7 +158,6 @@ export async function graphPass(opts: {
 	return { read, gone, failed, orbit: orbitRows, records };
 }
 
-/** A repo that is deactivated, taken down, suspended or not there at all. */
 function isGone(e: RepoError): boolean {
 	return (
 		e.status === 400 &&
@@ -175,10 +170,9 @@ function isGone(e: RepoError): boolean {
  * reconciled; the rest are returned (follows only), for the orbit, with
  * the error that kept its blocks from being read, if one did.
  *
- * Blocks are read on their own terms: in December 2026 one member's PDS
- * answered every listing of their blocks with a 500 while listing their
- * follows fine. Their follows are still reconciled; their blocks are left
- * as they were.
+ * A PDS can answer every listing of blocks with a 500 while listing follows
+ * fine. The follows are still reconciled then, and the blocks left as they
+ * were.
  */
 async function readGraph(
 	store: Store,

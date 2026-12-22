@@ -375,22 +375,18 @@ export const SOURCES: readonly Source[] = [
 	}
 ];
 
-/** Every sentence there is to type, wherever it is from. */
 export const SENTENCES: readonly string[] = SOURCES.flatMap((source) => source.sentences);
 
-/** Every passage, with where it is from. */
 export const PASSAGES: readonly { text: string; source: Source }[] = SOURCES.flatMap((source) =>
 	source.passages.map((text) => ({ text, source }))
 );
 
-/** One of `list` at random, whatever the die says. */
 const one = <T>(list: readonly T[], random: () => number): T =>
 	list[Math.min(list.length - 1, Math.floor(random() * list.length))];
 
 /**
- * Sentences at random, until there are `count` words of them or more. None
- * comes up that is in `used`, the ones this run has had already, until they
- * have all been used, and then they start again.
+ * Sentences at random, until there are `count` words of them or more. Those
+ * in `used` come up again only once every other has.
  */
 export function pickSentences(
 	count: number,

@@ -14,10 +14,8 @@
 
 	/**
 	 * A folder of the repository: folders first, then files, each with the
-	 * last change that touched it and when. A folder or file opens here, a
-	 * level down from the room's front. On the front (`path` ''), it is the
-	 * top of the repository, under a heading rather than a path. At its head
-	 * are links to the same folder on tangled.org and on GitHub.
+	 * last change that touched it and when. On the front (`path` ''), it is
+	 * the top of the repository, under a heading, not a path.
 	 */
 	let { path }: { path: string } = $props();
 

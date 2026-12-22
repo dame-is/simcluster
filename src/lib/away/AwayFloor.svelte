@@ -7,20 +7,16 @@
 
 	/**
 	 * Home's floor, small, as it was while the member was away: each room
-	 * where it stands on Home, and in the ones where something was added,
-	 * how much (on its top edge, where Home puts what is new) and the faces
-	 * of who added it. The busier a room was, the deeper its ink. A room
-	 * where nothing was added says it was quiet. The rooms the summary does
-	 * not count (the Feed, the Map and the rest, which read public data, and
-	 * Rainshare) are drawn faint, so the floor is the one the member knows.
+	 * where it stands on Home, and in the ones where something was added, how
+	 * much and the faces of who added it. The busier a room was, the deeper its
+	 * ink. The rooms the summary does not count (the Feed, the Map and the
+	 * rest, which read public data, and Rainshare) are drawn faint, so the
+	 * floor is the one the member knows. The square in the middle is the
+	 * member: what came for them.
 	 *
-	 * The square in the middle is the member: what came for them.
-	 *
-	 * Each room with something in it, and the middle, is a button that puts
-	 * it beside the floor (./AwaySummary.svelte), and the one there now is
-	 * ringed. Drawn as it stood at `at`, for the summary's replay: a room
-	 * fills as things are added to it and a face comes in with the first
-	 * thing each person added. Its words say how it ended, whatever is drawn.
+	 * Each room with something in it, and the middle, is a button that puts it
+	 * beside the floor (./AwaySummary.svelte). They are drawn as they stood at
+	 * `at`, for the summary's replay, but their words say how it ended.
 	 */
 	let {
 		parts,
@@ -195,10 +191,7 @@
 		color: var(--text-secondary);
 	}
 
-	/*
-	 * A room where something was added: in its ink as on Home, deeper the
-	 * busier it was, and it can be pressed.
-	 */
+	/* A room where something was added: in its ink as on Home, deeper the busier it was. */
 	.live {
 		--fill: color-mix(
 			in srgb,
@@ -286,7 +279,6 @@
 		}
 	}
 
-	/* How many were added: a tag on the top edge, as Home's count of what is new. */
 	.tag {
 		position: absolute;
 		top: 0;
@@ -304,7 +296,6 @@
 		animation: arrive var(--motion-panel) var(--ease-soft);
 	}
 
-	/* The middle: the member, as Home's middle is the site's mark. */
 	.centre {
 		--room: var(--text-primary);
 		--on-room: var(--bg-primary);

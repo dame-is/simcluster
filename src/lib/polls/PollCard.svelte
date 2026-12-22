@@ -19,24 +19,14 @@
 
 	/**
 	 * A poll: its question, who asked and when, and a row for each answer.
-	 *
 	 * While a member can vote, each row is a button. In a single-answer poll
-	 * pressing one is the vote. Where several answers may be picked, pressing
-	 * marks and unmarks them, and where they are ranked, pressing them in turn
-	 * numbers them 1, 2, 3; either way a Vote button sends the picks.
+	 * pressing one is the vote; where several may be picked, or they are
+	 * ranked, a Vote button sends the picks.
 	 *
 	 * Once they can see how the votes stand (they have voted, the poll has
 	 * closed, or whoever asked chose to show everyone), each row also carries
-	 * a bar as long as its share and the share itself. A ranked poll shows
-	 * its last round, and each answer that went out says in which; on the
-	 * poll's own page (`big`), each round can be looked at.
-	 *
-	 * In the polls' list (`href` given) the question links to the poll's own
-	 * page, with its comments; on that page it is the heading.
-	 *
-	 * Whoever may pin things in the rooms can pin a poll to the top of the
-	 * polls from its "…" menu (src/lib/talk/pins.ts). A pinned poll says so
-	 * over its question, and for how long.
+	 * its share. A ranked poll shows its last round, and on the poll's own
+	 * page (`big`) each round can be looked at.
 	 *
 	 * A poll from someone hidden from the member (src/lib/blocks) is a stub:
 	 * no question, no answers and no name, and nothing to vote on.
@@ -365,7 +355,6 @@
 		border-color: var(--room);
 	}
 
-	/* A pinned poll in the list, edged in the room's colour, with what pins it over its question. */
 	.poll[data-pinned]:not([data-big]) {
 		border-color: color-mix(in srgb, var(--room) 55%, var(--border-medium));
 	}
@@ -394,7 +383,6 @@
 		overflow-wrap: anywhere;
 	}
 
-	/* A poll hidden from the member: what its stub says, quietly. */
 	.poll[data-veiled] {
 		gap: 6px;
 		background: transparent;
@@ -482,7 +470,6 @@
 		}
 	}
 
-	/* The share, as a bar under the words. */
 	.fill {
 		position: absolute;
 		inset: 0 auto 0 0;

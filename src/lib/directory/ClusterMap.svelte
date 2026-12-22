@@ -7,16 +7,15 @@
 
 	/**
 	 * Everyone in the Directory on the map, in small: the three communities'
-	 * ground and a dot for each account, in its community's colour. The
-	 * outlines and places are the Map room's (ground.ts), as on an account's
-	 * card (Locator.svelte), so this is the map and not a sketch of it.
+	 * ground and a dot for each account. The outlines and places are the Map
+	 * room's (ground.ts), as on an account's card (Locator.svelte), so this is
+	 * the map and not a sketch of it.
 	 *
 	 * It follows the list under it. The accounts the search and the filters
 	 * leave are drawn in colour and the rest faintly, and a community picked
-	 * has its ground drawn stronger, with a finer one inside it stronger
-	 * again. Under a pointer the nearest account is named, and pressing it
-	 * opens its page. That is for a pointer only: the list is the way to
-	 * the same accounts by keys or by a screen reader.
+	 * has its ground drawn stronger. Under a pointer the nearest account is
+	 * named, and pressing it opens its page. That is for a pointer only: the
+	 * list is the way to the same accounts by keys or by a screen reader.
 	 */
 	let {
 		directory,

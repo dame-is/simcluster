@@ -32,23 +32,12 @@
 	 * signing in, and when an invitation waits for someone already signed in.
 	 * Which screen, and when, is src/lib/atproto/arrival.ts.
 	 *
-	 * An invitation also says what the group is not: it is the site's own,
-	 * and nobody has to be in it to be part of the simcluster (GROUP_STANDING
-	 * in src/lib/site.ts). The Group page says the same under the group's name.
-	 *
-	 * Someone who has just joined is not told in a box. The box opens out to
-	 * fill the window, their badge is handed to them there, and they are
-	 * asked in (src/lib/ui/Welcome.svelte). That happens wherever they joined
-	 * from: this screen, a locked room, the Group page.
-	 *
-	 * Someone who joined before there was a welcome has it the next time they
-	 * are here, once in each browser, until WELCOME_OWED_UNTIL.
-	 *
-	 * Once the welcome is over, the tour opens (src/lib/tour/).
-	 *
-	 * The box drops in as the veil comes up, and goes back up when it is put
-	 * away (`dialog.drop` in src/motion.css), saying what it said until it has
-	 * gone. The welcome has its own way in and out, and is not dropped.
+	 * Someone who has just joined, wherever they joined from, is not told in a
+	 * box. The box opens out to fill the window and their badge is handed to
+	 * them there (src/lib/ui/Welcome.svelte). Someone who joined before there
+	 * was a welcome has it the next time they are here, once in each browser,
+	 * until WELCOME_OWED_UNTIL. Once it is over, the tour opens
+	 * (src/lib/tour/).
 	 */
 
 	const uid = $props.id();
@@ -97,17 +86,16 @@
 	);
 	const welcoming = $derived(showing && now.kind === 'joined');
 	/**
-	 * What the box tells, while it is up and for the moment it takes to go:
-	 * put away because there was nothing left to say (they signed out, say),
-	 * it would otherwise empty as it went.
+	 * What the box tells, while it is up and for the moment it takes to go: put
+	 * away because there was nothing left to say (they signed out, say), it
+	 * would otherwise empty as it went.
 	 */
 	const said = kept(() => (showing && now.kind !== 'joined' ? now : null));
 	const told = $derived(said.current);
 	/**
 	 * Whether the dialog is dressed as the welcome, kept on while it closes.
-	 * Closing it ends the welcome in the same moment, and a dialog that lost
-	 * the welcome's dress before the browser drew it closing would go as the
-	 * box goes, an empty box rising away, rather than at once.
+	 * Closing it ends the welcome in the same moment, and without its dress the
+	 * dialog would go as the box goes, an empty box rising away.
 	 */
 	const dressed = kept(() => welcoming || null);
 
@@ -117,7 +105,6 @@
 	const tiers = INVITED_TIERS.join(' or ');
 	const named = (rooms: typeof ROOMS) =>
 		new Intl.ListFormat('en-GB').format(rooms.map((room) => room.name));
-	/** The rooms joining opens, by name, and the ones open to everyone. */
 	const membersRooms = `members’ rooms (${named(ROOMS.filter((room) => !openToAll(room)))})`;
 	const openRooms = named(ROOMS.filter(openToAll));
 	const firstInvited = $derived(
@@ -145,7 +132,6 @@
 		});
 	});
 
-	// Open once there is something to tell; close when there is nothing left to say.
 	$effect(() => {
 		const arrival = now;
 		const fresh = account.arrived;
@@ -185,13 +171,13 @@
 			void group.loadConfirmedAt().then((at) => {
 				if (account.did !== did || group.welcome) return;
 				if (owedWelcome(at, Date.now())) group.welcome = 'late';
-				// They joined since, and had it then, in whichever browser that was: it is not looked up here again.
+				// They joined since, and had it then: it is not looked up here again.
 				else markSeen(welcomedKey(did));
 			});
 		});
 	});
 
-	// Before the welcome takes the box's place, note where the box stands in the window.
+	// Where the box stands in the window, before the welcome takes its place.
 	let was: string | null = null;
 	$effect.pre(() => {
 		const kind = now.kind;
@@ -216,9 +202,7 @@
 		if (shownKey) markSeen(shownKey);
 		shownKey = null;
 		showing = false;
-		// They have been welcomed: it is not told twice, now or on another visit in this browser.
 		if (group.welcome && account.did) markSeen(welcomedKey(account.did));
-		// And in they go, with the tour to show them round (src/lib/tour/).
 		if (group.welcome) tour.ask();
 		group.welcome = null;
 		from = null;
@@ -424,10 +408,9 @@
 	}
 
 	/*
-	 * The welcome is not a box: the dialog is the whole window, and what
-	 * fills it is the welcome's own paper (src/lib/ui/Welcome.svelte). The
-	 * page is not dimmed behind it, because when that paper parts the page is
-	 * what is seen, as it is.
+	 * The welcome is not a box: the dialog is the whole window, filled by the
+	 * welcome's own paper. The page is not dimmed behind it, because when that
+	 * paper parts the page is what is seen.
 	 */
 	.arrival[data-welcome] {
 		inset: 0;

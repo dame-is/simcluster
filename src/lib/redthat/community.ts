@@ -5,17 +5,17 @@
  *
  * The records are redth.at's (https://redth.at), in each member's own repo
  * inside the group's `at.redth.forum` space, so redth.at shows the same
- * community to members signed in there. Their shapes are the lexicons
- * redth.at publishes (`at.redth.forum.post`, `.comment`, `.vote` and
- * `.topics`). Anyone in the space can write any record, so what another
- * member wrote is checked before it is used, and anything the group has
- * taken out with a label is left out, as in the rooms.
+ * community to members signed in there. Anyone in the space can write any
+ * record, so what another member wrote is checked before it is used, and
+ * anything the group has taken out with a label is left out, as in the
+ * rooms.
  *
- * A record in the space is addressed `at:space/<group>/at.redth.forum/self/
- * <repo>/<collection>/<rkey>` (atproto's Spaces guide). Comments and votes
- * point at what they answer with that address and its CID. One that points
- * with a plain `at://<repo>/<collection>/<rkey>` instead is read the same,
- * in case another app writes them that way.
+ * A record in the space is addressed
+ * `at:space/<group>/at.redth.forum/self/<repo>/<collection>/<rkey>`
+ * (atproto's Spaces guide). Comments and votes point at what they answer
+ * with that address and its CID. One that points with a plain
+ * `at://<repo>/<collection>/<rkey>` instead is read the same, in case
+ * another app writes them that way.
  */
 
 import { GROUP, REDTHAT } from '#lib/atproto/config.ts';
@@ -46,24 +46,20 @@ export type Picture = {
 	aspect: { width: number; height: number } | null;
 };
 
-/** What a post shares, beside its words. */
 export type Embed =
 	| { kind: 'images'; images: Picture[] }
 	| { kind: 'link'; uri: string; title: string; description: string }
 	| { kind: 'article'; uri: string; title: string; description: string };
 
-/** The votes on a post or comment, and the viewer's own. */
 export type Tally = {
 	up: number;
 	down: number;
-	/** Ups less downs. */
 	score: number;
 	mine: Direction | null;
 	/** The key of the viewer's vote record, to take it back or change it. */
 	mineKey: string | null;
 };
 
-/** What every post and comment has: where it is, who wrote it, and its words. */
 type Written = {
 	/** `repo/rkey`, its id in the room. */
 	id: string;
@@ -116,14 +112,11 @@ export type Community = {
 
 /* ── Addresses ── */
 
-/** A record's address in the group's redth.at space. */
 export const recordUri = (repo: string, collection: string, rkey: string) =>
 	`${REDTHAT.space}/${repo}/${collection}/${rkey}`;
 
-/** `repo/rkey`, a post's or comment's id in the room. */
 export const idOf = (raw: { repo: string; rkey: string }) => `${raw.repo}/${raw.rkey}`;
 
-/** The repo and key of an id. */
 export function splitId(id: string): { repo: string; rkey: string } | null {
 	const at = id.lastIndexOf('/');
 	return at > 0 && at < id.length - 1 ? { repo: id.slice(0, at), rkey: id.slice(at + 1) } : null;
@@ -235,7 +228,6 @@ function picturesOf(repo: string, v: unknown, max: number): Picture[] {
 		.filter((p): p is Picture => p !== null);
 }
 
-/** What a post's `embed` shares, if it is one of the three redth.at knows. */
 function embedOf(repo: string, v: unknown): Embed | null {
 	const embed = obj(v);
 	if (!embed) return null;
@@ -294,7 +286,6 @@ function topicName(v: unknown): string | null {
 	return name && graphemes(name) <= 64 ? name : null;
 }
 
-/** The topics a post is filed under, its main one first, each once. */
 function topicsOf(value: Record<string, unknown>): string[] {
 	const out: string[] = [];
 	const add = (v: unknown) => {
@@ -325,7 +316,6 @@ function topicsRecord(raw: Raw | undefined): { topics: string[]; readingList: st
 export type Options = {
 	/** The member looking: their own posts, comments and votes are marked. */
 	viewer: string;
-	/** A member's name, by DID. */
 	name: (did: string) => string;
 	now: number;
 	/**
@@ -337,7 +327,6 @@ export type Options = {
 
 const NO_VOTES: Tally = { up: 0, down: 0, score: 0, mine: null, mineKey: null };
 
-/** The community, from every record read from the space. */
 export function communityFrom(
 	records: Iterable<Raw>,
 	{ viewer, name, now, sight = () => null }: Options
@@ -519,17 +508,14 @@ export const SORTS: readonly { id: Sort; name: string }[] = [
 
 /**
  * How a post ranks under Hot: its score, plus one, worn down by its age in
- * hours (as Hacker News ranks). A new post with a vote or two goes above an
- * old one with more, and a day's worth of age counts for a lot. redth.at's
- * own Hot may rank differently: its code isn't public, so this is the
- * room's own.
+ * hours (as Hacker News ranks). redth.at's own Hot may rank differently: its
+ * code isn't public, so this is the room's own.
  */
 export function hotness(post: Pick<Post, 'tally' | 'at'>, now: number): number {
 	const hours = Math.max(0, now - post.at) / 3_600_000;
 	return (post.tally.score + 1) / (hours + 2) ** 1.5;
 }
 
-/** Posts in the order `sort` gives, filed under `topic` if one is named. */
 export function ordered(
 	posts: readonly Post[],
 	sort: Sort,
@@ -606,16 +592,15 @@ function imagesEmbed(pictures: readonly PictureInput[], max: number) {
 }
 
 /**
- * The warnings on what someone writes, kept the way Bluesky posts and Grain's
- * albums keep theirs. redth.at's lexicons have no field for them (read on 21
- * December 2026), and a record may carry one its lexicon doesn't name, so this
- * uses the name the others do. Only pictures are covered, so without any
- * there is nothing to warn of.
+ * The warnings on what someone writes, kept the way Bluesky posts and
+ * Grain's albums keep theirs. redth.at's lexicons have no field for them,
+ * but a record may carry one its lexicon doesn't name, so this uses the name
+ * the others do. Only pictures are covered, so without any there is nothing
+ * to warn of.
  */
 const labelled = (warnings: readonly string[] | undefined, pictures: readonly unknown[] = []) =>
 	warnings?.length && pictures.length ? { labels: selfLabels(warnings) } : {};
 
-/** The record for a new post. Fields with nothing in them are left out. */
 export function postRecord(input: {
 	title: string;
 	text: string;
@@ -689,12 +674,10 @@ export function voteRecord(subject: Ref, direction: Direction, now = Date.now())
 
 /**
  * Whether a new post has something under its title: words, a link, or both.
- * The site asks for one of them, since a title alone looks bare in the list.
- * The rule is the site's own: redth.at takes a title by itself, so one posted
- * on redth.at may have neither.
+ * The rule is the site's own, since a title alone looks bare in the list.
+ * redth.at takes a title by itself, so one posted there may have neither.
  */
 export const hasSubstance = (input: { text: string; link: string | null }) =>
 	!!input.text.trim() || !!input.link;
 
-/** Whether a title, or words, are within what redth.at takes. */
 export const fits = (text: string, limit: number) => graphemes(text.trim()) <= limit;

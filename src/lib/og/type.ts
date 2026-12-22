@@ -4,9 +4,7 @@
  * A card is drawn where there is no browser, so nothing there knows the
  * fonts. Each line is laid out here with the font files the site ships
  * (@fontsource-variable, the ones src/app.css brings in) and written into
- * the drawing as the shapes of its letters. The faces are the ones
- * src/app.css names: the heaviest weight for names, the reading weight, and
- * the mono for labels and counts.
+ * the drawing as the shapes of its letters.
  *
  * Read from the project's root, where the site is built and the tests run.
  */
@@ -121,7 +119,6 @@ export type Line = {
 	opacity?: number;
 };
 
-/** A line of type, as one path. */
 export function write(text: string, line: Line): string {
 	if (!text) return '';
 	const { unitsPerEm } = face(line.face);

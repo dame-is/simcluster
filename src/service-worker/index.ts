@@ -1,6 +1,6 @@
 /**
- * The site's service worker (docs/push.md). SvelteKit builds it and
- * registers it for every visitor. It does three things:
+ * The site's service worker (docs/push.md), which SvelteKit builds and
+ * registers for every visitor. It does three things:
  *
  * 1. Shows push notifications, and opens the page one points to when it is
  *    pressed: in a window of the site that is already open if there is one,
@@ -11,11 +11,10 @@
  *    and new.
  * 3. When the network is down, serves the page from the last time it was
  *    loaded, or Home's, which draws whichever page was asked for: every page
- *    is the same shell that draws itself in the browser (src/routes/+layout.ts).
+ *    is the same shell (src/routes/+layout.ts).
  *
- * Nothing else is kept: not the rooms, not the graph, not any other site's
- * files. Every page is asked for from the network first, so a new version
- * of the site shows as soon as it is out.
+ * Nothing else is kept. Every page is asked for from the network first, so
+ * a new version of the site shows as soon as it is out.
  */
 
 import { version } from '$app/env';
@@ -75,7 +74,6 @@ function keep(event: FetchEvent, cache: Cache | null, response: Response) {
 	event.waitUntil(cache.put(event.request, response.clone()).catch(() => {}));
 }
 
-/** Built code: from what is kept, else the network, keeping what comes. */
 async function kept(event: FetchEvent): Promise<Response> {
 	const cache = await openKept();
 	const hit = await cache?.match(event.request).catch(() => undefined);

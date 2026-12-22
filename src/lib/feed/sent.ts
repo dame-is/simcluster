@@ -52,7 +52,6 @@ function freshView(post: Posted, author: Author): PostView {
 	};
 }
 
-/** The post a record quotes, if it quotes one. */
 export function quotedBy(record: PostRecord | undefined): string | null {
 	const embed = record?.embed as {
 		$type?: string;

@@ -84,7 +84,6 @@ function readFace(answer: unknown): GroupFace | null {
 	};
 }
 
-/** The person's standing from the host's answer to them. */
 function readStanding(answer: unknown): Standing {
 	const viewer = obj(obj(obj(answer)?.group)?.viewer);
 	const request = obj(viewer?.request);
@@ -198,16 +197,14 @@ class Group {
 	loadedFor = $state<string | null>(null);
 	/**
 	 * Set while the person is owed the handing over of their badge, until
-	 * they have had it and gone in (src/lib/ui/Arrival.svelte). 'new' once
-	 * they have joined or confirmed from this page, wherever on it they
-	 * pressed. 'late' for someone who confirmed before there was a welcome
-	 * and is having it now (owedWelcome in arrival.ts).
+	 * they have gone in (src/lib/ui/Arrival.svelte): 'new' once they have
+	 * joined or confirmed here, 'late' for someone who confirmed before there
+	 * was a welcome (owedWelcome in arrival.ts).
 	 */
 	welcome = $state<'new' | 'late' | null>(null);
 	/**
-	 * When they wrote their side of the membership, as their own account has
-	 * it: undefined until it has been asked for, null when it could not be
-	 * read.
+	 * When they wrote their side of the membership: undefined until it has been
+	 * asked for, null when it could not be read.
 	 */
 	confirmedAt = $state<string | null | undefined>(undefined);
 	/** Waiting to read the member list again, after a failure, and how long the next wait is. */
@@ -346,10 +343,9 @@ class Group {
 	}
 
 	/**
-	 * Read when the person's confirmation was written, from their own account,
-	 * where it is kept. The sign-in lets the site read it: the participation
-	 * set covers reading that one collection in a group's members space.
-	 * Null when it cannot be read.
+	 * Read when the person's confirmation was written, from their own account.
+	 * The participation set covers reading that one collection. Null when it
+	 * cannot be read.
 	 */
 	async loadConfirmedAt(): Promise<string | null> {
 		const session = account.session;
@@ -376,7 +372,6 @@ class Group {
 	/**
 	 * Ask to join, or accept an invitation: the host admits them at once when
 	 * the group is open or they were invited, and queues the request otherwise.
-	 * Once admitted, their confirmation is written too.
 	 */
 	join(options: { message?: string; invite?: string } = {}) {
 		return this.#act(async () => {
@@ -394,12 +389,10 @@ class Group {
 		});
 	}
 
-	/** Confirm a membership the group has already granted. */
 	confirm() {
 		return this.#act(() => this.#confirm());
 	}
 
-	/** Turn down the group's invitation. */
 	declineInvite() {
 		return this.#act(async () => {
 			const session = account.session;
@@ -408,7 +401,6 @@ class Group {
 		});
 	}
 
-	/** Withdraw a waiting request to join. */
 	cancelRequest() {
 		return this.#act(async () => {
 			const session = account.session;
@@ -437,7 +429,6 @@ class Group {
 		});
 	}
 
-	/** Forget the signed-in person's standing, as they sign out. */
 	forget(did: string) {
 		forgetTokens(did);
 		this.#stopWaiting();

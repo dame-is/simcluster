@@ -5,16 +5,13 @@
 
 /**
  * Comparing one group of accounts with another, for report.mjs and
- * portraits.mjs. Every comparison counts accounts, never posts: an account
- * that posts ten times as much still counts once, so a group's figure is
- * what its accounts typically do, not what its loudest accounts do.
+ * portraits.mjs (README.md here says how, under "What is compared"). Every
+ * comparison counts accounts, never posts: an account that posts ten times as
+ * much still counts once.
  *
- * Numbers (posts a day, followers) are compared with a Mann–Whitney test,
- * yes-or-no measures (own-domain handle) with a two-proportion test, and
- * sets (who an account follows, the words it uses) with log-odds and an
- * informative prior (lib.mjs). Each gives a z score; the reports mark
- * |z| ≥ 3. With dozens of measures and groups, a few |z| near 2 are
- * expected by chance alone, which is why the bar is 3.
+ * Each gives a z score, and the reports mark |z| ≥ 3. With dozens of measures
+ * and groups, a few |z| near 2 are expected by chance alone, which is why the
+ * bar is 3.
  */
 
 import { join } from 'node:path';

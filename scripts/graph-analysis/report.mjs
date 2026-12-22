@@ -8,16 +8,13 @@
  * into its cache folder (report.md; it quotes outside accounts and words, so
  * it stays out of git with the data it comes from).
  *
- *   node --experimental-strip-types scripts/graph-analysis/report.mjs \
+ *   node scripts/graph-analysis/report.mjs \
  *     static/graph/simcluster.json [--cache DIR] [--view full] [--depth 2]
  *
- * First the view's own communities, each against the rest of the view:
- * accounts and profiles, activity, what they post, who they reply to,
- * repost and like, reach, time zones and languages, tone and topics, and
- * the outside accounts, apps, link domains, hashtags and words that set each
- * apart. Then every finer community of 12 or more accounts against the rest
- * of the one it sits in, listing only what stands out (|z| ≥ 3). Last, how
- * well the two tone raters agree, and how much of the data was read.
+ * First the view's own communities, each against the rest of the view. Then
+ * every finer community of 12 or more accounts against the rest of the one it
+ * sits in, listing only what stands out (|z| ≥ 3). Last, how well the two
+ * tone raters agree, and how much of the data was read.
  */
 
 import { writeFileSync } from 'node:fs';

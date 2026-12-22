@@ -1,18 +1,15 @@
 /**
  * The Jetstream hosts the site can listen to, in the order they are tried,
  * and what differs between them: where a socket is opened, and the shape of
- * the messages. The sockets themselves are in jetstream.ts, which reads this.
+ * the messages. The sockets themselves are in jetstream.ts. Pure, so it can
+ * be tested.
  *
- * Bluesky's two come first. They run Jetstream v2
- * (https://bsky.network/docs/jetstream). The other two are microcosm's
- * (https://www.microcosm.blue), run by one person and kept up by donations,
- * so they are used only when neither of Bluesky's can be, and left again
- * when one can. They run Jetstream v1: another address, other names for what
- * is asked, no sequence numbers, and messages of another shape, which
- * `fromV1` turns into v2's, so the rooms read one kind. `openMessage` reads
- * what every message of that kind has, before a room reads what is in it.
- *
- * Pure, so it can be tested.
+ * Bluesky's two come first, and run Jetstream v2. The other two are
+ * microcosm's (https://www.microcosm.blue), run by one person and kept up by
+ * donations, so they are used only when neither of Bluesky's can be, and left
+ * again when one can. They run v1: another address, other names for what is
+ * asked, no sequence numbers, and messages of another shape, which `fromV1`
+ * turns into v2's, so the rooms read one kind.
  */
 
 import { isObject } from '#lib/data/json.ts';
@@ -22,7 +19,6 @@ const HOUR_MS = 60 * 60 * 1000;
 
 export type Host = {
 	name: string;
-	/** Which Jetstream it runs. */
 	version: 1 | 2;
 	/** Run by someone other than Bluesky, for when Bluesky's can't be reached. */
 	backup?: true;
@@ -35,8 +31,8 @@ export type Host = {
 };
 
 /**
- * What microcosm's hosts keep is a little under what they went back to on 21
- * December 2026: 24 hours in Montreal and 6 in Germany.
+ * What microcosm's hosts keep is a little under what they were measured to go
+ * back to (docs/feed.md).
  */
 export const HOSTS: readonly Host[] = [
 	{ name: 'jetstream.us-east.bsky.network', version: 2 },

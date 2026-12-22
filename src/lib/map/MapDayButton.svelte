@@ -1,10 +1,9 @@
 <!--
   The day layer's place in the map's header: a short button with the day
   shown, in place of the line that says what other layers draw. It opens a
-  small box with what the arrows count that day, the totals, which sample's
-  communities they are drawn between, the days either side, and a way back
-  to the mutuals. A popover, like the live layer's button
-  (MapLiveButton.svelte), so Escape or a press elsewhere puts it away.
+  small box with what the arrows count that day, the totals, the days either
+  side, and a way back to the mutuals. A popover, like the live layer's button
+  (MapLiveButton.svelte).
 -->
 <script lang="ts">
 	import { cap, day, shortDay } from '#lib/map/format.ts';

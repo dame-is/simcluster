@@ -2,10 +2,8 @@
 	import { nameOf, type Person } from '#lib/data/presence.svelte.ts';
 
 	/**
-	 * Someone's name in a list of who is around, and under it their status
-	 * when they have one (src/lib/data/status.ts): its emoji, then its words.
-	 * Each keeps to one line and is cut short where there is not room; the
-	 * whole status is in the line's title. Their disc beside it leaves its
+	 * Someone's name in a list of who is around, and under it their status when
+	 * they have one (src/lib/data/status.ts). Their disc beside it leaves its
 	 * badge off (Disc's `badge`), since the emoji is here.
 	 */
 	let { person, class: extra = '' }: { person: Person; class?: string } = $props();

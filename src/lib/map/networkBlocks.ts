@@ -1,19 +1,18 @@
 /**
  * Blocks between groups, for the map's blocks layer: how often the accounts
- * of one community block the accounts of another, and of their own, and
- * never who blocks whom. Pure: no fetch, no clock, no DOM.
+ * of one community block the accounts of another, and of their own, and never
+ * who blocks whom. Pure: no fetch, no clock, no DOM.
  *
  * The blocks are read account by account (scripts/gather-graph-blocks.mjs),
- * and that list stays where it was read, out of the repository. What the
- * graph file carries, and the map shows, is this summary of it: for each
- * view, and for each level of communities in it whose every group has at
- * least `MIN_BLOCK_GROUP` accounts, a grid of counts from each group to each
- * group. A level with a smaller group is left out, with every finer one, so
- * no count in the file is about a handful of people.
+ * and that list stays out of the repository. The graph file carries this
+ * summary of it: for each level of communities in each view, a grid of counts
+ * from group to group. A level with a group under `MIN_BLOCK_GROUP` accounts
+ * is left out, with every finer one, so no count in the file is about a
+ * handful of people.
  *
- * Finer communities are found in the browser (networkCommunities.ts), so
- * the summary names each level's groups and their sizes, and the map uses a
- * level only where its own split finds the same groups (`blockLevelFor`).
+ * Finer communities are found in the browser (networkCommunities.ts), so the
+ * map uses a level only where its own split finds the same groups
+ * (`blockLevelFor`).
  */
 
 import { isObject } from '#lib/data/json.ts';
@@ -38,7 +37,6 @@ export type RawBlocks = {
 /** A square of counts, from the group of each row to the group of each column. */
 export type BlockGrid = number[][];
 
-/** One level of communities, summarised. */
 export type BlockLevel = {
 	/** The groups' names and sizes, as the map's own split must find them. */
 	clusters: string[];
@@ -75,7 +73,6 @@ export type BlockTotals = {
 };
 
 export type BlockViewSummary = BlockTotals & {
-	/** The view's id in the graph file. */
 	id: string;
 	/** Level 0 is the view's own communities; each one after splits them again. */
 	levels: BlockLevel[];
@@ -187,10 +184,9 @@ function levelOf(
 /**
  * The summary the graph file carries, from blocks read account by account.
  * `links` are the file's (each pair once, from the earlier account); each
- * view brings its accounts and its levels of communities, the file's first
- * (networkCommunities.ts's `communityLevels`). Levels go in while every
- * group in them has at least `min` accounts, and stop at the first that
- * has a smaller one.
+ * view brings its levels of communities, the file's first
+ * (`communityLevels`). Levels go in until the first with a group under `min`
+ * accounts.
  */
 export function summarizeBlocks(
 	raw: RawBlocks,
@@ -261,9 +257,8 @@ function totalsProblem(v: Record<string, unknown>): string | null {
 
 /**
  * What is wrong with a graph file's `blocks`, or null where they are a
- * summary of its views: each view's level 0 its own communities, every
- * group at least `min` accounts, and every count inside what the sizes
- * allow. A file with the old per-account list is turned away by name.
+ * summary that fits its views. A file with the old per-account list is turned
+ * away by name.
  */
 export function blocksProblem(
 	raw: unknown,
@@ -343,7 +338,6 @@ export function blocksProblem(
 /* Reading                                                              */
 /* ------------------------------------------------------------------ */
 
-/** A view's summary, or null where the file has none for it. */
 export const blocksOfView = (summary: BlockSummary | undefined, viewId: string) =>
 	summary?.views.find((v) => v.id === viewId) ?? null;
 
@@ -351,10 +345,9 @@ export const blocksOfView = (summary: BlockSummary | undefined, viewId: string) 
 export const blockDepth = (view: BlockViewSummary | null) => (view ? view.levels.length - 1 : -1);
 
 /**
- * A level's figures, where the map's own split (`levels`, by position in
- * the view) finds the very groups the summary counted: the same names, in
- * the same order, the same size. Null where it does not, or the summary
- * stops short of `at`.
+ * A level's figures, where the map's own split (`levels`) finds the very
+ * groups the summary counted: the same names, order and sizes. Null where it
+ * does not, or the summary stops short of `at`.
  */
 export function blockLevelFor(
 	view: BlockViewSummary | null,
@@ -387,8 +380,7 @@ export function averageRate(level: BlockLevel): number {
 
 /**
  * The share of blocks made inside a group, and the share there would be if
- * blocks fell on accounts with no regard to their group: the share of every
- * possible block that is inside one.
+ * blocks fell on accounts with no regard to their group.
  */
 export function insideShare(level: BlockLevel): { inside: number; expected: number } {
 	const total = sum(level.n.map(sum));
@@ -488,9 +480,8 @@ export const FEW_BLOCKS = 5;
 /**
  * The lines the map draws between groups. With one picked, every block it
  * makes on another group and every one made on it. With none, each group's
- * `per` most out of proportion on another group, where those are more often
- * than the view blocks overall and there are enough blocks to say so. Never
- * a group on itself: that is in the panel.
+ * `per` most out of proportion, where they are above the average and number
+ * at least `FEW_BLOCKS`. Never a group on itself: that is in the panel.
  */
 export function flowsDrawn(level: BlockLevel, picked: number | null, per = 2): BlockFlow[] {
 	const between = blockFlows(level).filter((f) => f.from !== f.to);
@@ -514,6 +505,5 @@ export function ratioText(ratio: number, n: number): string {
 /** How wide the map draws a flow's arrow, 0 to 1: wider the further out of proportion, up to 6×. */
 export const blockStrength = (ratio: number) => Math.min(Math.max(ratio, 0), 6) / 6;
 
-/** What a flow's arrow says when pointed at. */
 export const blockFlowTitle = (f: BlockFlow, names: readonly string[]) =>
 	`${names[f.from] ?? ''} blocks ${names[f.to] ?? ''}: ${ratioText(f.ratio, f.n)} the average rate, ${f.n.toLocaleString('en-US')} ${f.n === 1 ? 'block' : 'blocks'}`;

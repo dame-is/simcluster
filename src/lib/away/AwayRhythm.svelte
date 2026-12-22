@@ -4,19 +4,14 @@
 	import type { Rhythm, Stretch } from './away.ts';
 
 	/**
-	 * The time away as a strip, from when the member left to now: a column
-	 * for each stretch of it (./away.ts, rhythmOf), as tall as how much was
-	 * added in it. With a room beside the floor, its part of each column is
-	 * in its ink at the foot and the rest is grey, with a key that says so.
-	 * Midnights are marked under it with the day.
+	 * The time away as a strip, from when the member left to now: a column for
+	 * each stretch of it (./away.ts, rhythmOf), as tall as how much was added
+	 * in it. With a room beside the floor, its part of each column is in its
+	 * ink and the rest is grey. While the summary plays the time away back, a
+	 * line stands at `at` and what is after it is faint.
 	 *
-	 * A pointer over a column says when it was and how much. What it shows
-	 * is said in words beside it as well (the busiest stretch), and room by
-	 * room in the summary, so a screen reader is told the strip is there and
-	 * no more.
-	 *
-	 * While the summary plays the time away back, a line stands at `at` and
-	 * what is after it is faint.
+	 * What it shows is said in words beside it as well, and room by room in the
+	 * summary, so a screen reader is told the strip is there and no more.
 	 */
 	let {
 		rhythm,
@@ -76,7 +71,6 @@
 				})
 			: new Date(t).toLocaleString(undefined, { weekday: 'short', hour: 'numeric' });
 
-	/** A column in words, for the pointer. */
 	function said(it: Stretch, mine: number): string {
 		const when = `${timeOf(it.at)} to ${timeOf(it.at + rhythm.step)}`;
 		const what = it.total ? count(it.total, 'thing') : 'nothing added';
@@ -173,7 +167,6 @@
 		transition: opacity var(--motion-quick) var(--ease-soft);
 	}
 
-	/* Not reached yet, as the time away is played back. */
 	.col[data-later] {
 		opacity: 0.18;
 	}
@@ -192,7 +185,6 @@
 		flex-basis: 0;
 	}
 
-	/* Rounded where it ends, square on the line it stands on. */
 	.bar span:first-child {
 		border-radius: 3px 3px 0 0;
 	}

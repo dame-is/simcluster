@@ -106,7 +106,6 @@ function when(iso: unknown, now: number): number {
 	return Number.isFinite(at) ? Math.min(at, now) : now;
 }
 
-/** `repo/rkey` for a record of the board. */
 export const idOf = (raw: { repo: string; rkey: string }) => `${raw.repo}/${raw.rkey}`;
 
 /**
@@ -207,7 +206,6 @@ export const sectionsOf = (asks: Ask[]) =>
 		asks: asks.filter((ask) => ask.status === section.status)
 	})).filter((section) => section.status === 'open' || section.asks.length > 0);
 
-/** What to say about where an ask stands, in a few words. */
 export const STATUS_WORDS: Record<Status, string> = {
 	open: 'Nobody on it yet',
 	'on-it': 'Someone is on it',

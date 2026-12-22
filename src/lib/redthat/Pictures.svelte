@@ -10,7 +10,6 @@
 	 * them, and only the group's members may see them, so each is fetched
 	 * through the community (RedthatSpace.picture) rather than linked to. A
 	 * picture keeps its shape while it loads, where the record gives it.
-	 * Pressing one opens it full size in a new tab.
 	 *
 	 * With a content warning they are covered or shown as the member has
 	 * chosen on Bluesky (src/lib/labels), and aren't fetched while covered.

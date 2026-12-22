@@ -1,19 +1,16 @@
 /**
  * What the cluster listens to, worked out from the records people's
  * scrobblers write into their own accounts: teal.fm's plays and Rocksky's
- * scrobbles, and the "now playing" record each of them keeps.
+ * scrobbles, and the "now playing" record each of them keeps
+ * (docs/listening.md).
  *
  * Two things make the records harder to count than they look:
  *
  *   - Rocksky writes a teal.fm play for every scrobble it writes, so most
- *     listens arrive twice, once in each collection. In a week of December
- *     2026, 1,056 of the cluster's 1,057 Rocksky scrobbles had a teal.fm play
- *     for the same track within three minutes. They are counted once here,
- *     with what each record knows put together (Rocksky has the cover and a
- *     Spotify link; teal.fm usually has the ISRC and where it was played).
- *   - People import years of history. An import writes thousands of plays
- *     today that were played in 2016. A play counts by when it was played
- *     (`playedTime`), never by when it was written.
+ *     listens arrive twice. They are counted once here, with what each
+ *     record knows put together.
+ *   - People import years of history. A play counts by when it was played,
+ *     never by when it was written.
  *
  * Pure: no requests, no Svelte, so it can be tested without a browser.
  */
@@ -25,19 +22,14 @@ export const ROCKSKY_SCROBBLE = 'app.rocksky.scrobble';
 export const TEAL_STATUS = 'fm.teal.actor.status';
 export const ROCKSKY_STATUS = 'app.rocksky.actor.status';
 
-/**
- * The plays the room reads. teal.fm's earlier collection,
- * fm.teal.alpha.feed.play, is left out: none of the cluster's accounts had
- * written to it in the 30 days to 20 December 2026, and every one of them
- * that listens writes fm.teal.feed.play now.
- */
+/** The plays the room reads. teal.fm's earlier fm.teal.alpha.feed.play is left out: nobody here writes it any more. */
 export const PLAY_COLLECTIONS = [TEAL_PLAY, ROCKSKY_SCROBBLE] as const;
 export const STATUS_COLLECTIONS = [TEAL_STATUS, ROCKSKY_STATUS] as const;
 
 export type Source = 'teal' | 'rocksky';
 
 export type Play = {
-	/** The record's address. A listen merged from two records keeps the first one's. */
+	/** The record's address, or for a listen merged from two records, the one `merge` takes as its base. */
 	uri: string;
 	did: string;
 	source: Source;
@@ -49,7 +41,6 @@ export type Play = {
 	album: string | null;
 	/** The album's artist, where the record says, for telling albums of the same name apart. */
 	albumArtist: string | null;
-	/** How long the track is, in seconds, when the record says. */
 	seconds: number | null;
 	isrc: string | null;
 	/** MusicBrainz IDs, bare (without teal.fm's `mbid:`). */
@@ -61,7 +52,7 @@ export type Play = {
 	service: string | null;
 	/** The app that wrote the record ("piper", "multi-scrobbler"). */
 	client: string | null;
-	/** A picture of the cover, when the record carries one (Rocksky's do). */
+	/** A picture of the cover, which Rocksky's records carry. */
 	art: string | null;
 	spotify: string | null;
 	apple: string | null;
@@ -117,8 +108,7 @@ const S32 = '234567abcdefghijklmnopqrstuvwxyz';
 
 /**
  * When a record key that is a TID was made, in milliseconds, or null for a
- * key that is not one. A TID is the time it was made in microseconds, so
- * the keys of a collection sort by when their records were written.
+ * key that is not one. A TID holds that time in microseconds.
  */
 export function tidTime(rkey: string): number | null {
 	if (!/^[234567a-j][234567a-z]{12}$/.test(rkey)) return null;
@@ -150,7 +140,6 @@ function tealArtists(value: Json): string[] {
 	return [];
 }
 
-/** The service a teal.fm play was made on, as a host. */
 function tealService(value: Json): string | null {
 	return hostOf(text(value.musicServiceUri, 512) ?? text(value.musicServiceBaseDomain, 256));
 }
@@ -292,14 +281,11 @@ export function baseTitle(title: string): string {
 
 const firstArtist = (play: Pick<Play, 'artists'>) => play.artists[0] ?? '';
 
-/** Which track a listen is, for the chart: the same song from two apps groups together. */
 export const trackKey = (play: Pick<Play, 'artists' | 'track'>) =>
 	`${fold(firstArtist(play))}|${fold(baseTitle(play.track))}`;
 
-/** Which artist a listen is credited to: the first one named. */
 const artistKey = (play: Pick<Play, 'artists'>) => fold(firstArtist(play));
 
-/** Which album a listen is from, or null when the record doesn't say. */
 export function albumKey(play: Pick<Play, 'album' | 'albumArtist' | 'artists'>): string | null {
 	if (!play.album) return null;
 	const title = fold(baseTitle(play.album));
@@ -323,7 +309,7 @@ export function sameListen(a: Play, b: Play): boolean {
 	return apart <= Math.min(WITHIN_MS, length / 2);
 }
 
-/** One listen from two records: the first's identity, and whatever either knows. */
+/** One listen from two records of it, with whatever either knows. */
 export function merge(a: Play, b: Play): Play {
 	// teal.fm's record is the base where there is one: it says where the track was played.
 	const [base, other] = a.source === 'teal' || b.source !== 'teal' ? [a, b] : [b, a];
@@ -344,10 +330,7 @@ export function merge(a: Play, b: Play): Play {
 	};
 }
 
-/**
- * The listens in a set of plays: duplicates written by two scrobblers
- * merged into one, newest first.
- */
+/** The listens in a set of plays, duplicates merged, newest first. */
 export function listens(plays: Iterable<Play>): Play[] {
 	const byDid = new Map<string, Play[]>();
 	for (const play of plays) {
@@ -451,11 +434,7 @@ const most = (counts: Map<string, number>): string | null => {
 const byCount = (counts: Map<string, number>) =>
 	[...counts.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([k]) => k);
 
-/**
- * Rows, most played first. Ties go to the one more people played, then to
- * the one played most recently, so a chart of ones and twos still means
- * something.
- */
+/** Rows, most played first. Ties matter: early in a day the chart is all ones and twos. */
 function rows(map: Map<string, Tally>): Row[] {
 	return [...map.entries()]
 		.map(([key, t]) => ({
@@ -475,7 +454,6 @@ function rows(map: Map<string, Tally>): Row[] {
 		);
 }
 
-/** The charts for a stretch of listens. */
 export function chart(list: readonly Play[]): Chart {
 	const tracks = new Map<string, Tally>();
 	const artists = new Map<string, Tally>();
@@ -529,7 +507,6 @@ export function chart(list: readonly Play[]): Chart {
 export type Window = 'today' | 'week';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** The week the room covers: the seven days up to now. */
 export const WEEK_MS = 7 * DAY_MS;
 
 /** Midnight at the start of the day `now` is in, in the visitor's own time zone. */
@@ -539,7 +516,6 @@ export function startOfDay(now: number): number {
 	return day.getTime();
 }
 
-/** Where a window starts. */
 export const windowStart = (window: Window, now: number) =>
 	window === 'today' ? startOfDay(now) : now - WEEK_MS;
 
@@ -551,11 +527,7 @@ export const within = (list: readonly Play[], window: Window, now: number) => {
 
 export type Bucket = { at: number; plays: number };
 
-/**
- * Listens counted by hour since midnight (today) or by day for the last
- * seven (the week), oldest first, for the chart of when the cluster
- * listens.
- */
+/** Listens counted by hour since midnight (today) or by day (the week), oldest first. */
 export function buckets(list: readonly Play[], window: Window, now: number): Bucket[] {
 	const out: Bucket[] = [];
 	if (window === 'today') {

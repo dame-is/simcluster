@@ -272,7 +272,6 @@
 		}
 	});
 
-	// Signing out puts it away.
 	$effect(() => {
 		if (account.status !== 'in') untrack(() => composer.hide());
 	});

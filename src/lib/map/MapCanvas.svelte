@@ -3,43 +3,26 @@
   src/components/explore/network/NetworkCanvas.tsx). Copyright (C) dame.
   MIT here (see LICENSE); GPL-3.0-or-later in aturi.
 
-  The map itself: every account a dot, as wide as it has links, coloured
-  by whatever the key says, on the ground its community holds. It pans by
-  dragging and zooms by wheel, pinch or the buttons (d3-zoom); zooming in
-  pulls the dots apart faster than it grows them, and names more of them.
+  The map itself: every account a dot, as wide as it has links, coloured by
+  whatever the key says, on the ground its community holds, panned and zoomed
+  with d3-zoom. What is picked, compared and spotlit all come in as props from
+  MapExplorer.svelte: this draws, and keeps only where the window is and what
+  the pointer is on.
 
-  Pointing at a dot names it and previews its links; a click picks it, and
-  the owner decides what that means (`onPick`). What is picked, compared
-  and spotlit all come in as props: this draws, and keeps only where the
-  window is and what the pointer is on.
+  With `groupsOnly` the map is about communities and never one account (the
+  blocks layer, and the day layer): no account's lines or names, and arrows
+  (`flows`) from the middle of one community to the middle of another. With a
+  community picked (`pickedGroup`) its arrows run solid where they leave it
+  and dashed where they reach it.
 
-  With `groupsOnly` the map is on a layer about communities and never about
-  one account (the blocks layer, and the day layer): no account's lines or
-  names, and arrows (`flows`) from the middle of one community to the
-  middle of another, in the colour of the one they start from
-  (`flowColors`, or a neutral ink when the dots are coloured by something
-  else), as thick as the layer says (`strength`). On the blocks layer that
-  is how far the one blocks the other out of proportion; on the day layer,
-  its share of the day. With a community picked (`pickedGroup`) its arrows
-  run solid where they leave it and dashed where they reach it. Pointing
-  at a dot lights its community.
+  With `ties` it is on an interaction layer: `view` is `tiesView`'s, the lines
+  are ties in three bands by strength, and the picked account's run solid
+  where it gave, dashed where it got, and heavier where both did.
 
-  With `ties` the map is on one of its interaction layers: `view` is
-  `tiesView`'s, the lines are ties drawn in the accent colour in three bands
-  by how strong they are, and the picked account's run solid where it gave,
-  dashed where it got, and heavier where both did.
-
-  With `marks` the map is on the live layer: each mark is an interaction
-  heard a moment ago, an arc from one account's dot to the other's in the
-  colour of the account that made it, which draws itself in and fades over
-  the seconds the owner keeps it in the list. With reduced motion it neither
-  draws in nor fades: it is there until the owner lets it go. `spokes` false
-  keeps an account's own links from showing when it is pointed at or picked,
-  so on that layer every line is an interaction.
-
-  `children`, if given, is drawn over the map inside its box (the live
-  layer's ledger, MapLedger.svelte), and keeps out of the pointer's way only
-  if its own style says so.
+  With `marks` it is on the live layer or the replay: each mark is an
+  interaction, an arc from one account's dot to the other's. With reduced
+  motion it neither draws in nor fades: it is there until the owner lets it
+  go.
 
   With `plainWheel` false a wheel scrolls the page as usual and zooms only
   with Ctrl or ⌘, which is also what a trackpad pinch sends, and one finger
@@ -115,9 +98,8 @@
 		/** Each community's colour, where the map is coloured by community. */
 		clusterColors?: readonly string[];
 		/**
-		 * Each community's community in the file, where the view's are finer
-		 * ones found inside those: their ground is cut out of their parent's,
-		 * and the parent's edge is drawn over it.
+		 * Each community's community in the file, where the view's are finer ones
+		 * found inside those. The parent's edge is drawn over their ground.
 		 */
 		parents?: readonly number[];
 		/** The accounts kept at full strength; null for all of them. */
@@ -128,7 +110,6 @@
 		shared: readonly number[];
 		/** With a pair picked that isn't linked: the chain that joins them, ends included. */
 		chain: readonly number[] | null;
-		/** Whether the map is on a layer about communities only (blocks, or a day's interactions). */
 		groupsOnly?: boolean;
 		/** There: the arrows between communities, where each community's middle is, its colour, and the one picked. */
 		flows?: readonly MapArrow[] | null;
@@ -137,7 +118,6 @@
 		pickedGroup?: number | null;
 		/** The ties of an interaction layer, when they are what the map draws, and which of them get a line. */
 		ties?: Ties | null;
-		/** On the live layer: the interactions just heard. */
 		marks?: readonly MapMark[] | null;
 		/** Whether an account pointed at or picked shows its own links. */
 		spokes?: boolean;
@@ -486,10 +466,7 @@
 		};
 	});
 	// On a layer about communities: an arrow for each flow, bowed to its right so the two ways
-	// between a pair run apart, from near one community's middle to near the other's, in the
-	// colour of the one it leaves and as wide on screen as its strength, with an edge of the
-	// background round it so it stands clear of its own community's dots. Worked out at the
-	// zoom, so it keeps its size.
+	// between a pair run apart. Worked out at the zoom, so it keeps its size on screen.
 	const arrows = $derived.by(() => {
 		if (!flows || !flowCentres) return [];
 		return flows.map((f) => {
@@ -560,7 +537,6 @@
 			];
 		})
 	);
-	// On an interaction layer the hub's ties are sorted by which way they run.
 	const tieSpokes = $derived.by(() => {
 		const hub = selected >= 0 ? selected : around;
 		if (!ties || hub < 0 || other >= 0) return null;
@@ -584,8 +560,6 @@
 		return [...all.filter((i) => !shown.has(i)), ...all.filter((i) => shown.has(i))];
 	});
 
-	// Names depend on the zoom alone, not on where the window is, so panning
-	// never makes one come and go.
 	const zoomStep = $derived(Math.round((t.k / fit.k) * 20) / 20);
 	const names = $derived.by(() => {
 		// A layer about communities names no account, not even the one pointed at.

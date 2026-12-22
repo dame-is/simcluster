@@ -1,15 +1,12 @@
 /**
  * Checking that a device is someone's (docs/push.md): the browser hands in
  * service auth, a token the person's own server signed with their account's
- * signing key (https://atproto.com/specs/xrpc#inter-service-authentication-jwt),
- * and this checks it the way any atproto service would. The account is the
- * token's issuer; the key that must have signed it is the one their DID
- * document names for `#atproto`.
+ * signing key (https://atproto.com/specs/xrpc#inter-service-authentication-jwt).
+ * The account is the token's issuer; the key that must have signed it is the
+ * one their DID document names for `#atproto`.
  *
  * Only a token for this audience and this one method is taken, so one meant
  * for any other service, or minted for anything else, can't be used here.
- * With node:crypto only: both of atproto's curves, P-256 (ES256) and
- * secp256k1 (ES256K), are in it.
  */
 
 import { createPublicKey, ECDH, verify, type KeyObject } from 'node:crypto';

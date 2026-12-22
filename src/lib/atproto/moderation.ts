@@ -1,17 +1,12 @@
 /**
  * Moderation, as the group's admins and moderators see it: what their roles
  * let them do, the group host's answers about reports, and what a label or
- * a report is about, in words. Nothing here makes a request, so it can be
- * tested on its own; src/lib/atproto/moderation.svelte.ts makes them.
+ * a report is about, in words. Nothing here makes a request;
+ * ./moderation.svelte.ts makes them.
  *
- * Atmosphere Groups puts moderation in two places (the spec's "Moderation"):
- *
- * - Labels. The group writes a `com.atproto.label.record` in its own repo,
- *   in the same space as what it labels, and deletes it to take the label
- *   back. The rooms leave out what the group labels `!hide` or `!takedown`.
- * - The queue. A member reports an account or a record as themselves; the
- *   host keeps it as a subject, open or resolved, with tags, notes and a
- *   history of what was done about it, for the group's moderators to read.
+ * Atmosphere Groups (the spec's "Moderation") has labels, which the group
+ * writes in its own repo in the same space as what they label, and a queue,
+ * where the host keeps what members report as subjects, open or resolved.
  */
 
 import { obj } from '#lib/data/json.ts';
@@ -46,10 +41,9 @@ export const NO_POWERS: Powers = Object.freeze({
 });
 
 /**
- * What the host's answer about the person says they may do. The host names
- * the spaces each member may label in (`labelSpaces`); where it does not,
- * the `label` action is taken to cover the rooms. Everything else is an
- * action in the host's own words: `mod.read`, `mod.resolve`, `eject`.
+ * What the host's answer about the person says they may do. Where the host
+ * does not name the spaces they may label in (`labelSpaces`), the `label`
+ * action is taken to cover the rooms.
  */
 export function powersOf(standing: Standing | null | undefined): Powers {
 	if (!standing?.member) return NO_POWERS;
@@ -92,7 +86,6 @@ export const REASONS = [
 
 export type ReasonType = (typeof REASONS)[number]['type'];
 
-/** What to call a reason type, including one the site does not know. */
 export function reasonName(type: string): string {
 	return REASONS.find((reason) => reason.type === type)?.name ?? 'Another reason';
 }
@@ -103,7 +96,6 @@ export type Subject = {
 	subject: string;
 	cid?: string;
 	status: 'open' | 'resolved';
-	/** How many reports it has had. */
 	reports: number;
 	/** The moderators' own tags. */
 	tags: string[];
@@ -195,7 +187,6 @@ function eventOf(raw: unknown): ModEvent['what'] {
 	}
 }
 
-/** A subject's history from the host's answer (`org.atgrp.mod.querySubjectHistory`), checked. */
 export function readHistory(answer: unknown): { events: ModEvent[]; cursor?: string } {
 	const list = obj(answer)?.events;
 	const events = (Array.isArray(list) ? list : []).flatMap((raw): ModEvent[] => {
@@ -210,7 +201,7 @@ export function readHistory(answer: unknown): { events: ModEvent[]; cursor?: str
 	return cursor ? { events, cursor } : { events };
 }
 
-/** One thing done about a subject, in a line: "Reported as spam", "Resolved", "Hidden". */
+/** In a line: "Reported: spam", "Resolved", "Hidden". */
 export function eventLine(what: ModEvent['what']): string {
 	switch (what.kind) {
 		case 'report':
@@ -258,7 +249,6 @@ export function aboutOf(subject: string): About {
 	return at ? { kind: 'room', ...at, id: idOf(at.repo, at.rkey) } : { kind: 'elsewhere' };
 }
 
-/** Something in the rooms, in words: what it is, what it says, and where it is. */
 export type Gist = {
 	/** What it is: "A line in the chat", "A reply in the forum". */
 	what: string;
@@ -266,7 +256,6 @@ export type Gist = {
 	says: string;
 	/** Where it is in the site, when it has a place of its own. */
 	href: string | null;
-	/** Whose it is. */
 	by: string;
 	/** When it was written, as milliseconds. */
 	at: number | null;
@@ -274,7 +263,6 @@ export type Gist = {
 
 type Valid = NonNullable<ReturnType<typeof check>>;
 
-/** A record in the rooms, in words, for a list of what is hidden or reported. */
 export function gistOf(valid: Valid, max = 200): Gist {
 	const { repo, rkey } = valid.rec;
 	const id = idOf(repo, rkey);

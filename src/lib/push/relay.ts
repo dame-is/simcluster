@@ -3,15 +3,12 @@
  * (docs/push.md, "The rooms"). The rooms are members-only, so the consumer,
  * which sends the pushes, can't read them. Instead the browser that wrote
  * the line or comment works out who it is about, by the same rules
- * the bell uses (src/lib/notifications/group.ts), and asks for each of them
- * to be told. It hands over who, why and where, never the words. A line of
- * chat opens on itself, in the channel it was said in, as the bell's do.
+ * the bell uses (src/lib/notifications/group.ts), and hands over who, why and
+ * where, never the words.
  *
  * One write tells each person once, for the reason most about them: being
  * called to the chat, then mentioned, then replied to, then a comment on
  * their poll. The writer is never told.
- *
- * Pure, so it can be tested.
  */
 
 import type { Db } from '#lib/data/types.ts';

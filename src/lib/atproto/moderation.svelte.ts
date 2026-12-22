@@ -3,21 +3,11 @@
  * (src/routes/backroom) or a room's menu, and what any member does when
  * they report something. The words and the checks are in ./moderation.ts.
  *
- * Two kinds of request, as Atmosphere Groups has it:
- *
- * - A report is the member's own: service auth from their own server, for
- *   one method at the group's host, under the participation set every
- *   sign-in already asks for (src/lib/atproto/host.ts).
- * - Everything else is the group's: hiding and showing things in the rooms,
- *   and pinning and unpinning them (writing and deleting the group's label
- *   records in the rooms space), putting a member out (deleting the group's
- *   membership record), and the queue of reports. Those go through a session for the group's own
- *   account, which the admin or moderator makes by signing in as the group
- *   (`account.signInAsGroup`). The group's host checks every one against
- *   the roles of whoever made that session.
- *
- * The page decides what to offer from what the host says the person may do
- * (`powers`). That only decides what is shown: the host is what allows it.
+ * A report is the member's own request, with service auth (./host.ts).
+ * Everything else is the group's, and goes through a session for the group's
+ * own account, which the admin or moderator makes by signing in as the group
+ * (`account.signInAsGroup`). The group's host checks every one against the
+ * roles of whoever made that session: `powers` only decides what is shown.
  */
 
 import { store } from '#lib/data/store.svelte.ts';
@@ -64,7 +54,6 @@ import { missingScope, notAllowed, own, refusalOf } from './xrpc.ts';
 const AFTER = 'simcluster:as-group-after';
 const AFTER_MS = 15 * 60_000;
 
-/** What to do once back from signing in as the group. */
 type After =
 	| { act: 'hide'; uri: string }
 	| { act: 'pin'; uri: string; for: PinFor }
@@ -86,7 +75,6 @@ type Holder = {
 	};
 };
 
-/** Whether a URI is of something in the group's redth.at community rather than the rooms. */
 const inRedthat = (uri: string) => uri.startsWith(`${REDTHAT.space}/`);
 
 function holderFor(uri: string): Holder | null {
@@ -148,21 +136,15 @@ class Moderation {
 	powers = $derived(powersOf(group.standing));
 	/** Whether they may do anything for the group: who the back room is for. */
 	moderates = $derived(moderates(this.powers));
-	/**
-	 * Whether they may pin things in the rooms. A pin is a label in the rooms
-	 * as hiding is, so the host allows it to whoever it lets hide things.
-	 */
+	/** A pin is a label in the rooms, so the host allows it to whoever it lets hide things. */
 	canPin = $derived(this.powers.hide);
 
-	/** True while a request for the group is on its way. */
 	busy = $state(false);
-	/** What went wrong last, in words. */
 	error = $state<string | null>(null);
 	/** What was done last, in a line, and how to take it back when it can be. */
 	done = $state.raw<{ text: string; undo?: () => void } | null>(null);
 	#doneTimer: ReturnType<typeof setTimeout> | undefined;
 
-	/** What the report form is open for, if it is. */
 	reporting = $state.raw<Reporting | null>(null);
 
 	/** The queue, as last read: open or resolved. Null until read. */
@@ -174,12 +156,10 @@ class Moderation {
 	/** Counts the reads of the queue: only what the latest one says is shown. */
 	#queueRead = 0;
 
-	/** Whether this browser is signed in as the group, for the person signed in. */
 	get asGroup(): boolean {
 		return account.groupSession !== null;
 	}
 
-	/** Say what was done, for a few seconds, with a way to take it back. */
 	#say(text: string, undo?: () => void) {
 		clearTimeout(this.#doneTimer);
 		this.done = { text, undo };
@@ -192,7 +172,6 @@ class Moderation {
 		this.error = null;
 	}
 
-	/** Run a request for the group, with the busy flag and words for a refusal. */
 	async #forGroup<T>(work: (session: NonNullable<typeof account.groupSession>) => Promise<T>) {
 		const session = account.groupSession;
 		if (!session) {
@@ -217,9 +196,8 @@ class Moderation {
 	/**
 	 * Hide something in the rooms, for everyone: a `!hide` label from the
 	 * group. It goes at once, and comes back if the group's host refuses.
-	 * Signed in as the group or not, this is where a room's Hide goes: if
-	 * not, they are sent to sign in as the group, and it is hidden once
-	 * they are back.
+	 * Someone not signed in as the group is sent to sign in first, and it is
+	 * hidden once they are back.
 	 */
 	async hide(uri: string, cid?: string): Promise<boolean> {
 		if (!this.asGroup) {
@@ -285,9 +263,8 @@ class Moderation {
 	 * Pin a line in the chat, a thread, a reply to a thread, or a poll, for
 	 * everyone: a `pin` label from the group, which comes down by itself at
 	 * the time chosen, if one was. Pinning something already pinned sets how
-	 * long it stays: the new label goes up and the old ones come down. As
-	 * with Hide, someone not signed in as the group is sent to sign in first,
-	 * and it is pinned once they are back.
+	 * long it stays: the new label goes up and the old ones come down. Signing
+	 * in first goes as for Hide.
 	 */
 	async pin(uri: string, choice: PinFor): Promise<boolean> {
 		if (!this.asGroup) {
@@ -328,7 +305,6 @@ class Moderation {
 		return !!ok;
 	}
 
-	/** Take a pin down, for everyone: every label that pins it is deleted. */
 	async unpin(uri: string): Promise<boolean> {
 		if (!this.asGroup) {
 			writeAfter({ act: 'unpin', uri });
@@ -380,8 +356,7 @@ class Moderation {
 	/**
 	 * Put a member out of the group: the group's side of their membership is
 	 * deleted, and the host takes them out of every space's writer set, so
-	 * what they wrote leaves the rooms with them. Only an invitation brings
-	 * them back.
+	 * what they wrote leaves the rooms with them.
 	 */
 	async eject(did: string): Promise<boolean> {
 		const ok = await this.#forGroup((session) =>
@@ -431,7 +406,6 @@ class Moderation {
 		}
 	}
 
-	/** Resolve a subject or open it again, with a note for the other moderators if there is one. */
 	async setStatus(subject: Subject, status: 'open' | 'resolved', note?: string) {
 		const written = note?.trim();
 		const ok = await this.#forGroup((session) =>
@@ -452,7 +426,6 @@ class Moderation {
 		return !!ok;
 	}
 
-	/** Add a note to a subject, for the other moderators, without changing where it stands. */
 	async addNote(subject: Subject, note: string) {
 		const written = note.trim();
 		if (!written) return false;
@@ -486,16 +459,13 @@ class Moderation {
 
 	/* ── Reporting, as a member ── */
 
-	/** Open the report form for something. */
 	report(what: Reporting) {
 		this.reporting = what;
 	}
 
 	/**
-	 * Send a report to the group's moderators, as the member: why, and a
-	 * line more if they wrote one, and for a broken rule, the rule's record
-	 * when the host gave it. Their name goes with it to the group's host,
-	 * which may keep it from the moderators.
+	 * Send a report to the group's moderators, as the member. Their name goes
+	 * with it to the group's host, which may keep it from the moderators.
 	 */
 	async submitReport(
 		what: Reporting,

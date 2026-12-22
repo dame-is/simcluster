@@ -16,29 +16,13 @@
 	import Switch from '#lib/ui/Switch.svelte';
 
 	/**
-	 * Rooms, an area of Settings (src/lib/settings/areas.ts): how each room
-	 * tells a member there is something new in it, what they are told when
-	 * they come back after a while away, and the tour round the rooms.
+	 * Rooms, an area of Settings: how each room tells a member there is
+	 * something new in it (src/lib/news/watch.ts), what they are told when they
+	 * come back after a while away (src/lib/away), and the tour round the rooms
+	 * (src/lib/tour).
 	 *
-	 * What is new (src/lib/news/watch.ts): whether Home points the way to
-	 * rooms that are off the screen at all, and for each room that can have
-	 * something new, whether it is watched (its count, and the pull at Home's
-	 * edge), counted only (its count, without the pull) or muted (nothing).
-	 * The chips at Home's edge are called pointers here, since each points
-	 * the way to its room; in the code they are pulls
-	 * (src/lib/floor/Pulls.svelte).
-	 *
-	 * Coming back (src/lib/away): whether what happened while they were away
-	 * is offered as a card, as a notification or not at all, and after how
-	 * long away.
-	 *
-	 * The tour (src/lib/tour): whether it is out, and how far round it they
-	 * are.
-	 *
-	 * All of it is kept with the rest of the settings, in the member's
-	 * account once they are signed in (src/lib/settings), so every device
-	 * they sign in on agrees. Only a member has anything new to be told
-	 * about, so anyone else is told what this is for.
+	 * The chips at Home's edge are called pointers here, since each points the
+	 * way to its room; in the code they are pulls (src/lib/floor/Pulls.svelte).
 	 */
 
 	const ON_OFF = [
@@ -51,20 +35,17 @@
 		{ id: 'away', name: 'Put away' }
 	] as const;
 
-	/** What each choice does, beside its name. */
 	const MODE_DOES: Record<NewsMode, string> = {
 		watch: 'Counts what’s new, and Home points the way.',
 		count: 'Counts what’s new, without a pointer.',
 		mute: 'Says nothing. Unmuted, it counts from when you last looked.'
 	};
 
-	/** The rooms that can have something new, in the order the site lists them, and the names of those that can't. */
 	const rooms = ROOMS.filter((room) => NEWSY.includes(room.id));
 	const quiet = new Intl.ListFormat('en', { type: 'conjunction' }).format(
 		ROOMS.filter((room) => !NEWSY.includes(room.id)).map((room) => room.name)
 	);
 
-	/** Whether the tour is out, and how far round it they are. */
 	const tourOut = $derived(isOut(tour.record));
 	const tourAt = $derived(guide.progress);
 </script>
@@ -226,7 +207,6 @@
 		color: var(--text-secondary);
 	}
 
-	/* A second choice under the first, with its question beside it. */
 	.after {
 		display: flex;
 		flex-wrap: wrap;

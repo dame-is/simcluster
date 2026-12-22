@@ -4,22 +4,19 @@
  *
  * Turning them on asks the browser's permission, subscribes the browser's
  * push service against the site's VAPID key, and hands the subscription to
- * the consumer's database (registry.ts), which keeps it until the device turns
- * them off or its push service says it is gone. Announcements need nothing
- * more. Kinds about one person need the device tied to their account: the
- * site asks their own server for a short-lived signed proof, which the
- * consumer checks within a few seconds. The first time, their server asks
- * them to allow that (account.allowPushing), and they come back here.
+ * the consumer's database (registry.ts). Kinds about one person also need the
+ * device tied to their account: their own server signs a short-lived proof,
+ * which the consumer checks within a few seconds. The first time, their
+ * server asks them to allow that (account.allowPushing), and they come back
+ * here.
  *
  * Signing out lets the device go from that account, so someone else using
  * the browser after them isn't sent what is theirs. If the database can't
  * be reached just then, it is let go on the next visit.
  *
- * It also sends this member's relays: when a line or comment of theirs is
- * kept, the people it mentions or answers are asked to be told
- * (relay.ts), under a proof from their server that it is them. That needs
- * the same permission, so a member who has turned notifications on tells
- * others too.
+ * It also sends this member's relays (relay.ts): asks for the people a line
+ * or comment of theirs mentions or answers to be told, under the same
+ * permission.
  */
 
 import { access } from '#lib/atproto/access.svelte.ts';
@@ -53,7 +50,6 @@ const CHECK_MS = 30_000;
 export type PushState =
 	/** Not looked yet. */
 	| 'unknown'
-	/** This device can't be sent notifications (see `reach`). */
 	| 'unavailable'
 	/** It can, and they are off. */
 	| 'off'
@@ -63,7 +59,6 @@ export type PushState =
 
 type Tying = { did: string; kinds: readonly Kind[] };
 
-/** Who is away at their server and the kinds they chose, kept for the tab; null when nobody is. */
 function tying(set?: Tying | null): Tying | null {
 	try {
 		if (set) sessionStorage.setItem(TYING, JSON.stringify(set));
@@ -76,7 +71,6 @@ function tying(set?: Tying | null): Tying | null {
 	}
 }
 
-/** Who is still owed this device being let go; null when nobody is. */
 function owed(set?: string | null): string | null {
 	try {
 		if (set) localStorage.setItem(OWED, set);
@@ -89,7 +83,6 @@ function owed(set?: string | null): string | null {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** The service worker's registration, once it is running; null where there is none to wait for. */
 async function registration(): Promise<ServiceWorkerRegistration | null> {
 	if (!('serviceWorker' in navigator)) return null;
 	return Promise.race([navigator.serviceWorker.ready, sleep(10_000).then(() => null)]);
@@ -102,14 +95,11 @@ export class Push {
 	apple = $state(false);
 	/** How the server has this device, once asked. */
 	standing = $state.raw<Standing | null>(null);
-	/** True while something is being done. */
 	busy = $state(false);
-	/** What went wrong last, in words for the person. */
 	error = $state<string | null>(null);
 
 	#sub: PushSubscription | null = null;
 	#started = false;
-	/** The site's public VAPID key, from the build; null when it has none. */
 	#key: string | null;
 	/** The last relay proof, kept while it has time left, for whose sign-in. */
 	#relayProof: { did: string; token: string; until: number } | null = null;
@@ -118,7 +108,6 @@ export class Push {
 		this.#key = key;
 	}
 
-	/** Kinds this device gets. */
 	get kinds(): readonly Kind[] {
 		return this.standing?.kinds ?? [];
 	}
@@ -128,7 +117,6 @@ export class Push {
 		return !!this.standing?.did && this.standing.did === account.did;
 	}
 
-	/** Look at how things stand: once a page is open, and again whenever it is worth it. */
 	async start() {
 		if (typeof window === 'undefined') return;
 		const standalone =
@@ -218,7 +206,6 @@ export class Push {
 		}
 	}
 
-	/** What turning on gives: for a member, the rooms too. */
 	get defaults(): Kind[] {
 		return defaultKinds(access().kind === 'member');
 	}
@@ -260,7 +247,6 @@ export class Push {
 		if (on && kinds.some((k) => PERSONAL.includes(k))) await this.choose(kinds);
 	}
 
-	/** Turn them off on this device. */
 	async turnOff() {
 		if (this.busy) return;
 		this.busy = true;
@@ -284,8 +270,7 @@ export class Push {
 	}
 
 	/**
-	 * Change which kinds this device gets. A kind about the person needs the
-	 * device tied to them: that is asked for here, and the kind is kept only
+	 * Change which kinds this device gets. A kind about the person is kept only
 	 * once a proof has gone in.
 	 */
 	async choose(kinds: readonly Kind[]) {
@@ -315,8 +300,7 @@ export class Push {
 	/**
 	 * Tie this device to the person signed in, and give it `kinds`: by
 	 * default what it has, and if none of that is about them, what turning
-	 * on gives as well. Asks their server for a proof, sending them there
-	 * first to allow it if this sign-in can't yet.
+	 * on gives as well.
 	 */
 	async tie(kinds?: readonly Kind[]) {
 		const sub = this.#sub;
@@ -370,9 +354,8 @@ export class Push {
 	}
 
 	/**
-	 * Let this device go from whoever signed out, if it is tied to them or
-	 * waiting to be, keeping only what isn't about anyone. While the server
-	 * can't be reached it stays owed, for the next time the device is looked at.
+	 * Let this device go from whoever signed out, keeping only what isn't about
+	 * anyone. While the server can't be reached it stays owed.
 	 */
 	async #letGo() {
 		const did = owed();
@@ -393,7 +376,6 @@ export class Push {
 		}
 	}
 
-	/** Someone signed out: a device tied to them is let go. */
 	async signedOut(did: string) {
 		if (this.#relayProof?.did === did) this.#relayProof = null;
 		// Looked at already, and not subscribed: there is nothing to let go.
@@ -405,9 +387,8 @@ export class Push {
 
 	/**
 	 * A line or comment of this member's has been kept: ask for the people
-	 * it is about to be told. Quietly does nothing when there
-	 * is nobody, or when their sign-in doesn't allow the proof yet. A relay
-	 * that fails is let go: the bell still has it.
+	 * it is about to be told. Quietly does nothing when their sign-in doesn't
+	 * allow the proof. A relay that fails is let go: the bell still has it.
 	 */
 	async relayWrite(written: Written, db: Db) {
 		const session = account.session;

@@ -1,11 +1,8 @@
 <!--
   Beside the map on its live layer: how many members are active now (the
-  pulse, from the cluster's database), what has been heard between accounts
-  on the map since the page started listening, and the latest of it.
-
-  The interactions come from Jetstream in this browser (live.svelte.ts);
-  the pulse is one number the consumer keeps, read again every minute, and
-  says so when it is stale. Blocks are never asked for, so none are here.
+  pulse, from the cluster's database), what has been heard between accounts on
+  the map since the page started listening (live.svelte.ts), and the latest of
+  it. Blocks are never asked for, so none are here.
 -->
 <script lang="ts" module>
 	/** A community at its broadest, as the pulse counts it: its name, how many accounts the map gives it, its colour. */
@@ -66,12 +63,9 @@
 		choice: LiveChoice;
 		/** The account picked, by handle, or null. */
 		picked: string | null;
-		/** An account's handle, from its DID. */
 		nameOf: (did: string) => string;
-		/** The colour of an account's dot, from its DID. */
 		colorOf: (did: string) => string;
 		onKind: (kind: LiveChoice) => void;
-		/** Pick an account by DID, or none with null. */
 		onPick: (did: string | null) => void;
 	} = $props();
 

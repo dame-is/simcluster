@@ -1,8 +1,7 @@
 /**
  * The group's labels in the rooms space: reading them, and the record for a
  * new one. Kept apart from records.ts, which loads the rooms' lexicons, so
- * that the back room and the rooms' menus need not. records.ts exports all
- * of it too.
+ * that the back room and the rooms' menus need not.
  */
 
 import { GROUP, LABEL } from './config.ts';
@@ -18,9 +17,7 @@ export function when(iso: string, now: number): number {
 export const REMOVES: ReadonlySet<string> = new Set(['!takedown', '!hide']);
 
 /**
- * A label of the group's own that pins something in the rooms: a line to
- * the top of the chat, a thread to the top of the forum, a reply to the top
- * of its thread's replies, a poll to the top of the polls
+ * A label of the group's own that pins something in the rooms
  * (src/lib/talk/pins.ts). With `exp` it comes down by itself; without, it
  * stays until the group deletes it.
  */
@@ -44,8 +41,7 @@ export type Label = {
 /**
  * The group's labels in the rooms that still stand, oldest first. Only the
  * group's own count: it is the space's authority and its moderator. A label
- * is taken back by deleting its record (Atmosphere Groups, "Moderation"),
- * and one past its `exp` no longer applies.
+ * is taken back by deleting its record (Atmosphere Groups, "Moderation").
  */
 export function labelsOf(recs: Iterable<Rec>, now = Date.now()): Label[] {
 	const out: Label[] = [];
@@ -69,7 +65,6 @@ export function labelsOf(recs: Iterable<Rec>, now = Date.now()): Label[] {
 	return out.sort((a, b) => a.at - b.at || (a.rkey < b.rkey ? -1 : 1));
 }
 
-/** The URIs the group has taken down or hidden, by labels that still stand. */
 export function removed(recs: Iterable<Rec>, now = Date.now()): Set<string> {
 	return new Set(
 		labelsOf(recs, now)

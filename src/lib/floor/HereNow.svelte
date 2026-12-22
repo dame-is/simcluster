@@ -29,9 +29,6 @@
 	 * The list is read the first time this opens (the Directory's code with
 	 * it, not with every room), and until then the names are not links.
 	 *
-	 * Someone who came here from the minimap or the overview to find a person
-	 * sees that person's disc ringed for a moment (seek.svelte.ts).
-	 *
 	 * Until it is known who is around, a bone stands after the discs for
 	 * whoever else may be here, so being shown alone is not taken for being
 	 * alone.
@@ -264,7 +261,7 @@
 		color: var(--text-secondary);
 	}
 
-	/* It unrolls downward out of the discs, as who sees where you are did. */
+	/* It unrolls downward out of the discs. */
 	.sheet {
 		position: fixed;
 		inset: var(--y, 64px) auto auto var(--x, 8px);
@@ -375,7 +372,6 @@
 		color: var(--text-primary);
 	}
 
-	/* You, folded into a row, level with the rows above it. */
 	.mine {
 		flex: none;
 		padding: 4px 8px 8px;

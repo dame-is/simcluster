@@ -3,14 +3,10 @@ import { safeUrl } from '#lib/data/text.ts';
 import type { Directory, Member } from './members.ts';
 
 /**
- * The servers the Directory's accounts live on, off Bluesky's own: each
- * one's name and who from the list is on it, as the graph file has them
- * (static/graph/simcluster.json, read on the day it was gathered). Whether
- * a server takes new accounts is not in the file. The page asks each one
- * itself (hosts.svelte.ts), and `readDescription` makes sense of the answer.
- *
- * The file knows who is on a server, not who runs it, so nothing here says
- * whose a server is.
+ * The servers the Directory's accounts live on, off Bluesky's own: each one's
+ * name and who from the list is on it, as the graph file has them. Whether a
+ * server takes new accounts is not in the file. The page asks each one itself
+ * (hosts.svelte.ts), and `readDescription` makes sense of the answer.
  */
 
 export type Host = {

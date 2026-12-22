@@ -4,29 +4,24 @@
  */
 
 /**
- * Short portraits of a graph sample's communities, for the explorer's side
- * panel: how active a community is, how much of its talk stays inside it,
- * what it posts about and in what tone, which accounts outside the sample
- * it follows more than the rest do, and what else sets it apart. Pure: no
- * fetch, no clock, no DOM.
+ * Short portraits of a graph's communities, for the explorer's side panel:
+ * how active a community is, how much of its talk stays inside it, its topics
+ * and tone, the outside accounts it follows more than the rest do, and what
+ * else sets it apart. Pure: no fetch, no clock, no DOM.
  *
  * A portrait is worked out offline, by scripts/graph-analysis/portraits.mjs,
- * from data that never enters the repository: each account's recent posts,
- * likes and follows, and model ratings of a sample of its posts (the
- * README there says how). What ships is group-level only, one file beside
- * the sample (`<id>-portraits.json`), loaded when a community is picked.
+ * from data that never enters the repository (the README there says how).
+ * What ships is group-level only, one file beside the sample
+ * (`<id>-portraits.json`).
  *
- * Every figure is a comparison: the file's own communities against the
- * rest of the view, a finer community against the rest of the one it sits
- * in. `z` is how far apart the two are in standard errors (a Mann–Whitney
- * test on account values, or a two-proportion test on shares); the panel
- * marks |z| ≥ 3 and leaves the rest unmarked.
+ * Every figure is a comparison: the file's own communities against the rest
+ * of the view, a finer community against the rest of the one it sits in. `z`
+ * is how far apart the two are in standard errors (a Mann–Whitney test on
+ * account values, or a two-proportion test on shares).
  *
- * A portrait belongs to one exact set of accounts. The explorer finds its
- * communities itself (networkCommunities.ts), so a portrait is looked up by
- * `groupKey`, made from the view and the members' DIDs: if a change to the
- * sample or to the splitting moves even one account, the key no longer
- * matches and the panel shows no portrait rather than a stale one.
+ * A portrait belongs to one exact set of accounts, and is looked up by
+ * `groupKey`: if a change to the sample or to the splitting moves even one
+ * account, the panel shows no portrait rather than a stale one.
  */
 
 import { isObject } from '#lib/data/json.ts';
@@ -164,8 +159,8 @@ function isPortrait(p: unknown): p is Portrait {
 }
 
 /**
- * A portraits file, checked; null if it is not one. Portraits that do not
- * check out are dropped one by one, so one bad entry costs only itself.
+ * A portraits file, checked; null if it is not one. A portrait that does not
+ * check out is dropped by itself.
  */
 export function parsePortraits(raw: unknown): PortraitFile | null {
 	if (

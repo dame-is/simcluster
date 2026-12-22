@@ -1,32 +1,19 @@
 /**
  * Content warnings on pictures: the labels someone puts on what they post,
  * and what each person sees of it, by the choices they have made on Bluesky.
- * One set of rules, used by the Feed (src/lib/feed/moderation.ts), Photos
- * and redth.at, so a warning means the same in every room.
+ * One set of rules, used by the Feed (src/lib/feed/moderation.ts), Photos and
+ * redth.at, so a warning means the same in every room. Pure, so it can be
+ * tested.
  *
- * The labels are atproto's own: four that Bluesky lets a writer choose from,
- * kept on the record as `com.atproto.label.defs#selfLabels`. Bluesky posts,
- * Grain's albums and the site's redth.at posts all keep them that way.
+ * The labels are atproto's own (`com.atproto.label.defs#selfLabels`), the
+ * four that Bluesky lets a writer choose from. What the choices do follows
+ * Bluesky's own code (`moderatePost` in `@atproto/api` 0.34.2);
+ * docs/atproto.md, "Content warnings", has it as a table. Hidden means left
+ * out of lists: opened from a link it is there, with its pictures covered.
  *
- * The choices are the ones in Bluesky's moderation settings: whether adult
- * content is on at all, and whether each kind is shown, covered or hidden.
- * What they do here follows Bluesky's own code (`moderatePost` in
- * `@atproto/api` 0.34.2, read in December 2026):
- *
- * - With adult content off, which is how an account starts, the three adult
- *   kinds are hidden and can't be uncovered. Nudity isn't one of them.
- * - Otherwise the person's choice for that kind holds, or Bluesky's usual
- *   one where they have made none.
- * - Hidden means left out of lists. Opened from a link it is there, with its
- *   pictures covered.
- * - What someone posted themselves is never left out, and they can always
- *   uncover it.
- *
- * Someone's choices are private, so the site knows them only if they let it
- * read them (./choices.svelte.ts). Until then everything labelled is
- * covered, and a person who is signed in can uncover it.
- *
- * Pure, so it can be tested.
+ * The site knows someone's choices only if they let it read them
+ * (./choices.svelte.ts). Until then everything labelled is covered, and a
+ * person who is signed in can uncover it.
  */
 
 /** Content warnings a writer can put on their own post, as Bluesky names them. */
@@ -44,7 +31,6 @@ export type SelfLabels = {
 	values: { val: string }[];
 };
 
-/** Warnings as a record keeps them. */
 export const selfLabels = (vals: readonly string[]): SelfLabels => ({
 	$type: 'com.atproto.label.defs#selfLabels',
 	values: vals.map((val) => ({ val }))
@@ -77,11 +63,9 @@ const current = (val: string) => (Object.hasOwn(RENAMED, val) ? RENAMED[val] : v
 const warningName = (val: string) =>
 	SELF_LABELS.find((label) => label.val === current(val))?.name ?? val.replace(/^!/, '');
 
-/** Several warnings, as a person reads them. */
 export const warningNames = (vals: readonly string[]) =>
 	[...new Set(vals.map(warningName))].join(', ');
 
-/** What someone has chosen for a kind of picture. */
 export type Choice = 'show' | 'warn' | 'hide';
 
 /** Someone's choices on Bluesky, as far as pictures here go. */
@@ -120,10 +104,10 @@ const CHOICE: Readonly<Record<string, Choice>> = {
 };
 
 /**
- * Someone's choices, from what `app.bsky.actor.getPreferences` answers. The
- * answer holds all their Bluesky settings; only these two kinds are looked
- * at, and nothing else is kept. A choice made for one moderation service
- * alone is left out, since it isn't about what writers say themselves.
+ * Someone's choices, from what `app.bsky.actor.getPreferences` answers, which
+ * holds all their Bluesky settings; the rest is dropped. A choice made for
+ * one moderation service alone is left out, since it isn't about what writers
+ * say themselves.
  */
 export function choicesFrom(answer: unknown): Choices {
 	const list = (answer as { preferences?: unknown } | null)?.preferences;
@@ -150,7 +134,6 @@ export type Viewer = { did: string | null; choices: Choices | null };
 
 /** What stands over pictures with a warning, for whoever is looking. */
 export type Cover = {
-	/** The warnings, as a person reads them. */
 	says: string;
 	/**
 	 * Why it can't be lifted here, or null when it can: they are signed out,

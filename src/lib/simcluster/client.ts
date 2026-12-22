@@ -5,15 +5,13 @@
  * can read the schema and nothing else of note.
  *
  * Every request goes to Supabase's REST API (PostgREST) with the key in
- * `apikey` and the schema named in `Accept-Profile`. The one POST is the
- * pulse, `rpc/pulse`, a function that only reads; a call names the schema
- * in `Content-Profile` instead. A read is checked
- * before anything uses it: the HTTP status, that the body is a list of
- * rows, and each column against `SCHEMA` below, so a column renamed or
- * retyped on the server shows up as a clear error here rather than as a
- * blank map. Supabase returns at most 1,000 rows a request, so a longer
- * read goes in pages, by `limit` and `offset`, and needs an order that
- * keeps the pages from overlapping.
+ * `apikey` and the schema named in `Accept-Profile`, or for a call in
+ * `Content-Profile`. The one POST is the pulse, `rpc/pulse`, a function that
+ * only reads. Each column of a read is checked against `SCHEMA` below
+ * before anything uses it, so one renamed or retyped on the server shows up
+ * as a clear error here rather than as a blank map. Supabase returns at most
+ * 1,000 rows a request, so a longer read goes in pages, by `limit` and
+ * `offset`, and needs an order that keeps the pages from overlapping.
  *
  * Pure apart from `fetch`, which can be handed in, so it can be tested
  * without the network.
@@ -27,7 +25,6 @@
  */
 const BUILT = typeof __SUPABASE__ === 'undefined' ? null : __SUPABASE__;
 
-/** The project's REST endpoint. */
 export const REST_URL = `${BUILT?.url ?? 'https://zdzjtziydmwkxbzlkwxv.supabase.co'}/rest/v1`;
 
 /**
@@ -44,11 +41,8 @@ export const PAGE_ROWS = 1000;
 
 /** How a column is checked, and what it becomes. */
 type ColumnType =
-	/** Text. */
 	| 'text'
-	/** Text or null. */
 	| 'text?'
-	/** A whole number. */
 	| 'int'
 	| 'bool'
 	/** A day, as YYYY-MM-DD. Kept as that text. */
@@ -67,10 +61,9 @@ type ValueOf<C extends ColumnType> = C extends 'text' | 'date'
 				: never;
 
 /**
- * The relations the site reads, and the columns it reads from each. This is
- * a description of the consumer's schema (consumer/sql/001_simcluster.sql)
- * from the site's side: a relation or column missing here can't be asked
- * for, and one whose type changes fails the check with its name.
+ * The relations the site reads, and the columns it reads from each: the
+ * consumer's schema (consumer/sql/001_simcluster.sql) from the site's side.
+ * A column whose type changes there fails the check with its name.
  */
 export const SCHEMA = {
 	/** `daily_flows` summed to communities: A1 and A2 count as A. `outside` is an account the consumer doesn't follow, `?` a member not on the saved graph. */
@@ -122,7 +115,6 @@ export type Row<R extends Relation, C extends Column<R> = Column<R>> = {
 	[K in C]: ValueOf<(typeof SCHEMA)[R][K] & ColumnType>;
 };
 
-/** What went wrong with a read. */
 export type ReadProblem =
 	/** The request never got an answer: offline, blocked, or the server unreachable. */
 	| 'unreachable'
@@ -176,12 +168,10 @@ export type Query<R extends Relation, C extends Column<R>> = {
 	order: readonly (C | `${C}.desc`)[];
 };
 
-/** The headers every read sends. */
 export function readHeaders(): Record<string, string> {
 	return { apikey: PUBLISHABLE_KEY, 'Accept-Profile': PROFILE, Accept: 'application/json' };
 }
 
-/** The address of one page of a read. */
 export function readAddress<R extends Relation, C extends Column<R>>(
 	relation: R,
 	query: Query<R, C>,
@@ -245,11 +235,7 @@ export async function readRows<R extends Relation, C extends Column<R>>(
 
 /** The window the pulse counts over, in minutes. */
 export const PULSE_MINUTES = 30;
-/**
- * How often the pulse is asked again while something shows it: the Map's
- * live layer while it is open and in view, and a menu of who is around
- * while it is open (pulse.svelte.ts).
- */
+/** How often the pulse is asked again while something shows it (pulse.svelte.ts, and the Map's live layer). */
 export const PULSE_EVERY_MS = 60_000;
 
 /**
@@ -268,7 +254,6 @@ export type Pulse = {
 	communities: Record<string, number>;
 };
 
-/** The headers a function call sends. */
 export function callHeaders(): Record<string, string> {
 	return {
 		apikey: PUBLISHABLE_KEY,
@@ -301,7 +286,6 @@ export async function readPulse(
 	return checkPulse(body);
 }
 
-/** The pulse's answer checked, field by field. */
 export function checkPulse(body: unknown): Pulse {
 	const fail = (message: string) => new ReadError('shape', 'the pulse', `The pulse ${message}.`);
 	if (!body || typeof body !== 'object' || Array.isArray(body))
@@ -405,7 +389,6 @@ const isAbort = (e: unknown) =>
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** What a value is, for an error. */
 function describe(value: unknown): string {
 	if (value === null) return 'null';
 	if (value === undefined) return 'missing';
