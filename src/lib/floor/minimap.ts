@@ -1,7 +1,8 @@
 /**
  * The minimap: Home's floor drawn small, with a dot for everyone who is
- * around, for the corner of the other pages (MinimapCorner.svelte) and for
- * the overview (src/lib/ui/Overview.svelte). This is its arithmetic, in the
+ * around, for the corner of the other pages (MinimapCorner.svelte), for the
+ * overview (src/lib/ui/Overview.svelte) and for the sheet a phone's dock
+ * opens (Whereabouts.svelte). This is its arithmetic, in the
  * floor's own cells, so it can be tested without a browser: how much of the
  * floor it shows, where each room's name is written, where each person's
  * dot stands, and how a few names are written in a line.
@@ -11,6 +12,15 @@ import { FLOOR, roomById, type Cells, type Room, type RoomId } from '#lib/rooms.
 
 /** What the minimap shows: the floor less half of the clear cell round the rooms, as Home fits it. */
 export const VIEW: Cells = { x: 0.5, y: 0.5, w: FLOOR.cols - 1, h: FLOOR.rows - 1 };
+
+/**
+ * The same with nothing clear at its sides: the rooms at the floor's left and
+ * right ends stand on the edges of the drawing. It is for a map set among
+ * rows in a sheet (Whereabouts.svelte), whose sides then land where the rows'
+ * own do. The half cell above and below stays, for what hangs on a room's top
+ * edge.
+ */
+export const FLUSH: Cells = { x: 1, y: VIEW.y, w: FLOOR.cols - 2, h: VIEW.h };
 
 /** How far apart two dots stand, how far in from a room's edge the nearest may be, and a dot's radius, in cells. */
 export const STEP = 1.25;

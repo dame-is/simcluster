@@ -36,7 +36,7 @@ export type Cells = { x: number; y: number; w: number; h: number };
 export type Room = {
 	id: RoomId;
 	name: string;
-	/** A shorter name, for where there is little room for one: the minimap. Most rooms need none. */
+	/** A shorter name, for where there is little room for one: the minimap, and a narrow phone's dock. Most rooms need none. */
 	short?: string;
 	path: `/${Exclude<RoomId, 'forge'>}` | '/tangled';
 	/** The address it had before, if it has moved: a link to that still finds the room. */
