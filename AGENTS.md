@@ -13,11 +13,11 @@ npm run dev     # http://127.0.0.1:5173
 
 Open the site at `127.0.0.1`, not `localhost`. Signing in works there only, as an atproto loopback client (`vite.config.ts`).
 
-Before you call a change done, run all three of these. On 21 December 2026 all three passed with no errors and no warnings, so a warning is something you added:
+Before you call a change done, run all three of these. On 22 December 2026 all three passed with no errors and no warnings, so a warning is something you added:
 
 ```sh
 npm run check   # types and Svelte's checks, about 15 seconds
-npm test        # Vitest, 109 files and 1,589 tests, about 10 seconds
+npm test        # Vitest, 186 files and 2,504 tests, about 25 seconds
 npm run lint    # Prettier, about 10 seconds; npm run format fixes what it finds
 ```
 
@@ -47,7 +47,7 @@ Change the source and run the command. Both `npm run palettes` and `npm run lexi
 
 **Imports from `src/lib` are written `#lib/…`, with the file's extension**: `import { placeFor } from '#lib/place.ts'`. Not `$lib`, and not without the extension. Files close by are imported with `./name.ts`.
 
-**Logic goes in a plain `.ts` file and is tested beside it.** Where something also needs state or requests, a `.svelte.ts` file next to it holds those and calls the plain one: `trail.ts` and `trail.svelte.ts`, `faces.ts` and `faces.svelte.ts`, and ten more pairs like them. Many headers say it outright: "Pure, so it can be tested." A function that depends on the time takes it as an argument (`placeFor(path, search, now, …)`), so a test can fix the date.
+**Logic goes in a plain `.ts` file and is tested beside it.** Where something also needs state or requests, a `.svelte.ts` file next to it holds those and calls the plain one: `trail.ts` and `trail.svelte.ts`, `faces.ts` and `faces.svelte.ts`, and sixteen more pairs like them. Many headers say it outright: "Pure, so it can be tested." A function that depends on the time takes it as an argument (`placeFor(path, search, now, …)`), so a test can fix the date.
 
 **Tests** are `name.test.ts` beside the file, run by Vitest in Node with no DOM. `*.svelte.test.ts` files are left out of the run. To check a component's markup, render it with `render` from `svelte/server` and look at the HTML, as `src/lib/ui/Byline.render.test.ts` does. Every test has to make at least one assertion (`requireAssertions` in `vite.config.ts`).
 
@@ -57,7 +57,7 @@ Change the source and run the command. Both `npm run palettes` and `npm run lexi
 
 **Mono is spaced as words.** A rule that sets `--font-mono` adds `letter-spacing: var(--mono-tracking)` and `word-spacing: var(--mono-word)`, or `word-spacing: normal` for code and anything that lines up by the character. The face gives a space the width of an m, so without them a time like "3 h ago" reads as separate letters. `.mono`, `h3`, `h4` and `.pill` already have them. `docs/interface.md`, "Mono is spaced as words", has why.
 
-**Anything that moves has a still version** for people who ask for less motion. 37 files in `src/` already handle it, with `prefersReducedMotion` from `svelte/motion` or the `prefers-reduced-motion` media query.
+**Anything that moves has a still version** for people who ask for less motion. 49 files in `src/` already handle it, with `prefersReducedMotion` from `svelte/motion` or the `prefers-reduced-motion` media query.
 
 **Phones are a layout of their own.** At 760px and under, the tools become a dock at the foot of the screen and what they open comes up as a sheet (`docs/interface.md`, "Getting about"). Look at a change at a phone's width and in a wide window, in light and in dark.
 
