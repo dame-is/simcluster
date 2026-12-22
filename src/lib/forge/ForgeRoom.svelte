@@ -12,7 +12,8 @@
 	import IssueView from './IssueView.svelte';
 	import { forgeHref, tangledAt } from './link.ts';
 	import Side from './Side.svelte';
-	import type { Where } from './where.ts';
+	import Tabs from './Tabs.svelte';
+	import { tabOf, type Where } from './where.ts';
 	import WaysIn from './WaysIn.svelte';
 
 	/**
@@ -25,7 +26,8 @@
 	 * file, every change, the issues, one issue, or the form for a new one.
 	 * Beside it, in a wide window, are the way to report or suggest, the open
 	 * issues and the latest changes (./Side.svelte). On a phone those come
-	 * after the page, and the dock has a button for the form.
+	 * after the page, two tabs at its head go between the code and every
+	 * change (./Tabs.svelte), and the dock has a button for the form.
 	 */
 	let { where }: { where: Where } = $props();
 
@@ -36,9 +38,11 @@
 	/** Where the dock's button says the problem or idea is from: the file open, else nothing. */
 	const about = $derived(where.view === 'blob' ? where.path : null);
 	const writing = $derived(where.view === 'new');
-	/** Every place in the room but the front is a level down; this is the way back to it on a phone. */
+	/** The way back to the front on a phone, from the places the tabs aren't on: the issues and the form. */
 	const front = forgeHref({ view: 'front' });
 </script>
+
+{#if display.phone}<Tabs {where} />{/if}
 
 <div class="room-forge" data-view={where.view}>
 	<div class="main">
@@ -89,7 +93,7 @@
 {#if display.phone}
 	<DockTools label="Code tools">
 		<div class="dock">
-			{#if where.view !== 'front'}
+			{#if !tabOf(where)}
 				<a class="btn" data-size="small" href={front}>The code</a>
 			{/if}
 			{#if !writing}
