@@ -1328,6 +1328,7 @@ src/lib/rainshare/
   rainshare.svelte.ts            opening it for a member, closing it on signing out
   AskForm.svelte                 the asking form: for the site, a project of yours, or an idea
   draft.ts                       an ask being written, and the record input it becomes (pure, tested)
+  markdown.ts                    an ask's words as HTML, in the tags Rainshare's renderer writes and no others (pure, tested)
   finder.svelte.ts               a member's repos on Tangled, knotless and GitHub, for the form
 src/routes/rainshare/            the Rainshare room
 scripts/vendor-rainshare-kit.mjs copies kit.js in from a Rainshare checkout

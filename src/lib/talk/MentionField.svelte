@@ -162,6 +162,8 @@
 	}
 
 	function onkeydown(event: KeyboardEvent) {
+		// While a word is being composed, the keys are the input method's.
+		if (event.isComposing) return;
 		if (listing) {
 			const n = count;
 			if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -181,9 +183,7 @@
 				return;
 			}
 		}
-		const sends = enterSends
-			? !event.shiftKey && !event.isComposing
-			: event.metaKey || event.ctrlKey;
+		const sends = enterSends ? !event.shiftKey : event.metaKey || event.ctrlKey;
 		if (event.key === 'Enter' && sends) {
 			event.preventDefault();
 			field?.form?.requestSubmit();

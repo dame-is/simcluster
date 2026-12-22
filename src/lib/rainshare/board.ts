@@ -48,17 +48,51 @@ const refTo = (v: unknown) => {
 	return text(ref?.uri, 2048) && text(ref?.cid, 256) ? (ref!.uri as string) : null;
 };
 
-/** Whether a record is one of Rainshare's, in a shape the room can show. */
-export function usable(raw: Raw): boolean {
+const isText = (v: unknown) => typeof v === 'string';
+const isNumberOrText = (v: unknown) => typeof v === 'number' || isText(v);
+const isTexts = (v: unknown) => Array.isArray(v) && v.every(isText);
+const isRefs = (v: unknown) => Array.isArray(v) && v.every((ref) => isText(obj(ref)?.uri));
+
+/** Whether `v` has fields, and each one named here is what `is` looks for or isn't there. Null counts as not there. */
+function given(v: unknown, is: (field: unknown) => boolean, ...names: string[]): boolean {
+	const of = obj(v ?? {});
+	return !!of && names.every((name) => of[name] == null || is(of[name]));
+}
+
+/** Whether what the room and Rainshare's kit read in an ask is of the kind they read it as. Any other field is let be. */
+const seedFits = (v: Record<string, unknown>) =>
+	given(v, isText, 'spec', 'specUrl', 'size', 'stage', 'owner', 'state') &&
+	given(v, isRefs, 'sproutedWith') &&
+	given(v.subject, isText, '$type', 'url', 'name', 'repo', 'repoUrl', 'forge', 'uri') &&
+	given(v.subject, isNumberOrText, 'number') &&
+	given(v.wants, isText, 'level', 'tests', 'notes') &&
+	given(v.wants, isNumberOrText, 'maxDiffLines') &&
+	given(v.wants, isTexts, 'families', 'models', 'harnesses');
+
+/**
+ * Whether a record is one of Rainshare's, in a shape the room can show. One
+ * that isn't is left out whole and never mended, since a member's own ask is
+ * written back from what was read (`changed`).
+ */
+function usable(raw: Raw): boolean {
 	const v = obj(raw.value);
 	if (!v || v.$type !== raw.collection || !text(v.createdAt, 64)) return false;
 	switch (raw.collection) {
 		case C.seed:
-			return !!text(v.title, 300) && (v.spec === undefined || typeof v.spec === 'string');
+			return !!text(v.title, 300) && seedFits(v);
 		case C.take:
-			return !!refTo(v);
+			return (
+				!!refTo(v) &&
+				given(v, isText, 'until', 'updatedAt', 'note') &&
+				given(v.setup, isText, 'harness')
+			);
 		case C.delivery:
-			return !!refTo(v) && !!(text(v.url, 2048) || text(v.pull, 2048));
+			return (
+				!!refTo(v) &&
+				!!(text(v.url, 2048) || text(v.pull, 2048)) &&
+				given(v, isText, 'url', 'pull', 'note', 'sessionUrl') &&
+				given(v.setup, isText, 'harness')
+			);
 		case C.comment:
 			return !!refTo(v) && !!text(v.text, 10000);
 		default:
@@ -108,17 +142,28 @@ export function boardFrom(
 		value: r.value as Record<string, unknown>,
 		author: author(r.repo)
 	});
-	const kept = all
-		.filter((r) => usable(r))
-		.map(written)
-		.filter((w) => !isTakenOut(out, w.uri, w.repo));
+	const seeds: Written[] = [];
+	/** What points at an ask, by its collection and the ask's address. */
+	const pointing = new Map<string, Written[]>();
+	for (const raw of all) {
+		if (!usable(raw)) continue;
+		const w = written(raw);
+		if (isTakenOut(out, w.uri, w.repo)) continue;
+		if (raw.collection === C.seed) {
+			seeds.push(w);
+			continue;
+		}
+		const key = `${raw.collection} ${refTo(w.value)}`;
+		const those = pointing.get(key);
+		if (those) those.push(w);
+		else pointing.set(key, [w]);
+	}
 	const of = (collection: string, seed: string) =>
-		kept
-			.filter((w) => w.uri.includes(`/${collection}/`) && refTo(w.value) === seed)
-			.sort((a, b) => when(a.value.createdAt, now) - when(b.value.createdAt, now));
+		(pointing.get(`${collection} ${seed}`) ?? []).sort(
+			(a, b) => when(a.value.createdAt, now) - when(b.value.createdAt, now)
+		);
 	const asks: Ask[] = [];
-	for (const w of kept) {
-		if (!w.uri.includes(`/${C.seed}/`)) continue;
+	for (const w of seeds) {
 		const item: Item = {
 			...w,
 			value: w.value as SeedRecord,

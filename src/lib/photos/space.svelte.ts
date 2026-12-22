@@ -21,6 +21,7 @@ import type { OAuthSession } from '@atproto/oauth-client-browser';
 import type { SpaceWriteOperationHelper } from '@atproto/lex-space';
 import { keyOf } from '#lib/atproto/addresses.ts';
 import { GRAIN } from '#lib/atproto/config.ts';
+import { pictureType } from '#lib/atproto/pictures.ts';
 import { codeOf, Pool, type AnyRecord } from '#lib/atproto/pool.svelte.ts';
 import { missingScope, notAllowed, uploadBlob } from '#lib/atproto/xrpc.ts';
 import { hidden } from '#lib/blocks/hidden.svelte.ts';
@@ -96,7 +97,9 @@ export class PhotoSpace extends Pool {
 
 	/**
 	 * A picture from the pool, fetched if it isn't in memory, and kept
-	 * while held. Give it back with `release` once it's off screen.
+	 * while held. Give it back with `release` once it's off screen. One that
+	 * couldn't be fetched is tried again the next time it is wanted, once
+	 * nothing holds it.
 	 */
 	hold(repo: string, cid: string, mime: string): Picture {
 		const key = `${repo} ${cid}`;
@@ -105,6 +108,7 @@ export class PhotoSpace extends Pool {
 			picture = new Picture();
 			this.#pictures.set(key, picture);
 		}
+		if (!picture.holds) picture.failed = false;
 		picture.holds++;
 		picture.used = performance.now();
 		if (!picture.url && !picture.loading && !picture.failed && !this.closed) {
@@ -171,7 +175,9 @@ export class PhotoSpace extends Pool {
 			const res = await this.space.getBlob({ repo: repo as `did:${string}:${string}`, cid });
 			if (this.closed) return;
 			const body = res.body as Uint8Array<ArrayBuffer>;
-			picture.url = URL.createObjectURL(new Blob([body], { type: mime }));
+			const type = pictureType(mime);
+			if (type) picture.url = URL.createObjectURL(new Blob([body], { type }));
+			else picture.failed = true;
 		} catch (e) {
 			console.warn('Photos picture', repo, cid, e);
 			picture.failed = true;

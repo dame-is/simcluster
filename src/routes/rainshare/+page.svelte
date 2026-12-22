@@ -29,7 +29,6 @@
 		groupPage,
 		jobAndNotes,
 		records,
-		renderMarkdown,
 		SEED,
 		TAKE,
 		TAKE_DAYS_DEFAULT,
@@ -38,6 +37,7 @@
 	} from '#lib/rainshare/kit.js';
 	import AskForm from '#lib/rainshare/AskForm.svelte';
 	import { isForSite } from '#lib/rainshare/draft.ts';
+	import { markdown } from '#lib/rainshare/markdown.ts';
 	import { rainshare } from '#lib/rainshare/rainshare.svelte.ts';
 	import { GROUP_NAME, REPO_URL } from '#lib/site.ts';
 	import { roomById } from '#lib/rooms.ts';
@@ -430,8 +430,8 @@
 							</div>
 						{/if}
 						{#if open.value.spec}
-							<!-- Rainshare's renderer escapes everything first and links to http(s) only. -->
-							<div class="spec">{@html renderMarkdown(open.value.spec)}</div>
+							<!-- Only a renderer's own tags, with links to http(s) only (#lib/rainshare/markdown.ts). -->
+							<div class="spec">{@html markdown(open.value.spec)}</div>
 						{/if}
 						{#if open.value.specUrl && httpLink(open.value.specUrl)}
 							<p class="small">

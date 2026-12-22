@@ -199,10 +199,10 @@ export function blobCid(v: unknown): string | null {
 	const mime = str(blob.mimeType, 128);
 	if (!mime || !mime.startsWith('image/')) return null;
 	if (blob.$type === 'blob') {
-		const ref = blob.ref;
-		const link = obj(ref)?.$link;
+		const ref = obj(blob.ref);
+		const link = ref?.$link;
 		if (typeof link === 'string') return /^b[a-z2-7]{8,}$/.test(link) ? link : null;
-		if (ref && typeof ref === 'object') {
+		if (typeof ref?.toString === 'function') {
 			const text = String(ref);
 			return /^b[a-z2-7]{8,}$/.test(text) ? text : null;
 		}
@@ -259,14 +259,15 @@ function embedOf(repo: string, v: unknown): Embed | null {
 	}
 }
 
-const FEATURES = new Set([
-	'app.bsky.richtext.facet#link',
-	'app.bsky.richtext.facet#mention',
-	'app.bsky.richtext.facet#tag'
+/** The kinds of thing a facet can mark, and the field each has to give as text. */
+const FEATURES = new Map<unknown, string>([
+	['app.bsky.richtext.facet#link', 'uri'],
+	['app.bsky.richtext.facet#mention', 'did'],
+	['app.bsky.richtext.facet#tag', 'tag']
 ]);
 
 /** A record's facets, as far as they are well made; the rest are dropped. */
-export function facetsOf(v: unknown): RichFacet[] {
+function facetsOf(v: unknown): RichFacet[] {
 	if (!Array.isArray(v)) return [];
 	const out: RichFacet[] = [];
 	for (const item of v.slice(0, 1000)) {
@@ -278,12 +279,8 @@ export function facetsOf(v: unknown): RichFacet[] {
 		if (Number(start) < 0 || Number(end) <= Number(start)) continue;
 		const features = (Array.isArray(facet?.features) ? facet.features : []).filter((f) => {
 			const feature = obj(f);
-			if (!feature || !FEATURES.has(String(feature.$type))) return false;
-			return (
-				typeof feature.uri === 'string' ||
-				typeof feature.did === 'string' ||
-				typeof feature.tag === 'string'
-			);
+			const field = FEATURES.get(feature?.$type);
+			return !!field && typeof feature?.[field] === 'string';
 		}) as RichFacet['features'][number][];
 		if (features.length)
 			out.push({ index: { byteStart: Number(start), byteEnd: Number(end) }, features });
@@ -346,14 +343,13 @@ export function communityFrom(
 	{ viewer, name, now, sight = () => null }: Options
 ): Community {
 	const all = [...records];
+	const labels = labelsOf(all, now);
 	const removed = new Set(
-		labelsOf(all, now)
-			.filter((label) => REMOVES.has(label.val))
-			.map((label) => label.uri)
+		labels.filter((label) => REMOVES.has(label.val)).map((label) => label.uri)
 	);
 	/** Content warnings the group has put on something someone wrote, by its address. */
 	const added = new Map<string, string[]>();
-	for (const { uri, val } of labelsOf(all, now)) {
+	for (const { uri, val } of labels) {
 		if (isContentLabel(val)) added.set(uri, [...(added.get(uri) ?? []), val]);
 	}
 	const warningsFor = (raw: Raw, own: unknown) => [
@@ -585,7 +581,7 @@ export const LIMITS = {
  * handle (`members` maps handles, in lower case, to DIDs). Tags stay plain,
  * as they do everywhere on the site.
  */
-export function facetsForText(text: string, members: ReadonlyMap<string, string>): RichFacet[] {
+function facetsForText(text: string, members: ReadonlyMap<string, string>): RichFacet[] {
 	const spans = detect(text).filter((span) => span.kind !== 'tag');
 	return facetsFor(text, spans, members) as RichFacet[];
 }

@@ -113,9 +113,8 @@ export function homes(): string[] {
 	return [...out];
 }
 
-/** A hash as written in an address, without its # and percent-decoded where it can be. */
-function hashOf(url: URL): string {
-	const raw = url.hash.slice(1);
+/** Part of an address, percent-decoded where it can be and as written where it can't. */
+function decoded(raw: string): string {
 	try {
 		return decodeURIComponent(raw);
 	} catch {
@@ -160,7 +159,7 @@ export function spotOf(href: string, homes: readonly string[]): Spot | null {
 
 	const sub = subroomForPath(url.pathname) ?? undefined;
 	const query = url.searchParams;
-	const hash = hashOf(url);
+	const hash = decoded(url.hash.slice(1));
 	const at = (what: What): Spot => ({ room, ...(sub ? { sub } : {}), what, path });
 
 	switch (room.id) {
@@ -194,7 +193,7 @@ export function spotOf(href: string, homes: readonly string[]): Spot | null {
 			if (parts[1]) return at({ kind: 'game', game: parts[1] });
 			break;
 		case 'directory':
-			if (parts[1]) return at({ kind: 'account', account: decodeURIComponent(parts[1]) });
+			if (parts[1]) return at({ kind: 'account', account: decoded(parts[1]) });
 			break;
 		case 'feed':
 			if (query.get('post')) return at({ kind: 'post' });

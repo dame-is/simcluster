@@ -71,7 +71,7 @@ export const SITE_SUBJECT: Subject = parseSubject(REPO_URL)!;
 /** "owner/name" of the site's repository, as Rainshare describes it. */
 export const SITE_REPO: string = describeSubject(SITE_SUBJECT)?.repo ?? '';
 /** How far along the site is, for Rainshare: it works, and it's still changing. */
-export const SITE_STAGE = 'young';
+const SITE_STAGE = 'young';
 
 /** Whether an ask is about the site's own code: its repository, or an issue on it. */
 export function isForSite(subject: Subject | null | undefined): boolean {

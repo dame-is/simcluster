@@ -24,7 +24,7 @@ export const VIEWS: readonly { id: View; name: string; title: string }[] = [
 	{ id: 'ledger', name: 'Ledger', title: 'As a ledger: a line to a post, in columns' }
 ];
 
-export const isView = (value: unknown): value is View => VIEWS.some((view) => view.id === value);
+const isView = (value: unknown): value is View => VIEWS.some((view) => view.id === value);
 
 /** The view a browser has kept, or the floor when it has kept none it knows. */
 export const readView = (raw: string | null): View => (isView(raw) ? raw : 'floor');
@@ -41,7 +41,7 @@ export type Span = { w: number; h: number; tier: Tier };
 export const WIDE = 14;
 
 /** What stands beside the floor in a wide window: the card for the picked post, in cells, and the gap before it. */
-export const BESIDE = { card: 9, gap: 1 } as const;
+const BESIDE = { card: 9, gap: 1 } as const;
 
 /** The dashed plot at the end of the floor that posts something, in cells. */
 const PLOT = 3;

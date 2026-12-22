@@ -17,8 +17,6 @@ import type { Veil } from '#lib/data/types.ts';
  */
 export type ReactionOn = 'message' | 'thread' | 'reply' | 'answer';
 
-export const REACTABLE: readonly ReactionOn[] = ['message', 'thread', 'reply', 'answer'];
-
 /** One member's reaction, as the rooms read it (src/lib/atproto/records.ts). */
 export type Reaction = {
 	/** The vote record's id, `repo/rkey`. */

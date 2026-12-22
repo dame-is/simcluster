@@ -116,9 +116,11 @@
 
 	let compose = $state<ReturnType<typeof Compose>>();
 
+	/** Open the album just made, unless whoever made it has gone somewhere else while its photos went up. */
 	function made(id: string) {
 		compose?.close();
-		void goto(linkTo(id));
+		const atList = page.url.pathname === resolve('/photos') && !page.url.searchParams.has('album');
+		if (atList) void goto(linkTo(id));
 	}
 
 	/*

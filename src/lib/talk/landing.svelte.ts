@@ -36,7 +36,7 @@ const GLOW = 1600;
  * Light something for a moment in the colour of the room it is in: it comes
  * up at once, holds for `delay`, then goes out.
  */
-export function light(node: Element, delay = 0) {
+function light(node: Element, delay = 0) {
 	play(node, [{ backgroundColor: 'color-mix(in srgb, var(--room) 18%, transparent)' }, {}], {
 		duration: GLOW,
 		delay,

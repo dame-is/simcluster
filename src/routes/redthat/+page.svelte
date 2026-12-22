@@ -198,6 +198,17 @@
 	let sending = $state(false);
 	let problem = $state<string | null>(null);
 
+	// Going to another post starts the pictures afresh. The words are kept for each post, in ui.drafts.
+	$effect(() => {
+		void openId;
+		untrack(() => {
+			picker?.clear();
+			pictures = [];
+			warnings = [];
+			problem = null;
+		});
+	});
+
 	async function comment(event: SubmitEvent) {
 		event.preventDefault();
 		if (!open || !space || sending) return;
@@ -205,9 +216,14 @@
 		sending = true;
 		problem = null;
 		const post = open;
+		// Taken now: by the time the pictures are up, another post may be open, with a form of its own.
+		const [text, labels] = [answer, [...warnings]];
+		const here = () => page.url.searchParams.get('post') === post.id;
 		try {
 			const uploaded = pictures.length ? await picker?.upload(space) : [];
 			if (!uploaded) {
+				// Away from the post, the reason is left for the top of the room to say.
+				if (!here()) return;
 				problem = space.error ?? 'A picture didn’t upload. Try again in a moment.';
 				space.dismiss();
 				return;
@@ -216,29 +232,32 @@
 				commentRecord({
 					root: refTo(post),
 					parent: refTo(post),
-					text: answer,
+					text,
 					members: people.byHandle,
 					pictures: uploaded,
-					warnings
+					warnings: labels
 				})
 			);
 			if (!written) {
+				if (!here()) return;
 				problem = space.error ?? 'That didn’t save. Try again in a moment.';
 				space.dismiss();
 				return;
 			}
 			void space.voteUp(written);
 			ui.drafts.delete(post.id);
-			picker?.clear();
+			if (here()) picker?.clear();
 			ui.reveal = written.id;
 		} finally {
 			sending = false;
 		}
 	}
 
+	/** Open the post just made, unless whoever made it has gone somewhere else while its pictures went up. */
 	const posted = (id: string) => {
 		compose?.close();
-		goto(linkTo(id));
+		const atList = page.url.pathname === resolve('/redthat') && !page.url.searchParams.has('post');
+		if (atList) goto(linkTo(id));
 	};
 </script>
 

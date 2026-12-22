@@ -150,6 +150,15 @@ describe('spotOf', () => {
 		expect(threadHref(thread.id)).toBe('/forum?thread=did:plc:bo/3lthread');
 	});
 
+	it('keeps an account as it was written when its address can’t be decoded', () => {
+		expect(spot('/directory/100%')?.what).toEqual({ kind: 'account', account: '100%' });
+		expect(spot('/directory/%zz')?.what).toEqual({ kind: 'account', account: '%zz' });
+		expect(spot('/directory/did%3Aplc%3Aada')?.what).toEqual({
+			kind: 'account',
+			account: 'did:plc:ada'
+		});
+	});
+
 	it('reads polls, questions, games, accounts, posts, asks and landmarks', () => {
 		expect(spot(pollHref(poll.id))?.what).toEqual({ kind: 'poll', id: poll.id });
 		expect(spot('/icebreakers?q=p12')?.what).toEqual({ kind: 'question', id: 'p12' });

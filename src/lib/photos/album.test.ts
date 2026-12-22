@@ -231,6 +231,8 @@ describe('small readers', () => {
 		expect(blobOf({ cid: CID, mimeType: 'image/jpeg' })?.cid).toBe(CID);
 		expect(blobOf({ ref: { $link: 'nope' }, mimeType: 'image/jpeg' })).toBeNull();
 		expect(blobOf({ ref: { $link: CID }, mimeType: 'video/mp4' })).toBeNull();
+		expect(blobOf({ ref: Object.create(null), mimeType: 'image/jpeg' })).toBeNull();
+		expect(blobOf({ ref: [Object.create(null)], mimeType: 'image/jpeg' })).toBeNull();
 	});
 
 	it('reads camera details as Grain does', () => {

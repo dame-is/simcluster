@@ -138,13 +138,12 @@ export function blobOf(v: unknown): { cid: string; mime: string } | null {
 	const mime = typeof b.mimeType === 'string' ? b.mimeType : '';
 	if (!/^image\/[a-z0-9.+-]+$/i.test(mime)) return null;
 	let cid: string | null = null;
-	const ref = b.ref;
-	const link = obj(ref)?.$link;
+	const ref = obj(b.ref);
+	const link = ref?.$link;
 	if (typeof link === 'string') cid = link;
-	else if (typeof ref === 'string') cid = ref;
-	else if (ref && typeof ref === 'object' && typeof ref.toString === 'function') {
-		cid = String(ref);
-	} else if (typeof b.cid === 'string') cid = b.cid;
+	else if (typeof b.ref === 'string') cid = b.ref;
+	else if (typeof ref?.toString === 'function') cid = String(ref);
+	else if (typeof b.cid === 'string') cid = b.cid;
 	return cid && /^b[a-z2-7]{20,}$/.test(cid) ? { cid, mime } : null;
 }
 
@@ -209,6 +208,13 @@ export function exifOf(v: Record<string, unknown>): Exif | null {
 
 type Item = { gallery: string; photo: string; position: number; at: number; rkey: string };
 
+/** Put something in the list a map keeps under a key. */
+function add<T>(lists: Map<string, T[]>, key: string, one: T) {
+	const list = lists.get(key);
+	if (list) list.push(one);
+	else lists.set(key, [one]);
+}
+
 /**
  * The albums in the pool, newest first, from every record read there.
  * `viewer` is the signed-in member, whose own albums show even with no
@@ -235,8 +241,9 @@ export function albumsFrom(
 	const exifs = new Map<string, { rkey: string; exif: Exif }>();
 	const items: Item[] = [];
 	const galleries: Raw[] = [];
-	const faves: (Fave & { subject: string })[] = [];
-	const comments: (Comment & { subject: string })[] = [];
+	/** Favourites and comments, by the album they are about. */
+	const faves = new Map<string, Fave[]>();
+	const comments = new Map<string, Comment[]>();
 
 	for (const raw of all) {
 		const v = obj(raw.value);
@@ -302,7 +309,7 @@ export function albumsFrom(
 			case C.favorite: {
 				const subject = parseAt(v.subject);
 				if (subject?.collection !== C.gallery) break;
-				faves.push({ uri, repo: raw.repo, rkey: raw.rkey, at, subject: v.subject as string });
+				add(faves, v.subject as string, { uri, repo: raw.repo, rkey: raw.rkey, at });
 				break;
 			}
 			case C.comment: {
@@ -311,7 +318,7 @@ export function albumsFrom(
 				if (!said?.trim() || graphemes(said) > 300 || subject?.collection !== C.gallery) break;
 				const focus = parseAt(v.focus)?.collection === C.photo ? (v.focus as string) : null;
 				const replyTo = parseAt(v.replyTo)?.collection === C.comment ? (v.replyTo as string) : null;
-				comments.push({
+				add(comments, v.subject as string, {
 					uri,
 					id: idOf(raw.repo, raw.rkey),
 					repo: raw.repo,
@@ -319,8 +326,7 @@ export function albumsFrom(
 					text: said,
 					at,
 					focus,
-					replyTo,
-					subject: v.subject as string
+					replyTo
 				});
 				break;
 			}
@@ -334,11 +340,7 @@ export function albumsFrom(
 
 	// Each album's pictures, in the order its items give, each picture once.
 	const inAlbum = new Map<string, Item[]>();
-	for (const item of items) {
-		const list = inAlbum.get(item.gallery) ?? [];
-		list.push(item);
-		inAlbum.set(item.gallery, list);
-	}
+	for (const item of items) add(inAlbum, item.gallery, item);
 
 	const albums: Album[] = [];
 	for (const raw of galleries) {
@@ -360,20 +362,14 @@ export function albumsFrom(
 
 		// A favourite each, the first each member gave.
 		const byWhom = new Map<string, Fave>();
-		for (const fave of faves) {
-			if (fave.subject !== uri) continue;
+		for (const fave of faves.get(uri) ?? []) {
 			const had = byWhom.get(fave.repo);
-			if (!had || fave.at < had.at)
-				byWhom.set(fave.repo, { uri: fave.uri, repo: fave.repo, rkey: fave.rkey, at: fave.at });
+			if (!had || fave.at < had.at) byWhom.set(fave.repo, fave);
 		}
 		const theirs = [...byWhom.values()].sort((a, b) => a.at - b.at);
 		const photoUris = new Set(pictures.map((p) => p.uri));
-		const said = comments
-			.filter((c) => c.subject === uri)
-			.map(({ subject: _, ...c }) => ({
-				...c,
-				focus: c.focus && photoUris.has(c.focus) ? c.focus : null
-			}))
+		const said = (comments.get(uri) ?? [])
+			.map((c) => ({ ...c, focus: c.focus && photoUris.has(c.focus) ? c.focus : null }))
 			.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
 
 		albums.push({

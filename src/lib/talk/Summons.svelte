@@ -71,10 +71,12 @@
 
 	function go() {
 		if (!channel || !room) return;
-		summons.answer(channel);
-		if (channel === MAIN) return void goto(resolve('/chat'));
+		// Answering the call changes all three, so they are read first.
+		const [to, path, already] = [channel, room.path, inRoom];
+		summons.answer(to);
+		if (to === MAIN) return void goto(resolve('/chat'));
 		talk.show();
-		if (!inRoom) void goto(resolve(room.path));
+		if (!already) void goto(resolve(path));
 	}
 </script>
 

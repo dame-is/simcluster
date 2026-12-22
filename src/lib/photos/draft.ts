@@ -32,7 +32,7 @@ export const DESCRIPTION_BYTES = 1000;
 export const ALT_CHARS = 2000;
 /** A comment, as Grain's lexicon has it: 300 characters, 3000 bytes. */
 export const COMMENT_CHARS = 300;
-export const COMMENT_BYTES = 3000;
+const COMMENT_BYTES = 3000;
 
 /** A blob as it goes into a record once uploaded: what uploadBlob hands back. */
 export type BlobRef = { $type: 'blob'; ref: unknown; mimeType: string; size: number };

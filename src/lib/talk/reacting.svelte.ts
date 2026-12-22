@@ -50,7 +50,7 @@ export const picker = new Picker();
 const RECENT_KEY = 'simcluster:emoji';
 /** How many of the emoji used last are kept, and how many the picker's top row holds. */
 const RECENT_KEPT = 16;
-export const TOP_ROW = 8;
+const TOP_ROW = 8;
 
 /** The emoji this browser has reacted with, latest first. */
 export function recentEmoji(): string[] {
