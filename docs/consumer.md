@@ -146,6 +146,8 @@ All of it lives in the same Supabase project as the site's other tables, so it s
 
 **Gaps.** Jetstream keeps about 36 hours. If the consumer is down for longer, the stretch it couldn't replay goes in `outages` and has no activity samples. Follows and blocks made or undone during it are found by the next daily read of every account's follows and blocks (from 04:00 UTC): one made in the gap is stored at its own time, one undone in the gap at the time the read noticed.
 
+**Accounts Bluesky's Jetstream leaves out.** The consumer hears only what Bluesky's two hosts send, and on 21 December 2026 they sent nothing from two of the 537 accounts, though both were active (`docs/feed.md` has what was found). What the consumer has of their posts, likes and reposts ends with the first run, on 20 December, and so do the counts made from them. Their follows and blocks still come with the daily read. Nothing here notices when an account goes missing like this.
+
 **New members' incoming follows.** The stream keeps a follow only if the account followed is already tracked. When someone joins, the follows members made of them earlier are in those members' repos and turn up at the next daily read. If a member unfollows the newcomer before then, the unfollow is stored without a subject and nobody sees it as an unfollow of them.
 
 **Old records sent again.** When an account imports an archive or moves to a new server, Jetstream can send thousands of its old records at once. In testing, at least 30,000 of one account's old likes came through in one burst. A record dated more than a day before Jetstream saw it isn't stored as news, so it doesn't fill the activity counts or the Map's replay. Old follows and blocks still update the graph.

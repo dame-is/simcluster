@@ -80,7 +80,9 @@ export function readMessage(raw: unknown): Message {
 	const seen = base.time ?? Date.now();
 
 	if (operation === 'delete') return { ...base, change: { kind: 'delete', uri, at: seen } };
-	if (operation !== 'create' || !isObject(record)) return base;
+	// An edit stands for the post being made. Bluesky's Jetstream, replaying, often sends only the
+	// edit of a post edited since; where both come, the timeline keeps the first.
+	if ((operation !== 'create' && operation !== 'update') || !isObject(record)) return base;
 
 	const made = typeof record.createdAt === 'string' ? Date.parse(record.createdAt) : NaN;
 	// Old records arriving now (an archive imported, an account's posts sent again) aren't news.
