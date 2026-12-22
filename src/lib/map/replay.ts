@@ -7,20 +7,15 @@
  * reading is in stored.ts and the playing in replay.svelte.ts.
  */
 
+import { DAY_MS, GAP_MS, HOUR, MINUTE, runsOf, SAMPLE_MS } from '#lib/simcluster/spark.ts';
 import { DAY_KIND_ROW } from './networkDays.ts';
 import { LIVE_KINDS, liveShows, type LiveChoice, type LiveHeard, type LiveKind } from './live.ts';
 
-export const MINUTE = 60_000;
-export const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
+export { HOUR, MINUTE };
 /** How far back the bar goes: as far as `flows` keeps interactions. */
-export const WEEK_MS = 7 * DAY;
+export const WEEK_MS = 7 * DAY_MS;
 /** The interactions are read an hour at a time, on the hour (UTC). */
 export const WINDOW_MS = HOUR;
-/** The consumer samples activity every five minutes. */
-export const SAMPLE_MS = 5 * MINUTE;
-/** A missing sample longer than this breaks the line. */
-const LINE_GAP_MS = 2 * SAMPLE_MS;
 
 /** The kinds the replay reads, as `flows` names them. Never blocks. */
 export const REPLAY_ROW_KINDS: readonly string[] = LIVE_KINDS.map((k) => DAY_KIND_ROW[k]);
@@ -30,10 +25,8 @@ const KIND_OF_ROW = new Map<string, LiveKind>(LIVE_KINDS.map((k) => [DAY_KIND_RO
 export const replayKindOf = (row: string): LiveKind | null => KIND_OF_ROW.get(row) ?? null;
 
 /**
- * How fast the replay plays, in replay time for each second: a minute, five
- * or fifteen. At the rate measured on 20 December 2026 (976 interactions
- * between tracked accounts in the hour from 15:00 UTC), a minute a second
- * shows about 16 a second.
+ * How fast the replay plays, in replay time for each second. In an hour of
+ * 1,000 interactions, a minute a second shows about 16 a second.
  */
 export const SPEEDS = [
 	{ id: '1', perSecond: MINUTE, label: '1 min a second' },
@@ -94,22 +87,10 @@ export function atAsked(param: string, span: Span): number | null {
 export type Sample = { at: number; active: number; members: number };
 export type Outage = { started: number; ended: number; note: string | null };
 
-/** The line in runs of samples no further apart than two samples' time: a longer gap breaks it. */
-export function lineRuns(samples: readonly Sample[]): Sample[][] {
-	const runs: Sample[][] = [];
-	let run: Sample[] = [];
-	for (const s of samples) {
-		if (run.length && s.at - run[run.length - 1].at > LINE_GAP_MS) {
-			runs.push(run);
-			run = [];
-		}
-		run.push(s);
-	}
-	if (run.length) runs.push(run);
-	return runs;
-}
-
-/** The SVG path of the line, on a box `width` by `height`, scaled to `top` members active. */
+/**
+ * The SVG path of the line, on a box `width` by `height`, scaled to `top`
+ * members active, broken where samples are missing (`runsOf`).
+ */
 export function linePath(
 	samples: readonly Sample[],
 	span: Span,
@@ -119,7 +100,7 @@ export function linePath(
 ): string {
 	const x = (t: number) => (((t - span.from) / (span.to - span.from)) * width).toFixed(1);
 	const y = (n: number) => (height - (n / Math.max(1, top)) * height).toFixed(1);
-	return lineRuns(samples.filter((s) => s.at >= span.from && s.at <= span.to))
+	return runsOf(samples.filter((s) => s.at >= span.from && s.at <= span.to))
 		.map((run) => run.map((s, i) => `${i ? 'L' : 'M'}${x(s.at)} ${y(s.active)}`).join(''))
 		.join('');
 }
@@ -128,12 +109,16 @@ export function linePath(
 export function beforeLine(samples: readonly Sample[], span: Span): Span | null {
 	const first = samples.find((s) => s.at >= span.from);
 	const until = first ? first.at : span.to;
-	return until - span.from > LINE_GAP_MS ? { from: span.from, to: until } : null;
+	return until - span.from > GAP_MS ? { from: span.from, to: until } : null;
 }
 
-/** The outages that fall in the week, cut to it. */
+/**
+ * The outages that fall in the week, cut to it, oldest first. Those that
+ * touch or overlap are joined into one: the consumer notes an outage once
+ * for each stream it listens on.
+ */
 export function outagesIn(outages: readonly Outage[], span: Span): Outage[] {
-	return outages
+	const cut = outages
 		.filter((o) => o.ended > span.from && o.started < span.to)
 		.map((o) => ({
 			...o,
@@ -141,9 +126,17 @@ export function outagesIn(outages: readonly Outage[], span: Span): Outage[] {
 			ended: Math.min(o.ended, span.to)
 		}))
 		.sort((a, b) => a.started - b.started);
+	const joined: Outage[] = [];
+	for (const o of cut) {
+		const last = joined.at(-1);
+		if (last && o.started <= last.ended) {
+			last.ended = Math.max(last.ended, o.ended);
+			last.note ??= o.note;
+		} else joined.push(o);
+	}
+	return joined;
 }
 
-/** The outage a moment falls in, if any. */
 export const outageAt = (outages: readonly Outage[], t: number) =>
 	outages.find((o) => t >= o.started && t < o.ended) ?? null;
 
@@ -160,13 +153,13 @@ export function sampleAt(samples: readonly Sample[], t: number): Sample | null {
 		} else hi = mid - 1;
 	}
 	if (found < 0) return null;
-	return t - samples[found].at <= LINE_GAP_MS ? samples[found] : null;
+	return t - samples[found].at <= GAP_MS ? samples[found] : null;
 }
 
 /** Midnight (UTC) of each day that starts inside the week. */
 export function midnightsIn(span: Span): number[] {
 	const out: number[] = [];
-	for (let t = Math.ceil(span.from / DAY) * DAY; t <= span.to; t += DAY) out.push(t);
+	for (let t = Math.ceil(span.from / DAY_MS) * DAY_MS; t <= span.to; t += DAY_MS) out.push(t);
 	return out;
 }
 
@@ -178,9 +171,8 @@ export type Played = LiveHeard;
 export type FlowRow = { id: number; at: number; actor: string; subject: string; kind: string };
 
 /**
- * The rows of one hour as interactions, oldest first. Each gets a number of
- * its own from `first` on, for drawing; rows of a kind the replay doesn't
- * show are dropped (the read asks for none).
+ * The rows of one hour as interactions, oldest first, numbered from `first`
+ * on, for drawing. Rows of a kind the replay doesn't show are dropped.
  */
 export function playedOf(rows: readonly FlowRow[], first: number): Played[] {
 	const out: Played[] = [];

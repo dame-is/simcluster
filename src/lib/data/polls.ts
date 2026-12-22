@@ -6,10 +6,8 @@
 
 import type { Poll } from './types.ts';
 
-/** Whether a poll still takes votes. */
 export const isOpen = (poll: Poll, now: number) => poll.closes === null || now < poll.closes;
 
-/** The answers `did` voted for, in their order, or null if they have not voted. */
 export function picksOf(poll: Poll, did: string | null | undefined): number[] | null {
 	if (!did) return null;
 	return poll.votes.find((vote) => vote.by === did)?.picks ?? null;
@@ -24,9 +22,8 @@ export function seesResults(poll: Poll, did: string | null | undefined, now: num
 }
 
 /**
- * How many votes each answer has, in the poll's order: each vote's first
- * answer in a single-answer or ranked poll (first preferences), and every
- * answer it names where members may pick several.
+ * How many votes each answer has, in the poll's order. In a ranked poll only
+ * first preferences count.
  */
 export function tally(poll: Poll): number[] {
 	const counts = poll.options.map(() => 0);
@@ -40,7 +37,6 @@ export function tally(poll: Poll): number[] {
 export type Round = {
 	/** The votes each answer had in this count; an answer already out has none. */
 	counts: number[];
-	/** How many votes still counted: those that rank an answer not yet out. */
 	live: number;
 	/** The answers that went out after this count. */
 	out: number[];
@@ -125,7 +121,6 @@ export type Standing = {
 	shares: (number | null)[];
 	/** The answers ahead: the most votes, or the runoff's winners. None before anyone votes. */
 	leaders: number[];
-	/** For a ranked poll, the runoff; null otherwise. */
 	runoff: Runoff | null;
 	/** In a ranked poll, the count each answer went out after (from 1), or null while it is in. */
 	outIn: (number | null)[];
@@ -209,7 +204,6 @@ function span(ms: number): string {
 	return `${Math.round(ms / DAY)} days`;
 }
 
-/** How long a poll has left, or how long ago it ended, in a few words. */
 export function timeLeft(poll: Poll, now: number): string {
 	if (poll.closes === null) return 'No end';
 	const ms = poll.closes - now;

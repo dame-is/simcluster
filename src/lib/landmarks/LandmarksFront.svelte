@@ -6,7 +6,7 @@
 	import { subColor, subOn, subroomsOf, type SubroomId } from '#lib/rooms.ts';
 	import { sites } from './bisk.ts';
 	import { fmt, profileLink } from './format.ts';
-	import { loadBisk, loadMuseum, loadTopChicken } from './live.ts';
+	import { follow, loadBisk, loadMuseum, loadTopChicken } from './live.ts';
 	import { allPieces, oeuvres } from './museum.ts';
 	import { chickens } from './topChicken.ts';
 
@@ -23,7 +23,8 @@
 	});
 	let reigning = $state<{ did: string; handle: string; likes: number } | null>(null);
 
-	loadTopChicken().then(
+	follow(
+		loadTopChicken(),
 		(file) => {
 			const last = file.crowns.at(-1);
 			if (last) {
@@ -39,7 +40,8 @@
 		() => (status['top-chicken'] = { lines: [], failed: true })
 	);
 
-	loadMuseum().then(
+	follow(
+		loadMuseum(),
 		(file) => {
 			const pieces = allPieces(file);
 			const last = pieces.at(-1);
@@ -53,7 +55,8 @@
 		() => (status.museum = { lines: [], failed: true })
 	);
 
-	loadBisk().then(
+	follow(
+		loadBisk(),
 		(file) => {
 			const shelf = sites(file.builds);
 			const newest = shelf[0];

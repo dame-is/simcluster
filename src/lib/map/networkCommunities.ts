@@ -4,26 +4,19 @@
  */
 
 /**
- * Finer communities for the social graph explorer: each of a view's
- * communities split again, using only the links among its own accounts, so
- * every group found sits inside the one it came from (A1 and A2 inside A,
- * A1a inside A1). Pure: no fetch, no clock, no DOM.
+ * Finer communities for the Map: each of a view's communities split again,
+ * using only the links among its own accounts, so every group found sits
+ * inside the one it came from (A1 and A2 inside A, A1a inside A1). Pure: no
+ * fetch, no clock, no DOM. The consumer runs it too (consumer/lib/seed.ts),
+ * to give each account its community.
  *
  * The method is Louvain, the one the sample's own communities were found
- * with: it sorts accounts into groups so that as many links as possible fall
- * inside a group, counted against how many would fall there anyway given
- * how many links each account has (modularity). Written here rather than
- * taken from a library (docs/social-graph-explorer-plan.md, D3), and
- * deterministic: the same links give the same groups every time.
- *
- * Louvain's answer depends on the order it visits the accounts in, and
- * inside a community that is already tight the best way to cut it is often
- * only a little better than several others. So each split is run several
- * times, the accounts shuffled differently each time (a seeded shuffle), the
- * best run is kept, and each group it finds carries how often its members
- * were put together by the other runs: its firmness. A group that comes back
- * every time is something the links say; one that comes back half the time
- * is one of several equally good ways to cut them.
+ * with, and deterministic: the same links give the same groups every time.
+ * Its answer depends on the order it visits the accounts in, and inside a
+ * tight community the best cut is often only a little better than several
+ * others. So each split is run several times with a seeded shuffle, the best
+ * run is kept, and each group carries its firmness: how often its members
+ * were put together by the other runs.
  */
 
 /** Links as adjacency lists, each link listed from both ends. */
@@ -187,9 +180,8 @@ function aggregate(g: Weighted, comm: readonly number[], k: number): Weighted {
 
 /**
  * The groups Louvain finds in a graph, as each node's group, numbered by
- * size, largest first. `seed` picks the order the nodes are visited in.
- * With no links at all there is nothing to go on, and every node is in one
- * group.
+ * size, largest first. `seed` picks the order the nodes are visited in. With
+ * no links at all, every node is in one group.
  */
 export function louvain(adj: Adjacency, seed = 1, resolution = 1): number[] {
 	const n = adj.length;
@@ -343,13 +335,12 @@ const mark = (split: number, group: number) =>
 	split % 2 ? String(group + 1) : group < 26 ? String.fromCharCode(97 + group) : `.${group + 1}`;
 
 /**
- * A view's communities and `depth` levels of finer ones under them. The
- * first level is the view's own (the file's); each level after it splits
- * every community of the one before by its own links (`splitLinks`), so
- * each finer community sits inside one coarser one. A community too small
- * to split, or whose links show no division, carries over whole under its
- * old name. Communities keep their parents' order, and inside a parent run
- * largest first.
+ * A view's communities and `depth` levels of finer ones under them. The first
+ * level is the view's own (the file's); each level after it splits every
+ * community of the one before by its own links (`splitLinks`). A community
+ * too small to split, or whose links show no division, carries over whole
+ * under its old name. Communities keep their parents' order, and inside a
+ * parent run largest first.
  */
 export function communityLevels(
 	view: { adj: Adjacency; cluster: readonly number[]; clusters: readonly string[] },

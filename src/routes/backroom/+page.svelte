@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { resolve } from '$app/paths';
+	import { access } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { HOST } from '#lib/atproto/config.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
@@ -16,18 +17,15 @@
 	import SignIn from '#lib/ui/SignIn.svelte';
 
 	/**
-	 * The back room: for the group's admins and moderators, and nobody
-	 * else. Reports from members, what the group has hidden and pinned in
-	 * the rooms, and the member list with a way to put someone out. All of it is done
-	 * as the group, through a sign-in as the group's own account
-	 * (src/lib/atproto/moderation.svelte.ts). What the group's host lets
-	 * each person do here follows their roles; the page only offers what it
-	 * says they have.
+	 * The back room, for the group's admins and moderators: reports from
+	 * members, what the group has hidden and pinned in the rooms, and the
+	 * member list with a way to put someone out. All of it is done as the
+	 * group, through a sign-in as the group's own account
+	 * (src/lib/atproto/moderation.svelte.ts). The page offers only what the
+	 * group's host says each person's roles allow.
 	 */
 
-	const checking = $derived(
-		account.status === 'starting' || (account.status === 'in' && group.loadedFor !== account.did)
-	);
+	const checking = $derived(access().kind === 'checking');
 	const powers = $derived(moderation.powers);
 	const asGroup = $derived(moderation.asGroup);
 	const groupName = $derived(group.face?.displayName ?? 'the group');
@@ -41,7 +39,6 @@
 			return { item, gist: valid ? gistOf(valid, 160) : null };
 		})
 	);
-	/** What the group has pinned, latest pinned first, each with what it is as far as the rooms have it. */
 	const pinned = $derived(
 		(store.shared?.pins ?? []).map((pin) => {
 			const valid = store.shared?.peek(pin.uri);
@@ -57,14 +54,12 @@
 	/** The member whose Remove was pressed once: pressed again, they are put out. */
 	let ejecting = $state<string | null>(null);
 
-	// Signed in as the group, read the queue, once.
 	$effect(() => {
 		if (asGroup && powers.read && moderation.queue === null && !moderation.queueError) {
 			untrack(() => void moderation.loadQueue());
 		}
 	});
 
-	// The member list, for anyone who can put someone out.
 	$effect(() => {
 		if (powers.eject && group.members === null) untrack(() => void group.loadMembers());
 	});

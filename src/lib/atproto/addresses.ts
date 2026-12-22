@@ -31,7 +31,6 @@ export function parseUri(uri: string): { repo: string; collection: string; rkey:
 	return repo.startsWith('did:') ? { repo, collection, rkey } : null;
 }
 
-/** The URI of something in the rooms, from its collection and its id (`repo/rkey`). */
 export function uriOfId(collection: string, id: string): string | null {
 	const at = id.lastIndexOf('/');
 	if (at < 1) return null;

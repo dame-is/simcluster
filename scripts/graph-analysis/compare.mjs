@@ -5,16 +5,13 @@
 
 /**
  * Comparing one group of accounts with another, for report.mjs and
- * portraits.mjs. Every comparison counts accounts, never posts: an account
- * that posts ten times as much still counts once, so a group's figure is
- * what its accounts typically do, not what its loudest accounts do.
+ * portraits.mjs (README.md here says how, under "What is compared"). Every
+ * comparison counts accounts, never posts: an account that posts ten times as
+ * much still counts once.
  *
- * Numbers (posts a day, followers) are compared with a Mann–Whitney test,
- * yes-or-no measures (own-domain handle) with a two-proportion test, and
- * sets (who an account follows, the words it uses) with log-odds and an
- * informative prior (lib.mjs). Each gives a z score; the reports mark
- * |z| ≥ 3. With dozens of measures and groups, a few |z| near 2 are
- * expected by chance alone, which is why the bar is 3.
+ * Each gives a z score, and the reports mark |z| ≥ 3. With dozens of measures
+ * and groups, a few |z| near 2 are expected by chance alone, which is why the
+ * bar is 3.
  */
 
 import { join } from 'node:path';
@@ -324,7 +321,9 @@ export async function outsideProfiles(dir, dids) {
 		const batch = todo.slice(i, i + 25);
 		const q = new URLSearchParams(batch.map((d) => ['actors', d]));
 		const { status, body } = await getJson(`${APPVIEW}app.bsky.actor.getProfiles?${q}`);
-		const byDid = new Map(status === 200 ? body.profiles.map((p) => [p.did, p]) : []);
+		// Left for a rerun to ask again: only an answer can say an account has gone.
+		if (status !== 200) continue;
+		const byDid = new Map(body.profiles.map((p) => [p.did, p]));
 		for (const d of batch) {
 			const p = byDid.get(d);
 			got[d] = p

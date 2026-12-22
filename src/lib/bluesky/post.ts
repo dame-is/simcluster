@@ -8,10 +8,10 @@
  * before it by URI and CID, so the record keys are made here and the CIDs
  * worked out here (cid.ts) before anything is sent.
  *
- * The keys are kept from one try to the next, and a failed write asks the
- * server whether the posts landed after all before saying it failed. So a
- * write that timed out but went through, then pressed again, finds the posts
- * instead of making a second copy. The way Anisota publishes.
+ * The keys are kept from one try to the next (sending.ts), and a failed write
+ * asks the server whether the posts landed after all before saying it failed.
+ * So a write that timed out but went through, then pressed again, finds the
+ * posts instead of making a second copy. The way Anisota publishes.
  */
 
 import { tid } from '#lib/atproto/tid.ts';
@@ -78,7 +78,6 @@ export function browserLanguages(
 	return out.length ? out : ['en'];
 }
 
-/** The post's page on Bluesky. */
 export function postUrl(uri: string): string {
 	const [, , did, , rkey] = uri.split('/');
 	return `https://bsky.app/profile/${did}/post/${rkey}`;
@@ -100,6 +99,18 @@ export class NeedsPermission extends Error {
 	}
 }
 
+/** A write whose answer was lost, or can't be asked after: the posts may be on the account, or get there yet. */
+export class Unsettled extends Error {}
+
+/** The post is no longer the version it was opened from, so an edit has to begin again from the new one. */
+export class ChangedElsewhere extends Error {
+	constructor() {
+		super(
+			'The post changed somewhere else since it was opened here. Close this and open it again.'
+		);
+	}
+}
+
 export type ImageDraft = { blob: Blob; alt: string; width: number; height: number };
 
 /** One post as the composer hands it over. */
@@ -113,6 +124,8 @@ export type PostDraft = {
 	record: StrongRef | null;
 	/** Content warnings, as self-label values. */
 	labels: readonly string[];
+	/** Its card or its embed was wanted, and didn't load on this try. */
+	unloaded?: boolean;
 };
 
 export type ThreadDraft = {
@@ -122,9 +135,8 @@ export type ThreadDraft = {
 	/** Handles already looked up, in lower case: a DID, or null when none was found (asked again). */
 	dids: ReadonlyMap<string, string | null>;
 	langs: readonly string[];
-	/** One record key per post, made before the first try and the same on the next. */
+	/** The draft's record keys, a post each: the same on every try. More than there are posts now, if some were taken out. */
 	rkeys: readonly string[];
-	/** When the posts were written, kept with the keys, so a try again makes the same records. */
 	createdAt: string;
 };
 
@@ -168,23 +180,46 @@ async function thumbFor(session: Fetcher, card: Card): Promise<BlobRef | null> {
 	}
 }
 
-/** The post under this key in the repo, if there is one: a write that went through after all. */
-async function landed(session: Fetcher, repo: string, rkey: string): Promise<StrongRef | null> {
+/** The post under this key in the repo, or null when there is none. Throws when the server can't say. */
+async function postAt(session: Fetcher, repo: string, rkey: string): Promise<Posted | null> {
 	try {
-		const got = await own<{ uri?: string; cid?: string }>(session, 'com.atproto.repo.getRecord', {
-			query: { repo, collection: COLLECTION, rkey }
-		});
-		return got?.uri && got.cid ? { uri: got.uri, cid: got.cid } : null;
-	} catch {
-		return null;
+		const got = await own<{ uri?: string; cid?: string; value?: PostRecord }>(
+			session,
+			'com.atproto.repo.getRecord',
+			{ query: { repo, collection: COLLECTION, rkey } }
+		);
+		if (!got?.uri || !got.cid || !got.value) throw new Error('No record in the answer');
+		return { uri: got.uri, cid: got.cid, url: postUrl(got.uri), record: got.value };
+	} catch (e) {
+		// Not every server names it RecordNotFound, but nothing else is wrong with the question.
+		if (e instanceof XrpcError && (e.status === 400 || e.status === 404)) return null;
+		throw e;
 	}
+}
+
+/**
+ * The posts in the repo under a draft's keys: none when it never went out.
+ * They are written all or none, so the first says whether to look for the
+ * rest. Throws when the server can't say.
+ */
+export async function findPosts(
+	session: Fetcher,
+	repo: string,
+	rkeys: readonly string[]
+): Promise<Posted[]> {
+	const [first, ...others] = rkeys;
+	const post = first ? await postAt(session, repo, first) : null;
+	if (!post) return [];
+	const rest = await Promise.all(others.map((rkey) => postAt(session, repo, rkey)));
+	return [post, ...rest.filter((one) => one !== null)];
 }
 
 /**
  * Post a post, or a thread of them, as one write. Mentions are looked up
  * first (any not looked up yet), pictures and card pictures are uploaded,
  * and the records written. Throws NeedsPermission when the sign-in may not
- * post or upload, and an Error in words for the person otherwise.
+ * post or upload, and an Error in words for the person otherwise: Unsettled
+ * when the posts may have gone out all the same.
  */
 export async function publishThread(
 	session: Fetcher,
@@ -195,7 +230,7 @@ export async function publishThread(
 	if (!count) throw new Error('There is nothing to post yet.');
 	if (count > MAX_THREAD)
 		throw new Error(`A thread from here can have ${MAX_THREAD} posts at most.`);
-	if (thread.rkeys.length !== count) throw new Error('Each post needs a record key.');
+	if (thread.rkeys.length < count) throw new Error('Each post needs a record key.');
 	thread.posts.forEach((post, i) => {
 		const problem = postProblem(post, i, count);
 		if (problem) throw new Error(problem);
@@ -209,26 +244,32 @@ export async function publishThread(
 			.map(async (span) => {
 				if (span.kind !== 'mention') return;
 				const key = span.handle.toLowerCase();
-				const did = thread.dids.get(key) ?? (await resolveHandle(key));
+				const known = thread.dids.get(key);
+				const did = known ?? (await resolveHandle(key));
 				if (did) dids.set(key, did);
+				else if (did === undefined && known === undefined) {
+					throw new Error(
+						'A mention could not be looked up just now. Your post is still here; try again.'
+					);
+				}
 			})
 	);
 
 	const embeds: (Embed | null)[] = [];
 	for (const post of thread.posts) {
-		const images: ImageItem[] = [];
-		for (const image of post.images) {
-			try {
-				images.push({
+		let images: ImageItem[];
+		try {
+			images = await Promise.all(
+				post.images.map(async (image) => ({
 					image: await upload(session, image.blob),
 					alt: image.alt,
 					aspectRatio: { width: image.width, height: image.height }
-				});
-			} catch (e) {
-				if (e instanceof NeedsPermission) throw e;
-				console.warn('Picture', e);
-				throw new Error('A picture couldn’t be uploaded. Your post is still here; try again.');
-			}
+				}))
+			);
+		} catch (e) {
+			if (e instanceof NeedsPermission) throw e;
+			console.warn('Picture', e);
+			throw new Error('A picture couldn’t be uploaded. Your post is still here; try again.');
 		}
 		const card =
 			!images.length && post.card
@@ -281,18 +322,18 @@ export async function publishThread(
 		return made;
 	} catch (e) {
 		if (e instanceof XrpcError && missingScope(e.error)) throw new NeedsPermission();
-		// The batch is all or nothing: if the first post is there, they all are.
-		if (await landed(session, repo, thread.rkeys[0])) {
-			const there = await Promise.all(thread.rkeys.map((rkey) => landed(session, repo, rkey)));
-			return there.map((ref, i) =>
-				ref ? { ...ref, url: postUrl(ref.uri), record: made[i].record } : made[i]
-			);
-		}
 		console.warn('Post', e);
+		const there = await findPosts(session, repo, thread.rkeys).catch(() => null);
+		if (there?.length) return there;
 		if (e instanceof XrpcError && e.status >= 400 && e.status < 500) {
-			throw new Error(`Bluesky did not take the post: ${e.message}`);
+			const refusal = `Bluesky did not take the post: ${e.message}`;
+			throw there ? new Error(refusal) : new Unsettled(refusal);
 		}
-		throw new Error('The post did not go through. Your words are still here; try again.');
+		throw new Unsettled(
+			there
+				? 'The post did not go through. Your words are still here; try again.'
+				: 'Your server didn’t say whether the post went through. Your words are still here; try again, and it won’t go out twice.'
+		);
 	}
 }
 
@@ -333,11 +374,10 @@ export async function editPost(
 		return { uri: out.uri, cid: out.cid };
 	} catch (e) {
 		if (e instanceof XrpcError && missingScope(e.error)) throw new NeedsPermission();
-		if (e instanceof XrpcError && e.error === 'InvalidSwap') {
-			throw new Error(
-				'The post changed somewhere else since it was opened here. Close this and open it again.'
-			);
-		}
+		// The edit went through after all, on this try or the one before it.
+		const there = await postAt(session, repo, at.rkey).catch(() => null);
+		if (there && there.cid === (await cidFor(record))) return { uri: there.uri, cid: there.cid };
+		if (e instanceof XrpcError && e.error === 'InvalidSwap') throw new ChangedElsewhere();
 		console.warn('Edit', e);
 		throw new Error('The edit did not go through. Try again.');
 	}

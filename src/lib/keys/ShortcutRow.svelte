@@ -19,14 +19,13 @@
 
 	/**
 	 * One shortcut on the Keyboard shortcuts page: its name, its keys, and the
-	 * way to change them. Each binding can be taken away, and new keys added
-	 * by pressing them: press Add keys, then the keys. A second key pressed
+	 * way to change them. Press Add keys, then the keys. A second key pressed
 	 * within a second makes it two keys, one after the other (G then H), and
 	 * Enter keeps it as one. Escape stops, as does pressing anywhere else.
 	 *
-	 * Keys that another shortcut has are not taken from it without asking.
-	 * Keys a page keeps for itself can be had, with a word on where they will
-	 * not work.
+	 * Keys that another shortcut has are not taken from it without asking. Keys
+	 * a page keeps for itself can be had, with a word on where they will not
+	 * work.
 	 */
 
 	let { action }: { action: Action } = $props();

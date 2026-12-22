@@ -1,12 +1,11 @@
 <!--
   One setting on a settings page (src/routes/settings): a card with its
-  name, the control that changes it beside the name where there is room,
-  and under them a line or two on what it does.
-
-  `device` marks a setting that is kept in this browser only, not in the
-  person's account: the Settings page says why once, so each of these only
-  wears the tag. `id` is for a link elsewhere on the page to land on. The
+  name, the control that changes it, and a line or two on what it does. The
   control is handed the id of the heading, to be named by it.
+
+  `device` marks a setting that is kept in this browser only: the Settings
+  page says why once, so each of these only wears the tag. `id` is for a link
+  elsewhere on the page to land on.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';

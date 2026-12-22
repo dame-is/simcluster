@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { access } from '#lib/atproto/access.svelte.ts';
+	import { access, isAdmin } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
-	import { group } from '#lib/atproto/group.svelte.ts';
-	import { graphemes } from '#lib/bluesky/richtext.ts';
+	import { graphemes } from '#lib/data/text.ts';
 	import { announcementProblem } from '#lib/notifications/announcements.ts';
 	import NoteFilter from '#lib/notifications/NoteFilter.svelte';
 	import NoteList from '#lib/notifications/NoteList.svelte';
@@ -13,12 +12,11 @@
 	import BusyButton from '#lib/ui/BusyButton.svelte';
 
 	/**
-	 * Every notification, with a way to narrow them to the simcluster's,
-	 * Bluesky's or announcements (the same choice as in the bell's panel).
-	 * For the site's announcers, the place to post an announcement and take
-	 * one down (src/lib/notifications). While the page is open, what is on it
-	 * counts as read here, as it does while the bell's panel is open; nothing
-	 * is marked as read on Bluesky.
+	 * Every notification, with a way to narrow them (the same choice as in the
+	 * bell's panel), and for the site's announcers, the place to post an
+	 * announcement and take one down (src/lib/notifications). While the page is
+	 * open, what is on it counts as read here; nothing is marked as read on
+	 * Bluesky.
 	 */
 
 	const now = $derived(access());
@@ -92,20 +90,15 @@
 		}
 	}
 
-	/** Group admins who cannot announce yet: what to add to the site's list. */
-	const admin = $derived(group.standing?.roles.includes('admin') ?? false);
-
 	/* ── Taking one down ── */
 
 	let asking = $state<string | null>(null);
-	const announcementOf = (note: Note) =>
-		notifications.announcements.find((a) => `announcement ${a.uri}` === note.id);
 	const mine = (note: Note) => {
-		const one = announcementOf(note);
+		const one = notifications.announcementOf(note);
 		return !!one && !!account.did && one.did === account.did;
 	};
 	async function takeDown(note: Note) {
-		const one = announcementOf(note);
+		const one = notifications.announcementOf(note);
 		if (one && (await notifications.withdraw(one))) asking = null;
 	}
 </script>
@@ -199,7 +192,7 @@
 				{/if}
 			</form>
 		</section>
-	{:else if admin && account.did}
+	{:else if isAdmin() && account.did}
 		<section class="card" aria-labelledby="announce-title">
 			<h2 id="announce-title">Announcements</h2>
 			<p class="small">
@@ -259,6 +252,7 @@
 		<ul class="sources small">
 			<li>
 				<strong>Announcements</strong> are posted by the people who run the site, for everyone.
+				{#if signedIn}One you dismiss stays in the list under Announcements, above.{/if}
 			</li>
 			<li>
 				<strong>The rooms</strong>: replies in your threads, comments and votes on your polls and
@@ -286,8 +280,8 @@
 		</ul>
 		<p class="small muted">
 			{#if signedIn}
-				What you’ve read here is kept in your account’s private settings, so the bell agrees on
-				every device you sign in on.
+				What you’ve read and dismissed here is kept in your account’s private settings, so every
+				device you sign in on agrees.
 			{:else}
 				What you’ve read is kept in this browser.
 			{/if}

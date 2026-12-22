@@ -13,11 +13,11 @@ npm run dev     # http://127.0.0.1:5173
 
 Open the site at `127.0.0.1`, not `localhost`. Signing in works there only, as an atproto loopback client (`vite.config.ts`).
 
-Before you call a change done, run all three of these. On 21 December 2026 all three passed with no errors and no warnings, so a warning is something you added:
+Before you call a change done, run all three of these. On 22 December 2026 all three passed with no errors and no warnings, so a warning is something you added:
 
 ```sh
 npm run check   # types and Svelte's checks, about 15 seconds
-npm test        # Vitest, 109 files and 1,589 tests, about 10 seconds
+npm test        # Vitest, 196 files and 2,605 tests, about 25 seconds
 npm run lint    # Prettier, about 10 seconds; npm run format fixes what it finds
 ```
 
@@ -47,7 +47,7 @@ Change the source and run the command. Both `npm run palettes` and `npm run lexi
 
 **Imports from `src/lib` are written `#lib/…`, with the file's extension**: `import { placeFor } from '#lib/place.ts'`. Not `$lib`, and not without the extension. Files close by are imported with `./name.ts`.
 
-**Logic goes in a plain `.ts` file and is tested beside it.** Where something also needs state or requests, a `.svelte.ts` file next to it holds those and calls the plain one: `trail.ts` and `trail.svelte.ts`, `faces.ts` and `faces.svelte.ts`, and ten more pairs like them. Many headers say it outright: "Pure, so it can be tested." A function that depends on the time takes it as an argument (`placeFor(path, search, now, …)`), so a test can fix the date.
+**Logic goes in a plain `.ts` file and is tested beside it.** Where something also needs state or requests, a `.svelte.ts` file next to it holds those and calls the plain one: `trail.ts` and `trail.svelte.ts`, `faces.ts` and `faces.svelte.ts`, and sixteen more pairs like them. Many headers say it outright: "Pure, so it can be tested." A function that depends on the time takes it as an argument (`placeFor(path, search, now, …)`), so a test can fix the date.
 
 **Tests** are `name.test.ts` beside the file, run by Vitest in Node with no DOM. `*.svelte.test.ts` files are left out of the run. To check a component's markup, render it with `render` from `svelte/server` and look at the HTML, as `src/lib/ui/Byline.render.test.ts` does. Every test has to make at least one assertion (`requireAssertions` in `vite.config.ts`).
 
@@ -57,11 +57,15 @@ Change the source and run the command. Both `npm run palettes` and `npm run lexi
 
 **Mono is spaced as words.** A rule that sets `--font-mono` adds `letter-spacing: var(--mono-tracking)` and `word-spacing: var(--mono-word)`, or `word-spacing: normal` for code and anything that lines up by the character. The face gives a space the width of an m, so without them a time like "3 h ago" reads as separate letters. `.mono`, `h3`, `h4` and `.pill` already have them. `docs/interface.md`, "Mono is spaced as words", has why.
 
-**Anything that moves has a still version** for people who ask for less motion. 37 files in `src/` already handle it, with `prefersReducedMotion` from `svelte/motion` or the `prefers-reduced-motion` media query.
+**Anything that moves has a still version** for people who ask for less motion. 49 files in `src/` already handle it, with `prefersReducedMotion` from `svelte/motion` or the `prefers-reduced-motion` media query.
 
 **Phones are a layout of their own.** At 760px and under, the tools become a dock at the foot of the screen and what they open comes up as a sheet (`docs/interface.md`, "Getting about"). Look at a change at a phone's width and in a wide window, in light and in dark.
 
+**Something as tall as the window takes `--window-h`**, not `100dvh`. On an iPhone `100dvh` is no taller than the page, so a page made exactly that tall lost height to the keyboard and got it back a pixel at a time. `max-height` can still say `100dvh`. `docs/interface.md`, "Getting about", has the rest.
+
 **Waiting shows the page's own layout** in bones (`src/lib/ui/Skeleton.svelte`), not a spinner. `docs/interface.md`, "Waiting", has how.
+
+**A box that scrolls fades at its edges** (`{@attach fades}`, from `src/lib/ui/fades.ts`), and a panel that can outgrow its window scrolls an inner box, with its heading and its close button above it. `docs/interface.md`, "Boxes that scroll", has how and which panels are left out.
 
 Prettier settles the rest: tabs, single quotes, no trailing commas, 100 columns. TypeScript is strict.
 
@@ -98,7 +102,7 @@ Some things have one name on the site and another in the code.
 
 `docs/atproto.md` has the whole of it. These are the parts a change can break without any test noticing.
 
-**There is no server.** The site is static (`adapter-static`, with `prerender = true` and `ssr = false` in `src/routes/+layout.ts`). Signing in and every read and write happen in the visitor's browser. `src/hooks.server.ts` only writes share card tags into each page as it is built. Don't add server routes or endpoints.
+**There is no server.** The site is static (`adapter-static`, with `prerender = true` and `ssr = false` in `src/routes/+layout.ts`). Signing in and every read and write happen in the visitor's browser. `src/hooks.server.ts` only adds to each page as it is built: its share card tags, and what has it ask for the site's fonts from the start. Don't add server routes or endpoints.
 
 **A new kind of record sends every member back to sign in.** The sign-in names each collection the site writes (`SCOPES` in `src/lib/atproto/config.ts`), so adding one asks everyone who signed in before to sign in again. Reuse what is there where it fits: emoji reactions are `vote` records with an `emoji`, and replies to icebreaker answers are `reply` records whose `thread` is the answer's URI. If you do need a new collection, add its lexicon in `lexicons/net/simcluster/`, list it in the space type (`rooms.json` there), run `npm run lexicons`, add it to `SCOPES`, and say in the pull request that members will have to sign in again. Optional permissions (posting to Bluesky, liking, following, filing on Tangled) stay out of `SCOPES`, so adding one sends nobody back. Each is asked for the first time it is wanted, or at sign-in where there is a box for it, and all are listed in `ALL_SCOPE`, since a server refuses a sign-in that asks for anything the client metadata doesn't name. One is asked for at every sign-in and still stays out of `SCOPES`, because the site works without it: `WHOLE_SCOPES`, for opening a first visit from the group's host.
 
@@ -122,6 +126,7 @@ Some things have one name on the site and another in the code.
 - a palette that falls below its contrast fails `src/lib/palettes.test.ts`;
 - a moment on the About timeline citing a source that isn't listed fails `src/lib/about/timeline.test.ts`;
 - a rule that sets the mono face without saying how its words are spaced fails `src/lib/type.test.ts`;
+- a height written as `100dvh` fails `src/lib/window.test.ts`;
 - an em dash, or an American spelling in a Markdown file's prose, fails `src/lib/writing.test.ts`, which names the file, the line and what to write instead.
 
 ## Docs are part of the change

@@ -29,20 +29,7 @@ import { readMusic, STREAM_COLLECTIONS, type MusicChange } from './stream.ts';
 /**
  * The listening room's state: who in the cluster listens, what they have
  * played this week, what they are playing now, and the music they have put
- * up on plyr.fm.
- *
- * Opening the room for the first time in a visit:
- *
- *   1. asks the relay which accounts on the network have written plays,
- *      scrobbles, "now playing" records and plyr.fm tracks, and keeps the
- *      Directory's (src/lib/listening/read.ts);
- *   2. opens Jetstream for those accounts' plays and "now playing" records,
- *      a couple of minutes back, so nothing written while the week is read
- *      is missed;
- *   3. reads each "now playing" record through Slingshot;
- *   4. reads the week's plays from each account's own host, newest first.
- *      Every account's first page is read before anyone's second, so today
- *      is in after one round and the rest of the week fills in behind it.
+ * up on plyr.fm. docs/listening.md goes through how it is read.
  *
  * It lives for the visit, as the Feed does: going to another room and back
  * keeps what was read, and the socket lets go a minute after the room or
@@ -50,8 +37,8 @@ import { readMusic, STREAM_COLLECTIONS, type MusicChange } from './stream.ts';
  *
  * Someone who asks apps not to show them to people signed out (Bluesky's
  * `!no-unauthenticated` label) is left out for a visitor who isn't signed
- * in, as the Feed does. Until their profile has been read it is not known
- * whether they ask, so their listening waits for it.
+ * in. Until their profile has been read it is not known whether they ask,
+ * so their listening waits for it.
  */
 
 export type Reading = 'idle' | 'lists' | 'plays' | 'done' | 'failed';
@@ -65,6 +52,8 @@ const LANES = 6;
 const MOST_PAGES = 40;
 /** How much further back than the week the reading goes, for clocks that disagree. */
 const SLACK_MS = 60 * 60_000;
+/** How often the room is worked out again while the week is read. */
+const RECOUNT_MS = 250;
 /** How far back the stream starts, so nothing written while the week is read falls between. */
 const OVERLAP_MS = 2 * 60_000;
 
@@ -74,7 +63,7 @@ type Statuses = { teal: unknown; rocksky: unknown };
 const unique = (list: readonly string[]) => [...new Set(list)];
 
 class Listening {
-	/** The Directory's accounts, once read. */
+	/** The Directory's accounts. */
 	members = $state.raw<Members | null>(null);
 	reading = $state<Reading>('idle');
 	stream = $state<Stream>('off');
@@ -84,16 +73,14 @@ class Listening {
 	todayIn = $state(false);
 	/** The socket is open now. */
 	connected = $state(false);
-	/** What went wrong, in words, when something did. */
 	problem = $state<string | null>(null);
 	/** How many accounts' plays could not be read. */
 	missed = $state(0);
 	/** The accounts that listen: they have written plays, scrobbles or "now playing" records. */
 	accounts = $state.raw<string[]>([]);
-	/** Which window is shown. */
 	window = $state<Window>('today');
 
-	/** The music the cluster has put up on plyr.fm, newest first, once read. */
+	/** The music the cluster has put up on plyr.fm, newest first. */
 	tracks = $state.raw<PlyrTrack[] | null>(null);
 	/** Who in the cluster likes each plyr.fm track. */
 	likes = $state.raw<Map<string, string[]>>(new Map());
@@ -106,7 +93,7 @@ class Listening {
 	#open = 0;
 	#visible = true;
 	#linger: ReturnType<typeof setTimeout> | undefined;
-	#bump = 0;
+	#bumped = false;
 
 	/** Whether an account's listening may be shown to whoever is looking. */
 	visible = (did: string): boolean => {
@@ -121,17 +108,15 @@ class Listening {
 		return listens(this.#plays.values());
 	});
 
-	/** The listens that may be shown. */
 	readonly shown = $derived(this.all.filter((play) => this.visible(play.did)));
 
-	/** The listens in the window chosen. */
 	readonly current = $derived(within(this.shown, this.window, clock.now));
 
 	readonly chart = $derived(chart(this.current));
 
 	readonly buckets = $derived(buckets(this.current, this.window, clock.now));
 
-	/** What people are playing now, the latest started first. */
+	/** The latest started first. */
 	readonly now = $derived.by(() => {
 		const at = clock.now;
 		const out: NowPlaying[] = [];
@@ -146,7 +131,6 @@ class Listening {
 		return out.sort((a, b) => b.since - a.since);
 	});
 
-	/** The plyr.fm tracks that may be shown. */
 	readonly shelf = $derived(this.tracks?.filter((track) => this.visible(track.did)) ?? null);
 
 	/** The room is on the page: start reading, or pick the stream up again. */
@@ -159,7 +143,6 @@ class Listening {
 		} else if (this.#visible) this.#resume();
 	}
 
-	/** The room has left the page. The socket lingers a minute, in case it comes straight back. */
 	leave() {
 		this.#open = Math.max(0, this.#open - 1);
 		if (this.#open === 0) this.#later();
@@ -174,7 +157,6 @@ class Listening {
 		} else if (!visible) this.#later();
 	}
 
-	/** Try again after the first reading failed. */
 	retry() {
 		if (this.reading !== 'failed') return;
 		this.#started = true;
@@ -217,6 +199,8 @@ class Listening {
 		void this.#readShelf(makers, likers);
 		this.reading = 'plays';
 		await this.#readWeek(plays, began);
+		// Count the last of the plays before saying the week is read.
+		this.#version++;
 		this.reading = 'done';
 	}
 
@@ -226,7 +210,10 @@ class Listening {
 		this.#started = false;
 	}
 
-	/** The week's plays, every account's first page before anyone's second. */
+	/**
+	 * The week's plays, every account's first page before anyone's second, so
+	 * today is in after one round and the rest fills in behind it.
+	 */
 	async #readWeek(lists: Record<string, string[]>, began: number) {
 		const from = began - WEEK_MS - SLACK_MS;
 		const midnight = startOfDay(began);
@@ -371,17 +358,19 @@ class Listening {
 		this.#changed();
 	}
 
-	/** Plays come in by the hundred while the week is read: work the room out again once a frame. */
+	/**
+	 * Work the room out again, no more than once a frame, and less often while
+	 * the week is read and plays come in by the hundred.
+	 */
 	#changed() {
-		if (this.#bump) return;
-		const frame =
-			typeof requestAnimationFrame === 'function'
-				? requestAnimationFrame
-				: (f: () => void) => setTimeout(f, 16);
-		this.#bump = frame(() => {
-			this.#bump = 0;
+		if (this.#bumped) return;
+		this.#bumped = true;
+		const bump = () => {
+			this.#bumped = false;
 			this.#version++;
-		}) as number;
+		};
+		if (this.reading === 'plays') setTimeout(bump, RECOUNT_MS);
+		else requestAnimationFrame(bump);
 	}
 
 	#later() {

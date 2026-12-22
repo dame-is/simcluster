@@ -175,6 +175,11 @@ describe('names', () => {
 		expect(baseTitle('(Remastered)')).toBe('(Remastered)');
 	});
 
+	it('reads each bracket in a title by itself', () => {
+		expect(baseTitle('Halo (Live [Remastered]')).toBe('Halo (Live');
+		expect(baseTitle('Halo (Edit')).toBe('Halo (Edit');
+	});
+
 	it('groups the same song written two ways', () => {
 		expect(trackKey({ artists: ['Queen'], track: 'Bohemian Rhapsody - Remastered 2011' })).toBe(
 			trackKey({ artists: ['QUEEN'], track: 'Bohemian Rhapsody' })
@@ -358,6 +363,26 @@ describe('now playing', () => {
 			service: 'spotify'
 		});
 		expect(readStatus(ROCKSKY_STATUS, DID, value, Date.parse('2026-12-20T17:24:00Z'))).toBeNull();
+	});
+
+	it('leaves out what says it starts later than now, a minute aside', () => {
+		const teal = (at: string) => ({
+			time: at,
+			expiry: '2027-12-20T17:24:00Z',
+			item: { trackName: 'Chance', artists: [{ artistName: 'Someone' }] }
+		});
+		const rocksky = (at: string) => ({
+			startedAt: at,
+			track: { artist: 'DEMO DISC', name: 'START UP' }
+		});
+		const soon = '2026-12-20T17:21:30Z';
+		const nextYear = '2027-12-20T17:20:00Z';
+		expect(readStatus(TEAL_STATUS, DID, teal(soon), now)).toMatchObject({ track: 'Chance' });
+		expect(readStatus(ROCKSKY_STATUS, DID, rocksky(soon), now)).toMatchObject({
+			track: 'START UP'
+		});
+		expect(readStatus(TEAL_STATUS, DID, teal(nextYear), now)).toBeNull();
+		expect(readStatus(ROCKSKY_STATUS, DID, rocksky(nextYear), now)).toBeNull();
 	});
 
 	it('takes whichever started last, with what the other knows about the same track', () => {

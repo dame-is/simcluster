@@ -4,29 +4,22 @@
  * scripts/build-graph-sample.mjs). Copyright (C) dame. MIT here (see LICENSE); GPL-3.0-or-later in aturi.
  */
 /**
- * Builds the social graph explorer's built-in sample
- * (static/graph/simcluster.json) from the snapshot it was gathered
- * as: one row per account, with its PDS, its place on the map, its community
- * and the accounts it is mutuals with.
+ * Builds the Map's graph (static/graph/simcluster.json) from the snapshot it
+ * was gathered as: one row per account, with its PDS, its place on the map,
+ * its community and the accounts it is mutuals with.
  *
  *   node scripts/build-graph-sample.mjs path/to/simcluster-members.json
  *
- * The input is the `{ rows, meta }` file the gathering scripts wrote
- * (fetch_labels.py … build_datasets.py, kept in that file's `meta`). It is
- * not in this repository: the sample changes only when someone gathers the
- * snapshot again and runs this over it.
+ * The input is the `{ rows, meta }` file the gathering scripts wrote, which
+ * is not in this repository (docs/map.md, "Rebuilding the data").
  *
  * What this does is reshape, not compute: every position, community and
- * mutual pair is the snapshot's. Each pair is written once, not from both
- * ends, and the gathering scripts are left out, which takes the file from
- * 457 KB to about half that. The format is the one `parseGraph` reads
+ * mutual pair is the snapshot's. The format is the one `parseGraph` reads
  * (src/lib/map/networkGraph.ts).
  *
- * The sample's blocks layer is not in the snapshot: gather-graph-blocks.mjs
- * reads it from the network and writes a summary of it, by community, into
- * the built file. Building again keeps it for as long as the accounts,
- * their links and their communities are the same, since those decide the
- * groups it counts.
+ * The blocks layer is not in the snapshot: gather-graph-blocks.mjs adds it to
+ * the built file, and building again keeps it while the groups it counts are
+ * the same.
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -41,9 +34,8 @@ if (!input) {
 const OUT = resolve(dirname(fileURLToPath(import.meta.url)), '../static/graph/simcluster.json');
 
 const { rows, meta } = JSON.parse(readFileSync(input, 'utf8'));
-// The snapshot's own notes on how it was made, without the sentences that
-// point into its working files (a column name, a script), which mean nothing
-// to someone reading the tool.
+// The snapshot's own notes on how it was made, without the sentences that point into its working
+// files, which mean nothing to someone reading the Map.
 const note = (label) =>
 	meta
 		.find((m) => m.label === label)
@@ -54,8 +46,7 @@ const gathered = note('Gathered');
 /**
  * Accounts on active hosts known to Bluesky's relay on the day the snapshot
  * was gathered (relay1.us-east.bsky.network, com.atproto.sync.listHosts),
- * without the Bridgy Fed bridge. The whole-network rate the sample's own is
- * set against.
+ * without the Bridgy Fed bridge: the rate the sample's own is set against.
  */
 const NETWORK = { independent: 416_667, bluesky: 41_230_410 };
 

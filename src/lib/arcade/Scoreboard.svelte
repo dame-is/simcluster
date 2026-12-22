@@ -13,11 +13,10 @@
 	import { period } from './period.svelte.ts';
 
 	/**
-	 * A game's best scores, one row a player. A row is its player's, whichever
-	 * score of theirs it shows, so a better score moves their row up the board
-	 * and rolls its figure over. It counts the stretch of time the Arcade is
-	 * set to (period.svelte.ts): all time, or the last seven days. With a
-	 * `mode`, it is the board for that way of playing alone.
+	 * A game's best scores, one row a player, so a better score moves their
+	 * row up the board and rolls its figure over. It counts the stretch of
+	 * time the Arcade is set to (period.svelte.ts). With a `mode`, it is the
+	 * board for that way of playing alone.
 	 */
 	let { game, mode, limit = 8 }: { game: GameId; mode?: TypingMode; limit?: number } = $props();
 

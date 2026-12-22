@@ -5,6 +5,7 @@
 
 <script lang="ts">
 	import { count } from '#lib/data/text.ts';
+	import { display } from '#lib/ui/screen.svelte.ts';
 	import CommitRow from './CommitRow.svelte';
 	import { forge } from './forge.svelte.ts';
 	import IssueRow from './IssueRow.svelte';
@@ -14,13 +15,14 @@
 	/**
 	 * Beside the room: the way to report a problem or suggest something, the
 	 * open issues, the latest changes, and the repository on Tangled and on
-	 * GitHub with a few figures. Looking at a file, the two buttons say they
-	 * are about that file.
+	 * GitHub with a few figures. On a phone this comes after the page, so
+	 * under the list of every change the latest few are left out.
 	 */
 	let { where }: { where: Where } = $props();
 
 	const about = $derived(where.view === 'blob' ? where.path : null);
 	const name = $derived(about?.split('/').pop() ?? null);
+	const latest = $derived(!(display.phone && where.view === 'commits'));
 
 	/** The first three languages by size, then the rest together. */
 	const languages = $derived.by(() => {
@@ -31,6 +33,9 @@
 			? [...top, { name: 'Other', size: 0, percentage: rest, ink: 'var(--data-muted)' }]
 			: top;
 	});
+
+	/** Nothing is on its way: the repository wasn't found, and the room says so. */
+	const lost = $derived(forge.status === 'failed');
 
 	const percent = (n: number) => `${n < 1 ? '<1' : Math.round(n)}%`;
 </script>
@@ -62,7 +67,12 @@
 		<h3 id="open-title">Open issues</h3>
 		{#if forge.openCount !== null}<span class="n mono">{forge.openCount}</span>{/if}
 	</div>
-	{#if forge.open === null}
+	{#if forge.open === null && (forge.openDown || lost)}
+		<p class="small muted">
+			Tangled isn’t sending them just now.
+			<button class="link" type="button" onclick={() => forge.retry()}>Try again</button>
+		</p>
+	{:else if forge.open === null}
 		<ul class="rows" aria-hidden="true">
 			{#each [70, 54] as w (w)}
 				<li><i class="bone" style:--bone-w="{w}%"></i></li>
@@ -80,33 +90,35 @@
 	<a class="small" href={forgeHref({ view: 'issues', state: 'open' })}>All issues</a>
 </section>
 
-<section class="card panel" aria-labelledby="latest-title">
-	<div class="head">
-		<h3 id="latest-title">Latest changes</h3>
-		{#if forge.total !== null}<span class="n mono" title={count(forge.total, 'change')}>
-				{forge.total.toLocaleString()}
-			</span>{/if}
-	</div>
-	{#if forge.recent === null && forge.knotDown}
-		<p class="small muted">
-			The knot that keeps the code isn’t answering just now.
-			<button class="link" type="button" onclick={() => forge.retry()}>Try again</button>
-		</p>
-	{:else if forge.recent === null}
-		<ul class="rows" aria-hidden="true">
-			{#each [76, 60, 68] as w (w)}
-				<li><i class="bone" style:--bone-w="{w}%"></i></li>
-			{/each}
-		</ul>
-	{:else if forge.recent.length}
-		<ul class="rows">
-			{#each forge.recent.slice(0, SHOWN) as commit (commit.hash)}
-				<li><CommitRow {commit} compact /></li>
-			{/each}
-		</ul>
-	{/if}
-	<a class="small" href={forgeHref({ view: 'commits' })}>Every change</a>
-</section>
+{#if latest}
+	<section class="card panel" aria-labelledby="latest-title">
+		<div class="head">
+			<h3 id="latest-title">Latest changes</h3>
+			{#if forge.total !== null}<span class="n mono" title={count(forge.total, 'change')}>
+					{forge.total.toLocaleString()}
+				</span>{/if}
+		</div>
+		{#if forge.recent === null && (forge.knotDown || lost)}
+			<p class="small muted">
+				{lost ? 'Tangled' : 'The knot that keeps the code'} isn’t answering just now.
+				<button class="link" type="button" onclick={() => forge.retry()}>Try again</button>
+			</p>
+		{:else if forge.recent === null}
+			<ul class="rows" aria-hidden="true">
+				{#each [76, 60, 68] as w (w)}
+					<li><i class="bone" style:--bone-w="{w}%"></i></li>
+				{/each}
+			</ul>
+		{:else if forge.recent.length}
+			<ul class="rows">
+				{#each forge.recent.slice(0, SHOWN) as commit (commit.hash)}
+					<li><CommitRow {commit} compact /></li>
+				{/each}
+			</ul>
+		{/if}
+		<a class="small" href={forgeHref({ view: 'commits' })}>Every change</a>
+	</section>
+{/if}
 
 <section class="card panel" aria-labelledby="repo-title">
 	<h3 id="repo-title">The repository</h3>

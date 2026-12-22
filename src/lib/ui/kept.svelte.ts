@@ -2,16 +2,14 @@ import { untrack } from 'svelte';
 import { QUICK, still } from './motion.ts';
 
 /**
- * What a dialog shows, kept for as long as it takes to close. A dialog that
- * is put away goes on being drawn while it fades (`dialog.drop` in
- * src/motion.css), and if what is in it went at once, the box would empty
- * and shrink before it had gone.
+ * What a dialog shows, kept for as long as it takes to close. One that is put
+ * away goes on being drawn while it fades (`dialog.drop` in src/motion.css),
+ * and if what is in it went at once, the box would empty and shrink before it
+ * had gone.
  *
- * `kept(() => value)` is the value while there is one, and the last one it
- * had for a moment after (the quick length, which is how long leaving
- * takes). Opened again in that moment, it is the new value at once.
- *
- * Call it while a component is being set up, as with any effect.
+ * `kept(() => value)` is the value while there is one, and the last one it had
+ * for a moment after. Call it while a component is being set up, as with any
+ * effect.
  */
 export function kept<T>(
 	get: () => T | null | undefined,

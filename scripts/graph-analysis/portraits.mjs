@@ -8,13 +8,12 @@
  * (src/lib/map/networkPortraits.ts says what one holds), from the cache that
  * gather.mjs fills and the tone ratings in it.
  *
- *   node --experimental-strip-types scripts/graph-analysis/portraits.mjs \
+ *   node scripts/graph-analysis/portraits.mjs \
  *     static/graph/simcluster.json [--cache DIR] [--out FILE] [--depth 2] [--min 12]
  *
  * One portrait for each community of 12 or more accounts, in every view, on
- * the file's level and `--depth` finer ones, found by the explorer's own
- * code (accounts.mjs). The file's communities are compared with the rest of
- * the view, a finer one with the rest of the community it sits in.
+ * the file's level and `--depth` finer ones, found by the explorer's own code
+ * (accounts.mjs).
  *
  * What it writes is group-level only: shares, medians and z scores; the
  * words, link domains and outside accounts a group uses far more than its

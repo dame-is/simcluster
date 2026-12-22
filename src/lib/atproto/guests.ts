@@ -28,17 +28,6 @@ export const guestsAmong = (
 	members: readonly { did: string; roles: readonly string[] }[]
 ): Set<string> => new Set(members.filter((m) => isGuest(m.roles)).map((m) => m.did));
 
-/** The roles worth naming after "member" or "guest", which say themselves. */
-export const otherRoles = (roles: readonly string[]): string[] =>
-	roles.filter((role) => role !== 'member' && role !== GUEST_ROLE);
-
-/** What someone in the group is told they are to it: "You are a guest of simcluster." */
-export function standingLine(roles: readonly string[], groupName: string): string {
-	const others = otherRoles(roles);
-	const what = isGuest(roles) ? 'guest' : 'member';
-	return `You are a ${what} of ${groupName}${others.length ? ` (${others.join(', ')})` : ''}.`;
-}
-
 /**
  * Whether the welcome hands someone a guest pass. The role says so where
  * they have it. Someone who has only just joined may not have been given it

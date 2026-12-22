@@ -11,12 +11,10 @@
 	import Wip from './Wip.svelte';
 
 	/**
-	 * What a room shows to someone it does not let in, and what would let
-	 * them in: signing in, joining the group, or (for a member) the group
-	 * opening its rooms. A room still being built says that, to a member
-	 * who isn't an admin (UNDER_CONSTRUCTION in src/lib/rooms.ts). While
-	 * that is still being found out the room shows its bones instead
-	 * (src/lib/ui/RoomShell.svelte).
+	 * What a room shows to someone it does not let in, and what would let them
+	 * in: signing in, joining the group, or (for a member) the group opening
+	 * its rooms. A room still being built says that, to a member who isn't an
+	 * admin (UNDER_CONSTRUCTION in src/lib/rooms.ts).
 	 */
 	let {
 		room,
@@ -32,7 +30,6 @@
 	/** The room in a sentence: "the chat". redth.at is a name of its own. */
 	const into = $derived(room.id === 'redthat' ? room.name : `the ${room.name.toLowerCase()}`);
 
-	/** For someone signed in who is not a member: what to say, and what to press. */
 	const outsider = $derived.by(() => {
 		if (invited)
 			return {
@@ -63,7 +60,7 @@
 		if (policy === 'invite')
 			return {
 				title,
-				text: `${hi} Invites go to accounts labelled ${INVITED_TIERS.join(' or ')}, and the labels come from who follows whom.`,
+				text: `${hi} Invites go to accounts labelled ${INVITED_TIERS.join(' or ')}, and the labels come from how deep an account sits in the web of mutual follows.`,
 				action: 'How to join'
 			};
 		return {

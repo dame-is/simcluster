@@ -3,21 +3,23 @@
  * public and read signed out:
  *
  *   - which accounts have written a kind of record at all, from the
- *     relay's collection index (`com.atproto.sync.listReposByCollection`),
- *     one call per kind for the whole network, kept to the Directory's
- *     accounts here;
- *   - where each of those accounts lives, and its "now playing" record,
- *     from Slingshot (slingshot.microcosm.blue), microcosm's cache of
- *     identities and records, with the account's own host to fall back on;
- *   - the plays themselves, page by page from each account's own host
- *     (`com.atproto.repo.listRecords`), which Slingshot does not do.
+ *     relay's collection index;
+ *   - where each account lives, and its "now playing" record, from
+ *     Slingshot, microcosm's cache of identities and records, with the
+ *     account's DID document (src/lib/atproto/servers.ts) and its own host
+ *     to fall back on;
+ *   - the plays themselves, from each account's own host, since Slingshot
+ *     doesn't list records.
  */
 
+import { serverOf } from '#lib/atproto/servers.ts';
 import { tidTime } from './plays.ts';
 
 /** The relays that answer which accounts hold a collection, tried in turn. */
 const RELAYS = ['https://bsky.network', 'https://relay1.us-east.bsky.network'];
 const SLINGSHOT = 'https://slingshot.microcosm.blue';
+
+const TIMEOUT_MS = 20_000;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = Record<string, any>;
@@ -26,8 +28,8 @@ export type RawRecord = { uri: string; value: unknown };
 
 class Missing extends Error {}
 
-async function getJson(url: string, signal?: AbortSignal): Promise<Json> {
-	const res = await fetch(url, { signal });
+async function getJson(url: string): Promise<Json> {
+	const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
 	if (res.status === 404 || res.status === 400) {
 		// listRecords and getRecord answer 400 for a record or repo that isn't there.
 		const body = await res.json().catch(() => ({}));
@@ -95,18 +97,11 @@ async function resolveHost(did: string): Promise<string> {
 		);
 		if (typeof mini.pds === 'string' && mini.pds.startsWith('https://')) return mini.pds;
 	} catch {
-		// Ask the DID's own directory instead.
+		// Its DID document says too.
 	}
-	const doc = did.startsWith('did:web:')
-		? await getJson(`https://${did.slice('did:web:'.length)}/.well-known/did.json`)
-		: await getJson(`https://plc.directory/${did}`);
-	const service = (doc.service ?? []).find(
-		(s: Json) => s?.id === '#atproto_pds' || String(s?.id).endsWith('#atproto_pds')
-	);
-	const endpoint = service?.serviceEndpoint;
-	if (typeof endpoint !== 'string' || !endpoint.startsWith('https://'))
-		throw new Error('No host for this account.');
-	return endpoint.replace(/\/$/, '');
+	const pds = await serverOf(did);
+	if (!pds) throw new Error('No host for this account.');
+	return pds;
 }
 
 /** One record, through Slingshot, or from the account's host if Slingshot can't say. Null when there is none. */
@@ -137,10 +132,9 @@ export async function listPage(
 	host: string,
 	did: string,
 	collection: string,
-	cursor: string | undefined,
-	limit = 100
+	cursor: string | undefined
 ): Promise<{ records: RawRecord[]; cursor: string | undefined }> {
-	const params = new URLSearchParams({ repo: did, collection, limit: String(limit) });
+	const params = new URLSearchParams({ repo: did, collection, limit: '100' });
 	if (cursor) params.set('cursor', cursor);
 	try {
 		const body = await getJson(`${host}/xrpc/com.atproto.repo.listRecords?${params}`);
@@ -164,9 +158,7 @@ export async function listPage(
  * Whether a page reaches back past `from`. Records are listed by key, and a
  * play's key is a TID made when the record was written, which is never
  * before the play itself. So once a key is older than `from`, nothing
- * further on can be a play from after it, and the account is done. (An
- * import that wrote last year's plays today sorts with today's keys; those
- * are read and then left out by when they were played.)
+ * further on can be a play from after it.
  */
 export function reachesBack(records: readonly RawRecord[], from: number): boolean {
 	const last = records.at(-1);

@@ -1,13 +1,19 @@
 import { inkColor, INKS, onInk } from '#lib/data/text.ts';
-import { loadGraphSample } from '#lib/map/sample.ts';
-import { buildDirectory, type Directory } from './members.ts';
+import type { Directory } from './members.ts';
 
 let pending: Promise<Directory> | undefined;
 
-/** The directory, built once per visit from the graph file the Map room also reads. */
+/**
+ * The directory, built once per visit from the graph file the Map room also
+ * reads. What builds it is fetched only when it is asked for, since the
+ * layout imports this file for its small helpers.
+ */
 export function loadDirectory(): Promise<Directory> {
 	if (!pending) {
-		pending = loadGraphSample('simcluster').then(buildDirectory);
+		pending = Promise.all([import('#lib/map/sample.ts'), import('./members.ts')]).then(
+			([{ loadGraphSample }, { buildDirectory }]) =>
+				loadGraphSample('simcluster').then(buildDirectory)
+		);
 		// A failed read is tried again next time, not kept.
 		pending.catch(() => (pending = undefined));
 	}

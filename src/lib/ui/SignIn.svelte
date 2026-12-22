@@ -12,13 +12,13 @@
 	import Avatar from '#lib/directory/Avatar.svelte';
 	import { profiles, shown, wantProfiles } from '#lib/directory/profiles.svelte.ts';
 	import { SITE_NAME } from '#lib/site.ts';
+	import { fades } from './fades.ts';
 
 	/**
-	 * Signing in, a step at a time. A handle first (with the accounts that
-	 * match it, as it is typed). Then the site finds the account and the
-	 * server that will sign them in, and asks "Is this you?" before sending
-	 * them there to give their password, so they know where they are going.
-	 * Someone without an account can make one at a host instead.
+	 * Signing in, a step at a time. A handle first, then the account and the
+	 * server that will sign them in, with "Is this you?" before they are sent
+	 * there to give their password, so they know where they are going. Someone
+	 * without an account can make one at a host instead.
 	 */
 	let {
 		line = 'Sign in with your Bluesky or Atmosphere handle to come in.',
@@ -49,7 +49,6 @@
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let asking: AbortController | undefined;
 
-	/** Said once, when the box first shows. */
 	const greeting = hello(new Date().getHours());
 
 	function hello(hour: number) {
@@ -78,8 +77,8 @@
 	];
 
 	/**
-	 * What it may also do on Bluesky, each a box they can untick. `word` is
-	 * how the folded section names it; `on` and `off` are said under the box.
+	 * What it may also do on Bluesky, each a box they can untick. `word` is how
+	 * the folded section names it; `on` and `off` are said under the box.
 	 */
 	const BLUESKY: { id: Choice; word: string; text: string; on: string; off: string }[] = [
 		{
@@ -137,7 +136,7 @@
 	}
 
 	function onkeydown(event: KeyboardEvent) {
-		if (!showList) return;
+		if (!showList || event.isComposing) return;
 		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 			event.preventDefault();
 			const n = options.length;
@@ -174,7 +173,6 @@
 		return 'Something went wrong looking you up. Try again in a moment.';
 	}
 
-	/** Find the account behind what was typed, and say where they will sign in. */
 	async function look() {
 		stopAsking();
 		listing = false;
@@ -503,13 +501,14 @@
 		if (event.target === help) help?.close();
 	}}
 >
-	<div class="help-body">
-		<div class="head">
-			<h2 id="{uid}-help" class="display">How signing in works</h2>
-			<button class="btn" data-size="small" data-kind="quiet" onclick={() => help?.close()}>
-				Close
-			</button>
-		</div>
+	<!-- The heading and the way out stay put, and the telling scrolls under them, fading where there is more. -->
+	<div class="head help-head">
+		<h2 id="{uid}-help" class="display">How signing in works</h2>
+		<button class="btn" data-size="small" data-kind="quiet" onclick={() => help?.close()}>
+			Close
+		</button>
+	</div>
+	<div class="help-body" {@attach fades}>
 		<p>
 			It works like signing in with Google: the same open standard, with your host in Google’s
 			place.
@@ -801,8 +800,7 @@
 
 	/*
 	 * What signing in asks for, in two folds: what taking part needs, fixed,
-	 * and the Bluesky parts, each up to them. Folded, each says in a line
-	 * what is in it.
+	 * and the Bluesky parts, each up to them.
 	 */
 	.perms {
 		display: grid;
@@ -979,7 +977,14 @@
 		background: var(--bg-elevated);
 		border: var(--edge) solid var(--border-strong);
 		border-radius: var(--radius-card);
+		overflow: hidden;
 		box-shadow: var(--shadow-pop);
+	}
+
+	/* The box keeps its edge and its shadow, and what is under the heading scrolls (./fades.ts). */
+	.help[open] {
+		display: flex;
+		flex-direction: column;
 	}
 
 	.help::backdrop {
@@ -987,10 +992,18 @@
 		backdrop-filter: blur(2px);
 	}
 
+	.help-head {
+		flex: none;
+		padding: 20px 22px 0;
+	}
+
 	.help-body {
 		display: grid;
 		gap: 16px;
-		padding: 20px 22px 22px;
+		min-height: 0;
+		padding: 16px 22px 22px;
+		overflow-y: auto;
+		overscroll-behavior: contain;
 	}
 
 	.flow {

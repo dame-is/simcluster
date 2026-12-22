@@ -1,13 +1,11 @@
 /**
  * The replay layer's player: the week it covers, the activity line and the
  * outages read once when it opens, the interactions read an hour at a time
- * around the playhead, and the playhead itself, moved by dragging the bar
- * or by playing.
+ * around the playhead (stored.ts), and the playhead itself.
  *
- * While it plays, the playhead waits at an hour that is still being read,
- * and the next hour is read ahead. At most `MOST_HOURS` hours are kept; the
- * ones furthest from the playhead are let go. With reduced motion it moves
- * once a second, by a second's worth, instead of every frame.
+ * While it plays, the playhead waits at an hour that is still being read, and
+ * the next hour is read ahead. With reduced motion it moves once a second, by
+ * a second's worth, instead of every frame.
  */
 
 import { ReadError } from '#lib/simcluster/client.ts';
@@ -168,6 +166,7 @@ export class ReplayPlayer {
 		if (!on) return;
 		// From the end, play the last hour again.
 		if (this.at >= this.span.to) this.at = clampTo(this.span.to - HOUR, this.span);
+		this.#dropFailed();
 		this.#fill();
 		if (this.calm) {
 			this.#tick = setInterval(() => this.#advance(1000), 1000);
@@ -185,10 +184,15 @@ export class ReplayPlayer {
 
 	/** Read again whatever failed. */
 	retry() {
-		for (const [w, h] of this.#hours) if (h.state === 'error') this.#hours.delete(w);
-		this.#version++;
+		this.#dropFailed();
 		if (this.lineError) void this.#readLine();
 		this.#fill();
+	}
+
+	/** Forget the hours that failed, so the next `#fill` asks for them again. */
+	#dropFailed() {
+		for (const [w, h] of this.#hours) if (h.state === 'error') this.#hours.delete(w);
+		this.#version++;
 	}
 
 	#advance(realMs: number) {

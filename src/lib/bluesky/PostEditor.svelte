@@ -88,7 +88,9 @@
 		const timer = setTimeout(() => {
 			for (const handle of handles) {
 				if (dids.get(handle)) continue;
-				void resolveHandle(handle).then((did) => dids.set(handle, did));
+				void resolveHandle(handle).then((did) => {
+					if (did !== undefined) dids.set(handle, did);
+				});
 			}
 		}, 400);
 		return () => clearTimeout(timer);

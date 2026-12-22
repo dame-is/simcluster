@@ -1,46 +1,19 @@
 <!--
-  The site's mark: the Map in small, eleven accounts in three communities.
-
-  Each group sits inside a soft outline. A line inside an outline joins two
-  accounts that follow each other, and the short strokes between outlines are
-  the same thing across two communities.
-
-  The follows carry the site's initials. Four accounts of the first community
-  are joined in a row that reads as an S, and four of the second as a C. The
-  other follows inside those two are cut more lightly, so the letters lead.
-  The third community is three accounts in two places, one at the top right
-  and two at the bottom, which is what keeps the whole in balance.
-
-  A small mark would lose its follows if they only shrank with it, so each is
-  cut a second time at the least it may be on the page, a width in pixels
-  that does not shrink. src/lib/ui/mark.ts has both widths for every follow.
+  The site's mark: the Map in small, eleven accounts in three communities. A
+  line inside an outline joins two accounts that follow each other, and the
+  short strokes between outlines are the same across two communities. The
+  follows carry the site's initials, an S in the first community and a C in the
+  second.
 
   It wears the palette. The outlines are the inks the Map gives its first
   three communities, the strokes between them are the colour of the text the
   mark sits in, and the graph is cut out of the outlines, so whatever is
-  behind the mark shows through.
+  behind the mark shows through. It is 28px square unless whatever places it
+  sets --logo-size.
 
-  It is 28px square unless whatever places it sets --logo-size. One drawn
-  much larger than that, as the one in the middle of the home page is, asks
-  for its outlines to be worked out finer (`detail`).
-
-  It moves. What is written here is the mark standing still. Once it is on the
-  page, src/lib/ui/mark.ts takes the drawing over and works the outlines out
-  again from where the accounts are, so they flex as the accounts move. It
-  draws lots for how the mark arrives, what it does now and then at rest, and
-  how it answers a pointer or a press, so no two visits are quite alike. It
-  stops while it is not shown, and arrives again when it is. For anyone whose
-  device asks for less motion it stays as written.
-
-  It waits, too. While `waiting` is set the communities take turns stepping
-  out, round and round, and when it is unset every account lights once: the
-  site's tools set it while a page is on its way. With `loader` the mark does
-  nothing else: it is on the page only to wait (src/lib/ui/Loader.svelte).
-
-  With `lit`, it says where someone is: that community's outline keeps its
-  ink and the other two fade, so the mark reads as "this part of the map".
-  A mark like that stands still. The Directory has one on every card, several
-  hundred to a page.
+  What is written here is the mark standing still. Once it is on the page,
+  src/lib/ui/mark.ts takes the drawing over and moves it, unless the device
+  asks for less motion.
 
   src/lib/assets/favicon.svg is the same drawing for a browser tab, and
   src/lib/ui/logo.test.ts fails if the two drift apart.
@@ -72,20 +45,28 @@
 		away = null
 	}: {
 		/**
-		 * The community to light, by its place among the three: 0 for A, 1 for B,
-		 * 2 for C. Left out, all three are lit and the mark moves.
+		 * The community to light, by its place among the three, which says
+		 * where someone is on the map. A mark like that stands still: the
+		 * Directory has several hundred to a page. Left out, all three are lit
+		 * and the mark moves.
 		 */
 		lit?: number;
-		/** The page is waiting for something: the mark says so until it comes. */
+		/**
+		 * The page is waiting for something: the communities take turns
+		 * stepping out until it comes.
+		 */
 		waiting?: boolean;
-		/** A mark that only waits: no arrival, nothing at rest, no answer to a pointer. */
+		/**
+		 * A mark that is there only to wait (./Loader.svelte): it never
+		 * arrives, and answers nobody.
+		 */
 		loader?: boolean;
 		/** How finely the outlines are worked out, in the drawing's own units: smaller for a mark drawn large. */
 		detail?: number;
 		/**
 		 * The side its accounts do not arrive from, as the direction it lies in
-		 * (0 is to the right, a quarter turn is below), for a mark with its name
-		 * on that side. Left out, they come from anywhere.
+		 * (0 is to the right, a quarter turn is below), for a mark with its
+		 * name on that side.
 		 */
 		away?: number | null;
 	} = $props();
@@ -93,14 +74,12 @@
 	// The cut-out is a mask, and a mask is found by its id: one for each mark on the page.
 	const id = $props.id();
 
-	// Settled once, as the mark is made: one that says where someone is does not move,
-	// and one that is there only to wait does nothing else.
+	// Settled once, as the mark is made.
 	const still = untrack(() => lit !== undefined);
 	const only = untrack(() => loader);
 	const step = untrack(() => detail);
 	const off = (community: number) => lit !== undefined && lit !== community;
 
-	// Everything the mark knows how to do. One of each is drawn when its moment comes.
 	const mark = still
 		? undefined
 		: new Mark(
@@ -120,8 +99,7 @@
 
 	/**
 	 * Hands the drawing to the mark, where there is one to hand it to. It
-	 * arrives when it first shows, and keeps going while it can be seen,
-	 * unless less motion is asked for.
+	 * arrives when it first shows, and moves only while it can be seen.
 	 */
 	const alive: Attachment<SVGSVGElement> | undefined =
 		mark &&
@@ -134,8 +112,8 @@
 			// A mark can be on the page and not drawn: one that is put away while a menu is shut, say.
 			const drawn = () => svg.getClientRects().length > 0;
 			let seen = drawn();
-			// Whether it is due an arrival: at first, and again each time it comes back from not being
-			// drawn. A mark that only waits never is, and answers nobody.
+			// Whether it is due an arrival: at first, and each time it comes back from
+			// not being drawn.
 			let due = !only;
 			let stop: (() => void) | undefined;
 			const set = () => {
@@ -183,7 +161,6 @@
 		afterNavigate(({ type }) => {
 			if (type !== 'enter') mark.nudge();
 		});
-		// Whatever the page is waiting for, the mark waits with it.
 		$effect(() => mark.wait(waiting));
 	}
 </script>
@@ -200,10 +177,9 @@
 	<mask id="{id}-graph" maskUnits="userSpaceOnUse" x="-80" y="-80" width="258" height="258">
 		<rect x="-80" y="-80" width="258" height="258" fill="white" />
 		<!--
-			A follow is cut out of an outline only where both its accounts are in one
-			community. It is cut twice: at a width that grows and shrinks with the
-			mark, and at the least it may be on the page, which stays as it is. The
-			wider of the two is what shows.
+			A follow is cut twice: at a width that grows and shrinks with the mark, and
+			at the least it may be on the page, which stays as it is. The wider of the
+			two is what shows.
 		-->
 		{#each ['cuts', 'least'] as kind, at (kind)}
 			<g class={kind} fill="none" stroke="black" stroke-linecap="round">

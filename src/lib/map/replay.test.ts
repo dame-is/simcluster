@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { runsOf } from '#lib/simcluster/spark.ts';
 import {
 	atAsked,
 	atParam,
@@ -6,7 +7,6 @@ import {
 	clockText,
 	HOUR,
 	keyStep,
-	lineRuns,
 	linePath,
 	midnightsIn,
 	MINUTE,
@@ -134,7 +134,7 @@ describe('the activity line', () => {
 	];
 
 	it('breaks where samples are missing', () => {
-		expect(lineRuns(samples).map((r) => r.length)).toEqual([3, 2]);
+		expect(runsOf(samples).map((r) => r.length)).toEqual([3, 2]);
 		const path = linePath(samples, SPAN, 1000, 100, 200);
 		expect(path.match(/M/g)).toHaveLength(2);
 		expect(path.match(/L/g)).toHaveLength(3);
@@ -164,6 +164,23 @@ describe('the activity line', () => {
 		expect(inWeek[0].started).toBe(SPAN.from);
 		expect(outageAt(inWeek, T('2026-12-18T11:00:00Z'))?.note).toBe('away');
 		expect(outageAt(inWeek, T('2026-12-18T12:00:00Z'))).toBeNull();
+	});
+
+	it('joins outages that touch or overlap, so no two start at the same moment', () => {
+		const started = T('2026-12-16T00:00:00Z');
+		const lanes = [2, 5, 3].map((h) => ({ started, ended: started + h * HOUR, note: null }));
+		const next = { started: started + 5 * HOUR, ended: started + 6 * HOUR, note: 'away' };
+		expect(outagesIn([...lanes, next], SPAN)).toEqual([
+			{ started, ended: started + 6 * HOUR, note: 'away' }
+		]);
+		// Two that began before the week both start with it.
+		const before = [
+			{ started: SPAN.from - 9 * HOUR, ended: SPAN.from + 2 * HOUR, note: 'first' },
+			{ started: SPAN.from - 5 * HOUR, ended: SPAN.from + HOUR, note: 'second' }
+		];
+		expect(outagesIn(before, SPAN)).toEqual([
+			{ started: SPAN.from, ended: SPAN.from + 2 * HOUR, note: 'first' }
+		]);
 	});
 });
 

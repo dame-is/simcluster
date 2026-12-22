@@ -6,16 +6,15 @@
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fold } from '#lib/ui/motion.ts';
 	import PresenceChoice from './PresenceChoice.svelte';
+	import Seen from './Seen.svelte';
 	import { settings } from './settings.svelte.ts';
 
 	/**
-	 * You, at the foot of a list of who is around, folded into one row so the
-	 * list keeps the room: your disc, where you are, your status in a line,
-	 * and whether the other members see where you are (a dot while they do, a
-	 * dashed ring and "Hidden" while they don't). Pressing the row unfolds
-	 * your status and who sees where you are in full (./PresenceChoice.svelte),
-	 * and pressing it again folds them away. The list it is in can fold it
-	 * when it is put away (`open`, bound), so it opens short again.
+	 * You, at the foot of a list of who is around, folded into one row: your
+	 * disc, where you are, your status, and whether the other members see where
+	 * you are (./Seen.svelte). Pressing the row unfolds ./PresenceChoice.svelte.
+	 * The list it is in can fold it when it is put away (`open`, bound), so it
+	 * opens short again.
 	 *
 	 * `where` false is for a list that already says where you are, such as a
 	 * room's.
@@ -71,10 +70,7 @@
 				{/if}
 			</span>
 		</span>
-		<span class="seen mono" data-hidden={hidden || undefined} aria-hidden="true">
-			<i class="dot"></i>
-			{hidden ? 'Hidden' : 'Shown'}
-		</span>
+		<Seen />
 		<svg class="chevron" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
 			<path d="m4 6.5 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" />
 		</svg>
@@ -169,33 +165,6 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-	}
-
-	/* Whether they see where you are: a tag, with the dot PresenceChoice draws. */
-	.seen {
-		display: inline-flex;
-		align-items: center;
-		gap: 5px;
-		padding: 2px 7px;
-		font-size: calc(0.72rem * var(--mono-scale));
-		font-weight: 600;
-		color: var(--text-secondary);
-		border: var(--edge) solid var(--border-subtle);
-		border-radius: 999px;
-	}
-
-	.dot {
-		flex: none;
-		width: 7px;
-		height: 7px;
-		background: var(--status-live);
-		border-radius: 50%;
-	}
-
-	.seen[data-hidden] .dot {
-		background: none;
-		outline: 1.5px dashed var(--text-secondary);
-		outline-offset: -1px;
 	}
 
 	.chevron {

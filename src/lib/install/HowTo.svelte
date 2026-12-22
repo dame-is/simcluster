@@ -3,10 +3,9 @@
 
 	/**
 	 * The steps for putting the site on the home screen, for the phone or
-	 * tablet and browser it is open in. The menus are worded as loosely as
-	 * they can be and still be found, since browsers rename them from one
-	 * version to the next: "Install app" in one Chrome is "Add to home
-	 * screen" in another.
+	 * tablet and browser it is open in. The menus are worded loosely, since
+	 * browsers rename them from one version to the next: "Install app" in one
+	 * Chrome is "Add to home screen" in another.
 	 *
 	 * Used by the suggestion (InstallHint.svelte) and by Notifications, under
 	 * Settings (src/routes/settings/notifications).
@@ -123,7 +122,6 @@
 		counter-increment: step;
 	}
 
-	/* Each step's number, in a small ring, beside it. */
 	li::before {
 		content: counter(step);
 		position: absolute;

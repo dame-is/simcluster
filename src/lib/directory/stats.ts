@@ -2,11 +2,8 @@ import type { GraphSample } from '#lib/map/networkGraph.ts';
 import type { Directory, Tier } from './members.ts';
 
 /**
- * The few figures the head of the Directory shows (Hero.svelte): how many
- * accounts there are, how they split between the two labels and the
- * communities, and how many of each label are on a server of their own
- * rather than Bluesky's, beside the same share for the whole network. All
- * of it is from the graph file, so it is as of the day the file was read.
+ * The few figures the head of the Directory shows (Hero.svelte). All of them
+ * are from the graph file, so they are as of the day the file was read.
  */
 
 export type Share = { count: number; of: number };

@@ -1,10 +1,18 @@
 /**
  * The splash is the mark, waiting, written into the page itself
  * (src/app.html) for the moment before any of the site's code has arrived.
- * Once there is a page to show, this takes it away.
+ * Once there is a page to show, this takes it away. Every page carries
+ * src/app.html as it is written, comments and all, so the reasons are here.
  *
- * It holds back before it shows. If it never did, it goes without a trace.
- * If it is on the screen it fades, and the page is there under it.
+ * It is ./Loader.svelte done by CSS alone. The third community stands in two
+ * places, so it is two groups that share a turn. ./logo.test.ts keeps the
+ * drawing the mark's. It wears the default palette's colours until the site's
+ * stylesheet is in. It takes no presses, so that none has to wait for it to go.
+ *
+ * It holds back before it shows, so a page that arrives quickly never flashes
+ * it. If the code is slow to come, or never does, the mark would go round for
+ * ever: after ten seconds it says so, and offers to load the page again.
+ * Without scripts nothing would come to take its place, so it is not shown.
  */
 export function dismissSplash() {
 	const splash = document.getElementById('splash');

@@ -9,39 +9,18 @@
 	/**
 	 * How many of the cluster's accounts are active now, as a second line on
 	 * the button a menu of who is around opens from: Home's (Around.svelte)
-	 * and the minimap's corner while it is folded (MinimapCorner.svelte).
-	 * Under "2 around" it says "166 active", and beside that draws the same
-	 * count over the past 24 hours as a small line ending on now.
+	 * and the minimap's corner while it is folded (MinimapCorner.svelte). It
+	 * is the menu's tile shrunk to a line, and ActiveNow.svelte says what is
+	 * counted and how each state looks.
 	 *
-	 * It is the menu's tile (ActiveNow.svelte) shrunk to a line, and the tile
-	 * keeps what there is no room for here: how many accounts there are in
-	 * all, reading the line by pointing along it, the words that say why a
-	 * count is old, and the way to the Map. This is part of a button, so
-	 * pressing it opens the menu like the rest of the button does.
-	 *
-	 * The count is the pulse and the line is the day
-	 * (src/lib/simcluster/pulse.svelte.ts), drawn as the tile draws it
-	 * (src/lib/simcluster/spark.ts): from nought at its foot to the day's peak
-	 * at its top, and broken where the database took no samples. The count is
-	 * watched for as long as this is drawn, in a tab that is being looked at.
-	 * The day is asked for seldom, every half hour: the line is 40 to 60px
-	 * wide, so a pixel of it is about that long. A menu that opens over it
-	 * asks sooner, and this draws what that reads.
-	 *
-	 * The dot at the line's end is now: filled while the count is fresh, and
-	 * a hollow ring, with the count greyed, when it is stale or couldn't be
-	 * read again. It keeps still, since it is on the screen all the while a
-	 * page is. Until the first count comes there are bones where the count
-	 * and the line will be. If it couldn't be read at all, nothing is drawn
-	 * and the button is its one line again, until a later read works.
-	 *
-	 * Pointing at it lights the circles on Home's floor (Roamers.svelte) in
-	 * the colour of its dot, as pointing at the tile does
-	 * (./roaming.svelte.ts).
+	 * The day is asked for seldom, since a pixel of a line this short is about
+	 * half an hour. A menu that opens over it asks sooner, and this draws what
+	 * that reads. The dot keeps still, unlike the tile's: it is on the screen
+	 * all the while a page is. If the count couldn't be read at all, nothing
+	 * is drawn until a later read works.
 	 *
 	 * The button lays itself out as a grid with its dot in the first column,
-	 * and this takes the rest of the second row: it starts under the words
-	 * and runs to the button's edge.
+	 * and this takes the rest of the second row.
 	 */
 
 	/** The line's box, with room at the top for the dot. */
@@ -91,7 +70,7 @@
 	// Watched for as long as this is drawn: the count each minute, the day seldom.
 	$effect(() => untrack(() => clusterPulse.watch({ day: 'seldom' })));
 
-	/** Point out Home's circles while this is pointed at, and stop when it goes. */
+	/** Light the circles on Home's floor while this is pointed at (./roaming.svelte.ts). */
 	function pointing(node: HTMLElement) {
 		const on = () => (roaming.lit = true);
 		const off = () => (roaming.lit = false);
@@ -149,7 +128,6 @@
 		height: 14px;
 	}
 
-	/* Quieter than how many are around, over it: the small mono a count is set in, the number alone in ink. */
 	.count {
 		font-size: calc(0.74rem * var(--mono-scale));
 		font-weight: 500;
@@ -161,15 +139,13 @@
 		color: var(--text-primary);
 	}
 
-	/* A count that isn't now is greyed, as on the Map. */
 	.active:is([data-state='stale'], [data-state='behind']) .count strong {
 		color: var(--text-tertiary);
 	}
 
 	/*
-	 * The line takes what the count leaves, and never less than 44px. It is
-	 * drawn over its box and is no part of its width, so the button is as
-	 * wide as its words need and no wider for a line drawn a moment ago.
+	 * The line is drawn over its box and is no part of its width, so the button
+	 * is as wide as its words need and no wider for a line drawn a moment ago.
 	 */
 	.spark {
 		position: relative;
@@ -194,7 +170,6 @@
 		min-width: 44px;
 	}
 
-	/* The line: thin and quiet; the now at its end is the one thing in colour. */
 	.line {
 		fill: none;
 		stroke: var(--text-tertiary);
@@ -211,7 +186,6 @@
 		animation: wash 0.9s var(--ease-soft) both;
 	}
 
-	/* Drawn in from the left when it first shows, and the wash under it comes up with it. */
 	@keyframes draw {
 		from {
 			stroke-dashoffset: 1;

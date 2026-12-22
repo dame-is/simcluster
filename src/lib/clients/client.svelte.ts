@@ -43,12 +43,10 @@ class ChosenClient {
 	/** The app the signed-in person has declared for Bluesky links on this kind of device, if any. */
 	declared = $state.raw<DeclaredClient | null>(null);
 
-	/** Whether links follow the person's declaration, because nothing was picked here. */
 	get following(): boolean {
 		return this.picked === null && this.declared !== null;
 	}
 
-	/** Whether pressing a link asks which app to open it in. */
 	get asking(): boolean {
 		return this.picked === ASK || (this.picked === null && this.declared === null);
 	}

@@ -26,57 +26,33 @@
 	import Wip from './Wip.svelte';
 
 	/**
-	 * A room's page: the room's name in its colour, who is in it (their discs
-	 * open who is here by name, the minimap and who sees where you are:
-	 * src/lib/floor/HereNow.svelte), and the room itself on ruled paper. The
+	 * A room's page: the room's name in its colour, who is in it
+	 * (src/lib/floor/HereNow.svelte), and the room itself on ruled paper. The
 	 * sheet's width is a whole number of cells and the paper's lines start at
-	 * its left edge, so anything laid out in cells sits on the lines. Someone the room does not let in gets its name and
-	 * what would let them in, and nothing of the room.
+	 * its left edge, so anything laid out in cells sits on the lines. Someone
+	 * the room does not let in gets its name and what would let them in, and
+	 * nothing of the room.
 	 *
-	 * While the site is still finding out whether to let someone in (picking
-	 * up their sign-in, asking the group, reading the rooms for the first
-	 * time), the room shows its `bones`: its own layout with nothing in it
-	 * yet. Whichever way that comes out, the room or what would open it fades
-	 * in where the bones stood. A room whose things are in a space of their
-	 * own says so while that is read (`opening`), and the same bones stay up
-	 * from the one wait into the other. If it all takes a while, the mark
-	 * waits over them, with how far it has got (./Underway.svelte).
+	 * While the site is still finding out whether to let someone in, the room
+	 * shows its `bones`: its own layout with nothing in it yet. A room whose
+	 * things are in a space of their own says so while that is read
+	 * (`opening`), and the same bones stay up from the one wait into the other.
 	 *
-	 * The site's tools float over the top of the paper, in the same corner
-	 * on every page (src/lib/ui/Header.svelte), and the paper runs up under
-	 * them to the top of the window.
+	 * The room's name is also the way up one level. A room inside a room
+	 * (`sub`), at its own front page, has the room it is in named before it
+	 * instead, since its own name would lead nowhere new. The name stays at the
+	 * top of the window as the page scrolls, and what a room keeps in view as
+	 * it scrolls stands below it (--room-top, src/app.css).
 	 *
-	 * The room's name is also the way up one level, with an arrow before it:
-	 * out of whatever the room has open (a thread, a game, an account's page)
-	 * to the room's front page, and from the front page to Home. On a phone
-	 * the tools are a dock at the foot of the screen with no room to say
-	 * where up goes, so the name at the head of the page is where to see how
-	 * far in this is, and to tap to go back up. A room inside a room, at its
-	 * own front page, has the room it is in named before it instead, with
-	 * the arrow, since its own name would lead nowhere new.
-	 *
-	 * The name stays at the top of the window as the page scrolls, so the
-	 * way up is always in reach: under the site's tools in a wide window, at
-	 * the very top on a phone. Once the page has moved, the paper is laid
-	 * behind it from edge to edge of the window, so what passes under it is
-	 * hidden and the room's rule is its lower edge. What a room keeps in view
-	 * as it scrolls stands below it (--room-top, src/app.css).
-	 *
-	 * A room inside a room (`sub`) has its own name, line and colour, and
-	 * lets in whoever its room lets in.
-	 *
-	 * Every room but the chat room has a Chat button at the end of the bar,
-	 * for anyone the rooms are open to: it opens the room's own channel over
-	 * the room (src/lib/talk/ChannelPanel.svelte), and while that is put
-	 * away it counts the lines in it that are new to you. A room inside a
-	 * room talks in the channel of the room it is in.
+	 * Every room but the chat room has a Chat button, for anyone the rooms are
+	 * open to: it opens the room's own channel over the room
+	 * (src/lib/talk/ChannelPanel.svelte). A room inside a room talks in the
+	 * channel of the room it is in.
 	 *
 	 * A room that has just been walked into sets itself down: the rule under
-	 * its name is drawn from the left, and its cards come up in turn, the
-	 * first six of them. It does this once, as it arrives, so what turns up
-	 * later (the room's own things, where bones stood) is not set down again.
-	 * Going in and out of something the room holds does not do it at all: the
-	 * room is already there.
+	 * its name is drawn, and its first cards come up in turn. It does this
+	 * once, so that what turns up later, where bones stood, is not set down
+	 * again, and not at all on the way in and out of something the room holds.
 	 */
 	let {
 		room,
@@ -98,19 +74,14 @@
 
 	const here = $derived(presence.in(room.id));
 	/**
-	 * One level up from the page: the room's front page from what it has
-	 * open, Home from the front page, or the room a room inside it is in.
-	 * Null only for a page that borrows the frame from another room.
+	 * One level up from the page. Null only for a page that borrows the frame
+	 * from another room.
 	 */
 	const up = $derived.by(() => {
 		const place = placeHere();
 		return place.up && place.room?.id === room.id ? place.up : null;
 	});
-	/**
-	 * Whether the name is the way up. It is everywhere but at the front of a
-	 * room inside a room, where up is the room it is in, which is named
-	 * before it instead.
-	 */
+	/** Whether the name is the way up: everywhere but at the front of a room inside a room. */
 	const upByName = $derived(!(sub && up?.href === room.path));
 	const door = $derived(gate(room));
 	/** Whether the page has moved from its top, and so has paper behind the name. */
@@ -253,7 +224,7 @@
 	/* The whole window: the page is pulled up under the strip the site's tools stand in. */
 	.room {
 		container-type: inline-size;
-		min-height: 100dvh;
+		min-height: var(--window-h);
 		margin-top: calc(var(--bar-h) * -1);
 	}
 
@@ -262,7 +233,7 @@
 		--w: round(down, min(100cqw - 2 * var(--page-edge), var(--cell) * 28), var(--cell));
 		/* Where the sheet starts: under the site's tools, and under a phone's status bar. */
 		--head: calc(var(--bar-h) + var(--inset-top));
-		min-height: 100dvh;
+		min-height: var(--window-h);
 		padding-top: var(--head);
 		padding-bottom: calc(var(--cell) * 2 + var(--dock-space));
 		background-color: var(--bg-primary);
@@ -293,12 +264,10 @@
 	}
 
 	/*
-	 * The paper behind it, from one edge of the window to the other (the
-	 * room is the container that 100cqw measures). At the top of the page
-	 * the lines show through, as everywhere on the paper; once the page has
-	 * moved, the paper fades in and what passes under the name is hidden.
-	 * The page's scroll is read by script (`moved`), not tied to it in CSS
-	 * with a scroll timeline: Safari on an iPhone left the paper out that way.
+	 * The paper behind it, from one edge of the window to the other (the room
+	 * is the container that 100cqw measures), which fades in once the page has
+	 * moved. The scroll is read by script (`moved`), not tied to it in CSS with
+	 * a scroll timeline: Safari on an iPhone left the paper out that way.
 	 */
 	.bar::before {
 		position: absolute;
@@ -390,10 +359,9 @@
 	}
 
 	/*
-	 * The way up. Beside the name it is the arrow alone, and the name is
-	 * part of it: the link is stretched over both, so tapping anywhere on
-	 * the name goes up. Before a room inside a room it is a small link of its
-	 * own, naming the room it goes to.
+	 * Beside the name it is the arrow alone, and the link is stretched over
+	 * both, so tapping anywhere on the name goes up. Before a room inside a
+	 * room it is a small link of its own, naming the room it goes to.
 	 */
 	.up {
 		display: inline-flex;

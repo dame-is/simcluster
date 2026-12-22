@@ -18,7 +18,7 @@ Above the list, in the panel and on the page, four buttons narrow it:
 - **All**: everything.
 - **simcluster**: the rooms, announcements, and Bluesky notifications from people in the cluster.
 - **Bluesky**: every Bluesky notification, from the cluster or not.
-- **Announcements**: only those.
+- **Announcements**: only those, with any the person has dismissed from the others.
 
 The panel and the page share the choice, and the browser remembers it (`simcluster:notifications-filter` in `localStorage`). Someone signed out has only announcements, so the buttons aren't shown to them.
 
@@ -44,6 +44,12 @@ An announcement is a public record in the announcer's own repo, collection `net.
 It is not in a space, so anyone can read it. Each visitor's browser finds each announcer's server from their DID document and reads their latest 20 with `com.atproto.repo.listRecords`, when the site opens and every five minutes while the tab is in front. An announcement past its `until` is left out, and so is a link that isn't `https` or a site path. A date in the future is read as now. If an announcer's server can't be reached, what was read from it last time stays up.
 
 Announcements stay pinned above everything else. In the bell's panel, those older than 14 days give way to the rest unless they are new to the person.
+
+### Dismissing one
+
+Someone signed in can dismiss an announcement, with the button at its foot, in the panel or on the page. It then leaves All and simcluster and stops counting on the bell, for them only. It stays in the list under Announcements, which has no button to dismiss, so nothing is lost by pressing it. There is no way to put one back among the rest. Someone signed out has no button either, since announcements are all their list holds. The summary of the time away still names an announcement posted while the person was gone, dismissed or not.
+
+What has been dismissed is a list of the records' addresses, kept in the browser for each account (`simcluster:announcements-dismissed:<DID>` in `localStorage`) and in their settings space, as `announcementsDismissed` on the `net.simcluster.preferences` record ([docs/atproto.md](atproto.md#settings)). So one dismissed on a phone is gone on a laptop at its next read of the settings, and in the same browser's other tabs at once. The list only grows: two devices' lists are put together, and neither brings back what the other dismissed. It holds the latest 100, five times what the site reads of one announcer. The settings record was there already, so nobody has to sign in again for it.
 
 ### Posting and taking down
 
@@ -96,7 +102,7 @@ The offer sits at the top of the list, under any pinned announcements, so someon
 
 ### Reading
 
-The browser calls `app.bsky.notification.listNotifications` through the person's server with the `atproto-proxy` header, asking for the kinds above. The first read takes up to four pages of 100; after that it reads one page every minute while the tab is in front. It keeps up to 400, from the last 30 days. For someone with many notifications that can be less than 30 days. For likes and reposts it reads the posts they are about (`app.bsky.feed.getPosts`, 25 at a time), to show a line of each.
+The browser calls `app.bsky.notification.listNotifications` through the person's server with the `atproto-proxy` header, asking for the kinds above. The first read takes up to four pages of 100; after that it reads one page every minute while the tab is in front. Coming back to the tab reads at once only if the last read began more than half a minute ago; otherwise the next one keeps its time. It keeps up to 400, from the last 30 days. For someone with many notifications that can be less than 30 days. For likes and reposts it reads the posts they are about (`app.bsky.feed.getPosts`, 25 at a time), to show a line of each.
 
 ### Nothing is marked as read on Bluesky
 
@@ -110,7 +116,7 @@ If the server answers that the sign-in lacks the permission, or with 401 or 403,
 
 How far the list has been read is one time: the newest notification shown when the panel or the page was last open. Anything dated after it is new, except a Bluesky notification from before the person's `seenAt` in their Bluesky app (above). Opening the panel or the page moves it on, and so does anything that arrives while either is open. What was new when it opened keeps its dot until it is opened again.
 
-It is kept in the browser's `localStorage` (`simcluster:notifications-seen`, and one key per account), and for someone signed in also in their settings space, as `notificationsSeen` on the `net.simcluster.preferences` record ([docs/atproto.md](atproto.md#settings)). So reading on one device clears the bell on the others at their next read of the settings. It only moves forward: when two devices disagree, the later time wins.
+It is kept in the browser's `localStorage` (`simcluster:notifications-seen`, and one key per account), and for someone signed in also in their settings space, as `notificationsSeen` on the `net.simcluster.preferences` record ([docs/atproto.md](atproto.md#settings)). So reading on one device clears the bell on the others at their next read of the settings. Tabs of the same browser share it, so reading in one clears the bell in the others at once. It only moves forward: when two devices disagree, the later time wins.
 
 ## What was and wasn't tried
 
@@ -121,9 +127,9 @@ None of this has been tried with a real account. In particular, these have not b
 - what the newer kinds (likes and reposts of reposts, subscribed posts, starter pack joins, verification, contact matches) look like in a real answer; they were read from the lexicon and written to match it, and the wording for contact matches in particular is a guess at what Bluesky means by it
 - what an announcer's server answers for `listRecords` on a collection it hasn't seen before
 
-What was tried: unit tests for building notifications from the rooms (`group.test.ts`), for reading announcements and Bluesky's answer (`sources.test.ts`), for the new permissions (`src/lib/atproto/scope.test.ts`) and for keeping `notificationsSeen` (`src/lib/settings/prefs.test.ts`). The bell, the panel and the page were looked at in Chromium, wide and as a phone, light and dark, signed out, with an announcer's DID document and server stood in for. That covered an announcement showing, one past its `until` left out, the count clearing once the panel had been opened and staying clear after a reload, and no bell when nothing is announced.
+What was tried: unit tests for building notifications from the rooms (`group.test.ts`), for reading announcements and Bluesky's answer (`sources.test.ts`), for the new permissions (`src/lib/atproto/scope.test.ts`), for how far the list has been read, across tabs and accounts (`seen.test.ts`), for keeping `notificationsSeen` (`src/lib/settings/prefs.test.ts`), and for what has been dismissed, in the browser and in the account (`dismissed.test.ts`, `prefs.test.ts` and `settings.test.ts`). The bell, the panel and the page were looked at in Chromium, wide and as a phone, light and dark, signed out, with an announcer's DID document and server stood in for. That covered an announcement showing, one past its `until` left out, the count clearing once the panel had been opened and staying clear after a reload, and no bell when nothing is announced.
 
-The Bluesky list and the filters were looked at with a stand-in session planted in the page, whose server answered with made-up notifications from two Directory accounts and two strangers. That covered the cluster's marked and the rest quieter, the bell counting only the two new ones from the cluster (and not one from before the stand-in's `seenAt`), the simcluster filter leaving out the strangers, and the Bluesky filter on the page. The member view and the announcement form have not been seen with real data, since nobody could sign in from where this was built.
+The Bluesky list and the filters were looked at with a stand-in session planted in the page, whose server answered with made-up notifications from two Directory accounts and two strangers. That covered the cluster's marked and the rest quieter, the bell counting only the two new ones from the cluster (and not one from before the stand-in's `seenAt`), the simcluster filter leaving out the strangers, and the Bluesky filter on the page. Coming back to the tab, a graph slow to load and two tabs open at once were tried the same way on 22 December 2026. So was dismissing announcements that day, with two made-up ones and a stand-in for the person's server that kept the settings record: at a phone's width in light and in a wide window in dark, by touch and from the keyboard, and on the page with one already dismissed in the account. It has not been tried with a real account, on a real phone or with a screen reader. The member view and the announcement form have not been seen with real data, since nobody could sign in from where this was built.
 
 ## Files
 
@@ -132,9 +138,12 @@ lexicons/net/simcluster/announcement.json   the announcement record
 src/lib/notifications/
   notes.ts                     what a notification is; counting what is new (pure)
   group.ts                     notifications from the rooms (pure, tested)
-  announcements.ts             reading and making announcements (pure, tested)
+  announcements.ts             what an announcement is, as a notification, and why one can't be posted as written (pure, tested)
+  announce.ts                  reading and making announcements, checked against their lexicon; fetched when needed (pure, tested)
   bluesky.ts                   reading Bluesky's notifications, marking the cluster's (pure, tested)
-  seen.svelte.ts               how far the list has been read, in this browser
+  seen.svelte.ts               how far the list has been read, in this browser (tested)
+  dismissed.ts                 which announcements have been dismissed: reading the list, putting two together (pure, tested)
+  dismissed.svelte.ts          the same, kept in this browser for each account (tested)
   notifications.svelte.ts      everything together: reading, polling, posting, marking read
   NoteRow.svelte               one notification
   NoteList.svelte              the list, as the panel and the page show it

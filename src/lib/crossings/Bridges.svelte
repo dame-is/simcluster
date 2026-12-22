@@ -1,3 +1,11 @@
+<!--
+  The three bridges, drawn on the Map's own ground
+  (src/lib/directory/ground.ts): each community's territory in its colour, a
+  disc with its letter at the middle of its accounts, and a bridge across
+  each border. Planks already laid are dark, from both banks toward the
+  middle; the rest is faint, as is all of a bridge with no target yet. The
+  list under it on the page says the same in words.
+-->
 <script lang="ts">
 	import type { Ground } from '#lib/directory/ground.ts';
 	import { communityColor, communityOn } from '#lib/directory/load.ts';
@@ -6,15 +14,6 @@
 	import { BORDERS, sidesOf, TEAMS, type Bridge, type Team } from './board.ts';
 	import { built, centres, middle, span, type Point, type Segment } from './geometry.ts';
 
-	/**
-	 * The three bridges, drawn on the Map's own ground (src/lib/directory/
-	 * ground.ts): each community's territory in its colour, a disc with its
-	 * letter at the middle of its accounts, and a bridge across each border.
-	 * Planks already laid are dark, from both banks toward the middle; the
-	 * rest of the bridge is faint. A bridge with no target yet is drawn faint
-	 * all the way, with its count beside it. The list under it on the page
-	 * says the same in words.
-	 */
 	let {
 		ground,
 		directory,
@@ -193,7 +192,9 @@
 	}
 
 	.count {
-		font-family: var(--font-mono, ui-monospace, monospace);
+		font-family: var(--font-mono);
+		letter-spacing: var(--mono-tracking);
+		word-spacing: var(--mono-word);
 		font-size: 30px;
 		font-weight: 600;
 		fill: var(--text-primary);

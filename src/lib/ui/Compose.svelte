@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import { fades } from './fades.ts';
 	import { display } from './screen.svelte.ts';
 
 	export { bones };
@@ -13,16 +14,24 @@
 	 * the screen, and this is a button over its corner, by the thumb, that
 	 * opens the form as a sheet. The sheet hangs from the top of the screen,
 	 * so the keyboard comes up under it and not over it. It drops into place
-	 * as the veil comes up behind it (`dialog.drop` in src/motion.css).
+	 * as the veil comes up behind it (`dialog.drop` in src/motion.css). Its
+	 * heading stays put, and the form scrolls under it where the screen is too
+	 * short, fading where there is more (./fades.ts).
 	 *
 	 * A room with other tools on the dock puts the button there with them
 	 * (`button={false}`, and `open()` from its own).
+	 *
+	 * A room whose list has the sheet's whole width has no room beside it
+	 * for the card (`aside={false}`, as the redth.at room's floor and ledger
+	 * do). There the form is a box in a wide window too, under the site's
+	 * tools, and the room opens it with `open()` from a button of its own.
 	 */
 	let {
 		title,
 		action,
 		note,
 		button = true,
+		aside = true,
 		children
 	}: {
 		/** What the card is headed: "Start a thread". */
@@ -33,27 +42,27 @@
 		note?: string;
 		/** Whether a phone gets the button over the corner, or the room opens the sheet itself. */
 		button?: boolean;
+		/** Whether a wide window keeps the card beside the list, or the room opens it as a box there too. */
+		aside?: boolean;
 		children: Snippet;
 	} = $props();
 
 	const uid = $props.id();
 	let sheet = $state<HTMLDialogElement>();
 
-	/** Bring the sheet up, on a phone. */
+	/** Bring the sheet up: on a phone, or wherever the card does not stand beside the list. */
 	export function open() {
 		sheet?.showModal();
 	}
 
-	/** Put the sheet away, once what it was for is done. */
 	export function close() {
 		sheet?.close();
 	}
 </script>
 
 <!--
-  What stands in for the card until the room is open: a heading, `fields`
-  things to fill in, the last of them the tall one, and a button. A phone
-  has only the button over the corner, which waits for the room.
+  What stands in for the card until the room is open. A phone has only the
+  button over the corner, which waits for the room.
 -->
 {#snippet bones(fields: number = 2)}
 	{#if !display.phone}
@@ -72,8 +81,8 @@
 	{/if}
 {/snippet}
 
-{#if display.phone}
-	{#if button}
+{#if display.phone || !aside}
+	{#if display.phone && button}
 		<button class="btn fab" data-kind="primary" type="button" onclick={open}>
 			<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
 				<path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8" />
@@ -84,23 +93,24 @@
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 	<dialog
 		class="sheet drop"
+		data-wide={display.phone ? undefined : ''}
 		aria-labelledby="{uid}-title"
 		bind:this={sheet}
 		onclick={(event) => {
-			// A press on the veil round the sheet, not on the sheet.
 			if (event.target === event.currentTarget) close();
 		}}
 	>
-		<div class="body">
-			<div class="head">
-				<h2 id="{uid}-title">{title}</h2>
-				<button class="btn x" data-kind="quiet" data-size="small" type="button" onclick={close}>
-					<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-						<path d="m4 4 8 8m0-8-8 8" fill="none" stroke="currentColor" stroke-width="1.6" />
-					</svg>
-					<span class="sr-only">Close</span>
-				</button>
-			</div>
+		<!-- The heading and the way out stay put, and the form scrolls under them, fading where there is more. -->
+		<div class="head">
+			<h2 id="{uid}-title">{title}</h2>
+			<button class="btn x" data-kind="quiet" data-size="small" type="button" onclick={close}>
+				<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+					<path d="m4 4 8 8m0-8-8 8" fill="none" stroke="currentColor" stroke-width="1.6" />
+				</svg>
+				<span class="sr-only">Close</span>
+			</button>
+		</div>
+		<div class="body" {@attach fades}>
 			{#if note}<p class="small muted">{note}</p>{/if}
 			{@render children()}
 		</div>
@@ -155,23 +165,52 @@
 		color: var(--text-primary);
 		background: var(--bg-elevated);
 		border: var(--edge) solid var(--border-strong);
+		overflow: hidden;
 		border-radius: var(--radius-dock);
 		box-shadow: var(--shadow-pop);
+	}
+
+	/* The box keeps its edge and its shadow: what is under its heading scrolls (./fades.ts). */
+	.sheet[open] {
+		display: flex;
+		flex-direction: column;
 	}
 
 	.sheet::backdrop {
 		background: var(--veil);
 	}
 
+	/* In a wide window: a box under the site's tools, a little wider than the card would be. */
+	.sheet[data-wide] {
+		inset: calc(var(--bar-h) + 24px) 0 auto;
+		width: min(calc(var(--cell) * 12), calc(100vw - 2 * var(--page-edge)));
+		max-height: calc(100dvh - var(--bar-h) - 48px);
+		margin-inline: auto;
+		border-radius: var(--radius-card);
+	}
+
 	.sheet .body {
-		padding: 14px 16px 16px;
+		min-height: 0;
+		padding: 12px 16px 16px;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+
+	.sheet[data-wide] .body {
+		padding: 12px 18px 18px;
 	}
 
 	.head {
 		display: flex;
+		flex: none;
 		align-items: center;
 		justify-content: space-between;
 		gap: 12px;
+		padding: 14px 16px 0;
+	}
+
+	.sheet[data-wide] .head {
+		padding: 18px 18px 0;
 	}
 
 	.x {

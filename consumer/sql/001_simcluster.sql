@@ -13,7 +13,8 @@ create schema if not exists simcluster;
 comment on schema simcluster is
 	'The simcluster as Jetstream shows it: records (Bluesky''s, and any other collections listed in simcluster.coverage) by the accounts the labeler mods.ver.ooo labels simcluster or simcluster-friends, the follows and blocks between them, activity samples, daily roll-ups, and joins and leaves. Written by the simcluster consumer (consumer/ in dame-is/simcluster) with the service role. Public read.';
 
--- New functions here are not callable by everyone unless granted below.
+-- Each migration also revokes the functions it creates, as this one does at
+-- its end (where.test.ts checks).
 alter default privileges in schema simcluster revoke execute on functions from public;
 
 -- ——— Who is tracked ———

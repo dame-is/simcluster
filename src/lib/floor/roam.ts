@@ -1,20 +1,14 @@
 /**
- * The cluster out on the network, drawn on Home as small plain circles that
- * walk the gaps between the rooms and the strip round the edge of the
- * floor: one for each of the cluster's accounts the consumer counts as
- * active in the last half hour (src/lib/simcluster/pulse.svelte.ts). The
- * number is real; where they walk is not. Nothing ties a circle to anyone,
- * and nothing about who they are is read for them.
+ * The arithmetic of the circles that walk Home's gaps, one for each of the
+ * cluster's accounts active in the last half hour (Roamers.svelte): which
+ * cells are open, how a circle goes from one to the next, and where it is at
+ * a moment. The number is real; where they walk is not, and nothing about who
+ * the accounts are is read for them. The halls by the mark are left to the
+ * people who have the site open.
  *
- * The halls by the mark are left to the people who have the site open, so
- * the gaps are the network and the halls are here.
- *
- * This is the arithmetic: which cells are open, how a circle goes from one
- * to the next, and where it is at a moment. A circle mostly keeps on the way
- * it is going, turns at a crossing now and then, comes back only at a dead
- * end, and stops for a while here and there. One that is someone leaving
- * the site walks the shortest way to the floor's edge instead (`walkOff`).
- * Pure, so it can be tested without a browser; the drawing is Roamers.svelte.
+ * A circle mostly keeps on the way it is going, turns at a crossing now and
+ * then, comes back only at a dead end, and stops for a while here and there.
+ * Pure, so it can be tested without a browser.
  */
 
 import { CELL, type Cells } from '#lib/rooms.ts';
@@ -35,12 +29,10 @@ export function lanesOf(cols: number, rows: number, taken: readonly Cells[]): La
 	return { cols, rows, open };
 }
 
-/** Every open cell. */
 export function openCells(lanes: Lanes): number[] {
 	return lanes.open.flatMap((open, i) => (open ? [i] : []));
 }
 
-/** Whether a cell is on the floor's edge. */
 export function onEdge(lanes: Lanes, i: number): boolean {
 	const c = i % lanes.cols;
 	const r = Math.floor(i / lanes.cols);
@@ -219,7 +211,6 @@ export function wayOut(lanes: Lanes, from: number): number[] {
 /**
  * Someone leaving, as a circle: from a cell, at a brisk walk and without
  * stopping, along the shortest way to the floor's edge, where it stands.
- * When it gets there is `offAt`.
  */
 export function walkOff(lanes: Lanes, at: number, now: number, rand: () => number): Roamer {
 	const [to = at, ...route] = wayOut(lanes, at);

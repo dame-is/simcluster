@@ -24,7 +24,6 @@
 
 	const summary = $derived(summarise(times));
 
-	// Leaving mid-wait must not leave the timer to fire into nothing.
 	$effect(() => () => clearTimeout(timer));
 
 	function wait() {

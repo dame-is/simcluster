@@ -11,12 +11,11 @@
 	import Switch from '#lib/ui/Switch.svelte';
 
 	/**
-	 * Blocks and mutes, an area of Settings (src/lib/settings/areas.ts): what
-	 * a member's Bluesky blocks do in the rooms, whether people they mute
-	 * there are hidden from them here, and who is hidden from them now
-	 * (src/lib/blocks). The page also says what a block can't do: each
-	 * member's copy of the site does the hiding, so it holds only for people
-	 * using the site (docs/atproto.md, "Blocks and mutes").
+	 * Blocks and mutes, an area of Settings: what a member's Bluesky blocks do
+	 * in the rooms, whether people they mute there are hidden from them here,
+	 * and who is hidden from them now (src/lib/blocks). The page also says what
+	 * a block can't do: each member's copy of the site does the hiding, so it
+	 * holds only for people using the site.
 	 */
 
 	const MUTES = [
@@ -24,7 +23,6 @@
 		{ id: 'show', name: 'Show them' }
 	] as const;
 
-	/** Who is hidden from them in the rooms: by name for those they block or mute, a count for those who block them. */
 	const names = (why: 'blocking' | 'muted') =>
 		hidden.list
 			.filter((one) => one.why === why)

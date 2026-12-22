@@ -6,12 +6,10 @@
 	import PeekButton from '#lib/directory/PeekButton.svelte';
 
 	/**
-	 * Who wrote something and how long ago, in one line. The name opens
-	 * their card (src/lib/directory/Peek.svelte), except where the byline is
-	 * inside a link to what they wrote (`peek` false): there a press on the
-	 * name goes where the link goes. With `handle`, as in the chat and the
-	 * list of redth.at posts, they are named by their handle rather than the
-	 * name they go by. With `both`, as in an open redth.at post, the handle
+	 * Who wrote something and how long ago, in one line. The name opens their
+	 * card (src/lib/directory/Peek.svelte), except where the byline is inside a
+	 * link to what they wrote (`peek` false). With `handle` they are named by
+	 * their handle rather than the name they go by. With `both` the handle
 	 * comes after the name, unless it is all there is to call them.
 	 */
 	let {
@@ -62,9 +60,9 @@
 	}
 
 	/*
-	 * The handle and the time go together, beside the name or, on a phone, under it, and the time
-	 * goes under the handle only where there isn't room for both. A handle longer than the line is
-	 * cut short; the card the name opens has the whole of it.
+	 * The handle and the time go together, beside the name or, on a phone,
+	 * under it. A handle longer than the line is cut short; the card the name
+	 * opens has the whole of it.
 	 */
 	.rest {
 		display: inline-flex;
@@ -83,12 +81,7 @@
 		color: var(--text-secondary);
 	}
 
-	/*
-	 * A space in the mono is as wide as a letter, which leaves the short words here ("1 h ago")
-	 * further apart than they are long. Half of it is taken back.
-	 */
 	time {
 		color: var(--text-tertiary);
-		word-spacing: -0.3em;
 	}
 </style>

@@ -14,15 +14,9 @@
 	 * until it is put away: with its ×, the Chat button again, or Escape in
 	 * its box.
 	 *
-	 * In a wide window it stands in the bottom corner, where the minimap
-	 * stands when it is put away (the minimap steps aside for it:
-	 * src/lib/floor/MinimapCorner.svelte). On a phone it is a sheet over the
-	 * foot of the room, just over the dock.
-	 *
 	 * It is not drawn in the chat room, which has every channel already, nor
 	 * on Home or the pages that are not rooms, nor for anyone the rooms are
-	 * not open to. "All channels" goes to the chat room on this room's
-	 * channel, for the list of the others and room to read.
+	 * not open to.
 	 */
 
 	const uid = $props.id();
@@ -86,9 +80,10 @@
 
 <style>
 	/*
-	 * In the bottom corner of the window, over the room, clear of the little
+	 * In the bottom corner of the window, where the minimap stands when this
+	 * is put away (src/lib/floor/MinimapCorner.svelte), clear of the little
 	 * player when it is out, and no taller than the window leaves under the
-	 * site's tools. The page moves under it from room to room; it stays.
+	 * site's tools.
 	 */
 	.channel-panel {
 		position: fixed;
@@ -98,7 +93,10 @@
 		display: flex;
 		flex-direction: column;
 		width: min(400px, calc(100vw - 2 * var(--tool-edge)));
-		height: min(620px, calc(100dvh - var(--bar-h) - var(--dock-space) - 3 * var(--tool-edge)));
+		height: min(
+			620px,
+			calc(var(--window-h) - var(--bar-h) - var(--dock-space) - 3 * var(--tool-edge))
+		);
 		overflow: hidden;
 		box-shadow: var(--shadow-pop);
 		view-transition-name: channel-panel;
@@ -154,7 +152,7 @@
 			bottom: calc(var(--dock-space) + 4px);
 			left: 8px;
 			width: auto;
-			height: min(70dvh, calc(100dvh - var(--dock-space) - var(--inset-top) - 24px));
+			height: min(70dvh, calc(var(--window-h) - var(--dock-space) - var(--inset-top) - 24px));
 		}
 
 		.shut {

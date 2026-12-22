@@ -8,6 +8,7 @@
  * Pure: no requests, no Svelte, so it can be tested without a browser.
  */
 
+import { openMessage } from './hosts.ts';
 import { didOf, parseAtUri } from './types.ts';
 
 export const POST = 'app.bsky.feed.post';
@@ -42,14 +43,12 @@ export type Message = {
 
 /**
  * How much older than its arrival a post or repost may be dated and still
- * count as made then. Older ones are left out. They come in bursts: in
- * December 2026 one account's 3,779 posts back to 2023 were sent again in
- * one second, and would otherwise have filled the room's counts.
+ * count as made then. Older ones are left out: an account's whole archive can
+ * be sent again at once, and would fill the room's counts.
  */
 export const OLD_MS = 24 * 60 * 60 * 1000;
 
-const EMPTY: Message = { change: null, time: null, seq: null, info: null };
-
+/** Lets a list through, so a post whose `reply` is one is skipped, and not shown as if it answered nobody. */
 const isObject = (value: unknown): value is Record<string, unknown> =>
 	!!value && typeof value === 'object';
 
@@ -59,24 +58,15 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
  * is skipped; the stream carries on.
  */
 export function readMessage(raw: unknown): Message {
-	if (!isObject(raw) || !isObject(raw.payload)) return EMPTY;
-	const p = raw.payload;
-	const type = typeof p.$type === 'string' ? p.$type : '';
-	if (type.endsWith('#info'))
-		return {
-			...EMPTY,
-			info: { name: String(p.name ?? ''), message: String(p.message ?? '') }
-		};
-	const time = typeof p.time === 'string' ? Date.parse(p.time) : NaN;
-	const seq = typeof p.seq === 'number' ? p.seq : null;
-	const base = { ...EMPTY, time: Number.isFinite(time) ? time : null, seq };
-	if (!type.endsWith('#commit')) return base;
+	const { base, commit } = openMessage(raw);
+	if (!commit) return base;
 
-	const { did, collection, rkey, operation, record } = p;
+	const { did, collection, rkey, operation, record } = commit;
 	if (typeof did !== 'string' || typeof collection !== 'string' || typeof rkey !== 'string')
 		return base;
 	if (collection !== POST && collection !== REPOST) return base;
 	const uri = `at://${did}/${collection}/${rkey}`;
+	if (!parseAtUri(uri)) return base;
 	const seen = base.time ?? Date.now();
 
 	if (operation === 'delete') return { ...base, change: { kind: 'delete', uri, at: seen } };
@@ -85,7 +75,6 @@ export function readMessage(raw: unknown): Message {
 	if ((operation !== 'create' && operation !== 'update') || !isObject(record)) return base;
 
 	const made = typeof record.createdAt === 'string' ? Date.parse(record.createdAt) : NaN;
-	// Old records arriving now (an archive imported, an account's posts sent again) aren't news.
 	if (Number.isFinite(made) && seen - made > OLD_MS) return base;
 	// A post dated in the future sorts as when it arrived; one dated a little earlier keeps its date.
 	const at = Number.isFinite(made) ? Math.min(made, seen) : seen;
@@ -101,13 +90,13 @@ export function readMessage(raw: unknown): Message {
 	if (isObject(record.reply)) {
 		const parent = isObject(record.reply.parent) ? record.reply.parent.uri : undefined;
 		const root = isObject(record.reply.root) ? record.reply.root.uri : undefined;
-		if (typeof parent !== 'string' || typeof root !== 'string') return base;
+		if (typeof parent !== 'string' || parseAtUri(parent)?.collection !== POST) return base;
+		if (typeof root !== 'string') return base;
 		reply = { parent, root };
 	}
 	return { ...base, change: { kind: 'post', uri, did, at, reply } };
 }
 
-/** Which replies the timeline keeps. */
 export type Replies = 'cluster' | 'all' | 'none';
 
 export type Filter = {
@@ -125,7 +114,6 @@ export type Filter = {
 
 /** One line of the timeline: a post, and the cluster's reposts of it. */
 export type Item = {
-	/** The post. */
 	uri: string;
 	/** When it was last posted or reposted: what the timeline is sorted by. */
 	at: number;
@@ -190,7 +178,6 @@ export class Timeline {
 		return items.sort((a, b) => b.at - a.at || (a.uri < b.uri ? 1 : -1));
 	}
 
-	/** How many posts and reposts the timeline holds, before any filter. */
 	get size() {
 		return this.posts.size + this.reposts.size;
 	}
@@ -206,3 +193,21 @@ function keepsReply(post: PostMade, filter: Filter): boolean {
 /** Whether an item is shown as a repost: its latest moment was a repost, not the post being made. */
 export const shownAsRepost = (item: Item) =>
 	item.reposters.length > 0 && (!item.posted || item.reposters[0].at >= item.at);
+
+/**
+ * The posts already drawn higher up, above a newer reply to them, which are
+ * not drawn again as themselves further down. A repost of one still is: it
+ * says something the reply doesn't. `drawn` says whether a reply is really
+ * there to have its parent above it, not hidden or gone.
+ */
+export function toldAbove(items: readonly Item[], drawn: (uri: string) => boolean): Set<string> {
+	const above = new Set<string>();
+	const again = new Set<string>();
+	for (const item of items) {
+		if (shownAsRepost(item)) continue;
+		// One left out here has nothing drawn above it, so what it answers keeps its own place.
+		if (above.has(item.uri)) again.add(item.uri);
+		else if (item.parent && drawn(item.uri)) above.add(item.parent);
+	}
+	return again;
+}

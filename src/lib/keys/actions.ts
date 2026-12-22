@@ -1,18 +1,15 @@
 /**
  * The site's keyboard shortcuts: what each does, what it is called, and the
- * keys the site gives it. Anyone can change the keys on the Keyboard
- * shortcuts page (src/routes/settings/shortcuts), give one more keys, take
- * them all away, or turn shortcuts off.
+ * keys the site gives it. Anyone can change the keys on the Keyboard shortcuts
+ * page (src/routes/settings/shortcuts). What does each one, and listens for the
+ * keys, is src/lib/keys/KeyHost.svelte.
  *
- * What each one does is in src/lib/keys/KeyHost.svelte, which listens for
- * the keys. They work on every page, unless the page keeps the key for
- * itself (`PAGE_KEYS` below), and never while something is being typed: a
- * letter in a box is a letter. Only a shortcut held with ⌘, Ctrl or Alt
- * works from a box (⌘K, to open the overview).
+ * They work on every page, unless the page keeps the key for itself
+ * (`PAGE_KEYS` below), and never while something is being typed, but for those
+ * held with ⌘, Ctrl or Alt.
  *
- * Going somewhere is two keys, G and then a letter, as on GitHub and in
- * Gmail, so that thirteen rooms and a few pages do not use up the alphabet
- * on their own.
+ * Going somewhere is two keys, G and then a letter, as on GitHub and in Gmail,
+ * so that the rooms and a few pages do not use up the alphabet.
  *
  * Pure, so it can be tested without a browser.
  */
@@ -24,7 +21,6 @@ import type { Binding, Chord } from './keys.ts';
 
 export type Group = 'general' | 'go';
 
-/** Everywhere a shortcut can go. */
 export type Path =
 	| '/'
 	| Room['path']
@@ -43,18 +39,15 @@ export const GROUPS: readonly { id: Group; name: string; about: string }[] = [
 export type Action = {
 	id: string;
 	group: Group;
-	/** What it is called, in the list of shortcuts and in the hints. */
 	name: string;
 	/** What it does, where the name does not say. */
 	about?: string;
-	/** The keys the site gives it. Some have none, for anyone who wants one to give them. */
+	/** The keys the site gives it: none, for some, until someone gives them one. */
 	keys: readonly Binding[];
-	/** Where it goes, for a shortcut that goes somewhere. */
 	path?: Path;
 	/**
-	 * The dialog it may be pressed over, by its class: the shortcut that
-	 * opens something closes it again with the same keys. Over any other,
-	 * no shortcut does anything.
+	 * The dialog it may be pressed over, by its class: the one it opened, which
+	 * the same keys close again. Over any other, no shortcut does anything.
 	 */
 	over?: string;
 };
@@ -183,22 +176,18 @@ export type PageKeys = {
 	/** What each key does there, as they are listed. */
 	keys: readonly { keys: readonly Binding[]; does: string }[];
 	/**
-	 * The keys the site's shortcuts leave alone while the page is open, so
-	 * that one key never does two things. With Shift or without: a page that
-	 * reads the letter reads it either way.
+	 * The keys the site's shortcuts leave alone while the page is open, with
+	 * Shift or without, so that one key never does two things.
 	 */
 	claims: readonly Chord[];
 	/**
-	 * Whether these keys work only once the thing they move has been
-	 * pressed or tabbed to (Home's floor, the Map), rather than anywhere on
-	 * the page.
+	 * Whether these keys work only once the thing they move has the focus
+	 * (Home's floor, the Map).
 	 */
 	focused?: boolean;
 	/**
-	 * Whether the page's letters and signs go off with the site's when
-	 * single keys are turned off, as a key that works anywhere on a page
-	 * should. Arrows are not letters, and keys that work only on the thing
-	 * that has the focus can stay.
+	 * Whether the page's letters and signs go off with the site's when single
+	 * keys are turned off, as a key that works anywhere on a page should.
 	 */
 	letters?: boolean;
 };

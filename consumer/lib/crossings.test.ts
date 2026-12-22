@@ -109,6 +109,24 @@ describe('the daily read of the opt-out record', () => {
 		});
 	});
 
+	it('gives no time for one dated outside the years Postgres can store', async () => {
+		calls.length = 0;
+		await readOptout(
+			store,
+			quiet,
+			'did:plc:o1',
+			'https://pds.example',
+			{ missing: false },
+			page([
+				{
+					uri: 'at://did:plc:o1/net.simcluster.optout/3lbxyz2222222',
+					value: { createdAt: '+275760-01-01T00:00:00Z' }
+				}
+			])
+		);
+		expect(calls[0].args).toMatchObject({ p_has: true, p_made: null });
+	});
+
 	it('and when it has none', async () => {
 		calls.length = 0;
 		await readOptout(

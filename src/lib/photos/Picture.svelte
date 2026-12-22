@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import type { Photo } from './album.ts';
 	import type { Picture, PhotoSpace } from './space.svelte.ts';
 
@@ -51,7 +52,8 @@
 		if (!near) return;
 		// Kept as they are now: by the time this is let go, the props may name another photo.
 		const [from, held, cid] = [space, repo, blob];
-		picture = from.hold(held, cid, mime);
+		// Untracked, or a picture that fails would run this again, and be fetched again at once.
+		picture = untrack(() => from.hold(held, cid, mime));
 		return () => {
 			from.release(held, cid);
 			picture = null;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { guestsAmong, handedPass, isGuest, otherRoles, standingLine } from './guests.ts';
+import { guestsAmong, handedPass, isGuest } from './guests.ts';
 
 describe('isGuest', () => {
 	it('goes by the role, and by nothing else', () => {
@@ -18,17 +18,6 @@ describe('guestsAmong', () => {
 			{ did: 'did:plc:c', roles: ['admin', 'member'] }
 		]);
 		expect([...guests]).toEqual(['did:plc:b']);
-	});
-});
-
-describe('standingLine', () => {
-	it('says member or guest, and names the roles that say something more', () => {
-		expect(standingLine(['member'], 'simcluster')).toBe('You are a member of simcluster.');
-		expect(standingLine(['member', 'guest'], 'simcluster')).toBe('You are a guest of simcluster.');
-		expect(standingLine(['admin', 'member'], 'simcluster')).toBe(
-			'You are a member of simcluster (admin).'
-		);
-		expect(otherRoles(['member', 'guest', 'moderator'])).toEqual(['moderator']);
 	});
 });
 

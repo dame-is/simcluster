@@ -15,14 +15,17 @@
 	 * the status a card of its own instead (`status` false).
 	 *
 	 * It says how things stand (shown, or hidden until when), and hides you
-	 * for an hour, a day, a week or until you show yourself again. Hiding
-	 * again while hidden starts the time over. Nothing can be pressed until
-	 * the tab knows what you chose last (src/lib/settings/settings.svelte.ts).
+	 * for an hour, a day, a week or until you show yourself again: four
+	 * lengths of time joined into one control, with "Hide" beside it where
+	 * there is room. Hiding again while hidden starts the time over. Nothing
+	 * can be pressed until the tab knows what you chose last
+	 * (src/lib/settings/settings.svelte.ts).
 	 *
 	 * `brief` is for under a row that already says how things stand
-	 * (./PresenceFold.svelte): it leaves out the line that says you are shown,
-	 * and the rule over it, and keeps the line while you are hidden, for the
-	 * way to show yourself again.
+	 * (./PresenceFold.svelte, and the Presence row of
+	 * src/lib/ui/AccountMenu.svelte): it leaves out the line that says you are
+	 * shown, and keeps the line while you are hidden, for the way to show
+	 * yourself again.
 	 */
 
 	let { status = true, brief = false }: { status?: boolean; brief?: boolean } = $props();
@@ -48,7 +51,6 @@
 <div class="choice">
 	{#if status}
 		<StatusChoice />
-		{#if !brief}<hr />{/if}
 	{/if}
 	{#if brief}
 		<!-- The line below comes and goes in brief, so what it would say is said here as well. -->
@@ -74,7 +76,13 @@
 		</div>
 	{/if}
 	<div class="spans" role="group" aria-labelledby="{id}-hide">
-		<p id="{id}-hide" class="small muted">{hidden ? 'Change how long' : 'Hide where you are'}</p>
+		<p id="{id}-hide" class="small muted">
+			{#if hidden}
+				Change how long
+			{:else}
+				Hide<span class="sr-only"> where you are</span>
+			{/if}
+		</p>
 		<div class="row">
 			{#each SPANS as span (span.name)}
 				<button
@@ -95,12 +103,6 @@
 	.choice {
 		display: grid;
 		gap: 10px;
-	}
-
-	hr {
-		margin: 2px 0;
-		border: 0;
-		border-top: var(--edge) solid var(--border-subtle);
 	}
 
 	.state {
@@ -134,18 +136,48 @@
 		outline-offset: -1px;
 	}
 
+	/* What the control does, and the control: side by side where there is room, as "Hide" has, and stacked where not. */
 	.spans {
-		display: grid;
-		gap: 6px;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px 10px;
+		align-items: center;
 	}
 
+	.spans p {
+		flex: none;
+	}
+
+	/*
+	 * The four lengths of time are one choice, so they are drawn as one thing:
+	 * joined edge to edge, each sharing a rule with the next. Apart, they read
+	 * as four buttons like any others near them.
+	 */
 	.row {
+		flex: 1 1 16em;
 		display: grid;
 		grid-template-columns: repeat(4, minmax(0, 1fr));
-		gap: 4px;
 	}
 
 	.row .btn {
 		padding-inline: 4px;
+		border-radius: 0;
+	}
+
+	.row .btn + .btn {
+		margin-left: calc(var(--edge) * -1);
+	}
+
+	.row .btn:first-child {
+		border-radius: var(--radius-control) 0 0 var(--radius-control);
+	}
+
+	.row .btn:last-child {
+		border-radius: 0 var(--radius-control) var(--radius-control) 0;
+	}
+
+	/* The one under the pointer or holding the focus shows its whole edge over its neighbours'. */
+	.row .btn:is(:hover, :focus-visible) {
+		position: relative;
 	}
 </style>

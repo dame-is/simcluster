@@ -17,10 +17,10 @@
 	import { SITE_NAME } from '#lib/site.ts';
 
 	/**
-	 * Someone on the floor as an ID card, the way they come up when their disc
-	 * is pressed: their picture, their name and handle, where they are now,
-	 * and their status, if they have one. It fills the card that rises beside them (or a phone's sheet), and
-	 * its band, in the colour of the room they are in, runs to that card's
+	 * Someone on the floor as an ID card, which comes up when their disc is
+	 * pressed: their picture, their name and handle, where they are, and their
+	 * status. It fills the card that rises beside them (or a phone's sheet),
+	 * and its band, in the colour of the room they are in, runs to that card's
 	 * edges.
 	 *
 	 * From it, their full profile: their page in the Directory, when they are
@@ -44,11 +44,13 @@
 
 	/** Their name in the Directory's addresses: null when they are not in it, undefined until that is known. */
 	let slug = $state<string | null | undefined>(undefined);
+	// `person` is a new object whenever anyone's presence changes. Only another DID is someone else.
+	const did = $derived(person.did);
 	$effect(() => {
-		const did = person.did;
+		const asked = did;
 		slug = undefined;
-		void slugOf(did).then((found) => {
-			if (person.did === did) slug = found;
+		void slugOf(asked).then((found) => {
+			if (did === asked) slug = found;
 		});
 	});
 </script>
@@ -214,7 +216,6 @@
 		margin-top: 10px;
 	}
 
-	/* Their status: the emoji, then the words, and under them when it clears. */
 	.status {
 		display: flex;
 		gap: 8px;

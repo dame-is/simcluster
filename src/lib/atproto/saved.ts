@@ -1,21 +1,18 @@
 /**
- * What this browser keeps of the group's spaces between visits, so that a
- * member coming back sees the rooms at once and only what has changed since
- * is fetched (./copy.ts keeps the records here; the blocks, in
- * src/lib/blocks, and the names and faces, in ./known.svelte.ts, are kept
- * beside them).
+ * What this browser keeps of the group's spaces between visits, in IndexedDB,
+ * so that a member coming back sees the rooms at once and only what has
+ * changed since is fetched: the records (./copy.ts), the blocks
+ * (src/lib/blocks), and the names and faces (./known.svelte.ts).
  *
  * All of it is for members only, so it lasts no longer than the sign-in
  * that read it. It is one person's at a time: whose is written in
  * localStorage (MARK), and nothing is read or written for anyone else.
  * Signing out, a sign-in running out, and the group saying they are no
  * longer a member each clear it. If the tab goes before the clearing is
- * done, MARK still says it is owed, and the next visit does it. Another tab
- * open as they sign out finds the mark gone, and writes nothing more.
+ * done, MARK still says it is owed, and the next visit does it.
  *
  * The credential a member reads a space with is never kept, only what was
- * read. It is kept in IndexedDB; where that can't be used (some private
- * windows), or localStorage can't, nothing is kept and nothing fails.
+ * read. Where either store can't be used, nothing is kept and nothing fails.
  */
 
 const DB = 'simcluster-saved';
@@ -110,11 +107,7 @@ async function run<T>(
 
 let clearings = 0;
 
-/**
- * Clear everything kept, and then mark it as this person's (`then`), or as
- * nobody's. The mark says it is owed until it has been done, and goes on
- * saying so if it couldn't be.
- */
+/** Clear everything kept, and then mark it as this person's (`then`), or as nobody's. */
 async function clear(then: string | null) {
 	const mine = ++clearings;
 	setMark(OWED);
@@ -134,7 +127,6 @@ export function keepFor(did: string) {
 	if (mark() !== did) void clear(did);
 }
 
-/** Clear what is kept, if anything is: they signed out, or are no longer a member. */
 export function forgetSaved() {
 	if (mark() !== null) void clear(null);
 }

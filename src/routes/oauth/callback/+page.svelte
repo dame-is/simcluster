@@ -7,8 +7,7 @@
 	/**
 	 * Where a sign-in comes back to from the person's own server. The layout
 	 * finishes it (src/lib/atproto/account.svelte.ts) and goes on to where
-	 * they started; this page is what shows for the moment that takes: the
-	 * mark, waiting.
+	 * they started; this page is what shows for the moment that takes.
 	 */
 </script>
 
@@ -32,7 +31,7 @@
 		gap: 16px;
 		place-content: center;
 		justify-items: center;
-		min-height: calc(100dvh - var(--chrome-h));
+		min-height: calc(var(--window-h) - var(--chrome-h));
 		margin-top: var(--inset-top);
 		padding: var(--page-edge);
 		text-align: center;

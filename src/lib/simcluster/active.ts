@@ -22,7 +22,6 @@ import type { Pulse } from './client.ts';
  */
 export type Look = 'reading' | 'trouble' | 'stale' | 'behind' | 'live';
 
-/** How the count stands, from the last answer kept and whether the last read failed. */
 export function lookOf(pulse: Pick<Pulse, 'fresh'> | null, failed: boolean): Look {
 	if (!pulse) return failed ? 'trouble' : 'reading';
 	if (!pulse.fresh) return 'stale';

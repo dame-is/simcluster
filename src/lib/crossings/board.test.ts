@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { borderOf, leaders, parseBoard, readBoard, BoardError, sidesOf } from './board.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { boardReader, leaders, parseBoard, readBoard, BoardError, sidesOf } from './board.ts';
 
 /** A board as the test database sent it (consumer/sql/test_crossings.sql), trimmed. */
 const SAMPLE = {
@@ -78,8 +78,10 @@ describe('parseBoard', () => {
 	});
 });
 
+const connection = { url: 'https://example.supabase.co', key: 'sb_publishable_x' };
+
 describe('readBoard', () => {
-	const connection = { url: 'https://example.supabase.co', key: 'sb_publishable_x' };
+	afterEach(() => vi.restoreAllMocks());
 
 	it('calls the public function with the public key', async () => {
 		let asked: { url: string; init: RequestInit } | null = null;
@@ -107,6 +109,86 @@ describe('readBoard', () => {
 		const odd = (async () => new Response('{"at":1}', { status: 200 })) as unknown as typeof fetch;
 		await expect(readBoard(connection, null, odd)).rejects.toThrow(/does not understand/);
 	});
+
+	it('gives up after 20 seconds on a request that is never answered', async () => {
+		const wait = new AbortController();
+		const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(wait.signal);
+		const never = ((_: string, init?: RequestInit) =>
+			new Promise((_, reject) =>
+				init?.signal?.addEventListener('abort', () => reject(new Error('timed out')))
+			)) as unknown as typeof fetch;
+		const reading = readBoard(connection, null, never);
+		wait.abort();
+		await expect(reading).rejects.toThrow('could not be reached');
+		expect(timeout).toHaveBeenCalledWith(20_000);
+	});
+});
+
+describe('boardReader', () => {
+	/** A reader whose requests are answered by hand, and what it has shown and said. */
+	function reader() {
+		const answers: ((res: Response) => void)[] = [];
+		const seen: (string | undefined)[] = [];
+		const read = boardReader(
+			connection,
+			(board) => seen.push(board.season?.name),
+			(error) => seen.push((error as Error).message),
+			(() => new Promise((answer) => answers.push(answer))) as unknown as typeof fetch
+		);
+		const board = (name: string) =>
+			Response.json({ ...SAMPLE, season: { ...SAMPLE.season, name } });
+		return { answers, seen, read, board };
+	}
+
+	it('drops an older answer that comes after a newer one', async () => {
+		const { answers, seen, read, board } = reader();
+		const reads = [read(), read()];
+		answers[1](board('newer'));
+		await reads[1];
+		answers[0](board('older'));
+		await reads[0];
+		expect(seen).toEqual(['newer']);
+	});
+
+	it('says nothing of an older read that fails while a newer one is out', async () => {
+		const { answers, seen, read, board } = reader();
+		const reads = [read(), read()];
+		answers[0](new Response(null, { status: 503 }));
+		await reads[0];
+		answers[1](board('newer'));
+		await reads[1];
+		expect(seen).toEqual(['newer']);
+	});
+
+	it('shows an older board when the newer read brings none, whichever ends first', async () => {
+		const down = () => new Response(null, { status: 503 });
+		const late = reader();
+		const reads = [late.read(), late.read()];
+		late.answers[1](down());
+		await reads[1];
+		late.answers[0](late.board('older'));
+		await reads[0];
+		expect(late.seen).toEqual(['The board answered 503.', 'older']);
+
+		const early = reader();
+		const again = [early.read(), early.read()];
+		early.answers[0](early.board('older'));
+		await again[0];
+		early.answers[1](down());
+		await again[1];
+		expect(early.seen).toEqual(['older', 'The board answered 503.']);
+	});
+
+	it('hands over each read that had the last word', async () => {
+		const { answers, seen, read, board } = reader();
+		const first = read();
+		answers[0](board('one'));
+		await first;
+		const second = read();
+		answers[1](new Response(null, { status: 503 }));
+		await second;
+		expect(seen).toEqual(['one', 'The board answered 503.']);
+	});
 });
 
 describe('leaders', () => {
@@ -121,8 +203,7 @@ describe('leaders', () => {
 });
 
 describe('borders', () => {
-	it('names each border one way', () => {
-		expect(borderOf('C', 'A')).toBe('AC');
+	it('names the two teams either side', () => {
 		expect(sidesOf('BC')).toEqual(['B', 'C']);
 	});
 });

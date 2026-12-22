@@ -1,12 +1,11 @@
 <!--
   The live layer's place in the map's header: a short button saying it is
-  live, with how many members are active now, in place of the line that
-  says what other layers draw. It opens a small box with where the
-  listening stands, the pulse and whether it is stale, a way to pause, the
-  way to the replay of the past week, and a way back to the mutuals.
+  live, with how many members are active now, in place of the line that says
+  what other layers draw. It opens a small box with where the listening
+  stands, the pulse, a way to pause, and the ways to the replay and back to
+  the mutuals.
 
-  The box is a popover (the site's header opens its own the same way), so
-  Escape or a press anywhere else puts it away.
+  The box is a popover, so Escape or a press anywhere else puts it away.
 -->
 <script lang="ts">
 	import type { Pulse } from '#lib/simcluster/client.ts';
@@ -33,13 +32,11 @@
 		paused: boolean;
 		pulse: Pulse | null;
 		pulseError: string | null;
-		/** How long the page has listened, in milliseconds. */
 		listened: number;
 		gapped: boolean;
 		/** How many interactions between accounts on the map have been heard. */
 		heard: number;
 		onPause: (on: boolean) => void;
-		/** Go to the replay of the past week. */
 		onReplay: () => void;
 		onLeave: () => void;
 	} = $props();

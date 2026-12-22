@@ -1,26 +1,19 @@
 /**
  * Who is kept out of sight in the rooms for the member looking, by their
  * Bluesky blocks and mutes, and what of the rooms that takes away.
+ * hidden.svelte.ts reads what this decides from. Pure, so it can be tested
+ * without a browser.
  *
- * Blocks count both ways, as on Bluesky: someone the member blocks, or who
- * blocks them, directly or with a moderation list, is hidden from them.
- * Every member's copy of the site does this for them, so someone you block
- * is hidden from you in your copy, and you from them in theirs. Mutes count
- * one way only, and only if the member chooses: someone they mute is hidden
- * from them and isn't told, and still sees them.
+ * A block counts both ways, made directly or with a moderation list, as on
+ * Bluesky. A mute counts one way, and only if the member chooses.
  *
- * A moderation list doesn't block or mute anyone its subscriber follows,
- * as on Bluesky since @atproto/bsky's pull request #6080. Only the
- * subscriber's own follow counts: someone on the list following them back
- * changes nothing. A block or mute made directly holds whoever follows whom.
- *
- * Where conversation would otherwise look broken (the chat, the forum,
- * polls) what they wrote stays as a stub. A block's stub reads the same
- * either way, so it never says who blocked whom.
- *
- * Pure, so it can be tested without a browser.
+ * A moderation list doesn't block or mute anyone its subscriber follows, as
+ * on Bluesky since @atproto/bsky's pull request #6080. Only the subscriber's
+ * own follow counts, and a block or mute made directly holds whoever follows
+ * whom.
  */
 
+import { obj } from '#lib/data/json.ts';
 import type { Author, Db, Veil } from '#lib/data/types.ts';
 
 export type { Veil };
@@ -28,20 +21,16 @@ export type { Veil };
 /** Why someone is hidden: the member blocks them, they block the member, or the member mutes them. */
 export type Why = 'blocking' | 'blockedBy' | 'muted';
 
-/** How the member stands with one account, as far as their copy of the site has read. */
+/**
+ * How the member stands with one account, as far as their copy of the site
+ * has read, with lists counted in.
+ */
 export type Standing = {
-	/** The member blocks them: directly, or with a moderation list, unless the member follows them. */
 	blocking?: boolean;
-	/** They block the member: directly, or with a moderation list, unless they follow the member. */
 	blockedBy?: boolean;
-	/** The member mutes them: directly, or with a mute list, unless the member follows them. */
 	muted?: boolean;
 };
 
-/**
- * Why an account is hidden from the member, or null when it isn't. A block
- * either way always counts; a mute counts when `hideMutes`.
- */
 export function whyHidden(standing: Standing, hideMutes: boolean): Why | null {
 	if (standing.blocking) return 'blocking';
 	if (standing.blockedBy) return 'blockedBy';
@@ -50,12 +39,11 @@ export function whyHidden(standing: Standing, hideMutes: boolean): Why | null {
 }
 
 /**
- * How much of someone the member sees: everything (null); a stub, for a
- * block either way or a mute they chose to hide; or nothing yet (`wait`),
- * while it isn't known whether there is a block, so someone who blocks the
- * member isn't shown even for a moment. The member always sees themselves.
- * An account whose blocks couldn't be read counts as `known`, and is seen:
- * a server that is down shouldn't hide someone for good.
+ * How much of someone the member sees: everything (null), a stub, or nothing
+ * yet (`wait`), while it isn't known whether there is a block, so someone who
+ * blocks the member isn't shown even for a moment. An account whose blocks
+ * couldn't be read counts as `known`, and is seen: a server that is down
+ * shouldn't hide someone for good.
  */
 export type Sight = Veil | 'wait' | null;
 
@@ -73,13 +61,9 @@ export function sightOf(
 	return known ? null : 'wait';
 }
 
-const obj = (v: unknown): Record<string, unknown> | null =>
-	v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
-
 const isDid = (v: unknown): v is string =>
 	typeof v === 'string' && v.length <= 2048 && /^did:[a-z]+:[a-zA-Z0-9._:%-]+$/.test(v);
 
-/** A Bluesky list's address. */
 const isList = (v: unknown): v is string =>
 	typeof v === 'string' &&
 	/^at:\/\/did:[a-z]+:[a-zA-Z0-9._:%-]+\/app\.bsky\.graph\.list\/[A-Za-z0-9._:~-]{1,512}$/.test(v);
@@ -172,33 +156,29 @@ export async function readAll(
 }
 
 /**
- * The rooms as the member sees them, given how much of each author they
- * see (`sight`).
+ * The rooms as the member sees them, given how much of each author they see
+ * (`sight`).
  *
- * - The chat's messages, threads, replies, polls and comments of anyone
- *   hidden stay, marked with why (`veil`), so the room can show a stub in
- *   their place and the conversation around them still reads. Under a
- *   block what they wrote is emptied and their name taken off; under a mute
- *   it is kept, for the member to show if they want. A thread or poll that
- *   is a stub keeps everyone else's replies and comments under it.
- * - Scores, icebreaker answers, strokes and notes are left out:
- *   a stub there would say nothing.
- * - Anyone not known yet (`wait`) is left out everywhere, with whatever
- *   hangs off a thread or poll of theirs, until it is known.
- *
- * Some things stay as they are, so the rooms add up the same for every
- * member:
- *
- * - Votes in polls still count, as a like from a blocked
- *   account still counts on Bluesky. Their names come off what the
- *   notifications read (a poll vote's `at`), so
- *   nobody hidden is named there.
- * - A question they added to the icebreakers keeps its place in the
- *   rotation, without their name, as the site's own questions are. Taking it
- *   out would move every question after it by a day for this member only, so
- *   they would be answering a different question from everyone else.
+ * - Under a block what someone wrote is emptied and their name taken off;
+ *   under a mute it is kept, for the member to show if they want.
+ * - Scores, icebreaker answers, strokes and notes are left out: a stub there
+ *   would say nothing.
+ * - Anyone not known yet (`wait`) is left out everywhere, with whatever hangs
+ *   off a thread or poll of theirs.
+ * - Votes in polls still count, so a poll adds up the same for every member.
+ *   They lose the `at` that the notifications read, so nobody hidden is named
+ *   there.
+ * - A question they added to the icebreakers keeps its place, without their
+ *   name. Taking it out would move every question after it by a day for this
+ *   member only.
  */
-export function screen(db: Db, sight: (did: string) => Sight): Db {
+export function screen(db: Db, look: (did: string) => Sight): Db {
+	/** Each account looked up once, however much it wrote. */
+	const known = new Map<string, Sight>();
+	const sight = (did: string) => {
+		if (!known.has(did)) known.set(did, look(did));
+		return known.get(did) as Sight;
+	};
 	/** Seen in full, a stub, or left out (null). */
 	function veiled<T extends { by: Author; veil?: Veil }>(item: T, blank: Partial<T>): T | null {
 		const seen = sight(item.by.id);
@@ -268,7 +248,6 @@ export function screen(db: Db, sight: (did: string) => Sight): Db {
 	};
 }
 
-/** What a stub stands in for. */
 export type Stubbed = 'message' | 'thread' | 'reply' | 'poll' | 'comment' | 'post' | 'album';
 
 const PLURAL: Record<Stubbed, string> = {
@@ -282,9 +261,9 @@ const PLURAL: Record<Stubbed, string> = {
 };
 
 /**
- * What a stub says: how many things it stands for, and why, without a name.
- * A block's reads the same whoever blocked whom. `people` is how many wrote
- * them, said only for a mute: whom the member mutes is theirs to know.
+ * What a stub says, without a name. A block's reads the same whoever blocked
+ * whom. `people`, how many wrote what it stands for, is said only for a mute:
+ * whom the member mutes is theirs to know.
  */
 export function sayVeiled(veil: Veil, what: Stubbed, n = 1, people = 1): string {
 	const things =

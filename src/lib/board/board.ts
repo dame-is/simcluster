@@ -35,7 +35,7 @@ export const WIDTHS: Record<
 
 /** The most points one stroke keeps (x, y pairs), and the most strokes one record holds. */
 export const MAX_PAIRS = 1000;
-export const MAX_STROKES = 64;
+const MAX_STROKES = 64;
 
 /**
  * Strokes wait this long after the last one before they are written, so
@@ -43,7 +43,7 @@ export const MAX_STROKES = 64;
  * also written once it holds this many numbers.
  */
 export const QUIET_MS = 1500;
-export const BATCH_NUMBERS = 6000;
+const BATCH_NUMBERS = 6000;
 
 /** Whether strokes waiting to be written should go now rather than wait for a pause. */
 export const batchFull = (strokes: readonly Stroke[]) =>

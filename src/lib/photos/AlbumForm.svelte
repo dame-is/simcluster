@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { bytes } from '#lib/data/text.ts';
 	import WarningPicker from '#lib/labels/WarningPicker.svelte';
 	import BusyButton from '#lib/ui/BusyButton.svelte';
-	import { bytes, type Album } from './album.ts';
+	import type { Album } from './album.ts';
 	import {
 		addProblem,
 		albumProblem,
@@ -17,13 +18,8 @@
 	 * Making an album in the Photos room: pick up to 20 photos, describe
 	 * each for people who can't see it, give the album a title, and say if
 	 * it needs a content warning. It becomes a gallery on Grain
-	 * (./draft.ts). The page passes in the pool and is told the new album's
-	 * id.
-	 *
-	 * Given `to`, one of the member's own albums, the same form adds photos
-	 * to it instead: only the photos, as many as the album has room for,
-	 * going after its last. The page is told the album's id once they are
-	 * in, and `oncancel` puts the form away.
+	 * (./draft.ts). Given `to`, one of the member's own albums, the same form
+	 * adds photos to it instead, after its last.
 	 */
 	let {
 		space,
@@ -356,7 +352,6 @@
 		outline-offset: 2px;
 	}
 
-	/* How much is left, once little is: as the status box counts it. */
 	.count {
 		font-size: calc(0.86rem * var(--mono-scale));
 		color: var(--text-tertiary);

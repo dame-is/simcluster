@@ -11,8 +11,8 @@
  * over what this browser had: it is a choice, so the last one made stands.
  *
  * Like ./looked.svelte.ts it knows nothing of the account or the settings,
- * so the settings can hand it what the account holds, and it can hand them
- * what to send, without the two importing each other.
+ * so that they and it can hand each other what they hold without importing
+ * each other.
  */
 
 import type { RoomId } from '#lib/rooms.ts';
@@ -59,7 +59,6 @@ class Watching {
 		});
 	}
 
-	/** Whose it is now: an account's DID, or null for nobody, who has no news. */
 	use(did: string | null) {
 		if (did === this.#did) return;
 		this.#did = did;
@@ -67,22 +66,18 @@ class Watching {
 		this.chosen = this.#key ? load(this.#key) : null;
 	}
 
-	/** The account the choices are for, or null. */
 	get whose(): string | null {
 		return this.#did;
 	}
 
-	/** How a room says it has something new. */
 	modeOf(room: RoomId): NewsMode {
 		return modeIn(this.chosen, room);
 	}
 
-	/** Whether Home draws its pulls at all. */
 	get pulls(): boolean {
 		return pullsOn(this.chosen);
 	}
 
-	/** Whether Home points the way to a room with something new in it that is off the screen. */
 	pullsTo(room: RoomId): boolean {
 		return pullsTo(this.chosen, room);
 	}
@@ -100,12 +95,10 @@ class Watching {
 		this.#change(withPulls(this.chosen, on));
 	}
 
-	/** Every room watched again, and the pulls on. */
 	reset() {
 		this.#change(WATCH_ALL);
 	}
 
-	/** Where to send the choices: the settings say, when they start (src/lib/settings). */
 	keepWith(send: (news: RoomNews) => void) {
 		this.#send = send;
 	}

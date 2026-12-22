@@ -15,16 +15,11 @@
 	import { profiles, shown, unread, wantProfiles } from './profiles.svelte.ts';
 
 	/**
-	 * The servers the Directory's accounts are on, off Bluesky's own, and
-	 * which of them take new accounts: Pat's question in the forum, "is there
-	 * a way to see which servers are hosted by simcluster ppl?".
-	 *
-	 * Who is on which server comes from the graph file, as the rest of the
-	 * Directory does. Whether a server takes new accounts is asked of it
-	 * from this browser as the page opens (hosts.svelte.ts), and the servers
-	 * fall into three lists as they answer: taking new accounts, not open
-	 * for sign-ups, and no answer. The file knows who is on a server and not
-	 * who runs it, so the page says only who is on it.
+	 * The servers the Directory's accounts are on, off Bluesky's own
+	 * (hosts.ts), and which of them take new accounts. Each server is asked
+	 * that from this browser as the page opens (hosts.svelte.ts), and they fall
+	 * into three lists as they answer. The graph file knows who is on a server
+	 * and not who runs it, so the page says only who is on it.
 	 */
 	let { directory }: { directory: Directory } = $props();
 

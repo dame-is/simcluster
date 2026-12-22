@@ -17,30 +17,21 @@
 	/**
 	 * What the simcluster is and where the name came from, as an essay in a
 	 * card over a canvas, and on the canvas a timeline of every date the essay
-	 * gives (src/lib/about/). Every dated claim and every quotation was read at
-	 * its source; the sources are listed in src/lib/about/sources.ts, and the
-	 * essay cites them by key.
+	 * gives (src/lib/about/). The essay cites its sources by their key in
+	 * src/lib/about/sources.ts, where the rule for adding one is.
 	 *
-	 * The two keep step. Reading the essay moves the timeline: the moment the
-	 * reader has come to is the one it rests on, and the line is drawn as far
-	 * as they have read. A moment is found in the essay by where its first
-	 * source is cited in its section, or, where it has none, by the passage
-	 * marked for it (`data-moment`). Pressing a moment on the timeline scrolls
-	 * the essay to it, and the passage is tinted for a moment in the moment's
-	 * ink, which dries away.
-	 *
-	 * In a wide window the essay is a card down the left of the window, under
-	 * the site's tools, and the timeline has the rest. On a phone the timeline
-	 * has the top of the screen and the essay is a sheet over the rest, which
-	 * can be pulled up over the timeline to read with nothing beside it.
+	 * The two keep step: reading the essay moves the timeline, and pressing a
+	 * moment on the timeline scrolls the essay to it. A moment is found in the
+	 * essay by where its first source is cited in its section, or, where it has
+	 * none, by the passage marked for it (`data-moment`).
 	 */
 
 	type Part = { id: string; title: string };
 
 	/** The sections, read off the essay itself: a section given an id is one. */
 	let parts = $state<Part[]>([]);
-	/** The section being read, and the moment the reader has come to. */
 	let reading = $state('');
+	/** The moment the reader has come to. */
 	let current = $state<string | null>(null);
 	/** The furthest moment read, by its place in MOMENTS, or -1 before the first. */
 	let reached = $state(-1);
@@ -48,7 +39,6 @@
 	let atTop = $state(true);
 	/** On a phone, whether the essay has been pulled up over the timeline. */
 	let tall = $state(false);
-	/** What the essay covers of the canvas. */
 	let covered = $state<Insets>({ top: 0, bottom: 0 });
 
 	let scroller = $state<HTMLElement>();
@@ -68,7 +58,7 @@
 	/** The essay's sections, and where each moment is told: one element of the essay for each, in MOMENTS' order. */
 	let sectionEls: HTMLElement[] = [];
 	let anchors: (HTMLElement | null)[] = [];
-	/** A moment just pressed, which the essay is being taken to and which holds until the reader scrolls. */
+	/** A moment just pressed, which holds until the reader scrolls. */
 	let pinned: string | null = null;
 	let steering = false;
 	let holding = false;
@@ -153,7 +143,7 @@
 		};
 	}
 
-	/** The essay has come to the moment that was pressed: it holds there, and its passage is tinted. */
+	/** The essay has come to the moment that was pressed. */
 	function land() {
 		clearTimeout(steered);
 		steering = false;
@@ -202,7 +192,6 @@
 		steered = setTimeout(land, 1100);
 	}
 
-	/** One of the contents pressed: the essay goes to that section. */
 	function goTo(id: string) {
 		const node = scroller;
 		const section = node?.querySelector<HTMLElement>(`#${id}`);
@@ -213,7 +202,6 @@
 		node.scrollTo({ top, behavior: still() ? 'auto' : 'smooth' });
 	}
 
-	/** The contents open under the button that asked for them. */
 	function placeContents() {
 		const edge = contentsButton?.getBoundingClientRect();
 		if (!edge || !contentsPop) return;
@@ -463,12 +451,18 @@
 						<a href={resolve('/directory')}>Directory</a> are one place to find them.
 					</p>
 					<p>
-						The label is worked out from public follows and nothing else. Each month the labelled
-						accounts become the new seeds, and any account that at least 20 of them follow is added
-						to the pool.{@render cite('method')} Inside the pool only mutual follows count, where two
-						accounts follow each other. In the first pass, an account got the simfriends label if it sat
-						in a group where every account had at least 50 mutual follows inside the group, and the simcluster
-						label if that number was 62. Asked on 19 December how to get labelled, Ver answered: “First
+						The label is worked out from public follows and nothing else, in roughly two steps.{@render cite(
+							'method'
+						)}
+						First a pool of accounts to look at is gathered: each month the labelled accounts become the
+						new seeds, and any account that at least 20 of them follow joins the pool. Being in the pool
+						is not the label. Then every account in the pool is given a depth. It goes by mutual follows,
+						where two accounts follow each other, and by how closely an account’s mutuals are tied to
+						one another. The labels go to the deepest. So no fixed number of followers or mutuals earns
+						one: where an account lands depends on the rest of the network.
+					</p>
+					<p>
+						The method may change. Asked on 19 December how to get labelled, Ver answered: “First
 						pass used only mutual follows. See my thread under OP. May iterate on heuristics…”{@render cite(
 							'heuristics'
 						)}
@@ -550,16 +544,12 @@
 	/* The whole window, as Home has: the page is pulled up under the strip the site's tools stand in. */
 	.about {
 		position: relative;
-		height: 100dvh;
+		height: var(--window-h);
 		margin-top: calc(var(--bar-h) * -1);
 		overflow: clip;
 	}
 
-	/*
-	 * The essay: a card down the left of the window, from under the site's
-	 * tools to near its foot, as wide as reads well. Its head stays put and
-	 * the essay scrolls under it.
-	 */
+	/* A card down the left of the window. Its head stays put and the essay scrolls under it. */
 	.essay {
 		position: absolute;
 		top: calc(var(--bar-h) + var(--inset-top));
@@ -584,9 +574,8 @@
 	}
 
 	/*
-	 * On a phone it is a sheet over the foot of the screen, above the dock,
-	 * with the timeline over it. Pulled up, it covers the timeline but for a
-	 * strip at the top.
+	 * On a phone it is a sheet over the foot of the screen, above the dock.
+	 * Pulled up, it covers the timeline but for a strip at the top.
 	 */
 	@media (max-width: 760px) {
 		.essay {

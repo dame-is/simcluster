@@ -1,12 +1,10 @@
 <!--
   A switch: a few buttons side by side of which one is pressed, each as wide
   as the others. The pressed look slides to whichever is pressed (`thumb` in
-  src/lib/ui/motion.ts, and the `.switch` rules in src/motion.css, which
-  hold still for anyone who asks for less motion).
+  src/lib/ui/motion.ts).
 
   It is named by `label`, or by the heading whose id is `labelledby`. With
   `wide` it fills the line it is on; otherwise it is as wide as its words.
-  The settings pages use it (src/routes/settings).
 -->
 <script lang="ts" generics="T extends string">
 	import { thumb } from './motion.ts';
@@ -20,9 +18,7 @@
 		wide = false
 	}: {
 		options: readonly { id: T; name: string }[];
-		/** The one that is pressed. */
 		value: T;
-		/** Called with the one pressed. */
 		pick: (id: T) => void;
 		label?: string;
 		labelledby?: string;
