@@ -47,6 +47,7 @@
 	import { dismissOnly } from '#lib/ui/dismiss.ts';
 	import Fetched from '#lib/ui/Fetched.svelte';
 	import Header from '#lib/ui/Header.svelte';
+	import { settleAfterKeys } from '#lib/ui/settle.ts';
 	import { dismissSplash } from '#lib/ui/splash.ts';
 	import { trail } from '#lib/ui/trail.svelte.ts';
 	import { travel } from '#lib/ui/travel.ts';
@@ -87,6 +88,8 @@
 	onMount(countVisits);
 
 	onMount(dismissOnly);
+
+	onMount(settleAfterKeys);
 
 	onNavigate(travel);
 

@@ -10,6 +10,7 @@
 	import { roomById, type RoomId } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
 	import Disc from '#lib/ui/Disc.svelte';
+	import { fades } from '#lib/ui/fades.ts';
 	import { kept } from '#lib/ui/kept.svelte.ts';
 	import { still, thumb } from '#lib/ui/motion.ts';
 	import { AWAY_WAYS, awayFor, busiest, headline, rhythmOf, summaryOf, whenWas } from './away.ts';
@@ -33,7 +34,9 @@
 	 * offered next time, the same choice as on the Rooms page in Settings.
 	 *
 	 * Drawn by the layout, for whoever is signed in. It drops in as the other
-	 * dialogs do (`dialog.drop` in src/motion.css).
+	 * dialogs do (`dialog.drop` in src/motion.css). Where the window is too
+	 * short for it, what is in it scrolls inside its box and fades where there
+	 * is more (src/lib/ui/fades.ts).
 	 */
 
 	type Stop = RoomId | 'you';
@@ -175,7 +178,7 @@
 	}}
 >
 	{#if back}
-		<div class="body">
+		<div class="body" {@attach fades}>
 			<header class="head">
 				<p class="kicker mono">Welcome back</p>
 				<h2 id="{uid}-title" class="display">While you were away</h2>
@@ -401,8 +404,13 @@
 		border: var(--edge) solid var(--border-strong);
 		border-radius: var(--radius-card);
 		box-shadow: var(--shadow-pop);
-		overflow: auto;
-		overscroll-behavior: contain;
+		overflow: hidden;
+	}
+
+	/* The box keeps its edge and its shadow, and what is in it scrolls, fading where there is more (fades.ts). */
+	.away[open] {
+		display: flex;
+		flex-direction: column;
 	}
 
 	.away::backdrop {
@@ -413,7 +421,10 @@
 	.body {
 		display: grid;
 		gap: 20px;
+		min-height: 0;
 		padding: 22px 24px;
+		overflow-y: auto;
+		overscroll-behavior: contain;
 	}
 
 	.head {

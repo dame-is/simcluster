@@ -17,7 +17,7 @@ Before you call a change done, run all three of these. On 22 December 2026 all t
 
 ```sh
 npm run check   # types and Svelte's checks, about 15 seconds
-npm test        # Vitest, 189 files and 2,538 tests, about 25 seconds
+npm test        # Vitest, 196 files and 2,614 tests, about 25 seconds
 npm run lint    # Prettier, about 10 seconds; npm run format fixes what it finds
 ```
 
@@ -61,9 +61,11 @@ Change the source and run the command. Both `npm run palettes` and `npm run lexi
 
 **Phones are a layout of their own.** At 760px and under, the tools become a dock at the foot of the screen and what they open comes up as a sheet (`docs/interface.md`, "Getting about"). Look at a change at a phone's width and in a wide window, in light and in dark.
 
-**Something as tall as the window takes `--window-h`**, not `100dvh`. On an iPhone `100dvh` is no taller than the page, so a page made exactly that tall lost height to the keyboard and got it back a pixel at a time. `max-height` can still say `100dvh`. `docs/interface.md`, "Getting about", has the rest.
+**Something as tall as the window takes `--window-h`**, not `100dvh`. On an iPhone `100dvh` is no taller than the page, so a page made exactly that tall lost height to the keyboard and got it back a pixel at a time. `max-height` can still say `100dvh`. When the keys go an iPhone can also leave a page scrolled past its own foot, and `src/lib/ui/settle.ts` puts it back. `docs/interface.md`, "Getting about", has the rest.
 
 **Waiting shows the page's own layout** in bones (`src/lib/ui/Skeleton.svelte`), not a spinner. `docs/interface.md`, "Waiting", has how.
+
+**A box that scrolls fades at its edges** (`{@attach fades}`, from `src/lib/ui/fades.ts`), and a panel that can outgrow its window scrolls an inner box, with its heading and its close button above it. `docs/interface.md`, "Boxes that scroll", has how and which panels are left out.
 
 Prettier settles the rest: tabs, single quotes, no trailing commas, 100 columns. TypeScript is strict.
 

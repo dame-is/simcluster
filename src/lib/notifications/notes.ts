@@ -45,12 +45,14 @@ export type Note = {
 	personal: boolean;
 	/** For one from Bluesky: whether whoever did it is in the cluster. */
 	cluster?: boolean;
+	/** For an announcement: whether the person has dismissed it, so that only the list of announcements shows it. */
+	dismissed?: boolean;
 };
 
 /**
  * Which notifications a list shows: all of them; the simcluster's (the
  * rooms, announcements, and the cluster on Bluesky); all of Bluesky's; or
- * announcements.
+ * announcements, which has those the person dismissed from the others too.
  */
 export type Filter = 'all' | 'simcluster' | 'bluesky' | 'announcements';
 export const FILTERS: readonly Filter[] = ['all', 'simcluster', 'bluesky', 'announcements'];
@@ -60,9 +62,10 @@ export const fromCluster = (note: Note) => note.source !== 'bluesky' || note.clu
 
 /** Whether a list narrowed to `filter` shows a notification. */
 export function shows(filter: Filter, note: Note): boolean {
+	if (filter === 'announcements') return note.source === 'announcement';
+	if (note.dismissed) return false;
 	if (filter === 'simcluster') return fromCluster(note);
 	if (filter === 'bluesky') return note.source === 'bluesky';
-	if (filter === 'announcements') return note.source === 'announcement';
 	return true;
 }
 
@@ -71,10 +74,10 @@ export function shows(filter: Filter, note: Note): boolean {
  * announcement, something in the rooms about the person, something on
  * Bluesky from the cluster, or what happened while they were away. News
  * from around the group and Bluesky from elsewhere are listed without
- * counting.
+ * counting, and an announcement they dismissed doesn't count.
  */
 export const counts = (note: Note) =>
-	note.source === 'announcement' ||
+	(note.source === 'announcement' && !note.dismissed) ||
 	note.source === 'away' ||
 	(note.source === 'group' && note.personal) ||
 	(note.source === 'bluesky' && note.cluster === true);

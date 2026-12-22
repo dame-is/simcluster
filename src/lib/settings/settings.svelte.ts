@@ -31,6 +31,8 @@ import { liveAt, statusOf, statusRecord, type Status } from '#lib/data/status.ts
 import { watching } from '#lib/news/watch.svelte.ts';
 import { looked } from '#lib/news/looked.svelte.ts';
 import { ahead } from '#lib/news/news.ts';
+import { dismissedAhead } from '#lib/notifications/dismissed.ts';
+import { dismissed } from '#lib/notifications/dismissed.svelte.ts';
 import { seen } from '#lib/notifications/seen.svelte.ts';
 import { theme } from '#lib/theme.svelte.ts';
 import { tourAhead } from '#lib/tour/steps.ts';
@@ -123,6 +125,7 @@ class Settings {
 		// These are chosen elsewhere, and sent like a choice made here.
 		looked.keepWith((roomsLooked) => this.set({ roomsLooked }));
 		tour.keepWith((record) => this.set({ tour: record }));
+		dismissed.keepWith((announcementsDismissed) => this.set({ announcementsDismissed }));
 		watching.keepWith((roomNews) => this.set({ roomNews }));
 		// Someone coming back after a while: the account says whether they were on another device meanwhile.
 		away.askWith(() => void this.refresh());
@@ -186,6 +189,7 @@ class Settings {
 		this.#first = true;
 		this.#writes++;
 		seen.use(session?.did ?? null);
+		dismissed.use(session?.did ?? null);
 		this.status = null;
 		looked.use(session?.did ?? null);
 		tour.use(session?.did ?? null);
@@ -309,10 +313,13 @@ class Settings {
 		// Read further in this browser than the account says: the account catches up.
 		const theirSeen = theirs.notificationsSeen ? Date.parse(theirs.notificationsSeen) : 0;
 		if (seen.at > theirSeen) out.notificationsSeen = new Date(seen.at).toISOString();
-		// The same for a room looked in here later than the account says, and for
-		// the tour.
+		// The same for a room looked in here later than the account says, for the
+		// tour, and for announcements dismissed here.
 		if (ahead(looked.kept(), theirs.roomsLooked)) out.roomsLooked = looked.looks();
 		if (tour.whose && tourAhead(tour.record, theirs.tour)) out.tour = tour.record;
+		if (dismissedAhead(dismissed.uris, theirs.announcementsDismissed)) {
+			out.announcementsDismissed = dismissed.uris;
+		}
 		return out;
 	}
 
@@ -324,6 +331,7 @@ class Settings {
 			else client.choose(prefs.blueskyClient);
 		}
 		if (prefs.notificationsSeen) seen.advance(Date.parse(prefs.notificationsSeen));
+		if (prefs.announcementsDismissed) dismissed.take(prefs.announcementsDismissed);
 		if (prefs.status !== undefined) this.status = prefs.status ? statusOf(prefs.status) : null;
 		if (prefs.roomsLooked) looked.take(prefs.roomsLooked);
 		if (prefs.awaySummary && prefs.awaySummary !== away.pickedWay)

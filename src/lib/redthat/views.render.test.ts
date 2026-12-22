@@ -163,8 +163,7 @@ describe('the floor', () => {
 		expect(times(body, /Vote “The post called (one|two)” down/g)).toBe(2);
 		expect(times(body, '<button')).toBe(4);
 		// The score is between the arrows, so the line under the title says the comments.
-		expect(times(body, 'data-votes')).toBe(2);
-		expect(body).toContain('2 comments');
+		expect(body).toContain('>2 comments<');
 		expect(body).not.toMatch(/\d points? ·/);
 	});
 
@@ -179,9 +178,51 @@ describe('the floor', () => {
 
 	it('in a wide window keeps the arrows to the card, and the points on the tiles', () => {
 		const { body } = render(Floor, { props: { ...props, onpost: () => {} } });
-		expect(body).not.toContain('data-votes');
+		expect(body).not.toContain('data-boxed');
 		expect(times(body, /Vote “The post called one” up/g)).toBe(1);
 		expect(body).not.toMatch(/Vote “The post called two”/);
 		expect(body).toContain('9 points · 2 comments');
+	});
+
+	it('signs each tile at its foot with whoever posted it, and not a stub', () => {
+		for (const phone of [false, true]) {
+			display.phone = phone;
+			const { body } = render(Floor, { props: { ...props, onpost: () => {} } });
+			const signed = body.match(/<span class="by [^>]*>.*?<span class="handle [^>]*>/gs) ?? [];
+			// The two posts the member can see: their author's disc, drawn for the eye, and their handle.
+			expect(signed).toHaveLength(2);
+			for (const by of signed) {
+				expect(by).toContain('aria-hidden="true"');
+				expect(by).toContain('title="Ada"');
+				expect(by).toContain('--s: 22px');
+			}
+			// Said once for a screen reader too, in the tile's link or button.
+			expect(times(body, /<span class="sr-only">Posted by [^<]+\.<\/span>/g)).toBe(2);
+			expect(
+				times(body, /<(a|button)[^>]*class="face[^>]*>(?:(?!<\/(a|button)>).)*Posted by /gs)
+			).toBe(2);
+		}
+	});
+
+	it('puts whoever is talking in a post after its count of comments, in smaller discs', () => {
+		for (const phone of [false, true]) {
+			display.phone = phone;
+			const { body } = render(Floor, { props: { ...props, onpost: () => {} } });
+			// Only the first post has comments, from two people, whoever spoke last first.
+			const from = body.indexOf('<span class="talk ');
+			const talk = body.slice(from, body.indexOf('<span class="foot ', from));
+			expect(from).toBeGreaterThan(0);
+			expect(
+				body
+					.slice(0, from)
+					.replace(/<!--.*?-->/g, '')
+					.trimEnd()
+			).toMatch(/2 comments<\/span>$/);
+			expect(times(talk, '--s: 18px')).toBe(2);
+			expect(talk).toMatch(/title="kai".*title="noor"/s);
+			expect(times(body, /<span class="talk /g)).toBe(1);
+			// Nobody talking is at a tile's foot, where its author is.
+			expect(body).not.toMatch(/<span class="by [^>]*>(?:(?!<\/li>).)*title="(kai|noor)"/s);
+		}
 	});
 });

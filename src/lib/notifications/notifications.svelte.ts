@@ -17,7 +17,8 @@
  *
  * What is new is what is dated after the last time the list was looked at
  * (./seen.svelte.ts), and for Bluesky's, also after what the person has read
- * in their Bluesky app. Nothing here tells Bluesky what has been read: the
+ * in their Bluesky app. An announcement someone signed in has dismissed
+ * (./dismissed.svelte.ts) shows only in the list of announcements. Nothing here tells Bluesky what has been read: the
  * permission asked for covers listNotifications and nothing else.
  */
 
@@ -50,6 +51,7 @@ import {
 	subjectsOf,
 	type BlueskyItem
 } from './bluesky.ts';
+import { dismissed } from './dismissed.svelte.ts';
 import { groupNotes, WINDOW_MS } from './group.ts';
 import {
 	FILTERS,
@@ -143,7 +145,7 @@ class Notifications {
 	/** Every notification there is for this person, newest first. */
 	notes = $derived.by((): Note[] => {
 		const now = clock.now;
-		const lists: Note[][] = [announcementNotes(this.announcements, whoFor)];
+		const lists: Note[][] = [announcementNotes(this.announcements, whoFor, dismissed.uris)];
 		const me = store.me;
 		if (me) {
 			lists.push(groupNotes(store.db, me.id, { now, handle: account.handle, nameOf }));
@@ -190,6 +192,17 @@ class Notifications {
 		} catch {
 			// Kept for this visit.
 		}
+	}
+
+	/** The announcement a notification was made from, while it is still up. */
+	announcementOf(note: Note): Announcement | undefined {
+		return this.announcements.find((one) => `announcement ${one.uri}` === note.id);
+	}
+
+	/** Take an announcement out of the notifications, for this person only. The list of announcements keeps it. */
+	dismiss(note: Note) {
+		const one = this.announcementOf(note);
+		if (one) dismissed.add(one.uri);
 	}
 
 	/** Start reading announcements, and keep up with whoever signs in. Once per page load. */

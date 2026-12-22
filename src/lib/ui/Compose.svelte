@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import { fades } from './fades.ts';
 	import { display } from './screen.svelte.ts';
 
 	export { bones };
@@ -13,7 +14,9 @@
 	 * the screen, and this is a button over its corner, by the thumb, that
 	 * opens the form as a sheet. The sheet hangs from the top of the screen,
 	 * so the keyboard comes up under it and not over it. It drops into place
-	 * as the veil comes up behind it (`dialog.drop` in src/motion.css).
+	 * as the veil comes up behind it (`dialog.drop` in src/motion.css). Its
+	 * heading stays put, and the form scrolls under it where the screen is too
+	 * short, fading where there is more (./fades.ts).
 	 *
 	 * A room with other tools on the dock puts the button there with them
 	 * (`button={false}`, and `open()` from its own).
@@ -97,16 +100,17 @@
 			if (event.target === event.currentTarget) close();
 		}}
 	>
-		<div class="body">
-			<div class="head">
-				<h2 id="{uid}-title">{title}</h2>
-				<button class="btn x" data-kind="quiet" data-size="small" type="button" onclick={close}>
-					<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-						<path d="m4 4 8 8m0-8-8 8" fill="none" stroke="currentColor" stroke-width="1.6" />
-					</svg>
-					<span class="sr-only">Close</span>
-				</button>
-			</div>
+		<!-- The heading and the way out stay put, and the form scrolls under them, fading where there is more. -->
+		<div class="head">
+			<h2 id="{uid}-title">{title}</h2>
+			<button class="btn x" data-kind="quiet" data-size="small" type="button" onclick={close}>
+				<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+					<path d="m4 4 8 8m0-8-8 8" fill="none" stroke="currentColor" stroke-width="1.6" />
+				</svg>
+				<span class="sr-only">Close</span>
+			</button>
+		</div>
+		<div class="body" {@attach fades}>
 			{#if note}<p class="small muted">{note}</p>{/if}
 			{@render children()}
 		</div>
@@ -161,8 +165,15 @@
 		color: var(--text-primary);
 		background: var(--bg-elevated);
 		border: var(--edge) solid var(--border-strong);
+		overflow: hidden;
 		border-radius: var(--radius-dock);
 		box-shadow: var(--shadow-pop);
+	}
+
+	/* The box keeps its edge and its shadow: what is under its heading scrolls (./fades.ts). */
+	.sheet[open] {
+		display: flex;
+		flex-direction: column;
 	}
 
 	.sheet::backdrop {
@@ -178,19 +189,28 @@
 		border-radius: var(--radius-card);
 	}
 
-	.sheet[data-wide] .body {
-		padding: 18px;
+	.sheet .body {
+		min-height: 0;
+		padding: 12px 16px 16px;
+		overflow-y: auto;
+		overscroll-behavior: contain;
 	}
 
-	.sheet .body {
-		padding: 14px 16px 16px;
+	.sheet[data-wide] .body {
+		padding: 12px 18px 18px;
 	}
 
 	.head {
 		display: flex;
+		flex: none;
 		align-items: center;
 		justify-content: space-between;
 		gap: 12px;
+		padding: 14px 16px 0;
+	}
+
+	.sheet[data-wide] .head {
+		padding: 18px 18px 0;
 	}
 
 	.x {

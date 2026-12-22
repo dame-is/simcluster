@@ -1,10 +1,10 @@
 /**
  * How the redth.at room lays its posts out, as a floor or as a ledger
  * (./Floor.svelte, ./Ledger.svelte): which tile each post gets on the
- * floor, what the tile says under its title, how deep its tint is, how long
- * the bar of its votes is, whose discs it wears and which answer is quoted
- * beside it. Pure, so it can be tested. The posts and comments are the
- * community's (./community.ts).
+ * floor, what the tile says under its title and whether it has room for its
+ * author's handle, how deep its tint is, how long the bar of its votes is,
+ * who is talking in a post and which answer is quoted beside it. Pure, so it
+ * can be tested. The posts and comments are the community's (./community.ts).
  *
  * A tile's size goes by its post's place in the order picked (Hot, New or
  * Top), and its tint by how hot it is beside the others, so under New or Top
@@ -131,34 +131,43 @@ export function floorPlan(
 }
 
 /**
- * How many discs a tile `w` cells across has room for along its foot,
- * beside its way in and the count of the rest. A tile with the arrows on it
- * (`votes`) has those there in the way in's place, which are wider, so it has
- * room for fewer, and the narrowest for none.
+ * The most people talking in a post whose discs follow its count of
+ * comments. A tile shows as many of them as its line has room for
+ * (./Floor.svelte), and a count of any past these.
  */
-export function discsFor(w: number, votes = false): number {
-	if (votes) return Math.max(0, Math.min(4, Math.floor((w * 40 - 131) / 26)));
-	return Math.max(1, Math.min(4, Math.floor((w * 40 - 100) / 26)));
+export const TALKERS = 4;
+
+/** How a tile is signed along its foot: with its author's disc and handle, the disc alone, or not at all. */
+export type Signed = 'handle' | 'disc' | 'none';
+
+/**
+ * How a tile `w` cells across is signed along its foot, where the way in or
+ * the arrows are too. With room it has its author's disc and their handle,
+ * and with less the disc alone. A tile with the arrows on it (`votes`) has
+ * less room than one with only its way in, and on the narrowest, which the
+ * smallest phones have, the arrows take the whole foot and nobody signs it.
+ */
+export function signedWith(w: number, votes: boolean): Signed {
+	if (votes) return w >= 6 ? 'handle' : w >= 4 ? 'disc' : 'none';
+	return w >= 5 ? 'handle' : 'disc';
 }
 
 /**
- * Whose discs a tile wears, of the people talking in its post, and how many
- * of the rest the count after them stands for, where it has room for `room`
- * discs. The count takes a disc's place. With room for one alone, that is
- * the disc of whoever spoke last, and the rest go uncounted.
+ * Whether a tile's line under its title says how many comments its post has:
+ * every tile but a narrow one with no arrows, which has room for the points
+ * alone. The discs of whoever is talking follow the count, so a tile whose
+ * line leaves it out shows none.
  */
-export function discsOn<T>(talkers: readonly T[], room: number): { shown: T[]; more: number } {
-	if (talkers.length <= room) return { shown: [...talkers], more: 0 };
-	if (room < 2) return { shown: talkers.slice(0, Math.max(0, room)), more: 0 };
-	return { shown: talkers.slice(0, room - 1), more: talkers.length - (room - 1) };
-}
+export const saysComments = (w: number, votes: boolean, veiled = false): boolean =>
+	veiled || votes || w >= 5;
 
 /**
  * What a tile `w` cells across says under its title: its post's points, and
- * with room its comments and then its pictures. A tile with the arrows on it
- * (`votes`) has the score between them, so the line says the comments, and
- * the pictures a little sooner. A stub (`veiled`) has no votes to count and
- * no pictures to show, and says the comments.
+ * with room its pictures and its comments, the comments last so the discs of
+ * whoever is talking stand next to them. A tile with the arrows on it
+ * (`votes`) has the score between them, so the line leaves the points out,
+ * and has the pictures a little sooner. A stub (`veiled`) has no votes to
+ * count and no pictures to show, and says the comments.
  */
 export function tileSays(
 	post: Pick<Post, 'tally' | 'comments' | 'embed'>,
@@ -170,9 +179,10 @@ export function tileSays(
 	if (veiled) return comments;
 	const shots = post.embed?.kind === 'images' ? post.embed.images.length : 0;
 	const pictures = shots ? [count(shots, 'picture')] : [];
-	if (votes) return [comments, ...(w > 5 ? pictures : [])].join(' · ');
+	if (votes) return [...(w > 5 ? pictures : []), comments].join(' · ');
 	const points = count(post.tally.score, 'point');
-	return w < 5 ? points : [points, comments, ...(w > 7 ? pictures : [])].join(' · ');
+	if (!saysComments(w, votes)) return points;
+	return [points, ...(w > 7 ? pictures : []), comments].join(' · ');
 }
 
 /* ── How hot ── */

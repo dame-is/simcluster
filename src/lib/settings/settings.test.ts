@@ -474,6 +474,43 @@ describe('settings', () => {
 		});
 	});
 
+	describe('announcements dismissed', () => {
+		const uri = (rkey: string) => `at://did:plc:announcer/net.simcluster.announcement/${rkey}`;
+		const list = async () => (await import('#lib/notifications/dismissed.svelte.ts')).dismissed;
+
+		it('goes to the account, and is taken up from it on another device', async () => {
+			const { settings } = await load();
+			const dismissed = await list();
+			await settings.connect(session());
+			dismissed.add(uri('3a'));
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(fake.state.writes).toEqual([{ announcementsDismissed: [uri('3a')] }]);
+			fake.state.record = { announcementsDismissed: [uri('3b'), uri('3a')] };
+			await settings.refresh();
+			expect(dismissed.uris).toEqual([uri('3b'), uri('3a')]);
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(fake.state.writes).toHaveLength(1);
+		});
+
+		it('catches the account up with what was dismissed while it could not be reached', async () => {
+			const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+			fake.state.refuse = { error: 'ScopeMissingError', status: 403 };
+			const first = await load();
+			await first.settings.connect(session());
+			(await list()).add(uri('3b'));
+			vi.resetModules();
+			fake.state.refuse = null;
+			fake.state.record = { announcementsDismissed: [uri('3a')] };
+			const again = await load();
+			await again.settings.connect(session());
+			expect((await list()).uris).toEqual([uri('3b'), uri('3a')]);
+			await vi.advanceTimersByTimeAsync(1000);
+			// What this browser had is sent, and put together with the record as it is written (./prefs.ts).
+			expect(fake.state.writes).toEqual([{ announcementsDismissed: [uri('3b')] }]);
+			warned.mockRestore();
+		});
+	});
+
 	describe('which rooms are watched', () => {
 		const KEY = 'simcluster:room-news:did:plc:me';
 		const muted = { rooms: [{ room: 'arcade', mode: 'mute' }] };

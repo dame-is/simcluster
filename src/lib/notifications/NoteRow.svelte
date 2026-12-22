@@ -73,7 +73,8 @@
 	 * One notification: who did what, to what, and when. The whole row goes
 	 * to where it happened. New ones (dated after the list was last looked
 	 * at) are tinted and dotted. An announcement is drawn whole, as a note
-	 * pinned up, rather than as a line. One from Bluesky says whether it is
+	 * pinned up, rather than as a line, with a button to dismiss it where the
+	 * list has given it one. One from Bluesky says whether it is
 	 * from the cluster: if so it wears the Feed's ink and a simcluster tag,
 	 * and if not it is drawn quieter, with no ink. What happened while the
 	 * member was away goes nowhere: pressing it opens the summary of it
@@ -83,12 +84,15 @@
 		note,
 		fresh = false,
 		onpick,
+		ondismiss,
 		children
 	}: {
 		note: Note;
 		fresh?: boolean;
 		/** Called when the row is pressed: the panel closes itself. */
 		onpick?: () => void;
+		/** For an announcement: take it out of the list. Without it there is no button to. */
+		ondismiss?: () => void;
 		/** Anything more to put under it: the announcer's button to take it down. */
 		children?: import('svelte').Snippet;
 	} = $props();
@@ -140,17 +144,33 @@
 		<p class="a-text">{note.quote}</p>
 		<footer class="a-foot">
 			<span class="by small muted">From {names}</span>
-			{#if href}
-				<a
-					class="btn"
-					data-size="small"
-					{href}
-					target={external ? '_blank' : undefined}
-					rel={external ? 'noopener' : undefined}
-					onclick={onpick}
-				>
-					Read more
-				</a>
+			{#if href || ondismiss}
+				<span class="a-do">
+					{#if ondismiss}
+						<button
+							class="btn dismiss"
+							data-size="small"
+							data-kind="quiet"
+							type="button"
+							title="It stays in the list under Announcements"
+							onclick={ondismiss}
+						>
+							Dismiss
+						</button>
+					{/if}
+					{#if href}
+						<a
+							class="btn"
+							data-size="small"
+							{href}
+							target={external ? '_blank' : undefined}
+							rel={external ? 'noopener' : undefined}
+							onclick={onpick}
+						>
+							Read more
+						</a>
+					{/if}
+				</span>
 			{/if}
 		</footer>
 		{@render children?.()}
@@ -471,9 +491,25 @@
 		gap: 8px;
 	}
 
+	.a-do {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+		margin-left: auto;
+	}
+
+	/* Last in the row, its word ends where the time above it does, and its padding reaches past. */
+	.dismiss:last-child {
+		margin-right: -10px;
+	}
+
 	@media (max-width: 760px) {
 		.note {
 			padding: 12px 10px 12px 8px;
+		}
+
+		.dismiss:last-child {
+			margin-right: -12px;
 		}
 	}
 </style>
