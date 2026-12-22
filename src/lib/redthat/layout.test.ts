@@ -5,10 +5,10 @@ import {
 	DEEP,
 	floorPlan,
 	floorShape,
+	hasWayIn,
 	heatOf,
 	mostVotes,
 	readView,
-	saysComments,
 	sheetCells,
 	signedWith,
 	splitBar,
@@ -181,19 +181,37 @@ describe('the floor’s plan', () => {
 });
 
 describe('how a tile is signed along its foot', () => {
-	it('has the author’s handle beside their disc where there is room, and the disc alone where there is less', () => {
-		expect(signedWith(3, false)).toBe('disc');
-		expect(signedWith(4, false)).toBe('disc');
-		expect(signedWith(5, false)).toBe('handle');
-		expect(signedWith(10, false)).toBe('handle');
+	it('has the author’s handle beside their disc where there is room beside the arrows, and the disc alone where there is less', () => {
+		expect(signedWith(4)).toBe('disc');
+		expect(signedWith(5)).toBe('disc');
+		expect(signedWith(6)).toBe('handle');
+		expect(signedWith(9)).toBe('handle');
 	});
 
-	it('has less room beside the arrows, and none on the narrowest tile', () => {
-		expect(signedWith(3, true)).toBe('none');
-		expect(signedWith(4, true)).toBe('disc');
+	it('goes unsigned on the narrowest tile, where the arrows take the whole foot', () => {
+		expect(signedWith(3)).toBe('none');
+	});
+
+	it('has less room for the handle where the way in stands beside the arrows', () => {
 		expect(signedWith(5, true)).toBe('disc');
-		expect(signedWith(6, true)).toBe('handle');
-		expect(signedWith(9, true)).toBe('handle');
+		expect(signedWith(6, true)).toBe('disc');
+		expect(signedWith(7, true)).toBe('handle');
+		expect(signedWith(10, true)).toBe('handle');
+	});
+});
+
+describe('the way in on a tile in a wide window', () => {
+	it('stands beside the arrows on a tile with room for both and for its author', () => {
+		expect(hasWayIn(3)).toBe(false);
+		expect(hasWayIn(4)).toBe(false);
+		expect(hasWayIn(5)).toBe(true);
+		expect(hasWayIn(10)).toBe(true);
+		for (let w = 5; w <= 12; w++) expect(signedWith(w, true)).not.toBe('none');
+	});
+
+	it('is on every tile of the floor at its widest, however many posts there are', () => {
+		for (const posts of [1, 3, 6, 7, 8, 9, 14])
+			for (const tile of floorPlan(posts, 18, true).tiles) expect(hasWayIn(tile.w)).toBe(true);
 	});
 });
 
@@ -205,38 +223,23 @@ describe('what a tile says under its title', () => {
 	const plain = { ...post('plain', 9, 2), comments: 1 };
 	const pictured = { ...post('pictured', 4, 2, 1), comments: 12, embed: shots };
 
-	it('is the points on a narrow tile, with the comments and then the pictures as it widens', () => {
-		expect(tileSays(plain, 4, false)).toBe('9 points');
-		expect(tileSays(plain, 5, false)).toBe('9 points · 1 comment');
-		expect(tileSays(pictured, 7, false)).toBe('3 points · 12 comments');
-		expect(tileSays(plain, 8, false)).toBe('9 points · 1 comment');
+	it('is the comments, with the pictures before them on a tile with room', () => {
+		expect(tileSays(plain, 3)).toBe('1 comment');
+		expect(tileSays(pictured, 5)).toBe('12 comments');
+		expect(tileSays(pictured, 6)).toBe('3 pictures · 12 comments');
+		expect(tileSays(plain, 9)).toBe('1 comment');
+	});
+
+	it('leaves the points to the arrows at the tile’s foot, on a tile of any width', () => {
+		for (let w = 3; w <= 12; w++) expect(tileSays(pictured, w)).not.toContain('point');
 	});
 
 	it('says the comments last, where the discs of whoever is talking follow them', () => {
-		expect(tileSays(pictured, 8, false)).toBe('3 points · 3 pictures · 12 comments');
-		expect(tileSays(pictured, 6, true)).toBe('3 pictures · 12 comments');
+		for (let w = 3; w <= 12; w++) expect(tileSays(pictured, w)).toMatch(/12 comments$/);
 	});
 
-	it('leaves the points to the arrows where the tile has them, and says the comments', () => {
-		expect(tileSays(plain, 3, true)).toBe('1 comment');
-		expect(tileSays(pictured, 5, true)).toBe('12 comments');
-		expect(tileSays(plain, 9, true)).toBe('1 comment');
-	});
-
-	it('says only the comments on a stub, which has no votes or pictures to show', () => {
-		expect(tileSays(pictured, 9, false, true)).toBe('12 comments');
-		expect(tileSays(pictured, 9, true, true)).toBe('12 comments');
-	});
-
-	it('counts the comments on every tile but a narrow one with no arrows', () => {
-		expect(saysComments(4, false)).toBe(false);
-		expect(saysComments(5, false)).toBe(true);
-		expect(saysComments(3, true)).toBe(true);
-		expect(saysComments(3, false, true)).toBe(true);
-		// Where the line counts them, it says so, and where it doesn't, it doesn't.
-		for (const votes of [false, true])
-			for (let w = 3; w <= 12; w++)
-				expect(tileSays(pictured, w, votes).includes('comments')).toBe(saysComments(w, votes));
+	it('says only the comments on a stub, which has no pictures to show', () => {
+		expect(tileSays(pictured, 9, true)).toBe('12 comments');
 	});
 });
 
