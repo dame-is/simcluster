@@ -19,6 +19,13 @@
 	 * and their badge is edged in ink. The bars along the foot are worked out
 	 * from their DID (bars.ts).
 	 *
+	 * A guest (src/lib/atproto/guests.ts) gets a `guest` pass, which is the
+	 * same card with what a guest has in the place of what the list gives:
+	 * "Guest pass" for the number, what it is good for in place of the label,
+	 * and a band of all four inks along the top, since a guest belongs to
+	 * none of the map's communities more than another. A guest may be on the
+	 * saved list all the same, and their pass is still a pass.
+	 *
 	 * A `fresh` badge is being handed over now: a light passes across it,
 	 * once. When is for whoever shows it to say, as --sheen-at. It also
 	 * catches the light where it is told the light is: --glare is how
@@ -34,6 +41,7 @@
 		directory,
 		member,
 		joined,
+		guest = false,
 		size = 'full',
 		foot = true,
 		fresh = false
@@ -50,6 +58,8 @@
 		member: Member | null | undefined;
 		/** The day they joined, as YYYY-MM-DD. Left off the badge when it is not known. */
 		joined?: string | null;
+		/** Whether it is a guest pass. */
+		guest?: boolean;
 		/** `small` is for a window with little room. */
 		size?: 'full' | 'small';
 		/** The strip along its foot, with the bars and their DID. Left off where there is very little room. */
@@ -57,34 +67,40 @@
 		fresh?: boolean;
 	} = $props();
 
-	const top = $derived(member && directory ? directory.communities.indexOf(member.community) : -1);
+	/** Their entry in the list, for the badge to say: a guest pass says nothing of it, or of its being read. */
+	const entry = $derived(guest ? null : member);
+	const top = $derived(entry && directory ? directory.communities.indexOf(entry.community) : -1);
 	const code = $derived(barsLaidOut(did));
 </script>
 
 <article
 	class="badge"
 	data-size={size}
-	style:--c={member && directory ? communityColor(directory, member.community) : undefined}
-	aria-label="{name}’s badge"
+	data-guest={guest ? '' : undefined}
+	style:--c={entry && directory ? communityColor(directory, entry.community) : undefined}
+	aria-label="{name}’s {guest ? 'guest pass' : 'badge'}"
 >
+	{#if guest}<i class="inks" aria-hidden="true"></i>{/if}
 	<i class="punch" aria-hidden="true"></i>
 
 	<header class="band">
 		<span class="issuer">
-			{#if member === undefined}
+			{#if entry === undefined}
 				<i class="bone" data-shape="disc" style:--bone-s="24px" aria-hidden="true"></i>
 			{:else}
 				<Logo lit={top < 0 ? undefined : top} />
 			{/if}
 			<span class="display">{SITE_NAME}</span>
 		</span>
-		{#if member}
+		{#if guest}
+			<p class="pass mono">Guest pass</p>
+		{:else if entry}
 			<p class="number mono">
 				<span class="k" aria-hidden="true">No.</span>
 				<span class="sr-only">Number</span>
-				{cardNumber(member.number)}
+				{cardNumber(entry.number)}
 			</p>
-		{:else if member === undefined}
+		{:else if entry === undefined}
 			<p class="number mono" aria-hidden="true"><i class="bone" style:--bone-w="3.2em"></i></p>
 		{/if}
 	</header>
@@ -102,14 +118,19 @@
 			/>
 		</div>
 
-		{#if member !== null || joined}
+		{#if guest || entry !== null || joined}
 			<dl class="fields">
-				{#if member !== null}
+				{#if guest}
+					<div>
+						<dt>Good for</dt>
+						<dd>Every room</dd>
+					</div>
+				{:else if entry !== null}
 					<div>
 						<dt>Label</dt>
 						<dd>
-							{#if member && directory}
-								<Tier {directory} {member} />
+							{#if entry && directory}
+								<Tier {directory} member={entry} />
 							{:else}
 								<i class="bone" style:--bone-w="5.5em" aria-hidden="true"></i>
 							{/if}
@@ -179,6 +200,39 @@
 	.badge[data-size='small'] {
 		--pad: 12px;
 		width: 232px;
+	}
+
+	/*
+	 * A guest pass is banded in all four inks, slanted as on an airmail
+	 * envelope, where a badge has its community's colour.
+	 */
+	.badge[data-guest] {
+		border-top-width: var(--edge);
+	}
+
+	.inks {
+		height: 9px;
+		background: repeating-linear-gradient(
+			115deg,
+			var(--data-1) 0 14px,
+			var(--data-2) 14px 28px,
+			var(--data-3) 28px 42px,
+			var(--data-4) 42px 56px
+		);
+	}
+
+	/* What stands where the number does: filled, so it is told from a number at a glance. */
+	.pass {
+		padding: 4px 8px;
+		font-size: calc(0.74rem * var(--mono-scale));
+		font-weight: 700;
+		line-height: 1.2;
+		color: var(--text-on-accent);
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		white-space: nowrap;
+		background: var(--fill-primary);
+		border-radius: 3px;
 	}
 
 	/* Where a lanyard clips on: a slot punched through the card, so the paper behind shows. */
@@ -336,6 +390,11 @@
 
 	.badge[data-size='small'] .number {
 		font-size: calc(1.1rem * var(--mono-scale));
+	}
+
+	.badge[data-size='small'] .pass {
+		padding: 3px 6px;
+		font-size: calc(0.66rem * var(--mono-scale));
 	}
 
 	.badge[data-size='small'] .face {

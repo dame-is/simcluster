@@ -3,6 +3,7 @@
 	import { beforeNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { faceFor, wantFaces } from '#lib/atproto/faces.svelte.ts';
+	import { group } from '#lib/atproto/group.svelte.ts';
 	import { handleOf } from '#lib/atproto/names.svelte.ts';
 	import OpenIn from '#lib/clients/OpenIn.svelte';
 	import { SITE_NAME } from '#lib/site.ts';
@@ -14,6 +15,7 @@
 	import { loadDirectory, shortDate } from './load.ts';
 	import MemberCard, { bones } from './MemberCard.svelte';
 	import type { Directory } from './members.ts';
+	import { passHref } from './passes.ts';
 	import { peek } from './peek.svelte.ts';
 	import { profiles, wantProfiles } from './profiles.svelte.ts';
 
@@ -32,7 +34,8 @@
 	 * their own server and the handle on the group's member list. Their
 	 * profile is not asked of Bluesky, which would tell Bluesky's public API
 	 * who is in a members-only group (src/lib/atproto/names.svelte.ts). For
-	 * the same reason it has no follow button. An account in the Directory
+	 * the same reason it has no follow button. A guest's says they are one,
+	 * and leads to their pass (./GuestsList.svelte). An account in the Directory
 	 * is public already, and its card reads Bluesky as the Directory does.
 	 *
 	 * A press outside it, Escape, or going to another page puts it away. In a
@@ -53,6 +56,7 @@
 	/** For someone not in the Directory: only what this browser has already. */
 	const face = $derived(target ? faceFor(target.did) : undefined);
 	const name = $derived(face?.name || target?.name || '');
+	const guest = $derived(!!target && !!group.guests?.has(target.did));
 	const handle = $derived(
 		target ? (profiles.get(target.did)?.handle ?? handleOf(target.did)) : null
 	);
@@ -192,6 +196,7 @@
 					<span class="strip">
 						<Logo />
 						<span class="display">{SITE_NAME}</span>
+						{#if guest}<span class="pass mono">Guest</span>{/if}
 					</span>
 					<span class="face">
 						<Avatar did={target.did} {name} src={face?.photo} size={48} shape="photo" />
@@ -199,9 +204,11 @@
 							<strong>{name}</strong>
 							{#if handle}<span class="handle mono">@{handle}</span>{/if}
 							<span class="where mono">
-								{directory
-									? `Not in the Directory’s list of ${shortDate(directory.gathered).replaceAll(' ', '\u00a0')}`
-									: 'The Directory’s list didn’t load'}
+								{guest
+									? 'Asked in by the group'
+									: directory
+										? `Not in the Directory’s list of ${shortDate(directory.gathered).replaceAll(' ', '\u00a0')}`
+										: 'The Directory’s list didn’t load'}
 							</span>
 						</span>
 					</span>
@@ -219,6 +226,8 @@
 					>
 						Directory page
 					</a>
+				{:else if guest}
+					<a class="btn" data-size="small" href={passHref(target.did)}>Guest pass</a>
 				{/if}
 				<OpenIn did={target.did} small />
 			</div>
@@ -318,6 +327,13 @@
 		background: var(--bg-secondary);
 		border-bottom: var(--edge) solid var(--border-subtle);
 		--logo-size: 22px;
+	}
+
+	.outside .pass {
+		margin-left: auto;
+		font-size: calc(0.76rem * var(--mono-scale));
+		font-weight: 600;
+		color: var(--text-secondary);
 	}
 
 	.outside .face {

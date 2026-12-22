@@ -61,6 +61,25 @@ describe('YourCard', () => {
 		expect(card()).toContain('--bone-w: 5.5em');
 	});
 
+	it('is a guest’s pass in small for a guest, with no bones to wait for in its band', () => {
+		group.standing = { ...member, roles: ['member', 'guest', 'moderator'] };
+		const body = card();
+		const band = body.match(/<div class="band[\s\S]*?<\/div>/)![0];
+		expect(band).toContain('data-guest');
+		expect(band).toContain('Guest pass');
+		expect(band).not.toContain('bone');
+		// The seal says guest, once, and the other roles follow it.
+		expect(body).toContain('<span>Guest</span>');
+		expect(body).not.toContain('<span>Member</span>');
+		expect(body.match(/<li class="pill[^"]*">guest</g)).toBeNull();
+		expect(body).toMatch(/<li class="pill[^"]*">moderator</);
+	});
+
+	it('calls nobody a guest who is not in the group', () => {
+		group.standing = { ...member, member: false, roles: ['guest'] };
+		expect(card()).not.toContain('Guest');
+	});
+
 	it('is nothing for someone signed out', () => {
 		account.status = 'out';
 		account.did = null;

@@ -9,8 +9,10 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { account } from '#lib/atproto/account.svelte.ts';
+	import { group } from '#lib/atproto/group.svelte.ts';
+	import { handedPass } from '#lib/atproto/guests.ts';
 	import Badge from '#lib/directory/Badge.svelte';
-	import { cardNumber, loadDirectory } from '#lib/directory/load.ts';
+	import { cardNumber, dayOf, loadDirectory } from '#lib/directory/load.ts';
 	import type { Directory, Member } from '#lib/directory/members.ts';
 	import { profiles, unread } from '#lib/directory/profiles.svelte.ts';
 	import { EASE, QUICK, still } from './motion.ts';
@@ -47,6 +49,11 @@
 	 * Someone who joined before there was any of this has it the next time
 	 * they are here (`late`), with words that say so and the day they did
 	 * join on the badge.
+	 *
+	 * A guest is handed a guest pass, with words of their own: someone with
+	 * the group's guest role, or someone who has just joined and is not on
+	 * the saved list while the group is invite-only, since then only an admin's
+	 * asking gets them in and the role may not have been given yet (handedPass in src/lib/atproto/guests.ts).
 	 */
 	let {
 		titleId,
@@ -103,12 +110,17 @@
 	const short = $derived((innerHeight.current ?? 800) < 600);
 
 	/** The day they joined, where they are, as the saved list writes a day: null when it is not known. */
-	const day = $derived.by(() => {
-		const at = since ? new Date(since) : null;
-		if (!at || Number.isNaN(at.getTime())) return null;
-		const two = (n: number) => String(n).padStart(2, '0');
-		return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
-	});
+	const day = $derived(dayOf(since));
+
+	/** Whether what they are handed is a guest pass. A list that did not load leaves it to the role. */
+	const guest = $derived(
+		handedPass({
+			roles: group.standing?.roles,
+			justJoined: !late,
+			inviteOnly: group.face?.joinPolicy === 'invite',
+			onList: directory && member !== undefined ? member !== null : undefined
+		})
+	);
 
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -257,7 +269,7 @@
 	<div class="scene" bind:this={scene}>
 		<div class="issue">
 			<div class="slot mono" aria-hidden="true">
-				<span>{groupName} · members</span>
+				<span>{groupName} · {guest ? 'guests' : 'members'}</span>
 				<i class="lamp"></i>
 			</div>
 			<div class="feed">
@@ -274,6 +286,7 @@
 								{directory}
 								{member}
 								joined={day}
+								{guest}
 								size={small ? 'small' : 'full'}
 								foot={!short}
 								fresh
@@ -285,7 +298,17 @@
 		</div>
 
 		<div class="words" bind:this={words}>
-			{#if late}
+			{#if guest}
+				<h2 id={titleId} class="display" style:--i="0">
+					{late ? 'Here’s your guest pass' : 'You’re in'}
+				</h2>
+				<p id="{titleId}-line" style:--i="1">
+					Welcome to {groupName}{called ? `, ${called}` : ''}. {late
+						? 'Your guest pass opens'
+						: 'This is your guest pass, and it opens'} every members’ room. What you write in them is
+					kept in your own account, and only members can read it.
+				</p>
+			{:else if late}
 				<h2 id={titleId} class="display" style:--i="0">Here’s your badge</h2>
 				<p id="{titleId}-line" style:--i="1">
 					You joined {groupName} before badges were handed out{called ? `, ${called}` : ''}. This

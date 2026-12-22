@@ -4,10 +4,12 @@
 	import { access } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
+	import { GUEST_ROLE } from '#lib/atproto/guests.ts';
 	import { rolesWorn } from '#lib/atproto/roles.ts';
 	import { client } from '#lib/clients/client.svelte.ts';
 	import { cardNumber, communityColor } from '#lib/directory/load.ts';
 	import { mine } from '#lib/directory/mine.svelte.ts';
+	import { passHref } from '#lib/directory/passes.ts';
 	import Tier from '#lib/directory/Tier.svelte';
 	import { SITE_NAME } from '#lib/site.ts';
 	import Disc from './Disc.svelte';
@@ -23,6 +25,11 @@
 	 * the group, as chips: a seal for being a member, and one for each role its
 	 * host gives you (src/lib/atproto/roles.ts). Someone signed in who is not a
 	 * member is told in a line what that means for them instead.
+	 *
+	 * A guest (src/lib/atproto/guests.ts) has "Guest" on the seal, and their
+	 * band is their guest pass's: the four inks along its top, and "Guest
+	 * pass" where a number and a label would be. The way to their profile is
+	 * the way to their pass, unless they are in the Directory's list too.
 	 *
 	 * Three places show it. The account menu (./AccountMenu.svelte) takes the
 	 * two halves apart, the band as the head of its panel and the rest in the
@@ -57,7 +64,11 @@
 	} = $props();
 
 	const now = $derived(access());
-	const roles = $derived(rolesWorn(group.standing?.roles));
+	const guest = $derived(group.isGuest);
+	/** The chips after the seal, which says member or guest itself. */
+	const roles = $derived(
+		rolesWorn(group.standing?.roles).filter((role) => !guest || role !== GUEST_ROLE)
+	);
 
 	$effect(() => {
 		if (open && account.did) untrack(() => mine.look());
@@ -67,22 +78,26 @@
 	const profile = $derived.by(() => {
 		const did = account.did;
 		if (!did || card === undefined) return undefined;
-		return card
-			? {
-					href: resolve('/directory/[account]', { account: card.member.slug }),
-					outside: false,
-					says: 'Your profile'
-				}
-			: { href: client.profile(did), outside: true, says: `Profile ${client.inApp}` };
+		if (card) {
+			const href = resolve('/directory/[account]', { account: card.member.slug });
+			return { href, outside: false, says: 'Your profile' };
+		}
+		if (guest) return { href: passHref(did), outside: false, says: 'Your guest pass' };
+		return { href: client.profile(did), outside: true, says: `Profile ${client.inApp}` };
 	});
 </script>
 
 {#snippet band()}
 	<div
 		class="band mono"
-		style:--c={card ? communityColor(card.directory, card.member.community) : undefined}
+		data-guest={guest ? '' : undefined}
+		style:--c={card && !guest ? communityColor(card.directory, card.member.community) : undefined}
 	>
-		{#if card === undefined}
+		{#if guest}
+			<Logo />
+			<span class="issuer display">{SITE_NAME}</span>
+			<span class="pass">Guest pass</span>
+		{:else if card === undefined}
 			<i class="bone" data-shape="disc" style:--bone-s="22px" aria-hidden="true"></i>
 			<i class="bone" style:--bone-w="4.5em" aria-hidden="true"></i>
 			<span class="carries">
@@ -172,7 +187,7 @@
 							stroke-linejoin="round"
 						/>
 					</svg>
-					<span>Member</span>
+					<span>{guest ? 'Guest' : 'Member'}</span>
 				</li>
 				{#each roles as role (role)}
 					<li class="pill">{role}</li>
@@ -241,6 +256,32 @@
 		border-radius: var(--round) var(--round) 0 0;
 		transition: border-color var(--motion-panel) var(--ease-soft);
 		--logo-size: var(--you-mark, 22px);
+	}
+
+	/*
+	 * A guest's is edged in all four inks, slanted, as their pass is
+	 * (src/lib/directory/Badge.svelte). They are drawn under a clear edge, so
+	 * that they follow the band's round corners, and the band's own colour is
+	 * laid over them from the foot of that edge (4px) down.
+	 */
+	.band[data-guest] {
+		background:
+			linear-gradient(var(--bg-secondary) 0 0) 0 4px no-repeat border-box,
+			repeating-linear-gradient(
+					115deg,
+					var(--data-1) 0 14px,
+					var(--data-2) 14px 28px,
+					var(--data-3) 28px 42px,
+					var(--data-4) 42px 56px
+				)
+				border-box;
+		border-top-color: transparent;
+	}
+
+	.pass {
+		font-weight: 700;
+		color: var(--text-primary);
+		white-space: nowrap;
 	}
 
 	.no {

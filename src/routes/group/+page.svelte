@@ -119,7 +119,7 @@
 		<p class="small">{GROUP_STANDING}</p>
 		<p class="small muted">
 			{#if policy === 'invite'}
-				Invitations go to the accounts labelled {tiers} on Bluesky.
+				Invitations go to the accounts labelled {tiers} on Bluesky, and now and then to a guest.
 				<a href="{resolve('/about')}#joining">How the label works</a>.
 			{:else if policy}
 				{POLICY[policy]}
@@ -157,6 +157,12 @@
 					</button>
 				{:else if standing.member}
 					<YourCard part="face" />
+					{#if group.isGuest}
+						<p>
+							Someone who runs the group asked you in, and every members’ room is open to you, the
+							same as for anyone else here.
+						</p>
+					{/if}
 					{#if !standing.confirmed}
 						<p>
 							The group has added you. Confirm it to say you are in, which puts you on the member

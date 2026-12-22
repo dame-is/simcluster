@@ -9,6 +9,7 @@
 	import { resolve } from '$app/paths';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { OPTOUT } from '#lib/atproto/config.ts';
+	import { group } from '#lib/atproto/group.svelte.ts';
 	import {
 		boardReader,
 		leaders,
@@ -257,6 +258,9 @@
 						You're on team <strong>{myTeam}</strong>.
 					{:else if onMap}
 						The saved map has no community for you, so you aren't on a team this season.
+					{:else if dir && group.isGuest}
+						You're here as a guest, so you aren't on a team. The teams are the Map's communities,
+						which are drawn from the labelled accounts.
 					{:else if dir}
 						You aren't on the map saved on {longDate(dir.gathered)}, so you aren't on a team this
 						season. Teams are only redrawn when the map is.

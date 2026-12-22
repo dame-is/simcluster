@@ -59,6 +59,14 @@ export const compactCount = (n: number) => COMPACT.format(n);
 /** A number as it is printed on a card: at least three figures, "004". */
 export const cardNumber = (n: number) => String(n).padStart(3, '0');
 
+/** The day a moment falls on where the visitor is, in the file's own form (YYYY-MM-DD): null when it is no date. */
+export function dayOf(moment: string | null | undefined): string | null {
+	const at = moment ? new Date(moment) : null;
+	if (!at || Number.isNaN(at.getTime())) return null;
+	const two = (n: number) => String(n).padStart(2, '0');
+	return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+}
+
 /** A day in the file's own form (YYYY-MM-DD) as "19 Dec 2026", for a card's small print. */
 export function shortDate(day: string): string {
 	const [y, m, d] = day.split('-').map(Number);

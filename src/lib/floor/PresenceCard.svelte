@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { faceFor } from '#lib/atproto/faces.svelte.ts';
+	import { group } from '#lib/atproto/group.svelte.ts';
 	import { handleOf } from '#lib/atproto/names.svelte.ts';
 	import { client } from '#lib/clients/client.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
@@ -9,6 +10,7 @@
 	import { timeAhead } from '#lib/data/text.ts';
 	import Avatar from '#lib/directory/Avatar.svelte';
 	import { slugOf } from '#lib/directory/load.ts';
+	import { passHref } from '#lib/directory/passes.ts';
 	import { profiles } from '#lib/directory/profiles.svelte.ts';
 	import { roomById, type Room } from '#lib/rooms.ts';
 	import PresenceChoice from '#lib/settings/PresenceChoice.svelte';
@@ -22,7 +24,7 @@
 	 * edges.
 	 *
 	 * From it, their full profile: their page in the Directory, when they are
-	 * in the list it reads, or otherwise their profile in the app this
+	 * in the list it reads, a guest's pass, or otherwise their profile in the app this
 	 * visitor reads Bluesky with. Whether they are in the list is found out
 	 * the first time a card opens: the list is read then, once a visit.
 	 *
@@ -37,6 +39,7 @@
 	const where = $derived(roomById(person.place) ?? null);
 	const status = $derived(person.status);
 	const their = $derived(person.you ? 'your' : 'their');
+	const guest = $derived(!!group.guests?.has(person.did));
 	const titleId = $props.id();
 
 	/** Their name in the Directory's addresses: null when they are not in it, undefined until that is known. */
@@ -56,7 +59,7 @@
 	<header class="band">
 		<p class="issuer mono">
 			<span>{SITE_NAME}</span>
-			<span class="kind">{person.you ? 'You' : 'Member'}</span>
+			<span class="kind">{person.you ? 'You' : guest ? 'Guest' : 'Member'}</span>
 		</p>
 		{@render close()}
 	</header>
@@ -120,6 +123,8 @@
 			<a class="btn" data-kind="primary" href={resolve('/directory/[account]', { account: slug })}>
 				Open {their} full profile
 			</a>
+		{:else if slug === null && guest}
+			<a class="btn" data-kind="primary" href={passHref(person.did)}>Open {their} guest pass</a>
 		{:else if slug === null}
 			<a class="btn" href={client.profile(person.did)} rel="noopener noreferrer">
 				Open {their} profile {client.inApp}
