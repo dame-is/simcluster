@@ -13,6 +13,11 @@ const fake = vi.hoisted(() => ({
 }));
 
 vi.mock('./account.svelte.ts', () => ({ account: fake.account }));
+// A room still being built, whichever the site lists at the time: Photos, a members' room, stands in.
+vi.mock('#lib/rooms.ts', async (actual) => ({
+	...(await actual<typeof import('#lib/rooms.ts')>()),
+	UNDER_CONSTRUCTION: new Set(['photos'])
+}));
 vi.mock('./group.svelte.ts', () => ({ group: fake.group }));
 vi.mock('#lib/data/store.svelte.ts', () => ({ store: fake.store }));
 

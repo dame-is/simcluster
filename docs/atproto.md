@@ -708,7 +708,7 @@ As in the rooms: the group labels a record in the board's space with a `com.atpr
 
 ## Rooms under construction
 
-A room listed in `UNDER_CONSTRUCTION` in `src/lib/rooms.ts` is still being built, and only members whose roles in the group include `admin` can go in, to try it. Photos is listed. redth.at was too, until it opened to members on 21 December 2026. The site reads the roles from the host's answer about the signed-in member (`group.standing.roles`, `isAdmin` in `src/lib/atproto/access.svelte.ts`). To any other member, `gate` answers `building`: Home, the menu of places, the overview and the card of a picked room mark the room "Under construction" instead of "Members only", the page says it isn't open yet (`src/lib/ui/Locked.svelte`), and the tour leaves it out (`progressOf` in `src/lib/tour/steps.ts`). Their browser doesn't open the room's space either: each room's page connects only when `gate` lets them in, and the layout closes the space if that stops being so. An admin in the room sees a line under its name saying members can't come in yet.
+A room listed in `UNDER_CONSTRUCTION` in `src/lib/rooms.ts` is still being built, and only members whose roles in the group include `admin` can go in, to try it. None is listed now. redth.at was, until it opened to members on 21 December 2026, and Photos was, until it opened on 22 December 2026. The site reads the roles from the host's answer about the signed-in member (`group.standing.roles`, `isAdmin` in `src/lib/atproto/access.svelte.ts`). To any other member, `gate` answers `building`: Home, the menu of places, the overview and the card of a picked room mark the room "Under construction" instead of "Members only", the page says it isn't open yet (`src/lib/ui/Locked.svelte`), and the tour leaves it out (`progressOf` in `src/lib/tour/steps.ts`). Their browser doesn't open the room's space either: each room's page connects only when `gate` lets them in, and the layout closes the space if that stops being so. An admin in the room sees a line under its name saying members can't come in yet.
 
 This is what the site shows, not what keeps a space private. The photo pool's space lets every member read and write, so a member can read it from Grain or any other app. Someone who isn't a member is shut out as from any members' room, with no mention of the building work. Taking a room out of `UNDER_CONSTRUCTION` opens it to members. Only members' rooms can be listed there: `gate` lets anyone into an open room before it asks who they are, and `src/lib/rooms.test.ts` checks that the two lists don't overlap.
 
@@ -769,7 +769,7 @@ As in the rooms and Rainshare: the group labels a record in the space with a `co
 
 [Grain](https://grain.social) is a photo-sharing app on atproto. Its galleries can be kept for a group: a space of the type `social.grain.group.pool`, key `self`, that the group owns and whose members read and write. The Photos room is a view of this group's pool inside the site. An album in the room is a Grain gallery, written with Grain's own record types, so the same records are meant to show on grain.social to members signed in there.
 
-The room is under construction: only the group's admins can go in for now. See [Rooms under construction](#rooms-under-construction).
+The room opened to members on 22 December 2026. Before that, only the group's admins could go in, to try it ([Rooms under construction](#rooms-under-construction)).
 
 ### Making the pool
 

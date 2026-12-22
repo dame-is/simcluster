@@ -379,6 +379,7 @@ export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>([
  * can go in, to try them; a member sees a sign saying the room isn't open
  * yet (src/lib/atproto/access.svelte.ts, src/lib/ui/Locked.svelte). The
  * tour leaves them out. Take a room out of here to open it to members.
+ * None is listed since Photos opened, on 22 December 2026.
  *
  * Only members' rooms can be listed: an open room (OPEN_ROOMS) is let into
  * before anyone is asked who they are (./rooms.test.ts).
@@ -387,7 +388,7 @@ export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>([
  * anything private: a member could still read the room's space from
  * elsewhere, Grain say, if the space is there.
  */
-export const UNDER_CONSTRUCTION: ReadonlySet<RoomId> = new Set<RoomId>(['photos']);
+export const UNDER_CONSTRUCTION: ReadonlySet<RoomId> = new Set<RoomId>([]);
 
 /**
  * The floor: its size in cells, a clear cell all round the rooms, the square
