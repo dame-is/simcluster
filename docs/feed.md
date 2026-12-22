@@ -31,7 +31,7 @@ Quiet alone is not enough. Measured on 21 December 2026, from one place, Jetstre
 
 **How long it takes.** The same day, replaying 15 minutes took under a second, 30 minutes 3 to 5 seconds, 45 minutes 5 to 9, and an hour 10 to 25, with a slow start of 7 to 13 seconds. So the room starts half an hour back: the list showed after about 6 seconds, against about 11 for an hour. The rest comes in below as the reader scrolls. When the Feed was first built the hour took one to three seconds, so these numbers change with Jetstream, and will drift.
 
-**Further back.** At the end of the list the room reads the two hours before, on separate sockets that close once they reach the start of what is already loaded. It can keep doing that until Jetstream has nothing older. Version 1 kept about 36 and a half hours when measured; version 2 says it keeps about 36. Asking for older than that gets an `OutdatedCursor` info message, and the room says it has reached the end. If the stretch can't be read, the room says so and offers to try again. Until 21 December 2026 it counted the stretch as read and went on to the one before, which left a hole.
+**Further back.** At the end of the list the room reads the two hours before, on separate sockets that close once they reach the start of what is already loaded. It keeps doing that while the end stays in view, until Jetstream has nothing older or three stretches in a row have brought nothing that fits what is chosen; then a button reads on. An end reached while Jetstream can't be reached is read past once the connection is back. Version 1 kept about 36 and a half hours when measured; version 2 says it keeps about 36. Asking for older than that gets an `OutdatedCursor` info message, and the room says it has reached the end. If the stretch can't be read, the room says so and offers to try again. Until 21 December 2026 it counted the stretch as read and went on to the one before, which left a hole.
 
 **Coming and going.** Leaving the room keeps the stream open for a minute, so opening a thread and coming back doesn't start over. A hidden tab lets go of its sockets after a minute and picks up from its cursors when it is shown again. So does a tab that was opened out of sight.
 
@@ -89,7 +89,7 @@ The AppView puts each account's and each post's labels in what it returns, and t
 - `!warn`: the post is covered, with a button to show it.
 - `porn`, `sexual`, `nudity` and `graphic-media` (and `gore`, its older name): the pictures or video are covered, shown, or the post is left out of the timeline and of replies, as the person has chosen on Bluesky, once they let the site read that. Until then they are covered, with a button to show them. Signed out, the adult ones can't be uncovered here at all. The rules are the ones every room shares ([Content warnings](atproto.md#content-warnings)).
 
-Signed in, posts are read through the person's own server, so the AppView answers as it would in Bluesky's app: a muted account's posts are covered and a block either way hides the post. If their server won't pass the question on, or doesn't answer, posts and threads are read as anyone sees them. When the AppView doesn't answer at all, posts stay as bones and are asked for again after 5 seconds, then less often, up to once a minute.
+Signed in, posts are read through the person's own server, so the AppView answers as it would in Bluesky's app: a muted account's posts are covered and a block either way hides the post. If their server won't pass the question on (a refusal, or a 501 from one that can't), posts and threads are read as anyone sees them, and liking and reposting are off. If it only fails to answer, a thread offers to try again, and a post the list has nothing of yet is shown as anyone sees it, with liking and reposting off until their server answers: what anyone sees doesn't say what the person has already liked or whom they block. Posts that got no answer, from their server or from the AppView, are asked for again after a second and a half, then less often, up to once a minute, one call at a time. As soon as any call is answered, or the browser is back online, all of them are asked for at once.
 
 This is not all of Bluesky's moderation. Labelers the person subscribes to are not asked, and neither are the words they mute. Someone who relies on those should know that the Feed falls short of the app there.
 
@@ -123,6 +123,7 @@ src/lib/feed/
   hosts.ts                         the Jetstream hosts, what differs between them, which is next, and opening a message (tested)
   jetstream.ts                     the sockets: lanes, catching up, reading back, moving between hosts (tested)
   timeline.ts                      posts, reposts and deletes in order, and what is shown (tested)
+  further.ts                       what the list does as its end comes near (tested)
   feed.svelte.ts                   the room's state: the stream, the choices, new posts (tested)
   appview.ts, posts.svelte.ts      reading posts and threads from the AppView (posts.svelte.ts tested)
   moderation.ts                    which labels hide or cover what (tested)

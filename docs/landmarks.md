@@ -12,7 +12,7 @@ The rooms inside are listed in `SUBROOMS` in `src/lib/rooms.ts`. Each has its ow
 
 ## Where the data comes from
 
-Each room starts from a snapshot in `static/landmarks/` and tops it up in the visitor's browser with what the project has published since (`src/lib/landmarks/live.ts`). If the top-up fails, or takes more than eight seconds, the room shows the snapshot and says how old it is.
+Each room starts from a snapshot in `static/landmarks/` and tops it up in the visitor's browser with what the project has published since (`src/lib/landmarks/live.ts`). The room opens on the snapshot as soon as it is read, and the topped-up one takes its place when it comes, leaving a search, a sort, a list or a preview as it was. Where the address names something the snapshot doesn't have, the room waits for the top-up before it says there is no such thing. If the top-up fails, or takes more than eight seconds, the snapshot stays and the room says how old it is.
 
 | File               | Gathered from                                                                                              | Topped up from                                                                    |
 | ------------------ | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
