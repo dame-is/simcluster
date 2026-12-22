@@ -9,13 +9,11 @@
 	import { settings } from './settings.svelte.ts';
 
 	/**
-	 * You, at the foot of a list of who is around, folded into one row so the
-	 * list keeps the room: your disc, where you are, your status in a line,
-	 * and whether the other members see where you are (a dot while they do, a
-	 * dashed ring and "Hidden" while they don't). Pressing the row unfolds
-	 * your status and who sees where you are in full (./PresenceChoice.svelte),
-	 * and pressing it again folds them away. The list it is in can fold it
-	 * when it is put away (`open`, bound), so it opens short again.
+	 * You, at the foot of a list of who is around, folded into one row: your
+	 * disc, where you are, your status, and whether the other members see where
+	 * you are. Pressing the row unfolds ./PresenceChoice.svelte. The list it is
+	 * in can fold it when it is put away (`open`, bound), so it opens short
+	 * again.
 	 *
 	 * `where` false is for a list that already says where you are, such as a
 	 * room's.
@@ -171,7 +169,6 @@
 		white-space: nowrap;
 	}
 
-	/* Whether they see where you are: a tag, with the dot PresenceChoice draws. */
 	.seen {
 		display: inline-flex;
 		align-items: center;

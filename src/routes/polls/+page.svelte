@@ -10,7 +10,8 @@
 	import { DURATIONS, isOpen, timeLeft } from '#lib/data/polls.ts';
 	import { POLL_OPTION, POLL_OPTIONS, POLL_QUESTION, store } from '#lib/data/store.svelte.ts';
 	import { count } from '#lib/data/text.ts';
-	import type { PollMethod, PollResults } from '#lib/data/types.ts';
+	import type { PollMethod } from '#lib/data/types.ts';
+	import { unsent } from '#lib/forum/unsent.svelte.ts';
 	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import PollCard from '#lib/polls/PollCard.svelte';
 	import { roomById } from '#lib/rooms.ts';
@@ -29,11 +30,7 @@
 
 	const room = roomById('polls')!;
 
-	/*
-	 * What the group has pinned to the top of the polls (src/lib/talk/pins.ts),
-	 * by the poll's id. The latest pinned goes first, and a pin for a set time
-	 * comes down by itself.
-	 */
+	/* What the group has pinned to the top of the polls (src/lib/talk/pins.ts), by the poll's id. */
 	const pins = $derived(pinsOn(store.shared?.pins ?? [], 'poll'));
 
 	// The poll that is open is in the address, so a poll can be linked to.
@@ -49,7 +46,6 @@
 	// it (src/lib/blocks). Nobody here can comment on it while it is one.
 	const veil = $derived(open ? hidden.veilOf(open) : null);
 
-	/** How many comments each poll has. */
 	const talk = $derived.by(() => {
 		const out = new Map<string, number>();
 		for (const { poll } of store.db.comments) out.set(poll, (out.get(poll) ?? 0) + 1);
@@ -81,10 +77,7 @@
 	/* ── Asking ── */
 
 	let compose = $state<ReturnType<typeof Compose>>();
-	let question = $state('');
-	let options = $state(['', '']);
-	let results = $state<PollResults>('voters');
-	let method = $state<PollMethod>('single');
+	const draft = $derived(unsent.poll);
 
 	/** The ways a poll can be voted in, as the form offers them, with a short name for the fold. */
 	const METHODS: { value: PollMethod; label: string; short: string; hint?: string }[] = [
@@ -97,26 +90,25 @@
 			hint: 'Counted by instant runoff: the answer with the fewest first choices goes out and its votes move to their next choice, until one answer has more than half.'
 		}
 	];
-	/** How long it runs: a place in DURATIONS, or 'date' for until a date and time. */
-	let length = $state('0');
-	let until = $state('');
 
 	/** When the poll would close if put up now: null for no end, NaN when the date is not one yet. */
 	function closesAt(now: number): number | null {
-		if (length === 'date') {
-			const at = until ? new Date(until).getTime() : Number.NaN;
+		if (draft.length === 'date') {
+			const at = draft.until ? new Date(draft.until).getTime() : Number.NaN;
 			return Number.isFinite(at) ? at : Number.NaN;
 		}
-		const ms = DURATIONS[Number(length)]?.ms ?? null;
+		const ms = DURATIONS[Number(draft.length)]?.ms ?? null;
 		return ms === null ? null : now + ms;
 	}
 
-	const filled = $derived(options.filter((option) => option.trim()).length);
+	const filled = $derived(draft.options.filter((option) => option.trim()).length);
 	const dateBad = $derived(
-		length === 'date' && until !== '' && !((closesAt(clock.now) ?? 0) > clock.now)
+		draft.length === 'date' && draft.until !== '' && !((closesAt(clock.now) ?? 0) > clock.now)
 	);
 	const ready = $derived(
-		!!question.trim() && filled >= 2 && (length !== 'date' || (until !== '' && !dateBad))
+		!!draft.question.trim() &&
+			filled >= 2 &&
+			(draft.length !== 'date' || (draft.until !== '' && !dateBad))
 	);
 
 	/** The earliest a poll can be set to close, for the date field: the next minute, local time. */
@@ -133,15 +125,11 @@
 		event.preventDefault();
 		const closes = closesAt(Date.now());
 		if (closes !== null && !(closes > Date.now())) return;
-		const id = store.startPoll(question, options, results, closes, method);
+		const id = store.startPoll(draft.question, draft.options, draft.results, closes, draft.method);
 		if (!id) return;
+		const asked = unsent.takePoll();
+		store.ifRefused(id, () => unsent.giveBackPoll(asked));
 		sent = id;
-		question = '';
-		options = ['', ''];
-		results = 'voters';
-		method = 'single';
-		length = '0';
-		until = '';
 		only = 'all';
 		compose?.close();
 	}
@@ -162,16 +150,19 @@
 
 	/* ── Commenting ── */
 
-	let body = $state('');
+	const body = $derived(open ? (unsent.comments.get(open.id) ?? '') : '');
 	let said = $state<string | null>(null);
 
 	function comment(event: SubmitEvent) {
 		event.preventDefault();
 		if (!open) return;
-		const id = store.comment(open.id, body);
+		const poll = open.id;
+		const words = body;
+		const id = store.comment(poll, words);
 		if (!id) return;
+		store.ifRefused(id, () => unsent.giveBackComment(poll, words));
 		said = id;
-		body = '';
+		unsent.comments.delete(poll);
 	}
 </script>
 
@@ -209,7 +200,10 @@
 		<div class="polls" data-view="poll">
 			<div class="column">
 				{#if open}
-					<PollCard poll={open} big pin={openPin} />
+					<!-- Another poll starts it again: rounds opened in one are not open in the next. -->
+					{#key open.id}
+						<PollCard poll={open} big pin={openPin} />
+					{/key}
 					{#if ownPoll}
 						<div class="small yours">
 							{#if confirming === open.id}
@@ -291,7 +285,7 @@
 									class="field"
 									rows="3"
 									maxlength="4000"
-									bind:value={body}
+									bind:value={() => body, (v) => open && unsent.comments.set(open.id, v)}
 									required></textarea>
 								<BusyButton
 									label="Post comment"
@@ -428,29 +422,29 @@
 								id="poll-question"
 								class="field"
 								maxlength={POLL_QUESTION}
-								bind:value={question}
+								bind:value={draft.question}
 								required
 							/>
 						</div>
 
 						<fieldset>
 							<legend class="label">Answers</legend>
-							{#each options as _, i (i)}
+							{#each draft.options as _, i (i)}
 								<div class="option" in:fold>
 									<input
 										class="field"
 										aria-label="Answer {i + 1}"
 										placeholder="Answer {i + 1}"
 										maxlength={POLL_OPTION}
-										bind:value={options[i]}
+										bind:value={draft.options[i]}
 									/>
-									{#if options.length > 2}
+									{#if draft.options.length > 2}
 										<button
 											class="btn x"
 											data-kind="quiet"
 											data-size="small"
 											type="button"
-											onclick={() => (options = options.filter((_, k) => k !== i))}
+											onclick={() => (draft.options = draft.options.filter((_, k) => k !== i))}
 										>
 											<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
 												<path
@@ -465,12 +459,12 @@
 									{/if}
 								</div>
 							{/each}
-							{#if options.length < POLL_OPTIONS}
+							{#if draft.options.length < POLL_OPTIONS}
 								<button
 									class="btn"
 									data-size="small"
 									type="button"
-									onclick={() => (options = [...options, ''])}
+									onclick={() => (draft.options = [...draft.options, ''])}
 								>
 									Add an answer
 								</button>
@@ -481,7 +475,8 @@
 							<summary>
 								<span>Advanced</span>
 								<span class="mono muted">
-									{METHODS.find((m) => m.value === method)?.short} · {results === 'voters'
+									{METHODS.find((m) => m.value === draft.method)?.short} · {draft.results ===
+									'voters'
 										? 'results after voting'
 										: 'results for all'}
 								</span>
@@ -491,11 +486,16 @@
 									<legend class="label">How people vote</legend>
 									{#each METHODS as m (m.value)}
 										<label class="choice">
-											<input type="radio" name="poll-method" value={m.value} bind:group={method} />
+											<input
+												type="radio"
+												name="poll-method"
+												value={m.value}
+												bind:group={draft.method}
+											/>
 											{m.label}
 										</label>
 									{/each}
-									{#if method === 'ranked'}
+									{#if draft.method === 'ranked'}
 										<p class="small muted hint" in:fold out:fold>
 											{METHODS.find((m) => m.value === 'ranked')?.hint}
 										</p>
@@ -505,11 +505,21 @@
 								<fieldset>
 									<legend class="label">Who sees the results while it is open</legend>
 									<label class="choice">
-										<input type="radio" name="poll-results" value="voters" bind:group={results} />
+										<input
+											type="radio"
+											name="poll-results"
+											value="voters"
+											bind:group={draft.results}
+										/>
 										People who have voted
 									</label>
 									<label class="choice">
-										<input type="radio" name="poll-results" value="everyone" bind:group={results} />
+										<input
+											type="radio"
+											name="poll-results"
+											value="everyone"
+											bind:group={draft.results}
+										/>
 										Everyone, before they vote too
 									</label>
 								</fieldset>
@@ -518,14 +528,14 @@
 
 						<div>
 							<label class="label" for="poll-length">Open for</label>
-							<select id="poll-length" class="field" bind:value={length}>
+							<select id="poll-length" class="field" bind:value={draft.length}>
 								{#each DURATIONS as { label }, i (label)}
 									<option value={String(i)}>{label}</option>
 								{/each}
 								<option value="date">Until a date…</option>
 							</select>
 						</div>
-						{#if length === 'date'}
+						{#if draft.length === 'date'}
 							<div in:fold out:fold>
 								<label class="label" for="poll-until">Closes at</label>
 								<input
@@ -534,7 +544,7 @@
 									type="datetime-local"
 									min={soonest}
 									aria-invalid={dateBad}
-									bind:value={until}
+									bind:value={draft.until}
 								/>
 								{#if dateBad}
 									<p class="small bad" in:fold out:fold>That time has already gone.</p>
@@ -729,7 +739,6 @@
 		background: var(--danger-soft);
 	}
 
-	/* The less usual settings, folded away, with what they are set to on the fold. */
 	.advanced {
 		width: 100%;
 		border-top: 1px solid var(--border-subtle);
@@ -779,7 +788,6 @@
 		margin-left: 24px;
 	}
 
-	/* Beside an open poll: where else to go. It stays in view down a long poll. */
 	.side {
 		position: sticky;
 		top: calc(var(--room-top) + var(--cell) / 2);
@@ -825,7 +833,6 @@
 		line-clamp: 2;
 	}
 
-	/* A poll or comment hidden from the member: what its stub says, quietly. */
 	.others .t[data-veiled] {
 		font-weight: 400;
 		color: var(--text-tertiary);

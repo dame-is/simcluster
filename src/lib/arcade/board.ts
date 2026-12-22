@@ -30,7 +30,6 @@ export type Game = {
 	art: Art;
 };
 
-/** What a game's number means, and which way is better. */
 export const GAMES: Record<GameId, Game> = {
 	circle: {
 		name: 'Perfect circle',
@@ -120,12 +119,9 @@ const beats = (game: GameId, a: number, b: number) =>
 
 /**
  * Each player's best at a game, best first; ties go to whoever got there
- * first. Only scores made at `since` or later count, so a board can be for
- * the last week as well as for all time. With a `mode`, only scores made
- * that way of playing count. Without one it is the game's `ranked` mode, if
- * it has modes, which is how the Arcade's front page and the standings count
- * Typing speed: by Sentences alone, since some ways of playing are quicker
- * than others.
+ * first. Only scores made at `since` or later count. With no `mode`, a game
+ * that has modes is counted by its `ranked` one alone, since some ways of
+ * playing are quicker than others.
  */
 export function leaderboard(
 	scores: readonly Score[],
@@ -148,7 +144,7 @@ export function leaderboard(
 		.slice(0, limit);
 }
 
-/** One player's best at a game, or at one mode of it, counted as a board counts it, or null if they have none. */
+/** One player's best at a game, counted as a board counts it. */
 export function bestFor(
 	scores: readonly Score[],
 	game: GameId,
@@ -167,7 +163,6 @@ export function bestFor(
 	);
 }
 
-/** Where a player stands across the whole Arcade. */
 export type Standing = {
 	by: Author;
 	/** How many games they are first, second and third at. */
@@ -177,10 +172,9 @@ export type Standing = {
 };
 
 /**
- * The Arcade's table: the top three on each game's board take first, second
- * and third, and players are ranked by firsts, then seconds, then thirds,
+ * The Arcade's table: players ranked by firsts, then seconds, then thirds,
  * then by how many games they have played. Everyone with a score is in it,
- * medals or not. `since` works as it does for a board.
+ * medals or not.
  */
 export function standings(scores: readonly Score[], since = 0, limit = 10): Standing[] {
 	const table = new Map<string, Standing>();

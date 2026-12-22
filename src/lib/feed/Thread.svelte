@@ -4,10 +4,10 @@
 	import { resolve } from '$app/paths';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { composer } from '#lib/bluesky/composer.svelte.ts';
-	import { getThread } from './appview.ts';
+	import { getThread, notFound } from './appview.ts';
 	import { blueskyPost, postHref } from './links.ts';
 	import { labelChoices } from '#lib/labels/choices.svelte.ts';
-	import { decide } from './moderation.ts';
+	import { decide, signedOutOnly } from './moderation.ts';
 	import PostCard from './PostCard.svelte';
 	import { posts } from './posts.svelte.ts';
 	import type { PostView, ThreadNode, ThreadPost } from './types.ts';
@@ -50,8 +50,11 @@
 		];
 	}
 
+	/** Goes up with each read, so an answer that comes after a later one was asked for is dropped. */
+	let turn = 0;
+
 	async function read(target: string) {
-		const asker = posts.asker;
+		const at = ++turn;
 		if (focus !== target) {
 			shownReplies = REPLIES_AT_ONCE;
 			focus = null;
@@ -62,8 +65,8 @@
 		phase = 'loading';
 		problem = '';
 		try {
-			const node = await getThread(asker, target);
-			if (target !== uri) return;
+			const node = await posts.asPerson((asker) => getThread(asker, target));
+			if (at !== turn) return;
 			if (!isPost(node)) {
 				phase = 'blocked' in node ? 'blocked' : 'missing';
 				return;
@@ -96,9 +99,8 @@
 			mine = mine.filter((key) => !below.some((reply) => reply.uri === key));
 			phase = 'ok';
 		} catch (error) {
-			if (target !== uri) return;
-			const status = (error as { status?: number }).status;
-			phase = status === 400 ? 'missing' : 'failed';
+			if (at !== turn) return;
+			phase = notFound(error) ? 'missing' : 'failed';
 			problem = error instanceof Error ? error.message : String(error);
 		}
 	}
@@ -178,9 +180,9 @@
 		{#if says(main).hide}
 			<div class="card note">
 				<p>
-					{signedIn
-						? 'This post is hidden by a label Bluesky applies to it, or by a block.'
-						: 'Whoever wrote this asks that their posts be shown only to people who are signed in.'}
+					{!signedIn && signedOutOnly(main.author)
+						? 'Whoever wrote this asks that their posts be shown only to people who are signed in.'
+						: 'This post is hidden by a label Bluesky applies to it, or by a block.'}
 				</p>
 				<a class="small" href={blueskyPost(main.uri)} target="_blank" rel="noopener noreferrer">
 					Open it {client.inApp}

@@ -1,17 +1,11 @@
 /**
- * Arriving at a spot (./spots.ts): what a link in the chat or the forum
- * goes to is brought into view and lit for a moment, so the eye finds it.
- * The chat lands on a line (`#line-…`), the forum on a reply
- * (`#reply-…`) and the icebreakers on an answer (`#answer-…`) or a reply
- * under one (`#reply-…`); a room, a thread or a poll needs nothing more
- * than its page. The same goes for a notification's link to one of them. A
- * file in the Tangled room lands on a line (`#L12`) when it is read
- * (src/lib/forge/FileView.svelte).
+ * Arriving at a spot (./spots.ts): the line, reply or answer a link goes to
+ * is brought into view and lit for a moment, so the eye finds it. A room, a
+ * thread or a poll needs nothing more than its page. A line of a file in the
+ * Tangled room is lit the same way (src/lib/forge/FileView.svelte).
  *
- * Going from one page to another, the link that was pressed is carried to
- * where it goes (src/lib/ui/travel.ts), and the light comes on once it is
- * there. Pressing a link to where the page already is moves the page to it
- * and lights it again, which is why the presses are counted.
+ * Pressing a link to where the page already is moves the page to it and
+ * lights it again, which is why the presses are counted.
  */
 
 import { EASE, play, still } from '#lib/ui/motion.ts';
@@ -33,10 +27,10 @@ export const landing = new Landing();
 const GLOW = 1600;
 
 /**
- * Light something for a moment in the colour of the room it is in: it comes
- * up at once, holds for `delay`, then goes out.
+ * Light something in the colour of the room it is in: it comes up at once,
+ * holds for `delay`, then goes out.
  */
-export function light(node: Element, delay = 0) {
+function light(node: Element, delay = 0) {
 	play(node, [{ backgroundColor: 'color-mix(in srgb, var(--room) 18%, transparent)' }, {}], {
 		duration: GLOW,
 		delay,

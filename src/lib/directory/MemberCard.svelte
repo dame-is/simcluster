@@ -23,18 +23,12 @@
 
 	/**
 	 * One account as a small card that opens its page, laid out the way the
-	 * card on that page is: a strip along the top with the mark, lit where
-	 * its community is, its number and the label it carries, then its
-	 * picture, name and handle, and the communities it sits in, coarsest
-	 * first, with its mutuals. Anyone who has been Top Chicken has a crown
-	 * and the count beside their number. Where a member of the group is
-	 * looking, a seal beside the number marks anyone who has joined it. For
-	 * someone signed in, the last line starts with whether the account
-	 * follows them, and a button beside the name follows it.
+	 * card on that page is (IdCard.svelte), with whether the account follows
+	 * someone signed in, and a button to follow it.
 	 *
-	 * Everything but the name and the picture comes from the graph file, so
-	 * it is there from the start. Those two are Bluesky's, read by whoever
-	 * lists the cards (wantProfiles), and are bones until they arrive.
+	 * Everything but the name and the picture comes from the graph file, so it
+	 * is there from the start. Those two are Bluesky's, read by whoever lists
+	 * the cards (wantProfiles), and are bones until they arrive.
 	 */
 	let { directory, member }: { directory: Directory; member: Member } = $props();
 
@@ -44,7 +38,6 @@
 	const top = $derived(directory.communities.indexOf(member.community));
 
 	const self = $derived(account.status === 'in' && account.did === member.did);
-	/** On the group's member list, which only a member can see. */
 	const joined = $derived(!!group.roster?.has(member.did));
 	const relation = $derived(relations.get(member.did));
 	/**

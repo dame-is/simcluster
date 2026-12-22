@@ -1,4 +1,6 @@
-import { SvelteMap } from 'svelte/reactivity';
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+import { PUBLIC_APPVIEW } from '#lib/atproto/config.ts';
+import { webLink } from '#lib/feed/richtext.ts';
 
 /**
  * Bluesky posts, read live from Bluesky's public AppView as a signed-out
@@ -7,9 +9,9 @@ import { SvelteMap } from 'svelte/reactivity';
  * looked at, so a deleted post is gone here too.
  */
 
-const APPVIEW = 'https://public.api.bsky.app';
 const BATCH = 25;
 const LANES = 2;
+const TIMEOUT_MS = 10_000;
 
 export type Image = {
 	thumb: string;
@@ -35,6 +37,7 @@ type Quoted = {
 	author?: Author;
 	value?: { text?: string };
 	embeds?: (Media | { $type: string })[];
+	labels?: { val: string }[];
 };
 
 export type Author = {
@@ -63,7 +66,7 @@ export type PostView = {
 
 /** Each post asked about, by URI. `null`: Bluesky has no such post (deleted, or its author is gone). */
 export const posts = new SvelteMap<string, PostView | null>();
-const failed = new Set<string>();
+const failed = new SvelteSet<string>();
 const asked = new Set<string>();
 const queue: string[] = [];
 let flying = 0;
@@ -97,7 +100,9 @@ function pump() {
 async function read(batch: string[]) {
 	try {
 		const params = new URLSearchParams(batch.map((uri) => ['uris', uri]));
-		const res = await fetch(`${APPVIEW}/xrpc/app.bsky.feed.getPosts?${params}`);
+		const res = await fetch(`${PUBLIC_APPVIEW}/xrpc/app.bsky.feed.getPosts?${params}`, {
+			signal: AbortSignal.timeout(TIMEOUT_MS)
+		});
 		if (!res.ok) throw new Error(String(res.status));
 		const data = (await res.json()) as { posts?: PostView[] };
 		const got = new Map((data.posts ?? []).map((post) => [post.uri, post]));
@@ -118,7 +123,8 @@ export const asksPrivacy = (author: { labels?: { val: string }[] } | undefined) 
 const ADULT = new Set(['porn', 'sexual', 'nudity', 'graphic-media', 'gore']);
 
 /** The label a post's pictures are hidden for, if any. */
-export const warning = (post: PostView) => post.labels?.find((label) => ADULT.has(label.val))?.val;
+export const warning = (post: { labels?: { val: string }[] }) =>
+	post.labels?.find((label) => ADULT.has(label.val))?.val;
 
 /** What a post shows besides its words: pictures, a video's still, a link card. */
 export type Shown =
@@ -130,8 +136,11 @@ function shownOf(media: Media | { $type: string } | undefined): Shown | null {
 	if (!media) return null;
 	if (media.$type === 'app.bsky.embed.images#view')
 		return { kind: 'images', images: (media as Extract<Media, { images: Image[] }>).images };
-	if (media.$type === 'app.bsky.embed.external#view')
-		return { kind: 'link', external: (media as Extract<Media, { external: External }>).external };
+	if (media.$type === 'app.bsky.embed.external#view') {
+		const { external } = media as Extract<Media, { external: External }>;
+		const uri = webLink(external.uri);
+		return uri ? { kind: 'link', external: { ...external, uri } } : null;
+	}
 	if (media.$type === 'app.bsky.embed.video#view') {
 		const video = media as Extract<Media, { $type: 'app.bsky.embed.video#view' }>;
 		const ratio = video.aspectRatio
@@ -151,7 +160,12 @@ export function mediaOf(post: PostView): Shown | null {
 	return shownOf(embed);
 }
 
-/** The post a post quotes, as far as it is shown inside it: its author, words and first picture. */
+/**
+ * The post a post quotes, as far as it is shown inside it: its author, words
+ * and first picture. The picture is left out where the quoted post would not
+ * show it on its own: labelled for adults, or from someone who asks not to
+ * be shown to signed-out visitors.
+ */
 export function quoteOf(
 	post: PostView
 ): { uri: string; author?: Author; text: string; media: Shown | null } | null {
@@ -167,7 +181,7 @@ export function quoteOf(
 		uri: quoted.uri,
 		author: quoted.author,
 		text: quoted.value?.text ?? '',
-		media: shownOf(quoted.embeds?.[0])
+		media: warning(quoted) || asksPrivacy(quoted.author) ? null : shownOf(quoted.embeds?.[0])
 	};
 }
 

@@ -18,33 +18,18 @@
 	 * The minimap in the bottom corner of the window, for a member, on every
 	 * page but Home and About. Home is the map already, with who is around in
 	 * the same corner (Around.svelte); the About page has the whole window,
-	 * and its timeline's tools are in that corner.
+	 * and its timeline's tools are in that corner. While the chat over a room
+	 * stands there (src/lib/talk/ChannelPanel.svelte), it steps aside.
 	 *
-	 * Folded, it is a button like Home's who-is-around: how many are around,
-	 * and under that how many in the cluster are active on Bluesky now, with
-	 * that count over the past day as a small line (ActiveLine.svelte).
-	 * Open, it is the map, and under it everyone else who is around as a
-	 * disc: pressing one goes to where they are, and pointing at one points
-	 * them out on the map. At its foot, the same count as a tile, and the way
-	 * to the Map (ActiveNow.svelte). Either way the count is read while the
-	 * corner is drawn. Whether it is open, folded or off is kept in this
-	 * browser (corner.svelte.ts), and Appearance, under Settings, and the
-	 * overview can turn it off and on again.
+	 * Folded, it is a button like Home's who-is-around, which also says how
+	 * many new things the other rooms hold (src/lib/news). Open, it is the map,
+	 * and under it everyone else who is around as a disc: pressing one goes to
+	 * where they are, and pointing at one points them out on the map. Whether
+	 * it is open, folded or off is kept in this browser (corner.svelte.ts).
 	 *
-	 * On a phone the corners are the dock's and the room's, so there it is
-	 * not drawn at all. The map is at the head of the list of places that
-	 * the dock opens instead (src/lib/ui/Header.svelte), and on Home in the
-	 * list of who is around (Around.svelte).
-	 *
-	 * Until it is known who is around, it says it is still looking, as
-	 * Home's does, and does not say that nobody else is.
-	 *
-	 * Folded, it also says how many new things the other rooms hold since the
-	 * member last looked (src/lib/news), and open, the map shows which.
-	 *
-	 * While the chat over a room is open it stands in this corner
-	 * (src/lib/talk/ChannelPanel.svelte), and the minimap steps aside until
-	 * it is put away.
+	 * On a phone the corners are the dock's and the room's, so there it is not
+	 * drawn at all. The map is at the head of the list of places that the dock
+	 * opens instead (src/lib/ui/Header.svelte).
 	 */
 
 	/** Pages with the whole window and tools of their own in the corner. */
@@ -142,9 +127,8 @@
 
 <style>
 	/*
-	 * Over the page, in the corner the room's paper leaves: clear of the
-	 * little player when it is out (--dock-space is its height in a wide
-	 * window), and under the site's own tools and anything they open.
+	 * Clear of the little player when it is out (--dock-space is its height in
+	 * a wide window), and under the site's own tools and anything they open.
 	 */
 	.corner {
 		position: fixed;
@@ -171,12 +155,9 @@
 	/* ─── Folded: Home's who-is-around, in the same corner ─── */
 
 	/*
-	 * A grid, as Home's is, so that the second line starts under the words,
-	 * clear of the dot (ActiveLine.svelte): the dot, the words with what is
-	 * new beside them, the chevron. The first row is as tall as the count of
-	 * what is new, so the button is one height with it and without. Named as
-	 * a button too, so that its padding holds over a small button's
-	 * (src/app.css) whichever of the two rules the page meets last.
+	 * Laid out as Home's is (Around.svelte), and named as a button too for the
+	 * same reason. The first row is as tall as the count of what is new, so the
+	 * button is one height with it and without.
 	 */
 	.btn.open {
 		display: inline-grid;
@@ -255,7 +236,6 @@
 		margin: 0;
 	}
 
-	/* The cluster at large, set off from who is here, its dot under the heading's. */
 	.cluster {
 		margin: 0 -8px -6px;
 		padding-top: 6px;

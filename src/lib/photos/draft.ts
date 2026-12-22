@@ -3,19 +3,17 @@
  * its photos, photos added to an album later, a favourite, and a comment.
  * Pure, so they can be tested; the writing is in ./space.svelte.ts.
  *
- * An album is written in one go, as Grain writes a gallery: each photo, the
- * gallery, and an item for each photo placing it in the gallery at its
- * position. Photos added later are written the same way, without the
- * gallery, at the positions after its last. The keys are made here, so the
- * records can name one another before any of them is written. Nothing is kept of what a picture's file
- * carried besides the picture (src/lib/bluesky/images.ts redraws it), so no
- * camera details are written, and none of where it was taken.
+ * The keys are made here, so an album's records can name one another before
+ * any of them is written. Nothing is kept of what a picture's file carried
+ * besides the picture (src/lib/bluesky/images.ts redraws it), so no camera
+ * details are written, and none of where it was taken.
  */
 
 import { GRAIN } from '#lib/atproto/config.ts';
 import { tid } from '#lib/atproto/tid.ts';
+import { bytes, graphemes } from '#lib/data/text.ts';
 import { selfLabels } from '#lib/labels/labels.ts';
-import { atUri, bytes, graphemes } from './album.ts';
+import { atUri } from './album.ts';
 
 const C = GRAIN.collections;
 
@@ -31,15 +29,13 @@ export const DESCRIPTION_BYTES = 1000;
 export const ALT_CHARS = 2000;
 /** A comment, as Grain's lexicon has it: 300 characters, 3000 bytes. */
 export const COMMENT_CHARS = 300;
-export const COMMENT_BYTES = 3000;
+const COMMENT_BYTES = 3000;
 
 /** A blob as it goes into a record once uploaded: what uploadBlob hands back. */
 export type BlobRef = { $type: 'blob'; ref: unknown; mimeType: string; size: number };
 
-/** A photo ready to go into an album: uploaded, with its size and description. */
 export type Ready = { blob: BlobRef; width: number; height: number; alt: string };
 
-/** One write in a space's applyWrites, as `com.atproto.space.applyWrites` takes it. */
 export type Write =
 	| {
 			$type: 'com.atproto.space.applyWrites#create';
@@ -80,7 +76,6 @@ export function addProblem(have: number, adding: number): string | null {
 	return null;
 }
 
-/** Each photo's record, under a key of its own, as Grain writes one. */
 function photoWrites(did: string, photos: Ready[], at: string, key: () => string) {
 	const keyed = photos.map((photo) => ({ rkey: key(), photo }));
 	return {
@@ -96,7 +91,6 @@ function photoWrites(did: string, photos: Ready[], at: string, key: () => string
 	};
 }
 
-/** An item for each photo, placing it in `gallery` from position `from` on. */
 const itemWrites = (
 	gallery: string,
 	photos: string[],
@@ -111,7 +105,6 @@ const itemWrites = (
 /**
  * Every record of a new album by `did`, in the order Grain writes them:
  * the photos, the gallery, then the items placing each photo, in order.
- * Returns the writes and the gallery's key.
  */
 export function albumWrites(
 	did: string,
@@ -141,9 +134,8 @@ export function albumWrites(
 
 /**
  * The records that add `photos` to one of `did`'s albums: the photos, then
- * an item for each, placing them after its last, in order. `album` is the
- * gallery's address and `next`, its first free position (Album.next in
- * ./album.ts).
+ * an item for each, placing them after its last, in order. `next` is its
+ * first free position (Album.next in ./album.ts).
  */
 export function addWrites(
 	did: string,
@@ -157,7 +149,6 @@ export function addWrites(
 	return [...made.writes, ...itemWrites(album.uri, made.uris, album.next, at, key)];
 }
 
-/** A favourite of an album. */
 export const faveRecord = (album: string, now = Date.now()) => ({
 	$type: C.favorite,
 	subject: album,

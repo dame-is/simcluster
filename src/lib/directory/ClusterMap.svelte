@@ -2,21 +2,20 @@
 	import { resolve } from '$app/paths';
 	import { loadGround, outlinesIn } from './ground.ts';
 	import { communityColor } from './load.ts';
-	import type { Directory, Member } from './members.ts';
+	import { letterOf, type Directory, type Member } from './members.ts';
 	import { profiles, shown } from './profiles.svelte.ts';
 
 	/**
 	 * Everyone in the Directory on the map, in small: the three communities'
-	 * ground and a dot for each account, in its community's colour. The
-	 * outlines and places are the Map room's (ground.ts), as on an account's
-	 * card (Locator.svelte), so this is the map and not a sketch of it.
+	 * ground and a dot for each account. The outlines and places are the Map
+	 * room's (ground.ts), as on an account's card (Locator.svelte), so this is
+	 * the map and not a sketch of it.
 	 *
 	 * It follows the list under it. The accounts the search and the filters
 	 * leave are drawn in colour and the rest faintly, and a community picked
-	 * has its ground drawn stronger, with a finer one inside it stronger
-	 * again. Under a pointer the nearest account is named, and pressing it
-	 * opens its page. That is for a pointer only: the list is the way to
-	 * the same accounts by keys or by a screen reader.
+	 * has its ground drawn stronger. Under a pointer the nearest account is
+	 * named, and pressing it opens its page. That is for a pointer only: the
+	 * list is the way to the same accounts by keys or by a screen reader.
 	 */
 	let {
 		directory,
@@ -36,12 +35,7 @@
 	/** How near the pointer an account has to be to be named, in the map's own units. */
 	const REACH = 28;
 
-	/** The file's community the one picked sits in: A for A4b. */
-	const letter = $derived.by(() => {
-		let at = directory.groups.get(community);
-		while (at?.parent) at = directory.groups.get(at.parent);
-		return at?.name ?? '';
-	});
+	const letter = $derived(letterOf(directory, community));
 	const finer = $derived(community && community !== letter ? community : '');
 
 	let svg = $state<SVGSVGElement>();

@@ -5,33 +5,22 @@
  * shows it.
  *
  * While a tab of the site is being looked at, it notes the time here every
- * minute, and once more as it is put away (`last here`, kept in this
- * browser for each account and shared by its tabs). A tab opened, or looked
- * at again, LEAST_AWAY or more after that is someone coming back, and so is
- * a tab whose minute comes round that late, as when a laptop wakes.
+ * minute, and once more as it is put away (kept in this browser for each
+ * account and shared by its tabs). A tab opened, or looked at again,
+ * LEAST_AWAY or more after that is someone coming back, and so is a tab
+ * whose minute comes round that late, as when a laptop wakes.
  *
- * What the account says about when the person last looked in a room, on
- * any device, moves the start of that time away up, or shows there was
- * none: someone who read the chat on their phone an hour ago is not told
- * on their laptop that they have been gone three days. src/lib/settings
- * hands that over each time it reads the account. Nothing more is written
- * to the account for this: looking in a room writes there already
- * (src/lib/news). Someone who was only on Home on another device has not
- * looked in a room, so that visit does not count.
+ * What the account says about when the person last looked in a room, on any
+ * device, moves the start of that time away up, or shows there was none:
+ * src/lib/settings hands that over each time it reads the account. Nothing
+ * more is written to the account for this, so a visit to Home alone on
+ * another device does not count.
  *
- * The return is kept in this browser too, for each account, so that a
- * reload or a second tab finds it, the card is not offered twice, and the
- * summary can be opened again for a while after (KEEP_MS).
- *
- * Someone never noted here who has looked in the rooms in this browser
- * before counts from their last look, so the first visit after this was
- * added can be a return too.
- *
- * How it is offered (`way`: a card, a notification or not at all) and
- * after how long away (`after`) are choices, kept in this browser and,
- * signed in, in the account with the other settings (`awaySummary` and
- * `awayAfter`, src/lib/settings). Off or not, the time here is still
- * noted, in this browser only, so that turning it on again works at once.
+ * The return is kept in this browser too, so that a reload or a second tab
+ * finds it and the card is not offered twice. How it is offered (`way`) and
+ * after how long away (`after`) are choices, kept here and with the person's
+ * settings (`awaySummary` and `awayAfter`). Off or not, the time here is
+ * still noted, in this browser only, so that turning it on again works at once.
  *
  * Like src/lib/news/looked.svelte.ts it knows nothing of the account or the
  * settings, so the settings can hand it what they read without the two
@@ -94,7 +83,6 @@ class Away {
 	pickedWay = $state<AwayWay | null>(null);
 	/** After how long away, as chosen: null for not chosen. */
 	pickedAfter = $state<AwayAfter | null>(null);
-	/** Whether the summary is open. */
 	open = $state(false);
 	/**
 	 * When the account last said when the person looked in a room: a return
@@ -128,12 +116,10 @@ class Away {
 		});
 	}
 
-	/** How it is offered: a card, a notification, or not at all. */
 	get way(): AwayWay {
 		return this.pickedWay ?? DEFAULT_WAY;
 	}
 
-	/** After how long away it is offered. */
 	get after(): AwayAfter {
 		return this.pickedAfter ?? DEFAULT_AFTER;
 	}
@@ -143,11 +129,6 @@ class Away {
 		return current(this.back, now);
 	}
 
-	/**
-	 * Whose it is now: an account's DID, or null for nobody. `lastLook` is
-	 * their last look in a room in this browser, counted from if they have
-	 * never been noted here.
-	 */
 	use(did: string | null, lastLook = 0) {
 		if (did === this.#did) return;
 		this.#stop();
@@ -158,11 +139,7 @@ class Away {
 		if (did && document.visibilityState !== 'hidden') this.#start();
 	}
 
-	/**
-	 * What the account says: the person looked in a room at `seen`, on some
-	 * device. If that was while they were away from here, they were away for
-	 * less time than this browser thought, or not at all.
-	 */
+	/** What the account says: the person looked in a room at `seen`, on some device (`heard` in ./away.ts). */
 	heard(seen: number) {
 		this.heardAt = Date.now();
 		const back = this.back;
@@ -173,7 +150,6 @@ class Away {
 		this.#keep();
 	}
 
-	/** How to have the account read again, so that a return is checked against it at once. */
 	askWith(ask: () => void) {
 		this.#ask = ask;
 	}
@@ -185,7 +161,6 @@ class Away {
 		this.#keep();
 	}
 
-	/** Open the summary, from the card or the overview. */
 	show() {
 		this.answer();
 		this.open = true;
@@ -197,7 +172,6 @@ class Away {
 		write(WAY, way);
 	}
 
-	/** Choose after how long away it is offered, in this browser. */
 	chooseAfter(after: AwayAfter) {
 		this.pickedAfter = after;
 		write(AFTER, after);

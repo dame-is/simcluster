@@ -131,6 +131,14 @@ describe('pieces', () => {
 		expect(got.map((p) => p.text).join('')).toBe(text);
 	});
 
+	it('makes a spot of an address with a % that stands for nothing', () => {
+		const homes = ['https://simcluster.example'];
+		const got = pieces('See https://simcluster.example/directory/100% for more', members, {
+			homes
+		});
+		expect(got.map((p) => p.kind)).toEqual(['text', 'spot', 'text']);
+	});
+
 	it('leaves a link to this site that is not a place as a link', () => {
 		const homes = ['https://simcluster.example'];
 		const got = pieces('https://simcluster.example/og/chat.png', members, { homes });

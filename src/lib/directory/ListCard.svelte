@@ -23,23 +23,17 @@
 	import Tier from './Tier.svelte';
 
 	/**
-	 * One account as a fuller card, one to a row of the directory's list. Along
-	 * the top is the small card's strip: the mark, lit where its community is,
-	 * the number, the seal of anyone who has joined the group (for a member to
-	 * see), any crowns, and the label, with how the account stands with
-	 * someone signed in beside the label. Under it are the picture, the name,
-	 * the handle and pronouns and the bio, and beside those a few facts: the
-	 * communities it sits in, its mutuals here, what Bluesky counts for it, and
-	 * where it lives.
+	 * One account as a fuller card, one to a row of the directory's list: the
+	 * small card's strip along the top (MemberCard.svelte), and under it the
+	 * picture, the name, the bio and a few facts.
 	 *
-	 * The name is the link to the account's page, and it reaches over the
-	 * whole card, so a press anywhere but the follow button opens the page.
-	 * A screen reader hears the name as the link, and the rest as text after it.
+	 * The name is the link to the account's page, and it reaches over the whole
+	 * card, so a press anywhere but the follow button opens the page. A screen
+	 * reader hears the name as the link, and the rest as text after it.
 	 *
-	 * Where the list is narrow (a phone), the bio takes a row of its own and
-	 * the facts close up into one line under it. The width that decides this
-	 * is the list's (a container named `people`), which is also what People
-	 * sizes each row by, so the card and its row always agree.
+	 * The width that decides how it is laid out is the list's (a container
+	 * named `people`), which is also what People sizes each row by, so the card
+	 * and its row always agree.
 	 */
 	let { directory, member }: { directory: Directory; member: Member } = $props();
 
@@ -53,7 +47,6 @@
 	const host = $derived(hostedOn(member));
 
 	const self = $derived(account.status === 'in' && account.did === member.did);
-	/** On the group's member list, which only a member can see. */
 	const joined = $derived(!!group.roster?.has(member.did));
 	const tag = $derived(self ? 'You' : standingWord(relations.get(member.did)));
 	const error = $derived(relations.error(member.did));

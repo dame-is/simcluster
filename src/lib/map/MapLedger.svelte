@@ -5,10 +5,9 @@
   ("A liked B ×3"). The communities are always the map's broadest, so no line
   is about a handful of people, whatever split the map is drawn at.
 
-  It sits in the map's bottom-left corner, newest at the foot, the older
-  lines fainter above. The pointer passes through it to the dots under it.
-  It is for the eye only: the panel beside the map lists the same
-  interactions, by account, for a screen reader.
+  It sits in the map's bottom-left corner, newest at the foot. The pointer
+  passes through it to the dots under it. It is for the eye only: the panel
+  beside the map lists the same interactions, by account, for a screen reader.
 -->
 <script lang="ts">
 	import { fmt } from '#lib/map/format.ts';

@@ -1,12 +1,10 @@
 /**
  * The colours a share card is drawn in.
  *
- * A card is a picture, so it cannot wear the palette the way a page does: it
- * has to have its colours written into it. They are read here from
- * src/palettes.css, the file every page takes them from, so a card is the
- * site's colours and stays so when a palette is changed
- * (scripts/build-palettes.mjs). Cards wear the first palette, the one a page
- * wears before a visitor has chosen another.
+ * A card is a picture, so it has to have its colours written into it. They
+ * are read here from src/palettes.css, so a card stays right when a palette
+ * is changed. Cards wear the first palette, the one a page wears before a
+ * visitor has chosen another.
  *
  * Read from the project's root, where the site is built and the tests run.
  */
@@ -22,7 +20,6 @@ const PALETTE = 'riso';
 let css: string | undefined;
 const read = new Map<Shade, Inks>();
 
-/** Every colour token, for light or for dark. */
 export function inks(shade: Shade): Inks {
 	const known = read.get(shade);
 	if (known) return known;
@@ -90,7 +87,7 @@ export function over(color: string, ground: string): string {
 	return hex([r, g, b].map((v, i) => v * alpha + under[i] * (1 - alpha)) as RGB);
 }
 
-/** A room's ink and what goes with it: the tile it makes, the tile's edge, its name, and what is written on the ink. */
+/** A room's ink, what is written on it, and the colours it makes for the room's tile, the tile's edge and its name. */
 export type RoomInks = { ink: string; on: string; tile: string; edge: string; name: string };
 
 /** What a room's ink makes on the paper, mixed as src/lib/floor/RoomTile.svelte mixes it. */

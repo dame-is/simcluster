@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { didDocUrl, faceFromProfile, pdsOf } from './faces.ts';
+
+vi.mock('./account.svelte.ts', () => ({ account: { status: 'in' } }));
+vi.mock('./servers.ts', () => ({ serverOf: async () => 'https://pds.example' }));
+
+const { faceFor, wantFaces } = await import('./faces.svelte.ts');
 
 const DID = 'did:plc:abqp36iodrdpajuied3h3spq';
 const PDS = 'https://pds.example';
@@ -69,5 +74,25 @@ describe('faceFromProfile', () => {
 		).toEqual({});
 		expect(faceFromProfile(PDS, DID, { avatar: { ...avatar, mimeType: 'text/html' } })).toEqual({});
 		expect(faceFromProfile(PDS, DID, null)).toEqual({});
+	});
+});
+
+describe('showing faces', () => {
+	it('shows the ones read within a moment of each other together', async () => {
+		vi.useFakeTimers();
+		vi.stubGlobal('fetch', async (url: string) => {
+			const did = new URL(url).searchParams.get('repo');
+			// The second server takes a little longer.
+			if (did === 'did:plc:bo') await new Promise((resolve) => setTimeout(resolve, 50));
+			return Response.json({ value: { displayName: did } });
+		});
+		const name = (did: string) => faceFor(did)?.name;
+		wantFaces(['did:plc:ada', 'did:plc:bo']);
+		await vi.advanceTimersByTimeAsync(60);
+		expect([name('did:plc:ada'), name('did:plc:bo')]).toEqual([undefined, undefined]);
+		await vi.advanceTimersByTimeAsync(60);
+		expect([name('did:plc:ada'), name('did:plc:bo')]).toEqual(['did:plc:ada', 'did:plc:bo']);
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
 	});
 });

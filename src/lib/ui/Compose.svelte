@@ -52,16 +52,14 @@
 		sheet?.showModal();
 	}
 
-	/** Put the sheet away, once what it was for is done. */
 	export function close() {
 		sheet?.close();
 	}
 </script>
 
 <!--
-  What stands in for the card until the room is open: a heading, `fields`
-  things to fill in, the last of them the tall one, and a button. A phone
-  has only the button over the corner, which waits for the room.
+  What stands in for the card until the room is open. A phone has only the
+  button over the corner, which waits for the room.
 -->
 {#snippet bones(fields: number = 2)}
 	{#if !display.phone}
@@ -96,7 +94,6 @@
 		aria-labelledby="{uid}-title"
 		bind:this={sheet}
 		onclick={(event) => {
-			// A press on the veil round the sheet, not on the sheet.
 			if (event.target === event.currentTarget) close();
 		}}
 	>
@@ -172,7 +169,7 @@
 		background: var(--veil);
 	}
 
-	/* In a wide window: a box under the site's tools, as wide as the card beside a list would be and a little more. */
+	/* In a wide window: a box under the site's tools, a little wider than the card would be. */
 	.sheet[data-wide] {
 		inset: calc(var(--bar-h) + 24px) 0 auto;
 		width: min(calc(var(--cell) * 12), calc(100vw - 2 * var(--page-edge)));

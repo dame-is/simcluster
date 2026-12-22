@@ -8,6 +8,7 @@
 
 import { GRAPH } from '#lib/atproto/config.ts';
 import { missingScope, notAllowed, XrpcError } from '#lib/atproto/xrpc.ts';
+import { obj } from '#lib/data/json.ts';
 
 /**
  * One account as the signed-in person stands with it. Each field is the
@@ -22,8 +23,7 @@ export type Relation = {
 	blocking?: string;
 	/**
 	 * The account's block of them. UNNAMED when Bluesky said there is one
-	 * without naming the record, as a profile read as the person does
-	 * (mergeViewer). It is never undone from here, so the URI isn't needed.
+	 * without naming the record (mergeViewer).
 	 */
 	blockedBy?: string;
 	/** A moderation list they subscribe to blocks the account: the subscription, not a block of their own. */
@@ -39,9 +39,6 @@ export type KnownFollower = { did: string; handle: string; displayName?: string;
 export type Known = { count: number; followers: KnownFollower[] };
 
 export type GraphKind = keyof typeof GRAPH;
-
-const obj = (v: unknown): Record<string, unknown> | null =>
-	v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 
 const isDid = (v: unknown): v is string => typeof v === 'string' && /^did:[a-z]+:\S+$/.test(v);
 
@@ -96,14 +93,12 @@ export function readRelationships(answer: unknown, viewer: string): Map<string, 
 /** What `blockedBy` holds when Bluesky said the account blocks the person but not with which record. */
 export const UNNAMED = 'unnamed';
 
-/** What a profile read as the person says about how the two stand. */
 export type ViewerRead = {
 	/** The relation, without who blocks whom from the account's side: see `blockedBy`. */
 	relation: Relation;
 	/**
-	 * Whether the account blocks the person, directly or with a list. A
-	 * profile gives only yes or no here (`viewerState.blockedBy` is a
-	 * boolean), unlike getRelationships, which names the record.
+	 * Whether the account blocks the person, directly or with a list: only a
+	 * yes or no, unlike getRelationships, which names the record.
 	 */
 	blockedBy: boolean;
 	known: Known;
@@ -111,16 +106,14 @@ export type ViewerRead = {
 
 /**
  * What a profile read as the person (`app.bsky.actor.getProfile` through
- * their server) says about them and the account: the same relation, and who
- * they know in common. Null when the answer is about someone else or says
- * nothing about the person.
+ * their server) says about them and the account. Null when the answer is
+ * about someone else or says nothing about the person.
  */
 export function readViewer(answer: unknown, did: string): ViewerRead | null {
 	const body = obj(answer);
 	const viewer = obj(body?.viewer);
 	if (!body || body.did !== did || !viewer) return null;
-	// Here a list that blocks is given as the list itself, not its URI. And
-	// blockedBy is a yes or no, not a record, so it is read on its own below.
+	// Here a list that blocks is given as the list itself, not its URI.
 	const relation = relationFrom(
 		{ ...viewer, blockedBy: undefined, blockedByList: undefined },
 		(v) => obj(v)?.uri
@@ -164,10 +157,9 @@ export function readViewer(answer: unknown, did: string): ViewerRead | null {
 
 /**
  * The relation to keep once a profile has been read as the person: what it
- * says, which is newer than the public answer, with the account's block of
- * them carried over from what was known before. A profile only says yes or
- * no to that, so a block the public answer named keeps its record, and one
- * it didn't is kept as UNNAMED. A no takes any block from that side away.
+ * says, which is newer than the public answer, with the record of the
+ * account's block of them carried over from before, since a profile doesn't
+ * name it.
  */
 export function mergeViewer(before: Relation | undefined, read: ViewerRead): Relation {
 	const out: Relation = { ...read.relation };
@@ -178,7 +170,6 @@ export function mergeViewer(before: Relation | undefined, read: ViewerRead): Rel
 	return out;
 }
 
-/** A new follow or block of `subject`, as a record for the person's own repo. */
 export function newRecord(kind: GraphKind, subject: string, now = new Date()) {
 	return { $type: GRAPH[kind], subject, createdAt: now.toISOString() };
 }

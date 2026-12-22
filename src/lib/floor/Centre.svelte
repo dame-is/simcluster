@@ -10,23 +10,13 @@
 	/**
 	 * The square in the middle of the rooms: the site's mark, drawn large,
 	 * with the site's name under it, which is its address (SITE_NAME in
-	 * src/lib/site.ts). It is a tile on the same grid as the rooms and moves
-	 * with them. Pressing it opens the overview
-	 * (src/lib/ui/Overview.svelte), as the small mark beside the way-finding
-	 * does on every other page.
+	 * src/lib/site.ts), and a line that says what the site is (SITE_KIND). It
+	 * is a tile on the same grid as the rooms and moves with them, and can be
+	 * the thing the window is facing (`facing`), as a room can. Pressing it
+	 * opens the overview (src/lib/ui/Overview.svelte).
 	 *
 	 * The mark here is the one that waits while a page is on its way: on Home
 	 * there is no other.
-	 *
-	 * Under the name is a line that says what the site is, set as a room's
-	 * line under its name is: a room says who is in it or who may go in, and
-	 * the site says it is a third space (SITE_KIND). Until 22 December 2026
-	 * the line said the site was a work in progress, which Home's note to a
-	 * visitor still says (src/lib/floor/Inspector.svelte).
-	 *
-	 * In a window that shows only part of the floor it can be the thing the
-	 * window is facing (`facing`), as a room can, and then it stands forward
-	 * as a room does.
 	 */
 	let { cells, facing = false }: { cells: Cells; facing?: boolean } = $props();
 </script>
@@ -90,14 +80,10 @@
 
 	/*
 	 * Everything inside the tile is sized as a share of the tile, so the mark
-	 * and its name keep their proportions whatever size the square is. Those
-	 * lengths have to be set on what is inside it: on the
-	 * tile itself they would be measured against the window, which is how the
-	 * name once stood 45px under the mark instead of 7.
-	 *
-	 * The space is small because the mark narrows to a point at its foot, and
-	 * the name's line has room of its own above its letters. With it the two
-	 * read as one thing, standing in the middle of the square.
+	 * and its name keep their proportions. Those lengths have to be set on what
+	 * is inside it: on the tile itself they would be measured against the
+	 * window. The space is small because the mark narrows to a point at its
+	 * foot, and the name's line has room of its own above its letters.
 	 */
 	.name {
 		margin-top: 3cqh;

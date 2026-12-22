@@ -15,37 +15,20 @@
 
 	/**
 	 * Who is around, as a tool in the corner of Home: how many, and a list of
-	 * them that opens upward out of it. Each name in the list says where its
-	 * person is, and their status under it if they have one, and pressing
-	 * one points them out among the rooms. Someone arriving rises into the
-	 * list, and the others make room.
+	 * them that opens upward out of it. Each name says where its person is, and
+	 * pressing it points them out among the rooms. Only a member is shown who
+	 * is around, so only a member has this.
 	 *
-	 * In a wide window the button has a second line under how many are
-	 * around: how many in the cluster are active on Bluesky now, and that
-	 * count over the past day as a small line (ActiveLine.svelte). The list
-	 * stands clear of the button however tall that makes it. A phone's button
-	 * keeps to one line, over the dock.
-	 *
-	 * It is kept short. Past six others, the list shows five, and under them
-	 * the rest as a pile of small discs with how many more, which unfolds
-	 * into the rest of the list. Under the list, one line for how many in the
-	 * cluster are active on Bluesky now, as the Map counts them, and the way
-	 * there (ActiveNow.svelte). At the foot, you, folded into one row: where
-	 * you are, your status, and whether you are shown, which unfolds into the
-	 * way to change them (src/lib/settings/PresenceFold.svelte). You are not
-	 * also in the list above. Put away, the list folds up again, so it opens
-	 * short the next time.
-	 *
-	 * On a phone the floor is too big to see at once, so the list there comes
-	 * up from the dock as a sheet with the minimap at its head: everyone at a
-	 * glance, and a room or a disc on it to go straight there.
-	 *
-	 * Only a member is shown who is around, so only a member has this.
+	 * The list is kept short. Past six others it shows five, and the rest as a
+	 * pile of small discs that unfolds. Under it is how many in the cluster are
+	 * active now (ActiveNow.svelte), which a wide window's button shows too
+	 * (ActiveLine.svelte), and at the foot, you, folded into one row
+	 * (src/lib/settings/PresenceFold.svelte). On a phone the floor is too big
+	 * to see at once, so the list there is a sheet with the minimap at its head.
 	 *
 	 * Until it is known who is around (`presence.known`), it says it is still
-	 * looking instead of how many, and the list has a bone where whoever else
-	 * is found will be: so someone arriving is not told they are alone just
-	 * because the others have not been read yet.
+	 * looking, so someone arriving is not told they are alone just because the
+	 * others have not been read yet.
 	 */
 	let { people, onperson }: { people: Person[]; onperson: (person: Person) => void } = $props();
 
@@ -186,12 +169,10 @@
 
 <style>
 	/*
-	 * A grid, so that a second line can start under the words, clear of the
-	 * dot (ActiveLine.svelte): the dot, the words, the chevron. The first row
-	 * is as tall as the minimap corner's, which has a count of what is new in
-	 * it, so the two buttons are one height. Named as a button too, so that
-	 * its padding holds over a small button's (src/app.css) whichever of the
-	 * two rules the page meets last.
+	 * The first row is as tall as the minimap corner's, which has a count of
+	 * what is new in it, so the two buttons are one height. Named as a button
+	 * too, so that its padding holds over a small button's (src/app.css)
+	 * whichever of the two rules the page meets last.
 	 */
 	.btn.around {
 		display: inline-grid;
@@ -326,7 +307,6 @@
 		padding-left: 6px;
 	}
 
-	/* Each disc over the one before, with a ring of the paper between them. */
 	.pile > :global(*) {
 		margin-left: -6px;
 		border-radius: 50%;
@@ -338,14 +318,12 @@
 		padding: 8px 8px 4px;
 	}
 
-	/* The cluster at large: set off from who is here, and level with the rows above it. */
 	.cluster {
 		flex: none;
 		padding: 4px 8px;
 		border-top: var(--edge) solid var(--border-subtle);
 	}
 
-	/* You, folded into a row: level with the rows above it too. */
 	.you {
 		flex: none;
 		padding: 4px 8px 8px;

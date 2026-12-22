@@ -1,20 +1,13 @@
 /**
- * A box that scrolls says so at its edges. Where there is more past an
- * edge, what is near that edge fades out, and the fade is as deep as what
- * is hidden there, up to --fade-size (a cell, unless the box says
- * otherwise): it deepens over the first stretch of a scroll and thins
- * again near the end, and is gone at an end that has been reached. The
- * box's own scrollbar is hidden, since the fades stand in for it.
+ * A box that scrolls says so at its edges. Where there is more past an edge,
+ * what is near it fades out, as deep as what is hidden there, up to
+ * --fade-size. The box's own scrollbar is hidden, since the fades stand in for
+ * it. The rule that draws them is in src/app.css, under [data-fades].
  *
- * The fades are a mask, so they work over any paper, the drawn grid
- * included, but a mask fades everything the box draws: its background, its
- * border and its shadow too. A panel that has those keeps them on an outer
- * box and scrolls an inner one, and the inner one has the fades. The rule
- * that draws them is in src/app.css, under [data-fades].
- *
- * The depths are written to the box as --fade-top, --fade-right,
- * --fade-bottom and --fade-left. They change only within --fade-size of an
- * end, so down the long middle of a list nothing is written at all.
+ * The fades are a mask, so they work over any paper, but a mask fades
+ * everything the box draws: its background, its border and its shadow too. A
+ * panel that has those keeps them on an outer box and scrolls an inner one, and
+ * the inner one has the fades.
  */
 export function fades(node: HTMLElement): () => void {
 	const shown: Record<Side, number> = { top: -1, right: -1, bottom: -1, left: -1 };
@@ -26,10 +19,8 @@ export function fades(node: HTMLElement): () => void {
 		const style = getComputedStyle(node);
 		size = parseFloat(style.getPropertyValue('--fade-size')) || 40;
 		rtl = style.direction === 'rtl';
-		// Some boxes scroll in one layout and not in another (a side column
-		// that sits under the page on a phone). The mask would cut off what
-		// such a box lets show past its edges, so it is only marked while it
-		// scrolls.
+		// Some boxes scroll in one layout and not in another. The mask would cut off what
+		// such a box lets show past its edges, so it is only marked while it scrolls.
 		node.toggleAttribute('data-fades', scrolls(style.overflowY) || scrolls(style.overflowX));
 	};
 
@@ -56,10 +47,9 @@ export function fades(node: HTMLElement): () => void {
 		if (!frame) frame = requestAnimationFrame(look);
 	};
 
-	// What is in the box changes how far it scrolls without a scroll: a line
-	// arrives, a picture loads, a list unfolds. Each thing directly in it is
-	// watched for its size, and so is the box, which also sees it come into
-	// view when a popover or a sheet opens.
+	// What is in the box changes how far it scrolls without a scroll, so each thing
+	// directly in it is watched for its size, and so is the box, which also sees it come
+	// into view when a popover opens.
 	const sized = new ResizeObserver(() => {
 		measure();
 		soon();
@@ -91,15 +81,14 @@ export function fades(node: HTMLElement): () => void {
 }
 
 /**
- * A strip that scrolls sideways has no scrollbar to drag once the fades
- * stand in for it, and a mouse wheel only turns up and down. So over the
- * strip the wheel moves it along, until it reaches the end it is going
- * towards; from there the wheel is the page's again. A trackpad that moves
- * sideways by itself, or a pinch, is left alone.
+ * A strip that scrolls sideways has no scrollbar to drag once the fades stand
+ * in for it, and a mouse wheel only turns up and down. So over the strip the
+ * wheel moves it along, until it reaches the end it is going towards; from
+ * there the wheel is the page's again.
  *
- * Only for a strip in a place that does not scroll up and down itself, such
- * as the map's toolbar. In a page that scrolls, a strip that took the wheel
- * would catch anyone scrolling past it.
+ * Only for a strip in a place that does not scroll up and down itself, such as
+ * the map's toolbar. In a page that scrolls, a strip that took the wheel would
+ * catch anyone scrolling past it.
  */
 export function wheelSideways(node: HTMLElement): () => void {
 	const wheel = (event: WheelEvent) => {

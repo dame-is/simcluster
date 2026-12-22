@@ -34,22 +34,11 @@
 	 * which says less.
 	 *
 	 * With nothing picked it speaks only to someone who is not in the group:
-	 * which rooms are open to them, and how to join. That is the note in the
-	 * corner of a wide window, and a phone's sheet. A member needs no such
-	 * word, and is shown who is around instead (Around.svelte, and the
-	 * overview the site's mark opens).
-	 *
-	 * Someone who is not signed in is told first what the site is: a hangout
-	 * for the simcluster, which nobody runs and the site doesn't speak for
-	 * (SITE_STANDING in src/lib/site.ts). A phone's sheet opens with the
-	 * site's line, so it leaves "a hangout" out. They are also told, in a line
-	 * at the note's foot, that the site is a work in progress, and where to
-	 * follow it: the group's account on Bluesky, and the code. It is one line,
-	 * because the floor is fitted in what the note leaves clear.
-	 *
-	 * It does not list the rooms: the floor is that list, and the site's
-	 * tools have it in words. Signing in is the site's own button, not a box
-	 * here.
+	 * what the site is (SITE_STANDING in src/lib/site.ts), who gets in, and
+	 * where to follow the site. That is the note in the corner of a wide
+	 * window, and a phone's sheet. A member is shown who is around instead
+	 * (Around.svelte). The note's foot is one line, because the floor is fitted
+	 * in what the note leaves clear.
 	 */
 	let {
 		room,
@@ -317,7 +306,6 @@
 		color: color-mix(in srgb, var(--room) var(--name-mix), var(--text-primary));
 	}
 
-	/* Something new since the member last looked: under the line of who is here, marked in the room's ink. */
 	.fresh {
 		display: flex;
 		align-items: center;
@@ -407,7 +395,6 @@
 		color: var(--text-secondary);
 	}
 
-	/* The line at the foot of the note to a visitor: the state the site is in, as the mark's tile has it, and where to follow it. */
 	.follow,
 	.links {
 		display: flex;

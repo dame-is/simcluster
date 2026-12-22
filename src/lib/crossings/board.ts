@@ -4,8 +4,11 @@
  * holds team totals only. No account is named in it, so a visitor who isn't
  * signed in can read it too.
  *
- * Pure apart from `readBoard`, which asks Supabase for it.
+ * Pure apart from `readBoard`, which asks Supabase for it, and
+ * `boardReader`, which asks through that.
  */
+
+import { isObject } from '#lib/data/json.ts';
 
 export const TEAMS = ['A', 'B', 'C'] as const;
 export type Team = (typeof TEAMS)[number];
@@ -15,7 +18,6 @@ export type Border = (typeof BORDERS)[number];
 
 export type PerTeam = Record<Team, number>;
 
-/** One bridge: what has been built across one border. */
 export type Bridge = {
 	border: Border;
 	/** Planks: two for each pair who weren't mutuals when the season began, one for each who were. */
@@ -56,9 +58,6 @@ export type Board = {
 	/** The season shown: the one on now, else the next, else the last. Null when there is none yet. */
 	season: Season | null;
 };
-
-const isObject = (value: unknown): value is Record<string, unknown> =>
-	typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const count = (value: unknown): number | null =>
 	typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : null;
@@ -158,6 +157,9 @@ export class BoardError extends Error {
 	}
 }
 
+/** Longer than this and a read is given up, so one that never answers can't keep the page waiting. */
+const TIMEOUT_MS = 20_000;
+
 /**
  * Ask Supabase for the board: a call to the public function, with the key
  * anyone may hold. A season can be named; otherwise the board picks one.
@@ -177,7 +179,8 @@ export async function readBoard(
 				'Content-Profile': 'simcluster',
 				'Accept-Profile': 'simcluster'
 			},
-			body: JSON.stringify(seasonId ? { p_season: seasonId } : {})
+			body: JSON.stringify(seasonId ? { p_season: seasonId } : {}),
+			signal: AbortSignal.timeout(TIMEOUT_MS)
 		});
 	} catch {
 		throw new BoardError('The board could not be reached.');
@@ -186,6 +189,31 @@ export async function readBoard(
 	const board = parseBoard(await res.json().catch(() => null));
 	if (!board) throw new BoardError('The board sent something this page does not understand.');
 	return board;
+}
+
+/**
+ * A read to call as often as wanted. A board that comes after a newer one is
+ * dropped, and only the latest call can fail.
+ */
+export function boardReader(
+	connection: Connection,
+	show: (board: Board) => void,
+	fail: (error: unknown) => void,
+	get: typeof fetch = fetch
+): () => Promise<void> {
+	let latest = 0;
+	let shown = 0;
+	return async () => {
+		const mine = ++latest;
+		try {
+			const board = await readBoard(connection, null, get);
+			if (mine < shown) return;
+			shown = mine;
+			show(board);
+		} catch (error) {
+			if (mine === latest) fail(error);
+		}
+	};
 }
 
 /** The share of a team that made at least one crossing in a week, from 0 to 1. */
@@ -202,8 +230,4 @@ export function leaders(crossed: PerTeam, teams: PerTeam): Team[] {
 	return TEAMS.filter((_, i) => Math.abs(shares[i] - best) < 1e-9);
 }
 
-/** The two teams a border lies between. */
 export const sidesOf = (border: Border): [Team, Team] => [border[0] as Team, border[1] as Team];
-
-/** The border between two different teams. */
-export const borderOf = (a: Team, b: Team): Border => [a, b].sort().join('') as Border;

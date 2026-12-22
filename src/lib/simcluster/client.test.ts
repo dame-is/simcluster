@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	checkPulse,
 	PAGE_ROWS,
@@ -44,6 +44,8 @@ const FLOWS = {
 	select: ['day', 'kind', 'from_community', 'to_community', 'n'],
 	order: ['day', 'kind', 'from_community', 'to_community']
 } as const;
+
+afterEach(() => vi.restoreAllMocks());
 
 describe('readAddress', () => {
 	it('names the columns, the filters, the order and the page', () => {
@@ -219,6 +221,32 @@ describe('readRows', () => {
 		const abort = new DOMException('The operation was aborted.', 'AbortError');
 		const { fetcher } = fake(abort);
 		await expect(readRows('daily_community_flows', FLOWS, { fetch: fetcher })).rejects.toBe(abort);
+	});
+
+	it('gives up a read that never answers, and still lets go of one when the caller does', async () => {
+		const limit = new AbortController();
+		vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit.signal);
+		const never = ((_: string, { signal }: RequestInit) =>
+			new Promise((_, reject) => {
+				signal?.addEventListener('abort', () => reject(signal.reason));
+			})) as typeof fetch;
+
+		const caller = new AbortController();
+		const dropped = readRows('daily_community_flows', FLOWS, {
+			fetch: never,
+			signal: caller.signal
+		});
+		caller.abort();
+		await expect(dropped).rejects.toBe(caller.signal.reason);
+
+		const alone = readRows('daily_community_flows', FLOWS, { fetch: never });
+		const held = readRows('daily_community_flows', FLOWS, {
+			fetch: never,
+			signal: new AbortController().signal
+		});
+		limit.abort(new DOMException('The operation timed out.', 'TimeoutError'));
+		await expect(alone).rejects.toMatchObject({ name: 'ReadError', problem: 'unreachable' });
+		await expect(held).rejects.toMatchObject({ name: 'ReadError', problem: 'unreachable' });
 	});
 
 	it('refuses to ask for a column it does not know', async () => {

@@ -8,16 +8,13 @@
  * into its cache folder (report.md; it quotes outside accounts and words, so
  * it stays out of git with the data it comes from).
  *
- *   node --experimental-strip-types scripts/graph-analysis/report.mjs \
+ *   node scripts/graph-analysis/report.mjs \
  *     static/graph/simcluster.json [--cache DIR] [--view full] [--depth 2]
  *
- * First the view's own communities, each against the rest of the view:
- * accounts and profiles, activity, what they post, who they reply to,
- * repost and like, reach, time zones and languages, tone and topics, and
- * the outside accounts, apps, link domains, hashtags and words that set each
- * apart. Then every finer community of 12 or more accounts against the rest
- * of the one it sits in, listing only what stands out (|z| ≥ 3). Last, how
- * well the two tone raters agree, and how much of the data was read.
+ * First the view's own communities, each against the rest of the view. Then
+ * every finer community of 12 or more accounts against the rest of the one it
+ * sits in, listing only what stands out (|z| ≥ 3). Last, how well the two
+ * tone raters agree, and how much of the data was read.
  */
 
 import { writeFileSync } from 'node:fs';
@@ -29,7 +26,8 @@ import {
 	loadSample,
 	TOPICS,
 	toneByAccount,
-	toneRatings
+	toneRatings,
+	wholeRead
 } from './accounts.mjs';
 import {
 	ACTIVITY,
@@ -47,7 +45,7 @@ import {
 	toneOf,
 	topicsOf
 } from './compare.mjs';
-import { accountPath, args, cacheDir, mean, readJson } from './lib.mjs';
+import { args, cacheDir, mean, readJson } from './lib.mjs';
 
 const opts = args();
 const samplePath = opts._[0];
@@ -57,7 +55,7 @@ if (!samplePath) {
 }
 const sample = loadSample(samplePath);
 const DIR = cacheDir(opts, sample.id);
-const VIEW = opts.view ?? sample.views.at(-1).id;
+const VIEW = opts.view ?? sample.views[0].id;
 const DEPTH = Number(opts.depth ?? 2);
 const meta = readJson(join(DIR, 'meta.json'));
 
@@ -443,18 +441,18 @@ if (both.length) {
 w();
 w('## Coverage');
 w();
-const files = (kind) => dids.map((d) => readJson(accountPath(DIR, kind, d), null));
+const files = (kind) => dids.map((d) => wholeRead(DIR, kind, d)).filter(Boolean);
 const feeds = files('feed');
 const likes = files('likes');
 const follows = files('follows');
 w(
-	`- Feeds: ${feeds.filter((f) => f && f.error == null).length} of ${dids.length}; ${feeds.filter((f) => f?.capped).length} reached the 2,500-item cap (their rates use the span they cover).`
+	`- Feeds: ${feeds.length} of ${dids.length}; ${feeds.filter((f) => f.capped).length} reached the 2,500-item cap (their rates use the span they cover).`
 );
 w(
-	`- Likes: ${likes.filter((l) => l?.rows).length} of ${dids.length}; ${likes.filter((l) => l?.capped).length} reached the 2,000-like cap.`
+	`- Likes: ${likes.length} of ${dids.length}; ${likes.filter((l) => l.capped).length} reached the 2,000-like cap.`
 );
 w(
-	`- Follows: ${follows.filter((f) => f && !f.error).length} of ${dids.length} (${follows.filter((f) => f?.source === 'appview').length} from the AppView where the PDS did not answer).`
+	`- Follows: ${follows.length} of ${dids.length} (${follows.filter((f) => f.source === 'appview').length} from the AppView where the PDS did not answer).`
 );
 w(
 	`- Tone: ${ratings.first.size.toLocaleString('en')} posts rated from ${tone.size} accounts; ${ratings.bad} rating lines unusable.`

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
 	fits,
-	graphemes,
 	liveAt,
 	sameStatus,
 	STATUS_MAX,
@@ -54,11 +53,6 @@ describe('statusOf', () => {
 });
 
 describe('the words', () => {
-	it('counts what a reader sees as one character once', () => {
-		expect(graphemes('🇫🇷👍🏽é')).toBe(3);
-		expect(graphemes('')).toBe(0);
-	});
-
 	it('fits sixty characters, emoji counted once each', () => {
 		expect(fits('🇫🇷'.repeat(60))).toBe(true);
 		expect(fits('🇫🇷'.repeat(61))).toBe(false);

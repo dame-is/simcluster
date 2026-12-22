@@ -10,15 +10,10 @@
 	 * sorted into (src/lib/settings/areas.ts), each with a few words on how
 	 * it stands now, and the page itself.
 	 *
-	 * In a wide window the list stays down the left of every settings page,
-	 * with the one that is open marked, so going from one area to another is
-	 * one press. Its last row is the Settings page itself, which says where
-	 * the settings are kept.
-	 *
-	 * A phone has no room for both. There the Settings page is the list, with
-	 * where the settings are kept under it, and an area's page is that page
-	 * alone, with a link back up over its name
-	 * (src/lib/settings/AreaHead.svelte) and the dock's way up.
+	 * In a wide window the list stays down the left of every settings page. A
+	 * phone has no room for both: there the Settings page is the list, and an
+	 * area's page is that page alone, with a link back up over its name
+	 * (src/lib/settings/AreaHead.svelte).
 	 */
 
 	let { children }: { children: Snippet } = $props();
@@ -203,7 +198,6 @@
 		color: var(--text-tertiary);
 	}
 
-	/* Where they are kept is about all of them, so it stands apart at the foot. */
 	.kept {
 		margin-top: 6px;
 		padding-top: 8px;
@@ -275,7 +269,6 @@
 			display: block;
 		}
 
-		/* Where they are kept is on this page, under the list. */
 		.areas .kept {
 			display: none;
 		}

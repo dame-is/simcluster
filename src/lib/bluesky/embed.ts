@@ -19,8 +19,7 @@ import type { Span } from './richtext.ts';
 
 export type RecordKind = 'post' | 'feed' | 'list' | 'pack';
 
-/** The collection each kind of record lives in. */
-export const COLLECTIONS: Record<RecordKind, string> = {
+const COLLECTIONS: Record<RecordKind, string> = {
 	post: 'app.bsky.feed.post',
 	feed: 'app.bsky.feed.generator',
 	list: 'app.bsky.graph.list',
@@ -56,7 +55,12 @@ export function recordLink(uri: string): RecordLink | null {
 		kind = 'pack';
 		[, actor, rkey] = parts;
 	}
-	const who = decodeURIComponent(actor ?? '');
+	let who: string;
+	try {
+		who = decodeURIComponent(actor ?? '');
+	} catch {
+		return null;
+	}
 	if (!kind || !ACTOR.test(who) || !RKEY.test(rkey ?? '')) return null;
 	return { kind, actor: who, rkey: rkey! };
 }
@@ -144,10 +148,7 @@ export const imagesEmbed = (images: ImageItem[]): ImagesEmbed => ({
 	images
 });
 
-/**
- * The one embed a post gets from its parts: pictures win over a card, and a
- * record goes with either as a record with media. Null when there is none.
- */
+/** The one embed a post gets from its parts, or null when there is none. */
 export function combine(parts: {
 	images?: ImageItem[];
 	card?: ExternalEmbed | null;

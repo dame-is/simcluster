@@ -13,8 +13,8 @@
 	/**
 	 * What stands beside the feed in a wide window: whether it is live and how
 	 * far back it goes, what to show, signing in to take part, and who has
-	 * posted most in what it covers. `tools` leaves out the choosing, for a
-	 * phone, which has it on the dock instead.
+	 * posted most in what it covers. `tools` leaves out the choosing, which a
+	 * thread has no use for.
 	 */
 	let { tools = true }: { tools?: boolean } = $props();
 
@@ -28,7 +28,7 @@
 		<p class="state mono" data-state={feed.status} data-paused={!feed.connected || undefined}>
 			<i aria-hidden="true"></i>
 			{#if feed.status === 'trouble'}
-				Can’t reach Jetstream
+				{feed.directory ? 'Can’t reach Jetstream' : 'Not loaded'}
 			{:else if feed.status === 'catching-up'}
 				Catching up
 			{:else if !feed.connected}
@@ -82,6 +82,8 @@
 				{account.busy ? 'Opening…' : `Allow at ${account.server ?? 'your host'}`}
 			</button>
 		</div>
+	{:else if actions.standing === 'silent'}
+		<p class="small muted">{actions.again}</p>
 	{:else if actions.standing === 'ok'}
 		<p class="small muted">
 			Signed in as {account.handle ? `@${account.handle}` : account.name}. What you like, repost or
@@ -139,13 +141,20 @@
 	}
 
 	.state i {
+		position: relative;
 		width: 9px;
 		height: 9px;
 		background: var(--status-live);
 		border-radius: 50%;
 	}
 
-	.state[data-state='live']:not([data-paused]) i {
+	.state[data-state='live']:not([data-paused]) i::after {
+		position: absolute;
+		inset: 0;
+		content: '';
+		background: inherit;
+		border-radius: 50%;
+		opacity: 0;
 		animation: pulse 2.4s var(--ease-soft) infinite;
 	}
 
@@ -158,13 +167,15 @@
 		background: var(--danger);
 	}
 
+	/* Moved and faded, not a shadow that grows, which would be painted again on every frame. */
 	@keyframes pulse {
 		0%,
 		100% {
-			box-shadow: 0 0 0 0 color-mix(in srgb, var(--status-live) 50%, transparent);
+			opacity: 0.5;
 		}
 		50% {
-			box-shadow: 0 0 0 5px transparent;
+			opacity: 0;
+			transform: scale(2.2);
 		}
 	}
 

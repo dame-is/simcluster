@@ -1,23 +1,20 @@
 /**
- * The Map's live layer: interactions between the accounts on the map as
- * they happen, read from Bluesky's Jetstream in the browser with the Feed's
- * sockets (src/lib/feed/jetstream.ts), and how many members are active now,
- * from the cluster's database (`rpc/pulse`, src/lib/simcluster/client.ts).
+ * The Map's live layer: interactions between the accounts on the map as they
+ * happen, read from Bluesky's Jetstream in the browser with the Feed's
+ * sockets (src/lib/feed/jetstream.ts). live.svelte.ts does the listening.
+ * This is pure, so it can be tested without a browser.
  *
- * An interaction is worked out from its record the way the consumer works
- * it out (consumer/lib/parse.ts and the `simcluster.interactions` view), so
- * the live layer and the database count the same things: a reply is about
- * the author of the post it answers, a quote about the quoted post's author
- * (a reply can quote as well), each mention about the account mentioned, a
- * repost or like about the author of what it reposts or likes, and a follow
- * about the account followed. Interactions with oneself are left out.
+ * An interaction is worked out from its record the way the consumer works it
+ * out (consumer/lib/parse.ts and the `simcluster.interactions` view), so the
+ * live layer and the database count the same things. Interactions with
+ * oneself are left out.
  *
- * Blocks are never asked for: the Map shows blocks only between
- * communities, and never live. Deletes and edits draw nothing.
- *
- * Pure, so it can be tested without a browser.
+ * Blocks are never asked for: the Map shows blocks only between communities,
+ * and never live. Deletes and edits draw nothing.
  */
 
+import { isObject } from '#lib/data/json.ts';
+import { openMessage } from '#lib/feed/hosts.ts';
 import type { Heard } from '#lib/feed/jetstream.ts';
 import { OLD_MS } from '#lib/feed/timeline.ts';
 import { DAY_KIND_WORDS, type DayKind } from './networkDays.ts';
@@ -41,14 +38,12 @@ export const LIVE_KINDS: readonly LiveKind[] = [
 ];
 export type LiveChoice = LiveKind | 'all';
 
-/** The kind the address asks for: one the live layer shows, or all of them. */
 export const liveChoiceOf = (asked: string): LiveChoice =>
 	(LIVE_KINDS as readonly string[]).includes(asked) ? (asked as LiveKind) : 'all';
 
 /** The most mentions read from one post, as the consumer keeps. */
 const MOST_MENTIONS = 50;
 
-/** One account doing something to another, as the network saw it. */
 export type Interaction = {
 	kind: LiveKind;
 	actor: string;
@@ -59,11 +54,7 @@ export type Interaction = {
 	uri: string;
 };
 
-const EMPTY: Heard<Interaction[]> = { change: null, time: null, seq: null, info: null };
-
 type Json = Record<string, unknown>;
-const isObject = (value: unknown): value is Json =>
-	!!value && typeof value === 'object' && !Array.isArray(value);
 
 const DID = /^did:[a-z]+:[a-zA-Z0-9._:%-]+$/;
 const didOrNull = (value: unknown): string | null =>
@@ -77,7 +68,6 @@ function partsOf(uri: unknown): { did: string; collection: string } | null {
 	return m && did ? { did, collection: m[2] } : null;
 }
 
-/** The author of the post a record embeds as a quote, if it embeds one. */
 function quotedAuthor(embed: unknown): string | null {
 	if (!isObject(embed)) return null;
 	let ref: unknown = null;
@@ -91,7 +81,6 @@ function quotedAuthor(embed: unknown): string | null {
 	return parts && parts.collection === POST ? parts.did : null;
 }
 
-/** The accounts a post's text mentions, each once. */
 function mentionsOf(facets: unknown): string[] {
 	if (!Array.isArray(facets)) return [];
 	const found = new Set<string>();
@@ -141,22 +130,15 @@ export function interactionsOf(
 /**
  * A Jetstream v2 message, read as the interactions it makes. A record dated
  * more than a day before Jetstream saw it is an old one sent again (an
- * archive imported, an account moved), not news, so it makes none, as in
- * the Feed and the consumer.
+ * archive imported, an account moved), so it makes none, as in the Feed and
+ * the consumer.
  */
 export function readLive(raw: unknown): Heard<Interaction[]> {
-	if (!isObject(raw) || !isObject(raw.payload)) return EMPTY;
-	const p = raw.payload;
-	const type = typeof p.$type === 'string' ? p.$type : '';
-	if (type.endsWith('#info'))
-		return { ...EMPTY, info: { name: String(p.name ?? ''), message: String(p.message ?? '') } };
-	const time = typeof p.time === 'string' ? Date.parse(p.time) : NaN;
-	const seq = typeof p.seq === 'number' ? p.seq : null;
-	const base = { ...EMPTY, time: Number.isFinite(time) ? time : null, seq };
-	if (!type.endsWith('#commit')) return base;
+	const { base, commit } = openMessage(raw);
+	if (!commit) return base;
 
-	const { collection, rkey, operation, record } = p;
-	const actor = didOrNull(p.did);
+	const { collection, rkey, operation, record } = commit;
+	const actor = didOrNull(commit.did);
 	if (!actor || typeof collection !== 'string' || typeof rkey !== 'string') return base;
 	if (operation !== 'create' || !isObject(record)) return base;
 	const seen = base.time ?? Date.now();
@@ -170,9 +152,7 @@ export function readLive(raw: unknown): Heard<Interaction[]> {
 	return change.length ? { ...base, change } : base;
 }
 
-/** An interaction between two accounts on the map, as the live layer keeps it. */
 export type LiveHeard = Interaction & {
-	/** A number of its own, for drawing it. */
 	id: number;
 	/** When this browser heard it, in milliseconds: what the marks fade by. */
 	heard: number;
@@ -226,13 +206,11 @@ export function recentShown(
 	return out;
 }
 
-/** How many lines the ledger on the map holds. */
 export const LEDGER_LINES = 6;
 
 /**
  * One line of the ledger on the map: interactions of one kind in a row from
- * one community to another, or inside one, told by community and never by
- * account.
+ * one community to another, or inside one.
  */
 export type LedgerLine = {
 	/** The id of the first interaction in the line, so the line keeps its place as more join it. */
@@ -241,18 +219,16 @@ export type LedgerLine = {
 	/** The communities, by their number at the map's broadest. */
 	from: number;
 	to: number;
-	/** How many interactions in a row it stands for. */
 	count: number;
 	/** When the latest of them was heard. */
 	heard: number;
 };
 
 /**
- * The ledger on the map: the latest interactions shown, told by community
- * (`groupOf` gives an account's at the map's broadest, or -1 where the map
- * has none, which leaves it out), with interactions in a row of the same
- * kind between the same two communities folded into one line. Oldest first,
- * at most `most` lines.
+ * The ledger on the map: the latest interactions shown, told by community and
+ * never by account, oldest first, at most `most` lines. `groupOf` gives an
+ * account's community at the map's broadest, or -1 where the map has none,
+ * which leaves it out.
  */
 export function ledgerLines(
 	heard: readonly LiveHeard[],
@@ -282,7 +258,6 @@ export function ledgerLines(
 
 /** What has been heard since the layer opened, counted. */
 export type LiveCounts = {
-	/** By kind. */
 	kinds: Record<LiveKind, number>;
 	/** Of the kind chosen, the ones between two communities, and inside one. */
 	between: number;
@@ -319,7 +294,6 @@ export function countHeard(
 	return counts;
 }
 
-/** One interaction in words, as the panel and the map's titles say it. */
 export const liveSentence = (h: Pick<Interaction, 'kind'>, actor: string, subject: string) =>
 	`${actor} ${DAY_KIND_WORDS[h.kind].did} ${subject}`;
 
@@ -334,7 +308,6 @@ export function agoShort(ms: number): string {
 	return `${h} h`;
 }
 
-/** How long ago, in a few characters. */
 export const agoText = (ms: number): string => {
 	const short = agoShort(ms);
 	return short === 'now' ? 'just now' : `${short} ago`;
@@ -357,7 +330,6 @@ export function spanText(ms: number): string {
  */
 export type StreamState = 'off' | 'paused' | 'connecting' | 'live' | 'trouble';
 
-/** One line on where the listening stands, and for how long it has gone on. */
 export function streamText(stream: StreamState, listened: number, gapped: boolean): string {
 	switch (stream) {
 		case 'connecting':

@@ -101,6 +101,20 @@ export async function getJson(url, tries = 6) {
 	return { status: 0, body: { error: 'gave up' } };
 }
 
+/** The address of an account's own server (its PDS), from its DID document, or null. */
+export async function pdsOf(did) {
+	const url = did.startsWith('did:web:')
+		? `https://${decodeURIComponent(did.slice(8))}/.well-known/did.json`
+		: `https://plc.directory/${did}`;
+	const { status, body } = await getJson(url);
+	if (status !== 200) return null;
+	return (
+		body?.service
+			?.find((s) => String(s.id).endsWith('#atproto_pds'))
+			?.serviceEndpoint?.replace(/\/$/, '') ?? null
+	);
+}
+
 /** Runs `fn` over `items`, `n` at a time. */
 export async function pool(items, n, fn) {
 	let next = 0;

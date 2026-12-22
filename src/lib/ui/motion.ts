@@ -1,13 +1,12 @@
 /**
- * How things move, for what a stylesheet cannot do alone: something that
- * comes into the page or leaves it, a list that changes its order, a number
- * that changes. The stylesheets' own motion uses the tokens in src/app.css;
- * the lengths and curves here are those tokens again, as numbers, since a
- * Svelte transition is given numbers.
+ * How things move, for what a stylesheet cannot do alone: something that comes
+ * into the page or leaves it, a list that changes its order, a number that
+ * changes. The lengths and curves are the tokens in src/app.css again, as
+ * numbers, since a Svelte transition is given numbers.
  *
- * Everything here stands still where less motion is asked for. A stylesheet
- * rule cannot do that for these: they are drawn by the browser's animation
- * engine, which the rule at the end of src/app.css does not reach.
+ * Everything here stands still where less motion is asked for. The rule at the
+ * end of src/app.css does not reach these: they are drawn by the browser's
+ * animation engine.
  */
 
 import { flip } from 'svelte/animate';
@@ -15,16 +14,11 @@ import { prefersReducedMotion } from 'svelte/motion';
 import type { AnimationConfig } from 'svelte/animate';
 import type { TransitionConfig } from 'svelte/transition';
 
-/** The four lengths of time, in milliseconds: a press, something quick, a panel, travel. */
-export const PRESS = 120;
 export const QUICK = 180;
 export const PANEL = 240;
 export const TRAVEL = 340;
 
-/**
- * A cubic-bezier curve as a function of time, the same curve a stylesheet
- * draws from the same four numbers.
- */
+/** A cubic-bezier curve as a function of time. */
 function bezier(x1: number, y1: number, x2: number, y2: number): (t: number) => number {
 	const at = (a: number, b: number, s: number) =>
 		3 * a * s * (1 - s) * (1 - s) + 3 * b * s * s * (1 - s) + s * s * s;
@@ -63,7 +57,6 @@ export const EASE = {
 /** Whether less motion is asked for. */
 export const still = () => prefersReducedMotion.current;
 
-/** A length of time, or none where less motion is asked for. */
 const ms = (duration: number) => (still() ? 0 : duration);
 
 type Way = { direction?: 'in' | 'out' | 'both' };
@@ -72,15 +65,14 @@ type Way = { direction?: 'in' | 'out' | 'both' };
 const arriving = (options?: Way) => options?.direction !== 'out';
 
 /**
- * Something that opens its own space as it comes and closes it as it goes,
- * so that nothing beside it jumps: a notice, a line under a field, a new
- * reply. Down the page by default, or across it (`axis`). In a grid or a
- * column with gaps, the gap it adds is opened and closed with it.
+ * Something that opens its own space as it comes and closes it as it goes, so
+ * that nothing beside it jumps. Down the page by default, or across it
+ * (`axis`). In a grid or a column with gaps, the gap it adds is opened and
+ * closed with it.
  *
- * It is not for a row of a list that moves its rows (`moved`). There the
- * other rows make the room, and a row that opened its own space as well
- * would be making the same room twice: such a row comes in by `rise` or
- * `pop`, which take up no room of their own.
+ * It is not for a row of a list that moves its rows (`moved`): the other rows
+ * make the room there, and it would be made twice. Such a row comes in by
+ * `rise` or `pop`.
  */
 export function fold(
 	node: HTMLElement,
@@ -123,14 +115,12 @@ export function fold(
 const DRY = 2600;
 
 /**
- * Something that has just arrived in a list while the page was open: a
- * reply, a thread, an answer. It is tinted with the room's ink for a moment,
- * and the tint dries away: enough to find what is new without anything
- * being pointed at.
+ * Something that has just arrived in a list while the page was open. It is
+ * tinted with the room's ink for a moment, and the tint dries away.
  *
- * It comes in one of two ways. By itself it opens its own space, as `fold`
- * does. In a list that moves its rows (`moved`) the rows part for it
- * (`parted`), and it appears in the gap they leave.
+ * By itself it opens its own space, as `fold` does. In a list that moves its
+ * rows (`moved`) the rows part for it (`parted`), and it appears in the gap
+ * they leave.
  */
 export function fresh(
 	node: HTMLElement,
@@ -154,8 +144,8 @@ export function fresh(
 
 /**
  * Something that comes up a little way into its place, and leaves by fading
- * where it stands. The way up is the element's `translate`, which is added
- * to whatever else has moved it and does not take its place.
+ * where it stands. It moves by `translate`, which is added to whatever else has
+ * moved the element.
  */
 export function rise(
 	node: Element,
@@ -185,13 +175,11 @@ export function swap(node: Element, _: object = {}, options?: Way): TransitionCo
 }
 
 /**
- * Something small that grows into its place and shrinks out of it: a disc,
- * a swatch, a tag.
+ * Something small that grows into its place and shrinks out of it.
  *
- * It keeps whatever has already moved it. One that leaves a list that moves
- * its rows (`moved`) is lifted out and held where it stood by a transform,
- * and a size that replaced that transform would send it off to one side
- * first.
+ * It keeps whatever has already moved it: one that leaves a list that moves its
+ * rows (`moved`) is held where it stood by a transform, and a size that
+ * replaced that would send it off to one side first.
  */
 export function pop(
 	node: Element,
@@ -211,9 +199,8 @@ export function pop(
 }
 
 /**
- * One line of words or one figure giving way to the next: the old one goes
- * off the way the new one is heading, and the new one follows it in. `way`
- * is 1 for upward and -1 for downward, read when the roll starts.
+ * One line of words or one figure giving way to the next. `way` is 1 for upward
+ * and -1 for downward, read when the roll starts.
  */
 export function roll(
 	node: Element,
@@ -231,11 +218,10 @@ export function roll(
 }
 
 /**
- * A row of a list going to its new place when the list changes: its order,
- * or a row coming into it or leaving it. The rows set off one after another
- * (`i` is the row's place in the list), the first six of them; the rest go
- * with the sixth. A row that leaves is lifted out of the list where it
- * stands, so the others close up over its place while it goes.
+ * A row of a list going to its new place when the list changes. The rows set
+ * off one after another (`i` is the row's place in the list), the first six of
+ * them; the rest go with the sixth. A row that leaves is lifted out of the list
+ * where it stands, so the others close up over its place while it goes.
  */
 export function moved(
 	node: Element,
@@ -244,7 +230,7 @@ export function moved(
 ): AnimationConfig {
 	if (still()) return { duration: 0 };
 	const config = flip(node, ends, { delay: Math.min(i, 5) * 18, duration: TRAVEL, easing: move });
-	// A row that goes past others, and not just to the next place, goes over them and not under.
+	// A row that goes past others goes over them and not under.
 	const { from, to } = ends;
 	const far =
 		Math.abs(from.top - to.top) > to.height * 1.5 || Math.abs(from.left - to.left) > to.width * 1.5;
@@ -255,8 +241,7 @@ export function moved(
 
 /**
  * Run one of the browser's own animations on an element, for a move that
- * belongs to a press and not to anything coming or going. Nothing happens
- * where less motion is asked for.
+ * belongs to a press and not to anything coming or going.
  */
 export function play(
 	node: Element | null | undefined,
@@ -268,11 +253,9 @@ export function play(
 }
 
 /**
- * A switch: a few buttons side by side of which one is pressed (light or
- * dark, the order of a list). Put on the group that holds them, this adds a
- * thumb that wears the pressed look and slides to whichever button is
- * pressed, so the choice is seen to move across (the `.switch` rules in
- * src/motion.css). It finds the pressed button by `aria-pressed`, and
+ * Put on a group of buttons of which one is pressed, this adds a thumb that
+ * wears the pressed look and slides to whichever that is (the `.switch` rules
+ * in src/motion.css). It finds the pressed button by `aria-pressed`, and
  * follows it when that changes or the group changes size.
  */
 export function thumb(group: HTMLElement): () => void {
@@ -285,7 +268,7 @@ export function thumb(group: HTMLElement): () => void {
 		const on = group.querySelector<HTMLElement>(':scope > [aria-pressed="true"]');
 		mark.hidden = !on;
 		if (!on) return;
-		// Put there in one go when it is not a press that moved it: at first, or when the group is laid out again.
+		// Put there in one go when it is not a press that moved it.
 		if (!slide) mark.style.transition = 'none';
 		mark.style.width = `${on.offsetWidth}px`;
 		mark.style.height = `${on.offsetHeight}px`;

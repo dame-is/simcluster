@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { loadMuseum } from '#lib/landmarks/live.ts';
+	import { loadMuseum, type Live } from '#lib/landmarks/live.ts';
+	import type { MuseumFile } from '#lib/landmarks/museum.ts';
 	import MuseumRoom from '#lib/landmarks/MuseumRoom.svelte';
 	import RoomBones from '#lib/landmarks/RoomBones.svelte';
 	import { roomById, SUBROOMS } from '#lib/rooms.ts';
@@ -13,13 +14,20 @@
 		void tries; // read here so that Try again asks once more
 		return loadMuseum();
 	});
+	let topped = $state.raw<Live<MuseumFile>>();
+	$effect(() => {
+		reading.topped.then(
+			(file) => (topped = file),
+			() => {}
+		);
+	});
 </script>
 
 <RoomShell {room} {sub}>
-	<Skeleton of={reading} label="Opening the museum…">
+	<Skeleton of={reading.saved} label="Opening the museum…">
 		{#snippet bones()}<RoomBones />{/snippet}
-		{#snippet children(file)}
-			<MuseumRoom {file} />
+		{#snippet children(saved)}
+			<MuseumRoom file={topped ?? saved} />
 		{/snippet}
 		{#snippet failed(error)}
 			<p>{error instanceof Error ? error.message : 'The museum didn’t load.'}</p>

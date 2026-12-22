@@ -6,11 +6,9 @@
 	import { forgeHref, githubAt } from './link.ts';
 
 	/**
-	 * The ways to help with the site, from the least work to the most:
-	 * saying what's wrong or what you'd like, asking a member to make it,
-	 * picking up something someone else asked for, and changing the code.
-	 * The small ways into the code are those in CONTRIBUTING.md (its "Small
-	 * ways in" section), each with a link to the file it starts in.
+	 * The ways to help with the site, from the least work to the most. The
+	 * small ways into the code are those in CONTRIBUTING.md ("Small ways
+	 * in"), each with a link to the file it starts in.
 	 */
 
 	const SMALL: { name: string; what: string; files: string[] }[] = [

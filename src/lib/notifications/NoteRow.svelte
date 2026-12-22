@@ -25,7 +25,6 @@
 		away: 'M2.6 8.8A5.5 5.5 0 1 0 4.1 4.1M2.25 2.25v2.6h2.6M8 5v3.25l2.25 1.4'
 	};
 
-	/** Which mark a kind wears. */
 	const GLYPH_OF: Record<string, string> = {
 		like: 'like',
 		repost: 'repost',
@@ -306,7 +305,6 @@
 		border-radius: 50%;
 	}
 
-	/* What happened, on the corner of whoever did it. */
 	.glyph {
 		position: absolute;
 		right: 2px;
@@ -371,7 +369,6 @@
 		border-radius: 2px;
 	}
 
-	/* Bluesky from the cluster says so. */
 	.tag {
 		padding: 1px 6px;
 		font-weight: 600;

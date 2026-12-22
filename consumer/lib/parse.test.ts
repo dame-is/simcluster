@@ -213,6 +213,31 @@ group('readMessage', () => {
 		expect(m.type === 'commit' && m.row.late).toBe(false);
 	});
 
+	it('keeps a date only from the years Postgres can store', () => {
+		const madeAt = (createdAt: string) => {
+			const m = readMessage(
+				commit({
+					collection: 'app.bsky.graph.follow',
+					rkey: 'f',
+					operation: 'create',
+					record: { subject: BOB, createdAt }
+				})
+			);
+			return m.type === 'commit' && m.row.made;
+		};
+		for (const outside of [
+			'+275760-01-01T00:00:00Z',
+			'Sat, 01 Jan 12000 00:00:00 GMT',
+			'0000-01-01T00:00:00Z',
+			'0001-01-01T00:00:00+14:00'
+		]) {
+			expect(Date.parse(outside), outside).not.toBeNaN();
+			expect(madeAt(outside), outside).toBeNull();
+		}
+		expect(madeAt('0001-01-01T00:00:00Z')).toBe('0001-01-01T00:00:00.000Z');
+		expect(madeAt('9999-12-31T23:59:59.999Z')).toBe('9999-12-31T23:59:59.999Z');
+	});
+
 	it('reads a delete, which has no record', () => {
 		const m = readMessage(
 			commit({ collection: 'app.bsky.feed.like', rkey: '3abc', operation: 'delete' })

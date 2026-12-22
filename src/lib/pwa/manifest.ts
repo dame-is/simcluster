@@ -24,8 +24,8 @@ export function manifest() {
 		// The same app wherever it was installed from, even if start_url changes one day.
 		id: '/',
 		name: SITE_NAME,
-		// The label under the icon. At fourteen letters the name is two over the twelve that
-		// browsers suggest for it, so a home screen with narrow columns may cut it short.
+		// The label under the icon. Browsers suggest twelve letters at most, so a home screen
+		// with narrow columns may cut it short.
 		short_name: SITE_NAME,
 		description: SITE_LINE,
 		lang: 'en',

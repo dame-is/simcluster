@@ -3,7 +3,7 @@
  * how many pieces it has in Norvid's museum and how many BiskBot builds it
  * asked for. Written by the gather script to static/landmarks/people.json.
  * Top Chicken is not here: its crowns are read live with the room's own
- * data, which is small (topChicken.svelte.ts).
+ * data, which is small (crowns.svelte.ts).
  */
 
 import { askers, type BiskFile } from './bisk.ts';

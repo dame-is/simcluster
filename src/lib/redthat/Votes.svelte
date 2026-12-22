@@ -4,12 +4,10 @@
 	import type { Direction, Tally } from './community.ts';
 
 	/**
-	 * Voting on a post or comment: up, the score, down. The score is set as
-	 * the site sets a big number, with room on both sides of it, and the
-	 * arrows are outlines; the way you voted is the one filled in. Pressing
-	 * it again takes the vote back. The vote shows the moment it is pressed,
-	 * and goes back to what was saved if it doesn't save. Giving a vote makes
-	 * its arrow hop; taking one back is quiet.
+	 * Voting on a post or comment: up, the score, down. The arrows are
+	 * outlines, and the way you voted is the one filled in. Pressing it again
+	 * takes the vote back. The vote shows the moment it is pressed, and goes
+	 * back to what was saved if it doesn't save.
 	 */
 	let {
 		tally,
@@ -152,7 +150,6 @@
 		}
 	}
 
-	/* The way you voted, up or down, is filled in with the room's colour. */
 	button[aria-pressed='true'] {
 		color: var(--room);
 	}

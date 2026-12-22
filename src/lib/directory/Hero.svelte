@@ -6,25 +6,14 @@
 	import { resolve } from '$app/paths';
 	import ClusterMap from './ClusterMap.svelte';
 	import { communityColor, shortDate } from './load.ts';
-	import { TIER_NAME, type Directory, type Tier } from './members.ts';
+	import { letterOf, TIER_NAME, type Directory, type Tier } from './members.ts';
 	import { percent, statsOf } from './stats.ts';
 
 	/**
-	 * The head of the Directory: what is in it, in a few figures and a map.
-	 *
-	 * On the left, how many accounts there are, the one large figure, and how
-	 * they split between the two labels (a bar, solid for simcluster and an
-	 * outline for simfriends, as each card marks its label). Under that, how
-	 * many of each label are on a server of their own and not Bluesky's,
-	 * beside the same share for the whole network, which is where the
-	 * cluster stands out most, with the way to the servers themselves.
-	 *
-	 * On the right, everyone on the map (ClusterMap.svelte), following the
-	 * list: what the search and the filters leave is drawn in colour. Its
-	 * key names the three communities and picks one, which is the filter by
-	 * community the list used to have a row of buttons for.
-	 *
-	 * Every figure is the graph file's, as of the day it was read.
+	 * The head of the Directory: what is in it, in a few figures (stats.ts) and
+	 * a map (ClusterMap.svelte). The map follows the list: what the search and
+	 * the filters leave is drawn in colour. Its key names the three communities
+	 * and picks one, which is the list's filter by community.
 	 */
 	let {
 		directory,
@@ -47,12 +36,7 @@
 	const stats = $derived(statsOf(directory));
 	const TIERS: Tier[] = ['simcluster', 'simfriends'];
 
-	/** The file's community the one picked sits in: A for A4b. */
-	const letter = $derived.by(() => {
-		let at = directory.groups.get(community);
-		while (at?.parent) at = directory.groups.get(at.parent);
-		return at?.name ?? '';
-	});
+	const letter = $derived(letterOf(directory, community));
 
 	const meters = $derived([
 		...TIERS.map((tier) => ({

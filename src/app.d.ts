@@ -1,24 +1,22 @@
-// See https://svelte.dev/docs/kit/types#app.d.ts
-// for information about these interfaces
+// SvelteKit's own types, which the site leaves as they come
+// (https://svelte.dev/docs/kit/types#app.d.ts), and the values vite.config.ts
+// fixes when the site is built.
 declare global {
-	namespace App {
-		// interface Error {}
-		// interface Locals {}
-		// interface PageData {}
-		// interface PageState {}
-		// interface Platform {}
-	}
+	namespace App {}
 
-	/** The site's own origin, fixed when it is built, or null when it was not known (vite.config.ts). */
+	/** The site's own origin, or null when it was not known. */
 	const __SITE_ORIGIN__: string | null;
 
-	/** The Supabase project the Crossings board is read from, with its public key, or null (vite.config.ts). */
+	/** The Supabase project the Crossings board is read from, with its public key, or null. */
 	const __SUPABASE__: { url: string; key: string } | null;
 
-	/** The public half of the site's VAPID key, for push notifications, or null when the build has none (vite.config.ts). */
+	/**
+	 * The public half of the site's VAPID key, for push notifications, or null
+	 * when the build has none.
+	 */
 	const __PUSH_KEY__: string | null;
 
-	/** Whether the site counts its page views with Vercel Web Analytics: built on Vercel (vite.config.ts). */
+	/** Whether the site counts its page views with Vercel Web Analytics: built on Vercel. */
 	const __ANALYTICS__: boolean;
 }
 

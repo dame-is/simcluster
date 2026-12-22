@@ -15,8 +15,8 @@
 	/**
 	 * The room's inside: the timeline with its side column, or one post's
 	 * thread when the address names a post. The stream runs while the room is
-	 * open and for a minute after, so a look at a thread and back doesn't
-	 * start it again; while the tab is hidden it lets go of its sockets.
+	 * open and for a minute after, so a look at a thread and back doesn't start
+	 * it again (feed.svelte.ts).
 	 */
 	let { post }: { post: string | null } = $props();
 
@@ -31,6 +31,8 @@
 		feed.enter();
 		const look = () => feed.seen(document.visibilityState === 'visible');
 		document.addEventListener('visibilitychange', look);
+		// The tab may have been opened out of sight.
+		look();
 		return () => {
 			document.removeEventListener('visibilitychange', look);
 			feed.leave();
@@ -38,8 +40,9 @@
 	});
 
 	// Posts are read as whoever is signed in sees them, once it is known who that is,
-	// unless their sign-in left liking out: then as anyone sees them.
-	$effect(() => {
+	// unless their sign-in left liking out: then as anyone sees them. Before the effects of what is
+	// inside, which read posts as soon as they run.
+	$effect.pre(() => {
 		if (account.status === 'starting') return;
 		const session =
 			account.session && !account.stale && account.reacting !== 'no' ? account.session : null;
@@ -85,9 +88,11 @@
 				<i aria-hidden="true"></i>
 				{feed.status === 'live'
 					? 'Live'
-					: feed.status === 'trouble'
-						? 'Can’t reach Jetstream'
-						: 'Catching up'}
+					: feed.status !== 'trouble'
+						? 'Catching up'
+						: feed.directory
+							? 'Can’t reach Jetstream'
+							: 'Not loaded'}
 			</span>
 		</DockTools>
 

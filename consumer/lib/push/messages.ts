@@ -3,7 +3,7 @@
  *
  * A push carries words to the lock screen of someone's phone, so it says
  * little: who, what, and for a Bluesky post the start of its words, which
- * are public anyway. It opens a page of the site when pressed.
+ * are public anyway.
  */
 
 import {
@@ -34,6 +34,9 @@ export function clip(text: string, most: number): string {
 				.join('')
 				.trimEnd()}…`;
 }
+
+/** Whether a push can open this: a path on the site, with no doubled slash and no backslash before any ? or #. */
+const sitePath = (path: string) => /^\/\S*$/.test(path) && !/^[^?#]*(?:\/\/|\\)/.test(path);
 
 // ── Announcements ──
 
@@ -73,19 +76,13 @@ export function freshAnnouncements(did: string, answer: unknown, now: number): A
 		if (now - at > ANNOUNCEMENT_FRESH_MS) continue;
 		const until = Date.parse(typeof value.until === 'string' ? value.until : '');
 		if (Number.isFinite(until) && until <= now) continue;
-		const link =
-			typeof value.link === 'string' && /^\/(?!\/)[^\s]*$/.test(value.link) ? value.link : null;
+		const link = typeof value.link === 'string' && sitePath(value.link) ? value.link : null;
 		out.push({ uri, rkey, text, link, at });
 	}
 	return out;
 }
 
-/**
- * An announcement is from the site, so its title is the site's name, as
- * SITE_NAME in src/lib/site.ts has it. The consumer is a program of its own
- * and writes the name out; the site's service worker gives a push it can't
- * read the same title (src/service-worker/index.ts).
- */
+/** The title is SITE_NAME from src/lib/site.ts, written out for the reason names.ts gives. */
 export function announcementMessage(a: Announcement): PushMessage {
 	return {
 		title: 'simcluster.net',
@@ -168,8 +165,7 @@ const ROOM_WORDS: Record<RelayRoom, string> = {
 /**
  * What a push from the rooms says: who and where, never what they wrote,
  * since the rooms are members-only and the words never leave members'
- * browsers. Pressing it opens the place on the site, where a member sees
- * the rest. Null for anything the site doesn't send.
+ * browsers. Null for anything the site doesn't send.
  */
 export function relayMessage(
 	row: RelayRow,
@@ -178,7 +174,7 @@ export function relayMessage(
 ): PushMessage | null {
 	if (!(RELAY_ROOMS as readonly string[]).includes(row.room)) return null;
 	if (!(RELAY_REASONS as readonly string[]).includes(row.why)) return null;
-	if (!/^\/(?![/\\])[^\s]*$/.test(row.path) || row.path.length > 300) return null;
+	if (!sitePath(row.path) || row.path.length > 300) return null;
 	const who = handle ? `@${handle}` : 'Someone in the group';
 	const room = ROOM_WORDS[row.room as RelayRoom];
 	const what: Record<RelayReason, string> = {

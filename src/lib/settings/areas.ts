@@ -1,17 +1,13 @@
 /**
  * The areas Settings is sorted into. Each has a page of its own under
  * /settings (src/routes/settings), and they are listed, each with a few
- * words on how it stands, on the Settings page on a phone and beside every
- * settings page in a wide window (src/routes/settings/+layout.svelte).
+ * words on how it stands (./areas.svelte.ts), on the Settings page and beside
+ * every settings page in a wide window.
  *
- * The list here is also where the rest of the site learns of those pages:
- * where each is and what is above it (src/lib/place.ts), its share card
- * (src/lib/og/cards.ts) and the shortcut that goes to it
- * (src/lib/keys/actions.ts). So a new area is added here, given a page, and
- * a line for its card.
- *
- * Pure, so it can be tested without a browser. areas.svelte.ts reads how
- * things stand and asks the functions below what to say.
+ * The rest of the site learns of those pages here too: where each is and what
+ * is above it (src/lib/place.ts), its share card (src/lib/og/cards.ts) and
+ * the shortcut that goes to it (src/lib/keys/actions.ts). So a new area is
+ * added here, given a page, and a line for its card.
  */
 
 import type { Mode } from '#lib/keys/keys.ts';
@@ -91,7 +87,6 @@ export type AreaId = Area['id'];
 
 export const areaById = (id: AreaId): Area => AREAS.find((area) => area.id === id)!;
 
-/** The area a page's address is in, or undefined on the Settings page itself and anywhere else. */
 export function areaFor(pathname: string): Area | undefined {
 	const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
 	return AREAS.find((area) => area.path === path);
@@ -99,14 +94,12 @@ export function areaFor(pathname: string): Area | undefined {
 
 /* ── What each area says about itself, in a few words ── */
 
-/** What an area for members says to someone who isn't one. */
 export const FOR_MEMBERS = 'For members';
 
 /**
- * Presence: whether members see where they are, then their status. `until`
- * is when the hiding runs out, in words ("4:12 PM"), and `status` is the
- * status as it reads, emoji first. Nobody sees a status while its owner is
- * hidden, so it is left out then.
+ * `until` is when the hiding runs out, in words ("4:12 PM"), and `status` is
+ * the status as it reads, emoji first. Nobody sees a status while its owner
+ * is hidden, so it is left out then.
  */
 export function presenceSaid(now: {
 	hidden: boolean;
@@ -117,15 +110,13 @@ export function presenceSaid(now: {
 	return now.status ? `Shown to members · ${now.status}` : 'Shown to members';
 }
 
-/** Blocks and mutes: what becomes of the people they mute on Bluesky. */
 export const blocksSaid = (mutes: 'hide' | 'show'): string =>
 	mutes === 'show' ? 'Muted people shown' : 'Muted people hidden';
 
 /**
- * Content warnings: whether pictures under one are all covered, or shown as
- * the person chose on Bluesky (src/lib/labels). `allowed` is whether they let
- * the site read those choices, `read` whether it has them, and `failed`
- * whether the last try to read them went wrong. Null while they are read.
+ * `allowed` is whether they let the site read their choices on Bluesky
+ * (src/lib/labels), `read` whether it has them, and `failed` whether the last
+ * try to read them went wrong. Null while they are read.
  */
 export function warningsSaid(
 	signedIn: boolean,
@@ -163,7 +154,6 @@ export function roomsSaid(counted: number, muted: number, pointers: boolean): st
 	return line[0].toUpperCase() + line.slice(1);
 }
 
-/** Appearance: the palette, then light or dark, as the site's bar says it. */
 export const appearanceSaid = (palette: string, theme: string): string =>
 	`${palette} · ${theme.toLowerCase()}`;
 
@@ -173,13 +163,9 @@ export function shortcutsSaid(mode: Mode, changed: number, held: string): string
 	return changed ? `${on} · ${changed} changed` : on;
 }
 
-/** Links: the app Bluesky links open in, or that the site asks. */
 export const linksSaid = (app: string | null): string => (app ? `Open in ${app}` : 'Ask each time');
 
-/**
- * Where the settings are kept. `sync` is how the account stands
- * (src/lib/settings/settings.svelte.ts). Null while the account is being read.
- */
+/** `sync` is how the account stands (./settings.svelte.ts). Null while it is being read. */
 export function keptSaid(signedIn: boolean, sync: string): string | null {
 	if (!signedIn) return 'This browser';
 	if (sync === 'reading') return null;

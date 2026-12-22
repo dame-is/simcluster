@@ -39,7 +39,6 @@ export function askHosts(names: readonly string[]) {
 	pump();
 }
 
-/** Ask a server again, after it failed to answer. */
 export function askAgain(name: string) {
 	if (answers.get(name)?.state === 'asking') return;
 	answers.delete(name);

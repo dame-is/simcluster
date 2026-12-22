@@ -3,7 +3,6 @@
 
 	export { bones };
 
-	/** A tile's room on the floor, as the grid is told it. */
 	const area = (span: Span) => `grid-column: span ${span.w}; grid-row: span ${span.h};`;
 
 	/** The tiles that stand in for posts not yet read, on a sheet `across` cells wide: a few, as a short list would be. */
@@ -33,19 +32,14 @@
 	 * The redth.at room's posts as a floor, drawn on the paper's cells the
 	 * way Home draws its rooms (src/lib/floor/RoomTile.svelte): a tile to a
 	 * post, in the order the list is in, the first the largest (./layout.ts).
-	 * A tile has the post's title, its points and comments, the discs of
-	 * whoever is talking in it, and is tinted by how hot the post is.
 	 *
 	 * In a wide window a press picks a tile, and the picked post's card
-	 * stands beside the floor with its votes, the start of what it says and
-	 * its best-liked answer (./Picked.svelte). A second press, or the arrow in
-	 * a tile's corner, opens the post. The floor ends in a dashed plot that
-	 * posts something. Where there is no room for the card, as on a phone,
-	 * a tile is a link and one press opens the post; the dock has the button
-	 * that posts.
+	 * stands beside the floor (./Picked.svelte). A second press, or the arrow
+	 * in a tile's corner, opens the post. Where there is no room for the card,
+	 * as on a phone, a tile is a link and one press opens the post.
 	 *
-	 * A post from someone hidden from the member is a stub here as in the
-	 * list it replaced: what it is, and no title or votes.
+	 * A post from someone hidden from the member is a stub: what it is, and no
+	 * title or votes.
 	 */
 	let {
 		posts,
@@ -57,7 +51,6 @@
 	}: {
 		/** The posts to lay out, in the order picked. */
 		posts: Post[];
-		/** Each post's comments, by the post's id. */
 		comments: ReadonlyMap<string, Comment[]>;
 		/** Each post's place among the hottest, by its id (`heatOf` in ./layout.ts). */
 		heat: ReadonlyMap<string, number>;
@@ -94,7 +87,6 @@
 	const picturesIn = (post: Post) => (post.embed?.kind === 'images' ? post.embed.images.length : 0);
 </script>
 
-<!-- What a tile says: the title, then the points and comments, and on the first tile the start of the post. -->
 {#snippet words(post: Post, span: Span)}
 	{const why = $derived(hidden.veilOf(post))}
 	{const shots = $derived(why ? 0 : picturesIn(post))}
@@ -436,7 +428,6 @@
 		}
 	}
 
-	/* The plot at the end of the floor: ground nobody has built on yet. */
 	.plot {
 		display: grid;
 		margin: 4px;

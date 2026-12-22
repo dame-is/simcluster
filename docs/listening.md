@@ -11,7 +11,7 @@ How the listening room finds out what the cluster is playing, how it counts it, 
 - The room also shelves the music people here have put up on [plyr.fm](https://plyr.fm), and plays it in a small player that keeps going from room to room.
 - It is open to anyone (`OPEN_ROOMS` in `src/lib/rooms.ts`). It reads only public records.
 
-The code is in `src/lib/listening/`. The pure parts (reading records, counting, links) have tests beside them; the parts that talk to the network do not.
+The code is in `src/lib/listening/`. The pure parts (reading records, counting, links) have tests beside them. So do the player, the lookups on BridgeBeats and part of the reading, with the network and the audio stood in for. The room's state, in `listening.svelte.ts`, has none.
 
 ## Who listens
 
@@ -21,9 +21,9 @@ Asking the relay means there is no saved list of listeners to go stale, and some
 
 ## Reading the week
 
-Plays are read from each account's own host with `com.atproto.repo.listRecords`, 100 to a page, newest first. The host comes from microcosm's [Slingshot](https://slingshot.microcosm.blue) (`com.bad-example.identity.resolveMiniDoc`), and from plc.directory if Slingshot can't say. Slingshot doesn't serve `listRecords`, so the reading itself goes to each host.
+Plays are read from each account's own host with `com.atproto.repo.listRecords`, 100 to a page, newest first. The host comes from microcosm's [Slingshot](https://slingshot.microcosm.blue) (`com.bad-example.identity.resolveMiniDoc`), and from the account's DID document if Slingshot can't say. Slingshot doesn't serve `listRecords`, so the reading itself goes to each host.
 
-Six requests run at once. Every account's first page is read before anyone's second, so the room has today after one round and the rest of the week fills in behind it; the numbers grow while it reads, and the side column shows how far it has got. An account stops being read when a page reaches back past the week (plus an hour, for clocks that disagree), or after 40 pages. Record keys are timestamps (TIDs), so a page says how far back it reaches without parsing every record.
+Six requests run at once. Every account's first page is read before anyone's second, so the room has today after one round and the rest of the week fills in behind it; the numbers grow while it reads, about four times a second, and the side column shows how far it has got. An account stops being read when a page reaches back past the week (plus an hour, for clocks that disagree), or after 40 pages. A request with no answer in 20 seconds is given up, and the room says how many lists of plays it couldn't read. Record keys are timestamps (TIDs), so a page says how far back it reaches without parsing every record.
 
 A script doing the same reading on 20 December found 8,583 plays and scrobbles in the week, from 35 accounts, in 141 requests and about three seconds. In the browser it takes longer, mostly because a few hosts are slow.
 
@@ -37,7 +37,7 @@ As with the Feed, the room lives for the visit: walking to another room and back
 
 ## Playing now
 
-Each "now playing" record is read once through Slingshot's `com.atproto.repo.getRecord` (from the account's host if Slingshot fails), then kept current from Jetstream. A teal.fm record says when it expires. A Rocksky record says when the track started and how long it is, and sometimes when it expires. Either way, a record that started more than an hour ago is taken as stale.
+Each "now playing" record is read once through Slingshot's `com.atproto.repo.getRecord` (from the account's host if Slingshot fails), then kept current from Jetstream. A teal.fm record says when it expires. A Rocksky record says when the track started and how long it is, and sometimes when it expires. Either way, a record that started more than an hour ago is taken as stale. One that says it starts more than a minute ahead of the visitor's clock is left out.
 
 Not every scrobbler writes one. On 20 December, 50 of these records read in 1.3 seconds, and three were live. Someone whose scrobbler only writes a play once the track is over shows up under **As it happens** and not here.
 
@@ -60,7 +60,7 @@ Each row shows the listen that knows most about it (cover, links, IDs) and up to
 Every track has a Spotify link and an Apple Music link. In order of preference:
 
 1. The record's own link. On 20 December, 54% of teal.fm plays carried a Spotify or Apple Music address, and Rocksky had a Spotify link on 67% of scrobbles.
-2. [BridgeBeats](https://bridgebeats.link), which publishes its lookups as public records: `link.bridgebeats.lookup` in `did:plc:3fmh4hxoqtmlcho4h2j3gmq2`, with the key `track:<ISRC>`. The room reads one by ISRC for each track it shows that is missing a link. It found 44 of the week's 100 most played ISRCs. A missing lookup is a 400 from Slingshot, which the browser's console shows as an error; that is expected.
+2. [BridgeBeats](https://bridgebeats.link), which publishes its lookups as public records: `link.bridgebeats.lookup` in `did:plc:3fmh4hxoqtmlcho4h2j3gmq2`, with the key `track:<ISRC>`. The room reads one by ISRC for each track it shows that is missing a link. It found 44 of the week's 100 most played ISRCs. A missing lookup is a 400 from Slingshot, which the browser's console shows as an error; that is expected. A lookup that fails isn't asked for again on that visit, and the track keeps its search links.
 3. A search on the service, drawn with a dashed border and a magnifier so it reads differently from a direct link.
 
 Albums and artists are always searches, since no record says where their pages are. Apple Music's search address (`music.apple.com/search`) redirects to the visitor's own storefront; from here it went to the US one, and other countries were not tried.
@@ -83,7 +83,7 @@ The links go to the track's page on plyr.fm, `https://plyr.fm/at/<did>/fm.plyr.t
 
 There is one player for the visit (`src/lib/listening/player.svelte.ts`), drawn at the foot of every page while it has a track (`src/lib/listening/MiniPlayer.svelte`, mounted in `src/routes/+layout.svelte`). Walking between rooms doesn't stop it; reloading the page does. It plays the list the track was pressed from, in the order shown, and stops after the last one.
 
-A phone's lock screen and a keyboard's media keys work it through the Media Session API, where the browser has one. While it is out, `--player-space` in `src/app.css` says how tall it is, and it counts in `--dock-space`, so pages, sheets and Home's own tools keep clear of it.
+A phone's lock screen and a keyboard's media keys work it through the Media Session API, where the browser has one. They show it paused when the page's own button pauses it and when the last track ends. While it is out, `--player-space` in `src/app.css` says how tall it is, and it counts in `--dock-space`, so pages, sheets and Home's own tools keep clear of it.
 
 Playing here doesn't scrobble anything and writes nothing anywhere.
 
@@ -96,4 +96,4 @@ Someone who asks apps not to show them to people who aren't signed in (Bluesky's
 - **Other scrobblers.** Only teal.fm and Rocksky are read. A scrobbler that writes its own collection would need a reader in `plays.ts` and its collection added to the lists.
 - **Listening on people's pages.** The Directory's account pages don't show what someone has been playing.
 - **Longer windows.** A month would mean about four times the reading on every visit. It would want a saved snapshot, as the Landmarks have, before it is worth adding.
-- **Tried in a real browser, partly.** The room, the charts and the player were run in headless Chromium against live data on 20 December, and a plyr.fm track played and kept playing on the way to Home. The lock screen controls, Safari, and a long pause on a blob track whose link has expired were not tried. In the last case the player should say the track can't be played.
+- **Tried in a real browser, partly.** The room, the charts and the player were run in headless Chromium against live data on 20 December, and a plyr.fm track played and kept playing on the way to Home. The lock screen controls, Safari, and a long pause on a blob track whose link has expired were not tried. In the last case the player should say the track can't be played. On 22 December 2026 what the player tells the system was checked in headless Chromium with a short test sound, not on a phone's lock screen.

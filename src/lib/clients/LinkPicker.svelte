@@ -15,25 +15,20 @@
 	import { client } from './client.svelte.ts';
 
 	/**
-	 * The list that opens from a Bluesky link while the site asks which app
-	 * to open it in (./client.svelte.ts): until someone picks an app or has
-	 * declared one, or when they picked asking each time. One copy for the
-	 * whole page, in the layout.
+	 * The list that opens from a Bluesky link while the site asks which app to
+	 * open it in (`client.asking`, ./client.svelte.ts). One copy for the whole
+	 * page, in the layout.
 	 *
-	 * It hears every press on the page, and takes a plain press on a link to
-	 * a profile or a post on bsky.app (what `targetOf` reads). The link
-	 * itself still goes to bsky.app, so a press with a modifier key or the
-	 * middle button, opening it in a new tab, or copying its address, works
-	 * as it always did. A mention of a member (`data-peek`) is left alone: a
-	 * press on it opens their card (src/lib/directory/Peek.svelte), and the
-	 * card's own link to their profile is one this list does open from. The
-	 * list grows out of the link in a wide window, and comes up from the dock
-	 * as a sheet on a phone.
+	 * It hears every press on the page, and takes a plain press on a link to a
+	 * profile or a post on bsky.app (what `targetOf` reads). The link itself
+	 * still goes to bsky.app, so opening it in a new tab with a modifier key or
+	 * the middle button, or copying its address, works as ever. A mention of a
+	 * member (`data-peek`) is left alone: a press on it opens their card
+	 * (src/lib/directory/Peek.svelte).
 	 *
-	 * Each app in it is a link to the same post or profile there, opening
-	 * where the link pressed would have (a new tab, if it said so). With
-	 * "Always use the app I pick" ticked, the app picked becomes the choice
-	 * for every link, kept like the other settings.
+	 * Each app in it is a link to the same post or profile there, opening where
+	 * the link pressed would have. With "Always use the app I pick" ticked, the
+	 * app picked becomes the choice for every link.
 	 */
 
 	let node = $state<HTMLElement>();
@@ -67,7 +62,6 @@
 		more = false;
 		// Where the link is, before opening the list puts away anything it was in that the list is not over.
 		const rect = link.getBoundingClientRect();
-		// The list for this link, drawn now, so that `place` can measure it.
 		flushSync();
 		// From a link inside another popover (a card from a name), it opens over that one.
 		node.showPopover({ source: link });
@@ -76,7 +70,6 @@
 		requestAnimationFrame(() => node?.querySelector<HTMLElement>('.app')?.focus());
 	}
 
-	/** Grow out of the link: below it if the list fits, above if there is more room there. */
 	function place(rect: DOMRect) {
 		if (!node) return;
 		const width = Math.min(320, innerWidth - 32);

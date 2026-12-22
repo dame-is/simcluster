@@ -12,38 +12,20 @@
 	/**
 	 * A room on the floor: a rectangle of cells in the room's colour, with its
 	 * name, how many are in it, and their discs. Pressing it picks it; the
-	 * arrow goes in. A room someone may not go into yet is hatched and
-	 * padlocked, with nobody shown in it. To someone outside the group, an
-	 * open room says so instead of how many are in it, since who is around
-	 * shows only to members.
+	 * arrow goes in. A room with rooms inside it draws them as doors in its
+	 * middle, and each door goes straight in. A room that is shut is hatched
+	 * and padlocked, and shakes its head when it is pressed.
 	 *
-	 * A room with rooms inside it draws them as doors in its middle, stacked
-	 * in a tall tile and side by side in a wide one, and each door goes
-	 * straight in.
+	 * To someone outside the group, an open room says so instead of how many
+	 * are in it, since who is around shows only to members. While it is still
+	 * being found out who is looking (`pending`), a members' room is drawn
+	 * neither shut nor open, so a member coming back is never shown locked
+	 * doors that then open. While it is still being found out who is around
+	 * (`looking`), a room nobody has been found in has a bone where "Quiet"
+	 * would be, since it is not known to be quiet.
 	 *
-	 * While it is still being found out who is looking (`pending`), a
-	 * members' room is drawn neither shut nor open: there is a bone where its
-	 * line will be, its way in is faint, and its doors wait. So a member
-	 * coming back is never shown locked doors that then open.
-	 *
-	 * And while it is still being found out who is around (`looking`), a room
-	 * nobody has been found in yet has a bone where "Quiet" would be: it is
-	 * not known to be quiet. Whoever has been found in it is counted already.
-	 *
-	 * A room that is shut says so when it is pressed: it shakes its head,
-	 * once. It is still picked, so the panel can say what would open it.
-	 *
-	 * In a window that shows only part of the floor, one room at a time is
-	 * the one the window is facing (`facing`): it stands a little forward of
-	 * the rest, and it is where the floor comes to rest when it is let go.
-	 *
-	 * A room with something new in it since the member last looked
-	 * (`news`, src/lib/news/) wears a tag on its top edge in its own ink
-	 * saying how many, with a faint ring that goes out from it now and then.
-	 *
-	 * While the member has the tour out (src/lib/tour/), a room they have gone
-	 * into wears a tick on its top edge at the left, and the room the tour
-	 * suggests next a tag that says so (`toured`).
+	 * What is new in a room (`news`) comes from src/lib/news, and where it
+	 * stands on the tour (`toured`) from src/lib/tour.
 	 */
 	let {
 		room,
@@ -84,11 +66,8 @@
 		onenter: () => void;
 	} = $props();
 
-	/** Not known yet whether this person may go in. */
 	const unsure = $derived(locked && pending);
-	/** Open, and nobody found in it, but not known yet whether anyone is. */
 	const unknown = $derived(looking && !locked && !unseen && people.length === 0);
-	/** Shut, and known to be. */
 	const shut = $derived(locked && !pending);
 	const status = $derived(
 		unsure
@@ -112,10 +91,8 @@
 	/** Whether the line under the name is a count of who is in the room. */
 	const counted = $derived(!unsure && !locked && !unseen && people.length > 0);
 
-	/** How many new things to tag the room with: none in a room that is shut. */
 	const fresh = $derived(locked ? 0 : news);
 
-	/** Whether the room is saying no just now. */
 	let refusing = $state(false);
 </script>
 
@@ -257,7 +234,7 @@
 			opacity var(--motion-panel) var(--ease-soft);
 	}
 
-	/* The one the window is facing stands forward: its edge in the room's own colour, and a shadow under it. */
+	/* The one the window is facing stands forward. */
 	.tile[data-facing] {
 		border-color: var(--room);
 		box-shadow: var(--shadow-pop);
@@ -269,9 +246,8 @@
 	}
 
 	/*
-	 * A shut room, pressed: a shake of the head, side to side and smaller each
-	 * time. A press also brings the floor over to the room, so the shake waits
-	 * until that has all but arrived; in the middle of it, it would not be seen.
+	 * A shut room, pressed. A press also brings the floor over to the room, so
+	 * the shake waits until that has all but arrived, or it would not be seen.
 	 */
 	.tile[data-refusing] {
 		animation: refuse var(--motion-travel) linear 300ms;
@@ -337,9 +313,8 @@
 	}
 
 	/*
-	 * Locked: hatched in the room's colour, the padlock where the way in was.
-	 * The hatching is a layer of its own, so that it can come in gently once
-	 * it is known the room is shut.
+	 * Locked: the hatching is a layer of its own, so that it can come in gently
+	 * once it is known the room is shut.
 	 */
 	.tile::before {
 		position: absolute;
@@ -487,11 +462,9 @@
 	}
 
 	/*
-	 * Something new: a tag on the tile's top edge, near its right end, in the
-	 * room's ink, ringed in the floor's paper so it stands off the edge it
-	 * sits on. It grows in when it comes, and now and then a faint ring goes
-	 * out from it. Its type is sized as the line under the name is, so it can
-	 * be read where the floor opens small.
+	 * Something new: a tag on the tile's top edge, ringed in the floor's paper
+	 * so it stands off the edge it sits on. Its type is sized as the line under
+	 * the name is, so it can be read where the floor opens small.
 	 */
 	.news {
 		position: absolute;
@@ -523,10 +496,9 @@
 	}
 
 	/*
-	 * Where the room stands on the tour, on the top edge at the left: a tick
-	 * in the room's ink once it has been gone into, or a tag in the site's ink
-	 * on the room suggested next, which a ring goes out from now and then as
-	 * from the count of what is new. Sized as the count is, for the same reason.
+	 * Where the room stands on the tour: a tick once it has been gone into, or
+	 * a tag on the room suggested next. Sized as the count of what is new is,
+	 * for the same reason.
 	 */
 	.toured {
 		position: absolute;

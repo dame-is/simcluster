@@ -36,11 +36,7 @@
 
 	const nameOf = (p: KnownFollower) => p.displayName || `@${p.handle}`;
 
-	/**
-	 * "Followed by Ada, Bo and 3 others you follow", in pieces, each name a
-	 * link: to their page here if they have one, else to them in the app
-	 * the visitor reads Bluesky with.
-	 */
+	/** "Followed by Ada, Bo and 3 others you follow", in pieces, each name a link. */
 	const sentence = $derived.by(() => {
 		if (!parts) return [];
 		const { named, others } = parts;

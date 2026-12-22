@@ -158,6 +158,33 @@ describe('communityFrom', () => {
 		expect(blobCid({ cid: CID, mimeType: 'image/gif' })).toBe(CID);
 	});
 
+	it('takes a picture’s ref only as a CID', () => {
+		const blob = (ref: unknown) => blobCid({ $type: 'blob', ref, mimeType: 'image/png' });
+		expect(blob({ toString: () => CID })).toBe(CID);
+		expect(blob(Object.create(null))).toBe(null);
+		expect(blob([Object.create(null)])).toBe(null);
+		expect(blob({})).toBe(null);
+	});
+
+	it('keeps a facet only when it has what its kind needs', () => {
+		const index = { byteStart: 0, byteEnd: 5 };
+		const facet = (feature: Record<string, unknown>) => ({ index, features: [feature] });
+		const link = facet({ $type: 'app.bsky.richtext.facet#link', uri: 'https://example.com/' });
+		const mention = facet({ $type: 'app.bsky.richtext.facet#mention', did: KAI });
+		const tag = facet({ $type: 'app.bsky.richtext.facet#tag', tag: 'hello' });
+		const facets = [
+			link,
+			mention,
+			tag,
+			facet({ $type: 'app.bsky.richtext.facet#link', did: KAI }),
+			facet({ $type: 'app.bsky.richtext.facet#mention', tag: 'hello' }),
+			facet({ $type: Object.create(null), uri: 'https://example.com/' }),
+			facet({ uri: 'https://example.com/' })
+		];
+		const community = communityFrom([post(KAI, 'Marked', 1, { text: 'Hello', facets })], opts);
+		expect(community.posts[0].facets).toEqual([link, mention, tag]);
+	});
+
 	it('puts comments under their post, each answering the post or a comment', () => {
 		const p = post(KAI, 'Talk', 5);
 		const first = comment(ME, p, p, 'First', 4);

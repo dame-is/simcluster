@@ -13,10 +13,10 @@
 	 * both, and a topic and pictures for whoever wants them. A title alone
 	 * can't be posted, or one with only pictures, since the list shows how
 	 * many pictures there are and not the pictures. A link gets the title
-	 * and description of the page it goes to, when they can be had (from
-	 * Cardyb, as a Bluesky post does), and its title fills the post's if that
-	 * is still empty. A post with pictures shares those and leaves the link
-	 * to its words: a redth.at post shares one thing.
+	 * and description of the page it goes to, when they can be had, and its
+	 * title fills the post's if that is still empty. A redth.at post shares
+	 * one thing, so one with pictures shares those and leaves the link to its
+	 * words.
 	 */
 	let {
 		space,
@@ -116,7 +116,6 @@
 			const hasCard = web && card?.uri === web;
 			const record = postRecord({
 				title,
-				// A post with pictures can't share the link as well, so the link goes in its words.
 				text: uploaded.length && web ? [web, text.trim()].filter(Boolean).join('\n\n') : text,
 				members: people.byHandle,
 				link: web

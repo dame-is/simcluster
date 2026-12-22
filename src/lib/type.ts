@@ -1,12 +1,7 @@
 /**
- * The design system's rule for the mono face (`--mono-word` in
- * src/app.css): every CSS rule that sets it says how its words are spaced.
- * Mono gives every character a box of the same width, a space or an i as
- * much as an m, so a label or a time set in it with the face's own spacing
- * falls apart into letters ("3 h ago"). Words take the mono spacing tokens;
- * code, and text that must line up by the character, keep the face's own
- * spacing and say so with `word-spacing: normal`. Pure, so it can be
- * tested; src/lib/type.test.ts runs it over src/.
+ * The design system's rule for the mono face: every CSS rule that sets it says
+ * how its words are spaced (`--mono-word` in src/app.css has why). Pure, so it
+ * can be tested; src/lib/type.test.ts runs it over src/.
  */
 
 export type Unspaced = {
@@ -18,7 +13,10 @@ export type Unspaced = {
 
 const MONO = /font(?:-family)?\s*:[^;{}]*var\(--font-mono\s*[,)]/g;
 
-/** The rules in this CSS (a stylesheet, or a component with a style block) that set the mono face and say nothing of word spacing. */
+/**
+ * The rules in this CSS, or in a component's style block, that set the mono
+ * face and say nothing of word spacing.
+ */
 export function unspacedMono(text: string): Unspaced[] {
 	const found: Unspaced[] = [];
 	for (const match of text.matchAll(MONO)) {

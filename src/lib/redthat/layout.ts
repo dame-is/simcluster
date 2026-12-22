@@ -5,11 +5,9 @@
  * discs it wears and which answer is quoted beside it. Pure, so it can be
  * tested. The posts and comments are the community's (./community.ts).
  *
- * The floor is drawn on the paper's own cells, as Home's is. A post's tile
- * goes by its place in the order the list is in (Hot, New or Top), the
- * first the largest. Its tint goes by how hot it is beside the others,
- * whichever order is picked, so under New or Top the floor still shows
- * where the talk is.
+ * A tile's size goes by its post's place in the order picked (Hot, New or
+ * Top), and its tint by how hot it is beside the others, so under New or Top
+ * the floor still shows where the talk is.
  */
 
 import type { Author } from '#lib/data/types.ts';
@@ -24,7 +22,7 @@ export const VIEWS: readonly { id: View; name: string; title: string }[] = [
 	{ id: 'ledger', name: 'Ledger', title: 'As a ledger: a line to a post, in columns' }
 ];
 
-export const isView = (value: unknown): value is View => VIEWS.some((view) => view.id === value);
+const isView = (value: unknown): value is View => VIEWS.some((view) => view.id === value);
 
 /** The view a browser has kept, or the floor when it has kept none it knows. */
 export const readView = (raw: string | null): View => (isView(raw) ? raw : 'floor');
@@ -41,7 +39,7 @@ export type Span = { w: number; h: number; tier: Tier };
 export const WIDE = 14;
 
 /** What stands beside the floor in a wide window: the card for the picked post, in cells, and the gap before it. */
-export const BESIDE = { card: 9, gap: 1 } as const;
+const BESIDE = { card: 9, gap: 1 } as const;
 
 /** The dashed plot at the end of the floor that posts something, in cells. */
 const PLOT = 3;
@@ -155,7 +153,6 @@ export function heatOf(posts: readonly Post[], now: number): Map<string, number>
 	return new Map(ordered(posts, 'hot', now).map((post, at) => [post.id, at]));
 }
 
-/** How deep the tint of the post at `place` among the hottest is, as a multiple of a room tile's. */
 export const tintOf = (place: number | undefined): number =>
 	place === undefined ? PALEST : (TINTS[place] ?? PALEST);
 
@@ -176,7 +173,6 @@ export function splitBar(
 	return { up: share(tally.up), down: share(tally.down) };
 }
 
-/** The most votes, up and down together, that any of `posts` has. */
 export const mostVotes = (posts: readonly Post[]): number =>
 	posts.reduce((most, post) => Math.max(most, post.tally.up + post.tally.down), 0);
 

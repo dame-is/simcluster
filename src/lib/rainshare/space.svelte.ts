@@ -1,9 +1,8 @@
 /**
  * The group's Rainshare board space, read and written as the signed-in
  * member. The reading is the same for every space that opens in a room of
- * its own (src/lib/atproto/pool.svelte.ts); this is what the board's
- * records come to, and writing them. It is loaded only when a member opens
- * the Rainshare room.
+ * its own (src/lib/atproto/pool.svelte.ts). It is loaded only when a member
+ * opens the Rainshare room.
  *
  * The records are Rainshare's, made with Rainshare's own code (./kit.js),
  * so what is asked or turned in here shows on rainshare.dev too.
@@ -37,7 +36,6 @@ export class RainshareSpace extends Pool {
 		void this.start();
 	}
 
-	/** The board, rebuilt when a record changes or a name arrives. */
 	asks = $derived.by<Ask[]>(() => {
 		this.opening.watch();
 		return boardFrom(this.recs.values(), { viewer: this.did, name: nameOf, now: clock.now });

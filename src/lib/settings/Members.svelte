@@ -1,9 +1,8 @@
 <!--
-  The part of a settings page (src/routes/settings) that is for members of
-  the group. A member gets the settings themselves. Anyone else gets one
-  card that says what members choose here (`about`). While the site is
-  still finding out which they are, bones stand where the cards will be, so
-  a member is never shown the visitor's card first.
+  The part of a settings page that is for members of the group. Anyone else
+  gets one card that says what members choose here (`about`). While the site
+  is still finding out which they are, bones stand in, so a member is never
+  shown the visitor's card first.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';

@@ -6,19 +6,20 @@
  *
  * The records are Grain's (https://grain.social), each member's in their own
  * repo inside the group's pool, so an album here is a gallery on Grain and
- * the other way round. Grain's lexicons are in its repository
- * (lexicons/social/grain); what is checked here follows them. What another
- * member wrote is checked before it is used, and anything the group has
- * taken out with a label is left out.
+ * the other way round. What another member wrote is checked before it is
+ * used, as Grain's lexicons have it (lexicons/social/grain in its
+ * repository), and anything the group has taken out with a label is left
+ * out.
  *
  * A gallery is put together only from its author's own records: an item in
  * someone else's repo can't put a picture in your album, nor an item of
- * yours a picture of theirs. Favourites and comments come from anyone in
- * the pool, about an album that is there.
+ * yours a picture of theirs.
  */
 
 import { GRAIN, GROUP } from '#lib/atproto/config.ts';
 import { labelsOf, REMOVES } from '#lib/atproto/labels.ts';
+import { obj } from '#lib/data/json.ts';
+import { bytes, graphemes } from '#lib/data/text.ts';
 import { warningsOf } from '#lib/labels/labels.ts';
 
 /** A record as the space hands it back, its CID as text. */
@@ -78,7 +79,6 @@ export type Album = {
 	at: number;
 	photos: Photo[];
 	faves: Fave[];
-	/** Whether it is the viewer's own. */
 	mine: boolean;
 	/** The viewer's favourite of it, to take back; null if they haven't given one. */
 	myFave: Fave | null;
@@ -90,22 +90,6 @@ export type Album = {
 };
 
 /* ── Small checks ── */
-
-const obj = (v: unknown) =>
-	v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
-
-const encoder = new TextEncoder();
-/** A string's length as the lexicons count it: in UTF-8 bytes. */
-export const bytes = (s: string) => encoder.encode(s).length;
-
-let segmenter: Intl.Segmenter | null = null;
-/** How many characters a person sees in a string (graphemes), as `maxGraphemes` counts them. */
-export function graphemes(s: string): number {
-	segmenter ??= new Intl.Segmenter(undefined, { granularity: 'grapheme' });
-	let n = 0;
-	for (const _ of segmenter.segment(s)) n++;
-	return n;
-}
 
 const text = (v: unknown, maxBytes: number): string | null =>
 	typeof v === 'string' && bytes(v) <= maxBytes ? v : null;
@@ -131,10 +115,12 @@ export const atUri = (repo: string, collection: string, rkey: string) =>
 export const poolUri = (repo: string, collection: string, rkey: string) =>
 	`${GRAIN.space}/${repo}/${collection}/${rkey}`;
 
-/** A record's id in the room: its repo and key. */
 export const idOf = (repo: string, rkey: string) => `${repo}/${rkey}`;
 
-/** When something was written, as milliseconds: never later than now, and the key's time when the date is missing. */
+/**
+ * When something was written, as milliseconds, never later than now; null
+ * when the date is missing.
+ */
 function when(v: unknown, now: number): number | null {
 	if (typeof v !== 'string') return null;
 	const at = Date.parse(v);
@@ -152,13 +138,12 @@ export function blobOf(v: unknown): { cid: string; mime: string } | null {
 	const mime = typeof b.mimeType === 'string' ? b.mimeType : '';
 	if (!/^image\/[a-z0-9.+-]+$/i.test(mime)) return null;
 	let cid: string | null = null;
-	const ref = b.ref;
-	const link = obj(ref)?.$link;
+	const ref = obj(b.ref);
+	const link = ref?.$link;
 	if (typeof link === 'string') cid = link;
-	else if (typeof ref === 'string') cid = ref;
-	else if (ref && typeof ref === 'object' && typeof ref.toString === 'function') {
-		cid = String(ref);
-	} else if (typeof b.cid === 'string') cid = b.cid;
+	else if (typeof b.ref === 'string') cid = b.ref;
+	else if (typeof ref?.toString === 'function') cid = String(ref);
+	else if (typeof b.cid === 'string') cid = b.cid;
 	return cid && /^b[a-z2-7]{20,}$/.test(cid) ? { cid, mime } : null;
 }
 
@@ -223,6 +208,12 @@ export function exifOf(v: Record<string, unknown>): Exif | null {
 
 type Item = { gallery: string; photo: string; position: number; at: number; rkey: string };
 
+function add<T>(lists: Map<string, T[]>, key: string, one: T) {
+	const list = lists.get(key);
+	if (list) list.push(one);
+	else lists.set(key, [one]);
+}
+
 /**
  * The albums in the pool, newest first, from every record read there.
  * `viewer` is the signed-in member, whose own albums show even with no
@@ -249,8 +240,8 @@ export function albumsFrom(
 	const exifs = new Map<string, { rkey: string; exif: Exif }>();
 	const items: Item[] = [];
 	const galleries: Raw[] = [];
-	const faves: (Fave & { subject: string })[] = [];
-	const comments: (Comment & { subject: string })[] = [];
+	const faves = new Map<string, Fave[]>();
+	const comments = new Map<string, Comment[]>();
 
 	for (const raw of all) {
 		const v = obj(raw.value);
@@ -316,7 +307,7 @@ export function albumsFrom(
 			case C.favorite: {
 				const subject = parseAt(v.subject);
 				if (subject?.collection !== C.gallery) break;
-				faves.push({ uri, repo: raw.repo, rkey: raw.rkey, at, subject: v.subject as string });
+				add(faves, v.subject as string, { uri, repo: raw.repo, rkey: raw.rkey, at });
 				break;
 			}
 			case C.comment: {
@@ -325,7 +316,7 @@ export function albumsFrom(
 				if (!said?.trim() || graphemes(said) > 300 || subject?.collection !== C.gallery) break;
 				const focus = parseAt(v.focus)?.collection === C.photo ? (v.focus as string) : null;
 				const replyTo = parseAt(v.replyTo)?.collection === C.comment ? (v.replyTo as string) : null;
-				comments.push({
+				add(comments, v.subject as string, {
 					uri,
 					id: idOf(raw.repo, raw.rkey),
 					repo: raw.repo,
@@ -333,8 +324,7 @@ export function albumsFrom(
 					text: said,
 					at,
 					focus,
-					replyTo,
-					subject: v.subject as string
+					replyTo
 				});
 				break;
 			}
@@ -348,11 +338,7 @@ export function albumsFrom(
 
 	// Each album's pictures, in the order its items give, each picture once.
 	const inAlbum = new Map<string, Item[]>();
-	for (const item of items) {
-		const list = inAlbum.get(item.gallery) ?? [];
-		list.push(item);
-		inAlbum.set(item.gallery, list);
-	}
+	for (const item of items) add(inAlbum, item.gallery, item);
 
 	const albums: Album[] = [];
 	for (const raw of galleries) {
@@ -374,20 +360,14 @@ export function albumsFrom(
 
 		// A favourite each, the first each member gave.
 		const byWhom = new Map<string, Fave>();
-		for (const fave of faves) {
-			if (fave.subject !== uri) continue;
+		for (const fave of faves.get(uri) ?? []) {
 			const had = byWhom.get(fave.repo);
-			if (!had || fave.at < had.at)
-				byWhom.set(fave.repo, { uri: fave.uri, repo: fave.repo, rkey: fave.rkey, at: fave.at });
+			if (!had || fave.at < had.at) byWhom.set(fave.repo, fave);
 		}
 		const theirs = [...byWhom.values()].sort((a, b) => a.at - b.at);
 		const photoUris = new Set(pictures.map((p) => p.uri));
-		const said = comments
-			.filter((c) => c.subject === uri)
-			.map(({ subject: _, ...c }) => ({
-				...c,
-				focus: c.focus && photoUris.has(c.focus) ? c.focus : null
-			}))
+		const said = (comments.get(uri) ?? [])
+			.map((c) => ({ ...c, focus: c.focus && photoUris.has(c.focus) ? c.focus : null }))
 			.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
 
 		albums.push({

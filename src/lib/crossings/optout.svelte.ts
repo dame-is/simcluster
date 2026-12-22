@@ -1,8 +1,3 @@
-import type { OAuthSession } from '@atproto/oauth-client-browser';
-import { account } from '#lib/atproto/account.svelte.ts';
-import { missingScope, XrpcError } from '#lib/atproto/xrpc.ts';
-import { optIn, optOut, readOptout } from './optout.ts';
-
 /**
  * The signed-in person's Crossings opt-out (./optout.ts), for the button on
  * the Crossings page: read when the page connects it, and written only when
@@ -10,6 +5,11 @@ import { optIn, optOut, readOptout } from './optout.ts';
  * to write the record: they go to their server to allow it, and when they
  * come back to this tab what they asked for is finished (`PENDING`).
  */
+
+import type { OAuthSession } from '@atproto/oauth-client-browser';
+import { account } from '#lib/atproto/account.svelte.ts';
+import { missingScope, XrpcError } from '#lib/atproto/xrpc.ts';
+import { optIn, optOut, readOptout } from './optout.ts';
 
 export type Status = 'signed-out' | 'reading' | 'read' | 'error';
 

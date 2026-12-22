@@ -42,10 +42,8 @@
 	const LINES = 3;
 	/**
 	 * How long the keyboard has to be quiet after a run before it is taken to
-	 * have settled. Someone typing fast is still typing when the words go,
-	 * most of all when a mistake has ended the run, and those keys should not
-	 * scroll the page, start the next run or set off one of the site's
-	 * shortcuts, some of which are a single letter.
+	 * have settled. Until then, keys still coming should not scroll the page,
+	 * start the next run or set off one of the site's shortcuts.
 	 */
 	const SETTLE = 1000;
 	/** How many of this visit's runs to show under the pad. */
@@ -65,14 +63,11 @@
 	let run = $state.raw<Run>(newRun([]));
 	/** How long the run has been going, in milliseconds. */
 	let elapsed = $state(0);
-	/**
-	 * What the last run came to, the best there was before it at the same
-	 * mode, and whether the rooms took it: they take nothing that rounds to
-	 * no words at all, and nothing past what the board will believe
-	 * (GAME_RANGE in src/lib/atproto/records.ts).
-	 */
+	/** What the last run came to. */
 	type Outcome = Result & {
+		/** Whether the rooms took it: they take only what is within GAME_RANGE (src/lib/atproto/records.ts). */
 		saved: boolean;
+		/** The best there was before it at the same mode. */
 		before: number | null;
 		/** How long it took, in milliseconds. */
 		ms: number;
@@ -83,7 +78,6 @@
 	let outcome = $state.raw<Outcome | null>(null);
 	/** This visit's runs, latest last. */
 	let runs = $state<{ mode: TypingMode; value: number }[]>([]);
-	/** The passage that is up, or was last. */
 	let passage = $state.raw<{ text: string; source: Source } | null>(null);
 	/** The sentences this run has had. */
 	let sentences: string[] = [];
@@ -114,10 +108,7 @@
 	/** The latest few runs at this mode, oldest first, for the row under the pad. */
 	const recent = $derived(runs.filter((r) => r.mode === picked.mode).slice(-SHOWN));
 
-	/**
-	 * What a run comes to after `ms`. No mistakes counts words typed, not how
-	 * fast, so it is always worked out over the whole of its minute.
-	 */
+	/** No mistakes counts words typed, not how fast, so it is always worked out over the whole of its minute. */
 	const scored = (of: Run, ms: number) => result(of, of.mode === 'flawless' ? limit : ms);
 
 	/** What stands at the head of the page: how long a run is, how it is going, or that it is over. */
@@ -130,17 +121,12 @@
 		return elapsed < FAIR ? time : `${mode.show(scored(run, elapsed).wpm)} · ${time}`;
 	});
 
-	// Leaving mid-run must not leave the clock ticking into nothing.
 	$effect(() => () => {
 		clearInterval(ticker);
 		clearTimeout(settling);
 	});
 
-	/**
-	 * Keeps the word in hand on the second line of the ones showing, once it
-	 * is past the first, so the line just typed and the line to come are
-	 * both in sight.
-	 */
+	/** Keeps the word in hand on the second of the lines showing, so the ones before and after it are both in sight. */
 	function follow() {
 		const word = list?.children[at] as HTMLElement | undefined;
 		const first = list?.firstElementChild as HTMLElement | null | undefined;
@@ -149,7 +135,6 @@
 	}
 	$effect(follow);
 
-	/** The words a run starts with: all of a passage, or the first batch of the others. */
 	function firstWords(): string[] {
 		sentences = [];
 		if (picked.mode === 'passage') {
@@ -227,7 +212,6 @@
 		if (elapsed >= limit) finish(limit);
 	}
 
-	/** What the field holds has changed to `value`. */
 	function typed(value: string) {
 		if (phase !== 'ready' && phase !== 'running') return;
 		const now = performance.now();
@@ -565,7 +549,6 @@
 		text-align: left;
 	}
 
-	/* The words: a few lines of them, with the rest out of sight below. */
 	.view {
 		--line: 2.6rem;
 		height: calc(var(--line) * var(--lines));
@@ -648,7 +631,6 @@
 		letter-spacing: 0.04em;
 	}
 
-	/* How much of the run is left. */
 	.time {
 		position: absolute;
 		inset: auto 0 0;
@@ -710,7 +692,7 @@
 			gap: 16px;
 		}
 
-		/* All four on one line, so that the words are no further down the screen than they need be. */
+		/* All four on one line, to keep the words high on the screen. */
 		.modes .btn {
 			flex: 1 1 auto;
 			padding-inline: 6px;

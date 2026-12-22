@@ -90,12 +90,3 @@ function segmentFor(text: string, facet: Facet): Segment | null {
 	}
 	return null;
 }
-
-/**
- * A link's text as a post shows it: no scheme, and long addresses cut short,
- * the way Bluesky's own app writes them when it makes the facet.
- */
-export function shortLink(url: string, max = 32): string {
-	const bare = url.replace(/^https?:\/\//, '').replace(/^www\./, '');
-	return bare.length > max ? `${bare.slice(0, max - 1)}…` : bare;
-}

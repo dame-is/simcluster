@@ -4,36 +4,21 @@
  * Nothing more is fetched and nothing is written: every member's browser
  * reads the same records, so each can work out its own notifications.
  *
- * About you: replies to your threads, to your replies in the forum, and
- * comments on your polls, and later ones where you have replied or
- * commented; votes in your polls, and your polls and the ones you voted in
- * closing; answers to your icebreaker
- * questions, and your question coming up; replies to your icebreaker
- * answers, and later ones under an answer you replied to; someone beating
- * your best in the arcade; replies to your lines of chat; your handle in a
- * room's channel of chat, in a
- * thread or a reply in the forum, or in a reply to an answer, and being
- * called to a channel (`@@`, src/lib/talk/summons.ts); reactions to your
- * lines of chat, to your threads and replies, and to your answers and
- * replies to answers. Each line of chat links to itself in its channel in
- * the chat room (src/lib/talk/channels.ts).
- * A reply that could be more than one of these is the one most about you:
- * a mention, then a reply to you, then a reply to your thread.
- *
- * From around the group: new threads and polls.
+ * docs/notifications.md, "The rooms", lists what counts as about you; new
+ * threads and polls are from around the group. A reply that could be more
+ * than one of these is the one most about you: a mention, then a reply to
+ * you, then a reply to your thread. What several people did to one thing on
+ * one day is one notification ("Ada and Bo voted in your poll").
  *
  * Nothing from anyone hidden from the member is said (src/lib/blocks): what
  * stands in the rooms as a stub is no notification, and a thread or poll
  * that is a stub is called "a hidden thread" or "a hidden poll", without
  * its title or question.
  *
- * What several people did to one thing on one day is one notification
- * ("Ada and Bo voted in your poll"). Only the last 30 days are looked at.
- *
  * Pure, so it can be tested without a browser.
  */
 
-import { bestFor, GAMES, showScore } from '#lib/arcade/board.ts';
+import { bestFor, GAME_IDS, GAMES, showScore } from '#lib/arcade/board.ts';
 import { MODES } from '#lib/arcade/modes.ts';
 import { standing } from '#lib/data/polls.ts';
 import { dayOf, promptById, rotation } from '#lib/data/prompts.ts';
@@ -93,7 +78,8 @@ export function outcome(poll: Poll): string {
 
 /** Whether `text` mentions `@handle` (or calls `@@handle` to the chat), as a word of its own. */
 export function mentions(text: string, handle: string | null | undefined): boolean {
-	if (!handle) return false;
+	// Most text has no @ in it, and needs no pattern made.
+	if (!handle || !text.includes('@')) return false;
 	const escaped = handle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 	return new RegExp(`(^|[^\\w@.-])@@?${escaped}(?![\\w-]|\\.[\\w-])`, 'i').test(text);
 }
@@ -119,7 +105,7 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 	}
 	for (const reply of db.replies) {
 		const thread = threads.get(reply.thread);
-		if (!thread || reply.by.id === me || reply.veil) continue;
+		if (!thread || reply.by.id === me || reply.veil || !recent(reply.at)) continue;
 		/** A thread that is a stub is named without its title. */
 		const where = (verb: string) => (thread.veil ? `${verb} a hidden thread` : verb);
 		const base = {
@@ -157,7 +143,7 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 		}
 	}
 	for (const thread of db.threads) {
-		if (thread.by.id === me || thread.veil) continue;
+		if (thread.by.id === me || thread.veil || !recent(thread.at)) continue;
 		// A new thread is news from around the group, unless it mentions you.
 		const mentioned = mentions(`${thread.title}\n${thread.body}`, handle);
 		add({
@@ -186,7 +172,7 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 	}
 	for (const comment of db.comments) {
 		const poll = polls.get(comment.poll);
-		if (!poll || comment.by.id === me || comment.veil) continue;
+		if (!poll || comment.by.id === me || comment.veil || !recent(comment.at)) continue;
 		const base = {
 			at: comment.at,
 			by: comment.by,
@@ -303,7 +289,6 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 	// replied to.
 	const answers = new Map(db.answers.map((a) => [a.id, a]));
 	const answerReplyAuthor = new Map(db.answerReplies.map((r) => [r.id, r.by.id]));
-	/** What the question an answer answers says, in a few words. */
 	const askedIn = (answer: Answer) => {
 		const question = promptById(answer.prompt, db.questions);
 		return question ? snippet(question.text, 80) : undefined;
@@ -321,7 +306,7 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 	}
 	for (const reply of db.answerReplies) {
 		const answer = answers.get(reply.answer);
-		if (!answer || reply.by.id === me || reply.veil) continue;
+		if (!answer || reply.by.id === me || reply.veil || !recent(reply.at)) continue;
 		const base = {
 			at: reply.at,
 			by: reply.by,
@@ -370,7 +355,7 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 		if (!held.has(key)) held.set(key, bestFor(db.scores, game, me, mode));
 		return held.get(key) ?? null;
 	};
-	for (const game of Object.keys(GAMES) as GameId[]) {
+	for (const game of GAME_IDS) {
 		const { better, name, path } = GAMES[game];
 		for (const score of db.scores) {
 			if (score.game !== game || score.by.id === me) continue;
@@ -398,7 +383,10 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 	// line is older than the chat keeps.
 	const yours = me ? `${me}/` : null;
 	for (const message of db.messages) {
-		if (message.by.id === me || message.veil) continue;
+		if (message.by.id === me || message.veil || !recent(message.at)) continue;
+		// Few lines are about the member, so nothing more is worked out for the rest.
+		const mentioned = mentions(message.text, handle);
+		if (!mentioned && !(yours && message.parent?.startsWith(yours))) continue;
 		const where = channelName(message.channel);
 		const base = {
 			at: message.at,
@@ -408,7 +396,7 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 			room: message.channel,
 			personal: true
 		};
-		if (mentions(message.text, handle)) {
+		if (mentioned) {
 			const called = calls(message.text, handle);
 			add({
 				...base,
@@ -416,7 +404,7 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 				kind: called ? 'summon' : 'mention',
 				verb: called ? `called you to ${where}` : `mentioned you in ${where}`
 			});
-		} else if (yours && message.parent?.startsWith(yours)) {
+		} else {
 			add({
 				...base,
 				key: `reply-to-you ${message.parent}`,
@@ -435,7 +423,7 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 		db.answerReplies.filter((r) => r.by.id === me).map((r) => [r.id, r])
 	);
 	for (const reaction of db.reactions) {
-		if (reaction.by === me || reaction.veil) continue;
+		if (reaction.by === me || reaction.veil || !recent(reaction.at)) continue;
 		const base = {
 			key: `reaction ${reaction.on} ${reaction.subject} ${reaction.emoji}`,
 			kind: 'reaction',
@@ -480,8 +468,8 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 			if (!thread) continue;
 			add({
 				...base,
-				verb: `reacted ${reaction.emoji} to your reply in`,
-				subject: snippet(thread.title, 80),
+				verb: `reacted ${reaction.emoji} to your reply in${thread.veil ? ' a hidden thread' : ''}`,
+				subject: thread.veil ? '' : snippet(thread.title, 80),
 				quote: snippet(reply.body),
 				href: replyHref(thread.id, reply.id),
 				room: 'forum'

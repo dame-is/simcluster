@@ -7,13 +7,11 @@
 	import TourBar from './TourBar.svelte';
 
 	/**
-	 * The tour, open: how far round the rooms the person has got, as a bar
-	 * and in words, what it suggests next, the things to try with a tick by
-	 * each one done, and every room with a tick by each one gone into.
-	 *
-	 * What it suggests is the next room in the tour's order, or, in a room
-	 * with something on the list still to do there, that. Everything in it
-	 * goes where it says, and `onjump` is told, so whatever holds the card
+	 * The tour, open: how far round the rooms the person has got, as a bar and
+	 * in words, what it suggests next, the things to try and every room, with a
+	 * tick by each one done. In a room with something on the list still to do
+	 * there, that is what it suggests. Everything in it goes where it says, and
+	 * `onjump` is told, so whatever holds the card
 	 * can put itself away. Opened in the moment after the last of it was
 	 * done, it says that the tour goes once it is closed (./TourNote.svelte).
 	 *
@@ -25,7 +23,6 @@
 		rooms = true,
 		onjump
 	}: {
-		/** Whether to list the rooms. */
 		rooms?: boolean;
 		onjump?: () => void;
 	} = $props();
@@ -36,7 +33,6 @@
 	/** Just starting: a line on what this is. */
 	const fresh = $derived(p.seen + p.done < 4);
 
-	/** Where a thing is done. */
 	const hrefOf = (task: Task) => resolve(task.path);
 
 	/** A thing's ink: its room's, or the site's own for one done anywhere. */
@@ -189,7 +185,6 @@
 		color: var(--text-tertiary);
 	}
 
-	/* What it suggests next: a way in, edged and tinted in the ink of where it goes. */
 	.next {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto;
@@ -278,7 +273,6 @@
 		color: var(--text-secondary);
 	}
 
-	/* A box to tick, ringed in the ink of the room the thing is done in, and filled with it once done. */
 	.check {
 		display: grid;
 		flex: none;

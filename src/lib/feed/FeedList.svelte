@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import {
@@ -12,24 +12,24 @@
 	import { count } from '#lib/data/text.ts';
 	import { EASE, PANEL, play } from '#lib/ui/motion.ts';
 	import { feed } from './feed.svelte.ts';
+	import { further } from './further.ts';
 	import { labelChoices } from '#lib/labels/choices.svelte.ts';
 	import { decide } from './moderation.ts';
 	import PostCard from './PostCard.svelte';
 	import { posts } from './posts.svelte.ts';
-	import { shownAsRepost, type Item } from './timeline.ts';
+	import { shownAsRepost, toldAbove, type Item } from './timeline.ts';
 	import type { PostView } from './types.ts';
 
 	/**
-	 * The timeline: the posts that are shown, read from the AppView a page at
-	 * a time as the reader comes to them. At the end, the room reads further
-	 * back, until Jetstream has nothing older.
+	 * The timeline: the posts that are shown, read from the AppView a page at a
+	 * time as the reader comes to them. At the end, the room reads further
+	 * back, until Jetstream has nothing older or a few stretches in a row have
+	 * brought nothing (further.ts).
 	 *
-	 * New posts wait above it, with a button. At the top of the page a few
-	 * come straight in: read ahead, so each comes in whole rather than as a
-	 * bone that grows, and the list moves down to make room for them. A burst
-	 * waits with the button, and so does anything the replay brought late
-	 * (feed.svelte.ts), so what is being caught up on never pours in above
-	 * the reader.
+	 * New posts wait above it, with a button. At the top of the page a few come
+	 * straight in, read ahead so that each comes in whole rather than as a bone
+	 * that grows. A burst waits with the button, and so does anything the
+	 * replay brought late (feed.svelte.ts).
 	 */
 
 	/** How many posts are drawn at first, and how many more each time the reader nears the end. */
@@ -68,20 +68,13 @@
 
 	const window_ = $derived(feed.shown.slice(0, limit));
 
-	/**
-	 * Posts already drawn higher up, above a newer reply to them, are not
-	 * drawn again as themselves further down. (A repost of one still is: it
-	 * says something the reply doesn't.)
-	 */
-	const told = $derived.by(() => {
-		const above = new Set<string>();
-		const again = new Set<string>();
-		for (const item of window_) {
-			const repost = shownAsRepost(item);
-			if (!repost && above.has(item.uri)) again.add(item.uri);
-			if (!repost && item.parent) above.add(item.parent);
-		}
-		return again;
+	/** What is drawn of it: a post shown above a newer reply to it is not shown again further down. */
+	const lines = $derived.by(() => {
+		const told = toldAbove(window_, (uri) => {
+			const view = posts.views.get(uri);
+			return !!view && inList(view);
+		});
+		return window_.filter((item) => !told.has(item.uri));
 	});
 
 	// The views for what is about to be drawn, and for the posts they answer.
@@ -106,15 +99,24 @@
 		untrack(() => feed.pin());
 	});
 
+	const more = $derived(limit < feed.shown.length);
+	const next = $derived(
+		further({ more, status: feed.status, exhausted: feed.exhausted, empty: feed.empty })
+	);
+
 	// Nearing the end: draw more, and once all of it is drawn, read further back.
 	$effect(() => {
 		const sentinel = end;
-		if (!sentinel) return;
+		if (!sentinel || next === 'wait') return;
+		// An observer speaks only when the end comes near or goes. It may still be near after more is
+		// drawn, or after an earlier stretch arrives, so it is looked at afresh each time.
+		void limit;
+		void feed.since;
 		const watcher = new IntersectionObserver(
 			(entries) => {
 				if (!entries.some((entry) => entry.isIntersecting)) return;
-				if (limit < feed.shown.length) limit += PAGE;
-				else if (feed.status === 'live') feed.loadEarlier();
+				if (next === 'draw') limit += PAGE;
+				else feed.loadEarlier(true);
 			},
 			{ rootMargin: '800px 0px' }
 		);
@@ -182,6 +184,13 @@
 		if (top !== feed.atTop) feed.atTop = top;
 	}
 
+	// The page may have moved since the list was last here. A frame later, because going back puts
+	// the page where it was only after the list is drawn.
+	onMount(() => {
+		const frame = requestAnimationFrame(onscroll);
+		return () => cancelAnimationFrame(frame);
+	});
+
 	function showFresh() {
 		feed.showFresh();
 		limit = PAGE;
@@ -228,7 +237,9 @@
 {/snippet}
 
 <div class="feed" bind:this={list}>
-	{#if feed.status === 'catching-up' || (feed.status === 'trouble' && !feed.cut)}
+	{#if feed.status === 'trouble' && !feed.directory}
+		<div class="catching card" role="status"><p>{feed.problem}</p></div>
+	{:else if feed.status === 'catching-up' || (feed.status === 'trouble' && !feed.cut)}
 		<div class="catching card" aria-live="polite">
 			<p>
 				{feed.status === 'trouble'
@@ -292,7 +303,7 @@
 		{/if}
 
 		<ol class="posts" bind:this={rows}>
-			{#each window_ as item (item.uri)}
+			{#each lines as item (item.uri)}
 				{const view = $derived(posts.views.get(item.uri))}
 				{const asRepost = $derived(shownAsRepost(item))}
 				{const who = $derived(asRepost ? reposters(item) : [])}
@@ -314,7 +325,7 @@
 		</ol>
 
 		<div class="end" bind:this={end}>
-			{#if limit < feed.shown.length}
+			{#if more}
 				<span class="small muted">…</span>
 			{:else if feed.earlier}
 				<div

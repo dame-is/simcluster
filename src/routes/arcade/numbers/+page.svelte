@@ -37,7 +37,6 @@
 	let missed = $state<{ marks: Mark[]; typed: string } | null>(null);
 
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	// Leaving while a number is up must not leave the timer to fire into nothing.
 	$effect(() => () => clearTimeout(timer));
 
 	function show() {
@@ -232,11 +231,6 @@
 		overflow: hidden;
 	}
 
-	/* The pad before the room is open. */
-	.pad[data-waiting] {
-		min-height: min(calc(var(--cell) * 10), 52dvh);
-	}
-
 	.say {
 		display: grid;
 		justify-items: center;
@@ -284,7 +278,6 @@
 		text-underline-offset: 6px;
 	}
 
-	/* How long the number has left on show. */
 	.time {
 		position: absolute;
 		inset: auto 0 0;

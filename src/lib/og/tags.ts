@@ -3,10 +3,9 @@
  * Open Graph ones, which Bluesky, Mastodon, Discord, Slack and the rest
  * read, and the one X wants beside them.
  *
- * They have to be in the page as it is served. The site draws itself in
- * the browser (src/routes/+layout.ts), and nothing that reads a link runs
- * the page first, so src/hooks.server.ts writes these into each page's
- * head when the site is built.
+ * They have to be in the page as it is served, since nothing that reads a
+ * link runs the page first. So src/hooks.server.ts writes them into each
+ * page's head when the site is built.
  *
  * Pure, so it can be tested without a browser.
  */
@@ -18,15 +17,12 @@ import { H, W } from './draw.ts';
 const escaped = (value: string) =>
 	value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-/** Where a card's picture is served, from the site's root. */
 export const imagePath = (card: Card) => `/og/${encodeURI(card.image)}.png`;
 
 /**
- * A card's tags, as they are written into its page's head. `root` is what
- * comes before an address on the site: its origin where that is known, so
- * the picture's address is a whole one, which is what most readers of
- * these tags want. Without one the addresses start at the site's root, and
- * the page's own address is left out, since it would say nothing.
+ * A card's tags. `root` is the site's origin where that is known, so the
+ * picture's address is a whole one, which is what most readers of these
+ * tags want. Without one the page's own address is left out.
  */
 export function shareTags(card: Card, root: string): string {
 	const whole = /^https?:\/\//.test(root);

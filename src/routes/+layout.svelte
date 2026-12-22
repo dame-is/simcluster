@@ -7,8 +7,6 @@
 	import favicon from '#lib/assets/favicon.svg';
 	import { access, building, gate } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
-	import AwayNote from '#lib/away/AwayNote.svelte';
-	import AwaySummary from '#lib/away/AwaySummary.svelte';
 	import { faceFor, wantFaces } from '#lib/atproto/faces.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { known } from '#lib/atproto/known.svelte.ts';
@@ -26,8 +24,6 @@
 	import InstallHint from '#lib/install/InstallHint.svelte';
 	import KeyHost from '#lib/keys/KeyHost.svelte';
 	import MiniPlayer from '#lib/listening/MiniPlayer.svelte';
-	import ModNote from '#lib/moderation/ModNote.svelte';
-	import ReportDialog from '#lib/moderation/ReportDialog.svelte';
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { photos } from '#lib/photos/photos.svelte.ts';
@@ -36,13 +32,12 @@
 	import { looked } from '#lib/news/looked.svelte.ts';
 	import { lookedUpTo } from '#lib/news/news.ts';
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
+	import { sitePath } from '#lib/push/config.ts';
 	import { push } from '#lib/push/push.svelte.ts';
 	import { isClosed, roomById, roomForPath } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
-	import ChannelPanel from '#lib/talk/ChannelPanel.svelte';
 	import { talk } from '#lib/talk/channels.svelte.ts';
-	import ReactionPicker from '#lib/talk/ReactionPicker.svelte';
-	import Summons from '#lib/talk/Summons.svelte';
+	import { picker } from '#lib/talk/picker.svelte.ts';
 	import { guide } from '#lib/tour/guide.svelte.ts';
 	import { doneIn } from '#lib/tour/steps.ts';
 	import TourNote from '#lib/tour/TourNote.svelte';
@@ -50,6 +45,7 @@
 	import Arrival from '#lib/ui/Arrival.svelte';
 	import { busy } from '#lib/ui/busy.svelte.ts';
 	import { dismissOnly } from '#lib/ui/dismiss.ts';
+	import Fetched from '#lib/ui/Fetched.svelte';
 	import Header from '#lib/ui/Header.svelte';
 	import { dismissSplash } from '#lib/ui/splash.ts';
 	import { trail } from '#lib/ui/trail.svelte.ts';
@@ -58,7 +54,6 @@
 
 	let { children }: LayoutProps = $props();
 
-	// Pick up a sign-in this browser has (or finish one), and read the group's public face.
 	// There is a page now, so the splash that stood in for one can go, and the visit can be counted.
 	onMount(() => {
 		void account.start();
@@ -70,13 +65,7 @@
 		// A notification pressed while the site is open: the service worker asks this window to go there.
 		const opened = (event: MessageEvent) => {
 			const message = event.data as { type?: unknown; path?: unknown } | null;
-			if (
-				message?.type === 'simcluster:open' &&
-				typeof message.path === 'string' &&
-				message.path.startsWith('/')
-			) {
-				void goto(message.path);
-			}
+			if (message?.type === 'simcluster:open' && sitePath(message.path)) void goto(message.path);
 		};
 		navigator.serviceWorker?.addEventListener('message', opened);
 		return () => navigator.serviceWorker?.removeEventListener('message', opened);
@@ -95,38 +84,50 @@
 		});
 	});
 
-	// Count this page and the ones after it, where the site was built on Vercel (src/lib/analytics.ts).
 	onMount(countVisits);
 
-	// A tap that puts away whatever is open over the page goes no further than that.
 	onMount(dismissOnly);
 
-	// Going from one page to another is shown as a move, where the browser can draw one.
 	onNavigate(travel);
 
-	// Where this tab has been, so that one press goes back to the last place (src/lib/ui/trail.svelte.ts).
 	trail.follow();
 
-	// Wherever this tab goes, say so: that is what presence is.
+	// Wherever this tab goes, that is what presence says.
 	$effect(() => {
 		const room = roomForPath(page.url.pathname);
 		presence.go(room && !isClosed(room) ? room.id : 'floor');
 	});
 
-	// Whoever signs in, ask the group what they are to it, and find what this browser kept of
-	// everyone's names; whoever signs out, forget it, and let go of this device if it was tied
-	// to them for notifications.
-	let standingOf: string | null = null;
+	// Whoever signs out, or whose sign-in has run out, even before it could be picked up:
+	// forget what they are to the group and where they have been in this tab.
+	let whose: string | null = null;
+	$effect(() => {
+		const now = account.whose;
+		if (now === undefined) return;
+		untrack(() => {
+			if (whose && whose !== now) group.forget(whose);
+			whose = now;
+			trail.keepFor(now);
+		});
+	});
+
+	// Whoever signs out, let go of this device's notifications. A sign-in that runs out leaves
+	// them, for when they sign in again; someone else signing in lets them go (finishTying).
+	$effect(() => {
+		const left = account.left;
+		if (left) untrack(() => void push.signedOut(left));
+	});
+
+	// Whoever signs in, ask the group what they are to it, and find what this browser
+	// kept of everyone's names.
 	$effect(() => {
 		const did = account.did;
 		untrack(() => {
-			if (standingOf && standingOf !== did) {
-				group.forget(standingOf);
-				void push.signedOut(standingOf);
-			}
-			standingOf = did;
 			void known.open(did);
-			if (did) void group.loadStanding();
+			if (did) {
+				void group.loadStanding();
+				void push.finishTying();
+			}
 		});
 	});
 
@@ -136,7 +137,6 @@
 		if (did && profiles.has(did)) known.learnFace(did, faceFor(did) ?? null);
 	});
 
-	// A member reads the member list once, for the names in the rooms.
 	$effect(() => {
 		if (group.isMember && group.members === null) untrack(() => void group.loadMembers());
 	});
@@ -151,10 +151,9 @@
 		});
 	});
 
-	// A member gets the rooms; for anyone else they stay shut. Before each time
-	// the rooms say where this tab is, they check that the member still lets them.
-	// Whoever is hidden from the member, by a block either way or a mute, shows
-	// as a stub where they wrote, and not at all among who is around (src/lib/blocks).
+	// A member gets the rooms; for anyone else they stay shut. Whoever is hidden from the
+	// member, by a block either way or a mute, shows as a stub where they wrote, and not
+	// at all among who is around (src/lib/blocks).
 	$effect(() => {
 		const session = account.session;
 		const member = group.isMember;
@@ -162,7 +161,7 @@
 			() =>
 				void store.connect(session, member, {
 					mayShow: () => settings.mayShow(),
-					// Whoever a kept line, thread or reply mentions or answers can be sent a push.
+					// Whoever a line mentions or answers can be sent a push.
 					written: (written) => void push.relayWrite(written, store.db),
 					sight: (did) => hidden.sight(did),
 					named: haveNames
@@ -170,12 +169,10 @@
 		);
 	});
 
-	// For a member, the blocks either way between them and everyone who has
-	// written in the rooms (and in the redth.at community and the Photos room's
-	// pool, once each is open) are read, and whom they mute, if they want
-	// people they mute hidden and have let the site see that (src/lib/blocks).
-	// Whom they block themselves is asked of their own server while the group is
-	// still saying whether they are a member, since the rooms can't open without it.
+	// For a member, the blocks either way between them and everyone who has written in
+	// the rooms are read, and whom they mute, if they want people they mute hidden
+	// (src/lib/blocks). Whom they block themselves is asked while the group is still
+	// saying whether they are a member, since the rooms can't open without it.
 	$effect(() => {
 		const asked = group.isMember || access().kind === 'checking';
 		const session = asked ? account.session : null;
@@ -185,16 +182,16 @@
 		untrack(() => hidden.keep(session, writers, mutes));
 	});
 
-	// What the person has chosen on Bluesky about adult content and other pictures under a
-	// warning, once they let the site see it, so the same holds here (src/lib/labels).
+	// What the person has chosen on Bluesky about pictures under a warning, once they let
+	// the site see it (src/lib/labels).
 	$effect(() => {
 		const session = account.session;
 		const allowed = account.readingLabelPrefs !== 'no';
 		untrack(() => labelChoices.keep(session, allowed));
 	});
 
-	// The Rainshare board, the redth.at community and the photos, each opened in its room, are
-	// shut again on signing out, and for someone a room no longer lets in while it is being built.
+	// Each is opened in its room, and shut again on signing out, and for someone a room
+	// no longer lets in while it is being built.
 	$effect(() => {
 		const session = account.session;
 		const member = group.isMember;
@@ -207,8 +204,8 @@
 		});
 	});
 
-	// While what is showing is from the last visit, and what has changed since is still being
-	// read, the mark waits: nothing else says so, since there is nothing to stand in for.
+	// While what is showing is from the last visit, and what has changed since is still
+	// being read, the mark waits: nothing else says so.
 	const catchingUp = $derived(
 		[store.shared, redthat.space, photos.space, rainshare.space].some((one) => one?.catchingUp)
 	);
@@ -216,8 +213,8 @@
 		if (catchingUp) return busy.hold();
 	});
 
-	// The shared rooms hear where this tab is, and look for news more often wherever a channel
-	// is on the screen (the chat room, or the chat over a room) and at the whiteboard.
+	// The shared rooms look for news more often wherever a channel is on the screen and
+	// at the whiteboard.
 	$effect(() => {
 		const shared = store.shared;
 		const place = presence.place;
@@ -228,16 +225,16 @@
 		});
 	});
 
-	// And what the member says they are up to, which goes with where they are. Before whether
-	// they are shown, so the first time where they are is said, it is said with it. A status
-	// whose time is up turns null with the clock, and the rooms say so.
+	// What the member says they are up to goes with where they are. This comes before
+	// whether they are shown, so the first time where they are is said, it is said with
+	// it. A status whose time is up turns null with the clock.
 	$effect(() => {
 		const shared = store.shared;
 		const status = settings.liveStatus;
 		untrack(() => shared?.setStatus(status));
 	});
 
-	// And whether the member lets others see where they are: nothing is said until that is known.
+	// Nothing is said of where the member is until it is known whether they let others see it.
 	$effect(() => {
 		const shared = store.shared;
 		// A time hidden for running out shows them again: `hidden` turns false with the clock.
@@ -247,10 +244,10 @@
 		});
 	});
 
-	// The tour (src/lib/tour/): a room whose page has opened for a member has
-	// been gone into. Before the room is marked looked at below, so a room gone
-	// into for the first time is still news to the tour; one looked in before
-	// there was a tour is ticked off without a word.
+	// The tour (src/lib/tour/): a room whose page has opened has been gone into. This
+	// comes before the room is marked looked at below, so a room gone into for the first
+	// time is still news to the tour; one looked in before there was a tour is ticked off
+	// without a word.
 	$effect(() => {
 		const room = roomForPath(page.url.pathname);
 		const did = account.did;
@@ -259,8 +256,8 @@
 		untrack(() => tour.visit(room.id, did, guide.seen.has(room.id)));
 	});
 
-	// And what the rooms show the member has done is ticked off: without a word
-	// the first time they have been read through, since that was done before.
+	// What the rooms show the member has done is ticked off: without a word the first
+	// time they have been read through, since that was done before.
 	let doneFor: string | null = null;
 	$effect(() => {
 		const me = store.me?.id;
@@ -302,8 +299,8 @@
 		untrack(() => looked.mark(room, lookedUpTo(room, db, Date.now(), { asks, albums })));
 	});
 
-	// And once more on leaving the room, or putting the tab away, when the
-	// person's other devices are sent what has been looked at.
+	// And once more on leaving the room, or putting the tab away, when it is sent to the
+	// person's settings too.
 	$effect(() => {
 		const room = roomForPath(page.url.pathname)?.id;
 		if (!room || !store.shared || !looked.visible) return;
@@ -314,8 +311,8 @@
 			});
 	});
 
-	// Back from signing in as the group to hide, pin or unpin something in the rooms (or hide
-	// something in the redth.at community): it is done once they are open.
+	// Back from signing in as the group to hide, pin or unpin something: it is done once
+	// the rooms are open.
 	$effect(() => {
 		void account.groupSession;
 		void store.shared?.status;
@@ -333,11 +330,20 @@
 		});
 	});
 
-	// The faces of whoever is around, for their discs and cards.
 	$effect(() => {
 		const others = presence.people.filter((person) => !person.you).map((person) => person.did);
 		untrack(() => wantFaces(others));
 	});
+
+	/** Whether anything drawn over the page for someone signed in has been asked for. */
+	const askedOver = $derived(
+		!!(moderation.reporting || picker.for || talk.openOver(page.url.pathname))
+	);
+	function putAwayOver() {
+		moderation.reporting = null;
+		picker.close();
+		talk.hide();
+	}
 </script>
 
 <svelte:head>
@@ -356,21 +362,21 @@
 <MinimapCorner />
 <InstallHint />
 <TourNote />
+<!-- What only someone signed in is shown over the pages, fetched once someone is. -->
 {#if account.did}
-	<ReportDialog />
-	<ModNote />
-	<ReactionPicker />
-	<ChannelPanel />
-	<Summons />
-	<AwayNote />
-	<AwaySummary />
+	<Fetched
+		load={() => import('#lib/ui/SignedIn.svelte')}
+		wanted={askedOver}
+		putAway={putAwayOver}
+		ahead
+		place={page.url.pathname}
+	/>
 {/if}
 
 <style>
 	/*
 	 * What is left of the window under the strip the site's tools stand in.
-	 * Home's canvas and the rooms' paper pull themselves up under that strip,
-	 * and each page leaves its own room for a phone's dock.
+	 * Each page leaves its own room for a phone's dock.
 	 */
 	main {
 		min-height: calc(100dvh - var(--bar-h));

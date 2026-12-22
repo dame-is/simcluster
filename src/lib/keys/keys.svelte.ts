@@ -1,16 +1,12 @@
 /**
- * The keyboard shortcuts as this browser has them: which are on, the keys
- * for each, whether keys are named beside what they do, and which keys the
- * page that is open keeps for itself (src/lib/keys/actions.ts says what
- * they all are, and KeyHost.svelte listens for them).
+ * The keyboard shortcuts as this browser has them: which are on, the keys for
+ * each, whether keys are named beside what they do, and which keys the page
+ * that is open keeps for itself (src/lib/keys/actions.ts says what they all
+ * are, and KeyHost.svelte listens for them).
  *
- * The choices are kept in this browser and not in the person's account,
- * since which keys come easily depends on the keyboard in front of them,
- * and a phone has none. Other tabs on the same browser follow a change.
- *
- * Hints, the keys named beside what they do, are drawn only where there is
- * a pointer that hovers and a window wider than a phone's: a computer, which
- * is where a keyboard is.
+ * The choices are kept in this browser and not in the person's account, since
+ * which keys come easily depends on the keyboard in front of them. Other tabs
+ * on the same browser follow a change.
  */
 
 import { untrack } from 'svelte';
@@ -79,7 +75,6 @@ class Keys {
 		return this.bound;
 	});
 
-	/** The keys kept by the pages that are open now. */
 	readonly claimed = $derived(
 		[...new Set(this.#claims)].map(pageKeysById).filter((page): page is PageKeys => !!page)
 	);
@@ -89,7 +84,10 @@ class Keys {
 		return this.prefs.mode === 'all';
 	}
 
-	/** Whether this is a computer, where hints are drawn. */
+	/**
+	 * Whether this is a computer (a pointer that hovers, a window wider than a
+	 * phone's), where hints are drawn.
+	 */
 	get desk(): boolean {
 		return this.#fine && !display.phone;
 	}
@@ -100,9 +98,9 @@ class Keys {
 	}
 
 	/**
-	 * Keep some keys for the page that is open, for as long as it is: the
-	 * shortcuts that start with them do nothing there. Returns the way to
-	 * give them back, for a component to call as it goes.
+	 * Keep some keys for the page that is open: the shortcuts that start with
+	 * them do nothing there. Returns the way to give them back, for a component
+	 * to call as it goes.
 	 */
 	claim(id: string): () => void {
 		// Called from a component's effect, which must not come to depend on the list it changes.
@@ -120,7 +118,6 @@ class Keys {
 		return this.claimed.find((page) => page.claims.includes(first));
 	}
 
-	/** The keys a shortcut has, whether or not shortcuts are on. */
 	keysOf(id: string): Binding[] {
 		return this.bound.filter((b) => b.id === id).map((b) => b.binding);
 	}
@@ -130,7 +127,6 @@ class Keys {
 		return this.live.find((b) => b.id === id && !this.keptBy(b.binding))?.binding ?? null;
 	}
 
-	/** The keys to name beside a shortcut, where hints are drawn. */
 	hintOf(id: string | undefined): Binding | null {
 		if (!id || !this.showHints) return null;
 		return this.liveOf(id);
@@ -169,14 +165,12 @@ class Keys {
 		this.#keep({ ...this.prefs, bound });
 	}
 
-	/** Give a shortcut back the keys the site gives it. */
 	reset(id: string) {
 		const bound = { ...this.prefs.bound };
 		delete bound[id];
 		this.#keep({ ...this.prefs, bound });
 	}
 
-	/** Every shortcut back as the site has it, on, with hints. */
 	resetAll() {
 		this.#keep({ ...NO_PREFS, bound: {} });
 	}

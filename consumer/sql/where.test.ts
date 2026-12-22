@@ -2,6 +2,20 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { bareWrites } from './where.ts';
 
+/** The functions a migration creates without revoking them from everyone, by name or all together. */
+function unrevoked(sql: string): string[] {
+	const code = sql.replace(/--[^\n]*/g, '');
+	return [...code.matchAll(/\bcreate\s+function\s+(simcluster\.\w+)/gi)]
+		.filter(
+			(m) =>
+				!new RegExp(
+					`\\brevoke\\s+(all|execute)\\s+on\\s+(all\\s+functions\\s+in\\s+schema\\s+simcluster|function\\s+${m[1]}\\s*\\([^)]*\\))\\s+from\\s+public\\b`,
+					'i'
+				).test(code.slice(m.index))
+		)
+		.map((m) => m[1]);
+}
+
 const migrations = readdirSync(new URL('.', import.meta.url)).filter((f) =>
 	/^\d{3}_.*\.sql$/.test(f)
 );
@@ -30,5 +44,26 @@ describe('updates and deletes without a where', () => {
 		expect(bareWrites('insert into t values (1) on conflict (id) do update set n = 2;')).toEqual(
 			[]
 		);
+	});
+});
+
+describe('functions a migration creates', () => {
+	it.each(migrations)('%s revokes each from everyone', (file) => {
+		expect(unrevoked(readFileSync(new URL(file, import.meta.url), 'utf8'))).toEqual([]);
+	});
+
+	it('reads the revokes by name or all together, and not in a comment', () => {
+		const made =
+			'create function simcluster.a(n int) returns int language sql as $$ select n $$;\n' +
+			'create function simcluster.b() returns int language sql as $$ select 1 $$;\n';
+		expect(unrevoked(made)).toEqual(['simcluster.a', 'simcluster.b']);
+		expect(
+			unrevoked(
+				`${made}revoke all on function simcluster.a(int) from public;\n-- revoke all on function simcluster.b() from public;`
+			)
+		).toEqual(['simcluster.b']);
+		expect(
+			unrevoked(`${made}revoke all on all functions in schema simcluster from public;`)
+		).toEqual([]);
 	});
 });

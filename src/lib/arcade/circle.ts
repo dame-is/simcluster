@@ -1,11 +1,11 @@
 /**
  * How round is a line someone drew? Pure arithmetic on the points of the
- * stroke, so the same drawing always gets the same score.
+ * stroke, for Perfect circle.
  *
  * The stroke is walked at an even pace (so drawing slowly in one place
- * doesn't weigh more), the circle that best fits it is found, anything drawn
- * past one full turn is ignored, and the score comes from two things: how
- * far the line strays from that circle, and how much of the turn it covers.
+ * doesn't weigh more), and the circle that best fits it is found. The score
+ * comes from how far the line strays from that circle, and how much of a
+ * full turn it covers.
  */
 
 export type Point = { x: number; y: number };
