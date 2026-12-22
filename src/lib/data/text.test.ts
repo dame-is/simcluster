@@ -34,6 +34,10 @@ describe('safeUrl', () => {
 	it('adds https to a bare address', () => {
 		expect(safeUrl('example.com/thing')).toBe('https://example.com/thing');
 	});
+	it('keeps a path as it was written, only when it stays on this site', () => {
+		expect(safeUrl('/polls?open=1#latest')).toBe('/polls?open=1#latest');
+		expect(safeUrl('/\\polls')).toBeNull();
+	});
 	it('refuses anything that could run or is not a link', () => {
 		expect(safeUrl('javascript:alert(1)')).toBeNull();
 		expect(safeUrl('data:text/html,hi')).toBeNull();

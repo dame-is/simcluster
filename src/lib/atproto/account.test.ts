@@ -5,8 +5,16 @@ import { GROUP, SCOPE } from './config.ts';
 // Stand-ins for the OAuth library, the router and the profiles directory.
 const fake = vi.hoisted(() => {
 	class Over extends Error {}
+	class TokenRefreshError extends Error {}
+	class TokenInvalidError extends Error {}
+	class TokenRevokedError extends Error {}
 	return {
 		Over,
+		TokenRefreshError,
+		TokenInvalidError,
+		TokenRevokedError,
+		/** What the library calls when a session it keeps is gone. */
+		deleted: null as null | ((sub: string, cause: unknown) => void),
 		restore: vi.fn<(did: string) => Promise<unknown>>(),
 		callbackParams: null as URLSearchParams | null,
 		initCallback: vi.fn<() => Promise<unknown>>(),
@@ -16,8 +24,13 @@ const fake = vi.hoisted(() => {
 
 vi.mock('@atproto/oauth-client-browser', () => ({
 	isExpectedSessionError: (e: unknown) => e instanceof fake.Over,
+	TokenRefreshError: fake.TokenRefreshError,
+	TokenInvalidError: fake.TokenInvalidError,
 	buildAtprotoLoopbackClientMetadata: () => ({}),
 	BrowserOAuthClient: class {
+		constructor(options: { onSessionDeleted: (sub: string, cause: unknown) => void }) {
+			fake.deleted = options.onSessionDeleted;
+		}
 		restore = (did: string) => fake.restore(did);
 		readCallbackParams = () => fake.callbackParams;
 		initCallback = () => fake.initCallback();
@@ -196,6 +209,75 @@ describe('picking up a kept sign-in', () => {
 		await account.start();
 		expect(account.status).toBe('in');
 		expect(localStorage.getItem(AS_GROUP)).toBeNull();
+	});
+});
+
+describe('a sign-in that ends during a visit', () => {
+	async function signedIn() {
+		keep();
+		fake.restore.mockImplementation(async (did) => session(did));
+		const account = await load();
+		await account.start();
+		return account;
+	}
+
+	it('says it has run out when their server will not renew or take it', async () => {
+		for (const cause of [new fake.TokenRefreshError(), new fake.TokenInvalidError()]) {
+			const account = await signedIn();
+			fake.deleted!(ME, cause);
+			expect(account.status).toBe('out');
+			expect(account.error).toMatch(/run out/);
+		}
+	});
+
+	it('says nothing when they signed out, here or in another tab', async () => {
+		// From another tab the cause arrives as a plain error.
+		for (const cause of [new fake.TokenRevokedError(), new Error('Revoked')]) {
+			const account = await signedIn();
+			fake.deleted!(ME, cause);
+			expect(account.status).toBe('out');
+			expect(account.error).toBeNull();
+		}
+	});
+});
+
+describe('signing out', () => {
+	async function signedIn(signOut: () => Promise<void>) {
+		keep();
+		fake.restore.mockImplementation(async (did) => ({ ...session(did), signOut }));
+		const account = await load();
+		await account.start();
+		return account;
+	}
+
+	it('waits for their server to forget the session', async () => {
+		let answer = () => {};
+		const account = await signedIn(() => new Promise((resolve) => (answer = resolve)));
+		const out = account.signOut();
+		await vi.advanceTimersByTimeAsync(1e3);
+		expect(account.status).toBe('in');
+		expect(account.busy).toBe(true);
+		answer();
+		await out;
+		expect(account.status).toBe('out');
+		expect(account.busy).toBe(false);
+		expect(localStorage.getItem(KEY)).toBeNull();
+	});
+
+	it('goes ahead after a few seconds when their server does not answer', async () => {
+		const account = await signedIn(() => new Promise(() => {}));
+		const out = account.signOut();
+		await vi.advanceTimersByTimeAsync(5e3);
+		await out;
+		expect(account.status).toBe('out');
+		expect(account.busy).toBe(false);
+		expect(localStorage.getItem(KEY)).toBeNull();
+	});
+
+	it('goes ahead when their server fails', async () => {
+		const account = await signedIn(() => Promise.reject(new Error('Bad gateway')));
+		await account.signOut();
+		expect(account.status).toBe('out');
 	});
 });
 

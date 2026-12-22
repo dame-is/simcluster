@@ -29,9 +29,7 @@ export const haveNames = () => group.members !== null || known.any;
 
 /** An account's handle from the group's member list, as last read, when it has it. */
 export function handleOf(did: string): string | null {
-	const handle = group.members
-		? group.members.find((m) => m.did === did)?.handle
-		: known.handle(did);
+	const handle = group.handles ? group.handles.get(did) : known.handle(did);
 	return handle && handle !== 'handle.invalid' ? handle : null;
 }
 

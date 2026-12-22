@@ -99,8 +99,11 @@ export function readDescription(body: unknown): Description | null {
 				? 'invite'
 				: 'unsaid';
 	const links = isObject(body.links) ? body.links : {};
-	const link = (value: unknown) =>
-		typeof value === 'string' ? (safeUrl(value) ?? undefined) : undefined;
+	// Only a whole address: a path alone would open a page of this site.
+	const link = (value: unknown) => {
+		const url = typeof value === 'string' ? safeUrl(value) : null;
+		return url && !url.startsWith('/') ? url : undefined;
+	};
 	return {
 		signup,
 		domains,

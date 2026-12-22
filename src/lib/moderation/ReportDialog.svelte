@@ -39,6 +39,7 @@
 			rule = '';
 			words = '';
 			problem = null;
+			sending = false;
 			sent = false;
 			dialog.showModal();
 		}
@@ -54,7 +55,10 @@
 		const cited = breaksRule ? rules.find((r) => r.title === rule) : undefined;
 		// The rule goes by its record where the host gave one, and by its title in the words either way.
 		const text = cited ? `Rule: ${cited.title}${words.trim() ? `\n\n${words.trim()}` : ''}` : words;
-		problem = await moderation.submitReport(what, reason, text, cited?.uri);
+		const refused = await moderation.submitReport(what, reason, text, cited?.uri);
+		// Closed meanwhile, and perhaps opened for something else: that form isn't this report's.
+		if (moderation.reporting !== what) return;
+		problem = refused;
 		sending = false;
 		if (!problem) sent = true;
 	}
@@ -105,7 +109,7 @@
 						<label class="label" for="{uid}-rule">Which rule?</label>
 						<select id="{uid}-rule" class="field" bind:value={rule} required>
 							<option value="" disabled>Pick one</option>
-							{#each rules as r (r.title)}
+							{#each rules as r, i (i)}
 								<option value={r.title}>{r.title}</option>
 							{/each}
 						</select>

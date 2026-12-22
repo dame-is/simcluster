@@ -96,6 +96,11 @@ const AGAIN = [2e3, 5e3, 15e3, 30e3, 60e3, 120e3, 300e3];
  */
 const PATIENCE = 2;
 
+const RUN_OUT = 'Your sign-in has run out. You can sign in again.';
+
+/** How long signing out waits for the person's server, and the group's host, to say they have forgotten the session. */
+const SIGN_OUT_MS = 5e3;
+
 /**
  * Set while this tab is away at the person's server having asked for
  * posting, liking and reposting, or following and blocking (signing in with
@@ -256,6 +261,10 @@ export type Status = 'starting' | 'out' | 'in';
  */
 export type Posting = 'unknown' | 'yes' | 'no';
 
+/** Just back from allowing something (`asked`), a scope that reads as no is left for the server to say. */
+const allowed = (granted: boolean, asked: boolean): Posting =>
+	granted ? 'yes' : asked ? 'unknown' : 'no';
+
 /**
  * The Bluesky parts the sign-in screen offers, each a box the person can
  * untick: posting, liking and reposting, and following and blocking. Any
@@ -401,9 +410,14 @@ class Account {
 				handleResolver: HANDLE_RESOLVER,
 				responseMode: 'fragment',
 				// A session revoked or run out elsewhere: this browser is signed out, of it alone.
-				onSessionDeleted: (sub) => {
+				onSessionDeleted: (sub, cause) => {
 					if (sub === GROUP.did) this.#forgetGroup();
-					else if (sub === this.did) this.#forget();
+					else if (sub === this.did) {
+						this.#forget();
+						// Their server refused it. Signed out here or in another tab, there is nothing to say.
+						if (cause instanceof lib.TokenRefreshError || cause instanceof lib.TokenInvalidError)
+							this.error = RUN_OUT;
+					}
 				}
 			});
 		});
@@ -509,7 +523,7 @@ class Account {
 			console.warn('Sign-in', e);
 			if (this.#over(e)) {
 				this.#forget();
-				this.error = 'Your sign-in has run out. You can sign in again.';
+				this.error = RUN_OUT;
 				return;
 			}
 			this.#tries += 1;
@@ -548,16 +562,8 @@ class Account {
 		this.#stopWaiting = stop;
 	}
 
-	#use(session: OAuthSession, scope: string, asked: Asked = NOT_ASKED) {
-		this.#stopWaiting?.();
-		this.#tries = 0;
-		this.session = session;
-		this.did = session.did;
-		this.status = 'in';
-		this.error = null;
-		// Asking for more than signing in asks for now is fine: a sign-in from before the
-		// Bluesky parts were optional asked for them all, and still has what it needs.
-		this.stale = !asksFor(scope, SCOPES);
+	/** What a sign-in may do on top of signing in: not known yet, or nobody's. */
+	#clearAllowed() {
 		this.posting = 'unknown';
 		this.reacting = 'unknown';
 		this.following = 'unknown';
@@ -570,6 +576,19 @@ class Account {
 		this.readingMutes = 'unknown';
 		this.readingLabelPrefs = 'unknown';
 		this.photos = 'unknown';
+	}
+
+	#use(session: OAuthSession, scope: string, asked: Asked = NOT_ASKED) {
+		this.#stopWaiting?.();
+		this.#tries = 0;
+		this.session = session;
+		this.did = session.did;
+		this.status = 'in';
+		this.error = null;
+		// Asking for more than signing in asks for now is fine: a sign-in from before the
+		// Bluesky parts were optional asked for them all, and still has what it needs.
+		this.stale = !asksFor(scope, SCOPES);
+		this.#clearAllowed();
 		writeKept({ did: session.did, scope });
 		keepFor(session.did);
 		wantProfiles([session.did]);
@@ -577,23 +596,18 @@ class Account {
 		session.getTokenInfo(false).then(
 			(info) => {
 				if (this.session !== session) return;
-				// Just back from allowing it: if the scope reads as no, let the server decide.
-				this.posting = grantsPosting(info.scope) ? 'yes' : asked.post ? 'unknown' : 'no';
-				this.reacting = grantsReacting(info.scope) ? 'yes' : asked.react ? 'unknown' : 'no';
-				this.following = grantsFollowing(info.scope) ? 'yes' : asked.follow ? 'unknown' : 'no';
-				this.declaring = grantsDeclaring(info.scope) ? 'yes' : asked.declare ? 'unknown' : 'no';
-				this.announcing = grantsAnnouncing(info.scope) ? 'yes' : asked.announce ? 'unknown' : 'no';
-				this.notifying = grantsNotifying(info.scope) ? 'yes' : asked.notify ? 'unknown' : 'no';
-				this.optingOut = grantsOptingOut(info.scope) ? 'yes' : asked.optout ? 'unknown' : 'no';
-				this.pushing = grantsPushing(info.scope) ? 'yes' : asked.push ? 'unknown' : 'no';
-				this.filing = grantsFiling(info.scope) ? 'yes' : asked.file ? 'unknown' : 'no';
-				this.readingMutes = grantsReadingMutes(info.scope) ? 'yes' : asked.mutes ? 'unknown' : 'no';
-				this.readingLabelPrefs = grantsReadingLabelPrefs(info.scope)
-					? 'yes'
-					: asked.labels
-						? 'unknown'
-						: 'no';
-				this.photos = grantsPhotos(info.scope) ? 'yes' : asked.photos ? 'unknown' : 'no';
+				this.posting = allowed(grantsPosting(info.scope), asked.post);
+				this.reacting = allowed(grantsReacting(info.scope), asked.react);
+				this.following = allowed(grantsFollowing(info.scope), asked.follow);
+				this.declaring = allowed(grantsDeclaring(info.scope), asked.declare);
+				this.announcing = allowed(grantsAnnouncing(info.scope), asked.announce);
+				this.notifying = allowed(grantsNotifying(info.scope), asked.notify);
+				this.optingOut = allowed(grantsOptingOut(info.scope), asked.optout);
+				this.pushing = allowed(grantsPushing(info.scope), asked.push);
+				this.filing = allowed(grantsFiling(info.scope), asked.file);
+				this.readingMutes = allowed(grantsReadingMutes(info.scope), asked.mutes);
+				this.readingLabelPrefs = allowed(grantsReadingLabelPrefs(info.scope), asked.labels);
+				this.photos = allowed(grantsPhotos(info.scope), asked.photos);
 			},
 			() => {}
 		);
@@ -709,18 +723,7 @@ class Account {
 		this.did = null;
 		this.status = 'out';
 		this.stale = false;
-		this.posting = 'unknown';
-		this.reacting = 'unknown';
-		this.following = 'unknown';
-		this.declaring = 'unknown';
-		this.announcing = 'unknown';
-		this.notifying = 'unknown';
-		this.optingOut = 'unknown';
-		this.pushing = 'unknown';
-		this.filing = 'unknown';
-		this.readingMutes = 'unknown';
-		this.readingLabelPrefs = 'unknown';
-		this.photos = 'unknown';
+		this.#clearAllowed();
 		this.arrived = false;
 		writeKept(null);
 		// What was kept of the rooms was theirs to read only while they were signed in.
@@ -1025,20 +1028,22 @@ class Account {
 	/**
 	 * Sign out: the person's server forgets the session, and so does this
 	 * browser. A sign-in as the group goes first, so it never outlasts them.
+	 * A server that is slow to answer, or fails, doesn't keep them signed in
+	 * here: the token cannot be used without this browser's key.
 	 */
 	async signOut() {
 		const session = this.session;
-		this.busy = true;
-		try {
+		const tell = async () => {
 			await this.signOutOfGroup();
 			await session?.signOut();
-		} catch (e) {
-			// Forget it here anyway: the token cannot be used without this browser's key.
-			console.warn('Sign-out', e);
-		} finally {
-			this.#forget();
-			this.busy = false;
-		}
+		};
+		this.busy = true;
+		await Promise.race([
+			tell().catch((e) => console.warn('Sign-out', e)),
+			new Promise((resolve) => setTimeout(resolve, SIGN_OUT_MS))
+		]);
+		this.#forget();
+		this.busy = false;
 	}
 }
 

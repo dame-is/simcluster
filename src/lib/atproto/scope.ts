@@ -214,7 +214,7 @@ export function grantsSpace(
  * say): a `blob` permission that accepts it, by its type, its kind
  * (image/*) or anything.
  */
-export function grantsBlob(granted: string | null | undefined, mime: string): boolean {
+function grantsBlob(granted: string | null | undefined, mime: string): boolean {
 	const kind = `${mime.split('/')[0]}/*`;
 	for (const scope of (granted ?? '').split(/\s+/).filter(Boolean)) {
 		const { resource, params, positional } = parse(scope);

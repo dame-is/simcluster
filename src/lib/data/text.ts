@@ -10,6 +10,9 @@ export function cleanText(raw: string, max = 4000): string {
 		.slice(0, max);
 }
 
+/** Stands in for the site's own address, to tell whether a link stays on it. */
+const HERE = 'https://here.invalid';
+
 /**
  * A link someone gave, if it is one we will make
  * clickable: an http(s) address, or a path on this site. Anything else
@@ -18,9 +21,14 @@ export function cleanText(raw: string, max = 4000): string {
 export function safeUrl(raw: string): string | null {
 	const text = raw.trim();
 	if (!text) return null;
-	if (/^\/(?!\/)/.test(text)) return text;
-	// "//host" would be read as a path by one reader and an address by another.
-	if (text.startsWith('//')) return null;
+	if (text.startsWith('/')) {
+		// Not every text that starts with a slash is a path to a browser: "//host" is an address.
+		try {
+			return new URL(text, HERE).origin === HERE ? text : null;
+		} catch {
+			return null;
+		}
+	}
 	const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(text) ? text : `https://${text}`;
 	try {
 		const url = new URL(withScheme);

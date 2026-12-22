@@ -11,7 +11,7 @@ import { ALL_SCOPE } from './config.ts';
 export const CALLBACK_PATH = '/oauth/callback';
 
 /** Where the client metadata document is served, relative to the site. */
-export const METADATA_PATH = '/oauth-client-metadata.json';
+const METADATA_PATH = '/oauth-client-metadata.json';
 
 /** The metadata for the site served from `origin`, a public https address. */
 export function webClientMetadata(origin: string) {

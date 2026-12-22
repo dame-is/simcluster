@@ -39,7 +39,7 @@ export const HOST_AUDIENCE = `${HOST.did}#atgrp`;
  * domain, reversed. The JSON is in /lexicons at the top of the repository,
  * and `npm run lexicons` turns it into the schemas in src/lib/lexicons.
  */
-export const NS = 'net.simcluster';
+const NS = 'net.simcluster';
 
 /** The space type of the rooms: one space of it per group, keyed `self`. */
 export const ROOMS_TYPE = `${NS}.rooms` as const;
@@ -69,7 +69,7 @@ export const ROOMS_SPACE = `at:space/${GROUP.did}/${ROOMS_TYPE}/self` as const;
  * `self`, holding one record of what they have chosen (src/lib/settings).
  * Only they can read it. Nobody else's settings are ever asked for.
  */
-export const SETTINGS_TYPE = `${NS}.settings` as const;
+const SETTINGS_TYPE = `${NS}.settings` as const;
 export const PREFERENCES = `${NS}.preferences` as const;
 
 /** A person's settings space. */
@@ -255,6 +255,12 @@ export const BSKY_METHODS = {
 	getProfile: 'app.bsky.actor.getProfile'
 } as const;
 
+/** Reading one of the group's spaces, and the person's own records of these collections in it. */
+const groupSpace = (type: string, collections: Record<string, string>) =>
+	`space:${type}?authority=${GROUP.did}&skey=self&${Object.values(collections)
+		.map((c) => `collection=${c}`)
+		.join('&')}`;
+
 /**
  * What signing in always asks a person's server to let this site do, as
  * OAuth scopes (https://atproto.com/specs/permission): what taking part in
@@ -299,15 +305,9 @@ export const SCOPES: string[] = [
 	...Object.values(HOST_METHODS).map(
 		(nsid) => `rpc:${nsid}?aud=${encodeURIComponent(HOST_AUDIENCE)}`
 	),
-	`space:${ROOMS_TYPE}?authority=${GROUP.did}&skey=self&${Object.values(COLLECTIONS)
-		.map((c) => `collection=${c}`)
-		.join('&')}`,
-	`space:${RAINSHARE.type}?authority=${GROUP.did}&skey=self&${Object.values(RAINSHARE.collections)
-		.map((c) => `collection=${c}`)
-		.join('&')}`,
-	`space:${REDTHAT.type}?authority=${GROUP.did}&skey=self&${Object.values(REDTHAT.collections)
-		.map((c) => `collection=${c}`)
-		.join('&')}`,
+	groupSpace(ROOMS_TYPE, COLLECTIONS),
+	groupSpace(RAINSHARE.type, RAINSHARE.collections),
+	groupSpace(REDTHAT.type, REDTHAT.collections),
 	'blob:image/*',
 	`space:${SETTINGS_TYPE}?skey=self&manage=create&collection=${PREFERENCES}`
 ];
@@ -480,9 +480,7 @@ export const ANNOUNCE_SCOPES: string[] = [`repo:${ANNOUNCEMENT}?action=create&ac
  * Bluesky (`updateSeen`), so the Bluesky app's own count is untouched.
  */
 export const NOTIFY_METHOD = 'app.bsky.notification.listNotifications';
-export const NOTIFY_SCOPES: string[] = [
-	`rpc:${NOTIFY_METHOD}?aud=${encodeURIComponent(APPVIEW_AUDIENCE)}`
-];
+export const NOTIFY_SCOPES: string[] = [appview(NOTIFY_METHOD)];
 
 /**
  * Push notifications (src/lib/push, docs/push.md). Their server signs a
@@ -539,12 +537,7 @@ export const FILE_SCOPES: string[] = [
  *   posting (POST_SCOPES); it is asked for here too for a sign-in from
  *   before that.
  */
-export const PHOTO_SCOPES: string[] = [
-	`space:${GRAIN.type}?authority=${GROUP.did}&skey=self&${Object.values(GRAIN.collections)
-		.map((c) => `collection=${c}`)
-		.join('&')}`,
-	'blob:image/*'
-];
+export const PHOTO_SCOPES: string[] = [groupSpace(GRAIN.type, GRAIN.collections), 'blob:image/*'];
 
 /**
  * Everything the site may ask for, as its client metadata declares it. A

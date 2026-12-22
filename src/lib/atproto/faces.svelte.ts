@@ -28,6 +28,9 @@ let flying = 0;
 /** How many members are read at once. */
 const LANES = 6;
 const TIMEOUT_MS = 10_000;
+/** Faces read and not shown yet, and how long they are gathered: each showing goes through all the rooms hold again. */
+const landed = new Map<string, Face | null>();
+const GATHER_MS = 100;
 
 /** A member's face, as far as it is known. Undefined until it is, or when there is none to show. */
 export function faceFor(did: string): Face | undefined {
@@ -74,8 +77,14 @@ async function json(url: string): Promise<unknown> {
 }
 
 function learn(did: string, face: Face | null) {
-	read.set(did, face);
 	known.learnFace(did, face);
+	if (!landed.size) setTimeout(show, GATHER_MS);
+	landed.set(did, face);
+}
+
+function show() {
+	for (const [did, face] of landed) read.set(did, face);
+	landed.clear();
 }
 
 async function readOne(did: string) {

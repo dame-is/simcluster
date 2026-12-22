@@ -102,7 +102,7 @@ function holderFor(uri: string): Holder | null {
 export type Reporting = { subject: string; cid?: string; what: string; by?: string };
 
 /** Words for a refusal from the group's host, acting for the group or reporting. */
-export function sayWhy(e: unknown, asGroup = true): string {
+function sayWhy(e: unknown, asGroup = true): string {
 	const { error, status } = refusalOf(e);
 	if (error === 'InvalidSubject') return 'That isn’t in this group.';
 	if (error === 'SubjectNotFound') return 'Nobody has reported that.';
@@ -171,6 +171,8 @@ class Moderation {
 	queueMore = $state<string | null>(null);
 	queueLoading = $state(false);
 	queueError = $state<string | null>(null);
+	/** Counts the reads of the queue: only what the latest one says is shown. */
+	#queueRead = 0;
 
 	/** Whether this browser is signed in as the group, for the person signed in. */
 	get asGroup(): boolean {
@@ -399,7 +401,8 @@ class Moderation {
 	/** Read the queue: open reports, or resolved ones. With `more`, the next page after what is shown. */
 	async loadQueue(status: 'open' | 'resolved' = this.queueStatus, more = false) {
 		const session = account.groupSession;
-		if (!session || this.queueLoading) return;
+		if (!session || (this.queueLoading && status === this.queueStatus)) return;
+		const read = ++this.#queueRead;
 		if (status !== this.queueStatus) {
 			this.queueStatus = status;
 			this.queue = null;
@@ -416,15 +419,15 @@ class Moderation {
 					cursor: more ? (this.queueMore ?? undefined) : undefined
 				}
 			});
-			if (status !== this.queueStatus) return;
+			if (read !== this.#queueRead) return;
 			const { subjects, cursor } = readSubjects(answer);
 			this.queue = more && this.queue ? [...this.queue, ...subjects] : subjects;
 			this.queueMore = cursor ?? null;
 		} catch (e) {
 			console.warn('Moderation queue', e);
-			this.queueError = sayWhy(e);
+			if (read === this.#queueRead) this.queueError = sayWhy(e);
 		} finally {
-			this.queueLoading = false;
+			if (read === this.#queueRead) this.queueLoading = false;
 		}
 	}
 
@@ -527,6 +530,8 @@ class Moderation {
 	 */
 	forget() {
 		clearTimeout(this.#doneTimer);
+		this.#queueRead += 1;
+		this.queueLoading = false;
 		this.queue = null;
 		this.queueMore = null;
 		this.queueError = null;
