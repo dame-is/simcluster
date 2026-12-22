@@ -104,6 +104,8 @@ describe('spotOf', () => {
 		expect(spot('/arcade')).toMatchObject({ room: { id: 'arcade' }, what: { kind: 'room' } });
 		expect(spot('/')).toMatchObject({ room: null, what: { kind: 'home' }, path: '/' });
 		expect(spot('/about')).toMatchObject({ room: null, what: { kind: 'page', name: 'About' } });
+		expect(spot('/settings')?.what).toEqual({ kind: 'page', name: 'Settings' });
+		expect(spot('/notifications')?.what).toEqual({ kind: 'page', name: 'Notifications' });
 		expect(spot('/group')?.what).toEqual({ kind: 'page', name: 'The group' });
 	});
 
@@ -128,13 +130,15 @@ describe('spotOf', () => {
 	});
 
 	it('reads a room’s channel in the chat, and a line in one', () => {
-		expect(lineHref(line.id, 'forum')).toBe('/chat?channel=forum#line-did_plc_ada~3lline');
-		expect(spot(lineHref(line.id, 'forum'))?.what).toEqual({
+		expect(lineHref(line.id, 'polls')).toBe('/chat?channel=polls#line-did_plc_ada~3lline');
+		expect(spot(lineHref(line.id, 'polls'))?.what).toEqual({
 			kind: 'line',
 			anchor: lineAnchor(line.id),
-			channel: 'forum'
+			channel: 'polls'
 		});
-		expect(spot('/chat?channel=forum')?.what).toEqual({ kind: 'channel', channel: 'forum' });
+		expect(spot('/chat?channel=polls')?.what).toEqual({ kind: 'channel', channel: 'polls' });
+		// The forum has closed, and its channel with it.
+		expect(spot('/chat?channel=forum')?.what).toEqual({ kind: 'room' });
 		// The chat room's own channel, or one there is no room for, is the chat room.
 		expect(spot('/chat?channel=chat')?.what).toEqual({ kind: 'room' });
 		expect(spot('/chat?channel=nowhere')?.what).toEqual({ kind: 'room' });
@@ -241,22 +245,22 @@ describe('labelOf', () => {
 	});
 
 	it('names a room’s channel, and a line in one, by whose chat it is', () => {
-		const inForum: Message = { ...line, id: 'did:plc:ada/3lforum', channel: 'forum' };
-		const withForum = { ...known, messages: [line, inForum] };
-		expect(label('/chat?channel=forum')).toEqual({
+		const inPolls: Message = { ...line, id: 'did:plc:ada/3lpolls', channel: 'polls' };
+		const withPolls = { ...known, messages: [line, inPolls] };
+		expect(label('/chat?channel=polls')).toEqual({
 			where: null,
-			what: 'Forum chat',
+			what: 'Polls chat',
 			ink: 'var(--room-chat)',
 			gone: false
 		});
-		expect(label(lineHref(inForum.id, 'forum'), withForum)).toMatchObject({
-			where: 'Forum chat',
+		expect(label(lineHref(inPolls.id, 'polls'), withPolls)).toMatchObject({
+			where: 'Polls chat',
 			what: 'Ada: Meet at the arcade?'
 		});
 		// The line knows its own channel, whatever the address says.
-		expect(label(lineHref(inForum.id), withForum).where).toBe('Forum chat');
-		expect(label(lineHref(inForum.id, 'forum'), nothing, true)).toMatchObject({
-			where: 'Forum chat',
+		expect(label(lineHref(inPolls.id), withPolls).where).toBe('Polls chat');
+		expect(label(lineHref(inPolls.id, 'polls'), nothing, true)).toMatchObject({
+			where: 'Polls chat',
 			what: 'Line not found',
 			gone: true
 		});
@@ -347,8 +351,8 @@ describe('labelOf', () => {
 			what: 'Ada: Line 0',
 			gone: false
 		});
-		// Each channel keeps its own lines: a full chat room's channel says nothing of the Forum's.
-		const forum = (id: string) => label(lineHref(id, 'forum'), chat, true).what;
-		expect(forum(before)).toBe('Line not found');
+		// Each channel keeps its own lines: a full chat room's channel says nothing of the Polls'.
+		const polls = (id: string) => label(lineHref(id, 'polls'), chat, true).what;
+		expect(polls(before)).toBe('Line not found');
 	});
 });

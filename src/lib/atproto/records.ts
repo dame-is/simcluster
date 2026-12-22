@@ -6,8 +6,7 @@
  *
  * Every member writes into their own repo in the space, and anyone in it can
  * write anything, so every record read is checked against its lexicon before
- * it is shown, and links are checked again the way the Lab checks a link
- * typed into it. What the group itself labels `!takedown` or `!hide` is left
+ * it is shown. What the group itself labels `!takedown` or `!hide` is left
  * out.
  *
  * Whiteboard strokes are held to the board and to their tool's widths, and
@@ -28,10 +27,17 @@
  * replies to nothing. One whose parent is gone keeps naming it, so the chat
  * can say the line it answered is not there.
  *
- * A `vote` with an emoji is a reaction, not an upvote: it counts on the
- * chat line, thread, reply or icebreaker answer it names
- * (src/lib/talk/reactions.ts), once a member an emoji, and never in the
- * Lab. One on anything else, or whose emoji is not one, is left out.
+ * A `vote` with an emoji is a reaction: it counts on the chat line, thread,
+ * reply or icebreaker answer it names (src/lib/talk/reactions.ts), once a
+ * member an emoji. One on anything else, or whose emoji is not one, is left
+ * out.
+ *
+ * The Lab was a room for members' projects, which closed on 21 December
+ * 2026, once the redth.at room was there to post them in. Its records, an
+ * `experiment` for each project and a `vote` without an emoji for each
+ * upvote, are still in the space and still checked here, so that one
+ * someone reported can be described (src/lib/atproto/moderation.ts). The
+ * rooms show none of them, and the site writes no more.
  *
  * A reply that points at an icebreaker answer is a reply to that answer,
  * as one that points at a poll is a comment on it. It goes with the
@@ -45,7 +51,6 @@
 
 import * as net from '#lib/lexicons/net.ts';
 import { BOARD, INKS, NOTE_COLORS, placeNote, WIDTHS } from '#lib/board/board.ts';
-import { safeUrl } from '#lib/data/text.ts';
 import { toEmoji, type Reaction, type ReactionOn } from '#lib/talk/reactions.ts';
 import { CHAT_LINES, TYPING_MODES } from '#lib/data/types.ts';
 import { channelOf, MAIN, type ChannelId } from '#lib/talk/channels.ts';
@@ -57,7 +62,6 @@ import type {
 	Comment,
 	Db,
 	Drawing,
-	Experiment,
 	GameId,
 	Ink,
 	Message,
@@ -276,8 +280,7 @@ const oneLine = (text: string) => text.replace(/\s*\n\s*/g, ' ').trim();
 /**
  * The rooms' data from every record in the space. `nameOf` gives the name to
  * show for an account. Records the group has removed are left out, and so
- * are replies, votes, comments and ballots whose thread, experiment or poll
- * is gone, answers to a member's question that is gone, and replies to an
+ * are replies, comments and ballots whose thread or poll is gone, answers to a member's question that is gone, and replies to an
  * answer that is gone.
  */
 export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now = Date.now()): Db {
@@ -293,12 +296,10 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 	const messages: Message[] = [];
 	const threads: Thread[] = [];
 	const replies: Reply[] = [];
-	const experiments: Experiment[] = [];
 	const scores: Score[] = [];
 	const answers: Answer[] = [];
 	const drawings: Drawing[] = [];
 	const notes: Note[] = [];
-	const votes: { voter: string; subject: string; at: number }[] = [];
 	const reacts: { voter: string; subject: string; emoji: string; at: number; rkey: string }[] = [];
 	const questions: Question[] = [];
 	const polls: Poll[] = [];
@@ -361,27 +362,11 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 				}
 				break;
 			}
-			case 'experiment': {
-				const url = safeUrl(valid.value.url);
-				if (!url) break;
-				experiments.push({
-					id,
-					by: by(repo),
-					title: valid.value.title.replace(/\n/g, ' '),
-					about: valid.value.about ?? '',
-					url,
-					at: when(valid.value.createdAt, now),
-					votes: []
-				});
-				break;
-			}
 			case 'vote': {
+				// Without an emoji it is an upvote from the Lab, which has closed.
+				if (valid.value.emoji === undefined) break;
 				const at = when(valid.value.createdAt, now);
 				const { subject } = valid.value;
-				if (valid.value.emoji === undefined) {
-					votes.push({ voter: repo, subject, at });
-					break;
-				}
 				const emoji = toEmoji(valid.value.emoji);
 				if (emoji) reacts.push({ voter: repo, subject, emoji, at, rkey });
 				break;
@@ -486,17 +471,6 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 		}
 	}
 
-	// Votes, at most one a person an experiment, on experiments still here.
-	const byUri = new Map(
-		experiments.map((e) => [uriOfId(COLLECTIONS.experiment, e.id)!, e] as const)
-	);
-	for (const { voter, subject, at } of votes) {
-		const experiment = byUri.get(subject);
-		if (!experiment || experiment.votes.includes(voter)) continue;
-		experiment.votes.push(voter);
-		(experiment.voted ??= []).push({ by: voter, at });
-	}
-
 	// Ballots: for each member and poll, the latest one cast before the poll closed, for an answer it has.
 	const pollByUri = new Map(polls.map((p) => [uriOfId(COLLECTIONS.poll, p.id)!, p] as const));
 	const counted = new Map<
@@ -553,7 +527,6 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 	messages.sort(order);
 	threads.sort(order);
 	replies.sort(order);
-	experiments.sort(order);
 	scores.sort(order);
 	kept.answers.sort(order);
 	questions.sort(order);
@@ -604,7 +577,6 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 		messages: chat,
 		threads,
 		replies,
-		experiments,
 		scores,
 		answers: kept.answers,
 		questions,
@@ -654,21 +626,6 @@ export function presenceOf(recs: Iterable<Rec>, now = Date.now()): Here[] {
 		out.push({ did: raw.repo, place, at: Math.min(at, now), status });
 	}
 	return out;
-}
-
-/** The key of `did`'s upvote on an experiment, if they have one. A reaction is not an upvote. */
-export function voteKey(recs: Iterable<Rec>, did: string, subject: string): string | null {
-	for (const raw of recs) {
-		if (raw.repo !== did || raw.collection !== COLLECTIONS.vote) continue;
-		const valid = check(raw);
-		if (
-			valid?.kind === 'vote' &&
-			valid.value.subject === subject &&
-			valid.value.emoji === undefined
-		)
-			return raw.rkey;
-	}
-	return null;
 }
 
 /**
@@ -756,6 +713,7 @@ export const make = {
 		});
 	},
 
+	/** The forum has closed, so only the tests write one of these, to be read back as the old ones are. */
 	thread: (title: string, body: string, now = Date.now()) =>
 		fit(COLLECTIONS.thread, tid(now), {
 			$type: COLLECTIONS.thread,
@@ -779,27 +737,6 @@ export const make = {
 			body,
 			createdAt: stamp(now)
 		});
-	},
-
-	experiment: (title: string, about: string, url: string, now = Date.now()) =>
-		fit(COLLECTIONS.experiment, tid(now), {
-			$type: COLLECTIONS.experiment,
-			title,
-			...(about ? { about } : {}),
-			url,
-			createdAt: stamp(now)
-		}),
-
-	/** An upvote of the experiment with id `experiment`. */
-	vote: (experiment: string, now = Date.now()) => {
-		const uri = uriOfId(COLLECTIONS.experiment, experiment);
-		return uri
-			? fit(COLLECTIONS.vote, tid(now), {
-					$type: COLLECTIONS.vote,
-					subject: uri,
-					createdAt: stamp(now)
-				})
-			: null;
 	},
 
 	/** A reaction with `emoji` on what has id `id` (`repo/rkey`) in the collection `on` names. */

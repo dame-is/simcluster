@@ -7,7 +7,7 @@ The site can be added to a phone's home screen or a computer's dock as an app, a
 - **Installing.** The site has a web app manifest, icons drawn from the favicon, and a service worker. Chrome, Edge and Android offer to install it; Safari on an iPhone or iPad adds it from Share, then Add to Home Screen. Once opened, a page that was visited before opens without a network.
 - **Turning notifications on.** One button on that page. The browser asks permission, and the device is kept in the consumer's Supabase project. On an iPhone or iPad this works only in the copy of the site added to the Home Screen (iOS and iPadOS 16.4 or later), so Safari itself shows the steps instead.
 - **What is sent.** Three kinds, each a tick on that page:
-  - **The rooms**: someone mentioning you, calling you to the chat with `@@`, replying to you in the forum or to your line in a room's chat, or commenting on your poll. On by default for a member. The push says who and where, never what they wrote.
+  - **The rooms**: someone mentioning you, calling you to the chat with `@@`, replying to your line in a room's chat, or commenting on your poll. On by default for a member. The push says who and where, never what they wrote.
   - **Announcements**: what the announcers post, for everyone. On by default.
   - **Bluesky, from the cluster**: replies, mentions and quotes of your posts, and new follows, by accounts in the cluster. Off until chosen.
 - **Who sends them.** The consumer, the Node program on the droplet that already watches Jetstream (`consumer/`). It encrypts each push to the device and hands it to the browser's own push service: Google's for Chrome, Edge and most of Android, Mozilla's for Firefox, Apple's for Safari, Microsoft's for some Windows browsers.
@@ -15,7 +15,7 @@ The site can be added to a phone's home screen or a computer's dock as an app, a
 
 ## Installing the site
 
-`src/routes/manifest.webmanifest` serves the manifest (`src/lib/pwa/manifest.ts`): the name, the paper colour for the splash and title bar, the icons, and shortcuts to the chat, the forum, the feed and the notifications. `src/app.html` links it, with the icon iOS uses and two `theme-color` tags (the default palette's paper, light and dark). Once the page is running, `src/lib/theme.svelte.ts` sets both tags to the paper of whatever palette and shade the page wears, so the bar matches.
+`src/routes/manifest.webmanifest` serves the manifest (`src/lib/pwa/manifest.ts`): the name, the paper colour for the splash and title bar, the icons, and shortcuts to the chat, redth.at, the feed and the notifications. `src/app.html` links it, with the icon iOS uses and two `theme-color` tags (the default palette's paper, light and dark). Once the page is running, `src/lib/theme.svelte.ts` sets both tags to the paper of whatever palette and shade the page wears, so the bar matches.
 
 The icons are drawn when the site is built (`src/routes/icons/[file]/+server.ts`, with resvg, as the share cards are) from `src/lib/assets/favicon.svg`, in its light colours only, since an icon can't follow the system's dark mode:
 
@@ -92,6 +92,8 @@ When a member's server keeps a chat line, a thread, a forum reply or a poll comm
 | a forum reply  | each it mentions, then the author of the reply it answers, then the thread's author                                | mention, reply, thread-reply |
 | a poll comment | each it mentions, then the poll's author                                                                           | mention, comment             |
 
+The forum has closed ([atproto.md](atproto.md#the-forum-which-has-closed)), so the site no longer writes the two in the middle. The consumer still takes them, and so passes on one from a tab left open since before then.
+
 Each person is told once a write, for the first reason that fits, and the writer is never told. A handle counts only if it belongs to someone on the group's member list now, as with marking a mention in the rooms. At most 20 people a write.
 
 The browser sends those items to `push_relay` with a proof from the writer's server (`lxm` `net.simcluster.push.relay`), which it keeps and uses again while it has more than a minute left, so a busy chat doesn't ask the server for one each line. Each item is the write's id, the DID to tell, why, which room, and the path on the site to open. No words. A member whose sign-in doesn't have the permission sends nothing, and their lines still reach the bell as before.
@@ -106,7 +108,7 @@ Every three seconds the consumer takes what is waiting (`push_relays_take`, whic
 - more than 10 a person from one writer in an hour, or 120 from one writer in all
 - a relay more than ten minutes old when taken, as after the consumer was down
 
-The push reads "@ada.example.com mentioned you in the chat", "called you to the chat", "replied to you in the chat", "replied to you in the forum", "replied to your thread", "commented on your poll", or "mentioned you in a poll". Pressing it opens the place: the line in the channel it was said in, the thread at the reply, or the poll. Like the bell, it says "the chat" whichever room's channel the line is in, and the link opens that channel. In the chat, a new push replaces the one before rather than piling up.
+The push reads "@ada.example.com mentioned you in the chat", "called you to the chat", "replied to you in the chat", "commented on your poll", or "mentioned you in a poll". Pressing it opens the place: the line in the channel it was said in, or the poll. Like the bell, it says "the chat" whichever room's channel the line is in, and the link opens that channel. In the chat, a new push replaces the one before rather than piling up.
 
 The handle is the writer's own: the one the consumer already has for a cluster account, or else the one their DID document claims, taken only if the handle names the DID back by DNS (`_atproto.<handle>`) or HTTPS (`/.well-known/atproto-did`), checked by the consumer itself (`consumer/lib/push/handles.ts`). It doesn't ask Bluesky's AppView, which would tell Bluesky who is writing in a members-only group. If neither works, the push says "Someone in the group".
 

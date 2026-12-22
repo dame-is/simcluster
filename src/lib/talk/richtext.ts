@@ -83,7 +83,7 @@ export function pieces(
 
 /**
  * A facet as a record keeps it (`app.bsky.richtext.facet`): a range of the
- * text in UTF-8 bytes, and what is there. Posts and comments from redthat
+ * text in UTF-8 bytes, and what is there. Posts and comments from redth.at
  * carry these (src/lib/redthat/), written by whichever app wrote them.
  */
 export type RichFacet = {

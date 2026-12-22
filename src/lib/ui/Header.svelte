@@ -21,7 +21,7 @@
 	import { keys } from '#lib/keys/keys.svelte.ts';
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
 	import { reportHref } from '#lib/forge/link.ts';
-	import { ABOUT, HOME_NAME, PAGES } from '#lib/place.ts';
+	import { ABOUT, HOME_NAME, PAGES, SETTINGS } from '#lib/place.ts';
 	import { ROOMS, subColor, subroomsOf } from '#lib/rooms.ts';
 	import PresenceChoice from '#lib/settings/PresenceChoice.svelte';
 	import { TANGLED_URL } from '#lib/site.ts';
@@ -58,7 +58,7 @@
 	 * On a phone they are a dock along the bottom, where a thumb reaches.
 	 *
 	 * The corner on the left is for getting about. Up goes one level up from
-	 * here: out of a thread to the forum, out of a room to Home. (A room's
+	 * here: out of a post to redth.at, out of a room to Home. (A room's
 	 * name at the head of its page goes up as well, and stays at the top as
 	 * the page scrolls: RoomShell.svelte. On a phone that is where it can
 	 * say so.) Beside it is
@@ -87,7 +87,9 @@
 	 * and for a visitor while there is an announcement. On a phone the ⓘ is
 	 * in the dock on Home only: in a room the dock also holds the site's mark
 	 * and the way up, and the room's name needs the room more. There, About
-	 * is second in the list of places, just under Home. On a phone the mark
+	 * is second in the list of places, just under Home. Settings comes after
+	 * it there, ahead of the rooms, at any width: at the end of the list it
+	 * was out of sight until the list was scrolled. On a phone the mark
 	 * is the first of these buttons, not beside the way up: the way up and
 	 * where you are have the left end of the dock to themselves, and every
 	 * button is on the right.
@@ -682,10 +684,10 @@
 				popovertarget="site-who"
 				onclick={toForm}
 			>
-				{#if account.status === 'in'}
+				{#if account.status === 'in' && !account.unnamed}
 					<Disc author={{ id: account.did ?? '', name: account.name }} size={24} />
 					<span class="who-name">{account.name}</span>
-				{:else if account.status === 'starting'}
+				{:else if account.status !== 'out'}
 					<!--
 					  This lasts past the first moment only when the browser kept a
 					  sign-in, so what is on its way is most likely a face and a name.
@@ -694,7 +696,9 @@
 					<span class="who-name">
 						<i class="bone" style:--bone-w="5.5em" aria-hidden="true"></i>
 					</span>
-					<span class="sr-only">Checking whether you are signed in</span>
+					<span class="sr-only">
+						{account.status === 'in' ? 'Your account' : 'Checking whether you are signed in'}
+					</span>
 				{:else}
 					Sign in
 				{/if}
@@ -812,8 +816,48 @@
 					<Kbd id={goKeys(ABOUT.path)} quiet />
 				</a>
 			</li>
+			<li>
+				<a
+					class="dest"
+					href={resolve(SETTINGS.path)}
+					aria-current={page.url.pathname.startsWith(SETTINGS.path) ? 'page' : undefined}
+					style:--i={2}
+					onclick={shut}
+				>
+					<span class="dest-mark">
+						<!-- Two sliders, as in the overview. -->
+						<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+							<path
+								d="M2.5 4.5h6m4 0h1M2.5 11.5h1m4 0h6"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.5"
+								stroke-linecap="round"
+							/>
+							<circle
+								cx="10.5"
+								cy="4.5"
+								r="2"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.5"
+							/>
+							<circle
+								cx="5.5"
+								cy="11.5"
+								r="2"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.5"
+							/>
+						</svg>
+					</span>
+					<span class="dest-name">{SETTINGS.name}</span>
+					<Kbd id={goKeys(SETTINGS.path)} quiet />
+				</a>
+			</li>
 		</ul>
-		<h3 style:--i={2}>Rooms</h3>
+		<h3 style:--i={3}>Rooms</h3>
 		<ul>
 			{#each ROOMS as room, i (room.id)}
 				{const inside = $derived(people.filter((p) => p.place === room.id).length)}
@@ -825,7 +869,7 @@
 						aria-current={place.room?.id === room.id ? 'page' : undefined}
 						style:--room={room.color}
 						style:--on-room={room.on}
-						style:--i={i + 3}
+						style:--i={i + 4}
 						onclick={shut}
 					>
 						<span class="dest-mark">
@@ -867,7 +911,7 @@
 										href={resolve(sub.path)}
 										aria-current={place.sub?.id === sub.id ? 'page' : undefined}
 										style:--room={subColor(sub)}
-										style:--i={i + 4}
+										style:--i={i + 5}
 										onclick={shut}
 									>
 										<span class="dest-mark"><i class="swatch" aria-hidden="true"></i></span>

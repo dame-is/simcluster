@@ -37,6 +37,14 @@ export const AREAS = [
 		members: true
 	},
 	{
+		id: 'warnings',
+		path: '/settings/warnings',
+		name: 'Content warnings',
+		title: 'Content warning settings',
+		about: 'How pictures with a content warning are shown to you.',
+		members: false
+	},
+	{
 		id: 'notifications',
 		path: '/settings/notifications',
 		name: 'Notifications',
@@ -49,7 +57,7 @@ export const AREAS = [
 		path: '/settings/rooms',
 		name: 'Rooms',
 		title: 'Rooms settings',
-		about: 'What each room tells you is new, and the tour round them.',
+		about: 'What each room tells you is new, what you missed while away, and the tour.',
 		members: true
 	},
 	{
@@ -112,6 +120,23 @@ export function presenceSaid(now: {
 /** Blocks and mutes: what becomes of the people they mute on Bluesky. */
 export const blocksSaid = (mutes: 'hide' | 'show'): string =>
 	mutes === 'show' ? 'Muted people shown' : 'Muted people hidden';
+
+/**
+ * Content warnings: whether pictures under one are all covered, or shown as
+ * the person chose on Bluesky (src/lib/labels). `allowed` is whether they let
+ * the site read those choices, `read` whether it has them, and `failed`
+ * whether the last try to read them went wrong. Null while they are read.
+ */
+export function warningsSaid(
+	signedIn: boolean,
+	allowed: 'yes' | 'no' | 'unknown',
+	read: boolean,
+	failed: boolean
+): string | null {
+	if (!signedIn || allowed === 'no') return 'Everything covered';
+	if (read) return 'As on Bluesky';
+	return failed ? 'Everything covered, for now' : null;
+}
 
 /** Notifications on this device. Null while the device hasn't been looked at. */
 export function notificationsSaid(

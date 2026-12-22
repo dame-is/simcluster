@@ -14,7 +14,11 @@
 	import type { Author, Veil } from '#lib/data/types.ts';
 	import PeekButton from '#lib/directory/PeekButton.svelte';
 	import { snippet } from '#lib/notifications/notes.ts';
-	import { graphemes, warningName, type Album, type Comment } from '#lib/photos/album.ts';
+	import { labelChoices } from '#lib/labels/choices.svelte.ts';
+	import MediaCover from '#lib/labels/Cover.svelte';
+	import { coverFor, warningNames, type Cover } from '#lib/labels/labels.ts';
+	import LeftOut from '#lib/labels/LeftOut.svelte';
+	import { graphemes, type Album, type Comment } from '#lib/photos/album.ts';
 	import { COMMENT_CHARS, commentProblem, MAX_PHOTOS } from '#lib/photos/draft.ts';
 	import AlbumForm from '#lib/photos/AlbumForm.svelte';
 	import { photos } from '#lib/photos/photos.svelte.ts';
@@ -56,6 +60,12 @@
 
 	const room = roomById('photos')!;
 
+	// The bones of an album: its photos' shapes, width over height, a row at a time.
+	const FRAMES = [
+		[1.5, 0.75, 1.33],
+		[0.8, 1.5, 1.5]
+	];
+
 	// The pool opens for a member when they come in, once their sign-in allows it, and not
 	// while the room is being built and shut to them (UNDER_CONSTRUCTION in src/lib/rooms.ts).
 	$effect(() => {
@@ -65,7 +75,7 @@
 	});
 
 	const space = $derived(photos.space);
-	const status = $derived(space?.status ?? 'opening');
+	const status = $derived(space?.showing ?? 'opening');
 	const albums = $derived(space?.albums ?? []);
 	const viewer = $derived(account.did);
 	const isAdmin = $derived(admin());
@@ -85,12 +95,14 @@
 		return seen ? hidden.veilOf({ id: item.id, veil: seen }) : null;
 	}
 
-	const shown = $derived(
+	const readable = $derived(
 		albums.flatMap((album) => {
 			const veil = sightOf(album);
 			return veil === 'wait' ? [] : [{ album, veil }];
 		})
 	);
+	/** The albums in the list: not those the member has chosen, on Bluesky, to leave out for their warnings. */
+	const shown = $derived(readable.filter(({ album }) => !warned(album)?.leaveOut));
 
 	// The album that is open is in the address, so it can be linked to.
 	const openId = $derived(page.url.searchParams.get('album'));
@@ -111,14 +123,20 @@
 
 	/*
 	 * ── Content warnings ──
-	 * An album that carries one is covered, as the Feed covers a labelled
-	 * post's pictures (src/lib/feed/PostEmbed.svelte), until the member
-	 * chooses to see it. Its pictures aren't fetched until then.
+	 * An album that carries one is covered, left out of the list or shown, as
+	 * the member has chosen on Bluesky (src/lib/labels), and until the site
+	 * can read that, covered until they choose to see it. Its pictures aren't
+	 * fetched until then.
 	 */
 
 	let shownWarned = $state<Set<string>>(new Set());
-	const covered = (album: Album) => album.warnings.length > 0 && !shownWarned.has(album.id);
-	const warningWords = (album: Album) => album.warnings.map(warningName).join(', ');
+	const warned = (album: Album) => coverFor(album.warnings, labelChoices.viewer, album.repo);
+
+	/** What covers an album now, or null: nothing does, or the member has chosen to see it. */
+	function covered(album: Album): Cover | null {
+		const cover = warned(album);
+		return cover && (cover.shut || !shownWarned.has(album.id)) ? cover : null;
+	}
 
 	function reveal(album: Album) {
 		shownWarned = new Set([...shownWarned, album.id]);
@@ -297,8 +315,8 @@
 {/snippet}
 
 <!-- What a content warning covers an album's pictures with, as the Feed covers a post's. -->
-{#snippet hatch(album: Album)}
-	<span class="hatch"><span class="mono">{warningWords(album)}</span></span>
+{#snippet hatch(cover: Cover)}
+	<span class="hatch"><span class="mono">{cover.says}</span></span>
 {/snippet}
 
 <!--
@@ -323,7 +341,7 @@
 					style:z-index={3 - print.depth}
 				>
 					{#if hide && !print.depth}
-						{@render hatch(album)}
+						{@render hatch(hide)}
 					{:else if photo && !hide && space}
 						<Picture {space} {photo} />
 					{:else if !photo}
@@ -356,19 +374,52 @@
 	</a>
 {/snippet}
 
-<RoomShell {room} title={open && !openSight ? open.title || 'Untitled album' : room.name}>
+<RoomShell
+	{room}
+	title={open && !openSight ? open.title || 'Untitled album' : room.name}
+	opening={status === 'opening' && !mustAllow
+		? { text: 'Opening the photos…', progress: space?.progress }
+		: null}
+>
 	{#snippet bones()}
-		<div class="photos">
-			<div class="lists">
-				<p class="small lede"><i class="bone" style:--bone-w="80%"></i></p>
-				<ul class="grid">
-					{#each [58, 72, 44, 66] as w (w)}
-						{@render albumBone(w)}
-					{/each}
-				</ul>
+		{#if openId}
+			<div class="photos" data-view="album">
+				<div class="album-view">
+					<div class="hero">
+						<p class="kicker"><i class="bone" style:--bone-w="8em"></i></p>
+						<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
+						<h2 class="display"><i class="bone" style:--bone-w="70%"></i></h2>
+						<div class="credit">
+							<div class="by">
+								<i class="bone" data-shape="disc" style:--bone-s="28px"></i>
+								<i class="bone" style:--bone-w="11em"></i>
+							</div>
+						</div>
+					</div>
+					<div class="gallery" style:--gap="8px">
+						{#each FRAMES as row, r (r)}
+							<div class="row">
+								{#each row as shape, i (i)}
+									<i class="bone frame" data-shape="block" style:--shape={shape}></i>
+								{/each}
+							</div>
+						{/each}
+					</div>
+				</div>
 			</div>
-			{@render composeBones(3)}
-		</div>
+		{:else}
+			<div class="photos">
+				<div class="lists">
+					<p class="small lede"><i class="bone" style:--bone-w="80%"></i></p>
+					<ul class="grid">
+						{#each [58, 72, 44, 66] as w (w)}
+							{@render albumBone(w)}
+						{/each}
+					</ul>
+				</div>
+				{@render composeBones(3)}
+			</div>
+		{/if}
 	{/snippet}
 
 	{#if space?.error && (status === 'live' || status === 'error')}
@@ -402,16 +453,6 @@
 			<p class="small muted">
 				It covers the group’s photos and uploading pictures, and nothing else of yours.
 			</p>
-		</div>
-	{:else if status === 'opening'}
-		<div class="photos">
-			<div class="lists">
-				<ul class="grid" aria-busy="true" aria-label="Opening the photos">
-					{#each [58, 72, 44] as w (w)}
-						{@render albumBone(w)}
-					{/each}
-				</ul>
-			</div>
 		</div>
 	{:else if status === 'missing'}
 		<div class="card say">
@@ -463,7 +504,7 @@
 							<span>Album</span>
 							<span>{count(open.photos.length, 'photo')}</span>
 							{#if open.warnings.length}
-								<span class="pill" title="Content warning">{warningWords(open)}</span>
+								<span class="pill" title="Content warning">{warningNames(open.warnings)}</span>
 							{/if}
 						</p>
 						<h2 class="display">{open.title || 'Untitled album'}</h2>
@@ -491,13 +532,15 @@
 						</div>
 					</header>
 
-					{#if open.photos.length && covered(open)}
-						<div class="hatch gate">
-							<p class="mono">{warningWords(open)}</p>
-							<p class="small muted">Whoever shared this album put a content warning on it.</p>
-							<button class="btn" data-size="small" type="button" onclick={() => reveal(open)}>
-								Show
-							</button>
+					{const cover = $derived(covered(open))}
+					{#if open.photos.length && cover}
+						<div class="gate">
+							<MediaCover
+								{cover}
+								note="Whoever shared this album put a content warning on it."
+								offer
+								lift={() => reveal(open)}
+							/>
 						</div>
 					{:else if open.photos.length}
 						<div
@@ -605,7 +648,7 @@
 													<button
 														class="act"
 														type="button"
-														disabled={covered(open)}
+														disabled={!!covered(open)}
 														onclick={() => (looking = n - 1)}
 													>
 														{#if space && !covered(open)}
@@ -844,9 +887,10 @@
 							</li>
 						{/each}
 					</ul>
-				{:else}
+				{:else if !readable.length}
 					<p class="card empty">No albums yet. Share the first.</p>
 				{/if}
+				<LeftOut n={readable.length - shown.length} what="album" />
 			</div>
 
 			<Compose
@@ -1008,12 +1052,6 @@
 	.hatch .mono {
 		font-weight: 600;
 		color: var(--text-secondary);
-	}
-
-	.gate {
-		min-height: calc(var(--cell) * 5);
-		border: var(--edge) solid var(--border-medium);
-		border-radius: var(--radius-card);
 	}
 
 	.about {
@@ -1357,6 +1395,26 @@
 		border: 0;
 		border-radius: var(--radius-control);
 		cursor: zoom-in;
+	}
+
+	/* A photo's stand-in: as wide as its shape asks beside the others, so a row fills the width. */
+	.frame {
+		--bone-w: auto;
+		--bone-h: auto;
+
+		flex: var(--shape) 1 0px;
+		aspect-ratio: var(--shape);
+	}
+
+	/* A phone fits about one to a row. */
+	@media (max-width: 760px) {
+		.frame {
+			flex-grow: 1;
+		}
+
+		.frame:not(:first-child) {
+			display: none;
+		}
 	}
 
 	.shot:disabled {

@@ -15,7 +15,14 @@
 import { GAMES } from '#lib/arcade/board.ts';
 import type { GameId } from '#lib/data/types.ts';
 import { TIER_NAME, type Member } from '#lib/directory/members.ts';
-import { OPEN_ROOMS, ROOMS, SUBROOMS, type RoomId, type SubroomId } from '#lib/rooms.ts';
+import {
+	CLOSED_ROOMS,
+	OPEN_ROOMS,
+	ROOMS,
+	SUBROOMS,
+	type RoomId,
+	type SubroomId
+} from '#lib/rooms.ts';
 import { AREAS, type AreaId } from '#lib/settings/areas.ts';
 import { SITE_LINE, SITE_NAME } from '#lib/site.ts';
 
@@ -79,7 +86,10 @@ export const HOME_CARD: Card = {
 	open: true
 };
 
-const ROOM_CARDS: Card[] = ROOMS.map((room) => ({
+/** The name of the token a colour is, as the pictures look it up: `room-chat` for `var(--room-chat)`. */
+const token = (color: string) => color.slice('var(--'.length, -1);
+
+const ROOM_CARDS: Card[] = [...ROOMS, ...CLOSED_ROOMS].map((room) => ({
 	path: room.path,
 	image: room.id,
 	name: room.name,
@@ -89,8 +99,8 @@ const ROOM_CARDS: Card[] = ROOMS.map((room) => ({
 	alt: `${room.name}, a room on the ${SITE_NAME} site. ${room.blurb}`,
 	within: null,
 	room: room.id,
-	ink: `room-${room.id}`,
-	on: `on-room-${room.id}`,
+	ink: token(room.color),
+	on: token(room.on),
 	scene: room.id,
 	open: OPEN_ROOMS.has(room.id)
 }));
@@ -143,10 +153,12 @@ const AREA_LINES: Record<AreaId, string> = {
 		'A member’s status, an emoji and a few words beside their name, and whether the other members see which room they’re in.',
 	blocks:
 		'What Bluesky blocks do in the rooms, whether people you mute there are hidden here, and who is hidden from you now.',
+	warnings:
+		'How pictures with a content warning are shown: covered, or the way you chose on Bluesky once you let the site read those choices.',
 	notifications:
 		'What is sent to this device while the site is closed: mentions and replies in the rooms, announcements, and Bluesky from the cluster.',
 	rooms:
-		'Which rooms say when there’s something new in them, which have Home point the way to them, which say nothing at all, and the tour round them.',
+		'Which rooms say when there’s something new in them, which have Home point the way to them, which say nothing at all, what you’re told when you come back, and the tour.',
 	appearance:
 		'Light or dark, the palette the site wears, the minimap in the corner, and on a phone whether the dock is folded away.',
 	shortcuts:

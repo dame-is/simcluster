@@ -12,6 +12,7 @@ import { client } from '#lib/clients/client.svelte.ts';
 import { clock } from '#lib/data/clock.svelte.ts';
 import { timeAhead } from '#lib/data/text.ts';
 import { keys } from '#lib/keys/keys.svelte.ts';
+import { labelChoices } from '#lib/labels/choices.svelte.ts';
 import { watching } from '#lib/news/watch.svelte.ts';
 import { notWatched } from '#lib/news/watch.ts';
 import { push } from '#lib/push/push.svelte.ts';
@@ -26,6 +27,7 @@ import {
 	presenceSaid,
 	roomsSaid,
 	shortcutsSaid,
+	warningsSaid,
 	type Area
 } from './areas.ts';
 import { settings } from './settings.svelte.ts';
@@ -50,6 +52,13 @@ export function saidOf(area: Area): string | null {
 		}
 		case 'blocks':
 			return blocksSaid(settings.mutes);
+		case 'warnings':
+			return warningsSaid(
+				account.status === 'in',
+				account.readingLabelPrefs,
+				labelChoices.choices !== null,
+				labelChoices.status === 'error'
+			);
 		case 'notifications':
 			return notificationsSaid(push.state, push.reach);
 		case 'rooms': {

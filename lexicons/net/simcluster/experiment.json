@@ -5,7 +5,7 @@
 		"main": {
 			"type": "record",
 			"key": "tid",
-			"description": "A project, prototype or experiment listed in the lab room.",
+			"description": "A project, prototype or experiment, listed in the Lab, a room the site had until 21 December 2026. The site writes no more of these.",
 			"record": {
 				"type": "object",
 				"required": ["title", "url", "createdAt"],

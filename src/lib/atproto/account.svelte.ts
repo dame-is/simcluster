@@ -23,11 +23,14 @@
  * signed in, and the page tries again to pick them up. Every new sign-in
  * means their server's permission screen again, so one is never thrown away
  * for a failure that would have passed.
+ *
+ * What this browser keeps of the group's rooms between visits (./saved.ts)
+ * lasts as long as the sign-in: letting go of it clears that too.
  */
 
 import type { BrowserOAuthClient, OAuthSession } from '@atproto/oauth-client-browser';
 import { goto } from '$app/navigation';
-import { profiles, wantProfiles } from '#lib/directory/profiles.svelte.ts';
+import { profiles, unread, wantProfiles } from '#lib/directory/profiles.svelte.ts';
 import { CALLBACK_PATH, isLoopback, webClientMetadata } from './client-metadata.ts';
 import {
 	ALL_SCOPE,
@@ -37,6 +40,7 @@ import {
 	FOLLOW_SCOPES,
 	GROUP,
 	MODERATE_SCOPES,
+	LABEL_PREFS_SCOPES,
 	MUTE_SCOPES,
 	NOTIFY_SCOPES,
 	PUSH_SCOPES,
@@ -59,8 +63,11 @@ import {
 	grantsPosting,
 	grantsPushing,
 	grantsReacting,
+	grantsReadingLabelPrefs,
 	grantsReadingMutes
 } from './scope.ts';
+import { known } from './known.svelte.ts';
+import { forgetSaved, keepFor, tidySaved } from './saved.ts';
 
 /** This browser's signed-in account, and the permissions asked for when it signed in. */
 const KEY = 'simcluster:account';
@@ -105,6 +112,7 @@ const ASKING_NOTIFY = 'simcluster:asking-notify';
 const ASKING_OPTOUT = 'simcluster:asking-optout';
 const ASKING_PUSH = 'simcluster:asking-push';
 const ASKING_MUTES = 'simcluster:asking-mutes';
+const ASKING_LABELS = 'simcluster:asking-labels';
 const ASKING_FILE = 'simcluster:asking-file';
 const ASKING_PHOTOS = 'simcluster:asking-photos';
 
@@ -159,6 +167,7 @@ type More =
 	| 'push'
 	| 'file'
 	| 'mutes'
+	| 'labels'
 	| 'photos';
 const MORE: Record<More, { key: string; scopes: string[] }> = {
 	post: { key: ASKING_POST, scopes: POST_SCOPES },
@@ -171,6 +180,7 @@ const MORE: Record<More, { key: string; scopes: string[] }> = {
 	push: { key: ASKING_PUSH, scopes: PUSH_SCOPES },
 	file: { key: ASKING_FILE, scopes: FILE_SCOPES },
 	mutes: { key: ASKING_MUTES, scopes: MUTE_SCOPES },
+	labels: { key: ASKING_LABELS, scopes: LABEL_PREFS_SCOPES },
 	photos: { key: ASKING_PHOTOS, scopes: PHOTO_SCOPES }
 };
 type Asked = Record<More, boolean>;
@@ -185,6 +195,7 @@ const NOT_ASKED: Asked = {
 	push: false,
 	file: false,
 	mutes: false,
+	labels: false,
 	photos: false
 };
 
@@ -306,6 +317,8 @@ class Account {
 	filing = $state<Posting>('unknown');
 	/** Whether this sign-in may read whom the person mutes on Bluesky, and which lists (src/lib/blocks). */
 	readingMutes = $state<Posting>('unknown');
+	/** Whether this sign-in may read the person's choices about content warnings on Bluesky (src/lib/labels). */
+	readingLabelPrefs = $state<Posting>('unknown');
 	/** Whether this sign-in may use the Photos room: read the group's pool, add to it, upload pictures (src/lib/photos). */
 	photos = $state<Posting>('unknown');
 	/** True once a sign-in has just finished here, until the page has said where they stand (src/lib/ui/Arrival.svelte). */
@@ -338,11 +351,22 @@ class Account {
 		return (this.did && profiles.get(this.did)?.handle) || null;
 	}
 
-	/** What to call them: their display name, else their handle, else their DID cut short. */
+	/** What to call them: their display name, else their handle, by what they had on the last visit until it is read, else their DID cut short. */
 	get name(): string {
 		if (!this.did) return '';
 		const profile = profiles.get(this.did);
-		return profile?.displayName?.trim() || profile?.handle || `${this.did.slice(0, 16)}…`;
+		return (
+			profile?.displayName?.trim() ||
+			profile?.handle ||
+			known.face(this.did)?.name ||
+			known.handle(this.did) ||
+			`${this.did.slice(0, 16)}…`
+		);
+	}
+
+	/** Whether what to call them is still on its way: until it is here, the header shows bones and not their DID. */
+	get unnamed(): boolean {
+		return !!this.did && unread(this.did) && !known.face(this.did)?.name && !known.handle(this.did);
 	}
 
 	/** The host name of the server that signs this person in (bsky.social, say), once signed in. */
@@ -404,6 +428,8 @@ class Account {
 		if (this.#started) return;
 		this.#started = true;
 		const kept = readKept();
+		// What this browser kept of the rooms for someone else, or could not clear in time, goes.
+		tidySaved(kept?.did ?? null);
 		const returning = location.pathname === CALLBACK_PATH;
 		const asked = { ...NOT_ASKED };
 		for (const more of Object.keys(MORE) as More[]) {
@@ -540,8 +566,10 @@ class Account {
 		this.pushing = 'unknown';
 		this.filing = 'unknown';
 		this.readingMutes = 'unknown';
+		this.readingLabelPrefs = 'unknown';
 		this.photos = 'unknown';
 		writeKept({ did: session.did, scope });
+		keepFor(session.did);
 		wantProfiles([session.did]);
 		// What the server granted, as it said when it signed them in.
 		session.getTokenInfo(false).then(
@@ -558,6 +586,11 @@ class Account {
 				this.pushing = grantsPushing(info.scope) ? 'yes' : asked.push ? 'unknown' : 'no';
 				this.filing = grantsFiling(info.scope) ? 'yes' : asked.file ? 'unknown' : 'no';
 				this.readingMutes = grantsReadingMutes(info.scope) ? 'yes' : asked.mutes ? 'unknown' : 'no';
+				this.readingLabelPrefs = grantsReadingLabelPrefs(info.scope)
+					? 'yes'
+					: asked.labels
+						? 'unknown'
+						: 'no';
 				this.photos = grantsPhotos(info.scope) ? 'yes' : asked.photos ? 'unknown' : 'no';
 			},
 			() => {}
@@ -684,9 +717,12 @@ class Account {
 		this.pushing = 'unknown';
 		this.filing = 'unknown';
 		this.readingMutes = 'unknown';
+		this.readingLabelPrefs = 'unknown';
 		this.photos = 'unknown';
 		this.arrived = false;
 		writeKept(null);
+		// What was kept of the rooms was theirs to read only while they were signed in.
+		forgetSaved();
 	}
 
 	/**
@@ -818,6 +854,7 @@ class Account {
 			push: this.pushing,
 			file: this.filing,
 			mutes: this.readingMutes,
+			labels: this.readingLabelPrefs,
 			photos: this.photos
 		}[more];
 		return state === 'yes';
@@ -856,6 +893,15 @@ class Account {
 	 */
 	allowReadingMutes() {
 		return this.#allow('mutes');
+	}
+
+	/**
+	 * The same, to let the site read what the person has chosen on Bluesky
+	 * about adult content and other pictures under a warning, so it can do
+	 * the same here (src/lib/labels). They come back to the page they were on.
+	 */
+	allowReadingLabelPrefs() {
+		return this.#allow('labels');
 	}
 
 	/**
@@ -931,6 +977,11 @@ class Account {
 	/** The server refused to pass on a read of profiles: this sign-in may not see whom they mute after all. */
 	cannotReadMutes() {
 		this.readingMutes = 'no';
+	}
+
+	/** The server refused a read of the person's Bluesky settings: this sign-in may not see their choices after all. */
+	cannotReadLabelPrefs() {
+		this.readingLabelPrefs = 'no';
 	}
 
 	async #go(input: string, options: { prompt?: 'create'; scope?: string }) {

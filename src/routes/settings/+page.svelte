@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { account } from '#lib/atproto/account.svelte.ts';
+	import { group } from '#lib/atproto/group.svelte.ts';
 	import More from '#lib/settings/More.svelte';
 	import Setting from '#lib/settings/Setting.svelte';
 	import { settings } from '#lib/settings/settings.svelte.ts';
@@ -18,7 +19,9 @@
 	 * the device in front of them and stay in the browser: notifications
 	 * (src/lib/push), the minimap (src/lib/floor/corner.svelte.ts), the dock
 	 * (src/lib/ui/dockfold.svelte.ts) and the keyboard shortcuts
-	 * (src/lib/keys). Each of those wears a tag that says so.
+	 * (src/lib/keys). Each of those wears a tag that says so. A member's
+	 * browser also keeps a copy of what it last read in the rooms, which is
+	 * said here too, since this is where someone looks for what is kept.
 	 */
 </script>
 
@@ -86,6 +89,12 @@
 		keyboard in front of you, so they stay in this browser whether you’re signed in or not. Each is
 		marked <span class="pill">This browser</span>
 	</p>
+	{#if group.isMember}
+		<p class="small muted">
+			This browser also keeps a copy of what it last read in the members’ rooms, so they open sooner
+			when you come back. Signing out deletes it.
+		</p>
+	{/if}
 </Setting>
 
 <style>

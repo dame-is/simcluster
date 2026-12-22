@@ -9,9 +9,7 @@
  * (./looked.svelte.ts):
  *
  *   chat         lines
- *   forum        threads and replies
  *   polls        polls and comments on them
- *   lab          projects
  *   arcade       scores
  *   icebreakers  answers and replies to them, and the day's question once a
  *                new day has begun
@@ -25,7 +23,7 @@
  * its count is of lines in any of them. A line already read in its channel,
  * from the chat over a room or the chat room's list, is not counted again.
  *
- * Votes, upvotes and reactions are not counted: they are small, and come in
+ * Votes and reactions are not counted: they are small, and come in
  * runs. The rooms that read public data (the Feed, the listening room, the
  * Map, the Directory, the Forge and Landmarks) read it only on their own
  * pages, so they have nothing to say here.
@@ -76,12 +74,8 @@ function itemsIn(room: RoomId, db: Db, { asks, albums }: Pooled, me: string): Da
 	switch (room) {
 		case 'chat':
 			return unveiled(db.messages).map((m) => ({ at: m.at, by: m.by.id, channel: m.channel }));
-		case 'forum':
-			return unveiled([...db.threads, ...db.replies]).map((t) => ({ at: t.at, by: t.by.id }));
 		case 'polls':
 			return unveiled([...db.polls, ...db.comments]).map((p) => ({ at: p.at, by: p.by.id }));
-		case 'lab':
-			return db.experiments.map((e) => ({ at: e.at, by: e.by.id }));
 		case 'arcade':
 			return db.scores.map((s) => ({ at: s.at, by: s.by.id }));
 		case 'icebreakers':
@@ -103,9 +97,7 @@ function itemsIn(room: RoomId, db: Db, { asks, albums }: Pooled, me: string): Da
 /** The rooms that can have news. */
 export const NEWSY: readonly RoomId[] = [
 	'chat',
-	'forum',
 	'polls',
-	'lab',
 	'arcade',
 	'icebreakers',
 	'whiteboard',

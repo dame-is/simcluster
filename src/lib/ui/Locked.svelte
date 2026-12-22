@@ -29,7 +29,8 @@
 	const requested = $derived(!!group.standing?.request);
 	const isAdmin = $derived(admin());
 	const you = $derived(account.handle ? `@${account.handle}` : account.name);
-	const into = $derived(`the ${room.name.toLowerCase()}`);
+	/** The room in a sentence: "the chat". redth.at is a name of its own. */
+	const into = $derived(room.id === 'redthat' ? room.name : `the ${room.name.toLowerCase()}`);
 
 	/** For someone signed in who is not a member: what to say, and what to press. */
 	const outsider = $derived.by(() => {

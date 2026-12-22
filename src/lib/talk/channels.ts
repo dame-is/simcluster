@@ -31,17 +31,18 @@ const KNOWN = new Set<string>(CHANNELS);
 /**
  * The channel a record's `channel` names: the chat room's own when it names
  * none, and null when it names one this site has no room for (a room a
- * later version of the site has, say), so that line is left out rather
- * than shown in the wrong place.
+ * later version of the site has, say, or one that has closed), so that
+ * line is left out rather than shown in the wrong place.
  */
 export function channelOf(value: unknown): ChannelId | null {
 	if (value === undefined || value === null || value === '') return MAIN;
 	return typeof value === 'string' && KNOWN.has(value) ? (value as ChannelId) : null;
 }
 
-/** The channel of the room a page is in, or null on Home and the pages that are not rooms. */
+/** The channel of the room a page is in, or null on Home, the pages that are not rooms and a room that has closed. */
 export function channelForPath(pathname: string): ChannelId | null {
-	return roomForPath(pathname)?.id ?? null;
+	const room = roomForPath(pathname);
+	return room && KNOWN.has(room.id) ? room.id : null;
 }
 
 /** The room a channel belongs to. */
@@ -55,7 +56,7 @@ export const channelHref = (channel: ChannelId): '/chat' | `/chat?channel=${Chan
 export const channelInSearch = (search: { get(name: string): string | null }): ChannelId =>
 	channelOf(search.get('channel') ?? undefined) ?? MAIN;
 
-/** A channel in a sentence: "the chat", or "the Forum chat". */
+/** A channel in a sentence: "the chat", or "the Polls chat". */
 export const channelName = (channel: ChannelId): string =>
 	channel === MAIN ? 'the chat' : `the ${roomOf(channel).name} chat`;
 

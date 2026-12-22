@@ -1,5 +1,5 @@
 /**
- * The redthat room's hold on the group's redthat community: opened for a
+ * The redth.at room's hold on the group's redth.at community: opened for a
  * member when they first go into the room, and closed when they sign out or
  * stop being a member. The space library loads only then.
  */

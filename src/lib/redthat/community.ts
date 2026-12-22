@@ -1,12 +1,12 @@
 /**
- * The group's redthat community, put together from what was read from its
+ * The group's redth.at community, put together from what was read from its
  * space (./space.svelte.ts): each post, with its votes and its comments,
  * and the topics the group files posts under. Pure, so it can be tested.
  *
- * The records are redthat's (https://redth.at), in each member's own repo
+ * The records are redth.at's (https://redth.at), in each member's own repo
  * inside the group's `at.redth.forum` space, so redth.at shows the same
  * community to members signed in there. Their shapes are the lexicons
- * redthat publishes (`at.redth.forum.post`, `.comment`, `.vote` and
+ * redth.at publishes (`at.redth.forum.post`, `.comment`, `.vote` and
  * `.topics`). Anyone in the space can write any record, so what another
  * member wrote is checked before it is used, and anything the group has
  * taken out with a label is left out, as in the rooms.
@@ -23,6 +23,7 @@ import { labelsOf, REMOVES } from '#lib/atproto/labels.ts';
 import { detect, facets as facetsFor, graphemes } from '#lib/bluesky/richtext.ts';
 import type { Sight } from '#lib/blocks/hidden.ts';
 import type { Author, Veil } from '#lib/data/types.ts';
+import { isContentLabel, selfLabels, warningsOf } from '#lib/labels/labels.ts';
 import type { RichFacet } from '#lib/talk/richtext.ts';
 
 /** A record as the space hands it back, its CID as text. */
@@ -75,6 +76,8 @@ type Written = {
 	facets: RichFacet[];
 	tally: Tally;
 	mine: boolean;
+	/** The content warnings on its pictures: its author's, and any the group has added (src/lib/labels). */
+	warnings: string[];
 	/** Why it stands as a stub for the viewer, if it does (src/lib/blocks). */
 	veil?: Veil;
 };
@@ -111,7 +114,7 @@ export type Community = {
 
 /* ── Addresses ── */
 
-/** A record's address in the group's redthat space. */
+/** A record's address in the group's redth.at space. */
 export const recordUri = (repo: string, collection: string, rkey: string) =>
 	`${REDTHAT.space}/${repo}/${collection}/${rkey}`;
 
@@ -143,7 +146,7 @@ export function parseUri(uri: string): { repo: string; collection: string; rkey:
 
 /**
  * The key of a vote on something: its author's DID, a colon and its own
- * key, as redthat's lexicon has it, so each person has one vote on each
+ * key, as redth.at's lexicon has it, so each person has one vote on each
  * post or comment. Null when that would not be a key a record can have.
  */
 export function voteKey(subject: { repo: string; rkey: string }): string | null {
@@ -232,7 +235,7 @@ function picturesOf(repo: string, v: unknown, max: number): Picture[] {
 		.filter((p): p is Picture => p !== null);
 }
 
-/** What a post's `embed` shares, if it is one of the three redthat knows. */
+/** What a post's `embed` shares, if it is one of the three redth.at knows. */
 function embedOf(repo: string, v: unknown): Embed | null {
 	const embed = obj(v);
 	if (!embed) return null;
@@ -348,6 +351,19 @@ export function communityFrom(
 			.filter((label) => REMOVES.has(label.val))
 			.map((label) => label.uri)
 	);
+	/** Content warnings the group has put on something someone wrote, by its address. */
+	const added = new Map<string, string[]>();
+	for (const { uri, val } of labelsOf(all, now)) {
+		if (isContentLabel(val)) added.set(uri, [...(added.get(uri) ?? []), val]);
+	}
+	const warningsFor = (raw: Raw, own: unknown) => [
+		...new Set([
+			...warningsOf(own),
+			...(added.get(recordUri(raw.repo, raw.collection, raw.rkey)) ?? []),
+			...(added.get(`at://${raw.repo}/${raw.collection}/${raw.rkey}`) ?? [])
+		])
+	];
+
 	const isOut = (raw: Raw) =>
 		removed.has(raw.repo) ||
 		removed.has(recordUri(raw.repo, raw.collection, raw.rkey)) ||
@@ -424,10 +440,11 @@ export function communityFrom(
 			topics: topicsOf(value),
 			tally: tallyOf(raw.repo, raw.collection, raw.rkey),
 			mine: raw.repo === viewer,
+			warnings: warningsFor(raw, value.labels),
 			comments: 0,
 			last: at
 		};
-		const kept = screened(post, { title: '', text: '', facets: [], embed: null });
+		const kept = screened(post, { title: '', text: '', facets: [], embed: null, warnings: [] });
 		if (kept) posts.set(post.id, kept);
 	}
 
@@ -465,11 +482,12 @@ export function communityFrom(
 			facets: facetsOf(value.facets),
 			tally: tallyOf(raw.repo, raw.collection, raw.rkey),
 			mine: raw.repo === viewer,
+			warnings: warningsFor(raw, value.labels),
 			post: post.id,
 			parent: answers === idOf(raw) ? null : answers,
 			pictures
 		};
-		const kept = screened(comment, { text: '', facets: [], pictures: [] });
+		const kept = screened(comment, { text: '', facets: [], pictures: [], warnings: [] });
 		if (!kept) continue;
 		const list = comments.get(post.id);
 		if (list) list.push(kept);
@@ -506,7 +524,7 @@ export const SORTS: readonly { id: Sort; name: string }[] = [
 /**
  * How a post ranks under Hot: its score, plus one, worn down by its age in
  * hours (as Hacker News ranks). A new post with a vote or two goes above an
- * old one with more, and a day's worth of age counts for a lot. redthat's
+ * old one with more, and a day's worth of age counts for a lot. redth.at's
  * own Hot may rank differently: its code isn't public, so this is the
  * room's own.
  */
@@ -552,7 +570,7 @@ export const refTo = (item: Pick<Written, 'uri' | 'cid'>): Ref => ({
 	cid: item.cid
 });
 
-/** The limits redthat's lexicons set, in characters as a reader counts them. */
+/** The limits redth.at's lexicons set, in characters as a reader counts them. */
 export const LIMITS = {
 	title: 300,
 	post: 40_000,
@@ -591,6 +609,16 @@ function imagesEmbed(pictures: readonly PictureInput[], max: number) {
 	};
 }
 
+/**
+ * The warnings on what someone writes, kept the way Bluesky posts and Grain's
+ * albums keep theirs. redth.at's lexicons have no field for them (read on 21
+ * December 2026), and a record may carry one its lexicon doesn't name, so this
+ * uses the name the others do. Only pictures are covered, so without any
+ * there is nothing to warn of.
+ */
+const labelled = (warnings: readonly string[] | undefined, pictures: readonly unknown[] = []) =>
+	warnings?.length && pictures.length ? { labels: selfLabels(warnings) } : {};
+
 /** The record for a new post. Fields with nothing in them are left out. */
 export function postRecord(input: {
 	title: string;
@@ -599,6 +627,8 @@ export function postRecord(input: {
 	link?: { uri: string; title?: string; description?: string } | null;
 	topic?: string | null;
 	pictures?: readonly PictureInput[];
+	/** Content warnings for the pictures, as SELF_LABELS names them. */
+	warnings?: readonly string[];
 	now?: number;
 }): Record<string, unknown> {
 	const text = input.text.trim();
@@ -620,6 +650,7 @@ export function postRecord(input: {
 		...(text ? { text } : {}),
 		...(facets.length ? { facets } : {}),
 		...(embed ? { embed } : {}),
+		...labelled(input.warnings, input.pictures),
 		...(topic ? { topic, topics: [topic] } : {}),
 		createdAt: new Date(input.now ?? Date.now()).toISOString()
 	};
@@ -632,6 +663,7 @@ export function commentRecord(input: {
 	text: string;
 	members: ReadonlyMap<string, string>;
 	pictures?: readonly PictureInput[];
+	warnings?: readonly string[];
 	now?: number;
 }): Record<string, unknown> {
 	const text = input.text.trim();
@@ -644,6 +676,7 @@ export function commentRecord(input: {
 		...(input.pictures?.length
 			? { embed: imagesEmbed(input.pictures, LIMITS.commentPictures) }
 			: {}),
+		...labelled(input.warnings, input.pictures),
 		createdAt: new Date(input.now ?? Date.now()).toISOString()
 	};
 }
@@ -661,11 +694,11 @@ export function voteRecord(subject: Ref, direction: Direction, now = Date.now())
 /**
  * Whether a new post has something under its title: words, a link, or both.
  * The site asks for one of them, since a title alone looks bare in the list.
- * The rule is the site's own: redthat takes a title by itself, so one posted
+ * The rule is the site's own: redth.at takes a title by itself, so one posted
  * on redth.at may have neither.
  */
 export const hasSubstance = (input: { text: string; link: string | null }) =>
 	!!input.text.trim() || !!input.link;
 
-/** Whether a title, or words, are within what redthat takes. */
+/** Whether a title, or words, are within what redth.at takes. */
 export const fits = (text: string, limit: number) => graphemes(text.trim()) <= limit;

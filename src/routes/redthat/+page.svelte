@@ -11,8 +11,12 @@
 	import { sayVeiled } from '#lib/blocks/hidden.ts';
 	import Veiled from '#lib/blocks/Veiled.svelte';
 	import { clock } from '#lib/data/clock.svelte.ts';
+	import { store } from '#lib/data/store.svelte.ts';
 	import { count, hostOf, timeAgo } from '#lib/data/text.ts';
 	import { allIds, anchorOf, idOfAnchor, pathTo, replyTree } from '#lib/forum/tree.ts';
+	import { labelChoices } from '#lib/labels/choices.svelte.ts';
+	import { coverFor, warningNames } from '#lib/labels/labels.ts';
+	import LeftOut from '#lib/labels/LeftOut.svelte';
 	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import CommentTree from '#lib/redthat/CommentTree.svelte';
 	import {
@@ -49,10 +53,10 @@
 	import { display } from '#lib/ui/screen.svelte.ts';
 
 	/**
-	 * The group's community on redthat (redth.at), for its members: posts
+	 * The group's community on redth.at, for its members: posts
 	 * with a title and a link, some words or pictures, voted up or down and
 	 * talked over in comments that answer each other. The records are
-	 * redthat's own, kept in the group's redthat space, so the same posts are
+	 * redth.at's own, kept in the group's redth.at space, so the same posts are
 	 * on redth.at for members signed in there, and what is posted there shows
 	 * here.
 	 *
@@ -68,8 +72,7 @@
 
 	const room = roomById('redthat')!;
 
-	// The community opens for a member when they come in, and stays open while they are one; not
-	// while the room is being built and shut to them (UNDER_CONSTRUCTION in src/lib/rooms.ts).
+	// The community opens for a member when they come in, and stays open while they are one.
 	$effect(() => {
 		const session = account.session;
 		const allowed = gate(room).kind === 'open';
@@ -77,7 +80,7 @@
 	});
 
 	const space = $derived(redthat.space);
-	const status = $derived(space?.status ?? 'opening');
+	const status = $derived(space?.showing ?? 'opening');
 	const community = $derived(space?.community ?? null);
 	const posts = $derived(community?.posts ?? []);
 	const topics = $derived(community?.topics ?? []);
@@ -86,7 +89,12 @@
 
 	// A topic picked that the group has since taken away goes back to every post.
 	const topic = $derived(ui.topic && topics.includes(ui.topic) ? ui.topic : null);
-	const listed = $derived(ordered(posts, ui.sort, clock.now, topic));
+	const inOrder = $derived(ordered(posts, ui.sort, clock.now, topic));
+
+	/** Whether a post goes in the lists: not one the member has chosen, on Bluesky, to leave out for its warnings. */
+	const inLists = (post: Post) =>
+		!coverFor(post.warnings, labelChoices.viewer, post.repo)?.leaveOut;
+	const listed = $derived(inOrder.filter(inLists));
 
 	// The post that is open is in the address, so it can be linked to.
 	const openId = $derived(page.url.searchParams.get('post'));
@@ -121,7 +129,9 @@
 
 	// What stands beside an open post: the others, as Hot puts them.
 	const others = $derived(
-		open ? ordered(posts, 'hot', clock.now).filter((post) => post.id !== open.id) : []
+		open
+			? ordered(posts, 'hot', clock.now).filter((post) => post.id !== open.id && inLists(post))
+			: []
 	);
 
 	/* ── Folding, and a link to one comment (#reply-…) ── */
@@ -159,25 +169,16 @@
 
 	const vote = (post: Post) => (direction: Direction | null) => space!.vote(post, direction);
 
-	let sure = $state(false);
-	let gone = $state(false);
-	// Going to another post asks afresh before deleting.
-	$effect(() => {
-		void openId;
-		untrack(() => (sure = gone = false));
-	});
-
+	/** Back to the list first, where the post goes from; if it can't be deleted it comes back, and the list says why. */
 	async function forget(post: Post) {
-		if (!space) return;
-		gone = true;
-		const ok = await space.remove(REDTHAT.collections.post, post.rkey);
-		if (ok) goto(resolve('/redthat'));
-		else gone = false;
+		await goto(resolve('/redthat'));
+		await space?.remove(REDTHAT.collections.post, post.rkey);
 	}
 
 	/** What is written to the post itself and not sent yet. */
 	const answer = $derived(open ? (ui.drafts.get(open.id) ?? '') : '');
 	let pictures = $state<Chosen[]>([]);
+	let warnings = $state<string[]>([]);
 	let picker = $state<ReturnType<typeof PicturePicker>>();
 	let sending = $state(false);
 	let problem = $state<string | null>(null);
@@ -202,7 +203,8 @@
 					parent: refTo(post),
 					text: answer,
 					members: people.byHandle,
-					pictures: uploaded
+					pictures: uploaded,
+					warnings
 				})
 			);
 			if (!written) {
@@ -262,6 +264,9 @@
 						</svg>
 						{count(shots, 'picture')}
 					</span>
+					{#if post.warnings.length}
+						<span class="pill" title="Content warning">{warningNames(post.warnings)}</span>
+					{/if}
 				{/if}
 				{#each why ? [] : post.topics.slice(0, 1) as name (name)}
 					<span class="pill" data-topic>{name}</span>
@@ -290,7 +295,7 @@
 
 {#snippet shared(post: Post)}
 	{#if post.embed?.kind === 'images'}
-		<Pictures space={space!} pictures={post.embed.images} />
+		<Pictures space={space!} pictures={post.embed.images} warnings={post.warnings} />
 	{:else if post.embed}
 		<a class="shared" href={post.embed.uri} rel="noopener noreferrer" target="_blank">
 			{#if post.embed.kind === 'article'}<span class="small muted">An article</span>{/if}
@@ -303,26 +308,79 @@
 	{/if}
 {/snippet}
 
-<RoomShell {room} title={open ? (veil ? 'A hidden post' : open.title) : room.name}>
+<RoomShell
+	{room}
+	title={open ? (veil ? 'A hidden post' : open.title) : room.name}
+	opening={status === 'opening'
+		? { text: 'Opening the community…', progress: space?.progress }
+		: null}
+>
 	{#snippet bones()}
-		<div class="redthat">
-			<div>
-				<!-- On a phone the order is on the dock, which waits for the room. -->
-				{#if !display.phone}
-					<div class="sort">
-						{#each SORTS as sort (sort.id)}
-							<i class="bone" data-shape="block" style:--bone-w="3.4em" style:--bone-h="32px"></i>
-						{/each}
+		{#if openId}
+			<div class="redthat" data-view="post">
+				<div class="thread">
+					<div class="card post" data-first>
+						<div class="open">
+							<span class="vote votes-gap">
+								<i class="bone" data-shape="block" style:--bone-w="24px" style:--bone-h="84px"></i>
+							</span>
+							<div class="head">
+								<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
+								<h2><i class="bone" style:--bone-w="68%"></i></h2>
+								<div class="by">
+									<i class="bone" data-shape="disc" style:--bone-s="26px"></i>
+									<i class="bone" style:--bone-w="11em"></i>
+								</div>
+							</div>
+							<div class="said">
+								<div>
+									<i class="bone"></i>
+									<i class="bone" style:--bone-w="94%"></i>
+									<i class="bone" style:--bone-w="57%"></i>
+								</div>
+							</div>
+						</div>
 					</div>
-				{/if}
-				<ul class="list">
-					{#each [58, 72, 44, 66] as w (w)}
-						{@render bone(w)}
-					{/each}
-				</ul>
+					<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
+					<h3><i class="bone" style:--bone-w="7em"></i></h3>
+				</div>
+				<div class="side">
+					<section>
+						<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
+						<h3><i class="bone" style:--bone-w="7em"></i></h3>
+						<ul class="others">
+							{#each [78, 60, 86] as w (w)}
+								<li>
+									<span class="other">
+										<span class="t"><i class="bone" style:--bone-w="{w}%"></i></span>
+										<span class="small"><i class="bone" style:--bone-w="9em"></i></span>
+									</span>
+								</li>
+							{/each}
+						</ul>
+					</section>
+				</div>
 			</div>
-			{@render composeBones(3)}
-		</div>
+		{:else}
+			<div class="redthat">
+				<div>
+					<!-- On a phone the order is on the dock, which waits for the room. -->
+					{#if !display.phone}
+						<div class="sort">
+							{#each SORTS as sort (sort.id)}
+								<i class="bone" data-shape="block" style:--bone-w="3.4em" style:--bone-h="32px"></i>
+							{/each}
+						</div>
+					{/if}
+					<ul class="list">
+						{#each [58, 72, 44, 66] as w (w)}
+							{@render bone(w)}
+						{/each}
+					</ul>
+				</div>
+				{@render composeBones(3)}
+			</div>
+		{/if}
 	{/snippet}
 
 	{#if space?.error && (status === 'live' || status === 'error')}
@@ -334,20 +392,13 @@
 		</p>
 	{/if}
 
-	{#if status === 'opening'}
-		<div class="redthat">
-			<ul class="list" aria-busy="true" aria-label="Opening the community">
-				{#each [58, 72, 44] as w (w)}
-					{@render bone(w)}
-				{/each}
-			</ul>
-		</div>
-	{:else if status === 'missing'}
+	{#if status === 'missing'}
 		<div class="card say">
 			<h2 class="display">No community to open</h2>
 			<p>
-				{groupName} hasn’t started its community on redthat yet, or doesn’t let you read it. Once it has,
-				what members post here is shared between them, and on redth.at, and nobody else can read it.
+				{groupName} hasn’t started its community on redth.at yet, or doesn’t let you read it. Once it
+				has, what members post here is shared between them, and on redth.at, and nobody else can read
+				it.
 			</p>
 			{#if isAdmin}
 				<p class="small">
@@ -365,7 +416,7 @@
 			<h2 class="display">One more step</h2>
 			<p>
 				{space?.error ??
-					'Your sign-in does not allow the group’s redthat community yet. Sign out and in again to grant it.'}
+					'Your sign-in does not allow the group’s redth.at community yet. Sign out and in again to grant it.'}
 			</p>
 			<div class="row">
 				<button
@@ -389,69 +440,49 @@
 						</article>
 					{:else}
 						<article class="card post" data-first>
-							<div class="top">
-								<Votes tally={open.tally} what="this post" vote={vote(open)} />
+							<div class="open">
+								<div class="vote">
+									<Votes tally={open.tally} what="this post" vote={vote(open)} />
+								</div>
 								<div class="head">
-									{#if open.topics.length}
-										<span class="pills">
-											{#each open.topics as name (name)}<span class="pill" data-topic>
-													{name}
-												</span>{/each}
-										</span>
-									{/if}
 									<h2 class="display">{open.title}</h2>
 									<div class="by">
 										<Disc author={open.by} size={26} peek /><Byline
 											by={open.by}
 											at={open.at}
-											handle
-										/>
-										<ModMenu
-											class="by-more"
-											collection={REDTHAT.collections.post}
-											id={open.id}
-											uri={open.uri}
-											by={open.by}
-											what="this post"
-											link={linkTo(open.id)}
+											both
 										/>
 									</div>
-								</div>
-							</div>
-							{@render shared(open)}
-							{#if open.text}<RichText text={open.text} facets={open.facets} />{/if}
-							{#if open.mine}
-								<div class="row">
-									{#if sure}
-										<button
-											class="btn gone"
-											type="button"
-											disabled={gone}
-											onclick={() => forget(open)}
-										>
-											{gone ? 'Deleting…' : 'Delete it for good'}
-										</button>
-										<button
-											class="btn"
-											data-kind="quiet"
-											type="button"
-											onclick={() => (sure = false)}
-										>
-											Keep it
-										</button>
-									{:else}
-										<button
-											class="btn"
-											data-kind="quiet"
-											data-size="small"
-											type="button"
-											onclick={() => (sure = true)}
-										>
-											Delete
-										</button>
+									{#if open.topics.length || (picturesIn(open) && open.warnings.length)}
+										<span class="pills">
+											{#each open.topics as name (name)}<span class="pill" data-topic>
+													{name}
+												</span>{/each}
+											{#if picturesIn(open) && open.warnings.length}
+												<span class="pill" title="Content warning">
+													{warningNames(open.warnings)}
+												</span>
+											{/if}
+										</span>
 									{/if}
 								</div>
-							{/if}
+								<ModMenu
+									class="corner"
+									collection={REDTHAT.collections.post}
+									id={open.id}
+									uri={open.uri}
+									by={open.by}
+									what="this post"
+									link={linkTo(open.id)}
+									remove={open.mine ? () => forget(open) : undefined}
+								/>
+								{#if open.embed || open.text}
+									<div class="said">
+										{@render shared(open)}
+										{#if open.text}<RichText text={open.text} facets={open.facets} />{/if}
+									</div>
+								{/if}
+							</div>
 						</article>
 					{/if}
 
@@ -482,31 +513,37 @@
 							</p>
 						{:else}
 							<form onsubmit={comment}>
-								<label class="label" for="redthat-comment">Comment on the post</label>
-								<MentionField
-									id="redthat-comment"
-									rows={4}
-									maxlength={LIMITS.comment}
-									{first}
-									bind:value={() => answer, (v) => open && ui.drafts.set(open.id, v)}
-								/>
+								<div class="words">
+									<label class="label" for="redthat-comment">Comment on the post</label>
+									<MentionField
+										id="redthat-comment"
+										rows={4}
+										maxlength={LIMITS.comment}
+										{first}
+										bind:value={() => answer, (v) => open && ui.drafts.set(open.id, v)}
+									/>
+								</div>
 								<PicturePicker
 									id="redthat-comment-pics"
 									max={LIMITS.commentPictures}
 									bind:this={picker}
 									bind:chosen={pictures}
-								/>
-								{#if problem}<p class="small bad" role="alert">{problem}</p>{/if}
-								<button
-									class="btn"
-									data-kind="primary"
-									type="submit"
-									disabled={(!answer.trim() && !pictures.length) ||
-										!fits(answer, LIMITS.comment) ||
-										sending}
+									bind:warnings
 								>
-									{sending ? 'Posting…' : 'Post comment'}
-								</button>
+									{#if problem}<p class="small bad" role="alert">{problem}</p>{/if}
+									{#snippet send()}
+										<button
+											class="btn"
+											data-kind="primary"
+											type="submit"
+											disabled={(!answer.trim() && !pictures.length) ||
+												!fits(answer, LIMITS.comment) ||
+												sending}
+										>
+											{sending ? 'Posting…' : 'Post comment'}
+										</button>
+									{/snippet}
+								</PicturePicker>
 							</form>
 						{/if}
 					</div>
@@ -543,12 +580,14 @@
 							</ul>
 						</section>
 					{/if}
-					<p class="small">
-						<a href={resolve('/redthat')}>Every post ({posts.length})</a>
-					</p>
-					<p class="small">
-						<a href={REDTHAT.page} rel="noopener">The community on redth.at</a>
-					</p>
+					<div>
+						<p class="small">
+							<a href={resolve('/redthat')}>Every post ({posts.filter(inLists).length})</a>
+						</p>
+						<p class="small">
+							<a href={REDTHAT.page} rel="noopener">The community on redth.at</a>
+						</p>
+					</div>
 				</aside>
 			{/if}
 		</div>
@@ -557,7 +596,7 @@
 			<section aria-label="Posts">
 				<div class="tools">
 					<!-- On a phone the order goes to the dock, with the button that posts. -->
-					<DockTools label="redthat tools">
+					<DockTools label="redth.at tools">
 						<div class="sort switch" role="group" aria-label="Order the posts" {@attach thumb}>
 							{#each SORTS as sort (sort.id)}
 								<button
@@ -613,7 +652,7 @@
 							</li>
 						{/each}
 					</ul>
-				{:else}
+				{:else if !inOrder.length}
 					<p class="card empty">
 						{topic
 							? `Nothing’s been posted under ${topic} yet.`
@@ -621,8 +660,15 @@
 					</p>
 				{/if}
 
+				<LeftOut n={inOrder.length - listed.length} what="post" />
+
 				<p class="small elsewhere">
 					<a href={REDTHAT.page} rel="noopener">The community on redth.at</a>
+					{#if store.db.threads.length}
+						· <a href={resolve('/forum')}>
+							{count(store.db.threads.length, 'thread')} from the old forum
+						</a>
+					{/if}
 				</p>
 			</section>
 
@@ -651,7 +697,7 @@
 		align-items: start;
 	}
 
-	/* The order, and the topics when the group has set some out, a cell above the list as in the Lab. */
+	/* The order, and the topics when the group has set some out, a cell above the list. */
 	.tools {
 		display: flex;
 		flex-wrap: wrap;
@@ -737,7 +783,7 @@
 		overflow-wrap: anywhere;
 	}
 
-	/* The start of what a post says, as the Lab shows what an experiment is. */
+	/* The start of what a post says. */
 	.gist {
 		display: -webkit-box;
 		color: var(--text-secondary);
@@ -829,12 +875,6 @@
 		border-radius: var(--radius-control);
 	}
 
-	.gone {
-		color: var(--danger);
-		background: var(--danger-soft);
-		border-color: var(--danger-border);
-	}
-
 	.bad {
 		margin: 0;
 		color: var(--danger);
@@ -849,11 +889,15 @@
 	form {
 		display: grid;
 		gap: 12px;
-		justify-items: start;
 	}
 
-	form > :global(*) {
-		max-width: 100%;
+	.words {
+		display: grid;
+		gap: 6px;
+	}
+
+	.words .label {
+		margin: 0;
 	}
 
 	.thread {
@@ -878,14 +922,36 @@
 		border-style: dashed;
 	}
 
-	.top {
+	/*
+	 * The votes down the side, and beside them the title, who posted it, and then what it says, as
+	 * close under that as anywhere: the votes stand beside all of it, and don't push the words down.
+	 * The "…" has the corner to itself.
+	 */
+	.open {
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr);
-		gap: 16px;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		grid-template-rows: auto 1fr;
+		gap: 14px 16px;
+	}
+
+	.vote {
+		grid-row: 1 / -1;
+	}
+
+	.open :global(.corner) {
+		margin: -6px -10px 0 -6px;
+	}
+
+	.said {
+		display: grid;
+		grid-column: 2 / -1;
+		gap: 12px;
+		align-content: start;
 	}
 
 	.head {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 8px;
 		align-content: start;
 	}
@@ -895,21 +961,11 @@
 		overflow-wrap: anywhere;
 	}
 
-	/* A long handle breaks onto a second line beside the disc, and doesn't go under it. */
+	/* On a phone the handle goes on a second line beside the disc, and doesn't go under it. */
 	.by {
 		display: flex;
 		align-items: center;
 		gap: 10px;
-	}
-
-	.by :global(.by-more) {
-		flex: none;
-		margin-left: auto;
-	}
-
-	/* What the post shares, and its words, line up with its title: past the votes (48px) and the gap. */
-	.post > :global(:not(.top)) {
-		margin-left: 64px;
 	}
 
 	.shared {
@@ -935,6 +991,11 @@
 		justify-content: space-between;
 		gap: 12px;
 		margin-top: 8px;
+	}
+
+	/* The spaces in the mono are drawn in here too. */
+	.replies-head h3 {
+		word-spacing: -0.3em;
 	}
 
 	.replies-head .btn {
@@ -967,7 +1028,8 @@
 		gap: 2px;
 	}
 
-	.others a {
+	.others a,
+	.others .other {
 		display: grid;
 		gap: 2px;
 		padding: 8px 10px;
@@ -1048,12 +1110,17 @@
 			padding: 14px 14px 16px 12px;
 		}
 
-		.top {
-			gap: 12px;
+		/* A phone gives the words the whole width, under the votes. */
+		.open {
+			column-gap: 12px;
 		}
 
-		.post > :global(:not(.top)) {
-			margin-left: 0;
+		.vote {
+			grid-row: 1;
+		}
+
+		.said {
+			grid-column: 1 / -1;
 		}
 
 		.post h2 {

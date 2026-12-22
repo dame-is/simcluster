@@ -36,7 +36,7 @@ describe('pullsFor', () => {
 	});
 
 	it('puts a chip just inside the edge the room is beyond, level with it and facing it', () => {
-		const [pull] = pullsFor([target('lab', 900, 320)], ID, W, H, NONE);
+		const [pull] = pullsFor([target('map', 900, 320)], ID, W, H, NONE);
 		expect(pull.side).toBe('right');
 		expect(pull.x).toBeCloseTo(W - MARGIN - 45);
 		expect(pull.y).toBeCloseTo(400);
@@ -64,16 +64,16 @@ describe('pullsFor', () => {
 	it('points at a tag that is only partly in view', () => {
 		// Most of the tile is in the window, but its tag, at its right end, runs off the edge.
 		const tile = { x: 100, y: 300, w: 400, h: 160 };
-		const [pull] = pullsFor([{ id: 'lab', box: tagOf(tile), w: 90, h: 30 }], ID, W, H, NONE);
+		const [pull] = pullsFor([{ id: 'map', box: tagOf(tile), w: 90, h: 30 }], ID, W, H, NONE);
 		expect(pull.side).toBe('right');
 		// Level with the tag: where it would come in, dragged across.
 		expect(pull.y).toBeCloseTo(300);
 	});
 
 	it('goes by the transform: a room off the window at one zoom is in view at another', () => {
-		const lab = target('lab', 900, 320);
-		expect(pullsFor([lab], ID, W, H, NONE)).toHaveLength(1);
-		expect(pullsFor([lab], { k: 0.35, x: 0, y: 0 }, W, H, NONE)).toEqual([]);
+		const map = target('map', 900, 320);
+		expect(pullsFor([map], ID, W, H, NONE)).toHaveLength(1);
+		expect(pullsFor([map], { k: 0.35, x: 0, y: 0 }, W, H, NONE)).toEqual([]);
 	});
 
 	it('keeps clear of what covers the window', () => {
@@ -86,7 +86,7 @@ describe('pullsFor', () => {
 
 	it('moves chips on one edge apart', () => {
 		const pulls = pullsFor(
-			[target('lab', 900, 330), target('rainshare', 900, 340), target('arcade', 900, 350)],
+			[target('map', 900, 330), target('rainshare', 900, 340), target('arcade', 900, 350)],
 			ID,
 			W,
 			H,
@@ -110,6 +110,6 @@ describe('pullsFor', () => {
 	});
 
 	it('draws none in a window too small to stand a chip in', () => {
-		expect(pullsFor([target('lab', 900, 320)], ID, 80, 40, NONE)).toEqual([]);
+		expect(pullsFor([target('map', 900, 320)], ID, 80, 40, NONE)).toEqual([]);
 	});
 });

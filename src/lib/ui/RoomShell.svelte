@@ -5,8 +5,16 @@
 	import { gate } from '#lib/atproto/access.svelte.ts';
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import HereNow from '#lib/floor/HereNow.svelte';
-	import { subColor, subOn, UNDER_CONSTRUCTION, type Room, type Subroom } from '#lib/rooms.ts';
+	import {
+		isClosed,
+		subColor,
+		subOn,
+		UNDER_CONSTRUCTION,
+		type Room,
+		type Subroom
+	} from '#lib/rooms.ts';
 	import { SITE_NAME } from '#lib/site.ts';
+	import { store } from '#lib/data/store.svelte.ts';
 	import { talk } from '#lib/talk/channels.svelte.ts';
 	import Roll from './Roll.svelte';
 	import { here as placeHere } from './here.svelte.ts';
@@ -14,6 +22,7 @@
 	import RoomNotice from './RoomNotice.svelte';
 	import Skeleton from './Skeleton.svelte';
 	import { travelling } from './travel.ts';
+	import Underway from './Underway.svelte';
 	import Wip from './Wip.svelte';
 
 	/**
@@ -28,7 +37,10 @@
 	 * up their sign-in, asking the group, reading the rooms for the first
 	 * time), the room shows its `bones`: its own layout with nothing in it
 	 * yet. Whichever way that comes out, the room or what would open it fades
-	 * in where the bones stood.
+	 * in where the bones stood. A room whose things are in a space of their
+	 * own says so while that is read (`opening`), and the same bones stay up
+	 * from the one wait into the other. If it all takes a while, the mark
+	 * waits over them, with how far it has got (./Underway.svelte).
 	 *
 	 * The site's tools float over the top of the paper, in the same corner
 	 * on every page (src/lib/ui/Header.svelte), and the paper runs up under
@@ -70,13 +82,16 @@
 		room,
 		sub,
 		title = sub?.name ?? room.name,
+		opening = null,
 		bones: standin,
 		children
 	}: {
 		room: Room;
 		sub?: Subroom;
 		title?: string;
-		/** What stands in for the room while it is not yet known whether to open it. */
+		/** For a room with a space of its own: what is being opened, in words, and how far that has got, until it is. */
+		opening?: { text: string; progress?: { done: number; of: number } | null } | null;
+		/** What stands in for the room while it is not yet known whether to open it, or it is being opened. */
 		bones?: Snippet;
 		children?: Snippet;
 	} = $props();
@@ -100,15 +115,19 @@
 	const door = $derived(gate(room));
 	/** Whether the page has moved from its top, and so has paper behind the name. */
 	const moved = $derived((scrollY.current ?? 0) > 0);
-	/** Whether the room has a Chat button: not the chat room, which is all channels. */
-	const talks = $derived(room.id !== 'chat' && talk.canTalk);
+	/** Whether the room has a Chat button: not the chat room, which is all channels, or one that has closed. */
+	const talks = $derived(room.id !== 'chat' && !isClosed(room) && talk.canTalk);
 	const fresh = $derived(talks ? talk.unseen(room.id) : 0);
 	const name = $derived(sub?.name ?? room.name);
 	const blurb = $derived(sub?.blurb ?? room.blurb);
 	/** What is being found out, in words, while it is. */
-	const finding = $derived(
-		door.kind === 'checking' ? door.text : door.kind === 'opening' ? 'Opening the rooms…' : null
-	);
+	const finding = $derived.by(() => {
+		if (door.kind === 'checking') return { text: door.text };
+		if (door.kind === 'opening') {
+			return { text: 'Opening the rooms…', progress: store.shared?.progress };
+		}
+		return door.kind === 'open' ? opening : null;
+	});
 
 	/** How long a room has to set itself down: the last card's wait, and its coming up. */
 	const SETTING = 640;
@@ -192,8 +211,9 @@
 					</div>
 				{/if}
 			</header>
-			<Skeleton ready={finding === null} label={finding ?? ''}>
+			<Skeleton ready={finding === null} label={finding?.text ?? ''}>
 				{#snippet bones()}
+					{#if finding}<Underway label={finding.text} progress={finding.progress} />{/if}
 					<div class="body">
 						{#if standin}
 							{@render standin()}

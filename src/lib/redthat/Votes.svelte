@@ -9,7 +9,7 @@
 	 * arrows are outlines; the way you voted is the one filled in. Pressing
 	 * it again takes the vote back. The vote shows the moment it is pressed,
 	 * and goes back to what was saved if it doesn't save. Giving a vote makes
-	 * its arrow hop, the way the Lab's upvote does; taking one back is quiet.
+	 * its arrow hop; taking one back is quiet.
 	 */
 	let {
 		tally,

@@ -12,7 +12,7 @@ import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { account } from '#lib/atproto/account.svelte.ts';
 import type { SharedRooms, SharedRoomsOptions } from '#lib/atproto/rooms.svelte.ts';
 import { placeNote, type Pt } from '#lib/board/board.ts';
-import { cleanText, safeUrl } from './text.ts';
+import { cleanText } from './text.ts';
 import { isOpen } from './polls.ts';
 import { dayOf, rotation } from './prompts.ts';
 import { MAIN, type ChannelId } from '#lib/talk/channels.ts';
@@ -35,7 +35,6 @@ const EMPTY: Db = Object.freeze({
 	messages: [],
 	threads: [],
 	replies: [],
-	experiments: [],
 	scores: [],
 	answers: [],
 	questions: [],
@@ -56,23 +55,33 @@ class Store {
 
 	/** Whose rooms are open: the member's DID, or null. */
 	#want: string | null = null;
+	/** Whether the rooms' code is on its way, for a member. */
+	#fetching = $state(false);
 
-	/** True while the rooms are being read for the first time. */
+	/**
+	 * True from when someone is known to be a member until there is something
+	 * whole to show them: the rooms as they are, or as they were on their
+	 * last visit (`ready` in src/lib/atproto/rooms.svelte.ts).
+	 */
 	get loading(): boolean {
-		return this.shared?.status === 'opening';
+		if (!this.shared) return this.#fetching;
+		const { status, ready } = this.shared;
+		return !ready && (status === 'opening' || status === 'live');
 	}
 
 	/**
-	 * True once the rooms have been read through: from then on, something
+	 * True once the rooms have been read through on this visit: from then on, something
 	 * they do not hold is not there (deleted, taken down, or older than the
 	 * chat keeps), where before it may only not have been read yet.
 	 */
 	get settled(): boolean {
-		return this.shared?.status === 'live';
+		return this.shared?.status === 'live' && this.shared.ready;
 	}
 
+	/** What the rooms hold: nothing until there is something whole to show, so they never fill up piece by piece. */
 	get db(): Db {
-		return this.shared?.db ?? EMPTY;
+		const shared = this.#live();
+		return shared?.ready ? shared.db : EMPTY;
 	}
 
 	/** The member writing, once the rooms are open to them. */
@@ -96,10 +105,12 @@ class Store {
 		this.#want = want;
 		this.shared?.close();
 		this.shared = null;
+		this.#fetching = want !== null;
 		if (!want || !session) return;
 		const { SharedRooms } = await loadRooms();
 		if (this.#want !== want) return;
 		this.shared = new SharedRooms(session, options);
+		this.#fetching = false;
 	}
 
 	/**
@@ -132,23 +143,6 @@ class Store {
 	say(raw: string, channel: ChannelId = MAIN, parent: string | null = null): string | null {
 		const text = cleanText(raw, 2000);
 		return text ? (this.#live()?.say(text, channel, parent) ?? null) : null;
-	}
-
-	/* ── Forum ── */
-
-	startThread(rawTitle: string, rawBody: string): string | null {
-		const title = cleanText(rawTitle, 140).replace(/\n/g, ' ');
-		const body = cleanText(rawBody);
-		return title && body ? (this.#live()?.startThread(title, body) ?? null) : null;
-	}
-
-	/** Reply in a thread: to the thread itself, or to the reply in it with id `parent`. */
-	reply(thread: string, rawBody: string, parent: string | null = null): string | null {
-		const body = cleanText(rawBody);
-		if (!body || !this.db.threads.some((t) => t.id === thread)) return null;
-		if (parent !== null && !this.db.replies.some((r) => r.id === parent && r.thread === thread))
-			return null;
-		return this.#live()?.reply(thread, body, parent) ?? null;
 	}
 
 	/* ── Reactions ── */
@@ -240,20 +234,6 @@ class Store {
 		const body = cleanText(rawBody);
 		if (!body || !this.db.polls.some((p) => p.id === poll)) return null;
 		return this.#live()?.comment(poll, body) ?? null;
-	}
-
-	/* ── Lab ── */
-
-	addExperiment(rawTitle: string, rawAbout: string, rawUrl: string): string | null {
-		const title = cleanText(rawTitle, 80).replace(/\n/g, ' ');
-		const about = cleanText(rawAbout, 400);
-		const url = safeUrl(rawUrl);
-		return title && url ? (this.#live()?.addExperiment(title, about, url) ?? null) : null;
-	}
-
-	/** Upvote an experiment, or take the upvote back. */
-	toggleVote(id: string) {
-		this.#live()?.toggleVote(id);
 	}
 
 	/* ── Arcade ── */
@@ -361,8 +341,8 @@ export const POLL_OPTIONS = 10;
 
 /**
  * How long a reply to an icebreaker answer can be: as long as an answer.
- * The record would take more (it is the forum's), but a longer talk is
- * the forum's to have.
+ * The record would take more (the forum, which has closed, wrote it too),
+ * but a longer talk is redth.at's to have.
  */
 export const ANSWER_REPLY = 600;
 

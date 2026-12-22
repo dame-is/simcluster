@@ -10,9 +10,9 @@
  *
  * There is one floor, for every window. The rooms are set round the mark
  * like the sails of a windmill, with the feed, the Photos room and the
- * listening room down one side, and two columns down the other: redthat,
- * the Map and the Lab beside the mark, and Rainshare, the Forge and the
- * Directory at the edge. A window wide enough shows the whole of it. A phone shows the
+ * listening room down one side, and two columns down the other: Rainshare
+ * over the Map beside the mark, and the Forge over the Directory at the
+ * edge. redth.at is over the mark. A window wide enough shows the whole of it. A phone shows the
  * part round the mark, at a size that can be read and pressed, and the rest
  * is a drag away (src/lib/floor/Floor.svelte). Add a room here and it shows
  * up on the floor and in the lists of places; it still needs its page under
@@ -21,6 +21,9 @@
  * One room has rooms inside it: Landmarks, which holds the cluster's own
  * institutions (SUBROOMS below). They are drawn inside its tile on the floor
  * and listed under it wherever the rooms are listed.
+ *
+ * A room that has closed (CLOSED_ROOMS below) is on no floor and in no
+ * list, and keeps its page, for the links to what was written there.
  */
 
 export type RoomId =
@@ -29,7 +32,6 @@ export type RoomId =
 	| 'listening'
 	| 'forum'
 	| 'redthat'
-	| 'lab'
 	| 'arcade'
 	| 'icebreakers'
 	| 'polls'
@@ -61,7 +63,7 @@ export type Room = {
 	 * Whether what people do here is kept in the group’s rooms space (the
 	 * Feed, Map, Directory and Landmarks read public data instead). Rainshare
 	 * keeps its asks in a space of its own, the group’s Rainshare board
-	 * (src/lib/rainshare/), redthat its posts in the group’s redthat
+	 * (src/lib/rainshare/), redth.at its posts in the group’s redth.at
 	 * community (src/lib/redthat/), and the Photos room its albums in the
 	 * group's Grain pool (src/lib/photos/), so they say false here and report
 	 * on those spaces themselves; they are still for members only, because
@@ -110,27 +112,16 @@ export const ROOMS: Room[] = [
 		cells: { x: 1, y: 17, w: 6, h: 4 }
 	},
 	{
-		id: 'forum',
-		name: 'Forum',
-		path: '/forum',
-		blurb: 'Threads that keep. For the things worth coming back to.',
-		doing: 'reading',
-		color: 'var(--room-forum)',
-		on: 'var(--on-room-forum)',
-		keeps: true,
-		cells: { x: 12, y: 1, w: 9, h: 5 }
-	},
-	{
 		id: 'redthat',
-		name: 'redthat',
+		name: 'redth.at',
 		path: '/redthat',
 		blurb:
-			'The group’s community on redthat: posts and links, voted up or down and talked over. The same posts are on redth.at.',
+			'The group’s community on redth.at: posts and links, voted up or down and talked over. The same posts are on the site itself.',
 		doing: 'posting',
 		color: 'var(--room-redthat)',
 		on: 'var(--on-room-redthat)',
 		keeps: false,
-		cells: { x: 22, y: 1, w: 6, h: 4 }
+		cells: { x: 12, y: 1, w: 9, h: 5 }
 	},
 	{
 		id: 'map',
@@ -141,19 +132,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-map)',
 		on: 'var(--on-room-map)',
 		keeps: false,
-		cells: { x: 22, y: 6, w: 6, h: 4 }
-	},
-	{
-		id: 'lab',
-		name: 'Lab',
-		path: '/lab',
-		blurb:
-			'Prototypes, experiments and odd little things members have made. Upvote the ones you like.',
-		doing: 'tinkering',
-		color: 'var(--room-lab)',
-		on: 'var(--on-room-lab)',
-		keeps: true,
-		cells: { x: 22, y: 11, w: 6, h: 4 }
+		cells: { x: 22, y: 6, w: 6, h: 9 }
 	},
 	{
 		id: 'arcade',
@@ -198,7 +177,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-directory)',
 		on: 'var(--on-room-directory)',
 		keeps: false,
-		cells: { x: 29, y: 11, w: 6, h: 4 }
+		cells: { x: 29, y: 6, w: 6, h: 9 }
 	},
 	{
 		id: 'whiteboard',
@@ -221,7 +200,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-rainshare)',
 		on: 'var(--on-room-rainshare)',
 		keeps: false,
-		cells: { x: 29, y: 1, w: 6, h: 4 }
+		cells: { x: 22, y: 1, w: 6, h: 4 }
 	},
 	{
 		id: 'forge',
@@ -233,7 +212,7 @@ export const ROOMS: Room[] = [
 		color: 'var(--room-forge)',
 		on: 'var(--on-room-forge)',
 		keeps: false,
-		cells: { x: 29, y: 6, w: 6, h: 4 }
+		cells: { x: 29, y: 1, w: 6, h: 4 }
 	},
 	{
 		id: 'landmarks',
@@ -260,6 +239,35 @@ export const ROOMS: Room[] = [
 		cells: { x: 1, y: 12, w: 6, h: 4 }
 	}
 ];
+
+/**
+ * Rooms that have closed. They are not on Home, in the lists of places, the
+ * tour, the shortcuts or the chat's channels, and nothing in them counts as
+ * new, but each keeps its page, so that a link to something written there
+ * still opens it: an old notification, a line in the chat, a bookmark.
+ * Whoever has one open is between rooms, as far as the others can see. Each
+ * is drawn in the ink of the room that took over from it, and `cells` is
+ * where it stood, which is that room's place now.
+ *
+ * The forum closed on 21 December 2026, once the redth.at room was there.
+ * Its threads can be read, and not added to (src/routes/forum).
+ */
+export const CLOSED_ROOMS: readonly Room[] = [
+	{
+		id: 'forum',
+		name: 'Forum',
+		path: '/forum',
+		blurb: 'Threads from before redth.at, kept to read.',
+		doing: 'reading',
+		color: 'var(--room-redthat)',
+		on: 'var(--on-room-redthat)',
+		keeps: true,
+		cells: { x: 12, y: 1, w: 9, h: 5 }
+	}
+];
+
+/** Whether a room has closed (CLOSED_ROOMS). */
+export const isClosed = (room: Room): boolean => CLOSED_ROOMS.some((one) => one.id === room.id);
 
 export type SubroomId = 'top-chicken' | 'museum' | 'bisk';
 
@@ -344,7 +352,7 @@ export function subroomForPath(pathname: string): Subroom | null {
  * group's rooms space, so there is nothing in them to keep from visitors.
  * Every other room is for members, and the group's host enforces that by
  * letting nobody else read the space their writing is kept in (for
- * Rainshare, the group's Rainshare board; for redthat, its community; for
+ * Rainshare, the group's Rainshare board; for redth.at, its community; for
  * Photos, its Grain pool).
  * Listing a room that keeps writing here does nothing.
  */
@@ -371,7 +379,7 @@ export const OPEN_ROOMS: ReadonlySet<RoomId> = new Set<RoomId>([
  * anything private: a member could still read the room's space from
  * elsewhere, Grain say, if the space is there.
  */
-export const UNDER_CONSTRUCTION: ReadonlySet<RoomId> = new Set<RoomId>(['redthat', 'photos']);
+export const UNDER_CONSTRUCTION: ReadonlySet<RoomId> = new Set<RoomId>(['photos']);
 
 /**
  * The floor: its size in cells, a clear cell all round the rooms, the square
@@ -403,9 +411,11 @@ export const FLOOR: {
 /** A cell's side on the floor, in the floor's own units (a screen pixel at 1× zoom). */
 export const CELL = 40;
 
-export const roomById = (id: string): Room | undefined => ROOMS.find((room) => room.id === id);
+/** A room by its id, one that has closed included. */
+export const roomById = (id: string): Room | undefined =>
+	ROOMS.find((room) => room.id === id) ?? CLOSED_ROOMS.find((room) => room.id === id);
 
-/** The room a path is in, or null on the home page and anywhere else. */
+/** The room a path is in, one that has closed included, or null on the home page and anywhere else. */
 export function roomForPath(pathname: string): Room | null {
 	const first = pathname.split('/').filter(Boolean)[0] ?? '';
 	return roomById(first) ?? null;

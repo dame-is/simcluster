@@ -48,6 +48,7 @@ export const COLLECTIONS = {
 	message: `${NS}.message`,
 	thread: `${NS}.thread`,
 	reply: `${NS}.reply`,
+	/** A project in the Lab, a room that has closed. The site writes no more of these (docs/atproto.md, "The Lab, which has closed"). */
 	experiment: `${NS}.experiment`,
 	vote: `${NS}.vote`,
 	score: `${NS}.score`,
@@ -96,12 +97,12 @@ export const RAINSHARE = {
 } as const;
 
 /**
- * The group's community on redthat (https://redth.at), a forum where members
+ * The group's community on redth.at (https://redth.at), a forum where members
  * share posts and links, vote them up or down, and talk them over in
- * comments. It is a space of redthat's own type, one per group, keyed
+ * comments. It is a space of redth.at's own type, one per group, keyed
  * `self`, that members read and write. Each member's posts, comments and
  * votes are in their own repo in it; the group's repo holds the topics posts
- * are filed under, and its moderation labels. The records are redthat's, so
+ * are filed under, and its moderation labels. The records are redth.at's, so
  * the same community shows on redth.at for members signed in there
  * (src/lib/redthat/). Its lexicons are published in redth.at's own repo
  * (`com.atproto.lexicon.schema`), found by the `_lexicon` DNS record.
@@ -228,7 +229,7 @@ export const MEMBERSHIP = 'org.atgrp.membership';
  * - The Atmosphere Groups moderation set: labels in the group's meta and
  *   members spaces, putting a member out (deleting their membership), and
  *   the queue of reports.
- * - Labels in the rooms space and in the group's redthat community, by
+ * - Labels in the rooms space and in the group's redth.at community, by
  *   name, so that a role with no more than that need not hold labels
  *   everywhere. The moderation set alone covers only the meta and members
  *   spaces.
@@ -272,11 +273,11 @@ export const BSKY_METHODS = {
  * - The Rainshare room: read this group's Rainshare board, and write their
  *   own asks, the notes that they are on one, the work they turn in, and
  *   comments, as Rainshare's records (RAINSHARE).
- * - The redthat room: read this group's redthat community, and write their
- *   own posts, comments and votes in it, as redthat's records (REDTHAT).
- *   The same three collections redthat's own sign-in asks for
+ * - The redth.at room: read this group's redth.at community, and write their
+ *   own posts, comments and votes in it, as redth.at's records (REDTHAT).
+ *   The same three collections redth.at's own sign-in asks for
  *   (`at.redth.authParticipate`), for this group only.
- * - `blob:image/*`: upload pictures, for the pictures in a redthat post or
+ * - `blob:image/*`: upload pictures, for the pictures in a redth.at post or
  *   comment. A picture is uploaded to their own server, as for any post,
  *   and the record in the space points at it; only members of the space
  *   can fetch it from there (`com.atproto.space.getBlob`).
@@ -367,6 +368,19 @@ export const MUTE_METHODS = {
  * anything.
  */
 export const MUTE_SCOPES: string[] = Object.values(MUTE_METHODS).map(appview);
+
+/** Where someone's Bluesky settings are read, for their choices about content warnings (src/lib/labels). */
+export const LABEL_PREFS_METHOD = 'app.bsky.actor.getPreferences';
+
+/**
+ * Doing the same here with adult content and other pictures under a warning
+ * as the person has chosen on Bluesky (src/lib/labels). Those choices are
+ * private, so this too is never part of signing in: the Content warnings
+ * page in Settings asks for it. It is one read, of all their Bluesky settings at once, since
+ * Bluesky has no way to ask for less; the site keeps the choices about
+ * warnings and drops the rest. It can't change a setting.
+ */
+export const LABEL_PREFS_SCOPES: string[] = [appview(LABEL_PREFS_METHOD)];
 
 /**
  * Posting to Bluesky, which signing in asks for only when the person leaves
@@ -504,7 +518,7 @@ export const FILE_SCOPES: string[] = [
  *   in it, of Grain's six collections, listed by name as the rooms' are, so
  *   their server need not look Grain's lexicons up to know what it grants.
  * - `blob:image/*`: upload pictures, for the photos in an album. Signing in
- *   asks for the same now, for redthat's pictures (SCOPES), and so does
+ *   asks for the same now, for redth.at's pictures (SCOPES), and so does
  *   posting (POST_SCOPES); it is asked for here too for a sign-in from
  *   before that.
  */
@@ -534,6 +548,7 @@ export const ALL_SCOPE = [
 		...FILE_SCOPES,
 		...MODERATE_SCOPES.filter((scope) => scope !== 'atproto'),
 		...MUTE_SCOPES,
+		...LABEL_PREFS_SCOPES,
 		...PHOTO_SCOPES
 	])
 ].join(' ');

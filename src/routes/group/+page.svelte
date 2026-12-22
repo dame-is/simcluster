@@ -77,7 +77,7 @@
 	/** Whether the "You" card waits on the saved list before it says anything. */
 	const reading = $derived(outsider && policy === 'invite' && listed === undefined);
 
-	/** The rooms as a sentence names them: "chat, forum… and whiteboard". */
+	/** The rooms as a sentence names them: "chat, redth.at… and whiteboard". */
 	const sentence = (names: string[]) =>
 		names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? '');
 	/** What follows the i-th of n names in such a sentence. */

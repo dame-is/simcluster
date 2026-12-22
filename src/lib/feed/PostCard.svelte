@@ -10,6 +10,7 @@
 	import { timeAgo } from '#lib/data/text.ts';
 	import { feed } from './feed.svelte.ts';
 	import { postHref } from './links.ts';
+	import { labelChoices } from '#lib/labels/choices.svelte.ts';
 	import { decide } from './moderation.ts';
 	import PostActions from './PostActions.svelte';
 	import PostEmbed from './PostEmbed.svelte';
@@ -46,7 +47,7 @@
 	const member = $derived(feed.member(author.did));
 	const name = $derived(author.displayName?.trim() || author.handle);
 	const at = $derived(Date.parse(view.record.createdAt) || Date.parse(view.indexedAt) || 0);
-	const says = $derived(decide(view, account.status === 'in'));
+	const says = $derived(decide(view, labelChoices.viewer));
 	const home = $derived(
 		member ? resolve('/directory/[account]', { account: member.slug }) : client.profile(author.did)
 	);
@@ -124,7 +125,7 @@
 					<p class="text"><PostText text={view.record.text} facets={view.record.facets} /></p>
 				{/if}
 				{#if view.embed && variant !== 'parent'}
-					<PostEmbed embed={view.embed} cover={says.media} canShow={says.canShowMedia} />
+					<PostEmbed embed={view.embed} cover={says.media} />
 				{:else if view.embed}
 					<p class="carries mono">
 						With {view.embed.$type.includes('record') ? 'a quote' : 'media'}

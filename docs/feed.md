@@ -83,11 +83,11 @@ The AppView puts each account's and each post's labels in what it returns, and t
 - `!hide`: not shown.
 - `!no-unauthenticated`: the account asks apps not to show it to people who aren't signed in. Its posts and reposts are left out for visitors who are signed out. 46 of the 537 accounts had it when checked.
 - `!warn`: the post is covered, with a button to show it.
-- `porn`, `sexual`, `nudity`, `graphic-media` and `gore`: the pictures or video are covered. Signed out, the adult ones can't be uncovered here at all.
+- `porn`, `sexual`, `nudity` and `graphic-media` (and `gore`, its older name): the pictures or video are covered, shown, or the post is left out of the timeline and of replies, as the person has chosen on Bluesky, once they let the site read that. Until then they are covered, with a button to show them. Signed out, the adult ones can't be uncovered here at all. The rules are the ones every room shares ([Content warnings](atproto.md#content-warnings)).
 
 Signed in, posts are read through the person's own server, so the AppView answers as it would in Bluesky's app: a muted account's posts are covered and a block either way hides the post.
 
-This is not all of Bluesky's moderation. The room does not read the person's moderation settings, so labelers they subscribe to and their adult-content choices are not applied. Someone who relies on those should know that the Feed falls short of the app there.
+This is not all of Bluesky's moderation. Labelers the person subscribes to are not asked, and neither are the words they mute. Someone who relies on those should know that the Feed falls short of the app there.
 
 ## Taking part
 

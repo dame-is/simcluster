@@ -21,7 +21,6 @@ function db(over: Partial<Db> = {}): Db {
 		messages: [],
 		threads: [],
 		replies: [],
-		experiments: [],
 		scores: [],
 		answers: [],
 		answerReplies: [],
@@ -56,10 +55,10 @@ describe('who a write in the rooms tells', () => {
 			kind: 'message',
 			id: `${ADA}/3lbcdefghij2b`,
 			text: 'yes, and @cy.example.org too',
-			channel: 'forum',
+			channel: 'polls',
 			parent: `${BO}/3lbcdefghij2a`
 		};
-		const path = '/chat?channel=forum#line-did_plc_ada~3lbcdefghij2b';
+		const path = '/chat?channel=polls#line-did_plc_ada~3lbcdefghij2b';
 		expect(relayItems(line, db(), members, ADA)).toEqual([
 			{ ref: line.id, to: CY, why: 'mention', room: 'chat', path },
 			{ ref: line.id, to: BO, why: 'reply', room: 'chat', path }
@@ -165,7 +164,7 @@ describe('who a write in the rooms tells', () => {
 				kind: 'message',
 				id: `${ADA}/3lbcdefghij2b`,
 				text: 'that was a good one',
-				channel: 'forum',
+				channel: 'polls',
 				parent: `${CY}/3lbcdefghij29`
 			}
 		];

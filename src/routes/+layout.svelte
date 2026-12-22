@@ -7,14 +7,20 @@
 	import favicon from '#lib/assets/favicon.svg';
 	import { access, building, gate } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
-	import { wantFaces } from '#lib/atproto/faces.svelte.ts';
+	import AwayNote from '#lib/away/AwayNote.svelte';
+	import AwaySummary from '#lib/away/AwaySummary.svelte';
+	import { faceFor, wantFaces } from '#lib/atproto/faces.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
+	import { known } from '#lib/atproto/known.svelte.ts';
 	import { moderation } from '#lib/atproto/moderation.svelte.ts';
+	import { haveNames } from '#lib/atproto/names.svelte.ts';
 	import { hidden } from '#lib/blocks/hidden.svelte.ts';
+	import { labelChoices } from '#lib/labels/choices.svelte.ts';
 	import { declaration } from '#lib/clients/declaration.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import LinkPicker from '#lib/clients/LinkPicker.svelte';
 	import Peek from '#lib/directory/Peek.svelte';
+	import { profiles } from '#lib/directory/profiles.svelte.ts';
 	import MinimapCorner from '#lib/floor/MinimapCorner.svelte';
 	import { homeScreen } from '#lib/install/install.svelte.ts';
 	import InstallHint from '#lib/install/InstallHint.svelte';
@@ -31,7 +37,7 @@
 	import { lookedUpTo } from '#lib/news/news.ts';
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
 	import { push } from '#lib/push/push.svelte.ts';
-	import { roomById, roomForPath } from '#lib/rooms.ts';
+	import { isClosed, roomById, roomForPath } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
 	import ChannelPanel from '#lib/talk/ChannelPanel.svelte';
 	import { talk } from '#lib/talk/channels.svelte.ts';
@@ -42,6 +48,7 @@
 	import TourNote from '#lib/tour/TourNote.svelte';
 	import { tour } from '#lib/tour/tour.svelte.ts';
 	import Arrival from '#lib/ui/Arrival.svelte';
+	import { busy } from '#lib/ui/busy.svelte.ts';
 	import { dismissOnly } from '#lib/ui/dismiss.ts';
 	import Header from '#lib/ui/Header.svelte';
 	import { dismissSplash } from '#lib/ui/splash.ts';
@@ -102,11 +109,13 @@
 
 	// Wherever this tab goes, say so: that is what presence is.
 	$effect(() => {
-		presence.go(roomForPath(page.url.pathname)?.id ?? 'floor');
+		const room = roomForPath(page.url.pathname);
+		presence.go(room && !isClosed(room) ? room.id : 'floor');
 	});
 
-	// Whoever signs in, ask the group what they are to it; whoever signs out, forget it,
-	// and let go of this device if it was tied to them for notifications.
+	// Whoever signs in, ask the group what they are to it, and find what this browser kept of
+	// everyone's names; whoever signs out, forget it, and let go of this device if it was tied
+	// to them for notifications.
 	let standingOf: string | null = null;
 	$effect(() => {
 		const did = account.did;
@@ -116,8 +125,15 @@
 				void push.signedOut(standingOf);
 			}
 			standingOf = did;
+			void known.open(did);
 			if (did) void group.loadStanding();
 		});
+	});
+
+	// A member's own name and face, for the header to open with on their next visit.
+	$effect(() => {
+		const did = group.isMember ? account.did : null;
+		if (did && profiles.has(did)) known.learnFace(did, faceFor(did) ?? null);
 	});
 
 	// A member reads the member list once, for the names in the rooms.
@@ -148,25 +164,37 @@
 					mayShow: () => settings.mayShow(),
 					// Whoever a kept line, thread or reply mentions or answers can be sent a push.
 					written: (written) => void push.relayWrite(written, store.db),
-					sight: (did) => hidden.sight(did)
+					sight: (did) => hidden.sight(did),
+					named: haveNames
 				})
 		);
 	});
 
 	// For a member, the blocks either way between them and everyone who has
-	// written in the rooms (and in the redthat community and the Photos room's
+	// written in the rooms (and in the redth.at community and the Photos room's
 	// pool, once each is open) are read, and whom they mute, if they want
 	// people they mute hidden and have let the site see that (src/lib/blocks).
+	// Whom they block themselves is asked of their own server while the group is
+	// still saying whether they are a member, since the rooms can't open without it.
 	$effect(() => {
-		const session = group.isMember ? account.session : null;
+		const asked = group.isMember || access().kind === 'checking';
+		const session = asked ? account.session : null;
 		const rooms = store.shared?.writers ?? [];
 		const others = [...(redthat.space?.writers ?? []), ...(photos.space?.writers ?? [])];
 		const writers = others.length ? [...new Set([...rooms, ...others])] : rooms;
-		const mutes = settings.mutes === 'hide' && account.readingMutes !== 'no';
+		const mutes = group.isMember && settings.mutes === 'hide' && account.readingMutes !== 'no';
 		untrack(() => hidden.keep(session, writers, mutes));
 	});
 
-	// The Rainshare board, the redthat community and the photos, each opened in its room, are
+	// What the person has chosen on Bluesky about adult content and other pictures under a
+	// warning, once they let the site see it, so the same holds here (src/lib/labels).
+	$effect(() => {
+		const session = account.session;
+		const allowed = account.readingLabelPrefs !== 'no';
+		untrack(() => labelChoices.keep(session, allowed));
+	});
+
+	// The Rainshare board, the redth.at community and the photos, each opened in its room, are
 	// shut again on signing out, and for someone a room no longer lets in while it is being built.
 	$effect(() => {
 		const session = account.session;
@@ -178,6 +206,15 @@
 			redthat.keep(session, member && !redthatShut);
 			photos.keep(session, member && !photosShut);
 		});
+	});
+
+	// While what is showing is from the last visit, and what has changed since is still being
+	// read, the mark waits: nothing else says so, since there is nothing to stand in for.
+	const catchingUp = $derived(
+		[store.shared, redthat.space, photos.space, rainshare.space].some((one) => one?.catchingUp)
+	);
+	$effect(() => {
+		if (catchingUp) return busy.hold();
 	});
 
 	// The shared rooms hear where this tab is, and look for news more often wherever a channel
@@ -218,7 +255,8 @@
 	$effect(() => {
 		const room = roomForPath(page.url.pathname);
 		const did = account.did;
-		if (!room || !did || access().kind !== 'member' || gate(room).kind !== 'open') return;
+		if (!room || isClosed(room) || !did) return;
+		if (access().kind !== 'member' || gate(room).kind !== 'open') return;
 		untrack(() => tour.visit(room.id, did, guide.seen.has(room.id)));
 	});
 
@@ -278,7 +316,7 @@
 	});
 
 	// Back from signing in as the group to hide, pin or unpin something in the rooms (or hide
-	// something in the redthat community): it is done once they are open.
+	// something in the redth.at community): it is done once they are open.
 	$effect(() => {
 		void account.groupSession;
 		void store.shared?.status;
@@ -325,6 +363,8 @@
 	<ReactionPicker />
 	<ChannelPanel />
 	<Summons />
+	<AwayNote />
+	<AwaySummary />
 {/if}
 
 <style>

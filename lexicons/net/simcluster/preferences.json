@@ -40,6 +40,7 @@
 							"triadic",
 							"complementary",
 							"analogous",
+							"trans",
 							"mono",
 							"grayscale",
 							"contrast"
@@ -76,6 +77,18 @@
 						"maxLength": 32,
 						"knownValues": ["hide", "show"],
 						"description": "Whether the accounts this person mutes on Bluesky are hidden from them in the group's rooms: what those accounts write there stands behind a stub they can open, and where they are isn't shown. Missing: hidden. Blocks are not a choice here: the site always hides an account the person blocks, or that blocks them."
+					},
+					"awaySummary": {
+						"type": "string",
+						"maxLength": 32,
+						"knownValues": ["card", "notification", "off"],
+						"description": "How the site offers a summary of what happened in the rooms while this person was away: as a card at the top of the window, as one of their notifications, or not at all (off also takes it out of the overview). Missing: the site's default, a card."
+					},
+					"awayAfter": {
+						"type": "string",
+						"maxLength": 32,
+						"knownValues": ["8h", "24h"],
+						"description": "After how long away the summary is offered: 8 hours or a day. Missing: the site's default, 8 hours."
 					},
 					"updatedAt": {
 						"type": "string",

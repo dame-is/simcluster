@@ -28,7 +28,7 @@ export type Access =
 
 export type Gate =
 	| Access
-	/** A member, and the rooms are being read for the first time. */
+	/** A member, and there is nothing whole to show yet: the rooms are being read, or who is in them is. */
 	| { kind: 'opening' }
 	/** A member, but the group has not made its rooms space (or not let them in it). */
 	| { kind: 'closed' }
@@ -92,9 +92,11 @@ export function gate(room: Room): Gate {
 	if (!room.keeps) return { kind: 'open' };
 	const shared = store.shared;
 	switch (shared?.status) {
+		case 'opening':
 		case 'live':
 		case 'error':
-			return { kind: 'open' };
+			// From what this browser kept of the last visit, they can open before they have been read again.
+			return { kind: shared.ready ? 'open' : 'opening' };
 		case 'missing':
 			return { kind: 'closed' };
 		case 'denied':

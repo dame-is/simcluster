@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { access, building, locked, whoGetsIn } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
+	import { away } from '#lib/away/away.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { composer } from '#lib/bluesky/composer.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
@@ -18,7 +19,7 @@
 	import Kbd from '#lib/keys/Kbd.svelte';
 	import { capsOf, chordsOf } from '#lib/keys/keys.ts';
 	import { keys } from '#lib/keys/keys.svelte.ts';
-	import { ABOUT, HOME_NAME, PAGES, placeFor, type Up } from '#lib/place.ts';
+	import { ABOUT, HOME_NAME, PAGES, placeFor, SETTINGS, type Up } from '#lib/place.ts';
 	import { ROOMS, roomById, subColor, subroomsOf } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
 	import { SITE_LINE, SITE_NAME, TANGLED_URL } from '#lib/site.ts';
@@ -96,7 +97,8 @@
 		jump?: Stop;
 		/** Whether it is where going back goes. */
 		first?: boolean;
-		glyph?: 'post' | 'door' | 'shade' | 'palette' | 'map' | 'dock' | 'keys' | 'report' | 'out';
+		glyph?:
+			'post' | 'door' | 'shade' | 'palette' | 'map' | 'dock' | 'keys' | 'report' | 'out' | 'away';
 	};
 
 	/** How many people the list shows before anything is typed. */
@@ -147,6 +149,15 @@
 				words: 'what is the simcluster help how it works info information',
 				href: ABOUT.path,
 				here: page.url.pathname.startsWith(ABOUT.path)
+			},
+			// Ahead of the rooms too, so that it is in sight when the sheet opens.
+			{
+				id: SETTINGS.path,
+				kind: 'page',
+				label: SETTINGS.name,
+				words: 'preferences options choices',
+				href: SETTINGS.path,
+				here: page.url.pathname.startsWith(SETTINGS.path)
 			}
 		];
 		for (const room of ROOMS) {
@@ -154,7 +165,7 @@
 				id: room.id,
 				kind: 'room',
 				label: room.name,
-				words: `${room.doing} ${room.blurb}`,
+				words: `${room.id} ${room.doing} ${room.blurb}`,
 				href: room.path,
 				color: room.color,
 				shut: locked(room),
@@ -231,6 +242,17 @@
 
 	const things = $derived.by((): Item[] => {
 		const list: Item[] = [];
+		// Back after a while away: what happened meanwhile, however it was offered, unless it is off (src/lib/away).
+		if (now.kind === 'member' && away.way !== 'off' && away.at(clock.now)) {
+			list.push({
+				id: 'away',
+				kind: 'do',
+				label: 'What happened while you were away',
+				words: 'since you were gone last here missed catch up summary recap back welcome news',
+				glyph: 'away',
+				run: () => away.show()
+			});
+		}
 		if (account.status === 'in') {
 			list.push({
 				id: 'post',
@@ -580,6 +602,16 @@
 						stroke="currentColor"
 						stroke-width="2"
 						stroke-linecap="round"
+					/>
+				{:else if item.glyph === 'away'}
+					<!-- A clock, with the way round it going back. -->
+					<path
+						d="M2.6 8.8A5.5 5.5 0 1 0 4.1 4.1M2.25 2.25v2.6h2.6M8 5v3.25l2.25 1.4"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.5"
+						stroke-linecap="round"
+						stroke-linejoin="round"
 					/>
 				{:else if item.glyph === 'map'}
 					<!-- A corner of the screen with the floor in it, and someone on the floor. -->

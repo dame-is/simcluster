@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { roomById, type Room } from '#lib/rooms.ts';
+import { roomById, UNDER_CONSTRUCTION, type Room } from '#lib/rooms.ts';
 
 // Stand-ins for who is signed in, what the group said, and how the rooms are doing.
 const fake = vi.hoisted(() => ({
@@ -9,7 +9,7 @@ const fake = vi.hoisted(() => ({
 		standing: null as { member: boolean; roles?: string[] } | null,
 		error: null as string | null
 	},
-	store: { shared: null as { status: string; error: string | null } | null }
+	store: { shared: null as { status: string; error: string | null; ready?: boolean } | null }
 }));
 
 vi.mock('./account.svelte.ts', () => ({ account: fake.account }));
@@ -64,7 +64,7 @@ describe('access', () => {
 describe('gate', () => {
 	it('keeps the kept rooms shut to someone signed out, and to someone not in the group', () => {
 		fake.account.status = 'out';
-		for (const id of ['chat', 'forum', 'polls', 'lab', 'arcade', 'icebreakers', 'whiteboard']) {
+		for (const id of ['chat', 'polls', 'arcade', 'icebreakers', 'whiteboard']) {
 			expect(gate(room(id)).kind, id).toBe('out');
 			expect(locked(room(id)), id).toBe(true);
 		}
@@ -94,21 +94,32 @@ describe('gate', () => {
 	it('lets a member into the kept rooms once the rooms space is open to them', () => {
 		signedIn(true);
 		expect(gate(room('chat')).kind).toBe('opening');
-		fake.store.shared = { status: 'opening', error: null };
+		fake.store.shared = { status: 'opening', error: null, ready: false };
 		expect(gate(room('chat')).kind).toBe('opening');
-		fake.store.shared = { status: 'live', error: null };
+		// Read, but not known yet of everyone in them whether they are hidden from this member.
+		fake.store.shared = { status: 'live', error: null, ready: false };
+		expect(gate(room('chat')).kind).toBe('opening');
+		fake.store.shared = { status: 'live', error: null, ready: true };
+		expect(gate(room('polls')).kind).toBe('open');
+		// A room that has closed is for whoever it was for.
 		expect(gate(room('forum')).kind).toBe('open');
 		// A failed read after the first still shows the room, with the error above it.
-		fake.store.shared = { status: 'error', error: 'Trying again.' };
-		expect(gate(room('forum')).kind).toBe('open');
+		fake.store.shared = { status: 'error', error: 'Trying again.', ready: true };
+		expect(gate(room('polls')).kind).toBe('open');
+	});
+
+	it('opens a room as it was on the last visit, before it has been read again', () => {
+		signedIn(true);
+		fake.store.shared = { status: 'opening', error: null, ready: true };
+		expect(gate(room('chat')).kind).toBe('open');
 	});
 
 	it('says when the group has no rooms space, or the sign-in may not use it', () => {
 		signedIn(true);
 		fake.store.shared = { status: 'missing', error: null };
-		expect(gate(room('lab')).kind).toBe('closed');
+		expect(gate(room('polls')).kind).toBe('closed');
 		fake.store.shared = { status: 'denied', error: 'Sign in again to grant it.' };
-		expect(gate(room('lab'))).toEqual({ kind: 'denied', error: 'Sign in again to grant it.' });
+		expect(gate(room('polls'))).toEqual({ kind: 'denied', error: 'Sign in again to grant it.' });
 	});
 });
 
@@ -116,20 +127,22 @@ describe('a room under construction', () => {
 	it('is shut to a member who is not an admin, with its own reason', () => {
 		signedIn(true, ['member', 'group-a']);
 		expect(isAdmin()).toBe(false);
-		for (const id of ['redthat', 'photos']) {
+		for (const id of UNDER_CONSTRUCTION) {
 			expect(gate(room(id)), id).toEqual({ kind: 'building' });
 			expect(building(room(id)), id).toBe(true);
 			expect(locked(room(id)), id).toBe(true);
 		}
 		// The rooms that are finished are as they were.
-		expect(gate(room('rainshare')).kind).toBe('open');
-		expect(locked(room('rainshare'))).toBe(false);
+		for (const id of ['rainshare', 'redthat']) {
+			expect(gate(room(id)).kind, id).toBe('open');
+			expect(locked(room(id)), id).toBe(false);
+		}
 	});
 
 	it('lets an admin in', () => {
 		signedIn(true, ['admin']);
 		expect(isAdmin()).toBe(true);
-		for (const id of ['redthat', 'photos']) {
+		for (const id of UNDER_CONSTRUCTION) {
 			expect(gate(room(id)).kind, id).toBe('open');
 			expect(building(room(id)), id).toBe(false);
 			expect(locked(room(id)), id).toBe(false);

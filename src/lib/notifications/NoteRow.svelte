@@ -10,11 +10,9 @@
 			'M10.5 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zm0 0v1a1.5 1.5 0 0 0 3 0V8a5.5 5.5 0 1 0-2.2 4.4',
 		quote: 'M3 9.5h3.5V13H3zm0 0C3 6 4 4.5 6.5 3.5M9.5 9.5H13V13H9.5zm0 0c0-3.5 1-5 3.5-6',
 		poll: 'M3 13V8m5 5V3m5 10V6',
-		up: 'M8 13V3.5M4 7.5l4-4 4 4',
 		question: 'M5.8 6a2.3 2.3 0 1 1 3.3 2.1c-.7.4-1.1.9-1.1 1.6V10.5M8 12.5v.5',
 		beat: 'M5 2.5h6v3.5a3 3 0 0 1-6 0zM5 4H2.5c0 2 1 3 2.6 3.1M11 4h2.5c0 2-1 3-2.6 3.1M8 9v2.5M5.5 13.5h5',
 		thread: 'M3 4h10M3 8h10M3 12h6',
-		lab: 'M6 2.5v4L2.8 12a1 1 0 0 0 .9 1.5h8.6a1 1 0 0 0 .9-1.5L10 6.5v-4M5 2.5h6',
 		announcement: 'M2.5 6.5v3h2l5 3v-9l-5 3zM12 5.5a3.5 3.5 0 0 1 0 5',
 		post: 'M3.5 2.5h6l3 3v8h-9zM9.5 2.5v3h3M5.5 8.5h5M5.5 11h3',
 		pack: 'M2.5 5.5h11v8h-11zM5.5 5.5v-2h5v2M2.5 8.5h11',
@@ -23,7 +21,8 @@
 		contact:
 			'M3 2.5h10v11H3zM8 8.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM5 12c.4-1.4 1.5-2.2 3-2.2s2.6.8 3 2.2',
 		react:
-			'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM5.5 9.3c.6.9 1.5 1.4 2.5 1.4s1.9-.5 2.5-1.4M6 6.5v.5M10 6.5v.5'
+			'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM5.5 9.3c.6.9 1.5 1.4 2.5 1.4s1.9-.5 2.5-1.4M6 6.5v.5M10 6.5v.5',
+		away: 'M2.6 8.8A5.5 5.5 0 1 0 4.1 4.1M2.25 2.25v2.6h2.6M8 5v3.25l2.25 1.4'
 	};
 
 	/** Which mark a kind wears. */
@@ -45,8 +44,6 @@
 		votes: 'poll',
 		poll: 'poll',
 		'poll-closed': 'poll',
-		upvotes: 'up',
-		experiment: 'lab',
 		answer: 'question',
 		'question-up': 'question',
 		beat: 'beat',
@@ -58,16 +55,18 @@
 		'starterpack-joined': 'pack',
 		verified: 'verified',
 		unverified: 'unverified',
-		'contact-match': 'contact'
+		'contact-match': 'contact',
+		away: 'away'
 	};
 </script>
 
 <script lang="ts">
 	import { faceFor } from '#lib/atproto/faces.svelte.ts';
+	import { away } from '#lib/away/away.svelte.ts';
 	import { client } from '#lib/clients/client.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { timeAgo } from '#lib/data/text.ts';
-	import { ROOMS } from '#lib/rooms.ts';
+	import { roomById } from '#lib/rooms.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { whoLine, type Note } from './notes.ts';
 
@@ -77,7 +76,9 @@
 	 * at) are tinted and dotted. An announcement is drawn whole, as a note
 	 * pinned up, rather than as a line. One from Bluesky says whether it is
 	 * from the cluster: if so it wears the Feed's ink and a simcluster tag,
-	 * and if not it is drawn quieter, with no ink.
+	 * and if not it is drawn quieter, with no ink. What happened while the
+	 * member was away goes nowhere: pressing it opens the summary of it
+	 * (src/lib/away).
 	 */
 	let {
 		note,
@@ -101,13 +102,17 @@
 	const external = $derived(!!href && /^https?:\/\//.test(href));
 	/** From Bluesky, and from someone outside the cluster. */
 	const elsewhere = $derived(note.source === 'bluesky' && !note.cluster);
-	const room = $derived(ROOMS.find((r) => r.id === note.room));
+	/** The time away: a button that opens its summary, wherever the list is. */
+	const opens = $derived(note.source === 'away');
+	const room = $derived(note.room && roomById(note.room));
 	const where = $derived(
 		note.source === 'bluesky'
 			? 'Bluesky'
 			: note.source === 'announcement'
 				? 'Announcement'
-				: room?.name
+				: note.source === 'away'
+					? 'Welcome back'
+					: room?.name
 	);
 	const names = $derived(
 		whoLine(
@@ -153,16 +158,24 @@
 	</article>
 {:else}
 	<svelte:element
-		this={href ? 'a' : 'div'}
+		this={href ? 'a' : opens ? 'button' : 'div'}
 		class="note"
 		data-fresh={fresh || undefined}
 		data-elsewhere={elsewhere || undefined}
 		style:--room={room?.color}
 		{href}
+		type={opens ? 'button' : undefined}
 		target={external ? '_blank' : undefined}
 		rel={external ? 'noopener' : undefined}
-		onclick={href ? onpick : undefined}
-		role={href ? undefined : 'group'}
+		onclick={href
+			? onpick
+			: opens
+				? () => {
+						onpick?.();
+						away.show();
+					}
+				: undefined}
+		role={href || opens ? undefined : 'group'}
 	>
 		<span class="faces" data-many={faces.length > 1 || undefined} aria-hidden="true">
 			{#if faces.length}
@@ -234,8 +247,19 @@
 		transition: background var(--motion-quick) var(--ease-soft);
 	}
 
-	a.note:hover {
+	a.note:hover,
+	button.note:hover {
 		background: var(--bg-secondary);
+	}
+
+	/* The time away opens its summary where the list is, so it is a button, drawn as the rest. */
+	button.note {
+		width: 100%;
+		margin: 0;
+		font: inherit;
+		text-align: left;
+		background: none;
+		cursor: pointer;
 	}
 
 	.note[data-fresh] {
@@ -243,7 +267,8 @@
 		border-color: var(--accent-soft-border);
 	}
 
-	a.note[data-fresh]:hover {
+	a.note[data-fresh]:hover,
+	button.note[data-fresh]:hover {
 		background: color-mix(in srgb, var(--accent-soft) 70%, var(--bg-secondary));
 	}
 

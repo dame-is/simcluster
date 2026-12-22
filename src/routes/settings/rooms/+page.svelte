@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { away } from '#lib/away/away.svelte.ts';
+	import { AWAY_AFTERS, AWAY_WAYS } from '#lib/away/choice.ts';
 	import { watching } from '#lib/news/watch.svelte.ts';
 	import { NEW_IN, NEWS_MODES, type NewsMode } from '#lib/news/watch.ts';
 	import { NEWSY } from '#lib/news/news.ts';
@@ -6,6 +8,7 @@
 	import AreaHead from '#lib/settings/AreaHead.svelte';
 	import Members from '#lib/settings/Members.svelte';
 	import Setting from '#lib/settings/Setting.svelte';
+	import { settings } from '#lib/settings/settings.svelte.ts';
 	import { guide } from '#lib/tour/guide.svelte.ts';
 	import { isOut } from '#lib/tour/steps.ts';
 	import TourBar from '#lib/tour/TourBar.svelte';
@@ -14,7 +17,8 @@
 
 	/**
 	 * Rooms, an area of Settings (src/lib/settings/areas.ts): how each room
-	 * tells a member there is something new in it, and the tour round them.
+	 * tells a member there is something new in it, what they are told when
+	 * they come back after a while away, and the tour round the rooms.
 	 *
 	 * What is new (src/lib/news/watch.ts): whether Home points the way to
 	 * rooms that are off the screen at all, and for each room that can have
@@ -23,6 +27,10 @@
 	 * The chips at Home's edge are called pointers here, since each points
 	 * the way to its room; in the code they are pulls
 	 * (src/lib/floor/Pulls.svelte).
+	 *
+	 * Coming back (src/lib/away): whether what happened while they were away
+	 * is offered as a card, as a notification or not at all, and after how
+	 * long away.
 	 *
 	 * The tour (src/lib/tour): whether it is out, and how far round it they
 	 * are.
@@ -64,7 +72,7 @@
 <AreaHead id="rooms" />
 
 <Members
-	about="Each room tells a member how many new things it holds since they last looked, and Home points the way to it. Members choose which rooms do that, and whether the tour is out."
+	about="Each room tells a member how many new things it holds since they last looked, and Home points the way to it. Members choose which rooms do that, how they hear what happened while they were away, and whether the tour is out."
 >
 	<Setting name="Pointers on Home">
 		{#snippet control(by)}
@@ -138,6 +146,44 @@
 		</div>
 	</Setting>
 
+	<Setting name="When you come back" id="away">
+		{#snippet control(by)}
+			<Switch
+				options={AWAY_WAYS}
+				value={away.way}
+				pick={(id) => settings.set({ awaySummary: id })}
+				labelledby={by}
+			/>
+		{/snippet}
+		<p>
+			Back after a while away, the site tells you what happened in the rooms while you were gone:
+			where things were added, when, who took part, and what’s for you.
+		</p>
+		{#if away.way !== 'off'}
+			<div class="after">
+				<span class="small muted" id="away-after">Once I’ve been away for</span>
+				<Switch
+					options={AWAY_AFTERS}
+					value={away.after}
+					pick={(id) => settings.set({ awayAfter: id })}
+					labelledby="away-after"
+				/>
+			</div>
+			<p class="small muted">
+				{away.way === 'card'
+					? 'A card comes up at the top of the window.'
+					: 'It comes as one of your notifications, and the bell counts it.'}
+				Either way it stays in the overview for 12 hours after you come back. Away counts from when you
+				were last on the site in this browser, or looked in a room on any device, whichever was later.
+			</p>
+		{:else}
+			<p class="small muted">
+				Nothing is shown when you come back, in the overview either. This browser still notes when
+				you were last here, and keeps that to itself, so turning it back on works straight away.
+			</p>
+		{/if}
+	</Setting>
+
 	<Setting name="Tour">
 		{#snippet control(by)}
 			<Switch
@@ -178,6 +224,14 @@
 
 	.key dd {
 		color: var(--text-secondary);
+	}
+
+	/* A second choice under the first, with its question beside it. */
+	.after {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px 12px;
 	}
 
 	.rooms {

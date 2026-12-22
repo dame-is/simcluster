@@ -225,7 +225,7 @@ describe('when each room was looked at', () => {
 			roomsLooked: {
 				rooms: [
 					{ room: 'chat', at: EARLY },
-					{ room: 'lab', at: EARLY }
+					{ room: 'polls', at: EARLY }
 				]
 			}
 		};
@@ -233,7 +233,7 @@ describe('when each room was looked at', () => {
 			roomsLooked: {
 				rooms: [
 					{ room: 'chat', at: LATE },
-					{ room: 'lab', at: EARLY }
+					{ room: 'polls', at: EARLY }
 				]
 			}
 		};
@@ -347,5 +347,27 @@ describe('which rooms are watched', () => {
 		const record = recordOf({ roomNews: muted }, { roomNews: { rooms: [] } }, NOW);
 		expect(record.roomNews).toEqual({ rooms: [] });
 		expect(recordOf({ roomNews: muted }, { theme: 'dark' }, NOW).roomNews).toEqual(muted);
+	});
+});
+
+describe('how and when the summary of time away is offered', () => {
+	it('is read when it is one of the choices, and not otherwise', () => {
+		expect(prefsOf({ awaySummary: 'notification' })).toEqual({ awaySummary: 'notification' });
+		expect(prefsOf({ awaySummary: 'off' })).toEqual({ awaySummary: 'off' });
+		expect(prefsOf({ awaySummary: 'sometimes' })).toEqual({});
+		expect(prefsOf({ awaySummary: 8 })).toEqual({});
+		expect(prefsOf({ awayAfter: '24h' })).toEqual({ awayAfter: '24h' });
+		expect(prefsOf({ awayAfter: '1h' })).toEqual({});
+	});
+
+	it('is set over what was there, and left as it is by a change to something else', () => {
+		expect(recordOf({ awaySummary: 'card' }, { awaySummary: 'off' }, NOW).awaySummary).toBe('off');
+		const kept = recordOf(
+			{ awaySummary: 'notification', awayAfter: '24h' },
+			{ theme: 'dark' },
+			NOW
+		);
+		expect(kept.awaySummary).toBe('notification');
+		expect(kept.awayAfter).toBe('24h');
 	});
 });

@@ -17,7 +17,7 @@
 		rooms: {
 			name: 'The rooms',
 			about:
-				'Mentions, calls to the chat with @@, replies in the forum and comments on your polls. It says who and where, not what they wrote.'
+				'Mentions, calls to the chat with @@, replies to you there and comments on your polls. It says who and where, not what they wrote.'
 		},
 		announcements: {
 			name: 'Announcements',

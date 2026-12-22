@@ -8,7 +8,12 @@
  * list of who has written (the writer set) and decides who may read. There
  * is no live stream of a space to a browser yet, so this asks the host every
  * few seconds which repos have changed and pulls only those, and only what
- * changed in them. It stops asking while the tab is hidden.
+ * changed in them (./copy.ts). It stops asking while the tab is hidden.
+ *
+ * The browser keeps a copy of what was read, for as long as its member is
+ * signed in, so a visit after the first opens on the rooms as they were
+ * left and catches up from there. They open when there is something whole
+ * to show, and not member by member (./opening.svelte.ts).
  *
  * Who is around comes first. Pulling a repo whole, the first time, can take
  * a while, so on opening the rooms first read just the record that says
@@ -28,7 +33,6 @@
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { SpaceClient } from '@atproto/lex-space';
-import type { Cid } from '@atproto/lex-data';
 import { screen, type Sight } from '#lib/blocks/hidden.ts';
 import { clock } from '#lib/data/clock.svelte.ts';
 import { sameStatus, type Status } from '#lib/data/status.ts';
@@ -46,8 +50,11 @@ import type { Written } from '#lib/push/relay.ts';
 import { channelOf, MAIN, type ChannelId } from '#lib/talk/channels.ts';
 import { pinsOf } from '#lib/talk/pins.ts';
 import { COLLECTIONS, GROUP, LABEL, ROOMS_SPACE } from './config.ts';
+import { SpaceCopy, type Copied, type Listed } from './copy.ts';
+import { LANES, lanes } from './lanes.ts';
 import { nameOf } from './names.svelte.ts';
-import { tidTime } from './tid.ts';
+import { Opening, type OpeningOptions } from './opening.svelte.ts';
+import { didResolver } from './resolver.ts';
 import { missingScope, notAllowed, refusalOf as codeOf } from './xrpc.ts';
 import {
 	ballotKeys,
@@ -62,7 +69,6 @@ import {
 	reactionKeys,
 	toDb,
 	uriOfId,
-	voteKey,
 	type Rec,
 	type Write
 } from './records.ts';
@@ -83,10 +89,6 @@ const SLOW_MS = 20_000;
 const BACKOFF_MS = 60_000;
 /** How often a member says where they are while the tab is open. */
 const BEAT_MS = 90_000;
-/** How many repos are pulled at once. */
-const LANES = 4;
-/** How many presence records are read at once, on opening: each is small. */
-const GLANCES = 8;
 /** The longest who is around is waited for, on opening, before what has come is taken as all there is. */
 const GLANCE_MS = 4_000;
 /** A repo last written longer ago than this holds nobody who is around now: the presence window, and some leeway for servers' clocks. */
@@ -94,7 +96,7 @@ const LATELY_MS = PRESENCE_WINDOW + 2 * 60_000;
 
 type Space = SpaceClient<typeof net.simcluster.rooms.main>;
 
-export type SharedRoomsOptions = {
+export type SharedRoomsOptions = OpeningOptions & {
 	/**
 	 * Asked just before each time this tab says where the member is: whether
 	 * it still may. src/lib/settings answers, reading the member's settings
@@ -117,24 +119,10 @@ export type SharedRoomsOptions = {
 	 */
 	sight?: (did: string) => Sight;
 };
-type Head = NonNullable<Parameters<SpaceClient['pullRepo']>[0]['head']>;
 type AnyRecord = Parameters<SpaceClient['createRecord']>[0];
 
-/** Run `work` on each item, a few at a time. */
-async function lanes<T>(items: T[], work: (item: T) => Promise<void>, width = LANES) {
-	let next = 0;
-	await Promise.all(
-		Array.from({ length: Math.min(width, items.length) }, async () => {
-			while (next < items.length) await work(items[next++]);
-		})
-	);
-}
-
-/** When a repo was last written, by the writer set's revisions; now, when they do not say. */
-function writtenAt(writer: { repoRev: string; spaceRev: string }): number {
-	const times = [tidTime(writer.repoRev), tidTime(writer.spaceRev)].filter((t) => t !== null);
-	return times.length ? Math.max(...times) : Date.now();
-}
+/** A record of this member's, or of the group's, not yet read back: it has no CID until it is. */
+const unread = (rec: Rec): Copied => ({ ...rec, cid: '' });
 
 export class SharedRooms {
 	status = $state<RoomsStatus>('opening');
@@ -144,12 +132,11 @@ export class SharedRooms {
 	readonly did: string;
 
 	#space: Space;
+	#copy: SpaceCopy;
 	/** Every record read, plus the member's own that are on their way. */
-	#recs = new Map<string, Rec>();
-	#cids = new Map<string, Cid>();
-	#heads = new Map<string, Head>();
+	#recs: Map<string, Copied>;
 	/** The member's writes not yet confirmed: the record, or null for a deletion. */
-	#pending = new Map<string, Rec | null>();
+	#pending = new Map<string, Copied | null>();
 	/** How many sends each thing (`repo/rkey`) has on their way: more than one when it is changed again before the first has saved. */
 	#unsaved = new Map<string, number>();
 	/** Counts every send that starts or settles, so whatever shows a thing as on its way looks again. */
@@ -164,12 +151,12 @@ export class SharedRooms {
 		channel: ChannelId;
 		parent: string | null;
 	} | null>(null);
-	#cursor: string | undefined;
-	/** Repos whose last pull failed (their server was down, say), to try again next time. */
-	#retry = new Set<string>();
-	#version = $state(0);
+	#opening: Opening;
 	/** Whether the presence records read first, on opening, have come (or been waited for long enough). */
 	#glanced = $state(false);
+	/** Whoever could be around and has not been looked for yet, on opening. */
+	#around = new Set<string>();
+	#glanceTimer: ReturnType<typeof setTimeout> | undefined;
 
 	#closed = false;
 	#running = false;
@@ -198,20 +185,67 @@ export class SharedRooms {
 		this.#mayShow = options.mayShow ?? (async () => true);
 		this.#written = options.written ?? (() => {});
 		this.#sight = options.sight ?? (() => null);
+		this.#opening = new Opening(options);
 		// The session is the agent: requests go to the member's own server, signed with their key.
 		const agent = {
 			did: session.did,
 			fetchHandler: (path: `/${string}`, init: RequestInit) => session.fetchHandler(path, init)
 		};
-		this.#space = SpaceClient.openSpace(net.simcluster.rooms.main, ROOMS_SPACE, { agent });
+		this.#space = SpaceClient.openSpace(net.simcluster.rooms.main, ROOMS_SPACE, {
+			agent,
+			didResolver
+		});
+		this.#copy = new SpaceCopy(this.#space, {
+			space: ROOMS_SPACE,
+			did: this.did,
+			name: 'Rooms',
+			changed: () => {
+				this.#reapply();
+				this.#opening.changed();
+			}
+		});
+		this.#recs = this.#copy.recs;
 		document.addEventListener('visibilitychange', this.#onVisibility);
-		void this.#sync();
+		void this.#open();
 		this.#beat = setInterval(() => this.#sayWhere(), BEAT_MS);
+	}
+
+	/** Open on what was kept from the last visit, if anything was, and catch up. */
+	async #open() {
+		// Nothing is asked of the host until this is done, so the two do not get in each other's way.
+		this.#running = true;
+		const kept = await this.#copy.restore();
+		this.#running = false;
+		if (this.#closed) return;
+		if (kept) {
+			this.#reapply();
+			this.#opening.from(() => this.writers);
+		}
+		await this.#sync();
+	}
+
+	/**
+	 * Whether the rooms can be shown: they have been read, on this visit or
+	 * the last, and who is in them is known, or has been waited for long
+	 * enough (./opening.svelte.ts). Once so, it stays so.
+	 */
+	get ready(): boolean {
+		return this.#opening.ready;
+	}
+
+	/** How far the first read of all has got, while there is nothing to show yet (./opening.svelte.ts). */
+	get progress() {
+		return this.#opening.progress;
+	}
+
+	/** Whether the rooms are showing as they were on the last visit, while what has changed since is read. */
+	get catchingUp(): boolean {
+		return this.status === 'opening' && this.ready;
 	}
 
 	/** Everything in the rooms, rebuilt when a record changes or a name arrives. */
 	#all = $derived.by(() => {
-		void this.#version;
+		this.#opening.watch();
 		return toDb(this.#recs.values(), nameOf);
 	});
 
@@ -229,7 +263,7 @@ export class SharedRooms {
 
 	/** Who is around, by their presence records, but for whoever is hidden from this member. */
 	here = $derived.by(() => {
-		void this.#version;
+		this.#opening.watch();
 		return presenceOf(this.#recs.values(), clock.now).filter(
 			(here) => this.#sight(here.did) === null
 		);
@@ -241,7 +275,7 @@ export class SharedRooms {
 	 * someone new writes, so whatever watches it isn't told of every poll.
 	 */
 	writers = $derived.by(() => {
-		void this.#version;
+		this.#opening.watch();
 		const found = new Set<string>();
 		for (const rec of this.#recs.values()) {
 			if (rec.repo !== this.did && rec.repo !== GROUP.did) found.add(rec.repo);
@@ -255,7 +289,7 @@ export class SharedRooms {
 
 	/** The labels the group has put on things in the rooms, that still stand (src/lib/atproto/moderation.svelte.ts). */
 	labels = $derived.by(() => {
-		void this.#version;
+		this.#opening.watch();
 		return labelsOf(this.#recs.values(), clock.now);
 	});
 
@@ -268,7 +302,7 @@ export class SharedRooms {
 	 * a report is about. Null for anything not read, or that does not fit.
 	 */
 	peek(uri: string) {
-		void this.#version;
+		this.#opening.watch();
 		const at = parseUri(uri);
 		const rec = at && this.#recs.get(keyOf(at.repo, at.collection, at.rkey));
 		return rec ? check(rec) : null;
@@ -287,20 +321,18 @@ export class SharedRooms {
 	) {
 		const key = keyOf(GROUP.did, LABEL, rkey);
 		const before = this.#recs.get(key) ?? null;
-		const rec: Rec | null = record
-			? { repo: GROUP.did, collection: LABEL, rkey, value: record }
-			: null;
+		const rec = record ? unread({ repo: GROUP.did, collection: LABEL, rkey, value: record }) : null;
 		this.#pending.set(key, rec);
 		if (rec) this.#recs.set(key, rec);
 		else this.#recs.delete(key);
-		this.#version++;
+		this.#opening.show();
 		try {
 			await send();
 			this.#schedule(300);
 		} catch (e) {
 			if (before) this.#recs.set(key, before);
 			else this.#recs.delete(key);
-			this.#version++;
+			this.#opening.show();
 			throw e;
 		} finally {
 			if (this.#pending.get(key) === rec) this.#pending.delete(key);
@@ -310,10 +342,19 @@ export class SharedRooms {
 	/** Stop reading and writing: signed out, or no longer a member. */
 	close() {
 		this.#closed = true;
+		this.#copy.close();
 		clearTimeout(this.#timer);
 		clearTimeout(this.#placeTimer);
+		clearTimeout(this.#glanceTimer);
+		this.#opening.close();
 		clearInterval(this.#beat);
 		document.removeEventListener('visibilitychange', this.#onVisibility);
+	}
+
+	/** Stop, and keep nothing of the rooms in this browser: this person may not read them. */
+	#shut() {
+		this.#copy.drop();
+		this.close();
 	}
 
 	/** Ask more often while someone is in the chat or at the whiteboard. */
@@ -329,6 +370,8 @@ export class SharedRooms {
 			this.#sayWhere();
 		} else {
 			clearTimeout(this.#timer);
+			// The tab may not be looked at again before it goes.
+			void this.#copy.keep();
 		}
 	};
 
@@ -350,50 +393,19 @@ export class SharedRooms {
 		if (this.#running || this.#closed) return;
 		this.#running = true;
 		try {
-			const dirty = new Set<string>(this.#retry);
-			/** When each repo listed was last written. */
-			const lately = new Map<string, number>();
-			let top = this.#cursor;
-			for await (const writer of this.#space.writers(
-				this.#cursor ? { cursor: this.#cursor } : {}
-			)) {
-				if (!top || writer.spaceRev > top) top = writer.spaceRev;
-				if (writer.$type === 'com.atproto.space.defs#repoRemoved') {
-					this.#replace(writer.repo, []);
-					this.#heads.delete(writer.repo);
-					this.#retry.delete(writer.repo);
-					dirty.delete(writer.repo);
-					lately.delete(writer.repo);
-				} else {
-					lately.set(writer.repo, writtenAt(writer));
-					if (this.#heads.get(writer.repo)?.rev !== writer.repoRev) dirty.add(writer.repo);
+			await this.#copy.round({
+				listed: (repos) => {
+					this.#glance(repos);
+					this.#opening.begin(repos.length);
+				},
+				tried: (repo) => {
+					this.#lookedFor(repo);
+					this.#opening.step();
 				}
-			}
-			// The repos written to last go first: whoever is around now is among them.
-			const now = Date.now();
-			const order = [...dirty].sort((a, b) => (lately.get(b) ?? now) - (lately.get(a) ?? now));
-			// Before any repo is pulled whole for the first time, where its member is, if they could be around.
-			const glance = this.#glance(
-				order.filter(
-					(repo) =>
-						repo !== this.did &&
-						!this.#heads.has(repo) &&
-						now - (lately.get(repo) ?? now) <= LATELY_MS
-				)
-			);
-			// One member's server being down holds up nobody else's lines.
-			await lanes(order, (repo) =>
-				this.#pull(repo).then(
-					() => void this.#retry.delete(repo),
-					(e) => {
-						console.warn('Rooms pull', repo, e);
-						this.#retry.add(repo);
-					}
-				)
-			);
-			await glance;
-			this.#cursor = top;
+			});
 			if (this.#closed) return;
+			this.#opening.together();
+			this.#opening.deal(this.writers);
 			if (this.status !== 'live') {
 				this.status = 'live';
 				this.#sayWhere();
@@ -403,16 +415,17 @@ export class SharedRooms {
 		} catch (e) {
 			if (this.#closed) return;
 			console.warn('Rooms', e);
+			this.#opening.together();
 			const { error, status } = codeOf(e);
 			if (error === 'SpaceNotFound' || error === 'SpaceDeleted') {
 				this.status = 'missing';
-				this.close();
+				this.#shut();
 				return;
 			}
 			if (notAllowed(error)) {
 				// The space is there, but the person's roles do not let them read it.
 				this.status = 'missing';
-				this.close();
+				this.#shut();
 				return;
 			}
 			if (error === 'AppNotAuthorized' || missingScope(error) || status === 403) {
@@ -421,11 +434,15 @@ export class SharedRooms {
 					error === 'AppNotAuthorized'
 						? 'The group’s rooms space does not let this site in.'
 						: 'Your sign-in does not allow the rooms yet. Sign in again to grant it.';
-				this.close();
+				this.#shut();
 				return;
 			}
 			this.#failures++;
-			if (this.status !== 'live') this.status = 'error';
+			if (this.status !== 'live') {
+				this.status = 'error';
+				// Open, to say so: and they stay open when the rooms are read after all.
+				this.#opening.anyway();
+			}
 			this.error = 'The rooms could not be read just now. Trying again.';
 		} finally {
 			this.#running = false;
@@ -434,94 +451,60 @@ export class SharedRooms {
 	}
 
 	/**
-	 * Read just the record that says where each of these repos' members is:
-	 * a small read, where pulling a repo whole can take a while. A repo
-	 * pulled whole in the meantime has the last word. Once these have come,
-	 * or GLANCE_MS has gone by, it is known who is around (`looked`).
+	 * Find out who is around, among whoever has written lately: read just
+	 * the record that says where they are, a small read where pulling their
+	 * repo whole can take a while. For a repo read before, the pull itself
+	 * is as small. A repo pulled in the meantime has the last word. Once
+	 * everyone has been looked for, or GLANCE_MS has gone by, it is known
+	 * who is around (`looked`).
 	 */
-	async #glance(repos: string[]) {
-		const enough = this.#glanced ? undefined : setTimeout(() => (this.#glanced = true), GLANCE_MS);
-		await lanes(
-			repos,
-			async (repo) => {
+	#glance(listed: Listed[]) {
+		const now = Date.now();
+		const lately = listed.filter(({ repo, at }) => repo !== this.did && now - at <= LATELY_MS);
+		if (!this.#glanced) {
+			this.#around = new Set(lately.map(({ repo }) => repo));
+			clearTimeout(this.#glanceTimer);
+			if (this.#around.size) {
+				this.#glanceTimer = setTimeout(() => (this.#glanced = true), GLANCE_MS);
+			} else {
+				this.#glanced = true;
+			}
+		}
+		void lanes(
+			lately.filter(({ known }) => !known),
+			async ({ repo }) => {
+				const read = this.#copy.revOf(repo);
 				try {
 					const { body } = await this.#space.getRecord(COLLECTIONS.presence, 'self', {
-						repo: repo as `did:${string}:${string}`
+						repo: repo as `did:${string}:${string}`,
+						signal: AbortSignal.timeout(GLANCE_MS)
 					});
-					if (this.#closed || this.#heads.has(repo)) return;
-					const rec: Rec = {
+					if (this.#closed || this.#copy.revOf(repo) !== read) return;
+					const rec = {
 						repo,
 						collection: COLLECTIONS.presence,
 						rkey: 'self',
 						value: body.value
 					};
-					this.#recs.set(keyOf(repo, COLLECTIONS.presence, 'self'), rec);
-					this.#version++;
+					this.#recs.set(keyOf(repo, COLLECTIONS.presence, 'self'), unread(rec));
+					this.#opening.show();
 				} catch {
 					// Nothing there (they hide where they are), or their server did not answer: the pull will tell.
+				} finally {
+					this.#lookedFor(repo);
 				}
 			},
-			GLANCES
+			LANES
 		);
-		clearTimeout(enough);
+	}
+
+	/** Someone who could be around has been looked for: once everyone has, it is known who is. */
+	#lookedFor(repo: string) {
+		if (!this.#around.delete(repo) || this.#around.size) return;
+		clearTimeout(this.#glanceTimer);
+		// Whoever was found is shown along with the news that everyone has been.
+		this.#opening.showHeld();
 		this.#glanced = true;
-	}
-
-	/** Bring one repo up to date: what changed since last time, or all of it. */
-	async #pull(repo: string) {
-		const lookup = (collection: string, rkey: string) =>
-			this.#cids.get(keyOf(repo, collection, rkey)) ?? null;
-		const head = this.#heads.get(repo);
-		const pulled = await this.#space.pullRepo(
-			head
-				? { repo: repo as `did:${string}:${string}`, head, lookup }
-				: { repo: repo as `did:${string}:${string}`, lookup }
-		);
-		if (pulled.type === 'changes') {
-			for (const { collection, rkey, cid, record } of pulled.changes) {
-				const key = keyOf(repo, collection, rkey);
-				if (cid && record) {
-					this.#recs.set(key, { repo, collection, rkey, value: record });
-					this.#cids.set(key, cid);
-				} else {
-					this.#recs.delete(key);
-					this.#cids.delete(key);
-				}
-			}
-			this.#heads.set(repo, pulled.head);
-		} else if (pulled.type === 'snapshot') {
-			this.#replace(
-				repo,
-				pulled.records.map(({ collection, rkey, record, cid }) => ({
-					rec: { repo, collection, rkey, value: record },
-					cid
-				}))
-			);
-			this.#heads.set(repo, pulled.head);
-		} else {
-			// Its server no longer has the repo.
-			this.#replace(repo, []);
-			this.#heads.delete(repo);
-		}
-		this.#reapply();
-		this.#version++;
-	}
-
-	/** Swap all of one repo's records for these. */
-	#replace(repo: string, records: { rec: Rec; cid: Cid }[]) {
-		const prefix = `${repo} `;
-		for (const key of [...this.#recs.keys()]) {
-			if (key.startsWith(prefix)) {
-				this.#recs.delete(key);
-				this.#cids.delete(key);
-			}
-		}
-		for (const { rec, cid } of records) {
-			const key = keyOf(repo, rec.collection, rec.rkey);
-			this.#recs.set(key, rec);
-			this.#cids.set(key, cid);
-		}
-		this.#version++;
 	}
 
 	/** Lay the member's unconfirmed writes back over what was read, so nothing flickers out. */
@@ -543,18 +526,18 @@ export class SharedRooms {
 		if (!write) return false;
 		const key = keyOf(this.did, write.collection, write.rkey);
 		const before = this.#recs.get(key) ?? null;
-		const rec: Rec = {
+		const rec = unread({
 			repo: this.did,
 			collection: write.collection,
 			rkey: write.rkey,
 			value: write.record
-		};
+		});
 		const id = `${this.did}/${write.rkey}`;
 		this.#pending.set(key, rec);
 		this.#recs.set(key, rec);
 		this.#unsaved.set(id, (this.#unsaved.get(id) ?? 0) + 1);
 		this.#settled++;
-		this.#version++;
+		this.#opening.show();
 		try {
 			const record = write.record as AnyRecord;
 			if (replace) await space.putRecord(record, write.rkey);
@@ -565,7 +548,7 @@ export class SharedRooms {
 			console.warn('Rooms write', e);
 			if (before) this.#recs.set(key, before);
 			else this.#recs.delete(key);
-			this.#version++;
+			this.#opening.show();
 			if (!quiet) this.error = this.#sayWhy(e);
 			// The words of a line of chat are not lost with it, nor the line it replied to.
 			const { text, channel, parent } = write.record as {
@@ -611,7 +594,7 @@ export class SharedRooms {
 		const before = this.#recs.get(key) ?? null;
 		this.#pending.set(key, null);
 		this.#recs.delete(key);
-		this.#version++;
+		this.#opening.show();
 		try {
 			await space.deleteRecord(collection as AnyRecord['$type'], rkey);
 			this.#schedule(300);
@@ -619,7 +602,7 @@ export class SharedRooms {
 		} catch (e) {
 			console.warn('Rooms delete', e);
 			if (before) this.#recs.set(key, before);
-			this.#version++;
+			this.#opening.show();
 			if (!quiet) this.error = this.#sayWhy(e);
 			return false;
 		} finally {
@@ -665,43 +648,6 @@ export class SharedRooms {
 			channel,
 			parent
 		}));
-	}
-
-	startThread(title: string, body: string) {
-		return this.#fire(make.thread(title, body), false, (id) => ({
-			kind: 'thread',
-			id,
-			title,
-			body
-		}));
-	}
-
-	/** A reply in a thread: to the thread, or to the reply in it with id `parent`. */
-	reply(thread: string, body: string, parent: string | null = null) {
-		return this.#fire(make.reply(thread, body, Date.now(), parent), false, (id) => ({
-			kind: 'reply',
-			id,
-			thread,
-			parent,
-			body
-		}));
-	}
-
-	/** Add an experiment, with the member's own upvote on it once it is saved. */
-	addExperiment(title: string, about: string, url: string) {
-		const write = make.experiment(title, about, url);
-		if (!write) return null;
-		const id = `${this.did}/${write.rkey}`;
-		void this.#send(write).then((ok) => ok && this.#send(make.vote(id)));
-		return id;
-	}
-
-	toggleVote(experiment: string) {
-		const subject = uriOfId(COLLECTIONS.experiment, experiment);
-		if (!subject) return;
-		const held = voteKey(this.#recs.values(), this.did, subject);
-		if (held) void this.#remove(COLLECTIONS.vote, held);
-		else this.#fire(make.vote(experiment));
 	}
 
 	/**

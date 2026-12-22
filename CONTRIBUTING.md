@@ -10,7 +10,7 @@ Before you open a pull request, run `npm run check`, `npm test` and `npm run lin
 - **Something to type.** Typing speed's sentences and passages are in `src/lib/arcade/texts.ts`, under the page each is from. They are from the docs and blog at [atproto.com](https://atproto.com), word for word, and can be checked against [the site's repository](https://github.com/bluesky-social/atproto-website). Give the title, the writer and the address of any page you add: the game lists them, as the text's licence asks. Text from anywhere else has to be under a licence that allows it, or used with the writer's permission. `src/lib/arcade/texts.test.ts` fails if one has a character an ordinary keyboard doesn't, such as a curly quote or a long dash.
 - **An icebreaker question.** Members can add one on the Icebreakers page. The site's own questions are `PROMPTS` in `src/lib/data/prompts.ts`, but changing that list changes which question comes up on which day from then on, so adding from the page is the gentler way.
 - **A date on the About page.** Add its source to `src/lib/about/sources.ts`, cite it in the essay, and add a moment to `MOMENTS` in `src/lib/about/timeline.ts`. The line is laid out from that list. `src/lib/about/timeline.test.ts` fails if a moment cites a source that is not listed, if it cannot be found in the section it names, or if two tiles would overlap.
-- **A room.** Add it to `ROOMS` in `src/lib/rooms.ts` and add its route. Then give it an ink: add its id to `ROOMS` in `scripts/build-palettes.mjs` and a number to each palette's `rooms`, and run `npm run palettes`. Home, the list of places and the overview read from the list in `rooms.ts`. If the room is for members, hand `RoomShell` a `bones` snippet in the shape of its page, to stand in while the rooms open.
+- **A room.** Add it to `ROOMS` in `src/lib/rooms.ts` and add its route. Then give it an ink: add its id to `ROOMS` in `scripts/build-palettes.mjs` and a number to each palette's `rooms`, and run `npm run palettes`. Home, the list of places and the overview read from the list in `rooms.ts`. (To close a room and keep its page for old links, move it to `CLOSED_ROOMS` there, as the forum was.) If the room is for members, hand `RoomShell` a `bones` snippet in the shape of its page, to stand in while the rooms open.
 - **A keyboard shortcut.** Add it to `ACTIONS` in `src/lib/keys/actions.ts`, and what it does to `run` in `src/lib/keys/KeyHost.svelte` (and to `can`, if it only works some of the time). `src/lib/keys/keys.test.ts` fails if its keys don't read or clash with another shortcut's. A page that uses keys of its own should list them in `PAGE_KEYS` and call `keys.claim()` with their id while it is open.
 - **An announcer.** Add their DID to `ANNOUNCERS` in `src/lib/atproto/config.ts`. A group admin who isn't listed finds their DID on the Notifications page.
 - **A palette.** Add an entry to `PALETTES` in `scripts/build-palettes.mjs`, its id and name to `PALETTES` in `src/lib/theme.svelte.ts`, and its id to the list in `src/app.html`. Run `npm run palettes`, then `npm test` to see whether it holds its contrast.
@@ -23,18 +23,18 @@ src/
   palettes.css          every colour, for each palette in light and dark (generated)
   routes/
     +page.svelte        Home: the canvas of rooms
-    chat/ feed/ forum/ lab/ icebreakers/ listening/ map/ polls/ whiteboard/
+    chat/ feed/ forum/ icebreakers/ listening/ map/ polls/ whiteboard/
     arcade/             the arcade, one folder per game
     directory/          the list, hosts/ for the servers they are on, and [account]/ for each account's page
     landmarks/          the front, and top-chicken/ museum/ bisk/ inside it
-    redthat/            the group's redthat community: the posts, one post and its comments, posting
+    redthat/            the group's redth.at community: the posts, one post and its comments, posting
     rainshare/          the group's Rainshare board: the asks, one ask, asking
     photos/             the group's albums: every album, one album, sharing one
     forge/              the site's code from Tangled: files, changes, issues, and filing one
     about/              what the simcluster is
     group/              the group: profile, rules, your membership, members
     backroom/           for admins and moderators: reports, what is hidden, members
-    settings/           where your settings are kept, and a page for each area of them: presence/, blocks/, notifications/, rooms/, appearance/, shortcuts/, links/
+    settings/           where your settings are kept, and a page for each area of them: presence/, blocks/, warnings/, notifications/, rooms/, appearance/, shortcuts/, links/
     notifications/      every notification, and posting an announcement
     oauth/callback/     where signing in comes back to
     og/                 the share cards' pictures, drawn when the site is built
@@ -48,12 +48,13 @@ src/
                         the minimap of who is where, how many in the cluster are active now and over the day, the cluster walking between the rooms, and the pulls at the window's edge
                         towards rooms with something new
     about/              the About page's sources, and its timeline: the moments, how they are laid out, the canvas
-    atproto/            sign-in, the group, the shared rooms, moderation, the settings space, members' faces (docs/atproto.md)
+    atproto/            sign-in, the group, the shared rooms and the copy the browser keeps of them, moderation, the settings space, members' faces (docs/atproto.md)
     settings/           your choices, kept in the browser and in your account
     keys/               keyboard shortcuts: what each does and its keys, listening for them, the hints, the list of them
     notifications/      the bell's notifications: from the rooms, announcements, Bluesky (docs/notifications.md)
     news/               what is new in each room since you last looked in it, and when that was (kept in the browser)
     tour/               the tour: the rooms in order, the things to try, and how far you have got (kept in the browser and your account)
+    away/               what happened while you were away, and when you were last here (kept in the browser)
     push/               push notifications on this device, and passing on mentions from the rooms (docs/push.md)
     pwa/                the web app manifest and the icons
     install/            suggesting the site go on a phone's home screen, and the steps for each phone and browser
@@ -63,7 +64,7 @@ src/
     arcade/             scoring for each game, the scoreboards and the standings, and what Typing speed gives to type
     board/              the whiteboard: its geometry, drawing on a canvas, the board itself
     polls/              a poll's card: its answers, voting and the results
-    talk/               shared by the chat and the forum: each room's channel and the chat over a room, replies to
+    talk/               shared by the rooms people write in: each room's channel and the chat over a room, replies to
                         a line, links and @mentions in what people write, emoji reactions and their picker, calls
                         (@@handle), links to places on the site and the # list that writes them, and pins
     moderation/         the "…" menu on what members write, the report form, the back room's queue
@@ -74,7 +75,7 @@ src/
     feed/               the Feed: Jetstream, the timeline, posts, taking part (docs/feed.md)
     listening/          the listening room: plays, charts, links, the plyr.fm shelf and the player (docs/listening.md)
     landmarks/          reading each landmark's posts and records, and their rooms
-    redthat/            the redthat community's space, the posts and comments built from it, votes, the room's parts
+    redthat/            the redth.at community's space, the posts and comments built from it, votes, the room's parts
     rainshare/          the Rainshare board's space, the board built from it, and Rainshare's kit
     photos/             the Grain pool's space, the albums built from it, the pictures fetched from it,
                         the records an album is written as, and the album form and viewer

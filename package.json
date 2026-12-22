@@ -33,6 +33,7 @@
 		"@sveltejs/vite-plugin-svelte": "^7.3.1",
 		"@types/d3": "^7.4.3",
 		"@types/node": "^26.6.12",
+		"fake-indexeddb": "^6.2.9",
 		"fontkit": "^3.1.1",
 		"prettier": "^3.10.1",
 		"prettier-plugin-svelte": "^4.1.1",
@@ -43,8 +44,10 @@
 		"vitest": "^5.1.0"
 	},
 	"dependencies": {
+		"@atproto-labs/did-resolver": "^0.4.1",
 		"@atproto/lex-cbor": "^0.1.13",
 		"@atproto/lex-client": "^0.7.5",
+		"@atproto/lex-data": "^0.1.13",
 		"@atproto/lex-json": "^0.2.1",
 		"@atproto/lex-schema": "^0.4.2",
 		"@atproto/lex-space": "^0.1.3",

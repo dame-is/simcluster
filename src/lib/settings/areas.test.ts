@@ -15,7 +15,8 @@ import {
 	presenceSaid,
 	roomsSaid,
 	SETTINGS_PATH,
-	shortcutsSaid
+	shortcutsSaid,
+	warningsSaid
 } from './areas.ts';
 
 const routes = fileURLToPath(new URL('../../routes', import.meta.url));
@@ -87,6 +88,18 @@ describe('what each area says of itself', () => {
 	it('blocks and mutes says what becomes of the people they mute', () => {
 		expect(blocksSaid('hide')).toBe('Muted people hidden');
 		expect(blocksSaid('show')).toBe('Muted people shown');
+	});
+
+	it('content warnings says everything is covered until their Bluesky choices are read', () => {
+		expect(warningsSaid(false, 'unknown', false, false)).toBe('Everything covered');
+		expect(warningsSaid(true, 'no', false, false)).toBe('Everything covered');
+		expect(warningsSaid(true, 'yes', true, false)).toBe('As on Bluesky');
+		expect(warningsSaid(true, 'yes', false, true)).toBe('Everything covered, for now');
+	});
+
+	it('content warnings says nothing while the choices are being read', () => {
+		expect(warningsSaid(true, 'yes', false, false)).toBeNull();
+		expect(warningsSaid(true, 'unknown', false, false)).toBeNull();
 	});
 
 	it('notifications says nothing until the device has been looked at', () => {
