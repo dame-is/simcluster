@@ -12,6 +12,7 @@
 import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { keyOf } from '#lib/atproto/addresses.ts';
 import { RAINSHARE } from '#lib/atproto/config.ts';
+import { tooMany } from '#lib/atproto/limits.ts';
 import { haveNames, nameOf } from '#lib/atproto/names.svelte.ts';
 import { codeOf, Pool, type AnyRecord } from '#lib/atproto/pool.svelte.ts';
 import { missingScope, notAllowed } from '#lib/atproto/xrpc.ts';
@@ -47,8 +48,7 @@ export class RainshareSpace extends Pool {
 
 	#sayWhy(e: unknown): string {
 		const { error, status } = codeOf(e);
-		if (status === 429)
-			return 'Your server says you have written a lot just now. Wait a little and try again.';
+		if (status === 429) return tooMany(e);
 		if (missingScope(error) || status === 401)
 			return 'Your sign-in does not allow writing on the Rainshare board yet. Sign out and in again to grant it.';
 		if (notAllowed(error) || status === 403)

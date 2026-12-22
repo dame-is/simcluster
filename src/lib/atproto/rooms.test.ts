@@ -27,6 +27,8 @@ const fake = vi.hoisted(() => {
 		missing: false,
 		/** The group's host turns the asking away, as it does past its limit. */
 		busy: false,
+		/** How many seconds the host says to wait, when it refuses for too many requests. */
+		wait: 0,
 		refuseWrites: false,
 		writes: [] as { op: string; collection: string; rkey: string }[]
 	};
@@ -78,6 +80,10 @@ const fake = vi.hoisted(() => {
 		async *writers(options: { cursor?: string } = {}) {
 			if (state.missing) throw refusal('SpaceNotFound', 400);
 			if (state.busy) throw refusal('RateLimitExceeded', 429);
+			if (state.wait) {
+				const headers = new Headers({ 'retry-after': String(state.wait) });
+				throw Object.assign(refusal('RateLimitExceeded', 429), { response: { headers } });
+			}
 			for (const [repo, w] of state.writers) {
 				if (options.cursor && w.spaceRev <= options.cursor) continue;
 				yield { $type: 'com.atproto.space.defs#repoWrite', repo, ...w };
@@ -213,6 +219,7 @@ beforeEach(() => {
 	s.down.clear();
 	s.missing = false;
 	s.busy = false;
+	s.wait = 0;
 	s.refuseWrites = false;
 	s.writes = [];
 	kept.repos = [];
@@ -285,6 +292,25 @@ describe('SharedRooms', () => {
 		rooms.close();
 	});
 
+	it('waits as long as a refusal for too many requests says to, even after writing', async () => {
+		seed(ADA, make.message('from ada', Date.now() - 2000));
+		const rooms = await open();
+		rooms.quicken(true);
+		await vi.advanceTimersByTimeAsync(500);
+		seed(ADA, make.message('later'));
+		fake.state.wait = 200;
+		await vi.advanceTimersByTimeAsync(2_000);
+		expect(rooms.error).toMatch(/too many requests.* read again in about 4 minutes\.$/);
+		fake.state.wait = 0;
+		rooms.say('still here');
+		await vi.advanceTimersByTimeAsync(190_000);
+		expect(texts(rooms)).not.toContain('later');
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(texts(rooms)).toContain('later');
+		expect(rooms.error).toBeNull();
+		rooms.close();
+	});
+
 	it('does not let one member’s server hold up the rest, and tries it again', async () => {
 		seed(ADA, make.message('from ada', Date.now() - 2000));
 		seed(BO, make.message('from bo', Date.now() - 1000));
@@ -335,6 +361,14 @@ describe('SharedRooms', () => {
 		expect(texts(rooms)).toEqual([]);
 		expect(rooms.error).toMatch(/did not save/);
 		expect(rooms.refused).toMatchObject({ text: 'will not save', channel: 'chat' });
+		// Reading goes on, and doesn't take back what was said of the write. The next to save does.
+		rooms.quicken(true);
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(rooms.error).toMatch(/did not save/);
+		fake.state.refuseWrites = false;
+		rooms.say('saves');
+		await vi.advanceTimersByTimeAsync(0);
+		expect(rooms.error).toBeNull();
 		rooms.close();
 	});
 

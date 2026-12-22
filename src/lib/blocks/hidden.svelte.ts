@@ -49,6 +49,16 @@
  * round they were last read in is due to come again, as if the page had
  * been open all along. So for the few seconds that takes, someone who has
  * blocked the member since the last visit can still be seen.
+ *
+ * The member's own can be hundreds of blocks, a request for each hundred,
+ * from every browser they have open. So before any of it, their server is
+ * asked which commit their repo is at (`com.atproto.sync.getLatestCommit`),
+ * one request, and when that is the one everything was last read at,
+ * nothing in it has changed and nothing more is asked.
+ *
+ * While the member's own server is running low on what it takes
+ * (src/lib/atproto/limits.ts), a round leaves it be, and what was read
+ * from it before stands until a later one.
  */
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';
@@ -56,6 +66,7 @@ import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { account } from '#lib/atproto/account.svelte.ts';
 import { GRAPH, GROUP, MUTE_METHODS } from '#lib/atproto/config.ts';
 import { LANES } from '#lib/atproto/lanes.ts';
+import { limits } from '#lib/atproto/limits.ts';
 import { readThing, writeThing } from '#lib/atproto/saved.ts';
 import { serverOf } from '#lib/atproto/servers.ts';
 import { missingScope, remote, XrpcError } from '#lib/atproto/xrpc.ts';
@@ -128,6 +139,8 @@ type Kept = {
 	muteLists: string[];
 	quickAt: number;
 	fullAt: number;
+	/** The commit the member's own repo was at when all of theirs was last read. Not in what was kept before 22 December 2026. */
+	mineRev?: string | null;
 };
 
 const unique = (list: readonly string[]) => [...new Set(list)];
@@ -138,6 +151,16 @@ const records = (pds: string, repo: string, collection: string) => (cursor: stri
 		query: { repo, collection, limit: PER_PAGE, cursor: cursor ?? undefined },
 		signal: AbortSignal.timeout(TIMEOUT_MS)
 	});
+
+/** Which commit an account's repo is at, from their own server, or null when it doesn't say. */
+const commitOf = (pds: string, did: string): Promise<string | null> =>
+	remote<{ rev?: unknown }>(pds, 'com.atproto.sync.getLatestCommit', {
+		query: { did },
+		signal: AbortSignal.timeout(TIMEOUT_MS)
+	}).then(
+		(commit) => (typeof commit?.rev === 'string' ? commit.rev : null),
+		() => null
+	);
 
 class Hidden {
 	/** Whose these are: the member signed in when they were read. */
@@ -180,6 +203,8 @@ class Hidden {
 	#again = new Set<string>();
 	#mineReading = false;
 	#mineAgain = false;
+	/** The commit the member's own repo was at when all their blocks and follows were last read. */
+	#mineRev: string | null = null;
 	#quickAt = 0;
 	#fullAt = 0;
 	#timer: ReturnType<typeof setInterval> | undefined;
@@ -274,6 +299,7 @@ class Hidden {
 			this.#mine = kept.mine && new Set(kept.mine);
 			this.#myLists = kept.myLists;
 			this.#follows = kept.follows && new Set(kept.follows);
+			this.#mineRev = (kept.mine && kept.follows && kept.mineRev) || null;
 			for (const [did, one] of theirs) this.#theirs.set(did, one);
 			for (const [list, who] of members) this.#members.set(list, who);
 			this.#complete = new Set(kept.complete);
@@ -317,7 +343,8 @@ class Hidden {
 			muted: [...this.#muted],
 			muteLists: [...this.#muteLists],
 			quickAt: this.#quickAt,
-			fullAt: this.#fullAt
+			fullAt: this.#fullAt,
+			mineRev: this.#mineRev
 		} satisfies Kept);
 	}
 
@@ -436,6 +463,7 @@ class Hidden {
 		this.#again.clear();
 		this.#mineReading = this.#mineAgain = false;
 		this.#quickAt = this.#fullAt = 0;
+		this.#mineRev = null;
 		this.#begun = false;
 		this.#owed = null;
 		clearInterval(this.#timer);
@@ -454,7 +482,7 @@ class Hidden {
 	#refresh(full: boolean, gen: number) {
 		// Whoever turns up from here on was not kept from before this.
 		this.#owed = null;
-		this.#wantMine(full, gen);
+		void this.#refreshMine(full, gen);
 		for (const did of this.#watched) this.#want(did, full);
 		if (full) {
 			for (const did of [...this.#theirs.keys()]) {
@@ -462,6 +490,13 @@ class Hidden {
 			}
 			this.#readLists(gen);
 		}
+	}
+
+	/** What a round reads from the member's own server, if it has room for that. */
+	async #refreshMine(full: boolean, gen: number) {
+		const server = this.#for && (await serverOf(this.#for));
+		if (gen !== this.#gen || (server && !limits.spare(server))) return;
+		this.#wantMine(full, gen);
 		if (this.#wantMutes) void this.#readMutes(gen);
 	}
 
@@ -539,7 +574,8 @@ class Hidden {
 	/**
 	 * The member's own blocks, and whom they follow, from their own server.
 	 * `full`: every page, which also hears of an unblock or unfollow;
-	 * otherwise the first, which adds new ones to what was read.
+	 * otherwise the first, which adds new ones to what was read. Neither
+	 * when their repo hasn't changed since all of it was read.
 	 *
 	 * Everyone in the rooms waits on this, so whom they follow, which can be
 	 * thousands, is waited for only where it matters: when the member blocks
@@ -551,6 +587,15 @@ class Hidden {
 		const quick = !full && this.#mine !== null;
 		const max = quick ? 1 : MAX_PAGES;
 		const pds = await serverOf(me);
+		const rev = pds && (await commitOf(pds, me));
+		if (gen !== this.#gen) return;
+		if (rev && rev === this.#mineRev) {
+			// Only a list that couldn't be read before is still to be asked for.
+			await Promise.all(this.#myLists.map((list) => this.#list(list, gen)));
+			return;
+		}
+		let read = false;
+		let followed = false;
 		const all = (collection: string, read: typeof blockPage) =>
 			pds
 				? readAll(records(pds, me, collection), read, undefined, max)
@@ -560,6 +605,7 @@ class Hidden {
 				if (gen !== this.#gen) return;
 				this.#follows = new Set(quick ? [...(this.#follows ?? []), ...follows] : follows);
 				this.#followsKnown = true;
+				followed = true;
 				this.#keepSoon();
 			},
 			(e) => {
@@ -582,6 +628,7 @@ class Hidden {
 			this.#myLists = next;
 			await Promise.all(next.map((list) => this.#list(list, gen)));
 			if (gen !== this.#gen) return;
+			read = true;
 			this.#keepSoon();
 		} catch (e) {
 			if (gen !== this.#gen) return;
@@ -590,6 +637,10 @@ class Hidden {
 		// Read, or it couldn't be: what was read before stands, and with nothing read, nobody is blocked.
 		this.#mineKnown = true;
 		await following;
+		if (gen !== this.#gen || quick || !read || !followed) return;
+		// Asked for before the rest, so a change made while it was being read is read next time.
+		this.#mineRev = rev;
+		this.#keepSoon();
 	}
 
 	/**

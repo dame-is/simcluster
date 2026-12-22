@@ -13,6 +13,7 @@ import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { jsonToLex, type JsonValue } from '@atproto/lex-json';
 import { keyOf } from '#lib/atproto/addresses.ts';
 import { GROUP, LABEL, REDTHAT } from '#lib/atproto/config.ts';
+import { tooMany } from '#lib/atproto/limits.ts';
 import { haveNames, nameOf } from '#lib/atproto/names.svelte.ts';
 import { codeOf, Pool, type AnyRecord } from '#lib/atproto/pool.svelte.ts';
 import { tid } from '#lib/atproto/tid.ts';
@@ -99,8 +100,7 @@ export class RedthatSpace extends Pool {
 
 	#sayWhy(e: unknown): string {
 		const { error, status } = codeOf(e);
-		if (status === 429)
-			return 'Your server says you have written a lot just now. Wait a little and try again.';
+		if (status === 429) return tooMany(e);
 		if (missingScope(error) || status === 401)
 			return 'Your sign-in does not allow writing in the group’s redth.at community yet. Sign out and in again to grant it.';
 		if (notAllowed(error) || status === 403)

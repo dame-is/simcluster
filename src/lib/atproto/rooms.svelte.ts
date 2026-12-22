@@ -54,6 +54,7 @@ import { pinsOf } from '#lib/talk/pins.ts';
 import { COLLECTIONS, GROUP, LABEL, ROOMS_SPACE } from './config.ts';
 import { SpaceCopy, type Copied, type Listed } from './copy.ts';
 import { LANES, lanes } from './lanes.ts';
+import { tooMany, tooManyToRead, waitAfter } from './limits.ts';
 import { nameOf } from './names.svelte.ts';
 import { Opening, type OpeningOptions } from './opening.svelte.ts';
 import { didResolver } from './resolver.ts';
@@ -165,6 +166,10 @@ export class SharedRooms {
 	#closed = false;
 	#running = false;
 	#failures = 0;
+	/** After a refusal for too many requests: when it said to come back (./limits.ts). */
+	#notBefore = 0;
+	/** What `error` was given when the last read failed, so that the next to work takes back that and nothing else. */
+	#unread: string | null = null;
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#beat: ReturnType<typeof setInterval> | undefined;
 	#place = 'floor';
@@ -408,13 +413,14 @@ export class SharedRooms {
 	#schedule(ms?: number) {
 		clearTimeout(this.#timer);
 		if (this.#closed || document.visibilityState === 'hidden') return;
-		const wait =
+		const usual =
 			ms ??
 			(this.#failures
 				? Math.min(BACKOFF_MS, TROUBLE_MS * 2 ** this.#failures)
 				: this.#fast
 					? FAST_MS
 					: SLOW_MS);
+		const wait = Math.max(usual, this.#notBefore - Date.now());
 		this.#timer = setTimeout(() => void this.#sync(), wait);
 	}
 
@@ -442,8 +448,11 @@ export class SharedRooms {
 				this.status = 'live';
 				this.#sayWhere();
 			}
-			this.error = null;
+			// Why something wasn't saved stays up: only what was said of reading is over.
+			if (this.error === this.#unread) this.error = null;
+			this.#unread = null;
 			this.#failures = 0;
+			this.#notBefore = 0;
 		} catch (e) {
 			if (this.#closed) return;
 			console.warn('Rooms', e);
@@ -470,12 +479,17 @@ export class SharedRooms {
 				return;
 			}
 			this.#failures++;
+			const wait = waitAfter(e);
+			this.#notBefore = wait && Date.now() + wait;
 			if (this.status !== 'live') {
 				this.status = 'error';
 				// Open, to say so: and they stay open when the rooms are read after all.
 				this.#opening.anyway();
 			}
-			this.error = 'The rooms could not be read just now. Trying again.';
+			this.#unread = wait
+				? tooManyToRead('The rooms', wait)
+				: 'The rooms could not be read just now. Trying again.';
+			this.error = this.#unread;
 		} finally {
 			this.#running = false;
 			this.#schedule();
@@ -574,6 +588,8 @@ export class SharedRooms {
 			const record = write.record as AnyRecord;
 			if (replace) await space.putRecord(record, write.rkey);
 			else await space.createRecord(record, write.rkey);
+			// What was said of an earlier one that didn't save is answered by one that did.
+			if (!quiet && this.error !== this.#unread) this.error = null;
 			this.#schedule(300);
 			return true;
 		} catch (e) {
@@ -629,6 +645,8 @@ export class SharedRooms {
 		this.#opening.show();
 		try {
 			await space.deleteRecord(collection as AnyRecord['$type'], rkey);
+			// What was said of an earlier one that didn't save is answered by one that did.
+			if (!quiet && this.error !== this.#unread) this.error = null;
 			this.#schedule(300);
 			return true;
 		} catch (e) {
@@ -644,8 +662,7 @@ export class SharedRooms {
 
 	#sayWhy(e: unknown): string {
 		const { error, status } = codeOf(e);
-		if (status === 429)
-			return 'Your server says you have written a lot just now. Wait a little and try again.';
+		if (status === 429) return tooMany(e);
 		if (missingScope(error) || status === 401)
 			return 'Your sign-in does not allow writing here yet. Sign out and in again to grant it.';
 		if (notAllowed(error) || status === 403) return 'The group does not let you write here.';

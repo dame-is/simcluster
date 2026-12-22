@@ -13,8 +13,10 @@
  *   read (./group.ts). Nothing more is fetched for them.
  * - Bluesky's are asked of Bluesky's AppView through the person's own
  *   server, once they have allowed it (account.notifying), every minute
- *   while the tab is looked at (./bluesky.ts). Those from the cluster
- *   count towards the bell; the rest are listed without counting.
+ *   while the tab is looked at (./bluesky.ts), unless that server is
+ *   running low on what it takes (src/lib/atproto/limits.ts). Those from
+ *   the cluster count towards the bell; the rest are listed without
+ *   counting.
  * - What happened while a member was away is one, for a member who chose
  *   to have it here rather than as a card (src/lib/away). Pressing it
  *   opens the summary.
@@ -33,6 +35,7 @@ import { away } from '#lib/away/away.svelte.ts';
 import { vouched } from '#lib/away/vouched.svelte.ts';
 import { ANNOUNCEMENT, ANNOUNCERS, NOTIFY_METHOD } from '#lib/atproto/config.ts';
 import { group } from '#lib/atproto/group.svelte.ts';
+import { limits } from '#lib/atproto/limits.ts';
 import { nameOf } from '#lib/atproto/names.svelte.ts';
 import { serverOf } from '#lib/atproto/servers.ts';
 import { missingScope, own, refusalOf, remote } from '#lib/atproto/xrpc.ts';
@@ -417,6 +420,10 @@ class Notifications {
 			this.bluesky = 'ask';
 			return;
 		}
+		if (!first && !(await this.#room(did))) {
+			this.#blueskyAgain(did);
+			return;
+		}
 		try {
 			await this.#cluster();
 			const now = Date.now();
@@ -459,9 +466,21 @@ class Notifications {
 			this.bluesky = this.#items.length ? 'live' : 'error';
 			this.blueskyError = 'Bluesky did not answer just now. It is asked again in a minute.';
 		}
-		if (document.visibilityState === 'visible') {
-			this.#blueskyTimer = setTimeout(() => void this.#pollBluesky(did, false), BLUESKY_MS);
-		}
+		this.#blueskyAgain(did);
+	}
+
+	/** Ask again in a minute, if the tab is looked at. */
+	#blueskyAgain(did: string) {
+		if (did !== this.#blueskyFor) return;
+		clearTimeout(this.#blueskyTimer);
+		if (document.visibilityState !== 'visible') return;
+		this.#blueskyTimer = setTimeout(() => void this.#pollBluesky(did, false), BLUESKY_MS);
+	}
+
+	/** Whether the person's own server, which passes these on, has room for asking on their behalf (src/lib/atproto/limits.ts). */
+	async #room(did: string): Promise<boolean> {
+		const server = await serverOf(did);
+		return !server || limits.spare(server);
 	}
 
 	/** The words of the posts that likes and reposts are about, through the person's own server. */

@@ -21,6 +21,7 @@ import type { OAuthSession } from '@atproto/oauth-client-browser';
 import type { SpaceWriteOperationHelper } from '@atproto/lex-space';
 import { keyOf } from '#lib/atproto/addresses.ts';
 import { GRAIN } from '#lib/atproto/config.ts';
+import { tooMany } from '#lib/atproto/limits.ts';
 import { codeOf, Pool, type AnyRecord } from '#lib/atproto/pool.svelte.ts';
 import { missingScope, notAllowed, uploadBlob } from '#lib/atproto/xrpc.ts';
 import { hidden } from '#lib/blocks/hidden.svelte.ts';
@@ -196,8 +197,7 @@ export class PhotoSpace extends Pool {
 
 	#sayWhy(e: unknown): string {
 		const { error, status } = codeOf(e);
-		if (status === 429)
-			return 'Your server says you have written a lot just now. Wait a little and try again.';
+		if (status === 429) return tooMany(e);
 		if (missingScope(error) || status === 401) {
 			this.mustAllow = true;
 			return 'Your sign-in does not allow sharing photos yet. Allow it at the top of the room.';

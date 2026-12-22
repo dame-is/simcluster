@@ -17,6 +17,7 @@ import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { SpaceClient } from '@atproto/lex-space';
 import { l } from '@atproto/lex-schema';
 import { SpaceCopy, type Copied } from './copy.ts';
+import { tooManyToRead, waitAfter } from './limits.ts';
 import { Opening, type OpeningOptions } from './opening.svelte.ts';
 import { didResolver } from './resolver.ts';
 import { readWhole } from './whole.ts';
@@ -85,6 +86,8 @@ export abstract class Pool {
 	#options: PoolOptions;
 	#running = false;
 	#failures = 0;
+	/** After a refusal for too many requests: when it said to come back (./limits.ts). */
+	#notBefore = 0;
 	#timer: ReturnType<typeof setTimeout> | undefined;
 
 	constructor(session: OAuthSession, options: PoolOptions) {
@@ -196,8 +199,9 @@ export abstract class Pool {
 	#schedule(ms?: number) {
 		clearTimeout(this.#timer);
 		if (this.closed || document.visibilityState === 'hidden') return;
-		const wait =
+		const usual =
 			ms ?? (this.#failures ? Math.min(BACKOFF_MS, EVERY_MS * 2 ** this.#failures) : EVERY_MS);
+		const wait = Math.max(usual, this.#notBefore - Date.now());
 		this.#timer = setTimeout(() => void this.#sync(), wait);
 	}
 
@@ -224,6 +228,7 @@ export abstract class Pool {
 			this.status = 'live';
 			this.error = null;
 			this.#failures = 0;
+			this.#notBefore = 0;
 		} catch (e) {
 			if (this.closed) return;
 			console.warn(name, e);
@@ -242,11 +247,13 @@ export abstract class Pool {
 				return;
 			}
 			this.#failures++;
+			const wait = waitAfter(e);
+			this.#notBefore = wait && Date.now() + wait;
 			if (this.status !== 'live') {
 				this.status = 'error';
 				this.opening.anyway();
 			}
-			this.error = unread;
+			this.error = wait ? tooManyToRead('This room', wait) : unread;
 		} finally {
 			this.#running = false;
 			this.#schedule();

@@ -52,6 +52,7 @@ const session = (did: string) => ({
 	did,
 	sub: did,
 	serverMetadata: { issuer: 'https://pds.example' },
+	fetchHandler: async () => new Response('{}'),
 	getTokenInfo: async () => ({ scope: SCOPE }),
 	signOut: async () => {}
 });

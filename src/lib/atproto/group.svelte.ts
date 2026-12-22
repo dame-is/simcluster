@@ -16,6 +16,7 @@ import { confirmedAtOf } from './arrival.ts';
 import { GROUP, GROUP_METHODS, HOST_METHODS, MEMBERS_SPACE } from './config.ts';
 import { asAnyone, asPerson, forgetTokens } from './host.ts';
 import { known } from './known.svelte.ts';
+import { tooMany } from './limits.ts';
 import { emptySaved } from './saved.ts';
 import { missingScope, notAllowed, own, XrpcError } from './xrpc.ts';
 
@@ -152,6 +153,7 @@ function say(e: unknown): string {
 		if (missingScope(e.error) || e.status === 401)
 			return 'Your sign-in does not allow this yet. Sign out and in again to grant it.';
 		if (notAllowed(e.error) || e.status === 403) return 'The group does not let you do that.';
+		if (e.status === 429) return tooMany(e);
 		if (e.status >= 500) return 'The group’s host did not answer. Try again in a moment.';
 		return e.message;
 	}

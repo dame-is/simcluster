@@ -68,6 +68,7 @@ import {
 	grantsReadingMutes
 } from './scope.ts';
 import { known } from './known.svelte.ts';
+import { listen } from './limits.ts';
 import { forgetSaved, keepFor, tidySaved } from './saved.ts';
 
 /** This browser's signed-in account, and the permissions asked for when it signed in. */
@@ -550,6 +551,7 @@ class Account {
 	#use(session: OAuthSession, scope: string, asked: Asked = NOT_ASKED) {
 		this.#stopWaiting?.();
 		this.#tries = 0;
+		listen(session);
 		this.session = session;
 		this.did = session.did;
 		this.status = 'in';

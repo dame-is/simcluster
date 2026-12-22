@@ -36,6 +36,8 @@ const fake = vi.hoisted(() => ({
 	muteLists: [] as string[],
 	/** Accounts whose servers don't answer. */
 	down: new Set<string>(),
+	/** The commit each repo is at, for a server that says. */
+	revs: new Map<string, string>(),
 	/** Every address asked, signed out. */
 	urls: [] as URL[],
 	/** Every path asked through the member's own server, as them. */
@@ -100,6 +102,10 @@ async function serve(input: string | URL | Request): Promise<Response> {
 			})),
 			cursor
 		});
+	}
+	if (url.pathname === '/xrpc/com.atproto.sync.getLatestCommit') {
+		const rev = fake.revs.get(url.searchParams.get('did')!);
+		return rev ? json({ cid: 'b', rev }) : json({ error: 'MethodNotImplemented' }, 501);
 	}
 	if (
 		url.origin === 'https://public.api.bsky.app' &&
@@ -170,6 +176,7 @@ beforeEach(() => {
 	fake.settings.mutes = 'hide';
 	fake.here.clear();
 	fake.followedHere.clear();
+	fake.revs.clear();
 	fake.repos.clear();
 	fake.lists.clear();
 	fake.mutes = [];
@@ -498,6 +505,77 @@ describe('between visits', () => {
 		hidden.keep(session, [...WRITERS, dee], false);
 		await pass(1_000);
 		expect(hidden.why(dee)).toBe('blockedBy');
+	});
+
+	/** Everything asked of the member's own repo, but which commit it is at. */
+	const ofMine = () => fake.urls.filter((url) => url.searchParams.get('repo') === ME).length;
+
+	it('reads none of the member’s own again while their repo hasn’t changed', async () => {
+		blocks(ME, ADA);
+		fake.revs.set(ME, '3a');
+		await visit();
+		hidden.keep(session, WRITERS, false);
+		await pass(1_000);
+		expect(ofMine()).toBe(0);
+		// Nor in the rounds that follow, the quick ones and the full one.
+		await pass(21 * 60_000);
+		expect(ofMine()).toBe(0);
+		expect(read(BO, BLOCK)).toBeGreaterThan(0);
+		expect(hidden.why(ADA)).toBe('blocking');
+	});
+
+	it('leaves the member’s own server be in a round while it is running low', async () => {
+		let left = 2_000;
+		vi.stubGlobal('fetch', async (input: string | URL | Request) => {
+			const res = await serve(input);
+			const { origin, href } = new URL(String(input));
+			if (origin !== pdsOf(ME)) return res;
+			res.headers.set('ratelimit-limit', '3000');
+			res.headers.set('ratelimit-remaining', String(left));
+			res.headers.set('ratelimit-reset', '290');
+			return Object.defineProperty(res, 'url', { value: href });
+		});
+		blocks(ME, ADA);
+		await visit();
+		left = 100;
+		hidden.keep(session, WRITERS, false);
+		await pass(1_000);
+		// As the page opens it is asked, and says there is little left.
+		expect(read(ME, BLOCK)).toBe(1);
+		blocks(ME, ADA, CY);
+		left = 2_900;
+		await pass(3 * 60_000);
+		expect(read(ME, BLOCK)).toBe(1);
+		expect(read(CY, BLOCK)).toBeGreaterThan(0);
+		// Counting afresh by the round after.
+		await pass(3 * 60_000 + 30_000);
+		expect(read(ME, BLOCK)).toBe(2);
+		expect(hidden.why(CY)).toBe('blocking');
+	});
+
+	it('hears at once, on a new visit, of someone unblocked since', async () => {
+		blocks(ME, ADA, BO);
+		fake.revs.set(ME, '3a');
+		await visit();
+		blocks(ME, BO);
+		fake.revs.set(ME, '3b');
+		hidden.keep(session, WRITERS, false);
+		await pass(1_000);
+		expect(hidden.why(ADA)).toBeNull();
+		expect(hidden.why(BO)).toBe('blocking');
+	});
+
+	it('reads all of them again after a try that didn’t finish', async () => {
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		fake.revs.set(ME, '3a');
+		fake.down.add(ME);
+		blocks(ME, ADA);
+		await visit();
+		fake.down.clear();
+		hidden.keep(session, WRITERS, false);
+		await pass(1_000);
+		expect(hidden.why(ADA)).toBe('blocking');
+		vi.restoreAllMocks();
 	});
 
 	it('takes nothing from what does not read back', async () => {

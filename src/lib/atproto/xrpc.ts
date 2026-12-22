@@ -4,13 +4,17 @@
  * auth or none. (Space reads and writes go through @atproto/lex-space.)
  */
 
+import { limits } from './limits.ts';
+
 /** A server's refusal, with the protocol's error name when it gave one. */
 export class XrpcError extends Error {
 	constructor(
 		readonly nsid: string,
 		readonly status: number,
 		readonly error: string | null,
-		message: string
+		message: string,
+		/** The answer it came in, for what its headers say (./limits.ts). Its body has been read. */
+		readonly response?: Response
 	) {
 		super(message);
 		this.name = 'XrpcError';
@@ -45,7 +49,7 @@ async function answer<T>(nsid: string, res: Response): Promise<T> {
 	const error = typeof named.error === 'string' ? named.error : null;
 	const message =
 		typeof named.message === 'string' ? named.message : `${nsid} failed (${res.status})`;
-	throw new XrpcError(nsid, res.status, error, message);
+	throw new XrpcError(nsid, res.status, error, message, res);
 }
 
 /**
@@ -99,6 +103,7 @@ export async function remote<T>(
 		credentials: 'omit',
 		signal: options.signal
 	});
+	limits.hear(res, options.body === undefined ? 'GET' : 'POST');
 	return answer<T>(nsid, res);
 }
 
