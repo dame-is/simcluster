@@ -1,5 +1,5 @@
 /**
- * The Forge's reading of the site's repository on Tangled (./tangled.ts).
+ * The Tangled room's reading of the site's repository on Tangled (./tangled.ts).
  *
  * The repository is found once a page load, by the group's DID and the
  * name its page on Tangled has (TANGLED_URL in src/lib/site.ts). Then the
@@ -127,7 +127,7 @@ class Forge {
 				this.#front(repo);
 			},
 			(e: unknown) => {
-				console.warn('Forge', e);
+				console.warn('Tangled', e);
 				this.#found = null;
 				this.status = 'failed';
 				this.problem = 'Tangled couldn’t be reached just now, so the code can’t be shown.';
@@ -145,7 +145,7 @@ class Forge {
 
 	#front(repo: Repo) {
 		const quietly = <T>(p: Promise<T>, set: (value: T) => void) =>
-			p.then(set, (e: unknown) => console.warn('Forge', e));
+			p.then(set, (e: unknown) => console.warn('Tangled', e));
 		// The knot keeps the code, and the index the rest: either can be down while the other answers.
 		const fromKnot = <T>(p: Promise<T>, set: (value: T) => void) =>
 			p.then(
@@ -154,7 +154,7 @@ class Forge {
 					this.knotDown = false;
 				},
 				(e: unknown) => {
-					console.warn('Forge', e);
+					console.warn('Tangled', e);
 					this.knotDown = true;
 				}
 			);
@@ -171,7 +171,7 @@ class Forge {
 
 	#readOpen(repo: Repo) {
 		const quietly = <T>(p: Promise<T>, set: (value: T) => void) =>
-			p.then(set, (e: unknown) => console.warn('Forge', e));
+			p.then(set, (e: unknown) => console.warn('Tangled', e));
 		quietly(countIssues(repo, 'open'), (n) => (this.openCount = n));
 		quietly(countIssues(repo, 'closed'), (n) => (this.closedCount = n));
 		quietly(this.issues('open'), (r) => (this.open = r.issues));
@@ -267,7 +267,7 @@ class Forge {
 			this.historyCursor = page.cursor ?? null;
 			this.historyDone = !page.cursor || !page.commits.length;
 		} catch (e) {
-			console.warn('Forge', e);
+			console.warn('Tangled', e);
 			this.historyFailed = true;
 		} finally {
 			this.historyBusy = false;

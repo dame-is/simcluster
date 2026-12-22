@@ -54,7 +54,7 @@
 							target="_blank"
 							rel="noopener noreferrer"
 						>
-							Open it on Tangled
+							Open it on tangled.org
 						</a>
 					{/if}
 				</div>
@@ -87,7 +87,7 @@
 </div>
 
 {#if display.phone}
-	<DockTools label="Forge tools">
+	<DockTools label="Code tools">
 		<div class="dock">
 			{#if where.view !== 'front'}
 				<a class="btn" data-size="small" href={front}>The code</a>

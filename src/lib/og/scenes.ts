@@ -417,7 +417,7 @@ function photos(t: Tone): string {
 }
 
 /**
- * The Forge: the code's files, folders first, under the branch they are on,
+ * Tangled: the code's files, folders first, under the branch they are on,
  * and the line of changes that made them, the newest in the room's ink.
  */
 function forge(t: Tone): string {

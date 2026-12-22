@@ -11,7 +11,7 @@
  * There is one floor, for every window. The rooms are set round the mark
  * like the sails of a windmill, with the feed, the Photos room and the
  * listening room down one side, and two columns down the other: Rainshare
- * over the Map beside the mark, and the Forge over the Directory at the
+ * over the Map beside the mark, and Tangled over the Directory at the
  * edge. redth.at is over the mark. A window wide enough shows the whole of it. A phone shows the
  * part round the mark, at a size that can be read and pressed, and the rest
  * is a drag away (src/lib/floor/Floor.svelte). Add a room here and it shows
@@ -24,6 +24,10 @@
  *
  * A room that has closed (CLOSED_ROOMS below) is on no floor and in no
  * list, and keeps its page, for the links to what was written there.
+ *
+ * A room's address is its id, but for Tangled's. That room was called the
+ * Forge, and its id is still `forge`, since the id is in what members have
+ * written (a line in its chat, who is in it, how far along the tour they are).
  */
 
 export type RoomId =
@@ -51,7 +55,10 @@ export type Room = {
 	name: string;
 	/** A shorter name, for where there is little room for one: the minimap. Most rooms need none. */
 	short?: string;
-	path: `/${RoomId}`;
+	/** The room's address: its id, but for Tangled's, whose id is from when it was called the Forge. */
+	path: `/${Exclude<RoomId, 'forge'>}` | '/tangled';
+	/** The address it had before, if it has moved. A link to that still finds the room, and the page left there sends people on. */
+	was?: `/${string}`;
 	/** One line on what the room is for. */
 	blurb: string;
 	/** What a person does there, for "3 chatting". */
@@ -204,8 +211,9 @@ export const ROOMS: Room[] = [
 	},
 	{
 		id: 'forge',
-		name: 'Forge',
-		path: '/forge',
+		name: 'Tangled',
+		path: '/tangled',
+		was: '/forge',
 		blurb:
 			'The site’s own code, read from Tangled. See what changed, and report a problem or suggest something.',
 		doing: 'reading code',
@@ -345,7 +353,7 @@ export function subroomForPath(pathname: string): Subroom | null {
 
 /**
  * Rooms anyone may go into, signed in or not: the Feed, the listening room,
- * the Map, the Directory, the Forge and Landmarks. What they show is built
+ * the Map, the Directory, Tangled and Landmarks. What they show is built
  * from public data (static/graph/ and static/landmarks/, the posts and plays
  * the Directory's accounts are making, what Bluesky and the projects
  * publish, and the site's own code on Tangled), not from the
@@ -415,8 +423,13 @@ export const CELL = 40;
 export const roomById = (id: string): Room | undefined =>
 	ROOMS.find((room) => room.id === id) ?? CLOSED_ROOMS.find((room) => room.id === id);
 
-/** The room a path is in, one that has closed included, or null on the home page and anywhere else. */
+/**
+ * The room a path is in, one that has closed included, or null on the home
+ * page and anywhere else. The address a room had before counts as its own.
+ */
 export function roomForPath(pathname: string): Room | null {
-	const first = pathname.split('/').filter(Boolean)[0] ?? '';
-	return roomById(first) ?? null;
+	const first = `/${pathname.split('/').filter(Boolean)[0] ?? ''}`;
+	return (
+		[...ROOMS, ...CLOSED_ROOMS].find((room) => room.path === first || room.was === first) ?? null
+	);
 }

@@ -6,7 +6,7 @@
  * of the rooms, one piece each in the room's own ink, fills up as they go
  * (./TourCard.svelte, ./TourBar.svelte).
  *
- * Some rooms are only for going into. The Icebreakers and the Forge are on
+ * Some rooms are only for going into. The Icebreakers and Tangled are on
  * the way round, so someone new sees the day's question and where to
  * report a problem or suggest something, but answering or filing is left to
  * them: nothing on the list asks for it.

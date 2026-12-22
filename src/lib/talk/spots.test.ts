@@ -181,6 +181,16 @@ describe('spotOf', () => {
 		});
 	});
 
+	it('reads a link to where a room was as one to where it is now', () => {
+		expect(spot('/forge?blob=src/lib/rooms.ts#L12')).toMatchObject({
+			room: { id: 'forge' },
+			path: '/tangled?blob=src/lib/rooms.ts#L12'
+		});
+		expect(spot('/forge')?.path).toBe('/tangled');
+		expect(spot('/tangled?issues')?.path).toBe('/tangled?issues');
+		expect(spot('/forgery')).toBeNull();
+	});
+
 	it('keeps the path, the query and the hash, to go to in the tab', () => {
 		expect(spot(replyHref(thread.id, reply.id))?.path).toBe(replyHref(thread.id, reply.id));
 	});

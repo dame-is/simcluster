@@ -141,7 +141,7 @@
 			target="_blank"
 			rel="noopener noreferrer"
 		>
-			On Tangled
+			On tangled.org
 		</a>
 		<a
 			class="btn"

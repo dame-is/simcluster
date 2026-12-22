@@ -126,6 +126,8 @@ export const tangledPages = (page: string, ref: string) => ({
 /** The same on GitHub, from the repository's page there (REPO_URL in src/lib/site.ts). */
 export const githubPages = (page: string, ref: string) => ({
 	repo: page,
+	tree: (path: string) =>
+		path ? `${page}/tree/${encodeURIComponent(ref)}/${segments(path)}` : page,
 	blob: (path: string) => `${page}/blob/${encodeURIComponent(ref)}/${segments(path)}`,
 	commit: (hash: string) => `${page}/commit/${hash}`,
 	issues: `${page}/issues`,

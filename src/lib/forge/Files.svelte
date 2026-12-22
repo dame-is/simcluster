@@ -10,13 +10,14 @@
 	import { isFolder, isLink, isSubmodule, join, messageOf, sortEntries } from './code.ts';
 	import Crumbs from './Crumbs.svelte';
 	import { forge } from './forge.svelte.ts';
-	import { forgeHref, tangledAt } from './link.ts';
+	import { forgeHref, githubAt, tangledAt } from './link.ts';
 
 	/**
 	 * A folder of the repository: folders first, then files, each with the
 	 * last change that touched it and when. A folder or file opens here, a
 	 * level down from the room's front. On the front (`path` ''), it is the
-	 * top of the repository, under a heading rather than a path.
+	 * top of the repository, under a heading rather than a path. At its head
+	 * are links to the same folder on tangled.org and on GitHub.
 	 */
 	let { path }: { path: string } = $props();
 
@@ -31,14 +32,14 @@
 		{:else}
 			<h3 id="files-title">The code</h3>
 		{/if}
-		<a
-			class="out small"
-			href={tangledAt(forge.ref).tree(path)}
-			target="_blank"
-			rel="noopener noreferrer"
-		>
-			On Tangled
-		</a>
+		<div class="out small">
+			<a href={tangledAt(forge.ref).tree(path)} target="_blank" rel="noopener noreferrer">
+				On tangled.org
+			</a>
+			<a href={githubAt(forge.ref).tree(path)} target="_blank" rel="noopener noreferrer">
+				On GitHub
+			</a>
+		</div>
 	</div>
 
 	<Skeleton of={tree} label="Reading the folder…">
@@ -142,6 +143,12 @@
 		gap: 8px 16px;
 		align-items: baseline;
 		justify-content: space-between;
+	}
+
+	.out {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 14px;
 	}
 
 	.list {

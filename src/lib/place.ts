@@ -99,12 +99,12 @@ const INSIDE: Partial<Record<Room['id'], string>> = {
 	icebreakers: 'Today’s question',
 	map: 'The map',
 	rainshare: 'Everything asked',
-	forge: 'The forge',
+	forge: 'The code',
 	photos: 'Every album'
 };
 
 /**
- * What the Forge opens inside itself, a level down from its front: a folder,
+ * What the Tangled room opens inside itself, a level down from its front: a folder,
  * a file, every change, every issue, one issue, and the form for a new one
  * (src/lib/forge/where.ts).
  */

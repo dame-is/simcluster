@@ -7,13 +7,13 @@
  */
 
 import type { Place } from '#lib/data/presence.svelte.ts';
-import { roomById, type RoomId } from '#lib/rooms.ts';
+import { roomById, type Room } from '#lib/rooms.ts';
 
 /** How long someone stays looked for, in milliseconds: long enough for the page to open and point them out. */
 const LINGER = 3200;
 
 /** The address of a place: its room's page, or Home for the halls. */
-export const pathOf = (place: Place): '/' | `/${RoomId}` => roomById(place)?.path ?? '/';
+export const pathOf = (place: Place): '/' | Room['path'] => roomById(place)?.path ?? '/';
 
 class Seek {
 	/** The DID of whoever is being looked for, or null. */

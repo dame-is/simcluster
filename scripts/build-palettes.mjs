@@ -66,10 +66,10 @@ export const ROOMS = [
  *           the feed, the arcade and the icebreakers round them all wear
  *           others. redth.at, over the mark between the chat and Rainshare,
  *           takes the second ink, which neither of them wears. Rainshare,
- *           between redth.at and the Forge and over the Map, takes the
+ *           between redth.at and Tangled and over the Map, takes the
  *           first ink too, which none of those three wears. The listening
  *           room, under the feed and beside the icebreakers, takes the second
- *           ink, which neither of them wears. The Forge, beside Rainshare in
+ *           ink, which neither of them wears. Tangled, beside Rainshare in
  *           the top right corner and over the Directory, takes the ink that
  *           neither of those wears: the fourth in most palettes. Landmarks
  *           and the whiteboard wear it too, but they are across the floor.

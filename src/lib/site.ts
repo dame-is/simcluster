@@ -13,10 +13,11 @@ export const REPO_URL = 'https://github.com/dame-is/simcluster';
 /**
  * The code on Tangled, under the group's own account. It is a copy of main,
  * pushed there from GitHub by .github/workflows/mirror-tangled.yml, so pull
- * requests stay on GitHub. Issues can be filed on Tangled, from the Forge
- * (src/lib/forge), which reads the code from here. A Tangled link stands
- * beside every GitHub one (Home's note to a visitor, the About page, the
- * Forge); null takes them away, and leaves the Forge with nothing to read.
+ * requests stay on GitHub. The site's Tangled room (src/lib/forge) reads the
+ * code from here and files issues here. The site's own links to its code
+ * (Home's note to a visitor, the list of places, the overview, the About
+ * page) go to that room, and the room links out to here and to GitHub. Null
+ * leaves the room with nothing to read.
  */
 export const TANGLED_URL: string | null = 'https://tangled.org/simcluster.net/simcluster';
 

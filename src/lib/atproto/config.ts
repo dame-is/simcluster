@@ -482,11 +482,11 @@ export const PUSH_SCOPES: string[] = [REGISTER_METHOD, RELAY_METHOD].map(
 );
 
 /**
- * Filing an issue on the site's repository on Tangled, from the Forge
+ * Filing an issue on the site's repository on Tangled, from the room of that name
  * (src/lib/forge/file.ts). Tangled keeps a repository's issues in the
  * repository's own account, on its knot, which writes one for whoever
  * proves who they are with a token from their own server. Never part of
- * signing in: the Forge asks for it the first time someone files an issue.
+ * signing in: the room asks for it the first time someone files an issue.
  *
  * - `rpc:com.atproto.repo.createRecord?aud=*`: ask their server for that
  *   token, for making a record. The permission isn't pinned to the one

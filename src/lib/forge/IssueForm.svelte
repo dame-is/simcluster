@@ -108,7 +108,7 @@
 					target="_blank"
 					rel="noopener noreferrer"
 				>
-					On Tangled
+					On tangled.org
 				</a>
 				<button
 					class="btn"
@@ -199,7 +199,7 @@
 		<p>
 			Rather file it somewhere else? Open
 			<a href={tangledAt(forge.ref).newIssue} target="_blank" rel="noopener noreferrer">
-				an issue on Tangled
+				an issue on tangled.org
 			</a>
 			or
 			<a href={githubAt(forge.ref).newIssue} target="_blank" rel="noopener noreferrer">
