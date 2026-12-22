@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GROUP, HOST_METHODS } from './config.ts';
+import { XrpcError } from './xrpc.ts';
 
 /**
  * Reading someone's place in the group, and its member list, when they sign
@@ -19,6 +20,8 @@ const host = vi.hoisted(() => ({
 	held: {} as Record<string, () => void>,
 	hold: null as string | null,
 	down: false,
+	/** Set for it to refuse the member list, with this status. */
+	refuses: null as number | null,
 	asked: [] as string[]
 }));
 vi.mock('./host.ts', () => ({
@@ -33,6 +36,7 @@ vi.mock('./host.ts', () => ({
 			return { group: { did: GROUP.did, handle: 'simcluster.net', viewer } };
 		}
 		if (nsid === HOST_METHODS.listMembers) {
+			if (host.refuses) throw new XrpcError(nsid, host.refuses, 'NotAuthorized', 'No');
 			// Two pages.
 			return query.cursor
 				? { members: [{ actor: { did: 'did:plc:bo', handle: 'bo.example.com' } }] }
@@ -63,6 +67,7 @@ beforeEach(() => {
 	vi.spyOn(console, 'warn').mockImplementation(() => {});
 	host.hold = null;
 	host.down = false;
+	host.refuses = null;
 	host.asked = [];
 	signOut();
 	signIn();
@@ -146,6 +151,18 @@ describe('the member list', () => {
 		const asked = reads();
 		await vi.advanceTimersByTimeAsync(300_000);
 		expect(reads()).toBe(asked);
+	});
+
+	it('is not asked for again when they are refused it, but is when the host is only busy', async () => {
+		await group.loadStanding();
+		host.refuses = 403;
+		await group.loadMembers();
+		await vi.advanceTimersByTimeAsync(300_000);
+		expect(reads()).toBe(1);
+		host.refuses = 429;
+		await group.loadMembers();
+		await vi.advanceTimersByTimeAsync(5_000);
+		expect(reads()).toBe(3);
 	});
 
 	it('stops being tried once they have signed out', async () => {

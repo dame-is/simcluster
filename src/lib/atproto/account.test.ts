@@ -15,6 +15,14 @@ const fake = vi.hoisted(() => {
 		TokenRevokedError,
 		/** What the library calls when a session it keeps is gone. */
 		deleted: null as null | ((sub: string, cause: unknown) => void),
+		/** The sessions in the browser, by DID, and the access tokens their servers have been asked to revoke. */
+		stored: new Map<string, unknown>(),
+		revoked: [] as string[],
+		/** How a server answers when it is told a session is over. */
+		revoke: async () => {},
+		/** A token being renewed, which the library waits for before it takes a session out itself. */
+		renewing: null as null | Promise<void>,
+		disposed: 0,
 		restore: vi.fn<(did: string) => Promise<unknown>>(),
 		callbackParams: null as URLSearchParams | null,
 		initCallback: vi.fn<() => Promise<unknown>>(),
@@ -34,9 +42,27 @@ vi.mock('@atproto/oauth-client-browser', () => ({
 		restore = (did: string) => fake.restore(did);
 		readCallbackParams = () => fake.callbackParams;
 		initCallback = () => fake.initCallback();
-		revoke = async () => {};
+		sessionGetter = {
+			getStored: async (did: string) => fake.stored.get(did),
+			delStored: async (did: string, cause: unknown) => {
+				fake.stored.delete(did);
+				fake.deleted?.(did, cause);
+			}
+		};
+		serverFactory = { fromIssuer: async () => server };
+		revoke = async (did: string) => {
+			await fake.renewing;
+			fake.stored.delete(did);
+		};
+		dispose = async () => void fake.disposed++;
 	}
 }));
+const server = {
+	revoke: (token: string) => {
+		fake.revoked.push(token);
+		return fake.revoke();
+	}
+};
 vi.mock('$app/navigation', () => ({ goto: fake.goto }));
 vi.mock('#lib/directory/profiles.svelte.ts', () => ({
 	profiles: new Map(),
@@ -65,14 +91,19 @@ const session = (did: string) => ({
 	did,
 	sub: did,
 	serverMetadata: { issuer: 'https://pds.example' },
-	getTokenInfo: async () => ({ scope: SCOPE }),
-	signOut: async () => {}
+	server,
+	getTokenInfo: async () => ({ scope: SCOPE })
 });
 
 /** Someone this browser has kept signed in. */
 function keep(did = ME) {
 	localStorage.setItem(KEY, JSON.stringify({ did, scope: SCOPE }));
+	store(did);
 }
+
+/** A session the library has in this browser. */
+const store = (did: string) =>
+	fake.stored.set(did, { tokenSet: { iss: 'https://pds.example', access_token: `token ${did}` } });
 
 /** Their server can't be reached: the kind of failure that passes. */
 const offline = () => Promise.reject(new TypeError('Failed to fetch'));
@@ -106,6 +137,11 @@ beforeEach(() => {
 	fake.initCallback.mockReset();
 	fake.goto.mockClear();
 	fake.callbackParams = null;
+	fake.stored.clear();
+	fake.revoked = [];
+	fake.revoke = async () => {};
+	fake.renewing = null;
+	fake.disposed = 0;
 });
 
 afterEach(() => {
@@ -242,42 +278,159 @@ describe('a sign-in that ends during a visit', () => {
 });
 
 describe('signing out', () => {
-	async function signedIn(signOut: () => Promise<void>) {
+	async function signedIn(asGroup = false) {
 		keep();
-		fake.restore.mockImplementation(async (did) => ({ ...session(did), signOut }));
+		if (asGroup) {
+			localStorage.setItem(AS_GROUP, JSON.stringify({ by: ME, scope: '' }));
+			store(GROUP.did);
+		}
+		fake.restore.mockImplementation(async (did) => session(did));
 		const account = await load();
 		await account.start();
 		return account;
 	}
 
-	it('waits for their server to forget the session', async () => {
-		let answer = () => {};
-		const account = await signedIn(() => new Promise((resolve) => (answer = resolve)));
-		const out = account.signOut();
-		await vi.advanceTimersByTimeAsync(1e3);
-		expect(account.status).toBe('in');
-		expect(account.busy).toBe(true);
-		answer();
-		await out;
+	it('takes the session out of the browser, and tells their server', async () => {
+		const account = await signedIn();
+		await account.signOut();
 		expect(account.status).toBe('out');
+		expect(account.whose).toBeNull();
 		expect(account.busy).toBe(false);
+		expect(account.error).toBeNull();
 		expect(localStorage.getItem(KEY)).toBeNull();
+		expect(fake.stored.size).toBe(0);
+		expect(fake.revoked).toEqual([`token ${ME}`]);
 	});
 
-	it('goes ahead after a few seconds when their server does not answer', async () => {
-		const account = await signedIn(() => new Promise(() => {}));
-		const out = account.signOut();
-		await vi.advanceTimersByTimeAsync(5e3);
-		await out;
+	it('does not wait for a server that never answers, theirs or the group’s host', async () => {
+		const account = await signedIn(true);
+		expect(account.groupSession).not.toBeNull();
+		fake.revoke = () => new Promise(() => {});
+		await account.signOut();
 		expect(account.status).toBe('out');
-		expect(account.busy).toBe(false);
-		expect(localStorage.getItem(KEY)).toBeNull();
+		expect(account.groupSession).toBeNull();
+		expect(fake.stored.size).toBe(0);
+		expect(localStorage.getItem(AS_GROUP)).toBeNull();
+		expect(fake.revoked.sort()).toEqual([`token ${GROUP.did}`, `token ${ME}`].sort());
 	});
 
 	it('goes ahead when their server fails', async () => {
-		const account = await signedIn(() => Promise.reject(new Error('Bad gateway')));
+		const account = await signedIn();
+		fake.revoke = () => Promise.reject(new Error('Bad gateway'));
 		await account.signOut();
 		expect(account.status).toBe('out');
+		expect(fake.stored.size).toBe(0);
+	});
+
+	it('takes out a session for the group that could not be picked up', async () => {
+		keep();
+		localStorage.setItem(AS_GROUP, JSON.stringify({ by: ME, scope: '' }));
+		store(GROUP.did);
+		fake.restore.mockImplementation(async (did) => (did === GROUP.did ? offline() : session(did)));
+		const account = await load();
+		await account.start();
+		await account.signOut();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(fake.stored.size).toBe(0);
+		expect(fake.revoked).toContain(`token ${GROUP.did}`);
+	});
+
+	it('puts the library’s client away, so nothing still on its way to it is kept', async () => {
+		const account = await signedIn();
+		await account.signOut();
+		expect(fake.disposed).toBe(1);
+	});
+
+	it('takes only the group’s session when they stop acting as the group', async () => {
+		const account = await signedIn(true);
+		fake.revoke = () => new Promise(() => {});
+		await account.signOutOfGroup();
+		expect(account.status).toBe('in');
+		expect(account.groupSession).toBeNull();
+		expect([...fake.stored.keys()]).toEqual([ME]);
+		expect(fake.revoked).toEqual([`token ${GROUP.did}`]);
+		expect(fake.disposed).toBe(0);
+	});
+
+	it('takes out one for the group that is put back as its token is renewed', async () => {
+		const account = await signedIn(true);
+		let renewed = () => {};
+		fake.renewing = new Promise((resolve) => (renewed = resolve));
+		await account.signOutOfGroup();
+		store(GROUP.did);
+		renewed();
+		await vi.waitFor(() => expect([...fake.stored.keys()]).toEqual([ME]));
+	});
+
+	it('does not take up a session for the group that comes after they have gone', async () => {
+		keep();
+		localStorage.setItem(AS_GROUP, JSON.stringify({ by: ME, scope: '' }));
+		let answer = () => {};
+		fake.restore.mockImplementation(async (did) => {
+			if (did === GROUP.did) await new Promise<void>((resolve) => (answer = resolve));
+			return session(did);
+		});
+		const account = await load();
+		const started = account.start();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(account.status).toBe('in');
+		await account.signOut();
+		answer();
+		await started;
+		expect(account.groupSession).toBeNull();
+		expect(localStorage.getItem(AS_GROUP)).toBeNull();
+	});
+});
+
+describe('whose sign-in the browser keeps', () => {
+	it('is known before it is picked up, and nobody’s once it has run out', async () => {
+		keep();
+		let answer = (_: Error) => {};
+		fake.restore.mockImplementation(() => new Promise((_, no) => (answer = no)));
+		const account = await load();
+		expect(account.whose).toBeUndefined();
+		const started = account.start();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(account.whose).toBe(ME);
+		expect(account.did).toBeNull();
+		answer(new fake.Over('The session was revoked'));
+		await started;
+		expect(account.whose).toBeNull();
+	});
+
+	it('is still theirs while their server cannot be reached', async () => {
+		keep();
+		fake.restore.mockImplementation(offline);
+		const account = await load();
+		await account.start();
+		await vi.advanceTimersByTimeAsync(60e3);
+		expect(account.status).toBe('out');
+		expect(account.whose).toBe(ME);
+	});
+
+	it('follows a sign-out in another tab while this one is still picking it up', async () => {
+		keep();
+		let answer = () => {};
+		fake.restore.mockImplementation(async (did) => {
+			await new Promise<void>((resolve) => (answer = resolve));
+			// Renewed: the library has it in the browser again.
+			store(did);
+			return session(did);
+		});
+		const account = await load();
+		const started = account.start();
+		await vi.advanceTimersByTimeAsync(0);
+		localStorage.removeItem(KEY);
+		fake.stored.clear();
+		windowEvents.dispatchEvent(Object.assign(new Event('storage'), { key: KEY }));
+		expect(account.status).toBe('out');
+		answer();
+		await started;
+		expect(account.status).toBe('out');
+		expect(account.whose).toBeNull();
+		expect(account.error).toBeNull();
+		expect(localStorage.getItem(KEY)).toBeNull();
+		expect(fake.stored.size).toBe(0);
 	});
 });
 

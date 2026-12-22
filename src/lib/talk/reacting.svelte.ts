@@ -1,16 +1,15 @@
 /**
  * Reactions, as the pages show them: the tallies on each thing, worked out
  * once from the rooms and shared by every bar of them on a page; the one
- * picker, which whatever wants an emoji opens beside itself; and the emoji
- * this browser used last, to offer first.
- *
- * There is one picker for the whole site, not one a line, which in a chat of
- * 400 lines would be a great many emoji to draw for nothing.
+ * picker, which whatever wants an emoji opens beside itself
+ * (./picker.svelte.ts); and the emoji this browser used last, to offer first.
  */
 
 import { store } from '#lib/data/store.svelte.ts';
 import { QUICK } from './emoji.ts';
 import { reactionKey, tallies, toEmoji, type ReactionOn, type Tally } from './reactions.ts';
+
+export { picker, type PickFor } from './picker.svelte.ts';
 
 class Reacts {
 	all = $derived(tallies(store.db.reactions));
@@ -22,27 +21,6 @@ class Reacts {
 }
 
 export const reacts = new Reacts();
-
-/** What the picker is open for: the thing, what to call it, and the button it hangs from. */
-export type PickFor = { on: ReactionOn; id: string; what: string; anchor: HTMLElement };
-
-class Picker {
-	for = $state.raw<PickFor | null>(null);
-
-	open(target: PickFor) {
-		this.for = target;
-	}
-
-	close() {
-		this.for = null;
-	}
-
-	openFrom(anchor: HTMLElement | undefined): boolean {
-		return !!anchor && this.for?.anchor === anchor;
-	}
-}
-
-export const picker = new Picker();
 
 const RECENT_KEY = 'simcluster:emoji';
 /** How many of the emoji used last are kept, and how many the picker's top row holds. */

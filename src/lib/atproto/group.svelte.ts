@@ -293,8 +293,10 @@ class Group {
 			this.#stopWaiting();
 		} catch (e) {
 			if (account.did !== session.did) return;
-			// A list read before stands. With none, nothing else would ask for it again.
-			if (!this.members) this.#readAgain();
+			// A list read before stands. With none, nothing else would ask for it again, and
+			// asking again changes nothing when they are refused it.
+			const refused = e instanceof XrpcError && (e.status === 401 || e.status === 403);
+			if (!this.members && !refused) this.#readAgain();
 			console.warn('Group members', e);
 		}
 	}

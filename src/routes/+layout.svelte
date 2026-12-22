@@ -12,7 +12,6 @@
 	import { known } from '#lib/atproto/known.svelte.ts';
 	import { moderation } from '#lib/atproto/moderation.svelte.ts';
 	import { haveNames } from '#lib/atproto/names.svelte.ts';
-	import { untilLoaded } from '#lib/atproto/until-loaded.ts';
 	import { hidden } from '#lib/blocks/hidden.svelte.ts';
 	import { labelChoices } from '#lib/labels/choices.svelte.ts';
 	import { declaration } from '#lib/clients/declaration.svelte.ts';
@@ -38,6 +37,7 @@
 	import { isClosed, roomById, roomForPath } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
 	import { talk } from '#lib/talk/channels.svelte.ts';
+	import { picker } from '#lib/talk/picker.svelte.ts';
 	import { guide } from '#lib/tour/guide.svelte.ts';
 	import { doneIn } from '#lib/tour/steps.ts';
 	import TourNote from '#lib/tour/TourNote.svelte';
@@ -45,6 +45,7 @@
 	import Arrival from '#lib/ui/Arrival.svelte';
 	import { busy } from '#lib/ui/busy.svelte.ts';
 	import { dismissOnly } from '#lib/ui/dismiss.ts';
+	import Fetched from '#lib/ui/Fetched.svelte';
 	import Header from '#lib/ui/Header.svelte';
 	import { dismissSplash } from '#lib/ui/splash.ts';
 	import { trail } from '#lib/ui/trail.svelte.ts';
@@ -97,19 +98,31 @@
 		presence.go(room && !isClosed(room) ? room.id : 'floor');
 	});
 
+	// Whoever signs out, or whose sign-in has run out, even before it could be picked up:
+	// forget what they are to the group and where they have been in this tab.
+	let whose: string | null = null;
+	$effect(() => {
+		const now = account.whose;
+		if (now === undefined) return;
+		untrack(() => {
+			if (whose && whose !== now) group.forget(whose);
+			whose = now;
+			trail.keepFor(now);
+		});
+	});
+
+	// Whoever signs out, let go of this device's notifications. A sign-in that runs out leaves
+	// them, for when they sign in again; someone else signing in lets them go (finishTying).
+	$effect(() => {
+		const left = account.left;
+		if (left) untrack(() => void push.signedOut(left));
+	});
+
 	// Whoever signs in, ask the group what they are to it, and find what this browser
-	// kept of everyone's names. Whoever signs out, forget it, and let go of this device's
-	// notifications.
-	let standingOf: string | null = null;
+	// kept of everyone's names.
 	$effect(() => {
 		const did = account.did;
 		untrack(() => {
-			if (standingOf && standingOf !== did) {
-				group.forget(standingOf);
-				void push.signedOut(standingOf);
-				trail.forget();
-			}
-			standingOf = did;
 			void known.open(did);
 			if (did) {
 				void group.loadStanding();
@@ -322,12 +335,15 @@
 		untrack(() => wantFaces(others));
 	});
 
-	// What only someone signed in is shown over the pages, fetched once someone is.
-	const loadSignedIn = () =>
-		untilLoaded(
-			() => import('#lib/ui/SignedIn.svelte'),
-			() => !!account.did
-		);
+	/** Whether anything drawn over the page for someone signed in has been asked for. */
+	const askedOver = $derived(
+		!!(moderation.reporting || picker.for || talk.openOver(page.url.pathname))
+	);
+	function putAwayOver() {
+		moderation.reporting = null;
+		picker.close();
+		talk.hide();
+	}
 </script>
 
 <svelte:head>
@@ -346,10 +362,15 @@
 <MinimapCorner />
 <InstallHint />
 <TourNote />
+<!-- What only someone signed in is shown over the pages, fetched once someone is. -->
 {#if account.did}
-	{#await loadSignedIn() then loaded}
-		{#if loaded}<loaded.default />{/if}
-	{/await}
+	<Fetched
+		load={() => import('#lib/ui/SignedIn.svelte')}
+		wanted={askedOver}
+		putAway={putAwayOver}
+		ahead
+		place={page.url.pathname}
+	/>
 {/if}
 
 <style>

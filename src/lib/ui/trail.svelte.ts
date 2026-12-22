@@ -5,7 +5,9 @@
  * left.
  *
  * The trail is kept for the tab, in its session storage, so that it lasts
- * through a reload and a new tab starts with none. It is never sent anywhere.
+ * through a reload and a new tab starts with none. Beside it is whose it is,
+ * so that nobody finds the trail of whoever was signed in before them. It is
+ * never sent anywhere.
  *
  * `follow()` has to be called while the layout is being set up, since it
  * listens to the router.
@@ -26,6 +28,8 @@ import {
 } from './trail.ts';
 
 const KEY = 'simcluster:trail';
+/** The DID of whoever was signed in while the trail was made, if anyone was. */
+const WHOSE = 'simcluster:trail-whose';
 
 /** How long a page that is still coming in is given to grow tall enough, in frames. */
 const SETTLE_FRAMES = 60;
@@ -60,6 +64,7 @@ class Trail {
 	stops = $state.raw<Stop[]>([]);
 	/** A jump under way: where to, and how far down to scroll once it is there. */
 	#jumping: { href: string; y: number } | null = null;
+	#whose: string | null = null;
 
 	recent(most = 4): Stop[] {
 		return recentFrom(this.stops, page.url.pathname, most);
@@ -78,6 +83,7 @@ class Trail {
 	/** Start keeping the trail. Call once, from the layout. */
 	follow() {
 		try {
+			this.#whose = sessionStorage.getItem(WHOSE);
 			this.stops = trailFrom(JSON.parse(sessionStorage.getItem(KEY) ?? 'null'));
 		} catch {
 			this.stops = [];
@@ -129,9 +135,23 @@ class Trail {
 		this.jump(stop);
 	}
 
-	/** Forget everywhere but here, for when someone signs out: a stop can carry the title of something only members see. */
-	forget() {
-		this.#keep(arrive([], hrefOf(page.url)));
+	/**
+	 * Say whose sign-in the browser keeps now: a DID, or null for nobody's.
+	 * Everywhere but here is forgotten if the trail is somebody else's, since
+	 * a stop can carry the title of something only members see. A trail made
+	 * signed out goes on when they sign in.
+	 */
+	keepFor(who: string | null) {
+		const was = this.#whose;
+		if (was === who) return;
+		this.#whose = who;
+		try {
+			if (who) sessionStorage.setItem(WHOSE, who);
+			else sessionStorage.removeItem(WHOSE);
+		} catch {
+			// Then the trail isn't kept past a reload either.
+		}
+		if (was) this.#keep(arrive([], hrefOf(page.url)));
 	}
 
 	#keep(stops: Stop[]) {

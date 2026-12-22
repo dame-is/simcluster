@@ -62,6 +62,7 @@ import {
 } from './scope.ts';
 import { known } from './known.svelte.ts';
 import { forgetSaved, keepFor, tidySaved } from './saved.ts';
+import { endSession } from './sign-out.ts';
 
 /** This browser's signed-in account, and the permissions asked for when it signed in. */
 const KEY = 'simcluster:account';
@@ -88,9 +89,6 @@ const AGAIN = [2e3, 5e3, 15e3, 30e3, 60e3, 120e3, 300e3];
 const PATIENCE = 2;
 
 const RUN_OUT = 'Your sign-in has run out. You can sign in again.';
-
-/** How long signing out waits for the person's server, and the group's host, to say they have forgotten the session. */
-const SIGN_OUT_MS = 5e3;
 
 /**
  * Set while this tab is away at the person's server having asked for
@@ -275,6 +273,10 @@ class Account {
 	/** `starting` until the page knows whether this browser is signed in. */
 	status = $state<Status>('starting');
 	did = $state<string | null>(null);
+	/** Whose sign-in this browser keeps, picked up yet or not: undefined until the page has looked. */
+	whose = $state<string | null | undefined>(undefined);
+	/** Who last signed out on this page. A sign-in that runs out leaves it as it was. */
+	left = $state<string | null>(null);
 	/** True while signing in or out. */
 	busy = $state(false);
 	/** What went wrong last, in words for the person. */
@@ -402,6 +404,7 @@ class Account {
 		if (this.#started) return;
 		this.#started = true;
 		const kept = readKept();
+		this.whose = kept?.did ?? null;
 		// What this browser kept of the rooms for someone else, or could not clear in time, goes.
 		tidySaved(kept?.did ?? null);
 		const returning = location.pathname === CALLBACK_PATH;
@@ -417,7 +420,13 @@ class Account {
 			if (returning) await goto('/', { replaceState: true });
 			return;
 		}
-		if (!returning) return this.#resume(kept!);
+		if (!returning) {
+			// Signed out in another tab while this one is still picking them up.
+			window.addEventListener('storage', ({ key }) => {
+				if (key === KEY && this.whose && !this.did) this.#gone(this.whose);
+			});
+			return this.#resume(kept!);
+		}
 		try {
 			const client = await this.#load();
 			// Back here with nothing to finish (the page opened again, say): as on any other page.
@@ -465,11 +474,7 @@ class Account {
 	async #resume(kept: Kept) {
 		this.#stopWaiting?.();
 		this.#stopWaiting = null;
-		// Signed out, or in as someone else, in another tab meanwhile: nothing to pick up.
-		if (readKept()?.did !== kept.did) {
-			if (this.status === 'starting') this.status = 'out';
-			return;
-		}
+		if (this.#gone(kept.did)) return;
 		let client: BrowserOAuthClient;
 		let session: OAuthSession;
 		try {
@@ -477,6 +482,7 @@ class Account {
 			session = await client.restore(kept.did);
 		} catch (e) {
 			console.warn('Sign-in', e);
+			if (this.#gone(kept.did)) return;
 			if (this.#over(e)) {
 				this.#forget();
 				this.error = RUN_OUT;
@@ -491,9 +497,20 @@ class Account {
 			this.#waitToResume(kept);
 			return;
 		}
+		// Renewing it can put it back in the browser after another tab has taken it out.
+		if (this.#gone(kept.did)) return this.#end(client, session.did, session);
 		this.#tries = 0;
 		this.#use(session, kept.scope);
 		await this.#pickUpGroup(client, session.did);
+	}
+
+	/** Whether whoever this page is still picking up has signed out in another tab meanwhile, or someone else in. */
+	#gone(did: string): boolean {
+		const now = readKept()?.did ?? null;
+		if (now === did) return false;
+		this.whose = now;
+		if (this.status === 'starting') this.status = 'out';
+		return true;
 	}
 
 	#waitToResume(kept: Kept) {
@@ -537,6 +554,7 @@ class Account {
 		this.#tries = 0;
 		this.session = session;
 		this.did = session.did;
+		this.whose = session.did;
 		this.status = 'in';
 		this.error = null;
 		// Asking for more than signing in asks for now is fine: a sign-in from before the
@@ -580,7 +598,7 @@ class Account {
 		asked: boolean
 	) {
 		if (kept && asked) this.#useGroup(session, kept.did);
-		else await session.signOut().catch((e) => console.warn('Group sign-in', e));
+		else await this.#end(client, session.did, session);
 		// Signing in to the site with the group's own handle lands here too.
 		const why = asked
 			? 'Sign in as yourself first, then act for the group from the back room.'
@@ -600,8 +618,12 @@ class Account {
 		if (!held) return;
 		if (held.by === did) {
 			try {
-				this.#useGroup(await client.restore(GROUP.did), did);
+				const session = await client.restore(GROUP.did);
+				// Signed out while the group's host was being asked.
+				if (this.did !== did) return;
+				this.#useGroup(session, did);
 			} catch (e) {
+				if (this.did !== did) return;
 				console.warn('Group session', e);
 				// Run out or revoked: they sign in as the group again when they need
 				// to. Anything else is tried again the next time the page opens.
@@ -609,7 +631,7 @@ class Account {
 			}
 		} else {
 			writeAsGroup(null);
-			await client.revoke(GROUP.did).catch((e) => console.warn('Group session', e));
+			await this.#end(client, GROUP.did, null);
 		}
 		// Either of those leaves the library pointing at the group: point it back at the person.
 		await client.restore(did).catch((e) => console.warn('Sign-in', e));
@@ -647,28 +669,44 @@ class Account {
 		return this.#go(GROUP.did, { scope: MODERATE_SCOPES.join(' ') });
 	}
 
-	/** Stop acting as the group in this browser: the host forgets the session, and so does the site. */
+	/** Stop acting as the group in this browser, and have the host forget the session. */
 	async signOutOfGroup() {
 		const session = this.groupSession;
 		this.#forgetGroup();
-		await session?.signOut().catch((e) => console.warn('Group sign-out', e));
+		const client = await this.#client;
+		if (!client) return;
+		await this.#end(client, GROUP.did, session);
+		// One being renewed just now is put back when it comes: the library waits for it, then takes it out.
+		void client.revoke(GROUP.did).catch((e) => console.warn('Group sign-out', e));
 	}
 
-	#forget() {
+	/** Take a session out of this browser, and tell its server (./sign-out.ts). */
+	#end(client: BrowserOAuthClient, did: OAuthSession['did'], session: OAuthSession | null) {
+		return endSession(client, did, session, () => this.#load()).catch((e) =>
+			console.warn('Sign-out', e)
+		);
+	}
+
+	/**
+	 * Forget who is signed in here. A sign-in as the group goes too, so it
+	 * never outlasts theirs. Their own session is out of this browser already
+	 * when it has run out or another tab has ended it: `ending` is it when it
+	 * isn't. The page forgets at once, and what comes back is done when the
+	 * browser has.
+	 */
+	async #forget(ending: OAuthSession | null = null) {
 		this.#stopWaiting?.();
 		this.#tries = 0;
-		// Whoever is no longer signed in here no longer acts as the group here either.
+		const loaded = this.#client;
 		const group = this.groupSession;
-		const orphan = !group && readAsGroup() !== null;
+		// The library's client goes with whoever was signed in: an answer still on its way to it
+		// (a renewed token, say) would put their session back.
+		const leaving = this.session !== null;
+		if (leaving) this.#client = null;
 		this.#forgetGroup();
-		if (group) void group.signOut().catch((e) => console.warn('Group sign-out', e));
-		else if (orphan) {
-			void this.#client
-				?.then((client) => client.revoke(GROUP.did))
-				.catch((e) => console.warn('Group sign-out', e));
-		}
 		this.session = null;
 		this.did = null;
+		this.whose = null;
 		this.status = 'out';
 		this.stale = false;
 		this.#clearAllowed();
@@ -676,6 +714,13 @@ class Account {
 		writeKept(null);
 		// What was kept of the rooms was theirs to read only while they were signed in.
 		forgetSaved();
+		const client = await loaded?.catch(() => null);
+		if (!client) return;
+		await Promise.all([
+			ending && this.#end(client, ending.did, ending),
+			this.#end(client, GROUP.did, group)
+		]);
+		if (leaving) await client.dispose();
 	}
 
 	/**
@@ -912,23 +957,15 @@ class Account {
 	}
 
 	/**
-	 * Sign out: the person's server forgets the session, and so does this
-	 * browser. A sign-in as the group goes first, so it never outlasts them.
-	 * A server that is slow to answer, or fails, doesn't keep them signed in
-	 * here: the token cannot be used without this browser's key.
+	 * Sign out: the session goes from this browser at once, in every tab, and
+	 * a sign-in as the group with it. Their servers are told after, and
+	 * however slow one is, or if it fails, nothing is left here to sign in
+	 * with.
 	 */
 	async signOut() {
-		const session = this.session;
-		const tell = async () => {
-			await this.signOutOfGroup();
-			await session?.signOut();
-		};
 		this.busy = true;
-		await Promise.race([
-			tell().catch((e) => console.warn('Sign-out', e)),
-			new Promise((resolve) => setTimeout(resolve, SIGN_OUT_MS))
-		]);
-		this.#forget();
+		this.left = this.did;
+		await this.#forget(this.session);
 		this.busy = false;
 	}
 }

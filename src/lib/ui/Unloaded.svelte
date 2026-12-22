@@ -6,8 +6,8 @@
 	 * code is fetched only then, and it couldn't be: the connection dropped, or
 	 * the site has changed since the page was opened and the old files are
 	 * gone. Only loading the page again mends the second, and that is left to
-	 * the person, who may have something half written. `onclose` puts away what
-	 * was asked for, so that asking again fetches it again.
+	 * the person, who may have something half written. ./Fetched.svelte draws
+	 * it, and `onclose` takes it away.
 	 */
 	let { onclose }: { onclose: () => void } = $props();
 </script>

@@ -7,11 +7,11 @@
 	import { corner } from '#lib/floor/corner.svelte.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
 	import { PALETTES, theme } from '#lib/theme.svelte.ts';
+	import Fetched from '#lib/ui/Fetched.svelte';
 	import { here } from '#lib/ui/here.svelte.ts';
 	import { overview } from '#lib/ui/overview.svelte.ts';
 	import { display } from '#lib/ui/screen.svelte.ts';
 	import { trail } from '#lib/ui/trail.svelte.ts';
-	import Unloaded from '#lib/ui/Unloaded.svelte';
 	import { actionById } from './actions.ts';
 	import Kbd from './Kbd.svelte';
 	import { chordOf, chordsOf, held, spokenOf, stepOf, type Bound, type Chord } from './keys.ts';
@@ -249,18 +249,14 @@
 	</div>
 {/if}
 
-{#if keys.sheetWanted}
-	{#await import('./KeySheet.svelte') then loaded}
-		<loaded.default />
-	{:catch}
-		<Unloaded
-			onclose={() => {
-				keys.hideSheet();
-				keys.sheetWanted = false;
-			}}
-		/>
-	{/await}
-{/if}
+<Fetched
+	load={() => import('./KeySheet.svelte')}
+	wanted={keys.sheetWanted}
+	putAway={() => {
+		keys.hideSheet();
+		keys.sheetWanted = false;
+	}}
+/>
 
 <style>
 	/*

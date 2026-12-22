@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { anchorOf } from '../forum/tree.ts';
 import { answerHref, lineHref } from '../talk/spots.ts';
 import {
@@ -243,28 +243,71 @@ describe('trailFrom', () => {
 	});
 });
 
-describe('forgetting', () => {
-	afterEach(() => vi.unstubAllGlobals());
-
-	it('keeps only where the tab is, on the page and in its storage', async () => {
-		const kept: Record<string, string> = {};
+describe('whose the trail is', () => {
+	let kept: Record<string, string>;
+	beforeEach(() => {
+		vi.resetModules();
+		kept = {};
 		vi.stubGlobal('sessionStorage', {
 			getItem: (key: string) => kept[key] ?? null,
-			setItem: (key: string, value: string) => (kept[key] = value)
+			setItem: (key: string, value: string) => (kept[key] = value),
+			removeItem: (key: string) => delete kept[key]
 		});
 		vi.stubGlobal('window', { scrollY: 0 });
 		vi.stubGlobal('document', { title: 'A thread · simcluster.net' });
-		const { trail } = await import('./trail.svelte.ts');
+	});
+	afterEach(() => vi.unstubAllGlobals());
 
+	/** The page opened in this tab, or opened again. */
+	async function open(path: string) {
+		vi.resetModules();
+		const { trail } = await import('./trail.svelte.ts');
+		page.url = new URL(path, 'https://simcluster.net');
 		trail.follow();
 		router.reach({ to: { url: page.url } });
+		return trail;
+	}
+	function go(path: string) {
 		router.leave({ from: { url: page.url } });
-		page.url = new URL('https://simcluster.net/chat');
+		page.url = new URL(path, 'https://simcluster.net');
 		router.reach({ to: { url: page.url } });
-		expect(trail.recent().map((stop) => stop.title)).toEqual(['A thread']);
+	}
 
-		trail.forget();
+	it('forgets all but where the tab is when they sign out, on the page and in its storage', async () => {
+		const trail = await open('/forum?thread=1');
+		trail.keepFor('did:plc:ann');
+		go('/chat');
+		expect(trail.recent().map((stop) => stop.title)).toEqual(['A thread']);
+		trail.keepFor(null);
 		expect(trail.stops).toEqual([{ at: '/chat', href: '/chat' }]);
 		expect(JSON.stringify(kept)).not.toContain('A thread');
+	});
+
+	it('forgets it when the page opens again and they are no longer signed in', async () => {
+		(await open('/forum?thread=1')).keepFor('did:plc:ann');
+		go('/chat');
+		for (const who of [null, 'did:plc:bo']) {
+			const was = { ...kept };
+			const trail = await open('/chat');
+			trail.keepFor(who);
+			expect(trail.stops).toEqual([{ at: '/chat', href: '/chat' }]);
+			kept = was;
+		}
+	});
+
+	it('keeps it when the page opens again and they still are', async () => {
+		(await open('/forum?thread=1')).keepFor('did:plc:ann');
+		go('/chat');
+		const trail = await open('/chat');
+		trail.keepFor('did:plc:ann');
+		expect(trail.recent().map((stop) => stop.title)).toEqual(['A thread']);
+	});
+
+	it('keeps what they looked at before they signed in', async () => {
+		const trail = await open('/forum?thread=1');
+		trail.keepFor(null);
+		go('/chat');
+		trail.keepFor('did:plc:ann');
+		expect(trail.recent().map((stop) => stop.title)).toEqual(['A thread']);
 	});
 });

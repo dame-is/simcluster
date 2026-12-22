@@ -2,8 +2,8 @@
  * Fetching code that is loaded on demand, again and again until it arrives,
  * so that one dropped request does not leave the rooms or the settings
  * waiting for the rest of the visit. Code that someone has just asked for by
- * pressing something is not fetched like this: src/lib/ui/Unloaded.svelte
- * says it couldn't be.
+ * pressing something is not fetched like this: src/lib/ui/Fetched.svelte says
+ * it couldn't be.
  */
 
 /** How long after the first failure it is tried again. The wait doubles from there, up to MOST_MS. */

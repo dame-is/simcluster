@@ -30,6 +30,9 @@ const fake = vi.hoisted(() => {
 		relayed: [] as { proof: string; items: unknown[] }[],
 		/** Whether the database can't be reached. */
 		down: false,
+		/** Set to run while their server is signing a proof, or while the database is taking one in. */
+		signing: null as null | (() => Promise<void>),
+		takingIn: null as null | (() => Promise<void>),
 		/** What the database has for the device. */
 		standing: null as null | { kinds: Kind[]; did: string | null; checking: boolean; refused: null }
 	};
@@ -52,6 +55,7 @@ vi.mock('#lib/atproto/xrpc.ts', () => ({
 	missingScope: () => false,
 	own: async (_session: unknown, method: string, { query }: { query: Record<string, unknown> }) => {
 		fake.own.push({ method, query });
+		await fake.signing?.();
 		return { token: `token.for.${String(query.lxm)}` };
 	}
 }));
@@ -63,6 +67,7 @@ vi.mock('./registry.ts', () => ({
 	) => {
 		if (fake.down) throw new Error('Not reached');
 		fake.registered.push({ kinds: [...kinds], ...options });
+		if (options.proof) await fake.takingIn?.();
 		const was = fake.standing;
 		fake.standing = {
 			kinds: [...kinds],
@@ -147,6 +152,8 @@ beforeEach(() => {
 	fake.registered = [];
 	fake.relayed = [];
 	fake.down = false;
+	fake.signing = null;
+	fake.takingIn = null;
 	fake.standing = null;
 	vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
@@ -344,6 +351,73 @@ describe('signing out', () => {
 		push.standing = { ...push.standing!, checking: true };
 		await push.signedOut('did:plc:me');
 		expect(fake.registered).toEqual([letGo]);
+	});
+
+	it('does not tie the device when they sign out before their server has signed the proof', async () => {
+		const b = browser();
+		const push = await fresh();
+		await push.start();
+		fake.signing = async () => {
+			fake.account.session = null;
+			await push.signedOut('did:plc:me');
+		};
+		await push.turnOn();
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(fake.registered).toEqual([{ kinds: ['announcements'] }]);
+		expect(push.error).toBeNull();
+		expect(push.busy).toBe(false);
+		expect(b.local.size).toBe(0);
+	});
+
+	it('lets it go again when they sign out while the proof is on its way in', async () => {
+		const b = browser();
+		const push = await fresh();
+		await push.start();
+		fake.takingIn = async () => {
+			fake.account.session = null;
+			await push.signedOut('did:plc:me');
+		};
+		await push.turnOn();
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(fake.registered.at(-1)).toEqual(letGo);
+		expect(fake.standing).toMatchObject({ did: null, checking: false });
+		expect(push.kinds).toEqual(['announcements']);
+		expect(b.local.size).toBe(0);
+	});
+
+	it.each<[string, () => Promise<void>]>([
+		['its answer is lost', () => Promise.reject(new TypeError('Failed to fetch'))],
+		['the tab is closed', () => new Promise(() => {})]
+	])(
+		'goes on the next visit when they sign out with the proof on its way in and %s',
+		async (_, end) => {
+			browser();
+			const push = await fresh();
+			await push.start();
+			fake.takingIn = async () => {
+				fake.account.session = null;
+				await push.signedOut('did:plc:me');
+				fake.standing = { kinds: ['rooms'], did: null, checking: true, refused: null };
+				await end();
+			};
+			void push.turnOn();
+			await vi.advanceTimersByTimeAsync(60_000);
+			// The consumer takes the proof all the same.
+			fake.standing = { ...fake.standing!, did: 'did:plc:me', checking: false };
+			vi.resetModules();
+			await (await fresh()).start();
+			expect(fake.standing).toMatchObject({ did: null });
+		}
+	);
+
+	it('is let go when someone else signs in, not when a sign-in has run out', async () => {
+		const { push } = await tied();
+		await push.start();
+		await push.finishTying();
+		expect(fake.standing).toMatchObject({ did: 'did:plc:me' });
+		fake.account.session = { did: 'did:plc:bo' } as typeof fake.account.session;
+		await push.finishTying();
+		expect(fake.standing).toMatchObject({ did: null });
 	});
 
 	it('leaves alone a device tied to someone else, and one with no subscription', async () => {

@@ -100,6 +100,8 @@ export class Push {
 
 	#sub: PushSubscription | null = null;
 	#started = false;
+	/** Whether a proof is on its way to the database, whose answer would say the device is somebody's. */
+	#proving = false;
 	#key: string | null;
 	/** The last relay proof, kept while it has time left, for whose sign-in. */
 	#relayProof: { did: string; token: string; until: number } | null = null;
@@ -149,6 +151,9 @@ export class Push {
 	 */
 	async finishTying() {
 		const did = account.session?.did;
+		// Still tied to someone whose sign-in ran out here before this one.
+		const before = this.standing?.did;
+		if (did && before && before !== did) await this.signedOut(before);
 		const chosen = tying();
 		if (!chosen || !did || this.state !== 'on') return;
 		tying(null);
@@ -322,6 +327,8 @@ export class Push {
 			).catch(() => null);
 			return account.allowPushing();
 		}
+		/** Whether they have signed out since, so that the device must not become theirs. */
+		const gone = () => account.session !== session;
 		this.busy = true;
 		this.error = null;
 		try {
@@ -329,15 +336,30 @@ export class Push {
 			const { token } = await own<{ token: string }>(session, 'com.atproto.server.getServiceAuth', {
 				query: { aud: PUSH_AUDIENCE, lxm: REGISTER_METHOD, exp }
 			});
+			if (gone()) return;
+			this.#proving = true;
 			this.standing = await register(sub.toJSON(), wanted, { proof: token });
+			this.#proving = false;
+			if (gone()) {
+				// Signed out here, which left it to this, or in another tab.
+				owed(session.did);
+				return await this.#letGo();
+			}
 			owed(null);
 			// The consumer checks proofs every few seconds.
 			const until = Date.now() + CHECK_MS;
 			while (this.standing?.checking && Date.now() < until) {
 				await sleep(2_000);
-				this.standing = (await standing(sub.toJSON()).catch(() => null)) ?? this.standing;
+				const now = await standing(sub.toJSON()).catch(() => null);
+				if (gone()) return;
+				this.standing = now ?? this.standing;
 			}
 		} catch (e) {
+			if (gone()) {
+				// It may have gone in all the same: the next visit looks.
+				if (this.#proving) owed(session.did);
+				return;
+			}
 			if (
 				e instanceof XrpcError &&
 				(missingScope(e.error) || e.status === 401 || e.status === 403)
@@ -349,6 +371,7 @@ export class Push {
 				this.error = 'Your server couldn’t be asked just now. Try again in a moment.';
 			}
 		} finally {
+			this.#proving = false;
 			this.busy = false;
 		}
 	}
@@ -381,8 +404,9 @@ export class Push {
 		// Looked at already, and not subscribed: there is nothing to let go.
 		if (!this.#sub && this.state !== 'unknown') return;
 		owed(did);
-		// While it is still being looked at, refresh() lets it go as it ends.
-		if (this.state !== 'unknown') await this.#letGo();
+		// While it is still being looked at, refresh() lets it go as it ends, and tie() while a
+		// proof is on its way in. If that never answers, the next visit does.
+		if (this.state !== 'unknown' && !this.#proving) await this.#letGo();
 	}
 
 	/**
