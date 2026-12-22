@@ -9,7 +9,9 @@
  *
  * A member can hide where they are (src/lib/settings): then their tabs write
  * no record and take back the one there was, so the others do not see
- * them at all. They still see themselves, marked as hidden.
+ * them at all. They still see themselves, marked as hidden. So does a
+ * member whose own server has nowhere to keep the record
+ * (src/lib/atproto/spaceless.svelte.ts): nobody else sees them either.
  *
  * A member's status, an emoji and a few words (src/lib/data/status.ts),
  * rides in the same record, so it is seen wherever they are, and hidden
@@ -38,7 +40,7 @@ export type Person = {
 	/** Which of the palette's inks their disc is: 1 to INKS (text.ts). */
 	ink: number;
 	you: boolean;
-	/** Set for you when you have hidden where you are: only you see your disc. */
+	/** Set for you when you have hidden where you are, or can't show it: only you see your disc. */
 	hidden?: boolean;
 	/** What they say they are up to, while it stands. */
 	status: Status | null;
@@ -77,7 +79,7 @@ class Presence {
 				place: this.place,
 				ink: inkFor(me.id),
 				you: true,
-				hidden: settings.hidden,
+				hidden: settings.hidden || store.readOnly,
 				status: settings.liveStatus
 			}
 		];

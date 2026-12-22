@@ -271,9 +271,14 @@ export const SCOPES: string[] = [
  * sign-in is checked against.
  */
 export const WHOLE_METHOD = 'org.atgrp.internal.listSpaceRecords';
-export const WHOLE_SCOPES: string[] = [
-	`rpc:${WHOLE_METHOD}?aud=${encodeURIComponent(HOST_AUDIENCE)}`
-];
+/**
+ * The same for a picture in one of the spaces, for a member whose own
+ * server keeps no spaces, who reads them from the host alone (./by-host.ts).
+ */
+export const HOST_BLOB_METHOD = 'org.atgrp.internal.getSpaceBlob';
+export const WHOLE_SCOPES: string[] = [WHOLE_METHOD, HOST_BLOB_METHOD].map(
+	(nsid) => `rpc:${nsid}?aud=${encodeURIComponent(HOST_AUDIENCE)}`
+);
 
 /** What every sign-in asks for. */
 export const SCOPE = [...SCOPES, ...WHOLE_SCOPES].join(' ');

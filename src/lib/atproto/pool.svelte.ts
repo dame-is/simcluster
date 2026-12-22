@@ -8,7 +8,9 @@
  * their own server, and this asks the host now and then which repos have
  * changed and pulls those (./copy.ts). It opens on what this browser kept
  * from the last visit, when it has that, and otherwise on what the host has
- * of the whole space (./whole.ts), and whole (./opening.svelte.ts).
+ * of the whole space (./whole.ts), and whole (./opening.svelte.ts). A member
+ * whose own server keeps no spaces reads it from the host and can't write in
+ * it (./spaceless.svelte.ts).
  *
  * What each space's records mean, and writing them, is each one's own.
  */
@@ -16,9 +18,11 @@
 import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { SpaceClient } from '@atproto/lex-space';
 import { l } from '@atproto/lex-schema';
+import { HostSpace } from './by-host.ts';
 import { SpaceCopy, type Copied } from './copy.ts';
 import { Opening, type OpeningOptions } from './opening.svelte.ts';
 import { didResolver } from './resolver.ts';
+import { CANNOT_WRITE, MemberReads, spaceless } from './spaceless.svelte.ts';
 import { readWhole } from './whole.ts';
 import { missingScope, notAllowed, refusalOf as codeOf } from './xrpc.ts';
 
@@ -68,7 +72,10 @@ export abstract class Pool {
 	readonly did: string;
 
 	protected readonly session: OAuthSession;
+	/** The space as the member's own server takes writes to it. */
 	protected readonly space: Space;
+	/** The space as it is read, which is from the group's host when their server keeps none. */
+	protected readonly reads: MemberReads;
 	/** Every record read, and what the member has just written over it. */
 	protected readonly recs: Map<string, Copied>;
 	protected readonly opening: Opening;
@@ -93,7 +100,12 @@ export abstract class Pool {
 			agent,
 			didResolver
 		});
-		this.#copy = new SpaceCopy(this.space, {
+		this.reads = new MemberReads(
+			session,
+			this.space,
+			new HostSpace(session, options.uri, options.collections)
+		);
+		this.#copy = new SpaceCopy(this.reads, {
 			space: options.uri,
 			did: this.did,
 			name: options.name,
@@ -116,7 +128,7 @@ export abstract class Pool {
 		if (kept) {
 			this.noteWriters();
 			this.opening.from(() => this.writers);
-		} else {
+		} else if (!this.readOnly) {
 			void this.#fromHost();
 		}
 		await this.#sync();
@@ -165,6 +177,17 @@ export abstract class Pool {
 		this.opening.close();
 		clearTimeout(this.#timer);
 		document.removeEventListener('visibilitychange', this.#onVisibility);
+	}
+
+	/** Whether this member can read here and not write, for want of a server that keeps spaces. */
+	get readOnly(): boolean {
+		return spaceless.has(this.did);
+	}
+
+	/** Whether there is nowhere for this member's writes to go, and if so, say so. Asked before each one is sent. */
+	protected nowhere(): boolean {
+		if (this.readOnly) this.error = CANNOT_WRITE;
+		return this.readOnly;
 	}
 
 	/** Look again soon: after writing, or when asked to. */

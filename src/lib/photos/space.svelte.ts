@@ -22,6 +22,7 @@ import { keyOf } from '#lib/atproto/addresses.ts';
 import { GRAIN } from '#lib/atproto/config.ts';
 import { pictureType } from '#lib/atproto/pictures.ts';
 import { codeOf, Pool, type AnyRecord } from '#lib/atproto/pool.svelte.ts';
+import { CANNOT_WRITE, spaceless } from '#lib/atproto/spaceless.svelte.ts';
 import { missingScope, notAllowed, uploadBlob } from '#lib/atproto/xrpc.ts';
 import { hidden } from '#lib/blocks/hidden.svelte.ts';
 import { tid } from '#lib/atproto/tid.ts';
@@ -169,7 +170,7 @@ export class PhotoSpace extends Pool {
 		const picture = this.#pictures.get(key);
 		if (!picture) return;
 		try {
-			const res = await this.space.getBlob({ repo: repo as `did:${string}:${string}`, cid });
+			const res = await this.reads.getBlob({ repo: repo as `did:${string}:${string}`, cid });
 			if (this.closed) return;
 			const body = res.body as Uint8Array<ArrayBuffer>;
 			const type = pictureType(mime);
@@ -198,6 +199,7 @@ export class PhotoSpace extends Pool {
 	/* ── Writing, as the signed-in member ── */
 
 	#sayWhy(e: unknown): string {
+		if (spaceless.learn(this.did, e)) return CANNOT_WRITE;
 		const { error, status } = codeOf(e);
 		if (status === 429)
 			return 'Your server says you have written a lot just now. Wait a little and try again.';
@@ -281,6 +283,7 @@ export class PhotoSpace extends Pool {
 		album: { title: string; description: string; warnings: string[]; photos: Pick[] },
 		progress: (done: number) => void = () => {}
 	): Promise<string | null> {
+		if (this.nowhere()) return null;
 		try {
 			const ready = await this.#upload(album.photos, progress);
 			if (!ready) return null;
@@ -304,7 +307,7 @@ export class PhotoSpace extends Pool {
 		photos: Pick[],
 		progress: (done: number) => void = () => {}
 	): Promise<boolean> {
-		if (album.repo !== this.did) return false;
+		if (album.repo !== this.did || this.nowhere()) return false;
 		const problem = addProblem(album.photos.length, photos.length);
 		if (problem) {
 			this.error = problem;
@@ -324,7 +327,7 @@ export class PhotoSpace extends Pool {
 
 	/** Delete one of the member's albums, with everything of theirs that goes with it. */
 	async deleteAlbum(album: Album): Promise<boolean> {
-		if (album.repo !== this.did) return false;
+		if (album.repo !== this.did || this.nowhere()) return false;
 		const writes: Write[] = ownedBy(album, this.recs.values()).map(({ collection, rkey }) => ({
 			$type: 'com.atproto.space.applyWrites#delete',
 			collection,
@@ -361,6 +364,7 @@ export class PhotoSpace extends Pool {
 	}
 
 	async #create(record: Record<string, unknown>): Promise<boolean> {
+		if (this.nowhere()) return false;
 		const collection = String(record.$type);
 		const rkey = tid();
 		try {
@@ -386,6 +390,7 @@ export class PhotoSpace extends Pool {
 	}
 
 	async #remove(collection: string, rkey: string): Promise<boolean> {
+		if (this.nowhere()) return false;
 		const key = keyOf(this.did, collection, rkey);
 		const before = this.recs.get(key);
 		this.recs.delete(key);

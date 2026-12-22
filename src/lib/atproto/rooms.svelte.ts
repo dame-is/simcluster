@@ -17,6 +17,10 @@
  * member's own server does. They open when there is something whole to show,
  * and not member by member (./opening.svelte.ts).
  *
+ * A member whose own server keeps no spaces reads all of it from the
+ * group's host, and can write nothing, not even where they are
+ * (./spaceless.svelte.ts).
+ *
  * Who is around comes first. Pulling a repo whole, the first time, can take
  * a while, so on opening the rooms first read just the record that says
  * where its member is from each repo written to in the last few minutes
@@ -55,12 +59,14 @@ import type { Written } from '#lib/push/relay.ts';
 import { channelOf, MAIN, type ChannelId } from '#lib/talk/channels.ts';
 import type { RefusedLine } from '#lib/talk/refused.ts';
 import { pinsOf } from '#lib/talk/pins.ts';
+import { HostSpace } from './by-host.ts';
 import { COLLECTIONS, GROUP, LABEL, ROOMS_SPACE } from './config.ts';
 import { SpaceCopy, type Copied, type Listed } from './copy.ts';
 import { LANES, lanes } from './lanes.ts';
 import { nameOf } from './names.svelte.ts';
 import { Opening, type OpeningOptions } from './opening.svelte.ts';
 import { didResolver } from './resolver.ts';
+import { CANNOT_WRITE, MemberReads, spaceless } from './spaceless.svelte.ts';
 import { readWhole } from './whole.ts';
 import { missingScope, notAllowed, refusalOf as codeOf } from './xrpc.ts';
 import {
@@ -158,7 +164,10 @@ export class SharedRooms {
 	/** The signed-in member who reads and writes here. */
 	readonly did: string;
 
+	/** The space as the member's own server takes writes to it. */
 	#space: Space;
+	/** The space as it is read, which is from the group's host when their server keeps none. */
+	#reads: MemberReads;
 	#copy: SpaceCopy;
 	/** Every record read, plus the member's own that are on their way. */
 	#recs: Map<string, Copied>;
@@ -213,7 +222,9 @@ export class SharedRooms {
 			agent,
 			didResolver
 		});
-		this.#copy = new SpaceCopy(this.#space, {
+		const kinds = Object.values(COLLECTIONS);
+		this.#reads = new MemberReads(session, this.#space, new HostSpace(session, ROOMS_SPACE, kinds));
+		this.#copy = new SpaceCopy(this.#reads, {
 			space: ROOMS_SPACE,
 			did: this.did,
 			name: 'Rooms',
@@ -238,7 +249,7 @@ export class SharedRooms {
 		if (kept) {
 			this.#reapply();
 			this.#opening.from(() => this.writers);
-		} else {
+		} else if (!this.readOnly) {
 			void this.#fromHost(session);
 		}
 		await this.#sync();
@@ -254,6 +265,11 @@ export class SharedRooms {
 		clearTimeout(this.#glanceTimer);
 		this.#around.clear();
 		this.#glanced = true;
+	}
+
+	/** Whether this member can read here and not write, for want of a server that keeps spaces. */
+	get readOnly(): boolean {
+		return spaceless.has(this.did);
 	}
 
 	/**
@@ -503,7 +519,7 @@ export class SharedRooms {
 			async ({ repo }) => {
 				const read = this.#copy.revOf(repo);
 				try {
-					const { body } = await this.#space.getRecord(COLLECTIONS.presence, 'self', {
+					const { body } = await this.#reads.getRecord(COLLECTIONS.presence, 'self', {
 						repo: repo as `did:${string}:${string}`,
 						signal: AbortSignal.timeout(GLANCE_MS)
 					});
@@ -621,7 +637,7 @@ export class SharedRooms {
 	 */
 	async #send(write: Write | null, replace = false, quiet = false): Promise<boolean> {
 		const space = this.#space;
-		if (!write) return false;
+		if (!write || this.#nowhere(quiet)) return false;
 		const key = keyOf(this.did, write.collection, write.rkey);
 		const rec = unread({
 			repo: this.did,
@@ -712,6 +728,7 @@ export class SharedRooms {
 	}
 
 	async #remove(collection: string, rkey: string, quiet = false): Promise<boolean> {
+		if (this.#nowhere(quiet)) return false;
 		const space = this.#space;
 		const key = keyOf(this.did, collection, rkey);
 		try {
@@ -729,7 +746,14 @@ export class SharedRooms {
 		}
 	}
 
+	/** Whether there is nowhere for this member's writes to go, and if so, say so: nothing is sent, or shown as if it were. */
+	#nowhere(quiet = false): boolean {
+		if (this.readOnly && !quiet) this.error = CANNOT_WRITE;
+		return this.readOnly;
+	}
+
 	#sayWhy(e: unknown): string {
+		if (spaceless.learn(this.did, e)) return CANNOT_WRITE;
 		const { error, status } = codeOf(e);
 		if (status === 429)
 			return 'Your server says you have written a lot just now. Wait a little and try again.';
@@ -745,7 +769,7 @@ export class SharedRooms {
 	 * is taken back, with a message, if the member's server refuses it.
 	 */
 	#fire(write: Write | null, replace = false, told?: (id: string) => Written): string | null {
-		if (!write) return null;
+		if (!write || this.#nowhere()) return null;
 		const id = `${this.did}/${write.rkey}`;
 		void this.#send(write, replace).then((saved) => {
 			if (!saved || !told) return;
@@ -943,7 +967,7 @@ export class SharedRooms {
 	}
 
 	#sayWhere() {
-		if (this.status !== 'live' || this.#shown === null) return;
+		if (this.status !== 'live' || this.#shown === null || this.readOnly) return;
 		if (!this.#shown) return void this.#unsay();
 		if (document.visibilityState === 'hidden') return;
 		// One already asking will say whatever is current by then.

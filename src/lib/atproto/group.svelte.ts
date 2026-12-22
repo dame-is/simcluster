@@ -8,7 +8,10 @@
  *
  * Membership has two sides. The group writes a membership record, which is
  * what grants roles; the member writes a confirmation, which is what puts
- * them on the roster. Both live in the members space.
+ * them on the roster. Both live in the members space. The confirmation is
+ * kept on the member's own server, so someone whose server keeps no spaces
+ * (./spaceless.svelte.ts) can't write one. They are a member all the same,
+ * with the roles the group gave them, and aren't on the roster.
  */
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';
@@ -20,6 +23,7 @@ import { asAnyone, asPerson, forgetTokens } from './host.ts';
 import { known } from './known.svelte.ts';
 import { rolesWorn } from './roles.ts';
 import { emptySaved } from './saved.ts';
+import { spaceless } from './spaceless.svelte.ts';
 import { missingScope, notAllowed, own, XrpcError } from './xrpc.ts';
 
 export type JoinPolicy = 'open' | 'approval' | 'invite';
@@ -247,8 +251,12 @@ class Group {
 			const answer = await ask(session, HOST_METHODS.getGroup, {
 				query: { group: GROUP.did }
 			});
+			const standing = readStanding(answer);
+			// Whether there is anything they could do about it: nobody is asked to confirm who can't.
+			if (standing.member && !standing.confirmed) await spaceless.ask(session);
+			if (account.did !== session.did) return;
 			this.face = readFace(answer) ?? this.face;
-			this.standing = readStanding(answer);
+			this.standing = standing;
 			this.error = null;
 			// Someone the group no longer has as a member keeps nothing of its rooms here.
 			if (this.standing && !this.standing.member) emptySaved(session.did);
@@ -328,20 +336,25 @@ class Group {
 		await this.loadStanding();
 	}
 
-	/** Write the person's side of the membership. */
+	/** Write the person's side of the membership. With a server that can't keep it, they are in without. */
 	async #confirm() {
 		const session = account.session!;
 		const createdAt = new Date().toISOString();
-		await own(session, 'com.atproto.space.putRecord', {
-			body: {
-				space: MEMBERS_SPACE,
-				repo: session.did,
-				collection: 'org.atgrp.confirmation',
-				rkey: 'self',
-				record: { $type: 'org.atgrp.confirmation', createdAt }
-			}
-		});
-		this.confirmedAt = createdAt;
+		try {
+			await own(session, 'com.atproto.space.putRecord', {
+				body: {
+					space: MEMBERS_SPACE,
+					repo: session.did,
+					collection: 'org.atgrp.confirmation',
+					rkey: 'self',
+					record: { $type: 'org.atgrp.confirmation', createdAt }
+				}
+			});
+			this.confirmedAt = createdAt;
+		} catch (e) {
+			if (!spaceless.learn(session.did, e)) throw e;
+			this.confirmedAt = null;
+		}
 		this.welcome = 'new';
 	}
 

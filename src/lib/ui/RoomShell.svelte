@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { scrollY } from 'svelte/reactivity/window';
 	import { resolve } from '$app/paths';
-	import { gate } from '#lib/atproto/access.svelte.ts';
+	import { gate, openToAll } from '#lib/atproto/access.svelte.ts';
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import HereNow from '#lib/floor/HereNow.svelte';
 	import {
@@ -19,6 +19,7 @@
 	import Roll from './Roll.svelte';
 	import { here as placeHere } from './here.svelte.ts';
 	import Locked from './Locked.svelte';
+	import ReadOnly from './ReadOnly.svelte';
 	import RoomNotice from './RoomNotice.svelte';
 	import Skeleton from './Skeleton.svelte';
 	import { travelling } from './travel.ts';
@@ -199,7 +200,7 @@
 					</div>
 				{/snippet}
 				{#if door.kind === 'open'}
-					{#if room.keeps}<RoomNotice />{/if}
+					{#if room.keeps}<RoomNotice />{:else if !openToAll(room)}<ReadOnly />{/if}
 					<div class="body">
 						{#if UNDER_CONSTRUCTION.has(room.id)}
 							<!-- Only an admin gets this far into a room still being built (src/lib/rooms.ts). -->

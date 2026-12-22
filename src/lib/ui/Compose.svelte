@@ -6,6 +6,8 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { account } from '#lib/atproto/account.svelte.ts';
+	import { CANNOT_WRITE, spaceless } from '#lib/atproto/spaceless.svelte.ts';
 
 	/**
 	 * Where a room takes something new: a thread, a poll. In a wide
@@ -22,6 +24,10 @@
 	 * for the card (`aside={false}`, as the redth.at room's floor and ledger
 	 * do). There the form is a box in a wide window too, under the site's
 	 * tools, and the room opens it with `open()` from a button of its own.
+	 *
+	 * Every room that has one keeps what is written in one of the group's
+	 * spaces. So for a member whose server keeps none it says that, in place
+	 * of a form that couldn't be sent.
 	 */
 	let {
 		title,
@@ -78,6 +84,15 @@
 	{/if}
 {/snippet}
 
+{#snippet inside()}
+	{#if spaceless.has(account.did)}
+		<p class="small muted">{CANNOT_WRITE}</p>
+	{:else}
+		{#if note}<p class="small muted">{note}</p>{/if}
+		{@render children()}
+	{/if}
+{/snippet}
+
 {#if display.phone || !aside}
 	{#if display.phone && button}
 		<button class="btn fab" data-kind="primary" type="button" onclick={open}>
@@ -107,15 +122,13 @@
 					<span class="sr-only">Close</span>
 				</button>
 			</div>
-			{#if note}<p class="small muted">{note}</p>{/if}
-			{@render children()}
+			{@render inside()}
 		</div>
 	</dialog>
 {:else}
 	<aside class="card body">
 		<h2>{title}</h2>
-		{#if note}<p class="small muted">{note}</p>{/if}
-		{@render children()}
+		{@render inside()}
 	</aside>
 {/if}
 

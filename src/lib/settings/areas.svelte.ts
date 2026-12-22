@@ -10,6 +10,7 @@ import { access } from '#lib/atproto/access.svelte.ts';
 import { account } from '#lib/atproto/account.svelte.ts';
 import { client } from '#lib/clients/client.svelte.ts';
 import { clock } from '#lib/data/clock.svelte.ts';
+import { store } from '#lib/data/store.svelte.ts';
 import { timeAhead } from '#lib/data/text.ts';
 import { keys } from '#lib/keys/keys.svelte.ts';
 import { labelChoices } from '#lib/labels/choices.svelte.ts';
@@ -44,9 +45,11 @@ export function saidOf(area: Area): string | null {
 			if (!settings.known) return null;
 			const status = settings.liveStatus;
 			return presenceSaid({
-				hidden: settings.hidden,
+				hidden: settings.hidden || store.readOnly,
 				until:
-					settings.presenceUntil === null ? null : timeAhead(settings.presenceUntil, clock.now),
+					store.readOnly || settings.presenceUntil === null
+						? null
+						: timeAhead(settings.presenceUntil, clock.now),
 				status: status ? [status.emoji, status.text].filter(Boolean).join(' ') : null
 			});
 		}

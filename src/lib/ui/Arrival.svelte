@@ -12,6 +12,7 @@
 		worthTelling
 	} from '#lib/atproto/arrival.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
+	import { spaceless } from '#lib/atproto/spaceless.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { timeAgo } from '#lib/data/text.ts';
 	import Avatar from '#lib/directory/Avatar.svelte';
@@ -81,7 +82,8 @@
 			invites: group.invites,
 			policy: group.face?.joinPolicy,
 			tier: listed === undefined ? undefined : (listed?.tier ?? null),
-			joined: group.welcome !== null
+			joined: group.welcome !== null,
+			spaceless: spaceless.has(account.did)
 		})
 	);
 	const welcoming = $derived(showing && now.kind === 'joined');

@@ -38,6 +38,8 @@ const fake = vi.hoisted(() => {
 		/** The group's host turns the asking away, as it does past its limit. */
 		busy: false,
 		refuseWrites: false,
+		/** The member's own server keeps no spaces, and says so whatever it is asked about one. */
+		spaceless: false,
 		writes: [] as { op: string; collection: string; rkey: string }[]
 	};
 
@@ -86,6 +88,7 @@ const fake = vi.hoisted(() => {
 			return new this();
 		}
 		async *writers(options: { cursor?: string } = {}) {
+			if (state.spaceless) throw refusal('MethodNotImplemented', 501);
 			if (state.missing) throw refusal('SpaceNotFound', 400);
 			if (state.busy) throw refusal('RateLimitExceeded', 429);
 			for (const [repo, w] of state.writers) {
@@ -202,9 +205,12 @@ function seed(repo: string, write: Write | null) {
 	fake.put(repo, write.collection, write.rkey, write.record);
 }
 
-async function open(options: import('./rooms.svelte.ts').SharedRoomsOptions = {}) {
+async function open(
+	options: import('./rooms.svelte.ts').SharedRoomsOptions = {},
+	as: OAuthSession = session
+) {
 	const { SharedRooms } = await import('./rooms.svelte.ts');
-	const rooms = new SharedRooms(session, options);
+	const rooms = new SharedRooms(as, options);
 	await vi.advanceTimersByTimeAsync(0);
 	return rooms;
 }
@@ -240,6 +246,7 @@ beforeEach(() => {
 	s.missing = false;
 	s.busy = false;
 	s.refuseWrites = false;
+	s.spaceless = false;
 	s.writes = [];
 	kept.repos = [];
 	kept.dropped = 0;
@@ -1303,5 +1310,40 @@ describe('opening the rooms', () => {
 		const rooms = await open();
 		expect(rooms.status).toBe('missing');
 		expect(kept.dropped).toBe(1);
+	});
+
+	it('opens from the group’s host for a member whose server keeps no spaces, who can read and not write', async () => {
+		const CY = 'did:plc:cy';
+		const as = {
+			did: CY,
+			fetchHandler: vi.fn(async () =>
+				Response.json({ error: 'MethodNotImplemented', message: '' }, { status: 501 })
+			)
+		} as unknown as OAuthSession;
+		fake.state.spaceless = true;
+		const line = make.message('hello', Date.now() - 1000)!;
+		whole.list = [
+			{
+				repo: ADA,
+				collection: line.collection,
+				rkey: line.rkey,
+				value: line.record,
+				cid: 'cid-1'
+			}
+		];
+		const rooms = await open({}, as);
+		rooms.show(true);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(rooms.status).toBe('live');
+		expect(rooms.readOnly).toBe(true);
+		expect(texts(rooms)).toEqual(['hello']);
+		expect(rooms.error).toBeNull();
+
+		expect(rooms.say('hi back')).toBeNull();
+		expect(rooms.error).toContain('doesn’t keep spaces');
+		expect(texts(rooms)).toEqual(['hello']);
+		// Nor does it say where they are.
+		expect(fake.state.writes).toEqual([]);
+		rooms.close();
 	});
 });

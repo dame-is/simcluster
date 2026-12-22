@@ -9,6 +9,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { account } from '#lib/atproto/account.svelte.ts';
+	import { spaceless } from '#lib/atproto/spaceless.svelte.ts';
 	import Badge from '#lib/directory/Badge.svelte';
 	import { cardNumber, loadDirectory } from '#lib/directory/load.ts';
 	import type { Directory, Member } from '#lib/directory/members.ts';
@@ -296,8 +297,9 @@
 				<p id="{titleId}-line" style:--i="1">
 					Welcome to {groupName}{called ? `, ${called}` : ''}. This is your badge{#if member}, No. {cardNumber(
 							member.number
-						)}{/if}. What you write in the rooms is kept in your own account, and only members can
-					read it.
+						)}{/if}. {#if spaceless.has(account.did)}The rooms are open to you to read. Writing in
+						them has to wait until your server keeps spaces.{:else}What you write in the rooms is
+						kept in your own account, and only members can read it.{/if}
 				</p>
 			{/if}
 			<div
@@ -329,7 +331,7 @@
 						enter(resolve('/chat'));
 					}}
 				>
-					Say hello in the chat
+					{spaceless.has(account.did) ? 'Read the chat' : 'Say hello in the chat'}
 				</a>
 			</div>
 		</div>
