@@ -60,6 +60,19 @@ describe('reading announcements', () => {
 		});
 		expect(note.href).toBeUndefined();
 	});
+
+	it('marks the ones the person dismissed, and leaves them in', () => {
+		const list = readAnnouncements(
+			ANNOUNCER,
+			{ records: [rec('3a', { text: 'One' }), rec('3b', { text: 'Two' })] },
+			NOW
+		);
+		const notes = announcementNotes(list, (id) => ({ id, name: 'The mods' }), [uri('3b')]);
+		expect(notes.map((n) => [n.quote, n.dismissed ?? false])).toEqual([
+			['One', false],
+			['Two', true]
+		]);
+	});
 });
 
 describe('writing an announcement', () => {

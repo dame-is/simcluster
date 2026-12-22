@@ -15,6 +15,7 @@ import { isChoice } from '#lib/clients/clients.ts';
 import { statusOf, statusRecord, type StatusRecord } from '#lib/data/status.ts';
 import { roomNewsOf, type RoomNews } from '#lib/news/watch.ts';
 import { laterLooks, looksOf, type Looks } from '#lib/news/news.ts';
+import { dismissedOf, joinDismissed } from '#lib/notifications/dismissed.ts';
 import { PALETTES, THEMES, type PaletteId, type ThemeChoice } from '#lib/theme.svelte.ts';
 import { joinTours, tourOf, type TourRecord } from '#lib/tour/steps.ts';
 
@@ -52,6 +53,11 @@ export type Prefs = {
 	 * each came from, so a device that read less never sends it back.
 	 */
 	notificationsSeen?: string;
+	/**
+	 * The announcements the person has dismissed (src/lib/notifications), by
+	 * the address of each record. It only grows: two are put together.
+	 */
+	announcementsDismissed?: string[];
 	/** When the person last looked in each room (src/lib/news). It only moves forward too. */
 	roomsLooked?: Looks;
 	/**
@@ -80,6 +86,7 @@ export const PREF_KEYS = [
 	'palette',
 	'blueskyClient',
 	'notificationsSeen',
+	'announcementsDismissed',
 	'roomsLooked',
 	'roomNews',
 	'tour',
@@ -120,6 +127,8 @@ export function prefsOf(value: unknown): Prefs {
 	if (isPalette(v.palette)) out.palette = v.palette;
 	if (isChoice(v.blueskyClient)) out.blueskyClient = v.blueskyClient;
 	if (isDate(v.notificationsSeen)) out.notificationsSeen = v.notificationsSeen;
+	const dismissed = dismissedOf(v.announcementsDismissed);
+	if (dismissed) out.announcementsDismissed = dismissed;
 	const looks = looksOf(v.roomsLooked);
 	if (looks) out.roomsLooked = looks;
 	const roomNews = roomNewsOf(v.roomNews);
@@ -143,6 +152,8 @@ export function merge(under: Prefs, over: Prefs): Prefs {
 	}
 	const seen = later(under.notificationsSeen, over.notificationsSeen);
 	if (seen !== undefined) out.notificationsSeen = seen;
+	const dismissed = joinDismissed(under.announcementsDismissed, over.announcementsDismissed);
+	if (dismissed !== undefined) out.announcementsDismissed = dismissed;
 	const looks = laterLooks(under.roomsLooked, over.roomsLooked);
 	if (looks !== undefined) out.roomsLooked = looks;
 	const tour = joinTours(under.tour, over.tour);
@@ -184,6 +195,13 @@ export function recordOf(
 		patch.notificationsSeen
 	);
 	if (seen !== undefined) kept.notificationsSeen = seen;
+	// What was dismissed on either stays dismissed.
+	if (patch.announcementsDismissed) {
+		kept.announcementsDismissed = joinDismissed(
+			dismissedOf(current?.announcementsDismissed),
+			patch.announcementsDismissed
+		);
+	}
 	// The same for each room's look. Sent nothing about rooms, what is there is left as it is.
 	if (patch.roomsLooked) {
 		kept.roomsLooked = laterLooks(looksOf(current?.roomsLooked, now), patch.roomsLooked);

@@ -43,7 +43,8 @@
 			</p>
 			<p>
 				Choices you haven’t made aren’t written down. The same space keeps how far you’ve read your
-				notifications and when you last looked in each room, so your devices agree on what’s new.
+				notifications, which announcements you’ve dismissed and when you last looked in each room,
+				so your devices agree on what’s new.
 			</p>
 		</More>
 	{:else if settings.sync === 'denied'}
