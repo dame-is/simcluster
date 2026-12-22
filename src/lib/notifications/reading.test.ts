@@ -9,7 +9,6 @@ const DAY = 86_400_000;
 /** A page of one like, so many days old, with more after it unless it is the last. */
 const page = (n: number, days = 0, last = false) => ({
 	...(last ? {} : { cursor: `after ${n}` }),
-	seenAt: new Date(NOW - n * DAY).toISOString(),
 	notifications: [
 		{
 			uri: `at://did:plc:ada/app.bsky.feed.like/${n}`,
@@ -24,13 +23,12 @@ const how = { pages: 4, now: NOW, since: NOW - 30 * DAY };
 afterEach(() => void vi.restoreAllMocks());
 
 describe('reading the notifications', () => {
-	it('follows the pages as far as it is to, and keeps how far the first says they have read', async () => {
+	it('follows the pages as far as it is to', async () => {
 		let n = 0;
 		const ask = vi.fn(async (_cursor?: string) => page(n++));
 		const read = await readPages(ask, { ...how, wanted: () => true });
 		expect(ask.mock.calls).toEqual([[undefined], ['after 0'], ['after 1'], ['after 2']]);
-		expect(read?.items).toHaveLength(4);
-		expect(read?.seenAt).toBe(NOW);
+		expect(read).toHaveLength(4);
 	});
 
 	it('stops at the last page, and at one older than it is to go', async () => {

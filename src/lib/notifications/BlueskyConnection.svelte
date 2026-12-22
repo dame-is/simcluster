@@ -46,17 +46,19 @@
 	</p>
 {/if}
 <div class="row">
-	<!-- One button whatever it says, and never off while that is being checked, so the focus stays on it as it is pressed. -->
+	<!-- One button whatever it says, and only deaf while that is being checked, so the focus stays on it as it is pressed. -->
 	<button
 		class="btn"
 		data-size="small"
 		data-kind={is === 'ask' && !disconnected.yes ? 'primary' : undefined}
 		type="button"
 		disabled={account.busy}
-		onclick={() =>
-			is === 'ask' || is === 'disconnected'
-				? notifications.connectBluesky()
-				: notifications.disconnectBluesky()}
+		aria-disabled={checking || undefined}
+		onclick={() => {
+			if (checking) return;
+			if (is === 'ask' || is === 'disconnected') notifications.connectBluesky();
+			else notifications.disconnectBluesky();
+		}}
 	>
 		{is === 'ask' ? `Allow at ${server}` : is === 'disconnected' ? 'Connect again' : 'Disconnect'}
 	</button>
@@ -81,6 +83,11 @@
 {#if account.error}<p class="small" role="alert">{account.error}</p>{/if}
 
 <style>
+	.btn[aria-disabled] {
+		cursor: not-allowed;
+		opacity: 0.45;
+	}
+
 	.row {
 		display: flex;
 		flex-wrap: wrap;

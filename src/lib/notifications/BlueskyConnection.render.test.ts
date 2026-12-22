@@ -34,7 +34,8 @@ describe('the card for Bluesky notifications', () => {
 	it('claims nothing until it is known whether they are allowed', () => {
 		const { body, buttons } = drawn('loading', 'unknown');
 		expect(body).not.toContain('Connected.');
-		// Not off, or pressing "Connect again" while it is being checked would lose the focus.
+		// Deaf but not off, or the focus would be lost where "Connect again" was just pressed.
+		expect(body).toContain('aria-disabled="true"');
 		expect(buttons).toEqual([{ says: 'Disconnect', disabled: false }]);
 	});
 

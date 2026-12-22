@@ -44,7 +44,7 @@ import {
 	announcementNotes,
 	type Announcement
 } from './announcements.ts';
-import { REASONS, blueskyNotes, subjectsOf, type BlueskyItem } from './bluesky.ts';
+import { REASONS, blueskyNotes, readSeenAt, subjectsOf, type BlueskyItem } from './bluesky.ts';
 import { disconnected } from './disconnected.svelte.ts';
 import { dismissed } from './dismissed.svelte.ts';
 import { groupNotes, WINDOW_MS } from './group.ts';
@@ -419,8 +419,11 @@ class Notifications {
 	}
 
 	#keepBluesky(did: string | null, allows: 'yes' | 'no' | 'unknown') {
+		const same = did === this.#blueskyFor;
+		// Nothing has changed for a list that is live: the next read keeps its time.
+		if (same && allows !== 'no' && !disconnected.yes && this.bluesky === 'live') return;
 		clearTimeout(this.#blueskyTimer);
-		if (did !== this.#blueskyFor) {
+		if (!same) {
 			this.#blueskyFor = did;
 			this.#forgetBluesky();
 		}
@@ -435,12 +438,6 @@ class Notifications {
 		if (disconnected.yes) {
 			this.bluesky = 'disconnected';
 			this.#forgetBluesky();
-			return;
-		}
-		if (this.bluesky === 'live') {
-			// Nothing to start again, but the next read, which was put off above, still has its time.
-			if (document.visibilityState === 'visible')
-				this.#pollBlueskyIn(did, BLUESKY_MS - (Date.now() - this.#blueskyAt));
 			return;
 		}
 		this.bluesky = 'loading';
@@ -483,20 +480,24 @@ class Notifications {
 			const since = now - WINDOW_MS;
 			// The reasons the site knows. A kind Bluesky adds later is left out until the site learns it.
 			const read = await readPages(
-				(cursor) =>
-					ask<{ cursor?: string }>({ session }, NOTIFY_METHOD, {
+				async (cursor) => {
+					const answer = await ask<{ cursor?: unknown } | null>({ session }, NOTIFY_METHOD, {
 						limit: 100,
 						...(cursor ? { cursor } : {}),
 						reasons: [...REASONS]
-					}),
+					});
+					// The first page says how far they have read, which holds even if a later one fails.
+					if (!cursor && wanted())
+						this.blueskySeen = Math.max(this.blueskySeen, readSeenAt(answer));
+					return answer;
+				},
 				{ pages: first || !this.#items.length ? FIRST_PAGES : 1, now, since, wanted }
 			);
 			if (!read) return;
 			await cluster;
 			if (!wanted()) return;
-			this.blueskySeen = Math.max(this.blueskySeen, read.seenAt);
 			const byUri = new Map(this.#items.map((item) => [`${item.reason} ${item.uri}`, item]));
-			for (const item of read.items) byUri.set(`${item.reason} ${item.uri}`, item);
+			for (const item of read) byUri.set(`${item.reason} ${item.uri}`, item);
 			this.#items = [...byUri.values()]
 				.filter((item) => item.at > since)
 				.sort((a, b) => b.at - a.at)

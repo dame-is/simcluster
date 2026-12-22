@@ -9,34 +9,30 @@
  * Pure, so it can be tested without a network.
  */
 
-import { readItems, readSeenAt, type BlueskyItem } from './bluesky.ts';
-
-/** What Bluesky said, and how far the person has read in their Bluesky app. */
-export type Read = { items: BlueskyItem[]; seenAt: number };
+import { readItems, type BlueskyItem } from './bluesky.ts';
 
 /** Up to so many `pages` of notifications, back to `since`, or null once they are not wanted. */
 export async function readPages(
-	ask: (cursor?: string) => Promise<{ cursor?: unknown }>,
+	/** Null where an answer had nothing in it. */
+	ask: (cursor?: string) => Promise<{ cursor?: unknown } | null>,
 	{
 		pages,
 		now,
 		since,
 		wanted
 	}: { pages: number; now: number; since: number; wanted: () => boolean }
-): Promise<Read | null> {
+): Promise<BlueskyItem[] | null> {
 	const items: BlueskyItem[] = [];
-	let seenAt = 0;
 	let cursor: string | undefined;
 	for (let page = 0; page < pages; page++) {
 		if (!wanted()) return null;
 		const answer = await ask(cursor);
-		if (page === 0) seenAt = readSeenAt(answer);
 		const more = readItems(answer, now);
 		items.push(...more);
 		cursor = typeof answer?.cursor === 'string' && answer.cursor ? answer.cursor : undefined;
 		if (!cursor || !more.length || more.at(-1)!.at < since) break;
 	}
-	return wanted() ? { items, seenAt } : null;
+	return wanted() ? items : null;
 }
 
 /**

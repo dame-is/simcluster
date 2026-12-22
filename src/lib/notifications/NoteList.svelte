@@ -26,7 +26,7 @@
 	import { access } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
-	import { tick, type Snippet } from 'svelte';
+	import { tick, untrack, type Snippet } from 'svelte';
 	import { disconnected } from './disconnected.svelte.ts';
 	import { shows, type Filter, type Note } from './notes.ts';
 	import { notifications } from './notifications.svelte.ts';
@@ -97,8 +97,13 @@
 	const offerLast = $derived(offer && !offerFirst && !compact);
 	const dismissable = $derived(account.status === 'in' && filter !== 'announcements');
 	let box = $state<HTMLElement>();
-	/** Said to a screen reader, since the announcement just goes. */
+	/** Said to a screen reader, since the announcement, or the offer, just goes. */
 	let said = $state('');
+	const READING = 'Your Bluesky notifications are being read.';
+	// It is not left to be come across once they have been.
+	$effect(() => {
+		if (notifications.bluesky !== 'loading' && untrack(() => said) === READING) said = '';
+	});
 
 	/** The button pressed goes with its announcement, so the focus moves to the next one's, or to the list. */
 	async function dismiss(note: Note) {
@@ -117,8 +122,9 @@
 	 */
 	async function connect() {
 		notifications.connectBluesky();
+		said = '';
 		await tick();
-		if (!offer) said = 'Your Bluesky notifications are being read.';
+		if (!offer) said = READING;
 		if (!box?.contains(document.activeElement)) box?.focus({ preventScroll: true });
 	}
 
