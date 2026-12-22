@@ -186,7 +186,7 @@
 	.pictures {
 		width: 100vw;
 		max-width: none;
-		height: 100dvh;
+		height: var(--window-h);
 		max-height: none;
 		margin: 0;
 		padding: 0;

@@ -424,7 +424,7 @@
 		inset: 0;
 		width: 100%;
 		max-width: none;
-		height: 100dvh;
+		height: var(--window-h);
 		max-height: none;
 		margin: 0;
 		overflow: hidden;
