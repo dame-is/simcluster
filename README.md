@@ -25,8 +25,6 @@ It is a work in progress. Much of it has been tried only against stand-in data, 
 | Tangled        | This site's code and issues, read from Tangled                               | Anyone  |
 | Landmarks      | Projects the cluster has made its own: Top Chicken, a museum, BiskBot        | Anyone  |
 
-Photos is under construction, and only the group's admins can go in for now.
-
 ## Running it locally
 
 You need Node 22.19 or newer.

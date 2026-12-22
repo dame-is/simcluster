@@ -192,6 +192,6 @@ describe('rooms under construction', () => {
 	// The gate lets anyone into an open room before it asks who they are
 	// (src/lib/atproto/access.svelte.ts), so an open room can't be shut this way.
 	it('are members’ rooms, none of them open to all', () => {
-		for (const id of UNDER_CONSTRUCTION) expect(OPEN_ROOMS.has(id), id).toBe(false);
+		expect([...UNDER_CONSTRUCTION].filter((id) => OPEN_ROOMS.has(id))).toEqual([]);
 	});
 });
