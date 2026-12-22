@@ -232,11 +232,6 @@
 		overflow: hidden;
 	}
 
-	/* The pad before the room is open. */
-	.pad[data-waiting] {
-		min-height: min(calc(var(--cell) * 10), 52dvh);
-	}
-
 	.say {
 		display: grid;
 		justify-items: center;

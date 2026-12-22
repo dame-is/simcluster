@@ -17,7 +17,7 @@ import type { TypingMode } from '#lib/data/types.ts';
  */
 
 /** How many characters count as one word. */
-export const WORD = 5;
+const WORD = 5;
 
 /**
  * What Words gives people to type: common words, in small letters, with

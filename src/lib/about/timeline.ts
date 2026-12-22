@@ -310,13 +310,13 @@ export function dateLabel(m: Pick<Moment, 'on' | 'precision'>, long = false): st
 /* ─── The layout ─── */
 
 /** A tile's size, in cells, and how far in from its left edge the day's stem reaches it. */
-export const TILE = { w: 6, h: 3, in: 1 } as const;
+const TILE = { w: 6, h: 3, in: 1 } as const;
 /** Cells between the line and the nearest tile, and between two tiles in a stack. */
 const ROW_GAP = 1;
 /** Cells between two tiles side by side. */
 const AIR = 1;
 /** How long a stretch, in days, is cut out of the line. */
-export const CUT_AFTER = 300;
+const CUT_AFTER = 300;
 /** How wide the hatched band that stands for a cut is, in cells. */
 const BAND = 2;
 /** How wide the year written after a cut is, in cells. */
@@ -458,11 +458,9 @@ export function layout(moments: readonly Moment[] = MOMENTS): Layout {
 			const one: Placed = { moment, index, x: x * CELL, side, level, box };
 			placed.push(one);
 			day.moments.push(one);
-			// The stem reaches the nearest tile on each side: further tiles are stacked on it.
-			if (level === 0) {
-				if (side < 0) day.up = ROW_GAP * CELL;
-				else day.down = ROW_GAP * CELL;
-			}
+			// The stem reaches the near edge of the furthest tile on each side, which comes last.
+			if (side < 0) day.up = -(box.y + box.h);
+			else day.down = box.y;
 		});
 		for (const side of used) reach[side] = x - TILE.in + TILE.w;
 		knots.push({ time: timeOf(group.on), x: x * CELL });

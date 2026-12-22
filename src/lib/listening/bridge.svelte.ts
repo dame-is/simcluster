@@ -45,8 +45,8 @@ function pump() {
 		getRecord(BRIDGEBEATS, COLLECTION, `track:${isrc}`)
 			.then(
 				(record) => bridged.set(isrc, record ? readLookup(isrc, record.value) : null),
-				// A failed read is left unknown, and may be asked again on another visit.
-				() => asked.delete(isrc)
+				// A failed read is left unknown for this visit, and the track keeps its search links.
+				() => {}
 			)
 			.finally(() => {
 				flying--;

@@ -166,7 +166,7 @@
 		width: calc(var(--cell) * 2.6);
 		min-height: 18px;
 		padding-left: 6px;
-		font-size: calc(0.8rem);
+		font-size: 0.8rem;
 		color: var(--text-primary);
 	}
 

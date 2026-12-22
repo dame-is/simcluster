@@ -34,8 +34,8 @@ type Cut = {
 const FACES = {
 	display: { file: 'sans', axes: { wght: 800 }, tracking: -0.02 },
 	sans: { file: 'sans', axes: { wght: 400 }, tracking: 0 },
-	medium: { file: 'sans', axes: { wght: 500 }, tracking: 0 },
 	semi: { file: 'sans', axes: { wght: 600 }, tracking: 0 },
+	/** No card uses this one: src/lib/floor/minimap.test.ts measures the small map's names with it. */
 	bold: { file: 'sans', axes: { wght: 700 }, tracking: -0.01 },
 	mono: { file: 'mono', axes: { wght: 500 }, tracking: -0.03, word: -0.32 },
 	monoBold: { file: 'mono', axes: { wght: 700 }, tracking: -0.03, word: -0.32 }
@@ -127,9 +127,12 @@ export function write(text: string, line: Line): string {
 	const { unitsPerEm } = face(line.face);
 	const scale = line.size / unitsPerEm;
 	const gap = spacing(line.face, line.tracking) * line.size;
-	const wide = width(text, line.face, line.size, line.tracking);
 	const laid = lay(text, line.face);
-	let pen = line.x - (line.anchor === 'middle' ? wide / 2 : line.anchor === 'end' ? wide : 0);
+	let pen = line.x;
+	if (line.anchor === 'middle' || line.anchor === 'end') {
+		const wide = width(text, line.face, line.size, line.tracking);
+		pen -= line.anchor === 'middle' ? wide / 2 : wide;
+	}
 	let d = '';
 	laid.shapes.forEach((shape, i) => {
 		const ox = pen + laid.dx[i] * scale;

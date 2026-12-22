@@ -52,6 +52,9 @@ export type File = {
 	bytes: Uint8Array | null;
 };
 
+const quietly = <T>(p: Promise<T>, set: (value: T) => void) =>
+	p.then(set, (e: unknown) => console.warn('Tangled', e));
+
 class Forge {
 	repo = $state.raw<Repo | null>(null);
 	status = $state<'idle' | 'finding' | 'ready' | 'failed'>('idle');
@@ -59,13 +62,12 @@ class Forge {
 
 	languages = $state.raw<Language[] | null>(null);
 	stars = $state<number | null>(null);
-	/** How many changes the default branch has, and its latest. */
+	/** How many changes the default branch has, and the latest few. */
 	total = $state<number | null>(null);
-	head = $state<string | null>(null);
 	recent = $state.raw<Commit[] | null>(null);
 	openCount = $state<number | null>(null);
 	closedCount = $state<number | null>(null);
-	/** Whether the knot that keeps the code didn't answer the front's reads. */
+	/** Whether the knot that keeps the code didn't answer one of the front's reads. */
 	knotDown = $state(false);
 	/** The open issues the front lists, newest first. */
 	open = $state.raw<Issue[] | null>(null);
@@ -144,34 +146,21 @@ class Forge {
 	}
 
 	#front(repo: Repo) {
-		const quietly = <T>(p: Promise<T>, set: (value: T) => void) =>
-			p.then(set, (e: unknown) => console.warn('Tangled', e));
 		// The knot keeps the code, and the index the rest: either can be down while the other answers.
 		const fromKnot = <T>(p: Promise<T>, set: (value: T) => void) =>
-			p.then(
-				(value) => {
-					set(value);
-					this.knotDown = false;
-				},
-				(e: unknown) => {
-					console.warn('Tangled', e);
-					this.knotDown = true;
-				}
-			);
+			p.then(set, (e: unknown) => {
+				console.warn('Tangled', e);
+				this.knotDown = true;
+			});
 		this.knotDown = false;
 		fromKnot(listLanguages(repo, this.ref), (l) => (this.languages = l));
 		quietly(countStars(repo), (n) => (this.stars = n));
-		fromKnot(getBranch(repo, this.ref), (b) => {
-			this.total = b.totalCommits;
-			this.head = b.hash;
-		});
+		fromKnot(getBranch(repo, this.ref), (b) => (this.total = b.totalCommits));
 		fromKnot(listCommits(repo, this.ref, { limit: RECENT }), (r) => (this.recent = r.commits));
 		this.#readOpen(repo);
 	}
 
 	#readOpen(repo: Repo) {
-		const quietly = <T>(p: Promise<T>, set: (value: T) => void) =>
-			p.then(set, (e: unknown) => console.warn('Tangled', e));
 		quietly(countIssues(repo, 'open'), (n) => (this.openCount = n));
 		quietly(countIssues(repo, 'closed'), (n) => (this.closedCount = n));
 		quietly(this.issues('open'), (r) => (this.open = r.issues));

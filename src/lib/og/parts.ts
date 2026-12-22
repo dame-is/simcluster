@@ -64,13 +64,10 @@ const NAME_LINES = 3;
  * than three quarters of the size asked for, and broken over more lines
  * where it is. A name asked for on one line (`oneLine`) is never broken:
  * Home's is the site's address, which breaks at its dot and would read as
- * "simcluster" with ".net" under it. Returns the drawing, the size it came
- * to, where its last baseline is, and the lines it was set in.
+ * "simcluster" with ".net" under it. Returns the drawing and where its last
+ * baseline is.
  */
-export function headline(
-	text: string,
-	o: Headline
-): { svg: string; size: number; bottom: number; lines: string[] } {
+export function headline(text: string, o: Headline): { svg: string; bottom: number } {
 	const face = NAME_FACE;
 	const most = NAME_LINES;
 	let size = o.size;
@@ -111,7 +108,7 @@ export function headline(
 	const svg = lines
 		.map((line, i) => write(line, { x: o.x, y: o.y + cap + i * leading, face, size, fill: o.fill }))
 		.join('');
-	return { svg, size, bottom: o.y + cap + (lines.length - 1) * leading, lines };
+	return { svg, bottom: o.y + cap + (lines.length - 1) * leading };
 }
 
 export type Passage = {
@@ -186,12 +183,8 @@ export const label = (text: string, x: number, y: number, size: number, fill: st
 export type Facts = {
 	/** "No. 094" */
 	number: string;
-	/** "Simcluster" or "Simfriends" */
-	tier: string;
 	/** "135 mutuals here" */
 	mutuals: string;
-	/** Its community's place among the file's own, for its ink: 0 for A. */
-	community: number;
 	/** The ink its community wears, and what is written on that, as token names. */
 	ink: string;
 	on: string;
@@ -203,9 +196,7 @@ export function factsOf(member: Member): Facts {
 	const ink = (community % 4) + 1;
 	return {
 		number: `No. ${String(member.number).padStart(3, '0')}`,
-		tier: TIER_NAME[member.tier],
 		mutuals: `${member.mutuals} ${member.mutuals === 1 ? 'mutual' : 'mutuals'} here`,
-		community,
 		ink: `data-${ink}`,
 		on: `on-data-${ink}`
 	};
@@ -215,7 +206,6 @@ export function factsOf(member: Member): Facts {
  * The communities an account sits in, coarsest first, as the badges under
  * the small map on its card (src/lib/directory/GroupPath.svelte): each a
  * little stronger than the one it is in, with how many accounts it holds.
- * Returns the drawing and how wide it came to.
  */
 export function pathBadges(
 	set: Inks,
@@ -224,7 +214,7 @@ export function pathBadges(
 	y: number,
 	size: number,
 	colours: { ink: string; on: string; paper: string; text: string; count: string; arrow: string }
-): { svg: string; width: number } {
+): string {
 	const { directory } = world();
 	const high = size * 1.9;
 	let at = x;
@@ -262,7 +252,7 @@ export function pathBadges(
 		});
 		at += width(held, 'mono', size * 0.9) + size * 0.7;
 	});
-	return { svg, width: at - x };
+	return svg;
 }
 
 /** The label an account carries, with its swatch: solid for simcluster, an outline for simfriends (src/lib/directory/Tier.svelte). */

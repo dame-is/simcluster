@@ -273,11 +273,4 @@
 		display: grid;
 		gap: 6px;
 	}
-
-	/* The one open, drawn as a pressed button is. */
-	.kinds .btn[aria-current='page'] {
-		color: var(--accent-soft-fg);
-		background: var(--accent-soft);
-		border-color: var(--accent-soft-border);
-	}
 </style>

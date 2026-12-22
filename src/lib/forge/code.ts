@@ -119,8 +119,7 @@ export const tangledPages = (page: string, ref: string) => ({
 	commits: `${page}/commits/${encodeURIComponent(ref)}`,
 	issues: `${page}/issues`,
 	issue: (key: string) => `${page}/issues/${encodeURIComponent(key)}`,
-	newIssue: `${page}/issues/new`,
-	pulls: `${page}/pulls`
+	newIssue: `${page}/issues/new`
 });
 
 /** The same on GitHub, from the repository's page there (REPO_URL in src/lib/site.ts). */
@@ -129,11 +128,8 @@ export const githubPages = (page: string, ref: string) => ({
 	tree: (path: string) =>
 		path ? `${page}/tree/${encodeURIComponent(ref)}/${segments(path)}` : page,
 	blob: (path: string) => `${page}/blob/${encodeURIComponent(ref)}/${segments(path)}`,
-	commit: (hash: string) => `${page}/commit/${hash}`,
-	issues: `${page}/issues`,
 	newIssue: `${page}/issues/new`,
-	pulls: `${page}/pulls`,
-	fork: `${page}/fork`
+	pulls: `${page}/pulls`
 });
 
 /** The command that copies the repository, from its page on Tangled. */

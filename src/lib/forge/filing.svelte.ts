@@ -130,7 +130,6 @@ class Filing {
 		try {
 			const repo = await forge.enter();
 			const issue = await fileIssue(session, repo, draft);
-			if (session !== account.session) return;
 			forge.filed(issue);
 			this.filed = issue;
 			this.status = 'filed';
@@ -138,8 +137,8 @@ class Filing {
 			this.body = '';
 			keep(DRAFT, null);
 		} catch (e) {
-			if (session !== account.session) return;
 			this.status = 'writing';
+			if (session !== account.session) return;
 			const { error, status } = refusalOf(e);
 			if (e instanceof XrpcError && e.nsid === 'com.atproto.server.getServiceAuth') {
 				if (missingScope(error) || status === 403 || status === 401) {

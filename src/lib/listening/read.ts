@@ -21,6 +21,9 @@ import { tidTime } from './plays.ts';
 const RELAYS = ['https://bsky.network', 'https://relay1.us-east.bsky.network'];
 const SLINGSHOT = 'https://slingshot.microcosm.blue';
 
+/** How long a server may take over one answer before it counts as failed. */
+const TIMEOUT_MS = 20_000;
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = Record<string, any>;
 
@@ -28,8 +31,8 @@ export type RawRecord = { uri: string; value: unknown };
 
 class Missing extends Error {}
 
-async function getJson(url: string, signal?: AbortSignal): Promise<Json> {
-	const res = await fetch(url, { signal });
+async function getJson(url: string): Promise<Json> {
+	const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
 	if (res.status === 404 || res.status === 400) {
 		// listRecords and getRecord answer 400 for a record or repo that isn't there.
 		const body = await res.json().catch(() => ({}));
@@ -132,10 +135,9 @@ export async function listPage(
 	host: string,
 	did: string,
 	collection: string,
-	cursor: string | undefined,
-	limit = 100
+	cursor: string | undefined
 ): Promise<{ records: RawRecord[]; cursor: string | undefined }> {
-	const params = new URLSearchParams({ repo: did, collection, limit: String(limit) });
+	const params = new URLSearchParams({ repo: did, collection, limit: '100' });
 	if (cursor) params.set('cursor', cursor);
 	try {
 		const body = await getJson(`${host}/xrpc/com.atproto.repo.listRecords?${params}`);

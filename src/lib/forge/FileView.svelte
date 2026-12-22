@@ -220,7 +220,6 @@
 	.picture img {
 		max-width: 100%;
 		max-height: 70vh;
-		image-rendering: auto;
 	}
 
 	.code {
@@ -232,7 +231,6 @@
 		word-spacing: normal;
 		font-size: calc(0.9rem * var(--mono-scale));
 		line-height: 1.55;
-		counter-reset: none;
 	}
 
 	.code li {

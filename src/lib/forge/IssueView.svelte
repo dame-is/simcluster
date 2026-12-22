@@ -17,16 +17,18 @@
 	let { key }: { key: string } = $props();
 
 	const issue = $derived(forge.issue(key));
-	const thread = $derived(
-		issue.then(async (found) => {
+	const thread = $derived.by(() => {
+		// `forge.comments` reads this too, but after the issue is in, when it is no longer tracked.
+		void forge.tries;
+		return issue.then(async (found) => {
 			if (!found) return { found, comments: [] };
 			const comments = await forge.comments(found.uri).catch(() => null);
 			wantProfiles(
 				[found.author, ...(comments ?? []).map((c) => c.author)].filter((d): d is string => !!d)
 			);
 			return { found, comments };
-		})
-	);
+		});
+	});
 	const page = $derived(tangledAt(forge.ref).issue(key));
 </script>
 
@@ -83,7 +85,12 @@
 							: 'No comments yet'}
 				</h4>
 				{#if comments === null}
-					<p class="small muted">Tangled didn’t send the comments just now.</p>
+					<p class="small muted">
+						Tangled didn’t send the comments just now.
+						<button class="btn" data-size="small" type="button" onclick={() => forge.retry()}>
+							Try again
+						</button>
+					</p>
 				{:else if comments.length}
 					<ol class="list">
 						{#each comments as comment (comment.uri)}

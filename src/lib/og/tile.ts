@@ -90,7 +90,7 @@ export function tile(card: Card, set: Inks): string {
 			text: name,
 			count: set['text-secondary'],
 			arrow: set['text-tertiary']
-		}).svg;
+		});
 		y += 92;
 		if (y <= FOOT - 26) {
 			out += write(facts.mutuals, {

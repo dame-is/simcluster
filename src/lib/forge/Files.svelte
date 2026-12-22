@@ -7,7 +7,7 @@
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { timeAgo } from '#lib/data/text.ts';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
-	import { isFolder, isLink, isSubmodule, join, messageOf, sortEntries } from './code.ts';
+	import { isFolder, isLink, isSubmodule, join, messageOf, parentOf, sortEntries } from './code.ts';
 	import Crumbs from './Crumbs.svelte';
 	import { forge } from './forge.svelte.ts';
 	import { forgeHref, githubAt, tangledAt } from './link.ts';
@@ -70,9 +70,7 @@
 				{#if path}
 					<li class="row up">
 						<span class="glyph" aria-hidden="true">↰</span>
-						<a href={forgeHref({ view: 'tree', path: path.split('/').slice(0, -1).join('/') })}>
-							..
-						</a>
+						<a href={forgeHref({ view: 'tree', path: parentOf(path) })}> .. </a>
 						<span></span>
 					</li>
 				{/if}

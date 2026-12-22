@@ -234,7 +234,7 @@ export function readPlay(
 }
 
 /** A link to a track on Spotify, if this is one (an album or a search is not). */
-export function spotifyTrack(url: string | null): string | null {
+function spotifyTrack(url: string | null): string | null {
 	if (!url) return null;
 	const m = /^https?:\/\/open\.spotify\.com\/(?:intl-[a-z-]+\/)?track\/([A-Za-z0-9]{10,32})/.exec(
 		url
@@ -243,7 +243,7 @@ export function spotifyTrack(url: string | null): string | null {
 }
 
 /** A link to a track on Apple Music, if this is one: an album page with the track picked (`?i=`), or a song page. */
-export function appleTrack(url: string | null): string | null {
+function appleTrack(url: string | null): string | null {
 	if (!url) return null;
 	try {
 		const u = new URL(url);
@@ -277,7 +277,7 @@ export function fold(value: string): string {
  * own track.
  */
 const VERSION =
-	/\s*(?:[([](?:[^)\]]*?\b(?:feat\.?|ft\.?|featuring|remaster(?:ed)?|deluxe|edition|version|mono|stereo|edit|bonus|anniversary|expanded)\b[^)\]]*)[)\]]|\s-\s.*\b(?:remaster(?:ed)?|edit|version|mono|stereo)\b.*)$/i;
+	/\s*(?:[([](?:[^()[\]]*?\b(?:feat\.?|ft\.?|featuring|remaster(?:ed)?|deluxe|edition|version|mono|stereo|edit|bonus|anniversary|expanded)\b[^()[\]]*)[)\]]|\s-\s.*\b(?:remaster(?:ed)?|edit|version|mono|stereo)\b.*)$/i;
 
 /** A title without what it says about the version, for grouping. */
 export function baseTitle(title: string): string {
@@ -297,7 +297,7 @@ export const trackKey = (play: Pick<Play, 'artists' | 'track'>) =>
 	`${fold(firstArtist(play))}|${fold(baseTitle(play.track))}`;
 
 /** Which artist a listen is credited to: the first one named. */
-export const artistKey = (play: Pick<Play, 'artists'>) => fold(firstArtist(play));
+const artistKey = (play: Pick<Play, 'artists'>) => fold(firstArtist(play));
 
 /** Which album a listen is from, or null when the record doesn't say. */
 export function albumKey(play: Pick<Play, 'album' | 'albumArtist' | 'artists'>): string | null {
@@ -676,7 +676,8 @@ export function readStatus(
 		};
 	}
 	if (!out) return null;
-	if (out.until <= now || now - out.since > STALE_MS) return null;
+	// A minute's leave for a clock that is a little fast, as `within` gives.
+	if (out.until <= now || out.since > now + 60_000 || now - out.since > STALE_MS) return null;
 	return out;
 }
 

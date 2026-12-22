@@ -145,19 +145,14 @@
 	);
 	const arcInk = $derived(linked ? inkOf(linked.moment.kind) : 'transparent');
 
-	/** Each day's stem reaches the furthest of its tiles on each side, behind the nearer ones. */
-	const stems = AT.days.map((day) => {
-		const above = day.moments.filter((p) => p.side < 0);
-		const below = day.moments.filter((p) => p.side > 0);
-		return {
-			x: day.x,
-			// To the near edge of the furthest tile: between the tiles of a stack it shows, and joins them.
-			up: above.length ? -Math.min(...above.map((p) => p.box.y + p.box.h)) : 0,
-			down: below.length ? Math.max(...below.map((p) => p.box.y)) : 0,
-			kinds: [...new Set(day.moments.map((p) => p.moment.kind))],
-			last: Math.max(...day.moments.map((p) => p.index))
-		};
-	});
+	/** Each day's stem reaches the furthest of its tiles on each side: between the tiles of a stack it shows, and joins them. */
+	const stems = AT.days.map((day) => ({
+		x: day.x,
+		up: day.up,
+		down: day.down,
+		kinds: [...new Set(day.moments.map((p) => p.moment.kind))],
+		last: Math.max(...day.moments.map((p) => p.index))
+	}));
 
 	/** The line, in pieces: each stretch from after its year to its cut, and from the cut to the next year. */
 	const pieces = (() => {

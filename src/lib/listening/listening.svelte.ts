@@ -65,6 +65,8 @@ const LANES = 6;
 const MOST_PAGES = 40;
 /** How much further back than the week the reading goes, for clocks that disagree. */
 const SLACK_MS = 60 * 60_000;
+/** How often the room is worked out again while the week is read. */
+const RECOUNT_MS = 250;
 /** How far back the stream starts, so nothing written while the week is read falls between. */
 const OVERLAP_MS = 2 * 60_000;
 
@@ -106,7 +108,7 @@ class Listening {
 	#open = 0;
 	#visible = true;
 	#linger: ReturnType<typeof setTimeout> | undefined;
-	#bump = 0;
+	#bumped = false;
 
 	/** Whether an account's listening may be shown to whoever is looking. */
 	visible = (did: string): boolean => {
@@ -217,6 +219,8 @@ class Listening {
 		void this.#readShelf(makers, likers);
 		this.reading = 'plays';
 		await this.#readWeek(plays, began);
+		// Count the last of the plays before saying the week is read.
+		this.#version++;
 		this.reading = 'done';
 	}
 
@@ -371,17 +375,20 @@ class Listening {
 		this.#changed();
 	}
 
-	/** Plays come in by the hundred while the week is read: work the room out again once a frame. */
+	/**
+	 * Work the room out again, no more than once a frame. Plays come in by the
+	 * hundred while the week is read, a page every few hundredths of a second,
+	 * and there it waits longer between.
+	 */
 	#changed() {
-		if (this.#bump) return;
-		const frame =
-			typeof requestAnimationFrame === 'function'
-				? requestAnimationFrame
-				: (f: () => void) => setTimeout(f, 16);
-		this.#bump = frame(() => {
-			this.#bump = 0;
+		if (this.#bumped) return;
+		this.#bumped = true;
+		const bump = () => {
+			this.#bumped = false;
 			this.#version++;
-		}) as number;
+		};
+		if (this.reading === 'plays') setTimeout(bump, RECOUNT_MS);
+		else requestAnimationFrame(bump);
 	}
 
 	#later() {

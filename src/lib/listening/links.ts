@@ -36,12 +36,10 @@ const query = (...words: (string | null | undefined)[]) =>
 		.join(' ')
 		.trim();
 
-export const spotifySearch = (q: string) =>
-	`https://open.spotify.com/search/${encodeURIComponent(q)}`;
+const spotifySearch = (q: string) => `https://open.spotify.com/search/${encodeURIComponent(q)}`;
 
 /** Apple works out the visitor's storefront from the address without one. */
-export const appleSearch = (q: string) =>
-	`https://music.apple.com/search?term=${encodeURIComponent(q)}`;
+const appleSearch = (q: string) => `https://music.apple.com/search?term=${encodeURIComponent(q)}`;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = Record<string, any>;
@@ -126,6 +124,3 @@ export function smallApple(url: string): string {
 /** A record's address on plyr.fm, which sends it on to the track's page there. */
 export const plyrTrackLink = (did: string, rkey: string) =>
 	`https://plyr.fm/at/${did}/fm.plyr.track/${rkey}`;
-
-/** An artist's page on plyr.fm. */
-export const plyrArtistLink = (actor: string) => `https://plyr.fm/u/${actor}`;

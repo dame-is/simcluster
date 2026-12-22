@@ -12,7 +12,7 @@
  * Pure, so it can be tested without a browser.
  */
 
-import { GAMES } from '#lib/arcade/board.ts';
+import { GAME_IDS, GAMES } from '#lib/arcade/board.ts';
 import type { GameId } from '#lib/data/types.ts';
 import { TIER_NAME, type Member } from '#lib/directory/members.ts';
 import {
@@ -124,7 +124,7 @@ const SUB_CARDS: Card[] = SUBROOMS.map((sub) => {
 	};
 });
 
-const GAME_CARDS: Card[] = (Object.keys(GAMES) as GameId[]).map((id) => {
+const GAME_CARDS: Card[] = GAME_IDS.map((id) => {
 	const game = GAMES[id];
 	return {
 		path: game.path,

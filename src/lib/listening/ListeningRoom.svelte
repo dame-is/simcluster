@@ -564,6 +564,7 @@
 	}
 
 	.state i {
+		position: relative;
 		flex: none;
 		width: 9px;
 		height: 9px;
@@ -573,6 +574,15 @@
 
 	.state[data-state='live']:not([data-paused]) i {
 		background: var(--status-live);
+	}
+
+	.state[data-state='live']:not([data-paused]) i::after {
+		position: absolute;
+		inset: 0;
+		content: '';
+		background: inherit;
+		border-radius: 50%;
+		opacity: 0;
 		animation: pulse 2.4s var(--ease-soft) infinite;
 	}
 
@@ -580,19 +590,15 @@
 		background: var(--danger);
 	}
 
+	/* Moved and faded, not a shadow that grows, which would be painted again on every frame. */
 	@keyframes pulse {
 		0%,
 		100% {
-			box-shadow: 0 0 0 0 color-mix(in srgb, var(--status-live) 50%, transparent);
+			opacity: 0.5;
 		}
 		50% {
-			box-shadow: 0 0 0 5px transparent;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.state i {
-			animation: none !important;
+			opacity: 0;
+			transform: scale(2.2);
 		}
 	}
 

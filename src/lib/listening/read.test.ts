@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { hostOf } from './read.ts';
+import { hostOf, listPage } from './read.ts';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
+});
 
 /** Answer every request from `answers`, by its address, and refuse the rest. */
 function serve(answers: Record<string, unknown>) {
@@ -33,5 +36,22 @@ describe('hostOf, when Slingshot does not answer', () => {
 		await expect(hostOf(did)).rejects.toThrow('No host');
 		serve({ 'https://example.org/.well-known/did.json': document('https://pds.example.org') });
 		expect(await hostOf(did)).toBe('https://pds.example.org');
+	});
+});
+
+describe('listPage', () => {
+	it('gives up on a server that does not answer', async () => {
+		const wait = new AbortController();
+		vi.spyOn(AbortSignal, 'timeout').mockReturnValue(wait.signal);
+		vi.stubGlobal(
+			'fetch',
+			(_: string, init?: RequestInit) =>
+				new Promise((_, reject) =>
+					init?.signal?.addEventListener('abort', () => reject(new Error('timed out')))
+				)
+		);
+		const page = listPage('https://pds.example.com', 'did:plc:ann', 'a.b.c', undefined);
+		wait.abort();
+		await expect(page).rejects.toThrow('timed out');
 	});
 });

@@ -153,7 +153,7 @@ function gameArt(game: GameId, x: number, y: number, size: number, stroke: strin
 		(art.rings ?? []).map(([cx, cy, r]) => disc(cx, cy, r, { stroke, line })).join('') +
 		(art.lines ?? []).map((d) => path(d, round)).join('') +
 		(art.dots ?? []).map(([cx, cy, r]) => disc(cx, cy, r, { fill: stroke })).join('');
-	return `<g transform="translate(${n(x)} ${n(y)}) scale(${n(s)})">${inner}</g>`;
+	return place(x, y, s, inner);
 }
 
 /** The standings across the top, and each game under them with the top of its scoreboard. */
@@ -550,7 +550,7 @@ function circle(t: Tone): string {
 			grid(t.set, t.paper, { x: 0, y: 0, w: SCENE_W, h: SCENE_H }, 30)
 		) +
 		disc(240, 210, 132, { stroke: t.edge, line: 2, dash: '7 9' }) +
-		`<g transform="translate(60 30) scale(3)">${path(GAMES.circle.art.lines![0], { stroke: t.ink, line: 3.6, cap: 'round' })}</g>`
+		place(60, 30, 3, path(GAMES.circle.art.lines![0], { stroke: t.ink, line: 3.6, cap: 'round' }))
 	);
 }
 
@@ -856,7 +856,7 @@ function mapScene(t: Tone, w: number, h: number, member?: Member): string {
 			disc(x, y, 30, { stroke: text, line: px(2) }) +
 			disc(x, y, 10, { fill: t.paper, stroke: text, line: px(2) });
 	}
-	return `<g transform="translate(${n(ox)} ${n(oy)}) scale(${n(scale)})">${out}</g>`;
+	return place(ox, oy, scale, out);
 }
 
 /**
