@@ -18,6 +18,8 @@ const MARGIN_MS = 30_000;
 type Kept = { token: string; until: number };
 
 const kept = new Map<string, Kept>();
+/** Tokens on their way, so that several calls at once wait for the one. */
+const coming = new Map<string, Promise<string>>();
 
 const keyOf = (did: string, nsid: string) => `${did} ${nsid}`;
 
@@ -25,6 +27,12 @@ async function token(session: Fetcher & { did: string }, nsid: string): Promise<
 	const key = keyOf(session.did, nsid);
 	const held = kept.get(key);
 	if (held && held.until - MARGIN_MS > Date.now()) return held.token;
+	const asked = coming.get(key) ?? sign(session, nsid, key).finally(() => coming.delete(key));
+	coming.set(key, asked);
+	return asked;
+}
+
+async function sign(session: Fetcher & { did: string }, nsid: string, key: string) {
 	const exp = Math.floor(Date.now() / 1000) + LIFETIME_S;
 	const { token } = await own<{ token: string }>(session, 'com.atproto.server.getServiceAuth', {
 		query: { aud: HOST_AUDIENCE, lxm: nsid, exp }
@@ -40,7 +48,11 @@ const STALE = new Set(['JwtExpired', 'ExpiredToken', 'BadJwtSignature']);
 export async function asPerson<T>(
 	session: Fetcher & { did: string },
 	nsid: string,
-	options: { query?: Record<string, string | number | undefined>; body?: unknown } = {}
+	options: {
+		query?: Record<string, string | number | undefined>;
+		body?: unknown;
+		signal?: AbortSignal;
+	} = {}
 ): Promise<T> {
 	try {
 		return await remote<T>(HOST.origin, nsid, { ...options, token: await token(session, nsid) });

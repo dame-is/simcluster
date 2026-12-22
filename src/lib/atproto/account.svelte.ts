@@ -49,7 +49,8 @@ import {
 	POST_SCOPES,
 	REACT_SCOPES,
 	SCOPE,
-	SCOPES
+	SCOPES,
+	WHOLE_SCOPES
 } from './config.ts';
 import {
 	asksFor,
@@ -926,7 +927,9 @@ class Account {
 
 	/** Everything signing in asks for, and these on top, each once (posting and photos both upload pictures). */
 	#scopeOf(extra: readonly More[]): string {
-		return [...new Set([...SCOPES, ...extra.flatMap((one) => MORE[one].scopes)])].join(' ');
+		return [
+			...new Set([...SCOPES, ...WHOLE_SCOPES, ...extra.flatMap((one) => MORE[one].scopes)])
+		].join(' ');
 	}
 
 	/** The server refused a post, edit or delete: this sign-in may not after all. */

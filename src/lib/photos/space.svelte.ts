@@ -70,6 +70,7 @@ export class PhotoSpace extends Pool {
 		super(session, {
 			type: GRAIN.type,
 			uri: GRAIN.space,
+			collections: Object.values(GRAIN.collections),
 			name: 'Photos',
 			unread: 'The photos could not be read just now. Trying again.',
 			sight: (did) => hidden.sight(did)

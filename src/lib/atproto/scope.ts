@@ -7,7 +7,8 @@
  * declaration? May it post an announcement, and read their Bluesky
  * notifications? May it opt them out of Crossings, and back in? May it file
  * an issue on the site's repository on Tangled? May it see whom they mute?
- * May it use the Photos room? Pure, so it can be tested.
+ * May it use the Photos room? May it have the group's host list what is in a
+ * space? Pure, so it can be tested.
  */
 
 import {
@@ -24,8 +25,10 @@ import {
 	MUTE_METHODS,
 	NOTIFY_METHOD,
 	OPTOUT,
+	HOST_AUDIENCE,
 	TANGLED_ATTESTATION,
-	TANGLED_WRITE
+	TANGLED_WRITE,
+	WHOLE_METHOD
 } from './config.ts';
 import { PUSH_AUDIENCE, REGISTER_METHOD, RELAY_METHOD } from '#lib/push/config.ts';
 
@@ -132,6 +135,10 @@ export const grantsReadingMutes = (granted: string | null | undefined) =>
 /** Whether a sign-in may read the person's choices about content warnings on Bluesky (src/lib/labels). */
 export const grantsReadingLabelPrefs = (granted: string | null | undefined) =>
 	grantsRpc(granted, LABEL_PREFS_METHOD, APPVIEW_AUDIENCE);
+
+/** Whether a sign-in may have the group's host list what is in one of its spaces (./whole.ts). */
+export const grantsReadingWhole = (granted: string | null | undefined) =>
+	grantsRpc(granted, WHOLE_METHOD, HOST_AUDIENCE);
 
 /** Whether a sign-in may opt the person out of Crossings and back in: make the record, and delete it. */
 export const grantsOptingOut = (granted: string | null | undefined) =>

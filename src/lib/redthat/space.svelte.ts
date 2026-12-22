@@ -49,6 +49,7 @@ export class RedthatSpace extends Pool {
 		super(session, {
 			type: REDTHAT.type,
 			uri: REDTHAT.space,
+			collections: [...Object.values(REDTHAT.collections), REDTHAT.topics],
 			name: 'redthat',
 			unread: 'The community could not be read just now. Trying again.',
 			refused: {

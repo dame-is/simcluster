@@ -24,6 +24,13 @@
  * without it, what it sends shows if it comes, and after PULL_MS it counts
  * as having failed.
  *
+ * On a first visit there is nothing kept to open on, and the slowest
+ * members' servers have the page waiting. So the group's host is asked at
+ * the same time for what it has of the whole space (./whole.ts), and `lay`
+ * lays that where nothing has been read yet. Each repo, once its own server
+ * has sent it, takes the place of what the host said of it, and only what
+ * servers sent is kept.
+ *
  * This knows nothing of what the records mean, and trusts none of them,
  * kept or fresh: whoever uses it checks each before it is shown.
  */
@@ -67,7 +74,7 @@ type Writer = ReturnType<Space['writers']> extends AsyncIterable<infer T> ? T : 
 /** What is held of one repo: how far it was read, and its records as its server has them. */
 type Held = { rev: string; head: Head | null; records: Map<string, Copied> };
 
-/** A repo to be pulled: when it was last written, and whether some of it is held already. */
+/** A repo to be pulled: when it was last written, and whether some of it is here already. */
 export type Listed = { repo: string; at: number; known: boolean };
 
 export type CopyOptions = {
@@ -99,6 +106,12 @@ export class SpaceCopy {
 	#space: Space;
 	#options: CopyOptions;
 	#held = new Map<string, Held>();
+	/** Repos whose records in `recs` are the host's word for them: none has been read from its own server yet. */
+	#laid = new Set<string>();
+	/** A repo whose server sent what the host had said, by its CIDs, which nobody has been told of yet. */
+	#quiet: string | undefined;
+	/** Stops asking the host for the whole space: the round has got there first. */
+	#laying: AbortController | undefined;
 	/** The revision the host last gave for each repo, and when it was written. */
 	#heard = new Map<string, { rev: string; at: number }>();
 	/** Repos being pulled now, and how to stop each. */
@@ -107,6 +120,7 @@ export class SpaceCopy {
 	#trouble = new Map<string, { times: number; until: number }>();
 	#cursor: string | undefined;
 	#closed = false;
+	#since = performance.now();
 
 	/** Whether a round has been gone through to its end, this visit or before: until then, more is missing than not. */
 	#whole = false;
@@ -158,6 +172,41 @@ export class SpaceCopy {
 	}
 
 	/**
+	 * Lay what the host says is in the space where nothing has been read
+	 * yet, and say whether there is something to show for it. It is all laid
+	 * at once, or none of it: not when a round has been gone through in the
+	 * meantime, which has read more than the host can say.
+	 */
+	async lay(read: (signal: AbortSignal) => Promise<Copied[] | null>): Promise<boolean> {
+		if (this.#closed || this.#whole) return false;
+		const { signal } = (this.#laying = new AbortController());
+		let list: Copied[] | null;
+		try {
+			list = await read(signal);
+		} catch (e) {
+			if (!signal.aborted) console.warn(`${this.#options.name}: from the host`, e);
+			// All of it or nothing, so what is still being asked for is no use.
+			this.#laying.abort();
+			return false;
+		}
+		if (!list || signal.aborted) return false;
+		for (const rec of list) {
+			// Read already, or put out of the space since: the list of writers has been read by the time any repo has.
+			if (this.#held.has(rec.repo) || (this.#cursor && !this.#heard.has(rec.repo))) continue;
+			this.recs.set(keyOf(rec.repo, rec.collection, rec.rkey), rec);
+			this.#laid.add(rec.repo);
+		}
+		this.#time(`${list.length} records from the group’s host`);
+		return this.#laid.size > 0;
+	}
+
+	/** Say in the console how long a first visit took to get here, so the two ways of reading can be compared. */
+	#time(what: string) {
+		const ms = Math.round(performance.now() - this.#since);
+		console.info(`${this.#options.name}: ${what}, after ${ms} ms`);
+	}
+
+	/**
 	 * Ask who has written since last time, and pull what has moved on.
 	 * `listed` hears which repos those are before any is pulled, in the
 	 * order they will be, and `tried` hears of each once it has been pulled,
@@ -177,7 +226,11 @@ export class SpaceCopy {
 				if (held && held.rev >= rev) return false;
 				return !this.#pulling.has(repo) && (this.#trouble.get(repo)?.until ?? 0) <= now;
 			})
-			.map(([repo, { at }]) => ({ repo, at, known: this.#held.has(repo) }))
+			.map(([repo, { at }]) => ({
+				repo,
+				at,
+				known: this.#held.has(repo) || this.#laid.has(repo)
+			}))
 			.sort((a, b) => b.at - a.at);
 		hooks.listed?.(listed);
 		await lanes(listed, async ({ repo }) => {
@@ -188,7 +241,11 @@ export class SpaceCopy {
 		});
 		if (this.#closed) return;
 		if (this.#heard.size && !this.#held.size) throw new Error('No member’s server could be read');
+		if (this.#quiet) this.#options.changed(this.#quiet);
+		this.#quiet = undefined;
+		if (this.#laying && !this.#whole) this.#time('read from every member’s own server');
 		this.#whole = true;
+		this.#laying?.abort();
 		// The first time, at once: the visit may be a short one, and the next should not have to begin again.
 		if (this.#wholeKept) this.#keepSoon();
 		else void this.keep();
@@ -226,6 +283,7 @@ export class SpaceCopy {
 	/** Stop reading. What was kept stays kept. */
 	close() {
 		this.#closed = true;
+		this.#laying?.abort();
 		clearTimeout(this.#keepTimer);
 		for (const { stop } of this.#pulling.values()) stop();
 	}
@@ -261,7 +319,9 @@ export class SpaceCopy {
 			this.#heard.set(writer.repo, { rev: writer.repoRev, at: writtenAt(writer) });
 		}
 		if (cursor === undefined) {
-			for (const repo of [...this.#held.keys()]) if (!found.has(repo)) this.#gone(repo);
+			for (const repo of [...this.#held.keys(), ...this.#laid]) {
+				if (!found.has(repo)) this.#gone(repo);
+			}
 		}
 		this.#cursor = top;
 	}
@@ -271,9 +331,9 @@ export class SpaceCopy {
 		this.#heard.delete(repo);
 		this.#trouble.delete(repo);
 		this.#pulling.get(repo)?.stop();
-		if (!this.#held.delete(repo)) return;
-		this.#unkept.add(repo);
-		this.#show(repo, []);
+		const read = this.#held.delete(repo);
+		if (read) this.#unkept.add(repo);
+		if (this.#laid.delete(repo) || read) this.#show(repo, []);
 	}
 
 	/** Bring one repo up to date. It never fails: a server that does is left for a later round. */
@@ -362,12 +422,24 @@ export class SpaceCopy {
 		this.#show(repo, list);
 	}
 
-	/** Swap all of one repo's records for these. */
+	/**
+	 * Swap all of one repo's records for these, and say so. Where they are
+	 * what the host had said already, that is said once for all of them, at
+	 * the end of the round: the host's word for a CID is not checked, so what
+	 * the servers sent has to be shown in its place all the same.
+	 */
 	#show(repo: string, list: Copied[]) {
 		const prefix = `${repo} `;
-		for (const key of [...this.recs.keys()]) if (key.startsWith(prefix)) this.recs.delete(key);
-		for (const rec of list) this.recs.set(keyOf(repo, rec.collection, rec.rkey), rec);
-		this.#options.changed(repo);
+		const before = [...this.recs].filter(([key]) => key.startsWith(prefix));
+		const after = list.map((rec) => [keyOf(repo, rec.collection, rec.rkey), rec] as const);
+		const same =
+			this.#laid.delete(repo) &&
+			before.length === after.length &&
+			after.every(([key, { cid }]) => this.recs.get(key)?.cid === cid);
+		for (const [key] of before) this.recs.delete(key);
+		for (const [key, rec] of after) this.recs.set(key, rec);
+		if (same) this.#quiet = repo;
+		else this.#options.changed(repo);
 	}
 
 	get #toKeep(): boolean {
