@@ -83,12 +83,7 @@
 		color: var(--text-secondary);
 	}
 
-	/*
-	 * A space in the mono is as wide as a letter, which leaves the short words here ("1 h ago")
-	 * further apart than they are long. Half of it is taken back.
-	 */
 	time {
 		color: var(--text-tertiary);
-		word-spacing: -0.3em;
 	}
 </style>

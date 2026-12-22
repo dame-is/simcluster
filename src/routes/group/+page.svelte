@@ -550,7 +550,8 @@
 	}
 
 	code {
-		font-family: var(--font-mono, monospace);
+		font-family: var(--font-mono);
+		word-spacing: normal;
 		font-size: 0.92em;
 	}
 

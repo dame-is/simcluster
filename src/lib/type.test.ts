@@ -34,6 +34,11 @@ describe('unspacedMono', () => {
 		]);
 	});
 
+	it('finds the face where it is given something to fall back on', () => {
+		const css = '.count { font-family: var(--font-mono, ui-monospace, monospace); }';
+		expect(unspacedMono(css)).toEqual([{ line: 1, selector: '.count' }]);
+	});
+
 	it('leaves rules that set another face, and properties that only end in word-spacing', () => {
 		expect(unspacedMono('.a { font-family: var(--font-sans); }')).toEqual([]);
 		expect(

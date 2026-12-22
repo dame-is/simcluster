@@ -119,9 +119,7 @@
 		color: color-mix(in srgb, var(--room) var(--name-mix), var(--text-primary));
 	}
 
-	/* The spaces in the mono are drawn in, as they are on the room's other topic pills. */
 	.pill[data-topic] {
-		word-spacing: -0.3em;
 		color: var(--text-primary);
 		border-color: var(--room);
 	}

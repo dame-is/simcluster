@@ -16,7 +16,7 @@ export type Unspaced = {
 	selector: string;
 };
 
-const MONO = /font(?:-family)?\s*:[^;{}]*var\(--font-mono\)/g;
+const MONO = /font(?:-family)?\s*:[^;{}]*var\(--font-mono\s*[,)]/g;
 
 /** The rules in this CSS (a stylesheet, or a component with a style block) that set the mono face and say nothing of word spacing. */
 export function unspacedMono(text: string): Unspaced[] {
