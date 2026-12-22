@@ -1,9 +1,11 @@
 /**
  * What the reader has done in the redth.at room this visit, kept while they
  * go from post to post and back: how the posts are ordered and which topic
- * is picked, which comments they folded away, which one they are answering,
- * and what they have written and not sent yet. None of it is saved: a
- * reload starts afresh, as the forum's does (src/lib/forum/ui.svelte.ts).
+ * is picked, which post is picked on the floor, which comments they folded
+ * away, which one they are answering, and what they have written and not
+ * sent yet. None of it is saved: a reload starts afresh, as the forum's
+ * does (src/lib/forum/ui.svelte.ts). Whether the posts are a floor or a
+ * ledger is saved, in the browser (./view.svelte.ts).
  */
 
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
@@ -13,6 +15,8 @@ class RedthatUi {
 	sort = $state<Sort>('hot');
 	/** The topic the list is narrowed to, or null for every post. */
 	topic = $state<string | null>(null);
+	/** The post picked on the floor, by id, whose card stands beside it. None picked is the first. */
+	picked = $state<string | null>(null);
 	/** Comments folded away, with everything under them, by id. */
 	collapsed = new SvelteSet<string>();
 	/** The comment being answered in place, by id. One at a time. */

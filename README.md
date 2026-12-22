@@ -1,6 +1,8 @@
-# simcluster
+# simcluster.net
 
-The website of the simcluster, a community on Bluesky. It is a set of fourteen rooms laid out on one canvas that you can drag and zoom: some are open to anyone, and the rest are for members of the group `simcluster.net`.
+A hangout for the simcluster, a social scene on Bluesky. It is a set of fourteen rooms laid out on one canvas that you can drag and zoom: some are open to anyone, and the rest are for members of the group `simcluster.net`.
+
+Nobody runs the simcluster, so this is not its official site and does not speak for it. One of the people in the simcluster started it.
 
 The site is static and has no server of its own. People sign in with an atproto account, and what members write in the rooms is kept in their own accounts, in spaces only members can read.
 

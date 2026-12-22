@@ -22,7 +22,7 @@
 	import { ABOUT, HOME_NAME, PAGES, placeFor, SETTINGS, type Up } from '#lib/place.ts';
 	import { ROOMS, roomById, subColor, subroomsOf } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
-	import { SITE_LINE, SITE_NAME } from '#lib/site.ts';
+	import { GROUP_NAME, SITE_LINE, SITE_NAME } from '#lib/site.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
 	import Disc from './Disc.svelte';
 	import { fades } from './fades.ts';
@@ -126,7 +126,7 @@
 	);
 	const now = $derived(access());
 	const people = $derived(presence.people);
-	const groupName = $derived(group.face?.displayName ?? SITE_NAME);
+	const groupName = $derived(group.face?.displayName ?? GROUP_NAME);
 	/** The keys that open the overview from anywhere, if any are on. */
 	const opener = $derived(keys.liveOf('overview'));
 

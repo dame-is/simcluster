@@ -193,14 +193,16 @@ describe('lookOf', () => {
 
 describe('titleIn', () => {
 	it('keeps what a page calls itself when it says more than its place’s name', () => {
-		expect(titleIn('Where should we meet? · simcluster', '/forum')).toBe('Where should we meet?');
-		expect(titleIn('Forum · simcluster', '/forum')).toBeUndefined();
-		expect(titleIn('simcluster', '/')).toBeUndefined();
+		expect(titleIn('Where should we meet? · simcluster.net', '/forum')).toBe(
+			'Where should we meet?'
+		);
+		expect(titleIn('Forum · simcluster.net', '/forum')).toBeUndefined();
+		expect(titleIn('simcluster.net', '/')).toBeUndefined();
 		expect(titleIn('', '/chat')).toBeUndefined();
 	});
 
 	it('shortens a very long one', () => {
-		const long = `${'a'.repeat(200)} · simcluster`;
+		const long = `${'a'.repeat(200)} · simcluster.net`;
 		expect(titleIn(long, '/forum')).toHaveLength(120);
 	});
 });
