@@ -143,7 +143,7 @@ export const EXTRAS: readonly Extra[] = [
 	{
 		id: 'home-screen',
 		name: `Put ${SITE_NAME} on your home screen`,
-		did: `Put ${SITE_NAME} on your home screen`,
+		did: 'Put on your home screen',
 		path: '/settings/notifications#home-screen'
 	},
 	{
