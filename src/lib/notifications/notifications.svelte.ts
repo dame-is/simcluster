@@ -11,7 +11,8 @@
  * - The rooms' notifications are worked out from what the rooms already
  *   read (./group.ts).
  * - Bluesky's are asked of Bluesky's AppView through the person's own
- *   server, once they have allowed it (account.notifying, ./bluesky.ts).
+ *   server, once they have allowed it (account.notifying, ./bluesky.ts),
+ *   unless they have disconnected them since (./disconnected.svelte.ts).
  * - What happened while a member was away is one, for a member who chose
  *   to have it here rather than as a card (src/lib/away).
  *
@@ -51,6 +52,7 @@ import {
 	subjectsOf,
 	type BlueskyItem
 } from './bluesky.ts';
+import { disconnected } from './disconnected.svelte.ts';
 import { dismissed } from './dismissed.svelte.ts';
 import { groupNotes, WINDOW_MS } from './group.ts';
 import {
@@ -89,10 +91,11 @@ function readFilter(): Filter {
 
 /**
  * `off`: not signed in. `ask`: this sign-in may not read them; allowing it
- * would. `loading`: the first read is under way. `live`: read, and asked
- * again every minute. `error`: the last read failed; it is tried again.
+ * would. `disconnected`: it may, but they have stopped them showing here.
+ * `loading`: the first read is under way. `live`: read, and asked again
+ * every minute. `error`: the last read failed; it is tried again.
  */
-export type BlueskyStatus = 'off' | 'ask' | 'loading' | 'live' | 'error';
+export type BlueskyStatus = 'off' | 'ask' | 'disconnected' | 'loading' | 'live' | 'error';
 
 /** What to call someone the Bluesky profiles this browser has know about. */
 function whoFor(did: string): Who {
@@ -157,7 +160,7 @@ class Notifications {
 			}
 		}
 		const directory = this.#directory;
-		if (this.bluesky !== 'off' && this.bluesky !== 'ask' && directory) {
+		if (this.#showsBluesky && directory) {
 			const members = new Set(group.members?.map((m) => m.did) ?? []);
 			lists.push(
 				blueskyNotes(this.#items, {
@@ -172,6 +175,10 @@ class Notifications {
 		}
 		return together(...lists);
 	});
+
+	get #showsBluesky(): boolean {
+		return this.bluesky === 'loading' || this.bluesky === 'live' || this.bluesky === 'error';
+	}
 
 	unread = $derived(unread(this.notes, seen.at, this.blueskySeen));
 
@@ -212,11 +219,14 @@ class Notifications {
 		document.addEventListener('visibilitychange', this.#wake);
 		void this.#announce();
 		$effect.root(() => {
-			// Bluesky, for whoever is signed in and allows it.
+			// Bluesky, for whoever is signed in and allows it, unless they have disconnected it,
+			// here or in another tab.
 			$effect(() => {
-				const session = account.session;
+				const did = account.session?.did ?? null;
 				const allows = account.notifying;
-				untrack(() => this.#keepBluesky(session?.did ?? null, allows));
+				disconnected.use(did);
+				void disconnected.yes;
+				untrack(() => this.#keepBluesky(did, allows));
 			});
 			// The list moves on while it is being looked at.
 			$effect(() => {
@@ -255,7 +265,7 @@ class Notifications {
 		if (announced > ANNOUNCE_MS / 2) void this.#announce();
 		else this.#announceIn(ANNOUNCE_MS - announced);
 		const did = this.#blueskyFor;
-		if (!did || this.bluesky === 'ask') return;
+		if (!did || !this.#showsBluesky) return;
 		const polled = Date.now() - this.#blueskyAt;
 		if (polled > BLUESKY_MS / 2) void this.#pollBluesky(did, false);
 		else this.#pollBlueskyIn(did, BLUESKY_MS - polled);
@@ -387,15 +397,35 @@ class Notifications {
 
 	/* ── Bluesky ── */
 
+	/** Stop reading and showing them, at once. The sign-in may still read them until that is taken back (account.disallowNotifying). */
+	disconnectBluesky() {
+		disconnected.set(true);
+	}
+
+	/** Show them, by way of the person's server if this sign-in may not read them. */
+	connectBluesky() {
+		disconnected.set(false);
+		if (account.notifying === 'no') void account.allowNotifying();
+	}
+
+	/** Whether what was asked of Bluesky for `did` is still wanted, now that it has answered. */
+	#wanted(did: string): boolean {
+		return did === this.#blueskyFor && !disconnected.yes;
+	}
+
+	#forgetBluesky() {
+		this.#blueskyAt = 0;
+		this.#items = [];
+		this.#posts = new Map();
+		this.blueskySeen = 0;
+		this.blueskyError = null;
+	}
+
 	#keepBluesky(did: string | null, allows: 'yes' | 'no' | 'unknown') {
 		clearTimeout(this.#blueskyTimer);
 		if (did !== this.#blueskyFor) {
 			this.#blueskyFor = did;
-			this.#blueskyAt = 0;
-			this.#items = [];
-			this.#posts = new Map();
-			this.blueskySeen = 0;
-			this.blueskyError = null;
+			this.#forgetBluesky();
 		}
 		if (!did) {
 			this.bluesky = 'off';
@@ -403,6 +433,11 @@ class Notifications {
 		}
 		if (allows === 'no') {
 			this.bluesky = 'ask';
+			return;
+		}
+		if (disconnected.yes) {
+			this.bluesky = 'disconnected';
+			this.#forgetBluesky();
 			return;
 		}
 		if (this.bluesky === 'live') return;
@@ -429,7 +464,7 @@ class Notifications {
 	async #pollBluesky(did: string, first: boolean) {
 		clearTimeout(this.#blueskyTimer);
 		const session = account.session;
-		if (!session || session.did !== did || did !== this.#blueskyFor) return;
+		if (!session || session.did !== did || !this.#wanted(did)) return;
 		if (account.notifying === 'no') {
 			this.bluesky = 'ask';
 			return;
@@ -452,6 +487,7 @@ class Notifications {
 					...(cursor ? { cursor } : {}),
 					reasons: [...REASONS]
 				});
+				if (!this.#wanted(did)) return;
 				if (page === 0) this.blueskySeen = Math.max(this.blueskySeen, readSeenAt(answer));
 				const items = readItems(answer, now);
 				read.push(...items);
@@ -459,7 +495,7 @@ class Notifications {
 				if (!cursor || !items.length || items.at(-1)!.at < since) break;
 			}
 			await cluster;
-			if (did !== this.#blueskyFor) return;
+			if (!this.#wanted(did)) return;
 			const byUri = new Map(this.#items.map((item) => [`${item.reason} ${item.uri}`, item]));
 			for (const item of read) byUri.set(`${item.reason} ${item.uri}`, item);
 			this.#items = [...byUri.values()]
@@ -470,7 +506,7 @@ class Notifications {
 			this.blueskyError = null;
 			void this.#readPosts(did);
 		} catch (e) {
-			if (did !== this.#blueskyFor) return;
+			if (!this.#wanted(did)) return;
 			console.warn('Bluesky notifications', e);
 			const { error, status } = refusalOf(e);
 			if (missingScope(error) || status === 401 || status === 403) {
@@ -502,7 +538,7 @@ class Notifications {
 				break;
 			}
 		}
-		if (did === this.#blueskyFor) this.#posts = found;
+		if (this.#wanted(did)) this.#posts = found;
 	}
 }
 

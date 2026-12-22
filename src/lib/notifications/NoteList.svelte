@@ -27,6 +27,7 @@
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { tick, type Snippet } from 'svelte';
+	import { disconnected } from './disconnected.svelte.ts';
 	import { shows, type Filter, type Note } from './notes.ts';
 	import { notifications } from './notifications.svelte.ts';
 	import NoteRow from './NoteRow.svelte';
@@ -38,7 +39,9 @@
 	 * For someone signed in who has not allowed it, an offer to show their
 	 * Bluesky notifications as well: above the rest, so a long list doesn't
 	 * bury it, until it is put away. Put away, it leaves the panel and goes
-	 * to the foot of the page. Narrowed to Bluesky it is always above.
+	 * to the foot of the page. Someone who has disconnected them
+	 * (./disconnected.svelte.ts) has as good as put it away. Narrowed to
+	 * Bluesky it is always above.
 	 *
 	 * Someone signed in can dismiss an announcement, which takes it out of
 	 * every list but the one of announcements. That one has no button for
@@ -86,9 +89,11 @@
 	const more = $derived(limit !== undefined && narrowed.length > rest.length);
 
 	const offer = $derived(
-		account.status === 'in' && notifications.bluesky === 'ask' && filter !== 'announcements'
+		account.status === 'in' &&
+			(notifications.bluesky === 'ask' || notifications.bluesky === 'disconnected') &&
+			filter !== 'announcements'
 	);
-	const offerFirst = $derived(offer && (!notNow || filter === 'bluesky'));
+	const offerFirst = $derived(offer && (!(notNow || disconnected.yes) || filter === 'bluesky'));
 	const offerLast = $derived(offer && !offerFirst && !compact);
 	const dismissable = $derived(account.status === 'in' && filter !== 'announcements');
 	let box = $state<HTMLElement>();
@@ -104,6 +109,13 @@
 		said = 'Dismissed. It stays in the list under Announcements.';
 		const left = box?.querySelectorAll<HTMLElement>('.dismiss') ?? [];
 		(left[Math.min(at, left.length - 1)] ?? box)?.focus({ preventScroll: true });
+	}
+
+	/** Connected again without a trip to their server, the offer goes, button and all, so the focus moves to the list. */
+	async function connect() {
+		notifications.connectBluesky();
+		await tick();
+		if (!offer) box?.focus({ preventScroll: true });
 	}
 
 	const waiting = $derived(
@@ -125,9 +137,11 @@
 				data-kind="primary"
 				type="button"
 				disabled={account.busy}
-				onclick={() => account.allowNotifying()}
+				onclick={connect}
 			>
-				Allow at {account.server ?? 'your server'}
+				{notifications.bluesky === 'disconnected'
+					? 'Connect again'
+					: `Allow at ${account.server ?? 'your server'}`}
 			</button>
 			{#if first && filter !== 'bluesky'}
 				<button class="btn" data-size="small" data-kind="quiet" type="button" onclick={putAway}>
@@ -225,7 +239,7 @@
 		gap: 10px;
 	}
 
-	/* It is only ever given the focus, once there is nothing left to dismiss. */
+	/* It is only ever given the focus, once the button that had it has gone. */
 	.list:focus {
 		outline: none;
 	}

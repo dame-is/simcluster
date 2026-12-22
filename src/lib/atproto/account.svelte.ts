@@ -769,9 +769,22 @@ class Account {
 	 * (`stale`), with whatever it was allowed on top, so nothing is taken away.
 	 */
 	signInAgain() {
+		return this.#again();
+	}
+
+	/**
+	 * Sign in again without being able to read their Bluesky notifications: a
+	 * sign-in's permissions are set when it is made, so that is how one is
+	 * taken back. Whatever else it was allowed is asked for again.
+	 */
+	disallowNotifying() {
+		return this.#again('notify');
+	}
+
+	#again(without?: More) {
 		const who = this.handle ?? this.did;
 		if (!who) return;
-		const kept = (Object.keys(MORE) as More[]).filter((one) => this.#has(one));
+		const kept = (Object.keys(MORE) as More[]).filter((one) => one !== without && this.#has(one));
 		for (const one of Object.keys(MORE) as More[]) asking(MORE[one].key, kept.includes(one));
 		return this.#go(who, { scope: this.#scopeOf(kept) });
 	}

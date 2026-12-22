@@ -2,17 +2,20 @@
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import HowTo from '#lib/install/HowTo.svelte';
 	import { homeScreen } from '#lib/install/install.svelte.ts';
+	import BlueskyConnection from '#lib/notifications/BlueskyConnection.svelte';
 	import PushSettings from '#lib/push/PushSettings.svelte';
+	import { notifications } from '#lib/notifications/notifications.svelte.ts';
 	import AreaHead from '#lib/settings/AreaHead.svelte';
 	import Setting from '#lib/settings/Setting.svelte';
 	import { SITE_NAME } from '#lib/site.ts';
 
 	/**
 	 * Notifications, an area of Settings: what is sent to this device while the
-	 * site is closed (src/lib/push, docs/push.md), and how to put the site on a
+	 * site is closed (src/lib/push, docs/push.md), how to put the site on a
 	 * phone's home screen, which an iPhone needs before it can be sent
-	 * anything. Each device chooses for itself, so none of this goes to the
-	 * person's account.
+	 * anything, and whether the person's Bluesky notifications show on the
+	 * site (docs/notifications.md). Each device chooses for itself, so none of
+	 * this goes to the person's account.
 	 */
 </script>
 
@@ -53,6 +56,12 @@
 				</button>
 			</div>
 		{/if}
+	</Setting>
+{/if}
+
+{#if notifications.bluesky !== 'off'}
+	<Setting name="Your Bluesky notifications" id="bluesky">
+		<BlueskyConnection />
 	</Setting>
 {/if}
 

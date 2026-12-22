@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CALLBACK_PATH } from './client-metadata.ts';
-import { GROUP, SCOPE } from './config.ts';
+import { GROUP, NOTIFY_SCOPES, POST_SCOPES, SCOPE, SCOPES } from './config.ts';
 
 // Stand-ins for the OAuth library, the router and the profiles directory.
 const fake = vi.hoisted(() => {
@@ -26,6 +26,7 @@ const fake = vi.hoisted(() => {
 		restore: vi.fn<(did: string) => Promise<unknown>>(),
 		callbackParams: null as URLSearchParams | null,
 		initCallback: vi.fn<() => Promise<unknown>>(),
+		signIn: vi.fn(async (_who: string, _options: { scope: string }) => {}),
 		goto: vi.fn(async (_to: string, _options?: unknown) => {})
 	};
 });
@@ -42,6 +43,7 @@ vi.mock('@atproto/oauth-client-browser', () => ({
 		restore = (did: string) => fake.restore(did);
 		readCallbackParams = () => fake.callbackParams;
 		initCallback = () => fake.initCallback();
+		signIn = (who: string, options: { scope: string }) => fake.signIn(who, options);
 		sessionGetter = {
 			getStored: async (did: string) => fake.stored.get(did),
 			delStored: async (did: string, cause: unknown) => {
@@ -136,6 +138,7 @@ beforeEach(() => {
 	fake.restore.mockReset();
 	fake.initCallback.mockReset();
 	fake.goto.mockClear();
+	fake.signIn.mockClear();
 	fake.callbackParams = null;
 	fake.stored.clear();
 	fake.revoked = [];
@@ -379,6 +382,38 @@ describe('signing out', () => {
 		await started;
 		expect(account.groupSession).toBeNull();
 		expect(localStorage.getItem(AS_GROUP)).toBeNull();
+	});
+});
+
+describe('taking back the permission to read Bluesky notifications', () => {
+	async function allowed(...more: string[]) {
+		keep();
+		const scope = [SCOPE, ...more].join(' ');
+		fake.restore.mockImplementation(async (did) => ({
+			...session(did),
+			getTokenInfo: async () => ({ scope })
+		}));
+		const account = await load('/settings/notifications');
+		await account.start();
+		await vi.advanceTimersByTimeAsync(0);
+		return account;
+	}
+	const asked = () => fake.signIn.mock.lastCall![1].scope.split(' ');
+
+	it('signs in again without it, and with everything else they had allowed', async () => {
+		const account = await allowed(...POST_SCOPES, ...NOTIFY_SCOPES);
+		expect(account.notifying).toBe('yes');
+		await account.disallowNotifying();
+		expect(fake.signIn).toHaveBeenCalledOnce();
+		expect(fake.signIn.mock.lastCall![0]).toBe(ME);
+		expect(asked()).toEqual(expect.arrayContaining([...SCOPES, ...POST_SCOPES]));
+		for (const scope of NOTIFY_SCOPES) expect(asked()).not.toContain(scope);
+	});
+
+	it('is not what signing in again for another reason does', async () => {
+		const account = await allowed(...NOTIFY_SCOPES);
+		await account.signInAgain();
+		expect(asked()).toEqual(expect.arrayContaining([...SCOPES, ...NOTIFY_SCOPES]));
 	});
 });
 
