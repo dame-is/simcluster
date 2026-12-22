@@ -14,11 +14,14 @@ import {
 	GRAIN,
 	GRAPH,
 	GROUP,
+	GROUP_SPACES,
 	LABEL_PREFS_METHOD,
 	MUTE_METHODS,
+	NEEDED_SPACES,
 	NOTIFY_METHOD,
 	OPTOUT,
 	HOST_AUDIENCE,
+	SCOPES,
 	TANGLED_ATTESTATION,
 	TANGLED_WRITE,
 	WHOLE_METHOD
@@ -198,3 +201,22 @@ export function asksFor(asked: string | null | undefined, wanted: readonly strin
 	const had = new Set((asked ?? '').split(/\s+/).filter(Boolean));
 	return wanted.every((scope) => had.has(scope));
 }
+
+/**
+ * Whether a sign-in that asked for `asked` has all that signing in needs now.
+ * It may have asked for the group's spaces all at once (GROUP_SPACES) or, as
+ * sign-ins did before that, for each by name.
+ */
+export const coversSignIn = (asked: string | null | undefined) =>
+	asksFor(
+		asked,
+		SCOPES.filter((scope) => scope !== GROUP_SPACES)
+	) &&
+	NEEDED_SPACES.every(({ type, collections }) =>
+		grantsSpace(asked, { type, authority: GROUP.did, skey: 'self' }, collections, [
+			'read',
+			'create',
+			'update',
+			'delete'
+		])
+	);

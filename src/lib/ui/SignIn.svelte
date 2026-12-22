@@ -69,8 +69,8 @@
 
 	/** What signing in always asks for: taking part in the group, and nothing on Bluesky. */
 	const NEEDED = [
-		'Read and write in the group’s rooms, its Rainshare board and its redth.at community, as you',
-		'Upload pictures to your account, for the pictures in a redth.at post',
+		'Read and write in the group’s spaces, as you: its rooms, Rainshare board, redth.at community and photos, and any it adds later',
+		'Upload pictures to your account, for the pictures in a redth.at post or an album',
 		'Keep your settings for this site in a private space in your account',
 		'Join, confirm or leave groups for you, and see where you stand in them',
 		'Send reports and appeals to a group’s moderators'

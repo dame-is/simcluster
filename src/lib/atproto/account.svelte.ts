@@ -46,7 +46,7 @@ import {
 	WHOLE_SCOPES
 } from './config.ts';
 import {
-	asksFor,
+	coversSignIn,
 	grantsAnnouncing,
 	grantsDeclaring,
 	grantsFiling,
@@ -558,8 +558,9 @@ class Account {
 		this.status = 'in';
 		this.error = null;
 		// Asking for more than signing in asks for now is fine: a sign-in from before the
-		// Bluesky parts were optional asked for them all, and still has what it needs.
-		this.stale = !asksFor(scope, SCOPES);
+		// Bluesky parts were optional asked for them all, and still has what it needs. So
+		// does one that asked for the group's spaces by name.
+		this.stale = !coversSignIn(scope);
 		this.#clearAllowed();
 		writeKept({ did: session.did, scope });
 		keepFor(session.did);

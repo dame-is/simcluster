@@ -224,11 +224,30 @@ export const BSKY_METHODS = {
 	getProfile: 'app.bsky.actor.getProfile'
 } as const;
 
-/** Reading one of the group's spaces, and the person's own records of these collections in it. */
-const groupSpace = (type: string, collections: Record<string, string>) =>
-	`space:${type}?authority=${GROUP.did}&skey=self&${Object.values(collections)
-		.map((c) => `collection=${c}`)
-		.join('&')}`;
+/**
+ * All of the group's spaces in one permission: reading any of them, and
+ * writing the person's own records there. It names the group, so it covers
+ * nobody else's spaces, and with no `manage` it can't make, change or delete
+ * a space. What someone may do in each is still the group's to say.
+ *
+ * `collection=*` has to be there. A permission for one type of space takes
+ * its collections from that type's lexicon when it names none, but one for
+ * every type has no lexicon to take them from, and would only read.
+ */
+export const GROUP_SPACES = `space:*?authority=${GROUP.did}&collection=*`;
+
+/**
+ * The group's spaces the site can't do without, and what it writes in each.
+ * A sign-in from before GROUP_SPACES named these one by one, and is good for
+ * as long as it covers them all (`coversSignIn` in ./scope.ts). Adding to
+ * this list, or to the collections in it, sends only those people back to
+ * sign in again.
+ */
+export const NEEDED_SPACES: { type: string; collections: string[] }[] = [
+	{ type: ROOMS_TYPE, collections: Object.values(COLLECTIONS) },
+	{ type: RAINSHARE.type, collections: Object.values(RAINSHARE.collections) },
+	{ type: REDTHAT.type, collections: Object.values(REDTHAT.collections) }
+];
 
 /**
  * What signing in always asks a person's server for, as OAuth scopes
@@ -238,11 +257,14 @@ const groupSpace = (type: string, collections: Record<string, string>) =>
  * out of this list. docs/atproto.md, "What signing in asks for", goes through
  * them.
  *
- * - Collections are listed by name, so that a person's server need not look
- *   the lexicons up to know what it is granting.
+ * - The group's spaces are one permission, so the person's server shows one
+ *   line for them, and a space the group adds later is covered already.
+ * - The settings space names its collection, so that a person's server need
+ *   not look the lexicon up to know what it is granting.
  * - Making any space needs `manage=create`, which the settings space has.
  *   With no `authority` it means their own spaces only.
- * - `blob:image/*` is for the pictures in a redth.at post or comment.
+ * - `blob:image/*` is for the pictures in a redth.at post or comment, and in
+ *   an album.
  *
  * The optional permissions below are never in it. Liking, following and
  * posting have a box on the sign-in screen; the rest, and any left unticked,
@@ -255,9 +277,7 @@ export const SCOPES: string[] = [
 	...Object.values(HOST_METHODS).map(
 		(nsid) => `rpc:${nsid}?aud=${encodeURIComponent(HOST_AUDIENCE)}`
 	),
-	groupSpace(ROOMS_TYPE, COLLECTIONS),
-	groupSpace(RAINSHARE.type, RAINSHARE.collections),
-	groupSpace(REDTHAT.type, REDTHAT.collections),
+	GROUP_SPACES,
 	'blob:image/*',
 	`space:${SETTINGS_TYPE}?skey=self&manage=create&collection=${PREFERENCES}`
 ];
@@ -424,11 +444,11 @@ export const FILE_SCOPES: string[] = [
 
 /**
  * The Photos room: reading the group's pool of photos (GRAIN), putting
- * albums, favourites and comments in it, and uploading pictures. Asked for
- * the first time a member opens the room. `blob:image/*` is here as well as
- * in SCOPES for a sign-in from before that had it.
+ * albums, favourites and comments in it, and uploading pictures. Signing in
+ * asks for both, so this is for a sign-in from before GROUP_SPACES, which is
+ * asked the first time its member opens the room.
  */
-export const PHOTO_SCOPES: string[] = [groupSpace(GRAIN.type, GRAIN.collections), 'blob:image/*'];
+export const PHOTO_SCOPES: string[] = [GROUP_SPACES, 'blob:image/*'];
 
 /**
  * Everything the site may ask for, as its client metadata declares it: a

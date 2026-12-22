@@ -433,8 +433,8 @@
 			<h2 class="display">Let the site open the photos</h2>
 			<p>
 				{groupName}’s photos are kept where only its members can read them. To show them here, and
-				to share yours, the site needs one more permission from your sign-in: to read and add to the
-				group’s photos, and to upload pictures.
+				to share yours, the site needs one more permission from your sign-in: to read and write in
+				the group’s spaces, where its photos are, and to upload pictures.
 			</p>
 			<div class="row">
 				<button
@@ -448,7 +448,7 @@
 				</button>
 			</div>
 			<p class="small muted">
-				It covers the group’s photos and uploading pictures, and nothing else of yours.
+				It covers this group’s spaces and uploading pictures, and nothing else of yours.
 			</p>
 		</div>
 	{:else if status === 'missing'}
