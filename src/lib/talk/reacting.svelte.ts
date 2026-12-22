@@ -27,7 +27,7 @@ const RECENT_KEY = 'simcluster:emoji';
 const RECENT_KEPT = 16;
 const TOP_ROW = 8;
 
-/** The emoji this browser has reacted with, latest first. */
+/** The emoji this browser has picked, for a reaction, a status or a message, latest first. */
 export function recentEmoji(): string[] {
 	try {
 		const raw = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');

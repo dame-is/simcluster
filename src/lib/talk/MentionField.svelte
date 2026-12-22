@@ -157,6 +157,21 @@
 		caret = out.caret;
 	}
 
+	/**
+	 * Put some words in where the caret is, or in place of what is selected,
+	 * and the caret after them. The box keeps both while the focus is
+	 * elsewhere, and is not given the focus: on a phone that would bring the
+	 * keyboard up over whatever the words were picked from.
+	 */
+	export function insert(words: string) {
+		if (!field) return;
+		field.setRangeText(words, field.selectionStart, field.selectionEnd, 'end');
+		value = field.value;
+		where();
+		// A box that has grown as tall as it goes is not scrolled to its caret without the focus.
+		if (caret === value.length) field.scrollTop = field.scrollHeight;
+	}
+
 	function choose(option: Mentionable) {
 		if (partial) void put(complete(value, partial, option.handle));
 	}

@@ -33,6 +33,7 @@
 		type Mark
 	} from './channels.ts';
 	import { talk } from './channels.svelte.ts';
+	import EmojiButton from './EmojiButton.svelte';
 	import { land, landing } from './landing.svelte.ts';
 	import { LINE, LINE_BYTES, lineOverBy } from './length.ts';
 	import MentionField from './MentionField.svelte';
@@ -63,6 +64,9 @@
 	 * goes at the foot like any other line, under a small line saying whose
 	 * line it answers and how that starts.
 	 *
+	 * Beside the box a button opens the emoji picker, to put emoji in what is
+	 * being written (./EmojiButton.svelte).
+	 *
 	 * Lines from someone hidden from you (src/lib/blocks) are a stub, and a
 	 * run of them one stub. Lines the group has pinned (./pins.ts) sit in a
 	 * strip over the log, and each goes to its line in it.
@@ -89,6 +93,7 @@
 
 	let draft = $state(untrack(() => talk.draft(channel)));
 	let field = $state<HTMLTextAreaElement>();
+	let box = $state<MentionField>();
 	$effect(() => talk.keep(channel, draft));
 	/** The line the box is replying to, by id, or null for a line of its own. */
 	let replyTo = $state<string | null>(untrack(() => talk.replyingTo(channel)));
@@ -695,9 +700,11 @@
 					note={whereIs}
 					{placeholder}
 					oncancel={replyTo ? () => (replyTo = null) : undefined}
+					bind:this={box}
 					bind:field
 					bind:value={draft}
 				/>
+				<EmojiButton {field} onpick={(emoji) => box?.insert(emoji)} />
 				<button
 					class="btn"
 					data-kind="primary"

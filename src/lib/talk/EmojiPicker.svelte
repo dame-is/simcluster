@@ -1,6 +1,16 @@
 <script lang="ts" module>
-	/** What an emoji picker is open for: the button it hangs from, and what to call what it picks for. */
-	export type EmojiTarget = { anchor: HTMLElement; what: string };
+	/**
+	 * What an emoji picker is open for: the button it hangs from, and what to
+	 * call what it picks for. For emoji that go into a box beside the button,
+	 * also the box, to be kept `clear` of where it hangs over the button, and
+	 * what gets the focus `back` once it is put away, if not the button.
+	 */
+	export type EmojiTarget = {
+		anchor: HTMLElement;
+		what: string;
+		clear?: HTMLElement;
+		back?: HTMLElement;
+	};
 </script>
 
 <script lang="ts">
@@ -17,7 +27,13 @@
 	 * up from the foot of the screen as a sheet. The reactions have one for
 	 * the whole site (./ReactionPicker.svelte); a status has its own
 	 * (src/lib/settings/StatusChoice.svelte), inside whatever holds it, so
-	 * that opening it does not put that away.
+	 * that opening it does not put that away; and the chat's box has one
+	 * (./EmojiButton.svelte).
+	 *
+	 * A pick puts it away, unless it is to `stay`: then one emoji can be
+	 * picked after another, until a press outside it or Escape. One that
+	 * stays hangs by its button on a phone too, not from the foot of the
+	 * screen, so that what the emoji go into can be seen.
 	 *
 	 * The box finds an emoji by its words (./emoji.ts), and takes any emoji
 	 * typed or pasted into it. The arrow keys move through the emoji, and
@@ -28,7 +44,8 @@
 		id,
 		title,
 		target,
-		pressed = () => false,
+		stay = false,
+		pressed,
 		onpick,
 		onclose
 	}: {
@@ -37,8 +54,11 @@
 		/** Its heading, on a phone: "React". */
 		title: string;
 		target: EmojiTarget | null;
+		/** Whether it stays open after a pick, for another. */
+		stay?: boolean;
+		/** Whether an emoji is on already, where picking one puts it on or takes it off. */
 		pressed?: (emoji: string) => boolean;
-		/** An emoji was picked; it is put away after. */
+		/** An emoji was picked; it is put away after, unless it is to `stay`. */
 		onpick: (emoji: string) => void;
 		/** It was put away, by a pick, a press outside it or Escape. */
 		onclose: () => void;
@@ -99,7 +119,7 @@
 			// Once the row of recent ones is drawn, so it is measured and focused as it now is.
 			void tick().then(() => {
 				if (target !== t) return;
-				place(node, t.anchor);
+				place(node, t);
 				// A finger gets the emoji, not a keyboard sliding up over them.
 				const touch = matchMedia('(hover: none)').matches;
 				if (touch) focusAt(0, false);
@@ -108,15 +128,35 @@
 		});
 	});
 
+	// One that stays keeps to its button, and clear of the box, as they move: the box grows as emoji
+	// go into it, and on a phone a keyboard going away moves the page (src/lib/ui/settle.ts).
+	$effect(() => {
+		const t = target;
+		const node = sheet;
+		if (!stay || !t || !node) return;
+		const again = () => place(node, t);
+		const view = window.visualViewport;
+		const grown = new ResizeObserver(again);
+		if (t.clear) grown.observe(t.clear);
+		view?.addEventListener('resize', again);
+		window.addEventListener('scroll', again, { passive: true });
+		return () => {
+			grown.disconnect();
+			view?.removeEventListener('resize', again);
+			window.removeEventListener('scroll', again);
+		};
+	});
+
 	/**
 	 * Under the button, its right edge with the button's, or over it where
 	 * there is no room under it. Over it, it is held by its foot, so that as
 	 * a search leaves fewer emoji it shrinks toward the button, not away.
 	 */
-	function place(node: HTMLElement, anchor: HTMLElement) {
+	function place(node: HTMLElement, { anchor, clear }: EmojiTarget) {
 		// Measured at its full height, not as squeezed for the last place it was hung.
-		node.style.removeProperty('--room');
+		node.style.removeProperty('--fits');
 		const r = anchor.getBoundingClientRect();
+		const top = Math.min(r.top, clear?.getBoundingClientRect().top ?? r.top);
 		const view = window.visualViewport;
 		const width = view?.width ?? innerWidth;
 		const height = view?.height ?? innerHeight;
@@ -124,12 +164,13 @@
 		const h = node.offsetHeight;
 		const x = Math.max(8, Math.min(r.right - w, width - w - 8));
 		const under = height - 8 - (r.bottom + 6);
-		const over = r.top - 6 - 8;
+		const over = top - 6 - 8;
 		const down = h <= under || under >= over;
 		node.style.setProperty('--x', `${Math.round(x)}px`);
 		node.style.setProperty('--top', down ? `${Math.round(r.bottom + 6)}px` : 'auto');
-		node.style.setProperty('--bottom', down ? 'auto' : `${Math.round(height - r.top + 6)}px`);
-		node.style.setProperty('--room', `${Math.round(Math.max(down ? under : over, 160))}px`);
+		// From the foot of the window, which is under a keyboard while one is up, not over it.
+		node.style.setProperty('--bottom', down ? 'auto' : `${Math.round(innerHeight - top + 6)}px`);
+		node.style.setProperty('--fits', `${Math.round(Math.max(down ? under : over, 160))}px`);
 	}
 
 	function focusAt(i: number, scroll = true) {
@@ -139,12 +180,17 @@
 		button?.focus({ preventScroll: !scroll });
 	}
 
+	function giveBack(t: EmojiTarget) {
+		(t.back ?? t.anchor).focus({ preventScroll: true });
+	}
+
 	function pick(emoji: string) {
 		const t = target;
 		if (!t) return;
 		onpick(emoji);
+		if (stay) return;
 		onclose();
-		t.anchor.focus({ preventScroll: true });
+		giveBack(t);
 	}
 
 	function ongridkey(event: KeyboardEvent) {
@@ -185,7 +231,10 @@
 			focusAt(0);
 		} else if (event.key === 'Enter' && !event.isComposing) {
 			event.preventDefault();
-			if (flat[0]) pick(flat[0]);
+			if (!flat[0]) return;
+			pick(flat[0]);
+			// Still open: what is typed next looks for another, and Enter alone picks the same again.
+			if (stay) (event.currentTarget as HTMLInputElement).select();
 		}
 	}
 </script>
@@ -193,6 +242,7 @@
 <div
 	{id}
 	class="picker"
+	data-stay={stay || undefined}
 	popover
 	role="dialog"
 	aria-labelledby="{id}-title"
@@ -201,10 +251,11 @@
 		if ((event as ToggleEvent).newState !== 'closed') return;
 		const t = target;
 		if (t) onclose();
-		// Put away by Escape: the focus goes back to the button it came from.
-		const lost =
-			document.activeElement === document.body || sheet?.contains(document.activeElement);
-		if (t && lost) t.anchor.focus({ preventScroll: true });
+		// Put away by Escape: the focus goes back to where it came from. The browser may have given
+		// it to the button already.
+		const at = document.activeElement;
+		const lost = at === document.body || at === t?.anchor || sheet?.contains(at);
+		if (t && lost) giveBack(t);
 	}}
 >
 	<div class="head">
@@ -239,7 +290,7 @@
 									class="emoji"
 									data-i={i}
 									tabindex={i === active ? 0 : -1}
-									aria-pressed={pressed(emoji)}
+									aria-pressed={pressed?.(emoji)}
 									onfocus={() => (active = i)}
 									onclick={() => pick(emoji)}
 								>
@@ -260,7 +311,10 @@
 </div>
 
 <style>
-	/* Hung from its button: where, place() works out. */
+	/*
+	 * Hung from its button: where, and how tall it can be there (--fits), place()
+	 * works out. That is not called --room, which is a room's colour (./Channel.svelte).
+	 */
 	.picker {
 		position: fixed;
 		inset: auto;
@@ -268,7 +322,7 @@
 		bottom: var(--bottom, auto);
 		left: var(--x, 50%);
 		width: min(330px, calc(100vw - 16px));
-		max-height: min(380px, var(--room, calc(100dvh - 16px)));
+		max-height: min(380px, var(--fits, calc(100dvh - 16px)));
 		margin: 0;
 		padding: 10px 10px 0;
 		color: var(--text-primary);
@@ -369,6 +423,14 @@
 			border-radius: var(--radius-card) var(--radius-card) 0 0;
 		}
 
+		/* One that stays is as wide, but hung by its button, clear of the box its emoji go into. */
+		.picker[data-stay] {
+			inset: var(--top, auto) 0 var(--bottom, 0);
+			max-height: min(60dvh, 440px, var(--fits, 100dvh));
+			border-width: var(--edge) 0;
+			border-radius: var(--radius-card);
+		}
+
 		.picker:popover-open {
 			grid-template-rows: auto auto minmax(0, 1fr);
 		}
@@ -386,6 +448,10 @@
 
 		.grid {
 			padding-bottom: calc(12px + env(safe-area-inset-bottom));
+		}
+
+		.picker[data-stay] .grid {
+			padding-bottom: 12px;
 		}
 
 		.row {
