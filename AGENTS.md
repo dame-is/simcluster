@@ -17,7 +17,7 @@ Before you call a change done, run all three of these. On 22 December 2026 all t
 
 ```sh
 npm run check   # types and Svelte's checks, about 15 seconds
-npm test        # Vitest, 186 files and 2,512 tests, about 25 seconds
+npm test        # Vitest, 187 files and 2,520 tests, about 25 seconds
 npm run lint    # Prettier, about 10 seconds; npm run format fixes what it finds
 ```
 
@@ -60,6 +60,8 @@ Change the source and run the command. Both `npm run palettes` and `npm run lexi
 **Anything that moves has a still version** for people who ask for less motion. 49 files in `src/` already handle it, with `prefersReducedMotion` from `svelte/motion` or the `prefers-reduced-motion` media query.
 
 **Phones are a layout of their own.** At 760px and under, the tools become a dock at the foot of the screen and what they open comes up as a sheet (`docs/interface.md`, "Getting about"). Look at a change at a phone's width and in a wide window, in light and in dark.
+
+**Something as tall as the window takes `--window-h`**, not `100dvh`. On an iPhone `100dvh` is no taller than the page, so a page made exactly that tall lost height to the keyboard and got it back a pixel at a time. `max-height` can still say `100dvh`. `docs/interface.md`, "Getting about", has the rest.
 
 **Waiting shows the page's own layout** in bones (`src/lib/ui/Skeleton.svelte`), not a spinner. `docs/interface.md`, "Waiting", has how.
 
@@ -121,6 +123,7 @@ Some things have one name on the site and another in the code.
 - a palette that falls below its contrast fails `src/lib/palettes.test.ts`;
 - a moment on the About timeline citing a source that isn't listed fails `src/lib/about/timeline.test.ts`;
 - a rule that sets the mono face without saying how its words are spaced fails `src/lib/type.test.ts`;
+- a height written as `100dvh` fails `src/lib/window.test.ts`;
 - an em dash, or an American spelling in a Markdown file's prose, fails `src/lib/writing.test.ts`, which names the file, the line and what to write instead.
 
 ## Docs are part of the change

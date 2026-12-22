@@ -537,7 +537,7 @@
 	/* The whole window, as Home has: the page is pulled up under the strip the site's tools stand in. */
 	.about {
 		position: relative;
-		height: 100dvh;
+		height: var(--window-h);
 		margin-top: calc(var(--bar-h) * -1);
 		overflow: clip;
 	}
