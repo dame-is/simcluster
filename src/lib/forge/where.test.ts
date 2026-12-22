@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanPath, hrefOf, titleOf, whereOf, type Where } from './where.ts';
+import { cleanPath, hrefOf, lineOf, titleOf, whereOf, type Where } from './where.ts';
 
 const at = (search: string) => whereOf(new URLSearchParams(search));
 
@@ -46,6 +46,16 @@ describe('whereOf', () => {
 		expect(at('?new&from=https://example.com')).toMatchObject({ from: null });
 		expect(at('?new&from=//example.com')).toMatchObject({ from: null });
 		expect(at('?new&from=javascript:alert(1)')).toMatchObject({ from: null });
+	});
+});
+
+describe('lineOf', () => {
+	it('reads the line a fragment names, and nothing else', () => {
+		expect(lineOf('#L1')).toBe(1);
+		expect(lineOf('#L120')).toBe(120);
+		for (const other of ['', '#', '#L', '#L0', '#L01', '#l12', '#L12x', '#line-12', 'L12']) {
+			expect(lineOf(other), other).toBeNull();
+		}
 	});
 });
 

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
 	cloneCommand,
@@ -161,5 +162,17 @@ describe('what Tangled answers', () => {
 		expect(issueOf({ ...item, value: { ...item.value, targetBranch: 'main' } })).toBeNull();
 		expect(issueOf({ ...item, state: 'closed' })?.state).toBe('closed');
 		expect(issueOf(null)).toBeNull();
+	});
+});
+
+describe('starting the site on your own computer', () => {
+	it('asks for the Node that package.json does, in the room and in the README', () => {
+		const { engines } = JSON.parse(readFileSync('package.json', 'utf8')) as {
+			engines: { node: string };
+		};
+		const says = `You need Node ${engines.node.replace('>=', '')} or newer.`;
+		for (const file of ['src/lib/forge/WaysIn.svelte', 'README.md']) {
+			expect(readFileSync(file, 'utf8'), file).toContain(says);
+		}
 	});
 });

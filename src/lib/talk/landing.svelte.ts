@@ -3,8 +3,10 @@
  * goes to is brought into view and lit for a moment, so the eye finds it.
  * The chat lands on a line (`#line-…`), the forum on a reply
  * (`#reply-…`) and the icebreakers on an answer (`#answer-…`) or a reply
- * under one (`#reply-…`); a room, a
- * thread or a poll needs nothing more than its page. The same goes for a notification's link to one of them.
+ * under one (`#reply-…`); a room, a thread or a poll needs nothing more
+ * than its page. The same goes for a notification's link to one of them. A
+ * file in the Tangled room lands on a line (`#L12`) when it is read
+ * (src/lib/forge/FileView.svelte).
  *
  * Going from one page to another, the link that was pressed is carried to
  * where it goes (src/lib/ui/travel.ts), and the light comes on once it is

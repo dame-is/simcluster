@@ -7,7 +7,7 @@
  * down from it (src/lib/place.ts), in the address so it can be linked to:
  *
  *   ?tree=src/lib          a folder
- *   ?blob=src/lib/rooms.ts a file
+ *   ?blob=src/lib/rooms.ts a file (#L12 for one of its lines)
  *   ?commits               every change, newest first
  *   ?issues                every issue (&state=closed for those closed)
  *   ?issue=<key>           one issue, by its record key on Tangled
@@ -63,6 +63,12 @@ export function whereOf(search: Pick<URLSearchParams, 'get' | 'has'>): Where {
 	const tree = cleanPath(search.get('tree'));
 	if (tree) return { view: 'tree', path: tree };
 	return { view: 'front' };
+}
+
+/** The line of a file that an address's fragment names (`#L12`), counted from 1, or null. */
+export function lineOf(hash: string): number | null {
+	const m = /^#L([1-9]\d{0,6})$/.exec(hash);
+	return m ? Number(m[1]) : null;
 }
 
 /**

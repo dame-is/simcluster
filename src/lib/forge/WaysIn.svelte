@@ -112,7 +112,7 @@
 	<article class="card code">
 		<h4>Change the code yourself</h4>
 		<p class="small">
-			You need Node 22.17 or newer. Copy the repository, then start the site on your own computer:
+			You need Node 22.19 or newer. Copy the repository, then start the site on your own computer:
 		</p>
 		<div class="clone">
 			<code class="mono">{clone}</code>
