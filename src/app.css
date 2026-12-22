@@ -114,6 +114,23 @@
 	--tool-edge: 12px;
 
 	/*
+	 * How tall the window is, for a page, a card or a board made to fill it.
+	 * It is 100dvh, which follows a phone browser's bar as it comes and goes,
+	 * held to no less than 100svh. An iPhone lets 100dvh be no taller than the
+	 * page, and a page made exactly as tall as its window lost height when the
+	 * keyboard came up and scrolled it. Once the keyboard had gone each could
+	 * only grow by what the other allowed, which is the one pixel a hidden
+	 * line at the foot of every page adds, so the foot of the page and the
+	 * dock came back down a pixel at a time, over four seconds. 100svh comes
+	 * from the screen and not from the page, so what is sized with this keeps
+	 * its height (docs/interface.md, "Getting about", has what was tried).
+	 * A height takes this and never 100dvh itself, and src/lib/window.test.ts
+	 * fails on one that doesn't. The most a sheet may be (max-height) shapes no
+	 * page, and can still say 100dvh.
+	 */
+	--window-h: max(100dvh, 100svh);
+
+	/*
 	 * A room's name at the head of its page (src/lib/ui/RoomShell.svelte): how
 	 * tall it is, and how far down the window it reaches as it stays at the
 	 * top, so that what a room keeps in view as it scrolls stands clear of it.
@@ -220,7 +237,7 @@ html {
 
 body {
 	margin: 0;
-	min-height: 100dvh;
+	min-height: var(--window-h);
 	font-family: var(--font-sans);
 	font-variation-settings: var(--sans-axes);
 	font-size: 16px;

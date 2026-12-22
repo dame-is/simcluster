@@ -157,7 +157,7 @@
 	.room {
 		display: flex;
 		flex-direction: column;
-		height: calc(100dvh - var(--bar-h));
+		height: calc(var(--window-h) - var(--bar-h));
 		min-height: 0;
 		padding-top: var(--inset-top);
 		padding-bottom: var(--dock-space);
