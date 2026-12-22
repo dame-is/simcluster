@@ -83,6 +83,8 @@ A monospaced face gives every character a box of the same width, so a space or a
 
 `src/lib/type.test.ts` fails on any rule that sets the mono face without saying how its words are spaced, and names the file and the line.
 
+Two places don't take the spacing from the page around them. A browser gives a button, an input or a select spacing of its own, and `font: inherit` doesn't bring back what is around it, so a button inside mono text says `letter-spacing: inherit` and `word-spacing: inherit` too, as "All shortcuts" at the foot of the overview does. The test reads rules and not markup, so it can't find one that is missing. A share card has no stylesheet at all: `src/lib/og/type.ts` holds the same two numbers for its mono, and `src/lib/og/type.test.ts` fails if they drift from the tokens.
+
 ## The mark
 
 The mark is the Map in small: eleven accounts in three outlines. Its follows carry the site's initials. Four accounts of the first community are joined in a row that reads as an S, and four of the second as a C. The other follows inside those two are cut more lightly, so the letters lead, and the third community is three accounts in two places, which keeps the whole in balance. A small mark would lose its follows if they only shrank with it, so each is cut a second time at a width in pixels that does not shrink: 1.2px for most, 0.6px for the lighter ones. `src/lib/ui/Logo.svelte` draws it in the three inks the Map gives those communities, so it changes with the palette. Given `lit`, it draws one community's outline in full and the other two faintly, which is how a card in the Directory shows where an account sits.

@@ -19,17 +19,26 @@ const FILES = {
 	mono: 'node_modules/@fontsource-variable/atkinson-hyperlegible-mono/files/atkinson-hyperlegible-mono-latin-wght-normal.woff2'
 };
 
-type Cut = { file: keyof typeof FILES; axes: Record<string, number>; tracking: number };
+type Cut = {
+	file: keyof typeof FILES;
+	axes: Record<string, number>;
+	tracking: number;
+	/** What is added to each space, in ems. */
+	word?: number;
+};
 
-/** The cuts a card is set in. `display` is src/app.css's --font-display with its weight and tracking. */
+/**
+ * The cuts a card is set in. `display` is src/app.css's --font-display with its weight and tracking,
+ * and the mono takes its --mono-tracking and --mono-word, since a card sets it as words.
+ */
 const FACES = {
 	display: { file: 'sans', axes: { wght: 800 }, tracking: -0.02 },
 	sans: { file: 'sans', axes: { wght: 400 }, tracking: 0 },
 	medium: { file: 'sans', axes: { wght: 500 }, tracking: 0 },
 	semi: { file: 'sans', axes: { wght: 600 }, tracking: 0 },
 	bold: { file: 'sans', axes: { wght: 700 }, tracking: -0.01 },
-	mono: { file: 'mono', axes: { wght: 500 }, tracking: 0 },
-	monoBold: { file: 'mono', axes: { wght: 700 }, tracking: 0 }
+	mono: { file: 'mono', axes: { wght: 500 }, tracking: -0.03, word: -0.32 },
+	monoBold: { file: 'mono', axes: { wght: 700 }, tracking: -0.03, word: -0.32 }
 } satisfies Record<string, Cut>;
 
 export type Face = keyof typeof FACES;
@@ -60,7 +69,8 @@ type Laid = { ids: number[]; shapes: Step[][]; advance: number[]; dx: number[]; 
 
 /** A line laid out: its letters' shapes and how far each moves the pen, in the font's own units. */
 function lay(text: string, name: Face): Laid {
-	const { font, shapes } = face(name);
+	const { font, shapes, unitsPerEm } = face(name);
+	const word = ((FACES[name] as Cut).word ?? 0) * unitsPerEm;
 	const run = font.layout(text);
 	const laid: Laid = { ids: [], shapes: [], advance: [], dx: [], dy: [] };
 	run.glyphs.forEach((glyph, i) => {
@@ -73,7 +83,8 @@ function lay(text: string, name: Face): Laid {
 		}
 		laid.ids.push(glyph.id);
 		laid.shapes.push(shape);
-		laid.advance.push(run.positions[i].xAdvance);
+		const space = glyph.codePoints.includes(32);
+		laid.advance.push(run.positions[i].xAdvance + (space ? word : 0));
 		laid.dx.push(run.positions[i].xOffset);
 		laid.dy.push(run.positions[i].yOffset);
 	});

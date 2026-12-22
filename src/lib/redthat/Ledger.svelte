@@ -406,10 +406,8 @@
 		text-overflow: ellipsis;
 	}
 
-	/* The spaces in the mono are drawn in, as they are on the room's other topic pills. */
 	.pill[data-topic] {
 		max-width: 100%;
-		word-spacing: -0.3em;
 		color: var(--text-primary);
 		white-space: nowrap;
 		overflow: hidden;

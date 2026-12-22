@@ -787,9 +787,7 @@
 		gap: 6px;
 	}
 
-	/* The spaces in the mono are drawn in, as they are in a byline's time. */
 	.pill[data-topic] {
-		word-spacing: -0.3em;
 		color: var(--text-primary);
 		border-color: var(--room);
 	}
@@ -947,11 +945,6 @@
 		justify-content: space-between;
 		gap: 12px;
 		margin-top: 8px;
-	}
-
-	/* The spaces in the mono are drawn in here too. */
-	.replies-head h3 {
-		word-spacing: -0.3em;
 	}
 
 	.replies-head .btn {

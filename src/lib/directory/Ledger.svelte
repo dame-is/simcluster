@@ -328,12 +328,15 @@
 		border-radius: var(--radius-card) var(--radius-card) 0 0;
 	}
 
+	/* A browser gives a button spacing of its own, so the mono's is taken from the heading. */
 	.sort {
 		display: inline-flex;
 		gap: 4px;
 		align-items: center;
 		padding: 0;
 		font: inherit;
+		letter-spacing: inherit;
+		word-spacing: inherit;
 		color: inherit;
 		cursor: pointer;
 		background: none;

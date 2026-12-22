@@ -1387,9 +1387,12 @@
 		margin-left: auto;
 	}
 
+	/* A browser gives a button spacing of its own, so the mono's is taken from around it. */
 	.all {
 		padding: 0;
 		font: inherit;
+		letter-spacing: inherit;
+		word-spacing: inherit;
 		color: var(--text-secondary);
 		text-decoration: underline;
 		text-decoration-color: var(--border-strong);
