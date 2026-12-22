@@ -224,7 +224,7 @@
 	/* The whole window: the page is pulled up under the strip the site's tools stand in. */
 	.room {
 		container-type: inline-size;
-		min-height: 100dvh;
+		min-height: var(--window-h);
 		margin-top: calc(var(--bar-h) * -1);
 	}
 
@@ -233,7 +233,7 @@
 		--w: round(down, min(100cqw - 2 * var(--page-edge), var(--cell) * 28), var(--cell));
 		/* Where the sheet starts: under the site's tools, and under a phone's status bar. */
 		--head: calc(var(--bar-h) + var(--inset-top));
-		min-height: 100dvh;
+		min-height: var(--window-h);
 		padding-top: var(--head);
 		padding-bottom: calc(var(--cell) * 2 + var(--dock-space));
 		background-color: var(--bg-primary);
