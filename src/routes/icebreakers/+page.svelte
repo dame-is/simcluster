@@ -13,6 +13,7 @@
 	import { unsent } from '#lib/forum/unsent.svelte.ts';
 	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import { roomById } from '#lib/rooms.ts';
+	import { talk } from '#lib/talk/channels.svelte.ts';
 	import { land, landing } from '#lib/talk/landing.svelte.ts';
 	import { overBy } from '#lib/talk/length.ts';
 	import MentionField from '#lib/talk/MentionField.svelte';
@@ -223,6 +224,20 @@
 		unsent.question = '';
 	}
 
+	let adding = $state<HTMLFormElement>();
+	let asking = $state<HTMLTextAreaElement>();
+
+	/**
+	 * From today's question to the form for adding one, which is further down
+	 * the page. The chat over the room would cover it, so that is put away;
+	 * what is half written there is kept.
+	 */
+	function suggest() {
+		talk.hide();
+		asking?.focus({ preventScroll: true });
+		if (adding) void land(adding);
+	}
+
 	/** Take back one of your own questions before it comes up. Its words go back in the box, if that is empty. */
 	function takeBack(turn: Turn) {
 		store.removeQuestion(turn.prompt.id);
@@ -328,6 +343,12 @@
 							{/if}
 						</div>
 					</form>
+				{/if}
+				{#if store.me}
+					<p class="small muted">
+						Have one of your own to ask?
+						<button class="link" type="button" onclick={suggest}>Suggest a question</button>
+					</p>
 				{/if}
 			</div>
 
@@ -489,7 +510,7 @@
 				{/if}
 
 				{#if store.me}
-					<form class="card add" onsubmit={add}>
+					<form class="card add" bind:this={adding} onsubmit={add}>
 						<label class="label" for="ice-question">Add a question</label>
 						<textarea
 							id="ice-question"
@@ -497,6 +518,7 @@
 							rows="2"
 							maxlength={QUESTION_TEXT}
 							placeholder="What would you ask everyone?"
+							bind:this={asking}
 							bind:value={unsent.question}
 							disabled={full}
 							required></textarea>

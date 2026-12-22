@@ -457,6 +457,9 @@
 		const me = store.me ? who(store.me) : '';
 		if (replying) return short ? 'Reply' : `Reply as ${me}`;
 		if (channel === MAIN) return short ? 'Say something' : `Say something as ${me}`;
+		// Not "say something in Icebreakers", which reads as the place to suggest a question.
+		if (channel === 'icebreakers')
+			return short ? 'Chat with the group' : `Chat with the group as ${me}`;
 		return short ? `Say something in ${where}` : `Say something in ${where} as ${me}`;
 	});
 </script>
