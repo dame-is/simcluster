@@ -350,6 +350,34 @@ describe('between visits', () => {
 		expect(says(copy)).toEqual(['one', 'two']);
 	});
 
+	it('does not take a round that hardly anyone’s server answered for the whole space', async () => {
+		host.put(ME, 'm', note('mine'));
+		for (const repo of [ADA, BO, CY]) {
+			host.put(repo, 'a', note('late'));
+			host.hold.set(repo, new Promise(() => {}));
+		}
+		const first = open().copy;
+		void first.round();
+		await vi.advanceTimersByTimeAsync(5_000);
+		expect([ME, ADA, BO, CY].map((repo) => first.unread(repo))).toEqual([false, true, true, true]);
+		void first.keep();
+		await settle();
+		// So what the host has of it is still wanted, and stands in for them when it comes.
+		vi.spyOn(console, 'info').mockImplementation(() => {});
+		const list = [ADA, BO, CY].map((repo) => ({
+			repo,
+			collection: NOTE,
+			rkey: 'a',
+			value: note('from the host'),
+			cid: CIDS[0]
+		}));
+		expect(await first.lay(async () => list)).toBe(true);
+		expect(first.unread(ADA)).toBe(false);
+		first.close();
+		// And the next visit does not open on one person's things.
+		expect(await open().copy.restore()).toBe(false);
+	});
+
 	it('keeps what servers hold, not what was laid over it', async () => {
 		host.put(ME, 'a', note('saved'));
 		const { copy } = open();

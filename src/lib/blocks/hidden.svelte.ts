@@ -300,20 +300,30 @@ class Hidden {
 		const follows = relations.followedHere(did) ?? !!this.#follows?.has(did);
 		const listed = (lists: readonly string[]) => !follows && this.#on(lists, did);
 		return {
-			blocking: (relations.blockedHere(did) ?? !!this.#mine?.has(did)) || listed(this.#myLists),
+			// A list of either kind waits for the member's follows: it doesn't count against anyone they follow.
+			blocking:
+				(relations.blockedHere(did) ?? !!this.#mine?.has(did)) ||
+				(this.#followsKnown && listed(this.#myLists)),
 			blockedBy:
 				!!me &&
 				!!theirs &&
 				theirs !== 'failed' &&
 				(theirs.direct || (!theirs.followsMe && this.#on(theirs.lists, me))),
-			// A mute list waits for the member's follows, so nobody they follow is muted for a moment.
 			muted: this.#muted.has(did) || (this.#followsKnown && listed(this.#muteLists))
 		};
 	}
 
-	/** Whether it is known yet whether there is a block between the member and this account. */
+	/**
+	 * Whether it is known yet whether there is a block between the member and
+	 * this account. Whom the member follows matters only to someone on a list
+	 * they block with.
+	 */
 	#known(did: string): boolean {
-		return this.#mineKnown && this.#theirs.has(did);
+		return (
+			this.#mineKnown &&
+			this.#theirs.has(did) &&
+			(this.#followsKnown || !this.#on(this.#myLists, did))
+		);
 	}
 
 	/** Why someone is hidden from the member, or null. */
@@ -494,9 +504,9 @@ class Hidden {
 
 	/**
 	 * The member's own blocks, and whom they follow, from their own server.
-	 * Everyone in the rooms waits on this, so whom they follow, which can be
-	 * thousands, is waited for only where it matters: when the member blocks
-	 * with a list, since a list doesn't count against someone they follow.
+	 * Everyone in the rooms waits on the blocks, so whom they follow, which
+	 * can be thousands, is waited for only by whoever is on a list the member
+	 * blocks with (`#known`).
 	 */
 	async #readMine(full: boolean, gen: number) {
 		const me = this.#for;
@@ -529,8 +539,6 @@ class Hidden {
 			]);
 			if (gen !== this.#gen) return;
 			const next = unique(quick ? [...this.#myLists, ...lists] : lists);
-			if (next.length) await following;
-			if (gen !== this.#gen) return;
 			this.#mine = new Set(quick ? [...this.#mine!, ...blocks] : blocks);
 			this.#myLists = next;
 			await Promise.all(next.map((list) => this.#list(list, gen)));

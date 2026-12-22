@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SvelteSet } from 'svelte/reactivity';
 import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { clock } from '#lib/data/clock.svelte.ts';
 import { COLLECTIONS } from './config.ts';
@@ -1203,6 +1204,85 @@ describe('opening the rooms', () => {
 		expect(rooms.ready).toBe(false);
 		sight = null;
 		expect(rooms.ready).toBe(true);
+		rooms.close();
+	});
+
+	it('stays shut while it is known of next to nobody whether they are hidden, and not with only the member’s own to show', async () => {
+		const CY = 'did:plc:cy';
+		const at = Date.now();
+		seed(ME, make.message('mine', at - 4000));
+		for (const [i, repo] of [ADA, BO, CY].entries()) {
+			seed(repo, make.message(`from ${i}`, at - 3000 + i));
+			seed(repo, make.presence('chat', at));
+		}
+		const unknown = new SvelteSet([ADA, BO, CY]);
+		const rooms = await open({ sight: (did) => (unknown.has(did) ? 'wait' : null) });
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(rooms.status).toBe('live');
+		expect(rooms.ready).toBe(false);
+		// Nor does it say that nobody else is around.
+		expect(rooms.looked).toBe(false);
+		unknown.delete(ADA);
+		expect(rooms.ready).toBe(false);
+		unknown.delete(BO);
+		expect(rooms.ready).toBe(true);
+		expect(texts(rooms)).toEqual(['mine', 'from 0', 'from 1']);
+		// Whoever is left is said to be on the way.
+		expect(rooms.awaited).toBe(1);
+		unknown.delete(CY);
+		expect(rooms.awaited).toBe(0);
+		expect(rooms.looked).toBe(true);
+		rooms.close();
+	});
+
+	it('opens in the end with whatever there is, and says how many are still to come', async () => {
+		seed(ME, make.message('mine', Date.now() - 1000));
+		for (const repo of [ADA, BO]) seed(repo, make.message('hello'));
+		const rooms = await open({ sight: (did) => (did === ME ? null : 'wait') });
+		await vi.advanceTimersByTimeAsync(14_900);
+		expect(rooms.ready).toBe(false);
+		expect(rooms.awaited).toBe(0);
+		await vi.advanceTimersByTimeAsync(100);
+		expect(rooms.ready).toBe(true);
+		expect(texts(rooms)).toEqual(['mine']);
+		expect(rooms.awaited).toBe(2);
+		rooms.close();
+	});
+
+	it('stays shut when nobody’s server but the member’s own has answered in time', async () => {
+		seed(ME, make.message('mine', Date.now() - 3000));
+		let answer = () => {};
+		for (const repo of [ADA, BO]) {
+			seed(repo, make.message(`from ${repo}`, Date.now() - 1000));
+			fake.state.holdPull.set(repo, new Promise<void>((done) => (answer = chain(answer, done))));
+		}
+		const rooms = await open();
+		await vi.advanceTimersByTimeAsync(6_000);
+		expect(rooms.status).toBe('live');
+		expect(rooms.ready).toBe(false);
+		answer();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(rooms.ready).toBe(true);
+		expect(texts(rooms)).toHaveLength(3);
+		expect(rooms.awaited).toBe(0);
+		rooms.close();
+	});
+
+	it('says that a server has yet to answer, until it does or it fails', async () => {
+		seed(ADA, make.message('here', Date.now() - 1000));
+		seed(BO, make.message('slow', Date.now() - 2000));
+		fake.state.holdPull.set(BO, new Promise(() => {}));
+		const rooms = await open();
+		await vi.advanceTimersByTimeAsync(5_000);
+		expect(rooms.ready).toBe(true);
+		expect(rooms.awaited).toBe(1);
+		// Someone who first writes later on is not what the opening is waiting for.
+		seed('did:plc:cy', make.message('new here'));
+		fake.state.holdPull.set('did:plc:cy', new Promise(() => {}));
+		await vi.advanceTimersByTimeAsync(20_000);
+		expect(rooms.awaited).toBe(1);
+		await vi.advanceTimersByTimeAsync(20_000);
+		expect(rooms.awaited).toBe(0);
 		rooms.close();
 	});
 

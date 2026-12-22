@@ -203,7 +203,7 @@ export class SharedRooms {
 		this.#mayShow = options.mayShow ?? (async () => true);
 		this.#written = options.written ?? (() => {});
 		this.#sight = options.sight ?? (() => null);
-		this.#opening = new Opening(options);
+		this.#opening = new Opening({ ...options, coming: (did) => this.#copy.unread(did) });
 		// The session is the agent: requests go to the member's own server, signed with their key.
 		const agent = {
 			did: session.did,
@@ -220,7 +220,8 @@ export class SharedRooms {
 			changed: () => {
 				this.#reapply();
 				this.#opening.changed();
-			}
+			},
+			missed: () => this.#opening.changed()
 		});
 		this.#recs = this.#copy.recs;
 		document.addEventListener('visibilitychange', this.#onVisibility);
@@ -274,6 +275,11 @@ export class SharedRooms {
 		return this.status === 'opening' && this.ready;
 	}
 
+	/** With the rooms open, how many members' writing is not showing yet and may still come (./opening.svelte.ts). */
+	get awaited(): number {
+		return this.ready ? this.#opening.awaited.length : 0;
+	}
+
 	/**
 	 * Every record but those that say where someone is: the same list until
 	 * one of them changes. Everyone around says where they are again every
@@ -299,20 +305,24 @@ export class SharedRooms {
 	/** The rooms' data as this member sees them, without whoever is hidden from them. */
 	db = $derived(screen(this.#all, (did) => this.#sight(did)));
 
+	/** Everyone who says they are around, hidden from this member or not. */
+	#found = $derived.by(() => {
+		this.#opening.watch();
+		return presenceOf(this.#recs.values(), clock.now);
+	});
+
 	/**
-	 * Whether it is known yet who is around. Before that, the people in `here`
-	 * are only those found so far.
+	 * Whether it is known yet who is around: their records have been looked
+	 * for, and nobody found is left out only until it is known whether they
+	 * are hidden. Before that, the people in `here` are only those found so far.
 	 */
 	get looked(): boolean {
-		return this.#glanced || this.status !== 'opening';
+		if (!this.#glanced && this.status === 'opening') return false;
+		const { awaited } = this.#opening;
+		return !this.#found.some(({ did }) => awaited.includes(did) && this.#sight(did) === 'wait');
 	}
 
-	here = $derived.by(() => {
-		this.#opening.watch();
-		return presenceOf(this.#recs.values(), clock.now).filter(
-			(here) => this.#sight(here.did) === null
-		);
-	});
+	here = $derived(this.#found.filter((here) => this.#sight(here.did) === null));
 
 	/**
 	 * Everyone who has a record in the rooms but this member and the group:
@@ -428,10 +438,10 @@ export class SharedRooms {
 		try {
 			await this.#copy.round({
 				listed: (repos) => {
-					if (this.status === 'opening')
-						this.expected = this.#others(repos.map(({ repo }) => repo));
+					const who = this.#others(repos.map(({ repo }) => repo));
+					if (this.status === 'opening') this.expected = who;
 					this.#glance(repos);
-					this.#opening.begin(repos.length);
+					this.#opening.begin(repos.length, who);
 				},
 				tried: (repo) => {
 					this.#lookedFor(repo);
