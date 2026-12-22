@@ -636,7 +636,7 @@
 
 		<div class="end" style:left="{AT.end}px" aria-hidden="true">
 			<i></i>
-			<span class="mono">Sources read {readOn}</span>
+			<span class="mono">Sources read by {readOn}</span>
 		</div>
 	</div>
 </div>
