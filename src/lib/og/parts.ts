@@ -51,6 +51,8 @@ export type Headline = {
 	size: number;
 	least: number;
 	fill: string;
+	/** Kept on one line, however much smaller than the size asked for that makes it. */
+	oneLine?: boolean;
 };
 
 /** The face a page's name is set in, and how many lines it may take. */
@@ -60,8 +62,10 @@ const NAME_LINES = 3;
 /**
  * A page's name, as large as fits: on one line where that is no smaller
  * than three quarters of the size asked for, and broken over more lines
- * where it is. Returns the drawing, the size it came to, where its last
- * baseline is, and the lines it was set in.
+ * where it is. A name asked for on one line (`oneLine`) is never broken:
+ * Home's is the site's address, which breaks at its dot and would read as
+ * "simcluster" with ".net" under it. Returns the drawing, the size it came
+ * to, where its last baseline is, and the lines it was set in.
  */
 export function headline(
 	text: string,
@@ -78,7 +82,7 @@ export function headline(
 			: null;
 	};
 	const whole = width(text, face, o.size);
-	if (whole > o.max && (o.size * o.max) / whole < o.size * 0.75) {
+	if (!o.oneLine && whole > o.max && (o.size * o.max) / whole < o.size * 0.75) {
 		// Broken: the largest size at which it takes no more lines than it may.
 		for (size = o.size; size >= o.least; size -= 2) {
 			const tried = fits(size);

@@ -74,13 +74,15 @@ export const openToAll = (room: Room) => !room.keeps && OPEN_ROOMS.has(room.id);
 /**
  * Which rooms are open and which are not, in a sentence, for telling a
  * visitor what they can go into: "Feed, Map, Directory and Landmarks are
- * open to anyone. The other rooms are for members of simcluster."
+ * open to anyone. The other rooms are for members of the simcluster group."
+ * It says "group" after the name, because the group is called what the
+ * scene is, and being in one is not being in the other.
  */
 export function whoGetsIn(groupName: string): string {
 	const open = ROOMS.filter(openToAll).map((room) => room.name);
-	if (!open.length) return `Every room here is for members of ${groupName}.`;
+	if (!open.length) return `Every room here is for members of the ${groupName} group.`;
 	const names = new Intl.ListFormat('en', { type: 'conjunction' }).format(open);
-	return `${names} ${open.length > 1 ? 'are' : 'is'} open to anyone. The other rooms are for members of ${groupName}.`;
+	return `${names} ${open.length > 1 ? 'are' : 'is'} open to anyone. The other rooms are for members of the ${groupName} group.`;
 }
 
 /** Whether this person may go into a room, and if not, why not. */

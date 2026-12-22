@@ -36,7 +36,7 @@
 	import { redthat } from '#lib/redthat/redthat.svelte.ts';
 	import { redthatUi as ui } from '#lib/redthat/ui.svelte.ts';
 	import Votes from '#lib/redthat/Votes.svelte';
-	import { REPO_URL } from '#lib/site.ts';
+	import { GROUP_NAME, REPO_URL } from '#lib/site.ts';
 	import { roomById } from '#lib/rooms.ts';
 	import { snippet } from '#lib/notifications/notes.ts';
 	import { land, landing } from '#lib/talk/landing.svelte.ts';
@@ -85,7 +85,7 @@
 	const posts = $derived(community?.posts ?? []);
 	const topics = $derived(community?.topics ?? []);
 	const isAdmin = $derived(!!group.standing?.roles.includes('admin'));
-	const groupName = $derived(group.face?.displayName ?? 'simcluster');
+	const groupName = $derived(group.face?.displayName ?? GROUP_NAME);
 
 	// A topic picked that the group has since taken away goes back to every post.
 	const topic = $derived(ui.topic && topics.includes(ui.topic) ? ui.topic : null);

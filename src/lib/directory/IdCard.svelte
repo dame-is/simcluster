@@ -7,6 +7,7 @@
 	import { fade } from 'svelte/transition';
 	import CrownCount from '#lib/landmarks/CrownCount.svelte';
 	import { crownsOf, reigns } from '#lib/landmarks/crowns.svelte.ts';
+	import { SITE_NAME } from '#lib/site.ts';
 	import Logo from '#lib/ui/Logo.svelte';
 	import Avatar from './Avatar.svelte';
 	import GroupPath from './GroupPath.svelte';
@@ -90,7 +91,7 @@
 	<header class="band">
 		<span class="issuer">
 			<Logo lit={top < 0 ? undefined : top} />
-			<span class="display">simcluster</span>
+			<span class="display">{SITE_NAME}</span>
 		</span>
 		<p class="number mono">
 			<span class="k" aria-hidden="true">No.</span>

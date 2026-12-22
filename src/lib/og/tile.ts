@@ -123,7 +123,8 @@ export function tile(card: Card, set: Inks): string {
  * Home's words. Its name is the site's, so it is not written a second time
  * beside the mark at the tile's foot: the mark stands over the name, as it
  * does in the middle of the floor, with the site's line under them, and the
- * three are set in the middle of the tile's height.
+ * three are set in the middle of the tile's height. The name is the site's
+ * address and is kept on one line, as it is on the floor.
  */
 function front(card: Card, set: Inks, max: number): string {
 	const size = 108;
@@ -133,7 +134,8 @@ function front(card: Card, set: Inks, max: number): string {
 		max,
 		size: 92,
 		least: 24,
-		fill: set['text-primary']
+		fill: set['text-primary'],
+		oneLine: true
 	});
 	const line = passage(card.line, {
 		x: LEFT,

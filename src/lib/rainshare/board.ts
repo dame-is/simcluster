@@ -11,7 +11,7 @@
  */
 
 import { GROUP, RAINSHARE } from '#lib/atproto/config.ts';
-import { SITE_NAME } from '#lib/site.ts';
+import { GROUP_NAME } from '#lib/site.ts';
 import {
 	isTakenOut,
 	LABEL,
@@ -124,7 +124,7 @@ export function boardFrom(
 			...w,
 			value: w.value as SeedRecord,
 			space: RAINSHARE.space,
-			group: { did: GROUP.did, name: SITE_NAME },
+			group: { did: GROUP.did, name: GROUP_NAME },
 			takes: of(C.take, w.uri),
 			deliveries: of(C.delivery, w.uri),
 			comments: of(C.comment, w.uri)

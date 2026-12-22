@@ -4,7 +4,7 @@
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import type { Room } from '#lib/rooms.ts';
-	import { INVITED_TIERS, REPO_URL } from '#lib/site.ts';
+	import { GROUP_NAME, INVITED_TIERS, REPO_URL } from '#lib/site.ts';
 	import BusyButton from './BusyButton.svelte';
 	import Lock from './Lock.svelte';
 	import SignIn from './SignIn.svelte';
@@ -23,7 +23,7 @@
 		gate
 	}: { room: Room; gate: Exclude<Gate, { kind: 'open' | 'checking' | 'opening' }> } = $props();
 
-	const groupName = $derived(group.face?.displayName ?? 'simcluster');
+	const groupName = $derived(group.face?.displayName ?? GROUP_NAME);
 	const policy = $derived(group.face?.joinPolicy);
 	const invited = $derived(group.invites.length > 0);
 	const requested = $derived(!!group.standing?.request);

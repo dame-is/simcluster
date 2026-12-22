@@ -19,7 +19,7 @@
 	import type { Member } from '#lib/directory/members.ts';
 	import { profiles } from '#lib/directory/profiles.svelte.ts';
 	import { ROOMS } from '#lib/rooms.ts';
-	import { INVITED_TIERS, SITE_NAME } from '#lib/site.ts';
+	import { GROUP_NAME, GROUP_STANDING, INVITED_TIERS } from '#lib/site.ts';
 	import { tour } from '#lib/tour/tour.svelte.ts';
 	import BusyButton from './BusyButton.svelte';
 	import { kept } from './kept.svelte.ts';
@@ -31,6 +31,10 @@
 	 * Where someone stands with the group, told once: as they come back from
 	 * signing in, and when an invitation waits for someone already signed in.
 	 * Which screen, and when, is src/lib/atproto/arrival.ts.
+	 *
+	 * An invitation also says what the group is not: it is the site's own,
+	 * and nobody has to be in it to be part of the simcluster (GROUP_STANDING
+	 * in src/lib/site.ts). The Group page says the same under the group's name.
 	 *
 	 * Someone who has just joined is not told in a box. The box opens out to
 	 * fill the window, their badge is handed to them there, and they are
@@ -107,7 +111,7 @@
 	 */
 	const dressed = kept(() => welcoming || null);
 
-	const groupName = $derived(group.face?.displayName ?? SITE_NAME);
+	const groupName = $derived(group.face?.displayName ?? GROUP_NAME);
 	// Your own picture, whatever your profile asks of signed-out apps: this is you, signed in.
 	const me = $derived(account.did ? profiles.get(account.did) : undefined);
 	const tiers = INVITED_TIERS.join(' or ');
@@ -270,6 +274,7 @@
 					Joining opens the {membersRooms} to you. It also puts a short confirmation in your own account,
 					saying you accepted. You can leave whenever you like, from the group page.
 				</p>
+				<p class="small muted">{GROUP_STANDING}</p>
 				<div class="row">
 					<BusyButton
 						label="Accept and join"
