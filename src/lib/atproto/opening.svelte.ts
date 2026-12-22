@@ -7,8 +7,14 @@
  * copy from the last visit has been brought back or, on a first visit, the
  * group's host has said what is in it (./copy.ts), and it is known of
  * everyone who has written in it whether they are hidden from the member
- * (src/lib/blocks) and what to call them. Anything still not known a few
- * seconds later is not waited for any longer.
+ * (src/lib/blocks) and what to call them. What is still not known of a few
+ * of them some seconds later is not waited for any longer.
+ *
+ * It does not open while most of them are missing, though: someone not known
+ * yet is left out, so the member would find only what they wrote themselves,
+ * in rooms that look empty and are not. It opens on that only when it has
+ * been shut for a long while, and either way says who it is still waiting for
+ * (`awaited`), for the page to say so (src/lib/ui/StillLoading.svelte).
  *
  * What has changed since the last visit comes in member by member. It is
  * held back until all of it has, or for a moment at most, and shows at once.
@@ -23,6 +29,8 @@ import type { Sight } from '#lib/blocks/hidden.ts';
  */
 const KNOW_MS = 5_000;
 const LEAST_MS = 1_000;
+/** The longest it stays shut because most of the people in it are missing, counted the same way. */
+const MOST_MS = 15_000;
 /** The longest what has changed since the last visit is held back, to show together. */
 const GATHER_MS = 1_500;
 
@@ -31,11 +39,14 @@ export type OpeningOptions = {
 	sight?: (did: string) => Sight;
 	/** Whether there is anything to call the members by yet, so names do not change under the reader. */
 	named?: () => boolean;
+	/** Whether what someone wrote has not been read yet, and may still come. */
+	coming?: (did: string) => boolean;
 };
 
 export class Opening {
 	#sight: (did: string) => Sight;
 	#named: () => boolean;
+	#coming: (did: string) => boolean;
 	/** Goes up when what is shown changes: whatever shows it reads this, to look again. */
 	#version = $state(0);
 	/** Everyone who had written in what it opened with. Null until there is something to open with. */
@@ -43,6 +54,13 @@ export class Opening {
 	/** Whether what is not known yet about them has been waited for long enough. */
 	#waited = $state(false);
 	#castTimer: ReturnType<typeof setTimeout> | undefined;
+	/** Everyone whose records the visit's first round went to read. */
+	#listed = $state.raw<readonly string[] | null>(null);
+	/** Whether to open with whatever there is. */
+	#anyway = $state(false);
+	#anywayTimer: ReturnType<typeof setTimeout> | undefined;
+	/** Whether it has been open. */
+	#opened = false;
 	/** When it was first known who has written in the space, if that was before there was anything to show. */
 	#begunAt: number | undefined;
 	/**
@@ -56,20 +74,40 @@ export class Opening {
 	/** Whether anything has been. */
 	#gathered = false;
 
-	constructor({ sight = () => null, named = () => true }: OpeningOptions = {}) {
+	constructor({
+		sight = () => null,
+		named = () => true,
+		coming = () => false
+	}: OpeningOptions = {}) {
 		this.#sight = sight;
 		this.#named = named;
+		this.#coming = coming;
 	}
+
+	#people = $derived([...new Set([...(this.#cast ?? []), ...(this.#listed ?? [])])]);
+
+	/**
+	 * Whose writing is not showing yet, and may still: it has not been read,
+	 * or it is not known whether they are hidden. Only of those the space
+	 * opened with or was reading as it did, so nobody who first writes later
+	 * is counted.
+	 */
+	awaited = $derived.by((): readonly string[] => {
+		void this.#version;
+		return this.#people.filter((did) => this.#coming(did) || this.#sight(did) === 'wait');
+	});
 
 	/**
 	 * Whether there is something whole to show. Once so, it stays so:
 	 * someone new to the space, or a name that changes, does not shut it.
 	 */
 	ready = $derived.by(() => {
-		if (this.#waited) return true;
-		return (
-			this.#cast !== null && this.#named() && this.#cast.every((did) => this.#sight(did) !== 'wait')
-		);
+		if (this.#anyway || this.#opened) return true;
+		const cast = this.#cast;
+		if (!cast || this.awaited.length * 2 > this.#people.length) return false;
+		this.#opened =
+			this.#waited || (this.#named() && cast.every((did) => this.#sight(did) !== 'wait'));
+		return this.#opened;
 	});
 
 	/** Read by whatever shows the space, so that it looks again when this changes: a number that goes up. */
@@ -107,8 +145,12 @@ export class Opening {
 		this.#gathering = setTimeout(() => this.together(), GATHER_MS);
 	}
 
-	/** The first read is about to go through this many members' records, and what else is to be known of them is being read as well. */
-	begin(of: number) {
+	/**
+	 * A read is about to go through this many repos, and what else is to be
+	 * known of the people whose they are (`who`) is being read as well.
+	 */
+	begin(of: number, who: readonly string[] = []) {
+		this.#listed ??= who;
 		if (this.#cast) return;
 		this.progress = { done: 0, of };
 		this.#begunAt ??= Date.now();
@@ -127,22 +169,24 @@ export class Opening {
 		this.showHeld();
 	}
 
-	/** There is something to open with, and this is who is in it: wait only so long to know about them. */
+	/** There is something to open with, and this is who is in it, but for the member: wait only so long to know about them. */
 	deal(cast: readonly string[]) {
 		if (this.#cast) return;
 		this.#cast = cast;
 		const since = Date.now() - (this.#begunAt ?? Date.now());
-		const wait = Math.max(LEAST_MS, KNOW_MS - since);
-		this.#castTimer = setTimeout(() => (this.#waited = true), wait);
+		const left = (most: number) => Math.max(LEAST_MS, most - since);
+		this.#castTimer = setTimeout(() => (this.#waited = true), left(KNOW_MS));
+		this.#anywayTimer = setTimeout(() => this.anyway(), left(MOST_MS));
 	}
 
-	/** Open with whatever there is: the space could not be read, and the page should say so. */
+	/** Open with whatever there is: the space could not be read, or most of it is a long time coming, and the page should say so. */
 	anyway() {
-		this.#waited = true;
+		this.#anyway = true;
 	}
 
 	close() {
 		clearTimeout(this.#castTimer);
+		clearTimeout(this.#anywayTimer);
 		clearTimeout(this.#gathering);
 		this.#gathering = undefined;
 	}

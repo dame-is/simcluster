@@ -21,6 +21,7 @@
 	import Locked from './Locked.svelte';
 	import RoomNotice from './RoomNotice.svelte';
 	import Skeleton from './Skeleton.svelte';
+	import StillLoading from './StillLoading.svelte';
 	import { travelling } from './travel.ts';
 	import Underway from './Underway.svelte';
 	import Wip from './Wip.svelte';
@@ -37,6 +38,8 @@
 	 * shows its `bones`: its own layout with nothing in it yet. A room whose
 	 * things are in a space of their own says so while that is read
 	 * (`opening`), and the same bones stay up from the one wait into the other.
+	 * Once it is open, a line under its name says so while what a few members
+	 * wrote there is still on its way (`awaited`, StillLoading.svelte).
 	 *
 	 * The room's name is also the way up one level. A room inside a room
 	 * (`sub`), at its own front page, has the room it is in named before it
@@ -59,6 +62,7 @@
 		sub,
 		title = sub?.name ?? room.name,
 		opening = null,
+		awaited,
 		bones: standin,
 		children
 	}: {
@@ -67,6 +71,8 @@
 		title?: string;
 		/** For a room with a space of its own: what is being opened, in words, and how far that has got, until it is. */
 		opening?: { text: string; progress?: { done: number; of: number } | null } | null;
+		/** For a room with a space of its own: with it open, how many members' things there are still on their way. */
+		awaited?: number;
 		/** What stands in for the room while it is not yet known whether to open it, or it is being opened. */
 		bones?: Snippet;
 		children?: Snippet;
@@ -99,6 +105,8 @@
 		}
 		return door.kind === 'open' ? opening : null;
 	});
+
+	const missing = $derived(awaited ?? (room.keeps ? (store.shared?.awaited ?? 0) : 0));
 
 	/** How long a room has to set itself down: the last card's wait, and its coming up. */
 	const SETTING = 640;
@@ -200,6 +208,7 @@
 				{/snippet}
 				{#if door.kind === 'open'}
 					{#if room.keeps}<RoomNotice />{/if}
+					<StillLoading of={missing} />
 					<div class="body">
 						{#if UNDER_CONSTRUCTION.has(room.id)}
 							<!-- Only an admin gets this far into a room still being built (src/lib/rooms.ts). -->
