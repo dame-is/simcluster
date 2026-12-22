@@ -6,6 +6,7 @@
 	import { GROUP, HOST, ROOMS_TYPE } from '#lib/atproto/config.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { nameOf } from '#lib/atproto/names.svelte.ts';
+	import { spaceless } from '#lib/atproto/spaceless.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { count, initials, inkColor, inkFor, onInk, timeAgo } from '#lib/data/text.ts';
@@ -19,6 +20,7 @@
 		INVITED_TIERS,
 		REPO_URL,
 		SITE_NAME,
+		SPACELESS_URL,
 		SITE_LINE
 	} from '#lib/site.ts';
 	import SignIn from '#lib/ui/SignIn.svelte';
@@ -47,6 +49,8 @@
 	const checking = $derived(
 		account.status === 'starting' || (account.status === 'in' && group.loadedFor !== account.did)
 	);
+	/** A member whose server keeps no spaces: they can read the rooms, not write in them, and can't confirm. */
+	const readOnly = $derived(spaceless.has(account.did));
 	const isAdmin = $derived(!!standing?.roles.includes('admin'));
 	const policy = $derived(face?.joinPolicy);
 	const invite = $derived(group.invites[0]);
@@ -168,7 +172,13 @@
 								: 'roles'}
 							<span class="mono">{standing.roles.join(', ')}</span>{/if}.
 					</p>
-					{#if !standing.confirmed}
+					{#if readOnly && !standing.confirmed}
+						<p>
+							A member usually confirms, which puts them on the member list. That is kept in a space
+							on your own server, and yours, <strong>{account.server}</strong>, doesn’t keep spaces
+							yet. You are a member all the same, and once it does, you can confirm here.
+						</p>
+					{:else if !standing.confirmed}
 						<p>
 							The group has added you. Confirm it to say you are in, which puts you on the member
 							list the way the protocol counts it.
@@ -331,6 +341,12 @@
 						i,
 						openRooms.length
 					)}{/each}
+			</p>
+		{:else if readOnly && (store.shared?.status === 'live' || store.shared?.status === 'error')}
+			<p>
+				You’re in, and you can read all of it. What a member writes in the rooms is kept on their
+				own server, in the group’s rooms space, and yours doesn’t keep spaces yet, so you can’t
+				write in them. <a href={SPACELESS_URL}>What works and what doesn’t</a>.
 			</p>
 		{:else if store.shared?.status === 'live' || store.shared?.status === 'error'}
 			<p>

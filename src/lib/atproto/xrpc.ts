@@ -102,6 +102,23 @@ export async function remote<T>(
 	return answer<T>(nsid, res);
 }
 
+/** A file from another server, asked for with a bearer token. A refusal comes back as it does from `remote`. */
+export async function remoteBlob(
+	origin: string,
+	nsid: string,
+	options: { query?: Query; token: string }
+): Promise<{ bytes: Uint8Array<ArrayBuffer>; type: string }> {
+	const res = await fetch(`${origin}/xrpc/${nsid}${search(options.query)}`, {
+		headers: { authorization: `Bearer ${options.token}` },
+		credentials: 'omit'
+	});
+	if (!res.ok) return answer(nsid, res);
+	return {
+		bytes: new Uint8Array(await res.arrayBuffer()),
+		type: res.headers.get('content-type') ?? ''
+	};
+}
+
 /**
  * The names servers give a session that lacks a permission it needs:
  * `ScopeMissingError` is the reference PDS's, `ScopeMissing` a group host's.
@@ -134,6 +151,27 @@ export function refusalOf(e: unknown): { error?: string; status?: number } {
 }
 
 /**
+ * Whether a call to someone's own server failed because it keeps no spaces
+ * at all, and not because of who asked or what for. Only for calls to
+ * methods of `com.atproto.space`.
+ *
+ * Tranquil says the method is not implemented, as its 0.10.0 was seen to on
+ * 22 December 2026. A reference PDS from before spaces takes it for a method
+ * to pass on to Bluesky's AppView, by its source: it says the sign-in lacks
+ * the `rpc:` permission for that, which a server that has the method never
+ * asks for, or that it has nowhere to pass it to.
+ */
+export function keepsNoSpaces(e: unknown): boolean {
+	const { error, status } = refusalOf(e);
+	if (error === 'MethodNotImplemented' || status === 501) return true;
+	const message = e instanceof Error ? e.message : '';
+	return (
+		(missingScope(error) && message.includes('rpc:com.atproto.space.')) ||
+		message.includes('No service configured for com.atproto.space.')
+	);
+}
+
+/**
  * What a failed read or write of a person's own space means for them:
  * `denied` when this sign-in may not use it (they signed in before the
  * site asked for it, say), `unsupported` when their host does not keep
@@ -141,9 +179,9 @@ export function refusalOf(e: unknown): { error?: string; status?: number } {
  */
 export function spaceFailure(e: unknown): 'denied' | 'unsupported' | 'error' {
 	const { error, status } = refusalOf(e);
+	if (keepsNoSpaces(e) || status === 404) return 'unsupported';
 	if (missingScope(error) || error === 'AppNotAuthorized' || status === 401 || status === 403) {
 		return 'denied';
 	}
-	if (error === 'MethodNotImplemented' || status === 404 || status === 501) return 'unsupported';
 	return 'error';
 }

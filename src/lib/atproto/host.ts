@@ -8,7 +8,7 @@
  */
 
 import { HOST, HOST_AUDIENCE } from './config.ts';
-import { own, remote, XrpcError, type Fetcher } from './xrpc.ts';
+import { own, remote, remoteBlob, XrpcError, type Fetcher } from './xrpc.ts';
 
 /** How long a token is asked for. A person's server signs up to an hour ahead. */
 const LIFETIME_S = 300;
@@ -45,7 +45,7 @@ async function sign(session: Fetcher & { did: string }, nsid: string, key: strin
 const STALE = new Set(['JwtExpired', 'ExpiredToken', 'BadJwtSignature']);
 
 /** Call a method of the group host as the signed-in person. */
-export async function asPerson<T>(
+export function asPerson<T>(
 	session: Fetcher & { did: string },
 	nsid: string,
 	options: {
@@ -54,12 +54,30 @@ export async function asPerson<T>(
 		signal?: AbortSignal;
 	} = {}
 ): Promise<T> {
+	return withToken(session, nsid, (token) => remote<T>(HOST.origin, nsid, { ...options, token }));
+}
+
+/** Ask the group host for a file as the signed-in person: what is in it, and what kind of file it says it is. */
+export function blobAsPerson(
+	session: Fetcher & { did: string },
+	nsid: string,
+	query: Record<string, string>
+): Promise<{ bytes: Uint8Array<ArrayBuffer>; type: string }> {
+	return withToken(session, nsid, (token) => remoteBlob(HOST.origin, nsid, { query, token }));
+}
+
+/** Make a call with a token for its method, and once more with a fresh one if that had run out. */
+async function withToken<T>(
+	session: Fetcher & { did: string },
+	nsid: string,
+	call: (token: string) => Promise<T>
+): Promise<T> {
 	try {
-		return await remote<T>(HOST.origin, nsid, { ...options, token: await token(session, nsid) });
+		return await call(await token(session, nsid));
 	} catch (e) {
 		if (!(e instanceof XrpcError && e.status === 401 && e.error && STALE.has(e.error))) throw e;
 		kept.delete(keyOf(session.did, nsid));
-		return remote<T>(HOST.origin, nsid, { ...options, token: await token(session, nsid) });
+		return call(await token(session, nsid));
 	}
 }
 

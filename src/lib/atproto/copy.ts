@@ -31,6 +31,10 @@
  * has sent it, takes the place of what the host said of it, and only what
  * servers sent is kept.
  *
+ * A member whose own server keeps no spaces can't be let into the others
+ * that way. For them the same rounds are gone through with what the host
+ * says is in each repo (./by-host.ts), and nothing is kept.
+ *
  * This knows nothing of what the records mean, and trusts none of them,
  * kept or fresh: whoever uses it checks each before it is shown.
  */
@@ -39,6 +43,7 @@ import type { SpaceClient } from '@atproto/lex-space';
 import { parseCid, type LexValue } from '@atproto/lex-data';
 import { lexParse, lexStringify } from '@atproto/lex-json';
 import { keyOf } from './addresses.ts';
+import type { Heard, Said } from './by-host.ts';
 import { lanes } from './lanes.ts';
 import { dropSpace, readRepos, writeRepos, type SavedRepo } from './saved.ts';
 import { tidTime } from './tid.ts';
@@ -68,8 +73,18 @@ export type Copied = {
 
 type Did = `did:${string}:${string}`;
 type Head = NonNullable<Parameters<SpaceClient['pullRepo']>[0]['head']>;
-type Space = Pick<SpaceClient, 'writers' | 'pullRepo'>;
-type Writer = ReturnType<Space['writers']> extends AsyncIterable<infer T> ? T : never;
+type Writer = ReturnType<SpaceClient['writers']> extends AsyncIterable<infer T> ? T : never;
+type Pull = Parameters<SpaceClient['pullRepo']>[0];
+type Pulled = Awaited<ReturnType<SpaceClient['pullRepo']>>;
+
+/**
+ * Where a space is read from: the space library, which reads each repo from
+ * its owner's server, or the group's host alone (./by-host.ts).
+ */
+export type Reads = {
+	writers(asked?: Parameters<SpaceClient['writers']>[0]): AsyncIterable<Writer | Heard>;
+	pullRepo(asked: Pull): Promise<Pulled | Said>;
+};
 
 /** What is held of one repo: how far it was read, and its records as its server has them. */
 type Held = { rev: string; head: Head | null; records: Map<string, Copied> };
@@ -103,7 +118,7 @@ export class SpaceCopy {
 	 */
 	readonly recs = new Map<string, Copied>();
 
-	#space: Space;
+	#space: Reads;
 	#options: CopyOptions;
 	#held = new Map<string, Held>();
 	/** Repos whose records in `recs` are the host's word for them: none has been read from its own server yet. */
@@ -132,7 +147,7 @@ export class SpaceCopy {
 	#unkept = new Set<string>();
 	#keepTimer: ReturnType<typeof setTimeout> | undefined;
 
-	constructor(space: Space, options: CopyOptions) {
+	constructor(space: Reads, options: CopyOptions) {
 		this.#space = space;
 		this.#options = options;
 	}
@@ -298,7 +313,7 @@ export class SpaceCopy {
 	async #list() {
 		const cursor = this.#cursor;
 		const writers = await within(HOST_MS, async (signal) => {
-			const all: Writer[] = [];
+			const all: (Writer | Heard)[] = [];
 			const asked = { limit: WRITERS_PAGE, signal, ...(cursor ? { cursor } : {}) };
 			for await (const writer of this.#space.writers(asked)) all.push(writer);
 			return all;
@@ -400,6 +415,18 @@ export class SpaceCopy {
 			this.#held.set(repo, { rev: reached(pulled.head.rev), head: pulled.head, records });
 			this.#unkept.add(repo);
 			this.#options.changed(repo);
+			return;
+		}
+		if (pulled.type === 'said') {
+			// The host's word for it: there is no commit to check it against or to read on from, so none
+			// of the space is kept, and what was kept from before their server stopped keeping it goes.
+			if (this.#keeps) void dropSpace(this.#options.did, this.#options.space);
+			this.#keeps = false;
+			const records = new Map(
+				pulled.records.map((rec) => [keyOf(repo, rec.collection, rec.rkey), rec])
+			);
+			this.#held.set(repo, { rev: asked, head: null, records });
+			this.#show(repo, pulled.records);
 			return;
 		}
 		const list =

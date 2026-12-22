@@ -22,6 +22,7 @@
 	import { EASE, fold, PANEL, play, pop, still } from '#lib/ui/motion.ts';
 	import Roll from '#lib/ui/Roll.svelte';
 	import { display } from '#lib/ui/screen.svelte.ts';
+	import { CANNOT_WRITE } from '#lib/atproto/spaceless.svelte.ts';
 	import {
 		channelName,
 		channelOf,
@@ -68,6 +69,11 @@
 	 *
 	 * Each line is signed with its writer's handle, the way a mention of them
 	 * is written, rather than the name they go by.
+	 *
+	 * A member whose own server keeps no spaces reads the channel and can't
+	 * say anything in it (src/lib/atproto/spaceless.svelte.ts), so a line
+	 * saying why stands where the box would be, and no line can be replied to
+	 * or reacted to.
 	 *
 	 * Any line can be replied to, from the arrow among its tools. The reply
 	 * goes at the foot like any other line, under a small line saying whose
@@ -618,29 +624,31 @@
 							</div>
 							{#if !store.sending(message.id)}
 								<div class="line-tools">
-									<button
-										class="reply"
-										type="button"
-										title="Reply"
-										onclick={() => replyToLine(message.id)}
-									>
-										<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
-											<path
-												d="M8 4.5 4 8.5l4 4M4.5 8.5H11a4.5 4.5 0 0 1 4.5 4.5v2"
-												fill="none"
-												stroke="currentColor"
-												stroke-width="1.5"
-												stroke-linecap="round"
-												stroke-linejoin="round"
-											/>
-										</svg>
-										<span class="sr-only">Reply to the line from {who(message.by)}</span>
-									</button>
-									<ReactButton
-										on="message"
-										id={message.id}
-										what="the line from {who(message.by)}"
-									/>
+									{#if !store.readOnly}
+										<button
+											class="reply"
+											type="button"
+											title="Reply"
+											onclick={() => replyToLine(message.id)}
+										>
+											<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+												<path
+													d="M8 4.5 4 8.5l4 4M4.5 8.5H11a4.5 4.5 0 0 1 4.5 4.5v2"
+													fill="none"
+													stroke="currentColor"
+													stroke-width="1.5"
+													stroke-linecap="round"
+													stroke-linejoin="round"
+												/>
+											</svg>
+											<span class="sr-only">Reply to the line from {who(message.by)}</span>
+										</button>
+										<ReactButton
+											on="message"
+											id={message.id}
+											what="the line from {who(message.by)}"
+										/>
+									{/if}
 									<ModMenu
 										collection={COLLECTIONS.message}
 										id={message.id}
@@ -680,7 +688,9 @@
 	</div>
 
 	<div class="compose">
-		{#if store.me}
+		{#if store.readOnly}
+			<p class="small muted">{CANNOT_WRITE}</p>
+		{:else if store.me}
 			{#if replying}
 				<div class="replying" in:fold out:fold>
 					<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true">

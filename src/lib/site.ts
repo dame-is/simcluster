@@ -66,6 +66,9 @@ export const GROUP_STANDING =
 /** The code, on GitHub. Pull requests are opened there, and issues can be too. */
 export const REPO_URL = 'https://github.com/dame-is/simcluster';
 
+/** What works, and what doesn't, for a member whose server keeps no spaces (src/lib/atproto/spaceless.svelte.ts). */
+export const SPACELESS_URL = `${REPO_URL}/blob/main/docs/atproto.md#a-member-whose-server-keeps-no-spaces`;
+
 /**
  * The code on Tangled, under the group's own account. It is a copy of main,
  * pushed there from GitHub by .github/workflows/mirror-tangled.yml, so pull

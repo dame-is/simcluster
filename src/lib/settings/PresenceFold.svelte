@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { presence } from '#lib/data/presence.svelte.ts';
+	import { store } from '#lib/data/store.svelte.ts';
 	import { timeAhead } from '#lib/data/text.ts';
 	import { roomById } from '#lib/rooms.ts';
 	import Disc from '#lib/ui/Disc.svelte';
@@ -27,8 +28,9 @@
 	const me = $derived(presence.people.find((person) => person.you));
 	const room = $derived(roomById(presence.place));
 	const status = $derived(settings.liveStatus);
-	const hidden = $derived(settings.hidden);
+	const hidden = $derived(settings.hidden || store.readOnly);
 	const seen = $derived.by(() => {
+		if (store.readOnly) return 'Nobody sees where you are';
 		if (!settings.known) return 'Reading your settings';
 		if (!hidden) return 'Members see where you are';
 		if (settings.presenceUntil === null) return 'Hidden until you show yourself';

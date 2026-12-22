@@ -14,6 +14,7 @@ import { keyOf } from '#lib/atproto/addresses.ts';
 import { RAINSHARE } from '#lib/atproto/config.ts';
 import { haveNames, nameOf } from '#lib/atproto/names.svelte.ts';
 import { codeOf, Pool, type AnyRecord } from '#lib/atproto/pool.svelte.ts';
+import { CANNOT_WRITE, spaceless } from '#lib/atproto/spaceless.svelte.ts';
 import { missingScope, notAllowed } from '#lib/atproto/xrpc.ts';
 import { tid } from '#lib/atproto/tid.ts';
 import { clock } from '#lib/data/clock.svelte.ts';
@@ -46,6 +47,7 @@ export class RainshareSpace extends Pool {
 	/* ── Writing, as the signed-in member ── */
 
 	#sayWhy(e: unknown): string {
+		if (spaceless.learn(this.did, e)) return CANNOT_WRITE;
 		const { error, status } = codeOf(e);
 		if (status === 429)
 			return 'Your server says you have written a lot just now. Wait a little and try again.';
@@ -63,6 +65,7 @@ export class RainshareSpace extends Pool {
 	 * reason in `error`, if it refused.
 	 */
 	async write(record: Record<string, unknown>, rkey?: string): Promise<string | null> {
+		if (this.nowhere()) return null;
 		const collection = String(record.$type);
 		const key = rkey ?? tid();
 		// What's undefined isn't sent: records hold only what was said.
@@ -96,6 +99,7 @@ export class RainshareSpace extends Pool {
 
 	/** Delete one of this member's records. */
 	async remove(collection: string, rkey: string): Promise<boolean> {
+		if (this.nowhere()) return false;
 		const key = keyOf(this.did, collection, rkey);
 		const before = this.recs.get(key);
 		this.recs.delete(key);

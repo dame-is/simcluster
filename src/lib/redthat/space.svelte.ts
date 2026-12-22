@@ -15,6 +15,7 @@ import { keyOf } from '#lib/atproto/addresses.ts';
 import { GROUP, LABEL, REDTHAT } from '#lib/atproto/config.ts';
 import { haveNames, nameOf } from '#lib/atproto/names.svelte.ts';
 import { codeOf, Pool, type AnyRecord } from '#lib/atproto/pool.svelte.ts';
+import { CANNOT_WRITE, spaceless } from '#lib/atproto/spaceless.svelte.ts';
 import { tid } from '#lib/atproto/tid.ts';
 import { missingScope, notAllowed, uploadBlob } from '#lib/atproto/xrpc.ts';
 import { hidden } from '#lib/blocks/hidden.svelte.ts';
@@ -98,6 +99,7 @@ export class RedthatSpace extends Pool {
 	/* ── Writing, as the signed-in member ── */
 
 	#sayWhy(e: unknown): string {
+		if (spaceless.learn(this.did, e)) return CANNOT_WRITE;
 		const { error, status } = codeOf(e);
 		if (status === 429)
 			return 'Your server says you have written a lot just now. Wait a little and try again.';
@@ -115,6 +117,7 @@ export class RedthatSpace extends Pool {
 	 * address and CID; null, with the reason in `error`, if it refused.
 	 */
 	async write(record: Record<string, unknown>, rkey?: string): Promise<Written | null> {
+		if (this.nowhere()) return null;
 		const collection = String(record.$type);
 		const key = rkey ?? tid();
 		try {
@@ -147,6 +150,7 @@ export class RedthatSpace extends Pool {
 
 	/** Delete one of this member's records. It goes at once, and comes back if their server refuses. */
 	async remove(collection: string, rkey: string): Promise<boolean> {
+		if (this.nowhere()) return false;
 		const key = keyOf(this.did, collection, rkey);
 		const before = this.recs.get(key);
 		this.recs.delete(key);
@@ -204,6 +208,7 @@ export class RedthatSpace extends Pool {
 	 * in `error`, if it couldn't be uploaded.
 	 */
 	async upload(blob: Blob): Promise<unknown | null> {
+		if (this.nowhere()) return null;
 		try {
 			const answer = await uploadBlob<{ blob: JsonValue }>(this.session, blob);
 			return jsonToLex(answer.blob);
@@ -229,7 +234,7 @@ export class RedthatSpace extends Pool {
 		const key = `${repo} ${cid}`;
 		let got = this.#pictures.get(key);
 		if (!got) {
-			got = this.space
+			got = this.reads
 				.getBlob({ repo: repo as `did:${string}:${string}`, cid })
 				.then((res) => {
 					const body = res.body as unknown;

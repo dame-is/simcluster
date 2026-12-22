@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { NOBODY_SEES } from '#lib/atproto/spaceless.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
+	import { store } from '#lib/data/store.svelte.ts';
 	import { timeAhead } from '#lib/data/text.ts';
 	import { fold } from '#lib/ui/motion.ts';
 	import { settings } from './settings.svelte.ts';
@@ -23,6 +25,9 @@
 	 * (./PresenceFold.svelte): it leaves out the line that says you are shown,
 	 * and the rule over it, and keeps the line while you are hidden, for the
 	 * way to show yourself again.
+	 *
+	 * A member who can only read the rooms is seen by nobody, whatever they
+	 * would choose, so for them it is a line saying that and no buttons.
 	 */
 
 	let { status = true, brief = false }: { status?: boolean; brief?: boolean } = $props();
@@ -45,51 +50,55 @@
 	});
 </script>
 
-<div class="choice">
-	{#if status}
-		<StatusChoice />
-		{#if !brief}<hr />{/if}
-	{/if}
-	{#if brief}
-		<!-- The line below comes and goes in brief, so what it would say is said here as well. -->
-		<p class="sr-only" aria-live="polite">{state}</p>
-	{/if}
-	{#if !brief || hidden || !settings.known}
-		<div class="state" transition:fold>
-			<p id="{id}-state" aria-live={brief ? undefined : 'polite'}>
-				<i class="dot" data-hidden={hidden || undefined} aria-hidden="true"></i>
-				{state}
-			</p>
-			{#if hidden}
-				<button
-					class="btn"
-					data-size="small"
-					data-kind="primary"
-					type="button"
-					onclick={() => settings.reveal()}
-				>
-					Show me
-				</button>
-			{/if}
-		</div>
-	{/if}
-	<div class="spans" role="group" aria-labelledby="{id}-hide">
-		<p id="{id}-hide" class="small muted">{hidden ? 'Change how long' : 'Hide where you are'}</p>
-		<div class="row">
-			{#each SPANS as span (span.name)}
-				<button
-					class="btn"
-					data-size="small"
-					type="button"
-					disabled={!settings.known}
-					onclick={() => settings.hide(span.ms)}
-				>
-					{span.name}
-				</button>
-			{/each}
+{#if store.readOnly}
+	<p class="small muted">{NOBODY_SEES}</p>
+{:else}
+	<div class="choice">
+		{#if status}
+			<StatusChoice />
+			{#if !brief}<hr />{/if}
+		{/if}
+		{#if brief}
+			<!-- The line below comes and goes in brief, so what it would say is said here as well. -->
+			<p class="sr-only" aria-live="polite">{state}</p>
+		{/if}
+		{#if !brief || hidden || !settings.known}
+			<div class="state" transition:fold>
+				<p id="{id}-state" aria-live={brief ? undefined : 'polite'}>
+					<i class="dot" data-hidden={hidden || undefined} aria-hidden="true"></i>
+					{state}
+				</p>
+				{#if hidden}
+					<button
+						class="btn"
+						data-size="small"
+						data-kind="primary"
+						type="button"
+						onclick={() => settings.reveal()}
+					>
+						Show me
+					</button>
+				{/if}
+			</div>
+		{/if}
+		<div class="spans" role="group" aria-labelledby="{id}-hide">
+			<p id="{id}-hide" class="small muted">{hidden ? 'Change how long' : 'Hide where you are'}</p>
+			<div class="row">
+				{#each SPANS as span (span.name)}
+					<button
+						class="btn"
+						data-size="small"
+						type="button"
+						disabled={!settings.known}
+						onclick={() => settings.hide(span.ms)}
+					>
+						{span.name}
+					</button>
+				{/each}
+			</div>
 		</div>
 	</div>
-</div>
+{/if}
 
 <style>
 	.choice {

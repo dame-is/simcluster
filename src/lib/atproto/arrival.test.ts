@@ -29,6 +29,7 @@ const facts = (over: Partial<Facts> = {}): Facts => ({
 	policy: 'invite',
 	tier: null,
 	joined: false,
+	spaceless: false,
 	...over
 });
 
@@ -65,6 +66,16 @@ describe('arrivalFor', () => {
 		expect(arrivalFor(facts({ ...member, standing: standing({ member: true }) })).kind).toBe(
 			'confirm'
 		);
+	});
+
+	it('asks nobody to confirm whose server has nowhere to keep it, and welcomes them without', () => {
+		const member = {
+			access: { kind: 'member' },
+			standing: standing({ member: true }),
+			spaceless: true
+		} as const;
+		expect(arrivalFor(facts(member))).toEqual({ kind: 'none' });
+		expect(arrivalFor(facts({ ...member, joined: true }))).toEqual({ kind: 'joined' });
 	});
 
 	it('puts an invitation first, before a waiting request', () => {

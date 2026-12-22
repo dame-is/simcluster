@@ -8,6 +8,7 @@
 	import { GRAIN } from '#lib/atproto/config.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { nameOf } from '#lib/atproto/names.svelte.ts';
+	import { spaceless } from '#lib/atproto/spaceless.svelte.ts';
 	import { hidden } from '#lib/blocks/hidden.svelte.ts';
 	import Veiled from '#lib/blocks/Veiled.svelte';
 	import { count } from '#lib/data/text.ts';
@@ -66,10 +67,17 @@
 		[0.8, 1.5, 1.5]
 	];
 
+	/**
+	 * Whether the member's server keeps no spaces. It can't give the site leave
+	 * to use one, so there is nothing to ask it to allow: the pool is read from
+	 * the group's host.
+	 */
+	const readOnly = $derived(spaceless.has(account.did));
+
 	// The pool opens for a member when they come in, once their sign-in allows it, and not
 	// while the room is being built and shut to them (UNDER_CONSTRUCTION in src/lib/rooms.ts).
 	$effect(() => {
-		const session = account.photos === 'no' ? null : account.session;
+		const session = account.photos === 'no' && !readOnly ? null : account.session;
 		const allowed = gate(room).kind === 'open';
 		untrack(() => void photos.connect(session, allowed));
 	});
@@ -81,8 +89,7 @@
 	const isAdmin = $derived(admin());
 	const groupName = $derived(group.face?.displayName ?? 'simcluster');
 	const mustAllow = $derived(
-		account.photos === 'no' ||
-			!!space?.mustAllow ||
+		(!readOnly && (account.photos === 'no' || !!space?.mustAllow)) ||
 			(status === 'denied' && space?.denied === 'sign-in')
 	);
 

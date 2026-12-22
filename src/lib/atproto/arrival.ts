@@ -11,7 +11,7 @@ import type { Invite, JoinPolicy, Standing } from './group.svelte.ts';
 export type Arrival =
 	/** Still finding out: where they stand, or which label they carry. */
 	| { kind: 'wait' }
-	/** Nothing to tell: signed out, or a member who has confirmed. */
+	/** Nothing to tell: signed out, or a member who has confirmed, or can't. */
 	| { kind: 'none' }
 	/**
 	 * They are handed their badge (src/lib/ui/Welcome.svelte): they have just
@@ -37,6 +37,8 @@ export type Facts = {
 	tier: Tier | null | undefined;
 	/** Whether they are owed the welcome: they joined or confirmed here this visit, or did before there was one. */
 	joined: boolean;
+	/** Whether their server keeps no spaces, so there is nowhere for a confirmation to go (./spaceless.svelte.ts). */
+	spaceless: boolean;
 };
 
 export function arrivalFor(facts: Facts): Arrival {
@@ -49,7 +51,7 @@ export function arrivalFor(facts: Facts): Arrival {
 		case 'unknown':
 			return { kind: 'unknown', error: access.error };
 		case 'member':
-			if (!standing?.confirmed) return { kind: 'confirm' };
+			if (!standing?.confirmed && !facts.spaceless) return { kind: 'confirm' };
 			return facts.joined ? { kind: 'joined' } : { kind: 'none' };
 		case 'outsider': {
 			const invite = facts.invites[0];

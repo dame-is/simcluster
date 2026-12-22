@@ -90,6 +90,11 @@ class Store {
 		return did ? { id: did, name: account.name } : null;
 	}
 
+	/** Whether the member can read the rooms and not write in them (src/lib/atproto/spaceless.svelte.ts). */
+	get readOnly(): boolean {
+		return this.shared?.readOnly ?? false;
+	}
+
 	/**
 	 * Open the rooms for a signed-in member, or close them for anyone else.
 	 * The space library is loaded only for someone signed in. `options` go

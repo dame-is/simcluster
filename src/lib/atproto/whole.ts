@@ -17,6 +17,9 @@
  * Without the permission (WHOLE_SCOPES), or with a host that does not
  * answer, the space opens as it does without this.
  *
+ * For a member whose own server keeps no spaces it is not a head start but
+ * the only way to read one (./by-host.ts).
+ *
  * Each kind of record is asked for on its own and all at once. A page can
  * only be asked for once the one before it has come, and the host may wait a
  * few seconds before each for a member's server to answer it.
@@ -34,7 +37,7 @@ const PAGE = 100;
 
 /** A record as the host lists it: `uri` is the space's address, whose it is, its collection and its key. */
 type Listed = { uri?: unknown; cid?: unknown; value?: unknown };
-type Answer = { records?: Listed[]; cursor?: string };
+export type Answer = { records?: Listed[]; cursor?: string };
 
 /** One listed record, or null for anything that is not a record of this space. */
 export function listedRecord(raw: Listed | null | undefined, space: string): Copied | null {
