@@ -171,6 +171,8 @@ export async function readAll(
  * - A question they added to the icebreakers keeps its place, without their
  *   name. Taking it out would move every question after it by a day for this
  *   member only.
+ * - A poke from them, or of them, is left out (src/lib/poke): someone the
+ *   member blocks or mutes can't knock.
  */
 export function screen(db: Db, look: (did: string) => Sight): Db {
 	/** Each account looked up once, however much it wrote. */
@@ -244,7 +246,9 @@ export function screen(db: Db, look: (did: string) => Sight): Db {
 			const seen = sight(reaction.by);
 			if (seen === 'wait') return [];
 			return [seen ? { ...reaction, veil: seen } : reaction];
-		})
+		}),
+		// A poke between two people either of whom is hidden from the member is no poke to them.
+		pokes: db.pokes.filter((poke) => named(poke.by) && named(poke.to))
 	};
 }
 

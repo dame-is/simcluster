@@ -12,7 +12,8 @@
 	 * Someone as a disc: their picture when one is known, otherwise their
 	 * initials on a colour of their own, which stays under the picture until it
 	 * has loaded. Given a `person` it is someone who is around now (ringed for
-	 * you, and the ring dashed when you have hidden where you are); given an
+	 * you, and the ring dashed when you have hidden where you are; faded for
+	 * someone who has the site open but is looking elsewhere); given an
 	 * `author` it is whoever wrote something, with the `picture` the page gives
 	 * or their face as the site knows it (src/lib/atproto/faces.svelte.ts),
 	 * which it asks for.
@@ -47,9 +48,11 @@
 	const ink = $derived(person?.ink ?? inkFor(author?.id ?? ''));
 	const you = $derived(person ? person.you : !!author && author.id === store.me?.id);
 	const hidden = $derived(!!person?.you && !!person.hidden);
+	/** Around, with the site open, but not looking at it (src/lib/data/presence.svelte.ts). */
+	const away = $derived(!!person && !person.you && person.away !== null);
 	const status = $derived(badge ? (person?.status ?? null) : null);
 	const label = $derived(
-		`${name}${you ? (hidden ? ' (you, hidden)' : ' (you)') : ''}${status ? `: ${statusLine(status)}` : ''}`
+		`${name}${you ? (hidden ? ' (you, hidden)' : ' (you)') : away ? ' (looking elsewhere)' : ''}${status ? `: ${statusLine(status)}` : ''}`
 	);
 	const did = $derived(peek ? (person?.did ?? author?.id ?? null) : null);
 
@@ -77,6 +80,7 @@
 	class="disc"
 	data-you={(person && you) || undefined}
 	data-hidden={hidden || undefined}
+	data-away={away || undefined}
 	data-badge={status ? true : undefined}
 	style:--c={inkColor(ink)}
 	style:--on={onInk(ink)}
@@ -158,6 +162,20 @@
 	.disc[data-hidden] img,
 	.disc[data-hidden] > span[aria-hidden]:not(.badge) {
 		opacity: 0.55;
+	}
+
+	/*
+	 * Looking elsewhere: the disc is washed out towards the paper behind it, so it reads as
+	 * someone who is there but turned away. Their status, if they wear one, stays as it is.
+	 */
+	.disc[data-away] {
+		color: color-mix(in srgb, var(--on) 60%, transparent);
+		background: color-mix(in srgb, var(--c) 38%, var(--behind, var(--bg-elevated)));
+	}
+
+	.disc[data-away] img {
+		opacity: 0.42;
+		filter: grayscale(0.7);
 	}
 
 	/* A status: its emoji on a small round of the paper behind, over the disc's lower right edge. */

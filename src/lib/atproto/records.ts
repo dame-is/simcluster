@@ -15,6 +15,7 @@
 
 import * as net from '#lib/lexicons/net.ts';
 import { BOARD, INKS, NOTE_COLORS, placeNote, WIDTHS } from '#lib/board/board.ts';
+import { POKE_EMOJI, type Poke } from '#lib/poke/poke.ts';
 import { toEmoji, type Reaction, type ReactionOn } from '#lib/talk/reactions.ts';
 import { CHAT_LINES, TYPING_MODES } from '#lib/data/types.ts';
 import { channelOf, MAIN, type ChannelId } from '#lib/talk/channels.ts';
@@ -68,6 +69,20 @@ export { tid };
 
 /** How long after its last update a presence record still counts as someone being there. */
 export const PRESENCE_WINDOW = 4 * 60_000;
+
+/**
+ * How long a tab that is open but out of sight goes on saying where its
+ * member is, marked as looking elsewhere (`awaySince`). After that it says
+ * no more, and they are gone like anyone whose tab has closed.
+ */
+export const LINGER_MS = 60 * 60_000;
+
+/**
+ * How fresh another tab's word on where the member is has to be for a tab
+ * out of sight to leave the saying to it (`yields`): a little under the
+ * presence window, so this tab speaks again before that word runs out.
+ */
+const YIELD_MS = PRESENCE_WINDOW - 75_000;
 
 type Checked = {
 	message: ReturnType<typeof lex.message.$parse>;
@@ -273,7 +288,15 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 	const answers: Answer[] = [];
 	const drawings: Drawing[] = [];
 	const notes: Note[] = [];
-	const reacts: { voter: string; subject: string; emoji: string; at: number; rkey: string }[] = [];
+	const reacts: {
+		voter: string;
+		subject: string;
+		emoji: string;
+		at: number;
+		rkey: string;
+		/** Dated further ahead than a fast clock explains. */
+		ahead: boolean;
+	}[] = [];
 	const questions: Question[] = [];
 	const polls: Poll[] = [];
 	const comments: Comment[] = [];
@@ -341,7 +364,8 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 				const at = when(valid.value.createdAt, now);
 				const { subject } = valid.value;
 				const emoji = toEmoji(valid.value.emoji);
-				if (emoji) reacts.push({ voter: repo, subject, emoji, at, rkey });
+				const ahead = Date.parse(valid.value.createdAt) > now + AHEAD;
+				if (emoji) reacts.push({ voter: repo, subject, emoji, at, rkey, ahead });
 				break;
 			}
 			case 'score': {
@@ -533,10 +557,19 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 		[COLLECTIONS.answer, 'answer']
 	]);
 	const reactions: Reaction[] = [];
+	const pokes: Poke[] = [];
 	const reacted = new Set<string>();
 	reacts.sort((a, b) => a.at - b.at || (a.rkey < b.rkey ? -1 : 1));
-	for (const { voter, subject, emoji, at, rkey } of reacts) {
+	for (const { voter, subject, emoji, at, rkey, ahead } of reacts) {
 		const to = parseUri(subject);
+		// On where someone is, the pointing hand is a poke of them (src/lib/poke). Nobody pokes
+		// themselves, and one dated ahead is left out: read as now, it would be new at every reading.
+		if (to?.collection === COLLECTIONS.presence) {
+			if (to.rkey === 'self' && emoji === POKE_EMOJI && to.repo !== voter && !ahead) {
+				pokes.push({ id: idOf(voter, rkey), by: voter, to: to.repo, at });
+			}
+			continue;
+		}
 		const on = to && onOf.get(to.collection);
 		if (!to || !on) continue;
 		const target = idOf(to.repo, to.rkey);
@@ -559,7 +592,8 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 		answerReplies: kept.answerReplies,
 		drawings,
 		notes,
-		reactions
+		reactions,
+		pokes
 	};
 }
 
@@ -569,6 +603,10 @@ export type Here = {
 	at: number;
 	/** What they say they are up to, while it stands (src/lib/data/status.ts). */
 	status: Status | null;
+	/** Since when they have had the site open without looking at it, or null while they are looking. */
+	away: number | null;
+	/** Whether they can be poked (src/lib/poke): false when they have asked not to be. */
+	pokes: boolean;
 };
 
 /**
@@ -594,10 +632,51 @@ export function presenceOf(recs: Iterable<Rec>, now = Date.now()): Here[] {
 		const at = Date.parse(value.updatedAt);
 		// A clock a minute fast is let off; further ahead than that is not believed.
 		if (!place || !Number.isFinite(at) || at > now + 60_000 || now - at > PRESENCE_WINDOW) continue;
+		// Looking elsewhere since before they last said so, at the latest. A tab says it for LINGER_MS
+		// and no longer, so one that goes on past that is not believed to be there.
+		const since = value.awaySince === undefined ? NaN : Date.parse(value.awaySince);
+		const away = Number.isFinite(since) ? Math.min(since, at, now) : null;
+		if (away !== null && now - away > LINGER_MS + PRESENCE_WINDOW) continue;
 		const status = liveAt(statusOf(value.status), now);
-		out.push({ did: raw.repo, place, at: Math.min(at, now), status });
+		out.push({
+			did: raw.repo,
+			place,
+			at: Math.min(at, now),
+			status,
+			away,
+			pokes: value.noPokes !== true
+		});
 	}
 	return out;
+}
+
+/**
+ * Whether a tab out of sight since `since` leaves saying where its member
+ * is to another of their tabs, whose word `other` is (their presence record
+ * as last read, written by some other tab). It does while that word is
+ * fresh and comes from a tab that is being looked at, or from one put out
+ * of sight later than this one. So of several tabs the one looked at last
+ * speaks, and two of them never take turns at saying two different rooms.
+ */
+export function yields(other: Rec | null | undefined, since: number, now: number): boolean {
+	const value = other?.collection === COLLECTIONS.presence ? checkPresence(other) : null;
+	if (!value) return false;
+	const at = Date.parse(value.updatedAt);
+	if (!Number.isFinite(at) || at > now + 60_000 || now - at > YIELD_MS) return false;
+	const theirs = value.awaySince === undefined ? NaN : Date.parse(value.awaySince);
+	return !Number.isFinite(theirs) || theirs > since;
+}
+
+/** Whether a presence record says its member is looking elsewhere: false for one that isn't one. */
+export function saysAway(rec: Rec | null | undefined): boolean {
+	const value = rec?.collection === COLLECTIONS.presence ? checkPresence(rec) : null;
+	return value?.awaySince !== undefined;
+}
+
+/** When a presence record says it was written (`updatedAt`, as written), or null. */
+export function saidAt(rec: Rec | null | undefined): string | null {
+	const value = rec?.collection === COLLECTIONS.presence ? checkPresence(rec) : null;
+	return value?.updatedAt ?? null;
 }
 
 /**
@@ -848,15 +927,36 @@ export const make = {
 			: null;
 	},
 
-	presence: (place: string, now = Date.now(), status: Status | null = null) => {
+	/**
+	 * Where someone is. `awaySince` is since when their tab has been out of
+	 * sight, for one that is; `noPokes` is set for someone who has asked not
+	 * to be poked.
+	 */
+	presence: (
+		place: string,
+		now = Date.now(),
+		status: Status | null = null,
+		more: { awaySince?: number | null; noPokes?: boolean } = {}
+	) => {
 		const live = liveAt(status, now);
 		return fit(COLLECTIONS.presence, 'self', {
 			$type: COLLECTIONS.presence,
 			place,
 			...(live ? { status: statusRecord(live) } : {}),
+			...(more.awaySince != null ? { awaySince: stamp(Math.min(more.awaySince, now)) } : {}),
+			...(more.noPokes ? { noPokes: true } : {}),
 			updatedAt: stamp(now)
 		});
 	},
+
+	/** A poke of the member with DID `to` (src/lib/poke): the pointing hand on where they are. */
+	poke: (to: string, now = Date.now()) =>
+		fit(COLLECTIONS.vote, tid(now), {
+			$type: COLLECTIONS.vote,
+			subject: uriOf(to, COLLECTIONS.presence, 'self'),
+			emoji: POKE_EMOJI,
+			createdAt: stamp(now)
+		}),
 
 	/** Strokes on the whiteboard, as one record. An eraser's stroke is written without a colour. */
 	drawing: (strokes: readonly Stroke[], now = Date.now()) =>

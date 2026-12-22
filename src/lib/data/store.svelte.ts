@@ -16,6 +16,7 @@ import { placeNote, type Pt } from '#lib/board/board.ts';
 import { cleanText } from './text.ts';
 import { isOpen } from './polls.ts';
 import { dayOf, rotation } from './prompts.ts';
+import { restsUntil } from '#lib/poke/poke.ts';
 import { MAIN, type ChannelId } from '#lib/talk/channels.ts';
 import { lineOverBy, overBy } from '#lib/talk/length.ts';
 import { toEmoji } from '#lib/talk/reactions.ts';
@@ -45,7 +46,8 @@ const EMPTY: Db = Object.freeze({
 	answerReplies: [],
 	drawings: [],
 	notes: [],
-	reactions: []
+	reactions: [],
+	pokes: []
 }) as Db;
 
 /** The rooms' code, with the space library: fetched once, and only for someone signed in. */
@@ -186,6 +188,21 @@ class Store {
 				(r) => r.by === me && r.on === on && r.subject === id && r.emoji === emoji
 			)
 		);
+	}
+
+	/* ── Pokes ── */
+
+	/**
+	 * Poke another member (src/lib/poke). Null when it is the member
+	 * themselves, or they poked this person less than POKE_REST ago. Whether
+	 * the person is around and takes pokes is for whatever offers the button
+	 * to know (src/lib/poke/poke.svelte.ts).
+	 */
+	poke(to: string, now = Date.now()): string | null {
+		const me = this.me;
+		if (!me || to === me.id || !to.startsWith('did:')) return null;
+		if (restsUntil(this.db.pokes, me.id, to) > now) return null;
+		return this.#live()?.poke(to) ?? null;
 	}
 
 	/* ── Polls ── */

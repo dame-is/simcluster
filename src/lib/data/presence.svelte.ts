@@ -14,6 +14,11 @@
  * A member's status, an emoji and a few words (src/lib/data/status.ts),
  * rides in the same record, so it is seen wherever they are, and hidden
  * with them.
+ *
+ * Someone whose tab is open but out of sight, behind another tab or with
+ * its window put away, is still shown for an hour, as looking elsewhere
+ * (`away`): they are the ones a poke is for (src/lib/poke). The record says
+ * too whether they take pokes.
  */
 
 import { faceFor } from '#lib/atproto/faces.svelte.ts';
@@ -42,6 +47,14 @@ export type Person = {
 	hidden?: boolean;
 	/** What they say they are up to, while it stands. */
 	status: Status | null;
+	/**
+	 * Since when they have had the site open without looking at it, in
+	 * milliseconds, or null while they are looking. Never set for you: this
+	 * tab is being looked at.
+	 */
+	away: number | null;
+	/** Whether they can be poked: false for someone who has asked not to be. */
+	pokes: boolean;
 };
 
 class Presence {
@@ -78,7 +91,9 @@ class Presence {
 				ink: inkFor(me.id),
 				you: true,
 				hidden: settings.hidden,
-				status: settings.liveStatus
+				status: settings.liveStatus,
+				away: null,
+				pokes: settings.pokes
 			}
 		];
 		for (const here of store.shared?.here ?? []) {
@@ -92,7 +107,9 @@ class Presence {
 				place: here.place,
 				ink: inkFor(here.did),
 				you: false,
-				status: here.status
+				status: here.status,
+				away: here.away,
+				pokes: here.pokes
 			});
 		}
 		return out;

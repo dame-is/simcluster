@@ -159,13 +159,15 @@ export type RelayRow = { ref: string; to: string; why: string; room: string; pat
 const ROOM_WORDS: Record<RelayRoom, string> = {
 	chat: 'the chat',
 	forum: 'the forum',
-	polls: 'a poll'
+	polls: 'a poll',
+	floor: 'the site'
 };
 
 /**
  * What a push from the rooms says: who and where, never what they wrote,
  * since the rooms are members-only and the words never leave members'
- * browsers. Null for anything the site doesn't send.
+ * browsers. A poke says only who: there are no words, and where the poker
+ * is stays with the members. Null for anything the site doesn't send.
  */
 export function relayMessage(
 	row: RelayRow,
@@ -175,6 +177,8 @@ export function relayMessage(
 	if (!(RELAY_ROOMS as readonly string[]).includes(row.room)) return null;
 	if (!(RELAY_REASONS as readonly string[]).includes(row.why)) return null;
 	if (!sitePath(row.path) || row.path.length > 300) return null;
+	// A poke is in no room, and nothing else is.
+	if ((row.why === 'poke') !== (row.room === 'floor')) return null;
 	const who = handle ? `@${handle}` : 'Someone in the group';
 	const room = ROOM_WORDS[row.room as RelayRoom];
 	const what: Record<RelayReason, string> = {
@@ -182,13 +186,21 @@ export function relayMessage(
 		mention: `mentioned you in ${room}`,
 		reply: `replied to you in ${room}`,
 		'thread-reply': 'replied to your thread',
-		comment: 'commented on your poll'
+		comment: 'commented on your poll',
+		poke: 'poked you'
 	};
 	return {
 		title: clip(`${who} ${what[row.why as RelayReason]}`, MOST_TITLE),
 		url: row.path,
-		// Calls and mentions in the chat stand for each other: the newest replaces the last.
-		tag: row.room === 'chat' ? 'rooms:chat' : `rooms:${row.ref}`,
+		// Calls and mentions in the chat stand for each other: the newest replaces the last. So do
+		// one person's pokes, under the tag the site gives its own notification of one (pokeTag in
+		// src/lib/poke/attention.ts), so the two are one notification.
+		tag:
+			row.why === 'poke'
+				? `poke:${row.ref.split('/')[0]}`
+				: row.room === 'chat'
+					? 'rooms:chat'
+					: `rooms:${row.ref}`,
 		at: now
 	};
 }

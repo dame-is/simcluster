@@ -10,7 +10,7 @@ type $nsid = typeof $nsid;
 
 export { $nsid };
 
-/** With an emoji, a reaction to a chat line, a forum thread, a forum reply, an icebreaker answer or a reply to one. Without one, an upvote for an experiment in the Lab, a room the site had until 21 December 2026. Deleting it takes it back. */
+/** With an emoji, a reaction to a chat line, a forum thread, a forum reply, an icebreaker answer or a reply to one. With the emoji 👉 on someone's presence record, a poke: a way to get the attention of someone who is around. Without an emoji, an upvote for an experiment in the Lab, a room the site had until 21 December 2026. Deleting it takes it back. */
 type Main = {
 	$type: 'net.simcluster.vote';
 
@@ -28,7 +28,7 @@ type Main = {
 
 export type { Main };
 
-/** With an emoji, a reaction to a chat line, a forum thread, a forum reply, an icebreaker answer or a reply to one. Without one, an upvote for an experiment in the Lab, a room the site had until 21 December 2026. Deleting it takes it back. */
+/** With an emoji, a reaction to a chat line, a forum thread, a forum reply, an icebreaker answer or a reply to one. With the emoji 👉 on someone's presence record, a poke: a way to get the attention of someone who is around. Without an emoji, an upvote for an experiment in the Lab, a room the site had until 21 December 2026. Deleting it takes it back. */
 const main = /*#__PURE__*/ l.record<'tid', Main>(
 	'tid',
 	$nsid,

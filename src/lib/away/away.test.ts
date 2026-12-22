@@ -50,7 +50,8 @@ const empty = (): Db => ({
 	answerReplies: [],
 	drawings: [],
 	notes: [],
-	reactions: []
+	reactions: [],
+	pokes: []
 });
 
 const poll = (over: Partial<Poll>): Poll => ({

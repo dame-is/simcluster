@@ -37,7 +37,8 @@ const empty = (): Db => ({
 	answerReplies: [],
 	drawings: [],
 	notes: [],
-	reactions: []
+	reactions: [],
+	pokes: []
 });
 
 const notes = (db: Db, handle?: string) =>
@@ -688,6 +689,46 @@ describe('the icebreakers, arcade and chat', () => {
 		});
 		expect(notes(db).map((n) => [n.verb, n.subject])).toEqual([
 			['reacted 👍 to your reply in a hidden thread', '']
+		]);
+	});
+});
+
+describe('pokes', () => {
+	const db = empty();
+	db.pokes.push(
+		{ id: `${ADA.id}/k1`, by: ADA.id, to: ME, at: NOW - 3 * H },
+		{ id: `${BO.id}/k2`, by: BO.id, to: ME, at: NOW - 2 * H },
+		{ id: `${ADA.id}/k3`, by: ADA.id, to: ME, at: NOW - H },
+		// Not of me, and my own of someone else.
+		{ id: `${ADA.id}/k4`, by: ADA.id, to: BO.id, at: NOW - H },
+		{ id: `${ME}/k5`, by: ME, to: ADA.id, at: NOW - H },
+		// The day before: a notification of its own.
+		{ id: `${CY.id}/k6`, by: CY.id, to: ME, at: NOW - 20 * H }
+	);
+
+	it('says who poked me, one notification a day, about me', () => {
+		expect(notes(db)).toMatchObject([
+			{
+				kind: 'poke',
+				at: NOW - H,
+				who: [
+					{ id: ADA.id, name: 'Ada' },
+					{ id: BO.id, name: 'Bo' }
+				],
+				count: 2,
+				verb: 'poked you',
+				href: '/',
+				personal: true
+			},
+			{ kind: 'poke', at: NOW - 20 * H, who: [{ id: CY.id, name: 'Cy' }], count: 1 }
+		]);
+	});
+
+	it('says nothing of them to someone who takes none', () => {
+		expect(groupNotes(db, ME, { now: NOW, offset: 0, pokes: false })).toEqual([]);
+		expect(kinds(groupNotes(db, ME, { now: NOW, offset: 0, pokes: true }))).toEqual([
+			'poke',
+			'poke'
 		]);
 	});
 });

@@ -8,11 +8,13 @@
  *
  * One write tells each person once, for the reason most about them: being
  * called to the chat, then mentioned, then replied to, then a comment on
- * their poll. The writer is never told.
+ * their poll. The writer is never told. A poke (src/lib/poke) tells the one
+ * person poked, and not which room it came from.
  */
 
 import type { Db } from '#lib/data/types.ts';
 import { mentions, pollHref } from '#lib/notifications/group.ts';
+import { POKE_PATH } from '#lib/poke/poke.ts';
 import type { ChannelId } from '#lib/talk/channels.ts';
 import { usableHandle } from '#lib/talk/handle.ts';
 import { lineHref } from '#lib/talk/spots.ts';
@@ -22,7 +24,8 @@ import { MOST_RELAYED, type RelayItem, type RelayReason, type RelayRoom } from '
 /** What a member wrote, as the rooms tell it once their server has kept it. */
 export type Written =
 	| { kind: 'message'; id: string; text: string; channel: ChannelId; parent: string | null }
-	| { kind: 'comment'; id: string; poll: string; body: string };
+	| { kind: 'comment'; id: string; poll: string; body: string }
+	| { kind: 'poke'; id: string; to: string };
 
 type Member = { did: string; handle?: string };
 
@@ -61,6 +64,9 @@ export function relayItems(
 			tell(poll?.by.id, 'comment', 'polls', path);
 			break;
 		}
+		case 'poke':
+			tell(written.to, 'poke', 'floor', POKE_PATH);
+			break;
 	}
 	return [...told.values()];
 }

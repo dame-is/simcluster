@@ -27,6 +27,9 @@ export type Presence = 'shown' | 'hidden';
  */
 export type Mutes = 'hide' | 'show';
 
+/** Whether other members can poke this person while they are around (src/lib/poke). Not chosen: on. */
+export type Pokes = 'on' | 'off';
+
 export type Prefs = {
 	presence?: Presence;
 	/**
@@ -72,6 +75,7 @@ export type Prefs = {
 	 */
 	tour?: TourRecord;
 	mutes?: Mutes;
+	pokes?: Pokes;
 	/** How the site offers what happened while the person was away (src/lib/away). */
 	awaySummary?: AwayWay;
 	/** After how long away it is offered: 8 hours or a day. */
@@ -91,6 +95,7 @@ export const PREF_KEYS = [
 	'roomNews',
 	'tour',
 	'mutes',
+	'pokes',
 	'awaySummary',
 	'awayAfter'
 ] as const;
@@ -98,6 +103,7 @@ export type PrefKey = (typeof PREF_KEYS)[number];
 
 const isPresence = (v: unknown): v is Presence => v === 'shown' || v === 'hidden';
 const isMutes = (v: unknown): v is Mutes => v === 'hide' || v === 'show';
+const isPokes = (v: unknown): v is Pokes => v === 'on' || v === 'off';
 const isTheme = (v: unknown): v is ThemeChoice => THEMES.some((t) => t.id === v);
 const isPalette = (v: unknown): v is PaletteId => PALETTES.some((p) => p.id === v);
 const isDate = (v: unknown): v is string =>
@@ -136,6 +142,7 @@ export function prefsOf(value: unknown): Prefs {
 	const tour = tourOf(v.tour);
 	if (tour) out.tour = tour;
 	if (isMutes(v.mutes)) out.mutes = v.mutes;
+	if (isPokes(v.pokes)) out.pokes = v.pokes;
 	if (isAwayWay(v.awaySummary)) out.awaySummary = v.awaySummary;
 	if (isAwayAfter(v.awayAfter)) out.awayAfter = v.awayAfter;
 	return out;

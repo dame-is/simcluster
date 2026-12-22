@@ -41,8 +41,10 @@ export type GroupOptions = {
 	now: number;
 	/** The member's handle, for finding them mentioned in the chat and the forum. */
 	handle?: string | null;
-	/** What to call someone known only by their DID (a voter). */
+	/** What to call someone known only by their DID (a voter, someone who poked). */
 	nameOf?: (did: string) => string;
+	/** Whether the member takes pokes (src/lib/poke). False leaves them out. Missing: they do. */
+	pokes?: boolean;
 	/** The time zone, as getTimezoneOffset gives it, for gathering by day. For tests. */
 	offset?: number;
 };
@@ -485,6 +487,22 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 				quote: snippet(reply.body),
 				href: answerReplyHref(answer.prompt, reply.id),
 				room: 'icebreakers'
+			});
+		}
+	}
+
+	// ── Pokes of you (src/lib/poke): one notification a day, however many poked ──
+	if (options.pokes !== false) {
+		for (const poke of db.pokes) {
+			if (poke.to !== me || poke.by === me) continue;
+			add({
+				key: 'poke',
+				kind: 'poke',
+				at: poke.at,
+				by: { id: poke.by, name: nameOf(poke.by) },
+				verb: 'poked you',
+				href: '/',
+				personal: true
 			});
 		}
 	}

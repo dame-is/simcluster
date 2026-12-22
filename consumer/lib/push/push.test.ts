@@ -572,6 +572,21 @@ describe('what a push from the rooms says', () => {
 		);
 	});
 
+	it('says who poked, and nothing of where they are', () => {
+		const poke = { ...row, why: 'poke', room: 'floor', path: '/#poked' };
+		expect(relayMessage(poke, 'ada.example.com', 5)).toEqual({
+			title: '@ada.example.com poked you',
+			url: '/#poked',
+			// One person's pokes take each other's place, whichever record each was.
+			tag: 'poke:did:plc:ada',
+			at: 5
+		});
+		expect(relayMessage(poke, null)!.title).toBe('Someone in the group poked you');
+		// A poke is in no room, and nothing in a room is a poke.
+		expect(relayMessage({ ...poke, room: 'chat' }, 'a.b')).toBeNull();
+		expect(relayMessage({ ...row, room: 'floor' }, 'a.b')).toBeNull();
+	});
+
 	it('sends nothing the site doesn’t, and no way off the site', () => {
 		expect(relayMessage({ ...row, why: 'liked' }, 'a.b')).toBeNull();
 		expect(relayMessage({ ...row, room: 'arcade' }, 'a.b')).toBeNull();

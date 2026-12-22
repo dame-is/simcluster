@@ -44,6 +44,7 @@ import {
 	PREF_KEYS,
 	prefsOf,
 	type Mutes,
+	type Pokes,
 	type Presence,
 	type Prefs
 } from './prefs.ts';
@@ -104,6 +105,8 @@ class Settings {
 	known = $state(true);
 	/** Kept only in the account, since only members use it. */
 	mutes = $state<Mutes>('hide');
+	/** Whether other members can poke this person (src/lib/poke). Kept only in the account, as `mutes` is. */
+	poked = $state<Pokes>('on');
 	sync = $state<Sync>('local');
 
 	#session: OAuthSession | null = null;
@@ -159,6 +162,11 @@ class Settings {
 		this.set({ status: status ? statusRecord(status) : null });
 	}
 
+	/** Whether this person takes pokes. */
+	get pokes(): boolean {
+		return this.poked === 'on';
+	}
+
 	get inAccount(): boolean {
 		return this.sync === 'synced' || this.sync === 'saving';
 	}
@@ -195,6 +203,7 @@ class Settings {
 		tour.use(session?.did ?? null);
 		watching.use(session?.did ?? null);
 		this.mutes = 'hide';
+		this.poked = 'on';
 		away.use(session?.did ?? null, Math.max(0, ...Object.values(looked.rooms)));
 		if (!session) {
 			this.presence = 'shown';
@@ -340,6 +349,7 @@ class Settings {
 		if (prefs.tour) tour.take(prefs.tour);
 		if (prefs.roomNews) watching.take(prefs.roomNews);
 		if (prefs.mutes) this.mutes = prefs.mutes;
+		if (prefs.pokes) this.poked = prefs.pokes;
 		if (prefs.presence || prefs.presenceUntil !== undefined) {
 			if (prefs.presence) this.presence = prefs.presence;
 			if (prefs.presenceUntil !== undefined) {

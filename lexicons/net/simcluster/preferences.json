@@ -87,6 +87,12 @@
 						"knownValues": ["hide", "show"],
 						"description": "Whether the accounts this person mutes on Bluesky are hidden from them in the group's rooms: what those accounts write there stands behind a stub they can open, and where they are isn't shown. Missing: hidden. Blocks are not a choice here: the site always hides an account the person blocks, or that blocks them."
 					},
+					"pokes": {
+						"type": "string",
+						"maxLength": 32,
+						"knownValues": ["on", "off"],
+						"description": "Whether other members can poke this person while they are around. Off: the site says so in their presence record (noPokes), offers nobody the button, and tells this person of no poke. Missing: on."
+					},
 					"awaySummary": {
 						"type": "string",
 						"maxLength": 32,

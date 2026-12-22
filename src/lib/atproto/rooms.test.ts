@@ -219,6 +219,23 @@ const writes = () => fake.state.writes.filter((w) => w.collection !== COLLECTION
 const presenceWrites = () =>
 	fake.state.writes.filter((w) => w.collection === COLLECTIONS.presence).map((w) => w.op);
 
+/** What the member's repo holds of where they are, as their server has it. */
+const said = () =>
+	fake.state.repos.get(ME)?.records.get(`${COLLECTIONS.presence}/self`)?.record as
+		{ place: string; updatedAt: string; awaySince?: string; noPokes?: boolean } | undefined;
+
+/** Put the tab out of sight, or bring it back, as the browser says it to the page. */
+function turn(to: 'visible' | 'hidden') {
+	const doc = document as unknown as {
+		visibilityState: string;
+		addEventListener: { mock: { calls: [string, () => void][] } };
+	};
+	doc.visibilityState = to;
+	for (const [type, heard] of doc.addEventListener.mock.calls) {
+		if (type === 'visibilitychange') heard();
+	}
+}
+
 beforeEach(() => {
 	vi.useFakeTimers();
 	// The site's clock ticks only in a window, so each test sets it.
@@ -1294,6 +1311,254 @@ describe('opening the rooms', () => {
 		const rooms = await open();
 		expect(texts(rooms)).toEqual(['fine']);
 		rooms.close();
+	});
+
+	describe('a tab out of sight', () => {
+		const M = 60_000;
+		const iso = (ms: number) => new Date(ms).toISOString();
+
+		it('goes on asking, once a minute, and says its member is looking elsewhere', async () => {
+			seed(ADA, make.message('first', Date.now() - 1000));
+			const rooms = await open();
+			rooms.show(true);
+			rooms.go('arcade');
+			await vi.advanceTimersByTimeAsync(3000);
+			expect(said()).toMatchObject({ place: 'arcade' });
+			expect(said()).not.toHaveProperty('awaySince');
+			const since = Date.now();
+			turn('hidden');
+			await vi.advanceTimersByTimeAsync(6000);
+			expect(said()).toMatchObject({ place: 'arcade', awaySince: iso(since) });
+			seed(ADA, make.message('second'));
+			await vi.advanceTimersByTimeAsync(M);
+			expect(texts(rooms)).toEqual(['first', 'second']);
+			// It says so again while it stays open, with when it was last looked at, not when it said so.
+			const before = said()?.updatedAt;
+			await vi.advanceTimersByTimeAsync(2 * M);
+			expect(said()?.updatedAt).not.toBe(before);
+			expect(said()?.awaySince).toBe(iso(since));
+			rooms.close();
+		});
+
+		it('asks no oftener than once a minute, wherever the member was', async () => {
+			const rooms = await open();
+			rooms.show(true);
+			rooms.quicken(true);
+			await vi.advanceTimersByTimeAsync(0);
+			turn('hidden');
+			await vi.advanceTimersByTimeAsync(10_000);
+			fake.state.pulls = [];
+			for (let i = 0; i < 5; i++) {
+				seed(ADA, make.message(`line ${i}`));
+				await vi.advanceTimersByTimeAsync(M);
+			}
+			expect(fake.state.pulls.filter((repo) => repo === ADA).length).toBeLessThanOrEqual(5);
+			expect(fake.state.pulls.filter((repo) => repo === ADA).length).toBeGreaterThanOrEqual(4);
+			rooms.close();
+		});
+
+		it('says the member is looking again as soon as the tab is', async () => {
+			const rooms = await open();
+			rooms.show(true);
+			await vi.advanceTimersByTimeAsync(0);
+			turn('hidden');
+			await vi.advanceTimersByTimeAsync(6000);
+			expect(said()).toHaveProperty('awaySince');
+			turn('visible');
+			await vi.advanceTimersByTimeAsync(0);
+			expect(said()).not.toHaveProperty('awaySince');
+			rooms.close();
+		});
+
+		it('says nothing, and asks nothing more, if it was never looked at', async () => {
+			(document as unknown as { visibilityState: string }).visibilityState = 'hidden';
+			const rooms = await open();
+			rooms.show(true);
+			fake.state.pulls = [];
+			seed(ADA, make.message('unread'));
+			await vi.advanceTimersByTimeAsync(10 * M);
+			expect(presenceWrites()).toEqual([]);
+			expect(fake.state.pulls).toEqual([]);
+			rooms.close();
+		});
+
+		it('says nothing for a member who hides where they are', async () => {
+			const rooms = await open();
+			rooms.show(false);
+			await vi.advanceTimersByTimeAsync(0);
+			turn('hidden');
+			fake.state.pulls = [];
+			seed(ADA, make.message('unread'));
+			await vi.advanceTimersByTimeAsync(10 * M);
+			expect(presenceWrites()).toEqual([]);
+			expect(fake.state.pulls).toEqual([]);
+			rooms.close();
+		});
+
+		it('stops after an hour, and starts again when it is looked at', async () => {
+			const rooms = await open();
+			rooms.show(true);
+			await vi.advanceTimersByTimeAsync(0);
+			turn('hidden');
+			await vi.advanceTimersByTimeAsync(62 * M);
+			const writes = presenceWrites().length;
+			fake.state.pulls = [];
+			seed(ADA, make.message('late'));
+			await vi.advanceTimersByTimeAsync(30 * M);
+			expect(presenceWrites().length).toBe(writes);
+			expect(fake.state.pulls).toEqual([]);
+			// By then nobody reads them as around: the last word is more than a few minutes old.
+			expect(Date.now() - Date.parse(said()!.updatedAt)).toBeGreaterThan(4 * M);
+			turn('visible');
+			await vi.advanceTimersByTimeAsync(0);
+			expect(presenceWrites().length).toBe(writes + 1);
+			expect(said()).not.toHaveProperty('awaySince');
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(texts(rooms)).toEqual(['late']);
+			rooms.close();
+		});
+
+		it('starts asking once it is known the member is shown, if that came after', async () => {
+			const rooms = await open();
+			turn('hidden');
+			await vi.advanceTimersByTimeAsync(M);
+			expect(presenceWrites()).toEqual([]);
+			rooms.show(true);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(said()).toHaveProperty('awaySince');
+			seed(ADA, make.message('read'));
+			await vi.advanceTimersByTimeAsync(M + 6000);
+			expect(texts(rooms)).toEqual(['read']);
+			rooms.close();
+		});
+
+		it('leaves it to another of the member’s tabs that is being looked at', async () => {
+			const rooms = await open();
+			rooms.show(true);
+			rooms.go('arcade');
+			await vi.advanceTimersByTimeAsync(3000);
+			turn('hidden');
+			// Their other tab, in the polls, says where they are every minute and a half.
+			seed(ME, make.presence('polls', Date.now()));
+			const writes = presenceWrites().length;
+			for (let i = 0; i < 4; i++) {
+				await vi.advanceTimersByTimeAsync(90_000);
+				seed(ME, make.presence('polls', Date.now()));
+			}
+			expect(presenceWrites().length).toBe(writes);
+			expect(said()).toMatchObject({ place: 'polls' });
+			// That tab is closed: this one speaks again before they are read as gone.
+			await vi.advanceTimersByTimeAsync(4 * M);
+			expect(presenceWrites().length).toBeGreaterThan(writes);
+			expect(said()).toMatchObject({ place: 'arcade' });
+			expect(said()).toHaveProperty('awaySince');
+			rooms.close();
+		});
+
+		it('leaves it to a tab put out of sight after it, and not to one put away before', async () => {
+			const rooms = await open();
+			rooms.show(true);
+			rooms.go('arcade');
+			await vi.advanceTimersByTimeAsync(3000);
+			const earlier = Date.now() - 10 * M;
+			turn('hidden');
+			await vi.advanceTimersByTimeAsync(1000);
+			// One looked at since this one was.
+			seed(ME, make.presence('polls', Date.now(), null, { awaySince: Date.now() }));
+			const writes = presenceWrites().length;
+			await vi.advanceTimersByTimeAsync(10_000);
+			expect(presenceWrites().length).toBe(writes);
+			expect(said()).toMatchObject({ place: 'polls' });
+			// One put away long before: this tab was looked at last, so it speaks.
+			seed(ME, make.presence('forge', Date.now(), null, { awaySince: earlier }));
+			await vi.advanceTimersByTimeAsync(M);
+			expect(presenceWrites().length).toBeGreaterThan(writes);
+			expect(said()).toMatchObject({ place: 'arcade' });
+			rooms.close();
+		});
+
+		it('is spoken over at once by the tab being looked at', async () => {
+			const rooms = await open();
+			rooms.show(true);
+			rooms.go('arcade');
+			await vi.advanceTimersByTimeAsync(3000);
+			const writes = presenceWrites().length;
+			// Another tab of theirs, out of sight, has the last word.
+			seed(ME, make.presence('polls', Date.now(), null, { awaySince: Date.now() - M }));
+			await vi.advanceTimersByTimeAsync(21_000);
+			expect(presenceWrites().length).toBe(writes + 1);
+			expect(said()).toMatchObject({ place: 'arcade' });
+			expect(said()).not.toHaveProperty('awaySince');
+			rooms.close();
+		});
+	});
+
+	describe('pokes', () => {
+		const where = uriOf(ADA, COLLECTIONS.presence, 'self');
+		const pokesOf = () =>
+			[...(fake.state.repos.get(ME)?.records.values() ?? [])].filter(
+				(stored) => stored.collection === COLLECTIONS.vote
+			);
+
+		it('pokes someone with the pointing hand on where they are, and tells of it once kept', async () => {
+			const written = vi.fn();
+			const rooms = await open({ written });
+			const id = rooms.poke(ADA);
+			expect(rooms.db.pokes).toMatchObject([{ id, by: ME, to: ADA }]);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(pokesOf().map((stored) => stored.record)).toMatchObject([
+				{ $type: COLLECTIONS.vote, subject: where, emoji: '👉' }
+			]);
+			expect(written).toHaveBeenCalledExactlyOnceWith({ kind: 'poke', id, to: ADA });
+			rooms.close();
+		});
+
+		it('takes back the last poke of someone when they are poked again', async () => {
+			const rooms = await open();
+			const first = rooms.poke(ADA);
+			rooms.poke(BO);
+			await vi.advanceTimersByTimeAsync(6 * 60_000);
+			const again = rooms.poke(ADA);
+			await vi.advanceTimersByTimeAsync(30_000);
+			expect(again).not.toBe(first);
+			expect(rooms.db.pokes.map((poke) => [poke.to, poke.id])).toEqual([
+				[BO, expect.any(String)],
+				[ADA, again]
+			]);
+			expect(pokesOf()).toHaveLength(2);
+			rooms.close();
+		});
+
+		it('tells nobody of a poke that was refused, and shows none', async () => {
+			const written = vi.fn();
+			const rooms = await open({ written });
+			fake.state.refuseWrites = true;
+			rooms.poke(ADA);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(written).not.toHaveBeenCalled();
+			expect(rooms.db.pokes).toEqual([]);
+			rooms.close();
+		});
+
+		it('reads the pokes of the member, and leaves them out for someone hidden from them', async () => {
+			seed(ADA, make.poke(ME, Date.now() - 2000));
+			seed(BO, make.poke(ME, Date.now() - 1000));
+			const rooms = await open({ sight: (did) => (did === BO ? 'block' : null) });
+			expect(rooms.db.pokes.map((poke) => poke.by)).toEqual([ADA]);
+			rooms.close();
+		});
+
+		it('says with where the member is that they take no pokes, and when they do again', async () => {
+			const rooms = await open();
+			rooms.setPokes(false);
+			rooms.show(true);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(said()).toMatchObject({ noPokes: true });
+			rooms.setPokes(true);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(said()).not.toHaveProperty('noPokes');
+			rooms.close();
+		});
 	});
 
 	it('keeps nothing for someone the rooms are shut to', async () => {

@@ -473,7 +473,8 @@ describe('relaying from the rooms', () => {
 		comments: [],
 		drawings: [],
 		notes: [],
-		reactions: []
+		reactions: [],
+		pokes: []
 	} as never;
 
 	it('passes on who a line mentions, under one proof for several lines', async () => {

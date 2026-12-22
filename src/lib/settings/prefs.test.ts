@@ -38,6 +38,13 @@ describe('prefsOf', () => {
 		expect(prefsOf({ mutes: 'sometimes' })).toEqual({});
 		expect(prefsOf({ mutes: true })).toEqual({});
 	});
+
+	it('reads whether members can poke them', () => {
+		expect(prefsOf({ pokes: 'off' })).toEqual({ pokes: 'off' });
+		expect(prefsOf({ pokes: 'on' })).toEqual({ pokes: 'on' });
+		expect(prefsOf({ pokes: 'sometimes' })).toEqual({});
+		expect(prefsOf({ pokes: false })).toEqual({});
+	});
 });
 
 describe('merge', () => {

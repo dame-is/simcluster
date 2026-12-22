@@ -18,7 +18,8 @@
 	 * people calling to one channel come together on one card; calls to
 	 * another channel wait their turn behind it.
 	 *
-	 * Drawn by the layout, for a member.
+	 * Drawn by src/lib/ui/SignedIn.svelte, for a member, which places it at
+	 * the top of the window with any poke under it (src/lib/poke/Poked.svelte).
 	 */
 
 	/** The channel of the latest call, and the calls waiting in it. */
@@ -116,13 +117,8 @@
 </div>
 
 <style>
+	/* Placed by what holds it (src/lib/ui/SignedIn.svelte), which lets presses through where no card is. */
 	.summons-anchor {
-		position: fixed;
-		top: calc(var(--bar-h) + var(--inset-top) + 8px);
-		left: 50%;
-		z-index: 45;
-		width: min(420px, calc(100vw - 24px));
-		translate: -50% 0;
 		pointer-events: none;
 	}
 
@@ -185,12 +181,6 @@
 	@media (prefers-reduced-motion: reduce) {
 		.summons {
 			animation: none;
-		}
-	}
-
-	@media (max-width: 760px) {
-		.summons-anchor {
-			top: calc(var(--inset-top) + 8px);
 		}
 	}
 </style>

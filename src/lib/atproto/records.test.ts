@@ -6,6 +6,7 @@ import {
 	idOf,
 	labelRecord,
 	labelsOf,
+	LINGER_MS,
 	nextChange,
 	make,
 	parseUri,
@@ -13,11 +14,14 @@ import {
 	presenceOf,
 	reactionKeys,
 	removed,
+	saidAt,
+	saysAway,
 	tid,
 	toDb,
 	type Rec,
 	uriOf,
-	uriOfId
+	uriOfId,
+	yields
 } from './records.ts';
 import { TYPING_MODES, type Stroke } from '#lib/data/types.ts';
 import scoreLexicon from '../../../lexicons/net/simcluster/score.json' with { type: 'json' };
@@ -635,7 +639,7 @@ describe('presenceOf', () => {
 		const recent = rec(ADA, make.presence('chat', NOW - 30_000));
 		const old = rec(BO, make.presence('polls', NOW - PRESENCE_WINDOW - 1));
 		expect(presenceOf([recent, old], NOW)).toEqual([
-			{ did: ADA, place: 'chat', at: NOW - 30_000, status: null }
+			{ did: ADA, place: 'chat', at: NOW - 30_000, status: null, away: null, pokes: true }
 		]);
 	});
 
@@ -681,8 +685,8 @@ describe('presenceOf', () => {
 			}
 		};
 		expect(presenceOf([bad, odd], NOW)).toEqual([
-			{ did: ADA, place: 'chat', at: NOW, status: null },
-			{ did: BO, place: 'polls', at: NOW, status: null }
+			{ did: ADA, place: 'chat', at: NOW, status: null, away: null, pokes: true },
+			{ did: BO, place: 'polls', at: NOW, status: null, away: null, pokes: true }
 		]);
 	});
 
@@ -693,6 +697,203 @@ describe('presenceOf', () => {
 		};
 		const ahead = rec(BO, make.presence('chat', NOW + 5 * 60_000));
 		expect(presenceOf([nowhere, ahead], NOW)).toEqual([]);
+	});
+
+	describe('looking elsewhere', () => {
+		const M = 60_000;
+
+		it('says since when someone has had the site open without looking at it', () => {
+			const write = make.presence('chat', NOW - 30_000, null, { awaySince: NOW - 10 * M });
+			expect(write?.record.awaySince).toBe(iso(NOW - 10 * M));
+			expect(presenceOf([rec(ADA, write)], NOW)).toEqual([
+				{
+					did: ADA,
+					place: 'chat',
+					at: NOW - 30_000,
+					status: null,
+					away: NOW - 10 * M,
+					pokes: true
+				}
+			]);
+			// Looking at it, nothing is written.
+			expect(make.presence('chat', NOW)?.record).not.toHaveProperty('awaySince');
+			expect(make.presence('chat', NOW, null, { awaySince: null })?.record).not.toHaveProperty(
+				'awaySince'
+			);
+		});
+
+		it('never says someone looked away later than they said so', () => {
+			const write = make.presence('chat', NOW - 30_000, null, { awaySince: NOW + 5 * M });
+			expect(write?.record.awaySince).toBe(iso(NOW - 30_000));
+			const late: Rec = {
+				...rec(ADA, make.presence('chat', NOW - 30_000)),
+				value: {
+					$type: COLLECTIONS.presence,
+					place: 'chat',
+					awaySince: iso(NOW + 60 * M),
+					updatedAt: iso(NOW - 30_000)
+				}
+			};
+			expect(presenceOf([late], NOW)[0].away).toBe(NOW - 30_000);
+		});
+
+		it('is gone as soon as anyone else once the tab stops saying so', () => {
+			const write = make.presence('chat', NOW - PRESENCE_WINDOW - 1, null, {
+				awaySince: NOW - 10 * M
+			});
+			expect(presenceOf([rec(ADA, write)], NOW)).toEqual([]);
+		});
+
+		it('does not believe a tab that says so for longer than the site would', () => {
+			const within = make.presence('chat', NOW - 30_000, null, { awaySince: NOW - LINGER_MS });
+			expect(presenceOf([rec(ADA, within)], NOW)).toHaveLength(1);
+			const past = make.presence('chat', NOW - 30_000, null, {
+				awaySince: NOW - LINGER_MS - PRESENCE_WINDOW - 1
+			});
+			expect(presenceOf([rec(ADA, past)], NOW)).toEqual([]);
+		});
+
+		it('refuses a record whose away time is no time, as it does any that does not fit', () => {
+			const odd: Rec = {
+				...rec(ADA, make.presence('chat', NOW)),
+				value: {
+					$type: COLLECTIONS.presence,
+					place: 'chat',
+					awaySince: 'a while',
+					updatedAt: iso(NOW)
+				}
+			};
+			expect(presenceOf([odd], NOW)).toEqual([]);
+		});
+
+		it('is still read by a copy of the site that knows nothing of a field in it', () => {
+			// A tab left open from before `awaySince` reads these records with the lexicon it has:
+			// a field the lexicon does not name is let by, as this one from some later version is.
+			const later: Rec = {
+				...rec(ADA, make.presence('chat', NOW)),
+				value: {
+					$type: COLLECTIONS.presence,
+					place: 'chat',
+					somethingNew: iso(NOW),
+					updatedAt: iso(NOW)
+				}
+			};
+			expect(presenceOf([later], NOW)).toMatchObject([{ did: ADA, place: 'chat' }]);
+		});
+
+		it('tells a record that says so from one that does not, and when it was written', () => {
+			const away = rec(ADA, make.presence('chat', NOW, null, { awaySince: NOW - M }));
+			const looking = rec(ADA, make.presence('chat', NOW - 1000));
+			expect(saysAway(away)).toBe(true);
+			expect(saysAway(looking)).toBe(false);
+			expect(saysAway(null)).toBe(false);
+			expect(saysAway(rec(ADA, make.message('hello', NOW)))).toBe(false);
+			expect(saidAt(away)).toBe(iso(NOW));
+			expect(saidAt(looking)).toBe(iso(NOW - 1000));
+			expect(saidAt(undefined)).toBeNull();
+		});
+	});
+
+	describe('a member with more than one tab open', () => {
+		const M = 60_000;
+		const mine = NOW - 10 * M;
+
+		it('lets the tab being looked at speak, while its word is fresh', () => {
+			const looking = rec(ADA, make.presence('chat', NOW - 30_000));
+			expect(yields(looking, mine, NOW)).toBe(true);
+			// Stale by the time the next word would be due: that tab has gone.
+			const gone = rec(ADA, make.presence('chat', NOW - 3 * M));
+			expect(yields(gone, mine, NOW)).toBe(false);
+			expect(yields(null, mine, NOW)).toBe(false);
+		});
+
+		it('lets the tab put out of sight last speak for the others', () => {
+			const later = rec(ADA, make.presence('polls', NOW - 30_000, null, { awaySince: NOW - M }));
+			const earlier = rec(
+				ADA,
+				make.presence('polls', NOW - 30_000, null, { awaySince: NOW - 20 * M })
+			);
+			expect(yields(later, mine, NOW)).toBe(true);
+			expect(yields(earlier, mine, NOW)).toBe(false);
+			// Two put away at the same moment both speak, which is one record either way.
+			const same = rec(ADA, make.presence('polls', NOW - 30_000, null, { awaySince: mine }));
+			expect(yields(same, mine, NOW)).toBe(false);
+		});
+
+		it('gives way to nothing that is not a word about where they are, or is dated ahead', () => {
+			expect(yields(rec(ADA, make.message('hello', NOW)), mine, NOW)).toBe(false);
+			const ahead = rec(ADA, make.presence('chat', NOW + 5 * M));
+			expect(yields(ahead, mine, NOW)).toBe(false);
+		});
+	});
+
+	describe('pokes', () => {
+		const where = (did: string) => uriOf(did, COLLECTIONS.presence, 'self');
+
+		it('says whether someone can be poked', () => {
+			const shut = make.presence('chat', NOW, null, { noPokes: true });
+			expect(shut?.record.noPokes).toBe(true);
+			expect(presenceOf([rec(ADA, shut)], NOW)[0].pokes).toBe(false);
+			const open = make.presence('chat', NOW, null, { noPokes: false });
+			expect(open?.record).not.toHaveProperty('noPokes');
+			expect(presenceOf([rec(ADA, open)], NOW)[0].pokes).toBe(true);
+		});
+
+		it('writes a poke as the pointing hand on where someone is', () => {
+			const write = make.poke(BO, NOW);
+			expect(write?.collection).toBe(COLLECTIONS.vote);
+			expect(write?.record).toEqual({
+				$type: COLLECTIONS.vote,
+				subject: where(BO),
+				emoji: '👉',
+				createdAt: iso(NOW)
+			});
+		});
+
+		it('reads pokes, oldest first, and counts them as no reaction to anything', () => {
+			const first = rec(ADA, make.poke(BO, NOW - 2000));
+			const second = rec(BO, make.poke(ADA, NOW - 1000));
+			const db = toDb([second, first], names, NOW);
+			expect(db.pokes).toEqual([
+				{ id: idOf(ADA, first.rkey), by: ADA, to: BO, at: NOW - 2000 },
+				{ id: idOf(BO, second.rkey), by: BO, to: ADA, at: NOW - 1000 }
+			]);
+			expect(db.reactions).toEqual([]);
+		});
+
+		it('finds the pokes someone holds of another, to take back when they poke again', () => {
+			const first = rec(ADA, make.poke(BO, NOW - 2000));
+			const other = rec(ADA, make.poke('did:plc:cy', NOW - 1000));
+			expect(reactionKeys([first, other], ADA, where(BO), '👉')).toEqual([first.rkey]);
+		});
+
+		it('takes no poke of oneself, none with another emoji, and none on another record of theirs', () => {
+			const vote = (repo: string, subject: string, emoji: string): Rec => ({
+				repo,
+				collection: COLLECTIONS.vote,
+				rkey: tid(NOW - 1000),
+				value: { $type: COLLECTIONS.vote, subject, emoji, createdAt: iso(NOW - 1000) }
+			});
+			const db = toDb(
+				[
+					rec(ADA, make.poke(ADA, NOW - 1000)),
+					vote(ADA, where(BO), '👍'),
+					vote(ADA, uriOf(BO, COLLECTIONS.presence, 'other'), '👉')
+				],
+				names,
+				NOW
+			);
+			expect(db.pokes).toEqual([]);
+			expect(db.reactions).toEqual([]);
+		});
+
+		it('takes no poke dated ahead, which would be new every time it was read', () => {
+			const ahead = rec(ADA, make.poke(BO, NOW + 5 * 60_000));
+			expect(toDb([ahead], names, NOW).pokes).toEqual([]);
+			// A clock a little fast is let off, and its poke reads as made now.
+			const fast = rec(ADA, make.poke(BO, NOW + 30_000));
+			expect(toDb([fast], names, NOW).pokes).toMatchObject([{ by: ADA, to: BO, at: NOW }]);
+		});
 	});
 });
 

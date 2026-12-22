@@ -10,7 +10,7 @@ type $nsid = typeof $nsid;
 
 export { $nsid };
 
-/** Which room someone is in, and what they say they are up to. Rewritten while they have the site open; read as gone once updatedAt is a few minutes old. */
+/** Which room someone is in, what they say they are up to, and whether they are looking at the site just now. Rewritten while they have the site open; read as gone once updatedAt is a few minutes old. */
 type Main = {
 	$type: 'net.simcluster.presence';
 	place:
@@ -37,12 +37,22 @@ type Main = {
 	 * What they say they are up to, shown beside them while they are around. Left out when they have set none.
 	 */
 	status?: Status;
+
+	/**
+	 * Since when they have had the site open without looking at it: its tab behind another, or its window put away. Rewritten while that tab stays open, for an hour at most. Left out while they are looking at it.
+	 */
+	awaySince?: l.DatetimeString;
+
+	/**
+	 * True when they have asked not to be poked. Left out, they can be. A poke is a net.simcluster.vote with the emoji 👉 whose subject is this record.
+	 */
+	noPokes?: boolean;
 	updatedAt: l.DatetimeString;
 };
 
 export type { Main };
 
-/** Which room someone is in, and what they say they are up to. Rewritten while they have the site open; read as gone once updatedAt is a few minutes old. */
+/** Which room someone is in, what they say they are up to, and whether they are looking at the site just now. Rewritten while they have the site open; read as gone once updatedAt is a few minutes old. */
 const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 	'literal:self',
 	$nsid,
@@ -70,6 +80,8 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 			];
 		}>({ maxLength: 64 }),
 		status: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<Status>((() => status) as any)),
+		awaySince: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'datetime' })),
+		noPokes: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),
 		updatedAt: /*#__PURE__*/ l.string({ format: 'datetime' })
 	})
 );

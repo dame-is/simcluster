@@ -8,7 +8,10 @@
  * list of who has written (the writer set) and decides who may read. There
  * is no live stream of a space to a browser yet, so this asks the host every
  * few seconds which repos have changed and pulls only those, and only what
- * changed in them (./copy.ts). It stops asking while the tab is hidden.
+ * changed in them (./copy.ts). A tab put out of sight asks once a minute
+ * instead, and says each time that its member is still there but looking
+ * elsewhere, for an hour; then it stops asking, and says no more. One that
+ * was never looked at asks nothing.
  *
  * The browser keeps a copy of what was read, for as long as its member is
  * signed in, so a visit after the first opens on the rooms as they were
@@ -51,6 +54,7 @@ import type {
 	TypingMode
 } from '#lib/data/types.ts';
 import * as net from '#lib/lexicons/net.ts';
+import { POKE_EMOJI } from '#lib/poke/poke.ts';
 import type { Written } from '#lib/push/relay.ts';
 import { channelOf, MAIN, type ChannelId } from '#lib/talk/channels.ts';
 import type { RefusedLine } from '#lib/talk/refused.ts';
@@ -69,14 +73,19 @@ import {
 	idOf,
 	keyOf,
 	labelsOf,
+	LINGER_MS,
 	make,
 	nextChange,
 	parseUri,
 	presenceOf,
 	PRESENCE_WINDOW,
 	reactionKeys,
+	saidAt,
+	saysAway,
 	toDb,
+	uriOf,
 	uriOfId,
+	yields,
 	type Rec,
 	type Write
 } from './records.ts';
@@ -95,8 +104,16 @@ const SLOW_MS = 20_000;
 /** What the wait after a failure is doubled from, wherever the member is, and the longest it gets. */
 const TROUBLE_MS = 5_000;
 const BACKOFF_MS = 60_000;
-/** How often a member says where they are while the tab is open. */
+/** How often a member says where they are while the tab is being looked at. */
 const BEAT_MS = 90_000;
+/**
+ * How often a tab that is open but out of sight asks what changed, and says
+ * its member is still there, looking elsewhere. Browsers let such a tab's
+ * timers run about once a minute at most.
+ */
+const AWAY_MS = 60_000;
+/** How soon after it is put out of sight it first does: by then a tab that was closing has gone, having said nothing. */
+const AWAY_SOON_MS = 5_000;
 /** The longest who is around is waited for, on opening, before what has come is taken as all there is. */
 const GLANCE_MS = 4_000;
 /** A repo last written longer ago than this holds nobody who is around now: the presence window, and some leeway for servers' clocks. */
@@ -114,8 +131,8 @@ export type SharedRoomsOptions = OpeningOptions & {
 	 */
 	mayShow?: () => Promise<boolean>;
 	/**
-	 * Told of each line and comment once the member's server has kept it, so
-	 * the people it mentions or answers can be sent a push
+	 * Told of each line, comment and poke once the member's server has kept
+	 * it, so the people it mentions, answers or pokes can be sent a push
 	 * (src/lib/push/relay.ts). Never told of a write that was refused.
 	 */
 	written?: (written: Written) => void;
@@ -197,6 +214,13 @@ export class SharedRooms {
 	#status: Status | null = null;
 	#written: (written: Written) => void;
 	#asking = false;
+	/** When this tab was last put out of sight, having been looked at: null while it is looked at, or never was. */
+	#unseenSince: number | null = null;
+	/** When this tab last said where its member is, and the last few times as it wrote them (`updatedAt`): any other word there is another tab's. */
+	#saidWhen = 0;
+	#said: string[] = [];
+	/** Whether this member has asked not to be poked (src/lib/poke): said with where they are. */
+	#noPokes = false;
 
 	constructor(session: OAuthSession, options: SharedRoomsOptions = {}) {
 		this.did = session.did;
@@ -225,7 +249,11 @@ export class SharedRooms {
 		this.#recs = this.#copy.recs;
 		document.addEventListener('visibilitychange', this.#onVisibility);
 		void this.#open(session);
-		this.#beat = setInterval(() => this.#sayWhere(), BEAT_MS);
+		// Out of sight, it is said after each round instead (`#afterRound`), once it is known what
+		// the member's other tabs say. Someone hidden still has a stray word taken back on the beat.
+		this.#beat = setInterval(() => {
+			if (document.visibilityState !== 'hidden' || this.#shown === false) this.#sayWhere();
+		}, BEAT_MS);
 	}
 
 	/** Open on what was kept from the last visit, if anything was, and catch up. */
@@ -399,25 +427,45 @@ export class SharedRooms {
 
 	#onVisibility = () => {
 		if (document.visibilityState === 'visible') {
+			this.#unseenSince = null;
 			this.#schedule(0);
 			this.#sayWhere();
 		} else {
-			clearTimeout(this.#timer);
+			this.#unseenSince = Date.now();
 			// The tab may not be looked at again before it goes.
 			void this.#copy.keep();
+			// If it stays open it goes on asking, less often, and saying its member is still there:
+			// the first time soon, however lately it said where they are.
+			this.#saidWhen = 0;
+			this.#schedule(AWAY_SOON_MS);
 		}
 	};
 
+	/**
+	 * Whether this tab, out of sight, still asks what changed and says where
+	 * its member is: for LINGER_MS after it was last looked at, for a member
+	 * who is shown. A tab opened behind another and never looked at does not.
+	 */
+	#lingers(now = Date.now()): boolean {
+		return (
+			this.#shown === true && this.#unseenSince !== null && now - this.#unseenSince < LINGER_MS
+		);
+	}
+
 	#schedule(ms?: number) {
 		clearTimeout(this.#timer);
-		if (this.#closed || document.visibilityState === 'hidden') return;
+		if (this.#closed) return;
+		const unseen = document.visibilityState === 'hidden';
+		if (unseen && !this.#lingers()) return;
 		const wait =
 			ms ??
 			(this.#failures
 				? Math.min(BACKOFF_MS, TROUBLE_MS * 2 ** this.#failures)
-				: this.#fast
-					? FAST_MS
-					: SLOW_MS);
+				: unseen
+					? AWAY_MS
+					: this.#fast
+						? FAST_MS
+						: SLOW_MS);
 		this.#timer = setTimeout(() => void this.#sync(), wait);
 	}
 
@@ -444,6 +492,8 @@ export class SharedRooms {
 			if (this.status !== 'live') {
 				this.status = 'live';
 				this.#sayWhere();
+			} else {
+				this.#afterRound();
 			}
 			this.error = null;
 			this.#failures = 0;
@@ -478,6 +528,29 @@ export class SharedRooms {
 			this.#running = false;
 			this.#schedule();
 		}
+	}
+
+	/**
+	 * After each round, once it is known what the member's other tabs have
+	 * said. A tab out of sight says here that its member is still there,
+	 * looking elsewhere, about once a minute. One being looked at that finds
+	 * the last word was a tab out of sight's says where the member is again,
+	 * without waiting for its beat.
+	 */
+	#afterRound() {
+		const now = Date.now();
+		if (document.visibilityState === 'hidden') {
+			if (this.#lingers(now) && now - this.#saidWhen >= AWAY_MS / 2) this.#sayWhere();
+			return;
+		}
+		if (saysAway(this.#elsewhere())) this.#sayWhere();
+	}
+
+	/** What another of this member's tabs, here or on another device, said of where they are, when that was the last word read. */
+	#elsewhere(): Copied | null {
+		const rec = this.#recs.get(keyOf(this.did, COLLECTIONS.presence, 'self'));
+		const at = saidAt(rec);
+		return rec && at !== null && !this.#said.includes(at) ? rec : null;
 	}
 
 	/**
@@ -780,6 +853,19 @@ export class SharedRooms {
 		else this.#fire(make.reaction(on, id, emoji));
 	}
 
+	/**
+	 * Poke another member (src/lib/poke): the pointing hand on where they
+	 * are. This member's earlier pokes of them are taken back, so two people
+	 * leave one record each way at most.
+	 */
+	poke(to: string) {
+		const subject = uriOf(to, COLLECTIONS.presence, 'self');
+		const held = reactionKeys(this.#recs.values(), this.did, subject, POKE_EMOJI);
+		const id = this.#fire(make.poke(to), false, (id) => ({ kind: 'poke', id, to }));
+		if (id) for (const rkey of held) void this.#remove(COLLECTIONS.vote, rkey, true);
+		return id;
+	}
+
 	addScore(game: GameId, value: number, mode?: TypingMode) {
 		return this.#fire(make.score(game, value, Date.now(), mode));
 	}
@@ -930,6 +1016,8 @@ export class SharedRooms {
 		if (shown === this.#shown) return;
 		this.#shown = shown;
 		this.#sayWhere();
+		// A tab put out of sight before this was known has stopped asking, and starts again.
+		if (shown && document.visibilityState === 'hidden') this.#schedule(AWAY_SOON_MS);
 	}
 
 	/**
@@ -942,10 +1030,33 @@ export class SharedRooms {
 		this.#sayWhere();
 	}
 
+	/**
+	 * Whether this member can be poked (src/lib/poke), from their settings.
+	 * It goes with where they are, as their status does.
+	 */
+	setPokes(taken: boolean) {
+		if (this.#noPokes === !taken) return;
+		this.#noPokes = !taken;
+		this.#sayWhere();
+	}
+
+	/**
+	 * Since when this tab has been out of sight: null while it is being
+	 * looked at, and undefined once it has been out of sight too long to say
+	 * anything more, or was never looked at.
+	 */
+	#awaySince(now = Date.now()): number | null | undefined {
+		if (document.visibilityState !== 'hidden') return null;
+		return this.#lingers(now) ? (this.#unseenSince ?? undefined) : undefined;
+	}
+
 	#sayWhere() {
 		if (this.status !== 'live' || this.#shown === null) return;
 		if (!this.#shown) return void this.#unsay();
-		if (document.visibilityState === 'hidden') return;
+		const since = this.#awaySince();
+		// Out of sight too long to say more, or another of their tabs has the better word.
+		if (since === undefined || (since !== null && yields(this.#elsewhere(), since, Date.now())))
+			return;
 		// One already asking will say whatever is current by then.
 		if (this.#asking) return;
 		this.#asking = true;
@@ -956,8 +1067,19 @@ export class SharedRooms {
 				this.#asking = false;
 				// Hidden while that was being asked: say nothing.
 				if (!may || !this.#shown || this.#closed) return;
+				const now = Date.now();
+				const awaySince = this.#awaySince(now);
+				if (awaySince === undefined) return;
+				// Out of sight, the member's tab that is being looked at, or was looked at last, speaks for them.
+				if (awaySince !== null && yields(this.#elsewhere(), awaySince, now)) return;
+				const write = make.presence(this.#place, now, this.#status, {
+					awaySince,
+					noPokes: this.#noPokes
+				});
+				this.#saidWhen = now;
+				if (write) this.#said = [...this.#said.slice(-3), String(write.record.updatedAt)];
 				// Presence is best effort: a failed beat is not worth a message.
-				return this.#send(make.presence(this.#place, Date.now(), this.#status), true, true);
+				return this.#send(write, true, true);
 			});
 	}
 

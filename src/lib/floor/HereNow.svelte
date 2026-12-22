@@ -3,6 +3,7 @@
 	import { client } from '#lib/clients/client.svelte.ts';
 	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
 	import { count } from '#lib/data/text.ts';
+	import PokeButton from '#lib/poke/PokeButton.svelte';
 	import PresenceFold from '#lib/settings/PresenceFold.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fades } from '#lib/ui/fades.ts';
@@ -17,7 +18,8 @@
 	/**
 	 * Who is in a room, at the head of its page: their discs, the first six,
 	 * and how many more. Pressed, they open who is here by name, with their
-	 * statuses, each a way to their profile; the minimap, for who is
+	 * statuses, each a way to their profile, and beside each the button that
+	 * pokes them (src/lib/poke); the minimap, for who is
 	 * everywhere else and a way there; under it, how many in the cluster are
 	 * active on Bluesky now, and the way to the Map (ActiveNow.svelte); and,
 	 * at the foot, your status and who sees where you are, folded into one
@@ -187,6 +189,7 @@
 						{:else}
 							<div class="row">{@render row()}</div>
 						{/if}
+						<PokeButton {person} small />
 					</li>
 				{/each}
 			</ul>
@@ -347,10 +350,24 @@
 		list-style: none;
 	}
 
-	.row {
+	/* A name, and beside it the button that pokes them, where there is one. */
+	.list li {
 		display: flex;
 		align-items: center;
+		gap: 6px;
+		padding-right: 4px;
+	}
+
+	.list li:has(:global(.poke)) {
+		padding-right: 8px;
+	}
+
+	.row {
+		display: flex;
+		flex: 1;
+		align-items: center;
 		gap: 10px;
+		min-width: 0;
 		min-height: 44px;
 		padding: 4px 8px;
 		color: inherit;

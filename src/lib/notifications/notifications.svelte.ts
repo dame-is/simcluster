@@ -148,7 +148,14 @@ class Notifications {
 		const lists: Note[][] = [announcementNotes(this.announcements, whoFor, dismissed.uris)];
 		const me = store.me;
 		if (me) {
-			lists.push(groupNotes(store.db, me.id, { now, handle: account.handle, nameOf }));
+			lists.push(
+				groupNotes(store.db, me.id, {
+					now,
+					handle: account.handle,
+					nameOf,
+					pokes: settings.pokes
+				})
+			);
 			// Back after a while away, for a member who would have that here (src/lib/away).
 			const back = away.back;
 			if (away.way === 'notification' && store.settled && due(away.after, back, now) && vouched()) {

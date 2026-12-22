@@ -6,10 +6,11 @@
 	import { client } from '#lib/clients/client.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { nameOf, type Person } from '#lib/data/presence.svelte.ts';
-	import { timeAhead } from '#lib/data/text.ts';
+	import { timeAgo, timeAhead } from '#lib/data/text.ts';
 	import Avatar from '#lib/directory/Avatar.svelte';
 	import { slugOf } from '#lib/directory/load.ts';
 	import { profiles } from '#lib/directory/profiles.svelte.ts';
+	import PokeButton from '#lib/poke/PokeButton.svelte';
 	import { roomById, type Room } from '#lib/rooms.ts';
 	import PresenceChoice from '#lib/settings/PresenceChoice.svelte';
 	import { SITE_NAME } from '#lib/site.ts';
@@ -25,6 +26,10 @@
 	 * in the list it reads, or otherwise their profile in the app this
 	 * visitor reads Bluesky with. Whether they are in the list is found out
 	 * the first time a card opens: the list is read then, once a visit.
+	 *
+	 * Someone else's card says when they have the site open but are looking
+	 * elsewhere, and has the button that pokes them (src/lib/poke), which is
+	 * what gets their attention then.
 	 *
 	 * Your own card also sets your status, and says who sees where you are,
 	 * and changes it.
@@ -88,6 +93,13 @@
 				{:else}
 					In the halls, between rooms
 				{/if}
+				{#if !person.you && person.away !== null}
+					<span class="away small muted">
+						Looking elsewhere{timeAgo(person.away, clock.now) === 'just now'
+							? ''
+							: `, since ${timeAgo(person.away, clock.now)}`}
+					</span>
+				{/if}
 			</dd>
 		</div>
 		{#if status && !person.you}
@@ -127,6 +139,7 @@
 		{:else}
 			<i class="bone" data-shape="block" style:--bone-w="10em" style:--bone-h="36px"></i>
 		{/if}
+		<PokeButton {person} says />
 	</div>
 </article>
 
@@ -273,8 +286,16 @@
 		color: var(--text-secondary);
 	}
 
+	.away {
+		display: block;
+		margin-top: 2px;
+		font-weight: 500;
+	}
+
 	.actions {
 		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
 		padding: 16px;
 	}
 </style>

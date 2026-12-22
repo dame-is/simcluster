@@ -32,6 +32,7 @@
 	import { looked } from '#lib/news/looked.svelte.ts';
 	import { lookedUpTo } from '#lib/news/news.ts';
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
+	import { POKE_PATH } from '#lib/poke/poke.ts';
 	import { sitePath } from '#lib/push/config.ts';
 	import { push } from '#lib/push/push.svelte.ts';
 	import { isClosed, roomById, roomForPath } from '#lib/rooms.ts';
@@ -63,9 +64,11 @@
 		homeScreen.start();
 		void push.start();
 		// A notification pressed while the site is open: the service worker asks this window to go there.
+		// A poke's leads nowhere: its card is on whichever page is open (src/lib/poke/Poked.svelte).
 		const opened = (event: MessageEvent) => {
 			const message = event.data as { type?: unknown; path?: unknown } | null;
-			if (message?.type === 'simcluster:open' && sitePath(message.path)) void goto(message.path);
+			if (message?.type !== 'simcluster:open' || !sitePath(message.path)) return;
+			if (message.path !== POKE_PATH) void goto(message.path);
 		};
 		navigator.serviceWorker?.addEventListener('message', opened);
 		return () => navigator.serviceWorker?.removeEventListener('message', opened);
@@ -232,6 +235,13 @@
 		const shared = store.shared;
 		const status = settings.liveStatus;
 		untrack(() => shared?.setStatus(status));
+	});
+
+	// Whether they take pokes (src/lib/poke) goes with where they are too.
+	$effect(() => {
+		const shared = store.shared;
+		const taken = settings.pokes;
+		untrack(() => shared?.setPokes(taken));
 	});
 
 	// Nothing is said of where the member is until it is known whether they let others see it.

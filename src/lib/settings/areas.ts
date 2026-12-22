@@ -21,7 +21,7 @@ export const AREAS = [
 		path: '/settings/presence',
 		name: 'Presence',
 		title: 'Presence settings',
-		about: 'Your status, and who sees where you are.',
+		about: 'Your status, who sees where you are, and whether they can poke you.',
 		members: true
 	},
 	{

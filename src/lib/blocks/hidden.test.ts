@@ -149,6 +149,12 @@ function rooms(): Db {
 		reactions: [
 			{ id: `${ADA.id}/v1`, on: 'message', subject: `${ME}/m3`, emoji: '👍', by: ADA.id, at: NOW },
 			{ id: `${BO.id}/v2`, on: 'message', subject: `${ME}/m3`, emoji: '👍', by: BO.id, at: NOW }
+		],
+		pokes: [
+			{ id: `${ADA.id}/k1`, by: ADA.id, to: ME, at: NOW - H },
+			{ id: `${BO.id}/k2`, by: BO.id, to: ME, at: NOW - H },
+			{ id: `${ME}/k3`, by: ME, to: BO.id, at: NOW - H },
+			{ id: `${ADA.id}/k4`, by: ADA.id, to: BO.id, at: NOW - H }
 		]
 	};
 }
@@ -438,6 +444,17 @@ describe('screen', () => {
 			]);
 		}
 		expect(screen(rooms(), waiting).reactions.map((r) => r.by)).toEqual([ADA.id]);
+	});
+
+	it('leaves out a poke from them or of them, whichever way the block or the mute goes', () => {
+		for (const sight of [blocked, muted, waiting]) {
+			expect(screen(rooms(), sight).pokes.map((poke) => poke.id)).toEqual([`${ADA.id}/k1`]);
+		}
+		// So no notification says they poked.
+		const notes = groupNotes(screen(rooms(), blocked), ME, { now: NOW });
+		expect(notes.filter((note) => note.kind === 'poke').flatMap((n) => n.who)).toEqual([
+			{ id: ADA.id, name: expect.any(String) }
+		]);
 	});
 
 	it('keeps their question in the rotation, without their name', () => {

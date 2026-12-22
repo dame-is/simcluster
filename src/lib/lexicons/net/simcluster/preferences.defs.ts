@@ -81,6 +81,11 @@ type Main = {
 	mutes?: 'hide' | 'show' | l.UnknownString;
 
 	/**
+	 * Whether other members can poke this person while they are around. Off: the site says so in their presence record (noPokes), offers nobody the button, and tells this person of no poke. Missing: on.
+	 */
+	pokes?: 'on' | 'off' | l.UnknownString;
+
+	/**
 	 * How the site offers a summary of what happened in the rooms while this person was away: as a card at the top of the window, as one of their notifications, or not at all (off also takes it out of the overview). Missing: the site's default, a card.
 	 */
 	awaySummary?: 'card' | 'notification' | 'off' | l.UnknownString;
@@ -140,6 +145,9 @@ const main = /*#__PURE__*/ l.record<'literal:self', Main>(
 		tour: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<Tour>((() => tour) as any)),
 		mutes: /*#__PURE__*/ l.optional(
 			/*#__PURE__*/ l.string<{ maxLength: 32; knownValues: ['hide', 'show'] }>({ maxLength: 32 })
+		),
+		pokes: /*#__PURE__*/ l.optional(
+			/*#__PURE__*/ l.string<{ maxLength: 32; knownValues: ['on', 'off'] }>({ maxLength: 32 })
 		),
 		awaySummary: /*#__PURE__*/ l.optional(
 			/*#__PURE__*/ l.string<{ maxLength: 32; knownValues: ['card', 'notification', 'off'] }>({

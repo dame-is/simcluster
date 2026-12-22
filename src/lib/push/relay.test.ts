@@ -30,6 +30,7 @@ function db(over: Partial<Db> = {}): Db {
 		drawings: [],
 		notes: [],
 		reactions: [],
+		pokes: [],
 		...over
 	};
 }
@@ -107,6 +108,17 @@ describe('who a write in the rooms tells', () => {
 				path: `/polls?poll=${encodeURIComponent(`${CY}/p1`)}`
 			}
 		]);
+	});
+
+	it('tells the one person poked, and not where the poke came from', () => {
+		const poke: Written = { kind: 'poke', id: `${ADA}/3lbcdefghij2c`, to: BO };
+		expect(relayItems(poke, db(), members, ADA)).toEqual([
+			{ ref: poke.id, to: BO, why: 'poke', room: 'floor', path: '/#poked' }
+		]);
+		// It goes by who was poked, not by the list of members, which may not have been read yet.
+		expect(relayItems(poke, db(), [], ADA)).toHaveLength(1);
+		// Nobody is told of a poke of themselves.
+		expect(relayItems({ ...poke, to: ADA }, db(), members, ADA)).toEqual([]);
 	});
 
 	it('agrees with the bell about a line: each person told is told the same there', () => {

@@ -41,11 +41,20 @@ export const defaultKinds = (member: boolean): Kind[] =>
  * One write tells each person once, for the first of these that fits.
  * `thread-reply`, and `forum` below, are from when the site had a forum: it
  * asks for neither, but the consumer still takes them from a tab left open.
+ * `poke` is a poke (src/lib/poke), which is in no room: its room is `floor`,
+ * whichever room it was sent from.
  */
-export const RELAY_REASONS = ['call', 'mention', 'reply', 'thread-reply', 'comment'] as const;
+export const RELAY_REASONS = [
+	'call',
+	'mention',
+	'reply',
+	'thread-reply',
+	'comment',
+	'poke'
+] as const;
 export type RelayReason = (typeof RELAY_REASONS)[number];
 
-export const RELAY_ROOMS = ['chat', 'forum', 'polls'] as const;
+export const RELAY_ROOMS = ['chat', 'forum', 'polls', 'floor'] as const;
 export type RelayRoom = (typeof RELAY_ROOMS)[number];
 
 /**

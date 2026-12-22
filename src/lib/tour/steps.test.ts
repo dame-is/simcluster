@@ -37,7 +37,8 @@ const empty = (): Db => ({
 	answerReplies: [],
 	drawings: [],
 	notes: [],
-	reactions: []
+	reactions: [],
+	pokes: []
 });
 
 describe('the way round', () => {

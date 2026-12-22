@@ -18,10 +18,20 @@ export const REGISTER_METHOD = 'net.simcluster.push.register';
 /** The method a relay's proof is signed for. */
 export const RELAY_METHOD = 'net.simcluster.push.relay';
 
-/** Why someone is told about a write in the rooms, and where, as the site sends them. */
-export const RELAY_REASONS = ['call', 'mention', 'reply', 'thread-reply', 'comment'] as const;
+/**
+ * Why someone is told about a write in the rooms, and where, as the site
+ * sends them. A poke is in no room, so its room is `floor`.
+ */
+export const RELAY_REASONS = [
+	'call',
+	'mention',
+	'reply',
+	'thread-reply',
+	'comment',
+	'poke'
+] as const;
 export type RelayReason = (typeof RELAY_REASONS)[number];
-export const RELAY_ROOMS = ['chat', 'forum', 'polls'] as const;
+export const RELAY_ROOMS = ['chat', 'forum', 'polls', 'floor'] as const;
 export type RelayRoom = (typeof RELAY_ROOMS)[number];
 
 /** The browsers' push services (Google's, Mozilla's, Apple's, Microsoft's). Nothing else is sent to. */

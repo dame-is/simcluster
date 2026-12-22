@@ -96,7 +96,7 @@
 				return {
 					swatch: roomById(person.place)?.color,
 					title: nameOf(person),
-					line: whereIs(person.place)
+					line: `${whereIs(person.place)}${person.away !== null ? ', looking elsewhere' : ''}`
 				};
 			}
 			return {
@@ -205,6 +205,7 @@
 				<g
 					class="person"
 					data-you={person.you || undefined}
+					data-away={person.away !== null || undefined}
 					data-lit={person.key === lit ||
 						(pointed && 'person' in pointed && pointed.person.key === person.key) ||
 						undefined}
@@ -390,6 +391,11 @@
 	.dot {
 		stroke: var(--bg-elevated);
 		stroke-width: 0.16;
+	}
+
+	/* Looking elsewhere: fainter, as their disc is. */
+	.person[data-away] .dot {
+		fill-opacity: 0.4;
 	}
 
 	.hit {

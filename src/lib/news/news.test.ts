@@ -37,7 +37,8 @@ const empty = (): Db => ({
 	answerReplies: [],
 	drawings: [],
 	notes: [],
-	reactions: []
+	reactions: [],
+	pokes: []
 });
 
 /** Every room last looked at an hour ago. */

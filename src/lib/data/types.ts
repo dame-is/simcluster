@@ -4,9 +4,11 @@
  * knows where they live (the group's rooms space).
  */
 
+import type { Poke } from '#lib/poke/poke.ts';
 import type { ChannelId } from '#lib/talk/channels.ts';
 import type { Reaction } from '#lib/talk/reactions.ts';
 
+export type { Poke } from '#lib/poke/poke.ts';
 export type { Reaction, ReactionOn } from '#lib/talk/reactions.ts';
 
 export type Author = { id: string; name: string };
@@ -191,4 +193,6 @@ export type Db = {
 	/** The whiteboard's notes, lowest first. */
 	notes: Note[];
 	reactions: Reaction[];
+	/** Every member's pokes of another (src/lib/poke), oldest first. The site shows a member only their own. */
+	pokes: Poke[];
 };
