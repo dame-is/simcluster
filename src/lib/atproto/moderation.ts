@@ -14,6 +14,7 @@
  *   history of what was done about it, for the group's moderators to read.
  */
 
+import { obj } from '#lib/data/json.ts';
 import { anchorOf } from '#lib/forum/tree.ts';
 import { snippet } from '#lib/notifications/notes.ts';
 import { channelHref, channelName, channelOf, MAIN } from '#lib/talk/channels.ts';
@@ -110,8 +111,6 @@ export type Subject = {
 	updated: number;
 };
 
-const obj = (v: unknown): Record<string, unknown> | null =>
-	v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 const text = (v: unknown, max = 20_000) =>
 	typeof v === 'string' && v.trim() && v.length <= max ? v.trim() : undefined;
 const time = (v: unknown) => {

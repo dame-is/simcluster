@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { access } from '#lib/atproto/access.svelte.ts';
+	import { access, isAdmin } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
-	import { group } from '#lib/atproto/group.svelte.ts';
-	import { graphemes } from '#lib/bluesky/richtext.ts';
+	import { graphemes } from '#lib/data/text.ts';
 	import { announcementProblem } from '#lib/notifications/announcements.ts';
 	import NoteFilter from '#lib/notifications/NoteFilter.svelte';
 	import NoteList from '#lib/notifications/NoteList.svelte';
@@ -91,9 +90,6 @@
 			link = '';
 		}
 	}
-
-	/** Group admins who cannot announce yet: what to add to the site's list. */
-	const admin = $derived(group.standing?.roles.includes('admin') ?? false);
 
 	/* ── Taking one down ── */
 
@@ -199,7 +195,7 @@
 				{/if}
 			</form>
 		</section>
-	{:else if admin && account.did}
+	{:else if isAdmin() && account.did}
 		<section class="card" aria-labelledby="announce-title">
 			<h2 id="announce-title">Announcements</h2>
 			<p class="small">

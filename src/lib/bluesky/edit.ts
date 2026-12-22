@@ -23,14 +23,13 @@
  * in bluesky-social/atproto, MIT or Apache-2.0).
  */
 
+import { isObject } from '#lib/data/json.ts';
 import type { PostRecord } from './post.ts';
 import { detect, facets, prepare, toShortUrl, type Facet } from './richtext.ts';
 
 export { canStillEdit, EDIT_OFFER_MS, EDIT_WINDOW_MS } from './edit-window.ts';
 
 type Json = Record<string, unknown>;
-const isObject = (value: unknown): value is Json =>
-	typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** The parts of a record an edit may not change, with the editable parts taken out. */
 function fixedParts(record: Json): unknown {

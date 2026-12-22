@@ -8,8 +8,8 @@
 import { GROUP, LABEL } from './config.ts';
 import type { Rec } from './addresses.ts';
 
-/** When a label was written, as milliseconds; never later than now. */
-function when(iso: string, now: number): number {
+/** When something was written, as milliseconds; never later than now, so nobody can pin a post to the top. */
+export function when(iso: string, now: number): number {
 	const at = Date.parse(iso);
 	return Number.isFinite(at) ? Math.min(at, now) : now;
 }

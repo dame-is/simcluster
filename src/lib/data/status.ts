@@ -14,6 +14,7 @@
  */
 
 import { toEmoji } from '#lib/talk/reactions.ts';
+import { bytes, graphemes } from './text.ts';
 
 /** The most characters (graphemes) a status may have, as the lexicon says. */
 export const STATUS_MAX = 60;
@@ -35,28 +36,11 @@ export type Status = {
 /** A status as the records hold it (net.simcluster.presence#status). */
 export type StatusRecord = { emoji: string; text?: string; until?: string };
 
-const segmenter =
-	typeof Intl !== 'undefined' && 'Segmenter' in Intl
-		? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
-		: null;
-
-/** How many characters a reader sees: a flag, or an emoji with a skin tone, is one. */
-export function graphemes(text: string): number {
-	if (!text) return 0;
-	if (!segmenter) return [...text].length;
-	let n = 0;
-	for (const _ of segmenter.segment(text)) n++;
-	return n;
-}
-
-const encoder = new TextEncoder();
-
 /** Words as a status keeps them: on one line, with runs of space made one, and trimmed. */
 export const statusText = (raw: string) => raw.replace(/\s+/g, ' ').trim();
 
 /** Whether words (as statusText leaves them) are short enough for a status. */
-export const fits = (text: string) =>
-	graphemes(text) <= STATUS_MAX && encoder.encode(text).length <= STATUS_BYTES;
+export const fits = (text: string) => graphemes(text) <= STATUS_MAX && bytes(text) <= STATUS_BYTES;
 
 /**
  * A status as a record holds it, checked, or null when there is none or it

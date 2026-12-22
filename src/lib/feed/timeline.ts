@@ -8,6 +8,7 @@
  * Pure: no requests, no Svelte, so it can be tested without a browser.
  */
 
+import { openMessage } from './hosts.ts';
 import { didOf, parseAtUri } from './types.ts';
 
 export const POST = 'app.bsky.feed.post';
@@ -48,8 +49,7 @@ export type Message = {
  */
 export const OLD_MS = 24 * 60 * 60 * 1000;
 
-const EMPTY: Message = { change: null, time: null, seq: null, info: null };
-
+/** Lets a list through, so a post whose `reply` is one is skipped, and not shown as if it answered nobody. */
 const isObject = (value: unknown): value is Record<string, unknown> =>
 	!!value && typeof value === 'object';
 
@@ -59,20 +59,10 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
  * is skipped; the stream carries on.
  */
 export function readMessage(raw: unknown): Message {
-	if (!isObject(raw) || !isObject(raw.payload)) return EMPTY;
-	const p = raw.payload;
-	const type = typeof p.$type === 'string' ? p.$type : '';
-	if (type.endsWith('#info'))
-		return {
-			...EMPTY,
-			info: { name: String(p.name ?? ''), message: String(p.message ?? '') }
-		};
-	const time = typeof p.time === 'string' ? Date.parse(p.time) : NaN;
-	const seq = typeof p.seq === 'number' ? p.seq : null;
-	const base = { ...EMPTY, time: Number.isFinite(time) ? time : null, seq };
-	if (!type.endsWith('#commit')) return base;
+	const { base, commit } = openMessage(raw);
+	if (!commit) return base;
 
-	const { did, collection, rkey, operation, record } = p;
+	const { did, collection, rkey, operation, record } = commit;
 	if (typeof did !== 'string' || typeof collection !== 'string' || typeof rkey !== 'string')
 		return base;
 	if (collection !== POST && collection !== REPOST) return base;

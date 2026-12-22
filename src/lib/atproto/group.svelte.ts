@@ -11,6 +11,7 @@
  * them on the roster. Both live in the members space.
  */
 
+import { obj } from '#lib/data/json.ts';
 import { account } from './account.svelte.ts';
 import { confirmedAtOf } from './arrival.ts';
 import { GROUP, GROUP_METHODS, HOST_METHODS, MEMBERS_SPACE } from './config.ts';
@@ -49,8 +50,6 @@ export type Member = { did: string; handle?: string; roles: string[] };
 
 export type Invite = { createdAt: string; message?: string; uri?: string };
 
-const obj = (v: unknown): Record<string, unknown> | null =>
-	v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 const str = (v: unknown, max = 20_000) =>
 	typeof v === 'string' && v.trim() && v.length <= max ? v.trim() : undefined;
 const roleList = (v: unknown) =>

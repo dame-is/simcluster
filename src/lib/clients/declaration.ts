@@ -16,6 +16,7 @@
 
 import { DECLARATION } from '#lib/atproto/config.ts';
 import { own, XrpcError, type Fetcher } from '#lib/atproto/xrpc.ts';
+import { isObject } from '#lib/data/json.ts';
 import { declaredName } from './clients.ts';
 import {
 	parsePreferredClients,
@@ -36,9 +37,6 @@ export type Read = {
 	raw: Record<string, unknown> | null;
 	cid: string | null;
 };
-
-const isObject = (value: unknown): value is Record<string, unknown> =>
-	typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** What a declaration says for Bluesky links: the first entry for them, as the lexicon says to take. */
 export function blueskyEntry(record: PreferredClientsRecord | null): ClientPreference | null {

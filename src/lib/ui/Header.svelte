@@ -46,6 +46,7 @@
 	import { display } from './screen.svelte.ts';
 	import SheetClose from './SheetClose.svelte';
 	import SignIn from './SignIn.svelte';
+	import Unloaded from './Unloaded.svelte';
 	import { lookOf } from './trail.ts';
 	import { trail } from './trail.svelte.ts';
 	import { depthOf } from './travel.ts';
@@ -1131,11 +1132,25 @@
 {#if composer.wanted}
 	{#await import('#lib/bluesky/Composer.svelte') then loaded}
 		<loaded.default />
+	{:catch}
+		<Unloaded
+			onclose={() => {
+				composer.hide();
+				composer.wanted = false;
+			}}
+		/>
 	{/await}
 {/if}
 {#if overview.wanted}
 	{#await import('./Overview.svelte') then loaded}
 		<loaded.default />
+	{:catch}
+		<Unloaded
+			onclose={() => {
+				overview.hide();
+				overview.wanted = false;
+			}}
+		/>
 	{/await}
 {/if}
 

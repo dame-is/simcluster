@@ -11,10 +11,10 @@
  * made, or a handle that belongs to nobody, is an ordinary outcome.
  */
 
+import { PUBLIC_APPVIEW } from '#lib/atproto/config.ts';
 import { atUri, type RecordLink, type StrongRef } from './embed.ts';
 import { fitThumb } from './images.ts';
 
-const APPVIEW = 'https://public.api.bsky.app';
 const CARDYB = 'https://cardyb.bsky.app';
 const TIMEOUT_MS = 8_000;
 
@@ -44,12 +44,14 @@ export function resolveHandle(handle: string): Promise<string | null> {
 	let asked = handles.get(key);
 	if (!asked) {
 		const params = new URLSearchParams({ handle: key });
-		asked = getJson(`${APPVIEW}/xrpc/com.atproto.identity.resolveHandle?${params}`).then((body) => {
-			const did = str(body?.did);
-			// A failure is not remembered, so it is asked again next time.
-			if (!did.startsWith('did:')) handles.delete(key);
-			return did.startsWith('did:') ? did : null;
-		});
+		asked = getJson(`${PUBLIC_APPVIEW}/xrpc/com.atproto.identity.resolveHandle?${params}`).then(
+			(body) => {
+				const did = str(body?.did);
+				// A failure is not remembered, so it is asked again next time.
+				if (!did.startsWith('did:')) handles.delete(key);
+				return did.startsWith('did:') ? did : null;
+			}
+		);
 		handles.set(key, asked);
 	}
 	return asked;
@@ -168,7 +170,7 @@ export function shownPost(view: unknown): ShownPost | null {
 export async function fetchPosts(uris: readonly string[], signal?: AbortSignal) {
 	const params = new URLSearchParams();
 	for (const uri of uris.slice(0, 25)) params.append('uris', uri);
-	const body = await getJson(`${APPVIEW}/xrpc/app.bsky.feed.getPosts?${params}`, signal);
+	const body = await getJson(`${PUBLIC_APPVIEW}/xrpc/app.bsky.feed.getPosts?${params}`, signal);
 	const out = new Map<string, ShownPost>();
 	for (const view of Array.isArray(body?.posts) ? body.posts : []) {
 		const post = shownPost(view);
@@ -221,7 +223,7 @@ export async function fetchRecord(
 			: link.kind === 'list'
 				? `app.bsky.graph.getList?limit=1&list=${encodeURIComponent(uri)}`
 				: `app.bsky.graph.getStarterPack?starterPack=${encodeURIComponent(uri)}`;
-	const body = await getJson(`${APPVIEW}/xrpc/${query}`, signal);
+	const body = await getJson(`${PUBLIC_APPVIEW}/xrpc/${query}`, signal);
 	const view = obj(
 		link.kind === 'feed' ? body?.view : link.kind === 'list' ? body?.list : body?.starterPack
 	);

@@ -6,7 +6,7 @@
 	import { resolve } from '$app/paths';
 	import ClusterMap from './ClusterMap.svelte';
 	import { communityColor, shortDate } from './load.ts';
-	import { TIER_NAME, type Directory, type Tier } from './members.ts';
+	import { letterOf, TIER_NAME, type Directory, type Tier } from './members.ts';
 	import { percent, statsOf } from './stats.ts';
 
 	/**
@@ -47,12 +47,7 @@
 	const stats = $derived(statsOf(directory));
 	const TIERS: Tier[] = ['simcluster', 'simfriends'];
 
-	/** The file's community the one picked sits in: A for A4b. */
-	const letter = $derived.by(() => {
-		let at = directory.groups.get(community);
-		while (at?.parent) at = directory.groups.get(at.parent);
-		return at?.name ?? '';
-	});
+	const letter = $derived(letterOf(directory, community));
 
 	const meters = $derived([
 		...TIERS.map((tier) => ({

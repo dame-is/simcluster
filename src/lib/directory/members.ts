@@ -192,6 +192,13 @@ export function buildDirectory(sample: GraphSample): Directory {
 export const hostedOn = (member: Member) =>
 	member.facts.find(([label]) => label === 'PDS')?.[1] ?? member.hosting;
 
+/** The file's community a community sits in: A for A4b, A for A itself, and '' for none. */
+export function letterOf(directory: Directory, name: string): string {
+	let at = directory.groups.get(name);
+	while (at?.parent) at = directory.groups.get(at.parent);
+	return at?.name ?? '';
+}
+
 /** The account a page's name stands for. */
 export const memberNamed = (directory: Directory, slug: string) => directory.bySlug.get(key(slug));
 

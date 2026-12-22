@@ -1,15 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GRAIN, GROUP, LABEL } from '#lib/atproto/config.ts';
-import {
-	albumsFrom,
-	blobOf,
-	exifOf,
-	graphemes,
-	ownedBy,
-	parseAt,
-	poolUri,
-	type Raw
-} from './album.ts';
+import { albumsFrom, blobOf, exifOf, ownedBy, parseAt, poolUri, type Raw } from './album.ts';
 
 const NOW = Date.parse('2026-12-20T12:00:00Z');
 const ME = 'did:plc:me';
@@ -261,9 +252,5 @@ describe('small readers', () => {
 		});
 		expect(parseAt('at://kai.example/x.y/1')).toBeNull();
 		expect(parseAt(`at://${KAI}/${C.photo}`)).toBeNull();
-	});
-
-	it('counts what a person sees as one character as one', () => {
-		expect(graphemes('👋🏽 hi')).toBe(4);
 	});
 });

@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
+	bytes,
 	cleanText,
+	graphemes,
 	ordinal,
 	inkFor,
 	inkColor,
@@ -113,6 +115,29 @@ describe('count', () => {
 		expect(count(1, 'thread')).toBe('1 thread');
 		expect(count(3, 'thread')).toBe('3 threads');
 		expect(count(2, 'reply', 'replies')).toBe('2 replies');
+	});
+});
+
+describe('graphemes and bytes', () => {
+	it('counts what a reader sees as one character as one', () => {
+		expect(graphemes('👍🏽')).toBe(1);
+		expect(graphemes('🇳🇿')).toBe(1);
+		expect(graphemes('e\u0301')).toBe(1);
+		expect(graphemes('👨‍👩‍👧‍👦')).toBe(1);
+		expect(graphemes('👋🏽 hi')).toBe(4);
+		expect(graphemes('')).toBe(0);
+		expect(bytes('👨‍👩‍👧‍👦')).toBe(25);
+	});
+
+	it('counts code points in a browser without Intl.Segmenter', async () => {
+		vi.stubGlobal('Intl', {});
+		vi.resetModules();
+		try {
+			const without = await import('./text.ts');
+			expect(without.graphemes('héllo 🎧')).toBe(7);
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 });
 

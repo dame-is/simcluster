@@ -11,6 +11,7 @@
 	import { overview } from '#lib/ui/overview.svelte.ts';
 	import { display } from '#lib/ui/screen.svelte.ts';
 	import { trail } from '#lib/ui/trail.svelte.ts';
+	import Unloaded from '#lib/ui/Unloaded.svelte';
 	import { actionById } from './actions.ts';
 	import Kbd from './Kbd.svelte';
 	import { chordOf, chordsOf, held, spokenOf, stepOf, type Bound, type Chord } from './keys.ts';
@@ -252,6 +253,13 @@
 {#if keys.sheetWanted}
 	{#await import('./KeySheet.svelte') then loaded}
 		<loaded.default />
+	{:catch}
+		<Unloaded
+			onclose={() => {
+				keys.hideSheet();
+				keys.sheetWanted = false;
+			}}
+		/>
 	{/await}
 {/if}
 

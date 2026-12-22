@@ -8,11 +8,13 @@
  *     accounts here;
  *   - where each of those accounts lives, and its "now playing" record,
  *     from Slingshot (slingshot.microcosm.blue), microcosm's cache of
- *     identities and records, with the account's own host to fall back on;
+ *     identities and records, with the account's DID document
+ *     (src/lib/atproto/servers.ts) and its own host to fall back on;
  *   - the plays themselves, page by page from each account's own host
  *     (`com.atproto.repo.listRecords`), which Slingshot does not do.
  */
 
+import { serverOf } from '#lib/atproto/servers.ts';
 import { tidTime } from './plays.ts';
 
 /** The relays that answer which accounts hold a collection, tried in turn. */
@@ -95,18 +97,11 @@ async function resolveHost(did: string): Promise<string> {
 		);
 		if (typeof mini.pds === 'string' && mini.pds.startsWith('https://')) return mini.pds;
 	} catch {
-		// Ask the DID's own directory instead.
+		// Its DID document says too.
 	}
-	const doc = did.startsWith('did:web:')
-		? await getJson(`https://${did.slice('did:web:'.length)}/.well-known/did.json`)
-		: await getJson(`https://plc.directory/${did}`);
-	const service = (doc.service ?? []).find(
-		(s: Json) => s?.id === '#atproto_pds' || String(s?.id).endsWith('#atproto_pds')
-	);
-	const endpoint = service?.serviceEndpoint;
-	if (typeof endpoint !== 'string' || !endpoint.startsWith('https://'))
-		throw new Error('No host for this account.');
-	return endpoint.replace(/\/$/, '');
+	const pds = await serverOf(did);
+	if (!pds) throw new Error('No host for this account.');
+	return pds;
 }
 
 /** One record, through Slingshot, or from the account's host if Slingshot can't say. Null when there is none. */

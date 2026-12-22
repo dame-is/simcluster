@@ -17,7 +17,7 @@
 import type { Db } from '#lib/data/types.ts';
 import { forumHref, mentions, pollHref, replyHref } from '#lib/notifications/group.ts';
 import type { ChannelId } from '#lib/talk/channels.ts';
-import { usableHandle } from '#lib/talk/mentions.ts';
+import { usableHandle } from '#lib/talk/handle.ts';
 import { lineHref } from '#lib/talk/spots.ts';
 import { calls } from '#lib/talk/summons.ts';
 import { MOST_RELAYED, type RelayItem, type RelayReason, type RelayRoom } from './config.ts';

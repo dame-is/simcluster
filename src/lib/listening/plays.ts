@@ -18,6 +18,8 @@
  * Pure: no requests, no Svelte, so it can be tested without a browser.
  */
 
+import { isObject } from '#lib/data/json.ts';
+
 export const TEAL_PLAY = 'fm.teal.feed.play';
 export const ROCKSKY_SCROBBLE = 'app.rocksky.scrobble';
 export const TEAL_STATUS = 'fm.teal.actor.status';
@@ -67,8 +69,6 @@ export type Play = {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = Record<string, any>;
-
-const isObject = (value: unknown): value is Json => !!value && typeof value === 'object';
 
 const text = (value: unknown, max = 512): string | null => {
 	if (typeof value !== 'string') return null;

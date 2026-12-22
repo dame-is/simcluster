@@ -3,7 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { gate } from '#lib/atproto/access.svelte.ts';
+	import { gate, isAdmin } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { REDTHAT } from '#lib/atproto/config.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
@@ -100,7 +100,6 @@
 	const community = $derived(space?.community ?? null);
 	const posts = $derived(community?.posts ?? []);
 	const topics = $derived(community?.topics ?? []);
-	const isAdmin = $derived(!!group.standing?.roles.includes('admin'));
 	const groupName = $derived(group.face?.displayName ?? GROUP_NAME);
 
 	// A topic picked that the group has since taken away goes back to every post.
@@ -408,7 +407,7 @@
 				has, what members post here is shared between them, and on redth.at, and nobody else can read
 				it.
 			</p>
-			{#if isAdmin}
+			{#if isAdmin()}
 				<p class="small">
 					As an admin, you can start it on redth.at, or make it on canopy.site: it’s a space of the
 					type <code>{REDTHAT.type}</code> with the key <code>self</code>, which members may read

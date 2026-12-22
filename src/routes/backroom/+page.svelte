@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { resolve } from '$app/paths';
+	import { access } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { HOST } from '#lib/atproto/config.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
@@ -25,9 +26,7 @@
 	 * says they have.
 	 */
 
-	const checking = $derived(
-		account.status === 'starting' || (account.status === 'in' && group.loadedFor !== account.did)
-	);
+	const checking = $derived(access().kind === 'checking');
 	const powers = $derived(moderation.powers);
 	const asGroup = $derived(moderation.asGroup);
 	const groupName = $derived(group.face?.displayName ?? 'the group');

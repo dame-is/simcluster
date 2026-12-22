@@ -20,21 +20,13 @@
 
 import { TANGLED_ATTESTATION, TANGLED_WRITE } from '#lib/atproto/config.ts';
 import { own, remote, type Fetcher } from '#lib/atproto/xrpc.ts';
+import { graphemes } from '#lib/data/text.ts';
 import { partsOf, TICKET, type Issue, type Repo } from './tangled.ts';
 
 /** How long a title may be, in characters a reader would count, as Tangled's lexicon says. */
 export const TITLE_MAX = 256;
 /** And the words under it. */
 export const BODY_MAX = 65_536;
-
-const graphemes = (text: string): number => {
-	if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
-		let n = 0;
-		for (const _ of new Intl.Segmenter().segment(text)) n++;
-		return n;
-	}
-	return [...text].length;
-};
 
 export type Draft = { title: string; body: string };
 

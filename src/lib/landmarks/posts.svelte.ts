@@ -1,4 +1,5 @@
 import { SvelteMap } from 'svelte/reactivity';
+import { PUBLIC_APPVIEW } from '#lib/atproto/config.ts';
 
 /**
  * Bluesky posts, read live from Bluesky's public AppView as a signed-out
@@ -7,7 +8,6 @@ import { SvelteMap } from 'svelte/reactivity';
  * looked at, so a deleted post is gone here too.
  */
 
-const APPVIEW = 'https://public.api.bsky.app';
 const BATCH = 25;
 const LANES = 2;
 
@@ -97,7 +97,7 @@ function pump() {
 async function read(batch: string[]) {
 	try {
 		const params = new URLSearchParams(batch.map((uri) => ['uris', uri]));
-		const res = await fetch(`${APPVIEW}/xrpc/app.bsky.feed.getPosts?${params}`);
+		const res = await fetch(`${PUBLIC_APPVIEW}/xrpc/app.bsky.feed.getPosts?${params}`);
 		if (!res.ok) throw new Error(String(res.status));
 		const data = (await res.json()) as { posts?: PostView[] };
 		const got = new Map((data.posts ?? []).map((post) => [post.uri, post]));

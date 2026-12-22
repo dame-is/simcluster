@@ -8,6 +8,7 @@
 
 import { GRAPH } from '#lib/atproto/config.ts';
 import { missingScope, notAllowed, XrpcError } from '#lib/atproto/xrpc.ts';
+import { obj } from '#lib/data/json.ts';
 
 /**
  * One account as the signed-in person stands with it. Each field is the
@@ -39,9 +40,6 @@ export type KnownFollower = { did: string; handle: string; displayName?: string;
 export type Known = { count: number; followers: KnownFollower[] };
 
 export type GraphKind = keyof typeof GRAPH;
-
-const obj = (v: unknown): Record<string, unknown> | null =>
-	v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 
 const isDid = (v: unknown): v is string => typeof v === 'string' && /^did:[a-z]+:\S+$/.test(v);
 

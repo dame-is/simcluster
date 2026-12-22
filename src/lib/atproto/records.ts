@@ -79,8 +79,8 @@ import type {
 } from '#lib/data/types.ts';
 import { COLLECTIONS, PLACES } from './config.ts';
 import { idOf, keyOf, parseUri, uriOf, uriOfId, type Rec } from './addresses.ts';
-import { removed } from './labels.ts';
-import { tid } from './tid.ts';
+import { removed, when } from './labels.ts';
+import { TID, tid } from './tid.ts';
 
 // Where records are, and the group's labels, live apart so that the back room and the
 // rooms' menus can use them without loading the lexicons. Everything stays importable from here.
@@ -105,12 +105,6 @@ export { tid };
 /** How long after its last update a presence record still counts as someone being there. */
 export const PRESENCE_WINDOW = 4 * 60_000;
 export { CHAT_LINES };
-
-/** When something was written, as milliseconds; never later than now, so nobody can pin a post to the top. */
-function when(iso: string, now: number): number {
-	const at = Date.parse(iso);
-	return Number.isFinite(at) ? Math.min(at, now) : now;
-}
 
 type Checked = {
 	message: ReturnType<typeof lex.message.$parse>;
@@ -252,9 +246,6 @@ function strokesOf(value: { strokes: LexStroke[] }): Stroke[] {
 
 /** How far ahead of now a drawing may be dated and still be drawn: a clock a minute fast is let off. */
 const AHEAD = 60_000;
-
-/** A record key as this site makes them (src/lib/atproto/tid.ts), and as a member's question must have. */
-const TID = /^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/;
 
 /** What a poll's `results` says, as the polls room reads it: anything but "everyone" is "voters". */
 const resultsOf = (value: string | undefined): PollResults =>

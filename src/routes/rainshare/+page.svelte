@@ -3,7 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { access } from '#lib/atproto/access.svelte.ts';
+	import { access, isAdmin } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { GROUP } from '#lib/atproto/config.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
@@ -85,7 +85,6 @@
 	const viewer = $derived(account.did);
 	const sections = $derived(sectionsOf(asks));
 	const finished = $derived(asks.filter((ask) => !isOpen(ask)));
-	const isAdmin = $derived(!!group.standing?.roles.includes('admin'));
 	const groupName = $derived(group.face?.displayName ?? GROUP_NAME);
 
 	// The ask that is open is in the address, so it can be linked to.
@@ -351,7 +350,7 @@
 				{groupName} hasn’t made its Rainshare board yet, or doesn’t let you read it. Once it has one,
 				what members ask here is shared between them, and nobody else can read it.
 			</p>
-			{#if isAdmin}
+			{#if isAdmin()}
 				<p class="small">
 					As an admin, you can make it on canopy.site. It’s a space of the type
 					<code>dev.rainshare.board</code> with the key <code>self</code>, which members may read

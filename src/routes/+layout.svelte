@@ -7,13 +7,12 @@
 	import favicon from '#lib/assets/favicon.svg';
 	import { access, building, gate } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
-	import AwayNote from '#lib/away/AwayNote.svelte';
-	import AwaySummary from '#lib/away/AwaySummary.svelte';
 	import { faceFor, wantFaces } from '#lib/atproto/faces.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { known } from '#lib/atproto/known.svelte.ts';
 	import { moderation } from '#lib/atproto/moderation.svelte.ts';
 	import { haveNames } from '#lib/atproto/names.svelte.ts';
+	import { untilLoaded } from '#lib/atproto/until-loaded.ts';
 	import { hidden } from '#lib/blocks/hidden.svelte.ts';
 	import { labelChoices } from '#lib/labels/choices.svelte.ts';
 	import { declaration } from '#lib/clients/declaration.svelte.ts';
@@ -26,8 +25,6 @@
 	import InstallHint from '#lib/install/InstallHint.svelte';
 	import KeyHost from '#lib/keys/KeyHost.svelte';
 	import MiniPlayer from '#lib/listening/MiniPlayer.svelte';
-	import ModNote from '#lib/moderation/ModNote.svelte';
-	import ReportDialog from '#lib/moderation/ReportDialog.svelte';
 	import { presence } from '#lib/data/presence.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { photos } from '#lib/photos/photos.svelte.ts';
@@ -39,10 +36,7 @@
 	import { push } from '#lib/push/push.svelte.ts';
 	import { isClosed, roomById, roomForPath } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
-	import ChannelPanel from '#lib/talk/ChannelPanel.svelte';
 	import { talk } from '#lib/talk/channels.svelte.ts';
-	import ReactionPicker from '#lib/talk/ReactionPicker.svelte';
-	import Summons from '#lib/talk/Summons.svelte';
 	import { guide } from '#lib/tour/guide.svelte.ts';
 	import { doneIn } from '#lib/tour/steps.ts';
 	import TourNote from '#lib/tour/TourNote.svelte';
@@ -338,6 +332,13 @@
 		const others = presence.people.filter((person) => !person.you).map((person) => person.did);
 		untrack(() => wantFaces(others));
 	});
+
+	// What only someone signed in is shown over the pages, fetched once someone is.
+	const loadSignedIn = () =>
+		untilLoaded(
+			() => import('#lib/ui/SignedIn.svelte'),
+			() => !!account.did
+		);
 </script>
 
 <svelte:head>
@@ -357,13 +358,9 @@
 <InstallHint />
 <TourNote />
 {#if account.did}
-	<ReportDialog />
-	<ModNote />
-	<ReactionPicker />
-	<ChannelPanel />
-	<Summons />
-	<AwayNote />
-	<AwaySummary />
+	{#await loadSignedIn() then loaded}
+		{#if loaded}<loaded.default />{/if}
+	{/await}
 {/if}
 
 <style>

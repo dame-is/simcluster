@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { bytes } from '#lib/data/text.ts';
 	import WarningPicker from '#lib/labels/WarningPicker.svelte';
 	import BusyButton from '#lib/ui/BusyButton.svelte';
-	import { bytes, type Album } from './album.ts';
+	import type { Album } from './album.ts';
 	import {
 		addProblem,
 		albumProblem,

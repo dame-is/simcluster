@@ -26,6 +26,7 @@
 	import { communityColor } from './load.ts';
 	import {
 		filterMembers,
+		letterOf,
 		TIER_NAME,
 		type Directory,
 		type JoinedFilter,
@@ -90,17 +91,11 @@
 	const roster = $derived(group.roster);
 	const joining = $derived(roster ? joined : 'all');
 
-	/** The file's community a community sits in: A for A4b. */
-	function letterOf(name: string): string {
-		let at = directory.groups.get(name);
-		while (at?.parent) at = directory.groups.get(at.parent);
-		return at?.name ?? '';
-	}
-	const letter = $derived(letterOf(community));
+	const letter = $derived(letterOf(directory, community));
 	// The finer communities inside the letter picked, each under the one it was found in.
 	const parts = $derived(
 		[...directory.groups.values()]
-			.filter((group) => group.level > 0 && letterOf(group.name) === letter)
+			.filter((group) => group.level > 0 && letterOf(directory, group.name) === letter)
 			.sort((a, b) => a.name.localeCompare(b.name))
 	);
 

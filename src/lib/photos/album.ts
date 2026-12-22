@@ -19,6 +19,8 @@
 
 import { GRAIN, GROUP } from '#lib/atproto/config.ts';
 import { labelsOf, REMOVES } from '#lib/atproto/labels.ts';
+import { obj } from '#lib/data/json.ts';
+import { bytes, graphemes } from '#lib/data/text.ts';
 import { warningsOf } from '#lib/labels/labels.ts';
 
 /** A record as the space hands it back, its CID as text. */
@@ -90,22 +92,6 @@ export type Album = {
 };
 
 /* ── Small checks ── */
-
-const obj = (v: unknown) =>
-	v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
-
-const encoder = new TextEncoder();
-/** A string's length as the lexicons count it: in UTF-8 bytes. */
-export const bytes = (s: string) => encoder.encode(s).length;
-
-let segmenter: Intl.Segmenter | null = null;
-/** How many characters a person sees in a string (graphemes), as `maxGraphemes` counts them. */
-export function graphemes(s: string): number {
-	segmenter ??= new Intl.Segmenter(undefined, { granularity: 'grapheme' });
-	let n = 0;
-	for (const _ of segmenter.segment(s)) n++;
-	return n;
-}
 
 const text = (v: unknown, maxBytes: number): string | null =>
 	typeof v === 'string' && bytes(v) <= maxBytes ? v : null;

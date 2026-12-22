@@ -14,13 +14,12 @@
  */
 
 import { completeMention, partialMention, type Partial } from '#lib/bluesky/richtext.ts';
+import { usableHandle } from './handle.ts';
+
+export { usableHandle };
 
 /** Someone who can be mentioned: their DID, their handle, and the name they go by. */
 export type Mentionable = { did: string; handle: string; name: string };
-
-/** A handle that can be written after an @: one the member list has, and not Bluesky's stand-in for a broken one. */
-export const usableHandle = (handle: string | undefined): handle is string =>
-	!!handle && handle !== 'handle.invalid' && /^[a-z0-9.-]+\.[a-z0-9-]+$/i.test(handle);
 
 /** Each member's handle, in lower case, to their DID: what ./richtext.ts marks as a mention. */
 export function membersByHandle(

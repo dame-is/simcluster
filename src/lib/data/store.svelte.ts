@@ -11,6 +11,7 @@
 import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { account } from '#lib/atproto/account.svelte.ts';
 import type { SharedRooms, SharedRoomsOptions } from '#lib/atproto/rooms.svelte.ts';
+import { untilLoaded } from '#lib/atproto/until-loaded.ts';
 import { placeNote, type Pt } from '#lib/board/board.ts';
 import { cleanText } from './text.ts';
 import { isOpen } from './polls.ts';
@@ -55,6 +56,8 @@ class Store {
 
 	/** Whose rooms are open: the member's DID, or null. */
 	#want: string | null = null;
+	/** Goes up each time that changes, so code that arrives for someone who has gone is not used, though they may be back. */
+	#turn = 0;
 	/** Whether the rooms' code is on its way, for a member. */
 	#fetching = $state(false);
 
@@ -98,18 +101,19 @@ class Store {
 	async connect(session: OAuthSession | null, member: boolean, options?: SharedRoomsOptions) {
 		// Fetched as soon as someone is signed in, while the group is still saying whether they
 		// are a member: then the rooms, and who is around, are not kept waiting for it too.
-		// A failure is left for the import below to meet.
+		// A failure is left for the import below to meet, which tries again.
 		if (session) loadRooms().catch(() => undefined);
 		const want = session && member ? session.did : null;
 		if (want === this.#want) return;
 		this.#want = want;
+		const turn = ++this.#turn;
 		this.shared?.close();
 		this.shared = null;
 		this.#fetching = want !== null;
 		if (!want || !session) return;
-		const { SharedRooms } = await loadRooms();
-		if (this.#want !== want) return;
-		this.shared = new SharedRooms(session, options);
+		const rooms = await untilLoaded(loadRooms, () => turn === this.#turn);
+		if (!rooms) return;
+		this.shared = new rooms.SharedRooms(session, options);
 		this.#fetching = false;
 	}
 

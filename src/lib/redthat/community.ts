@@ -20,8 +20,10 @@
 
 import { GROUP, REDTHAT } from '#lib/atproto/config.ts';
 import { labelsOf, REMOVES } from '#lib/atproto/labels.ts';
-import { detect, facets as facetsFor, graphemes } from '#lib/bluesky/richtext.ts';
+import { detect, facets as facetsFor } from '#lib/bluesky/richtext.ts';
 import type { Sight } from '#lib/blocks/hidden.ts';
+import { obj } from '#lib/data/json.ts';
+import { graphemes } from '#lib/data/text.ts';
 import type { Author, Veil } from '#lib/data/types.ts';
 import { isContentLabel, selfLabels, warningsOf } from '#lib/labels/labels.ts';
 import type { RichFacet } from '#lib/talk/richtext.ts';
@@ -156,8 +158,6 @@ export function voteKey(subject: { repo: string; rkey: string }): string | null 
 
 /* ── Reading what is written ── */
 
-const obj = (v: unknown) =>
-	v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 const str = (v: unknown, max: number) => (typeof v === 'string' && v.length <= max ? v : null);
 
 /** When something was written, as milliseconds, never later than now. */

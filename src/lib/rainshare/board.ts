@@ -11,6 +11,7 @@
  */
 
 import { GROUP, RAINSHARE } from '#lib/atproto/config.ts';
+import { obj } from '#lib/data/json.ts';
 import { GROUP_NAME } from '#lib/site.ts';
 import {
 	isTakenOut,
@@ -42,8 +43,6 @@ export type Ask = Item & {
 const C = RAINSHARE.collections;
 const text = (v: unknown, max: number) =>
 	typeof v === 'string' && v.trim() !== '' && v.length <= max ? v : null;
-const obj = (v: unknown) =>
-	v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 const refTo = (v: unknown) => {
 	const ref = obj(obj(v)?.seed);
 	return text(ref?.uri, 2048) && text(ref?.cid, 256) ? (ref!.uri as string) : null;

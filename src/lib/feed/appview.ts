@@ -13,11 +13,9 @@
  * public AppView instead, and doesn't know what they have liked.
  */
 
-import { APPVIEW_AUDIENCE } from '#lib/atproto/config.ts';
+import { APPVIEW_AUDIENCE, PUBLIC_APPVIEW } from '#lib/atproto/config.ts';
 import { XrpcError, type Fetcher } from '#lib/atproto/xrpc.ts';
 import type { PostView, ThreadNode } from './types.ts';
-
-export const PUBLIC_APPVIEW = 'https://public.api.bsky.app';
 
 /** The most posts one getPosts call takes. */
 export const POSTS_PER_CALL = 25;

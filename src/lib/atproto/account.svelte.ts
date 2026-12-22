@@ -47,6 +47,7 @@ import {
 	OPTOUT_SCOPES,
 	PHOTO_SCOPES,
 	POST_SCOPES,
+	PUBLIC_APPVIEW,
 	REACT_SCOPES,
 	SCOPE,
 	SCOPES,
@@ -78,7 +79,7 @@ const KEY = 'simcluster:account';
  * DNS itself, so this is Bluesky's public API, the same place the Directory
  * reads profiles from: it learns the handle being signed in with.
  */
-const HANDLE_RESOLVER = 'https://public.api.bsky.app';
+const HANDLE_RESOLVER = PUBLIC_APPVIEW;
 
 type Kept = { did: string; scope: string };
 

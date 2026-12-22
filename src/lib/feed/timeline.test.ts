@@ -40,6 +40,19 @@ describe('readMessage', () => {
 		cid: 'bafy'
 	};
 
+	it('skips a post whose reply is a list, which says nothing of whom it answers', () => {
+		const heard = readMessage(
+			message({
+				...base,
+				operation: 'create',
+				collection: 'app.bsky.feed.post',
+				rkey: '3k1',
+				record: { text: 'hi', createdAt: base.time, reply: [] }
+			})
+		);
+		expect(heard.change).toBeNull();
+	});
+
 	it('reads a post, a reply and a repost', () => {
 		const made = readMessage(
 			message({

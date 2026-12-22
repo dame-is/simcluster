@@ -1,4 +1,6 @@
 import { asset } from '$app/paths';
+import { PUBLIC_APPVIEW } from '#lib/atproto/config.ts';
+import { serverOf } from '#lib/atproto/servers.ts';
 import {
 	BISK_COLLECTION,
 	mergeBuilds,
@@ -30,8 +32,6 @@ import {
  * was gathered. A top-up that fails leaves the file as it is: `live` says
  * whether it worked.
  */
-
-const APPVIEW = 'https://public.api.bsky.app/xrpc';
 
 export type Live<T> = T & { live: boolean };
 
@@ -82,7 +82,7 @@ async function newCrowns(base: TopChickenFile): Promise<TopChickenFile> {
 	const found: Crown[] = [];
 	let cursor: string | undefined;
 	for (let page = 0; page < 4; page++) {
-		const url = new URL(`${APPVIEW}/app.bsky.feed.getAuthorFeed`);
+		const url = new URL(`${PUBLIC_APPVIEW}/xrpc/app.bsky.feed.getAuthorFeed`);
 		url.searchParams.set('actor', base.bot);
 		url.searchParams.set('filter', 'posts_no_replies');
 		url.searchParams.set('limit', '50');
@@ -120,7 +120,7 @@ async function newPieces(base: MuseumFile): Promise<MuseumFile> {
 	const posts: ThreadPost[] = [];
 	let from = hangingUri(base, last);
 	for (let round = 0; round < 3; round++) {
-		const url = new URL(`${APPVIEW}/app.bsky.feed.getPostThread`);
+		const url = new URL(`${PUBLIC_APPVIEW}/xrpc/app.bsky.feed.getPostThread`);
 		url.searchParams.set('uri', from);
 		url.searchParams.set('depth', '60');
 		url.searchParams.set('parentHeight', '0');
@@ -156,16 +156,10 @@ export const loadMuseum = once(async () => topUp(await file<MuseumFile>('museum'
 
 // ─── BiskBot ───
 
-async function pdsOf(did: string): Promise<string> {
-	const doc = await getJson(`https://plc.directory/${did}`);
-	const pds = (doc.service as Json[] | undefined)?.find((s) => s.id === '#atproto_pds');
-	if (!pds) throw new Error('no PDS');
-	return String(pds.serviceEndpoint).replace(/\/+$/, '');
-}
-
 /** The bot's records since the file, from its own repository, newest first until one the file has. */
 async function newBuilds(base: BiskFile): Promise<BiskFile> {
-	const pds = await pdsOf(base.bot);
+	const pds = await serverOf(base.bot);
+	if (!pds) throw new Error('no PDS');
 	const known = new Set(base.builds.map((b) => b.r));
 	const people = base.people.map((p) => [...p] as typeof p);
 	const index = new Map(

@@ -14,8 +14,9 @@
 
 import { GRAIN } from '#lib/atproto/config.ts';
 import { tid } from '#lib/atproto/tid.ts';
+import { bytes, graphemes } from '#lib/data/text.ts';
 import { selfLabels } from '#lib/labels/labels.ts';
-import { atUri, bytes, graphemes } from './album.ts';
+import { atUri } from './album.ts';
 
 const C = GRAIN.collections;
 

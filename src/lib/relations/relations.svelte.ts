@@ -1,7 +1,7 @@
 import { untrack } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { account } from '#lib/atproto/account.svelte.ts';
-import { APPVIEW_AUDIENCE, BSKY_METHODS, GRAPH } from '#lib/atproto/config.ts';
+import { APPVIEW_AUDIENCE, BSKY_METHODS, GRAPH, PUBLIC_APPVIEW } from '#lib/atproto/config.ts';
 import { missingScope, own, XrpcError } from '#lib/atproto/xrpc.ts';
 import {
 	FIELD,
@@ -38,7 +38,6 @@ import {
  * allow it (account.following).
  */
 
-const APPVIEW = 'https://public.api.bsky.app';
 /** The most accounts one getRelationships call takes. */
 const BATCH = 30;
 /** How many calls are in the air at once. */
@@ -191,7 +190,7 @@ class Relations {
 				['actor', viewer],
 				...batch.map((did) => ['others', did])
 			]);
-			const res = await fetch(`${APPVIEW}/xrpc/app.bsky.graph.getRelationships?${params}`, {
+			const res = await fetch(`${PUBLIC_APPVIEW}/xrpc/app.bsky.graph.getRelationships?${params}`, {
 				credentials: 'omit'
 			});
 			const body: unknown = await res.json().catch(() => null);

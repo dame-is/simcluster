@@ -1,3 +1,4 @@
+import { isObject } from '#lib/data/json.ts';
 import { safeUrl } from '#lib/data/text.ts';
 import type { Directory, Member } from './members.ts';
 
@@ -75,12 +76,9 @@ export type Description = {
 	privacy?: string;
 };
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-	typeof value === 'object' && value !== null && !Array.isArray(value);
-
 /** A server's description, or null when what came back isn't one. */
 export function readDescription(body: unknown): Description | null {
-	if (!isRecord(body)) return null;
+	if (!isObject(body)) return null;
 	const domains = Array.isArray(body.availableUserDomains)
 		? [
 				...new Set(
@@ -100,7 +98,7 @@ export function readDescription(body: unknown): Description | null {
 			: invite === true
 				? 'invite'
 				: 'unsaid';
-	const links = isRecord(body.links) ? body.links : {};
+	const links = isObject(body.links) ? body.links : {};
 	const link = (value: unknown) =>
 		typeof value === 'string' ? (safeUrl(value) ?? undefined) : undefined;
 	return {

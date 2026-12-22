@@ -21,6 +21,7 @@
  * Pure, so it can be tested without a browser.
  */
 
+import { obj } from '#lib/data/json.ts';
 import type { Author, Db, Veil } from '#lib/data/types.ts';
 
 export type { Veil };
@@ -72,9 +73,6 @@ export function sightOf(
 	if (why) return 'block';
 	return known ? null : 'wait';
 }
-
-const obj = (v: unknown): Record<string, unknown> | null =>
-	v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 
 const isDid = (v: unknown): v is string =>
 	typeof v === 'string' && v.length <= 2048 && /^did:[a-z]+:[a-zA-Z0-9._:%-]+$/.test(v);

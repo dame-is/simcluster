@@ -7,6 +7,7 @@
  * Pure, so it can be tested without a browser.
  */
 
+import { openMessage } from '#lib/feed/hosts.ts';
 import type { Heard } from '#lib/feed/jetstream.ts';
 import { PLAY_COLLECTIONS, readPlay, STATUS_COLLECTIONS, WEEK_MS, type Play } from './plays.ts';
 
@@ -22,8 +23,7 @@ export const STREAM_COLLECTIONS = [...PLAY_COLLECTIONS, ...STATUS_COLLECTIONS];
 const PLAYS = new Set<string>(PLAY_COLLECTIONS);
 const STATUSES = new Set<string>(STATUS_COLLECTIONS);
 
-const EMPTY: Heard<MusicChange> = { change: null, time: null, seq: null, info: null };
-
+/** Lets a list through, so a status that is one clears what was playing, as one with no track in it does. */
 const isObject = (value: unknown): value is Record<string, unknown> =>
 	!!value && typeof value === 'object';
 
@@ -33,17 +33,10 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
  * being imported, and none of the room's windows would show it.
  */
 export function readMusic(raw: unknown): Heard<MusicChange> {
-	if (!isObject(raw) || !isObject(raw.payload)) return EMPTY;
-	const p = raw.payload;
-	const type = typeof p.$type === 'string' ? p.$type : '';
-	if (type.endsWith('#info'))
-		return { ...EMPTY, info: { name: String(p.name ?? ''), message: String(p.message ?? '') } };
-	const time = typeof p.time === 'string' ? Date.parse(p.time) : NaN;
-	const seq = typeof p.seq === 'number' ? p.seq : null;
-	const base = { ...EMPTY, time: Number.isFinite(time) ? time : null, seq };
-	if (!type.endsWith('#commit')) return base;
+	const { base, commit } = openMessage(raw);
+	if (!commit) return base;
 
-	const { did, collection, rkey, operation, record } = p;
+	const { did, collection, rkey, operation, record } = commit;
 	if (typeof did !== 'string' || typeof collection !== 'string' || typeof rkey !== 'string')
 		return base;
 	const uri = `at://${did}/${collection}/${rkey}`;

@@ -28,7 +28,7 @@
 	} from '#lib/rooms.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { fades } from '#lib/ui/fades.ts';
-	import { rise, swap } from '#lib/ui/motion.ts';
+	import { rise, still, swap } from '#lib/ui/motion.ts';
 	import { display } from '#lib/ui/screen.svelte.ts';
 	import { travels } from '#lib/ui/travel.ts';
 	import Around from './Around.svelte';
@@ -236,8 +236,6 @@
 			? beside(onScreen(thing, t), { w: CARD, h: cardH }, size.w, size.h, GAP, MARGIN, covered)
 			: null
 	);
-
-	const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 	type Extent = [[number, number], [number, number]];
 	/** How d3 keeps a transform within limits: its own way, or the one given it here. */

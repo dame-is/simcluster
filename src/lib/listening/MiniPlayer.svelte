@@ -2,7 +2,7 @@
 	import { fly } from 'svelte/transition';
 	import Art from './Art.svelte';
 	import { player } from './player.svelte.ts';
-	import { clockTime } from './plyr.ts';
+	import { clockTime } from './time.ts';
 
 	/**
 	 * The little player, along the foot of every page while it has a plyr.fm

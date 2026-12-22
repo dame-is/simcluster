@@ -22,6 +22,7 @@
  */
 
 import TLDS from 'tlds';
+import { bytes, graphemes } from '#lib/data/text.ts';
 
 /** What app.bsky.feed.post allows: 300 graphemes, and 3000 bytes. */
 export const MAX_GRAPHEMES = 300;
@@ -64,25 +65,6 @@ export function isValidDomain(domain: string): boolean {
 	const dot = domain.lastIndexOf('.');
 	return dot > 0 && TLD_SET.has(domain.slice(dot + 1).toLowerCase());
 }
-
-const segmenter =
-	typeof Intl !== 'undefined' && 'Segmenter' in Intl
-		? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
-		: null;
-
-/** Length in grapheme clusters: a flag or an emoji with a skin tone is one. */
-export function graphemes(text: string): number {
-	if (!text) return 0;
-	if (!segmenter) return [...text].length;
-	let n = 0;
-	for (const _ of segmenter.segment(text)) n++;
-	return n;
-}
-
-const encoder = new TextEncoder();
-
-/** Length in UTF-8 bytes. */
-export const bytes = (text: string) => encoder.encode(text).length;
 
 /**
  * Every mention, link and tag in `text`, in order, as Bluesky would find them.

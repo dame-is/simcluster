@@ -171,6 +171,9 @@ export const HOST_METHODS = {
  */
 export const APPVIEW_AUDIENCE = 'did:web:api.bsky.app#bsky_appview';
 
+/** Bluesky's public AppView, which answers anyone, signed out. */
+export const PUBLIC_APPVIEW = 'https://public.api.bsky.app';
+
 /** The AppView's methods the Feed room asks through the person's server. */
 export const APPVIEW_METHODS = ['app.bsky.feed.getPosts', 'app.bsky.feed.getPostThread'] as const;
 

@@ -45,8 +45,6 @@ import {
 	ANNOUNCEMENT_MAX,
 	PER_ANNOUNCER,
 	announcementNotes,
-	makeAnnouncement,
-	readAnnouncements,
 	type Announcement
 } from './announcements.ts';
 import {
@@ -272,10 +270,16 @@ class Notifications {
 					const pds = await serverOf(did);
 					if (!pds) return null;
 					try {
-						const answer = await remote(pds, 'com.atproto.repo.listRecords', {
-							query: { repo: did, collection: ANNOUNCEMENT, limit: PER_ANNOUNCER },
-							signal: AbortSignal.timeout(TIMEOUT_MS)
-						});
+						const answer: { records?: unknown[] } = await remote(
+							pds,
+							'com.atproto.repo.listRecords',
+							{
+								query: { repo: did, collection: ANNOUNCEMENT, limit: PER_ANNOUNCER },
+								signal: AbortSignal.timeout(TIMEOUT_MS)
+							}
+						);
+						if (!answer?.records?.length) return [];
+						const { readAnnouncements } = await import('./announce.ts');
 						return readAnnouncements(did, answer, now);
 					} catch (e) {
 						console.warn('Announcements', did, e);
@@ -308,11 +312,12 @@ class Notifications {
 			void account.allowAnnouncing();
 			return false;
 		}
-		const made = makeAnnouncement(text, link, until);
-		if (!made) return false;
 		this.busy = true;
 		this.error = null;
 		try {
+			const { makeAnnouncement, readAnnouncements } = await import('./announce.ts');
+			const made = makeAnnouncement(text, link, until);
+			if (!made) return false;
 			await own(session, 'com.atproto.repo.createRecord', {
 				body: {
 					repo: session.did,

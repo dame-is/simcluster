@@ -18,7 +18,10 @@
  * Pure, so it can be tested without a browser.
  */
 
+import { isObject } from '#lib/data/json.ts';
 import { plyrTrackLink } from './links.ts';
+
+export { clockTime } from './time.ts';
 
 export const PLYR_TRACK = 'fm.plyr.track';
 export const PLYR_LIKE = 'fm.plyr.like';
@@ -48,8 +51,6 @@ export type PlyrTrack = {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = Record<string, any>;
-
-const isObject = (value: unknown): value is Json => !!value && typeof value === 'object';
 
 const text = (value: unknown, max = 300): string | null => {
 	if (typeof value !== 'string') return null;
@@ -135,13 +136,4 @@ export function likedTrack(value: unknown): string | null {
 	return typeof uri === 'string' && uri.startsWith('at://') && uri.includes(`/${PLYR_TRACK}/`)
 		? uri
 		: null;
-}
-
-/** "3:07", or "1:02:09" for an hour or more. */
-export function clockTime(seconds: number): string {
-	const s = Math.max(0, Math.floor(seconds));
-	const h = Math.floor(s / 3600);
-	const m = Math.floor((s % 3600) / 60);
-	const r = String(s % 60).padStart(2, '0');
-	return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`;
 }

@@ -40,6 +40,7 @@
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';
 import type { SettingsSpace } from '#lib/atproto/settings-space.ts';
+import { untilLoaded } from '#lib/atproto/until-loaded.ts';
 import { spaceFailure } from '#lib/atproto/xrpc.ts';
 import { lastLookIn } from '#lib/away/away.ts';
 import { away } from '#lib/away/away.svelte.ts';
@@ -195,9 +196,10 @@ class Settings {
 	/** Make a choice: it holds here at once, and goes to the account a moment later. */
 	set(patch: Prefs) {
 		this.#apply(patch);
-		if (!this.#remote) return;
+		if (!this.#session || this.sync === 'denied' || this.sync === 'unsupported') return;
 		this.#pending = merge(this.#pending, patch);
-		this.#queueSave();
+		// Before the settings' code has arrived it is only kept: the first read of the account saves it.
+		if (this.#remote) this.#queueSave();
 	}
 
 	/**
@@ -235,14 +237,12 @@ class Settings {
 		this.presenceUntil = kept?.until ?? null;
 		this.known = kept !== null;
 		this.sync = 'reading';
-		let loaded: typeof import('#lib/atproto/settings-space.ts');
-		try {
-			loaded = await import('#lib/atproto/settings-space.ts');
-		} catch {
-			if (this.#session === session) this.#failed('error');
-			return;
-		}
-		if (this.#session !== session) return;
+		const loaded = await untilLoaded(
+			() => import('#lib/atproto/settings-space.ts'),
+			() => this.#session === session,
+			() => (this.sync = 'error')
+		);
+		if (!loaded) return;
 		this.#remote = new loaded.SettingsSpace(session);
 		await this.refresh();
 	}

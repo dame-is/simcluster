@@ -10,7 +10,7 @@
 	import { nameOf } from '#lib/atproto/names.svelte.ts';
 	import { hidden } from '#lib/blocks/hidden.svelte.ts';
 	import Veiled from '#lib/blocks/Veiled.svelte';
-	import { count } from '#lib/data/text.ts';
+	import { count, graphemes } from '#lib/data/text.ts';
 	import type { Author, Veil } from '#lib/data/types.ts';
 	import PeekButton from '#lib/directory/PeekButton.svelte';
 	import { snippet } from '#lib/notifications/notes.ts';
@@ -18,7 +18,7 @@
 	import MediaCover from '#lib/labels/Cover.svelte';
 	import { coverFor, warningNames, type Cover } from '#lib/labels/labels.ts';
 	import LeftOut from '#lib/labels/LeftOut.svelte';
-	import { graphemes, type Album, type Comment } from '#lib/photos/album.ts';
+	import type { Album, Comment } from '#lib/photos/album.ts';
 	import { COMMENT_CHARS, commentProblem, MAX_PHOTOS } from '#lib/photos/draft.ts';
 	import AlbumForm from '#lib/photos/AlbumForm.svelte';
 	import { photos } from '#lib/photos/photos.svelte.ts';

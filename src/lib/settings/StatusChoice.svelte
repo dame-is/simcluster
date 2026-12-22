@@ -3,14 +3,13 @@
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import {
 		fits,
-		graphemes,
 		STATUS_EMOJI,
 		STATUS_MAX,
 		STATUS_SPANS,
 		statusText,
 		untilOf
 	} from '#lib/data/status.ts';
-	import { timeAhead } from '#lib/data/text.ts';
+	import { graphemes, timeAhead } from '#lib/data/text.ts';
 	import EmojiPicker, { type EmojiTarget } from '#lib/talk/EmojiPicker.svelte';
 	import { usedEmoji } from '#lib/talk/reacting.svelte.ts';
 	import { settings } from './settings.svelte.ts';

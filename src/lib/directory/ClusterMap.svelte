@@ -2,7 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { loadGround, outlinesIn } from './ground.ts';
 	import { communityColor } from './load.ts';
-	import type { Directory, Member } from './members.ts';
+	import { letterOf, type Directory, type Member } from './members.ts';
 	import { profiles, shown } from './profiles.svelte.ts';
 
 	/**
@@ -36,12 +36,7 @@
 	/** How near the pointer an account has to be to be named, in the map's own units. */
 	const REACH = 28;
 
-	/** The file's community the one picked sits in: A for A4b. */
-	const letter = $derived.by(() => {
-		let at = directory.groups.get(community);
-		while (at?.parent) at = directory.groups.get(at.parent);
-		return at?.name ?? '';
-	});
+	const letter = $derived(letterOf(directory, community));
 	const finer = $derived(community && community !== letter ? community : '');
 
 	let svg = $state<SVGSVGElement>();

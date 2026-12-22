@@ -5,14 +5,13 @@
  * visitor's browser reads it from the author's server like any public
  * record, signed in or not.
  *
- * This reads what a server answers, checks it, and builds the record an
- * announcer posts. Pure, so it can be tested without a network.
+ * This says what one is, makes notifications of them and checks what an
+ * announcer writes. Reading a server's answer and building the record are in
+ * ./announce.ts, which is fetched when they are needed. Pure, so it can be
+ * tested without a network.
  */
 
-import { ANNOUNCEMENT } from '#lib/atproto/config.ts';
-import { tid } from '#lib/atproto/tid.ts';
-import { cleanText, safeUrl } from '#lib/data/text.ts';
-import * as lex from '#lib/lexicons/net/simcluster/announcement.ts';
+import { bytes, cleanText, graphemes, safeUrl } from '#lib/data/text.ts';
 import type { Note, Who } from './notes.ts';
 
 export type Announcement = {
@@ -34,48 +33,6 @@ export const ANNOUNCEMENT_MAX = 600;
 
 /** How many of each announcer's latest are read. */
 export const PER_ANNOUNCER = 20;
-
-const graphemes = (text: string) =>
-	[...new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(text)].length;
-
-/**
- * The announcements in a `com.atproto.repo.listRecords` answer from `did`'s
- * server, still showing at `now`. A record is left out if it does not fit
- * the lexicon, is not in `did`'s repo (a server answering for someone
- * else), has run out, or has a link the site would not make pressable. A
- * date later than now is read as now, so nobody can pin one to the top.
- */
-export function readAnnouncements(did: string, answer: unknown, now: number): Announcement[] {
-	const records = (answer as { records?: unknown } | null)?.records;
-	if (!Array.isArray(records)) return [];
-	const prefix = `at://${did}/${ANNOUNCEMENT}/`;
-	const out: Announcement[] = [];
-	for (const raw of records) {
-		const { uri, value } = (raw ?? {}) as { uri?: unknown; value?: unknown };
-		if (typeof uri !== 'string' || !uri.startsWith(prefix)) continue;
-		const rkey = uri.slice(prefix.length);
-		if (!/^[a-zA-Z0-9._~:-]{1,512}$/.test(rkey)) continue;
-		const parsed = lex.$safeParse(value);
-		if (!parsed.success) continue;
-		const { text, link, until, createdAt } = parsed.value;
-		const at = Date.parse(createdAt);
-		if (!Number.isFinite(at)) continue;
-		const ends = until === undefined ? null : Date.parse(until);
-		if (ends !== null && !(ends > now)) continue;
-		const clean = text.trim();
-		if (!clean) continue;
-		out.push({
-			uri,
-			did,
-			rkey,
-			text: clean,
-			link: link ? safeUrl(link) : null,
-			until: ends,
-			at: Math.min(at, now)
-		});
-	}
-	return out.sort((a, b) => b.at - a.at);
-}
 
 /** Announcements as notifications, newest first. `who` names their authors. */
 export function announcementNotes(
@@ -106,32 +63,10 @@ export function announcementProblem(text: string, link: string, until: number | 
 		return `That’s ${graphemes(clean)} characters. An announcement can have ${ANNOUNCEMENT_MAX}.`;
 	}
 	// The lexicon also holds it to 3,000 bytes, which only a lot of emoji reach.
-	if (new TextEncoder().encode(clean).length > 3000) return 'That’s too long to announce.';
+	if (bytes(clean) > 3000) return 'That’s too long to announce.';
 	if (link.trim() && !safeUrl(link)) {
 		return 'The link has to be a web address (https://…) or a path on this site (/polls).';
 	}
 	if (until !== null && !(until > now)) return 'Pick an end that is still to come.';
 	return null;
-}
-
-/**
- * The record for a new announcement, with its key, or null when it can't be
- * posted as written (announcementProblem says why).
- */
-export function makeAnnouncement(
-	text: string,
-	link: string,
-	until: number | null,
-	now = Date.now()
-): { rkey: string; record: lex.Main } | null {
-	if (announcementProblem(text, link, until, now)) return null;
-	const url = link.trim() ? safeUrl(link) : null;
-	const record: lex.Main = {
-		$type: ANNOUNCEMENT,
-		text: cleanText(text, 10_000),
-		...(url ? { link: url } : {}),
-		...(until !== null ? { until: new Date(until).toISOString() as lex.Main['until'] } : {}),
-		createdAt: new Date(now).toISOString() as lex.Main['createdAt']
-	};
-	return lex.$safeParse(record).success ? { rkey: tid(now), record } : null;
 }

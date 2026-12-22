@@ -87,6 +87,25 @@ export function initials(name: string): string {
 	return letters.join('').toUpperCase();
 }
 
+const segmenter =
+	typeof Intl !== 'undefined' && 'Segmenter' in Intl
+		? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+		: null;
+
+/** How many characters a reader sees (graphemes), as the lexicons' `maxGraphemes` counts them: a flag or an emoji with a skin tone is one. */
+export function graphemes(text: string): number {
+	if (!text) return 0;
+	if (!segmenter) return [...text].length;
+	let n = 0;
+	for (const _ of segmenter.segment(text)) n++;
+	return n;
+}
+
+const encoder = new TextEncoder();
+
+/** A text's length in UTF-8 bytes, as the lexicons' `maxLength` counts it. */
+export const bytes = (text: string) => encoder.encode(text).length;
+
 /** How many inks a palette has for drawings: --data-1 to --data-4 (src/palettes.css). */
 export const INKS = 4;
 
