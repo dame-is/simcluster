@@ -43,7 +43,7 @@
 		{#if display.phone}
 			<p>
 				A phone has no corner to spare, so the dock says how many are around, on every page but
-				Home. Pressing the number opens the map of who is where.
+				Home. Pressing the number, or the name of where you are, opens the map of who is where.
 			</p>
 		{:else}
 			<p>

@@ -29,7 +29,7 @@
 	 *
 	 * On a phone the corners are the dock's and the room's, so there it is not
 	 * drawn at all. The dock says how many are around instead, and the map is
-	 * at the head of the sheet that opens (Around.svelte, drawn in the dock by
+	 * at the head of the sheet the dock opens (Whereabouts.svelte, in
 	 * src/lib/ui/Header.svelte).
 	 */
 

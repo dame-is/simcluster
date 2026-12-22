@@ -6,7 +6,7 @@
 	import { newWords, shownCount } from '#lib/news/news.ts';
 	import { FLOOR, ROOMS, roomById, type Room } from '#lib/rooms.ts';
 	import { HOME_PATH } from '#lib/ui/HomeIcon.svelte';
-	import { DOT, freshTag, LABEL, mapName, names, placeAll, VIEW } from './minimap.ts';
+	import { DOT, FLUSH, freshTag, LABEL, mapName, names, placeAll, VIEW } from './minimap.ts';
 	import { pathOf, seek } from './seek.svelte.ts';
 
 	/**
@@ -25,11 +25,17 @@
 	 * A room with something new in it carries how many, as its tile on Home
 	 * does (src/lib/news). The room this tab is in does not: it is being
 	 * looked at.
+	 *
+	 * Round the rooms it leaves half a cell clear. Set among rows in a sheet,
+	 * that made it narrower than everything above and below it, so there it
+	 * is drawn out to its sides (`flush`): the rooms at each end stand on the
+	 * edges of its box.
 	 */
 	let {
 		people,
 		here,
 		lit = null,
+		flush = false,
 		onjump
 	}: {
 		people: Person[];
@@ -37,9 +43,13 @@
 		here: Place;
 		/** Someone to point out, by their key: the one a list beside the map has lit. */
 		lit?: string | null;
+		/** Drawn out to the sides of its box, with nothing left clear there. */
+		flush?: boolean;
 		/** Called as a room, the middle or a dot is pressed, before the page changes. */
 		onjump?: () => void;
 	} = $props();
+
+	const view = $derived(flush ? FLUSH : VIEW);
 
 	type Pointed = { room: Room } | { home: true } | { person: Person };
 	let pointed = $state<Pointed | null>(null);
@@ -122,9 +132,10 @@
 	};
 </script>
 
-<figure class="minimap">
+<figure class="minimap" data-flush={flush || undefined}>
 	<svg
-		viewBox="{VIEW.x} {VIEW.y} {VIEW.w} {VIEW.h}"
+		viewBox="{view.x} {view.y} {view.w} {view.h}"
+		style:aspect-ratio="{view.w} / {view.h}"
 		role="group"
 		aria-label="The rooms, and who is in each"
 	>
@@ -262,8 +273,7 @@
 		display: block;
 		width: 100%;
 		height: auto;
-		aspect-ratio: 35 / 21;
-		/* A ring at the edge of a room by the edge of the map is not cut off. */
+		/* As wide for its height as what it shows, which is set on it. A ring at the edge of a room by the edge of the map is not cut off. */
 		overflow: visible;
 	}
 
@@ -452,6 +462,11 @@
 		font-size: 0.84rem;
 		line-height: 1.35;
 		white-space: nowrap;
+	}
+
+	/* Drawn out to its sides, the map is wider than what is written round it: the line under it keeps to the words (--map-inset, from whatever holds the map). */
+	.minimap[data-flush] .caption {
+		padding-inline: var(--map-inset, 0);
 	}
 
 	.swatch {

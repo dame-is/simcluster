@@ -49,6 +49,12 @@
 	 * (src/lib/floor/Minimap.svelte). Taking a person goes to where they are
 	 * (src/lib/floor/seek.svelte.ts).
 	 *
+	 * On a phone the places, the map and who is around are left out until
+	 * something is typed (`glance`): the sheet the dock opens from the name of
+	 * where you are has them there, so here the sheet is the box for
+	 * searching, what the site is, where this tab has been, you, and how the
+	 * site looks.
+	 *
 	 * Under that, someone signed in has their card in small
 	 * (./YourCard.svelte), as the account menu has it, with the ways to post,
 	 * to the group and to sign out beneath it.
@@ -353,6 +359,16 @@
 	});
 
 	const searching = $derived(query.trim() !== '');
+	/**
+	 * Whether the sheet is the site at a glance before anything is typed: every
+	 * place, the minimap and who is around. A phone's is not. Its dock opens a
+	 * sheet of its own with the map, who is around and the places in it
+	 * (src/lib/floor/Whereabouts.svelte, in ./Header.svelte), and the two
+	 * sheets, a button apart in the dock, said the same things. There this
+	 * one is for searching: typed into, it finds a place or a person as it
+	 * does anywhere.
+	 */
+	const glance = $derived(!display.phone);
 	// Left out once something is typed, so that a room's name finds the room and not what
 	// was open in it last.
 	const found = $derived(
@@ -363,7 +379,12 @@
 					people: find(around, query),
 					things: find(things, query)
 				}
-			: { recent, places, people: around.slice(0, SOME), things: [] }
+			: {
+					recent,
+					places: glance ? places : [],
+					people: glance ? around.slice(0, SOME) : [],
+					things: []
+				}
 	);
 	/** Everything in the list, in the order it is shown. */
 	const options = $derived([...found.recent, ...found.places, ...found.people, ...found.things]);
@@ -775,7 +796,7 @@
 		{/if}
 
 		<!-- Not in the list: the keys move through the people under it, and light them on it. -->
-		{#if !searching && now.kind === 'member'}
+		{#if !searching && glance && now.kind === 'member'}
 			<section class="where" aria-labelledby="{uid}-around" bind:this={where}>
 				<h3 id="{uid}-around">Around now</h3>
 				<Minimap {people} here={presence.place} lit={litPerson} onjump={close} />
@@ -784,7 +805,7 @@
 
 		<div id="{uid}-list" class="list" role="listbox" aria-label="Places, people and things to do">
 			<!-- The places this tab has been, over everywhere there is to go: one column. -->
-			{#if found.places.length}
+			{#if found.places.length || found.recent.length}
 				<div class="go">
 					{#if found.recent.length}
 						<div class="group" role="group" aria-labelledby="{uid}-back">
@@ -794,15 +815,17 @@
 							{/each}
 						</div>
 					{/if}
-					<div class="group" role="group" aria-labelledby="{uid}-go">
-						<h3 id="{uid}-go">Go to</h3>
-						{#each found.places as item (item.id)}
-							{@render row(item)}
-						{/each}
-					</div>
+					{#if found.places.length}
+						<div class="group" role="group" aria-labelledby="{uid}-go">
+							<h3 id="{uid}-go">Go to</h3>
+							{#each found.places as item (item.id)}
+								{@render row(item)}
+							{/each}
+						</div>
+					{/if}
 				</div>
 			{/if}
-			{#if !searching || found.people.length}
+			{#if (!searching && glance) || found.people.length}
 				<div class="group around" role="group" aria-labelledby="{uid}-around">
 					<!-- Over the minimap, when it is drawn. -->
 					{#if searching || now.kind !== 'member'}<h3 id="{uid}-around">Around now</h3>{/if}
