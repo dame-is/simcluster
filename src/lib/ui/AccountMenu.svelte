@@ -281,17 +281,17 @@
 	}
 
 	/*
-	 * The way to put the sheet away: its cross ends where what is written
-	 * under the band ends, and the rest of the button reaches past it to the
-	 * sheet's edge and over the band's whole height, to be easy to press. The
-	 * cross is the middle 8px of a button 40px wide, so it ends 16px short of
-	 * the button's own end.
+	 * The way to put the sheet away (./SheetClose.svelte): its cross ends
+	 * where what is written under the band ends, as in every sheet. Here the
+	 * button round it also reaches to the sheet's own edge and over the band's
+	 * whole height, since it stands in the sheet's corner.
 	 */
 	.top :global(.shut) {
 		align-self: stretch;
-		width: 40px;
+		width: 44px;
 		min-height: 0;
 		margin: 0 -16px 0 0;
+		padding-right: 12px;
 	}
 
 	/*
