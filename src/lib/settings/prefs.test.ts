@@ -153,6 +153,43 @@ describe('how far notifications have been read', () => {
 	});
 });
 
+describe('announcements dismissed', () => {
+	const uri = (rkey: string) => `at://did:plc:announcer/net.simcluster.announcement/${rkey}`;
+
+	it('are read when they are a list of announcements, and not otherwise', () => {
+		expect(prefsOf({ announcementsDismissed: [uri('3a')] })).toEqual({
+			announcementsDismissed: [uri('3a')]
+		});
+		expect(prefsOf({ announcementsDismissed: uri('3a') })).toEqual({});
+		expect(prefsOf({ announcementsDismissed: ['all of them', 4, uri('3a')] })).toEqual({
+			announcementsDismissed: [uri('3a')]
+		});
+	});
+
+	it('are put together, whichever side each is on', () => {
+		const a = { announcementsDismissed: [uri('3a')] };
+		const b = { announcementsDismissed: [uri('3b')], theme: 'dark' as const };
+		const both = [uri('3b'), uri('3a')];
+		expect(merge(a, b)).toEqual({ announcementsDismissed: both, theme: 'dark' });
+		expect(merge(b, a)).toEqual({ announcementsDismissed: both, theme: 'dark' });
+	});
+
+	it('are never brought back by a device that dismissed fewer', () => {
+		const record = recordOf(
+			{ $type: PREFERENCES, announcementsDismissed: [uri('3b'), uri('3a')] },
+			{ announcementsDismissed: [uri('3c')] },
+			NOW
+		);
+		expect(record.announcementsDismissed).toEqual([uri('3c'), uri('3b'), uri('3a')]);
+	});
+
+	it('are left as they are by a change to something else', () => {
+		const announcementsDismissed = [uri('3a')];
+		const record = recordOf({ announcementsDismissed }, { theme: 'dark' }, NOW);
+		expect(record.announcementsDismissed).toBe(announcementsDismissed);
+	});
+});
+
 describe('hiding for a while', () => {
 	const UNTIL = '2026-12-20T13:00:00.000Z';
 

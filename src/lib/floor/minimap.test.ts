@@ -4,6 +4,7 @@ import { FLOOR, ROOMS, type Cells, type RoomId } from '#lib/rooms.ts';
 import {
 	crowd,
 	DOT,
+	FLUSH,
 	freshTag,
 	holds,
 	LABEL,
@@ -38,6 +39,28 @@ describe('VIEW', () => {
 		for (const room of ROOMS) expect(within(room.cells), room.id).toBe(true);
 		expect(within(FLOOR.centre)).toBe(true);
 		for (const hall of FLOOR.halls) expect(within(hall)).toBe(true);
+	});
+});
+
+describe('FLUSH', () => {
+	it('ends on the outermost rooms at each side, so the map lines up with what is above and below it', () => {
+		const left = Math.min(...ROOMS.map((room) => room.cells.x));
+		const right = Math.max(...ROOMS.map((room) => room.cells.x + room.cells.w));
+		expect(FLUSH.x).toBe(left);
+		expect(FLUSH.x + FLUSH.w).toBe(right);
+	});
+
+	it('is as tall as the whole view, with room over the top row of rooms for what hangs there', () => {
+		expect(FLUSH.y).toBe(VIEW.y);
+		expect(FLUSH.h).toBe(VIEW.h);
+		expect(Math.min(...ROOMS.map((room) => room.cells.y))).toBeGreaterThan(FLUSH.y);
+	});
+
+	it('holds the mark and the halls too', () => {
+		for (const box of [FLOOR.centre, ...FLOOR.halls]) {
+			expect(box.x).toBeGreaterThanOrEqual(FLUSH.x);
+			expect(box.x + box.w).toBeLessThanOrEqual(FLUSH.x + FLUSH.w);
+		}
 	});
 });
 

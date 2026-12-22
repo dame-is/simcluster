@@ -28,8 +28,9 @@
 	 * it is open, folded or off is kept in this browser (corner.svelte.ts).
 	 *
 	 * On a phone the corners are the dock's and the room's, so there it is not
-	 * drawn at all. The map is at the head of the list of places that the dock
-	 * opens instead (src/lib/ui/Header.svelte).
+	 * drawn at all. The dock says how many are around instead, and the map is
+	 * at the head of the sheet the dock opens (Whereabouts.svelte, in
+	 * src/lib/ui/Header.svelte).
 	 */
 
 	/** Pages with the whole window and tools of their own in the corner. */

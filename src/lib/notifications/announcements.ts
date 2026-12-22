@@ -32,10 +32,15 @@ export const ANNOUNCEMENT_MAX = 600;
 /** How many of each announcer's latest are read. */
 export const PER_ANNOUNCER = 20;
 
-/** Announcements as notifications, newest first. `who` names their authors. */
+/**
+ * Announcements as notifications, newest first. `who` names their authors,
+ * and `dismissed` has the addresses of those the person has dismissed
+ * (./dismissed.ts).
+ */
 export function announcementNotes(
 	list: readonly Announcement[],
-	who: (did: string) => Who
+	who: (did: string) => Who,
+	dismissed: readonly string[] = []
 ): Note[] {
 	return [...list]
 		.sort((a, b) => b.at - a.at)
@@ -49,7 +54,8 @@ export function announcementNotes(
 			verb: 'announced',
 			quote: one.text,
 			href: one.link ?? undefined,
-			personal: true
+			personal: true,
+			...(dismissed.includes(one.uri) ? { dismissed: true } : {})
 		}));
 }
 

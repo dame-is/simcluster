@@ -42,8 +42,8 @@
 		{/snippet}
 		{#if display.phone}
 			<p>
-				A phone has no corner to spare, so the map of who is where heads the list of places, which
-				the name of where you are in the dock opens.
+				A phone has no corner to spare, so the dock says how many are around, on every page but
+				Home. Pressing the number, or the name of where you are, opens the map of who is where.
 			</p>
 		{:else}
 			<p>

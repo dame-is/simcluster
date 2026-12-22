@@ -93,14 +93,12 @@
 	/* ── Taking one down ── */
 
 	let asking = $state<string | null>(null);
-	const announcementOf = (note: Note) =>
-		notifications.announcements.find((a) => `announcement ${a.uri}` === note.id);
 	const mine = (note: Note) => {
-		const one = announcementOf(note);
+		const one = notifications.announcementOf(note);
 		return !!one && !!account.did && one.did === account.did;
 	};
 	async function takeDown(note: Note) {
-		const one = announcementOf(note);
+		const one = notifications.announcementOf(note);
 		if (one && (await notifications.withdraw(one))) asking = null;
 	}
 </script>
@@ -254,6 +252,7 @@
 		<ul class="sources small">
 			<li>
 				<strong>Announcements</strong> are posted by the people who run the site, for everyone.
+				{#if signedIn}One you dismiss stays in the list under Announcements, above.{/if}
 			</li>
 			<li>
 				<strong>The rooms</strong>: replies in your threads, comments and votes on your polls and
@@ -281,8 +280,8 @@
 		</ul>
 		<p class="small muted">
 			{#if signedIn}
-				What you’ve read here is kept in your account’s private settings, so the bell agrees on
-				every device you sign in on.
+				What you’ve read and dismissed here is kept in your account’s private settings, so every
+				device you sign in on agrees.
 			{:else}
 				What you’ve read is kept in this browser.
 			{/if}

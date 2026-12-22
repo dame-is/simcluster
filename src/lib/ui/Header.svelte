@@ -1,16 +1,17 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
-	import { scrollY } from 'svelte/reactivity/window';
-	import { afterNavigate } from '$app/navigation';
+	import { prefersReducedMotion } from 'svelte/motion';
+	import { innerWidth, scrollY } from 'svelte/reactivity/window';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
 	import { access, building, locked } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { composer } from '#lib/bluesky/composer.svelte.ts';
-	import Faces from '#lib/floor/Faces.svelte';
-	import ActiveNow from '#lib/floor/ActiveNow.svelte';
-	import Minimap from '#lib/floor/Minimap.svelte';
-	import { presence } from '#lib/data/presence.svelte.ts';
+	import { presence, type Person } from '#lib/data/presence.svelte.ts';
+	import Around from '#lib/floor/Around.svelte';
+	import Whereabouts from '#lib/floor/Whereabouts.svelte';
+	import { pathOf, seek } from '#lib/floor/seek.svelte.ts';
 	import NoteFilter from '#lib/notifications/NoteFilter.svelte';
 	import NoteList from '#lib/notifications/NoteList.svelte';
 	import { goingTo } from '#lib/keys/actions.ts';
@@ -18,7 +19,7 @@
 	import { keys } from '#lib/keys/keys.svelte.ts';
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
 	import { reportHref } from '#lib/forge/link.ts';
-	import { ABOUT, HOME_NAME, PAGES, SETTINGS } from '#lib/place.ts';
+	import { ABOUT, HOME_NAME, PAGES, SETTINGS, shortNameOf } from '#lib/place.ts';
 	import { ROOMS, subColor, subroomsOf } from '#lib/rooms.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
 	import { guide } from '#lib/tour/guide.svelte.ts';
@@ -63,7 +64,9 @@
 	 * along the top. Off Home the site's mark stands beside them, and opens
 	 * the overview (Overview.svelte): everything at a glance, and a box to
 	 * type into. On Home the mark is in the middle of the rooms and does the
-	 * same. Ctrl or ⌘ with K opens it from anywhere, and the site's other
+	 * same. On a phone the overview leaves the places and who is around to
+	 * the sheet the dock opens (below), and is for searching. Ctrl or ⌘ with K
+	 * opens it from anywhere, and the site's other
 	 * keyboard shortcuts are in src/lib/keys/. In a wide window with a
 	 * pointer, the keys for a place are named beside it in the list, and
 	 * the keys for a tool in its title.
@@ -86,9 +89,9 @@
 	 * is second in the list of places, just under Home. Settings comes after
 	 * it there, ahead of the rooms, at any width: at the end of the list it
 	 * was out of sight until the list was scrolled. On a phone the mark
-	 * is the first of these buttons, not beside the way up: the way up and
-	 * where you are have the left end of the dock to themselves, and every
-	 * button is on the right.
+	 * is the first of these buttons, after a member's count of who is around
+	 * (below), not beside the way up: the way up and where you are have the
+	 * left end of the dock to themselves, and every button is on the right.
 	 *
 	 * On a phone the dock also carries the page's own tools, in a strip above
 	 * the way-finding (dock.svelte.ts), so that they are in reach as well.
@@ -116,11 +119,28 @@
 	 * joined before there was a tour comes to Home.
 	 *
 	 * A phone has no corner to spare for the minimap (src/lib/floor/), so for
-	 * a member the list of places starts with it there: the rooms drawn
-	 * small with everyone in them, and everyone else as discs under it. A
-	 * room or a disc goes straight there, as anything else in the list does.
-	 * Under them, how many in the cluster are active on Bluesky now, and the
-	 * way to the Map (src/lib/floor/ActiveNow.svelte).
+	 * a member the sheet the dock opens starts with it
+	 * (src/lib/floor/Whereabouts.svelte): how many are around, the rooms drawn
+	 * small from one side of the sheet to the other with everyone in them,
+	 * everyone else by name with where they are, you, and how many in the
+	 * cluster are active on Bluesky now. A room or a name goes straight
+	 * there. The map is how a member on a phone goes to a room, so the places
+	 * by name are folded away under it, in a row that unfolds them ("All
+	 * places"). Someone with no map, a visitor or anyone in a wide window,
+	 * has the list whole, and so does a member while the tour is out, since
+	 * the rooms are ticked off in it.
+	 *
+	 * The dock says how many are around as well, first of its buttons: the
+	 * dot and the number, on every page but Home, where the same button
+	 * stands over the dock already (src/lib/floor/Around.svelte). Both open
+	 * that one sheet, as the name of where you are does. Until 22 December
+	 * 2026 nothing on a room's page said anyone was in another room until the
+	 * list of places was opened, and the overview, a button along, listed the
+	 * same places and people again. The count takes width the name of where
+	 * you are had, so in a dock narrower than ROOMY the name gives up its
+	 * arrowhead and is the room's shorter one where it has one (`shortNameOf`
+	 * in src/lib/place.ts), and in the narrowest the buttons are drawn a
+	 * little smaller.
 	 *
 	 * Your own disc opens who you are (AccountMenu.svelte): your card in small,
 	 * which is the way to your profile, then your status and who sees where
@@ -137,8 +157,65 @@
 	const place = $derived(here());
 	const now = $derived(access());
 	const people = $derived(presence.people);
-	const others = $derived(people.filter((p) => !p.you));
-	const mapInList = $derived(display.phone && now.kind === 'member' && people.length > 0);
+	/** Whether the dock says how many are around: a member's, on a phone, off Home. */
+	const aroundInDock = $derived(display.phone && now.kind === 'member' && !!place.up);
+
+	/**
+	 * How wide a phone's window has to be, in pixels, for its dock to hold the
+	 * count of who is around beside the longest name with nothing given up.
+	 */
+	const ROOMY = 420;
+	const tight = $derived(aroundInDock && (innerWidth.current ?? ROOMY) < ROOMY);
+	/** What the dock calls where you are. */
+	const placeName = $derived(tight ? shortNameOf(place) : place.name);
+
+	/**
+	 * Whether the dock's sheet starts with who is around and where
+	 * (src/lib/floor/Whereabouts.svelte): a member's, on a phone. There the
+	 * minimap is the way to a room, and the list of places under it is folded
+	 * away until it is asked for (`listOpen`). While the tour is out the list
+	 * stays unfolded, since the rooms are ticked off in it.
+	 */
+	const floorInSheet = $derived(display.phone && now.kind === 'member');
+	const listFolds = $derived(floorInSheet && !guide.on);
+	let listOpen = $state(false);
+	/** Whether the sheet is up, which lights the count that opens it. */
+	let goOpen = $state(false);
+	/** Whether the rest of a long list of who is around is unfolded in it, and your own row. */
+	let whoAll = $state(false);
+	let whoMine = $state(false);
+
+	/** From the sheet's list of who is around: to where someone is, where they are pointed out. */
+	function goTo(person: Person) {
+		shut();
+		seek.find(person.did);
+		void goto(resolve(pathOf(person.place)));
+	}
+
+	let goList = $state<HTMLElement>();
+	let allButton = $state<HTMLElement>();
+
+	/** How far down the list the row that unfolds the places comes to rest: clear of where the list fades at its top (./fades.ts). */
+	const CLEAR = 44;
+
+	/**
+	 * Unfolded, the places are brought up the sheet. Their row is near its
+	 * foot, so without this nothing would be seen to have happened.
+	 */
+	function showPlaces() {
+		if (!goList || !allButton) return;
+		goList.scrollTo({
+			top: allButton.offsetTop - goList.offsetTop - CLEAR,
+			behavior: prefersReducedMotion.current ? 'auto' : 'smooth'
+		});
+	}
+
+	/** Put away, the sheet folds what was unfolded in it, so it opens short again. */
+	function goToggled(event: ToggleEvent) {
+		goOpen = event.newState === 'open';
+		if (!goOpen) listOpen = whoAll = whoMine = false;
+		if (display.phone) tourToggled(event);
+	}
 
 	/** Whether who you are is open: what is in it reads the Directory the first time it is (AccountMenu.svelte). */
 	let whoOpen = $state(false);
@@ -454,7 +531,7 @@
 			</button>
 		{/if}
 	{/snippet}
-	<header class="site" data-home={place.up ? undefined : ''}>
+	<header class="site" data-home={place.up ? undefined : ''} data-tight={tight || undefined}>
 		<div class="lead">
 			{@render mark(!!place.up && !display.phone)}
 
@@ -493,7 +570,7 @@
 						<span class="house" in:fold={{ axis: 'x' }} out:fold={{ axis: 'x' }}><HomeIcon /></span>
 					{/if}
 					<span class="place-name">
-						<span class="sr-only">You are in </span><Roll value={place.name} {way} />
+						<span class="sr-only">You are in </span><Roll value={placeName} {way} />
 					</span>
 					<span class="sr-only">. Go somewhere else</span>
 					<svg class="chevron" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
@@ -549,6 +626,11 @@
 		</div>
 
 		<div class="tools">
+			{#if aroundInDock}
+				<div class="around" in:fold={{ axis: 'x' }} out:fold={{ axis: 'x' }}>
+					<Around dock {people} open={goOpen} />
+				</div>
+			{/if}
 			{@render mark(!!place.up && display.phone)}
 			<a
 				class="btn about"
@@ -666,7 +748,7 @@
 	popover
 	bind:this={go}
 	onbeforetoggle={anchor}
-	ontoggle={display.phone ? tourToggled : undefined}
+	ontoggle={goToggled}
 >
 	<div class="go-head">
 		<p class="pop-title">Go to</p>
@@ -699,247 +781,263 @@
 			</a>
 		</div>
 	{/if}
-	<nav aria-label="Go to" {@attach fades}>
+	<nav aria-label="Go to" bind:this={goList} {@attach fades}>
 		{#if guide.on && display.phone}
 			<div class="tour-head" style:--i={0}>
 				<TourCard rooms={false} onjump={shut} />
 			</div>
 		{/if}
-		{#if mapInList}
-			<section class="around" aria-labelledby="site-go-around" style:--i={0}>
-				<h3 id="site-go-around">
-					<i class="live" data-looking={!presence.known || undefined} aria-hidden="true"></i>
-					{presence.known ? `${people.length} around` : 'Looking around…'}
-				</h3>
-				<Minimap {people} here={presence.place} onjump={shut} />
-				{#if others.length}
-					<div class="around-faces"><Faces people={others} size={30} onjump={shut} /></div>
-				{/if}
-				<div class="around-cluster"><ActiveNow onjump={shut} /></div>
-			</section>
+		{#if floorInSheet}
+			<div class="floor" style:--i={0}>
+				<Whereabouts {people} onperson={goTo} onjump={shut} bind:all={whoAll} bind:mine={whoMine} />
+			</div>
 		{/if}
-		<ul>
-			<li>
-				<a
-					class="dest"
-					href={resolve('/')}
-					aria-current={place.up ? undefined : 'page'}
-					style:--i={0}
-					onclick={shut}
-				>
-					<span class="dest-mark"><HomeIcon /></span>
-					<span class="dest-name">{HOME_NAME}</span>
-					{#if now.kind === 'member' && !presence.known}
-						<span class="dest-note mono"><span>Looking around…</span></span>
-					{:else if people.length}
-						<span class="dest-note mono">
-							<span>
-								<Roll value={people.length} />
-								{people.length === 1 ? 'person' : 'people'} around
-							</span>
+		{#if listFolds}
+			<button
+				class="dest all"
+				type="button"
+				aria-expanded={listOpen}
+				aria-controls="site-go-all"
+				style:--i={1}
+				bind:this={allButton}
+				onclick={() => (listOpen = !listOpen)}
+			>
+				<span class="dest-mark">
+					<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+						<path
+							d="M2.75 4.25h.5m3 0h7M2.75 8h.5m3 0h7M2.75 11.75h.5m3 0h7"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.5"
+							stroke-linecap="round"
+						/>
+					</svg>
+				</span>
+				<span class="dest-name">All places</span>
+				<span class="dest-note">By name</span>
+				<svg class="caret" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+					<path d="m4 6.5 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" />
+				</svg>
+			</button>
+			{#if listOpen}
+				<div id="site-go-all" class="places" transition:fold onintroend={showPlaces}>
+					{@render places()}
+				</div>
+			{/if}
+		{:else}
+			{@render places()}
+		{/if}
+	</nav>
+</div>
+
+{#snippet places()}
+	<ul>
+		<li>
+			<a
+				class="dest"
+				href={resolve('/')}
+				aria-current={place.up ? undefined : 'page'}
+				style:--i={0}
+				onclick={shut}
+			>
+				<span class="dest-mark"><HomeIcon /></span>
+				<span class="dest-name">{HOME_NAME}</span>
+				{#if now.kind === 'member' && !presence.known}
+					<span class="dest-note mono"><span>Looking around…</span></span>
+				{:else if people.length}
+					<span class="dest-note mono">
+						<span>
+							<Roll value={people.length} />
+							{people.length === 1 ? 'person' : 'people'} around
 						</span>
-					{/if}
-					<Kbd id={goKeys('/')} quiet />
-				</a>
-			</li>
+					</span>
+				{/if}
+				<Kbd id={goKeys('/')} quiet />
+			</a>
+		</li>
+		<li>
+			<a
+				class="dest"
+				href={resolve(ABOUT.path)}
+				aria-current={page.url.pathname.startsWith(ABOUT.path) ? 'page' : undefined}
+				style:--i={1}
+				onclick={shut}
+			>
+				<span class="dest-mark">
+					<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+						<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" />
+						<path
+							d="M8 7.2v4M8 4.6v.2"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.7"
+							stroke-linecap="round"
+						/>
+					</svg>
+				</span>
+				<span class="dest-name">{ABOUT.name}</span>
+				<span class="dest-note">What is the simcluster?</span>
+				<Kbd id={goKeys(ABOUT.path)} quiet />
+			</a>
+		</li>
+		<li>
+			<a
+				class="dest"
+				href={resolve(SETTINGS.path)}
+				aria-current={page.url.pathname.startsWith(SETTINGS.path) ? 'page' : undefined}
+				style:--i={2}
+				onclick={shut}
+			>
+				<span class="dest-mark">
+					<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+						<path
+							d="M2.5 4.5h6m4 0h1M2.5 11.5h1m4 0h6"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.5"
+							stroke-linecap="round"
+						/>
+						<circle cx="10.5" cy="4.5" r="2" fill="none" stroke="currentColor" stroke-width="1.5" />
+						<circle cx="5.5" cy="11.5" r="2" fill="none" stroke="currentColor" stroke-width="1.5" />
+					</svg>
+				</span>
+				<span class="dest-name">{SETTINGS.name}</span>
+				<Kbd id={goKeys(SETTINGS.path)} quiet />
+			</a>
+		</li>
+	</ul>
+	<h3 style:--i={3}>Rooms</h3>
+	<ul>
+		{#each ROOMS as room, i (room.id)}
+			{const inside = $derived(people.filter((p) => p.place === room.id).length)}
+			{const toured = $derived(guide.on ? guide.seen.has(room.id) : null)}
 			<li>
 				<a
 					class="dest"
-					href={resolve(ABOUT.path)}
-					aria-current={page.url.pathname.startsWith(ABOUT.path) ? 'page' : undefined}
-					style:--i={1}
+					href={resolve(room.path)}
+					aria-current={place.room?.id === room.id ? 'page' : undefined}
+					style:--room={room.color}
+					style:--on-room={room.on}
+					style:--i={i + 4}
 					onclick={shut}
 				>
 					<span class="dest-mark">
-						<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-							<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" />
-							<path
-								d="M8 7.2v4M8 4.6v.2"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="1.7"
-								stroke-linecap="round"
-							/>
-						</svg>
+						<i class="swatch" data-toured={toured ?? undefined} aria-hidden="true">
+							{#if toured}
+								<svg viewBox="0 0 16 16" width="10" height="10">
+									<path
+										d="M3.5 8.5 6.5 11.5 12.5 4.5"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="2.2"
+										stroke-linecap="round"
+										stroke-linejoin="round"
+									/>
+								</svg>
+							{/if}
+						</i>
 					</span>
-					<span class="dest-name">{ABOUT.name}</span>
-					<span class="dest-note">What is the simcluster?</span>
-					<Kbd id={goKeys(ABOUT.path)} quiet />
-				</a>
-			</li>
-			<li>
-				<a
-					class="dest"
-					href={resolve(SETTINGS.path)}
-					aria-current={page.url.pathname.startsWith(SETTINGS.path) ? 'page' : undefined}
-					style:--i={2}
-					onclick={shut}
-				>
-					<span class="dest-mark">
-						<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-							<path
-								d="M2.5 4.5h6m4 0h1M2.5 11.5h1m4 0h6"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="1.5"
-								stroke-linecap="round"
-							/>
-							<circle
-								cx="10.5"
-								cy="4.5"
-								r="2"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="1.5"
-							/>
-							<circle
-								cx="5.5"
-								cy="11.5"
-								r="2"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="1.5"
-							/>
-						</svg>
+					<span class="dest-name">
+						{room.name}{#if toured === true}<span class="sr-only"> (been)</span>{/if}
 					</span>
-					<span class="dest-name">{SETTINGS.name}</span>
-					<Kbd id={goKeys(SETTINGS.path)} quiet />
-				</a>
-			</li>
-		</ul>
-		<h3 style:--i={3}>Rooms</h3>
-		<ul>
-			{#each ROOMS as room, i (room.id)}
-				{const inside = $derived(people.filter((p) => p.place === room.id).length)}
-				{const toured = $derived(guide.on ? guide.seen.has(room.id) : null)}
-				<li>
-					<a
-						class="dest"
-						href={resolve(room.path)}
-						aria-current={place.room?.id === room.id ? 'page' : undefined}
-						style:--room={room.color}
-						style:--on-room={room.on}
-						style:--i={i + 4}
-						onclick={shut}
-					>
-						<span class="dest-mark">
-							<i class="swatch" data-toured={toured ?? undefined} aria-hidden="true">
-								{#if toured}
-									<svg viewBox="0 0 16 16" width="10" height="10">
-										<path
-											d="M3.5 8.5 6.5 11.5 12.5 4.5"
-											fill="none"
-											stroke="currentColor"
-											stroke-width="2.2"
-											stroke-linecap="round"
-											stroke-linejoin="round"
-										/>
-									</svg>
-								{/if}
-							</i>
-						</span>
-						<span class="dest-name">
-							{room.name}{#if toured === true}<span class="sr-only"> (been)</span>{/if}
-						</span>
-						{#if building(room)}
-							<span class="dest-note" title="Under construction"><Wip size={12} /></span>
-							<span class="sr-only">(under construction)</span>
-						{:else if locked(room)}
-							<span class="dest-note" title="Members only"><Lock size={12} /></span>
-							<span class="sr-only">(members only)</span>
-						{:else if inside}
-							<span class="dest-note mono"><span><Roll value={inside} /> {room.doing}</span></span>
-						{/if}
-						<Kbd id={goKeys(room.path)} quiet />
-					</a>
-					{#if subroomsOf(room.id).length}
-						<ul class="inner" aria-label="Inside {room.name}">
-							{#each subroomsOf(room.id) as sub (sub.id)}
-								<li>
-									<a
-										class="dest"
-										href={resolve(sub.path)}
-										aria-current={place.sub?.id === sub.id ? 'page' : undefined}
-										style:--room={subColor(sub)}
-										style:--i={i + 5}
-										onclick={shut}
-									>
-										<span class="dest-mark"><i class="swatch" aria-hidden="true"></i></span>
-										<span class="dest-name">{sub.name}</span>
-										<Kbd id={goKeys(sub.path)} quiet />
-									</a>
-								</li>
-							{/each}
-						</ul>
+					{#if building(room)}
+						<span class="dest-note" title="Under construction"><Wip size={12} /></span>
+						<span class="sr-only">(under construction)</span>
+					{:else if locked(room)}
+						<span class="dest-note" title="Members only"><Lock size={12} /></span>
+						<span class="sr-only">(members only)</span>
+					{:else if inside}
+						<span class="dest-note mono"><span><Roll value={inside} /> {room.doing}</span></span>
 					{/if}
-				</li>
-			{/each}
-		</ul>
-		<h3 style:--i={8}>The simcluster</h3>
-		<ul>
-			<!--
+					<Kbd id={goKeys(room.path)} quiet />
+				</a>
+				{#if subroomsOf(room.id).length}
+					<ul class="inner" aria-label="Inside {room.name}">
+						{#each subroomsOf(room.id) as sub (sub.id)}
+							<li>
+								<a
+									class="dest"
+									href={resolve(sub.path)}
+									aria-current={place.sub?.id === sub.id ? 'page' : undefined}
+									style:--room={subColor(sub)}
+									style:--i={i + 5}
+									onclick={shut}
+								>
+									<span class="dest-mark"><i class="swatch" aria-hidden="true"></i></span>
+									<span class="dest-name">{sub.name}</span>
+									<Kbd id={goKeys(sub.path)} quiet />
+								</a>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</li>
+		{/each}
+	</ul>
+	<h3 style:--i={8}>The simcluster</h3>
+	<ul>
+		<!--
 			  To say something is wrong or ask for something: the Tangled room's
 			  form, told which page it was.
 			-->
+		<li>
+			<a
+				class="dest"
+				href={reportHref(page.url.pathname)}
+				aria-current={page.url.pathname.startsWith('/tangled') && page.url.searchParams.has('new')
+					? 'page'
+					: undefined}
+				style:--i={8}
+				onclick={shut}
+			>
+				<span class="dest-mark">
+					<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+						<path
+							d="M3 3.5h10v7H7.5L4.5 13v-2.5H3z"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.5"
+							stroke-linejoin="round"
+						/>
+					</svg>
+				</span>
+				<span class="dest-name">Report or suggest</span>
+			</a>
+		</li>
+		<!-- The Tangled room again, by what is in it, for whoever doesn't know the name. -->
+		<li>
+			<a class="dest" href={resolve('/tangled')} style:--i={8} onclick={shut}>
+				<span class="dest-mark">
+					<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+						<path
+							d="M5.5 4 1.5 8l4 4M10.5 4l4 4-4 4"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.5"
+							stroke-linejoin="round"
+						/>
+					</svg>
+				</span>
+				<span class="dest-name">The site’s code</span>
+			</a>
+		</li>
+		{#each PAGES as p (p.path)}
 			<li>
 				<a
 					class="dest"
-					href={reportHref(page.url.pathname)}
-					aria-current={page.url.pathname.startsWith('/tangled') && page.url.searchParams.has('new')
-						? 'page'
-						: undefined}
+					href={resolve(p.path)}
+					aria-current={page.url.pathname.startsWith(p.path) ? 'page' : undefined}
 					style:--i={8}
 					onclick={shut}
 				>
-					<span class="dest-mark">
-						<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-							<path
-								d="M3 3.5h10v7H7.5L4.5 13v-2.5H3z"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="1.5"
-								stroke-linejoin="round"
-							/>
-						</svg>
-					</span>
-					<span class="dest-name">Report or suggest</span>
+					<span class="dest-mark"></span>
+					<span class="dest-name">{p.name}</span>
+					<Kbd id={goKeys(p.path)} quiet />
 				</a>
 			</li>
-			<!-- The Tangled room again, by what is in it, for whoever doesn't know the name. -->
-			<li>
-				<a class="dest" href={resolve('/tangled')} style:--i={8} onclick={shut}>
-					<span class="dest-mark">
-						<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-							<path
-								d="M5.5 4 1.5 8l4 4M10.5 4l4 4-4 4"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="1.5"
-								stroke-linejoin="round"
-							/>
-						</svg>
-					</span>
-					<span class="dest-name">The site’s code</span>
-				</a>
-			</li>
-			{#each PAGES as p (p.path)}
-				<li>
-					<a
-						class="dest"
-						href={resolve(p.path)}
-						aria-current={page.url.pathname.startsWith(p.path) ? 'page' : undefined}
-						style:--i={8}
-						onclick={shut}
-					>
-						<span class="dest-mark"></span>
-						<span class="dest-name">{p.name}</span>
-						<Kbd id={goKeys(p.path)} quiet />
-					</a>
-				</li>
-			{/each}
-		</ul>
-	</nav>
-</div>
+		{/each}
+	</ul>
+{/snippet}
 
 <!-- The tour, in a wide window: what its button opens. On a phone it heads the list of places. -->
 <div
@@ -1539,7 +1637,6 @@
 	 */
 	.pop:not(.go):popover-open > :global(*),
 	.pop:popover-open > :global([data-rows]) > :global(*),
-	.go:popover-open .around,
 	.go:popover-open .dest,
 	.go:popover-open h3 {
 		animation: row-in var(--motion-quick) var(--ease-soft) backwards;
@@ -1648,7 +1745,7 @@
 		width: min(340px, calc(100vw - 2 * var(--tool-edge)));
 	}
 
-	/* On a phone, the tour heads the list of places, set off from it as the minimap is. */
+	/* On a phone, the tour heads the list of places, set off from them by a rule. */
 	.tour-head {
 		margin-bottom: 4px;
 		padding: 4px 8px 14px;
@@ -1677,37 +1774,43 @@
 		margin: 10px 8px 4px;
 	}
 
-	/* On a phone, for a member: the minimap at the head of the list, set off from the places under it. */
-	.around {
-		display: grid;
-		gap: 8px;
+	/*
+	 * On a phone, for a member: who is around and where, at the head of the
+	 * sheet (src/lib/floor/Whereabouts.svelte). It has no padding at its sides,
+	 * so the map in it ends where the rows' own boxes do, and a rule sets it
+	 * off from the places under it.
+	 */
+	.floor {
 		margin-bottom: 4px;
-		padding: 0 8px 12px;
+		padding-bottom: 8px;
 		border-bottom: var(--edge) solid var(--border-subtle);
 	}
 
-	.go .around h3 {
-		display: flex;
-		align-items: center;
-		gap: 7px;
-		margin: 6px 0 0;
+	.go:popover-open .floor {
+		animation: row-in var(--motion-quick) var(--ease-soft) backwards;
+		animation-delay: 50ms;
 	}
 
-	.live {
-		width: 8px;
-		height: 8px;
-		background: var(--status-live);
-		border-radius: 50%;
+	/* The places by name, folded away under the map: a row like theirs, which unfolds them under itself. */
+	button.dest {
+		width: 100%;
+		text-align: left;
+		background: none;
+		cursor: pointer;
 	}
 
-	/* For a thumb. */
-	.around-faces {
-		--face: 40px;
+	.caret {
+		color: var(--text-tertiary);
+		transition: rotate var(--motion-quick) var(--ease-soft);
 	}
 
-	/* How many in the cluster are active now (src/lib/floor/ActiveNow.svelte): its dot under the heading's. */
-	.around-cluster {
-		margin: 0 -8px;
+	.all[aria-expanded='true'] .caret {
+		rotate: 180deg;
+	}
+
+	.places {
+		display: grid;
+		gap: 2px;
 	}
 
 	.go ul {
@@ -1990,6 +2093,16 @@
 			pointer-events: auto;
 		}
 
+		/* The narrowest docks with the count in them: the buttons a little smaller and closer, and pressed over as much as before. */
+		@media (max-width: 379px) {
+			.site[data-tight] {
+				--key: 32px;
+				--key-gap: 3px;
+				gap: 4px;
+				padding: 0 5px;
+			}
+		}
+
 		/* Here it is under the dock that the page runs on, and it always does. */
 		.fade,
 		.fade[data-home] {
@@ -2068,8 +2181,27 @@
 			rotate: 0deg;
 		}
 
+		/*
+		 * With the count of who is around in a dock too narrow for it beside a
+		 * long name (`tight`), the name gives up its arrowhead. Every other
+		 * button in the dock opens a sheet without one.
+		 */
+		.site[data-tight] .chevron {
+			display: none;
+		}
+
+		.site[data-tight] .place {
+			padding-right: 8px;
+		}
+
 		.tools {
 			gap: var(--key-gap);
+		}
+
+		/* Who is around (src/lib/floor/Around.svelte), which draws its own button to the dock's sizes. */
+		.around {
+			display: flex;
+			flex: none;
 		}
 
 		.tools > .btn {
