@@ -11,28 +11,7 @@
  */
 
 import { resolveTxt } from 'node:dns/promises';
-import { didDocUrl, getJson, type FetchJson } from '../net.ts';
-
-/** Top-level domains that never name a public host. */
-const PRIVATE_TLDS = new Set([
-	'local',
-	'localhost',
-	'internal',
-	'arpa',
-	'test',
-	'invalid',
-	'example',
-	'lan',
-	'home'
-]);
-
-/** Whether a handle is shaped like a public domain name: no IP addresses, no names only a local network has. */
-export function publicHandle(handle: string): boolean {
-	if (handle.length > 253) return false;
-	if (!/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$/.test(handle))
-		return false;
-	return !PRIVATE_TLDS.has(handle.slice(handle.lastIndexOf('.') + 1));
-}
+import { didDocUrl, getDoc, publicHost, textOf, type FetchJson } from '../net.ts';
 
 /** The handle a DID document claims: the first `at://` name in alsoKnownAs. */
 export function claimedHandle(doc: unknown): string | null {
@@ -41,7 +20,7 @@ export function claimedHandle(doc: unknown): string | null {
 	const first = aka.find((a): a is string => typeof a === 'string' && a.startsWith('at://'));
 	if (!first) return null;
 	const handle = first.slice('at://'.length).toLowerCase();
-	return publicHandle(handle) ? handle : null;
+	return publicHost(handle) ? handle : null;
 }
 
 export type HandleDeps = {
@@ -56,7 +35,7 @@ async function httpsText(url: string): Promise<string | null> {
 	try {
 		const res = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(5000) });
 		if (!res.ok) return null;
-		return (await res.text()).slice(0, 2048);
+		return await textOf(res, 2048);
 	} catch {
 		return null;
 	}
@@ -68,7 +47,7 @@ export async function handleNames(
 	did: string,
 	deps: HandleDeps = {}
 ): Promise<boolean> {
-	if (!publicHandle(handle)) return false;
+	if (!publicHost(handle)) return false;
 	const txt = deps.txt ?? resolveTxt;
 	try {
 		const records = await txt(`_atproto.${handle}`);
@@ -89,7 +68,7 @@ export async function verifiedHandle(
 ): Promise<string | null> {
 	const url = didDocUrl(did, plc);
 	if (!url) return null;
-	const { status, body } = await (deps.get ?? getJson)(url);
+	const { status, body } = await (deps.get ?? getDoc)(url);
 	if (status !== 200 || body?.id !== did) return null;
 	const handle = claimedHandle(body);
 	if (!handle) return null;

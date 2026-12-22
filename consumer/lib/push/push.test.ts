@@ -26,7 +26,7 @@ import {
 	relayMessage,
 	type EventRow
 } from './messages.ts';
-import { claimedHandle, publicHandle, verifiedHandle } from './handles.ts';
+import { claimedHandle, verifiedHandle } from './handles.ts';
 import { base58, checkProof, methodKey, signingKey } from './proof.ts';
 import {
 	checkVapidKeys,
@@ -395,6 +395,10 @@ describe('checking a proof that a device is someone’s', () => {
 		).toBeNull();
 	});
 
+	it('takes no key longer than either curve has', () => {
+		expect(methodKey({ type: 'Multikey', publicKeyMultibase: `z${'2'.repeat(101)}` })).toBeNull();
+	});
+
 	it('reads base58 as it is written', () => {
 		expect(base58('1112')).toEqual(Buffer.from([0, 0, 0, 1]));
 		expect(base58('0OIl')).toBeNull();
@@ -564,6 +568,11 @@ describe('what a push from the rooms says', () => {
 		expect(relayMessage({ ...row, path: '//evil.example' }, 'a.b')).toBeNull();
 		expect(relayMessage({ ...row, path: 'https://evil.example' }, 'a.b')).toBeNull();
 		expect(relayMessage({ ...row, path: '/\\evil.example' }, 'a.b')).toBeNull();
+		for (const path of ['/a//b', '/chat/\\x'])
+			expect(relayMessage({ ...row, path }, 'a.b'), path).toBeNull();
+		// After the ? or the # they are only part of the link.
+		const path = '/chat?channel=a//b#line-c\\d';
+		expect(relayMessage({ ...row, path }, 'a.b')!.url).toBe(path);
 	});
 
 	it('names the same reasons and rooms as the site', () => {
@@ -608,12 +617,10 @@ describe('a writer’s handle', () => {
 		).toBeNull();
 	});
 
-	it('is never one that would make the consumer ask a private address', () => {
-		for (const h of ['localhost', 'printer.local', '10.0.0.1', 'x.internal', 'a..b', 'host']) {
-			expect(publicHandle(h), h).toBe(false);
-		}
-		expect(publicHandle('ada.bsky.social')).toBe(true);
+	it('is only ever the name of a public host', () => {
 		expect(claimedHandle({ alsoKnownAs: ['at://192.168.1.1'] })).toBeNull();
+		expect(claimedHandle({ alsoKnownAs: ['at://printer.local'] })).toBeNull();
+		expect(claimedHandle(doc)).toBe('ada.example.com');
 	});
 });
 
@@ -717,7 +724,7 @@ describe('the push clock', () => {
 				status: 200,
 				body: {
 					id: did,
-					service: [{ id: '#atproto_pds', serviceEndpoint: 'https://pds.example' }]
+					service: [{ id: '#atproto_pds', serviceEndpoint: 'https://pds.example.com' }]
 				},
 				headers: new Headers()
 			};
@@ -912,6 +919,46 @@ describe('the push clock', () => {
 		const claims = store.calls.filter((c) => c.fn === 'push_relay_claim');
 		expect(claims).toHaveLength(2);
 		expect(claims.every((c) => c.args.p_sender === writer.did)).toBe(true);
+	});
+
+	it('checks a round of relays’ proofs at the same time, each once', async () => {
+		const writer = account('P-256');
+		const store = fakeStore();
+		const s = now / 1000;
+		const token = (exp: number) =>
+			writer.token({
+				iss: writer.did,
+				aud: names.PUSH_AUDIENCE,
+				lxm: names.RELAY_METHOD,
+				iat: s,
+				exp
+			});
+		const [one, two] = [token(s + 600), token(s + 601)];
+		const at = new Date(now - 2000).toISOString();
+		store.relays = [one, two, one].map((proof, id) => ({ id, proof, items: [], at }));
+		let asked = 0;
+		let both = () => {};
+		const waiting = new Promise<void>((done) => (both = done));
+		const clock = new PushClock(store, quiet, {
+			vapid: makeVapidKeys(),
+			subject: 'https://example.com',
+			announcers: [],
+			plc: 'https://plc.example',
+			appview: 'https://appview.example',
+			get,
+			fetch: pushFetch,
+			proof: {
+				// The first is answered only once the second has been asked for.
+				keyOf: async () => {
+					if (++asked === 2) both();
+					await waiting;
+					return methodKey(writer.method);
+				}
+			}
+		});
+		await clock.relays(now);
+		expect(asked).toBe(2);
+		expect(store.calls.filter((c) => c.fn === 'push_relay_claim')).toHaveLength(3);
 	});
 
 	it('waits an hour when the schema has no push tables, and does nothing without keys', async () => {

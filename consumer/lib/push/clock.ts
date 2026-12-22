@@ -169,7 +169,7 @@ export class PushClock {
 				const checked = await checkProof(proof, {
 					audience: PUSH_AUDIENCE,
 					method: REGISTER_METHOD,
-					keyOf: (did) => signingKey(did, this.#options.plc, this.#get),
+					keyOf: (did) => signingKey(did, this.#options.plc, this.#options.get),
 					...this.#options.proof
 				});
 				return { endpoint, proof, ...checked };
@@ -247,16 +247,16 @@ export class PushClock {
 			type Taken = { id: number; proof: string; items: unknown; at: string };
 			const taken = (await this.#store.rpc<Taken[]>('push_relays_take', { p_limit: 100 })) ?? [];
 			if (!taken.length) return 0;
+			const fresh = taken.filter((r) => now - Date.parse(r.at) <= RELAY_STALE_MS);
+			const stale = taken.length - fresh.length;
+			// Checked several at once, so that one server slow to answer doesn't hold up the rest.
+			const proofs = [...new Set(fresh.map((r) => r.proof))];
+			const checks = await lanes(proofs, (proof) => this.#relayProof(proof, now));
 			let n = 0;
 			let refused = 0;
-			let stale = 0;
 			let told = 0;
-			for (const relay of taken) {
-				if (now - Date.parse(relay.at) > RELAY_STALE_MS) {
-					stale++;
-					continue;
-				}
-				const checked = await this.#relayProof(relay.proof, now);
+			for (const relay of fresh) {
+				const checked = checks[proofs.indexOf(relay.proof)];
 				if (!('did' in checked)) {
 					refused++;
 					continue;
@@ -298,7 +298,7 @@ export class PushClock {
 			audience: PUSH_AUDIENCE,
 			method: RELAY_METHOD,
 			now,
-			keyOf: (did) => signingKey(did, this.#options.plc, this.#get),
+			keyOf: (did) => signingKey(did, this.#options.plc, this.#options.get),
 			...this.#options.proof
 		});
 		// Kept until the token runs out, read from its own claims: a refusal for a minute.
@@ -327,7 +327,7 @@ export class PushClock {
 			handle = known[0]?.handle ?? null;
 			if (!handle) {
 				handle = await verifiedHandle(did, this.#options.plc, {
-					get: this.#get,
+					get: this.#options.get,
 					...this.#options.handles
 				});
 			}
@@ -341,7 +341,7 @@ export class PushClock {
 	async #pdsOf(did: string, now: number): Promise<string | null> {
 		const kept = this.#pds.get(did);
 		if (kept && now - kept.at < PDS_MS) return kept.url;
-		const url = await pdsOf(did, this.#options.plc, this.#get);
+		const url = await pdsOf(did, this.#options.plc, this.#options.get);
 		this.#pds.set(did, { url, at: now });
 		return url;
 	}

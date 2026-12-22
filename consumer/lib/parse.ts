@@ -179,11 +179,17 @@ export function describe(
 	}
 }
 
-/** createdAt as a time, or null. */
-function madeOf(record: unknown): { iso: string; ms: number } | null {
+const YEAR_1 = Date.parse('0001-01-01T00:00:00Z');
+const YEAR_9999 = Date.parse('9999-12-31T23:59:59.999Z');
+
+/**
+ * createdAt as a time, or null. Date reads years that Postgres can't store,
+ * and those count as no time at all.
+ */
+export function madeOf(record: unknown): { iso: string; ms: number } | null {
 	if (!isObject(record) || typeof record.createdAt !== 'string') return null;
 	const ms = Date.parse(record.createdAt);
-	return Number.isFinite(ms) ? { iso: new Date(ms).toISOString(), ms } : null;
+	return ms >= YEAR_1 && ms <= YEAR_9999 ? { iso: new Date(ms).toISOString(), ms } : null;
 }
 
 /**

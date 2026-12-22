@@ -35,6 +35,9 @@ export function clip(text: string, most: number): string {
 				.trimEnd()}…`;
 }
 
+/** Whether a push can open this: a path on the site, with no doubled slash and no backslash before any ? or #. */
+const sitePath = (path: string) => /^\/\S*$/.test(path) && !/^[^?#]*(?:\/\/|\\)/.test(path);
+
 // ── Announcements ──
 
 export type Announcement = {
@@ -73,8 +76,7 @@ export function freshAnnouncements(did: string, answer: unknown, now: number): A
 		if (now - at > ANNOUNCEMENT_FRESH_MS) continue;
 		const until = Date.parse(typeof value.until === 'string' ? value.until : '');
 		if (Number.isFinite(until) && until <= now) continue;
-		const link =
-			typeof value.link === 'string' && /^\/(?!\/)[^\s]*$/.test(value.link) ? value.link : null;
+		const link = typeof value.link === 'string' && sitePath(value.link) ? value.link : null;
 		out.push({ uri, rkey, text, link, at });
 	}
 	return out;
@@ -178,7 +180,7 @@ export function relayMessage(
 ): PushMessage | null {
 	if (!(RELAY_ROOMS as readonly string[]).includes(row.room)) return null;
 	if (!(RELAY_REASONS as readonly string[]).includes(row.why)) return null;
-	if (!/^\/(?![/\\])[^\s]*$/.test(row.path) || row.path.length > 300) return null;
+	if (!sitePath(row.path) || row.path.length > 300) return null;
 	const who = handle ? `@${handle}` : 'Someone in the group';
 	const room = ROOM_WORDS[row.room as RelayRoom];
 	const what: Record<RelayReason, string> = {

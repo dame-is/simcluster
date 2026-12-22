@@ -22,7 +22,17 @@
 
 import type { Config } from './config.ts';
 import type { Log } from './log.ts';
-import { didOrNull, BLOCK, FOLLOW, LIKE, POST, REPOST, storedRowOf, type Row } from './parse.ts';
+import {
+	didOrNull,
+	BLOCK,
+	FOLLOW,
+	LIKE,
+	madeOf,
+	POST,
+	REPOST,
+	storedRowOf,
+	type Row
+} from './parse.ts';
 import { pdsOf, pool, readCollection, RepoError } from './net.ts';
 import { matcher, OPTOUT } from './collections.ts';
 import { retry, StoreError, type Store } from './store.ts';
@@ -189,17 +199,10 @@ async function readGraph(
 		try {
 			await readCollection(pds, account.did, collection, (page) => {
 				for (const r of page) {
-					const value = r.value as { subject?: unknown; createdAt?: unknown } | null;
-					const subject = didOrNull(value?.subject);
+					const subject = didOrNull((r.value as { subject?: unknown } | null)?.subject);
 					if (!subject || subject === account.did) continue;
 					if (tracked.has(subject)) {
-						const made = typeof value?.createdAt === 'string' ? Date.parse(value.createdAt) : NaN;
-						rows.push({
-							kind,
-							rkey: r.rkey,
-							subject,
-							made: Number.isFinite(made) ? new Date(made).toISOString() : null
-						});
+						rows.push({ kind, rkey: r.rkey, subject, made: madeOf(r.value)?.iso ?? null });
 					} else if (kind === 'follow') outside.add(subject);
 				}
 			});
@@ -251,9 +254,7 @@ export async function readOptout(
 				const first = page[0];
 				if (!first) return false;
 				has = true;
-				const at = (first.value as { createdAt?: unknown } | null)?.createdAt;
-				const ms = typeof at === 'string' ? Date.parse(at) : NaN;
-				made = Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+				made = madeOf(first.value)?.iso ?? null;
 				return false;
 			},
 			get

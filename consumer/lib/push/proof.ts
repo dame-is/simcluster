@@ -13,7 +13,7 @@
  */
 
 import { createPublicKey, ECDH, verify, type KeyObject } from 'node:crypto';
-import { didDocUrl, getJson, type FetchJson } from '../net.ts';
+import { didDocUrl, getDoc, type FetchJson } from '../net.ts';
 import { didOrNull } from '../parse.ts';
 
 export type Checked = { did: string } | { refused: string };
@@ -96,6 +96,8 @@ export function methodKey(method: unknown): { curve: Curve; key: KeyObject } | n
 	if (!method || typeof method !== 'object') return null;
 	const { type, publicKeyMultibase } = method as Record<string, unknown>;
 	if (typeof publicKeyMultibase !== 'string' || !publicKeyMultibase.startsWith('z')) return null;
+	// A real one is under 50 characters.
+	if (publicKeyMultibase.length > 100) return null;
 	const bytes = base58(publicKeyMultibase.slice(1));
 	if (!bytes) return null;
 	let curve: Curve;
@@ -122,7 +124,7 @@ export function methodKey(method: unknown): { curve: Curve; key: KeyObject } | n
 export async function signingKey(
 	did: string,
 	plc?: string,
-	get: FetchJson = getJson
+	get: FetchJson = getDoc
 ): Promise<{ curve: Curve; key: KeyObject } | null> {
 	const url = didDocUrl(did, plc);
 	if (!url) return null;
