@@ -7,9 +7,6 @@
 	import { access, building, locked } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { composer } from '#lib/bluesky/composer.svelte.ts';
-	import { group } from '#lib/atproto/group.svelte.ts';
-	import { moderation } from '#lib/atproto/moderation.svelte.ts';
-	import { client } from '#lib/clients/client.svelte.ts';
 	import Faces from '#lib/floor/Faces.svelte';
 	import ActiveNow from '#lib/floor/ActiveNow.svelte';
 	import Minimap from '#lib/floor/Minimap.svelte';
@@ -23,12 +20,12 @@
 	import { reportHref } from '#lib/forge/link.ts';
 	import { ABOUT, HOME_NAME, PAGES, SETTINGS } from '#lib/place.ts';
 	import { ROOMS, subColor, subroomsOf } from '#lib/rooms.ts';
-	import PresenceChoice from '#lib/settings/PresenceChoice.svelte';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
 	import { guide } from '#lib/tour/guide.svelte.ts';
 	import TourBar from '#lib/tour/TourBar.svelte';
 	import TourCard from '#lib/tour/TourCard.svelte';
 	import { tour } from '#lib/tour/tour.svelte.ts';
+	import AccountMenu from './AccountMenu.svelte';
 	import Appearance from './Appearance.svelte';
 	import { busy } from './busy.svelte.ts';
 	import Disc from './Disc.svelte';
@@ -46,7 +43,6 @@
 	import Wip from './Wip.svelte';
 	import { display } from './screen.svelte.ts';
 	import SheetClose from './SheetClose.svelte';
-	import SignIn from './SignIn.svelte';
 	import { lookOf } from './trail.ts';
 	import { trail } from './trail.svelte.ts';
 	import { depthOf } from './travel.ts';
@@ -126,9 +122,10 @@
 	 * Under them, how many in the cluster are active on Bluesky now, and the
 	 * way to the Map (src/lib/floor/ActiveNow.svelte).
 	 *
-	 * Your own disc opens who you are, and first in it is your profile: your
-	 * page in the Directory, or, when you are not in the list it reads, your
-	 * profile in the app you read Bluesky with.
+	 * Your own disc opens who you are (AccountMenu.svelte): your card in small,
+	 * which is the way to your profile, then your status and who sees where
+	 * you are, the pages that are yours, and signing out. On a phone, how the
+	 * site looks is in it too.
 	 *
 	 * The tools are the one thing that is on every page, so when the page
 	 * changes they change in place: the mark and the way up open beside the
@@ -143,32 +140,10 @@
 	const others = $derived(people.filter((p) => !p.you));
 	const mapInList = $derived(display.phone && now.kind === 'member' && people.length > 0);
 
-	/**
-	 * Where your profile is, found out the first time who you are is opened, so
-	 * that no page has to load the Directory for it. `slug` is null when you are
-	 * not in it. If the list can't be read (`read`), it is asked for again.
-	 */
-	let mine = $state<{ did: string; slug: string | null; read: boolean }>();
-	function whoToggled(event: ToggleEvent) {
-		const did = account.did;
-		if (event.newState !== 'open' || !did || (mine?.did === did && mine.read)) return;
-		import('#lib/directory/load.ts')
-			.then(({ loadDirectory }) => loadDirectory())
-			.then(
-				({ members }) => ({ slug: members.find((m) => m.did === did)?.slug ?? null, read: true }),
-				() => ({ slug: null, read: false })
-			)
-			.then((found) => {
-				if (account.did === did) mine = { did, ...found };
-			});
-	}
-	const profile = $derived.by(() => {
-		const did = account.did;
-		if (!did || mine?.did !== did) return undefined;
-		return mine.slug
-			? { href: resolve('/directory/[account]', { account: mine.slug }), outside: false }
-			: { href: client.profile(did), outside: true };
-	});
+	/** Whether who you are is open: what is in it reads the Directory the first time it is (AccountMenu.svelte). */
+	let whoOpen = $state(false);
+	/** Whether how the site looks is unfolded in it, on a phone. */
+	let whoLooking = $state(false);
 
 	/**
 	 * Which way the names roll: up going further in or across, down coming
@@ -984,126 +959,12 @@
 	id="site-who"
 	class="pop"
 	data-form={account.status === 'in' ? undefined : ''}
+	data-tall={whoLooking || undefined}
 	popover
 	bind:this={who}
-	ontoggle={whoToggled}
+	ontoggle={(event) => (whoOpen = event.newState === 'open')}
 >
-	{#if account.status === 'in'}
-		<!-- Who you are, and the way to your profile: a link once it is known where that is. -->
-		{#snippet me()}
-			<Disc author={{ id: account.did ?? '', name: account.name }} size={40} />
-			<span class="me-text">
-				<span class="pop-title">{account.name}</span>
-				{#if account.handle && account.handle !== account.name}
-					<span class="small muted mono">@{account.handle}</span>
-				{/if}
-			</span>
-			{#if profile}
-				<span class="me-go small">
-					{profile.outside ? `Profile ${client.inApp}` : 'Your profile'}
-					<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-						{#if profile.outside}
-							<path
-								d="M6 3.5h6.5V10M12.25 3.75 4 12"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="1.5"
-							/>
-						{:else}
-							<path
-								d="M3 8h9.5M9 4.5 12.5 8 9 11.5"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="1.5"
-							/>
-						{/if}
-					</svg>
-				</span>
-			{:else}
-				<i class="bone me-go" style:--bone-w="5.5em" aria-hidden="true"></i>
-			{/if}
-		{/snippet}
-		<div class="me-row">
-			{#if profile && !profile.outside}
-				<a class="me" href={profile.href} onclick={shut}>{@render me()}</a>
-			{:else if profile}
-				<a class="me" href={profile.href} rel="noopener noreferrer" onclick={shut}>
-					{@render me()}
-				</a>
-			{:else}
-				<div class="me">{@render me()}</div>
-			{/if}
-			<SheetClose target="site-who" />
-		</div>
-		{#if now.kind === 'member'}
-			<p class="small">{group.memberLine}</p>
-			<div class="presence">
-				<PresenceChoice />
-			</div>
-		{:else if now.kind === 'outsider'}
-			<p class="small">
-				The members’ rooms open once you’re in the group.
-				{group.invites.length ? 'You have an invitation waiting.' : ''}
-			</p>
-		{:else if now.kind === 'unknown'}
-			<p class="small">{now.error}</p>
-		{:else if now.kind === 'checking'}
-			<p class="small muted">{now.text}</p>
-		{/if}
-		{#if account.stale}
-			<p class="small">
-				This site now asks for more than your sign-in allows. Sign in again to grant it.
-			</p>
-		{/if}
-		<div class="row">
-			<a class="btn" data-size="small" href={resolve('/group')} onclick={shut}>The group</a>
-			{#if moderation.moderates}
-				<a class="btn" data-size="small" href={resolve('/backroom')} onclick={shut}>Back room</a>
-			{/if}
-			<a class="btn" data-size="small" href={resolve('/settings')} onclick={shut}>Settings</a>
-			{#if account.stale}
-				<button
-					class="btn"
-					data-size="small"
-					type="button"
-					disabled={account.busy}
-					onclick={() => account.signInAgain()}
-				>
-					Sign in again
-				</button>
-			{/if}
-			<button
-				class="btn"
-				data-size="small"
-				type="button"
-				disabled={account.busy}
-				onclick={() => account.signOut()}
-			>
-				Sign out
-			</button>
-		</div>
-	{:else}
-		<SignIn framed={false} />
-	{/if}
-	<!-- On a phone the dock has no room for a button of its own for this. -->
-	<details class="look-fold">
-		<summary>
-			<span>Appearance</span>
-			<span class="mono muted">{paletteName} · {themeName.toLowerCase()}</span>
-		</summary>
-		<div class="look-body">
-			<Appearance />
-			<a
-				class="btn more"
-				data-size="small"
-				data-kind="quiet"
-				href={resolve('/settings')}
-				onclick={shut}
-			>
-				All settings
-			</a>
-		</div>
-	</details>
+	<AccountMenu open={whoOpen} target="site-who" onpick={shut} bind:looking={whoLooking} />
 </div>
 
 <!-- Each is loaded the first time someone opens it. -->
@@ -1707,65 +1568,6 @@
 		font-weight: 700;
 	}
 
-	.me-row {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-	}
-
-	.me-row > .me {
-		flex: 1;
-		min-width: 0;
-	}
-
-	.me {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		margin: -6px -8px 0;
-		padding: 6px 8px;
-		color: inherit;
-		text-decoration: none;
-		border: var(--edge) solid transparent;
-		border-radius: var(--radius-control);
-	}
-
-	a.me:hover {
-		background: var(--bg-secondary);
-	}
-
-	.me-text {
-		display: grid;
-		flex: 1;
-		min-width: 0;
-	}
-
-	.me-text > * {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.me-go {
-		display: inline-flex;
-		flex: none;
-		align-items: center;
-		gap: 4px;
-		font-weight: 600;
-		color: var(--text-accent);
-	}
-
-	.presence {
-		padding-top: 12px;
-		border-top: var(--edge) solid var(--border-subtle);
-	}
-
-	.row {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-	}
-
 	/*
 	 * The list of places. The box keeps its edge and its shadow, and the list
 	 * inside it is what scrolls, so it can fade where there are more past an edge.
@@ -1957,10 +1759,6 @@
 
 	.more {
 		justify-self: start;
-	}
-
-	.look-fold {
-		display: none;
 	}
 
 	/*
@@ -2367,6 +2165,16 @@
 			--rolled: inset(-24px -24px 100% -24px);
 		}
 
+		/*
+		 * With how the site looks unfolded in it, that sheet is taller than a
+		 * phone: it stops short of the dock then, and scrolls.
+		 */
+		.pop[data-form][data-tall] {
+			max-height: calc(100dvh - var(--dock-space) - var(--inset-top) - 2 * var(--dock-gap));
+			overflow-y: auto;
+			overscroll-behavior: contain;
+		}
+
 		.go {
 			padding: 8px;
 		}
@@ -2403,38 +2211,6 @@
 
 		.inner .dest {
 			min-height: 44px;
-		}
-
-		.look-fold {
-			display: block;
-			padding-top: 12px;
-			border-top: 1px solid var(--border-subtle);
-		}
-
-		.look-fold summary {
-			display: flex;
-			align-items: center;
-			justify-content: space-between;
-			gap: 12px;
-			min-height: 44px;
-			font-weight: 600;
-			cursor: pointer;
-			list-style: none;
-		}
-
-		.look-fold summary::-webkit-details-marker {
-			display: none;
-		}
-
-		.look-fold summary .mono {
-			font-size: calc(0.84rem * var(--mono-scale));
-			font-weight: 500;
-		}
-
-		.look-body {
-			display: grid;
-			gap: 12px;
-			padding-top: 8px;
 		}
 	}
 </style>
