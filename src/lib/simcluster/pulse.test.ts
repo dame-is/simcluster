@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PULSE_EVERY_MS, type Pulse } from './client.ts';
-import { PulseWatch } from './pulse.svelte.ts';
+import { PulseWatch, SELDOM_MS } from './pulse.svelte.ts';
 
 const ANSWER = {
 	at: '2026-12-21T08:03:26Z',
@@ -241,6 +241,47 @@ describe('PulseWatch', () => {
 		home();
 		await vi.advanceTimersByTimeAsync(10 * PULSE_EVERY_MS);
 		expect(fetches).toHaveLength(21);
+	});
+
+	it('reads the day every half hour for a watch that wants it seldom, and the count every minute all the same', async () => {
+		const pulse = new PulseWatch();
+		const button = pulse.watch({ day: 'seldom' });
+		await vi.advanceTimersByTimeAsync(0);
+		expect(fetches).toHaveLength(1);
+		expect(days).toHaveLength(1);
+
+		await vi.advanceTimersByTimeAsync(SELDOM_MS - PULSE_EVERY_MS);
+		expect(fetches).toHaveLength(SELDOM_MS / PULSE_EVERY_MS);
+		expect(days).toHaveLength(1);
+		await vi.advanceTimersByTimeAsync(PULSE_EVERY_MS);
+		expect(days).toHaveLength(2);
+
+		button();
+		await vi.advanceTimersByTimeAsync(SELDOM_MS * 2);
+		expect(days).toHaveLength(2);
+	});
+
+	it('reads the day every five minutes while a menu is open over a button, and seldom again once it is shut', async () => {
+		const pulse = new PulseWatch();
+		pulse.watch({ day: 'seldom' });
+		await vi.advanceTimersByTimeAsync(0);
+		expect(days).toHaveLength(1);
+
+		// A menu opened six minutes on: the day the button has is too old for it, so it is read at once.
+		await vi.advanceTimersByTimeAsync(6 * PULSE_EVERY_MS);
+		expect(days).toHaveLength(1);
+		const menu = pulse.watch();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(days).toHaveLength(2);
+		await vi.advanceTimersByTimeAsync(5 * PULSE_EVERY_MS);
+		expect(days).toHaveLength(3);
+
+		// Shut again: half an hour from the last reading, not five minutes.
+		menu();
+		await vi.advanceTimersByTimeAsync(SELDOM_MS - PULSE_EVERY_MS);
+		expect(days).toHaveLength(3);
+		await vi.advanceTimersByTimeAsync(PULSE_EVERY_MS);
+		expect(days).toHaveLength(4);
 	});
 
 	it('reads the day while the Map hands over the pulse', async () => {

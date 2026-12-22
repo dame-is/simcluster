@@ -247,7 +247,7 @@ There is no live stream of a space to a browser yet. `src/lib/atproto/rooms.svel
 1. Ask the group's host for the writer set, from a cursor, which lists only the repos that changed since the last time.
 2. Pull each changed repo from its owner's server: the whole repo the first time (checked against its latest commit), and only the changes after that.
 
-It asks every 5 seconds while a channel of chat is on the screen (the Chat room, or a room's chat open over it) or someone is at the whiteboard, every 20 seconds elsewhere, and not at all while the tab is hidden. One member's server being down does not hold up anyone else's records (below).
+It asks every 2 seconds while a channel of chat is on the screen (the Chat room, or a room's chat open over it) or someone is at the whiteboard, every 20 seconds elsewhere, and not at all while the tab is hidden. Until 22 December 2026 it was every 5 seconds in the chat. When the host doesn't answer, the wait goes up to 10 seconds and then doubles, to a minute at most. The host takes 3,000 requests in five minutes from one internet address (`limits.rs` in its source, version 0.15.0), and a chat left open makes about 150 of them, so some 20 people with the chat open on one connection could reach it, at a meetup say. Their rooms would then say they can't be read just now, and try again. One member's server being down does not hold up anyone else's records (below).
 
 A round reads the members' servers eight at a time (`src/lib/atproto/lanes.ts`), those written to last first. The group's host has 20 seconds to answer. A member's server that hasn't answered in 5 seconds is no longer waited for: the round goes on without it, and what it sends shows if it comes. After 45 seconds it counts as having failed. One that failed is tried again at the next round, and if it fails again, after 30 seconds, then twice as long each time, up to ten minutes. The rooms and the spaces that open in a room of their own (redthat, Photos, Rainshare) all read this way, through `src/lib/atproto/copy.ts`, and share one lookup of where each member's server is (`resolver.ts`, `servers.ts`), so a DID document is fetched once a visit.
 
@@ -1227,7 +1227,7 @@ Video, GIFs, the newer `app.bsky.embed.gallery` (up to 20 pictures; it is new, a
 
 [jetstream-spaces](https://github.com/bluesky-social/jetstream-spaces) is Bluesky's program for keeping one up-to-date copy of many spaces. The notes here are from reading its documentation as it was on 1 December 2026. I haven't run it.
 
-It would help with one thing the browser can't do: new lines could arrive as they are written, where the site now asks every 5 or 20 seconds. The other, a first visit read from one server and not from each member's, the group's host offers already ([Opening](#opening-and-what-the-browser-keeps)). It would not replace the copy the browser keeps, which is still the quickest way to open for someone coming back.
+It would help with one thing the browser can't do: new lines could arrive as they are written, where the site now asks every 2 or 20 seconds. The other, a first visit read from one server and not from each member's, the group's host offers already ([Opening](#opening-and-what-the-browser-keeps)). It would not replace the copy the browser keeps, which is still the quickest way to open for someone coming back.
 
 It can't be used from the site as it is:
 

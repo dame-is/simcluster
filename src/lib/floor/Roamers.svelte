@@ -49,8 +49,9 @@
 	 * missing their disc is gone. A crowd coming or going at once (more than
 	 * four) just appears or goes.
 	 *
-	 * Pointing at the count in a menu of who is around lights the circles up
-	 * in the colour of its dot (./roaming.svelte.ts).
+	 * Pointing at the count in a menu of who is around, or on the button the
+	 * menu opens from, lights the circles up in the colour of its dot
+	 * (./roaming.svelte.ts).
 	 *
 	 * Someone who has asked for less motion sees the circles standing still,
 	 * here and there, and the newcomer's disc simply there, or gone.

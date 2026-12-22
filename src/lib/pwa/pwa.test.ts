@@ -9,7 +9,9 @@ import { manifest } from './manifest.ts';
  * What makes the site installable, and what a phone shows for it once it
  * is: the manifest, and the icons drawn from the favicon when the site is
  * built. These draw every icon, as the build does, and look at the pixels
- * that each platform is particular about.
+ * that each platform is particular about. The last of them run the script
+ * in src/app.html that asks an iPhone for the whole screen once the site is
+ * on its Home Screen, with stand-ins for the browser.
  */
 
 function render(icon: Icon) {
@@ -141,5 +143,63 @@ describe('the manifest', () => {
 		const html = readFileSync('src/app.html', 'utf8');
 		expect(html).toContain(`<meta name="apple-mobile-web-app-title" content="${SITE_NAME}" />`);
 		expect(html).toContain(`<span>${SITE_NAME} is loading</span>`);
+	});
+});
+
+describe('the viewport, on an iPhone', () => {
+	const html = readFileSync('src/app.html', 'utf8');
+	const written = /<meta name="viewport" content="([^"]+)"/.exec(html)?.[1] ?? '';
+	const script =
+		[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+			.map((found) => found[1])
+			.find((body) => body.includes('viewport-fit')) ?? '';
+
+	/** The page opened, from the Home Screen or in a browser, held upright or on its side. */
+	function open(from: 'home screen' | 'browser', held: 'upright' | 'on its side') {
+		const tag = { content: written };
+		const turned: (() => void)[] = [];
+		const portrait = {
+			matches: held === 'upright',
+			addEventListener: (_: string, heard: () => void) => turned.push(heard)
+		};
+		new Function('navigator', 'document', 'window', script)(
+			from === 'home screen' ? { standalone: true } : {},
+			{ querySelector: () => tag },
+			{ matchMedia: () => portrait }
+		);
+		const turn = (to: 'upright' | 'on its side') => {
+			portrait.matches = to === 'upright';
+			for (const heard of turned) heard();
+		};
+		return { tag, turn };
+	}
+
+	it('is written without asking for the whole screen, so a browser is left as it was', () => {
+		expect(written).toBe('width=device-width, initial-scale=1');
+		expect(open('browser', 'upright').tag.content).toBe(written);
+		expect(open('browser', 'on its side').tag.content).toBe(written);
+	});
+
+	it('asks for the whole screen from the Home Screen, so the dock can stand clear of its foot', () => {
+		expect(open('home screen', 'upright').tag.content).toBe(`${written}, viewport-fit=cover`);
+	});
+
+	it('stops asking while the phone is on its side, and asks again once it is upright', () => {
+		const page = open('home screen', 'on its side');
+		expect(page.tag.content).toBe(written);
+		page.turn('upright');
+		expect(page.tag.content).toBe(`${written}, viewport-fit=cover`);
+		page.turn('on its side');
+		expect(page.tag.content).toBe(written);
+	});
+
+	it('leaves the tag alone where the browser cannot be asked how it is held', () => {
+		const tag = { content: written };
+		new Function('navigator', 'document', 'window', script)(
+			{ standalone: true },
+			{ querySelector: () => tag },
+			{}
+		);
+		expect(tag.content).toBe(written);
 	});
 });
