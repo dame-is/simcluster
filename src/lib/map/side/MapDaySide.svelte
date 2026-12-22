@@ -10,10 +10,11 @@
   account, so neither does this.
 -->
 <script lang="ts">
-	import { day as longDay, fmt } from '#lib/map/format.ts';
+	import { cap, day as longDay, fmt } from '#lib/map/format.ts';
 	import {
 		arrowMinimum,
 		choiceTotal,
+		choiceWords,
 		dayCount,
 		DAY_KIND_WORDS,
 		DAY_KINDS,
@@ -73,14 +74,8 @@
 			: null
 	);
 
-	const words = $derived(
-		choice === 'all' ? { one: 'interaction', many: 'interactions' } : DAY_KIND_WORDS[choice]
-	);
-	const title = $derived(
-		choice === 'all'
-			? 'Interactions between communities'
-			: `${words.many[0].toUpperCase()}${words.many.slice(1)} between communities`
-	);
+	const words = $derived(choiceWords(choice));
+	const title = $derived(`${cap(words.many)} between communities`);
 
 	/** "Monday, December 14" and "Mon 14" from YYYY-MM-DD, in UTC. */
 	const weekday = (iso: string, style: 'long' | 'short') => {

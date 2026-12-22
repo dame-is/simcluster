@@ -31,6 +31,7 @@
  */
 
 import { contours, forceCollide, forceSimulation, forceX, forceY } from 'd3';
+import { isObject } from '#lib/data/json.ts';
 import { blocksProblem, type BlockSummary } from './networkBlocks.ts';
 
 /* ------------------------------------------------------------------ */
@@ -101,8 +102,6 @@ export type GraphSample = {
 	notes: [string, string][];
 };
 
-const isObject = (v: unknown): v is Record<string, unknown> =>
-	typeof v === 'object' && v !== null && !Array.isArray(v);
 const isIndexList = (v: unknown, below: number): v is number[] =>
 	Array.isArray(v) && v.every((n) => Number.isInteger(n) && n >= 0 && n < below);
 const isNumberList = (v: unknown, length: number): v is number[] =>
@@ -189,7 +188,6 @@ const MIN_ASPECT = 0.34;
 export type GraphView = {
 	id: string;
 	label: string;
-	about?: string;
 	/** Each drawn account's index in the file's `nodes`. Everything below is by position in this list. */
 	ids: number[];
 	x: number[];
@@ -260,7 +258,6 @@ export function buildView(sample: GraphSample, viewId: string): GraphView {
 	return {
 		id: data.id,
 		label: data.label,
-		about: data.about,
 		ids,
 		x: dots.map((d) => round1(Math.max(r[0], Math.min(WORLD_W - r[0], d.x)))),
 		y: dots.map((d) => round1(Math.max(r[0], Math.min(height - r[0], d.y)))),

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { readMusic } from '#lib/listening/stream.ts';
 import { readLive } from '#lib/map/live.ts';
-import { addressOf, fromV1, HOSTS, nextHost, protocolsOf } from './hosts.ts';
+import { addressOf, fromV1, HOSTS, nextHost, openMessage, protocolsOf } from './hosts.ts';
 import { lanesOf } from './jetstream.ts';
 import { readMessage } from './timeline.ts';
 
@@ -143,5 +143,31 @@ describe('fromV1', () => {
 			{ kind: 'identity', time_us: Number.MAX_VALUE }
 		])
 			expect(readMessage(fromV1(raw))).toEqual({ change: null, time: null, seq: null, info: null });
+	});
+});
+
+describe('openMessage', () => {
+	const empty = { change: null, time: null, seq: null, info: null };
+	const time = '2026-12-21T22:59:00.000Z';
+	const commit = { $type: 'network.bsky.jetstream.subscribeEvents#commit', seq: 7, time };
+
+	it('opens a commit, with where it puts the stream', () => {
+		expect(openMessage({ $type: 'message', payload: commit })).toEqual({
+			base: { ...empty, time: Date.parse(time), seq: 7 },
+			commit
+		});
+	});
+	it('has no commit to give for anything else, and says what the stream says of itself', () => {
+		const info = { $type: 'x#info', name: 'OutdatedCursor', message: 'Older than is kept' };
+		expect(openMessage({ payload: info })).toEqual({
+			base: { ...empty, info: { name: info.name, message: info.message } },
+			commit: null
+		});
+		expect(openMessage({ payload: { ...commit, $type: 'x#identity' } })).toEqual({
+			base: { ...empty, time: Date.parse(time), seq: 7 },
+			commit: null
+		});
+		for (const raw of [null, 'x', [], {}, { payload: null }, { payload: [] }])
+			expect(openMessage(raw)).toEqual({ base: empty, commit: null });
 	});
 });

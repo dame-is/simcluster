@@ -19,7 +19,7 @@ export const DAY_MS = 24 * HOUR;
 /** How far apart the consumer takes its samples. */
 export const SAMPLE_MS = 5 * MINUTE;
 /** Samples further apart than this are not joined. */
-const GAP_MS = 2 * SAMPLE_MS;
+export const GAP_MS = 2 * SAMPLE_MS;
 
 export type Point = { at: number; active: number };
 export type Span = { from: number; to: number };
@@ -45,9 +45,9 @@ export function dayLine(
 }
 
 /** The line in runs of points no further apart than two samples' time. */
-export function runsOf(points: readonly Point[]): Point[][] {
-	const runs: Point[][] = [];
-	let run: Point[] = [];
+export function runsOf<P extends { at: number }>(points: readonly P[]): P[][] {
+	const runs: P[][] = [];
+	let run: P[] = [];
 	for (const p of points) {
 		if (run.length && p.at - run[run.length - 1].at > GAP_MS) {
 			runs.push(run);

@@ -5,11 +5,9 @@
  */
 
 import { SvelteMap } from 'svelte/reactivity';
+import { PUBLIC_APPVIEW } from '#lib/atproto/config.ts';
 
 export type Profile = { did: string; handle?: string; displayName?: string; avatar?: string };
-
-/** Bluesky's public AppView: profiles for anyone, signed out. */
-const APPVIEW = 'https://public.api.bsky.app';
 
 /**
  * Names and avatars for the accounts whose details are open. The graph file
@@ -26,7 +24,9 @@ export function wantProfiles(dids: readonly string[]): () => void {
 	const controller = new AbortController();
 	const params = new URLSearchParams();
 	for (const did of missing.slice(0, 25)) params.append('actors', did);
-	fetch(`${APPVIEW}/xrpc/app.bsky.actor.getProfiles?${params}`, { signal: controller.signal })
+	fetch(`${PUBLIC_APPVIEW}/xrpc/app.bsky.actor.getProfiles?${params}`, {
+		signal: controller.signal
+	})
 		.then((res) => (res.ok ? res.json() : null))
 		.then((data: { profiles?: Profile[] } | null) => {
 			for (const profile of data?.profiles ?? []) profiles.set(profile.did, profile);

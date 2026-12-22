@@ -151,6 +151,7 @@
 		ratioText
 	} from '#lib/map/networkBlocks.ts';
 	import {
+		choiceWords,
 		dayArrows,
 		dayAsked,
 		dayBeside,
@@ -271,7 +272,9 @@
 	/** The layers that draw one account's interactions with another as arcs. */
 	const arcsAsked = $derived(liveAsked || replayAsked);
 	const wholeId = $derived((sample.views.find((v) => v.nodes === null) ?? sample.views[0]).id);
-	const base = $derived(buildView(sample, daysAsked || arcsAsked ? wholeId : viewId));
+	// The id on its own first, so a change of layer that keeps the view doesn't build it again.
+	const baseId = $derived(daysAsked || arcsAsked ? wholeId : viewId);
+	const base = $derived(buildView(sample, baseId));
 	// The blocks layer: the file's figures for this view, which go only as fine as its groups are large.
 	const blockView = $derived(blocksOfView(sample.blocks, base.id));
 	const blocksAsked = $derived(layer === 'blocks' && blockDepth(blockView) >= 0);
@@ -345,9 +348,11 @@
 	$effect(() => {
 		void dayTry;
 		const shown = dayShown?.day;
-		if (!shown || dayRows?.day === shown) return;
-		let live = true;
+		if (!shown) return;
+		// Another day's failure goes even when this one is already read.
 		dayError = null;
+		if (dayRows?.day === shown) return;
+		let live = true;
 		loadDay(shown).then(
 			(rows) => live && (dayRows = { day: shown, rows }),
 			(e) => live && (dayError = errorText(e, 'The day’s counts didn’t load.'))
@@ -359,11 +364,7 @@
 			? dayFigures(dayRows.rows, view.clusters, dayChoice)
 			: null
 	);
-	const dayWords = $derived(
-		dayChoice === 'all'
-			? { one: 'interaction', many: 'interactions', did: 'interacted with' }
-			: DAY_KIND_WORDS[dayChoice]
-	);
+	const dayWords = $derived(choiceWords(dayChoice));
 	// What the header's day button says: reading, failed, nothing counted yet, or the day drawn.
 	const dayState = $derived(
 		dayError ? 'error' : dayList && !dayList.length ? 'none' : dayFigs ? 'ready' : 'reading'
@@ -552,18 +553,12 @@
 				: [{ key: h.id, from, to, color: colors[from] }];
 		});
 	});
+	const groupOfDid = (did: string) => {
+		const pos = posOf.get(did);
+		return pos === undefined ? -1 : view.cluster[pos];
+	};
 	const liveCounts = $derived(
-		liveAsked
-			? countHeard(
-					live.heard,
-					(did) => {
-						const pos = posOf.get(did);
-						return pos === undefined ? -1 : view.cluster[pos];
-					},
-					liveChoice,
-					pickedDid
-				)
-			: null
+		liveAsked ? countHeard(live.heard, groupOfDid, liveChoice, pickedDid) : null
 	);
 	const liveRecent = $derived(liveAsked ? recentShown(live.heard, liveChoice, pickedDid) : []);
 	// The ledger on the map tells the same by community, always the broadest, whatever the split.
@@ -580,10 +575,6 @@
 				)
 			: []
 	);
-	const groupOfDid = (did: string) => {
-		const pos = posOf.get(did);
-		return pos === undefined ? -1 : view.cluster[pos];
-	};
 
 	// On the replay: the arcs behind the playhead, the hour it is in counted, and the latest before it.
 	const replayDrawn = $derived.by((): MapMark[] | null => {
@@ -621,11 +612,6 @@
 			size: levels[0].cluster.reduce((n, at) => n + (at === c ? 1 : 0), 0),
 			color: colorOfGroup(c, 0)
 		}))
-	);
-	const liveWords = $derived(
-		liveChoice === 'all'
-			? { many: 'interactions', did: 'interacts with' }
-			: DAY_KIND_WORDS[liveChoice]
 	);
 
 	const shared = $derived(selected >= 0 && other >= 0 ? sharedLinks(view, selected, other) : []);
@@ -978,9 +964,9 @@
 
 	const label = $derived(
 		replayAsked
-			? `Map of ${fmt(view.ids.length)} accounts in ${view.clusters.length} communities. Replay of the past week at ${momentText(player.at)}: an arc for each time one account ${liveChoice === 'all' ? 'interacted with' : liveWords.did} another just before that moment. The bar under the map moves through the week; the panel beside it counts the hour.`
+			? `Map of ${fmt(view.ids.length)} accounts in ${view.clusters.length} communities. Replay of the past week at ${momentText(player.at)}: an arc for each time one account ${choiceWords(liveChoice).did} another just before that moment. The bar under the map moves through the week; the panel beside it counts the hour.`
 			: liveAsked
-				? `Map of ${fmt(view.ids.length)} accounts in ${view.clusters.length} communities. Live: an arc appears for a moment each time one account ${liveChoice === 'all' ? 'interacts with' : liveWords.did} another. A click picks an account; the panel beside it counts what has been heard.`
+				? `Map of ${fmt(view.ids.length)} accounts in ${view.clusters.length} communities. Live: an arc appears for a moment each time one account ${liveChoice === 'all' ? 'interacts with' : DAY_KIND_WORDS[liveChoice].did} another. A click picks an account; the panel beside it counts what has been heard.`
 				: daysAsked
 					? `Map of ${fmt(view.ids.length)} accounts in ${view.clusters.length} communities, with arrows for the ${dayWords.many} between communities on ${dayShown ? day(dayShown.day) : 'one day'}. A click picks a community; the panel beside it counts every pair.`
 					: blocksAsked
@@ -1264,7 +1250,7 @@
 				{/each}
 			</ul>
 			<!-- The game the three communities play across their borders (src/routes/map/crossings). -->
-			<a class="nx-link" href={resolve('/map/crossings')}>Crossings</a>
+			<a class="nx-crossings" href={resolve('/map/crossings')}>Crossings</a>
 		</div>
 		{#if !display.phone}
 			<div class="nx-tools">{@render tools()}</div>
@@ -1564,6 +1550,7 @@
 				samples={player.samples}
 				outages={player.outages}
 				lineError={player.lineError}
+				hourError={replayHour?.state === 'error' ? replayHour.message : null}
 				at={player.at}
 				playing={player.playing}
 				speed={player.speed}

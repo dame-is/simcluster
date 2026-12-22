@@ -9,10 +9,14 @@
  * so they are used only when neither of Bluesky's can be, and left again
  * when one can. They run Jetstream v1: another address, other names for what
  * is asked, no sequence numbers, and messages of another shape, which
- * `fromV1` turns into v2's, so the rooms read one kind.
+ * `fromV1` turns into v2's, so the rooms read one kind. `openMessage` reads
+ * what every message of that kind has, before a room reads what is in it.
  *
  * Pure, so it can be tested.
  */
+
+import { isObject } from '#lib/data/json.ts';
+import type { Message } from './timeline.ts';
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -84,9 +88,6 @@ export function addressOf(
 /** The subprotocols to ask for: v2 names one, and a browser drops the socket if v1 is asked for it and doesn't answer. */
 export const protocolsOf = (host: Host): string[] => (host.version === 1 ? [] : ['xrpc.v1.json']);
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-	!!value && typeof value === 'object' && !Array.isArray(value);
-
 /** A v1 message in v2's shape. One that isn't v1's comes back as null, which every reader passes over. */
 export function fromV1(raw: unknown): unknown {
 	if (!isObject(raw) || typeof raw.kind !== 'string') return null;
@@ -102,4 +103,29 @@ export function fromV1(raw: unknown): unknown {
 		Object.assign(payload, { rev, operation, collection, rkey, cid, record });
 	}
 	return { $type: 'message', payload };
+}
+
+/**
+ * A v2 message (`{ $type: 'message', payload }`), opened: `base` is what a
+ * room's reader answers when there is nothing in it for that room, and
+ * `commit` is what it reads on, or null for a message that isn't one.
+ */
+export function openMessage(raw: unknown): {
+	base: Message & { change: null };
+	commit: Record<string, unknown> | null;
+} {
+	const base = { change: null, time: null, seq: null, info: null };
+	if (!isObject(raw) || !isObject(raw.payload)) return { base, commit: null };
+	const p = raw.payload;
+	const type = typeof p.$type === 'string' ? p.$type : '';
+	if (type.endsWith('#info')) {
+		const info = { name: String(p.name ?? ''), message: String(p.message ?? '') };
+		return { base: { ...base, info }, commit: null };
+	}
+	const time = typeof p.time === 'string' ? Date.parse(p.time) : NaN;
+	const seq = typeof p.seq === 'number' ? p.seq : null;
+	return {
+		base: { ...base, time: Number.isFinite(time) ? time : null, seq },
+		commit: type.endsWith('#commit') ? p : null
+	};
 }

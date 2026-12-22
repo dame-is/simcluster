@@ -204,7 +204,8 @@
 	// view, fits again instead of leaving the map off to one side.
 	let fitted = true;
 	let lastZoom: ZoomState = { atMin: false, atMax: false };
-	let fitFor: GraphView | null = null;
+	// The places last fitted: another layer or weight is a new view with the same `x`, and keeps the zoom.
+	let fitFor: readonly number[] | null = null;
 
 	const hover = $derived(pointing.view === view ? pointing.pos : -1);
 	const setHover = (pos: number) => {
@@ -295,8 +296,8 @@
 		untrack(() => {
 			if (!zoomer) return;
 			const first = fitFor === null;
-			if (fitFor !== view) {
-				fitFor = view;
+			if (fitFor !== view.x) {
+				fitFor = view.x;
 				fitted = true;
 			}
 			zoomer
@@ -387,6 +388,8 @@
 	};
 	const onkeydown = (e: KeyboardEvent) => {
 		if (!svgEl || !zoomer || e.target !== e.currentTarget) return;
+		// With one of these held it is the browser's shortcut, such as Alt+Left for Back.
+		if (e.altKey || e.ctrlKey || e.metaKey) return;
 		const step = 80 / t.k;
 		const pan: Record<string, [number, number]> = {
 			ArrowLeft: [step, 0],

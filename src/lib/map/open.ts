@@ -57,16 +57,6 @@ export type GraphQuery = {
 	kind: string;
 	at: string;
 };
-export const GRAPH_QUERY_KEYS = [
-	'view',
-	'layer',
-	'split',
-	'account',
-	'with',
-	'day',
-	'kind',
-	'at'
-] as const;
 
 export const isGraphHash = (hash: string) => hash === HASH;
 

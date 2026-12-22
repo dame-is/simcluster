@@ -15,6 +15,7 @@
  * (`kindValues`).
  */
 
+import { isObject } from '#lib/data/json.ts';
 import type { GraphSample, GraphView } from './networkGraph.ts';
 
 /* ------------------------------------------------------------------ */
@@ -41,8 +42,6 @@ export function tieLayerOf(layer: string): TieLayer | null {
 	if (layer === ALL_LAYER) return 'all';
 	return INTERACTION_KINDS.find((kind) => KIND_LAYERS[kind] === layer) ?? null;
 }
-
-export const layerOfTies = (layer: TieLayer) => (layer === 'all' ? ALL_LAYER : KIND_LAYERS[layer]);
 
 /** Words for each kind: "1 reply", "3 replies", "replied to". */
 export const KIND_WORDS: Record<InteractionKind, { one: string; many: string; did: string }> = {
@@ -81,9 +80,6 @@ export type InteractionFile = {
 	/** How it was gathered, for "About this map". */
 	note: string;
 };
-
-const isObject = (v: unknown): v is Record<string, unknown> =>
-	typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** An interactions file, checked, so nothing downstream asks whether an index is in range. Throws with what is wrong. */
 export function parseInteractions(raw: unknown): InteractionFile {
@@ -364,32 +360,24 @@ export type TieLines = 'strong' | 'all' | 'none';
  * half and the top tenth, so a pair's band does not change with how many
  * are drawn. "strong" keeps each account's `per` strongest ties: every
  * account then has a line, and a crowd does not become a solid mat.
+ *
+ * It reads `pairs` once and relies on their order, strongest first.
  */
 export function tieBands(ties: Ties, lines: TieLines, per = 2): [number, number][][] {
 	const bands: [number, number][][] = [[], [], []];
-	if (lines === 'none' || !ties.pairs.length) return bands;
-	const sorted = ties.pairs.map((p) => p.w).sort((x, y) => x - y);
-	const cut = (q: number) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
+	const { pairs } = ties;
+	if (lines === 'none' || !pairs.length) return bands;
+	const last = pairs.length - 1;
+	const cut = (q: number) => pairs[last - Math.min(last, Math.floor(q * pairs.length))].w;
 	const mid = cut(0.5);
 	const top = cut(0.9);
-	let keep: ((p: Ties['pairs'][number]) => boolean) | null = null;
-	if (lines === 'strong') {
-		const n = ties.out.length;
-		const chosen = new Set<number>();
-		const strength = (a: number, b: number) =>
-			(ties.out[a].get(b) ?? 0) + (ties.out[b].get(a) ?? 0);
-		for (let a = 0; a < n; a++) {
-			const partners = [...new Set([...ties.out[a].keys(), ...ties.in[a].keys()])];
-			partners
-				.sort((p, q) => strength(a, q) - strength(a, p) || p - q)
-				.slice(0, per)
-				.forEach((b) => chosen.add(a < b ? a * n + b : b * n + a));
-		}
-		keep = (p) => chosen.has(p.a * n + p.b);
-	}
-	for (const p of ties.pairs) {
-		if (keep && !keep(p)) continue;
-		bands[p.w >= top ? 2 : p.w >= mid ? 1 : 0].push([p.a, p.b]);
+	/** How many of each account's pairs have been passed, all of them at least as strong as the next. */
+	const met = ties.out.map(() => 0);
+	for (const { a, b, w } of pairs) {
+		const keep = lines === 'all' || met[a] < per || met[b] < per;
+		met[a]++;
+		met[b]++;
+		if (keep) bands[w >= top ? 2 : w >= mid ? 1 : 0].push([a, b]);
 	}
 	return bands;
 }

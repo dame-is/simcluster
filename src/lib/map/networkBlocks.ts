@@ -16,6 +16,7 @@
  * level only where its own split finds the same groups (`blockLevelFor`).
  */
 
+import { isObject } from '#lib/data/json.ts';
 import type { CommunityLevel } from './networkCommunities.ts';
 
 /** The smallest group the summary gives figures for. */
@@ -228,8 +229,6 @@ export function summarizeBlocks(
 /* Checking                                                             */
 /* ------------------------------------------------------------------ */
 
-const isObject = (v: unknown): v is Record<string, unknown> =>
-	typeof v === 'object' && v !== null && !Array.isArray(v);
 const isCount = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
 const isCounts = (v: unknown, length: number): v is number[] =>
 	Array.isArray(v) && v.length === length && v.every(isCount);

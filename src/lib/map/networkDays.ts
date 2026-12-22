@@ -58,10 +58,15 @@ export const DAY_KIND_WORDS: Record<DayKind, { one: string; many: string; did: s
 export const dayChoiceOf = (kind: string): DayChoice =>
 	(DAY_KINDS as readonly string[]).includes(kind) ? (kind as DayKind) : 'all';
 
+/** The words for a choice: its kind's, or those for every kind. */
+export const choiceWords = (choice: DayChoice) =>
+	choice === 'all'
+		? { one: 'interaction', many: 'interactions', did: 'interacted with' }
+		: DAY_KIND_WORDS[choice];
+
 /** "1,204 likes", "1 reply", or with all of them, "1,204 interactions". */
 export function dayCount(choice: DayChoice, n: number): string {
-	const words =
-		choice === 'all' ? { one: 'interaction', many: 'interactions' } : DAY_KIND_WORDS[choice];
+	const words = choiceWords(choice);
 	return `${n.toLocaleString('en-US')} ${n === 1 ? words.one : words.many}`;
 }
 
@@ -162,12 +167,10 @@ export type DayFigures = {
 	flows: DayFlow[];
 	/** Interactions of the kinds counted between two of the cluster's accounts. */
 	total: number;
-	/** Of those: inside one community, between two, and with a member the map doesn't place. */
+	/** Of those: inside one community, between two, and with a member the map doesn't place (`?`, for those who joined after the graph was drawn). */
 	inside: number;
 	between: number;
 	unplaced: number;
-	/** The groups the map doesn't place (`?`, for members who joined after the graph was drawn). */
-	unplacedGroups: string[];
 	/** Each community's interactions with every other community, given and got. */
 	given: number[];
 	got: number[];
@@ -189,7 +192,6 @@ export function dayFigures(
 	const counted: readonly DayKind[] = choice === 'all' ? ALL_DAY_KINDS : [choice];
 	const byKind = zero();
 	const pairs = new Map<string, DayFlow>();
-	const unplacedGroups = new Set<string>();
 	const unplacedKinds = zero();
 
 	const inCluster = rows.filter(
@@ -202,8 +204,6 @@ export function dayFigures(
 		const from = at.get(row.from_community);
 		const to = at.get(row.to_community);
 		if (from === undefined || to === undefined) {
-			if (from === undefined) unplacedGroups.add(row.from_community);
-			if (to === undefined) unplacedGroups.add(row.to_community);
 			unplacedKinds[kind] += row.n;
 			continue;
 		}
@@ -255,7 +255,6 @@ export function dayFigures(
 		inside,
 		between,
 		unplaced,
-		unplacedGroups: [...unplacedGroups].sort(),
 		given,
 		got,
 		byKind

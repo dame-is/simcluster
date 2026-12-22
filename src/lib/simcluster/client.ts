@@ -54,9 +54,7 @@ type ColumnType =
 	/** A day, as YYYY-MM-DD. Kept as that text. */
 	| 'date'
 	/** A moment (timestamptz), as milliseconds since 1970. */
-	| 'time'
-	/** Anything JSON can hold, left for the caller to read. */
-	| 'json';
+	| 'time';
 
 type ValueOf<C extends ColumnType> = C extends 'text' | 'date'
 	? string
@@ -66,7 +64,7 @@ type ValueOf<C extends ColumnType> = C extends 'text' | 'date'
 			? number
 			: C extends 'bool'
 				? boolean
-				: unknown;
+				: never;
 
 /**
  * The relations the site reads, and the columns it reads from each. This is
@@ -334,6 +332,18 @@ export function checkPulse(body: unknown): Pulse {
 	};
 }
 
+/** Longer than this and a request is given up, so one that never answers can't stop the asking. */
+const TIMEOUT_MS = 20_000;
+
+/** The time limit, joined with the caller's own signal where there is one. */
+function limited(signal: AbortSignal | null | undefined): AbortSignal {
+	const timeout = AbortSignal.timeout(TIMEOUT_MS);
+	if (!signal) return timeout;
+	// Browsers from before 2024 lack AbortSignal.any: there the caller's signal goes alone, since
+	// without it a read let go of would still write its answer.
+	return 'any' in AbortSignal ? AbortSignal.any([signal, timeout]) : signal;
+}
+
 /** One request whose answer is JSON, with every way it can fail said in words. */
 export async function getJson(
 	what: string,
@@ -343,7 +353,7 @@ export async function getJson(
 ): Promise<unknown> {
 	let res: Response;
 	try {
-		res = await fetcher(url, init);
+		res = await fetcher(url, { ...init, signal: limited(init.signal) });
 	} catch (e) {
 		if (isAbort(e)) throw e;
 		throw new ReadError(
@@ -410,8 +420,7 @@ const EXPECTED: Record<ColumnType, string> = {
 	int: 'a whole number',
 	bool: 'true or false',
 	date: 'a day (YYYY-MM-DD)',
-	time: 'a time',
-	json: 'JSON'
+	time: 'a time'
 };
 
 /** A column's value checked, and turned into what the site uses; `undefined` if it isn't that. */
@@ -434,8 +443,6 @@ export function readValue(type: ColumnType, value: unknown): unknown {
 			const ms = Date.parse(value);
 			return Number.isFinite(ms) ? ms : undefined;
 		}
-		case 'json':
-			return value;
 	}
 }
 

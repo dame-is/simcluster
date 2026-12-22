@@ -29,6 +29,8 @@
  * matches and the panel shows no portrait rather than a stale one.
  */
 
+import { isObject } from '#lib/data/json.ts';
+
 /** One measure, the community's value against the comparison's. */
 export type PortraitFigure = {
 	label: string;
@@ -101,8 +103,6 @@ export function groupKey(viewId: string, dids: readonly string[]): string {
 	return `${viewId}:${dids.length}:${(h >>> 0).toString(16).padStart(8, '0')}`;
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> =>
-	typeof v === 'object' && v !== null && !Array.isArray(v);
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isList = (v: unknown, each: (x: unknown) => boolean) => Array.isArray(v) && v.every(each);
 

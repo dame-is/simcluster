@@ -7,6 +7,8 @@
  * Pure apart from `readBoard`, which asks Supabase for it.
  */
 
+import { isObject } from '#lib/data/json.ts';
+
 export const TEAMS = ['A', 'B', 'C'] as const;
 export type Team = (typeof TEAMS)[number];
 
@@ -56,9 +58,6 @@ export type Board = {
 	/** The season shown: the one on now, else the next, else the last. Null when there is none yet. */
 	season: Season | null;
 };
-
-const isObject = (value: unknown): value is Record<string, unknown> =>
-	typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const count = (value: unknown): number | null =>
 	typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : null;
@@ -204,6 +203,3 @@ export function leaders(crossed: PerTeam, teams: PerTeam): Team[] {
 
 /** The two teams a border lies between. */
 export const sidesOf = (border: Border): [Team, Team] => [border[0] as Team, border[1] as Team];
-
-/** The border between two different teams. */
-export const borderOf = (a: Team, b: Team): Border => [a, b].sort().join('') as Border;

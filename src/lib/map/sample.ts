@@ -50,14 +50,18 @@ export function loadGraphSample(id: string): Promise<GraphSample> {
 
 const portraits = new Map<string, Promise<PortraitFile | null>>();
 
-/** A graph's community portraits, read once per visit. A graph with no portraits file is not an error: its communities have none. */
+/** A graph's community portraits, read once per visit. A graph with no portraits file is not an error: its communities have none. A failed read is tried again next time. */
 export function loadPortraits(id: string): Promise<PortraitFile | null> {
 	let pending = portraits.get(id);
 	if (!pending) {
 		const url = GRAPH_SAMPLES.find((s) => s.id === id)?.portraits;
 		pending = url
 			? fetch(url)
-					.then((res) => (res.ok ? res.json() : null))
+					.then((res) => {
+						if (res.status === 404) return null;
+						if (!res.ok) throw new Error(`The portraits didn't load (${res.status}).`);
+						return res.json();
+					})
 					.then((raw) => (raw ? parsePortraits(raw) : null))
 			: Promise.resolve(null);
 		pending.catch(() => portraits.delete(id));

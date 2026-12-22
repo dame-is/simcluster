@@ -18,6 +18,8 @@
  * Pure, so it can be tested without a browser.
  */
 
+import { isObject } from '#lib/data/json.ts';
+import { openMessage } from '#lib/feed/hosts.ts';
 import type { Heard } from '#lib/feed/jetstream.ts';
 import { OLD_MS } from '#lib/feed/timeline.ts';
 import { DAY_KIND_WORDS, type DayKind } from './networkDays.ts';
@@ -59,11 +61,7 @@ export type Interaction = {
 	uri: string;
 };
 
-const EMPTY: Heard<Interaction[]> = { change: null, time: null, seq: null, info: null };
-
 type Json = Record<string, unknown>;
-const isObject = (value: unknown): value is Json =>
-	!!value && typeof value === 'object' && !Array.isArray(value);
 
 const DID = /^did:[a-z]+:[a-zA-Z0-9._:%-]+$/;
 const didOrNull = (value: unknown): string | null =>
@@ -145,18 +143,11 @@ export function interactionsOf(
  * the Feed and the consumer.
  */
 export function readLive(raw: unknown): Heard<Interaction[]> {
-	if (!isObject(raw) || !isObject(raw.payload)) return EMPTY;
-	const p = raw.payload;
-	const type = typeof p.$type === 'string' ? p.$type : '';
-	if (type.endsWith('#info'))
-		return { ...EMPTY, info: { name: String(p.name ?? ''), message: String(p.message ?? '') } };
-	const time = typeof p.time === 'string' ? Date.parse(p.time) : NaN;
-	const seq = typeof p.seq === 'number' ? p.seq : null;
-	const base = { ...EMPTY, time: Number.isFinite(time) ? time : null, seq };
-	if (!type.endsWith('#commit')) return base;
+	const { base, commit } = openMessage(raw);
+	if (!commit) return base;
 
-	const { collection, rkey, operation, record } = p;
-	const actor = didOrNull(p.did);
+	const { collection, rkey, operation, record } = commit;
+	const actor = didOrNull(commit.did);
 	if (!actor || typeof collection !== 'string' || typeof rkey !== 'string') return base;
 	if (operation !== 'create' || !isObject(record)) return base;
 	const seen = base.time ?? Date.now();

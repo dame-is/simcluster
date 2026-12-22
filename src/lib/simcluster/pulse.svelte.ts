@@ -49,8 +49,6 @@ import {
 } from './client.ts';
 import { DAY_MS, MINUTE, SAMPLE_MS, type Point } from './spark.ts';
 
-/** Longer than this and a read is given up, so a request that never answers can't stop the asking. */
-const TIMEOUT_MS = 20_000;
 /** A day has 288 samples; more than this means the filter went wrong. */
 const MOST_DAY_SAMPLES = 600;
 /** How often the day is read for a watch that draws it small. */
@@ -65,7 +63,7 @@ export function readDay(since: number, options: { fetch?: typeof fetch } = {}): 
 			where: [['at', `gte.${new Date(since).toISOString()}`]],
 			order: ['at']
 		},
-		{ ...options, most: MOST_DAY_SAMPLES, signal: AbortSignal.timeout(TIMEOUT_MS) }
+		{ ...options, most: MOST_DAY_SAMPLES }
 	);
 }
 
@@ -113,7 +111,7 @@ export class PulseWatch {
 
 	/** The options are for tests: the pulse and the samples themselves, a minute, five and thirty, unless given. */
 	constructor({
-		read = () => readPulse(PULSE_MINUTES, { signal: AbortSignal.timeout(TIMEOUT_MS) }),
+		read = () => readPulse(PULSE_MINUTES),
 		every = PULSE_EVERY_MS,
 		readDay: day = (since) => readDay(since),
 		dayEvery = SAMPLE_MS,

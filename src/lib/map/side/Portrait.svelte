@@ -118,7 +118,7 @@
 							{r.mine}
 							<!-- ▲ or ▼ where the gap is three standard errors or more, with words for a screen reader. -->
 							{#if r.z != null && Math.abs(r.z) >= 3}
-								<span class="nx-mark">
+								<span class="nx-figs-mark">
 									<span aria-hidden="true">{r.z > 0 ? '▲' : '▼'}</span>
 									<span class="sr-only">{r.z > 0 ? ' (clearly higher)' : ' (clearly lower)'}</span>
 								</span>

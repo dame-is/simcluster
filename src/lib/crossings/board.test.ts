@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { borderOf, leaders, parseBoard, readBoard, BoardError, sidesOf } from './board.ts';
+import { leaders, parseBoard, readBoard, BoardError, sidesOf } from './board.ts';
 
 /** A board as the test database sent it (consumer/sql/test_crossings.sql), trimmed. */
 const SAMPLE = {
@@ -121,8 +121,7 @@ describe('leaders', () => {
 });
 
 describe('borders', () => {
-	it('names each border one way', () => {
-		expect(borderOf('C', 'A')).toBe('AC');
+	it('names the two teams either side', () => {
 		expect(sidesOf('BC')).toEqual(['B', 'C']);
 	});
 });

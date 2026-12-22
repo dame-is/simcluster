@@ -16,14 +16,12 @@
 
 import { OPTOUT } from '#lib/atproto/config.ts';
 import { own, XrpcError, type Fetcher } from '#lib/atproto/xrpc.ts';
+import { isObject } from '#lib/data/json.ts';
 
 /** Whether someone is opted out, and since when when the records say. */
 export type OptoutRecord = { out: boolean; since: number | null };
 
 type Listed = { uri: string; value?: unknown };
-
-const isObject = (value: unknown): value is Record<string, unknown> =>
-	typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** The most records looked through: more than anyone makes by pressing a button. */
 const MOST = 500;

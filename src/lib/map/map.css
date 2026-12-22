@@ -129,7 +129,7 @@
 }
 
 /* The way to Crossings, after the key. */
-.nx-link {
+.nx-crossings {
 	flex: none;
 	font-size: 0.86rem;
 	font-weight: 600;
@@ -137,7 +137,7 @@
 	text-underline-offset: 3px;
 }
 
-.nx-link:hover {
+.nx-crossings:hover {
 	color: var(--text-primary);
 }
 
@@ -1278,6 +1278,12 @@
 	margin-left: auto;
 }
 
+/* Why the replay has stopped at an hour, on a line of its own so a phone's one row of controls has room. */
+.nx-tl-failed {
+	font-size: 0.8rem;
+	color: var(--text-secondary);
+}
+
 /* The week. Grabbing it anywhere moves the playhead there. */
 .nx-tl-track {
 	position: relative;
@@ -2035,7 +2041,7 @@ button.nx-row[aria-pressed='true'] .nx-row-bar {
 	color: var(--text-tertiary);
 }
 
-.nx-mark {
+.nx-figs-mark {
 	margin-left: 3px;
 	font-size: 0.65rem;
 	color: var(--text-secondary);
@@ -2249,14 +2255,11 @@ button.nx-row[aria-pressed='true'] .nx-row-bar {
 		grid-template-rows: minmax(0, 1fr) auto auto;
 	}
 
-	.nx-body[data-replay] > .nx-side {
-		grid-row: 3;
-		grid-column: 1;
-	}
-
 	/* The bar keeps to one row of controls (the header says the time) and a
 	   short track, and the panel gives up some height, so the map keeps room. */
 	.nx-body[data-replay] > .nx-side {
+		grid-row: 3;
+		grid-column: 1;
 		max-height: 28dvh;
 	}
 
@@ -2325,13 +2328,10 @@ button.nx-row[aria-pressed='true'] .nx-row-bar {
 
 	/* The line saying what is drawn goes under the name where it doesn't fit beside it. */
 	.nx-title {
+		flex: 1 1 auto;
 		flex-wrap: wrap;
 		align-items: baseline;
 		gap: 2px 8px;
-	}
-
-	.nx-title {
-		flex: 1 1 auto;
 	}
 
 	.nx-title h1 {

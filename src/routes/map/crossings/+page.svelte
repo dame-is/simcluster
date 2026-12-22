@@ -10,7 +10,6 @@
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { OPTOUT } from '#lib/atproto/config.ts';
 	import {
-		BORDERS,
 		leaders,
 		readBoard,
 		share,
@@ -33,7 +32,7 @@
 	const room = roomById('map')!;
 	const connection = __SUPABASE__;
 
-	/** How often the board is read again while the page is open: the consumer counts once a minute. */
+	/** How often the board is read again while the page is in view: the consumer counts once a minute. */
 	const EVERY_MS = 2 * 60_000;
 
 	let board = $state.raw<Board | null>(null);
@@ -54,13 +53,15 @@
 	}
 
 	$effect(() => {
+		const look = () => {
+			if (document.visibilityState === 'visible') void read();
+		};
 		void read();
-		const timer = setInterval(read, EVERY_MS);
-		const back = () => void read();
-		window.addEventListener('focus', back);
+		const timer = setInterval(look, EVERY_MS);
+		document.addEventListener('visibilitychange', look);
 		return () => {
 			clearInterval(timer);
-			window.removeEventListener('focus', back);
+			document.removeEventListener('visibilitychange', look);
 		};
 	});
 
