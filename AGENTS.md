@@ -73,6 +73,7 @@ Some things have one name on the site and another in the code.
 
 | Word              | What it is                                                                                                                                                |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a hangout         | What the site calls itself, and "a third space" in its one line (`SITE_LINE`). Always with "a": it is not the simcluster's official site.                 |
 | Home, the floor   | The canvas of rooms. The page is Home; the code says floor (`src/lib/floor/`, `FLOOR`).                                                                   |
 | room              | One of the fourteen on Home, listed in `ROOMS` in `src/lib/rooms.ts`. `OPEN_ROOMS` are for anyone, and `CLOSED_ROOMS` keep a page but are listed nowhere. |
 | subroom           | A room inside Landmarks (`Subroom` in `rooms.ts`).                                                                                                        |
@@ -127,6 +128,7 @@ When what the site does changes, update its entry in `docs/status.md` (most part
 
 The README, the docs, the comments and the commit messages share one way of writing. `src/lib/writing.test.ts` holds the files to the em dash and the spelling rules (it leaves out tests, whose inputs are real titles and posts, and the consumer's SQL migrations); the rest is for you to keep:
 
+- The site is a hangout for the simcluster, and in its one line a third space, always with "a". Nobody runs the simcluster, so the site is not its official site and is never "the website of the simcluster". Being in the group is not being in the simcluster either: write "members of the group". "Space" by itself still means an atproto space.
 - Plain words for what a person sees and does: "the page shows bones while the rooms open", not "renders skeleton loaders while data is fetched".
 - People, members and visitors, not users.
 - British spelling: colour, licence.

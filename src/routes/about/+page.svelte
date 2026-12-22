@@ -428,9 +428,16 @@
 				<section id="site">
 					<h2>This site</h2>
 					<p>
-						The simcluster has a group on the Atmosphere, at
-						<a href={GROUP_URL} rel="noopener noreferrer">{new URL(GROUP_URL).host}</a>, and this is
-						that group’s site.
+						This site is a hangout for the simcluster, started by one of the people in it. It is not
+						the simcluster’s official site, and nothing could be: nobody runs the simcluster, and as
+						the post quoted above puts it, “no-one owns the simcluster”.{@render cite('owns')} So the
+						site doesn’t speak for the simcluster.
+					</p>
+					<p>
+						The members’ rooms are for a group on the Atmosphere, at
+						<a href={GROUP_URL} rel="noopener noreferrer">{new URL(GROUP_URL).host}</a>. The group
+						is the site’s own. It can be joined and left, which the simcluster can’t, and nobody has
+						to be in it to be part of the simcluster.
 					</p>
 					<p>
 						The site is a work in progress. Rooms are still being added, and parts of it have not

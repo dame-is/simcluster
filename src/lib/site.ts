@@ -4,8 +4,38 @@ import type { Tier } from '#lib/directory/members.ts';
 
 export const SITE_NAME = 'simcluster';
 
-/** The group's own line about itself, from its Atmosphere profile. */
-export const SITE_LINE = 'A place for the simcluster to hang, collaborate, play, and more.';
+/**
+ * What the site says it is, in one line. Home's description and share card,
+ * the overview, a phone's sheet on Home and the install manifest all say it
+ * in these words.
+ *
+ * It is the group's own line from its Atmosphere profile ("a place for the
+ * simcluster to hang, collaborate, play, and more") with "a place" made "a
+ * third space" on 22 December 2026, so that it reads as one place among
+ * others. The profile is changed on Canopy, not here, and still said "a
+ * place" that day. The Group page shows the profile's own words and falls
+ * back to these.
+ *
+ * The site is a hangout for the simcluster and not its official site: in a
+ * line it is "a third space", in a sentence "a hangout", always with "a".
+ * AGENTS.md has the rule, under "Docs are part of the change".
+ */
+export const SITE_LINE = 'A third space for the simcluster to hang, collaborate, play, and more.';
+
+/**
+ * Whose voice the site is not. Nobody runs the simcluster (the About page
+ * has the sources for that), so the site can't speak for it, and Home's note
+ * to a visitor says so in these words.
+ */
+export const SITE_STANDING = 'Nobody runs the simcluster, and this site doesn’t speak for it.';
+
+/**
+ * What the group is not. It is how the site knows who the members' rooms
+ * are for, and the simcluster itself has nothing to join. The Group page and
+ * the invitation that follows signing in say so, where joining is offered.
+ */
+export const GROUP_STANDING =
+	'The group is this hangout’s own. Nobody has to be in it to be part of the simcluster.';
 
 /** The code, on GitHub. Pull requests are opened there, and issues can be too. */
 export const REPO_URL = 'https://github.com/dame-is/simcluster';
