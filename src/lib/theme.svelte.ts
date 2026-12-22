@@ -121,8 +121,9 @@ class Theme {
 		const { shade, palette } = this;
 		if (root.dataset.theme === shade && root.dataset.palette === palette) return;
 		const put = () => {
-			root.dataset.theme = shade;
-			root.dataset.palette = palette;
+			// Read now, not when `wear` was called: another choice may have come before the page was ready to change.
+			root.dataset.theme = this.shade;
+			root.dataset.palette = this.palette;
 			paintBar();
 		};
 		if (

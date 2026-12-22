@@ -2,8 +2,8 @@
  * The simcluster mark, alive.
  *
  * The mark is eleven accounts in three communities. Nothing about its shape is
- * stored: every frame the three outlines are worked out again from where the
- * accounts are, so they flex, part and join as the accounts move.
+ * stored: each time it is drawn the three outlines are worked out again from
+ * where the accounts are, so they flex, part and join as the accounts move.
  *
  * The follows spell the site's initials. Four accounts of the first community
  * are joined in a row that reads as an S, and four of the second as a C. The
@@ -83,6 +83,10 @@ const INSET = 2; // how far an outline stays inside its ground
 const ROUND = 3; // how round the corner is where a border meets the shore
 const HOLE = 5.2; // the hole that shows an account
 const CENTRE = [49, 49];
+/** The fastest an account moves while the mark is `gentle`, in the drawing's units a second. */
+const GENTLE = 10;
+/** The least time between two drawings while it is, in milliseconds: every other frame at 60 a second. */
+const SLOW_FRAME = 26;
 
 // x, y and community (0, 1, 2) of each account when the mark is at rest.
 export const HOME: [number, number, number][] = [
@@ -288,8 +292,12 @@ export function outlines(
 
 	// Those are not true distances yet. Dividing by how fast a value changes
 	// makes it one, near enough, close to where it crosses zero.
-	const slope = (v: Float32Array, at: number) =>
-		Math.max(Math.hypot(v[at + 1] - v[at - 1], v[at + nx] - v[at - nx]) / (2 * step), 0.25);
+	const slope = (v: Float32Array, at: number) => {
+		const across = v[at + 1] - v[at - 1];
+		const down = v[at + nx] - v[at - nx];
+		// Not Math.hypot, which is slower and draws the same: this is worked out at every point.
+		return Math.max(Math.sqrt(across * across + down * down) / (2 * step), 0.25);
+	};
 
 	// Inland the land's value changes slowly and that guess runs short, so it is
 	// trusted beside the shore only, and the rest is counted in from there.
@@ -974,6 +982,25 @@ export class Mark {
 		this.onstir?.();
 	}
 
+	/**
+	 * Whether everything it is doing is slow: drifting, breathing, or an
+	 * account staying where it went. Arriving, waiting, a signal, an account on
+	 * its way and any answer to a person are not.
+	 */
+	get gentle(): boolean {
+		return (
+			!this.plan &&
+			!this.waiting &&
+			!this.level.wait &&
+			!this.pointer.over &&
+			!this.poke &&
+			!this.clench &&
+			!this.rings.length &&
+			!this.hop &&
+			this.VX.every((v, i) => Math.hypot(v, this.VY[i]) < GENTLE)
+		);
+	}
+
 	/** How long until it next means to do something by itself, in seconds. */
 	quiet() {
 		const c = this.cfg;
@@ -1467,7 +1494,9 @@ export class Mark {
 
 /**
  * Keeps a mark going: a frame at a time while something is happening, and
- * asleep until the next thing is due while nothing is. Returns what stops it.
+ * asleep until the next thing is due while nothing is. What is slow looks the
+ * same drawn half as often, so it is, since working out the outlines is most
+ * of what an open page does. Returns what stops it.
  */
 export function run(mark: Mark): () => void {
 	let frame = 0;
@@ -1481,6 +1510,10 @@ export function run(mark: Mark): () => void {
 		frame = requestAnimationFrame(step);
 	};
 	const step = (now: number) => {
+		if (mark.gentle && now - last < SLOW_FRAME) {
+			frame = requestAnimationFrame(step);
+			return;
+		}
 		const moved = mark.tick(Math.min(0.05, Math.max(0, now - last) / 1000));
 		last = now;
 		if (moved) {

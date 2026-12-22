@@ -15,8 +15,7 @@ import { prefersReducedMotion } from 'svelte/motion';
 import type { AnimationConfig } from 'svelte/animate';
 import type { TransitionConfig } from 'svelte/transition';
 
-/** The four lengths of time, in milliseconds: a press, something quick, a panel, travel. */
-export const PRESS = 120;
+/** Three lengths of time, in milliseconds: something quick, a panel, travel. */
 export const QUICK = 180;
 export const PANEL = 240;
 export const TRAVEL = 340;

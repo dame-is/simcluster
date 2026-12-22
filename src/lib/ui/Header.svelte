@@ -147,17 +147,21 @@
 	/**
 	 * Where your profile is, found out the first time who you are is opened:
 	 * your name in the Directory's addresses, or null when you are not in it.
-	 * The Directory's code is loaded then too, not with every page.
+	 * The Directory's code is loaded then too, not with every page. If the list
+	 * can't be read (`read`), it is asked for again the next time.
 	 */
-	let mine = $state<{ did: string; slug: string | null }>();
+	let mine = $state<{ did: string; slug: string | null; read: boolean }>();
 	function whoToggled(event: ToggleEvent) {
 		const did = account.did;
-		if (event.newState !== 'open' || !did || mine?.did === did) return;
+		if (event.newState !== 'open' || !did || (mine?.did === did && mine.read)) return;
 		import('#lib/directory/load.ts')
-			.then(({ slugOf }) => slugOf(did))
-			.catch(() => null)
-			.then((slug) => {
-				if (account.did === did) mine = { did, slug };
+			.then(({ loadDirectory }) => loadDirectory())
+			.then(
+				({ members }) => ({ slug: members.find((m) => m.did === did)?.slug ?? null, read: true }),
+				() => ({ slug: null, read: false })
+			)
+			.then((found) => {
+				if (account.did === did) mine = { did, ...found };
 			});
 	}
 	const profile = $derived.by(() => {
@@ -1537,13 +1541,6 @@
 	.about {
 		width: 38px;
 		padding: 0;
-	}
-
-	/* On the About page, the ⓘ is lit, as the place it names is in the list of places. */
-	.about[aria-current='page'] {
-		color: var(--accent-soft-fg);
-		background: var(--accent-soft);
-		border-color: var(--accent-soft-border);
 	}
 
 	.bell {

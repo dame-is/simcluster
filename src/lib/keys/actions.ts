@@ -11,8 +11,8 @@
  * works from a box (⌘K, to open the overview).
  *
  * Going somewhere is two keys, G and then a letter, as on GitHub and in
- * Gmail, so that thirteen rooms and a few pages do not use up the alphabet
- * on their own.
+ * Gmail, so that the rooms and a few pages do not use up the alphabet on
+ * their own.
  *
  * Pure, so it can be tested without a browser.
  */

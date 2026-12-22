@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { access } from '#lib/atproto/access.svelte.ts';
+	import { access, openToAll } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import {
 		arrivalFor,
@@ -115,12 +115,11 @@
 	// Your own picture, whatever your profile asks of signed-out apps: this is you, signed in.
 	const me = $derived(account.did ? profiles.get(account.did) : undefined);
 	const tiers = INVITED_TIERS.join(' or ');
-	/** The rooms joining opens, as a sentence names them: "chat, redth.at… and whiteboard". */
-	const roomNames = ROOMS.filter((room) => room.keeps).map((room) => room.name.toLowerCase());
-	const membersRooms =
-		roomNames.length > 1
-			? `${roomNames.slice(0, -1).join(', ')} and ${roomNames.at(-1)}`
-			: roomNames[0];
+	const named = (rooms: typeof ROOMS) =>
+		new Intl.ListFormat('en-GB').format(rooms.map((room) => room.name));
+	/** The rooms joining opens, by name, and the ones open to everyone. */
+	const membersRooms = `members’ rooms (${named(ROOMS.filter((room) => !openToAll(room)))})`;
+	const openRooms = named(ROOMS.filter(openToAll));
 	const firstInvited = $derived(
 		told?.kind === 'outsider' && !!told.tier && INVITED_TIERS.includes(told.tier)
 	);
@@ -323,7 +322,7 @@
 						show up the next time you open the site.
 					</p>
 					<p class="small muted">
-						Until then, the Feed, the Map, the Directory and Landmarks are open to everyone.
+						Until then, {openRooms} are open to everyone.
 					</p>
 				{:else if told.policy === 'invite'}
 					<h2 id="{uid}-title" class="display">Hey, glad you’re here</h2>

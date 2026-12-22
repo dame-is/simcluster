@@ -23,9 +23,8 @@
 
 import favicon from '#lib/assets/favicon.svg?raw';
 
-/** The paper and the ink, as the default palette has them in light (src/palettes.css). */
+/** The paper, as the default palette has it in light (src/palettes.css). */
 export const PAPER = '#f9f5ee';
-export const INK = '#1f1400';
 
 export type IconKind = 'any' | 'maskable' | 'apple' | 'badge';
 

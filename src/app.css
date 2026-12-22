@@ -429,7 +429,8 @@ textarea {
 	font-size: 0.86rem;
 }
 
-.btn[aria-pressed='true'] {
+/* Pressed, or the way to the page that is open. */
+.btn:is([aria-pressed='true'], [aria-current='page']) {
 	color: var(--accent-soft-fg);
 	background: var(--accent-soft);
 	border-color: var(--accent-soft-border);
@@ -639,6 +640,39 @@ select.field {
 		clip-path: inset(100% -24px -24px -24px);
 		opacity: 0.3;
 	}
+}
+
+/* ─── The grid under a canvas ─── */
+
+/*
+ * How Home (src/lib/floor/Floor.svelte) and the About timeline
+ * (src/lib/about/Timeline.svelte) say where their paper's grid is. Dragging
+ * changes these on every frame, so they are not handed down: otherwise
+ * everything on the canvas would be styled again each time. Only the
+ * canvas's own background can read them.
+ */
+@property --gs {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+
+@property --gx {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+
+@property --gy {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+
+@property --fine {
+	syntax: '<number>';
+	inherits: false;
+	initial-value: 0;
 }
 
 /* ─── Boxes that scroll ─── */

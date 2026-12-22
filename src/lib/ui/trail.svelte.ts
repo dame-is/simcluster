@@ -37,7 +37,8 @@ const KEY = 'simcluster:trail';
 /** How long a page that is still coming in is given to grow tall enough to be scrolled back down, in frames. */
 const SETTLE_FRAMES = 60;
 
-const hrefOf = (url: URL) => `${url.pathname}${url.search}${url.hash}`;
+const hrefOf = (url: Pick<URL, 'pathname' | 'search' | 'hash'>) =>
+	`${url.pathname}${url.search}${url.hash}`;
 
 /**
  * Scroll the window down to where a page was left. A page that is still
@@ -138,6 +139,11 @@ class Trail {
 		}
 		event.preventDefault();
 		this.jump(stop);
+	}
+
+	/** Forget everywhere but here, for when someone signs out: a stop can carry the title of something only members see. */
+	forget() {
+		this.#keep(arrive([], hrefOf(page.url)));
 	}
 
 	#keep(stops: Stop[]) {

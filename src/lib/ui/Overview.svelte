@@ -9,8 +9,6 @@
 	import { composer } from '#lib/bluesky/composer.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
-	import { promptOfDay } from '#lib/data/prompts.ts';
-	import { store } from '#lib/data/store.svelte.ts';
 	import { corner } from '#lib/floor/corner.svelte.ts';
 	import Minimap from '#lib/floor/Minimap.svelte';
 	import { pathOf, seek } from '#lib/floor/seek.svelte.ts';
@@ -26,6 +24,7 @@
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
 	import Disc from './Disc.svelte';
 	import { fades } from './fades.ts';
+	import { here } from './here.svelte.ts';
 	import { HOME_PATH } from './HomeIcon.svelte';
 	import Lock from './Lock.svelte';
 	import { thumb } from './motion.ts';
@@ -116,14 +115,7 @@
 	let body = $state<HTMLElement>();
 	let where = $state<HTMLElement>();
 
-	const place = $derived(
-		placeFor(
-			page.url.pathname,
-			page.url.search,
-			clock.now,
-			promptOfDay(clock.now, store.db.questions).id
-		)
-	);
+	const place = $derived(here());
 	const now = $derived(access());
 	const people = $derived(presence.people);
 	const groupName = $derived(group.face?.displayName ?? GROUP_NAME);
@@ -454,6 +446,7 @@
 	}
 
 	function onkeys(event: KeyboardEvent) {
+		if (event.isComposing) return;
 		const last = options.length - 1;
 		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 			event.preventDefault();
@@ -520,7 +513,7 @@
 					/>
 					<circle cx="10.5" cy="4.5" r="2" fill="none" stroke="currentColor" stroke-width="1.5" />
 					<circle cx="5.5" cy="11.5" r="2" fill="none" stroke="currentColor" stroke-width="1.5" />
-				{:else if item.kind === 'page'}
+				{:else if (item.jump?.at ?? item.id) === ABOUT.path}
 					<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" />
 					<path
 						d="M8 7.2v4M8 4.6v.2"
@@ -528,6 +521,14 @@
 						stroke="currentColor"
 						stroke-width="1.7"
 						stroke-linecap="round"
+					/>
+				{:else if item.kind === 'page'}
+					<path
+						d="M4 2.5h5L12.5 6v7.5H4zM9 2.5V6h3.5"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.5"
+						stroke-linejoin="round"
 					/>
 				{:else if item.glyph === 'post'}
 					<path

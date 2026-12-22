@@ -49,6 +49,8 @@ export const defaultKinds = (member: boolean): Kind[] =>
 /**
  * Why someone is told about a write in the rooms, most about them first.
  * One write tells each person once, for the first of these that fits.
+ * `thread-reply`, and `forum` below, are from when the site had a forum: it
+ * asks for neither, but the consumer still takes them from a tab left open.
  */
 export const RELAY_REASONS = ['call', 'mention', 'reply', 'thread-reply', 'comment'] as const;
 export type RelayReason = (typeof RELAY_REASONS)[number];
@@ -72,8 +74,6 @@ export type RelayItem = {
 
 /** The most people one write tells. */
 export const MOST_RELAYED = 20;
-
-export const isKind = (v: unknown): v is Kind => KINDS.includes(v as Kind);
 
 /**
  * The push services a subscription may point at: the browsers' own (Google's
@@ -119,6 +119,14 @@ export type PushMessage = {
 	/** When it happened, in milliseconds. */
 	at?: number;
 };
+
+/**
+ * Whether a push can open this: a path on the site, with no doubled slash
+ * and no backslash before any ? or #. The consumer asks the same of what it
+ * sends (consumer/lib/push/messages.ts).
+ */
+export const sitePath = (path: unknown): path is string =>
+	typeof path === 'string' && /^\/\S*$/.test(path) && !/^[^?#]*(?:\/\/|\\)/.test(path);
 
 /** The longest title and body sent, in characters; the whole message has to stay under the 4 KB a push can carry once encrypted. */
 export const MOST_TITLE = 120;

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { anchorOf } from '../forum/tree.ts';
 import { answerHref, lineHref } from '../talk/spots.ts';
 import {
@@ -14,6 +14,19 @@ import {
 	trailFrom,
 	type Stop
 } from './trail.ts';
+
+/* A pretend router, for the trail this tab keeps (trail.svelte.ts). */
+const page = vi.hoisted(() => ({ url: new URL('https://simcluster.net/forum?thread=1') }));
+const router = vi.hoisted(() => ({
+	leave: (_: { from: { url: URL } }) => {},
+	reach: (_: { to: { url: URL } }) => {}
+}));
+vi.mock('$app/state', () => ({ page }));
+vi.mock('$app/navigation', () => ({
+	goto: vi.fn(),
+	beforeNavigate: (heard: typeof router.leave) => (router.leave = heard),
+	afterNavigate: (heard: typeof router.reach) => (router.reach = heard)
+}));
 
 /** The trail after visiting each address in turn, leaving each at the top of its page. */
 const walk = (...hrefs: string[]): Stop[] =>
@@ -227,5 +240,31 @@ describe('trailFrom', () => {
 				'chat'
 			])
 		).toEqual([{ at: '/map', href: '/map' }]);
+	});
+});
+
+describe('forgetting', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('keeps only where the tab is, on the page and in its storage', async () => {
+		const kept: Record<string, string> = {};
+		vi.stubGlobal('sessionStorage', {
+			getItem: (key: string) => kept[key] ?? null,
+			setItem: (key: string, value: string) => (kept[key] = value)
+		});
+		vi.stubGlobal('window', { scrollY: 0 });
+		vi.stubGlobal('document', { title: 'A thread · simcluster.net' });
+		const { trail } = await import('./trail.svelte.ts');
+
+		trail.follow();
+		router.reach({ to: { url: page.url } });
+		router.leave({ from: { url: page.url } });
+		page.url = new URL('https://simcluster.net/chat');
+		router.reach({ to: { url: page.url } });
+		expect(trail.recent().map((stop) => stop.title)).toEqual(['A thread']);
+
+		trail.forget();
+		expect(trail.stops).toEqual([{ at: '/chat', href: '/chat' }]);
+		expect(JSON.stringify(kept)).not.toContain('A thread');
 	});
 });

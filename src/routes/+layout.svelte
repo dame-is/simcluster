@@ -33,6 +33,7 @@
 	import { looked } from '#lib/news/looked.svelte.ts';
 	import { lookedUpTo } from '#lib/news/news.ts';
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
+	import { sitePath } from '#lib/push/config.ts';
 	import { push } from '#lib/push/push.svelte.ts';
 	import { isClosed, roomById, roomForPath } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
@@ -64,13 +65,7 @@
 		// A notification pressed while the site is open: the service worker asks this window to go there.
 		const opened = (event: MessageEvent) => {
 			const message = event.data as { type?: unknown; path?: unknown } | null;
-			if (
-				message?.type === 'simcluster:open' &&
-				typeof message.path === 'string' &&
-				message.path.startsWith('/')
-			) {
-				void goto(message.path);
-			}
+			if (message?.type === 'simcluster:open' && sitePath(message.path)) void goto(message.path);
 		};
 		navigator.serviceWorker?.addEventListener('message', opened);
 		return () => navigator.serviceWorker?.removeEventListener('message', opened);
@@ -117,10 +112,14 @@
 			if (standingOf && standingOf !== did) {
 				group.forget(standingOf);
 				void push.signedOut(standingOf);
+				trail.forget();
 			}
 			standingOf = did;
 			void known.open(did);
-			if (did) void group.loadStanding();
+			if (did) {
+				void group.loadStanding();
+				void push.finishTying();
+			}
 		});
 	});
 

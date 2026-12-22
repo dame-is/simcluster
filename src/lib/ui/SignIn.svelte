@@ -137,7 +137,7 @@
 	}
 
 	function onkeydown(event: KeyboardEvent) {
-		if (!showList) return;
+		if (!showList || event.isComposing) return;
 		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 			event.preventDefault();
 			const n = options.length;
