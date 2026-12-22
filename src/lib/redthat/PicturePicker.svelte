@@ -14,15 +14,11 @@
 
 	/**
 	 * The foot of the form for a post or comment: the pictures to go with it,
-	 * and under them the button that adds one, with the button that sends the
-	 * form (`send`) at the other end of its row. The pictures are chosen from
-	 * the device, made small enough to post (#lib/bluesky/images.ts), and
-	 * shown as squares, as they are when writing a Bluesky post
-	 * (#lib/bluesky/Pictures.svelte): ALT opens a line to say what one shows
-	 * for anyone who can't see it, and the cross takes it out. A content
-	 * warning can go on them too, as on a Bluesky post. They are
-	 * uploaded to the member's own server only when the post is sent
-	 * (`upload`).
+	 * chosen and shown as they are when writing a Bluesky post
+	 * (#lib/bluesky/Pictures.svelte), and under them the button that adds one,
+	 * with the button that sends the form (`send`) at the other end of its
+	 * row. They are uploaded to the member's own server only when the post is
+	 * sent (`upload`).
 	 */
 	let {
 		id,

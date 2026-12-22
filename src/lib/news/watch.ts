@@ -15,12 +15,9 @@
  *
  * And, over all the rooms, whether Home draws its pulls at all.
  *
- * It is kept in the browser for each account, and in the person's account
- * with their other settings (`roomNews` in net.simcluster.preferences,
- * src/lib/settings), so every device they sign in on agrees. It is a choice,
- * not progress, so whichever was made last wins. Only what differs from the
- * site's default is written: a room left out is watched, and pulls left
- * out are on.
+ * Where it is kept is ./watch.svelte.ts. It is a choice, not progress, so
+ * whichever was made last wins. Only what differs from the site's default is
+ * written: a room left out is watched, and pulls left out are on.
  *
  * Pure, so it can be tested without a browser.
  */
@@ -112,27 +109,23 @@ export function modeIn(news: RoomNews | null | undefined, room: RoomId): NewsMod
 	return news?.rooms.find((entry) => entry.room === room)?.mode ?? 'watch';
 }
 
-/** Whether Home draws its pulls at all. */
 export const pullsOn = (news: RoomNews | null | undefined): boolean => news?.pulls !== false;
 
 /** Whether Home points the way to a room when it has something new and is off the screen. */
 export const pullsTo = (news: RoomNews | null | undefined, room: RoomId): boolean =>
 	pullsOn(news) && modeIn(news, room) === 'watch';
 
-/** The choices with one room's changed. */
 export function withMode(news: RoomNews | null, room: RoomId, mode: NewsMode): RoomNews {
 	const rest = (news?.rooms ?? []).filter((entry) => entry.room !== room);
 	const rooms = tidy([...rest, { room, mode }]);
 	return news?.pulls === false ? { pulls: false, rooms } : { rooms };
 }
 
-/** The choices with the pulls on or off. */
 export function withPulls(news: RoomNews | null, on: boolean): RoomNews {
 	const rooms = news?.rooms ?? [];
 	return on ? { rooms } : { pulls: false, rooms };
 }
 
-/** Whether two sets of choices say the same. */
 export const sameNews = (a: RoomNews | null, b: RoomNews | null): boolean =>
 	JSON.stringify(a ?? WATCH_ALL) === JSON.stringify(b ?? WATCH_ALL);
 

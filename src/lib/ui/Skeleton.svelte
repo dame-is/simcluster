@@ -4,22 +4,15 @@
 
   `bones` is the stand-in: the page's own layout, with a bone wherever words
   or a picture will be (the class `bone`, in src/app.css). It shows while
-  `ready` is false, or until the promise `of` comes back. Then what was
-  waited for fades in where the bones stood, as they fade out. A promise's
-  value is handed to the content, and `failed` is what shows if it is broken.
+  `ready` is false, or until the promise `of` comes back. A promise's value is
+  handed to the content, and `failed` is what shows if it is broken.
 
-  Three things keep a wait from being more trouble than it is worth. Bones
-  hold back for a moment before they show, so something that arrives at once
-  is never preceded by a flash of them, and it is simply there, with no
-  fading in. A promise that has come back once is not waited for again, so
-  going back to a page shows it as it was. And the real thing is never held
-  back to give the bones their time.
+  Bones hold back for a moment before they show, so something that arrives at
+  once is simply there, with no flash of them and no fading in. A promise that
+  has come back once is not waited for again, so going back to a page shows it
+  as it was. And the real thing is never held back to give the bones their time.
 
-  While bones are showing, `label` is what a screen reader is told, and the
-  mark in the site's bar waits too (src/lib/ui/busy.svelte.ts).
-
-  With `fill` it takes all the room it is given, for a page that fills the
-  window and scrolls inside itself, as the Map does.
+  While bones are showing the site's mark waits too (src/lib/ui/busy.svelte.ts).
 -->
 <script lang="ts" module>
 	/** Promises that have come back, and what they brought. */
@@ -45,25 +38,23 @@
 		children,
 		failed
 	}: {
-		/** Whether what is waited for is here. */
 		ready?: boolean;
-		/** Or a promise of it. */
 		of?: Promise<T> | null;
-		/** What is being waited for, in words: "Reading the list…". */
+		/** What is being waited for, in words, for a screen reader: "Reading the list…". */
 		label: string;
-		/** Take all the room there is, rather than only as much as the content needs. */
+		/**
+		 * Take all the room there is, for a page that fills the window and
+		 * scrolls inside itself.
+		 */
 		fill?: boolean;
-		/** What stands in until it arrives. */
 		bones: Snippet;
-		/** The real thing. Given the promise's value, if there was a promise. */
+		/** The real thing, given the promise's value, if there was a promise. */
 		children: Snippet<[T]>;
-		/** What to show if the promise is broken. */
 		failed?: Snippet<[unknown]>;
 	} = $props();
 
 	type Back = { of: Promise<T> } & ({ ok: true; value: T } | { ok: false; error: unknown });
 
-	/** How the promise last asked about came back, once it has. */
 	let back = $state.raw<Back | null>(null);
 
 	$effect(() => {
@@ -93,7 +84,6 @@
 	});
 	const waiting = $derived(of ? !got : !ready);
 
-	// The bar's mark waits for as long as the bones show.
 	$effect(() => {
 		if (waiting) return busy.hold();
 	});

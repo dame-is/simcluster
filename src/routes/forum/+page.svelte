@@ -32,22 +32,16 @@
 	import RoomShell from '#lib/ui/RoomShell.svelte';
 
 	/*
-	 * The forum, which closed on 21 December 2026: redth.at has its place
-	 * (CLOSED_ROOMS in src/lib/rooms.ts). Nothing on the site leads here but
-	 * the links to what was written, the notifications about it and a line at
-	 * the foot of the redth.at room. The threads can be read, reacted to,
-	 * reported and deleted by whoever wrote them, as before. There is no form
-	 * to start one or to reply, and a note says where to go instead.
+	 * The forum, which is closed: redth.at has its place (CLOSED_ROOMS in
+	 * src/lib/rooms.ts). Nothing on the site leads here but the links to what
+	 * was written, the notifications about it and a line at the foot of the
+	 * redth.at room. The threads can be read, reacted to, reported and
+	 * deleted by whoever wrote them. There is no form to start one or to
+	 * reply, and a note says where to go instead.
 	 */
 	const room = roomById('forum')!;
 	const instead = roomById('redthat')!;
 
-	/*
-	 * What the group has pinned (src/lib/talk/pins.ts): threads go to the top
-	 * of the list, and replies to a thread, with what is under them, to the
-	 * top of its replies. The latest pinned goes first, and a pin for a set
-	 * time comes down by itself.
-	 */
 	const pins = $derived(store.shared?.pins ?? []);
 	const threadPins = $derived(pinsOn(pins, 'thread'));
 
@@ -59,7 +53,6 @@
 			? store.db.replies.filter((reply) => reply.thread === open.id).sort((a, b) => a.at - b.at)
 			: []
 	);
-	// Each reply under the one it answers (src/lib/forum/tree.ts).
 	const tree = $derived(replyTree(replies));
 
 	// A thread started by someone hidden from the member is a stub, with everyone else's replies
@@ -158,7 +151,6 @@
 	});
 </script>
 
-<!-- That the forum has closed, and where to go instead. -->
 {#snippet over()}
 	<div class="card over">
 		<h2>The forum has closed</h2>
@@ -451,7 +443,6 @@
 		border-color: var(--room);
 	}
 
-	/* A pinned thread, edged in the room's colour, with what pins it over its title. */
 	.list .card[data-pinned] {
 		border-color: color-mix(in srgb, var(--room) 55%, var(--border-medium));
 	}
@@ -483,7 +474,6 @@
 		overflow-wrap: anywhere;
 	}
 
-	/* A thread hidden from the member: what its stub says, quietly. */
 	.t[data-veiled] {
 		font-size: 0.95rem;
 		font-weight: 400;
@@ -504,13 +494,11 @@
 		gap: 6px 12px;
 	}
 
-	/* With no form beside it, the list is as wide as a thread is. */
 	.all {
 		display: grid;
 		gap: 12px;
 	}
 
-	/* That the forum has closed: a note, quieter than the threads. */
 	.over {
 		display: grid;
 		gap: 8px;
@@ -554,7 +542,6 @@
 		margin-left: auto;
 	}
 
-	/* What can be done to the thread: for now, reacting to it. */
 	.acts {
 		display: flex;
 		align-items: center;
@@ -579,7 +566,6 @@
 		margin-right: -10px;
 	}
 
-	/* Beside an open thread: who is in it and where else to go. It stays in view down a long thread. */
 	.side {
 		position: sticky;
 		top: calc(var(--room-top) + var(--cell) / 2);

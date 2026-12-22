@@ -86,8 +86,8 @@ export type Reads = {
 	pullRepo(asked: Pull): Promise<Pulled | Said>;
 };
 
-/** What is held of one repo: how far it was read, and its records as its server has them. */
-type Held = { rev: string; head: Head | null; records: Map<string, Copied> };
+/** What is held of one repo: how far it was read, its records as its server has them, and when it was asked for them. */
+type Held = { rev: string; head: Head | null; records: Map<string, Copied>; asked?: number };
 
 /** A repo to be pulled: when it was last written, and whether some of it is here already. */
 export type Listed = { repo: string; at: number; known: boolean };
@@ -95,7 +95,6 @@ export type Listed = { repo: string; at: number; known: boolean };
 export type CopyOptions = {
 	/** The space's address. */
 	space: string;
-	/** The member reading. */
 	did: string;
 	/** What to call the space in the console. */
 	name: string;
@@ -155,6 +154,21 @@ export class SpaceCopy {
 	/** How far a repo has been read, or null if it has not been. */
 	revOf(repo: string): string | null {
 		return this.#held.get(repo)?.rev ?? null;
+	}
+
+	/**
+	 * A record, by its `keyOf`, as its own server last sent it, whatever has
+	 * been laid over it in `recs`: null when it isn't there, undefined until
+	 * its repo has been read.
+	 */
+	read(key: string): Copied | null | undefined {
+		const held = this.#held.get(key.slice(0, key.indexOf(' ')));
+		return held && (held.records.get(key) ?? null);
+	}
+
+	/** When a repo's server was asked for what it last sent, by `performance.now()`: 0 until it has been on this visit. */
+	askedAt(repo: string): number {
+		return this.#held.get(repo)?.asked ?? 0;
 	}
 
 	/**
@@ -371,7 +385,6 @@ export class SpaceCopy {
 			});
 	}
 
-	/** Wait for a pull, but not for long. */
 	#patiently(pull: Promise<void>): Promise<void> {
 		return new Promise((done) => {
 			const timer = setTimeout(done, PATIENCE_MS);
@@ -384,6 +397,7 @@ export class SpaceCopy {
 
 	async #read(repo: string, signal: AbortSignal) {
 		const held = this.#held.get(repo);
+		const at = performance.now();
 		// Whatever comes back answers for what the host had said by now, and not for anything it says meanwhile.
 		const asked = this.#heard.get(repo)?.rev ?? '';
 		const reached = (rev: string) => (rev > asked ? rev : asked);
@@ -412,7 +426,12 @@ export class SpaceCopy {
 					this.recs.delete(key);
 				}
 			}
-			this.#held.set(repo, { rev: reached(pulled.head.rev), head: pulled.head, records });
+			this.#held.set(repo, {
+				rev: reached(pulled.head.rev),
+				head: pulled.head,
+				records,
+				asked: at
+			});
 			this.#unkept.add(repo);
 			this.#options.changed(repo);
 			return;
@@ -425,7 +444,7 @@ export class SpaceCopy {
 			const records = new Map(
 				pulled.records.map((rec) => [keyOf(repo, rec.collection, rec.rkey), rec])
 			);
-			this.#held.set(repo, { rev: asked, head: null, records });
+			this.#held.set(repo, { rev: asked, head: null, records, asked: pulled.asked });
 			this.#show(repo, pulled.records);
 			return;
 		}
@@ -443,7 +462,8 @@ export class SpaceCopy {
 			// With no such repo on its server any more, that is all there is to it until it is written to again.
 			rev: pulled.type === 'snapshot' ? reached(pulled.head.rev) : asked,
 			head: pulled.type === 'snapshot' ? pulled.head : null,
-			records: new Map(list.map((rec) => [keyOf(repo, rec.collection, rec.rkey), rec]))
+			records: new Map(list.map((rec) => [keyOf(repo, rec.collection, rec.rkey), rec])),
+			asked: at
 		});
 		this.#unkept.add(repo);
 		this.#show(repo, list);
@@ -457,13 +477,14 @@ export class SpaceCopy {
 	 */
 	#show(repo: string, list: Copied[]) {
 		const prefix = `${repo} `;
-		const before = [...this.recs].filter(([key]) => key.startsWith(prefix));
+		const before: string[] = [];
+		for (const key of this.recs.keys()) if (key.startsWith(prefix)) before.push(key);
 		const after = list.map((rec) => [keyOf(repo, rec.collection, rec.rkey), rec] as const);
 		const same =
 			this.#laid.delete(repo) &&
 			before.length === after.length &&
 			after.every(([key, { cid }]) => this.recs.get(key)?.cid === cid);
-		for (const [key] of before) this.recs.delete(key);
+		for (const key of before) this.recs.delete(key);
 		for (const [key, rec] of after) this.recs.set(key, rec);
 		if (same) this.#quiet = repo;
 		else this.#options.changed(repo);
@@ -482,8 +503,7 @@ export class SpaceCopy {
 
 /**
  * Do something, but not for longer than this: past it, or when `stop` is
- * called, it fails. That is not left to what is being done, which may go on
- * waiting for a server after its signal has told it to stop.
+ * called, it fails even if the work ignores its signal.
  */
 function within<T>(ms: number, work: (signal: AbortSignal) => Promise<T>) {
 	const controller = new AbortController();

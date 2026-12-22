@@ -96,6 +96,18 @@ describe('loadStanding', () => {
 		expect(group.loadedFor).toBe(did);
 	});
 
+	it('says nothing of someone who has signed out by the time their server answers', async () => {
+		host.member = true;
+		signIn(() => {
+			me.session = me.did = null;
+			group.forget('');
+			return noSpaces();
+		});
+		await group.loadStanding();
+		expect(group.standing).toBeNull();
+		expect(group.loadedFor).toBeNull();
+	});
+
 	it('asks nothing of the server of a member who has', async () => {
 		host.member = host.accepted = true;
 		const { asked } = signIn(noSpaces);

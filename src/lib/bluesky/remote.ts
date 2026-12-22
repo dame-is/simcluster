@@ -1,24 +1,28 @@
 /**
  * What the composer reads from Bluesky's public services, without the
  * person's sign-in: who a handle belongs to, the posts, feeds, lists and
- * starter packs a post embeds or replies to (from the public AppView, where
- * the Directory reads profiles), and a card for any other link (from Cardyb,
- * the service the Bluesky app makes its link cards with). So Bluesky sees
- * the handles mentioned and the links put in a post, as it would if the
- * post were written in its own app.
+ * starter packs a post embeds or replies to (from the public AppView), and a
+ * card for any other link (from Cardyb, the service the Bluesky app makes its
+ * link cards with).
  *
  * Every read here answers null rather than throwing: a card that cannot be
- * made, or a handle that belongs to nobody, is an ordinary outcome.
+ * made, or a handle that belongs to nobody, is an ordinary outcome. Only a
+ * handle that could not be asked about is told apart, since posting without
+ * the mention would leave out someone who does exist.
  */
 
+import { PUBLIC_APPVIEW } from '#lib/atproto/config.ts';
 import { atUri, type RecordLink, type StrongRef } from './embed.ts';
 import { fitThumb } from './images.ts';
 
-const APPVIEW = 'https://public.api.bsky.app';
 const CARDYB = 'https://cardyb.bsky.app';
 const TIMEOUT_MS = 8_000;
 
-async function getJson(url: string, signal?: AbortSignal): Promise<Record<string, unknown> | null> {
+/** What an address answers: null when it turns the question down (400), undefined when it gives no answer. */
+async function getJson(
+	url: string,
+	signal?: AbortSignal
+): Promise<Record<string, unknown> | null | undefined> {
 	const timeout = AbortSignal.timeout(TIMEOUT_MS);
 	try {
 		const res = await fetch(url, {
@@ -26,30 +30,33 @@ async function getJson(url: string, signal?: AbortSignal): Promise<Record<string
 			// Browsers from before 2024 lack AbortSignal.any: they wait the timeout out.
 			signal: signal && 'any' in AbortSignal ? AbortSignal.any([signal, timeout]) : timeout
 		});
-		if (!res.ok) return null;
+		if (!res.ok) return res.status === 400 ? null : undefined;
 		const body: unknown = await res.json();
 		return body && typeof body === 'object' ? (body as Record<string, unknown>) : null;
 	} catch {
-		return null;
+		return undefined;
 	}
 }
 
 const str = (value: unknown) => (typeof value === 'string' ? value : '');
 
-const handles = new Map<string, Promise<string | null>>();
+const handles = new Map<string, Promise<string | null | undefined>>();
 
-/** The DID a handle belongs to, or null when it belongs to nobody (or could not be asked). */
-export function resolveHandle(handle: string): Promise<string | null> {
+/** The DID a handle belongs to: null when it belongs to nobody, undefined when that could not be asked. */
+export function resolveHandle(handle: string): Promise<string | null | undefined> {
 	const key = handle.toLowerCase();
 	let asked = handles.get(key);
 	if (!asked) {
 		const params = new URLSearchParams({ handle: key });
-		asked = getJson(`${APPVIEW}/xrpc/com.atproto.identity.resolveHandle?${params}`).then((body) => {
-			const did = str(body?.did);
-			// A failure is not remembered, so it is asked again next time.
-			if (!did.startsWith('did:')) handles.delete(key);
-			return did.startsWith('did:') ? did : null;
-		});
+		asked = getJson(`${PUBLIC_APPVIEW}/xrpc/com.atproto.identity.resolveHandle?${params}`).then(
+			(body) => {
+				const did = str(body?.did);
+				if (did.startsWith('did:')) return did;
+				// Not remembered, so it is asked again next time.
+				handles.delete(key);
+				return body === undefined ? undefined : null;
+			}
+		);
 		handles.set(key, asked);
 	}
 	return asked;
@@ -136,7 +143,7 @@ function gate(view: unknown): Gate | null {
 }
 
 /** A post view from the AppView (app.bsky.feed.defs#postView), as the composer needs it. */
-export function shownPost(view: unknown): ShownPost | null {
+function shownPost(view: unknown): ShownPost | null {
 	const post = obj(view);
 	const uri = str(post.uri);
 	const cid = str(post.cid);
@@ -165,10 +172,10 @@ export function shownPost(view: unknown): ShownPost | null {
 }
 
 /** Posts by their AT URIs, from the public AppView, keyed by URI. Missing ones are left out. */
-export async function fetchPosts(uris: readonly string[], signal?: AbortSignal) {
+export async function fetchPosts(uris: readonly string[]) {
 	const params = new URLSearchParams();
 	for (const uri of uris.slice(0, 25)) params.append('uris', uri);
-	const body = await getJson(`${APPVIEW}/xrpc/app.bsky.feed.getPosts?${params}`, signal);
+	const body = await getJson(`${PUBLIC_APPVIEW}/xrpc/app.bsky.feed.getPosts?${params}`);
 	const out = new Map<string, ShownPost>();
 	for (const view of Array.isArray(body?.posts) ? body.posts : []) {
 		const post = shownPost(view);
@@ -185,13 +192,12 @@ export type ReplyContext = {
 	gate: Gate | null;
 };
 
-/** The context for replying to the post at `uri`, or null when it cannot be found. */
-export async function fetchReplyContext(uri: string, signal?: AbortSignal) {
-	const parent = (await fetchPosts([uri], signal)).get(uri);
+export async function fetchReplyContext(uri: string) {
+	const parent = (await fetchPosts([uri])).get(uri);
 	if (!parent) return null;
 	const root = parent.root ?? { uri: parent.uri, cid: parent.cid };
 	// Who may reply is set on the thread's first post.
-	const first = parent.root ? (await fetchPosts([root.uri], signal)).get(root.uri) : parent;
+	const first = parent.root ? (await fetchPosts([root.uri])).get(root.uri) : parent;
 	const context: ReplyContext = {
 		parent,
 		root,
@@ -206,14 +212,11 @@ async function didOf(actor: string) {
 }
 
 /** The record a bsky.app link names, or null when it cannot be found. */
-export async function fetchRecord(
-	link: RecordLink,
-	signal?: AbortSignal
-): Promise<Embeddable | null> {
+export async function fetchRecord(link: RecordLink): Promise<Embeddable | null> {
 	const did = await didOf(link.actor);
 	if (!did) return null;
 	const uri = atUri(link, did);
-	if (link.kind === 'post') return (await fetchPosts([uri], signal)).get(uri) ?? null;
+	if (link.kind === 'post') return (await fetchPosts([uri])).get(uri) ?? null;
 
 	const query =
 		link.kind === 'feed'
@@ -221,7 +224,7 @@ export async function fetchRecord(
 			: link.kind === 'list'
 				? `app.bsky.graph.getList?limit=1&list=${encodeURIComponent(uri)}`
 				: `app.bsky.graph.getStarterPack?starterPack=${encodeURIComponent(uri)}`;
-	const body = await getJson(`${APPVIEW}/xrpc/${query}`, signal);
+	const body = await getJson(`${PUBLIC_APPVIEW}/xrpc/${query}`);
 	const view = obj(
 		link.kind === 'feed' ? body?.view : link.kind === 'list' ? body?.list : body?.starterPack
 	);
@@ -241,7 +244,6 @@ export async function fetchRecord(
 /** What a link card shows. `image` is an address to fetch the picture from, if the page has one. */
 export type Card = { uri: string; title: string; description: string; image: string | null };
 
-/** A card for a link, from Cardyb, or null when none could be made. */
 export async function fetchCard(uri: string, signal?: AbortSignal): Promise<Card | null> {
 	const body = await getJson(`${CARDYB}/v1/extract?url=${encodeURIComponent(uri)}`, signal);
 	if (!body || body.error) return null;
@@ -253,10 +255,9 @@ export async function fetchCard(uri: string, signal?: AbortSignal): Promise<Card
 }
 
 /**
- * A card's picture as a file, small enough to upload: fetched through
- * Cardyb (which a browser may read from any page), then made smaller, as a
- * JPEG, if it is too big. Null when it cannot be fetched or made to fit; the
- * card then goes without a picture.
+ * A card's picture, small enough to upload: fetched through Cardyb, which a
+ * browser may read from any page. Null when it cannot be fetched or made to
+ * fit.
  */
 export async function fetchThumb(image: string): Promise<Blob | null> {
 	const url = image.startsWith(`${CARDYB}/`)

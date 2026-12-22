@@ -8,9 +8,8 @@
 
 	/**
 	 * One change: its first line, who made it as git has it (a name, not an
-	 * account), when, and its short name, which opens it on Tangled with
-	 * every line it changed. The rest of its message folds out when there is
-	 * more (`full`), with git's trailers left off.
+	 * account), when, and its short name, which opens it on Tangled. With
+	 * `full`, the rest of its message folds out when there is more.
 	 */
 	let {
 		commit,

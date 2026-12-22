@@ -1,15 +1,13 @@
 /**
- * When to suggest putting the site on the home screen, and when to leave
- * it be. It is not suggested to someone on their first look round: from
- * their third visit, a little way in, or once they have stayed a while on
- * any visit. Put away with "Not now", it rests for a fortnight; put away
- * twice, it is not suggested again. Read the steps, or put it on the home
- * screen, and that is the end of it. Notifications, under Settings, keeps the
- * steps for anyone who wants them after that.
+ * When to suggest putting the site on the home screen, and when to leave it be:
+ * from someone's third visit, a little way in, or once they have stayed a while
+ * on any visit. Put away with "Not now", it rests for a fortnight. Put away
+ * twice, or once the steps have been read or the site is on the home screen, it
+ * is not suggested again.
  *
- * What is remembered of this is kept in the browser, in the shape `Kept`,
- * and src/lib/install/install.svelte.ts reads and writes it. These are the
- * rules alone, worked on plain values, so the tests can hold them to it.
+ * What is remembered of this is kept in the browser, in the shape `Kept`, by
+ * src/lib/install/install.svelte.ts. These are the rules alone, worked on plain
+ * values, so the tests can hold them to it.
  */
 
 export type Kept = {

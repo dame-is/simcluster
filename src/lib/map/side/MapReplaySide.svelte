@@ -7,15 +7,9 @@
   kinds the replay shows only: never blocks.
 -->
 <script lang="ts">
-	import { fmt } from '#lib/map/format.ts';
-	import { DAY_KIND_WORDS } from '#lib/map/networkDays.ts';
-	import {
-		LIVE_KINDS,
-		liveSentence,
-		type LiveChoice,
-		type LiveCounts,
-		type LiveKind
-	} from '#lib/map/live.ts';
+	import { cap, fmt } from '#lib/map/format.ts';
+	import { choiceWords, DAY_KIND_WORDS } from '#lib/map/networkDays.ts';
+	import { LIVE_KINDS, liveSentence, type LiveChoice, type LiveCounts } from '#lib/map/live.ts';
 	import {
 		clockText,
 		momentText,
@@ -48,12 +42,10 @@
 	}: {
 		/** The playhead. */
 		at: number;
-		/** The activity sample for that moment, if there is one. */
 		sample: Sample | null;
 		/** When the activity line starts, once it is read. */
 		lineStart: number | null;
 		lineError: string | null;
-		/** The outage the moment falls in, if any. */
 		outage: Outage | null;
 		/** The hour the playhead is in, and how it stands. */
 		hourStart: number;
@@ -72,11 +64,7 @@
 		onRetry: () => void;
 	} = $props();
 
-	const kindName = (k: LiveKind) =>
-		DAY_KIND_WORDS[k].many[0].toUpperCase() + DAY_KIND_WORDS[k].many.slice(1);
-	const words = $derived(
-		choice === 'all' ? { one: 'interaction', many: 'interactions' } : DAY_KIND_WORDS[choice]
-	);
+	const words = $derived(choiceWords(choice));
 	const topKind = $derived(Math.max(1, ...LIVE_KINDS.map((k) => counts.kinds[k])));
 	const shownCount = $derived(counts.between + counts.inside);
 	const off = $derived(hour?.state === 'ready' ? hour.off : null);
@@ -149,7 +137,7 @@
 				{#each LIVE_KINDS as k (k)}
 					<li>
 						<CountRow
-							label={kindName(k)}
+							label={cap(DAY_KIND_WORDS[k].many)}
 							count={counts.kinds[k]}
 							of={topKind}
 							note={picked || !off?.[k]

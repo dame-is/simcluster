@@ -1,52 +1,16 @@
 /**
  * Between the rooms space and the rooms: what the records written there look
  * like, and how they become the plain data the rooms show
- * (src/lib/data/types.ts). Nothing here makes a request, so it can be tested
- * on its own.
+ * (src/lib/data/types.ts). Nothing here makes a request.
  *
  * Every member writes into their own repo in the space, and anyone in it can
  * write anything, so every record read is checked against its lexicon before
  * it is shown. What the group itself labels `!takedown` or `!hide` is left
- * out.
+ * out. docs/atproto.md has what each kind of record means.
  *
- * Whiteboard strokes are held to the board and to their tool's widths, and
- * a drawing dated ahead of now waits until then: an eraser dated next year
- * would otherwise rub out everything drawn under it until next year.
- *
- * A poll counts one ballot a member: the latest they cast before it closed,
- * whose first answer the poll has. Further answers the poll does not have,
- * or that come twice, are dropped, and a single-answer poll keeps only the
- * first. Comments on a poll are replies that point at it, as replies in the
- * forum point at their thread.
- *
- * A line of chat is in the channel of the room it names, or in the chat
- * room's own when it names none (src/lib/talk/channels.ts). Each channel
- * keeps its newest CHAT_LINES, and a line naming a room this site does not
- * have is left out. A line can reply to another line (`parent`). One that
- * names a line in another channel, itself, or anything but a line of chat
- * replies to nothing. One whose parent is gone keeps naming it, so the chat
- * can say the line it answered is not there.
- *
- * A `vote` with an emoji is a reaction: it counts on the chat line, thread,
- * reply or icebreaker answer it names (src/lib/talk/reactions.ts), once a
- * member an emoji. One on anything else, or whose emoji is not one, is left
- * out.
- *
- * The Lab was a room for members' projects, which closed on 21 December
- * 2026, once the redth.at room was there to post them in. Its records, an
- * `experiment` for each project and a `vote` without an emoji for each
- * upvote, are still in the space and still checked here, so that one
- * someone reported can be described (src/lib/atproto/moderation.ts). The
- * rooms show none of them, and the site writes no more.
- *
- * A reply that points at an icebreaker answer is a reply to that answer,
- * as one that points at a poll is a comment on it. It goes with the
- * answer: when the answer is gone, so are its replies.
- *
- * A reply in the forum can answer another reply in the same thread
- * (`parent`). One that names a reply in another thread, or a comment on a
- * poll, answers its thread instead. One whose parent is gone keeps naming
- * it, so the forum can keep the replies under it together.
+ * The Lab has closed. Its records (an `experiment` for each project, and a
+ * `vote` without an emoji for each upvote) are still checked here, so that a
+ * reported one can be described (./moderation.ts); the rooms show none.
  */
 
 import * as net from '#lib/lexicons/net.ts';
@@ -79,8 +43,8 @@ import type {
 } from '#lib/data/types.ts';
 import { COLLECTIONS, PLACES } from './config.ts';
 import { idOf, keyOf, parseUri, uriOf, uriOfId, type Rec } from './addresses.ts';
-import { removed } from './labels.ts';
-import { tid } from './tid.ts';
+import { labelsOf, removed, REMOVES, when } from './labels.ts';
+import { TID, tid } from './tid.ts';
 
 // Where records are, and the group's labels, live apart so that the back room and the
 // rooms' menus can use them without loading the lexicons. Everything stays importable from here.
@@ -104,13 +68,6 @@ export { tid };
 
 /** How long after its last update a presence record still counts as someone being there. */
 export const PRESENCE_WINDOW = 4 * 60_000;
-export { CHAT_LINES };
-
-/** When something was written, as milliseconds; never later than now, so nobody can pin a post to the top. */
-function when(iso: string, now: number): number {
-	const at = Date.parse(iso);
-	return Number.isFinite(at) ? Math.min(at, now) : now;
-}
 
 type Checked = {
 	message: ReturnType<typeof lex.message.$parse>;
@@ -195,8 +152,7 @@ const GAME_RANGE: Record<GameId, [number, number]> = {
 /**
  * How a stored Typing speed score was played. One with no mode is from
  * before there was more than one, when every run was common words. Null for
- * a mode this version of the site doesn't have, whose scores can't be put on
- * any board here.
+ * a mode this version of the site doesn't have.
  */
 function typingMode(stored: string | undefined): TypingMode | null {
 	if (stored === undefined) return 'words';
@@ -218,10 +174,9 @@ const isNoteColor = (color: string | undefined): color is NoteColor =>
 
 /**
  * A stroke as the whiteboard draws it, or null for a tool this site does
- * not know. Its width is held to its tool's range, an odd number left over
- * is dropped, and a point below the board is brought up onto it (the
- * lexicon holds every number to the board's width, and the board is less
- * tall than it is wide). A marker of no colour this site knows is in ink.
+ * not know. Its width is held to its tool's range, and a point below the
+ * board is brought up onto it, since the lexicon holds every number to the
+ * board's width and the board is less tall than it is wide.
  */
 export function strokeOf(raw: LexStroke): Stroke | null {
 	if (raw.tool !== 'marker' && raw.tool !== 'eraser') return null;
@@ -250,11 +205,31 @@ function strokesOf(value: { strokes: LexStroke[] }): Stroke[] {
 	return strokes;
 }
 
-/** How far ahead of now a drawing may be dated and still be drawn: a clock a minute fast is let off. */
+/**
+ * How far ahead of now a drawing may be dated and still be drawn, for a clock
+ * that is fast. Any further and it waits until then: an eraser dated next
+ * year would otherwise rub out everything drawn under it until next year.
+ */
 const AHEAD = 60_000;
 
-/** A record key as this site makes them (src/lib/atproto/tid.ts), and as a member's question must have. */
-const TID = /^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/;
+/**
+ * When what `toDb` makes of these records next changes by itself, though none
+ * of them does: a drawing dated ahead is due, or a label that hides something
+ * runs out. Infinity when nothing is waiting.
+ */
+export function nextChange(recs: readonly Rec[], now: number): number {
+	let next = Infinity;
+	for (const { val, expires } of labelsOf(recs, now)) {
+		if (expires !== undefined && REMOVES.has(val)) next = Math.min(next, expires);
+	}
+	for (const rec of recs) {
+		if (rec.collection !== COLLECTIONS.drawing) continue;
+		const valid = check(rec);
+		const due = valid?.kind === 'drawing' ? Date.parse(valid.value.createdAt) - AHEAD : NaN;
+		if (due > now) next = Math.min(next, due);
+	}
+	return next;
+}
 
 /** What a poll's `results` says, as the polls room reads it: anything but "everyone" is "voters". */
 const resultsOf = (value: string | undefined): PollResults =>
@@ -278,10 +253,8 @@ export function picksOf(poll: Pick<Poll, 'options' | 'method'>, raw: readonly nu
 const oneLine = (text: string) => text.replace(/\s*\n\s*/g, ' ').trim();
 
 /**
- * The rooms' data from every record in the space. `nameOf` gives the name to
- * show for an account. Records the group has removed are left out, and so
- * are replies, comments and ballots whose thread or poll is gone, answers to a member's question that is gone, and replies to an
- * answer that is gone.
+ * The rooms' data from every record in the space, without what the group has
+ * removed. `nameOf` gives the name to show for an account.
  */
 export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now = Date.now()): Db {
 	const all = [...recs];
@@ -493,10 +466,10 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 		poll.votes.push({ by: voter, picks, at: Math.min(at, now) });
 	}
 
-	// A reply answers a reply in its own thread, or else the thread; one under an icebreaker
-	// answer, a reply under the same answer, or else the answer. A parent not read at all may be
-	// one that is gone, and is kept; one that is somewhere else (a reply in another thread or
-	// under another answer, or a comment on a poll) is not.
+	// A reply answers a reply in its own thread (or under the same icebreaker
+	// answer), or else the thread. A parent that hasn't been read may be one
+	// that is gone, and is kept, so what was under it stays together; one that
+	// is somewhere else is not.
 	const whereOf = new Map<string, string>([
 		...replies.map((r) => [r.id, r.thread]),
 		...answerReplies.map((r) => [r.id, r.answer])
@@ -510,13 +483,14 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 			reply.parent = null;
 	}
 
-	// Comments on polls still here, answers to members' questions still here, and replies to
-	// answers still here.
+	// What was written under something that is gone goes with it.
+	const threadIds = new Set(threads.map((t) => t.id));
 	const pollIds = new Set(polls.map((p) => p.id));
 	const questionIds = new Set(questions.map((q) => q.id));
 	const keptAnswers = answers.filter((a) => !a.prompt.includes('/') || questionIds.has(a.prompt));
 	const answerIds = new Set(keptAnswers.map((a) => a.id));
 	const kept = {
+		replies: replies.filter((r) => threadIds.has(r.thread)),
 		comments: comments.filter((c) => pollIds.has(c.poll)),
 		answers: keptAnswers,
 		answerReplies: answerReplies.filter((r) => answerIds.has(r.answer))
@@ -526,7 +500,7 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 		a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 	messages.sort(order);
 	threads.sort(order);
-	replies.sort(order);
+	kept.replies.sort(order);
 	scores.sort(order);
 	kept.answers.sort(order);
 	questions.sort(order);
@@ -536,20 +510,20 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 	drawings.sort(order);
 	notes.sort((a, b) => a.moved - b.moved || order(a, b));
 
-	// A reply to a line in another channel replies to nothing: the line is shown, without what it answered.
+	// A reply to a line in another channel replies to nothing. One to a line
+	// that is gone keeps naming it, so the chat can say so.
 	const channelOfLine = new Map(messages.map((m) => [m.id, m.channel]));
 	for (const line of messages) {
 		const there = line.parent && channelOfLine.get(line.parent);
 		if (there && there !== line.channel) delete line.parent;
 	}
 
-	// Reactions, once a member an emoji, on chat lines still kept, and on threads, replies and
-	// answers still here.
+	// Reactions, once a member an emoji, on what is still here.
 	const chat = newestIn(messages, CHAT_LINES);
 	const present: Record<ReactionOn, Set<string>> = {
 		message: new Set(chat.map((m) => m.id)),
-		thread: new Set(threads.map((t) => t.id)),
-		reply: new Set([...replies, ...kept.comments, ...kept.answerReplies].map((r) => r.id)),
+		thread: threadIds,
+		reply: new Set([...kept.replies, ...kept.comments, ...kept.answerReplies].map((r) => r.id)),
 		answer: answerIds
 	};
 	const onOf = new Map<string, ReactionOn>([
@@ -576,7 +550,7 @@ export function toDb(recs: Iterable<Rec>, nameOf: (did: string) => string, now =
 		v: 1,
 		messages: chat,
 		threads,
-		replies,
+		replies: kept.replies,
 		scores,
 		answers: kept.answers,
 		questions,
@@ -599,8 +573,7 @@ export type Here = {
 
 /**
  * A presence record, checked. One whose status does not fit the lexicon
- * (written by some other app, say) is read without it, so a bad status
- * never hides where someone is.
+ * is read without it, so a bad status never hides where someone is.
  */
 function checkPresence(raw: Rec) {
 	const valid = check(raw);
@@ -611,7 +584,6 @@ function checkPresence(raw: Rec) {
 	return bare?.kind === 'presence' ? bare.value : null;
 }
 
-/** Who has said lately where they are, where, and what they are up to if they said. */
 export function presenceOf(recs: Iterable<Rec>, now = Date.now()): Here[] {
 	const out: Here[] = [];
 	for (const raw of recs) {
@@ -650,10 +622,6 @@ export function reactionKeys(
 }
 
 /**
- * The keys of `did`'s ballots in a poll, oldest key first. The site keeps
- * one a poll, but another app might have written more.
- */
-/**
  * The newest `most` lines of each channel, still in order: so a busy
  * channel does not push a quiet one's lines out of what is kept.
  */
@@ -670,6 +638,10 @@ function newestIn(messages: Message[], most: number): Message[] {
 	return kept.reverse();
 }
 
+/**
+ * The keys of `did`'s ballots in a poll, oldest key first. The site keeps
+ * one a poll, but another app might have written more.
+ */
 export function ballotKeys(recs: Iterable<Rec>, did: string, poll: string): string[] {
 	const keys: string[] = [];
 	for (const raw of recs) {
@@ -693,8 +665,7 @@ function fit(collection: string, rkey: string, record: Write['record']): Write |
 export const make = {
 	/**
 	 * A line of chat in a room's channel. The chat room's own channel is
-	 * named by naming none. With `parent`, the id of a line (`repo/rkey`),
-	 * it is a reply to that line.
+	 * named by naming none. `parent` is the id of the line it replies to.
 	 */
 	message: (
 		text: string,
@@ -722,10 +693,7 @@ export const make = {
 			createdAt: stamp(now)
 		}),
 
-	/**
-	 * A reply in the thread with id `thread` (`repo/rkey`): to the thread
-	 * itself, or to the reply in it with id `parent`.
-	 */
+	/** A reply in a thread: to the thread itself, or to the reply in it with id `parent`. */
 	reply: (thread: string, body: string, now = Date.now(), parent: string | null = null) => {
 		const uri = uriOfId(COLLECTIONS.thread, thread);
 		const above = parent === null ? null : uriOfId(COLLECTIONS.reply, parent);
@@ -754,9 +722,8 @@ export const make = {
 	},
 
 	/**
-	 * A score as the arcade gives it: circle in percent (to a tenth), the rest
-	 * in the whole units its game counts in. `mode` is how Typing speed was
-	 * played, and is left out of the other games' records.
+	 * A score as the arcade gives it. `mode` is how Typing speed was played,
+	 * and is left out of the other games' records.
 	 */
 	score: (game: GameId, value: number, now = Date.now(), mode?: TypingMode) => {
 		if (!Number.isFinite(value)) return null;
@@ -800,9 +767,8 @@ export const make = {
 	},
 
 	/**
-	 * A reply to the icebreaker answer with id `answer` (`repo/rkey`): a reply
-	 * that points at it, and at the reply under it that it answers, if any,
-	 * as a forum reply does.
+	 * A reply to an icebreaker answer: a reply that points at it, and at the
+	 * reply under it that it answers, if any.
 	 */
 	answerReply: (answer: string, body: string, now = Date.now(), parent: string | null = null) => {
 		const uri = uriOfId(COLLECTIONS.answer, answer);
@@ -817,7 +783,6 @@ export const make = {
 		});
 	},
 
-	/** A question for the icebreakers' rotation. */
 	question: (text: string, now = Date.now()) =>
 		fit(COLLECTIONS.question, tid(now), {
 			$type: COLLECTIONS.question,
@@ -848,10 +813,9 @@ export const make = {
 		}),
 
 	/**
-	 * A vote in the poll with id `poll`: for one answer, or for several by
-	 * their places in its list, in order of preference if it is ranked.
-	 * Under `rkey`, it is written over the member's earlier ballot, which
-	 * changes their vote.
+	 * A vote in a poll, by the answers' places in its list, in order of
+	 * preference if it is ranked. Written under the `rkey` of the member's
+	 * earlier ballot, it changes their vote.
 	 */
 	ballot: (poll: string, picks: number | readonly number[], now = Date.now(), rkey = tid(now)) => {
 		const uri = uriOfId(COLLECTIONS.poll, poll);
@@ -884,7 +848,6 @@ export const make = {
 			: null;
 	},
 
-	/** Where this member is, and their status while it stands. */
 	presence: (place: string, now = Date.now(), status: Status | null = null) => {
 		const live = liveAt(status, now);
 		return fit(COLLECTIONS.presence, 'self', {
@@ -929,7 +892,6 @@ export const make = {
 			createdAt: stamp(now)
 		}),
 
-	/** A note written again under its own key, moved or changed. */
 	renote: (
 		rkey: string,
 		note: { text: string; x: number; y: number; color: NoteColor; createdAt: string },

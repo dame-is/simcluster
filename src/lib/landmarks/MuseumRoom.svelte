@@ -5,6 +5,7 @@
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { wantProfiles } from '#lib/directory/profiles.svelte.ts';
 	import { count, hostOf, timeAgo } from '#lib/data/text.ts';
+	import { webLink } from '#lib/feed/richtext.ts';
 	import { fades } from '#lib/ui/fades.ts';
 	import { loadMembers, type Members } from './directory.ts';
 	import { fmt, monthName, monthShort, profileLink, recordLink, shortDate } from './format.ts';
@@ -24,9 +25,11 @@
 	} from './museum.ts';
 	import PostCard from './PostCard.svelte';
 	import { wantPosts } from './posts.svelte.ts';
+	import RoomBones from './RoomBones.svelte';
 	import Wall from './Wall.svelte';
 	import Who from './Who.svelte';
 	import { keys as shortcuts } from '#lib/keys/keys.svelte.ts';
+	import Skeleton from '#lib/ui/Skeleton.svelte';
 
 	/**
 	 * Norvid's museum. What is open is in the address: nothing (the plan of
@@ -74,6 +77,8 @@
 	const prev = $derived(index > 0 ? pieces[index - 1] : undefined);
 	const next = $derived(index >= 0 && index < pieces.length - 1 ? pieces[index + 1] : undefined);
 	const artist = $derived(piece?.a === undefined ? null : file.artists[piece.a]);
+	/** The address of a piece that is a link. */
+	const out = $derived(piece?.x ? webLink(piece.x) : null);
 	const theirs = $derived(piece && artist ? artists.find((o) => o.did === artist[0]) : undefined);
 	const alsoBy = $derived.by(() => {
 		if (!piece || !theirs) return [];
@@ -132,10 +137,11 @@
 			return;
 		}
 		const target = next;
-		const timer = setTimeout(() => {
+		// A step due while the tab is hidden is skipped, and tried again at the next.
+		const timer = setInterval(() => {
 			if (!document.hidden) go(target);
 		}, STEP_MS);
-		return () => clearTimeout(timer);
+		return () => clearInterval(timer);
 	});
 
 	const kinds: Record<string, string> = {
@@ -352,9 +358,9 @@
 					{#key quoted}
 						<PostCard uri={quoted} handle={artist?.[1] ?? ''} {members} big />
 					{/key}
-				{:else if piece.x}
-					<a class="other card out" href={piece.x} rel="noopener noreferrer nofollow">
-						<span class="mono host">{hostOf(piece.x)}</span>
+				{:else if out}
+					<a class="other card out" href={out} rel="noopener noreferrer nofollow">
+						<span class="mono host">{hostOf(out)}</span>
 						<strong>Visit the piece</strong>
 					</a>
 				{:else}
@@ -382,8 +388,8 @@
 							<span class="small muted">Their only piece here</span>
 						{/if}
 					</div>
-				{:else if piece.x}
-					<p class="maker-plain">A link to {hostOf(piece.x)}</p>
+				{:else if out}
+					<p class="maker-plain">A link to {hostOf(out)}</p>
 				{:else}
 					<p class="maker-plain">From Norvid’s thread</p>
 				{/if}
@@ -509,6 +515,12 @@
 				<Wall {file} pieces={oeuvre.pieces} label={(p) => `${p.wing}·${p.no}`} />
 			{/key}
 		</section>
+	{:else if file.live === null}
+		<!-- What is asked for may be newer than the file: the top-up says. -->
+		<Skeleton label="Reading what was hung since…">
+			{#snippet bones()}<RoomBones />{/snippet}
+			{#snippet children()}{/snippet}
+		</Skeleton>
 	{:else}
 		<section class="block">
 			<h2 class="display">Nothing hangs there</h2>

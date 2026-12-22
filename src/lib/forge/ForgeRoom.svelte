@@ -18,16 +18,9 @@
 
 	/**
 	 * The room's inside: the site's own code as it is on Tangled, the latest
-	 * changes, the issues, and the ways to help. Everything is read in the
-	 * browser from Tangled's index and the knot that keeps the repository
-	 * (./tangled.ts), and nothing needs a sign-in but filing an issue.
-	 *
-	 * The address says what is open (./where.ts): the front, a folder, a
-	 * file, every change, the issues, one issue, or the form for a new one.
-	 * Beside it, in a wide window, are the way to report or suggest, the open
-	 * issues and the latest changes (./Side.svelte). On a phone those come
-	 * after the page, two tabs at its head go between the code and every
-	 * change (./Tabs.svelte), and the dock has a button for the form.
+	 * changes, the issues, and the ways to help (docs/tangled.md). The address
+	 * says what is open (./where.ts). ./Side.svelte is beside it in a wide
+	 * window and after it on a phone, where ./Tabs.svelte is at its head.
 	 */
 	let { where }: { where: Where } = $props();
 

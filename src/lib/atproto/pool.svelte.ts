@@ -24,7 +24,9 @@ import { Opening, type OpeningOptions } from './opening.svelte.ts';
 import { didResolver } from './resolver.ts';
 import { CANNOT_WRITE, MemberReads, spaceless } from './spaceless.svelte.ts';
 import { readWhole } from './whole.ts';
-import { missingScope, notAllowed } from './xrpc.ts';
+import { missingScope, notAllowed, refusalOf as codeOf } from './xrpc.ts';
+
+export { codeOf };
 
 /**
  * `opening`: the first read. `live`: reading and writing. `missing`: the
@@ -57,15 +59,6 @@ export type PoolOptions = OpeningOptions & {
 	/** A repo that is not one of the people in the space: the group's own, where that only holds its labels. */
 	not?: string;
 };
-
-export function codeOf(e: unknown): { error?: string; status?: number } {
-	if (!e || typeof e !== 'object') return {};
-	const { error, status } = e as { error?: unknown; status?: unknown };
-	return {
-		error: typeof error === 'string' ? error : undefined,
-		status: typeof status === 'number' ? status : undefined
-	};
-}
 
 export abstract class Pool {
 	status = $state<PoolStatus>('opening');

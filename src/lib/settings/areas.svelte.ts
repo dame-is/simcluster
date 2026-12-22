@@ -84,5 +84,4 @@ export function saidOf(area: Area): string | null {
 	}
 }
 
-/** Where the settings are kept, in a few words, or null while the account is being read. */
 export const keptNow = (): string | null => keptSaid(account.status === 'in', settings.sync);

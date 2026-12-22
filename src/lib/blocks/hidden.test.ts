@@ -358,6 +358,15 @@ describe('screen', () => {
 		expect(db.comments[0]).toMatchObject({ body: 'tea!', veil: 'mute' });
 	});
 
+	it('looks each account up once, however much it wrote', () => {
+		const looked: string[] = [];
+		screen(rooms(), (did) => {
+			looked.push(did);
+			return blocked(did);
+		});
+		expect(looked).toEqual([...new Set(looked)]);
+	});
+
 	it('leaves out what a stub would say nothing about', () => {
 		for (const sight of [blocked, muted, waiting]) {
 			const db = screen(rooms(), sight);

@@ -12,15 +12,13 @@
 
 	/**
 	 * The card beside the redth.at room's floor (./Floor.svelte) for the post
-	 * that is picked on it: where it stands in the order, its topic, its
-	 * title, where its link goes, the start of what it says, who posted it,
-	 * its votes, how many comments it has and the best-liked of them, and
-	 * the way in. The floor's tiles have no room for votes, so this is where
-	 * a post is voted on without opening it.
+	 * that is picked on it. While it stands there the floor's tiles carry no
+	 * arrows, so this is where a post is voted on without opening it. It stays
+	 * in view while the floor scrolls beside it. Where there is no room for
+	 * it, as on a phone, the tiles have the arrows themselves.
 	 *
-	 * It stays in view while the floor scrolls beside it. A post from someone
-	 * hidden from the member says only that, and can still be opened, where
-	 * the stub has a way to show it.
+	 * A post from someone hidden from the member says only that, and can still
+	 * be opened, where the stub has a way to show it.
 	 */
 	let {
 		post,
@@ -119,9 +117,7 @@
 		color: color-mix(in srgb, var(--room) var(--name-mix), var(--text-primary));
 	}
 
-	/* The spaces in the mono are drawn in, as they are on the room's other topic pills. */
 	.pill[data-topic] {
-		word-spacing: -0.3em;
 		color: var(--text-primary);
 		border-color: var(--room);
 	}
@@ -191,7 +187,6 @@
 		color: var(--text-secondary);
 	}
 
-	/* What someone answered, set off from the post's own words. */
 	.answer {
 		display: grid;
 		gap: 6px;

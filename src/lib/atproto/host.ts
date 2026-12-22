@@ -85,7 +85,6 @@ async function withToken<T>(
 export const asAnyone = <T>(nsid: string, query?: Record<string, string | undefined>) =>
 	remote<T>(HOST.origin, nsid, { query });
 
-/** Forget a person's tokens, as they sign out. */
 export function forgetTokens(did: string) {
 	for (const key of kept.keys()) if (key.startsWith(`${did} `)) kept.delete(key);
 }

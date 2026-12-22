@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Reply } from '#lib/data/types.ts';
-import { allIds, anchorOf, idOfAnchor, pathTo, replyTree, type TreeNode } from './tree.ts';
+import { allIds, anchorOf, DEEPEST, idOfAnchor, pathTo, replyTree, type TreeNode } from './tree.ts';
 
 const ADA = { id: 'did:plc:ada', name: 'Ada' };
 let clock = 0;
@@ -73,6 +73,26 @@ describe('replyTree', () => {
 		];
 		const ids = allIds(replyTree(replies)).filter((id) => id !== 'zzz');
 		expect(ids.sort()).toEqual(replies.map((r) => r.id).sort());
+	});
+
+	it('lists what is past the deepest level under the last reply before it, oldest first', () => {
+		const long = DEEPEST + 50;
+		const chain = Array.from({ length: long }, (_, i) => reply(`c${i}`, i ? `c${i - 1}` : null));
+		const aside = reply('aside', `c${DEEPEST}`);
+		const tree = replyTree([...chain, aside]);
+		const above = pathTo(tree, `c${long - 1}`)!;
+		expect(above).toHaveLength(DEEPEST - 1);
+		expect(pathTo(tree, 'aside')).toEqual(above);
+		expect(allIds(tree)).toEqual([...chain, aside].map((r) => r.id));
+		expect(tree[0].under).toBe(long);
+	});
+
+	it('shows each reply in a long ring once', () => {
+		const long = DEEPEST + 50;
+		const ring = Array.from({ length: long }, (_, i) =>
+			reply(`r${i}`, `r${(i + long - 1) % long}`)
+		);
+		expect(allIds(replyTree(ring))).toEqual(ring.map((r) => r.id));
 	});
 });
 

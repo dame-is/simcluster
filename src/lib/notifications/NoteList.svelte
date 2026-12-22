@@ -83,9 +83,7 @@
 	const offer = $derived(
 		account.status === 'in' && notifications.bluesky === 'ask' && filter !== 'announcements'
 	);
-	/** Narrowed to Bluesky, the offer is what there is to see, so it is shown even if put away. */
 	const offerFirst = $derived(offer && (!notNow || filter === 'bluesky'));
-	/** Put away, it stays at the foot of the page, and out of the panel. */
 	const offerLast = $derived(offer && !offerFirst && !compact);
 	const waiting = $derived(
 		(now.kind === 'member' && store.loading && (filter === 'all' || filter === 'simcluster')) ||

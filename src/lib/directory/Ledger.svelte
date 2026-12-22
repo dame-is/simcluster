@@ -33,28 +33,18 @@
 
 	/**
 	 * The directory as a ledger: one line to an account, in columns, for
-	 * reading down. Each line is a cell high, so the lines sit on the paper's
-	 * own. The number (with the seal of anyone who has joined the group,
-	 * where a member is looking), the name and the handle, the label, the
-	 * communities, the mutuals here and the followers Bluesky counts; and for
-	 * someone signed in, how the account stands with them, with a button to
-	 * follow it.
+	 * reading down. The headings stay at the top of the window while the ledger
+	 * scrolls under them; given `onorder`, some are buttons that put it in
+	 * order. In a narrower window some columns give way (the end of the
+	 * styles).
 	 *
-	 * The headings stay at the top of the window while the ledger scrolls
-	 * under them. Given `onorder`, the number, the handle and the mutuals are
-	 * buttons that put the ledger in that order, as the menu over the list
-	 * does.
-	 *
-	 * In a narrower window some columns give way: first the handle, which
-	 * goes under the name; then the label and the followers, and the
-	 * communities shorten to the finest one. A page of these is a few
-	 * thousand elements, so `ready` says which lines to make yet (People
-	 * makes them a batch to a frame); one not made yet is an empty line of
-	 * the same height.
+	 * A page of these is a few thousand elements, so `ready` says which lines
+	 * to make yet (People makes them a batch to a frame); one not made yet is
+	 * an empty line of the same height.
 	 *
 	 * It is a table to a screen reader, though it is laid out with grids, so
-	 * that each line can be a link from end to end and be left unpainted
-	 * while it is out of the window.
+	 * that each line can be a link from end to end and be left unpainted while
+	 * it is out of the window.
 	 */
 	let {
 		directory,
@@ -76,7 +66,6 @@
 		order === by ? (by === 'mutuals' ? 'descending' : 'ascending') : undefined;
 </script>
 
-<!-- A heading that puts the ledger in its order, where the page lets it. -->
 {#snippet sorter(by: Order, label: string)}
 	{#if onorder}
 		<button
@@ -133,7 +122,6 @@
 	</div>
 {/snippet}
 
-<!-- What stands in for the ledger before there is a list to fill it: its headings, and lines of bones. -->
 {#snippet bones(rows: number)}
 	<div class="wrap">
 		<div class="ledger" data-you={standingOf() ? '' : undefined} aria-hidden="true">
@@ -328,12 +316,15 @@
 		border-radius: var(--radius-card) var(--radius-card) 0 0;
 	}
 
+	/* A browser gives a button spacing of its own, so the mono's is taken from the heading. */
 	.sort {
 		display: inline-flex;
 		gap: 4px;
 		align-items: center;
 		padding: 0;
 		font: inherit;
+		letter-spacing: inherit;
+		word-spacing: inherit;
 		color: inherit;
 		cursor: pointer;
 		background: none;

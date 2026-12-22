@@ -11,11 +11,13 @@
 import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { account } from '#lib/atproto/account.svelte.ts';
 import type { SharedRooms, SharedRoomsOptions } from '#lib/atproto/rooms.svelte.ts';
+import { untilLoaded } from '#lib/atproto/until-loaded.ts';
 import { placeNote, type Pt } from '#lib/board/board.ts';
 import { cleanText } from './text.ts';
 import { isOpen } from './polls.ts';
 import { dayOf, rotation } from './prompts.ts';
 import { MAIN, type ChannelId } from '#lib/talk/channels.ts';
+import { lineOverBy, overBy } from '#lib/talk/length.ts';
 import { toEmoji } from '#lib/talk/reactions.ts';
 import type {
 	Db,
@@ -50,18 +52,16 @@ const EMPTY: Db = Object.freeze({
 const loadRooms = () => import('#lib/atproto/rooms.svelte.ts');
 
 class Store {
-	/** The group's rooms, once opened for a member. */
 	shared = $state.raw<SharedRooms | null>(null);
 
-	/** Whose rooms are open: the member's DID, or null. */
 	#want: string | null = null;
-	/** Whether the rooms' code is on its way, for a member. */
+	/** Goes up each time that changes, so code that arrives for someone who has gone is not used, though they may be back. */
+	#turn = 0;
 	#fetching = $state(false);
 
 	/**
 	 * True from when someone is known to be a member until there is something
-	 * whole to show them: the rooms as they are, or as they were on their
-	 * last visit (`ready` in src/lib/atproto/rooms.svelte.ts).
+	 * whole to show them (`ready` in src/lib/atproto/rooms.svelte.ts).
 	 */
 	get loading(): boolean {
 		if (!this.shared) return this.#fetching;
@@ -103,28 +103,36 @@ class Store {
 	async connect(session: OAuthSession | null, member: boolean, options?: SharedRoomsOptions) {
 		// Fetched as soon as someone is signed in, while the group is still saying whether they
 		// are a member: then the rooms, and who is around, are not kept waiting for it too.
-		// A failure is left for the import below to meet.
+		// A failure is left for the import below to meet, which tries again.
 		if (session) loadRooms().catch(() => undefined);
 		const want = session && member ? session.did : null;
 		if (want === this.#want) return;
 		this.#want = want;
+		const turn = ++this.#turn;
 		this.shared?.close();
 		this.shared = null;
 		this.#fetching = want !== null;
 		if (!want || !session) return;
-		const { SharedRooms } = await loadRooms();
-		if (this.#want !== want) return;
-		this.shared = new SharedRooms(session, options);
+		const rooms = await untilLoaded(loadRooms, () => turn === this.#turn);
+		if (!rooms) return;
+		this.shared = new rooms.SharedRooms(session, options);
 		this.#fetching = false;
 	}
 
 	/**
 	 * Whether something the member wrote is still on its way to their own
-	 * server. It shows at once either way; this is for showing that it is
-	 * not saved yet.
+	 * server. It shows at once either way.
 	 */
 	sending(id: string | null | undefined): boolean {
 		return !!id && (this.shared?.sending(id) ?? false);
+	}
+
+	/**
+	 * What to do if something the member has just written is refused by their
+	 * server: a form puts back the words it let go of.
+	 */
+	ifRefused(id: string, back: () => void) {
+		this.shared?.ifRefused(id, back);
 	}
 
 	/** The rooms, when they can take writing. */
@@ -135,26 +143,26 @@ class Store {
 
 	/*
 	 * Each of these returns the new thing's id, or null when there was
-	 * nothing to write (no text, or the rooms are not open).
+	 * nothing to write (no text, or the rooms are not open). A line of chat or
+	 * a reply that is too long gets null too, since its box says by how much.
 	 */
 
 	/* ── Chat ── */
 
 	/**
-	 * Say something in a room's channel: the chat room's own, unless another
-	 * is named. With `parent`, the id of a line in that channel, it replies
-	 * to that line.
+	 * Say something in a room's channel, or with `parent`, the id of a line in
+	 * that channel, reply to that line.
 	 */
 	say(raw: string, channel: ChannelId = MAIN, parent: string | null = null): string | null {
-		const text = cleanText(raw, 2000);
-		return text ? (this.#live()?.say(text, channel, parent) ?? null) : null;
+		const text = cleanText(raw, Infinity);
+		if (!text || lineOverBy(text)) return null;
+		return this.#live()?.say(text, channel, parent) ?? null;
 	}
 
 	/* ── Reactions ── */
 
 	/**
-	 * Put an emoji on a chat line, a thread, a reply or an icebreaker answer
-	 * (by its collection and id), or take it off if the member has it on
+	 * Put an emoji on something, or take it off if the member has it on
 	 * already. False when it is not one emoji or the thing is not here.
 	 */
 	react(on: ReactionOn, id: string, raw: string): boolean {
@@ -175,7 +183,6 @@ class Store {
 		return true;
 	}
 
-	/** Whether the member has `emoji` on the thing. */
 	reacted(on: ReactionOn, id: string, emoji: string): boolean {
 		const me = this.me?.id;
 		return (
@@ -229,7 +236,6 @@ class Store {
 		return rkey ? ((await this.#live()?.removePoll(rkey)) ?? false) : false;
 	}
 
-	/** Take back a vote in a poll that is still open. */
 	unvote(poll: string) {
 		const it = this.db.polls.find((p) => p.id === poll);
 		if (it && isOpen(it, Date.now())) this.#live()?.unvote(poll);
@@ -255,10 +261,10 @@ class Store {
 		return text ? (this.#live()?.answer(prompt, text) ?? null) : null;
 	}
 
-	/** Reply to an icebreaker answer that is here, or (`parent`) to a reply under it. */
 	replyToAnswer(answer: string, rawBody: string, parent: string | null = null): string | null {
-		const body = cleanText(rawBody, ANSWER_REPLY);
-		if (!body || !this.db.answers.some((a) => a.id === answer)) return null;
+		const body = cleanText(rawBody, Infinity);
+		if (!body || overBy(body, ANSWER_REPLY)) return null;
+		if (!this.db.answers.some((a) => a.id === answer)) return null;
 		if (
 			parent !== null &&
 			!this.db.answerReplies.some((r) => r.id === parent && r.answer === answer)
@@ -300,7 +306,6 @@ class Store {
 		return this.#live()?.unstroke() ?? false;
 	}
 
-	/** A sticky note, with its top left corner at `at` on the board. */
 	addNote(raw: string, at: Pt, color: NoteColor): string | null {
 		const text = cleanText(raw, NOTE_TEXT);
 		if (!text) return null;
@@ -323,7 +328,6 @@ class Store {
 		return this.#live()?.editNote(rkey, next) ?? false;
 	}
 
-	/** Take one of the member's own notes down. */
 	removeNote(id: string) {
 		const rkey = this.#ownKey(id);
 		if (rkey) this.#live()?.removeNote(rkey);
@@ -336,33 +340,25 @@ class Store {
 	}
 }
 
-/** How long a sticky note's writing can be, in characters. */
+/** How long what is written in the rooms can be, in characters. */
 export const NOTE_TEXT = 200;
 
-/** How long a poll's question and each of its answers can be, and how many answers it can have. */
 export const POLL_QUESTION = 300;
 export const POLL_OPTION = 100;
 export const POLL_OPTIONS = 10;
 
-/**
- * How long a reply to an icebreaker answer can be: as long as an answer.
- * The record would take more (the forum, which has closed, wrote it too),
- * but a longer talk is redth.at's to have.
- */
+/** As long as an answer. The record would take more, but a longer talk is redth.at's to have. */
 export const ANSWER_REPLY = 600;
 
-/** How long an icebreaker question a member adds can be. */
 export const QUESTION_TEXT = 300;
 
 /**
  * How many questions one member can have waiting to come up. They come up
  * in the order they were added, so without a limit one member with a list
- * could fill the coming weeks. Another app could write more; this site
- * would still take them in turn.
+ * could fill the coming weeks.
  */
 export const QUESTIONS_WAITING = 3;
 
-/** Text that is one line: cleaned, with its line breaks made spaces. */
 const oneLine = (raw: string, max: number) => cleanText(raw.replace(/\s*\n\s*/g, ' '), max);
 
 export const store = new Store();

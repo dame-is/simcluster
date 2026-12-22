@@ -51,8 +51,12 @@ export type Heard = {
 	spaceRev: string;
 };
 
-/** What the host says is in one repo. There is no commit to go with it, so it can't be read on from. */
-export type Said = { type: 'said'; records: Copied[] };
+/**
+ * What the host says is in one repo, and when, by `performance.now()`, it was
+ * last asked for all of the space, since only that shows what has gone. There
+ * is no commit to go with it, so it can't be read on from.
+ */
+export type Said = { type: 'said'; records: Copied[]; asked: number };
 
 export class HostSpace {
 	#session: OAuthSession;
@@ -65,6 +69,10 @@ export class HostSpace {
 	/** When each repo was last found changed, as a revision made here. */
 	#revs = new Map<string, string>();
 	#wholeAt = 0;
+	/** When the last whole reading was asked for, by `performance.now()`. */
+	#asked = 0;
+	/** The repos found changed since, which the next whole reading lists again, for it has the last word on them. */
+	#since = new Set<string>();
 	/** What was at the top of the host's list last time, of whatever kind: there is nothing new below it. */
 	#top: string | null = null;
 
@@ -98,7 +106,8 @@ export class HostSpace {
 
 	/** One repo, as the host last listed it: nothing more is asked. */
 	async pullRepo({ repo }: { repo: string }): Promise<Said> {
-		return { type: 'said', records: [...(this.#repos.get(repo)?.values() ?? [])] };
+		const records = [...(this.#repos.get(repo)?.values() ?? [])];
+		return { type: 'said', records, asked: this.#asked };
 	}
 
 	/** One record, as the host last listed it. */
@@ -124,6 +133,7 @@ export class HostSpace {
 
 	/** Read all of it, and find what is new, what has changed and what has gone. */
 	async #readAll(signal = new AbortController().signal) {
+		const asked = performance.now();
 		const list = await readWhole(this.#session, this.#space, this.#collections, signal).catch(said);
 		if (!list) {
 			throw new XrpcError(WHOLE_METHOD, 403, 'ScopeMissing', 'This sign-in may not ask the host');
@@ -132,9 +142,13 @@ export class HostSpace {
 		for (const rec of list) put(repos, rec);
 		const before = this.#repos;
 		this.#repos = repos;
+		this.#asked = asked;
 		for (const repo of new Set([...before.keys(), ...repos.keys()])) {
-			if (!same(before.get(repo), repos.get(repo))) this.#revs.set(repo, tid());
+			if (this.#since.has(repo) || !same(before.get(repo), repos.get(repo))) {
+				this.#revs.set(repo, tid());
+			}
 		}
+		this.#since.clear();
 	}
 
 	/** Read from the top of the host's list down to the first record that was here already. */
@@ -164,7 +178,10 @@ export class HostSpace {
 		} while (cursor);
 		this.#top = top ?? last;
 		for (const rec of fresh) put(this.#repos, rec);
-		for (const repo of new Set(fresh.map((rec) => rec.repo))) this.#revs.set(repo, tid());
+		for (const repo of new Set(fresh.map((rec) => rec.repo))) {
+			this.#revs.set(repo, tid());
+			this.#since.add(repo);
+		}
 	}
 }
 

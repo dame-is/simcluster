@@ -10,7 +10,6 @@
 
 export type Spot = { x: number; y: number };
 
-/** How many targets in a run. */
 export const TARGETS = 20;
 
 /** A target's radius, as a share of the field's side. */
@@ -23,15 +22,12 @@ const EDGE = RADIUS + 0.03;
 export const NEAREST = 0.25;
 export const FARTHEST = 0.7;
 
-/** Where the first target sits: the middle, where a run starts. */
+/** Where the first target sits. */
 export const MIDDLE: Spot = { x: 0.5, y: 0.5 };
 
 const distance = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.y - b.y);
 
-/**
- * Where the next target goes: anywhere on the field a fair distance from
- * the last one, so every run has about the same reaches in it.
- */
+/** Where the next target goes: a fair distance from the last, so every run has about the same reaches in it. */
 export function nextSpot(from: Spot, random: () => number = Math.random): Spot {
 	const span = 1 - 2 * EDGE;
 	let spot = from;
@@ -49,7 +45,6 @@ export function nextSpot(from: Spot, random: () => number = Math.random): Spot {
 	};
 }
 
-/** Whether a press at `at` is on the target at `spot`. */
 export const hits = (spot: Spot, at: Spot) => distance(spot, at) <= RADIUS;
 
 /** A word on an average, for under the number. */

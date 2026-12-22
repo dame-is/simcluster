@@ -9,11 +9,9 @@
 	import StatusChoice from '#lib/settings/StatusChoice.svelte';
 
 	/**
-	 * Presence, an area of Settings (src/lib/settings/areas.ts): a member's
-	 * status, and whether the other members see where they are. Both are
-	 * also in the menu under their picture and wherever they are shown; this
-	 * is the page that says what each does. Kept in their account with the
-	 * rest of their settings (src/lib/settings/settings.svelte.ts).
+	 * Presence, an area of Settings: a member's status, and whether the other
+	 * members see where they are. Both are also in the menu under their picture
+	 * and wherever they are shown; this is the page that says what each does.
 	 */
 </script>
 

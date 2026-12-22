@@ -1,15 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GRAIN, GROUP, LABEL } from '#lib/atproto/config.ts';
-import {
-	albumsFrom,
-	blobOf,
-	exifOf,
-	graphemes,
-	ownedBy,
-	parseAt,
-	poolUri,
-	type Raw
-} from './album.ts';
+import { albumsFrom, blobOf, exifOf, ownedBy, parseAt, poolUri, type Raw } from './album.ts';
 
 const NOW = Date.parse('2026-12-20T12:00:00Z');
 const ME = 'did:plc:me';
@@ -173,6 +164,21 @@ describe('albumsFrom', () => {
 		expect(one.comments[1].focus).toBeNull();
 	});
 
+	it('shows an album whole beside a comment that is not one', () => {
+		const { g, pics, recs } = album(KAI, 'Whole');
+		const about = { text: 'hi', subject: uriOf(g), focus: uriOf(pics[0]) };
+		const kinds: unknown[] = [{}, [], null, 1, `${C.comment}#other`, Object.create(null)];
+		const odd = kinds.map(($type) => rec(ME, C.comment, { ...about, $type }));
+		const [one] = albumsFrom([...recs, ...odd, rec(ME, C.comment, about)], {
+			viewer: ME,
+			now: NOW
+		});
+		expect(one.photos).toEqual([
+			expect.objectContaining({ uri: uriOf(pics[0]), blob: CID, alt: 'a heron' })
+		]);
+		expect(one.comments.map((c) => c.focus)).toEqual([uriOf(pics[0])]);
+	});
+
 	it("leaves out what the group took down, by either address or by account, and only the group's word counts", () => {
 		const a = album(KAI, 'Taken down', 1, 3);
 		const b = album(ME, 'Hidden', 1, 2);
@@ -240,6 +246,8 @@ describe('small readers', () => {
 		expect(blobOf({ cid: CID, mimeType: 'image/jpeg' })?.cid).toBe(CID);
 		expect(blobOf({ ref: { $link: 'nope' }, mimeType: 'image/jpeg' })).toBeNull();
 		expect(blobOf({ ref: { $link: CID }, mimeType: 'video/mp4' })).toBeNull();
+		expect(blobOf({ ref: Object.create(null), mimeType: 'image/jpeg' })).toBeNull();
+		expect(blobOf({ ref: [Object.create(null)], mimeType: 'image/jpeg' })).toBeNull();
 	});
 
 	it('reads camera details as Grain does', () => {
@@ -261,9 +269,5 @@ describe('small readers', () => {
 		});
 		expect(parseAt('at://kai.example/x.y/1')).toBeNull();
 		expect(parseAt(`at://${KAI}/${C.photo}`)).toBeNull();
-	});
-
-	it('counts what a person sees as one character as one', () => {
-		expect(graphemes('👋🏽 hi')).toBe(4);
 	});
 });

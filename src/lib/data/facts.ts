@@ -1,3 +1,5 @@
+/** A few lines on what is going on in a room, for the card of a room picked on Home. No previews: counts and the latest thing. */
+
 import { GAME_IDS, standings } from '#lib/arcade/board.ts';
 import type { RoomId } from '#lib/rooms.ts';
 import { promptOfDay } from './prompts.ts';
@@ -5,7 +7,6 @@ import { isOpen } from './polls.ts';
 import { count, ordinal, timeAgo } from './text.ts';
 import type { Db, Me } from './types.ts';
 
-/** A few lines on what is going on in a room, for the card of a room picked on Home. No previews: counts and the latest thing. */
 export function roomFacts(room: RoomId, db: Db, me: Me | null, now: number): string[] {
 	switch (room) {
 		case 'chat': {

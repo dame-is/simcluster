@@ -6,7 +6,7 @@
  * have never used Bluesky can still sign in: the search just won't list them.
  */
 
-const APPVIEW = 'https://public.api.bsky.app';
+import { PUBLIC_APPVIEW } from './config.ts';
 
 export type Suggestion = { did: string; handle: string; name?: string; avatar?: string };
 
@@ -16,9 +16,10 @@ export async function suggest(term: string, signal?: AbortSignal): Promise<Sugge
 	if (q.length < 2 || q.startsWith('did:') || /\s/.test(q)) return [];
 	try {
 		const params = new URLSearchParams({ q, limit: '5' });
-		const res = await fetch(`${APPVIEW}/xrpc/app.bsky.actor.searchActorsTypeahead?${params}`, {
-			signal
-		});
+		const res = await fetch(
+			`${PUBLIC_APPVIEW}/xrpc/app.bsky.actor.searchActorsTypeahead?${params}`,
+			{ signal }
+		);
 		if (!res.ok) return [];
 		const data = (await res.json()) as { actors?: unknown };
 		return (Array.isArray(data.actors) ? data.actors : []).flatMap((actor) => {

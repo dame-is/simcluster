@@ -6,20 +6,18 @@
 	import { labelOf, type Spot } from './spots.ts';
 
 	/**
-	 * A link in the chat or the forum to somewhere else on the site (a spot,
+	 * A link in what a member wrote to somewhere else on the site (a spot,
 	 * ./spots.ts), drawn as a small tile of the room it goes to: the room's
-	 * ink, the room's name, and what is there, by its name (a thread's title,
-	 * who said a line and what they said), rather than the address.
+	 * ink, the room's name, and what is there, by its name, rather than the
+	 * address.
 	 *
 	 * Pressing it goes there in the tab, and the move carries the link to
 	 * what it names (src/lib/ui/travel.ts), where it is lit for a moment
-	 * (./landing.svelte.ts). To somewhere on the page already open, the page
-	 * moves to it. A press with a key held, or with another button, is left
-	 * to the browser, so a spot can still be opened in a new tab.
+	 * (./landing.svelte.ts). A press with a key held, or with another button,
+	 * is left to the browser, so a spot can still be opened in a new tab.
 	 *
-	 * What is no longer there (deleted, taken down, older than the chat
-	 * keeps) is drawn as an empty tile and says so. It is still a link, to
-	 * the room it was in.
+	 * What is no longer there is drawn as an empty tile and says so. It is
+	 * still a link, to the room it was in.
 	 */
 	let { spot, href, text }: { spot: Spot; href: string; text: string } = $props();
 
@@ -65,10 +63,8 @@
 <style>
 	/*
 	 * Laid out in a line of words, as a link is, and at most as wide as the
-	 * line. A long name is cut short with an ellipsis; the whole of it is in
-	 * the link's title. The colours are a room tile's in small: its ink
-	 * thinned for the paper and deepened for the room's name (src/app.css,
-	 * and the palettes' test holds them to their contrast).
+	 * line: a long name is cut short, and the whole of it is in the link's
+	 * title. The palettes' test holds the colours to their contrast.
 	 */
 	.spot {
 		display: inline-flex;
@@ -129,8 +125,7 @@
 
 	/*
 	 * Gone: the tile is emptied, as a quoted post that has been deleted is
-	 * in the Feed (src/lib/feed/PostEmbed.svelte). A dashed edge, no tint,
-	 * quieter words and the room's colour only as the swatch's outline.
+	 * in the Feed (src/lib/feed/PostEmbed.svelte).
 	 */
 	.spot.gone {
 		color: var(--text-secondary);

@@ -18,13 +18,9 @@
 	 * (src/lib/settings/StatusChoice.svelte), inside whatever holds it, so
 	 * that opening it does not put that away.
 	 *
-	 * At the top, the emoji this browser used last and the usual ones; under
-	 * them, a few hundred in groups (./emoji.ts). The box finds one by its
-	 * words, and takes any emoji typed or pasted into it. The arrow keys
-	 * move through the emoji, and Enter or a press picks one. One that is
-	 * `pressed` (a reaction you have on already, the emoji a status has) is
-	 * drawn pressed. A press outside it or Escape puts it away. Its emoji
-	 * are drawn only while it is open.
+	 * The box finds an emoji by its words (./emoji.ts), and takes any emoji
+	 * typed or pasted into it. The arrow keys move through the emoji, and
+	 * Enter or a press picks one.
 	 */
 	let {
 		id,
@@ -58,7 +54,6 @@
 
 	const q = $derived(query.trim().toLowerCase());
 
-	/** What is shown: groups of emoji, or what the box found. */
 	const sections = $derived.by(() => {
 		if (!q) {
 			return [

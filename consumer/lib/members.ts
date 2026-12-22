@@ -1,10 +1,9 @@
 /**
  * Who is in the cluster: the accounts the labeler mods.ver.ooo labels
- * simcluster or simcluster-friends, read with com.atproto.label.queryLabels
- * (as the saved graph was). The labeler has thousands of other labels, so
- * a full read is about fifty pages; after the first, the consumer asks only
- * for labels newer than its cursor, and reads everything again now and then
- * in case a label went without a negation to say so.
+ * simcluster or simcluster-friends, read with com.atproto.label.queryLabels.
+ * After the first full read, the consumer asks only for labels newer than
+ * its cursor, and reads everything again now and then in case a label went
+ * without a negation to say so.
  *
  * What a change means for the tables (who joined, who left, and when) is
  * decided in SQL, by simcluster.set_labels().

@@ -1,10 +1,8 @@
 /**
  * What the members were called and looked like the last time this browser
- * saw them: their handles, from the group's member list, and their names
- * and pictures, from their own servers. It stands in until each has been
- * read again (./names.svelte.ts, ./faces.svelte.ts), so someone coming back
- * reads names from the start, and not DIDs cut short that turn into handles
- * and then into names.
+ * saw them. It stands in until each has been read again (./names.svelte.ts,
+ * ./faces.svelte.ts), so someone coming back reads names from the start, and
+ * not DIDs cut short that turn into handles and then into names.
  *
  * It is kept with the rest of what this browser keeps of the group
  * (./saved.ts), for the member signed in, and goes when they sign out.
@@ -13,7 +11,6 @@
 import type { Face } from './faces.ts';
 import { readThing, writeThing } from './saved.ts';
 
-/** What it is kept under. */
 const KEPT_AS = 'people';
 /** How long what is learned is gathered before it is kept. */
 const KEEP_MS = 3_000;
@@ -71,7 +68,6 @@ class Known {
 		return this.#faces.get(did);
 	}
 
-	/** The member list has been read: these are everyone's handles now. */
 	learnHandles(members: readonly { did: string; handle?: string }[]) {
 		this.#newHandles = new Map(members.flatMap((m) => (m.handle ? [[m.did, m.handle]] : [])));
 		this.#keepSoon();

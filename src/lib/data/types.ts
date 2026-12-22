@@ -9,7 +9,6 @@ import type { Reaction } from '#lib/talk/reactions.ts';
 
 export type { Reaction, ReactionOn } from '#lib/talk/reactions.ts';
 
-/** Whoever wrote something, as they were named when they wrote it. */
 export type Author = { id: string; name: string };
 
 /** The member using this browser. */
@@ -24,11 +23,9 @@ export type Me = Author;
 export type Veil = 'block' | 'mute';
 
 /**
- * A line of chat, in the channel of the room it was said in
- * (src/lib/talk/channels.ts). `parent` is the line it replies to
- * (`repo/rkey`), in the same channel. A parent that is no longer kept
- * (deleted, taken down, or older than the lines kept) is still named, so
- * the reply can say what it answered.
+ * `parent` is the line it replies to, in the same channel. One that is no
+ * longer kept (deleted, taken down, or older than the lines kept) is still
+ * named, so the reply can say what it answered.
  */
 export type Message = {
 	id: string;
@@ -53,10 +50,9 @@ export type Thread = {
 };
 
 /**
- * A reply in a forum thread. `parent` is the reply it answers (`repo/rkey`),
- * or null when it answers the thread itself. A parent that is no longer
- * there (deleted, or taken down) is still named, so the replies under it
- * keep their place.
+ * `parent` is the reply it answers, or null when it answers the thread
+ * itself. A parent that is no longer there is still named, so the replies
+ * under it keep their place.
  */
 export type Reply = {
 	id: string;
@@ -77,7 +73,6 @@ export type GameId = 'circle' | 'reaction' | 'seconds' | 'numbers' | 'targets' |
 export const TYPING_MODES = ['sentences', 'words', 'passage', 'flawless'] as const;
 export type TypingMode = (typeof TYPING_MODES)[number];
 
-/** A score. `mode` is only for Typing speed, whose scores all have one. */
 export type Score = {
 	id: string;
 	game: GameId;
@@ -88,17 +83,14 @@ export type Score = {
 };
 
 /**
- * An answer to an icebreaker. `prompt` is the question's id: one of the
- * site's own (src/lib/data/prompts.ts), or a question a member added, by
- * its id in the rooms (`repo/rkey`).
+ * `prompt` is the question's id: one of the site's own (./prompts.ts), or a
+ * question a member added, by its id in the rooms (`repo/rkey`).
  */
 export type Answer = { id: string; prompt: string; text: string; by: Author; at: number };
 
 /**
- * A reply to an icebreaker answer. Kept as a reply (net.simcluster.reply)
- * that points at the answer, the way a comment points at its poll. As in
- * the forum, a reply can answer another reply under the same answer:
- * `parent` is that reply's id, or null for one that answers the answer.
+ * Kept as a reply (net.simcluster.reply) that points at the answer. `parent`
+ * is the reply under the same answer that it answers, or null.
  */
 export type AnswerReply = {
 	id: string;
@@ -111,19 +103,14 @@ export type AnswerReply = {
 };
 
 /**
- * A question a member added to the icebreakers' rotation. `by` is left out
- * when its author is hidden from the member looking (src/lib/blocks): the
- * question keeps its turn, without their name.
+ * `by` is left out when its author is hidden from the member looking
+ * (src/lib/blocks): the question keeps its turn, without their name.
  */
 export type Question = { id: string; text: string; by?: Author; at: number };
 
-/** Who sees how a poll stands while it is open: the people who have voted, or everyone. */
 export type PollResults = 'voters' | 'everyone';
 
-/**
- * How a poll is voted in: one answer each, as many as each member likes,
- * or answers ranked in order of preference and counted by instant runoff.
- */
+/** `ranked` answers are counted by instant runoff. */
 export type PollMethod = 'single' | 'multiple' | 'ranked';
 
 export type Poll = {
@@ -139,8 +126,7 @@ export type Poll = {
 	at: number;
 	/**
 	 * The votes that count: one a member, cast before the poll closed. Each
-	 * names answers by their place in `options`: one in a single-answer
-	 * poll, any number (at least one) otherwise, in order of preference in a
+	 * names answers by their place in `options`, in order of preference in a
 	 * ranked poll.
 	 */
 	votes: { by: string; picks: number[]; at?: number }[];
@@ -159,8 +145,7 @@ export type Comment = {
 
 /**
  * A colour on the whiteboard, as one of the palette's inks, so everyone sees
- * it in the palette they chose: `ink` is the colour of text, `data-1` to
- * `data-4` the palette's drawing inks (src/palettes.css).
+ * it in the palette they chose (src/palettes.css).
  */
 export type Ink = 'ink' | 'data-1' | 'data-2' | 'data-3' | 'data-4';
 
@@ -197,9 +182,7 @@ export type Db = {
 	replies: Reply[];
 	scores: Score[];
 	answers: Answer[];
-	/** Replies to the icebreaker answers still here, oldest first. */
 	answerReplies: AnswerReply[];
-	/** The questions members have added to the icebreakers, oldest first. */
 	questions: Question[];
 	polls: Poll[];
 	comments: Comment[];
@@ -207,6 +190,5 @@ export type Db = {
 	drawings: Drawing[];
 	/** The whiteboard's notes, lowest first. */
 	notes: Note[];
-	/** Reactions on chat lines, threads, replies and icebreaker answers that are still here, oldest first. */
 	reactions: Reaction[];
 };

@@ -129,7 +129,6 @@ describe('dayFigures', () => {
 		expect(f.inside).toBe(600);
 		expect(f.between).toBe(350);
 		expect(f.unplaced).toBe(50);
-		expect(f.unplacedGroups).toEqual(['?']);
 		const ab = f.flows.find((x) => x.from === 0 && x.to === 1)!;
 		expect(ab.n).toBe(200);
 		expect(ab.share).toBeCloseTo(0.2);
@@ -179,7 +178,6 @@ describe('dayFigures', () => {
 	it('treats a community the map does not draw as one it cannot place', () => {
 		const f = dayFigures([row('like', 'A', 'D', 3), row('like', 'A', 'B', 1)], ABC, 'likes');
 		expect(f.unplaced).toBe(3);
-		expect(f.unplacedGroups).toEqual(['D']);
 		expect(f.flows).toHaveLength(1);
 	});
 

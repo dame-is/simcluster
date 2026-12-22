@@ -1,11 +1,9 @@
 /**
  * Editing a post that is already on Bluesky.
  *
- * A post is a record, and its author's server lets them write a new version
- * of it (com.atproto.repo.putRecord). Whether anyone sees the new version is
- * up to the AppView. Bluesky's added edits in late 2026 (`editedAt` on
- * app.bsky.feed.defs#postView), and its reference AppView takes an edit only
- * when:
+ * A post's author can always write a new version of it to their own repo
+ * (com.atproto.repo.putRecord), but whether anyone sees it is up to the
+ * AppView. Bluesky's reference AppView takes an edit only when:
  *
  * - it is the post's first edit (one edit per post),
  * - it comes within five minutes of when the AppView took the post in, and
@@ -15,22 +13,20 @@
  *   though they may move with the words around them. The embed, the reply
  *   and the time it was written may not change.
  *
- * An edit outside those rules is still written to the author's repo, but
- * the AppView ignores it, so Bluesky goes on showing the old version while
- * the repo holds the new one. So the composer checks the same rules first
- * and refuses rather than write such an edit. `editProblem` is a copy of the
+ * It ignores any other, and Bluesky goes on showing the old version while the
+ * repo holds the new one. So the composer checks the same rules first and
+ * refuses rather than write such an edit. `editProblem` is a copy of the
  * AppView's check (packages/bsky/src/data-plane/server/indexing/post-edit.ts
  * in bluesky-social/atproto, MIT or Apache-2.0).
  */
 
+import { isObject } from '#lib/data/json.ts';
 import type { PostRecord } from './post.ts';
 import { detect, facets, prepare, toShortUrl, type Facet } from './richtext.ts';
 
-export { canStillEdit, EDIT_OFFER_MS, EDIT_WINDOW_MS } from './edit-window.ts';
+export { canStillEdit, EDIT_OFFER_MS } from './edit-window.ts';
 
 type Json = Record<string, unknown>;
-const isObject = (value: unknown): value is Json =>
-	typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** The parts of a record an edit may not change, with the editable parts taken out. */
 function fixedParts(record: Json): unknown {
@@ -121,7 +117,6 @@ export function editProblem(previous: unknown, next: unknown): string | null {
 	return null;
 }
 
-/** The problem in words, for the person editing. */
 export function editProblemWords(path: string): string {
 	if (path === 'facets' || path.startsWith('facets.')) {
 		return 'An edit can’t add or take away mentions, links or tags, or change where they point. Change the words around them, or delete the post and write it again.';
@@ -130,7 +125,7 @@ export function editProblemWords(path: string): string {
 	return 'An edit can only change the words and the pictures’ descriptions.';
 }
 
-/** For each string index, its UTF-8 byte offset; and back again. */
+/** From a UTF-8 byte offset in the text to its string index. */
 function offsets(text: string) {
 	const toChar = new Map<number, number>();
 	let b = 0;
@@ -181,13 +176,18 @@ export type Opened = {
 	alts: string[];
 };
 
+/** Whether what is written now says anything the post, as it was opened, doesn't. */
+export const editChanges = (
+	opened: Opened,
+	now: { text: string; pictures: readonly { alt: string }[] }
+) => now.text !== opened.raw || now.pictures.some((picture, i) => picture.alt !== opened.alts[i]);
+
 /**
- * Open a post for editing, or say why it can't be edited here. The text is
- * the post's own, with each shortened link written out in full again, so
- * that writing it back makes the same links. A post whose mentions, links
- * or tags would not come out the same that way (a link on words other than
- * its address, as some apps make) can't be edited without changing them,
- * which an edit may not do.
+ * Open a post for editing, or say why it can't be edited here. Each shortened
+ * link is written out in full again, so that writing it back makes the same
+ * links. A post whose mentions, links or tags would not come out the same
+ * that way (a link on words other than its address, as some apps make) can't
+ * be edited here, since an edit may not change them.
  */
 export function openForEdit(record: PostRecord): Opened | { error: string } {
 	const text = record.text ?? '';

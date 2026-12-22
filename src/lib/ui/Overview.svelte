@@ -9,8 +9,6 @@
 	import { composer } from '#lib/bluesky/composer.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { nameOf, presence, type Person } from '#lib/data/presence.svelte.ts';
-	import { promptOfDay } from '#lib/data/prompts.ts';
-	import { store } from '#lib/data/store.svelte.ts';
 	import { corner } from '#lib/floor/corner.svelte.ts';
 	import Minimap from '#lib/floor/Minimap.svelte';
 	import { pathOf, seek } from '#lib/floor/seek.svelte.ts';
@@ -26,6 +24,7 @@
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
 	import Disc from './Disc.svelte';
 	import { fades } from './fades.ts';
+	import { here } from './here.svelte.ts';
 	import { HOME_PATH } from './HomeIcon.svelte';
 	import Lock from './Lock.svelte';
 	import { thumb } from './motion.ts';
@@ -39,33 +38,19 @@
 	import { trail } from './trail.svelte.ts';
 
 	/**
-	 * The overview: the sheet the site's mark opens. It is two things in one
-	 * place. With nothing typed it is the site at a glance: everywhere there is
-	 * to go and how many are there, who is around, who you are here, and how
-	 * the site looks. Typed into, it is a list of whatever answers, from the
-	 * rooms, the people and the things there are to do, and Enter goes to the
-	 * first of them.
+	 * The overview: the sheet the site's mark opens. With nothing typed it is
+	 * the site at a glance; typed into, it is a list of whatever answers, from
+	 * the rooms, the people and the things there are to do (./overview.ts). The
+	 * keys work the list from the box at its head, and everything in it is a
+	 * link or a button as well, so it can be pressed.
 	 *
-	 * The box at the top is what the keys work: Up and Down move through the
-	 * list, Enter takes the one that is lit. Everything in the list is a link
-	 * or a button as well, so it can be pressed.
+	 * For a member, who is around comes with the minimap
+	 * (src/lib/floor/Minimap.svelte). Taking a person goes to where they are
+	 * (src/lib/floor/seek.svelte.ts).
 	 *
-	 * Where a place or a thing to do has a keyboard shortcut, its keys are
-	 * named at the end of its line, in a wide window with a pointer
-	 * (src/lib/keys). The foot of the sheet says the keys that work in it,
-	 * and opens the list of all of them.
-	 *
-	 * For a member, who is around comes with the minimap: Home drawn small,
-	 * with everyone on it (src/lib/floor/Minimap.svelte). A room on it goes
-	 * into that room, and a person in the list, lit by the keys or the
-	 * pointer, is pointed out on it. Taking a person goes to where they are:
-	 * the room they are in, or Home, where they are picked, when they are
-	 * between rooms (src/lib/floor/seek.svelte.ts).
-	 *
-	 * With nothing typed, the list starts with the places this tab has been,
-	 * newest first, each at whatever was open there (src/lib/ui/trail.ts).
-	 * The first is where going back goes, and it is lit when the sheet
-	 * opens, so Ctrl+K and then Enter go back as Ctrl+J does.
+	 * With nothing typed, the list starts with the places this tab has been
+	 * (src/lib/ui/trail.ts). The first is where going back goes, and it is lit
+	 * when the sheet opens, so Ctrl+K and then Enter go back as Ctrl+J does.
 	 */
 
 	type Href = Up['href'] | typeof ABOUT.path | (typeof PAGES)[number]['path'];
@@ -73,19 +58,15 @@
 	type Item = Entry & {
 		id: string;
 		kind: 'home' | 'room' | 'sub' | 'page' | 'person' | 'do';
-		/** Where it goes, for a place or a person. */
 		href?: Href;
-		/** What it does, for something to do. */
 		run?: () => void;
 		/** Whether the sheet stays up afterwards, to try another. */
 		stay?: boolean;
-		/** A room's ink. */
 		color?: string;
 		/** A room that is shut to this person. */
 		shut?: boolean;
 		/** Shut because it is still being built. */
 		building?: boolean;
-		/** Whether this is the page that is open. */
 		here?: boolean;
 		/** How many are there, and what they are doing; for a person or a room inside a room, where it is. */
 		count?: number;
@@ -116,14 +97,7 @@
 	let body = $state<HTMLElement>();
 	let where = $state<HTMLElement>();
 
-	const place = $derived(
-		placeFor(
-			page.url.pathname,
-			page.url.search,
-			clock.now,
-			promptOfDay(clock.now, store.db.questions).id
-		)
-	);
+	const place = $derived(here());
 	const now = $derived(access());
 	const people = $derived(presence.people);
 	const groupName = $derived(group.face?.displayName ?? GROUP_NAME);
@@ -141,7 +115,6 @@
 				here: !place.up,
 				count: people.length
 			},
-			// What the simcluster is: first after Home, where someone new looks.
 			{
 				id: ABOUT.path,
 				kind: 'page',
@@ -150,7 +123,6 @@
 				href: ABOUT.path,
 				here: page.url.pathname.startsWith(ABOUT.path)
 			},
-			// Ahead of the rooms too, so that it is in sight when the sheet opens.
 			{
 				id: SETTINGS.path,
 				kind: 'page',
@@ -376,11 +348,8 @@
 	});
 
 	const searching = $derived(query.trim() !== '');
-	/*
-	 * The places this tab has been are left out once something is typed: a
-	 * room's name finds the room, as it always has, and not whatever was
-	 * open in it last.
-	 */
+	// Left out once something is typed, so that a room's name finds the room and not what
+	// was open in it last.
 	const found = $derived(
 		searching
 			? {
@@ -395,7 +364,6 @@
 	const options = $derived([...found.recent, ...found.places, ...found.people, ...found.things]);
 	const placeOf = $derived(new Map(options.map((item, i) => [item.id, i])));
 	const lit = $derived(Math.min(active, Math.max(0, options.length - 1)));
-	/** The person the keys or the pointer have lit in the list, to point out on the minimap. */
 	const litPerson = $derived(options[lit]?.person?.key ?? null);
 
 	/** The shortcut for something in the list, whose keys are named beside it. */
@@ -427,10 +395,8 @@
 	});
 
 	const close = () => overview.hide();
-	// Going somewhere puts it away.
 	afterNavigate(close);
 
-	/** Put the sheet away, then do something. */
 	function then(run: () => void) {
 		close();
 		run();
@@ -454,6 +420,7 @@
 	}
 
 	function onkeys(event: KeyboardEvent) {
+		if (event.isComposing) return;
 		const last = options.length - 1;
 		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 			event.preventDefault();
@@ -520,7 +487,7 @@
 					/>
 					<circle cx="10.5" cy="4.5" r="2" fill="none" stroke="currentColor" stroke-width="1.5" />
 					<circle cx="5.5" cy="11.5" r="2" fill="none" stroke="currentColor" stroke-width="1.5" />
-				{:else if item.kind === 'page'}
+				{:else if (item.jump?.at ?? item.id) === ABOUT.path}
 					<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" />
 					<path
 						d="M8 7.2v4M8 4.6v.2"
@@ -528,6 +495,14 @@
 						stroke="currentColor"
 						stroke-width="1.7"
 						stroke-linecap="round"
+					/>
+				{:else if item.kind === 'page'}
+					<path
+						d="M4 2.5h5L12.5 6v7.5H4zM9 2.5V6h3.5"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.5"
+						stroke-linejoin="round"
 					/>
 				{:else if item.glyph === 'post'}
 					<path
@@ -1066,10 +1041,9 @@
 	/* ─── What is under it ─── */
 
 	/*
-	 * Two columns under the lines about the site: the places down the left,
-	 * and on the right the minimap, who is around, you, and the look. The
-	 * last row takes whatever height the places have over the rest, so those
-	 * stand together at the top of their column.
+	 * Two columns under the lines about the site. The last row takes whatever
+	 * height the places have over the rest, so those stand together at the top
+	 * of their column.
 	 */
 	.body {
 		display: grid;
@@ -1107,9 +1081,9 @@
 	}
 
 	/*
-	 * The list is one thing to the keys and two to the eye: its groups are
-	 * laid out by the body, the places down the left and the people on the
-	 * right, between the two things that are not in the list.
+	 * The list is one thing to the keys and two to the eye: its groups are laid
+	 * out by the body, in both columns, between the two things that are not in
+	 * the list.
 	 */
 	.list {
 		display: contents;
@@ -1387,9 +1361,12 @@
 		margin-left: auto;
 	}
 
+	/* A browser gives a button spacing of its own, so the mono's is taken from around it. */
 	.all {
 		padding: 0;
 		font: inherit;
+		letter-spacing: inherit;
+		word-spacing: inherit;
 		color: var(--text-secondary);
 		text-decoration: underline;
 		text-decoration-color: var(--border-strong);
@@ -1419,9 +1396,9 @@
 	}
 
 	/*
-	 * A phone: a sheet from the top of the screen, one column, the places
-	 * first. The keys it names are not there to press, so they are not named,
-	 * and there is a cross to close it by.
+	 * A phone: a sheet from the top of the screen, in one column. The keys it
+	 * names are not there to press, so they are not named, and there is a cross
+	 * to close it by.
 	 */
 	@media (max-width: 760px) {
 		.overview {

@@ -4,9 +4,7 @@
 
 	/**
 	 * Something of yours in a list of who is here (your disc, your row) made
-	 * into a button, which opens your status and who sees where you are
-	 * under it (./PresenceChoice.svelte). It unrolls downward out of the button, kept
-	 * inside the window, and a press outside it or Escape puts it away.
+	 * into a button, which opens ./PresenceChoice.svelte under it.
 	 */
 	let { children, class: kind = '' }: { children: Snippet; class?: string } = $props();
 

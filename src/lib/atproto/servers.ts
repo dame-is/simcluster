@@ -1,8 +1,7 @@
 /**
  * Where an account's own server (its PDS) is, from its DID document: read
  * once a visit for each account, and shared by everything that reads
- * records straight from members' servers (announcements, blocks, faces), so
- * the DID document is fetched once. The spaces find servers their own way
+ * records straight from there. The spaces find servers their own way
  * (./resolver.ts), and pass on what they find.
  */
 
@@ -29,7 +28,6 @@ export function serverOf(did: string): Promise<string | null> {
 	return found;
 }
 
-/** Take an account's server from a DID document already read, so it is not fetched again. */
 export function learnServer(did: string, pds: string | null) {
 	if (pds) servers.set(did, Promise.resolve(pds));
 }

@@ -152,6 +152,23 @@ describe('HostSpace', () => {
 		expect(copy.revOf(BO)).toBeNull();
 	});
 
+	it('counts a repo as asked for only when all of it was, so what was saved since stands until then', async () => {
+		put(GROUP.did, 'a', 'a label', LABEL);
+		const { copy } = open();
+		await copy.round();
+		vi.advanceTimersByTime(1000);
+		const saved = performance.now();
+		put(GROUP.did, 'b', 'another', LABEL);
+		await copy.round();
+		expect(texts(copy.recs)).toEqual(['a label', 'another']);
+		expect(copy.askedAt(GROUP.did)).toBeLessThan(saved);
+
+		// Nothing has changed since, and it has the last word on that repo all the same.
+		vi.advanceTimersByTime(WHOLE_EVERY_MS);
+		await copy.round();
+		expect(copy.askedAt(GROUP.did)).toBeGreaterThan(saved);
+	});
+
 	it('keeps none of it in the browser, and lets go of what was kept before', async () => {
 		put(ADA, 'a', 'a');
 		const { copy } = open();

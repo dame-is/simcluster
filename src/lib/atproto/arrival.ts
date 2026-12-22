@@ -88,10 +88,7 @@ export const WELCOME_SINCE = '2026-12-20T20:35:00Z';
  */
 export const WELCOME_OWED_UNTIL = '2027-03-01T00:00:00Z';
 
-/**
- * When a confirmation was written, from the answer the person's own server
- * gives for the record: null when it does not say.
- */
+/** When a confirmation was written, from the record as the person's own server gives it. */
 export function confirmedAtOf(answer: unknown): string | null {
 	const value = (answer as { value?: unknown } | null)?.value;
 	const at = (value as { createdAt?: unknown } | null)?.createdAt;
@@ -99,10 +96,9 @@ export function confirmedAtOf(answer: unknown): string | null {
 }
 
 /**
- * Whether a member who has confirmed is owed the welcome late: they
- * confirmed before there was one. Someone whose confirmation could not be
- * read (`confirmedAt` is null) is given the benefit of the doubt, which is
- * one reason this has an end.
+ * Whether a member who has confirmed is owed the welcome late. Someone whose
+ * confirmation could not be read (`confirmedAt` is null) is given the benefit
+ * of the doubt.
  */
 export function owedWelcome(confirmedAt: string | null, now: number): boolean {
 	if (now >= Date.parse(WELCOME_OWED_UNTIL)) return false;
@@ -113,10 +109,9 @@ export function owedWelcome(confirmedAt: string | null, now: number): boolean {
 export const welcomedKey = (did: string) => `welcome:${did}`;
 
 /**
- * Whether to open the screen. Someone who has just joined is welcomed,
- * wherever they joined from: the screen, a locked room, the Group page.
- * Coming back from signing in, anything there is to tell. Otherwise only what
- * waits on them and has not been put away in this browser.
+ * Whether to open the screen. Someone who has just joined, or come back from
+ * signing in, is told whatever there is to tell. Otherwise only what waits on
+ * them and has not been put away in this browser.
  */
 export function worthTelling(arrival: Arrival, fresh: boolean, seen: boolean): boolean {
 	if (arrival.kind === 'wait' || arrival.kind === 'none') return false;

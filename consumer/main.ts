@@ -23,7 +23,7 @@ import { makeVapidKeys } from './lib/push/webpush.ts';
 
 const command = process.argv[2] ?? 'run';
 
-// Needs no settings: it only prints a new key pair (docs/push.md, "Keys").
+// Needs no settings: it only prints a new key pair (docs/push.md, "Setting it up").
 if (command === 'vapid') {
 	const keys = makeVapidKeys();
 	console.log(

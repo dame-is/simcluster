@@ -8,6 +8,7 @@
 	import { store } from '#lib/data/store.svelte.ts';
 	import { count } from '#lib/data/text.ts';
 	import type { Poll } from '#lib/data/types.ts';
+	import { unsent } from '#lib/forum/unsent.svelte.ts';
 	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import PinIcon from '#lib/talk/PinIcon.svelte';
 	import { pinLine, type Pin } from '#lib/talk/pins.ts';
@@ -19,24 +20,15 @@
 
 	/**
 	 * A poll: its question, who asked and when, and a row for each answer.
-	 *
 	 * While a member can vote, each row is a button. In a single-answer poll
-	 * pressing one is the vote. Where several answers may be picked, pressing
-	 * marks and unmarks them, and where they are ranked, pressing them in turn
-	 * numbers them 1, 2, 3; either way a Vote button sends the picks.
+	 * pressing one is the vote; where several may be picked, or they are
+	 * ranked, a Vote button sends the picks. What is marked stays with the
+	 * poll until then (src/lib/forum/unsent.svelte.ts).
 	 *
 	 * Once they can see how the votes stand (they have voted, the poll has
 	 * closed, or whoever asked chose to show everyone), each row also carries
-	 * a bar as long as its share and the share itself. A ranked poll shows
-	 * its last round, and each answer that went out says in which; on the
-	 * poll's own page (`big`), each round can be looked at.
-	 *
-	 * In the polls' list (`href` given) the question links to the poll's own
-	 * page, with its comments; on that page it is the heading.
-	 *
-	 * Whoever may pin things in the rooms can pin a poll to the top of the
-	 * polls from its "…" menu (src/lib/talk/pins.ts). A pinned poll says so
-	 * over its question, and for how long.
+	 * its share. A ranked poll shows its last round, and on the poll's own
+	 * page (`big`) each round can be looked at.
 	 *
 	 * A poll from someone hidden from the member (src/lib/blocks) is a stub:
 	 * no question, no answers and no name, and nothing to vote on.
@@ -68,12 +60,13 @@
 	const single = $derived(poll.method === 'single');
 	const ranked = $derived(poll.method === 'ranked');
 
-	/** Whether the member has asked to change their vote. */
-	let changing = $state(false);
+	/** The answers marked so far, before Vote is pressed: in order, if the poll is ranked. */
+	const marked = $derived(unsent.marks.get(poll.id));
+	const picked = $derived(marked ?? []);
+	/** Whether the member is changing their vote. */
+	const changing = $derived(mine !== null && !!marked);
 	const votable = $derived(open && !!me && (mine === null || changing));
 
-	/** The answers marked so far, before Vote is pressed: in order, if the poll is ranked. */
-	let picked = $state<number[]>([]);
 	const same = $derived(
 		!!mine && mine.length === picked.length && mine.every((p, k) => p === picked[k])
 	);
@@ -84,29 +77,25 @@
 
 	function press(i: number) {
 		if (single) return cast([i]);
-		if (picked.includes(i)) picked = picked.filter((p) => p !== i);
-		else picked = [...picked, i];
+		const picks = picked.includes(i) ? picked.filter((p) => p !== i) : [...picked, i];
+		if (picks.length || changing) unsent.marks.set(poll.id, picks);
+		else clear();
 	}
 
-	function cast(picks: number[]) {
-		changing = false;
-		picked = [];
+	const clear = () => unsent.marks.delete(poll.id);
+
+	function cast(picks: readonly number[]) {
+		clear();
 		if (mine && mine.length === picks.length && mine.every((p, k) => p === picks[k])) return;
 		sent = store.vote(poll.id, picks);
 	}
 
 	function change() {
-		changing = true;
-		picked = single ? [] : [...(mine ?? [])];
-	}
-
-	function keep() {
-		changing = false;
-		picked = [];
+		unsent.marks.set(poll.id, single ? [] : [...(mine ?? [])]);
 	}
 
 	function takeBack() {
-		keep();
+		clear();
 		store.unvote(poll.id);
 	}
 
@@ -273,13 +262,7 @@
 					{mine ? 'Save your vote' : 'Vote'}
 				</button>
 				{#if picked.length && !mine}
-					<button
-						class="btn"
-						data-kind="quiet"
-						data-size="small"
-						type="button"
-						onclick={() => (picked = [])}
-					>
+					<button class="btn" data-kind="quiet" data-size="small" type="button" onclick={clear}>
 						Clear
 					</button>
 				{/if}
@@ -343,7 +326,7 @@
 				{#if changing}
 					{single ? 'Pick another answer, or' : 'Change your picks, or'}
 					<button class="link" type="button" onclick={takeBack}>take your vote back</button>.
-					<button class="link" type="button" onclick={keep}>Keep it as it was</button>
+					<button class="link" type="button" onclick={clear}>Keep it as it was</button>
 				{:else}
 					<button class="link" type="button" onclick={change}>Change your vote</button>
 				{/if}
@@ -365,7 +348,6 @@
 		border-color: var(--room);
 	}
 
-	/* A pinned poll in the list, edged in the room's colour, with what pins it over its question. */
 	.poll[data-pinned]:not([data-big]) {
 		border-color: color-mix(in srgb, var(--room) 55%, var(--border-medium));
 	}
@@ -394,7 +376,6 @@
 		overflow-wrap: anywhere;
 	}
 
-	/* A poll hidden from the member: what its stub says, quietly. */
 	.poll[data-veiled] {
 		gap: 6px;
 		background: transparent;
@@ -482,7 +463,6 @@
 		}
 	}
 
-	/* The share, as a bar under the words. */
 	.fill {
 		position: absolute;
 		inset: 0 auto 0 0;

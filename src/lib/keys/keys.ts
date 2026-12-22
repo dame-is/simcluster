@@ -8,12 +8,11 @@
  * one chord, or two pressed one after the other, with a space between: "G H"
  * is G and then H.
  *
- * Letters are written in capitals, and Shift is written when it was held. A
- * figure or a sign is written as the character the key made, without Shift,
- * since the character already says it: "?" whether the keyboard puts it
- * over / or somewhere else. A keyboard that writes another alphabet, or a
- * Mac's Option key, makes other characters for the letter keys, so for
- * those the letter printed on the key is taken instead.
+ * Letters are written in capitals, with Shift when it was held. A figure or a
+ * sign is written as the character the key made, without Shift: "?" wherever
+ * the keyboard puts it. A keyboard that writes another alphabet, or a Mac's
+ * Option key, makes other characters for the letter keys, so for those the
+ * letter printed on the key is taken instead.
  *
  * Pure, so it can be tested without a browser (src/lib/keys/keys.svelte.ts
  * keeps the choices and listens for keys).
@@ -26,7 +25,7 @@ export type Chord = string;
 /** One chord, or two one after the other: "G H". */
 export type Binding = string;
 
-/** As much of a key press as matters here: the parts of a KeyboardEvent that say what was pressed. */
+/** As much of a KeyboardEvent as matters here. */
 export type Press = {
 	key: string;
 	code: string;
@@ -137,7 +136,6 @@ export function chordOf(press: Press, platform: Platform): Chord | null {
 	return [...mods, key].join('+');
 }
 
-/** A chord taken apart: what was held, and the key. */
 export function partsOf(chord: Chord): { mods: string[]; key: string } {
 	if (chord === '+') return { mods: [], key: '+' };
 	if (chord.endsWith('++')) return { mods: chord.slice(0, -2).split('+'), key: '+' };
@@ -200,7 +198,6 @@ export function bindingFrom(text: unknown): Binding | null {
 	return out.join(' ');
 }
 
-/** The chords in a binding, in the order they are pressed. */
 export const chordsOf = (binding: Binding): Chord[] => binding.split(' ');
 
 /** Whether a chord is held with ⌘, Ctrl or Alt, rather than being a key on its own (Shift does not count). */
@@ -215,10 +212,8 @@ export function withoutShift(chord: Chord): Chord {
 }
 
 /**
- * Why a binding cannot be a shortcut, or null when it can. Tab and Escape
- * belong to getting about (Tab from one thing to the next, Escape out of
- * whatever is open), and Enter and Space by themselves press whatever has
- * the focus.
+ * Why a binding cannot be a shortcut, or null when it can. Tab and Escape get
+ * people about, and Enter and Space by themselves press whatever has the focus.
  */
 export function refusal(binding: Binding): string | null {
 	const chords = chordsOf(binding);
@@ -380,10 +375,9 @@ export type KeyPrefs = {
 	/** Whether keys are named beside what they do, in the menus and the overview. */
 	hints: boolean;
 	/**
-	 * The shortcuts whose keys were changed from the site's own, and what
-	 * they are now: none at all is an empty list. A shortcut not here has the
-	 * keys the site gives it, so a later copy of the site can give one new
-	 * keys without undoing anyone's choice.
+	 * The shortcuts whose keys were changed from the site's own, and what they
+	 * are now. Only those are kept, so a later copy of the site can give a
+	 * shortcut new keys without undoing anyone's choice.
 	 */
 	bound: Record<string, Binding[]>;
 };
@@ -394,10 +388,9 @@ export const MOST = 3;
 export const NO_PREFS: KeyPrefs = { mode: 'all', hints: true, bound: {} };
 
 /**
- * The choices kept in a browser, as far as this copy of the site can read
- * them. Anything it does not understand reads as not chosen, so the site's
- * own keys apply: a shortcut it does not know, keys it cannot read, keys no
- * shortcut may have.
+ * The choices kept in a browser. Anything this copy of the site does not
+ * understand (a shortcut it does not know, keys no shortcut may have) reads as
+ * not chosen, so the site's own keys apply.
  */
 export function keyPrefsOf(value: unknown, known: (id: string) => boolean): KeyPrefs {
 	if (!value || typeof value !== 'object') return { ...NO_PREFS, bound: {} };
@@ -423,10 +416,9 @@ export function keyPrefsOf(value: unknown, known: (id: string) => boolean): KeyP
 }
 
 /**
- * Every shortcut that is on, and its keys. The shortcuts whose keys were
- * chosen come first and win: where one of the site's own keys clashes with
- * a chosen one, the site's is left out. That can happen when a later copy
- * of the site gives a shortcut keys someone had already taken for another.
+ * Every shortcut that is on, and its keys. Keys that were chosen win: a later
+ * copy of the site may give a shortcut keys someone had already taken for
+ * another, and then the site's are left out.
  */
 export function boundOf(
 	defaults: readonly { id: string; keys: readonly Binding[] }[],

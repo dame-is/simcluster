@@ -6,24 +6,40 @@
  *   simcluster.reconcile_graph(), which adds what the stream missed and
  *   marks gone what is no longer there. The follows of everyone else are
  *   only counted: how many members follow each outside account, which is
- *   what simcluster.orbit keeps. About 913,000 follow records in December
- *   2026, so this is the slow part: several minutes.
+ *   what simcluster.orbit keeps.
  *
  * - The first time, the last few days of posts, reposts and likes as well,
- *   so the timeline and the roll-ups have a week from the start instead of
- *   the day and a half Jetstream keeps.
+ *   since Jetstream keeps only a day and a half.
  *
  * - Whether the account has the record that takes it out of Crossings
- *   (OPTOUT), told to simcluster.reconcile_optout(), so an opt-out the
- *   stream missed is caught within a day. Best effort: a PDS that can't
- *   list it, or a schema without consumer/sql/003_crossings.sql, leaves
- *   things as they were and never fails the account's read.
+ *   (OPTOUT), so an opt-out the stream missed is caught within a day. Best
+ *   effort: a PDS that can't list it, or a schema without
+ *   consumer/sql/003_crossings.sql, never fails the account's read.
  */
 
 import type { Config } from './config.ts';
 import type { Log } from './log.ts';
-import { didOrNull, BLOCK, FOLLOW, LIKE, POST, REPOST, storedRowOf, type Row } from './parse.ts';
-import { pdsOf, pool, readCollection, RepoError } from './net.ts';
+import {
+	didOrNull,
+	BLOCK,
+	FOLLOW,
+	LIKE,
+	madeOf,
+	POST,
+	REPOST,
+	storedRowOf,
+	type Row
+} from './parse.ts';
+import {
+	DOC,
+	getJson,
+	pdsOf,
+	pool,
+	readCollection,
+	REPO,
+	RepoError,
+	type FetchJson
+} from './net.ts';
 import { matcher, OPTOUT } from './collections.ts';
 import { retry, StoreError, type Store } from './store.ts';
 
@@ -37,6 +53,17 @@ export type GraphPassResult = {
 	orbit: number;
 	records: number;
 };
+
+/**
+ * How long one account's read may take, waits and all. Tens of thousands of
+ * follows take a few minutes, and a server can ask for a pause of five.
+ */
+export const ACCOUNT_MS = 30 * 60_000;
+/**
+ * The most text kept of one account's follows and blocks while they are read,
+ * in characters: room for the DIDs of half a million.
+ */
+const MOST_KEPT = 16 * 1024 * 1024;
 
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
@@ -71,9 +98,13 @@ export async function graphPass(opts: {
 	);
 
 	await pool(todo, config.concurrency, async (account) => {
+		const until = Date.now() + ACCOUNT_MS;
+		const get: FetchJson = (url) => getJson(url, { ...REPO, until });
 		try {
 			const resolve = async () => {
-				const found = await pdsOf(account.did, config.plc);
+				const found = await pdsOf(account.did, config.plc, (url) =>
+					getJson(url, { ...DOC, until })
+				);
 				if (!found) throw new Error('no PDS in its DID document');
 				if (found !== account.pds)
 					await retry(() =>
@@ -82,10 +113,10 @@ export async function graphPass(opts: {
 				return found;
 			};
 			const once = async (pds: string) => {
-				const graph = await readGraph(store, account, pds, tracked, source);
-				await readOptout(store, log, account.did, pds, optouts);
+				const graph = await readGraph(store, account, pds, tracked, source, get);
+				await readOptout(store, log, account.did, pds, optouts, get);
 				const recent = withRecords
-					? await readRecent(store, account.did, pds, cutoff, config.collections)
+					? await readRecent(store, account.did, pds, cutoff, config.collections, get)
 					: 0;
 				return { ...graph, recent };
 			};
@@ -96,6 +127,7 @@ export async function graphPass(opts: {
 				// The repo may have moved: look its PDS up again, once, and try
 				// again only if it has. (A PDS that is down fails the same way.)
 				if (!(e instanceof RepoError) || isGone(e) || account.pds === null) throw e;
+				if (Date.now() >= until) throw e;
 				const moved = await resolve();
 				if (moved === account.pds) throw e;
 				got = await once(moved);
@@ -122,8 +154,7 @@ export async function graphPass(opts: {
 
 	let orbitRows = 0;
 	if (!opts.only) {
-		// The orbit and closeness are only as good as the read: with most of
-		// the accounts read, they are kept; with many missing, they wait.
+		// The orbit and closeness are only as good as the read.
 		const complete = read + gone >= todo.length * 0.9;
 		if (complete) {
 			const rows = [...orbit]
@@ -152,7 +183,6 @@ export async function graphPass(opts: {
 	return { read, gone, failed, orbit: orbitRows, records };
 }
 
-/** A repo that is deactivated, taken down, suspended or not there at all. */
 function isGone(e: RepoError): boolean {
 	return (
 		e.status === 400 &&
@@ -165,44 +195,50 @@ function isGone(e: RepoError): boolean {
  * reconciled; the rest are returned (follows only), for the orbit, with
  * the error that kept its blocks from being read, if one did.
  *
- * Blocks are read on their own terms: in December 2026 one member's PDS
- * answered every listing of their blocks with a 500 while listing their
- * follows fine. Their follows are still reconciled; their blocks are left
- * as they were.
+ * A PDS can answer every listing of blocks with a 500 while listing follows
+ * fine. The follows are still reconciled then, and the blocks left as they
+ * were.
  */
 async function readGraph(
 	store: Store,
 	account: Account,
 	pds: string,
 	tracked: ReadonlySet<string>,
-	source: 'backfill' | 'reconcile'
+	source: 'backfill' | 'reconcile',
+	get: FetchJson
 ): Promise<{ outside: Set<string>; blocksFailed: string | null }> {
 	const started = new Date().toISOString();
 	const rows: { kind: string; rkey: string; subject: string; made: string | null }[] = [];
 	const outside = new Set<string>();
 	const complete: string[] = [];
 	let blocksFailed: string | null = null;
+	let kept = 0;
 	for (const [collection, kind] of [
 		[FOLLOW, 'follow'],
 		[BLOCK, 'block']
 	] as const) {
 		try {
-			await readCollection(pds, account.did, collection, (page) => {
-				for (const r of page) {
-					const value = r.value as { subject?: unknown; createdAt?: unknown } | null;
-					const subject = didOrNull(value?.subject);
-					if (!subject || subject === account.did) continue;
-					if (tracked.has(subject)) {
-						const made = typeof value?.createdAt === 'string' ? Date.parse(value.createdAt) : NaN;
-						rows.push({
-							kind,
-							rkey: r.rkey,
-							subject,
-							made: Number.isFinite(made) ? new Date(made).toISOString() : null
-						});
-					} else if (kind === 'follow') outside.add(subject);
-				}
-			});
+			await readCollection(
+				pds,
+				account.did,
+				collection,
+				(page) => {
+					for (const r of page) {
+						const subject = didOrNull((r.value as { subject?: unknown } | null)?.subject);
+						if (!subject || subject === account.did) continue;
+						if (tracked.has(subject)) {
+							rows.push({ kind, rkey: r.rkey, subject, made: madeOf(r.value)?.iso ?? null });
+							// The rkey is a slice of the uri, and holds the whole of it in memory.
+							kept += r.uri.length + subject.length;
+						} else if (kind === 'follow') {
+							outside.add(subject);
+							kept += subject.length;
+						}
+						if (kept > MOST_KEPT) throw new RepoError(`${collection}: too much to keep`, 0);
+					}
+				},
+				get
+			);
 			complete.push(kind);
 		} catch (e) {
 			if (kind === 'block' && e instanceof RepoError && e.status >= 500) {
@@ -236,7 +272,7 @@ export async function readOptout(
 	did: string,
 	pds: string,
 	state: { missing: boolean },
-	get?: Parameters<typeof readCollection>[4]
+	get?: FetchJson
 ): Promise<boolean | null> {
 	if (state.missing) return null;
 	const started = new Date().toISOString();
@@ -251,9 +287,7 @@ export async function readOptout(
 				const first = page[0];
 				if (!first) return false;
 				has = true;
-				const at = (first.value as { createdAt?: unknown } | null)?.createdAt;
-				const ms = typeof at === 'string' ? Date.parse(at) : NaN;
-				made = Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+				made = madeOf(first.value)?.iso ?? null;
 				return false;
 			},
 			get
@@ -285,30 +319,39 @@ async function readRecent(
 	did: string,
 	pds: string,
 	cutoff: number,
-	collections: readonly string[]
+	collections: readonly string[],
+	get: FetchJson
 ): Promise<number> {
 	let stored = 0;
 	const wants = matcher(collections);
 	for (const collection of [POST, REPOST, LIKE].filter(wants)) {
 		const rows: Row[] = [];
-		await readCollection(pds, did, collection, (page) => {
-			let oldest = Infinity;
-			for (const r of page) {
-				const row = storedRowOf(did, collection, r.rkey, r.value);
-				if (!row) continue;
-				const at = Date.parse(row.at);
-				oldest = Math.min(oldest, at);
-				if (at >= cutoff) rows.push(row);
-			}
-			// Newest first: once a page reaches past the cutoff, the rest is older.
-			return oldest >= cutoff;
-		});
-		for (let i = 0; i < rows.length; i += 500) {
-			const chunk = rows.slice(i, i + 500);
+		const write = async () => {
+			const chunk = rows.splice(0, 500);
 			stored += await retry(() =>
 				store.rpc<number>('ingest', { p_events: chunk, p_source: 'backfill' })
 			);
-		}
+		};
+		await readCollection(
+			pds,
+			did,
+			collection,
+			async (page) => {
+				let oldest = Infinity;
+				for (const r of page) {
+					const row = storedRowOf(did, collection, r.rkey, r.value);
+					if (!row) continue;
+					const at = Date.parse(row.at);
+					oldest = Math.min(oldest, at);
+					if (at >= cutoff) rows.push(row);
+				}
+				while (rows.length >= 500) await write();
+				// Newest first: once a page reaches past the cutoff, the rest is older.
+				return oldest >= cutoff;
+			},
+			get
+		);
+		if (rows.length) await write();
 	}
 	return stored;
 }

@@ -3,10 +3,9 @@
 	import ClientChooser from './ClientChooser.svelte';
 
 	/**
-	 * A button that opens an account in the app the visitor reads Bluesky
-	 * with, and beside it a smaller one to change which app that is. The two
-	 * sit together as one control; the choice holds for every Bluesky link on
-	 * the site (./client.svelte.ts).
+	 * A button that opens an account in the app the visitor reads Bluesky with,
+	 * and beside it a smaller one to change which app that is, for every
+	 * Bluesky link on the site (./client.svelte.ts).
 	 */
 	let {
 		did,

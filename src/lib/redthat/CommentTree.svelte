@@ -25,14 +25,10 @@
 	/**
 	 * The comments at one level of a post, each with the answers to it under
 	 * it, the best-liked first; set in a step, down to INDENTS steps, and in
-	 * line deeper than that, saying who they answer. It works as the forum's
-	 * replies do (src/lib/forum/ReplyTree.svelte): the line down the side
-	 * folds a comment's answers away, a folded comment is one line, and a
-	 * comment from someone hidden from the member is a stub that can't be
-	 * answered. Here each can be voted on, has its pictures, and is signed
-	 * with its writer's name and handle. Its corner has the "…" with what else
-	 * can be done, Delete for whoever wrote it among them, beside the button
-	 * that folds it away.
+	 * line deeper than that, saying who they answer. It folds and hides as the
+	 * replies elsewhere do (src/lib/forum/ReplyTree.svelte), and here each can
+	 * be voted on, has its pictures, and is signed with its writer's name and
+	 * handle.
 	 */
 	let {
 		nodes,

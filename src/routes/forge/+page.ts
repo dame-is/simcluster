@@ -1,8 +1,7 @@
 /**
- * Where the Tangled room was while it was called the Forge, until 22
- * December 2026. A link to it, from a chat line or a bookmark, goes to the
- * same thing in the room at its address now: the folder, file, issue or
- * form it names, and the line of a file.
+ * The Tangled room's old address, from when it was called the Forge. A link
+ * to it, from a chat line or a bookmark, goes to the same thing in the room
+ * now, down to the line of a file.
  */
 
 import { resolve } from '$app/paths';

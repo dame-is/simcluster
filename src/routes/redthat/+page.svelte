@@ -3,7 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { gate } from '#lib/atproto/access.svelte.ts';
+	import { gate, isAdmin } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { REDTHAT } from '#lib/atproto/config.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
@@ -64,18 +64,10 @@
 	 * on redth.at for members signed in there, and what is posted there shows
 	 * here.
 	 *
-	 * The posts are laid out one of two ways, which a switch at the end of
-	 * the room's tools picks and the browser remembers
-	 * (src/lib/redthat/view.svelte.ts): as a floor of tiles, the first in
-	 * the order largest (Floor.svelte), or as a ledger, a line to a post
-	 * (Ledger.svelte). Either can be put in order by Hot, New or Top, and
-	 * narrowed to one of the topics the group has set out. `?post=` in the
-	 * address opens a post, so one can be linked to, and `#reply-…` after it
-	 * a comment in it.
-	 *
-	 * The posts have the sheet's whole width, so the form that posts
-	 * something is a box the room opens: from the plot at the end of the
-	 * floor, from a button over the ledger, and on a phone from the dock.
+	 * The posts are laid out as a floor of tiles
+	 * (src/lib/redthat/Floor.svelte) or as a ledger, a line to a post
+	 * (src/lib/redthat/Ledger.svelte). `?post=` in the address opens a post,
+	 * so one can be linked to, and `#reply-…` after it a comment in it.
 	 *
 	 * Who may read the community is the group's host's to decide, not this
 	 * page's: it shows what the space hands back, and says why when it hands
@@ -100,7 +92,6 @@
 	const community = $derived(space?.community ?? null);
 	const posts = $derived(community?.posts ?? []);
 	const topics = $derived(community?.topics ?? []);
-	const isAdmin = $derived(!!group.standing?.roles.includes('admin'));
 	const groupName = $derived(group.face?.displayName ?? GROUP_NAME);
 
 	// A topic picked that the group has since taken away goes back to every post.
@@ -116,7 +107,6 @@
 	const heat = $derived(heatOf(posts.filter(inLists), clock.now));
 	const view = $derived(redthatView.current);
 
-	// The post that is open is in the address, so it can be linked to.
 	const openId = $derived(page.url.searchParams.get('post'));
 	const open = $derived(posts.find((post) => post.id === openId) ?? null);
 	const linkTo = (id: string) => resolve(`/redthat?post=${encodeURIComponent(id)}`);
@@ -199,6 +189,17 @@
 	let sending = $state(false);
 	let problem = $state<string | null>(null);
 
+	// Going to another post starts the pictures afresh. The words are kept for each post, in ui.drafts.
+	$effect(() => {
+		void openId;
+		untrack(() => {
+			picker?.clear();
+			pictures = [];
+			warnings = [];
+			problem = null;
+		});
+	});
+
 	async function comment(event: SubmitEvent) {
 		event.preventDefault();
 		if (!open || !space || sending) return;
@@ -206,9 +207,14 @@
 		sending = true;
 		problem = null;
 		const post = open;
+		// Taken now: by the time the pictures are up, another post may be open, with a form of its own.
+		const [text, labels] = [answer, [...warnings]];
+		const here = () => page.url.searchParams.get('post') === post.id;
 		try {
 			const uploaded = pictures.length ? await picker?.upload(space) : [];
 			if (!uploaded) {
+				// Away from the post, the reason is left for the top of the room to say.
+				if (!here()) return;
 				problem = space.error ?? 'A picture didn’t upload. Try again in a moment.';
 				space.dismiss();
 				return;
@@ -217,29 +223,32 @@
 				commentRecord({
 					root: refTo(post),
 					parent: refTo(post),
-					text: answer,
+					text,
 					members: people.byHandle,
 					pictures: uploaded,
-					warnings
+					warnings: labels
 				})
 			);
 			if (!written) {
+				if (!here()) return;
 				problem = space.error ?? 'That didn’t save. Try again in a moment.';
 				space.dismiss();
 				return;
 			}
 			void space.voteUp(written);
 			ui.drafts.delete(post.id);
-			picker?.clear();
+			if (here()) picker?.clear();
 			ui.reveal = written.id;
 		} finally {
 			sending = false;
 		}
 	}
 
+	/** Open the post just made, unless whoever made it has gone somewhere else while its pictures went up. */
 	const posted = (id: string) => {
 		compose?.close();
-		goto(linkTo(id));
+		const atList = page.url.pathname === resolve('/redthat') && !page.url.searchParams.has('post');
+		if (atList) goto(linkTo(id));
 	};
 </script>
 
@@ -408,7 +417,7 @@
 				has, what members post here is shared between them, and on redth.at, and nobody else can read
 				it.
 			</p>
-			{#if isAdmin}
+			{#if isAdmin()}
 				<p class="small">
 					As an admin, you can start it on redth.at, or make it on canopy.site: it’s a space of the
 					type <code>{REDTHAT.type}</code> with the key <code>self</code>, which members may read
@@ -603,7 +612,6 @@
 		<div class="redthat">
 			<section aria-label="Posts">
 				<div class="tools">
-					<!-- On a phone the order goes to the dock, with the switch and the button that posts. -->
 					<DockTools label="redth.at tools">
 						<div class="sort switch" role="group" aria-label="Order the posts" {@attach thumb}>
 							{#each SORTS as sort (sort.id)}
@@ -705,7 +713,6 @@
 </RoomShell>
 
 <style>
-	/* The posts have the sheet's whole width. An open post has its thread, and the other posts beside it. */
 	.redthat {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
@@ -717,11 +724,7 @@
 		gap: var(--cell);
 	}
 
-	/*
-	 * The order, the topics when the group has set some out, and at the far
-	 * end the switch between the floor and the ledger: a cell above the
-	 * posts, so the posts start on one of the paper's lines.
-	 */
+	/* A cell above the posts, so the posts start on one of the paper's lines. */
 	.tools {
 		display: flex;
 		flex-wrap: wrap;
@@ -787,9 +790,7 @@
 		gap: 6px;
 	}
 
-	/* The spaces in the mono are drawn in, as they are in a byline's time. */
 	.pill[data-topic] {
-		word-spacing: -0.3em;
 		color: var(--text-primary);
 		border-color: var(--room);
 	}
@@ -879,9 +880,8 @@
 	}
 
 	/*
-	 * The votes down the side, and beside them the title, who posted it, and then what it says, as
-	 * close under that as anywhere: the votes stand beside all of it, and don't push the words down.
-	 * The "…" has the corner to itself.
+	 * The votes stand beside all of the post, and don't push the words down. The "…" has the corner
+	 * to itself.
 	 */
 	.open {
 		display: grid;
@@ -947,11 +947,6 @@
 		justify-content: space-between;
 		gap: 12px;
 		margin-top: 8px;
-	}
-
-	/* The spaces in the mono are drawn in here too. */
-	.replies-head h3 {
-		word-spacing: -0.3em;
 	}
 
 	.replies-head .btn {
@@ -1036,7 +1031,6 @@
 			gap: 24px;
 		}
 
-		/* On the dock: the order at one end, and at the other the switch and the button that posts. */
 		.sort,
 		.views,
 		.end {

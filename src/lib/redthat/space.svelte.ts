@@ -14,6 +14,7 @@ import { jsonToLex, type JsonValue } from '@atproto/lex-json';
 import { keyOf } from '#lib/atproto/addresses.ts';
 import { GROUP, LABEL, REDTHAT } from '#lib/atproto/config.ts';
 import { haveNames, nameOf } from '#lib/atproto/names.svelte.ts';
+import { pictureType } from '#lib/atproto/pictures.ts';
 import { codeOf, Pool, type AnyRecord } from '#lib/atproto/pool.svelte.ts';
 import { CANNOT_WRITE, spaceless } from '#lib/atproto/spaceless.svelte.ts';
 import { tid } from '#lib/atproto/tid.ts';
@@ -88,7 +89,6 @@ export class RedthatSpace extends Pool {
 		if (repo === GROUP.did) this.#reapply();
 	}
 
-	/** Put back the group's labels written from here that a pull has not caught up with. */
 	#reapply() {
 		for (const [key, raw] of this.#pending) {
 			if (raw) this.recs.set(key, raw);
@@ -239,8 +239,8 @@ export class RedthatSpace extends Pool {
 				.then((res) => {
 					const body = res.body as unknown;
 					if (!(body instanceof Uint8Array) || this.closed) return null;
-					const type = typeof res.encoding === 'string' ? res.encoding : '';
-					if (!type.startsWith('image/')) return null;
+					const type = pictureType(typeof res.encoding === 'string' ? res.encoding : '');
+					if (!type) return null;
 					const url = URL.createObjectURL(new Blob([body as BlobPart], { type }));
 					this.#urls.push(url);
 					return url;

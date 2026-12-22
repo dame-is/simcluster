@@ -21,11 +21,9 @@
 	/*
 	 * The swatch and the word sit on one line, centred on each other. The
 	 * word's box is cut down to its capitals where the browser can do that
-	 * (text-box), and the square is as tall as a capital, so the square is
-	 * centred on the letters themselves. Centred on the whole line of type
-	 * it would sit a little low, since a line has more room under its
-	 * letters than over them. The word still gives the pair its baseline,
-	 * so it lines up with whatever is set beside it.
+	 * (text-box), since a line of type has more room under its letters than
+	 * over them, and centred on the whole of it the square would sit a little
+	 * low. The word still gives the pair its baseline.
 	 */
 	.tier {
 		display: inline-flex;

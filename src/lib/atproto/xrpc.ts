@@ -17,7 +17,6 @@ export class XrpcError extends Error {
 	}
 }
 
-/** Anything that can make requests to a person's own server: an OAuth session. */
 export type Fetcher = { fetchHandler(url: `/${string}`, init?: RequestInit): Promise<Response> };
 
 type Query = Record<string, string | number | undefined>;
@@ -72,7 +71,6 @@ export async function own<T>(
 	return answer<T>(nsid, res);
 }
 
-/** A file sent to the person's own server, which keeps it and answers with a reference to it. */
 export async function uploadBlob<T>(session: Fetcher, blob: Blob): Promise<T> {
 	const nsid = 'com.atproto.repo.uploadBlob';
 	const res = await session.fetchHandler(`/xrpc/${nsid}`, {

@@ -6,7 +6,6 @@ import { hrefOf, type Where } from './where.ts';
 /** The address of a place in the Tangled room, with the site's base path. */
 export const forgeHref = (where: Where): string => resolve(hrefOf(where) as '/tangled');
 
-/** Where things are on Tangled and on GitHub, for a branch. */
 export const tangledAt = (ref: string) => tangledPages(TANGLED_URL ?? '', ref);
 export const githubAt = (ref: string) => githubPages(REPO_URL, ref);
 

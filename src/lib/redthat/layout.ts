@@ -1,17 +1,17 @@
 /**
  * How the redth.at room lays its posts out, as a floor or as a ledger
  * (./Floor.svelte, ./Ledger.svelte): which tile each post gets on the
- * floor, how deep its tint is, how long the bar of its votes is, whose
- * discs it wears and which answer is quoted beside it. Pure, so it can be
- * tested. The posts and comments are the community's (./community.ts).
+ * floor, what the tile says under its title, how deep its tint is, how long
+ * the bar of its votes is, whose discs it wears and which answer is quoted
+ * beside it. Pure, so it can be tested. The posts and comments are the
+ * community's (./community.ts).
  *
- * The floor is drawn on the paper's own cells, as Home's is. A post's tile
- * goes by its place in the order the list is in (Hot, New or Top), the
- * first the largest. Its tint goes by how hot it is beside the others,
- * whichever order is picked, so under New or Top the floor still shows
- * where the talk is.
+ * A tile's size goes by its post's place in the order picked (Hot, New or
+ * Top), and its tint by how hot it is beside the others, so under New or Top
+ * the floor still shows where the talk is.
  */
 
+import { count } from '#lib/data/text.ts';
 import type { Author } from '#lib/data/types.ts';
 import { byScore, ordered, type Comment, type Post, type Tally } from './community.ts';
 
@@ -24,7 +24,7 @@ export const VIEWS: readonly { id: View; name: string; title: string }[] = [
 	{ id: 'ledger', name: 'Ledger', title: 'As a ledger: a line to a post, in columns' }
 ];
 
-export const isView = (value: unknown): value is View => VIEWS.some((view) => view.id === value);
+const isView = (value: unknown): value is View => VIEWS.some((view) => view.id === value);
 
 /** The view a browser has kept, or the floor when it has kept none it knows. */
 export const readView = (raw: string | null): View => (isView(raw) ? raw : 'floor');
@@ -41,7 +41,7 @@ export type Span = { w: number; h: number; tier: Tier };
 export const WIDE = 14;
 
 /** What stands beside the floor in a wide window: the card for the picked post, in cells, and the gap before it. */
-export const BESIDE = { card: 9, gap: 1 } as const;
+const BESIDE = { card: 9, gap: 1 } as const;
 
 /** The dashed plot at the end of the floor that posts something, in cells. */
 const PLOT = 3;
@@ -130,9 +130,49 @@ export function floorPlan(
 	return { tiles, plot: land };
 }
 
-/** How many discs a tile `w` cells across has room for, beside its way in and the count of the rest. */
-export function discsFor(w: number): number {
+/**
+ * How many discs a tile `w` cells across has room for along its foot,
+ * beside its way in and the count of the rest. A tile with the arrows on it
+ * (`votes`) has those there in the way in's place, which are wider, so it has
+ * room for fewer, and the narrowest for none.
+ */
+export function discsFor(w: number, votes = false): number {
+	if (votes) return Math.max(0, Math.min(4, Math.floor((w * 40 - 131) / 26)));
 	return Math.max(1, Math.min(4, Math.floor((w * 40 - 100) / 26)));
+}
+
+/**
+ * Whose discs a tile wears, of the people talking in its post, and how many
+ * of the rest the count after them stands for, where it has room for `room`
+ * discs. The count takes a disc's place. With room for one alone, that is
+ * the disc of whoever spoke last, and the rest go uncounted.
+ */
+export function discsOn<T>(talkers: readonly T[], room: number): { shown: T[]; more: number } {
+	if (talkers.length <= room) return { shown: [...talkers], more: 0 };
+	if (room < 2) return { shown: talkers.slice(0, Math.max(0, room)), more: 0 };
+	return { shown: talkers.slice(0, room - 1), more: talkers.length - (room - 1) };
+}
+
+/**
+ * What a tile `w` cells across says under its title: its post's points, and
+ * with room its comments and then its pictures. A tile with the arrows on it
+ * (`votes`) has the score between them, so the line says the comments, and
+ * the pictures a little sooner. A stub (`veiled`) has no votes to count and
+ * no pictures to show, and says the comments.
+ */
+export function tileSays(
+	post: Pick<Post, 'tally' | 'comments' | 'embed'>,
+	w: number,
+	votes: boolean,
+	veiled = false
+): string {
+	const comments = count(post.comments, 'comment');
+	if (veiled) return comments;
+	const shots = post.embed?.kind === 'images' ? post.embed.images.length : 0;
+	const pictures = shots ? [count(shots, 'picture')] : [];
+	if (votes) return [comments, ...(w > 5 ? pictures : [])].join(' · ');
+	const points = count(post.tally.score, 'point');
+	return w < 5 ? points : [points, comments, ...(w > 7 ? pictures : [])].join(' · ');
 }
 
 /* ── How hot ── */
@@ -155,7 +195,6 @@ export function heatOf(posts: readonly Post[], now: number): Map<string, number>
 	return new Map(ordered(posts, 'hot', now).map((post, at) => [post.id, at]));
 }
 
-/** How deep the tint of the post at `place` among the hottest is, as a multiple of a room tile's. */
 export const tintOf = (place: number | undefined): number =>
 	place === undefined ? PALEST : (TINTS[place] ?? PALEST);
 
@@ -176,7 +215,6 @@ export function splitBar(
 	return { up: share(tally.up), down: share(tally.down) };
 }
 
-/** The most votes, up and down together, that any of `posts` has. */
 export const mostVotes = (posts: readonly Post[]): number =>
 	posts.reduce((most, post) => Math.max(most, post.tally.up + post.tally.down), 0);
 

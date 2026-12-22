@@ -12,16 +12,16 @@ import {
 } from './preferred-clients.ts';
 
 /**
- * The signed-in person's Aturi declaration (./declaration.ts): read when
- * they sign in and when they come back to the tab, and handed to the links
+ * The signed-in person's Aturi declaration (./declaration.ts): read when they
+ * sign in and when they come back to the tab, and handed to the links
  * (`client.declared`) for this kind of device, so their Bluesky links open
  * where they declared unless they picked an app here.
  *
  * Publishing happens only when they press Publish on the Links page under
- * Settings (src/routes/settings/links). The
- * first time, their sign-in may not be allowed to write the record: they
- * go to their server to allow it, and when they come back to this tab the
- * publish they asked for is finished (`PENDING`).
+ * Settings (src/routes/settings/links). The first time, their sign-in may not
+ * be allowed to write the record: they go to their server to allow it, and the
+ * publish they asked for is finished when they come back to this tab
+ * (`PENDING`).
  */
 
 export type Status = 'out' | 'reading' | 'read' | 'error';
@@ -129,15 +129,14 @@ class Declaration {
 		}
 	}
 
-	/** Give the links what this device should follow. */
 	#hand() {
 		client.declared = getPreferredClient(this.record, BLUESKY, { platform: platform() });
 	}
 
 	/**
 	 * Publish this app, from the site's list, as the one they open Bluesky
-	 * links in. When their sign-in may not, they go to their server to allow
-	 * it first, and it is finished when they come back.
+	 * links in, going to their server to allow it first where their sign-in may
+	 * not.
 	 */
 	async publish(appId: string) {
 		const session = this.#session;

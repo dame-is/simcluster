@@ -41,7 +41,7 @@ src/
     og/                 the share cards' pictures, drawn when the site is built
     manifest.webmanifest/ icons/   what installing the site as an app needs, made when the site is built
   service-worker/       keeps pages for offline, shows push notifications (docs/push.md)
-  hooks.server.ts       writes each page's share card tags into its head
+  hooks.server.ts       writes each page's share card tags into its head, and has it ask for the site's fonts from the start
   lib/
     rooms.ts            the rooms, and which grid cells each one takes
     place.ts            where an address sits, and what is one level up from it

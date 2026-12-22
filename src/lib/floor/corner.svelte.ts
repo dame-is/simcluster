@@ -19,7 +19,7 @@ const isMode = (value: unknown): value is CornerMode =>
 	CORNER_MODES.some((mode) => mode.id === value);
 
 class Corner {
-	/** Folded until someone opens it: the button is small, and says how many are around. */
+	/** Folded until someone opens it. */
 	mode = $state<CornerMode>('folded');
 
 	constructor() {

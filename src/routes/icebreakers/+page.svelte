@@ -10,9 +10,11 @@
 	import ReplyTree from '#lib/forum/ReplyTree.svelte';
 	import { anchorOf, idOfAnchor, pathTo, replyTree, type TreeNode } from '#lib/forum/tree.ts';
 	import { icebreakersUi as ui } from '#lib/forum/ui.svelte.ts';
+	import { unsent } from '#lib/forum/unsent.svelte.ts';
 	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import { roomById } from '#lib/rooms.ts';
 	import { land, landing } from '#lib/talk/landing.svelte.ts';
+	import { overBy } from '#lib/talk/length.ts';
 	import MentionField from '#lib/talk/MentionField.svelte';
 	import ReactButton from '#lib/talk/ReactButton.svelte';
 	import Reactions from '#lib/talk/Reactions.svelte';
@@ -72,7 +74,7 @@
 		}
 		return out;
 	});
-	/** Each answer's replies laid out as a forum thread's: each under the one it answers (src/lib/forum/tree.ts). */
+	/** Each answer's replies, each under the one it answers (src/lib/forum/tree.ts). */
 	const trees = $derived(
 		new Map([...repliesTo].map(([answer, replies]) => [answer, replyTree(replies)] as const))
 	);
@@ -103,35 +105,45 @@
 
 	/* ── Answering ── */
 
-	let draft = $state('');
-	let editing = $state(false);
+	const answerDraft = $derived(unsent.answers.get(prompt.id) ?? '');
 
 	function submit(event: SubmitEvent) {
 		event.preventDefault();
-		if (!store.answer(prompt.id, draft)) return;
-		draft = '';
-		editing = false;
+		const question = prompt.id;
+		const words = answerDraft;
+		const changing = unsent.changing === question;
+		const id = store.answer(question, words);
+		if (!id) return;
+		store.ifRefused(id, () => unsent.giveBackAnswer(question, words, changing));
+		unsent.answers.delete(question);
+		if (changing) unsent.changing = null;
 	}
 
 	function edit() {
-		draft = mine?.text ?? '';
-		editing = true;
+		if (!answerDraft && mine) unsent.answers.set(prompt.id, mine.text);
+		unsent.changing = prompt.id;
+	}
+
+	function cancel() {
+		unsent.answers.delete(prompt.id);
+		unsent.changing = null;
 	}
 
 	/* ── Replying ── */
 
 	/*
-	 * Replies nest as the forum's do, with the forum's own tree
-	 * (src/lib/forum/ReplyTree.svelte): Reply on a reply opens a box under it,
-	 * and Reply on the answer one under its replies. One box is open at a
-	 * time, either way (`ui.answering`: the answer's id or the reply's), and
-	 * what is written and not sent is kept by what it answers, for the visit.
+	 * One reply box is open at a time (`ui.answering`: the answer's id or the
+	 * reply's), and what is written and not sent is kept by what it answers,
+	 * for the visit.
 	 */
 
 	function sendReply(event: SubmitEvent, answer: string) {
 		event.preventDefault();
-		const id = store.replyToAnswer(answer, ui.drafts.get(answer) ?? '');
+		const words = ui.drafts.get(answer) ?? '';
+		if (overBy(words, ANSWER_REPLY)) return;
+		const id = store.replyToAnswer(answer, words);
 		if (!id) return;
+		store.ifRefused(id, () => ui.giveBack(answer, words));
 		ui.drafts.delete(answer);
 		ui.answering = null;
 	}
@@ -170,7 +182,7 @@
 	let reached = '';
 
 	// Brought into view and lit: on arriving, once the rooms are read, and each time a link to it
-	// is pressed. For a reply, what it is under is opened first, as in the forum.
+	// is pressed. For a reply, what it is under is opened first.
 	$effect(() => {
 		const to = replyTarget;
 		const id = to?.id ?? target;
@@ -195,7 +207,6 @@
 
 	/* ── Adding a question ── */
 
-	let question = $state('');
 	let sent = $state<string | null>(null);
 	const ownWaiting = $derived(
 		turns.waiting.filter((turn) => !!store.me && turn.prompt.by?.id === store.me.id).length
@@ -204,16 +215,18 @@
 
 	function add(event: SubmitEvent) {
 		event.preventDefault();
-		const id = store.addQuestion(question);
+		const words = unsent.question;
+		const id = store.addQuestion(words);
 		if (!id) return;
+		store.ifRefused(id, () => unsent.giveBackQuestion(words));
 		sent = id;
-		question = '';
+		unsent.question = '';
 	}
 
 	/** Take back one of your own questions before it comes up. Its words go back in the box, if that is empty. */
 	function takeBack(turn: Turn) {
 		store.removeQuestion(turn.prompt.id);
-		if (!question.trim()) question = turn.prompt.text;
+		unsent.giveBackQuestion(turn.prompt.text);
 	}
 </script>
 
@@ -289,7 +302,7 @@
 
 				{#if comes !== null}
 					<p class="small muted">It can be answered once it comes up.</p>
-				{:else if mine && !editing}
+				{:else if mine && unsent.changing !== prompt.id}
 					<p class="small muted">
 						You answered this.
 						<button class="link" type="button" onclick={edit}>Change your answer</button>
@@ -302,19 +315,14 @@
 							class="field"
 							rows="3"
 							maxlength="600"
-							bind:value={draft}
+							bind:value={() => answerDraft, (v) => unsent.answers.set(prompt.id, v)}
 							required></textarea>
 						<div class="actions">
-							<button class="btn" data-kind="primary" type="submit" disabled={!draft.trim()}>
+							<button class="btn" data-kind="primary" type="submit" disabled={!answerDraft.trim()}>
 								{mine ? 'Save answer' : 'Answer'}
 							</button>
-							{#if editing}
-								<button
-									class="btn"
-									data-kind="quiet"
-									type="button"
-									onclick={() => (editing = false)}
-								>
+							{#if unsent.changing === prompt.id}
+								<button class="btn" data-kind="quiet" type="button" onclick={cancel}>
 									Cancel
 								</button>
 							{/if}
@@ -381,8 +389,7 @@
 								</div>
 							{/if}
 
-							<!-- Each reply under the one it answers, folding away as in the forum. Always there, even
-							     empty, so the first reply to come in is tinted like the rest. -->
+							<!-- Always there, even empty, so the first reply to come in is tinted like the rest. -->
 							<div
 								class="replies"
 								role="group"
@@ -397,6 +404,7 @@
 									first={firstFor(answer)}
 									target={replyTarget?.id ?? null}
 									compact
+									maxlength={ANSWER_REPLY}
 								/>
 							</div>
 
@@ -413,8 +421,8 @@
 									<MentionField
 										id="{anchor}-field"
 										rows={2}
-										maxlength={ANSWER_REPLY}
-										focus
+										limit={ANSWER_REPLY}
+										focus={ui.pressed}
 										required
 										first={firstFor(answer)}
 										bind:value={() => draft, (v) => ui.drafts.set(answer.id, v)}
@@ -426,7 +434,7 @@
 											data-kind="primary"
 											data-size="small"
 											type="submit"
-											disabled={!draft.trim()}
+											disabled={!draft.trim() || overBy(draft, ANSWER_REPLY) > 0}
 										>
 											Post reply
 										</button>
@@ -489,7 +497,7 @@
 							rows="2"
 							maxlength={QUESTION_TEXT}
 							placeholder="What would you ask everyone?"
-							bind:value={question}
+							bind:value={unsent.question}
 							disabled={full}
 							required></textarea>
 						<BusyButton
@@ -501,7 +509,7 @@
 							data-kind="primary"
 							data-size="small"
 							type="submit"
-							disabled={full || !question.trim()}
+							disabled={full || !unsent.question.trim()}
 						/>
 						{#if full}
 							<p class="small muted" in:fold>
@@ -635,7 +643,6 @@
 		box-shadow: 0 0 0 1px var(--room);
 	}
 
-	/* Reply and React, under the answer, as the forum's are under a reply. */
 	.acts {
 		display: flex;
 		align-items: center;
@@ -670,8 +677,6 @@
 		background: var(--bg-secondary);
 	}
 
-	/* The replies to an answer: a step in, with a line down the side, and the replies to those
-	   further in, as in the forum. */
 	.replies {
 		margin-top: 4px;
 		padding: 2px 0 2px 14px;

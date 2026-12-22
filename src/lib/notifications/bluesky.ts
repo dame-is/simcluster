@@ -2,15 +2,14 @@
  * The person's Bluesky notifications: every kind Bluesky has, each marked
  * by whether whoever did it is in the cluster (an account in the Directory,
  * the saved list of the cluster's accounts, or in the group). Those from the
- * cluster count towards the bell and wear the Feed's ink; the rest are
- * listed, quieter, so the list here is the whole of what Bluesky has.
+ * cluster count towards the bell; the rest are listed, quieter.
  *
  * Bluesky's AppView answers `app.bsky.notification.listNotifications` for
- * them, through their own server (src/lib/notifications/notifications.svelte.ts).
- * This reads that answer and makes notifications of it, gathering likes,
- * reposts and follows the way Bluesky does: everyone who liked one post on
- * one day is one notification. Those from the cluster and those from
- * elsewhere are gathered apart, so each notification is one or the other.
+ * them, through their own server (./notifications.svelte.ts). This makes
+ * notifications of that answer, gathering likes, reposts and follows the way
+ * Bluesky does: everyone who liked one post on one day is one notification.
+ * Those from the cluster and those from elsewhere are gathered apart, so each
+ * notification is one or the other.
  *
  * Nothing here, or anywhere on the site, tells Bluesky what has been read.
  * The answer's `seenAt`, how far the person has read in their Bluesky app,
@@ -131,7 +130,6 @@ export function feedHref(uri: string | undefined): string | null {
 }
 
 export type BlueskyOptions = {
-	/** Whether an account is in the cluster: the Directory's list, or the group. */
 	inCluster: (did: string) => boolean;
 	/** An account's page in the Directory, when it has one. */
 	directoryHref?: (did: string) => string | null;

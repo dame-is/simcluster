@@ -8,14 +8,10 @@ import type { Kind } from './where.ts';
 /**
  * The form for a new issue in the Tangled room (./file.ts files it).
  *
- * Whether it is a problem or an idea comes from the page's address, so the
- * heading and the guidance always agree with it.
- *
  * What is typed is kept in this tab as it is typed, so going to look at a
  * file and coming back, or going to the person's server to allow filing
- * the first time, doesn't lose it. Pressing File without the permission
- * sends them to their server; when they come back to this tab the issue is
- * filed (`PENDING`), unless their server said no.
+ * the first time, doesn't lose it. When they come back from their server
+ * the issue is filed (`PENDING`), unless it said no.
  */
 
 const DRAFT = 'simcluster:forge-draft';
@@ -63,7 +59,6 @@ class Filing {
 	body = $state('');
 	kind = $state<Kind>('problem');
 	status = $state<Status>('writing');
-	/** Why the last press didn't file it, in words for the person. */
 	problem = $state<string | null>(null);
 	/** The issue just filed, to go to. */
 	filed = $state.raw<Issue | null>(null);
@@ -72,10 +67,7 @@ class Filing {
 	/** The line the form started with, which a change of kind may replace while nothing else is written. */
 	#start = '';
 
-	/**
-	 * The form is open: pick up what this tab was writing, or start one of
-	 * this kind with a line saying what it is about (`start`).
-	 */
+	/** Pick up what this tab was writing, or start one with a line saying what it is about (`start`). */
 	open(kind: Kind, start: string) {
 		this.kind = kind;
 		if (!this.#opened) {
@@ -98,7 +90,6 @@ class Filing {
 		this.problem = null;
 	}
 
-	/** Keep what is typed, in this tab. */
 	save() {
 		keep(DRAFT, { title: this.title, body: this.body, kind: this.kind });
 	}
@@ -130,7 +121,6 @@ class Filing {
 		try {
 			const repo = await forge.enter();
 			const issue = await fileIssue(session, repo, draft);
-			if (session !== account.session) return;
 			forge.filed(issue);
 			this.filed = issue;
 			this.status = 'filed';
@@ -138,8 +128,8 @@ class Filing {
 			this.body = '';
 			keep(DRAFT, null);
 		} catch (e) {
-			if (session !== account.session) return;
 			this.status = 'writing';
+			if (session !== account.session) return;
 			const { error, status } = refusalOf(e);
 			if (e instanceof XrpcError && e.nsid === 'com.atproto.server.getServiceAuth') {
 				if (missingScope(error) || status === 403 || status === 401) {
