@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { resolve } from '$app/paths';
 	import { access, isAdmin } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { graphemes } from '#lib/data/text.ts';
@@ -269,6 +270,8 @@
 					Read from your account every minute while the site is open.
 				{:else if notifications.bluesky === 'ask'}
 					Not allowed for this sign-in yet.
+				{:else if notifications.bluesky === 'disconnected'}
+					You’ve disconnected them in this browser.
 				{:else if notifications.bluesky === 'error'}
 					{notifications.blueskyError ?? 'Bluesky did not answer just now.'} It will be tried again.
 				{:else if !signedIn}
@@ -276,6 +279,10 @@
 				{/if}
 				The site only reads them. It never marks anything as read on Bluesky, and its permission wouldn’t
 				let it. What you’ve already seen in your Bluesky app doesn’t show as new here.
+				{#if signedIn}
+					Connect or disconnect them in
+					<a href="{resolve('/settings/notifications')}#bluesky">Settings</a>.
+				{/if}
 			</li>
 		</ul>
 		<p class="small muted">
