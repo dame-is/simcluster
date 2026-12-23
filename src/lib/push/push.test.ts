@@ -1,5 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { REGISTER_METHOD, RELAY_METHOD, type Kind } from './config.ts';
+import {
+	anyWaits,
+	defaultKinds,
+	digestOf,
+	gathered,
+	REGISTER_METHOD,
+	RELAY_METHOD,
+	spread,
+	wanted,
+	withDigest,
+	type Kind
+} from './config.ts';
 
 /**
  * Turning notifications on, tying the device, coming back from the
@@ -26,6 +37,7 @@ const fake = vi.hoisted(() => {
 			{ did: 'did:plc:bo', handle: 'bo.example.com' }
 		],
 		own: [] as { method: string; query: Record<string, unknown> }[],
+		settings: { roomPushes: false, set: (_: { roomPushes?: true | null }) => {} },
 		registered: [] as { kinds: Kind[]; proof?: string; untie?: boolean }[],
 		relayed: [] as { proof: string; items: unknown[] }[],
 		/** What the next relays fail with, in order. */
@@ -42,6 +54,7 @@ const fake = vi.hoisted(() => {
 });
 
 vi.mock('#lib/atproto/account.svelte.ts', () => ({ account: fake.account }));
+vi.mock('#lib/settings/settings.svelte.ts', () => ({ settings: fake.settings }));
 vi.mock('#lib/atproto/access.svelte.ts', () => ({
 	access: () => ({ kind: fake.member ? 'member' : 'nonmember' })
 }));
@@ -180,8 +193,50 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
+describe('what can be asked for', () => {
+	it('keeps the three about you as one, which is what was kept before each could be chosen', () => {
+		expect(spread(['rooms', 'announcements'])).toEqual([
+			'mentions',
+			'replies',
+			'comments',
+			'announcements'
+		]);
+		expect(gathered(['comments', 'announcements', 'replies', 'mentions'])).toEqual([
+			'rooms',
+			'announcements'
+		]);
+		expect(gathered(['room:chat', 'rooms', 'comments'])).toEqual(['rooms', 'room:chat']);
+		expect(gathered(['comments', 'mentions'])).toEqual(['mentions', 'comments']);
+	});
+
+	it('has one digest at most', () => {
+		expect(digestOf(['mentions', 'digest:weekly'])).toBe('digest:weekly');
+		expect(digestOf(['mentions'])).toBeNull();
+		expect(withDigest(['digest:weekly', 'rooms'], 'digest:daily')).toEqual([
+			'rooms',
+			'digest:daily'
+		]);
+		expect(withDigest(['digest:weekly', 'mentions'], null)).toEqual(['mentions']);
+		expect(anyWaits(['mentions', 'digest:daily'])).toBe(true);
+		expect(anyWaits(['room:chat'])).toBe(true);
+		expect(anyWaits(['rooms', 'announcements', 'bluesky'])).toBe(false);
+	});
+
+	it('begins with mentions, announcements and a weekly digest for a member', () => {
+		expect(defaultKinds(true)).toEqual(['mentions', 'announcements', 'digest:weekly']);
+		expect(defaultKinds(false)).toEqual(['announcements']);
+	});
+
+	it('goes by each', () => {
+		expect(wanted(['mentions'], 'call')).toBe(true);
+		expect(wanted(['mentions'], 'reply')).toBe(false);
+		expect(wanted(['replies'], 'answer-reply')).toBe(true);
+		expect(wanted(['room:chat', 'announcements'], 'mention')).toBe(false);
+	});
+});
+
 describe('turning notifications on', () => {
-	it('gives a member the rooms and announcements, and ties the device to them', async () => {
+	it('gives a member mentions, announcements and a weekly digest, and ties the device to them', async () => {
 		browser();
 		const push = await fresh();
 		await push.start();
@@ -191,13 +246,13 @@ describe('turning notifications on', () => {
 		await on;
 		expect(fake.registered.map((r) => r.kinds)).toEqual([
 			['announcements'],
-			['rooms', 'announcements']
+			['mentions', 'announcements', 'digest:weekly']
 		]);
 		expect(fake.registered[1].proof).toBe(`token.for.${REGISTER_METHOD}`);
 		expect(fake.own.map((o) => o.query.lxm)).toEqual([REGISTER_METHOD]);
 		expect(push.state).toBe('on');
 		expect(push.mine).toBe(true);
-		expect(push.kinds).toEqual(['rooms', 'announcements']);
+		expect(push.kinds).toEqual(['mentions', 'announcements', 'digest:weekly']);
 	});
 
 	it('gives anyone else announcements, and asks their server for nothing', async () => {
@@ -232,7 +287,7 @@ describe('turning notifications on', () => {
 		await vi.advanceTimersByTimeAsync(5000);
 		await started;
 		expect(fake.registered.at(-1)).toEqual({
-			kinds: ['rooms', 'announcements'],
+			kinds: ['mentions', 'announcements', 'digest:weekly'],
 			proof: `token.for.${REGISTER_METHOD}`
 		});
 		expect(back.mine).toBe(true);
@@ -266,7 +321,7 @@ describe('turning notifications on', () => {
 		await vi.advanceTimersByTimeAsync(5000);
 		await tied;
 		expect(back.mine).toBe(true);
-		expect(back.kinds).toEqual(['rooms', 'announcements']);
+		expect(back.kinds).toEqual(['mentions', 'announcements', 'digest:weekly']);
 		expect(b.kept.size).toBe(0);
 	});
 
@@ -288,6 +343,24 @@ describe('turning notifications on', () => {
 		expect(fake.own).toEqual([]);
 		expect(back.kinds).toEqual(['announcements']);
 		expect(b.kept.size).toBe(0);
+	});
+
+	it('says in their account that everything in a room is no longer wanted here', async () => {
+		browser();
+		const push = await fresh();
+		await push.start();
+		const on = push.turnOn();
+		await vi.advanceTimersByTimeAsync(5000);
+		await on;
+		const set = vi.spyOn(fake.settings, 'set');
+		await push.choose(['mentions', 'room:chat']);
+		await push.choose(['mentions', 'announcements']);
+		expect(push.kinds).toEqual(['mentions', 'announcements']);
+		await push.choose(['announcements']);
+		expect(set.mock.calls).toEqual([[{ roomPushes: null }]]);
+		await push.choose(['room:chat']);
+		await push.turnOff();
+		expect(set).toHaveBeenCalledTimes(2);
 	});
 
 	it('shows them as off when the browser will not say, so they can be turned on', async () => {
@@ -508,7 +581,8 @@ describe('relaying from the rooms', () => {
 					why: 'mention',
 					room: 'chat',
 					path: '/chat#line-did_plc_me~3lbcdefghij2a'
-				}
+				},
+				{ why: 'news', room: 'chat' }
 			]
 		});
 		// Nine minutes on, the proof has under a minute left: a new one.
@@ -517,12 +591,31 @@ describe('relaying from the rooms', () => {
 		expect(fake.own).toHaveLength(2);
 	});
 
-	it('passes on nothing for a line about nobody, or without the permission', async () => {
+	it('says only which room something is new in, when it is about nobody', async () => {
 		browser();
 		const push = await fresh();
 		await push.relayWrite(line('just me @me.example.com'), empty);
+		await push.relayWrite({ kind: 'other', id: 'did:plc:me/x', room: 'arcade' }, empty);
+		await push.relayNews('photos');
+		await push.sayHere();
+		expect(fake.relayed.map((r) => r.items)).toEqual([
+			[{ why: 'news', room: 'chat' }],
+			[{ why: 'news', room: 'arcade' }],
+			[{ why: 'news', room: 'photos' }],
+			[{ why: 'here' }]
+		]);
+	});
+
+	it('passes on nothing without the permission, and offers it only when it was about someone', async () => {
+		browser();
+		const push = await fresh();
 		fake.account.pushing = 'no';
+		await push.relayWrite(line('just me'), empty);
+		expect(push.untold).toEqual([]);
 		await push.relayWrite(line('hi @bo.example.com'), empty);
+		expect(push.untold.map((item) => item.why)).toEqual(['mention']);
+		await push.relayNews('photos');
+		expect(push.untold).toHaveLength(1);
 		expect(fake.own).toEqual([]);
 		expect(fake.relayed).toEqual([]);
 	});

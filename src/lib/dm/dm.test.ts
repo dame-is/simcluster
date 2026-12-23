@@ -11,6 +11,7 @@ const fake = vi.hoisted(() => ({
 		allowPushing: () => {},
 		cannotPush: () => {}
 	},
+	settings: { roomMessages: false, set: (_: { roomMessages?: true | null }) => {} },
 	proofs: [] as unknown[],
 	refuse: false,
 	asked: [] as { p_proof: string; p_kinds: string[] | null }[],
@@ -20,6 +21,7 @@ const fake = vi.hoisted(() => ({
 }));
 
 vi.mock('#lib/atproto/account.svelte.ts', () => ({ account: fake.account }));
+vi.mock('#lib/settings/settings.svelte.ts', () => ({ settings: fake.settings }));
 vi.mock('#lib/atproto/xrpc.ts', () => {
 	class XrpcError extends Error {
 		status = 403;
@@ -47,7 +49,7 @@ vi.mock('#lib/push/registry.ts', () => ({
 }));
 
 const { Messages } = await import('./dm.svelte.ts');
-const { offered, readAnswer, readHandle } = await import('./dm.ts');
+const { readAnswer, readHandle } = await import('./dm.ts');
 
 describe('the consumer’s answers', () => {
 	it('are read with care', () => {
@@ -67,11 +69,6 @@ describe('the consumer’s answers', () => {
 		expect(readHandle('news')).toBeNull();
 		expect(readHandle('a.b/c')).toBeNull();
 		expect(readHandle(null)).toBeNull();
-	});
-
-	it('offer the rooms only to a member', () => {
-		expect(offered(true)).toEqual(['rooms', 'announcements']);
-		expect(offered(false)).toEqual(['announcements']);
 	});
 });
 
@@ -113,6 +110,20 @@ describe('asking for messages', () => {
 		expect(fake.asked).toEqual([{ p_proof: 'a.b.c', p_kinds: null }]);
 		expect(messages.now).toEqual({ kinds: ['rooms'], standing: 'ok' });
 		expect(messages.busy).toBe(false);
+	});
+
+	it('keeps in their account whether they asked for everything in a room', async () => {
+		const set = vi.spyOn(fake.settings, 'set');
+		fake.answers = [{ kinds: ['mentions', 'room:chat', 'bluesky'], standing: 'ok' }];
+		const messages = new Messages();
+		await finish(messages.start('did:plc:me'));
+		expect(messages.now!.kinds).toEqual(['mentions', 'room:chat']);
+		expect(set.mock.calls).toEqual([[{ roomMessages: true }]]);
+		fake.settings.roomMessages = true;
+		fake.answers = [{ kinds: ['mentions'], standing: 'ok' }];
+		await finish(messages.choose(['mentions']));
+		expect(set.mock.calls[1]).toEqual([{ roomMessages: null }]);
+		fake.settings.roomMessages = false;
 	});
 
 	it('asks nothing while none are being sent, or for a visitor', async () => {

@@ -76,6 +76,13 @@ export type Prefs = {
 	awaySummary?: AwayWay;
 	/** After how long away it is offered: 8 hours or a day. */
 	awayAfter?: AwayAfter;
+	/**
+	 * They asked for everything in a room or a digest, by Bluesky message or on
+	 * one of their devices, so whichever browser they use the site in says when they
+	 * are here, and what they could have seen isn't sent (src/lib/push/here.svelte.ts).
+	 */
+	roomMessages?: true | null;
+	roomPushes?: true | null;
 };
 
 export const PREF_KEYS = [
@@ -92,7 +99,9 @@ export const PREF_KEYS = [
 	'tour',
 	'mutes',
 	'awaySummary',
-	'awayAfter'
+	'awayAfter',
+	'roomMessages',
+	'roomPushes'
 ] as const;
 export type PrefKey = (typeof PREF_KEYS)[number];
 
@@ -138,6 +147,8 @@ export function prefsOf(value: unknown): Prefs {
 	if (isMutes(v.mutes)) out.mutes = v.mutes;
 	if (isAwayWay(v.awaySummary)) out.awaySummary = v.awaySummary;
 	if (isAwayAfter(v.awayAfter)) out.awayAfter = v.awayAfter;
+	if (v.roomMessages === true) out.roomMessages = true;
+	if (v.roomPushes === true) out.roomPushes = true;
 	return out;
 }
 

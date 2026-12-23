@@ -44,6 +44,7 @@ const PUSH_PROOFS_MS = 5_000;
 const PUSH_RELAYS_MS = 3_000;
 const PUSH_EVENTS_MS = 15_000;
 const PUSH_ANNOUNCEMENTS_MS = 60_000;
+const PUSH_NEWS_MS = 60_000;
 /** Someone is on the site waiting for the answer. */
 const MESSAGE_ASKS_MS = 3_000;
 const MESSAGE_SEND_MS = 5_000;
@@ -133,6 +134,7 @@ export class Consumer {
 		this.#every(PUSH_EVENTS_MS, () => this.#push.events());
 		this.#every(PUSH_ANNOUNCEMENTS_MS, () => this.#push.announcements());
 		this.#every(PUSH_RELAYS_MS, () => this.#push.relays());
+		this.#every(PUSH_NEWS_MS, () => this.#push.news());
 		this.#every(MESSAGE_ASKS_MS, () => this.#messages.asks());
 		this.#every(MESSAGE_SEND_MS, () => this.#messages.send());
 		this.#every(MESSAGE_INBOX_MS, () => this.#messages.inbox());

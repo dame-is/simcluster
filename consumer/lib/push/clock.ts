@@ -1,7 +1,8 @@
 /**
  * Push notifications, on the consumer's clock (docs/push.md): tying devices
- * to accounts, Bluesky from the cluster, announcements, and relays from the
- * rooms. consumer.ts has how often each runs.
+ * to accounts, Bluesky from the cluster, announcements, relays from the
+ * rooms, and which rooms have something new. consumer.ts has how often each
+ * runs.
  *
  * Like Crossings it is optional. Without 004_push.sql the functions are
  * missing, the Data API answers 404, and the clock says so once and asks
@@ -14,6 +15,8 @@ import {
 	PUSH_AUDIENCE,
 	REGISTER_METHOD,
 	RELAY_METHOD,
+	digestEvery,
+	wanted,
 	type PushMessage
 } from './names.ts';
 import type { Log } from '../log.ts';
@@ -25,11 +28,14 @@ import {
 	announcementMessage,
 	declared,
 	type Announcement,
+	digestPush,
 	eventMessage,
 	freshAnnouncements,
+	newsPush,
 	postUri,
 	relayMessage,
 	type EventRow,
+	type Missed,
 	type RelayRow
 } from './messages.ts';
 import { checkProof, signingKey, UNASKED, type Checked, type ProofOptions } from './proof.ts';
@@ -326,12 +332,10 @@ export class PushClock {
 			for (const { did, items } of due) {
 				try {
 					const handle = handles[writers.indexOf(did)];
-					const subs = await this.#store.selectAll<Subscription & { did: string }>(
-						`push_subscriptions?select=endpoint,p256dh,auth,did&kinds=cs.{rooms}&did=in.${quoted(items.map((i) => i.to))}`
-					);
+					const subs = await this.#devicesOf(items.map((i) => i.to));
 					for (const item of items) {
 						const message = relayMessage(item, handle, now);
-						const theirs = subs.filter((s) => s.did === item.to);
+						const theirs = subs.filter((s) => s.did === item.to && wanted(s.kinds, item.why));
 						if (!message || !theirs.length) continue;
 						told++;
 						const sent = await this.#send(theirs, message, 'high');
@@ -350,6 +354,50 @@ export class PushClock {
 						(held ? `, ${held} waiting for their writer’s key` : '')
 				);
 			}
+			return n;
+		});
+	}
+
+	/** People's devices, and what each wants. */
+	#devicesOf(dids: string[]) {
+		return this.#store.selectAll<Subscription & { did: string; kinds: string[] }>(
+			`push_subscriptions?select=endpoint,p256dh,auth,did,kinds&did=in.${quoted(dids)}`
+		);
+	}
+
+	/**
+	 * Rooms with something new, for the devices that want everything in them,
+	 * and digests. The database has when each is due.
+	 */
+	news(now = Date.now()) {
+		return this.#step(now, async () => {
+			const due = await this.#store
+				.rpc<({ did: string; rooms: string[] } & Missed)[] | null>('room_news_take', {
+					p_via: 'push'
+				})
+				.catch((e) => {
+					// Without 007 nobody can have asked for this, and the rest of the pushes go on.
+					if (e instanceof StoreError && e.status === 404) return null;
+					throw e;
+				});
+			if (!due?.length) return 0;
+			const subs = await this.#devicesOf(due.map((d) => d.did));
+			let n = 0;
+			for (const { did, ...missed } of due) {
+				for (const sub of subs.filter((s) => s.did === did)) {
+					const message =
+						missed.every === 'hour'
+							? newsPush(
+									missed.rooms.filter((room) => sub.kinds.includes(`room:${room}`)),
+									now
+								)
+							: digestEvery(sub.kinds) === missed.every
+								? digestPush(missed, now)
+								: null;
+					if (message) n += (await this.#send([sub], message)).filter((s) => s.ok).length;
+				}
+			}
+			this.#log.info(`push: what is new in the rooms, ${due.length} people told, ${n} sends taken`);
 			return n;
 		});
 	}
