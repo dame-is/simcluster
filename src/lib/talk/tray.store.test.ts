@@ -46,6 +46,22 @@ describe('Tray', () => {
 		expect(tray.problem).toContain('this one has them');
 	});
 
+	it('says whether it holds anything that only this tab has', async () => {
+		const tray = new Tray();
+		expect(tray.holds).toBe(false);
+		await tray.add([file('a')]);
+		expect(tray.holds).toBe(true);
+		tray.drop(tray.chosen[0]);
+		expect(tray.holds).toBe(false);
+		// The words of a line whose pictures didn't upload, before the box has taken them back.
+		tray.unsent = WORDS;
+		expect(tray.holds).toBe(true);
+		tray.clear();
+		expect(tray.holds).toBe(false);
+		tray.reading = 1;
+		expect(tray.holds).toBe(true);
+	});
+
 	it('says why a picture could not be made ready, and keeps the rest', async () => {
 		const tray = new Tray();
 		await tray.add([file()]);
