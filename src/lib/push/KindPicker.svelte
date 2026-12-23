@@ -1,13 +1,24 @@
 <script lang="ts">
 	import { building } from '#lib/atproto/access.svelte.ts';
 	import { isClosed, roomById } from '#lib/rooms.ts';
-	import { ABOUT_YOU, gathered, NEWS_ROOMS, personal, spread, type Kind } from './config.ts';
+	import Switch from '#lib/ui/Switch.svelte';
+	import {
+		ABOUT_YOU,
+		digestOf,
+		gathered,
+		NEWS_ROOMS,
+		personal,
+		spread,
+		withDigest,
+		type Digest,
+		type Kind
+	} from './config.ts';
 
 	/**
 	 * What someone is told of, a tick each: about them, for everyone, and
-	 * everything in a room. Settings draws one for notifications on this device
-	 * (./PushSettings.svelte) and one for Bluesky messages
-	 * (src/lib/dm/MessageSettings.svelte).
+	 * everything in a room. And how often they have a digest. Settings draws
+	 * one for notifications on this device (./PushSettings.svelte) and one for
+	 * Bluesky messages (src/lib/dm/MessageSettings.svelte).
 	 */
 
 	type Props = {
@@ -22,6 +33,7 @@
 	};
 	let { kinds, bluesky = false, member, signedIn, busy, choose }: Props = $props();
 
+	const uid = $props.id();
 	const on = $derived(new Set<Kind>(spread(kinds)));
 	const rooms = NEWS_ROOMS.flatMap((id) => {
 		const room = roomById(id);
@@ -41,6 +53,12 @@
 		bluesky: 'Bluesky: replies, mentions, quotes and follows from the cluster',
 		announcements: 'Announcements'
 	};
+
+	const HOW_OFTEN: readonly { id: Digest | 'off'; name: string }[] = [
+		{ id: 'off', name: 'Off' },
+		{ id: 'digest:daily', name: 'Daily' },
+		{ id: 'digest:weekly', name: 'Weekly' }
+	];
 </script>
 
 {#snippet tick(kind: Kind, name: string)}
@@ -76,6 +94,16 @@
 			<legend class="small muted">Everything in a room, once an hour at most</legend>
 			{#each rooms as { kind, room } (kind)}{@render tick(kind, room.name)}{/each}
 		</fieldset>
+		<div class="digest">
+			<span class="small muted" id="{uid}-digest">A digest of what you’ve missed</span>
+			<Switch
+				options={HOW_OFTEN}
+				value={digestOf(kinds) ?? 'off'}
+				pick={(id) => void choose(withDigest(kinds, id === 'off' ? null : id))}
+				labelledby="{uid}-digest"
+				disabled={busy || !signedIn}
+			/>
+		</div>
 	{/if}
 </div>
 
@@ -102,6 +130,16 @@
 		display: flex;
 		gap: 10px;
 		align-items: baseline;
+	}
+
+	input {
+		accent-color: var(--text-accent);
+	}
+
+	.digest {
+		display: grid;
+		justify-items: start;
+		gap: 6px;
 	}
 
 	.rooms {

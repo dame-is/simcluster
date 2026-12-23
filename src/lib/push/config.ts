@@ -47,7 +47,9 @@ export const NOTICE_KINDS = [
 	'rooms',
 	...ABOUT_YOU,
 	'announcements',
-	...NEWS_ROOMS.map((room) => `room:${room}` as const)
+	...NEWS_ROOMS.map((room) => `room:${room}` as const),
+	'digest:daily',
+	'digest:weekly'
 ] as const;
 
 /** What a device can be sent: those, and replies, mentions, quotes and follows on Bluesky. */
@@ -71,11 +73,29 @@ export function gathered(kinds: readonly Kind[]): Kind[] {
 	return KINDS.filter((kind) => each.has(kind));
 }
 
-/** Whether any of them is everything in a room. */
-export const anyRoom = (kinds: readonly Kind[]) => kinds.some((kind) => kind.startsWith('room:'));
+/** How often someone can have a digest of what they missed, of which they have one at most. */
+export const DIGESTS = ['digest:daily', 'digest:weekly'] as const;
+export type Digest = (typeof DIGESTS)[number];
 
-export const defaultKinds = (member: boolean): ('rooms' | 'announcements')[] =>
-	member ? ['rooms', 'announcements'] : ['announcements'];
+export const digestOf = (kinds: readonly Kind[]): Digest | null =>
+	DIGESTS.find((kind) => kinds.includes(kind)) ?? null;
+
+/** The same kinds with this digest, or with none. */
+export const withDigest = (kinds: readonly Kind[], digest: Digest | null): Kind[] =>
+	gathered([...kinds.filter((kind) => kind !== digestOf([kind])), ...(digest ? [digest] : [])]);
+
+/**
+ * Whether any of them waits before it is sent, and isn't sent to someone who
+ * has been on the site meanwhile: everything in a room, or a digest.
+ */
+export const anyWaits = (kinds: readonly Kind[]) =>
+	kinds.some((kind) => kind.startsWith('room:') || kind.startsWith('digest:'));
+
+/** What someone has when they turn notifications on, until they choose otherwise. */
+export const defaultKinds = (
+	member: boolean
+): ('mentions' | 'announcements' | 'digest:weekly')[] =>
+	member ? ['mentions', 'announcements', 'digest:weekly'] : ['announcements'];
 
 /**
  * Why someone is told about a write in the rooms, most about them first.

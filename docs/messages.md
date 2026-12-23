@@ -1,14 +1,14 @@
 # Messages on Bluesky
 
-Someone can ask to be told by direct message on Bluesky about mentions and replies in the group's rooms, about everything in the rooms they pick, and about announcements. It is off until they turn it on, under Notifications in Settings (`/settings/notifications`). Written on 23 December 2026, after the messages Rainshare sends. They are sent by @simcluster.net. Little of it has been seen with real accounts: see [What was and wasn't tried](#what-was-and-wasnt-tried).
+Someone can ask to be told by direct message on Bluesky about mentions and replies in the group's rooms, about everything in the rooms they pick, and about announcements, and can have a digest of what they missed. It is off until they turn it on, from [the card that offers a member notifications](push.md#the-card-that-offers-them) or under Notifications in Settings (`/settings/notifications`). Written on 23 December 2026, after the messages Rainshare sends. They are sent by @simcluster.net. Little of it has been seen with real accounts: see [What was and wasn't tried](#what-was-and-wasnt-tried).
 
 Push notifications ([push.md](push.md)) need a browser that takes them, and on an iPhone the site on the Home Screen. A Bluesky message needs neither: it arrives in an app many members have open already, with the notifications they have set there.
 
 ## What someone sees
 
 - **Turning them on.** The card names the account the messages come from, asks them to follow it first, and has one button. Bluesky lets an account message only people who follow it, unless they have chosen to hear from everyone, and one from an account they don't follow goes among their message requests. A first message arrives to show that it works. If Bluesky refuses it, the card says why and has "Check again".
-- **What comes.** Each is a tick, and they are the same as for a device ([push.md](push.md#what-a-device-can-ask-for)). For a member: mentions and calls to the chat, replies to them, comments on their polls, announcements, and everything in a room, picked room by room. All but that last are on to begin with. For anyone else signed in, announcements only. Like push, the rooms' go only as far as writers' sign-ins allow ([push.md](push.md#the-permission)).
-- **What one says.** What happened and in which room, with a link: "You were mentioned in the chat: simcluster.net/chat". Several things are one message. Everything in a room is a line of its own at the end, "New in the chat and the polls: simcluster.net", with no count and nobody's name.
+- **What comes.** Each is a tick, and they are the same as for a device ([push.md](push.md#what-a-device-can-ask-for)). For a member: mentions and calls to the chat, replies to them, comments on their polls, announcements, everything in a room, picked room by room, and a digest, daily or weekly. Mentions, announcements and a weekly digest are on to begin with. For anyone else signed in, announcements only. Like push, the rooms' go only as far as writers' sign-ins allow ([push.md](push.md#the-permission)).
+- **What one says.** What happened and in which room, with a link: "You were mentioned in the chat: simcluster.net/chat". Several things are one message. Everything in a room is a line of its own at the end, "New in the chat and the polls: simcluster.net", with no count and nobody's name. [A digest](push.md#a-digest) is a short list under its name: "2 replies to you", "New in the chat and Photos", and a link to Home.
 - **How often.** Nobody gets more than one message in ten minutes. What happens meanwhile waits and goes together. A call to the chat with `@@` doesn't wait, and takes the rest with it. Everything in a room is told of once an hour at most, a quarter of an hour after the first of it, and not at all once that person has been on the site ([push.md](push.md#everything-in-a-room)).
 - **Stopping.** Replying STOP to any message stops them, and START starts them again. Both are answered within a minute. The card's "Turn off" stops them as well, and the consumer forgets that person.
 
@@ -18,7 +18,7 @@ Bluesky can read direct messages. So a message never says who wrote or what they
 
 What Bluesky can tell is that this person asked simcluster.net for messages, and, from one about the rooms, that they are in the group. That is theirs to give away by turning them on, and the card says that Bluesky can read them.
 
-The consumer's database keeps who asked, for what, their conversation's id, and for whoever asked about rooms, which of them have something new. The public key can't read it, and nothing answers whether someone else has messages on.
+The consumer's database keeps who asked, for what, their conversation's id, and for whoever asked about rooms or a digest, which rooms have something new, and how many replies and the like a digest will say. The public key can't read it, and nothing answers whether someone else has messages on.
 
 ## How it works
 
@@ -39,7 +39,7 @@ Push has to be set up first ([push.md](push.md#setting-it-up)).
 
 1. **An account to send from.** One people will follow, since its name is on every message. Any account whose server makes app passwords and passes chat on to Bluesky will do. The site's is the group's own, @simcluster.net, on canopy.site, which does both.
 2. **An app password for it**, with "Allow access to your direct messages" ticked. In Bluesky's app it is under Settings, Privacy and security, App passwords. canopy.site makes its own, and doesn't answer the calls Bluesky's app makes for them.
-3. **The database.** Run `consumer/sql/006_dm.sql` in the Supabase SQL editor, and then `007_notice_kinds.sql`, for choosing each kind and for everything in a room.
+3. **The database.** Run `consumer/sql/006_dm.sql` in the Supabase SQL editor, and then `007_notice_kinds.sql`, for choosing each kind, for everything in a room and for a digest.
 4. **The consumer.** On the droplet, add `DM_DID` (the account's DID, not its handle) and `DM_APP_PASSWORD` to `/opt/simcluster/consumer/.env`. Then, once this is on `main`, open Actions, then Consumer, then Run workflow, and give the last file run, `007_notice_kinds.sql`, under `migration`. The consumer isn't deployed again until that has been done, whether or not messages are wanted.
 
 Its log then says `messages: sending as @…` within a minute, and the card appears. If the app password can't send direct messages, the log says why instead and the card stays away. Without the two settings nothing is sent and nothing is asked of Bluesky.
@@ -66,7 +66,7 @@ Tried:
 
 ```
 consumer/sql/006_dm.sql       tables and functions, and push_relay_claim again
-consumer/sql/007_notice_kinds.sql   the finer kinds, and rooms with something new
+consumer/sql/007_notice_kinds.sql   the finer kinds, rooms with something new, and digests
 consumer/sql/test_dm.sql      checks for 006, on a local Postgres
 consumer/lib/dm/
   chat.ts      signed in to the account, and calls to Bluesky's chat
@@ -75,6 +75,8 @@ consumer/lib/dm/
 src/lib/dm/
   dm.ts                    the kinds, and reading the consumer's answer
   dm.svelte.ts             asking
+  Sender.svelte            who they come from, as a link
+  InTheWay.svelte          what stops one reaching someone
   MessageSettings.svelte   the card, with src/lib/push/KindPicker.svelte for its ticks
 ```
 

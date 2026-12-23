@@ -54,7 +54,9 @@ export const NOTICE_KINDS = [
 	'replies',
 	'comments',
 	'announcements',
-	...NEWS_ROOMS.map((room) => `room:${room}` as const)
+	...NEWS_ROOMS.map((room) => `room:${room}` as const),
+	'digest:daily',
+	'digest:weekly'
 ] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 
@@ -70,6 +72,10 @@ const ABOUT: Record<RelayReason, NoticeKind> = {
 /** Whether something about someone is one of the kinds they asked for: notice_wanted() in the database. */
 export const wanted = (kinds: readonly string[], why: string): boolean =>
 	kinds.includes('rooms') || kinds.includes(ABOUT[why as RelayReason]);
+
+/** How often someone with these kinds has a digest: digest_every() in the database. */
+export const digestEvery = (kinds: readonly string[]): 'day' | 'week' | null =>
+	kinds.includes('digest:daily') ? 'day' : kinds.includes('digest:weekly') ? 'week' : null;
 
 /** The browsers' push services (Google's, Mozilla's, Apple's, Microsoft's). Nothing else is sent to. */
 export const PUSH_HOSTS: readonly RegExp[] = [

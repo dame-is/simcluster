@@ -15,6 +15,7 @@ import {
 	PUSH_AUDIENCE,
 	REGISTER_METHOD,
 	RELAY_METHOD,
+	digestEvery,
 	wanted,
 	type PushMessage
 } from './names.ts';
@@ -27,12 +28,14 @@ import {
 	announcementMessage,
 	declared,
 	type Announcement,
+	digestPush,
 	eventMessage,
 	freshAnnouncements,
 	newsPush,
 	postUri,
 	relayMessage,
 	type EventRow,
+	type Missed,
 	type RelayRow
 } from './messages.ts';
 import { checkProof, signingKey, UNASKED, type Checked, type ProofOptions } from './proof.ts';
@@ -362,11 +365,16 @@ export class PushClock {
 		);
 	}
 
-	/** Rooms with something new, for the devices that want everything in them: the database keeps it to once an hour. */
+	/**
+	 * Rooms with something new, for the devices that want everything in them,
+	 * and digests. The database has when each is due.
+	 */
 	news(now = Date.now()) {
 		return this.#step(now, async () => {
 			const due = await this.#store
-				.rpc<{ did: string; rooms: string[] }[] | null>('room_news_take', { p_via: 'push' })
+				.rpc<({ did: string; rooms: string[] } & Missed)[] | null>('room_news_take', {
+					p_via: 'push'
+				})
 				.catch((e) => {
 					// Without 007 nobody can have asked for this, and the rest of the pushes go on.
 					if (e instanceof StoreError && e.status === 404) return null;
@@ -375,12 +383,17 @@ export class PushClock {
 			if (!due?.length) return 0;
 			const subs = await this.#devicesOf(due.map((d) => d.did));
 			let n = 0;
-			for (const { did, rooms } of due) {
+			for (const { did, ...missed } of due) {
 				for (const sub of subs.filter((s) => s.did === did)) {
-					const message = newsPush(
-						rooms.filter((room) => sub.kinds.includes(`room:${room}`)),
-						now
-					);
+					const message =
+						missed.every === 'hour'
+							? newsPush(
+									missed.rooms.filter((room) => sub.kinds.includes(`room:${room}`)),
+									now
+								)
+							: digestEvery(sub.kinds) === missed.every
+								? digestPush(missed, now)
+								: null;
 					if (message) n += (await this.#send([sub], message)).filter((s) => s.ok).length;
 				}
 			}

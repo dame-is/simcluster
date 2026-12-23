@@ -34,6 +34,7 @@ import {
 	eventMessage,
 	freshAnnouncements,
 	reasonFor,
+	digestPush,
 	newsPush,
 	relayMessage,
 	type EventRow
@@ -612,6 +613,20 @@ describe('what a push from the rooms says', () => {
 		expect(newsPush(['attic', null])).toBeNull();
 		for (const room of names.NEWS_ROOMS) expect(roomById(room)?.path).toBe(newsPush([room])!.url);
 	});
+	it('says what a digest has in it, or nothing', () => {
+		const missed = { every: 'week', rooms: ['chat', 'photos'], about: { replies: 1, mentions: 3 } };
+		expect(digestPush(missed, 5)).toEqual({
+			title: 'Your weekly digest',
+			body: '3 mentions of you. 1 reply to you. New in the chat and Photos.',
+			url: '/',
+			tag: 'digest',
+			at: 5
+		});
+		expect(digestPush({ every: 'day', rooms: ['chat'] })!.title).toBe('Your daily digest');
+		expect(
+			digestPush({ every: 'day', rooms: [], about: { replies: 0, comments: 1.5 } })
+		).toBeNull();
+	});
 
 	it('sends nothing the site doesn’t, and no way off the site', () => {
 		expect(relayMessage({ ...row, why: 'liked' }, 'a.b')).toBeNull();
@@ -771,7 +786,7 @@ function fakeStore(options: { missing?: boolean } = {}) {
 			updated_at?: string;
 		}[],
 		/** What room_news_take gives, once. */
-		news: [] as { did: string; rooms: string[] }[],
+		news: [] as { did: string; every: string; rooms: string[]; about?: unknown }[],
 		withoutNews: false,
 		events: [] as EventRow[],
 		relays: [] as { id: number; proof: string; items: unknown; at: string }[],
@@ -1169,6 +1184,19 @@ describe('the push clock', () => {
 		expect(store.selects.at(-1)).toContain('did,kinds&did=in.("did:plc:bo")');
 	});
 
+	it('sends a digest to the devices that have one that often', async () => {
+		const store = fakeStore();
+		store.subs = devices(
+			['bo', ['mentions', 'digest:weekly']],
+			['bo', ['digest:daily']],
+			['bo', ['room:chat']]
+		);
+		store.news = [{ did: 'did:plc:bo', every: 'week', rooms: ['chat'], about: { replies: 1 } }];
+		posted.length = 0;
+		expect(await clockFor(store).news(now)).toBe(1);
+		expect(posted).toEqual(['https://web.push.apple.com/bo0']);
+	});
+
 	it('tells each device which of its rooms have something new', async () => {
 		const store = fakeStore();
 		store.subs = devices(
@@ -1177,8 +1205,8 @@ describe('the push clock', () => {
 			['cy', ['rooms']]
 		);
 		store.news = [
-			{ did: 'did:plc:bo', rooms: ['chat', 'polls'] },
-			{ did: 'did:plc:cy', rooms: ['chat'] }
+			{ did: 'did:plc:bo', every: 'hour', rooms: ['chat', 'polls'] },
+			{ did: 'did:plc:cy', every: 'hour', rooms: ['chat'] }
 		];
 		posted.length = 0;
 		expect(await clockFor(store).news(now)).toBe(2);

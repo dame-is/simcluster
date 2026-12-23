@@ -90,6 +90,33 @@ describe('what a message says', () => {
 		expect(newsMessage([{ kind: 'news', rooms: 'chat' }])).toBeNull();
 	});
 
+	it('sends a digest as a list under its name, after everything else', () => {
+		const missed: News = {
+			kind: 'news',
+			every: 'week',
+			rooms: ['polls', 'chat'],
+			about: { comments: 1, replies: 2, spam: 4, mentions: 'many' }
+		};
+		const message = newsMessage([missed, mention])!;
+		expect(message.text).toBe(
+			[
+				'You were mentioned in the chat: simcluster.net/chat?channel=art',
+				'Your weekly digest:',
+				'• 2 replies to you',
+				'• 1 comment on your polls',
+				'• New in the chat and the polls',
+				'simcluster.net',
+				'',
+				'Reply STOP to stop these.'
+			].join('\n')
+		);
+		expect(links(message)[1]).toEqual(['simcluster.net', 'https://simcluster.net']);
+		expect(newsMessage([{ kind: 'news', every: 'day', rooms: ['chat'], about: {} }])!.text).toMatch(
+			/^Your daily digest:\n• New in the chat\n/
+		);
+		expect(newsMessage([{ kind: 'news', every: 'day', rooms: ['attic'], about: null }])).toBeNull();
+	});
+
 	it('says a reply to their answer, and links no further than Icebreakers', () => {
 		const reply: News = {
 			kind: 'rooms',
@@ -152,6 +179,9 @@ describe('what a message says', () => {
 		expect(welcome(['announcements']).text).toContain('simcluster.net: announcements.');
 		expect(welcome(['mentions', 'room:chat', 'room:polls']).text).toContain(
 			': mentions and what’s new in the rooms you picked.'
+		);
+		expect(welcome(['mentions', 'announcements', 'digest:weekly']).text).toContain(
+			': mentions, announcements and a weekly digest.'
 		);
 	});
 });

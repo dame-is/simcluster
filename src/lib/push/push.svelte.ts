@@ -28,7 +28,7 @@ import { own, XrpcError, missingScope } from '#lib/atproto/xrpc.ts';
 import type { Db } from '#lib/data/types.ts';
 import { settings } from '#lib/settings/settings.svelte.ts';
 import {
-	anyRoom,
+	anyWaits,
 	atApple,
 	defaultKinds,
 	KINDS,
@@ -321,7 +321,7 @@ export class Push {
 				await unregister(sub.toJSON()).catch(() => {});
 				await sub.unsubscribe();
 			}
-			if (anyRoom(this.kinds)) settings.set({ roomPushes: null });
+			if (anyWaits(this.kinds)) settings.set({ roomPushes: null });
 			this.#sub = null;
 			this.standing = null;
 			this.state = 'off';
@@ -351,10 +351,10 @@ export class Push {
 		}
 		this.busy = true;
 		try {
-			const had = anyRoom(this.kinds);
+			const had = anyWaits(this.kinds);
 			this.standing = await register(sub.toJSON(), wanted);
 			// Another device of theirs that still has it says so again (here.svelte.ts).
-			if (had && !anyRoom(wanted)) settings.set({ roomPushes: null });
+			if (had && !anyWaits(wanted)) settings.set({ roomPushes: null });
 		} catch (e) {
 			console.warn('Push', e);
 			this.error = 'That couldn’t be saved just now. Try again in a moment.';

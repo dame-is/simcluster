@@ -7,10 +7,11 @@ Someone can also be told by direct message on Bluesky, which has a page of its o
 ## In short
 
 - **Installing.** The site has a web app manifest, icons drawn from the favicon, and a service worker. Chrome, Edge and Android offer to install it; Safari on an iPhone or iPad adds it from Share, then Add to Home Screen. Once opened, a page that was visited before opens without a network.
-- **Turning notifications on.** One button on that page. The browser asks permission, and the device is kept in the consumer's Supabase project. On an iPhone or iPad this works only in the copy of the site added to the Home Screen (iOS and iPadOS 16.4 or later), so Safari itself shows the steps instead.
+- **Turning notifications on.** A member is offered them once, by [a card](#the-card-that-offers-them) after the welcome, and anyone can turn them on with one button on that page. The browser asks permission, and the device is kept in the consumer's Supabase project. On an iPhone or iPad this works only in the copy of the site added to the Home Screen (iOS and iPadOS 16.4 or later), so Safari itself shows the steps instead.
 - **What is sent.** Each is a tick on that page ([all of them](#what-a-device-can-ask-for)):
-  - **About you in the rooms**: mentions and calls to the chat, replies to you, and comments on your polls, each on its own. On by default for a member. The push says who and where, never what they wrote.
+  - **About you in the rooms**: mentions and calls to the chat, replies to you, and comments on your polls, each on its own. For a member, mentions are on by default. The push says who and where, never what they wrote.
   - **Everything in a room**, picked room by room: "New in the chat and the polls", once an hour at most, and not if you have been on the site since. Off until chosen, and for members only.
+  - **A digest** of what you missed, once a day or once a week, and only if you haven't been back. Weekly by default, and for members only.
   - **Announcements**: what the announcers post, for everyone. On by default.
   - **Bluesky, from the cluster**: replies, mentions and quotes of your posts, and new follows, by accounts in the cluster. Off until chosen.
 - **Who sends them.** The consumer, the Node program on the droplet that already watches Jetstream (`consumer/`). It encrypts each push to the device and hands it to the browser's own push service: Google's for Chrome, Edge and most of Android, Mozilla's for Firefox, Apple's for Safari, Microsoft's for some Windows browsers.
@@ -57,7 +58,7 @@ What it remembers is one entry in the browser's localStorage, `simcluster:home-s
 - **iPhone or iPad, in Safari.** That the site has to be on the Home Screen first, pointing to the steps in "On your home screen" just above, and that each Home Screen copy is its own. An iPad asking for desktop sites says it is a Mac, so a Mac that has touch points counts as an iPad.
 - **A browser with no push at all.** Says so.
 - **Notifications blocked for the site.** Where to allow them again. The site can't ask a second time; only the browser's settings can undo a block.
-- **Off.** One button. For a member it turns on the rooms and announcements; for anyone else, announcements.
+- **Off.** One button. For a member it turns on mentions, announcements and a weekly digest; for anyone else, announcements.
 - **On.** A tick for each kind ([below](#what-a-device-can-ask-for)), how the device is tied, and a button to turn them off here.
 
 Turning on asks the browser's permission, subscribes the browser's push service against the site's public VAPID key, and calls `push_register` with the subscription. For the rooms or Bluesky it then ties the device (below). A sign-in from before 23 December 2026 is sent to the person's own server first, to allow the push permission, and back to the Notifications page, where it finishes by itself. It finishes once the device has been looked at and the sign-in picked up, whichever is later, and only for the person who chose. If they said no at their server, they are not sent there again until they press for it.
@@ -73,15 +74,26 @@ The same choices are offered for messages on Bluesky, apart from the last, and d
 | Kind            | What it is                                                             | To begin with |
 | --------------- | ---------------------------------------------------------------------- | ------------- |
 | `mentions`      | mentions, and calls to the chat                                        | on            |
-| `replies`       | replies to your line, or to your answer or your reply in Icebreakers   | on            |
-| `comments`      | comments on your polls                                                 | on            |
+| `replies`       | replies to your line, or to your answer or your reply in Icebreakers   | off           |
+| `comments`      | comments on your polls                                                 | off           |
 | `announcements` | what the announcers post                                               | on            |
 | `room:<room>`   | [everything in that room](#everything-in-a-room), once an hour at most | off           |
+| `digest:weekly` | [a digest](#a-digest) on Fridays, for someone who hasn't been back     | on            |
+| `digest:daily`  | the same each day, in place of the weekly one                          | off           |
 | `bluesky`       | replies, mentions, quotes and follows on Bluesky, from the cluster     | off           |
 
-The rooms are the chat, the polls, Icebreakers, the Whiteboard, the Arcade, Photos and Rainshare. Only a member is offered those and the first three.
+The rooms are the chat, the polls, Icebreakers, the Whiteboard, the Arcade, Photos and Rainshare. Only a member is offered those, the first three and a digest. Until 23 December 2026 replies and comments were on to begin with as well, and there was no digest. Whoever had turned notifications on by then keeps what they had.
 
-There is one more, `rooms`, which means the first three together. It is from before each could be chosen on its own (23 December 2026). It is still what is kept for someone who has all three, so a device from before then, a tab left open and the defaults are all as they were (`gathered` and `spread` in `src/lib/push/config.ts`). The database holds the list as `notice_kinds()`, the consumer has its own copy, and a test checks that the site's and the consumer's agree.
+There is one more, `rooms`, which means the first three together. It is from before each could be chosen on its own (23 December 2026). It is still what is kept for someone who has all three, so a device from before then and a tab left open are as they were (`gathered` and `spread` in `src/lib/push/config.ts`). The database holds the list as `notice_kinds()`, the consumer has its own copy, and a test checks that the site's and the consumer's agree.
+
+### The card that offers them
+
+A member is asked once, by a card in the middle of the window (`src/lib/push/Offer.svelte`): "Turn on notifications?", with mentions, announcements and a weekly digest ticked, "Turn on" and "No thanks". Where both can be had it has them choose between a Bluesky message and this device, with the message picked to begin with, since it reaches them wherever they have Bluesky. Nothing is sent until they press "Turn on": a browser asks its own permission for this device, and Bluesky lets @simcluster.net message only people who follow it. For someone who doesn't, the card then says so and links to the account, and it looks again when they come back to the tab.
+
+- **When.** For someone who has just joined, after the welcome and before the tour. For everyone else, the next time they are here with none on, once nothing else is open and they aren't typing. Not while signing in, in a game, or on the Notifications page itself.
+- **Once.** Any answer is kept as `notices` beside how far they have got with the tour ([atproto.md](atproto.md#the-tour)), so no other device of theirs asks. Having some on already counts as an answer, and so does having replied STOP. Being sent to their server to allow it doesn't, until they are back and it is done.
+- **When there is nothing to offer** (a browser that takes no notifications, while no messages are being sent), it doesn't come up, and they are asked later.
+- **What it asks of the server.** For a member who hasn't answered, each visit asks how their messages stand, with a proof, as the Notifications page does.
 
 ### The permission
 
@@ -145,16 +157,27 @@ Someone can ask to be told whenever there is something new in a room, whoever wr
 
 - **What counts.** A line in the chat, in any channel. A new poll or a comment on one. An answer or a reply in Icebreakers. A drawing or a new note on the Whiteboard. A score in the Arcade. A new album in Photos, and a new ask on Rainshare. Votes, reactions, edits and photos added to an album don't, and nor does the day's new icebreaker question, which nobody writes.
 - **How it is passed on.** The writer's browser adds one item to the relay, `{ why: 'news', room }`, or sends it alone when the write is about nobody (`newsRoom` in `src/lib/push/relay.ts`; `AskForm.svelte` and `AlbumForm.svelte` for the two rooms with spaces of their own).
-- **What is kept.** For each person who asked, `room_news` holds which rooms have something new and since when. Not who wrote it, or how much.
+- **What is kept.** For each person who asked, a row of `room_news` holds which rooms have something new and since when. Not who wrote it, or how much.
 - **When it is sent.** A quarter of an hour after the first new thing, so that a conversation is one push, and an hour at least after the last. It reads "New in the chat, the polls and Icebreakers", and opens the room, or Home when there are several. On a device a new one takes the place of the last. What nobody could be told of within six hours is let go.
 - **Who isn't told.** The writer, anyone blocked either way as far as the graph knows, and anyone the same write already told by name.
-- **When someone has seen it.** It is dropped when that person writes something in the rooms, or when their browser says they are here (`{ why: 'here' }`). `src/lib/push/here.svelte.ts` says so as they come to the site, as they leave the tab, and every nine minutes in between, and only for someone who asked for everything in a room. It may be a phone that is told and a laptop they read on, so whether they asked is kept in their settings, as `roomMessages` and `roomPushes` ([atproto.md](atproto.md#where-they-are-kept)), and any browser they are signed in with says it. It is said even by someone who hides where they are, since it goes to the consumer and to nobody else, but it is one more thing the server hears: that this person had the site open just then. If the last device that asked is lost rather than turned off, `roomPushes` stays, and their browsers go on saying it.
+- **When someone has seen it.** It is dropped when that person writes something in the rooms, or when their browser says they are here (`{ why: 'here' }`). `src/lib/push/here.svelte.ts` says so as they come to the site, as they leave the tab, and every nine minutes in between, and only for someone who asked for everything in a room or has [a digest](#a-digest). It may be a phone that is told and a laptop they read on, so whether they asked is kept in their settings, as `roomMessages` and `roomPushes` ([atproto.md](atproto.md#where-they-are-kept)), and any browser they are signed in with says it. It is said even by someone who hides where they are, since it goes to the consumer and to nobody else, but it is one more thing the server hears: that this person had the site open just then. If the last device that asked is lost rather than turned off, `roomPushes` stays, and their browsers go on saying it.
 
 It says that there is something new, and never how much, because it can't know:
 
 - Only writers whose sign-in has [the permission](#the-permission) are passed on, so it misses what others write.
 - An ask made on Rainshare's own site, or an album made on Grain, isn't passed on.
 - Anyone with an atproto account could say there is something new in a room when there isn't. It would cost whoever asked one false push an hour at most.
+
+### A digest
+
+What someone missed, once a day or once a week. It is for a member who hasn't been back, and it is not sent to one who has. Someone who stays away gets another while there is something to say, about what is new since the last.
+
+- **What is in it.** The rooms with something new, counted as [above](#everything-in-a-room), and how many mentions, replies and comments they had of the kinds they aren't told of as they happen. "2 replies to you. New in the chat and Photos." Rooms they are told of anyway are left out, and announcements too, which have their own tick. When there is nothing, nothing is sent.
+- **When.** At 16:00 UTC, which is the day in Europe and the Americas both: each day, or on Fridays (`digest_time` in `007_notice_kinds.sql`). The first of what is in it has to be half a day old by then for a daily one, and a day for a weekly, so someone who was here that morning isn't sent one. If the consumer is down for the three hours after that, it waits for the next.
+- **What is kept.** A row of `room_news` for each person and way, with the rooms, those counts, and since when. It goes when it is sent, when the person has been on the site or written something, or after 35 days.
+- **Whether they have been here** is heard as for everything in a room, so someone with a digest has their browser say so too (`anyWaits` in `src/lib/push/config.ts`). Since a digest is on to begin with, that is most people who turn notifications on.
+
+It misses what everything in a room misses, for the same reasons.
 
 ### What this way can't do, and what it gives away
 
@@ -163,7 +186,7 @@ It says that there is something new, and never how much, because it can't know:
 - **It doesn't cover redth.at.** Comments there are in neither the bell nor a push.
 - **Anyone can ask about a room.** The consumer can't tell who is a member, so someone outside the group who went round the page could ask for everything in the chat, and learn that there is something new in it. Not who from, or what, or how much.
 - **The consumer can't check membership.** The group's member list is members-only too. Anyone with an atproto account could get the permission and send a relay naming a member. What limits that: the member has to have turned the rooms on, the push names the sender by a handle that is really theirs, blocks count where the graph knows them, and the hourly limits above. It would be a nuisance, not a leak: a relay carries no words, so there is nothing in it to read.
-- **What the server sees.** Supabase and the consumer see who told whom, why, in which room and when, and the ids of the line or poll (they are in the path). Not the words. That is so for every write in the rooms listed [above](#everything-in-a-room), not only those about someone: who wrote, in which room, and when, for as long as the relay waits. What is kept of it is only which rooms are new to whom. A relay is deleted within seconds of being taken; the claim that stops it being sent twice (`relay:<write id>:<DID>` in `push_sent`) is kept two days. The push services see that a device was sent something, when, and how big, and nothing of what it says, which is encrypted to the device.
+- **What the server sees.** Supabase and the consumer see who told whom, why, in which room and when, and the ids of the line or poll (they are in the path). Not the words. That is so for every write in the rooms listed [above](#everything-in-a-room), not only those about someone: who wrote, in which room, and when, for as long as the relay waits. What is kept of it is only which rooms are new to whom, and for a digest how many replies and the like they had. A relay is deleted within seconds of being taken; the claim that stops it being sent twice (`relay:<write id>:<DID>` in `push_sent`) is kept two days. The push services see that a device was sent something, when, and how big, and nothing of what it says, which is encrypted to the device.
 
 The other way to do this would be an account of the group's own, a member, that the consumer signs in as to read the rooms and work out everyone's notifications itself. That covers every app and needs nothing from writers, but the consumer would hold a copy of everything said in the rooms, and the group's admins would have to let that account in. Reading a space also means pulling and checking repos, which needs `@atproto/lex-space`, and the consumer uses nothing from npm. That was not built.
 
@@ -241,14 +264,15 @@ Tried:
 - In Chromium, against the built site: the service worker registering and controlling the page, a visited page opening offline, the manifest and icons served, the Settings section signed out (off, then on with a stand-in subscription, since headless Chromium has no push service), the iPhone steps with an iPhone's user agent, and the service worker's push handler given three messages over the DevTools protocol (a normal one, one that isn't JSON, and one whose link leads off the site).
 - Coming back from allowing the permission, and signing out with the database out of reach, on 22 December 2026, in Chromium in a wide window and at a phone's width, with the sign-in, the service worker and the database stood in for. Signing out while the person's server is still signing the proof, and a sign-in that had run out when the page opened, followed by the same person or someone else signing in, were tried the same way that day, in a wide window only.
 - The offer under the chat's box, on 23 December 2026, in Chromium in a wide window in light and at a phone's width in dark, with the member and the rooms stood in for. "Turn on" was not followed to a real server.
-
 - The finer choices, on 23 December 2026. Unit tests: that the three about you are kept as one, which device gets which kind, which room each write is new in, an answer's reply telling the people the bell tells, and when a browser says someone is here (`src/lib/push/here.test.ts`). The SQL, on a local Postgres 16 (`consumer/sql/test_notice_kinds.sql`), with 004's checks and 006's again on top of 007. The whole way round on a real Postgres and PostgREST, with the proofs, the push service and Bluesky stood in for: a kind not asked for left out, rooms gathered for a quarter of an hour, dropped once the person was here, and not sent twice in an hour. The ticks on both cards, in Chromium in a wide window in light and at a phone's width in dark, with the member, the device and the database stood in for. Not tried: a real write in the real rooms, or a real device or message.
+- A digest, the same day and in the same ways. The SQL checks have when each is due (to the minute, on dates in December 2026), what counts and what doesn't, that it is sent once, and that it goes once someone has been here. The whole way round on the local Postgres had a daily one go by message and a weekly one to a device, with the hours stood in for. None has been sent to anyone.
+- The card that offers them, the same day. Unit tests: `src/lib/push/offer.test.ts` (what it can offer from where, who isn't asked, each answer, and coming back from the person's server). In Chromium in a wide window in light and at a phone's width in dark, with the member and the database stood in for: it coming up by itself, turning on by message, having to follow the account first, "No thanks", not being asked again, and its place between the welcome and the tour. Not tried: "This device" with a browser's own permission, a trip to a real server, or following the account for real.
 
 ## Files
 
 ```
 consumer/sql/004_push.sql            tables and functions
-consumer/sql/007_notice_kinds.sql    the finer kinds, and rooms with something new
+consumer/sql/007_notice_kinds.sql    the finer kinds, rooms with something new, and digests
 consumer/sql/test_push.sql           checks for 004, on a local Postgres
 consumer/sql/test_notice_kinds.sql   checks for 007
 consumer/lib/push/
@@ -264,8 +288,11 @@ src/lib/push/
   registry.ts     the browser's calls to the database
   relay.ts        who a write in the rooms tells, and which room it is new in
   push.svelte.ts  turning on and off, tying, relaying
-  here.svelte.ts  saying that someone who asked about a room is on the site
-  KindPicker.svelte     a tick for each kind, here and for messages on Bluesky
+  here.svelte.ts  saying that someone who asked about a room, or has a digest, is on the site
+  offer.ts        what the card that offers them can offer, and to whom it doesn't
+  offer.svelte.ts whether it is time for that card, and doing what it is told
+  Offer.svelte    the card
+  KindPicker.svelte     a tick for each kind and how often a digest, here and for messages on Bluesky
   AskToTell.svelte      the offer under a line about someone who wasn't told
   PushSettings.svelte   the Settings section
 src/lib/pwa/      the manifest and icons
@@ -284,8 +311,9 @@ src/service-worker/index.ts          caching, showing pushes, opening them
 To remove it from the database, take messages on Bluesky out first if they are in ([messages.md](messages.md#taking-it-out)), then drop what 004 and 007 made:
 
 ```sql
-drop function simcluster.room_news_take(text, integer), simcluster.room_news_seen(text),
-  simcluster.notice_wanted(text[], text);
+drop function simcluster.room_news_take(text, integer, timestamptz), simcluster.room_news_seen(text),
+  simcluster.notice_wanted(text[], text), simcluster.notice_about(text),
+  simcluster.digest_every(text[]), simcluster.digest_time(text, timestamptz);
 drop function simcluster.push_relay_claim(text, jsonb), simcluster.push_relays_take(integer),
   simcluster.push_relay(text, jsonb), simcluster.push_events(integer), simcluster.push_claim(text[]),
   simcluster.push_results(jsonb), simcluster.push_checked(jsonb),

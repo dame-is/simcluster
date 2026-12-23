@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+	anyWaits,
 	defaultKinds,
+	digestOf,
 	gathered,
 	REGISTER_METHOD,
 	RELAY_METHOD,
 	spread,
 	wanted,
+	withDigest,
 	type Kind
 } from './config.ts';
 
@@ -198,15 +201,29 @@ describe('what can be asked for', () => {
 			'comments',
 			'announcements'
 		]);
-		expect(gathered(['comments', 'announcements', 'replies', 'mentions'])).toEqual(
-			defaultKinds(true)
-		);
+		expect(gathered(['comments', 'announcements', 'replies', 'mentions'])).toEqual([
+			'rooms',
+			'announcements'
+		]);
 		expect(gathered(['room:chat', 'rooms', 'comments'])).toEqual(['rooms', 'room:chat']);
 		expect(gathered(['comments', 'mentions'])).toEqual(['mentions', 'comments']);
 	});
 
-	it('has everything in a room off to begin with, and the rooms only for a member', () => {
-		expect(defaultKinds(true)).toEqual(['rooms', 'announcements']);
+	it('has one digest at most', () => {
+		expect(digestOf(['mentions', 'digest:weekly'])).toBe('digest:weekly');
+		expect(digestOf(['mentions'])).toBeNull();
+		expect(withDigest(['digest:weekly', 'rooms'], 'digest:daily')).toEqual([
+			'rooms',
+			'digest:daily'
+		]);
+		expect(withDigest(['digest:weekly', 'mentions'], null)).toEqual(['mentions']);
+		expect(anyWaits(['mentions', 'digest:daily'])).toBe(true);
+		expect(anyWaits(['room:chat'])).toBe(true);
+		expect(anyWaits(['rooms', 'announcements', 'bluesky'])).toBe(false);
+	});
+
+	it('begins with mentions, announcements and a weekly digest for a member', () => {
+		expect(defaultKinds(true)).toEqual(['mentions', 'announcements', 'digest:weekly']);
 		expect(defaultKinds(false)).toEqual(['announcements']);
 	});
 
@@ -219,7 +236,7 @@ describe('what can be asked for', () => {
 });
 
 describe('turning notifications on', () => {
-	it('gives a member the rooms and announcements, and ties the device to them', async () => {
+	it('gives a member mentions, announcements and a weekly digest, and ties the device to them', async () => {
 		browser();
 		const push = await fresh();
 		await push.start();
@@ -229,13 +246,13 @@ describe('turning notifications on', () => {
 		await on;
 		expect(fake.registered.map((r) => r.kinds)).toEqual([
 			['announcements'],
-			['rooms', 'announcements']
+			['mentions', 'announcements', 'digest:weekly']
 		]);
 		expect(fake.registered[1].proof).toBe(`token.for.${REGISTER_METHOD}`);
 		expect(fake.own.map((o) => o.query.lxm)).toEqual([REGISTER_METHOD]);
 		expect(push.state).toBe('on');
 		expect(push.mine).toBe(true);
-		expect(push.kinds).toEqual(['rooms', 'announcements']);
+		expect(push.kinds).toEqual(['mentions', 'announcements', 'digest:weekly']);
 	});
 
 	it('gives anyone else announcements, and asks their server for nothing', async () => {
@@ -270,7 +287,7 @@ describe('turning notifications on', () => {
 		await vi.advanceTimersByTimeAsync(5000);
 		await started;
 		expect(fake.registered.at(-1)).toEqual({
-			kinds: ['rooms', 'announcements'],
+			kinds: ['mentions', 'announcements', 'digest:weekly'],
 			proof: `token.for.${REGISTER_METHOD}`
 		});
 		expect(back.mine).toBe(true);
@@ -304,7 +321,7 @@ describe('turning notifications on', () => {
 		await vi.advanceTimersByTimeAsync(5000);
 		await tied;
 		expect(back.mine).toBe(true);
-		expect(back.kinds).toEqual(['rooms', 'announcements']);
+		expect(back.kinds).toEqual(['mentions', 'announcements', 'digest:weekly']);
 		expect(b.kept.size).toBe(0);
 	});
 

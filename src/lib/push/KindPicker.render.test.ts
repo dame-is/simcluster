@@ -3,11 +3,10 @@ import { describe, expect, it } from 'vitest';
 import KindPicker from './KindPicker.svelte';
 import type { Kind } from './config.ts';
 
-/** The ticks as drawn: the words of each, and whether it is on or can't be pressed. */
-function ticks(
+function drawn(
 	props: Partial<{ kinds: Kind[]; member: boolean; signedIn: boolean; bluesky: true }>
 ) {
-	const { body } = render(KindPicker, {
+	return render(KindPicker, {
 		props: {
 			kinds: [],
 			member: true,
@@ -16,8 +15,12 @@ function ticks(
 			choose: async () => {},
 			...props
 		}
-	});
-	return [...body.matchAll(/<input([^>]*)>.*?<span[^>]*>(.*?)<\/span>/gs)].map(
+	}).body;
+}
+
+/** The ticks as drawn: the words of each, and whether it is on or can't be pressed. */
+function ticks(props: Parameters<typeof drawn>[0]) {
+	return [...drawn(props).matchAll(/<input([^>]*)>.*?<span[^>]*>(.*?)<\/span>/gs)].map(
 		([, attrs, name]) => ({
 			name: name.replace(/<!--.*?-->/g, ''),
 			on: /\bchecked/.test(attrs),
@@ -38,6 +41,15 @@ describe('choosing what to be told of', () => {
 		]);
 		expect(named(list)).toContain('Announcements');
 		expect(named(list).some((name) => name.startsWith('Bluesky'))).toBe(false);
+	});
+
+	it('has a digest off, daily or weekly, for a member', () => {
+		const pressed = (props: Parameters<typeof drawn>[0]) =>
+			/<button[^>]*aria-pressed="true"[^>]*>\s*(?:<!--.*?-->)*(\w+)/s.exec(drawn(props))?.[1];
+		expect(pressed({ kinds: ['mentions'] })).toBe('Off');
+		expect(pressed({ kinds: ['mentions', 'digest:weekly'] })).toBe('Weekly');
+		expect(pressed({ kinds: ['digest:daily'] })).toBe('Daily');
+		expect(pressed({ member: false })).toBeUndefined();
 	});
 
 	it('offers someone outside the group nothing about its rooms', () => {

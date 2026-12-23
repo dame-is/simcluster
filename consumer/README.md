@@ -29,7 +29,7 @@ consumer/
     004_push.sql         push notifications: optional, see docs/push.md
     005_pulse_fresh.sql  for a schema made before 23 December 2026: see Setting it up, step 1
     006_dm.sql           messages on Bluesky: after 004, see docs/messages.md
-    007_notice_kinds.sql finer choices for both, and rooms with something new: after 006, see docs/push.md
+    007_notice_kinds.sql finer choices for both, rooms with something new, and digests: after 006, see docs/push.md
     test.sql             checks for it, on a local Postgres
     test_crossings.sql   checks for 003, on a local Postgres
     test_push.sql        checks for 004, on a local Postgres
@@ -60,7 +60,7 @@ A schema made before 23 December 2026 needs `consumer/sql/005_pulse_fresh.sql` t
 
 `consumer/sql/006_dm.sql` adds messages on Bluesky, after 004. They need an account to send from: `docs/messages.md`, "Setting it up", has the steps.
 
-`consumer/sql/007_notice_kinds.sql` lets someone choose each kind of push or message on its own, and ask for everything in a room (`docs/push.md`, "What a device can ask for"). It goes in after 006.
+`consumer/sql/007_notice_kinds.sql` lets someone choose each kind of push or message on its own, and ask for everything in a room or for a digest (`docs/push.md`, "What a device can ask for"). It goes in after 006.
 
 Then add `simcluster` to **Exposed schemas** under Project Settings → Data API, and save. Until then the Data API answers every request for the schema with an error, and the consumer stops at start with a message saying so.
 
@@ -188,7 +188,7 @@ Then save the private half, `/root/simcluster-actions-key`, as the repository se
 | 5 seconds  | push: proofs that a device is someone's, checked                                                        |
 | 15 seconds | push: Bluesky replies, quotes, mentions and follows by the cluster, for devices that want them          |
 | minute     | push: new announcements, for every device that wants them                                               |
-| minute     | push, once 007 is in: rooms with something new, for devices that asked about them                       |
+| minute     | push, once 007 is in: rooms with something new and digests, for devices that asked for them             |
 | 2 minutes  | asks the labeler for labels newer than the last it saw                                                  |
 | 6 hours    | reads the labeler in full, in case a label was taken off without a negation to say so                   |
 | day        | from 04:00 UTC, reads every account's follows and blocks from its PDS (`RECONCILE_HOUR_UTC` changes it) |

@@ -37,7 +37,7 @@ $$;
 -- What waits for someone, by message or on their devices: the rooms with something new.
 create or replace function pg_temp.new_for(p_did text, p_via text default 'dm')
 returns text[] language sql as $$
-	select rooms from simcluster.room_news where did = p_did and via = p_via and since is not null;
+	select rooms from simcluster.room_news where did = p_did and via = p_via and every = 'hour' and since is not null;
 $$;
 -- As if this long had passed since it was put down, and since they were told.
 create or replace function pg_temp.later(p_did text, p_by interval)
@@ -141,7 +141,7 @@ set role service_role;
 select simcluster.dm_choose('did:plc:bo', array['mentions', 'room:chat', 'room:polls']);
 select pg_temp.eq(pg_temp.said('did:plc:ada', pg_temp.news()), 0, 'nobody to tell by name');
 select pg_temp.eq(pg_temp.new_for('did:plc:bo'), array['chat'], 'the room has something new for whoever asked');
-select pg_temp.eq((select to_jsonb(n) - 'since' from simcluster.room_news as n), '{"did": "did:plc:bo", "via": "dm", "rooms": ["chat"], "told_at": null}'::jsonb, 'and that is all that is kept');
+select pg_temp.eq((select to_jsonb(n) - 'since' from simcluster.room_news as n), '{"did": "did:plc:bo", "via": "dm", "every": "hour", "about": {}, "rooms": ["chat"], "told_at": null}'::jsonb, 'and that is all that is kept');
 select pg_temp.said('did:plc:cy', pg_temp.news(), pg_temp.news('polls'));
 select pg_temp.said('did:plc:cy', pg_temp.news('arcade'));
 select pg_temp.eq(pg_temp.new_for('did:plc:bo'), array['chat', 'polls'], 'each room once, and only those asked for');
@@ -150,7 +150,7 @@ select pg_temp.eq(simcluster.dm_take(10), '[]'::jsonb, 'it waits a quarter of an
 select pg_temp.later('did:plc:bo', '16 minutes');
 select pg_temp.later('did:plc:di', '16 minutes');
 select pg_temp.eq(simcluster.dm_take(10) -> 0 -> 'items', '[{"kind": "news", "rooms": ["chat", "polls"]}]'::jsonb, 'then goes as one');
-select pg_temp.eq((select jsonb_agg(t) from simcluster.room_news_take('push') as t), '[{"did": "did:plc:di", "rooms": ["arcade"]}]'::jsonb, 'to a device its own way');
+select pg_temp.eq((select jsonb_agg(t) from simcluster.room_news_take('push') as t), '[{"did": "did:plc:di", "every": "hour", "rooms": ["arcade"], "about": {}}]'::jsonb, 'to a device its own way');
 select pg_temp.eq((select count(*) from simcluster.room_news_take('push')), 0::bigint, 'taken once');
 
 -- Once an hour, and one message with whatever else is waiting.
@@ -195,6 +195,82 @@ select pg_temp.eq((select count(*) from simcluster.room_news where via = 'dm'), 
 select pg_temp.later('did:plc:di', '61 minutes');
 select simcluster.room_news_take('push');
 select pg_temp.eq((select count(*) from simcluster.room_news), 0::bigint, 'nothing is kept once it is done with');
+
+-- ——— Digests ———
+
+-- 23 December 2026 is a Wednesday, and the 25th a Friday.
+select pg_temp.eq(simcluster.digest_time(every, now), want, every || ' at ' || now) from (values
+	('day', timestamptz '2026-12-23 15:59Z', timestamptz '2026-12-22 16:00Z'),
+	('day', '2026-12-23 16:00Z', '2026-12-23 16:00Z'),
+	('week', '2026-12-25 15:59Z', '2026-12-18 16:00Z'),
+	('week', '2026-12-25 16:00Z', '2026-12-25 16:00Z'),
+	('week', '2026-12-31 23:00Z', '2026-12-25 16:00Z')
+) as t (every, now, want);
+
+-- Bo has mentions and a weekly digest by message, with everything in the Arcade; Di replies and a daily one on a device.
+select simcluster.dm_choose('did:plc:bo', '{}');
+select simcluster.dm_choose('did:plc:bo', array['mentions', 'room:arcade', 'digest:weekly']);
+select simcluster.dm_stands('did:plc:bo', 'ok', 'convo1');
+reset role;
+update simcluster.push_subscriptions set kinds = array['replies', 'digest:daily'] where did = 'did:plc:di';
+delete from simcluster.dm_queue where did is not null;
+create function pg_temp.missed(p_did text) returns jsonb language sql as $$
+	select jsonb_build_object('every', every, 'rooms', rooms, 'about', about) from simcluster.room_news
+	where did = p_did and every <> 'hour' and since is not null;
+$$;
+-- As if the first of it was put down then.
+create function pg_temp.since(p_did text, p_at timestamptz) returns void language sql as $$
+	update simcluster.room_news set since = p_at, told_at = null where did = p_did and every <> 'hour';
+$$;
+create function pg_temp.took(p_via text, p_at timestamptz) returns jsonb language sql as $$
+	select coalesce(jsonb_agg(t), '[]') from simcluster.room_news_take(p_via, 100, p_at) as t where every <> 'hour';
+$$;
+set role service_role;
+select pg_temp.eq(pg_temp.said('did:plc:ada', pg_temp.news(), pg_temp.about('did:plc:ada', 'did:plc:bo', '3lbcdefghij4a', 'reply')), 0, 'a reply isn''t told of now');
+select pg_temp.eq(pg_temp.missed('did:plc:bo'), '{"every": "week", "rooms": ["chat"], "about": {"replies": 1}}'::jsonb, 'but counts');
+select pg_temp.eq(pg_temp.said('did:plc:ada', pg_temp.about('did:plc:ada', 'did:plc:bo', '3lbcdefghij4a', 'reply')), 0, 'sent again');
+select pg_temp.said('did:plc:cy', pg_temp.news('polls'), pg_temp.about('did:plc:cy', 'did:plc:bo', '3lbcdefghij4b', 'answer-reply'));
+select pg_temp.said('did:plc:cy', pg_temp.about('did:plc:cy', 'did:plc:bo', '3lbcdefghij4c', 'comment'), pg_temp.news('arcade'));
+select pg_temp.eq(pg_temp.said('did:plc:cy', pg_temp.about('did:plc:cy', 'did:plc:bo', '3lbcdefghij4d', 'mention')), 1, 'a mention is told of now');
+select pg_temp.eq(pg_temp.missed('did:plc:bo'), '{"every": "week", "rooms": ["chat", "polls"], "about": {"replies": 2, "comments": 1}}'::jsonb,
+	'each counts once, and not what they are told of anyway');
+select pg_temp.eq(pg_temp.new_for('did:plc:bo'), array['arcade'], 'which goes its own way');
+select pg_temp.eq(pg_temp.missed('did:plc:di'), '{"every": "day", "rooms": ["arcade", "chat", "polls"], "about": {}}'::jsonb, 'on a device as well');
+select pg_temp.said('did:plc:mal', pg_temp.news('photos'), pg_temp.about('did:plc:mal', 'did:plc:bo', '3lbcdefghij4e', 'reply'));
+select pg_temp.eq(pg_temp.missed('did:plc:bo') -> 'rooms', '["chat", "polls"]'::jsonb, 'not from someone blocked');
+
+-- When they go.
+select pg_temp.since('did:plc:bo', '2026-12-24 17:00Z');
+select pg_temp.eq(pg_temp.took('dm', '2026-12-25 16:01Z'), '[]'::jsonb, 'not to someone who was here in the last day');
+select pg_temp.since('did:plc:bo', '2026-12-24 15:00Z');
+select pg_temp.eq(pg_temp.took('dm', '2026-12-25 15:59Z'), '[]'::jsonb, 'not before its time');
+select pg_temp.eq(pg_temp.took('dm', '2026-12-25 19:01Z'), '[]'::jsonb, 'nor long after it');
+select pg_temp.eq(pg_temp.took('dm', '2026-12-25 16:01Z'),
+	'[{"did": "did:plc:bo", "every": "week", "rooms": ["chat", "polls"], "about": {"replies": 2, "comments": 1}}]'::jsonb, 'on Friday');
+select pg_temp.eq(pg_temp.took('dm', '2026-12-25 16:02Z'), '[]'::jsonb, 'once');
+select pg_temp.since('did:plc:di', '2026-12-23 05:00Z');
+select pg_temp.eq(pg_temp.took('push', '2026-12-23 16:01Z'), '[]'::jsonb, 'a daily one needs half a day');
+select pg_temp.eq(jsonb_array_length(pg_temp.took('push', '2026-12-24 16:01Z')), 1, 'and goes the next day');
+
+-- Seen, changed or stopped, there is nothing to send.
+select pg_temp.said('did:plc:ada', pg_temp.news());
+select pg_temp.said('did:plc:bo', '{"why": "here"}'::jsonb);
+select pg_temp.eq(pg_temp.missed('did:plc:bo'), null::jsonb, 'nothing for someone who has been here since');
+select pg_temp.said('did:plc:ada', pg_temp.news());
+select simcluster.dm_choose('did:plc:bo', array['mentions', 'digest:daily']);
+select pg_temp.eq(pg_temp.missed('did:plc:bo'), null::jsonb, 'changing how often starts it again');
+select pg_temp.said('did:plc:ada', pg_temp.news());
+-- With the clock stopped at a digest's time, it goes in a message with the rest.
+reset role;
+create or replace function simcluster.digest_time(p_every text, p_now timestamptz) returns timestamptz language sql immutable set search_path = '' as 'select p_now';
+update simcluster.dm_people set sent_at = null where did is not null;
+delete from simcluster.dm_queue where did is not null;
+set role service_role;
+select pg_temp.since('did:plc:bo', now() - interval '13 hours');
+select pg_temp.eq(simcluster.dm_take(10) -> 0 -> 'items', '[{"kind": "news", "every": "day", "rooms": ["chat"], "about": {}}]'::jsonb, 'by message');
+select pg_temp.said('did:plc:ada', pg_temp.news());
+select simcluster.dm_stands('did:plc:bo', 'stopped', null, now());
+select pg_temp.eq(pg_temp.missed('did:plc:bo'), null::jsonb, 'nothing after STOP');
 reset role;
 
 \o

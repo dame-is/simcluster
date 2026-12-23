@@ -40,8 +40,8 @@
 {:else if push.state === 'off'}
 	{#if member}
 		<p>
-			Mentions and replies in the rooms, and announcements, sent to this device even with the site
-			closed. You choose which once they’re on.
+			Mentions, announcements and a weekly digest, sent to this device even with the site closed.
+			You can change which once they’re on.
 		</p>
 		{#if account.pushing !== 'yes'}
 			<p class="small muted">

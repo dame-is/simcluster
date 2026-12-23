@@ -9,6 +9,7 @@
  */
 
 import {
+	digestEvery,
 	NOTICE_KINDS,
 	RELAY_REASONS,
 	SITE,
@@ -16,7 +17,7 @@ import {
 	type NoticeKind,
 	type RelayReason
 } from '../push/names.ts';
-import { clip, newIn, sitePath } from '../push/messages.ts';
+import { clip, digest, newIn, sitePath, type Missed } from '../push/messages.ts';
 
 /** What someone can be messaged about: the site's `MESSAGE_KINDS` in src/lib/dm/dm.ts. */
 export const MESSAGE_KINDS = NOTICE_KINDS;
@@ -35,7 +36,8 @@ export type ChatMessage = {
 export type News =
 	| { kind: 'rooms'; why?: unknown; room?: unknown; path?: unknown }
 	| { kind: 'announcements'; text?: unknown; link?: unknown }
-	| { kind: 'news'; rooms?: unknown };
+	/** Rooms with something new, or with `every` a digest. */
+	| ({ kind: 'news' } & Missed);
 
 /** The most a message says before it leaves the rest to the site. Bluesky takes 1,000 characters. */
 const MOST = 850;
@@ -101,6 +103,7 @@ export function newsMessage(items: readonly News[]): ChatMessage | null {
 	const counted = new Map<string, { why: RelayReason; room: unknown; uri: string; n: number }>();
 	const announced: Piece[][] = [];
 	const rooms: unknown[] = [];
+	const digests: Piece[][] = [];
 	for (const item of items) {
 		if (item.kind === 'announcements') {
 			const text = typeof item.text === 'string' ? clip(item.text, 500) : '';
@@ -113,6 +116,14 @@ export function newsMessage(items: readonly News[]): ChatMessage | null {
 						(typeof item.link === 'string' && sitePath(item.link) ? item.link : '/notifications')
 				)
 			]);
+			continue;
+		}
+		if (item.kind === 'news' && item.every) {
+			const it = digest(item);
+			if (it) {
+				const said = it.lines.map((line) => `• ${line}\n`).join('');
+				digests.push([{ text: `${it.name}:\n${said}` }, link(SITE)]);
+			}
 			continue;
 		}
 		if (item.kind === 'news') {
@@ -133,7 +144,8 @@ export function newsMessage(items: readonly News[]): ChatMessage | null {
 			.sort((a, b) => RELAY_REASONS.indexOf(a.why) - RELAY_REASONS.indexOf(b.why))
 			.map(({ why, room, uri, n }): Piece[] => [{ text: `${said(why, room, n)}: ` }, link(uri)]),
 		...announced,
-		...(fresh ? [[{ text: `${fresh.words}: ` }, link(SITE + fresh.path.replace(/^\/$/, ''))]] : [])
+		...(fresh ? [[{ text: `${fresh.words}: ` }, link(SITE + fresh.path.replace(/^\/$/, ''))]] : []),
+		...digests
 	];
 	if (!lines.length) return null;
 	const pieces: Piece[] = [];
@@ -158,8 +170,9 @@ export function welcome(kinds: readonly MessageKind[]): ChatMessage {
 		wanted(kinds, 'reply') && 'replies',
 		wanted(kinds, 'comment') && 'comments on your polls',
 		kinds.includes('announcements') && 'announcements',
-		kinds.some((kind) => kind.startsWith('room:')) && 'what’s new in the rooms you picked'
-	].filter((words) => words !== false);
+		kinds.some((kind) => kind.startsWith('room:')) && 'what’s new in the rooms you picked',
+		digestEvery(kinds) && `a ${digestEvery(kinds) === 'day' ? 'daily' : 'weekly'} digest`
+	].filter((words) => typeof words === 'string');
 	const list = new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(what);
 	return put([
 		{

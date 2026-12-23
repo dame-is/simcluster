@@ -91,7 +91,7 @@ type Main = {
 	awayAfter?: '8h' | '24h' | l.UnknownString;
 
 	/**
-	 * True: this person asked for Bluesky messages about everything in one or more rooms, so a browser they use the site in says when they are here, and what they could have seen there isn't sent. Missing: they haven't.
+	 * True: this person asked for Bluesky messages about everything in one or more rooms, or for a digest, so a browser they use the site in says when they are here, and what they could have seen meanwhile isn't sent. Missing: they haven't.
 	 */
 	roomMessages?: boolean;
 
@@ -343,6 +343,11 @@ type Tour = {
 	 * When this person last brought the tour back after putting it away.
 	 */
 	broughtBack?: l.DatetimeString;
+
+	/**
+	 * When this person first answered whether they want notifications. Missing: they haven't been asked, or haven't answered.
+	 */
+	notices?: l.DatetimeString;
 };
 
 export type { Tour };
@@ -385,7 +390,8 @@ const tour = /*#__PURE__*/ l.typedObject<Tour>(
 		),
 		greeted: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'datetime' })),
 		putAway: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'datetime' })),
-		broughtBack: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'datetime' }))
+		broughtBack: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'datetime' })),
+		notices: /*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({ format: 'datetime' }))
 	})
 );
 

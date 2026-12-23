@@ -218,7 +218,7 @@ export function relayMessage(
 	};
 }
 
-// ── Everything in a room ──
+// ── Everything in a room, and digests ──
 
 const NEWS_WORDS: Record<NewsRoom, string> = {
 	chat: 'the chat',
@@ -250,4 +250,40 @@ export function newIn(rooms: readonly unknown[]): { words: string; path: string 
 export function newsPush(rooms: readonly unknown[], now = Date.now()): PushMessage | null {
 	const fresh = newIn(rooms);
 	return fresh && { title: fresh.words, url: fresh.path, tag: 'rooms:news', at: now };
+}
+
+/** What someone has missed, as room_news_take in 007_notice_kinds.sql gives it. */
+export type Missed = { every?: unknown; rooms?: unknown; about?: unknown };
+
+const ABOUT_THEM: [kind: string, one: string, more: string][] = [
+	['mentions', 'mention of you', 'mentions of you'],
+	['replies', 'reply to you', 'replies to you'],
+	['comments', 'comment on your polls', 'comments on your polls']
+];
+
+/**
+ * A digest: its name, and a line for each kind of thing about them that they
+ * weren't told of at the time, then the rooms with something new. Null when
+ * there is nothing to say.
+ */
+export function digest({ every, rooms, about }: Missed): { name: string; lines: string[] } | null {
+	const counts = (about && typeof about === 'object' ? about : {}) as Record<string, unknown>;
+	const lines = ABOUT_THEM.flatMap(([kind, one, more]) => {
+		const n = counts[kind];
+		if (typeof n !== 'number' || !Number.isInteger(n) || n < 1) return [];
+		return [`${n} ${n === 1 ? one : more}`];
+	});
+	const fresh = newIn(Array.isArray(rooms) ? rooms : []);
+	if (fresh) lines.push(fresh.words);
+	return lines.length
+		? { name: every === 'day' ? 'Your daily digest' : 'Your weekly digest', lines }
+		: null;
+}
+
+/** A digest opens Home, which says what is new in each room. */
+export function digestPush(missed: Missed, now = Date.now()): PushMessage | null {
+	const it = digest(missed);
+	return (
+		it && { title: it.name, body: `${it.lines.join('. ')}.`, url: '/', tag: 'digest', at: now }
+	);
 }

@@ -1,8 +1,9 @@
 /**
  * Saying that a member is on the site, for someone who asked to be told of
- * everything in a room (docs/push.md, "Everything in a room"). What is new
- * there waits a quarter of an hour before it is sent, and this has it dropped
- * while they are here to see it. For anyone else nothing is said.
+ * everything in a room (docs/push.md, "Everything in a room") or for a
+ * digest. What is new waits before it is sent, a quarter of an hour at the
+ * least, and this has it dropped once they are here to see it. For anyone
+ * else nothing is said.
  *
  * It is said as they come, as they go, and every few minutes between, by
  * whichever browser they are in: whether they asked is kept in their account
@@ -12,7 +13,7 @@
 
 import { untrack } from 'svelte';
 import { settings } from '#lib/settings/settings.svelte.ts';
-import { anyRoom } from './config.ts';
+import { anyWaits } from './config.ts';
 import { push } from './push.svelte.ts';
 
 /** Within the quarter of an hour, and while the proof from the last time still has a minute left for as they go. */
@@ -27,7 +28,7 @@ export class Here {
 
 	/** From an effect in the layout: whether it is wanted follows what they have chosen, here or elsewhere. */
 	follow(member: boolean) {
-		const device = member && push.mine && anyRoom(push.kinds);
+		const device = member && push.mine && anyWaits(push.kinds);
 		// Turned on here, or turned off on another device while this one still has it.
 		if (device && settings.sync === 'synced' && !settings.roomPushes) {
 			settings.set({ roomPushes: true });

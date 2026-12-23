@@ -11,7 +11,7 @@
 
 import { account } from '#lib/atproto/account.svelte.ts';
 import { own, XrpcError, missingScope } from '#lib/atproto/xrpc.ts';
-import { anyRoom, PROOF_LIFETIME_S, PUSH_AUDIENCE, REGISTER_METHOD } from '#lib/push/config.ts';
+import { anyWaits, PROOF_LIFETIME_S, PUSH_AUDIENCE, REGISTER_METHOD } from '#lib/push/config.ts';
 import { call } from '#lib/push/registry.ts';
 import { settings } from '#lib/settings/settings.svelte.ts';
 import { MESSAGE_KINDS, readAnswer, readHandle, type Messaged, type MessageKind } from './dm.ts';
@@ -35,6 +35,9 @@ function chosen(set?: Chosen | null): Chosen | null {
 		return null;
 	}
 }
+
+/** Whether this person is back from allowing proofs, with what they chose still to be asked for. */
+export const choosing = (did: string) => chosen()?.did === did;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -100,8 +103,8 @@ export class Messages {
 			if (answer && answer !== 'failed') {
 				this.now = answer;
 				// Every browser they use says when they are here, then (src/lib/push/here.svelte.ts).
-				const rooms = anyRoom(answer.kinds) && answer.standing !== 'stopped';
-				if (rooms !== settings.roomMessages) settings.set({ roomMessages: rooms || null });
+				const waits = anyWaits(answer.kinds) && answer.standing !== 'stopped';
+				if (waits !== settings.roomMessages) settings.set({ roomMessages: waits || null });
 			} else this.error = 'That didn’t go through. Try again in a moment.';
 		} catch (e) {
 			if (gone()) return;
