@@ -48,6 +48,14 @@
 		</script>
 		<style>
 			/* The splash: src/lib/ui/splash.ts says what it is and why it is like this. */
+			html {
+				background: var(--bg-primary, #f9f5ee);
+			}
+
+			html[data-theme='dark'] {
+				background: var(--bg-primary, #130e04);
+			}
+
 			#splash {
 				--splash-1: var(--data-1, #1c54cf);
 				--splash-2: var(--data-2, #d9006d);
@@ -85,7 +93,38 @@
 					infinite;
 			}
 
-			#splash span {
+			#splash div {
+				position: absolute;
+				inset: calc(50% + min(15vmin, 66px) + 30px) 0 auto;
+				display: grid;
+				justify-items: center;
+				gap: 14px;
+				padding-inline: 20px;
+				font: 0.9rem / 1.4 var(--font-sans, system-ui, sans-serif);
+				text-align: center;
+			}
+
+			#splash i {
+				width: min(30vmin, 132px);
+				height: 4px;
+				background: color-mix(in srgb, currentColor 14%, transparent);
+			}
+
+			#splash i::before {
+				content: '';
+				display: block;
+				height: 100%;
+				background: linear-gradient(
+					90deg,
+					var(--splash-1) 33.3%,
+					var(--splash-2) 0 66.6%,
+					var(--splash-3) 0
+				);
+				clip-path: inset(0 calc(100% - var(--far, 0) * 100%) 0 0);
+				transition: clip-path 300ms ease-out;
+			}
+
+			#splash:not([data-new]) span {
 				position: absolute;
 				width: 1px;
 				height: 1px;
@@ -95,12 +134,7 @@
 			}
 
 			#splash p {
-				position: absolute;
-				inset: calc(50% + min(15vmin, 66px) + 28px) 0 auto;
 				margin: 0;
-				padding-inline: 20px;
-				font: 0.9rem / 1.4 var(--font-sans, system-ui, sans-serif);
-				text-align: center;
 				pointer-events: auto;
 				animation: splash-late 240ms 10s both;
 			}
@@ -149,6 +183,10 @@
 			@media (prefers-reduced-motion: reduce) {
 				#splash g {
 					animation: none;
+				}
+
+				#splash i::before {
+					transition: none;
 				}
 			}
 		</style>
@@ -227,9 +265,43 @@
 					/>
 				</g>
 			</svg>
-			<span>simcluster.net is loading</span>
-			<p>This is taking a while. <a href="">Load the page again</a></p>
+			<div>
+				<i hidden></i>
+				<span>simcluster.net is loading</span>
+				<p>This is taking a while. <a href="">Load the page again</a></p>
+			</div>
 		</div>
+		<script>
+			// How far the page's own files have got: src/lib/ui/splash.ts says how, and splash.test.ts runs this.
+			(function () {
+				try {
+					var splash = document.getElementById('splash');
+					if (sessionStorage.getItem('simcluster:new-version')) {
+						splash.dataset.new = '';
+						splash.querySelector('span').textContent = 'Loading the new version';
+					}
+				} catch (e) {}
+				try {
+					var bar = splash.querySelector('i');
+					var coming = new Set();
+					document.querySelectorAll('link[href*="/_app/immutable/"]').forEach(function (link) {
+						coming.add(link.href);
+					});
+					var all = coming.size;
+					if (!all) return;
+					var watch = new PerformanceObserver(function (list) {
+						list.getEntries().forEach(function (entry) {
+							coming.delete(entry.name);
+						});
+						splash.style.setProperty('--far', 1 - coming.size / (all + 1));
+						if (!coming.size) watch.disconnect();
+					});
+					watch.observe({ type: 'resource', buffered: true });
+					bar.hidden = false;
+				} catch (e) {}
+			})();
+		</script>
+		<!-- stylesheets: src/lib/ui/sheets.ts -->
 		<div style="display: contents">%sveltekit.body%</div>
 	</body>
 </html>

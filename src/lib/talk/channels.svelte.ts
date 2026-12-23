@@ -13,6 +13,7 @@ import { gate } from '#lib/atproto/access.svelte.ts';
 import { whenAccountChanges } from '#lib/atproto/account-changes.svelte.ts';
 import { store } from '#lib/data/store.svelte.ts';
 import { roomById } from '#lib/rooms.ts';
+import { anyWords, keepsWords } from '#lib/update/stake.ts';
 import { channelForPath, MAIN, unseenIn, type ChannelId } from './channels.ts';
 
 const KEY = 'simcluster:channels';
@@ -85,6 +86,11 @@ class Talk {
 		return this.#drafts.get(channel) ?? '';
 	}
 
+	/** Whether anything is half written in any of them. */
+	get unsent(): boolean {
+		return anyWords(this.#drafts.values());
+	}
+
 	keep(channel: ChannelId, text: string) {
 		if (text) this.#drafts.set(channel, text);
 		else this.#drafts.delete(channel);
@@ -140,3 +146,4 @@ class Talk {
 
 export const talk = new Talk();
 whenAccountChanges(() => talk.forget());
+keepsWords(() => talk.unsent);

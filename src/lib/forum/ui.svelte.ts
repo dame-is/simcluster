@@ -9,6 +9,7 @@
 
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { whenAccountChanges } from '#lib/atproto/account-changes.svelte.ts';
+import { anyWords, keepsWords } from '#lib/update/stake.ts';
 
 export class RepliesUi {
 	/** Replies folded away, with everything under them, by id. */
@@ -61,6 +62,8 @@ export class RepliesUi {
 export const forumUi = new RepliesUi();
 
 export const icebreakersUi = new RepliesUi();
+
+keepsWords(() => anyWords(forumUi.drafts.values()) || anyWords(icebreakersUi.drafts.values()));
 
 whenAccountChanges(() => {
 	forumUi.forget();

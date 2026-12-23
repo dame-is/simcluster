@@ -44,6 +44,7 @@
 	import { doneIn } from '#lib/tour/steps.ts';
 	import TourNote from '#lib/tour/TourNote.svelte';
 	import { tour } from '#lib/tour/tour.svelte.ts';
+	import NewVersion from '#lib/update/NewVersion.svelte';
 	import Arrival from '#lib/ui/Arrival.svelte';
 	import { busy } from '#lib/ui/busy.svelte.ts';
 	import { dismissOnly } from '#lib/ui/dismiss.ts';
@@ -372,6 +373,7 @@
 <MinimapCorner />
 <InstallHint />
 <TourNote />
+<NewVersion />
 <!-- What only someone signed in is shown over the pages, fetched once someone is. -->
 {#if account.did}
 	<Fetched
