@@ -296,6 +296,29 @@ export const WHOLE_SCOPES: string[] = [
 ];
 
 /**
+ * The labeler that gives out the simcluster and simfriends labels, and its
+ * method for how far an account is from each (src/lib/closeness). The
+ * labeler tells a person about themselves only, so the question goes through
+ * their own server, signed as them.
+ */
+export const LABELER = {
+	did: 'did:plc:oz2totnf4oo4sj3n7yxvot57',
+	handle: 'mods.ver.ooo'
+} as const;
+export const LABELER_AUDIENCE = `${LABELER.did}#atproto_labeler`;
+export const SCORES_METHOD = 'ooo.ver.mods.temp.getScores';
+
+/**
+ * Asking the labeler for the person's own scores. Like WHOLE_SCOPES, every
+ * sign-in asks for this and none needs it, so it is not in SCOPES and adding
+ * it sent nobody back to sign in again. Someone who signed in before it was
+ * asked for can allow it on the Group page.
+ */
+export const SCORE_SCOPES: string[] = [
+	`rpc:${SCORES_METHOD}?aud=${encodeURIComponent(LABELER_AUDIENCE)}`
+];
+
+/**
  * Push notifications (src/lib/push, docs/push.md): short-lived tokens from
  * their server for the push service, for two things only. One shows that a
  * device, or a request for Bluesky messages, is theirs; the other asks for
@@ -310,11 +333,14 @@ export const PUSH_SCOPES: string[] = [REGISTER_METHOD, RELAY_METHOD].map(
 	(method) => `rpc:${method}?aud=${encodeURIComponent(PUSH_AUDIENCE)}`
 );
 
-/** What every sign-in asks for that the site can do without: a sign-in from before one of them is still good. */
-export const EXTRA_SCOPES: string[] = [...WHOLE_SCOPES, ...PUSH_SCOPES];
-
 /** What every sign-in asks for. */
-export const SCOPE = [...SCOPES, ...EXTRA_SCOPES].join(' ');
+export const SIGN_IN_SCOPES: string[] = [
+	...SCOPES,
+	...WHOLE_SCOPES,
+	...SCORE_SCOPES,
+	...PUSH_SCOPES
+];
+export const SCOPE = SIGN_IN_SCOPES.join(' ');
 
 /** A Bluesky AppView method, asked through the person's server, at Bluesky's AppView only. */
 const appview = (nsid: string) => `rpc:${nsid}?aud=${encodeURIComponent(APPVIEW_AUDIENCE)}`;
@@ -464,8 +490,7 @@ export const PHOTO_SCOPES: string[] = [GROUP_SPACES, 'blob:image/*'];
  */
 export const ALL_SCOPE = [
 	...new Set([
-		...SCOPES,
-		...EXTRA_SCOPES,
+		...SIGN_IN_SCOPES,
 		...REACT_SCOPES,
 		...FOLLOW_SCOPES,
 		...POST_SCOPES,

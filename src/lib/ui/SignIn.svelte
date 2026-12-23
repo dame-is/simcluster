@@ -67,13 +67,14 @@
 					: greeting
 	);
 
-	/** What signing in always asks for: taking part in the group, and nothing on Bluesky. */
+	/** What signing in always asks for: taking part in the group, their own simcluster score and notifications, and nothing on Bluesky. */
 	const NEEDED = [
 		'Read and write in the group’s spaces, as you: its rooms, Rainshare board, redth.at community and photos, and any it adds later',
 		'Upload pictures to your account, for the pictures in a redth.at post or an album',
 		'Keep your settings for this site in a private space in your account',
 		'Join, confirm or leave groups for you, and see where you stand in them',
 		'Send reports and appeals to a group’s moderators',
+		'Look up your own score for how close you are to the simcluster, and show it only to you',
 		'Send notifications to your devices, and to the people you mention'
 	];
 
@@ -388,7 +389,7 @@
 					<span class="fold-head">
 						<span class="fold-name">Taking part here</span>
 						<span class="fold-sub small muted">
-							The rooms, Rainshare, your settings and the group
+							The rooms, Rainshare, your settings, the group and your simcluster score
 						</span>
 					</span>
 					<span class="perm-tag mono">Required</span>
@@ -582,6 +583,9 @@
 					</li>
 					<li>Join, confirm or leave groups for you, and see where you stand in them</li>
 					<li>Send reports and appeals to a group’s moderators</li>
+					<li>
+						Look up your own score for how close you are to the simcluster, and show it only to you
+					</li>
 				</ul>
 				<h3 class="then">If you allow it</h3>
 				<ul class="yes">
