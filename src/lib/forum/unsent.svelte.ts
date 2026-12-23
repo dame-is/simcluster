@@ -13,6 +13,7 @@
 import { SvelteMap } from 'svelte/reactivity';
 import { whenAccountChanges } from '#lib/atproto/account-changes.svelte.ts';
 import type { Note, NoteColor, PollMethod, PollResults } from '#lib/data/types.ts';
+import { anyWords, keepsWords } from '#lib/update/stake.ts';
 
 /** A poll as its form has it. */
 export type PollDraft = {
@@ -62,6 +63,22 @@ export class Unsent {
 	note = $state<NoteDraft | null>(null);
 	/** Refused notes waiting for the editor, which holds one at a time. */
 	#notes = $state.raw<NoteDraft[]>([]);
+
+	/** Whether there is any of it. */
+	get any(): boolean {
+		return (
+			anyWords([
+				...this.answers.values(),
+				...this.comments.values(),
+				this.question,
+				this.poll.question,
+				...this.poll.options,
+				this.note?.text ?? ''
+			]) ||
+			this.#notes.length > 0 ||
+			[...this.marks.values()].some((picks) => picks.length > 0)
+		);
+	}
 
 	giveBackAnswer(question: string, words: string, changing: boolean) {
 		if (putBack(this.answers, question, words) && changing) this.changing ??= question;
@@ -122,3 +139,4 @@ export class Unsent {
 
 export const unsent = new Unsent();
 whenAccountChanges(() => unsent.forget());
+keepsWords(() => unsent.any);

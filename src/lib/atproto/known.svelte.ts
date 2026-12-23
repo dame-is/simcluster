@@ -5,7 +5,11 @@
  * not DIDs cut short that turn into handles and then into names.
  *
  * It is kept with the rest of what this browser keeps of the group
- * (./saved.ts), for the member signed in, and goes when they sign out.
+ * (./saved.ts), for the member signed in, and goes when they sign out. It
+ * goes from here as well when the group says they are no longer a member
+ * (./group.svelte.ts opens this for nobody then): what is held here would
+ * otherwise be kept again with the next thing learned, after the rest had
+ * been cleared, and nothing more is kept until they are a member again.
  */
 
 import type { Face } from './faces.ts';
@@ -34,7 +38,10 @@ class Known {
 		});
 	}
 
-	/** Bring back what was kept for whoever is signed in; for nobody, let go of it. */
+	/**
+	 * Bring back what was kept for whoever is signed in; for nobody, let go of
+	 * it, and keep nothing that is learned until there is somebody again.
+	 */
 	async open(did: string | null) {
 		if (did === this.#for) return;
 		this.#for = did;

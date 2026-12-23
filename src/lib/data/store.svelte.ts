@@ -10,7 +10,9 @@
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { account } from '#lib/atproto/account.svelte.ts';
+import { GROUP } from '#lib/atproto/config.ts';
 import type { SharedRooms, SharedRoomsOptions } from '#lib/atproto/rooms.svelte.ts';
+import { serverOf } from '#lib/atproto/servers.ts';
 import { untilLoaded } from '#lib/atproto/until-loaded.ts';
 import { placeNote, type Pt } from '#lib/board/board.ts';
 import { cleanText } from './text.ts';
@@ -95,11 +97,22 @@ class Store {
 	 * The space library is loaded only for someone signed in. `options` go
 	 * to the rooms when they open (src/lib/atproto/rooms.svelte.ts).
 	 */
+	/**
+	 * Fetch the rooms' code ahead: this browser has someone signed in, whose sign-in is still
+	 * being picked up, and a member's rooms are then not kept waiting for the code as well.
+	 */
+	expect() {
+		loadRooms()
+			// Where the group's host is: the first thing the rooms ask for, before they can ask it anything.
+			.then(() => serverOf(GROUP.did))
+			.catch(() => undefined);
+	}
+
 	async connect(session: OAuthSession | null, member: boolean, options?: SharedRoomsOptions) {
 		// Fetched as soon as someone is signed in, while the group is still saying whether they
 		// are a member: then the rooms, and who is around, are not kept waiting for it too.
 		// A failure is left for the import below to meet, which tries again.
-		if (session) loadRooms().catch(() => undefined);
+		if (session) this.expect();
 		const want = session && member ? session.did : null;
 		if (want === this.#want) return;
 		this.#want = want;

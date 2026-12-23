@@ -9,6 +9,17 @@
  * drawing the mark's. It wears the default palette's colours until the site's
  * stylesheet is in. It takes no presses, so that none has to wait for it to go.
  *
+ * Under the mark a bar in its three inks fills as the page's files arrive. A
+ * page names every file it opens with in its head, and the browser says as it
+ * has each one, whether it came from the network or was kept: the script
+ * under the splash counts them. It counts files and not bytes, since a page
+ * doesn't know how big they are, so the bar slows at the end, where the big
+ * ones are. It fills when the last is in, and what is left is starting up.
+ *
+ * Where the page is being loaded for a new version of the site, words under
+ * the bar say so (src/lib/update/NewVersion.svelte leaves a note of it in
+ * the tab).
+ *
  * It holds back before it shows, so a page that arrives quickly never flashes
  * it. If the code is slow to come, or never does, the mark would go round for
  * ever: after ten seconds it says so, and offers to load the page again.

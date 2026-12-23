@@ -62,6 +62,8 @@ import { LANES, lanes } from './lanes.ts';
 import { nameOf } from './names.svelte.ts';
 import { Opening, type OpeningOptions } from './opening.svelte.ts';
 import { didResolver } from './resolver.ts';
+import { warmServers } from './servers.ts';
+import { reached } from './timing.ts';
 import { readWhole } from './whole.ts';
 import { missingScope, notAllowed, refusalOf as codeOf } from './xrpc.ts';
 import {
@@ -186,6 +188,9 @@ export class SharedRooms {
 	#around = new Set<string>();
 	#glanceTimer: ReturnType<typeof setTimeout> | undefined;
 
+	/** What the rooms open on, for the console (./timing.ts). */
+	#from = 'once every member’s own server had been read';
+
 	#closed = false;
 	#running = false;
 	#failures = 0;
@@ -212,7 +217,11 @@ export class SharedRooms {
 		this.#mayShow = options.mayShow ?? (async () => true);
 		this.#written = options.written ?? (() => {});
 		this.#sight = options.sight ?? (() => null);
-		this.#opening = new Opening({ ...options, coming: (did) => this.#copy.unread(did) });
+		this.#opening = new Opening({
+			...options,
+			coming: (did) => this.#copy.unread(did),
+			opened: () => reached(`Rooms: shown, ${this.#from}`)
+		});
 		// The session is the agent: requests go to the member's own server, signed with their key.
 		const agent = {
 			did: session.did,
@@ -240,12 +249,15 @@ export class SharedRooms {
 
 	/** Open on what was kept from the last visit, if anything was, and catch up. */
 	async #open(session: OAuthSession) {
-		// Nothing is asked of the host until this is done, so the two do not get in each other's way.
+		// The host is asked who has written at once, and its answer waits for this to be done: it
+		// takes the host a few trips to say, and what was kept is a while being read and drawn.
 		this.#running = true;
+		this.#copy.ask();
 		const kept = await this.#copy.restore();
 		this.#running = false;
 		if (this.#closed) return;
 		if (kept) {
+			this.#from = 'as this browser kept them from the last visit';
 			this.#reapply();
 			this.#opening.from(() => this.writers);
 		} else {
@@ -259,6 +271,7 @@ export class SharedRooms {
 		const kinds = Object.values(COLLECTIONS);
 		const laid = await this.#copy.lay((signal) => readWhole(session, ROOMS_SPACE, kinds, signal));
 		if (!laid || this.#closed) return;
+		this.#from = 'as the group’s host has them';
 		this.#reapply();
 		this.#opening.from(() => this.writers);
 		clearTimeout(this.#glanceTimer);
@@ -451,6 +464,9 @@ export class SharedRooms {
 				listed: (repos) => {
 					const who = this.#others(repos.map(({ repo }) => repo));
 					if (this.status === 'opening') this.expected = who;
+					// Each is read a few at a time, their records here and their blocks elsewhere:
+					// where their servers are is asked of the directory for all of them at once.
+					void warmServers(repos.map(({ repo }) => repo));
 					this.#glance(repos);
 					this.#opening.begin(repos.length, who);
 				},
@@ -464,6 +480,7 @@ export class SharedRooms {
 			this.#opening.deal(this.writers);
 			if (this.status !== 'live') {
 				this.status = 'live';
+				reached('Rooms: caught up with what has been written since');
 				this.#sayWhere();
 			}
 			this.error = null;

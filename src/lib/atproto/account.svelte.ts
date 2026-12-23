@@ -23,6 +23,7 @@
 import type { BrowserOAuthClient, OAuthSession } from '@atproto/oauth-client-browser';
 import { goto } from '$app/navigation';
 import { profiles, unread, wantProfiles } from '#lib/directory/profiles.svelte.ts';
+import { countWrites } from '#lib/update/stake.ts';
 import { CALLBACK_PATH, isLoopback, webClientMetadata } from './client-metadata.ts';
 import {
 	ALL_SCOPE,
@@ -65,6 +66,7 @@ import {
 import { known } from './known.svelte.ts';
 import { forgetSaved, keepFor, tidySaved } from './saved.ts';
 import { endSession } from './sign-out.ts';
+import { reached } from './timing.ts';
 
 /** This browser's signed-in account, and the permissions asked for when it signed in. */
 const KEY = 'simcluster:account';
@@ -509,6 +511,7 @@ class Account {
 		// Renewing it can put it back in the browser after another tab has taken it out.
 		if (this.#gone(kept.did)) return this.#end(client, session.did, session);
 		this.#tries = 0;
+		reached('Sign-in: picked up');
 		this.#use(session, kept.scope);
 		await this.#pickUpGroup(client, session.did);
 	}
@@ -562,6 +565,7 @@ class Account {
 	#use(session: OAuthSession, scope: string, asked: Asked = NOT_ASKED) {
 		this.#stopWaiting?.();
 		this.#tries = 0;
+		countWrites(session);
 		this.session = session;
 		this.did = session.did;
 		this.whose = session.did;
@@ -651,6 +655,7 @@ class Account {
 
 	#useGroup(session: OAuthSession, by: string) {
 		const held = readAsGroup();
+		countWrites(session);
 		this.groupSession = session;
 		this.groupScope = held?.by === by ? held.scope : '';
 		writeAsGroup({ by, scope: this.groupScope });

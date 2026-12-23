@@ -45,6 +45,7 @@
 	import { doneIn } from '#lib/tour/steps.ts';
 	import TourNote from '#lib/tour/TourNote.svelte';
 	import { tour } from '#lib/tour/tour.svelte.ts';
+	import NewVersion from '#lib/update/NewVersion.svelte';
 	import Arrival from '#lib/ui/Arrival.svelte';
 	import { busy } from '#lib/ui/busy.svelte.ts';
 	import { dismissOnly } from '#lib/ui/dismiss.ts';
@@ -61,6 +62,7 @@
 	// There is a page now, so the splash that stood in for one can go, and the visit can be counted.
 	onMount(() => {
 		void account.start();
+		if (account.whose) store.expect();
 		void group.loadFace();
 		notifications.start();
 		tabNotices.start();
@@ -375,6 +377,7 @@
 <MinimapCorner />
 <InstallHint />
 <TourNote />
+<NewVersion />
 <!-- What only someone signed in is shown over the pages, fetched once someone is. -->
 {#if account.did}
 	<Fetched
