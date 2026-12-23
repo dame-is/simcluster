@@ -15,6 +15,7 @@
 	import type { Author, Message, Veil } from '#lib/data/types.ts';
 	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import { snippet } from '#lib/notifications/notes.ts';
+	import AskToTell from '#lib/push/AskToTell.svelte';
 	import { roomById } from '#lib/rooms.ts';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
@@ -710,6 +711,7 @@
 					Send
 				</button>
 			</form>
+			{#if !draft.trim()}<AskToTell />{/if}
 			{#if !compact}
 				<p class="small muted keys">
 					Enter sends. Shift and Enter starts a new line. @ mentions someone, @@ calls them to {where},

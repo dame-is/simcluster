@@ -16,7 +16,8 @@
  *
  * It also sends this member's relays (relay.ts): asks for the people a line
  * or comment of theirs mentions or answers to be told, under the same
- * permission.
+ * permission. Where their sign-in doesn't have it, who wasn't told is kept
+ * (`untold`), and AskToTell.svelte offers to allow it under what they wrote.
  */
 
 import { access } from '#lib/atproto/access.svelte.ts';
@@ -31,11 +32,20 @@ import {
 	PROOF_LIFETIME_S,
 	PUSH_AUDIENCE,
 	REGISTER_METHOD,
+	RELAY_FRESH_MS,
 	RELAY_METHOD,
-	type Kind
+	type Kind,
+	type RelayItem
 } from './config.ts';
 import { isApple, keyBytes, madeWith, reach, type Reach } from './device.ts';
-import { relay, register, standing, unregister, type Standing } from './registry.ts';
+import {
+	PushServerError,
+	relay,
+	register,
+	standing,
+	unregister,
+	type Standing
+} from './registry.ts';
 import { relayItems, type Written } from './relay.ts';
 
 const KEY = typeof __PUSH_KEY__ === 'undefined' ? null : __PUSH_KEY__;
@@ -44,6 +54,12 @@ const KEY = typeof __PUSH_KEY__ === 'undefined' ? null : __PUSH_KEY__;
 const TYING = 'simcluster:push-tying';
 /** Set as someone signs out, until the database has let this device go from them. */
 const OWED = 'simcluster:push-owed';
+/** Who wasn't told of a line because the writer's sign-in doesn't allow it, kept in this tab while they go and allow it. */
+const UNTOLD = 'simcluster:push-untold';
+/** Set for someone who would rather not be asked about it again under what they write. */
+const DONT_ASK = 'simcluster:push-dont-ask';
+/** How long to wait before each further try at a relay that failed. */
+const RELAY_AGAIN_MS = [2_000, 15_000];
 /** How long to wait for the consumer to check a proof before saying it is still checking. */
 const CHECK_MS = 30_000;
 
@@ -80,6 +96,36 @@ function owed(set?: string | null): string | null {
 		return null;
 	}
 }
+
+/** People still to be told of something, and of whose. No words: a relay has none. */
+type Untold = { did: string; at: number; items: RelayItem[] };
+
+function untoldKept(set?: Untold | null): Untold | null {
+	try {
+		if (set) sessionStorage.setItem(UNTOLD, JSON.stringify(set));
+		else if (set === null) sessionStorage.removeItem(UNTOLD);
+		const kept = JSON.parse(sessionStorage.getItem(UNTOLD) ?? 'null') as Untold | null;
+		return kept && typeof kept.did === 'string' && Array.isArray(kept.items) ? kept : null;
+	} catch {
+		return null;
+	}
+}
+
+function dontAsk(set?: true): boolean {
+	try {
+		if (set) localStorage.setItem(DONT_ASK, '1');
+		return localStorage.getItem(DONT_ASK) === '1';
+	} catch {
+		return false;
+	}
+}
+
+/** Whether something that failed might work if it is tried again: the network, a server in trouble, or too much at once. */
+const mayPass = (e: unknown) =>
+	!(e instanceof XrpcError || e instanceof PushServerError) || e.status >= 500 || e.status === 429;
+
+const refusedScope = (e: unknown) =>
+	e instanceof XrpcError && (missingScope(e.error) || e.status === 401 || e.status === 403);
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -151,6 +197,7 @@ export class Push {
 	 */
 	async finishTying() {
 		const did = account.session?.did;
+		void this.#tellUntold();
 		// Still tied to someone whose sign-in ran out here before this one.
 		const before = this.standing?.did;
 		if (did && before && before !== did) await this.signedOut(before);
@@ -360,10 +407,7 @@ export class Push {
 				if (this.#proving) owed(session.did);
 				return;
 			}
-			if (
-				e instanceof XrpcError &&
-				(missingScope(e.error) || e.status === 401 || e.status === 403)
-			) {
+			if (refusedScope(e)) {
 				account.cannotPush();
 				this.error = 'Your sign-in doesn’t allow this yet. Press again to allow it at your server.';
 			} else {
@@ -401,6 +445,7 @@ export class Push {
 
 	async signedOut(did: string) {
 		if (this.#relayProof?.did === did) this.#relayProof = null;
+		this.#keepUntold(null);
 		// Looked at already, and not subscribed: there is nothing to let go.
 		if (!this.#sub && this.state !== 'unknown') return;
 		owed(did);
@@ -411,24 +456,61 @@ export class Push {
 
 	/**
 	 * A line or comment of this member's has been kept: ask for the people
-	 * it is about to be told. Quietly does nothing when their sign-in doesn't
-	 * allow the proof. A relay that fails is let go: the bell still has it.
+	 * it is about to be told. When their sign-in doesn't allow the proof, who
+	 * wasn't told is kept instead, for AskToTell.svelte to offer it.
 	 */
 	async relayWrite(written: Written, db: Db) {
 		const session = account.session;
-		if (!session || account.pushing !== 'yes') return;
+		if (!session) return;
 		const items = relayItems(written, db, group.members ?? [], session.did);
-		if (!items.length) return;
-		try {
-			await relay(await this.#proofForRelay(), items);
-		} catch (e) {
-			if (
-				e instanceof XrpcError &&
-				(missingScope(e.error) || e.status === 401 || e.status === 403)
-			) {
-				account.cannotPush();
+		if (items.length) await this.#relay(session.did, items, Date.now());
+	}
+
+	/**
+	 * Whoever wasn't told of what this member wrote, because their sign-in
+	 * doesn't allow it: empty when there is nobody, or they said not to ask.
+	 */
+	untold = $state.raw<readonly RelayItem[]>([]);
+
+	/** They would rather not be asked: Notifications under Settings still offers it. */
+	dontAsk() {
+		dontAsk(true);
+		this.#keepUntold(null);
+	}
+
+	#keepUntold(kept: Untold | null) {
+		untoldKept(kept);
+		this.untold = kept?.items ?? [];
+	}
+
+	/** Back from allowing it: whoever wasn't told of a line in the last few minutes is told now. */
+	async #tellUntold() {
+		const did = account.session?.did;
+		const kept = untoldKept();
+		if (!did || !kept || account.pushing === 'no') return;
+		this.#keepUntold(null);
+		if (kept.did === did && Date.now() - kept.at < RELAY_FRESH_MS)
+			await this.#relay(did, kept.items, kept.at);
+	}
+
+	/** Send a relay, trying again a little later when it fails for a reason that may pass. */
+	async #relay(did: string, items: RelayItem[], at: number) {
+		const untold = () => {
+			if (!dontAsk()) this.#keepUntold({ did, items, at });
+		};
+		for (let tried = 0; account.session?.did === did; tried++) {
+			if (account.pushing === 'no') return untold();
+			try {
+				return await relay(await this.#proofForRelay(), items);
+			} catch (e) {
+				console.warn('Push relay', e);
+				if (refusedScope(e)) {
+					account.cannotPush();
+					return untold();
+				}
+				if (!mayPass(e) || tried >= RELAY_AGAIN_MS.length) return;
+				await sleep(RELAY_AGAIN_MS[tried]);
 			}
-			console.warn('Push relay', e);
 		}
 	}
 

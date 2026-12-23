@@ -63,6 +63,9 @@ export type RelayItem = {
 
 export const MOST_RELAYED = 20;
 
+/** How long a relay is worth sending: the consumer lets an older one go (RELAY_STALE_MS in consumer/lib/push/clock.ts). */
+export const RELAY_FRESH_MS = 10 * 60_000;
+
 /**
  * The push services a subscription may point at: the browsers' own. The
  * consumer sends to nothing else, so a subscription cannot be used to make it

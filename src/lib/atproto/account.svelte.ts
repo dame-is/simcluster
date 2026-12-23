@@ -28,6 +28,7 @@ import {
 	ALL_SCOPE,
 	ANNOUNCE_SCOPES,
 	DECLARE_SCOPES,
+	EXTRA_SCOPES,
 	FILE_SCOPES,
 	FOLLOW_SCOPES,
 	GROUP,
@@ -42,8 +43,7 @@ import {
 	PUBLIC_APPVIEW,
 	REACT_SCOPES,
 	SCOPE,
-	SCOPES,
-	WHOLE_SCOPES
+	SCOPES
 } from './config.ts';
 import {
 	coversSignIn,
@@ -874,7 +874,7 @@ class Account {
 	/** Everything signing in asks for, and these on top, each once (posting and photos both upload pictures). */
 	#scopeOf(extra: readonly More[]): string {
 		return [
-			...new Set([...SCOPES, ...WHOLE_SCOPES, ...extra.flatMap((one) => MORE[one].scopes)])
+			...new Set([...SCOPES, ...EXTRA_SCOPES, ...extra.flatMap((one) => MORE[one].scopes)])
 		].join(' ');
 	}
 

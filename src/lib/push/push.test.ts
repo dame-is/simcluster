@@ -28,6 +28,8 @@ const fake = vi.hoisted(() => {
 		own: [] as { method: string; query: Record<string, unknown> }[],
 		registered: [] as { kinds: Kind[]; proof?: string; untie?: boolean }[],
 		relayed: [] as { proof: string; items: unknown[] }[],
+		/** What the next relays fail with, in order. */
+		relayFails: [] as unknown[],
 		/** Whether the database can't be reached. */
 		down: false,
 		/** Set to run while their server is signing a proof, or while the database is taking one in. */
@@ -51,8 +53,11 @@ vi.mock('#lib/atproto/group.svelte.ts', () => ({
 	}
 }));
 vi.mock('#lib/atproto/xrpc.ts', () => ({
-	XrpcError: class extends Error {},
-	missingScope: () => false,
+	XrpcError: class extends Error {
+		status = 403;
+		error = 'ScopeMissingError';
+	},
+	missingScope: (error: string) => error === 'ScopeMissingError',
 	own: async (_session: unknown, method: string, { query }: { query: Record<string, unknown> }) => {
 		fake.own.push({ method, query });
 		await fake.signing?.();
@@ -60,6 +65,14 @@ vi.mock('#lib/atproto/xrpc.ts', () => ({
 	}
 }));
 vi.mock('./registry.ts', () => ({
+	PushServerError: class extends Error {
+		constructor(
+			message: string,
+			readonly status: number
+		) {
+			super(message);
+		}
+	},
 	register: async (
 		_sub: unknown,
 		kinds: Kind[],
@@ -88,6 +101,7 @@ vi.mock('./registry.ts', () => ({
 		fake.standing = null;
 	},
 	relay: async (proof: string, items: unknown[]) => {
+		if (fake.relayFails.length) throw fake.relayFails.shift();
 		fake.relayed.push({ proof, items });
 	}
 }));
@@ -151,6 +165,8 @@ beforeEach(() => {
 	fake.own = [];
 	fake.registered = [];
 	fake.relayed = [];
+	fake.relayFails = [];
+	fake.account.cannotPush = () => {};
 	fake.down = false;
 	fake.signing = null;
 	fake.takingIn = null;
@@ -509,5 +525,95 @@ describe('relaying from the rooms', () => {
 		await push.relayWrite(line('hi @bo.example.com'), empty);
 		expect(fake.own).toEqual([]);
 		expect(fake.relayed).toEqual([]);
+	});
+
+	it('tries while the sign-in’s permissions are still being read', async () => {
+		browser();
+		const push = await fresh();
+		fake.account.pushing = 'unknown';
+		await push.relayWrite(line('hi @bo.example.com'), empty);
+		expect(fake.relayed).toHaveLength(1);
+	});
+
+	it('tries again when the database is in trouble, and not when it refuses the relay', async () => {
+		browser();
+		const { PushServerError } = await import('./registry.ts');
+		const push = await fresh();
+		fake.relayFails = [new PushServerError('Too much is waiting', 503), new TypeError('offline')];
+		const sending = push.relayWrite(line('hi @bo.example.com'), empty);
+		await vi.advanceTimersByTimeAsync(20_000);
+		await sending;
+		expect(fake.relayed).toHaveLength(1);
+		fake.relayFails = [new PushServerError('Not one the site sends', 400)];
+		await push.relayWrite(line('hi @bo.example.com', '3lbcdefghij2b'), empty);
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(fake.relayed).toHaveLength(1);
+	});
+
+	it('gives up after three tries', async () => {
+		browser();
+		const push = await fresh();
+		fake.relayFails = Array.from({ length: 3 }, () => new TypeError('offline'));
+		const sending = push.relayWrite(line('hi @bo.example.com'), empty);
+		await vi.advanceTimersByTimeAsync(60_000);
+		await sending;
+		expect(fake.relayFails).toEqual([]);
+		expect(fake.relayed).toEqual([]);
+	});
+
+	it('keeps who wasn’t told, and tells them once the permission is there', async () => {
+		browser();
+		const push = await fresh();
+		fake.account.pushing = 'no';
+		await push.relayWrite(line('hi @bo.example.com'), empty);
+		expect(push.untold.map(({ to }) => to)).toEqual(['did:plc:bo']);
+		// Away at their server and back: a new page, with the permission.
+		vi.resetModules();
+		vi.advanceTimersByTime(30_000);
+		fake.account.pushing = 'yes';
+		const back = await fresh();
+		await back.finishTying();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(fake.relayed).toHaveLength(1);
+		expect(back.untold).toEqual([]);
+		// Only the once.
+		await back.finishTying();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(fake.relayed).toHaveLength(1);
+	});
+
+	it('lets who wasn’t told go once it is old news, or someone else is signed in', async () => {
+		browser();
+		const push = await fresh();
+		fake.account.pushing = 'no';
+		await push.relayWrite(line('hi @bo.example.com'), empty);
+		vi.advanceTimersByTime(11 * 60_000);
+		fake.account.pushing = 'yes';
+		await push.finishTying();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(fake.relayed).toEqual([]);
+
+		fake.account.pushing = 'no';
+		await push.relayWrite(line('hi @bo.example.com'), empty);
+		await push.signedOut('did:plc:me');
+		expect(push.untold).toEqual([]);
+	});
+
+	it('offers to allow it when their server refuses the proof, unless they said not to ask', async () => {
+		browser();
+		const { XrpcError } = await import('#lib/atproto/xrpc.ts');
+		const push = await fresh();
+		fake.account.cannotPush = vi.fn();
+		const refused = () => {
+			throw new (XrpcError as unknown as new () => Error)();
+		};
+		fake.signing = async () => refused();
+		await push.relayWrite(line('hi @bo.example.com'), empty);
+		expect(fake.account.cannotPush).toHaveBeenCalledOnce();
+		expect(push.untold).toHaveLength(1);
+		push.dontAsk();
+		expect(push.untold).toEqual([]);
+		await push.relayWrite(line('hi @bo.example.com', '3lbcdefghij2b'), empty);
+		expect(push.untold).toEqual([]);
 	});
 });
