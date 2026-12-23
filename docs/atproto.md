@@ -301,6 +301,17 @@ A few things about this:
 
 The name shown is the display name from that profile, then the handle from the member list, then a shortened DID (`src/lib/atproto/names.svelte.ts`). The chat is the exception: a line, a pin and a reply there are signed with the handle (`handleName` in the same file), from the Bluesky profile when the browser has one and otherwise from the member list, and only fall back to the display name while neither has been read.
 
+#### Scores at games made elsewhere
+
+The Arcade also has games made and played on other sites, which it links out to. The first is @cee.wtf's I Love My Mysterious Fleshy Cube. Each saves its scores itself, as public records in the player's own account (`wtf.cee.cube.score` for the cube), not in the rooms space, so the site writes nothing for them and signing in asks for nothing more. `src/lib/arcade/elsewhere.ts` lists the games and says what their records mean, and `elsewhere.svelte.ts` reads them, only while the Arcade's front page is open or, in a wide window, the Arcade is the room picked on Home, whose card says who is top of the standings:
+
+1. Ask a relay which accounts hold any records of that kind (`com.atproto.sync.listReposByCollection` at `bsky.network`, then `relay1.us-east.bsky.network`). It is asked only about the kind of record, so it learns nothing of who is in the group.
+2. Read the records of the members among them, each from their own server, signed out. `plc.directory` and each server see what they see when the rooms read someone's face, and nobody is told the whole list. The member looking is always read, since a relay may not have heard of their first score yet.
+
+They are read again when the member comes back to the tab, at most every ten seconds, since playing means leaving it. A record that doesn't fit is left out: another ending than the three the game has, or a time under a millisecond or over a day. So is anyone a block or a mute hides ([Blocks and mutes](#blocks-and-mutes)), and until their blocks are read a player isn't shown. The cube has a slime version too, and by its code (read on 23 December 2026) a finish in either is saved as the same kind of record, with nothing to say which it was. The game ranks desktop and mobile apart, and so there is a board for each. It didn't note which a finish was on until it could save scores, and a time from before then is saved with the device as `unknown`: that one is on neither board, and the card tells whoever's it is.
+
+The standings count both boards as they count every other, and the game as one game played. They are worked out from the rooms first, and these scores join them when they have been read, so Home's card says it is adding them up until then. If a relay can't be reached, the table says that some may be missing, and Home's card leaves the standings out. The scores don't count in what is new in each room or in the notifications, since those are worked out from the rooms alone, on every page.
+
 ### Opening, and what the browser keeps
 
 Each member's records are on that member's own server, so a first visit asks as many servers as there are people who have written. They answer in no particular order. Before 21 December 2026 the page showed each answer as it came, so lines turned up out of order, a room could say nothing had been said in it while it was still being read, and people's names went from a DID to a handle to a name. Three things changed.
