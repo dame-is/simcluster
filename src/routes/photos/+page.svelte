@@ -753,7 +753,7 @@
 					</div>
 
 					{#if space}
-						<Viewer {space} album={open} bind:index={looking} oncomment={about} />
+						<Viewer {space} photos={open.photos} bind:index={looking} oncomment={about} />
 					{/if}
 				{:else}
 					<div class="card post">

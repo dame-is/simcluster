@@ -35,6 +35,7 @@
 	import { tabNotices } from '#lib/notifications/tell.svelte.ts';
 	import { countInTitle } from '#lib/notifications/title.ts';
 	import { sitePath } from '#lib/push/config.ts';
+	import { here } from '#lib/push/here.svelte.ts';
 	import { push } from '#lib/push/push.svelte.ts';
 	import { isClosed, roomById, roomForPath } from '#lib/rooms.ts';
 	import { settings } from '#lib/settings/settings.svelte.ts';
@@ -44,6 +45,7 @@
 	import { doneIn } from '#lib/tour/steps.ts';
 	import TourNote from '#lib/tour/TourNote.svelte';
 	import { tour } from '#lib/tour/tour.svelte.ts';
+	import NewVersion from '#lib/update/NewVersion.svelte';
 	import Arrival from '#lib/ui/Arrival.svelte';
 	import { busy } from '#lib/ui/busy.svelte.ts';
 	import { dismissOnly } from '#lib/ui/dismiss.ts';
@@ -171,13 +173,16 @@
 			() =>
 				void store.connect(session, member, {
 					mayShow: () => settings.mayShow(),
-					// Whoever a line mentions or answers can be sent a push.
+					// Whoever it mentions or answers, or who asked for everything in its room, can be told.
 					written: (written) => void push.relayWrite(written, store.db),
 					sight: (did) => hidden.sight(did),
 					named: haveNames
 				})
 		);
 	});
+
+	// For a member who asked to be told of everything in a room: say that they are here.
+	$effect(() => here.follow(group.isMember));
 
 	// For a member, the blocks either way between them and everyone who has written in
 	// the rooms are read, and whom they mute, if they want people they mute hidden
@@ -372,6 +377,7 @@
 <MinimapCorner />
 <InstallHint />
 <TourNote />
+<NewVersion />
 <!-- What only someone signed in is shown over the pages, fetched once someone is. -->
 {#if account.did}
 	<Fetched

@@ -19,7 +19,8 @@ import {
 	uriOf,
 	uriOfId
 } from './records.ts';
-import { TYPING_MODES, type Stroke } from '#lib/data/types.ts';
+import { jsonToLex } from '@atproto/lex-json';
+import { LINE_PICTURES, TYPING_MODES, type Stroke } from '#lib/data/types.ts';
 import scoreLexicon from '../../../lexicons/net/simcluster/score.json' with { type: 'json' };
 import { tidTime } from './tid.ts';
 
@@ -1184,5 +1185,143 @@ describe('replies and reactions on icebreaker answers', () => {
 			{ on: 'reply', subject: replyId, emoji: '😂', by: ADA }
 		]);
 		expect(toDb([reply, onAnswer, onReply], names, NOW).reactions).toEqual([]);
+	});
+});
+
+describe('pictures with a line of chat', () => {
+	const CIDS = [
+		'bafkreidfayvfuwqa7qlnopdjiqrxzs6blmoeu4rujcjtnci5beludirz2a',
+		'bafkreigbtj4x7ip5legnfznufuopl4sg4knzc2cof6duas4b3q2fy6swua',
+		'bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku'
+	];
+	/** A blob as a server hands one back from an upload, in the form a record takes it. */
+	const blob = (cid = CIDS[0], mimeType = 'image/jpeg', size = 4321) =>
+		jsonToLex({ $type: 'blob', ref: { $link: cid }, mimeType, size });
+	const picture = (cid = CIDS[0], alt = '') => ({ blob: blob(cid), width: 1200, height: 800, alt });
+	/** A line's record with its fields changed, as someone writing by hand might. */
+	const altered = (line: Rec, change: Record<string, unknown>): Rec => ({
+		...line,
+		value: { ...(line.value as object), ...change }
+	});
+
+	it('writes them in order, each with its shape, and a description only where there is one', () => {
+		const write = make.message('look', NOW, 'chat', null, [
+			picture(CIDS[0], '  a heron on a post '),
+			picture(CIDS[1])
+		]);
+		const images = write?.record.images as Record<string, unknown>[];
+		expect(images).toHaveLength(2);
+		expect(images[0]).toMatchObject({
+			alt: 'a heron on a post',
+			aspectRatio: { width: 1200, height: 800 }
+		});
+		expect(images[1]).not.toHaveProperty('alt');
+		expect(write?.record).not.toHaveProperty('labels');
+	});
+
+	it('writes a line that is pictures alone', () => {
+		expect(make.message('', NOW, 'chat', null, [picture()])).not.toBeNull();
+	});
+
+	it('writes the warnings chosen for them as self-labels, and none on a line without pictures', () => {
+		const warned = make.message('', NOW, 'chat', null, [picture()], ['nudity', 'graphic-media']);
+		expect(warned?.record.labels).toEqual({
+			$type: 'com.atproto.label.defs#selfLabels',
+			values: [{ val: 'nudity' }, { val: 'graphic-media' }]
+		});
+		const plain = make.message('words only', NOW, 'chat', null, [], ['nudity']);
+		expect(plain?.record).not.toHaveProperty('labels');
+		expect(plain?.record).not.toHaveProperty('images');
+	});
+
+	it('refuses more than a line takes, a blob that is no picture, and a shape that is none', () => {
+		const five = Array.from({ length: LINE_PICTURES + 1 }, () => picture());
+		expect(make.message('hi', NOW, 'chat', null, five)).toBeNull();
+		const pdf = { blob: blob(CIDS[0], 'application/pdf'), width: 10, height: 10, alt: '' };
+		expect(make.message('hi', NOW, 'chat', null, [pdf])).toBeNull();
+		const flat = { blob: blob(), width: 0, height: 10, alt: '' };
+		expect(make.message('hi', NOW, 'chat', null, [flat])).toBeNull();
+		const huge = { blob: blob(CIDS[0], 'image/png', 2_000_001), width: 10, height: 10, alt: '' };
+		expect(make.message('hi', NOW, 'chat', null, [huge])).toBeNull();
+		const unsent = { blob: { not: 'a blob' }, width: 10, height: 10, alt: '' };
+		expect(make.message('hi', NOW, 'chat', null, [unsent])).toBeNull();
+	});
+
+	it('reads them back with whose repo they are in, and the warnings on them', () => {
+		const line = rec(
+			ADA,
+			make.message(
+				'look',
+				NOW - 1000,
+				'chat',
+				null,
+				[picture(CIDS[0], 'a heron'), picture(CIDS[1])],
+				['sexual']
+			)
+		);
+		const [message] = toDb([line], names, NOW).messages;
+		expect(message.pictures).toEqual([
+			{ repo: ADA, blob: CIDS[0], mime: 'image/jpeg', alt: 'a heron', width: 1200, height: 800 },
+			{ repo: ADA, blob: CIDS[1], mime: 'image/jpeg', alt: '', width: 1200, height: 800 }
+		]);
+		expect(message.warnings).toEqual(['sexual']);
+	});
+
+	it('reads a line without pictures as it always did', () => {
+		const [message] = toDb([rec(ADA, make.message('hi', NOW - 1000))], names, NOW).messages;
+		expect(message).not.toHaveProperty('pictures');
+		expect(message).not.toHaveProperty('warnings');
+	});
+
+	it('takes warnings on a line with no pictures as none, and warnings that are not labels as none', () => {
+		const plain = altered(rec(ADA, make.message('hi', NOW - 2000)), {
+			labels: { $type: 'com.atproto.label.defs#selfLabels', values: [{ val: 'porn' }] }
+		});
+		const odd = altered(rec(BO, make.message('', NOW - 1000, 'chat', null, [picture()])), {
+			labels: { values: 'porn' }
+		});
+		const db = toDb([plain, odd], names, NOW);
+		expect(db.messages[0]).not.toHaveProperty('warnings');
+		expect(db.messages[1].pictures).toHaveLength(1);
+		expect(db.messages[1]).not.toHaveProperty('warnings');
+	});
+
+	it('leaves out the whole line when its pictures do not fit the lexicon', () => {
+		const line = rec(ADA, make.message('hi', NOW - 1000, 'chat', null, [picture()]));
+		const images = (line.value as { images: Record<string, unknown>[] }).images;
+		// As a server's JSON has a blob, not as a record read from a space does.
+		const asJson = altered(line, {
+			images: [
+				{
+					...images[0],
+					image: { $type: 'blob', ref: { $link: CIDS[0] }, mimeType: 'image/png', size: 1 }
+				}
+			]
+		});
+		const noShape = altered(line, { images: [{ image: images[0].image }] });
+		const tooMany = altered(line, { images: Array.from({ length: 5 }, () => images[0]) });
+		const labelled = altered(line, { labels: 'porn' });
+		for (const bad of [asJson, noShape, tooMany, labelled]) {
+			expect(check(bad)).toBeNull();
+			expect(toDb([bad], names, NOW).messages).toEqual([]);
+		}
+	});
+
+	it('caps a shape that claims to be enormous, so it lays nothing out wildly', () => {
+		const line = rec(
+			ADA,
+			make.message('', NOW - 1000, 'chat', null, [
+				{ blob: blob(), width: 9_000_000, height: 3, alt: '' }
+			])
+		);
+		const [message] = toDb([line], names, NOW).messages;
+		expect(message.pictures?.[0]).toMatchObject({ width: 100_000, height: 3 });
+	});
+
+	it('shows a line written by a newer version, with fields this one does not know', () => {
+		const line = altered(rec(ADA, make.message('hi', NOW - 1000, 'chat', null, [picture()])), {
+			somethingNew: { a: 1 }
+		});
+		expect(toDb([line], names, NOW).messages[0].pictures).toHaveLength(1);
 	});
 });

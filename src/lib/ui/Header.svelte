@@ -20,6 +20,7 @@
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
 	import { reportHref } from '#lib/forge/link.ts';
 	import { ABOUT, HOME_NAME, PAGES, SETTINGS, shortNameOf } from '#lib/place.ts';
+	import { offer } from '#lib/push/offer.svelte.ts';
 	import { ROOMS, subColor, subroomsOf } from '#lib/rooms.ts';
 	import { PALETTES, theme, THEMES } from '#lib/theme.svelte.ts';
 	import { guide } from '#lib/tour/guide.svelte.ts';
@@ -281,9 +282,10 @@
 		if (tour.open) tour.greet();
 	}
 
-	// Asked to open, once the welcome is over or by its note: as soon as it is out.
+	// Asked to open, once the welcome is over or by its note: as soon as it is out, and
+	// after the card that offers notifications (src/lib/push/Offer.svelte).
 	$effect(() => {
-		if (!tour.asked || !guide.on) return;
+		if (!tour.asked || !guide.on || offer.first) return;
 		// After whatever asked has gone: the welcome's doors, a press on the note.
 		setTimeout(() => {
 			openTour();

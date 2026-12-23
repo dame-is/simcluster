@@ -3,6 +3,7 @@
 	import AwaySummary from '#lib/away/AwaySummary.svelte';
 	import ModNote from '#lib/moderation/ModNote.svelte';
 	import ReportDialog from '#lib/moderation/ReportDialog.svelte';
+	import Offer from '#lib/push/Offer.svelte';
 	import ChannelPanel from '#lib/talk/ChannelPanel.svelte';
 	import ReactionPicker from '#lib/talk/ReactionPicker.svelte';
 	import Summons from '#lib/talk/Summons.svelte';
@@ -19,5 +20,6 @@
 <ReactionPicker />
 <ChannelPanel />
 <Summons />
+<Offer />
 <AwayNote />
 <AwaySummary />

@@ -11,7 +11,12 @@
 import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { account } from '#lib/atproto/account.svelte.ts';
 import { GROUP } from '#lib/atproto/config.ts';
-import type { SharedRooms, SharedRoomsOptions } from '#lib/atproto/rooms.svelte.ts';
+import type {
+	LocalPicture,
+	Said,
+	SharedRooms,
+	SharedRoomsOptions
+} from '#lib/atproto/rooms.svelte.ts';
 import { serverOf } from '#lib/atproto/servers.ts';
 import { untilLoaded } from '#lib/atproto/until-loaded.ts';
 import { placeNote, type Pt } from '#lib/board/board.ts';
@@ -21,16 +26,17 @@ import { dayOf, rotation } from './prompts.ts';
 import { MAIN, type ChannelId } from '#lib/talk/channels.ts';
 import { lineOverBy, overBy } from '#lib/talk/length.ts';
 import { toEmoji } from '#lib/talk/reactions.ts';
-import type {
-	Db,
-	GameId,
-	Me,
-	NoteColor,
-	PollMethod,
-	PollResults,
-	ReactionOn,
-	Stroke,
-	TypingMode
+import {
+	LINE_PICTURES,
+	type Db,
+	type GameId,
+	type Me,
+	type NoteColor,
+	type PollMethod,
+	type PollResults,
+	type ReactionOn,
+	type Stroke,
+	type TypingMode
 } from './types.ts';
 
 /** What the rooms hold before they have been read, or when they cannot be. */
@@ -165,6 +171,35 @@ class Store {
 		const text = cleanText(raw, Infinity);
 		if (!text || lineOverBy(text)) return null;
 		return this.#live()?.say(text, channel, parent) ?? null;
+	}
+
+	/**
+	 * Say something with pictures, which are uploaded first, so this answers
+	 * once they are up: with the new line's id, or with why it wasn't said.
+	 * The words can be left out, since the pictures are a line by themselves.
+	 * `refused` is called if the member's server then won't keep the line, so
+	 * the box can take the pictures back.
+	 */
+	async sayWith(
+		raw: string,
+		channel: ChannelId,
+		parent: string | null,
+		pictures: readonly LocalPicture[],
+		warnings: readonly string[],
+		refused?: () => void
+	): Promise<Said> {
+		const text = cleanText(raw, Infinity);
+		const live = this.#live();
+		if (!live) return { problem: 'The rooms are not open just now.' };
+		if (!pictures.length || pictures.length > LINE_PICTURES || lineOverBy(text))
+			return { problem: `A line takes up to ${LINE_PICTURES} pictures.` };
+		return live.sayWith(text, channel, parent, pictures, warnings, refused);
+	}
+
+	/** Take back one of the member's own lines of chat, with its pictures. */
+	removeLine(id: string) {
+		const rkey = this.#ownKey(id);
+		if (rkey) this.#live()?.removeLine(rkey);
 	}
 
 	/* ── Reactions ── */

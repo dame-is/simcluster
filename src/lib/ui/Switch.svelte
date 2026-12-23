@@ -15,7 +15,8 @@
 		pick,
 		label,
 		labelledby,
-		wide = false
+		wide = false,
+		disabled = false
 	}: {
 		options: readonly { id: T; name: string }[];
 		value: T;
@@ -23,6 +24,7 @@
 		label?: string;
 		labelledby?: string;
 		wide?: boolean;
+		disabled?: boolean;
 	} = $props();
 </script>
 
@@ -41,6 +43,7 @@
 			data-size="small"
 			type="button"
 			aria-pressed={value === option.id}
+			{disabled}
 			onclick={() => pick(option.id)}
 		>
 			{option.name}

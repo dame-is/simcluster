@@ -23,6 +23,7 @@
 import type { BrowserOAuthClient, OAuthSession } from '@atproto/oauth-client-browser';
 import { goto } from '$app/navigation';
 import { profiles, unread, wantProfiles } from '#lib/directory/profiles.svelte.ts';
+import { countWrites } from '#lib/update/stake.ts';
 import { CALLBACK_PATH, isLoopback, webClientMetadata } from './client-metadata.ts';
 import {
 	ALL_SCOPE,
@@ -564,6 +565,7 @@ class Account {
 	#use(session: OAuthSession, scope: string, asked: Asked = NOT_ASKED) {
 		this.#stopWaiting?.();
 		this.#tries = 0;
+		countWrites(session);
 		this.session = session;
 		this.did = session.did;
 		this.whose = session.did;
@@ -653,6 +655,7 @@ class Account {
 
 	#useGroup(session: OAuthSession, by: string) {
 		const held = readAsGroup();
+		countWrites(session);
 		this.groupSession = session;
 		this.groupScope = held?.by === by ? held.scope : '';
 		writeAsGroup({ by, scope: this.groupScope });

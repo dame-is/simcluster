@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { bytes } from '#lib/data/text.ts';
+	import { push } from '#lib/push/push.svelte.ts';
 	import WarningPicker from '#lib/labels/WarningPicker.svelte';
 	import BusyButton from '#lib/ui/BusyButton.svelte';
 	import type { Album } from './album.ts';
@@ -132,6 +133,7 @@
 			space.dismiss();
 			return;
 		}
+		if (!to) void push.relayNews('photos');
 		reset();
 		onmade(id);
 	}

@@ -103,7 +103,10 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter()
+			adapter: adapter(),
+			// How often an open tab asks whether there is a newer build, besides each time it is
+			// looked at again. src/lib/update brings that one in.
+			version: { pollInterval: 15 * 60_000 }
 		})
 	],
 	test: {

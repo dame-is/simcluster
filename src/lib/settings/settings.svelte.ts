@@ -102,8 +102,11 @@ class Settings {
 	status = $state.raw<Status | null>(null);
 	/** Whether `presence` is known for the account signed in: false while it is still being found out. */
 	known = $state(true);
-	/** Kept only in the account, since only members use it. */
+	/** These are kept only in the account, since only members use them. */
 	mutes = $state<Mutes>('hide');
+	/** Whether they asked for everything in a room, by Bluesky message and on a device (src/lib/push/here.svelte.ts). */
+	roomMessages = $state(false);
+	roomPushes = $state(false);
 	sync = $state<Sync>('local');
 
 	#session: OAuthSession | null = null;
@@ -195,6 +198,7 @@ class Settings {
 		tour.use(session?.did ?? null);
 		watching.use(session?.did ?? null);
 		this.mutes = 'hide';
+		this.roomMessages = this.roomPushes = false;
 		away.use(session?.did ?? null, Math.max(0, ...Object.values(looked.rooms)));
 		if (!session) {
 			this.presence = 'shown';
@@ -276,7 +280,14 @@ class Settings {
 				// taken it away, so that is put here too.
 				this.#apply(
 					merge(
-						{ blueskyClient: null, presenceUntil: null, status: null, ...theirs },
+						{
+							blueskyClient: null,
+							presenceUntil: null,
+							status: null,
+							roomMessages: null,
+							roomPushes: null,
+							...theirs
+						},
 						this.#pending
 					)
 				);
@@ -340,6 +351,8 @@ class Settings {
 		if (prefs.tour) tour.take(prefs.tour);
 		if (prefs.roomNews) watching.take(prefs.roomNews);
 		if (prefs.mutes) this.mutes = prefs.mutes;
+		if (prefs.roomMessages !== undefined) this.roomMessages = prefs.roomMessages === true;
+		if (prefs.roomPushes !== undefined) this.roomPushes = prefs.roomPushes === true;
 		if (prefs.presence || prefs.presenceUntil !== undefined) {
 			if (prefs.presence) this.presence = prefs.presence;
 			if (prefs.presenceUntil !== undefined) {

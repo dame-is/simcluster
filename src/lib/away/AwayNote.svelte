@@ -5,6 +5,7 @@
 	import { store } from '#lib/data/store.svelte.ts';
 	import { count } from '#lib/data/text.ts';
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
+	import { offer } from '#lib/push/offer.svelte.ts';
 	import { summons } from '#lib/talk/summons.svelte.ts';
 	import { guide } from '#lib/tour/guide.svelte.ts';
 	import { tour } from '#lib/tour/tour.svelte.ts';
@@ -24,8 +25,9 @@
 	 * It waits until the rooms have been read, so the counts do not climb as
 	 * they open, and until the account has said whether the person was on
 	 * another device meanwhile (./away.svelte.ts). One thing at a time: it
-	 * waits too while the welcome is up (src/lib/ui/Arrival.svelte), while the
-	 * tour's card is open, and while a call to the chat stands where it would
+	 * waits too while the welcome is up (src/lib/ui/Arrival.svelte), while
+	 * notifications are offered (src/lib/push/Offer.svelte), while the tour's
+	 * card is open, and while a call to the chat stands where it would
 	 * (src/lib/talk/Summons.svelte).
 	 *
 	 * Drawn by the layout, for whoever is signed in.
@@ -44,6 +46,7 @@
 			access().kind === 'member' &&
 			!away.open &&
 			!summons.waiting.length &&
+			!offer.first &&
 			!group.welcome &&
 			// About to open (src/lib/ui/Header.svelte opens it only while it is out, and only then stops asking), or open.
 			!(tour.asked && guide.on) &&

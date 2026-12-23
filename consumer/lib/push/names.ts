@@ -19,10 +19,63 @@ export const REGISTER_METHOD = 'net.simcluster.push.register';
 export const RELAY_METHOD = 'net.simcluster.push.relay';
 
 /** Why someone is told about a write in the rooms, and where, as the site sends them. */
-export const RELAY_REASONS = ['call', 'mention', 'reply', 'thread-reply', 'comment'] as const;
+export const RELAY_REASONS = [
+	'call',
+	'mention',
+	'reply',
+	'thread-reply',
+	'answer-reply',
+	'comment'
+] as const;
 export type RelayReason = (typeof RELAY_REASONS)[number];
-export const RELAY_ROOMS = ['chat', 'forum', 'polls'] as const;
+export const RELAY_ROOMS = ['chat', 'forum', 'polls', 'icebreakers'] as const;
 export type RelayRoom = (typeof RELAY_ROOMS)[number];
+
+/** The rooms someone can ask to be told of everything in. */
+export const NEWS_ROOMS = [
+	'chat',
+	'polls',
+	'icebreakers',
+	'whiteboard',
+	'arcade',
+	'photos',
+	'rainshare'
+] as const;
+export type NewsRoom = (typeof NEWS_ROOMS)[number];
+
+/**
+ * What someone can ask for, on a device or by Bluesky message (the site's
+ * copy says what each is). The database's list is notice_kinds() in
+ * consumer/sql/007_notice_kinds.sql.
+ */
+export const NOTICE_KINDS = [
+	'rooms',
+	'mentions',
+	'replies',
+	'comments',
+	'announcements',
+	...NEWS_ROOMS.map((room) => `room:${room}` as const),
+	'digest:daily',
+	'digest:weekly'
+] as const;
+export type NoticeKind = (typeof NOTICE_KINDS)[number];
+
+const ABOUT: Record<RelayReason, NoticeKind> = {
+	call: 'mentions',
+	mention: 'mentions',
+	reply: 'replies',
+	'thread-reply': 'replies',
+	'answer-reply': 'replies',
+	comment: 'comments'
+};
+
+/** Whether something about someone is one of the kinds they asked for: notice_wanted() in the database. */
+export const wanted = (kinds: readonly string[], why: string): boolean =>
+	kinds.includes('rooms') || kinds.includes(ABOUT[why as RelayReason]);
+
+/** How often someone with these kinds has a digest: digest_every() in the database. */
+export const digestEvery = (kinds: readonly string[]): 'day' | 'week' | null =>
+	kinds.includes('digest:daily') ? 'day' : kinds.includes('digest:weekly') ? 'week' : null;
 
 /** The browsers' push services (Google's, Mozilla's, Apple's, Microsoft's). Nothing else is sent to. */
 export const PUSH_HOSTS: readonly RegExp[] = [

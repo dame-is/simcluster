@@ -8,7 +8,7 @@
  */
 
 import { SITE_NAME } from '#lib/site.ts';
-import { sitePath, type Kind } from '#lib/push/config.ts';
+import { sitePath, wanted, type Kind, type RelayReason } from '#lib/push/config.ts';
 import { counts, isNewSince, whoLine, type Note } from './notes.ts';
 
 /** What has been told, or seen before the tab was put away: each one's key, and when it happened. */
@@ -113,12 +113,21 @@ export function marksOf(push: { path: string; tag?: string }): string[] {
 	return push.tag && push.tag !== CHAT_TAG ? [...marks, push.tag] : marks;
 }
 
+/** Why a push is sent about each kind of thing in the rooms, for those one is sent about. */
+const WHY: Readonly<Record<string, RelayReason>> = {
+	summon: 'call',
+	mention: 'mention',
+	'reply-to-you': 'reply',
+	'answer-reply': 'answer-reply',
+	comment: 'comment'
+};
+
 /** Whether a push of one of these kinds is sent about this (docs/push.md). */
 function pushKind(note: Note, kinds: readonly Kind[]): boolean {
 	if (note.source === 'announcement') return kinds.includes('announcements');
 	if (note.source === 'group') {
-		if (!kinds.includes('rooms')) return false;
-		return tagOf(note) === CHAT_TAG || (note.room === 'polls' && note.kind === 'comment');
+		const why = note.room === 'forum' ? undefined : WHY[note.kind];
+		return !!why && wanted(kinds, why);
 	}
 	const told = ['reply', 'quote', 'mention', 'follow'];
 	return note.source === 'bluesky' && kinds.includes('bluesky') && told.includes(note.kind);

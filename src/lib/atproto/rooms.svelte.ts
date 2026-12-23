@@ -33,9 +33,15 @@
  * anything else can ask to be told (`ifRefused`). This file is loaded only
  * for someone signed in, so the space library is not part of what every
  * visitor downloads.
+ *
+ * A line of chat can carry pictures. Each is uploaded to the member's own
+ * server before the line is written (`sayWith`), and read back from its
+ * writer's server only when it is shown (`pictures`, ./pictures.svelte.ts),
+ * since a picture in the space can't be shown by address.
  */
 
 import { lexEquals, type LexValue } from '@atproto/lex-data';
+import { jsonToLex, type JsonValue } from '@atproto/lex-json';
 import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { SpaceClient } from '@atproto/lex-space';
 import { screen, type Sight } from '#lib/blocks/hidden.ts';
@@ -51,6 +57,7 @@ import type {
 	TypingMode
 } from '#lib/data/types.ts';
 import * as net from '#lib/lexicons/net.ts';
+import type { NewsRoom } from '#lib/push/config.ts';
 import type { Written } from '#lib/push/relay.ts';
 import { channelOf, MAIN, type ChannelId } from '#lib/talk/channels.ts';
 import type { RefusedLine } from '#lib/talk/refused.ts';
@@ -60,11 +67,12 @@ import { SpaceCopy, type Copied, type Listed } from './copy.ts';
 import { LANES, lanes } from './lanes.ts';
 import { nameOf } from './names.svelte.ts';
 import { Opening, type OpeningOptions } from './opening.svelte.ts';
+import { Pictures } from './pictures.svelte.ts';
 import { didResolver } from './resolver.ts';
 import { warmServers } from './servers.ts';
 import { reached } from './timing.ts';
 import { readWhole } from './whole.ts';
-import { missingScope, notAllowed, refusalOf as codeOf } from './xrpc.ts';
+import { missingScope, notAllowed, refusalOf as codeOf, uploadBlob } from './xrpc.ts';
 import {
 	ballotKeys,
 	check,
@@ -79,6 +87,7 @@ import {
 	reactionKeys,
 	toDb,
 	uriOfId,
+	type PictureToSend,
 	type Rec,
 	type Write
 } from './records.ts';
@@ -118,9 +127,10 @@ export type SharedRoomsOptions = OpeningOptions & {
 	 */
 	mayShow?: () => Promise<boolean>;
 	/**
-	 * Told of each line and comment once the member's server has kept it, so
-	 * the people it mentions or answers can be sent a push
-	 * (src/lib/push/relay.ts). Never told of a write that was refused.
+	 * Told of each new thing once the member's server has kept it, so the
+	 * people it mentions or answers, and whoever asked for everything in its
+	 * room, can be told (src/lib/push/relay.ts). Never told of a write that
+	 * was refused, nor of votes, reactions and changes.
 	 */
 	written?: (written: Written) => void;
 	/**
@@ -132,8 +142,19 @@ export type SharedRoomsOptions = OpeningOptions & {
 };
 type AnyRecord = Parameters<SpaceClient['createRecord']>[0];
 
+/** A picture to go with a line, as the member's browser has it: made ready to upload, with what it shows. */
+export type LocalPicture = { blob: Blob; width: number; height: number; alt: string };
+
+/** What comes of saying something with pictures: the new line's id, or why it wasn't said, in words. */
+export type Said = { id: string } | { problem: string };
+
 /** A record of this member's, or of the group's, not yet read back: it has no CID until it is. */
 const unread = (rec: Rec): Copied => ({ ...rec, cid: '' });
+
+/** What to say was written, for something about nobody. */
+const other =
+	(room: NewsRoom) =>
+	(id: string): Written => ({ kind: 'other', id, room });
 
 /** Whether two records say the same, or neither is there. */
 const sameRecord = (a: Copied | null, b: Copied | null) =>
@@ -161,7 +182,10 @@ export class SharedRooms {
 	error = $state<string | null>(null);
 	/** The signed-in member who reads and writes here. */
 	readonly did: string;
+	/** The pictures that go with lines of chat, fetched as they are shown and held in memory. */
+	readonly pictures: Pictures;
 
+	#session: OAuthSession;
 	#space: Space;
 	#copy: SpaceCopy;
 	/** Every record read, plus the member's own that are on their way. */
@@ -207,6 +231,14 @@ export class SharedRooms {
 
 	constructor(session: OAuthSession, options: SharedRoomsOptions = {}) {
 		this.did = session.did;
+		this.#session = session;
+		this.pictures = new Pictures(
+			(repo, cid) =>
+				this.#space
+					.getBlob({ repo: repo as `did:${string}:${string}`, cid })
+					.then((res) => res.body as Uint8Array),
+			'Rooms'
+		);
 		this.#mayShow = options.mayShow ?? (async () => true);
 		this.#written = options.written ?? (() => {});
 		this.#sight = options.sight ?? (() => null);
@@ -402,6 +434,7 @@ export class SharedRooms {
 	close() {
 		this.#closed = true;
 		this.#copy.close();
+		this.pictures.close();
 		clearTimeout(this.#timer);
 		clearTimeout(this.#placeTimer);
 		clearTimeout(this.#glanceTimer);
@@ -800,6 +833,68 @@ export class SharedRooms {
 	}
 
 	/**
+	 * Say something with pictures. Each picture goes to the member's own
+	 * server first, one after another, and then the line is written as any
+	 * other is: it shows at once, with the member's own copies of the
+	 * pictures, and `refused` is called if their server won't keep it. If a
+	 * picture won't upload, nothing is written, and why comes back in words.
+	 * `text` may be empty: the pictures are the line.
+	 */
+	async sayWith(
+		text: string,
+		channel: ChannelId,
+		parent: string | null,
+		pictures: readonly LocalPicture[],
+		warnings: readonly string[],
+		refused?: () => void
+	): Promise<Said> {
+		const sent: PictureToSend[] = [];
+		try {
+			for (const { blob, width, height, alt } of pictures) {
+				const out = await uploadBlob<{ blob?: JsonValue }>(this.#session, blob);
+				if (!out?.blob) throw new Error('No blob in the answer');
+				sent.push({ blob: jsonToLex(out.blob), width, height, alt });
+			}
+		} catch (e) {
+			console.warn('Rooms picture', e);
+			const { error, status } = codeOf(e);
+			if (missingScope(error) || status === 401 || status === 403)
+				return {
+					problem:
+						'Your sign-in does not allow uploading pictures yet. Sign out and in again to grant it.'
+				};
+			if (error === 'PayloadTooLarge' || status === 413)
+				return { problem: 'Your server would not take one of those pictures: it is too large.' };
+			if (status === 429)
+				return {
+					problem: 'Your server says you have sent a lot just now. Wait a little and try again.'
+				};
+			return { problem: 'A picture didn’t upload. Try again in a moment.' };
+		}
+		if (this.#closed) return { problem: 'The rooms have closed.' };
+		const write = make.message(text, Date.now(), channel, parent, sent, warnings);
+		if (!write) return { problem: 'That could not be written as a line of chat.' };
+		// The member's own copies, so the line shows whole without fetching them back.
+		sent.forEach(({ blob }, i) => {
+			const cid = String((blob as { ref?: unknown } | null)?.ref ?? '');
+			if (cid) this.pictures.keep(this.did, cid, pictures[i].blob);
+		});
+		const id = this.#fire(write, false, (id) => ({ kind: 'message', id, text, channel, parent }));
+		if (!id) return { problem: 'That could not be written as a line of chat.' };
+		if (refused) this.ifRefused(id, refused);
+		return { id };
+	}
+
+	/**
+	 * Take back one of this member's own lines of chat, by its key. Its
+	 * pictures stop showing with it, since nothing names them any more; whether
+	 * their server then clears the files away is the server's to decide.
+	 */
+	removeLine(rkey: string) {
+		void this.#remove(COLLECTIONS.message, rkey);
+	}
+
+	/**
 	 * Put a reaction on something, or take it off if this member has it on
 	 * already. `emoji` is expected one (toEmoji).
 	 */
@@ -812,15 +907,21 @@ export class SharedRooms {
 	}
 
 	addScore(game: GameId, value: number, mode?: TypingMode) {
-		return this.#fire(make.score(game, value, Date.now(), mode));
+		return this.#fire(make.score(game, value, Date.now(), mode), false, other('arcade'));
 	}
 
 	answer(prompt: string, text: string) {
-		return this.#fire(make.answer(prompt, text), true);
+		return this.#fire(make.answer(prompt, text), true, other('icebreakers'));
 	}
 
 	replyToAnswer(answer: string, body: string, parent: string | null = null) {
-		return this.#fire(make.answerReply(answer, body, Date.now(), parent));
+		return this.#fire(make.answerReply(answer, body, Date.now(), parent), false, (id) => ({
+			kind: 'answer-reply',
+			id,
+			answer,
+			body,
+			parent
+		}));
 	}
 
 	addQuestion(text: string) {
@@ -840,7 +941,11 @@ export class SharedRooms {
 		closes: number | null,
 		method: PollMethod
 	) {
-		return this.#fire(make.poll(question, options, results, closes, Date.now(), method));
+		return this.#fire(
+			make.poll(question, options, results, closes, Date.now(), method),
+			false,
+			other('polls')
+		);
 	}
 
 	/**
@@ -889,7 +994,7 @@ export class SharedRooms {
 	/* ── The whiteboard ── */
 
 	draw(strokes: readonly Stroke[]) {
-		return this.#fire(make.drawing(strokes));
+		return this.#fire(make.drawing(strokes), false, other('whiteboard'));
 	}
 
 	/**
@@ -917,7 +1022,7 @@ export class SharedRooms {
 	}
 
 	addNote(text: string, x: number, y: number, color: NoteColor) {
-		return this.#fire(make.note(text, x, y, color));
+		return this.#fire(make.note(text, x, y, color), false, other('whiteboard'));
 	}
 
 	/** Move or change one of this member's notes. False when it is not one of theirs, or not here. */

@@ -42,7 +42,7 @@ src/
     og/                 the share cards' pictures, drawn when the site is built
     manifest.webmanifest/ icons/   what installing the site as an app needs, made when the site is built
   service-worker/       keeps pages for offline, shows push notifications (docs/push.md)
-  hooks.server.ts       writes each page's share card tags into its head, and has it ask for the site's fonts from the start
+  hooks.server.ts       writes each page's share card tags into its head, has it ask for the site's fonts from the start, and moves its stylesheets under the splash
   lib/
     rooms.ts            the rooms, and which grid cells each one takes
     place.ts            where an address sits, and what is one level up from it
@@ -57,7 +57,7 @@ src/
     news/               what is new in each room since you last looked in it, and when that was (kept in the browser)
     tour/               the tour: the rooms in order, the things to try, and how far you have got (kept in the browser and your account)
     away/               what happened while you were away, and when you were last here (kept in the browser)
-    push/               push notifications on this device, and passing on mentions from the rooms (docs/push.md)
+    push/               push notifications on this device, and passing on mentions and what is new from the rooms (docs/push.md)
     dm/                 asking for messages on Bluesky (docs/messages.md)
     pwa/                the web app manifest and the icons
     install/            suggesting the site go on a phone's home screen, and the steps for each phone and browser
@@ -68,8 +68,9 @@ src/
     board/              the whiteboard: its geometry, drawing on a canvas, the board itself
     polls/              a poll's card: its answers, voting and the results
     talk/               shared by the rooms people write in: each room's channel and the chat over a room, replies to
-                        a line, links and @mentions in what people write, emoji reactions and their picker, calls
-                        (@@handle), links to places on the site and the # list that writes them, and pins
+                        a line, the pictures that go with one, links and @mentions in what people write, emoji
+                        reactions and their picker, calls (@@handle), links to places on the site and the # list
+                        that writes them, and pins
     moderation/         the "…" menu on what members write, the report form, the back room's queue
     map/                the graph explorer
     directory/          the list built from the graph, the summary and small map at its top, the cards
@@ -81,7 +82,8 @@ src/
     redthat/            the redth.at community's space, the posts and comments built from it, votes, the room's parts
     rainshare/          the Rainshare board's space, the board built from it, and Rainshare's kit
     photos/             the Grain pool's space, the albums built from it, the pictures fetched from it,
-                        the records an album is written as, and the album form and viewer
+                        the records an album is written as, the album form, and the viewer, which the chat's
+                        pictures open in too
     forge/              the Tangled room: reading the repository, and filing an issue (docs/tangled.md)
     relations/          following and blocking: how you and an account stand, and the buttons
     clients/            where Bluesky links open: the apps from Aturi's catalog, the chooser, the list beside a link, the Aturi declaration
@@ -89,6 +91,7 @@ src/
     ui/                 the site's tools, the overview, logo, room page frame, compose box, sign-in box,
                         locked view, discs, the trail of places that going back follows,
                         and what shows while something is on its way
+    update/             bringing a new version of the site into a tab that is already open (docs/interface.md, "New versions")
     theme.svelte.ts     light or dark, and which palette
 lexicons/               the shared rooms' record types, as lexicon JSON
 consumer/               a program for a server: everything the cluster's accounts do, from Jetstream
