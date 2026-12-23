@@ -90,9 +90,11 @@ class Talk {
 		return this.#drafts.get(channel) ?? '';
 	}
 
-	/** Whether anything is half written in any of them. */
+	/** Whether anything is half written in any of them, or pictures are waiting to go with a line. */
 	get unsent(): boolean {
-		return anyWords(this.#drafts.values());
+		if (anyWords(this.#drafts.values())) return true;
+		for (const tray of this.#trays.values()) if (tray.holds) return true;
+		return false;
 	}
 
 	keep(channel: ChannelId, text: string) {
