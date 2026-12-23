@@ -32,6 +32,8 @@
 	import { looked } from '#lib/news/looked.svelte.ts';
 	import { lookedUpTo } from '#lib/news/news.ts';
 	import { notifications } from '#lib/notifications/notifications.svelte.ts';
+	import { tabNotices } from '#lib/notifications/tell.svelte.ts';
+	import { countInTitle } from '#lib/notifications/title.ts';
 	import { sitePath } from '#lib/push/config.ts';
 	import { push } from '#lib/push/push.svelte.ts';
 	import { isClosed, roomById, roomForPath } from '#lib/rooms.ts';
@@ -58,8 +60,10 @@
 	// There is a page now, so the splash that stood in for one can go, and the visit can be counted.
 	onMount(() => {
 		void account.start();
+		if (account.whose) store.expect();
 		void group.loadFace();
 		notifications.start();
+		tabNotices.start();
 		dismissSplash();
 		homeScreen.start();
 		void push.start();
@@ -84,6 +88,9 @@
 			void (count > 0 ? nav.setAppBadge(count) : nav.clearAppBadge()).catch(() => {});
 		});
 	});
+
+	// And before the page's name in the browser's tab.
+	$effect(() => countInTitle(notifications.unread));
 
 	onMount(countVisits);
 

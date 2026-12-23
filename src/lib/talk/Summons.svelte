@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { presence } from '#lib/data/presence.svelte.ts';
+	import { looked } from '#lib/news/looked.svelte.ts';
 	import { snippet } from '#lib/notifications/notes.ts';
 	import Disc from '#lib/ui/Disc.svelte';
 	import { play } from '#lib/ui/motion.ts';
@@ -41,9 +42,10 @@
 
 	$effect(() => summons.start());
 
-	// Reading the channel already, or arriving there: every call waiting in it is answered.
+	// Reading the channel already, or arriving there: every call waiting in it is answered. A channel
+	// open in a tab out of view isn't being read.
 	$effect(() => {
-		if (here && waiting.length && channel) untrack(() => summons.answer(channel));
+		if (here && looked.visible && waiting.length && channel) untrack(() => summons.answer(channel));
 	});
 
 	// Each new call knocks, once.

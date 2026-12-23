@@ -1,6 +1,8 @@
 # Push notifications and installing the site
 
-The site can be added to a phone's home screen or a computer's dock as an app, and a device can ask to be sent notifications while the site is closed. Each device chooses for itself, on the Notifications page in Settings (`/settings/notifications`). Written December 2026. None of it has been tried on a real phone or with a real account yet: see [What was and wasn't tried](#what-was-and-wasnt-tried).
+The site can be added to a phone's home screen or a computer's dock as an app, and a device can ask to be sent notifications while the site is closed. Each device chooses for itself, on the Notifications page in Settings (`/settings/notifications`). Written December 2026. It is live, and little of it has been watched on a real phone: see [What was and wasn't tried](#what-was-and-wasnt-tried).
+
+Someone can also be told by direct message on Bluesky, which has a page of its own ([messages.md](messages.md)).
 
 ## In short
 
@@ -57,7 +59,7 @@ What it remembers is one entry in the browser's localStorage, `simcluster:home-s
 - **Off.** One button. For a member it turns on the rooms and announcements; for anyone else, announcements.
 - **On.** The three ticks, how the device is tied, and a button to turn them off here.
 
-Turning on asks the browser's permission, subscribes the browser's push service against the site's public VAPID key, and calls `push_register` with the subscription. For the rooms or Bluesky it then ties the device (below). The first time, that sends the person to their own server to allow the push permission, and back to the Notifications page, where it finishes by itself. It finishes once the device has been looked at and the sign-in picked up, whichever is later, and only for the person who chose. If they said no at their server, they are not sent there again until they press for it.
+Turning on asks the browser's permission, subscribes the browser's push service against the site's public VAPID key, and calls `push_register` with the subscription. For the rooms or Bluesky it then ties the device (below). A sign-in from before 23 December 2026 is sent to the person's own server first, to allow the push permission, and back to the Notifications page, where it finishes by itself. It finishes once the device has been looked at and the sign-in picked up, whichever is later, and only for the person who chose. If they said no at their server, they are not sent there again until they press for it.
 
 Every visit, the page reads the browser's subscription and the server's record of it, and puts right what has drifted: a subscription made against an older key is made again, keeping its kinds, and one the server has dropped is kept again for announcements.
 
@@ -72,7 +74,9 @@ rpc:net.simcluster.push.register?aud=did:web:simcluster.net%23simcluster_push
 rpc:net.simcluster.push.relay?aud=did:web:simcluster.net%23simcluster_push
 ```
 
-That lets the site ask the person's server for a token naming that audience and one of those two methods, and nothing else. Neither method exists anywhere: the names only scope the tokens, and the consumer accepts a token only for its own audience and the method it expects. Like the Bluesky and announcing permissions, it is not part of signing in. Adding it there would mark every sign-in from before as out of date and send everyone already signed in back to sign in again (`account.stale`).
+That lets the site ask the person's server for a token naming that audience and one of those two methods, and nothing else. Neither method exists anywhere: the names only scope the tokens, and the consumer accepts a token only for its own audience and the method it expects. Every sign-in has asked for both since 23 December 2026, and none needs them: they are in `SIGN_IN_SCOPES`, not in `SCOPES`, the list a sign-in is checked against, so nobody already signed in was sent back. Until then they were asked for only by the buttons under Settings, and that is the likeliest reason nobody had been told of anything in the rooms. Between 21 December, when the consumer started, and 23 December the database's logs show no browser asking it to pass a single line on, while the consumer looked for some every three seconds. A relay needs the writer's permission, and only someone who had been through Settings had given it. The logs can't say how many lines there were to pass on, so this isn't certain.
+
+A sign-in from before then can still allow them, in three places: by turning on the rooms for a device, with "Turn on" at the foot of the "On this device" card, and under the box in the chat or a poll, once that person has written something about someone who wasn't told (`src/lib/push/AskToTell.svelte`). That last one asks "Notify people when you mention them?", with "Turn on" and "No thanks". It leaves the page to do it, so it doesn't show while there is something half written in the box, and "No thanks" puts it away for good in that browser. Whoever wasn't told is kept in the tab meanwhile (`simcluster:push-untold` in `sessionStorage`: DIDs and paths, no words), and is told once the person is back, if that is within ten minutes.
 
 ### Tying a device to an account
 
@@ -98,7 +102,7 @@ The forum has closed ([atproto.md](atproto.md#the-forum-which-has-closed)), so n
 
 Each person is told once a write, for the first reason that fits, and the writer is never told. A handle counts only if it belongs to someone on the group's member list now, as with marking a mention in the rooms. At most 20 people a write.
 
-The browser sends those items to `push_relay` with a proof from the writer's server (`lxm` `net.simcluster.push.relay`), which it keeps and uses again while it has more than a minute left, so a busy chat doesn't ask the server for one each line. Each item is the write's id, the DID to tell, why, which room, and the path on the site to open. No words. A member whose sign-in doesn't have the permission sends nothing, and their lines still reach the bell as before.
+The browser sends those items to `push_relay` with a proof from the writer's server (`lxm` `net.simcluster.push.relay`), which it keeps and uses again while it has more than a minute left, so a busy chat doesn't ask the server for one each line. Each item is the write's id, the DID to tell, why, which room, and the path on the site to open. No words. It is sent with `keepalive`, so closing the tab straight after a line doesn't stop it, and one that fails because of the network, or a server in trouble, is tried twice more, after 2 and 15 seconds. The consumer claims each write and person once, so one that got through after all isn't sent twice. A member whose sign-in doesn't have the permission sends nothing, and their lines still reach the bell as before.
 
 Every three seconds the consumer takes what is waiting (`push_relays_take`, which deletes as it takes), checks each proof the way it checks a device's, and asks `push_relay_claim` which items to send. That leaves out:
 
@@ -112,14 +116,15 @@ Every three seconds the consumer takes what is waiting (`push_relays_take`, whic
 
 A relay whose writer's key can't be asked for just then is held in the consumer's memory and tried again every 15 seconds until it is ten minutes old or its proof runs out.
 
-The push reads "@ada.example.com mentioned you in the chat", "called you to the chat", "replied to you in the chat", "commented on your poll", or "mentioned you in a poll". Pressing it opens the place: the line in the channel it was said in, or the poll. Like the bell, it says "the chat" whichever room's channel the line is in, and the link opens that channel. In the chat, a new push replaces the one before rather than piling up.
+The push reads "@ada.example.com mentioned you in the chat", "called you to the chat", "replied to you in the chat", "commented on your poll", or "mentioned you in a poll". Pressing it opens the place: the line in the channel it was said in, or the poll. Like the bell, it says "the chat" whichever room's channel the line is in, and the link opens that channel. In the chat, a new push replaces the one before rather than piling up, and is heard again: browsers swap one for another in silence unless told otherwise (`renotify`), which until 23 December 2026 they weren't.
 
 The handle is the writer's own: the one the consumer already has for a cluster account, or else the one their DID document claims, taken only if the handle names the DID back by DNS (`_atproto.<handle>`) or HTTPS (`/.well-known/atproto-did`), checked by the consumer itself (`consumer/lib/push/handles.ts`). It doesn't ask Bluesky's AppView, which would tell Bluesky who is writing in a members-only group. If neither works, or the answer takes more than three seconds, the push says "Someone in the group". A handle that arrives later than that is there for the next push.
 
 ### What this way can't do, and what it gives away
 
 - **It covers writes made on this site.** Another app writing to the rooms space would tell nobody. Today the site is the only app that writes these records.
-- **It needs the writer's permission, not just the reader's.** A member who has never turned notifications on, and never pressed "Allow it" on the Notifications page, can be told about mentions but tells nobody: their mentions reach only the bell. Members who signed in before this shipped have to do one or the other once.
+- **It needs the writer's permission, not just the reader's.** Everyone who has signed in since 23 December 2026 was asked for it. Until someone signed in from before then signs in again, or allows it ([above](#the-permission)), they can be told about mentions but tell nobody: their mentions reach only the bell. The same goes for anyone whose server lets them turn it down.
+- **It covers the chat and polls.** Replies to icebreaker answers are in the bell, and nobody is sent a push for them. Comments on redth.at are in neither.
 - **The consumer can't check membership.** The group's member list is members-only too. Anyone with an atproto account could get the permission and send a relay naming a member. What limits that: the member has to have turned the rooms on, the push names the sender by a handle that is really theirs, blocks count where the graph knows them, and the hourly limits above. It would be a nuisance, not a leak: a relay carries no words, so there is nothing in it to read.
 - **What the server sees.** Supabase and the consumer see who told whom, why, in which room and when, and the ids of the line or poll (they are in the path). Not the words. A relay is deleted within seconds of being taken; the claim that stops it being sent twice (`relay:<write id>:<DID>` in `push_sent`) is kept two days. The push services see that a device was sent something, when, and how big, and nothing of what it says, which is encrypted to the device.
 
@@ -137,10 +142,31 @@ The other way to do this would be an account of the group's own, a member, that 
 
 - Each push is encrypted to the device as RFC 8291 says (`aes128gcm`, one record), and the consumer identifies itself to the push service with a VAPID token (RFC 8292), signed with the site's private key and good for 12 hours.
 - Only the push services above are sent to. The same list is checked in the browser (`src/lib/push/config.ts`), in the database (`push_endpoint_ok`) and before each send, so a subscription can't make the consumer call an address of someone's choosing. Redirects are refused.
-- A push service that answers 404 or 410 has the subscription dropped at once. Any other failure counts, and 20 in a row drop it.
+- A push service that answers 404 or 410 has the subscription dropped at once. No answer, a 429 or a 5xx is tried once more after two seconds. A failure after that counts, and 20 in a row drop the subscription.
 - Pushes last a day at the push service if the device is off. Announcements and the rooms are sent as urgent.
 
 The message is JSON: a title, words where there are any, the path to open, a tag, and a time. The service worker shows it with the site's icon and badge, and opens the path when it is pressed, in a window the site already has open if there is one. A path that isn't on the site opens the Notifications page instead. The site, its service worker and the consumer hold a path to the same rule (`sitePath` in `src/lib/push/config.ts`, with a copy in `consumer/lib/push/messages.ts`): it starts with a slash, has no space in it, and has no doubled slash and no backslash before the ? or the #. Where the browser has app badges (`navigator.setAppBadge`), the app's icon shows the bell's count while the site is open, and a dot when a push arrives while it is closed.
+
+### Apple's devices
+
+A push to Apple's push service is written in another form (`declared` in `consumer/lib/push/messages.ts`), the declarative one in the Push API's draft:
+
+```json
+{
+	"web_push": 8030,
+	"notification": {
+		"title": "@ada.example.com mentioned you in the chat",
+		"navigate": "https://simcluster.net/chat#line-…",
+		"tag": "rooms:chat"
+	}
+}
+```
+
+iOS and iPadOS 18.4 and later, and Safari 18.5 on a Mac, show it by themselves, without starting the site's service worker. Before that they hand it to the service worker as any push, and it reads this form too. Every other push service gets the form above.
+
+- **Why.** The other way, the system starts the service worker in the background and waits for it to show something. If the worker is slow or fails, nothing shows, and Safari takes a subscription away from a site whose pushes keep showing nothing. This way neither can happen. It doesn't make Apple's push service itself any quicker.
+- **What it gives up.** Pressing one always loads the page it names, even in a copy of the site that is already open, so music playing there stops. A new mention in the chat may sit beside the last rather than take its place, since as far as WebKit's source shows the tag isn't used for these. The dot on the app's icon doesn't come with it: the form can carry a count, but the consumer doesn't know what the bell's is. And open tabs aren't told of it, so notices from a tab leave these kinds out ([notifications.md](notifications.md#from-an-open-tab)).
+- **Where this comes from.** The W3C's draft of 21 November 2026 and WebKit's source, both read on 23 December 2026. It has not been seen on a device. If it does worse than what it replaced, having `#send` in `consumer/lib/push/clock.ts` send every device `message` puts it back.
 
 ## Setting it up
 
@@ -155,24 +181,29 @@ Without the keys the consumer says so once and sends nothing. Without 004 it say
 
 ## What was and wasn't tried
 
+Seen working, from the consumer's database and logs on 23 December 2026:
+
+- **A real account and a real device, on Apple's push service.** A device was tied to an account on 22 December, so that person's server granted the permission and signed a proof for `did:web:simcluster.net`, which serves no DID document, and the consumer took it. An announcement posted that day was sent 38 seconds later, and Apple's push service accepted it. Whether the phone showed it can't be told from there.
+
 Not tried at all:
 
-- **A real push service.** Nothing has been sent to Google's, Mozilla's, Apple's or Microsoft's push service. The encryption gives RFC 8291's worked example byte for byte, a push encrypted by the consumer decrypts with the receiving side's keys, and the VAPID token verifies with the public key, all in unit tests. That is the part most likely to be wrong in a way only a real push service shows.
-- **A real phone.** In particular, iOS: whether the Home Screen copy offers the permission as expected, whether `setAppBadge` shows, and whether the maskable icon looks right on Android launchers.
-- **A real account.** Whether a server grants the `rpc:` permission for this audience, whether it mints service auth for an audience whose DID document doesn't exist (`did:web:simcluster.net` serves none), and what its refusal looks like. The consumer never resolves the audience, but a server might. If one refuses, the fix may be a DID document at `https://simcluster.net/.well-known/did.json` naming a `#simcluster_push` service. That is unconfirmed.
+- **The other push services.** Nothing has been sent to Google's, Mozilla's or Microsoft's. The encryption gives RFC 8291's worked example byte for byte, a push encrypted by the consumer decrypts with the receiving side's keys, and the VAPID token verifies with the public key, all in unit tests. That is the part most likely to be wrong in a way only a real push service shows.
+- **A real phone.** In particular, iOS: whether the form Apple's devices are sent since 23 December 2026 shows, and what pressing one does with the site open and closed (there are reports of WebKit opening the wrong page from the Home Screen copy), whether the Home Screen copy offers the permission as expected, whether `setAppBadge` shows, and whether the maskable icon looks right on Android launchers.
+- **Other people's servers.** Whether every server grants the `rpc:` permission for this audience, whether it mints service auth for an audience whose DID document doesn't exist, how its screen words the two permissions at sign-in, and what its refusal looks like. The consumer never resolves the audience, but a server might. If one refuses, the fix may be a DID document at `https://simcluster.net/.well-known/did.json` naming a `#simcluster_push` service. That is unconfirmed.
 - **The member view of the Notifications page, with notifications on.** It needs a member's sign-in, which wasn't possible where this was built. On 22 December 2026 the page was looked at in Chromium with a member stood in for from the browser, but with no VAPID key, so all it showed was that notifications aren't set up yet, and the line that asks to let mentions be passed on.
 - **The suggestion on a real phone.** Whether the steps match the menus on today's iPhones and Android phones (the wording comes from current guides, and Safari's Share button moved into the ··· menu in iOS 26), whether Chrome makes its install offer for this site on a real phone, and whether signing in works from the Home Screen copy on an iPhone. Signing in goes to the person's own server and comes back to `/oauth/callback`, which is inside the app's scope; since iOS 12.2 that is meant to come back into the Home Screen copy, but it hasn't been tried here.
-- **The relays end to end.** Each part is tested on its own; a real line in the real chat has not reached a real phone.
+- **The relays end to end.** Each part is tested on its own; a real line in the real chat has not reached a real phone. Between 21 and 23 December no browser sent one ([The permission](#the-permission)).
 - **The dock on a real iPhone.** The dock standing clear of the home indicator in the Home Screen copy was added on 22 December 2026 from a screenshot of an iPhone that showed it too low, and has not been looked at on one since. What iOS does with `viewport-fit=cover` was read from WebKit's source and MDN, not seen. Two things to look for: that the dock is clear of the home indicator held upright, and that the top of the page is where it was. If iOS lays that copy out under the status bar once it asks for the whole screen, the pages keep clear of it with `--inset-top`, but Home's floor would run under the clock.
 
 Tried:
 
-- Unit tests: `consumer/lib/push/push.test.ts` (encryption, VAPID, sending, the endpoint list agreeing across the site, the database and the sender, proofs on both curves and the ways they are refused, relays' proofs checked at the same time, proofs and handles whose servers are slow or can't be asked, handles checked both ways, what each push says, the clock with a stand-in store, and that the consumer imports nothing from outside `consumer/`), `consumer/lib/net.test.ts` (which addresses a DID document is read from, how long a server is waited for, how long an answer can be, redirects, DNS that says nothing, and lists that don't end or aren't there), `src/lib/push/relay.test.ts` (who each kind of write tells, and that a chat line, a reply to a line included, tells exactly the people the bell tells, with the same link), `src/lib/push/push.test.ts` (turning on as a member and as anyone else, being sent to allow the permission and coming back to finish with just the kinds chosen, coming back before the sign-in is picked up, after saying no and as someone else, a browser that won't say whether it is subscribed, signing out before the device has been looked at, with the database out of reach, while the proof is being signed or sent and while it is being checked, and one relay proof used for several lines), `src/service-worker/index.test.ts` (keeping copies, and what a push shows and opens), `src/lib/push/device.test.ts`, `src/lib/push/registry.test.ts`, `src/lib/pwa/pwa.test.ts` (each icon drawn and its pixels checked where platforms are particular, and the manifest), and `src/lib/atproto/scope.test.ts`.
+- Unit tests: `consumer/lib/push/push.test.ts` (encryption, VAPID, sending, the endpoint list agreeing across the site, the database and the sender, proofs on both curves and the ways they are refused, relays' proofs checked at the same time, proofs and handles whose servers are slow or can't be asked, handles checked both ways, what each push says, the form for Apple's devices, trying again, the clock with a stand-in store, and that the consumer imports nothing from outside `consumer/`), `consumer/lib/net.test.ts` (which addresses a DID document is read from, how long a server is waited for, how long an answer can be, redirects, DNS that says nothing, and lists that don't end or aren't there), `src/lib/push/relay.test.ts` (who each kind of write tells, and that a chat line, a reply to a line included, tells exactly the people the bell tells, with the same link), `src/lib/push/push.test.ts` (turning on as a member and as anyone else, being sent to allow the permission and coming back to finish with just the kinds chosen, coming back before the sign-in is picked up, after saying no and as someone else, a browser that won't say whether it is subscribed, signing out before the device has been looked at, with the database out of reach, while the proof is being signed or sent and while it is being checked, one relay proof used for several lines, a relay tried again or let go, and whoever wasn't told kept until the permission is there), `src/service-worker/index.test.ts` (keeping copies, and what a push shows and opens), `src/lib/push/device.test.ts`, `src/lib/push/registry.test.ts`, `src/lib/pwa/pwa.test.ts` (each icon drawn and its pixels checked where platforms are particular, and the manifest), and `src/lib/atproto/scope.test.ts`.
 - The SQL, on a local Postgres 16 (`consumer/sql/test_push.sql`): what the public key can and can't do, proofs, untying, Bluesky events, claims, results, moving, forgetting, and relays (their shape, taking them once, who is left out, blocks, and the hourly limit).
 - The suggestion, in Chromium against the built site, with phone, tablet and computer profiles and the clock run forward: not on a first visit at 30 seconds but at four minutes, on a third visit at 20 seconds, "Not now" resting it 14 days, "Got it" ending it, the focus moving to the steps, Install making a stand-in for Chrome's offer and the card going once it was accepted, the dark palette's paper on the bar, the card beside the mark with the dock folded into it on either side, and none of it on a computer, in an arcade game or on Home on a phone. Not tried with the chat open over a room or with the tour out, which need a member's sign-in. Unit tests: `src/lib/install/install.test.ts` (which phone and browser from real user agents, and every rule of when).
 - The dock in the Home Screen copy, on 22 December 2026, in Chromium at an iPhone's size with `navigator.standalone` stood in for and the safe area's insets set over the DevTools protocol only when the viewport tag asked for the whole screen, as iOS does: 34px at the foot held upright, the dock 34px up on Home, the Feed, the Map, Settings and About, with the list of places open above it on Home; Home and Settings in dark as well as light; the tag back as written on its side, and asking again upright; nothing changed without `navigator.standalone`; the mark alone 34px up with the dock folded into it; and Home with a 59px inset at the top as well. Not looked at signed in.
 - In Chromium, against the built site: the service worker registering and controlling the page, a visited page opening offline, the manifest and icons served, the Settings section signed out (off, then on with a stand-in subscription, since headless Chromium has no push service), the iPhone steps with an iPhone's user agent, and the service worker's push handler given three messages over the DevTools protocol (a normal one, one that isn't JSON, and one whose link leads off the site).
 - Coming back from allowing the permission, and signing out with the database out of reach, on 22 December 2026, in Chromium in a wide window and at a phone's width, with the sign-in, the service worker and the database stood in for. Signing out while the person's server is still signing the proof, and a sign-in that had run out when the page opened, followed by the same person or someone else signing in, were tried the same way that day, in a wide window only.
+- The offer under the chat's box, on 23 December 2026, in Chromium in a wide window in light and at a phone's width in dark, with the member and the rooms stood in for. "Turn on" was not followed to a real server.
 
 ## Files
 
@@ -192,6 +223,7 @@ src/lib/push/
   registry.ts     the browser's calls to the database
   relay.ts        who a write in the rooms tells
   push.svelte.ts  turning on and off, tying, relaying
+  AskToTell.svelte      the offer under a line about someone who wasn't told
   PushSettings.svelte   the Settings section
 src/lib/pwa/      the manifest and icons
 src/lib/install/
@@ -206,7 +238,7 @@ src/service-worker/index.ts          caching, showing pushes, opening them
 
 ## Taking it out
 
-To remove it from the database, drop what 004 made:
+To remove it from the database, take messages on Bluesky out first if they are in ([messages.md](messages.md#taking-it-out)), then drop what 004 made:
 
 ```sql
 drop function simcluster.push_relay_claim(text, jsonb), simcluster.push_relays_take(integer),

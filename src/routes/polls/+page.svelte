@@ -14,6 +14,7 @@
 	import { unsent } from '#lib/forum/unsent.svelte.ts';
 	import ModMenu from '#lib/moderation/ModMenu.svelte';
 	import PollCard from '#lib/polls/PollCard.svelte';
+	import AskToTell from '#lib/push/AskToTell.svelte';
 	import { roomById } from '#lib/rooms.ts';
 	import PinIcon from '#lib/talk/PinIcon.svelte';
 	import { pinnedFirst, pinsOn } from '#lib/talk/pins.ts';
@@ -297,6 +298,7 @@
 									type="submit"
 									disabled={!body.trim()}
 								/>
+								{#if !body.trim()}<AskToTell />{/if}
 							</form>
 						</div>
 					{/if}

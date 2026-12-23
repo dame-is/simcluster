@@ -41,12 +41,15 @@ export type OpeningOptions = {
 	named?: () => boolean;
 	/** Whether what someone wrote has not been read yet, and may still come. */
 	coming?: (did: string) => boolean;
+	/** Told once, when the space first has something whole to show. */
+	opened?: () => void;
 };
 
 export class Opening {
 	#sight: (did: string) => Sight;
 	#named: () => boolean;
 	#coming: (did: string) => boolean;
+	#tell: (() => void) | undefined;
 	/** Goes up when what is shown changes: whatever shows it reads this, to look again. */
 	#version = $state(0);
 	/** Everyone who had written in what it opened with. Null until there is something to open with. */
@@ -77,11 +80,13 @@ export class Opening {
 	constructor({
 		sight = () => null,
 		named = () => true,
-		coming = () => false
+		coming = () => false,
+		opened
 	}: OpeningOptions = {}) {
 		this.#sight = sight;
 		this.#named = named;
 		this.#coming = coming;
+		this.#tell = opened;
 	}
 
 	#people = $derived([...new Set([...(this.#cast ?? []), ...(this.#listed ?? [])])]);
@@ -107,8 +112,16 @@ export class Opening {
 		if (!cast || this.awaited.length * 2 > this.#people.length) return false;
 		this.#opened =
 			this.#waited || (this.#named() && cast.every((did) => this.#sight(did) !== 'wait'));
+		if (this.#opened) this.#told();
 		return this.#opened;
 	});
+
+	/** Whoever asked to be told that it has opened is, the once. */
+	#told() {
+		const tell = this.#tell;
+		this.#tell = undefined;
+		tell?.();
+	}
 
 	/** Read by whatever shows the space, so that it looks again when this changes: a number that goes up. */
 	watch(): number {
@@ -182,6 +195,7 @@ export class Opening {
 	/** Open with whatever there is: the space could not be read, or most of it is a long time coming, and the page should say so. */
 	anyway() {
 		this.#anyway = true;
+		this.#told();
 	}
 
 	close() {

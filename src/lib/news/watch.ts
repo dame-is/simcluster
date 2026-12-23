@@ -37,9 +37,9 @@ export const NEWS_MODES: readonly { id: NewsMode; name: string }[] = [
 export const NEW_IN: Partial<Record<RoomId, string>> = {
 	chat: 'Lines in any room’s chat',
 	polls: 'Polls, and comments on them',
-	arcade: 'Scores',
+	arcade: 'People who finished a game',
 	icebreakers: 'Answers, replies to them, and each day’s question',
-	whiteboard: 'Drawings, and notes put up, moved or changed',
+	whiteboard: 'People who drew, or put up, moved or changed a note',
 	rainshare: 'Asks, once the board has been opened that visit',
 	photos: 'Albums, once the photos have been opened that visit'
 };

@@ -294,6 +294,31 @@ describe('SharedRooms', () => {
 		rooms.close();
 	});
 
+	it('goes on asking once a minute in a tab out of view, and at once when it is back', async () => {
+		seed(ADA, make.message('first', Date.now() - 2000));
+		const rooms = await open();
+		rooms.quicken(true);
+		const heard = vi.mocked(document.addEventListener).mock.calls;
+		const turned = heard.find(([type]) => type === 'visibilitychange')![1] as () => void;
+		const seen = (visibilityState: string) => {
+			Object.assign(document, { visibilityState });
+			turned();
+		};
+
+		seen('hidden');
+		seed(ADA, make.message('second'));
+		await vi.advanceTimersByTimeAsync(59_000);
+		expect(texts(rooms)).toEqual(['first']);
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(texts(rooms)).toEqual(['first', 'second']);
+
+		seed(ADA, make.message('third'));
+		seen('visible');
+		await vi.advanceTimersByTimeAsync(1);
+		expect(texts(rooms)).toEqual(['first', 'second', 'third']);
+		rooms.close();
+	});
+
 	it('waits longer than that after a round that failed, even in the chat', async () => {
 		seed(ADA, make.message('from ada', Date.now() - 2000));
 		const rooms = await open();
