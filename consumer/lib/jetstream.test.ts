@@ -139,6 +139,57 @@ describe('Stream', () => {
 		vi.useRealTimers();
 	});
 
+	it('leaves a host that stops partway through a replay, and settles if the other stops there too', () => {
+		vi.useFakeTimers({ now: Date.parse('2026-12-23T10:33:00Z') });
+		FakeSocket.all = [];
+		const stream = new Stream({
+			log: quiet,
+			hosts: ['east', 'west'],
+			onMessage: () => {},
+			socket: (url) => new FakeSocket(url) as unknown as WebSocket
+		});
+		const hosts = () => FakeSocket.all.map((s) => new URL(s.url).host);
+		stream.start(['did:plc:a'], Date.parse('2026-12-22T22:46:00Z') * 1000);
+		FakeSocket.all[0].send(commitAt('2026-12-22T22:51:06.395183Z', 42));
+
+		vi.advanceTimersByTime(29_000);
+		expect(hosts()).toEqual(['east']);
+		vi.advanceTimersByTime(15_000);
+		expect(hosts()).toEqual(['east', 'west']);
+		expect(new URL(FakeSocket.all[1].url).searchParams.get('cursor')).toBe(
+			String(Date.parse('2026-12-22T22:51:04.395Z') * 1000 + 183)
+		);
+
+		// The other host has the same record, dated a little later, and nothing after it.
+		FakeSocket.all[1].send(commitAt('2026-12-22T22:51:06.495183Z', 7));
+		vi.advanceTimersByTime(9 * 60_000);
+		expect(hosts()).toEqual(['east', 'west']);
+
+		// Something new, and then silence while still well behind: worth asking again.
+		FakeSocket.all[1].send(commitAt('2026-12-23T01:00:00.000000Z', 8));
+		vi.advanceTimersByTime(45_000);
+		expect(hosts()).toEqual(['east', 'west', 'east']);
+
+		stream.stop();
+		vi.useRealTimers();
+	});
+
+	it('gives a lane that has caught up ten minutes of quiet', () => {
+		vi.useFakeTimers({ now: Date.parse('2026-12-23T10:33:00Z') });
+		FakeSocket.all = [];
+		const stream = new Stream({
+			log: quiet,
+			onMessage: () => {},
+			socket: (url) => new FakeSocket(url) as unknown as WebSocket
+		});
+		stream.start(['did:plc:a'], Date.parse('2026-12-23T10:30:00Z') * 1000);
+		FakeSocket.all[0].send(commitAt('2026-12-23T10:32:59.000000Z', 1));
+		vi.advanceTimersByTime(9.5 * 60_000);
+		expect(FakeSocket.all).toHaveLength(1);
+		stream.stop();
+		vi.useRealTimers();
+	});
+
 	it('tries again after an error with no close, and counts one with a close once', () => {
 		vi.useFakeTimers();
 		FakeSocket.all = [];

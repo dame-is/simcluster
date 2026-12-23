@@ -105,7 +105,7 @@ While it ran in testing, the process used 170 to 180 MB of memory during the bac
 
 ## Keeping it running
 
-**Where is it?** `node --env-file=consumer/.env consumer/main.ts status` prints the status row (the cursor, the heartbeat, when the graph was last read) and the current pulse. The same row is `simcluster.status` in the table editor. If `heartbeat_at` is more than a few minutes old, the consumer is not running or can't reach Supabase. If the heartbeat is fresh but `seen_us` (microseconds since 1970) is more than about ten minutes old, the consumer is running and its stream isn't bringing anything: `journalctl -u simcluster-consumer` says what the lanes are doing, and a restart picks the stream up again from the cursor.
+**Where is it?** `node --env-file=consumer/.env consumer/main.ts status` prints the status row (the cursor, the heartbeat, when the graph was last read) and the current pulse. The same row is `simcluster.status` in the table editor. If `heartbeat_at` is more than a few minutes old, the consumer is not running or can't reach Supabase. If the heartbeat is fresh but `seen_us` (microseconds since 1970) is more than about ten minutes old, the consumer is running and its stream isn't bringing anything: `journalctl -u simcluster-consumer` says what the lanes are doing. A restart picks the stream up again from the cursor, on the first host in `JETSTREAM_HOSTS`, so it doesn't help by itself if that host is the trouble.
 
 **Updating.** A push to `main` that touches the consumer goes live by itself: see Deploying. Without that set up, `git pull`, then `sudo systemctl restart simcluster-consumer`. If a new version changes the schema, the change comes as a new numbered file in `consumer/sql/`, to run before restarting.
 
@@ -182,7 +182,7 @@ Then save the private half, `/root/simcluster-actions-key`, as the repository se
 
 When someone gains or loses a label, the consumer closes its sockets and opens new ones with the new list of accounts, from the stored cursor; Jetstream v2 has no way to change the accounts on an open socket. A new account's follows and blocks are read from its PDS soon after.
 
-A lane whose socket closes or fails tries the same host again, then the other. One that hears nothing for ten minutes lets go of its socket and goes to the other host, without waiting for the socket to say it has closed: when the other end has died, Node never says so.
+A lane whose socket closes or fails tries the same host again, then the other. One that hears nothing for ten minutes lets go of its socket and goes to the other host, without waiting for the socket to say it has closed: when the other end has died, Node never says so. One that is more than ten minutes behind waits only half a minute, since it should be hearing its replay, and goes back to waiting ten if the other host stops at the same place.
 
 If writes fall behind and 100,000 rows are waiting, it closes the stream until they are written, then opens it again from the cursor. Old records sent again in bulk (an account importing an archive, say) are dropped before they wait, apart from follows and blocks, so in testing a burst of at least 30,000 old likes from one account no longer filled the queue.
 
