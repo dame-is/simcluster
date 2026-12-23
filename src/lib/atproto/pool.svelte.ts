@@ -19,6 +19,7 @@ import { l } from '@atproto/lex-schema';
 import { SpaceCopy, type Copied } from './copy.ts';
 import { Opening, type OpeningOptions } from './opening.svelte.ts';
 import { didResolver } from './resolver.ts';
+import { warmServers } from './servers.ts';
 import { readWhole } from './whole.ts';
 import { missingScope, notAllowed, refusalOf as codeOf } from './xrpc.ts';
 
@@ -109,8 +110,10 @@ export abstract class Pool {
 	/** Begin reading. Each space does this at the end of its own constructor, once all of it is there. */
 	protected async start() {
 		document.addEventListener('visibilitychange', this.#onVisibility);
-		// Nothing is asked of the host until this is done, so the two do not get in each other's way.
+		// The host is asked who has written at once, and its answer waits for this to be done: it
+		// takes the host a few trips to say, and what was kept is a while being read and drawn.
 		this.#running = true;
+		this.#copy.ask();
 		const kept = await this.#copy.restore();
 		this.#running = false;
 		if (this.closed) return;
@@ -209,6 +212,8 @@ export abstract class Pool {
 				listed: (repos) => {
 					const who = repos.map(({ repo }) => repo).filter((repo) => repo !== this.#options.not);
 					if (this.status === 'opening') this.expected = who;
+					// Where their servers are is asked of the directory for all of them at once.
+					void warmServers(repos.map(({ repo }) => repo));
 					this.opening.begin(repos.length, this.#others(who));
 				},
 				tried: () => this.opening.step()

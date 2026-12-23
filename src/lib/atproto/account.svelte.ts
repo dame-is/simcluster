@@ -65,6 +65,7 @@ import {
 import { known } from './known.svelte.ts';
 import { forgetSaved, keepFor, tidySaved } from './saved.ts';
 import { endSession } from './sign-out.ts';
+import { reached } from './timing.ts';
 
 /** This browser's signed-in account, and the permissions asked for when it signed in. */
 const KEY = 'simcluster:account';
@@ -509,6 +510,7 @@ class Account {
 		// Renewing it can put it back in the browser after another tab has taken it out.
 		if (this.#gone(kept.did)) return this.#end(client, session.did, session);
 		this.#tries = 0;
+		reached('Sign-in: picked up');
 		this.#use(session, kept.scope);
 		await this.#pickUpGroup(client, session.did);
 	}
