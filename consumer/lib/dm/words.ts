@@ -1,0 +1,192 @@
+/**
+ * What the Bluesky messages say (docs/messages.md), and what a reply to one
+ * means. Pure, so it can be tested.
+ *
+ * Bluesky can read direct messages. So one says what happened and where, and
+ * never who it was or what they wrote: the rooms are members-only, and so is
+ * who is in them. A link to a line in the chat holds its writer's DID, so
+ * links stop at the room.
+ */
+
+import { RELAY_REASONS, SITE, type RelayReason } from '../push/names.ts';
+import { clip, sitePath } from '../push/messages.ts';
+
+/** What someone can be messaged about: the site's `MESSAGE_KINDS` in src/lib/dm/dm.ts. */
+export const MESSAGE_KINDS = ['rooms', 'announcements'] as const;
+export type MessageKind = (typeof MESSAGE_KINDS)[number];
+
+/** A message as chat.bsky.convo.sendMessage takes it: words, and which of them are links, by their bytes. */
+export type ChatMessage = {
+	text: string;
+	facets: {
+		index: { byteStart: number; byteEnd: number };
+		features: { $type: 'app.bsky.richtext.facet#link'; uri: string }[];
+	}[];
+};
+
+/** News from the queue (dm_take in consumer/sql/006_dm.sql). Nothing in it is trusted: a member's browser wrote the first kind. */
+export type News =
+	| { kind: 'rooms'; why?: unknown; room?: unknown; path?: unknown }
+	| { kind: 'announcements'; text?: unknown; link?: unknown };
+
+/** The most a message says before it leaves the rest to the site. Bluesky takes 1,000 characters. */
+const MOST = 850;
+
+type Piece = { text: string; uri?: string };
+
+/** Put pieces together, some of them links, with where each link is counted in bytes. */
+function put(pieces: Piece[]): ChatMessage {
+	let text = '';
+	const facets: ChatMessage['facets'] = [];
+	for (const piece of pieces) {
+		const byteStart = Buffer.byteLength(text);
+		text += piece.text;
+		if (piece.uri) {
+			facets.push({
+				index: { byteStart, byteEnd: Buffer.byteLength(text) },
+				features: [{ $type: 'app.bsky.richtext.facet#link', uri: piece.uri }]
+			});
+		}
+	}
+	return { text, facets };
+}
+
+const link = (uri: string): Piece => ({ text: uri.replace(/^https?:\/\//, ''), uri });
+
+/** The room something happened in, as a link that says nothing of whose it was. */
+export function roomLink(room: unknown, path: unknown): string {
+	if (room === 'polls') return `${SITE}/polls`;
+	if (room !== 'chat' && room !== 'forum') return `${SITE}/notifications`;
+	const query = typeof path === 'string' ? path.split('#')[0].split('?')[1] : undefined;
+	const channel = new URLSearchParams(query).get('channel');
+	return `${SITE}/chat${channel && /^[a-z0-9-]{1,32}$/.test(channel) ? `?channel=${channel}` : ''}`;
+}
+
+function said(why: RelayReason, room: unknown, times: number): string {
+	const more = times > 1 ? ` ${times} times` : '';
+	const where = room === 'polls' ? 'in a poll' : room === 'forum' ? 'in the forum' : 'in the chat';
+	switch (why) {
+		case 'call':
+			return `You were called to the chat${more}`;
+		case 'mention':
+			return `You were mentioned${more} ${where}`;
+		case 'reply':
+			return times > 1 ? `${times} replies to you ${where}` : `Someone replied to you ${where}`;
+		case 'thread-reply':
+			return times > 1 ? `${times} replies to your thread` : 'Someone replied to your thread';
+		case 'comment':
+			return times > 1 ? `${times} comments on your poll` : 'Someone commented on your poll';
+	}
+}
+
+/** One message with everything waiting for someone, or null when there is nothing in it to say. */
+export function newsMessage(items: readonly News[]): ChatMessage | null {
+	const counted = new Map<string, { why: RelayReason; room: unknown; uri: string; n: number }>();
+	const announced: Piece[][] = [];
+	for (const item of items) {
+		if (item.kind === 'announcements') {
+			const text = typeof item.text === 'string' ? clip(item.text, 500) : '';
+			if (!text) continue;
+			announced.push([
+				{ text: `Announcement: ${text}\n` },
+				// As a push has it: a page of the site, or the one that has an announcement's links.
+				link(
+					SITE +
+						(typeof item.link === 'string' && sitePath(item.link) ? item.link : '/notifications')
+				)
+			]);
+			continue;
+		}
+		const why = item.why as RelayReason;
+		if (!RELAY_REASONS.includes(why)) continue;
+		const uri = roomLink(item.room, item.path);
+		const key = `${why} ${uri}`;
+		const same = counted.get(key);
+		if (same) same.n++;
+		else counted.set(key, { why, room: item.room, uri, n: 1 });
+	}
+	const lines = [
+		...[...counted.values()]
+			.sort((a, b) => RELAY_REASONS.indexOf(a.why) - RELAY_REASONS.indexOf(b.why))
+			.map(({ why, room, uri, n }): Piece[] => [{ text: `${said(why, room, n)}: ` }, link(uri)]),
+		...announced
+	];
+	if (!lines.length) return null;
+	const pieces: Piece[] = [];
+	let length = 0;
+	for (const line of lines) {
+		length += line.reduce((n, p) => n + p.text.length + 1, 0);
+		if (length > MOST && pieces.length) {
+			pieces.push({ text: '\nMore: ' }, link(`${SITE}/notifications`));
+			break;
+		}
+		pieces.push(...(pieces.length ? [{ text: '\n' }] : []), ...line);
+	}
+	return put([...pieces, { text: '\n\nReply STOP to stop these.' }]);
+}
+
+const SETTINGS = link(`${SITE}/settings/notifications`);
+
+/** The first message, which shows them that messages arrive. */
+export function welcome(kinds: readonly MessageKind[]): ChatMessage {
+	const what = !kinds.includes('rooms')
+		? 'for announcements on simcluster.net'
+		: `when someone mentions or replies to you on simcluster.net${kinds.includes('announcements') ? ', and for announcements' : ''}`;
+	return put([
+		{ text: `You’ll get a message here ${what}.\n\nReply STOP to stop, or change what you get: ` },
+		SETTINGS
+	]);
+}
+
+/** The answers to STOP and to START. */
+export const stopped = (): ChatMessage =>
+	put([{ text: 'Okay, no more messages. Reply START to get them again.' }]);
+export const started = (): ChatMessage =>
+	put([{ text: 'Okay, you’ll get them again. Reply STOP to stop.' }]);
+
+const STOP = /^\W*(stop|unsubscribe|opt out)\W*$/i;
+const START = /^\W*(start|unstop|resume)\W*$/i;
+
+export type Word = { word: 'stop' | 'start'; at: number };
+
+/** The last STOP or START `did` said after `since`, in a page of a conversation's messages, or null. */
+export function lastWord(messages: unknown, did: string, since: number): Word | null {
+	let last: Word | null = null;
+	for (const m of Array.isArray(messages) ? messages : []) {
+		if (m?.sender?.did !== did || typeof m.text !== 'string') continue;
+		const at = Date.parse(m.sentAt);
+		if (!(at > since) || (last && at <= last.at)) continue;
+		if (STOP.test(m.text)) last = { word: 'stop', at };
+		else if (START.test(m.text)) last = { word: 'start', at };
+	}
+	return last;
+}
+
+/** Why Bluesky wouldn't let a message through, as dm_people keeps it, or null when it is something else. */
+export function refusal(e: {
+	name?: string;
+	message?: string;
+}): 'follow' | 'off' | 'blocked' | 'gone' | null {
+	switch (e.name) {
+		case 'NotFollowedBySender':
+			return 'follow';
+		case 'MessagesDisabled':
+		case 'ConvoLocked':
+			return 'off';
+		case 'BlockedActor':
+		case 'BlockedSubject':
+			return 'blocked';
+		case 'AccountSuspended':
+		case 'RecipientNotFound':
+			return 'gone';
+		case 'InvalidRequest': {
+			// The same, from before these had names of their own.
+			const message = e.message ?? '';
+			if (/follow/i.test(message)) return 'follow';
+			if (/block/i.test(message)) return 'blocked';
+			return /disabled|not accept/i.test(message) ? 'off' : null;
+		}
+		default:
+			return null;
+	}
+}

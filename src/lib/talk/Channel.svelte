@@ -14,7 +14,9 @@
 	import { store } from '#lib/data/store.svelte.ts';
 	import type { Author, Message, Veil } from '#lib/data/types.ts';
 	import ModMenu from '#lib/moderation/ModMenu.svelte';
+	import { looked } from '#lib/news/looked.svelte.ts';
 	import { snippet } from '#lib/notifications/notes.ts';
+	import AskToTell from '#lib/push/AskToTell.svelte';
 	import { roomById } from '#lib/rooms.ts';
 	import Byline from '#lib/ui/Byline.svelte';
 	import Disc from '#lib/ui/Disc.svelte';
@@ -377,10 +379,10 @@
 		log?.scrollTo({ top: log.scrollHeight, behavior: still() ? 'auto' : 'smooth' });
 	}
 
-	// Read as far as the foot, while the reader is there.
+	// Read as far as the foot, while the reader is there: lines go on coming in to a tab out of view.
 	$effect(() => {
 		const last = said.at(-1);
-		if (!last || !atFoot) return;
+		if (!last || !atFoot || !looked.visible) return;
 		untrack(() => talk.saw(channel, last.at));
 	});
 
@@ -710,6 +712,7 @@
 					Send
 				</button>
 			</form>
+			{#if !draft.trim()}<AskToTell />{/if}
 			{#if !compact}
 				<p class="small muted keys">
 					Enter sends. Shift and Enter starts a new line. @ mentions someone, @@ calls them to {where},

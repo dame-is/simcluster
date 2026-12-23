@@ -36,9 +36,16 @@ export class PushServerError extends Error {
 	}
 }
 
-async function call<T>(fn: string, args: Record<string, unknown>, get: Fetch = fetch): Promise<T> {
+/** Call one of the database's functions. `outlive` has the browser finish sending it even if the tab is closed. */
+export async function call<T>(
+	fn: string,
+	args: Record<string, unknown>,
+	get: Fetch = fetch,
+	outlive = false
+): Promise<T> {
 	const res = await get(`${REST_URL}/rpc/${fn}`, {
 		method: 'POST',
+		...(outlive ? { keepalive: true } : {}),
 		headers: {
 			apikey: PUBLISHABLE_KEY,
 			'Content-Type': 'application/json',
@@ -146,12 +153,14 @@ export async function moveSubscription(
 /**
  * Ask for the people a write in the rooms is about to be told
  * (./relay.ts). `proof` is service auth from the writer's server for
- * RELAY_METHOD. The answer says nothing about who has notifications on.
+ * RELAY_METHOD. The answer says nothing about who has notifications on. A
+ * line is often the last thing someone does before they go, so it is sent
+ * even if the tab closes behind it.
  */
 export async function relay(
 	proof: string,
 	items: readonly RelayItem[],
 	get?: Fetch
 ): Promise<void> {
-	await call('push_relay', { p_proof: proof, p_items: items }, get);
+	await call('push_relay', { p_proof: proof, p_items: items }, get, true);
 }

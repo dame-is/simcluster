@@ -92,6 +92,8 @@ export type RoomsStatus = 'opening' | 'live' | 'missing' | 'denied' | 'error';
 /** How often to ask what changed: in the chat and at the whiteboard, elsewhere. */
 const FAST_MS = 2_000;
 const SLOW_MS = 20_000;
+/** And in a tab that is out of view, so that its title can say what is new, and it can tell of it (src/lib/notifications). */
+const BEHIND_MS = 60_000;
 /** What the wait after a failure is doubled from, wherever the member is, and the longest it gets. */
 const TROUBLE_MS = 5_000;
 const BACKOFF_MS = 60_000;
@@ -412,7 +414,7 @@ export class SharedRooms {
 			this.#schedule(0);
 			this.#sayWhere();
 		} else {
-			clearTimeout(this.#timer);
+			this.#schedule();
 			// The tab may not be looked at again before it goes.
 			void this.#copy.keep();
 		}
@@ -420,14 +422,16 @@ export class SharedRooms {
 
 	#schedule(ms?: number) {
 		clearTimeout(this.#timer);
-		if (this.#closed || document.visibilityState === 'hidden') return;
+		if (this.#closed) return;
 		const wait =
-			ms ??
-			(this.#failures
-				? Math.min(BACKOFF_MS, TROUBLE_MS * 2 ** this.#failures)
-				: this.#fast
-					? FAST_MS
-					: SLOW_MS);
+			document.visibilityState === 'hidden'
+				? BEHIND_MS
+				: (ms ??
+					(this.#failures
+						? Math.min(BACKOFF_MS, TROUBLE_MS * 2 ** this.#failures)
+						: this.#fast
+							? FAST_MS
+							: SLOW_MS));
 		this.#timer = setTimeout(() => void this.#sync(), wait);
 	}
 

@@ -2,8 +2,8 @@
  * The consumer: keeps the stream open for every tracked account, writes
  * what it brings to Supabase in batches, and does the rest on a clock: the
  * roll-ups (simcluster.tick), Crossings (crossings.ts), push notifications
- * (push/clock.ts), the labeler's joins and leaves, and everyone's follows
- * and blocks once a day.
+ * (push/clock.ts), Bluesky messages (dm/clock.ts), the labeler's joins and
+ * leaves, and everyone's follows and blocks once a day.
  *
  * The cursor. Each batch carries the Jetstream time up to which every lane
  * is stored. After a restart, every lane starts a few seconds before that,
@@ -20,11 +20,12 @@ import type { Log } from './log.ts';
 import { labelerEndpoint, readLabels } from './members.ts';
 import { handlesOf, pdsOf } from './net.ts';
 import type { Message, Row } from './parse.ts';
+import { MessageClock } from './dm/clock.ts';
 import { PushClock } from './push/clock.ts';
 import { seedRows } from './seed.ts';
 import { retry, StoreError, type Store } from './store.ts';
 
-export const VERSION = '2026-12-21';
+export const VERSION = '2026-12-23';
 
 const BATCH = 500;
 /** With this many rows waiting (Supabase unreachable for a long while), the stream is let go and picked up again from the cursor. */
@@ -43,6 +44,11 @@ const PUSH_PROOFS_MS = 5_000;
 const PUSH_RELAYS_MS = 3_000;
 const PUSH_EVENTS_MS = 15_000;
 const PUSH_ANNOUNCEMENTS_MS = 60_000;
+/** Someone is on the site waiting for the answer. */
+const MESSAGE_ASKS_MS = 3_000;
+const MESSAGE_SEND_MS = 5_000;
+/** Bluesky's chat can't be listened to, only asked: a STOP is answered within a minute. */
+const MESSAGE_INBOX_MS = 60_000;
 
 type Waiting = { row: Row; lane: number; generation: number; us: number };
 type Status = {
@@ -72,6 +78,7 @@ export class Consumer {
 	#wants: (collection: string) => boolean;
 	#crossings: CrossingsClock;
 	#push: PushClock;
+	#messages: MessageClock;
 
 	constructor(config: Config, store: Store, log: Log) {
 		this.#config = config;
@@ -79,7 +86,13 @@ export class Consumer {
 		this.#log = log;
 		this.#wants = matcher(config.collections);
 		this.#crossings = new CrossingsClock(store, log);
+		this.#messages = new MessageClock(store, log, {
+			sender: config.sender,
+			plc: config.plc,
+			check: (token, method, now) => this.#push.check(token, method, now)
+		});
 		this.#push = new PushClock(store, log, {
+			announced: (due) => this.#messages.announced(due),
 			vapid: config.vapid,
 			subject: config.vapidSubject,
 			announcers: config.announcers,
@@ -120,6 +133,9 @@ export class Consumer {
 		this.#every(PUSH_EVENTS_MS, () => this.#push.events());
 		this.#every(PUSH_ANNOUNCEMENTS_MS, () => this.#push.announcements());
 		this.#every(PUSH_RELAYS_MS, () => this.#push.relays());
+		this.#every(MESSAGE_ASKS_MS, () => this.#messages.asks());
+		this.#every(MESSAGE_SEND_MS, () => this.#messages.send());
+		this.#every(MESSAGE_INBOX_MS, () => this.#messages.inbox());
 		this.#every(LABELS_MS, () => this.#readLabels(false));
 		this.#every(FULL_LABELS_MS, () => this.#readLabels(true));
 		this.#every(IDENTITY_MS, () => this.#refreshIdentities());

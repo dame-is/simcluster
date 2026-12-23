@@ -11,6 +11,7 @@ import {
 	MOST_TITLE,
 	RELAY_REASONS,
 	RELAY_ROOMS,
+	SITE,
 	type PushMessage,
 	type RelayReason,
 	type RelayRoom
@@ -36,7 +37,27 @@ export function clip(text: string, most: number): string {
 }
 
 /** Whether a push can open this: a path on the site, with no doubled slash and no backslash before any ? or #. */
-const sitePath = (path: string) => /^\/\S*$/.test(path) && !/^[^?#]*(?:\/\/|\\)/.test(path);
+export const sitePath = (path: string) => /^\/\S*$/.test(path) && !/^[^?#]*(?:\/\/|\\)/.test(path);
+
+/**
+ * A push in the declarative form of the Push API's draft, which iPhones and
+ * iPads from 18.4 and Macs from Safari 18.5 show by themselves: the system
+ * reads what to show and where it goes, without starting the site's service
+ * worker first. A worker that is slow to start, or doesn't, can no longer
+ * lose one, and Apple's rule against pushes that show nothing can't be broken
+ * by accident. Older ones hand it to the service worker, which reads it too
+ * (src/service-worker/index.ts).
+ *
+ * `navigate` has to be a whole address. There is no `mutable`, which would
+ * bring the worker back into it, and no `data` or `app_badge`, either of
+ * which has a Mac start the browser first. docs/push.md, "Apple's devices".
+ */
+export function declared({ title, body, url, tag }: PushMessage) {
+	return {
+		web_push: 8030,
+		notification: { title, body, navigate: `${SITE}${url ?? '/notifications'}`, tag }
+	};
+}
 
 // ── Announcements ──
 

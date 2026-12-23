@@ -15,6 +15,7 @@
 
 import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 import { page } from '$app/state';
+import { pageTitle } from '#lib/notifications/title.ts';
 import {
 	addressOf,
 	arrive,
@@ -94,7 +95,7 @@ class Trail {
 			const href = hrefOf(from.url);
 			const at = placeOf(from.url.pathname);
 			this.#keep(
-				leave(this.stops, href, window.scrollY, at ? titleIn(document.title, at) : undefined)
+				leave(this.stops, href, window.scrollY, at ? titleIn(pageTitle(), at) : undefined)
 			);
 		});
 
