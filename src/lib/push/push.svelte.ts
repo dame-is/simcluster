@@ -26,6 +26,7 @@ import { group } from '#lib/atproto/group.svelte.ts';
 import { own, XrpcError, missingScope } from '#lib/atproto/xrpc.ts';
 import type { Db } from '#lib/data/types.ts';
 import {
+	atApple,
 	defaultKinds,
 	KINDS,
 	PERSONAL,
@@ -158,6 +159,11 @@ export class Push {
 
 	get kinds(): readonly Kind[] {
 		return this.standing?.kinds ?? [];
+	}
+
+	/** The kinds sent to this device that no tab hears of when they come: Apple's go straight to the screen. */
+	get unheard(): readonly Kind[] {
+		return this.standing && atApple(this.#sub?.endpoint) ? this.kinds : [];
 	}
 
 	/** Whether the device is tied to the person signed in now. */

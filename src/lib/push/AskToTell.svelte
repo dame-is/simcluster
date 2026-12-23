@@ -1,31 +1,25 @@
 <script lang="ts">
 	import { account } from '#lib/atproto/account.svelte.ts';
-	import { nameOf } from '#lib/atproto/names.svelte.ts';
-	import { whoLine } from '#lib/notifications/notes.ts';
 	import { push } from './push.svelte.ts';
 
 	/**
 	 * Under the box a member writes in, once they have written something about
 	 * somebody and their sign-in doesn't let the site have them told
-	 * (./push.svelte.ts, `untold`): it says so and offers to allow it, once.
-	 * Every sign-in since 23 December 2026 asks for the permission, so this is
-	 * for sign-ins from before then and for anyone who turned it down.
+	 * (./push.svelte.ts, `untold`): it offers to turn that on, once. Every
+	 * sign-in since 23 December 2026 asks for the permission, so this is for
+	 * sign-ins from before then and for anyone who turned it down.
 	 *
-	 * Allowing it leaves the page, so whoever draws this leaves it out while
-	 * there is something half written in the box.
+	 * Turning it on leaves the page, for the person's server to ask them, so
+	 * whoever draws this leaves it out while there is something half written in
+	 * the box.
 	 */
-
-	const who = $derived(whoLine([...new Set(push.untold.map(({ to }) => nameOf(to)))]));
 </script>
 
 {#if account.pushing === 'no' && push.untold.length}
 	<p class="small ask" role="status">
-		<span>
-			{who} will find that in the bell next time they’re here, but can’t be sent a notification: your
-			sign-in doesn’t let the site ask {account.server ?? 'your server'} for proof that it was you.
-		</span>
+		<span>Notify people when you mention them?</span>
 		<button class="btn" data-size="small" type="button" onclick={() => account.allowPushing()}>
-			Allow it
+			Turn on
 		</button>
 		<button
 			class="btn"
@@ -49,6 +43,13 @@
 	}
 
 	.ask span {
-		flex: 1 1 22em;
+		margin-right: auto;
+	}
+
+	/* A phone has no room for both buttons beside it. */
+	@media (max-width: 760px) {
+		.ask span {
+			flex-basis: 100%;
+		}
 	}
 </style>

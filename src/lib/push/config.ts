@@ -67,6 +67,15 @@ export const MOST_RELAYED = 20;
 export const RELAY_FRESH_MS = 10 * 60_000;
 
 /**
+ * Whether a subscription is at Apple's push service, whose pushes the
+ * consumer writes so that the phone or computer shows them by itself, with
+ * no word to the service worker (APPLE in consumer/lib/push/names.ts).
+ */
+export function atApple(endpoint: string | null | undefined): boolean {
+	return /^https:\/\/([a-z0-9-]+\.)?push\.apple\.com\//.test(endpoint ?? '');
+}
+
+/**
  * The push services a subscription may point at: the browsers' own. The
  * consumer sends to nothing else, so a subscription cannot be used to make it
  * call an address of someone's choosing.

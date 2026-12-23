@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { account } from '#lib/atproto/account.svelte.ts';
+	import TabSettings from '#lib/notifications/TabSettings.svelte';
 	import HowTo from '#lib/install/HowTo.svelte';
 	import { homeScreen } from '#lib/install/install.svelte.ts';
 	import PushSettings from '#lib/push/PushSettings.svelte';
@@ -9,8 +10,9 @@
 
 	/**
 	 * Notifications, an area of Settings: what is sent to this device while the
-	 * site is closed (src/lib/push, docs/push.md), and how to put the site on a
-	 * phone's home screen, which an iPhone needs before it can be sent
+	 * site is closed (src/lib/push, docs/push.md), what a tab left open tells a
+	 * computer (src/lib/notifications), and how to put the site on a phone's
+	 * home screen, which an iPhone needs before it can be sent
 	 * anything. Each device chooses for itself, so none of this goes to the
 	 * person's account.
 	 */
@@ -21,6 +23,13 @@
 <Setting name="On this device" id="notifications">
 	<PushSettings />
 </Setting>
+
+<!-- A phone puts a tab to sleep soon after it is out of view, and shows no titles: this is for a computer. -->
+{#if !homeScreen.seen.device}
+	<Setting name="From an open tab" id="open-tab">
+		<TabSettings />
+	</Setting>
+{/if}
 
 {#if homeScreen.seen.device || homeScreen.offered || homeScreen.opened}
 	<Setting name="On your home screen" id="home-screen">

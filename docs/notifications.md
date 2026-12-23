@@ -41,7 +41,7 @@ An announcement is a public record in the announcer's own repo, collection `net.
 | `until`     | optional: when it stops showing                                   |
 | `createdAt` | when it was written                                               |
 
-It is not in a space, so anyone can read it. Each visitor's browser finds each announcer's server from their DID document and reads their latest 20 with `com.atproto.repo.listRecords`, when the site opens and every five minutes while the tab is in front. An announcement past its `until` is left out, and so is a link that isn't `https` or a site path. A date in the future is read as now. If an announcer's server can't be reached, what was read from it last time stays up.
+It is not in a space, so anyone can read it. Each visitor's browser finds each announcer's server from their DID document and reads their latest 20 with `com.atproto.repo.listRecords`, when the site opens, every five minutes while the tab is in front, and every 15 while it is out of view. An announcement past its `until` is left out, and so is a link that isn't `https` or a site path. A date in the future is read as now. If an announcer's server can't be reached, what was read from it last time stays up.
 
 Announcements stay pinned above everything else. In the bell's panel, those older than 14 days give way to the rest unless they are new to the person.
 
@@ -102,7 +102,7 @@ The offer sits at the top of the list, under any pinned announcements, so someon
 
 ### Reading
 
-The browser calls `app.bsky.notification.listNotifications` through the person's server with the `atproto-proxy` header, asking for the kinds above. The first read takes up to four pages of 100; after that it reads one page every minute while the tab is in front. Coming back to the tab reads at once only if the last read began more than half a minute ago; otherwise the next one keeps its time. It keeps up to 400, from the last 30 days. For someone with many notifications that can be less than 30 days. For likes and reposts it reads the posts they are about (`app.bsky.feed.getPosts`, 25 at a time), to show a line of each.
+The browser calls `app.bsky.notification.listNotifications` through the person's server with the `atproto-proxy` header, asking for the kinds above. The first read takes up to four pages of 100; after that it reads one page every minute while the tab is in front, and every five while it is out of view. Coming back to the tab reads at once only if the last read began more than half a minute ago; otherwise the next one keeps its time. It keeps up to 400, from the last 30 days. For someone with many notifications that can be less than 30 days. For likes and reposts it reads the posts they are about (`app.bsky.feed.getPosts`, 25 at a time), to show a line of each.
 
 ### Nothing is marked as read on Bluesky
 
@@ -114,9 +114,26 @@ If the server answers that the sign-in lacks the permission, or with 401 or 403,
 
 ## What has been read
 
-How far the list has been read is one time: the newest notification shown when the panel or the page was last open. Anything dated after it is new, except a Bluesky notification from before the person's `seenAt` in their Bluesky app (above). Opening the panel or the page moves it on, and so does anything that arrives while either is open. What was new when it opened keeps its dot until it is opened again.
+How far the list has been read is one time: the newest notification shown when the panel or the page was last open. Anything dated after it is new, except a Bluesky notification from before the person's `seenAt` in their Bluesky app (above). Opening the panel or the page moves it on, and so does anything that arrives while either is open and the tab is in view. What was new when it opened keeps its dot until it is opened again.
 
 It is kept in the browser's `localStorage` (`simcluster:notifications-seen`, and one key per account), and for someone signed in also in their settings space, as `notificationsSeen` on the `net.simcluster.preferences` record ([docs/atproto.md](atproto.md#settings)). So reading on one device clears the bell on the others at their next read of the settings. Tabs of the same browser share it, so reading in one clears the bell in the others at once. It only moves forward: when two devices disagree, the later time wins.
+
+## In the browser's tab
+
+### The count in the title
+
+The bell's count goes before the page's title: "(3) Chat · simcluster.net" (`src/lib/notifications/title.ts`). It is there whether or not the tab is in view, for anyone, with nothing to turn on. A tab out of view goes on reading for it, more slowly: the rooms once a minute, Bluesky every five and announcements every fifteen. Pages set their titles as before, and the layout watches the title and puts the count back in front of each. `pageTitle()` gives the page's own.
+
+### From an open tab
+
+Someone at a computer can have each new thing pop up while the site is open but no tab of it is in view, with "Turn on" under "From an open tab" on the Notifications page in Settings (`src/lib/notifications/tell.svelte.ts`). It is off until then, and kept for the browser (`simcluster:tab-notices` in `localStorage`). Turning it on shows one, since a computer can silence its browser without the site knowing.
+
+- **What pops up is what the bell counts**, less the time away, and only what is new since the tab was last looked at. Each mention, reply, comment and answer does. Of a day's votes on one poll, or one emoji on one line, only the first does. More than three at once come as one line.
+- **It has the words**, where a push has none from the rooms. A push goes through the consumer and a push service; this goes from the page to the computer it is on, and nowhere else.
+- **Once each.** Tabs take turns, with a lock (`navigator.locks`), and keep a list of what has been told (`simcluster:told`), which goes when someone else signs in. A tab in view holds a lock of its own, which is how the others know somebody is looking.
+- **Beside push.** The two can both be on. The service worker says to open tabs what it has shown, and they leave it out. One the tab showed first is replaced by the push without a sound. Apple's devices show pushes without telling the page ([push.md](push.md#apples-devices)), so there a tab leaves out every kind the device gets as a push.
+
+It comes within a minute or two, since browsers slow the timers of tabs out of view. It needs the browser running and the tab still there. Chrome puts tabs that have been left alone for a while to sleep, or lets go of them, but its source says it does neither on its own account to a tab whose site may show notifications (`discard_eligibility_policy.cc` and `cannot_freeze_reason.h` in Chromium, read on 23 December 2026). Under real pressure for memory it still can. What Safari and Firefox do hasn't been looked into. Phones put tabs to sleep almost at once, so the card isn't shown on one: push is for those.
 
 ## What was and wasn't tried
 
@@ -131,6 +148,8 @@ What was tried: unit tests for building notifications from the rooms (`group.tes
 
 The Bluesky list and the filters were looked at with a stand-in session planted in the page, whose server answered with made-up notifications from two Directory accounts and two strangers. That covered the cluster's marked and the rest quieter, the bell counting only the two new ones from the cluster (and not one from before the stand-in's `seenAt`), the simcluster filter leaving out the strangers, and the Bluesky filter on the page. Coming back to the tab, a graph slow to load and two tabs open at once were tried the same way on 22 December 2026. So was dismissing announcements that day, with two made-up ones and a stand-in for the person's server that kept the settings record: at a phone's width in light and in a wide window in dark, by touch and from the keyboard, and on the page with one already dismissed in the account. It has not been tried with a real account, on a real phone or with a screen reader. The member view and the announcement form have not been seen with real data, since nobody could sign in from where this was built.
 
+The count in the title and the notices were tried on 23 December 2026 in Chromium, in a wide window, with the member and the rooms stood in for and two tabs open: nothing popping up while one was in view, one notice for the two of them once neither was, a call taking the place of the mention before it, the lines still counting as unread until the tab was back in view, and the count following from page to page. The tabs were told they were out of view rather than put behind another window. Unit tests: `tell.test.ts`, `title.test.ts`, `src/service-worker/index.test.ts`, and reading once a minute in `src/lib/atproto/rooms.test.ts`. Not tried: a real computer's own notifications, Safari, Firefox, a tab left alone for hours, or pressing one.
+
 ## Files
 
 ```
@@ -144,6 +163,10 @@ src/lib/notifications/
   seen.svelte.ts               how far the list has been read, in this browser (tested)
   dismissed.ts                 which announcements have been dismissed: reading the list, putting two together (pure, tested)
   dismissed.svelte.ts          the same, kept in this browser for each account (tested)
+  title.ts                     the count in the tab's title (tested)
+  tell.ts                      what an open tab tells of, and what each says (pure, tested)
+  tell.svelte.ts               telling it, once between all the tabs
+  TabSettings.svelte           the card under Settings that turns it on
   notifications.svelte.ts      everything together: reading, polling, posting, marking read
   NoteRow.svelte               one notification
   NoteList.svelte              the list, as the panel and the page show it

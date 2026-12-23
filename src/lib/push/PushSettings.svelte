@@ -67,9 +67,7 @@
 		</p>
 		{#if account.pushing !== 'yes'}
 			<p class="small muted">
-				The first time, {account.server ?? 'your server'} asks you to let this site ask it for two proofs:
-				that this device is yours, and that what you write in the rooms is from you, so the people you
-				mention are told too.
+				You’ll be sent to {account.server ?? 'your server'} first, to allow it.
 			</p>
 		{/if}
 	{:else}
@@ -150,9 +148,7 @@
 	{/if}
 	{#if account.pushing === 'no' && account.status === 'in' && !push.mine}
 		<p class="small muted">
-			Choosing what’s about you sends you to {account.server ?? 'your server'} first, to let this site
-			ask it for proof that this device is yours and that what you write in the rooms is from you, and
-			nothing else.
+			For what’s about you, you’ll be sent to {account.server ?? 'your server'} first, to allow it.
 		</p>
 	{/if}
 
@@ -172,9 +168,8 @@
 
 {#if member && account.status === 'in' && account.pushing === 'no' && push.state !== 'unknown' && !(push.state === 'off' && push.reach === 'yes')}
 	<p class="small muted">
-		The people you mention in the rooms are told only once you let this site ask
-		{account.server ?? 'your server'} for proof that it’s you.
-		<button class="link" type="button" onclick={() => account.allowPushing()}>Allow it</button>
+		People aren’t notified when you mention them.
+		<button class="link" type="button" onclick={() => account.allowPushing()}>Turn on</button>
 	</p>
 {/if}
 

@@ -34,6 +34,7 @@ import { serverOf } from '#lib/atproto/servers.ts';
 import { missingScope, own, refusalOf, remote } from '#lib/atproto/xrpc.ts';
 import { clock } from '#lib/data/clock.svelte.ts';
 import { store } from '#lib/data/store.svelte.ts';
+import { looked } from '#lib/news/looked.svelte.ts';
 import { profiles, shown, thumb, wantProfiles } from '#lib/directory/profiles.svelte.ts';
 import { ask, getPosts, POSTS_PER_CALL } from '#lib/feed/appview.ts';
 import { settings } from '#lib/settings/settings.svelte.ts';
@@ -70,6 +71,9 @@ export { ANNOUNCEMENT_MAX };
 const ANNOUNCE_MS = 5 * 60_000;
 /** How often Bluesky is asked for new notifications while the tab is looked at. */
 const BLUESKY_MS = 60_000;
+/** And how often each is in a tab that is out of view, for the count in its title and its notices (./tell.svelte.ts). */
+const ANNOUNCE_BEHIND_MS = 15 * 60_000;
+const BLUESKY_BEHIND_MS = 5 * 60_000;
 /** How many pages of Bluesky notifications are read the first time, at most. */
 const FIRST_PAGES = 4;
 /** How many Bluesky notifications are kept at once. */
@@ -93,6 +97,8 @@ function readFilter(): Filter {
  * again every minute. `error`: the last read failed; it is tried again.
  */
 export type BlueskyStatus = 'off' | 'ask' | 'loading' | 'live' | 'error';
+
+const inView = () => document.visibilityState !== 'hidden';
 
 /** What to call someone the Bluesky profiles this browser has know about. */
 function whoFor(did: string): Who {
@@ -144,7 +150,9 @@ class Notifications {
 
 	/** Every notification there is for this person, newest first. */
 	notes = $derived.by((): Note[] => {
-		const now = clock.now;
+		// The clock ticks twice a minute, and what has only just come in would wait for it: a time
+		// ahead of now is left out. So the clock says when to look again, and not what time it is.
+		const now = Math.max(clock.now, Date.now());
 		const lists: Note[][] = [announcementNotes(this.announcements, whoFor, dismissed.uris)];
 		const me = store.me;
 		if (me) {
@@ -218,9 +226,10 @@ class Notifications {
 				const allows = account.notifying;
 				untrack(() => this.#keepBluesky(session?.did ?? null, allows));
 			});
-			// The list moves on while it is being looked at.
+			// The list moves on while it is being looked at, which one in a tab out of view isn't.
 			$effect(() => {
-				if (this.#watching > 0 && this.notes.length) untrack(() => this.#markSeen());
+				if (this.#watching > 0 && looked.visible && this.notes.length)
+					untrack(() => this.#markSeen());
 			});
 		});
 	}
@@ -249,7 +258,7 @@ class Notifications {
 	}
 
 	#wake = () => {
-		if (document.visibilityState !== 'visible') return;
+		if (!inView()) return;
 		// What was asked only a moment ago is asked again when its time comes, not at every return.
 		const announced = Date.now() - this.#announceAt;
 		if (announced > ANNOUNCE_MS / 2) void this.#announce();
@@ -304,7 +313,7 @@ class Notifications {
 				.sort((a, b) => b.at - a.at);
 		} finally {
 			this.announced = true;
-			if (document.visibilityState === 'visible') this.#announceIn(ANNOUNCE_MS);
+			this.#announceIn(inView() ? ANNOUNCE_MS : ANNOUNCE_BEHIND_MS);
 		}
 	}
 
@@ -481,7 +490,7 @@ class Notifications {
 			this.bluesky = this.#items.length ? 'live' : 'error';
 			this.blueskyError = 'Bluesky did not answer just now. It is asked again in a minute.';
 		}
-		if (document.visibilityState === 'visible') this.#pollBlueskyIn(did, BLUESKY_MS);
+		this.#pollBlueskyIn(did, inView() ? BLUESKY_MS : BLUESKY_BEHIND_MS);
 	}
 
 	/** The words of the posts that likes and reposts are about, through the person's own server. */

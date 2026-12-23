@@ -74,7 +74,7 @@
 		'Keep your settings for this site in a private space in your account',
 		'Join, confirm or leave groups for you, and see where you stand in them',
 		'Send reports and appeals to a group’s moderators',
-		'Show this site’s notifications that a device is yours, and that a line in the rooms is from you, so whoever you mention can be told'
+		'Send notifications to your devices, and to the people you mention'
 	];
 
 	/**
