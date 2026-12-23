@@ -71,8 +71,8 @@ export function standingLine(closeness: Closeness): string | null {
 	const tier = tierOf(closeness);
 	if (tier) return `You’re in the ${tier} ring.`;
 	const { simcluster, simfriends } = closeness.scores;
-	if (simfriends !== undefined) return 'You’re outside both rings.';
-	return simcluster === undefined ? null : 'You’re outside the simcluster ring.';
+	if (simfriends !== undefined) return 'You’re outside both rings for now.';
+	return simcluster === undefined ? null : 'You’re outside the simcluster ring for now.';
 }
 
 /** A score as it is written, with its sign: "+0.12", "−0.30", "0.00". */

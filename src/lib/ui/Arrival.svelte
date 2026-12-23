@@ -379,16 +379,6 @@
 						{:else}
 							<a class="btn" href="{resolve('/about')}#joining" onclick={close}> How it works </a>
 						{/if}
-						{#if !newcomer}
-							<button
-								class="btn"
-								data-kind="quiet"
-								disabled={account.busy}
-								onclick={() => account.signOut()}
-							>
-								Not you? Sign out
-							</button>
-						{/if}
 					{/if}
 				</div>
 			{:else if told.kind === 'unknown'}

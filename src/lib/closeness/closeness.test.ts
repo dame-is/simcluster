@@ -61,8 +61,8 @@ describe('what is said of the scores', () => {
 		[{ simcluster: 0.2, 'simcluster-friends': -0.1 }, 'You’re in the simcluster ring.'],
 		[{ simcluster: -0.35, 'simcluster-friends': 0.12 }, 'You’re in the simfriends ring.'],
 		[{ 'simcluster-friends': 0.12 }, 'You’re in the simfriends ring.'],
-		[{ simcluster: -0.5, 'simcluster-friends': -0.2 }, 'You’re outside both rings.'],
-		[{ simcluster: -0.2 }, 'You’re outside the simcluster ring.'],
+		[{ simcluster: -0.5, 'simcluster-friends': -0.2 }, 'You’re outside both rings for now.'],
+		[{ simcluster: -0.2 }, 'You’re outside the simcluster ring for now.'],
 		[{}, null]
 	])('says where %j stands', (mine, line) => {
 		expect(standingLine(read(mine))).toBe(line);
