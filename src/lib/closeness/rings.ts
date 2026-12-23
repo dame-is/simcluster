@@ -41,6 +41,9 @@ export function distanceOf({ scores }: Closeness): number | null {
 	return 1 + inner / (inner - outer);
 }
 
+/** The edge of the picture, where someone outside both lines goes when the labeler has no score to place them by. */
+export const EDGE = 3;
+
 /** A stretch of the way out from the middle: where it begins and where it ends. */
 export type Band = readonly [from: number, to: number];
 

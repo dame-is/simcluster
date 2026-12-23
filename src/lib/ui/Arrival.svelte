@@ -256,7 +256,7 @@
 	{:else if told}
 		<div class="body" data-kind={told.kind} {@attach fades}>
 			<!-- The picture of how close they are has their face in it already. -->
-			{#if !(newcomer && scores.placing)}
+			{#if !newcomer}
 				<div class="faces" aria-hidden="true">
 					{#if account.did}
 						<Avatar did={account.did} name={account.name} src={me?.avatar} size={44} />

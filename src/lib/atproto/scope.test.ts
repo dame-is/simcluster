@@ -210,15 +210,20 @@ describe('the permission to ask the labeler for someone’s own scores', () => {
 		expect(SCORE_SCOPES).toEqual([`rpc:ooo.ver.mods.temp.getScores?aud=${aud}`]);
 	});
 
-	it('is in the client metadata, and never in signing in', () => {
-		for (const scope of SCORE_SCOPES) expect(ALL_SCOPE.split(' ')).toContain(scope);
-		for (const scope of [SCOPE, POST_SCOPE, FOLLOW_SCOPES.join(' '), REACT_SCOPES.join(' ')])
-			expect(scope).not.toContain(SCORES_METHOD);
+	it('is asked for at every sign-in, and none from before is asked to sign in again for it', () => {
+		for (const scope of SCORE_SCOPES) {
+			expect(ALL_SCOPE.split(' ')).toContain(scope);
+			expect(SCOPE.split(' ')).toContain(scope);
+			expect(SCOPES).not.toContain(scope);
+		}
+		const before = SCOPE.split(' ').filter((scope) => !SCORE_SCOPES.includes(scope));
+		expect(coversSignIn(before.join(' '))).toBe(true);
+		expect(grantsReadingScores(before.join(' '))).toBe(false);
 	});
 
 	it('is yes for what asking for it asks for, and no otherwise', () => {
-		expect(grantsReadingScores([SCOPE, ...SCORE_SCOPES].join(' '))).toBe(true);
-		expect(grantsReadingScores([SCOPE, ...LABEL_PREFS_SCOPES].join(' '))).toBe(false);
+		expect(grantsReadingScores(SCOPE)).toBe(true);
+		expect(grantsReadingScores([...SCOPES, ...LABEL_PREFS_SCOPES].join(' '))).toBe(false);
 		expect(grantsReadingScores(`rpc:${SCORES_METHOD}?aud=did:web:elsewhere.example`)).toBe(false);
 	});
 });

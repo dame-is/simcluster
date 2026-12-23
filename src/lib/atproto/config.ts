@@ -295,8 +295,32 @@ export const WHOLE_SCOPES: string[] = [
 	`rpc:${WHOLE_METHOD}?aud=${encodeURIComponent(HOST_AUDIENCE)}`
 ];
 
+/**
+ * The labeler that gives out the simcluster and simfriends labels, and its
+ * method for how far an account is from each (src/lib/closeness). The
+ * labeler tells a person about themselves only, so the question goes through
+ * their own server, signed as them.
+ */
+export const LABELER = {
+	did: 'did:plc:oz2totnf4oo4sj3n7yxvot57',
+	handle: 'mods.ver.ooo'
+} as const;
+export const LABELER_AUDIENCE = `${LABELER.did}#atproto_labeler`;
+export const SCORES_METHOD = 'ooo.ver.mods.temp.getScores';
+
+/**
+ * Asking the labeler for the person's own scores. Like WHOLE_SCOPES, every
+ * sign-in asks for this and none needs it, so it is not in SCOPES and adding
+ * it sent nobody back to sign in again. Someone who signed in before it was
+ * asked for can allow it on the Group page.
+ */
+export const SCORE_SCOPES: string[] = [
+	`rpc:${SCORES_METHOD}?aud=${encodeURIComponent(LABELER_AUDIENCE)}`
+];
+
 /** What every sign-in asks for. */
-export const SCOPE = [...SCOPES, ...WHOLE_SCOPES].join(' ');
+export const SIGN_IN_SCOPES: string[] = [...SCOPES, ...WHOLE_SCOPES, ...SCORE_SCOPES];
+export const SCOPE = SIGN_IN_SCOPES.join(' ');
 
 /** A Bluesky AppView method, asked through the person's server, at Bluesky's AppView only. */
 const appview = (nsid: string) => `rpc:${nsid}?aud=${encodeURIComponent(APPVIEW_AUDIENCE)}`;
@@ -349,24 +373,6 @@ export const LABEL_PREFS_METHOD = 'app.bsky.actor.getPreferences';
  * keeps the choices about warnings and drops the rest.
  */
 export const LABEL_PREFS_SCOPES: string[] = [appview(LABEL_PREFS_METHOD)];
-
-/**
- * The labeler that gives out the simcluster and simfriends labels, and its
- * method for how far an account is from each (src/lib/closeness). The
- * labeler tells a person about themselves only, so the question goes through
- * their own server, signed as them.
- */
-export const LABELER = {
-	did: 'did:plc:oz2totnf4oo4sj3n7yxvot57',
-	handle: 'mods.ver.ooo'
-} as const;
-export const LABELER_AUDIENCE = `${LABELER.did}#atproto_labeler`;
-export const SCORES_METHOD = 'ooo.ver.mods.temp.getScores';
-
-/** Asking the labeler for the person's own scores. Asked for by the Group page. */
-export const SCORE_SCOPES: string[] = [
-	`rpc:${SCORES_METHOD}?aud=${encodeURIComponent(LABELER_AUDIENCE)}`
-];
 
 /**
  * Posting to Bluesky (src/lib/bluesky/): making posts and replies, editing

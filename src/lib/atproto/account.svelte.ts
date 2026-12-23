@@ -44,7 +44,7 @@ import {
 	SCOPE,
 	SCOPES,
 	SCORE_SCOPES,
-	WHOLE_SCOPES
+	SIGN_IN_SCOPES
 } from './config.ts';
 import {
 	coversSignIn,
@@ -249,10 +249,10 @@ export type Posting = 'unknown' | 'yes' | 'no';
 const allowed = (granted: boolean, asked: boolean): Posting =>
 	granted ? 'yes' : asked ? 'unknown' : 'no';
 
-/** What the sign-in screen offers on top, each a box the person can untick: the Bluesky parts, and how close they are. */
-export type Choice = 'post' | 'react' | 'follow' | 'scores';
+/** The Bluesky parts the sign-in screen offers on top, each a box the person can untick. */
+export type Choice = 'post' | 'react' | 'follow';
 export type Choices = Partial<Record<Choice, boolean>>;
-const CHOICES: readonly Choice[] = ['post', 'react', 'follow', 'scores'];
+const CHOICES: readonly Choice[] = ['post', 'react', 'follow'];
 
 /** An account found from a handle, before signing in: who it is, and where they will sign in. */
 export type Found = {
@@ -782,7 +782,8 @@ class Account {
 	signInAgain() {
 		const who = this.handle ?? this.did;
 		if (!who) return;
-		const kept = (Object.keys(MORE) as More[]).filter((one) => this.#has(one));
+		// Every sign-in asks for their scores, and a trip marked as for those isn't greeted (start).
+		const kept = (Object.keys(MORE) as More[]).filter((one) => one !== 'scores' && this.#has(one));
 		for (const one of Object.keys(MORE) as More[]) asking(MORE[one].key, kept.includes(one));
 		return this.#go(who, { scope: this.#scopeOf(kept) });
 	}
@@ -889,9 +890,7 @@ class Account {
 
 	/** Everything signing in asks for, and these on top, each once (posting and photos both upload pictures). */
 	#scopeOf(extra: readonly More[]): string {
-		return [
-			...new Set([...SCOPES, ...WHOLE_SCOPES, ...extra.flatMap((one) => MORE[one].scopes)])
-		].join(' ');
+		return [...new Set([...SIGN_IN_SCOPES, ...extra.flatMap((one) => MORE[one].scopes)])].join(' ');
 	}
 
 	/** The server refused that part: this sign-in may not after all. */
