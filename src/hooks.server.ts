@@ -8,13 +8,16 @@
  *
  * Every page also asks for the site's two faces from the start, which SvelteKit
  * leaves out unless told: found by way of the stylesheet they come late, and
- * the first words change face in front of the reader.
+ * the first words change face in front of the reader. And its stylesheets are
+ * moved to under the splash, so that the splash doesn't wait for them
+ * (src/lib/ui/sheets.ts).
  */
 
 import type { Handle, ResolveOptions } from '@sveltejs/kit/hooks';
 import { cardFor } from '#lib/og/cards.ts';
 import { shareTags, withTags } from '#lib/og/tags.ts';
 import { world } from '#lib/og/world.ts';
+import { sheetsUnderSplash } from '#lib/ui/sheets.ts';
 
 /** Scripts and stylesheets, as SvelteKit does by itself, and the two faces for Latin letters. */
 const preload: ResolveOptions['preload'] = ({ type, path }) =>
@@ -22,8 +25,16 @@ const preload: ResolveOptions['preload'] = ({ type, path }) =>
 
 export const handle: Handle = ({ event, resolve }) => {
 	const card = cardFor(event.url.pathname, world().bySlug);
-	if (!card) return resolve(event, { preload });
+	if (!card) {
+		return resolve(event, {
+			preload,
+			transformPageChunk: ({ html }) => sheetsUnderSplash(html)
+		});
+	}
 	// The site is served from the root of its origin, as signing in already needs it to be (vite.config.ts).
 	const tags = shareTags(card, __SITE_ORIGIN__ ?? '');
-	return resolve(event, { preload, transformPageChunk: ({ html }) => withTags(html, tags) });
+	return resolve(event, {
+		preload,
+		transformPageChunk: ({ html }) => sheetsUnderSplash(withTags(html, tags))
+	});
 };

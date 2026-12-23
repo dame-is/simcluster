@@ -42,7 +42,7 @@ src/
     og/                 the share cards' pictures, drawn when the site is built
     manifest.webmanifest/ icons/   what installing the site as an app needs, made when the site is built
   service-worker/       keeps pages for offline, shows push notifications (docs/push.md)
-  hooks.server.ts       writes each page's share card tags into its head, and has it ask for the site's fonts from the start
+  hooks.server.ts       writes each page's share card tags into its head, has it ask for the site's fonts from the start, and moves its stylesheets under the splash
   lib/
     rooms.ts            the rooms, and which grid cells each one takes
     place.ts            where an address sits, and what is one level up from it
@@ -89,6 +89,7 @@ src/
     ui/                 the site's tools, the overview, logo, room page frame, compose box, sign-in box,
                         locked view, discs, the trail of places that going back follows,
                         and what shows while something is on its way
+    update/             bringing a new version of the site into a tab that is already open (docs/interface.md, "New versions")
     theme.svelte.ts     light or dark, and which palette
 lexicons/               the shared rooms' record types, as lexicon JSON
 consumer/               a program for a server: everything the cluster's accounts do, from Jetstream

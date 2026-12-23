@@ -7,6 +7,7 @@
 
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { whenAccountChanges } from '#lib/atproto/account-changes.svelte.ts';
+import { anyWords, keepsWords } from '#lib/update/stake.ts';
 import type { Sort } from './community.ts';
 
 class RedthatUi {
@@ -42,3 +43,4 @@ class RedthatUi {
 
 export const redthatUi = new RedthatUi();
 whenAccountChanges(() => redthatUi.forget());
+keepsWords(() => anyWords(redthatUi.drafts.values()));
