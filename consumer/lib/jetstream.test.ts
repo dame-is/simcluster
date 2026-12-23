@@ -101,6 +101,75 @@ describe('Stream', () => {
 		vi.useRealTimers();
 	});
 
+	it('leaves a silent socket for the other host, though it never says it has closed', () => {
+		vi.useFakeTimers({ now: Date.parse('2026-12-22T22:46:00Z') });
+		FakeSocket.all = [];
+		const got: Message[] = [];
+		const stream = new Stream({
+			log: quiet,
+			hosts: ['east', 'west'],
+			onMessage: (m) => got.push(m),
+			socket: (url) => new FakeSocket(url) as unknown as WebSocket
+		});
+		stream.start(['did:plc:a'], 0);
+		const dead = FakeSocket.all[0];
+		dead.send(commitAt('2026-12-22T22:45:59.000000Z', 42));
+		// What Node does when the other end has gone: it waits for an answer that never comes.
+		dead.close = () => {
+			dead.readyState = 2;
+		};
+
+		vi.advanceTimersByTime(9 * 60_000);
+		expect(FakeSocket.all).toHaveLength(1);
+		vi.advanceTimersByTime(3 * 60_000);
+		expect(dead.readyState).toBe(2);
+		expect(FakeSocket.all).toHaveLength(2);
+		const next = new URL(FakeSocket.all[1].url);
+		expect(next.host).toBe('west');
+		expect(next.searchParams.get('cursor')).toBe(String(Date.parse('2026-12-22T22:45:57Z') * 1000));
+
+		// What the old socket says after that is left alone.
+		dead.send(commitAt('2026-12-22T22:46:01.000000Z', 43));
+		dead.onclose?.();
+		vi.advanceTimersByTime(60_000);
+		expect(got).toHaveLength(1);
+		expect(FakeSocket.all).toHaveLength(2);
+
+		stream.stop();
+		vi.useRealTimers();
+	});
+
+	it('tries again after an error with no close, and counts one with a close once', () => {
+		vi.useFakeTimers();
+		FakeSocket.all = [];
+		const stream = new Stream({
+			log: quiet,
+			hosts: ['east', 'west'],
+			onMessage: () => {},
+			socket: (url) => new FakeSocket(url) as unknown as WebSocket
+		});
+		stream.start(['did:plc:a'], 5_000_000);
+
+		// A refused connection, as Node 22.19 has it: an error, and still connecting.
+		FakeSocket.all[0].readyState = 0;
+		FakeSocket.all[0].close = () => {};
+		FakeSocket.all[0].onerror?.();
+		vi.advanceTimersByTime(3000);
+		expect(FakeSocket.all).toHaveLength(2);
+		expect(new URL(FakeSocket.all[1].url).host).toBe('east');
+
+		// And as later ones do: an error, then a close.
+		FakeSocket.all[1].readyState = 3;
+		FakeSocket.all[1].onerror?.();
+		FakeSocket.all[1].onclose?.();
+		vi.advanceTimersByTime(5000);
+		expect(FakeSocket.all).toHaveLength(3);
+		expect(new URL(FakeSocket.all[2].url).host).toBe('west');
+
+		stream.stop();
+		vi.useRealTimers();
+	});
+
 	it('counts a caught-up, quiet lane as seen up to just before now', () => {
 		FakeSocket.all = [];
 		let now = Date.parse('2026-12-20T12:00:00Z');
