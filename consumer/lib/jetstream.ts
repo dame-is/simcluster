@@ -13,6 +13,12 @@
  * host it picks up from the sequence number; on the other host, from a
  * couple of seconds before the time (sequence numbers are per host). Both
  * replay a little, and simcluster.ingest() keeps each record once.
+ *
+ * A lane never waits to be told that its socket is gone. Node doesn't always
+ * say: closing a socket whose other end has died sends no close event, and on
+ * Node 22.19 a refused connection sends only an error. So a lane lets go of its
+ * socket on whichever comes first of a close, an error and ten minutes of
+ * silence, and opens another.
  */
 
 import { readMessage, type Message } from './parse.ts';
@@ -24,7 +30,7 @@ const PATH = '/xrpc/network.bsky.jetstream.subscribeEvents';
 
 /** The most accounts in one lane: the address stays near 6 KB. */
 export const MOST_PER_LANE = 150;
-/** A lane silent this long is reopened, in case its socket died without closing. */
+/** A lane silent this long is reopened on the other host, in case its socket died without closing. */
 const SILENT_MS = 10 * 60 * 1000;
 /** An event seen this close to now means the lane has caught up. */
 const NEAR_MS = 10 * 1000;
@@ -177,6 +183,7 @@ export class Stream {
 		const url = addressOf(host, lane.dids, cursor, this.#options.collections);
 		const socket = this.#options.socket ? this.#options.socket(url) : new WebSocket(url);
 		lane.socket = socket;
+		lane.lastMessageAt = (this.#options.now ?? Date.now)();
 		const asked = cursor;
 
 		socket.onmessage = (event) => {
@@ -212,40 +219,43 @@ export class Stream {
 			this.#options.onMessage(message, this.#lanes.indexOf(lane), generation);
 		};
 
-		socket.onclose = () => {
-			if (lane.socket !== socket) return;
-			lane.socket = null;
-			lane.live = false;
-			if (this.#stopped || generation !== this.#generation) return;
-			lane.fails += 1;
-			const switching = lane.fails % 2 === 0;
-			if (switching) lane.host += 1;
-			const wait = Math.min(30_000, 1000 * 2 ** Math.min(lane.fails, 5)) + Math.random() * 500;
-			this.#options.log.warn(
-				`stream: lane ${this.#lanes.indexOf(lane)} closed (${lane.fails} in a row); again in ${Math.round(wait / 1000)}s`
-			);
-			lane.retry = setTimeout(() => {
-				const next = !switching && lane.seq !== null ? lane.seq : lane.lastUs - OVERLAP_US;
-				if (switching) lane.seq = null;
-				this.#open(lane, next);
-			}, wait);
-		};
+		socket.onclose = () => this.#lost(lane, socket, 'closed');
+		socket.onerror = () => this.#lost(lane, socket, 'failed');
+	}
 
-		socket.onerror = () => {
-			// onclose follows and decides what to do.
-		};
+	/**
+	 * Let go of a lane's socket and open another in a while: on the same host
+	 * the first time, on the other every second time in a row, and on the
+	 * other at once if the socket went silent. Only the first word about a
+	 * socket counts, so an error with a close after it is one failure.
+	 */
+	#lost(lane: Lane, socket: WebSocket, how: 'closed' | 'failed' | 'silent') {
+		if (lane.socket !== socket) return;
+		lane.socket = null;
+		lane.live = false;
+		// After an error, or with nobody at the other end, it may still be half open.
+		if (socket.readyState <= 1) socket.close();
+		if (this.#stopped) return;
+		lane.fails += 1;
+		const switching = how === 'silent' || lane.fails % 2 === 0;
+		if (switching) lane.host += 1;
+		const wait = Math.min(30_000, 1000 * 2 ** Math.min(lane.fails, 5)) + Math.random() * 500;
+		const what = how === 'silent' ? 'silent for 10 minutes' : how;
+		this.#options.log.warn(
+			`stream: lane ${this.#lanes.indexOf(lane)} ${what} (${lane.fails} in a row); again in ${Math.round(wait / 1000)}s`
+		);
+		lane.retry = setTimeout(() => {
+			const next = !switching && lane.seq !== null ? lane.seq : lane.lastUs - OVERLAP_US;
+			if (switching) lane.seq = null;
+			this.#open(lane, next);
+		}, wait);
 	}
 
 	#checkSilence() {
 		const now = (this.#options.now ?? Date.now)();
 		for (const lane of this.#lanes) {
-			if (lane.socket && now - lane.lastMessageAt > SILENT_MS) {
-				this.#options.log.warn(
-					`stream: lane ${this.#lanes.indexOf(lane)} silent for 10 minutes; reopening`
-				);
-				lane.lastMessageAt = now;
-				lane.socket.close();
-			}
+			if (lane.socket && now - lane.lastMessageAt > SILENT_MS)
+				this.#lost(lane, lane.socket, 'silent');
 		}
 	}
 }
