@@ -9,7 +9,13 @@
  * does nothing, since nothing it sent could be read.
  */
 
-import { PUSH_AUDIENCE, REGISTER_METHOD, RELAY_METHOD } from './names.ts';
+import {
+	atApple,
+	PUSH_AUDIENCE,
+	REGISTER_METHOD,
+	RELAY_METHOD,
+	type PushMessage
+} from './names.ts';
 import type { Log } from '../log.ts';
 import { getJson, pdsOf, REPO, sleep, type FetchJson } from '../net.ts';
 import { StoreError, type Store } from '../store.ts';
@@ -17,6 +23,7 @@ import { verifiedHandle, type HandleDeps } from './handles.ts';
 import {
 	ANNOUNCEMENT,
 	announcementMessage,
+	declared,
 	eventMessage,
 	freshAnnouncements,
 	postUri,
@@ -49,6 +56,8 @@ export const ASK_AGAIN_MS = 15_000;
  * enough to ask once more, since the page that sent it looks for half a minute.
  */
 export const PROOF_WAIT_MS = 20_000;
+/** How long before a push that its service couldn't take just then is tried again, once. */
+export const SEND_AGAIN_MS = 2000;
 /** The most relays held while their keys can't be asked for. */
 const MOST_HELD = 100;
 
@@ -153,16 +162,25 @@ export class PushClock {
 		}
 	}
 
-	async #send(subs: Subscription[], message: object, urgency: 'normal' | 'high' = 'normal') {
+	async #send(subs: Subscription[], message: PushMessage, urgency: 'normal' | 'high' = 'normal') {
 		const vapid = this.#options.vapid!;
-		const sent: Sent[] = await lanes(subs, (sub) =>
-			sendPush(sub, message, {
+		const post = (sub: Subscription) =>
+			sendPush(sub, atApple(sub.endpoint) ? declared(message) : message, {
 				keys: vapid,
 				subject: this.#options.subject,
 				urgency,
 				fetch: this.#options.fetch
-			})
+			});
+		const sent: Sent[] = await lanes(subs, post);
+		// No answer, a service in trouble or one that has had enough for now: worth one more try.
+		const again = sent.flatMap(({ ok, gone, status }, i) =>
+			!ok && !gone && (status === 0 || status === 429 || status >= 500) ? [i] : []
 		);
+		if (again.length) {
+			await sleep(SEND_AGAIN_MS);
+			const second = await lanes(again, (i) => post(subs[i]));
+			again.forEach((i, k) => (sent[i] = second[k]));
+		}
 		if (sent.length) {
 			await this.#store.rpc('push_results', {
 				p_results: sent.map(({ endpoint, ok, gone }) => ({ endpoint, ok, gone }))

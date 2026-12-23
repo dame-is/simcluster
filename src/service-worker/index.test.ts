@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { declared } from '../../consumer/lib/push/messages.ts';
 
 /*
  * The service worker against a pretend browser: what it answers a page's
@@ -161,6 +162,24 @@ describe('a notification', () => {
 			path: '/chat#line-a',
 			tag: 'rooms:chat'
 		});
+	});
+
+	it('reads the form Apple’s devices are sent, where the system leaves it to the worker', async () => {
+		const shown = vi.spyOn(worker.registration, 'showNotification');
+		const push = (message: object) => tell('push', { data: { json: () => message } });
+
+		const message = { title: '@ada mentioned you', url: '/chat#line-a', tag: 'rooms:chat' };
+		await push(declared(message));
+		expect(shown.mock.lastCall![0]).toBe('@ada mentioned you');
+		expect(shown.mock.lastCall![1]).toMatchObject({
+			tag: 'rooms:chat',
+			data: { url: '/chat#line-a' }
+		});
+
+		await push({ web_push: 8030, notification: { title: 'Hi', navigate: 'https://example.com/' } });
+		expect(shown.mock.lastCall![1].data).toEqual({ url: '/notifications' });
+		await push({ web_push: 8030 });
+		expect(shown.mock.lastCall![0]).toBe('simcluster.net');
 	});
 
 	it('opens the page of the site it names', async () => {

@@ -52,6 +52,16 @@ export function isPushEndpoint(endpoint: unknown): endpoint is string {
 	);
 }
 
+/** The site's address, for a push that has to give a page's in full. */
+export const SITE = 'https://simcluster.net';
+
+/**
+ * Whether a subscription is at Apple's push service (atApple in the site's
+ * copy). Those are sent the declarative form (`declared` in messages.ts).
+ */
+export const atApple = (endpoint: string): boolean =>
+	/^https:\/\/([a-z0-9-]+\.)?push\.apple\.com\//.test(endpoint);
+
 /** What a notification carries to the service worker, as JSON (src/service-worker/index.ts reads it). */
 export type PushMessage = {
 	title: string;

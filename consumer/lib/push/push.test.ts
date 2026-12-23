@@ -17,11 +17,19 @@ import { SITE_NAME } from '#lib/site.ts';
 import { DEFAULT_ANNOUNCERS, readConfig } from '../config.ts';
 import type { Log } from '../log.ts';
 import { StoreError } from '../store.ts';
-import { ASK_AGAIN_MS, PROOF_WAIT_MS, PushClock, RELAY_STALE_MS, ROUND_WAIT_MS } from './clock.ts';
+import {
+	ASK_AGAIN_MS,
+	PROOF_WAIT_MS,
+	PushClock,
+	RELAY_STALE_MS,
+	ROUND_WAIT_MS,
+	SEND_AGAIN_MS
+} from './clock.ts';
 import * as names from './names.ts';
 import {
 	announcementMessage,
 	clip,
+	declared,
 	eventMessage,
 	freshAnnouncements,
 	reasonFor,
@@ -246,6 +254,20 @@ describe('what the consumer and the site agree on', () => {
 		expect(names.REGISTER_METHOD).toBe(site.REGISTER_METHOD);
 		expect(names.MOST_TITLE).toBe(site.MOST_TITLE);
 		expect(names.MOST_BODY).toBe(site.MOST_BODY);
+	});
+
+	it('knows Apple’s push service from the rest, both sides the same', () => {
+		for (const [endpoint, apple] of [
+			['https://web.push.apple.com/QHx', true],
+			['https://api-2.push.apple.com/QHx', true],
+			['https://fcm.googleapis.com/fcm/send/x', false],
+			['https://push.apple.com.example.com/x', false],
+			['https://example.com/https://web.push.apple.com/', false]
+		] as const) {
+			expect(names.atApple(endpoint), endpoint).toBe(apple);
+			expect(site.atApple(endpoint), endpoint).toBe(apple);
+		}
+		expect(site.atApple(null)).toBe(false);
 	});
 
 	it('imports nothing from outside consumer/, which the droplet would not restart for', () => {
@@ -592,6 +614,24 @@ describe('what a push from the rooms says', () => {
 	});
 });
 
+describe('the form Apple’s devices show by themselves', () => {
+	it('has a title and a whole address, which is all it needs, and nothing that wakes the browser', () => {
+		const push = relayMessage(
+			{ ref: 'a/b', to: 'did:plc:bo', why: 'mention', room: 'chat', path: '/chat#line-a~b' },
+			'ada.example.com'
+		)!;
+		const { web_push, notification, ...rest } = declared(push);
+		expect(web_push).toBe(8030);
+		expect(rest).toEqual({});
+		expect(notification.title).toBe('@ada.example.com mentioned you in the chat');
+		expect(new URL(notification.navigate).href).toBe('https://simcluster.net/chat#line-a~b');
+		expect(notification).not.toHaveProperty('data');
+		expect(declared({ title: 'Hi' }).notification.navigate).toBe(
+			'https://simcluster.net/notifications'
+		);
+	});
+});
+
 describe('a writer’s handle', () => {
 	const did = 'did:plc:ewvi7nxzyoun6zhxrhs64oiz';
 	const doc = { id: did, alsoKnownAs: ['at://Ada.Example.com'] };
@@ -830,6 +870,80 @@ describe('the push clock', () => {
 		expect(posted).toHaveLength(0);
 	});
 
+	it('writes to Apple’s devices in the form they show by themselves, and to the rest as before', async () => {
+		const auth = 'BTBZMqHH6r4Tts7J_aSIgg';
+		const store = fakeStore();
+		store.subs = [
+			{ endpoint: 'https://web.push.apple.com/one', p256dh, auth },
+			{ endpoint: 'https://fcm.googleapis.com/fcm/send/two', p256dh, auth }
+		];
+		const said = new Map<string, unknown>();
+		const clock = new PushClock(store, quiet, {
+			vapid: makeVapidKeys(),
+			subject: 'https://example.com',
+			announcers: [did],
+			plc: 'https://plc.example',
+			appview: 'https://appview.example',
+			get,
+			fetch: (async (url: string, init: RequestInit) => {
+				said.set(
+					url,
+					JSON.parse(
+						open(init.body as unknown as Buffer, browser, fromB64url(auth))
+							.subarray(0, -1)
+							.toString()
+					)
+				);
+				return new Response(null, { status: 201 });
+			}) as unknown as typeof fetch
+		});
+		expect(await clock.announcements(now)).toBe(2);
+		expect(said.get('https://web.push.apple.com/one')).toEqual({
+			web_push: 8030,
+			notification: {
+				title: 'simcluster.net',
+				body: 'Hello all',
+				navigate: 'https://simcluster.net/notifications',
+				tag: 'announcement:3new'
+			}
+		});
+		expect(said.get('https://fcm.googleapis.com/fcm/send/two')).toMatchObject({
+			title: 'simcluster.net',
+			url: '/notifications'
+		});
+	});
+
+	it('tries a push once more when its service was in trouble, and no more than that', async () => {
+		vi.useFakeTimers({ now });
+		const auth = 'BTBZMqHH6r4Tts7J_aSIgg';
+		const answers: Record<string, number[]> = {
+			'https://web.push.apple.com/busy': [503, 201],
+			'https://web.push.apple.com/down': [500, 500],
+			'https://web.push.apple.com/gone': [410]
+		};
+		const store = fakeStore();
+		store.subs = Object.keys(answers).map((endpoint) => ({ endpoint, p256dh, auth }));
+		const clock = new PushClock(store, quiet, {
+			vapid: makeVapidKeys(),
+			subject: 'https://example.com',
+			announcers: [did],
+			plc: 'https://plc.example',
+			appview: 'https://appview.example',
+			get,
+			fetch: (async (url: string) =>
+				new Response(null, { status: answers[url].shift() })) as unknown as typeof fetch
+		});
+		const sending = clock.announcements(now);
+		await vi.advanceTimersByTimeAsync(SEND_AGAIN_MS);
+		expect(await sending).toBe(1);
+		expect(Object.values(answers).flat()).toEqual([]);
+		expect(store.calls.find((c) => c.fn === 'push_results')!.args.p_results).toEqual([
+			{ endpoint: 'https://web.push.apple.com/busy', ok: true, gone: false },
+			{ endpoint: 'https://web.push.apple.com/down', ok: false, gone: false },
+			{ endpoint: 'https://web.push.apple.com/gone', ok: false, gone: true }
+		]);
+	});
+
 	it('sends a Bluesky reply only to the devices of the person it is about, with the post’s words', async () => {
 		const store = fakeStore();
 		store.subs = [
@@ -1049,7 +1163,8 @@ describe('the push clock', () => {
 			},
 			fetch: (async (_url: string, init: RequestInit) => {
 				const opened = open(init.body as Buffer, browser, fromB64url(auth));
-				titles.push(JSON.parse(opened.subarray(0, -1).toString()).title);
+				const message = JSON.parse(opened.subarray(0, -1).toString());
+				titles.push((message.notification ?? message).title);
 				return new Response(null, { status: 201 });
 			}) as unknown as typeof fetch,
 			handles: { txt: found.txt, text: async () => null }

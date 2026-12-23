@@ -102,10 +102,29 @@ async function page(event: FetchEvent, url: URL): Promise<Response> {
 
 // ── Push ──
 
+/**
+ * The form Apple's devices are sent, which newer ones show without this
+ * worker (`declared` in consumer/lib/push/messages.ts): the same things under
+ * other names, with the whole address of the page.
+ */
+type Declared = { web_push: 8030; notification?: { navigate?: unknown } & Partial<PushMessage> };
+
+function plain(message: Partial<PushMessage> | Declared | null | undefined) {
+	if (!message || !('web_push' in message)) return message;
+	const { notification } = message;
+	if (typeof notification?.navigate !== 'string') return notification;
+	const { origin } = sw.location;
+	const { navigate } = notification;
+	return {
+		...notification,
+		url: navigate.startsWith(`${origin}/`) ? navigate.slice(origin.length) : undefined
+	};
+}
+
 /** What a push says, or a plain note if it says nothing readable: a browser expects every push to show something. */
 function read(event: PushEvent): PushMessage {
 	try {
-		const message = event.data?.json() as Partial<PushMessage> | undefined;
+		const message = plain(event.data?.json()) as Partial<PushMessage> | undefined;
 		if (message && typeof message.title === 'string' && message.title) {
 			return {
 				title: message.title,
