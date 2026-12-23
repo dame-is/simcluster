@@ -2,7 +2,8 @@
 	import { access } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { SITE_NAME } from '#lib/site.ts';
-	import { PERSONAL, type Kind } from './config.ts';
+	import { personal } from './config.ts';
+	import KindPicker from './KindPicker.svelte';
 	import { push } from './push.svelte.ts';
 
 	/**
@@ -11,31 +12,8 @@
 	 * Each browser holds its own subscription, so each device is its own.
 	 */
 
-	const KIND_TEXT: Record<Kind, { name: string; about: string }> = {
-		rooms: {
-			name: 'The rooms',
-			about:
-				'Mentions, calls to the chat with @@, replies to you there and comments on your polls. It says who and where, not what they wrote.'
-		},
-		announcements: {
-			name: 'Announcements',
-			about: 'What the site’s announcers post for everyone.'
-		},
-		bluesky: {
-			name: 'Bluesky, from the cluster',
-			about:
-				'Replies, mentions, quotes and new follows from accounts in the cluster. Not likes or reposts.'
-		}
-	};
-
-	const toggled = (kind: Kind, on: boolean): Kind[] =>
-		on ? [...push.kinds.filter((k) => k !== kind), kind] : push.kinds.filter((k) => k !== kind);
-
 	const tiedElsewhere = $derived(!!push.standing?.did && push.standing.did !== account.did);
 	const member = $derived(access().kind === 'member');
-	/** Whether a kind can be chosen here: one about the person needs them signed in, and the rooms a member. */
-	const choosable = (kind: Kind) =>
-		!PERSONAL.includes(kind) || (account.status === 'in' && (kind !== 'rooms' || member));
 </script>
 
 {#if push.state === 'unknown'}
@@ -62,8 +40,8 @@
 {:else if push.state === 'off'}
 	{#if member}
 		<p>
-			Mentions and replies in the rooms, and announcements, sent to this device even with the site
-			closed. You choose which once they’re on.
+			Mentions, announcements and a weekly digest, sent to this device even with the site closed.
+			You can change which once they’re on.
 		</p>
 		{#if account.pushing !== 'yes'}
 			<p class="small muted">
@@ -92,39 +70,18 @@
 		Your browser asks first. They travel sealed through its own push service, which can’t read them.
 	</p>
 {:else if push.state === 'on'}
-	<fieldset class="kinds">
-		<legend class="small muted">Send this device</legend>
-		{#each Object.entries(KIND_TEXT) as [id, text] (id)}
-			{const kind = $derived(id as Kind)}
-			{const personal = $derived(PERSONAL.includes(kind))}
-			<label class="kind">
-				<input
-					type="checkbox"
-					checked={push.kinds.includes(kind)}
-					disabled={push.busy || !choosable(kind)}
-					onchange={async (event) => {
-						const box = event.currentTarget;
-						await push.choose(toggled(kind, box.checked));
-						// Not kept (refused, or off to their server to allow it): show what is.
-						box.checked = push.kinds.includes(kind);
-					}}
-				/>
-				<span>
-					<strong>{text.name}</strong>
-					<span class="small">{text.about}</span>
-					{#if personal && account.status !== 'in'}
-						<span class="small muted">Sign in to choose this: it’s about your account.</span>
-					{:else if kind === 'rooms' && !member}
-						<span class="small muted">For members of the group.</span>
-					{/if}
-				</span>
-			</label>
-		{/each}
-	</fieldset>
+	<KindPicker
+		kinds={push.kinds}
+		bluesky
+		{member}
+		signedIn={account.status === 'in'}
+		busy={push.busy}
+		choose={(kinds) => push.choose(kinds)}
+	/>
 
 	{#if push.standing?.checking}
 		<p class="small" role="status">Checking that this device is yours…</p>
-	{:else if push.mine && push.kinds.some((k) => PERSONAL.includes(k))}
+	{:else if push.mine && push.kinds.some(personal)}
 		<p class="small muted">
 			This device is tied to your account, so it’s sent what’s about you. Signing out lets it go.
 		</p>
@@ -163,7 +120,7 @@
 			Turn off on this device
 		</button>
 	</div>
-	<p class="small muted">Reactions, votes, new threads and the rest stay in the bell.</p>
+	<p class="small muted">Reactions, votes and the rest stay in the bell.</p>
 {/if}
 
 {#if member && account.status === 'in' && account.pushing === 'no' && push.state !== 'unknown' && !(push.state === 'off' && push.reach === 'yes')}
@@ -182,35 +139,6 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 8px;
-	}
-
-	.kinds {
-		display: grid;
-		gap: 10px;
-		margin: 0;
-		padding: 0;
-		border: 0;
-	}
-
-	.kinds legend {
-		margin-bottom: 6px;
-		padding: 0;
-	}
-
-	.kind {
-		display: grid;
-		grid-template-columns: auto 1fr;
-		gap: 10px;
-		align-items: start;
-	}
-
-	.kind input {
-		margin-top: 0.25em;
-	}
-
-	.kind > span {
-		display: grid;
-		gap: 2px;
 	}
 
 	.link {

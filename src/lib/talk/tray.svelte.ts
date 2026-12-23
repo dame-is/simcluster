@@ -46,6 +46,15 @@ export class Tray {
 	 */
 	unsent = $state.raw<Words | null>(null);
 
+	/**
+	 * Whether anything is here that only this tab has: pictures chosen, being
+	 * made ready or on their way, or the words of a line that didn't send.
+	 * Loading the page again would lose it (src/lib/update/stake.ts).
+	 */
+	get holds(): boolean {
+		return this.chosen.length > 0 || this.reading > 0 || this.sending || this.unsent !== null;
+	}
+
 	/** Take these files, as far as a line has room, and make each ready. */
 	async add(files: readonly Blob[]) {
 		if (!files.length || this.sending) return;

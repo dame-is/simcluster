@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 	import { GROUP } from '#lib/atproto/config.ts';
+	import { push } from '#lib/push/push.svelte.ts';
 	import { REPO_URL, SITE_NAME } from '#lib/site.ts';
 	import { fold } from '#lib/ui/motion.ts';
 	import {
@@ -290,6 +291,7 @@
 			space.dismiss();
 			return;
 		}
+		void push.relayNews('rainshare');
 		reset(draft.kind);
 		onasked(id);
 	}

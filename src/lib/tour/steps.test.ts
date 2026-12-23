@@ -229,6 +229,18 @@ describe('what is kept', () => {
 		expect(joinTours(a, undefined)).toBe(a);
 	});
 
+	it('keeps when notifications were first answered, from whichever device', () => {
+		const none = { rooms: [], tasks: [] };
+		const early = { ...none, notices: '2026-12-01T10:00:00.000Z' };
+		const late = { ...none, notices: '2026-12-02T10:00:00.000Z' };
+		expect(tourOf(early)).toEqual(early);
+		expect(tourOf({ ...none, notices: 'yes' })).toEqual(none);
+		expect(joinTours(early, late)).toEqual(early);
+		expect(joinTours(none, late)).toEqual(late);
+		expect(tourAhead(early, none)).toBe(true);
+		expect(tourAhead(none, early)).toBe(false);
+	});
+
 	it('knows when one is ahead of the other', () => {
 		const theirs = { rooms: ['chat', 'map'], tasks: ['chat'], greeted: iso(NOW - 5000) };
 		expect(tourAhead({ rooms: ['map'], tasks: [] }, theirs)).toBe(false);

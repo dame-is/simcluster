@@ -4,6 +4,7 @@ import * as site from '#lib/dm/dm.ts';
 import { readConfig } from '../config.ts';
 import { quiet } from '../log.ts';
 import { StoreError } from '../store.ts';
+import { RELAY_REASONS, RELAY_ROOMS } from '../push/names.ts';
 import type { Checked } from '../push/proof.ts';
 import { Chat, REFUSED_PAUSE_MS } from './chat.ts';
 import { AGAIN_MS, ASK_WAIT_MS, MessageClock, MISSING_RETRY_MS } from './clock.ts';
@@ -49,14 +50,15 @@ describe('what a message says', () => {
 		expect(links(message)).toEqual([
 			['simcluster.net/chat?channel=art', 'https://simcluster.net/chat?channel=art']
 		]);
-		const all = (['call', 'mention', 'reply', 'thread-reply', 'comment'] as const).flatMap((why) =>
-			['chat', 'forum', 'polls'].map((room): News => ({
+		const all = RELAY_REASONS.flatMap((why) =>
+			RELAY_ROOMS.map((room): News => ({
 				kind: 'rooms',
 				why,
 				room,
 				path: `/polls?poll=${encodeURIComponent(`${ADA}/3lbcdefghij2a`)}#line-did_plc_ada`
 			}))
 		);
+		expect(all.filter((item) => !newsMessage([item]))).toEqual([]);
 		expect(JSON.stringify(newsMessage(all))).not.toMatch(/ada/);
 	});
 
@@ -71,6 +73,63 @@ describe('what a message says', () => {
 				'',
 				'Reply STOP to stop these.'
 			].join('\n')
+		);
+	});
+
+	it('says which rooms have something new, after what is about them', () => {
+		const news = (...rooms: string[]): News => ({ kind: 'news', rooms });
+		const one = newsMessage([news('whiteboard')])!;
+		expect(one.text).toMatch(/^New in the whiteboard: simcluster\.net\/whiteboard\n/);
+		const several = newsMessage([news('polls', 'chat', 'icebreakers', 'attic'), mention])!;
+		expect(several.text.split('\n').slice(0, 2)).toEqual([
+			'You were mentioned in the chat: simcluster.net/chat?channel=art',
+			'New in the chat, the polls and Icebreakers: simcluster.net'
+		]);
+		expect(links(several)[1]).toEqual(['simcluster.net', 'https://simcluster.net']);
+		expect(newsMessage([news('attic')])).toBeNull();
+		expect(newsMessage([{ kind: 'news', rooms: 'chat' }])).toBeNull();
+	});
+
+	it('sends a digest as a list under its name, after everything else', () => {
+		const missed: News = {
+			kind: 'news',
+			every: 'week',
+			rooms: ['polls', 'chat'],
+			about: { comments: 1, replies: 2, spam: 4, mentions: 'many' }
+		};
+		const message = newsMessage([missed, mention])!;
+		expect(message.text).toBe(
+			[
+				'You were mentioned in the chat: simcluster.net/chat?channel=art',
+				'Your weekly digest:',
+				'• 2 replies to you',
+				'• 1 comment on your polls',
+				'• New in the chat and the polls',
+				'simcluster.net',
+				'',
+				'Reply STOP to stop these.'
+			].join('\n')
+		);
+		expect(links(message)[1]).toEqual(['simcluster.net', 'https://simcluster.net']);
+		expect(newsMessage([{ kind: 'news', every: 'day', rooms: ['chat'], about: {} }])!.text).toMatch(
+			/^Your daily digest:\n• New in the chat\n/
+		);
+		expect(newsMessage([{ kind: 'news', every: 'day', rooms: ['attic'], about: null }])).toBeNull();
+	});
+
+	it('says a reply to their answer, and links no further than Icebreakers', () => {
+		const reply: News = {
+			kind: 'rooms',
+			why: 'answer-reply',
+			room: 'icebreakers',
+			path: `/icebreakers?q=${encodeURIComponent(`${ADA}/3lbcdefghij2a`)}`
+		};
+		expect(newsMessage([reply])!.text).toMatch(
+			/^Someone replied to your answer: simcluster\.net\/icebreakers\n/
+		);
+		expect(newsMessage([reply, reply])!.text).toMatch(/^2 replies to your answer:/);
+		expect(newsMessage([{ ...reply, why: 'mention' }])!.text).toMatch(
+			/^You were mentioned in Icebreakers:/
 		);
 	});
 
@@ -112,10 +171,18 @@ describe('what a message says', () => {
 
 	it('begins by saying what will come and how to stop it', () => {
 		const message = welcome(['announcements', 'rooms']);
-		expect(message.text).toContain('to you on simcluster.net, and for announcements.');
+		expect(message.text).toContain(
+			'here from simcluster.net: mentions, replies, comments on your polls and announcements.'
+		);
 		expect(message.text).toContain('Reply STOP');
 		expect(links(message)[0][1]).toBe('https://simcluster.net/settings/notifications');
-		expect(welcome(['announcements']).text).toContain('here for announcements on simcluster.net.');
+		expect(welcome(['announcements']).text).toContain('simcluster.net: announcements.');
+		expect(welcome(['mentions', 'room:chat', 'room:polls']).text).toContain(
+			': mentions and what’s new in the rooms you picked.'
+		);
+		expect(welcome(['mentions', 'announcements', 'digest:weekly']).text).toContain(
+			': mentions, announcements and a weekly digest.'
+		);
 	});
 });
 
@@ -397,7 +464,9 @@ describe('the messages’ clock', () => {
 		await clock.asks(now);
 		expect(asked.answer).toEqual({ kinds: ['rooms'], standing: 'ok' });
 		expect(net.sent).toHaveLength(1);
-		expect(net.sent[0]).toMatch(/^convo-bo: You’ll get a message here when someone mentions/);
+		expect(net.sent[0]).toMatch(
+			/^convo-bo: You’ll get messages here from simcluster.net: mentions/
+		);
 		expect(db.people.get(BO)).toMatchObject({ standing: 'ok', convo: 'convo-bo' });
 	});
 

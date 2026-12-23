@@ -41,8 +41,8 @@
 	 * box. The box opens out to fill the window and their badge is handed to
 	 * them there (src/lib/ui/Welcome.svelte). Someone who joined before there
 	 * was a welcome has it the next time they are here, once in each browser,
-	 * until WELCOME_OWED_UNTIL. Once it is over, the tour opens
-	 * (src/lib/tour/).
+	 * until WELCOME_OWED_UNTIL. Once it is over, notifications are
+	 * offered (src/lib/push/Offer.svelte) and then the tour opens (src/lib/tour/).
 	 */
 
 	const uid = $props.id();

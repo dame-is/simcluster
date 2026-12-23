@@ -14,9 +14,10 @@
  * the browser after them isn't sent what is theirs. If the database can't
  * be reached just then, it is let go on the next visit.
  *
- * It also sends this member's relays (relay.ts): asks for the people a line
- * or comment of theirs mentions or answers to be told, under the same
- * permission. Where their sign-in doesn't have it, who wasn't told is kept
+ * It also sends this member's relays (relay.ts): asks for the people
+ * something of theirs mentions or answers to be told, and says which room it
+ * was in for whoever asked for everything there, under the same permission.
+ * Where their sign-in doesn't have it, who wasn't told is kept
  * (`untold`), and AskToTell.svelte offers to allow it under what they wrote.
  */
 
@@ -25,17 +26,21 @@ import { account } from '#lib/atproto/account.svelte.ts';
 import { group } from '#lib/atproto/group.svelte.ts';
 import { own, XrpcError, missingScope } from '#lib/atproto/xrpc.ts';
 import type { Db } from '#lib/data/types.ts';
+import { settings } from '#lib/settings/settings.svelte.ts';
 import {
+	anyWaits,
 	atApple,
 	defaultKinds,
 	KINDS,
-	PERSONAL,
+	personal,
 	PROOF_LIFETIME_S,
 	PUSH_AUDIENCE,
 	REGISTER_METHOD,
 	RELAY_FRESH_MS,
 	RELAY_METHOD,
+	type AboutItem,
 	type Kind,
+	type NewsRoom,
 	type RelayItem
 } from './config.ts';
 import { isApple, keyBytes, madeWith, reach, type Reach } from './device.ts';
@@ -47,7 +52,7 @@ import {
 	unregister,
 	type Standing
 } from './registry.ts';
-import { relayItems, type Written } from './relay.ts';
+import { newsRoom, relayItems, type Written } from './relay.ts';
 
 const KEY = typeof __PUSH_KEY__ === 'undefined' ? null : __PUSH_KEY__;
 
@@ -99,7 +104,7 @@ function owed(set?: string | null): string | null {
 }
 
 /** People still to be told of something, and of whose. No words: a relay has none. */
-type Untold = { did: string; at: number; items: RelayItem[] };
+type Untold = { did: string; at: number; items: AboutItem[] };
 
 function untoldKept(set?: Untold | null): Untold | null {
 	try {
@@ -291,7 +296,7 @@ export class Push {
 			this.#sub = sub;
 			this.standing = await register(
 				sub.toJSON(),
-				kinds.filter((k) => !PERSONAL.includes(k))
+				kinds.filter((k) => !personal(k))
 			);
 			this.state = 'on';
 			on = true;
@@ -302,7 +307,7 @@ export class Push {
 			this.busy = false;
 		}
 		// Kinds about the person tie the device to them, which waits on its own `busy`.
-		if (on && kinds.some((k) => PERSONAL.includes(k))) await this.choose(kinds);
+		if (on && kinds.some(personal)) await this.choose(kinds);
 	}
 
 	async turnOff() {
@@ -316,6 +321,7 @@ export class Push {
 				await unregister(sub.toJSON()).catch(() => {});
 				await sub.unsubscribe();
 			}
+			if (anyWaits(this.kinds)) settings.set({ roomPushes: null });
 			this.#sub = null;
 			this.standing = null;
 			this.state = 'off';
@@ -335,9 +341,8 @@ export class Push {
 		const sub = this.#sub;
 		if (!sub) return;
 		const wanted = KINDS.filter((k) => kinds.includes(k));
-		const personal = wanted.some((k) => PERSONAL.includes(k));
 		this.error = null;
-		if (personal && !this.mine) {
+		if (wanted.some(personal) && !this.mine) {
 			if (account.status !== 'in') {
 				this.error = 'Sign in first: these are about your account.';
 				return;
@@ -346,7 +351,10 @@ export class Push {
 		}
 		this.busy = true;
 		try {
+			const had = anyWaits(this.kinds);
 			this.standing = await register(sub.toJSON(), wanted);
+			// Another device of theirs that still has it says so again (here.svelte.ts).
+			if (had && !anyWaits(wanted)) settings.set({ roomPushes: null });
 		} catch (e) {
 			console.warn('Push', e);
 			this.error = 'That couldn’t be saved just now. Try again in a moment.';
@@ -367,16 +375,13 @@ export class Push {
 		const has = this.kinds;
 		const wanted =
 			kinds ??
-			KINDS.filter(
-				(k) =>
-					has.includes(k) || (!has.some((h) => PERSONAL.includes(h)) && this.defaults.includes(k))
-			);
+			KINDS.filter((k) => has.includes(k) || (!has.some(personal) && this.defaults.includes(k)));
 		if (account.pushing === 'no') {
 			tying({ did: session.did, kinds: wanted });
 			// Keeps what isn't about them until they are back, so nothing goes missing meanwhile.
 			await register(
 				sub.toJSON(),
-				wanted.filter((k) => !PERSONAL.includes(k))
+				wanted.filter((k) => !personal(k))
 			).catch(() => null);
 			return account.allowPushing();
 		}
@@ -439,7 +444,7 @@ export class Push {
 			if (this.standing?.did === did || this.standing?.checking) {
 				this.standing = await register(
 					sub.toJSON(),
-					this.kinds.filter((k) => !PERSONAL.includes(k)),
+					this.kinds.filter((k) => !personal(k)),
 					{ untie: true }
 				);
 			}
@@ -461,22 +466,36 @@ export class Push {
 	}
 
 	/**
-	 * A line or comment of this member's has been kept: ask for the people
-	 * it is about to be told. When their sign-in doesn't allow the proof, who
-	 * wasn't told is kept instead, for AskToTell.svelte to offer it.
+	 * Something of this member's has been kept in the rooms: ask for the people
+	 * it is about to be told, and whoever asked for everything in its room. When
+	 * their sign-in doesn't allow the proof, who wasn't told is kept instead,
+	 * for AskToTell.svelte to offer it.
 	 */
 	async relayWrite(written: Written, db: Db) {
 		const session = account.session;
 		if (!session) return;
-		const items = relayItems(written, db, group.members ?? [], session.did);
-		if (items.length) await this.#relay(session.did, items, Date.now());
+		const about = relayItems(written, db, group.members ?? [], session.did);
+		const news = { why: 'news', room: newsRoom(written) } as const;
+		await this.#relay(session.did, [...about, news], Date.now());
+	}
+
+	/** The same for a room with a space of its own, where nothing is about anyone (Rainshare, Photos). */
+	async relayNews(room: NewsRoom) {
+		const did = account.session?.did;
+		if (did) await this.#relay(did, [{ why: 'news', room }], Date.now());
+	}
+
+	/** Say that this member is on the site, so that nothing they could have seen in a room is sent (here.svelte.ts). */
+	async sayHere() {
+		const did = account.session?.did;
+		if (did) await this.#relay(did, [{ why: 'here' }], Date.now());
 	}
 
 	/**
 	 * Whoever wasn't told of what this member wrote, because their sign-in
 	 * doesn't allow it: empty when there is nobody, or they said not to ask.
 	 */
-	untold = $state.raw<readonly RelayItem[]>([]);
+	untold = $state.raw<readonly AboutItem[]>([]);
 
 	/** They would rather not be asked: Notifications under Settings still offers it. */
 	dontAsk() {
@@ -502,7 +521,8 @@ export class Push {
 	/** Send a relay, trying again a little later when it fails for a reason that may pass. */
 	async #relay(did: string, items: RelayItem[], at: number) {
 		const untold = () => {
-			if (!dontAsk()) this.#keepUntold({ did, items, at });
+			const about = items.filter((item): item is AboutItem => 'to' in item);
+			if (about.length && !dontAsk()) this.#keepUntold({ did, items: about, at });
 		};
 		for (let tried = 0; account.session?.did === did; tried++) {
 			if (account.pushing === 'no') return untold();

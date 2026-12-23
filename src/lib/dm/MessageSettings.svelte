@@ -1,10 +1,13 @@
 <script lang="ts">
 	import { access } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
-	import { client } from '#lib/clients/client.svelte.ts';
+	import { defaultKinds } from '#lib/push/config.ts';
+	import KindPicker from '#lib/push/KindPicker.svelte';
 	import Setting from '#lib/settings/Setting.svelte';
 	import { Messages } from './dm.svelte.ts';
-	import { offered, type MessageKind } from './dm.ts';
+	import { MESSAGE_KINDS } from './dm.ts';
+	import InTheWay from './InTheWay.svelte';
+	import Sender from './Sender.svelte';
 
 	/**
 	 * Bluesky messages, for the Notifications page under Settings
@@ -13,11 +16,6 @@
 	 * the consumer isn't sending them, or for someone who isn't signed in.
 	 */
 
-	const NAMES: Record<MessageKind, string> = {
-		rooms: 'Mentions and replies',
-		announcements: 'Announcements'
-	};
-
 	const messages = new Messages();
 	$effect(() => {
 		void messages.start(account.status === 'in' ? account.did : null);
@@ -25,25 +23,17 @@
 
 	const kinds = $derived(messages.now?.kinds ?? []);
 	const standing = $derived(messages.now?.standing);
-	const choices = $derived(offered(access().kind === 'member'));
+	const member = $derived(access().kind === 'member');
 	const note = $derived(
 		account.pushing === 'no'
 			? `You’ll be sent to ${account.server ?? 'your server'} first, to allow it.`
-			: choices.includes('rooms')
+			: member
 				? 'Bluesky can read them, so they don’t say who wrote to you or what.'
 				: null
 	);
-	/** Ask for what they have, or for everything they can have when that is nothing. */
-	const again = () => messages.choose(kinds.length ? kinds : choices);
+	/** Ask for what they have, or for the usual when that is nothing. */
+	const again = () => messages.choose(kinds.length ? kinds : defaultKinds(member));
 </script>
-
-{#snippet sender()}<a
-		href={client.link(`https://bsky.app/profile/${messages.from}`)}
-		target="_blank"
-		rel="noreferrer"
-	>
-		@{messages.from}
-	</a>{/snippet}
 
 {#snippet button(words: string, press: () => void, primary = false)}
 	<button
@@ -68,10 +58,11 @@
 			{/if}
 		{:else if !kinds.length}
 			<p>
-				{choices.includes('rooms')
-					? 'Get a message on Bluesky for mentions, replies and announcements.'
+				{member
+					? 'Get a message on Bluesky for mentions and announcements, and a weekly digest.'
 					: 'Get a message on Bluesky for announcements.'}
-				Follow {@render sender()} first, so it can reach you.
+				Follow <Sender from={messages.from} /> first, so it can reach you.
+				{#if member}You can change which once they’re on.{/if}
 			</p>
 			<div class="row">
 				{@render button(messages.busy ? 'Turning on…' : 'Turn on', again, true)}
@@ -83,39 +74,17 @@
 				{@render button(messages.busy ? 'Turning on…' : 'Turn on again', again, true)}
 			</div>
 		{:else if standing === 'ok'}
-			<fieldset class="kinds" disabled={messages.busy}>
-				<legend class="small muted">{@render sender()} messages you about</legend>
-				{#each choices as kind (kind)}
-					<label>
-						<input
-							type="checkbox"
-							checked={kinds.includes(kind)}
-							onchange={async (event) => {
-								const box = event.currentTarget;
-								await messages.choose(
-									box.checked ? [...kinds, kind] : kinds.filter((k) => k !== kind)
-								);
-								// Not kept: show what is.
-								box.checked = kinds.includes(kind);
-							}}
-						/>
-						{NAMES[kind]}
-					</label>
-				{/each}
-			</fieldset>
+			<p class="small muted"><Sender from={messages.from} /> messages you about:</p>
+			<KindPicker
+				{kinds}
+				{member}
+				signedIn
+				busy={messages.busy}
+				choose={(chosen) => messages.choose(MESSAGE_KINDS.filter((k) => chosen.includes(k)))}
+			/>
 			<div class="row">{@render button('Turn off', () => messages.choose([]))}</div>
 		{:else}
-			<p>
-				{#if standing === 'follow'}
-					{@render sender()} can’t message you until you follow it.
-				{:else if standing === 'off'}
-					{@render sender()} can’t message you: messages are off in your Bluesky settings.
-				{:else if standing === 'blocked'}
-					{@render sender()} can’t message you: there’s a block between you.
-				{:else}
-					{@render sender()} hasn’t been able to message you yet.
-				{/if}
-			</p>
+			<p><InTheWay {standing} from={messages.from} /></p>
 			<div class="row">
 				{@render button(messages.busy ? 'Checking…' : 'Check again', again, true)}
 				{@render button('Turn off', () => messages.choose([]))}
@@ -130,24 +99,5 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 8px;
-	}
-
-	.kinds {
-		display: grid;
-		gap: 8px;
-		margin: 0;
-		padding: 0;
-		border: 0;
-	}
-
-	.kinds legend {
-		margin-bottom: 6px;
-		padding: 0;
-	}
-
-	label {
-		display: flex;
-		gap: 10px;
-		align-items: center;
 	}
 </style>
