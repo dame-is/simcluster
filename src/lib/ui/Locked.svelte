@@ -60,7 +60,7 @@
 		if (policy === 'invite')
 			return {
 				title,
-				text: `${hi} Invites go to accounts labelled ${INVITED_TIERS.join(' or ')}, and the labels come from how deep an account sits in the web of mutual follows.`,
+				text: `${hi} The private rooms are for people in the ${INVITED_TIERS.join(' or ')}, and that comes from how deep an account sits in the web of mutual follows.`,
 				action: 'How to join'
 			};
 		return {

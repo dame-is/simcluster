@@ -37,6 +37,7 @@
 	 * Members can't invite (only the admin role can), and the invitations go to
 	 * the accounts with a label in INVITED_TIERS. So for someone who isn't
 	 * invited, the page says how the label is come by rather than who to ask.
+	 * It says who the private rooms are for, and not where invitations go.
 	 * The sign-in screen (src/lib/ui/Arrival.svelte) says the same. Under it,
 	 * anyone signed in can ask the labeler how close they are to one
 	 * (src/lib/closeness/Closeness.svelte).
@@ -125,7 +126,7 @@
 		<p class="small">{GROUP_STANDING}</p>
 		<p class="small muted">
 			{#if policy === 'invite'}
-				Invitations go to the accounts labelled {tiers} on Bluesky, and now and then to a guest.
+				The private rooms are for people in the {tiers}, and now and then a guest.
 				<a href="{resolve('/about')}#joining">How the label works</a>.
 			{:else if policy}
 				{POLICY[policy]}
@@ -275,10 +276,9 @@
 					</form>
 				{:else if labelled}
 					<p>
-						Your invitation hasn’t arrived yet. {listed
-							? `You’re in the Directory with the ${tier} label`
-							: `You have the ${tier} label`}, so one is meant for you. When it comes, it will be
-						here to accept, and the site will tell you the next time you open it.
+						You’re in {tier === 'simcluster' ? 'the simcluster' : tier}, so the private rooms are
+						for you too. Your invitation hasn’t arrived yet. When it comes, it will be here to
+						accept, and the site will tell you the next time you open it.
 					</p>
 					{#if listed}
 						<div class="row">
@@ -293,10 +293,10 @@
 					{/if}
 				{:else}
 					<p>
-						No form to fill in, and no number of followers to reach: invites follow the labels,
-						which come from how deep an account sits in the web of mutual follows on Bluesky. So
-						just hang out, follow people in the simcluster and chat with them. The labels are meant
-						to be worked out again each month.
+						No form to fill in, and no number of followers to reach. The private rooms are for
+						people in the {tiers}, and that comes from how deep an account sits in the web of mutual
+						follows on Bluesky. So just hang out, follow people in the simcluster and chat with
+						them. Both are meant to be worked out again each month.
 					</p>
 					<div class="row">
 						<a class="btn" data-size="small" href="{resolve('/about')}#joining">

@@ -15,7 +15,7 @@
 	/**
 	 * How close the signed-in person is to the simcluster, by the labeler's
 	 * own scores: a card on the Group page (src/routes/group), which is where
-	 * someone who isn't invited is told that invitations follow the labels.
+	 * someone outside is told that the private rooms are for people inside.
 	 * Someone without a label has the picture right after signing in too
 	 * (./Newcomer.svelte), and this is where it is to be found again.
 	 *

@@ -76,6 +76,7 @@ export const GROUP_URL = 'https://simcluster.canopy.site';
 
 /**
  * Who the group's first invitations go to: accounts with these labels in the
- * saved list the Directory reads. The sign-in screens and the About page say so.
+ * saved list the Directory reads. The sign-in screens, the Group page and the
+ * About page say it as who the private rooms are for, and not as who is invited.
  */
 export const INVITED_TIERS: readonly Tier[] = ['simcluster', 'simfriends'];

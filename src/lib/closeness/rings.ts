@@ -63,6 +63,28 @@ export type Point = { x: number; y: number };
 /** How far round from the top a point is, clockwise, in radians. The y axis points down, as a page's does. */
 const turnOf = ({ x, y }: Point) => (Math.atan2(y, x) + 2.5 * Math.PI) % (2 * Math.PI);
 
+/** How far round from the top an angle is: to the left below 0, to the right above it. */
+function fromTop(angle: number): number {
+	const turn = turnOf({ x: Math.cos(angle), y: Math.sin(angle) });
+	return turn > Math.PI ? turn - 2 * Math.PI : turn;
+}
+
+/** Whether someone on this side would be over the lines' names, which stand at the top. */
+export const nearTop = (angle: number) => Math.abs(fromTop(angle)) < Math.PI / 3;
+
+/** How far round the line the padlock is from someone outside it. */
+const ASIDE = 0.4;
+
+/**
+ * Where on the line the padlock goes, as an angle: beside someone, on the
+ * side away from the word under their disc, and clear of the names.
+ */
+export function besideOf(angle: number): number {
+	const turn = fromTop(angle);
+	const by = Math.abs(turn) + (nearTop(angle) ? ASIDE : -ASIDE);
+	return (turn < 0 ? -by : by) - Math.PI / 2;
+}
+
 /** The angle from one dot to the next that spreads them evenly, as in the head of a sunflower. */
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 

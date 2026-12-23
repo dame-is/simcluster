@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { distanceOf, radiusOf, seatsOf, sideOf, spread, type Band } from './rings.ts';
+import {
+	besideOf,
+	distanceOf,
+	nearTop,
+	radiusOf,
+	seatsOf,
+	sideOf,
+	spread,
+	type Band
+} from './rings.ts';
 
 const far = (simcluster?: number, simfriends?: number) =>
 	distanceOf({ snapshot: '2026-12-22', scores: { simcluster, simfriends } });
@@ -118,5 +127,22 @@ describe('the picture', () => {
 			])
 		).toBeNull();
 		expect(sideOf([{ x: 0, y: 3 }])).toBeCloseTo(Math.PI / 2);
+	});
+
+	it('puts the padlock beside someone, clear of them and of the names at the top', () => {
+		const gap = (a: number, b: number) => {
+			const off = Math.abs(a - b) % (2 * Math.PI);
+			return Math.min(off, 2 * Math.PI - off);
+		};
+		const top = -Math.PI / 2;
+		for (let angle = -Math.PI; angle <= Math.PI; angle += 0.05) {
+			const lock = besideOf(angle);
+			expect(gap(lock, angle), `${angle}`).toBeCloseTo(0.4);
+			// The names go to the foot of the lines when someone is at the top.
+			if (!nearTop(angle)) expect(gap(lock, top), `${angle}`).toBeGreaterThan(0.6);
+		}
+		expect(nearTop(top)).toBe(true);
+		expect(nearTop(0)).toBe(false);
+		expect(nearTop(Math.PI)).toBe(false);
 	});
 });

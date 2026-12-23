@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import Disc from '#lib/ui/Disc.svelte';
+	import Lock from '#lib/ui/Lock.svelte';
 	import type { Picture } from './picture.svelte.ts';
-	import { LINES, radiusOf, SIZE, type Band } from './rings.ts';
+	import { besideOf, LINES, nearTop, radiusOf, SIZE, type Band } from './rings.ts';
 
 	/**
 	 * How close the signed-in person is to the simcluster, as a picture: the
@@ -14,7 +15,9 @@
 	 * side it has there.
 	 *
 	 * So the way in is the score, and the way round is where on the Map the
-	 * people they are mutuals with are. No dot is named. The picture is for
+	 * people they are mutuals with are. For someone outside both lines there is
+	 * a padlock on the outer one, since the members' rooms are for people
+	 * inside it. No dot is named. The picture is for
 	 * the eye only: what shows it says the same in words.
 	 */
 	let {
@@ -43,6 +46,11 @@
 	const r = $derived(radiusOf(distance, BANDS));
 	/** Where the disc sets out from as it comes in: the edge of the picture. */
 	const away = $derived(SIZE / 2 - r);
+	/** The names stand at the top of the lines, or at the foot of them when the person is up there. */
+	const names = $derived(picture.arrived && nearTop(angle) ? 1 : -1);
+	const lock = $derived(distance > 2 ? besideOf(angle) : null);
+	/** How big the padlock's badge is, in the picture's own units. */
+	const BADGE = 22;
 	const percent = (units: number) => (units / SIZE) * 100;
 </script>
 
@@ -59,10 +67,20 @@
 				style:--c={dot.color}
 			/>
 		{/each}
-		<text y={-LINES[0]}>simcluster</text>
-		<text y={-LINES[1]}>simfriends</text>
+		<text y={names * LINES[0]}>simcluster</text>
+		<text y={names * LINES[1]}>simfriends</text>
 	</svg>
 	{#if picture.arrived && width}
+		{#if lock !== null}
+			<span
+				class="lock"
+				style:left="{50 + percent(LINES[1] * Math.cos(lock))}%"
+				style:top="{50 + percent(LINES[1] * Math.sin(lock))}%"
+				style:width="{percent(BADGE)}%"
+			>
+				<Lock size={Math.round((BADGE * 0.62 * width) / SIZE)} />
+			</span>
+		{/if}
 		<span
 			class="you"
 			style:left="{50 + percent(r * Math.cos(angle))}%"
@@ -130,6 +148,19 @@
 		stroke-width: 6px;
 		stroke-linejoin: round;
 		paint-order: stroke;
+	}
+
+	/* On the line itself, in the line's own ink. */
+	.lock {
+		position: absolute;
+		display: grid;
+		place-items: center;
+		aspect-ratio: 1;
+		color: var(--text-primary);
+		background: var(--bg-elevated);
+		border: 1.5px solid var(--text-tertiary);
+		border-radius: 50%;
+		translate: -50% -50%;
 	}
 
 	.you {

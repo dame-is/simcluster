@@ -46,8 +46,8 @@
 			<div class="stack">
 				<div class="picture"><Rings {distance} {picture} /></div>
 				<p>
-					You’re outside the rings for now. Invites go to the people inside. Follow some of them,
-					get to know them, and you may move closer.
+					The private rooms are inside the rings, and you’re outside them for now. Follow people in
+					there, get to know them, and you may move closer.
 				</p>
 				<!-- Not a link: it would take the focus from the first button as the screen opens. -->
 				<p class="small muted">From @{LABELER.handle}. Only you see this.</p>
@@ -56,9 +56,9 @@
 	</Skeleton>
 {:else}
 	<p>
-		Invites go to accounts labelled {tiers}. The labels come from how deep an account sits in the
+		The private rooms are for people in the {tiers}. That comes from how deep an account sits in the
 		web of mutual follows, so there’s no number of followers to reach. Follow people, chat with
-		them, and you might pick one up along the way.
+		them, and you might find yourself in one along the way.
 	</p>
 	<p class="small muted">
 		{closeness

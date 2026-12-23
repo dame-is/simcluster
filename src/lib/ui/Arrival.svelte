@@ -111,7 +111,6 @@
 	const groupName = $derived(group.face?.displayName ?? GROUP_NAME);
 	// Your own picture, whatever your profile asks of signed-out apps: this is you, signed in.
 	const me = $derived(account.did ? profiles.get(account.did) : undefined);
-	const tiers = INVITED_TIERS.join(' or ');
 	const named = (rooms: typeof ROOMS) =>
 		new Intl.ListFormat('en-GB').format(rooms.map((room) => room.name));
 	const membersRooms = `members’ rooms (${named(ROOMS.filter((room) => !openToAll(room)))})`;
@@ -120,7 +119,7 @@
 		told?.kind === 'outsider' && !!told.tier && INVITED_TIERS.includes(told.tier)
 	);
 
-	/** Someone with neither label, in a group whose invitations follow them: they are shown how close they are. */
+	/** Someone with neither label, in a group whose rooms are for people with one: they are shown how close they are. */
 	const newcomer = $derived(told?.kind === 'outsider' && told.policy === 'invite' && !firstInvited);
 
 	// For someone signed in who is not a member, read the saved list, to know whether they carry a label.
@@ -327,11 +326,9 @@
 				{#if told.policy === 'invite' && firstInvited}
 					<h2 id="{uid}-title" class="display">Your invitation hasn’t arrived yet</h2>
 					<p>
-						{listed
-							? `You’re in the Directory with the ${told.tier} label`
-							: `You have the ${told.tier} label`}, and the first invitations to {groupName} are going
-						to every account labelled {tiers}. Yours isn’t here yet. When it is, it will show up the
-						next time you open the site.
+						You’re in {told.tier === 'simcluster' ? 'the simcluster' : told.tier}, so the private
+						rooms are for you too. When your invitation comes, it will show up the next time you
+						open the site.
 					</p>
 					<p class="small muted">
 						Until then, {openRooms} are open to everyone.
