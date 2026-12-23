@@ -167,6 +167,8 @@ Seeing whom someone mutes needs `MUTE_SCOPES`: two `rpc:` permissions at Bluesky
 
 Doing here with content warnings what someone has chosen on Bluesky needs `LABEL_PREFS_SCOPES`: one `rpc:` permission at Bluesky's AppView, `app.bsky.actor.getPreferences`. It is asked for on the Content warnings page in Settings and never at sign-in ([Content warnings](#content-warnings)). `account.readingLabelPrefs` reads it from the granted scope (`grantsReadingLabelPrefs`).
 
+Asking the labeler how close someone is to its labels needs `SCORE_SCOPES`: one `rpc:` permission, `ooo.ver.mods.temp.getScores`, at the labeler's own service (`did:plc:oz2totnf4oo4sj3n7yxvot57#atproto_labeler`). It is asked for on the Group page and never at sign-in ([How close someone is to the labels](#how-close-someone-is-to-the-labels)). `account.readingScores` reads it from the granted scope (`grantsReadingScores`).
+
 ## The group
 
 `src/lib/atproto/group.svelte.ts` talks to the group host in two ways:
@@ -187,6 +189,19 @@ Admitting, inviting, roles and rules are not in the site. They stay in Canopy's 
 For now the group takes members by invitation, and its admins invite every account with the simcluster or simfriends label in the saved list the Directory reads (`INVITED_TIERS` in `src/lib/site.ts`). They do that in Canopy's console; the site sends no invitations. Only the admin role can invite (as of 20 December 2026 the member and moderator roles have no `invite` action), so the site doesn't tell anyone to ask a member for one. Invitations follow the label, so for anyone without one, the Group page, the sign-in screen and the About page say how the label is come by: being part of the scene, following people in it and talking with them. Since 22 December 2026 those three, and the note on a locked room, say that the label comes from how deep an account sits in the web of mutual follows, and that no number of followers earns it. Until then the three short ones said the labels came from who follows whom, and on the About page the 20 labelled followers that put an account in the pool could be read as what the label takes.
 
 The Group page tells the same cases apart for someone who isn't invited: with a label in `INVITED_TIERS`, that their invitation hasn't arrived, with a link to their card; without one, how the label is worked out, with links to the About page's section on it and to the Directory. Under the group's own line the page also says what the group is not, to everyone: "The group is this hangout's own. Nobody has to be in it to be part of the simcluster." (`GROUP_STANDING` in `src/lib/site.ts`). The screen that offers an invitation after signing in says the same.
+
+### How close someone is to the labels
+
+Since 23 December 2026 the Group page has a card for anyone signed in, "How close you are to the labels". The labeler @mods.ver.ooo scores accounts for each of its labels, from -1 to 1, and at 0 or above the account has the label. The card shows the person their own for simcluster and simfriends, as a mark on a line with the label's own line in the middle.
+
+- **Asking.** The method is `ooo.ver.mods.temp.getScores`, whose lexicon the labeler publishes in its own repo. It answers a person about themselves only, so the question goes through their own server with `atproto-proxy`, signed as them, and names their DID alone. Nothing is asked until they press "Allow at" their server, so nobody is shown a score they didn't ask for.
+- **Keeping.** The answer is held while the page is open. It isn't kept in the browser, written to a record or shown to anyone else.
+- **What is shown.** Someone over simcluster's line sees that score alone, since the labeler gives an account one of the two labels, by its depth. The scores for its other labels (the neighbourhoods and `phd`) come in the same answer and are left alone. An account the labeler gives no score for is told so, and the likely reasons. An answer in a shape the site doesn't know reads as a failure with "Try again", not as having no score: `temp` in the method's name means its shape may change.
+- **What the group's account could do.** The labeler also lets the group's own account ask about anyone, and list every score (`ooo.ver.mods.temp.listScores`). The site uses neither.
+
+`src/lib/closeness/` has it: `closeness.ts` reads the answer (pure, tested), `closeness.svelte.ts` asks (tested against a stand-in server) and `Closeness.svelte` is the card. Someone can be over the line and not in the Directory, whose saved list is from 19 December 2026. Then the card says they have the label while the one above it tells them how to come by one.
+
+Tried in Chromium on 23 December 2026 with the account and its server stood in for: asking, each way the scores can fall, no score, and a failure, some in a wide window and some at a phone's width, in light and in dark. The reference code for scopes (`@atproto/oauth-scopes` 0.6.0) reads the permission as asking for that one method at that one service. Not tried: a real account. So it isn't known yet whether every server passes the question on, how a server's screen words the permission, or what the labeler answers for an account it doesn't score.
 
 ### Guests
 
@@ -1339,6 +1354,10 @@ src/lib/atproto/
   faces.svelte.ts                reading members' faces from their own servers, a few at a time
   pictures.ts                    which types of picture from a member's repo are shown (pure, tested)
   settings-space.ts              the settings space in a person's own account: reading, writing, making it
+src/lib/closeness/
+  closeness.ts                   how close someone is to the two labels, from the labeler's answer (pure, tested)
+  closeness.svelte.ts            asking the labeler through their own server, once it is allowed (tested against a stand-in server)
+  Closeness.svelte               the card on the Group page
 src/lib/labels/
   labels.ts                      content warnings: the labels, someone's choices on Bluesky, and what covers a picture (pure, tested)
   choices.svelte.ts              reading those choices, once it is allowed (tested against a stand-in server)

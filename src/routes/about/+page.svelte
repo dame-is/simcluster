@@ -462,6 +462,11 @@
 						one: where an account lands depends on the rest of the network.
 					</p>
 					<p>
+						You can ask how close you are. The labeler scores accounts for each label, from −1 to 1,
+						with 0 as the line to have it, and tells people only their own. Sign in and the
+						<a href={resolve('/group')}>Group page</a> can show you yours.
+					</p>
+					<p>
 						The method may change. Asked on 19 December how to get labelled, Ver answered: “First
 						pass used only mutual follows. See my thread under OP. May iterate on heuristics…”{@render cite(
 							'heuristics'

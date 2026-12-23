@@ -6,6 +6,7 @@
 	import { GROUP, HOST, ROOMS_TYPE } from '#lib/atproto/config.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { nameOf } from '#lib/atproto/names.svelte.ts';
+	import Closeness from '#lib/closeness/Closeness.svelte';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { count, initials, inkColor, inkFor, onInk, timeAgo } from '#lib/data/text.ts';
@@ -35,7 +36,9 @@
 	 * Members can't invite (only the admin role can), and the invitations go to
 	 * the accounts with a label in INVITED_TIERS. So for someone who isn't
 	 * invited, the page says how the label is come by rather than who to ask.
-	 * The sign-in screen (src/lib/ui/Arrival.svelte) says the same.
+	 * The sign-in screen (src/lib/ui/Arrival.svelte) says the same. Under it,
+	 * anyone signed in can ask the labeler how close they are to one
+	 * (src/lib/closeness/Closeness.svelte).
 	 */
 
 	const face = $derived(group.face);
@@ -303,6 +306,8 @@
 			</div>
 		</Skeleton>
 	</section>
+
+	<Closeness />
 
 	<section class="card" aria-labelledby="rooms-title">
 		<h2 id="rooms-title">The rooms</h2>

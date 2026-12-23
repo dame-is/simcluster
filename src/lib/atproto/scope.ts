@@ -16,12 +16,14 @@ import {
 	GROUP,
 	GROUP_SPACES,
 	LABEL_PREFS_METHOD,
+	LABELER_AUDIENCE,
 	MUTE_METHODS,
 	NEEDED_SPACES,
 	NOTIFY_METHOD,
 	OPTOUT,
 	HOST_AUDIENCE,
 	SCOPES,
+	SCORES_METHOD,
 	TANGLED_ATTESTATION,
 	TANGLED_WRITE,
 	WHOLE_METHOD
@@ -119,6 +121,9 @@ export const grantsReadingMutes = (granted: string | null | undefined) =>
 
 export const grantsReadingLabelPrefs = (granted: string | null | undefined) =>
 	grantsRpc(granted, LABEL_PREFS_METHOD, APPVIEW_AUDIENCE);
+
+export const grantsReadingScores = (granted: string | null | undefined) =>
+	grantsRpc(granted, SCORES_METHOD, LABELER_AUDIENCE);
 
 export const grantsReadingWhole = (granted: string | null | undefined) =>
 	grantsRpc(granted, WHOLE_METHOD, HOST_AUDIENCE);

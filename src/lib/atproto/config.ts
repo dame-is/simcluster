@@ -351,6 +351,24 @@ export const LABEL_PREFS_METHOD = 'app.bsky.actor.getPreferences';
 export const LABEL_PREFS_SCOPES: string[] = [appview(LABEL_PREFS_METHOD)];
 
 /**
+ * The labeler that gives out the simcluster and simfriends labels, and its
+ * method for how far an account is from each (src/lib/closeness). The
+ * labeler tells a person about themselves only, so the question goes through
+ * their own server, signed as them.
+ */
+export const LABELER = {
+	did: 'did:plc:oz2totnf4oo4sj3n7yxvot57',
+	handle: 'mods.ver.ooo'
+} as const;
+export const LABELER_AUDIENCE = `${LABELER.did}#atproto_labeler`;
+export const SCORES_METHOD = 'ooo.ver.mods.temp.getScores';
+
+/** Asking the labeler for the person's own scores. Asked for by the Group page. */
+export const SCORE_SCOPES: string[] = [
+	`rpc:${SCORES_METHOD}?aud=${encodeURIComponent(LABELER_AUDIENCE)}`
+];
+
+/**
  * Posting to Bluesky (src/lib/bluesky/): making posts and replies, editing
  * and deleting any of the person's posts, not only those made here, and
  * uploading pictures.
@@ -470,6 +488,7 @@ export const ALL_SCOPE = [
 		...MODERATE_SCOPES.filter((scope) => scope !== 'atproto'),
 		...MUTE_SCOPES,
 		...LABEL_PREFS_SCOPES,
+		...SCORE_SCOPES,
 		...PHOTO_SCOPES
 	])
 ].join(' ');

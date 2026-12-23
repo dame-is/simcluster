@@ -43,6 +43,7 @@ import {
 	REACT_SCOPES,
 	SCOPE,
 	SCOPES,
+	SCORE_SCOPES,
 	WHOLE_SCOPES
 } from './config.ts';
 import {
@@ -58,7 +59,8 @@ import {
 	grantsPushing,
 	grantsReacting,
 	grantsReadingLabelPrefs,
-	grantsReadingMutes
+	grantsReadingMutes,
+	grantsReadingScores
 } from './scope.ts';
 import { known } from './known.svelte.ts';
 import { forgetSaved, keepFor, tidySaved } from './saved.ts';
@@ -105,6 +107,7 @@ const ASKING_OPTOUT = 'simcluster:asking-optout';
 const ASKING_PUSH = 'simcluster:asking-push';
 const ASKING_MUTES = 'simcluster:asking-mutes';
 const ASKING_LABELS = 'simcluster:asking-labels';
+const ASKING_SCORES = 'simcluster:asking-scores';
 const ASKING_FILE = 'simcluster:asking-file';
 const ASKING_PHOTOS = 'simcluster:asking-photos';
 
@@ -155,6 +158,7 @@ type More =
 	| 'file'
 	| 'mutes'
 	| 'labels'
+	| 'scores'
 	| 'photos';
 const MORE: Record<More, { key: string; scopes: string[] }> = {
 	post: { key: ASKING_POST, scopes: POST_SCOPES },
@@ -168,6 +172,7 @@ const MORE: Record<More, { key: string; scopes: string[] }> = {
 	file: { key: ASKING_FILE, scopes: FILE_SCOPES },
 	mutes: { key: ASKING_MUTES, scopes: MUTE_SCOPES },
 	labels: { key: ASKING_LABELS, scopes: LABEL_PREFS_SCOPES },
+	scores: { key: ASKING_SCORES, scopes: SCORE_SCOPES },
 	photos: { key: ASKING_PHOTOS, scopes: PHOTO_SCOPES }
 };
 type Asked = Record<More, boolean>;
@@ -183,6 +188,7 @@ const NOT_ASKED: Asked = {
 	file: false,
 	mutes: false,
 	labels: false,
+	scores: false,
 	photos: false
 };
 
@@ -296,6 +302,7 @@ class Account {
 	filing = $state<Posting>('unknown');
 	readingMutes = $state<Posting>('unknown');
 	readingLabelPrefs = $state<Posting>('unknown');
+	readingScores = $state<Posting>('unknown');
 	photos = $state<Posting>('unknown');
 	/** True once a sign-in has just finished here, until the page has said where they stand (src/lib/ui/Arrival.svelte). */
 	arrived = $state(false);
@@ -546,6 +553,7 @@ class Account {
 		this.filing = 'unknown';
 		this.readingMutes = 'unknown';
 		this.readingLabelPrefs = 'unknown';
+		this.readingScores = 'unknown';
 		this.photos = 'unknown';
 	}
 
@@ -580,6 +588,7 @@ class Account {
 				this.filing = allowed(grantsFiling(info.scope), asked.file);
 				this.readingMutes = allowed(grantsReadingMutes(info.scope), asked.mutes);
 				this.readingLabelPrefs = allowed(grantsReadingLabelPrefs(info.scope), asked.labels);
+				this.readingScores = allowed(grantsReadingScores(info.scope), asked.scores);
 				this.photos = allowed(grantsPhotos(info.scope), asked.photos);
 			},
 			() => {}
@@ -832,6 +841,7 @@ class Account {
 			file: this.filing,
 			mutes: this.readingMutes,
 			labels: this.readingLabelPrefs,
+			scores: this.readingScores,
 			photos: this.photos
 		}[more];
 		return state === 'yes';
@@ -855,6 +865,10 @@ class Account {
 
 	allowReadingLabelPrefs() {
 		return this.#allow('labels');
+	}
+
+	allowReadingScores() {
+		return this.#allow('scores');
 	}
 
 	allowPhotos() {
@@ -921,6 +935,10 @@ class Account {
 
 	cannotReadLabelPrefs() {
 		this.readingLabelPrefs = 'no';
+	}
+
+	cannotReadScores() {
+		this.readingScores = 'no';
 	}
 
 	async #go(input: string, options: { prompt?: 'create'; scope?: string }) {
