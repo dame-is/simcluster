@@ -69,8 +69,9 @@
 
 	/**
 	 * What signing in always asks for: taking part in the group, their own
-	 * simcluster score, notifications, and two things to read on Bluesky so
-	 * that what they have chosen there holds here. It does nothing there.
+	 * simcluster score, notifications, and three things to read on Bluesky: so
+	 * that what they have chosen there holds here, and to show what is new
+	 * there. It does nothing there.
 	 */
 	const NEEDED = [
 		'Read and write in the group’s spaces, as you: its rooms, Rainshare board, redth.at community and photos, and any it adds later',
@@ -81,7 +82,8 @@
 		'Look up your own score for how close you are to the simcluster, and show it only to you',
 		'Send notifications to your devices, and to the people you mention',
 		'Read whom you mute on Bluesky, so they can be hidden from you in the rooms',
-		'Read your Bluesky settings for what you’ve chosen about content warnings, so it holds here. The site drops the rest, and can’t change any of them'
+		'Read your Bluesky settings for what you’ve chosen about content warnings, so it holds here. The site drops the rest, and can’t change any of them',
+		'Read your Bluesky notifications, to show them with the site’s own. You can turn that off in Settings'
 	];
 
 	/**
@@ -396,8 +398,8 @@
 					<span class="fold-head">
 						<span class="fold-name">Taking part here</span>
 						<span class="fold-sub small muted">
-							The rooms, Rainshare, your settings, the group, your simcluster score, and your mutes
-							and content warnings from Bluesky
+							The rooms, Rainshare, your settings, the group, your simcluster score, and your
+							notifications, mutes and content warnings from Bluesky
 						</span>
 					</span>
 					<span class="perm-tag mono">Required</span>
@@ -598,6 +600,10 @@
 					<li>
 						Read whom you mute on Bluesky, and what you’ve chosen there about content warnings, so
 						both hold here
+					</li>
+					<li>
+						Read your Bluesky notifications, to show them with the site’s own, unless you turn that
+						off in Settings
 					</li>
 				</ul>
 				<h3 class="then">If you allow it</h3>

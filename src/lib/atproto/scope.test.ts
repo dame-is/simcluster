@@ -165,16 +165,12 @@ describe('grantsRpc', () => {
 describe('the permissions asked for when wanted', () => {
 	it('are in the client metadata, and never in signing in', () => {
 		const all = ALL_SCOPE.split(' ');
-		for (const scope of [...ANNOUNCE_SCOPES, ...NOTIFY_SCOPES]) expect(all).toContain(scope);
+		for (const scope of ANNOUNCE_SCOPES) expect(all).toContain(scope);
 		expect(SCOPE).not.toContain(ANNOUNCEMENT);
-		expect(SCOPE).not.toContain(NOTIFY_METHOD);
 		expect(POST_SCOPE).not.toContain(ANNOUNCEMENT);
-		expect(POST_SCOPE).not.toContain(NOTIFY_METHOD);
 	});
 
 	it('read as granted from what asking for them asks for, and not otherwise', () => {
-		expect(grantsNotifying([SCOPE, ...NOTIFY_SCOPES].join(' '))).toBe(true);
-		expect(grantsNotifying(POST_SCOPE)).toBe(false);
 		expect(grantsAnnouncing([SCOPE, ...ANNOUNCE_SCOPES].join(' '))).toBe(true);
 		expect(grantsAnnouncing(`atproto repo:${ANNOUNCEMENT}?action=create`)).toBe(false);
 		expect(grantsAnnouncing(POST_SCOPE)).toBe(false);
@@ -276,10 +272,37 @@ describe('the permission to see whom someone mutes', () => {
 	});
 });
 
+describe('the permission to read someone’s Bluesky notifications', () => {
+	it('is one read at Bluesky’s AppView, which can’t mark anything as read there', () => {
+		expect(NOTIFY_SCOPES).toEqual([
+			`rpc:app.bsky.notification.listNotifications?aud=${encodeURIComponent('did:web:api.bsky.app#bsky_appview')}`
+		]);
+	});
+
+	it('is asked for at every sign-in, and none from before is asked to sign in again for it', () => {
+		for (const scope of NOTIFY_SCOPES) {
+			expect(ALL_SCOPE.split(' ')).toContain(scope);
+			expect(SCOPE.split(' ')).toContain(scope);
+			expect(SCOPES).not.toContain(scope);
+		}
+		const before = SCOPE.split(' ').filter((scope) => !NOTIFY_SCOPES.includes(scope));
+		expect(coversSignIn(before.join(' '))).toBe(true);
+		expect(grantsNotifying(before.join(' '))).toBe(false);
+	});
+
+	it('is yes for what asking for it asks for, and no otherwise', () => {
+		expect(grantsNotifying(SCOPE)).toBe(true);
+		expect(grantsNotifying(POST_SCOPE)).toBe(false);
+		expect(grantsNotifying([...SCOPES, ...LABEL_PREFS_SCOPES, ...MUTE_SCOPES].join(' '))).toBe(
+			false
+		);
+	});
+});
+
 describe('what every sign-in asks for on Bluesky', () => {
-	it('is reading whom they mute and their settings, and nothing that writes', () => {
+	it('is reading whom they mute, their settings and their notifications, and nothing that writes', () => {
 		const bluesky = SCOPE.split(' ').filter((scope) => scope.includes('bsky'));
-		expect(bluesky).toEqual([...MUTE_SCOPES, ...LABEL_PREFS_SCOPES]);
+		expect(bluesky).toEqual([...MUTE_SCOPES, ...LABEL_PREFS_SCOPES, ...NOTIFY_SCOPES]);
 		expect(SCOPE).not.toMatch(/(^| )(repo|account|identity)[:?]/);
 	});
 });
