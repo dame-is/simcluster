@@ -1,19 +1,21 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
-	import { bestFor, GAME_IDS, GAMES } from '#lib/arcade/board.ts';
-	import { MODES } from '#lib/arcade/modes.ts';
-	import { ELSEWHERE, ELSEWHERE_IDS } from '#lib/arcade/elsewhere.ts';
+	import { GAME_IDS } from '#lib/arcade/board.ts';
+	import Cabinet, { bones as cabinetBones } from '#lib/arcade/Cabinet.svelte';
+	import { ELSEWHERE_IDS } from '#lib/arcade/elsewhere.ts';
 	import { elsewhere } from '#lib/arcade/elsewhere.svelte.ts';
-	import ElsewhereCard from '#lib/arcade/ElsewhereCard.svelte';
-	import GameCard, { bones as cardBones } from '#lib/arcade/GameCard.svelte';
-	import Period from '#lib/arcade/Period.svelte';
-	import Scoreboard, { bones as boardBones } from '#lib/arcade/Scoreboard.svelte';
-	import Standings from '#lib/arcade/Standings.svelte';
+	import ElsewhereCabinet, { bones as wideBones } from '#lib/arcade/ElsewhereCabinet.svelte';
+	import Podium, { bones as podiumBones } from '#lib/arcade/Podium.svelte';
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { roomById } from '#lib/rooms.ts';
 	import RoomShell from '#lib/ui/RoomShell.svelte';
 
+	/**
+	 * The Arcade's front page: the standings in one line (Podium.svelte), and
+	 * a cabinet for each game. A game made elsewhere has the wide one at the
+	 * head (ElsewhereCabinet.svelte); the games made here each have a small
+	 * one that is the way in to its own page (Cabinet.svelte).
+	 */
 	const room = roomById('arcade')!;
 
 	// The scores at games made elsewhere are read once it is known who the members are.
@@ -28,55 +30,21 @@
 
 <RoomShell {room}>
 	{#snippet bones()}
-		<section class="standings card panel">
-			<div class="head">
-				<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
-				<h2><i class="bone" style:--bone-w="6em"></i></h2>
-			</div>
-			<p class="small lines">
-				<i class="bone"></i>
-				<i class="bone" style:--bone-w="54%"></i>
-			</p>
-			{@render boardBones(3)}
-		</section>
-		<ul class="games">
-			{#each ELSEWHERE_IDS as id (id)}{@render cardBones(ELSEWHERE[id].boards.length)}{/each}
-			{#each GAME_IDS as id (id)}{@render cardBones()}{/each}
+		{@render podiumBones()}
+		<ul class="cabinets">
+			{#each ELSEWHERE_IDS as id (id)}{@render wideBones()}{/each}
+			{#each GAME_IDS as id (id)}{@render cabinetBones()}{/each}
 		</ul>
 	{/snippet}
 
-	<section class="standings card panel" aria-labelledby="standings-title">
-		<div class="head">
-			<h2 id="standings-title" class="display">Standings</h2>
-			<Period />
-		</div>
-		<p class="small muted">
-			The top three on each board below come first, second and third there. Players are ranked by
-			firsts, then seconds, then thirds.
-		</p>
-		<Standings />
-	</section>
+	<Podium />
 
-	<ul class="games">
+	<ul class="cabinets">
 		{#each ELSEWHERE_IDS as id (id)}
-			<ElsewhereCard game={id} />
+			<ElsewhereCabinet game={id} />
 		{/each}
-		{#each GAME_IDS as id (id)}
-			{const game = $derived(GAMES[id])}
-			{const best = $derived(bestFor(store.db.scores, id, store.me?.id))}
-			<GameCard
-				name={game.name}
-				about={game.about}
-				art={game.art}
-				best={best
-					? `Your best: ${game.show(best.value)}`
-					: `You have not played ${game.ranked ? `${MODES[game.ranked].name} ` : ''}yet.`}
-			>
-				{#snippet play()}
-					<a class="btn" data-kind="primary" href={resolve(game.path)}>Play</a>
-				{/snippet}
-				<Scoreboard game={id} mode={game.ranked} limit={5} />
-			</GameCard>
+		{#each GAME_IDS as id, i (id)}
+			<Cabinet game={id} i={i + ELSEWHERE_IDS.length} />
 		{/each}
 	</ul>
 	<p class="more muted small">
@@ -89,29 +57,11 @@
 </RoomShell>
 
 <style>
-	.standings {
-		display: grid;
-		gap: 10px;
-		margin-bottom: var(--cell);
-	}
-
-	.head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 8px 16px;
-	}
-
-	.standings .lines {
-		display: grid;
-		gap: 6px;
-	}
-
-	.games {
+	/* Two cabinets across on a phone, three in a narrow window, and all six in a row in a wide one. */
+	.cabinets {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: var(--cell);
+		gap: 12px;
 	}
 
 	.more {
@@ -119,10 +69,16 @@
 		max-width: 60ch;
 	}
 
-	@media (max-width: 900px) {
-		.games {
-			grid-template-columns: minmax(0, 1fr);
+	@media (min-width: 620px) {
+		.cabinets {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
 			gap: 16px;
+		}
+	}
+
+	@media (min-width: 1000px) {
+		.cabinets {
+			grid-template-columns: repeat(6, minmax(0, 1fr));
 		}
 	}
 </style>

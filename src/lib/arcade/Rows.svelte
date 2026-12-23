@@ -15,7 +15,7 @@
 	/**
 	 * A board's rows, best first, one a player. A better score moves their row
 	 * up the board and rolls its figure over. Scoreboard.svelte has them for
-	 * the Arcade's own games and ElsewhereCard.svelte for the ones made
+	 * the Arcade's own games and ElsewhereCabinet.svelte for the ones made
 	 * elsewhere.
 	 */
 	let { rows }: { rows: readonly Row[] } = $props();

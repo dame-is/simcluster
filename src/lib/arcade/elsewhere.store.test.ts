@@ -153,6 +153,37 @@ describe('elsewhere', () => {
 		expect(who(store)).toHaveLength(3);
 	});
 
+	it('can be gone by once all are read, and still after a later reading fails', async () => {
+		const store = await load();
+		store.open(ME, MEMBERS);
+		expect(store.sure('cube')).toBe(false);
+		await vi.waitFor(() => expect(store.status('cube')).toBe('read'));
+		expect(store.sure('cube')).toBe(true);
+		fake.relayDown = true;
+		await store.read();
+		expect(store.sure('cube')).toBe(true);
+	});
+
+	it('cannot be gone by when the relays never answered, though the member’s own score is read', async () => {
+		fake.relayDown = true;
+		fake.times.set(ME, [300_000]);
+		const store = await load();
+		store.open(ME, MEMBERS);
+		await vi.waitFor(() => expect(store.status('cube')).toBe('failed'));
+		expect(who(store)).toEqual(['mea 300000']);
+		expect(store.sure('cube')).toBe(false);
+		expect(store.boards).toEqual([]);
+	});
+
+	it('cannot be gone by while it waits to hear whether a block hides someone', async () => {
+		fake.sight.set(ADA, 'wait');
+		const store = await load();
+		store.open(ME, MEMBERS);
+		await vi.waitFor(() => expect(fake.watched.length).toBeGreaterThan(0));
+		expect(store.status('cube')).toBe('reading');
+		expect(store.sure('cube')).toBe(false);
+	});
+
 	it('has every board for the standings, once all are read', async () => {
 		const store = await load();
 		expect(store.all).toBe('reading');

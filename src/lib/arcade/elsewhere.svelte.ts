@@ -55,6 +55,8 @@ class ElsewhereScores {
 	#finishes = $state.raw<Partial<Record<ElsewhereId, ReadonlyMap<string, readonly Finish[]>>>>({});
 	/** How many accounts' scores couldn't be read, the last time. */
 	#missed = $state.raw<Partial<Record<ElsewhereId, number>>>({});
+	/** The games a relay has answered for, at least once. */
+	#whole = $state.raw<Partial<Record<ElsewhereId, boolean>>>({});
 
 	/** `reading` lasts until it is known of everyone with a score whether a block hides them. */
 	status(game: ElsewhereId): Reading {
@@ -76,6 +78,19 @@ class ElsewhereScores {
 		return this.#missed[game] ?? 0;
 	}
 
+	/**
+	 * Whether what there is of a game's boards can be gone by: who is in
+	 * front, and where the member looking stands. It can once everyone's
+	 * scores have been read, and still can if a later reading fails, since
+	 * what was read stays. It can't while they are being read, or when the
+	 * relays never answered: the member's own scores are read whatever the
+	 * relay says, and one score alone would have them leading every board.
+	 */
+	sure(game: ElsewhereId): boolean {
+		const status = this.status(game);
+		return status === 'read' || (status === 'failed' && !!this.#whole[game]);
+	}
+
 	/** The scores at a game that this member sees: a hidden member's are left out, as on every board. */
 	scores(game: ElsewhereId): Placed[] {
 		return [...(this.#finishes[game]?.values() ?? [])]
@@ -84,9 +99,15 @@ class ElsewhereScores {
 			.map((finish) => ({ ...finish, by: { id: finish.did, name: nameOf(finish.did) } }));
 	}
 
-	/** Every board at these games, as the standings count them. */
+	/**
+	 * Every board at these games, as the standings count them. A game whose
+	 * boards can't be gone by is left out, so that the member's own score,
+	 * read alone, doesn't come first on a board nobody else's was read for.
+	 */
 	get boards(): OtherBoard[] {
-		return ELSEWHERE_IDS.flatMap((game) => boardsOf(game, this.scores(game)));
+		return ELSEWHERE_IDS.filter((game) => this.sure(game)).flatMap((game) =>
+			boardsOf(game, this.scores(game))
+		);
 	}
 
 	/**
@@ -105,6 +126,7 @@ class ElsewhereScores {
 			this.#status = {};
 			this.#finishes = {};
 			this.#missed = {};
+			this.#whole = {};
 		}
 		this.#members = members;
 		if (Date.now() - this.#lastAt >= AGAIN_MS) void this.read();
@@ -146,6 +168,7 @@ class ElsewhereScores {
 		this.#finishes = { ...this.#finishes, [game]: found };
 		this.#missed = { ...this.#missed, [game]: missed };
 		this.#status = { ...this.#status, [game]: holders ? 'read' : 'failed' };
+		if (holders) this.#whole = { ...this.#whole, [game]: true };
 	}
 }
 
