@@ -9,7 +9,8 @@
  * SCENE_H and made to fit wherever it is put (tile.ts).
  */
 
-import { GAME_IDS, GAMES } from '#lib/arcade/board.ts';
+import { GAME_IDS, GAMES, type Art } from '#lib/arcade/board.ts';
+import { ELSEWHERE, ELSEWHERE_IDS } from '#lib/arcade/elsewhere.ts';
 import { GROUP } from '#lib/atproto/config.ts';
 import type { GameId } from '#lib/data/types.ts';
 import { outlinesIn } from '#lib/directory/ground.ts';
@@ -137,9 +138,8 @@ function forum(t: Tone): string {
 	return out;
 }
 
-/** A game's picture from the Arcade's front page (GAMES in src/lib/arcade/board.ts), `size` across, in one ink. */
-function gameArt(game: GameId, x: number, y: number, size: number, stroke: string, line = 5) {
-	const art = GAMES[game].art;
+/** A picture from the Arcade (src/lib/arcade/GameArt.svelte draws the same on the site), `size` across, in one ink. */
+function artwork(art: Art, x: number, y: number, size: number, stroke: string, line = 5) {
 	const s = size / 120;
 	const round = { stroke, line, cap: 'round' as const, join: 'round' as const };
 	const inner =
@@ -149,34 +149,64 @@ function gameArt(game: GameId, x: number, y: number, size: number, stroke: strin
 	return place(x, y, s, inner);
 }
 
-/** The standings across the top, and each game under them with the top of its scoreboard. */
+/** A game's picture from the Arcade's front page (GAMES in src/lib/arcade/board.ts). */
+const gameArt = (game: GameId, x: number, y: number, size: number, stroke: string, line = 5) =>
+	artwork(GAMES[game].art, x, y, size, stroke, line);
+
+/**
+ * The Arcade's front page: the standings in one line, the wide cabinet of a
+ * game made elsewhere with its high scores on the screen, and a cabinet for
+ * each game made here.
+ */
 function arcade(t: Tone): string {
+	const screen = t.set['fill-primary'];
+	const lit = t.set['text-on-accent'];
+	const dim = mix(lit, 62, screen);
+
 	let out =
-		panel(t, 0, 0, SCENE_W, 150) + bar(20, 20, 120, 13, t.strong) + bar(330, 20, 130, 13, t.soft);
-	for (let row = 0; row < 3; row++) {
-		const y = 52 + row * 32;
+		box(0, 0, SCENE_W, 40, { fill: t.faint, stroke: t.edge, line: 1.5, r: 4 }) +
+		bar(16, 14, 84, 12, t.strong) +
+		bar(404, 15, 60, 10, t.soft);
+	for (let i = 0; i < 3; i++)
+		out += bar(120 + i * 60, 15, 8, 10, t.soft) + person(t, 146 + i * 60, 20, 10, i);
+
+	const top = 54;
+	out +=
+		box(0, top, SCENE_W, 132, { fill: screen, r: 4 }) +
+		box(1.5, top + 92, SCENE_W - 3, 38.5, { fill: t.paper, r: 2 }) +
+		box(16, top + 16, 60, 60, { fill: t.ink, r: 3 }) +
+		artwork(ELSEWHERE[ELSEWHERE_IDS[0]].art, 26, top + 26, 40, t.on, 8) +
+		bar(92, top + 26, 196, 14, lit) +
+		bar(92, top + 52, 128, 8, dim) +
+		box(16, top + 101, 56, 21, { fill: screen, r: 3 }) +
+		bar(30, top + 108, 28, 7, lit) +
+		bar(86, top + 107, 150, 9, t.soft) +
+		bar(398, top + 107, 66, 9, t.soft);
+	for (let row = 0; row < 2; row++) {
+		const y = top + 30 + row * 26;
 		out +=
-			bar(20, y + 6, 10, 10, t.soft) +
-			person(t, 52, y + 11, 11, row) +
-			bar(72, y + 6, [120, 92, 140][row], 10, row === 0 ? t.strong : t.soft);
-		for (let m = 0; m < 3; m++)
-			out += bar(352 + m * 40, y + 6, 18, 10, m <= 2 - row ? t.strong : t.faint);
+			bar(326, y, 38, 9, dim) +
+			bar(374, y, 54 - row * 6, 9, lit) +
+			person(t, 448, y + 4.5, 7, row + 1);
 	}
+
 	const gap = 12;
-	const w = (SCENE_W - gap * (GAME_IDS.length - 1)) / GAME_IDS.length;
+	const across = 3;
+	const w = (SCENE_W - gap * (across - 1)) / across;
+	const h = (SCENE_H - 198 - gap) / 2;
 	GAME_IDS.forEach((game, g) => {
-		const x = g * (w + gap);
+		const x = (g % across) * (w + gap);
+		const y = 198 + Math.floor(g / across) * (h + gap);
 		out +=
-			panel(t, x, 166, w, SCENE_H - 166) +
-			box(x + 8, 174, w - 16, w - 16, { fill: t.faint, r: 3 }) +
-			gameArt(game, x + 16, 182, w - 32, t.ink, 7) +
-			bar(x + 8, 174 + w, w - 24 - (g % 2) * 12, 10, t.strong);
-		for (let row = 0; row < 3; row++) {
-			const y = 204 + w + row * 30;
-			out +=
-				person(t, x + 16, y + 6, 7, row + g) +
-				bar(x + 28, y + 2, w - 40 - ((row + g) % 3) * 8, 8, row === 0 ? t.strong : t.soft);
-		}
+			panel(t, x, y, w, h) +
+			box(x + 1.5, y + 1.5, w - 3, 55, { fill: t.faint, r: 2 }) +
+			rule(x + 1, y + 57, x + w - 1, y + 57, t.edge, 1.5) +
+			gameArt(game, x + w / 2 - 19, y + 10, 38, t.ink, 8) +
+			disc(x + w - 15, y + 43, 6, { fill: t.ink }) +
+			bar(x + 12, y + 68, 88 - (g % 2) * 16, 10, t.strong) +
+			bar(x + 12, y + 86, 34, 8, t.soft) +
+			person(t, x + 59, y + 90, 5.5, g + 1) +
+			bar(x + 70, y + 86, 58 - (g % 3) * 9, 8, t.soft);
 	});
 	return out;
 }

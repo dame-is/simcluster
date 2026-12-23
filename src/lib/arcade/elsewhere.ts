@@ -1,7 +1,7 @@
 /**
  * The games in the Arcade that are made and played somewhere else. The
  * Arcade links out to each, and shows members' scores at it on a board, or
- * on one for each way of playing it (ElsewhereCard.svelte). Every one of
+ * on one for each way of playing it (ElsewhereCabinet.svelte). Every one of
  * these boards counts in the standings (standings in ./board.ts).
  *
  * Such a game saves its scores itself, as public records in the player's own
