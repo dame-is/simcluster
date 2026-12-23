@@ -29,4 +29,10 @@ describe('putBack', () => {
 		expect(putBack('one more', [two], lines)).toEqual({ draft: 'two\none more', lines: [two] });
 		expect(putBack('', [two], lines)).toEqual({ draft: 'two', lines: [two] });
 	});
+
+	it('puts nothing back for a line that was pictures alone, which had no words', () => {
+		const pictures = line('3c', '');
+		expect(putBack('typed', [pictures])).toEqual({ draft: 'typed', lines: [] });
+		expect(putBack('', [two, pictures, one]).draft).toBe('one\ntwo');
+	});
 });

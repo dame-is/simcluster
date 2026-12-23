@@ -344,6 +344,28 @@ describe('screen', () => {
 		expect(JSON.stringify(db)).not.toMatch(/Bo’s|Bo asks|tea!|"hi"|"Bo"/);
 	});
 
+	it('leaves nothing of the pictures that went with a line behind a block, and keeps them behind a mute', () => {
+		const picture = {
+			repo: BO.id,
+			blob: 'bafkreidfayvfuwqa7qlnopdjiqrxzs6blmoeu4rujcjtnci5beludirz2a',
+			mime: 'image/jpeg',
+			alt: 'a heron',
+			width: 4,
+			height: 3
+		};
+		const withPictures = (): Db => {
+			const db = rooms();
+			db.messages[1] = { ...db.messages[1], pictures: [picture], warnings: ['nudity'] };
+			return db;
+		};
+		const behindBlock = screen(withPictures(), blocked).messages[1];
+		expect(behindBlock.veil).toBe('block');
+		expect(behindBlock.pictures).toBeUndefined();
+		expect(behindBlock.warnings).toBeUndefined();
+		const behindMute = screen(withPictures(), muted).messages[1];
+		expect(behindMute).toMatchObject({ veil: 'mute', pictures: [picture], warnings: ['nudity'] });
+	});
+
 	it('keeps everyone else’s replies under a stub, and the stub under them', () => {
 		const db = screen(rooms(), blocked);
 		// Ada's reply to Bo's thread stays, and so does Ada's answer to Bo's reply.

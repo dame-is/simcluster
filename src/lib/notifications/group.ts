@@ -25,6 +25,7 @@ import { dayOf, promptById, rotation } from '#lib/data/prompts.ts';
 import type { Answer, Author, Db, GameId, Poll, Score, TypingMode } from '#lib/data/types.ts';
 import { anchorOf } from '#lib/forum/tree.ts';
 import { channelName } from '#lib/talk/channels.ts';
+import { lineGist } from '#lib/talk/pictures.ts';
 import { answerHref, answerReplyHref, lineHref } from '#lib/talk/spots.ts';
 import { calls } from '#lib/talk/summons.ts';
 import { dayKey, snippet, type Note } from './notes.ts';
@@ -391,7 +392,7 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 		const base = {
 			at: message.at,
 			by: message.by,
-			quote: snippet(message.text),
+			quote: snippet(lineGist(message)),
 			href: lineHref(message.id, message.channel),
 			room: message.channel,
 			personal: true
@@ -437,7 +438,7 @@ export function groupNotes(db: Db, me: string, options: GroupOptions): Note[] {
 			add({
 				...base,
 				verb: `reacted ${reaction.emoji} to your line in ${channelName(line.channel)}`,
-				quote: snippet(line.text),
+				quote: snippet(lineGist(line)),
 				href: lineHref(line.id, line.channel),
 				room: line.channel
 			});

@@ -1,7 +1,22 @@
 /**
  * Which types of picture from a member's repo are shown, in the rooms that
- * fetch them through a space (redth.at and Photos).
+ * fetch them through a space (redth.at, Photos and the chat), and what is
+ * known of one before it is fetched.
  */
+
+/**
+ * A picture kept in a space, as it is asked for and laid out: whose repo its
+ * blob is in, its CID and type, what it shows in words, and its shape. A
+ * photo in an album and a picture with a line of chat are both one.
+ */
+export type SpacePicture = {
+	repo: string;
+	blob: string;
+	mime: string;
+	alt: string;
+	width: number;
+	height: number;
+};
 
 /** Only these types are shown. It lists what is let through, so one that isn't here is not shown. */
 const SHOWN = new Set(

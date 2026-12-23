@@ -10,17 +10,16 @@
  *
  * The pictures themselves are blobs in the space: only a member may read
  * them, so they can't be shown by address as a public picture is. Each is
- * fetched from its author's server with the space's credential, checked
- * against its CID, and shown from memory (./Picture.svelte holds one while
- * it is on screen). A few are kept after they go off screen, so that going
- * back to an album doesn't fetch them all again.
+ * fetched from its author's server with the space's credential and shown
+ * from memory (src/lib/atproto/pictures.svelte.ts, which the chat's
+ * pictures use too; ./Picture.svelte holds one while it is on screen).
  */
 
 import type { OAuthSession } from '@atproto/oauth-client-browser';
 import type { SpaceWriteOperationHelper } from '@atproto/lex-space';
 import { keyOf } from '#lib/atproto/addresses.ts';
 import { GRAIN } from '#lib/atproto/config.ts';
-import { pictureType } from '#lib/atproto/pictures.ts';
+import { Pictures, type Picture } from '#lib/atproto/pictures.svelte.ts';
 import { codeOf, Pool, type AnyRecord } from '#lib/atproto/pool.svelte.ts';
 import { missingScope, notAllowed, uploadBlob } from '#lib/atproto/xrpc.ts';
 import { hidden } from '#lib/blocks/hidden.svelte.ts';
@@ -38,20 +37,6 @@ import {
 	type Write
 } from './draft.ts';
 
-/** Pictures fetched at once. */
-const FETCHES = 3;
-/** Pictures kept in memory once off screen. */
-const KEEP_UNSEEN = 40;
-
-/** A picture from the pool, as it is shown: from memory once fetched. */
-export class Picture {
-	url = $state<string | null>(null);
-	failed = $state(false);
-	holds = 0;
-	used = 0;
-	loading = false;
-}
-
 export type Pick = { file: File; alt: string };
 
 /** A picked photo once uploaded: its blob, its size and description, and the member's own copy. */
@@ -61,9 +46,13 @@ export class PhotoSpace extends Pool {
 	/** A write was refused for want of the room's permission, though reading works: the room asks for it again. */
 	mustAllow = $state(false);
 
-	#pictures = new Map<string, Picture>();
-	#queue: { key: string; repo: string; cid: string; mime: string }[] = [];
-	#fetching = 0;
+	#pictures = new Pictures(
+		(repo, cid) =>
+			this.space
+				.getBlob({ repo: repo as `did:${string}:${string}`, cid })
+				.then((res) => res.body as Uint8Array),
+		'Photos'
+	);
 
 	constructor(session: OAuthSession) {
 		super(session, {
@@ -84,115 +73,18 @@ export class PhotoSpace extends Pool {
 
 	override close() {
 		super.close();
-		for (const picture of this.#pictures.values())
-			if (picture.url) URL.revokeObjectURL(picture.url);
-		this.#pictures.clear();
-		this.#queue = [];
+		this.#pictures.close();
 	}
 
 	/* ── Pictures ── */
 
-	/**
-	 * A picture from the pool, fetched if it isn't in memory, and kept
-	 * while held. Give it back with `release` once it's off screen. One that
-	 * couldn't be fetched is tried again the next time it is wanted, once
-	 * nothing holds it.
-	 */
+	/** A picture from the pool, kept while held: give it back with `release` once it's off screen. */
 	hold(repo: string, cid: string, mime: string): Picture {
-		const key = `${repo} ${cid}`;
-		let picture = this.#pictures.get(key);
-		if (!picture) {
-			picture = new Picture();
-			this.#pictures.set(key, picture);
-		}
-		if (!picture.holds) picture.failed = false;
-		picture.holds++;
-		picture.used = performance.now();
-		if (!picture.url && !picture.loading && !picture.failed && !this.closed) {
-			picture.loading = true;
-			this.#queue.push({ key, repo, cid, mime });
-			this.#pump();
-		}
-		return picture;
+		return this.#pictures.hold(repo, cid, mime);
 	}
 
 	release(repo: string, cid: string) {
-		const key = `${repo} ${cid}`;
-		const picture = this.#pictures.get(key);
-		if (!picture) return;
-		picture.holds = Math.max(0, picture.holds - 1);
-		picture.used = performance.now();
-		if (!picture.holds) {
-			// Not wanted any more before it was fetched: don't fetch it.
-			const queued = this.#queue.findIndex((q) => q.key === key);
-			if (queued >= 0) {
-				this.#queue.splice(queued, 1);
-				picture.loading = false;
-			}
-		}
-		this.#trim();
-	}
-
-	/** Let go of the pictures off screen longest, past the few kept. */
-	#trim() {
-		const unseen = [...this.#pictures.entries()]
-			.filter(([, p]) => !p.holds && !p.loading)
-			.sort((a, b) => b[1].used - a[1].used);
-		for (const [key, picture] of unseen.slice(KEEP_UNSEEN)) {
-			if (picture.url) URL.revokeObjectURL(picture.url);
-			this.#pictures.delete(key);
-		}
-	}
-
-	#pump() {
-		while (this.#fetching < FETCHES && this.#queue.length && !this.closed) {
-			const next = this.#queue.shift()!;
-			this.#fetching++;
-			void this.#fetchPicture(next).finally(() => {
-				this.#fetching--;
-				this.#pump();
-			});
-		}
-	}
-
-	async #fetchPicture({
-		key,
-		repo,
-		cid,
-		mime
-	}: {
-		key: string;
-		repo: string;
-		cid: string;
-		mime: string;
-	}) {
-		const picture = this.#pictures.get(key);
-		if (!picture) return;
-		try {
-			const res = await this.space.getBlob({ repo: repo as `did:${string}:${string}`, cid });
-			if (this.closed) return;
-			const body = res.body as Uint8Array<ArrayBuffer>;
-			const type = pictureType(mime);
-			if (type) picture.url = URL.createObjectURL(new Blob([body], { type }));
-			else picture.failed = true;
-		} catch (e) {
-			console.warn('Photos picture', repo, cid, e);
-			picture.failed = true;
-		} finally {
-			picture.loading = false;
-			this.#trim();
-		}
-	}
-
-	/** Put a picture in memory as it was just uploaded, so it shows without fetching it back. */
-	#keep(repo: string, cid: string, blob: Blob) {
-		const key = `${repo} ${cid}`;
-		const picture = this.#pictures.get(key) ?? new Picture();
-		if (picture.url) URL.revokeObjectURL(picture.url);
-		picture.url = URL.createObjectURL(blob);
-		picture.failed = false;
-		picture.used = performance.now();
-		this.#pictures.set(key, picture);
+		this.#pictures.release(repo, cid);
 	}
 
 	/* ── Writing, as the signed-in member ── */
@@ -267,7 +159,7 @@ export class PhotoSpace extends Pool {
 		await this.#apply(writes);
 		for (const one of ready) {
 			const cid = blobOf(one.blob)?.cid;
-			if (cid) this.#keep(this.did, cid, one.local);
+			if (cid) this.#pictures.keep(this.did, cid, one.local);
 		}
 		this.error = null;
 	}

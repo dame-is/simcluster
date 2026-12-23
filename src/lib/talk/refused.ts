@@ -7,7 +7,7 @@
 
 import type { ChannelId } from './channels.ts';
 
-/** A refused line: its words, its channel, and the line it replied to. */
+/** A refused line: its words (none, for one that was pictures alone), its channel, and the line it replied to. */
 export type RefusedLine = {
 	/** `repo/rkey`, so the ids of one member's lines sort in the order they were said. */
 	id: string;
@@ -21,6 +21,7 @@ export type RefusedLine = {
  * said, ahead of anything typed since. `before` is the lines put back
  * earlier, which are kept in that order with these unless they have been
  * changed or sent since. Gives back the lines to pass as `before` next time.
+ * A line that was pictures alone has no words to put back, and is left out.
  */
 export function putBack(
 	draft: string,
@@ -30,7 +31,8 @@ export function putBack(
 	const head = before.map((line) => line.text).join('\n');
 	const still = before.length > 0 && `${draft}\n`.startsWith(`${head}\n`);
 	const typed = still ? draft.slice(head.length + 1) : draft;
-	const back = [...(still ? before : []), ...lines].sort((a, b) => (a.id < b.id ? -1 : 1));
+	const worded = lines.filter((line) => line.text.trim());
+	const back = [...(still ? before : []), ...worded].sort((a, b) => (a.id < b.id ? -1 : 1));
 	const words = back.map((line) => line.text);
 	return { draft: [...words, ...(typed.trim() ? [typed] : [])].join('\n'), lines: back };
 }
