@@ -287,7 +287,8 @@
 	</svg>
 {/snippet}
 
-<div class="signin" data-signin data-framed={framed || undefined}>
+<!-- `data-step` is for what holds this: while it is `found` nothing hangs below, and the lists can be taller than a window. -->
+<div class="signin" data-signin data-step={step} data-framed={framed || undefined}>
 	<div class="head">
 		<h2 class="display" aria-live="polite">{account.mode ? title : 'Sign in'}</h2>
 		<button
