@@ -4,8 +4,9 @@
  * and redth.at.
  *
  * The choices are private, so they are read as the person, through their own
- * server, and only once they have allowed it, on the Content warnings page in
- * Settings (LABEL_PREFS_SCOPES in src/lib/atproto/config.ts). They are held
+ * server, with a permission every sign-in asks for (LABEL_PREFS_SCOPES in
+ * src/lib/atproto/config.ts). Someone whose sign-in doesn't have it can allow
+ * it on the Content warnings page in Settings. The choices are held
  * for the visit and never kept in the browser, which other people may use.
  * They are read again when the page is looked at after a while away, since
  * that is how someone comes back from changing them on Bluesky.

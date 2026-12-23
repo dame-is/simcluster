@@ -197,8 +197,8 @@
 		untrack(() => hidden.keep(session, writers, mutes));
 	});
 
-	// What the person has chosen on Bluesky about pictures under a warning, once they let
-	// the site see it (src/lib/labels).
+	// What the person has chosen on Bluesky about pictures under a warning, unless their
+	// sign-in doesn't let the site see it (src/lib/labels).
 	$effect(() => {
 		const session = account.session;
 		const allowed = account.readingLabelPrefs !== 'no';

@@ -13,7 +13,9 @@
 	/**
 	 * Blocks and mutes, an area of Settings: what a member's Bluesky blocks do
 	 * in the rooms, whether people they mute there are hidden from them here,
-	 * and who is hidden from them now (src/lib/blocks). The page also says what
+	 * and who is hidden from them now (src/lib/blocks). Every sign-in since 23
+	 * December 2026 asks to read whom they mute, and one from before has a
+	 * button for it. The page also says what
 	 * a block can't do: each member's copy of the site does the hiding, so it
 	 * holds only for people using the site.
 	 */
@@ -74,8 +76,8 @@
 			<p>Muting someone on Bluesky changes nothing in the rooms.</p>
 		{:else if account.readingMutes === 'no'}
 			<p>
-				To hide them, the site has to read whom you mute, which Bluesky keeps private. It reads your
-				mutes and nothing else, and can’t mute or unmute anyone.
+				To hide them, the site has to read whom you mute, which Bluesky keeps private, and your
+				sign-in doesn’t let it yet. It can’t mute or unmute anyone.
 			</p>
 			<div class="row">
 				<button

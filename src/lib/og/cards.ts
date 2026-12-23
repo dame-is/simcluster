@@ -146,7 +146,7 @@ const AREA_LINES: Record<AreaId, string> = {
 	blocks:
 		'What Bluesky blocks do in the rooms, whether people you mute there are hidden here, and who is hidden from you now.',
 	warnings:
-		'How pictures with a content warning are shown: covered, or the way you chose on Bluesky once you let the site read those choices.',
+		'How pictures with a content warning are shown: covered, or the way you chose on Bluesky once you’re signed in.',
 	notifications:
 		'What reaches you when you’re not looking at the site: mentions and replies in the rooms, announcements, and Bluesky from the cluster.',
 	rooms:
