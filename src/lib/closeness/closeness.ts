@@ -1,8 +1,9 @@
 /**
  * How far an account is from the simcluster and simfriends labels, from the
  * labeler's own answer (`ooo.ver.mods.temp.getScores`): reading that answer,
- * and what is said about it. closeness.svelte.ts asks for it, and
- * Closeness.svelte draws it on the Group page. Pure, so it can be tested.
+ * and what is said about it. closeness.svelte.ts asks for it, rings.ts turns
+ * it into a picture, and Closeness.svelte shows both on the Group page. Pure,
+ * so it can be tested.
  *
  * Each label has a score from -1 to 1, and 0 is its line: at 0 or above the
  * account has the label. The method's lexicon says its shape may change (the
@@ -61,20 +62,14 @@ export function rowsOf({ scores }: Closeness): { tier: Tier; score: number }[] {
 	return rows[0]?.tier === 'simcluster' && isOver(rows[0].score) ? [rows[0]] : rows;
 }
 
-/** Where they stand, in a sentence. Null when there is no score to go by. */
-export function standingLine(closeness: Closeness): string | null {
-	const rows = rowsOf(closeness);
-	if (!rows.length) return null;
-	const over = rows.find((row) => isOver(row.score));
-	if (over) {
-		const under = rows.find((row) => !isOver(row.score));
-		return under
-			? `You’re over the line for ${over.tier}, and under it for ${under.tier}.`
-			: `You’re over the line for ${over.tier}.`;
-	}
-	return rows.length > 1
-		? 'You’re under the line for both labels.'
-		: `You’re under the line for ${rows[0].tier}.`;
+/** Where they stand, in a sentence or two. Null when there is no score to go by. */
+export function standingLine({ scores }: Closeness): string | null {
+	const { simcluster: inner, simfriends: outer } = scores;
+	if (inner !== undefined && isOver(inner)) return 'You’re inside the simcluster line.';
+	if (outer === undefined)
+		return inner === undefined ? null : 'You’re outside the simcluster line.';
+	if (isOver(outer)) return 'You’re inside the simfriends line. The next one in is simcluster.';
+	return 'You’re outside both lines. The first one in is simfriends.';
 }
 
 /** A score as it is written, with its sign: "+0.12", "−0.30", "0.00". */
@@ -82,6 +77,3 @@ export function written(score: number): string {
 	const size = Math.abs(score).toFixed(2);
 	return Number(size) === 0 ? size : `${score < 0 ? '−' : '+'}${size}`;
 }
-
-/** How far along the scale a score is, from 0 at -1 to 100 at 1. */
-export const placeOf = (score: number) => Math.round((score + 1) * 5000) / 100;

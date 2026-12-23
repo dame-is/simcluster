@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { closenessFrom, isOver, placeOf, rowsOf, standingLine, written } from './closeness.ts';
+import { closenessFrom, isOver, rowsOf, standingLine, written } from './closeness.ts';
 
 const ME = 'did:plc:me';
 
@@ -58,14 +58,20 @@ describe('what is said of the scores', () => {
 	});
 
 	it.each([
-		[{ simcluster: 0.2, 'simcluster-friends': -0.1 }, 'You’re over the line for simcluster.'],
+		[{ simcluster: 0.2, 'simcluster-friends': -0.1 }, 'You’re inside the simcluster line.'],
 		[
 			{ simcluster: -0.35, 'simcluster-friends': 0.12 },
-			'You’re over the line for simfriends, and under it for simcluster.'
+			'You’re inside the simfriends line. The next one in is simcluster.'
 		],
-		[{ 'simcluster-friends': 0.12 }, 'You’re over the line for simfriends.'],
-		[{ simcluster: -0.5, 'simcluster-friends': -0.2 }, 'You’re under the line for both labels.'],
-		[{ 'simcluster-friends': -0.2 }, 'You’re under the line for simfriends.'],
+		[
+			{ 'simcluster-friends': 0.12 },
+			'You’re inside the simfriends line. The next one in is simcluster.'
+		],
+		[
+			{ simcluster: -0.5, 'simcluster-friends': -0.2 },
+			'You’re outside both lines. The first one in is simfriends.'
+		],
+		[{ simcluster: -0.2 }, 'You’re outside the simcluster line.'],
 		[{}, null]
 	])('says where %j stands', (mine, line) => {
 		expect(standingLine(read(mine))).toBe(line);
@@ -79,9 +85,5 @@ describe('what is said of the scores', () => {
 			'0.00',
 			'0.00'
 		]);
-	});
-
-	it('places the line in the middle of the scale', () => {
-		expect([-1, -0.5, 0, 0.12, 1].map(placeOf)).toEqual([0, 25, 50, 56, 100]);
 	});
 });

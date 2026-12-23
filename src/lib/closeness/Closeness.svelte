@@ -4,22 +4,25 @@
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { LABELER } from '#lib/atproto/config.ts';
 	import ClientLink from '#lib/clients/ClientLink.svelte';
-	import { longDate } from '#lib/directory/load.ts';
+	import { loadGround, type Ground } from '#lib/directory/ground.ts';
+	import { communityColor, loadDirectory, longDate } from '#lib/directory/load.ts';
+	import type { Directory } from '#lib/directory/members.ts';
+	import { relations } from '#lib/relations/relations.svelte.ts';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
-	import { isOver, placeOf, rowsOf, standingLine, written } from './closeness.ts';
+	import { rowsOf, standingLine, written } from './closeness.ts';
 	import { scores } from './closeness.svelte.ts';
+	import { CROWD, distanceOf, seatsOf, sideOf } from './rings.ts';
+	import Rings from './Rings.svelte';
 
 	/**
-	 * How close the signed-in person is to the simcluster and simfriends
-	 * labels, in the labeler's own numbers: a card on the Group page
-	 * (src/routes/group), which is where someone who isn't invited is told
-	 * that invitations follow the labels.
+	 * How close the signed-in person is to the simcluster, by the labeler's
+	 * own scores: a card on the Group page (src/routes/group), which is where
+	 * someone who isn't invited is told that invitations follow the labels.
 	 *
 	 * Nobody is shown a score they didn't ask for. Until they allow it, the
 	 * card says what it would show and has a button that asks at their server.
-	 * Each score is a mark on a line from -1 to 1 with the label's own line in
-	 * the middle, and the number is written out beside its name, so the
-	 * drawing is for the eye only.
+	 * Then it is one picture, of how far in they are (./Rings.svelte), with
+	 * the same said beside it in words, and the scores themselves under that.
 	 */
 
 	$effect(() => {
@@ -30,6 +33,70 @@
 
 	const closeness = $derived(scores.closeness);
 	const rows = $derived(closeness ? rowsOf(closeness) : []);
+	const distance = $derived(closeness ? distanceOf(closeness) : null);
+
+	/** The Map's accounts, for the crowd in the picture: undefined while they are read, null when they can't be. */
+	let map = $state.raw<{ directory: Directory; ground: Ground } | null>();
+	$effect(() => {
+		if (distance === null || untrack(() => map)) return;
+		Promise.all([loadDirectory(), loadGround()]).then(
+			([directory, ground]) => (map = ground && { directory, ground }),
+			() => (map = null)
+		);
+	});
+
+	const members = $derived(map?.directory.members ?? []);
+	const seats = $derived(
+		map
+			? seatsOf(
+					members.map(({ index, tier }) => ({
+						x: map!.ground.x[index],
+						y: map!.ground.y[index],
+						band: tier === 'simcluster' ? 0 : 1
+					})),
+					CROWD
+				)
+			: []
+	);
+	/** The person's own place in the saved list, or -1. */
+	const own = $derived(members.findIndex((member) => member.did === account.did));
+	const dots = $derived(
+		members.flatMap(({ index, tier, community }) =>
+			index === own
+				? []
+				: [
+						{
+							...seats[index],
+							solid: tier === 'simcluster',
+							color: communityColor(map!.directory, community)
+						}
+					]
+		)
+	);
+
+	/*
+	 * Which side they are on. Someone on the Map has a place there. For
+	 * anyone else it is where the people they are mutuals with are, or with no
+	 * mutuals there, those they follow or are followed by: read from Bluesky
+	 * signed out, as the Directory reads it.
+	 */
+	$effect(() => {
+		if (map && own < 0) relations.want(members.map((member) => member.did));
+	});
+	const standing = $derived(own < 0 ? members.map(({ did }) => relations.get(did)) : []);
+	const mutual = $derived(
+		sideOf(seats.filter((_, i) => standing[i]?.following && standing[i]?.followedBy))
+	);
+	const side = $derived(
+		own >= 0
+			? sideOf([seats[own]])
+			: (mutual ??
+					sideOf(seats.filter((_, i) => standing[i]?.following || standing[i]?.followedBy)))
+	);
+	const arrived = $derived(
+		map !== undefined &&
+			standing.every((relation, i) => relation || relations.failed(members[i].did))
+	);
 </script>
 
 {#snippet labeler()}
@@ -38,7 +105,7 @@
 
 {#if account.status === 'in'}
 	<section class="card" aria-labelledby="closeness-title">
-		<h2 id="closeness-title">How close you are to the labels</h2>
+		<h2 id="closeness-title">How close you are to the simcluster</h2>
 
 		{#if account.readingScores === 'no'}
 			<p>
@@ -71,57 +138,65 @@
 		{:else}
 			<Skeleton ready={!!closeness} label="Asking the labeler for your scores…">
 				{#snippet bones()}
-					<div class="stack">
-						<p><i class="bone" style:--bone-w="62%"></i></p>
-						<i class="bone" data-shape="block" style:--bone-h="44px"></i>
-						<i class="bone" data-shape="block" style:--bone-h="44px"></i>
+					<div class="where">
+						<i class="bone round" data-shape="disc"></i>
+						<div class="stack">
+							<p><i class="bone"></i><i class="bone" style:--bone-w="62%"></i></p>
+							<p class="small">
+								<i class="bone"></i><i class="bone"></i><i class="bone" style:--bone-w="40%"></i>
+							</p>
+						</div>
 					</div>
 				{/snippet}
 
 				{#if closeness}
-					<div class="stack">
-						{#if rows.length}
-							<p>{standingLine(closeness)}</p>
-							<div class="scale">
-								<dl>
+					<div class="where" data-alone={distance === null || undefined}>
+						{#if distance !== null}<Rings {distance} {side} {dots} {arrived} />{/if}
+						<div class="stack">
+							{#if rows.length}
+								<p class="says">{standingLine(closeness)}</p>
+								<p class="small">
+									The middle is where people are most tied together by who follows whom, so your
+									place can move when other people’s follows do. Someone outside both lines can
+									still be <a href="{resolve('/about')}#limits">part of the scene</a>.
+								</p>
+								<dl class="small">
 									{#each rows as { tier, score } (tier)}
 										<div>
-											<dt>{tier}</dt>
-											<dd>
-												<span class="mono">{written(score)}</span>
-												<span class="sr-only">
-													{isOver(score) ? 'over the line' : 'under the line'}
-												</span>
-												<span class="track" aria-hidden="true">
-													<i data-over={isOver(score) || undefined} style:left="{placeOf(score)}%"
-													></i>
-												</span>
-											</dd>
+											<dt>Your {tier} score</dt>
+											<dd class="mono">{written(score)}</dd>
 										</div>
 									{/each}
 								</dl>
-								<p class="ends mono" aria-hidden="true">
-									<span>−1</span><span>the line</span><span>+1</span>
+								{#if map && distance !== null}
+									<p class="small muted">
+										The dots are the {members.length} accounts that had a label on
+										{longDate(map.directory.gathered)}, on the sides and in the colours they have on
+										the <a href={resolve('/map')}>Map</a>.
+										{#if own < 0 && arrived && side !== null}
+											You’re on the side your {mutual === null
+												? 'follows and followers'
+												: 'mutuals'} there lean to.
+										{/if}
+									</p>
+								{/if}
+								<p class="small muted">
+									A score goes from −1 to 1, and at 0 you’re on the line. From {@render labeler()},
+									as of {longDate(closeness.snapshot)}. Only you see yours here.
 								</p>
-							</div>
-							<p class="small muted">
-								At 0 or above, an account has the label. The scores come from who follows whom, so
-								yours can move when other people’s follows do, and it isn’t a number of follows to
-								go. Someone under the line can still be
-								<a href="{resolve('/about')}#limits">part of the scene</a>.
-							</p>
-						{:else}
-							<p>The labeler has no score for you.</p>
-							<p class="small muted">
-								It scores the accounts it finds around the simcluster by their follows, so you may
-								be outside the part of the network it looks at. It also leaves out some accounts
-								that have no label, which may include people who asked it to take theirs off.
-							</p>
-						{/if}
-						<p class="small muted">
-							From {@render labeler()}, as of {longDate(closeness.snapshot)}. Only you see this
-							here.
-						</p>
+							{:else}
+								<p>The labeler has no score for you.</p>
+								<p class="small muted">
+									It scores the accounts it finds around the simcluster by their follows, so you may
+									be outside the part of the network it looks at. It also leaves out some accounts
+									that have no label, which may include people who asked it to take theirs off.
+								</p>
+								<p class="small muted">
+									From {@render labeler()}, as of {longDate(closeness.snapshot)}. Only you see this
+									here.
+								</p>
+							{/if}
+						</div>
 					</div>
 				{/if}
 			</Skeleton>
@@ -150,79 +225,58 @@
 		gap: 8px;
 	}
 
-	.scale {
+	/* The picture, and what it says beside it. On a phone the words go under it. */
+	.where {
 		display: grid;
-		gap: 6px;
-		padding: 4px 0;
+		grid-template-columns: minmax(0, 11fr) minmax(0, 10fr);
+		gap: 12px 24px;
+		align-items: center;
+	}
+
+	.where[data-alone] {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	@media (max-width: 760px) {
+		.where {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+
+	.says {
+		font-size: 1.1rem;
+		font-weight: 600;
+		text-wrap: balance;
+	}
+
+	/* The outer line's circle, while the scores are on their way. */
+	.round {
+		width: 66%;
+		height: auto;
+		margin: 17%;
+		aspect-ratio: 1;
 	}
 
 	dl {
 		display: grid;
-		gap: 14px;
 		margin: 0;
 	}
 
 	dl > div {
 		display: flex;
-		flex-wrap: wrap;
+		gap: 16px;
 		align-items: baseline;
 		justify-content: space-between;
+		padding: 5px 0;
+		border-top: 1px solid var(--border-subtle);
 	}
 
-	dt {
-		font-weight: 600;
+	dl > div:last-child {
+		border-bottom: 1px solid var(--border-subtle);
 	}
 
-	/* The number stands across from the name, and the line is under both. */
 	dd {
-		display: contents;
-	}
-
-	/* The half with the label is filled in, and the line itself crosses the track in the middle. */
-	.track {
-		position: relative;
-		flex: 0 0 100%;
-		height: 10px;
-		margin-top: 8px;
-		background: linear-gradient(to right, var(--surface-subtle) 50%, var(--border-medium) 50%);
-		border: 1px solid var(--border-strong);
-		border-radius: var(--radius-pill);
-	}
-
-	.track::before {
-		position: absolute;
-		inset: -6px auto -6px 50%;
-		width: 2px;
-		margin-left: -1px;
-		content: '';
-		background: var(--text-primary);
-	}
-
-	/* Where they are: a hollow disc under the line, a filled one over it. */
-	.track i {
-		position: absolute;
-		top: 50%;
-		width: 16px;
-		height: 16px;
-		background: var(--bg-elevated);
-		border: 3px solid var(--text-primary);
-		border-radius: 50%;
-		outline: 2px solid var(--bg-elevated);
-		translate: -50% -50%;
-	}
-
-	.track i[data-over] {
-		background: var(--text-primary);
-	}
-
-	.ends {
-		display: grid;
-		grid-template-columns: 1fr auto 1fr;
-		font-size: calc(0.82rem * var(--mono-scale));
-		color: var(--text-tertiary);
-	}
-
-	.ends span:last-child {
-		text-align: right;
+		margin: 0;
+		font-weight: 600;
 	}
 </style>

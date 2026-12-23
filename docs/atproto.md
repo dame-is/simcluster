@@ -192,16 +192,19 @@ The Group page tells the same cases apart for someone who isn't invited: with a 
 
 ### How close someone is to the labels
 
-Since 23 December 2026 the Group page has a card for anyone signed in, "How close you are to the labels". The labeler @mods.ver.ooo scores accounts for each of its labels, from -1 to 1, and at 0 or above the account has the label. The card shows the person their own for simcluster and simfriends, as a mark on a line with the label's own line in the middle.
+Since 23 December 2026 the Group page has a card for anyone signed in, "How close you are to the simcluster". The labeler @mods.ver.ooo scores accounts for each of its labels, from -1 to 1, and at 0 or above the account has the label. The card shows the person their own for simcluster and simfriends, as one picture with the numbers beside it.
 
 - **Asking.** The method is `ooo.ver.mods.temp.getScores`, whose lexicon the labeler publishes in its own repo. It answers a person about themselves only, so the question goes through their own server with `atproto-proxy`, signed as them, and names their DID alone. Nothing is asked until they press "Allow at" their server, so nobody is shown a score they didn't ask for.
+- **The picture.** The two labels are two lines across one depth, so they are drawn as two rings, simcluster's inside simfriends', with the person's disc as far in as their scores put it. Inside simcluster's line and outside simfriends', one score is the way in; between the two lines, both are (`distanceOf` in `rings.ts`). The disc keeps clear of the lines, so which side it is on can be seen however near the score is to 0.
+- **The Map in it.** The dots are the accounts on the Map, in its colours, on the side they have there: solid inside simcluster's line, hollow between the two. The Map isn't used as it is because it doesn't show depth. In the list of 19 December 2026 both labels are found in all three communities, and of a simcluster and a simfriends account taken at random, the simcluster one is nearer the Map's middle 69% of the time, where 50% would be chance. How deep a dot sits inside its ring means nothing, since the site has nobody's score but the person's own, and the dots name nobody.
+- **Which side they are on.** Someone on the Map keeps their side of it. Anyone else is on the side their mutuals there lean to, or with none, the accounts there they follow or are followed by. That is read as the Directory reads it (`src/lib/relations/`): from Bluesky's public AppView, signed out, 18 calls for the 537 accounts, and only once the person has allowed their scores and has one. Tried on the 537 themselves, each placed by its mutuals alone, half came within 25 degrees of their own place in the picture and nine in ten within 50. If it can't be read, the disc comes in from the lower right and the card doesn't speak of a side.
 - **Keeping.** The answer is held while the page is open. It isn't kept in the browser, written to a record or shown to anyone else.
 - **What is shown.** Someone over simcluster's line sees that score alone, since the labeler gives an account one of the two labels, by its depth. The scores for its other labels (the neighbourhoods and `phd`) come in the same answer and are left alone. An account the labeler gives no score for is told so, and the likely reasons. An answer in a shape the site doesn't know reads as a failure with "Try again", not as having no score: `temp` in the method's name means its shape may change.
 - **What the group's account could do.** The labeler also lets the group's own account ask about anyone, and list every score (`ooo.ver.mods.temp.listScores`). The site uses neither.
 
-`src/lib/closeness/` has it: `closeness.ts` reads the answer (pure, tested), `closeness.svelte.ts` asks (tested against a stand-in server) and `Closeness.svelte` is the card. Someone can be over the line and not in the Directory, whose saved list is from 19 December 2026. Then the card says they have the label while the one above it tells them how to come by one.
+`src/lib/closeness/` has it: `closeness.ts` reads the answer (pure, tested), `closeness.svelte.ts` asks (tested against a stand-in server), `rings.ts` works out the picture (pure, tested), `Rings.svelte` draws it and `Closeness.svelte` is the card. Someone can be over the line and not in the Directory, whose saved list is from 19 December 2026. Then the card says they have the label while the one above it tells them how to come by one.
 
-Tried in Chromium on 23 December 2026 with the account and its server stood in for: asking, each way the scores can fall, no score, and a failure, some in a wide window and some at a phone's width, in light and in dark. The reference code for scopes (`@atproto/oauth-scopes` 0.6.0) reads the permission as asking for that one method at that one service. Not tried: a real account. So it isn't known yet whether every server passes the question on, how a server's screen words the permission, or what the labeler answers for an account it doesn't score.
+Tried in Chromium on 23 December 2026 with the account, its server and who it follows stood in for: asking, each way the scores can fall, no score, and a failure, some in a wide window and some at a phone's width, in light and in dark. The reference code for scopes (`@atproto/oauth-scopes` 0.6.0) reads the permission as asking for that one method at that one service. Not tried: a real account. So it isn't known yet whether every server passes the question on, how a server's screen words the permission, or what the labeler answers for an account it doesn't score.
 
 ### Guests
 
@@ -1357,6 +1360,8 @@ src/lib/atproto/
 src/lib/closeness/
   closeness.ts                   how close someone is to the two labels, from the labeler's answer (pure, tested)
   closeness.svelte.ts            asking the labeler through their own server, once it is allowed (tested against a stand-in server)
+  rings.ts                       the picture as numbers: how far in, which side, where the dots go (pure, tested)
+  Rings.svelte                   the picture: the Map's accounts in two rings, and the person's own disc
   Closeness.svelte               the card on the Group page
 src/lib/labels/
   labels.ts                      content warnings: the labels, someone's choices on Bluesky, and what covers a picture (pure, tested)
