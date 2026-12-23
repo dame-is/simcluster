@@ -40,6 +40,7 @@ class Host {
 	hold = new Map<string, Promise<void>>();
 	down = new Set<string>();
 	hostHangs = false;
+	hostDown = false;
 
 	put(repo: string, rkey: string, record: unknown, cid = CIDS[0]) {
 		const r = this.repos.get(repo) ?? { rev: '', records: new Map(), at: new Map() };
@@ -64,6 +65,7 @@ class Host {
 	async *writers({ cursor }: { cursor?: string } = {}) {
 		this.lists.push(cursor);
 		if (this.hostHangs) await new Promise(() => {});
+		if (this.hostDown) throw new Error('host down');
 		for (const [repo, w] of this.writers_)
 			if (!cursor || w.spaceRev > cursor)
 				yield { $type: 'com.atproto.space.defs#repoWrite', repo, ...w };
@@ -317,6 +319,70 @@ describe('between visits', () => {
 		void copy.keep();
 		await settle();
 		expect((await readRepos(ME, SPACE)).repos.map((r) => r.repo).sort()).toEqual([ADA, BO]);
+	});
+
+	it('asks the host who has written while what was kept is brought back, and asks once', async () => {
+		host.put(ADA, 'a', note('one'));
+		host.put(BO, 'b', note('two'));
+		await visit();
+		host.put(ADA, 'c', note('three'));
+		host.remove(BO);
+		host.asked = [];
+		host.lists = [];
+
+		const { copy } = open();
+		copy.ask();
+		// A second ask, before the first has been taken up, is the same one.
+		copy.ask();
+		await settle();
+		expect(host.lists).toEqual([undefined]);
+		// The answer came before anything was brought back, and nothing was done with it.
+		expect(host.asked).toEqual([]);
+		expect(await copy.restore()).toBe(true);
+		expect(says(copy)).toEqual(['one', 'two']);
+
+		await copy.round();
+		expect(host.lists).toEqual([undefined]);
+		// What was kept is caught up from, and whoever has gone since is missed from the list.
+		expect(host.asked).toEqual([{ repo: ADA, head: { rev: expect.any(String) }, known: ['a'] }]);
+		expect(says(copy)).toEqual(['one', 'three']);
+
+		// The round after asks for itself, and only for what has changed since.
+		await copy.round();
+		expect(host.lists).toEqual([undefined, expect.any(String)]);
+	});
+
+	it('leaves a host that failed when asked ahead to the round, and the next asks again', async () => {
+		host.put(ADA, 'a', note('one'));
+		await visit();
+		host.lists = [];
+
+		const { copy } = open();
+		host.hostDown = true;
+		copy.ask();
+		await settle();
+		await copy.restore();
+		await expect(copy.round()).rejects.toThrow('host down');
+		expect(says(copy)).toEqual(['one']);
+
+		host.hostDown = false;
+		await copy.round();
+		expect(host.lists).toEqual([undefined, undefined]);
+	});
+
+	it('asks nothing ahead once a round has asked, or once it is closed', async () => {
+		host.put(ADA, 'a', note('one'));
+		const { copy } = open();
+		await copy.round();
+		copy.ask();
+		await settle();
+		expect(host.lists).toEqual([undefined]);
+
+		const { copy: shut } = open();
+		shut.close();
+		shut.ask();
+		await settle();
+		expect(host.lists).toEqual([undefined]);
 	});
 
 	it('keeps pictures and other links as they were', async () => {

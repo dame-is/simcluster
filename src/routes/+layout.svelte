@@ -61,6 +61,7 @@
 	// There is a page now, so the splash that stood in for one can go, and the visit can be counted.
 	onMount(() => {
 		void account.start();
+		if (account.whose) store.expect();
 		void group.loadFace();
 		notifications.start();
 		tabNotices.start();

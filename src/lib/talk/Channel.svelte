@@ -68,6 +68,9 @@
 	 * Lines from someone hidden from you (src/lib/blocks) are a stub, and a
 	 * run of them one stub. Lines the group has pinned (./pins.ts) sit in a
 	 * strip over the log, and each goes to its line in it.
+	 *
+	 * A long log is drawn from its foot: the latest lines at once, and the
+	 * older ones over the next moments, a batch at a time (`held`).
 	 */
 	let {
 		channel,
@@ -273,7 +276,12 @@
 		if (pinned.length < 2) untrack(() => (allPins = false));
 	});
 
-	function goTo(id: string) {
+	async function goTo(id: string) {
+		// One of the older lines, not drawn yet: they all are, first.
+		if (held > 0 && !document.getElementById(lineAnchor(id))) {
+			held = 0;
+			await tick();
+		}
 		const line = document.getElementById(lineAnchor(id));
 		if (line) void land(line);
 	}
@@ -329,6 +337,35 @@
 	let unread = $state(0);
 	/** The line at the foot of the log when it was last looked at: what comes after it is new. */
 	let foot: Mark | null = null;
+
+	/* ── Drawn from the foot ── */
+
+	/** How many lines are drawn at once when a log arrives whole, and how many more each time after. */
+	const AT_ONCE = 60;
+	const AT_A_TIME = 80;
+	/** How long the page is left between batches, to draw what it has and answer whoever is using it. */
+	const BETWEEN = 40;
+
+	/**
+	 * How many of the oldest lines are not drawn yet. A full log is four
+	 * hundred lines, each with its tools, and drawing them all in one go kept
+	 * the page from answering, or from taking in what the servers had sent,
+	 * for as long as that took: about half a second in Chromium, measured on
+	 * 23 December 2026. So the latest are drawn, which is where the reader
+	 * is, and the rest go in above them over the next moments, which the log
+	 * puts up with already (`follow`). A link to a line not drawn yet has
+	 * them all drawn first (`goTo`).
+	 */
+	let held = $state(untrack(() => Math.max(0, lines.length - AT_ONCE)));
+	const drawn = $derived(held > 0 ? lines.slice(Math.min(held, lines.length)) : lines);
+
+	// The older lines, a batch at a time, once the latest are up.
+	$effect(() => {
+		if (held <= 0) return;
+		const timer = setTimeout(() => (held = Math.max(0, held - AT_A_TIME)), BETWEEN);
+		return () => clearTimeout(timer);
+	});
+
 	/**
 	 * The move that brings new lines in, while it plays. It makes the log
 	 * taller for a moment, and a scroll then would read as the reader having
@@ -358,7 +395,7 @@
 
 	// Taken before the lines change, so that the line being read can be put back where it was.
 	$effect.pre(() => {
-		void lines;
+		void drawn;
 		untrack(() => (anchor = log && !atFoot ? topLine(log) : null));
 	});
 
@@ -395,6 +432,8 @@
 	function follow(node: HTMLElement) {
 		// Counted in lines as shown, so a line that joins a stub adds nothing.
 		const shown = lines;
+		// Older lines drawn late go in above, as older lines read late do.
+		void drawn;
 		const last = said.at(-1);
 		untrack(() => {
 			const first = foot === null;
@@ -545,7 +584,7 @@
 			{@attach fades}
 		>
 			<ol class="run">
-				{#each lines as line (line.key)}
+				{#each drawn as line (line.key)}
 					{#if line.kind === 'veil'}
 						<li class="line veil" id={lineAnchor(line.ids[0])}>
 							<Veiled veil={line.veil} what="message" ids={line.ids} people={line.by.size} />
