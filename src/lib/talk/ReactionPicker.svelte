@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { store } from '#lib/data/store.svelte.ts';
 	import EmojiPicker from './EmojiPicker.svelte';
-	import { picker, usedEmoji } from './reacting.svelte.ts';
+	import { picker, reacts, usedEmoji } from './reacting.svelte.ts';
 
 	/**
 	 * The emoji picker for reactions, one for the whole site
@@ -14,8 +14,12 @@
 		picker.for ? { anchor: picker.for.anchor, what: `to ${picker.for.what}` } : null
 	);
 
-	const mine = (emoji: string) =>
-		!!picker.for && store.reacted(picker.for.on, picker.for.id, emoji);
+	/** The emoji you have on it already. */
+	const mine = $derived.by(() => {
+		const me = store.me?.id;
+		const on = picker.for && me ? reacts.of(picker.for.on, picker.for.id) : [];
+		return new Set(on.filter((tally) => tally.by.includes(me!)).map((tally) => tally.emoji));
+	});
 
 	function pick(emoji: string) {
 		const t = picker.for;
@@ -29,7 +33,7 @@
 	id="reaction-picker"
 	title="React"
 	{target}
-	pressed={mine}
+	pressed={(emoji) => mine.has(emoji)}
 	onpick={pick}
 	onclose={() => picker.close()}
 />

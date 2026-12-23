@@ -21,6 +21,7 @@
 		"test:unit": "vitest",
 		"test": "npm run test:unit -- --run",
 		"palettes": "node scripts/build-palettes.mjs",
+		"emoji": "node scripts/build-emoji.ts",
 		"lint": "prettier --check .",
 		"format": "prettier --write .",
 		"lexicons": "lex build --lexicons ./lexicons --out ./src/lib/lexicons --clear --lib @atproto/lex-schema --import-ext .ts && prettier --write --log-level warn lexicons src/lib/lexicons"

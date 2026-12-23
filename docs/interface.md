@@ -107,7 +107,7 @@ The mark moves. `Logo.svelte` holds it standing still, and `src/lib/ui/mark.ts` 
 
 ## Boxes that scroll
 
-A box that scrolls says so at its edges (`src/lib/ui/fades.ts`, put on a box with `{@attach fades}`). Where there is more past an edge, what is near it fades out, as deep as what is hidden there and no deeper than 40px, and the box's own scrollbar is hidden, since the fades stand in for it. Scrolled to an end, that edge is whole again.
+A box that scrolls says so at its edges (`src/lib/ui/fades.ts`, put on a box with `{@attach fades}`). Where there is more past an edge, what is near it fades out, as deep as what is hidden there and no deeper than 40px (24px in the emoji picker, which a low window leaves short), and the box's own scrollbar is hidden, since the fades stand in for it. Scrolled to an end, that edge is whole again.
 
 The fades are a mask, and a mask fades everything a box draws: its background, its edge and its shadow as well as what is in it. So a panel keeps those on an outer box and scrolls an inner one, which has the fades. The panel's heading and the button that puts it away stay on the outer box, above what scrolls, so they are always in reach.
 

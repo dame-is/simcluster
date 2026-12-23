@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { findEmoji, GROUPS, QUICK } from './emoji.ts';
 import { reactionKey, tallies, toEmoji, whoReacted, type Reaction } from './reactions.ts';
 
 describe('toEmoji', () => {
@@ -81,28 +80,5 @@ describe('whoReacted', () => {
 		expect(whoReacted(['a', 'b'], 'me', hiding)).toBe('Ada and one other');
 		expect(whoReacted(['b'], 'me', hiding)).toBe('one other');
 		expect(whoReacted(['b', 'me'], 'me', hiding)).toBe('one other and you');
-	});
-});
-
-describe('the picker’s emoji', () => {
-	it('are each one emoji, written as kept, and none comes twice', () => {
-		const all = [...QUICK, ...GROUPS.flatMap((g) => g.emoji.map((e) => e.char))];
-		for (const char of all) expect(toEmoji(char), char).toBe(char);
-		const listed = GROUPS.flatMap((g) => g.emoji.map((e) => e.char));
-		expect(new Set(listed).size).toBe(listed.length);
-		for (const char of QUICK) expect(listed).toContain(char);
-		for (const g of GROUPS) for (const e of g.emoji) expect(e.words.trim(), e.char).not.toBe('');
-	});
-
-	it('are found by their words, the one a word names first', () => {
-		expect(findEmoji('fire')[0]).toBe('🔥');
-		expect(findEmoji('fire')).toContain('❤️‍🔥');
-		expect(findEmoji('  HEART ')[0]).toBe(
-			GROUPS.flatMap((g) => g.emoji).find((e) => e.words.startsWith('heart'))?.char
-		);
-		expect(findEmoji('')).toEqual([]);
-		expect(findEmoji('zzzz')).toEqual([]);
-		// Two letters find words that start with them, not words they are inside.
-		expect(findEmoji('ir')).not.toContain('🔥');
 	});
 });

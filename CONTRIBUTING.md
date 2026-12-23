@@ -14,6 +14,7 @@ Before you open a pull request, run `npm run check`, `npm test` and `npm run lin
 - **A room.** Add it to `ROOMS` in `src/lib/rooms.ts` and add its route. Then give it an ink: add its id to `ROOMS` in `scripts/build-palettes.mjs` and a number to each palette's `rooms`, and run `npm run palettes`. Home, the list of places and the overview read from the list in `rooms.ts`. (To close a room and keep its page for old links, move it to `CLOSED_ROOMS` there, as the forum was.) If the room is for members, hand `RoomShell` a `bones` snippet in the shape of its page, to stand in while the rooms open.
 - **A keyboard shortcut.** Add it to `ACTIONS` in `src/lib/keys/actions.ts`, and what it does to `run` in `src/lib/keys/KeyHost.svelte` (and to `can`, if it only works some of the time). `src/lib/keys/keys.test.ts` fails if its keys don't read or clash with another shortcut's. A page that uses keys of its own should list them in `PAGE_KEYS` and call `keys.claim()` with their id while it is open.
 - **An announcer.** Add their DID to `ANNOUNCERS` in `src/lib/atproto/config.ts`. A group admin who isn't listed finds their DID on the Notifications page.
+- **A word for an emoji.** The emoji pickers find an emoji by its name and by Unicode's words for it. If people call it something else, add that to `ALSO` in `scripts/build-emoji.ts` (a search for it then puts that emoji first) or to `WORDS` (it finds it among others), and run `npm run emoji`.
 - **A palette.** Add an entry to `PALETTES` in `scripts/build-palettes.mjs`, its id and name to `PALETTES` in `src/lib/theme.svelte.ts`, and its id to the list in `src/app.html`. Run `npm run palettes`, then `npm test` to see whether it holds its contrast.
 
 ## How the code is laid out
@@ -101,6 +102,7 @@ static/landmarks/       the snapshots the Landmarks rooms start from
 scripts/                the scripts that gathered and analysed that graph,
                         gather-landmarks.ts, which writes static/landmarks/,
                         build-palettes.mjs, which writes the palettes,
+                        build-emoji.ts, which writes the list the emoji pickers offer,
                         and vendor-rainshare-kit.mjs, which copies in Rainshare's kit
 ```
 

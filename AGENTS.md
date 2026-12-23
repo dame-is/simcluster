@@ -17,7 +17,7 @@ Before you call a change done, run all three of these. On 23 December 2026 all t
 
 ```sh
 npm run check   # types and Svelte's checks, about 15 seconds
-npm test        # Vitest, 223 files and 2,922 tests, about 25 seconds
+npm test        # Vitest, 227 files and 2,972 tests, about 25 seconds
 npm run lint    # Prettier, about 10 seconds; npm run format fixes what it finds
 ```
 
@@ -29,15 +29,16 @@ GitHub runs the same three on every pull request and on main (`.github/workflows
 
 ## Files you don't edit by hand
 
-| File                       | Made by                                                         |
-| -------------------------- | --------------------------------------------------------------- |
-| `src/palettes.css`         | `npm run palettes`, from `scripts/build-palettes.mjs`           |
-| `src/lib/lexicons/`        | `npm run lexicons`, from the JSON in `lexicons/`                |
-| `src/lib/rainshare/kit.js` | `scripts/vendor-rainshare-kit.mjs`, from Rainshare's repository |
-| `static/graph/`            | the scripts in `scripts/` (`docs/map.md` says which and how)    |
-| `static/landmarks/`        | `scripts/gather-landmarks.ts`                                   |
+| File                        | Made by                                                           |
+| --------------------------- | ----------------------------------------------------------------- |
+| `src/palettes.css`          | `npm run palettes`, from `scripts/build-palettes.mjs`             |
+| `src/lib/lexicons/`         | `npm run lexicons`, from the JSON in `lexicons/`                  |
+| `src/lib/rainshare/kit.js`  | `scripts/vendor-rainshare-kit.mjs`, from Rainshare's repository   |
+| `src/lib/talk/emojiList.ts` | `npm run emoji`, from `scripts/build-emoji.ts` and Unicode's data |
+| `static/graph/`             | the scripts in `scripts/` (`docs/map.md` says which and how)      |
+| `static/landmarks/`         | `scripts/gather-landmarks.ts`                                     |
 
-Change the source and run the command. Both `npm run palettes` and `npm run lexicons` leave a clean checkout unchanged, so whatever they change after your edit is your change. `src/lib/palettes.test.ts` fails if `palettes.css` is not what the script writes. The types for Rainshare's kit, `kit.d.ts`, are written by hand.
+Change the source and run the command. Both `npm run palettes` and `npm run lexicons` leave a clean checkout unchanged, so whatever they change after your edit is your change. `src/lib/palettes.test.ts` fails if `palettes.css` is not what the script writes. `npm run emoji` fetches its data from npm, so GitHub doesn't run it, and nothing says so if the list is edited by hand. The types for Rainshare's kit, `kit.d.ts`, are written by hand.
 
 `.graph-cache/` holds individual accounts' posts and likes, gathered when the Map's data is rebuilt. It is ignored by git and is never committed.
 
