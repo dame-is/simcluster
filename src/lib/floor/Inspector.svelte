@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { elsewhere } from '#lib/arcade/elsewhere.svelte.ts';
 	import { access, building, locked, whoGetsIn } from '#lib/atproto/access.svelte.ts';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { group } from '#lib/atproto/group.svelte.ts';
@@ -63,7 +64,15 @@
 	const shut = $derived(room ? locked(room) : false);
 	/** Shut because it is still being built (UNDER_CONSTRUCTION in src/lib/rooms.ts). */
 	const unbuilt = $derived(room ? building(room) : false);
-	const facts = $derived(room && !shut ? roomFacts(room.id, store.db, store.me, clock.now) : []);
+	const facts = $derived(
+		room && !shut ? roomFacts(room.id, store.db, store.me, clock.now, elsewhere) : []
+	);
+	// The Arcade's standings count the games made elsewhere, whose scores are read when someone looks.
+	// A phone's sheet leaves out what is lately, so it has no need of them.
+	$effect(() => {
+		if (room?.id === 'arcade' && !shut && !display.phone)
+			elsewhere.open(store.me?.id, group.roster);
+	});
 	/** How many new things the room holds since the member last looked in it. */
 	const fresh = $derived(room && !shut ? (news.byRoom[room.id] ?? 0) : 0);
 	// Who is around shows only to members, so an open room tells a visitor that it is open instead.

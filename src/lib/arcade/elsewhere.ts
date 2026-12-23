@@ -1,7 +1,8 @@
 /**
  * The games in the Arcade that are made and played somewhere else. The
- * Arcade links out to each, and shows members' scores at it on a board
- * (ElsewhereCard.svelte).
+ * Arcade links out to each, and shows members' scores at it on a board, or
+ * on one for each way of playing it (ElsewhereCard.svelte). Every one of
+ * these boards counts in the standings (standings in ./board.ts).
  *
  * Such a game saves its scores itself, as public records in the player's own
  * account, so nothing is written here and nobody is asked for a permission.
@@ -15,18 +16,25 @@
 import { when } from '#lib/atproto/labels.ts';
 import { obj } from '#lib/data/json.ts';
 import type { Author } from '#lib/data/types.ts';
-import type { Art } from './board.ts';
+import type { Art, OtherBoard } from './board.ts';
 
 export type ElsewhereId = 'cube';
 
-/** What one record says: the score, and how it came about in a few words, if it says. */
-export type Read = { value: number; note: string };
+/**
+ * What one record says: the score, which board it goes on (the id of one of
+ * the game's `boards`, or null when the record doesn't say, and then it is
+ * on none), and how it came about in a few words.
+ */
+export type Read = { value: number; board: string | null; note: string };
 
 /** A score from one record, by the DID of whoever played. */
 export type Finish = Read & { id: string; did: string; at: number };
 
 /** The same with a name to it, as a board shows it. */
 export type Placed = Finish & { by: Author };
+
+/** One board at a game: its name, and how someone on it played, as in "6:08.98 on desktop". */
+export type Way = { id: string; name: string; how: string };
 
 export type Elsewhere = {
 	name: string;
@@ -42,6 +50,10 @@ export type Elsewhere = {
 	read: (value: Record<string, unknown>) => Read | null;
 	better: 'higher' | 'lower';
 	show: (value: number) => string;
+	/** Its boards, in the order they show. */
+	boards: readonly Way[];
+	/** What to tell someone whose only scores are on none of them. */
+	unplaced: string;
 	art: Art;
 };
 
@@ -64,20 +76,25 @@ const ENDINGS: Record<string, string> = {
 	bad: 'bad ending',
 	true: 'true ending'
 };
-const DEVICES: Record<string, string> = { desktop: 'desktop', mobile: 'mobile' };
+/** The game ranks these apart. */
+const DEVICES: readonly Way[] = [
+	{ id: 'desktop', name: 'Desktop', how: 'on desktop' },
+	{ id: 'mobile', name: 'Mobile', how: 'on mobile' }
+];
 
-/** A `wtf.cee.cube.score`: how long a finish took, which ending it was, and what it was played on. */
+/**
+ * A `wtf.cee.cube.score`: how long a finish took, which ending it was, and
+ * what it was played on. The game didn't note that last one at first, and
+ * saves a finish from then as `unknown`.
+ */
 function readCube({ timeMs, ending, deviceType }: Record<string, unknown>): Read | null {
 	if (!Number.isSafeInteger(timeMs) || (timeMs as number) < 1 || (timeMs as number) > LONGEST_MS)
 		return null;
 	if (typeof ending !== 'string' || !Object.hasOwn(ENDINGS, ending)) return null;
-	const device =
-		typeof deviceType === 'string' && Object.hasOwn(DEVICES, deviceType)
-			? DEVICES[deviceType]
-			: null;
 	return {
 		value: timeMs as number,
-		note: [ENDINGS[ending], device].filter(Boolean).join(', ')
+		board: DEVICES.find(({ id }) => id === deviceType)?.id ?? null,
+		note: ENDINGS[ending]
 	};
 }
 
@@ -87,12 +104,14 @@ export const ELSEWHERE: Record<ElsewhereId, Elsewhere> = {
 		maker: 'cee.wtf',
 		url: 'https://flesh.cee.wtf',
 		about:
-			'Kick a fleshy cube, which loves it, with upgrades on the way to one of three endings. It takes ten to thirty minutes, and the quickest finish leads.',
+			'Kick a fleshy cube, which loves it, with upgrades on the way to one of three endings. It takes ten to thirty minutes, and the quickest finish leads. Desktop and mobile are ranked apart.',
 		saving: 'Finish it, then submit your time there with your own account.',
 		collection: 'wtf.cee.cube.score',
 		read: readCube,
 		better: 'lower',
 		show: stopwatch,
+		boards: DEVICES,
+		unplaced: 'The game didn’t note what you played on, so your time is on neither board.',
 		art: {
 			lines: ['M60 14 100 36v46L60 106 20 82V36Z', 'M20 36l40 23 40-23', 'M60 59v47'],
 			dots: [
@@ -121,6 +140,18 @@ export function finishesOf(
 		return score ? [{ ...score, id: uri, did, at: when(record.createdAt, now) }] : [];
 	});
 }
+
+/** The scores on one of a game's boards. */
+export const onBoard = <T extends { board: string | null }>(scores: readonly T[], board: string) =>
+	scores.filter((score) => score.board === board);
+
+/** A game's boards as the standings count them, from all the scores at it. */
+export const boardsOf = (game: ElsewhereId, scores: readonly Placed[]): OtherBoard[] =>
+	ELSEWHERE[game].boards.map(({ id }) => ({
+		game,
+		better: ELSEWHERE[game].better,
+		scores: onBoard(scores, id)
+	}));
 
 /** Whose records to read: the members among those who have any, and always the member looking. */
 export function playersAmong(

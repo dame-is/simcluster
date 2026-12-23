@@ -22,9 +22,11 @@ const fake = vi.hoisted(() => ({
 	down: new Set<string>(),
 	urls: [] as URL[],
 	sight: new Map<string, 'block' | 'wait'>(),
-	watched: [] as string[]
+	watched: [] as string[],
+	group: { roster: null as ReadonlySet<string> | null, membersFailed: false }
 }));
 
+vi.mock('#lib/atproto/group.svelte.ts', () => ({ group: fake.group }));
 vi.mock('#lib/atproto/names.svelte.ts', () => ({ nameOf: (did: string) => did.slice(8, 11) }));
 vi.mock('#lib/blocks/hidden.svelte.ts', () => ({
 	hidden: {
@@ -78,6 +80,7 @@ beforeEach(() => {
 	fake.urls = [];
 	fake.sight.clear();
 	fake.watched = [];
+	Object.assign(fake.group, { roster: MEMBERS, membersFailed: false });
 	vi.stubGlobal('fetch', serve);
 	vi.resetModules();
 });
@@ -148,6 +151,30 @@ describe('elsewhere', () => {
 		await store.read();
 		expect(store.status('cube')).toBe('failed');
 		expect(who(store)).toHaveLength(3);
+	});
+
+	it('has every board for the standings, once all are read', async () => {
+		const store = await load();
+		expect(store.all).toBe('reading');
+		store.open(ME, MEMBERS);
+		await vi.waitFor(() => expect(store.all).toBe('read'));
+		const boards = store.boards.map(({ scores }) => scores.map(({ by }) => by.name).sort());
+		expect(boards).toEqual([['ada', 'ada', 'boa'], []]);
+	});
+
+	it('reads nothing until it knows who is signed in and who the members are', async () => {
+		const store = await load();
+		store.open(undefined, MEMBERS);
+		store.open(ME, null);
+		expect(fake.urls).toEqual([]);
+		expect(store.all).toBe('reading');
+	});
+
+	it('says it failed when the list of members did not load', async () => {
+		Object.assign(fake.group, { roster: null, membersFailed: true });
+		const store = await load();
+		expect(store.status('cube')).toBe('failed');
+		expect(store.all).toBe('failed');
 	});
 
 	it('forgets one member’s when another signs in', async () => {

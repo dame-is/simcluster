@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { bests } from './board.ts';
-import { ELSEWHERE, ELSEWHERE_IDS, finishesOf, playersAmong, stopwatch } from './elsewhere.ts';
+import {
+	boardsOf,
+	ELSEWHERE,
+	ELSEWHERE_IDS,
+	finishesOf,
+	onBoard,
+	playersAmong,
+	stopwatch
+} from './elsewhere.ts';
 
 const NOW = Date.parse('2026-12-23T12:00:00Z');
 const ADA = 'did:plc:ada';
@@ -41,14 +49,19 @@ describe('finishesOf the cube', () => {
 				id: cube().uri,
 				did: ADA,
 				value: 1462179,
-				note: 'true ending, mobile',
+				board: 'mobile',
+				note: 'true ending',
 				at: Date.parse('2026-12-23T04:26:33.548Z')
 			}
 		]);
 	});
 
-	it('leaves the device out when the game could not tell', () => {
-		expect(read({ deviceType: 'unknown', ending: 'bad' })[0].note).toBe('bad ending');
+	it('puts a finish on no board when the record does not say what it was played on', () => {
+		for (const deviceType of ['unknown', 'toaster', 3, undefined]) {
+			const [finish] = read({ deviceType });
+			expect(finish.board).toBeNull();
+			for (const { id } of ELSEWHERE.cube.boards) expect(onBoard([finish], id)).toEqual([]);
+		}
 	});
 
 	it('leaves out a time that is not one', () => {
@@ -87,6 +100,27 @@ describe('finishesOf the cube', () => {
 	});
 });
 
+describe('boardsOf the cube', () => {
+	it('keeps desktop and mobile apart', () => {
+		const placed = ['desktop', 'mobile', 'mobile', 'unknown'].flatMap((deviceType, i) =>
+			read({ deviceType, timeMs: 1000 + i }).map((finish) => ({
+				...finish,
+				by: { id: ADA, name: 'ada' }
+			}))
+		);
+		expect(
+			boardsOf('cube', placed).map(({ game, better, scores }) => [
+				game,
+				better,
+				scores.map(({ value }) => value)
+			])
+		).toEqual([
+			['cube', 'lower', [1000]],
+			['cube', 'lower', [1001, 1002]]
+		]);
+	});
+});
+
 describe('playersAmong', () => {
 	it('is the member looking, and the other members who hold a score', () => {
 		const holders = new Set(['did:plc:bo', 'did:plc:stranger', ADA]);
@@ -104,6 +138,7 @@ describe('ELSEWHERE', () => {
 		for (const id of ELSEWHERE_IDS) {
 			expect(ELSEWHERE[id].url).toMatch(/^https:\/\//);
 			expect(ELSEWHERE[id].maker).toMatch(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/);
+			expect(ELSEWHERE[id].boards.length).toBeGreaterThan(0);
 		}
 	});
 });

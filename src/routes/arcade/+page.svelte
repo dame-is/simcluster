@@ -1,9 +1,8 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { bestFor, GAME_IDS, GAMES } from '#lib/arcade/board.ts';
 	import { MODES } from '#lib/arcade/modes.ts';
-	import { ELSEWHERE_IDS } from '#lib/arcade/elsewhere.ts';
+	import { ELSEWHERE, ELSEWHERE_IDS } from '#lib/arcade/elsewhere.ts';
 	import { elsewhere } from '#lib/arcade/elsewhere.svelte.ts';
 	import ElsewhereCard from '#lib/arcade/ElsewhereCard.svelte';
 	import GameCard, { bones as cardBones } from '#lib/arcade/GameCard.svelte';
@@ -19,9 +18,7 @@
 
 	// The scores at games made elsewhere are read once it is known who the members are.
 	function look() {
-		const me = store.me?.id;
-		const { roster } = group;
-		if (me && roster && !document.hidden) untrack(() => elsewhere.open(me, roster));
+		if (!document.hidden) elsewhere.open(store.me?.id, group.roster);
 	}
 	$effect(look);
 </script>
@@ -43,9 +40,8 @@
 			{@render boardBones(3)}
 		</section>
 		<ul class="games">
-			{#each { length: GAME_IDS.length + ELSEWHERE_IDS.length }, i (i)}
-				{@render cardBones()}
-			{/each}
+			{#each ELSEWHERE_IDS as id (id)}{@render cardBones(ELSEWHERE[id].boards.length)}{/each}
+			{#each GAME_IDS as id (id)}{@render cardBones()}{/each}
 		</ul>
 	{/snippet}
 
@@ -55,13 +51,16 @@
 			<Period />
 		</div>
 		<p class="small muted">
-			The top three on the board of each game made here come first, second and third there. Players
-			are ranked by firsts, then seconds, then thirds.
+			The top three on each board below come first, second and third there. Players are ranked by
+			firsts, then seconds, then thirds.
 		</p>
 		<Standings />
 	</section>
 
 	<ul class="games">
+		{#each ELSEWHERE_IDS as id (id)}
+			<ElsewhereCard game={id} />
+		{/each}
 		{#each GAME_IDS as id (id)}
 			{const game = $derived(GAMES[id])}
 			{const best = $derived(bestFor(store.db.scores, id, store.me?.id))}
@@ -79,14 +78,11 @@
 				<Scoreboard game={id} mode={game.ranked} limit={5} />
 			</GameCard>
 		{/each}
-		{#each ELSEWHERE_IDS as id (id)}
-			<ElsewhereCard game={id} />
-		{/each}
 	</ul>
 	<p class="more muted small">
 		Every score at a game made here is saved in the account of whoever played, in the group’s rooms,
 		where other members can read it. A game made elsewhere saves its scores itself, in public, and
-		its board here shows the members’. The boards take each other’s word for them. Have a game in
+		its boards here show the members’. The boards take each other’s word for them. Have a game in
 		mind? The arcade is a folder of small pages: add one under
 		<span class="mono">src/routes/arcade</span> and send a pull request.
 	</p>

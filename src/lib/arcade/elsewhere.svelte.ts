@@ -1,6 +1,7 @@
 /**
  * Members' scores at the games made elsewhere (./elsewhere.ts), read while
- * the Arcade is open.
+ * the Arcade is open, or while it is the room picked on Home, whose card
+ * says who is top of the standings (src/lib/floor/Inspector.svelte).
  *
  * A relay says which accounts hold any of a game's records, and only the
  * members among those are read, each from their own server, signed out, as
@@ -12,11 +13,15 @@
  * has gone off to play comes back to the Arcade with a new score.
  */
 
+import { untrack } from 'svelte';
+import { group } from '#lib/atproto/group.svelte.ts';
 import { nameOf } from '#lib/atproto/names.svelte.ts';
 import { serverOf } from '#lib/atproto/servers.ts';
 import { hidden } from '#lib/blocks/hidden.svelte.ts';
 import { listPage, pool, reposWith } from '#lib/listening/read.ts';
+import type { OtherBoard } from './board.ts';
 import {
+	boardsOf,
 	ELSEWHERE,
 	ELSEWHERE_IDS,
 	finishesOf,
@@ -26,7 +31,10 @@ import {
 	type Placed
 } from './elsewhere.ts';
 
-/** `failed`: the relay couldn't say who has played, so only what was read before shows, if anything was. */
+/**
+ * `failed`: the relay couldn't say who has played, or the group's host who
+ * the members are, so only what was read before shows, if anything was.
+ */
 export type Reading = 'reading' | 'read' | 'failed';
 
 /** How many servers are read from at once. */
@@ -50,11 +58,18 @@ class ElsewhereScores {
 
 	/** `reading` lasts until it is known of everyone with a score whether a block hides them. */
 	status(game: ElsewhereId): Reading {
+		if (!group.roster && group.membersFailed) return 'failed';
 		const status = this.#status[game] ?? 'reading';
 		const waiting = [...(this.#finishes[game]?.keys() ?? [])].some(
 			(did) => hidden.sight(did) === 'wait'
 		);
 		return status === 'read' && waiting ? 'reading' : status;
+	}
+
+	/** The same for all the games at once, for the standings, which are short until every one is read. */
+	get all(): Reading {
+		const each = ELSEWHERE_IDS.map((game) => this.status(game));
+		return each.includes('failed') ? 'failed' : each.includes('reading') ? 'reading' : 'read';
 	}
 
 	missed(game: ElsewhereId): number {
@@ -69,8 +84,21 @@ class ElsewhereScores {
 			.map((finish) => ({ ...finish, by: { id: finish.did, name: nameOf(finish.did) } }));
 	}
 
-	/** The Arcade is open for this member. Reads the scores, unless it just has. */
-	open(me: string, members: ReadonlySet<string>) {
+	/** Every board at these games, as the standings count them. */
+	get boards(): OtherBoard[] {
+		return ELSEWHERE_IDS.flatMap((game) => boardsOf(game, this.scores(game)));
+	}
+
+	/**
+	 * The scores are wanted, for this member. Reads them, unless it just has,
+	 * or it isn't known yet who is signed in or who the members are. An
+	 * effect can call it: it follows only what it is given.
+	 */
+	open(me: string | undefined, members: ReadonlySet<string> | null) {
+		if (me && members) untrack(() => this.#open(me, members));
+	}
+
+	#open(me: string, members: ReadonlySet<string>) {
 		if (me !== this.#for) {
 			this.#for = me;
 			this.#lastAt = 0;

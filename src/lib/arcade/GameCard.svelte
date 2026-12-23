@@ -11,7 +11,9 @@
 	/**
 	 * A game's card on the Arcade's front page: its picture, what it is, your
 	 * best at it, the way to play it (`play`) and its scoreboard, which the
-	 * page or ElsewhereCard.svelte puts in.
+	 * page or ElsewhereCard.svelte puts in. A `wide` one has the page's whole
+	 * width, for a game with more than one board: they stand side by side
+	 * where there is room, with `foot` under them.
 	 */
 	let {
 		name,
@@ -19,7 +21,9 @@
 		art,
 		best,
 		play,
-		children
+		wide = false,
+		children,
+		foot
 	}: {
 		name: string;
 		about: string;
@@ -27,13 +31,15 @@
 		/** Your best, in a sentence. */
 		best: string;
 		play: Snippet;
+		wide?: boolean;
 		children: Snippet;
+		foot?: Snippet;
 	} = $props();
 </script>
 
 <!-- A card until the scores have been read. -->
-{#snippet bones()}
-	<li class="card">
+{#snippet bones(boards: number = 1)}
+	<li class="card" data-wide={boards > 1 || undefined}>
 		<i class="bone art" data-shape="block"></i>
 		<div class="about">
 			<!-- svelte-ignore a11y_missing_content (a stand-in for a heading) -->
@@ -45,11 +51,15 @@
 			<p class="small"><i class="bone" style:--bone-w="11em"></i></p>
 			<i class="bone" data-shape="block" style:--bone-w="4.6em"></i>
 		</div>
-		<div class="scores">{@render boardBones(3)}</div>
+		<div class="scores">
+			<div class="boards">
+				{#each { length: boards }, i (i)}{@render boardBones(3)}{/each}
+			</div>
+		</div>
 	</li>
 {/snippet}
 
-<li class="card">
+<li class="card" data-wide={wide || undefined}>
 	<div class="art">
 		<GameArt {art} />
 	</div>
@@ -59,7 +69,10 @@
 		<p class="small muted">{best}</p>
 		{@render play()}
 	</div>
-	<div class="scores">{@render children()}</div>
+	<div class="scores">
+		<div class="boards">{@render children()}</div>
+		{@render foot?.()}
+	</div>
 </li>
 
 <style>
@@ -68,6 +81,10 @@
 		grid-template-columns: calc(var(--cell) * 3) minmax(0, 1fr);
 		gap: 20px;
 		padding: 20px;
+	}
+
+	.card[data-wide] {
+		grid-column: 1 / -1;
 	}
 
 	.art {
@@ -119,5 +136,11 @@
 		grid-column: 1 / -1;
 		padding-top: 16px;
 		border-top: 1px solid var(--border-subtle);
+	}
+
+	.boards {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+		gap: 16px var(--cell);
 	}
 </style>
