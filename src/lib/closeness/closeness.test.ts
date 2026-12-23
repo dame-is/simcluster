@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { closenessFrom, isOver, lateLine, rowsOf, standingLine, written } from './closeness.ts';
+import { closenessFrom, isOver, rowsOf, standingLine, tierOf, written } from './closeness.ts';
 
 const ME = 'did:plc:me';
 
@@ -58,20 +58,11 @@ describe('what is said of the scores', () => {
 	});
 
 	it.each([
-		[{ simcluster: 0.2, 'simcluster-friends': -0.1 }, 'You’re inside the simcluster line.'],
-		[
-			{ simcluster: -0.35, 'simcluster-friends': 0.12 },
-			'You’re inside the simfriends line. The next one in is simcluster.'
-		],
-		[
-			{ 'simcluster-friends': 0.12 },
-			'You’re inside the simfriends line. The next one in is simcluster.'
-		],
-		[
-			{ simcluster: -0.5, 'simcluster-friends': -0.2 },
-			'You’re outside both lines. The first one in is simfriends.'
-		],
-		[{ simcluster: -0.2 }, 'You’re outside the simcluster line.'],
+		[{ simcluster: 0.2, 'simcluster-friends': -0.1 }, 'You’re in the simcluster ring.'],
+		[{ simcluster: -0.35, 'simcluster-friends': 0.12 }, 'You’re in the simfriends ring.'],
+		[{ 'simcluster-friends': 0.12 }, 'You’re in the simfriends ring.'],
+		[{ simcluster: -0.5, 'simcluster-friends': -0.2 }, 'You’re outside both rings.'],
+		[{ simcluster: -0.2 }, 'You’re outside the simcluster ring.'],
 		[{}, null]
 	])('says where %j stands', (mine, line) => {
 		expect(standingLine(read(mine))).toBe(line);
@@ -87,14 +78,13 @@ describe('what is said of the scores', () => {
 		]);
 	});
 
-	it('says why nothing came of it to someone over a line who wasn’t on the saved list', () => {
-		const at = (simcluster: number, simfriends: number) =>
-			lateLine({ snapshot: '2026-12-22', scores: { simcluster, simfriends } }, '2026-12-19');
-		expect(at(-0.2, 0)).toBe(
-			'Invitations go by a list saved on December 19, 2026, and you weren’t on it then.'
-		);
-		expect(at(0.3, 0.8)).not.toBeNull();
+	it('knows the label the scores give, the deeper one first', () => {
+		const at = (simcluster?: number, simfriends?: number) =>
+			tierOf({ snapshot: '2026-12-22', scores: { simcluster, simfriends } });
+		expect(at(0, 0.9)).toBe('simcluster');
+		expect(at(-0.01, 0)).toBe('simfriends');
+		expect(at(undefined, 0.2)).toBe('simfriends');
 		expect(at(-0.2, -0.01)).toBeNull();
-		expect(lateLine({ snapshot: '2026-12-22', scores: {} }, '2026-12-19')).toBeNull();
+		expect(at()).toBeNull();
 	});
 });

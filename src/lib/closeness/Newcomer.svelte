@@ -2,10 +2,8 @@
 	import { untrack } from 'svelte';
 	import { account } from '#lib/atproto/account.svelte.ts';
 	import { LABELER } from '#lib/atproto/config.ts';
-	import { longDate } from '#lib/directory/load.ts';
 	import { INVITED_TIERS } from '#lib/site.ts';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
-	import { lateLine, standingLine } from './closeness.ts';
 	import { scores } from './closeness.svelte.ts';
 	import { pictureFor } from './picture.svelte.ts';
 	import { distanceOf } from './rings.ts';
@@ -14,10 +12,11 @@
 	/**
 	 * What someone with neither label is told as they come back from signing
 	 * in (src/lib/ui/Arrival.svelte): how close they are, as a picture, and
-	 * what the labels come from. Whether they are asked about was up to them,
-	 * a box as they signed in (src/lib/ui/SignIn.svelte). Without it, or with
-	 * no score to draw, it is the words alone. The Group page has the scores
-	 * themselves (./Closeness.svelte).
+	 * how people get closer. Someone whose scores give them a label is told
+	 * about their invitation there instead. Whether the labeler is asked was
+	 * up to them, a box as they signed in (src/lib/ui/SignIn.svelte). Without
+	 * it, or with no score to draw, it is the words alone. The Group page has
+	 * the scores themselves (./Closeness.svelte).
 	 */
 
 	$effect(() => {
@@ -29,61 +28,49 @@
 	const closeness = $derived(scores.closeness);
 	const distance = $derived(closeness ? distanceOf(closeness) : null);
 	const picture = pictureFor(() => distance);
-	const late = $derived(
-		closeness && picture.saved && !picture.listed ? lateLine(closeness, picture.saved.on) : null
-	);
 	const tiers = INVITED_TIERS.join(' or ');
 </script>
 
 {#if scores.placing}
 	<Skeleton ready={!!closeness} label="Asking the labeler how close you are…">
 		{#snippet bones()}
-			<div class="where">
+			<div class="stack">
 				<i class="bone round" data-shape="disc"></i>
-				<p><i class="bone" style:--bone-w="82%"></i></p>
+				<p>
+					<i class="bone"></i><i class="bone"></i><i class="bone" style:--bone-w="46%"></i>
+				</p>
+				<p class="small"><i class="bone" style:--bone-w="58%"></i></p>
 			</div>
 		{/snippet}
-		{#if closeness && distance !== null}
-			<div class="where">
+		{#if distance !== null}
+			<div class="stack">
 				<div class="picture"><Rings {distance} {picture} /></div>
-				<p class="says">{standingLine(closeness)}</p>
+				<p>
+					You’re outside the rings for now. Invites go to the people inside. Follow some of them,
+					get to know them, and you may move closer.
+				</p>
+				<!-- Not a link: it would take the focus from the first button as the screen opens. -->
+				<p class="small muted">From @{LABELER.handle}. Only you see this.</p>
 			</div>
 		{/if}
 	</Skeleton>
-{/if}
-
-{#if late}
-	<p>{late}</p>
 {:else}
 	<p>
 		Invites go to accounts labelled {tiers}. The labels come from how deep an account sits in the
 		web of mutual follows, so there’s no number of followers to reach. Follow people, chat with
 		them, and you might pick one up along the way.
 	</p>
-{/if}
-
-{#if scores.placing}
 	<p class="small muted">
-		<!-- Not a link: it would take the focus from the first button as the screen opens. -->
-		From @{LABELER.handle}, which gives out the labels{closeness
-			? `, as of ${longDate(closeness.snapshot)}`
-			: ''}. Only you see it, and you can find it again on the Group page. The rest of the site is
-		open to everyone.
+		{closeness
+			? 'There’s no score for you yet, so we can’t show how close you are.'
+			: 'Meanwhile, the rest of the site is open to everyone.'}
 	</p>
-{:else}
-	{#if closeness}
-		<p class="small muted">
-			The labeler has no score for you yet, so there’s no saying how close you are. You may be
-			outside the part of the network it looks at.
-		</p>
-	{/if}
-	<p class="small muted">Meanwhile, the rest of the site is open to everyone.</p>
 {/if}
 
 <style>
-	.where {
+	.stack {
 		display: grid;
-		gap: 10px;
+		gap: 12px;
 	}
 
 	.picture {
@@ -92,24 +79,12 @@
 		margin: -14px auto 0;
 	}
 
-	.says {
-		font-size: 1.1rem;
-		font-weight: 600;
-		color: var(--text-primary);
-		text-align: center;
-		text-wrap: balance;
-	}
-
 	/* The outer line's circle, while the answer is on its way: as big as it will be, in the picture's room. */
 	.round {
 		width: min(63%, 184px);
 		height: auto;
 		margin: 39px auto 53px;
 		aspect-ratio: 1;
-	}
-
-	.where > p > .bone {
-		margin: 0 auto;
 	}
 
 	p {

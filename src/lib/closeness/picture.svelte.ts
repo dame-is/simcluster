@@ -86,19 +86,6 @@ export function pictureFor(distance: () => number | null) {
 		/** Whether the side has been looked for, so they can come in. */
 		get arrived() {
 			return arrived;
-		},
-		/** Whose side it is, in a word, for someone who has no place of their own on the Map. */
-		get leaning() {
-			if (own >= 0 || !arrived || either === null) return null;
-			return mutual === null ? 'follows and followers' : 'mutuals';
-		},
-		/** Whether they are on the saved list themselves. */
-		get listed() {
-			return own >= 0;
-		},
-		/** How many accounts the saved list has, and the day it was saved; null until it is read. */
-		get saved() {
-			return map ? { count: members.length, on: map.directory.gathered } : null;
 		}
 	};
 }

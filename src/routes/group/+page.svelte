@@ -7,6 +7,7 @@
 	import { group } from '#lib/atproto/group.svelte.ts';
 	import { nameOf } from '#lib/atproto/names.svelte.ts';
 	import Closeness from '#lib/closeness/Closeness.svelte';
+	import { scores } from '#lib/closeness/closeness.svelte.ts';
 	import { clock } from '#lib/data/clock.svelte.ts';
 	import { store } from '#lib/data/store.svelte.ts';
 	import { count, initials, inkColor, inkFor, onInk, timeAgo } from '#lib/data/text.ts';
@@ -64,7 +65,9 @@
 	const outsider = $derived(
 		!!standing && !standing.member && !standing.request && !group.invites.length
 	);
-	const labelled = $derived(!!listed && INVITED_TIERS.includes(listed.tier));
+	/** Their label: the saved list's, or one come by since, which their scores tell once they are read. */
+	const tier = $derived(listed?.tier ?? scores.tier);
+	const labelled = $derived(!!tier && INVITED_TIERS.includes(tier));
 
 	// For someone signed in who is not a member, read the saved list, to know whether they carry a label.
 	$effect(() => {
@@ -270,21 +273,24 @@
 							</button>
 						</div>
 					</form>
-				{:else if labelled && listed}
+				{:else if labelled}
 					<p>
-						Your invitation hasn’t arrived yet. You’re in the Directory with the {listed.tier} label,
-						so one is meant for you. When it comes, it will be here to accept, and the site will tell
-						you the next time you open it.
+						Your invitation hasn’t arrived yet. {listed
+							? `You’re in the Directory with the ${tier} label`
+							: `You have the ${tier} label`}, so one is meant for you. When it comes, it will be
+						here to accept, and the site will tell you the next time you open it.
 					</p>
-					<div class="row">
-						<a
-							class="btn"
-							data-size="small"
-							href={resolve('/directory/[account]', { account: listed.slug })}
-						>
-							See your card
-						</a>
-					</div>
+					{#if listed}
+						<div class="row">
+							<a
+								class="btn"
+								data-size="small"
+								href={resolve('/directory/[account]', { account: listed.slug })}
+							>
+								See your card
+							</a>
+						</div>
+					{/if}
 				{:else}
 					<p>
 						No form to fill in, and no number of followers to reach: invites follow the labels,

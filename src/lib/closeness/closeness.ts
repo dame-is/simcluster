@@ -11,7 +11,6 @@
  * with no score in it.
  */
 
-import { longDate } from '#lib/directory/load.ts';
 import type { Tier } from '#lib/directory/members.ts';
 
 /** The labeler's value for each label. It has others, for neighbourhoods, which are left alone here. */
@@ -63,24 +62,18 @@ export function rowsOf({ scores }: Closeness): { tier: Tier; score: number }[] {
 	return rows[0]?.tier === 'simcluster' && isOver(rows[0].score) ? [rows[0]] : rows;
 }
 
-/** Where they stand, in a sentence or two. Null when there is no score to go by. */
-export function standingLine({ scores }: Closeness): string | null {
-	const { simcluster: inner, simfriends: outer } = scores;
-	if (inner !== undefined && isOver(inner)) return 'You’re inside the simcluster line.';
-	if (outer === undefined)
-		return inner === undefined ? null : 'You’re outside the simcluster line.';
-	if (isOver(outer)) return 'You’re inside the simfriends line. The next one in is simcluster.';
-	return 'You’re outside both lines. The first one in is simfriends.';
-}
+/** The label their scores give them, the deeper one first. Null for neither. */
+export const tierOf = ({ scores }: Closeness): Tier | null =>
+	TIERS.find((tier) => isOver(scores[tier] ?? -1)) ?? null;
 
-/**
- * For someone over a line who isn't on the saved list that invitations go by:
- * why nothing has come of it. Null for anyone under both lines.
- */
-export const lateLine = ({ scores }: Closeness, saved: string): string | null =>
-	Object.values(scores).some(isOver)
-		? `Invitations go by a list saved on ${longDate(saved)}, and you weren’t on it then.`
-		: null;
+/** Where they stand, in a sentence. Null when there is no score to go by. */
+export function standingLine(closeness: Closeness): string | null {
+	const tier = tierOf(closeness);
+	if (tier) return `You’re in the ${tier} ring.`;
+	const { simcluster, simfriends } = closeness.scores;
+	if (simfriends !== undefined) return 'You’re outside both rings.';
+	return simcluster === undefined ? null : 'You’re outside the simcluster ring.';
+}
 
 /** A score as it is written, with its sign: "+0.12", "−0.30", "0.00". */
 export function written(score: number): string {

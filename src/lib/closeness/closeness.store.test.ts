@@ -11,6 +11,7 @@ const ME = 'did:plc:me';
 
 const fake = vi.hoisted(() => ({
 	account: {
+		did: 'did:plc:me',
 		readingScores: 'yes' as 'yes' | 'no' | 'unknown',
 		refused: 0,
 		cannotReadScores() {
@@ -153,5 +154,15 @@ describe('the store of someone’s own scores', () => {
 		scores.keep(null, false);
 		fake.account.readingScores = 'no';
 		expect(scores.placing).toBe(false);
+	});
+
+	it('gives the label of whoever is signed in, and of nobody else', async () => {
+		expect(scores.tier).toBeNull();
+		scores.keep(sessionFor(ME, [{ body: answerFor(ME, 0.1) }]).session, true);
+		await settle();
+		expect(scores.tier).toBe('simcluster');
+		fake.account.did = 'did:plc:someone-else';
+		expect(scores.tier).toBeNull();
+		fake.account.did = ME;
 	});
 });

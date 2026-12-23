@@ -87,7 +87,8 @@
 			standing: group.standing,
 			invites: group.invites,
 			policy: group.face?.joinPolicy,
-			tier: listed === undefined ? undefined : (listed?.tier ?? null),
+			// A label come by since the list was saved is known once their scores are in.
+			tier: listed === undefined ? undefined : (listed?.tier ?? scores.tier),
 			unlisted,
 			joined: group.welcome !== null
 		})
@@ -326,9 +327,11 @@
 				{#if told.policy === 'invite' && firstInvited}
 					<h2 id="{uid}-title" class="display">Your invitation hasn’t arrived yet</h2>
 					<p>
-						You’re in the Directory with the {told.tier} label, and the first invitations to {groupName}
-						are going to every account labelled {tiers}. Yours isn’t here yet. When it is, it will
-						show up the next time you open the site.
+						{listed
+							? `You’re in the Directory with the ${told.tier} label`
+							: `You have the ${told.tier} label`}, and the first invitations to {groupName} are going
+						to every account labelled {tiers}. Yours isn’t here yet. When it is, it will show up the
+						next time you open the site.
 					</p>
 					<p class="small muted">
 						Until then, {openRooms} are open to everyone.
@@ -379,14 +382,16 @@
 						{:else}
 							<a class="btn" href="{resolve('/about')}#joining" onclick={close}> How it works </a>
 						{/if}
-						<button
-							class="btn"
-							data-kind="quiet"
-							disabled={account.busy}
-							onclick={() => account.signOut()}
-						>
-							Not you? Sign out
-						</button>
+						{#if !newcomer}
+							<button
+								class="btn"
+								data-kind="quiet"
+								disabled={account.busy}
+								onclick={() => account.signOut()}
+							>
+								Not you? Sign out
+							</button>
+						{/if}
 					{/if}
 				</div>
 			{:else if told.kind === 'unknown'}

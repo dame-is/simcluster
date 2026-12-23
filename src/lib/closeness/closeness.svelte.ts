@@ -13,7 +13,8 @@ import type { OAuthSession } from '@atproto/oauth-client-browser';
 import { account } from '#lib/atproto/account.svelte.ts';
 import { LABELER_AUDIENCE, SCORES_METHOD } from '#lib/atproto/config.ts';
 import { missingScope, own, XrpcError } from '#lib/atproto/xrpc.ts';
-import { closenessFrom, type Closeness } from './closeness.ts';
+import type { Tier } from '#lib/directory/members.ts';
+import { closenessFrom, tierOf, type Closeness } from './closeness.ts';
 import { distanceOf } from './rings.ts';
 
 const TIMEOUT_MS = 15_000;
@@ -31,6 +32,16 @@ class Scores {
 	#session: OAuthSession | null = null;
 	/** Counts who is signed in and whether it is allowed, so an answer for someone before lands nowhere. */
 	#gen = 0;
+
+	/**
+	 * The label the signed-in person's scores give them: newer than the
+	 * Directory's saved list, for someone who came by one since. Null for
+	 * neither, and until the scores are in.
+	 */
+	get tier(): Tier | null {
+		const theirs = !!this.closeness && this.#session?.did === account.did;
+		return theirs ? tierOf(this.closeness!) : null;
+	}
 
 	/** Whether there is a place to draw them in, or may be once the answer is in. */
 	get placing() {
