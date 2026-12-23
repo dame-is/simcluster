@@ -265,6 +265,8 @@ Guests were looked at the same way on 22 December 2026, in Chromium with the gro
 
 Someone already signed in when they open the site (the session this browser keeps) sees the screen only for what waits on them: an invitation, or a membership to confirm. Putting it away is remembered in this browser (`simcluster:seen` in localStorage), so it comes back for a new invitation, or the next time they sign in, and not on every visit. The invitation stays on offer elsewhere: a locked room shows it with Accept and join, the note in the corner of Home and the account menu point to it, and the Group page has it with Turn it down.
 
+A member who has confirmed, and was one the last time this browser asked, is taken as one from the moment their sign-in is picked up, while the host is asked again ([Opening](#opening-and-what-the-browser-keeps)). So the rooms don't wait for the host's answer, and "We couldn't check your membership" is for someone this browser doesn't remember.
+
 Two things about the host that this relies on, read in the reference group host's code (`group_join.rs` and `group_invites.rs`, as of 9 December 2026; canopy.site may run a later version):
 
 - `getActorInvites` gives no invite URI, so the site calls `requestJoin` without one. The host then redeems the invitation waiting for the caller, whatever the join policy.
@@ -347,9 +349,19 @@ Each member's records are on that member's own server, so a first visit asks as 
 
 - every member's records in the rooms space and, once they have been opened, in the redth.at, Photos and Rainshare spaces, as last read, with how far each repo had been read;
 - what was read of the members' blocks, their lists and the member's own follows and mutes, so it is known from the start who is hidden;
-- the members' handles, and the names and picture addresses of those the pages have shown.
+- the members' handles, and the names and picture addresses of those the pages have shown;
+- that the group had the person as a member who has confirmed, with their roles, as its host last said.
 
-On the next visit the rooms open from that copy as soon as the group's host has said that the person is still a member, not before. Then the host is asked for the whole list of writers, which is one request, and only the repos that have changed since are asked for what is new. What changed is gathered for a second and a half at most, so that it shows together. Nothing counts as new until that is done.
+On the next visit the rooms open from that copy as soon as the sign-in has been picked up, on the group's word from the last visit that the person is a member (`src/lib/atproto/standing.ts`, kept with the copy). The host is asked again at the same moment, as it is on every visit, and its answer is the one that counts when it comes. Until 23 December 2026 the rooms waited for that answer, which was about a second of bones with everything to show already in the browser. Meanwhile the host is asked for the whole list of writers, which is one request and no longer waits for the copy to be brought back, and only the repos that have changed since are asked for what is new. What changed is gathered for a second and a half at most, so that it shows together. Nothing counts as new until that is done.
+
+What going by the last visit means:
+
+- Someone the group has removed since their last visit sees the rooms as their browser kept them until the host answers, about a second with the servers stood in for. Then the rooms lock and the copy is deleted, with the names and faces that were kept beside it. Nothing they see in that second is new to them: it was in their browser already. The host gives a removed member no credential, so nothing written since can reach them, and what they write is refused.
+- If the host can't be reached, a member it remembers keeps the rooms open on the copy, and the host is asked again after 5 seconds, then twice as long each time, up to a minute. Before, they got "We couldn't check your membership" over rooms their browser held. Only a host that can't be reached, or answers with a failure of its own (500 and up), is passed over like this. An answer that refuses the person shuts the rooms as it always did.
+- Only a member who has confirmed is remembered. An invitation, a request that is waiting and a membership still to confirm are asked for each time, so those screens never show from memory.
+- A first visit on a device has nothing to go by and waits for the host, as before.
+
+The rooms' code and the address of the group's host are both fetched as soon as the page knows a sign-in is kept, before the sign-in has been picked up (`expect` in `src/lib/data/store.svelte.ts`), so neither is waited for afterwards.
 
 Whose copy it is, is written in `localStorage` (`simcluster:saved`), and it is used for nobody else. It is deleted when they sign out, when their sign-in runs out, and when the group's host says they are no longer a member. If the tab closes before that is finished, the next visit finishes it. A copy not used for 30 days is thrown away and read again. The credential a space is read with is never kept. Records from the copy go through the same checks in `records.ts` as records from a server. Where IndexedDB or `localStorage` can't be used, nothing is kept and every visit is a first one. The Settings page tells members that the copy is there, under "Only in this browser".
 
@@ -362,11 +374,13 @@ Whose copy it is, is written in `localStorage` (`simcluster:saved`), and it is u
 - The method belongs to the group host's software ([group-host](https://github.com/bluesky-social/group-host), read at version 0.15.0) and not to the Atmosphere Groups spec, so it could change or go, and a group hosted elsewhere may not have it.
 - The browser's console says how long each way took: "Rooms: 58 records from the group's host, after 740 ms", and then "Rooms: read from every member's own server", with its own time.
 
+**The console says when each step was reached**, on every visit, counted from when the page began (`src/lib/atproto/timing.ts`): "Sign-in: picked up", "Group: a member, as this browser remembers from the last visit", "Rooms: shown, as this browser kept them from the last visit" (or "as the group's host has them", or "once every member's own server had been read"), "Group: the host says they are a member", and "Rooms: caught up with what has been written since". They are there so that a slow visit on a real connection can be read step by step, which the stand-ins can only guess at.
+
 The redth.at, Photos and Rainshare spaces open the same way.
 
 What the copy means for a member:
 
-- Something deleted, or hidden by the group, since their last visit can show for a moment, until the first round of the visit is done. The same goes for the writing of someone who has blocked them since: it shows until that person's blocks are read again, which is as the page opens if the last read was more than three minutes ago.
+- Something deleted, or hidden by the group, since their last visit can show for a moment, until the first round of the visit is done. So can the rooms themselves, to someone the group has removed since (above). The same goes for the writing of someone who has blocked them since: it shows until that person's blocks are read again, which is as the page opens if the last read was more than three minutes ago.
 - The copy is on the device, unencrypted, in the site's own storage. Anyone who can use that browser profile could already open the rooms while the member is signed in. On a shared computer, signing out is what removes both.
 
 ### Writing

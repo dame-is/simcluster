@@ -2,7 +2,8 @@
  * What this browser keeps of the group's spaces between visits, in IndexedDB,
  * so that a member coming back sees the rooms at once and only what has
  * changed since is fetched: the records (./copy.ts), the blocks
- * (src/lib/blocks), and the names and faces (./known.svelte.ts).
+ * (src/lib/blocks), the names and faces (./known.svelte.ts), and that the
+ * group had them as a member (./standing.ts).
  *
  * All of it is for members only, so it lasts no longer than the sign-in
  * that read it. It is one person's at a time: whose is written in
