@@ -36,6 +36,7 @@
 		type Mark
 	} from './channels.ts';
 	import { talk } from './channels.svelte.ts';
+	import EmojiButton from './EmojiButton.svelte';
 	import { land, landing } from './landing.svelte.ts';
 	import { LINE, LINE_BYTES, lineOverBy } from './length.ts';
 	import LinePictures from './LinePictures.svelte';
@@ -76,6 +77,10 @@
 	 * place in the log and back into it (src/lib/photos/Viewer.svelte). A
 	 * member can delete a line of their own, from its menu.
 	 *
+	 * Beside the box a button opens the emoji picker, to put emoji in what is
+	 * being written (./EmojiButton.svelte). On the smallest phones the box has
+	 * a row of its own, and the buttons and Send are under it.
+	 *
 	 * Lines from someone hidden from you (src/lib/blocks) are a stub, and a
 	 * run of them one stub. Lines the group has pinned (./pins.ts) sit in a
 	 * strip over the log, and each goes to its line in it.
@@ -105,6 +110,7 @@
 
 	let draft = $state(untrack(() => talk.draft(channel)));
 	let field = $state<HTMLTextAreaElement>();
+	let box = $state<MentionField>();
 	$effect(() => talk.keep(channel, draft));
 	/** The line the box is replying to, by id, or null for a line of its own. */
 	let replyTo = $state<string | null>(untrack(() => talk.replyingTo(channel)));
@@ -903,9 +909,11 @@
 					note={whereIs}
 					{placeholder}
 					oncancel={replyTo ? () => (replyTo = null) : undefined}
+					bind:this={box}
 					bind:field
 					bind:value={draft}
 				/>
+				<EmojiButton {field} onpick={(emoji) => box?.insert(emoji)} />
 				<button class="btn" data-kind="primary" type="submit" disabled={!canSend}>Send</button>
 			</form>
 			{#if !draft.trim()}<AskToTell />{/if}
@@ -1356,9 +1364,11 @@
 		color: var(--text-tertiary);
 	}
 
+	/* One column no wider than the chat, or a long link in the box makes the box as long, and the page with it. */
 	.compose {
 		display: grid;
 		flex: none;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 6px;
 		padding: 14px 20px 16px;
 		background: var(--surface-subtle);
@@ -1549,6 +1559,22 @@
 		/* A phone's keyboard has no Shift and Enter to explain. */
 		.keys {
 			display: none;
+		}
+	}
+
+	/* On the smallest phones a button either side leaves the box a few letters wide: it has a row of its own, over them. */
+	@media (max-width: 374px) {
+		form {
+			flex-wrap: wrap;
+		}
+
+		form > :global(.mention-field) {
+			flex: 1 0 100%;
+			order: -1;
+		}
+
+		form > [type='submit'] {
+			margin-left: auto;
 		}
 	}
 </style>
