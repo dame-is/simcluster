@@ -159,6 +159,23 @@ describe('asking for messages', () => {
 		expect(kept.size).toBe(0);
 	});
 
+	it('keeps the choice when this device is what sends them to their server', async () => {
+		const allow = vi.spyOn(fake.account, 'allowPushing');
+		const before = new Messages();
+		await finish(before.start('did:plc:me'));
+		before.hold(['announcements']);
+		expect(kept.size).toBe(0);
+		fake.account.pushing = 'no';
+		before.hold(['announcements']);
+		expect(allow).not.toHaveBeenCalled();
+
+		fake.account.pushing = 'yes';
+		fake.asked.length = 0;
+		fake.answers = [{ kinds: ['announcements'], standing: 'ok' }];
+		await finish(new Messages().start('did:plc:me'));
+		expect(fake.asked).toEqual([{ p_proof: 'a.b.c', p_kinds: ['announcements'] }]);
+	});
+
 	it('doesn’t turn them on for someone else who comes back in the same tab', async () => {
 		kept.set(
 			'simcluster:messages-chosen',
